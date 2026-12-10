@@ -1,0 +1,662 @@
+package saxconfig
+
+import (
+	"strings"
+	"time"
+
+	"github.com/standardax/sax"
+	"github.com/standardax/sax/checks"
+)
+
+// ---- values ----
+
+// valueKinds are a value object's kinds, with their params.
+var valueKinds = map[string][]string{
+	"resp": {"of"}, "body": {"of"}, "param": {"of"}, "header": {"of"}, "resp_header": {"of"}, "gql_var": {"of"}, "var": nil,
+	"arg": {"of"}, "result": {"of"},
+	"resp_all": {"of"}, "body_all": {"of"}, "param_all": {"of"}, "header_all": {"of"}, "resp_header_all": {"of"},
+	"gql_var_all": {"of"}, "arg_all": {"of"}, "result_all": {"of"},
+	"run_id": nil, "state": nil, "inbox": nil, "placeholder": nil,
+	"sum": nil, "min": nil, "max": nil, "count_of": nil, "distinct": nil,
+	"join": nil, "format": {"args"}, "file": {"get"}, "use": nil,
+}
+
+// value compiles a value: a JSON scalar as it is, or a value object.
+func (l *loader) value(n *node, c ctx) valB {
+	if n == nil {
+		return nil
+	}
+	switch n.kind {
+	case 's', 'n', 'b', 'z':
+		v := n.plain()
+		if n.kind == 's' {
+			if _, isDef := l.lookup(n.str); isDef {
+				l.warn(n.path, "%q is text here, and also a define's name; to use the define write {\"use\": %q}", n.str, n.str)
+			}
+		}
+		return func(env) any { return v }
+	case 'a':
+		l.bad(n.path, "want a value (a string, number, true/false, or a value object such as {\"resp\": \"id\", \"of\": ...}), not a list")
+		return nil
+	}
+	k, ok := l.kindKey(n, "a value", valueKinds)
+	if !ok {
+		return nil
+	}
+	v := n.obj[k]
+	if c == ctxGuard {
+		switch k {
+		case "run_id":
+			l.isTrue(v)
+			return func(env) any { return sax.RunIDRef() }
+		case "state", "inbox":
+			name, _ := l.str(v)
+			if k == "state" {
+				return func(env) any { return sax.StateRef(name) }
+			}
+			return func(env) any { return sax.InboxRef(name) }
+		case "var":
+			name, _ := l.str(v)
+			return func(env) any { return sax.VarRef(name) }
+		case "use":
+			name, _ := l.str(v)
+			b, ok := resolve(l, v, name, func(d *node) valB { return l.value(d, c) })
+			if !ok {
+				return nil
+			}
+			return b
+		}
+		l.bad(n.path, "%q reads a record: a guard's values are run_id, state, var and inbox", k)
+		return nil
+	}
+	setVal := func(all bool, read func(x any, p string) any, kinds ...string) valB {
+		p, _ := l.str(v)
+		s := l.selector(n.get("of"), c)
+		if s == nil {
+			if n.get("of") == nil {
+				l.bad(n.path, `%q needs "of": the selector to read it from`, k)
+			}
+			return nil
+		}
+		if !contains(kinds, s.kind) {
+			l.bad(n.at("of"), "%q reads %s, not %s", k, strings.Join(kinds, " or "), s.kind)
+			return nil
+		}
+		return func(e env) any { return read(s.b(e), p) }
+	}
+	switch k {
+	case "resp":
+		return setVal(false, func(x any, p string) any { return x.(sax.Requests).Resp(p) }, "requests")
+	case "resp_all":
+		return setVal(true, func(x any, p string) any { return x.(sax.Requests).RespAll(p) }, "requests")
+	case "body":
+		return setVal(false, func(x any, p string) any { return x.(sax.Requests).Body(p) }, "requests")
+	case "body_all":
+		return setVal(true, func(x any, p string) any { return x.(sax.Requests).BodyAll(p) }, "requests")
+	case "param":
+		return setVal(false, func(x any, p string) any { return x.(sax.Requests).Param(p) }, "requests")
+	case "param_all":
+		return setVal(true, func(x any, p string) any { return x.(sax.Requests).ParamAll(p) }, "requests")
+	case "header":
+		return setVal(false, func(x any, p string) any { return x.(sax.Requests).Header(p) }, "requests")
+	case "header_all":
+		return setVal(true, func(x any, p string) any { return x.(sax.Requests).HeaderAll(p) }, "requests")
+	case "resp_header":
+		return setVal(false, func(x any, p string) any { return x.(sax.Requests).RespHeader(p) }, "requests")
+	case "resp_header_all":
+		return setVal(true, func(x any, p string) any { return x.(sax.Requests).RespHeaderAll(p) }, "requests")
+	case "gql_var_all":
+		return setVal(true, func(x any, p string) any { return x.(sax.Requests).VarAll(p) }, "requests")
+	case "gql_var":
+		return setVal(false, func(x any, p string) any { return x.(sax.Requests).Var(p) }, "requests")
+	case "sum", "min", "max", "count_of", "distinct":
+		vs := l.vals(v, c)
+		if vs == nil {
+			return nil
+		}
+		return func(e env) any {
+			x := vs(e)
+			switch k {
+			case "sum":
+				return x.Sum()
+			case "min":
+				return x.Min()
+			case "max":
+				return x.Max()
+			case "count_of":
+				return x.Count()
+			}
+			return x.Distinct()
+		}
+	case "arg":
+		return setVal(false, func(x any, p string) any { return x.(sax.ToolCalls).Arg(p) }, "tool_calls")
+	case "arg_all":
+		return setVal(true, func(x any, p string) any { return x.(sax.ToolCalls).ArgAll(p) }, "tool_calls")
+	case "result":
+		return setVal(false, func(x any, p string) any { return x.(sax.ToolCalls).Result(p) }, "tool_calls")
+	case "result_all":
+		return setVal(true, func(x any, p string) any { return x.(sax.ToolCalls).ResultAll(p) }, "tool_calls")
+	case "var":
+		name, _ := l.str(v)
+		return func(e env) any { return e.r.Var(name) }
+	case "run_id":
+		if !l.isTrue(v) {
+			return nil
+		}
+		return func(e env) any { return e.r.RunID() }
+	case "state":
+		name, _ := l.str(v)
+		return func(e env) any { return e.r.State(name) }
+	case "inbox":
+		name, _ := l.str(v)
+		return func(e env) any { return e.r.Inbox(name) }
+	case "placeholder":
+		s, _ := l.str(v)
+		cred, part, ok := strings.Cut(s, "/")
+		cr, known := l.creds[cred]
+		if !ok || !known {
+			l.bad(v.path, `placeholder: want "credential/part" naming a credential's part, not %q`, s)
+			return nil
+		}
+		return func(e env) any { return e.r.Placeholder(cr, part) }
+	case "join":
+		parts := l.valueList(v, c)
+		if parts == nil {
+			return nil
+		}
+		return func(e env) any { return sax.Join(evalAll(parts, e)...) }
+	case "format":
+		f, _ := l.str(v)
+		var args []valB
+		if a := n.get("args"); a != nil {
+			args = l.valueList(a, c)
+		}
+		return func(e env) any { return sax.Format(f, evalAll(args, e)...) }
+	case "file":
+		f, _ := l.str(v)
+		p := ""
+		if g := n.get("get"); g != nil {
+			p, _ = l.str(g)
+		}
+		return func(e env) any { return e.r.Workspace().Read(f).Get(p) }
+	case "use":
+		name, _ := l.str(v)
+		b, ok := resolve(l, v, name, func(d *node) valB { return l.value(d, c) })
+		if !ok {
+			return nil
+		}
+		return b
+	}
+	return nil
+}
+
+func (l *loader) valueList(n *node, c ctx) []valB {
+	if n.kind != 'a' {
+		l.bad(n.path, "want a list of values, not %s", n.what())
+		return nil
+	}
+	var out []valB
+	for _, x := range n.arr {
+		b := l.value(x, c)
+		if b == nil {
+			return nil
+		}
+		out = append(out, b)
+	}
+	return out
+}
+
+func evalAll(bs []valB, e env) []any {
+	out := make([]any, len(bs))
+	for i, b := range bs {
+		out[i] = b(e)
+	}
+	return out
+}
+
+// vals compiles a list of values (resp_all, body_all...): a sax.Vals.
+func (l *loader) vals(n *node, c ctx) func(e env) sax.Vals {
+	b := l.value(n, c)
+	if b == nil {
+		return nil
+	}
+	if isVals(l, n) {
+		return func(e env) sax.Vals { return b(e).(sax.Vals) }
+	}
+	l.bad(n.path, "want values from many events (resp_all, body_all, param_all...)")
+	return nil
+}
+
+// isVals reports whether n is a value list: an *_all value, distinct, or a define holding one.
+func isVals(l *loader, n *node) bool {
+	if n == nil || n.kind != 'o' {
+		return false
+	}
+	for _, k := range n.keys {
+		if strings.HasSuffix(k, "_all") || k == "distinct" {
+			return true
+		}
+		if k == "use" {
+			if d, ok := l.lookup(n.obj[k].str); ok {
+				return isVals(l, d)
+			}
+		}
+	}
+	return false
+}
+
+// ---- matchers ----
+
+var matcherKinds = map[string][]string{
+	"eq": nil, "contains": nil, "contains_fold": nil, "word": nil, "prefix": nil, "suffix": nil, "fold": nil,
+	"same_code": nil, "regex": nil, "in": nil, "one_of": nil, "in_state": nil, "address": nil,
+	"only_addresses": nil, "present": nil, "absent": nil, "has": nil, "each": nil, "includes": nil, "fields": nil,
+	"len": nil, "chars": nil, "gte": nil, "lte": nil, "between": nil, "after": nil, "not_after": nil,
+	"near": {"within_seconds"}, "semver": nil, "amount": {"tolerance"}, "not": nil, "all_of": nil, "any_of": nil,
+	"use": nil, "hook": nil, "contains_any": nil,
+}
+
+// matcher compiles a matcher: a JSON scalar is eq.
+func (l *loader) matcher(n *node, c ctx) matchB {
+	if n == nil {
+		return nil
+	}
+	switch n.kind {
+	case 's', 'n', 'b', 'z':
+		v := n.plain()
+		if n.kind == 's' {
+			if _, isDef := l.lookup(n.str); isDef {
+				l.warn(n.path, "%q is compared as text, and is also a define's name; to use the define write {\"use\": %q}", n.str, n.str)
+			}
+		}
+		return func(env) sax.Matcher { return sax.Eq(v) }
+	case 'a':
+		l.bad(n.path, "want a matcher, not a list (any_of or one_of take lists)")
+		return nil
+	}
+	k, ok := l.kindKey(n, "a matcher", matcherKinds)
+	if !ok {
+		return nil
+	}
+	v := n.obj[k]
+	operand := func(f func(x any) sax.Matcher) matchB {
+		vb := l.value(v, c)
+		if vb == nil {
+			return nil
+		}
+		return func(e env) sax.Matcher { return f(vb(e)) }
+	}
+	inner := func(f func(m sax.Matcher) sax.Matcher) matchB {
+		mb := l.matcher(v, c)
+		if mb == nil {
+			return nil
+		}
+		return func(e env) sax.Matcher { return f(mb(e)) }
+	}
+	list := func(f func(ms ...sax.Matcher) sax.Matcher) matchB {
+		if v.kind != 'a' || len(v.arr) == 0 {
+			l.bad(v.path, "%s: want a list of matchers", k)
+			return nil
+		}
+		var ms []matchB
+		for _, x := range v.arr {
+			mb := l.matcher(x, c)
+			if mb == nil {
+				return nil
+			}
+			ms = append(ms, mb)
+		}
+		return func(e env) sax.Matcher {
+			out := make([]sax.Matcher, len(ms))
+			for i, m := range ms {
+				out[i] = m(e)
+			}
+			return f(out...)
+		}
+	}
+	switch k {
+	case "eq":
+		return operand(sax.Eq)
+	case "contains":
+		return operand(sax.Contains)
+	case "contains_fold":
+		return operand(sax.ContainsFold)
+	case "word":
+		return operand(sax.Word)
+	case "prefix":
+		return operand(sax.Prefix)
+	case "suffix":
+		return operand(sax.Suffix)
+	case "fold":
+		return operand(sax.Fold)
+	case "same_code":
+		return operand(sax.SameCode)
+	case "regex":
+		return operand(sax.Regex)
+	case "gte":
+		return operand(sax.Gte)
+	case "lte":
+		return operand(sax.Lte)
+	case "after":
+		return operand(sax.After)
+	case "not_after":
+		return operand(sax.NotAfter)
+	case "semver":
+		s, _ := l.str(v)
+		return func(env) sax.Matcher { return sax.Semver(s) }
+	case "between":
+		if v.kind != 'a' || len(v.arr) != 2 {
+			l.bad(v.path, "between: want [low, high]")
+			return nil
+		}
+		lo, hi := l.value(v.arr[0], c), l.value(v.arr[1], c)
+		if lo == nil || hi == nil {
+			return nil
+		}
+		return func(e env) sax.Matcher { return sax.Between(lo(e), hi(e)) }
+	case "near":
+		sec, ok := l.num(n.get("within_seconds"))
+		if !ok {
+			l.bad(n.path, `near needs "within_seconds"`)
+			return nil
+		}
+		d := time.Duration(sec * float64(time.Second))
+		return operand(func(x any) sax.Matcher { return sax.Near(x, d) })
+	case "amount":
+		tol := 0.0
+		if t := n.get("tolerance"); t != nil {
+			tol, _ = l.num(t)
+		}
+		return operand(func(x any) sax.Matcher { return sax.Amount(x, tol) })
+	case "in", "contains_any":
+		vs := l.vals(v, c)
+		if vs == nil {
+			return nil
+		}
+		if k == "in" {
+			return func(e env) sax.Matcher { return sax.In(vs(e)) }
+		}
+		return func(e env) sax.Matcher { return sax.ContainsAny(vs(e)) }
+	case "one_of":
+		vs := l.valueList(v, c)
+		if vs == nil {
+			return nil
+		}
+		return func(e env) sax.Matcher { return sax.OneOf(evalAll(vs, e)...) }
+	case "in_state":
+		key, _ := l.str(v)
+		return func(env) sax.Matcher { return sax.InState(key) }
+	case "address":
+		return inner(sax.Address)
+	case "only_addresses":
+		return inner(sax.OnlyAddresses)
+	case "has":
+		return inner(sax.Has)
+	case "each":
+		return inner(sax.Each)
+	case "includes":
+		return inner(sax.Includes)
+	case "len":
+		return inner(sax.Len)
+	case "chars":
+		return inner(sax.Chars)
+	case "not":
+		return inner(sax.Not)
+	case "all_of":
+		return list(sax.AllOf)
+	case "any_of":
+		return list(sax.AnyOf)
+	case "present", "absent":
+		if !l.isTrue(v) {
+			return nil
+		}
+		if k == "present" {
+			return func(env) sax.Matcher { return sax.Present() }
+		}
+		return func(env) sax.Matcher { return sax.Absent() }
+	case "fields":
+		if v.kind != 'o' {
+			l.bad(v.path, "fields: want an object of keys and matchers")
+			return nil
+		}
+		type km struct {
+			k string
+			m matchB
+		}
+		var ms []km
+		for _, fk := range v.keys {
+			mb := l.matcher(v.obj[fk], c)
+			if mb == nil {
+				return nil
+			}
+			ms = append(ms, km{fk, mb})
+		}
+		return func(e env) sax.Matcher {
+			f := sax.Fields{}
+			for _, x := range ms {
+				f[x.k] = x.m(e)
+			}
+			return f
+		}
+	case "use":
+		name, _ := l.str(v)
+		b, ok := resolve(l, v, name, func(d *node) matchB { return l.matcher(d, c) })
+		if !ok {
+			return nil
+		}
+		return b
+	case "hook":
+		m, ok := hookOf[sax.Matcher](l, v, "a matcher", "a sax.Matcher")
+		if !ok {
+			return nil
+		}
+		return func(env) sax.Matcher { return m }
+	}
+	return nil
+}
+
+// ---- metrics ----
+
+var metricKinds = func() map[string][]string {
+	m := map[string][]string{
+		"count": nil, "holds": nil, "happened": nil, "ok": nil, "any": nil, "all": nil, "value": nil,
+		"docs_read": nil, "docs_results": nil, "wrote_text": {"in"},
+	}
+	for k, ps := range assertKinds {
+		if _, clash := m[k]; !clash {
+			m[k] = ps
+		}
+	}
+	return m
+}()
+
+// metric compiles a metric's value.
+func (l *loader) metric(n *node) metricB {
+	if n == nil {
+		return nil
+	}
+	if n.kind != 'o' {
+		v := n.plain()
+		return func(*sax.T, env) any { return v }
+	}
+	if n.get("value") != nil && n.get("is") != nil {
+		// {"value": V, "is": M} is the assertion (1 or 0); {"value": V} alone is the value.
+		a := l.assertion(n, ctxCheck)
+		if a == nil {
+			return nil
+		}
+		return func(_ *sax.T, e env) any { return a(e) }
+	}
+	k, ok := l.kindKey(n, "a metric value", metricKinds, "as", "role")
+	if !ok {
+		return nil
+	}
+	v := n.obj[k]
+	switch k {
+	case "count":
+		s := l.selector(v, ctxCheck)
+		if s == nil {
+			return nil
+		}
+		return func(_ *sax.T, e env) any { return asSet(s.b(e)).Len() }
+	case "holds", "happened", "ok", "any", "all":
+		b := l.boolMetric(n)
+		if b == nil {
+			return nil
+		}
+		return func(t *sax.T, e env) any { return b(t, e) }
+	case "value":
+		b := l.value(v, ctxCheck)
+		if b == nil {
+			return nil
+		}
+		return func(_ *sax.T, e env) any { return b(e) }
+	case "docs_read":
+		if !l.object(v, "docs_read") {
+			return nil
+		}
+		hosts := l.strs(v.get("hosts"))
+		return func(_ *sax.T, e env) any { return len(checks.DocsRead(e.r, hosts...)) }
+	case "docs_results":
+		if !l.object(v, "docs_results") {
+			return nil
+		}
+		srcs := l.docsSources(v.get("sources"))
+		var topics []checks.DocsSource
+		if t := v.get("topic"); t != nil {
+			topics = l.docsSources(t)
+			if topics == nil {
+				return nil
+			}
+		}
+		if srcs == nil {
+			return nil
+		}
+		return func(_ *sax.T, e env) any { return checks.DocsResults(e.r, srcs, topics...) }
+	case "wrote_text":
+		text, _ := l.str(v)
+		in := []string{"command", "edit"}
+		if w := n.get("in"); w != nil {
+			in = l.strs(w)
+			for i, x := range in {
+				if !contains([]string{"request", "tool_call", "command", "edit", "reply"}, x) {
+					l.bad(w.path+"/"+itoa(i), "%q: want request, tool_call, command, edit or reply", x)
+				}
+			}
+		}
+		return func(_ *sax.T, e env) any { return checks.WroteText(e.r, checks.Text(text), in...) }
+	}
+	// Any assertion: recorded as 1 when it holds, 0 when not (t.Metric).
+	a := l.assertion(n, ctxCheck)
+	if a == nil {
+		return nil
+	}
+	return func(_ *sax.T, e env) any { return a(e) }
+}
+
+// boolMetric compiles a metric that is true or false: holds, happened, ok, any, all.
+func (l *loader) boolMetric(n *node) func(t *sax.T, e env) bool {
+	k, ok := l.kindKey(n, "a true/false metric (holds, happened, ok, any, all)",
+		map[string][]string{"holds": nil, "happened": nil, "ok": nil, "any": nil, "all": nil})
+	if !ok {
+		return nil
+	}
+	v := n.obj[k]
+	switch k {
+	case "holds":
+		a := l.assertion(v, ctxCheck)
+		if a == nil {
+			return nil
+		}
+		return func(t *sax.T, e env) bool { return t.Holds(a(e)) }
+	case "happened":
+		turn, _ := l.str(v)
+		return func(_ *sax.T, e env) bool { return e.r.Turn(turn).Happened() }
+	case "ok":
+		vb := l.value(v, ctxCheck)
+		if vb == nil {
+			return nil
+		}
+		return func(_ *sax.T, e env) bool {
+			x, isVal := vb(e).(sax.Val)
+			return isVal && x.OK()
+		}
+	case "any", "all":
+		if v.kind != 'a' || len(v.arr) == 0 {
+			l.bad(v.path, "%s: want a list of true/false metrics (holds, happened, ok, any, all)", k)
+			return nil
+		}
+		var bs []func(*sax.T, env) bool
+		for _, x := range v.arr {
+			b := l.boolMetric(x)
+			if b == nil {
+				return nil
+			}
+			bs = append(bs, b)
+		}
+		return func(t *sax.T, e env) bool {
+			for _, b := range bs {
+				if b(t, e) == (k == "any") {
+					return k == "any"
+				}
+			}
+			return k == "all"
+		}
+	}
+	return nil
+}
+
+// docsSources reads [{"host", "path"}] (or a define holding one).
+func (l *loader) docsSources(n *node) []checks.DocsSource {
+	if n == nil {
+		return nil
+	}
+	if n.kind == 's' {
+		out, ok := resolve(l, n, n.str, l.docsSources)
+		if !ok {
+			return nil
+		}
+		return out
+	}
+	if n.kind != 'a' {
+		l.bad(n.path, `want a list of {"host", "path"}, not %s`, n.what())
+		return nil
+	}
+	var out []checks.DocsSource
+	for _, x := range n.arr {
+		if x.kind == 's' {
+			more, ok := resolve(l, x, x.str, func(d *node) []checks.DocsSource {
+				if d.kind == 'o' {
+					return l.docsSources(&node{path: d.path, kind: 'a', arr: []*node{d}})
+				}
+				return l.docsSources(d)
+			})
+			if !ok {
+				return nil
+			}
+			out = append(out, more...)
+			continue
+		}
+		if x.kind == 'o' && len(x.keys) == 1 && x.keys[0] == "path" || x.kind == 'o' && x.get("host") != nil || x.kind == 'o' && x.get("path") != nil {
+			if !l.object(x, "docs source") {
+				return nil
+			}
+			var s checks.DocsSource
+			if h := x.get("host"); h != nil {
+				s.Host, _ = l.str(h)
+			}
+			if p := x.get("path"); p != nil {
+				re, ok := l.regex(p)
+				if !ok {
+					return nil
+				}
+				s.Path = re
+			}
+			out = append(out, s)
+			continue
+		}
+		l.bad(x.path, `want {"host": ..., "path": "regex"}`)
+		return nil
+	}
+	return out
+}
