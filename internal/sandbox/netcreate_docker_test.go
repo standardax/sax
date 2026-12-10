@@ -5,9 +5,12 @@ package sandbox
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/netip"
+	"os/exec"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -85,18 +88,61 @@ func hostListener(t *testing.T) (int, *atomic.Bool) {
 	return port, &accepted
 }
 
+// connectPy connects to an address and port: exit 0 when it connected, 1 when it couldn't (refused,
+// unreachable, timed out), anything else a broken probe.
+const connectPy = `import socket, sys
+try:
+    socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=8)
+except OSError as e:
+    print(e)
+    sys.exit(1)
+`
+
+// gatewayProbeLive reports whether a container on a plain --internal network reaches the test's
+// listener at that network's gateway: the probe below means something only where it does (the
+// daemon on the test's host, as on CI's Linux runner), since elsewhere no gateway reaches it.
+func gatewayProbeLive(t *testing.T, ctx context.Context, port int, accepted *atomic.Bool) bool {
+	t.Helper()
+	name := "dev-test-" + newID() + "-plain"
+	if _, err := docker(ctx, nil, "network", "create", "--internal", name); err != nil {
+		t.Fatal(err)
+	}
+	defer docker(context.WithoutCancel(ctx), nil, "network", "rm", name)
+	gw, err := docker(ctx, nil, "network", "inspect", "-f", "{{range .IPAM.Config}}{{.Gateway}}{{end}}", name)
+	if err != nil || strings.TrimSpace(string(gw)) == "" {
+		t.Fatalf("plain internal network's gateway: %q %v", gw, err)
+	}
+	out, err := dockerCombined(ctx, "run", "--rm", "--network", name, "--entrypoint", "python3", testImage(), "-c", connectPy,
+		strings.TrimSpace(string(gw)), strconv.Itoa(port))
+	if err != nil {
+		var ee *exec.ExitError
+		if !errors.As(err, &ee) || ee.ExitCode() != 1 {
+			t.Fatalf("the control probe: %v %s", err, out)
+		}
+	}
+	return accepted.Swap(false)
+}
+
 // The run network's own gateway address (each subnet's first host address, the one Docker gives
 // the host on a plain --internal network) reaches no host service from the agent.
-func probeGateways(t *testing.T, run func(ExecOptions, ...string) ExecResult, nets []netip.Prefix) {
+func probeGateways(t *testing.T, ctx context.Context, run func(ExecOptions, ...string) ExecResult, nets []netip.Prefix) {
 	t.Helper()
 	port, accepted := hostListener(t)
+	if gatewayProbeLive(t, ctx, port, accepted) {
+		t.Log("a plain internal network's gateway reaches the test's host: the probe is live")
+	} else {
+		t.Log("the daemon isn't on the test's host (a remote daemon or a VM): no gateway reaches the test's listener, so only the no-gateway check applies here")
+	}
 	for _, p := range nets {
 		gw := p.Masked().Addr().Next().String()
-		code := "import socket, sys; socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=8)"
-		if res := run(ExecOptions{}, "python3", "-c", code, gw, strconv.Itoa(port)); res.ExitCode == 0 {
+		res := run(ExecOptions{}, "python3", "-c", connectPy, gw, strconv.Itoa(port))
+		switch res.ExitCode {
+		case 0:
 			t.Errorf("the agent connected to %s:%d, the run network's gateway address", gw, port)
-		} else {
-			t.Logf("%s:%d: exit %d", gw, port, res.ExitCode)
+		case 1:
+			t.Logf("%s:%d: %s", gw, port, strings.TrimSpace(string(res.Stdout)))
+		default:
+			t.Errorf("the probe of %s:%d broke: exit %d %s", gw, port, res.ExitCode, res.Stderr)
 		}
 	}
 	if accepted.Load() {

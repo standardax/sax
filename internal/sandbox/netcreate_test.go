@@ -46,7 +46,8 @@ esac`)
 		"IPv6 gateway kept":             {inspect(`{"internal":true,"ipam":[{"Subnet":"172.19.0.0/16"},{"Subnet":"fd00::/64","Gateway":"fd00::1"}]}`), true},
 		"not internal":                  {inspect(`{"internal":false,"ipam":[{"Subnet":"172.19.0.0/16"}]}`), false},
 		"inspect prints nothing":        {`echo id ;; "network inspect") true`, false},
-		"inspect prints garbage":        {inspect(`null`), false},
+		"inspect prints garbage":        {inspect(`{`), false},
+		"inspect prints null":           {inspect(`null`), false},
 		"no subnet":                     {inspect(`{"internal":true,"ipam":[]}`), false},
 		"empty subnet":                  {inspect(`{"internal":true,"ipam":[{}]}`), false},
 		"inspect fails":                 {`echo id ;; "network inspect") echo 'Error: no such network' >&2; exit 1`, false},
@@ -58,6 +59,12 @@ esac`)
 		if calls[len(calls)-1] != "network rm dev-x-int" {
 			t.Errorf("%s: the network wasn't removed:\n%s", name, strings.Join(calls, "\n"))
 		}
+	}
+
+	// A removal that fails too is said.
+	calls, err = run(`echo id ;; "network inspect") echo '{"internal":true,"ipam":[{"Subnet":"172.19.0.0/16","Gateway":"172.19.0.1"}]}' ;; "network rm") echo 'Error: in use' >&2; exit 1`)
+	if err == nil || !strings.Contains(err.Error(), "Docker 28.0 or later") || !strings.Contains(err.Error(), "removing it failed") {
+		t.Errorf("failed removal: %v", err)
 	}
 
 	// Docker 27 knows gateway modes but not isolated: its own refusal names the minimum too, and

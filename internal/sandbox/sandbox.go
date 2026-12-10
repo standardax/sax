@@ -5,8 +5,8 @@
 // can't see, marks them for the host):
 //
 //   - an internal network (docker network create --internal, in gateway mode isolated:
-//     netcreate.go): no gateway, no route out, no address of the host's, only Docker's embedded
-//     DNS for the members' names;
+//     netcreate.go): no gateway, no route out, no host address to reach host services at around
+//     the proxy, only Docker's embedded DNS for the members' names;
 //   - an egress network, a normal bridge;
 //   - the proxy container, on both networks (alias "proxy" on the internal one), running the
 //     linux sax-proxy binary copied into its own volume (proxyout.go), its config (every

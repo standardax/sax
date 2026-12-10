@@ -284,7 +284,7 @@ func TestSandbox(t *testing.T) {
 			t.Errorf("agent resolved a public name: %s", res.Stdout)
 		}
 		// The run network's own gateway address, where a plain --internal network puts the host.
-		probeGateways(t, run, requireNoGateway(t, ctx, sb.internal))
+		probeGateways(t, ctx, run, requireNoGateway(t, ctx, sb.internal))
 	})
 
 	t.Run("egress through the proxy", func(t *testing.T) {
