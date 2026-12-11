@@ -165,7 +165,7 @@ func TestImportRecordKeepsTheRun(t *testing.T) {
 	}
 	runDir := t.TempDir()
 	for p, s := range map[string]string{"start/README.md": "the app", "work/README.md": "the app", "work/billing.md": "Hobby: 5,000 credits",
-		"work/node_modules/x/index.js": "skip me", "work/app.js": "const pk = 'pk_test_abcdefghijklmnop';"} {
+		"work/node_modules/x/index.js": "skip me", "work/app.js": "const pk = 'pub_demo_abcdefghijklmnop';"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(runDir, p)), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -188,7 +188,7 @@ func TestImportRecordKeepsTheRun(t *testing.T) {
 		"edits":  []any{map[string]any{"path": "app.js", "op": "create"}},
 	}
 	b, _ := json.Marshal(rec)
-	out, err := ImportRecord(b, c, ImportOptions{RunDir: runDir, Redact: []string{`pk_test_[A-Za-z0-9]+`}})
+	out, err := ImportRecord(b, c, ImportOptions{RunDir: runDir, Redact: []string{`pub_demo_[A-Za-z0-9]+`}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestImportRecordKeepsTheRun(t *testing.T) {
 			t.Errorf("the import lost %q", kept)
 		}
 	}
-	for _, gone := range []string{"skip me", "pk_test_abcdefghijklmnop", "tok-should-go"} {
+	for _, gone := range []string{"skip me", "pub_demo_abcdefghijklmnop", "tok-should-go"} {
 		if strings.Contains(s, gone) {
 			t.Errorf("the import kept %q", gone)
 		}
@@ -246,5 +246,46 @@ func TestImportScrubsEvents(t *testing.T) {
 		if !strings.Contains(s, kept) {
 			t.Errorf("the import lost %q", kept)
 		}
+	}
+}
+
+// More of what a committed sample must never hold: a known secret format under an innocuous
+// key in a body or in a URL path, a secret-named var, a credential-shaped file; and a -redact
+// pattern that matches nothing is an error, not silent success.
+func TestImportScrubsEverything(t *testing.T) {
+	cfgPath := writeSuite(t, strings.Replace(ccBase, "SCOPE", `["@api"]`, 1), map[string]string{"samples/run.json": sample})
+	c, err := Open(cfgPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	known := "sk_" + "live_" + "0123456789abcdefABCDEF01"
+	runDir := t.TempDir()
+	for p, s := range map[string]string{"work/.env": "X=1", "work/.npmrc": "//r/:_authToken=abc", "work/key.pem": "-----", "work/ok.md": "fine"} {
+		os.MkdirAll(filepath.Dir(filepath.Join(runDir, p)), 0o755)
+		os.WriteFile(filepath.Join(runDir, p), []byte(s), 0o644)
+	}
+	rec := map[string]any{"case": "use/run", "run_id": "r3", "wording": "task", "workspace": "work",
+		"vars":  map[string]any{"api_token": "tok_abc", "order": "o_1"},
+		"turns": []any{map[string]any{"name": "start", "reply": "done"}},
+		"requests": []any{map[string]any{"source": "shell", "method": "GET", "url": "https://api.notes.example/v1/keys/" + known, "status": 200,
+			"resp_body": b64(`{"data": "` + known + `"}`)}},
+		"edits": []any{map[string]any{"path": "ok.md", "op": "create"}},
+	}
+	b, _ := json.Marshal(rec)
+	out, err := ImportRecord(b, c, ImportOptions{RunDir: runDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	for _, leak := range []string{known, "tok_abc", "_authToken", "X=1", "-----"} {
+		if strings.Contains(s, leak) {
+			t.Errorf("the import kept %q", leak)
+		}
+	}
+	if !strings.Contains(s, "o_1") || !strings.Contains(s, "fine") {
+		t.Errorf("the import lost a plain value:\n%s", s)
+	}
+	if _, err := ImportRecord(b, c, ImportOptions{Redact: []string{"nothing_matches_this_[0-9]{40}"}}); err == nil || !strings.Contains(err.Error(), "matched nothing") {
+		t.Errorf("a -redact that matches nothing: %v", err)
 	}
 }

@@ -73,6 +73,10 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	if c.guardsLeft != nil {
+		fmt.Fprintln(stderr, c.guardsLeft)
+		return 2
+	}
 	for _, w := range c.DropExpired(time.Now()) {
 		fmt.Fprintln(stderr, "warning:", w)
 	}
@@ -524,8 +528,13 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 		}
 	}
 	if cmdName == "fix" {
-		if base, _, err := singleFlagValue(cmdArgs, "base"); err != nil || base == "HEAD" {
-			fmt.Fprintln(stderr, "refused: -base HEAD hides every change and defeats the frozen-cases rule; commit vendor.json clean and pass that commit as -base (never -base HEAD)")
+		base, _, err := singleFlagValue(cmdArgs, "base")
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+		if base == "HEAD" || base != "" && sameCommit(cfgDir, base, "HEAD") {
+			fmt.Fprintln(stderr, "refused: a -base that is HEAD's commit hides every change and defeats the frozen-cases rule; commit vendor.json clean and pass an earlier commit as -base")
 			return 2
 		}
 	}
@@ -543,25 +552,27 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 	// A command that starts sandboxes needs the proxy: a build carrying it needs nothing more; a
 	// checkout's build builds it from a module in a folder of its own, since vendor.json's folder
 	// is no Go module and stays the suite's folder (its references, grading, repos and sax.lock).
-	_, estimate, _ := singleBoolFlag(cmdArgs, "estimate-only")
-	if (needsBuildModule(cmdName) || live) && !estimate && !help {
+	// Every build happens away from vendor.json's folder, which a config's author controls (a
+	// go.mod or go.work there would choose what the proxy is built from): in a module of sax's
+	// own when the command starts sandboxes, else in an empty folder, where a build fails.
+	tmp, err := os.MkdirTemp("", "sax-check-build-")
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	defer os.RemoveAll(tmp)
+	buildDir := tmp
+	if (needsBuildModule(cmdName) || live) && !estimateFlag(cmdArgs) && !help {
 		if err := checkSaxDir(f.saxDir); err != nil {
 			fmt.Fprintln(stderr, err)
 			return 2
 		}
-		tmp, err := os.MkdirTemp("", "sax-check-build-")
-		if err != nil {
+		if buildDir, err = buildModule(ctx, tmp, f.saxDir, cfgDir); err != nil {
 			fmt.Fprintln(stderr, err)
 			return 1
 		}
-		defer os.RemoveAll(tmp)
-		dir, err := buildModule(ctx, tmp, f.saxDir, cfgDir)
-		if err != nil {
-			fmt.Fprintln(stderr, err)
-			return 1
-		}
-		defer sandbox.BuildFrom(dir)()
 	}
+	defer sandbox.BuildFrom(buildDir)()
 	unsampled := 0
 	if cmdName == "validate" && !help && !live {
 		// The config's test records prove its checks only when their tests pass.
@@ -653,14 +664,40 @@ func casesEcho(c *saxconfig.Config, inventory string, stderr io.Writer) int {
 // capCases caps a paid command on a config suite as sax-check's other suite modes do: at the
 // config's budget, else -max-usd, else sax-check's default (suiteBudgetOption).
 func capCases(c *saxconfig.Config, cmdName string, cmdArgs []string) error {
-	if saxhook.Suite(c.Suite).Budget > 0 {
-		return nil
-	}
 	opts, err := suiteBudgetOption(cmdName, cmdArgs)
-	for _, o := range opts {
-		o(c.Suite)
+	if err != nil || len(opts) == 0 {
+		return err
 	}
-	return err
+	// The config's own budget can only lower the cap -max-usd or the default sets.
+	own := saxhook.Suite(c.Suite).Budget
+	probe := sax.NewSuite(sax.Product{}, opts...)
+	if limit := saxhook.Suite(probe).Budget; own == 0 || own > limit {
+		for _, o := range opts {
+			o(c.Suite)
+		}
+	}
+	return nil
+}
+
+// estimateFlag is whether args ask for an estimate only: the flag's value, not its presence
+// (-estimate-only=false runs).
+func estimateFlag(args []string) bool {
+	v, _, _ := singleBoolFlag(args, "estimate-only")
+	return v
+}
+
+// sameCommit is whether two revisions name one commit in dir's repository (false outside git or
+// when either doesn't resolve).
+func sameCommit(dir, a, b string) bool {
+	rev := func(r string) string {
+		out, err := exec.Command("git", "-C", dir, "rev-parse", "--verify", "--quiet", r+"^{commit}").Output()
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(string(out))
+	}
+	x, y := rev(a), rev(b)
+	return x != "" && x == y
 }
 
 // printSamples says, per case, whether a recorded run grounds it (saxconfig.Config.Samples), and
@@ -736,11 +773,31 @@ func runSamplesCmd(c *saxconfig.Config, args []string, stdout, stderr io.Writer)
 		stdout.Write(res)
 		return 0
 	}
-	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+	// Samples go inside the config's folder, written through a root there, so no symlink in it
+	// sends the file elsewhere.
+	rel := out
+	if filepath.IsAbs(out) {
+		var err error
+		if rel, err = filepath.Rel(filepath.Dir(c.Path), out); err != nil {
+			rel = ".."
+		}
+	}
+	rel = filepath.Clean(rel)
+	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		fmt.Fprintf(stderr, "-o %s: a path inside the config's folder (samples/case.json)\n", out)
+		return 2
+	}
+	root, err := os.OpenRoot(filepath.Dir(c.Path))
+	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	if err := os.WriteFile(out, res, 0o644); err != nil {
+	defer root.Close()
+	if err := root.MkdirAll(filepath.Dir(rel), 0o755); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	if err := root.WriteFile(rel, res, 0o644); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}

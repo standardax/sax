@@ -433,6 +433,10 @@ func VendorPart(b []byte) (part []byte, ok bool, err error) {
 	if !slices.ContainsFunc(root.keys, own) {
 		return b, false, nil
 	}
+	if g := root.obj["guards"]; g != nil && own("guards") {
+		// Returned with the part: the caller refuses to run agents without these guards.
+		err = ErrConfigGuards
+	}
 	// Every key but the config suite's own: a key neither knows still reaches checkconfig, which
 	// refuses it by name.
 	out := &node{kind: 'o', obj: map[string]*node{}}
@@ -452,8 +456,13 @@ func VendorPart(b []byte) (part []byte, ok bool, err error) {
 		}
 		out.obj["domains"] = hosts
 	}
-	return out.raw(), true, nil
+	return out.raw(), true, err
 }
+
+// ErrConfigGuards is VendorPart's error when the config's guards are in the config-suite form
+// (conditions, named patterns, tool or graphql guards): sax-check's own fields leave them out, so
+// a mode that runs agents from them would run unguarded and must refuse. The part is returned too.
+var ErrConfigGuards = errors.New("guards: in the config-suite form (conditions, named patterns, tool or graphql guards), which only sax-check suite -mode cases reads: run the agents there; sax-check's other modes would run them unguarded")
 
 // vendorNode is the config's sax-check fields, as checkconfig decodes them: its own keys, and
 // guards when they're in sax-check's form.

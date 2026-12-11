@@ -766,7 +766,9 @@ when its test expects the case to pass and does: a recorded failure, kept to sho
    files (the start, and what the agent wrote: no dependencies, builds or files over 256 KiB). It drops other
    headers, tokens, credential parts in bodies, queries and URLs, setup traffic and package downloads.
    `-credential recorded=mine` renames a credential; `-redact <regexp>` (repeatable) replaces values public by
-   design but shaped like keys (a publishable key), so secret scanners stay quiet.
+   design but shaped like keys (a publishable key), so secret scanners stay quiet, and fails when it matches
+   nothing. Placeholders and values of known secret formats are replaced everywhere; credential-named files
+   (`.env`, `.npmrc`, keys) are never kept. `-o` writes inside the config's folder only.
 3. Test with it: `{"name": "a real run passes", "case": "use/x", "wording": "precise", "record_file":
    "samples/use-x.json", "expect": {"passed": true}}`.
 
@@ -809,6 +811,9 @@ form above.
 **The release binary runs config only.** A `sax-check` from a release carries what it runs agents with, so a config
 suite needs no Go: validate, test, plan, schema, samples, manifest, list, estimates, run (keyed and `-keyless`), fix,
 pick, report and judge. It loads no hook, and its sandbox is Docker (the Modal backend is a separate Go module).
+A paid command is capped at `-max-usd`, else $10; the config's `budget` can only lower that. sax-check's other modes
+read a config suite's own fields too, but refuse to run agents when its guards are in the config-suite form (they'd
+run without them): run those with `-mode cases`.
 
 ## Mistakes validate catches, and some it can't
 

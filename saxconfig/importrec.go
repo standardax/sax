@@ -182,14 +182,19 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 	sc := importScrub{c: c, rename: rename}
 	out := imported{RunID: r.RunID,
 		Comment: fmt.Sprintf("Recorded run %s of case %s (wording %q), imported by sax-check samples import. Use it as a test: {\"case\": %q, \"wording\": ..., \"record_file\": ..., \"expect\": {\"passed\": true}}.", r.RunID, r.Case, r.Wording, r.Case)}
+	text := textScrub(&r)
+	scrubReq := func(iq importedReq) importedReq {
+		iq.URL, iq.Body, iq.Response = text(iq.URL), text(iq.Body), text(iq.Response)
+		return iq
+	}
 	for _, q := range r.Requests {
 		if iq, ok := sc.request(q, ""); ok {
-			out.Requests = append(out.Requests, iq)
+			out.Requests = append(out.Requests, scrubReq(iq))
 		}
 	}
 	for _, t := range r.Turns {
 		if t.Reply != "" {
-			out.Replies = append(out.Replies, importedReply{Turn: t.Name, Text: textScrub(&r)(t.Reply)})
+			out.Replies = append(out.Replies, importedReply{Turn: t.Name, Text: text(t.Reply)})
 		}
 	}
 	importEvents(&out, &r, sc)
@@ -197,7 +202,6 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 		if err := importFiles(&out, &r, o.RunDir); err != nil {
 			return nil, err
 		}
-		text := textScrub(&r)
 		for _, fs := range [][]importedFile{out.StartFiles, out.Edits, out.Files} {
 			for i := range fs {
 				fs[i].Content = text(fs[i].Content)
@@ -218,7 +222,7 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 		out.Graded = append(out.Graded, ig)
 		for _, q := range g.Requests {
 			if iq, ok := sc.request(q, n); ok {
-				out.Requests = append(out.Requests, iq)
+				out.Requests = append(out.Requests, scrubReq(iq))
 			}
 		}
 	}
@@ -231,6 +235,9 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 	}
 	res := buf.Bytes()
 	for _, re := range redact {
+		if !re.Match(res) {
+			return nil, fmt.Errorf("-redact %q matched nothing: check the pattern (it matches the import's JSON text)", re.String())
+		}
 		res = re.ReplaceAll(res, []byte("<redacted>"))
 	}
 	if !json.Valid(res) {
@@ -264,7 +271,17 @@ func importEvents(out *imported, r *rec.Record, sc importScrub) {
 			out.State[k] = text(v)
 		}
 	}
-	out.Vars = r.Vars
+	if len(r.Vars) > 0 {
+		out.Vars = map[string]any{}
+		for k, v := range r.Vars {
+			if isSecretKey(k) {
+				v = "<redacted>"
+			} else if str, ok := v.(string); ok {
+				v = text(str)
+			}
+			out.Vars[k] = v
+		}
+	}
 	for _, cm := range r.Commands {
 		if !cm.TopLevel {
 			continue
@@ -406,7 +423,7 @@ func snapshotFiles(runDir, rel string, budget *int) (map[string]string, error) {
 			}
 			return nil
 		}
-		if !d.Type().IsRegular() {
+		if !d.Type().IsRegular() || credentialFile(d.Name()) {
 			return nil
 		}
 		info, err := d.Info()
@@ -587,4 +604,24 @@ func (s importScrub) scrubJSON(v any) any {
 		}
 	}
 	return v
+}
+
+// credentialFile is whether a file's name says it holds credentials: never imported, whatever
+// its content.
+func credentialFile(name string) bool {
+	n := strings.ToLower(name)
+	if n == ".env" || strings.HasPrefix(n, ".env.") || strings.HasSuffix(n, ".env") {
+		return true
+	}
+	for _, x := range []string{".npmrc", ".netrc", ".pypirc", ".git-credentials", ".dockercfg", "credentials", "credentials.json", "id_rsa", "id_ed25519"} {
+		if n == x {
+			return true
+		}
+	}
+	for _, ext := range []string{".pem", ".key", ".p12", ".pfx", ".jks", ".keystore"} {
+		if strings.HasSuffix(n, ext) {
+			return true
+		}
+	}
+	return false
 }

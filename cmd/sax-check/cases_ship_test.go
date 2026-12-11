@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -91,10 +92,10 @@ func TestCasesDefaultBudget(t *testing.T) {
 		t.Errorf("manifest: %v", got)
 	}
 	b, _ := os.ReadFile(cfg)
-	if err := os.WriteFile(cfg, bytes.Replace(b, []byte(`"cases"`), []byte(`"budget": 40, "cases"`), 1), 0o644); err != nil {
+	if err := os.WriteFile(cfg, bytes.Replace(b, []byte(`"cases"`), []byte(`"budget": 4, "cases"`), 1), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := budget(cfg, "run"); got != 40 {
+	if got := budget(cfg, "run"); got != 4 {
 		t.Errorf("the config's budget: %v", got)
 	}
 }
@@ -155,7 +156,7 @@ func TestCasesFlags(t *testing.T) {
 	if code, out := run(nil, "validate", "-live", "-require-samples"); code != 2 || !strings.Contains(out, "-require-samples") {
 		t.Errorf("validate -live -require-samples: exit %d\n%s", code, out)
 	}
-	if code, out := run(nil, "fix", "-case", "use/note", "-base", "HEAD", "-pages", "https://docs.notes.example/="+t.TempDir(), "-estimate-only"); code != 2 || !strings.Contains(out, "-base HEAD") {
+	if code, out := run(nil, "fix", "-case", "use/note", "-base", "HEAD", "-pages", "https://docs.notes.example/="+t.TempDir(), "-estimate-only"); code != 2 || !strings.Contains(out, "-base") {
 		t.Errorf("fix -base HEAD: exit %d\n%s", code, out)
 	}
 }
@@ -200,5 +201,89 @@ func TestLoadConfigReadsACasesConfig(t *testing.T) {
 	}
 	if _, err := LoadConfig("../../examples/config/vendor.json"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A config's budget can only lower the cap: a config asking for more than -max-usd or the
+// default gets the lower one.
+func TestCasesConfigBudgetOnlyLowers(t *testing.T) {
+	cfg := shipDir(t, "4", "", nil)
+	b, _ := os.ReadFile(cfg)
+	if err := os.WriteFile(cfg, bytes.Replace(b, []byte(`"cases"`), []byte(`"budget": 1000000, "cases"`), 1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c, err := saxconfig.Open(cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := capCases(c, "run", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := saxhook.Suite(c.Suite).Budget; got != suiteDefaultBudgetUSD {
+		t.Errorf("a config budget of 1,000,000: cap %v, want %v", got, suiteDefaultBudgetUSD)
+	}
+}
+
+// fix's -base refusal resolves the revision: any name for HEAD's commit is refused.
+func TestCasesFixBaseResolved(t *testing.T) {
+	cfg := shipDir(t, "1", "", nil)
+	dir := filepath.Dir(cfg)
+	for _, args := range [][]string{{"init", "-q"}, {"add", "."}, {"-c", "user.email=a@b.example", "-c", "user.name=a", "commit", "-q", "-m", "x"}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	for _, base := range []string{"HEAD~0", "@"} {
+		code, out := casesRun(t, cfg, "fix", "-case", "use/note", "-base", base, "-pages", "https://docs.notes.example/="+t.TempDir(), "-estimate-only")
+		if code != 2 || !strings.Contains(out, "-base") {
+			t.Errorf("-base %s: exit %d\n%s", base, code, out)
+		}
+	}
+}
+
+// -estimate-only=false is a real run: the proxy is still built away from the config's folder.
+func TestCasesEstimateFlagValue(t *testing.T) {
+	if estimateFlag([]string{"-estimate-only=false"}) || !estimateFlag([]string{"-estimate-only"}) {
+		t.Error("estimateOnly reads the flag's presence, not its value")
+	}
+}
+
+// A vendor.json whose guards are in the config-suite form loads for the static probe, but
+// sax-check's modes that run agents refuse it, never running them unguarded.
+func TestConfigGuardsRefuseAgentModes(t *testing.T) {
+	cfg := shipDir(t, "1", "", nil)
+	b, _ := os.ReadFile(cfg)
+	if err := os.WriteFile(cfg, bytes.Replace(b, []byte(`"cases"`), []byte(`"guards": [{"name": "no big", "method": "POST", "urls": ["@notes"], "when": {"size": {"gte": 100}}}], "cases"`), 1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c, err := LoadConfig(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var errb bytes.Buffer
+	if code := refuseBeforeProbe(c, options{}, &errb); code != 2 || !strings.Contains(errb.String(), "-mode cases") {
+		t.Errorf("agent runs: exit %d: %s", code, errb.String())
+	}
+	if code := refuseBeforeProbe(c, options{staticOnly: true}, &errb); code != 0 {
+		t.Errorf("the static probe: exit %d", code)
+	}
+}
+
+// samples import writes inside the config's folder only, and never through a symlink out of it.
+func TestSamplesWriteInsideTheFolder(t *testing.T) {
+	cfg := shipDir(t, "1", "", nil)
+	dir := filepath.Dir(cfg)
+	if err := os.Symlink(t.TempDir(), filepath.Join(dir, "out")); err != nil {
+		t.Skip(err)
+	}
+	rec := filepath.Join(t.TempDir(), "record.json")
+	os.WriteFile(rec, []byte(`{"case": "use/note", "run_id": "r1", "turns": [{"name": "start", "reply": "ok"}]}`), 0o644)
+	for _, o := range []string{"out/x.json", "../x.json", filepath.Join(t.TempDir(), "x.json")} {
+		if code, out := casesRun(t, cfg, "samples", "import", rec, "-o", o); code == 0 {
+			t.Errorf("-o %s: exit 0\n%s", o, out)
+		}
+	}
+	if code, out := casesRun(t, cfg, "samples", "import", rec, "-o", "samples/x.json"); code != 0 {
+		t.Errorf("-o samples/x.json: exit %d\n%s", code, out)
 	}
 }
