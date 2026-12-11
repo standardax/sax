@@ -559,6 +559,19 @@ func (r *run) loadCredentials() error {
 		cr := &credRun{c: c, real: map[string]string{}, ph: map[string]string{}}
 		for part, ref := range c.Secrets {
 			v := vals[ref]
+			if v == "" && r.spec.Keyless {
+				// The proxy never swaps a keyless run's placeholders, so the run needs no value:
+				// the placeholder takes the part's declared shape, and the host has no client for
+				// it (client) until Reset issues one.
+				cr.ph[part] = unsetPlaceholder(c, part)
+				if cr.unset == nil {
+					cr.unset = map[string]string{}
+				}
+				cr.unset[part] = ref
+				// Said, so a mistyped variable isn't silent (the reference, never a value).
+				r.notes = append(r.notes, fmt.Sprintf("keyless: credential %s: %s isn't set; its placeholder was made from its declared shape", c.Name, secrets.Shown(ref)))
+				continue
+			}
 			if v == "" {
 				return fmt.Errorf("credential %s: %s is not set", c.Name, secrets.Shown(ref))
 			}

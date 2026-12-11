@@ -82,6 +82,9 @@ type credRun struct {
 	oauth   *mcpauth.Bundle
 	hidden  map[string]string
 	headers []string // the headers an MCP OAuth token goes in (the servers' configured keys)
+	// unset are a keyless run's parts whose secret wasn't set (by part, its reference): each has a
+	// placeholder and no real value until Reset issues one.
+	unset map[string]string
 }
 
 // secretStore is every real value a run knows: credentials' parts, the harness's key, and the

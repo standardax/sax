@@ -8,14 +8,30 @@ import (
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/standin"
 )
 
 // Keyless runs (Spec.Keyless, sax run -keyless): the agent gets each credential's placeholders as
 // in a keyed run, shaped like the real value, but the proxy is given none of the real values, so
 // it never swaps: the vendor sees the placeholder and answers with its own 401 or 403. The proxy
 // lets KeylessCap requests reach each credential's scope and refuses later ones. The host still
-// reads the real values, for Reset's, Grade's and Cleanup's clients (Setup.Client, Grader.Client),
-// which never pass through the proxy.
+// reads the real values that are set, for Reset's, Grade's and Cleanup's clients (Setup.Client,
+// Grader.Client), which never pass through the proxy. A secret that isn't set is no error: its
+// part's placeholder is made from its declared shape alone (unsetPlaceholder), and the host has no
+// client for the credential until Reset issues the part (run.client).
+
+// unsetPlaceholder is a keyless run's placeholder for a part whose secret isn't set: shaped like
+// the part's PlaceholderLike example, else its RequirePrefix and 32 random characters, else 32
+// random hex digits. No real value is read, so none can be in it.
+func unsetPlaceholder(c CredentialSpec, part string) string {
+	if ex := c.PlaceholderLike[part]; ex != "" {
+		return standin.For(ex, "")
+	}
+	if pre := c.RequirePrefix[part]; pre != "" {
+		return standin.Placeholder(pre, pre+"0123456789abcdef0123456789abcdef", "")
+	}
+	return standin.RandomHex(16)
+}
 
 // keylessStart refuses what a keyless run can't hold, and marks the record keyless.
 func (r *run) keylessStart() error {

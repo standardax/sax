@@ -1349,7 +1349,11 @@ not that it's measured.
   in the run, later ones refused before they leave and recorded as refused (`keyless request cap`); the record and
   the notes say the run was keyless. A keyed run of the same case is unchanged: swapped, uncapped, unmarked
   (`TestKeylessRunNeverSwapsAndCaps`, `TestKeyedRunUnchanged`, `TestKeylessRefusals`, `TestKeylessNeverSwappedAndCapped`,
-  `TestKeylessDefaultCapAndTokenURL`, `TestKeyedStillSwaps`).
+  `TestKeylessDefaultCapAndTokenURL`, `TestKeyedStillSwaps`). A keyless run needs no credential's secret: with its
+  variable unset, the placeholder is made from the part's `PlaceholderLike` or `RequirePrefix` alone (no value is
+  read, so none can be in it), and the host refuses a client for that credential rather than send the placeholder as
+  the key; a keyed run with the secret unset is refused before anything starts (`TestKeylessRunNeedsNoSecret`,
+  `TestKeylessConfigRunNeedsNoSecret`, `TestKeyedRunUnsetSecretFailsEarly`, `TestKeylessUnsetSecretHasNoHostClient`, `TestKeylessIssuedPartHasAHostClient`); a secret that is set is checked as in a keyed run (`TestKeylessSetSecretStillChecked`).
 - A vendor spend cap refuses the request that would pass it when the request carries its price; a charge priced from
   the response is known only after the call, so it stops the calls after the one that passed the cap (`TestVendorSpendCap`, `TestBodyPricedCharges`, `TestResponsePricedOneAtATime`,
   `TestUncountedVendorSpendStopsBudgets`). A charged request the vendor had whole but never answered (the agent gave up
