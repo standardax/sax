@@ -462,6 +462,7 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 	labels := s.Labels()
 	ok := true
 	failed := false // something other than a spend cap left the selection short (exit 1, not 3)
+	undecided := 0  // runs observed whole and saved whose verdict alone is incomplete (IsUndecided)
 	cases := s.metas(selected)
 	skipped := s.metas(skippedAt)
 	printSkipped(w, skipped)
@@ -552,12 +553,11 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 		}
 		// Failed runs and runs a case limit stopped are results; a run that couldn't be made (an
 		// error, no record, a budget's stop) fails the command. A refusal doesn't.
-		if row.verdict != "REFUSED" && (r == nil || !Made(r.Stopped, Incomplete(r, &res.Verdict), err)) {
-			ok = false
-			if r == nil || err != nil || !StoppedByCap(r.Stopped, r.AgentUnpriced, r.JudgeUnpriced) {
-				failed = true
-			}
+		und, notMade, fail := chosenOutcome(row, res, err)
+		if und {
+			undecided++
 		}
+		ok, failed = ok && !notMade, failed || fail
 		rows = append(rows, row)
 	}
 	if len(results) > 0 {
@@ -581,11 +581,38 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 	if n := unknownSpendNote(unpriced); n != "" {
 		fmt.Fprintln(w, n)
 	}
-	if !ok {
-		if !failed && unpriced == 0 && unknown == "" && !ledger.uncounted() {
-			return errCapStopped // a spend cap alone left cases unrun or stopped runs
-		}
+	return chosenErr(ok, failed, undecided > 0, unpriced == 0 && unknown == "" && !ledger.uncounted())
+}
+
+// chosenOutcome classes one selection run for RunChosen's exit: undecided (IsUndecided: a result,
+// though the command still exits 1), or not made (an error, no record, a budget's stop, an
+// incomplete run), and failed when that isn't a spend cap's stop alone. A refusal is neither.
+func chosenOutcome(row selRow, res Result, err error) (undecided, notMade, failed bool) {
+	r := res.Record
+	switch {
+	case row.verdict == "REFUSED":
+	case IsUndecided(res, err):
+		undecided = true
+	case r == nil || !Made(r.Stopped, Incomplete(r, &res.Verdict), err):
+		notMade = true
+		failed = r == nil || err != nil || !StoppedByCap(r.Stopped, r.AgentUnpriced, r.JudgeUnpriced)
+	}
+	return undecided, notMade, failed
+}
+
+// chosenErr is RunChosen's outcome: nil when every run was made; errCapStopped when a spend cap
+// alone left it short, every spend known; errUndecided when every other run was made and every
+// spend is known (spendKnown) but some were undecided; else errNotAllMade.
+func chosenErr(ok, failed, undecided, spendKnown bool) error {
+	switch {
+	case !ok && !failed && spendKnown && !undecided:
+		return errCapStopped // a spend cap alone left cases unrun or stopped runs
+	case !ok:
 		return errNotAllMade
+	case undecided && spendKnown:
+		return errUndecided // every other run made, every spend known: only undecided ones
+	case undecided:
+		return errNotAllMade // undecided, but a spend isn't known: a failure
 	}
 	return nil
 }

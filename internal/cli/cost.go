@@ -23,6 +23,23 @@ import (
 // exitCostRefused is the exit code of a command refused for its estimated cost.
 const exitCostRefused = 3
 
+// UndecidedExitEnv, set to "4" in a command's environment, makes run exit 4 in place of 1 when
+// the only runs not made were undecided (measure.Undecided: each observed whole and saved, every
+// spend known, its verdict alone incomplete). sax-check sets it for its steps, so a step whose
+// runs were undecided doesn't stop the steps after it. Unset, run's exit codes are Main's.
+const UndecidedExitEnv = "SAX_UNDECIDED_EXIT"
+
+// ExitUndecided is run's exit for undecided runs under UndecidedExitEnv.
+const ExitUndecided = 4
+
+// undecidedCode is the exit for undecided runs: 4 when UndecidedExitEnv asks for it, else 1.
+func undecidedCode() int {
+	if os.Getenv(UndecidedExitEnv) == strconv.Itoa(ExitUndecided) {
+		return ExitUndecided
+	}
+	return 1
+}
+
 // CostFlags are -max-usd, -yes and -estimate-only.
 type CostFlags struct {
 	MaxUSD       float64
@@ -89,8 +106,8 @@ func askTerminal(question string) bool {
 
 // ExitCode is a command's exit code for err (Main's contract): 0 after -estimate-only, 3 when it
 // was refused for its cost or a spend cap alone stopped its runs short (measure.CapStopped), 2 for a refusal before anything ran (measure.Refused, runner.Refusal),
-// 1 when runs couldn't be made, saved or finished once started (measure.RunFailed), else 2 (a
-// usage error).
+// 1 when runs couldn't be made, saved or finished once started (measure.RunFailed; 4 in place of
+// 1 for undecided runs alone under UndecidedExitEnv), else 2 (a usage error).
 func ExitCode(err error) int {
 	if errors.Is(err, measure.ErrEstimateOnly) {
 		return 0
@@ -104,6 +121,9 @@ func ExitCode(err error) int {
 	var rr *runner.Refusal
 	if errors.As(err, &mr) || errors.As(err, &rr) {
 		return 2
+	}
+	if measure.Undecided(err) {
+		return undecidedCode()
 	}
 	var rf *measure.RunFailed
 	if errors.As(err, &rf) {

@@ -11,8 +11,9 @@
 // after it still run); 3 refused because the estimate is over -max-usd (pass -yes or raise it), or
 // a step refused or stopped short for cost (what was left of -max-usd ran out); 1 anything else:
 // env-precheck failed, a step failed or was interrupted (no later step runs then: what it spent may
-// not all be saved), every run of a step ended incomplete, the probe couldn't reach the network, or
-// its deadline left a hard check Not tested.
+// not all be saved), a step's runs ended incomplete with only their verdict undecided (each saved,
+// its spend known: the steps after it still run), every run of a step ended incomplete, the probe
+// couldn't reach the network, or its deadline left a hard check Not tested.
 // When several apply, 1 wins over 2, and 2 over 3.
 package main
 
@@ -513,10 +514,11 @@ func rejudge(ctx context.Context, c *Config, o options, stderr io.Writer) error 
 	return nil
 }
 
-// childEnv is a child sax's environment: this one's, and the keyless stand-in key, which a
-// keyless case's credential names (a judge reads it to redact, as a run does).
+// childEnv is a child sax's environment: this one's, the keyless stand-in key, which a keyless
+// case's credential names (a judge reads it to redact, as a run does), and the exit code a step
+// whose only unmade runs were undecided gives (stepExit), so it doesn't stop the steps after it.
 func childEnv(c *Config) []string {
-	return append(os.Environ(), standInEnv+"="+c.StandIn())
+	return append(os.Environ(), standInEnv+"="+c.StandIn(), cli.UndecidedExitEnv+"="+strconv.Itoa(cli.ExitUndecided))
 }
 
 // readPrevious reads a run folder's probe.json, and from its report.json what -report can't
@@ -729,16 +731,17 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		} else {
 			spent = s - before
 		}
+		allInc := false // every run of the step ended incomplete: said once, by allIncomplete
 		if ctx.Err() == nil {
 			// Runs that all ended incomplete are a failure, not a result (a proxy that didn't build).
 			for _, msg := range allIncomplete(rs, seen.committed, label, m == modePick) {
 				warn(msg)
-				b.failed = true
+				b.failed, allInc = true, true
 			}
 		}
 		madeRuns := seen.add(rs, started) // the step left a run folder this invocation hadn't seen
 		if ctx.Err() == nil {
-			out := stepExit(err, label, left)
+			out := stepExit(err, label, left, stopped || allInc)
 			if out.badConfig && (madeRuns || lerr != nil) {
 				// A refusal starts no run. Exit 2 after a run started (its proxy's CA or its
 				// record.json appeared) is Go's own exit for a crash (a panic off the main
@@ -797,11 +800,11 @@ type stepOutcome struct {
 }
 
 // stepExit reads a step's exit (its context not ended: the next step reports an interruption).
-// Exit 0 and 3 promise every run saved and its spend known, and exit 2 spent nothing, so the steps
-// after them run; after exit 1 (a run that couldn't be made or saved, among other failures) or an
+// Exit 0, 3 and 4 (cli.ExitUndecided: runs made, some undecided) promise every run saved and its
+// spend known, and exit 2 spent nothing, so the steps after them run; after exit 1 (a run that couldn't be made or saved, among other failures) or an
 // abnormal end, what the step spent may not all be on disk, so no later step runs: it could spend
 // past -max-usd.
-func stepExit(err error, label string, left float64) stepOutcome {
+func stepExit(err error, label string, left float64, said bool) stepOutcome {
 	var ee *exec.ExitError
 	switch {
 	case err == nil:
@@ -814,6 +817,15 @@ func stepExit(err error, label string, left float64) stepOutcome {
 		// Refused before running, or stopped short by the cap (sax said which above), every
 		// spend known.
 		return stepOutcome{msg: fmt.Sprintf("%s runs refused or stopped for cost at what was left of -max-usd ($%.2f) (see above); the report covers what ran", label, left), refused: true}
+	case errors.As(err, &ee) && ee.ExitCode() == cli.ExitUndecided:
+		// Every run made and saved, every spend known, but some ended incomplete with their
+		// verdict undecided (cli.UndecidedExitEnv): a failure to report, not a reason to stop. said:
+		// the step's outcome is already in a warning (its spend unreadable, which stops the steps
+		// after it, or every run incomplete), so no second one.
+		if said {
+			return stepOutcome{failed: true}
+		}
+		return stepOutcome{msg: fmt.Sprintf("%s: some runs ended incomplete, their verdict undecided (an unrecognized secret in a response, or no deciding check: see above); the steps after it still run", label), failed: true}
 	case errors.As(err, &ee) && ee.ExitCode() == 1:
 		// Failed runs are results (exit 0): exit 1 is a run that couldn't be made or saved, a cap
 		// closed by a spend that isn't known, or a file that couldn't be written.

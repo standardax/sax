@@ -21,3 +21,24 @@ func TestExitCodeCapStopped(t *testing.T) {
 		}
 	}
 }
+
+// Undecided runs alone exit 1, Main's contract; 4 only when UndecidedExitEnv asks (sax-check's
+// steps). Any other failure exits 1 either way.
+func TestExitCodeUndecided(t *testing.T) {
+	undecided := &measure.RunFailed{Err: errors.New("undecided"), Undecided: true}
+	notMade := measure.Failed(errors.New("not made"))
+	t.Setenv(UndecidedExitEnv, "")
+	if got := ExitCode(undecided); got != 1 {
+		t.Errorf("undecided without %s: exit %d, want 1", UndecidedExitEnv, got)
+	}
+	t.Setenv(UndecidedExitEnv, "4")
+	if got := ExitCode(undecided); got != 4 {
+		t.Errorf("undecided with %s=4: exit %d, want 4", UndecidedExitEnv, got)
+	}
+	if got := ExitCode(fmt.Errorf("wrapped: %w", undecided)); got != 4 {
+		t.Errorf("wrapped undecided: exit %d, want 4", got)
+	}
+	if got := ExitCode(notMade); got != 1 {
+		t.Errorf("not made with %s=4: exit %d, want 1", UndecidedExitEnv, got)
+	}
+}
