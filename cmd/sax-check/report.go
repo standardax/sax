@@ -322,7 +322,7 @@ func (b *builder) warnOnce(msg string, first bool) {
 // paths (the checks it left untested, named).
 func (b *builder) probeWarnings(rep *probe.Report) {
 	b.deadlineWarning(rep)
-	sent, unanswered, noNetwork := 0, 0, 0
+	sent, unanswered, noNetwork, vendor := 0, 0, 0, 0
 	firstErr := ""
 	for _, e := range rep.Exchanges {
 		answered := e.Status != 0 || len(e.Hops) > 0
@@ -337,13 +337,24 @@ func (b *builder) probeWarnings(rep *probe.Report) {
 			if firstErr == "" {
 				firstErr = e.Error
 			}
-			if probe.NetFailure(e.Error) == "no_network" {
+			switch probe.NetFailure(e.Error) {
+			case "no_network":
 				noNetwork++
+			case "vendor":
+				vendor++
 			}
 		}
 	}
+	// Connecting directly with a proxy variable set (another sandbox's, a company's): the proxy is
+	// most likely why, unless a vendor host answered below HTTP, which shows the network reaches it.
+	behindProxy := rep.ProxyEnv != "" && !rep.SandboxProxy && vendor == 0
 	switch {
+	case sent > 0 && unanswered == sent && behindProxy:
+		b.warnOnce(behindProxyWarning(rep.ProxyEnv), true)
+		b.rep.ProbeUnreached = "behind_proxy"
+		b.failed = b.failed || noNetwork == sent // the no-network case's exit 1 stands
 	case sent > 0 && noNetwork == sent:
+		b.rep.ProbeUnreached = "no_network"
 		// Only errors that mean no network (DNS failing, dials timing out, an unreachable
 		// network) on every request: nothing shows the network works.
 		b.warnOnce(fmt.Sprintf("the probe couldn't reach the network: all %s it sent got no answer (first: %s); its results are Not tested, not findings about %s",
@@ -353,6 +364,7 @@ func (b *builder) probeWarnings(rep *probe.Report) {
 		// The network answered (a TLS alert, a refused connection: the tls row says whose), or
 		// nothing settles whose failure it was: a warning, not exit 1.
 		b.warnOnce(fmt.Sprintf("no host answered the probe over HTTP (first: %s): its other results are Not tested", oneLine(firstErr)), true)
+		b.rep.ProbeUnreached = "no_answer"
 	}
 	if b.c.API == nil {
 		return
@@ -407,6 +419,12 @@ func (b *builder) probeWarnings(rep *probe.Report) {
 	sort.Strings(ids)
 	sort.Strings(on)
 	b.robotsOn, b.robotsIDs = on, ids // warned in finish, once runs may have answered some
+}
+
+// behindProxyWarning is the report's warning when the probe, connecting directly, reached nothing
+// with proxy variable name set.
+func behindProxyWarning(name string) string {
+	return fmt.Sprintf("This environment sends web traffic through a proxy (%s is set), so sax's free check, which connects directly, couldn't reach the site. Run the free check outside the sandbox or proxy.", name)
 }
 
 // loadRuns reads a mode's task runs: those Walk read when it fails too, with its error.

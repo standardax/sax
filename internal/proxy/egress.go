@@ -83,9 +83,38 @@ func (p *Proxy) runHost(host string, ip netip.Addr) bool {
 	return false
 }
 
+// dialAllowedStrict says whether the proxy may connect to ip for a request carrying the
+// egress-policy header (proxyenv.EgressHeader, the static probe's): a public address only, never
+// the proxy's own or a sidecar's. Unlike dialAllowed, no private address is allowed for any host,
+// the run's own included: the probe reads public surfaces only (docs/guarantees.md, "The static
+// probe").
+func (p *Proxy) dialAllowedStrict(ip netip.Addr) error {
+	if p.allowIP != nil && p.allowIP(ip.Unmap()) {
+		return nil
+	}
+	if !netguard.Public(ip) {
+		return errDialRefused
+	}
+	ip = ip.Unmap()
+	if _, ok := p.ipSources[ip]; ok || p.own[ip] {
+		return errDialRefused
+	}
+	return nil
+}
+
 // dial is the upstream Transport's DialContext: every address it tries, after resolution, passes
 // dialAllowed first (net.Dialer.Control runs before each connect).
 func (p *Proxy) dial(ctx context.Context, network, addr string) (net.Conn, error) {
+	return p.dialChecked(ctx, network, addr, p.dialAllowed)
+}
+
+// dialStrict is the strict upstream Transport's DialContext: dial with dialAllowedStrict.
+func (p *Proxy) dialStrict(ctx context.Context, network, addr string) (net.Conn, error) {
+	return p.dialChecked(ctx, network, addr, func(_ string, ip netip.Addr) error { return p.dialAllowedStrict(ip) })
+}
+
+// dialChecked dials addr, every address it tries passing allowed first.
+func (p *Proxy) dialChecked(ctx context.Context, network, addr string, allowed func(host string, ip netip.Addr) error) (net.Conn, error) {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		return nil, err
@@ -100,7 +129,7 @@ func (p *Proxy) dial(ctx context.Context, network, addr string) (net.Conn, error
 			if err != nil {
 				return fmt.Errorf("%s: %w", address, errDialRefused)
 			}
-			if err := p.dialAllowed(host, ap.Addr()); err != nil {
+			if err := allowed(host, ap.Addr()); err != nil {
 				return fmt.Errorf("%s: %w", ap.Addr(), err)
 			}
 			return nil
