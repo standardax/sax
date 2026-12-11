@@ -485,11 +485,12 @@ func (r *run) markIncomplete(why string) {
 
 // incompleteKind is the record's IncompleteKind: rec.IncompleteRegistry for a run whose one fault
 // was a package registry that didn't answer its pre-flight (the agent never started, no limit
-// stopped it, nothing else failed after, and the run wasn't interrupted and has no error of its
-// own), else "".
+// stopped it, nothing else failed after, the run wasn't interrupted and has no error of its own,
+// and the proxy's record shows each failed check reached the registry: preflightSeen), else "".
 func (r *run) incompleteKind() string {
 	if r.registryFault != "" && r.rec.Incomplete == r.registryFault && !r.otherFault && r.rec.Stopped == "" &&
-		r.sess == nil && len(r.rec.Turns) == 0 && (r.ctx == nil || r.ctx.Err() == nil) && r.runError() == nil {
+		r.sess == nil && len(r.rec.Turns) == 0 && (r.ctx == nil || r.ctx.Err() == nil) && r.runError() == nil &&
+		r.proxyReadOK && preflightSeen(r.rec.Preflight, r.rec.Requests) {
 		return rec.IncompleteRegistry
 	}
 	return ""

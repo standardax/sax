@@ -119,8 +119,11 @@ func (h handle) Start(prompt string, vars map[string]any, given []string) rec.Tu
 	r.rec.Vars = vars
 	r.rec.Prompt = prompt
 	if err := r.startSandbox(vars, given); err != nil {
-		r.markIncomplete(err.Error())
-		if rf := (*registryFault)(nil); errors.As(err, &rf) && r.rec.Incomplete == err.Error() && !r.otherFault {
+		if r.rec.Incomplete != "" && r.rec.Incomplete != err.Error() {
+			r.otherFault = true // an earlier reason: the run's fault isn't the registry's alone
+		}
+		r.rec.Incomplete = err.Error()
+		if rf := (*registryFault)(nil); errors.As(err, &rf) && !r.otherFault {
 			r.registryFault = r.rec.Incomplete
 		}
 		return rec.Turn{}

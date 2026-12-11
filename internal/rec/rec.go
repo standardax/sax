@@ -224,8 +224,8 @@ type ToolsList struct {
 }
 
 // IncompleteRegistry is IncompleteKind for a run whose only fault is a package registry that
-// didn't answer its pre-flight, through a proxy and a sandbox that worked: the agent never started,
-// and nothing else went wrong in the run.
+// didn't answer its pre-flight, through a proxy whose record shows the request sent on: the agent
+// never started, and nothing else went wrong in the run.
 const IncompleteRegistry = "registry"
 
 // RegistryCheck is one package registry the runner fetched through the proxy, as the agent would,

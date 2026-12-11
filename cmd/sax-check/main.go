@@ -818,25 +818,25 @@ const registryDownMin = 3
 // (rec.IncompleteRegistry).
 type registryStreak struct{ n int }
 
-// add counts the runs a step left (those not in seen; a pick study's and a cap's stops aside): every
-// one a registry fault adds them, any other starts the count again. It reports whether the count
-// reached registryDownMin.
+// add counts the runs a step left (those not in seen; a pick study's aside): a run past its
+// registry pre-flight (every check answered) starts the count again, and otherwise each registry
+// fault adds one. A run with no pre-flight (a world that checks none) counts neither way. It
+// reports whether the count reached registryDownMin.
 func (s *registryStreak) add(runs []results.Run, seen map[string]bool) bool {
-	n, faults := 0, 0
+	past, faults := false, 0
 	for _, r := range runs {
-		if seen[r.Dir] || r.Classification != nil || r.Record != nil && capStopped(r.Record) {
-			continue
-		}
-		n++
-		if r.Record != nil && r.Record.IncompleteKind == rec.IncompleteRegistry {
+		switch {
+		case seen[r.Dir] || r.Classification != nil || r.Record == nil:
+		case r.Record.IncompleteKind == rec.IncompleteRegistry:
 			faults++
+		case len(r.Record.Preflight) > 0 && !slices.ContainsFunc(r.Record.Preflight, func(c rec.RegistryCheck) bool { return !c.OK }):
+			past = true
 		}
 	}
-	switch {
-	case n > 0 && faults == n:
-		s.n += n
-	case n > 0:
+	if past {
 		s.n = 0
+	} else {
+		s.n += faults
 	}
 	return s.n >= registryDownMin
 }

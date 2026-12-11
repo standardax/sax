@@ -130,11 +130,13 @@ are all charged the long rates once any of them was long. A typical task run, re
   the same tasks, so a secret the vendor's API sends again can reach their agents too; each such run is redacted, left
   unjudged and kept from upload on its own. Nor does a run that ended incomplete because a package registry didn't
   answer its pre-flight (an HTTP error through the proxy, a timeout, an empty or cut-short reply): its agent never
-  started, so it spent no model money, and its sandbox, proxy and spend worked. A pre-flight failure that may be the
-  sandbox's, the image's or the proxy's (curl couldn't run or reach the proxy, TLS with the proxy failed, the image
-  has no curl) still stops them, as does any other fault in the same run. Once 3 runs in a row, across steps, failed
+  started, so it spent no model money, its spend is known, and the proxy's record shows each failed check reached
+  it and was sent on. A pre-flight failure that may be the sandbox's, the image's or the proxy's (curl couldn't run
+  or reach the proxy, TLS with the proxy failed, the image has no curl, the proxy refused or never logged the
+  request) still stops them, as does any other fault in the same run. The proxy's own network being down looks like
+  a registry that is down, and the count below stops it. Once 3 runs in a row, across steps, failed
   the pre-flight for their registry, the registries look down for every run, and no later step starts; a step with a
-  run past its pre-flight starts that count again. sax-check tells its steps to exit 4 for such runs
+  run past its pre-flight starts that count again (a run whose world checks no registry counts neither way). sax-check tells its steps to exit 4 for such runs
   (`SAX_UNDECIDED_EXIT`, for sax-check's own use); `sax run` without it exits 1, as before.
 - `-max-usd` counts what each harness's CLI reports it spent (its dollars, or its tokens at the price table), never the model calls another process in the sandbox makes
   with the harness's key: the agent's shell or a script it writes can call the provider's API with the placeholder,

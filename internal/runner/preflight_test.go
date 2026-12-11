@@ -11,9 +11,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
@@ -28,6 +30,9 @@ type registryInstance struct {
 	path      string
 	mu        sync.Mutex
 	preflight int
+	// proxied is how the proxy's record shows each curl request: "" logs it as sent on, "refused"
+	// as sax's own refusal, "none" leaves no line (a proxy curl never reached).
+	proxied string
 }
 
 func (f *registryInstance) Exec(ctx context.Context, argv []string, opt sandbox.ExecOptions) (sandbox.ExecResult, error) {
@@ -35,7 +40,19 @@ func (f *registryInstance) Exec(ctx context.Context, argv []string, opt sandbox.
 		f.mu.Lock()
 		f.preflight++
 		f.mu.Unlock()
-		return hostExec(ctx, f.path, argv), nil
+		res := hostExec(ctx, f.path, argv)
+		if argv[0] == "curl" && f.proxied != "none" && f.proxy != nil {
+			status, _ := strconv.Atoi(strings.TrimSpace(string(res.Stdout)))
+			q := rec.Request{Method: "GET", URL: argv[len(argv)-1], Status: status}
+			if f.proxied == "refused" {
+				q.Refused = "egress"
+			}
+			line, _ := json.Marshal(proxy.Line{T: time.Now(), Request: q})
+			f.fakeInstance.mu.Lock()
+			f.proxy["requests.jsonl"] = append(append(f.proxy["requests.jsonl"], line...), '\n')
+			f.fakeInstance.mu.Unlock()
+		}
+		return res, nil
 	}
 	return f.fakeInstance.Exec(ctx, argv, opt)
 }

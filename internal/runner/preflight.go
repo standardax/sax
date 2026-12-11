@@ -2,6 +2,7 @@ package runner
 
 import (
 	"fmt"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -103,17 +104,53 @@ const curlExecFailed = -1
 // run or was killed), so they aren't taken for the registry's.
 var registryCurlExits = []int{18, 28, 52, 56}
 
-// unanswered reports whether a failed check, whose last curl exited exit, was the registry's
-// fault alone: an HTTP error status from it through the proxy (not 407, the proxy's own), or one
-// of registryCurlExits (a CONNECT the proxy refused with 407 aside).
+// unanswered reports whether a failed check, whose last curl exited exit, may be the registry's
+// fault alone: an HTTP error status through the proxy, or one of registryCurlExits. The proxy's
+// record must still show it reached the registry (preflightSeen).
 func unanswered(c rec.RegistryCheck, exit int) bool {
 	switch {
-	case c.OK || exit == curlExecFailed || c.Status == 407 || strings.Contains(c.Error, "response 407"):
+	case c.OK || exit == curlExecFailed:
 		return false
 	case exit == 0:
 		return c.Status >= 400
 	}
 	return slices.Contains(registryCurlExits, exit)
+}
+
+// preflightSeen reports whether the proxy's record shows every failed pre-flight check reached it
+// and was sent on: a request to the check's host, none of them blocked by a guard or refused by sax
+// itself (its egress filter, a cap, a scope). A check the proxy never saw (a hung or dead proxy,
+// curl timing out on its way there) or one the proxy answered itself isn't the registry's fault.
+func preflightSeen(checks []rec.RegistryCheck, reqs []rec.Request) bool {
+	for _, c := range checks {
+		if c.OK {
+			continue
+		}
+		host := hostOf(c.URL)
+		seen := false
+		for _, q := range reqs {
+			if host == "" || hostOf(q.URL) != host {
+				continue
+			}
+			if q.Blocked != "" || q.Refused != "" {
+				return false
+			}
+			seen = true
+		}
+		if !seen {
+			return false
+		}
+	}
+	return true
+}
+
+// hostOf is a URL's host name, lower case, "" when it has none.
+func hostOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Hostname())
 }
 
 // fetch tries one registry up to preflightTries times, until it answers 2xx or 3xx, and returns

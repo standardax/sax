@@ -608,7 +608,7 @@ func TestUndecidedStepWithUnreadableSpendStops(t *testing.T) {
 // complete runs more.
 func faultRuns(runDir string, n, complete int) string {
 	const fault = `{"schema_version":4,"case":"use/x","harness":{"name":"claude-code"},"incomplete":"environment: the npm registry (https://registry.npmjs.org/-/ping) didn't answer through the proxy before the first turn: status 503; the agent wasn't started","incomplete_kind":"registry"}`
-	const done = `{"schema_version":4,"case":"use/x","harness":{"name":"claude-code"},"agent_usd":0.1}`
+	const done = `{"schema_version":4,"case":"use/x","harness":{"name":"claude-code"},"agent_usd":0.1,"preflight":[{"registry":"npm","url":"https://registry.npmjs.org/-/ping","ok":true,"status":200}]}`
 	var lines []string
 	for i := range n + complete {
 		body := fault
@@ -707,6 +707,17 @@ func TestRegistryDownAcrossSteps(t *testing.T) {
 	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
 	if got := stepArgs(t, scratch); len(got) != 3 {
 		t.Errorf("%d steps ran, want both harnesses and the pick study: %v", len(got), got)
+	}
+
+	// A run that checked no registry doesn't start the count again.
+	scratch, runDir = t.TempDir(), t.TempDir()
+	noPreflight := filepath.Join(runDir, modeKeyless, "n") + "$$"
+	fakeChildDoing(t, scratch, faultRuns(runDir, 2, 0)+"\n"+`mkdir -p "`+noPreflight+`" && printf '%s' '{"schema_version":4,"case":"use/y","harness":{"name":"claude-code"},"agent_usd":0.1}' > "`+noPreflight+`/record.json"`, cli.ExitUndecided)
+	b = newBuilder(c, modeKeyless)
+	o.runDir = runDir
+	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	if got := stepArgs(t, scratch); len(got) != 2 {
+		t.Errorf("with runs that checked no registry: %d steps ran, want 2: %v", len(got), got)
 	}
 }
 

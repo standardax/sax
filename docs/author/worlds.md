@@ -58,7 +58,8 @@ folders or runs the agent's code offline.
   record keeps each check (`preflight`); one that doesn't answer is an environment fault, not the agent's: the run
   is incomplete (`environment: the npm registry … didn't answer`) and the agent never starts. Its requests are
   Prepare's (`TestRegistryPreflightPasses`, `TestRegistryPreflightFailsAsEnvironment`). When the registry itself
-  failed (an HTTP error through the proxy, a timeout, an empty or cut-short reply) and nothing else in the run did,
+  failed (an HTTP error through the proxy, a timeout, an empty or cut-short reply, with the proxy's record showing
+  the request sent on) and nothing else in the run did,
   the record says so (`incomplete_kind: "registry"`) and sax-check runs its later steps anyway; a failure that may be
   the sandbox's, the image's or the proxy's (curl couldn't run or reach the proxy, TLS with the proxy failed) isn't
   marked, and stops them ([spend](../check/spend.md)).

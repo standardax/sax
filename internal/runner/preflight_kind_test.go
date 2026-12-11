@@ -73,6 +73,17 @@ func TestRegistryFaultNotMarked(t *testing.T) {
 		t.Errorf("no curl: incomplete %q, kind %q", r.Incomplete, r.IncompleteKind)
 	}
 
+	// The proxy's record shows no request to the registry (curl never reached the proxy), or sax
+	// refused it itself (its egress filter, a cap): the proxy's answer, not the registry's.
+	for _, proxied := range []string{"none", "refused"} {
+		inst = newRegistryInstance(t, imagePath(t, "npm"))
+		inst.proxied = proxied
+		res = runRegistriesOn(t, nil, inst)
+		if r := res.Record; !strings.HasPrefix(r.Incomplete, "environment: the npm registry") || r.IncompleteKind != "" {
+			t.Errorf("proxy record %q: incomplete %q, kind %q", proxied, r.Incomplete, r.IncompleteKind)
+		}
+	}
+
 	// A registry fault followed by another (the proxy's record of the requests damaged): the
 	// first reason stands, but the run isn't the registry's alone.
 	inst = newRegistryInstance(t, imagePath(t, "npm"))
@@ -108,12 +119,10 @@ func TestUnanswered(t *testing.T) {
 	}{
 		{rec.RegistryCheck{Status: 503}, 0, true},
 		{rec.RegistryCheck{Status: 404}, 0, true},
-		{rec.RegistryCheck{Status: 407}, 0, false}, // the proxy's own refusal
 		{rec.RegistryCheck{Status: 0}, 0, false},
 		{rec.RegistryCheck{Status: 200, OK: true}, 0, false},
 		{rec.RegistryCheck{Error: "curl: (28) Operation timed out"}, 28, true},
 		{rec.RegistryCheck{Error: "curl: (56) CONNECT tunnel failed, response 502"}, 56, true},
-		{rec.RegistryCheck{Error: "curl: (56) CONNECT tunnel failed, response 407"}, 56, false},
 		{rec.RegistryCheck{}, 18, true},
 		{rec.RegistryCheck{}, 52, true},
 		{rec.RegistryCheck{}, 5, false},  // the proxy's name didn't resolve
