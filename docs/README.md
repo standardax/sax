@@ -74,7 +74,7 @@ When you hit one of those, follow [docs/author](author/README.md) or [skills/sax
 
 ## Documentation map
 
-- **Config-driven checks (`vendor.json`):** [docs/check](check/README.md) · [config](check/config.md) · [checks](check/checks.md) · [fix](check/fix.md) · [spend](check/spend.md) · [standards](check/standards.md)
+- **Config-driven checks (`vendor.json`):** [docs/check](check/README.md) · [config](check/config.md) · [config suites](check/config-suites.md) · [checks](check/checks.md) · [fix](check/fix.md) · [spend](check/spend.md) · [standards](check/standards.md)
 - **Go suites:** [docs/author](author/README.md) · [examples/notes](../examples/notes/suite.go) · [examples/ci](../examples/ci/README.md)
 - **Running and results:** [docs/run](run/README.md) · [flags](run/flags.md) · [reports](run/reports.md) · [harnesses](run/harnesses.md) · [schemas](run/schemas.md) · [local VM](run/local-vm.md) · [Modal](run/modal.md)
 - **Proving fixes:** [docs/improve](improve/README.md) · [fix reference](improve/fix.md) · [CLI wrappers](improve/cli-wrapper.md)

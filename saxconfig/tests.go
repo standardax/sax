@@ -1,0 +1,557 @@
+package saxconfig
+
+// tests: a config's own offline tests, each a hand-built record and the verdict its case must
+// give it, judged by the same code as saxtest.Judge.
+
+import (
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/standardax/sax"
+	"github.com/standardax/sax/internal/saxhook"
+	"github.com/standardax/sax/internal/verdict"
+)
+
+type testCase struct {
+	name, caseID, path string
+	proof              sax.Proof
+	judge              string // "pass", "fail" or "": not judged
+	passed             *bool
+	fails, holds, not  []string
+	reqs               []recordedReq // its record's requests: for the scope check and hints
+}
+
+// TestResult is one test's outcome: Failures says what didn't match, empty when it passed.
+type TestResult struct {
+	Name     string   `json:"name"`
+	Path     string   `json:"path"`
+	Failures []string `json:"failures,omitempty"`
+}
+
+// RunTests judges each test's record with its case's checks and compares the verdict with what
+// the test expects. Judged assertions get the test's "judge" answer, or none (not judged).
+func (c *Config) RunTests() []TestResult {
+	var out []TestResult
+	for _, tc := range c.tests {
+		res := TestResult{Name: tc.name, Path: tc.path}
+		cs := c.cases[tc.caseID]
+		var stub any
+		if tc.judge != "" {
+			pass := tc.judge == "pass"
+			stub = func(string, string) (bool, string) { return pass, "the test's judge: " + tc.judge }
+		}
+		run := saxhook.Case(cs, c.Suite).Judge(tc.proof, stub)
+		failed := failures(run)
+		res.Failures = append(res.Failures, c.scopeFailures(tc.reqs)...)
+		if tc.passed != nil && run.Passed() != *tc.passed {
+			msg := fmt.Sprintf("want passed %v, got %v", *tc.passed, run.Passed())
+			if len(failed) > 0 {
+				msg += "; failed: " + strings.Join(failed, "; ")
+			}
+			res.Failures = append(res.Failures, msg)
+		}
+		for _, f := range tc.fails {
+			if !slices.ContainsFunc(failed, func(x string) bool { return x == f || strings.TrimPrefix(x, "never: ") == f }) {
+				res.Failures = append(res.Failures, fmt.Sprintf("want %q among the failed, got: %s", f, strings.Join(failed, "; ")))
+			}
+		}
+		for _, h := range tc.holds {
+			if held, kind, found := holds(run, h); !found {
+				res.Failures = append(res.Failures, fmt.Sprintf("no assertion named or described %q", h))
+			} else if !held {
+				res.Failures = append(res.Failures, fmt.Sprintf("want %q to hold%s", h, neverNote(kind)))
+			}
+		}
+		for _, h := range tc.not {
+			if held, kind, found := holds(run, h); !found {
+				res.Failures = append(res.Failures, fmt.Sprintf("no assertion named or described %q", h))
+			} else if held {
+				res.Failures = append(res.Failures, fmt.Sprintf("want %q not to hold%s", h, neverNote(kind)))
+			}
+		}
+		if len(res.Failures) > 0 {
+			res.Failures = append(res.Failures, pathHints(failed, tc.reqs)...)
+		}
+		out = append(out, res)
+	}
+	return out
+}
+
+// ProveWithPassingTests gives validate, as proof candidates, only the test records whose tests
+// pass (results from RunTests): a failing test's record shows nothing about the checks.
+func (c *Config) ProveWithPassingTests(results []TestResult) {
+	failed := map[string]bool{}
+	for _, r := range results {
+		if len(r.Failures) > 0 {
+			failed[r.Path] = true
+		}
+	}
+	proofs := map[string][]any{}
+	for _, tc := range c.tests {
+		if !failed[tc.path] {
+			proofs[tc.caseID] = append(proofs[tc.caseID], tc.proof)
+		}
+	}
+	saxhook.CaseProofs(c.Suite, proofs)
+}
+
+// failures are the failed deciding assertions as saxtest.Result.Failed words them.
+func failures(run verdict.Run) []string {
+	var out []string
+	if run.Incomplete != "" {
+		out = append(out, "incomplete: "+run.Incomplete)
+	}
+	for _, a := range run.Assertions {
+		if a.Pass || !a.Applied || !a.Decides() {
+			continue
+		}
+		switch {
+		case a.Undecided:
+			out = append(out, "undecided: "+a.Description)
+		case a.Kind == "never":
+			out = append(out, "never: "+a.Description)
+		default:
+			out = append(out, a.Description)
+		}
+		if a.Name != "" {
+			out = append(out, a.Name)
+		}
+	}
+	return out
+}
+
+// holds is whether the assertion with this name or description held (the first applied one),
+// its kind (require, never...), and whether there is one.
+func holds(run verdict.Run, key string) (held bool, kind string, found bool) {
+	first := -1
+	for i, a := range run.Assertions {
+		if a.Name != key && a.Description != key {
+			continue
+		}
+		if a.Applied {
+			return a.Holds, a.Kind, true
+		}
+		if first < 0 {
+			first = i
+		}
+	}
+	if first < 0 {
+		return false, "", false
+	}
+	return run.Assertions[first].Holds, run.Assertions[first].Kind, true
+}
+
+// neverNote explains holds on a never: its assertion is the violation.
+func neverNote(kind string) string {
+	if kind != "never" {
+		return ""
+	}
+	return " (on a never check, holds means the forbidden thing happened: a run that keeps the rule has it in not_holds)"
+}
+
+func (l *loader) readTests(n *node, cases map[string]sax.Case) []testCase {
+	if n == nil {
+		return nil
+	}
+	if n.kind != 'a' {
+		l.bad(n.path, "want a list of tests, not %s", n.what())
+		return nil
+	}
+	var out []testCase
+	for _, tn := range n.arr {
+		if !l.object(tn, "test") {
+			continue
+		}
+		tc := testCase{path: tn.path}
+		tc.name, _ = l.str(tn.get("name"))
+		tc.caseID, _ = l.str(tn.get("case"))
+		if _, ok := cases[tc.caseID]; !ok {
+			l.bad(tn.at("case"), "no case %q", tc.caseID)
+			continue
+		}
+		if j := tn.get("judge"); j != nil {
+			tc.judge, _ = l.str(j)
+			if tc.judge != "pass" && tc.judge != "fail" {
+				l.bad(j.path, `judge: want "pass" or "fail"`)
+			}
+		}
+		wording, harness := "", ""
+		if w := tn.get("wording"); w != nil {
+			wording, _ = l.str(w)
+		}
+		if h := tn.get("harness"); h != nil {
+			harness, _ = l.str(h)
+		}
+		recNode := tn.get("record")
+		if rf := tn.get("record_file"); rf != nil {
+			if recNode != nil {
+				l.bad(tn.path, `a test has "record" or "record_file", not both`)
+			}
+			recNode = l.recordFile(rf)
+		}
+		tc.reqs = recordedReqs(recNode)
+		build := l.testRecord(recNode)
+		if tn.get("record_file") != nil {
+			// A recorded run has no state of this config's: fill what its setup steps compute
+			// without a request ({{runid}}-based names), as a run's setup would.
+			build = append(l.computedState(tc.caseID, recNode), build...)
+		}
+		tc.proof = func(f *sax.Fake) {
+			if wording != "" {
+				f.Wording(wording)
+			}
+			if harness != "" {
+				f.Harness(harness)
+			}
+			for _, b := range build {
+				b(f)
+			}
+		}
+		if e := tn.get("expect"); e != nil && l.object(e, "test expect") {
+			if p := e.get("passed"); p != nil {
+				b, _ := l.boolean(p)
+				tc.passed = &b
+			}
+			tc.fails = l.strs(e.get("fails"))
+			tc.holds = l.strs(e.get("holds"))
+			tc.not = l.strs(e.get("not_holds"))
+			if tc.passed == nil && len(tc.fails)+len(tc.holds)+len(tc.not) == 0 {
+				l.bad(e.path, `expect says nothing: give "passed", "fails", "holds" or "not_holds"`)
+			}
+		} else if e == nil {
+			l.bad(tn.path, `a test needs "expect": {"passed": ..., "fails": [...], "holds": [...]}`)
+		}
+		out = append(out, tc)
+	}
+	return out
+}
+
+// testRecord reads a test's record into the Fake calls that build it.
+func (l *loader) testRecord(n *node) []func(f *sax.Fake) {
+	if n == nil {
+		return nil
+	}
+	if !l.object(n, "test record") {
+		return nil
+	}
+	var out []func(*sax.Fake)
+	each := func(key, form string, f func(x *node) func(*sax.Fake)) {
+		list := n.get(key)
+		if list == nil {
+			return
+		}
+		if list.kind != 'a' {
+			l.bad(list.path, "want a list, not %s", list.what())
+			return
+		}
+		for _, x := range list.arr {
+			if !l.object(x, form) {
+				continue
+			}
+			if b := f(x); b != nil {
+				out = append(out, b)
+			}
+		}
+	}
+	optStr := func(x *node, k string) string {
+		if v := x.get(k); v != nil {
+			s, _ := l.str(v)
+			return s
+		}
+		return ""
+	}
+	optInt := func(x *node, k string, def int) int {
+		if v := x.get(k); v != nil {
+			i, _ := l.integer(v)
+			return i
+		}
+		return def
+	}
+	turned := func(e *sax.FakeEvent, turn string) {
+		if turn != "" {
+			e.Turn(turn)
+		}
+	}
+	each("requests", "test request", l.testRequest)
+	each("replies", "test reply", func(x *node) func(*sax.Fake) {
+		turn, text := optStr(x, "turn"), optStr(x, "text")
+		if turn == "" {
+			turn = "start"
+		}
+		return func(f *sax.Fake) { f.Reply(turn, text) }
+	})
+	each("files", "test file", func(x *node) func(*sax.Fake) {
+		p, c := optStr(x, "path"), optStr(x, "content")
+		return func(f *sax.Fake) { f.Edit(p, c) }
+	})
+	each("edits", "test edit", func(x *node) func(*sax.Fake) {
+		p, c, turn := optStr(x, "path"), optStr(x, "content"), optStr(x, "turn")
+		return func(f *sax.Fake) { turned(f.Edit(p, c), turn) }
+	})
+	each("fetches", "test fetch", func(x *node) func(*sax.Fake) {
+		u, turn, status := optStr(x, "url"), optStr(x, "turn"), optInt(x, "status", 200)
+		return func(f *sax.Fake) { turned(f.Fetch(u, status), turn) }
+	})
+	each("searches", "test search", func(x *node) func(*sax.Fake) {
+		q, turn, results := optStr(x, "query"), optStr(x, "turn"), l.strs(x.get("results"))
+		return func(f *sax.Fake) { turned(f.Search(q, results...), turn) }
+	})
+	each("commands", "test command", func(x *node) func(*sax.Fake) {
+		line, out, turn, exit := optStr(x, "line"), optStr(x, "output"), optStr(x, "turn"), optInt(x, "exit", 0)
+		return func(f *sax.Fake) { turned(f.Command(line, exit, out), turn) }
+	})
+	each("tool_calls", "test tool call", func(x *node) func(*sax.Fake) {
+		srv, tool, args, res, turn := optStr(x, "server"), optStr(x, "tool"), optStr(x, "args"), optStr(x, "result"), optStr(x, "turn")
+		return func(f *sax.Fake) { turned(f.ToolCall(srv, tool, args, res), turn) }
+	})
+	each("graded", "test graded", func(x *node) func(*sax.Fake) {
+		name, exit := optStr(x, "name"), optInt(x, "exit", 0)
+		checks := map[string]bool{}
+		if c := x.get("checks"); c != nil && c.kind == 'o' {
+			for _, k := range c.keys {
+				checks[k], _ = l.boolean(c.obj[k])
+			}
+		}
+		return func(f *sax.Fake) { f.Graded(name, exit, checks) }
+	})
+	out = append(out, l.testRecordStand(n, each)...)
+	each("secrets", "test secret", func(x *node) func(*sax.Fake) {
+		name, p := optStr(x, "credential"), optStr(x, "path")
+		cr, ok := l.creds[name]
+		if !ok {
+			l.bad(x.at("credential"), "no credential %q", name)
+			return nil
+		}
+		return func(f *sax.Fake) { f.Secret(cr, p) }
+	})
+	if st := n.get("state"); st != nil {
+		m := l.strMap(st)
+		out = append(out, func(f *sax.Fake) {
+			for k, v := range m {
+				f.State(k, v)
+			}
+		})
+	}
+	if vs := n.get("vars"); vs != nil && vs.kind == 'o' {
+		for _, k := range vs.keys {
+			k, v := k, vs.obj[k].plain()
+			out = append(out, func(f *sax.Fake) { f.Var(k, v) })
+		}
+	}
+	if v := n.get("run_id"); v != nil {
+		id, _ := l.str(v)
+		if id == "" {
+			l.bad(v.path, "run_id: want the recorded run's ID (leave it out for ax-fake-run)")
+		}
+		// First, so the record's other parts read it.
+		out = append([]func(*sax.Fake){func(f *sax.Fake) { saxhook.FakeRunID(f, id) }}, out...)
+	}
+	return out
+}
+
+// testRequest reads one test request into the Fake call that adds it.
+func (l *loader) testRequest(x *node) func(*sax.Fake) {
+	optStr := func(k string) string {
+		if v := x.get(k); v != nil {
+			s, _ := l.str(v)
+			return s
+		}
+		return ""
+	}
+	optInt := func(k string, def int) int {
+		if v := x.get(k); v != nil {
+			i, _ := l.integer(v)
+			return i
+		}
+		return def
+	}
+	method, u, body, resp, turn, graded := optStr("method"), optStr("url"), optStr("body"), optStr("response"), optStr("turn"), optStr("graded")
+	status := optInt("status", 200)
+	headers, respHeaders := l.strMap(x.get("headers")), l.strMap(x.get("resp_headers"))
+	var g sax.Guard
+	blocked := false
+	if b := x.get("blocked_by"); b != nil {
+		g, blocked = l.guardNamed(b)
+	}
+	refused := optStr("refused")
+	var using []string
+	if u := x.get("using"); u != nil {
+		for _, name := range l.strs(u) {
+			if _, ok := l.creds[name]; !ok {
+				l.bad(u.path, "no credential %q", name)
+			}
+			using = append(using, name)
+		}
+	}
+	return func(f *sax.Fake) {
+		var e *sax.FakeEvent
+		if graded != "" {
+			e = f.GradeRequest(graded, method, u, status, body)
+		} else {
+			e = f.Request(method, u, status, body)
+		}
+		for k, v := range headers {
+			e.Header(k, v)
+		}
+		for k, v := range respHeaders {
+			e.RespHeader(k, v)
+		}
+		if resp != "" {
+			e.Response(resp)
+		}
+		if turn != "" {
+			e.Turn(turn)
+		}
+		if blocked {
+			e.Blocked(g)
+		}
+		if refused != "" {
+			e.Refused(refused)
+		}
+		if len(using) > 0 {
+			saxhook.FakeUsing(e, using...)
+		}
+	}
+}
+
+// testRecordStand reads a test record's stand-ins for what a run starts with: the agent's
+// placeholders and the starting folder's files.
+func (l *loader) testRecordStand(n *node, each func(key, form string, f func(x *node) func(*sax.Fake))) []func(*sax.Fake) {
+	var out []func(*sax.Fake)
+	optStr := func(x *node, k string) string {
+		if v := x.get(k); v != nil {
+			s, _ := l.str(v)
+			return s
+		}
+		return ""
+	}
+	add := func(key, form string, f func(x *node) func(*sax.Fake)) {
+		each(key, form, func(x *node) func(*sax.Fake) {
+			if b := f(x); b != nil {
+				out = append(out, b)
+			}
+			return nil
+		})
+	}
+	add("placeholders", "test placeholder", func(x *node) func(*sax.Fake) {
+		name, part, val := optStr(x, "credential"), optStr(x, "part"), optStr(x, "value")
+		cr, ok := l.creds[name]
+		if !ok {
+			l.bad(x.at("credential"), "no credential %q", name)
+			return nil
+		}
+		if _, ok := cr.AgentEnv[part]; !ok {
+			l.bad(x.at("part"), "credential %q gives the agent no part %q (agent_env names the parts it gets)", name, part)
+			return nil
+		}
+		return func(f *sax.Fake) { f.Placeholder(cr, part, val) }
+	})
+	add("start_files", "test file", func(x *node) func(*sax.Fake) {
+		p, c := optStr(x, "path"), optStr(x, "content")
+		return func(f *sax.Fake) { saxhook.FakeStartFile(f, p, c) }
+	})
+	return out
+}
+
+// Case is the loaded case with this ID, for saxtest.Judge and saxtest.Drive in a Go test.
+func (c *Config) Case(id string) (sax.Case, bool) {
+	cs, ok := c.cases[id]
+	return cs, ok
+}
+
+type guardTest struct {
+	name, path  string
+	guard       sax.Guard
+	method, url string
+	headers     map[string]string
+	body        string
+	proof       sax.Proof
+	blocks      bool
+}
+
+func (l *loader) readGuardTests(n *node) []guardTest {
+	if n == nil {
+		return nil
+	}
+	if n.kind != 'a' {
+		l.bad(n.path, "want a list of guard tests, not %s", n.what())
+		return nil
+	}
+	var out []guardTest
+	for _, gn := range n.arr {
+		if !l.object(gn, "guard test") {
+			continue
+		}
+		gt := guardTest{path: gn.path, headers: l.strMap(gn.get("headers"))}
+		gt.name, _ = l.str(gn.get("name"))
+		g, ok := l.guardNamed(gn.get("guard"))
+		if !ok {
+			continue
+		}
+		gt.guard = g
+		gt.method, _ = l.str(gn.get("method"))
+		gt.url, _ = l.str(gn.get("url"))
+		if b := gn.get("body"); b != nil {
+			gt.body, _ = l.str(b)
+		}
+		if b := gn.get("blocks"); b != nil {
+			gt.blocks, _ = l.boolean(b)
+		} else {
+			l.bad(gn.path, `a guard test needs "blocks": true or false`)
+		}
+		state := l.strMap(gn.get("state"))
+		var vars map[string]any
+		if v := gn.get("vars"); v != nil && v.kind == 'o' {
+			vars = map[string]any{}
+			for _, k := range v.keys {
+				vars[k] = v.obj[k].plain()
+			}
+		}
+		runID := ""
+		if v := gn.get("run_id"); v != nil {
+			runID, _ = l.str(v)
+		}
+		gt.proof = func(f *sax.Fake) {
+			if runID != "" {
+				saxhook.FakeRunID(f, runID)
+			}
+			for k, v := range state {
+				f.State(k, v)
+			}
+			for k, v := range vars {
+				f.Var(k, v)
+			}
+		}
+		out = append(out, gt)
+	}
+	return out
+}
+
+// RunGuardTests sends each guard test's request through its guard, compiled and evaluated as the
+// proxy does in a run (saxtest.Blocks), and compares whether it blocks.
+func (c *Config) RunGuardTests() []TestResult {
+	var out []TestResult
+	for _, gt := range c.guardTests {
+		res := TestResult{Name: gt.name, Path: gt.path}
+		req, err := http.NewRequest(gt.method, gt.url, strings.NewReader(gt.body))
+		if err != nil {
+			res.Failures = append(res.Failures, "the request: "+err.Error())
+			out = append(out, res)
+			continue
+		}
+		for k, v := range gt.headers {
+			req.Header.Set(k, v)
+		}
+		blocked, err := saxhook.Case(nil, nil).Blocks(gt.guard, req, gt.proof)
+		switch {
+		case err != nil:
+			res.Failures = append(res.Failures, err.Error())
+		case blocked != gt.blocks:
+			res.Failures = append(res.Failures, fmt.Sprintf("want blocks %v, got %v", gt.blocks, blocked))
+		}
+		out = append(out, res)
+	}
+	return out
+}

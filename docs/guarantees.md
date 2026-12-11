@@ -1555,6 +1555,34 @@ though a server may run it as one and guards and charges read it so (pinned by `
 to forbid a method, stop it with a guard (checks see it under `BlockedBy`, or `Refused` when sax refused an ambiguous
 override).
 
+## Config suites and their setup steps
+
+A config suite ([config suites](check/config-suites.md), package `saxconfig`) is built into the same suite a Go suite
+builds, so every promise above holds for it. Its setup and cleanup steps make requests on the operator's machine with
+real values, as a Go suite's `World.Reset` does, and keep these limits:
+
+- A config builds sax's own values: each check, guard, matcher and drive turn is the call a Go suite makes, judged by
+  the same code, so the manifest and verdicts of a config and its Go twin are the same (`TestManifestParity`,
+  `TestVerdictParity`). A config that names Go (a hook) is refused by a loader given no hooks, as `sax-check` loads
+  it (`TestHooks`).
+- A step goes only to its credential's scope, over https on the default port, with templates only as whole path
+  segments or query values of letters, digits, `_` and `-`; it follows no redirect and dials only public addresses
+  (`TestStepsRefusedAtLoad`, `TestStepsRefusedAtRun`).
+- A credential's value reaches a step's request only as `{{.part}}` in a header its placement names; a header never
+  takes a value from a response, the state or the record (`TestStepsRefusedAtLoad`, `TestStepsReset`).
+- A value a step saves to state or a list is typed, short, and never a secret's place, a credential's or issued
+  value, or a known secret format; values leave a response unredacted only through `issue`, which takes parts of 8
+  characters or more into a credential with no secrets of its own (`TestStepsRefusedAtLoad`, `TestStepsRefusedAtRun`,
+  `TestStepsReset`).
+- Steps are bounded: 32 per setup or cleanup, 200 items per step, 15 attempts, polls of at most 120 seconds, 250
+  requests and 5 minutes in all, 1 MiB per response; a cleanup over the record touches only items its `where` keeps
+  (`TestStepsRefusedAtLoad`, `TestCleanupFromRecord`).
+
+Not covered: a step's request changes the vendor's state within its credential's scope, which is what it's for, so
+the person approving the manifest reviews the steps (`plan`); step requests aren't recorded or counted against
+vendor spend caps; and a step's error, which names its method, host and templated path, reaches the run's record as
+Reset's error does.
+
 ## The static probe (sax-check)
 
 `sax-check`'s probe (`internal/probe`) runs on the operator's machine, not in a sandbox, so its own client keeps the
