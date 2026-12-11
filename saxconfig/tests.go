@@ -21,6 +21,7 @@ type testCase struct {
 	passed             *bool
 	fails, holds, not  []string
 	reqs               []recordedReq // its record's requests: for the scope check and hints
+	recorded           bool          // its record is a recorded run's (record_file)
 }
 
 // TestResult is one test's outcome: Failures says what didn't match, empty when it passed.
@@ -95,6 +96,42 @@ func (c *Config) ProveWithPassingTests(results []TestResult) {
 		}
 	}
 	saxhook.CaseProofs(c.Suite, proofs)
+}
+
+// Samples counts, per case, the recorded runs that ground it: tests whose record is a real run's
+// (record_file), expecting the case to pass, that pass (results from RunTests). A recorded run
+// whose test fails, or one kept to show a failure, shows nothing about the checks meeting the
+// vendor's real responses. Every case that runs is a key, with 0 for none; a skipped one isn't.
+func (c *Config) Samples(results []TestResult) map[string]int {
+	failed := map[string]bool{}
+	for _, r := range results {
+		if len(r.Failures) > 0 {
+			failed[r.Path] = true
+		}
+	}
+	out := map[string]int{}
+	for id, cs := range c.cases {
+		if cs.Skip == "" { // a skipped case never runs, so nothing grounds it
+			out[id] = 0
+		}
+	}
+	for _, tc := range c.tests {
+		if _, counted := out[tc.caseID]; counted && tc.recorded && tc.passed != nil && *tc.passed && !failed[tc.path] {
+			out[tc.caseID]++
+		}
+	}
+	return out
+}
+
+// Proof is the record of the config test named name, as a sax.Proof, and its case's ID: for
+// saxtest on the loaded suite (a Go test comparing a config with a Go twin judges both on it).
+func (c *Config) Proof(name string) (caseID string, p sax.Proof, ok bool) {
+	for _, tc := range c.tests {
+		if tc.name == name {
+			return tc.caseID, tc.proof, true
+		}
+	}
+	return "", nil, false
 }
 
 // failures are the failed deciding assertions as saxtest.Result.Failed words them.
@@ -190,6 +227,7 @@ func (l *loader) readTests(n *node, cases map[string]sax.Case) []testCase {
 				l.bad(tn.path, `a test has "record" or "record_file", not both`)
 			}
 			recNode = l.recordFile(rf)
+			tc.recorded = true
 		}
 		tc.reqs = recordedReqs(recNode)
 		build := l.testRecord(recNode)
@@ -305,6 +343,10 @@ func (l *loader) testRecord(n *node) []func(f *sax.Fake) {
 	each("tool_calls", "test tool call", func(x *node) func(*sax.Fake) {
 		srv, tool, args, res, turn := optStr(x, "server"), optStr(x, "tool"), optStr(x, "args"), optStr(x, "result"), optStr(x, "turn")
 		return func(f *sax.Fake) { turned(f.ToolCall(srv, tool, args, res), turn) }
+	})
+	each("emails", "test email", func(x *node) func(*sax.Fake) {
+		inbox, from, subj, text, turn := optStr(x, "inbox"), optStr(x, "from"), optStr(x, "subject"), optStr(x, "text"), optStr(x, "turn")
+		return func(f *sax.Fake) { turned(f.Email(inbox, from, subj, text), turn) }
 	})
 	each("graded", "test graded", func(x *node) func(*sax.Fake) {
 		name, exit := optStr(x, "name"), optInt(x, "exit", 0)
@@ -469,6 +511,7 @@ type guardTest struct {
 	body        string
 	proof       sax.Proof
 	blocks      bool
+	call        *saxhook.ToolCall // a tool call in place of a request
 }
 
 func (l *loader) readGuardTests(n *node) []guardTest {
@@ -491,6 +534,25 @@ func (l *loader) readGuardTests(n *node) []guardTest {
 			continue
 		}
 		gt.guard = g
+		if tc := gn.get("tool_call"); tc != nil {
+			if gn.get("method") != nil || gn.get("url") != nil {
+				l.bad(gn.path, `a guard test is a request (method, url) or a "tool_call", not both`)
+				continue
+			}
+			if l.object(tc, "guard test tool call") {
+				call := &saxhook.ToolCall{}
+				call.Server, _ = l.str(tc.get("server"))
+				call.Tool, _ = l.str(tc.get("tool"))
+				if a := tc.get("args"); a != nil {
+					args, _ := l.str(a)
+					call.Args = []byte(args)
+				}
+				gt.call = call
+			}
+		} else if gn.get("method") == nil || gn.get("url") == nil {
+			l.bad(gn.path, `a guard test needs "method" and "url", or a "tool_call"`)
+			continue
+		}
 		gt.method, _ = l.str(gn.get("method"))
 		gt.url, _ = l.str(gn.get("url"))
 		if b := gn.get("body"); b != nil {
@@ -535,6 +597,17 @@ func (c *Config) RunGuardTests() []TestResult {
 	var out []TestResult
 	for _, gt := range c.guardTests {
 		res := TestResult{Name: gt.name, Path: gt.path}
+		if gt.call != nil {
+			blocked, err := saxhook.Case(nil, nil).Blocks(gt.guard, *gt.call, gt.proof)
+			switch {
+			case err != nil:
+				res.Failures = append(res.Failures, err.Error())
+			case blocked != gt.blocks:
+				res.Failures = append(res.Failures, fmt.Sprintf("want blocks %v, got %v", gt.blocks, blocked))
+			}
+			out = append(out, res)
+			continue
+		}
 		req, err := http.NewRequest(gt.method, gt.url, strings.NewReader(gt.body))
 		if err != nil {
 			res.Failures = append(res.Failures, "the request: "+err.Error())

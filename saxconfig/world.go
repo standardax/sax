@@ -1,6 +1,7 @@
 package saxconfig
 
 import (
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -203,16 +204,38 @@ func (l *loader) flow(n *node) sax.Flow {
 			return nil
 		case "signing":
 			return sax.Signing{}
+		case "mcp_oauth":
+			return sax.MCPOAuth{}
 		}
-		l.bad(n.path, `flow: want "static", "signing" or {"client_credentials": {...}}, not %q`, n.str)
+		l.bad(n.path, `flow: want "static", "signing", "mcp_oauth" or an object ({"client_credentials": ...}, {"auth_code": ...}, {"device_code": ...}), not %q`, n.str)
 		return nil
 	}
 	if !l.object(n, "flow") {
 		return nil
 	}
+	if len(n.keys) == 1 {
+		switch k := n.keys[0]; k {
+		case "auth_code":
+			a := n.obj[k]
+			if !l.object(a, "auth_code") {
+				return nil
+			}
+			f := sax.AuthCode{Account: l.account(a.get("account")), Scopes: l.strs(a.get("scopes"))}
+			if p := a.get("pass_tokens"); p != nil {
+				f.PassTokens, _ = l.boolean(p)
+			}
+			return f
+		case "device_code":
+			d := n.obj[k]
+			if !l.object(d, "device_code") {
+				return nil
+			}
+			return sax.DeviceCode{Account: l.account(d.get("account"))}
+		}
+	}
 	cc := n.get("client_credentials")
 	if cc == nil || !l.object(cc, "client_credentials") {
-		l.bad(n.path, `flow: want "static", "signing" or {"client_credentials": {"token_url": ...}}`)
+		l.bad(n.path, `flow: want "static", "signing", "mcp_oauth", {"client_credentials": {"token_url": ...}}, {"auth_code": {"account": ...}} or {"device_code": {"account": ...}}`)
 		return nil
 	}
 	f := sax.ClientCredentials{}
@@ -265,6 +288,19 @@ func (l *loader) readGuards(n *node) {
 			continue
 		}
 		name, _ := l.str(gn.get("name"))
+		if tn, qn := gn.get("tool"), gn.get("graphql"); tn != nil || qn != nil {
+			g, ok := l.callGuard(gn, name, tn, qn)
+			if !ok {
+				continue
+			}
+			if _, dup := l.guards[name]; dup {
+				l.bad(gn.at("name"), "guard %q is named twice", name)
+				continue
+			}
+			l.guards[name] = g
+			l.guardOrd = append(l.guardOrd, name)
+			continue
+		}
 		method, _ := l.str(gn.get("method"))
 		if name == "" || method == "" || gn.get("urls") == nil {
 			l.bad(gn.path, `a guard needs "name", "method" ("GET", ..., or "*") and "urls"`)
@@ -386,6 +422,7 @@ func (l *loader) readPicks(n *node, vc *checkconfig.Config) []sax.PickStudy {
 		}
 		if r := sn.get("repo"); r != nil {
 			ps.Repo, _ = l.str(r)
+			l.localPath(r.path, ps.Repo)
 		}
 		if f := sn.get("followup"); f != nil {
 			ps.Followup, _ = l.boolean(f)
@@ -426,4 +463,194 @@ func (l *loader) wordings(n *node) []sax.Wording {
 		out = append(out, w)
 	}
 	return out
+}
+
+// callGuard reads a guard on calls rather than URLs: {"tool": {"server", "tools", "when_arg"}}
+// (sax.BlockTool, narrowed by WhenArg) or {"graphql": {"kind", "url", "fields"}} (sax.BlockGraphQL).
+// Either stands alone: no method, urls or conditions beside it.
+func (l *loader) callGuard(gn *node, name string, tn, qn *node) (sax.Guard, bool) {
+	for _, k := range []string{"method", "urls", "mcp_methods", "when", "when_param", "when_header"} {
+		if gn.get(k) != nil {
+			l.bad(gn.at(k), "a tool or graphql guard takes no %q", k)
+			return sax.Guard{}, false
+		}
+	}
+	if name == "" {
+		l.bad(gn.path, `a guard needs "name"`)
+		return sax.Guard{}, false
+	}
+	if tn != nil && qn != nil {
+		l.bad(gn.path, `a guard is "tool" or "graphql", not both`)
+		return sax.Guard{}, false
+	}
+	if tn != nil {
+		if !l.object(tn, "tool guard") {
+			return sax.Guard{}, false
+		}
+		server, _ := l.str(tn.get("server"))
+		tools := l.strs(tn.get("tools"))
+		if server == "" {
+			l.bad(tn.path, `a tool guard needs "server" (an MCP server's name) and may name "tools"`)
+			return sax.Guard{}, false
+		}
+		g := sax.BlockTool(name, server, tools...)
+		if wa := tn.get("when_arg"); wa != nil {
+			if wa.kind != 'o' {
+				l.bad(wa.path, "want an object of argument paths and matchers, not %s", wa.what())
+				return sax.Guard{}, false
+			}
+			for _, k := range wa.keys {
+				if m := l.matcher(wa.obj[k], ctxGuard); m != nil {
+					g = g.WhenArg(k, m(env{}))
+				}
+			}
+		}
+		return g, true
+	}
+	if !l.object(qn, "graphql guard") {
+		return sax.Guard{}, false
+	}
+	kind, _ := l.str(qn.get("kind"))
+	if kind != "query" && kind != "mutation" && kind != "subscription" {
+		l.bad(qn.at("kind"), `kind: want "query", "mutation" or "subscription"`)
+		return sax.Guard{}, false
+	}
+	ps := l.patternList(qn.get("url"))
+	if len(ps) != 1 {
+		l.bad(qn.path, `a graphql guard needs one "url" pattern`)
+		return sax.Guard{}, false
+	}
+	return sax.BlockGraphQL(name, kind, ps[0], l.strs(qn.get("fields"))...), true
+}
+
+// account reads a sign-in account: {"name", "secrets": {"password": "VAR"}}, its secrets named
+// as a credential's are (a variable or a secret reference, never a value).
+func (l *loader) account(n *node) sax.Account {
+	if n == nil {
+		return sax.Account{}
+	}
+	if !l.object(n, "account") {
+		return sax.Account{}
+	}
+	a := sax.Account{Secrets: l.strMap(n.get("secrets"))}
+	a.Name, _ = l.str(n.get("name"))
+	l.secretRefs(n.at("secrets"), a.Secrets)
+	return a
+}
+
+// secretRefs refuses a secret given as a value: each must name a variable or a secret reference.
+func (l *loader) secretRefs(at string, secrets map[string]string) {
+	for part, ref := range secrets {
+		if !checkconfig.IsEnvName(ref) && !strings.Contains(ref, "://") {
+			l.bad(at+"/"+escapePointer(part), "%q: name a variable (UPPER_CASE) or a secret reference (op://, gcpsm://, file://), never a value", ref)
+		}
+	}
+}
+
+// readWorldData reads the World fields that are plain data: MCP servers, skills, a git
+// repository, services, ports, a browser and a person, each the sax value a Go suite writes.
+func (l *loader) readWorldData(n *node, w *sax.World) {
+	if m := n.get("mcp"); m != nil {
+		if m.kind != 'a' {
+			l.bad(m.path, "want a list of MCP servers, not %s", m.what())
+		}
+		for _, sn := range m.arr {
+			if !l.object(sn, "mcp server") {
+				continue
+			}
+			s := sax.MCPServer{Header: l.strMap(sn.get("header")), Env: l.strMap(sn.get("env"))}
+			s.Name, _ = l.str(sn.get("name"))
+			if u := sn.get("url"); u != nil {
+				s.URL, _ = l.str(u)
+				if pu, err := url.Parse(s.URL); err != nil || pu.Scheme != "https" || pu.User != nil || pu.Host == "" {
+					l.bad(u.path, "a remote MCP server's url is https, with no user or password, not %q", s.URL)
+				}
+			}
+			if c := sn.get("cmd"); c != nil {
+				s.Cmd = l.strs(c)
+			}
+			if (s.URL == "") == (len(s.Cmd) == 0) {
+				l.bad(sn.path, `an MCP server needs "url" (a remote server) or "cmd" (a local one), not both`)
+			}
+			if c := sn.get("credential"); c != nil {
+				name, _ := l.str(c)
+				cr, ok := l.creds[name]
+				if !ok {
+					l.bad(c.path, "no credential %q in credentials", name)
+				} else {
+					s.Credential = &cr
+				}
+			}
+			w.MCP = append(w.MCP, s)
+		}
+	}
+	if sk := n.get("skills"); sk != nil {
+		if sk.kind != 'a' {
+			l.bad(sk.path, "want a list of skills, not %s", sk.what())
+		}
+		for _, x := range sk.arr {
+			if !l.object(x, "skill") {
+				continue
+			}
+			var s sax.Skill
+			s.Name, _ = l.str(x.get("name"))
+			s.Dir, _ = l.str(x.get("dir"))
+			if d := x.get("dir"); d != nil {
+				l.localPath(d.path, s.Dir)
+			}
+			w.Skills = append(w.Skills, s)
+		}
+	}
+	if rg := n.get("repo_git"); rg != nil && l.object(rg, "repo_git") {
+		g := &sax.GitRepo{}
+		g.URL, _ = l.str(rg.get("url"))
+		g.Ref, _ = l.str(rg.get("ref"))
+		if f := rg.get("folder"); f != nil {
+			g.Folder, _ = l.str(f)
+		}
+		if u, err := url.Parse(g.URL); err != nil || u.Scheme != "https" || u.User != nil || u.Host == "" {
+			l.bad(rg.at("url"), "repo_git: an https URL with no user or password (https://github.com/org/repo), not %q", g.URL)
+		}
+		w.RepoGit = g
+	}
+	if sv := n.get("services"); sv != nil {
+		if sv.kind != 'a' {
+			l.bad(sv.path, "want a list of services, not %s", sv.what())
+		}
+		for _, x := range sv.arr {
+			if !l.object(x, "service") {
+				continue
+			}
+			s := sax.Service{Env: l.strMap(x.get("env"))}
+			s.Name, _ = l.str(x.get("name"))
+			s.Image, _ = l.str(x.get("image"))
+			if p := x.get("port"); p != nil {
+				s.Port, _ = l.integer(p)
+			}
+			w.Services = append(w.Services, s)
+		}
+	}
+	if ps := n.get("ports"); ps != nil {
+		if ps.kind != 'a' {
+			l.bad(ps.path, "want a list of ports, not %s", ps.what())
+		}
+		for _, x := range ps.arr {
+			if p, ok := l.integer(x); ok {
+				w.Ports = append(w.Ports, p)
+			}
+		}
+	}
+	if b := n.get("browser"); b != nil {
+		w.Browser, _ = l.boolean(b)
+	}
+	if pn := n.get("person"); pn != nil && l.object(pn, "person") {
+		p := &sax.Person{Account: l.account(pn.get("account"))}
+		if a := pn.get("approve"); a != nil {
+			p.Approve, _ = l.boolean(a)
+		}
+		if al := pn.get("approve_links"); al != nil {
+			p.ApproveLinks = l.patternList(al)
+		}
+		w.Person = p
+	}
 }

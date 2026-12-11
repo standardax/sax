@@ -982,6 +982,10 @@ func refuseBeforeProbe(c *Config, o options, stderr io.Writer) int {
 	if o.staticOnly || o.reportOnly {
 		return 0
 	}
+	if c.guardsLeft != nil {
+		fmt.Fprintln(stderr, c.guardsLeft)
+		return 2
+	}
 	if o.keyed && c.Credential != nil && c.Credential.Secret == "" {
 		fmt.Fprintln(stderr, "-keyed needs credential.secret (a variable name or secret reference)")
 		return 2

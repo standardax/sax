@@ -13,11 +13,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"maps"
 	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/rec"
 )
 
@@ -41,8 +47,18 @@ var schemes = []string{"Bearer", "Basic", "Digest", "Token", "Bot", "AWS4-HMAC-S
 var registries = []string{"registry.npmjs.org", "pypi.org", "files.pythonhosted.org", "proxy.golang.org", "sum.golang.org",
 	"registry.yarnpkg.com", "repo.maven.apache.org", "rubygems.org", "index.crates.io", "static.crates.io"}
 
-// maxImportedBody caps each imported body: a check reads fields, not files.
-const maxImportedBody = 64 << 10
+// maxImportedBody caps each imported body: large enough for a page a vendor returns as JSON (a
+// scrape's Markdown), within the record file's own cap (maxRecordFile).
+const maxImportedBody = 1 << 20
+
+// maxImportedFile and maxImportedFiles cap the workspace's files an import keeps: each, and all.
+const (
+	maxImportedFile  = 256 << 10
+	maxImportedFiles = 1 << 20
+)
+
+// skippedDirs are workspace folders an import never reads: dependencies, builds and git.
+var skippedDirs = []string{".git", "node_modules", ".next", "dist", "build", "vendor", "__pycache__", ".venv", "venv", "target", ".cache"}
 
 type importedReq struct {
 	Method    string            `json:"method"`
@@ -69,18 +85,89 @@ type importedGraded struct {
 	Checks map[string]bool `json:"checks"`
 }
 
-type imported struct {
-	Comment  string           `json:"$comment"`
-	RunID    string           `json:"run_id"`
-	Requests []importedReq    `json:"requests,omitempty"`
-	Replies  []importedReply  `json:"replies,omitempty"`
-	Graded   []importedGraded `json:"graded,omitempty"`
+type importedFile struct {
+	Path    string `json:"path"`
+	Content string `json:"content"`
+	Turn    string `json:"turn,omitempty"`
 }
 
-// ImportRecord turns a recorded run (a record.json) into a test record for record_file. rename
-// maps the record's credential names to the config's. A record sax couldn't fully observe, or
-// with values it couldn't tell from secrets, is refused.
-func ImportRecord(b []byte, c *Config, rename map[string]string) ([]byte, error) {
+type importedCommand struct {
+	Line   string `json:"line"`
+	Exit   int    `json:"exit"`
+	Output string `json:"output,omitempty"`
+	Turn   string `json:"turn,omitempty"`
+}
+
+type importedFetch struct {
+	URL    string `json:"url"`
+	Status int    `json:"status"`
+	Turn   string `json:"turn,omitempty"`
+}
+
+type importedSearch struct {
+	Query   string   `json:"query"`
+	Results []string `json:"results,omitempty"`
+	Turn    string   `json:"turn,omitempty"`
+}
+
+type importedToolCall struct {
+	Server string `json:"server"`
+	Tool   string `json:"tool"`
+	Args   string `json:"args,omitempty"`
+	Result string `json:"result,omitempty"`
+	Turn   string `json:"turn,omitempty"`
+}
+
+type importedEmail struct {
+	Inbox   string `json:"inbox"`
+	From    string `json:"from"`
+	Subject string `json:"subject"`
+	Text    string `json:"text"`
+	Turn    string `json:"turn,omitempty"`
+}
+
+type imported struct {
+	Comment    string             `json:"$comment"`
+	RunID      string             `json:"run_id"`
+	State      map[string]string  `json:"state,omitempty"`
+	Vars       map[string]any     `json:"vars,omitempty"`
+	Requests   []importedReq      `json:"requests,omitempty"`
+	Replies    []importedReply    `json:"replies,omitempty"`
+	Commands   []importedCommand  `json:"commands,omitempty"`
+	Fetches    []importedFetch    `json:"fetches,omitempty"`
+	Searches   []importedSearch   `json:"searches,omitempty"`
+	ToolCalls  []importedToolCall `json:"tool_calls,omitempty"`
+	Emails     []importedEmail    `json:"emails,omitempty"`
+	StartFiles []importedFile     `json:"start_files,omitempty"`
+	Edits      []importedFile     `json:"edits,omitempty"`
+	Files      []importedFile     `json:"files,omitempty"`
+	Graded     []importedGraded   `json:"graded,omitempty"`
+}
+
+// ImportOptions are an import's choices.
+type ImportOptions struct {
+	// Rename maps the record's credential names to the config's.
+	Rename map[string]string
+	// RunDir is the recorded run's folder, holding its workspace snapshots: its files are kept
+	// (text, small, no dependencies or builds). "" keeps none.
+	RunDir string
+	// Redact are regular expressions whose matches are replaced everywhere in the import: values
+	// that are public by design but shaped like keys (a publishable key).
+	Redact []string
+}
+
+// ImportRecord turns a recorded run (a record.json) into a test record for record_file. A record
+// sax couldn't fully observe, or with values it couldn't tell from secrets, is refused.
+func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
+	var redact []*regexp.Regexp
+	for _, x := range o.Redact {
+		re, err := regexp.Compile(x)
+		if err != nil {
+			return nil, fmt.Errorf("-redact %q: %v", x, err)
+		}
+		redact = append(redact, re)
+	}
+	rename := o.Rename
 	var r rec.Record
 	dec := json.NewDecoder(bytes.NewReader(b))
 	if err := dec.Decode(&r); err != nil {
@@ -95,14 +182,30 @@ func ImportRecord(b []byte, c *Config, rename map[string]string) ([]byte, error)
 	sc := importScrub{c: c, rename: rename}
 	out := imported{RunID: r.RunID,
 		Comment: fmt.Sprintf("Recorded run %s of case %s (wording %q), imported by sax-check samples import. Use it as a test: {\"case\": %q, \"wording\": ..., \"record_file\": ..., \"expect\": {\"passed\": true}}.", r.RunID, r.Case, r.Wording, r.Case)}
+	text := textScrub(&r, c)
+	scrubReq := func(iq importedReq) importedReq {
+		iq.URL, iq.Body, iq.Response = text(iq.URL), text(iq.Body), text(iq.Response)
+		return iq
+	}
 	for _, q := range r.Requests {
 		if iq, ok := sc.request(q, ""); ok {
-			out.Requests = append(out.Requests, iq)
+			out.Requests = append(out.Requests, scrubReq(iq))
 		}
 	}
 	for _, t := range r.Turns {
 		if t.Reply != "" {
-			out.Replies = append(out.Replies, importedReply{Turn: t.Name, Text: t.Reply})
+			out.Replies = append(out.Replies, importedReply{Turn: t.Name, Text: text(t.Reply)})
+		}
+	}
+	importEvents(&out, &r, sc)
+	if o.RunDir != "" {
+		if err := importFiles(&out, &r, o.RunDir); err != nil {
+			return nil, err
+		}
+		for _, fs := range [][]importedFile{out.StartFiles, out.Edits, out.Files} {
+			for i := range fs {
+				fs[i].Content = text(fs[i].Content)
+			}
 		}
 	}
 	names := make([]string, 0, len(r.Graded))
@@ -119,7 +222,7 @@ func ImportRecord(b []byte, c *Config, rename map[string]string) ([]byte, error)
 		out.Graded = append(out.Graded, ig)
 		for _, q := range g.Requests {
 			if iq, ok := sc.request(q, n); ok {
-				out.Requests = append(out.Requests, iq)
+				out.Requests = append(out.Requests, scrubReq(iq))
 			}
 		}
 	}
@@ -130,7 +233,225 @@ func ImportRecord(b []byte, c *Config, rename map[string]string) ([]byte, error)
 	if err := enc.Encode(out); err != nil {
 		return nil, err
 	}
-	return buf.Bytes(), nil
+	res := buf.Bytes()
+	for _, re := range redact {
+		if !re.Match(res) {
+			return nil, fmt.Errorf("-redact %q matched nothing: check the pattern (it matches the import's JSON text)", re.String())
+		}
+		res = re.ReplaceAll(res, []byte("<redacted>"))
+	}
+	if !json.Valid(res) {
+		return nil, errors.New("a -redact pattern broke the import's JSON: match values, not quotes or escapes")
+	}
+	if len(res) > maxRecordFile {
+		return nil, fmt.Errorf("the import is %d KiB, over a record file's %d MiB: record a smaller run", len(res)>>10, maxRecordFile>>20)
+	}
+	return res, nil
+}
+
+// turnOf is an event's turn as a test record says it: none for the first.
+func turnOf(t string) string {
+	if t == "start" {
+		return ""
+	}
+	return t
+}
+
+// importEvents keeps the run's other events: the agent's top-level commands, its fetches,
+// searches and tool calls (arguments and results scrubbed as bodies are), the emails its inboxes
+// got, and the run's state and vars.
+func importEvents(out *imported, r *rec.Record, sc importScrub) {
+	text := textScrub(r, sc.c)
+	if len(r.State) > 0 {
+		out.State = map[string]string{}
+		for k, v := range r.State {
+			if isSecretKey(k) {
+				v = "<redacted>"
+			}
+			out.State[k] = text(v)
+		}
+	}
+	if len(r.Vars) > 0 {
+		out.Vars = map[string]any{}
+		for k, v := range r.Vars {
+			if isSecretKey(k) {
+				v = "<redacted>"
+			} else if str, ok := v.(string); ok {
+				v = text(str)
+			}
+			out.Vars[k] = v
+		}
+	}
+	for _, cm := range r.Commands {
+		if !cm.TopLevel {
+			continue
+		}
+		outp := cm.Output
+		if len(outp) > maxImportedFile || !utf8.ValidString(outp) {
+			outp = ""
+		}
+		out.Commands = append(out.Commands, importedCommand{Line: text(cm.Line), Exit: cm.ExitCode, Output: text(outp), Turn: turnOf(cm.Turn)})
+	}
+	for _, f := range r.Fetches {
+		out.Fetches = append(out.Fetches, importedFetch{URL: text(sc.url(f.URL)), Status: f.Status, Turn: turnOf(f.Turn)})
+	}
+	for _, q := range r.Searches {
+		var results []string
+		for _, x := range q.Results {
+			results = append(results, text(x))
+		}
+		out.Searches = append(out.Searches, importedSearch{Query: text(q.Query), Results: results, Turn: turnOf(q.Turn)})
+	}
+	for _, tc := range r.ToolCalls {
+		out.ToolCalls = append(out.ToolCalls, importedToolCall{Server: tc.Server, Tool: tc.Tool,
+			Args: text(sc.body(tc.Args, "application/json")), Result: text(sc.body(tc.Result, "application/json")), Turn: turnOf(tc.Turn)})
+	}
+	for _, e := range r.Emails {
+		out.Emails = append(out.Emails, importedEmail{Inbox: e.Inbox, From: e.From, Subject: text(e.Subject), Text: text(e.Text), Turn: turnOf(e.Turn)})
+	}
+}
+
+// textScrub replaces, in a text an import keeps, the run's placeholders (shaped like real keys, so
+// a scanner would flag them) and any value of a built-in secret format or one the config declares
+// (secret_formats). A credential's real values never reach a record: sax redacts them in the run.
+func textScrub(r *rec.Record, c *Config) func(string) string {
+	var phs []string
+	for _, v := range r.Placeholders {
+		if len(v) >= 8 {
+			phs = append(phs, v)
+		}
+	}
+	dets := []detect.Detector{detect.Builtin()}
+	if c != nil && c.Vendor != nil && len(c.Vendor.SecretFormats) > 0 {
+		var fs []detect.Format
+		for _, f := range c.Vendor.SecretFormats {
+			f.In, f.Host = nil, "" // everywhere in a sample's text
+			fs = append(fs, f)
+		}
+		if d, err := detect.Compile(fs); err == nil {
+			dets = append(dets, d)
+		}
+	}
+	return func(s string) string {
+		for _, p := range phs {
+			s = strings.ReplaceAll(s, p, "<placeholder>")
+		}
+		for _, det := range dets {
+			spans := det.Detect(s, detect.Position{Where: detect.Text})
+			for i := len(spans) - 1; i >= 0; i-- {
+				sp := spans[i]
+				if sp.Start >= 0 && sp.End <= len(s) && sp.Start < sp.End {
+					s = s[:sp.Start] + "<redacted>" + s[sp.End:]
+				}
+			}
+		}
+		return s
+	}
+}
+
+// url is a URL with credentials taken out as a request's are: no user info, and no query
+// parameter a placement names or whose name says it's a credential.
+func (s importScrub) url(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	u.User = nil
+	if u.RawQuery != "" {
+		qs := u.Query()
+		for k := range qs {
+			if s.placed("query:"+k) || isSecretParam(k) {
+				qs.Del(k)
+			}
+		}
+		u.RawQuery = qs.Encode()
+	}
+	return u.String()
+}
+
+// importFiles keeps the workspace's text files from the run folder's snapshots: the starting
+// workspace's as start_files, the files the agent edited as edits (their content at the end), and
+// any other file that ended different from the start (one a command wrote) as files. Folders of
+// dependencies and builds are skipped, as are files over maxImportedFile, binary ones, and all of
+// them past maxImportedFiles. Snapshots are read inside the run folder only.
+func importFiles(out *imported, r *rec.Record, runDir string) error {
+	budget := maxImportedFiles
+	start, err := snapshotFiles(runDir, r.StartWorkspace, &budget)
+	if err != nil {
+		return err
+	}
+	end, err := snapshotFiles(runDir, r.Workspace, &budget)
+	if err != nil {
+		return err
+	}
+	for _, p := range slices.Sorted(maps.Keys(start)) {
+		out.StartFiles = append(out.StartFiles, importedFile{Path: p, Content: start[p]})
+	}
+	edited := map[string]bool{}
+	for _, e := range r.Edits {
+		if e.Op == "delete" || edited[e.Path] {
+			continue
+		}
+		if content, ok := end[e.Path]; ok {
+			edited[e.Path] = true
+			out.Edits = append(out.Edits, importedFile{Path: e.Path, Content: content, Turn: turnOf(e.Turn)})
+		}
+	}
+	for _, p := range slices.Sorted(maps.Keys(end)) {
+		if was, ok := start[p]; !edited[p] && (!ok || was != end[p]) {
+			out.Files = append(out.Files, importedFile{Path: p, Content: end[p]})
+		}
+	}
+	return nil
+}
+
+// snapshotFiles reads a snapshot folder's text files (rel, relative to runDir; "" for none), by
+// path, within budget bytes in all.
+func snapshotFiles(runDir, rel string, budget *int) (map[string]string, error) {
+	files := map[string]string{}
+	if rel == "" {
+		return files, nil
+	}
+	clean := filepath.Clean(filepath.FromSlash(rel))
+	if filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+		return nil, fmt.Errorf("the record's snapshot %q isn't inside the run folder", rel)
+	}
+	root, err := os.OpenRoot(runDir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	sub, err := root.OpenRoot(clean)
+	if err != nil {
+		return files, nil // no snapshot kept: nothing to read
+	}
+	defer sub.Close()
+	err = fs.WalkDir(sub.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			if p != "." && slices.Contains(skippedDirs, d.Name()) {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if !d.Type().IsRegular() || credentialFile(d.Name()) {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil || info.Size() > maxImportedFile || int(info.Size()) > *budget {
+			return nil
+		}
+		b, err := fs.ReadFile(sub.FS(), p)
+		if err != nil || !utf8.Valid(b) || bytes.IndexByte(b, 0) >= 0 {
+			return nil
+		}
+		*budget -= len(b)
+		files[p] = string(b)
+		return nil
+	})
+	return files, err
 }
 
 type importScrub struct {
@@ -296,4 +617,24 @@ func (s importScrub) scrubJSON(v any) any {
 		}
 	}
 	return v
+}
+
+// credentialFile is whether a file's name says it holds credentials: never imported, whatever
+// its content.
+func credentialFile(name string) bool {
+	n := strings.ToLower(name)
+	if n == ".env" || strings.HasPrefix(n, ".env.") || strings.HasSuffix(n, ".env") {
+		return true
+	}
+	for _, x := range []string{".npmrc", ".netrc", ".pypirc", ".git-credentials", ".dockercfg", "credentials", "credentials.json", "id_rsa", "id_ed25519"} {
+		if n == x {
+			return true
+		}
+	}
+	for _, ext := range []string{".pem", ".key", ".p12", ".pfx", ".jks", ".keystore"} {
+		if strings.HasSuffix(n, ext) {
+			return true
+		}
+	}
+	return false
 }

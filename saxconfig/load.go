@@ -26,6 +26,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/standardax/sax"
@@ -190,7 +191,14 @@ type loader struct {
 	// driveVars are each case's drive start vars, for recorded runs' tests.
 	driveVars map[string]map[string]driveVar
 	dir       string // the folder vendor.json is in, when opened from a file
+	// testProofs are the config's tests' records by name, and exampleRefs the names a judge's
+	// examples give, checked once the tests are read.
+	testProofs  map[string]sax.Proof
+	exampleRefs []exampleRef
 }
+
+// exampleRef is a test a judge's examples name, and where.
+type exampleRef struct{ path, name string }
 
 func newLoader(root *node, path string, hooks Hooks) *loader {
 	return &loader{root: root, path: path, hooks: hooks, patterns: map[string][]sax.Pattern{},
@@ -373,6 +381,15 @@ func (l *loader) load() *Config {
 		opts = append([]sax.Option{sax.Cases(cases...)}, opts...)
 	}
 	cfg.tests = l.readTests(l.root.get("tests"), cfg.cases)
+	l.testProofs = map[string]sax.Proof{}
+	for _, tc := range cfg.tests {
+		l.testProofs[tc.name] = tc.proof
+	}
+	for _, r := range l.exampleRefs {
+		if _, ok := l.testProofs[r.name]; !ok {
+			l.bad(r.path, "no test %q in tests: a judge's examples name the config's tests", r.name)
+		}
+	}
 	cfg.guardTests = l.readGuardTests(l.root.get("guard_tests"))
 	cfg.compiled = l.compiled
 	if len(l.problems) > 0 {
@@ -394,14 +411,67 @@ func (l *loader) load() *Config {
 // and returns them with the suite's domains. A suite's domains may hold a host and a path prefix
 // (github.com/acme), as sax.Product's do; sax-check's probe reads hosts, so checkconfig sees the
 // plain hosts only.
-func (l *loader) readVendor() (*checkconfig.Config, []string) {
+// VendorPart is the part of a config suite's vendor.json that sax-check's own fields are: the
+// keys checkconfig decodes (and guards in sax-check's own form), so sax-check's probe, crawl and
+// tasks read a vendor.json that also holds cases. ok is false when b holds none of a config
+// suite's own keys: b is then sax-check's vendor.json as it is.
+func VendorPart(b []byte) (part []byte, ok bool, err error) {
+	root, err := parseTree(b)
+	if err != nil {
+		return nil, false, err
+	}
+	if root.kind != 'o' {
+		return b, false, nil
+	}
+	l := newLoader(root, "", nil)
+	own := func(k string) bool {
+		if k == "guards" {
+			return l.guardsExtended(root.obj[k])
+		}
+		return !contains(vendorKeys, k) && contains(forms["config"], k)
+	}
+	if !slices.ContainsFunc(root.keys, own) {
+		return b, false, nil
+	}
+	if g := root.obj["guards"]; g != nil && own("guards") {
+		// Returned with the part: the caller refuses to run agents without these guards.
+		err = ErrConfigGuards
+	}
+	// Every key but the config suite's own: a key neither knows still reaches checkconfig, which
+	// refuses it by name.
+	out := &node{kind: 'o', obj: map[string]*node{}}
+	for _, k := range root.keys {
+		if !own(k) {
+			out.keys = append(out.keys, k)
+			out.obj[k] = root.obj[k]
+		}
+	}
+	// A config suite's domains may name a path (a docs site under a host); sax-check's are hosts.
+	if v := out.obj["domains"]; v != nil && v.kind == 'a' {
+		hosts := &node{path: v.path, kind: 'a'}
+		for _, d := range v.arr {
+			if d.kind != 's' || !strings.Contains(d.str, "/") {
+				hosts.arr = append(hosts.arr, d)
+			}
+		}
+		out.obj["domains"] = hosts
+	}
+	return out.raw(), true, err
+}
+
+// ErrConfigGuards is VendorPart's error when the config's guards are in the config-suite form
+// (conditions, named patterns, tool or graphql guards): sax-check's own fields leave them out, so
+// a mode that runs agents from them would run unguarded and must refuse. The part is returned too.
+var ErrConfigGuards = errors.New("guards: in the config-suite form (conditions, named patterns, tool or graphql guards), which only sax-check suite -mode cases reads: run the agents there; sax-check's other modes would run them unguarded")
+
+// vendorNode is the config's sax-check fields, as checkconfig decodes them: its own keys, and
+// guards when they're in sax-check's form.
+func (l *loader) vendorNode() *node {
 	root := l.root
 	vendor := &node{kind: 'o', obj: map[string]*node{}}
-	var domains []string
 	for _, k := range root.keys {
 		v := root.obj[k]
 		if k == "domains" && v.kind == 'a' {
-			domains = l.strs(v)
 			hosts := &node{path: v.path, kind: 'a'}
 			for _, d := range v.arr {
 				if d.kind != 's' || !strings.Contains(d.str, "/") {
@@ -415,6 +485,15 @@ func (l *loader) readVendor() (*checkconfig.Config, []string) {
 			vendor.obj[k] = v
 		}
 	}
+	return vendor
+}
+
+func (l *loader) readVendor() (*checkconfig.Config, []string) {
+	var domains []string
+	if v := l.root.get("domains"); v != nil && v.kind == 'a' {
+		domains = l.strs(v)
+	}
+	vendor := l.vendorNode()
 	vc, err := checkconfig.Decode(vendor.raw())
 	if err != nil {
 		var te *json.UnmarshalTypeError
@@ -571,6 +650,39 @@ func (l *loader) suiteOptions(vc *checkconfig.Config) []sax.Option {
 			model, _ = l.str(m)
 		}
 		opts = append(opts, sax.JudgeWith(prov, model))
+		if e := n.get("escalate"); e != nil && l.object(e, "escalate") {
+			fast, _ := l.str(e.get("provider"))
+			fastModel, threshold, onFail := "", 0.0, false
+			if m := e.get("model"); m != nil {
+				fastModel, _ = l.str(m)
+			}
+			if t := e.get("threshold"); t != nil {
+				threshold, _ = l.num(t)
+			}
+			if o := e.get("on_fail"); o != nil {
+				onFail, _ = l.boolean(o)
+			}
+			opts = append(opts, sax.EscalateJudge(fast, fastModel, threshold, onFail))
+		}
+	}
+	for _, k := range []string{"sandbox", "inbox_provider", "reference_lib"} {
+		n := root.get(k)
+		if n == nil {
+			continue
+		}
+		v, ok := l.str(n)
+		if !ok {
+			continue
+		}
+		switch k {
+		case "sandbox":
+			opts = append(opts, sax.SandboxBackend(v))
+		case "inbox_provider":
+			opts = append(opts, sax.InboxProvider(v))
+		case "reference_lib":
+			l.localPath(n.path, v)
+			opts = append(opts, sax.ReferenceLib(v))
+		}
 	}
 	return opts
 }
@@ -586,7 +698,7 @@ func (l *loader) guardsExtended(n *node) bool {
 			continue
 		}
 		for _, k := range g.keys {
-			if k == "when" || k == "when_param" || k == "when_header" {
+			if k == "when" || k == "when_param" || k == "when_header" || k == "tool" || k == "graphql" {
 				return true
 			}
 		}

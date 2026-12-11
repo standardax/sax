@@ -56,6 +56,7 @@ func buildLinux(ctx context.Context, dir, name string) (string, error) {
 // into sax's build cache (BuildGo), never a run folder. Builds in one process are shared, by
 // directory, arch and command, while their binary is still there; a failed build isn't kept.
 func BuildLinuxFor(ctx context.Context, dir, arch, name string) (string, error) {
+	dir = buildIn(dir)
 	key := dir + "|" + arch + "|" + name
 	proxyBuilds.mu.Lock()
 	defer proxyBuilds.mu.Unlock()

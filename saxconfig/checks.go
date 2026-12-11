@@ -6,6 +6,7 @@ package saxconfig
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -92,6 +93,15 @@ func (l *loader) kindKey(n *node, what string, kinds map[string][]string, mods .
 	for _, k := range n.keys {
 		if _, ok := kinds[k]; ok {
 			found = append(found, k)
+		}
+	}
+	// A kind whose params name the others found ("that" with its "value") is the one kind.
+	if len(found) > 1 {
+		for _, k := range found {
+			if !slices.ContainsFunc(found, func(o string) bool { return o != k && !contains(kinds[k], o) }) {
+				found = []string{k}
+				break
+			}
 		}
 	}
 	if len(found) != 1 {
@@ -326,7 +336,7 @@ var assertKinds = map[string][]string{
 	"either": nil, "both": nil, "not": nil,
 	"value": {"is"}, "that": {"value", "is"},
 	"has": {"in"}, "each": {"in"}, "covers": {"in"},
-	"judge": {"samples"}, "wording_is": nil, "harness_is": nil,
+	"judge": {"samples", "examples"}, "wording_is": nil, "harness_is": nil,
 	"asked": nil, "asked_for": {"turn"},
 	"graded": {"check", "passed"},
 	"use":    nil, "hook": nil,
@@ -503,17 +513,7 @@ func (l *loader) assertionKind(n *node, k string, c ctx) assertB {
 		}
 		return func(e env) sax.Assertion { return vs(e).Each(m(e)) }
 	case "judge":
-		rubric, ok := l.str(v)
-		if !ok {
-			return nil
-		}
-		var opts []sax.JudgeOption
-		if s := n.get("samples"); s != nil {
-			if k, ok := l.integer(s); ok {
-				opts = append(opts, sax.JudgeSamples(k))
-			}
-		}
-		return func(env) sax.Assertion { return sax.Judge(rubric, opts...) }
+		return l.judgeAssertion(n, v)
 	case "wording_is", "harness_is":
 		ids := l.strs(v)
 		if c == ctxGuard {
@@ -617,3 +617,38 @@ type set interface {
 }
 
 func asSet(x any) set { return x.(set) }
+
+// judgeAssertion is {"judge": rubric, "samples": n, "examples": {"pass": [tests], "fail": [tests]}}.
+func (l *loader) judgeAssertion(n, v *node) assertB {
+	rubric, ok := l.str(v)
+	if !ok {
+		return nil
+	}
+	var opts []sax.JudgeOption
+	if s := n.get("samples"); s != nil {
+		if k, ok := l.integer(s); ok {
+			opts = append(opts, sax.JudgeSamples(k))
+		}
+	}
+	if ex := n.get("examples"); ex != nil && l.object(ex, "judge examples") {
+		// The config's tests, by name: records the judge must pass and records it must fail.
+		proofs := func(key string) []sax.Proof {
+			var out []sax.Proof
+			x := ex.get(key)
+			if x == nil {
+				return nil
+			}
+			for i, name := range l.strs(x) {
+				l.exampleRefs = append(l.exampleRefs, exampleRef{path: x.path + "/" + itoa(i), name: name})
+				out = append(out, func(f *sax.Fake) {
+					if p := l.testProofs[name]; p != nil {
+						p(f)
+					}
+				})
+			}
+			return out
+		}
+		opts = append(opts, sax.Examples(proofs("pass"), proofs("fail")))
+	}
+	return func(env) sax.Assertion { return sax.Judge(rubric, opts...) }
+}

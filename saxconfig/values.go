@@ -460,7 +460,7 @@ func (l *loader) matcher(n *node, c ctx) matchB {
 var metricKinds = func() map[string][]string {
 	m := map[string][]string{
 		"count": nil, "holds": nil, "happened": nil, "ok": nil, "any": nil, "all": nil, "value": nil,
-		"docs_read": nil, "docs_results": nil, "wrote_text": {"in"},
+		"docs_read": nil, "docs_seen": nil, "docs_results": nil, "wrote_text": {"in"},
 	}
 	for k, ps := range assertKinds {
 		if _, clash := m[k]; !clash {
@@ -517,6 +517,12 @@ func (l *loader) metric(n *node) metricB {
 		}
 		hosts := l.strs(v.get("hosts"))
 		return func(_ *sax.T, e env) any { return len(checks.DocsRead(e.r, hosts...)) }
+	case "docs_seen":
+		if !l.object(v, "docs_seen") {
+			return nil
+		}
+		hosts := l.strs(v.get("hosts"))
+		return func(_ *sax.T, e env) any { return len(checks.DocsSeen(e.r, hosts...)) }
 	case "docs_results":
 		if !l.object(v, "docs_results") {
 			return nil

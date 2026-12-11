@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"github.com/standardax/sax/saxconfig"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -14,7 +16,12 @@ import (
 
 // Config is vendor.json (checkconfig.Config) with what sax-check builds from it: its suites, its
 // probe's target, its report.
-type Config struct{ checkconfig.Config }
+type Config struct {
+	checkconfig.Config
+	// guardsLeft is saxconfig.ErrConfigGuards when vendor.json's guards are in the config-suite
+	// form, which sax-check's own fields leave out: modes that run agents refuse it.
+	guardsLeft error
+}
 
 // vendor.json's parts, as checkconfig defines them.
 type (
@@ -43,11 +50,17 @@ func LoadConfig(path string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A config suite's vendor.json holds cases and the rest beside sax-check's own fields:
+	// sax-check reads its own (docs/check/config-suites.md).
+	var guardsLeft error
+	if part, ok, err := saxconfig.VendorPart(b); ok && (err == nil || errors.Is(err, saxconfig.ErrConfigGuards)) {
+		b, guardsLeft = part, err
+	}
 	cc, err := checkconfig.Decode(b)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	c := &Config{*cc}
+	c := &Config{Config: *cc, guardsLeft: guardsLeft}
 	if err := c.Validate(); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}

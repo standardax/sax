@@ -2,7 +2,10 @@ package saxconfig
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -54,11 +57,21 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 	c.Labels = l.strMap(n.get("labels"))
 	c.Tags = l.strs(n.get("tags"))
 	c.Pages = l.strs(n.get("pages"))
-	c.Sources = l.strs(n.get("sources"))
+	if src := n.get("sources"); src != nil {
+		c.Sources = l.strs(src)
+		for _, x := range src.arr {
+			if x.kind == 's' {
+				l.localPath(x.path, x.str)
+			}
+		}
+	}
 	c.Exclusive = l.strs(n.get("exclusive"))
 	for key, dst := range map[string]*string{"skip": &c.Skip, "reference": &c.Reference, "grading": &c.Grading} {
 		if v := n.get(key); v != nil {
 			*dst, _ = l.str(v)
+			if key != "skip" {
+				l.localPath(v.path, *dst)
+			}
 		}
 	}
 	// The case's defines, then the suite's.
@@ -121,9 +134,11 @@ func (l *loader) readWorld(n *node, caseID string) sax.World {
 	}
 	if r := n.get("repo"); r != nil {
 		w.Repo, _ = l.str(r)
+		l.localPath(r.path, w.Repo)
 	}
 	if r := n.get("setup_files"); r != nil {
 		w.SetupFiles, _ = l.str(r)
+		l.localPath(r.path, w.SetupFiles)
 	}
 	w.Env = l.strMap(n.get("env"))
 	if p := n.get("prepare"); p != nil {
@@ -156,6 +171,14 @@ func (l *loader) readWorld(n *node, caseID string) sax.World {
 				w.Guards = append(w.Guards, gd)
 			}
 		}
+	}
+	l.readWorldData(n, &w)
+	if n.get("credentials") == nil {
+		// A credential an MCP server takes is that server's: given to the agent only when
+		// world.credentials names it, so a local server's key stays out of the agent's reach.
+		w.Credentials = slices.DeleteFunc(w.Credentials, func(c sax.Credential) bool {
+			return slices.ContainsFunc(w.MCP, func(m sax.MCPServer) bool { return m.Credential != nil && m.Credential.Name == c.Name })
+		})
 	}
 	steps := newStepRunner(l, w.Credentials)
 	reset, words, setupSteps := steps.compile(n.get("setup"), false)
@@ -282,6 +305,8 @@ func (l *loader) readDrive(n *node, worldCreds []sax.Credential) (func(*sax.Driv
 	type then struct {
 		cond             assertB
 		kind, text, name string
+		handover         []sax.Credential
+		wait             time.Duration
 	}
 	var thens []then
 	var ups []srcscan.FollowUp
@@ -303,18 +328,31 @@ func (l *loader) readDrive(n *node, worldCreds []sax.Credential) (func(*sax.Driv
 					l.bad(tn.path, `a follow-up needs "if": the condition on the run so far`)
 					continue
 				}
-				for _, k := range []string{"hint", "say", "incomplete"} {
+				for _, k := range []string{"hint", "say", "ask", "incomplete"} {
 					if v := tn.get(k); v != nil {
 						if th.kind != "" {
-							l.bad(tn.path, "a follow-up does one of hint, say and incomplete")
+							l.bad(tn.path, "a follow-up does one of hint, say, ask and incomplete")
 						}
 						th.kind = k
 						th.text, _ = l.str(v)
 					}
 				}
 				if th.kind == "" {
-					l.bad(tn.path, `a follow-up needs "hint", "say" or "incomplete"`)
+					l.bad(tn.path, `a follow-up needs "hint", "say", "ask" or "incomplete"`)
 					continue
+				}
+				if h := tn.get("handover"); h != nil {
+					th.handover = l.credList(h)
+				}
+				if w := tn.get("wait_seconds"); w != nil {
+					sec, _ := l.num(w)
+					if sec <= 0 || sec > 3600 {
+						l.bad(w.path, "wait_seconds: more than 0, at most 3600")
+					}
+					th.wait = time.Duration(sec * float64(time.Second))
+				}
+				if th.kind == "incomplete" && (th.handover != nil || th.wait > 0) {
+					l.bad(tn.path, "an incomplete follow-up ends the run: no handover or wait before it")
 				}
 				if nm := tn.get("name"); nm != nil {
 					th.name, _ = l.str(nm)
@@ -351,11 +389,19 @@ func (l *loader) readDrive(n *node, worldCreds []sax.Credential) (func(*sax.Driv
 			if th.name != "" {
 				to = append(to, sax.Named(th.name))
 			}
+			if len(th.handover) > 0 {
+				s.Handover(th.handover...)
+			}
+			if th.wait > 0 {
+				s.Wait(th.wait)
+			}
 			switch th.kind {
 			case "hint":
 				s.Hint(th.text, to...)
 			case "say":
 				s.Say(th.text, to...)
+			case "ask":
+				s.Ask(th.text, to...)
 			case "incomplete":
 				panic("environment: " + th.text)
 			}
@@ -418,6 +464,7 @@ func (l *loader) readGrade(n *node) func(*sax.Grader) {
 		stdin string
 		dir   string
 		to    time.Duration
+		fresh bool
 	}
 	var runs []run
 	for _, gn := range n.arr {
@@ -445,6 +492,9 @@ func (l *loader) readGrade(n *node) func(*sax.Grader) {
 			m, _ := l.num(v)
 			r.to = time.Duration(m * float64(time.Minute))
 		}
+		if v := gn.get("fresh_placeholders"); v != nil {
+			r.fresh, _ = l.boolean(v)
+		}
 		runs = append(runs, r)
 	}
 	return func(g *sax.Grader) {
@@ -466,6 +516,9 @@ func (l *loader) readGrade(n *node) func(*sax.Grader) {
 			if r.to > 0 {
 				opts = append(opts, sax.ExecTimeout(r.to))
 			}
+			if r.fresh {
+				opts = append(opts, sax.FreshPlaceholders())
+			}
 			g.Run(r.name, r.cmd, opts...)
 		}
 	}
@@ -485,4 +538,33 @@ func expandGradeEnv(m map[string]string, r *sax.Record) map[string]string {
 		out[k] = v
 	}
 	return out
+}
+
+// localPath refuses a path a config names (a repo, references, grading, skills, sources) that
+// leads outside the config's folder: absolute, through "..", or, when the config was opened from
+// its folder, through a symlink that resolves outside it. A run copies these folders into the
+// agent's container, so a config could otherwise hand the agent the host's files.
+func (l *loader) localPath(at, p string) {
+	if p == "" {
+		return
+	}
+	clean := filepath.Clean(filepath.FromSlash(p))
+	if filepath.IsAbs(clean) || strings.HasPrefix(p, "/") || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+		l.bad(at, "%q: a path inside the config's folder (relative, no \"..\")", p)
+		return
+	}
+	if l.dir == "" {
+		return
+	}
+	if _, err := os.Lstat(filepath.Join(l.dir, clean)); err != nil {
+		return // not there yet: validate's findings say so where it matters
+	}
+	root, err := os.OpenRoot(l.dir)
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	if _, err := root.Stat(clean); err != nil {
+		l.bad(at, "%q: a path inside the config's folder (it leads outside it, through a symlink)", p)
+	}
 }
