@@ -1672,7 +1672,25 @@ envelope ([sax-check](check/README.md)):
   non-public addresses (the proxy's own filter, `internal/netguard`, IPv6 forms carrying an IPv4 address and zoned
   addresses included) are refused at every dial, every address a name resolves to is checked before any is dialed,
   a redirect's target included, and a redirect to another scheme or port is refused (`TestEnvelopeRefuses`,
-  `TestProbeAddressFilter`, `TestPortRule`, `TestRedirectsStayInTheEnvelope`). It follows only 301, 302, 303, 307 and 308, and an MCP POST only a 307 or 308
+  `TestProbeAddressFilter`, `TestPortRule`, `TestRedirectsStayInTheEnvelope`). Inside sax's own sandbox (an agent
+  under test running sax-check), where every name resolves to the run's proxy, the probe goes through that proxy
+  instead: only when the environment is the sandbox's whole layout (every proxy variable one plain `http://host:port`,
+  the CA variables at the sandbox's paths, and that CA file exactly the run CA's kind of certificate; a proxy
+  variable alone is never trusted), trusting the run's CA alone, dialing nothing but the proxy, and refusing an
+  address in a URL that isn't public (`TestDetectSandboxProxy`, `TestSandboxProxyTrustsOnlyTheRunCA`,
+  `TestSandboxProbeOptions`). Its requests carry the egress-policy header, on the CONNECT and inside the tunnel,
+  and the proxy then dials only public addresses for them, the run's own hosts on its private network refused too,
+  a name refused if any address is, on connections of their own. The proxy echoes the header on the CONNECT's 200,
+  and the probe sends nothing through a proxy that doesn't (`TestEgressPolicyAcknowledged`). The header only
+  tightens: nothing is swapped into such a request (a placeholder in it is recorded as withheld), and it's guarded,
+  charged, substituted and recorded as the agent's, the header itself never seen by the site or the record
+  (`TestDialFilterStrict`, `TestEgressPolicyRefusesPrivate`, `TestProbeThroughSandboxProxy`,
+  `TestEgressPolicyKeepsTokenSubstitution`, `TestEgressPolicyRecordsUnswapped`). The proxy re-signs every site, so
+  there the probe can't see a vendor's certificate, and the proxy's own answers (its 502 when it couldn't reach the
+  site, its 403 refusal, its busy 503, its spending-cap 402, told by their fixed bodies) are no answer, never the
+  site's (`TestSandboxProxyOwnBadGateway`). Behind any other proxy the probe still connects directly; when nothing
+  answered and a proxy variable was set, the report says the proxy is why, in its warning and as `probe_unreached:
+  "behind_proxy"` in `report.json` (`TestProbeBehindProxyMessage`, `TestReportSaysTheRoute`). It follows only 301, 302, 303, 307 and 308, and an MCP POST only a 307 or 308
   (`TestProbeRedirects`, `TestPostRedirectRules`). It carries an MCP POST to no other origin than the configured
   URL's `www.` pair: a domain and its `www.` form, either way round, both over HTTPS on port 443, each hop checked
   against the URL first asked, the bare domain holding a dot, not an IP address and not itself starting with `www.`

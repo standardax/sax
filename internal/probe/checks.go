@@ -94,6 +94,10 @@ type Report struct {
 	// HomeHosts are the hosts on Target.Domains the home page links to (homeHosts): where a
 	// crawl's setup looks for the vendor's other sites. Never a peer's.
 	HomeHosts []string `json:"home_hosts,omitempty"`
+	// SandboxProxy is whether the probe went through sax's sandbox's proxy (Options.Proxy);
+	// ProxyEnv names a proxy variable set when it connected directly (Options.ProxyEnv).
+	SandboxProxy bool   `json:"sandbox_proxy,omitempty"`
+	ProxyEnv     string `json:"proxy_env,omitempty"`
 }
 
 // MarshalJSON writes no results or exchanges as [], never null (decoding takes either).
@@ -173,7 +177,10 @@ type run struct {
 // sent; a client shared across runs keeps its request cap across all of them.
 func Run(ctx context.Context, c *Client, t Target) *Report {
 	first := len(c.Exchanges()) // a client shared with earlier runs (the peers') keeps one cap
-	r := &run{ctx: ctx, c: c, t: t, rep: &Report{}, walled: map[*Response]string{}}
+	r := &run{ctx: ctx, c: c, t: t, rep: &Report{SandboxProxy: c.o.Proxy != nil}, walled: map[*Response]string{}}
+	if c.o.Proxy == nil {
+		r.rep.ProxyEnv = c.o.ProxyEnv
+	}
 	r.discover()
 	if !t.FindChooseOnly && r.home != nil {
 		r.rep.HomeHosts = homeHosts(r.home, t.Domains)

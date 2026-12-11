@@ -73,9 +73,9 @@ const (
 const (
 	containerWork      = "/work"
 	containerHome      = "/home/agent"
-	containerCADir     = "/etc/ssl/proxy"
-	containerCA        = containerCADir + "/ca.pem"        // the run's CA alone
-	containerCABundle  = containerCADir + "/ca-bundle.pem" // system CAs plus the run's CA
+	containerCADir     = proxyenv.CADir
+	containerCA        = proxyenv.CAFile   // the run's CA alone
+	containerCABundle  = proxyenv.CABundle // system CAs plus the run's CA
 	containerSystemCAs = "/etc/ssl/certs/ca-certificates.crt"
 	proxyAlias         = "proxy"
 )

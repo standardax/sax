@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/hostnet"
+	"github.com/standardax/sax/internal/proxyenv"
 	"github.com/standardax/sax/internal/rec"
 )
 
@@ -72,6 +73,10 @@ type Proxy struct {
 	// asks for compression itself, may speak HTTP/2 and dials only addresses dialAllowed allows;
 	// tests replace it.
 	Transport http.RoundTripper
+	// strictTransport sends the requests carrying the egress-policy header (entry.strict): the
+	// same, but dialing only what dialAllowedStrict allows, with its own connections, so a strict
+	// request never reuses one a normal request opened to a run's own host.
+	strictTransport http.RoundTripper
 	// LookupHost resolves a CONNECT target before the tunnel is accepted, so a host that doesn't
 	// exist fails the way it would without the proxy. Default: net.DefaultResolver.LookupHost.
 	LookupHost func(ctx context.Context, host string) ([]string, error)
@@ -163,6 +168,9 @@ func New(cfg Config) (*Proxy, error) {
 	// Every upstream connection, the explicit proxy's and the transparent listeners', is dialed
 	// through the address filter (egress.go).
 	p.Transport.(*http.Transport).DialContext = p.dial
+	strict := p.Transport.(*http.Transport).Clone()
+	strict.DialContext = p.dialStrict
+	p.strictTransport = strict
 	p.inner = &http.Server{
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			tc, _ := r.Context().Value(tunnelKey{}).(*tunnelConn)
@@ -309,7 +317,11 @@ type entry struct {
 	unrecorded  bool // refused because the record is broken: no line is written
 	respRefused bool // the proxy refused the upstream's response (ModifyResponse failed): Refused, not a network failure
 	inScope     bool // the request is in a credential's scope or token URL
-	encodedSep  bool // its path holds an encoded separator (encodedSeparator; withheld)
+	// strict: the request carried the egress-policy header, or came in a tunnel whose CONNECT
+	// did (the static probe's). It's dialed only to public addresses (strictTransport) and
+	// nothing is swapped into it; it's guarded, charged, substituted and recorded as any other.
+	strict     bool
+	encodedSep bool // its path holds an encoded separator (encodedSeparator; withheld)
 
 	// What the stages read and settle as the request goes through (prepare, admit, reserveSpend,
 	// outbound, then the response's upstreamHeaders, settleSpend and inbound).
@@ -351,9 +363,13 @@ func (p *Proxy) handle(w http.ResponseWriter, r *http.Request, scheme, target, s
 		return
 	}
 	out := p.outbound(r, e)
+	transport := p.Transport
+	if e.strict {
+		transport = p.strictTransport
+	}
 	rp := &httputil.ReverseProxy{
 		Rewrite:   rewrite,
-		Transport: p.Transport,
+		Transport: transport,
 		// No FlushInterval: a stream (text/event-stream, or no length) is still flushed as it
 		// comes (ReverseProxy does so for those), while a response of known length isn't, so a
 		// small one reaches the client, headers and all, only after finish wrote its line.
@@ -424,6 +440,9 @@ func (p *Proxy) prepare(r *http.Request, scheme, target, source string) *entry {
 		e.releaseHead = func() { p.heldBytes.Add(-held.taken) }
 	}
 	head, rest := e.head, e.rest
+	// Read before hopByHop strips the header (a Connection naming it can't hide it).
+	tc, _ := r.Context().Value(tunnelKey{}).(*tunnelConn)
+	e.strict = len(r.Header.Values(proxyenv.EgressHeader)) > 0 || tc != nil && tc.strict
 	// The header as the upstream will get it, before anything reads it: admission, the guards,
 	// the swaps and the record read the request that's forwarded (hopByHop); admission, the guards
 	// and the swaps also read the proxy's own changes to it (forOwnReading, in e.orig), while the
@@ -444,7 +463,7 @@ func (p *Proxy) prepare(r *http.Request, scheme, target, source string) *entry {
 		Using:   p.sec.using(e.requestHay()),
 	}
 	e.line.Request.Source = source
-	if tc, _ := r.Context().Value(tunnelKey{}).(*tunnelConn); tc != nil && tc.port != 0 && source == "" {
+	if tc != nil && tc.port != 0 && source == "" {
 		p.warnRestricted(host, e.line.Request.Using)
 	}
 	if p.noCookies(source) {
@@ -469,7 +488,7 @@ func (p *Proxy) prepare(r *http.Request, scheme, target, source string) *entry {
 // hopRequestHeaders are the hop-by-hop headers httputil.ReverseProxy deletes from every request it
 // forwards (Go's own list), beside those a Connection header names.
 var hopRequestHeaders = []string{"Connection", "Proxy-Connection", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization",
-	"Te", "Trailer", "Transfer-Encoding", "Upgrade"}
+	"Te", "Trailer", "Transfer-Encoding", "Upgrade", proxyenv.EgressHeader}
 
 // hopByHop makes h the header the upstream gets, as httputil.ReverseProxy would make it, so that
 // nothing reads a header the upstream never gets: every header a Connection value names goes
@@ -742,7 +761,15 @@ func (p *Proxy) outbound(r *http.Request, e *entry) *http.Request {
 			return false
 		})
 	}
-	canSwap := e.source != PersonSource && (e.scheme == "https" || p.localHost(host))
+	// Nor does a strict request's (the static probe's, which never sends a credential).
+	if e.strict {
+		// Every credential is held from it: recorded as withheld where its placeholder appears.
+		for _, c := range scoped {
+			held[c] = true
+		}
+		scoped = nil
+	}
+	canSwap := e.source != PersonSource && !e.strict && (e.scheme == "https" || p.localHost(host))
 	if canSwap && len(scoped) > 0 {
 		// An mcp_oauth token about to expire, or one its server refused, is refreshed first: only
 		// for a request that will carry it, so a 401 to one that didn't (the person's) never
@@ -760,7 +787,7 @@ func (p *Proxy) outbound(r *http.Request, e *entry) *http.Request {
 		}
 		p.swapOAuth(out.Header, e.sentOAuth) // an mcp_oauth token: in its header alone
 		e.line.Request.Unswapped = unswappedIn(p.sec.scanCreds(all, held), ps, out.Header, out.URL, p.scanBody(e, body, whole), out.Header.Get("Content-Type"))
-	} else if canSwap && len(held) > 0 {
+	} else if (canSwap || e.strict) && len(held) > 0 {
 		e.line.Request.Unswapped = unswappedIn(p.sec.scanCreds(all, held), newPlacedSwap(nil), out.Header, out.URL, p.scanBody(e, body, rest == nil && unencoded(out.Header)), out.Header.Get("Content-Type"))
 	}
 	out.TransferEncoding = nil

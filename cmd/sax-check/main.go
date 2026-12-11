@@ -1149,7 +1149,7 @@ func shownName(h string) string {
 // has no field for one, and neither Options nor Target carries one).
 func staticProbe(ctx context.Context, c *Config, o options) (*probe.Report, *probe.Client) {
 	// One client for the vendor and its peers: one request cap (300) over the whole probe.
-	pc := probe.New(probeOptions)
+	pc := probe.New(sandboxProbeOptions(probeOptions, os.Getenv, os.ReadFile))
 	// The probe's own deadline: what's pending then is canceled and Not tested, and the report
 	// is still written. ctx itself (Ctrl-C) is left as it is, so a deadline isn't an interruption.
 	pctx, cancel := context.WithTimeout(ctx, probeTimeout(o.probeTimeout))
@@ -1170,6 +1170,19 @@ func probeTimeout(d time.Duration) time.Duration {
 
 // probeOptions are the static probe's: the envelope's defaults (tests shorten its pacing).
 var probeOptions = probe.Options{}
+
+// sandboxProbeOptions is o for this environment: inside sax's own sandbox the probe goes through
+// its proxy (probe.DetectSandboxProxy); elsewhere it connects directly, noting a proxy variable
+// set (probe.ProxyVar) for the report. Options a test set (a proxy, loopback) are kept as they are.
+func sandboxProbeOptions(o probe.Options, getenv func(string) string, readFile func(string) ([]byte, error)) probe.Options {
+	if o.Proxy != nil || o.AllowLoopback {
+		return o
+	}
+	if o.Proxy = probe.DetectSandboxProxy(getenv, readFile); o.Proxy == nil {
+		o.ProxyEnv = probe.ProxyVar(getenv)
+	}
+	return o
+}
 
 // childExe is the program each step runs: this sax-check, as a child under sax.Main (tests
 // replace it).

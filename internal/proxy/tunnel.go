@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/standardax/sax/internal/proxyenv"
 	"github.com/standardax/sax/internal/rec"
 )
 
@@ -48,11 +49,12 @@ func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	source := p.source(r)
+	strict := len(r.Header.Values(proxyenv.EgressHeader)) > 0
 	// A host that doesn't exist fails here, as it would behind any forward proxy, rather than as
 	// an HTTP error inside an accepted tunnel: an agent should see its own typo, not a proxy. A
 	// host whose every address is one the proxy never dials (dialAllowed) is refused here too, with
 	// a plain 502, so the answer doesn't tell a private name from a public one.
-	if status, lookup := p.connectRefusal(p.stopped, target); status != "" {
+	if status, lookup := p.connectRefusalFor(p.stopped, target, strict); status != "" {
 		c.Write([]byte("HTTP/1.1 " + statusLine(status) + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"))
 		c.Close()
 		p.pend.done(c)
@@ -63,12 +65,17 @@ func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 		p.connectLineRefused(arrived, target, source, http.StatusBadGateway, refused, lookup)
 		return
 	}
-	if _, err := c.Write([]byte("HTTP/1.1 200 Connection established\r\n\r\n")); err != nil {
+	established := "HTTP/1.1 200 Connection established\r\n\r\n"
+	if strict {
+		// Acknowledged, so the probe knows this proxy keeps the address rule for it.
+		established = "HTTP/1.1 200 Connection established\r\n" + proxyenv.EgressHeader + ": " + proxyenv.EgressPublicOnly + "\r\n\r\n"
+	}
+	if _, err := c.Write([]byte(established)); err != nil {
 		c.Close()
 		p.pend.done(c)
 		return
 	}
-	go p.tunnel(&peekConn{Conn: c, r: brw.Reader}, arrived, target, source)
+	go p.tunnel(&peekConn{Conn: c, r: brw.Reader}, arrived, target, source, strict)
 }
 
 // connectRefusal is the status line refusing a CONNECT to target before its tunnel is accepted,
@@ -76,12 +83,24 @@ func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 // only). A host the harness uses or a guard names isn't looked up: its requests are refused or
 // dialed (through dialAllowed) inside the tunnel.
 func (p *Proxy) connectRefusal(ctx context.Context, target string) (status, lookup string) {
+	return p.connectRefusalFor(ctx, target, false)
+}
+
+// connectRefusalFor is connectRefusal; strict (the CONNECT carried the egress-policy header)
+// refuses a host any of whose addresses dialAllowedStrict refuses, as the static probe refuses
+// such a name when it dials directly. A harness's or guarded host is still left to its requests,
+// so a guard's block is recorded as one.
+func (p *Proxy) connectRefusalFor(ctx context.Context, target string, strict bool) (status, lookup string) {
 	host, _, _ := net.SplitHostPort(target)
 	if p.isHarness(host) || p.policy().guardsHost(host) {
 		return "", ""
 	}
+	allowed := p.dialAllowed
+	if strict {
+		allowed = func(_ string, ip netip.Addr) error { return p.dialAllowedStrict(ip) }
+	}
 	if ip, err := netip.ParseAddr(host); err == nil {
-		if p.dialAllowed(host, ip) != nil {
+		if allowed(host, ip) != nil {
 			return connectFiltered, ""
 		}
 		return "", ""
@@ -104,16 +123,26 @@ func (p *Proxy) connectRefusal(ctx context.Context, target string) (status, look
 		// and says why the lookup failed (Lookup).
 		return connectUnreachable, lookupKind(err)
 	}
-	filtered := false
+	filtered, ok := false, false
 	for _, a := range addrs {
 		ip, err := netip.ParseAddr(a)
 		if err != nil {
 			continue
 		}
-		if p.dialAllowed(host, ip) == nil {
-			return "", ""
+		if allowed(host, ip) == nil {
+			ok = true
+			if !strict {
+				return "", ""
+			}
+			continue
 		}
 		filtered = true
+		if strict {
+			return connectFiltered, ""
+		}
+	}
+	if ok {
+		return "", ""
 	}
 	if !filtered {
 		// No address at all: the lookup's failure, not the filter's. An answer with no address is
@@ -168,7 +197,7 @@ func statusLine(status string) string {
 }
 
 // tunnel serves one CONNECT: TLS if the client starts a handshake, plain HTTP otherwise.
-func (p *Proxy) tunnel(c *peekConn, arrived time.Time, target, source string) {
+func (p *Proxy) tunnel(c *peekConn, arrived time.Time, target, source string, strict bool) {
 	defer p.pend.done(c.Conn)
 	c.SetReadDeadline(time.Now().Add(time.Minute))
 	first, err := c.r.Peek(1)
@@ -179,7 +208,7 @@ func (p *Proxy) tunnel(c *peekConn, arrived time.Time, target, source string) {
 	}
 	if first[0] != 0x16 { // not a TLS handshake: plain HTTP through the tunnel
 		c.SetReadDeadline(time.Time{})
-		p.innerLn.push(&tunnelConn{Conn: c, scheme: "http", target: target, source: source, p: p, arrived: arrived})
+		p.innerLn.push(&tunnelConn{Conn: c, scheme: "http", target: target, source: source, p: p, arrived: arrived, strict: strict})
 		return
 	}
 	certHost, _, _ := net.SplitHostPort(target)
@@ -201,7 +230,7 @@ func (p *Proxy) tunnel(c *peekConn, arrived time.Time, target, source string) {
 		return
 	}
 	c.SetDeadline(time.Time{})
-	p.innerLn.push(&tunnelConn{Conn: tc, scheme: "https", target: target, source: source, p: p, arrived: arrived})
+	p.innerLn.push(&tunnelConn{Conn: tc, scheme: "https", target: target, source: source, p: p, arrived: arrived, strict: strict})
 }
 
 // peekConn reads through a buffered reader (bytes the client sent with or right after CONNECT).
@@ -218,6 +247,8 @@ type tunnelConn struct {
 	net.Conn
 	scheme, target, source string
 	port                   int
+	// strict: its CONNECT carried the egress-policy header, so every request in it is strict.
+	strict bool
 
 	// p, set on a CONNECT tunnel's, records the CONNECT when the tunnel closes having carried no
 	// request (served false), so the lookup accepting it is in the record, at arrived.
