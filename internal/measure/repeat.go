@@ -157,8 +157,8 @@ func RunRepeats(ctx context.Context, w io.Writer, s Suite, cases []int, runDir s
 var errNotAllMade = Failed(errors.New("not every run was made: see the lines above"))
 
 // errUndecided is RunRepeatsChosen's and RunChosen's failure when the only runs not made were
-// undecided (IsUndecided): every run observed whole and saved, every spend known.
-var errUndecided = &RunFailed{Err: errors.New("some runs ended incomplete, undecided: see the lines above"), Undecided: true}
+// undecided or registry faults (Continuable): every run saved, every spend known.
+var errUndecided = &RunFailed{Err: errors.New("some runs ended incomplete, undecided or for a registry that didn't answer: see the lines above"), Undecided: true}
 
 // RunRepeatsChosen is RunRepeats over a selection's choice (its skipped cases and warnings go in
 // selection.json too), with its outcome as an error for the exit code: a Refused before any run
@@ -201,7 +201,7 @@ func RunRepeatsChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runD
 	var mu sync.Mutex
 	var results []reportRun
 	failures := 0
-	undecided := 0 // runs observed whole and saved whose verdict alone is incomplete (IsUndecided)
+	undecided := 0 // runs saved, spend known, undecided or a registry's fault alone (Continuable)
 	capStops := 0  // runs a spend cap stopped, their spend known (counted apart from failures)
 	labels := s.Labels()
 	refused := map[*repeatCell]bool{}
@@ -236,8 +236,8 @@ func RunRepeatsChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runD
 			switch {
 			case rr.Error == "" && res.Record != nil && StoppedByCap(res.Record.Stopped, res.Record.AgentUnpriced, res.Record.JudgeUnpriced):
 				capStops++ // a cap stopped it: the command exits 3 unless something else failed
-			case IsUndecided(res, err):
-				undecided++ // observed whole and saved, its verdict undecided: the command exits 1
+			case Continuable(res, err):
+				undecided++ // saved, its spend known, undecided or a registry's fault: the command exits 1
 			case rr.Error != "" || !Made(rr.Stopped, rr.Incomplete, nil):
 				failures++ // couldn't be made: the command exits 1
 			}

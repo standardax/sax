@@ -119,7 +119,13 @@ func (h handle) Start(prompt string, vars map[string]any, given []string) rec.Tu
 	r.rec.Vars = vars
 	r.rec.Prompt = prompt
 	if err := r.startSandbox(vars, given); err != nil {
+		if r.rec.Incomplete != "" && r.rec.Incomplete != err.Error() {
+			r.otherFault = true // an earlier reason: the run's fault isn't the registry's alone
+		}
 		r.rec.Incomplete = err.Error()
+		if rf := (*registryFault)(nil); errors.As(err, &rf) && !r.otherFault {
+			r.registryFault = r.rec.Incomplete
+		}
 		return rec.Turn{}
 	}
 	return r.turn("start", "start", prompt)
@@ -133,25 +139,31 @@ func (h handle) Turn(kind, name, msg string) rec.Turn {
 	return t
 }
 
-func (h handle) Last() rec.Turn           { return h.r.last }
-func (h handle) SetIncomplete(why string) { h.r.rec.Incomplete = why }
-func (h handle) Now() *rec.Record         { return h.r.now() }
-func (h handle) SyncLive()                { h.r.syncLive() }
-func (h handle) Ctx() context.Context     { return h.r.ctx }
-func (h handle) CheckLimit()              { h.r.stopIfLimited() }
-func (h handle) RunID() string            { return h.r.rec.RunID }
-func (h handle) Harness() rec.Harness     { return h.r.rec.Harness }
-func (h handle) Note(msg string)          { h.r.notes = append(h.r.notes, msg) }
-func (h handle) RunDir() string           { return h.r.runDir }
-func (h handle) Secrets() []string        { return h.r.secrets() }
+func (h handle) Last() rec.Turn       { return h.r.last }
+func (h handle) Now() *rec.Record     { return h.r.now() }
+func (h handle) SyncLive()            { h.r.syncLive() }
+func (h handle) Ctx() context.Context { return h.r.ctx }
+func (h handle) CheckLimit()          { h.r.stopIfLimited() }
+func (h handle) RunID() string        { return h.r.rec.RunID }
+func (h handle) Harness() rec.Harness { return h.r.rec.Harness }
+func (h handle) Note(msg string)      { h.r.notes = append(h.r.notes, msg) }
+func (h handle) RunDir() string       { return h.r.runDir }
+func (h handle) Secrets() []string    { return h.r.secrets() }
+
+// SetIncomplete is the case's own reason, which is never a registry's (rec.IncompleteRegistry).
+func (h handle) SetIncomplete(why string) {
+	h.r.rec.Incomplete = why
+	h.r.registryFault = ""
+}
+
 func (h handle) State(k string) (string, bool) {
 	v, ok := h.r.rec.State[k]
 	return v, ok
 }
 
 func (h handle) Handover(creds []string) {
-	if err := h.r.handover(creds); err != nil && h.r.rec.Incomplete == "" {
-		h.r.rec.Incomplete = err.Error()
+	if err := h.r.handover(creds); err != nil {
+		h.r.markIncomplete(err.Error())
 	}
 }
 
@@ -378,7 +390,5 @@ func (r *run) writeTranscript(file string, b []byte) {
 	}
 	why := "a turn's transcript couldn't be written to turns/: " + err.Error()
 	r.noteOnce(why)
-	if r.rec.Incomplete == "" {
-		r.rec.Incomplete = why
-	}
+	r.markIncomplete(why)
 }

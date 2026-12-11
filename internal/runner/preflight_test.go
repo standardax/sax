@@ -11,9 +11,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
@@ -28,6 +30,9 @@ type registryInstance struct {
 	path      string
 	mu        sync.Mutex
 	preflight int
+	// proxied is how the proxy's record shows each curl request: "" logs it as sent on, "refused"
+	// as sax's own refusal, "none" leaves no line (a proxy curl never reached).
+	proxied string
 }
 
 func (f *registryInstance) Exec(ctx context.Context, argv []string, opt sandbox.ExecOptions) (sandbox.ExecResult, error) {
@@ -35,7 +40,19 @@ func (f *registryInstance) Exec(ctx context.Context, argv []string, opt sandbox.
 		f.mu.Lock()
 		f.preflight++
 		f.mu.Unlock()
-		return hostExec(ctx, f.path, argv), nil
+		res := hostExec(ctx, f.path, argv)
+		if argv[0] == "curl" && f.proxied != "none" && f.proxy != nil {
+			status, _ := strconv.Atoi(strings.TrimSpace(string(res.Stdout)))
+			q := rec.Request{Method: "GET", URL: argv[len(argv)-1], Status: status}
+			if f.proxied == "refused" {
+				q.Refused = "egress"
+			}
+			line, _ := json.Marshal(proxy.Line{T: time.Now(), Request: q})
+			f.fakeInstance.mu.Lock()
+			f.proxy["requests.jsonl"] = append(append(f.proxy["requests.jsonl"], line...), '\n')
+			f.fakeInstance.mu.Unlock()
+		}
+		return res, nil
 	}
 	return f.fakeInstance.Exec(ctx, argv, opt)
 }
@@ -87,11 +104,17 @@ func imagePath(t *testing.T, tools ...string) string {
 // registries, and returns the record and how often the pre-flight ran.
 func runWithRegistries(t *testing.T, registries []string, tools ...string) (Result, int) {
 	t.Helper()
+	inst := &registryInstance{fakeInstance: &fakeInstance{files: map[string]string{"/work/README.md": "start\n"}, proxy: map[string][]byte{}},
+		path: imagePath(t, tools...)}
+	return runRegistriesOn(t, registries, inst), inst.preflight
+}
+
+// runRegistriesOn is runWithRegistries on the sandbox inst.
+func runRegistriesOn(t *testing.T, registries []string, inst sandbox.Instance) Result {
+	t.Helper()
 	oldTries, oldPause := preflightTries, preflightPause
 	preflightTries, preflightPause = 2, 0
 	t.Cleanup(func() { preflightTries, preflightPause = oldTries, oldPause })
-	inst := &registryInstance{fakeInstance: &fakeInstance{files: map[string]string{"/work/README.md": "start\n"}, proxy: map[string][]byte{}},
-		path: imagePath(t, tools...)}
 	b := &fakeBackend{name: "fake-registry", caps: sandbox.Capabilities{StrictEgress: true, Sidecars: true}}
 	sandbox.Register(registryBackend{b, inst})
 	t.Cleanup(func() { sandbox.Unregister(b.name) })
@@ -108,13 +131,13 @@ func runWithRegistries(t *testing.T, registries []string, tools ...string) (Resu
 	if err != nil {
 		t.Fatal(err)
 	}
-	return res, inst.preflight
+	return res
 }
 
-// registryBackend is fakeBackend starting a registryInstance.
+// registryBackend is fakeBackend starting inst.
 type registryBackend struct {
 	*fakeBackend
-	inst *registryInstance
+	inst sandbox.Instance
 }
 
 func (b registryBackend) Start(ctx context.Context, s sandbox.Spec) (sandbox.Instance, error) {
@@ -231,7 +254,7 @@ func TestPreflightRetries(t *testing.T) {
 	inst := &registryInstance{fakeInstance: &fakeInstance{}, path: imagePath(t)}
 	r := &run{ctx: context.Background(), rec: &rec.Record{}}
 	count := func() int { mu.Lock(); defer mu.Unlock(); return hits }
-	c := r.fetch(inst, "r", srv.URL+"/simple/;$HOME")
+	c, _ := r.fetch(inst, "r", srv.URL+"/simple/;$HOME")
 	if n := count(); !c.OK || c.Status != 200 || n != 2 {
 		t.Fatalf("check %+v after %d hits", c, n)
 	}
@@ -239,8 +262,8 @@ func TestPreflightRetries(t *testing.T) {
 	mu.Lock()
 	hits = -10 // every try fails
 	mu.Unlock()
-	if c, n := r.fetch(inst, "r", srv.URL), count(); c.OK || c.Status != 503 || c.Error != "status 503" || n != -8 {
-		t.Fatalf("check %+v after %d hits", c, n)
+	if c, _ := r.fetch(inst, "r", srv.URL); c.OK || c.Status != 503 || c.Error != "status 503" || count() != -8 {
+		t.Fatalf("check %+v after %d hits", c, count())
 	}
 }
 

@@ -128,8 +128,16 @@ are all charged the long rates once any of them was long. A typical task run, re
   its incomplete runs are a warning and make sax-check exit 1. A run sax couldn't observe whole (the sandbox, the
   world's setup, the proxy's record or the spend failed, or it was interrupted) still stops them. The later steps run
   the same tasks, so a secret the vendor's API sends again can reach their agents too; each such run is redacted, left
-  unjudged and kept from upload on its own. sax-check tells its steps to exit 4 for such runs (`SAX_UNDECIDED_EXIT`,
-  for sax-check's own use); `sax run` without it exits 1, as before.
+  unjudged and kept from upload on its own. Nor does a run that ended incomplete because a package registry didn't
+  answer its pre-flight (an HTTP error through the proxy, a timeout, an empty or cut-short reply): its agent never
+  started, so it spent no model money, its spend is known, and the proxy's record shows each failed check reached
+  it and was sent on. A pre-flight failure that may be the sandbox's, the image's or the proxy's (curl couldn't run
+  or reach the proxy, TLS with the proxy failed, the image has no curl, the proxy refused or never logged the
+  request) still stops them, as does any other fault in the same run. The proxy's own network being down looks like
+  a registry that is down, and the count below stops it. Once 3 runs in a row, across steps, failed
+  the pre-flight for their registry, the registries look down for every run, and no later step starts; a step with a
+  run past its pre-flight starts that count again (a run whose world checks no registry counts neither way). sax-check tells its steps to exit 4 for such runs
+  (`SAX_UNDECIDED_EXIT`, for sax-check's own use); `sax run` without it exits 1, as before.
 - `-max-usd` counts what each harness's CLI reports it spent (its dollars, or its tokens at the price table), never the model calls another process in the sandbox makes
   with the harness's key: the agent's shell or a script it writes can call the provider's API with the placeholder,
   the proxy swaps in the real key, and that spend counts nowhere ([guarantees](../guarantees.md#recording-what-a-run-keeps),
@@ -157,8 +165,9 @@ reason for a non-zero exit is in its warnings, at the top of the text report and
 - **1:** anything else, the report still written (when several codes apply, 1 wins over 2, and 2 over 3):
   - env-precheck failed (a key unset, a model unpriced, the sandbox image lacking a tool, the proxy not building);
   - a step failed (no later step runs: what it spent may not all be saved) or was interrupted;
-  - a step's runs ended incomplete, each saved with its spend known and only its verdict undecided (the steps after it
-    still run; the warning names the step);
+  - a step's runs ended incomplete, each saved with its spend known and only its verdict undecided, or only because a
+    package registry didn't answer its pre-flight (the steps after it still run; the warning names the step);
+  - 3 runs in a row failed the package registry pre-flight (no later step runs: the registries look down);
   - every run of a step, or of one harness in the pick study, ended incomplete or unclassified, so none has a result (the warning
     gives the first run's reason);
   - the probe couldn't reach the network: every request it sent got no answer, each for want of a network (a name

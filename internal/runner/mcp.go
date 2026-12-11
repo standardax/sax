@@ -732,9 +732,7 @@ func (r *run) lateToolCalls() {
 // was never called would pass on what's missing.
 func (r *run) toolCallsUnread(why string) {
 	r.noteOnce(why)
-	if r.rec.Incomplete == "" {
-		r.rec.Incomplete = why
-	}
+	r.markIncomplete(why)
 }
 
 func (r *run) noteOnce(msg string) {

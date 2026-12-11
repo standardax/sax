@@ -110,6 +110,11 @@ type Record struct {
 
 	HelpLevel  int    `json:"help_level"`           // how many hint turns the agent was given
 	Incomplete string `json:"incomplete,omitempty"` // why sax couldn't observe the run, if it couldn't
+	// IncompleteKind classes Incomplete when the run's fault is its own environment's alone, so the
+	// runs after it can go on: "registry" (IncompleteRegistry: a package registry didn't answer the
+	// run's pre-flight, and nothing else failed), or "" for every other reason (which stops
+	// sax-check's later steps).
+	IncompleteKind string `json:"incomplete_kind,omitempty"`
 	// UnrecognizedSecrets are the values in a secret slot of a response from the vendor's API that looked random and
 	// matched no known secret format: each redacted where it stood, described here without a byte of it. A run with
 	// any isn't judged by the AI judge, isn't uploaded, and doesn't pass (UnrecognizedMessage).
@@ -217,6 +222,11 @@ type ToolsList struct {
 	Partial      string   `json:"partial,omitempty"`             // why the list isn't whole ("" when every page was read)
 	RelistFailed string   `json:"relist_failed,omitempty"`       // why the first page couldn't be listed again
 }
+
+// IncompleteRegistry is IncompleteKind for a run whose only fault is a package registry that
+// didn't answer its pre-flight, through a proxy whose record shows the request sent on: the agent
+// never started, and nothing else went wrong in the run.
+const IncompleteRegistry = "registry"
 
 // RegistryCheck is one package registry the runner fetched through the proxy, as the agent would,
 // before the first turn.

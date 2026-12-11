@@ -15,6 +15,7 @@ import (
 // couldn't be made or observed, an error, or a spend cap's stop.
 func TestUndecidedRunsAreTheirOwnFailure(t *testing.T) {
 	const unknown = "the vendor's API sent a secret of an unknown format"
+	const registryDown = "environment: the npm registry (https://registry.npmjs.org/-/ping) didn't answer through the proxy before the first turn: status 503; the agent wasn't started"
 	pass := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Holds: true, Pass: true}}}
 	undecided := verdict.Run{Incomplete: unknown}
 	for _, tc := range []struct {
@@ -69,6 +70,33 @@ func TestUndecidedRunsAreTheirOwnFailure(t *testing.T) {
 				return Result{Verdict: undecided, Record: &rec.Record{Case: q.Case, Stopped: "suite budget", Incomplete: "the suite's budget is spent"}}, nil
 			}
 			return Result{Verdict: undecided, Record: &rec.Record{Case: q.Case}}, nil
+		}, "failed"},
+		{"registry fault", func(q RunReq) (Result, error) {
+			if q.Case == "b" {
+				return Result{Record: &rec.Record{Case: q.Case, Incomplete: registryDown, IncompleteKind: rec.IncompleteRegistry}}, nil
+			}
+			return Result{Verdict: pass, Record: &rec.Record{Case: q.Case}}, nil
+		}, "undecided"},
+		{"registry faults and undecided", func(q RunReq) (Result, error) {
+			if q.Case == "b" {
+				return Result{Record: &rec.Record{Case: q.Case, Incomplete: registryDown, IncompleteKind: rec.IncompleteRegistry}}, nil
+			}
+			return Result{Verdict: undecided, Record: &rec.Record{Case: q.Case}}, nil
+		}, "undecided"},
+		{"registry reason without its kind", func(q RunReq) (Result, error) {
+			return Result{Record: &rec.Record{Case: q.Case, Incomplete: registryDown}}, nil
+		}, "failed"},
+		{"registry fault, vendor spend uncounted", func(q RunReq) (Result, error) {
+			return Result{Record: &rec.Record{Case: q.Case, Incomplete: registryDown, IncompleteKind: rec.IncompleteRegistry, VendorUncounted: 1}}, nil
+		}, "failed"},
+		{"registry fault, model unpriced", func(q RunReq) (Result, error) {
+			return Result{Record: &rec.Record{Case: q.Case, Incomplete: registryDown, IncompleteKind: rec.IncompleteRegistry}, Unpriced: "gpt-x"}, nil
+		}, "failed"},
+		{"registry fault and an error", func(q RunReq) (Result, error) {
+			return Result{Record: &rec.Record{Case: q.Case, Incomplete: registryDown, IncompleteKind: rec.IncompleteRegistry}}, Failed(errors.New("saving: disk full"))
+		}, "failed"},
+		{"registry kind on a run that started", func(q RunReq) (Result, error) {
+			return Result{Record: &rec.Record{Case: q.Case, Incomplete: registryDown, IncompleteKind: rec.IncompleteRegistry, Turns: []rec.Turn{{Name: "start"}}}}, nil
 		}, "failed"},
 		{"stopped by the suite's budget", func(q RunReq) (Result, error) {
 			return Result{Verdict: undecided, Record: &rec.Record{Case: q.Case, Stopped: "suite budget", Incomplete: "the suite's budget is spent"}}, nil

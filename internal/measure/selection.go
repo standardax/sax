@@ -462,7 +462,7 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 	labels := s.Labels()
 	ok := true
 	failed := false // something other than a spend cap left the selection short (exit 1, not 3)
-	undecided := 0  // runs observed whole and saved whose verdict alone is incomplete (IsUndecided)
+	undecided := 0  // runs saved, spend known, undecided or a registry's fault alone (Continuable)
 	cases := s.metas(selected)
 	skipped := s.metas(skippedAt)
 	printSkipped(w, skipped)
@@ -584,14 +584,14 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 	return chosenErr(ok, failed, undecided > 0, unpriced == 0 && unknown == "" && !ledger.uncounted())
 }
 
-// chosenOutcome classes one selection run for RunChosen's exit: undecided (IsUndecided: a result,
-// though the command still exits 1), or not made (an error, no record, a budget's stop, an
+// chosenOutcome classes one selection run for RunChosen's exit: undecided (Continuable: undecided
+// or a registry's fault, the command still exiting 1), or not made (an error, no record, a budget's stop, an
 // incomplete run), and failed when that isn't a spend cap's stop alone. A refusal is neither.
 func chosenOutcome(row selRow, res Result, err error) (undecided, notMade, failed bool) {
 	r := res.Record
 	switch {
 	case row.verdict == "REFUSED":
-	case IsUndecided(res, err):
+	case Continuable(res, err):
 		undecided = true
 	case r == nil || !Made(r.Stopped, Incomplete(r, &res.Verdict), err):
 		notMade = true
