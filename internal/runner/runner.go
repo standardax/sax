@@ -317,6 +317,11 @@ type run struct {
 	killOnce sync.Once
 	// proxyReadOK: collect read the proxy's requests.jsonl.
 	proxyReadOK bool
+	// registryFault is the Incomplete a registry's pre-flight failure gave the run (registryFault),
+	// and otherFault is set once markIncomplete is given a reason other than the run's first: save
+	// marks the run rec.IncompleteRegistry only when that failure is its only one.
+	registryFault string
+	otherFault    bool
 	// vendorRead is the proxy's count of the vendor spend as vendorSpend read it (nil: not read).
 	vendorRead *proxy.Spend
 	// quiesced: quiesce started (it runs once).
@@ -464,6 +469,32 @@ func newRun(ctx context.Context, spec Spec, hooks Hooks, h *harness) (*run, erro
 // another run may have used the shared resource at the same time, so the run isn't judged.
 var ErrLostLock = errors.New("lost its lock")
 
+// markIncomplete makes the run incomplete for why, unless it already is: the first reason stands.
+// A different reason after it sets otherFault, so a run whose registry pre-flight failed
+// and that then failed otherwise (the proxy's record, a snapshot) isn't taken for the registry's
+// fault alone.
+func (r *run) markIncomplete(why string) {
+	switch {
+	case why == "" || why == r.rec.Incomplete:
+	case r.rec.Incomplete == "":
+		r.rec.Incomplete = why
+	default:
+		r.otherFault = true
+	}
+}
+
+// incompleteKind is the record's IncompleteKind: rec.IncompleteRegistry for a run whose one fault
+// was a package registry that didn't answer its pre-flight (the agent never started, no limit
+// stopped it, nothing else failed after, and the run wasn't interrupted and has no error of its
+// own), else "".
+func (r *run) incompleteKind() string {
+	if r.registryFault != "" && r.rec.Incomplete == r.registryFault && !r.otherFault && r.rec.Stopped == "" &&
+		r.sess == nil && len(r.rec.Turns) == 0 && (r.ctx == nil || r.ctx.Err() == nil) && r.runError() == nil {
+		return rec.IncompleteRegistry
+	}
+	return ""
+}
+
 // NotSavedReason is the Incomplete of a verdict returned when the run's files couldn't be saved.
 const NotSavedReason = "the run's files couldn't be saved"
 
@@ -489,6 +520,7 @@ func (r *run) save(runDir string, v verdict.Run) (Result, error) {
 	// record.json's schema version; verdict.json's is written by its MarshalJSON.
 	r.rec.SchemaVersion = verdict.SchemaVersion
 	r.rec.AgentUnpriced = r.unpriced
+	r.rec.IncompleteKind = r.incompleteKind()
 	var rc *rec.Record // set only once saved and read back redacted
 	var errs []error
 	recordErr := WriteRedactedJSON(red, filepath.Join(runDir, "record.json"), r.rec, &rc)
@@ -699,9 +731,7 @@ func (r *run) drive() {
 			if _, stop := p.(stopRun); stop {
 				return
 			}
-			if r.rec.Incomplete == "" {
-				r.rec.Incomplete = fmt.Sprintf("drive: %v", p)
-			}
+			r.markIncomplete(fmt.Sprintf("drive: %v", p))
 		}
 	}()
 	if r.hooks.Drive == nil {
@@ -752,9 +782,7 @@ func (r *run) collect() {
 			return // nothing there to copy (a stand-in sandbox's)
 		}
 		r.notes = append(r.notes, what+" failed: "+err.Error())
-		if r.rec.Incomplete == "" {
-			r.rec.Incomplete = "the " + what + " couldn't be taken: " + err.Error()
-		}
+		r.markIncomplete("the " + what + " couldn't be taken: " + err.Error())
 	}
 	if err := r.snapshot(ctx, sandbox.AgentWork, filepath.Join(snap, "work"), "snap/work", "snapshot of /work", r.targetRule(sandbox.AgentWork)); err == nil {
 		r.rec.Workspace = "snap/work"
@@ -778,9 +806,7 @@ func (r *run) grade() {
 			if _, stop := p.(stopRun); stop {
 				return
 			}
-			if r.rec.Incomplete == "" { // the first reason stands, as drive's does
-				r.rec.Incomplete = fmt.Sprintf("grade: %v", p)
-			}
+			r.markIncomplete(fmt.Sprintf("grade: %v", p)) // the first reason stands, as drive's does
 		}
 	}()
 	if r.sb != nil {

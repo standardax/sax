@@ -11,9 +11,11 @@
 // after it still run); 3 refused because the estimate is over -max-usd (pass -yes or raise it), or
 // a step refused or stopped short for cost (what was left of -max-usd ran out); 1 anything else:
 // env-precheck failed, a step failed or was interrupted (no later step runs then: what it spent may
-// not all be saved), a step's runs ended incomplete with only their verdict undecided (each saved,
-// its spend known: the steps after it still run), every run of a step ended incomplete, the probe
-// couldn't reach the network, or its deadline left a hard check Not tested.
+// not all be saved), a step's runs ended incomplete with only their verdict undecided or for a
+// package registry that didn't answer their pre-flight (each saved, its spend known: the steps after
+// it still run, unless registryDownMin runs in a row failed the pre-flight), every run of a step
+// ended incomplete, the probe couldn't reach the network, or its deadline left a hard check Not
+// tested.
 // When several apply, 1 wins over 2, and 2 over 3.
 package main
 
@@ -55,6 +57,7 @@ import (
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/probe"
+	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/sandbox"
@@ -622,13 +625,10 @@ func probePeers(ctx context.Context, pc *probe.Client, c *Config, barred bool, t
 	return out, reports, warns
 }
 
-// agentRuns runs the gate, the estimate, then each mode's runs and the pick study, as child
-// processes through sax.Main.
-func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builder, stderr io.Writer) int {
-	harnesses := splitHarnesses(o.harness)
+// runGate builds the module the runs build their proxy from, then runs env-precheck, which builds
+// the proxy itself; it returns the gate and the module's folder.
+func runGate(ctx context.Context, c *Config, o options, mode string, harnesses []string, pick bool) ([]Gate, string) {
 	cfgDir := filepath.Dir(o.config)
-	modes, pick := planSteps(c, o, mode)
-	// The module the runs build their proxy from, then the gate builds the proxy itself.
 	bctx, bcancel := context.WithTimeout(ctx, proxyTimeout)
 	buildDir, buildErr := buildModule(bctx, o.runDir, o.saxDir, cfgDir)
 	bcancel()
@@ -638,9 +638,17 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		}
 		return gateProxy(ctx, buildDir)
 	}
-	gate := envPrecheck(ctx, c, gateOptions{harnesses: harnesses, mode: mode, suiteDir: cfgDir, pick: pick,
+	return envPrecheck(ctx, c, gateOptions{harnesses: harnesses, mode: mode, suiteDir: cfgDir, pick: pick,
 		docker: gateDocker, getenv: os.Getenv, accountless: o.accountless, keys: o.harnessKeys, classifierKey: o.classifierKeyEnv, explicit: o.harnessSet,
-		models: o.models, classifierProvider: o.classifierProvider, classifierModel: o.classifierModel, proxy: proxy})
+		models: o.models, classifierProvider: o.classifierProvider, classifierModel: o.classifierModel, proxy: proxy}), buildDir
+}
+
+// agentRuns runs the gate, the estimate, then each mode's runs and the pick study, as child
+// processes through sax.Main.
+func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builder, stderr io.Writer) int {
+	harnesses := splitHarnesses(o.harness)
+	modes, pick := planSteps(c, o, mode)
+	gate, buildDir := runGate(ctx, c, o, mode, harnesses, pick)
 	b.rep.Gate = gate
 	if ctx.Err() != nil {
 		// Interrupted during the gate (a canceled docker call fails it): not the environment's fault.
@@ -690,6 +698,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 	seen.add(prior, priorStarted)
 	spent := 0.0
 	stopped := false // a step failed in a way that makes what's spent unknown, or ctx ended
+	var reg registryStreak
 	warn := func(msg string) {
 		fmt.Fprintln(stderr, "sax-check: "+msg)
 		b.rep.Warnings = append(b.rep.Warnings, msg)
@@ -731,11 +740,15 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		} else {
 			spent = s - before
 		}
+		// down: registryDownMin runs in a row failed the registry pre-flight (said once, below).
+		down := ctx.Err() == nil && m != modePick && reg.add(rs, seen.committed) && !stopped && exitedUndecided(err)
 		allInc := false // every run of the step ended incomplete: said once, by allIncomplete
 		if ctx.Err() == nil {
 			// Runs that all ended incomplete are a failure, not a result (a proxy that didn't build).
 			for _, msg := range allIncomplete(rs, seen.committed, label, m == modePick) {
-				warn(msg)
+				if !down {
+					warn(msg)
+				}
 				b.failed, allInc = true, true
 			}
 		}
@@ -753,6 +766,10 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 				warn(out.msg)
 			}
 			b.refused, b.badConfig, b.failed = b.refused || out.refused, b.badConfig || out.badConfig, b.failed || out.failed
+			if down && !out.stop {
+				warn(reg.stopMsg(label))
+				b.failed, out.stop = true, true
+			}
 			stopped = stopped || out.stop
 		}
 	}
@@ -790,6 +807,54 @@ func (s runsSeen) add(rs []results.Run, started []string) (made bool) {
 	return made
 }
 
+// registryDownMin is how many runs in a row, across steps, must have failed the registry
+// pre-flight (rec.IncompleteRegistry) for sax-check to stop the steps after them. A step with any
+// run past its pre-flight starts the count again. Fewer, and the later steps run: a registry that
+// didn't answer a run or two is that run's environment, and a run that fails its pre-flight never
+// starts its agent, so it spends no model money, only its time.
+const registryDownMin = 3
+
+// registryStreak counts runs in a row, across steps, that failed the registry pre-flight
+// (rec.IncompleteRegistry).
+type registryStreak struct{ n int }
+
+// add counts the runs a step left (those not in seen; a pick study's and a cap's stops aside): every
+// one a registry fault adds them, any other starts the count again. It reports whether the count
+// reached registryDownMin.
+func (s *registryStreak) add(runs []results.Run, seen map[string]bool) bool {
+	n, faults := 0, 0
+	for _, r := range runs {
+		if seen[r.Dir] || r.Classification != nil || r.Record != nil && capStopped(r.Record) {
+			continue
+		}
+		n++
+		if r.Record != nil && r.Record.IncompleteKind == rec.IncompleteRegistry {
+			faults++
+		}
+	}
+	switch {
+	case n > 0 && faults == n:
+		s.n += n
+	case n > 0:
+		s.n = 0
+	}
+	return s.n >= registryDownMin
+}
+
+// stopMsg is the warning of the stop once the count reached registryDownMin: no run since got past
+// the pre-flight, so the registries look unreachable from here for every run, and each later run
+// would only spend its time finding so.
+func (s *registryStreak) stopMsg(label string) string {
+	return fmt.Sprintf("the last %d runs, through %s, all failed the package registry pre-flight: the registries look unreachable for every run, so no later step ran", s.n, label)
+}
+
+// exitedUndecided reports whether a step exited cli.ExitUndecided: its only unmade runs were
+// undecided or registry faults, each saved with its spend known.
+func exitedUndecided(err error) bool {
+	var ee *exec.ExitError
+	return errors.As(err, &ee) && ee.ExitCode() == cli.ExitUndecided
+}
+
 // stepOutcome is how a step ended, for sax-check's exit and the steps after it.
 type stepOutcome struct {
 	msg       string // the warning, "" for none
@@ -825,7 +890,7 @@ func stepExit(err error, label string, left float64, said bool) stepOutcome {
 		if said {
 			return stepOutcome{failed: true}
 		}
-		return stepOutcome{msg: fmt.Sprintf("%s: some runs ended incomplete, their verdict undecided (an unrecognized secret in a response, or no deciding check: see above); the steps after it still run", label), failed: true}
+		return stepOutcome{msg: fmt.Sprintf("%s: some runs ended incomplete, each saved with its spend known (an unrecognized secret in a response, no deciding check, or a package registry that didn't answer the run's pre-flight: see above); the steps after it still run", label), failed: true}
 	case errors.As(err, &ee) && ee.ExitCode() == 1:
 		// Failed runs are results (exit 0): exit 1 is a run that couldn't be made or saved, a cap
 		// closed by a spend that isn't known, or a file that couldn't be written.

@@ -78,13 +78,13 @@ func (e *Refused) Unwrap() error { return e.Err }
 // error before anything ran exits 2.
 type RunFailed struct {
 	Err error
-	// Undecided is set when every run that wasn't made is undecided (IsUndecided) and nothing
-	// else failed: each run was observed whole and saved, every spend known.
+	// Undecided is set when every run that wasn't made is undecided or a registry fault
+	// (Continuable) and nothing else failed: each run was saved, every spend known.
 	Undecided bool
 }
 
-// Undecided reports whether err is a command's failure only because some runs were undecided
-// (RunFailed.Undecided).
+// Undecided reports whether err is a command's failure only because some runs were undecided or
+// registry faults (RunFailed.Undecided).
 func Undecided(err error) bool {
 	var rf *RunFailed
 	return errors.As(err, &rf) && rf.Undecided
@@ -99,6 +99,23 @@ func IsUndecided(res Result, err error) bool {
 	r := res.Record
 	return err == nil && r != nil && r.Incomplete == "" && r.Stopped == "" && res.Verdict.Incomplete != "" &&
 		r.AgentUnpriced == "" && r.JudgeUnpriced == "" && res.Unpriced == "" && r.VendorUncounted == 0
+}
+
+// IsRegistryFault reports whether a run, made without an error, ended incomplete for its own
+// environment alone: a package registry that didn't answer its pre-flight through a proxy and a
+// sandbox that worked (rec.IncompleteRegistry: the agent never started, no limit stopped it,
+// nothing else failed), its spend known as IsUndecided's is. Its folder is saved; the runs after it
+// get their own sandbox, proxy and pre-flight.
+func IsRegistryFault(res Result, err error) bool {
+	r := res.Record
+	return err == nil && r != nil && r.IncompleteKind == rec.IncompleteRegistry && r.Incomplete != "" && r.Stopped == "" &&
+		len(r.Turns) == 0 && r.AgentUnpriced == "" && r.JudgeUnpriced == "" && res.Unpriced == "" && r.VendorUncounted == 0
+}
+
+// Continuable reports whether a run that wasn't made leaves the runs after it free to go on: it
+// was undecided (IsUndecided) or a registry fault (IsRegistryFault). The command still fails.
+func Continuable(res Result, err error) bool {
+	return IsUndecided(res, err) || IsRegistryFault(res, err)
 }
 
 // Error is the failure's message.

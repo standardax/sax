@@ -606,6 +606,7 @@ type Record (not comparable) struct
 	Handovers []Handover `json:"handovers,omitempty"`
 	HelpLevel int `json:"help_level"`
 	Incomplete string `json:"incomplete,omitempty"`
+	IncompleteKind string `json:"incomplete_kind,omitempty"`
 	UnrecognizedSecrets []UnrecognizedSecret `json:"unrecognized_secrets,omitempty"`
 	Failures []Failure `json:"failures,omitempty"`
 	Stopped string `json:"stopped,omitempty"`

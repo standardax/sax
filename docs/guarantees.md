@@ -1764,7 +1764,16 @@ envelope ([sax-check](check/README.md)):
   still stops the rest (`TestUndecidedRunsAreTheirOwnFailure`, `TestExitCodeUndecided`, `TestUndecidedStepContinues`,
   `TestUndecidedStepWithUnreadableSpendStops`). Each run keeps its own redaction and withholding: a run whose
   vendor sent a secret of an unknown format is still redacted, left unjudged and kept from upload, and the next step
-  reads nothing from it.
+  reads nothing from it. One record-level incomplete is treated as an undecided run is: a package registry that didn't
+  answer the run's pre-flight, marked `incomplete_kind: "registry"` only when the registry itself failed (an HTTP
+  error through the proxy other than its 407, or curl's 18, 28, 52 or 56), every check's failure was so, the run
+  wasn't interrupted and no other fault followed (`TestRegistryFaultIsMarked`, `TestRegistryFaultNotMarked`,
+  `TestRegistryFaultBesideOtherFailure`, `TestUnanswered`); its agent never started, and its spend must be known as an
+  undecided run's is. Curl failing to run or to reach the proxy, TLS with the proxy, an image without curl, or a fault
+  after the pre-flight's leave the run unmarked, and the step stops the rest. Runs in a row that failed the pre-flight
+  so, 3 or more across steps, stop the steps after them, and a step whose exit is 1 for any other reason stops them
+  however many it had (`TestRegistryFaultStepContinues`, `TestRegistryDownStops`, `TestRegistryDownAcrossSteps`,
+  `TestRegistryFaultWithOtherFailureStops`).
 - The pick classifier's spend counts against the cap before it happens: a pick run starts only when what's left is
   more than its classifier's most, its agent's cap is what's left less that, and with `-parallel` the last runs run
   fewer at once rather than stop with money left; an unpriced classifier is refused under a cap

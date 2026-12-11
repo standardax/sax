@@ -85,19 +85,52 @@ func curlArgv(url string) []string {
 		strconv.Itoa(int(preflightTimeout / time.Second)), "--", url}
 }
 
-// fetch tries one registry up to preflightTries times, until it answers 2xx or 3xx.
-func (r *run) fetch(sb sandbox.Instance, name, url string) rec.RegistryCheck {
+// registryFault is preflight's error when a registry didn't answer, through a proxy and a sandbox
+// that worked: the run's own environment's fault (rec.IncompleteRegistry), not every run's.
+type registryFault struct{ msg string }
+
+func (e *registryFault) Error() string { return e.msg }
+
+// curlExecFailed is fetch's curl exit when the sandbox couldn't run curl at all.
+const curlExecFailed = -1
+
+// registryCurlExits are curl's exits that say the registry, reached through a working proxy,
+// didn't answer whole: 18 (its answer was cut short), 28 (it timed out), 52 (an empty reply) and
+// 56 (the connection failed once made, as when the proxy refuses a CONNECT for want of the
+// registry). Curl's other failures may be the run's own sandbox, image or proxy (5 and 7: the
+// proxy's name didn't resolve or it refused the connection; 6: the name was resolved without the
+// proxy; 35 and 60: TLS with the proxy failed; 2 and 3: curl or the URL; 126 and up: curl couldn't
+// run or was killed), so they aren't taken for the registry's.
+var registryCurlExits = []int{18, 28, 52, 56}
+
+// unanswered reports whether a failed check, whose last curl exited exit, was the registry's
+// fault alone: an HTTP error status from it through the proxy (not 407, the proxy's own), or one
+// of registryCurlExits (a CONNECT the proxy refused with 407 aside).
+func unanswered(c rec.RegistryCheck, exit int) bool {
+	switch {
+	case c.OK || exit == curlExecFailed || c.Status == 407 || strings.Contains(c.Error, "response 407"):
+		return false
+	case exit == 0:
+		return c.Status >= 400
+	}
+	return slices.Contains(registryCurlExits, exit)
+}
+
+// fetch tries one registry up to preflightTries times, until it answers 2xx or 3xx, and returns
+// the last try's curl exit (curlExecFailed when the sandbox couldn't run it).
+func (r *run) fetch(sb sandbox.Instance, name, url string) (rec.RegistryCheck, int) {
 	c := rec.RegistryCheck{Registry: name, URL: url}
 	for try := 1; ; try++ {
 		res, err := sb.Exec(r.ctx, curlArgv(url), sandbox.ExecOptions{})
 		out := strings.TrimSpace(string(res.Stdout))
 		c.Status, _ = strconv.Atoi(out)
+		exit := res.ExitCode
 		switch {
 		case err != nil:
-			c.Error = err.Error()
+			c.Error, exit = err.Error(), curlExecFailed
 		case res.ExitCode == 0 && c.Status >= 200 && c.Status < 400:
 			c.OK, c.Error = true, ""
-			return c
+			return c, exit
 		default:
 			c.Error = strings.Join(strings.Fields(string(res.Stderr)), " ")
 			if c.Error == "" {
@@ -108,11 +141,12 @@ func (r *run) fetch(sb sandbox.Instance, name, url string) rec.RegistryCheck {
 			}
 		}
 		if try >= preflightTries || r.ctx.Err() != nil {
-			return c
+			return c, exit
 		}
 		select {
 		case <-time.After(preflightPause):
 		case <-r.ctx.Done():
+			return c, exit
 		}
 	}
 }
@@ -162,14 +196,31 @@ func (r *run) preflight(sb sandbox.Instance) error {
 		return nil
 	}
 	got := make([]rec.RegistryCheck, 0, len(checks))
+	exits := make([]int, 0, len(checks))
 	for _, c := range checks {
-		got = append(got, r.fetch(sb, c.name, c.url))
+		check, exit := r.fetch(sb, c.name, c.url)
+		got, exits = append(got, check), append(exits, exit)
 	}
 	r.rec.Preflight = got
-	for _, c := range got {
-		if !c.OK {
-			return fmt.Errorf("environment: the %s registry (%s) didn't answer through the proxy before the first turn: %s; the agent wasn't started", c.Registry, c.URL, c.Error)
+	// Every failed check is read before one is reported: a registry's fault is reported as one only
+	// when no other check failed for the sandbox, the proxy or an interruption.
+	var failed error
+	fault := r.ctx.Err() == nil
+	for i, c := range got {
+		switch {
+		case c.OK:
+			continue
+		case exits[i] == curlExecFailed:
+			// The sandbox, not the registry: as when the tool probe can't run.
+			return fmt.Errorf("environment: the registry pre-flight couldn't run: %s", c.Error)
 		}
+		if failed == nil {
+			failed = fmt.Errorf("environment: the %s registry (%s) didn't answer through the proxy before the first turn: %s; the agent wasn't started", c.Registry, c.URL, c.Error)
+		}
+		fault = fault && unanswered(c, exits[i])
 	}
-	return nil
+	if failed != nil && fault {
+		return &registryFault{msg: failed.Error()}
+	}
+	return failed // nil, or maybe the sandbox's or the proxy's fault, or interrupted: it stops what follows
 }

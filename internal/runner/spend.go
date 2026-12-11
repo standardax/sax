@@ -98,8 +98,8 @@ func (r *run) gradeBudgetBinds() bool {
 // grading from being judged beside traffic of the agent's still going on. Without an allowance of
 // grading's own, the note stands alone, as before.
 func (r *run) sidecarLeftRunning(why string) {
-	if r.gradeCap() > 0 && r.rec.Incomplete == "" {
-		r.rec.Incomplete = "grading has its own vendor allowance, and an agent's sidecar may still act: " + why
+	if r.gradeCap() > 0 {
+		r.markIncomplete("grading has its own vendor allowance, and an agent's sidecar may still act: " + why)
 	}
 }
 
@@ -230,9 +230,7 @@ func (r *run) vendorSettled() {
 		// (guards-and-spending.md: an unreadable count).
 		r.notes = append(r.notes, "vendor spend: the proxy's final count couldn't be read: "+err.Error())
 		r.rec.VendorUncounted++
-		if r.rec.Incomplete == "" {
-			r.rec.Incomplete = "the run's final vendor spend couldn't be read: " + err.Error()
-		}
+		r.markIncomplete("the run's final vendor spend couldn't be read: " + err.Error())
 		return
 	}
 	// Each count diffed apart (spend.json's grade count, with GradeVendorUSD): the agent's
@@ -283,9 +281,7 @@ func (r *run) vendorSpend() {
 			r.rec.GradeVendorUSD = m.USD
 		}
 		r.notes = append(r.notes, "vendor spend: the proxy's count couldn't be read, so the run's spend is unknown: "+err.Error())
-		if r.rec.Incomplete == "" {
-			r.rec.Incomplete = "the run's vendor spend couldn't be read: " + err.Error()
-		}
+		r.markIncomplete("the run's vendor spend couldn't be read: " + err.Error())
 		return
 	}
 	r.vendorRead = &s

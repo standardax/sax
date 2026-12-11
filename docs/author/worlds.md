@@ -57,7 +57,11 @@ folders or runs the agent's code offline.
   (`"npm"`, `"pypi"`, or a registry's URL, checked whatever the image has), or `[]string{"none"}` for no check. The
   record keeps each check (`preflight`); one that doesn't answer is an environment fault, not the agent's: the run
   is incomplete (`environment: the npm registry … didn't answer`) and the agent never starts. Its requests are
-  Prepare's (`TestRegistryPreflightPasses`, `TestRegistryPreflightFailsAsEnvironment`).
+  Prepare's (`TestRegistryPreflightPasses`, `TestRegistryPreflightFailsAsEnvironment`). When the registry itself
+  failed (an HTTP error through the proxy, a timeout, an empty or cut-short reply) and nothing else in the run did,
+  the record says so (`incomplete_kind: "registry"`) and sax-check runs its later steps anyway; a failure that may be
+  the sandbox's, the image's or the proxy's (curl couldn't run or reach the proxy, TLS with the proxy failed) isn't
+  marked, and stops them ([spend](../check/spend.md)).
 - **Ports:** on Docker a client that ignores the proxy variables still reaches its host through the proxy (DNS
   answers every name with the proxy's address), on 80 and 443. `World.Ports` adds further TCP ports the proxy serves
   that way (`[]int{8443}` for a vendor's API there), recorded and guarded like the rest; a connection to any other

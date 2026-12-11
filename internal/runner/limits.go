@@ -118,9 +118,9 @@ func (r *run) stopLeftovers(before string) {
 		if errors.Is(err, sandbox.ErrContainerStopped) {
 			why = strings.TrimPrefix(err.Error(), "sandbox: ") + ", before " + before
 		}
-		if r.rec.Incomplete == "" {
-			r.rec.Incomplete = why
-		} else if errors.Is(err, sandbox.ErrContainerStopped) {
+		first := r.rec.Incomplete == ""
+		r.markIncomplete(why)
+		if !first && errors.Is(err, sandbox.ErrContainerStopped) {
 			r.noteOnce(why)
 		}
 	}
@@ -238,9 +238,7 @@ func (r *run) stopWith(limit, reason string) {
 		return
 	}
 	r.rec.Stopped = limit
-	if r.rec.Incomplete == "" {
-		r.rec.Incomplete = reason
-	}
+	r.markIncomplete(reason)
 }
 
 // stopIfLimited unwinds Drive or Grade when a limit stopped the run.

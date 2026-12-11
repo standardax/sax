@@ -87,11 +87,17 @@ func imagePath(t *testing.T, tools ...string) string {
 // registries, and returns the record and how often the pre-flight ran.
 func runWithRegistries(t *testing.T, registries []string, tools ...string) (Result, int) {
 	t.Helper()
+	inst := &registryInstance{fakeInstance: &fakeInstance{files: map[string]string{"/work/README.md": "start\n"}, proxy: map[string][]byte{}},
+		path: imagePath(t, tools...)}
+	return runRegistriesOn(t, registries, inst), inst.preflight
+}
+
+// runRegistriesOn is runWithRegistries on the sandbox inst.
+func runRegistriesOn(t *testing.T, registries []string, inst sandbox.Instance) Result {
+	t.Helper()
 	oldTries, oldPause := preflightTries, preflightPause
 	preflightTries, preflightPause = 2, 0
 	t.Cleanup(func() { preflightTries, preflightPause = oldTries, oldPause })
-	inst := &registryInstance{fakeInstance: &fakeInstance{files: map[string]string{"/work/README.md": "start\n"}, proxy: map[string][]byte{}},
-		path: imagePath(t, tools...)}
 	b := &fakeBackend{name: "fake-registry", caps: sandbox.Capabilities{StrictEgress: true, Sidecars: true}}
 	sandbox.Register(registryBackend{b, inst})
 	t.Cleanup(func() { sandbox.Unregister(b.name) })
@@ -108,13 +114,13 @@ func runWithRegistries(t *testing.T, registries []string, tools ...string) (Resu
 	if err != nil {
 		t.Fatal(err)
 	}
-	return res, inst.preflight
+	return res
 }
 
-// registryBackend is fakeBackend starting a registryInstance.
+// registryBackend is fakeBackend starting inst.
 type registryBackend struct {
 	*fakeBackend
-	inst *registryInstance
+	inst sandbox.Instance
 }
 
 func (b registryBackend) Start(ctx context.Context, s sandbox.Spec) (sandbox.Instance, error) {
@@ -231,7 +237,7 @@ func TestPreflightRetries(t *testing.T) {
 	inst := &registryInstance{fakeInstance: &fakeInstance{}, path: imagePath(t)}
 	r := &run{ctx: context.Background(), rec: &rec.Record{}}
 	count := func() int { mu.Lock(); defer mu.Unlock(); return hits }
-	c := r.fetch(inst, "r", srv.URL+"/simple/;$HOME")
+	c, _ := r.fetch(inst, "r", srv.URL+"/simple/;$HOME")
 	if n := count(); !c.OK || c.Status != 200 || n != 2 {
 		t.Fatalf("check %+v after %d hits", c, n)
 	}
@@ -239,8 +245,8 @@ func TestPreflightRetries(t *testing.T) {
 	mu.Lock()
 	hits = -10 // every try fails
 	mu.Unlock()
-	if c, n := r.fetch(inst, "r", srv.URL), count(); c.OK || c.Status != 503 || c.Error != "status 503" || n != -8 {
-		t.Fatalf("check %+v after %d hits", c, n)
+	if c, _ := r.fetch(inst, "r", srv.URL); c.OK || c.Status != 503 || c.Error != "status 503" || count() != -8 {
+		t.Fatalf("check %+v after %d hits", c, count())
 	}
 }
 

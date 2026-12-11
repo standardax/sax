@@ -695,8 +695,8 @@ func runOne(ctx context.Context, s *suite.Suite, o RunOptions) int {
 		return 1
 	case measure.StoppedByCap(r.Stopped, r.AgentUnpriced, r.JudgeUnpriced):
 		return 3 // the suite's or the vendor's budget stopped it, its spend known
-	case measure.IsUndecided(measure.Result{Verdict: v, Record: r, Unpriced: unpriced}, nil):
-		return undecidedCode() // observed whole and saved, its verdict undecided
+	case measure.Continuable(measure.Result{Verdict: v, Record: r, Unpriced: unpriced}, nil):
+		return undecidedCode() // saved, its spend known, undecided or a registry's fault alone
 	case !measure.Made(r.Stopped, measure.Incomplete(r, &v), nil):
 		return 1
 	}

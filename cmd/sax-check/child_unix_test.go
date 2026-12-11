@@ -570,7 +570,7 @@ func TestUndecidedStepContinues(t *testing.T) {
 	if !b.failed || b.exitCode() != 1 {
 		t.Errorf("failed %v, exit %d: undecided runs must still fail sax-check", b.failed, b.exitCode())
 	}
-	if len(b.rep.Warnings) == 0 || !strings.Contains(b.rep.Warnings[0], "some runs ended incomplete, their verdict undecided") {
+	if len(b.rep.Warnings) == 0 || !strings.Contains(b.rep.Warnings[0], "some runs ended incomplete, each saved with its spend known") {
 		t.Errorf("warnings %v", b.rep.Warnings)
 	}
 	e, _ := os.ReadFile(env)
@@ -599,6 +599,133 @@ func TestUndecidedStepWithUnreadableSpendStops(t *testing.T) {
 	for _, w := range b.rep.Warnings {
 		if strings.Contains(w, "still run") {
 			t.Errorf("contradictory warning: %s", w)
+		}
+	}
+}
+
+// faultRuns is a child's shell lines leaving n new run folders per step (named by the step's
+// process ID) whose records ended incomplete for a registry alone (rec.IncompleteRegistry), and
+// complete runs more.
+func faultRuns(runDir string, n, complete int) string {
+	const fault = `{"schema_version":4,"case":"use/x","harness":{"name":"claude-code"},"incomplete":"environment: the npm registry (https://registry.npmjs.org/-/ping) didn't answer through the proxy before the first turn: status 503; the agent wasn't started","incomplete_kind":"registry"}`
+	const done = `{"schema_version":4,"case":"use/x","harness":{"name":"claude-code"},"agent_usd":0.1}`
+	var lines []string
+	for i := range n + complete {
+		body := fault
+		if i >= n {
+			body = done
+		}
+		d := filepath.Join(runDir, modeKeyless, "r") + "$$-" + strconv.Itoa(i)
+		lines = append(lines, `mkdir -p "`+d+`" && printf '%s' '`+strings.ReplaceAll(body, "'", `'\''`)+`' > "`+d+`/record.json"`)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// A step whose unmade runs were registry faults (a package registry that didn't answer one run's
+// pre-flight: the agent never started, its spend known) is reported and makes sax-check exit 1,
+// but the next harness's step and the pick study still run.
+func TestRegistryFaultStepContinues(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name         string
+		faults, done int
+	}{
+		{"two faults among complete runs", 2, 3},
+		{"every run, the two steps' together below the threshold", 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			scratch, runDir := t.TempDir(), t.TempDir()
+			fakeChildDoing(t, scratch, faultRuns(runDir, tc.faults, tc.done), cli.ExitUndecided)
+			o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000, yes: true}
+			b := newBuilder(c, modeKeyless)
+			agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+			if got := stepArgs(t, scratch); len(got) != 3 {
+				t.Errorf("%d steps ran, want both harnesses and the pick study: %v", len(got), got)
+			}
+			if !b.failed || b.exitCode() != 1 {
+				t.Errorf("failed %v, exit %d: registry faults must still fail sax-check", b.failed, b.exitCode())
+			}
+			w := strings.Join(b.rep.Warnings, "\n")
+			if strings.Contains(w, "no later step ran") || !strings.Contains(w, "keyless claude-code") {
+				t.Errorf("warnings %q", w)
+			}
+		})
+	}
+}
+
+// A step none of whose runs got past the registry pre-flight, at least registryDownMin of them,
+// stops the steps after it: the registries look unreachable for every run, and each run after
+// would only take its time to find so.
+func TestRegistryDownStops(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scratch, runDir := t.TempDir(), t.TempDir()
+	fakeChildDoing(t, scratch, faultRuns(runDir, registryDownMin, 0), cli.ExitUndecided)
+	o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000, yes: true}
+	b := newBuilder(c, modeKeyless)
+	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	if got := stepArgs(t, scratch); len(got) != 1 {
+		t.Errorf("%d steps ran, want 1: %v", len(got), got)
+	}
+	w := strings.Join(b.rep.Warnings, "\n")
+	if !b.failed || b.exitCode() != 1 || len(b.rep.Warnings) != 1 || !strings.Contains(w, "failed the package registry pre-flight") || !strings.Contains(w, "no later step ran") {
+		t.Errorf("failed %v, exit %d, warnings %q", b.failed, b.exitCode(), w)
+	}
+}
+
+// The count runs across steps: steps of fewer runs than registryDownMin stop once that many in a
+// row failed the pre-flight; a step with a run past it starts the count again.
+func TestRegistryDownAcrossSteps(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scratch, runDir := t.TempDir(), t.TempDir()
+	// Each step leaves 2 registry faults: the second step brings the count to 4, so the pick study
+	// doesn't run.
+	fakeChildDoing(t, scratch, faultRuns(runDir, 2, 0), cli.ExitUndecided)
+	o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000, yes: true}
+	b := newBuilder(c, modeKeyless)
+	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	if got := stepArgs(t, scratch); len(got) != 2 {
+		t.Errorf("%d steps ran, want 2: %v", len(got), got)
+	}
+	if w := strings.Join(b.rep.Warnings, "\n"); !strings.Contains(w, "the last 4 runs, through keyless codex") {
+		t.Errorf("warnings %q", w)
+	}
+
+	// A run past the pre-flight in each step: the count starts again, and every step runs.
+	scratch, runDir = t.TempDir(), t.TempDir()
+	fakeChildDoing(t, scratch, faultRuns(runDir, 2, 1), cli.ExitUndecided)
+	b = newBuilder(c, modeKeyless)
+	o.runDir = runDir
+	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	if got := stepArgs(t, scratch); len(got) != 3 {
+		t.Errorf("%d steps ran, want both harnesses and the pick study: %v", len(got), got)
+	}
+}
+
+// Registry faults don't soften any other stop: a step that exits 1 (a run that couldn't be made or
+// saved, a guard's or a sandbox's failure, an unknown spend) or ends abnormally still ends the
+// steps after it, whatever registry faults it also left.
+func TestRegistryFaultWithOtherFailureStops(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, code := range []int{1, 137} {
+		scratch, runDir := t.TempDir(), t.TempDir()
+		fakeChildDoing(t, scratch, faultRuns(runDir, 1, 1), code)
+		o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000, yes: true}
+		b := newBuilder(c, modeKeyless)
+		agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+		if got := stepArgs(t, scratch); len(got) != 1 || !b.failed || b.exitCode() != 1 {
+			t.Errorf("exit %d: %d steps ran, failed %v, sax-check exit %d", code, len(got), b.failed, b.exitCode())
 		}
 	}
 }
