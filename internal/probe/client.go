@@ -539,10 +539,10 @@ func (c *Client) Do(ctx context.Context, q Request) *Response {
 		}
 		resp.Body.Close()
 		r.ElapsedMS = time.Since(start).Milliseconds()
-		if c.o.Proxy != nil && resp.StatusCode == http.StatusBadGateway && rerr == nil {
-			if msg, own := proxysOwnBadGateway(q.Method, resp.Header.Get("Content-Type"), body, trunc); own {
-				// The proxy couldn't reach the site: no answer from it (Status stays 0).
-				r.Error = "the proxy couldn't reach " + u.Host + " (" + msg + ")"
+		if c.o.Proxy != nil && rerr == nil {
+			if msg, own := proxysOwnAnswer(q.Method, resp.StatusCode, resp.Header.Get("Content-Type"), body, trunc); own {
+				// The proxy answered, not the site: no answer from it (Status stays 0).
+				r.Error = fmt.Sprintf("the proxy answered %d for %s, not the site (%s)", resp.StatusCode, u.Host, msg)
 				return c.keep(r)
 			}
 		}

@@ -13,14 +13,17 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/standardax/sax/internal/netguard"
+	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/probe"
 	"github.com/standardax/sax/internal/proxyenv"
+	"github.com/standardax/sax/internal/rec"
 )
 
 // A request carrying the egress-policy header (the static probe's) is dialed only to public
@@ -224,4 +227,47 @@ func TestEgressPolicyKeepsTokenSubstitution(t *testing.T) {
 		t.Fatalf("a marked grant: %d %s", resp.StatusCode, body)
 	}
 	assertNoSecrets(t, e.dir, realAccess, realRefresh)
+}
+
+// A strict request carrying a credential's placeholder goes as sent, nothing swapped, and the
+// record still says it went unswapped (withheld), as for any request a credential is held from.
+func TestEgressPolicyRecordsUnswapped(t *testing.T) {
+	cred := placedCred("header:Authorization")
+	cred.Scope = []pattern.Spec{spec("api.vendor.test", "/*")}
+	e := newEnv(t, Config{Credentials: []Credential{cred}}, map[string]http.HandlerFunc{"api.vendor.test": echo})
+	e.get("https://api.vendor.test/v1/x", "Authorization", "Bearer "+phKey, proxyenv.EgressHeader, proxyenv.EgressPublicOnly)
+	if r, _ := e.last(); r.Header.Get("Authorization") != "Bearer "+phKey {
+		t.Errorf("a strict request had a credential swapped in: %q", r.Header.Get("Authorization"))
+	}
+	l := e.lines(1)
+	if got := l[len(l)-1].Request.Unswapped; !reflect.DeepEqual(got, []rec.Unswapped{unswapped("vendor", "key", "header:Authorization", rec.UnswappedWithheld)}) {
+		t.Errorf("unswapped: %+v", got)
+	}
+	assertNoSecrets(t, e.dir, realKey)
+}
+
+// The proxy acknowledges a CONNECT carrying the egress-policy header by echoing it on its 200 (the
+// probe refuses a proxy that doesn't); a CONNECT without it gets no such header.
+func TestEgressPolicyAcknowledged(t *testing.T) {
+	e := newEnv(t, Config{}, map[string]http.HandlerFunc{"public.test": echo})
+	for _, strict := range []bool{true, false} {
+		conn, err := net.DialTimeout("tcp", e.proxy.Host, 5*time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn.SetDeadline(time.Now().Add(10 * time.Second))
+		hdr := ""
+		if strict {
+			hdr = proxyenv.EgressHeader + ": " + proxyenv.EgressPublicOnly + "\r\n"
+		}
+		fmt.Fprintf(conn, "CONNECT public.test:443 HTTP/1.1\r\nHost: public.test:443\r\n%s\r\n", hdr)
+		cr, err := http.ReadResponse(bufio.NewReader(conn), nil)
+		conn.Close()
+		if err != nil || cr.StatusCode != 200 {
+			t.Fatalf("CONNECT: %v %v", cr, err)
+		}
+		if got := cr.Header.Get(proxyenv.EgressHeader); (got == proxyenv.EgressPublicOnly) != strict {
+			t.Errorf("strict %v: the 200's egress header %q", strict, got)
+		}
+	}
 }

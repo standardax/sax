@@ -762,6 +762,13 @@ func (p *Proxy) outbound(r *http.Request, e *entry) *http.Request {
 		})
 	}
 	// Nor does a strict request's (the static probe's, which never sends a credential).
+	if e.strict {
+		// Every credential is held from it: recorded as withheld where its placeholder appears.
+		for _, c := range scoped {
+			held[c] = true
+		}
+		scoped = nil
+	}
 	canSwap := e.source != PersonSource && !e.strict && (e.scheme == "https" || p.localHost(host))
 	if canSwap && len(scoped) > 0 {
 		// An mcp_oauth token about to expire, or one its server refused, is refreshed first: only
@@ -780,7 +787,7 @@ func (p *Proxy) outbound(r *http.Request, e *entry) *http.Request {
 		}
 		p.swapOAuth(out.Header, e.sentOAuth) // an mcp_oauth token: in its header alone
 		e.line.Request.Unswapped = unswappedIn(p.sec.scanCreds(all, held), ps, out.Header, out.URL, p.scanBody(e, body, whole), out.Header.Get("Content-Type"))
-	} else if canSwap && len(held) > 0 {
+	} else if (canSwap || e.strict) && len(held) > 0 {
 		e.line.Request.Unswapped = unswappedIn(p.sec.scanCreds(all, held), newPlacedSwap(nil), out.Header, out.URL, p.scanBody(e, body, rest == nil && unencoded(out.Header)), out.Header.Get("Content-Type"))
 	}
 	out.TransferEncoding = nil

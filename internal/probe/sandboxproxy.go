@@ -125,6 +125,14 @@ func ProxyVar(getenv func(string) string) string {
 func throughProxy(tr *http.Transport, sp *SandboxProxy) {
 	tr.Proxy = http.ProxyURL(sp.URL)
 	tr.ProxyConnectHeader = http.Header{proxyenv.EgressHeader: {proxyenv.EgressPublicOnly}}
+	// A proxy that doesn't echo it back on its 200 doesn't keep the address rule for the probe
+	// (one from before it): nothing is sent through it.
+	tr.OnProxyConnectResponse = func(_ context.Context, _ *url.URL, _ *http.Request, resp *http.Response) error {
+		if resp.StatusCode == http.StatusOK && resp.Header.Get(proxyenv.EgressHeader) != proxyenv.EgressPublicOnly {
+			return errors.New("the proxy didn't acknowledge the egress policy, so the probe sent nothing through it")
+		}
+		return nil
+	}
 	pool := x509.NewCertPool()
 	pool.AddCert(sp.CA)
 	tr.TLSClientConfig.RootCAs = pool
@@ -147,22 +155,29 @@ func proxyAddrControl(_, address string, _ syscall.RawConn) error {
 		return fmt.Errorf("%s: not an address", address)
 	}
 	ip := ap.Addr()
-	if ip.Zone() == "" && (ip.Unmap().IsLoopback() || ip.Unmap().IsPrivate() || netguard.Public(ip)) {
+	if ip.Zone() == "" && (ip.Unmap().IsLoopback() || !netguard.Special(ip)) {
 		return nil
 	}
 	return fmt.Errorf("the proxy's address %s isn't one a proxy has", ip)
 }
 
-// proxysOwnBadGateway reports whether a 502 through the sandbox's proxy is the proxy's own answer
-// (it couldn't reach the site), not the site's: its JSON body is exactly the proxy's generic one
-// or names upstream_error with one of the proxy's messages. A HEAD's has no body to tell by: a
-// JSON one is taken for the proxy's, which leaves the request unanswered, never a finding.
-func proxysOwnBadGateway(method, contentType string, body []byte, truncated bool) (string, bool) {
+// proxysOwnAnswer reports whether an answer through the sandbox's proxy is the proxy's own, not
+// the site's, by its status and exact JSON body (the proxy answers in fixed words, internal/proxy
+// and rec): its 502 when it couldn't reach the site (the generic body, or upstream_error with one
+// of its messages), its 403 refusal, its busy or canceled 503, and its spending-cap 402. A HEAD's
+// has no body to tell by: a JSON one with one of those statuses is taken for the proxy's, which
+// leaves the request unanswered, never a finding. It returns what the proxy said.
+func proxysOwnAnswer(method string, status int, contentType string, body []byte, truncated bool) (string, bool) {
+	switch status {
+	case http.StatusBadGateway, http.StatusForbidden, http.StatusServiceUnavailable, http.StatusPaymentRequired:
+	default:
+		return "", false
+	}
 	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(contentType)), "application/json") || truncated {
 		return "", false
 	}
 	if method == "HEAD" {
-		return "bad gateway", len(body) == 0
+		return http.StatusText(status), len(body) == 0
 	}
 	var m struct {
 		Error struct {
@@ -170,13 +185,19 @@ func proxysOwnBadGateway(method, contentType string, body []byte, truncated bool
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	if oneObjectNoDuplicates(body) != nil || json.Unmarshal(body, &m) != nil || m.Error.Code != "upstream_error" {
+	if oneObjectNoDuplicates(body) != nil || json.Unmarshal(body, &m) != nil {
 		return "", false
 	}
-	msg := m.Error.Message
-	if msg == "bad gateway" || strings.HasPrefix(msg, "could not connect to ") || strings.HasPrefix(msg, "timed out connecting to ") ||
-		strings.HasPrefix(msg, "bad gateway: could not reach ") {
-		return msg, true
+	code, msg := m.Error.Code, m.Error.Message
+	switch {
+	case status == http.StatusBadGateway && code == "upstream_error" && (msg == "bad gateway" || strings.HasPrefix(msg, "could not connect to ") ||
+		strings.HasPrefix(msg, "timed out connecting to ") || strings.HasPrefix(msg, "bad gateway: could not reach ")):
+	case status == http.StatusForbidden && code == "forbidden" && msg == "forbidden by network policy":
+	case status == http.StatusServiceUnavailable && (code == "service_unavailable" && msg == "the service is busy: try again shortly" ||
+		code == "canceled" && msg == "the request was canceled"):
+	case status == http.StatusPaymentRequired && code == "spending_limit_reached":
+	default:
+		return "", false
 	}
-	return "", false
+	return msg, true
 }

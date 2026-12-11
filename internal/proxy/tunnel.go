@@ -65,7 +65,12 @@ func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 		p.connectLineRefused(arrived, target, source, http.StatusBadGateway, refused, lookup)
 		return
 	}
-	if _, err := c.Write([]byte("HTTP/1.1 200 Connection established\r\n\r\n")); err != nil {
+	established := "HTTP/1.1 200 Connection established\r\n\r\n"
+	if strict {
+		// Acknowledged, so the probe knows this proxy keeps the address rule for it.
+		established = "HTTP/1.1 200 Connection established\r\n" + proxyenv.EgressHeader + ": " + proxyenv.EgressPublicOnly + "\r\n\r\n"
+	}
+	if _, err := c.Write([]byte(established)); err != nil {
 		c.Close()
 		p.pend.done(c)
 		return

@@ -110,6 +110,7 @@ func TestDetectSandboxProxy(t *testing.T) {
 // egress header each CONNECT carried.
 type connectProxy struct {
 	upstream string
+	noAck    bool // an older proxy: no egress header echoed on its 200
 	mu       sync.Mutex
 	headers  []string
 	targets  []string
@@ -134,7 +135,11 @@ func (p *connectProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		up.Close()
 		return
 	}
-	c.Write([]byte("HTTP/1.1 200 Connection established\r\n\r\n"))
+	ack := proxyenv.EgressHeader + ": " + r.Header.Get(proxyenv.EgressHeader) + "\r\n"
+	if p.noAck {
+		ack = ""
+	}
+	c.Write([]byte("HTTP/1.1 200 Connection established\r\n" + ack + "\r\n"))
 	go func() { io.Copy(up, c); up.Close() }()
 	io.Copy(c, up)
 	c.Close()
@@ -175,6 +180,15 @@ func TestSandboxProxyTrustsOnlyTheRunCA(t *testing.T) {
 	if r.Status != 0 || !strings.Contains(r.Error, "x509") {
 		t.Errorf("a proxy another CA vouches for: %+v, want a certificate error", r.Exchange)
 	}
+	// A proxy that doesn't acknowledge the egress header (it wouldn't keep the address rule) is
+	// never sent a request.
+	cp.mu.Lock()
+	cp.noAck = true
+	cp.mu.Unlock()
+	c = New(Options{PerHost: time.Millisecond, Proxy: &SandboxProxy{URL: pu, CA: site.Certificate()}})
+	if r := c.Do(context.Background(), Request{URL: "https://example.com/", NoRobots: true}); r.Status != 0 || !strings.Contains(r.Error, "egress") {
+		t.Errorf("a proxy that ignores the egress header: %+v, want refused", r.Exchange)
+	}
 	// A literal private address is refused before anything is sent.
 	r = c.Do(context.Background(), Request{URL: "https://10.0.0.5/", NoRobots: true})
 	if r.Refused == "" {
@@ -182,8 +196,9 @@ func TestSandboxProxyTrustsOnlyTheRunCA(t *testing.T) {
 	}
 }
 
-// The proxy's own 502 (it couldn't reach the site) is no answer from the site: Status 0, an
-// Error saying so; the site's own 502 stays the site's.
+// The proxy's own answers (its 502 when it couldn't reach the site, its 403 refusal, its busy 503,
+// its spending-cap 402) are no answer from the site: Status 0, an Error saying so; the site's own
+// answers stay the site's.
 func TestSandboxProxyOwnBadGateway(t *testing.T) {
 	bodies := map[string]string{
 		"/bad":     `{"error":{"code":"upstream_error","message":"bad gateway"}}`,
@@ -192,18 +207,28 @@ func TestSandboxProxyOwnBadGateway(t *testing.T) {
 		"/reach":   `{"error":{"code":"upstream_error","message":"bad gateway: could not reach example.com"}}`,
 		"/vendor":  `{"error":{"code":"upstream_error","message":"the database is down"}}`,
 		"/html":    `<html>502</html>`,
+		"/forbid":  `{"error":{"code":"forbidden","message":"forbidden by network policy"}}`,
+		"/busy":    `{"error":{"code":"service_unavailable","message":"the service is busy: try again shortly"}}`,
+		"/spend":   `{"error":{"code":"spending_limit_reached","message":"x"}}`,
+		"/v403":    `{"error":{"code":"forbidden","message":"missing scope: read"}}`,
 	}
+	statuses := map[string]int{"/forbid": 403, "/busy": 503, "/spend": 402, "/v403": 403}
 	site, _, pu := startSandbox(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "html") {
 			w.Header().Set("Content-Type", "text/html")
 		} else {
 			w.Header().Set("Content-Type", "application/json")
 		}
-		w.WriteHeader(http.StatusBadGateway)
+		st := http.StatusBadGateway
+		if s, ok := statuses[r.URL.Path]; ok {
+			st = s
+		}
+		w.WriteHeader(st)
 		io.WriteString(w, bodies[r.URL.Path])
 	})
 	c := New(Options{PerHost: time.Millisecond, Proxy: &SandboxProxy{URL: pu, CA: site.Certificate()}})
-	for path, proxys := range map[string]bool{"/bad": true, "/connect": true, "/timeout": true, "/reach": true, "/vendor": false, "/html": false} {
+	for path, proxys := range map[string]bool{"/bad": true, "/connect": true, "/timeout": true, "/reach": true, "/vendor": false, "/html": false,
+		"/forbid": true, "/busy": true, "/spend": true, "/v403": false} {
 		r := c.Do(context.Background(), Request{URL: "https://example.com" + path, NoRobots: true})
 		if got := r.Status == 0 && strings.Contains(r.Error, "proxy"); got != proxys {
 			t.Errorf("GET %s: status %d, error %q; want the proxy's %v", path, r.Status, r.Error, proxys)

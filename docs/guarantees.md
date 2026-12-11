@@ -1680,12 +1680,15 @@ envelope ([sax-check](check/README.md)):
   address in a URL that isn't public (`TestDetectSandboxProxy`, `TestSandboxProxyTrustsOnlyTheRunCA`,
   `TestSandboxProbeOptions`). Its requests carry the egress-policy header, on the CONNECT and inside the tunnel,
   and the proxy then dials only public addresses for them, the run's own hosts on its private network refused too,
-  a name refused if any address is, on connections of their own; the header only tightens (nothing is swapped into
-  such a request, and it's guarded, charged, substituted and recorded as the agent's, never seen by the site or the
-  record) (`TestDialFilterStrict`, `TestEgressPolicyRefusesPrivate`, `TestProbeThroughSandboxProxy`,
-  `TestEgressPolicyKeepsTokenSubstitution`). The proxy re-signs every site, so there the probe can't see a vendor's
-  certificate, and the proxy's own 502 (it couldn't reach the site) is no answer, never the site's
-  (`TestSandboxProxyOwnBadGateway`). Behind any other proxy the probe still connects directly; when nothing
+  a name refused if any address is, on connections of their own. The proxy echoes the header on the CONNECT's 200,
+  and the probe sends nothing through a proxy that doesn't (`TestEgressPolicyAcknowledged`). The header only
+  tightens: nothing is swapped into such a request (a placeholder in it is recorded as withheld), and it's guarded,
+  charged, substituted and recorded as the agent's, the header itself never seen by the site or the record
+  (`TestDialFilterStrict`, `TestEgressPolicyRefusesPrivate`, `TestProbeThroughSandboxProxy`,
+  `TestEgressPolicyKeepsTokenSubstitution`, `TestEgressPolicyRecordsUnswapped`). The proxy re-signs every site, so
+  there the probe can't see a vendor's certificate, and the proxy's own answers (its 502 when it couldn't reach the
+  site, its 403 refusal, its busy 503, its spending-cap 402, told by their fixed bodies) are no answer, never the
+  site's (`TestSandboxProxyOwnBadGateway`). Behind any other proxy the probe still connects directly; when nothing
   answered and a proxy variable was set, the report says the proxy is why, in its warning and as `probe_unreached:
   "behind_proxy"` in `report.json` (`TestProbeBehindProxyMessage`, `TestReportSaysTheRoute`). It follows only 301, 302, 303, 307 and 308, and an MCP POST only a 307 or 308
   (`TestProbeRedirects`, `TestPostRedirectRules`). It carries an MCP POST to no other origin than the configured
