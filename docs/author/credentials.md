@@ -196,6 +196,12 @@ given `-allow-live` (passed on to a selection's and repeats' runs), and `validat
 without it the case is `refused` ("its credentials X are Live (real money or real data); validate -live runs such a
 case only with -allow-live"), nothing of it runs, and validate fails. The manifest marks the credential LIVE.
 
+To keep a live key out of a case written for test mode, give the part a prefix its real value must start with:
+`RequirePrefix: map[string]string{"key": "sk_test_"}`. The run checks it where it reads the value, from any source (a
+variable, `op://`, `gcpsm://`, `file://`), before anything starts, and refuses otherwise (exit 2), naming the
+credential and part but never the value or the prefix. A prefix for a part without a secret, or an empty one, is a
+`validate` finding.
+
 ## MCP servers' credentials
 
 A credential only a local MCP server names goes to the server alone: the agent's shell never has it, and the proxy

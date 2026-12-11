@@ -16,48 +16,79 @@ const VendorBudgetStop = "vendor budget"
 
 // vendorCap is the proxy's cap on the run's vendor spend (the agent's alone when grading has its
 // own, gradeCap): the case's VendorUSD, or what's left of the cross-run vendor budgets
-// (VendorLeft, less grading's cap) when that's less. 0 means no cap.
-func (r *run) vendorCap() float64 {
+// (VendorLeft, less grading's cap) when that's less, each less what Reset spent (hostspend.go). 0
+// means no cap.
+func (r *run) vendorCap() float64 { return r.capAfter(r.setupSpent) }
+
+// runCap is the run's cap before Reset spent any of it: what Reset's own requests are charged
+// under (hostMeter).
+func (r *run) runCap() float64 { return r.capAfter(proxy.Spend{}) }
+
+// capAfter is the agent's cap once Reset spent sp: closed (1e-12, every charged request refused)
+// when nothing is left, or when a cap applies and Reset had a response it couldn't count (as one
+// the proxy can't count closes its own).
+func (r *run) capAfter(sp proxy.Spend) float64 {
 	c := r.spec.VendorUSD
-	if left := r.agentLeft(); r.spec.VendorLeftSet && (c <= 0 || left < c) {
+	if c > 0 {
+		if c -= sp.USD; c <= 0 {
+			c = 1e-12
+		}
+	}
+	if left := r.agentLeftAfter(sp); r.spec.VendorLeftSet && (c <= 0 || left < c) {
 		c = left
 		if c <= 0 {
 			c = 1e-12 // nothing left: every charged request is refused
 		}
 	}
+	if c > 0 && sp.Uncounted > 0 {
+		c = 1e-12
+	}
 	return c
 }
 
-// agentLeft is what's left of the cross-run budgets for the agent: VendorLeft less what's held
-// for grading, so the two caps together never pass it.
-func (r *run) agentLeft() float64 { return r.spec.VendorLeft - r.gradeCap() }
+// budgetLeft is what's left of the cross-run budgets (VendorLeft) once Reset spent sp.
+func (r *run) budgetLeft(sp proxy.Spend) float64 { return r.spec.VendorLeft - sp.USD }
+
+// agentLeft is what's left of the cross-run budgets for the agent: VendorLeft less what Reset
+// spent and what's held for grading, so the caps together never pass it.
+func (r *run) agentLeft() float64 { return r.agentLeftAfter(r.setupSpent) }
+
+func (r *run) agentLeftAfter(sp proxy.Spend) float64 { return r.budgetLeft(sp) - r.gradeCapAfter(sp) }
 
 // gradeCap is grading's own cap on its vendor spend (Spec.GradeVendorUSD), or what's left of the
-// cross-run budgets when that's less; 0 when grading shares vendorCap (no GradeVendorUSD, or no
-// Grade to spend it).
-func (r *run) gradeCap() float64 {
+// cross-run budgets once Reset spent its part, when that's less (closed when Reset's spend there is
+// unknown); 0 when grading shares vendorCap (no GradeVendorUSD, or no Grade to spend it).
+func (r *run) gradeCap() float64 { return r.gradeCapAfter(r.setupSpent) }
+
+func (r *run) gradeCapAfter(sp proxy.Spend) float64 {
 	g := r.spec.GradeVendorUSD
 	if g <= 0 || r.hooks.Grade == nil || len(r.spec.Charges) == 0 {
 		return 0
 	}
-	if r.spec.VendorLeftSet && r.spec.VendorLeft < g {
-		g = r.spec.VendorLeft
-		if g <= 0 {
-			g = 1e-12 // nothing left: every charged request is refused
+	if r.spec.VendorLeftSet {
+		if sp.Uncounted > 0 {
+			return 1e-12
+		}
+		if left := r.budgetLeft(sp); left < g {
+			g = left
+			if g <= 0 {
+				g = 1e-12 // nothing left: every charged request is refused
+			}
 		}
 	}
 	return g
 }
 
-// budgetBinds reports whether the cross-run budget, not the case's own VendorUSD, is the
-// (agent's) cap.
+// budgetBinds reports whether the cross-run budget, not the case's own VendorUSD (less what Reset
+// spent), is the (agent's) cap.
 func (r *run) budgetBinds() bool {
-	return r.spec.VendorLeftSet && (r.spec.VendorUSD <= 0 || r.agentLeft() < r.spec.VendorUSD)
+	return r.spec.VendorLeftSet && (r.spec.VendorUSD <= 0 || r.agentLeft() < r.spec.VendorUSD-r.setupSpent.USD)
 }
 
 // gradeBudgetBinds reports whether the cross-run budget, not GradeVendorUSD, is grading's own cap.
 func (r *run) gradeBudgetBinds() bool {
-	return r.gradeCap() > 0 && r.spec.VendorLeftSet && r.spec.VendorLeft < r.spec.GradeVendorUSD
+	return r.gradeCap() > 0 && r.spec.VendorLeftSet &&
+		(r.setupSpent.Uncounted > 0 || r.budgetLeft(r.setupSpent) < r.spec.GradeVendorUSD)
 }
 
 // sidecarLeftRunning, when grading has its own allowance (gradeCap), makes the run incomplete
@@ -110,7 +141,7 @@ func (r *run) checkVendor() {
 		return
 	}
 	if s, err := r.proxySpend(); err == nil && s.Blocked > 0 {
-		r.stopVendor(s.USD)
+		r.stopVendor(s.USD + r.setupSpent.USD)
 	}
 }
 
@@ -279,7 +310,7 @@ func (r *run) vendorSpend() {
 	}
 	r.notes = append(r.notes, n)
 	if s.Blocked+m.Blocked > 0 && r.budgetBinds() {
-		r.stopVendor(r.rec.VendorUSD)
+		r.stopVendor(r.rec.VendorUSD + r.setupSpent.USD) // Reset's is folded in after Cleanup
 	}
 }
 
@@ -313,6 +344,6 @@ func (r *run) vendorSpendApart(s, m proxy.Spend) {
 	}
 	r.notes = append(r.notes, n)
 	if s.Blocked > 0 && r.budgetBinds() || g.Blocked+m.Blocked > 0 && r.gradeBudgetBinds() {
-		r.stopVendor(r.rec.VendorUSD)
+		r.stopVendor(r.rec.VendorUSD + r.setupSpent.USD) // Reset's is folded in after Cleanup
 	}
 }

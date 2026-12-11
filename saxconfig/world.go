@@ -185,9 +185,11 @@ func (l *loader) readCredentials(n *node) {
 			for part := range pre {
 				if _, ok := c.Secrets[part]; !ok {
 					l.bad(rp.at(part), "require_prefix names part %q, which secrets doesn't", part)
+				} else if pre[part] == "" {
+					l.bad(rp.at(part), "require_prefix: an empty prefix checks nothing")
 				}
 			}
-			l.prefixes[name] = pre
+			c.RequirePrefix = pre
 		}
 		l.creds[name] = c
 		l.credOrd = append(l.credOrd, name)

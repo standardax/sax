@@ -24,6 +24,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -270,6 +271,12 @@ type run struct {
 
 	// meter counts Grader.Client's charges (spend.go).
 	meter *proxy.Meter
+	// setupMeter and cleanupMeter count Reset's and Cleanup's requests through Setup.Client, and
+	// setupSpent is what Reset spent, off the cap the proxy enforces (hostspend.go).
+	setupMeter, cleanupMeter *proxy.Meter
+	setupSpent               proxy.Spend
+	hostFolded               proxy.Spend // what foldHostSpend has added so far
+	stepsMu                  sync.Mutex  // steps.jsonl's writes
 
 	prices   map[string]price.Price
 	counted  int    // turns that count toward Spec.Turns
@@ -395,7 +402,9 @@ func Run(ctx context.Context, spec Spec, hooks Hooks) (Result, error) {
 		defer cleanup.ignoringError() // a panic in Reset, or after it before the session
 	}
 	if err := r.reset(ctx, cleanup); err != nil {
-		return Result{}, err
+		// Never started, never saved: its record carries only what Reset and Cleanup spent, so
+		// the budgets across runs count it.
+		return Result{Record: r.failedRecord()}, err
 	}
 	if hooks.Reset == nil {
 		// Without Reset, Cleanup still undoes what the session made, should sax's own code panic
@@ -538,6 +547,15 @@ func (r *run) loadCredentials() error {
 		return err
 	}
 	for _, c := range r.spec.Credentials {
+		if c.Flow == FlowMCPOAuth && len(c.RequirePrefix) > 0 {
+			return fmt.Errorf("credential %s: RequirePrefix doesn't apply to an MCP OAuth token", c.Name)
+		}
+		for _, part := range sortedKeys(c.RequirePrefix) {
+			if _, ok := c.Secrets[part]; !ok || c.RequirePrefix[part] == "" {
+				// A prefix that checks nothing would only look like a safeguard.
+				return fmt.Errorf("credential %s: RequirePrefix names part %s, which has no secret or an empty prefix", c.Name, part)
+			}
+		}
 		cr := &credRun{c: c, real: map[string]string{}, ph: map[string]string{}}
 		for part, ref := range c.Secrets {
 			v := vals[ref]
@@ -546,6 +564,11 @@ func (r *run) loadCredentials() error {
 			}
 			if len(v) < redact.MinLen {
 				return fmt.Errorf("credential %s: %s is shorter than %d characters, too short to redact reliably", c.Name, secrets.Shown(ref), redact.MinLen)
+			}
+			if pre, ok := c.RequirePrefix[part]; ok && !strings.HasPrefix(v, pre) {
+				// Neither the value nor the prefix is shown: a long prefix is much of a key.
+				return fmt.Errorf("credential %s: part %s (%s) doesn't start with the prefix its RequirePrefix asks for: is it a live key where a test key belongs?",
+					c.Name, part, secrets.Shown(ref))
 			}
 			if c.Flow == FlowMCPOAuth {
 				continue // the bundle: loadMCPOAuth reads it

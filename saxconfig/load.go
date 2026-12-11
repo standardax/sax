@@ -177,7 +177,6 @@ type loader struct {
 	patterns map[string][]sax.Pattern
 	creds    map[string]sax.Credential
 	credOrd  []string
-	prefixes map[string]map[string]string // require_prefix: credential, part, prefix
 	guards   map[string]sax.Guard
 	guardOrd []string
 	suiteDef map[string]*node
@@ -195,7 +194,7 @@ type loader struct {
 
 func newLoader(root *node, path string, hooks Hooks) *loader {
 	return &loader{root: root, path: path, hooks: hooks, patterns: map[string][]sax.Pattern{},
-		creds: map[string]sax.Credential{}, prefixes: map[string]map[string]string{}, guards: map[string]sax.Guard{},
+		creds: map[string]sax.Credential{}, guards: map[string]sax.Guard{},
 		suiteDef: map[string]*node{}, stepSets: map[string]*node{}, steps: map[string][]string{}, compiled: map[string][2][]*step{}}
 }
 

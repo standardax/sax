@@ -166,7 +166,7 @@ requests to the credential's `scope`, only where its `placement` says the value 
 | `agent_template` | more agent variables built from parts: `{"DATABASE_URL": "postgres://app:{{.password}}@db.example/app"}` |
 | `flow` | `"static"` (the default), `"signing"` (the agent holds the real value, for HMAC or webhook verification; redacted from every record), or `{"client_credentials": {"token_url": "auth.notes.example/oauth/token"}}` |
 | `live` | the key spends real money or touches real data: runs need `-allow-live` |
-| `require_prefix` | a run doesn't start unless the real value starts with this (a test key's `sk_test_`); the part must name a variable |
+| `require_prefix` | a run doesn't start unless the real value starts with this (a test key's `sk_test_`), wherever the value comes from (a variable, `op://`, `gcpsm://`, `file://`); the refusal shows neither the value nor the prefix |
 
 A credential with only `name` and `scope` holds values setup steps issue (see [`issue`](#setup-and-cleanup-steps)).
 
@@ -623,6 +623,11 @@ What sax refuses, so steps stay safe with real keys:
 
 Steps make real requests within the credential's scope: that's their purpose, so the person approving the
 manifest and `plan` reviews what they change.
+
+A step's requests are the run's vendor spend when a [charge](#cases) prices them: setup's count against the case's
+`vendor_usd` (past it a request gets a 402 and the step fails) and leave the agent the rest; cleanup's are counted and
+never refused. Each request is a line of the run folder's `steps.jsonl`: the phase, the step's name, its method and
+URL as you wrote them (templates unfilled), the status, the attempt and how long it took, redacted.
 
 ## Names: define, include and step sets
 

@@ -213,6 +213,7 @@ func (r *run) redactLater(red *redact.Redactor, fail func(string, error)) {
 			}
 		}
 	}
+	r.redactSteps(red, fail)
 	jp := filepath.Join(r.runDir, llm.JudgmentsFileName)
 	if err := redactJSONFile(red, jp); err != nil {
 		fail(jp, err)

@@ -40,6 +40,9 @@ var (
 	// Setup.Client's swap transport, dialing only public addresses, following no redirect, and
 	// giving up after timeout.
 	StepClient func(s, c any, timeout time.Duration) (*http.Client, error)
+	// NoteStep adds e to the run's step log (steps.jsonl), for s a *sax.Setup: a setup or cleanup
+	// step's request as written, never what a template filled in.
+	NoteStep func(s any, e Step)
 	// FakeRunID sets f's (a *sax.Fake's) run ID, for a config test's record of a recorded run.
 	FakeRunID func(f any, id string)
 	// FakeStartFile puts a file in f's (a *sax.Fake's) starting snapshot, as the case's repo would
@@ -58,4 +61,15 @@ var (
 type ToolCall struct {
 	Server, Tool string
 	Args         []byte
+}
+
+// Step is one request a setup or cleanup step sent, for the run's step log: the phase ("setup" or
+// "cleanup"), the step's name, its method and its URL as written (templates unfilled), the
+// response's status (0 when none came), which attempt it was, how long it took, and for a request
+// that got no response, why in words that carry no value.
+type Step struct {
+	Phase, Name, Method, URL string
+	Status, Attempt          int
+	Millis                   int64
+	Error                    string
 }

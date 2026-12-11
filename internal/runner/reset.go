@@ -14,7 +14,7 @@ type cleanupOnce struct {
 
 // newCleanup is the run's Cleanup, not yet run.
 func (r *run) newCleanup() *cleanupOnce {
-	return &cleanupOnce{done: r.hooks.Cleanup == nil, run: func() error { return r.hooks.Cleanup(setupHandle{r}, r.rec) }}
+	return &cleanupOnce{done: r.hooks.Cleanup == nil, run: func() error { return r.hooks.Cleanup(setupHandle{r: r, cleanup: true}, r.rec) }}
 }
 
 // do runs Cleanup unless it ran.
@@ -33,12 +33,12 @@ func (c *cleanupOnce) ignoringError() { _ = c.do() }
 // Cleanup runs before the error returns (unless nothing was made: no Reset).
 func (r *run) reset(ctx context.Context, cleanup *cleanupOnce) error {
 	if r.hooks.Reset != nil {
-		if err := r.hooks.Reset(setupHandle{r}); err != nil {
+		if err := r.runReset(); err != nil {
 			r.rec.Incomplete = "reset failed: " + err.Error()
 			if cerr := cleanup.do(); cerr != nil {
-				return fmt.Errorf("reset: %w (and cleanup: %v)", err, cerr)
+				return r.redactedErr(fmt.Errorf("reset: %w (and cleanup: %v)", err, cerr))
 			}
-			return fmt.Errorf("reset: %w", err)
+			return r.redactedErr(fmt.Errorf("reset: %w", err))
 		}
 	}
 	if ctx.Err() != nil {
@@ -54,3 +54,24 @@ func (r *run) reset(ctx context.Context, cleanup *cleanupOnce) error {
 	}
 	return nil
 }
+
+// runReset runs Reset, keeping what it spent however it ends (an error, or a panic, which goes on
+// up: a suite's bug isn't swallowed, TestCleanupAfterReset).
+func (r *run) runReset() error {
+	defer r.endSetup()
+	return r.hooks.Reset(setupHandle{r: r})
+}
+
+// redactedErr is err with its text redacted (a suite's own error may quote a response), keeping
+// what it wraps for errors.Is and errors.As.
+func (r *run) redactedErr(err error) error {
+	return redactedError{msg: r.redactor().String(err.Error()), err: err}
+}
+
+type redactedError struct {
+	msg string
+	err error
+}
+
+func (e redactedError) Error() string { return e.msg }
+func (e redactedError) Unwrap() error { return e.err }

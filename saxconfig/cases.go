@@ -1,9 +1,7 @@
 package saxconfig
 
 import (
-	"errors"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -161,20 +159,8 @@ func (l *loader) readWorld(n *node, caseID string) sax.World {
 	}
 	steps := newStepRunner(l, w.Credentials)
 	reset, words, setupSteps := steps.compile(n.get("setup"), false)
-	// A credential's require_prefix is checked first, before any step.
-	prefixes := l.prefixChecks(w.Credentials)
-	if len(prefixes) > 0 || reset != nil {
-		w.Reset = func(s *sax.Setup) error {
-			for _, p := range prefixes {
-				if err := p(); err != nil {
-					return err
-				}
-			}
-			if reset != nil {
-				return reset(s, nil)
-			}
-			return nil
-		}
+	if reset != nil {
+		w.Reset = func(s *sax.Setup) error { return reset(s, nil) }
 	}
 	cleanup, cwords, cleanupSteps := steps.compile(n.get("cleanup"), true)
 	l.compiled[caseID] = [2][]*step{setupSteps, cleanupSteps}
@@ -188,30 +174,6 @@ func (l *loader) readWorld(n *node, caseID string) sax.World {
 		l.steps[caseID] = append(l.steps[caseID], "cleanup: "+x)
 	}
 	return w
-}
-
-// prefixChecks are the require_prefix checks of the case's credentials: a run doesn't start
-// unless the real value has the prefix. The value is read where sax reads it, from the variable
-// the credential names (a secret reference other than a variable is refused at load).
-func (l *loader) prefixChecks(creds []sax.Credential) []func() error {
-	var out []func() error
-	for _, c := range creds {
-		for part, prefix := range l.prefixes[c.Name] {
-			ref := c.Secrets[part]
-			if strings.Contains(ref, "://") {
-				l.bad("", "credential %q: require_prefix works only on a part named by a variable for now, not %q", c.Name, ref)
-				continue
-			}
-			name, part, prefix, ref := c.Name, part, prefix, ref
-			out = append(out, func() error {
-				if !strings.HasPrefix(os.Getenv(ref), prefix) {
-					return errors.New(ref + " doesn't hold the key credential " + name + "'s require_prefix asks for (part " + part + ")")
-				}
-				return nil
-			})
-		}
-	}
-	return out
 }
 
 func (l *loader) readLimits(n *node) sax.Limits {

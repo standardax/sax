@@ -105,6 +105,13 @@ func init() {
 		return &http.Client{Transport: st, Timeout: timeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, nil
 	}
+	saxhook.NoteStep = func(s any, e saxhook.Step) {
+		// A run's handle keeps the log; another (a fake's) has none to keep.
+		if n, ok := hookArg[*Setup](s, "NoteStep").h.(interface{ NoteStep(runner.StepEntry) }); ok {
+			n.NoteStep(runner.StepEntry{Phase: e.Phase, Name: e.Name, Method: e.Method, URL: e.URL, Status: e.Status,
+				Attempt: e.Attempt, Millis: e.Millis, Error: e.Error})
+		}
+	}
 	saxhook.FollowUps = func(s any, byCase map[string][]srcscan.FollowUp) {
 		hookArg[*Suite](s, "FollowUps").followUps = byCase
 	}
@@ -355,6 +362,26 @@ func worldFindings(c Case) []string {
 				out = append(out, fmt.Sprintf("%s: credential %s, part %s: %v", c.ID, cr.Name, part, err))
 			}
 		}
+		out = append(out, requirePrefixFindings(c.ID, cr)...)
+	}
+	return out
+}
+
+// requirePrefixFindings are a credential's RequirePrefix entries that would check nothing: a part
+// it has no secret for, an empty prefix, or an MCP OAuth credential (whose secret is a token
+// bundle, not a key). The run refuses them too; validate says so first.
+func requirePrefixFindings(id string, cr Credential) []string {
+	var out []string
+	for _, part := range slices.Sorted(maps.Keys(cr.RequirePrefix)) {
+		switch _, ok := cr.Secrets[part]; {
+		case !ok:
+			out = append(out, fmt.Sprintf("%s: credential %s: RequirePrefix names part %s, which Secrets doesn't", id, cr.Name, part))
+		case cr.RequirePrefix[part] == "":
+			out = append(out, fmt.Sprintf("%s: credential %s: RequirePrefix for part %s is empty, so it checks nothing", id, cr.Name, part))
+		}
+	}
+	if _, ok := cr.Flow.(MCPOAuth); ok && len(cr.RequirePrefix) > 0 {
+		out = append(out, fmt.Sprintf("%s: credential %s: RequirePrefix doesn't apply to an MCP OAuth token", id, cr.Name))
 	}
 	return out
 }

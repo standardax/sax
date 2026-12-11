@@ -1803,6 +1803,7 @@ var fieldClass = map[string]func(c *Case){
 	"Credential.PlaceholderLike": nil,
 	"Credential.Placement":       nil,
 	"Credential.Live":            nil, // refused unless run -allow-live: TestLiveCredentialsNeedLive
+	"Credential.RequirePrefix":   nil, // checked where the value is read: internal/runner's TestRequirePrefix
 
 	"Case.ID":        nil,
 	"Case.Summary":   nil,
