@@ -182,7 +182,7 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 	sc := importScrub{c: c, rename: rename}
 	out := imported{RunID: r.RunID,
 		Comment: fmt.Sprintf("Recorded run %s of case %s (wording %q), imported by sax-check samples import. Use it as a test: {\"case\": %q, \"wording\": ..., \"record_file\": ..., \"expect\": {\"passed\": true}}.", r.RunID, r.Case, r.Wording, r.Case)}
-	text := textScrub(&r)
+	text := textScrub(&r, c)
 	scrubReq := func(iq importedReq) importedReq {
 		iq.URL, iq.Body, iq.Response = text(iq.URL), text(iq.Body), text(iq.Response)
 		return iq
@@ -261,7 +261,7 @@ func turnOf(t string) string {
 // searches and tool calls (arguments and results scrubbed as bodies are), the emails its inboxes
 // got, and the run's state and vars.
 func importEvents(out *imported, r *rec.Record, sc importScrub) {
-	text := textScrub(r)
+	text := textScrub(r, sc.c)
 	if len(r.State) > 0 {
 		out.State = map[string]string{}
 		for k, v := range r.State {
@@ -312,24 +312,37 @@ func importEvents(out *imported, r *rec.Record, sc importScrub) {
 }
 
 // textScrub replaces, in a text an import keeps, the run's placeholders (shaped like real keys, so
-// a scanner would flag them) and any value of a built-in secret format.
-func textScrub(r *rec.Record) func(string) string {
+// a scanner would flag them) and any value of a built-in secret format or one the config declares
+// (secret_formats). A credential's real values never reach a record: sax redacts them in the run.
+func textScrub(r *rec.Record, c *Config) func(string) string {
 	var phs []string
 	for _, v := range r.Placeholders {
 		if len(v) >= 8 {
 			phs = append(phs, v)
 		}
 	}
-	det := detect.Builtin()
+	dets := []detect.Detector{detect.Builtin()}
+	if c != nil && c.Vendor != nil && len(c.Vendor.SecretFormats) > 0 {
+		var fs []detect.Format
+		for _, f := range c.Vendor.SecretFormats {
+			f.In, f.Host = nil, "" // everywhere in a sample's text
+			fs = append(fs, f)
+		}
+		if d, err := detect.Compile(fs); err == nil {
+			dets = append(dets, d)
+		}
+	}
 	return func(s string) string {
 		for _, p := range phs {
 			s = strings.ReplaceAll(s, p, "<placeholder>")
 		}
-		spans := det.Detect(s, detect.Position{Where: detect.Text})
-		for i := len(spans) - 1; i >= 0; i-- {
-			sp := spans[i]
-			if sp.Start >= 0 && sp.End <= len(s) && sp.Start < sp.End {
-				s = s[:sp.Start] + "<redacted>" + s[sp.End:]
+		for _, det := range dets {
+			spans := det.Detect(s, detect.Position{Where: detect.Text})
+			for i := len(spans) - 1; i >= 0; i-- {
+				sp := spans[i]
+				if sp.Start >= 0 && sp.End <= len(s) && sp.Start < sp.End {
+					s = s[:sp.Start] + "<redacted>" + s[sp.End:]
+				}
 			}
 		}
 		return s

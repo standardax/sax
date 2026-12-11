@@ -797,6 +797,10 @@ func runSamplesCmd(c *saxconfig.Config, args []string, stdout, stderr io.Writer)
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	if fi, err := root.Lstat(rel); err == nil && !fi.Mode().IsRegular() {
+		fmt.Fprintf(stderr, "-o %s: not a regular file (a symlink is refused)\n", out)
+		return 2
+	}
 	if err := root.WriteFile(rel, res, 0o644); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1

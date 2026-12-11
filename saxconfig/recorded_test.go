@@ -289,3 +289,27 @@ func TestImportScrubsEverything(t *testing.T) {
 		t.Errorf("a -redact that matches nothing: %v", err)
 	}
 }
+
+// A value of a secret format the config declares is replaced wherever an import keeps text: a
+// tool call's result, an email, state under an innocuous name.
+func TestImportScrubsDeclaredFormats(t *testing.T) {
+	cfg := strings.Replace(strings.Replace(ccBase, "SCOPE", `["@api"]`, 1), `"patterns"`,
+		`"secret_formats": [{"name": "acme-key", "pattern": "acmek_[A-Za-z0-9]{16,}", "example": "acmek_0123456789abcdef"}], "patterns"`, 1)
+	c, err := Open(writeSuite(t, cfg, map[string]string{"samples/run.json": sample}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := "acmek_" + "ZZZZ0123456789abcdefgh"
+	rec := map[string]any{"case": "use/run", "run_id": "r4", "wording": "task", "state": map[string]any{"thing": v},
+		"turns":      []any{map[string]any{"name": "start", "reply": "done"}},
+		"tool_calls": []any{map[string]any{"server": "notes", "tool": "get", "result": map[string]any{"value": v}}},
+		"emails":     []any{map[string]any{"inbox": "customer", "from": "a@x.example", "subject": "s", "text": "key " + v}}}
+	b, _ := json.Marshal(rec)
+	out, err := ImportRecord(b, c, ImportOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), v) {
+		t.Errorf("the import kept a declared-format value:\n%s", out)
+	}
+}
