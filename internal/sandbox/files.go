@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+
+	"github.com/standardax/sax/internal/prebuilt"
 )
 
 // buildProxy builds cmd/sax-proxy for Linux on the Docker host's architecture, in dir (where go
@@ -58,6 +60,23 @@ func BuildLinuxFor(ctx context.Context, dir, arch, name string) (string, error) 
 	key := dir + "|" + arch + "|" + name
 	proxyBuilds.mu.Lock()
 	defer proxyBuilds.mu.Unlock()
+	// A release build carries the helpers (internal/prebuilt): no go build, so no Go toolchain.
+	// A carried helper that fails its sum is an error, never a reason to build another.
+	if prebuilt.Available() {
+		root := buildCacheRoot()
+		if root == "" {
+			return "", errors.New("sandbox: no folder for the carried helpers (no cache directory, and no temporary one)")
+		}
+		// Checked on every call (not remembered): what runs is what was just checked.
+		bin, ok, err := prebuilt.Extract(filepath.Join(root, "prebuilt"), arch, name)
+		if err != nil {
+			return "", fmt.Errorf("sandbox: %w", err)
+		}
+		if !ok {
+			return "", fmt.Errorf("sandbox: this sax-check carries its helpers but not %s for linux/%s; it builds nothing else", name, arch)
+		}
+		return bin, nil
+	}
 	if bin, ok := proxyBuilds.bins[key]; ok {
 		if _, err := os.Stat(bin); err == nil {
 			return bin, nil
@@ -75,13 +94,23 @@ func BuildLinuxFor(ctx context.Context, dir, arch, name string) (string, error) 
 	return bin, nil
 }
 
-// buildCacheRoot is where BuildGo's builds go: the user's cache directory's sax/build (the
-// system's temporary directory without one). Tests replace it.
+// buildCacheRoot is where BuildGo's builds and the carried helpers go: the user's cache
+// directory's sax/build, or without one a folder of this process's own (0700, made once), never a
+// shared, predictable one another user could plant a binary in. Tests replace it.
 var buildCacheRoot = func() string {
 	if d, err := os.UserCacheDir(); err == nil {
 		return filepath.Join(d, "sax", "build")
 	}
-	return filepath.Join(os.TempDir(), "sax-build")
+	privateCache.once.Do(func() {
+		privateCache.dir, _ = os.MkdirTemp("", "sax-build-*") // MkdirTemp makes it 0700
+	})
+	return privateCache.dir
+}
+
+// privateCache is buildCacheRoot's folder when the user has no cache directory.
+var privateCache struct {
+	once sync.Once
+	dir  string
 }
 
 // BuildGo builds sax's cmd/<name> for goos/goarch in dir (where go build resolves sax's module),
@@ -95,7 +124,11 @@ func BuildGo(ctx context.Context, dir, goos, goarch, name string, flags []string
 		return "", err
 	}
 	sum := sha256.Sum256([]byte(abs))
-	out := filepath.Join(buildCacheRoot(), hex.EncodeToString(sum[:6])+"-"+goos+"-"+goarch)
+	root := buildCacheRoot()
+	if root == "" {
+		return "", errors.New("sandbox: no folder to build in (no cache directory, and no temporary one)")
+	}
+	out := filepath.Join(root, hex.EncodeToString(sum[:6])+"-"+goos+"-"+goarch)
 	if err := os.MkdirAll(out, 0o700); err != nil {
 		return "", err
 	}

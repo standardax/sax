@@ -41,8 +41,11 @@ import (
 	"github.com/standardax/sax/checkconfig"
 
 	// vendor.json's Secret is a variable name, op:// or gcpsm:// (config.go): sax-check links
-	// the integrations those references need.
+	// the integrations those references need, and the jev judge and Mailtrap inbox, which a suite
+	// sax-check runs may name and its user can't link without Go.
 	_ "github.com/standardax/sax/integrations/gcp"
+	_ "github.com/standardax/sax/integrations/jev"
+	_ "github.com/standardax/sax/integrations/mailtrap"
 	_ "github.com/standardax/sax/integrations/onepassword"
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/cli"
