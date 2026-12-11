@@ -42,7 +42,7 @@ PLAYWRIGHT_VERSION ?= 1.65.2
 # The chat harness's image has no harness CLI to version; its tag moves when its Dockerfile or common/ does.
 CHAT_TAG ?= 7
 # The fake OAuth server (cmd/fake-oauth): its tag is internal/runner's FakeOAuthImage.
-FAKE_OAUTH_TAG ?= 6
+FAKE_OAUTH_TAG ?= 7
 # The agent's ids in the harness images. The sandbox copies the workspace and home in (nothing is
 # bind-mounted), so the defaults work on any host.
 AGENT_UID ?= 1000

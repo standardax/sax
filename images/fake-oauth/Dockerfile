@@ -1,5 +1,5 @@
 # sax's fake OAuth server (cmd/fake-oauth), a service a case runs on its private network
-# (World.Services, Image "sax/fake-oauth:6"): authorization code with PKCE, device code, refresh,
+# (World.Services, Image "sax/fake-oauth:7"): authorization code with PKCE, device code, refresh,
 # sign-in with a password and TOTP, consent, sign-up with email verification. Built from the
 # module's source, with the standard library only:
 #
