@@ -73,6 +73,7 @@ Everything else serves one of these.
 | `internal/harness/cursor` | Drives `cursor-agent -p --output-format stream-json` (the message as its one argument after `--`, `--resume` with the chat the first turn's stream named), parses its tool calls (protobuf JSON: shell, read, edit, delete, web search and fetch, MCP, a subagent's steps) and text segments, the turn's tokens, prices them and its searches by the model; names Cursor's state directories. |
 | `internal/harness/chat` | The chat harness: an agent loop on the host over an `llm.ToolModel` (parallel calls, the iteration cap, truncation, `<server>__<tool>` names), an MCP client whose stdio sessions are commands in the agent's container (`Execer`, the tap), the system prompt and its source, the JSONL transcript, each response's text as a narration, pricing. |
 | `internal/price` | The price table for harnesses that report tokens (Codex, agy, OpenCode, Pi, Cursor, chat), the judge and the memory baseline: per million tokens, and per 1,000 web searches the provider bills apart (`WebSearch`, `Tokens.Searches`), and long-prompt tiers (`LongAbove`; `CostRequests` prices a turn request by request); the built-in table (`Default`, `default.json`, embedded; `PRICES.md` beside it gives each price's source), `-prices` laid over it (`Table`, which keeps a built-in search fee an entry omits), `Load`, `Price.Cost`, and `SearchFeeOr` with `OpenAIWebSearch` (Codex's searches when the model has no fee), `GoogleWebSearch` (agy's) or `HighestWebSearch` (the highest of them: searches outside the model's provider). |
+| `internal/prebuilt` | The Linux helpers (`cmd/sax-proxy`, `cmd/sax-mcp-tap`, amd64 and arm64) a release `sax-check` carries, embedded under the `saxprebuilt` tag from `bin/` (written by `tools/release binaries`, never committed): `Available`, `Extract` (into the build cache under the helper's sum, checked against `SHA256SUMS`; a mismatch is an error, never a reason to build), `Gzip` (deterministic). `sandbox.BuildLinuxFor` uses them before `go build`, so a release binary runs agents with no Go toolchain. |
 | `internal/saxmod` | The module a released sax builds its own commands from: `Released` writes a `go.mod` requiring sax at a version and the two `go.sum` lines a `-mod=readonly` build needs, from `go mod download -json` (checked against the binary's own sum). sax-check's proxy build and `tools/release check` use it. |
 | `internal/saxhook` | Typed factories package `sax` sets in its init: `Suite` (a suite lowered as `Main` does, for `cli.JudgeRun` in the tests of `checks` and `sax-check`, and `saxtest.Findings`) and `Case` (one case as `saxtest` reaches it: judging, Drive, guards), so `saxtest` reaches unexported evaluation without growing the public API; and for `saxconfig` and `checks`: `At` (a config's JSON place for validate), `Builtin` (a built-in check's assertion), `InScope`, `StepClient`, `HoldsSecret`, `EmptyRecord` and `FollowUps`. |
 | `saxtest` | Running checks, validation, guards (`Blocks`, `BlocksCall`) and Drive (`Drive`) under `go test`, and the manifest a suite's golden test pins (`Manifest`). |
@@ -352,7 +353,7 @@ needs its row in the table, by hand.
 
 - `cmd/fake-oauth`: 240 lines; imports fakeoauth.
 
-- `cmd/sax-check`: 8.4k lines; imports checkcatalog, checkconfig, checks, cli, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/onepassword, llm, mcptool, measure, pattern, price, probe, rec, redact, results, runfiles, runner, sandbox, sax, saxconfig, saxhook, saxmod, saxrev, secrets, srcscan, suite, textfmt, verdict.
+- `cmd/sax-check`: 8.4k lines; imports checkcatalog, checkconfig, checks, cli, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, mcptool, measure, pattern, prebuilt, price, probe, rec, redact, results, runfiles, runner, sandbox, sax, saxconfig, saxhook, saxmod, saxrev, secrets, srcscan, suite, textfmt, verdict.
 
 - `cmd/sax-mcp-tap`: 150 lines; imports mcp.
 
@@ -444,6 +445,8 @@ needs its row in the table, by hand.
 
 - `internal/pattern`: 470 lines; imports query.
 
+- `internal/prebuilt`: 220 lines; imports nothing from the module.
+
 - `internal/price`: 300 lines; imports nothing from the module.
 
 - `internal/probe`: 5.3k lines; imports checkcatalog, mcptool, netguard, pattern, query, sse, verdict.
@@ -464,7 +467,7 @@ needs its row in the table, by hand.
 
 - `internal/runner`: ~11k lines; imports detect, harness, harness/builtin, harness/common, inbox, llm, lock, mcp, mcpauth, mcptool, pattern, price, proxy, rec, redact, runfiles, sandbox, saxrev, secrets, standin, verdict.
 
-- `internal/sandbox`: 5.7k lines; imports hostnet, proxyenv.
+- `internal/sandbox`: 5.7k lines; imports hostnet, prebuilt, proxyenv.
 
 - `internal/sandbox/sandboxtest`: 640 lines; imports proxy, sandbox.
 
@@ -510,6 +513,6 @@ needs its row in the table, by hand.
 
 - `tools/imageindex`: 280 lines; imports nothing from the module.
 
-- `tools/release`: 380 lines; imports saxmod.
+- `tools/release`: 690 lines; imports prebuilt, saxmod.
 
 <!-- generated: end -->
