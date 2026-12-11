@@ -289,6 +289,13 @@ func Judge(rubric string, opts ...JudgeOption) Assertion
     a judged assertion decides the run or only advises is the suite's choice
     (Verdicts), and each assertion can override it (Decides, Advises).
 
+func StrayWrites(w StrayWrite) Assertion
+    StrayWrites holds when a successful write changed an object the run
+    didn't create: its path names an ID (a segment IDSegment matches) that
+    no creation's response returned under one of CreatesReturn. Use it as a
+    constraint, t.Never(sax.StrayWrites(w)): creating objects, and changing the
+    run's own, never hold it.
+
 func That(label string, got any, m Matcher) Assertion
     That asserts a value matches: sax.That("saved status", status,
     sax.Eq("CANCELED")).
@@ -1322,6 +1329,11 @@ func Chars(m Matcher) Matcher
 func Contains(v any) Matcher
     Contains matches a string containing v's text.
 
+func ContainsAny(vals Vals) Matcher
+    ContainsAny matches text that holds one of vals (each as text, the empty
+    ones aside): a reply that names any ID the run's responses returned,
+    ContainsAny(created.RespAll("id")).
+
 func ContainsFold(v any) Matcher
     ContainsFold matches a string containing v's text, ignoring case.
 
@@ -1566,6 +1578,11 @@ func (p Pattern) Query(key string, m Matcher) Pattern
     or TokenURL, a charge's, the person's ApproveLinks) carries it to the proxy,
     which matches it the same way: the proxy's matchers (see Guard), with refs
     only in a guard's patterns. A run (and validate) refuses any other.
+
+func (p Pattern) String() string
+    String is the pattern as the manifest shows it:
+    "api.example.com/v1/orders/{id}", with its query conditions and exceptions
+    in words.
 
 type Peer struct {
 	Name    string
@@ -2472,6 +2489,22 @@ func Vars(v map[string]any) StartOption
 
 type StaticKey struct{}
     StaticKey: placeholders are swapped for the real values.
+
+type StrayWrite struct {
+	To      []Pattern
+	Methods []string
+	// CreatesReturn are the keys of a creation's JSON response that hold IDs it made ("id",
+	// "default_price"): a creation is a successful write whose path names no ID.
+	CreatesReturn []string
+	// IDSegment is what a path segment must match to be an object ID: Regex(`^[a-z]+_[A-Za-z0-9]{8,}$`).
+	IDSegment Matcher
+	// Example is a made-up object ID IDSegment matches, for validate's proof: a write to it with
+	// no creation before it is a stray write.
+	Example string
+}
+    StrayWrite is what StrayWrites looks for: successful writes (Methods,
+    default POST) to To whose path names an object ID no creation in the run
+    returned.
 
 type Suite struct {
 	// Has unexported fields.

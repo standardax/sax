@@ -74,7 +74,7 @@ Everything else serves one of these.
 | `internal/harness/chat` | The chat harness: an agent loop on the host over an `llm.ToolModel` (parallel calls, the iteration cap, truncation, `<server>__<tool>` names), an MCP client whose stdio sessions are commands in the agent's container (`Execer`, the tap), the system prompt and its source, the JSONL transcript, each response's text as a narration, pricing. |
 | `internal/price` | The price table for harnesses that report tokens (Codex, agy, OpenCode, Pi, Cursor, chat), the judge and the memory baseline: per million tokens, and per 1,000 web searches the provider bills apart (`WebSearch`, `Tokens.Searches`), and long-prompt tiers (`LongAbove`; `CostRequests` prices a turn request by request); the built-in table (`Default`, `default.json`, embedded; `PRICES.md` beside it gives each price's source), `-prices` laid over it (`Table`, which keeps a built-in search fee an entry omits), `Load`, `Price.Cost`, and `SearchFeeOr` with `OpenAIWebSearch` (Codex's searches when the model has no fee), `GoogleWebSearch` (agy's) or `HighestWebSearch` (the highest of them: searches outside the model's provider). |
 | `internal/saxmod` | The module a released sax builds its own commands from: `Released` writes a `go.mod` requiring sax at a version and the two `go.sum` lines a `-mod=readonly` build needs, from `go mod download -json` (checked against the binary's own sum). sax-check's proxy build and `tools/release check` use it. |
-| `internal/saxhook` | Two typed factories package `sax` sets in its init: `Suite` (a suite lowered as `Main` does, for `cli.JudgeRun` in the tests of `checks` and `sax-check`, and `saxtest.Findings`) and `Case` (one case as `saxtest` reaches it: judging, Drive, guards), so `saxtest` reaches unexported evaluation without growing the public API. |
+| `internal/saxhook` | Typed factories package `sax` sets in its init: `Suite` (a suite lowered as `Main` does, for `cli.JudgeRun` in the tests of `checks` and `sax-check`, and `saxtest.Findings`) and `Case` (one case as `saxtest` reaches it: judging, Drive, guards), so `saxtest` reaches unexported evaluation without growing the public API; and for config suites and `checks`: `At` (a config's JSON place for validate), `Builtin` (a built-in check's assertion), `InScope`, `StepClient`, `HoldsSecret`, `EmptyRecord` and `FollowUps`. |
 | `saxtest` | Running checks, validation, guards (`Blocks`, `BlocksCall`) and Drive (`Drive`) under `go test`, and the manifest a suite's golden test pins (`Manifest`). |
 | `results` | The run folder's files as public, read-only types (aliases of `rec`, `verdict` and `runfiles`', sax-check's `report.json` included), `Load`, `Walk` and `LoadSelection`, decoders from bytes (`DecodeRecord`, `DecodeReport`…, `ErrNewerSchema`), the run-folder rules (`CommittedRuns`, `Skipped`, `ReadRegular`) and `SpendOf`: for a program that runs sax as a child process, or reads a stored run folder, and reads what it left. |
 | `scan` | Secrets of a known shape in a run folder's files, for a program that reads them as bytes (`New`, `Scanner.Scan`, `Scanner.Redact`, `Substitute`): `internal/detect`'s built-in and declared formats over each text raw, escaped (`redact.EachUnescaped`) and in its base64 runs decoded, twice deep; a `.json` file string by string with each string's path, a `.jsonl` file line by line; spared values in their escaped spellings; findings that name a file, line, path (only `rec`'s member names shown) or offset and a format, at most `MaxFindings` a file. Pure: bytes in, no network, environment, file or process (`TestScanIsPure`). |
@@ -343,7 +343,7 @@ needs its row in the table, by hand.
 
 <!-- generated: begin (go generate ./... writes this list; don't edit it) -->
 
-- `sax` (root): ~16k lines; imports bundle, cli, conffmt, detect, gradetrust, harness, inbox, llm, manifest, mcp, measure, pattern, proxy, query, rec, redact, runner, sandbox, saxhook, saxlock, secrets, srcscan, suite, verdict.
+- `sax` (root): ~16k lines; imports bundle, cli, conffmt, detect, gradetrust, harness, inbox, llm, manifest, mcp, measure, netguard, pattern, proxy, query, rec, redact, runner, sandbox, saxhook, saxlock, secrets, srcscan, suite, verdict.
 
 - `checkconfig`: 1.7k lines; imports checkcatalog, checks, crawl, detect, harness, harness/builtin, llm, mcptool, measure, pattern, price, proxy, results, secrets, srcscan, textfmt.
 
@@ -467,7 +467,7 @@ needs its row in the table, by hand.
 
 - `internal/sandbox/sandboxtest`: 640 lines; imports proxy, sandbox.
 
-- `internal/saxhook`: 20 lines; imports suite.
+- `internal/saxhook`: 60 lines; imports srcscan, suite.
 
 - `internal/saxlock`: 850 lines; imports harness, harness/builtin, inbox, llm, manifest, optin, rec, redact, sandbox, srcscan, verdict.
 
