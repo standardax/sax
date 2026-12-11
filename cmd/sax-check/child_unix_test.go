@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/standardax/sax/internal/cli"
 )
 
 // TestChildHelper is the child of TestInterruptedChildTearsDown: it stands in for a child sax
@@ -295,7 +297,7 @@ func TestStepExitCodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ child, want int }{{2, 2}, {3, 3}, {1, 1}, {0, 0}} {
+	for _, tc := range []struct{ child, want int }{{2, 2}, {3, 3}, {1, 1}, {0, 0}, {cli.ExitUndecided, 1}} {
 		scratch, runDir := t.TempDir(), t.TempDir()
 		fakeChild(t, scratch, tc.child)
 		o := options{config: examplePath, runDir: runDir, harness: "claude-code", n: 1, maxUSD: 1000, yes: true}
@@ -544,6 +546,59 @@ func TestCapStoppedStepExits3(t *testing.T) {
 		agentRuns(context.Background(), c, o, modeKeyless, b, &errb)
 		if b.refused != tc.refused || b.failed != tc.failed {
 			t.Errorf("%s exit %d: refused %v failed %v, want %v %v\n%s", tc.record, tc.code, b.refused, b.failed, tc.refused, tc.failed, errb.String())
+		}
+	}
+}
+
+// A step whose only unmade runs were undecided (exit cli.ExitUndecided: each saved, its spend
+// known, its verdict incomplete) is reported, makes sax-check exit 1, and doesn't stop the other
+// harness's step or the pick study. Each step is told to exit so (cli.UndecidedExitEnv).
+func TestUndecidedStepContinues(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scratch, runDir := t.TempDir(), t.TempDir()
+	env := filepath.Join(scratch, "env")
+	fakeChildDoing(t, scratch, "echo \"$"+cli.UndecidedExitEnv+"\" >> '"+env+"'", cli.ExitUndecided)
+	o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000, yes: true}
+	b := newBuilder(c, modeKeyless)
+	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	if got := stepArgs(t, scratch); len(got) != 3 {
+		t.Errorf("%d steps ran, want both harnesses and the pick study: %v", len(got), got)
+	}
+	if !b.failed || b.exitCode() != 1 {
+		t.Errorf("failed %v, exit %d: undecided runs must still fail sax-check", b.failed, b.exitCode())
+	}
+	if len(b.rep.Warnings) == 0 || !strings.Contains(b.rep.Warnings[0], "some runs ended incomplete, their verdict undecided") {
+		t.Errorf("warnings %v", b.rep.Warnings)
+	}
+	e, _ := os.ReadFile(env)
+	for _, v := range strings.Split(strings.TrimSpace(string(e)), "\n") {
+		if v != strconv.Itoa(cli.ExitUndecided) {
+			t.Errorf("a step's %s is %q, want %d", cli.UndecidedExitEnv, v, cli.ExitUndecided)
+		}
+	}
+}
+
+// An undecided step whose spend can't be read still stops the steps after it, said once.
+func TestUndecidedStepWithUnreadableSpendStops(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scratch, runDir := t.TempDir(), t.TempDir()
+	bad := filepath.Join(runDir, modeKeyless, "broken")
+	fakeChildDoing(t, scratch, "mkdir -p '"+bad+"' && printf '{not json' > '"+bad+"/record.json'", cli.ExitUndecided)
+	o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000, yes: true}
+	b := newBuilder(c, modeKeyless)
+	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	if got := stepArgs(t, scratch); len(got) != 1 || !b.failed {
+		t.Errorf("%d steps ran (failed %v), want 1", len(got), b.failed)
+	}
+	for _, w := range b.rep.Warnings {
+		if strings.Contains(w, "still run") {
+			t.Errorf("contradictory warning: %s", w)
 		}
 	}
 }

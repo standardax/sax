@@ -1755,7 +1755,16 @@ envelope ([sax-check](check/README.md)):
   started included: a new run folder holding its proxy's CA, a record or a claim, finished or not), stops the steps
   after it (`TestUnreadableSpendStops`, `TestUnpricedSpendStops`, `TestAbnormalStepStops`); a run an earlier
   invocation left in the folder isn't this step's (`TestEarlierStartedRunIsntACrash`). A step's own refusal (exit 2,
-  no run started) is sax-check's exit 2, never 3 (`TestStepExitCodes`).
+  no run started) is sax-check's exit 2, never 3 (`TestStepExitCodes`). A step whose only unmade runs were undecided
+  (each observed whole and saved, its spend priced, only its verdict incomplete: a secret of an unknown format, no
+  deciding check) exits 4, which sax-check asks of its steps alone (`run` exits 1 for them otherwise); its warning and
+  sax-check's exit 1 report them, and the steps after it run. A run with a record-level incomplete (the sandbox, the
+  world's setup, the proxy's record, the spend, an interruption), an error, an unpriced model, a cap's stop or a
+  selection that couldn't be written still fails the step with exit 1, and an undecided step whose spend can't be read
+  still stops the rest (`TestUndecidedRunsAreTheirOwnFailure`, `TestExitCodeUndecided`, `TestUndecidedStepContinues`,
+  `TestUndecidedStepWithUnreadableSpendStops`). Each run keeps its own redaction and withholding: a run whose
+  vendor sent a secret of an unknown format is still redacted, left unjudged and kept from upload, and the next step
+  reads nothing from it.
 - The pick classifier's spend counts against the cap before it happens: a pick run starts only when what's left is
   more than its classifier's most, its agent's cap is what's left less that, and with `-parallel` the last runs run
   fewer at once rather than stop with money left; an unpriced classifier is refused under a cap

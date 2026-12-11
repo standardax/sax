@@ -156,6 +156,10 @@ func RunRepeats(ctx context.Context, w io.Writer, s Suite, cases []int, runDir s
 // and the summary above say which.
 var errNotAllMade = Failed(errors.New("not every run was made: see the lines above"))
 
+// errUndecided is RunRepeatsChosen's and RunChosen's failure when the only runs not made were
+// undecided (IsUndecided): every run observed whole and saved, every spend known.
+var errUndecided = &RunFailed{Err: errors.New("some runs ended incomplete, undecided: see the lines above"), Undecided: true}
+
 // RunRepeatsChosen is RunRepeats over a selection's choice (its skipped cases and warnings go in
 // selection.json too), with its outcome as an error for the exit code: a Refused before any run
 // started (cases whose folders clash, an unreadable vendor spend ledger), a RunFailed once runs
@@ -197,7 +201,8 @@ func RunRepeatsChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runD
 	var mu sync.Mutex
 	var results []reportRun
 	failures := 0
-	capStops := 0 // runs a spend cap stopped, their spend known (counted apart from failures)
+	undecided := 0 // runs observed whole and saved whose verdict alone is incomplete (IsUndecided)
+	capStops := 0  // runs a spend cap stopped, their spend known (counted apart from failures)
 	labels := s.Labels()
 	refused := map[*repeatCell]bool{}
 	src.mk = func(cell *repeatCell, i int) *job {
@@ -231,6 +236,8 @@ func RunRepeatsChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runD
 			switch {
 			case rr.Error == "" && res.Record != nil && StoppedByCap(res.Record.Stopped, res.Record.AgentUnpriced, res.Record.JudgeUnpriced):
 				capStops++ // a cap stopped it: the command exits 3 unless something else failed
+			case IsUndecided(res, err):
+				undecided++ // observed whole and saved, its verdict undecided: the command exits 1
 			case rr.Error != "" || !Made(rr.Stopped, rr.Incomplete, nil):
 				failures++ // couldn't be made: the command exits 1
 			}
@@ -273,7 +280,7 @@ func RunRepeatsChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runD
 	printChecklist(w, rep, caseSummaries(s, rep), checklistOpts{plain: PlainTerminal()})
 	fmt.Fprintln(w)
 	unmade := !src.summarize(w, file, refused) // summarized whatever failed
-	ok := !unmade && failures == 0 && capStops == 0
+	ok := !unmade && failures == 0 && capStops == 0 && undecided == 0
 	written := true
 	if err := WriteSelection(runDir, file); err != nil {
 		fmt.Fprintln(w, "sax:", err)
@@ -287,7 +294,11 @@ func RunRepeatsChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runD
 		fmt.Fprintln(w, n)
 	}
 	if !ok {
-		if written && failures == 0 && ctx.Err() == nil && gate.capsOnly() && src.capsOnly() {
+		clean := written && failures == 0 && ctx.Err() == nil && gate.capsOnly() && src.capsOnly()
+		if clean && undecided > 0 && capStops == 0 && !unmade {
+			return errUndecided
+		}
+		if clean && undecided == 0 {
 			return errCapStopped
 		}
 		return errNotAllMade

@@ -76,7 +76,30 @@ func (e *Refused) Unwrap() error { return e.Err }
 // be made or saved, or a cap closed by a spend that isn't known (a cap alone, every spend known, is
 // CapStopped). A command exits 1 for it (cli.ExitCode), where an
 // error before anything ran exits 2.
-type RunFailed struct{ Err error }
+type RunFailed struct {
+	Err error
+	// Undecided is set when every run that wasn't made is undecided (IsUndecided) and nothing
+	// else failed: each run was observed whole and saved, every spend known.
+	Undecided bool
+}
+
+// Undecided reports whether err is a command's failure only because some runs were undecided
+// (RunFailed.Undecided).
+func Undecided(err error) bool {
+	var rf *RunFailed
+	return errors.As(err, &rf) && rf.Undecided
+}
+
+// IsUndecided reports whether a run, made without an error, was observed whole (its record has no
+// Incomplete and no Stopped), its spend known (no unpriced agent, judge or model, no uncounted vendor answer), and only its
+// verdict is incomplete: the vendor's API sent a secret of an unknown format (verdict.Unrecognized),
+// or its Check decided nothing. Its folder is saved and its spend known; a run sax couldn't observe
+// whole (a sandbox, Reset, proxy or spend failure, an interruption) isn't undecided.
+func IsUndecided(res Result, err error) bool {
+	r := res.Record
+	return err == nil && r != nil && r.Incomplete == "" && r.Stopped == "" && res.Verdict.Incomplete != "" &&
+		r.AgentUnpriced == "" && r.JudgeUnpriced == "" && res.Unpriced == "" && r.VendorUncounted == 0
+}
 
 // Error is the failure's message.
 func (e *RunFailed) Error() string { return e.Err.Error() }

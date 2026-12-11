@@ -122,7 +122,14 @@ are all charged the long rates once any of them was long. A typical task run, re
   of its run's share isn't classified (its cell stops, a cap's stop).
 - A run whose agent, judge or classifier model has no price spent an unknown amount, so no later step starts after
   it; nor after a step that failed (its exit 1: a run that couldn't be made or saved, among others), whose spend may
-  not all be saved, or that ended abnormally (killed or crashed), whose runs in flight saved nothing.
+  not all be saved, or that ended abnormally (killed or crashed), whose runs in flight saved nothing. A step whose
+  runs were all saved with their spend known, some of them incomplete only because their verdict couldn't be decided
+  (the vendor's API sent a secret of an unknown format, or no deciding check applied), doesn't stop the steps after it:
+  its incomplete runs are a warning and make sax-check exit 1. A run sax couldn't observe whole (the sandbox, the
+  world's setup, the proxy's record or the spend failed, or it was interrupted) still stops them. The later steps run
+  the same tasks, so a secret the vendor's API sends again can reach their agents too; each such run is redacted, left
+  unjudged and kept from upload on its own. sax-check tells its steps to exit 4 for such runs (`SAX_UNDECIDED_EXIT`,
+  for sax-check's own use); `sax run` without it exits 1, as before.
 - `-max-usd` counts what each harness's CLI reports it spent (its dollars, or its tokens at the price table), never the model calls another process in the sandbox makes
   with the harness's key: the agent's shell or a script it writes can call the provider's API with the placeholder,
   the proxy swaps in the real key, and that spend counts nowhere ([guarantees](../guarantees.md#recording-what-a-run-keeps),
@@ -150,6 +157,8 @@ reason for a non-zero exit is in its warnings, at the top of the text report and
 - **1:** anything else, the report still written (when several codes apply, 1 wins over 2, and 2 over 3):
   - env-precheck failed (a key unset, a model unpriced, the sandbox image lacking a tool, the proxy not building);
   - a step failed (no later step runs: what it spent may not all be saved) or was interrupted;
+  - a step's runs ended incomplete, each saved with its spend known and only its verdict undecided (the steps after it
+    still run; the warning names the step);
   - every run of a step, or of one harness in the pick study, ended incomplete or unclassified, so none has a result (the warning
     gives the first run's reason);
   - the probe couldn't reach the network: every request it sent got no answer, each for want of a network (a name
