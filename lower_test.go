@@ -2422,3 +2422,137 @@ func TestBrowserTemplate(t *testing.T) {
 		t.Errorf("unsupported %v", m)
 	}
 }
+
+// unsetKeylessCase is keylessCase's credential with its variable unset: in keyless mode the proxy
+// never gets a real value, so none is needed. like and prefix set the credential's
+// PlaceholderLike and RequirePrefix for its part.
+func unsetKeylessCase(t *testing.T, like, prefix string, reset func(*Setup, Credential) error, configs *[]proxy.Config) (Case, *Suite, runOptions) {
+	t.Helper()
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-api03-"+strings.Repeat("k", 40))
+	t.Setenv("SAX_TEST_UNSET_KEY", "") // restored after the test
+	os.Unsetenv("SAX_TEST_UNSET_KEY")
+	cred := Credential{Name: "vendor", Secrets: map[string]string{"key": "SAX_TEST_UNSET_KEY"},
+		AgentEnv: map[string]string{"key": "VENDOR_KEY"}, Scope: []Pattern{Host("api.vendor.example").Any()},
+		Placement: map[string][]string{"key": {"header:Authorization"}}}
+	if like != "" {
+		cred.PlaceholderLike = map[string]string{"key": like}
+	}
+	if prefix != "" {
+		cred.RequirePrefix = map[string]string{"key": prefix}
+	}
+	l := proxyLauncher(t, http.NotFoundHandler(), func(string, *http.Client) string { return "done" }, configs)
+	c := Case{ID: "keyless/unset", Wordings: []Wording{{ID: "w", Text: "go"}},
+		World: World{Credentials: []Credential{cred}},
+		Drive: func(d *Driver) { d.Start() },
+		Check: func(t *T, r *Record) {},
+	}
+	if reset != nil {
+		c.World.Reset = func(s *Setup) error { return reset(s, cred) }
+	}
+	s := NewSuite(Product{Name: "P"}, Cases(c))
+	return c, s, runOptions{Case: c.ID, RunDir: t.TempDir(), Launcher: l}
+}
+
+// A keyless run needs no credential's secret: with its variable unset the run goes ahead, the
+// placeholder keeps the RequirePrefix (or PlaceholderLike) shape, and the proxy holds no value.
+func TestKeylessRunNeedsNoSecret(t *testing.T) {
+	for _, tc := range []struct{ like, prefix, want string }{
+		{"", "sk_test_", "sk_test_"},
+		{"sb_secret_MadeUpExample-NotAReal_SampleK1", "", "sb_secret_"},
+		{"", "", ""},
+	} {
+		var configs []proxy.Config
+		_, s, o := unsetKeylessCase(t, tc.like, tc.prefix, nil, &configs)
+		o.Keyless = true
+		v, rc, err := runSuiteCase(context.Background(), s.lower(), o)
+		if err != nil {
+			t.Fatalf("%+v: %v", tc, err)
+		}
+		if !slices.ContainsFunc(v.Notes, func(n string) bool { return strings.Contains(n, "SAX_TEST_UNSET_KEY isn't set") }) {
+			t.Errorf("%+v: no note names the unset variable: %v", tc, v.Notes)
+		}
+		if rc.Incomplete != "" {
+			t.Fatalf("%+v: incomplete: %s", tc, rc.Incomplete)
+		}
+		if len(configs) != 1 || len(configs[0].Keyless) != 1 || len(configs[0].Keyless[0].Placeholders) != 1 {
+			t.Fatalf("%+v: proxy config %+v", tc, configs)
+		}
+		for _, c := range configs[0].Credentials {
+			if c.Name != "harness" {
+				t.Errorf("%+v: the proxy holds credential %s", tc, c.Name)
+			}
+		}
+		ph := configs[0].Keyless[0].Placeholders[0]
+		if !strings.HasPrefix(ph, tc.want) || len(ph) < 24 || ph == tc.like {
+			t.Errorf("%+v: placeholder %q", tc, ph)
+		}
+		if rc.Placeholders["vendor/key"] != ph {
+			t.Errorf("%+v: record's placeholder %q, want %q", tc, rc.Placeholders["vendor/key"], ph)
+		}
+	}
+}
+
+// A keyed run still refuses an unset secret before the sandbox is launched.
+func TestKeyedRunUnsetSecretFailsEarly(t *testing.T) {
+	var configs []proxy.Config
+	_, s, o := unsetKeylessCase(t, "", "sk_test_", nil, &configs)
+	_, _, err := runSuiteCase(context.Background(), s.lower(), o)
+	if err == nil || !strings.Contains(err.Error(), "credential vendor: SAX_TEST_UNSET_KEY is not set") {
+		t.Fatalf("err %v, want the secret not set", err)
+	}
+	if len(configs) != 0 {
+		t.Error("the sandbox was launched")
+	}
+}
+
+// A keyless run whose Reset asks for a host client of a credential with no value is refused: the
+// host never sends a placeholder as if it were the key.
+func TestKeylessUnsetSecretHasNoHostClient(t *testing.T) {
+	var configs []proxy.Config
+	_, s, o := unsetKeylessCase(t, "", "sk_test_", func(st *Setup, c Credential) (err error) {
+		defer func() {
+			if p := recover(); p != nil {
+				err = fmt.Errorf("%v", p) // Setup.Client panics with the host's refusal
+			}
+		}()
+		st.Client(c)
+		return nil
+	}, &configs)
+	o.Keyless = true
+	_, _, err := runSuiteCase(context.Background(), s.lower(), o)
+	if err == nil || !strings.Contains(err.Error(), "SAX_TEST_UNSET_KEY isn't set, and a keyless run reads no value it lacks") {
+		t.Fatalf("err %v, want the host client refused", err)
+	}
+}
+
+// Once Reset issues an unset part, the host's client for it works: it holds a value to send.
+func TestKeylessIssuedPartHasAHostClient(t *testing.T) {
+	var configs []proxy.Config
+	_, s, o := unsetKeylessCase(t, "", "sk_test_", func(st *Setup, c Credential) error {
+		st.Issue(c, map[string]string{"key": "sk_test_" + strings.Repeat("i", 32)})
+		st.Client(c)
+		return nil
+	}, &configs)
+	o.Keyless = true
+	if _, _, err := runSuiteCase(context.Background(), s.lower(), o); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A keyless run still checks a secret that is set: too short to redact, or without its
+// RequirePrefix, it's refused before the sandbox launches.
+func TestKeylessSetSecretStillChecked(t *testing.T) {
+	for val, want := range map[string]string{
+		"abc123":                             "too short to redact reliably",
+		"sk_live_" + strings.Repeat("l", 32): "doesn't start with the prefix its RequirePrefix asks for",
+	} {
+		var configs []proxy.Config
+		_, s, o := unsetKeylessCase(t, "", "sk_test_", nil, &configs)
+		t.Setenv("SAX_TEST_UNSET_KEY", val)
+		o.Keyless = true
+		_, _, err := runSuiteCase(context.Background(), s.lower(), o)
+		if err == nil || !strings.Contains(err.Error(), want) || len(configs) != 0 {
+			t.Errorf("err %v (%d launches), want %q before any launch", err, len(configs), want)
+		}
+	}
+}

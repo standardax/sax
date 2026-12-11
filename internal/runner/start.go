@@ -18,6 +18,7 @@ import (
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/sandbox"
+	"github.com/standardax/sax/internal/secrets"
 )
 
 // Launch is what a stand-in for Docker (Launcher.Start) is told about the run, with the proxy's
@@ -514,6 +515,10 @@ func (r *run) client(name string) (http.RoundTripper, error) {
 	}
 	if cr.c.Flow == FlowMCPOAuth {
 		return nil, fmt.Errorf("credential %q is an MCP OAuth token, which only the proxy holds and refreshes: the host has no client for it", name)
+	}
+	for _, part := range sortedKeys(cr.unset) {
+		// Never the placeholder in its place: the host would send it as if it were the key.
+		return nil, fmt.Errorf("credential %s: %s isn't set, and a keyless run reads no value it lacks: the host has none to send", name, secrets.Shown(cr.unset[part]))
 	}
 	if _, err := proxyCredential(cr); err != nil {
 		return nil, err

@@ -204,6 +204,7 @@ func (s setupHandle) Issue(cred string, parts map[string]string) error {
 	for _, k := range sortedKeys(parts) {
 		v := parts[k]
 		cr.real[k] = v
+		delete(cr.unset, k) // a keyless run's unset part has a value now: the host's client may send it
 		if cr.ph[k] == "" {
 			// A part the world declared no secret for: without a placeholder the proxy couldn't
 			// swap it, and the agent would get an empty variable.
