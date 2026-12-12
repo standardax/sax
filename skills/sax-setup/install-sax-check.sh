@@ -67,7 +67,7 @@ pin=$(awk -v f="$asset" '
 	function ver(t) { return t ~ /^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/ }
 	function key(t,   p) { split(substr(t, 2), p, "."); return sprintf("%09d%09d%09d", p[1], p[2], p[3]) }
 	/^[ \t]*(#|$)/ { next }
-	NF == 2 && $1 == "min" && ver($2) { min = key($2); next }
+	NF == 2 && $1 == "min" && ver($2) { if (min != "") { bad = "has two min lines"; exit } min = key($2); next }
 	NF == 3 && ver($1) && $2 ~ /^[0-9a-f]+$/ && length($2) == 64 && $3 ~ /^sax-check-[a-z0-9]+-[a-z0-9]+$/ {
 		if (seen[$1 " " $3]++) { bad = "pins " $3 " for " $1 " twice"; exit }
 		if ($3 == f && key($1) > best) { best = key($1); tag = $1; sum = $2 }

@@ -142,6 +142,7 @@ func TestInstallSaxCheck(t *testing.T) {
 		{"numeric, not lexical, order", pin + "v9.10.0 " + good + " " + asset + "\n", listed, true, 3}, // v9.10.0 isn't served
 		{"at the minimum", "min v9.9.9\n" + pin, listed, true, 0},
 		{"below the minimum", "min v9.10.0\n" + pin, listed, true, 3},
+		{"two minimums", "min v9.10.0\nmin v9.0.0\n" + pin, listed, true, 4},
 		{"binary doesn't match", "v9.9.9 " + bad + " " + asset + "\n", bad + "  " + asset + "\n", true, 4},
 		{"SHA256SUMS disagrees with the pin", pin, bad + "  " + asset + "\n", true, 4},
 		{"pinned twice", pin + pin, listed, true, 4},
@@ -273,11 +274,15 @@ func TestReleaseSums(t *testing.T) {
 	defer file.Close()
 	line := regexp.MustCompile(`^(v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)) [0-9a-f]{64} (sax-check-(?:darwin|linux)-(?:amd64|arm64))$`)
 	minLine := regexp.MustCompile(`^min v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$`)
-	seen, perTag := map[string]bool{}, map[string]int{}
+	seen, perTag, mins := map[string]bool{}, map[string]int{}, 0
 	sc := bufio.NewScanner(file)
 	for sc.Scan() {
 		l := sc.Text()
-		if strings.HasPrefix(l, "#") || strings.TrimSpace(l) == "" || minLine.MatchString(l) {
+		if minLine.MatchString(l) {
+			mins++
+			continue
+		}
+		if strings.HasPrefix(l, "#") || strings.TrimSpace(l) == "" {
 			continue
 		}
 		m := line.FindStringSubmatch(l)
@@ -291,6 +296,9 @@ func TestReleaseSums(t *testing.T) {
 		}
 		seen[key] = true
 		perTag[m[1]]++
+	}
+	if mins > 1 {
+		t.Errorf("release-sums has %d min lines, want at most one", mins)
 	}
 	if len(perTag) == 0 {
 		t.Fatal("release-sums pins no release")
