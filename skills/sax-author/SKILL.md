@@ -43,6 +43,6 @@ Rules that matter most:
 - Code decides; a judge (`sax.Judge`) advises, with `sax.Verdicts(sax.Decide, sax.Advise)`.
 - Drive and Check are deterministic: no clock, environment, files or network.
 - Never print, echo or write a key. Credentials name variables or secret references, never values.
-- A `Live` credential runs only with `-allow-live` the person told you to pass: never add it unasked. Spend, key and consent rules: [skills/README.md](../README.md#spend-and-secret-boundaries).
+- A `Live` credential runs only with `-allow-live` the person told you to pass for that command: never add it unasked, and never clear `Live` or a `require_prefix` (give a test key's prefix one) to get past a refusal. Ask whether the person owns the product or has its owner's consent before the first paid or keyed command. Spend, key and consent rules: [skills/README.md](../README.md#spend-and-secret-boundaries).
 
 `go doc github.com/standardax/sax` is the API; `docs/run/flags.md` lists every flag.

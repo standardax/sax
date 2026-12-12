@@ -3,10 +3,10 @@
 Read this to measure a product from `vendor.json` without writing Go: the free probe on any public site, agent runs on yours or with its owner's consent (see [using and integrating sax](../README.md) for how `sax-check`, `sax-check suite`, and Go suites fit together). `sax-check` probes public surfaces, runs keyless or keyed tasks and pick studies, and reports every check by stage (**Find, Choose, Sign up, Connect, Run**) with quoted evidence and no scores.
 
 ```bash
-sh skills/sax-setup/install-sax-check.sh .       # in a checkout: the release binary, checksummed
+sh skills/sax-setup/install-sax-check.sh .       # in a checkout: the pinned release binary
 ./.bin/sax-check -config vendor.json -static-only # free probe
-./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd 10  # probe, keyless runs, pick
-./.bin/sax-check -config vendor.json -keyed -run-dir runs/keyed -max-usd 10  # with credential.secret
+./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd <approved>  # probe, keyless runs, pick
+./.bin/sax-check -config vendor.json -keyed -run-dir runs/keyed -max-usd <approved>  # with credential.secret
 ./.bin/sax-check suite -config vendor.json -mode keyed -- fix ...    # prove fixes (docs/check/fix.md)
 ```
 

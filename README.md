@@ -54,7 +54,7 @@ Four modes, from free to paid. Run any one on its own. The [workflow guide](docs
 | Mode | Tool | Needs | Cost & speed | Who does what |
 |---|---|---|---|---|
 | **Probe** | `sax-check -static-only` | Release binary | $0, seconds | Agent or human runs the free check |
-| **Measure** | `sax-check` (keyless + pick, or `-keyed`) | Docker, model keys (+ test key for `-keyed`) | Paid (default $10 cap), minutes | Human approves the cap; agent summarizes findings |
+| **Measure** | `sax-check` (keyless + pick, or `-keyed`) | Docker, model keys (+ test key for `-keyed`) | Paid (the cap the human approves), minutes | Human approves the cap; agent summarizes findings |
 | **Fix and prove** | `sax-check suite ... -- fix` or Go `fix` | Docker, model keys, test key, clean `sax/`, candidate flag | Paid, paired A/B until settled | Agent edits real files; human approves the cap and ships |
 | **Repeat and guard** | Scheduled `sax-check` ([CI](examples/ci/README.md)), or Go `validate` + `run -changed` | Optional `sax.lock` (+ CI secrets for paid runs) | $0 probe and `validate`; capped paid runs | CI posts the report or PR checklist; human reviews |
 
@@ -87,7 +87,8 @@ No spend. Replace the example domains and URLs with your public HTTPS endpoints:
 
 ```bash
 git clone https://github.com/standardax/sax && cd sax
-sh skills/sax-setup/install-sax-check.sh .   # checksummed release binary
+sh skills/sax-setup/install-sax-check.sh .   # pinned release binary; exit 3: go install below
+GOBIN="$PWD/.bin" go install ./cmd/sax-check   # only after exit 3, with Go 1.27+
 ```
 
 Write `vendor.json` (in the checkout for a first try; move it to your repo's `sax/` before `fix`) and run the probe:
@@ -120,7 +121,7 @@ make -C images proxy-base claude-code codex agy
 export ANTHROPIC_API_KEY=...   # stays on your machine and in the proxy
 export CODEX_API_KEY=...
 export GEMINI_API_KEY=...
-./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd 10
+./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd <approved>
 ```
 
 `sax-check` runs `env-precheck`, prints its cost estimate, and exits 3 over `-max-usd` (default $10). Runs are keyless by default. Add `"secret": "ACME_TEST_KEY"` to `credential` and pass `-keyed` to test past the first call (`-allow-live`, the person's own choice, if `"live": true`), or use `sax-check suite` to prove fixes. Walkthrough, output files and exit codes: [docs/check](docs/check/README.md) ([config](docs/check/config.md) · [spend](docs/check/spend.md)).
@@ -128,8 +129,7 @@ export GEMINI_API_KEY=...
 ## For coding agents
 
 - Start at [skills/README.md](skills/README.md) for the intent-to-skill router (`sax-setup`, `sax-fix`, `sax-author`) and full spend/secret rules.
-- **Free:** `sax-check -config vendor.json` with `-static-only`, `-estimate-only` or `-report -run-dir <dir>` (`-rejudge`), and suite `validate` (without `-live`/`-judges`), `manifest`, `list`, `report`, `pin`, and `-estimate-only`.
-- **Ask first:** any paid `sax-check` or suite command (`run`, `pick`, `fix`, `validate -live`/`-judges`, judged `judge`, re-judging `accept`), and pass an approved `-max-usd`. Never print, echo, write, or ask for a key in chat; summarize `report.json` or `report -failures -json` with quoted evidence.
+- Follow its rules: the estimate and cap can't be waived, a key pasted in chat is never used, `-allow-live` is the user's call, and paid runs need the owner's consent. Summarize `report.json` or `report -failures -json` with quoted evidence.
 
 ## Write your own suite
 

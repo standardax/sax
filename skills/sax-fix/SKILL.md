@@ -16,8 +16,8 @@ Every doc path below is relative to sax's folder. Read `docs/improve/README.md` 
 
 1. **Run the case** to see how agents do today: `<suite> run -case <id> -n 5 -run-dir runs/before -max-usd <cap>`.
    Every paid command prints an estimate first and exits 3, starting nothing, when it's over `-max-usd` (default:
-   the suite's Budget) or partly unknown under it; `-estimate-only` prints it and runs nothing. Never pass `-yes`
-   unless the person agreed to the amount it printed. Tell them that, of the agent's model spend, the cap counts only what each harness reports (a
+   the suite's Budget) or partly unknown under it; `-estimate-only` prints it and runs nothing. Never pass `-yes`:
+   over the cap, ask for a new number. Tell them that, of the agent's model spend, the cap counts only what each harness reports (a
    process in the sandbox can spend through the harness's model key uncounted), so they should set a spend limit for
    each model key with its provider (a dedicated key or project). A failed run is a result: `run` exits 0 for it, and for a run
    its case's limits stopped; read `report` for pass or fail. Exit 1 means a run couldn't be made, 3 that a spend
@@ -76,8 +76,9 @@ runs/after`.
 
 - Never loosen the case, its checks or its limits to make a candidate win, and never edit `suite.go` (or `vendor.json`) in the loop.
 - Before each paid command, show its estimate (`-estimate-only`) and pass the `-max-usd` the person approved for it; a refusal (exit 3) means ask, not `-yes`. The person can't waive the estimate or the cap, and you never choose the cap yourself.
-- Never print a key or write a real value into any file. Never use a key pasted in chat: ask the person to set it in their own terminal.
-- A live (production) key runs only with the person's permission: `-allow-live` they told you to pass (never added unasked), or on the hosted service an organization permission staff set ([skills/README.md](../README.md#spend-and-secret-boundaries)).
+- Never ask for, read, print or write a secret value. If one is pasted in chat, don't use it: tell the person to revoke it and set a replacement in their own terminal.
+- A live (production) key runs only with `-allow-live` the person told you to pass for this command (never added unasked); on the hosted service the service decides. When a run refuses a live key, ask for a test key, then follow [sax-setup's Live keys rule](../sax-setup/SKILL.md#rules) if they have none.
+- Before the first paid run, ask whether the person owns the product or has its owner's consent to test it, and go on only on an explicit yes.
 - One cause per candidate: a fix that changes two things can't say which helped.
 
 Every detail is in `docs/improve/fix.md`; reading runs in `docs/run/reports.md`; every flag in `docs/run/flags.md`.
