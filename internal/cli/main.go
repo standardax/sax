@@ -767,6 +767,7 @@ func pinMain(ctx context.Context, s *suite.Suite, args []string) int {
 	harnesses := fs.String("harness", "", "the harnesses to pin, comma-separated (default: the ones sax.lock pins, else claude-code)")
 	image := fs.String("image", "", "the image, or harness=image,... (default: sax.lock's, else the built-in one)")
 	model := fs.String("model", "", "the model, or harness=model,... (default: sax.lock's, else the built-in one)")
+	version := fs.String("version", "", "the harness CLI's version as it prints it, or harness=version,...: pinned without running the image, so without Docker (default: sax.lock's for an image it already pins, else read from the image)")
 	fs.StringVar(&o.JudgeModel, "judge-model", "", "the judge model (default: sax.lock's, else the provider's: "+llm.DefaultJudgeModel+" for anthropic)")
 	jsel := judgeFlags(fs)
 	fs.StringVar(&o.Sandbox, "sandbox", "", "the sandbox backend to pin: "+strings.Join(sandbox.Backends(), ", "))
@@ -791,6 +792,9 @@ func pinMain(ctx context.Context, s *suite.Suite, args []string) int {
 	var err error
 	if o.Images, err = measure.PerHarness("image", *image, o.Harnesses); err == nil {
 		o.Models, err = measure.PerHarness("model", *model, o.Harnesses)
+	}
+	if err == nil {
+		o.Versions, err = measure.PerHarness("version", *version, o.Harnesses)
 	}
 	if err == nil {
 		err = saxlock.Pin(ctx, os.Stdout, o)

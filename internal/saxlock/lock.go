@@ -24,6 +24,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/standardax/sax/internal/harness"
 	_ "github.com/standardax/sax/internal/harness/builtin" // the harnesses its lookups answer about
@@ -514,10 +515,13 @@ func CaseHash(in HashInput) (hash, basis string, err error) {
 // claude-code; images, models and the judge model default to the lock's, else the built-in
 // defaults.
 type PinOptions struct {
-	SuiteDir   string
-	Harnesses  []string
-	Images     map[string]string // harness -> image
-	Models     map[string]string // harness -> model
+	SuiteDir  string
+	Harnesses []string
+	Images    map[string]string // harness -> image
+	Models    map[string]string // harness -> model
+	// Versions are harness -> its CLI's version as pinned, read from no image: pin then needs no
+	// Docker for that harness.
+	Versions   map[string]string
 	JudgeModel string
 
 	// Judge is -judge-provider and the escalation's flags: pinned when given (its Model is
@@ -604,6 +608,14 @@ func Pin(ctx context.Context, w io.Writer, o PinOptions) error {
 	if len(hs) == 0 {
 		hs = []string{harness.Default}
 	}
+	for name, v := range o.Versions {
+		switch {
+		case !slices.Contains(hs, name):
+			return fmt.Errorf("-version for %s, which this pin doesn't pin (add it to -harness)", name)
+		case strings.TrimSpace(v) == "" || strings.ContainsFunc(v, unicode.IsControl):
+			return fmt.Errorf("%s: -version wants the version as the harness's CLI prints it, on one line", name)
+		}
+	}
 	for _, name := range hs {
 		cli, ok := harness.CLI(name)
 		if !ok {
@@ -617,9 +629,18 @@ func Pin(ctx context.Context, w io.Writer, o PinOptions) error {
 		}
 		model := cmp.Or(o.Models[name], prev.Model, def.Model)
 		version := "" // a harness with no CLI in its image (chat) pins its image and model only
-		if cli != "" {
+		given, ok := o.Versions[name]
+		switch {
+		case ok && cli == "":
+			return fmt.Errorf("%s: -version: it has no CLI in its image, so no version to pin", name)
+		case ok:
+			version = strings.TrimSpace(given)
+		case cli != "" && o.Images[name] == "" && image == prev.Image && prev.Version != "":
+			// The image the lock already pins: its version is the one read then (-image reads it again).
+			version = prev.Version
+		case cli != "":
 			if version, err = ImageVersion(ctx, image, cli); err != nil {
-				return fmt.Errorf("%s: %w", name, err)
+				return fmt.Errorf("%s: %w (or give its version with -version, which needs no Docker)", name, err)
 			}
 		}
 		l.Harnesses[name] = Harness{Image: image, Version: version, Model: model}

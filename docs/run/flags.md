@@ -249,6 +249,8 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
     	the sandbox backend to pin: docker
   -suite-dir string
     	the suite's package directory, where sax.lock is written (default ".")
+  -version string
+    	the harness CLI's version as it prints it, or harness=version,...: pinned without running the image, so without Docker (default: sax.lock's for an image it already pins, else read from the image)
 ```
 
 ## report
