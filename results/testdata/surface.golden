@@ -691,6 +691,7 @@ type Request (not comparable) struct
 	Using []string `json:"using,omitempty"`
 	Unswapped []Unswapped `json:"unswapped,omitempty"`
 	Lookup string `json:"lookup,omitempty"`
+	LookupDetail string `json:"lookup_detail,omitempty"`
 	Replay string `json:"replay,omitempty"`
 	LiveStatus int `json:"live_status,omitempty"`
 	LiveRespHeader map[string][]string `json:"live_resp_header,omitempty"`
