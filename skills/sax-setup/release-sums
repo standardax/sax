@@ -1,0 +1,9 @@
+# The sums of each release's sax-check binaries, as its SHA256SUMS lists them, one line per binary:
+# "<tag> <sha256> <binary>", and "min <tag>", the oldest release these skills work with.
+# install-sax-check.sh installs the highest pinned release: the release's SHA256SUMS must list the
+# pinned sum, and the binary must match it. Added after each release (CONTRIBUTING.md, Releasing).
+min v0.2.3
+v0.2.3 e95b714953cf56011649a1169c06ae7b780ed6ce5cd9522401afc23979ae71a5 sax-check-darwin-amd64
+v0.2.3 18f8f4c8fe666601430fd346ea873d4f4cf2b6a7d6467b0a752b0220c4d72396 sax-check-darwin-arm64
+v0.2.3 f53dbfe10fbae3e4e4808362b249774bef7a2eade75923f70942e4952184165d sax-check-linux-amd64
+v0.2.3 6aa5bc45c529f8d6affd76b36e03d41a0adba02f357f408b0db9097ba0c75912 sax-check-linux-arm64
