@@ -106,10 +106,18 @@ func runSuite(configPath, mode string, args []string) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
+	s := buildSuite(c, filepath.Dir(configPath), suiteDir, mode, opts...)
+	if len(args) > 0 && mode == modeKeyed {
+		// A step's -allow-live needs its notice's code too: sax-check passes it; nothing else should.
+		var code int
+		if args, code = suiteLive(s, args[0], args, true, os.Stderr); code != 0 {
+			os.Exit(code)
+		}
+	}
 	os.Args = append([]string{"sax-check " + mode}, args...)
 	// sax.Main is cli.Main over the suite lowered: lowered here, so a keyed suite's runs also list
 	// the mcp server's tools (keyedlist.go).
-	os.Exit(cli.Main(os.Args[1:], withKeyedToolsList(c, mode, saxhook.Suite(buildSuite(c, filepath.Dir(configPath), suiteDir, mode, opts...)))))
+	os.Exit(cli.Main(os.Args[1:], withKeyedToolsList(c, mode, saxhook.Suite(s))))
 }
 
 // stepOptions reads a step's arguments for what sax-check itself adds to the suite: its folder
@@ -137,6 +145,8 @@ type options struct {
 	config, runDir, harness                     string
 	staticOnly, estimateOnly, withPeers, barred bool
 	keyed, live                                 bool
+	liveNotice                                  string // -live-notice
+	liveNoticeSet                               bool   // -live-notice was given (even empty)
 	accountless, noPick, yes, asJSON            bool
 	reportOnly, rejudge, verbose                bool
 	harnessSet                                  bool // -harness was given: exactly those run
@@ -186,7 +196,8 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 	fs.DurationVar(&o.probeTimeout, "probe-timeout", defaultProbeTimeout, "the static probe's deadline, for the vendor and again for each peer: what's still pending then is canceled and its checks are Not tested (exit 1 when one of the vendor's is a hard check)")
 	fs.BoolVar(&o.barred, "allow-barred-peers", false, "with -with-peers, also probe peers whose terms bar benchmarking (terms_bar_benchmarking)")
 	fs.BoolVar(&o.keyed, "keyed", false, "run tasks with the real key (credential.secret) instead of keyless (the default: the agent holds a placeholder the vendor answers 401 to): adds what happens past the first call")
-	fs.BoolVar(&o.live, "allow-live", false, "with -keyed, allow a credential marked live (real money or data)")
+	fs.BoolVar(&o.live, "allow-live", false, "with -keyed, allow a credential marked live (real money or data): the person's own permission; needs -live-notice too")
+	fs.StringVar(&o.liveNotice, "live-notice", "", "with -allow-live, the code of the live-key notice sax-check printed for this command's credentials, guards and cap (the estimate's, a refusal's or sax-check live-notice's)")
 	fs.BoolVar(&o.accountless, "allow-accountless", false, "run accountless tasks: agents use the vendor's accountless flow, making real resources on its own hosts")
 	fs.BoolVar(&o.noPick, "no-pick", false, "skip the pick study")
 	fs.StringVar(&o.harness, "harness", defaultHarnessList, "the agents, comma-separated; not given, each of the default harnesses whose key is set runs, and the others are skipped with a warning")
@@ -207,7 +218,14 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
 		return o, code, false
 	}
-	fs.Visit(func(f *flag.Flag) { o.harnessSet = o.harnessSet || f.Name == "harness" })
+	fs.Visit(func(f *flag.Flag) {
+		o.harnessSet = o.harnessSet || f.Name == "harness"
+		o.liveNoticeSet = o.liveNoticeSet || f.Name == "live-notice"
+	})
+	if o.liveNoticeSet && !o.live {
+		fmt.Fprintln(stderr, "-live-notice goes with -allow-live")
+		return o, 2, false
+	}
 	if err := cf.Check(); err != nil {
 		fmt.Fprintln(stderr, err)
 		return o, 2, false
@@ -267,6 +285,9 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 		fmt.Fprintln(stderr, "-max-usd must be 0 (nothing paid runs) or a positive number of US dollars")
 		return o, 2, false
 	}
+	if abs, err := filepath.Abs(o.config); err == nil {
+		o.config = abs
+	}
 	return withPreviousMode(o), 0, true
 }
 
@@ -279,14 +300,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			return runCrawlCmd(ctx, args[1:], stdout, stderr)
 		case "inventory":
 			return runInventoryCmd(args[1:], stdout, stderr)
+		case "live-notice":
+			return runLiveNoticeCmd(args[1:], stdout, stderr)
 		}
 	}
 	o, code, ok := parseOptions(args, stdout, stderr)
 	if !ok {
 		return code
-	}
-	if abs, err := filepath.Abs(o.config); err == nil {
-		o.config = abs
 	}
 	c, err := LoadConfig(o.config)
 	if err != nil {
@@ -760,6 +780,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		// step's own estimate prices task runs at their cap, so it would refuse a step that fits.
 		// The step stays capped at what's left (-max-usd, its suite's Budget: stepOptions).
 		full = append(full, "-suite-dir", buildDir, "-max-usd", strconv.FormatFloat(left, 'f', 2, 64), "-yes")
+		full = append(full, stepLiveNotice(c, o, m, left)...)
 		cmd := childCommand(ctx, exe, full...)
 		cmd.Stdout, cmd.Stderr = stderr, stderr
 		cmd.Env = append(childEnv(c), checkedTextsEnv(o, m)...)
@@ -1118,9 +1139,21 @@ func refuseBeforeProbe(c *Config, o options, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "-keyed needs credential.secret (a variable name or secret reference)")
 		return 2
 	}
-	if o.keyed && c.Credential != nil && c.Credential.Live && !o.live {
-		fmt.Fprintln(stderr, "the credential is marked live: -keyed needs -allow-live too")
-		return 2
+	if o.keyed {
+		// A live credential: the estimate prints the notice (-json's live_notice too); anything
+		// else runs only with -allow-live and the notice's code (checkLive), and says so as it
+		// starts.
+		n, ok := liveNoticeOf(keyedSuite(c, o.config), o.maxUSD, true)
+		given := o.liveNotice
+		if o.live && given == "" && o.liveNoticeSet {
+			given = "-" // given empty: never a code
+		}
+		if code := checkLive(n, ok, o.live, given, true, o.estimateOnly, stderr); code != 0 {
+			return code
+		}
+		if ok && o.live && !o.estimateOnly {
+			fmt.Fprint(stderr, n.text(true))
+		}
 	}
 	if !o.estimateOnly {
 		if err := checkSaxDir(o.saxDir); err != nil {

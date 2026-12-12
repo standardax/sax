@@ -48,6 +48,9 @@ type estimateOutput struct {
 	// Lines are the estimate by harness and for the classifier (checkconfig.EstimateLine), each
 	// rounded as EstimateUSD is.
 	Lines []checkconfig.EstimateLine `json:"lines"`
+	// LiveNotice is the live-key notice of a -keyed estimate whose credential is live: what the
+	// run would use, under this -max-usd, and the code its -live-notice needs.
+	LiveNotice *LiveNotice `json:"live_notice,omitempty"`
 }
 
 // planSteps returns the task modes and whether the pick study will run for o and mode.
@@ -93,6 +96,9 @@ func runEstimateOnly(c *Config, o options, sel Selection, mode string, warns []s
 		for _, l := range est.Lines {
 			l.USD = math.Round(l.USD*10000) / 10000
 			out.Lines = append(out.Lines, l)
+		}
+		if n, ok := liveNoticeOf(keyedSuite(c, o.config), o.maxUSD, true); ok && mode == modeKeyed {
+			out.LiveNotice = &n
 		}
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")

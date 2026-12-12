@@ -55,6 +55,11 @@ var (
 	// each value a []sax.Proof): candidate proofs for its requirements, constraints and branches,
 	// where a Go suite has ProvedBy.
 	CaseProofs func(s any, byCase map[string][]any)
+	// LiveFacts are s's (a *sax.Suite) Live credentials in words, for sax-check's live-key notice:
+	// each as the manifest describes it (its secret's reference, never a value, and where it's
+	// used), each MCP server one authenticates, and the guards on every case that uses one. Sorted;
+	// nil when no case that runs uses a Live credential.
+	LiveFacts func(s any) []string
 )
 
 // ToolCall is a tool call for CaseEngine.Blocks.

@@ -93,6 +93,14 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	if mode == modeKeyed {
+		// vendor.json's credential: every case uses it, so a live one runs only with -allow-live
+		// and the notice's code.
+		var code int
+		if plan.cmdArgs, code = suiteLive(keyedSuite(c, configPath), cmdName, plan.cmdArgs, true, stderr); code != 0 {
+			return code
+		}
+	}
 	suiteDir := plan.suiteDir
 	if plan.needBuild {
 		if err := checkSaxDir(saxDir); err != nil {
@@ -188,7 +196,7 @@ func prepareSuiteCommand(c *Config, mode, cmdName string, cmdArgs []string, cfgD
 	}
 	p.injectSuiteDir = true
 	// An estimate or the flags' help starts no sandbox: no build module, no -sax-dir.
-	_, estimate, err := singleBoolFlag(cmdArgs, "estimate-only")
+	estimate, _, err := singleBoolFlag(cmdArgs, "estimate-only") // its value: -estimate-only=false runs
 	if err != nil {
 		return p, err
 	}
@@ -548,6 +556,12 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 	if err := capCases(c, cmdName, cmdArgs); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
+	}
+	// A case with a live credential runs only with -allow-live and the notice's code; without
+	// -allow-live, sax.Main refuses those cases and runs the others.
+	var liveCode int
+	if cmdArgs, liveCode = suiteLive(c.Suite, cmdName, cmdArgs, false, stderr); liveCode != 0 {
+		return liveCode
 	}
 	// A command that starts sandboxes needs the proxy: a build carrying it needs nothing more; a
 	// checkout's build builds it from a module in a folder of its own, since vendor.json's folder
