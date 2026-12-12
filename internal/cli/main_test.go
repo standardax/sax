@@ -13,8 +13,9 @@ import (
 )
 
 // CLI edge cases: conflicting report modes, validate -live with an unknown case or with
-// -judges, and run -case with an unknown case are usage errors (2), and the last touches no run
-// folder; a panic exits 1, not Go's 2.
+// -judges, run -case with an unknown case, and run's -all with -case or another selection flag
+// are usage errors (2), and the run ones touch no run folder (list has no -all: no selection is
+// every case there); a panic exits 1, not Go's 2.
 func TestCLIEdgeCases(t *testing.T) {
 	s := &suite.Suite{}
 	dir := t.TempDir()
@@ -27,6 +28,10 @@ func TestCLIEdgeCases(t *testing.T) {
 		{[]string{"validate", "-live", "-run-dir", dir, "-case", "nope"}, 2},
 		{[]string{"validate", "-live", "-judges", "-run-dir", dir}, 2},
 		{[]string{"run", "-case", "nope", "-run-dir", filepath.Join(dir, "run")}, 2},
+		{[]string{"run", "-all", "-case", "nope", "-run-dir", filepath.Join(dir, "run")}, 2},
+		{[]string{"run", "-all", "-n", "2", "-case", "nope", "-run-dir", filepath.Join(dir, "run")}, 2},
+		{[]string{"run", "-all", "-tag", "x", "-run-dir", filepath.Join(dir, "run")}, 2},
+		{[]string{"list", "-all"}, 2},
 	} {
 		if got := Main(c.args, s); got != c.code {
 			t.Errorf("%v: exit %d, want %d", c.args, got, c.code)
@@ -72,5 +77,19 @@ func TestInvalidLimitsRefused(t *testing.T) {
 	}
 	if errs := (&suite.Suite{Budget: 0, Picks: []measure.Study{{ID: "s", MaxUSD: 3}}}).LimitErrors(); len(errs) != 0 {
 		t.Errorf("valid limits refused: %v", errs)
+	}
+}
+
+// run -all chooses every case: its estimate counts them all, where no selection is refused.
+func TestRunAll(t *testing.T) {
+	s := &suite.Suite{Cases: []suite.CaseInfo{{CaseMeta: measure.CaseMeta{ID: "a/x", LimitUSD: 1}}, {CaseMeta: measure.CaseMeta{ID: "a/y", LimitUSD: 1}}}}
+	if code := Main([]string{"run", "-all", "-estimate-only"}, s); code != 0 {
+		t.Errorf("run -all -estimate-only: exit %d", code)
+	}
+	if code := Main([]string{"run", "-all", "-n", "2", "-estimate-only"}, s); code != 0 {
+		t.Errorf("run -all -n 2 -estimate-only: exit %d", code)
+	}
+	if code := Main([]string{"run", "-estimate-only"}, s); code != 2 {
+		t.Errorf("run with no selection: exit %d", code)
 	}
 }

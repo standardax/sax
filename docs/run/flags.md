@@ -274,6 +274,8 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
 ```text
   -agent-resources value
     	raise or lift the agent's container's limits: memory=16g,pids=8192,cpus=8,disk=64g, any of them, "none" for no limit (default: memory=8g,pids=4096,cpus=4,disk=32g, disk where the sandbox can cap it; a heavy build may need more)
+  -all
+    	select every case of the suite (skipped ones are still skipped); not with -case or another selection flag
   -allow-live
     	allow cases whose credentials are Live (real money or real data); refused otherwise
   -case string
