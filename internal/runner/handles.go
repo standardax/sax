@@ -365,7 +365,7 @@ func (r *run) turn(kind, name, message string) rec.Turn {
 		why := fmt.Sprintf("turn %s: %v", name, err)
 		r.markIncomplete(why)
 		if r.rec.Incomplete == why && common.ProviderLimited(err) {
-			r.providerFault = why // the provider's alone, unless another fault follows
+			r.providerFault, r.providerTurn = why, t // the provider's alone, unless another fault follows
 		}
 	}
 	r.last = t

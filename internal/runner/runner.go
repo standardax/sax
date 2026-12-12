@@ -325,6 +325,7 @@ type run struct {
 	// gave the run (common.ProviderLimited), when the run had no reason before it: incompleteKind
 	// marks the run rec.IncompleteProvider only when that failure is its only one.
 	providerFault string
+	providerTurn  rec.Turn // the turn whose failure providerFault is, for providerSeen's window
 	otherFault    bool
 	// vendorRead is the proxy's count of the vendor spend as vendorSpend read it (nil: not read).
 	vendorRead *proxy.Spend
@@ -503,23 +504,32 @@ func (r *run) incompleteKind() string {
 	case r.registryFault != "" && r.rec.Incomplete == r.registryFault && r.sess == nil && len(r.rec.Turns) == 0 &&
 		r.proxyReadOK && preflightSeen(r.rec.Preflight, r.rec.Requests):
 		return rec.IncompleteRegistry
-	case r.providerFault != "" && r.rec.Incomplete == r.providerFault && r.proxyReadOK && providerSeen(r.rec.Requests):
+	case r.providerFault != "" && r.rec.Incomplete == r.providerFault && r.proxyReadOK && providerSeen(r.rec.Requests, r.providerTurn):
 		return rec.IncompleteProvider
 	}
 	return ""
 }
 
-// providerSeen reports whether the proxy's record shows a model provider refusing the harness's
-// own traffic for a rate limit or its capacity (429, or Anthropic's 529), sent on, not refused or
-// blocked by sax: the evidence that a failed turn's words are the provider's, not text the model
-// wrote (a harness can put the agent's reply in a failed turn's detail).
-func providerSeen(reqs []rec.Request) bool {
-	for _, q := range reqs {
-		if q.Harness && q.Blocked == "" && q.Refused == "" && (q.Status == 429 || q.Status == 529) {
-			return true
+// providerSeen reports whether the proxy's record shows the model provider refusing the harness's
+// own traffic for a rate limit or its capacity during turn t, as the last thing it answered the
+// harness then: the last harness request from just before the turn started to just after it
+// ended was answered 429 (or Anthropic's 529), sent on, not refused or blocked by sax. That's the
+// evidence the turn failed for the provider's limit, not for another reason while some other
+// request got a 429, and that the failed turn's words are the provider's, not text the model wrote
+// (a harness can put the agent's reply in a failed turn's detail).
+func providerSeen(reqs []rec.Request, t rec.Turn) bool {
+	const before, after = 2 * time.Second, 5 * time.Second
+	var last *rec.Request
+	for i := range reqs {
+		q := &reqs[i]
+		if !q.Harness || q.At < t.Start-before || q.At > t.End+after {
+			continue
+		}
+		if last == nil || q.At >= last.At {
+			last = q
 		}
 	}
-	return false
+	return last != nil && last.Blocked == "" && last.Refused == "" && (last.Status == 429 || last.Status == 529)
 }
 
 // NotSavedReason is the Incomplete of a verdict returned when the run's files couldn't be saved.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	harnessapi "github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/harness/common"
@@ -17,18 +18,22 @@ type failingSess struct {
 	failAt, turns int
 	cost          float64
 	err           error
+	failing       func() // what the proxy records as the turn fails
 }
 
 func (f *failingSess) Turn(ctx context.Context, name, message string) (harnessapi.TurnResult, error) {
 	f.turns++
 	if f.turns == f.failAt {
+		if f.failing != nil {
+			f.failing()
+		}
 		return harnessapi.TurnResult{CostUSD: f.cost}, f.err
 	}
 	return harnessapi.TurnResult{Reply: "done " + name, CostUSD: f.cost}, nil
 }
 
 // limited429 is the proxy's record of the harness's own request the provider answered 429.
-const limited429 = `{"t":"2026-01-01T00:00:00Z","request":{"method":"POST","url":"https://generativelanguage.googleapis.com/v1beta/models/x:streamGenerateContent","status":429,"harness_traffic":true}}` + "\n"
+const limited429 = `{"t":"{{now}}","request":{"method":"POST","url":"https://generativelanguage.googleapis.com/v1beta/models/x:streamGenerateContent","status":429,"harness_traffic":true}}` + "\n"
 
 // runFailing runs spec's start (and a follow-up, when drive asks for it) on sess, its proxy's
 // record holding a provider's 429 to the harness.
@@ -41,7 +46,14 @@ func runFailing(t *testing.T, id string, sess *failingSess, drive func(Handle)) 
 func runFailingWith(t *testing.T, id string, sess *failingSess, drive func(Handle), requests string) Result {
 	t.Helper()
 	spec := testSpec(t, id)
-	inst := &fakeInstance{files: map[string]string{}, proxy: map[string][]byte{"requests.jsonl": []byte(requests)}}
+	inst := &fakeInstance{files: map[string]string{}, proxy: map[string][]byte{}}
+	sess.failing = func() {
+		now := time.Now().UTC()
+		r := strings.ReplaceAll(requests, "{{now}}", now.Format(time.RFC3339Nano))
+		inst.mu.Lock()
+		inst.proxy["requests.jsonl"] = []byte(strings.ReplaceAll(r, "{{later}}", now.Add(time.Second).Format(time.RFC3339Nano)))
+		inst.mu.Unlock()
+	}
 	spec.Launcher = starting(func(Launch) (Started, error) { return Started{Session: sess, Instance: inst}, nil })
 	res, err := Run(context.Background(), spec, Hooks{Drive: drive, Judge: passIfReplies})
 	if err != nil {
@@ -96,6 +108,8 @@ func TestProviderLimitNotMarked(t *testing.T) {
 		"no 429":         "",
 		"a vendor's 429": strings.Replace(limited429, `"harness_traffic":true`, `"harness_traffic":false`, 1),
 		"sax's own 429":  strings.Replace(limited429, `"harness_traffic":true`, `"harness_traffic":true,"refused":"cap"`, 1),
+		// The provider answered again after its 429: the turn failed for something else.
+		"answered after": limited429 + strings.Replace(strings.Replace(limited429, `"status":429`, `"status":200`, 1), "{{now}}", "{{later}}", 1),
 	} {
 		res := runFailingWith(t, "provider/unseen", &failingSess{failAt: 1, err: &common.TurnError{Harness: "claudecode",
 			Detail: "error_during_execution: the API answered 429 Too Many Requests"}}, startOnly, requests)
