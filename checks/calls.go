@@ -36,6 +36,9 @@ type Call struct {
 	// AfterDelete (LastCallsConfirmingDeletes only): every call to the endpoint was a GET
 	// confirming a delete, so its last one decides nothing (see LastCallsConfirmingDeletes).
 	AfterDelete bool `json:",omitempty"`
+	// Seq orders the endpoints' last calls: the last call's place among the run's calls (in time,
+	// ties in the record's order). Not saved.
+	Seq int `json:"-"`
 }
 
 // ErrorCount is how many of an endpoint's answers failed one way: a status, and a GraphQL
@@ -88,7 +91,7 @@ func lastCalls(r *sax.Record, api func(*url.URL) bool, neutral func(method, path
 	var order []string
 	by := map[string]*Call{}
 	deleted := map[string]bool{} // exact URLs removed by a served DELETE, nothing served there since
-	for _, q := range qs {
+	for i, q := range qs {
 		exact := strings.ToLower(q.URL.Scheme+"://"+hostPort(q.URL)) + exactPath(q.URL) + "?" + q.URL.RawQuery
 		afterDelete := neutral != nil && q.Method == "GET" && (q.Status == 404 || q.Status == 410) && !gqlFailed(q) && deleted[exact] &&
 			neutral(q.Method, callPath(q.URL))
@@ -98,7 +101,7 @@ func lastCalls(r *sax.Record, api func(*url.URL) bool, neutral func(method, path
 		case served(q):
 			deleted[exact] = false
 		}
-		c := Call{Method: q.Method, Path: callPath(q.URL), Host: hostPort(q.URL), Status: q.Status, AfterDelete: afterDelete}
+		c := Call{Method: q.Method, Path: callPath(q.URL), Host: hostPort(q.URL), Status: q.Status, AfterDelete: afterDelete, Seq: i}
 		if q.GraphQL != nil {
 			c.Op = q.GraphQL.Kind
 		}

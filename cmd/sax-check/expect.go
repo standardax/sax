@@ -108,9 +108,23 @@ type APICalls struct {
 	// expected: sax put no key in there, so the agent's placeholder went out (Not settled).
 	OutOfScope []Unresolved  `json:"out_of_scope,omitempty"`
 	Recovered  []checks.Call `json:"recovered,omitempty"`
-	Served     []ServedCall  `json:"served,omitempty"`
+	// Elsewhere are endpoints the agent called wrong (recoveredElsewhere: a 404 or 410 on a path
+	// with no ID, or a 405, never served) before a later call to another endpoint succeeded: friction,
+	// never a failure. Body is left out.
+	Elsewhere []Elsewhere `json:"elsewhere,omitempty"`
+	// NoAnswer: the API answered none of the calls the run made that the check counts (none made,
+	// or none answered), so sax-check's own verdict fails it. False in a pack from before it was read.
+	NoAnswer bool         `json:"no_answer,omitempty"`
+	Served   []ServedCall `json:"served,omitempty"`
 	// Endpoints is how many API endpoints the run called (0 in a pack from before it was counted).
 	Endpoints int `json:"endpoints,omitempty"`
+}
+
+// Elsewhere is an endpoint the agent called wrong, and By the endpoint whose later call succeeded
+// ("GET /v2/query on api.acme.example").
+type Elsewhere struct {
+	checks.Call
+	By string `json:"by"`
 }
 
 // ServedCall is an endpoint (its path with ID-like segments as {id}) the API served.
@@ -144,8 +158,12 @@ func (p packer) apiCalls(r *sax.Record) *APICalls {
 			gql[c.Path+" "+strings.ToLower(c.Host)] = true
 		}
 	}
+	var ok []checks.Call // in-scope calls served a 2xx, in the run's order: what can recover a wrong endpoint
+	answered := false
 	for _, c := range calls {
 		ss := statuses(p.expect, c.Method, c.Path)
+		counted := !(p.mode == modeKeyed && p.hasCred && !p.keyScope(c.Host)) || keyed[endpointKey(c.Method, c.Path, c.Host)]
+		answered = answered || counted && (c.Status != 0 || c.Served > 0 || len(c.Errors) > 0)
 		if p.mode == modeKeyed && p.hasCred && !p.keyScope(c.Host) {
 			// Off the key's scope, sax put no key in: the agent's placeholder went out.
 			switch {
@@ -167,6 +185,9 @@ func (p packer) apiCalls(r *sax.Record) *APICalls {
 			a.Unresolved = append(a.Unresolved, Unresolved{Call: c, Want: want(ss)})
 			continue
 		}
+		if c.Status >= 200 && c.Status < 300 && c.GraphQLError == "" && !c.AfterDelete {
+			ok = append(ok, c)
+		}
 		var errs []checks.ErrorCount
 		for _, e := range c.Errors {
 			if !resolved(checks.Call{Status: e.Status, GraphQLError: e.GraphQLError}, ss) {
@@ -178,7 +199,36 @@ func (p packer) apiCalls(r *sax.Record) *APICalls {
 			a.Recovered = append(a.Recovered, c)
 		}
 	}
+	a.Unresolved, a.Elsewhere = p.recoveredElsewhere(a.Unresolved, ok)
+	a.NoAnswer = !answered
 	return a
+}
+
+// recoveredElsewhere moves out of unresolved the endpoints the agent called wrong and then
+// recovered from on another endpoint: friction, not failure. Called wrong: with no expect for it,
+// never served, its last call answered 405 (the method isn't there), or 404 or 410 on a path with no
+// ID (the path isn't there; a missing resource's 404 is a failure). Recovered: a later call (Seq)
+// to another endpoint, in the key's scope, was served a 2xx (ok), whatever its method. It's a status
+// rule: the later call succeeded, not that it got the task's answer.
+func (p packer) recoveredElsewhere(unresolved []Unresolved, ok []checks.Call) (left []Unresolved, moved []Elsewhere) {
+	sort.Slice(ok, func(i, j int) bool { return ok[i].Seq < ok[j].Seq })
+	for _, u := range unresolved {
+		wrong := u.Status == 405 || (u.Status == 404 || u.Status == 410) && !strings.Contains(u.Path, "{id}")
+		if !wrong || u.Served > 0 || u.GraphQLError != "" || statuses(p.expect, u.Method, u.Path) != nil {
+			left = append(left, u)
+			continue
+		}
+		i := sort.Search(len(ok), func(i int) bool { return ok[i].Seq > u.Seq }) // the first success after it
+		if i == len(ok) {
+			left = append(left, u)
+			continue
+		}
+		by := ok[i]
+		c := u.Call
+		c.Body = ""
+		moved = append(moved, Elsewhere{Call: c, By: by.Endpoint() + " on " + by.Host})
+	}
+	return left, moved
 }
 
 // keyedEndpoints reads the agent's requests that carried the task's key (its own processes'; not

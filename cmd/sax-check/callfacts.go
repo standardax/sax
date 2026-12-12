@@ -21,7 +21,8 @@ func (b *builder) addCallFacts(spec *probe.Spec, specConfigured bool) {
 }
 
 // addRecovered reports, as api-calls-succeed's Facts, the answers the task doesn't expect that
-// endpoints gave before their last call succeeded: one row per endpoint, host and failure, with
+// endpoints gave before their last call succeeded, and the endpoints called wrong before another
+// succeeded (APICalls.Elsewhere, the first such endpoint named): one row per endpoint, host and failure, with
 // the runs that showed it out of the runs measured, and the answers counted. A Fact never fails
 // the check.
 func (b *builder) addRecovered() {
@@ -44,6 +45,14 @@ func (b *builder) addRecovered() {
 					how = fmt.Sprintf("before its last call ended %d as expected", c.Status)
 				}
 				o.text = fmt.Sprintf("%s on %s answered %d%s %s", c.Endpoint(), c.Host, e.Status, graphQLFailText(e.GraphQLError), how)
+			}
+		}
+		for _, c := range r.pack.API.Elsewhere {
+			k := fmt.Sprintf("%s|%s|%d|elsewhere", c.Endpoint(), strings.ToLower(c.Host), c.Status)
+			t.see(k, "Run", checkcatalog.APICallsSucceed, "", r)
+			answers[k] += c.Calls
+			if o := t.m[k]; o.text == "" { // the first run's recovering endpoint
+				o.text = fmt.Sprintf("%s on %s answered %d, then a call to another endpoint succeeded (%s)", c.Endpoint(), c.Host, c.Status, c.By)
 			}
 		}
 	}

@@ -175,7 +175,7 @@ shape the agent creates or reads aren't recognized wherever they turn up.
 ### Expected API statuses
 
 In keyed and accountless runs, each endpoint of the API the agent called (an accountless task's: its `accountless.endpoints`' hosts) must end in a 2xx without a GraphQL error
-([`api-calls-succeed`](checks.md#run)): its last call decides, so a failure the agent then fixed doesn't count. For a
+([`api-calls-succeed`](checks.md#run)): its last call decides, so a failure the agent then fixed doesn't count, nor a wrong path it left for another endpoint that succeeded ([the rule](checks.md#run)). For a
 task whose right outcome isn't a success, `expect` says what is:
 
 ```json

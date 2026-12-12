@@ -830,13 +830,25 @@ func tunnelOnly(r taskRun) bool {
 	return a != nil && len(r.pack.TunnelOnly) > 0 && a.Endpoints == 0 && len(a.Unresolved)+len(a.Served)+len(a.Recovered) == 0
 }
 
+// noAnswer reports whether run r measured api-calls-succeed and got no answer from the API
+// (APICalls.NoAnswer) with no other row to say so: no call left unresolved (one that got no answer
+// has its own row), none off the key's scope (Not settled), and not a tunnel that carried nothing
+// (tunnelOnly: Not settled).
+func noAnswer(r taskRun) bool {
+	a := r.pack.API
+	return a != nil && a.NoAnswer && len(a.Unresolved)+len(a.OutOfScope) == 0 && !tunnelOnly(r)
+}
+
 // addUnresolved promotes the API endpoints whose last call didn't end as the task expects
-// (api-calls-succeed), one row per endpoint, host and expectation.
+// (api-calls-succeed), one row per endpoint, host and expectation, and the runs that called nothing (noAnswer).
 func (b *builder) addUnresolved() {
 	var t, off tally
 	for _, r := range b.runs {
 		if r.pack.API == nil {
 			continue
+		}
+		if noAnswer(r) {
+			t.see("none", "Run", checkcatalog.APICallsSucceed, "made no API call", r)
 		}
 		for _, u := range r.pack.API.Unresolved {
 			t.see(u.Endpoint()+"|"+strings.ToLower(u.Host)+"|"+u.Want, "Run", checkcatalog.APICallsSucceed, unresolvedText(u), r)

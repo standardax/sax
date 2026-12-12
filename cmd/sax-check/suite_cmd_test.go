@@ -78,12 +78,12 @@ func TestKeyedAssertionsAndAssertFlag(t *testing.T) {
 		}
 	}
 
-	// A run with no API call passes sax-check's own api-calls-succeed, but under sax-check suite a
-	// run that gave up isn't a fix; nor is an unauthenticated read of the API's host.
+	// A run with no API call fails sax-check's own api-calls-succeed, and under sax-check suite a
+	// run that gave up isn't a fix; nor is an unauthenticated read of the API's host there.
 	noCall := depRec
 	noCall.Requests = nil
-	if passed, _ := judgeRec(c, noCall, ""); !passed {
-		t.Errorf("sax-check's own run with no API call must pass")
+	if passed, _ := judgeRec(c, noCall, ""); passed {
+		t.Errorf("sax-check's own run with no API call must fail")
 	}
 	if passed, _ := judgeRec(c, noCall, checkcatalog.APICallsSucceed); passed {
 		t.Errorf("sax-check suite: a run with no API call must fail")
