@@ -133,7 +133,7 @@ func TestInstallSaxCheck(t *testing.T) {
 	good := hex.EncodeToString(sum[:])
 	bad := strings.Repeat("0", 64)
 	asset := installAsset()
-	pin := "# a comment\nv9.9.9 " + good + " " + asset + "\n"
+	pin := "# a comment\n\n  # an indented one\nv9.9.9 " + good + " " + asset + "\n"
 	listed := good + "  " + asset + "\n"
 	cases := []installSpec{
 		{"matching sums", pin, listed, true, 0},
@@ -272,8 +272,9 @@ func TestReleaseSums(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer file.Close()
-	line := regexp.MustCompile(`^(v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)) [0-9a-f]{64} (sax-check-(?:darwin|linux)-(?:amd64|arm64))$`)
-	minLine := regexp.MustCompile(`^min v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$`)
+	part := `(?:0|[1-9][0-9]{0,7})`
+	line := regexp.MustCompile(`^(v` + part + `\.` + part + `\.` + part + `) [0-9a-f]{64} (sax-check-(?:darwin|linux)-(?:amd64|arm64))$`)
+	minLine := regexp.MustCompile(`^min v` + part + `\.` + part + `\.` + part + `$`)
 	seen, perTag, mins := map[string]bool{}, map[string]int{}, 0
 	sc := bufio.NewScanner(file)
 	for sc.Scan() {
@@ -282,7 +283,7 @@ func TestReleaseSums(t *testing.T) {
 			mins++
 			continue
 		}
-		if strings.HasPrefix(l, "#") || strings.TrimSpace(l) == "" {
+		if f := strings.Fields(l); len(f) == 0 || strings.HasPrefix(f[0], "#") {
 			continue
 		}
 		m := line.FindStringSubmatch(l)
@@ -296,6 +297,9 @@ func TestReleaseSums(t *testing.T) {
 		}
 		seen[key] = true
 		perTag[m[1]]++
+	}
+	if err := sc.Err(); err != nil {
+		t.Fatal(err)
 	}
 	if mins > 1 {
 		t.Errorf("release-sums has %d min lines, want at most one", mins)
