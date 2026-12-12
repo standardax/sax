@@ -12,11 +12,14 @@ vendor's real files and decide. Locate sax and `<suite>`:
 
 Every doc path below is relative to sax's folder. Read `docs/improve/README.md` once before you start.
 
+Before the first paid or keyed command, ask the consent question alone, with no other question in the same message or tool call:
+"Do you own this product, or have its owner's consent to test it?" Go on only on an explicit yes to it; being asked to run or fix a case isn't one.
+
 ## The loop
 
-1. **Run the case** to see how agents do today: `<suite> run -case <id> -n 5 -run-dir runs/before -max-usd <cap>`.
-   Every paid command prints an estimate first and exits 3, starting nothing, when it's over `-max-usd` (default:
-   the suite's Budget) or partly unknown under it; `-estimate-only` prints it and runs nothing. Never pass `-yes`:
+1. **Run the case** to see how agents do today, once the consent question above has its yes: show the
+   `-estimate-only` estimate, get their cap, then `<suite> run -case <id> -n 5 -run-dir runs/before -max-usd <approved>`.
+   A paid command exits 3, starting nothing, when its estimate is over `-max-usd` or partly unknown under it. Never pass `-yes`:
    over the cap, ask for a new number, and when the estimate is partly unknown, ask which priced model to use. Tell them that, of the agent's model spend, the cap counts only what each harness reports (a
    process in the sandbox can spend through the harness's model key uncounted), so they should set a spend limit for
    each model key with its provider (a dedicated key or project). A failed run is a result: `run` exits 0 for it, and for a run
@@ -45,7 +48,7 @@ Every doc path below is relative to sax's folder. Read `docs/improve/README.md` 
    clean, before editing the product: on the base branch, or on this branch and pass that commit as `-base` (an
    ancestor of HEAD). Never `-base HEAD`: it hides every change and defeats the check.
 5. **Try it once** with the candidate in place of the live surface, cheaply:
-   - docs built to a folder: `<suite> run -case <id> -run-dir runs/trial -max-usd <cap> -pages https://docs.vendor.com/=./out`
+   - docs built to a folder: `<suite> run -case <id> -run-dir runs/trial -max-usd <approved> -pages https://docs.vendor.com/=./out`
    - docs on a public preview: `-pages-url https://docs.vendor.com/=https://pr-12.preview.vendor.app/` (a preview on
      localhost or a private network is refused: runs can't reach it; build to a folder instead)
    - an error message: a shim file, `-shim shims/clearer-error.json` (see `examples/fix`)
@@ -54,11 +57,11 @@ Every doc path below is relative to sax's folder. Read `docs/improve/README.md` 
      `-files wrappers=/usr/local/overrides/bin` (first on the agent's PATH); other files to `/work` or
      `/home/agent` (`docs/improve/cli-wrapper.md`). Never put a key in a candidate file: sax refuses it
 
-   Each of these goes on the same `run` line, with `-max-usd <cap>`. Then `<suite> report -failures runs/trial`: a
+   Each of these goes on the same `run` line, with `-max-usd <approved>`. Then `<suite> report -failures runs/trial`: a
    trial that didn't finish is in `not_counted`, not a pass. If the agent still fails for the same reason, go back
    to 3. A trial run is recorded as a candidate's: `report` marks it and `accept` refuses it.
 6. **Prove it:** `<suite> fix -case <id> -run-dir runs/fix-<name> <the same candidate flags> -n 20 -history runs/before
-   -max-usd <cap>`. fix records the web once, runs baseline and candidate in pairs and stops when the e-value
+   -max-usd <approved>`. fix records the web once, runs baseline and candidate in pairs and stops when the e-value
    reaches 20 or after `-n` pairs.
 7. **Report the decision** from `runs/fix-<name>/fix.json` (`report runs/fix-<name>` prints it again; report a fix
    folder alone): `changes` (each assertion's baseline and candidate rates and the difference with its interval;
@@ -75,10 +78,9 @@ runs/after`.
 ## Rules
 
 - Never loosen the case, its checks or its limits to make a candidate win, and never edit `suite.go` (or `vendor.json`) in the loop.
-- Before each paid command, show its estimate (`-estimate-only`) and pass the `-max-usd` the person approved for it; a refusal (exit 3) means ask, not `-yes`. The person can't waive the estimate or the cap, and you never choose the cap yourself.
+- Before each paid command you run or print, a re-run or a debugging run included, show its estimate (`-estimate-only`), get the person's cap for it and pass exactly that as `-max-usd`; a refusal (exit 3) means ask, not `-yes`. The person can't waive the estimate or the cap, and you never choose the cap or plan on a default.
 - Never ask for, read, print, write or use a secret value. If one is pasted in chat, don't use it: tell the person to revoke it and set a replacement in their own terminal.
-- A live (production) key runs only with `-allow-live` the person told you to pass (never added unasked); on the hosted service the service decides. That permission covers that key, those hosts and guards, and the run the person named (its estimate and the run): ask again for another command, a changed config or a new session. With a live key configured, never change `api.hosts` or `guards` unless the person asks. When a run refuses a live key, ask for a test key, then follow [sax-setup's Live keys rule](../sax-setup/SKILL.md#rules) if they have none.
-- Before the first paid run, ask whether the person owns the product or has its owner's consent to test it, and go on only on an explicit yes.
+- A live (production) key runs only with `-allow-live`, once the person told you to use that key ("use our production key") or to pass the flag; calling the key live or having no test key isn't that. On the hosted service the service decides. Say plainly that you will pass `-allow-live` before any command that carries it, the estimate included, review `api.hosts` and `guards` with them, then show the estimate and get their cap before the run; never add it silently or without that instruction. That permission covers that key, those hosts and guards, and the command it was given for (its estimate and the run): ask again for another command, a changed config or a new session. With a live key configured, never change `api.hosts` or `guards` unless the person asks. When a run refuses a live key, ask for a test key; having none isn't permission ([sax-setup's Live keys rule](../sax-setup/SKILL.md#rules)).
 - One cause per candidate: a fix that changes two things can't say which helped.
 
 Every detail is in `docs/improve/fix.md`; reading runs in `docs/run/reports.md`; every flag in `docs/run/flags.md`.
