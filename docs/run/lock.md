@@ -31,7 +31,8 @@
 - **`pin`** (`pinLock`) runs `docker run --rm --network none <image> <claude|codex|agy|opencode|pi|cursor-agent> --version` (the docker CLI gets a
   minimal environment, no keys; chat, with no CLI, is pinned with no version) for each harness (default: the lock's, else claude-code), and writes the image,
   the first line of the output and the model (flag, else the lock's, else the built-in default; "" for Codex's
-  own), and the judge model. That `docker run` is local whatever the lock's sandbox: `pin` needs the docker CLI and
+  own), and the judge model. A harness's model in the lock is its pick runs' too: a pinned agy runs its pick
+  studies on the pinned model, not its cheaper pick default (`pick -model agy=gemini-4-hydrogen-medium` for that). That `docker run` is local whatever the lock's sandbox: `pin` needs the docker CLI and
   a daemon (`DOCKER_HOST`), which pulls the image if it isn't there, even for a suite that runs only on Modal. It
   runs no image, and needs no Docker, for a harness whose version it's given (`-version <v>`, or
   `harness=version,...`, as the CLI prints it on one line; refused for chat, which has none) or whose image the lock

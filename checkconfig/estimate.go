@@ -144,6 +144,9 @@ type EstimateLine struct {
 	Harness string `json:"harness,omitempty"`
 	// Model is the model the runs use: the harness's, as asked for or its default; the classifier's.
 	Model string `json:"model"`
+	// PickModel is the model the harness's pick runs use when it isn't Model: a harness whose pick
+	// runs default to a cheaper model (agy's), with none asked for.
+	PickModel string `json:"pick_model,omitempty"`
 	// Provider is the provider whose API bills the line (anthropic, openai, gemini), "" when it
 	// can't be told: a caller splitting a reservation by provider handles "" (an unknown harness,
 	// a model it can't place) itself.
@@ -155,7 +158,7 @@ type EstimateLine struct {
 	// priced from earlier runs, their judging too) and its pick runs' agents; the classifier's
 	// classifying. A harness's runs can spend up to limits.usd each whatever the figure.
 	USD float64 `json:"usd"`
-	// Priced reports whether the price table has the model. Without it a task run counts at its cap
+	// Priced reports whether the price table has the model (and PickModel, for a line with pick runs). Without it a task run counts at its cap
 	// and a pick run at the flat figure, unless earlier runs price it; an unpriced classifier's
 	// line is 0 (sax-check refuses to run one under a cap).
 	Priced bool `json:"priced"`
@@ -288,8 +291,8 @@ func mean(xs []float64) float64 {
 // cap (limits.usd), and at its cap when the model has
 // no price. A pick run's agent is priced at the mean of what its harness's earlier pick runs of its
 // mode and model, with the follow-up as configured, spent on the agent, else at a typical run of its
-// mode at its harness's model's price (measure.PickRunTypicalUSD; in.Models[h], else the harness's
-// default), or pickAgentUSD when the model has no price; its classifying always at a typical
+// mode at its harness's pick model's price (measure.PickRunTypicalUSD; harness.PickModel: in.Models[h],
+// else the harness's pick model, else its default), or pickAgentUSD when the model has no price; its classifying always at a typical
 // classification at the classifier's price (the follow-up's call included), whatever the history.
 func (c *Config) Estimate(in EstimateInput) Estimate {
 	var e Estimate
@@ -330,12 +333,21 @@ func (c *Config) Estimate(in EstimateInput) Estimate {
 		e.pickRepo = c.Pick.Repo != ""
 		k := mulSat(len(c.Pick.Prompts), max(c.Pick.Runs, 5)) // runs per harness and mode
 		for i, hn := range in.Harnesses {
-			p, priced := agentPrice(prices, hn, in.Models[hn])
+			model := harness.PickModel(hn, in.Models[hn]) // -model's or sax.lock's, else the harness's pick model
+			if m := measure.RunModel(hn, model); m != lines[i].Model && len(c.Pick.ModesOn(hn)) > 0 {
+				lines[i].PickModel = m
+			}
+			p, priced := agentPrice(prices, hn, model)
+			if modes := c.Pick.ModesOn(hn); len(modes) > 0 && lines[i].TaskRuns == 0 {
+				lines[i].Priced = priced // a pick-only line: its pick model's
+			} else if len(modes) > 0 {
+				lines[i].Priced = lines[i].Priced && priced
+			}
 			for _, pm := range c.Pick.ModesOn(hn) {
 				e.PickRuns = addSat(e.PickRuns, k)
 				e.PickClassifier += float64(k) * classifyUSD
 				lines[i].PickRuns = addSat(lines[i].PickRuns, k)
-				if xs := of(h.pick[pickKey(hn, pm, c.Pick.Followup)], hn, in.Models[hn]); len(xs) > 0 {
+				if xs := of(h.pick[pickKey(hn, pm, c.Pick.Followup)], hn, model); len(xs) > 0 {
 					e.PickHistory += float64(k) * mean(xs)
 					e.FromHistory = addSat(e.FromHistory, k)
 					lines[i].USD += float64(k) * mean(xs)

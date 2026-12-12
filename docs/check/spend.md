@@ -10,8 +10,8 @@ pass `-yes`. It's an expected figure, not a bound: `-max-usd` is the bound ([the
 to validate `vendor.json` and print the estimate without creating `-run-dir`, probing the network or calling Docker
 (exits 0 whether the estimate fits `-max-usd` or not; `-json` prints structured totals, with `harnesses`,
 `skipped` and `lines`: one per harness, with its model, the provider that bills it, its task and pick runs and its
-figure, and one for the pick classifier's classifying, adding up to `estimate_usd`; a line's `priced` is false when
-the price table lacks its model). A Go program gets the same estimate from package `checkconfig`
+figure, its `pick_model` when its pick runs use another model (agy's), and one for the pick classifier's
+classifying, adding up to `estimate_usd`; a line's `priced` is false when the price table lacks its model). A Go program gets the same estimate from package `checkconfig`
 (`checkconfig.Estimate`), given the harnesses, models, classifier and prices. The estimate counts only the harnesses that will run: without `-harness`, each default whose key variable
 is set (only whether it's set is read; [choosing harnesses](harnesses.md)), so it exits 1 when none
 is; pass `-harness claude-code,codex,agy` to estimate them all without keys.
@@ -19,7 +19,8 @@ is; pass `-harness claude-code,codex,agy` to estimate them all without keys.
 - **With history:** once `-run-dir` holds runs from an earlier check, each run is estimated at the mean of what runs
   of its kind spent there: a task run by mode and harness (never above its cap, `limits.usd`), a pick run's agent by
   harness, mode (plain, search, research) and whether it had the follow-up the study now asks for, each only from
-  runs of the model it will use (`-model`, else `sax.lock`'s, else the harness's default, else the one it's known to
+  runs of the model it will use (`-model`, else `sax.lock`'s, else the harness's default (Gemini 4 Hydrogen for
+  agy's pick runs), else the one it's known to
   choose; a date suffix or a chat provider prefix such as `anthropic:` doesn't make another model, an alias such as
   `sonnet` does). A pick run's classifying is always priced at the classifier it will use, as without history; a task
   run's judge model isn't compared. Runs whose spend is unknown, or that spent nothing, aren't history.
@@ -28,7 +29,8 @@ is; pass `-harness claude-code,codex,agy` to estimate them all without keys.
   than about 98 in 100 of about 650 measured task runs cost (the dearest, a Codex run, cost $0.23) (about $0.13 at Sonnet 5.5's and GPT-6.2 Sol's prices, $0.27 at Opus
   5.5's). An agy task run counts 6 times those tokens (about $1.19 at its default model's price): its measured runs cost
   $0.29 to $1.25 on tasks where Claude Code's cost about $0.05. The line gives the most too: `4 task runs $0.54 (at most $4.00 at limits.usd)`. A pick run counts as a
-  typical run of its mode at its agent's model's price (`-model`, else `sax.lock`'s, else the harness's default),
+  typical run of its mode at its agent's model's price (`-model`, else `sax.lock`'s, else the harness's default;
+  agy's pick runs default to Gemini 4 Hydrogen),
   plus a typical classification (one call on a 6 KB answer, about the 90th percentile of measured classifications)
   at the classifier's price, about $0.03 on Opus 5.5. The typical run's tokens come from measured pick runs: plain
   about 20k cached input, 6k fresh and 1k output; research 90k, 12k and 4.5k; search, when the study has a starter

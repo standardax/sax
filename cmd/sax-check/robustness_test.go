@@ -737,7 +737,7 @@ func TestMaxUSDZeroSkipsClassifierPrice(t *testing.T) {
 	}
 }
 
-// Every agent harness's default model is priced, or the harness reports its own cost: a capped
+// Every agent harness's default model, and its pick model, is priced, or the harness reports its own cost: a capped
 // run on the defaults never fails env-precheck for want of a price.
 func TestEveryDefaultModelPriced(t *testing.T) {
 	for _, d := range harness.All() {
@@ -748,6 +748,11 @@ func TestEveryDefaultModelPriced(t *testing.T) {
 		name := d.PriceName("", price.Default())
 		if _, ok := price.Default()[name]; name == "" || !ok {
 			t.Errorf("%s's default model %q has no price (looked up as %q)", d.Name, harness.PriceModel(d.Name, ""), name)
+		}
+		if pm := d.Defaults.PickModel; pm != "" {
+			if _, ok := price.Default()[d.PriceName(pm, price.Default())]; !ok {
+				t.Errorf("%s's pick model %q has no price", d.Name, pm)
+			}
 		}
 	}
 }
