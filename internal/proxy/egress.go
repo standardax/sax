@@ -152,14 +152,14 @@ func (p *Proxy) dialChecked(ctx context.Context, network, addr string, allowed f
 	defer cancel()
 	deadline, _ := dctx.Deadline()
 	var first error
-	refused := false
+	reached := false // an address the filter allowed was tried
 	for i, ip := range ips {
 		d.Timeout = time.Until(deadline) / time.Duration(len(ips)-i)
 		c, err := d.DialContext(dctx, network, net.JoinHostPort(ip.String(), port))
 		if err == nil {
 			return c, nil
 		}
-		refused = refused || errors.Is(err, errDialRefused)
+		reached = reached || !errors.Is(err, errDialRefused)
 		if first == nil {
 			first = err
 		}
@@ -167,7 +167,7 @@ func (p *Proxy) dialChecked(ctx context.Context, network, addr string, allowed f
 			break
 		}
 	}
-	if !refused && ctx.Err() == nil {
+	if reached && ctx.Err() == nil {
 		// None of the answer's addresses connected: the next dial looks the name up again (a
 		// service that moved, a DNS failover).
 		p.lookups.forgetHost(host)
