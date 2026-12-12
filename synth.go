@@ -824,7 +824,7 @@ func (d *toolDraft) finish(s *synth, _ int) (*FakeEvent, bool) {
 
 type cmdDraft struct {
 	draftMeta
-	line   string
+	lines  []Matcher // the Line filters' matchers, all of which the line must match
 	argv   []string
 	output string
 	exit   int
@@ -838,25 +838,99 @@ func cmdFilt(ph phrase, eval evalFn[Command], syn func(s *synth, d *cmdDraft) bo
 }
 
 func (d *cmdDraft) finish(s *synth, _ int) (*FakeEvent, bool) {
-	if d.line != "" && len(d.argv) > 0 && !slices.Contains(strings.Fields(d.line), d.argv[0]) {
-		// A command line and a program from two filters that disagree: a record with both
-		// would be one no harness writes.
-		return nil, s.fail("the command line %q another filter wants doesn't run %s", d.line, d.argv[0])
-	}
-	line := d.line
-	if line == "" {
-		if len(d.argv) > 0 {
-			line = strings.Join(d.argv, " ")
-		} else {
-			line = "ax-command"
-		}
+	line, ok := d.line(s)
+	if !ok {
+		return nil, false
 	}
 	e := s.f.Command(line, d.exit, d.output)
 	if len(d.argv) > 0 {
-		s.f.r.Commands[e.i].Argv = d.argv
+		// The line starts with the program's argv (line): what follows are further arguments.
+		s.f.r.Commands[e.i].Argv = append(slices.Clone(d.argv), splitCommandLine(strings.TrimPrefix(line, argvLine(d.argv)))...)
 	}
 	s.f.r.Commands[e.i].EnvKeys = d.env
 	return e, true
+}
+
+// line is a command line every Line matcher matches and that runs the program with the arguments
+// Program wants (its argv, which the line then starts with). It's built by starting from the
+// program's line or one matcher's example, then adding each example the line doesn't match yet,
+// in the filters' order or the reverse. A line and a program that disagree make a record no
+// harness writes, so none is made.
+func (d *cmdDraft) line(s *synth) (string, bool) {
+	base := argvLine(d.argv)
+	if len(d.lines) == 0 {
+		return or(base, "ax-command"), true
+	}
+	exs := make([]string, len(d.lines))
+	for i, m := range d.lines {
+		v, ok := s.ex(m)
+		if !ok {
+			return "", false
+		}
+		exs[i] = exText(v)
+	}
+	// Each matcher bound to the record so far (a Ref's example is in it). One that doesn't match
+	// its own example reads a Val, known only once judged: a line holds it when it holds the
+	// example.
+	rec := s.f.record()
+	match := make([]func(string) bool, len(d.lines))
+	for i, m := range d.lines {
+		bm, ex := bindM(m, rec), exs[i]
+		match[i] = func(line string) bool { return bm.Match(line) }
+		if !bm.Match(ex) {
+			match[i] = func(line string) bool { return strings.Contains(line, ex) }
+		}
+	}
+	fits := func(line string) bool {
+		if line == "" || base != "" && line != base && !strings.HasPrefix(line, base+" ") {
+			return false
+		}
+		for _, m := range match {
+			if !m(line) {
+				return false
+			}
+		}
+		return true
+	}
+	starts := slices.Clone(exs)
+	if base != "" {
+		starts = append([]string{base}, starts...)
+	}
+	for _, start := range starts {
+		for _, reverse := range []bool{false, true} {
+			line := start
+			for k := range match {
+				i := k
+				if reverse {
+					i = len(match) - 1 - k
+				}
+				if !match[i](line) {
+					line = strings.TrimSpace(line + " " + exs[i])
+				}
+			}
+			if fits(line) {
+				return line, true
+			}
+		}
+	}
+	if len(d.argv) > 0 {
+		// A command line and a program from two filters that disagree.
+		return "", s.fail("the command line %s another filter wants doesn't run %s", joinOr(quoteAll(exs), "and"), base)
+	}
+	return "", s.fail("no command line matches every Line filter (%s)", joinOr(quoteAll(exs), "and"))
+}
+
+// argvLine is argv as a command line a shell splits back into it: an argument that's empty or
+// holds a blank, a quote or a backslash is single-quoted.
+func argvLine(argv []string) string {
+	out := make([]string, len(argv))
+	for i, a := range argv {
+		out[i] = a
+		if a == "" || strings.ContainsAny(a, " \t\n'\"\\") {
+			out[i] = "'" + strings.ReplaceAll(a, "'", `'"'"'`) + "'"
+		}
+	}
+	return strings.Join(out, " ")
 }
 
 type editDraft struct {

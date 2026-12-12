@@ -1081,7 +1081,7 @@ fail.Status+OK: not synthesized: the status 500 another filter wants isn't 2xx
 fail.OK+Status: not synthesized: the status 200 another filter wants isn't equal to 500
 fail.Status+ClientError: not synthesized: the status 204 another filter wants isn't 4xx
 fail.WithHeader list: not synthesized: header X-Tags holds text, never a list: no example of an array with an element equal to "a" fits it
-fail.Program+Line: not synthesized: the command line "yarn" another filter wants doesn't run npm
+fail.Program+Line: not synthesized: the command line "yarn ax" another filter wants doesn't run npm
 fail.Program+Program: not synthesized: the program npm another filter wants isn't yarn
 fail.Earliest MoreThan: not synthesized: Earliest or Latest leaves one event: more than one can't be synthesized
 fail.Latest MoreThan: not synthesized: Earliest or Latest leaves one event: more than one can't be synthesized
