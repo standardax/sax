@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"slices"
 	"strings"
 )
 
@@ -196,29 +195,4 @@ func (r Run) Passed() bool {
 		}
 	}
 	return true
-}
-
-// Unrecognized applies to v the rule for a run whose vendor API sent a secret of an unknown format (msg, its message; "" for
-// none), the same live, judged again and at save: its judged assertions weren't judged (the AI judge isn't called),
-// and it's incomplete with msg, unless a deciding assertion definitively failed, or it was incomplete already: then
-// msg is a note. A finding never turns a failure into "couldn't be judged", and a pass can only become incomplete.
-// Applying it twice changes nothing more.
-func Unrecognized(v *Run, msg string) {
-	if msg == "" || v.Incomplete == msg || slices.Contains(v.Notes, msg) {
-		return
-	}
-	for i, a := range v.Assertions {
-		if a.NotJudged && a.Judged() {
-			v.Assertions[i].Reason = "not judged: the vendor's API sent a secret of an unknown format"
-		}
-	}
-	failed := v.Incomplete != ""
-	for _, a := range v.Assertions {
-		failed = failed || a.Applied && a.Decides() && !a.Undecided && !a.Pass
-	}
-	if failed {
-		v.Notes = append(v.Notes, msg)
-		return
-	}
-	v.Incomplete = msg
 }

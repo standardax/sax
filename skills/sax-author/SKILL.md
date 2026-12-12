@@ -37,7 +37,8 @@ asks for Go; a config can also be loaded from Go with `saxconfig.Load` and its h
    follow-up turns against scripted replies (`saxtest.Drive`). A follow-up that depends on the agent's reply comes
    from a simulated user, `s.PersonaReply(prompt)` then `s.Say` (`docs/author/personas.md`, `examples/persona`).
 5. Validate offline with `go run ./cmd/<suite> validate` until it exits 0 with no findings (read its `warning:` and
-   `needs -judges:` lines too), and show the person
+   `needs -judges:` lines too; when a run or validate warns about an unregistered secret-looking value, ask the person
+   whether it is a secret, then register its shape in `secret_formats` or mark it in `not_secrets`), and show the person
    `go run ./cmd/<suite> manifest`. Only once they agree to this command, after the consent yes (it runs the product live, spends, and takes no `-max-usd`: say so): `go run ./cmd/<suite>
    validate -live -run-dir <dir>`, then `go run ./cmd/<suite> pin`.
 

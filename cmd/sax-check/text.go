@@ -89,6 +89,13 @@ func writeReport(out io.Writer, r *Report, plain, verbose bool) error {
 	for _, wn := range r.Warnings {
 		textfmt.Say(w, "warning: "+oneLine(wn))
 	}
+	for _, u := range r.UnregisteredSecrets {
+		runs := "1 run"
+		if u.Runs != 1 {
+			runs = strconv.Itoa(u.Runs) + " runs"
+		}
+		textfmt.Say(w, "warning: "+oneLine(u.Message)+" ("+runs+")")
+	}
 	fmt.Fprintln(w)
 	textfmt.Say(w, summaryLine(r.Checks))
 

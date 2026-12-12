@@ -157,7 +157,7 @@ type ImportOptions struct {
 }
 
 // ImportRecord turns a recorded run (a record.json) into a test record for record_file. A record
-// sax couldn't fully observe, or with values it couldn't tell from secrets, is refused.
+// sax couldn't fully observe, or listing unregistered secret-looking values, is refused.
 func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 	var redact []*regexp.Regexp
 	for _, x := range o.Redact {
@@ -177,7 +177,8 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 		return nil, fmt.Errorf("the run is incomplete (%s): record a complete one", r.Incomplete)
 	}
 	if len(r.UnrecognizedSecrets) > 0 {
-		return nil, errors.New("the record has unrecognized secrets (values sax couldn't tell from secrets): don't import it")
+		// A sample is committed beside vendor.json: an echo of such a value outside its slot would go with it.
+		return nil, errors.New("the record lists unregistered secret-looking values (its run's warnings): register each in secret_formats, or mark it in not_secrets if it isn't a secret, then record the run again")
 	}
 	sc := importScrub{c: c, rename: rename}
 	out := imported{RunID: r.RunID,

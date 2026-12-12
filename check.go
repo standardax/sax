@@ -1176,11 +1176,10 @@ func judgeA(rubric string, opts []JudgeOption) Assertion {
 	}
 }
 
-// judgeOutcome grades spec over the record, or reports it not judged when there's no judge, or when the vendor's API
-// sent a secret of an unknown format (rec.Record.UnrecognizedSecrets): the bundle may hold an echo of it no slot
-// covered, so it's never built.
+// judgeOutcome grades spec over the record, or reports it not judged when there's no judge. A record listing
+// unregistered secret-looking values (rec.Record.UnrecognizedSecrets) is judged as any other.
 func (r *Record) judgeOutcome(spec *judgeSpec) outcome {
-	if r == nil || r.judge == nil || r.r != nil && len(r.r.UnrecognizedSecrets) > 0 {
+	if r == nil || r.judge == nil {
 		return outcome{undecided: true, notJudged: true}
 	}
 	if r.judge.NoKey {

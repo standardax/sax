@@ -5,16 +5,19 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/inbox"
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/lock"
 	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/saxlock"
@@ -377,15 +380,10 @@ func CheckStore(spec string, dirs ...string) (store.Store, error) {
 }
 
 // putRun uploads a finished run folder to its store (nothing for the local disk): only after the
-// run wrote it redacted, and never the files that may still hold a real value. A run whose vendor API sent a secret
-// of an unknown format (withheld: rec.UnrecognizedMessage) isn't uploaded at all, as its folder may hold an echo of
-// it no slot covered: stderr says so.
-func putRun(ctx context.Context, spec, runDir, localDir string, unsafe []string, withheld string) error {
+// run wrote it redacted, and never the files that may still hold a real value. A run whose vendor API sent an
+// unregistered secret-looking value is uploaded as any other (warnUnregistered says so on stderr).
+func putRun(ctx context.Context, spec, runDir, localDir string, unsafe []string) error {
 	if spec == "" || spec == "local" {
-		return nil
-	}
-	if withheld != "" {
-		fmt.Fprintf(os.Stderr, "sax: %s: not uploaded to -store: %s\n", runDir, withheld)
 		return nil
 	}
 	st, err := CheckStore(spec, runDir)
@@ -497,4 +495,19 @@ func ValidateHarnesses(flag, suiteDir string) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// warnUnregistered writes one warning line per unregistered secret-looking value a run's record lists (the run folder
+// the person gave, never a staging folder), each in one write so parallel runs' lines don't interleave.
+func warnUnregistered(w io.Writer, runDir string, us []rec.UnrecognizedSecret) {
+	for _, u := range us {
+		// A record read back from disk or a store may be forged: no control or format character reaches the terminal.
+		line := strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+				return '?'
+			}
+			return r
+		}, "sax: "+runDir+": warning: "+u.Warning())
+		io.WriteString(w, line+"\n")
+	}
 }

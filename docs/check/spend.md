@@ -125,11 +125,10 @@ are all charged the long rates once any of them was long. A typical task run, re
   it; nor after a step that failed (its exit 1: a run that couldn't be made or saved, among others), whose spend may
   not all be saved, or that ended abnormally (killed or crashed), whose runs in flight saved nothing. A step whose
   runs were all saved with their spend known, some of them incomplete only because their verdict couldn't be decided
-  (the vendor's API sent a secret of an unknown format, or no deciding check applied), doesn't stop the steps after it:
+  (no deciding check applied), doesn't stop the steps after it:
   its incomplete runs are a warning and make sax-check exit 1. A run sax couldn't observe whole (the sandbox, the
-  world's setup, the proxy's record or the spend failed, or it was interrupted) still stops them. The later steps run
-  the same tasks, so a secret the vendor's API sends again can reach their agents too; each such run is redacted, left
-  unjudged and kept from upload on its own. Nor does a run that ended incomplete because a package registry didn't
+  world's setup, the proxy's record or the spend failed, or it was interrupted) still stops them. An unregistered
+  secret-looking value the vendor's API sends is a warning in the report, never an incomplete run. Nor does a run that ended incomplete because a package registry didn't
   answer its pre-flight (an HTTP error through the proxy, a timeout, an empty or cut-short reply): its agent never
   started, so it spent no model money, its spend is known, and the proxy's record shows each failed check reached
   it and was sent on. A pre-flight failure that may be the sandbox's, the image's or the proxy's (curl couldn't run

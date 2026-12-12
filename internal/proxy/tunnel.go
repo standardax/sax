@@ -54,7 +54,7 @@ func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 	// an HTTP error inside an accepted tunnel: an agent should see its own typo, not a proxy. A
 	// host whose every address is one the proxy never dials (dialAllowed) is refused here too, with
 	// a plain 502, so the answer doesn't tell a private name from a public one.
-	if status, lookup := p.connectRefusalFor(p.stopped, target, strict); status != "" {
+	if status, lookup, detail := p.connectCheck(p.stopped, target, strict); status != "" {
 		c.Write([]byte("HTTP/1.1 " + statusLine(status) + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"))
 		c.Close()
 		p.pend.done(c)
@@ -62,7 +62,7 @@ func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 		if status == connectFiltered {
 			refused = rec.RefusedAddress // not a lookup's failure: the egress filter's
 		}
-		p.connectLineRefused(arrived, target, source, http.StatusBadGateway, refused, lookup)
+		p.connectLineLookup(arrived, target, source, http.StatusBadGateway, refused, lookup, detail)
 		return
 	}
 	established := "HTTP/1.1 200 Connection established\r\n\r\n"
@@ -91,9 +91,16 @@ func (p *Proxy) connectRefusal(ctx context.Context, target string) (status, look
 // such a name when it dials directly. A harness's or guarded host is still left to its requests,
 // so a guard's block is recorded as one.
 func (p *Proxy) connectRefusalFor(ctx context.Context, target string, strict bool) (status, lookup string) {
+	status, lookup, _ = p.connectCheck(ctx, target, strict)
+	return status, lookup
+}
+
+// connectCheck is connectRefusalFor with, for a failed lookup, what the record says of it
+// (lookupDetail).
+func (p *Proxy) connectCheck(ctx context.Context, target string, strict bool) (status, lookup, detail string) {
 	host, _, _ := net.SplitHostPort(target)
 	if p.isHarness(host) || p.policy().guardsHost(host) {
-		return "", ""
+		return "", "", ""
 	}
 	allowed := p.dialAllowed
 	if strict {
@@ -101,27 +108,25 @@ func (p *Proxy) connectRefusalFor(ctx context.Context, target string, strict boo
 	}
 	if ip, err := netip.ParseAddr(host); err == nil {
 		if allowed(host, ip) != nil {
-			return connectFiltered, ""
+			return connectFiltered, "", ""
 		}
-		return "", ""
+		return "", "", ""
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	resolve := p.LookupHost
-	if resolve == nil {
-		r := p.resolver // the upstream dialer's, so the check and the dial agree
-		if r == nil {
-			r = net.DefaultResolver
-		}
-		resolve = r.LookupHost
+	var addrs []string
+	var err error
+	if p.LookupHost != nil {
+		addrs, err = retryLookup(ctx, host, p.LookupHost)
+	} else {
+		addrs, err = p.lookup(ctx, host) // the upstream dialer's, shared with it, so the check and the dial agree
 	}
-	addrs, err := resolve(ctx, host)
 	if err != nil {
 		// A name that doesn't resolve, or whose lookup failed, is answered as a host the egress
 		// filter refuses is: one status line, so the agent can't tell which names resolve to an
 		// address it may not reach. The record still tells them apart (Refused, the filter's only),
 		// and says why the lookup failed (Lookup).
-		return connectUnreachable, lookupKind(err)
+		return connectUnreachable, lookupKind(err), lookupDetail(err)
 	}
 	filtered, ok := false, false
 	for _, a := range addrs {
@@ -132,27 +137,27 @@ func (p *Proxy) connectRefusalFor(ctx context.Context, target string, strict boo
 		if allowed(host, ip) == nil {
 			ok = true
 			if !strict {
-				return "", ""
+				return "", "", ""
 			}
 			continue
 		}
 		filtered = true
 		if strict {
-			return connectFiltered, ""
+			return connectFiltered, "", ""
 		}
 	}
 	if ok {
-		return "", ""
+		return "", "", ""
 	}
 	if !filtered {
 		// No address at all: the lookup's failure, not the filter's. An answer with no address is
 		// a name without one; one with only strings that aren't addresses, a failed lookup.
 		if len(addrs) == 0 {
-			return connectUnreachable, rec.LookupNoSuchHost
+			return connectUnreachable, rec.LookupNoSuchHost, ""
 		}
-		return connectUnreachable, rec.LookupFailed
+		return connectUnreachable, rec.LookupFailed, ""
 	}
-	return connectFiltered, ""
+	return connectFiltered, "", ""
 }
 
 // lookupKind is why a lookup failed, as the record says it (Request.Lookup): a name that doesn't
@@ -175,7 +180,14 @@ func (p *Proxy) connectLine(arrived time.Time, target, source string, status int
 // connectLineRefused is connectLine with the Refused kind of a CONNECT the egress filter refused,
 // or the Lookup kind of one whose host couldn't be looked up.
 func (p *Proxy) connectLineRefused(arrived time.Time, target, source string, status int, refused, lookup string) {
-	_ = p.rec.line(Line{T: arrived, Request: rec.Request{Method: "CONNECT", URL: p.sec.redactURL("https://" + target), Status: status, Source: source, Refused: refused, Lookup: lookup}})
+	p.connectLineLookup(arrived, target, source, status, refused, lookup, "")
+}
+
+// connectLineLookup is connectLineRefused with what the record says of a failed lookup
+// (lookupDetail).
+func (p *Proxy) connectLineLookup(arrived time.Time, target, source string, status int, refused, lookup, detail string) {
+	_ = p.rec.line(Line{T: arrived, Request: rec.Request{Method: "CONNECT", URL: p.sec.redactURL("https://" + target), Status: status, Source: source,
+		Refused: refused, Lookup: lookup, LookupDetail: detail}})
 }
 
 // connectFiltered is connectRefusal's status for a host whose every address the egress filter

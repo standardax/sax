@@ -77,8 +77,9 @@ type Proxy struct {
 	// same, but dialing only what dialAllowedStrict allows, with its own connections, so a strict
 	// request never reuses one a normal request opened to a run's own host.
 	strictTransport http.RoundTripper
-	// LookupHost resolves a CONNECT target before the tunnel is accepted, so a host that doesn't
-	// exist fails the way it would without the proxy. Default: net.DefaultResolver.LookupHost.
+	// LookupHost, set only by tests, resolves a CONNECT target before the tunnel is accepted in
+	// place of the upstream dialer's resolver; it's tried again as that is, but not shared with the
+	// dials (Proxy.lookup). Default (nil): the resolver's lookups, shared by CONNECTs and dials.
 	LookupHost func(ctx context.Context, host string) ([]string, error)
 	// Logf logs errors (to stderr by default). Everything passed through it is redacted first.
 	Logf func(format string, args ...any)
@@ -88,6 +89,7 @@ type Proxy struct {
 	own      map[netip.Addr]bool
 	allowIP  func(netip.Addr) bool
 	resolver *net.Resolver // the upstream dialer's; nil: the system's (tests set one)
+	lookups  lookups       // the resolver's lookups, shared by host (lookup.go)
 	// ipSources are the local MCP servers', the browser's and the person's sidecars' addresses
 	// (sourceByAddr), never dialed (dialAllowed).
 	ipSources map[netip.Addr]string
@@ -938,7 +940,7 @@ func (p *Proxy) upstreamError(w http.ResponseWriter, r *http.Request, e *entry, 
 	if e.line.Request.Refused == "" && e.preview == nil && errors.As(err, &dnsErr) {
 		// The record says why the name didn't resolve; the agent's answer doesn't (upstreamMessage).
 		// A preview's host isn't the request's, so its lookup isn't recorded against it.
-		e.line.Request.Lookup = lookupKind(err)
+		e.line.Request.Lookup, e.line.Request.LookupDetail = lookupKind(err), lookupDetail(err)
 	}
 	switch {
 	case errors.Is(err, errUnreadableResponse), errors.Is(err, errUpgrade), errors.Is(err, errTokenSub):

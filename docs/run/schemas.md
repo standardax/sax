@@ -53,7 +53,7 @@ Record is one run of one case.
 | `help_level` | number | how many hint turns the agent was given |
 | `incomplete`, omitempty | string | why sax couldn't observe the run, if it couldn't |
 | `incomplete_kind`, omitempty | string | IncompleteKind classes Incomplete when the run's fault is its own environment's alone, so the runs after it can go on: "registry" (IncompleteRegistry: a package registry didn't answer the run's pre-flight, and nothing else failed), "provider" (IncompleteProvider: the model provider refused a turn for a rate limit or quota, and nothing else failed), or "" for every other reason (which stops sax-check's later steps). |
-| `unrecognized_secrets`, omitempty | array of object (`results.UnrecognizedSecret`) | UnrecognizedSecrets are the values in a secret slot of a response from the vendor's API that looked random and matched no known secret format: each redacted where it stood, described here without a byte of it. A run with any isn't judged by the AI judge, isn't uploaded, and doesn't pass (UnrecognizedMessage). |
+| `unrecognized_secrets`, omitempty | array of object (`results.UnrecognizedSecret`) | UnrecognizedSecrets are the values in a secret slot of a response from the vendor's API that looked random and matched no known secret format: each redacted where it stood, described here without a byte of it. They are warnings (UnrecognizedSecret.Warning), never a failure: the run is judged, counted and uploaded as any other. |
 | `failures`, omitempty | array of object (`results.Failure`) | Failures are what sax saw fail the run whatever its Check finds (a local MCP server that never started): each is judged a failed, deciding assertion. Since schema version 4. |
 | `stopped`, omitempty | string | Stopped is the limit that stopped the run, if one did: "timeout", "turn limit", "usd limit", "suite budget" or "vendor budget". Incomplete then says how. |
 | `vendor_usd`, omitempty | number | VendorUSD is what the run spent on the product, counted from the case's declared charges by the proxy (Grade's commands included) and Grader.Client: 0 without charges. |
@@ -109,6 +109,7 @@ Request is one HTTP request through the proxy and its response. Bodies are cappe
 | `using`, omitempty | array of string | credentials whose placeholders or substitutes it carried |
 | `unswapped`, omitempty | array of object (`results.Unswapped`) | Unswapped are the placeholders and substitutes of credentials in scope that went out as the agent sent them on a request the proxy swaps on (the agent's, over HTTPS or to this machine and the run's services): placed nowhere it declared (Credential.Placement), or not swappable there. Plain HTTP elsewhere and the simulated person's traffic aren't scanned. |
 | `lookup`, omitempty | string | Lookup is why the proxy couldn't look the request's host up: LookupNoSuchHost or LookupFailed, "" when it didn't try or the lookup worked. The agent is answered the same either way. |
+| `lookup_detail`, omitempty | string | LookupDetail says, for a failed lookup, in sax's words, its class ("timeout", "no such host", "temporary", "refused", "canceled" or "failed"), its tries and how long they took ("timeout, 3 tries, 9.0s"): never the resolver's text. |
 | `replay`, omitempty | string | Replay is how sax fix served it: "hit" (from the cassette), "miss" (fetched live and added to the cassette, or a 504 with -strict-replay), "overlay" (a candidate page) or "shimmed" (a candidate shim replaced the live response). "" outside fix. The judge's bundle never shows it, nor the Live fields. |
 | `live_status`, omitempty | number | LiveStatus, LiveRespHeader and LiveRespBody are the live response a shim replaced, redacted; Status, RespHeader and RespBody are what the agent got. |
 | `live_resp_header`, omitempty | object: string keys to array of string | the live response's headers a shim replaced, redacted |
@@ -348,7 +349,7 @@ Handover is credentials given to the agent from a turn on (Session.Handover).
 
 ### `results.UnrecognizedSecret`
 
-UnrecognizedSecret is a value in a secret slot of a response from the vendor's API that looked random and matched no known secret format: where it was, and its length and classes of character, never the value or any part of it.
+UnrecognizedSecret is a value in a secret slot of a response from the vendor's API that looked random and matched no known secret format, nor a not_secrets entry: where it was, and its length and classes of character, never the value or any part of it. It is a fact the run reports (Warning), not a failure: the value is redacted only at that slot, so an echo of it elsewhere is kept as it is until its shape is registered.
 
 | Field | Type | Description |
 | --- | --- | --- |

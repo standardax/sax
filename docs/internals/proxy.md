@@ -794,7 +794,15 @@ filter refuses, gets the same `502 Bad Gateway` there, so the answer can't tell 
 (the record can: only the filter's is `refused`, and a failed lookup's line says why in `lookup`, `no such host` for a
 name that doesn't exist or has no address, `lookup failed` otherwise, as `upstreamError`'s line does for a name that
 didn't resolve at the dial; sax-check's `nonexistent-host` reads it); a host (or address) the harness uses or a guard names isn't looked up or checked there (its requests are guarded
-or dialed inside the tunnel). The lookup goes to the proxy's own resolver whatever the name: a name the agent chose
+or dialed inside the tunnel). Lookups (`lookup.go`) through the proxy's nameservers wait at most 1.5 seconds a query,
+so a try fails over between them, and a try that timed out or failed for the moment is made again, 3 tries of 3
+seconds within the CONNECT's 10 (a name that doesn't exist is answered at once; a canceled lookup isn't tried again);
+the system's resolver gets one try. A lookup is shared by host: one in flight is waited for, and its answer serves every
+CONNECT and dial for 30 seconds (a failure is never kept, and an answer none of whose addresses connected is dropped),
+so agents starting at once behind one NAT don't spend a UDP flow per CONNECT and per dial; every address dialed
+still passes the dial filter. A failed lookup's line adds `lookup_detail`: its class, tries and time, never the
+resolver's text (`TestConnectLookupRetriesTransientFailures`, `TestLookupsShared`, `TestNameserverFailoverWithinATry`,
+`TestFailedDialForgetsAnswer`). The lookup goes to the proxy's own resolver whatever the name: a name the agent chose
 leaves the proxy as a DNS query, as it would at the dial, which is why every CONNECT is recorded (once the record has failed, `record-error.json` says so and the run is
 incomplete), also a tunnel that
 closes before it carries a request (a `CONNECT` line, status 200; `TestConnectRecorded`). A request made to the proxy itself, not through it (`GET http://proxy:3128/`),

@@ -31,6 +31,7 @@ import (
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/checkconfig"
+	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/internal/srcscan"
 )
@@ -404,6 +405,7 @@ func (l *loader) load() *Config {
 	saxhook.CaseProofs(s, proofs)
 	cfg.Suite, cfg.Steps, cfg.Hooked, cfg.creds, cfg.guards, cfg.Warnings = s, l.steps, l.hooked, l.creds, l.guards, l.warnings
 	cfg.Findings = l.findings
+	cfg.Warnings = append(cfg.Warnings, cfg.unregisteredInSamples(detect.Config{Formats: vc.SecretFormats, NotSecrets: vc.NotSecrets})...)
 	return cfg
 }
 

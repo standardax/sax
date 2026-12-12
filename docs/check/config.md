@@ -71,10 +71,24 @@ register here, each as `[redacted format/<name>]`. A secret slot's value is reda
 secret (`Authorization`, `X-Api-Key`, `client_secret`, `access_token`, `password`; not `max_tokens`, `page_token` or
 `public_key`), and the place your key goes (`credential.placement`, `api.auth`) whatever its name. Slots exist only in
 those structured places: commands, transcripts and files are redacted of real values and known shapes only, so
-register the shape of any key an agent may type there. Agents always get the values as they are. A value that looks
-random in a slot of your API's response and matches no known format makes the run incomplete (or leaves it failed
-when a check fails), names the slot, and
-keeps the run off `-store` and away from the AI judge: register its shape in `secret_formats` and run again.
+register the shape of any key an agent may type there. Agents always get the values as they are.
+
+**Unregistered secret-looking values.** A value that looks random in a secret slot of your API's response and matches
+no known format and no `not_secrets` entry is a warning, not a failure. sax redacts it at that slot only; anywhere else
+it appears (the agent's transcript and commands, files it wrote, binary ones included, a later request) it is stored
+as it is in the run folder, uploaded with `-store`, sent to the AI judge and may be quoted in the report's evidence. The run is judged and counted as any other. `sax run` prints,
+and `report.json` lists under `unregistered_secrets` (with how many runs saw it), one warning per value, never the
+value itself:
+
+```
+field `token` on api.example.test held an unregistered secret-looking value (193 characters: letters, digits): register it in `secret_formats` to have it redacted, or mark it in `not_secrets` if it isn't a secret
+```
+
+Register its shape in `secret_formats` and sax redacts it everywhere (a format scoped with `in` or `host` clears the
+warning but redacts only within its scope, so prefer an unscoped format when the shape has a fixed prefix); if it isn't a secret, add a `not_secrets` entry
+(its slot, or a pattern) and sax leaves it alone. Either clears the warning. A config suite's `validate` reads its
+recorded samples' responses the same way and prints the same warning before any run. `samples import` refuses a
+record that lists one: register or mark it, then record again.
 
 - `secret_formats`: your secrets' shapes the built-ins don't know. `name` is lower-case letters, digits, `_` and
   `-`. `pattern` holds only letters, digits and `_-+=~`, starts with a fixed prefix of 3 or more characters, and

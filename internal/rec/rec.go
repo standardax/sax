@@ -117,8 +117,8 @@ type Record struct {
 	// other reason (which stops sax-check's later steps).
 	IncompleteKind string `json:"incomplete_kind,omitempty"`
 	// UnrecognizedSecrets are the values in a secret slot of a response from the vendor's API that looked random and
-	// matched no known secret format: each redacted where it stood, described here without a byte of it. A run with
-	// any isn't judged by the AI judge, isn't uploaded, and doesn't pass (UnrecognizedMessage).
+	// matched no known secret format: each redacted where it stood, described here without a byte of it. They are
+	// warnings (UnrecognizedSecret.Warning), never a failure: the run is judged, counted and uploaded as any other.
 	UnrecognizedSecrets []UnrecognizedSecret `json:"unrecognized_secrets,omitempty"`
 	// Failures are what sax saw fail the run whatever its Check finds (a local MCP server that
 	// never started): each is judged a failed, deciding assertion. Since schema version 4.
@@ -370,6 +370,10 @@ type Request struct {
 	// Lookup is why the proxy couldn't look the request's host up: LookupNoSuchHost or LookupFailed,
 	// "" when it didn't try or the lookup worked. The agent is answered the same either way.
 	Lookup string `json:"lookup,omitempty"`
+	// LookupDetail says, for a failed lookup, in sax's words, its class ("timeout", "no such host",
+	// "temporary", "refused", "canceled" or "failed"), its tries and how long they took
+	// ("timeout, 3 tries, 9.0s"): never the resolver's text.
+	LookupDetail string `json:"lookup_detail,omitempty"`
 
 	// Replay is how sax fix served it: "hit" (from the cassette), "miss" (fetched live and added
 	// to the cassette, or a 504 with -strict-replay), "overlay" (a candidate page) or "shimmed"

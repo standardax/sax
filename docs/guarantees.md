@@ -20,7 +20,8 @@ request-priced call that would pass it; a response-priced charge stops only the 
 On Docker, a client that ignores the proxy settings reaches the run's own sidecars (a database, a mail server)
 directly, unrecorded ([The sandbox](#the-sandbox)). Run folders hold the agent's transcript, files and requests,
 redacted where sax can read them: binary and very large files, the browser's screenshot, encodings `redact` doesn't
-know and secrets of unknown shapes can keep real values
+know and secrets of unknown shapes (an unregistered value the vendor's API sends is kept, and judged, as it is
+everywhere but its slot) can keep real values
 ([Recording: what a run keeps never contains](#recording-what-a-run-keeps-never-contains)). Treat them as sensitive.
 
 ## Threat model
@@ -47,7 +48,7 @@ did. The promises in this document are made against four adversaries, in the ord
 | Promises | Mistakes | Prompt injection | Gaming the grader | Informed attacker |
 |---|---|---|---|---|
 | [Credential isolation](#credential-isolation-what-the-agent-never-sees) | yes | yes | yes | yes for the environment and files; best effort for swaps (withholding a key on a path a server could read out of its scope is a parser-differential defense), for a value a server echoes in a form the shield doesn't know, and for one served a slice at a time off the credential's hosts |
-| [Recording: what a run keeps never contains](#recording-what-a-run-keeps-never-contains) | yes | yes | yes | best effort: encodings `redact` doesn't know, and a secret of an unknown shape outside every secret slot, stay |
+| [Recording: what a run keeps never contains](#recording-what-a-run-keeps-never-contains) | yes | yes | yes | best effort: encodings `redact` doesn't know, and a secret of an unknown shape outside every secret slot (an unregistered value the vendor's API sent, echoed elsewhere, included: a warning, not a failure), stay |
 | [Recording: what a run keeps](#recording-what-a-run-keeps), grading's snapshot | yes | yes | yes, but for grading commands that run code the agent wrote | as for gaming the grader |
 | [MCP OAuth](#mcp-oauth-mcp-auth) | yes | yes | yes | yes |
 | [The sandbox](#the-sandbox) and [Modal](#on-modal) | yes | yes | yes | yes, with Modal's accepted residual risks |
@@ -456,16 +457,28 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   the server's WebSocket messages) from a host the world names (a credential's scope or token URL, a keyless
   credential's, a charge's, a remote MCP server's; never a guard's, never the harness's), a slot's value that looks
   random (16 bytes or more, a letter and a digit or 24 bytes, 3 bits of entropy a byte, no masking run) and matches
-  no known format is redacted as `[redacted unrecognized/<name>]` and listed in `record.json`'s
-  `unrecognized_secrets` by its place, length and character classes, never a byte of it. The run is incomplete
-  ("unrecognized secret format in the response field api_key from api.vendor.test (40 characters: letters, digits):
-  register it in vendor.json's secret_formats"), or keeps its earlier reason or its failure (a deciding check
-  that definitively failed) with that note, the same at save for a finding read late, so a finding never turns a failure into "couldn't be judged" and never makes a pass; its AI judge isn't called
-  (live or with `judge -run-dir`, which then needs no judge key), and `-store` uploads none of its files nor a
-  re-judged verdict (`TestLoudFindingNamesItsSlot`, `TestLoudBoundary`, `TestLoudWebSocketFrames`, `TestAPIHost`,
-  `TestUnrecognizedSecretsReachTheRecord`, `TestUnrecognizedSecretsVerdict`, `TestPutRunWithheld`). Requests, the
-  harness's traffic, other hosts, registered formats' matches, placeholders and values under the randomness test
-  stay quiet: redacted as slots, never reported.
+  no known format and no not_secrets entry is redacted at that slot as `[redacted unrecognized/<name>]` and listed in
+  `record.json`'s `unrecognized_secrets` by its place, length and character classes, never a byte of it
+  (`TestLoudFindingNamesItsSlot`, `TestLoudBoundary`, `TestLoudWebSocketFrames`, `TestAPIHost`,
+  `TestUnrecognizedSecretsReachTheRecord`). It is a fact, not a failure: the run is judged (the AI judge included),
+  counted, saved and uploaded with `-store` as any other, and its verdict is its checks'
+  (`TestUnregisteredSecretsAreJudged`, `TestPutRunUploads`). **sax redacts such a value only at that slot.** Anywhere
+  else it appears (the agent's transcript and commands, files it wrote, a later request outside a slot) it is stored
+  as it is in the run folder (a binary file the agent wrote holding it included), uploaded with `-store`, sent to the
+  AI judge (and a persona's or classifier's model), and may be quoted in sax-check's report as any run's evidence is. Each such value is a warning: `sax run` and `sax judge` print one line per value ("field `token` on
+  api.vendor.test held an unregistered secret-looking value (40 characters: letters, digits): register it in
+  `secret_formats` to have it redacted, or mark it in `not_secrets` if it isn't a secret") (`TestWarnUnregistered`,
+  `TestUnregisteredWarning`), sax-check's `report.json` lists them in `unregistered_secrets` with the runs that saw
+  each and prints them as warnings (`TestReportListsUnregisteredSecrets`), and a config suite's `validate` reads its
+  recorded samples' responses from the API the same way and warns before any run, without failing
+  (`TestUnregisteredSecretInSamplesWarns`). Registering the shape in `secret_formats` clears the warning and redacts the
+  value wherever it appears, or, for a format scoped with `in` or `host`, only within that scope (an echo elsewhere
+  stays); a `not_secrets` entry that spares it leaves it as it is and clears the warning;
+  configured real values, built-in formats, registered formats and the keys sax itself handles (placeholders, issued
+  substitutes, passed tokens) are redacted as always and are never such a value
+  (`TestUnregisteredSecretClearedByRegistering`). `samples import` still refuses a record that lists one, since a
+  sample is committed beside vendor.json. Requests, the harness's traffic, other hosts, registered formats' matches,
+  placeholders and values under the randomness test stay quiet: redacted as slots, never reported.
 - The record stays true to what the agent did, whatever it sends as a secret: nothing the agent sends or gets is
   learned, so what redaction can hide from a check is a configured value, a substituted token, a string of a known
   shape (a built-in or registered format), a URI's password or a secret slot's value, and a command, path, host,
@@ -521,13 +534,9 @@ path-scoped (`in: ["path"]`) format applies only in structured places, so a webh
 in a command stays (`TestScopedFormatsInURLsAndFreeText` pins it); a body that isn't one JSON document (JSON Lines, JSON with
 text after it, or one cut at `max_body` before it was read) has no slots; a secret of an unknown shape the vendor's
 API sends inside a JSON string (a remote MCP tool result's text), in a non-JSON body, under a name that isn't a slot,
-or from a host the world doesn't name (an `accountless` task's API with no credential) makes no run incomplete; on an
-incomplete run of that kind the run folder on disk may hold an echo of the secret where no slot covers it, a later
-turn's persona (`Session.PersonaReply`), a pick run's classifier, a mid-run judgment (Drive's) made while the response
-that carries it is still open or unread, or a judged assertion graded before a grading command's response is read,
-may send such an echo to the judge's model (the classifier's, for a pick run), a forged `record.json` controls
-the message's text, and an agent that gets the vendor's API to echo a random value in a slot turns a failing AI-judged
-check into an incomplete run (never a pass); a number in a body's JSON
+or from a host the world doesn't name (an `accountless` task's API with no credential) gets no warning; an
+unregistered value that does get one is still kept, uploaded and judged as it is wherever an echo of it appears
+outside its slot (above), and a forged `record.json` controls the warning's text; a number in a body's JSON
 stays (a tool call's is redacted as a string); a remote server's tool call in `record.json` is read for slots
 again without its host, so a field a host-scoped not_secrets entry spared there is redacted, as is another host's
 match of a host-only format; a host-only format's match in another host's traffic stays, even inside a URL naming
@@ -1778,15 +1787,13 @@ envelope ([sax-check](check/README.md)):
   after it (`TestUnreadableSpendStops`, `TestUnpricedSpendStops`, `TestAbnormalStepStops`); a run an earlier
   invocation left in the folder isn't this step's (`TestEarlierStartedRunIsntACrash`). A step's own refusal (exit 2,
   no run started) is sax-check's exit 2, never 3 (`TestStepExitCodes`). A step whose only unmade runs were undecided
-  (each observed whole and saved, its spend priced, only its verdict incomplete: a secret of an unknown format, no
-  deciding check) exits 4, which sax-check asks of its steps alone (`run` exits 1 for them otherwise); its warning and
+  (each observed whole and saved, its spend priced, only its verdict incomplete: no deciding
+  check) exits 4, which sax-check asks of its steps alone (`run` exits 1 for them otherwise); its warning and
   sax-check's exit 1 report them, and the steps after it run. A run with a record-level incomplete (the sandbox, the
   world's setup, the proxy's record, the spend, an interruption), an error, an unpriced model, a cap's stop or a
   selection that couldn't be written still fails the step with exit 1, and an undecided step whose spend can't be read
   still stops the rest (`TestUndecidedRunsAreTheirOwnFailure`, `TestExitCodeUndecided`, `TestUndecidedStepContinues`,
-  `TestUndecidedStepWithUnreadableSpendStops`). Each run keeps its own redaction and withholding: a run whose
-  vendor sent a secret of an unknown format is still redacted, left unjudged and kept from upload, and the next step
-  reads nothing from it. One record-level incomplete is treated as an undecided run is: a package registry that didn't
+  `TestUndecidedStepWithUnreadableSpendStops`). Each run keeps its own redaction. One record-level incomplete is treated as an undecided run is: a package registry that didn't
   answer the run's pre-flight, marked `incomplete_kind: "registry"` only when the registry itself failed (an HTTP
   error through the proxy, or curl's 18, 28, 52 or 56), every check's failure was so, the proxy's record shows a
   request to each failed check's host that no guard blocked and sax didn't refuse, the run wasn't interrupted and
