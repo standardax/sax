@@ -113,9 +113,11 @@ func (p *Proxy) dialStrict(ctx context.Context, network, addr string) (net.Conn,
 	return p.dialChecked(ctx, network, addr, func(_ string, ip netip.Addr) error { return p.dialAllowedStrict(ip) })
 }
 
-// dialChecked dials addr, every address it tries passing allowed first.
+// dialChecked dials addr, every address it tries passing allowed first. A name is looked up once
+// for every CONNECT and dial to it (Proxy.lookup), and its addresses dialed in turn, IPv4 first,
+// each within its share of the dial's 30 seconds (at least 5).
 func (p *Proxy) dialChecked(ctx context.Context, network, addr string, allowed func(host string, ip netip.Addr) error) (net.Conn, error) {
-	host, _, err := net.SplitHostPort(addr)
+	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +137,49 @@ func (p *Proxy) dialChecked(ctx context.Context, network, addr string, allowed f
 			return nil
 		},
 	}
-	return d.DialContext(ctx, network, addr)
+	if _, err := netip.ParseAddr(host); err == nil {
+		return d.DialContext(ctx, network, addr)
+	}
+	addrs, err := p.lookup(ctx, host)
+	if err != nil {
+		return nil, &net.OpError{Op: "dial", Net: network, Err: err}
+	}
+	ips := dialOrder(addrs)
+	if len(ips) == 0 {
+		return nil, &net.OpError{Op: "dial", Net: network, Err: &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}}
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	var first error
+	for i, ip := range ips {
+		d.Timeout = max(time.Until(deadline)/time.Duration(len(ips)-i), 5*time.Second)
+		c, err := d.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		if err == nil {
+			return c, nil
+		}
+		if first == nil {
+			first = err
+		}
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return nil, first
+}
+
+// dialOrder are a lookup's addresses to dial, IPv4 first, each in the order the lookup gave it.
+func dialOrder(addrs []string) []netip.Addr {
+	var v4, v6 []netip.Addr
+	for _, a := range addrs {
+		ip, err := netip.ParseAddr(a)
+		switch {
+		case err != nil:
+		case ip.Unmap().Is4():
+			v4 = append(v4, ip)
+		default:
+			v6 = append(v6, ip)
+		}
+	}
+	return append(v4, v6...)
 }
 
 // nameserverResolver asks only addrs ("ip:port", Config.Nameservers as hostnet.Resolver reads

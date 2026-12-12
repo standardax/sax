@@ -88,6 +88,7 @@ type Proxy struct {
 	own      map[netip.Addr]bool
 	allowIP  func(netip.Addr) bool
 	resolver *net.Resolver // the upstream dialer's; nil: the system's (tests set one)
+	lookups  lookups       // the resolver's lookups, shared by host (lookup.go)
 	// ipSources are the local MCP servers', the browser's and the person's sidecars' addresses
 	// (sourceByAddr), never dialed (dialAllowed).
 	ipSources map[netip.Addr]string
@@ -938,7 +939,7 @@ func (p *Proxy) upstreamError(w http.ResponseWriter, r *http.Request, e *entry, 
 	if e.line.Request.Refused == "" && e.preview == nil && errors.As(err, &dnsErr) {
 		// The record says why the name didn't resolve; the agent's answer doesn't (upstreamMessage).
 		// A preview's host isn't the request's, so its lookup isn't recorded against it.
-		e.line.Request.Lookup = lookupKind(err)
+		e.line.Request.Lookup, e.line.Request.LookupDetail = lookupKind(err), lookupDetail(err)
 	}
 	switch {
 	case errors.Is(err, errUnreadableResponse), errors.Is(err, errUpgrade), errors.Is(err, errTokenSub):
