@@ -32,7 +32,8 @@ runnable example with every section: [`examples/check/vendor.json`](../../exampl
   `slot` or `unrecognized`, the kinds of sax's own markers.
 - `env`: the variable the agent reads the key from.
 - `example`: a made-up key of the real shape. The placeholder keeps its type prefix (and a leading scheme word and
-  space, `JWT `) and length, so an SDK that checks a key's format accepts it. `key_prefix` alone (`"sk_test_"`) is enough for the prefix. With neither,
+  space, `JWT `) and length, so an SDK that checks a key's format accepts it. `key_prefix` alone (`"sk_test_"`) is enough for the prefix, and is kept as written whatever its case (`"EZTK"`); a keyed
+  run's placeholder keeps the real key's length unless `example` is given. With neither,
   env-precheck warns: an SDK may complain about the placeholder rather than call your API.
 - `secret`: a reference to the real key (a variable name, `op://…`, `gcpsm://…`), read only with `-keyed`. sax-check links the 1Password and Google Cloud integrations, so both reference kinds work as they are.
 - `live`: calls with the real key spend money or touch real data. `-keyed` then needs `-allow-live`, the person's own permission to use a live key: a coding agent never adds it on its own initiative.
@@ -163,7 +164,8 @@ shape the agent creates or reads aren't recognized wherever they turn up.
   when a guard would refuse sax's own `tools/list`: one blocking the `mcp` URL whole (`*` or `POST`), or `mcp_methods`
   listing `initialize`, `notifications/initialized` or `tools/list`.
 - `limits.usd` caps each run (default 1.5), and the estimate never counts a run above it; `limits.turns` (default 2) and
-  `limits.timeout_minutes` (default 12) cap each run's turns and time. When the agent's first reply ends by asking,
+  `limits.timeout_minutes` (default 12) cap each run's turns and time. `limits.parallel` lowers `-parallel` (never raises
+  it) for an API that rate-limits one key tightly. When the agent's first reply ends by asking,
   sax-check sends a go-ahead turn; with `limits.turns: 1` it doesn't, and the run is judged on its one turn.
 
 ### Expected API statuses

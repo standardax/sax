@@ -24,6 +24,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -321,6 +322,11 @@ type run struct {
 	// and otherFault is set once markIncomplete is given a reason other than the run's first: save
 	// marks the run rec.IncompleteRegistry only when that failure is its only one.
 	registryFault string
+	// providerFault is the Incomplete a turn the model provider refused for a rate limit or quota
+	// gave the run (common.ProviderLimited), when the run had no reason before it: incompleteKind
+	// marks the run rec.IncompleteProvider only when that failure is its only one.
+	providerFault string
+	providerTurn  rec.Turn // the turn whose failure providerFault is, for providerSeen's window
 	otherFault    bool
 	// vendorRead is the proxy's count of the vendor spend as vendorSpend read it (nil: not read).
 	vendorRead *proxy.Spend
@@ -486,14 +492,47 @@ func (r *run) markIncomplete(why string) {
 // incompleteKind is the record's IncompleteKind: rec.IncompleteRegistry for a run whose one fault
 // was a package registry that didn't answer its pre-flight (the agent never started, no limit
 // stopped it, nothing else failed after, the run wasn't interrupted and has no error of its own,
-// and the proxy's record shows each failed check reached the registry: preflightSeen), else "".
+// and the proxy's record shows each failed check reached the registry: preflightSeen);
+// rec.IncompleteProvider for a run whose one fault was a turn the model provider refused for a
+// rate limit or quota (providerFault: no limit stopped it, nothing else failed before or after,
+// the run wasn't interrupted, has no error of its own, and its proxy's record shows the provider
+// refusing the harness: providerSeen); else "".
 func (r *run) incompleteKind() string {
-	if r.registryFault != "" && r.rec.Incomplete == r.registryFault && !r.otherFault && r.rec.Stopped == "" &&
-		r.sess == nil && len(r.rec.Turns) == 0 && (r.ctx == nil || r.ctx.Err() == nil) && r.runError() == nil &&
-		r.proxyReadOK && preflightSeen(r.rec.Preflight, r.rec.Requests) {
+	if r.otherFault || r.rec.Stopped != "" || (r.ctx != nil && r.ctx.Err() != nil) || r.runError() != nil {
+		return ""
+	}
+	switch {
+	case r.registryFault != "" && r.rec.Incomplete == r.registryFault && r.sess == nil && len(r.rec.Turns) == 0 &&
+		r.proxyReadOK && preflightSeen(r.rec.Preflight, r.rec.Requests):
 		return rec.IncompleteRegistry
+	case r.providerFault != "" && r.rec.Incomplete == r.providerFault && r.proxyReadOK && providerSeen(r.rec.Requests, r.providerTurn):
+		return rec.IncompleteProvider
 	}
 	return ""
+}
+
+// providerSeen reports whether the proxy's record shows the model provider refusing the harness's
+// model requests (those carrying the harness's key) for a rate limit or its capacity during turn
+// t, as the last thing it answered them then: the last such request from just before the turn started to just after it
+// ended was answered 429 (or Anthropic's 529), sent on, not refused or blocked by sax. That's the
+// evidence the turn failed for the provider's limit, not for another reason while some other
+// request got a 429, and that the failed turn's words are the provider's, not text the model wrote
+// (a harness can put the agent's reply in a failed turn's detail).
+func providerSeen(reqs []rec.Request, t rec.Turn) bool {
+	const before, after = 2 * time.Second, 5 * time.Second
+	var last *rec.Request
+	for i := range reqs {
+		q := &reqs[i]
+		// The model API's requests only: those that carried the harness's key (not its telemetry, nor
+		// anything else sent to its hosts).
+		if !q.Harness || !slices.Contains(q.Using, proxy.HarnessCredential) || q.At < t.Start-before || q.At > t.End+after {
+			continue
+		}
+		if last == nil || q.At >= last.At {
+			last = q
+		}
+	}
+	return last != nil && last.Blocked == "" && last.Refused == "" && (last.Status == 429 || last.Status == 529)
 }
 
 // NotSavedReason is the Incomplete of a verdict returned when the run's files couldn't be saved.
@@ -578,8 +617,8 @@ func (r *run) loadCredentials() error {
 		return err
 	}
 	for _, c := range r.spec.Credentials {
-		if c.Flow == FlowMCPOAuth && len(c.RequirePrefix) > 0 {
-			return fmt.Errorf("credential %s: RequirePrefix doesn't apply to an MCP OAuth token", c.Name)
+		if c.Flow == FlowMCPOAuth && (len(c.RequirePrefix) > 0 || len(c.PlaceholderPrefix) > 0) {
+			return fmt.Errorf("credential %s: RequirePrefix and PlaceholderPrefix don't apply to an MCP OAuth token", c.Name)
 		}
 		for _, part := range sortedKeys(c.RequirePrefix) {
 			if _, ok := c.Secrets[part]; !ok || c.RequirePrefix[part] == "" {
@@ -618,7 +657,7 @@ func (r *run) loadCredentials() error {
 				continue // the bundle: loadMCPOAuth reads it
 			}
 			cr.real[part] = v
-			cr.ph[part] = standin.For(c.PlaceholderLike[part], v)
+			cr.ph[part] = placeholderFor(c, part, v)
 		}
 		if c.Flow == FlowMCPOAuth {
 			if err := r.loadMCPOAuth(cr, vals[c.Secrets[MCPOAuthPart]]); err != nil {

@@ -11,9 +11,10 @@
 // after it still run); 3 refused because the estimate is over -max-usd (pass -yes or raise it), or
 // a step refused or stopped short for cost (what was left of -max-usd ran out); 1 anything else:
 // env-precheck failed, a step failed or was interrupted (no later step runs then: what it spent may
-// not all be saved), a step's runs ended incomplete with only their verdict undecided or for a
-// package registry that didn't answer their pre-flight (each saved, its spend known: the steps after
-// it still run, unless registryDownMin runs in a row failed the pre-flight), every run of a step
+// not all be saved), a step's runs ended incomplete with only their verdict undecided, for a
+// package registry that didn't answer their pre-flight, or for a model provider that refused a
+// turn for a rate limit or quota (each saved, its spend known: the steps after it still run, unless
+// registryDownMin runs in a row failed the pre-flight), every run of a step
 // ended incomplete, the probe couldn't reach the network, or its deadline left a hard check Not
 // tested.
 // When several apply, 1 wins over 2, and 2 over 3.
@@ -677,6 +678,9 @@ func runGate(ctx context.Context, c *Config, o options, mode string, harnesses [
 // agentRuns runs the gate, the estimate, then each mode's runs and the pick study, as child
 // processes through sax.Main.
 func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builder, stderr io.Writer) int {
+	if c.Limits != nil && c.Limits.Parallel > 0 {
+		o.parallel = min(max(o.parallel, 1), c.Limits.Parallel) // limits.parallel lowers -parallel, never raises it
+	}
 	harnesses := splitHarnesses(o.harness)
 	modes, pick := planSteps(c, o, mode)
 	gate, buildDir := runGate(ctx, c, o, mode, harnesses, pick)
@@ -805,7 +809,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		}
 	}
 	for _, m := range modes {
-		for _, h := range harnesses {
+		for _, h := range cheapestFirst(c, o, m, harnesses, prior) {
 			child(m, m+" "+h, runStepArgs(o, m, h)...)
 		}
 	}
@@ -880,7 +884,7 @@ func (s *registryStreak) stopMsg(label string) string {
 }
 
 // exitedUndecided reports whether a step exited cli.ExitUndecided: its only unmade runs were
-// undecided or registry faults, each saved with its spend known.
+// undecided, registry faults or providers' limits, each saved with its spend known.
 func exitedUndecided(err error) bool {
 	var ee *exec.ExitError
 	return errors.As(err, &ee) && ee.ExitCode() == cli.ExitUndecided
@@ -893,6 +897,22 @@ type stepOutcome struct {
 	badConfig bool   // refused its arguments or configuration before running (exit 2)
 	failed    bool   // failed or ended abnormally (exit 1)
 	stop      bool   // no later step may run: what this one spent may not all be saved
+}
+
+// cheapestFirst are mode m's harnesses in the order their steps run: by their estimate for the
+// mode, cheapest first, ties in the order given. Every step may spend what's left of -max-usd, so
+// a harness whose runs cost many times the others' (agy's) runs after them and can't leave them
+// nothing.
+func cheapestFirst(c *Config, o options, m string, harnesses []string, prior []results.Run) []string {
+	est := map[string]float64{}
+	for _, h := range harnesses {
+		oh := o
+		oh.harness = h
+		est[h] = estimateOf(c, oh, []string{m}, false, prior).Total()
+	}
+	out := slices.Clone(harnesses)
+	slices.SortStableFunc(out, func(a, b string) int { return cmp.Compare(est[a], est[b]) })
+	return out
 }
 
 // stepExit reads a step's exit (its context not ended: the next step reports an interruption).
@@ -921,7 +941,7 @@ func stepExit(err error, label string, left float64, said bool) stepOutcome {
 		if said {
 			return stepOutcome{failed: true}
 		}
-		return stepOutcome{msg: fmt.Sprintf("%s: some runs ended incomplete, each saved with its spend known (no deciding check, or a package registry that didn't answer the run's pre-flight: see above); the steps after it still run", label), failed: true}
+		return stepOutcome{msg: fmt.Sprintf("%s: some runs ended incomplete, each saved with its spend known (no deciding check, a package registry that didn't answer the run's pre-flight, or a model provider's rate limit or quota: see above); the steps after it still run", label), failed: true}
 	case errors.As(err, &ee) && ee.ExitCode() == 1:
 		// Failed runs are results (exit 0): exit 1 is a run that couldn't be made or saved, a cap
 		// closed by a spend that isn't known, or a file that couldn't be written.

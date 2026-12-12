@@ -1794,16 +1794,17 @@ var fieldClass = map[string]func(c *Case){
 	"Limits.CaseVendorUSD":  nil,
 	"Limits.GradeVendorUSD": nil,
 
-	"Credential.Name":            nil,
-	"Credential.Secrets":         func(c *Case) { c.World.Credentials[0].Secrets = map[string]string{"key": "awssm://prod/key"} }, // names, op:// and gcpsm:// are supported
-	"Credential.AgentEnv":        nil,
-	"Credential.Scope":           nil,
-	"Credential.Flow":            func(c *Case) { c.World.Credentials[0].Flow = DeviceCode{} }, // StaticKey, ClientCredentials, Signing; AuthCode and DeviceCode against the fake OAuth server
-	"Credential.AgentTemplate":   nil,
-	"Credential.PlaceholderLike": nil,
-	"Credential.Placement":       nil,
-	"Credential.Live":            nil, // refused unless run -allow-live: TestLiveCredentialsNeedLive
-	"Credential.RequirePrefix":   nil, // checked where the value is read: internal/runner's TestRequirePrefix
+	"Credential.Name":              nil,
+	"Credential.Secrets":           func(c *Case) { c.World.Credentials[0].Secrets = map[string]string{"key": "awssm://prod/key"} }, // names, op:// and gcpsm:// are supported
+	"Credential.AgentEnv":          nil,
+	"Credential.Scope":             nil,
+	"Credential.Flow":              func(c *Case) { c.World.Credentials[0].Flow = DeviceCode{} }, // StaticKey, ClientCredentials, Signing; AuthCode and DeviceCode against the fake OAuth server
+	"Credential.AgentTemplate":     nil,
+	"Credential.PlaceholderLike":   nil,
+	"Credential.PlaceholderPrefix": nil, // kept by placeholders: internal/runner's TestPlaceholderKeepsDeclaredPrefix
+	"Credential.Placement":         nil,
+	"Credential.Live":              nil, // refused unless run -allow-live: TestLiveCredentialsNeedLive
+	"Credential.RequirePrefix":     nil, // checked where the value is read: internal/runner's TestRequirePrefix
 
 	"Case.ID":        nil,
 	"Case.Summary":   nil,

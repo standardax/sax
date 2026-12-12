@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -101,3 +102,20 @@ func UsageDelta[U any](total, prev U, less func(U, U) bool, minus func(U, U) U) 
 func SortByAt[T any](s []T, at func(T) time.Duration) {
 	sort.SliceStable(s, func(i, j int) bool { return at(s[i]) < at(s[j]) })
 }
+
+// ProviderLimited reports whether err is a failed turn (*TurnError) whose harness said the model
+// provider refused it for a rate limit, a quota or its own capacity (providerLimitRE). Only a
+// failed turn's own detail counts: an error that isn't one (a command that couldn't run) never
+// does, whatever its text.
+func ProviderLimited(err error) bool {
+	var te *TurnError
+	return errors.As(err, &te) && providerLimitRE.MatchString(te.Detail)
+}
+
+// providerLimitRE is how the model providers word a rate limit, a quota or their capacity in a
+// harness's failed turn: Gemini's RESOURCE_EXHAUSTED, Anthropic's rate_limit_error and
+// overloaded_error, OpenAI's rate limit, insufficient_quota and usage limit, and an HTTP
+// 429 named as a status ("Error 429", "status 429", "429 Too Many Requests").
+var providerLimitRE = regexp.MustCompile(`(?i)resource[_ ]exhausted|\brate[_ -]?limit|overloaded_error|too many requests|` +
+	`insufficient_quota|\busage[_ ]limit|exceeded your current quota|quota exceeded|` +
+	`\b(error|status|status_code|code|http(/[0-9.]+)?)["':= ]*429\b`)

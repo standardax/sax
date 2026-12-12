@@ -24,13 +24,15 @@ import (
 const exitCostRefused = 3
 
 // UndecidedExitEnv, set to "4" in a command's environment, makes run exit 4 in place of 1 when
-// the only runs not made were undecided or registry faults (measure.Undecided, measure.Continuable:
-// each saved, every spend known; its verdict alone incomplete, or a package registry alone failed
-// its pre-flight). sax-check sets it for its steps, so such a step doesn't stop the steps after it.
+// the only runs not made were undecided, registry faults or model providers' limits
+// (measure.Undecided, measure.Continuable: each saved, every spend known; its verdict alone
+// incomplete, a package registry alone failed its pre-flight, or a model provider alone refused a
+// turn for a rate limit or quota). sax-check sets it for its steps, so such a step doesn't stop the steps after it.
 // Unset, run's exit codes are Main's.
 const UndecidedExitEnv = "SAX_UNDECIDED_EXIT"
 
-// ExitUndecided is run's exit for undecided runs and registry faults under UndecidedExitEnv.
+// ExitUndecided is run's exit for undecided runs, registry faults and providers' limits under
+// UndecidedExitEnv.
 const ExitUndecided = 4
 
 // undecidedCode is the exit for undecided runs: 4 when UndecidedExitEnv asks for it, else 1.
@@ -108,7 +110,7 @@ func askTerminal(question string) bool {
 // ExitCode is a command's exit code for err (Main's contract): 0 after -estimate-only, 3 when it
 // was refused for its cost or a spend cap alone stopped its runs short (measure.CapStopped), 2 for a refusal before anything ran (measure.Refused, runner.Refusal),
 // 1 when runs couldn't be made, saved or finished once started (measure.RunFailed; 4 in place of
-// 1 for undecided runs and registry faults alone under UndecidedExitEnv), else 2 (a usage error).
+// 1 for undecided runs, registry faults and providers' limits alone under UndecidedExitEnv), else 2 (a usage error).
 func ExitCode(err error) int {
 	if errors.Is(err, measure.ErrEstimateOnly) {
 		return 0

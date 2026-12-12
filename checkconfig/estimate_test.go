@@ -8,6 +8,8 @@ import (
 
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/price"
+	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/results"
 )
 
 // est is c's estimate with no classifier priced, as the estimate tests below make it.
@@ -131,5 +133,61 @@ func TestEstimateLines(t *testing.T) {
 	c.Pick = nil
 	if e := c.Estimate(EstimateInput{Harnesses: []string{"claude-code"}, Runs: 1, Modes: []string{ModeKeyless}, Pick: true}); e.PickRuns != 0 || len(e.Lines) != 1 {
 		t.Errorf("no pick study: %+v", e)
+	}
+}
+
+// An agy task run is estimated at the larger profile its measured runs need (several times the
+// tokens of Claude Code's and Codex's on the same tasks), never above its cap: its line says so,
+// so one harness's share of a run's spend shows before the run.
+func TestTaskEstimateByHarness(t *testing.T) {
+	c, err := Decode(example(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Pick = nil
+	e := est(c, []string{"claude-code", "codex", "agy"}, 1, []string{ModeKeyless}, false, History{}, nil)
+	byHarness := map[string]float64{}
+	for _, l := range e.Lines {
+		byHarness[l.Harness] = l.USD / float64(max(l.TaskRuns, 1))
+	}
+	if cc, agy := byHarness["claude-code"], byHarness["agy"]; agy < 5*cc || agy > c.RunLimits().USD {
+		t.Errorf("a task run: agy $%.3f, claude-code $%.3f: want agy at least 5 times, at most limits.usd", agy, cc)
+	}
+	if cc, cx := byHarness["claude-code"], byHarness["codex"]; math.Abs(cc-cx) > 0.05 {
+		t.Errorf("claude-code $%.3f, codex $%.3f: unchanged", cc, cx)
+	}
+	// The cap still bounds it.
+	c.Limits = &LimitsConf{USD: 0.5}
+	if e := est(c, []string{"agy"}, 1, []string{ModeKeyless}, false, History{}, nil); e.Tasks != 0.5 {
+		t.Errorf("over the cap: $%.4f", e.Tasks)
+	}
+}
+
+// limits.parallel is read, and a negative one refused.
+func TestLimitsParallel(t *testing.T) {
+	c, err := Decode([]byte(strings.Replace(string(example(t)), `"limits": {`, `"limits": {"parallel": 2, `, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Limits == nil || c.Limits.Parallel != 2 || c.Validate() != nil {
+		t.Fatalf("limits %+v, %v", c.Limits, c.Validate())
+	}
+	c.Limits.Parallel = -1
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "parallel") {
+		t.Errorf("negative: %v", err)
+	}
+}
+
+// A run cut short by a registry or its model provider isn't history: its spend isn't a typical run's.
+func TestHistorySkipsCutShortRuns(t *testing.T) {
+	run := func(kind string) results.Run {
+		return results.Run{Dir: "rd/keyless/c/agy/0", Record: &rec.Record{Harness: rec.Harness{Name: "agy", Model: "gemini-4-neon-medium"},
+			AgentUSD: 0.01, Incomplete: "x", IncompleteKind: kind}}
+	}
+	if h := HistoryOf([]results.Run{run(rec.IncompleteProvider)}); len(h.task) != 0 {
+		t.Errorf("a provider-limited run counted: %v", h.task)
+	}
+	if h := HistoryOf([]results.Run{run("")}); len(h.task[ModeKeyless+"|agy"]) != 1 {
+		t.Errorf("a plain run not counted: %v", h.task)
 	}
 }

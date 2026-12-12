@@ -481,7 +481,7 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 	labels := s.Labels()
 	ok := true
 	failed := false // something other than a spend cap left the selection short (exit 1, not 3)
-	undecided := 0  // runs saved, spend known, undecided or a registry's fault alone (Continuable)
+	undecided := 0  // runs saved, spend known, undecided or a registry's or a provider's fault alone (Continuable)
 	cases := s.metas(selected)
 	skipped := s.metas(skippedAt)
 	printSkipped(w, skipped)

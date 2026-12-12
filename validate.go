@@ -380,6 +380,9 @@ func requirePrefixFindings(id string, cr Credential) []string {
 			out = append(out, fmt.Sprintf("%s: credential %s: RequirePrefix for part %s is empty, so it checks nothing", id, cr.Name, part))
 		}
 	}
+	if _, ok := cr.Flow.(MCPOAuth); ok && len(cr.PlaceholderPrefix) > 0 {
+		out = append(out, fmt.Sprintf("%s: credential %s: PlaceholderPrefix doesn't apply to an MCP OAuth token", id, cr.Name))
+	}
 	if _, ok := cr.Flow.(MCPOAuth); ok && len(cr.RequirePrefix) > 0 {
 		out = append(out, fmt.Sprintf("%s: credential %s: RequirePrefix doesn't apply to an MCP OAuth token", id, cr.Name))
 	}

@@ -112,8 +112,9 @@ type Record struct {
 	Incomplete string `json:"incomplete,omitempty"` // why sax couldn't observe the run, if it couldn't
 	// IncompleteKind classes Incomplete when the run's fault is its own environment's alone, so the
 	// runs after it can go on: "registry" (IncompleteRegistry: a package registry didn't answer the
-	// run's pre-flight, and nothing else failed), or "" for every other reason (which stops
-	// sax-check's later steps).
+	// run's pre-flight, and nothing else failed), "provider" (IncompleteProvider: the model
+	// provider refused a turn for a rate limit or quota, and nothing else failed), or "" for every
+	// other reason (which stops sax-check's later steps).
 	IncompleteKind string `json:"incomplete_kind,omitempty"`
 	// UnrecognizedSecrets are the values in a secret slot of a response from the vendor's API that looked random and
 	// matched no known secret format: each redacted where it stood, described here without a byte of it. They are
@@ -227,6 +228,12 @@ type ToolsList struct {
 // didn't answer its pre-flight, through a proxy whose record shows the request sent on: the agent
 // never started, and nothing else went wrong in the run.
 const IncompleteRegistry = "registry"
+
+// IncompleteProvider is IncompleteKind for a run whose only fault is a turn its harness failed
+// because the model provider refused it for a rate limit, a quota or its own capacity (a 429,
+// RESOURCE_EXHAUSTED, overloaded): nothing else went wrong in the run, and its spend so far is
+// counted. Another harness's runs use another provider's.
+const IncompleteProvider = "provider"
 
 // RegistryCheck is one package registry the runner fetched through the proxy, as the agent would,
 // before the first turn.

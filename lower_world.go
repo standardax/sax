@@ -250,6 +250,7 @@ func sameCredential(a, b Credential) bool {
 	}
 	return a.Name == b.Name && a.Live == b.Live && maps.Equal(a.Secrets, b.Secrets) && maps.Equal(a.AgentEnv, b.AgentEnv) &&
 		maps.Equal(a.AgentTemplate, b.AgentTemplate) && maps.Equal(a.PlaceholderLike, b.PlaceholderLike) &&
+		maps.Equal(a.PlaceholderPrefix, b.PlaceholderPrefix) &&
 		maps.Equal(a.RequirePrefix, b.RequirePrefix) &&
 		maps.EqualFunc(a.Placement, b.Placement, slices.Equal) &&
 		slices.Equal(pats(a.Scope), pats(b.Scope)) && flow(a.Flow) == flow(b.Flow)

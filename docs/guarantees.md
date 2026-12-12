@@ -152,8 +152,11 @@ index, a line a section.
   to the real value nor containing it and, past a shared prefix, different from it in at least half its letters and digits. From a
   real value the prefix is at most three segments and 16 characters (8 unless all lowercase), never a hex run longer
   than 4, and leaves at least 8 letters and digits and half the value random; from an example it's the example's
-  leading auth scheme word (`JWT `) and whole lowercase prefix, leaving at least 8 letters and digits random ([credentials](author/credentials.md#flows-and-placeholders);
-  `TestHandover`, `TestRunResolvesSecretReferences`, `TestRunPlaceholdersKeepPrefix`, `TestPlaceholderKeepsTypePrefix`,
+  leading auth scheme word (`JWT `) and whole lowercase prefix, leaving at least 8 letters and digits random; a declared
+  prefix (`PlaceholderPrefix`; sax-check's `key_prefix`) is kept as written, whatever its case, only when the real value
+  starts with it, it's at most 16 characters and less than half the value, and at least 8 letters and digits (16 past
+  8 characters) are left random; `RequirePrefix` is never shown as written ([credentials](author/credentials.md#flows-and-placeholders);
+  `TestPlaceholderKeepsDeclaredPrefix`, `TestKeyPrefixKeptByThePlaceholder`, `TestHandover`, `TestRunResolvesSecretReferences`, `TestRunPlaceholdersKeepPrefix`, `TestPlaceholderKeepsTypePrefix`,
   `TestPlaceholderLikeKeepsTheExamplesPrefix`, `TestPlaceholderLikeSwappedThroughTheProxy`, `TestStandInsNeverTheRealValue`,
   `TestForNeverContainsTheRealValue`).
 - A real value on a request it can read back: placeholders become real values only on requests to the credential's
@@ -1797,7 +1800,13 @@ envelope ([sax-check](check/README.md)):
   no other fault followed (`TestRegistryFaultIsMarked`, `TestRegistryFaultNotMarked`,
   `TestRegistryFaultBesideOtherFailure`, `TestUnanswered`); its agent never started, and its spend must be known as an
   undecided run's is. Curl failing to run or to reach the proxy, TLS with the proxy, an image without curl, or a fault
-  after the pre-flight's leave the run unmarked, and the step stops the rest. Runs in a row that failed the pre-flight
+  after the pre-flight's leave the run unmarked, and the step stops the rest. So is a run whose turn the model
+  provider refused for a rate limit, a quota or its capacity (the harness's failed turn names a 429,
+  `RESOURCE_EXHAUSTED`, a rate limit, a quota or `overloaded_error`), marked `incomplete_kind: "provider"` only when
+  it was the run's first and only fault, no limit stopped it, it wasn't interrupted and its proxy's record was read; its
+  spend must be known as an undecided run's is, and another harness's runs use another provider's
+  (`TestProviderLimited`, `TestProviderLimitIsMarked`, `TestProviderLimitNotMarked`). Any other failed turn, or an
+  error that isn't a failed turn whatever its text, still stops the rest. Runs in a row that failed the pre-flight
   so, 3 or more across steps (a run past its pre-flight starts the count again; one with no pre-flight counts
   neither way), stop the steps after them, and a step whose exit is 1 for any other reason stops them
   however many it had (`TestRegistryFaultStepContinues`, `TestRegistryDownStops`, `TestRegistryDownAcrossSteps`,

@@ -90,6 +90,12 @@ It's never a hex run longer than 4 (a UUID or hex key keeps nothing), and never 
 letters and digits, and half the value, must be left to randomize (16 past 8 characters), so a short password that
 starts with a word (`password_12345678`) keeps nothing.
 
+A key whose type prefix isn't lowercase segments ending in `_` or `-` (`EZTK` before the random part) needs it
+declared: `PlaceholderPrefix: map[string]string{"key": "EZTK"}` keeps it as written (`RequirePrefix` doesn't: it may be
+much of a key). It's kept only when the real value starts with it (a placeholder never claims a type the key isn't), it's at
+most 16 characters and less than half the value, and at least 8 letters and digits are left to randomize; past it
+the placeholder is shaped like the `PlaceholderLike` example, else the real value.
+
 When an SDK checks a key's format, give `PlaceholderLike` an example (made up, never the real key) for the part:
 `PlaceholderLike: map[string]string{"key": "sb_secret_MadeUpExample-NotAReal_SampleK1"}`. It's authoritative: the
 placeholder has the example's length and shape, and keeps the example's whole type prefix, its leading segments of
