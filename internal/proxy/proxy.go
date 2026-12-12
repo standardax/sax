@@ -77,8 +77,9 @@ type Proxy struct {
 	// same, but dialing only what dialAllowedStrict allows, with its own connections, so a strict
 	// request never reuses one a normal request opened to a run's own host.
 	strictTransport http.RoundTripper
-	// LookupHost resolves a CONNECT target before the tunnel is accepted, so a host that doesn't
-	// exist fails the way it would without the proxy. Default: net.DefaultResolver.LookupHost.
+	// LookupHost, set only by tests, resolves a CONNECT target before the tunnel is accepted in
+	// place of the upstream dialer's resolver; it's tried again as that is, but not shared with the
+	// dials (Proxy.lookup). Default (nil): the resolver's lookups, shared by CONNECTs and dials.
 	LookupHost func(ctx context.Context, host string) ([]string, error)
 	// Logf logs errors (to stderr by default). Everything passed through it is redacted first.
 	Logf func(format string, args ...any)
