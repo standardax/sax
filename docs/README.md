@@ -4,13 +4,6 @@ How Standard AX's tools fit together, which command to run for each goal, and ho
 
 ## How the tools fit together
 
-```mermaid
-flowchart LR
-    cfg["sax/vendor.json"] --> check["sax-check (Probe + Measure)"]
-    check --> suite["sax-check suite (Fix + Prove, no Go)"]
-    suite -.->|"when you outgrow vendor.json"| go["Go suite (package sax)"]
-```
-
 Standard AX has one measurement engine behind three entry points:
 
 1. **`sax-check`** reads a `vendor.json` file, runs the static probe and check pack, and writes a five-stage report (**Find, Choose, Sign up, Connect, Run**). No Go code required.
