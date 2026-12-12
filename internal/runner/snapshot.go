@@ -98,15 +98,24 @@ func (r *run) snapshot(ctx context.Context, p, host, name, what string, targets 
 
 // copyOmitting is CopyOut leaving out dependency and cache folders, and the target folders
 // targets names, unless the spec keeps them (Instance.CopyOutOmitting), then removing what the
-// copy wrote anyway (pruneDependencies). left, if set, is told each folder left out.
+// copy wrote anyway (pruneDependencies). For the agent's home it always omits the harness's own
+// state (isHarnessState) so big caches never leave the sandbox, without listing them in left.
+// left, if set, is told each dependency or target folder left out.
 func (r *run) copyOmitting(ctx context.Context, p, host string, targets targetRule, left func(rel string)) error {
 	if left == nil {
 		left = func(string) {}
 	}
+	omitState := p == sandbox.AgentHome && r.h != nil && len(r.h.State) > 0
 	if r.spec.KeepDependencies {
+		if omitState {
+			return r.sb.CopyOutOmitting(ctx, p, host, r.isHarnessState)
+		}
 		return r.sb.CopyOut(ctx, p, host)
 	}
 	err := r.sb.CopyOutOmitting(ctx, p, host, func(rel string) bool {
+		if omitState && r.isHarnessState(rel) {
+			return true
+		}
 		if dependencyDir(rel) || targets[rel] {
 			left(rel)
 			return true

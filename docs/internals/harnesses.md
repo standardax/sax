@@ -197,6 +197,8 @@ What the runner does differently for Codex (confirmed by a keyless probe through
   Codex uses its bundled one). The curated plugin sync also calls `github.com/openai/plugins.git` (by `git`),
   `api.github.com/repos/openai/plugins` and `chatgpt.com/backend-api/plugins/export/curated`, with no key; host-level
   `harness_hosts` can't separate these from the agent's own GitHub use (`features.plugins = false` turns it off).
+- State: `~/.codex/.tmp` (Codex's staging directory, including its curated plugin marketplace git clone), omitted from
+  the home snapshot and removed from the run's home before the run folder is kept.
 
 ## The agy driver (`internal/harness/agy`)
 

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	harnessapi "github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/sandbox"
 )
 
@@ -292,5 +293,47 @@ func TestPruneTargetWhateverItIs(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "node_modules")); err != nil {
 		t.Errorf("a file named node_modules was removed: %v", err)
+	}
+}
+
+// copyOmitting omits the harness's own state paths during CopyOutOmitting of the agent's home,
+// whether or not KeepDependencies is set, without reporting them to left, while keeping sibling
+// files in the home and matching paths in /work.
+func TestCopyOmittingSkipsHarnessState(t *testing.T) {
+	for _, keep := range []bool{false, true} {
+		t.Run(map[bool]string{false: "default", true: "KeepDependencies"}[keep], func(t *testing.T) {
+			fi := &fakeInstance{files: map[string]string{
+				"/home/agent/.codex/.tmp/plugins/big.pack": "blob",
+				"/home/agent/.codex/config.toml":           "ok = true\n",
+				"/work/.codex/.tmp/notes.txt":              "agent file",
+			}}
+			oi := &omittingInstance{fakeInstance: fi}
+			r := &run{
+				sb:   oi,
+				h:    &harness{Def: harnessapi.Def{Name: "codex", State: []string{".codex/.tmp"}}},
+				spec: Spec{KeepDependencies: keep},
+			}
+			home := t.TempDir()
+			var left []string
+			if err := r.copyOmitting(context.Background(), sandbox.AgentHome, home, nil, func(rel string) { left = append(left, rel) }); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(filepath.Join(home, ".codex", ".tmp")); err == nil {
+				t.Error("home .codex/.tmp was copied")
+			}
+			if _, err := os.Stat(filepath.Join(home, ".codex", "config.toml")); err != nil {
+				t.Errorf("home .codex/config.toml wasn't kept: %v", err)
+			}
+			if len(left) != 0 {
+				t.Errorf("harness state reported in left: %q", left)
+			}
+			work := t.TempDir()
+			if err := r.copyOmitting(context.Background(), sandbox.AgentWork, work, nil, nil); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(filepath.Join(work, ".codex", ".tmp", "notes.txt")); err != nil {
+				t.Errorf("work .codex/.tmp/notes.txt wasn't kept: %v", err)
+			}
+		})
 	}
 }

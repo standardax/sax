@@ -31,6 +31,22 @@ func (r *run) dropHarnessState(home string, fail func(p string, err error)) {
 	}
 }
 
+// isHarnessState reports whether rel, a slash-separated path below the agent's home, is one of the
+// harness's own state paths (harness.Def.State) or lies below one.
+func (r *run) isHarnessState(rel string) bool {
+	if r.h == nil || len(r.h.State) == 0 {
+		return false
+	}
+	rel = path.Clean(rel)
+	for _, s := range r.h.State {
+		c := path.Clean(s)
+		if rel == c || strings.HasPrefix(rel, c+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // statePath is rel under home, refused if it isn't a relative path inside it.
 func statePath(home, rel string) (string, bool) {
 	c := path.Clean(rel)
