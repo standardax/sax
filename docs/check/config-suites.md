@@ -37,7 +37,7 @@ Copy its patterns. (A second example, with the same suite in Go beside it, is in
 
 ## The workflow
 
-Install `sax-check` once from a sax checkout: `GOBIN="$PWD/.bin" go install ./cmd/sax-check`. Then, from the
+Install `sax-check` once in a sax checkout: `sh skills/sax-setup/install-sax-check.sh .` (the checksummed release binary), or with Go 1.27+, `GOBIN="$PWD/.bin" go install ./cmd/sax-check`. Then, from the
 folder holding `vendor.json` (all free, offline, no keys):
 
 ```bash
@@ -165,7 +165,7 @@ requests to the credential's `scope`, only where its `placement` says the value 
 | `placeholder_like` | a made-up value of the real shape, so placeholders keep its prefix and length and pass SDKs' format checks |
 | `agent_template` | more agent variables built from parts: `{"DATABASE_URL": "postgres://app:{{.password}}@db.example/app"}` |
 | `flow` | `"static"` (the default), `"signing"` (the agent holds the real value, for HMAC or webhook verification; redacted from every record), `{"client_credentials": {"token_url": "auth.notes.example/oauth/token"}}`, or a person's sign-in: `{"auth_code": {"account": {"name": "ada", "secrets": {"password": "ACME_ADA_PASSWORD"}}, "scopes": [...], "pass_tokens": false}}`, `{"device_code": {"account": {...}}}`, `"mcp_oauth"` (a remote MCP server's own OAuth). The sign-in flows run against sax's own OAuth stand-in only (a `services` entry with its image); an account's secrets are references, as `secrets` are |
-| `live` | the key spends real money or touches real data: runs need `-allow-live` |
+| `live` | the key spends real money or touches real data: runs need `-allow-live`, which the person chooses (a coding agent never adds it on its own initiative) |
 | `require_prefix` | a run doesn't start unless the real value starts with this (a test key's `sk_test_`), wherever the value comes from (a variable, `op://`, `gcpsm://`, `file://`); the refusal shows neither the value nor the prefix |
 
 A credential with only `name` and `scope` holds values setup steps issue (see [`issue`](#setup-and-cleanup-steps)).

@@ -22,8 +22,8 @@ Cost:   $0.68 total · $0.12 (Claude Code) · $0.17 (Codex) · $0.14 (agy) · $0
 Sample: 3 runs/harness (9 complete, 0 errors) · detail: -v, -failures, -runs
 ```
 
-Reports come as text for people and JSON for CI and coding agents. Install from a checkout
-with Go 1.27+. sax runs on macOS and Linux only.
+Reports come as text for people and JSON for CI and coding agents. Install a release binary
+or build with Go 1.27+. sax runs on macOS and Linux only.
 
 ## How it works
 
@@ -53,14 +53,14 @@ Four modes, from free to paid. Run any one on its own. The [workflow guide](docs
 
 | Mode | Tool | Needs | Cost & speed | Who does what |
 |---|---|---|---|---|
-| **Probe** | `sax-check -static-only` | Go 1.27+ | $0, seconds | Agent or human runs the free check |
+| **Probe** | `sax-check -static-only` | Release binary | $0, seconds | Agent or human runs the free check |
 | **Measure** | `sax-check` (keyless + pick, or `-keyed`) | Docker, model keys (+ test key for `-keyed`) | Paid (default $10 cap), minutes | Human approves the cap; agent summarizes findings |
 | **Fix and prove** | `sax-check suite ... -- fix` or Go `fix` | Docker, model keys, test key, clean `sax/`, candidate flag | Paid, paired A/B until settled | Agent edits real files; human approves the cap and ships |
 | **Repeat and guard** | Scheduled `sax-check` ([CI](examples/ci/README.md)), or Go `validate` + `run -changed` | Optional `sax.lock` (+ CI secrets for paid runs) | $0 probe and `validate`; capped paid runs | CI posts the report or PR checklist; human reviews |
 
 ## Quick start
 
-If you are starting fresh, `skills/sax-setup/SKILL.md` walks through the modes in order of rising setup and spend, stopping for approval at each step (or jump straight to any mode, or to [Write your own suite](#write-your-own-suite)):
+If you are starting fresh, `skills/sax-setup/SKILL.md` walks through the modes in order of rising setup and spend, stopping for approval at each step (or jump to any mode, or [write your own suite](#write-your-own-suite)):
 
 ```mermaid
 flowchart LR
@@ -77,17 +77,17 @@ Paste one line into your coding agent:
 Clone https://github.com/standardax/sax into a separate folder, read skills/sax-setup/SKILL.md there, and run the free static check for <URL>. Show me the findings and ask before spending.
 ```
 
-The agent builds `sax-check`, writes `sax/vendor.json` in your project, runs the free probe first, and guides you through the full check, keyed pass, and [sax-fix](skills/sax-fix/SKILL.md) loop one approval at a time.
+The agent installs `sax-check`, writes `sax/vendor.json` in your project, runs the free probe first, and guides you through the full check, keyed pass, and [sax-fix](skills/sax-fix/SKILL.md) loop one approval at a time.
 
 ### By hand
 
-#### 1. Free static check (Go only)
+#### 1. Free static check (no Docker or keys)
 
-Go 1.27+ only: no Docker, keys or spend. Replace the example domains and URLs with your public HTTPS endpoints:
+No spend. Replace the example domains and URLs with your public HTTPS endpoints:
 
 ```bash
 git clone https://github.com/standardax/sax && cd sax
-GOBIN="$PWD/.bin" go install ./cmd/sax-check
+sh skills/sax-setup/install-sax-check.sh .   # checksummed release binary
 ```
 
 Write `vendor.json` (in the checkout for a first try; move it to your repo's `sax/` before `fix`) and run the probe:
@@ -123,12 +123,12 @@ export GEMINI_API_KEY=...
 ./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd 10
 ```
 
-`sax-check` runs `env-precheck`, prints its cost estimate, and exits 3 over `-max-usd` (default $10). Runs are keyless by default. Add `"secret": "ACME_TEST_KEY"` to `credential` and pass `-keyed` to test past the first call (`-allow-live` if `"live": true`), or use `sax-check suite` to prove fixes. Walkthrough, output files and exit codes: [docs/check](docs/check/README.md) ([config](docs/check/config.md) · [spend](docs/check/spend.md)).
+`sax-check` runs `env-precheck`, prints its cost estimate, and exits 3 over `-max-usd` (default $10). Runs are keyless by default. Add `"secret": "ACME_TEST_KEY"` to `credential` and pass `-keyed` to test past the first call (`-allow-live`, the person's own choice, if `"live": true`), or use `sax-check suite` to prove fixes. Walkthrough, output files and exit codes: [docs/check](docs/check/README.md) ([config](docs/check/config.md) · [spend](docs/check/spend.md)).
 
 ## For coding agents
 
 - Start at [skills/README.md](skills/README.md) for the intent-to-skill router (`sax-setup`, `sax-fix`, `sax-author`) and full spend/secret rules.
-- **Free:** `sax-check -config vendor.json -static-only`, `sax-check -config vendor.json -estimate-only`, `sax-check -config vendor.json -report -run-dir <dir>` (`-rejudge`), and suite `validate` (without `-live`/`-judges`), `manifest`, `list`, `report`, `pin`, and `-estimate-only`.
+- **Free:** `sax-check -config vendor.json` with `-static-only`, `-estimate-only` or `-report -run-dir <dir>` (`-rejudge`), and suite `validate` (without `-live`/`-judges`), `manifest`, `list`, `report`, `pin`, and `-estimate-only`.
 - **Ask first:** any paid `sax-check` or suite command (`run`, `pick`, `fix`, `validate -live`/`-judges`, judged `judge`, re-judging `accept`), and pass an approved `-max-usd`. Never print, echo, write, or ask for a key in chat; summarize `report.json` or `report -failures -json` with quoted evidence.
 
 ## Write your own suite

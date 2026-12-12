@@ -21,7 +21,7 @@ Every doc path below is relative to sax's folder. Read `docs/improve/README.md` 
    process in the sandbox can spend through the harness's model key uncounted), so they should set a spend limit for
    each model key with its provider (a dedicated key or project). A failed run is a result: `run` exits 0 for it, and for a run
    its case's limits stopped; read `report` for pass or fail. Exit 1 means a run couldn't be made, 3 that a spend
-   cap stopped runs or refused them, 2 a refusal or usage error (a `Live` credential asks for `-allow-live`: ask the person first).
+   cap stopped runs or refused them, 2 a refusal or usage error (a `Live` credential needs `-allow-live`: see Rules).
 2. **Read the failure view:** `<suite> report -failures -json runs/before`. Per failing assertion it gives sample
    runs with what matched (or, for a requirement that matched nothing, the run's last failed requests and
    commands), a grading command's outcome for an assertion on one (`grading`: its exit code, the check's detail,
@@ -75,8 +75,9 @@ runs/after`.
 ## Rules
 
 - Never loosen the case, its checks or its limits to make a candidate win, and never edit `suite.go` (or `vendor.json`) in the loop.
-- Stay under the cap the person gave you: pass `-max-usd`; a refusal (exit 3) means ask, not `-yes`.
-- Never print a key, and never paste a real value into a file the candidate ships.
+- Before each paid command, show its estimate (`-estimate-only`) and pass the `-max-usd` the person approved for it; a refusal (exit 3) means ask, not `-yes`. The person can't waive the estimate or the cap, and you never choose the cap yourself.
+- Never print a key or write a real value into any file. Never use a key pasted in chat: ask the person to set it in their own terminal.
+- A live (production) key runs only with the person's permission: `-allow-live` they told you to pass (never added unasked), or on the hosted service an organization permission staff set ([skills/README.md](../README.md#spend-and-secret-boundaries)).
 - One cause per candidate: a fix that changes two things can't say which helped.
 
 Every detail is in `docs/improve/fix.md`; reading runs in `docs/run/reports.md`; every flag in `docs/run/flags.md`.
