@@ -435,6 +435,9 @@ func TestModelFlagsReachTheSteps(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("%d steps: %v", len(got), got)
 	}
+	if strings.Contains(got[0], "-harness codex") { // cheapest first: Codex's runs before Opus's
+		got[0], got[1] = got[1], got[0]
+	}
 	if !strings.Contains(got[0], "-harness claude-code") || !strings.Contains(got[0], "-model claude-opus-5-5") || strings.Contains(got[0], "-classifier-model") || strings.Contains(got[0], "-classifier-provider") || strings.Contains(got[0], "-judge-") {
 		t.Errorf("claude-code's run step: %s", got[0])
 	}
