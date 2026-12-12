@@ -364,7 +364,7 @@ func (r *run) turn(kind, name, message string) rec.Turn {
 		// A transcript that couldn't be written this turn is the first reason; the turn's is another.
 		why := fmt.Sprintf("turn %s: %v", name, err)
 		r.markIncomplete(why)
-		if r.rec.Incomplete == why && common.ProviderLimited(err) {
+		if r.rec.Incomplete == why && r.providerFault == "" && common.ProviderLimited(err) {
 			r.providerFault, r.providerTurn = why, t // the provider's alone, unless another fault follows
 		}
 	}

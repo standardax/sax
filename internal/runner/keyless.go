@@ -52,7 +52,7 @@ func placeholderFor(c CredentialSpec, part, real string) string {
 	case shape == "":
 		shape = pfx + "0123456789abcdef0123456789abcdef"
 	}
-	if standin.Alnum(shape[len(pfx):]) < max(8, min(16, 2*len(pfx))) || 2*len(pfx) >= len(shape) {
+	if !strings.HasPrefix(shape, pfx) || standin.Alnum(shape[len(pfx):]) < max(8, min(16, 2*len(pfx))) || 2*len(pfx) >= len(shape) {
 		return standin.For(ex, real) // too little past it to randomize
 	}
 	return standin.Placeholder(pfx, shape, real)
