@@ -16,6 +16,7 @@ import (
 func TestUndecidedRunsAreTheirOwnFailure(t *testing.T) {
 	const unknown = "the vendor's API sent a secret of an unknown format"
 	const registryDown = "environment: the npm registry (https://registry.npmjs.org/-/ping) didn't answer through the proxy before the first turn: status 503; the agent wasn't started"
+	const providerLimit = "turn start: agy: the turn failed: Error 429, Message: Resource has been exhausted (e.g. check quota)., Status: RESOURCE_EXHAUSTED"
 	pass := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Holds: true, Pass: true}}}
 	undecided := verdict.Run{Incomplete: unknown}
 	for _, tc := range []struct {
@@ -97,6 +98,34 @@ func TestUndecidedRunsAreTheirOwnFailure(t *testing.T) {
 		}, "failed"},
 		{"registry kind on a run that started", func(q RunReq) (Result, error) {
 			return Result{Record: &rec.Record{Case: q.Case, Incomplete: registryDown, IncompleteKind: rec.IncompleteRegistry, Turns: []rec.Turn{{Name: "start"}}}}, nil
+		}, "failed"},
+		{"provider limit", func(q RunReq) (Result, error) {
+			if q.Case == "b" {
+				return Result{Record: &rec.Record{Case: q.Case, Incomplete: providerLimit, IncompleteKind: rec.IncompleteProvider,
+					Turns: []rec.Turn{{Name: "start"}}}}, nil
+			}
+			return Result{Verdict: pass, Record: &rec.Record{Case: q.Case}}, nil
+		}, "undecided"},
+		{"provider limits and undecided", func(q RunReq) (Result, error) {
+			if q.Case == "b" {
+				return Result{Record: &rec.Record{Case: q.Case, Incomplete: providerLimit, IncompleteKind: rec.IncompleteProvider}}, nil
+			}
+			return Result{Verdict: undecided, Record: &rec.Record{Case: q.Case}}, nil
+		}, "undecided"},
+		{"provider reason without its kind", func(q RunReq) (Result, error) {
+			return Result{Record: &rec.Record{Case: q.Case, Incomplete: providerLimit}}, nil
+		}, "failed"},
+		{"provider limit, agent unpriced", func(q RunReq) (Result, error) {
+			return Result{Record: &rec.Record{Case: q.Case, Incomplete: providerLimit, IncompleteKind: rec.IncompleteProvider, AgentUnpriced: "gemini-x"}}, nil
+		}, "failed"},
+		{"provider limit, model unpriced", func(q RunReq) (Result, error) {
+			return Result{Record: &rec.Record{Case: q.Case, Incomplete: providerLimit, IncompleteKind: rec.IncompleteProvider}, Unpriced: "gemini-x"}, nil
+		}, "failed"},
+		{"provider limit, vendor spend uncounted", func(q RunReq) (Result, error) {
+			return Result{Record: &rec.Record{Case: q.Case, Incomplete: providerLimit, IncompleteKind: rec.IncompleteProvider, VendorUncounted: 1}}, nil
+		}, "failed"},
+		{"provider limit and an error", func(q RunReq) (Result, error) {
+			return Result{Record: &rec.Record{Case: q.Case, Incomplete: providerLimit, IncompleteKind: rec.IncompleteProvider}}, Failed(errors.New("saving: disk full"))
 		}, "failed"},
 		{"stopped by the suite's budget", func(q RunReq) (Result, error) {
 			return Result{Verdict: undecided, Record: &rec.Record{Case: q.Case, Stopped: "suite budget", Incomplete: "the suite's budget is spent"}}, nil

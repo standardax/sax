@@ -272,6 +272,9 @@ type LimitsConf struct {
 	USD            float64 `json:"usd,omitempty"`             // default 1.5
 	Turns          int     `json:"turns,omitempty"`           // default 2
 	TimeoutMinutes int     `json:"timeout_minutes,omitempty"` // default 12
+	// Parallel is at most how many runs go at once: it lowers sax-check's -parallel (for a
+	// product whose API rate-limits a key tightly), never raises it. 0 leaves -parallel as given.
+	Parallel int `json:"parallel,omitempty"`
 }
 
 // Pick is a pick study over the vendor and its peers.
@@ -1017,8 +1020,8 @@ func (c *Config) validateEndpoints(bad badFunc) {
 			}
 		}
 	}
-	if l := c.Limits; l != nil && (l.USD < 0 || l.Turns < 0 || l.TimeoutMinutes < 0) {
-		bad("limits", "limits: usd, turns and timeout_minutes can't be negative (leave one out for its default)")
+	if l := c.Limits; l != nil && (l.USD < 0 || l.Turns < 0 || l.TimeoutMinutes < 0 || l.Parallel < 0) {
+		bad("limits", "limits: usd, turns, timeout_minutes and parallel can't be negative (leave one out for its default)")
 	} else if l != nil && (math.IsNaN(l.USD) || math.IsInf(l.USD, 0)) {
 		bad("limits", "limits: usd is %v: a number of dollars", l.USD)
 	}

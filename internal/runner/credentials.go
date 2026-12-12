@@ -46,6 +46,9 @@ type CredentialSpec struct {
 	// PlaceholderLike gives, per part, an example a placeholder is shaped like, in place of the
 	// real value, keeping the example's whole type prefix (standin.For).
 	PlaceholderLike map[string]string
+	// PlaceholderPrefix gives, per part, a type prefix the placeholder keeps as written, whatever
+	// its case or separator, when the real value starts with it (placeholderFor).
+	PlaceholderPrefix map[string]string
 	// Account is the test account the person signs in with for an auth_code or device_code flow;
 	// Scopes, for auth_code, are the scopes it approves (none: whatever is asked).
 	Account *AccountSpec

@@ -16,7 +16,6 @@ import (
 	"github.com/standardax/sax/internal/harness/common"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
-	"github.com/standardax/sax/internal/standin"
 )
 
 // Handle is Drive's view of the run: sax's Driver and Session wrap it.
@@ -150,10 +149,11 @@ func (h handle) Note(msg string)      { h.r.notes = append(h.r.notes, msg) }
 func (h handle) RunDir() string       { return h.r.runDir }
 func (h handle) Secrets() []string    { return h.r.secrets() }
 
-// SetIncomplete is the case's own reason, which is never a registry's (rec.IncompleteRegistry).
+// SetIncomplete is the case's own reason, which is never a registry's or a model provider's
+// (rec.IncompleteRegistry, rec.IncompleteProvider).
 func (h handle) SetIncomplete(why string) {
 	h.r.rec.Incomplete = why
-	h.r.registryFault = ""
+	h.r.registryFault, h.r.providerFault = "", ""
 }
 
 func (h handle) State(k string) (string, bool) {
@@ -220,7 +220,7 @@ func (s setupHandle) Issue(cred string, parts map[string]string) error {
 		if cr.ph[k] == "" {
 			// A part the world declared no secret for: without a placeholder the proxy couldn't
 			// swap it, and the agent would get an empty variable.
-			cr.ph[k] = standin.For(cr.c.PlaceholderLike[k], v)
+			cr.ph[k] = placeholderFor(cr.c, k, v)
 			s.r.rec.Placeholders[cred+"/"+k] = cr.ph[k]
 		}
 	}
@@ -361,7 +361,12 @@ func (r *run) turn(kind, name, message string) rec.Turn {
 		r.stopWith("timeout", fmt.Sprintf("timeout: %s cut its turn at the run's remaining time, just before the case's limit of %s",
 			r.spec.Harness, r.spec.Timeout))
 	default:
-		r.rec.Incomplete = fmt.Sprintf("turn %s: %v", name, err)
+		// A transcript that couldn't be written this turn is the first reason; the turn's is another.
+		why := fmt.Sprintf("turn %s: %v", name, err)
+		r.markIncomplete(why)
+		if r.rec.Incomplete == why && common.ProviderLimited(err) {
+			r.providerFault = why // the provider's alone, unless another fault follows
+		}
 	}
 	r.last = t
 	r.checkSpend()

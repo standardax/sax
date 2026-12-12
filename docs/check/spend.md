@@ -26,7 +26,8 @@ is; pass `-harness claude-code,codex,agy` to estimate them all without keys.
 - **Without:** a task run counts as a typical run at its harness's model's price, never above its cap (`limits.usd`),
   and at its cap when the model has no price: about 140k cached input, 30k fresh, 4k output and 2 web searches, more
   than about 98 in 100 of about 650 measured task runs cost (the dearest, a Codex run, cost $0.23) (about $0.13 at Sonnet 5.5's and GPT-6.2 Sol's prices, $0.27 at Opus
-  5.5's). The line gives the most too: `4 task runs $0.54 (at most $4.00 at limits.usd)`. A pick run counts as a
+  5.5's). An agy task run counts 6 times those tokens (about $1.19 at its default model's price): its measured runs cost
+  $0.29 to $1.25 on tasks where Claude Code's cost about $0.05. The line gives the most too: `4 task runs $0.54 (at most $4.00 at limits.usd)`. A pick run counts as a
   typical run of its mode at its agent's model's price (`-model`, else `sax.lock`'s, else the harness's default),
   plus a typical classification (one call on a 6 KB answer, about the 90th percentile of measured classifications)
   at the classifier's price, about $0.03 on Opus 5.5. The typical run's tokens come from measured pick runs: plain
@@ -137,7 +138,13 @@ are all charged the long rates once any of them was long. A typical task run, re
   a registry that is down, and the count below stops it. Once 3 runs in a row, across steps, failed
   the pre-flight for their registry, the registries look down for every run, and no later step starts; a step with a
   run past its pre-flight starts that count again (a run whose world checks no registry counts neither way). sax-check tells its steps to exit 4 for such runs
-  (`SAX_UNDECIDED_EXIT`, for sax-check's own use); `sax run` without it exits 1, as before.
+  (`SAX_UNDECIDED_EXIT`, for sax-check's own use); `sax run` without it exits 1, as before. Nor does a run whose turn
+  the model provider refused for a rate limit, a quota or its capacity (a 429, `RESOURCE_EXHAUSTED`, `overloaded_error`
+  in the harness's failed turn), when that was its only fault and its spend is known: the next harness uses another
+  provider. Any other failed turn still stops them.
+- Each mode's harnesses run cheapest first by their estimate (ties in `-harness`'s order), so a harness whose runs
+  cost many times the others' (agy's) runs after them and can't spend `-max-usd` before they start.
+- `limits.parallel` lowers `-parallel` for every step.
 - `-max-usd` counts what each harness's CLI reports it spent (its dollars, or its tokens at the price table), never the model calls another process in the sandbox makes
   with the harness's key: the agent's shell or a script it writes can call the provider's API with the placeholder,
   the proxy swaps in the real key, and that spend counts nowhere ([guarantees](../guarantees.md#recording-what-a-run-keeps),
@@ -166,7 +173,8 @@ reason for a non-zero exit is in its warnings, at the top of the text report and
   - env-precheck failed (a key unset, a model unpriced, the sandbox image lacking a tool, the proxy not building);
   - a step failed (no later step runs: what it spent may not all be saved) or was interrupted;
   - a step's runs ended incomplete, each saved with its spend known and only its verdict undecided, or only because a
-    package registry didn't answer its pre-flight (the steps after it still run; the warning names the step);
+    package registry didn't answer its pre-flight or the model provider refused a turn for a rate limit or quota (the
+    steps after it still run; the warning names the step);
   - 3 runs in a row failed the package registry pre-flight (no later step runs: the registries look down);
   - every run of a step, or of one harness in the pick study, ended incomplete or unclassified, so none has a result (the warning
     gives the first run's reason);

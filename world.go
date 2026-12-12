@@ -336,6 +336,14 @@ type Credential struct {
 	// "fc-"; docs/author/credentials.md), and pass SDKs' format checks.
 	PlaceholderLike map[string]string
 
+	// PlaceholderPrefix gives, per part, the type prefix a placeholder keeps as written, whatever
+	// its case or separator ("EZTK", which PlaceholderLike's example can't mark: it keeps only
+	// lowercase segments that end in a separator), when the real value starts with it; past it the
+	// placeholder is shaped like PlaceholderLike's example, else the real value, and random. A real
+	// value that doesn't start with it gets no declared prefix, so the placeholder never claims a
+	// type the key isn't. RequirePrefix is kept the same way without it.
+	PlaceholderPrefix map[string]string
+
 	Live bool
 
 	// RequirePrefix refuses to start a run, per part, unless the real value starts with the

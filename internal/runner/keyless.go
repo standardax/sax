@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"cmp"
 	"fmt"
 	"net/url"
 	"strings"
@@ -21,16 +22,54 @@ import (
 // client for the credential until Reset issues the part (run.client).
 
 // unsetPlaceholder is a keyless run's placeholder for a part whose secret isn't set: shaped like
-// the part's PlaceholderLike example, else its RequirePrefix and 32 random characters, else 32
-// random hex digits. No real value is read, so none can be in it.
+// the part's PlaceholderLike example, else its declared prefix (PlaceholderPrefix, else
+// RequirePrefix) and 32 random characters (placeholderFor), else 32 random hex digits. No real
+// value is read, so none can be in it.
 func unsetPlaceholder(c CredentialSpec, part string) string {
-	if ex := c.PlaceholderLike[part]; ex != "" {
-		return standin.For(ex, "")
-	}
-	if pre := c.RequirePrefix[part]; pre != "" {
-		return standin.Placeholder(pre, pre+"0123456789abcdef0123456789abcdef", "")
+	if c.PlaceholderLike[part] != "" || declaredPrefix(c, part, "") != "" {
+		return placeholderFor(c, part, "")
 	}
 	return standin.RandomHex(16)
+}
+
+// placeholderFor is part's placeholder for real (a keyless run's unset part: ""; a fresh
+// placeholder's: the recorded one): its declared prefix kept as written (declaredPrefix), the rest
+// shaped like the PlaceholderLike example when the example starts with that prefix, else like
+// real, and random; without a declared prefix, standin.For's (the example's type prefix, else
+// real's).
+func placeholderFor(c CredentialSpec, part, real string) string {
+	ex := c.PlaceholderLike[part]
+	pfx := declaredPrefix(c, part, real)
+	if pfx == "" {
+		return standin.For(ex, real)
+	}
+	shape := real
+	switch {
+	case strings.HasPrefix(ex, pfx):
+		shape = ex
+	case shape == "":
+		shape = pfx + "0123456789abcdef0123456789abcdef"
+	}
+	if standin.Alnum(shape[len(pfx):]) < 8 || 2*len(pfx) >= len(shape) {
+		return standin.For(ex, real) // too little past it to randomize
+	}
+	return standin.Placeholder(pfx, shape, real)
+}
+
+// declaredPrefix is the type prefix part's placeholder keeps as written: its PlaceholderPrefix,
+// else its RequirePrefix, when real starts with it (or there's no real value: a keyless run's
+// unset part), else "": a placeholder never claims a type the real value isn't. Within
+// standin.KeyPrefix's bounds, so a long prefix (much of a key) isn't shown to the agent: at most
+// 16 characters, less than half the real value, and at least 8 of its letters and digits left.
+func declaredPrefix(c CredentialSpec, part, real string) string {
+	pfx := cmp.Or(c.PlaceholderPrefix[part], c.RequirePrefix[part])
+	switch {
+	case pfx == "" || len(pfx) > 16:
+		return ""
+	case real != "" && (!strings.HasPrefix(real, pfx) || 2*len(pfx) >= len(real) || standin.Alnum(real[len(pfx):]) < 8):
+		return ""
+	}
+	return pfx
 }
 
 // keylessStart refuses what a keyless run can't hold, and marks the record keyless.

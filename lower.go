@@ -347,7 +347,7 @@ func pickStudies(sts []PickStudy) []measure.Study {
 // credSpec is a credential as the runner takes it.
 func credSpec(c Credential) runner.CredentialSpec {
 	s := runner.CredentialSpec{Name: c.Name, Secrets: c.Secrets, AgentEnv: c.AgentEnv, AgentTemplate: c.AgentTemplate,
-		PlaceholderLike: c.PlaceholderLike, Placement: c.Placement, RequirePrefix: c.RequirePrefix}
+		PlaceholderLike: c.PlaceholderLike, PlaceholderPrefix: c.PlaceholderPrefix, Placement: c.Placement, RequirePrefix: c.RequirePrefix}
 	switch f := c.Flow.(type) {
 	case nil, StaticKey:
 		s.Flow = runner.FlowStatic

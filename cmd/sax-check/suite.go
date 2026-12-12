@@ -42,7 +42,13 @@ func (c *Config) credential(mode string) sax.Credential {
 	sc := sax.Credential{Name: c.credName(), Secrets: map[string]string{"key": secret},
 		AgentEnv: map[string]string{"key": cr.Env}, Live: cr.Live && mode == modeKeyed,
 		Placement: map[string][]string{"key": c.KeyPlacement()}}
-	if like := c.StandIn(); like != "" && (cr.Example != "" || cr.KeyPrefix != "") {
+	// The placeholder keeps key_prefix as written, whatever its case or separator ("EZTK"). A
+	// keyed run's is shaped like the example, else the real key (its length); a keyless run's like
+	// the stand-in it holds in place of a key.
+	if cr.KeyPrefix != "" {
+		sc.PlaceholderPrefix = map[string]string{"key": cr.KeyPrefix}
+	}
+	if like := c.StandIn(); like != "" && (cr.Example != "" || cr.KeyPrefix != "" && mode != modeKeyed) {
 		sc.PlaceholderLike = map[string]string{"key": like}
 	}
 	for _, h := range c.apiHosts() {
