@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"time"
@@ -254,11 +255,10 @@ func runCase(ctx context.Context, s *suite.Suite, ref suite.CaseRef, o RunOption
 	}
 	res, err := runner.Run(ctx, spec, hooks)
 	if err == nil {
-		var withheld string
 		if res.Record != nil {
-			withheld = rec.UnrecognizedMessage(res.Record.UnrecognizedSecrets)
+			warnUnregistered(os.Stderr, o.RunDir, res.Record.UnrecognizedSecrets)
 		}
-		err = putRun(ctx, o.Store, o.RunDir, runDir, res.Unredacted, withheld)
+		err = putRun(ctx, o.Store, o.RunDir, runDir, res.Unredacted)
 	}
 	var refused *runner.Refusal
 	if !errors.As(err, &refused) {

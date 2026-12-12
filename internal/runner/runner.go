@@ -528,8 +528,6 @@ func (r *run) save(runDir string, v verdict.Run) (Result, error) {
 	if recordErr != nil {
 		errs = append(errs, fmt.Errorf("saving record.json: %w", recordErr))
 	}
-	// A finding read after judging (a socket's line written as the agent was stopped) still withholds the pass.
-	verdict.Unrecognized(&v, rec.UnrecognizedMessage(r.rec.UnrecognizedSecrets))
 	// verdict.json says whether the run passed (results.Run.Passed's rule: complete, and every
 	// deciding assertion passed). A run whose record.json wasn't saved never did.
 	passed := recordErr == nil && r.rec.Incomplete == "" && v.Passed()

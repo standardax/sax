@@ -22,6 +22,7 @@ type testCase struct {
 	fails, holds, not  []string
 	reqs               []recordedReq // its record's requests: for the scope check and hints
 	recorded           bool          // its record is a recorded run's (record_file)
+	file               string        // its record_file, as the test names it
 }
 
 // TestResult is one test's outcome: Failures says what didn't match, empty when it passed.
@@ -228,6 +229,7 @@ func (l *loader) readTests(n *node, cases map[string]sax.Case) []testCase {
 			}
 			recNode = l.recordFile(rf)
 			tc.recorded = true
+			tc.file, _ = l.str(rf)
 		}
 		tc.reqs = recordedReqs(recNode)
 		build := l.testRecord(recNode)

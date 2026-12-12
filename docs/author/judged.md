@@ -27,8 +27,7 @@ https://api.anthropic.com/v1/messages`, `x-api-key`, `anthropic-version: 2023-06
 `claude-opus-5-5`), key from `-judge-key-env` (default: the provider's variable, `ANTHROPIC_API_KEY` for anthropic; `sax run` and `fix` with an anthropic judge of Claude Code use `-harness-key-env`). Other providers and an
 escalating judge are in [model providers](../extend/judges.md). The key is never printed, logged or written. `sax run` and `sax judge`
 refuse a case with deciding judged assertions when the judge can't be called (`CheckAuth`: its key isn't set, or its
-secret reference can't be read; `judge` skips that refusal for a record with unrecognized secrets, which is never
-sent to the judge), and so with a judged `Branch` or `When` condition that has a deciding assertion under
+secret reference can't be read), and so with a judged `Branch` or `When` condition that has a deciding assertion under
 its arm or, in a `Switch`, under any of its arms, and with a `Record.Holds(sax.Judge(...))` in Drive or Check (found
 in the suite's source, or reached on the empty record), which without the judge reads false; judging takes the command's context, so Ctrl-C cancels a judge's calls. The
 judge gets the rubric and an evidence bundle built from the record (`internal/bundle`). The part every rubric shares

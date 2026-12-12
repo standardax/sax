@@ -55,6 +55,10 @@ type Report struct {
 	// Harnesses are the task runs' columns: each harness (and mode, with several), its model,
 	// its runs and what its agents spent.
 	Harnesses []HarnessInfo `json:"harnesses,omitempty"`
+	// UnregisteredSecrets are the secret-looking values the vendor's API sent that no registered format or not_secrets
+	// entry covers, as the runs' records list them: one per distinct entry, never a byte of the value. Nil for none
+	// and in reports from before it.
+	UnregisteredSecrets []UnregisteredSecret `json:"unregistered_secrets,omitempty"`
 	// SaxRev is the revision of the sax-check that wrote the report (saxrev.Rev); empty in
 	// reports from before it.
 	SaxRev string `json:"sax_rev,omitempty"`
@@ -337,4 +341,17 @@ type HarnessInfo struct {
 type CheckRef struct {
 	Standard string `json:"standard"`
 	ID       string `json:"id"`
+}
+
+// UnregisteredSecret is one of report.json's unregistered_secrets: where the value was (a slot's kind, its normalized
+// name, the response's host), its length and classes of character, how many runs' records list it, and the warning
+// (rec.UnrecognizedSecret.Warning), which says how to clear it.
+type UnregisteredSecret struct {
+	Where   string `json:"where"`
+	Name    string `json:"name"`
+	Host    string `json:"host"`
+	Length  int    `json:"length"`
+	Classes string `json:"classes,omitempty"`
+	Runs    int    `json:"runs"`
+	Message string `json:"message"`
 }

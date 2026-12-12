@@ -92,8 +92,7 @@ func Undecided(err error) bool {
 
 // IsUndecided reports whether a run, made without an error, was observed whole (its record has no
 // Incomplete and no Stopped), its spend known (no unpriced agent, judge or model, no uncounted vendor answer), and only its
-// verdict is incomplete: the vendor's API sent a secret of an unknown format (verdict.Unrecognized),
-// or its Check decided nothing. Its folder is saved and its spend known; a run sax couldn't observe
+// verdict is incomplete: its Check decided nothing. Its folder is saved and its spend known; a run sax couldn't observe
 // whole (a sandbox, Reset, proxy or spend failure, an interruption) isn't undecided.
 func IsUndecided(res Result, err error) bool {
 	r := res.Record

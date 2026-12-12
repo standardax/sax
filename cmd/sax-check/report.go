@@ -441,6 +441,7 @@ func (b *builder) addTaskRuns(dir string, rs []results.Run) {
 		if r.Record == nil || r.Classification != nil {
 			continue
 		}
+		b.unregistered(r.Record)
 		h, task := r.Record.Harness.Name, strings.TrimPrefix(r.Record.Case, "use/")
 		k := task + "|" + h
 		if counts[k] == nil {
@@ -1052,6 +1053,9 @@ func (b *builder) addPick(dir string) error {
 func (b *builder) addPickRuns(dir string, rs []results.Run) {
 	var runs []pickRun
 	for _, r := range rs {
+		if r.Record != nil {
+			b.unregistered(r.Record) // an agent pick run's, classified or not
+		}
 		if r.Classification != nil {
 			rel, _ := filepath.Rel(filepath.Dir(dir), r.Dir)
 			runs = append(runs, pickRun{dir: rel, c: r.Classification, rec: r.Record})
@@ -1495,5 +1499,26 @@ func sortedForms(a string) string {
 func (b *builder) sawRun(t time.Time) {
 	if !t.IsZero() && (b.firstRun.IsZero() || t.Before(b.firstRun)) {
 		b.firstRun = t
+	}
+}
+
+// unregistered adds a run record's unregistered secret-looking values to report.json's list: each distinct entry once,
+// counting the runs that list it (a run once per entry).
+func (b *builder) unregistered(r *saxrec.Record) {
+	var seen []saxrec.UnrecognizedSecret
+	for _, u := range r.UnrecognizedSecrets {
+		if slices.Contains(seen, u) {
+			continue
+		}
+		seen = append(seen, u)
+		i := slices.IndexFunc(b.rep.UnregisteredSecrets, func(e Unregistered) bool {
+			return e.Where == u.Where && e.Name == u.Name && e.Host == u.Host && e.Length == u.Length && e.Classes == u.Classes
+		})
+		if i < 0 {
+			b.rep.UnregisteredSecrets = append(b.rep.UnregisteredSecrets, Unregistered{Where: u.Where, Name: u.Name, Host: u.Host,
+				Length: u.Length, Classes: u.Classes, Message: u.Warning()})
+			i = len(b.rep.UnregisteredSecrets) - 1
+		}
+		b.rep.UnregisteredSecrets[i].Runs++
 	}
 }

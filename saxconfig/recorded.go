@@ -100,7 +100,9 @@ func prefixPaths(n *node, pre string) {
 type recordedReq struct {
 	method, url string
 	using       []string
-	resp        any // the parsed JSON response, or nil
+	resp        any               // the parsed JSON response, or nil
+	respText    string            // the response as the sample holds it
+	respHeaders map[string]string // the sample's resp_headers
 }
 
 // recordedReqs reads a test record's requests for the checks below (nothing else reads them).
@@ -131,7 +133,16 @@ func recordedReqs(n *node) []recordedReq {
 				}
 			}
 		}
+		if v := x.get("resp_headers"); v != nil && v.kind == 'o' {
+			r.respHeaders = map[string]string{}
+			for k, h := range v.obj {
+				if h.kind == 's' {
+					r.respHeaders[k] = h.str
+				}
+			}
+		}
 		if v := x.get("response"); v != nil && v.kind == 's' {
+			r.respText = v.str
 			var j any
 			if json.Unmarshal([]byte(v.str), &j) == nil {
 				r.resp = j
