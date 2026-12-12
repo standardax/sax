@@ -148,20 +148,29 @@ func (p *Proxy) dialChecked(ctx context.Context, network, addr string, allowed f
 	if len(ips) == 0 {
 		return nil, &net.OpError{Op: "dial", Net: network, Err: &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}}
 	}
-	deadline := time.Now().Add(30 * time.Second)
+	dctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	deadline, _ := dctx.Deadline()
 	var first error
+	refused := false
 	for i, ip := range ips {
-		d.Timeout = max(time.Until(deadline)/time.Duration(len(ips)-i), 5*time.Second)
-		c, err := d.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		d.Timeout = time.Until(deadline) / time.Duration(len(ips)-i)
+		c, err := d.DialContext(dctx, network, net.JoinHostPort(ip.String(), port))
 		if err == nil {
 			return c, nil
 		}
+		refused = refused || errors.Is(err, errDialRefused)
 		if first == nil {
 			first = err
 		}
-		if ctx.Err() != nil {
+		if dctx.Err() != nil {
 			break
 		}
+	}
+	if !refused && ctx.Err() == nil {
+		// None of the answer's addresses connected: the next dial looks the name up again (a
+		// service that moved, a DNS failover).
+		p.lookups.forgetHost(host)
 	}
 	return nil, first
 }
@@ -185,10 +194,37 @@ func dialOrder(addrs []string) []netip.Addr {
 // nameserverResolver asks only addrs ("ip:port", Config.Nameservers as hostnet.Resolver reads
 // them), each query's connection to the next in turn, over the network the resolver asks for
 // (UDP, then TCP for a truncated answer): the proxy's system resolver is never asked.
+// Each query waits at most nameserverQuery for its answer, so one lookup try fails over to the
+// next nameserver rather than spend its time on one that dropped the query.
 func nameserverResolver(addrs []string) *net.Resolver {
 	var next atomic.Uint32
 	return &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		var d net.Dialer
-		return d.DialContext(ctx, network, addrs[int(next.Add(1)-1)%len(addrs)])
+		c, err := d.DialContext(ctx, network, addrs[int(next.Add(1)-1)%len(addrs)])
+		if err != nil {
+			return nil, err
+		}
+		if u, ok := c.(*net.UDPConn); ok {
+			return udpQueryConn{UDPConn: u}, nil // still a PacketConn: the resolver frames UDP queries by it
+		}
+		return queryConn{Conn: c}, nil
 	}}
 }
+
+// queryDeadline is t, at most nameserverQuery away.
+func queryDeadline(t time.Time) time.Time {
+	if limit := time.Now().Add(nameserverQuery); t.IsZero() || t.After(limit) {
+		return limit
+	}
+	return t
+}
+
+// queryConn is a nameserver's TCP connection whose deadline is at most nameserverQuery away.
+type queryConn struct{ net.Conn }
+
+func (c queryConn) SetDeadline(t time.Time) error { return c.Conn.SetDeadline(queryDeadline(t)) }
+
+// udpQueryConn is a nameserver's UDP connection whose deadline is at most nameserverQuery away.
+type udpQueryConn struct{ *net.UDPConn }
+
+func (c udpQueryConn) SetDeadline(t time.Time) error { return c.UDPConn.SetDeadline(queryDeadline(t)) }

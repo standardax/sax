@@ -2,8 +2,11 @@ package proxy
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
+	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -106,5 +109,100 @@ func TestConnectRecordsLookupDetail(t *testing.T) {
 	l := e.lines(1)[0].Request
 	if l.Lookup != rec.LookupFailed || !strings.HasPrefix(l.LookupDetail, "timeout, 3 tries") {
 		t.Errorf("lookup %q, detail %q", l.Lookup, l.LookupDetail)
+	}
+}
+
+// A caller whose context ends stops waiting for a shared lookup, its failure a timeout lookup the
+// record can name; the lookup goes on for the others.
+func TestLookupWaiterLeaves(t *testing.T) {
+	p, err := New(Config{OutDir: t.TempDir(), Listen: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &lookupCall{done: make(chan struct{})} // in flight, never ending
+	p.lookups.m = map[string]*lookupCall{"slow.vendor.test": c}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err = p.lookup(ctx, "slow.vendor.test")
+	if err == nil || time.Since(start) > time.Second || lookupKind(err) != rec.LookupFailed || !strings.HasPrefix(lookupDetail(err), "timeout, 1 try") {
+		t.Errorf("err %v (%q) after %v", err, lookupDetail(err), time.Since(start))
+	}
+	if p.lookups.m["slow.vendor.test"] != c {
+		t.Error("the shared lookup was dropped")
+	}
+}
+
+// An answer none of whose addresses connected is dropped, so the next dial looks the name up
+// again; one the filter refused is kept (the next dial would be refused the same).
+func TestFailedDialForgetsAnswer(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close() // nothing listens there now
+	p, err := New(Config{OutDir: t.TempDir(), Listen: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	answered := func() *lookupCall {
+		c := &lookupCall{done: make(chan struct{}), addrs: []string{"127.0.0.1"}, at: time.Now()}
+		close(c.done)
+		return c
+	}
+	target := net.JoinHostPort("svc.vendor.test", strconv.Itoa(port))
+	p.allowIP = func(netip.Addr) bool { return true }
+	p.lookups.m = map[string]*lookupCall{"svc.vendor.test": answered()}
+	if _, err := p.dial(context.Background(), "tcp", target); err == nil {
+		t.Fatal("dialed a closed port")
+	}
+	if _, ok := p.lookups.m["svc.vendor.test"]; ok {
+		t.Error("an answer that didn't connect was kept")
+	}
+	p.allowIP = nil // loopback is refused by the filter
+	p.lookups.m = map[string]*lookupCall{"svc.vendor.test": answered()}
+	if _, err := p.dial(context.Background(), "tcp", target); !errors.Is(err, errDialRefused) {
+		t.Fatalf("err %v, want the filter's refusal", err)
+	}
+	if _, ok := p.lookups.m["svc.vendor.test"]; !ok {
+		t.Error("an answer the filter refused was dropped")
+	}
+}
+
+// A nameserver that drops queries doesn't fail a lookup the other answers: each query waits at
+// most nameserverQuery, so the resolver fails over within a try.
+func TestNameserverFailoverWithinATry(t *testing.T) {
+	silent, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { silent.Close() })
+	go func() { // reads, never answers
+		buf := make([]byte, 512)
+		for {
+			if _, _, err := silent.ReadFrom(buf); err != nil {
+				return
+			}
+		}
+	}()
+	live, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { live.Close() })
+	var hits atomic.Int32
+	go fakeDNSAnswer(live, []byte{93, 184, 216, 34}, &hits)
+	p, err := New(Config{OutDir: t.TempDir(), Listen: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.resolver = nameserverResolver([]string{silent.LocalAddr().String(), live.LocalAddr().String()})
+	start := time.Now()
+	if status, lookup := p.connectRefusal(context.Background(), "registry.vendor.test:443"); status != "" {
+		t.Fatalf("%q %q after %v", status, lookup, time.Since(start))
+	}
+	if d := time.Since(start); d > 2*lookupTry {
+		t.Errorf("took %v", d)
 	}
 }

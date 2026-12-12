@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"net"
 	"strings"
 	"sync"
@@ -18,9 +19,13 @@ import (
 )
 
 const (
-	lookupTries = 3               // a lookup's tries, the first included, while each fails for the moment
+	lookupTries = 3               // a lookup's tries through the proxy's nameservers, the first included
 	lookupTry   = 3 * time.Second // each try's limit: three fit a CONNECT's 10 seconds
-	lookupTTL   = 30 * time.Second
+	// nameserverQuery is the most one query to one nameserver waits (nameserverResolver), so a try
+	// fails over to the next nameserver within lookupTry, not after the resolver's own 5 seconds.
+	nameserverQuery = 1500 * time.Millisecond
+	lookupTTL       = 30 * time.Second
+	lookupsKept     = 256 // past this many hosts, answers past lookupTTL are swept on the next insert
 )
 
 // lookupFailure is a lookup that failed after tries, in took: its error (a *net.DNSError, or a
@@ -53,6 +58,7 @@ func transientLookup(err error) bool {
 func retryLookup(ctx context.Context, host string, resolve func(context.Context, string) ([]string, error)) ([]string, error) {
 	start := time.Now()
 	for try := 1; ; try++ {
+		began := time.Now()
 		tctx, cancel := context.WithTimeout(ctx, lookupTry)
 		addrs, err := resolve(tctx, host)
 		cancel()
@@ -61,6 +67,14 @@ func retryLookup(ctx context.Context, host string, resolve func(context.Context,
 		}
 		if !transientLookup(err) || try >= lookupTries || ctx.Err() != nil {
 			return nil, &lookupFailure{err: err, tries: try, took: time.Since(start)}
+		}
+		if time.Since(began) < lookupTry/2 {
+			// Failed fast (a SERVFAIL, a refused socket): a short, jittered wait, so the tries
+			// don't add queries all at once.
+			select {
+			case <-time.After(time.Duration(200+rand.IntN(200)) * time.Millisecond):
+			case <-ctx.Done():
+			}
 		}
 	}
 }
@@ -108,16 +122,19 @@ type lookupCall struct {
 	at    time.Time
 }
 
-// lookup looks host up with the upstream dialer's resolver (the proxy's nameservers, else the
-// system's), sharing the answer (lookups): a lookup another CONNECT or dial has in flight is
-// waited for, one that answered within lookupTTL is used again. A failure is a *lookupFailure.
+// lookup looks host up with the upstream dialer's resolver (the proxy's nameservers, tried again
+// after a transient failure: retryLookup; else the system's, once, within ctx), sharing the
+// answer (lookups): a lookup another CONNECT or dial has in flight is waited for, one that
+// answered within lookupTTL is used again, a failure is never kept. The shared lookup runs on its
+// own: neither one caller's context nor the proxy's stop (requests still draining dial) ends it,
+// but each caller stops waiting when its own context ends. A failure is a *lookupFailure.
 func (p *Proxy) lookup(ctx context.Context, host string) ([]string, error) {
-	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	key := strings.TrimSuffix(strings.ToLower(host), ".")
 	p.lookups.mu.Lock()
 	if p.lookups.m == nil {
 		p.lookups.m = map[string]*lookupCall{}
 	}
-	c := p.lookups.m[host]
+	c := p.lookups.m[key]
 	if c != nil {
 		select {
 		case <-c.done:
@@ -127,36 +144,21 @@ func (p *Proxy) lookup(ctx context.Context, host string) ([]string, error) {
 		default:
 		}
 	}
-	lead := c == nil
-	if lead {
+	if c == nil {
+		if len(p.lookups.m) >= lookupsKept {
+			p.lookups.sweep()
+		}
 		c = &lookupCall{done: make(chan struct{})}
-		p.lookups.m[host] = c
+		p.lookups.m[key] = c
+		go p.resolve(c, key, host)
 	}
 	p.lookups.mu.Unlock()
-	if lead {
-		r := p.resolver
-		if r == nil {
-			r = net.DefaultResolver
-		}
-		// Not this caller's context alone: others wait on it. Bounded by its tries, and by the
-		// proxy's stop.
-		lctx, cancel := context.WithTimeout(p.stopCtx(), lookupTries*lookupTry)
-		c.addrs, c.err = retryLookup(lctx, host, r.LookupHost)
-		cancel()
-		c.at = time.Now()
-		if c.err != nil {
-			p.lookups.mu.Lock()
-			if p.lookups.m[host] == c {
-				delete(p.lookups.m, host)
-			}
-			p.lookups.mu.Unlock()
-		}
-		close(c.done)
-	}
+	start := time.Now()
 	select {
 	case <-c.done:
 	case <-ctx.Done():
-		return nil, &lookupFailure{err: ctx.Err(), tries: 0}
+		return nil, &lookupFailure{err: &net.DNSError{Err: ctx.Err().Error(), Name: host,
+			IsTimeout: errors.Is(ctx.Err(), context.DeadlineExceeded)}, tries: 1, took: time.Since(start)}
 	}
 	if c.err != nil {
 		return nil, c.err
@@ -164,10 +166,74 @@ func (p *Proxy) lookup(ctx context.Context, host string) ([]string, error) {
 	return append([]string(nil), c.addrs...), nil
 }
 
-// stopCtx is the context that ends when the proxy stops (a Proxy built by hand: never).
-func (p *Proxy) stopCtx() context.Context {
-	if p.stopped != nil {
-		return p.stopped
+// resolve makes c's lookup of host (key in lookups) and ends it: done closed, and a failure, or
+// a panic, out of lookups.
+func (p *Proxy) resolve(c *lookupCall, key, host string) {
+	defer func() {
+		if v := recover(); v != nil {
+			c.err = &lookupFailure{err: fmt.Errorf("lookup: %v", v), tries: 1}
+		}
+		c.at = time.Now()
+		if c.err != nil {
+			p.lookups.forget(key, c)
+		}
+		close(c.done)
+	}()
+	if p.resolver == nil {
+		ctx, cancel := context.WithTimeout(context.Background(), lookupTries*lookupTry)
+		defer cancel()
+		c.addrs, c.err = retryLookup1(ctx, host, net.DefaultResolver.LookupHost)
+		return
 	}
-	return context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), lookupTries*lookupTry)
+	defer cancel()
+	c.addrs, c.err = retryLookup(ctx, host, p.resolver.LookupHost)
+}
+
+// retryLookup1 is one lookup with resolve within ctx, its failure a *lookupFailure: the system's
+// resolver fails over between its own nameservers at its own pace, which a try's limit would cut.
+func retryLookup1(ctx context.Context, host string, resolve func(context.Context, string) ([]string, error)) ([]string, error) {
+	start := time.Now()
+	addrs, err := resolve(ctx, host)
+	if err != nil {
+		return nil, &lookupFailure{err: err, tries: 1, took: time.Since(start)}
+	}
+	return addrs, nil
+}
+
+// forget drops c's answer for key (a failure, or addresses none of which connected), so the next
+// lookup asks again.
+func (l *lookups) forget(key string, c *lookupCall) {
+	l.mu.Lock()
+	if l.m[key] == c {
+		delete(l.m, key)
+	}
+	l.mu.Unlock()
+}
+
+// forgetHost drops host's answer, if it has one.
+func (l *lookups) forgetHost(host string) {
+	key := strings.TrimSuffix(strings.ToLower(host), ".")
+	l.mu.Lock()
+	if c := l.m[key]; c != nil {
+		select {
+		case <-c.done:
+			delete(l.m, key)
+		default:
+		}
+	}
+	l.mu.Unlock()
+}
+
+// sweep drops the answers past lookupTTL; l.mu is held.
+func (l *lookups) sweep() {
+	for k, c := range l.m {
+		select {
+		case <-c.done:
+			if time.Since(c.at) >= lookupTTL {
+				delete(l.m, k)
+			}
+		default:
+		}
+	}
 }
