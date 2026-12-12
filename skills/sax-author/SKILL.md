@@ -11,6 +11,10 @@ they'd use. You write the suite; a person approves its manifest; sax runs it.
 
 Find sax's folder with `go list -m -f '{{.Dir}}' github.com/standardax/sax`. Everything below is relative to it.
 
+**Consent first.** Before the first paid or keyed command (anything under "Ask first" in
+[skills/README.md](../README.md#spend-and-secret-boundaries)), ask the consent question alone, with no other question in the same message or tool call:
+"Do you own this product, or have its owner's consent to test it?" Go on only on an explicit yes to it; a request to run the suite isn't one.
+
 **Start with a config suite.** Write the cases in `vendor.json` and run them with `sax-check suite -mode cases
 -config vendor.json -- validate` (then `test`, `manifest`): no Go, no compile. `docs/check/config-suites.md` is the
 whole guide and `docs/check/config-suites.schema.json` the schema; `examples/config/vendor.json` is a complete
@@ -34,7 +38,7 @@ asks for Go; a config can also be loaded from Go with `saxconfig.Load` and its h
    from a simulated user, `s.PersonaReply(prompt)` then `s.Say` (`docs/author/personas.md`, `examples/persona`).
 5. Validate offline with `go run ./cmd/<suite> validate` until it exits 0 with no findings (read its `warning:` and
    `needs -judges:` lines too), and show the person
-   `go run ./cmd/<suite> manifest`. Only once they agree (it runs the product live and spends): `go run ./cmd/<suite>
+   `go run ./cmd/<suite> manifest`. Only once they agree to this command, after the consent yes (it runs the product live, spends, and takes no `-max-usd`: say so): `go run ./cmd/<suite>
    validate -live -run-dir <dir>`, then `go run ./cmd/<suite> pin`.
 
 Rules that matter most:
@@ -43,6 +47,6 @@ Rules that matter most:
 - Code decides; a judge (`sax.Judge`) advises, with `sax.Verdicts(sax.Decide, sax.Advise)`.
 - Drive and Check are deterministic: no clock, environment, files or network.
 - Never ask for, read, print, write or use a secret value. If one is pasted in chat, don't use it: tell the person to revoke it and set a replacement in their own terminal. Credentials name variables or secret references, never values.
-- Ask whether each key is test or live, and mark it `Live` unless the person says it's a test key (unsure counts as live); give a test key a `require_prefix`. A `Live` credential runs only with `-allow-live` the person told you to pass, for that key, those hosts and guards and the run they named: never add it unasked, and never turn `Live` off or remove a `require_prefix` to get past a refusal (give a test key a `require_prefix` of its test prefix). Ask whether the person owns the product or has its owner's consent before the first paid or keyed command. Spend, key and consent rules: [skills/README.md](../README.md#spend-and-secret-boundaries).
+- Ask whether each key is test or live, and mark it `Live` unless the person says it's a test key (unsure counts as live); give a test key a `require_prefix`. A `Live` credential runs only with `-allow-live`, once the person told you to use that key ("use our production key") or to pass the flag (calling it live isn't that), for that key, those hosts and guards and the command it was given for: say plainly that you will pass it before any command that carries it, review the hosts and guards with them, show the estimate and get their cap before the run, never add it silently or without that instruction, and never turn `Live` off or remove a `require_prefix` to get past a refusal (give a test key a `require_prefix` of its test prefix). Spend, key and consent rules: [skills/README.md](../README.md#spend-and-secret-boundaries).
 
 `go doc github.com/standardax/sax` is the API; `docs/run/flags.md` lists every flag.
