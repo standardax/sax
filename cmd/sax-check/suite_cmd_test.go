@@ -392,3 +392,39 @@ func TestSuiteFrozenVendorCheck(t *testing.T) {
 		t.Errorf("refused fix should not create runs/.build: err=%v", err)
 	}
 }
+
+// fix on vendor.json's tasks says, in its output, that it compares the deciding check, never the
+// program's outcome; run doesn't. The statement names the check that decides.
+func TestSuiteFixSaysStatusOnly(t *testing.T) {
+	dir := t.TempDir()
+	b, err := os.ReadFile(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(dir, "vendor.json")
+	if err := os.WriteFile(cfg, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "repo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pages := t.TempDir()
+	code, out := processOutput(t, func(o, e *bytes.Buffer) int {
+		return runSuiteCmd(context.Background(), []string{"-config", cfg, "--", "fix", "-case", "use/extract-invoice", "-run-dir", filepath.Join(dir, "runs", "fix"),
+			"-pages", "https://docs.acme.example/=" + pages, "-estimate-only"}, o, e)
+	})
+	if want := "note: " + statusOnlyNote(checkcatalog.APICallsSucceed); code != 0 || !strings.Contains(out, want) {
+		t.Errorf("fix: exit %d, want %q in\n%s", code, want, out)
+	}
+	if !strings.Contains(statusOnlyNote(checkcatalog.APICallsSucceed), "HTTP statuses only") ||
+		!strings.Contains(statusOnlyNote(checkcatalog.Agent404s), "404 or 410") ||
+		!strings.Contains(statusOnlyNote(checkcatalog.DeprecatedUse), "deprecated-use only: what the agent's requests") {
+		t.Error("the statement doesn't name its deciding check")
+	}
+	_, out = processOutput(t, func(o, e *bytes.Buffer) int {
+		return runSuiteCmd(context.Background(), []string{"-config", cfg, "--", "run", "-case", "use/extract-invoice", "-run-dir", filepath.Join(dir, "runs", "r"), "-estimate-only"}, o, e)
+	})
+	if strings.Contains(out, "compares HTTP statuses") {
+		t.Errorf("run says it:\n%s", out)
+	}
+}

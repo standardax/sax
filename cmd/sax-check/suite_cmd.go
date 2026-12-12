@@ -121,7 +121,26 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	if mode == modeKeyless {
 		defer withStandInEnv(c.StandIn())()
 	}
-	return cli.Main(forwarded, saxhook.Suite(buildSuiteWithAssert(c, cfgDir, suiteDir, mode, assertID, plan.opts...)))
+	s := saxhook.Suite(buildSuiteWithAssert(c, cfgDir, suiteDir, mode, assertID, plan.opts...))
+	if cmdName == "fix" {
+		s.FixNotes = append(s.FixNotes, statusOnlyNote(assertID))
+	}
+	return cli.Main(forwarded, s)
+}
+
+// statusOnlyNote is what fix on vendor.json's tasks says about how its runs are decided: by the
+// deciding check (decide, defaultAssert's), never by the program's outcome, which tasks don't check.
+func statusOnlyNote(decide string) string {
+	const outcome = "; vendor.json's tasks have no outcome check, so a run whose program printed a wrong answer can pass"
+	switch decide {
+	case checkcatalog.APICallsSucceed:
+		return "this fix compares HTTP statuses only: a run passes when it called the API and every endpoint's last call ended as the task expects (api-calls-succeed)" + outcome
+	case checkcatalog.KeyedExecutionFriction:
+		return "this fix compares keyed-execution-friction only: whether a run reached a 2xx call with no error before it, no repeated failing call and no re-sent write" + outcome
+	case checkcatalog.Agent404s:
+		return "this fix compares agent-404s only: whether a run reached the API and got no 404 or 410 on the vendor's hosts" + outcome
+	}
+	return "this fix compares " + decide + " only: what the agent's requests to the API sent" + outcome
 }
 
 type suitePlan struct {

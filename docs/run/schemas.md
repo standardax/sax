@@ -926,7 +926,7 @@ FixOutput is fix.json.
 | `p` | number | min(1, 1/E): anytime-valid |
 | `misses`, omitempty | array of string | Misses are the URLs the cassette didn't have, after the recording pass: fetched live and added (or 504s with Strict). |
 | `cost_usd` | number | the agents' and the judges' |
-| `notes`, omitempty | array of string | Notes say what fix couldn't check (the frozen-cases check skipped outside git). |
+| `notes`, omitempty | array of string | Notes say how the runs were decided where that's owed (sax-check suite on a tasks config: HTTP statuses only), and what fix couldn't check (the frozen-cases check skipped outside git). |
 | `vendor_usd`, omitempty | number | VendorUSD is what the runs spent on the product, counted from the case's charges. |
 | `agent_usd` | number | AgentUSD and JudgeUSD split CostUSD. |
 | `judge_usd` | number | the judges' |

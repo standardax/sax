@@ -78,6 +78,9 @@ type FixConfig struct {
 	PageURLs []FixPageURL
 	// Cost refuses to start when the estimate's most is over a cap (CostCheck).
 	Cost CostCheck
+	// Notes say how the runs are decided (the suite's FixNotes): printed before the plan and in
+	// the report, and kept in fix.json's notes.
+	Notes []string
 
 	git func(dir string, args ...string) (string, error) // tests
 }
@@ -158,9 +161,11 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 	}
 	out := FixOutput{Case: cfg.Case.ID, Harness: cfg.Harness, Model: cfg.Model, Wording: cfg.Wording, MaxRuns: cfg.N,
 		Strict: cfg.Strict, Pairs: []fixPair{}}
-	if frozen != "" {
-		out.Notes = append(out.Notes, frozen)
-		fmt.Fprintln(w, "note:", frozen)
+	for _, n := range append(append([]string{}, cfg.Notes...), frozen) {
+		if n != "" {
+			out.Notes = append(out.Notes, n)
+			fmt.Fprintln(w, "note:", n)
+		}
 	}
 	man, err := manifest(cfg)
 	if err != nil {

@@ -59,6 +59,9 @@ func printFixReport(w io.Writer, out FixOutput, plain bool) {
 			fmt.Fprintln(w, "  "+m)
 		}
 	}
+	for _, n := range out.Notes {
+		fmt.Fprintln(w, "note:", n)
+	}
 	fmt.Fprintln(w)
 	agent := out.AgentUSD
 	cost := strings.Join([]string{textfmt.Money(out.CostUSD) + " total", textfmt.Money(agent) + " (agent)",
