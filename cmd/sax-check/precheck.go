@@ -91,6 +91,11 @@ func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 		default:
 			add("pricing "+h, "fail", fmt.Sprintf("no price for %s's model %s: its spend couldn't be counted against the cap", h, cmp.Or(harness.PriceModel(h, model), "(none named)")))
 		}
+		if pm := harness.PickModel(h, model); o.pick && pm != model && !d.SelfPriced {
+			if _, priced := price.Default()[d.PriceName(pm, price.Default())]; !priced {
+				add("pricing "+h+" pick", "fail", fmt.Sprintf("no price for %s's pick model %s: its pick runs' spend couldn't be counted against the cap", h, pm))
+			}
+		}
 	}
 	if o.pick {
 		provider, _, err := validateClassifier(o.suiteDir, o.classifierProvider, o.classifierModel)

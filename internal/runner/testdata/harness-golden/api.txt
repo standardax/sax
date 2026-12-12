@@ -5,7 +5,7 @@ ChatImage "sax/chat:<tag>"
 traits.StateVars ["CLAUDE_CONFIG_DIR" "CODEX_HOME" "OPENCODE_CONFIG" "OPENCODE_CONFIG_DIR" "PI_CODING_AGENT_DIR" "XDG_CACHE_HOME" "XDG_CONFIG_HOME" "XDG_DATA_HOME" "XDG_STATE_HOME"]
 == "claude-code"
 CLI "claude" true
-Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY}
+Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY PickModel:}
 PriceModel "", with m ""
 ToolsOnly false
 WebSearch on "on", off "off"
@@ -24,7 +24,7 @@ Traits {"Title":"Claude Code","KeepsCwd":true,"FetchUA":"Claude-User","FetchStat
 "openai-compatible/qwen3-coder": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
 == "codex"
 CLI "codex" true
-Defaults {Image:sax/codex:<tag> Model: KeyEnv:CODEX_API_KEY}
+Defaults {Image:sax/codex:<tag> Model: KeyEnv:CODEX_API_KEY PickModel:}
 PriceModel "gpt-6.2-sol", with m "m"
 ToolsOnly false
 WebSearch on "on", off "off"
@@ -43,7 +43,7 @@ Traits {"Title":"Codex","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":true,
 "openai-compatible/qwen3-coder": KeyEnv "CODEX_API_KEY", APIModel "", CheckHarnessModel <nil>
 == "agy"
 CLI "agy" true
-Defaults {Image:sax/agy:<tag> Model:gemini-4-neon-medium KeyEnv:GEMINI_API_KEY}
+Defaults {Image:sax/agy:<tag> Model:gemini-4-neon-medium KeyEnv:GEMINI_API_KEY PickModel:gemini-4-hydrogen-medium}
 PriceModel "gemini-4-neon-medium", with m "m"
 ToolsOnly false
 WebSearch on "on", off "on"
@@ -62,7 +62,7 @@ Traits {"Title":"agy","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"
 "openai-compatible/qwen3-coder": KeyEnv "GEMINI_API_KEY", APIModel "openai-compatible/qwen3-coder", CheckHarnessModel <nil>
 == "opencode"
 CLI "opencode" true
-Defaults {Image:sax/opencode:<tag> Model:anthropic/claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY}
+Defaults {Image:sax/opencode:<tag> Model:anthropic/claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY PickModel:}
 PriceModel "anthropic/claude-sonnet-5-5", with m "m"
 ToolsOnly false
 WebSearch on "off", off "off"
@@ -81,7 +81,7 @@ Traits {"Title":"OpenCode","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":fa
 "openai-compatible/qwen3-coder": KeyEnv "MODEL_API_KEY", APIModel "", CheckHarnessModel <nil>
 == "pi"
 CLI "pi" true
-Defaults {Image:sax/pi:<tag> Model:anthropic/claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY}
+Defaults {Image:sax/pi:<tag> Model:anthropic/claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY PickModel:}
 PriceModel "anthropic/claude-sonnet-5-5", with m "m"
 ToolsOnly false
 WebSearch on "off", off "off"
@@ -100,7 +100,7 @@ Traits {"Title":"Pi","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"M
 "openai-compatible/qwen3-coder": KeyEnv "MODEL_API_KEY", APIModel "", CheckHarnessModel <nil>
 == "cursor"
 CLI "cursor-agent" true
-Defaults {Image:sax/cursor:<tag> Model: KeyEnv:CURSOR_API_KEY}
+Defaults {Image:sax/cursor:<tag> Model: KeyEnv:CURSOR_API_KEY PickModel:}
 PriceModel "", with m "m"
 ToolsOnly false
 WebSearch on "on", off "on"
@@ -119,7 +119,7 @@ Traits {"Title":"Cursor","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":fals
 "openai-compatible/qwen3-coder": KeyEnv "CURSOR_API_KEY", APIModel "", CheckHarnessModel <nil>
 == "chat"
 CLI "" true
-Defaults {Image:sax/chat:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY}
+Defaults {Image:sax/chat:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY PickModel:}
 PriceModel "claude-sonnet-5-5", with m "m"
 ToolsOnly true
 WebSearch on "off", off "off"
@@ -138,7 +138,7 @@ Traits {"Title":"chat","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,
 "openai-compatible/qwen3-coder": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the chat harness can't tell the provider of the model "openai-compatible/qwen3-coder": name a claude-, gpt- or gemini- model, or give it as anthropic:<model>, openai:<model> or gemini:<model>
 == "reference"
 CLI "" false
-Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY}
+Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY PickModel:}
 PriceModel "", with m ""
 ToolsOnly false
 WebSearch on "on", off "on"
@@ -157,7 +157,7 @@ Traits {"Title":"reference","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":f
 "openai-compatible/qwen3-coder": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
 == "nope"
 CLI "" false
-Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY}
+Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY PickModel:}
 PriceModel "", with m ""
 ToolsOnly false
 WebSearch on "off", off "off"
@@ -176,7 +176,7 @@ Traits {"Title":"nope","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,
 "openai-compatible/qwen3-coder": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
 == ""
 CLI "" false
-Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY}
+Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY PickModel:}
 PriceModel "", with m ""
 ToolsOnly false
 WebSearch on "off", off "off"

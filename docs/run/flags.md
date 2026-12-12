@@ -207,7 +207,7 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
   -mode string
     	only these modes, comma-separated: plain, search, research, memory (default: every mode each study enables)
   -model string
-    	the model, or harness=model,... (Codex's memory baseline needs one, or uses the one its runs used)
+    	the model, or harness=model,... (default: sax.lock's, else the harness's: agy's pick runs use gemini-4-hydrogen-medium; Codex's memory baseline needs one, or uses the one its runs used)
   -parallel int
     	runs at once (default 1)
   -prices string

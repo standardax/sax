@@ -7,7 +7,9 @@ import (
 func init() {
 	harness.Register(harness.Def{
 		Name: "agy", Rank: 3, Agent: true, CLI: "agy",
-		Defaults: harness.Defaults{Image: "sax/agy:1.5.24-r7", Model: "gemini-4-neon-medium", KeyEnv: "GEMINI_API_KEY"},
+		// Pick runs default to Hydrogen, half Neon's token prices, at the same thinking level.
+		Defaults: harness.Defaults{Image: "sax/agy:1.5.24-r7", Model: "gemini-4-neon-medium", KeyEnv: "GEMINI_API_KEY",
+			PickModel: "gemini-4-hydrogen-medium"},
 		KeyVar:   "GEMINI_API_KEY",
 		KeyScope: []harness.Scope{{Host: "generativelanguage.googleapis.com", Path: "/*"}},
 		// agy's model API (the key in X-Goog-Api-Key), and its Clearcut telemetry, matched by path.
