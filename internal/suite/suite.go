@@ -41,6 +41,9 @@ type Suite struct {
 	// package directory ("" for the working directory), as saxtest.Validate and ValidateAt run
 	// them under go test: findings fail, warnings (the analyzer checked nothing, say) don't.
 	Offline func(dir string) (findings, warnings []string)
+	// FixNotes say how fix decides its runs where a plain statement is owed (sax-check's for a
+	// tasks config: HTTP statuses, not the outcome): printed by fix, and in fix.json's notes.
+	FixNotes []string
 }
 
 // Options are the suite's choices that flags and sax.lock override.

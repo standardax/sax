@@ -1576,6 +1576,7 @@ Metrics (mean per run, or k/n)
 Difference: Passed 2/2 -> 2/2
 E-value 1.00, p = 1 (anytime-valid; fix stops early once it reaches 20)
 Recording run: 0 pages fetched live into the cassette, 0 served from it
+note: the frozen-cases check was skipped: the suite's folder $TMP/suite isn't in a git repository, so fix can't tell whether the cases changed with the candidate
 
 Cost:   $0.00 total | $0.00 (agent) | $0.00 (judge)
 Sample: 2 runs per arm (4 complete) | detail: report -runs

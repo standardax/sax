@@ -164,7 +164,7 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 	suiteDir, _ := filepath.Abs(a.O.SuiteDir)
 	cfg := measure.FixConfig{Dir: dir, N: a.N, Harness: a.O.Harness, Model: a.O.Model, Image: a.O.Image, KeyEnv: a.O.HarnessKeyEnv,
 		Wording: a.O.Wording, History: a.History, Budget: s.Budget, VendorBudget: s.VendorBudget, Strict: a.Strict, Cassette: cas, SuiteDir: suiteDir,
-		Pages: mp, PageURLs: mpu, Shims: raw, Packages: mpk, Skills: msk, Files: mf, GitBase: a.Base, Cost: a.Cost.Check(s.Budget)}
+		Pages: mp, PageURLs: mpu, Shims: raw, Packages: mpk, Skills: msk, Files: mf, GitBase: a.Base, Cost: a.Cost.Check(s.Budget), Notes: s.FixNotes}
 	for _, m := range Measured(s).Cases {
 		if m.ID == c.ID {
 			cfg.Case = m

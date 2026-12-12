@@ -351,6 +351,27 @@ func TestFixSaysWhenTheFrozenCheckIsSkipped(t *testing.T) {
 	}
 }
 
+// The suite's notes on how its runs are decided are said before the plan and again in the report,
+// and kept in fix.json's notes.
+func TestFixSaysHowRunsAreDecided(t *testing.T) {
+	cfg := fixCfg(t, 1)
+	cfg.Notes = []string{"this fix compares HTTP statuses only"}
+	var w bytes.Buffer
+	out, err := Fix(context.Background(), &w, cfg, (&fixFake{pass: func(RunReq) bool { return true }}).run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Notes) != 1 || out.Notes[0] != cfg.Notes[0] || strings.Count(w.String(), "note: "+cfg.Notes[0]) != 2 {
+		t.Errorf("notes %q\n%s", out.Notes, w.String())
+	}
+	b, err := os.ReadFile(filepath.Join(cfg.Dir, "fix.json"))
+	if err != nil || !strings.Contains(string(b), `"notes": [
+    "this fix compares HTTP statuses only"
+  ]`) {
+		t.Errorf("fix.json: %v\n%s", err, b)
+	}
+}
+
 // The estimate is the median CostUSD of the case's priced runs on this harness and model in the
 // history, failed runs included; the maximum is that times 1 + 2n.
 func TestFixEstimate(t *testing.T) {

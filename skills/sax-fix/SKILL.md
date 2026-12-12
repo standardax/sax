@@ -66,7 +66,7 @@ Before the first paid or keyed command, ask the consent question alone, with no 
 7. **Report the decision** from `runs/fix-<name>/fix.json` (`report runs/fix-<name>` prints it again; report a fix
    folder alone): `changes` (each assertion's baseline and candidate rates and the difference with its interval;
    `settled` when the interval leaves out 0), `difference` (`estimate`, `lo`, `hi`), `wins`, `losses`, `e_value`,
-   `stopped` and `cost_usd`. The e-value is two-sided: ship only when it reached 20 **and** the candidate is ahead
+   `stopped`, `cost_usd` and `notes`. On a `vendor.json` (`sax-check suite`), `notes` says the fix compared HTTP statuses (or the `-assert` check) only, not the program's outcome: quote it with the decision. The e-value is two-sided: ship only when it reached 20 **and** the candidate is ahead
    (`difference.estimate > 0`, `wins > losses`), and no important `changes` row is `settled` with a negative
    estimate; say "no evidence either way" when `-n` ran out below 20. fix exits 1 when a run couldn't be made or a
    cap stopped it (fix.json is still written: read `stopped`), and 0 for a tie or a loss. Never call a candidate

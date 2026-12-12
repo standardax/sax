@@ -68,7 +68,8 @@ type FixOutput struct {
 	// added (or 504s with Strict).
 	Misses  []string `json:"misses,omitempty"`
 	CostUSD float64  `json:"cost_usd"` // the agents' and the judges'
-	// Notes say what fix couldn't check (the frozen-cases check skipped outside git).
+	// Notes say how the runs were decided where that's owed (sax-check suite on a tasks config:
+	// HTTP statuses only), and what fix couldn't check (the frozen-cases check skipped outside git).
 	Notes []string `json:"notes,omitempty"`
 	// VendorUSD is what the runs spent on the product, counted from the case's charges.
 	VendorUSD float64 `json:"vendor_usd,omitempty"`

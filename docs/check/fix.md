@@ -25,6 +25,8 @@ In `-mode keyed`, each task checks that no real key was left in the workspace (`
 
 `fix` stops based on whole-run pass/fail. Pass `-assert <id>` to make that requirement decide (alongside the workspace secret guard) while the other pack checks report as advisory (`fix.json`'s `changes` still tracks every assertion). Without `-assert`, `api-calls-succeed` decides. Under `sax-check suite`, it also needs at least one API call (in `-mode accountless` too), so a run that gave up doesn't count as fixed; sax-check's own report passes a run with no API call, so `judge` or `report` here can fail a run sax-check passed.
 
+On `vendor.json`'s tasks, `fix` says what decides in a `note:` line, before its plan and in its report, and in fix.json's `notes`: it compares HTTP statuses only (or the `-assert` check), because `tasks` have no outcome check, so a run whose program printed a wrong answer can pass.
+
 ## Frozen-cases rule
 
 Keep `vendor.json` in its own folder (such as `sax/vendor.json`) with `runs/` in `.gitignore`. Before `sax-check suite` creates `runs/.build/`, it checks that `runs/.build/` is gitignored inside git repositories. Before `fix` starts, it checks git status and diff against `-base` (default `main`, else `master`) on `vendor.json`'s folder and any task `repo` folders, refusing uncommitted or branch changes and refusing `-base HEAD`. Commit `sax/` clean before editing your product, and pass that commit as `-base` when working on a feature branch. Outside git, it warns that the frozen-cases check was skipped.
