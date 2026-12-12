@@ -341,7 +341,7 @@ type Credential struct {
 	// lowercase segments that end in a separator), when the real value starts with it; past it the
 	// placeholder is shaped like PlaceholderLike's example, else the real value, and random. A real
 	// value that doesn't start with it gets no declared prefix, so the placeholder never claims a
-	// type the key isn't. RequirePrefix is kept the same way without it.
+	// type the key isn't. RequirePrefix isn't shown as written (it may be much of a key).
 	PlaceholderPrefix map[string]string
 
 	Live bool

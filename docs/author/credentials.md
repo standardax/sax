@@ -91,8 +91,8 @@ letters and digits, and half the value, must be left to randomize (16 past 8 cha
 starts with a word (`password_12345678`) keeps nothing.
 
 A key whose type prefix isn't lowercase segments ending in `_` or `-` (`EZTK` before the random part) needs it
-declared: `PlaceholderPrefix: map[string]string{"key": "EZTK"}` keeps it as written, and so does `RequirePrefix`.
-Either is kept only when the real value starts with it (a placeholder never claims a type the key isn't), it's at
+declared: `PlaceholderPrefix: map[string]string{"key": "EZTK"}` keeps it as written (`RequirePrefix` doesn't: it may be
+much of a key). It's kept only when the real value starts with it (a placeholder never claims a type the key isn't), it's at
 most 16 characters and less than half the value, and at least 8 letters and digits are left to randomize; past it
 the placeholder is shaped like the `PlaceholderLike` example, else the real value.
 

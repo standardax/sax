@@ -24,6 +24,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -511,8 +512,8 @@ func (r *run) incompleteKind() string {
 }
 
 // providerSeen reports whether the proxy's record shows the model provider refusing the harness's
-// own traffic for a rate limit or its capacity during turn t, as the last thing it answered the
-// harness then: the last harness request from just before the turn started to just after it
+// model requests (those carrying the harness's key) for a rate limit or its capacity during turn
+// t, as the last thing it answered them then: the last such request from just before the turn started to just after it
 // ended was answered 429 (or Anthropic's 529), sent on, not refused or blocked by sax. That's the
 // evidence the turn failed for the provider's limit, not for another reason while some other
 // request got a 429, and that the failed turn's words are the provider's, not text the model wrote
@@ -522,7 +523,9 @@ func providerSeen(reqs []rec.Request, t rec.Turn) bool {
 	var last *rec.Request
 	for i := range reqs {
 		q := &reqs[i]
-		if !q.Harness || q.At < t.Start-before || q.At > t.End+after {
+		// The model API's requests only: those that carried the harness's key (not its telemetry, nor
+		// anything else sent to its hosts).
+		if !q.Harness || !slices.Contains(q.Using, proxy.HarnessCredential) || q.At < t.Start-before || q.At > t.End+after {
 			continue
 		}
 		if last == nil || q.At >= last.At {

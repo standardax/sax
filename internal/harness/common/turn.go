@@ -116,6 +116,6 @@ func ProviderLimited(err error) bool {
 // harness's failed turn: Gemini's RESOURCE_EXHAUSTED, Anthropic's rate_limit_error and
 // overloaded_error, OpenAI's rate limit, insufficient_quota and usage limit, and an HTTP
 // 429 named as a status ("Error 429", "status 429", "429 Too Many Requests").
-var providerLimitRE = regexp.MustCompile(`(?i)resource[_ ]exhausted|rate[_ -]?limit|overloaded_error|too many requests|` +
-	`insufficient_quota|usage[_ ]limit|exceeded your current quota|quota exceeded|` +
+var providerLimitRE = regexp.MustCompile(`(?i)resource[_ ]exhausted|\brate[_ -]?limit|overloaded_error|too many requests|` +
+	`insufficient_quota|\busage[_ ]limit|exceeded your current quota|quota exceeded|` +
 	`\b(error|status|status_code|code|http(/[0-9.]+)?)["':= ]*429\b`)

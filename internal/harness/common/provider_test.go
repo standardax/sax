@@ -42,6 +42,8 @@ func TestProviderLimited(t *testing.T) {
 		"agy ended the turn at a print timeout sax didn't set",
 		"line 429 of main.py: SyntaxError",
 		"wrote 4290 bytes",
+		"the separate limits of a generate limiter",
+		"moderate-limit mode",
 		"status canceled",
 		"",
 	}

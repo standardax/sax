@@ -33,7 +33,7 @@ func (f *failingSess) Turn(ctx context.Context, name, message string) (harnessap
 }
 
 // limited429 is the proxy's record of the harness's own request the provider answered 429.
-const limited429 = `{"t":"{{now}}","request":{"method":"POST","url":"https://generativelanguage.googleapis.com/v1beta/models/x:streamGenerateContent","status":429,"harness_traffic":true}}` + "\n"
+const limited429 = `{"t":"{{now}}","request":{"method":"POST","url":"https://generativelanguage.googleapis.com/v1beta/models/x:streamGenerateContent","status":429,"harness_traffic":true,"using":["harness"]}}` + "\n"
 
 // runFailing runs spec's start (and a follow-up, when drive asks for it) on sess, its proxy's
 // record holding a provider's 429 to the harness.
@@ -109,7 +109,8 @@ func TestProviderLimitNotMarked(t *testing.T) {
 		"a vendor's 429": strings.Replace(limited429, `"harness_traffic":true`, `"harness_traffic":false`, 1),
 		"sax's own 429":  strings.Replace(limited429, `"harness_traffic":true`, `"harness_traffic":true,"refused":"cap"`, 1),
 		// The provider answered again after its 429: the turn failed for something else.
-		"answered after": limited429 + strings.Replace(strings.Replace(limited429, `"status":429`, `"status":200`, 1), "{{now}}", "{{later}}", 1),
+		"telemetry's 429": strings.Replace(limited429, `,"using":["harness"]`, "", 1),
+		"answered after":  limited429 + strings.Replace(strings.Replace(limited429, `"status":429`, `"status":200`, 1), "{{now}}", "{{later}}", 1),
 	} {
 		res := runFailingWith(t, "provider/unseen", &failingSess{failAt: 1, err: &common.TurnError{Harness: "claudecode",
 			Detail: "error_during_execution: the API answered 429 Too Many Requests"}}, startOnly, requests)

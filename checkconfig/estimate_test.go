@@ -8,6 +8,8 @@ import (
 
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/price"
+	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/results"
 )
 
 // est is c's estimate with no classifier priced, as the estimate tests below make it.
@@ -173,5 +175,19 @@ func TestLimitsParallel(t *testing.T) {
 	c.Limits.Parallel = -1
 	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "parallel") {
 		t.Errorf("negative: %v", err)
+	}
+}
+
+// A run cut short by a registry or its model provider isn't history: its spend isn't a typical run's.
+func TestHistorySkipsCutShortRuns(t *testing.T) {
+	run := func(kind string) results.Run {
+		return results.Run{Dir: "rd/keyless/c/agy/0", Record: &rec.Record{Harness: rec.Harness{Name: "agy", Model: "gemini-4-neon-medium"},
+			AgentUSD: 0.01, Incomplete: "x", IncompleteKind: kind}}
+	}
+	if h := HistoryOf([]results.Run{run(rec.IncompleteProvider)}); len(h.task) != 0 {
+		t.Errorf("a provider-limited run counted: %v", h.task)
+	}
+	if h := HistoryOf([]results.Run{run("")}); len(h.task[ModeKeyless+"|agy"]) != 1 {
+		t.Errorf("a plain run not counted: %v", h.task)
 	}
 }

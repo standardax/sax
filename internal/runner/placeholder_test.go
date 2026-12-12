@@ -77,7 +77,7 @@ func TestHarnessPlaceholderBounds(t *testing.T) {
 	}
 }
 
-// A declared type prefix (PlaceholderPrefix, else RequirePrefix) is kept whatever its case or
+// A declared type prefix (PlaceholderPrefix) is kept whatever its case or
 // separator ("EZTK" before the key's random part), when the real value starts with it: the rest
 // is shaped like the real value (its length) or the example, and random. A real value that
 // doesn't start with PlaceholderPrefix gets no such prefix: the placeholder never claims a type
@@ -103,7 +103,7 @@ func TestPlaceholderKeepsDeclaredPrefix(t *testing.T) {
 	for _, c := range []struct {
 		cred string
 		n    int
-	}{{"ez", len(real)}, {"req", len(real)}, {"like", 36}} {
+	}{{"ez", len(real)}, {"like", 36}} {
 		ph := r.Record.Placeholders[c.cred+"/key"]
 		if !strings.HasPrefix(ph, "EZTK") || len(ph) != c.n || ph == real || !standin.DiffersEnough(ph[4:], real[4:]) {
 			t.Errorf("%s: placeholder %q, want EZTK and %d characters, far from the real value", c.cred, ph, c.n)
@@ -111,6 +111,10 @@ func TestPlaceholderKeepsDeclaredPrefix(t *testing.T) {
 	}
 	if ph := r.Record.Placeholders["live/key"]; strings.HasPrefix(ph, "EZTK") || strings.HasPrefix(ph, "EZAK") {
 		t.Errorf("a real value without the declared prefix: placeholder %q", ph)
+	}
+	// RequirePrefix isn't shown as written: it may be much of a key (a short type prefix is kept as before).
+	if ph := r.Record.Placeholders["req/key"]; strings.HasPrefix(ph, "EZTK") {
+		t.Errorf("RequirePrefix shown: placeholder %q", ph)
 	}
 	vars, err := agentVars(spec.Credentials[0], nil, map[string]string{"key": r.Record.Placeholders["ez/key"]}, true)
 	if err != nil {

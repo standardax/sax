@@ -246,7 +246,8 @@ func HistoryOf(runs []results.Run) History {
 			h.pick[k] = append(h.pick[k], spent{c.Model, c.AgentUSD})
 		case r.Record != nil:
 			rc := r.Record
-			if rc.AgentUnpriced != "" || rc.JudgeUnpriced != "" || rc.AgentUSD+rc.JudgeUSD <= 0 {
+			// A run cut short by its environment or its provider (IncompleteKind) isn't a typical run's spend.
+			if rc.AgentUnpriced != "" || rc.JudgeUnpriced != "" || rc.AgentUSD+rc.JudgeUSD <= 0 || rc.IncompleteKind != "" {
 				continue
 			}
 			m := filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(filepath.Clean(r.Dir))))) // <run-dir>/<mode>/<case>/<harness>/<i>
