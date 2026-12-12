@@ -33,7 +33,11 @@
   the first line of the output and the model (flag, else the lock's, else the built-in default; "" for Codex's
   own), and the judge model. That `docker run` is local whatever the lock's sandbox: `pin` needs the docker CLI and
   a daemon (`DOCKER_HOST`), which pulls the image if it isn't there, even for a suite that runs only on Modal. It
-  keeps `accepted`, `mcp` and harnesses it didn't pin. `mcp` is reserved
+  runs no image, and needs no Docker, for a harness whose version it's given (`-version <v>`, or
+  `harness=version,...`, as the CLI prints it on one line; refused for chat, which has none) or whose image the lock
+  already pins with a version, unless `-image` names it again: then `pin -judge-model …`, `-model`, `-sandbox` or
+  `-inbox` alone runs nothing. The version is what a run's reported version is compared with ("differs from
+  sax.lock"), so a wrong one shows up as that note on every run. It keeps `accepted`, `mcp` and harnesses it didn't pin. `mcp` is reserved
   for MCP servers' pinned tool lists: `pin` writes none yet, so it stays empty.
 - **Defaults:** `runOptions.withHarnessDefaults` applies the lock (`applyLock`: image, model, judge model where
   empty), then the built-in defaults (`builtinDefaults`). `validate` and `judge` take the judge's provider and

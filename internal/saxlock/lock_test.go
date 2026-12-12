@@ -234,3 +234,51 @@ func TestClassifierEntry(t *testing.T) {
 		t.Errorf("an empty lock names a classifier:\n%s", b)
 	}
 }
+
+// pin writes sax.lock without Docker when it needn't read a version from an image: one given with
+// -version, or the lock's own for an image it already pins (the judge, the model or the sandbox
+// changing). -image reads the image again; -version on a harness with no CLI (chat) is refused, as
+// is a version that would break the lock's lines.
+func TestPinWithoutDocker(t *testing.T) {
+	dir := t.TempDir()
+	ran := stubVersions(t, map[string]string{})
+	var out bytes.Buffer
+	if err := Pin(context.Background(), &out, PinOptions{SuiteDir: dir, Harnesses: []string{"claude-code", "codex"},
+		Versions: map[string]string{"claude-code": "2.1.336 (Claude Code)", "codex": "codex-cli 0.173.0"}}); err != nil {
+		t.Fatal(err)
+	}
+	l, err := Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := l.Harnesses["claude-code"]; h.Image != "sax/claude-code:2.1.336-r7" || h.Version != "2.1.336 (Claude Code)" {
+		t.Errorf("claude-code: %+v", h)
+	}
+	if h := l.Harnesses["codex"]; h.Version != "codex-cli 0.173.0" {
+		t.Errorf("codex: %+v", h)
+	}
+	// The judge's model changes; the images don't: nothing runs.
+	if err := Pin(context.Background(), &out, PinOptions{SuiteDir: dir, JudgeModel: "claude-sonnet-5-5"}); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ = Read(dir); l.Judge.Model != "claude-sonnet-5-5" || l.Harnesses["codex"].Version != "codex-cli 0.173.0" {
+		t.Errorf("re-pinned: %+v", l)
+	}
+	if len(*ran) > 0 {
+		t.Errorf("ran %v", *ran)
+	}
+	// -image reads the image's version again.
+	if err := Pin(context.Background(), &out, PinOptions{SuiteDir: dir, Harnesses: []string{"codex"}, Images: map[string]string{"codex": "sax/codex:0.173.0-r7"}}); err == nil || len(*ran) != 1 {
+		t.Errorf("-image: %v, ran %v", err, *ran)
+	}
+	for name, o := range map[string]PinOptions{
+		"chat":       {SuiteDir: dir, Harnesses: []string{"chat"}, Versions: map[string]string{"chat": "1.0"}},
+		"a newline":  {SuiteDir: dir, Harnesses: []string{"codex"}, Versions: map[string]string{"codex": "1.0\nx"}},
+		"blank":      {SuiteDir: dir, Harnesses: []string{"codex"}, Versions: map[string]string{"codex": "  "}},
+		"unselected": {SuiteDir: dir, Harnesses: []string{"codex"}, Versions: map[string]string{"claude-code": "2.1.336"}},
+	} {
+		if err := Pin(context.Background(), &out, o); err == nil {
+			t.Errorf("%s: pinned", name)
+		}
+	}
+}
