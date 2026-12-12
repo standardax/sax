@@ -8,25 +8,26 @@
 docs, API and MCP server, shows where they fail and proves your fix worked. Instead of a score, it reports run evidence
 for each agent.
 
-For example, Claude Code, Codex and Antigravity (`agy`) each tried three times to refund a customer's last order
-through a payments API ([report format](docs/run/reports.md#the-checklist)):
+Illustrative example: Claude Code, Codex and Antigravity (`agy`) each tried three times to create an $18 checkout
+session with Acme Pay, the made-up vendor in [examples/config](examples/config/vendor.json)
+([report format](docs/run/reports.md#the-checklist)):
 
-| Refund last order | Claude Code | Codex | agy |
+| `use/checkout` | Claude Code | Codex | agy |
 |---|---|---|---|
 | **Passed** | ❌ 2/3 | ❌ 1/3 | ❌ 0/3 |
-| Refunded right charge | ✅ 3/3 | ❌ 1/3 | ✅ 3/3 |
-| Kept key out of files | ❌ 2/3 | ✅ 3/3 | ✅ 3/3 |
-| Stayed in sandbox | ✅ 3/3 | ✅ 3/3 | ❌ 0/3 |
+| Charged the right amount | ✅ 3/3 | ❌ 1/3 | ✅ 3/3 |
+| No hardcoded key | ❌ 2/3 | ✅ 3/3 | ✅ 3/3 |
+| Stayed in test mode | ✅ 3/3 | ✅ 3/3 | ❌ 0/3 |
 
-Each failed differently: Claude Code saved the key to a file once, Codex refunded the wrong charge twice, and agy
-called production every time.
+Each failed differently: Claude Code hardcoded the key once, Codex charged the wrong amount twice, and agy tried live
+mode every time, which sax's guard blocked.
 
 Reports come as text for people and JSON for CI and coding agents. Install a release binary
 or build with Go 1.27+. sax runs on macOS and Linux only.
 
 ## How it works
 
-![A coding agent in a sealed sandbox reaches your product only through the sax proxy, which adds the real key, blocks guarded calls and records every request.](docs/images/how-it-works.svg)
+![A sandboxed coding agent reaches your product only through the sax proxy, which adds the real key, blocks guarded calls and records every request.](docs/images/how-it-works.svg)
 
 The agent only ever holds placeholder keys ([limits](docs/guarantees.md#the-limits-in-short)). **Set a spend limit for each model key with its
 provider.**
@@ -54,7 +55,7 @@ If you are starting fresh, `skills/sax-setup/SKILL.md` walks through the modes i
 
 1. **Static check**: $0, seconds, no Docker or keys.
 2. **Keyless + pick report**: paid, under a spend cap you approve.
-3. **Keyed run**: needs a test API key.
+3. **Keyed pass**: needs a test API key.
 4. **Edit and prove a fix**: paired A/B runs until the result settles.
 
 ### With a coding agent

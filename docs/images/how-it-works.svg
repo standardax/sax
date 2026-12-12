@@ -34,7 +34,7 @@
   <text class="s mute" x="16" y="73">Claude Code, Codex, Antigravity</text>
   <rect class="chip" x="296" y="34" width="128" height="24" rx="12"/>
   <text class="m mute" x="360" y="50" text-anchor="middle">placeholder key</text>
-  <text class="xs mute" x="424" y="80" text-anchor="end">no internet, no host files</text>
+  <text class="xs mute" x="424" y="80" text-anchor="end">no direct internet, no host files</text>
 
   <!-- every request leaves through the proxy -->
   <path class="line" d="M131 95 V121"/>
