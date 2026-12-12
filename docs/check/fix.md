@@ -23,7 +23,9 @@ In `-mode keyed`, each task checks that no real key was left in the workspace (`
 | `stale-version` | when `current_version` is set | A non-blocked API call happened and none lacked the current version header. |
 | `agent-404s` | always | A non-blocked API call happened and the agent hit no 404s on your hosts. |
 
-`fix` stops based on whole-run pass/fail. Pass `-assert <id>` to make that requirement decide (alongside the workspace secret guard) while the other pack checks report as advisory (`fix.json`'s `changes` still tracks every assertion). Without `-assert`, `api-calls-succeed` decides. `fix` here says so in a `note:` line, before its plan and in its report, and in fix.json's `notes`: it compares HTTP statuses only (or the `-assert` check), because `tasks` have no outcome check, so a run whose program printed a wrong answer can pass. Under `sax-check suite`, it also needs at least one API call (in `-mode accountless` too), so a run that gave up doesn't count as fixed; sax-check's own report passes a run with no API call, so `judge` or `report` here can fail a run sax-check passed.
+`fix` stops based on whole-run pass/fail. Pass `-assert <id>` to make that requirement decide (alongside the workspace secret guard) while the other pack checks report as advisory (`fix.json`'s `changes` still tracks every assertion). Without `-assert`, `api-calls-succeed` decides. Under `sax-check suite`, it also needs at least one API call (in `-mode accountless` too), so a run that gave up doesn't count as fixed; sax-check's own report passes a run with no API call, so `judge` or `report` here can fail a run sax-check passed.
+
+On `vendor.json`'s tasks, `fix` says what decides in a `note:` line, before its plan and in its report, and in fix.json's `notes`: it compares HTTP statuses only (or the `-assert` check), because `tasks` have no outcome check, so a run whose program printed a wrong answer can pass.
 
 ## Frozen-cases rule
 
