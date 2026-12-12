@@ -262,3 +262,76 @@ func FuzzSlots(f *testing.F) {
 		}
 	})
 }
+
+// A not_secrets entry with a pattern and slots spares a value at those slots (on its host) only when the pattern
+// matches it whole: another value there, the same value at another slot or host, and a registered format stay.
+func TestScopedNotSecretPattern(t *testing.T) {
+	const uuid = `[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`
+	c := Config{NotSecrets: []NotSecret{{Pattern: uuid, In: []string{"field:card_token", "query:card_token"}, Host: "api.example.test"}}}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.NotSecretPatterns(); len(got) != 0 {
+		t.Errorf("a scoped pattern is in the global list: %v", got)
+	}
+	id := "3f2b8c1e-9a4d-4e7f-b2c6-0000000a9b3c"
+	set := &Set{Builtin: Builtin(), Slots: c.Slots(nil), NotSecrets: c.NotSecretPatterns()}
+	at := Position{Where: Body, Host: "api.example.test", Loud: true}
+	red := func(body string, at Position) (string, int) { out, fs := set.Redact(body, at); return out, len(fs) }
+	if got, n := red(`{"card_token":"`+id+`"}`, at); got != `{"card_token":"`+id+`"}` || n != 0 {
+		t.Errorf("a UUID in its spared slot: %q, %d findings", got, n)
+	}
+	if got, _ := red("card_token="+id, Position{Where: Form, Host: "api.example.test"}); got != "card_token="+id {
+		t.Errorf("a UUID in its spared form pair: %q", got)
+	}
+	for _, near := range []string{
+		strings.ToUpper(id),                              // the pattern says lower case
+		id[:len(id)-1],                                   // 35 characters
+		id + "0",                                         // 37
+		"urn:uuid:" + id,                                 // a prefix
+		strings.ReplaceAll(id, "-", ""),                  // no dashes
+		id[:8] + "x" + id[9:],                            // a dash moved
+		"3f2b8c1e-9a4d-4e7f-b2c6-0000000a9b3cZZ",         // a suffix
+		"sk9f2b8c1e9a4d4e7fb2c60d1e5f7a9b3c4d5e6f7a8b9c", // a key
+	} {
+		body := `{"card_token":"` + near + `"}`
+		if got, _ := red(body, at); got == body {
+			t.Errorf("a near-UUID %q was spared", near)
+		}
+	}
+	if got, _ := red(`{"card_token":"`+id+`"}`, Position{Where: Body, Host: "other.example.test"}); !strings.Contains(got, "[redacted") {
+		t.Errorf("a UUID spared on another host: %q", got)
+	}
+	if got, _ := red(`{"access_token":"`+id+`"}`, at); !strings.Contains(got, "[redacted") {
+		t.Errorf("a UUID spared in another slot: %q", got)
+	}
+	reg := Config{Formats: []Format{{Name: "card", Pattern: `[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`, In: []string{"field:card_token"}}},
+		NotSecrets: c.NotSecrets}
+	if err := reg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	rs := &Set{Registered: reg.Detector(), Slots: reg.Slots(nil)}
+	if got, _ := rs.Redact(`{"card_token":"`+id+`"}`, at); got != `{"card_token":"[redacted format/card]"}` {
+		t.Errorf("a registered format was spared: %q", got)
+	}
+	// A credential's placement always holds a secret: a pattern doesn't change that.
+	placed := Config{NotSecrets: []NotSecret{{Pattern: uuid, In: []string{"header:X-Api-Key"}}}}
+	if err := placed.CheckPlacements([]string{"header:X-Api-Key"}); err == nil {
+		t.Error("a pattern on a credential's placement was taken")
+	}
+	// A header slot, its name and host in another case.
+	hs := Config{NotSecrets: []NotSecret{{Pattern: uuid, In: []string{"header:X-Card-Token"}, Host: "api.example.test"}}}
+	hset := &Set{Builtin: Builtin(), Slots: hs.Slots(nil)}
+	if got, _ := hset.Redact(id, Position{Where: Header, Name: "x-card-token", Host: "API.example.test"}); got != id {
+		t.Errorf("a UUID in its spared header (another case) was redacted: %q", got)
+	}
+	for _, bad := range []NotSecret{
+		{Pattern: uuid, In: []string{"header:Authorization"}},
+		{Pattern: "(", In: []string{"field:x"}},
+		{Pattern: uuid, Host: "api.example.test"},
+	} {
+		if err := bad.Validate(); err == nil {
+			t.Errorf("Validate accepted %+v", bad)
+		}
+	}
+}

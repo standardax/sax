@@ -96,6 +96,30 @@ type Slots struct {
 	Scoped Detector
 	// Keep are placeholders and substitutes: a Basic credential whose password is one isn't a slot value.
 	Keep []string
+	// spare are not_secrets entries with a pattern and a slot list (Config.Slots): a value at one of those slots (on
+	// the entry's host) that the anchored pattern matches whole isn't a slot value.
+	spare []spareEntry
+}
+
+type spareEntry struct {
+	NotSecret
+	re *regexp.Regexp
+}
+
+// spared reports whether v, at a position, is a value a not_secrets pattern spares at that slot.
+func (s *Slots) spared(v string, at Position) bool {
+	key := at.Where.String() + ":" + Normalize(at.Name)
+	for _, e := range s.spare {
+		if e.Host != "" && !strings.EqualFold(e.Host, at.Host) {
+			continue
+		}
+		for _, in := range e.In {
+			if w, name, err := parseIn(in); err == nil && w.String()+":"+name == key && e.re.MatchString(v) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Detect finds the slots' values in text at a position.
@@ -178,7 +202,7 @@ func (s *Slots) eval(v, scheme string, at Position) []Span {
 		}
 		return out
 	}
-	if s.slotValue(v) {
+	if s.slotValue(v) && !s.spared(v, at) {
 		out = append(out, Span{Start: 0, End: len(v), Kind: kind})
 	}
 	return out

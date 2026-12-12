@@ -56,7 +56,11 @@ Scoped entries:
   {"name": "hook-secret", "pattern": "whsec_[A-Za-z0-9]{24}", "host": "hooks.example.test"},
   {"name": "hook-path", "pattern": "[A-Za-z0-9]{24}", "in": ["path"], "host": "hooks.example.test"}
 ],
-"not_secrets": [{"in": ["header:X-Trace-Token"]}, {"in": ["field:upload_token"], "host": "uploads.example.test"}]
+"not_secrets": [
+  {"in": ["header:X-Trace-Token"]},
+  {"in": ["field:upload_token"], "host": "uploads.example.test"},
+  {"in": ["field:card_token"], "host": "api.example.test", "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"}
+]
 ```
 
 Everything a run keeps is redacted of real values and of secrets of a known shape: sax's built-in formats (prefixed
@@ -83,7 +87,10 @@ keeps the run off `-store` and away from the AI judge: register its shape in `se
     with `in: ["path"]`, to that host's URL path segments, one at a time (a webhook URL's secret segment), keeping
     the scheme, host and the rest of the path.
 - `not_secrets`: a `pattern` of values a built-in format or a slot would take for a secret but aren't (a public key
-  of a known shape), or slots (`in`, optionally on one `host`) whose values aren't secrets (a trace token). They
+  of a known shape), or slots (`in`, optionally on one `host`) whose values aren't secrets (a trace token), or both:
+  slots whose values aren't secrets when the pattern matches them whole (object IDs that are UUIDs in a field named
+  `card_token`); any other value there is still read as a possible secret, and a built-in format's match there is
+  still redacted. They
   never spare a real value or one of your `secret_formats`, and can't name `Authorization` or where your key goes.
 - Built-in formats whose prefix is a company's or product's name aren't in sax: register yours here. An optional
   rules pack of such formats could come later, outside this repository.

@@ -75,7 +75,7 @@ func TestNotSecretValidate(t *testing.T) {
 	}
 	for _, n := range []NotSecret{
 		{},
-		{Pattern: `pub_[a-z0-9]{24}`, In: []string{"field:x"}},
+		{Pattern: `pub_[a-z0-9]{24}`, Host: "h.test"},
 		{Pattern: `(`},
 		{Host: "h.test"},
 		{In: []string{"header:Authorization"}},

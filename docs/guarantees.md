@@ -436,7 +436,8 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   never breaks a URL or a body's JSON (`TestHostileSlotNames`, `TestFormSlots`). A not_secrets slot entry
   spares a name (on one host), never a registered format's match, and can't name `Authorization` or a credential's
   placement (a harness's key's placement is checked when the run starts); a not_secrets pattern spares a slot's value
-  it matches whole, wherever the slot; a
+  it matches whole, wherever the slot, or, given with a slot list (and a host), only at those slots on that host, any
+  other value there staying a slot's (`TestScopedNotSecretPattern`); a
   scoped format (`in`, `host`, `in: ["path"]` with a host) redacts only there, a host-only format in its host's
   header values, URLs, bodies of any type and fields, and in text with no host (`TestSlotNotSecrets`,
   `TestScopedFormatsInSlots`, `TestSlotScopesInTheRecord`, `TestHostScopedFormatInItsBodies`,
