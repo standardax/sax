@@ -36,7 +36,11 @@ runnable example with every section: [`examples/check/vendor.json`](../../exampl
   run's placeholder keeps the real key's length unless `example` is given. With neither,
   env-precheck warns: an SDK may complain about the placeholder rather than call your API.
 - `secret`: a reference to the real key (a variable name, `op://…`, `gcpsm://…`), read only with `-keyed`. sax-check links the 1Password and Google Cloud integrations, so both reference kinds work as they are.
-- `live`: calls with the real key spend money or touch real data. `-keyed` then needs `-allow-live`, the person's own permission to use a live key: a coding agent never adds it on its own initiative.
+- `live`: calls with the real key spend money or touch real data. `-keyed` then needs `-allow-live`, the person's own permission to use a live key (a coding agent never adds it on its own initiative), and `-live-notice <code>`.
+  The live-key notice states what the run would use: the key's reference (never its value), where the proxy sends it, the guards and the model spend cap (`-max-usd`; it doesn't cap what the key spends at the vendor), and a code for those facts.
+  `-keyed -estimate-only` prints it and needs neither flag; `sax-check live-notice -config vendor.json -max-usd <cap> [-json]` prints it too.
+  A command with `-allow-live` and no code, or another notice's code, exits 2 before anything runs and prints its own notice, so a person sees the notice in an earlier command's output before a live key is used:
+  a changed key, host, guard or cap is a new code. The code is no secret and authenticates nothing. `sax-check suite` (`-mode keyed` and `-mode cases`) checks it the same way, on `run`, `fix` and `validate -live`.
 - `placement`: where the proxy swaps the key's placeholder, and nowhere else ([placement](../author/credentials.md#placement-where-each-part-goes)):
   `["header:Authorization"]`, `["header:x-api-key"]`, `["basic:user"]`, `["query:api_key"]`, `["body:api_key"]`. Without it,
   what `api.auth` names (`bearer` or another scheme, such as `token`: `header:Authorization`; `basic`: either Basic component; `header:<name>`;

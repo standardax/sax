@@ -200,7 +200,7 @@ Mark a credential that spends real money or touches real data `Live: true`. `-al
 given `-allow-live` (passed on to a selection's and repeats' runs), and `validate -live` runs such a case only with
 `-allow-live` too;
 without it the case is `refused` ("its credentials X are Live (real money or real data); validate -live runs such a
-case only with -allow-live"), nothing of it runs, and validate fails. The manifest marks the credential LIVE.
+case only with -allow-live"), nothing of it runs, and validate fails. The manifest marks the credential LIVE. Through `sax-check suite`, `-allow-live` also needs the code of the [live-key notice](../check/config.md#the-key) sax-check prints; a Go suite's own command doesn't check one.
 
 To keep a live key out of a case written for test mode, give the part a prefix its real value must start with:
 `RequirePrefix: map[string]string{"key": "sk_test_"}`. The run checks it where it reads the value, from any source (a

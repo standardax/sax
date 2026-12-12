@@ -112,7 +112,7 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 | `-config` | vendor.json (required) |
 | `-run-dir` | where everything goes (default `sax-check-<product>-<time>`) |
 | `-static-only` | the probe only |
-| `-keyed`, `-allow-live` | the real key from `credential.secret` (keyless is the default); `-allow-live` (the person's own choice) for a key marked `live` |
+| `-keyed`, `-allow-live`, `-live-notice` | the real key (`credential.secret`); a `live` key's [permission and notice](config.md#the-key) |
 | `-allow-accountless` | run accountless tasks (they make real resources) |
 | `-with-peers`, `-allow-barred-peers`, `-probe-timeout` | probe peers; [deadline](spend.md#exit-codes) |
 | `-standards` | which [standards](standards.md#selecting-standards) to check |
