@@ -190,7 +190,9 @@ from every record: only for an SDK that reads or checks the token itself (a JWT'
 **Secret formats.** List the vendor's key shapes in `secret_formats` (`[{"name": "acme-password", "pattern":
 "npg_[A-Za-z0-9]{12,}", "example": "npg_0123456789ab"}]`, in [config](config.md)): `{"secrets": {}}` then finds those
 values in the workspace too, not only the credentials' own values. A value a setup step or the vendor hands the agent
-(a database password in a connection string) is only caught this way.
+(a database password in a connection string) is only caught this way. `validate` reads the recorded samples'
+responses from the API and warns about an unregistered secret-looking value there, as a run would
+([config](config.md#secret-formats)).
 
 Each case lists the credentials it uses (`world.credentials`); without the key, a case has them all.
 

@@ -667,6 +667,7 @@ type Report (not comparable) struct
 	Spend ReportSpend `json:"spend"`
 	Checks []CheckResult `json:"checks,omitempty"`
 	Harnesses []HarnessInfo `json:"harnesses,omitempty"`
+	UnregisteredSecrets []UnregisteredSecret `json:"unregistered_secrets,omitempty"`
 	SaxRev string `json:"sax_rev,omitempty"`
 	method (T) MarshalJSON() ([]byte, error)
 type ReportSpend (comparable) struct
@@ -866,7 +867,15 @@ type UnrecognizedSecret (comparable) struct
 	Host string `json:"host"`
 	Length int `json:"length"`
 	Classes string `json:"classes,omitempty"`
-	method (T) Describe() string
+	method (T) Warning() string
+type UnregisteredSecret (comparable) struct
+	Where string `json:"where"`
+	Name string `json:"name"`
+	Host string `json:"host"`
+	Length int `json:"length"`
+	Classes string `json:"classes,omitempty"`
+	Runs int `json:"runs"`
+	Message string `json:"message"`
 type Unswapped (comparable) struct
 	Credential string `json:"credential"`
 	Part string `json:"part"`

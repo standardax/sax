@@ -149,7 +149,7 @@ func TestImportRecord(t *testing.T) {
 	// A record with values sax couldn't recognize, or an incomplete one, isn't imported.
 	rec["unrecognized_secrets"] = []any{map[string]any{"path": "x"}}
 	b, _ = json.Marshal(rec)
-	if _, err := ImportRecord(b, c, ImportOptions{}); err == nil || !strings.Contains(err.Error(), "unrecognized") {
+	if _, err := ImportRecord(b, c, ImportOptions{}); err == nil || !strings.Contains(err.Error(), "secret_formats") || !strings.Contains(err.Error(), "not_secrets") {
 		t.Errorf("unrecognized secrets: %v", err)
 	}
 }

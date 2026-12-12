@@ -921,7 +921,7 @@ func stepExit(err error, label string, left float64, said bool) stepOutcome {
 		if said {
 			return stepOutcome{failed: true}
 		}
-		return stepOutcome{msg: fmt.Sprintf("%s: some runs ended incomplete, each saved with its spend known (an unrecognized secret in a response, no deciding check, or a package registry that didn't answer the run's pre-flight: see above); the steps after it still run", label), failed: true}
+		return stepOutcome{msg: fmt.Sprintf("%s: some runs ended incomplete, each saved with its spend known (no deciding check, or a package registry that didn't answer the run's pre-flight: see above); the steps after it still run", label), failed: true}
 	case errors.As(err, &ee) && ee.ExitCode() == 1:
 		// Failed runs are results (exit 0): exit 1 is a run that couldn't be made or saved, a cap
 		// closed by a spend that isn't known, or a file that couldn't be written.
