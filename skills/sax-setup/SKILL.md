@@ -5,7 +5,7 @@ description: Set up Standard AX (sax) for a product, run the free static check, 
 
 # Setting up Standard AX
 
-Guide the user through Standard AX in four checkpoints. At each step, run the approved work, show quoted evidence, and ask one multiple-choice question (use your native question tool if available, else lettered A/B/C choices in chat) before spending money or using a test key.
+Guide the user through Standard AX in four checkpoints. At each step, run the approved work, show quoted evidence, and ask one multiple-choice question (use your native question tool if available, else lettered A/B/C choices in chat) before spending money or using a test key. The consent question (step 9) is the exception: it goes alone, in a message or tool call of its own.
 
 Here `<sax>` is the local clone of `github.com/standardax/sax`. Read [docs/check/README.md](../../docs/check/README.md) and [docs/check/config.md](../../docs/check/config.md) if a config field is unclear.
 
