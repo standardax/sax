@@ -68,6 +68,8 @@ A selection is `-label k=v`, `-tag t` and `-page p` (each repeatable) and `-chan
 values (`-label suite=smoke -label suite=deep`). Kinds narrow (AND): a case matches every kind given, each label key
 counting as its own kind, and `-changed`. A `-label`, `-tag` or `-page` value no case of the suite matches is a
 warning on standard error ("warning: -tag nope matches no case"), not an error; the other values still select.
+`run -all` selects every case of the suite (a `Skip` case is still skipped), and stands alone: with `-case` or another
+selection flag it's refused. `list` and `manifest` show every case without a selection, so they have no `-all`.
 `-changed` reads, in the repository holding `-suite-dir` (`list` takes `-suite-dir` too) or `-repo <dir>`, found with
 `git rev-parse --show-toplevel`, `git diff --name-only <base>...HEAD`, `git diff --name-only HEAD` and untracked files
 (`git ls-files --others --exclude-standard --full-name`), every path relative to the repository's root, wherever

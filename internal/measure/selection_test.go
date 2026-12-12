@@ -385,3 +385,40 @@ func TestRunSelectionMade(t *testing.T) {
 		})
 	}
 }
+
+// -all selects every case, skipped ones as skipped, for run and its repeats; it stands alone: with
+// -case or another selection flag it's refused, never ignored.
+func TestSelectAll(t *testing.T) {
+	s := selSuite(nil)
+	all := Selection{all: true}
+	if all.Empty() {
+		t.Fatal("-all reads as no selection")
+	}
+	run, skipped, err := s.Select(all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(ids(s, run), []string{"use/quote", "use/order", "docs/install"}) || !reflect.DeepEqual(ids(s, skipped), []string{"docs/draft"}) {
+		t.Errorf("run %v skipped %v", ids(s, run), ids(s, skipped))
+	}
+	if ch, err := s.ChosenFor("", all); err != nil || len(ch.Run) != 3 {
+		t.Errorf("repeats: %v, %v", ch.Run, err)
+	}
+	for name, sel := range map[string]Selection{
+		"-label":   {all: true, labels: multiFlag{"tier=smoke"}},
+		"-tag":     {all: true, tags: multiFlag{"install"}},
+		"-page":    {all: true, pages: multiFlag{"install"}},
+		"-changed": {all: true, changed: "HEAD"},
+		"-repo":    {all: true, repo: "."},
+	} {
+		if _, err := s.Choose(sel); err == nil || !strings.Contains(err.Error(), "-all") {
+			t.Errorf("-all with %s: %v", name, err)
+		}
+	}
+	if _, err := s.ChosenFor("use/quote", all); err == nil || !strings.Contains(err.Error(), "-all") {
+		t.Errorf("-all with -case: %v", err)
+	}
+	if _, err := s.ChosenFor("", Selection{}); err == nil || !strings.Contains(err.Error(), "-all") {
+		t.Errorf("no selection: the error doesn't name -all: %v", err)
+	}
+}
