@@ -87,8 +87,7 @@ No spend. Replace the example domains and URLs with your public HTTPS endpoints:
 
 ```bash
 git clone https://github.com/standardax/sax && cd sax
-sh skills/sax-setup/install-sax-check.sh .   # pinned release binary; exit 3: go install below
-GOBIN="$PWD/.bin" go install ./cmd/sax-check   # only after exit 3, with Go 1.27+
+sh skills/sax-setup/install-sax-check.sh . || { [ $? -eq 3 ] && GOBIN="$PWD/.bin" go install ./cmd/sax-check; }  # release binary, else Go 1.27+
 ```
 
 Write `vendor.json` (in the checkout for a first try; move it to your repo's `sax/` before `fix`) and run the probe:

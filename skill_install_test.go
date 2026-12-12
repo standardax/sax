@@ -44,6 +44,11 @@ func newInstallFixture(t *testing.T, releaseSums string) installFixture {
 		}
 	}
 	writeInstallFile(t, filepath.Join(f.sax, "go.mod"), "module github.com/standardax/sax\n\ngo 1.27\n")
+	script, err := os.ReadFile("skills/sax-setup/install-sax-check.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeInstallFile(t, f.script(), string(script))
 	if releaseSums != "" {
 		writeInstallFile(t, filepath.Join(f.sax, "skills", "sax-setup", "release-sums"), releaseSums)
 	}
@@ -59,6 +64,11 @@ func newInstallFixture(t *testing.T, releaseSums string) installFixture {
 	return f
 }
 
+// script is the checkout's own copy of install-sax-check.sh, which the script requires.
+func (f installFixture) script() string {
+	return filepath.Join(f.sax, "skills", "sax-setup", "install-sax-check.sh")
+}
+
 func writeInstallFile(t *testing.T, name, body string) {
 	t.Helper()
 	if err := os.WriteFile(name, []byte(body), 0o644); err != nil {
@@ -71,15 +81,21 @@ func installAsset() string {
 	return "sax-check-" + runtime.GOOS + "-" + runtime.GOARCH
 }
 
-// run runs the script on the fixture's checkout (or on args), with an exported CDPATH that must
-// not change which folder an argument names.
+// run runs the checkout's script on the checkout (or on args) from the checkout's parent, with an
+// exported CDPATH that must not change which folder an argument names.
 func (f installFixture) run(t *testing.T, shell string, args ...string) (int, string) {
+	t.Helper()
+	return f.runScript(t, shell, f.script(), args...)
+}
+
+func (f installFixture) runScript(t *testing.T, shell, script string, args ...string) (int, string) {
 	t.Helper()
 	if args == nil {
 		args = []string{f.sax}
 	}
-	cmd := exec.Command(shell, append([]string{"skills/sax-setup/install-sax-check.sh"}, args...)...)
-	cmd.Env = append(os.Environ(), "PATH="+f.path, "CDPATH="+filepath.Dir(f.sax))
+	cmd := exec.Command(shell, append([]string{script}, args...)...)
+	cmd.Dir = filepath.Dir(f.sax)
+	cmd.Env = append(os.Environ(), "PATH="+f.path, "CDPATH="+filepath.Join(f.sax, "skills"))
 	out, err := cmd.CombinedOutput()
 	var ee *exec.ExitError
 	switch {
@@ -123,6 +139,9 @@ func TestInstallSaxCheck(t *testing.T) {
 		{"matching sums", pin, listed, true, 0},
 		{"binary-mode marker", pin, good + " *" + asset + "\n", true, 0},
 		{"highest pinned release wins", "v9.1.0 " + bad + " " + asset + "\n" + pin + "v9.10.0 " + bad + " sax-check-plan9-amd64\n", listed, true, 0},
+		{"numeric, not lexical, order", pin + "v9.10.0 " + good + " " + asset + "\n", listed, true, 3}, // v9.10.0 isn't served
+		{"at the minimum", "min v9.9.9\n" + pin, listed, true, 0},
+		{"below the minimum", "min v9.10.0\n" + pin, listed, true, 3},
 		{"binary doesn't match", "v9.9.9 " + bad + " " + asset + "\n", bad + "  " + asset + "\n", true, 4},
 		{"SHA256SUMS disagrees with the pin", pin, bad + "  " + asset + "\n", true, 4},
 		{"pinned twice", pin + pin, listed, true, 4},
@@ -134,7 +153,9 @@ func TestInstallSaxCheck(t *testing.T) {
 		{"no binary to download", pin, listed, false, 3},
 		{"no SHA256SUMS", pin, "", true, 3},
 		{"nothing pinned for this platform", "v9.9.9 " + good + " sax-check-plan9-amd64\n", listed, true, 3},
-		{"a malformed pin", "v9.9.9 " + good[:63] + " " + asset + "\nv9.9 " + good + " " + asset + "\n", listed, true, 3},
+		{"a short sum", pin + "v9.9.8 " + good[:63] + " " + asset + "\n", listed, true, 4},
+		{"a malformed tag", pin + "v9.9 " + good + " " + asset + "\n", listed, true, 4},
+		{"a leading zero", pin + "v9.9.09 " + good + " " + asset + "\n", listed, true, 4},
 		{"no release-sums", "", listed, true, 3},
 	}
 	for _, sh := range []string{"sh", "dash", "bash"} {
@@ -193,6 +214,19 @@ func TestInstallSaxCheckRefuses(t *testing.T) {
 			t.Errorf("args %q: exit %d, want 2\n%s", args, code, out)
 		}
 	}
+	// A relative name that exists only under CDPATH ($sax/skills) names nothing here.
+	if code, out := f.run(t, "sh", "sax-setup"); code != 2 {
+		t.Errorf("a name only CDPATH finds: exit %d, want 2\n%s", code, out)
+	}
+	// Another copy of the script, outside the checkout it names.
+	elsewhere := filepath.Join(t.TempDir(), "install-sax-check.sh")
+	writeInstallFile(t, elsewhere, string(must(os.ReadFile(f.script()))))
+	if code, out := f.runScript(t, "sh", elsewhere); code != 2 {
+		t.Errorf("a script outside the checkout: exit %d, want 2\n%s", code, out)
+	}
+	if f.installed() {
+		t.Fatal("installed after a refusal")
+	}
 	dst := filepath.Join(f.sax, ".bin", "sax-check")
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		t.Fatal(err)
@@ -209,23 +243,41 @@ func TestInstallSaxCheckRefuses(t *testing.T) {
 	if code, out := f.run(t, "sh"); code != 2 {
 		t.Errorf("a link at .bin/sax-check: exit %d, want 2\n%s", code, out)
 	}
+	bin := filepath.Join(f.sax, ".bin")
+	if err := os.RemoveAll(bin); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, bin); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := f.run(t, "sh"); code != 2 {
+		t.Errorf("a link at .bin: exit %d, want 2\n%s", code, out)
+	}
 }
 
-// TestReleaseSums: every line of the setup skill's release-sums but comments is
-// "<vX.Y.Z> <sha256> sax-check-<os>-<arch>", once per tag and binary, and every tag pins all
-// four binaries.
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+
+// TestReleaseSums: every line of the setup skill's release-sums but comments, blanks and its
+// "min <vX.Y.Z>" is "<vX.Y.Z> <sha256> sax-check-<os>-<arch>", once per tag and binary, and every
+// tag pins all four binaries.
 func TestReleaseSums(t *testing.T) {
 	file, err := os.Open("skills/sax-setup/release-sums")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer file.Close()
-	line := regexp.MustCompile(`^(v[0-9]+\.[0-9]+\.[0-9]+) [0-9a-f]{64} (sax-check-(darwin|linux)-(amd64|arm64))$`)
+	line := regexp.MustCompile(`^(v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)) [0-9a-f]{64} (sax-check-(?:darwin|linux)-(?:amd64|arm64))$`)
+	minLine := regexp.MustCompile(`^min v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$`)
 	seen, perTag := map[string]bool{}, map[string]int{}
 	sc := bufio.NewScanner(file)
 	for sc.Scan() {
 		l := sc.Text()
-		if strings.HasPrefix(l, "#") {
+		if strings.HasPrefix(l, "#") || strings.TrimSpace(l) == "" || minLine.MatchString(l) {
 			continue
 		}
 		m := line.FindStringSubmatch(l)

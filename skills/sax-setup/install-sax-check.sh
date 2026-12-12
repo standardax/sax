@@ -3,16 +3,19 @@
 #
 #   sh <sax>/skills/sax-setup/install-sax-check.sh <sax>
 #
-# <sax> is a checkout of github.com/standardax/sax. The release is the highest tag in the
-# checkout's skills/sax-setup/release-sums, which pins each release binary's SHA-256: the binary
-# must match that pinned sum and the release's own SHA256SUMS, so a release asset replaced after
-# the fact is refused. The release is never newer than the checkout's skills.
+# <sax> is a checkout of github.com/standardax/sax, and this script must be its own. The release
+# is the highest tag in the checkout's skills/sax-setup/release-sums, which pins each release
+# binary's SHA-256: the release's SHA256SUMS must list the pinned sum and the binary must match it,
+# so a release asset replaced after the fact is refused. The release is never newer than the
+# checkout's skills, nor older than the "min" release they need.
 #
 # Exit codes: 0 installed. 3 no binary to install (no pinned release for this platform, a failed
 # download, no curl or sha256 tool): build from source instead. 4 the binary didn't match its
 # pinned sum or SHA256SUMS: nothing was installed. 2 a usage error. Anything but 0 and 3 means
 # stop: run nothing, and tell the person.
 set -eu
+LC_ALL=C
+export LC_ALL
 
 repo="https://github.com/standardax/sax"
 
@@ -29,7 +32,10 @@ no_binary() {
 sax=$(CDPATH='' cd -- "$1" 2>/dev/null && pwd -P) || usage "$1 isn't a folder"
 [ "$(sed -n 1p "$sax/go.mod" 2>/dev/null)" = "module github.com/standardax/sax" ] ||
 	usage "$sax isn't a checkout of github.com/standardax/sax"
-sums="$sax/skills/sax-setup/release-sums"
+# The pins are the ones beside this script, which must be the checkout's own.
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" 2>/dev/null && pwd -P) || usage "can't find the script's folder"
+[ "$here" = "$sax/skills/sax-setup" ] || usage "run the install-sax-check.sh of the checkout you name ($sax/skills/sax-setup)"
+sums="$here/release-sums"
 
 for tool in curl awk; do
 	command -v "$tool" >/dev/null 2>&1 || no_binary "$tool isn't installed"
@@ -54,29 +60,47 @@ arm64 | aarch64) arch=arm64 ;;
 esac
 asset="sax-check-$os-$arch"
 
-# The highest release pinned for this binary: lines "<vX.Y.Z> <64 hex> <binary>"; anything else,
-# comments included, is skipped.
+# release-sums: "<vX.Y.Z> <sha256> <binary>" lines, and "min <vX.Y.Z>", the oldest release these
+# skills work with. Any other line but a blank one or a "#" comment is an error (exit 4).
 [ -f "$sums" ] || no_binary "this checkout has no skills/sax-setup/release-sums"
-pin=$(awk -v f="$asset" 'NF == 3 && $3 == f && $1 ~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ && $2 ~ /^[0-9a-f]+$/ && length($2) == 64 {
-	v = substr($1, 2); split(v, p, ".")
-	print p[1] + 0, p[2] + 0, p[3] + 0, $1, $2
-}' "$sums" | sort -k1,1n -k2,2n -k3,3n | tail -n 1)
-[ -n "$pin" ] || no_binary "skills/sax-setup/release-sums pins no release of $asset"
-tag=$(printf '%s\n' "$pin" | awk '{ print $4 }')
-want=$(printf '%s\n' "$pin" | awk '{ print $5 }')
-if [ "$(awk -v f="$asset" -v t="$tag" 'NF == 3 && $1 == t && $3 == f' "$sums" | wc -l)" -ne 1 ]; then
-	echo "install-sax-check: skills/sax-setup/release-sums pins $asset for $tag more than once; nothing installed" >&2
+pin=$(awk -v f="$asset" '
+	function ver(t) { return t ~ /^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/ }
+	function key(t,   p) { split(substr(t, 2), p, "."); return sprintf("%09d%09d%09d", p[1], p[2], p[3]) }
+	/^[ \t]*(#|$)/ { next }
+	NF == 2 && $1 == "min" && ver($2) { min = key($2); next }
+	NF == 3 && ver($1) && $2 ~ /^[0-9a-f]+$/ && length($2) == 64 && $3 ~ /^sax-check-[a-z0-9]+-[a-z0-9]+$/ {
+		if (seen[$1 " " $3]++) { bad = "pins " $3 " for " $1 " twice"; exit }
+		if ($3 == f && key($1) > best) { best = key($1); tag = $1; sum = $2 }
+		next
+	}
+	{ bad = "has a malformed line: " $0; exit }
+	END {
+		if (bad != "") { print "bad", bad; exit }
+		if (tag == "") exit
+		if (min != "" && best < min) { print "old", tag; exit }
+		print "ok", tag, sum
+	}' "$sums")
+case "$pin" in
+"bad "*)
+	echo "install-sax-check: skills/sax-setup/release-sums ${pin#bad }; nothing installed" >&2
 	exit 4
-fi
+	;;
+"old "*) no_binary "the newest pinned release, ${pin#old }, is older than these skills need" ;;
+"ok "*) ;;
+*) no_binary "skills/sax-setup/release-sums pins no release of $asset" ;;
+esac
+tag=$(printf '%s\n' "$pin" | awk '{ print $2 }')
+want=$(printf '%s\n' "$pin" | awk '{ print $3 }')
 
 mkdir -p "$sax/.bin" || no_binary "couldn't make $sax/.bin"
-if [ -d "$sax/.bin/sax-check" ] || [ -L "$sax/.bin/sax-check" ]; then
-	usage "$sax/.bin/sax-check is a folder or a link; move it away first"
+if [ -L "$sax/.bin" ] || [ -d "$sax/.bin/sax-check" ] || [ -L "$sax/.bin/sax-check" ]; then
+	usage "$sax/.bin or $sax/.bin/sax-check is a link or a folder; move it away first"
 fi
+stage=
 tmp=$(mktemp -d) || no_binary "couldn't make a temporary folder"
-stage=$(mktemp "$sax/.bin/.sax-check.XXXXXX") || no_binary "couldn't make a file in $sax/.bin"
-trap 'rm -f "$tmp/$asset" "$tmp/SHA256SUMS" "$stage"; rmdir "$tmp" 2>/dev/null || true' EXIT
+trap 'rm -f "$tmp/$asset" "$tmp/SHA256SUMS" ${stage:+"$stage"}; rmdir "$tmp" 2>/dev/null || true' EXIT
 trap 'exit 1' HUP INT TERM
+stage=$(mktemp "$sax/.bin/.sax-check.XXXXXX") || no_binary "couldn't make a file in $sax/.bin"
 
 get() {
 	curl -q -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --connect-timeout 15 --max-time 600 --retry 2 \
@@ -92,17 +116,17 @@ if [ "$(printf '%s\n' "$listed" | grep -c .)" -ne 1 ] || [ "$listed" != "$want" 
 	exit 4
 fi
 
-get "$asset"
-out=$($sumcmd <"$tmp/$asset") || no_binary "$sumcmd failed"
+# Downloaded straight to the stage beside its place, hashed there, and renamed onto it: the file
+# checked is the file installed, and an interrupted install never leaves part of a binary.
+curl -q -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --connect-timeout 15 --max-time 600 --retry 2 \
+	-o "$stage" "$repo/releases/download/$tag/$asset" || no_binary "couldn't download $asset for $tag"
+out=$($sumcmd <"$stage") || no_binary "$sumcmd failed"
 got=$(printf '%s\n' "$out" | awk '{ print $1 }' | tr 'A-F' 'a-f')
 if [ "$got" != "$want" ]; then
 	echo "install-sax-check: $asset from $tag doesn't match its pinned sum (want $want, got $got); nothing installed" >&2
 	exit 4
 fi
 
-# Staged beside its place and renamed onto it, so an interrupted install never leaves part of a
-# binary at .bin/sax-check.
-cp "$tmp/$asset" "$stage"
 chmod 755 "$stage"
 mv -f "$stage" "$sax/.bin/sax-check"
 [ -x "$sax/.bin/sax-check" ] && [ ! -d "$sax/.bin/sax-check" ] || {
@@ -110,4 +134,4 @@ mv -f "$stage" "$sax/.bin/sax-check"
 	exit 1
 }
 echo "installed sax-check $tag ($asset, sha256 $got) at $sax/.bin/sax-check"
-echo "If sax-check refuses a flag these skills name, this checkout is newer than $tag: build from source instead."
+echo "$tag is the newest release this checkout pins (git pull for a newer one). If sax-check refuses a flag these skills name, build from source instead."

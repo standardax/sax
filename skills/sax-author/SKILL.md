@@ -42,7 +42,7 @@ Rules that matter most:
 - A requirement must fail on an empty record; write a constraint as the violation (`t.Never`).
 - Code decides; a judge (`sax.Judge`) advises, with `sax.Verdicts(sax.Decide, sax.Advise)`.
 - Drive and Check are deterministic: no clock, environment, files or network.
-- Never print, echo or write a key. Credentials name variables or secret references, never values.
-- A `Live` credential runs only with `-allow-live` the person told you to pass for that command: never add it unasked, and never clear `Live` or a `require_prefix` (give a test key's prefix one) to get past a refusal. Ask whether the person owns the product or has its owner's consent before the first paid or keyed command. Spend, key and consent rules: [skills/README.md](../README.md#spend-and-secret-boundaries).
+- Never ask for, read, print, write or use a secret value. If one is pasted in chat, don't use it: tell the person to revoke it and set a replacement in their own terminal. Credentials name variables or secret references, never values.
+- A `Live` credential runs only with `-allow-live` the person told you to pass for that command: never add it unasked, and never turn `Live` off or remove a `require_prefix` to get past a refusal (give a test key a `require_prefix` of its test prefix). Ask whether the person owns the product or has its owner's consent before the first paid or keyed command. Spend, key and consent rules: [skills/README.md](../README.md#spend-and-secret-boundaries).
 
 `go doc github.com/standardax/sax` is the API; `docs/run/flags.md` lists every flag.
