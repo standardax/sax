@@ -1,16 +1,16 @@
 # sax-check: the check pack from a vendor.json
 
-Read this to measure a product (yours, or one you're assessing with its owner's consent) from `vendor.json` without writing Go (see [using and integrating sax](../README.md) for how `sax-check`, `sax-check suite`, and Go suites fit together). `sax-check` probes public surfaces, runs keyless or keyed tasks and pick studies, and reports every check by stage (**Find, Choose, Sign up, Connect, Run**) with quoted evidence and no scores.
+Read this to measure a product from `vendor.json` without writing Go: the free probe on any public site, agent runs on yours or with its owner's consent (see [using and integrating sax](../README.md) for how `sax-check`, `sax-check suite`, and Go suites fit together). `sax-check` probes public surfaces, runs keyless or keyed tasks and pick studies, and reports every check by stage (**Find, Choose, Sign up, Connect, Run**) with quoted evidence and no scores.
 
 ```bash
-GOBIN="$PWD/.bin" go install ./cmd/sax-check      # from a checkout; github.com/standardax/sax/cmd/sax-check@latest once released
-./.bin/sax-check -config vendor.json -static-only # free probe (Go 1.27+ only)
+sh skills/sax-setup/install-sax-check.sh .       # in a checkout: the release binary, checksummed
+./.bin/sax-check -config vendor.json -static-only # free probe
 ./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd 10  # probe, keyless runs, pick
 ./.bin/sax-check -config vendor.json -keyed -run-dir runs/keyed -max-usd 10  # with credential.secret
 ./.bin/sax-check suite -config vendor.json -mode keyed -- fix ...    # prove fixes (docs/check/fix.md)
 ```
 
-For agent runs, build images once (`make -C images proxy-base claude-code codex agy`), export model keys (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY`; see [choosing harnesses](harnesses.md) when you hold fewer), and pass `-sax-dir <sax>` when running outside the checkout ([release binaries](../README.md#release-binaries) don't). On Linux, if a coding agent drives sax or the Docker socket says "permission denied", point `DOCKER_HOST` at a [local VM](../run/local-vm.md) rather than join the `docker` group, or at [remote Docker](../run/remote-docker.md); Podman isn't supported. Config schema: [config](config.md) ([`examples/check/vendor.json`](../../examples/check/vendor.json)). Check rules: [checks](checks.md). AgentReady coverage: [standards](standards.md). Fixes: [fix](fix.md). Crawl: [crawl](crawl.md).
+For agent runs, build images (`make -C images proxy-base claude-code codex agy`), export model keys (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY`; see [choosing harnesses](harnesses.md) when you hold fewer), and pass `-sax-dir <sax>` when running outside the checkout ([release binaries](../README.md#release-binaries) don't). On Linux, if a coding agent drives sax or the Docker socket says "permission denied", point `DOCKER_HOST` at a [local VM](../run/local-vm.md) rather than join the `docker` group, or at [remote Docker](../run/remote-docker.md); Podman isn't supported. Config schema: [config](config.md) ([`examples/check/vendor.json`](../../examples/check/vendor.json)). Check rules: [checks](checks.md). AgentReady coverage: [standards](standards.md). Fixes: [fix](fix.md). Crawl: [crawl](crawl.md).
 
 ## What it does, in order
 
@@ -42,8 +42,7 @@ For agent runs, build images once (`make -C images proxy-base claude-code codex 
    `NO_COLOR` or `TERM=dumb` print `ok`, `!!`, `??`, `..`, `--` and `|` in place of ✅, ❌, `?`, `·`, `–` and `·` (the
    files keep them).
 
-sax-check's tasks are sax cases and its checks the [check pack](../author/checks.md#the-record), available to
-any Go suite.
+sax-check's tasks are sax cases and its checks the [check pack](../author/checks.md#the-record), for any Go suite.
 
 ## The report
 
@@ -72,14 +71,14 @@ Cost: $0.19 total · $0.19 (agents) · $0.00 (judge) · $0.00 (probe)
 More: -v for evidence · run dir: sax-check-crawlkit-20261207-101500
 ```
 
-Under the header and the summary line (every check counted once, by result), every check, by stage, with its
+Under the header and the summary line (each check counted once, by result), every check, by stage, with its
 source (`Src`; `both` is the probe and agents) and its result: per harness as `k/n` runs that **passed**, `·` with
 the runs that showed a fact, or one result for the row with its reason. The line under a row is its worst finding,
 or a pass's caveats. Results, and what decides each, are in [checks](checks.md#results). `-v` adds each check's ID,
 every finding with its evidence, and env-precheck's items; `-json` has everything.
 [Published standards](checks.md#published-standards) fold into one line.
 
-Findings' statuses (in `stages` and `-v`) are in [checks](checks.md#statuses).
+Findings' statuses (`stages`, `-v`): [checks](checks.md#statuses).
 
 ## What a task run proves, and what it can't
 
@@ -113,7 +112,7 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 | `-config` | vendor.json (required) |
 | `-run-dir` | where everything goes (default `sax-check-<product>-<time>`) |
 | `-static-only` | the probe only |
-| `-keyed`, `-allow-live` | the real key from `credential.secret` instead (keyless is the default); `-allow-live` for a key marked `live` |
+| `-keyed`, `-allow-live` | the real key from `credential.secret` (keyless is the default); `-allow-live` (the person's own choice) for a key marked `live` |
 | `-allow-accountless` | run accountless tasks (they make real resources) |
 | `-with-peers`, `-allow-barred-peers`, `-probe-timeout` | probe peers; [deadline](spend.md#exit-codes) |
 | `-standards` | which [standards](standards.md#selecting-standards) to check |

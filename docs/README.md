@@ -25,7 +25,7 @@ Stages (**Find, Choose, Sign up, Connect, Run**) are how `sax-check` groups find
 
 | Mode | Goal | Use | Needs | Cost & speed | Read |
 |---|---|---|---|---|---|
-| **Probe** | Check public docs, `robots.txt`, `llms.txt`, OpenAPI, MCP handshake, auth errors | `sax-check -config sax/vendor.json -static-only` | Go 1.27+ | $0, seconds | [docs/check](check/README.md) |
+| **Probe** | Check public docs, `robots.txt`, `llms.txt`, OpenAPI, MCP handshake, auth errors | `sax-check -config sax/vendor.json -static-only` | `sax-check` (release binary or Go 1.27+) | $0, seconds | [docs/check](check/README.md) |
 | **Measure** (keyless + pick) | See first-call choices and which product agents pick over peers | `sax-check -config sax/vendor.json` | Docker + model keys | Paid (default $10 cap), minutes | [docs/check](check/README.md), [spend](check/spend.md) |
 | **Measure** (keyed) | See retries, execution friction, and post-first-call failures | `sax-check -config sax/vendor.json -keyed` (or Go suite `run`) | Docker, model keys, test API key | Paid (capped), minutes | [docs/check](check/README.md), [docs/run](run/README.md) |
 | **Fix and prove** | Test a docs, error shim, SDK, CLI, or skill change before shipping | `sax-check suite -config sax/vendor.json -mode keyed -- fix` (or Go suite `fix`) | Docker, model keys, test API key, clean committed `sax/`, candidate flag | Paid (paired A/B until settled) | [docs/check/fix.md](check/fix.md), [docs/improve](improve/README.md) |
@@ -40,7 +40,7 @@ Keep `sax/` inside your product repository, separate from your clone of `github.
 - **With `vendor.json`:** commit `sax/vendor.json`, `sax/.gitignore` (ignoring `runs/`), and `sax/sax.lock` (if pinned). Commit `sax/` clean before editing product files so `fix`'s frozen-cases check can verify the test didn't change alongside the fix.
 - **With a Go suite:** `sax/` is its own Go module (`sax/go.mod`, `sax/cmd/<product>`, `sax/sax.lock`, `sax/testdata/manifest.golden`, and `sax/.gitignore` ignoring `runs/`).
 
-Standard AX has no tagged release yet. Install `sax-check` from a separate checkout of `github.com/standardax/sax` (`GOBIN="$PWD/.bin" go install ./cmd/sax-check`) and pass `-sax-dir <sax>` when running outside that checkout.
+Install `sax-check` in a separate checkout of `github.com/standardax/sax`: `sh skills/sax-setup/install-sax-check.sh .` downloads the newest release's binary for your platform, checks it against the release's `SHA256SUMS`, and puts it at `.bin/sax-check` (exit 4: the check failed and nothing was installed). Without a release binary for your platform, build it with Go 1.27+ (`GOBIN="$PWD/.bin" go install ./cmd/sax-check`) and pass `-sax-dir <sax>` when running outside that checkout.
 
 ### Release binaries
 
@@ -53,7 +53,7 @@ published, so build them from `images/`. The Modal backend (`-sandbox modal`) is
 
 Start locally, then move execution off laptops when runs grow:
 
-1. **Go only:** `sax-check -static-only`, `-estimate-only`, `-report`, and Go suite `validate` run with no Docker or keys.
+1. **No Docker:** `sax-check -static-only`, `-estimate-only`, `-report`, and Go suite `validate` run with no Docker or keys.
 2. **Local Docker (or VM):** agent runs need Docker 28+ or Docker Desktop 4.39+ (Podman isn't supported). On Linux the `docker` group is root on the host: if a coding agent drives sax or its socket says "permission denied", point `DOCKER_HOST` at a [local VM](run/local-vm.md) rather than join the group.
 3. **Remote Docker or Modal:** point `DOCKER_HOST` at a [remote Docker host](run/remote-docker.md) for parallel runs, or use [Modal](run/modal.md) (Go suites) for cloud sandboxes.
 
@@ -64,7 +64,7 @@ Start locally, then move execution off laptops when runs grow:
 
 ## Humans and coding agents
 
-- **Humans** own test API keys, spend approval (`-max-usd`), CI secrets, and shipping changes to docs, APIs, SDKs, or skills.
+- **Humans** own test API keys, spend approval (`-max-usd`, which they can't waive and an agent never picks), the permission to use a live key (`-allow-live`), CI secrets, and shipping changes to docs, APIs, SDKs, or skills.
 - **Coding agents** drive the skills in [skills/README.md](../skills/README.md) (`sax-setup`, `sax-fix`, `sax-author`), run free probes and `-estimate-only` checks first, and report findings with quoted evidence from `report.json` or `report -failures -json`.
 
 ## When to graduate from `vendor.json` to a Go suite

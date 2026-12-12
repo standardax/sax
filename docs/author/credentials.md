@@ -190,7 +190,7 @@ incomplete. The manifest says "handed over from turn N".
 
 ## Live credentials
 
-Mark a credential that spends real money or touches real data `Live: true`. `run` and `fix` refuse its cases unless
+Mark a credential that spends real money or touches real data `Live: true`. `-allow-live` is the person's own permission to use it: a coding agent never adds it on its own initiative. `run` and `fix` refuse its cases unless
 given `-allow-live` (passed on to a selection's and repeats' runs), and `validate -live` runs such a case only with
 `-allow-live` too;
 without it the case is `refused` ("its credentials X are Live (real money or real data); validate -live runs such a
