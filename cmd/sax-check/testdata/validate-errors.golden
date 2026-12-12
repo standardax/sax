@@ -38,7 +38,7 @@ tasks[2].expect.endpoints["get /x"]: must be "METHOD /path" (METHOD or *; {id} f
 tasks[2].expect.endpoints["get /x"]: at least one status
 accountless: name and endpoints required
 accountless.endpoints: "GET api.quillmark.example" must be "METHOD host/path"
-limits: usd, turns and timeout_minutes can't be negative (leave one out for its default)
+limits: usd, turns, timeout_minutes and parallel can't be negative (leave one out for its default)
 guards[0]: name, method (or *) and urls required
 guards[0].urls: "https://x/y" must be host/path (no scheme)
 guards[1]: a guard with mcp_methods takes method *

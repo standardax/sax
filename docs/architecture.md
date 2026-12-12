@@ -30,6 +30,9 @@ unlinked one provides is refused with its import line.
 its own HTTP client with a read-only envelope, never given a credential; behind sign-in, the MCP tool checks read the
 `tools/list` pages sax listed itself in a keyed run, through the run's proxy, kept in its record) and reports by stage ([docs/check](check/README.md)). Its `vendor.json`, with its validation and the offline refusals, is the public package `checkconfig`, which
 reads no file, environment or clock and dials nothing, so another program can check a `vendor.json` as sax-check does.
+A `vendor.json` with its own cases is a config suite: the public package `saxconfig` builds it into a `*sax.Suite`
+from sax's own values (filters, matchers, guards, `Driver`, `Setup`), with setup and cleanup steps run through a
+credential's `Setup.Client`; `sax-check suite -mode cases` loads it with no Go hooks ([config suites](check/config-suites.md)).
 
 Read next, in [docs/internals](internals/README.md):
 

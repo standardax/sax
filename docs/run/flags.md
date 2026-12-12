@@ -249,6 +249,8 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
     	the sandbox backend to pin: docker
   -suite-dir string
     	the suite's package directory, where sax.lock is written (default ".")
+  -version string
+    	the harness CLI's version as it prints it, or harness=version,...: pinned without running the image, so without Docker (default: sax.lock's for an image it already pins, else read from the image)
 ```
 
 ## report
@@ -274,6 +276,8 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
 ```text
   -agent-resources value
     	raise or lift the agent's container's limits: memory=16g,pids=8192,cpus=8,disk=64g, any of them, "none" for no limit (default: memory=8g,pids=4096,cpus=4,disk=32g, disk where the sandbox can cap it; a heavy build may need more)
+  -all
+    	select every case of the suite (skipped ones are still skipped); not with -case or another selection flag
   -allow-live
     	allow cases whose credentials are Live (real money or real data); refused otherwise
   -case string

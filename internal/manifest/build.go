@@ -78,10 +78,17 @@ func RelWhere(file string, line int, suiteDir string) string {
 	if file == "" {
 		return ""
 	}
+	if f, ptr, ok := strings.Cut(file, "#"); ok && line == 0 {
+		// A config suite's place: the file made relative, its JSON Pointer kept as it is.
+		return strings.TrimSuffix(RelWhere(f, 1, suiteDir), ":1") + "#" + ptr
+	}
 	if abs, err := filepath.Abs(suiteDir); err == nil {
 		if rel, err := filepath.Rel(abs, file); err == nil && !strings.HasPrefix(rel, "..") {
 			file = rel
 		}
+	}
+	if line == 0 {
+		return filepath.ToSlash(file) // a config suite's location: vendor.json#/cases/0/checks/3
 	}
 	return fmt.Sprintf("%s:%d", filepath.ToSlash(file), line)
 }

@@ -90,3 +90,23 @@ func Take() ([]byte, error) {
 	}
 	return b, err
 }
+
+// What the agent's side of the sandbox shares with the proxy and the static probe. None of it
+// names sax: the agent's container reads like an ordinary one behind a company proxy.
+const (
+	// CADir holds the run's CA (CAFile) and the bundle of the system CAs plus it (CABundle), in
+	// the agent's container.
+	CADir    = "/etc/ssl/proxy"
+	CAFile   = CADir + "/ca.pem"
+	CABundle = CADir + "/ca-bundle.pem"
+	// EgressHeader on a request (or on the CONNECT carrying it) asks the proxy to dial only public
+	// addresses for it: none of the run's own hosts on its private network either. Any value asks.
+	// It only ever tightens; the proxy strips it, so neither the record nor the upstream sees it.
+	EgressHeader = "Egress-Policy"
+	// EgressPublicOnly is the value the static probe sends.
+	EgressPublicOnly = "public-only"
+	// CACommonName and CAOrganization are the run CA's subject (an ordinary company proxy's
+	// root's), which the static probe checks before it trusts the CA.
+	CACommonName   = "Internal Proxy Root CA"
+	CAOrganization = "Internal"
+)

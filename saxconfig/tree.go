@@ -1,0 +1,242 @@
+package saxconfig
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// node is one JSON value with where it is in the document (a JSON Pointer, RFC 6901) and, for an
+// object, its keys in the order written: filters apply in that order.
+type node struct {
+	path string
+	kind byte // 'o' object, 'a' array, 's' string, 'n' number, 'b' bool, 'z' null
+	keys []string
+	obj  map[string]*node
+	arr  []*node
+	str  string
+	num  json.Number
+	b    bool
+}
+
+// parseTree decodes one JSON document, keeping key order. A key given twice is refused (readers
+// disagree on which wins), as is anything after the document.
+func parseTree(b []byte) (*node, error) {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	n, err := readNode(dec, "")
+	if err != nil {
+		return nil, err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, errors.New("more after the JSON document: a config is one object")
+	}
+	return n, nil
+}
+
+// maxDepth bounds nesting, so a hostile document can't exhaust the stack.
+const maxDepth = 64
+
+func readNode(dec *json.Decoder, path string) (*node, error) {
+	if strings.Count(path, "/") > maxDepth {
+		return nil, fmt.Errorf("%s: nested deeper than %d levels", shown(path), maxDepth)
+	}
+	tok, err := dec.Token()
+	if err != nil {
+		return nil, fmt.Errorf("%s: %v", shown(path), err)
+	}
+	switch t := tok.(type) {
+	case json.Delim:
+		switch t {
+		case '{':
+			n := &node{path: path, kind: 'o', obj: map[string]*node{}}
+			for dec.More() {
+				kt, err := dec.Token()
+				if err != nil {
+					return nil, fmt.Errorf("%s: %v", shown(path), err)
+				}
+				k, _ := kt.(string)
+				if _, dup := n.obj[k]; dup {
+					return nil, fmt.Errorf("%s: key %q given twice", shown(path), k)
+				}
+				child, err := readNode(dec, path+"/"+escapePointer(k))
+				if err != nil {
+					return nil, err
+				}
+				n.keys = append(n.keys, k)
+				n.obj[k] = child
+			}
+			if _, err := dec.Token(); err != nil {
+				return nil, fmt.Errorf("%s: %v", shown(path), err)
+			}
+			return n, nil
+		case '[':
+			n := &node{path: path, kind: 'a'}
+			for i := 0; dec.More(); i++ {
+				child, err := readNode(dec, path+"/"+strconv.Itoa(i))
+				if err != nil {
+					return nil, err
+				}
+				n.arr = append(n.arr, child)
+			}
+			if _, err := dec.Token(); err != nil {
+				return nil, fmt.Errorf("%s: %v", shown(path), err)
+			}
+			return n, nil
+		}
+	case string:
+		return &node{path: path, kind: 's', str: t}, nil
+	case json.Number:
+		return &node{path: path, kind: 'n', num: t}, nil
+	case bool:
+		return &node{path: path, kind: 'b', b: t}, nil
+	case nil:
+		return &node{path: path, kind: 'z'}, nil
+	}
+	return nil, fmt.Errorf("%s: unexpected %v", shown(path), tok)
+}
+
+func escapePointer(k string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(k, "~", "~0"), "/", "~1")
+}
+
+// shown is a path as messages show it: "/" for the root.
+func shown(path string) string {
+	if path == "" {
+		return "/"
+	}
+	return path
+}
+
+// at is the child path for key k.
+func (n *node) at(k string) string { return n.path + "/" + escapePointer(k) }
+
+func (n *node) get(k string) *node {
+	if n == nil || n.kind != 'o' {
+		return nil
+	}
+	return n.obj[k]
+}
+
+// plain is n as Go's encoding/json would decode it (map[string]any, []any, string, float64,
+// bool, nil), for values handed to sax as they are (a step's JSON body, a literal).
+func (n *node) plain() any {
+	switch n.kind {
+	case 'o':
+		m := make(map[string]any, len(n.keys))
+		for _, k := range n.keys {
+			m[k] = n.obj[k].plain()
+		}
+		return m
+	case 'a':
+		out := make([]any, len(n.arr))
+		for i, c := range n.arr {
+			out[i] = c.plain()
+		}
+		return out
+	case 's':
+		return n.str
+	case 'n':
+		f, _ := n.num.Float64()
+		return f
+	case 'b':
+		return n.b
+	}
+	return nil
+}
+
+// raw re-encodes n as JSON, keys in the order written.
+func (n *node) raw() []byte {
+	var b bytes.Buffer
+	n.write(&b)
+	return b.Bytes()
+}
+
+func (n *node) write(b *bytes.Buffer) {
+	switch n.kind {
+	case 'o':
+		b.WriteByte('{')
+		for i, k := range n.keys {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			kb, _ := json.Marshal(k)
+			b.Write(kb)
+			b.WriteByte(':')
+			n.obj[k].write(b)
+		}
+		b.WriteByte('}')
+	case 'a':
+		b.WriteByte('[')
+		for i, c := range n.arr {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			c.write(b)
+		}
+		b.WriteByte(']')
+	case 's':
+		sb, _ := json.Marshal(n.str)
+		b.Write(sb)
+	case 'n':
+		b.WriteString(n.num.String())
+	case 'b':
+		b.WriteString(strconv.FormatBool(n.b))
+	default:
+		b.WriteString("null")
+	}
+}
+
+func (n *node) what() string {
+	switch n.kind {
+	case 'o':
+		return "an object"
+	case 'a':
+		return "an array"
+	case 's':
+		return "a string"
+	case 'n':
+		return "a number"
+	case 'b':
+		return "true or false"
+	}
+	return "null"
+}
+
+// closest is the known key nearest to k, for "did you mean" (edit distance at most 3), or "".
+func closest(k string, known []string) string {
+	best, bestD := "", 4
+	sorted := append([]string(nil), known...)
+	sort.Strings(sorted)
+	for _, c := range sorted {
+		if d := editDistance(k, c); d < bestD {
+			best, bestD = c, d
+		}
+	}
+	return best
+}
+
+func editDistance(a, b string) int {
+	prev := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur := make([]int, len(b)+1)
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev = cur
+	}
+	return prev[len(b)]
+}

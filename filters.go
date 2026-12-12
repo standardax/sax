@@ -20,6 +20,10 @@ import (
 
 // ---- patterns ----
 
+// String is the pattern as the manifest shows it: "api.example.com/v1/orders/{id}", with its query
+// conditions and exceptions in words.
+func (p Pattern) String() string { return p.text() }
+
 func (p Pattern) text() string {
 	s := p.host + p.path
 	if p.path == "" {
@@ -824,7 +828,15 @@ func toolCallsResult(p string) reader[ToolCall] {
 func (x Commands) Line(m Matcher) Commands {
 	return Commands{x.with(cmdFilt(words(slotQual, "with the command line "+describeM(m), m),
 		matchEval(m, func(e *Command, _ *evMeta) (any, bool) { return e.Line, true }),
-		func(s *synth, d *cmdDraft) bool { return s.exTextInto(m, &d.line) }))}
+		func(s *synth, d *cmdDraft) bool {
+			// The line is built once every filter has had its say (cmdDraft.finish): the
+			// program's, and each Line's.
+			if _, ok := s.ex(m); !ok {
+				return false
+			}
+			d.lines = append(d.lines, m)
+			return true
+		}))}
 }
 
 var launchers = map[string]int{"npx": 1, "bunx": 1, "uvx": 1, "pnpx": 1}

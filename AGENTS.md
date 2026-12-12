@@ -1,3 +1,5 @@
+Setting up Standard AX for your own product? Follow [skills/sax-setup/SKILL.md](skills/sax-setup/SKILL.md) instead: this file is for contributors changing sax itself.
+
 # Working on sax
 
 Guide for coding agents changing this repository. Each fact lives in one place; start here, then read the linked

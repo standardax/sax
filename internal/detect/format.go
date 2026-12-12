@@ -22,8 +22,9 @@ type Format struct {
 	Host string `json:"host,omitempty"`
 }
 
-// NotSecret spares values from the built-in formats and the slots: by slot (In, with an optional Host), or by
-// Pattern, never both. It never spares a configured value, a substituted token or a registered format.
+// NotSecret spares values from the built-in formats and the slots: by slot (In, with an optional Host), by Pattern
+// wherever it matches a value whole, or by both: a slot's value (on Host, when given) only when Pattern matches it
+// whole. It never spares a configured value, a substituted token or a registered format.
 type NotSecret struct {
 	In      []string `json:"in,omitempty"`
 	Host    string   `json:"host,omitempty"`
@@ -107,8 +108,13 @@ func (c Config) Slots(placements []string) *Slots {
 		}
 	}
 	for _, n := range c.NotSecrets {
-		if len(n.In) > 0 {
+		switch {
+		case len(n.In) > 0 && n.Pattern == "":
 			s.Not = append(s.Not, n)
+		case len(n.In) > 0:
+			if re, err := regexp.Compile(anchored(n.Pattern)); err == nil {
+				s.spare = append(s.spare, spareEntry{NotSecret: n, re: re})
+			}
 		}
 	}
 	return s
@@ -205,20 +211,22 @@ func (f Format) Validate(notSecrets []NotSecret) error {
 	return nil
 }
 
-// Validate checks a not_secrets entry: a slot list (with an optional host) or a pattern, never both; never
-// Authorization or Proxy-Authorization.
+// Validate checks a not_secrets entry: a slot list (with an optional host), a pattern, or both (a slot list whose
+// values the pattern matches whole); a host only with a slot list; never Authorization or Proxy-Authorization.
 func (n NotSecret) Validate() error {
 	switch {
-	case n.Pattern != "" && (len(n.In) > 0 || n.Host != ""):
-		return errors.New("not_secrets: an entry has a pattern or a slot list (in, with an optional host), not both")
 	case n.Pattern == "" && len(n.In) == 0:
 		return errors.New("not_secrets: an entry needs a pattern or a slot list (in)")
+	case n.Host != "" && len(n.In) == 0:
+		return errors.New("not_secrets: a host scopes a slot list (in), never a pattern alone")
 	}
 	if n.Pattern != "" {
 		if _, err := regexp.Compile(n.Pattern); err != nil {
 			return fmt.Errorf("not_secrets: pattern %q doesn't compile: %v", n.Pattern, err)
 		}
-		return nil
+		if len(n.In) == 0 {
+			return nil
+		}
 	}
 	if err := validHost(n.Host); err != nil {
 		return fmt.Errorf("not_secrets: %w", err)
@@ -236,11 +244,12 @@ func (n NotSecret) Validate() error {
 }
 
 // CompileNotSecrets compiles the pattern entries of notSecrets, anchored to match a value whole, for Set.NotSecrets.
-// Entries that aren't valid patterns, and slot entries, are left out.
+// Entries that aren't valid patterns, and slot entries (a pattern with a slot list spares only there: Config.Slots),
+// are left out.
 func CompileNotSecrets(notSecrets []NotSecret) []*regexp.Regexp {
 	var out []*regexp.Regexp
 	for _, n := range notSecrets {
-		if n.Pattern == "" {
+		if n.Pattern == "" || len(n.In) > 0 || n.Host != "" {
 			continue
 		}
 		if re, err := regexp.Compile(anchored(n.Pattern)); err == nil {

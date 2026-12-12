@@ -1,6 +1,7 @@
 package sax
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -176,6 +177,101 @@ func TestFailedSynthesisRollsBack(t *testing.T) {
 	for _, q := range f.record().r.Requests {
 		if q.Method == "DELETE" {
 			t.Errorf("the failed loss left a DELETE behind: %+v", f.record().r.Requests)
+		}
+	}
+}
+
+// A command's line and its program, or two of its lines, come from one command: synthesis builds
+// a line every Line matcher and the program agree on, or says why it can't.
+func TestSynthesisCommandLines(t *testing.T) {
+	empty := newFake("").record()
+	for _, c := range []struct {
+		name string
+		a    func(r *Record) Assertion
+		ok   bool
+	}{
+		{"program, then a flag", func(r *Record) Assertion {
+			return r.Commands().Program("acme").Line(Contains("--json")).Exists()
+		}, true},
+		{"a flag, then the program", func(r *Record) Assertion {
+			return r.Commands().Line(Contains("--json")).Program("acme", Eq("export")).Exists()
+		}, true},
+		{"two lines", func(r *Record) Assertion {
+			return r.Commands().Line(Contains("--json")).Line(Contains("--quiet")).Exists()
+		}, true},
+		{"the program's own prefix", func(r *Record) Assertion {
+			return r.Commands().Program("acme").Line(Prefix("acme --json")).Exists()
+		}, true},
+		{"a regex and the program", func(r *Record) Assertion {
+			return r.Commands().Program("acme").Line(Regex(`--max-usd [0-9]+`)).Exists()
+		}, true},
+		{"another program's prefix", func(r *Record) Assertion {
+			return r.Commands().Program("acme").Line(Prefix("other ")).Exists()
+		}, false},
+	} {
+		f := newFake("")
+		s := newSynth(f)
+		a := c.a(empty)
+		ok := a.synth(s)
+		if ok != c.ok {
+			t.Errorf("%s: synthesized %v, want %v (%v)", c.name, ok, c.ok, s.notes)
+			continue
+		}
+		if ok {
+			if r := f.record(); !r.Holds(c.a(r)) {
+				t.Errorf("%s: the synthesized record doesn't hold it: %+v", c.name, r.r.Commands)
+			}
+		}
+	}
+}
+
+// More combinations: a prefix and a flag after it, a suffix written first, a Not alone, a Ref,
+// and a program whose argument another filter's line contradicts.
+func TestSynthesisCommandLineCombinations(t *testing.T) {
+	empty := newFake("").record()
+	for _, c := range []struct {
+		name string
+		a    func(r *Record) Assertion
+		ok   bool
+	}{
+		{"a prefix, then a flag", func(r *Record) Assertion {
+			return r.Commands().Program("acme").Line(Prefix("acme --json")).Line(Contains("--verbose")).Exists()
+		}, true},
+		{"a suffix first", func(r *Record) Assertion {
+			return r.Commands().Line(Suffix("--yes")).Line(Contains("deploy")).Exists()
+		}, true},
+		{"a Not alone", func(r *Record) Assertion { return r.Commands().Line(Not(Contains("ax"))).Exists() }, true},
+		{"a value read from the record", func(r *Record) Assertion {
+			return r.Commands().Program("acme").Line(Contains(r.Var("order"))).Exists()
+		}, true},
+		{"a ref", func(r *Record) Assertion {
+			return r.Commands().Program("acme").Line(Contains(StateRef("org"))).Exists()
+		}, true},
+		{"an argument with a space", func(r *Record) Assertion {
+			return r.Commands().Program("acme", Eq("two words")).Line(Contains("--json")).Exists()
+		}, true},
+		{"an argument the line contradicts", func(r *Record) Assertion {
+			return r.Commands().Program("acme", Eq("export")).Line(Prefix("acme import")).Exists()
+		}, false},
+	} {
+		f := newFake("")
+		s := newSynth(f)
+		ok := c.a(empty).synth(s)
+		if ok != c.ok {
+			t.Errorf("%s: synthesized %v, want %v (%v)", c.name, ok, c.ok, s.notes)
+			continue
+		}
+		if ok {
+			r := f.record()
+			if !r.Holds(c.a(r)) {
+				t.Errorf("%s: the synthesized record doesn't hold it: %+v", c.name, r.r.Commands)
+			}
+			// The line is the argv a shell would split it into.
+			for _, cmd := range r.r.Commands {
+				if len(cmd.Argv) > 0 && !slices.Equal(splitCommandLine(cmd.Line), cmd.Argv) {
+					t.Errorf("%s: line %q, argv %q", c.name, cmd.Line, cmd.Argv)
+				}
+			}
 		}
 	}
 }

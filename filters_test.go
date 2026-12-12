@@ -409,7 +409,7 @@ func failureCases() []charCase {
 		ex("fail.OK+Status", func(r *Record) Assertion { return r.Requests().OK().Status(Eq(500)).Exists() }),
 		ex("fail.Status+ClientError", func(r *Record) Assertion { return r.Requests().Status(Eq(204)).ClientError().Exists() }),
 		ex("fail.WithHeader list", func(r *Record) Assertion { return r.Requests().WithHeader("X-Tags", Has(Eq("a"))).Exists() }),
-		ex("fail.Program+Line", func(r *Record) Assertion { return r.Commands().Program("npm").Line(Contains("yarn")).Exists() }),
+		ex("fail.Program+Line", func(r *Record) Assertion { return r.Commands().Program("npm").Line(Prefix("yarn ")).Exists() }),
 		ex("fail.Program+Program", func(r *Record) Assertion { return r.Commands().Program("npm").Program("yarn").Exists() }),
 		ex("fail.Earliest MoreThan", func(r *Record) Assertion { return r.Requests().Earliest().MoreThan(1) }),
 		ex("fail.Latest MoreThan", func(r *Record) Assertion { return r.Commands().Latest().MoreThan(1) }),

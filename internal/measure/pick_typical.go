@@ -66,6 +66,13 @@ func PickRunTypicalUSD(p price.Price, mode string, followup, repo bool) float64 
 // searches at p's search fee: an expected figure for estimates, not a bound (limits.usd is).
 func TaskRunTypicalUSD(p price.Price) float64 { return taskRunProfile.cost(p) }
 
+// TaskRunHarnessUSD is what a typical sax-check task run on harness h costs at p: TaskRunTypicalUSD
+// at h's estimate price (PickPrice), times its Traits' TaskRunScale (a harness whose measured runs
+// use more tokens).
+func TaskRunHarnessUSD(h string, p price.Price) float64 {
+	return TaskRunTypicalUSD(PickPrice(h, p)) * cmp.Or(harnessapi.Of(h).TaskRunScale, 1)
+}
+
 func (t pickProfile) cost(p price.Price) float64 {
 	return p.Cost(price.Tokens{Input: t.cached + t.fresh, Cached: t.cached, Output: t.output, Searches: t.searches})
 }

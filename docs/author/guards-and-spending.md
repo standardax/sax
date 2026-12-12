@@ -122,7 +122,11 @@ request that would take the count past $2 gets a `402` (`spending_limit_reached`
 402 as it would see a vendor's own spending limit, and Check can read it (`r.Requests().Refused("vendor spend cap")`;
 `r.Requests().Blocked().Or(r.Requests().Refused())` for anything a guard or sax stopped; in a test, a fake
 request's `.OverCap()`). The run's notes give the spend, and record.json its
-`vendor_usd`; Grade's requests count too (its commands' and `g.Client`'s). A vendor that bills by what it did (pages
+`vendor_usd`; Grade's requests count too (its commands' and `g.Client`'s), and so do Reset's and Cleanup's through
+`Setup.Client` (a config suite's setup and cleanup steps included): Reset's are charged under the run's cap and what
+they spend comes off the cap the agent then has (a 402 past it fails Reset), while Cleanup's are counted but never
+refused, so an agent that spent the cap can't stop Cleanup undoing what the run made. A Reset that fails after
+spending still hands its spend (and Cleanup's) to the budgets across runs. A vendor that bills by what it did (pages
 parsed) is priced from the response: `{Method: "POST", To: api.Path("/parse"), USD: 0.01, PerResponse:
 "usage.num_pages", Unit: "pages"}`; such a charge is known only after the call, so a cap stops the calls after the
 one that passed it, never that one. A vendor that bills by a number the request asks for (a crawl's page limit) is

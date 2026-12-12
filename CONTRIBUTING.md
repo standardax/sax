@@ -117,7 +117,13 @@ A release is a tag on a commit of `main` whose CI (both jobs) passed:
    Releases run one at a time; GitHub keeps one waiting, so start a third only once the first has finished. A tag
    pushed without the annotations (by hand, or before this check) fails the check: move its tag. A new package is
    made public once, by a person, in the organization's settings.
-3. Fixes go to the latest release only ([SECURITY.md](.github/SECURITY.md)).
+3. Once the release's binaries and `SHA256SUMS` are published, add its four lines to
+   `skills/sax-setup/release-sums` (`<tag> <sha256> <binary>`, copied from the published release's `SHA256SUMS`, never from a
+   local rebuild) in a pull request: `install-sax-check.sh` installs only a release that file pins, so setup keeps
+   installing the previous one until it merges (`TestReleaseSums` checks the file's shape). Never replace a pinned
+   release's assets or move its tag: every install of it would then stop on a checksum mismatch. Raise the file's
+   `min` when the skills come to need a newer release.
+4. Fixes go to the latest release only ([SECURITY.md](.github/SECURITY.md)).
 
 ## Issues and pull requests
 

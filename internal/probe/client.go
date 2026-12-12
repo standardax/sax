@@ -33,6 +33,7 @@ import (
 
 	"github.com/standardax/sax/internal/netguard"
 	"github.com/standardax/sax/internal/pattern"
+	"github.com/standardax/sax/internal/proxyenv"
 	"github.com/standardax/sax/internal/query"
 	"github.com/standardax/sax/internal/sse"
 )
@@ -56,6 +57,13 @@ type Options struct {
 	// AllowLoopback lets the client reach loopback addresses over plain HTTP: for tests against
 	// a local fake site only. sax-check never sets it.
 	AllowLoopback bool
+	// Proxy, set only inside sax's own sandbox (DetectSandboxProxy), sends every request through
+	// the run's proxy, which dials only public addresses for them (the egress-policy header),
+	// instead of dialing directly.
+	Proxy *SandboxProxy
+	// ProxyEnv names a proxy variable set (ProxyVar) when the probe connects directly: the report
+	// says so when nothing answered.
+	ProxyEnv string
 }
 
 // Request is one request a check asks for. It has no header fields beyond these, so no
@@ -208,6 +216,9 @@ func New(o Options) *Client {
 		TLSHandshakeTimeout:   10 * time.Second,
 		ResponseHeaderTimeout: o.Timeout,
 		MaxIdleConnsPerHost:   2,
+	}
+	if o.Proxy != nil {
+		throughProxy(tr, o.Proxy)
 	}
 	c.hc = &http.Client{Transport: tr, Timeout: o.Timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -404,6 +415,11 @@ func (c *Client) envelope(q Request) error {
 	default:
 		return fmt.Errorf("%s: HTTPS only", q.URL)
 	}
+	// Through the sandbox's proxy the probe dials no site itself: an address in the URL is
+	// checked here (and the proxy checks every name's).
+	if ip, err := netip.ParseAddr(strings.Trim(u.Hostname(), "[]")); err == nil && c.o.Proxy != nil && !c.allowedAddr(ip) {
+		return fmt.Errorf("%s: %s isn't a public address", q.URL, ip)
+	}
 	// HTTPS's own port only: a public reader has no business on a host's SSH or admin port.
 	if p := u.Port(); p != "" && p != "443" && !c.o.AllowLoopback {
 		return fmt.Errorf("%s: port %s isn't allowed, HTTPS's port 443 only", q.URL, p)
@@ -523,6 +539,13 @@ func (c *Client) Do(ctx context.Context, q Request) *Response {
 		}
 		resp.Body.Close()
 		r.ElapsedMS = time.Since(start).Milliseconds()
+		if c.o.Proxy != nil && rerr == nil {
+			if msg, own := proxysOwnAnswer(q.Method, resp.StatusCode, resp.Header.Get("Content-Type"), body, trunc); own {
+				// The proxy answered, not the site: no answer from it (Status stays 0).
+				r.Error = fmt.Sprintf("the proxy answered %d for %s, not the site (%s)", resp.StatusCode, u.Host, msg)
+				return c.keep(r)
+			}
+		}
 		if rerr != nil {
 			// A body cut short is no answer (a robots.txt cut mid-file isn't the whole file);
 			// what arrived is kept as evidence.
@@ -639,6 +662,10 @@ func (c *Client) send(ctx context.Context, q Request, raw string) (*http.Respons
 	}
 	if q.MCPSession != "" {
 		req.Header.Set("Mcp-Session-Id", q.MCPSession)
+	}
+	if c.o.Proxy != nil {
+		// Read and stripped by the sandbox's proxy, never sent on to the site.
+		req.Header.Set(proxyenv.EgressHeader, proxyenv.EgressPublicOnly)
 	}
 	return c.hc.Do(req)
 }

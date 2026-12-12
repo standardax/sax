@@ -83,10 +83,41 @@ func (p *Proxy) runHost(host string, ip netip.Addr) bool {
 	return false
 }
 
+// dialAllowedStrict says whether the proxy may connect to ip for a request carrying the
+// egress-policy header (proxyenv.EgressHeader, the static probe's): a public address only, never
+// the proxy's own or a sidecar's. Unlike dialAllowed, no private address is allowed for any host,
+// the run's own included: the probe reads public surfaces only (docs/guarantees.md, "The static
+// probe").
+func (p *Proxy) dialAllowedStrict(ip netip.Addr) error {
+	if p.allowIP != nil && p.allowIP(ip.Unmap()) {
+		return nil
+	}
+	if !netguard.Public(ip) {
+		return errDialRefused
+	}
+	ip = ip.Unmap()
+	if _, ok := p.ipSources[ip]; ok || p.own[ip] {
+		return errDialRefused
+	}
+	return nil
+}
+
 // dial is the upstream Transport's DialContext: every address it tries, after resolution, passes
 // dialAllowed first (net.Dialer.Control runs before each connect).
 func (p *Proxy) dial(ctx context.Context, network, addr string) (net.Conn, error) {
-	host, _, err := net.SplitHostPort(addr)
+	return p.dialChecked(ctx, network, addr, p.dialAllowed)
+}
+
+// dialStrict is the strict upstream Transport's DialContext: dial with dialAllowedStrict.
+func (p *Proxy) dialStrict(ctx context.Context, network, addr string) (net.Conn, error) {
+	return p.dialChecked(ctx, network, addr, func(_ string, ip netip.Addr) error { return p.dialAllowedStrict(ip) })
+}
+
+// dialChecked dials addr, every address it tries passing allowed first. A name is looked up once
+// for every CONNECT and dial to it (Proxy.lookup), and its addresses dialed in turn, IPv4 first,
+// each within its share of the dial's 30 seconds (at least 5).
+func (p *Proxy) dialChecked(ctx context.Context, network, addr string, allowed func(host string, ip netip.Addr) error) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return nil, err
 	}
@@ -100,22 +131,100 @@ func (p *Proxy) dial(ctx context.Context, network, addr string) (net.Conn, error
 			if err != nil {
 				return fmt.Errorf("%s: %w", address, errDialRefused)
 			}
-			if err := p.dialAllowed(host, ap.Addr()); err != nil {
+			if err := allowed(host, ap.Addr()); err != nil {
 				return fmt.Errorf("%s: %w", ap.Addr(), err)
 			}
 			return nil
 		},
 	}
-	return d.DialContext(ctx, network, addr)
+	if _, err := netip.ParseAddr(host); err == nil {
+		return d.DialContext(ctx, network, addr)
+	}
+	addrs, err := p.lookup(ctx, host)
+	if err != nil {
+		return nil, &net.OpError{Op: "dial", Net: network, Err: err}
+	}
+	ips := dialOrder(addrs)
+	if len(ips) == 0 {
+		return nil, &net.OpError{Op: "dial", Net: network, Err: &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}}
+	}
+	dctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	deadline, _ := dctx.Deadline()
+	var first error
+	reached := false // an address the filter allowed was tried
+	for i, ip := range ips {
+		d.Timeout = time.Until(deadline) / time.Duration(len(ips)-i)
+		c, err := d.DialContext(dctx, network, net.JoinHostPort(ip.String(), port))
+		if err == nil {
+			return c, nil
+		}
+		reached = reached || !errors.Is(err, errDialRefused)
+		if first == nil {
+			first = err
+		}
+		if dctx.Err() != nil {
+			break
+		}
+	}
+	if reached && ctx.Err() == nil {
+		// None of the answer's addresses connected: the next dial looks the name up again (a
+		// service that moved, a DNS failover).
+		p.lookups.forgetHost(host)
+	}
+	return nil, first
+}
+
+// dialOrder are a lookup's addresses to dial, IPv4 first, each in the order the lookup gave it.
+func dialOrder(addrs []string) []netip.Addr {
+	var v4, v6 []netip.Addr
+	for _, a := range addrs {
+		ip, err := netip.ParseAddr(a)
+		switch {
+		case err != nil:
+		case ip.Unmap().Is4():
+			v4 = append(v4, ip)
+		default:
+			v6 = append(v6, ip)
+		}
+	}
+	return append(v4, v6...)
 }
 
 // nameserverResolver asks only addrs ("ip:port", Config.Nameservers as hostnet.Resolver reads
 // them), each query's connection to the next in turn, over the network the resolver asks for
 // (UDP, then TCP for a truncated answer): the proxy's system resolver is never asked.
+// Each query waits at most nameserverQuery for its answer, so one lookup try fails over to the
+// next nameserver rather than spend its time on one that dropped the query.
 func nameserverResolver(addrs []string) *net.Resolver {
 	var next atomic.Uint32
 	return &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		var d net.Dialer
-		return d.DialContext(ctx, network, addrs[int(next.Add(1)-1)%len(addrs)])
+		c, err := d.DialContext(ctx, network, addrs[int(next.Add(1)-1)%len(addrs)])
+		if err != nil {
+			return nil, err
+		}
+		if u, ok := c.(*net.UDPConn); ok {
+			return udpQueryConn{UDPConn: u}, nil // still a PacketConn: the resolver frames UDP queries by it
+		}
+		return queryConn{Conn: c}, nil
 	}}
 }
+
+// queryDeadline is t, at most nameserverQuery away.
+func queryDeadline(t time.Time) time.Time {
+	if limit := time.Now().Add(nameserverQuery); t.IsZero() || t.After(limit) {
+		return limit
+	}
+	return t
+}
+
+// queryConn is a nameserver's TCP connection whose deadline is at most nameserverQuery away.
+type queryConn struct{ net.Conn }
+
+func (c queryConn) SetDeadline(t time.Time) error { return c.Conn.SetDeadline(queryDeadline(t)) }
+
+// udpQueryConn is a nameserver's UDP connection whose deadline is at most nameserverQuery away.
+type udpQueryConn struct{ *net.UDPConn }
+
+func (c udpQueryConn) SetDeadline(t time.Time) error { return c.UDPConn.SetDeadline(queryDeadline(t)) }

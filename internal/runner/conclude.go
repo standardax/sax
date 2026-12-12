@@ -18,6 +18,7 @@ func (r *run) conclude(ctx context.Context, cleanup *cleanupOnce, interrupted er
 	if err := cleanup.do(); err != nil {
 		r.notes = append(r.notes, "cleanup: "+err.Error())
 	}
+	r.foldHostSpend()   // Reset's and Cleanup's requests, on top of the proxy's count
 	r.keepServiceLogs() // the services' activity is over: their logs go with the run's notes
 
 	// The agent's spend (AgentUSD, counted turn by turn) is final: judging, which Judge prices,
@@ -36,6 +37,10 @@ func (r *run) conclude(ctx context.Context, cleanup *cleanupOnce, interrupted er
 	}
 	// The caller gets the record and verdict as saved, redacted, so nothing printed or kept from
 	// them holds a real value.
+	// Anything Reset or Cleanup left running, counted since: its note goes with the verdict's.
+	n := len(r.notes)
+	r.foldHostSpend()
+	v.Notes = append(v.Notes, r.notes[n:]...)
 	res, err := r.save(r.runDir, v)
 	if err != nil {
 		return res, err

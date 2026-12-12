@@ -94,6 +94,7 @@ func (c *Config) RunLimits() LimitsConf {
 		if c.Limits.TimeoutMinutes > 0 {
 			l.TimeoutMinutes = c.Limits.TimeoutMinutes
 		}
+		l.Parallel = max(c.Limits.Parallel, 0)
 	}
 	return l
 }
@@ -245,7 +246,8 @@ func HistoryOf(runs []results.Run) History {
 			h.pick[k] = append(h.pick[k], spent{c.Model, c.AgentUSD})
 		case r.Record != nil:
 			rc := r.Record
-			if rc.AgentUnpriced != "" || rc.JudgeUnpriced != "" || rc.AgentUSD+rc.JudgeUSD <= 0 {
+			// A run cut short by its environment or its provider (IncompleteKind) isn't a typical run's spend.
+			if rc.AgentUnpriced != "" || rc.JudgeUnpriced != "" || rc.AgentUSD+rc.JudgeUSD <= 0 || rc.IncompleteKind != "" {
 				continue
 			}
 			m := filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(filepath.Clean(r.Dir))))) // <run-dir>/<mode>/<case>/<harness>/<i>
@@ -281,8 +283,9 @@ func mean(xs []float64) float64 {
 
 // Estimate is what the agent runs are expected to spend. A task run is priced at the mean of
 // what earlier runs of its mode, harness and model (measure.SameModel) spent, else at a typical
-// run at its harness's model's price (measure.TaskRunTypicalUSD, its searches at
-// measure.PickPrice's fee), never more than its cap (limits.usd), and at its cap when the model has
+// run on its harness at its model's price (measure.TaskRunHarnessUSD: a harness whose measured
+// runs need more tokens counts more, its searches at measure.PickPrice's fee), never more than its
+// cap (limits.usd), and at its cap when the model has
 // no price. A pick run's agent is priced at the mean of what its harness's earlier pick runs of its
 // mode and model, with the follow-up as configured, spent on the agent, else at a typical run of its
 // mode at its harness's model's price (measure.PickRunTypicalUSD; in.Models[h], else the harness's
@@ -313,7 +316,7 @@ func (c *Config) Estimate(in EstimateInput) Estimate {
 				per = min(mean(xs), limit)
 				e.FromHistory = addSat(e.FromHistory, runs)
 			} else if p, ok := agentPrice(prices, hn, in.Models[hn]); ok {
-				per = min(measure.TaskRunTypicalUSD(measure.PickPrice(hn, p)), limit)
+				per = min(measure.TaskRunHarnessUSD(hn, p), limit)
 			}
 			e.TaskRuns = addSat(e.TaskRuns, runs)
 			e.TaskCap += float64(runs) * limit

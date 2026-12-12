@@ -215,11 +215,14 @@ separators), `sax.Len` (elements), `sax.Chars` (a string's length in characters)
 `sax.Each`, `sax.Fields{...}`, `sax.Address`, `sax.OnlyAddresses` (every address in a string, list or array),
 `sax.After(t)`, `sax.NotAfter(t)` and `sax.Near(t, tolerance)` (RFC 3339 times), `sax.Semver(constraint)` (a version,
 or a range every version of which satisfies an npm-style constraint; unlike npm, pre-release tags are ignored),
-`sax.Not`, `sax.AllOf`, `sax.AnyOf`, and `sax.MatchFunc(label, f, example)` (custom). Matchers take literals or
+`sax.ContainsAny(vals)` (text holding any value read from the record), `sax.Not`, `sax.AllOf`, `sax.AnyOf`, and
+`sax.MatchFunc(label, f, example)` (custom). Matchers take literals or
 values read from the record (`sax.Eq(r.State("sandbox_id"))`).
 
 Composition: `sax.Either(a, b)`, `sax.Both(a, b)`, `a.Not()`, `sax.That(label, value, matcher)`,
-`sax.Custom(label, func(r *sax.Record) bool)` (custom: review the code), `sax.Join("prefix-", r.RunID())`.
+`sax.Custom(label, func(r *sax.Record) bool)` (custom: review the code), `sax.Join("prefix-", r.RunID())`, and
+`sax.StrayWrites(sax.StrayWrite{...})` (a successful write changed an object the run didn't create: a built-in, not
+custom code).
 
 ## Paths
 

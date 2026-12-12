@@ -76,7 +76,57 @@ func (e *Refused) Unwrap() error { return e.Err }
 // be made or saved, or a cap closed by a spend that isn't known (a cap alone, every spend known, is
 // CapStopped). A command exits 1 for it (cli.ExitCode), where an
 // error before anything ran exits 2.
-type RunFailed struct{ Err error }
+type RunFailed struct {
+	Err error
+	// Undecided is set when every run that wasn't made is undecided, a registry fault or a model
+	// provider's limit (Continuable) and nothing else failed: each run was saved, every spend known.
+	Undecided bool
+}
+
+// Undecided reports whether err is a command's failure only because some runs were undecided,
+// registry faults or model providers' limits (RunFailed.Undecided).
+func Undecided(err error) bool {
+	var rf *RunFailed
+	return errors.As(err, &rf) && rf.Undecided
+}
+
+// IsUndecided reports whether a run, made without an error, was observed whole (its record has no
+// Incomplete and no Stopped), its spend known (no unpriced agent, judge or model, no uncounted vendor answer), and only its
+// verdict is incomplete: its Check decided nothing. Its folder is saved and its spend known; a run sax couldn't observe
+// whole (a sandbox, Reset, proxy or spend failure, an interruption) isn't undecided.
+func IsUndecided(res Result, err error) bool {
+	r := res.Record
+	return err == nil && r != nil && r.Incomplete == "" && r.Stopped == "" && res.Verdict.Incomplete != "" &&
+		r.AgentUnpriced == "" && r.JudgeUnpriced == "" && res.Unpriced == "" && r.VendorUncounted == 0
+}
+
+// IsRegistryFault reports whether a run, made without an error, ended incomplete for its own
+// environment alone: a package registry that didn't answer its pre-flight through a proxy and a
+// sandbox that worked (rec.IncompleteRegistry: the agent never started, no limit stopped it,
+// nothing else failed), its spend known as IsUndecided's is. Its folder is saved; the runs after it
+// get their own sandbox, proxy and pre-flight.
+func IsRegistryFault(res Result, err error) bool {
+	r := res.Record
+	return err == nil && r != nil && r.IncompleteKind == rec.IncompleteRegistry && r.Incomplete != "" && r.Stopped == "" &&
+		len(r.Turns) == 0 && r.AgentUnpriced == "" && r.JudgeUnpriced == "" && res.Unpriced == "" && r.VendorUncounted == 0
+}
+
+// IsProviderFault reports whether a run, made without an error, ended incomplete because the
+// model provider refused one of its turns for a rate limit or quota, and for nothing else
+// (rec.IncompleteProvider: no limit stopped it, nothing else failed), its spend known as
+// IsUndecided's is. Its folder is saved; a later harness's runs use another provider's.
+func IsProviderFault(res Result, err error) bool {
+	r := res.Record
+	return err == nil && r != nil && r.IncompleteKind == rec.IncompleteProvider && r.Incomplete != "" && r.Stopped == "" &&
+		r.AgentUnpriced == "" && r.JudgeUnpriced == "" && res.Unpriced == "" && r.VendorUncounted == 0
+}
+
+// Continuable reports whether a run that wasn't made leaves the runs after it free to go on: it
+// was undecided (IsUndecided), a registry fault (IsRegistryFault) or a model provider's limit
+// (IsProviderFault). The command still fails.
+func Continuable(res Result, err error) bool {
+	return IsUndecided(res, err) || IsRegistryFault(res, err) || IsProviderFault(res, err)
+}
 
 // Error is the failure's message.
 func (e *RunFailed) Error() string { return e.Err.Error() }

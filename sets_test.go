@@ -341,3 +341,24 @@ func TestCanonOfNonJSONNumbers(t *testing.T) {
 		t.Error("lists of NaN and -Inf read as one value")
 	}
 }
+
+// RespAll over a multi-valued path gives each value, as the path's matching takes them, not one
+// list per event: Covers and Len read the IDs themselves.
+func TestValsFlattenMultiValuedPaths(t *testing.T) {
+	f := newFake("")
+	f.Request("GET", "https://api.example.com/v1/messages", 200, "").Response(`{"items": [{"source": {"run": "r1"}}, {"source": {"run": "r2"}}]}`)
+	f.Request("GET", "https://api.example.com/v1/messages", 200, "").Response(`{"items": [{"source": {"run": "r3"}}]}`)
+	f.Request("GET", "https://api.example.com/v1/messages", 200, "").Response(`{"items": [{"source": {"run": "r4"}}]}`)
+	r := f.record()
+	runs := r.Requests().RespAll("items.*.source.run")
+	if n := runs.Len(); n != 4 {
+		t.Errorf("Len = %d, want 4", n)
+	}
+	if !runs.Covers("r2", "r3").evalOn(r).ok {
+		t.Error("Covers r2, r3 doesn't hold")
+	}
+	// A single-valued path keeps one value per event.
+	if n := r.Requests().RespAll("items").Len(); n != 3 {
+		t.Errorf("Len of items = %d, want 3", n)
+	}
+}

@@ -15,7 +15,10 @@ func init() {
 		Hosts:    []string{"generativelanguage.googleapis.com", "play.googleapis.com/log"},
 		State:    []string{StateDir},
 		APIModel: APIModel,
-		Traits:   harness.Traits{ModelProvider: "gemini"},
+		// Its measured task runs cost $0.29 to $1.25 on tasks where Claude Code's cost about $0.05:
+		// 6 times the typical tokens is about 9 times Claude Code's typical run at the default
+		// models' prices.
+		Traits: harness.Traits{ModelProvider: "gemini", TaskRunScale: 6},
 		// agy 1.5.24 reads its key only from GEMINI_API_KEY (with modelProvider "gemini"): no
 		// configuration file or flag takes it.
 		KeyInEnv:   "agy reads its key only from GEMINI_API_KEY, so the agent's shell can see that variable (with the run's placeholder): an agent that looks may lean to Gemini's own APIs",

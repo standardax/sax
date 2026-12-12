@@ -4,7 +4,10 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"github.com/standardax/sax/checkconfig"
+	"github.com/standardax/sax/internal/sandbox"
 	"io"
+	"maps"
 	"math"
 	"os"
 	"os/exec"
@@ -20,6 +23,7 @@ import (
 	"github.com/standardax/sax/internal/crawl"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/saxhook"
+	"github.com/standardax/sax/saxconfig"
 )
 
 // suiteDefaultBudgetUSD is the default suite budget for sax-check suite when the forwarded
@@ -34,7 +38,7 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	fs := flag.NewFlagSet("sax-check suite", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.StringVar(&configPath, "config", "", "vendor.json (docs/check/config.md)")
-	fs.StringVar(&mode, "mode", modeKeyed, "suite mode: keyed (default), keyless, accountless or pick")
+	fs.StringVar(&mode, "mode", modeKeyed, "suite mode: keyed (default), keyless, accountless or pick; cases runs vendor.json's own cases (docs/check/config-suites.md)")
 	fs.StringVar(&assertID, "assert", "", "with -mode keyed, the assertion that decides pass/fail (default api-calls-succeed); others advise")
 	fs.StringVar(&saxDir, "sax-dir", "", "a sax checkout's module folder, for a sax-check built from it")
 	fs.StringVar(&inventory, "inventory", "", "with -mode pick, an inventory.json (sax-check crawl's) to check the pick prompts against: none of them may lift six words in a row of the vendor's pages")
@@ -42,20 +46,35 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		return code
 	}
 	subArgs := fs.Args()
+	if mode == modeCases && len(subArgs) == 1 && subArgs[0] == "schema" {
+		stdout.Write(saxconfig.Schema())
+		return 0
+	}
 	if configPath == "" || len(subArgs) == 0 {
 		fmt.Fprintln(stderr, "usage: sax-check suite -config vendor.json [-mode keyed] [-assert id] [-sax-dir dir] [-inventory file] -- <sax command> [args...]")
 		return 2
 	}
-	if !slices.Contains([]string{modeKeyed, modeKeyless, modeAccountless, modePick}, mode) {
-		fmt.Fprintf(stderr, "-mode: %q must be keyed, keyless, accountless or pick\n", mode)
+	if !slices.Contains([]string{modeKeyed, modeKeyless, modeAccountless, modePick, modeCases}, mode) {
+		fmt.Fprintf(stderr, "-mode: %q must be keyed, keyless, accountless, pick or cases\n", mode)
 		return 2
 	}
 	if abs, err := filepath.Abs(configPath); err == nil {
 		configPath = abs
 	}
+	if mode == modeCases {
+		if assertID != "" {
+			fmt.Fprintln(stderr, "-assert goes with -mode keyed: a config's cases decide by their own checks")
+			return 2
+		}
+		return runCasesCmd(ctx, casesFlags{saxDir: saxDir, inventory: inventory}, configPath, subArgs, stdout, stderr)
+	}
 	c, err := LoadConfig(configPath)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	if c.guardsLeft != nil {
+		fmt.Fprintln(stderr, c.guardsLeft)
 		return 2
 	}
 	for _, w := range c.DropExpired(time.Now()) {
@@ -433,5 +452,359 @@ func suiteEcho(c *Config, mode, cmdName, inventory string, stderr io.Writer) int
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	return 0
+}
+
+// modeCases is sax-check suite's mode for a config suite: vendor.json's own cases, checks and
+// steps, loaded by package saxconfig (docs/check/config-suites.md).
+const modeCases = "cases"
+
+// casesFlags are sax-check suite's own flags that cases mode uses.
+type casesFlags struct {
+	saxDir    string // a sax checkout, for a checkout's build to build its proxy from
+	inventory string // a crawl's inventory.json, for the pick prompts' echo check
+}
+
+// runCasesCmd runs a sax command on the config suite at configPath, or one of the config's own:
+// test (its tests and guard tests), plan (each case's setup and cleanup steps in words), samples
+// (import a recorded run) and schema (the JSON Schema). It loads no hook: sax-check runs no suite
+// code.
+func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []string, stdout, stderr io.Writer) int {
+	if args[0] == "schema" {
+		stdout.Write(saxconfig.Schema())
+		return 0
+	}
+	c, err := saxconfig.Open(configPath, nil)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	for _, w := range c.Warnings {
+		fmt.Fprintf(stderr, "warning: %s: %s\n", w.Path, w.Message)
+	}
+	switch args[0] {
+	case "test":
+		return runConfigTests(c, stdout)
+	case "samples":
+		return runSamplesCmd(c, args[1:], stdout, stderr)
+	case "plan":
+		ids := slices.Sorted(maps.Keys(c.Steps))
+		for _, id := range ids {
+			fmt.Fprintln(stdout, id)
+			for _, s := range c.Steps[id] {
+				fmt.Fprintln(stdout, "  "+s)
+			}
+		}
+		if len(ids) == 0 {
+			fmt.Fprintln(stdout, "no setup or cleanup steps")
+		}
+		return 0
+	}
+	cmdName, cmdArgs := args[0], args[1:]
+	cfgDir := filepath.Dir(configPath)
+	help := helpAsked(cmdArgs)
+	requireSamples, err := takeBoolFlag(&cmdArgs, "require-samples")
+	if err != nil || requireSamples && cmdName != "validate" {
+		fmt.Fprintln(stderr, "-require-samples goes with validate, once")
+		return 2
+	}
+	live, _, err := singleBoolFlag(cmdArgs, "live")
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	live = live && cmdName == "validate"
+	if requireSamples && live {
+		fmt.Fprintln(stderr, "-require-samples checks the recorded samples offline: run it apart from validate -live")
+		return 2
+	}
+	if f.inventory != "" && cmdName != "pick" {
+		fmt.Fprintln(stderr, "-inventory goes with the pick command")
+		return 2
+	}
+	if cmdName == "pick" && !help {
+		if code := casesEcho(c, f.inventory, stderr); code != 0 {
+			return code
+		}
+	}
+	if cmdName == "fix" {
+		base, _, err := singleFlagValue(cmdArgs, "base")
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+		if base == "HEAD" || base != "" && sameCommit(cfgDir, base, "HEAD") {
+			fmt.Fprintln(stderr, "refused: a -base that is HEAD's commit hides every change and defeats the frozen-cases rule; commit vendor.json clean and pass an earlier commit as -base")
+			return 2
+		}
+	}
+	fwd := []string{cmdName}
+	if _, has, err := singleFlagValue(cmdArgs, "suite-dir"); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	} else if takesSuiteDir(cmdName) && !has {
+		fwd = append(fwd, "-suite-dir", cfgDir)
+	}
+	if err := capCases(c, cmdName, cmdArgs); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	// A command that starts sandboxes needs the proxy: a build carrying it needs nothing more; a
+	// checkout's build builds it from a module in a folder of its own, since vendor.json's folder
+	// is no Go module and stays the suite's folder (its references, grading, repos and sax.lock).
+	// Every build happens away from vendor.json's folder, which a config's author controls (a
+	// go.mod or go.work there would choose what the proxy is built from): in a module of sax's
+	// own when the command starts sandboxes, else in an empty folder, where a build fails.
+	tmp, err := os.MkdirTemp("", "sax-check-build-")
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	defer os.RemoveAll(tmp)
+	buildDir := tmp
+	if (needsBuildModule(cmdName) || live) && !estimateFlag(cmdArgs) && !help {
+		if err := checkSaxDir(f.saxDir); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+		if buildDir, err = buildModule(ctx, tmp, f.saxDir, cfgDir); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+	}
+	defer sandbox.BuildFrom(buildDir)()
+	unsampled := 0
+	if cmdName == "validate" && !help && !live {
+		// The config's test records prove its checks only when their tests pass.
+		results := c.RunTests()
+		c.ProveWithPassingTests(results)
+		// What a run needs beside vendor.json (a grading folder, its files) fails validate, not
+		// loading: test, manifest and plan work before the files exist.
+		for _, f := range c.Findings {
+			fmt.Fprintf(stdout, "%s: %s\n", f.Path, f.Message)
+		}
+		unsampled = printSamples(stdout, c.Samples(results))
+	}
+	code := cli.Main(append(fwd, cmdArgs...), saxhook.Suite(c.Suite))
+	if cmdName == "validate" && !help && !live && len(c.Findings) > 0 {
+		fmt.Fprintf(stdout, "%d findings in the files beside vendor.json (listed first)\n", len(c.Findings))
+		if code == 0 {
+			return 1
+		}
+	}
+	if requireSamples && unsampled > 0 {
+		fmt.Fprintf(stdout, "-require-samples: %d cases have no recorded sample\n", unsampled)
+		if code == 0 {
+			return 1
+		}
+	}
+	return code
+}
+
+// runConfigTests runs a config's tests and guard tests, a line each: exit 1 when one fails.
+func runConfigTests(c *saxconfig.Config, stdout io.Writer) int {
+	failed := 0
+	results := append(c.RunTests(), c.RunGuardTests()...)
+	for _, r := range results {
+		mark := "ok  "
+		if len(r.Failures) > 0 {
+			mark = "FAIL"
+			failed++
+		}
+		fmt.Fprintf(stdout, "%s %s (%s)\n", mark, r.Name, r.Path)
+		for _, f := range r.Failures {
+			fmt.Fprintf(stdout, "     %s\n", f)
+		}
+	}
+	fmt.Fprintf(stdout, "%d tests, %d failed\n", len(results), failed)
+	if failed > 0 {
+		return 1
+	}
+	return 0
+}
+
+// takeBoolFlag removes a boolean flag sax-check reads itself (-name, --name, -name=v) from args
+// before "--", and reports its value; given twice is an error.
+func takeBoolFlag(args *[]string, name string) (bool, error) {
+	val, found, err := singleBoolFlag(*args, name)
+	if err != nil || !found {
+		return false, err
+	}
+	var out []string
+	for i, a := range *args {
+		if a == "--" {
+			out = append(out, (*args)[i:]...)
+			break
+		}
+		if a == "-"+name || a == "--"+name || strings.HasPrefix(a, "-"+name+"=") || strings.HasPrefix(a, "--"+name+"=") {
+			continue
+		}
+		out = append(out, a)
+	}
+	*args = out
+	return val, nil
+}
+
+// casesEcho runs the pick prompts' echo check over every pick study of a config suite, against
+// -inventory, as -mode pick does for sax-check's pick (suiteEcho): a note when there's none.
+func casesEcho(c *saxconfig.Config, inventory string, stderr io.Writer) int {
+	vc := &Config{Config: *c.Vendor}
+	vc.Pick = &checkconfig.Pick{}
+	for _, st := range saxhook.Suite(c.Suite).Picks {
+		for _, p := range st.Prompts {
+			vc.Pick.Prompts = append(vc.Pick.Prompts, checkconfig.PromptID{ID: st.ID + "/" + p.ID, Text: p.Text})
+		}
+	}
+	if len(vc.Pick.Prompts) == 0 {
+		return 0
+	}
+	return suiteEcho(vc, modePick, "pick", inventory, stderr)
+}
+
+// capCases caps a paid command on a config suite as sax-check's other suite modes do: at the
+// config's budget, else -max-usd, else sax-check's default (suiteBudgetOption).
+func capCases(c *saxconfig.Config, cmdName string, cmdArgs []string) error {
+	opts, err := suiteBudgetOption(cmdName, cmdArgs)
+	if err != nil || len(opts) == 0 {
+		return err
+	}
+	// The config's own budget can only lower the cap -max-usd or the default sets.
+	own := saxhook.Suite(c.Suite).Budget
+	probe := sax.NewSuite(sax.Product{}, opts...)
+	if limit := saxhook.Suite(probe).Budget; own == 0 || own > limit {
+		for _, o := range opts {
+			o(c.Suite)
+		}
+	}
+	return nil
+}
+
+// estimateFlag is whether args ask for an estimate only: the flag's value, not its presence
+// (-estimate-only=false runs).
+func estimateFlag(args []string) bool {
+	v, _, _ := singleBoolFlag(args, "estimate-only")
+	return v
+}
+
+// sameCommit is whether two revisions name one commit in dir's repository (false outside git or
+// when either doesn't resolve).
+func sameCommit(dir, a, b string) bool {
+	rev := func(r string) string {
+		out, err := exec.Command("git", "-C", dir, "rev-parse", "--verify", "--quiet", r+"^{commit}").Output()
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(string(out))
+	}
+	x, y := rev(a), rev(b)
+	return x != "" && x == y
+}
+
+// printSamples says, per case, whether a recorded run grounds it (saxconfig.Config.Samples), and
+// how to get one; it returns how many cases have none.
+func printSamples(w io.Writer, byCase map[string]int) int {
+	none := 0
+	for _, id := range slices.Sorted(maps.Keys(byCase)) {
+		switch n := byCase[id]; n {
+		case 0:
+			none++
+			fmt.Fprintf(w, "%s: no recorded sample: its checks have met only hand-written records. Record a good run "+
+				"(validate -live -case %s -run-dir runs/ref), import it (samples import runs/ref/<case>/record.json -o "+
+				"samples/<case>.json) and add a test with that record_file and \"expect\": {\"passed\": true}\n", id, id)
+		case 1:
+			fmt.Fprintf(w, "%s: 1 recorded sample\n", id)
+		default:
+			fmt.Fprintf(w, "%s: %d recorded samples\n", id, n)
+		}
+	}
+	return none
+}
+
+// runSamplesCmd is `samples import <record.json> [-credential recorded=config]... [-o file]`: a
+// recorded run (validate -live's record.json for a case's reference scripts) as a test record for
+// record_file, scrubbed (saxconfig.ImportRecord). It writes to -o, or prints.
+func runSamplesCmd(c *saxconfig.Config, args []string, stdout, stderr io.Writer) int {
+	usage := "usage: sax-check suite -mode cases -config vendor.json -- samples import <record.json> [-credential recorded=config]... [-redact regexp]... [-o samples/case.json]"
+	if len(args) < 2 || args[0] != "import" {
+		fmt.Fprintln(stderr, usage)
+		return 2
+	}
+	recPath, rest := args[1], args[2:]
+	rename := map[string]string{}
+	var redact []string
+	out := ""
+	for i := 0; i < len(rest); i++ {
+		switch rest[i] {
+		case "-credential", "-o", "-redact":
+			if i+1 >= len(rest) {
+				fmt.Fprintln(stderr, usage)
+				return 2
+			}
+			if rest[i] == "-o" {
+				out = rest[i+1]
+			} else if rest[i] == "-redact" {
+				redact = append(redact, rest[i+1])
+			} else {
+				from, to, ok := strings.Cut(rest[i+1], "=")
+				if !ok || from == "" || to == "" {
+					fmt.Fprintln(stderr, "-credential: want recorded=config (a credential's name in the record, then in vendor.json)")
+					return 2
+				}
+				rename[from] = to
+			}
+			i++
+		default:
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
+	}
+	b, err := os.ReadFile(recPath)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	// The run's folder holds its workspace snapshots, beside record.json.
+	res, err := saxconfig.ImportRecord(b, c, saxconfig.ImportOptions{Rename: rename, RunDir: filepath.Dir(recPath), Redact: redact})
+	if err != nil {
+		fmt.Fprintln(stderr, recPath+": "+err.Error())
+		return 1
+	}
+	if out == "" {
+		stdout.Write(res)
+		return 0
+	}
+	// Samples go inside the config's folder, written through a root there, so no symlink in it
+	// sends the file elsewhere.
+	rel := out
+	if filepath.IsAbs(out) {
+		var err error
+		if rel, err = filepath.Rel(filepath.Dir(c.Path), out); err != nil {
+			rel = ".."
+		}
+	}
+	rel = filepath.Clean(rel)
+	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		fmt.Fprintf(stderr, "-o %s: a path inside the config's folder (samples/case.json)\n", out)
+		return 2
+	}
+	root, err := os.OpenRoot(filepath.Dir(c.Path))
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	defer root.Close()
+	if err := root.MkdirAll(filepath.Dir(rel), 0o755); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	if fi, err := root.Lstat(rel); err == nil && !fi.Mode().IsRegular() {
+		fmt.Fprintf(stderr, "-o %s: not a regular file (a symlink is refused)\n", out)
+		return 2
+	}
+	if err := root.WriteFile(rel, res, 0o644); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "wrote %s: add a test with \"record_file\": %q and \"expect\": {\"passed\": true}\n", out, out)
 	return 0
 }

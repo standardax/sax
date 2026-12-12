@@ -90,6 +90,12 @@ It's never a hex run longer than 4 (a UUID or hex key keeps nothing), and never 
 letters and digits, and half the value, must be left to randomize (16 past 8 characters), so a short password that
 starts with a word (`password_12345678`) keeps nothing.
 
+A key whose type prefix isn't lowercase segments ending in `_` or `-` (`EZTK` before the random part) needs it
+declared: `PlaceholderPrefix: map[string]string{"key": "EZTK"}` keeps it as written (`RequirePrefix` doesn't: it may be
+much of a key). It's kept only when the real value starts with it (a placeholder never claims a type the key isn't), it's at
+most 16 characters and less than half the value, and at least 8 letters and digits are left to randomize; past it
+the placeholder is shaped like the `PlaceholderLike` example, else the real value.
+
 When an SDK checks a key's format, give `PlaceholderLike` an example (made up, never the real key) for the part:
 `PlaceholderLike: map[string]string{"key": "sb_secret_MadeUpExample-NotAReal_SampleK1"}`. It's authoritative: the
 placeholder has the example's length and shape, and keeps the example's whole type prefix, its leading segments of
@@ -190,11 +196,17 @@ incomplete. The manifest says "handed over from turn N".
 
 ## Live credentials
 
-Mark a credential that spends real money or touches real data `Live: true`. `run` and `fix` refuse its cases unless
+Mark a credential that spends real money or touches real data `Live: true`. `-allow-live` is the person's own permission to use it: a coding agent never adds it on its own initiative. `run` and `fix` refuse its cases unless
 given `-allow-live` (passed on to a selection's and repeats' runs), and `validate -live` runs such a case only with
 `-allow-live` too;
 without it the case is `refused` ("its credentials X are Live (real money or real data); validate -live runs such a
 case only with -allow-live"), nothing of it runs, and validate fails. The manifest marks the credential LIVE.
+
+To keep a live key out of a case written for test mode, give the part a prefix its real value must start with:
+`RequirePrefix: map[string]string{"key": "sk_test_"}`. The run checks it where it reads the value, from any source (a
+variable, `op://`, `gcpsm://`, `file://`), before anything starts, and refuses otherwise (exit 2), naming the
+credential and part but never the value or the prefix. A prefix for a part without a secret, or an empty one, is a
+`validate` finding.
 
 ## MCP servers' credentials
 

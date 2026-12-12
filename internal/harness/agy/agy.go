@@ -302,6 +302,11 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 		s.lastTotal = s.lastTotal.add(p.steps)
 	}
 	tr.reported = p.gotResult && p.gotTotal
+	if p.failed != "" {
+		// A failed turn's (a provider's 429) total must cover every step it reported: less isn't
+		// a total, and the turn's spend is unknown rather than partial.
+		tr.reported = tr.reported && !tr.usage.less(p.steps)
+	}
 	if tr.finishedReason == "print_timeout" {
 		// Only a print timeout sax set, with usage the turn reported: never a known $0.
 		// The result must hold every finished step's usage, as agy's do (a live run's equals the

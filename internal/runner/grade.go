@@ -37,9 +37,7 @@ func (r *run) gradeRun(name string, s ExecSpec) {
 	// command's) running: no command runs without them (gradesnap.go).
 	if err := r.beforeGradeCommand(); err != nil {
 		fail("%v", err)
-		if r.rec.Incomplete == "" {
-			r.rec.Incomplete = fmt.Sprintf("grade %s: %v", name, err)
-		}
+		r.markIncomplete(fmt.Sprintf("grade %s: %v", name, err))
 		return
 	}
 	exec := r.exec
@@ -104,9 +102,7 @@ func (r *run) gradeRun(name string, s ExecSpec) {
 		why := fmt.Sprintf("grade %s: %v", name, err)
 		gr.ChecksUnread = err.Error()
 		r.noteOnce(why)
-		if r.rec.Incomplete == "" {
-			r.rec.Incomplete = why
-		}
+		r.markIncomplete(why)
 	} else {
 		r.readGradeChecks(name, checks, exec, &gr)
 	}
@@ -136,9 +132,7 @@ func (r *run) readGradeChecks(name, checks string, exec func(context.Context, []
 		why := fmt.Sprintf("grade %s: its checks file couldn't be read (%v)", name, err)
 		gr.ChecksUnread = err.Error()
 		r.noteOnce(why)
-		if r.rec.Incomplete == "" {
-			r.rec.Incomplete = why
-		}
+		r.markIncomplete(why)
 	} else {
 		var unread string
 		if gr.Checks, unread = parseChecks(out.Stdout); unread != "" {
@@ -146,9 +140,7 @@ func (r *run) readGradeChecks(name, checks string, exec func(context.Context, []
 			why := fmt.Sprintf("grade %s: %s", name, unread)
 			gr.ChecksUnread = unread
 			r.noteOnce(why)
-			if r.rec.Incomplete == "" {
-				r.rec.Incomplete = why
-			}
+			r.markIncomplete(why)
 		}
 		if out.Truncated {
 			r.notes = append(r.notes, fmt.Sprintf("grade %s: its checks passed %d MiB: only the first are read", name, sandbox.ExecOutputCap>>20))
@@ -159,8 +151,8 @@ func (r *run) readGradeChecks(name, checks string, exec func(context.Context, []
 // gradeReadFailed makes the run incomplete when the proxy's requests couldn't be read during
 // Grade: the session's late requests and the commands' own would be missing from what's judged.
 func (r *run) gradeReadFailed(err error) {
-	if err != nil && r.rec.Incomplete == "" {
-		r.rec.Incomplete = "the proxy's requests during grading couldn't be read: " + err.Error()
+	if err != nil {
+		r.markIncomplete("the proxy's requests during grading couldn't be read: " + err.Error())
 	}
 }
 

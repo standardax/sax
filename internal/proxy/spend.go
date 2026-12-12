@@ -98,6 +98,8 @@ type spender struct {
 	// racing for the last of the cap at least one sees the other.
 	peer func() (float64, bool)
 	post func(usd float64, uncounted int) bool
+	// closed refuses every charge from now on under a cap (Meter.Close).
+	closed bool
 	// oneAtATime holds the one response-priced request in flight under a cap: such a request's
 	// cost is known only when it's answered, so they go one at a time and the cap is passed by
 	// at most the call that reached it.
@@ -485,7 +487,7 @@ func rootMergeKey(rawQuery string) bool {
 
 // capClosed reports, holding mu, whether a charged request must be refused before it's priced:
 // under a cap, once the spend can't be counted (a response's count couldn't be read).
-func (s *spender) capClosed() bool { return s.cap > 0 && s.spend.Uncounted > 0 }
+func (s *spender) capClosed() bool { return s.cap > 0 && (s.closed || s.spend.Uncounted > 0) }
 
 // reserve holds cost against the cap: false (and the request counted as blocked) when it would
 // pass it, or the spend so far is unknown. The peer is read without holding mu (reading the
@@ -837,6 +839,17 @@ func (m *Meter) SharedWith(proxySpend func() (Spend, error), post func(HostSpend
 		return sp.USD + sp.ReservedUSD, true
 	}
 	m.s.post = func(usd float64, uncounted int) bool { return post(HostSpend{USD: usd, Uncounted: uncounted}) == nil }
+}
+
+// Close refuses every charged request from now on, when the meter has a cap: its phase is over
+// (Reset's, once the proxy's cap took over what's left). A meter without a cap keeps counting.
+func (m *Meter) Close() {
+	if m == nil {
+		return
+	}
+	m.s.mu.Lock()
+	defer m.s.mu.Unlock()
+	m.s.closed = true
 }
 
 // Spend is what the meter has counted.

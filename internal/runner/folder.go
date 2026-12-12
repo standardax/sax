@@ -55,5 +55,11 @@ func (r *run) openFolder() (release func(), err error) {
 	for _, f := range swept {
 		r.notes = append(r.notes, "removed "+f+": real values an earlier run in this folder left, ended without its teardown")
 	}
+	// An earlier run here that never started (its Reset failed) left its step log: this run's own
+	// starts empty.
+	if err := os.Remove(filepath.Join(runDir, StepsFile)); err != nil && !os.IsNotExist(err) {
+		release()
+		return nil, err
+	}
 	return release, nil
 }

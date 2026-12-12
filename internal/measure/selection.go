@@ -18,8 +18,10 @@ import (
 
 // Selection picks cases by their metadata. Flags of one kind widen: any of the -tag values, any
 // of the -page values, and for each label key any of its -label values. Kinds narrow: a case must
-// match every kind given (each label key being its own), and -changed.
+// match every kind given (each label key being its own), and -changed. -all (run's only, AllFlag)
+// picks every case and stands alone.
 type Selection struct {
+	all     bool
 	labels  multiFlag // k=v
 	tags    multiFlag
 	pages   multiFlag
@@ -43,10 +45,21 @@ func (sel *Selection) Flags(fs *flag.FlagSet) {
 	fs.StringVar(&sel.repo, "repo", "", "with -changed: a directory in the repository to read (default: the suite directory's repository, found with git rev-parse --show-toplevel)")
 }
 
+// AllFlag registers -all, for a command where a selection of none isn't every case (run).
+func (sel *Selection) AllFlag(fs *flag.FlagSet) {
+	fs.BoolVar(&sel.all, "all", false, "select every case of the suite (skipped ones are still skipped); not with -case or another selection flag")
+}
+
+// All says -all was given.
+func (sel Selection) All() bool { return sel.all }
+
 // Empty says no selection was given.
 func (sel Selection) Empty() bool {
-	return len(sel.labels) == 0 && len(sel.tags) == 0 && len(sel.pages) == 0 && sel.changed == ""
+	return !sel.all && len(sel.labels) == 0 && len(sel.tags) == 0 && len(sel.pages) == 0 && sel.changed == ""
 }
+
+// NoSelection is the refusal when neither -case nor a selection was given.
+const NoSelection = "give -case or a selection (-all, -label, -tag, -page, -changed)"
 
 // Chosen is what a selection chose, as indexes into Suite.Cases in suite order: the cases that
 // run, those skipped (Case.Skip), and warnings (a -label, -tag or -page no case matches).
@@ -76,6 +89,9 @@ func (s Suite) Select(sel Selection) (run, skipped []int, err error) {
 // warning, not an error: the other values still select.
 func (s Suite) Choose(sel Selection) (Chosen, error) {
 	var ch Chosen
+	if sel.all && (len(sel.labels) > 0 || len(sel.tags) > 0 || len(sel.pages) > 0 || sel.changed != "" || sel.repo != "") {
+		return ch, errors.New("-all selects every case: give it without -label, -tag, -page, -changed or -repo")
+	}
 	labels := map[string][]string{}
 	for _, kv := range sel.labels {
 		k, v, ok := strings.Cut(kv, "=")
@@ -393,11 +409,14 @@ func (s Suite) CasesFor(id string, sel Selection) ([]int, error) {
 // selection's cases, with the skipped ones and the selection's warnings (printed, as Select does).
 func (s Suite) ChosenFor(id string, sel Selection) (Chosen, error) {
 	if id != "" {
+		if sel.all {
+			return Chosen{}, errors.New("-all selects every case: give -case or -all, not both")
+		}
 		run, err := s.caseFor(id)
 		return Chosen{Run: run}, err
 	}
 	if sel.Empty() {
-		return Chosen{}, fmt.Errorf("give -case or a selection (-label, -tag, -page, -changed)")
+		return Chosen{}, errors.New(NoSelection)
 	}
 	ch, err := s.Choose(sel)
 	if err != nil {
@@ -462,6 +481,7 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 	labels := s.Labels()
 	ok := true
 	failed := false // something other than a spend cap left the selection short (exit 1, not 3)
+	undecided := 0  // runs saved, spend known, undecided or a registry's or a provider's fault alone (Continuable)
 	cases := s.metas(selected)
 	skipped := s.metas(skippedAt)
 	printSkipped(w, skipped)
@@ -552,12 +572,11 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 		}
 		// Failed runs and runs a case limit stopped are results; a run that couldn't be made (an
 		// error, no record, a budget's stop) fails the command. A refusal doesn't.
-		if row.verdict != "REFUSED" && (r == nil || !Made(r.Stopped, Incomplete(r, &res.Verdict), err)) {
-			ok = false
-			if r == nil || err != nil || !StoppedByCap(r.Stopped, r.AgentUnpriced, r.JudgeUnpriced) {
-				failed = true
-			}
+		und, notMade, fail := chosenOutcome(row, res, err)
+		if und {
+			undecided++
 		}
+		ok, failed = ok && !notMade, failed || fail
 		rows = append(rows, row)
 	}
 	if len(results) > 0 {
@@ -581,11 +600,38 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 	if n := unknownSpendNote(unpriced); n != "" {
 		fmt.Fprintln(w, n)
 	}
-	if !ok {
-		if !failed && unpriced == 0 && unknown == "" && !ledger.uncounted() {
-			return errCapStopped // a spend cap alone left cases unrun or stopped runs
-		}
+	return chosenErr(ok, failed, undecided > 0, unpriced == 0 && unknown == "" && !ledger.uncounted())
+}
+
+// chosenOutcome classes one selection run for RunChosen's exit: undecided (Continuable: undecided
+// or a registry's fault, the command still exiting 1), or not made (an error, no record, a budget's stop, an
+// incomplete run), and failed when that isn't a spend cap's stop alone. A refusal is neither.
+func chosenOutcome(row selRow, res Result, err error) (undecided, notMade, failed bool) {
+	r := res.Record
+	switch {
+	case row.verdict == "REFUSED":
+	case Continuable(res, err):
+		undecided = true
+	case r == nil || !Made(r.Stopped, Incomplete(r, &res.Verdict), err):
+		notMade = true
+		failed = r == nil || err != nil || !StoppedByCap(r.Stopped, r.AgentUnpriced, r.JudgeUnpriced)
+	}
+	return undecided, notMade, failed
+}
+
+// chosenErr is RunChosen's outcome: nil when every run was made; errCapStopped when a spend cap
+// alone left it short, every spend known; errUndecided when every other run was made and every
+// spend is known (spendKnown) but some were undecided; else errNotAllMade.
+func chosenErr(ok, failed, undecided, spendKnown bool) error {
+	switch {
+	case !ok && !failed && spendKnown && !undecided:
+		return errCapStopped // a spend cap alone left cases unrun or stopped runs
+	case !ok:
 		return errNotAllMade
+	case undecided && spendKnown:
+		return errUndecided // every other run made, every spend known: only undecided ones
+	case undecided:
+		return errNotAllMade // undecided, but a spend isn't known: a failure
 	}
 	return nil
 }

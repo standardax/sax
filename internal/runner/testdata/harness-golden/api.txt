@@ -9,7 +9,7 @@ Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_A
 PriceModel "", with m ""
 ToolsOnly false
 WebSearch on "on", off "off"
-Traits {"Title":"Claude Code","KeepsCwd":true,"FetchUA":"Claude-User","FetchStatusUnknown":false,"ModelProvider":"anthropic","ChoosesModel":false,"ClaudeSkills":true,"NoMemoryBaseline":"","StateVars":["CLAUDE_CONFIG_DIR"],"PlainSearchedUnrecorded":false}
+Traits {"Title":"Claude Code","KeepsCwd":true,"FetchUA":"Claude-User","FetchStatusUnknown":false,"ModelProvider":"anthropic","ChoosesModel":false,"ClaudeSkills":true,"NoMemoryBaseline":"","StateVars":["CLAUDE_CONFIG_DIR"],"TaskRunScale":0,"PlainSearchedUnrecorded":false}
 "": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
 "claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
 "gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
@@ -28,7 +28,7 @@ Defaults {Image:sax/codex:<tag> Model: KeyEnv:CODEX_API_KEY}
 PriceModel "gpt-6.2-sol", with m "m"
 ToolsOnly false
 WebSearch on "on", off "off"
-Traits {"Title":"Codex","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":true,"ModelProvider":"openai","ChoosesModel":true,"ClaudeSkills":false,"NoMemoryBaseline":"","StateVars":["CODEX_HOME"],"PlainSearchedUnrecorded":true}
+Traits {"Title":"Codex","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":true,"ModelProvider":"openai","ChoosesModel":true,"ClaudeSkills":false,"NoMemoryBaseline":"","StateVars":["CODEX_HOME"],"TaskRunScale":0,"PlainSearchedUnrecorded":true}
 "": KeyEnv "CODEX_API_KEY", APIModel "", CheckHarnessModel <nil>
 "claude-sonnet-5-5": KeyEnv "CODEX_API_KEY", APIModel "", CheckHarnessModel <nil>
 "gpt-6.2-sol": KeyEnv "CODEX_API_KEY", APIModel "", CheckHarnessModel <nil>
@@ -47,7 +47,7 @@ Defaults {Image:sax/agy:<tag> Model:gemini-4-neon-medium KeyEnv:GEMINI_API_KEY}
 PriceModel "gemini-4-neon-medium", with m "m"
 ToolsOnly false
 WebSearch on "on", off "on"
-Traits {"Title":"agy","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"gemini","ChoosesModel":false,"ClaudeSkills":false,"NoMemoryBaseline":"","StateVars":null,"PlainSearchedUnrecorded":false}
+Traits {"Title":"agy","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"gemini","ChoosesModel":false,"ClaudeSkills":false,"NoMemoryBaseline":"","StateVars":null,"TaskRunScale":6,"PlainSearchedUnrecorded":false}
 "": KeyEnv "GEMINI_API_KEY", APIModel "", CheckHarnessModel <nil>
 "claude-sonnet-5-5": KeyEnv "GEMINI_API_KEY", APIModel "claude-sonnet-5-5", CheckHarnessModel <nil>
 "gpt-6.2-sol": KeyEnv "GEMINI_API_KEY", APIModel "gpt-6.2-sol", CheckHarnessModel <nil>
@@ -66,7 +66,7 @@ Defaults {Image:sax/opencode:<tag> Model:anthropic/claude-sonnet-5-5 KeyEnv:ANTH
 PriceModel "anthropic/claude-sonnet-5-5", with m "m"
 ToolsOnly false
 WebSearch on "off", off "off"
-Traits {"Title":"OpenCode","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":true,"NoMemoryBaseline":"","StateVars":["OPENCODE_CONFIG","OPENCODE_CONFIG_DIR","XDG_CONFIG_HOME","XDG_DATA_HOME","XDG_CACHE_HOME","XDG_STATE_HOME"],"PlainSearchedUnrecorded":false}
+Traits {"Title":"OpenCode","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":true,"NoMemoryBaseline":"","StateVars":["OPENCODE_CONFIG","OPENCODE_CONFIG_DIR","XDG_CONFIG_HOME","XDG_DATA_HOME","XDG_CACHE_HOME","XDG_STATE_HOME"],"TaskRunScale":0,"PlainSearchedUnrecorded":false}
 "": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "" names none of them
 "claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "claude-sonnet-5-5" names none of them
 "gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "gpt-6.2-sol" names none of them
@@ -85,7 +85,7 @@ Defaults {Image:sax/pi:<tag> Model:anthropic/claude-sonnet-5-5 KeyEnv:ANTHROPIC_
 PriceModel "anthropic/claude-sonnet-5-5", with m "m"
 ToolsOnly false
 WebSearch on "off", off "off"
-Traits {"Title":"Pi","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":true,"NoMemoryBaseline":"","StateVars":["PI_CODING_AGENT_DIR"],"PlainSearchedUnrecorded":false}
+Traits {"Title":"Pi","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":true,"NoMemoryBaseline":"","StateVars":["PI_CODING_AGENT_DIR"],"TaskRunScale":0,"PlainSearchedUnrecorded":false}
 "": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "" names none of them
 "claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "claude-sonnet-5-5" names none of them
 "gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "gpt-6.2-sol" names none of them
@@ -104,7 +104,7 @@ Defaults {Image:sax/cursor:<tag> Model: KeyEnv:CURSOR_API_KEY}
 PriceModel "", with m "m"
 ToolsOnly false
 WebSearch on "on", off "on"
-Traits {"Title":"Cursor","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":true,"NoMemoryBaseline":"Cursor's models are reached only through cursor-agent, so a cursor memory baseline can't be run","StateVars":null,"PlainSearchedUnrecorded":false}
+Traits {"Title":"Cursor","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":true,"NoMemoryBaseline":"Cursor's models are reached only through cursor-agent, so a cursor memory baseline can't be run","StateVars":null,"TaskRunScale":0,"PlainSearchedUnrecorded":false}
 "": KeyEnv "CURSOR_API_KEY", APIModel "", CheckHarnessModel <nil>
 "claude-sonnet-5-5": KeyEnv "CURSOR_API_KEY", APIModel "", CheckHarnessModel <nil>
 "gpt-6.2-sol": KeyEnv "CURSOR_API_KEY", APIModel "", CheckHarnessModel <nil>
@@ -123,7 +123,7 @@ Defaults {Image:sax/chat:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY}
 PriceModel "claude-sonnet-5-5", with m "m"
 ToolsOnly true
 WebSearch on "off", off "off"
-Traits {"Title":"chat","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":false,"NoMemoryBaseline":"","StateVars":null,"PlainSearchedUnrecorded":false}
+Traits {"Title":"chat","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":false,"NoMemoryBaseline":"","StateVars":null,"TaskRunScale":0,"PlainSearchedUnrecorded":false}
 "": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the chat harness can't tell the provider of the model "": name a claude-, gpt- or gemini- model, or give it as anthropic:<model>, openai:<model> or gemini:<model>
 "claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
 "gpt-6.2-sol": KeyEnv "OPENAI_API_KEY", APIModel "", CheckHarnessModel <nil>
@@ -142,7 +142,7 @@ Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_A
 PriceModel "", with m ""
 ToolsOnly false
 WebSearch on "on", off "on"
-Traits {"Title":"reference","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":false,"NoMemoryBaseline":"","StateVars":null,"PlainSearchedUnrecorded":false}
+Traits {"Title":"reference","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":false,"NoMemoryBaseline":"","StateVars":null,"TaskRunScale":0,"PlainSearchedUnrecorded":false}
 "": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
 "claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
 "gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
@@ -161,7 +161,7 @@ Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_A
 PriceModel "", with m ""
 ToolsOnly false
 WebSearch on "off", off "off"
-Traits {"Title":"nope","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":false,"NoMemoryBaseline":"","StateVars":null,"PlainSearchedUnrecorded":false}
+Traits {"Title":"nope","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":false,"NoMemoryBaseline":"","StateVars":null,"TaskRunScale":0,"PlainSearchedUnrecorded":false}
 "": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
 "claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
 "gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
@@ -180,7 +180,7 @@ Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_A
 PriceModel "", with m ""
 ToolsOnly false
 WebSearch on "off", off "off"
-Traits {"Title":"","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":false,"NoMemoryBaseline":"","StateVars":null,"PlainSearchedUnrecorded":false}
+Traits {"Title":"","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":false,"NoMemoryBaseline":"","StateVars":null,"TaskRunScale":0,"PlainSearchedUnrecorded":false}
 "": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
 "claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
 "gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>

@@ -46,6 +46,9 @@ type CredentialSpec struct {
 	// PlaceholderLike gives, per part, an example a placeholder is shaped like, in place of the
 	// real value, keeping the example's whole type prefix (standin.For).
 	PlaceholderLike map[string]string
+	// PlaceholderPrefix gives, per part, a type prefix the placeholder keeps as written, whatever
+	// its case or separator, when the real value starts with it (placeholderFor).
+	PlaceholderPrefix map[string]string
 	// Account is the test account the person signs in with for an auth_code or device_code flow;
 	// Scopes, for auth_code, are the scopes it approves (none: whatever is asked).
 	Account *AccountSpec
@@ -56,6 +59,9 @@ type CredentialSpec struct {
 	// Placement names, per part, where the proxy swaps its placeholder ("header:Authorization",
 	// "basic:user", "query:api_key", "body:api_key"), and nowhere else (proxy.Part.Placement).
 	Placement map[string][]string
+	// RequirePrefix refuses the run, per part, unless the real value starts with the prefix (a
+	// test key's "sk_test_"): checked as the value is read, from any source.
+	RequirePrefix map[string]string
 }
 
 // shieldOnly reports whether a static credential gives the agent nothing and declares no
@@ -79,6 +85,9 @@ type credRun struct {
 	oauth   *mcpauth.Bundle
 	hidden  map[string]string
 	headers []string // the headers an MCP OAuth token goes in (the servers' configured keys)
+	// unset are a keyless run's parts whose secret wasn't set (by part, its reference): each has a
+	// placeholder and no real value until Reset issues one.
+	unset map[string]string
 }
 
 // secretStore is every real value a run knows: credentials' parts, the harness's key, and the

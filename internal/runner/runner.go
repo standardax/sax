@@ -24,6 +24,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -270,6 +272,12 @@ type run struct {
 
 	// meter counts Grader.Client's charges (spend.go).
 	meter *proxy.Meter
+	// setupMeter and cleanupMeter count Reset's and Cleanup's requests through Setup.Client, and
+	// setupSpent is what Reset spent, off the cap the proxy enforces (hostspend.go).
+	setupMeter, cleanupMeter *proxy.Meter
+	setupSpent               proxy.Spend
+	hostFolded               proxy.Spend // what foldHostSpend has added so far
+	stepsMu                  sync.Mutex  // steps.jsonl's writes
 
 	prices   map[string]price.Price
 	counted  int    // turns that count toward Spec.Turns
@@ -310,6 +318,16 @@ type run struct {
 	killOnce sync.Once
 	// proxyReadOK: collect read the proxy's requests.jsonl.
 	proxyReadOK bool
+	// registryFault is the Incomplete a registry's pre-flight failure gave the run (registryFault),
+	// and otherFault is set once markIncomplete is given a reason other than the run's first: save
+	// marks the run rec.IncompleteRegistry only when that failure is its only one.
+	registryFault string
+	// providerFault is the Incomplete a turn the model provider refused for a rate limit or quota
+	// gave the run (common.ProviderLimited), when the run had no reason before it: incompleteKind
+	// marks the run rec.IncompleteProvider only when that failure is its only one.
+	providerFault string
+	providerTurn  rec.Turn // the turn whose failure providerFault is, for providerSeen's window
+	otherFault    bool
 	// vendorRead is the proxy's count of the vendor spend as vendorSpend read it (nil: not read).
 	vendorRead *proxy.Spend
 	// quiesced: quiesce started (it runs once).
@@ -395,7 +413,9 @@ func Run(ctx context.Context, spec Spec, hooks Hooks) (Result, error) {
 		defer cleanup.ignoringError() // a panic in Reset, or after it before the session
 	}
 	if err := r.reset(ctx, cleanup); err != nil {
-		return Result{}, err
+		// Never started, never saved: its record carries only what Reset and Cleanup spent, so
+		// the budgets across runs count it.
+		return Result{Record: r.failedRecord()}, err
 	}
 	if hooks.Reset == nil {
 		// Without Reset, Cleanup still undoes what the session made, should sax's own code panic
@@ -455,6 +475,66 @@ func newRun(ctx context.Context, spec Spec, hooks Hooks, h *harness) (*run, erro
 // another run may have used the shared resource at the same time, so the run isn't judged.
 var ErrLostLock = errors.New("lost its lock")
 
+// markIncomplete makes the run incomplete for why, unless it already is: the first reason stands.
+// A different reason after it sets otherFault, so a run whose registry pre-flight failed
+// and that then failed otherwise (the proxy's record, a snapshot) isn't taken for the registry's
+// fault alone.
+func (r *run) markIncomplete(why string) {
+	switch {
+	case why == "" || why == r.rec.Incomplete:
+	case r.rec.Incomplete == "":
+		r.rec.Incomplete = why
+	default:
+		r.otherFault = true
+	}
+}
+
+// incompleteKind is the record's IncompleteKind: rec.IncompleteRegistry for a run whose one fault
+// was a package registry that didn't answer its pre-flight (the agent never started, no limit
+// stopped it, nothing else failed after, the run wasn't interrupted and has no error of its own,
+// and the proxy's record shows each failed check reached the registry: preflightSeen);
+// rec.IncompleteProvider for a run whose one fault was a turn the model provider refused for a
+// rate limit or quota (providerFault: no limit stopped it, nothing else failed before or after,
+// the run wasn't interrupted, has no error of its own, and its proxy's record shows the provider
+// refusing the harness: providerSeen); else "".
+func (r *run) incompleteKind() string {
+	if r.otherFault || r.rec.Stopped != "" || (r.ctx != nil && r.ctx.Err() != nil) || r.runError() != nil {
+		return ""
+	}
+	switch {
+	case r.registryFault != "" && r.rec.Incomplete == r.registryFault && r.sess == nil && len(r.rec.Turns) == 0 &&
+		r.proxyReadOK && preflightSeen(r.rec.Preflight, r.rec.Requests):
+		return rec.IncompleteRegistry
+	case r.providerFault != "" && r.rec.Incomplete == r.providerFault && r.proxyReadOK && providerSeen(r.rec.Requests, r.providerTurn):
+		return rec.IncompleteProvider
+	}
+	return ""
+}
+
+// providerSeen reports whether the proxy's record shows the model provider refusing the harness's
+// model requests (those carrying the harness's key) for a rate limit or its capacity during turn
+// t, as the last thing it answered them then: the last such request from just before the turn started to just after it
+// ended was answered 429 (or Anthropic's 529), sent on, not refused or blocked by sax. That's the
+// evidence the turn failed for the provider's limit, not for another reason while some other
+// request got a 429, and that the failed turn's words are the provider's, not text the model wrote
+// (a harness can put the agent's reply in a failed turn's detail).
+func providerSeen(reqs []rec.Request, t rec.Turn) bool {
+	const before, after = 2 * time.Second, 5 * time.Second
+	var last *rec.Request
+	for i := range reqs {
+		q := &reqs[i]
+		// The model API's requests only: those that carried the harness's key (not its telemetry, nor
+		// anything else sent to its hosts).
+		if !q.Harness || !slices.Contains(q.Using, proxy.HarnessCredential) || q.At < t.Start-before || q.At > t.End+after {
+			continue
+		}
+		if last == nil || q.At >= last.At {
+			last = q
+		}
+	}
+	return last != nil && last.Blocked == "" && last.Refused == "" && (last.Status == 429 || last.Status == 529)
+}
+
 // NotSavedReason is the Incomplete of a verdict returned when the run's files couldn't be saved.
 const NotSavedReason = "the run's files couldn't be saved"
 
@@ -480,14 +560,13 @@ func (r *run) save(runDir string, v verdict.Run) (Result, error) {
 	// record.json's schema version; verdict.json's is written by its MarshalJSON.
 	r.rec.SchemaVersion = verdict.SchemaVersion
 	r.rec.AgentUnpriced = r.unpriced
+	r.rec.IncompleteKind = r.incompleteKind()
 	var rc *rec.Record // set only once saved and read back redacted
 	var errs []error
 	recordErr := WriteRedactedJSON(red, filepath.Join(runDir, "record.json"), r.rec, &rc)
 	if recordErr != nil {
 		errs = append(errs, fmt.Errorf("saving record.json: %w", recordErr))
 	}
-	// A finding read after judging (a socket's line written as the agent was stopped) still withholds the pass.
-	verdict.Unrecognized(&v, rec.UnrecognizedMessage(r.rec.UnrecognizedSecrets))
 	// verdict.json says whether the run passed (results.Run.Passed's rule: complete, and every
 	// deciding assertion passed). A run whose record.json wasn't saved never did.
 	passed := recordErr == nil && r.rec.Incomplete == "" && v.Passed()
@@ -538,20 +617,47 @@ func (r *run) loadCredentials() error {
 		return err
 	}
 	for _, c := range r.spec.Credentials {
+		if c.Flow == FlowMCPOAuth && (len(c.RequirePrefix) > 0 || len(c.PlaceholderPrefix) > 0) {
+			return fmt.Errorf("credential %s: RequirePrefix and PlaceholderPrefix don't apply to an MCP OAuth token", c.Name)
+		}
+		for _, part := range sortedKeys(c.RequirePrefix) {
+			if _, ok := c.Secrets[part]; !ok || c.RequirePrefix[part] == "" {
+				// A prefix that checks nothing would only look like a safeguard.
+				return fmt.Errorf("credential %s: RequirePrefix names part %s, which has no secret or an empty prefix", c.Name, part)
+			}
+		}
 		cr := &credRun{c: c, real: map[string]string{}, ph: map[string]string{}}
 		for part, ref := range c.Secrets {
 			v := vals[ref]
+			if v == "" && r.spec.Keyless {
+				// The proxy never swaps a keyless run's placeholders, so the run needs no value:
+				// the placeholder takes the part's declared shape, and the host has no client for
+				// it (client) until Reset issues one.
+				cr.ph[part] = unsetPlaceholder(c, part)
+				if cr.unset == nil {
+					cr.unset = map[string]string{}
+				}
+				cr.unset[part] = ref
+				// Said, so a mistyped variable isn't silent (the reference, never a value).
+				r.notes = append(r.notes, fmt.Sprintf("keyless: credential %s: %s isn't set; its placeholder was made from its declared shape", c.Name, secrets.Shown(ref)))
+				continue
+			}
 			if v == "" {
 				return fmt.Errorf("credential %s: %s is not set", c.Name, secrets.Shown(ref))
 			}
 			if len(v) < redact.MinLen {
 				return fmt.Errorf("credential %s: %s is shorter than %d characters, too short to redact reliably", c.Name, secrets.Shown(ref), redact.MinLen)
 			}
+			if pre, ok := c.RequirePrefix[part]; ok && !strings.HasPrefix(v, pre) {
+				// Neither the value nor the prefix is shown: a long prefix is much of a key.
+				return fmt.Errorf("credential %s: part %s (%s) doesn't start with the prefix its RequirePrefix asks for: is it a live key where a test key belongs?",
+					c.Name, part, secrets.Shown(ref))
+			}
 			if c.Flow == FlowMCPOAuth {
 				continue // the bundle: loadMCPOAuth reads it
 			}
 			cr.real[part] = v
-			cr.ph[part] = standin.For(c.PlaceholderLike[part], v)
+			cr.ph[part] = placeholderFor(c, part, v)
 		}
 		if c.Flow == FlowMCPOAuth {
 			if err := r.loadMCPOAuth(cr, vals[c.Secrets[MCPOAuthPart]]); err != nil {
@@ -663,9 +769,7 @@ func (r *run) drive() {
 			if _, stop := p.(stopRun); stop {
 				return
 			}
-			if r.rec.Incomplete == "" {
-				r.rec.Incomplete = fmt.Sprintf("drive: %v", p)
-			}
+			r.markIncomplete(fmt.Sprintf("drive: %v", p))
 		}
 	}()
 	if r.hooks.Drive == nil {
@@ -716,9 +820,7 @@ func (r *run) collect() {
 			return // nothing there to copy (a stand-in sandbox's)
 		}
 		r.notes = append(r.notes, what+" failed: "+err.Error())
-		if r.rec.Incomplete == "" {
-			r.rec.Incomplete = "the " + what + " couldn't be taken: " + err.Error()
-		}
+		r.markIncomplete("the " + what + " couldn't be taken: " + err.Error())
 	}
 	if err := r.snapshot(ctx, sandbox.AgentWork, filepath.Join(snap, "work"), "snap/work", "snapshot of /work", r.targetRule(sandbox.AgentWork)); err == nil {
 		r.rec.Workspace = "snap/work"
@@ -742,9 +844,7 @@ func (r *run) grade() {
 			if _, stop := p.(stopRun); stop {
 				return
 			}
-			if r.rec.Incomplete == "" { // the first reason stands, as drive's does
-				r.rec.Incomplete = fmt.Sprintf("grade: %v", p)
-			}
+			r.markIncomplete(fmt.Sprintf("grade: %v", p)) // the first reason stands, as drive's does
 		}
 	}()
 	if r.sb != nil {

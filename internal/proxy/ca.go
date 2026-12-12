@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/standardax/sax/internal/proxyenv"
 )
 
 // authority is the per-run CA. Its private key never leaves memory.
@@ -28,7 +30,7 @@ type authority struct {
 
 // CASubject is the CA's subject, as an ordinary company proxy's root would read: the agent sees it
 // in the bundle it trusts and as every certificate's issuer, so it names neither sax nor the run.
-var CASubject = pkix.Name{CommonName: "Internal Proxy Root CA", Organization: []string{"Internal"}}
+var CASubject = pkix.Name{CommonName: proxyenv.CACommonName, Organization: []string{proxyenv.CAOrganization}}
 
 func newAuthority() (*authority, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

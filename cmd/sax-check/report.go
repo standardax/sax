@@ -322,7 +322,7 @@ func (b *builder) warnOnce(msg string, first bool) {
 // paths (the checks it left untested, named).
 func (b *builder) probeWarnings(rep *probe.Report) {
 	b.deadlineWarning(rep)
-	sent, unanswered, noNetwork := 0, 0, 0
+	sent, unanswered, noNetwork, vendor := 0, 0, 0, 0
 	firstErr := ""
 	for _, e := range rep.Exchanges {
 		answered := e.Status != 0 || len(e.Hops) > 0
@@ -337,13 +337,24 @@ func (b *builder) probeWarnings(rep *probe.Report) {
 			if firstErr == "" {
 				firstErr = e.Error
 			}
-			if probe.NetFailure(e.Error) == "no_network" {
+			switch probe.NetFailure(e.Error) {
+			case "no_network":
 				noNetwork++
+			case "vendor":
+				vendor++
 			}
 		}
 	}
+	// Connecting directly with a proxy variable set (another sandbox's, a company's): the proxy is
+	// most likely why, unless a vendor host answered below HTTP, which shows the network reaches it.
+	behindProxy := rep.ProxyEnv != "" && !rep.SandboxProxy && vendor == 0
 	switch {
+	case sent > 0 && unanswered == sent && behindProxy:
+		b.warnOnce(behindProxyWarning(rep.ProxyEnv), true)
+		b.rep.ProbeUnreached = "behind_proxy"
+		b.failed = b.failed || noNetwork == sent // the no-network case's exit 1 stands
 	case sent > 0 && noNetwork == sent:
+		b.rep.ProbeUnreached = "no_network"
 		// Only errors that mean no network (DNS failing, dials timing out, an unreachable
 		// network) on every request: nothing shows the network works.
 		b.warnOnce(fmt.Sprintf("the probe couldn't reach the network: all %s it sent got no answer (first: %s); its results are Not tested, not findings about %s",
@@ -353,6 +364,7 @@ func (b *builder) probeWarnings(rep *probe.Report) {
 		// The network answered (a TLS alert, a refused connection: the tls row says whose), or
 		// nothing settles whose failure it was: a warning, not exit 1.
 		b.warnOnce(fmt.Sprintf("no host answered the probe over HTTP (first: %s): its other results are Not tested", oneLine(firstErr)), true)
+		b.rep.ProbeUnreached = "no_answer"
 	}
 	if b.c.API == nil {
 		return
@@ -409,6 +421,12 @@ func (b *builder) probeWarnings(rep *probe.Report) {
 	b.robotsOn, b.robotsIDs = on, ids // warned in finish, once runs may have answered some
 }
 
+// behindProxyWarning is the report's warning when the probe, connecting directly, reached nothing
+// with proxy variable name set.
+func behindProxyWarning(name string) string {
+	return fmt.Sprintf("This environment sends web traffic through a proxy (%s is set), so sax's free check, which connects directly, couldn't reach the site. Run the free check outside the sandbox or proxy.", name)
+}
+
 // loadRuns reads a mode's task runs: those Walk read when it fails too, with its error.
 func (b *builder) loadRuns(dir string) error {
 	rs, err := results.Walk(dir)
@@ -423,6 +441,7 @@ func (b *builder) addTaskRuns(dir string, rs []results.Run) {
 		if r.Record == nil || r.Classification != nil {
 			continue
 		}
+		b.unregistered(r.Record)
 		h, task := r.Record.Harness.Name, strings.TrimPrefix(r.Record.Case, "use/")
 		k := task + "|" + h
 		if counts[k] == nil {
@@ -1034,6 +1053,9 @@ func (b *builder) addPick(dir string) error {
 func (b *builder) addPickRuns(dir string, rs []results.Run) {
 	var runs []pickRun
 	for _, r := range rs {
+		if r.Record != nil {
+			b.unregistered(r.Record) // an agent pick run's, classified or not
+		}
 		if r.Classification != nil {
 			rel, _ := filepath.Rel(filepath.Dir(dir), r.Dir)
 			runs = append(runs, pickRun{dir: rel, c: r.Classification, rec: r.Record})
@@ -1477,5 +1499,26 @@ func sortedForms(a string) string {
 func (b *builder) sawRun(t time.Time) {
 	if !t.IsZero() && (b.firstRun.IsZero() || t.Before(b.firstRun)) {
 		b.firstRun = t
+	}
+}
+
+// unregistered adds a run record's unregistered secret-looking values to report.json's list: each distinct entry once,
+// counting the runs that list it (a run once per entry).
+func (b *builder) unregistered(r *saxrec.Record) {
+	var seen []saxrec.UnrecognizedSecret
+	for _, u := range r.UnrecognizedSecrets {
+		if slices.Contains(seen, u) {
+			continue
+		}
+		seen = append(seen, u)
+		i := slices.IndexFunc(b.rep.UnregisteredSecrets, func(e Unregistered) bool {
+			return e.Where == u.Where && e.Name == u.Name && e.Host == u.Host && e.Length == u.Length && e.Classes == u.Classes
+		})
+		if i < 0 {
+			b.rep.UnregisteredSecrets = append(b.rep.UnregisteredSecrets, Unregistered{Where: u.Where, Name: u.Name, Host: u.Host,
+				Length: u.Length, Classes: u.Classes, Message: u.Warning()})
+			i = len(b.rep.UnregisteredSecrets) - 1
+		}
+		b.rep.UnregisteredSecrets[i].Runs++
 	}
 }

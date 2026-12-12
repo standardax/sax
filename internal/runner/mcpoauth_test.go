@@ -129,7 +129,7 @@ func TestMCPOAuthHostRefusals(t *testing.T) {
 	if _, err := r.client("m"); err == nil || !strings.Contains(err.Error(), "only the proxy holds") {
 		t.Errorf("client: %v", err)
 	}
-	if err := (setupHandle{r}).Issue("m", map[string]string{"token": "fo_at_ISSUED0123456789abcdef"}); err == nil {
+	if err := (setupHandle{r: r}).Issue("m", map[string]string{"token": "fo_at_ISSUED0123456789abcdef"}); err == nil {
 		t.Error("Issue replaced the token")
 	}
 }

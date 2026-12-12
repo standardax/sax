@@ -728,3 +728,30 @@ func TestSessionPrintTimeoutEvidence(t *testing.T) {
 		t.Fatalf("total below the steps: err %v unpriced %q", err, res.Unpriced)
 	}
 }
+
+// A failed turn (a provider's 429) is priced from its result's total only when the total covers
+// every step the turn reported: a total below them leaves its spend unknown, never a partial or $0
+// one, so a run it ended doesn't read as one whose spend is all counted.
+func TestFailedTurnTotalCoversSteps(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	lines := bytes.Split(bytes.TrimSpace(fixture(t, "print_timeout.jsonl")), []byte("\n"))
+	last := bytes.Replace(lines[len(lines)-1], []byte(`"finished_reason":"print_timeout"`),
+		[]byte(`"error":"Error 429, Message: Resource has been exhausted (e.g. check quota)., Status: RESOURCE_EXHAUSTED","finished_reason":"error"`), 1)
+	for _, tc := range []struct {
+		name      string
+		last      []byte
+		wantKnown bool
+	}{
+		{"total covers the steps", last, true},
+		{"total below the steps", bytes.Replace(last, []byte(`"input_tokens":9000`), []byte(`"input_tokens":10`), 1), false},
+	} {
+		turn := append(bytes.Join(append(lines[:len(lines)-1:len(lines)-1], tc.last), []byte("\n")), '\n')
+		s := New(&fakeSandbox{t: t, turns: [][]byte{turn}, exits: []int{1}}, "gemini-4-neon-medium")
+		s.prices = map[string]price.Price{"gemini-4-neon-medium": neon["gemini-4-neon-low"]}
+		res, err := s.Turn(ctx, "start", "go")
+		if err == nil || (res.Unpriced == "") != tc.wantKnown {
+			t.Errorf("%s: err %v, unpriced %q", tc.name, err, res.Unpriced)
+		}
+	}
+}

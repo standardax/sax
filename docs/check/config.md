@@ -32,10 +32,11 @@ runnable example with every section: [`examples/check/vendor.json`](../../exampl
   `slot` or `unrecognized`, the kinds of sax's own markers.
 - `env`: the variable the agent reads the key from.
 - `example`: a made-up key of the real shape. The placeholder keeps its type prefix (and a leading scheme word and
-  space, `JWT `) and length, so an SDK that checks a key's format accepts it. `key_prefix` alone (`"sk_test_"`) is enough for the prefix. With neither,
+  space, `JWT `) and length, so an SDK that checks a key's format accepts it. `key_prefix` alone (`"sk_test_"`) is enough for the prefix, and is kept as written whatever its case (`"EZTK"`); a keyed
+  run's placeholder keeps the real key's length unless `example` is given. With neither,
   env-precheck warns: an SDK may complain about the placeholder rather than call your API.
 - `secret`: a reference to the real key (a variable name, `op://…`, `gcpsm://…`), read only with `-keyed`. sax-check links the 1Password and Google Cloud integrations, so both reference kinds work as they are.
-- `live`: calls with the real key spend money or touch real data. `-keyed` then needs `-allow-live`.
+- `live`: calls with the real key spend money or touch real data. `-keyed` then needs `-allow-live`, the person's own permission to use a live key: a coding agent never adds it on its own initiative.
 - `placement`: where the proxy swaps the key's placeholder, and nowhere else ([placement](../author/credentials.md#placement-where-each-part-goes)):
   `["header:Authorization"]`, `["header:x-api-key"]`, `["basic:user"]`, `["query:api_key"]`, `["body:api_key"]`. Without it,
   what `api.auth` names (`bearer` or another scheme, such as `token`: `header:Authorization`; `basic`: either Basic component; `header:<name>`;
@@ -56,7 +57,11 @@ Scoped entries:
   {"name": "hook-secret", "pattern": "whsec_[A-Za-z0-9]{24}", "host": "hooks.example.test"},
   {"name": "hook-path", "pattern": "[A-Za-z0-9]{24}", "in": ["path"], "host": "hooks.example.test"}
 ],
-"not_secrets": [{"in": ["header:X-Trace-Token"]}, {"in": ["field:upload_token"], "host": "uploads.example.test"}]
+"not_secrets": [
+  {"in": ["header:X-Trace-Token"]},
+  {"in": ["field:upload_token"], "host": "uploads.example.test"},
+  {"in": ["field:card_token"], "host": "api.example.test", "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"}
+]
 ```
 
 Everything a run keeps is redacted of real values and of secrets of a known shape: sax's built-in formats (prefixed
@@ -66,10 +71,24 @@ register here, each as `[redacted format/<name>]`. A secret slot's value is reda
 secret (`Authorization`, `X-Api-Key`, `client_secret`, `access_token`, `password`; not `max_tokens`, `page_token` or
 `public_key`), and the place your key goes (`credential.placement`, `api.auth`) whatever its name. Slots exist only in
 those structured places: commands, transcripts and files are redacted of real values and known shapes only, so
-register the shape of any key an agent may type there. Agents always get the values as they are. A value that looks
-random in a slot of your API's response and matches no known format makes the run incomplete (or leaves it failed
-when a check fails), names the slot, and
-keeps the run off `-store` and away from the AI judge: register its shape in `secret_formats` and run again.
+register the shape of any key an agent may type there. Agents always get the values as they are.
+
+**Unregistered secret-looking values.** A value that looks random in a secret slot of your API's response and matches
+no known format and no `not_secrets` entry is a warning, not a failure. sax redacts it at that slot only; anywhere else
+it appears (the agent's transcript and commands, files it wrote, binary ones included, a later request) it is stored
+as it is in the run folder, uploaded with `-store`, sent to the AI judge and may be quoted in the report's evidence. The run is judged and counted as any other. `sax run` prints,
+and `report.json` lists under `unregistered_secrets` (with how many runs saw it), one warning per value, never the
+value itself:
+
+```
+field `token` on api.example.test held an unregistered secret-looking value (193 characters: letters, digits): register it in `secret_formats` to have it redacted, or mark it in `not_secrets` if it isn't a secret
+```
+
+Register its shape in `secret_formats` and sax redacts it everywhere (a format scoped with `in` or `host` clears the
+warning but redacts only within its scope, so prefer an unscoped format when the shape has a fixed prefix); if it isn't a secret, add a `not_secrets` entry
+(its slot, or a pattern) and sax leaves it alone. Either clears the warning. A config suite's `validate` reads its
+recorded samples' responses the same way and prints the same warning before any run. `samples import` refuses a
+record that lists one: register or mark it, then record again.
 
 - `secret_formats`: your secrets' shapes the built-ins don't know. `name` is lower-case letters, digits, `_` and
   `-`. `pattern` holds only letters, digits and `_-+=~`, starts with a fixed prefix of 3 or more characters, and
@@ -83,7 +102,10 @@ keeps the run off `-store` and away from the AI judge: register its shape in `se
     with `in: ["path"]`, to that host's URL path segments, one at a time (a webhook URL's secret segment), keeping
     the scheme, host and the rest of the path.
 - `not_secrets`: a `pattern` of values a built-in format or a slot would take for a secret but aren't (a public key
-  of a known shape), or slots (`in`, optionally on one `host`) whose values aren't secrets (a trace token). They
+  of a known shape), or slots (`in`, optionally on one `host`) whose values aren't secrets (a trace token), or both:
+  slots whose values aren't secrets when the pattern matches them whole (object IDs that are UUIDs in a field named
+  `card_token`); any other value there is still read as a possible secret, and a built-in format's match there is
+  still redacted. They
   never spare a real value or one of your `secret_formats`, and can't name `Authorization` or where your key goes.
 - Built-in formats whose prefix is a company's or product's name aren't in sax: register yours here. An optional
   rules pack of such formats could come later, outside this repository.
@@ -142,7 +164,8 @@ shape the agent creates or reads aren't recognized wherever they turn up.
   when a guard would refuse sax's own `tools/list`: one blocking the `mcp` URL whole (`*` or `POST`), or `mcp_methods`
   listing `initialize`, `notifications/initialized` or `tools/list`.
 - `limits.usd` caps each run (default 1.5), and the estimate never counts a run above it; `limits.turns` (default 2) and
-  `limits.timeout_minutes` (default 12) cap each run's turns and time. When the agent's first reply ends by asking,
+  `limits.timeout_minutes` (default 12) cap each run's turns and time. `limits.parallel` lowers `-parallel` (never raises
+  it) for an API that rate-limits one key tightly. When the agent's first reply ends by asking,
   sax-check sends a go-ahead turn; with `limits.turns: 1` it doesn't, and the run is judged on its one turn.
 
 ### Expected API statuses

@@ -32,6 +32,9 @@ type Traits struct {
 	// home (CODEX_HOME): the runner owns them, so World.Env can't make it miss the MCP
 	// configuration the runner writes there.
 	StateVars []string
+	// TaskRunScale is how many times a typical task run's tokens (measure.TaskRunHarnessUSD) its own
+	// runs use, where measured runs need more: 0 is 1.
+	TaskRunScale float64
 	// PlainSearchedUnrecorded: its plain-mode pick runs recorded before pick studies recorded the
 	// web search searched (Codex's search wasn't yet turned off).
 	PlainSearchedUnrecorded bool

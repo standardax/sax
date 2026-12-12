@@ -275,7 +275,7 @@ fail.Status+OK: a request with status equal to 500, returning 2xx, happened
 fail.OK+Status: a request returning 2xx, with status equal to 500, happened
 fail.Status+ClientError: a request with status equal to 204, returning 4xx, happened
 fail.WithHeader list: a request with header X-Tags an array with an element equal to "a" happened
-fail.Program+Line: a run of "npm" with the command line containing "yarn" happened
+fail.Program+Line: a run of "npm" with the command line starting with "yarn " happened
 fail.Program+Program: a run of "yarn" happened
 fail.Earliest MoreThan: the first request happened more than once
 fail.Latest MoreThan: the last command happened more than once

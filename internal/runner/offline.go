@@ -22,7 +22,6 @@ import (
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/secrets"
-	"github.com/standardax/sax/internal/standin"
 )
 
 // saxBin is where sax-grade (and, in reference runs, sax-ref) is, first on PATH for grading
@@ -593,7 +592,7 @@ func agentVars(c CredentialSpec, real, ph map[string]string, fresh bool) (map[st
 			v = real[part]
 		case fresh && v != "":
 			// Shaped by the same example, so it keeps the same prefix, and never the recorded one.
-			v = standin.For(c.PlaceholderLike[part], v)
+			v = placeholderFor(c, part, v)
 		}
 		vals[part] = v
 		return v

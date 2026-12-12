@@ -58,6 +58,8 @@ type (
 	PassCount = runfiles.PassCount
 	// HarnessInfo is one harness's (and mode's) task runs (Report.Harnesses).
 	HarnessInfo = runfiles.HarnessInfo
+	// UnregisteredSecret is one unregistered secret-looking value the runs' records list (Report.UnregisteredSecrets).
+	UnregisteredSecret = runfiles.UnregisteredSecret
 )
 
 // The files a run folder's discovery reads, besides the run markers (RecordFile and
@@ -173,7 +175,7 @@ const BuildDir = ".build"
 // holds (the proxy's config and passed tokens, the live workspace and home, the MCP servers' and the
 // person's folders, partial copies, the run's lock and run folder file, git object stores, which
 // redaction can't read). False doesn't make a file safe to store: a run also withholds the files
-// its redaction couldn't read, and a run with an unrecognized secret is withheld whole.
+// its redaction couldn't read.
 func Skipped(rel string) bool { return runfiles.Skipped(rel) }
 
 // RunSpend is what one agent run spent, counted once as sax's spend cap counts it: a pick run by

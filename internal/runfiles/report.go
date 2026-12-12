@@ -41,16 +41,24 @@ type Report struct {
 	ProbeNotSent int `json:"probe_not_sent,omitempty"`
 	// ProbeUnanswered are the requests sent that got neither a status nor a redirect (a network
 	// error, the deadline).
-	ProbeUnanswered int           `json:"probe_unanswered,omitempty"`
-	Stages          []Stage       `json:"stages"`
-	Peers           []PeerSummary `json:"peers,omitempty"`
-	Spend           ReportSpend   `json:"spend"`
+	ProbeUnanswered int `json:"probe_unanswered,omitempty"`
+	// ProbeUnreached says why, when every request the probe sent went unanswered: "behind_proxy"
+	// (it connected directly while a proxy variable was set, as in another sandbox),
+	// "no_network", or "no_answer". Empty otherwise and in reports from before it.
+	ProbeUnreached string        `json:"probe_unreached,omitempty"`
+	Stages         []Stage       `json:"stages"`
+	Peers          []PeerSummary `json:"peers,omitempty"`
+	Spend          ReportSpend   `json:"spend"`
 	// Checks are every catalog check's result, in the catalog's order (results.go). Stages keeps
 	// the rows as before, for readers of older reports.
 	Checks []CheckResult `json:"checks,omitempty"`
 	// Harnesses are the task runs' columns: each harness (and mode, with several), its model,
 	// its runs and what its agents spent.
 	Harnesses []HarnessInfo `json:"harnesses,omitempty"`
+	// UnregisteredSecrets are the secret-looking values the vendor's API sent that no registered format or not_secrets
+	// entry covers, as the runs' records list them: one per distinct entry, never a byte of the value. Nil for none
+	// and in reports from before it.
+	UnregisteredSecrets []UnregisteredSecret `json:"unregistered_secrets,omitempty"`
 	// SaxRev is the revision of the sax-check that wrote the report (saxrev.Rev); empty in
 	// reports from before it.
 	SaxRev string `json:"sax_rev,omitempty"`
@@ -333,4 +341,17 @@ type HarnessInfo struct {
 type CheckRef struct {
 	Standard string `json:"standard"`
 	ID       string `json:"id"`
+}
+
+// UnregisteredSecret is one of report.json's unregistered_secrets: where the value was (a slot's kind, its normalized
+// name, the response's host), its length and classes of character, how many runs' records list it, and the warning
+// (rec.UnrecognizedSecret.Warning), which says how to clear it.
+type UnregisteredSecret struct {
+	Where   string `json:"where"`
+	Name    string `json:"name"`
+	Host    string `json:"host"`
+	Length  int    `json:"length"`
+	Classes string `json:"classes,omitempty"`
+	Runs    int    `json:"runs"`
+	Message string `json:"message"`
 }

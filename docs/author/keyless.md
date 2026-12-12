@@ -69,8 +69,13 @@ and how many the cap refused. The verdict's notes say the same: `keyless: acme g
 swapped; 7 request(s) sent to their scope, unauthenticated, 2 of them refused past the cap of 5`. Keep keyed and
 keyless runs in separate run folders: `report` reads a folder as one set of runs.
 
-The host still reads the credential's real value, so `Reset`'s, `Grade`'s and `Cleanup`'s clients on the host
-(`s.Client`, `g.Client`) work as in a keyed run: they never pass through the proxy. `Grade`'s commands (`g.Run`) run
+A keyless run needs no credential's secret. When its variable is set, the host still reads the real value, so
+`Reset`'s, `Grade`'s and `Cleanup`'s clients on the host (`s.Client`, `g.Client`) work as in a keyed run: they never
+pass through the proxy. When it isn't set, the run goes ahead: the agent's placeholder takes the part's
+`PlaceholderLike` shape, else its `RequirePrefix` and random characters, else random hex, and a host client for that
+credential is refused (it would have no value to send) until `Reset` issues one, so a config suite's setup steps on
+that credential fail. The verdict's notes name each unset variable. A keyed run still refuses an unset secret before
+anything starts. `Grade`'s commands (`g.Run`) run
 in the sandbox, behind the proxy, so they're unauthenticated too, and count toward the cap. A `Live` credential still
 needs `-allow-live`.
 

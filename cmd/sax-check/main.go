@@ -11,8 +11,12 @@
 // after it still run); 3 refused because the estimate is over -max-usd (pass -yes or raise it), or
 // a step refused or stopped short for cost (what was left of -max-usd ran out); 1 anything else:
 // env-precheck failed, a step failed or was interrupted (no later step runs then: what it spent may
-// not all be saved), every run of a step ended incomplete, the probe couldn't reach the network, or
-// its deadline left a hard check Not tested.
+// not all be saved), a step's runs ended incomplete with only their verdict undecided, for a
+// package registry that didn't answer their pre-flight, or for a model provider that refused a
+// turn for a rate limit or quota (each saved, its spend known: the steps after it still run, unless
+// registryDownMin runs in a row failed the pre-flight), every run of a step
+// ended incomplete, the probe couldn't reach the network, or its deadline left a hard check Not
+// tested.
 // When several apply, 1 wins over 2, and 2 over 3.
 package main
 
@@ -41,8 +45,11 @@ import (
 	"github.com/standardax/sax/checkconfig"
 
 	// vendor.json's Secret is a variable name, op:// or gcpsm:// (config.go): sax-check links
-	// the integrations those references need.
+	// the integrations those references need, and the jev judge and Mailtrap inbox, which a suite
+	// sax-check runs may name and its user can't link without Go.
 	_ "github.com/standardax/sax/integrations/gcp"
+	_ "github.com/standardax/sax/integrations/jev"
+	_ "github.com/standardax/sax/integrations/mailtrap"
 	_ "github.com/standardax/sax/integrations/onepassword"
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/cli"
@@ -51,6 +58,7 @@ import (
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/probe"
+	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/sandbox"
@@ -259,7 +267,7 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 		fmt.Fprintln(stderr, "-max-usd must be 0 (nothing paid runs) or a positive number of US dollars")
 		return o, 2, false
 	}
-	return o, 0, true
+	return withPreviousMode(o), 0, true
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -510,10 +518,42 @@ func rejudge(ctx context.Context, c *Config, o options, stderr io.Writer) error 
 	return nil
 }
 
-// childEnv is a child sax's environment: this one's, and the keyless stand-in key, which a
-// keyless case's credential names (a judge reads it to redact, as a run does).
+// childEnv is a child sax's environment: this one's, the keyless stand-in key, which a keyless
+// case's credential names (a judge reads it to redact, as a run does), and the exit code a step
+// whose only unmade runs were undecided gives (stepExit), so it doesn't stop the steps after it.
 func childEnv(c *Config) []string {
-	return append(os.Environ(), standInEnv+"="+c.StandIn())
+	return append(os.Environ(), standInEnv+"="+c.StandIn(), cli.UndecidedExitEnv+"="+strconv.Itoa(cli.ExitUndecided))
+}
+
+// previousMode is the mode the run folder's report.json was written in (static, keyless or
+// keyed), "" without a report.json this sax reads: then the flags decide, as they always have
+// (readPrevious refuses one a newer sax wrote).
+func previousMode(dir string) string {
+	raw, err := os.ReadFile(filepath.Join(dir, "report.json"))
+	if err != nil {
+		return ""
+	}
+	prev, err := results.DecodeReport(raw)
+	if err != nil {
+		return ""
+	}
+	return prev.Mode
+}
+
+// withPreviousMode is -report's options in the mode the folder's report was written in
+// (previousMode): a -static-only folder's asked no agent to run, and a -keyed one's runs held the
+// key. -static-only and -keyed, given, choose.
+func withPreviousMode(o options) options {
+	if !o.reportOnly || o.staticOnly || o.keyed {
+		return o
+	}
+	switch previousMode(o.runDir) {
+	case "static":
+		o.staticOnly = true
+	case modeKeyed:
+		o.keyed = true
+	}
+	return o
 }
 
 // readPrevious reads a run folder's probe.json, and from its report.json what -report can't
@@ -617,13 +657,10 @@ func probePeers(ctx context.Context, pc *probe.Client, c *Config, barred bool, t
 	return out, reports, warns
 }
 
-// agentRuns runs the gate, the estimate, then each mode's runs and the pick study, as child
-// processes through sax.Main.
-func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builder, stderr io.Writer) int {
-	harnesses := splitHarnesses(o.harness)
+// runGate builds the module the runs build their proxy from, then runs env-precheck, which builds
+// the proxy itself; it returns the gate and the module's folder.
+func runGate(ctx context.Context, c *Config, o options, mode string, harnesses []string, pick bool) ([]Gate, string) {
 	cfgDir := filepath.Dir(o.config)
-	modes, pick := planSteps(c, o, mode)
-	// The module the runs build their proxy from, then the gate builds the proxy itself.
 	bctx, bcancel := context.WithTimeout(ctx, proxyTimeout)
 	buildDir, buildErr := buildModule(bctx, o.runDir, o.saxDir, cfgDir)
 	bcancel()
@@ -633,9 +670,20 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		}
 		return gateProxy(ctx, buildDir)
 	}
-	gate := envPrecheck(ctx, c, gateOptions{harnesses: harnesses, mode: mode, suiteDir: cfgDir, pick: pick,
+	return envPrecheck(ctx, c, gateOptions{harnesses: harnesses, mode: mode, suiteDir: cfgDir, pick: pick,
 		docker: gateDocker, getenv: os.Getenv, accountless: o.accountless, keys: o.harnessKeys, classifierKey: o.classifierKeyEnv, explicit: o.harnessSet,
-		models: o.models, classifierProvider: o.classifierProvider, classifierModel: o.classifierModel, proxy: proxy})
+		models: o.models, classifierProvider: o.classifierProvider, classifierModel: o.classifierModel, proxy: proxy}), buildDir
+}
+
+// agentRuns runs the gate, the estimate, then each mode's runs and the pick study, as child
+// processes through sax.Main.
+func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builder, stderr io.Writer) int {
+	if c.Limits != nil && c.Limits.Parallel > 0 {
+		o.parallel = min(max(o.parallel, 1), c.Limits.Parallel) // limits.parallel lowers -parallel, never raises it
+	}
+	harnesses := splitHarnesses(o.harness)
+	modes, pick := planSteps(c, o, mode)
+	gate, buildDir := runGate(ctx, c, o, mode, harnesses, pick)
 	b.rep.Gate = gate
 	if ctx.Err() != nil {
 		// Interrupted during the gate (a canceled docker call fails it): not the environment's fault.
@@ -685,6 +733,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 	seen.add(prior, priorStarted)
 	spent := 0.0
 	stopped := false // a step failed in a way that makes what's spent unknown, or ctx ended
+	var reg registryStreak
 	warn := func(msg string) {
 		fmt.Fprintln(stderr, "sax-check: "+msg)
 		b.rep.Warnings = append(b.rep.Warnings, msg)
@@ -726,16 +775,21 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		} else {
 			spent = s - before
 		}
+		// down: registryDownMin runs in a row failed the registry pre-flight (said once, below).
+		down := ctx.Err() == nil && m != modePick && reg.add(rs, seen.committed) && !stopped && exitedUndecided(err)
+		allInc := false // every run of the step ended incomplete: said once, by allIncomplete
 		if ctx.Err() == nil {
 			// Runs that all ended incomplete are a failure, not a result (a proxy that didn't build).
 			for _, msg := range allIncomplete(rs, seen.committed, label, m == modePick) {
-				warn(msg)
-				b.failed = true
+				if !down {
+					warn(msg)
+				}
+				b.failed, allInc = true, true
 			}
 		}
 		madeRuns := seen.add(rs, started) // the step left a run folder this invocation hadn't seen
 		if ctx.Err() == nil {
-			out := stepExit(err, label, left)
+			out := stepExit(err, label, left, stopped || allInc)
 			if out.badConfig && (madeRuns || lerr != nil) {
 				// A refusal starts no run. Exit 2 after a run started (its proxy's CA or its
 				// record.json appeared) is Go's own exit for a crash (a panic off the main
@@ -747,11 +801,15 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 				warn(out.msg)
 			}
 			b.refused, b.badConfig, b.failed = b.refused || out.refused, b.badConfig || out.badConfig, b.failed || out.failed
+			if down && !out.stop {
+				warn(reg.stopMsg(label))
+				b.failed, out.stop = true, true
+			}
 			stopped = stopped || out.stop
 		}
 	}
 	for _, m := range modes {
-		for _, h := range harnesses {
+		for _, h := range cheapestFirst(c, o, m, harnesses, prior) {
 			child(m, m+" "+h, runStepArgs(o, m, h)...)
 		}
 	}
@@ -784,6 +842,54 @@ func (s runsSeen) add(rs []results.Run, started []string) (made bool) {
 	return made
 }
 
+// registryDownMin is how many runs in a row, across steps, must have failed the registry
+// pre-flight (rec.IncompleteRegistry) for sax-check to stop the steps after them. A step with any
+// run past its pre-flight starts the count again. Fewer, and the later steps run: a registry that
+// didn't answer a run or two is that run's environment, and a run that fails its pre-flight never
+// starts its agent, so it spends no model money, only its time.
+const registryDownMin = 3
+
+// registryStreak counts runs in a row, across steps, that failed the registry pre-flight
+// (rec.IncompleteRegistry).
+type registryStreak struct{ n int }
+
+// add counts the runs a step left (those not in seen; a pick study's aside): a run past its
+// registry pre-flight (every check answered) starts the count again, and otherwise each registry
+// fault adds one. A run with no pre-flight (a world that checks none) counts neither way. It
+// reports whether the count reached registryDownMin.
+func (s *registryStreak) add(runs []results.Run, seen map[string]bool) bool {
+	past, faults := false, 0
+	for _, r := range runs {
+		switch {
+		case seen[r.Dir] || r.Classification != nil || r.Record == nil:
+		case r.Record.IncompleteKind == rec.IncompleteRegistry:
+			faults++
+		case len(r.Record.Preflight) > 0 && !slices.ContainsFunc(r.Record.Preflight, func(c rec.RegistryCheck) bool { return !c.OK }):
+			past = true
+		}
+	}
+	if past {
+		s.n = 0
+	} else {
+		s.n += faults
+	}
+	return s.n >= registryDownMin
+}
+
+// stopMsg is the warning of the stop once the count reached registryDownMin: no run since got past
+// the pre-flight, so the registries look unreachable from here for every run, and each later run
+// would only spend its time finding so.
+func (s *registryStreak) stopMsg(label string) string {
+	return fmt.Sprintf("the last %d runs, through %s, all failed the package registry pre-flight: the registries look unreachable for every run, so no later step ran", s.n, label)
+}
+
+// exitedUndecided reports whether a step exited cli.ExitUndecided: its only unmade runs were
+// undecided, registry faults or providers' limits, each saved with its spend known.
+func exitedUndecided(err error) bool {
+	var ee *exec.ExitError
+	return errors.As(err, &ee) && ee.ExitCode() == cli.ExitUndecided
+}
+
 // stepOutcome is how a step ended, for sax-check's exit and the steps after it.
 type stepOutcome struct {
 	msg       string // the warning, "" for none
@@ -793,12 +899,28 @@ type stepOutcome struct {
 	stop      bool   // no later step may run: what this one spent may not all be saved
 }
 
+// cheapestFirst are mode m's harnesses in the order their steps run: by their estimate for the
+// mode, cheapest first, ties in the order given. Every step may spend what's left of -max-usd, so
+// a harness whose runs cost many times the others' (agy's) runs after them and can't leave them
+// nothing.
+func cheapestFirst(c *Config, o options, m string, harnesses []string, prior []results.Run) []string {
+	est := map[string]float64{}
+	for _, h := range harnesses {
+		oh := o
+		oh.harness = h
+		est[h] = estimateOf(c, oh, []string{m}, false, prior).Total()
+	}
+	out := slices.Clone(harnesses)
+	slices.SortStableFunc(out, func(a, b string) int { return cmp.Compare(est[a], est[b]) })
+	return out
+}
+
 // stepExit reads a step's exit (its context not ended: the next step reports an interruption).
-// Exit 0 and 3 promise every run saved and its spend known, and exit 2 spent nothing, so the steps
-// after them run; after exit 1 (a run that couldn't be made or saved, among other failures) or an
+// Exit 0, 3 and 4 (cli.ExitUndecided: runs made, some undecided) promise every run saved and its
+// spend known, and exit 2 spent nothing, so the steps after them run; after exit 1 (a run that couldn't be made or saved, among other failures) or an
 // abnormal end, what the step spent may not all be on disk, so no later step runs: it could spend
 // past -max-usd.
-func stepExit(err error, label string, left float64) stepOutcome {
+func stepExit(err error, label string, left float64, said bool) stepOutcome {
 	var ee *exec.ExitError
 	switch {
 	case err == nil:
@@ -811,6 +933,15 @@ func stepExit(err error, label string, left float64) stepOutcome {
 		// Refused before running, or stopped short by the cap (sax said which above), every
 		// spend known.
 		return stepOutcome{msg: fmt.Sprintf("%s runs refused or stopped for cost at what was left of -max-usd ($%.2f) (see above); the report covers what ran", label, left), refused: true}
+	case errors.As(err, &ee) && ee.ExitCode() == cli.ExitUndecided:
+		// Every run made and saved, every spend known, but some ended incomplete with their
+		// verdict undecided (cli.UndecidedExitEnv): a failure to report, not a reason to stop. said:
+		// the step's outcome is already in a warning (its spend unreadable, which stops the steps
+		// after it, or every run incomplete), so no second one.
+		if said {
+			return stepOutcome{failed: true}
+		}
+		return stepOutcome{msg: fmt.Sprintf("%s: some runs ended incomplete, each saved with its spend known (no deciding check, a package registry that didn't answer the run's pre-flight, or a model provider's rate limit or quota: see above); the steps after it still run", label), failed: true}
 	case errors.As(err, &ee) && ee.ExitCode() == 1:
 		// Failed runs are results (exit 0): exit 1 is a run that couldn't be made or saved, a cap
 		// closed by a spend that isn't known, or a file that couldn't be written.
@@ -979,6 +1110,10 @@ func refuseBeforeProbe(c *Config, o options, stderr io.Writer) int {
 	if o.staticOnly || o.reportOnly {
 		return 0
 	}
+	if c.guardsLeft != nil {
+		fmt.Fprintln(stderr, c.guardsLeft)
+		return 2
+	}
 	if o.keyed && c.Credential != nil && c.Credential.Secret == "" {
 		fmt.Fprintln(stderr, "-keyed needs credential.secret (a variable name or secret reference)")
 		return 2
@@ -1065,7 +1200,7 @@ func shownName(h string) string {
 // has no field for one, and neither Options nor Target carries one).
 func staticProbe(ctx context.Context, c *Config, o options) (*probe.Report, *probe.Client) {
 	// One client for the vendor and its peers: one request cap (300) over the whole probe.
-	pc := probe.New(probeOptions)
+	pc := probe.New(sandboxProbeOptions(probeOptions, os.Getenv, os.ReadFile))
 	// The probe's own deadline: what's pending then is canceled and Not tested, and the report
 	// is still written. ctx itself (Ctrl-C) is left as it is, so a deadline isn't an interruption.
 	pctx, cancel := context.WithTimeout(ctx, probeTimeout(o.probeTimeout))
@@ -1086,6 +1221,19 @@ func probeTimeout(d time.Duration) time.Duration {
 
 // probeOptions are the static probe's: the envelope's defaults (tests shorten its pacing).
 var probeOptions = probe.Options{}
+
+// sandboxProbeOptions is o for this environment: inside sax's own sandbox the probe goes through
+// its proxy (probe.DetectSandboxProxy); elsewhere it connects directly, noting a proxy variable
+// set (probe.ProxyVar) for the report. Options a test set (a proxy, loopback) are kept as they are.
+func sandboxProbeOptions(o probe.Options, getenv func(string) string, readFile func(string) ([]byte, error)) probe.Options {
+	if o.Proxy != nil || o.AllowLoopback {
+		return o
+	}
+	if o.Proxy = probe.DetectSandboxProxy(getenv, readFile); o.Proxy == nil {
+		o.ProxyEnv = probe.ProxyVar(getenv)
+	}
+	return o
+}
 
 // childExe is the program each step runs: this sax-check, as a child under sax.Main (tests
 // replace it).

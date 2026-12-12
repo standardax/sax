@@ -107,6 +107,7 @@ func newEnv(t *testing.T, cfg Config, hosts map[string]http.HandlerFunc) *testEn
 		ForceAttemptHTTP2:  true,
 		DisableCompression: true,
 	}
+	p.strictTransport = p.Transport // the egress-policy header's requests reach the stand-ins too
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

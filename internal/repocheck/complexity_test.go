@@ -52,6 +52,11 @@ var longFuncs = map[string]struct {
 	"internal/runner/blindprobe.go:BlindProbe":         {147, "a test's probe of the agent's view: one check after another (the harness key's in checkHarnessKey)"},
 	"backends/modal/instance.go:Backend.Start":         {185, "Modal's start: deferred with the Modal package split"},
 	"internal/harness/codex/rollout.go:webCall.events": {162, "one case per kind of Codex web call"},
+	"saxconfig/checks.go:loader.assertionKind":         {230, "one case per assertion kind of the config's JSON, each the sax call it builds"},
+	"saxconfig/selectors.go:loader.filter":             {260, "one case per selector filter of the config's JSON, each the sax filter it builds"},
+	"saxconfig/values.go:loader.matcher":               {200, "one case per matcher of the config's JSON, each the sax matcher it builds"},
+	"saxconfig/values.go:loader.value":                 {170, "one case per value of the config's JSON, each the sax value it reads"},
+	"saxconfig/steps.go:stepRunner.request":            {180, "a step's request read and refused key by key: method, URL, headers, body, expect, retry, poll"},
 }
 
 func TestFunctionLengths(t *testing.T) {

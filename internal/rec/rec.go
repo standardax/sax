@@ -110,9 +110,15 @@ type Record struct {
 
 	HelpLevel  int    `json:"help_level"`           // how many hint turns the agent was given
 	Incomplete string `json:"incomplete,omitempty"` // why sax couldn't observe the run, if it couldn't
+	// IncompleteKind classes Incomplete when the run's fault is its own environment's alone, so the
+	// runs after it can go on: "registry" (IncompleteRegistry: a package registry didn't answer the
+	// run's pre-flight, and nothing else failed), "provider" (IncompleteProvider: the model
+	// provider refused a turn for a rate limit or quota, and nothing else failed), or "" for every
+	// other reason (which stops sax-check's later steps).
+	IncompleteKind string `json:"incomplete_kind,omitempty"`
 	// UnrecognizedSecrets are the values in a secret slot of a response from the vendor's API that looked random and
-	// matched no known secret format: each redacted where it stood, described here without a byte of it. A run with
-	// any isn't judged by the AI judge, isn't uploaded, and doesn't pass (UnrecognizedMessage).
+	// matched no known secret format: each redacted where it stood, described here without a byte of it. They are
+	// warnings (UnrecognizedSecret.Warning), never a failure: the run is judged, counted and uploaded as any other.
 	UnrecognizedSecrets []UnrecognizedSecret `json:"unrecognized_secrets,omitempty"`
 	// Failures are what sax saw fail the run whatever its Check finds (a local MCP server that
 	// never started): each is judged a failed, deciding assertion. Since schema version 4.
@@ -217,6 +223,17 @@ type ToolsList struct {
 	Partial      string   `json:"partial,omitempty"`             // why the list isn't whole ("" when every page was read)
 	RelistFailed string   `json:"relist_failed,omitempty"`       // why the first page couldn't be listed again
 }
+
+// IncompleteRegistry is IncompleteKind for a run whose only fault is a package registry that
+// didn't answer its pre-flight, through a proxy whose record shows the request sent on: the agent
+// never started, and nothing else went wrong in the run.
+const IncompleteRegistry = "registry"
+
+// IncompleteProvider is IncompleteKind for a run whose only fault is a turn its harness failed
+// because the model provider refused it for a rate limit, a quota or its own capacity (a 429,
+// RESOURCE_EXHAUSTED, overloaded): nothing else went wrong in the run, and its spend so far is
+// counted. Another harness's runs use another provider's.
+const IncompleteProvider = "provider"
 
 // RegistryCheck is one package registry the runner fetched through the proxy, as the agent would,
 // before the first turn.
@@ -353,6 +370,10 @@ type Request struct {
 	// Lookup is why the proxy couldn't look the request's host up: LookupNoSuchHost or LookupFailed,
 	// "" when it didn't try or the lookup worked. The agent is answered the same either way.
 	Lookup string `json:"lookup,omitempty"`
+	// LookupDetail says, for a failed lookup, in sax's words, its class ("timeout", "no such host",
+	// "temporary", "refused", "canceled" or "failed"), its tries and how long they took
+	// ("timeout, 3 tries, 9.0s"): never the resolver's text.
+	LookupDetail string `json:"lookup_detail,omitempty"`
 
 	// Replay is how sax fix served it: "hit" (from the cassette), "miss" (fetched live and added
 	// to the cassette, or a 504 with -strict-replay), "overlay" (a candidate page) or "shimmed"

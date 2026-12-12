@@ -751,3 +751,63 @@ func TestEveryDefaultModelPriced(t *testing.T) {
 		}
 	}
 }
+
+// When the probe, connecting directly, reached nothing and a proxy variable was set, the report
+// says the environment's proxy is why, in place of "no host answered" or "couldn't reach the
+// network", with its reason code in report.json (probe_unreached); the exit code is the case's
+// own. Without a proxy variable, through the sandbox's proxy, or when a vendor host answered below
+// HTTP (its TLS failed), the old wording stands.
+func TestProbeBehindProxyMessage(t *testing.T) {
+	c := crawlkit(t)
+	dns := probe.Exchange{N: 1, URL: "https://docs.crawlkit.example/robots.txt", Error: "dial tcp: lookup docs.crawlkit.example: no such host"}
+	private := probe.Exchange{N: 1, URL: "https://docs.crawlkit.example/robots.txt", Error: `Get "https://docs.crawlkit.example/robots.txt": docs.crawlkit.example resolves to 172.18.0.2, not a public address`}
+	tlsFail := probe.Exchange{N: 2, URL: "https://www.crawlkit.example/", Error: "x509: certificate has expired or is not yet valid"}
+	const msg = "This environment sends web traffic through a proxy (HTTPS_PROXY is set), so sax's free check, which connects directly, couldn't reach the site. Run the free check outside the sandbox or proxy."
+	for _, tc := range []struct {
+		name     string
+		rep      probe.Report
+		code     string
+		proxyMsg bool
+		failed   bool
+	}{
+		{"private address behind a proxy", probe.Report{Exchanges: []probe.Exchange{private}, ProxyEnv: "HTTPS_PROXY"}, "behind_proxy", true, false},
+		{"no network behind a proxy", probe.Report{Exchanges: []probe.Exchange{dns}, ProxyEnv: "HTTPS_PROXY"}, "behind_proxy", true, true},
+		{"no proxy, no answer", probe.Report{Exchanges: []probe.Exchange{private}}, "no_answer", false, false},
+		{"no proxy, no network", probe.Report{Exchanges: []probe.Exchange{dns}}, "no_network", false, true},
+		{"through the sandbox's proxy", probe.Report{Exchanges: []probe.Exchange{private}, SandboxProxy: true}, "no_answer", false, false},
+		{"a vendor's TLS failure", probe.Report{Exchanges: []probe.Exchange{private, tlsFail}, ProxyEnv: "HTTPS_PROXY"}, "no_answer", false, false},
+		{"answered", probe.Report{Exchanges: []probe.Exchange{{N: 1, URL: "https://www.crawlkit.example/", Status: 200}}, ProxyEnv: "HTTPS_PROXY"}, "", false, false},
+	} {
+		b := newBuilder(c, "static")
+		b.addProbe(&tc.rep, "probe.json")
+		ws := strings.Join(b.rep.Warnings, "\n")
+		if strings.Contains(ws, msg) != tc.proxyMsg || b.rep.ProbeUnreached != tc.code || b.failed != tc.failed {
+			t.Errorf("%s: warnings %q, probe_unreached %q, failed %v", tc.name, b.rep.Warnings, b.rep.ProbeUnreached, b.failed)
+		}
+		if tc.proxyMsg && strings.Contains(ws, "no host answered") {
+			t.Errorf("%s: both messages: %q", tc.name, b.rep.Warnings)
+		}
+		raw, err := json.Marshal(b.rep)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tc.code != "" && !strings.Contains(string(raw), `"probe_unreached":"`+tc.code+`"`) {
+			t.Errorf("%s: report.json lacks its reason code: %s", tc.name, raw)
+		}
+	}
+}
+
+// sax-check never trusts a proxy variable alone: with HTTPS_PROXY set and no sandbox CA, the probe
+// still connects directly and notes the variable; options a test set are left alone.
+func TestSandboxProbeOptions(t *testing.T) {
+	env := map[string]string{"HTTPS_PROXY": "http://corp-proxy:8080"}
+	noFile := func(string) ([]byte, error) { return nil, os.ErrNotExist }
+	o := sandboxProbeOptions(probe.Options{}, func(k string) string { return env[k] }, noFile)
+	if o.Proxy != nil || o.ProxyEnv != "HTTPS_PROXY" {
+		t.Errorf("behind another proxy: proxy %v, proxy_env %q", o.Proxy, o.ProxyEnv)
+	}
+	o = sandboxProbeOptions(probe.Options{AllowLoopback: true}, func(k string) string { return env[k] }, noFile)
+	if o.Proxy != nil || o.ProxyEnv != "" {
+		t.Errorf("a test's options changed: %+v", o)
+	}
+}

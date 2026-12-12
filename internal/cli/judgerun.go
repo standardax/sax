@@ -236,6 +236,7 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 	if caseID, err = caseOfRun(s, caseID, runDir, r); err != nil {
 		return verdict.Run{}, nil, err
 	}
+	warnUnregistered(os.Stderr, runDir, r.UnrecognizedSecrets)
 	ci := s.Case(caseID)
 	if _, err := saxlock.Read(firstNonEmpty(o.SuiteDir, ".")); err != nil {
 		return verdict.Run{}, nil, err // its judge, sandbox and image would silently fall back to the defaults
@@ -258,8 +259,7 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 		suiteDir = "."
 	}
 	ref := suite.CaseRef{ID: caseID}
-	// A run whose record holds unrecognized secrets is never judged by the AI judge: it needs no key.
-	if _, deciding := s.Engine.Judged(ref, suiteDir); deciding && eng.NoKey && len(r.UnrecognizedSecrets) == 0 {
+	if _, deciding := s.Engine.Judged(ref, suiteDir); deciding && eng.NoKey {
 		return verdict.Run{}, nil, judgeKeyError(caseID, eng.AuthError())
 	}
 	image := o.Image
@@ -305,8 +305,7 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 		return runner.NotSaved(out), &r, fmt.Errorf("saving verdict.json: %w", err)
 	}
 	v = *vp
-	// A run with unrecognized secrets was never uploaded (Run), and its verdict isn't either.
-	if st != nil && st.Name() != "local" && len(r.UnrecognizedSecrets) == 0 {
+	if st != nil && st.Name() != "local" {
 		for _, f := range []string{"verdict.json", llm.JudgmentsFileName} {
 			b, err := os.ReadFile(filepath.Join(dir, f))
 			if errors.Is(err, fs.ErrNotExist) {

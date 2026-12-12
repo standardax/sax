@@ -1116,3 +1116,17 @@ func TestGradingTrustWarningsGlue(t *testing.T) {
 		}
 	}
 }
+
+// A RequirePrefix that would check nothing is a finding: a part without a secret, an empty prefix.
+func TestValidateRequirePrefix(t *testing.T) {
+	c := refCase(map[string]string{"key": "ACME_KEY"})
+	c.World.Credentials[0].RequirePrefix = map[string]string{"key": "sk_test_"}
+	if f := worldFindings(c); len(f) > 0 {
+		t.Errorf("a good prefix: %v", f)
+	}
+	c.World.Credentials[0].RequirePrefix = map[string]string{"api_key": "sk_test_", "key": ""}
+	f := strings.Join(worldFindings(c), "\n")
+	if !strings.Contains(f, "RequirePrefix names part api_key, which Secrets doesn't") || !strings.Contains(f, "RequirePrefix for part key is empty") {
+		t.Errorf("findings: %q", f)
+	}
+}

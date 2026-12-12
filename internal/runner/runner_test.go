@@ -391,7 +391,7 @@ func TestProxyConfig(t *testing.T) {
 func TestIssue(t *testing.T) {
 	r := &run{rec: &rec.Record{Placeholders: map[string]string{"db/url": "postgres://ph"}}}
 	r.store.creds = map[string]*credRun{"db": {c: CredentialSpec{Name: "db"}, real: map[string]string{"url": "postgres://real-0001"}, ph: map[string]string{"url": "postgres://ph"}}}
-	s := setupHandle{r}
+	s := setupHandle{r: r}
 	if err := s.Issue("nope", map[string]string{"x": "0123456789"}); err == nil || err.Error() != "credential nope isn't declared in the world" {
 		t.Fatalf("err %v", err)
 	}

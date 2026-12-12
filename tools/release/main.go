@@ -8,6 +8,7 @@
 //	go run ./tools/release modal vX.Y.Z  # backends/modal requires it: commit, then tag
 //	git push origin HEAD:main backends/modal/vX.Y.Z
 //	go run ./tools/release check vX.Y.Z  # what CI checks on a backends/modal tag
+//	go run ./tools/release binaries vX.Y.Z dist -reproduce  # sax-check for darwin and linux, built twice
 //
 // The root module's zip leaves out backends/modal (a nested module), so the two commits give the
 // same sax vX.Y.Z; check refuses a second commit that changed anything else.
@@ -44,8 +45,14 @@ var (
 )
 
 func main() {
+	if len(os.Args) >= 2 && os.Args[1] == "binaries" {
+		if err := binaries(os.Args[2:]); err != nil {
+			fail(err)
+		}
+		return
+	}
 	if len(os.Args) != 3 {
-		fail(errors.New("usage: go run ./tools/release root|modal|check vX.Y.Z"))
+		fail(errors.New("usage: go run ./tools/release root|modal|check vX.Y.Z, or binaries vX.Y.Z <outdir> [-reproduce]"))
 	}
 	v := os.Args[2]
 	if !versionRE.MatchString(v) {

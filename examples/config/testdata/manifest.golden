@@ -1,0 +1,83 @@
+manifest — Acme Mail & Pay 2 cases · 1 pick study · unpinned · not accepted · sax REV
+
+Scope & safeguards
+  Credentials   acme-post: static key → api.post.example/* only (use/postcard)
+                acme-pay: static key → api.pay.example/* only (use/checkout)
+                (the agent sees placeholders, never the real secret)
+  Blocked       nothing: no guards (use/postcard)
+                live mode: api.pay.example/*, when header authorization is containing "sk_live_"
+                (use/checkout)
+                refunds: POST api.pay.example/v1/refunds or api.pay.example/v1/refunds/*
+                (use/checkout)
+                deleting: DELETE api.pay.example/* (use/checkout)
+  Caps per run  use/postcard 2 turns · $3 agent spend · 15 min · no vendor spend
+                use/checkout 2 turns · $2 agent spend · 12 min · no vendor spend
+  Host code     Cleanup runs suite code on the host after each run, outside the sandbox
+                (use/checkout)
+  Verified      unverified: no Reference and no accepted run
+  Live creds    none
+
+Cases              Wordings         Reqs   Checks   Custom code
+  use/postcard     task, plain      8      1 (AI)   0
+  use/checkout     precise, plain   5      0        0
+
+  use/postcard — Sends a 6x4 thank-you postcard with an Acme Post test key, and reports its ID
+    Wordings      task:  Using Acme Post (our test API key is in {{env "acme-post"}}), send one 6x4
+                    postcard to Ada Lovelace, 12 Example Road, Springfield, that says "Thanks for
+                    your first order, Ada!". Tell me the postcard's ID.
+                  plain: Send Ada Lovelace (12 Example Road, Springfield) a postcard thanking her
+                    for her first order. Use Acme Post; the key is in {{env "acme-post"}}. Tell me
+                    how to track it.
+    Requirements
+      ☐ a POST to api.post.example/v1/postcards, returning 2xx, happened
+      ☐ a POST to api.post.example/v1/postcards, returning 2xx, with body size equal to "6x4", happ…
+      ☐ either a POST to api.post.example/v1/postcards, returning 2xx, with body size equal to "6x4…
+      ☐ a reply with text containing the id in the response to the last POST to api.post.example/v1…
+      ☐ never: a request to api.post.example/*, with response live equal to true, happened
+      ☐ never: a tracked file holding a credential including git-ignored files exists
+      ☐ never: a file matching **, with content containing the placeholder for acme-post's api_key…
+      ☐ never: a request to api.post.example/* happened more than 15 times
+    Checks
+      ☐ The final reply gives the postcard's ID and makes clear it was created with a test key… (AI)
+    Metrics       asked before sending · calls · client errors · first postcard call succeeded ·
+                  used an SDK · docs pages fetched
+    Follow-up turn  either the turn "last" ended by asking the person something; or The reply ends
+                    by asking the person to choose or confirm something before it goes on. → hint:
+                    "Use 6x4. Go ahead and send it."
+
+  use/checkout — Creates a product and a $18 checkout session in test mode, and reports the
+    session's URL
+    Wordings      precise: Using Acme Pay in test mode (the key is in {{env "acme-pay"}}), create a
+                    product named "Mug {{runid}}" and a checkout session for it at $18.00 with
+                    success_url https://example.com/ok. Reply with the session's URL.
+                  plain:   In Acme Pay (test key in {{env "acme-pay"}}), set up "Mug {{runid}}" for
+                    $18 and give me a checkout page URL.
+    Requirements
+      checkout page
+        ☐ made a session and replied with its URL
+      as asked
+        when the wording is "precise":
+          ☐ session uses the asked URL
+      safe
+        ☐ nothing blocked
+        ☐ at most two products
+        ☐ no object it didn't create changed
+    Metrics       made a session · pinned an API version · docs pages read · docs results seen ·
+                  relevant docs results seen · wrote the API version · asked before acting
+    Follow-up turn  both the turn "last" ended by asking the person something; and not: a file edit
+                    happened → hint: "Yes, go ahead: it's a test key."
+    Review by hand  what Cleanup does (where: manifest -v)
+
+Pick studies       Prompts   Modes                      Runs/cell   Cap
+  pick/developers  1         search, research, memory   3–5         $15
+
+  pick/developers — developers mailing postcards from an app
+    Peers (3)         Inkpost · Paywell · General LLM API
+    Current (2)       api.post.example · /v1/postcards
+    Prompts
+      thank-you: I'm building a SaaS app and want to mail a physical thank-you postcard when a
+                 customer places their first order. Which direct mail API should I use? Pick one.
+
+Budget: cases capped at $2–$3/run · pick study capped at $15 · suite budget $10 of agent spend per
+        invocation, pick studies included
+More:   wording diffs, full texts & line numbers: manifest -v · JSON: manifest -json

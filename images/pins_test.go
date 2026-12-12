@@ -124,7 +124,7 @@ func TestReleaseWorkflow(t *testing.T) {
 	}
 	guard := "if: github.repository == 'standardax/sax' && github.event.repository.visibility == 'public' && startsWith(github.ref, 'refs/tags/v')"
 	jobs := regexp.MustCompile(`(?m)^  [\w-]+:\n`).FindAllString(wf[strings.Index(wf, "\njobs:\n"):], -1)
-	if strings.Count(wf, "    "+guard) != len(jobs) || len(jobs) != 3 {
+	if strings.Count(wf, "    "+guard) != len(jobs) || len(jobs) != 4 {
 		t.Errorf("every job must be guarded by %q (%d jobs: %q)", guard, len(jobs), jobs)
 	}
 	// Nothing is built until ci.yml passes on the tag's commit: the ci job calls it, and the build
@@ -138,8 +138,20 @@ func TestReleaseWorkflow(t *testing.T) {
 	// The guard's prefix lets any tag starting with v through: the build job's first step refuses
 	// one that isn't vMAJOR.MINOR.PATCH, and the manifest job needs the build.
 	tagCheck := `[[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {`
-	if i := strings.Index(wf, tagCheck); i < 0 || i > strings.Index(wf, "uses: actions/checkout") || !strings.Contains(wf, "    needs: build\n") {
+	buildJob := wf[strings.Index(wf, "\n  build:\n"):]
+	if i := strings.Index(buildJob, tagCheck); i < 0 || i > strings.Index(buildJob, "uses: actions/checkout") || !strings.Contains(wf, "    needs: build\n") {
 		t.Error("the build job doesn't refuse a tag that isn't vMAJOR.MINOR.PATCH before anything else, or the manifest job doesn't need it")
+	}
+	// The binaries job builds after ci.yml passes, refuses a tag that isn't a release first, can't
+	// write to the repository or the registry, builds twice and compares, and only uploads this run's
+	// artifact.
+	bins := wf[strings.Index(wf, "\n  binaries:\n"):strings.Index(wf, "\n  build:\n")]
+	if !strings.Contains(bins, "  binaries:\n    needs: ci\n") || !strings.Contains(bins, "    permissions:\n      contents: read\n    steps:") ||
+		strings.Contains(bins, "write") || !strings.Contains(bins, "binaries \"$GITHUB_REF_NAME\" dist -reproduce") {
+		t.Error("the binaries job isn't after ci, read-only, and built twice")
+	}
+	if i := strings.Index(bins, tagCheck); i < 0 || i > strings.Index(bins, "uses: actions/checkout") {
+		t.Error("the binaries job doesn't refuse a tag that isn't vMAJOR.MINOR.PATCH before anything else")
 	}
 	for _, s := range []string{"make -C images scan-${{ matrix.image }}", "linux/amd64", "linux/arm64"} {
 		if !strings.Contains(wf, s) {

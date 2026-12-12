@@ -4,13 +4,6 @@ How Standard AX's tools fit together, which command to run for each goal, and ho
 
 ## How the tools fit together
 
-```mermaid
-flowchart LR
-    cfg["sax/vendor.json"] --> check["sax-check (Probe + Measure)"]
-    check --> suite["sax-check suite (Fix + Prove, no Go)"]
-    suite -.->|"when you outgrow vendor.json"| go["Go suite (package sax)"]
-```
-
 Standard AX has one measurement engine behind three entry points:
 
 1. **`sax-check`** reads a `vendor.json` file, runs the static probe and check pack, and writes a five-stage report (**Find, Choose, Sign up, Connect, Run**). No Go code required.
@@ -25,8 +18,8 @@ Stages (**Find, Choose, Sign up, Connect, Run**) are how `sax-check` groups find
 
 | Mode | Goal | Use | Needs | Cost & speed | Read |
 |---|---|---|---|---|---|
-| **Probe** | Check public docs, `robots.txt`, `llms.txt`, OpenAPI, MCP handshake, auth errors | `sax-check -config sax/vendor.json -static-only` | Go 1.27+ | $0, seconds | [docs/check](check/README.md) |
-| **Measure** (keyless + pick) | See first-call choices and which product agents pick over peers | `sax-check -config sax/vendor.json` | Docker + model keys | Paid (default $10 cap), minutes | [docs/check](check/README.md), [spend](check/spend.md) |
+| **Probe** | Check public docs, `robots.txt`, `llms.txt`, OpenAPI, MCP handshake, auth errors | `sax-check -config sax/vendor.json -static-only` | `sax-check` (release binary or Go 1.27+) | $0, seconds | [docs/check](check/README.md) |
+| **Measure** (keyless + pick) | See first-call choices and which product agents pick over peers | `sax-check -config sax/vendor.json` | Docker + model keys | Paid (the cap the person approves), minutes | [docs/check](check/README.md), [spend](check/spend.md) |
 | **Measure** (keyed) | See retries, execution friction, and post-first-call failures | `sax-check -config sax/vendor.json -keyed` (or Go suite `run`) | Docker, model keys, test API key | Paid (capped), minutes | [docs/check](check/README.md), [docs/run](run/README.md) |
 | **Fix and prove** | Test a docs, error shim, SDK, CLI, or skill change before shipping | `sax-check suite -config sax/vendor.json -mode keyed -- fix` (or Go suite `fix`) | Docker, model keys, test API key, clean committed `sax/`, candidate flag | Paid (paired A/B until settled) | [docs/check/fix.md](check/fix.md), [docs/improve](improve/README.md) |
 | **Repeat and guard** | Re-check after deployments and releases, or watch PRs touching docs and suite | Scheduled `sax-check` ([`sax-check.yml`](../examples/ci/README.md#a-vendorjson-sax-check)); Go suite `validate` + `run -changed` in PR CI | Optional `sax.lock` (+ CI secrets for paid runs) | $0 probe and `validate`; capped paid runs | [examples/ci](../examples/ci/README.md), [lock](run/lock.md) |
@@ -40,13 +33,20 @@ Keep `sax/` inside your product repository, separate from your clone of `github.
 - **With `vendor.json`:** commit `sax/vendor.json`, `sax/.gitignore` (ignoring `runs/`), and `sax/sax.lock` (if pinned). Commit `sax/` clean before editing product files so `fix`'s frozen-cases check can verify the test didn't change alongside the fix.
 - **With a Go suite:** `sax/` is its own Go module (`sax/go.mod`, `sax/cmd/<product>`, `sax/sax.lock`, `sax/testdata/manifest.golden`, and `sax/.gitignore` ignoring `runs/`).
 
-Standard AX has no tagged release yet. Install `sax-check` from a separate checkout of `github.com/standardax/sax` (`GOBIN="$PWD/.bin" go install ./cmd/sax-check`) and pass `-sax-dir <sax>` when running outside that checkout.
+Install `sax-check` in a separate checkout of `github.com/standardax/sax`: `sh skills/sax-setup/install-sax-check.sh .` downloads the binary for your platform of the highest release the checkout pins in `skills/sax-setup/release-sums`, checks it against that pinned sum and the release's `SHA256SUMS`, and puts it at `.bin/sax-check` (exit 4: a check failed and nothing was installed). On exit 3 (no binary to get: none pinned for your platform, a failed download, or no `curl` or SHA-256 tool), build it with Go 1.27+ (`GOBIN="$PWD/.bin" go install ./cmd/sax-check`); a binary built from a checkout needs `-sax-dir <sax>` when running outside that checkout, a release binary doesn't.
+
+### Release binaries
+
+`go run ./tools/release binaries vX.Y.Z dist` builds `sax-check-<os>-<arch>` for darwin and linux, amd64 and arm64,
+reproducibly. Each carries its Linux helpers (the proxy and the MCP tap), so it runs agents with no Go installed and
+needs no `-sax-dir`. It still needs Docker and the agent images: the Claude Code, agy and Cursor images aren't
+published, so build them from `images/`. The Modal backend (`-sandbox modal`) is a separate module and isn't in it.
 
 ### Where runs execute
 
 Start locally, then move execution off laptops when runs grow:
 
-1. **Go only:** `sax-check -static-only`, `-estimate-only`, `-report`, and Go suite `validate` run with no Docker or keys.
+1. **No Docker:** `sax-check -static-only`, `-estimate-only`, `-report`, and Go suite `validate` run with no Docker or keys.
 2. **Local Docker (or VM):** agent runs need Docker 28+ or Docker Desktop 4.39+ (Podman isn't supported). On Linux the `docker` group is root on the host: if a coding agent drives sax or its socket says "permission denied", point `DOCKER_HOST` at a [local VM](run/local-vm.md) rather than join the group.
 3. **Remote Docker or Modal:** point `DOCKER_HOST` at a [remote Docker host](run/remote-docker.md) for parallel runs, or use [Modal](run/modal.md) (Go suites) for cloud sandboxes.
 
@@ -57,7 +57,7 @@ Start locally, then move execution off laptops when runs grow:
 
 ## Humans and coding agents
 
-- **Humans** own test API keys, spend approval (`-max-usd`), CI secrets, and shipping changes to docs, APIs, SDKs, or skills.
+- **Humans** own test API keys, spend approval (`-max-usd`, which they can't waive and an agent never picks), the permission to use a live key (`-allow-live`), CI secrets, and shipping changes to docs, APIs, SDKs, or skills.
 - **Coding agents** drive the skills in [skills/README.md](../skills/README.md) (`sax-setup`, `sax-fix`, `sax-author`), run free probes and `-estimate-only` checks first, and report findings with quoted evidence from `report.json` or `report -failures -json`.
 
 ## When to graduate from `vendor.json` to a Go suite
@@ -74,7 +74,7 @@ When you hit one of those, follow [docs/author](author/README.md) or [skills/sax
 
 ## Documentation map
 
-- **Config-driven checks (`vendor.json`):** [docs/check](check/README.md) · [config](check/config.md) · [checks](check/checks.md) · [fix](check/fix.md) · [spend](check/spend.md) · [standards](check/standards.md)
+- **Config-driven checks (`vendor.json`):** [docs/check](check/README.md) · [config](check/config.md) · [config suites](check/config-suites.md) · [checks](check/checks.md) · [fix](check/fix.md) · [spend](check/spend.md) · [standards](check/standards.md)
 - **Go suites:** [docs/author](author/README.md) · [examples/notes](../examples/notes/suite.go) · [examples/ci](../examples/ci/README.md)
 - **Running and results:** [docs/run](run/README.md) · [flags](run/flags.md) · [reports](run/reports.md) · [harnesses](run/harnesses.md) · [schemas](run/schemas.md) · [local VM](run/local-vm.md) · [Modal](run/modal.md)
 - **Proving fixes:** [docs/improve](improve/README.md) · [fix reference](improve/fix.md) · [CLI wrappers](improve/cli-wrapper.md)

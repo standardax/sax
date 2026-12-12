@@ -20,7 +20,8 @@ request-priced call that would pass it; a response-priced charge stops only the 
 On Docker, a client that ignores the proxy settings reaches the run's own sidecars (a database, a mail server)
 directly, unrecorded ([The sandbox](#the-sandbox)). Run folders hold the agent's transcript, files and requests,
 redacted where sax can read them: binary and very large files, the browser's screenshot, encodings `redact` doesn't
-know and secrets of unknown shapes can keep real values
+know and secrets of unknown shapes (an unregistered value the vendor's API sends is kept, and judged, as it is
+everywhere but its slot) can keep real values
 ([Recording: what a run keeps never contains](#recording-what-a-run-keeps-never-contains)). Treat them as sensitive.
 
 ## Threat model
@@ -47,7 +48,7 @@ did. The promises in this document are made against four adversaries, in the ord
 | Promises | Mistakes | Prompt injection | Gaming the grader | Informed attacker |
 |---|---|---|---|---|
 | [Credential isolation](#credential-isolation-what-the-agent-never-sees) | yes | yes | yes | yes for the environment and files; best effort for swaps (withholding a key on a path a server could read out of its scope is a parser-differential defense), for a value a server echoes in a form the shield doesn't know, and for one served a slice at a time off the credential's hosts |
-| [Recording: what a run keeps never contains](#recording-what-a-run-keeps-never-contains) | yes | yes | yes | best effort: encodings `redact` doesn't know, and a secret of an unknown shape outside every secret slot, stay |
+| [Recording: what a run keeps never contains](#recording-what-a-run-keeps-never-contains) | yes | yes | yes | best effort: encodings `redact` doesn't know, and a secret of an unknown shape outside every secret slot (an unregistered value the vendor's API sent, echoed elsewhere, included: a warning, not a failure), stay |
 | [Recording: what a run keeps](#recording-what-a-run-keeps), grading's snapshot | yes | yes | yes, but for grading commands that run code the agent wrote | as for gaming the grader |
 | [MCP OAuth](#mcp-oauth-mcp-auth) | yes | yes | yes | yes |
 | [The sandbox](#the-sandbox) and [Modal](#on-modal) | yes | yes | yes | yes, with Modal's accepted residual risks |
@@ -151,8 +152,11 @@ index, a line a section.
   to the real value nor containing it and, past a shared prefix, different from it in at least half its letters and digits. From a
   real value the prefix is at most three segments and 16 characters (8 unless all lowercase), never a hex run longer
   than 4, and leaves at least 8 letters and digits and half the value random; from an example it's the example's
-  leading auth scheme word (`JWT `) and whole lowercase prefix, leaving at least 8 letters and digits random ([credentials](author/credentials.md#flows-and-placeholders);
-  `TestHandover`, `TestRunResolvesSecretReferences`, `TestRunPlaceholdersKeepPrefix`, `TestPlaceholderKeepsTypePrefix`,
+  leading auth scheme word (`JWT `) and whole lowercase prefix, leaving at least 8 letters and digits random; a declared
+  prefix (`PlaceholderPrefix`; sax-check's `key_prefix`) is kept as written, whatever its case, only when the real value
+  starts with it, it's at most 16 characters and less than half the value, and at least 8 letters and digits (16 past
+  8 characters) are left random; `RequirePrefix` is never shown as written ([credentials](author/credentials.md#flows-and-placeholders);
+  `TestPlaceholderKeepsDeclaredPrefix`, `TestKeyPrefixKeptByThePlaceholder`, `TestHandover`, `TestRunResolvesSecretReferences`, `TestRunPlaceholdersKeepPrefix`, `TestPlaceholderKeepsTypePrefix`,
   `TestPlaceholderLikeKeepsTheExamplesPrefix`, `TestPlaceholderLikeSwappedThroughTheProxy`, `TestStandInsNeverTheRealValue`,
   `TestForNeverContainsTheRealValue`).
 - A real value on a request it can read back: placeholders become real values only on requests to the credential's
@@ -379,7 +383,7 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   (`TestRecordSpellingOfASubstitute`, `TestNoRealValueAnywhere`, `TestRunFolderKeepsNoRealValue`, `TestRecordBytesRedactedAtEveryOffset`,
   `TestJudgeRunRedactsVerdict`, `TestCapNeverLeavesPartOfASecret`, `TestBase64AtEveryAlignment`).
 - A value the run came to know after a file was written: the turns' transcripts, the proxy's `requests.jsonl` and
-  `tool-calls.jsonl` (and what a copy cut short left of them) and `judgments.json` are redacted again once judging is
+  `tool-calls.jsonl` (and what a copy cut short left of them), the step log `steps.jsonl` and `judgments.json` are redacted again once judging is
   done, with every value the run knows by then (a token the proxy obtained later in the run), and
   an interrupted run keeps the substitutes the proxy issued (`TestLateSecretsRedactedFromTurnsAndProxyRecord`,
   `TestIssuedSubstitutesKeptAfterAnInterrupt`). A body is redacted as bytes, never as the base64 the JSON writes it
@@ -436,7 +440,8 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   never breaks a URL or a body's JSON (`TestHostileSlotNames`, `TestFormSlots`). A not_secrets slot entry
   spares a name (on one host), never a registered format's match, and can't name `Authorization` or a credential's
   placement (a harness's key's placement is checked when the run starts); a not_secrets pattern spares a slot's value
-  it matches whole, wherever the slot; a
+  it matches whole, wherever the slot, or, given with a slot list (and a host), only at those slots on that host, any
+  other value there staying a slot's (`TestScopedNotSecretPattern`); a
   scoped format (`in`, `host`, `in: ["path"]` with a host) redacts only there, a host-only format in its host's
   header values, URLs, bodies of any type and fields, and in text with no host (`TestSlotNotSecrets`,
   `TestScopedFormatsInSlots`, `TestSlotScopesInTheRecord`, `TestHostScopedFormatInItsBodies`,
@@ -452,16 +457,28 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   the server's WebSocket messages) from a host the world names (a credential's scope or token URL, a keyless
   credential's, a charge's, a remote MCP server's; never a guard's, never the harness's), a slot's value that looks
   random (16 bytes or more, a letter and a digit or 24 bytes, 3 bits of entropy a byte, no masking run) and matches
-  no known format is redacted as `[redacted unrecognized/<name>]` and listed in `record.json`'s
-  `unrecognized_secrets` by its place, length and character classes, never a byte of it. The run is incomplete
-  ("unrecognized secret format in the response field api_key from api.vendor.test (40 characters: letters, digits):
-  register it in vendor.json's secret_formats"), or keeps its earlier reason or its failure (a deciding check
-  that definitively failed) with that note, the same at save for a finding read late, so a finding never turns a failure into "couldn't be judged" and never makes a pass; its AI judge isn't called
-  (live or with `judge -run-dir`, which then needs no judge key), and `-store` uploads none of its files nor a
-  re-judged verdict (`TestLoudFindingNamesItsSlot`, `TestLoudBoundary`, `TestLoudWebSocketFrames`, `TestAPIHost`,
-  `TestUnrecognizedSecretsReachTheRecord`, `TestUnrecognizedSecretsVerdict`, `TestPutRunWithheld`). Requests, the
-  harness's traffic, other hosts, registered formats' matches, placeholders and values under the randomness test
-  stay quiet: redacted as slots, never reported.
+  no known format and no not_secrets entry is redacted at that slot as `[redacted unrecognized/<name>]` and listed in
+  `record.json`'s `unrecognized_secrets` by its place, length and character classes, never a byte of it
+  (`TestLoudFindingNamesItsSlot`, `TestLoudBoundary`, `TestLoudWebSocketFrames`, `TestAPIHost`,
+  `TestUnrecognizedSecretsReachTheRecord`). It is a fact, not a failure: the run is judged (the AI judge included),
+  counted, saved and uploaded with `-store` as any other, and its verdict is its checks'
+  (`TestUnregisteredSecretsAreJudged`, `TestPutRunUploads`). **sax redacts such a value only at that slot.** Anywhere
+  else it appears (the agent's transcript and commands, files it wrote, a later request outside a slot) it is stored
+  as it is in the run folder (a binary file the agent wrote holding it included), uploaded with `-store`, sent to the
+  AI judge (and a persona's or classifier's model), and may be quoted in sax-check's report as any run's evidence is. Each such value is a warning: `sax run` and `sax judge` print one line per value ("field `token` on
+  api.vendor.test held an unregistered secret-looking value (40 characters: letters, digits): register it in
+  `secret_formats` to have it redacted, or mark it in `not_secrets` if it isn't a secret") (`TestWarnUnregistered`,
+  `TestUnregisteredWarning`), sax-check's `report.json` lists them in `unregistered_secrets` with the runs that saw
+  each and prints them as warnings (`TestReportListsUnregisteredSecrets`), and a config suite's `validate` reads its
+  recorded samples' responses from the API the same way and warns before any run, without failing
+  (`TestUnregisteredSecretInSamplesWarns`). Registering the shape in `secret_formats` clears the warning and redacts the
+  value wherever it appears, or, for a format scoped with `in` or `host`, only within that scope (an echo elsewhere
+  stays); a `not_secrets` entry that spares it leaves it as it is and clears the warning;
+  configured real values, built-in formats, registered formats and the keys sax itself handles (placeholders, issued
+  substitutes, passed tokens) are redacted as always and are never such a value
+  (`TestUnregisteredSecretClearedByRegistering`). `samples import` still refuses a record that lists one, since a
+  sample is committed beside vendor.json. Requests, the harness's traffic, other hosts, registered formats' matches,
+  placeholders and values under the randomness test stay quiet: redacted as slots, never reported.
 - The record stays true to what the agent did, whatever it sends as a secret: nothing the agent sends or gets is
   learned, so what redaction can hide from a check is a configured value, a substituted token, a string of a known
   shape (a built-in or registered format), a URI's password or a secret slot's value, and a command, path, host,
@@ -517,13 +534,9 @@ path-scoped (`in: ["path"]`) format applies only in structured places, so a webh
 in a command stays (`TestScopedFormatsInURLsAndFreeText` pins it); a body that isn't one JSON document (JSON Lines, JSON with
 text after it, or one cut at `max_body` before it was read) has no slots; a secret of an unknown shape the vendor's
 API sends inside a JSON string (a remote MCP tool result's text), in a non-JSON body, under a name that isn't a slot,
-or from a host the world doesn't name (an `accountless` task's API with no credential) makes no run incomplete; on an
-incomplete run of that kind the run folder on disk may hold an echo of the secret where no slot covers it, a later
-turn's persona (`Session.PersonaReply`), a pick run's classifier, a mid-run judgment (Drive's) made while the response
-that carries it is still open or unread, or a judged assertion graded before a grading command's response is read,
-may send such an echo to the judge's model (the classifier's, for a pick run), a forged `record.json` controls
-the message's text, and an agent that gets the vendor's API to echo a random value in a slot turns a failing AI-judged
-check into an incomplete run (never a pass); a number in a body's JSON
+or from a host the world doesn't name (an `accountless` task's API with no credential) gets no warning; an
+unregistered value that does get one is still kept, uploaded and judged as it is wherever an echo of it appears
+outside its slot (above), and a forged `record.json` controls the warning's text; a number in a body's JSON
 stays (a tool call's is redacted as a string); a remote server's tool call in `record.json` is read for slots
 again without its host, so a field a host-scoped not_secrets entry spared there is redacted, as is another host's
 match of a host-only format; a host-only format's match in another host's traffic stays, even inside a URL naming
@@ -1349,7 +1362,11 @@ not that it's measured.
   in the run, later ones refused before they leave and recorded as refused (`keyless request cap`); the record and
   the notes say the run was keyless. A keyed run of the same case is unchanged: swapped, uncapped, unmarked
   (`TestKeylessRunNeverSwapsAndCaps`, `TestKeyedRunUnchanged`, `TestKeylessRefusals`, `TestKeylessNeverSwappedAndCapped`,
-  `TestKeylessDefaultCapAndTokenURL`, `TestKeyedStillSwaps`).
+  `TestKeylessDefaultCapAndTokenURL`, `TestKeyedStillSwaps`). A keyless run needs no credential's secret: with its
+  variable unset, the placeholder is made from the part's `PlaceholderLike` or `RequirePrefix` alone (no value is
+  read, so none can be in it), and the host refuses a client for that credential rather than send the placeholder as
+  the key; a keyed run with the secret unset is refused before anything starts (`TestKeylessRunNeedsNoSecret`,
+  `TestKeylessConfigRunNeedsNoSecret`, `TestKeyedRunUnsetSecretFailsEarly`, `TestKeylessUnsetSecretHasNoHostClient`, `TestKeylessIssuedPartHasAHostClient`); a secret that is set is checked as in a keyed run (`TestKeylessSetSecretStillChecked`).
 - A vendor spend cap refuses the request that would pass it when the request carries its price; a charge priced from
   the response is known only after the call, so it stops the calls after the one that passed the cap (`TestVendorSpendCap`, `TestBodyPricedCharges`, `TestResponsePricedOneAtATime`,
   `TestUncountedVendorSpendStopsBudgets`). A charged request the vendor had whole but never answered (the agent gave up
@@ -1555,6 +1572,57 @@ though a server may run it as one and guards and charges read it so (pinned by `
 to forbid a method, stop it with a guard (checks see it under `BlockedBy`, or `Refused` when sax refused an ambiguous
 override).
 
+## Config suites and their setup steps
+
+A config suite ([config suites](check/config-suites.md), package `saxconfig`) is built into the same suite a Go suite
+builds, so every promise above holds for it. Its setup and cleanup steps make requests on the operator's machine with
+real values, as a Go suite's `World.Reset` does, and keep these limits:
+
+- A config builds sax's own values: each check, guard, matcher and drive turn is the call a Go suite makes, judged by
+  the same code, so the manifest and verdicts of a config and its Go twin are the same (`TestManifestParity`,
+  `TestVerdictParity`). A config that names Go (a hook) is refused by a loader given no hooks, as `sax-check` loads
+  it (`TestHooks`).
+- A step goes only to its credential's scope, over https on the default port, with templates only as whole path
+  segments or query values of letters, digits, `_` and `-`; it follows no redirect and dials only public addresses
+  (`TestStepsRefusedAtLoad`, `TestStepsRefusedAtRun`).
+- A credential's value reaches a step's request only as `{{.part}}` in a header its placement names; a header never
+  takes a value from a response, the state or the record (`TestStepsRefusedAtLoad`, `TestStepsReset`).
+- A value a step saves to state or a list is typed, short, and never a secret's place, a credential's or issued
+  value, or a known secret format; values leave a response unredacted only through `issue`, which takes parts of 8
+  characters or more into a credential with no secrets of its own (`TestStepsRefusedAtLoad`, `TestStepsRefusedAtRun`,
+  `TestStepsReset`).
+- Every folder a config names (a repo, setup files, references, grading, sources, skills, a pick's repo, the
+  reference library) is inside its own folder: an absolute path, a `..` or a symlink out is refused at load
+  (`TestPathsStayInTheConfigFolder`, `TestPathSymlinkOut`). A cloned repository is https with no user or password
+  (`TestRepoGitHTTPSOnly`), and a remote MCP server https; a credential an MCP server takes reaches the agent only
+  when the case names it (`TestMCPServers`).
+- `validate -require-samples` fails a case that runs with no recorded run passing it (`TestCasesRecordedSamples`).
+- Steps are bounded: 32 per setup or cleanup, 200 items per step, 15 attempts, polls of at most 120 seconds, 250
+  requests and 5 minutes in all, 1 MiB per response; a cleanup over the record touches only items its `where` keeps
+  (`TestStepsRefusedAtLoad`, `TestCleanupFromRecord`).
+
+- Every request Reset or Cleanup sends through `Setup.Client`, a step's or a Go suite's own, is the run's vendor
+  spend. Reset's are charged under the run's cap (past it the meter answers 402 and nothing is sent) and come off the
+  cap the proxy then enforces on the agent, an uncounted response closing it; under a cap, a client kept past Reset
+  is refused. Cleanup's are counted and never refused, so a run's recorded total can pass its cap by what Cleanup
+  spent (the budgets across runs count it, and an uncounted Cleanup response closes them for later runs). Both are in
+  `vendor_usd` and the notes, and a Reset that fails after spending still hands its spend to the budgets across runs
+  (`TestSetupAndCleanupSpend`, `TestSetupSpendRefusedAtTheCap`, `TestSetupSpendUnderTheBudgets`,
+  `TestKeptSetupClientClosedUnderACap`, `TestFailedResetKeepsItsSpend`, `TestLateSetupSpendFolded`).
+- Each request a config step hands to its client is a line of the run folder's `steps.jsonl` (0600): phase, step
+  name, method, the URL as written (templates unfilled; a static value of a secret-named query key as
+  `[redacted]`), status (a request the run's cap refused shows sax's 402), attempt and duration; never a body, a
+  header, a filled-in URL or an error beyond its kind. A request the step's own limits refuse before sending, and a
+  Go hook's requests, get no line. It's redacted as it's written and again with every value the run knows at its
+  end (`TestStepLog`, `TestStepLogRedacted`).
+- A credential's `RequirePrefix` (`require_prefix`) is checked where the run reads the value, from any source, before
+  anything starts, and on a value Reset issues for the part; the refusal names the credential and part, never the
+  value or the prefix (`TestRequirePrefix`, `TestIssueKeepsRequirePrefixAndResetErrorRedacted`).
+
+Not covered: a step's request changes the vendor's state within its credential's scope, which is what it's for, so
+the person approving the manifest reviews the steps (`plan`); and a step's error, which names its method, host and
+templated path, reaches the run's record as Reset's error does.
+
 ## The static probe (sax-check)
 
 `sax-check`'s probe (`internal/probe`) runs on the operator's machine, not in a sandbox, so its own client keeps the
@@ -1617,7 +1685,25 @@ envelope ([sax-check](check/README.md)):
   non-public addresses (the proxy's own filter, `internal/netguard`, IPv6 forms carrying an IPv4 address and zoned
   addresses included) are refused at every dial, every address a name resolves to is checked before any is dialed,
   a redirect's target included, and a redirect to another scheme or port is refused (`TestEnvelopeRefuses`,
-  `TestProbeAddressFilter`, `TestPortRule`, `TestRedirectsStayInTheEnvelope`). It follows only 301, 302, 303, 307 and 308, and an MCP POST only a 307 or 308
+  `TestProbeAddressFilter`, `TestPortRule`, `TestRedirectsStayInTheEnvelope`). Inside sax's own sandbox (an agent
+  under test running sax-check), where every name resolves to the run's proxy, the probe goes through that proxy
+  instead: only when the environment is the sandbox's whole layout (every proxy variable one plain `http://host:port`,
+  the CA variables at the sandbox's paths, and that CA file exactly the run CA's kind of certificate; a proxy
+  variable alone is never trusted), trusting the run's CA alone, dialing nothing but the proxy, and refusing an
+  address in a URL that isn't public (`TestDetectSandboxProxy`, `TestSandboxProxyTrustsOnlyTheRunCA`,
+  `TestSandboxProbeOptions`). Its requests carry the egress-policy header, on the CONNECT and inside the tunnel,
+  and the proxy then dials only public addresses for them, the run's own hosts on its private network refused too,
+  a name refused if any address is, on connections of their own. The proxy echoes the header on the CONNECT's 200,
+  and the probe sends nothing through a proxy that doesn't (`TestEgressPolicyAcknowledged`). The header only
+  tightens: nothing is swapped into such a request (a placeholder in it is recorded as withheld), and it's guarded,
+  charged, substituted and recorded as the agent's, the header itself never seen by the site or the record
+  (`TestDialFilterStrict`, `TestEgressPolicyRefusesPrivate`, `TestProbeThroughSandboxProxy`,
+  `TestEgressPolicyKeepsTokenSubstitution`, `TestEgressPolicyRecordsUnswapped`). The proxy re-signs every site, so
+  there the probe can't see a vendor's certificate, and the proxy's own answers (its 502 when it couldn't reach the
+  site, its 403 refusal, its busy 503, its spending-cap 402, told by their fixed bodies) are no answer, never the
+  site's (`TestSandboxProxyOwnBadGateway`). Behind any other proxy the probe still connects directly; when nothing
+  answered and a proxy variable was set, the report says the proxy is why, in its warning and as `probe_unreached:
+  "behind_proxy"` in `report.json` (`TestProbeBehindProxyMessage`, `TestReportSaysTheRoute`). It follows only 301, 302, 303, 307 and 308, and an MCP POST only a 307 or 308
   (`TestProbeRedirects`, `TestPostRedirectRules`). It carries an MCP POST to no other origin than the configured
   URL's `www.` pair: a domain and its `www.` form, either way round, both over HTTPS on port 443, each hop checked
   against the URL first asked, the bare domain holding a dot, not an IP address and not itself starting with `www.`
@@ -1700,7 +1786,31 @@ envelope ([sax-check](check/README.md)):
   started included: a new run folder holding its proxy's CA, a record or a claim, finished or not), stops the steps
   after it (`TestUnreadableSpendStops`, `TestUnpricedSpendStops`, `TestAbnormalStepStops`); a run an earlier
   invocation left in the folder isn't this step's (`TestEarlierStartedRunIsntACrash`). A step's own refusal (exit 2,
-  no run started) is sax-check's exit 2, never 3 (`TestStepExitCodes`).
+  no run started) is sax-check's exit 2, never 3 (`TestStepExitCodes`). A step whose only unmade runs were undecided
+  (each observed whole and saved, its spend priced, only its verdict incomplete: no deciding
+  check) exits 4, which sax-check asks of its steps alone (`run` exits 1 for them otherwise); its warning and
+  sax-check's exit 1 report them, and the steps after it run. A run with a record-level incomplete (the sandbox, the
+  world's setup, the proxy's record, the spend, an interruption), an error, an unpriced model, a cap's stop or a
+  selection that couldn't be written still fails the step with exit 1, and an undecided step whose spend can't be read
+  still stops the rest (`TestUndecidedRunsAreTheirOwnFailure`, `TestExitCodeUndecided`, `TestUndecidedStepContinues`,
+  `TestUndecidedStepWithUnreadableSpendStops`). Each run keeps its own redaction. One record-level incomplete is treated as an undecided run is: a package registry that didn't
+  answer the run's pre-flight, marked `incomplete_kind: "registry"` only when the registry itself failed (an HTTP
+  error through the proxy, or curl's 18, 28, 52 or 56), every check's failure was so, the proxy's record shows a
+  request to each failed check's host that no guard blocked and sax didn't refuse, the run wasn't interrupted and
+  no other fault followed (`TestRegistryFaultIsMarked`, `TestRegistryFaultNotMarked`,
+  `TestRegistryFaultBesideOtherFailure`, `TestUnanswered`); its agent never started, and its spend must be known as an
+  undecided run's is. Curl failing to run or to reach the proxy, TLS with the proxy, an image without curl, or a fault
+  after the pre-flight's leave the run unmarked, and the step stops the rest. So is a run whose turn the model
+  provider refused for a rate limit, a quota or its capacity (the harness's failed turn names a 429,
+  `RESOURCE_EXHAUSTED`, a rate limit, a quota or `overloaded_error`), marked `incomplete_kind: "provider"` only when
+  it was the run's first and only fault, no limit stopped it, it wasn't interrupted and its proxy's record was read; its
+  spend must be known as an undecided run's is, and another harness's runs use another provider's
+  (`TestProviderLimited`, `TestProviderLimitIsMarked`, `TestProviderLimitNotMarked`). Any other failed turn, or an
+  error that isn't a failed turn whatever its text, still stops the rest. Runs in a row that failed the pre-flight
+  so, 3 or more across steps (a run past its pre-flight starts the count again; one with no pre-flight counts
+  neither way), stop the steps after them, and a step whose exit is 1 for any other reason stops them
+  however many it had (`TestRegistryFaultStepContinues`, `TestRegistryDownStops`, `TestRegistryDownAcrossSteps`,
+  `TestRegistryFaultWithOtherFailureStops`).
 - The pick classifier's spend counts against the cap before it happens: a pick run starts only when what's left is
   more than its classifier's most, its agent's cap is what's left less that, and with `-parallel` the last runs run
   fewer at once rather than stop with money left; an unpriced classifier is refused under a cap

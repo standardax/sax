@@ -76,3 +76,54 @@ func TestHarnessPlaceholderBounds(t *testing.T) {
 		}
 	}
 }
+
+// A declared type prefix (PlaceholderPrefix) is kept whatever its case or
+// separator ("EZTK" before the key's random part), when the real value starts with it: the rest
+// is shaped like the real value (its length) or the example, and random. A real value that
+// doesn't start with PlaceholderPrefix gets no such prefix: the placeholder never claims a type
+// the key isn't. Fresh placeholders (offline Exec) and a keyless run's unset part keep it too.
+func TestPlaceholderKeepsDeclaredPrefix(t *testing.T) {
+	real := "EZTK" + strings.Repeat("a1B2c3D4", 5) // 44 characters
+	t.Setenv("EZ_REAL", real)
+	t.Setenv("REQ_REAL", real)
+	t.Setenv("LIVE_REAL", "EZAK"+strings.Repeat("a1B2c3D4", 5))
+	spec := testSpec(t, "x/declared")
+	header := map[string][]string{"key": {"header:Authorization"}}
+	spec.Credentials = []CredentialSpec{
+		{Name: "ez", Flow: FlowStatic, Secrets: map[string]string{"key": "EZ_REAL"}, AgentEnv: map[string]string{"key": "EZ_KEY"}, Scope: xScope,
+			PlaceholderPrefix: map[string]string{"key": "EZTK"}, Placement: header},
+		{Name: "req", Flow: FlowStatic, Secrets: map[string]string{"key": "REQ_REAL"}, AgentEnv: map[string]string{"key": "REQ_KEY"}, Scope: xScope,
+			RequirePrefix: map[string]string{"key": "EZTK"}, Placement: header},
+		{Name: "like", Flow: FlowStatic, Secrets: map[string]string{"key": "EZ_REAL"}, AgentEnv: map[string]string{"key": "LIKE_KEY"}, Scope: xScope,
+			PlaceholderPrefix: map[string]string{"key": "EZTK"}, PlaceholderLike: map[string]string{"key": "EZTK0123456789abcdef0123456789abcdef"}, Placement: header},
+		{Name: "live", Flow: FlowStatic, Secrets: map[string]string{"key": "LIVE_REAL"}, AgentEnv: map[string]string{"key": "LIVE_KEY"}, Scope: xScope,
+			PlaceholderPrefix: map[string]string{"key": "EZTK"}, Placement: header},
+	}
+	r := runFake(t, spec, Hooks{Drive: startOnly}, &fakeSess{})
+	for _, c := range []struct {
+		cred string
+		n    int
+	}{{"ez", len(real)}, {"like", 36}} {
+		ph := r.Record.Placeholders[c.cred+"/key"]
+		if !strings.HasPrefix(ph, "EZTK") || len(ph) != c.n || ph == real || !standin.DiffersEnough(ph[4:], real[4:]) {
+			t.Errorf("%s: placeholder %q, want EZTK and %d characters, far from the real value", c.cred, ph, c.n)
+		}
+	}
+	if ph := r.Record.Placeholders["live/key"]; strings.HasPrefix(ph, "EZTK") || strings.HasPrefix(ph, "EZAK") {
+		t.Errorf("a real value without the declared prefix: placeholder %q", ph)
+	}
+	// RequirePrefix isn't shown as written: it may be much of a key (a short type prefix is kept as before).
+	if ph := r.Record.Placeholders["req/key"]; strings.HasPrefix(ph, "EZTK") {
+		t.Errorf("RequirePrefix shown: placeholder %q", ph)
+	}
+	vars, err := agentVars(spec.Credentials[0], nil, map[string]string{"key": r.Record.Placeholders["ez/key"]}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fresh := vars["EZ_KEY"]; !strings.HasPrefix(fresh, "EZTK") || len(fresh) != len(real) || fresh == r.Record.Placeholders["ez/key"] {
+		t.Errorf("fresh placeholder %q", fresh)
+	}
+	if ph := unsetPlaceholder(spec.Credentials[0], "key"); !strings.HasPrefix(ph, "EZTK") || len(ph) < 20 {
+		t.Errorf("keyless, unset: %q", ph)
+	}
+}

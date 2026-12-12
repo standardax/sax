@@ -184,6 +184,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/cli"
+	"github.com/standardax/sax/internal/srcscan"
 	"github.com/standardax/sax/internal/suite"
 )
 
@@ -207,10 +208,21 @@ type Suite struct {
 	sandbox string      // SandboxBackend
 	inbox   string      // InboxProvider
 
+	// followUps are a config suite's Drive follow-ups by case ID (saxhook.FollowUps), worded from
+	// the config: the manifest's, in place of reading them from Go source.
+	followUps map[string][]srcscan.FollowUp
+	// caseProofs are a config suite's test records by case ID (saxhook.CaseProofs): validate's
+	// candidate proofs, where a Go suite's assertions have ProvedBy.
+	caseProofs map[string][]Proof
+
 	// dir is the suite's directory (-suite-dir) once a command has read it: a relative World.Repo
 	// is read from it, as a run reads it ("": the working directory).
 	dir string
 }
+
+// fromConfig is whether the suite was loaded from a config (package saxconfig): its Drive and
+// Check are built from data, so there's no Go source to analyze or read follow-ups from.
+func (s *Suite) fromConfig() bool { return s != nil && s.followUps != nil }
 
 // repoDir is a World.Repo as a path to read: relative to the suite's directory.
 func (s *Suite) repoDir(repo string) string {

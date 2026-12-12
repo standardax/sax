@@ -18,6 +18,7 @@ import (
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/sandbox"
+	"github.com/standardax/sax/internal/secrets"
 )
 
 // Launch is what a stand-in for Docker (Launcher.Start) is told about the run, with the proxy's
@@ -515,6 +516,10 @@ func (r *run) client(name string) (http.RoundTripper, error) {
 	if cr.c.Flow == FlowMCPOAuth {
 		return nil, fmt.Errorf("credential %q is an MCP OAuth token, which only the proxy holds and refreshes: the host has no client for it", name)
 	}
+	for _, part := range sortedKeys(cr.unset) {
+		// Never the placeholder in its place: the host would send it as if it were the key.
+		return nil, fmt.Errorf("credential %s: %s isn't set, and a keyless run reads no value it lacks: the host has none to send", name, secrets.Shown(cr.unset[part]))
+	}
 	if _, err := proxyCredential(cr); err != nil {
 		return nil, err
 	}
@@ -535,8 +540,8 @@ func (r *run) readProxy() ([]rec.Request, []string) {
 	ctx, cancel := context.WithTimeout(r.detached(), proxyReadTimeout)
 	defer cancel()
 	lines, err := r.proxyLines(ctx)
-	if err != nil && r.rec.Incomplete == "" {
-		r.rec.Incomplete = "the proxy's record of the requests couldn't be read: " + err.Error()
+	if err != nil {
+		r.markIncomplete("the proxy's record of the requests couldn't be read: " + err.Error())
 	}
 	r.proxyReadOK = err == nil
 	r.proxyRead = len(lines)
@@ -638,9 +643,7 @@ func (r *run) proxyLines(ctx context.Context) ([]proxy.Line, error) {
 	if c.bad > 0 {
 		r.noteOnce(fmt.Sprintf("proxy/out/requests.jsonl: %d line(s) aren't whole JSON (the file was cut short?): their requests aren't in the record", c.bad))
 		// A record missing requests can't be judged as if it were whole: a Never would pass.
-		if r.rec.Incomplete == "" {
-			r.rec.Incomplete = fmt.Sprintf("the proxy's record of the requests is damaged: %d line(s) of requests.jsonl aren't whole JSON", c.bad)
-		}
+		r.markIncomplete(fmt.Sprintf("the proxy's record of the requests is damaged: %d line(s) of requests.jsonl aren't whole JSON", c.bad))
 	}
 	// The cache itself (an unended line given on a copy): a caller clones what it sorts.
 	return append(c.lines[:len(c.lines):len(c.lines)], pending...), nil
@@ -775,16 +778,12 @@ func (r *run) checkRecordError(ctx context.Context) {
 				why = "the proxy's " + proxy.RecordStatusFile + " isn't readable JSON: " + perr.Error()
 			}
 			r.noteOnce(why + ": their requests aren't in the record")
-			if r.rec.Incomplete == "" {
-				r.rec.Incomplete = why
-			}
+			r.markIncomplete(why)
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		why := "the proxy's " + proxy.RecordStatusFile + " couldn't be read: " + err.Error()
 		r.noteOnce(why)
-		if r.rec.Incomplete == "" {
-			r.rec.Incomplete = why
-		}
+		r.markIncomplete(why)
 	}
 	b, err := r.sb.ReadProxyFile(ctx, proxy.RecordErrorFile)
 	if err != nil {
@@ -792,9 +791,7 @@ func (r *run) checkRecordError(ctx context.Context) {
 			// It says whether the record lost lines: unread, the record can't be trusted whole.
 			why := "the proxy's " + proxy.RecordErrorFile + " couldn't be read: " + err.Error()
 			r.noteOnce(why)
-			if r.rec.Incomplete == "" {
-				r.rec.Incomplete = why
-			}
+			r.markIncomplete(why)
 		}
 		return
 	}
@@ -804,7 +801,5 @@ func (r *run) checkRecordError(ctx context.Context) {
 		why = fmt.Sprintf("the proxy lost %d line(s) of its record of the requests (%s)", e.Lost, e.Error)
 	}
 	r.noteOnce(why + ": their requests aren't in the record, and it refused every request after")
-	if r.rec.Incomplete == "" {
-		r.rec.Incomplete = why
-	}
+	r.markIncomplete(why)
 }

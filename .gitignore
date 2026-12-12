@@ -11,3 +11,5 @@ runs/
 sax-check-*/
 # A sax-check built in the module root.
 /sax-check
+# The Linux helpers a release build carries: written by tools/release binaries, never committed.
+/internal/prebuilt/bin/

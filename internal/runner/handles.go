@@ -9,13 +9,13 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	harnessapi "github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/harness/common"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
-	"github.com/standardax/sax/internal/standin"
 )
 
 // Handle is Drive's view of the run: sax's Driver and Session wrap it.
@@ -118,7 +118,13 @@ func (h handle) Start(prompt string, vars map[string]any, given []string) rec.Tu
 	r.rec.Vars = vars
 	r.rec.Prompt = prompt
 	if err := r.startSandbox(vars, given); err != nil {
+		if r.rec.Incomplete != "" && r.rec.Incomplete != err.Error() {
+			r.otherFault = true // an earlier reason: the run's fault isn't the registry's alone
+		}
 		r.rec.Incomplete = err.Error()
+		if rf := (*registryFault)(nil); errors.As(err, &rf) && !r.otherFault {
+			r.registryFault = r.rec.Incomplete
+		}
 		return rec.Turn{}
 	}
 	return r.turn("start", "start", prompt)
@@ -132,25 +138,32 @@ func (h handle) Turn(kind, name, msg string) rec.Turn {
 	return t
 }
 
-func (h handle) Last() rec.Turn           { return h.r.last }
-func (h handle) SetIncomplete(why string) { h.r.rec.Incomplete = why }
-func (h handle) Now() *rec.Record         { return h.r.now() }
-func (h handle) SyncLive()                { h.r.syncLive() }
-func (h handle) Ctx() context.Context     { return h.r.ctx }
-func (h handle) CheckLimit()              { h.r.stopIfLimited() }
-func (h handle) RunID() string            { return h.r.rec.RunID }
-func (h handle) Harness() rec.Harness     { return h.r.rec.Harness }
-func (h handle) Note(msg string)          { h.r.notes = append(h.r.notes, msg) }
-func (h handle) RunDir() string           { return h.r.runDir }
-func (h handle) Secrets() []string        { return h.r.secrets() }
+func (h handle) Last() rec.Turn       { return h.r.last }
+func (h handle) Now() *rec.Record     { return h.r.now() }
+func (h handle) SyncLive()            { h.r.syncLive() }
+func (h handle) Ctx() context.Context { return h.r.ctx }
+func (h handle) CheckLimit()          { h.r.stopIfLimited() }
+func (h handle) RunID() string        { return h.r.rec.RunID }
+func (h handle) Harness() rec.Harness { return h.r.rec.Harness }
+func (h handle) Note(msg string)      { h.r.notes = append(h.r.notes, msg) }
+func (h handle) RunDir() string       { return h.r.runDir }
+func (h handle) Secrets() []string    { return h.r.secrets() }
+
+// SetIncomplete is the case's own reason, which is never a registry's or a model provider's
+// (rec.IncompleteRegistry, rec.IncompleteProvider).
+func (h handle) SetIncomplete(why string) {
+	h.r.rec.Incomplete = why
+	h.r.registryFault, h.r.providerFault = "", ""
+}
+
 func (h handle) State(k string) (string, bool) {
 	v, ok := h.r.rec.State[k]
 	return v, ok
 }
 
 func (h handle) Handover(creds []string) {
-	if err := h.r.handover(creds); err != nil && h.r.rec.Incomplete == "" {
-		h.r.rec.Incomplete = err.Error()
+	if err := h.r.handover(creds); err != nil {
+		h.r.markIncomplete(err.Error())
 	}
 }
 
@@ -171,8 +184,12 @@ func (h handle) Persona(system string, maxTokens int) (string, bool) {
 func (h handle) Inbox(name string) (string, bool)               { return h.r.inboxAddress(name) }
 func (h handle) InboxMessages(name string) ([]rec.Email, error) { return h.r.inboxMessages(name) }
 
-// setupHandle is the run's SetupHandle.
-type setupHandle struct{ r *run }
+// setupHandle is the run's SetupHandle: Reset's, or with cleanup Cleanup's (whose requests are
+// counted on their own meter, never refused at the run's cap: hostspend.go).
+type setupHandle struct {
+	r       *run
+	cleanup bool
+}
 
 func (s setupHandle) RunID() string           { return s.r.rec.RunID }
 func (s setupHandle) Set(key, value string)   { s.r.rec.State[key] = value }
@@ -189,6 +206,9 @@ func (s setupHandle) Issue(cred string, parts map[string]string) error {
 		return fmt.Errorf("credential %s is an MCP OAuth token from mcp-auth: Reset can't issue its parts", cred)
 	}
 	for _, k := range sortedKeys(parts) {
+		if pre, ok := cr.c.RequirePrefix[k]; ok && !strings.HasPrefix(parts[k], pre) {
+			return fmt.Errorf("credential %s part %s: the issued value doesn't start with the prefix its RequirePrefix asks for", cred, k)
+		}
 		if len(parts[k]) < redact.MinLen {
 			return fmt.Errorf("credential %s part %s is shorter than %d characters, too short to redact reliably", cred, k, redact.MinLen)
 		}
@@ -196,10 +216,11 @@ func (s setupHandle) Issue(cred string, parts map[string]string) error {
 	for _, k := range sortedKeys(parts) {
 		v := parts[k]
 		cr.real[k] = v
+		delete(cr.unset, k) // a keyless run's unset part has a value now: the host's client may send it
 		if cr.ph[k] == "" {
 			// A part the world declared no secret for: without a placeholder the proxy couldn't
 			// swap it, and the agent would get an empty variable.
-			cr.ph[k] = standin.For(cr.c.PlaceholderLike[k], v)
+			cr.ph[k] = placeholderFor(cr.c, k, v)
 			s.r.rec.Placeholders[cred+"/"+k] = cr.ph[k]
 		}
 	}
@@ -222,7 +243,9 @@ func (g gradeHandle) Run(name string, spec ExecSpec) {
 	g.r.gradeRun(name, spec)
 }
 func (g gradeHandle) Client(cred string) (http.RoundTripper, error) { return g.r.gradeClient(cred) }
-func (s setupHandle) Client(cred string) (http.RoundTripper, error) { return s.r.client(cred) }
+func (s setupHandle) Client(cred string) (http.RoundTripper, error) {
+	return s.r.hostClient(cred, s.cleanup)
+}
 
 // judgeHandle is the run's JudgeHandle: one offline Exec, and so one cache, per judging.
 type judgeHandle struct {
@@ -338,7 +361,12 @@ func (r *run) turn(kind, name, message string) rec.Turn {
 		r.stopWith("timeout", fmt.Sprintf("timeout: %s cut its turn at the run's remaining time, just before the case's limit of %s",
 			r.spec.Harness, r.spec.Timeout))
 	default:
-		r.rec.Incomplete = fmt.Sprintf("turn %s: %v", name, err)
+		// A transcript that couldn't be written this turn is the first reason; the turn's is another.
+		why := fmt.Sprintf("turn %s: %v", name, err)
+		r.markIncomplete(why)
+		if r.rec.Incomplete == why && r.providerFault == "" && common.ProviderLimited(err) {
+			r.providerFault, r.providerTurn = why, t // the provider's alone, unless another fault follows
+		}
 	}
 	r.last = t
 	r.checkSpend()
@@ -367,7 +395,5 @@ func (r *run) writeTranscript(file string, b []byte) {
 	}
 	why := "a turn's transcript couldn't be written to turns/: " + err.Error()
 	r.noteOnce(why)
-	if r.rec.Incomplete == "" {
-		r.rec.Incomplete = why
-	}
+	r.markIncomplete(why)
 }
