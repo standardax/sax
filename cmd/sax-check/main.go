@@ -266,7 +266,7 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 		fmt.Fprintln(stderr, "-max-usd must be 0 (nothing paid runs) or a positive number of US dollars")
 		return o, 2, false
 	}
-	return o, 0, true
+	return withPreviousMode(o), 0, true
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -522,6 +522,37 @@ func rejudge(ctx context.Context, c *Config, o options, stderr io.Writer) error 
 // whose only unmade runs were undecided gives (stepExit), so it doesn't stop the steps after it.
 func childEnv(c *Config) []string {
 	return append(os.Environ(), standInEnv+"="+c.StandIn(), cli.UndecidedExitEnv+"="+strconv.Itoa(cli.ExitUndecided))
+}
+
+// previousMode is the mode the run folder's report.json was written in (static, keyless or
+// keyed), "" without a report.json this sax reads: then the flags decide, as they always have
+// (readPrevious refuses one a newer sax wrote).
+func previousMode(dir string) string {
+	raw, err := os.ReadFile(filepath.Join(dir, "report.json"))
+	if err != nil {
+		return ""
+	}
+	prev, err := results.DecodeReport(raw)
+	if err != nil {
+		return ""
+	}
+	return prev.Mode
+}
+
+// withPreviousMode is -report's options in the mode the folder's report was written in
+// (previousMode): a -static-only folder's asked no agent to run, and a -keyed one's runs held the
+// key. -static-only and -keyed, given, choose.
+func withPreviousMode(o options) options {
+	if !o.reportOnly || o.staticOnly || o.keyed {
+		return o
+	}
+	switch previousMode(o.runDir) {
+	case "static":
+		o.staticOnly = true
+	case modeKeyed:
+		o.keyed = true
+	}
+	return o
 }
 
 // readPrevious reads a run folder's probe.json, and from its report.json what -report can't
