@@ -18,8 +18,10 @@ import (
 
 // Selection picks cases by their metadata. Flags of one kind widen: any of the -tag values, any
 // of the -page values, and for each label key any of its -label values. Kinds narrow: a case must
-// match every kind given (each label key being its own), and -changed.
+// match every kind given (each label key being its own), and -changed. -all (run's only, AllFlag)
+// picks every case and stands alone.
 type Selection struct {
+	all     bool
 	labels  multiFlag // k=v
 	tags    multiFlag
 	pages   multiFlag
@@ -43,10 +45,21 @@ func (sel *Selection) Flags(fs *flag.FlagSet) {
 	fs.StringVar(&sel.repo, "repo", "", "with -changed: a directory in the repository to read (default: the suite directory's repository, found with git rev-parse --show-toplevel)")
 }
 
+// AllFlag registers -all, for a command where a selection of none isn't every case (run).
+func (sel *Selection) AllFlag(fs *flag.FlagSet) {
+	fs.BoolVar(&sel.all, "all", false, "select every case of the suite (skipped ones are still skipped); not with -case or another selection flag")
+}
+
+// All says -all was given.
+func (sel Selection) All() bool { return sel.all }
+
 // Empty says no selection was given.
 func (sel Selection) Empty() bool {
-	return len(sel.labels) == 0 && len(sel.tags) == 0 && len(sel.pages) == 0 && sel.changed == ""
+	return !sel.all && len(sel.labels) == 0 && len(sel.tags) == 0 && len(sel.pages) == 0 && sel.changed == ""
 }
+
+// NoSelection is the refusal when neither -case nor a selection was given.
+const NoSelection = "give -case or a selection (-all, -label, -tag, -page, -changed)"
 
 // Chosen is what a selection chose, as indexes into Suite.Cases in suite order: the cases that
 // run, those skipped (Case.Skip), and warnings (a -label, -tag or -page no case matches).
@@ -76,6 +89,9 @@ func (s Suite) Select(sel Selection) (run, skipped []int, err error) {
 // warning, not an error: the other values still select.
 func (s Suite) Choose(sel Selection) (Chosen, error) {
 	var ch Chosen
+	if sel.all && (len(sel.labels) > 0 || len(sel.tags) > 0 || len(sel.pages) > 0 || sel.changed != "" || sel.repo != "") {
+		return ch, errors.New("-all selects every case: give it without -label, -tag, -page, -changed or -repo")
+	}
 	labels := map[string][]string{}
 	for _, kv := range sel.labels {
 		k, v, ok := strings.Cut(kv, "=")
@@ -393,11 +409,14 @@ func (s Suite) CasesFor(id string, sel Selection) ([]int, error) {
 // selection's cases, with the skipped ones and the selection's warnings (printed, as Select does).
 func (s Suite) ChosenFor(id string, sel Selection) (Chosen, error) {
 	if id != "" {
+		if sel.all {
+			return Chosen{}, errors.New("-all selects every case: give -case or -all, not both")
+		}
 		run, err := s.caseFor(id)
 		return Chosen{Run: run}, err
 	}
 	if sel.Empty() {
-		return Chosen{}, fmt.Errorf("give -case or a selection (-label, -tag, -page, -changed)")
+		return Chosen{}, errors.New(NoSelection)
 	}
 	ch, err := s.Choose(sel)
 	if err != nil {

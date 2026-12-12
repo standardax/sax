@@ -93,7 +93,11 @@ so:
 - An assertion after `if <condition on the run> { return }` is warned about as one inside the `if` would be; an
   early return under a `switch` or a loop isn't.
 - Validate shows each assertion can fail from records it synthesizes, one assertion at a time: two assertions that
-  can never hold together in one real run (a request both 200 and 404) each validate.
+  can never hold together in one real run (a request both 200 and 404) each validate. A command's filters build one
+  command line: `Program`'s argv first, then each `Line` matcher's example the line doesn't match yet (a `Line` that
+  reads a Val counts as met once the line holds its example); a line and a program that can't agree (`Program("npm")`
+  with `Line(Prefix("yarn "))`) aren't synthesized (`TestSynthesisCommandLines`,
+  `TestSynthesisCommandLineCombinations`).
 - A `sax.Custom`, a `Where` and a `sax.MatchFunc` without an example are code validate can't see into: it reports
   that they "can't be shown to break" until `.ProvedBy` gives a record that breaks them.
 - A judged assertion is as good as its wording and the judge's model: nothing offline checks the judge reads it

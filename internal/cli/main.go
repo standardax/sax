@@ -488,6 +488,7 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 	var o RunOptions
 	var sel measure.Selection
 	sel.Flags(fs)
+	sel.AllFlag(fs)
 	group := fs.String("group", "", "with a selection or repeats: group the checklist's blocks by this case label (report's -group)")
 	fs.StringVar(&o.Case, "case", "", "case ID")
 	fs.StringVar(&o.RunDir, "run-dir", "", "directory for this run (created); with a selection, a folder per case inside it")
@@ -518,6 +519,10 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 		return code
 	}
 	if limitsRefused(s, cost.EstimateOnly) {
+		return 2
+	}
+	if o.Case != "" && sel.All() {
+		fmt.Fprintln(os.Stderr, "sax: -all selects every case: give -case or -all, not both")
 		return 2
 	}
 	plan.Nest = ExplicitN(fs)
@@ -586,7 +591,7 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 	}
 	if o.Case == "" {
 		if sel.Empty() {
-			fmt.Fprintln(os.Stderr, "sax: give -case or a selection (-label, -tag, -page, -changed)")
+			fmt.Fprintln(os.Stderr, "sax: "+measure.NoSelection)
 			return 2
 		}
 		if o.RunDir == "" && !cost.EstimateOnly {
