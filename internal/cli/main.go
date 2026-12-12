@@ -376,7 +376,7 @@ func pickMain(ctx context.Context, s *suite.Suite, args []string) int {
 	fs.StringVar(&o.RunDir, "run-dir", "", "folder for the runs and pick.json")
 	fs.StringVar(&o.SuiteDir, "suite-dir", ".", "the suite's package directory")
 	harnesses := fs.String("harness", harness.Default, "the agents, comma-separated: "+harness.AgentList())
-	model := fs.String("model", "", "the model, or harness=model,... (Codex's memory baseline needs one, or uses the one its runs used)")
+	model := fs.String("model", "", "the model, or harness=model,... (default: sax.lock's, else the harness's: agy's pick runs use gemini-4-hydrogen-medium; Codex's memory baseline needs one, or uses the one its runs used)")
 	image := fs.String("image", "", "the agent image, or harness=image,...")
 	keyEnv := fs.String("harness-key-env", "", "the harness key variable, or harness=variable,... (also the memory baseline's key)")
 	var cf ClassifierFlags

@@ -23,9 +23,12 @@ import (
 const Default = "claude-code"
 
 // Defaults are a harness's built-in image, model and key variable ("" where it has none: Codex
-// picks its own model).
+// picks its own model). PickModel is the model its pick-study runs use when neither -model nor
+// sax.lock names one ("" for Model): a cheaper one where Model would price a pick study out of
+// reach (PickModel).
 type Defaults struct {
 	Image, Model, KeyEnv string
+	PickModel            string
 }
 
 // Provider is one model provider a multi-provider harness runs on: the variable that names its key
@@ -370,6 +373,15 @@ func DefaultsOf(name string) Defaults {
 		return d.Defaults
 	}
 	return Defaults{}
+}
+
+// PickModel is the model harness name's pick-study runs ask for: model when one is chosen (-model,
+// else sax.lock's), else the harness's PickModel; "" when neither, for the caller's usual default.
+func PickModel(name, model string) string {
+	if d := lookup(name); model == "" && d != nil && d.Agent {
+		return d.Defaults.PickModel
+	}
+	return model
 }
 
 // PriceModel is the model a harness's run is priced as: "" for one that reports its own cost in

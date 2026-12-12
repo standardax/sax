@@ -118,6 +118,7 @@ type EstimateLine (comparable) struct
 	Kind string `json:"kind"`
 	Harness string `json:"harness,omitempty"`
 	Model string `json:"model"`
+	PickModel string `json:"pick_model,omitempty"`
 	Provider string `json:"provider"`
 	TaskRuns int `json:"task_runs"`
 	PickRuns int `json:"pick_runs"`
