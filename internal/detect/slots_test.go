@@ -307,9 +307,23 @@ func TestScopedNotSecretPattern(t *testing.T) {
 	}
 	reg := Config{Formats: []Format{{Name: "card", Pattern: `[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`, In: []string{"field:card_token"}}},
 		NotSecrets: c.NotSecrets}
+	if err := reg.Validate(); err != nil {
+		t.Fatal(err)
+	}
 	rs := &Set{Registered: reg.Detector(), Slots: reg.Slots(nil)}
 	if got, _ := rs.Redact(`{"card_token":"`+id+`"}`, at); got != `{"card_token":"[redacted format/card]"}` {
 		t.Errorf("a registered format was spared: %q", got)
+	}
+	// A credential's placement always holds a secret: a pattern doesn't change that.
+	placed := Config{NotSecrets: []NotSecret{{Pattern: uuid, In: []string{"header:X-Api-Key"}}}}
+	if err := placed.CheckPlacements([]string{"header:X-Api-Key"}); err == nil {
+		t.Error("a pattern on a credential's placement was taken")
+	}
+	// A header slot, its name and host in another case.
+	hs := Config{NotSecrets: []NotSecret{{Pattern: uuid, In: []string{"header:X-Card-Token"}, Host: "api.example.test"}}}
+	hset := &Set{Builtin: Builtin(), Slots: hs.Slots(nil)}
+	if got, _ := hset.Redact(id, Position{Where: Header, Name: "x-card-token", Host: "API.example.test"}); got != id {
+		t.Errorf("a UUID in its spared header (another case) was redacted: %q", got)
 	}
 	for _, bad := range []NotSecret{
 		{Pattern: uuid, In: []string{"header:Authorization"}},

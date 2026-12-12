@@ -89,7 +89,8 @@ keeps the run off `-store` and away from the AI judge: register its shape in `se
 - `not_secrets`: a `pattern` of values a built-in format or a slot would take for a secret but aren't (a public key
   of a known shape), or slots (`in`, optionally on one `host`) whose values aren't secrets (a trace token), or both:
   slots whose values aren't secrets when the pattern matches them whole (object IDs that are UUIDs in a field named
-  `card_token`); any other value there is still read as a possible secret. They
+  `card_token`); any other value there is still read as a possible secret, and a built-in format's match there is
+  still redacted. They
   never spare a real value or one of your `secret_formats`, and can't name `Authorization` or where your key goes.
 - Built-in formats whose prefix is a company's or product's name aren't in sax: register yours here. An optional
   rules pack of such formats could come later, outside this repository.
