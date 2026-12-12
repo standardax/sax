@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="464" height="398" viewBox="-12 -12 464 398" role="img" aria-labelledby="t d">
+  <title id="t">How sax works</title>
+  <desc id="d">A coding agent runs in a sealed sandbox with a placeholder key. Every request goes through the sax proxy, which adds the real key, blocks guarded calls and records the request, on its way to your docs, API and MCP. The report shows evidence for each agent by stage: Find, Choose, Sign up, Connect, Run.</desc>
+  <style>
+    svg { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; }
+    /* The diagram brings its own background, switched with its text colors: if the image picks a different scheme
+       than the page around it (Safari, or a GitHub theme unlike the OS), it shows as a panel rather than vanishing. */
+    .bg { fill: #fffdf9; }
+    .ink { fill: #1f2328; } .mute { fill: #59636e; } .acc { fill: #263ccd; }
+    .box { fill: none; stroke: #d1d9e0; }
+    .zone { fill: none; stroke: #9aa3ad; stroke-width: 1.2; stroke-dasharray: 5 4; }
+    .proxy { fill: rgba(38, 60, 205, .06); stroke: #263ccd; stroke-width: 1.5; }
+    .chip { fill: rgba(127, 127, 127, .08); stroke: #d1d9e0; }
+    .line { stroke: #263ccd; stroke-width: 1.5; fill: none; }
+    .head { fill: #263ccd; }
+    .cap { font-size: 11px; font-weight: 600; letter-spacing: .06em; }
+    .t { font-size: 16px; font-weight: 600; } .s { font-size: 13.5px; } .xs { font-size: 12.5px; }
+    .m { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0d1117; }
+      .ink { fill: #f0f6fc; } .mute { fill: #9198a1; } .acc { fill: #8f9eff; }
+      .box, .chip { stroke: #3d444d; } .zone { stroke: #656c76; }
+      .proxy { fill: rgba(143, 158, 255, .08); stroke: #8f9eff; }
+      .line { stroke: #8f9eff; } .head { fill: #8f9eff; }
+    }
+  </style>
+
+  <rect class="bg" x="-12" y="-12" width="464" height="398" rx="12"/>
+
+  <!-- 1. The agent, sealed in a sandbox -->
+  <rect class="zone" x="1" y="1" width="438" height="94" rx="10"/>
+  <text class="cap acc" x="16" y="24">SEALED SANDBOX</text>
+  <text class="t ink" x="16" y="52">Coding agent</text>
+  <text class="s mute" x="16" y="73">Claude Code, Codex, Antigravity</text>
+  <rect class="chip" x="296" y="34" width="128" height="24" rx="12"/>
+  <text class="m mute" x="360" y="50" text-anchor="middle">placeholder key</text>
+  <text class="xs mute" x="424" y="80" text-anchor="end">no direct internet, no host files</text>
+
+  <!-- every request leaves through the proxy -->
+  <path class="line" d="M131 95 V121"/>
+  <path class="head" d="M131 128 l-4.5 -8 h9 z"/>
+  <text class="xs mute" x="142" y="116">every request</text>
+
+  <!-- 2. The proxy, the only way out -->
+  <rect class="proxy" x="1" y="128" width="260" height="120" rx="10"/>
+  <text class="t ink" x="16" y="156">sax proxy</text>
+  <g class="s ink">
+    <circle class="head" cx="20" cy="178" r="2.5"/><text x="29" y="183">adds the real key</text>
+    <circle class="head" cx="20" cy="202" r="2.5"/><text x="29" y="207">blocks guarded calls</text>
+    <circle class="head" cx="20" cy="226" r="2.5"/><text x="29" y="231">records every request</text>
+  </g>
+
+  <!-- on to the product, as published -->
+  <path class="line" d="M261 188 H283"/>
+  <path class="head" d="M290 188 l-8 -4.5 v9 z"/>
+  <rect class="box" x="290" y="150" width="149" height="76" rx="10"/>
+  <text class="t ink" x="305" y="182">Your product</text>
+  <text class="s mute" x="305" y="203">docs, API, MCP</text>
+
+  <!-- 3. What was recorded becomes the report -->
+  <path class="line" d="M131 248 V273"/>
+  <path class="head" d="M131 280 l-4.5 -8 h9 z"/>
+  <rect class="box" x="1" y="280" width="438" height="92" rx="10"/>
+  <text x="16" y="306"><tspan class="t ink">Report</tspan><tspan class="s mute" dx="8">evidence by agent and stage</tspan></text>
+  <g class="xs ink" text-anchor="middle">
+    <rect class="chip" x="16" y="324" width="76" height="30" rx="15"/><text x="54" y="343">Find</text>
+    <rect class="chip" x="98" y="324" width="76" height="30" rx="15"/><text x="136" y="343">Choose</text>
+    <rect class="chip" x="180" y="324" width="76" height="30" rx="15"/><text x="218" y="343">Sign up</text>
+    <rect class="chip" x="262" y="324" width="76" height="30" rx="15"/><text x="300" y="343">Connect</text>
+    <rect class="chip" x="344" y="324" width="80" height="30" rx="15"/><text x="384" y="343">Run</text>
+  </g>
+</svg>
