@@ -474,6 +474,7 @@ func (b *builder) addTaskRuns(dir string, rs []results.Run) {
 		}
 		counts[k].Runs++
 		tr.pack = *pk
+		tr.pack.CertRejected = certRejections(r.Record, b.c.certScopes())
 		b.runs = append(b.runs, tr)
 		b.taskOpened = append(b.taskOpened, pagesOpened(r.Record, ""))
 		b.sawRun(r.Record.Started)
@@ -761,6 +762,7 @@ func (b *builder) addRuns(spec *probe.Spec, specConfigured bool) {
 	b.promote(&authErr, false, "")
 	b.addConnectRuns()
 	b.addTunnelOnly()
+	b.addCertRejected()
 	b.addCallFacts(spec, specConfigured)
 	b.promote(&repeats, false, "")
 	b.promote(&resent, false, "")

@@ -180,10 +180,12 @@ const fetchTunnelWindow = 10 * time.Second
 // opened: no such host, a refused connection), was the harness's own fetch tool's: the harness's
 // fetches are seen (FetchUA), it fetched q's host at most fetchTunnelWindow before q, and the agent
 // started no command in that window (a command at the fetch's time included). A command started
-// earlier and still running isn't seen (a command carries its start only). It decides only the record's label: what the proxy allowed was decided by
+// earlier and still running isn't seen (a command carries its start only). A CONNECT whose client
+// rejected the proxy's certificate (Request.TLS) never is: the harness's fetch tool trusts the
+// proxy's CA. It decides only the record's label: what the proxy allowed was decided by
 // its own source.
 func (h *harness) fetchTunnel(q rec.Request, fetches []rec.Fetch, cmds []rec.Command) bool {
-	if h == nil || h.Traits.FetchUA == "" || q.Method != "CONNECT" || len(q.Header) > 0 {
+	if h == nil || h.Traits.FetchUA == "" || q.Method != "CONNECT" || len(q.Header) > 0 || q.TLS != "" {
 		return false
 	}
 	host := hostnameOf(q.URL)

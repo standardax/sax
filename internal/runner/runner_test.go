@@ -566,7 +566,8 @@ func TestClaudeUserFetchIsTheHarnesss(t *testing.T) {
 // A CONNECT that never tunneled (no such host) carries no User-Agent. It's the fetch tool's when
 // the harness fetched its host at most 10s before and the agent started no command in those 10s:
 // else it stays the shell's (a tie too), and so it does under a harness
-// whose fetches sax doesn't see, for a request with headers, and once the session is collected.
+// whose fetches sax doesn't see, for a request with headers, for a CONNECT whose client rejected
+// the proxy's certificate, and once the session is collected.
 func TestFailedFetchTunnelIsTheHarnesss(t *testing.T) {
 	start := time.Now()
 	fetch := func(at time.Duration, u, src string) rec.Fetch {
@@ -606,6 +607,9 @@ func TestFailedFetchTunnelIsTheHarnesss(t *testing.T) {
 			connect(39100*time.Millisecond, "https://docs.vendor.test:443"), false, "shell"},
 		{"collected", "claude-code", []rec.Fetch{fetch(39*time.Second, docs, "harness")}, nil,
 			connect(39100*time.Millisecond, "https://docs.vendor.test:443"), true, "shell"},
+		{"a rejected certificate", "claude-code", []rec.Fetch{fetch(39*time.Second, docs, "harness")}, nil,
+			proxy.Line{T: start.Add(39100 * time.Millisecond), Request: rec.Request{Method: "CONNECT", URL: "https://docs.vendor.test:443", Status: 200,
+				TLS: rec.TLSClientRejectedCert}}, false, "shell"},
 		{"a GET", "claude-code", []rec.Fetch{fetch(39*time.Second, docs, "harness")}, nil,
 			proxy.Line{T: start.Add(39100 * time.Millisecond), Request: rec.Request{Method: "GET", URL: docs}}, false, "shell"},
 	} {

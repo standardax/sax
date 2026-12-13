@@ -7,12 +7,16 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/standardax/sax/internal/proxyenv"
@@ -75,7 +79,8 @@ func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 		p.pend.done(c)
 		return
 	}
-	go p.tunnel(&peekConn{Conn: c, r: brw.Reader}, arrived, target, source, strict)
+	ua := r.Header.Get("User-Agent") // kept for the line of a client that rejects the certificate
+	go p.tunnel(&peekConn{Conn: c, r: brw.Reader}, arrived, target, source, ua, strict)
 }
 
 // connectRefusal is the status line refusing a CONNECT to target before its tunnel is accepted,
@@ -208,8 +213,10 @@ func statusLine(status string) string {
 	return status
 }
 
-// tunnel serves one CONNECT: TLS if the client starts a handshake, plain HTTP otherwise.
-func (p *Proxy) tunnel(c *peekConn, arrived time.Time, target, source string, strict bool) {
+// tunnel serves one CONNECT: TLS if the client starts a handshake, plain HTTP otherwise. A
+// handshake the client failed by rejecting the proxy's certificate (certRejection) is recorded as
+// such, with the CONNECT's User-Agent (ua), if it had one.
+func (p *Proxy) tunnel(c *peekConn, arrived time.Time, target, source, ua string, strict bool) {
 	defer p.pend.done(c.Conn)
 	c.SetReadDeadline(time.Now().Add(time.Minute))
 	first, err := c.r.Peek(1)
@@ -224,6 +231,7 @@ func (p *Proxy) tunnel(c *peekConn, arrived time.Time, target, source string, st
 		return
 	}
 	certHost, _, _ := net.SplitHostPort(target)
+	var certAt atomic.Int64 // when GetCertificate returned a leaf (Unix nanoseconds): the proxy's certificate on its way
 	tc := tls.Server(c, &tls.Config{
 		MinVersion: tls.VersionTLS12,
 		NextProtos: []string{"http/1.1"},
@@ -232,17 +240,70 @@ func (p *Proxy) tunnel(c *peekConn, arrived time.Time, target, source string, st
 			if name == "" {
 				name = certHost
 			}
-			return p.ca.leaf(name)
+			leaf, err := p.ca.leaf(name)
+			if err == nil {
+				certAt.Store(time.Now().UnixNano())
+			}
+			return leaf, err
 		},
 	})
 	c.SetDeadline(time.Now().Add(30 * time.Second))
 	if err := tc.Handshake(); err != nil {
 		tc.Close()
+		var sent time.Time
+		if n := certAt.Load(); n != 0 {
+			sent = time.Unix(0, n)
+		}
+		if alert, ok := certRejection(err, sent, time.Now()); ok {
+			l := Line{T: arrived, Request: rec.Request{Method: "CONNECT", URL: p.sec.redactURL("https://" + target), Status: http.StatusOK,
+				Source: source, TLS: rec.TLSClientRejectedCert, TLSAlert: alert}}
+			if ua != "" {
+				l.Request.Header = p.sec.redactHeader(http.Header{"User-Agent": {ua}}, certHost)
+			}
+			_ = p.rec.line(l)
+			return
+		}
 		p.connectLine(arrived, target, source, http.StatusOK)
 		return
 	}
 	c.SetDeadline(time.Time{})
 	p.innerLn.push(&tunnelConn{Conn: tc, scheme: "https", target: target, source: source, p: p, arrived: arrived, strict: strict})
+}
+
+// certAlerts are the TLS alerts a client sends rejecting a certificate (RFC 8446, section 6.2),
+// as crypto/tls names them: bad_certificate, unsupported_certificate, certificate_revoked,
+// certificate_expired, certificate_unknown and unknown_ca.
+var certAlerts = []string{"bad certificate", "unsupported certificate", "revoked certificate", "expired certificate",
+	"unknown certificate", "unknown certificate authority"}
+
+// certCloseWindow is how soon after the proxy's certificate went out a close without an alert
+// reads as the client rejecting it: a client that checks the certificate closes at once, while a
+// process killed or timed out mid-handshake rarely lands in the window.
+const certCloseWindow = 2 * time.Second
+
+// certRejection reports whether a server handshake's error says the client rejected the proxy's
+// certificate, and the alert it sent ("" for none): a certificate alert from the client
+// (certAlerts) once the certificate went out (certAt; zero when it never did), or the connection
+// closed or reset with no alert within certCloseWindow of that. A timeout, a version or cipher the
+// two don't share (the proxy's own alert), another alert, any failure before the certificate went
+// out, or a close long after isn't one.
+func certRejection(err error, certAt, now time.Time) (alert string, ok bool) {
+	if certAt.IsZero() {
+		return "", false // the proxy's certificate never went out: whatever failed, the client didn't reject it
+	}
+	var op *net.OpError
+	if errors.As(err, &op) && op.Op == "remote error" && op.Err != nil {
+		// crypto/tls reports a client's alert as "remote error: tls: <name>".
+		name := strings.TrimPrefix(op.Err.Error(), "tls: ")
+		if !slices.Contains(certAlerts, name) {
+			return "", false
+		}
+		return name, true
+	}
+	if now.Sub(certAt) > certCloseWindow || errors.Is(err, os.ErrDeadlineExceeded) {
+		return "", false
+	}
+	return "", errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET)
 }
 
 // peekConn reads through a buffered reader (bytes the client sent with or right after CONNECT).

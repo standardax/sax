@@ -460,6 +460,8 @@ func (b *builder) seen(id string) (func(taskRun) bool, bool) {
 		return func(r taskRun) bool { return len(r.pack.Blocked) > 0 }, true
 	case checkcatalog.Refusals:
 		return func(r taskRun) bool { return len(r.pack.Refused) > 0 }, true
+	case checkcatalog.CertRejected:
+		return func(r taskRun) bool { return len(r.pack.CertRejected) > 0 }, true
 	case checkcatalog.NoAccountPathUsed:
 		return func(r taskRun) bool { return len(r.pack.Accountless) > 0 }, true
 	case checkcatalog.SDKInstallAndUse:
