@@ -7,8 +7,12 @@ The Docker sandbox's Go API (`Spec`, `Start`, `Sandbox`'s methods, `ExecOptions`
 The agent container runs on an internal Docker network whose only other member is the proxy container; the proxy
 container is also on a normal network for egress. The agent's environment adds `HTTPS_PROXY`, `HTTP_PROXY`,
 `https_proxy`, `http_proxy` (the proxy), `NO_PROXY=localhost,127.0.0.1`, and CA settings pointing at a bundle of the
-system CAs plus `ca.pem` (`NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`,
-`GIT_SSL_CAINFO`; a client that passes its own bundle, as some SDKs do, ignores them and fails its handshake: [guarantees](../guarantees.md#the-sandbox), "Not covered"), and `NODE_USE_ENV_PROXY=1` (Node 22's built-in fetch and global agents ignore the proxy variables without it; the images' preload, below, extends it to every agent). The agent runs as a non-root user `agent` with `HOME=/home/agent`.
+system CAs plus `ca.pem` (`NODE_EXTRA_CA_CERTS` and `DENO_CERT`, which add `ca.pem` alone to their roots, and, naming
+the bundle, `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `GIT_SSL_CAINFO`, `AWS_CA_BUNDLE`, `PIP_CERT`,
+`CARGO_HTTP_CAINFO`, `GRPC_DEFAULT_SSL_ROOTS_FILE_PATH`, `HEX_CACERTS_PATH`, `NIX_SSL_CERT_FILE`, `HTTPLIB2_CA_CERTS`,
+`BUNDLE_SSL_CA_CERT` and `NPM_CONFIG_CAFILE`, each tool's in
+`sandbox.ProxyEnv`; World.Env can't set them, and a local MCP server gets them too; the image's system store and a JVM's
+truststore don't hold `ca.pem`; a client that passes its own bundle, as some SDKs do, ignores them and fails its handshake: [guarantees](../guarantees.md#the-sandbox), "Not covered"), and `NODE_USE_ENV_PROXY=1` (Node 22's built-in fetch and global agents ignore the proxy variables without it; the images' preload, below, extends it to every agent). The agent runs as a non-root user `agent` with `HOME=/home/agent`.
 
 **DNS and transparent egress.** The agent's resolver is the proxy: right after its container starts, before anything
 else runs in it, Start overwrites `/etc/resolv.conf` in place as root (Docker bind-mounts it, so no rename) with

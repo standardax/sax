@@ -46,11 +46,14 @@ type ServerEnv struct {
 	ProxyUser, ProxyPassword string
 }
 
-// ProxyVars are the variables that route a process through the proxy and trust its CA (NODE_OPTIONS
+// ProxyVars are the variables that route a process through the proxy and trust its CA (sandbox.ProxyEnv's; NODE_OPTIONS
 // loads the images' preload that gives every Node http agent the proxy settings): mcp-host sets
 // them for its server from HostConfig.ProxyEnv, over any the sidecar's own environment has.
 var ProxyVars = []string{"HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "NO_PROXY", "no_proxy",
-	"NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "GIT_SSL_CAINFO", "NODE_USE_ENV_PROXY", "NODE_OPTIONS"}
+	"NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "GIT_SSL_CAINFO", "AWS_CA_BUNDLE", "PIP_CERT",
+	"CARGO_HTTP_CAINFO", "GRPC_DEFAULT_SSL_ROOTS_FILE_PATH", "DENO_CERT", "HEX_CACERTS_PATH", "NIX_SSL_CERT_FILE",
+	"HTTPLIB2_CA_CERTS", "BUNDLE_SSL_CA_CERT", "NPM_CONFIG_CAFILE",
+	"NODE_USE_ENV_PROXY", "NODE_OPTIONS"}
 
 // ChildEnv is a server's environment: base (its sidecar's, the proxy variables set), the proxy
 // URLs given the server's proxy user, then the server's own Env. The server's Env can't replace a
