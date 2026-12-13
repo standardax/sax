@@ -615,24 +615,48 @@ while :; do
 done`
 
 // ProxyEnv is the environment the agent gets for a proxy URL: the proxy variables and the CA
-// settings, pointing at the bundle Start installs.
+// settings (caVars), pointing at the CA and the bundle Start installs.
 func ProxyEnv(proxyURL string) map[string]string {
-	return map[string]string{
-		"HTTPS_PROXY":         proxyURL,
-		"HTTP_PROXY":          proxyURL,
-		"https_proxy":         proxyURL,
-		"http_proxy":          proxyURL,
-		"NO_PROXY":            "localhost,127.0.0.1",
-		"no_proxy":            "localhost,127.0.0.1",
-		"NODE_EXTRA_CA_CERTS": containerCA,
-		"SSL_CERT_FILE":       containerCABundle,
-		"REQUESTS_CA_BUNDLE":  containerCABundle,
-		"CURL_CA_BUNDLE":      containerCABundle,
-		"GIT_SSL_CAINFO":      containerCABundle,
-		"HOME":                containerHome,
+	env := map[string]string{
+		"HTTPS_PROXY": proxyURL,
+		"HTTP_PROXY":  proxyURL,
+		"https_proxy": proxyURL,
+		"http_proxy":  proxyURL,
+		"NO_PROXY":    "localhost,127.0.0.1",
+		"no_proxy":    "localhost,127.0.0.1",
+		"HOME":        containerHome,
 		// Node 22's built-in fetch ignores the proxy variables without it.
 		"NODE_USE_ENV_PROXY": "1",
 	}
+	for k, v := range caVars {
+		env[k] = v
+	}
+	return env
+}
+
+// caVars are the trust settings ProxyEnv sets, each with the tool that reads it. Those a tool adds
+// to its own roots name the run's CA; the others the bundle (the image's system CAs plus the
+// run's CA), since each replaces the tool's trust set.
+var caVars = map[string]string{
+	"NODE_EXTRA_CA_CERTS": containerCA,       // Node and Bun add it to their roots, so the CA alone
+	"SSL_CERT_FILE":       containerCABundle, // OpenSSL and what links it (Python's ssl, Ruby), Go
+	"REQUESTS_CA_BUNDLE":  containerCABundle, // Python's requests
+	"CURL_CA_BUNDLE":      containerCABundle, // curl
+	"GIT_SSL_CAINFO":      containerCABundle, // git over HTTPS
+	"AWS_CA_BUNDLE":       containerCABundle, // the AWS CLI and botocore (boto3)
+	"PIP_CERT":            containerCABundle, // pip's --cert
+	"CARGO_HTTP_CAINFO":   containerCABundle, // cargo's http.cainfo
+	// gRPC core's roots (Python's, Ruby's, PHP's and C++'s grpc), else a file it ships.
+	"GRPC_DEFAULT_SSL_ROOTS_FILE_PATH": containerCABundle,
+	"DENO_CERT":                        containerCA,       // Deno's --cert, added to its roots
+	"HEX_CACERTS_PATH":                 containerCABundle, // Elixir's Hex, else a bundle it ships
+	"NIX_SSL_CERT_FILE":                containerCABundle, // Nix
+	"HTTPLIB2_CA_CERTS":                containerCABundle, // Python's httplib2, else a bundle it ships
+	"BUNDLE_SSL_CA_CERT":               containerCABundle, // Bundler's ssl_ca_cert
+	// npm's cafile, over a project's .npmrc one, which would replace Node's roots and with them
+	// NODE_EXTRA_CA_CERTS (Yarn 1 and pnpm read npm_config_ too). No YARN_ variable: Yarn 2 and
+	// later refuse one they don't know, and Yarn 2 and 3 named the setting otherwise.
+	"NPM_CONFIG_CAFILE": containerCABundle,
 }
 
 // waitForCA waits for the proxy to write ca.pem, failing early if the proxy container exits, and
