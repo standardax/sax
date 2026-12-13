@@ -38,6 +38,7 @@ type (
 	GuardConf   = checkconfig.GuardConf
 	LimitsConf  = checkconfig.LimitsConf
 	Pick        = checkconfig.Pick
+	PickRunner  = checkconfig.PickRunner
 	PromptID    = checkconfig.PromptID
 	PeerConf    = checkconfig.PeerConf
 	CrawlConf   = checkconfig.CrawlConf

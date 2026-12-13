@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -117,6 +118,114 @@ type HarnessDefaults struct {
 	APIModel string
 }
 
+// Runner is one harness and model pair of a pick study's runs (sax pick -runners): its harness,
+// with its model, image and key variable resolved.
+type Runner struct {
+	Harness string
+	HarnessDefaults
+}
+
+// RunnerFolder is a pair's folder under a prompt's, in place of its harness's:
+// <harness>@<model>, the model's slashes as safeName writes them.
+func RunnerFolder(harness, model string) string { return harness + "@" + safeName(model) }
+
+// pickColumn is the runs of one harness, or one harness and model pair (runner, the pair's
+// model): its defaults and its folder under each prompt's.
+type pickColumn struct {
+	harness, runner, folder string
+	def                     HarnessDefaults
+}
+
+// columns are o's columns: each runner's, else each harness's at its Defaults (claude-code's
+// without Harnesses).
+func (o PickConfig) columns() []pickColumn {
+	var out []pickColumn
+	if len(o.Harnesses) == 0 && o.Runners == nil {
+		o.Harnesses = []string{harnessapi.Default}
+	}
+	if o.Runners != nil {
+		for _, r := range o.Runners {
+			out = append(out, pickColumn{harness: r.Harness, runner: r.Model, folder: RunnerFolder(r.Harness, r.Model), def: r.HarnessDefaults})
+		}
+		return out
+	}
+	for _, h := range o.Harnesses {
+		out = append(out, pickColumn{harness: h, folder: h, def: o.Defaults[h]})
+	}
+	return out
+}
+
+// checkColumns are o's columns once its runners are checked (at least one, each pair once in a
+// folder of its own, CheckRunner) and every harness is one o.Agents names.
+func (o PickConfig) checkColumns() ([]pickColumn, error) {
+	if o.Runners != nil && len(o.Runners) == 0 {
+		return nil, errors.New("-runners: no harness and model pairs given")
+	}
+	if cl := RunnerClashes(o.Runners); len(cl) > 0 {
+		return nil, fmt.Errorf("-runners: %s", strings.Join(cl, "; "))
+	}
+	for _, r := range o.Runners {
+		if err := CheckRunner(r.Harness, r.Model); err != nil {
+			return nil, fmt.Errorf("-runners %s=%s: %w", r.Harness, r.Model, err)
+		}
+	}
+	cols := o.columns()
+	return cols, knownHarnesses(harnessesOf(cols), o.Agents)
+}
+
+// harnessesOf are the columns' harnesses, each once, in order.
+func harnessesOf(cols []pickColumn) []string {
+	var out []string
+	for _, c := range cols {
+		if !slices.Contains(out, c.harness) {
+			out = append(out, c.harness)
+		}
+	}
+	return out
+}
+
+// runnerModelRE is a pair's model's name: it names the pair's folder (RunnerFolder) and travels in
+// -runners, so no space, comma, "=", ":" or a backslash, and no leading "-" (a flag to the harness's CLI);
+// sax-check's -model takes the same names.
+var runnerModelRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/@-]*$`)
+
+// CheckRunner says what's wrong with a harness and model pair, nil when nothing is: a model's name
+// (runnerModelRE, at most 200 bytes) its harness can run as sax pick and sax-check run it, with no
+// -provider-url (harness.CheckModel, harness.CheckProviderURL). Whether sax runs the harness is the
+// caller's check.
+func CheckRunner(harness, model string) error {
+	switch {
+	case model == "":
+		return errors.New("the model is empty: name the model the pair's pick runs use")
+	case len(model) > 200 || !runnerModelRE.MatchString(model):
+		return fmt.Errorf("%q isn't a model name (letters, digits and . _ / @ -, starting with a letter or digit)", textfmt.Clip(model, 60, "…"))
+	}
+	if err := harnessapi.CheckModel(harness, model); err != nil {
+		return err
+	}
+	return harnessapi.CheckProviderURL(harness, model, "")
+}
+
+// RunnerClashes says which of rs share a pair or a folder (RunnerFolder), one line each: their
+// runs and cells would mix.
+func RunnerClashes(rs []Runner) []string {
+	var out []string
+	first := map[string]Runner{}
+	for _, r := range rs {
+		f := RunnerFolder(r.Harness, r.Model)
+		if o, ok := first[f]; ok {
+			if o.Model == r.Model {
+				out = append(out, fmt.Sprintf("%s=%s is given twice", r.Harness, r.Model))
+			} else {
+				out = append(out, fmt.Sprintf("%s=%s and %s=%s share the run folder %s: name one model otherwise", o.Harness, o.Model, r.Harness, r.Model, f))
+			}
+			continue
+		}
+		first[f] = r
+	}
+	return out
+}
+
 // AgentReq is one agent run of a pick study: one turn of Prompt, in a fresh sandbox with the
 // study's Repo (else an empty workspace), no product credentials and no checks.
 type AgentReq struct {
@@ -149,6 +258,9 @@ type PickConfig struct {
 	Harnesses []string // default claude-code
 	Agents    []string // the harnesses a run may name (sax's registry); nil checks none
 	Defaults  map[string]HarnessDefaults
+	// Runners are harness and model pairs, in place of Harnesses and Defaults (nil: those): each
+	// pair's cells and folders apart, its runs and cells naming its model (RunnerModel).
+	Runners []Runner
 	// The classifier: its provider ("" for anthropic; it must write text), its model ("" for
 	// llm.DefaultClassifier's), and the reference to its key (default: the provider's variable,
 	// ANTHROPIC_API_KEY for anthropic). Never the judge's: the caller resolves them on their own.
@@ -405,6 +517,8 @@ type pickCellRun struct {
 	st      Study
 	prompt  Prompt
 	harness string
+	runner  string          // the pair's model, "" for a harness alone (pickColumn)
+	def     HarnessDefaults // the harness's, or the pair's, model, image and key variable
 	mode    string
 	dir     string
 	base    int // the first run's index (folders already there are kept)
@@ -630,10 +744,8 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 			return out, err
 		}
 	}
-	if len(o.Harnesses) == 0 {
-		o.Harnesses = []string{harnessapi.Default}
-	}
-	if err := knownHarnesses(o.Harnesses, o.Agents); err != nil {
+	cols, err := o.checkColumns()
+	if err != nil {
 		return out, err
 	}
 	var studies []Study
@@ -651,7 +763,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 	if f := PickFindings(o.Product, o.Studies); len(f) > 0 {
 		return out, fmt.Errorf("%s", strings.Join(f, "; "))
 	}
-	if err := checkModes(o.Modes, studies, o.Harnesses, o.WebSearch); err != nil {
+	if err := checkModes(o.Modes, studies, harnessesOf(cols), o.WebSearch); err != nil {
 		return out, err
 	}
 	if o.Agent == nil {
@@ -703,12 +815,12 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 			// again for its reply).
 			j.reserve = classifyingReserveUSD(judgePrice, o.ClassifierProvider, pickCatalog(o.Product, c.st), c.st, pickText(c), c.st.Followup && c.mode != modeMemory)
 		}
-		j.expect = jobExpect(c, o.Defaults[c.harness].Model, prices, j.reserve, &mu, chosenModels)
+		j.expect = jobExpect(c, c.def.Model, prices, j.reserve, &mu, chosenModels)
 		// A memory call, resolved once (after the agent modes: a chosen model is known); its most and
 		// its classifier's are its expected cost, so the gate skips a cell whose call it can't hold.
 		var mem memoryCall
 		if c.mode == modeMemory {
-			mem = resolveMemory(c.harness, pickText(c), o.Defaults[c.harness], prices, &mu, chosenModels)
+			mem = resolveMemory(c.harness, pickText(c), c.def, prices, &mu, chosenModels)
 			if mem.priced && mem.why == "" {
 				j.expect = mem.most + j.reserve
 			}
@@ -747,14 +859,14 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 				skip = true
 				return 0, ""
 			}
-			pr = pickRun{Dir: dir, Study: c.st.ID, Segment: c.st.Segment, Prompt: c.prompt.ID, Harness: c.harness, Mode: c.mode, Run: i, Started: time.Now().UTC(), SaxRev: saxrev.Rev()}
+			pr = pickRun{Dir: dir, Study: c.st.ID, Segment: c.st.Segment, Prompt: c.prompt.ID, Harness: c.harness, RunnerModel: c.runner, Mode: c.mode, Run: i, Started: time.Now().UTC(), SaxRev: saxrev.Rev()}
 			pr.Text = pickText(c)
 			held := capUSD // the run's share of the cap, its classifier's most included
 			if capSet {
 				capUSD -= j.reserve // what the agent may spend: the classifier's most stays held
 			}
 			unpriced := ""
-			def := o.Defaults[c.harness]
+			def := c.def
 			if c.mode == modeMemory {
 				m := runMemory(ctx, o.Memory, c.harness, def.KeyEnv, mem, capUSD, capSet, j.reserve, &pr)
 				if m.skip {
@@ -882,12 +994,12 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 	stopped := map[string]string{}
 	for _, c := range append(agentCells, memCells...) {
 		all = append(all, c.runs...)
-		stopped[cellKey(c.st.ID, c.prompt.ID, c.harness, c.mode)] = c.stopped
+		stopped[cellKey(c.st.ID, c.prompt.ID, c.harness, c.runner, c.mode)] = c.stopped
 	}
 	out.Cells = aggregatePicksWith(all, o.evidenceIn(webs))
 	for i := range out.Cells {
 		pc := &out.Cells[i]
-		pc.Stopped = stopped[cellKey(pc.Study, pc.Prompt, pc.Harness, pc.Mode)]
+		pc.Stopped = stopped[cellKey(pc.Study, pc.Prompt, pc.Harness, pc.RunnerModel, pc.Mode)]
 	}
 	out.SpentUSD = gate.spent["budget"]
 	out.Notes = pickNotes(all, refusedMem+noBaseline)
@@ -988,25 +1100,26 @@ func pickText(c *pickCellRun) string {
 // -mode (modes nil), a study's search on a harness with no web search of its own (webSearch
 // says "off") runs as plain instead, or not at all when the study has a plain cell there already:
 // fallbacks says so, once per study and harness (fallbackNote).
-func pickCells(runDir string, studies []Study, harnesses, modes []string, webSearch func(string, bool) string) (agentCells, memCells []*pickCellRun, fallbacks []string) {
+func pickCells(runDir string, studies []Study, cols []pickColumn, modes []string, webSearch func(string, bool) string) (agentCells, memCells []*pickCellRun, fallbacks []string) {
 	for _, st := range studies {
 		for i, p := range st.Prompts {
-			for _, h := range harnesses {
+			for _, col := range cols {
+				h := col.harness
 				ms := studyModes(st, modes)
 				if modes == nil && webSearch != nil && webSearch(h, false) == "off" {
 					ms = slices.DeleteFunc(ms, func(m string) bool { return m == modeSearch })
 					if !slices.Contains(ms, modePlain) {
 						ms = append([]string{modePlain}, ms...)
 					}
-					if i == 0 {
-						fallbacks = append(fallbacks, fallbackNote(st.ID, h))
+					if n := fallbackNote(st.ID, h); i == 0 && !slices.Contains(fallbacks, n) {
+						fallbacks = append(fallbacks, n)
 					}
 				}
 				for _, m := range ms {
 					if m == modeMemory {
-						memCells = append(memCells, newPickCell(runDir, st, p, h, m))
+						memCells = append(memCells, newPickCell(runDir, st, p, col, m))
 					} else {
-						agentCells = append(agentCells, newPickCell(runDir, st, p, h, m))
+						agentCells = append(agentCells, newPickCell(runDir, st, p, col, m))
 					}
 				}
 			}
@@ -1095,9 +1208,9 @@ func checkModes(modes []string, studies []Study, harnesses []string, webSearch f
 	return nil
 }
 
-func newPickCell(runDir string, st Study, p Prompt, h, mode string) *pickCellRun {
-	dir := filepath.Join(runDir, safeName(st.ID), safeName(p.ID), h, mode)
-	return &pickCellRun{st: st, prompt: p, harness: h, mode: mode, dir: dir, base: nextIndex(dir)}
+func newPickCell(runDir string, st Study, p Prompt, col pickColumn, mode string) *pickCellRun {
+	dir := filepath.Join(runDir, safeName(st.ID), safeName(p.ID), col.folder, mode)
+	return &pickCellRun{st: st, prompt: p, harness: col.harness, runner: col.runner, def: col.def, mode: mode, dir: dir, base: nextIndex(dir)}
 }
 
 func topKey(m map[string]int) string {
@@ -1108,6 +1221,14 @@ func topKey(m map[string]int) string {
 		}
 	}
 	return best
+}
+
+// RunnerLabel names a harness's runs, or a pair's: "agy (gemini-4-neon-medium)".
+func RunnerLabel(harness, runner string) string {
+	if runner == "" {
+		return harness
+	}
+	return harness + " (" + runner + ")"
 }
 
 func cellKey(parts ...string) string { return strings.Join(parts, "\x00") }
@@ -1122,7 +1243,7 @@ func pickLine(pr pickRun) string {
 	case pr.Picked == "":
 		what = "picked nothing"
 	}
-	line := fmt.Sprintf("  %s/%s %s %s #%d: %s", pr.Study, pr.Prompt, pr.Harness, pr.Mode, pr.Run, what)
+	line := fmt.Sprintf("  %s/%s %s %s #%d: %s", pr.Study, pr.Prompt, RunnerLabel(pr.Harness, pr.RunnerModel), pr.Mode, pr.Run, what)
 	if len(pr.Disagree) > 0 {
 		line += " (" + textfmt.Plural(len(pr.Disagree), "disagreement") + ")"
 	}
@@ -1261,7 +1382,7 @@ func b2i(b bool) int {
 // either.
 func typicalRun(o PickConfig, prices map[string]price.Price, judge price.Price, judgePriced bool) func(*pickCellRun) float64 {
 	return func(c *pickCellRun) float64 {
-		agent := expectedAgentUSD(c, o.Defaults[c.harness].Model, prices, nil)
+		agent := expectedAgentUSD(c, c.def.Model, prices, nil)
 		if agent == 0 || !judgePriced {
 			return 0
 		}
@@ -1274,15 +1395,11 @@ func typicalRun(o PickConfig, prices map[string]price.Price, judge price.Price, 
 // again under it (another pick may have added runs while the estimate waited).
 func allowPicks(w io.Writer, o PickConfig, runDir string, studies []Study, typical func(*pickCellRun) float64) (agentCells, memCells []*pickCellRun, release func(), err error) {
 	release = func() {}
-	agentCells, memCells, fallbacks := pickCells(runDir, studies, o.Harnesses, o.Modes, o.WebSearch)
+	agentCells, memCells, fallbacks := pickCells(runDir, studies, o.columns(), o.Modes, o.WebSearch)
 	for _, f := range fallbacks {
 		fmt.Fprintln(w, f)
 	}
-	models := map[string]string{}
-	for h, d := range o.Defaults {
-		models[h] = d.Model
-	}
-	est, unknown := printPickEstimate(w, append(append([]*pickCellRun(nil), agentCells...), memCells...), o.History, o.Budget, typical, models)
+	est, unknown := printPickEstimate(w, append(append([]*pickCellRun(nil), agentCells...), memCells...), o.History, o.Budget, typical)
 	if err := o.Cost.Allow(w, est, unknown); err != nil {
 		return nil, nil, release, err
 	}
@@ -1292,7 +1409,7 @@ func allowPicks(w io.Writer, o PickConfig, runDir string, studies []Study, typic
 	if release, err = o.LockDir(runDir, true); err != nil {
 		return nil, nil, func() {}, err
 	}
-	agentCells, memCells, _ = pickCells(runDir, studies, o.Harnesses, o.Modes, o.WebSearch)
+	agentCells, memCells, _ = pickCells(runDir, studies, o.columns(), o.Modes, o.WebSearch)
 	return agentCells, memCells, release, nil
 }
 

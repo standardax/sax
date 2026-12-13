@@ -179,8 +179,11 @@ type Count struct {
 // classified answers, and of them how many picked each product ("none" for no pick), recommended
 // it (the pick and a stack's other parts) and compared it without recommending it, most first.
 type PickFacts struct {
-	Prompt      string      `json:"prompt"`
-	Harness     string      `json:"harness"`
+	Prompt  string `json:"prompt"`
+	Harness string `json:"harness"`
+	// RunnerModel is the model of the harness and model pair (vendor.json's pick.runners) the
+	// cell's runs were made for, "" for a harness alone.
+	RunnerModel string      `json:"runner_model,omitempty"`
 	Mode        string      `json:"mode"`
 	WebSearch   string      `json:"web_search,omitempty"`
 	Classified  int         `json:"classified"`

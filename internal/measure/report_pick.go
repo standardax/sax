@@ -48,9 +48,21 @@ func printPickChecklist(w io.Writer, cells []pickCell, g textfmt.Glyphs, verbose
 // web search on apart from plain without it), with its cells, one per prompt.
 type pickCol struct {
 	harness, mode, web string
+	runner             string   // the pair's model (pickCell.RunnerModel): a column group of its own
 	head               string   // the mode as the column's head: "plain*" for plain with search on
 	models             []string // the models its runs used
 	cells              []pickCell
+}
+
+// colName is a column group's name: its harness's, with the pair's model.
+func colName(c *pickCol) string { return harnessName(c.harness) + runnerSuffix(c.runner) }
+
+// runnerSuffix is " (model)" for a pair's model, "" for none.
+func runnerSuffix(runner string) string {
+	if runner == "" {
+		return ""
+	}
+	return " (" + runner + ")"
 }
 
 func modeHead(c pickCell) string {
@@ -60,24 +72,26 @@ func modeHead(c pickCell) string {
 	return c.Mode
 }
 
-// pickColumns are a study's columns, a harness's together (in the order harnesses first appear)
-// and its modes plain, research, memory; each prompt's cells by column; and the prompts.
+// pickColumns are a study's columns, a harness's (or a harness and model pair's) together, in the
+// order they first appear, and its modes plain, research, memory; each prompt's cells by column;
+// and the prompts.
 func pickColumns(cells []pickCell) ([]*pickCol, map[string]map[int]pickCell, []string) {
 	var harnesses []string
 	byHarness := map[string][]*pickCol{}
 	for _, c := range cells {
 		var col *pickCol
-		for _, hc := range byHarness[c.Harness] {
+		k := cellKey(c.Harness, c.RunnerModel)
+		for _, hc := range byHarness[k] {
 			if hc.mode == c.Mode && hc.web == c.WebSearch {
 				col = hc
 			}
 		}
 		if col == nil {
-			if byHarness[c.Harness] == nil {
-				harnesses = append(harnesses, c.Harness)
+			if byHarness[k] == nil {
+				harnesses = append(harnesses, k)
 			}
-			col = &pickCol{harness: c.Harness, mode: c.Mode, web: c.WebSearch, head: modeHead(c)}
-			byHarness[c.Harness] = append(byHarness[c.Harness], col)
+			col = &pickCol{harness: c.Harness, runner: c.RunnerModel, mode: c.Mode, web: c.WebSearch, head: modeHead(c)}
+			byHarness[k] = append(byHarness[k], col)
 		}
 		col.cells = append(col.cells, c)
 		for _, m := range c.Models {
@@ -145,8 +159,10 @@ func printPickStudy(w io.Writer, cells []pickCell, g textfmt.Glyphs, verbose boo
 			break
 		}
 	}
+	said := map[string]bool{} // two pairs of one harness say it once
 	for _, c := range cols {
-		if c.mode == modePlain && noSearchOf(c.harness) {
+		if c.mode == modePlain && noSearchOf(c.harness) && !said[c.harness] {
+			said[c.harness] = true
 			fmt.Fprintln(w, searchUnavailable(c.harness))
 		}
 	}
@@ -263,6 +279,10 @@ func (t *pickTable) heads() (spans, models, modes []string) {
 			same = same && slices.Equal(t.cols[k].models, t.cols[i].models)
 		}
 		spans[i] = harnessName(t.cols[i].harness)
+		if r := t.cols[i].runner; r != "" {
+			spans[i] += " (" + r + ")" // the pair's model names it, whatever its runs report
+			continue
+		}
 		if same && len(t.cols[i].models) > 0 {
 			spans[i] += " (" + modelNames(t.cols[i].models) + ")"
 		}
@@ -287,7 +307,7 @@ func harnessRuns(cols []*pickCol) map[int]int {
 	out := map[int]int{}
 	for i := 0; i < len(cols); {
 		j := i + 1
-		for j < len(cols) && cols[j].harness == cols[i].harness {
+		for j < len(cols) && cols[j].harness == cols[i].harness && cols[j].runner == cols[i].runner {
 			j++
 		}
 		out[i] = j
@@ -639,7 +659,9 @@ func pickEvidenceRows(t *pickTable, cells map[int]pickCell, list []pickCell) {
 	if t.verbose {
 		top = 5
 	}
-	label := func(c pickCell) string { return harnessName(c.Harness) + " " + modeHead(c) }
+	label := func(c pickCell) string {
+		return harnessName(c.Harness) + runnerSuffix(c.RunnerModel) + " " + modeHead(c)
+	}
 	for i := range t.cols {
 		c, ok := cells[i]
 		if !ok || c.Evidence == nil || len(c.Evidence.TopDomains) == 0 {
@@ -789,7 +811,7 @@ func pickCostLine(cols []*pickCol, g textfmt.Glyphs) string {
 			harness += usd
 			modes = append(modes, col.head+" "+textfmt.Money(usd))
 		}
-		s := textfmt.Money(harness) + " " + harnessName(cols[i].harness)
+		s := textfmt.Money(harness) + " " + colName(cols[i])
 		if len(modes) > 1 {
 			s += " (" + strings.Join(modes, ", ") + ")"
 		}

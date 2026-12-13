@@ -599,6 +599,7 @@ Classification is one pick run, saved as classification.json in its folder (the 
 | `prompt` | string | the prompt's ID |
 | `harness` | string | the harness that answered |
 | `model`, omitempty | string | its model |
+| `runner_model`, omitempty | string | RunnerModel is the model of the harness and model pair the run was made for (sax pick -runners, vendor.json's pick.runners): two pairs of one harness are two cells. "" for a run made for a harness alone. |
 | `mode` | string | "plain", "search", "research" or "memory" |
 | `run` | number | the run's index in its cell |
 | `started`, omitempty | RFC 3339 string | Started is when the run started; absent in runs from before it was recorded. |
@@ -771,6 +772,7 @@ PickCell aggregates the runs of one study, prompt, harness and mode.
 | `segment`, omitempty | string | the study's segment, if it has segments |
 | `prompt` | string | the prompt's ID |
 | `harness` | string | the harness that answered |
+| `runner_model`, omitempty | string | RunnerModel is the pair's model when the runs were made for a harness and model pair (Classification.RunnerModel), "" otherwise. |
 | `mode` | string | "plain", "search", "research" or "memory" |
 | `web_search`, omitempty | string | the harness's own web search: off, on, "" unknown |
 | `models`, omitempty | array of string | the models the runs used |

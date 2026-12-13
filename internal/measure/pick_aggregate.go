@@ -39,10 +39,10 @@ func aggregatePicksWith(runs []pickRun, ev pickEvidenceIn) []pickCell {
 	for _, r := range runs {
 		// Runs with the harness's own web search and runs without it are different cells.
 		ws := webSearchOf(r)
-		k := cellKey(r.Study, r.Prompt, r.Harness, r.Mode, ws)
+		k := cellKey(r.Study, r.Prompt, r.Harness, r.RunnerModel, r.Mode, ws)
 		a := byKey[k]
 		if a == nil {
-			a = newCellAcc(pickCell{Study: r.Study, Segment: r.Segment, Prompt: r.Prompt, Harness: r.Harness, Mode: r.Mode, WebSearch: ws})
+			a = newCellAcc(pickCell{Study: r.Study, Segment: r.Segment, Prompt: r.Prompt, Harness: r.Harness, RunnerModel: r.RunnerModel, Mode: r.Mode, WebSearch: ws})
 			byKey[k] = a
 			order = append(order, k)
 		}
@@ -52,7 +52,7 @@ func aggregatePicksWith(runs []pickRun, ev pickEvidenceIn) []pickCell {
 	}
 	sort.Slice(order, func(i, j int) bool {
 		a, b := byKey[order[i]].pc, byKey[order[j]].pc
-		if a.Study != b.Study || a.Prompt != b.Prompt || a.Harness != b.Harness {
+		if a.Study != b.Study || a.Prompt != b.Prompt || a.Harness != b.Harness || a.RunnerModel != b.RunnerModel {
 			return order[i] < order[j]
 		}
 		if a.Mode != b.Mode {

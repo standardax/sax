@@ -203,7 +203,7 @@ func saveUsage(kept pickRun) error {
 // (its classifier usage a copy, which classifying adds to without changing old's).
 func reclassified(old pickRun) pickRun {
 	return pickRun{Dir: old.Dir, Study: old.Study, Segment: old.Segment, Prompt: old.Prompt, Harness: old.Harness,
-		Model: old.Model, Mode: old.Mode, Run: old.Run, Started: old.Started, SaxRev: old.SaxRev, WebSearch: old.WebSearch, Text: old.Text, Answer: old.Answer, Followup: old.Followup, FollowupUSD: old.FollowupUSD,
+		Model: old.Model, RunnerModel: old.RunnerModel, Mode: old.Mode, Run: old.Run, Started: old.Started, SaxRev: old.SaxRev, WebSearch: old.WebSearch, Text: old.Text, Answer: old.Answer, Followup: old.Followup, FollowupUSD: old.FollowupUSD,
 		Skills: old.Skills, AgentUSD: old.AgentUSD, Unpriced: old.Unpriced,
 		Tokens: old.Tokens, JudgeUsage: old.JudgeUsage.Clone()}
 }
@@ -289,11 +289,11 @@ func keepStops(dir string, cells []pickCell) {
 	}
 	stops := map[string]string{}
 	for _, c := range prev.Cells {
-		stops[cellKey(c.Study, c.Prompt, c.Harness, c.Mode, c.WebSearch)] = c.Stopped
+		stops[cellKey(c.Study, c.Prompt, c.Harness, c.RunnerModel, c.Mode, c.WebSearch)] = c.Stopped
 	}
 	for i := range cells {
 		c := &cells[i]
-		c.Stopped = stops[cellKey(c.Study, c.Prompt, c.Harness, c.Mode, c.WebSearch)]
+		c.Stopped = stops[cellKey(c.Study, c.Prompt, c.Harness, c.RunnerModel, c.Mode, c.WebSearch)]
 		if strings.HasPrefix(c.Stopped, notClassifiedCap) {
 			c.Stopped = "" // its answer is classified now: that stop no longer says why the cell ended
 		}

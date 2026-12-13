@@ -216,6 +216,8 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
     	classify -run-dir's saved answers again with the suite's current studies (no agent runs) and rewrite its pick.json
   -run-dir string
     	folder for the runs and pick.json
+  -runners string
+    	harness and model pairs, harness=model,..., in place of -harness and -model: each pair runs at its model, whatever sax.lock's, a harness with several models in cells of their own
   -sandbox string
     	the sandbox backend: docker (default: sax.lock's, else the suite's, else docker)
   -study string

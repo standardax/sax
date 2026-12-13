@@ -150,6 +150,7 @@ type suitePlan struct {
 	suiteDir       string
 	injectSuiteDir bool
 	injectKeyless  bool
+	injectRunners  string // -runners from vendor.json's pick.runners ("" for none)
 	needBuild      bool
 }
 
@@ -160,6 +161,9 @@ func (p suitePlan) forwarded(suiteDir string) []string {
 	}
 	if p.injectKeyless {
 		out = append(out, "-keyless")
+	}
+	if p.injectRunners != "" {
+		out = append(out, "-runners", p.injectRunners)
 	}
 	return append(out, p.cmdArgs...)
 }
@@ -198,6 +202,9 @@ func prepareSuiteCommand(c *Config, mode, cmdName string, cmdArgs []string, cfgD
 			return p, err
 		}
 	}
+	if p.injectRunners, err = suiteRunners(c, mode, cmdName, cmdArgs); err != nil {
+		return p, err
+	}
 	explicitDir, hasDir, err := singleFlagValue(cmdArgs, "suite-dir")
 	if err != nil {
 		return p, err
@@ -221,6 +228,29 @@ func prepareSuiteCommand(c *Config, mode, cmdName string, cmdArgs []string, cfgD
 	}
 	p.needBuild = needsBuildModule(cmdName) && !estimate && !helpAsked(cmdArgs)
 	return p, nil
+}
+
+// suiteRunners is the -runners suite -mode pick passes the pick command from vendor.json's
+// pick.runners, as harness=model pairs: "" without pick.runners, or when the command's own flags
+// choose the harnesses or models (-harness, -model, -runners) or classify saved answers
+// (-reclassify).
+func suiteRunners(c *Config, mode, cmdName string, cmdArgs []string) (string, error) {
+	if mode != modePick || cmdName != "pick" || c.Pick == nil || c.Pick.Runners == nil || helpAsked(cmdArgs) {
+		return "", nil
+	}
+	for _, f := range []string{"harness", "model", "runners"} {
+		if _, has, err := singleFlagValue(cmdArgs, f); err != nil || has {
+			return "", err
+		}
+	}
+	if _, has, err := singleBoolFlag(cmdArgs, "reclassify"); err != nil || has {
+		return "", err
+	}
+	var pairs []string
+	for _, r := range c.Pick.Runners {
+		pairs = append(pairs, r.Harness+"="+r.Model)
+	}
+	return strings.Join(pairs, ","), nil
 }
 
 // helpAsked is whether args ask the forwarded command for its flags' help.

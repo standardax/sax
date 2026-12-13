@@ -16,6 +16,7 @@ import (
 	"github.com/standardax/sax/internal/cli"
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/llm"
+	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/secrets"
@@ -24,7 +25,9 @@ import (
 // gateOptions is what env-precheck checks against.
 type gateOptions struct {
 	harnesses          []string
-	mode               string // keyless or keyed
+	runners            []checkconfig.PickRunner // pick.runners' pairs the pick step runs (nil without pick.runners)
+	noTasks            bool                     // no task runs: with runners, a harness's own model and key aren't used
+	mode               string                   // keyless or keyed
 	suiteDir           string
 	pick               bool
 	docker             func(ctx context.Context, image, script string) (string, error) // runs script in image
@@ -61,6 +64,9 @@ func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 			continue
 		}
 		known[h] = true
+		if o.noTasks && o.runners != nil {
+			continue // only its pairs run on it: their rows below check their keys and prices
+		}
 		model := cmp.Or(o.models[h], lock.Harnesses[h].Model)
 		keyEnv := harnessKeyEnv(h, o.models, o.keys, lock)
 		if o.getenv(keyEnv) == "" {
@@ -91,9 +97,35 @@ func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 		default:
 			add("pricing "+h, "fail", fmt.Sprintf("no price for %s's model %s: its spend couldn't be counted against the cap", h, cmp.Or(harness.PriceModel(h, model), "(none named)")))
 		}
-		if pm := harness.PickModel(h, model); o.pick && pm != model && !d.SelfPriced {
+		if pm := harness.PickModel(h, model); o.pick && o.runners == nil && pm != model && !d.SelfPriced {
 			if _, priced := price.Default()[d.PriceName(pm, price.Default())]; !priced {
 				add("pricing "+h+" pick", "fail", fmt.Sprintf("no price for %s's pick model %s: its pick runs' spend couldn't be counted against the cap", h, pm))
+			}
+		}
+	}
+	for _, r := range o.runners {
+		d, ok := harness.Lookup(r.Harness)
+		if !ok || !known[r.Harness] {
+			continue // its harness's own row says what's wrong
+		}
+		at := "pick runner " + measure.RunnerLabel(r.Harness, r.Model)
+		name := d.PriceName(r.Model, price.Default())
+		switch _, priced := price.Default()[name]; {
+		case d.SelfPriced:
+			add("pricing "+at, "pass", r.Harness+" reports its own cost")
+		case priced:
+			add("pricing "+at, "pass", "priced as "+name)
+		default:
+			add("pricing "+at, "fail", fmt.Sprintf("no price for pick.runners' %s model %s: its pick runs' spend couldn't be counted against the cap; name a model sax prices", r.Harness, r.Model))
+		}
+		// A harness that runs several providers' models reads the pair's provider's key; with no
+		// task runs, the harness's own key row is left out, so the pair's is checked here.
+		kv := cmp.Or(o.keys[r.Harness], harness.KeyEnv(r.Harness, r.Model))
+		if o.noTasks || kv != harnessKeyEnv(r.Harness, o.models, o.keys, lock) {
+			if o.getenv(kv) == "" {
+				add("harness key "+at, "fail", fmt.Sprintf("%s isn't set: the %s pick runs need it (its value is never printed)", secrets.Shown(kv), measure.RunnerLabel(r.Harness, r.Model)))
+			} else {
+				add("harness key "+at, "pass", secrets.Shown(kv)+" is set")
 			}
 		}
 	}

@@ -6,6 +6,7 @@ const CodeInvalid untyped string = "invalid"
 const CodeKeyShape untyped string = "key-shape"
 const LineClassifier untyped string = "classifier"
 const LineHarness untyped string = "harness"
+const LinePick untyped string = "pick"
 const ModeAccountless untyped string = "accountless"
 const ModeKeyed untyped string = "keyed"
 const ModeKeyless untyped string = "keyless"
@@ -175,8 +176,13 @@ type Pick (not comparable) struct
 	Repo string `json:"repo,omitempty"`
 	Followup bool `json:"followup,omitempty"`
 	Runs int `json:"runs,omitempty"`
+	Runners []PickRunner `json:"runners,omitempty"`
 	method (*T) ModesOn(string) []string
 	method (*T) PickModes() []string
+	method (*T) RunnersOn([]string) []PickRunner
+type PickRunner (comparable) struct
+	Harness string `json:"harness"`
+	Model string `json:"model"`
 type Price (comparable) struct
 	Input float64
 	CachedInput float64
