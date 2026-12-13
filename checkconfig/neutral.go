@@ -2,7 +2,8 @@ package checkconfig
 
 // The pick prompts' character and name checks (docs/check/config.md#the-pick-study-and-peers),
 // run by Validate: a prompt must not hide characters or name the product. sax-check's echo check,
-// against a crawled inventory, runs once the inventory is known.
+// which records the wording a prompt shares with a crawled inventory and refuses nothing, runs once
+// the inventory is known.
 
 import (
 	"fmt"

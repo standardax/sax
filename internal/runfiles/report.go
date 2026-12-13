@@ -30,8 +30,9 @@ type Report struct {
 	// with no answer to classify: apart from Runs, which are task runs.
 	PickRuns       int `json:"pick_runs,omitempty"`
 	PickIncomplete int `json:"pick_incomplete,omitempty"`
-	// PickPromptChecks are the neutrality checks the pick prompts passed before the pick study ran;
-	// nil when it didn't run, or in reports from before it.
+	// PickPromptChecks are the neutrality checks run on the pick prompts before the pick study ran,
+	// and the wording they share with the vendor's site; nil when it didn't run, or in reports from
+	// before it.
 	PickPromptChecks *PickPromptChecks `json:"pick_prompt_checks,omitempty"`
 	// Inventory is the site inventory's facts and its pages' counts: only for an inventory crawled
 	// for vendor.json's scope now; nil otherwise and in reports from before it.
@@ -74,9 +75,10 @@ func (r Report) MarshalJSON() ([]byte, error) {
 	return json.Marshal(plain(r))
 }
 
-// PickPromptChecks are which neutrality checks the pick prompts passed before the pick study ran
-// ("characters", "names", "echo"), the prompts they were run on, and the inventory the echo check
-// read.
+// PickPromptChecks are which neutrality checks ran on the pick prompts before the pick study ran
+// ("characters" and "names", which the prompts passed, as they refuse otherwise; "echo", which
+// compared them with the inventory and refuses nothing), the prompts they were run on, the inventory
+// the echo check read, and the wording each prompt shares with it.
 type PickPromptChecks struct {
 	Checks  []string        `json:"checks"`
 	Prompts []CheckedPrompt `json:"prompts"`
@@ -88,6 +90,18 @@ type PickPromptChecks struct {
 	InventoryStopped     string `json:"inventory_stopped,omitempty"`
 	// EchoSkipped says why the echo check didn't run, when it didn't.
 	EchoSkipped string `json:"echo_skipped,omitempty"`
+	// Shared is, for each prompt that shares a run of words with a compared page, the run and the
+	// page: a fact, not a failure.
+	Shared []SharedWording `json:"shared_wording,omitempty"`
+}
+
+// SharedWording is a run of words a pick prompt shares with the title or excerpt of a page of the
+// vendor's site: the prompt's ID, the run (the prompt's own words, lower-cased, letters and digits
+// only, at most 120 bytes) and the page's URL (untrusted, at most 200 bytes).
+type SharedWording struct {
+	Prompt string `json:"prompt"`
+	Run    string `json:"run"`
+	URL    string `json:"url"`
 }
 
 // InventoryBlock is report.json's inventory: the inventory's facts, its pages by kind, its surface
@@ -122,7 +136,7 @@ type ContentKind struct {
 	PickRuns       int      `json:"pick_runs"`
 }
 
-// CheckedPrompt is a prompt the checks passed: its ID and its text's SHA-256 (trailing white space
+// CheckedPrompt is a prompt the checks ran on (and the refusing ones passed): its ID and its text's SHA-256 (trailing white space
 // trimmed), so the report describes only runs that sent that text.
 type CheckedPrompt struct {
 	ID     string `json:"id"`

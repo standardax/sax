@@ -129,6 +129,13 @@ func writeReport(out io.Writer, r *Report, plain, verbose bool) error {
 		}
 	}
 	attribute := writeStandards(w, r, flat, g, verbose)
+	if r.PickPromptChecks != nil && len(r.PickPromptChecks.Shared) > 0 {
+		fmt.Fprintln(w, "\nPick prompts sharing wording with the vendor's site (facts)")
+		for _, s := range r.PickPromptChecks.Shared {
+			fmt.Fprintln(w, textfmt.Clip(fmt.Sprintf("  %s: \"%s\"", oneLine(s.Prompt), oneLine(s.Run)), textfmt.LineWidth, g.Ellipsis))
+			fmt.Fprintln(w, "    "+oneLine(s.URL)) // at most 200 bytes, kept whole
+		}
+	}
 	if len(r.Peers) > 0 {
 		fmt.Fprintln(w, "\nPeers (static probe, facts for comparison only)")
 		for _, p := range r.Peers {

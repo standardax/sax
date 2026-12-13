@@ -30,7 +30,9 @@ var Developers = sax.PickStudy{
 ```
 
 Pure data: real competitors with their domains and aliases (a peer's other brands are aliases: Pagecraft's "Bindery
-Print"; mark dashboard-only ones `NoPublicAPI`), prompts as different buyers would ask, the versions and setup
+Print"; mark dashboard-only ones `NoPublicAPI`), prompts as different buyers would ask (in their own plain words, as
+neutrally as you can: `sax-check` records a prompt's wording shared with the vendor's site, never refuses it,
+[the echo check](../check/config.md#the-pick-study-and-peers)), the versions and setup
 paths that count as current, the old products and paths that count as outdated (`Outdated`: each recommendation of
 the product is classified current, outdated or unknown against both lists), and a spend cap. Every study also has a built-in "General LLM API" peer (an LLM
 called directly, any model); set `NoLLMPeer` only when the peers are LLM APIs themselves. The vendor's own

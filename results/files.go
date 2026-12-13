@@ -34,10 +34,12 @@ type (
 	PeerSummary = runfiles.PeerSummary
 	// PeerFact is one probe result on a peer.
 	PeerFact = runfiles.PeerFact
-	// PickPromptChecks are the neutrality checks the pick prompts passed (Report.PickPromptChecks).
+	// PickPromptChecks are the neutrality checks run on the pick prompts (Report.PickPromptChecks).
 	PickPromptChecks = runfiles.PickPromptChecks
-	// CheckedPrompt is a prompt the checks passed (PickPromptChecks.Prompts).
+	// CheckedPrompt is a prompt the checks ran on (PickPromptChecks.Prompts).
 	CheckedPrompt = runfiles.CheckedPrompt
+	// SharedWording is wording a pick prompt shares with the vendor's site (PickPromptChecks.Shared).
+	SharedWording = runfiles.SharedWording
 	// InventoryBlock is the site inventory's facts and counts (Report.Inventory).
 	InventoryBlock = runfiles.InventoryBlock
 	// SurfacePage is a page that documents a surface (InventoryBlock.Surfaces).

@@ -1,8 +1,9 @@
 package main
 
-// The pick prompts' neutrality check (docs/check/config.md#the-pick-study-and-peers): a prompt
-// must not hide characters, name the product, or lift a crawled page's wording. The character and
-// name checks run in Validate; the echo check runs once the inventory is known (pickEcho).
+// The pick prompts' neutrality checks (docs/check/config.md#the-pick-study-and-peers): a prompt
+// must not hide characters or name the product (Validate refuses it), and the wording it shares
+// with a crawled page is recorded, never refused: the echo check runs once the inventory is known
+// (pickEcho).
 
 import (
 	"crypto/sha256"
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/standardax/sax/internal/crawl"
 	"github.com/standardax/sax/internal/mcptool"
@@ -34,8 +36,8 @@ func lettersAndDigits(s string) string {
 	return b.String()
 }
 
-// echoKinds are the kinds of page whose wording a pick prompt may not lift: where the vendor
-// describes its buyers and itself.
+// echoKinds are the kinds of page whose wording the echo check compares a pick prompt with: where
+// the vendor describes its buyers and itself.
 var echoKinds = []string{"home", "case_study", "solution", "comparison", "pricing"}
 
 // The echo check's run: echoRun words in a row, at least echoContent of them not stop words.
@@ -54,7 +56,7 @@ func promptEcho(text string, inv *crawl.Inventory) (run, url string) {
 		return "", ""
 	}
 	for _, e := range inv.Pages {
-		if !slices.Contains(echoKinds, e.Kind) {
+		if !slices.Contains(echoKinds, e.Kind) || e.URL == "" { // crawl.Read clears a URL it can't keep
 			continue
 		}
 		for _, field := range []string{e.Title, e.Excerpt} {
@@ -98,7 +100,7 @@ func contentWords(ws []string) int {
 	return n
 }
 
-// stopWords are English function words: a run of them shared with a page is no lifted wording.
+// stopWords are English function words: a run of them shared with a page is not shared wording.
 var stopWords = func() map[string]bool {
 	m := map[string]bool{}
 	for _, w := range strings.Fields(`a about above after again against all am an and any are as at be because been before
@@ -138,10 +140,31 @@ func covers(rec *pickChecks, runs []*results.Classification) bool {
 	return true
 }
 
+// sentShared is the shared wording of shared that a run in runs sent: its prompt's text, in the
+// echo check's words, holds the run as whole words (boundRun keeps whole words; only a run of one
+// word longer than sharedRunMax is cut inside it). A record's wording no run sent describes none of
+// them.
+func sentShared(shared []runfiles.SharedWording, runs []*results.Classification) []runfiles.SharedWording {
+	var out []runfiles.SharedWording
+	for _, s := range shared {
+		run := " " + s.Run
+		if strings.Contains(s.Run, " ") || len(s.Run) <= sharedRunMax-utf8.UTFMax {
+			run += " " // not one word cut at sharedRunMax: its last word is whole
+		}
+		if slices.ContainsFunc(runs, func(c *results.Classification) bool {
+			return c.Prompt == s.Prompt && strings.Contains(" "+strings.Join(echoWords(c.Text), " ")+" ", run)
+		}) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // Why the echo check didn't run, as the record says it.
 const (
 	echoNoRunDir    = "no run folder"
 	echoNoInventory = "no inventory"
+	echoUnreadable  = "the inventory can't be read"
 	echoOtherScope  = "the inventory was crawled for another scope"
 	echoNoPages     = "the inventory has no home, case study, solution, comparison or pricing page"
 )
@@ -153,59 +176,85 @@ var checkNames = []string{"characters", "names", "echo"}
 // folder, outside pick/, so -report reads it whatever later runs wrote report.json.
 const pickChecksFile = "pick-checks.json"
 
+// The bounds of a shared run and its page's URL in the record (the URL's is the inventory block's).
+const (
+	sharedRunMax = 120
+	sharedURLMax = 200
+)
+
+// boundRun is run (the echo check's words, joined by spaces) cut to at most sharedRunMax bytes at a
+// word's end; a first word longer than that is cut inside it, on a character's boundary.
+func boundRun(run string) string {
+	run = mcptool.CleanMax(run, -1) // cleaned, not cut
+	if len(run) <= sharedRunMax {
+		return run
+	}
+	if i := strings.LastIndexByte(run[:sharedRunMax+1], ' '); i > 0 {
+		return run[:i]
+	}
+	return mcptool.CleanMax(run, sharedRunMax)
+}
+
 // echoCheck runs the echo check of c's pick prompts against inv (nil: none, with why), and returns
-// the record or the refusal (exit 2).
-func echoCheck(c *Config, inv *crawl.Inventory, why string) (pickChecks, error) {
+// the record: each prompt's run of words shared with a page, and the page, as facts. It refuses
+// nothing.
+func echoCheck(c *Config, inv *crawl.Inventory, why string) pickChecks {
 	rec := pickChecks{Checks: []string{"characters", "names"}}
 	for _, pr := range c.Pick.Prompts {
 		rec.Prompts = append(rec.Prompts, checkedText{ID: pr.ID, SHA256: textSHA(pr.Text)})
 	}
 	if inv == nil {
 		rec.EchoSkipped = why
-		return rec, nil
+		return rec
 	}
 	for _, e := range inv.Pages {
-		if slices.Contains(echoKinds, e.Kind) {
+		if slices.Contains(echoKinds, e.Kind) && e.URL != "" {
 			rec.PagesCompared++
 		}
 	}
 	if rec.PagesCompared == 0 {
 		rec.EchoSkipped = echoNoPages
-		return rec, nil
+		return rec
 	}
 	for _, pr := range c.Pick.Prompts {
 		if run, url := promptEcho(pr.Text, inv); run != "" {
-			return rec, fmt.Errorf("pick.prompts %s shares %q with a page of the vendor's site (%s, untrusted): write the buyer's situation in your own words",
-				pr.ID, mcptool.CleanMax(run, 120), mcptool.CleanMax(url, 80))
+			rec.Shared = append(rec.Shared, runfiles.SharedWording{Prompt: pr.ID,
+				Run: boundRun(run), URL: mcptool.CleanMax(url, sharedURLMax)})
 		}
 	}
 	rec.Checks = append(rec.Checks, "echo")
 	rec.InventoryContentHash, rec.InventoryStopped = inv.ContentHash, inv.Stopped
-	return rec, nil
+	return rec
+}
+
+// sharedNotes are the lines that tell the operator, as facts, which prompts share wording with a
+// page (rec.Shared).
+func sharedNotes(rec pickChecks) []string {
+	var out []string
+	for _, s := range rec.Shared {
+		out = append(out, fmt.Sprintf("pick.prompts %s shares %q with %s (a page of the vendor's site)", oneLine(s.Prompt), s.Run, oneLine(s.URL)))
+	}
+	return out
 }
 
 // pickEcho reads runDir's inventory.json (runFolderInventory) and runs the echo check on c's pick
-// prompts: the record, the warnings to give (no inventory; one crawled for another scope, skipped
-// as the report leaves it out), or the refusal (exit 2), which an inventory that can't be read is
-// too. No run folder is no inventory: the working folder is never read.
-func pickEcho(c *Config, runDir string) (pickChecks, []string, error) {
+// prompts: the record and the warnings to give (no inventory; one that can't be read or was
+// crawled for another scope, skipped as the report leaves it out). No run folder is no inventory:
+// the working folder is never read.
+func pickEcho(c *Config, runDir string) (pickChecks, []string) {
 	if runDir == "" {
-		rec, _ := echoCheck(c, nil, echoNoRunDir)
-		return rec, []string{"no -run-dir: the pick prompts' echo check didn't run (pass the -run-dir sax-check crawl wrote its inventory to)"}, nil
+		return echoCheck(c, nil, echoNoRunDir), []string{"no -run-dir: the pick prompts' echo check didn't run (pass the -run-dir sax-check crawl wrote its inventory to)"}
 	}
-	inv, _, state, err := runFolderInventory(c, runDir)
+	inv, _, state, _ := runFolderInventory(c, runDir)
 	switch state {
 	case inventoryNone:
-		rec, _ := echoCheck(c, nil, echoNoInventory)
-		return rec, []string{"no inventory in " + runDir + ": the pick prompts' echo check didn't run (sax-check crawl writes one)"}, nil
+		return echoCheck(c, nil, echoNoInventory), []string{"no inventory in " + runDir + ": the pick prompts' echo check didn't run (sax-check crawl writes one)"}
 	case inventoryUnreadable:
-		return pickChecks{}, nil, fmt.Errorf("the pick prompts' echo check: %v", err)
+		return echoCheck(c, nil, echoUnreadable), []string{"the run folder's inventory.json can't be read: the pick prompts' echo check didn't run"}
 	case inventoryOtherScope:
-		rec, _ := echoCheck(c, nil, echoOtherScope)
-		return rec, []string{"the run folder's inventory.json was crawled for another scope than vendor.json's now (its content_hash differs): the pick prompts' echo check didn't run; run sax-check crawl again"}, nil
+		return echoCheck(c, nil, echoOtherScope), []string{"the run folder's inventory.json was crawled for another scope than vendor.json's now (its content_hash differs): the pick prompts' echo check didn't run; run sax-check crawl again"}
 	}
-	rec, err := echoCheck(c, inv, "")
-	return rec, nil, err
+	return echoCheck(c, inv, ""), nil
 }
 
 // readPickChecks is runDir's pick-checks.json, nil when there's none or it can't be read.
@@ -224,12 +273,27 @@ func readPickChecks(runDir string) *pickChecks {
 			return nil
 		}
 	}
+	// Shared wording comes only from an echo check that ran, once a prompt the record checked, cleaned
+	// and bounded as echoCheck writes it.
+	if len(rec.Shared) > 0 && (!slices.Contains(rec.Checks, "echo") || rec.EchoSkipped != "") {
+		return nil
+	}
+	seen := map[string]bool{}
+	for _, sw := range rec.Shared {
+		if seen[sw.Prompt] || !slices.ContainsFunc(rec.Prompts, func(p checkedText) bool { return p.ID == sw.Prompt }) ||
+			sw.Run == "" || sw.Run != boundRun(sw.Run) || sw.URL == "" || sw.URL != mcptool.CleanMax(sw.URL, sharedURLMax) {
+			return nil
+		}
+		seen[sw.Prompt] = true
+	}
 	return &rec
 }
 
-// checkPickPrompts reads -inventory (readInventoryFlag), then runs the echo check when the pick study may run (pick set, no -no-pick, not
-// -static-only or -report), keeping its record in o and its warnings in warns (printed now, but
-// under -estimate-only, which prints every warning itself); a refusal is exit 2.
+// checkPickPrompts reads -inventory (readInventoryFlag), then runs the echo check when the pick
+// study may run (pick set, no -no-pick, not -static-only or -report), keeping its record in o, its
+// warnings in warns (printed now, but under -estimate-only, which prints every warning itself), and
+// printing a note for each prompt that shares wording with a page. Only -inventory's refusal is
+// exit 2: the echo check refuses nothing.
 func checkPickPrompts(c *Config, o *options, now time.Time, warns *[]string, stderr io.Writer) int {
 	if code := readInventoryFlag(c, o, now, warns, stderr); code != 0 {
 		return code
@@ -239,15 +303,10 @@ func checkPickPrompts(c *Config, o *options, now time.Time, warns *[]string, std
 	}
 	var rec pickChecks
 	var ws []string
-	var err error
 	if o.inv != nil {
-		rec, err = echoCheck(c, o.inv, "") // -inventory: read, and its scope checked, already
+		rec = echoCheck(c, o.inv, "") // -inventory: read, and its scope checked, already
 	} else {
-		rec, ws, err = pickEcho(c, o.runDir)
-	}
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 2
+		rec, ws = pickEcho(c, o.runDir)
 	}
 	o.pickChecks = &rec
 	for _, w := range ws {
@@ -255,6 +314,9 @@ func checkPickPrompts(c *Config, o *options, now time.Time, warns *[]string, std
 		if !o.estimateOnly {
 			fmt.Fprintln(stderr, "warning:", w)
 		}
+	}
+	for _, n := range sharedNotes(rec) {
+		fmt.Fprintln(stderr, "note:", n)
 	}
 	return 0
 }

@@ -8,8 +8,8 @@
 // Validate refuses every pick study sax-check's pick step would refuse (measure's rules for a study,
 // applied to the study sax-check builds), so a refusal comes before a task run spends. sax-check
 // alone adds what reads files or depends on its flags: pick.repo and tasks[].repo as folders, and
-// the starter folder naming the product; the echo check of the prompts against the crawl's
-// inventory; and the classifier's provider, model and price.
+// the starter folder naming the product; the echo check, which records the wording the prompts
+// share with the crawl's inventory; and the classifier's provider, model and price.
 //
 // Validate says whether a vendor.json is well formed, not whether its author may set each field:
 // credential.secret names a secret the runs read, limits set the runs' own caps, api's hosts are

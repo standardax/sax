@@ -549,6 +549,7 @@ type PickPromptChecks (not comparable) struct
 	PagesCompared int `json:"pages_compared,omitempty"`
 	InventoryStopped string `json:"inventory_stopped,omitempty"`
 	EchoSkipped string `json:"echo_skipped,omitempty"`
+	Shared []SharedWording `json:"shared_wording,omitempty"`
 type PickRatio (comparable) struct
 	K int `json:"k"`
 	N int `json:"n"`
@@ -802,6 +803,10 @@ type Selection (not comparable) struct
 	Stopped []SelStop `json:"stopped"`
 	Warnings []string `json:"warnings,omitempty"`
 	SuiteRev *SuiteRev `json:"suite_rev,omitempty"`
+type SharedWording (comparable) struct
+	Prompt string `json:"prompt"`
+	Run string `json:"run"`
+	URL string `json:"url"`
 type Skill (comparable) struct
 	embedded Event Event
 	Name string `json:"name"`

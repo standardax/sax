@@ -41,7 +41,7 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	fs.StringVar(&mode, "mode", modeKeyed, "suite mode: keyed (default), keyless, accountless or pick; cases runs vendor.json's own cases (docs/check/config-suites.md)")
 	fs.StringVar(&assertID, "assert", "", "with -mode keyed, the assertion that decides pass/fail (default api-calls-succeed); others advise")
 	fs.StringVar(&saxDir, "sax-dir", "", "a sax checkout's module folder, for a sax-check built from it")
-	fs.StringVar(&inventory, "inventory", "", "with -mode pick, an inventory.json (sax-check crawl's) to check the pick prompts against: none of them may lift six words in a row of the vendor's pages")
+	fs.StringVar(&inventory, "inventory", "", "with -mode pick, an inventory.json (sax-check crawl's) to compare the pick prompts with: a note names each that shares six words in a row with the vendor's pages")
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
 		return code
 	}
@@ -478,9 +478,10 @@ func singleBoolFlag(args []string, name string) (bool, bool, error) {
 	return val, found, nil
 }
 
-// suiteEcho runs the pick prompts' echo check for suite -mode pick -- pick: against -inventory, or
-// a note that it didn't run. -inventory with another mode, or a file that can't be read, is refused
-// (exit 2). A suite's -run-dir is its pick folder, so only -inventory names an inventory.
+// suiteEcho runs the pick prompts' echo check for suite -mode pick -- pick: against -inventory,
+// with a note for each prompt that shares wording with a page, or a note that it didn't run.
+// -inventory with another mode, or a file that can't be read or declares another scope, is refused
+// (exit 2); shared wording never is. A suite's -run-dir is its pick folder, so only -inventory names an inventory.
 func suiteEcho(c *Config, mode, cmdName, inventory string, stderr io.Writer) int {
 	if inventory != "" && (mode != modePick || cmdName != "pick") {
 		fmt.Fprintln(stderr, "-inventory goes with -mode pick and the pick command")
@@ -505,9 +506,8 @@ func suiteEcho(c *Config, mode, cmdName, inventory string, stderr io.Writer) int
 	if w := staleWarning(c, inv, inventory, time.Now()); w != "" {
 		fmt.Fprintln(stderr, "warning:", w)
 	}
-	if _, err := echoCheck(c, inv, ""); err != nil {
-		fmt.Fprintln(stderr, err)
-		return 2
+	for _, n := range sharedNotes(echoCheck(c, inv, "")) {
+		fmt.Fprintln(stderr, "note:", n)
 	}
 	return 0
 }
