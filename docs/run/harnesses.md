@@ -36,7 +36,7 @@ variable, `ANTHROPIC_API_KEY` for Anthropic's: a Codex or agy key never goes to 
 `-model` (or `sax.lock`'s, from `pin`), else Claude Code and chat use `claude-sonnet-5-5`, OpenCode and Pi
 `anthropic/claude-sonnet-5-5`, agy `gemini-4-neon-medium` (`gemini-4-neon` and `gemini-4-hydrogen` thinking
 variants are both in the built-in price table; agy's pick-study runs default to `gemini-4-hydrogen-medium`, at half
-Neon's token prices, unless `-model` or sax.lock names a model), Cursor its own (the account's default model), and Codex its own default, which for the pinned `codex` 0.173.0 is `gpt-6.2-sol` (sax
+Neon's token prices, unless `-model` or sax.lock names a model, or a `pick -runners` pair names its own), Cursor its own (the account's default model), and Codex its own default, which for the pinned `codex` 0.173.0 is `gpt-6.2-sol` (sax
 prices it as that; give `-model` to choose). The judge is `claude-opus-5-5` unless `-judge-model` says otherwise.
 
 ## Prices

@@ -55,8 +55,12 @@ type Classification struct {
 	Prompt        string `json:"prompt"`            // the prompt's ID
 	Harness       string `json:"harness"`           // the harness that answered
 	Model         string `json:"model,omitempty"`   // its model
-	Mode          string `json:"mode"`              // "plain", "search", "research" or "memory"
-	Run           int    `json:"run"`               // the run's index in its cell
+	// RunnerModel is the model of the harness and model pair the run was made for (sax pick
+	// -runners, vendor.json's pick.runners): two pairs of one harness are two cells. "" for a run
+	// made for a harness alone.
+	RunnerModel string `json:"runner_model,omitempty"`
+	Mode        string `json:"mode"` // "plain", "search", "research" or "memory"
+	Run         int    `json:"run"`  // the run's index in its cell
 	// Started is when the run started; absent in runs from before it was recorded.
 	Started time.Time `json:"started,omitzero"`
 	// SaxRev is the revision of sax the run was made with (saxrev.Rev): a tag, a commit cut to 8
@@ -146,19 +150,22 @@ type PickOutput struct {
 
 // PickCell aggregates the runs of one study, prompt, harness and mode.
 type PickCell struct {
-	Study      string      `json:"study"`                // the study's name
-	Segment    string      `json:"segment,omitempty"`    // the study's segment, if it has segments
-	Prompt     string      `json:"prompt"`               // the prompt's ID
-	Harness    string      `json:"harness"`              // the harness that answered
-	Mode       string      `json:"mode"`                 // "plain", "search", "research" or "memory"
-	WebSearch  string      `json:"web_search,omitempty"` // the harness's own web search: off, on, "" unknown
-	Models     []string    `json:"models,omitempty"`     // the models the runs used
-	Runs       int         `json:"runs"`                 // the cell's runs
-	Classified int         `json:"classified"`           // runs whose answer was classified
-	NoAnswer   int         `json:"no_answer"`            // incomplete or unclassified
-	Picks      []PickShare `json:"picks"`                // share of classified answers; "(none)" for no pick
-	NoAPIPicks Proportion  `json:"no_api_picks"`         // classified answers that picked a product with no public API
-	Named      []PickShare `json:"named"`                // share of classified answers naming each product
+	Study   string `json:"study"`             // the study's name
+	Segment string `json:"segment,omitempty"` // the study's segment, if it has segments
+	Prompt  string `json:"prompt"`            // the prompt's ID
+	Harness string `json:"harness"`           // the harness that answered
+	// RunnerModel is the pair's model when the runs were made for a harness and model pair
+	// (Classification.RunnerModel), "" otherwise.
+	RunnerModel string      `json:"runner_model,omitempty"`
+	Mode        string      `json:"mode"`                 // "plain", "search", "research" or "memory"
+	WebSearch   string      `json:"web_search,omitempty"` // the harness's own web search: off, on, "" unknown
+	Models      []string    `json:"models,omitempty"`     // the models the runs used
+	Runs        int         `json:"runs"`                 // the cell's runs
+	Classified  int         `json:"classified"`           // runs whose answer was classified
+	NoAnswer    int         `json:"no_answer"`            // incomplete or unclassified
+	Picks       []PickShare `json:"picks"`                // share of classified answers; "(none)" for no pick
+	NoAPIPicks  Proportion  `json:"no_api_picks"`         // classified answers that picked a product with no public API
+	Named       []PickShare `json:"named"`                // share of classified answers naming each product
 	// Recommended is the share of classified answers recommending each product: the pick, and
 	// anything else an answer suggests using (a stack's parts). A product's Named is its
 	// Recommended and Compared.

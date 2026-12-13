@@ -69,7 +69,7 @@ func TestPrintPickEstimate(t *testing.T) {
 	st := Study{ID: "s", MinRuns: 2, MaxRuns: 4, MaxUSD: 10}
 	cells := []*pickCellRun{{st: st, harness: "claude-code", mode: modePlain}, {st: st, harness: "codex", mode: modePlain}}
 	var w bytes.Buffer
-	printPickEstimate(&w, cells, []string{hist}, 0, nil, nil)
+	printPickEstimate(&w, cells, []string{hist}, 0, nil)
 	got := w.String()
 	for _, want := range []string{"estimate, pick s: 4 to 8 runs", "about $2.00 to $4.00 for the 1 of 2 cells the history prices", "capped by its MaxUSD $10.00"} {
 		if !strings.Contains(got, want) {
@@ -77,7 +77,7 @@ func TestPrintPickEstimate(t *testing.T) {
 		}
 	}
 	w.Reset()
-	printPickEstimate(&w, cells[1:], nil, 3, nil, nil)
+	printPickEstimate(&w, cells[1:], nil, 3, nil)
 	if got := w.String(); !strings.Contains(got, "cost unknown") || !strings.Contains(got, "the suite's Budget $3.00") {
 		t.Errorf("no history: %q", got)
 	}
@@ -97,13 +97,13 @@ func TestPrintPickEstimateTypical(t *testing.T) {
 		return 0.1
 	}
 	var w bytes.Buffer
-	usd, unknown := printPickEstimate(&w, search, nil, 3, typical, nil)
+	usd, unknown := printPickEstimate(&w, search, nil, 3, typical)
 	if got := w.String(); usd != 0 || !unknown || !strings.Contains(got, "about $0.40 to $0.80 at a typical run of each mode (no runs of the study in the history)") {
 		t.Errorf("all typical: $%v, unknown %v: %q", usd, unknown, got)
 	}
 	w.Reset()
 	cells := append(search, &pickCellRun{st: st, harness: "claude-code", mode: modeMemory})
-	usd, unknown = printPickEstimate(&w, cells, nil, 3, typical, nil)
+	usd, unknown = printPickEstimate(&w, cells, nil, 3, typical)
 	if got := w.String(); usd != 0 || !unknown || !strings.Contains(got, "about $0.40 to $0.80 at a typical run for 2 of 3 cells (no runs of the study in the history)") {
 		t.Errorf("typical and unknown: $%v, unknown %v: %q", usd, unknown, got)
 	}
@@ -118,7 +118,7 @@ func TestPrintPickEstimateTypical(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.Reset()
-	usd, unknown = printPickEstimate(&w, search, []string{hist}, 3, typical, nil)
+	usd, unknown = printPickEstimate(&w, search, []string{hist}, 3, typical)
 	if got := w.String(); usd != 2 || !unknown || !strings.Contains(got, "about $1.00 to $2.00 for the 1 of 2 cells the history prices, and $0.20 to $0.40 at a typical run for 1") {
 		t.Errorf("history and typical: $%v, unknown %v: %q", usd, unknown, got)
 	}
@@ -300,7 +300,8 @@ func TestPrintPickEstimateByModel(t *testing.T) {
 	cells := []*pickCellRun{{st: Study{ID: "s", MinRuns: 1, MaxRuns: 1}, harness: "claude-code", mode: modePlain}}
 	for model, want := range map[string]float64{"claude-opus-5-5": 0, "cheap-model": 0.01, "anthropic:cheap-model": 0.01, "": 0} {
 		var w bytes.Buffer
-		if usd, _ := printPickEstimate(&w, cells, []string{hist}, 0, nil, map[string]string{"claude-code": model}); math.Abs(usd-want) > 1e-9 {
+		cells[0].def.Model = model
+		if usd, _ := printPickEstimate(&w, cells, []string{hist}, 0, nil); math.Abs(usd-want) > 1e-9 {
 			t.Errorf("%q: $%v, want $%v: %q", model, usd, want, w.String())
 		}
 	}

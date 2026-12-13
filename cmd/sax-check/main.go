@@ -321,12 +321,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if code := checkPickPrompts(c, &o, now, &warns, stderr); code != 0 {
 		return code
 	}
-	if w := pickWarning(c, o); w != "" {
-		warns = append(warns, w)
-		if !o.estimateOnly { // -estimate-only prints every warning itself
-			fmt.Fprintln(stderr, "warning:", w)
-		}
-	}
+	sayWarnings(&warns, o, stderr, pickWarning(c, o))
 	// The harnesses, chosen once every refusal a flag or the config decides is said (exit 2):
 	// without -harness, each default whose key is set.
 	sel, err := selectHarnesses(o, filepath.Dir(o.config), os.Getenv)
@@ -339,6 +334,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if code := refuseForHarnesses(c, o, stderr); code != 0 {
 		return code
 	}
+	sayWarnings(&warns, o, stderr, pickRunnerWarnings(c, o)...)
 	mode := modeKeyless
 	if o.keyed {
 		mode = modeKeyed
@@ -425,7 +421,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		if o.noPick {
 			b.pickSkipped = noPickReason
 		}
-		if !o.noPick && c.Pick != nil {
+		// A pick study this run skipped (no pick.runners pair on its harnesses) reads no earlier runs.
+		if !o.noPick && c.Pick != nil && b.pickSkipped != noRunnersReason(splitHarnesses(o.harness)) {
 			if err := b.addPick(filepath.Join(o.runDir, modePick)); err != nil && !errors.Is(err, os.ErrNotExist) {
 				b.readFailed(stderr, fmt.Sprintf("reading the pick runs: %v; the report covers the runs read", err))
 			}
@@ -446,6 +443,54 @@ const noPickWarning = "no pick in vendor.json: the Choose stage isn't measured (
 
 // noPickReason is the pick checks' reason under -no-pick, whether or not pick is configured.
 const noPickReason = "skipped on purpose with -no-pick"
+
+// sayWarnings adds ws (each "" left out) to warns and prints them, except under -estimate-only,
+// which prints every warning itself.
+func sayWarnings(warns *[]string, o options, stderr io.Writer, ws ...string) {
+	for _, w := range ws {
+		if w == "" {
+			continue
+		}
+		*warns = append(*warns, w)
+		if !o.estimateOnly {
+			fmt.Fprintln(stderr, "warning:", w)
+		}
+	}
+}
+
+// pickRunnerWarnings are the warnings of a run whose pick study has pick.runners (none without, or
+// when the pick study doesn't run): each pair left out because its harness isn't among the run's,
+// that no pair is left (the pick study then doesn't run: planSteps), and each harness -model names
+// that has pairs (-model sets its task runs only).
+func pickRunnerWarnings(c *Config, o options) []string {
+	if o.staticOnly || o.reportOnly || o.noPick || c.Pick == nil || c.Pick.Runners == nil {
+		return nil
+	}
+	harnesses := splitHarnesses(o.harness)
+	var out []string
+	for _, r := range c.Pick.Runners {
+		if !slices.Contains(harnesses, r.Harness) {
+			out = append(out, fmt.Sprintf("pick.runners: %s left out: %s isn't among this run's harnesses (pass -harness with it)", measure.RunnerLabel(r.Harness, r.Model), r.Harness))
+		}
+	}
+	if len(c.Pick.RunnersOn(harnesses)) == 0 {
+		out = append(out, noRunnersReason(harnesses))
+	}
+	var named []string
+	for _, r := range c.Pick.Runners {
+		if _, ok := o.models[r.Harness]; ok && slices.Contains(harnesses, r.Harness) && !slices.Contains(named, r.Harness) {
+			named = append(named, r.Harness)
+			out = append(out, fmt.Sprintf("-model %s=%s sets %s's task runs only: pick.runners sets its pick runs' models", r.Harness, o.models[r.Harness], r.Harness))
+		}
+	}
+	return out
+}
+
+// noRunnersReason is why the pick study doesn't run when no pick.runners pair is on the run's
+// harnesses.
+func noRunnersReason(harnesses []string) string {
+	return fmt.Sprintf("pick.runners names none of this run's harnesses (%s): the pick study doesn't run", strings.Join(harnesses, ", "))
+}
 
 // pickWarning is noPickWarning for a run that spends money (not -static-only) with no pick block
 // and no -no-pick, else "". -report doesn't warn: the run's own report.json carries it, and
@@ -690,7 +735,11 @@ func runGate(ctx context.Context, c *Config, o options, mode string, harnesses [
 		}
 		return gateProxy(ctx, buildDir)
 	}
-	return envPrecheck(ctx, c, gateOptions{harnesses: harnesses, mode: mode, suiteDir: cfgDir, pick: pick,
+	var runners []checkconfig.PickRunner
+	if pick {
+		runners = c.Pick.RunnersOn(harnesses)
+	}
+	return envPrecheck(ctx, c, gateOptions{harnesses: harnesses, runners: runners, noTasks: len(c.TaskModes(mode, o.accountless)) == 0, mode: mode, suiteDir: cfgDir, pick: pick,
 		docker: gateDocker, getenv: os.Getenv, accountless: o.accountless, keys: o.harnessKeys, classifierKey: o.classifierKeyEnv, explicit: o.harnessSet,
 		models: o.models, classifierProvider: o.classifierProvider, classifierModel: o.classifierModel, proxy: proxy}), buildDir
 }
@@ -703,6 +752,9 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 	}
 	harnesses := splitHarnesses(o.harness)
 	modes, pick := planSteps(c, o, mode)
+	if !pick && !o.noPick && c.Pick != nil {
+		b.pickSkipped = noRunnersReason(harnesses) // pick.runners on none of them (pickRunnerWarnings said so)
+	}
 	gate, buildDir := runGate(ctx, c, o, mode, harnesses, pick)
 	b.rep.Gate = gate
 	if ctx.Err() != nil {
@@ -992,9 +1044,24 @@ func runStepArgs(o options, m, h string) []string {
 }
 
 // pickStepArgs are the pick step's arguments: every harness, their keys' variables and models as
-// harness=value lists, and the classifier's.
+// harness=value lists, and the classifier's. With pick.runners, the pairs on those harnesses as
+// -runners, in place of -harness and -model (the pairs' models are the pick runs').
 func pickStepArgs(o options, harnesses []string, p *Pick) []string {
-	args := []string{"pick", "-harness", strings.Join(harnesses, ","), "-run-dir", filepath.Join(o.runDir, modePick), "-parallel", strconv.Itoa(max(o.parallel, 1))}
+	args := []string{"pick", "-run-dir", filepath.Join(o.runDir, modePick), "-parallel", strconv.Itoa(max(o.parallel, 1))}
+	runners := p.RunnersOn(harnesses)
+	if runners != nil {
+		var pairs []string
+		harnesses = nil
+		for _, r := range runners {
+			pairs = append(pairs, r.Harness+"="+r.Model)
+			if !slices.Contains(harnesses, r.Harness) {
+				harnesses = append(harnesses, r.Harness)
+			}
+		}
+		args = append(args, "-runners", strings.Join(pairs, ","))
+	} else {
+		args = append(args, "-harness", strings.Join(harnesses, ","))
+	}
 	if p.Modes != nil {
 		// Explicit modes only: without them the study's own run, so search falls back to plain on a
 		// harness without web search of its own.
@@ -1005,7 +1072,7 @@ func pickStepArgs(o options, harnesses []string, p *Pick) []string {
 		if v := o.harnessKeys[h]; v != "" {
 			hk = append(hk, h+"="+v)
 		}
-		if v := o.models[h]; v != "" {
+		if v := o.models[h]; v != "" && runners == nil {
 			hm = append(hm, h+"="+v)
 		}
 	}
@@ -1052,7 +1119,7 @@ func allIncomplete(runs []results.Run, seen map[string]bool, label string, pick 
 		case r.Record != nil && capStopped(r.Record):
 			continue // -max-usd's remainder stopped it: a cap's stop, said as such (stepExit), not a failure
 		case pick && r.Classification != nil:
-			h, why = r.Classification.Harness, r.Classification.Incomplete
+			h, why = measure.RunnerLabel(r.Classification.Harness, r.Classification.RunnerModel), r.Classification.Incomplete
 			if why == "" && !r.Classification.Classified {
 				why = "the classifier gave no reading of the answer"
 				if len(r.Classification.Disagree) > 0 {

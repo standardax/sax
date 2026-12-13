@@ -1071,7 +1071,7 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 	if len(runs) == 0 {
 		return
 	}
-	type cell struct{ prompt, harness, mode, web string }
+	type cell struct{ prompt, harness, runner, mode, web string }
 	type agg struct {
 		n, product                   int
 		picks, recommended, compared map[string]int
@@ -1101,7 +1101,7 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 		if c.PickedKind == "product" {
 			b.pickProduct[c.Harness]++
 		}
-		k := cell{c.Prompt, c.Harness, c.Mode, pickWebSearch(c)}
+		k := cell{c.Prompt, c.Harness, c.RunnerModel, c.Mode, pickWebSearch(c)}
 		if cells[k] == nil {
 			cells[k] = &agg{picks: map[string]int{}, recommended: map[string]int{}, compared: map[string]int{}}
 			order = append(order, k)
@@ -1153,6 +1153,8 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 			return x.prompt < y.prompt
 		case x.harness != y.harness:
 			return x.harness < y.harness
+		case x.runner != y.runner:
+			return x.runner < y.runner
 		case x.mode != y.mode:
 			return rank[x.mode] < rank[y.mode]
 		}
@@ -1166,13 +1168,13 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 		if k.mode == "plain" && k.web == "on" {
 			mode = "plain, search on" // the harness can't turn its own search off: not the search mode
 		}
-		facts := &PickFacts{Prompt: k.prompt, Harness: k.harness, Mode: k.mode, WebSearch: k.web, Classified: a.n,
+		facts := &PickFacts{Prompt: k.prompt, Harness: k.harness, RunnerModel: k.runner, Mode: k.mode, WebSearch: k.web, Classified: a.n,
 			Picked: picked, Recommended: recommended, Compared: compared}
 		evidence := b.pickEvidence(facts, a.runs)
 		if s := facts.Searched; s != nil {
 			mode += fmt.Sprintf(", searched %d/%d", s.K, s.N) // whether the agent searched, 0 too
 		}
-		text := fmt.Sprintf("%s · %s (%s): picked %s in %d/%d; top pick %s (%d/%d)", k.prompt, harnessName(k.harness), mode, b.c.Product, a.product, a.n, top.Name, top.K, a.n)
+		text := fmt.Sprintf("%s · %s%s (%s): picked %s in %d/%d; top pick %s (%d/%d)", k.prompt, harnessName(k.harness), onModel(k.runner), mode, b.c.Product, a.product, a.n, top.Name, top.K, a.n)
 		// The product's own counts, always: the lists below show only the top three.
 		text += fmt.Sprintf("; %s recommended %d/%d, compared %d/%d", b.c.Product, a.recommended[b.c.Product], a.n, a.compared[b.c.Product], a.n)
 		for _, part := range []struct {
@@ -1196,6 +1198,14 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 	pb.promote(&lost, false, "")
 	pb.promote(&outdated, false, "")
 	pb.facts(&outdatedJudged)
+}
+
+// onModel is " on <model>" for a pick.runners pair's cell (its model names it), "" for a harness's.
+func onModel(runner string) string {
+	if runner == "" {
+		return ""
+	}
+	return " on " + runner
 }
 
 // countPick counts a classified pick run's pick, and the products it recommends and only compares:

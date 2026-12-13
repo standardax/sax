@@ -50,8 +50,9 @@ func (c *Config) BlockedPages() []Problem {
 }
 
 // HarnessRefusals are the harnesses sax doesn't run, and, when vendor.json has a pick study whose
-// pick.modes lists search, each harness without a web search of its own (the default's search
-// runs plain there instead), in harnesses' order.
+// pick.modes lists search, each harness without a web search of its own that the study runs on
+// (with pick.runners, those its pairs name; the default's search runs plain there instead), in
+// harnesses' order.
 func (c *Config) HarnessRefusals(harnesses []string) []Problem {
 	var out []Problem
 	for _, h := range harnesses {
@@ -59,7 +60,8 @@ func (c *Config) HarnessRefusals(harnesses []string) []Problem {
 			out = append(out, Problem{Code: CodeHarnessUnknown, Message: fmt.Sprintf("%q isn't an agent harness sax runs", h)})
 			continue
 		}
-		if c.Pick != nil && slices.Contains(c.Pick.Modes, "search") && harness.WebSearch(h, false) == "off" {
+		pickOn := c.Pick != nil && (c.Pick.Runners == nil || slices.ContainsFunc(c.Pick.Runners, func(r PickRunner) bool { return r.Harness == h }))
+		if pickOn && slices.Contains(c.Pick.Modes, "search") && harness.WebSearch(h, false) == "off" {
 			out = append(out, Problem{Field: "pick.modes", Code: CodeHarnessRefuses,
 				Message: fmt.Sprintf("pick.modes has search, which needs the agent's own web search: %s has none", h)})
 		}

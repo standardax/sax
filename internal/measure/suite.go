@@ -186,6 +186,26 @@ func PerHarness(flagName, v string, harnesses []string) (map[string]string, erro
 	return out, nil
 }
 
+// ParseRunners reads sax pick's -runners: harness=model pairs, comma-separated, each pair once and
+// in a folder of its own (RunnerClashes). Whether each harness is one sax runs is RunPicks' check.
+func ParseRunners(v string) ([]Runner, error) {
+	var out []Runner
+	for _, kv := range strings.Split(v, ",") {
+		h, m, ok := strings.Cut(strings.TrimSpace(kv), "=")
+		if h, m = strings.TrimSpace(h), strings.TrimSpace(m); !ok || h == "" || m == "" {
+			return nil, fmt.Errorf("-runners wants harness=model,..., not %q", kv)
+		}
+		if err := CheckRunner(h, m); err != nil {
+			return nil, fmt.Errorf("-runners %s=%s: %w", h, m, err)
+		}
+		out = append(out, Runner{Harness: h, HarnessDefaults: HarnessDefaults{Model: m}})
+	}
+	if cl := RunnerClashes(out); len(cl) > 0 {
+		return nil, fmt.Errorf("-runners: %s", strings.Join(cl, "; "))
+	}
+	return out, nil
+}
+
 // safeName is a case's (or study's, or prompt's) run folder name: its ID with "/" as "_". Two IDs
 // can share one ("a/b" and "a_b"): FolderClashes finds them.
 func safeName(s string) string { return strings.ReplaceAll(s, "/", "_") }

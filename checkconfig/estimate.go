@@ -24,7 +24,8 @@ const (
 
 // The estimate lines' kinds.
 const (
-	LineHarness    = "harness"    // a harness's agent runs, task and pick
+	LineHarness    = "harness"    // a harness's agent runs, task and pick (task only with pick.runners)
+	LinePick       = "pick"       // a pick.runners pair's pick runs
 	LineClassifier = "classifier" // the pick study's classifying
 )
 
@@ -129,10 +130,12 @@ type Estimate struct {
 	PickAgents, PickHistory, PickClassifier float64
 	TaskRuns, PickRuns                      int // the runs counted
 	FromHistory                             int // the runs priced from earlier runs' spend
-	// Flat are the harnesses whose pick runs are priced at the flat figure: no price for their model.
+	// Flat are the harnesses (a pick.runners pair as "harness (model)") whose pick runs are priced
+	// at the flat figure: no price for their model.
 	Flat []string
-	// Lines are one per harness, in EstimateInput.Harnesses' order, then the classifier's when pick
-	// runs run. Their USD add up to Total.
+	// Lines are one per harness, in EstimateInput.Harnesses' order, then, with pick.runners, one
+	// per pair that runs (LinePick, in pick.runners' order), then the classifier's when pick runs
+	// run. Their USD add up to Total.
 	Lines []EstimateLine
 
 	pickRepo bool // the pick study has a starter repository (its flat search figure)
@@ -140,9 +143,10 @@ type Estimate struct {
 
 // EstimateLine is one harness's part of an estimate, or the classifier's.
 type EstimateLine struct {
-	Kind    string `json:"kind"` // LineHarness or LineClassifier
+	Kind    string `json:"kind"` // LineHarness, LinePick or LineClassifier
 	Harness string `json:"harness,omitempty"`
-	// Model is the model the runs use: the harness's, as asked for or its default; the classifier's.
+	// Model is the model the runs use: the harness's, as asked for or its default; a pick.runners
+	// pair's; the classifier's.
 	Model string `json:"model"`
 	// PickModel is the model the harness's pick runs use when it isn't Model: a harness whose pick
 	// runs default to a cheaper model (agy's), with none asked for.
@@ -294,6 +298,8 @@ func mean(xs []float64) float64 {
 // mode at its harness's pick model's price (measure.PickRunTypicalUSD; harness.PickModel: in.Models[h],
 // else the harness's pick model, else its default), or pickAgentUSD when the model has no price; its classifying always at a typical
 // classification at the classifier's price (the follow-up's call included), whatever the history.
+// With pick.runners, the pick runs are those of the pairs on in.Harnesses (Pick.RunnersOn), each at
+// its own model, whatever in.Models, on a line of its own.
 func (c *Config) Estimate(in EstimateInput) Estimate {
 	var e Estimate
 	prices := internalPrices(in.Prices)
@@ -332,25 +338,22 @@ func (c *Config) Estimate(in EstimateInput) Estimate {
 		classifyUSD := c.classifierRunUSD(prices, in.Classifier.Model)
 		e.pickRepo = c.Pick.Repo != ""
 		k := mulSat(len(c.Pick.Prompts), max(c.Pick.Runs, 5)) // runs per harness and mode
-		for i, hn := range in.Harnesses {
-			model := harness.PickModel(hn, in.Models[hn]) // -model's or sax.lock's, else the harness's pick model
-			if m := measure.RunModel(hn, model); m != lines[i].Model && len(c.Pick.ModesOn(hn)) > 0 {
-				lines[i].PickModel = m
-			}
+		// pickRuns adds a pick column's runs to the estimate and to line l: harness hn at model.
+		pickRuns := func(l *EstimateLine, hn, model, flat string) {
 			p, priced := agentPrice(prices, hn, model)
-			if modes := c.Pick.ModesOn(hn); len(modes) > 0 && lines[i].TaskRuns == 0 {
-				lines[i].Priced = priced // a pick-only line: its pick model's
+			if modes := c.Pick.ModesOn(hn); len(modes) > 0 && l.TaskRuns == 0 {
+				l.Priced = priced // a pick-only line: its pick model's
 			} else if len(modes) > 0 {
-				lines[i].Priced = lines[i].Priced && priced
+				l.Priced = l.Priced && priced
 			}
 			for _, pm := range c.Pick.ModesOn(hn) {
 				e.PickRuns = addSat(e.PickRuns, k)
 				e.PickClassifier += float64(k) * classifyUSD
-				lines[i].PickRuns = addSat(lines[i].PickRuns, k)
+				l.PickRuns = addSat(l.PickRuns, k)
 				if xs := of(h.pick[pickKey(hn, pm, c.Pick.Followup)], hn, model); len(xs) > 0 {
 					e.PickHistory += float64(k) * mean(xs)
 					e.FromHistory = addSat(e.FromHistory, k)
-					lines[i].USD += float64(k) * mean(xs)
+					l.USD += float64(k) * mean(xs)
 					continue
 				}
 				agent := FlatPickRunUSD(pm, e.pickRepo)
@@ -359,11 +362,26 @@ func (c *Config) Estimate(in EstimateInput) Estimate {
 				}
 				if priced {
 					agent = measure.PickRunTypicalUSD(measure.PickPrice(hn, p), pm, c.Pick.Followup, e.pickRepo)
-				} else if !slices.Contains(e.Flat, hn) {
-					e.Flat = append(e.Flat, hn)
+				} else if !slices.Contains(e.Flat, flat) {
+					e.Flat = append(e.Flat, flat)
 				}
 				e.PickAgents += float64(k) * agent
-				lines[i].USD += float64(k) * agent
+				l.USD += float64(k) * agent
+			}
+		}
+		if rs := c.Pick.RunnersOn(in.Harnesses); rs != nil {
+			for _, r := range rs {
+				l := EstimateLine{Kind: LinePick, Harness: r.Harness, Model: measure.RunModel(r.Harness, r.Model), Provider: harnessProvider(r.Harness, r.Model)}
+				pickRuns(&l, r.Harness, r.Model, measure.RunnerLabel(r.Harness, r.Model))
+				lines = append(lines, l)
+			}
+		} else {
+			for i, hn := range in.Harnesses {
+				model := harness.PickModel(hn, in.Models[hn]) // -model's or sax.lock's, else the harness's pick model
+				if m := measure.RunModel(hn, model); m != lines[i].Model && len(c.Pick.ModesOn(hn)) > 0 {
+					lines[i].PickModel = m
+				}
+				pickRuns(&lines[i], hn, model, hn)
 			}
 		}
 		if e.PickRuns > 0 {

@@ -114,6 +114,10 @@ type PickOptions struct {
 	Harnesses        []string // default claude-code
 	// Per harness: the model, image and harness key variable (defaults as for run).
 	Models, Images, KeyEnvs map[string]string
+	// Runners are -runners' harness and model pairs (each Runner's Model alone set), in place of
+	// Harnesses and Models: each pair's runs at its model, whatever sax.lock's; its image and key
+	// variable as its harness's (Images, KeyEnvs, sax.lock's image, the built-ins).
+	Runners []measure.Runner
 	// The classifier: its provider, model and key (ResolveClassifier: flags, sax.lock's classifier,
 	// the default; never the judge's). The key defaults to the provider's variable.
 	ClassifierProvider, ClassifierModel, ClassifierKeyEnv string
@@ -146,15 +150,19 @@ func RunPicks(ctx context.Context, w io.Writer, s *suite.Suite, o PickOptions) (
 		o.SuiteDir = "."
 	}
 	harnesses := o.Harnesses
-	if len(harnesses) == 0 {
+	if len(harnesses) == 0 && o.Runners == nil {
 		harnesses = []string{harness.Default}
 	}
 	defaults := map[string]measure.HarnessDefaults{}
 	for _, h := range harnesses {
-		ro := pickRunOptions(o, h)
-		d := measure.HarnessDefaults{Model: ro.Model, Image: ro.Image, KeyEnv: ro.HarnessKeyEnv}
-		d.APIModel = harness.APIModel(h, ro.Model) // agy's: the memory baseline calls the Gemini API by its name
-		defaults[h] = d
+		defaults[h] = harnessDefaults(h, pickRunOptions(o, h))
+	}
+	var runners []measure.Runner
+	if o.Runners != nil {
+		runners = []measure.Runner{}
+		for _, r := range o.Runners {
+			runners = append(runners, measure.Runner{Harness: r.Harness, HarnessDefaults: harnessDefaults(r.Harness, pairRunOptions(o, r.Harness, r.Model))})
+		}
 	}
 	agent := o.Agent
 	if agent == nil {
@@ -165,7 +173,7 @@ func RunPicks(ctx context.Context, w io.Writer, s *suite.Suite, o PickOptions) (
 		return measure.PickResult{}, err
 	}
 	return measure.RunPicks(ctx, w, measure.PickConfig{
-		RunDir: o.RunDir, Study: o.Study, Modes: o.Modes, Harnesses: harnesses, Agents: harness.Agents(), Defaults: defaults,
+		RunDir: o.RunDir, Study: o.Study, Modes: o.Modes, Harnesses: harnesses, Agents: harness.Agents(), Defaults: defaults, Runners: runners,
 		ClassifierProvider: cc.Provider, ClassifierModel: cc.Model, ClassifierKeyEnv: o.ClassifierKeyEnv,
 		PricesFile: o.PricesFile, Parallel: o.Parallel, WebSearch: harness.WebSearch,
 		Product: s.Product, Studies: s.Picks, Budget: s.Budget, Formats: s.Formats,
@@ -181,6 +189,20 @@ func pickRunOptions(o PickOptions, h string) RunOptions {
 	ro := RunOptions{Harness: h, SuiteDir: o.SuiteDir, Model: o.Models[h], Image: o.Images[h], HarnessKeyEnv: o.KeyEnvs[h]}.ApplyLock()
 	ro.Model = harness.PickModel(h, ro.Model)
 	return ro.BuiltinDefaults()
+}
+
+// pairRunOptions are a -runners pair's options: its model, whatever sax.lock's, and its harness's
+// image and key variable as pickRunOptions gives them (the key variable the pair's model's, unless
+// -harness-key-env names one).
+func pairRunOptions(o PickOptions, h, model string) RunOptions {
+	return RunOptions{Harness: h, SuiteDir: o.SuiteDir, Model: model, Image: o.Images[h], HarnessKeyEnv: o.KeyEnvs[h]}.ApplyLock().BuiltinDefaults()
+}
+
+// harnessDefaults are ro's model, image and key variable for measurement.
+func harnessDefaults(h string, ro RunOptions) measure.HarnessDefaults {
+	d := measure.HarnessDefaults{Model: ro.Model, Image: ro.Image, KeyEnv: ro.HarnessKeyEnv}
+	d.APIModel = harness.APIModel(h, ro.Model) // agy's: the memory baseline calls the Gemini API by its name
+	return d
 }
 
 // ReclassifyPicks classifies the saved answers in o.reclassify again with the suite's current

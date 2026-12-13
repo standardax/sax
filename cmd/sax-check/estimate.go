@@ -53,9 +53,14 @@ type estimateOutput struct {
 	LiveNotice *LiveNotice `json:"live_notice,omitempty"`
 }
 
-// planSteps returns the task modes and whether the pick study will run for o and mode.
+// planSteps returns the task modes and whether the pick study will run for o and mode: not with
+// pick.runners when none of its pairs is on o's harnesses.
 func planSteps(c *Config, o options, mode string) (modes []string, pick bool) {
-	return c.TaskModes(mode, o.accountless), !o.noPick && c.Pick != nil
+	pick = !o.noPick && c.Pick != nil
+	if rs := c.Pick.RunnersOn(splitHarnesses(o.harness)); pick && rs != nil && len(rs) == 0 {
+		pick = false
+	}
+	return c.TaskModes(mode, o.accountless), pick
 }
 
 // runEstimateOnly computes and prints the offline cost estimate without creating -run-dir,

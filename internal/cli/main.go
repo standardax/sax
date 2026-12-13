@@ -377,6 +377,7 @@ func pickMain(ctx context.Context, s *suite.Suite, args []string) int {
 	fs.StringVar(&o.SuiteDir, "suite-dir", ".", "the suite's package directory")
 	harnesses := fs.String("harness", harness.Default, "the agents, comma-separated: "+harness.AgentList())
 	model := fs.String("model", "", "the model, or harness=model,... (default: sax.lock's, else the harness's: agy's pick runs use gemini-4-hydrogen-medium; Codex's memory baseline needs one, or uses the one its runs used)")
+	runners := fs.String("runners", "", "harness and model pairs, harness=model,..., in place of -harness and -model: each pair runs at its model, whatever sax.lock's, a harness with several models in cells of their own")
 	image := fs.String("image", "", "the agent image, or harness=image,...")
 	keyEnv := fs.String("harness-key-env", "", "the harness key variable, or harness=variable,... (also the memory baseline's key)")
 	var cf ClassifierFlags
@@ -422,6 +423,28 @@ func pickMain(ctx context.Context, s *suite.Suite, args []string) int {
 	}
 	o.Harnesses = measure.SplitList(*harnesses)
 	var err error
+	if *runners != "" {
+		given := false
+		fs.Visit(func(f *flag.Flag) { given = given || f.Name == "harness" || f.Name == "model" })
+		switch {
+		case given:
+			fmt.Fprintln(os.Stderr, "sax: -runners names the harnesses and their models: give it without -harness and -model")
+			return 2
+		case *reclassify:
+			fmt.Fprintln(os.Stderr, "sax: pick -reclassify classifies the saved answers: it takes no -runners")
+			return 2
+		}
+		if o.Runners, err = measure.ParseRunners(*runners); err != nil {
+			fmt.Fprintln(os.Stderr, "sax:", err)
+			return 2
+		}
+		o.Harnesses = nil
+		for _, r := range o.Runners {
+			if !slices.Contains(o.Harnesses, r.Harness) {
+				o.Harnesses = append(o.Harnesses, r.Harness)
+			}
+		}
+	}
 	if o.Models, err = measure.PerHarness("model", *model, o.Harnesses); err == nil {
 		if o.Images, err = measure.PerHarness("image", *image, o.Harnesses); err == nil {
 			o.KeyEnvs, err = measure.PerHarness("harness-key-env", *keyEnv, o.Harnesses)

@@ -295,6 +295,32 @@ type Pick struct {
 	// for this use (sax.PickStudy.Followup).
 	Followup bool `json:"followup,omitempty"`
 	Runs     int  `json:"runs,omitempty"` // per prompt, harness and mode; default 5
+	// Runners are the harness and model pairs the pick runs use, in place of each harness at its
+	// pick model: a harness may appear with several models, each its own cells. A pair runs when
+	// its harness is among the run's harnesses, at its model whatever -model or sax.lock say (they
+	// set the task runs'). Absent: each harness at its own pick model.
+	Runners []PickRunner `json:"runners,omitempty"`
+}
+
+// PickRunner is one harness and model pair of pick.runners.
+type PickRunner struct {
+	Harness string `json:"harness"`
+	Model   string `json:"model"`
+}
+
+// RunnersOn are the pick.runners pairs whose harness is among harnesses, in pick.runners' order;
+// nil when pick.runners is absent.
+func (p *Pick) RunnersOn(harnesses []string) []PickRunner {
+	if p == nil || p.Runners == nil {
+		return nil
+	}
+	out := []PickRunner{}
+	for _, r := range p.Runners {
+		if slices.Contains(harnesses, r.Harness) {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // PickModes are the pick study's modes: Modes, else search.
@@ -406,6 +432,39 @@ func (c *Config) validatePick(bad badFunc) {
 	}
 	if p.Runs > maxPickRuns {
 		bad("pick.runs", "pick.runs: at most %d per cell", maxPickRuns)
+	}
+	c.validateRunners(bad)
+}
+
+// validateRunners is Validate's checks of pick.runners: each pair a harness sax runs as an agent
+// and a model's name, no pair twice, and no two pairs whose runs would share a folder.
+func (c *Config) validateRunners(bad badFunc) {
+	rs := c.Pick.Runners
+	if rs != nil && len(rs) == 0 {
+		bad("pick.runners", "pick.runners: at least one, or leave it out")
+	}
+	seen := map[PickRunner]bool{}
+	folders := map[string]bool{}
+	for i, r := range rs {
+		at := fmt.Sprintf("pick.runners[%d]", i)
+		if _, ok := harness.CLI(r.Harness); !ok {
+			bad(at, "%s: harness %q isn't an agent harness sax runs (%s)", at, mcptool.CleanMax(r.Harness, 40), harness.AgentList())
+			continue
+		}
+		if err := measure.CheckRunner(r.Harness, r.Model); err != nil {
+			bad(at, "%s: %s", at, mcptool.CleanMax(err.Error(), 300))
+			continue
+		}
+		if seen[r] {
+			bad(at, "%s: %s with %s is listed twice", at, r.Harness, r.Model)
+			continue
+		}
+		seen[r] = true
+		if f := measure.RunnerFolder(r.Harness, r.Model); folders[f] {
+			bad(at, "%s: %s with %s shares its run folder (%s) with an earlier pair: name the model as the harness does", at, r.Harness, r.Model, f)
+		} else {
+			folders[f] = true
+		}
 	}
 }
 

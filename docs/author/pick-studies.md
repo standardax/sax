@@ -70,6 +70,16 @@ such a harness is refused before any run: its runs would be plain's. Folders:
 `<run-dir>/<study>/<prompt>/<harness>/<mode>/<i>/` (IDs with `/` as `_`; `i` continues after existing folders), each
 with `classification.json` (`pickRun`), and an agent run's `record.json` and `verdict.json`.
 
+`-runners harness=model,...` (`measure.Runner`) runs harness and model pairs in place of `-harness` and `-model`
+(refused with either, or with `-reclassify`): a harness may appear with several models to compare them. Each pair
+runs at its model, whatever sax.lock's (its image and key variable are its harness's: `-image`, `-harness-key-env`,
+sax.lock's image, the built-ins, the key variable read for the pair's model), in folders of its own,
+`<prompt>/<harness>@<model>/<mode>/<i>/` (the model's `/` as `_`), and its runs and pick.json's cells name its model
+(`runner_model`), so two pairs of one harness are two cells, `-reclassify` keeps them apart, and the report heads
+each pair's column `<harness> (<model>)`. A pair's model is a name of letters, digits and `. _ / @ -`, one its
+harness runs (`measure.CheckRunner`); a pair given twice, or two sharing a folder, is refused. sax-check's
+`pick.runners` passes its pairs this way ([sax-check's pick study](../check/config.md#the-pick-study-and-peers)).
+
 - **Agent modes** run through the runner (`runCase` with a case the suite doesn't list: `pick/<study>/<prompt>/<mode>`)
   in the strict sandbox with no product credentials, one turn (two with `Followup`: the answer, then the turn
   named `followup`, sent only after a reply), a 20-minute timeout, and the study's `Repo` (else an empty
@@ -87,7 +97,7 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   (model: `-model`, default `claude-sonnet-5-5`), the Responses API (`POST /v1/responses`, `input`,
   `max_output_tokens` 4096, Bearer key) for Codex (model: `-model codex=…`, else the model most of the study's Codex
   runs used; memory cells run after the agent cells), the Gemini API (`generateContent`, room for thinking besides
-  the 4096) for agy (model: `-model`, else sax.lock's, default `gemini-4-hydrogen-medium`, agy's pick model), and the model's own provider for chat
+  the 4096) for agy (model: `-model`, else sax.lock's, default `gemini-4-hydrogen-medium`, agy's pick model), and the model's own provider for chat; a `-runners` pair's call asks its own model
   (`claude-…`, `gpt-…`, `gemini-…` or `provider:model`). Keys come from the harness key variables on the host
   (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY` by default, chat's by its model's provider); they're never
   printed, and errors are scrubbed of the key and of anything shaped like a key. A call is priced from the price table

@@ -144,6 +144,7 @@ type Classification (not comparable) struct
 	Prompt string `json:"prompt"`
 	Harness string `json:"harness"`
 	Model string `json:"model,omitempty"`
+	RunnerModel string `json:"runner_model,omitempty"`
 	Mode string `json:"mode"`
 	Run int `json:"run"`
 	Started time.Time `json:"started,omitzero"`
@@ -479,6 +480,7 @@ type PickCell (not comparable) struct
 	Segment string `json:"segment,omitempty"`
 	Prompt string `json:"prompt"`
 	Harness string `json:"harness"`
+	RunnerModel string `json:"runner_model,omitempty"`
 	Mode string `json:"mode"`
 	WebSearch string `json:"web_search,omitempty"`
 	Models []string `json:"models,omitempty"`
@@ -520,6 +522,7 @@ type PickEvidence (not comparable) struct
 type PickFacts (not comparable) struct
 	Prompt string `json:"prompt"`
 	Harness string `json:"harness"`
+	RunnerModel string `json:"runner_model,omitempty"`
 	Mode string `json:"mode"`
 	WebSearch string `json:"web_search,omitempty"`
 	Classified int `json:"classified"`
