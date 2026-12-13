@@ -697,6 +697,8 @@ type Request (not comparable) struct
 	Unswapped []Unswapped `json:"unswapped,omitempty"`
 	Lookup string `json:"lookup,omitempty"`
 	LookupDetail string `json:"lookup_detail,omitempty"`
+	TLS string `json:"tls,omitempty"`
+	TLSAlert string `json:"tls_alert,omitempty"`
 	Replay string `json:"replay,omitempty"`
 	LiveStatus int `json:"live_status,omitempty"`
 	LiveRespHeader map[string][]string `json:"live_resp_header,omitempty"`

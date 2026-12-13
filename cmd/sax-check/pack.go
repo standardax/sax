@@ -58,8 +58,13 @@ type Pack struct {
 	// request through (checks.EmptyTunnels): most often a client that doesn't trust sax's
 	// certificate. Hosts are api-calls-succeed's own when the run measures it, else the API's.
 	TunnelOnly []string `json:"tunnel_only,omitempty"`
-	Blocked    []string `json:"blocked,omitempty"` // requests a guard blocked
-	Refused    []string `json:"refused,omitempty"` // requests sax itself refused (the keyless cap aside)
+	// CertRejected are the hosts under the config's domains, configured hosts and accountless
+	// endpoints' hosts whose connections' clients rejected the proxy's certificate (cert-rejected),
+	// read from the record when the report is made, never saved in the pack: connections
+	// TunnelOnly also counts when on the API, never calls.
+	CertRejected []CertRejection `json:"-"`
+	Blocked      []string        `json:"blocked,omitempty"` // requests a guard blocked
+	Refused      []string        `json:"refused,omitempty"` // requests sax itself refused (the keyless cap aside)
 }
 
 // dropConnects drops what a pack judged before CONNECTs stopped counting as calls holds of them:

@@ -805,7 +805,12 @@ resolver's text (`TestConnectLookupRetriesTransientFailures`, `TestLookupsShared
 `TestFailedDialForgetsAnswer`). The lookup goes to the proxy's own resolver whatever the name: a name the agent chose
 leaves the proxy as a DNS query, as it would at the dial, which is why every CONNECT is recorded (once the record has failed, `record-error.json` says so and the run is
 incomplete), also a tunnel that
-closes before it carries a request (a `CONNECT` line, status 200; `TestConnectRecorded`). A request made to the proxy itself, not through it (`GET http://proxy:3128/`),
+closes before it carries a request (a `CONNECT` line, status 200; `TestConnectRecorded`). When that tunnel's TLS
+handshake failed because the client rejected the proxy's certificate (once `GetCertificate` made the leaf, it sent a certificate alert: bad, unsupported,
+revoked, expired or unknown certificate, unknown CA; or it closed or reset the connection without an alert within 2 seconds of
+`GetCertificate` making the leaf, as a client checking the certificate does and a process killed mid-handshake rarely
+does), the line adds `tls: "client_rejected_cert"`, the alert's name in `tls_alert`, and the
+CONNECT's `User-Agent`, redacted, in its header (`certRejection`, `TestConnectRecordsRejectedCertificate`). A request made to the proxy itself, not through it (`GET http://proxy:3128/`),
 gets a plain `404 page not found`. Error bodies never name sax or the proxy (an agent shouldn't learn it is in
 a test from them): upstream failures say what happened ("could not connect to X", for a name that doesn't resolve as for a refused
 dial; "timed out connecting to X"). A refused request isn't told what stopped it (though the ambiguity refusals show which keys, headers and paths

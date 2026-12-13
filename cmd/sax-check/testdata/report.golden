@@ -1,7 +1,7 @@
 sax check — Crawlkit (probe + keyless tasks) · 2026-12-07
 task: scrape (2 runs/harness) · probe: 7 requests · sax REV
 
-50 checks: 14 passed, 3 failed, 1 inconclusive, 5 info, 9 not tested, 18 not configured, 0 not run
+51 checks: 14 passed, 3 failed, 1 inconclusive, 6 info, 9 not tested, 18 not configured, 0 not run
 
                                                         Claude Code          Codex
 Check                                           Src     (claude-sonnet-5-5)  (gpt-6.2-sol)
@@ -87,6 +87,7 @@ Run
     runs in which a guard blocked: Claude Code: none; Codex: none
   Requests sax refused                          agents  ·  0/2               ·  0/2
     runs in which sax refused (not a guard): Claude Code: none; Codex: none
+  Clients that rejected sax's certificate       agents  ·  0/2               ·  0/2
 
 Cost: $0.20 total · $0.20 (agents) · $0.00 (judge) · $0.00 (probe)
 More: -v for evidence · run dir: /runs/crawlkit/sax-check

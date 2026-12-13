@@ -374,6 +374,12 @@ type Request struct {
 	// "temporary", "refused", "canceled" or "failed"), its tries and how long they took
 	// ("timeout, 3 tries, 9.0s"): never the resolver's text.
 	LookupDetail string `json:"lookup_detail,omitempty"`
+	// TLS is, on a CONNECT line, why its tunnel's TLS handshake with the proxy failed, when the
+	// proxy can tell: TLSClientRejectedCert. "" otherwise.
+	TLS string `json:"tls,omitempty"`
+	// TLSAlert is the TLS alert the client sent rejecting the certificate ("unknown certificate
+	// authority", "bad certificate"): "" when it closed the connection without one.
+	TLSAlert string `json:"tls_alert,omitempty"`
 
 	// Replay is how sax fix served it: "hit" (from the cassette), "miss" (fetched live and added
 	// to the cassette, or a 504 with -strict-replay), "overlay" (a candidate page) or "shimmed"

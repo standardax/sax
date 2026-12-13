@@ -63,3 +63,9 @@ const (
 	// LookupFailed: the lookup failed another way (a timeout, a resolver's failure).
 	LookupFailed = "lookup failed"
 )
+
+// TLSClientRejectedCert is Request.TLS for a CONNECT whose client rejected the certificate the
+// proxy served: it sent a certificate alert (bad, unsupported, revoked, expired or unknown
+// certificate, unknown CA), or closed the connection without an alert once the proxy's
+// certificate went out. The client trusts a CA bundle that doesn't hold sax's CA.
+const TLSClientRejectedCert = "client_rejected_cert"

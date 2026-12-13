@@ -171,6 +171,7 @@ const (
 	UsedDocs               = "used-docs"
 	Guards                 = "guards"
 	Refusals               = "refusals"
+	CertRejected           = "cert-rejected"
 )
 
 func ar(ids ...string) []Ref {
@@ -254,6 +255,7 @@ var All = []Check{
 	{UsedDocs, "Agents read and use the docs", StageRun, agentsOnly, Fact, ar("AR-READ-04")},
 	{Guards, "Requests a guard blocked", StageRun, agentsOnly, Fact, nil},
 	{Refusals, "Requests sax refused", StageRun, agentsOnly, Fact, nil},
+	{CertRejected, "Clients that rejected sax's certificate", StageRun, agentsOnly, Fact, nil},
 }
 
 var byID = func() map[string]int {

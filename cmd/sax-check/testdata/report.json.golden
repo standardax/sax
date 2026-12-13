@@ -880,6 +880,25 @@
       "findings": [
         16
       ]
+    },
+    {
+      "check": "cert-rejected",
+      "name": "Clients that rejected sax's certificate",
+      "stage": "Run",
+      "source": "agents",
+      "result": "info",
+      "counts": [
+        {
+          "harness": "claude-code",
+          "seen": 0,
+          "of": 2
+        },
+        {
+          "harness": "codex",
+          "seen": 0,
+          "of": 2
+        }
+      ]
     }
   ],
   "harnesses": [

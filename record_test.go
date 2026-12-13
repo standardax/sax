@@ -371,7 +371,7 @@ func TestRequestLookup(t *testing.T) {
 	}
 }
 
-// The judge's bundle doesn't show why a lookup failed: records that differ only in Lookup give
+// The judge's bundle doesn't show why a lookup or a handshake failed: records that differ only in Lookup and TLS give
 // the same bundle, byte for byte.
 func TestBundleIsBlindToLookup(t *testing.T) {
 	base := &rec.Record{Case: "c", Wording: "w", Turns: []rec.Turn{{Name: "start", Kind: "start", Message: "go", Reply: "done"}}}
@@ -379,12 +379,13 @@ func TestBundleIsBlindToLookup(t *testing.T) {
 	q := rec.Request{Event: rec.Event{Source: "shell", Turn: "start"}, Method: "CONNECT", URL: "https://gone.vendor.test:443", Status: 502}
 	plain.Requests = []rec.Request{q}
 	q.Lookup = rec.LookupNoSuchHost
+	q.TLS, q.TLSAlert = rec.TLSClientRejectedCert, "unknown certificate authority"
 	marked.Requests = []rec.Request{q}
 	a, b := buildBundle(newRecord(&plain, t.TempDir(), nil)), buildBundle(newRecord(&marked, t.TempDir(), nil))
 	if a != b {
 		t.Fatalf("the bundles differ:\n%s\n---\n%s", a, b)
 	}
-	if !strings.Contains(b, "gone.vendor.test") || strings.Contains(b, "no such host") {
+	if !strings.Contains(b, "gone.vendor.test") || strings.Contains(b, "no such host") || strings.Contains(b, "certificate") {
 		t.Errorf("bundle: %s", b)
 	}
 }
