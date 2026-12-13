@@ -220,8 +220,8 @@ pick rows read Not configured.
 
 - `segment` labels who the prompts speak for; the report titles the study's results with it.
 - A prompt names the job, never your product. Write it from one buyer's specific situation (their stack, a
-  constraint, a price point), never a broad category question: that mostly returns the category's best-known
-  products, whoever is measured. Three checks refuse a prompt (exit 2):
+  constraint, a price point), in the buyer's own plain words, never a broad category question: that mostly returns
+  the category's best-known products, whoever is measured. Two checks refuse a prompt (exit 2):
   - **Characters:** a control, format or invisible character (zero-width, bidi, a variation selector), a styled
     look-alike of a letter or digit (fullwidth, mathematical, enclosed, a ligature), or a word mixing Latin with
     Cyrillic or Greek letters. Fullwidth punctuation, as in Chinese or Japanese text, passes.
@@ -230,13 +230,17 @@ pick rows read Not configured.
     three or more letters spelled with punctuation inside it or without its spaces ("Ac-me", "AtlasPay"). With
     `ambiguous`, the name and vendor count only as written (case kept, "Ren-der" too), and no label is checked.
     `current` and `outdated` aren't checked.
-  - **Echo:** six words in a row, four of them not stop words, shared with the title or excerpt of a home, case
-    study, solution, comparison or pricing page in the run folder's `inventory.json` ([the crawl](crawl.md)). It runs
-    before anything does, `-estimate-only` included, whenever the pick study would; without an inventory, with one
-    crawled for another scope than `vendor.json`'s now (left out of the report too), or without `-run-dir`, it
-    doesn't, and the run warns. Paraphrase passes: it stops lifted wording, not borrowed ideas.
-  `report.json`'s `pick_prompt_checks` records which checks the prompts passed before the pick study ran, and the
-  inventory's `content_hash` (kept in the run folder's `pick-checks.json`, so `-report` reads it).
+- **Shared wording** is recorded, never refused: six words in a row, four of them not stop words, that a prompt
+  shares with the title or excerpt of a home, case study, solution, comparison or pricing page in the run folder's
+  `inventory.json` ([the crawl](crawl.md)). A buyer's natural wording may match the site's, and whether that yields
+  more picks is what the study measures. The echo check runs before anything does, `-estimate-only` included,
+  whenever the pick study would, and prints a note per prompt that shares a run (`note: pick.prompts <id> shares
+  "<run>" with <url>`); without an inventory, with one that can't be read or was crawled for another scope than
+  `vendor.json`'s now (left out of the report too), or without `-run-dir`, it doesn't, and the run warns.
+  `report.json`'s `pick_prompt_checks` records which checks ran before the pick study, the inventory's
+  `content_hash`, and `shared_wording`: each such prompt's ID, the run (at most 120 bytes) and the page's URL (at
+  most 200); `report.txt` lists them under "Pick prompts sharing wording with the vendor's site (facts)". The record
+  is kept in the run folder's `pick-checks.json`, so `-report` reads it.
 - `runs` is per prompt, harness and mode, at least 5 and at most 1,000. `modes` lists the modes to run: `search` (the prompt as
   written, the agent's own web search on: what a coding agent does), `plain` (its search off where it can be) and
   `research` (the prompt plus "research the options first"). Without `modes`, search runs; on a harness with no web
@@ -315,7 +319,7 @@ from bytes, refusing unknown fields; `Validate` returns every problem as a `chec
 field at fault (`pick.prompts[2]`), a code and the message sax-check prints. It refuses every pick study the pick
 step would (two prompts with one ID, a blank prompt, an entry both `current` and `outdated`, a peer named as the
 product or as another peer…), so a refusal comes before any run spends; sax-check alone adds the checks that read
-files or crawl output (`pick.repo` and `tasks[].repo` as folders, the echo check) or depend on its flags and
+files or crawl output (`pick.repo` and `tasks[].repo` as folders; the echo check, which records and never refuses) or depend on its flags and
 `sax.lock` (the classifier's provider, model and price). `Precheck` adds what sax-check refuses
 before a run without the network: a guard that blocks the docs or home page, a pick study's `search` mode on a
 harness with no web search of its own, entries expired by the day you pass (warnings), and a key of unknown shape (a

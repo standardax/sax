@@ -2,8 +2,8 @@
 
 Read this to build a site inventory: the vendor's public pages, each with its kind (docs, a case study, pricing…), the
 surfaces it documents (CLI, SDK, MCP, API), a short title and excerpt. Only `sax-check crawl` crawls; a normal
-`sax-check` run never crawls: it reads the run folder's inventory (or `-inventory`'s) to check that no pick prompt
-lifts a page's wording ([the echo check](config.md#the-pick-study-and-peers); `sax-check suite -mode pick -inventory
+`sax-check` run never crawls: it reads the run folder's inventory (or `-inventory`'s) to record where a pick prompt
+shares a page's wording ([the echo check](config.md#the-pick-study-and-peers); `sax-check suite -mode pick -inventory
 <file>` for a suite's), and for the report's [`inventory` block](#in-the-report).
 
 ```bash
@@ -145,7 +145,7 @@ soon as a job is created), never the key, a query value or a body.
 A run, or `-report`, reads `-inventory <file>` when given (refused when it can't be read or was crawled for another
 scope than `vendor.json`'s now; copied into the run folder, as read), else the run folder's `inventory.json`. One
 older than `crawl.max_age_days`, or crawled after the runs started, warns. The run folder's own, crawled for another
-scope, is left out of the report with a warning (and [the echo check](config.md#the-pick-study-and-peers) skips it), and so is any page whose URL isn't in the crawl's scope now. `report.json` then carries:
+scope or unreadable, is left out of the report with a warning (and [the echo check](config.md#the-pick-study-and-peers) skips it), and so is any page whose URL isn't in the crawl's scope now. `report.json` then carries:
 
 ```json
 "inventory": {"crawled_at": "…", "crawler": "firecrawl", "stopped": "done", "content_hash": "sha256:…", "pages": 96,

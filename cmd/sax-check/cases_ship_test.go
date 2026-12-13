@@ -175,7 +175,8 @@ func TestCasesSkippedCaseNeedsNoSample(t *testing.T) {
 }
 
 // -inventory runs the pick prompts' echo check on a config's pick studies, as -mode pick does
-// for sax-check's pick: a prompt lifting six words in a row from the vendor's pages is refused.
+// for sax-check's pick: a prompt sharing six words in a row with the vendor's pages is a note,
+// never a refusal.
 func TestCasesPickInventory(t *testing.T) {
 	cfg := shipDir(t, "1", `,
   "picks": [{"id": "pick/notes", "prompts": [{"id": "p", "text": "which notes api keeps every note safe and synced forever for my app?"}]}]`, nil)
@@ -189,8 +190,10 @@ func TestCasesPickInventory(t *testing.T) {
 	code, out := processOutput(t, func(o, e *bytes.Buffer) int {
 		return runSuiteCmd(context.Background(), []string{"-mode", "cases", "-config", cfg, "-inventory", inv, "--", "pick", "-estimate-only"}, o, e)
 	})
-	if code != 2 || !strings.Contains(out, "shares") {
-		t.Errorf("an echoing prompt: exit %d\n%s", code, out)
+	// The pick command runs past the note (this config has no peers, which it refuses).
+	if !strings.Contains(out, "note: pick.prompts pick/notes/p shares \"keeps every note safe and synced\" with https://www.acme.example/customers/riverbank (a page of the vendor's site)") ||
+		!strings.Contains(out, "no peers") {
+		t.Errorf("a prompt sharing wording: exit %d\n%s", code, out)
 	}
 }
 

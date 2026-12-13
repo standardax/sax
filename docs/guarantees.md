@@ -1974,8 +1974,8 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
 
 - A run reads an inventory only as `crawl.Read` bounds and cleans it: `-inventory` that declares another scope than
   `vendor.json`'s now is refused, and, unless it is the run folder's own file, copied into it as read (0600, never
-  through a link there); the run folder's own for another scope is left out of the report, and skipped by the echo
-  check, each with a warning; and a page out of the crawl's scope now is left out of the report. The report's
+  through a link there); the run folder's own for another scope, or one that can't be read, is left out of the
+  report, and skipped by the echo check, each with a warning; and a page out of the crawl's scope now is left out of the report. The report's
   `inventory` block carries the inventory's URLs (at most 10 a kind and a surface, each at most 200 bytes; a page with
   a longer URL counted, not listed) and counts, never a crawled title or excerpt (`TestInventoryBlock`,
   `TestInventoryBlockLongURLs`, `TestInventoryFlagAndReport`, `TestSuiteInventoryScope`, `TestPagesOpened`).
@@ -1984,12 +1984,13 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
 character, a styled look-alike of a letter or digit (fullwidth, mathematical, enclosed, letterlike, a ligature) or a
 word mixing Latin with Cyrillic or Greek letters, names the product (its name, vendor, an alias, a domain or a
 two-label domain's label, with any spacing, punctuation inside the name or its spaces dropped; under `ambiguous`, the
-name and vendor as written, and no label), or shares six words in a row, four of them not stop words, with a home,
-case study, solution, comparison or pricing page of the run folder's inventory; the pick step refuses a prompt edited
-after the check; the echo check runs before
-any step, `-estimate-only` included, never reads the working folder, and an inventory it can't read is refused, while the
-run folder's own crawled for another scope is skipped, as the report leaves it out; and
-`report.json` records which checks ran and, when the echo check ran, the inventory's `content_hash`, only for runs that sent the prompt texts checked (`TestPromptCharacters`, `TestPromptNames`,
+name and vendor as written, and no label); the pick step refuses a prompt edited after the check. Six words in a
+row, four of them not stop words, that a prompt shares with a home, case study, solution, comparison or pricing page
+of the run folder's inventory are recorded, never refused: the echo check runs before any step, `-estimate-only`
+included, never reads the working folder, skips the run folder's inventory when it can't be read or was crawled for
+another scope, as the report leaves it out, and refuses only an `-inventory` that can't be read; and `report.json`
+records which checks ran, the inventory's `content_hash` and each prompt's shared run and page URL (cleaned and
+bounded), only for runs that sent the prompt texts checked (`TestPromptCharacters`, `TestPromptNames`,
 `TestPromptEcho`, `TestPickEchoCommands`, `TestPickEchoOtherScope`, `TestPickChecksInTheReport`, `TestPickChecksRecord`).
 
 **Not covered:** sign-in detection is heuristic (a wall drawn by JavaScript, or a page personalized by IP, may be
@@ -2011,11 +2012,11 @@ reservation when the job was canceled for running past its limit; a sax-check ki
 through the proxy, not one a harness's own search read, nor one read before the run; a shell's 2xx GET counts
 whatever it fetched (a tool's update check, a challenge served with 200), and a page reached at another URL (a
 redirect's first, an `index.html`, a Markdown twin) doesn't; a surface lists its first 10 pages whose URL is at most 200 bytes, and counts none; an inventory older than
-`max_age_days` is used, with a warning. The neutrality check stops lifted wording, not paraphrase; it
-doesn't normalize Unicode, so a look-alike from another script spelling a whole word, or a decomposed accent, can name
+`max_age_days` is used, with a warning. The echo check records shared runs of words, not paraphrase, and only
+the first page each prompt shares one with; the neutrality check doesn't normalize Unicode, so a look-alike from another script spelling a whole word, or a decomposed accent, can name
 the product; a name joined to another word ("AcmeAPI") passes; text without spaces between words (Chinese, Japanese,
-Thai) is never echoed; and without an inventory, with the run folder's crawled for another scope, or with one with no
-page to compare, the echo check doesn't run (the record says so). What a setup agent does after reading crawled
+Thai) never shares a run; and without an inventory, with the run folder's unreadable or crawled for another scope,
+or with one with no page to compare, the echo check doesn't run (the record says so). What a setup agent does after reading crawled
 text is its harness's and the operator's approvals' to bound, not sax's: the setup skill's labels, the one field it
 may change after reading it and the diff it shows narrow it. A key in an environment variable is readable by whatever
 reads that shell (a setup agent that also reads crawled text), and a TLS-inspecting proxy whose root the machine trusts,
