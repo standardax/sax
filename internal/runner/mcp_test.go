@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -507,13 +508,24 @@ func TestNarrationsInRecord(t *testing.T) {
 // The runner owns the variables that make clients trust and use the proxy (ALL_PROXY, the CA
 // bundles): World.Env can't set them. Others it may.
 func TestEnvOwnedProxyVariables(t *testing.T) {
-	for _, k := range []string{"ALL_PROXY", "all_proxy", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE", "GIT_SSL_CAINFO", "NO_PROXY"} {
+	for _, k := range []string{"ALL_PROXY", "all_proxy", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE", "GIT_SSL_CAINFO", "NO_PROXY",
+		"AWS_CA_BUNDLE", "NPM_CONFIG_CAFILE"} {
 		if envOwned(k, nil) == "" {
 			t.Errorf("%s isn't the runner's", k)
 		}
 	}
 	if envOwned("DATABASE_URL", nil) != "" || envOwned("PATH", nil) != "" {
 		t.Error("an ordinary variable is the runner's")
+	}
+}
+
+// A local MCP server gets every proxy and CA variable the agent does (mcp.ProxyVars, which mcp-host
+// sets from sandbox.ProxyEnv and the server's own Env can't replace); HOME is the server's user's.
+func TestMCPProxyVarsCoverSandboxEnv(t *testing.T) {
+	for k := range sandbox.ProxyEnv("http://proxy:3128") {
+		if k != "HOME" && !slices.Contains(mcp.ProxyVars, k) {
+			t.Errorf("mcp.ProxyVars lacks %s, which sandbox.ProxyEnv sets", k)
+		}
 	}
 }
 
