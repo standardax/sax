@@ -97,13 +97,21 @@ func (l *loader) strayWrites(n *node) assertB {
 		l.bad(n.path, `stray_writes needs "to", "creates_return", "id_segment" and "example"`)
 		return nil
 	}
-	mb := l.matcher(n.get("id_segment"), ctxCheck)
-	if mb == nil {
+	// id_segment's values are refs StrayWrites binds to the run it checks (ctxSegment): it's
+	// built once here, and its example checked with them empty.
+	l.sawRef = false
+	before := len(l.problems)
+	mb := l.matcher(n.get("id_segment"), ctxSegment)
+	if mb == nil || len(l.problems) > before {
 		return nil
 	}
 	seg := mb(env{})
 	if !seg.Match(w.Example) {
-		l.bad(n.at("example"), "id_segment doesn't match the example %q", w.Example)
+		hint := ""
+		if l.sawRef {
+			hint = " (run_id, state, var, inbox and in_state values are empty when it's checked)"
+		}
+		l.bad(n.at("example"), "id_segment doesn't match the example %q%s", w.Example, hint)
 		return nil
 	}
 	w.IDSegment = seg

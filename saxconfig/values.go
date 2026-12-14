@@ -47,30 +47,8 @@ func (l *loader) value(n *node, c ctx) valB {
 		return nil
 	}
 	v := n.obj[k]
-	if c == ctxGuard {
-		switch k {
-		case "run_id":
-			l.isTrue(v)
-			return func(env) any { return sax.RunIDRef() }
-		case "state", "inbox":
-			name, _ := l.str(v)
-			if k == "state" {
-				return func(env) any { return sax.StateRef(name) }
-			}
-			return func(env) any { return sax.InboxRef(name) }
-		case "var":
-			name, _ := l.str(v)
-			return func(env) any { return sax.VarRef(name) }
-		case "use":
-			name, _ := l.str(v)
-			b, ok := resolve(l, v, name, func(d *node) valB { return l.value(d, c) })
-			if !ok {
-				return nil
-			}
-			return b
-		}
-		l.bad(n.path, "%q reads a record: a guard's values are run_id, state, var and inbox", k)
-		return nil
+	if c == ctxGuard || c == ctxSegment {
+		return l.refValue(n, k, c)
 	}
 	setVal := func(all bool, read func(x any, p string) any, kinds ...string) valB {
 		p, _ := l.str(v)
@@ -190,6 +168,51 @@ func (l *loader) value(n *node, c ctx) valB {
 		}
 		return b
 	}
+	return nil
+}
+
+// refValue is a value in a guard or an id_segment: a ref (run_id, state, var, inbox) bound to the run
+// later, or a define holding one; nothing else reads a record there.
+func (l *loader) refValue(n *node, k string, c ctx) valB {
+	v := n.obj[k]
+	seg := c == ctxSegment
+	switch k {
+	case "run_id":
+		if !l.isTrue(v) && seg {
+			return nil
+		}
+		l.sawRef = l.sawRef || seg
+		return func(env) any { return sax.RunIDRef() }
+	case "state", "inbox":
+		name, ok := l.str(v)
+		if !ok && seg {
+			return nil
+		}
+		l.sawRef = l.sawRef || seg
+		if k == "state" {
+			return func(env) any { return sax.StateRef(name) }
+		}
+		return func(env) any { return sax.InboxRef(name) }
+	case "var":
+		name, ok := l.str(v)
+		if !ok && seg {
+			return nil
+		}
+		l.sawRef = l.sawRef || seg
+		return func(env) any { return sax.VarRef(name) }
+	case "use":
+		name, _ := l.str(v)
+		b, ok := resolve(l, v, name, func(d *node) valB { return l.value(d, c) })
+		if !ok {
+			return nil
+		}
+		return b
+	}
+	if seg {
+		l.bad(n.path, "%q isn't taken in id_segment: its values are run_id, state, var and inbox, read from the run the check reads", k)
+		return nil
+	}
+	l.bad(n.path, "%q reads a record: a guard's values are run_id, state, var and inbox", k)
 	return nil
 }
 
@@ -390,8 +413,7 @@ func (l *loader) matcher(n *node, c ctx) matchB {
 		}
 		return func(e env) sax.Matcher { return sax.OneOf(evalAll(vs, e)...) }
 	case "in_state":
-		key, _ := l.str(v)
-		return func(env) sax.Matcher { return sax.InState(key) }
+		return l.inState(v, c)
 	case "address":
 		return inner(sax.Address)
 	case "only_addresses":
@@ -671,4 +693,14 @@ func (l *loader) docsSources(n *node) []checks.DocsSource {
 		return nil
 	}
 	return out
+}
+
+// inState is in_state: the values Reset listed under a state key.
+func (l *loader) inState(v *node, c ctx) matchB {
+	key, ok := l.str(v)
+	if !ok && c == ctxSegment {
+		return nil
+	}
+	l.sawRef = l.sawRef || c == ctxSegment
+	return func(env) sax.Matcher { return sax.InState(key) }
 }

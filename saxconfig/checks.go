@@ -14,14 +14,17 @@ import (
 	"github.com/standardax/sax/internal/saxhook"
 )
 
-// ctx is where an expression is: a Check, a guard (matchers take refs, nothing reads a record), or
-// a drive condition (a Check's record so far, plus the last reply).
+// ctx is where an expression is: a Check, a guard (matchers take refs, nothing reads a record), a
+// drive condition (a Check's record so far, plus the last reply), or stray_writes' id_segment.
 type ctx int
 
 const (
 	ctxCheck ctx = iota
 	ctxGuard
 	ctxDrive
+	// ctxSegment is stray_writes' id_segment: like a guard's, its values are refs (run_id, state,
+	// var, inbox) the check binds to the run it reads; nothing else reads a record.
+	ctxSegment
 )
 
 // env is what a builder reads when it runs.

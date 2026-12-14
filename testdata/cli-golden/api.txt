@@ -2498,8 +2498,8 @@ func Give(cs ...Credential) StartOption
     Give makes credentials declared in the world available from the first turn.
 
 func Vars(v map[string]any) StartOption
-    Vars are values for the wording's template, also readable with Record.Var
-    and sax-ref var.
+    Vars are values for the wording's template, and for Templated turns'
+    templates, also readable with Record.Var and sax-ref var.
 
 type StaticKey struct{}
     StaticKey: placeholders are swapped for the real values.
@@ -2511,6 +2511,10 @@ type StrayWrite struct {
 	// "default_price"): a creation is a successful write whose path names no ID.
 	CreatesReturn []string
 	// IDSegment is what a path segment must match to be an object ID: Regex(`^[a-z]+_[A-Za-z0-9]{8,}$`).
+	// Refs in it (StateRef, VarRef, RunIDRef, InboxRef) and InState read the run being checked, so
+	// AllOf(Regex(...), Not(Eq(StateRef("customer")))) leaves an object the setup made out. A write
+	// whose path names no ID it matches counts as a creation, so an update to such an object can add
+	// the IDs its response returns under CreatesReturn to the run's own.
 	IDSegment Matcher
 	// Example is a made-up object ID IDSegment matches, for validate's proof: a write to it with
 	// no creation before it is a stray write.
@@ -2680,6 +2684,13 @@ type TurnOption func(*turnConfig)
 func Named(name string) TurnOption
     Named names a turn for Check (r.Turn("cancel")) and for its Reference script
     (cancel.sh).
+
+func Templated() TurnOption
+    Templated renders a Say, Hint or Ask text as Start renders the wording:
+    the same functions ({{env "name"}}, {{runid}}, {{inbox "name"}}, {{service
+    "name"}}, {{browser}}) and Start's Vars ({{.order}}). Without it the text
+    is sent as written. A text that can't render makes the run incomplete,
+    and no turn is sent.
 
 type Val struct {
 	// Has unexported fields.

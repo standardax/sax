@@ -198,6 +198,9 @@ type loader struct {
 	exampleRefs []exampleRef
 	// oc is set while a task's outcome compiles (CompileOutcome): what its assertions read.
 	oc *outcomeCompile
+	// sawRef is set when an id_segment being compiled reads the run (run_id, state, var, inbox,
+	// in_state): those values are empty when its example is checked.
+	sawRef bool
 }
 
 // exampleRef is a test a judge's examples name, and where.
