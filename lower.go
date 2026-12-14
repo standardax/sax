@@ -214,7 +214,7 @@ func (e *engine) Judge(ctx context.Context, ref suite.CaseRef, r *rec.Record, en
 		return verdict.Run{Notes: []string{err.Error()}, Incomplete: "nothing decided: " + err.Error()}
 	}
 	rr := newRecord(r, env.RunDir, env.Secrets).withProduct(&s.product)
-	rr.judge, rr.ctx, rr.red = env.Judge, ctx, env.Redactor
+	rr.judge, rr.ctx, rr.red, rr.strip = env.Judge, ctx, env.Redactor, env.Strip
 	exec := env.Exec
 	if sv := env.Saved; sv != nil {
 		cfg := offlineConfig(s, *c, env.RunDir, env.SuiteDir, sv.Image, r)

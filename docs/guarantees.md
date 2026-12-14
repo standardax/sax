@@ -111,7 +111,7 @@ index, a line a section.
    informed attacker could use against a particular server family, each pinned by a test.
 9. [The agent's blindness](#the-agents-blindness): agy's key variable and Cursor's key argument are visible; the
    ambiguity refusals show which query keys, headers and paths are watched (not by which guard).
-10. [Judging](#judging): a GraphQL request judged by its status alone when sax can't read it as GraphQL; code checks read a request's literal method and exact path,
+10. [Judging](#judging): a fix's blind judge misses a `-pages-url` preview, a registry package, a paraphrase and `sax judge` on a saved fix run, and isn't applied to whole-run judges; a GraphQL request judged by its status alone when sax can't read it as GraphQL; code checks read a request's literal method and exact path,
    not the overrides and loose paths guards read; file-change filters compare content only, never a start-ignored
    file without `IncludeIgnored()`; a `target` folder left out at the start is unseen all run; a re-judge that can't
    write `verdict.json` leaves the earlier one.
@@ -1544,9 +1544,21 @@ guards did, and parser-differential hardening is frozen.
   everywhere (`TestCutAfterPass`, `TestUSDLimitAfterPass`, `TestUSDLimitSkipsGrade`, `TestJudgeRunCutAfterPass`,
   `TestReportCutAfterPass`, `TestFixCutAfterPassRuns`). Its never checks were watched only until the stop: what the
   agent would have done after it is unknown.
+- In a fix, a judge of a task's deliverable is blind to the arm: every run of six words in a row its evidence (the
+  program's output, its output file) shares with the candidate's pages (as text), skills, `-files` and shims'
+  bodies becomes `[removed]`, in the baseline's runs and the candidate's alike, after redaction; its rubric, model,
+  samples and prompt are the same for both (`TestStrip`, `TestDeliverableStripped`, `TestFixStrip`). A fix on a
+  vendor.json task whose outcome check doesn't decide refuses to start without `-status-only`, which fix.json
+  (`status_only`) and its report's headline then state (`TestStatusOnly`, `TestFixStatusOnly`).
 - `results.SpendOf` counts a run's spend as sax-check's spend cap does, once per run's folder (its
   `classification.json` when it has one, else its `record.json`), and keeps a part its file marks unknown apart
   rather than reading it as $0 (`TestSpendOf`). It trusts the files' values as written.
+
+**Not covered:** a fix's blind judge doesn't read a `-pages-url` preview or a registry package (they're fetched in
+the run), a package's archive, or a candidate file over 1 MiB; it misses a paraphrase or a run of fewer than six
+words; `sax judge` on a saved fix run grades without the candidate's words removed; and a judge that reads the whole
+run (a config suite's or a Go suite's) isn't blinded, since stripping a whole run's trace would itself tell the arms
+apart.
 
 **Not covered:** a GraphQL request judged by its status alone: one sax can't read as GraphQL (a document that
 doesn't parse, several operations without a matching `operationName`, a persisted query), a response cut by the

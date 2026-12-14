@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/standardax/sax/internal/bundle"
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/lock"
@@ -38,6 +39,9 @@ type RunOptions struct {
 	// openai-compatible/ or anthropic-compatible/ model on OpenCode or Pi (-provider-url).
 	ProviderURL             string
 	JudgeModel, JudgeKeyEnv string
+	// JudgeStrip, in a fix's runs, removes the candidate's words from a deliverable judge's
+	// evidence (bundle.Strip), both arms alike; nil: nothing.
+	JudgeStrip *bundle.Strip
 
 	// Harness is the agent: "claude-code" (the default), "codex", "agy", "opencode", "pi",
 	// "cursor" or "chat".
@@ -232,7 +236,7 @@ func runCase(ctx context.Context, s *suite.Suite, ref suite.CaseRef, o RunOption
 	spec.Persona = jc.Persona(judge)
 	hooks.Judge = func(ctx context.Context, rc *rec.Record, jh runner.JudgeHandle) verdict.Run {
 		before := judge.Usage()
-		v := s.Engine.Judge(ctx, ref, rc, suite.JudgeEnv{SuiteDir: o.SuiteDir, RunDir: jh.RunDir(), Secrets: jh.Secrets(), Redactor: jh.Redactor(), Judge: judge, Exec: jh.OfflineExec})
+		v := s.Engine.Judge(ctx, ref, rc, suite.JudgeEnv{SuiteDir: o.SuiteDir, RunDir: jh.RunDir(), Secrets: jh.Secrets(), Redactor: jh.Redactor(), Judge: judge, Exec: jh.OfflineExec, Strip: o.JudgeStrip})
 		if n := judgeNote(judge, before); n != "" {
 			v.Notes = append(v.Notes, n)
 		}

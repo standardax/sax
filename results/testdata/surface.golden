@@ -271,6 +271,7 @@ type Fix (not comparable) struct
 	Misses []string `json:"misses,omitempty"`
 	CostUSD float64 `json:"cost_usd"`
 	Notes []string `json:"notes,omitempty"`
+	StatusOnly bool `json:"status_only,omitempty"`
 	VendorUSD float64 `json:"vendor_usd,omitempty"`
 	AgentUSD float64 `json:"agent_usd"`
 	JudgeUSD float64 `json:"judge_usd"`

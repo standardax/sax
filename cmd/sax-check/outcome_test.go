@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"os"
@@ -106,12 +108,12 @@ func TestOutcomeAssertAndFixNote(t *testing.T) {
 	if d := defaultAssert(c, modeKeyed, ""); d != checkcatalog.TaskOutcome {
 		t.Errorf("default %q", d)
 	}
-	note := c.fixNote(modeKeyed, checkcatalog.TaskOutcome)
+	note := c.fixNote(modeKeyed, checkcatalog.TaskOutcome, nil)
 	if !strings.Contains(note, "outcome checks (what the delivered program printed or wrote) for use/scrape-billing") ||
 		!strings.Contains(note, "use/crawl-docs have no outcome check, so it compares HTTP statuses only") {
 		t.Errorf("fix note %q", note)
 	}
-	if c.fixNote(modeKeyed, checkcatalog.APICallsSucceed) != statusOnlyNote(checkcatalog.APICallsSucceed) {
+	if c.fixNote(modeKeyed, checkcatalog.APICallsSucceed, nil) != statusOnlyNote(checkcatalog.APICallsSucceed) {
 		t.Error("-assert api-calls-succeed keeps the status-only note")
 	}
 	plain := crawlkit(t)
@@ -291,5 +293,47 @@ func TestOutcomeJudgeFlags(t *testing.T) {
 	var errb strings.Builder
 	if _, code, ok := parseOptions([]string{"-config", examplePath, "-outcome-judge-model", "gpt-x"}, io.Discard, &errb); !ok || code != 0 {
 		t.Errorf("-outcome-judge-model: %d %s", code, errb.String())
+	}
+}
+
+// fix on a task its outcome check doesn't decide needs -status-only; -status-only where an outcome
+// decides, or on another command, is refused; fix without a -case it knows, or with -h, is left
+// to fix. The note speaks of the fixed task alone.
+func TestStatusOnly(t *testing.T) {
+	c := withOutcome(t)
+	c.Tasks = append(c.Tasks, Task{ID: "crawl-docs", Prompt: "Write a script that crawls the docs."})
+	outcomeCase, statusCase := []string{"-case", "use/scrape-billing"}, []string{"-case", "use/crawl-docs"}
+	for _, x := range []struct {
+		name, cmd, decide string
+		args              []string
+		flag              bool
+		code              int
+		want              string
+	}{
+		{"outcome decides", "fix", checkcatalog.TaskOutcome, outcomeCase, false, 0, ""},
+		{"outcome decides, flag", "fix", checkcatalog.TaskOutcome, outcomeCase, true, 2, "is decided by its outcome check"},
+		{"-assert over the outcome", "fix", checkcatalog.APICallsSucceed, outcomeCase, false, 2, "drop -assert so task-outcome decides"},
+		{"-assert over the outcome, flag", "fix", checkcatalog.APICallsSucceed, outcomeCase, true, 0, ""},
+		{"no outcome", "fix", checkcatalog.TaskOutcome, statusCase, false, 2, "would compare api-calls-succeed only (HTTP statuses)"},
+		{"no outcome, -assert", "fix", checkcatalog.Agent404s, statusCase, false, 2, "agent-404s only (404s on the vendor's hosts)"},
+		{"no outcome, flag", "fix", checkcatalog.APICallsSucceed, statusCase, true, 0, ""},
+		{"no case", "fix", checkcatalog.APICallsSucceed, nil, false, 0, ""},
+		{"help", "fix", checkcatalog.APICallsSucceed, append([]string{"-h"}, statusCase...), false, 0, ""},
+		{"run, flag", "run", checkcatalog.TaskOutcome, outcomeCase, true, 2, "goes with fix"},
+	} {
+		var errb strings.Builder
+		if code := c.checkStatusOnly(modeKeyed, x.cmd, x.args, x.decide, x.flag, &errb); code != x.code || !strings.Contains(errb.String(), x.want) {
+			t.Errorf("%s: exit %d: %s", x.name, code, errb.String())
+		}
+	}
+	if n := c.fixNote(modeKeyed, checkcatalog.TaskOutcome, fixTask(c, statusCase)); n != statusOnlyNote(checkcatalog.APICallsSucceed) {
+		t.Errorf("a task without an outcome, alone: %q", n)
+	}
+	if n := c.fixNote(modeKeyed, checkcatalog.TaskOutcome, fixTask(c, outcomeCase)); strings.Contains(n, "crawl-docs") {
+		t.Errorf("the other task named: %q", n)
+	}
+	var errb bytes.Buffer
+	if code := runSuiteCmd(context.Background(), []string{"-config", examplePath, "-mode", "cases", "-status-only", "--", "validate"}, io.Discard, &errb); code != 2 {
+		t.Errorf("-mode cases: exit %d: %s", code, errb.String())
 	}
 }
