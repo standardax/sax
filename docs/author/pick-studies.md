@@ -139,7 +139,7 @@ harness runs (`measure.CheckRunner`); a pair given twice, or two sharing a folde
   "the search found nothing on Inkhaus"). With a follow-up, a second call gets the same and the follow-up's reply
   (`<followup>`, the answer as context) and lists only what the follow-up names: each name the first call doesn't
   have (in `named`, `absent` or `not_products`, ignoring case) is added as compared, absent or not a product as it
-  says (compared when it says both), never recommended; its pick, version and currency aren't read, and `judge` stays the first call's. It's
+  says (compared when it says both), never recommended; its pick, version, currency, conditions and firmness aren't read, and `judge` stays the first call's. It's
   asked twice at most too; when it can't be read or gets no answer, the run stays classified from its answer with
   a disagreement saying the follow-up wasn't classified. Only products and services the answer recommends or compares are named: a
   listed product always counts as a product, an unlisted library, benchmark, publication or directory is kept in

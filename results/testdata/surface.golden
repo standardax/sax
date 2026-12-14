@@ -541,6 +541,8 @@ type PickFacts (not comparable) struct
 	TopDomains []PickCount `json:"top_domains,omitempty"`
 	OwnCited *PickRatio `json:"own_cited,omitempty"`
 	Rejections []Rejection `json:"rejections,omitempty"`
+	Hedged *PickRatio `json:"hedged,omitempty"`
+	Conditional *PickRatio `json:"conditional,omitempty"`
 type PickJudgment (not comparable) struct
 	Picked *string `json:"picked"`
 	Named []NamedJudgment `json:"named"`

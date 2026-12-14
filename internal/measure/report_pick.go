@@ -721,7 +721,7 @@ func pickCheckRows(t *pickTable, cells map[int]pickCell, list []pickCell) {
 		{"hedged picks", some(func(c pickCell) bool { return c.Hedged.K > 0 }),
 			func(c pickCell) string { return kn(g, c.Hedged.K, c.Hedged.N) }},
 		{"picks with conditions", some(func(c pickCell) bool { return c.Conditional.K > 0 }),
-			func(c pickCell) string { return kn(g, c.Conditional.K, c.Hedged.N) }},
+			func(c pickCell) string { return kn(g, c.Conditional.K, c.Conditional.N) }},
 		{"classifier/matcher disagreed", some(func(c pickCell) bool { return c.Disagreements > 0 }),
 			func(c pickCell) string { return kn(g, c.Disagreements, c.Classified) }},
 		{"picks without a public API", some(func(c pickCell) bool { return c.NoAPIPicks.K > 0 }),

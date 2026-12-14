@@ -123,9 +123,9 @@ type Classification struct {
 	// classifications from before they were recorded.
 	Conditions string `json:"conditions,omitempty"`
 	// Firmness is how the answer gives its pick: "firm" when it commits to it, conditions or not,
-	// "hedged" when it calls it tentative (a judgment call, a first step to test, one it would
-	// narrow with more information). Empty for no pick, and in classifications from before it
-	// was recorded.
+	// "hedged" when it leaves the choice itself open (a judgment call it says the evidence doesn't
+	// settle, a test between options that decides it). Empty for no pick, and in classifications
+	// from before it was recorded.
 	Firmness string `json:"firmness,omitempty"`
 	// ClassifierModel is the classifier's model that made this classification; empty in
 	// classifications from before it was recorded.

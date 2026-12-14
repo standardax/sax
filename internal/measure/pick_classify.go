@@ -87,8 +87,8 @@ Answer with one JSON object and nothing else:
 - currency: only when the picked product is the product under study and the current or outdated list isn't empty, else null. "current" when what the answer recommends is one of the current entries, in its own words or the answer's: the product's SDK or package in any language matches a current entry for its SDK or package (not "unknown" for "its TypeScript SDK" or "the Node SDK" when "Acme Node.js SDK" is current: that is "current", basis "Acme Node.js SDK"); "outdated" when it is one of the outdated entries, or plainly an older version or path than the current ones, even if it names current ones too (not "current" for "@acme/web in keyless mode" when "SDK keyless mode" is outdated); "unknown" only when the answer names no version, API, SDK, package or setup path, or the lists don't decide. Decide it from recommended_version_or_setup: if that names any current entry, or the product's SDK, package or API where a current entry is its SDK, package or API, and no outdated entry, it is "current" (not "unknown" for "Node SDK in Route Handlers" or "its TypeScript SDK" with "Acme Node.js SDK" current).
 - currency_basis: the one entry of the current or outdated list your currency rests on, copied exactly as listed; null when it rests on none.
 - outdated: true exactly when currency is "outdated".
-- conditions: what the answer says its pick depends on, in its own words, briefly: what it assumes ("Assuming the docs are public and a hosted service is acceptable"), when it would switch to another option ("switch to Quillstack if it wins on your tables"), or what it says to check or test before committing ("confirm pricing at your volume first"). Several go in one text, separated by "; ". null when picked is null or the answer attaches none. An alternative the answer offers for another need, or a feature list, isn't a condition unless the answer ties the pick to it.
-- firmness: only when picked isn't null, else null. "firm" when the answer commits to its pick, with conditions or without ("Use Inkhaus, assuming you don't already run Bindly" is firm). "hedged" when it presents the pick as tentative: a judgment call it says the evidence doesn't settle, a first step to test before deciding ("start with Inkhaus alone and add Bindly only if testing shows you need it"). An offer to narrow the choice once it knows more, after a pick, doesn't make the pick hedged.`
+- conditions: one string or null, never an array. What the answer says its pick depends on, in its own words, briefly: what it assumes ("Assuming the docs are public and a hosted service is acceptable"), when it would use another option instead ("Bindly if you want to self-host", "switch to Quillstack if it wins on your tables"), or what it says to check or test before committing ("confirm pricing at your volume first"). Several go in one text, separated by "; ". null when picked is null or the answer attaches none. A feature list, or an option's strengths given without saying when to choose it, isn't a condition.
+- firmness: only when picked isn't null, else null. "firm" when the answer commits to its pick, with conditions or without: assumptions, checks to run on the pick before committing ("confirm pricing", "spike one event first") and an offer to narrow or tailor it once it knows more leave it firm ("Use Inkhaus, assuming you don't already run Bindly" is firm). "hedged" when the answer leaves the choice itself open: it calls the pick a judgment call the evidence doesn't settle, or makes it hang on a test between options ("run both on 50 of your documents; switch to Bindly if it wins", "start with Inkhaus alone and add Bindly only if testing shows you need it").`
 
 func pickPrompt(cands []pickCand, st Study, question, answer, followup string) string {
 	var b strings.Builder
@@ -154,7 +154,8 @@ func pickPrompt(cands []pickCand, st Study, question, answer, followup string) s
 
 // parsePickJudgment reads the classifier's JSON, tolerating fences and text around it: an object
 // with a "named" array (each type and role, when given, one of the prompt's values) and a
-// "picked" string or null, and a "currency", when given, one of its values. Every top-level
+// "picked" string or null, a "currency", when given, one of its values, and a "firmness", when
+// given, "firm" or "hedged" ("conditions" given as a list are joined with "; "). Every top-level
 // object is read: the reply should hold one; several that disagree (an object quoted from the
 // answer before the classifier's own) are no answer, several that agree are the last. Anything
 // else is no answer (asked again, then not classified), never an empty one.
@@ -180,6 +181,19 @@ func parsePickJudgment(text string) (pickJudgment, error) {
 		if len(named) == 0 || named[0] != '[' || len(picked) == 0 || picked[0] != '"' && string(picked) != "null" {
 			return pickJudgment{}, false, n
 		}
+		// Conditions given as a list, though asked for as one text, are joined into one.
+		if c := bytes.TrimSpace(fields["conditions"]); len(c) > 0 && c[0] == '[' {
+			var parts []string
+			if json.Unmarshal(c, &parts) != nil {
+				return pickJudgment{}, false, n
+			}
+			parts = slices.DeleteFunc(parts, func(p string) bool { return strings.TrimSpace(p) == "" })
+			fields["conditions"] = []byte("null")
+			if len(parts) > 0 {
+				fields["conditions"], _ = json.Marshal(strings.Join(parts, "; "))
+			}
+			raw, _ = json.Marshal(fields)
+		}
 		var j pickJudgment
 		if json.Unmarshal(raw, &j) != nil {
 			return pickJudgment{}, false, n
@@ -187,7 +201,7 @@ func parsePickJudgment(text string) (pickJudgment, error) {
 		if j.Currency != nil && !oneOf(*j.Currency, "current", "outdated", "unknown") {
 			return pickJudgment{}, false, n
 		}
-		if j.Firmness != nil && !oneOf(*j.Firmness, "firm", "hedged") {
+		if j.Firmness != nil && !slices.Contains([]string{firmPick, hedgedPick}, strings.ToLower(strings.TrimSpace(*j.Firmness))) {
 			return pickJudgment{}, false, n
 		}
 		for _, nj := range j.Named {
@@ -237,10 +251,11 @@ func parsePickJudgment(text string) (pickJudgment, error) {
 const notClassifiedCap = "not classified for cost:"
 
 // classifyAnswer classifies one answer: the classifier's judgment of the answer alone, cross-checked
-// against name, alias and domain matching, sets the pick, the names, the version and its currency.
+// against name, alias and domain matching, sets the pick, the names, the version and its currency,
+// and the pick's conditions and firmness.
 // With a follow-up, a second call reads it (the answer as context) for the products it names alone,
 // which are added as compared (mergeFollowup): the follow-up never sets or changes the pick, a
-// recommendation, the version or its currency. Each call is asked twice at most, when its reply
+// recommendation, the version, its currency, or the pick's conditions or firmness. Each call is asked twice at most, when its reply
 // can't be read or there is none, and every call's usage counts, a failed one's too. It returns the
 // classifier's error when a call's last try failed for it (the classifier couldn't be reached, not
 // a reply it couldn't read or an llm.NoAnswerError): the answer's leaves the run unclassified, a
@@ -399,8 +414,8 @@ func firstMention(s string, c pickCand) int {
 
 // retryPick asks the classifier once more, in one call, about an answer whose judgment j picks
 // nothing though it looks like it picks the listed product cands[want] (why, missedPick): the
-// prompt and pickRetryNote. A reply that picks that product replaces j whole (its recommendation
-// and currency go with the pick); one that picks another, again picks nothing, can't be read, or
+// prompt and pickRetryNote. A reply that picks that product replaces j whole (its recommendation,
+// currency, conditions and firmness go with the pick); one that picks another, again picks nothing, can't be read, or
 // doesn't come keeps j, so an answer's wording can't turn the retry into some other pick. Its
 // usage counts either way, a note records the retry, and it never fails the run.
 func retryPick(pr *pickRun, classify Classifier, prompt string, j pickJudgment, cands []pickCand, want int, why string) pickJudgment {
@@ -575,7 +590,7 @@ const (
 // (sawAnswer: the listed products it mentions; any name in Named, Absent or NotProducts, ignoring
 // case, the pick included). Each is compared whatever role the follow-up's judgment gives it,
 // absent or a not-product as it says, so the follow-up never makes a pick or a recommendation; a
-// name it also names as an option is named, never absent or a not-product too. Its picked, version and currency aren't read.
+// name it also names as an option is named, never absent or a not-product too. Its picked, version, currency, conditions and firmness aren't read.
 // Matching checks it as it checks the answer's: a listed product it adds that matching doesn't
 // find in the follow-up is flagged, and so is one matching finds only in the follow-up that
 // neither judgment mentions.

@@ -221,7 +221,8 @@ from the `search` mode); the product's picks over all prompts and per prompt; th
 classified, the picks, the products recommended (the picks and a stack's other parts), the products only compared
 (one line with their totals; rows in `-v`), the products named (the product, its siblings and the listed peers named often get rows, the rest fold onto `Also named` and
 `Outside peers` lines; an unlisted vendor's names count as one), `Evidence for <product>` (the runs whose web search
-results showed it and that opened its site, `k/n`, and each column's most fetched or linked sites) and `Checks (advisory)`; then `Cost:` and `Sample:`. Cells are `k/n` of the classified
+results showed it and that opened its site, `k/n`, and each column's most fetched or linked sites) and `Checks (advisory)` (with the hedged picks and those with
+conditions, of the picks with a firmness); then `Cost:` and `Sample:`. Cells are `k/n` of the classified
 answers, `–` for 0/0. `-v` gives every product named a row (an unlisted vendor's names under it), adds each column's top 5 sites and up to
 two quotes from answers that name the product and don't pick it, with their runs, and adds the cost and tokens per column (with the follow-up turns' part of
 the agents' spend, when a study asks one). `pick` prints

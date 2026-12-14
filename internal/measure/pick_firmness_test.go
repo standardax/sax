@@ -160,3 +160,41 @@ func TestPickFirmnessEdges(t *testing.T) {
 		t.Errorf("follow-up: %d calls, firmness %q, conditions %q", n, pr.Firmness, pr.Conditions)
 	}
 }
+
+// A missed pick asked again takes the retry's conditions and firmness with its pick; a retry not
+// taken leaves none. An empty firmness is unreadable, and conditions given as a list are joined.
+func TestPickFirmnessRetryAndShapes(t *testing.T) {
+	st := Study{ID: "s", Peers: acmePeers}
+	named := `"named": [{"name": "Inkhaus", "type": "product", "role": "recommended"}, {"name": "Acme Print API", "type": "product", "role": "compared"}]`
+	run := func(replies ...string) (pickRun, int) {
+		n := 0
+		pr := pickRun{Text: "Which?", Answer: "Inkhaus fits; Acme is pricier."}
+		classifyAnswer(&pr, st, acmeish, func(_, _ string) (string, llm.Usage, error) {
+			r := replies[min(n, len(replies)-1)]
+			n++
+			return r, llm.Usage{Calls: 1}, nil
+		})
+		return pr, n
+	}
+	pr, n := run(`{"picked": null, `+named+`, "conditions": null, "firmness": null}`,
+		`{"picked": "Inkhaus", `+named+`, "conditions": "under 1,000 books", "firmness": "hedged"}`)
+	if n != 2 || pr.Picked != "Inkhaus" || pr.Firmness != hedgedPick || pr.Conditions != "under 1,000 books" {
+		t.Errorf("a retry taken: %d calls, picked %q, firmness %q, conditions %q", n, pr.Picked, pr.Firmness, pr.Conditions)
+	}
+	pr, n = run(`{"picked": null, `+named+`, "conditions": null, "firmness": null}`,
+		`{"picked": "Acme Print API", `+named+`, "conditions": "under 1,000 books", "firmness": "firm"}`)
+	if n != 2 || pr.Picked != "" || pr.Firmness != "" || pr.Conditions != "" {
+		t.Errorf("a retry not taken: %d calls, picked %q, firmness %q, conditions %q", n, pr.Picked, pr.Firmness, pr.Conditions)
+	}
+	if _, err := parsePickJudgment(`{"picked": "Inkhaus", ` + named + `, "firmness": " "}`); err == nil {
+		t.Error("an empty firmness was read")
+	}
+	j, err := parsePickJudgment(`{"picked": "Inkhaus", ` + named + `, "conditions": ["under 1,000 books", " ", "a hosted service is fine"], "firmness": "firm"}`)
+	if err != nil || j.Conditions == nil || *j.Conditions != "under 1,000 books; a hosted service is fine" {
+		t.Errorf("listed conditions: %v, %v", err, j.Conditions)
+	}
+	j, err = parsePickJudgment(`{"picked": "Inkhaus", ` + named + `, "conditions": [], "firmness": "firm"}`)
+	if err != nil || j.Conditions != nil {
+		t.Errorf("an empty list of conditions: %v, %v", err, j.Conditions)
+	}
+}
