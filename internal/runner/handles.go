@@ -31,6 +31,9 @@ type Handle interface {
 	Turn(kind, name, msg string) rec.Turn
 	Last() rec.Turn
 	SetIncomplete(why string)
+	// Incomplete reports whether the run is already incomplete (a limit, a failed turn, the case's
+	// own reason).
+	Incomplete() bool
 	// Now is the record so far: the proxy's requests to date, the live workspace and home.
 	Now() *rec.Record
 	// SyncLive copies the agent's workspace and home as they are now into the run folder, where
@@ -151,6 +154,8 @@ func (h handle) Secrets() []string    { return h.r.secrets() }
 
 // SetIncomplete is the case's own reason, which is never a registry's or a model provider's
 // (rec.IncompleteRegistry, rec.IncompleteProvider).
+func (h handle) Incomplete() bool { return h.r.rec.Incomplete != "" }
+
 func (h handle) SetIncomplete(why string) {
 	h.r.rec.Incomplete = why
 	h.r.registryFault, h.r.providerFault = "", ""

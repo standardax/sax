@@ -1258,6 +1258,7 @@ func (d *dryHandle) Handover(creds []string) {
 
 func (d *dryHandle) Last() rec.Turn           { return d.last }
 func (d *dryHandle) SetIncomplete(why string) { d.rec.Incomplete = why }
+func (d *dryHandle) Incomplete() bool         { return d.rec.Incomplete != "" }
 func (d *dryHandle) Wait(time.Duration)       { d.poll() }
 func (d *dryHandle) Ctx() context.Context     { return d.ctx }
 func (d *dryHandle) SyncLive()                {}

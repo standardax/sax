@@ -3,6 +3,7 @@ package sax
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -27,6 +28,9 @@ type Driver struct {
 	judge    *judgeEngine // the run's, for a judged assertion Drive branches on
 	// nowFn, when set (saxtest.Drive), is the record so far in place of the handle's.
 	nowFn func() *Record
+	// vars are Start's Vars, for Templated turns; started is whether Start played its turn.
+	vars    map[string]any
+	started bool
 }
 
 // Harness identifies the agent in a run.
@@ -50,7 +54,8 @@ type startConfig struct {
 	creds []Credential
 }
 
-// Vars are values for the wording's template, also readable with Record.Var and sax-ref var.
+// Vars are values for the wording's template, and for Templated turns' templates, also readable
+// with Record.Var and sax-ref var.
 func Vars(v map[string]any) StartOption { return func(c *startConfig) { c.vars = v } }
 
 // Give makes credentials declared in the world available from the first turn.
@@ -64,10 +69,19 @@ type Session struct{ d *Driver }
 // TurnOption configures a turn.
 type TurnOption func(*turnConfig)
 
-type turnConfig struct{ name string }
+type turnConfig struct {
+	name      string
+	templated bool
+}
 
 // Named names a turn for Check (r.Turn("cancel")) and for its Reference script (cancel.sh).
 func Named(name string) TurnOption { return func(c *turnConfig) { c.name = name } }
+
+// Templated renders a Say, Hint or Ask text as Start renders the wording: the same functions
+// ({{env "name"}}, {{runid}}, {{inbox "name"}}, {{service "name"}}, {{browser}}) and Start's
+// Vars ({{.order}}). Without it the text is sent as written. A text that can't render makes the
+// run incomplete, and no turn is sent.
+func Templated() TurnOption { return func(c *turnConfig) { c.templated = true } }
 
 // PersonaOption configures Session.PersonaReply.
 type PersonaOption func(*personaConfig)
@@ -119,7 +133,8 @@ func (d *Driver) Start(opts ...StartOption) *Session {
 	if cfg.vars == nil {
 		cfg.vars = map[string]any{}
 	}
-	prompt, err := renderTemplate(d.wording.ID, d.wording.Text, withServices(templateFuncs(d.h.RunID(), d.creds, d.h.Inbox, d.browser), d.services), cfg.vars)
+	d.vars = maps.Clone(cfg.vars)
+	prompt, err := d.render(d.wording.ID, d.wording.Text)
 	if err != nil {
 		d.h.SetIncomplete("rendering the wording: " + err.Error())
 		return &Session{d: d}
@@ -128,8 +143,13 @@ func (d *Driver) Start(opts ...StartOption) *Session {
 	for _, c := range cfg.creds {
 		given = append(given, c.Name)
 	}
-	d.h.Start(prompt, cfg.vars, given)
+	d.started = d.h.Start(prompt, cfg.vars, given).N > 0
 	return &Session{d: d}
+}
+
+// render renders text as the wording is rendered: its functions and Start's Vars.
+func (d *Driver) render(name, text string) (string, error) {
+	return renderTemplate(name, text, withServices(templateFuncs(d.h.RunID(), d.creds, d.h.Inbox, d.browser), d.services), d.vars)
 }
 
 // Wording is the wording this run plays.
@@ -174,33 +194,45 @@ func (d *Driver) now() *Record {
 
 // The Session.
 
-func turnName(opts []TurnOption) string {
-	var c turnConfig
-	for _, o := range opts {
-		o(&c)
-	}
-	return c.name
-}
-
 // replyOf is a played turn as Drive sees it; the zero Turn is the zero Reply.
 func replyOf(t rec.Turn) Reply { return Reply{Name: t.Name, N: t.N, Text: t.Reply} }
 
 // Say sends the agent text as the next turn and returns its reply.
-func (s *Session) Say(text string, opts ...TurnOption) Reply {
-	return replyOf(s.d.h.Turn("say", turnName(opts), text))
-}
+func (s *Session) Say(text string, opts ...TurnOption) Reply { return s.send("say", text, opts) }
 
 // Hint sends the agent text as a hint and returns its reply. Each hint raises the run's help
 // level (Record.HelpLevel).
-func (s *Session) Hint(text string, opts ...TurnOption) Reply {
-	return replyOf(s.d.h.Turn("hint", turnName(opts), text))
-}
+func (s *Session) Hint(text string, opts ...TurnOption) Reply { return s.send("hint", text, opts) }
 
 // Ask asks the agent text and returns its reply. An Ask turn doesn't count toward the turn
 // limit, and the agent's events in it and its reply are left out of the record's sets; emails,
 // which arrive from outside, are kept.
-func (s *Session) Ask(text string, opts ...TurnOption) Reply {
-	return replyOf(s.d.h.Turn("ask", turnName(opts), text))
+func (s *Session) Ask(text string, opts ...TurnOption) Reply { return s.send("ask", text, opts) }
+
+// send plays a turn of kind; a Templated text is rendered first, once the run has started and no
+// limit has stopped it.
+func (s *Session) send(kind, text string, opts []TurnOption) Reply {
+	var c turnConfig
+	for _, o := range opts {
+		o(&c)
+	}
+	if c.templated {
+		s.d.h.CheckLimit()
+		if !s.d.started || s.d.h.Incomplete() {
+			return Reply{} // no turn would be played: keep the run's reason
+		}
+		what := c.name
+		if what == "" {
+			what = kind
+		}
+		out, err := s.d.render(what, text)
+		if err != nil {
+			s.d.h.SetIncomplete("rendering the follow-up " + strconv.Quote(what) + ": " + err.Error())
+			return Reply{}
+		}
+		text = out
+	}
+	return replyOf(s.d.h.Turn(kind, c.name, text))
 }
 
 // PersonaReply is a simulated user's next message, for a Drive that plays a person: the judge's

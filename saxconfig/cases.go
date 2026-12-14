@@ -285,6 +285,7 @@ func (l *loader) readDrive(n *node, worldCreds []sax.Credential) (func(*sax.Driv
 	}
 	give := worldCreds
 	var vars map[string]valB
+	declared := map[string]bool{} // start vars' names, for follow-ups' {{.k}}
 	if st := n.get("start"); st != nil && l.object(st, "drive start") {
 		if g := st.get("give"); g != nil {
 			give = l.credList(g)
@@ -295,6 +296,7 @@ func (l *loader) readDrive(n *node, worldCreds []sax.Credential) (func(*sax.Driv
 			} else {
 				vars = map[string]valB{}
 				for _, k := range v.keys {
+					declared[k] = true
 					if b := l.driveValue(v.obj[k]); b != nil {
 						vars[k] = b
 					}
@@ -334,7 +336,10 @@ func (l *loader) readDrive(n *node, worldCreds []sax.Credential) (func(*sax.Driv
 							l.bad(tn.path, "a follow-up does one of hint, say, ask and incomplete")
 						}
 						th.kind = k
-						th.text, _ = l.str(v)
+						var ok bool
+						if th.text, ok = l.str(v); ok && k != "incomplete" {
+							l.checkFollowUpTemplate(v, th.text, declared, worldCreds)
+						}
 					}
 				}
 				if th.kind == "" {
@@ -385,7 +390,7 @@ func (l *loader) readDrive(n *node, worldCreds []sax.Credential) (func(*sax.Driv
 			if !now.Holds(th.cond(env{r: now, last: s.Last(), hasLast: true})) {
 				continue
 			}
-			var to []sax.TurnOption
+			to := []sax.TurnOption{sax.Templated()} // rendered as the wording is
 			if th.name != "" {
 				to = append(to, sax.Named(th.name))
 			}

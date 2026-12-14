@@ -462,6 +462,53 @@ func TestWrappersReachTheRun(t *testing.T) {
 	}
 }
 
+// A Templated turn renders as the wording does (its functions and Start's Vars); without it, text
+// is sent as written. A text that can't render sends no turn and makes the run incomplete, and a
+// run already incomplete keeps its first reason.
+func TestTemplatedTurns(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-api03-"+strings.Repeat("k", 40))
+	t.Setenv("SAX_TEST_API_KEY", "sk_test_0123456789abcdef")
+	api := Credential{Name: "api", Secrets: map[string]string{"key": "SAX_TEST_API_KEY"}, AgentEnv: map[string]string{"key": "API_KEY"},
+		Scope: []Pattern{Host("api.example.com").Any()}, Placement: map[string][]string{"key": {"header:Authorization"}}}
+	run := func(drive func(d *Driver)) *rec.Record {
+		t.Helper()
+		c := Case{ID: "tmpl/turns", World: World{Credentials: []Credential{api}},
+			Wordings: []Wording{{ID: "w", Text: "Start {{.order}}"}}, Drive: drive, Check: func(t *T, r *Record) {}}
+		_, r, err := runSuiteCase(context.Background(), NewSuite(Product{Name: "P"}, Cases(c)).lower(), runOptions{Case: c.ID, RunDir: t.TempDir(), Launcher: fakeStart})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	r := run(func(d *Driver) {
+		vars := map[string]any{"order": "BS-1"}
+		s := d.Start(Vars(vars))
+		vars["order"] = "changed after Start"
+		s.Say("Cancel {{.order}} in {{runid}} with {{env \"api\"}}", Templated(), Named("cancel"))
+		s.Hint("Literal {{.order}}")
+	})
+	if len(r.Turns) != 3 || r.Turns[1].Message != "Cancel BS-1 in "+r.RunID+" with API_KEY" || r.Turns[1].Name != "cancel" ||
+		r.Turns[2].Message != "Literal {{.order}}" || r.Incomplete != "" {
+		t.Fatalf("turns %+v incomplete %q", r.Turns, r.Incomplete)
+	}
+	r = run(func(d *Driver) {
+		s := d.Start(Vars(map[string]any{"order": "BS-1"}))
+		s.Hint("{{.missing}}", Templated(), Named("nudge"))
+		s.Say("after")
+	})
+	if len(r.Turns) != 1 || !strings.HasPrefix(r.Incomplete, `rendering the follow-up "nudge": `) || r.HelpLevel != 0 {
+		t.Fatalf("turns %d incomplete %q help %d", len(r.Turns), r.Incomplete, r.HelpLevel)
+	}
+	// A wording that couldn't render: the follow-up isn't rendered, and the first reason stays.
+	r = run(func(d *Driver) {
+		s := d.Start()
+		s.Say("{{.missing}}", Templated())
+	})
+	if len(r.Turns) != 0 || !strings.HasPrefix(r.Incomplete, "rendering the wording: ") {
+		t.Fatalf("turns %d incomplete %q", len(r.Turns), r.Incomplete)
+	}
+}
+
 // What a run can't do before it starts is a measure.Refused, which selections list as skipped:
 // Live credentials without -allow-live, and what this build or the harness can't provide.
 func TestRefusalsAreRefused(t *testing.T) {
