@@ -83,6 +83,8 @@ func (r *run) session(parent context.Context) {
 		if r.rec.Incomplete == "" {
 			phase(r.grade)
 		}
+	} else if r.sess != nil && r.hooks.Grade != nil {
+		r.gradeSkipped = true // the case's Grade didn't run: part of the run sax didn't observe
 	}
 	r.vendorSpend()
 

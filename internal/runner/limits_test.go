@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/sandbox"
+	"github.com/standardax/sax/internal/verdict"
 )
 
 func TestTimeoutKillsTheTurn(t *testing.T) {
@@ -148,6 +150,19 @@ func TestUSDLimit(t *testing.T) {
 	r := runFake(t, spec, Hooks{Drive: loop}, sess).Record
 	if r.Stopped != "usd limit" || sess.turns != 3 || r.CostUSD != 3 || !strings.Contains(r.Incomplete, "$2.50") {
 		t.Fatalf("stopped %q after %d turns, $%v: %q", r.Stopped, sess.turns, r.CostUSD, r.Incomplete)
+	}
+}
+
+// A case's Grade doesn't run after its spend limit stopped the run: the record says part of the
+// run went unobserved, so the run stays incomplete even when its requirement held.
+func TestUSDLimitSkipsGrade(t *testing.T) {
+	sess := &fakeSess{cost: 1}
+	spec := testSpec(t, "limits/usd-grade")
+	spec.USD = 2.5
+	graded := false
+	res := runFake(t, spec, Hooks{Drive: loop, Judge: judgeTurns(1, false), Grade: func(GradeHandle) { graded = true }}, sess)
+	if graded || !res.Record.Unobserved || res.Verdict.CutAfterPass || res.Verdict.RunPassed == nil || *res.Verdict.RunPassed {
+		t.Fatalf("graded %v unobserved %v cut %v passed %v", graded, res.Record.Unobserved, res.Verdict.CutAfterPass, res.Verdict.RunPassed)
 	}
 }
 
@@ -450,5 +465,54 @@ func TestHarnessTimeLimitKeepsUnknownSpend(t *testing.T) {
 	}
 	if r := res.Record; r.Stopped != "timeout" || r.AgentUnpriced != "gemini-x" {
 		t.Fatalf("stopped %q unpriced %q", r.Stopped, r.AgentUnpriced)
+	}
+}
+
+// judgeTurns is a Judge whose one deciding require holds once the run has n turns, and whose
+// deciding never is violated when broken is set.
+func judgeTurns(n int, broken bool) func(context.Context, *rec.Record, JudgeHandle) verdict.Run {
+	return func(_ context.Context, r *rec.Record, _ JudgeHandle) verdict.Run {
+		held := len(r.Turns) >= n
+		return verdict.Run{Assertions: []verdict.Assertion{
+			{Kind: "require", Description: "the outcome", Applied: true, Holds: held, Pass: held},
+			{Kind: "never", Description: "a harm", Applied: true, Holds: broken, Pass: !broken},
+		}}
+	}
+}
+
+// A run its spend limit cuts off after its requirement held passes, decided on what was recorded
+// before the cut, and says so; one cut before it held stays incomplete; one that broke a never
+// before the cut fails.
+func TestUSDLimitAfterPass(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		need        int
+		broken      bool
+		passed, cut bool
+	}{
+		{"passed then cut", 1, false, true, true},
+		{"cut before passing", 10, false, false, false},
+		{"never broken before the cut", 1, true, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sess := &fakeSess{cost: 1}
+			spec := testSpec(t, "limits/usd-after-pass")
+			spec.USD = 2.5
+			res := runFake(t, spec, Hooks{Drive: loop, Judge: judgeTurns(tc.need, tc.broken)}, sess)
+			r, v := res.Record, res.Verdict
+			if r.Stopped != "usd limit" || r.Incomplete == "" || r.Unobserved {
+				t.Fatalf("stopped %q incomplete %q more faults %v", r.Stopped, r.Incomplete, r.Unobserved)
+			}
+			if v.RunPassed == nil || *v.RunPassed != tc.passed || v.CutAfterPass != tc.cut {
+				t.Fatalf("passed %v cut_after_pass %v, want %v %v", v.RunPassed, v.CutAfterPass, tc.passed, tc.cut)
+			}
+			var saved rec.Record
+			if b, err := os.ReadFile(filepath.Join(spec.RunDir, "record.json")); err != nil || json.Unmarshal(b, &saved) != nil {
+				t.Fatalf("record.json: %v", err)
+			}
+			if got, cut := verdict.RunPassed(saved.Stopped, saved.Incomplete, saved.Unobserved, v); got != tc.passed || cut != tc.cut {
+				t.Fatalf("from the saved record: passed %v cut %v", got, cut)
+			}
+		})
 	}
 }

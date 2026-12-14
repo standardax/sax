@@ -34,16 +34,19 @@ type reportRun struct {
 	Incomplete string
 	Stopped    string
 	Passed     bool
-	CostUSD    float64 // the agent's and the judge's
-	AgentUSD   float64
-	JudgeUSD   float64
-	Unpriced   bool   // the agent's cost is unknown (record.AgentUnpriced: no price, or a turn that didn't report it)
-	JudgeUnpr  string // a judge model with no price: its spend isn't in JudgeUSD
-	Assertions []verdict.Assertion
-	Metrics    []verdict.Metric
-	Tokens     llm.Tokens
-	HasTokens  bool
-	Judge      llm.Usage
+	// CutAfterPass: the case's spend limit cut the run off after every deciding require held
+	// (verdict.CutAfterPass); it's decided on what was recorded, so Incomplete is empty.
+	CutAfterPass bool
+	CostUSD      float64 // the agent's and the judge's
+	AgentUSD     float64
+	JudgeUSD     float64
+	Unpriced     bool   // the agent's cost is unknown (record.AgentUnpriced: no price, or a turn that didn't report it)
+	JudgeUnpr    string // a judge model with no price: its spend isn't in JudgeUSD
+	Assertions   []verdict.Assertion
+	Metrics      []verdict.Metric
+	Tokens       llm.Tokens
+	HasTokens    bool
+	Judge        llm.Usage
 	// Candidates are the candidate inputs the run was made with (none: the live surface).
 	Candidates []rec.Candidate
 }
@@ -70,6 +73,9 @@ func newReportRun(dir string, labels map[string]string, v *verdict.Run, r *rec.R
 		}
 	}
 	if v != nil && err == nil {
+		if r != nil && out.Incomplete != "" && verdict.CutAfterPass(r.Stopped, r.Incomplete, r.Unobserved, v) {
+			out.Incomplete, out.CutAfterPass = "", true // decided on what was recorded before the cut
+		}
 		if out.Incomplete == "" {
 			out.Incomplete = v.Incomplete // a verdict that decided nothing: incomplete, out of pass rates
 		}

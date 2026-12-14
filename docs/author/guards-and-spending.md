@@ -193,7 +193,10 @@ refused, since the spend is unknown. More than one of `per_item`, `per_body` and
 - **`Limits.Turns`** counts Start, Say and Hint turns (Ask turns don't count). A Drive that asks for one more gets
   none: Drive is unwound (a `stopRun` panic recovered by the runner), `Stopped` "turn limit".
 - **`Limits.USD`** is checked after each turn against the agent's spend so far (`AgentUSD`, Claude Code's reported
-  cost; Codex's, agy's, OpenCode's, Pi's, Cursor's and chat's from the price table). Past it, no more turns, `Stopped` "usd limit". It's a soft
+  cost; Codex's, agy's, OpenCode's, Pi's, Cursor's and chat's from the price table). Past it, no more turns, `Stopped` "usd limit".
+  A run stopped after every deciding requirement held is decided on what was recorded before the stop (passed, or
+  failed on a never check broken by then), not incomplete ([results](../run/results.md#a-runs-outcome-cost-and-stop),
+  "Cut after passing"). It's a soft
   cap: nothing stops a turn in the middle, so the turn that passes it runs to its end, and a one-turn run is checked
   only once it's spent everything. A run can spend more than `Limits.USD` by up to its costliest turn, and judge spend
   comes on top: set it below the most a run may spend. It counts only what the harness's CLI reports: a process in the

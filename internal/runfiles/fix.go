@@ -129,14 +129,17 @@ type FixEstimate struct {
 
 // FixRun is one of fix's runs.
 type FixRun struct {
-	Dir        string         `json:"dir"`                  // the run's folder, relative to fix's
-	Passed     bool           `json:"passed"`               // the run passed
-	Error      string         `json:"error,omitempty"`      // why the run couldn't be made
-	Incomplete string         `json:"incomplete,omitempty"` // why sax couldn't observe the whole run
-	Stopped    string         `json:"stopped,omitempty"`    // a case limit that stopped it: a failure, not a drop
-	CostUSD    float64        `json:"cost_usd"`             // the agent's and the judge's
-	Replay     map[string]int `json:"replay,omitempty"`     // hits, misses, overlays, shimmed
-	Misses     []string       `json:"misses,omitempty"`     // the URLs the cassette didn't have
+	Dir        string `json:"dir"`                  // the run's folder, relative to fix's
+	Passed     bool   `json:"passed"`               // the run passed
+	Error      string `json:"error,omitempty"`      // why the run couldn't be made
+	Incomplete string `json:"incomplete,omitempty"` // why sax couldn't observe the whole run
+	Stopped    string `json:"stopped,omitempty"`    // a case limit that stopped it: a failure, not a drop
+	// CutAfterPass: the spend limit stopped it after its requirements held, so it keeps its
+	// verdict (verdict.Run.CutAfterPass), not a failure for the stop.
+	CutAfterPass bool           `json:"cut_after_pass,omitempty"`
+	CostUSD      float64        `json:"cost_usd"`         // the agent's and the judge's
+	Replay       map[string]int `json:"replay,omitempty"` // hits, misses, overlays, shimmed
+	Misses       []string       `json:"misses,omitempty"` // the URLs the cassette didn't have
 }
 
 // FixPair is a baseline run and its candidate run.
@@ -161,6 +164,9 @@ type FixArmReport struct {
 	Advising    []AssertionReport `json:"advising,omitempty"` // each advising assertion's
 	Metrics     []MetricReport    `json:"metrics,omitempty"`  // each metric's values
 	CostUSD     float64           `json:"cost_usd"`           // the arm's spend
+	// CutAfterPass counts its runs the spend limit stopped after their requirements held, counted
+	// on what was recorded before the stop (verdict.Run.CutAfterPass).
+	CutAfterPass int `json:"cut_after_pass,omitempty"`
 }
 
 // FixDiff is a difference in rates with its 95% interval.

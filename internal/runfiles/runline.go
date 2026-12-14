@@ -17,7 +17,10 @@ type RunLine struct {
 	Complete    bool   `json:"complete"`               // counted in the report: neither incomplete nor an error
 	Incomplete  string `json:"incomplete,omitempty"`   // why sax couldn't observe the run
 	Stopped     string `json:"stopped,omitempty"`      // the limit that stopped it
-	Error       string `json:"error,omitempty"`        // why the run couldn't be made or read
+	// CutAfterPass: the case's spend limit cut it off after every deciding require held; it's
+	// counted, decided on what was recorded before the cut (verdict.Run.CutAfterPass).
+	CutAfterPass bool   `json:"cut_after_pass,omitempty"`
+	Error        string `json:"error,omitempty"` // why the run couldn't be made or read
 
 	CostUSD       float64 `json:"cost_usd"`                 // the agent's and the judging's model spend
 	AgentUSD      float64 `json:"agent_usd"`                // the agent's
