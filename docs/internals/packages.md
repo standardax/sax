@@ -371,7 +371,7 @@ needs its row in the table, by hand.
 
 - `internal/checkcatalog`: 280 lines; imports runfiles.
 
-- `internal/cli`: 4.3k lines; imports detect, harness, inbox, llm, lock, manifest, mcpauth, measure, netguard, optin, price, proxy, rec, redact, runner, sandbox, saxlock, saxrev, secrets, srcscan, store, suite, textfmt, verdict.
+- `internal/cli`: 4.3k lines; imports bundle, detect, harness, inbox, llm, lock, manifest, mcpauth, measure, netguard, optin, price, proxy, rec, redact, runner, sandbox, saxlock, saxrev, secrets, srcscan, store, suite, textfmt, verdict.
 
 - `internal/conffmt`: 1.2k lines; imports nothing from the module.
 
@@ -495,7 +495,7 @@ needs its row in the table, by hand.
 
 - `internal/store/gcs`: 380 lines; imports gcp, runfiles, store.
 
-- `internal/suite`: 230 lines; imports detect, llm, manifest, measure, pattern, rec, redact, runner, sandbox, srcscan, verdict.
+- `internal/suite`: 230 lines; imports bundle, detect, llm, manifest, measure, pattern, rec, redact, runner, sandbox, srcscan, verdict.
 
 - `internal/textfmt`: 320 lines; imports nothing from the module.
 

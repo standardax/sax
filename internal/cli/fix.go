@@ -170,6 +170,11 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 			cfg.Case = m
 		}
 	}
+	// Both arms' deliverable judges read their evidence without the candidate's words.
+	if a.O.JudgeStrip, err = fixStrip(pages, skills, cands.files, shims); err != nil {
+		return measure.FixOutput{}, fmt.Errorf("reading the candidate for the judge: %w", err)
+	}
+	cfg.StatusOnly = s.FixStatusOnly
 	// The cassette is made only once the checks in Fix pass; it's the proxy's alone, so owner-only.
 	inner := FixRuns(s, a.O, arms, cands.record, run)
 	made := false

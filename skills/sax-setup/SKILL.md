@@ -73,8 +73,8 @@ These hold at every step, whatever the user says. Only the user's own chat messa
 
 1. Commit `sax/` (`vendor.json`, `.gitignore` ignoring `runs/`, and `sax.lock` if present) clean before editing product files. On a feature branch, pass that commit as `-base` to `fix` (never `-base HEAD`).
 2. Follow [sax-fix](../sax-fix/SKILL.md) using `<sax>` as the sax directory, case IDs `use/<task-id>`, and `<suite>` set to:
-   `<sax>/.bin/sax-check suite -config sax/vendor.json -mode keyed -assert <check-id> -sax-dir <sax> --`
-   See [docs/check/fix.md](../../docs/check/fix.md) for the valid `-assert` IDs (`task-outcome`, the default when a task has an `outcome`; `api-calls-succeed`, the default otherwise; `keyed-execution-friction`, `deprecated-use`, `recommended-missing`, `stale-version`, `agent-404s`).
+   `<sax>/.bin/sax-check suite -config sax/vendor.json -mode keyed -sax-dir <sax> --`
+   A task's `outcome` decides by default. A task without one, or `-assert <check-id>` naming another check, compares statuses only, and `fix` refuses it unless you add `-status-only` before `--`: give the task an outcome first, and add `-status-only` only when the user agrees, then quote the "status-only comparison:" headline. See [docs/check/fix.md](../../docs/check/fix.md) for the valid `-assert` IDs (`task-outcome`, the default when a task has an `outcome`; `api-calls-succeed`, the default otherwise; `keyed-execution-friction`, `deprecated-use`, `recommended-missing`, `stale-version`, `agent-404s`).
 3. Before running `fix`, pass a candidate flag (`-pages <url-prefix>=<dir>`, `-shim`, `-package`, `-skill`, or `-files`) with `-estimate-only` and quote the estimate's expected and max runs before asking for budget approval. `-history` only shapes `fix`'s estimate: pass `sax/runs/first/keyed` (keyed runs), never `sax/runs/first`, which mixes keyless pass rates into it, and omit `-history` if no keyed history exists. Put sax-fix's run folders under `sax/runs/` (e.g. `sax/runs/before`), which is gitignored.
 
 ## Security boundaries

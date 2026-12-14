@@ -71,6 +71,9 @@ type FixOutput struct {
 	// Notes say how the runs were decided where that's owed (sax-check suite on a tasks config:
 	// HTTP statuses only), and what fix couldn't check (the frozen-cases check skipped outside git).
 	Notes []string `json:"notes,omitempty"`
+	// StatusOnly: the person chose a comparison of statuses only, not of the program's outcome
+	// (sax-check suite -status-only on a task with no outcome check); the report's headline says so.
+	StatusOnly bool `json:"status_only,omitempty"`
 	// VendorUSD is what the runs spent on the product, counted from the case's charges.
 	VendorUSD float64 `json:"vendor_usd,omitempty"`
 	// AgentUSD and JudgeUSD split CostUSD.

@@ -137,8 +137,9 @@ const DeliverableIntro = "# deliverable\nThis evidence is not a conversation: it
 // Deliverable is the evidence a judge of d reads, and nothing else of the run: the last top-level
 // command that ran d (its line, exit code and output, the output's middle cut past 8,000 bytes),
 // and d.OutputFile's content at the end when set. ran is false when no top-level command ran d:
-// there's nothing to judge. Redacted as the shared bundle is. cuts names what was cut to fit.
-func (r *Bundle) Deliverable(d Deliverable) (section string, cuts []Cut, ran bool) {
+// there's nothing to judge. Redacted as the shared bundle is; then strip, in a fix, removes the
+// candidate's words from the output and the file (nil: nothing). cuts names what was cut to fit.
+func (r *Bundle) Deliverable(d Deliverable, strip *Strip) (section string, cuts []Cut, ran bool) {
 	idx := -1
 	if r.r != nil {
 		for i, c := range r.r.Commands {
@@ -157,7 +158,7 @@ func (r *Bundle) Deliverable(d Deliverable) (section string, cuts []Cut, ran boo
 		b.WriteString(", and the content of the file it writes its answer to")
 	}
 	b.WriteString(".\n")
-	out := r.redactText(c.Output)
+	out, _ := strip.Apply(r.redactText(c.Output))
 	if len(out) > deliverableOutputMax {
 		cuts = append(cuts, Cut{Key: "deliverable", What: fmt.Sprintf("the output's middle, %d bytes", len(out)-deliverableOutputMax)})
 		out = clipMiddle(out, deliverableOutputMax)
@@ -171,7 +172,8 @@ func (r *Bundle) Deliverable(d Deliverable) (section string, cuts []Cut, ran boo
 		case !isText(content):
 			fmt.Fprintf(&b, "<file path=%s>(%d bytes, binary)</file>\n", attrQuote(d.OutputFile), len(content))
 		default:
-			text, cut := numberLines(string(r.redactBytes(content)), deliverableFileMax)
+			stripped, _ := strip.Apply(string(r.redactBytes(content)))
+			text, cut := numberLines(stripped, deliverableFileMax)
 			if cut {
 				cuts = append(cuts, Cut{Key: "deliverable", What: r.lbl(d.OutputFile) + " cut by lines"})
 			}

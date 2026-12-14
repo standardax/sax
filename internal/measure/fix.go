@@ -81,6 +81,9 @@ type FixConfig struct {
 	// Notes say how the runs are decided (the suite's FixNotes): printed before the plan and in
 	// the report, and kept in fix.json's notes.
 	Notes []string
+	// StatusOnly marks a comparison of statuses only (the suite's FixStatusOnly): fix.json's
+	// status_only, and the report's headline says so.
+	StatusOnly bool
 
 	git func(dir string, args ...string) (string, error) // tests
 }
@@ -160,7 +163,7 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 		return FixOutput{}, err
 	}
 	out := FixOutput{Case: cfg.Case.ID, Harness: cfg.Harness, Model: cfg.Model, Wording: cfg.Wording, MaxRuns: cfg.N,
-		Strict: cfg.Strict, Pairs: []fixPair{}}
+		Strict: cfg.Strict, Pairs: []fixPair{}, StatusOnly: cfg.StatusOnly}
 	for _, n := range append(append([]string{}, cfg.Notes...), frozen) {
 		if n != "" {
 			out.Notes = append(out.Notes, n)

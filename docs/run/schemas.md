@@ -940,6 +940,7 @@ FixOutput is fix.json.
 | `misses`, omitempty | array of string | Misses are the URLs the cassette didn't have, after the recording pass: fetched live and added (or 504s with Strict). |
 | `cost_usd` | number | the agents' and the judges' |
 | `notes`, omitempty | array of string | Notes say how the runs were decided where that's owed (sax-check suite on a tasks config: HTTP statuses only), and what fix couldn't check (the frozen-cases check skipped outside git). |
+| `status_only`, omitempty | boolean | StatusOnly: the person chose a comparison of statuses only, not of the program's outcome (sax-check suite -status-only on a task with no outcome check); the report's headline says so. |
 | `vendor_usd`, omitempty | number | VendorUSD is what the runs spent on the product, counted from the case's charges. |
 | `agent_usd` | number | AgentUSD and JudgeUSD split CostUSD. |
 | `judge_usd` | number | the judges' |

@@ -1193,7 +1193,7 @@ func judgeA(rubric string, opts []JudgeOption) Assertion {
 func (r *Record) judgeOutcome(spec *judgeSpec) outcome {
 	if d := spec.cfg.deliverable; d != nil && r != nil {
 		// Before the judge: a program that never ran fails, with or without a judge.
-		if _, _, ran := r.bundler().Deliverable(*d); !ran {
+		if _, _, ran := r.bundler().Deliverable(*d, nil); !ran {
 			return outcome{why: "the deliverable never ran: no top-level command ran " + d.Name()}
 		}
 	}
@@ -1212,7 +1212,7 @@ func (r *Record) judgeOutcome(spec *judgeSpec) outcome {
 	var shared, files string
 	var cuts []bundle.Cut
 	if d := spec.cfg.deliverable; d != nil {
-		shared, cuts, _ = r.bundler().Deliverable(*d)
+		shared, cuts, _ = r.bundler().Deliverable(*d, r.strip)
 	} else {
 		shared = r.evidence()
 		var filesCut string

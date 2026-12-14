@@ -388,7 +388,7 @@ func TestSuiteFrozenVendorCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	var errb bytes.Buffer
-	if code := run(context.Background(), []string{"suite", "-config", cfgPath, "-mode", "keyed", "--", "fix", "-base", frozenSHA, "-case", "use/extract-invoice"}, io.Discard, &errb); code != 2 || !strings.Contains(errb.String(), "commit it clean") {
+	if code := run(context.Background(), []string{"suite", "-config", cfgPath, "-mode", "keyed", "-status-only", "--", "fix", "-base", frozenSHA, "-case", "use/extract-invoice"}, io.Discard, &errb); code != 2 || !strings.Contains(errb.String(), "commit it clean") {
 		t.Errorf("dirty vendor.json on fix: exit %d, err %q", code, errb.String())
 	}
 	if _, err := os.Stat(filepath.Join(saxDir, "runs", ".build")); !errors.Is(err, os.ErrNotExist) {
@@ -412,8 +412,16 @@ func TestSuiteFixSaysStatusOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	pages := t.TempDir()
+	// Without -status-only, fix on a task no outcome check decides is refused, saying why.
 	code, out := processOutput(t, func(o, e *bytes.Buffer) int {
 		return runSuiteCmd(context.Background(), []string{"-config", cfg, "--", "fix", "-case", "use/extract-invoice", "-run-dir", filepath.Join(dir, "runs", "fix"),
+			"-pages", "https://docs.acme.example/=" + pages, "-estimate-only"}, o, e)
+	})
+	if code != 2 || !strings.Contains(out, "fix on use/extract-invoice would compare api-calls-succeed only (HTTP statuses)") || !strings.Contains(out, "-status-only") {
+		t.Errorf("without -status-only: exit %d\n%s", code, out)
+	}
+	code, out = processOutput(t, func(o, e *bytes.Buffer) int {
+		return runSuiteCmd(context.Background(), []string{"-config", cfg, "-status-only", "--", "fix", "-case", "use/extract-invoice", "-run-dir", filepath.Join(dir, "runs", "fix"),
 			"-pages", "https://docs.acme.example/=" + pages, "-estimate-only"}, o, e)
 	})
 	if want := "note: " + statusOnlyNote(checkcatalog.APICallsSucceed); code != 0 || !strings.Contains(out, want) {

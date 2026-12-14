@@ -556,3 +556,21 @@ func TestFixEarlyStopSaysWorse(t *testing.T) {
 		t.Errorf("a run's folder: %v", err)
 	}
 }
+
+// A status-only fix (the person's -status-only) says so in fix.json and its report's headline.
+func TestFixStatusOnly(t *testing.T) {
+	cfg := fixCfg(t, 1)
+	cfg.StatusOnly = true
+	var w bytes.Buffer
+	out, err := Fix(context.Background(), &w, cfg, (&fixFake{pass: func(RunReq) bool { return true }}).run)
+	if err != nil || !out.StatusOnly {
+		t.Fatalf("%v %+v", err, out.StatusOnly)
+	}
+	if !strings.Contains(w.String(), "status-only comparison: fix ") {
+		t.Errorf("headline:\n%s", w.String())
+	}
+	b, err := os.ReadFile(filepath.Join(cfg.Dir, "fix.json"))
+	if err != nil || !strings.Contains(string(b), `"status_only": true`) {
+		t.Errorf("fix.json: %v\n%s", err, b)
+	}
+}

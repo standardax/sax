@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/standardax/sax/internal/bundle"
 	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/manifest"
@@ -44,6 +45,9 @@ type Suite struct {
 	// FixNotes say how fix decides its runs where a plain statement is owed (sax-check's for a
 	// tasks config: HTTP statuses, not the outcome): printed by fix, and in fix.json's notes.
 	FixNotes []string
+	// FixStatusOnly marks a fix that compares statuses only, by the person's choice (sax-check
+	// suite -status-only): fix.json's status_only, and its report's headline.
+	FixStatusOnly bool
 }
 
 // Options are the suite's choices that flags and sax.lock override.
@@ -141,6 +145,9 @@ type JudgeEnv struct {
 	// redacts Secrets as "[redacted]".
 	Redactor *redact.Redactor
 	Judge    *llm.Engine
+	// Strip, in a fix's runs, removes the candidate's words from a deliverable judge's evidence,
+	// in both arms alike (bundle.Strip); nil strips nothing.
+	Strip *bundle.Strip
 	// Exec runs Record.Exec in a live run; Saved, for a saved one, says how offline Exec runs.
 	Exec  func(runner.ExecSpec) runner.ExecResult
 	Saved *SavedExec
