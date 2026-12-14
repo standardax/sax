@@ -174,6 +174,8 @@ type Classification (not comparable) struct
 	Outdated bool `json:"outdated,omitempty"`
 	Currency string `json:"currency,omitempty"`
 	CurrencySource string `json:"currency_source,omitempty"`
+	Conditions string `json:"conditions,omitempty"`
+	Firmness string `json:"firmness,omitempty"`
 	ClassifierModel string `json:"classifier_model,omitempty"`
 	Judge *PickJudgment `json:"judge,omitempty"`
 	Matched []string `json:"matched,omitempty"`
@@ -496,6 +498,8 @@ type PickCell (not comparable) struct
 	Compared []PickShare `json:"compared,omitempty"`
 	Outdated Proportion `json:"outdated"`
 	CurrencyUnknown int `json:"currency_unknown,omitempty"`
+	Hedged Proportion `json:"hedged,omitzero"`
+	Conditional Proportion `json:"conditional,omitzero"`
 	Outside []PickShare `json:"outside,omitempty"`
 	Disagreements int `json:"disagreements"`
 	Skills []SkillShare `json:"skills,omitempty"`
@@ -537,6 +541,8 @@ type PickFacts (not comparable) struct
 	TopDomains []PickCount `json:"top_domains,omitempty"`
 	OwnCited *PickRatio `json:"own_cited,omitempty"`
 	Rejections []Rejection `json:"rejections,omitempty"`
+	Hedged *PickRatio `json:"hedged,omitempty"`
+	Conditional *PickRatio `json:"conditional,omitempty"`
 type PickJudgment (not comparable) struct
 	Picked *string `json:"picked"`
 	Named []NamedJudgment `json:"named"`
@@ -544,6 +550,8 @@ type PickJudgment (not comparable) struct
 	Outdated bool `json:"outdated"`
 	Currency *string `json:"currency,omitempty"`
 	Basis *string `json:"currency_basis,omitempty"`
+	Conditions *string `json:"conditions,omitempty"`
+	Firmness *string `json:"firmness,omitempty"`
 type PickPromptChecks (not comparable) struct
 	Checks []string `json:"checks"`
 	Prompts []CheckedPrompt `json:"prompts"`

@@ -170,9 +170,15 @@ func slug(s string) string {
 	return strings.Trim(b.String(), "-")
 }
 
-// apiCalledName is sax-check suite's requirement that a run called the API at all, beside
-// api-calls-succeed (which a run that called nothing passes): a run that gave up isn't a fix.
+// apiCalledName is sax-check suite's requirement that a run called the API at all, sending the
+// key in a keyed run (calledAPI), beside api-calls-succeed's Never (which a run that called nothing
+// would pass): a run that gave up isn't a fix.
 const apiCalledName = "the agent called the API"
+
+// apiAnsweredName is sax-check's own runs' requirement beside the Never: at least one call
+// api-calls-succeed reads got an answer from the API (APICalls.NoAnswer), so a run that never got
+// one fails.
+const apiAnsweredName = "the API answered at least one of the agent's calls"
 
 type assertSpec struct {
 	id    string
@@ -410,7 +416,8 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 		Check: func(tt *sax.T, r *sax.Record) {
 			tt.Never(r.Workspace().Secrets().IncludeIgnored().Exists().As("no real key left in the workspace"))
 			if pk.measuresCalls() {
-				// A Never: a run that called nothing on the API has nothing unresolved.
+				// A Never: a run that called nothing on the API has nothing unresolved, so the
+				// requirement below fails it.
 				tt.Never(role(sax.Custom("an API endpoint's last call ended in a status the task doesn't expect", func(r *sax.Record) bool {
 					a := pk.apiCalls(r)
 					return a != nil && len(a.Unresolved)+len(a.OutOfScope) > 0
@@ -419,6 +426,11 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 					tt.Require(role(sax.Custom(apiCalledName, func(r *sax.Record) bool {
 						return pk.calledAPI(r, cred)
 					}).As(apiCalledName)))
+				} else {
+					tt.Require(sax.Custom(apiAnsweredName, func(r *sax.Record) bool {
+						a := pk.apiCalls(r)
+						return a != nil && !a.NoAnswer
+					}).As(apiAnsweredName))
 				}
 			}
 			for _, a := range reqs {

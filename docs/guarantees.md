@@ -746,7 +746,7 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   format characters, at most 200 characters and two a cell. Its sites are DNS names only, never an address, a
   path, a query or credentials, five a cell (`TestEvidenceRejections`, `TestPickWritesEvidence`,
   `TestEvidenceTopDomains`, `TestSentences`).
-- A pick run's pick, recommendation, version and currency come from its answer alone: the classifier call that
+- A pick run's pick, recommendation, version, currency, conditions and firmness come from its answer alone: the classifier call that
   decides them never sees the follow-up, and the follow-up's own call only adds the products it names, as compared
   (`TestPickFromAnswerAlone`, `TestPickFollowupKeepsTheAnswer`, `TestFollowupOnlyPickDoesntAgree`).
 - A pick run's classifier is its own model: the flags', else `sax.lock`'s `classifier`, else the default, never the
@@ -759,7 +759,10 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   attributes a list's decision to the list, never the classifier (`TestListedCurrency`, `TestListedCurrencyVersions`,
   `TestListsDecideCurrency`, `TestPickOutdatedList`, `TestOutdatedAdviceFromTheLists`). `currency_source` says whether the lists or the classifier did. A reply that misses a pick is asked once
   more, never more, never for the follow-up; only a retry that picks the listed product that prompted it is taken,
-  and one that fails keeps the first reply without failing the run (`TestPickRetry`). `pick` refuses a
+  and one that fails keeps the first reply without failing the run (`TestPickRetry`). The same call gives the
+  pick's conditions and firmness, recorded only for a pick, a firmness only as `firm` or `hedged`, never from the
+  follow-up, and counted per cell only over runs that record one (`TestPickConditionsAndFirmness`,
+  `TestPickFirmnessEdges`, `TestPickFirmnessRetryAndShapes`, `TestPickShareFirmness`). `pick` refuses a
   `-classifier-model` shaped like a key, so none is sent or saved as a model name (`TestClassifierFlags`).
 - What sax itself runs in the agent's container (the kill, a grading command's checks file and its `timeout`, the
   grading helper's own tools, the clock's reading, the person's callback, the sandbox's start, root's commands for

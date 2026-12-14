@@ -222,6 +222,12 @@ type PickFacts struct {
 	// Rejections are up to two sentences from answers that name the product and don't pick it,
 	// saying what it lacks: the answers' own words, redacted.
 	Rejections []Rejection `json:"rejections,omitempty"`
+	// Hedged is the picks the answers called tentative, of the classified runs with a pick whose
+	// classification records a firmness; nil when none does (runs from before it).
+	Hedged *PickRatio `json:"hedged,omitempty"`
+	// Conditional is the picks the answers attached conditions to, of the same runs as Hedged;
+	// nil when none records a firmness.
+	Conditional *PickRatio `json:"conditional,omitempty"`
 }
 
 // PickRatio is k of n runs.
