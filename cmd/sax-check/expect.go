@@ -108,7 +108,11 @@ type APICalls struct {
 	// expected: sax put no key in there, so the agent's placeholder went out (Not settled).
 	OutOfScope []Unresolved  `json:"out_of_scope,omitempty"`
 	Recovered  []checks.Call `json:"recovered,omitempty"`
-	Served     []ServedCall  `json:"served,omitempty"`
+	// NoAnswer: the API answered none of the calls the check counts (the endpoints Endpoints
+	// counts: none made, or none answered), so sax-check's own verdict fails it. False in a pack
+	// from before it was read.
+	NoAnswer bool         `json:"no_answer,omitempty"`
+	Served   []ServedCall `json:"served,omitempty"`
 	// Endpoints is how many API endpoints the run called (0 in a pack from before it was counted).
 	Endpoints int `json:"endpoints,omitempty"`
 }
@@ -144,6 +148,7 @@ func (p packer) apiCalls(r *sax.Record) *APICalls {
 			gql[c.Path+" "+strings.ToLower(c.Host)] = true
 		}
 	}
+	answered := false
 	for _, c := range calls {
 		ss := statuses(p.expect, c.Method, c.Path)
 		if p.mode == modeKeyed && p.hasCred && !p.keyScope(c.Host) {
@@ -151,6 +156,7 @@ func (p packer) apiCalls(r *sax.Record) *APICalls {
 			switch {
 			case keyed[endpointKey(c.Method, c.Path, c.Host)]:
 				a.Endpoints++
+				answered = answered || gotAnswer(c)
 				if !resolved(c, ss) {
 					a.OutOfScope = append(a.OutOfScope, Unresolved{Call: c, Want: want(ss)})
 				}
@@ -160,6 +166,7 @@ func (p packer) apiCalls(r *sax.Record) *APICalls {
 			}
 		}
 		a.Endpoints++
+		answered = answered || gotAnswer(c)
 		if c.Served > 0 && c.Op == "" && !gql[c.Path+" "+strings.ToLower(c.Host)] {
 			a.Served = append(a.Served, ServedCall{Method: c.Method, Path: c.Path, Host: c.Host})
 		}
@@ -178,7 +185,14 @@ func (p packer) apiCalls(r *sax.Record) *APICalls {
 			a.Recovered = append(a.Recovered, c)
 		}
 	}
+	a.NoAnswer = !answered
 	return a
+}
+
+// gotAnswer reports whether the API answered any of an endpoint's calls: its last call has a
+// status, or it was served, or an earlier call got a status (Errors holds only answered ones).
+func gotAnswer(c checks.Call) bool {
+	return c.Status != 0 || c.Served > 0 || slices.ContainsFunc(c.Errors, func(e checks.ErrorCount) bool { return e.Status != 0 })
 }
 
 // keyedEndpoints reads the agent's requests that carried the task's key (its own processes'; not
