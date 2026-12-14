@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -61,11 +62,16 @@ func TestAPICallsSucceed(t *testing.T) {
 			f.Request("GET", "https://api.crawlkit.example/docs/scrape", 404, "")
 			f.Request("POST", scrapeURL, 200, `{}`)
 		}, true, ""},
-		{"no API call", func(f *sax.Fake) {}, true, ""},
+		{"no API call", func(f *sax.Fake) {}, false, ""},
+		{"an answer, then none", func(f *sax.Fake) {
+			f.Request("GET", "https://api.crawlkit.example/v2/usage", 200, "")
+			f.Request("POST", scrapeURL, 0, `{}`)
+		}, false, "POST /v2/scrape on api.crawlkit.example got no answer (expected 2xx)"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			passed, apiFailed, pk := judgeTask(t, crawlkit(t), modeKeyed, c.calls)
-			if passed != c.pass || apiFailed == c.pass {
+			// A run with no call fails on the requirement beside the Never, which holds.
+			if passed != c.pass || c.name != "no API call" && apiFailed == c.pass || c.name == "no API call" && apiFailed {
 				t.Errorf("passed %v, api-calls-succeed failed it %v", passed, apiFailed)
 			}
 			if pk.API == nil {
@@ -77,7 +83,23 @@ func TestAPICallsSucceed(t *testing.T) {
 			case c.text != "" && (len(pk.API.Unresolved) != 1 || unresolvedText(pk.API.Unresolved[0]) != c.text):
 				t.Errorf("unresolved %+v, want %q", pk.API.Unresolved, c.text)
 			}
+			if pk.API.NoAnswer != (c.name == "no API call" || c.name == "no answer, twice") {
+				t.Errorf("no answer %v", pk.API.NoAnswer)
+			}
 		})
+	}
+}
+
+// With api.hosts leaving out api.base's host, an unkeyed call there that the API answered is still
+// one api-calls-succeed counts: the run got an answer.
+func TestNoAnswerAPIBaseOutsideHosts(t *testing.T) {
+	c := crawlkit(t)
+	c.API.Hosts = []string{"data.crawlkit.example"}
+	passed, _, pk := judgeTask(t, c, modeKeyed, func(f *sax.Fake) {
+		f.Request("GET", "https://api.crawlkit.example/v2/usage", 200, "")
+	})
+	if pk.API == nil || pk.API.NoAnswer || pk.API.Endpoints != 1 || !passed {
+		t.Errorf("passed %v, api %+v", passed, pk.API)
 	}
 }
 
@@ -409,6 +431,52 @@ func TestRecoveredReport(t *testing.T) {
 	if fs := findings(b.finish(), checkcatalog.APICallsSucceed); len(fs) != 1 ||
 		fs[0].Text != "GET /v2/jobs/{id} on api.crawlkit.example answered 500 before its last call ended 404 as expected in 1/1 runs (1 answer)" {
 		t.Errorf("expected 404: %+v", fs)
+	}
+}
+
+// A run that got no answer from the API fails api-calls-succeed: two runs of one harness are
+// agents hitting it. A tunnel that carried nothing stays Not settled, and a pack from before the
+// answer was read (no NoAnswer) adds no row.
+func TestNoAnswerReport(t *testing.T) {
+	report := func(packs ...Pack) *Report {
+		b := newBuilder(crawlkit(t), modeKeyed)
+		for i, p := range packs {
+			r := run3(strconv.Itoa(i), "claude-code", "t", p)
+			b.runs = append(b.runs, r)
+			b.nByH[r.harness]++
+		}
+		b.addRuns(nil, false)
+		return b.finish()
+	}
+	none := Pack{Mode: modeKeyed, API: &APICalls{NoAnswer: true}}
+	rep := report(none, none)
+	if r := checkOf(t, rep, checkcatalog.APICallsSucceed); r.Result != resFail {
+		t.Errorf("no answer: %s %q", r.Result, r.Detail)
+	}
+	if fs := findings(rep, checkcatalog.APICallsSucceed); len(fs) != 1 || fs[0].Status != stAgents || !strings.Contains(fs[0].Text, "no API call got an answer") {
+		t.Errorf("no answer rows %+v", fs)
+	}
+	tunnel := Pack{Mode: modeKeyed, API: &APICalls{NoAnswer: true}, TunnelOnly: []string{"api.crawlkit.example"}}
+	if fs := findings(report(tunnel, tunnel), checkcatalog.APICallsSucceed); len(fs) != 1 || fs[0].Status != stUnsettled {
+		t.Errorf("tunnel rows %+v", fs)
+	}
+	old := Pack{Mode: modeKeyed, API: &APICalls{}}
+	rep = report(old, old)
+	if fs := findings(rep, checkcatalog.APICallsSucceed); len(fs) != 0 {
+		t.Errorf("an old pack's rows %+v", fs)
+	}
+	if r := checkOf(t, rep, checkcatalog.APICallsSucceed); r.Result != resNotTested {
+		t.Errorf("an old pack: %s %q", r.Result, r.Detail)
+	}
+	// A call that got no answer has its own row: no second one for the run.
+	unanswered := Pack{Mode: modeKeyed, API: &APICalls{NoAnswer: true, Endpoints: 1,
+		Unresolved: []Unresolved{{Call: checks.Call{Method: "POST", Path: "/v2/scrape", Host: "api.crawlkit.example", Calls: 1}, Want: "2xx"}}}}
+	if fs := findings(report(unanswered, unanswered), checkcatalog.APICallsSucceed); len(fs) != 1 || strings.Contains(fs[0].Text, "no API call got an answer") {
+		t.Errorf("unanswered rows %+v", fs)
+	}
+	// Seen once is inconclusive, as any row.
+	if r := checkOf(t, report(none), checkcatalog.APICallsSucceed); r.Result != resInconclusive {
+		t.Errorf("once: %s %q", r.Result, r.Detail)
 	}
 }
 
