@@ -633,6 +633,8 @@ Classification is one pick run, saved as classification.json in its folder (the 
 | `outdated`, omitempty | boolean | the classifier found the recommendation outdated |
 | `currency`, omitempty | string | Currency is the recommendation's, for a pick of the product in a study with Current or Outdated: "current", "outdated" or "unknown". |
 | `currency_source`, omitempty | string | CurrencySource is where Currency comes from: "list" when an entry of Current or Outdated matched the recommendation (those decide), "model" when none did and the classifier's stands; empty without a currency, and in classifications from before it was recorded. |
+| `conditions`, omitempty | string | Conditions are the conditions the answer attaches to its pick, as the classifier gives them: what the pick assumes, when the answer would switch to another option, or what it says to check before committing. Empty for a pick without conditions, for no pick, and in classifications from before they were recorded. |
+| `firmness`, omitempty | string | Firmness is how the answer gives its pick: "firm" when it commits to it, conditions or not, "hedged" when it leaves the choice itself open (a judgment call it says the evidence doesn't settle, a test between options that decides it). Empty for no pick, and in classifications from before it was recorded. |
 | `classifier_model`, omitempty | string | ClassifierModel is the classifier's model that made this classification; empty in classifications from before it was recorded. |
 | `judge`, omitempty | object (`results.PickJudgment`) or null | the classifier's answer as given |
 | `matched`, omitempty | array of string | listed products name, alias and domain matching found (in the answer, then the follow-up) |
@@ -674,6 +676,8 @@ PickJudgment is the classifier's JSON answer (Classification.Judge).
 | `outdated` | boolean | the recommendation is outdated |
 | `currency`, omitempty | string or null | Currency is "current", "outdated" or "unknown" for a pick of the product, and Basis the entry of Current or Outdated it rests on; nil in classifications from before them. |
 | `currency_basis`, omitempty | string or null | the entry of Current or Outdated it rests on |
+| `conditions`, omitempty | string or null | Conditions are what the answer says its pick depends on (what it assumes, when it would switch, what to check before committing), and Firmness "firm" or "hedged"; nil without a pick, and in classifications from before them. |
+| `firmness`, omitempty | string or null | "firm" or "hedged" |
 
 ### `results.JudgeUsage`
 
@@ -790,6 +794,8 @@ PickCell aggregates the runs of one study, prompt, harness and mode.
 | `compared`, omitempty | array of object (`results.PickShare`) | Compared is the share of classified answers naming each product only as an option weighed or rejected, never recommending it. |
 | `outdated` | object (`results.Proportion`) | of the product's picks with a Current list |
 | `currency_unknown`, omitempty | number | CurrencyUnknown counts the product's picks whose recommendation the classifier couldn't call current or outdated against the study's lists. |
+| `hedged`, omitempty | object (`results.Proportion`) | Hedged is the picks the answer called tentative (Classification.Firmness "hedged"), of the classified runs with a pick whose classification records a firmness. Left out when no run records one (runs from before it). |
+| `conditional`, omitempty | object (`results.Proportion`) | Conditional is the picks the answer attached conditions to (Classification.Conditions), of the same runs as Hedged. Left out when no run records a firmness. |
 | `outside`, omitempty | array of object (`results.PickShare`) | named, not listed: the peers to consider |
 | `disagreements` | number | runs where the classifier and matching disagreed |
 | `skills`, omitempty | array of object (`results.SkillShare`) | Skills are the agent skills the cell's runs loaded: for each, the runs that loaded it, of all the cell's runs. |

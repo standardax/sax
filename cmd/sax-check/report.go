@@ -1205,7 +1205,7 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 			}
 			text += "; " + part.label + " " + strings.Join(list, ", ")
 		}
-		text += evidence
+		text += evidence + pickFirmness(facts, a.runs)
 		b.add(Finding{Stage: "Choose", Check: checkcatalog.PickShare, Status: stFact, Source: checkcatalog.SourcePick, Text: text,
 			Pick: facts})
 	}
@@ -1213,6 +1213,31 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 	pb.promote(&lost, false, "")
 	pb.promote(&outdated, false, "")
 	pb.facts(&outdatedJudged)
+}
+
+// pickFirmness fills a pick-share row's hedged picks and picks with conditions, of its runs' picks
+// with a firmness, and returns what the row's text adds: "" when no run records one (runs from
+// before it).
+func pickFirmness(f *PickFacts, runs []measure.EvidenceRun) string {
+	var n, hedged, conditional int
+	for _, r := range runs {
+		c := r.Classification
+		if c == nil || c.Picked == "" || c.Firmness == "" {
+			continue
+		}
+		n++
+		if c.Firmness == "hedged" {
+			hedged++
+		}
+		if c.Conditions != "" {
+			conditional++
+		}
+	}
+	if n == 0 {
+		return ""
+	}
+	f.Hedged, f.Conditional = &PickRatio{K: hedged, N: n}, &PickRatio{K: conditional, N: n}
+	return fmt.Sprintf("; picks hedged %d/%d, with conditions %d/%d", hedged, n, conditional, n)
 }
 
 // onModel is " on <model>" for a pick.runners pair's cell (its model names it), "" for a harness's.

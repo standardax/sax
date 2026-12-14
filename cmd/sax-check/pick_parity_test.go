@@ -432,3 +432,33 @@ func TestPickRejectionQuoteRedactsRegisteredFormats(t *testing.T) {
 func earlierPickRun(harness, mode, model string, usd float64) results.Run {
 	return results.Run{Classification: &results.Classification{Harness: harness, Mode: mode, Model: model, AgentUSD: usd}}
 }
+
+// The pick-share row counts, of the picks with a firmness, the hedged ones and those with
+// conditions; a run from before firmness counts in neither, and a row of only such runs has none.
+func TestPickShareFirmness(t *testing.T) {
+	c := crawlkit(t)
+	c.Pick = &Pick{Prompts: []PromptID{{ID: "p", Text: "Which scraping API?"}}}
+	var rs []results.Run
+	for i, f := range []struct{ firmness, conditions string }{{"firm", ""}, {"firm", "assuming a hosted service is fine"}, {"hedged", "test both first"}, {"", ""}} {
+		rs = append(rs, results.Run{Dir: filepath.Join("pick", strconv.Itoa(i)), Classification: &results.Classification{Prompt: "p", Harness: "codex",
+			Mode: "plain", Classified: true, Picked: "Fetchly", PickedKind: "peer", Firmness: f.firmness, Conditions: f.conditions,
+			Named: []results.NamedProduct{{Name: "Fetchly", Kind: "peer", Role: "recommended"}}}})
+	}
+	b := newBuilder(c, modeKeyless)
+	b.addPickRuns("pick", rs)
+	rows := findings(b.finish(), "pick-share")
+	if len(rows) != 1 {
+		t.Fatalf("rows %+v", rows)
+	}
+	p := rows[0].Pick
+	if p.Hedged == nil || *p.Hedged != (PickRatio{K: 1, N: 3}) || p.Conditional == nil || *p.Conditional != (PickRatio{K: 2, N: 3}) ||
+		!strings.Contains(rows[0].Text, "; picks hedged 1/3, with conditions 2/3") {
+		t.Errorf("row %q, hedged %+v, conditional %+v", rows[0].Text, p.Hedged, p.Conditional)
+	}
+	b = newBuilder(c, modeKeyless)
+	b.addPickRuns("pick", rs[3:])
+	rows = findings(b.finish(), "pick-share")
+	if p := rows[0].Pick; p.Hedged != nil || p.Conditional != nil || strings.Contains(rows[0].Text, "hedged") {
+		t.Errorf("runs from before firmness: %q", rows[0].Text)
+	}
+}

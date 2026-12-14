@@ -159,6 +159,16 @@ func (a *cellAcc) add(r pickRun, outside OutsideGroups) (product string) {
 			pc.CurrencyUnknown++
 		}
 	}
+	// Firmness is recorded only for a pick: a run from before it counts in neither.
+	if r.Picked != "" && r.Firmness != "" {
+		pc.Hedged.N++
+		if r.Firmness == hedgedPick {
+			pc.Hedged.K++
+		}
+		if r.Conditions != "" {
+			pc.Conditional.K++
+		}
+	}
 	if kind == "product" {
 		product = name
 	}
@@ -214,6 +224,10 @@ func (a *cellAcc) finish() pickCell {
 	}
 	pc.NoAPIPicks = rateOf(pc.NoAPIPicks.K, pc.Classified)
 	pc.Outdated = rateOf(pc.Outdated.K, pc.Outdated.N)
+	if pc.Hedged.N > 0 {
+		pc.Conditional = rateOf(pc.Conditional.K, pc.Hedged.N)
+		pc.Hedged = rateOf(pc.Hedged.K, pc.Hedged.N)
+	}
 	// An outside share lists the names it pools when they aren't just its own.
 	withVariants := func(ss []pickShare, vs map[string][]string) []pickShare {
 		for i := range ss {

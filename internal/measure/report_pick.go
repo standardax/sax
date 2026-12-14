@@ -697,7 +697,8 @@ func pickEvidenceRows(t *pickTable, cells map[int]pickCell, list []pickCell) {
 }
 
 // pickCheckRows adds a prompt's advisory checks: the product's outdated picks, those whose
-// currency the classifier couldn't tell, the classifier's disagreements with matching, picks
+// currency the classifier couldn't tell, the picks the answers hedged and those they attached
+// conditions to (of the picks with a firmness recorded), the classifier's disagreements with matching, picks
 // without a public API and the skills the runs loaded. Each shows only when it has something.
 func pickCheckRows(t *pickTable, cells map[int]pickCell, list []pickCell) {
 	g := t.g
@@ -717,6 +718,10 @@ func pickCheckRows(t *pickTable, cells map[int]pickCell, list []pickCell) {
 				}
 				return kn(g, c.CurrencyUnknown, c.Outdated.N)
 			}},
+		{"hedged picks", some(func(c pickCell) bool { return c.Hedged.K > 0 }),
+			func(c pickCell) string { return kn(g, c.Hedged.K, c.Hedged.N) }},
+		{"picks with conditions", some(func(c pickCell) bool { return c.Conditional.K > 0 }),
+			func(c pickCell) string { return kn(g, c.Conditional.K, c.Conditional.N) }},
 		{"classifier/matcher disagreed", some(func(c pickCell) bool { return c.Disagreements > 0 }),
 			func(c pickCell) string { return kn(g, c.Disagreements, c.Classified) }},
 		{"picks without a public API", some(func(c pickCell) bool { return c.NoAPIPicks.K > 0 }),

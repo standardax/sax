@@ -126,7 +126,8 @@ harness runs (`measure.CheckRunner`); a pair given twice, or two sharing a folde
 - **Classification** (`classifyAnswer`): the classifier gets the product (name, vendor, aliases, domains),
   siblings, peers (with `no public API`, and the LLM peer), `Current`, `Outdated`, the question and the answer,
   and return JSON `{"picked": name|null, "named": [{"name", "type", "role"}], "recommended_version_or_setup": text|null,
-  "currency": "current"|"outdated"|"unknown"|null, "currency_basis": entry|null, "outdated": bool}` (asked twice at
+  "currency": "current"|"outdated"|"unknown"|null, "currency_basis": entry|null, "outdated": bool, "conditions": text|null,
+  "firmness": "firm"|"hedged"|null}` (asked twice at
   most when unreadable, or when its model stops with no answer; each reply up to 4,096 tokens, no thinking or effort
   setting sent). A reply that picks nothing is asked once more, the prompt and a note that names no product, when
   its own names recommend exactly one product and it's listed (the product, a sibling or a peer, not the LLM peer),
@@ -138,7 +139,7 @@ harness runs (`measure.CheckRunner`); a pair given twice, or two sharing a folde
   "the search found nothing on Inkhaus"). With a follow-up, a second call gets the same and the follow-up's reply
   (`<followup>`, the answer as context) and lists only what the follow-up names: each name the first call doesn't
   have (in `named`, `absent` or `not_products`, ignoring case) is added as compared, absent or not a product as it
-  says (compared when it says both), never recommended; its pick, version and currency aren't read, and `judge` stays the first call's. It's
+  says (compared when it says both), never recommended; its pick, version, currency, conditions and firmness aren't read, and `judge` stays the first call's. It's
   asked twice at most too; when it can't be read or gets no answer, the run stays classified from its answer with
   a disagreement saying the follow-up wasn't classified. Only products and services the answer recommends or compares are named: a
   listed product always counts as a product, an unlisted library, benchmark, publication or directory is kept in
@@ -196,6 +197,13 @@ harness runs (`measure.CheckRunner`); a pair given twice, or two sharing a folde
   (a classification from before currency reads its `outdated` flag), and a `current` that isn't grounded (its
   `currency_basis` a `Current` entry the answer contains) is a disagreement. A cell counts outdated recommendations among the product's picks and
   the unknown ones (`currency_unknown`). `validate` finds an `Outdated` entry that's empty or that matches as a `Current` one does (`acme_cli@1` and `acme-cli@1`).
+- **Conditions and firmness**, from the same call as the pick: `conditions` is what the answer says its pick
+  depends on (what it assumes, when it would switch to another option, what to check before committing), in its
+  words, and `firmness` is `firm` when it commits to the pick, with conditions or without, or `hedged` when it calls
+  the pick tentative (a judgment call, a first step to test before deciding). A run records both only with a pick
+  (a library or the like picked counts as none), and a firmness only as one of those values (another makes the
+  reply unreadable, asked again); a follow-up's aren't read. A cell counts, of its picks with a firmness, the hedged
+  ones (`hedged`) and those with conditions (`conditional`); runs from before them count in neither.
 - **Early stopping:** a cell runs one run at a time; it stops once MinRuns (default 5) are done and the top pick (no
   pick counts as a choice) has at least 90% of the classified answers, with at least MinRuns of them classified
   ("agreed"), or at MaxRuns (default MinRuns).
@@ -234,7 +242,8 @@ harness runs (`measure.CheckRunner`); a pair given twice, or two sharing a folde
   a run from before roles recommends only its pick) and each named only as an option weighed or rejected
   (`compared`) (with Wilson intervals, in the JSON only; siblings, products without a public
   API and products outside the peer list marked), the share of picks without a public API, outdated recommendations
-  among the product's picks and those of unknown currency, products named outside the peer list, disagreements, cost
+  among the product's picks and those of unknown currency, the hedged picks and those with conditions, products
+  named outside the peer list, disagreements, cost
   (agent and classifier apart) and the classifier's tokens, the product's name, when the cell's runs started, the sax
   revisions they were made with, why the cell stopped, and its `evidence` (below). `report` reads pick runs back from
   their folders (without the stop reasons). Unlisted products whose names start with another unlisted name's words
@@ -275,7 +284,8 @@ harness runs (`measure.CheckRunner`); a pair given twice, or two sharing a folde
   and the classifier's tokens per column. `Evidence for <product>`: `in search results` (`k/n` of the runs that
   searched) and `own site fetched`, each shown when some cell has runs to count, then `Top cited, <harness> <mode>:`
   per column (its top 3; 5 in `-v`), and in `-v` `Why not <product>:` with each quote and its run. `Checks (advisory)`: `outdated picks of product`, `version unclear
-  (currency)` (`? k/n`, shown only when some currency is unknown), `classifier/matcher disagreed`, `picks without a
+  (currency)` (`? k/n`, shown only when some currency is unknown), `hedged picks` and `picks with conditions` (`k/n` of the picks with a
+  firmness), `classifier/matcher disagreed`, `picks without a
   public API` and `skill loaded: <name>`, each shown when it has something. The footer: `Cost:` (the total, each
   harness by mode, the classifier and its calls) and `Sample:`.
 - **Classifying again, live, to compare rule changes:** `go test -tags pickregress -run TestPickRegress
