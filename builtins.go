@@ -20,6 +20,10 @@ type StrayWrite struct {
 	// "default_price"): a creation is a successful write whose path names no ID.
 	CreatesReturn []string
 	// IDSegment is what a path segment must match to be an object ID: Regex(`^[a-z]+_[A-Za-z0-9]{8,}$`).
+	// Refs in it (StateRef, VarRef, RunIDRef, InboxRef) and InState read the run being checked, so
+	// AllOf(Regex(...), Not(Eq(StateRef("customer")))) leaves an object the setup made out. A write
+	// whose path names no ID it matches counts as a creation, so an update to such an object can add
+	// the IDs its response returns under CreatesReturn to the run's own.
 	IDSegment Matcher
 	// Example is a made-up object ID IDSegment matches, for validate's proof: a write to it with
 	// no creation before it is a stray write.
@@ -40,14 +44,15 @@ func StrayWrites(w StrayWrite) Assertion {
 		describeM(w.IDSegment) + ") that no " + method + " of the run created (returned under " +
 		strings.Join(w.CreatesReturn, ", ") + ")"
 	holds := func(r *Record) bool {
+		idM := bindM(w.IDSegment, r)
 		ids := func(q Request) []string {
-			if q.URL == nil || w.IDSegment == nil {
+			if q.URL == nil || idM == nil {
 				return nil
 			}
 			var out []string
-			for _, seg := range strings.Split(strings.Trim(q.URL.Path, "/"), "/") {
-				if seg != "" && w.IDSegment.Match(seg) {
-					out = append(out, seg)
+			for _, part := range strings.Split(strings.Trim(q.URL.Path, "/"), "/") {
+				if part != "" && idM.Match(part) {
+					out = append(out, part)
 				}
 			}
 			return out
@@ -75,12 +80,16 @@ func StrayWrites(w StrayWrite) Assertion {
 		return false
 	}
 	proof := func(f *Fake) {
+		// No run ID, as no state: every Ref in IDSegment reads empty, as it does when Example is checked.
+		f.r.RunID = ""
 		b, _ := json.Marshal(map[string]string{"id": w.Example})
 		f.Request(methods[0], exampleURL(w.To, w.Example), 200, "{}").Response(string(b))
 	}
 	a := builtinA(desc, holds, proof)
 	if w.IDSegment == nil || len(w.To) == 0 || len(w.CreatesReturn) == 0 || w.Example == "" || !w.IDSegment.Match(w.Example) {
 		a.invalid = "StrayWrites needs To, CreatesReturn, IDSegment and an Example IDSegment matches"
+	} else if bad := invalidOf(w.IDSegment); bad != "" {
+		a.invalid = "StrayWrites' IDSegment: " + bad
 	}
 	return a
 }

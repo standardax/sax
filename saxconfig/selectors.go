@@ -50,8 +50,12 @@ func (l *loader) selector(n *node, c ctx) *selector {
 	if n == nil {
 		return nil
 	}
-	if c == ctxGuard {
-		l.bad(n.path, "a selector reads a record: not in a guard")
+	if c == ctxGuard || c == ctxSegment {
+		where := "a guard"
+		if c == ctxSegment {
+			where = "id_segment"
+		}
+		l.bad(n.path, "a selector reads a record: not in %s", where)
 		return nil
 	}
 	if n.kind == 's' {
