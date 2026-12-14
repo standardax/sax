@@ -25,4 +25,6 @@ type (
 	HarnessInfo    = runfiles.HarnessInfo
 	Unregistered   = runfiles.UnregisteredSecret
 	RunOutcome     = runfiles.RunOutcome
+	OutcomeJudge   = runfiles.OutcomeJudge
+	Calibration    = runfiles.JudgeCalibration
 )

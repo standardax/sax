@@ -30,6 +30,9 @@ type Report struct {
 	// the task's outcome check, or HTTP statuses where it has none. Nil in reports from before it
 	// and in keyless ones.
 	Outcomes []RunOutcome `json:"outcomes,omitempty"`
+	// Calibration is each task's judged outcome check against the person's labels in the run
+	// folder's labels.json (JudgeCalibration). Nil with no judged outcome check that decided a run.
+	Calibration []JudgeCalibration `json:"calibration,omitempty"`
 	// PickRuns counts the pick study's runs (agent runs and memory calls), PickIncomplete those
 	// with no answer to classify: apart from Runs, which are task runs.
 	PickRuns       int `json:"pick_runs,omitempty"`
@@ -267,8 +270,9 @@ type RunCount struct {
 // deciding checks applied to the run) or "not_configured" (the task has none, or another check
 // was chosen to decide). DecidedBy is what the deciding check read: "program_output" (what the
 // delivered program printed or wrote), "response", "reply" or "other" for an outcome check (the
-// strongest its applied checks read), "status" when HTTP statuses decided; "" when the outcome
-// wasn't tested. OutcomeChecked is true only when the outcome decided on the program's output.
+// strongest its applied checks read; "judge" for a judge of the deliverable's last run), "status"
+// when HTTP statuses decided; "" when the outcome wasn't tested. OutcomeChecked is true only when
+// the outcome decided on the program's output, or on a calibrated judge.
 // Reason names the outcome's failing check, or why it wasn't tested.
 type RunOutcome struct {
 	Dir            string `json:"dir"`
@@ -280,6 +284,38 @@ type RunOutcome struct {
 	DecidedBy      string `json:"decided_by,omitempty"`
 	OutcomeChecked bool   `json:"outcome_checked"`
 	Reason         string `json:"reason,omitempty"`
+	// Judge is the judged outcome check's answer on the deliverable's last run, when one decided.
+	Judge *OutcomeJudge `json:"judge,omitempty"`
+	// Label is the person's label for the run (labels.json: "pass" or "fail"), "" for none.
+	Label string `json:"label,omitempty"`
+	// Calibrated: its judge agreed with every person's label of its task's runs, at least one
+	// pass and one fail (JudgeCalibration).
+	Calibrated bool `json:"calibrated,omitempty"`
+}
+
+// OutcomeJudge is a judged outcome check's answer in one run: its criteria, the judge's model and
+// whether it passed (false when the deliverable never ran: Graded false).
+type OutcomeJudge struct {
+	Criteria string `json:"criteria"`
+	Model    string `json:"model,omitempty"`
+	Pass     bool   `json:"pass"`
+	Graded   bool   `json:"graded"`
+}
+
+// JudgeCalibration is a task's judged outcome check (its criteria and model) against the person's
+// labels of its runs: Labeled runs the judge graded, Agreed those where it answered as the label,
+// PassLabels and FailLabels how many of each, Disagreements the runs (their dirs) it got wrong.
+// Calibrated when it agreed on every one, with at least one pass and one fail label.
+type JudgeCalibration struct {
+	Task          string   `json:"task"`
+	Criteria      string   `json:"criteria"`
+	Model         string   `json:"model,omitempty"`
+	Labeled       int      `json:"labeled"`
+	Agreed        int      `json:"agreed"`
+	PassLabels    int      `json:"pass_labels"`
+	FailLabels    int      `json:"fail_labels"`
+	Disagreements []string `json:"disagreements,omitempty"`
+	Calibrated    bool     `json:"calibrated"`
 }
 
 // PeerSummary is a peer's static probe, as facts.

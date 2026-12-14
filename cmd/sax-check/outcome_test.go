@@ -2,7 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -10,6 +14,7 @@ import (
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/saxhook"
+	"github.com/standardax/sax/internal/verdict"
 	"github.com/standardax/sax/saxtest"
 )
 
@@ -196,5 +201,95 @@ func TestOutcomeReport(t *testing.T) {
 	}
 	if len(prep.Outcomes) != 1 || prep.Outcomes[0].DecidedBy != decidedByStatus || prep.Outcomes[0].OutcomeChecked {
 		t.Errorf("status outcomes %+v", prep.Outcomes)
+	}
+}
+
+// A judged outcome is calibrated by the person's labels in the run folder's labels.json: agreeing
+// on every labeled run it graded, at least one pass and one fail, marks the runs it decided
+// outcome-checked. One disagreement leaves it uncalibrated, named; a run it never graded (the
+// deliverable never ran) calibrates nothing.
+func TestJudgedOutcomeCalibration(t *testing.T) {
+	c := withOutcome(t)
+	build := func(labels string, judged ...bool) *Report {
+		dir := t.TempDir()
+		if labels != "" {
+			if err := os.WriteFile(filepath.Join(dir, "labels.json"), []byte(labels), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		b := newBuilder(c, modeKeyed)
+		b.rep.RunDir = dir
+		for i, pass := range judged {
+			d := "keyed/r" + strconv.Itoa(i)
+			r := run3(d, "codex", "scrape-billing", Pack{Mode: modeKeyed, OutcomeDecides: true, First: scraped, API: &APICalls{Endpoints: 1}})
+			res := outcomePassed
+			if !pass {
+				res = outcomeFailed
+			}
+			r.outcome = RunOutcome{Dir: d, Task: "scrape-billing", Harness: "codex", Mode: modeKeyed, Verdict: res, Outcome: res,
+				DecidedBy: "judge", Judge: &OutcomeJudge{Criteria: "It prints the title.", Model: "m", Pass: pass, Graded: true}}
+			b.runs = append(b.runs, r)
+			b.nByH["codex"]++
+		}
+		b.addRuns(nil, false)
+		return b.finish()
+	}
+	rep := build(`{"labels": [{"run": "keyed/r0", "outcome": "pass"}, {"run": "keyed/r1", "outcome": "fail"}]}`, true, false, true)
+	if len(rep.Calibration) != 1 || !rep.Calibration[0].Calibrated || rep.Calibration[0].Labeled != 2 {
+		t.Fatalf("calibration %+v", rep.Calibration)
+	}
+	if !rep.Outcomes[2].Calibrated || !rep.Outcomes[2].OutcomeChecked || rep.Outcomes[0].Label != "pass" {
+		t.Errorf("outcomes %+v", rep.Outcomes)
+	}
+	if fs := findings(rep, checkcatalog.TaskOutcome); !slices.ContainsFunc(fs, func(f Finding) bool { return strings.Contains(f.Text, "is calibrated: it agreed with 2 of 2") }) {
+		t.Errorf("rows %+v", fs)
+	}
+	rep = build(`{"labels": [{"run": "keyed/r0", "outcome": "fail"}, {"run": "keyed/r1", "outcome": "fail"}]}`, true, false)
+	if cal := rep.Calibration[0]; cal.Calibrated || cal.Agreed != 1 || len(cal.Disagreements) != 1 || rep.Outcomes[0].OutcomeChecked {
+		t.Errorf("a disagreement: %+v", cal)
+	}
+	rep = build("", true)
+	if cal := rep.Calibration[0]; cal.Calibrated || cal.Labeled != 0 {
+		t.Errorf("no labels: %+v", cal)
+	}
+	if rep = build(`{"labels": [{"run": "keyed/r0", "outcome": "maybe"}]}`, true); !slices.ContainsFunc(rep.Warnings, func(w string) bool { return strings.Contains(w, `"maybe"`) }) {
+		t.Errorf("a bad label: %v", rep.Warnings)
+	}
+}
+
+// A run's judged outcome check is read from its verdict: the deciding judge's criteria, model and
+// answer, graded only when the judge answered.
+func TestOutcomeJudgeFromVerdict(t *testing.T) {
+	v := verdict.Run{Assertions: []verdict.Assertion{
+		{Kind: "require", Description: "It prints DENY.", Group: []string{"outcome"}, Applied: true, Pass: true, Reads: "judge",
+			Source: verdict.SourceJudged, Judge: &verdict.JudgeRun{Model: "claude-opus-5-5"}},
+	}}
+	j := outcomeJudge(v)
+	if j == nil || j.Criteria != "It prints DENY." || j.Model != "claude-opus-5-5" || !j.Pass || !j.Graded {
+		t.Errorf("judge %+v", j)
+	}
+	if res, by, _ := outcomeResult(v); res != outcomePassed || by != "judge" {
+		t.Errorf("result %s %s", res, by)
+	}
+	v.Assertions[0].Judge, v.Assertions[0].Pass = nil, false // the deliverable never ran
+	if j := outcomeJudge(v); j == nil || j.Graded {
+		t.Errorf("never ran: %+v", j)
+	}
+}
+
+// The -outcome-judge-* flags reach sax's own -judge-* flags of keyed and accountless steps (and
+// their judging again), never keyless ones; sax run takes them.
+func TestOutcomeJudgeFlags(t *testing.T) {
+	o := options{n: 1, runDir: "r", judgeProvider: "openai", judgeModel: "gpt-x", judgeKeyEnv: "OPENAI_API_KEY"}
+	got := strings.Join(runStepArgs(o, modeKeyed, "codex"), " ")
+	if !strings.HasSuffix(got, "-judge-provider openai -judge-model gpt-x -judge-key-env OPENAI_API_KEY") {
+		t.Errorf("keyed: %s", got)
+	}
+	if got := strings.Join(runStepArgs(o, modeKeyless, "codex"), " "); strings.Contains(got, "-judge") {
+		t.Errorf("keyless: %s", got)
+	}
+	var errb strings.Builder
+	if _, code, ok := parseOptions([]string{"-config", examplePath, "-outcome-judge-model", "gpt-x"}, io.Discard, &errb); !ok || code != 0 {
+		t.Errorf("-outcome-judge-model: %d %s", code, errb.String())
 	}
 }
