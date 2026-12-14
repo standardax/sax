@@ -303,15 +303,17 @@ Without `drive`, a case starts with its wording and gives the agent the case's c
 }
 ```
 
-- `start.give`: the credentials the agent holds. `start.vars`: values for the wording's `{{.k}}`, as text or
-  `{"state": "k"}` (a value a setup step saved) or `{"run_id": true}`.
+- `start.give`: the credentials the agent holds. `start.vars`: values for the wording's and the follow-ups'
+  `{{.k}}`, as text or `{"state": "k"}` (a value a setup step saved) or `{"run_id": true}`.
 - `then`: follow-ups, each checked once, in order, after the turn before it. `if` is an
   [assertion](#checks) on the run so far; `{"asked": "last"}` holds when the last reply ended by asking the
   person something. `hint` (counts as help) or `say` sends a turn, named by `name` so checks can read it
   (`{"happened": "go-ahead"}`). `{"if": ..., "incomplete": "why"}` ends the run as an environment failure (a
   rate limit you can't control), not the agent's. `ask` sends a turn the agent's events in which don't count
   (`Session.Ask`). Before its turn a follow-up may `"handover": ["acme"]` (give the agent credentials from then on)
-  and `"wait_seconds": 30`.
+  and `"wait_seconds": 30`. A `hint`, `say` or `ask` text is a template like the wording: `{{.k}}` (a start var),
+  `{{runid}}`, `{{env "acme"}}`, `{{inbox "name"}}`, `{{service "name"}}`. A template that can't render, or a
+  `{{.k}}` that names no start var, is refused when the config loads. An `incomplete` text is used as written.
 
 A common follow-up answers an agent that stops to ask before doing anything, but not one that only sounds like a
 question after the work is done: `{"both": [{"asked": "last"}, {"not": {"exists": {"edits": {}}}}]}`.

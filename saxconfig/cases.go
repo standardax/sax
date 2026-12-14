@@ -97,7 +97,7 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 	}
 	var ups []srcscan.FollowUp
 	if d := n.get("drive"); d != nil {
-		c.Drive, ups = l.readDrive(d, c.World.Credentials)
+		c.Drive, ups = l.readDrive(d, c.World)
 		l.noteDriveVars(c.ID, d)
 	} else {
 		creds := c.World.Credentials
@@ -268,7 +268,8 @@ func (l *loader) charges(n *node) []sax.Charge {
 
 // ---- drive ----
 
-func (l *loader) readDrive(n *node, worldCreds []sax.Credential) (func(*sax.Driver), []srcscan.FollowUp) {
+func (l *loader) readDrive(n *node, world sax.World) (func(*sax.Driver), []srcscan.FollowUp) {
+	worldCreds := world.Credentials
 	if n.kind == 'o' && n.get("hook") != nil {
 		if len(n.keys) != 1 {
 			l.bad(n.path, "a drive is a hook or start and then, not both")
@@ -285,6 +286,7 @@ func (l *loader) readDrive(n *node, worldCreds []sax.Credential) (func(*sax.Driv
 	}
 	give := worldCreds
 	var vars map[string]valB
+	declared := map[string]bool{} // start vars' names, for follow-ups' {{.k}}
 	if st := n.get("start"); st != nil && l.object(st, "drive start") {
 		if g := st.get("give"); g != nil {
 			give = l.credList(g)
@@ -295,6 +297,7 @@ func (l *loader) readDrive(n *node, worldCreds []sax.Credential) (func(*sax.Driv
 			} else {
 				vars = map[string]valB{}
 				for _, k := range v.keys {
+					declared[k] = true
 					if b := l.driveValue(v.obj[k]); b != nil {
 						vars[k] = b
 					}
@@ -334,7 +337,10 @@ func (l *loader) readDrive(n *node, worldCreds []sax.Credential) (func(*sax.Driv
 							l.bad(tn.path, "a follow-up does one of hint, say, ask and incomplete")
 						}
 						th.kind = k
-						th.text, _ = l.str(v)
+						var ok bool
+						if th.text, ok = l.str(v); ok && k != "incomplete" {
+							l.checkFollowUpTemplate(v, th.text, declared, world)
+						}
 					}
 				}
 				if th.kind == "" {
@@ -385,7 +391,7 @@ func (l *loader) readDrive(n *node, worldCreds []sax.Credential) (func(*sax.Driv
 			if !now.Holds(th.cond(env{r: now, last: s.Last(), hasLast: true})) {
 				continue
 			}
-			var to []sax.TurnOption
+			to := []sax.TurnOption{sax.Templated()} // rendered as the wording is
 			if th.name != "" {
 				to = append(to, sax.Named(th.name))
 			}

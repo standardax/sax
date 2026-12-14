@@ -2498,8 +2498,8 @@ func Give(cs ...Credential) StartOption
     Give makes credentials declared in the world available from the first turn.
 
 func Vars(v map[string]any) StartOption
-    Vars are values for the wording's template, also readable with Record.Var
-    and sax-ref var.
+    Vars are values for the wording's template, and for Templated turns'
+    templates, also readable with Record.Var and sax-ref var.
 
 type StaticKey struct{}
     StaticKey: placeholders are swapped for the real values.
@@ -2684,6 +2684,13 @@ type TurnOption func(*turnConfig)
 func Named(name string) TurnOption
     Named names a turn for Check (r.Turn("cancel")) and for its Reference script
     (cancel.sh).
+
+func Templated() TurnOption
+    Templated renders a Say, Hint or Ask text as Start renders the wording:
+    the same functions ({{env "name"}}, {{runid}}, {{inbox "name"}}, {{service
+    "name"}}, {{browser}}) and Start's Vars ({{.order}}). Without it the text
+    is sent as written. A text that can't render makes the run incomplete,
+    and no turn is sent.
 
 type Val struct {
 	// Has unexported fields.
