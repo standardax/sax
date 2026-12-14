@@ -58,6 +58,10 @@ func writeMCP(f harness.Files, entries []harness.MCPServer) ([]sandbox.Mount, er
 func newSession(env harness.SessionEnv) harness.Session {
 	s := New(env.Sandbox, env.Model)
 	s.dir, s.prices = env.WorkDir, env.Prices
+	s.providerRefused = env.ProviderRefused
+	if env.Sandbox != nil {
+		s.killProcs = env.Sandbox.KillProcesses
+	}
 	s.Transcripts(env.Sandbox.CopyOut, sandbox.AgentHome)
 	return s
 }

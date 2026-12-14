@@ -29,6 +29,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/standardax/sax/internal/harness"
@@ -207,6 +208,12 @@ type Session struct {
 	written   map[string]bool // paths the session has written, so a later whole-file write is a modify
 	copyOut   sandbox.Copier  // Transcripts
 	home      string
+	// providerRefused (harness.SessionEnv.ProviderRefused) and killProcs (the sandbox's
+	// KillProcesses) end a turn whose first model call its provider refused (providerCut);
+	// checkEvery is how long the check waits for the proxy's line between its tries.
+	providerRefused func(ctx context.Context, since time.Time) int
+	killProcs       func(ctx context.Context) error
+	checkEvery      time.Duration
 }
 
 // New starts a session; nothing runs until the first Turn. An empty model leaves the choice to
@@ -279,9 +286,18 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 	}
 	p := newParser(&s.nextCmd, s.written)
 	pt := printTimeout(ctx, s.now())
-	raw, cut, res, execErr := common.RunTurn(ctx, s.sb, s.argv(pt), common.WorkDir(s.dir), input(message), p.line)
+	runCtx, cancelRun := context.WithCancel(ctx)
+	defer cancelRun()
+	stopCheck, refusedWith := s.watchProvider(ctx, p, cancelRun)
+	raw, cut, res, execErr := common.RunTurn(runCtx, s.sb, s.argv(pt), common.WorkDir(s.dir), input(message), p.line)
+	stopCheck()
 
 	tr, err := p.finish()
+	// The provider refused the turn's first model call and the check ended agy: no step of the
+	// model's ran, and every model call was refused, so the turn spent nothing (a known $0).
+	if st := refusedWith(); st != 0 && ctx.Err() == nil && !p.gotResult && !p.active.Load() {
+		return s.providerCut(ctx, tr, raw, cut, st)
+	}
 	tr.Raw, tr.Cut = raw, cut
 	switch {
 	case tr.conversationID == "":
@@ -355,4 +371,99 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 		return tr, &common.TurnError{Harness: "agy", Detail: fmt.Sprintf("agy exited %d: %s", res.ExitCode, common.Tail(res.Stderr, 2000))}
 	}
 	return tr, err
+}
+
+// The provider's refusal at a turn's start.
+//
+// agy retries a model call its provider refused (Gemini's 429 RESOURCE_EXHAUSTED) on its own,
+// about 9 times over 2 minutes, before it fails the turn, and its stream shows each try only as an
+// error_message step with no detail. The proxy's record has each refusal as it happens, so at the
+// turn's first error_message step before the model answered anything, the check reads it
+// (ProviderRefused): when the last of agy's model calls was refused 429 or 529, it stops agy in
+// the sandbox and ends the turn as the provider's rate limit, as the runner reads a failed turn
+// (common.ProviderLimited). Any other failure (a 403, a call the model answered) is left to agy.
+
+// checkTries is how many times the check reads the proxy's record for one error_message step:
+// the proxy writes a request's line when its response ends, so the line can lag the step.
+const checkTries = 3
+
+// watchProvider starts the provider check for one turn, when the session has one: it returns a
+// stop, which waits for the check to end (call it once the turn's command returned), and the
+// status the check ended agy on (0 when it didn't).
+func (s *Session) watchProvider(ctx context.Context, p *parser, cancelRun context.CancelFunc) (stop func(), refusedWith func() int) {
+	var status atomic.Int32
+	if s.providerRefused == nil {
+		return func() {}, func() int { return 0 }
+	}
+	every := s.checkEvery
+	if every <= 0 {
+		every = 500 * time.Millisecond
+	}
+	since := s.now()
+	p.errorSteps = make(chan struct{}, 1)
+	checkCtx, cancelCheck := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-checkCtx.Done():
+				return
+			case <-p.errorSteps:
+			}
+			for try := 0; try < checkTries; try++ {
+				if try > 0 {
+					t := time.NewTimer(every)
+					select {
+					case <-checkCtx.Done():
+						t.Stop()
+						return
+					case <-t.C:
+					}
+				}
+				if p.active.Load() {
+					return // the model answered: whatever failed, it isn't the turn's start
+				}
+				if st := s.providerRefused(checkCtx, since); st == 429 || st == 529 {
+					if p.active.Load() {
+						return
+					}
+					status.Store(int32(st))
+					if s.killProcs != nil {
+						kctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+						_ = s.killProcs(kctx) // agy, before its next try; the cancel below ends the exec either way
+						cancel()
+					}
+					cancelRun()
+					return
+				}
+			}
+		}
+	}()
+	return func() { cancelCheck(); <-done }, func() int { return int(status.Load()) }
+}
+
+// providerCut is the turn the provider check ended: a failed turn worded as the provider's
+// rate limit, with no spend (no model step ran; every model call was refused).
+func (s *Session) providerCut(ctx context.Context, tr turn, raw []byte, cut string, status int) (turn, error) {
+	tr.Raw, tr.Cut = raw, cut
+	if tr.Model == "" {
+		tr.Model = s.model
+	}
+	if tr.conversationID != "" && common.ResumeID(tr.conversationID) {
+		s.id = tr.conversationID
+	}
+	tr.usage, tr.reported = Usage{}, true
+	if _, ok := s.prices[tr.Model]; ok && tr.Model != "" {
+		tr.priced = true
+	}
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), postTurnTimeout)
+	tr.Version = s.version.Get(rctx, s.sb, []string{"agy", "--version"}, common.LastField)
+	cancel()
+	what := "429, a rate limit or quota"
+	if status == 529 {
+		what = "529, its capacity (a rate limit of its own)"
+	}
+	return tr, &common.TurnError{Harness: "agy", Detail: fmt.Sprintf(
+		"the model provider refused the turn's first model call (status %s); sax ended agy's own retries", what)}
 }
