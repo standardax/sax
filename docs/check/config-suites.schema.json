@@ -568,6 +568,9 @@
           },
           "type": "array"
         },
+        "verdicts": {
+          "$ref": "#/$defs/case verdicts"
+        },
         "wordings": {
           "items": {
             "$ref": "#/$defs/wording"
@@ -583,6 +586,15 @@
         "wordings",
         "checks"
       ],
+      "type": "object"
+    },
+    "case verdicts": {
+      "additionalProperties": false,
+      "properties": {
+        "judged": {
+          "type": "string"
+        }
+      },
       "type": "object"
     },
     "charge": {

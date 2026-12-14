@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/standardax/sax/internal/rec"
@@ -216,6 +217,14 @@ func PrintRun(w io.Writer, r *rec.Record, v verdict.Run) {
 		} else {
 			fmt.Fprintf(w, "INCOMPLETE: %s\n", inc)
 		}
+	}
+	if models, by, ok := judgeDecided(v.Assertions); ok {
+		line := "JUDGE: verdict decided by an LLM judge"
+		if len(models) > 0 {
+			slices.Sort(models)
+			line += " (" + strings.Join(models, ", ") + ")"
+		}
+		fmt.Fprintln(w, line+judgeHow(by))
 	}
 	PrintAssertions(w, v, "  ")
 	for _, m := range v.Metrics {

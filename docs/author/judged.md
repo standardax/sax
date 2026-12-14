@@ -8,7 +8,10 @@ The rubric is plain words graded against the run's turns, its trace (actions, an
 them), the final reply, the workspace diff, and the final content, with line numbers, of the files the rubric names
 (a path or its end: `src/main.tsx` finds `web/src/main.tsx`) and of small changed files. Name the files a rubric is
 about, and "cite the file and line" works. `.Decides()`
-and `.Advises()` override the suite's `Verdicts` for one assertion; `sax.JudgeSamples(3)` takes a majority.
+and `.Advises()` override the suite's `Verdicts` for one assertion, and a case's `JudgedRole` (`sax.Decide` or
+`sax.Advise`; a config case's `"verdicts": {"judged": "decide"}`) for every judged assertion of that case (its own,
+not the suite's baselines'): the case's author decides whether its judge decides its verdict. `sax.JudgeSamples(3)`
+takes a majority.
 Reports show where a judged assertion and the code assertions in the same `t.Run` group disagree.
 
 The judge is Anthropic's (`claude-opus-5-5`) unless the suite chooses: `sax.JudgeWith("openai-decisions", "")`
@@ -99,18 +102,25 @@ judged": undecided, `not_judged`. A judged assertion inside a Branch arm that wa
 isn't taken, and the verdict adds an undecided requirement, "the condition is decided: when …", which decides when a
 deciding assertion sits under the arm (or any arm of its `Switch`), so the run doesn't pass, and advises otherwise.
 
-`verdict.Assertion` gains `source` (`code`, `judged`), `role` (`decides`, `advises`), `undecided`, `not_judged`,
+`verdict.Assertion` gains `source` (`code`, `judged`), `role` (`decides`, `advises`), `role_by` (whose setting gave
+the role: `assertion`, `case`, `suite`, or `default`; empty for a panic, a run failure or an undecided condition,
+which decide whatever the settings, and in older verdicts), `undecided`, `not_judged`,
 `reason`, `evidence` and `judge` (`model`, `samples`, `cached`). A sample has `pass`, `undecided`, `reason`,
 `evidence`, and, all optional, `sections` (the keys its answer rests on), `provider` and `model` (every provider but Anthropic), `confidence` (a decision-only
 provider's) and `escalated`. `measure.PrintRun` and `validate -judges` show the confidence where there's no reason. Roles: an assertion's own (`Decides`, `Advises`),
-else the suite's `Verdicts(code, judged)`, else decides. `Run.Passed()` counts only applied, deciding assertions;
+else, for a judged assertion of the case's own, the case's `JudgedRole`, else the suite's `Verdicts(code, judged)`,
+else decides. When a deciding judged assertion applied and was graded in a run, `measure.PrintRun` says the verdict
+was decided by an LLM judge (its models) and whose setting made it decide, and `report` says it per case
+(`judge_decides`: runs, models, `by`). `Run.Passed()` counts only applied, deciding assertions;
 an undecided deciding one makes the run not pass, and so does a verdict that decided nothing (`incomplete`,
 [checks](checks.md#the-rules-that-matter)). `measure.PrintRun` shows each assertion's source and section (`requirement` or
 `check`), its `t.Run` group, and a judged one's reason and evidence. Where, in one `t.Run` group, a judged assertion's verdict differs from
 the code assertions' (all passing, or not), the verdict gets a note.
 
 `validate` lists judged assertions as `needs --judges:` (not findings; judged requirements are exempt from the
-empty-record rule offline), and reports a suite with judged assertions and no `Verdicts`. `validate -judges` grades
+empty-record rule offline), and reports a suite with judged assertions and no `Verdicts`, unless every case with
+them sets its `JudgedRole` (a baseline's judged assertions always need the suite's), and a `JudgedRole` other than
+`Decide`, `Advise` or 0. `validate -judges` grades
 each judged requirement and constraint on the empty record (a requirement must fail; a constraint must not be
 violated) and each `Judge`'s `Examples` (pass set must pass, fail set must fail), reporting disagreements and
 undecided gradings as findings. A Branch on a judged condition isn't validated (listed under needs).

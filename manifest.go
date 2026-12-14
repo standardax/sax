@@ -208,7 +208,7 @@ func buildCaseManifest(s *Suite, c Case, suiteDir string, src *srcscan.Pkg, lock
 		if r.a.judged {
 			am.Source = "judged"
 		}
-		if st.roleOf(r.a) == Advise {
+		if st.roleOf(r.a, r.baseline) == Advise {
 			am.Role = "advises"
 		}
 		if am.Custom && !strings.Contains(am.Text, "custom: review the code") {

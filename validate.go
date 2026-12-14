@@ -243,7 +243,7 @@ func validateFor(s *Suite, judges *judgeEngine, backend, inboxSpec string) valid
 		out = append(out, err.Error())
 	}
 	seen := map[string]bool{}
-	anyJudged := false
+	var unset []string // cases whose judged assertions need the suite's Verdicts
 	var ids []string
 	for _, c := range s.cases {
 		ids = append(ids, c.ID)
@@ -288,16 +288,21 @@ func validateFor(s *Suite, judges *judgeEngine, backend, inboxSpec string) valid
 			out = append(out, c.ID+": no Check")
 			continue
 		}
+		if c.JudgedRole != 0 && c.JudgedRole != Decide && c.JudgedRole != Advise {
+			out = append(out, fmt.Sprintf("%s: JudgedRole is %d: give sax.Decide, sax.Advise, or leave it 0 for the suite's Verdicts", c.ID, c.JudgedRole))
+		}
 		f, needs, warns, judged := validateCase(c, s, judges)
 		out = append(out, f...)
 		v.warnings = append(v.warnings, warns...)
 		v.needs = append(v.needs, needs...)
-		anyJudged = anyJudged || judged
+		if judged {
+			unset = append(unset, c.ID)
+		}
 	}
 	out = append(out, pickFindings(s)...)
 	out = append(out, budgetFindings(s)...)
-	if anyJudged && !s.verdictsSet {
-		out = append(out, "the suite has judged assertions (Judge) but doesn't say which kinds decide: set sax.Verdicts(code, judged)")
+	if len(unset) > 0 && !s.verdictsSet {
+		out = append(out, fmt.Sprintf("the suite has judged assertions (Judge) but doesn't say whether they decide: set sax.Verdicts(code, judged), or the JudgedRole of each case with them (%s; a baseline's follow the suite's Verdicts)", strings.Join(unset, ", ")))
 	}
 	v.findings = out
 	return v
@@ -607,12 +612,14 @@ func checkReaches(st *judgeState) bool {
 	return false
 }
 
+// judged reports judged assertions or conditions whose role needs the suite's Verdicts: the case's
+// own when it sets no JudgedRole, and its baselines'.
 func validateCase(c Case, s *Suite, judges *judgeEngine) (out, needs, warns []string, judged bool) {
 	e := &proofEnv{c: c, repo: s.repoDir(c.World.Repo), bls: s.baselineChecks(), p: &s.product}
 	base := e.judgeFake(newFake(e.repo))
 	e.sig = signature(base)
 
-	if codeRole, judgeRole := s.roles(); !checkReaches(base) && !(codeRole == Advise && judgeRole == Advise) {
+	if codeRole, judgeRole := s.roles(); !checkReaches(base) && !(codeRole == Advise && cmp.Or(c.JudgedRole, judgeRole) == Advise) {
 		// Nothing of the Check's own (the baselines' aside) ran on the empty record: an early
 		// return before any assertion, so every run would decide nothing. A suite whose
 		// Verdicts are both Advise only measures: a Check of metrics alone is what it means.
@@ -642,7 +649,7 @@ func validateCase(c Case, s *Suite, judges *judgeEngine) (out, needs, warns []st
 			continue
 		}
 		if r.a.judged {
-			judged = true
+			judged = judged || r.baseline || c.JudgedRole == 0 // a baseline's role is the suite's
 			if js := r.a.judge; js != nil && js.cfg.samples%2 == 0 {
 				warns = append(warns, fmt.Sprintf("%s: %sJudgeSamples(%d) is even: its samples can tie, and a tie is undecided: %s", c.ID, where(r), js.cfg.samples, r.a.desc))
 			}
@@ -705,7 +712,7 @@ func validateCase(c Case, s *Suite, judges *judgeEngine) (out, needs, warns []st
 			continue
 		}
 		if a.cond.judged {
-			judged = true
+			judged = judged || a.baseline || c.JudgedRole == 0
 			needs = append(needs, fmt.Sprintf("%s: %s: a Branch on a judged condition, which validation can't take: when %s", c.ID, loc(a.file, a.line), a.cond.desc))
 			continue
 		}

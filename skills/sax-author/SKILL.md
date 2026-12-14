@@ -45,7 +45,9 @@ asks for Go; a config can also be loaded from Go with `saxconfig.Load` and its h
 Rules that matter most:
 
 - A requirement must fail on an empty record; write a constraint as the violation (`t.Never`).
-- Code decides; a judge (`sax.Judge`) advises, with `sax.Verdicts(sax.Decide, sax.Advise)`.
+- Code decides; a judge (`sax.Judge`) advises, with `sax.Verdicts(sax.Decide, sax.Advise)`. Where a case's outcome
+  can only be judged, its author may make that case's judge decide: `JudgedRole: sax.Decide` (config: the case's
+  `"verdicts": {"judged": "decide"}`), calibrated with `Examples`. Ask the person before making a judge decide.
 - Drive and Check are deterministic: no clock, environment, files or network.
 - Never ask for, read, print, write or use a secret value. If one is pasted in chat, don't use it: tell the person to revoke it and set a replacement in their own terminal. Credentials name variables or secret references, never values.
 - Ask whether each key is test or live, and mark it `Live` unless the person says it's a test key (unsure counts as live); give a test key a `require_prefix`. A `Live` credential runs only with `-allow-live`, once the person told you to use that key ("use our production key") or to pass the flag (calling it live isn't that), for that key, those hosts and guards and the command it was given for: show them the LIVE KEY NOTICE `sax-check suite`'s estimate prints (no `-allow-live` needed for it), review the hosts and guards with them, get their cap, say plainly that you will pass `-allow-live -live-notice <code>` before the run (sax-check refuses `-allow-live` without the code of the notice for that exact key, hosts, guards and cap), never add it silently or without that instruction, and never turn `Live` off or remove a `require_prefix` to get past a refusal (give a test key a `require_prefix` of its test prefix). Spend, key and consent rules: [skills/README.md](../README.md#spend-and-secret-boundaries).

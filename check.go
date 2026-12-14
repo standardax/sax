@@ -537,6 +537,7 @@ func builtinA(desc string, f func(r *Record) bool, proof Proof) Assertion {
 
 type judgeState struct {
 	codeRole, judgeRole Role // the suite's Verdicts; zero means Decide
+	caseJudged          Role // the case's JudgedRole: over judgeRole for judged assertions; zero keeps it
 
 	rec      *Record
 	results  []aRes
@@ -639,7 +640,7 @@ func (t *T) record(kind string, a Assertion) {
 	if t.applied || !a.judged {
 		// The judge's escalation (EscalateOnFail) asks whether the assertion decides and which
 		// answer fails it: a judged "never" fails when the rubric is met.
-		t.st.rec.stakes = llm.Stakes{Deciding: t.st.roleOf(a) != Advise, FailsWhen: kind == "never"}
+		t.st.rec.stakes = llm.Stakes{Deciding: t.st.roleOf(a, t.baseline) != Advise, FailsWhen: kind == "never"}
 		o = t.st.rec.evalSafe(a) // a judged assertion that doesn't apply isn't graded (a model call)
 		t.st.rec.stakes = llm.Stakes{}
 	}
@@ -832,19 +833,35 @@ func (st *judgeState) armConds(arms []int) []string {
 }
 
 // roleOf is an assertion's role: its own, else the suite's for its kind, else Decide.
-func (st *judgeState) roleOf(a Assertion) Role {
-	role := a.role
-	if role == 0 {
-		if a.judged {
-			role = st.judgeRole
-		} else {
-			role = st.codeRole
-		}
-	}
-	if role == 0 {
-		role = Decide
-	}
+func (st *judgeState) roleOf(a Assertion, baseline bool) Role {
+	role, _ := st.roleAndWhy(a, baseline)
 	return role
+}
+
+// roleAndWhy is an assertion's role and whose setting gave it (verdict.Assertion.RoleBy): its own
+// (Decides, Advises), else for a judged one of the case's own (not a baseline's: baselines are the
+// suite's) the case's JudgedRole, else the suite's Verdicts, else Decide by sax's default.
+func (st *judgeState) roleAndWhy(a Assertion, baseline bool) (Role, string) {
+	switch {
+	case a.role != 0:
+		return a.role, verdict.RoleByAssertion
+	case a.judged && !baseline && st.caseJudged != 0:
+		return st.caseJudged, verdict.RoleByCase
+	case a.judged && st.judgeRole != 0:
+		return st.judgeRole, verdict.RoleBySuite
+	case !a.judged && st.codeRole != 0:
+		return st.codeRole, verdict.RoleBySuite
+	}
+	return Decide, verdict.RoleByDefault
+}
+
+// judgedAdvises reports whether the case's own judged assertions advise without a role of their
+// own: the case's JudgedRole, else the suite's Verdicts.
+func (st *judgeState) judgedAdvises() bool {
+	if st.caseJudged != 0 {
+		return st.caseJudged == Advise
+	}
+	return st.judgeRole == Advise
 }
 
 // verdict is the run's verdict, Incomplete included (nothingDecided, from where each assertion
@@ -885,18 +902,21 @@ func (st *judgeState) verdict(canDecide bool) verdict.Run {
 		if r.a.judged {
 			va.Source = verdict.SourceJudged
 		}
-		if st.roleOf(r.a) == Advise {
+		role, by := st.roleAndWhy(r.a, r.baseline)
+		if role == Advise {
 			va.Role = verdict.RoleAdvises
 		}
+		va.RoleBy = by
 		if r.applied && r.out.panicked != "" {
 			// A panic is the check failing, not the assertion's answer: it decides whatever the
-			// suite's Verdicts, so an advisory role can't turn a crash into a pass.
-			va.Holds, va.Pass, va.Role = false, false, verdict.RoleDecides
+			// suite's Verdicts, so an advisory role can't turn a crash into a pass. No setting
+			// gave it that role.
+			va.Holds, va.Pass, va.Role, va.RoleBy = false, false, verdict.RoleDecides, ""
 			va.Reason = "the assertion panicked: " + r.out.panicked
 		}
 		if r.applied && r.out.failed != "" {
 			// Like a panic, it decides whatever the suite's Verdicts.
-			va.Holds, va.Pass, va.Role = false, false, verdict.RoleDecides
+			va.Holds, va.Pass, va.Role, va.RoleBy = false, false, verdict.RoleDecides, ""
 			va.Reason = r.out.failed
 		}
 		if r.applied && r.out.undecided {
@@ -919,7 +939,7 @@ func (st *judgeState) verdict(canDecide bool) verdict.Run {
 	run.Assertions = append(run.Assertions, conds...)
 	fromBaseline = append(fromBaseline, condBaseline...)
 	run.Metrics = st.metrics
-	run.Incomplete = nothingDecided(run.Assertions, fromBaseline, st.codeRole == Advise && st.judgeRole == Advise && len(run.Metrics) > 0, canDecide)
+	run.Incomplete = nothingDecided(run.Assertions, fromBaseline, st.codeRole == Advise && st.judgedAdvises() && len(run.Metrics) > 0, canDecide)
 	run.Notes = append(append([]string(nil), st.notes...), disagreements(run.Assertions)...)
 	run.CheckNotes = len(run.Notes)
 	return run
@@ -1041,7 +1061,7 @@ func (s *Suite) baselineChecks() []baseline {
 // assertion reads its role as it's evaluated (an advisory one doesn't escalate as a deciding one).
 func judge(r *Record, c Case, bls []baseline, codeRole, judgeRole Role) *judgeState {
 	t := newT(r)
-	t.st.codeRole, t.st.judgeRole = codeRole, judgeRole
+	t.st.codeRole, t.st.judgeRole, t.st.caseJudged = codeRole, judgeRole, c.JudgedRole
 	run := func(name string, baseline bool, f func(*T, *Record)) {
 		defer func() {
 			if p := recover(); p != nil {
@@ -1107,7 +1127,7 @@ func staticDecides(c Case, s *Suite) bool {
 	}
 	st := judge(rec, c, nil, codeRole, judgeRole)
 	for _, r := range st.results {
-		if !r.baseline && st.roleOf(r.a) != Advise {
+		if !r.baseline && st.roleOf(r.a, false) != Advise {
 			return true
 		}
 	}
@@ -1303,7 +1323,7 @@ func hasDecidingJudges(c Case, s *Suite) bool {
 		return true
 	}
 	for _, r := range st.results {
-		if r.a.judged && st.roleOf(r.a) != Advise {
+		if r.a.judged && st.roleOf(r.a, r.baseline) != Advise {
 			return true
 		}
 	}
@@ -1325,7 +1345,7 @@ func (st *judgeState) armDecides(id int) bool {
 		}
 	}
 	for _, r := range st.results {
-		if st.roleOf(r.a) == Advise {
+		if st.roleOf(r.a, r.baseline) == Advise {
 			continue
 		}
 		for _, arm := range r.arms {
