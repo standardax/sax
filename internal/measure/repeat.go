@@ -336,6 +336,9 @@ func repeatLine(r reportRun, i int) string {
 	case !r.Passed:
 		word = "FAILED"
 	}
+	if r.CutAfterPass {
+		detail = cutAfterPassNote(r.Passed)
+	}
 	who := r.Harness
 	if i >= 0 { // a repeat's index; a selection's one run has none
 		who += fmt.Sprintf(" #%d", i)
@@ -371,4 +374,13 @@ func (p *repeatSource) summarize(w io.Writer, file *SelectionDraft, refused map[
 		}
 	}
 	return ok
+}
+
+// cutAfterPassNote is what a run's line says of a run its case's spend limit stopped after every
+// deciding require held (verdict.CutAfterPass).
+func cutAfterPassNote(passed bool) string {
+	if passed {
+		return "passed before its spend limit stopped it (observed only until the stop)"
+	}
+	return "met its requirements but broke a never check before its spend limit stopped it (observed only until the stop)"
 }

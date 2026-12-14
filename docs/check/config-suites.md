@@ -328,7 +328,8 @@ question after the work is done: `{"both": [{"asked": "last"}, {"not": {"exists"
 
 ## Checks
 
-`checks` is a list of statements, run in order on the run's record:
+`checks` is a list of statements, run in order on the run's record. The same language writes a sax-check task's
+[`outcome`](config.md#outcome-checks).
 
 | Statement | What |
 |---|---|

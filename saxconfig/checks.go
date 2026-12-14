@@ -30,6 +30,7 @@ type env struct {
 	last    sax.Reply
 	hasLast bool
 	driver  *sax.Driver // a drive's start vars read state from it
+	outcome *outcomeRun // a task outcome's checks running (TaskOutcome.Check)
 }
 
 type (
@@ -171,7 +172,7 @@ func runAll(t *sax.T, e env, ss []stmtB) {
 
 func (l *loader) statement(n *node) stmtB {
 	k, ok := l.kindKey(n, "a check (require, never, group, when, switch, metric, include, hook)", stmtKinds)
-	if !ok {
+	if !ok || l.refuseInOutcome(n.at(k), k) {
 		return nil
 	}
 	where := l.where(n.path)
@@ -183,6 +184,9 @@ func (l *loader) statement(n *node) stmtB {
 			return nil
 		}
 		where = l.where(v.path)
+		if l.oc != nil {
+			return l.outcomeStatement(v, k, a, where)
+		}
 		return func(t *sax.T, e env) {
 			saxhook.At(t, where)
 			defer saxhook.At(t, "")
@@ -348,7 +352,12 @@ func (l *loader) assertion(n *node, c ctx) assertB {
 		return nil
 	}
 	if n.kind == 's' {
-		a, ok := resolve(l, n, n.str, func(d *node) assertB { return l.assertion(d, c) })
+		a, ok := resolve(l, n, n.str, func(d *node) assertB {
+			if l.oc != nil {
+				l.oc.alias[n] = d
+			}
+			return l.assertion(d, c)
+		})
 		if !ok {
 			return nil
 		}
@@ -358,7 +367,19 @@ func (l *loader) assertion(n *node, c ctx) assertB {
 	if !ok {
 		return nil
 	}
+	if l.refuseInOutcome(n.at(k), k) {
+		return nil
+	}
+	var outer string
+	if l.oc != nil {
+		outer, l.oc.reads = l.oc.reads, ""
+	}
 	a := l.assertionKind(n, k, c)
+	if l.oc != nil {
+		l.oc.assertionRead(l, n, k)
+		l.oc.class[n] = l.oc.reads
+		l.oc.reads = strongest(outer, l.oc.reads)
+	}
 	if a == nil {
 		return nil
 	}
@@ -369,6 +390,9 @@ func (l *loader) assertion(n *node, c ctx) assertB {
 	role := sax.Role(0)
 	if r := n.get("role"); r != nil {
 		role = l.role(r)
+	}
+	if l.oc != nil {
+		l.oc.role[n] = role
 	}
 	if name == "" && role == 0 {
 		return a
@@ -620,6 +644,9 @@ func asSet(x any) set { return x.(set) }
 
 // judgeAssertion is {"judge": rubric, "samples": n, "examples": {"pass": [tests], "fail": [tests]}}.
 func (l *loader) judgeAssertion(n, v *node) assertB {
+	if l.oc != nil {
+		return l.outcomeJudge(n, v)
+	}
 	rubric, ok := l.str(v)
 	if !ok {
 		return nil

@@ -82,7 +82,8 @@ type (
 type (
 	// Verdict is verdict.json. Its Passed method is the assertions' part alone (every applied,
 	// deciding assertion passed); whether the run passed is Run.Passed (or the file's passed,
-	// Verdict.RunPassed), which also needs the record complete.
+	// Verdict.RunPassed), which also needs the record complete, or the run stopped by its spend
+	// limit after its requirements held (Run.CutAfterPass).
 	Verdict      = verdict.Run
 	Assertion    = verdict.Assertion
 	JudgeRun     = verdict.JudgeRun
@@ -266,9 +267,39 @@ type Run struct {
 }
 
 // Passed reports whether a case run passed: it was judged, its verdict decided (Verdict.Incomplete
-// empty), every applied deciding assertion passed, and sax could observe the whole run.
+// empty), every applied deciding assertion passed, and sax could observe the whole run, or the
+// case's spend limit cut it off after every deciding require had held (CutAfterPass).
 func (r Run) Passed() bool {
-	return r.Record != nil && r.Verdict != nil && r.Record.Incomplete == "" && r.Verdict.Passed()
+	if r.Record == nil || r.Verdict == nil {
+		return false
+	}
+	passed, _ := verdict.RunPassed(r.Record.Stopped, r.Record.Incomplete, r.Record.Unobserved, *r.Verdict)
+	return passed
+}
+
+// CutAfterPass reports whether the case's spend limit (Limits.USD) stopped the run after every
+// deciding require had held: it's decided on what was recorded before the stop, passed when no
+// deciding never assertion was violated by then (Passed) and failed when one was. Such a run counts
+// in pass rates; a run stopped before its requirements held is incomplete. A verdict.json written
+// before this rule says passed false for it until sax judge writes it again; Passed applies the
+// rule to the saved files either way.
+func (r Run) CutAfterPass() bool {
+	return r.Record != nil && r.Verdict != nil && r.Record.Incomplete != "" &&
+		verdict.CutAfterPass(r.Record.Stopped, r.Record.Incomplete, r.Record.Unobserved, r.Verdict)
+}
+
+// Incomplete is why a case run is left out of pass rates, "" when it counts: its record's reason
+// (sax didn't observe all of it), unless its spend limit stopped it after its requirements held
+// (CutAfterPass), else its verdict's (it decided nothing). A run not judged has its record's reason
+// only.
+func (r Run) Incomplete() string {
+	if r.Record != nil && r.Record.Incomplete != "" && !r.CutAfterPass() {
+		return r.Record.Incomplete
+	}
+	if r.Verdict != nil {
+		return r.Verdict.Incomplete
+	}
+	return ""
 }
 
 // ErrNoRun is Load's error for a folder with neither record.json nor classification.json.

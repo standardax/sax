@@ -218,6 +218,9 @@ func PrintRun(w io.Writer, r *rec.Record, v verdict.Run) {
 			fmt.Fprintf(w, "INCOMPLETE: %s\n", inc)
 		}
 	}
+	if r.Incomplete != "" && inc == "" {
+		fmt.Fprintf(w, "STOPPED (by the %s): %s; %s\n", r.Stopped, cutAfterPassNote(v.Passed()), r.Incomplete)
+	}
 	if models, by, ok := judgeDecided(v.Assertions); ok {
 		line := "JUDGE: verdict decided by an LLM judge"
 		if len(models) > 0 {

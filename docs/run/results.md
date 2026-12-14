@@ -12,15 +12,32 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
 
 ## A run's outcome, cost and stop
 
-- **Passed** (`results.Run.Passed`): judged, complete, decided, and every applied deciding assertion passed.
+- **Passed** (`results.Run.Passed`): judged, complete, decided, and every applied deciding assertion passed; or
+  stopped by its spend limit after its requirements held (below).
 - **Incomplete:** `record.json`'s `incomplete` says why sax couldn't observe or finish the whole run (a timeout, an
   interrupt, a refused Give in chat, a person that met a CAPTCHA, a package registry that didn't answer before the first turn, `environment: …`). A run is incomplete too when its verdict decided nothing: `verdict.json`'s `incomplete` says why (no deciding assertion of the Check applied; [checks](../author/checks.md#the-rules-that-matter)). Incomplete runs are left out of pass rates. A run whose agent never ran (its sandbox didn't start, or Drive never started it) isn't judged: its `verdict.json` has no assertions, only a note saying so.
 - **Stopped:** `stopped` names the limit that ended it: `timeout`, `turn limit`, `usd limit` (`Limits.USD`),
   `suite budget` (`sax.Budget`'s share) or `vendor budget` (`CaseVendorUSD`, `VendorBudget`). A stopped run is
-  incomplete, not failed: the agent was cut off, not wrong. `fix` is the exception for the case's own limits: there
-  `timeout`, `turn limit` and `usd limit` count as failures, while `suite budget` and `vendor budget` drop the pair.
+  incomplete, not failed: the agent was cut off, not wrong, unless its spend limit stopped it after it passed (below). `fix` is the
+  exception for the case's own limits: there `timeout`, `turn limit` and `usd limit` count as failures (a run its
+  spend limit stopped after it passed keeps its verdict), while `suite budget` and `vendor budget` drop the pair.
   `measure.PrintRun` prints `INCOMPLETE (stopped by the <limit>)`, and `selection.json` lists every stopped run,
-  whatever the limit, under `stopped`. Limits are in [guards, limits and spending](../author/guards-and-spending.md#limits-and-budgets).
+  whatever the limit, under `stopped`.
+- **Cut after passing:** a run its case's `usd limit` stopped because the agent's spend passed it is decided anyway,
+  on what was recorded before the stop (`verdict.CutAfterPass`), when nothing else kept sax from observing it
+  (`incomplete` is that stop's own reason, and `record.json`'s `unobserved` is false: no later fault, and no Grade
+  that didn't run), its verdict decided, and every applied deciding assertion was decided: every `require` held (at
+  least one) and every `never` held or was violated (not undecided, not a panic). It passed before the limit stopped
+  it. Its `never` assertions were watched only until the stop: it passes when no deciding one was violated by then,
+  and fails when one was. `verdict.json` gets `cut_after_pass: true` and its `passed` says which; the run counts in
+  pass rates (`results.Run.Passed`, `results.Run.Incomplete`). A run stopped before its requirements held stays
+  incomplete, and so does every run a case with Grade commands had stopped (Grade doesn't run after a stop). Only
+  `usd limit` works this way: a stop for an unknown spend, `timeout`, `turn limit`, `suite budget` and `vendor budget`
+  don't. `report` applies the rule to saved runs from their `record.json` and `verdict.json`, and `sax judge`
+  rewrites `verdict.json` with it. `report` counts these runs per case (`cut_after_pass`, and `cut_after_pass_failed`
+  for the ones that broke a never check), says so on the case's second line, and adds to each run's line what
+  happened; `measure.PrintRun` prints `STOPPED (by the usd limit)` with it; `fix.json` marks the run and counts them
+  per arm. A record written before `unobserved` existed reads as observed up to the stop.
 - **Cost:** `agent_usd` is the agent's model spend, `judge_usd` the judging's (priced by the judge's model;
   `judge_unpriced` names a judge model the price table lacks), `cost_usd` their sum, `vendor_usd` what it spent on
   the product through declared charges, and `grade_vendor_usd` grading's part of it when the case gives grading its own

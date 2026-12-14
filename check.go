@@ -152,6 +152,9 @@ type JudgeOption func(*judgeConfig)
 type judgeConfig struct {
 	pass, fail []Proof
 	samples    int
+	// deliverable, when set, is all the judge reads: the program's last run (bundle.Deliverable),
+	// never the conversation. Set by sax-check's task outcomes (saxhook.JudgeDeliverable).
+	deliverable *bundle.Deliverable
 }
 
 // Examples gives the judge an evaluation set: records it must pass and records it must fail.
@@ -299,6 +302,8 @@ type outcome struct {
 	panicked string
 	// failed is why sax saw the run fail (rec.Failure.Why): the assertion fails and decides.
 	failed string
+	// why is the reason for an answer sax gave without a judge (a deliverable that never ran).
+	why string
 }
 
 func (a Assertion) evalOn(r *Record) outcome {
@@ -548,6 +553,8 @@ type judgeState struct {
 	switches []switchInfo
 	// at is where the next assertion is in a config suite (saxhook.At), in place of the caller.
 	at string
+	// reads is what the next assertion reads (saxhook.Reads), for verdict.Assertion.Reads.
+	reads string
 }
 
 type aRes struct {
@@ -560,6 +567,7 @@ type aRes struct {
 	file     string
 	line     int
 	baseline bool // made by a baseline, not the Check (whatever its group's name)
+	reads    string
 }
 
 type armInfo struct {
@@ -646,7 +654,7 @@ func (t *T) record(kind string, a Assertion) {
 	}
 	t.st.results = append(t.st.results, aRes{
 		kind: kind, a: a, out: o, group: append([]string(nil), t.group...),
-		arms: append([]int(nil), t.arms...), applied: t.applied, file: file, line: line, baseline: t.baseline,
+		arms: append([]int(nil), t.arms...), applied: t.applied, file: file, line: line, baseline: t.baseline, reads: t.st.reads,
 	})
 }
 
@@ -898,6 +906,7 @@ func (st *judgeState) verdict(canDecide bool) verdict.Run {
 			Line:        r.line,
 			Source:      verdict.SourceCode,
 			Role:        verdict.RoleDecides,
+			Reads:       r.reads,
 		}
 		if r.a.judged {
 			va.Source = verdict.SourceJudged
@@ -925,6 +934,9 @@ func (st *judgeState) verdict(canDecide bool) verdict.Run {
 			if r.out.notJudged {
 				va.Reason = "not judged: no judge was available"
 			}
+		}
+		if r.applied && va.Reason == "" && r.out.why != "" {
+			va.Reason = r.out.why
 		}
 		if j := r.out.j; j != nil {
 			if va.Reason == "" {
@@ -1199,6 +1211,12 @@ func judgeA(rubric string, opts []JudgeOption) Assertion {
 // judgeOutcome grades spec over the record, or reports it not judged when there's no judge. A record listing
 // unregistered secret-looking values (rec.Record.UnrecognizedSecrets) is judged as any other.
 func (r *Record) judgeOutcome(spec *judgeSpec) outcome {
+	if d := spec.cfg.deliverable; d != nil && r != nil {
+		// Before the judge: a program that never ran fails, with or without a judge.
+		if _, _, ran := r.bundler().Deliverable(*d, nil); !ran {
+			return outcome{why: "the deliverable never ran: no top-level command ran " + d.Name()}
+		}
+	}
 	if r == nil || r.judge == nil {
 		return outcome{undecided: true, notJudged: true}
 	}
@@ -1209,12 +1227,20 @@ func (r *Record) judgeOutcome(spec *judgeSpec) outcome {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	// The shared bundle, then the files this rubric names: the cache keys on both.
-	shared := r.evidence()
-	files, filesCut := r.bundler().RubricFiles(spec.rubric)
-	cuts := r.bundler().Cuts()
-	if filesCut != "" {
-		cuts = append(slices.Clip(cuts), bundle.Cut{Key: "files", What: filesCut})
+	// The shared bundle, then the files this rubric names: the cache keys on both. A deliverable's
+	// judge reads its section alone.
+	var shared, files string
+	var cuts []bundle.Cut
+	if d := spec.cfg.deliverable; d != nil {
+		shared, cuts, _ = r.bundler().Deliverable(*d, r.strip)
+	} else {
+		shared = r.evidence()
+		var filesCut string
+		files, filesCut = r.bundler().RubricFiles(spec.rubric)
+		cuts = r.bundler().Cuts()
+		if filesCut != "" {
+			cuts = append(slices.Clip(cuts), bundle.Cut{Key: "files", What: filesCut})
+		}
 	}
 	stakes := r.stakes
 	stakes.Cut = len(cuts) > 0

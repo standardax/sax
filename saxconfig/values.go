@@ -43,6 +43,9 @@ func (l *loader) value(n *node, c ctx) valB {
 	if !ok {
 		return nil
 	}
+	if l.refuseInOutcome(n.at(k), k) {
+		return nil
+	}
 	v := n.obj[k]
 	if c == ctxGuard {
 		switch k {
@@ -276,6 +279,9 @@ func (l *loader) matcher(n *node, c ctx) matchB {
 	}
 	k, ok := l.kindKey(n, "a matcher", matcherKinds)
 	if !ok {
+		return nil
+	}
+	if l.refuseInOutcome(n.at(k), k) {
 		return nil
 	}
 	v := n.obj[k]

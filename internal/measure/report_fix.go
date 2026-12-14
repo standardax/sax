@@ -15,6 +15,9 @@ func printFixReport(w io.Writer, out FixOutput, plain bool) {
 	g := textfmt.For(plain)
 	fmt.Fprintln(w)
 	head := "fix " + out.Case + " on " + harnessName(out.Harness)
+	if out.StatusOnly {
+		head = "status-only comparison: " + head
+	}
 	if out.Model != "" {
 		head += " (" + modelName(out.Model) + ")"
 	}

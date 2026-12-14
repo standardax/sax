@@ -196,6 +196,8 @@ type loader struct {
 	// examples give, checked once the tests are read.
 	testProofs  map[string]sax.Proof
 	exampleRefs []exampleRef
+	// oc is set while a task's outcome compiles (CompileOutcome): what its assertions read.
+	oc *outcomeCompile
 }
 
 // exampleRef is a test a judge's examples name, and where.
@@ -373,6 +375,17 @@ func (l *loader) load() *Config {
 	vc, domains := l.readVendor()
 	if vc == nil {
 		return nil
+	}
+	for i, t := range vc.Tasks {
+		if !t.HasOutcome() {
+			continue
+		}
+		if _, err := CompileOutcome(t.Outcome, fmt.Sprintf("/tasks/%d/outcome", i)); err != nil {
+			var ps Problems
+			if errors.As(err, &ps) {
+				l.problems = append(l.problems, ps...)
+			}
+		}
 	}
 	l.readShared()
 	cfg := &Config{Path: l.path, Vendor: vc, cases: map[string]sax.Case{}, stubbed: map[string]bool{}}

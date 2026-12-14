@@ -111,7 +111,7 @@ index, a line a section.
    informed attacker could use against a particular server family, each pinned by a test.
 9. [The agent's blindness](#the-agents-blindness): agy's key variable and Cursor's key argument are visible; the
    ambiguity refusals show which query keys, headers and paths are watched (not by which guard).
-10. [Judging](#judging): a GraphQL request judged by its status alone when sax can't read it as GraphQL; code checks read a request's literal method and exact path,
+10. [Judging](#judging): a fix's blind judge misses a `-pages-url` preview, a registry package, a paraphrase and `sax judge` on a saved fix run, and isn't applied to whole-run judges; a GraphQL request judged by its status alone when sax can't read it as GraphQL; code checks read a request's literal method and exact path,
    not the overrides and loose paths guards read; file-change filters compare content only, never a start-ignored
    file without `IncludeIgnored()`; a `target` folder left out at the start is unseen all run; a re-judge that can't
    write `verdict.json` leaves the earlier one.
@@ -746,7 +746,7 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   format characters, at most 200 characters and two a cell. Its sites are DNS names only, never an address, a
   path, a query or credentials, five a cell (`TestEvidenceRejections`, `TestPickWritesEvidence`,
   `TestEvidenceTopDomains`, `TestSentences`).
-- A pick run's pick, recommendation, version and currency come from its answer alone: the classifier call that
+- A pick run's pick, recommendation, version, currency, conditions and firmness come from its answer alone: the classifier call that
   decides them never sees the follow-up, and the follow-up's own call only adds the products it names, as compared
   (`TestPickFromAnswerAlone`, `TestPickFollowupKeepsTheAnswer`, `TestFollowupOnlyPickDoesntAgree`).
 - A pick run's classifier is its own model: the flags', else `sax.lock`'s `classifier`, else the default, never the
@@ -759,7 +759,10 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   attributes a list's decision to the list, never the classifier (`TestListedCurrency`, `TestListedCurrencyVersions`,
   `TestListsDecideCurrency`, `TestPickOutdatedList`, `TestOutdatedAdviceFromTheLists`). `currency_source` says whether the lists or the classifier did. A reply that misses a pick is asked once
   more, never more, never for the follow-up; only a retry that picks the listed product that prompted it is taken,
-  and one that fails keeps the first reply without failing the run (`TestPickRetry`). `pick` refuses a
+  and one that fails keeps the first reply without failing the run (`TestPickRetry`). The same call gives the
+  pick's conditions and firmness, recorded only for a pick, a firmness only as `firm` or `hedged`, never from the
+  follow-up, and counted per cell only over runs that record one (`TestPickConditionsAndFirmness`,
+  `TestPickFirmnessEdges`, `TestPickFirmnessRetryAndShapes`, `TestPickShareFirmness`). `pick` refuses a
   `-classifier-model` shaped like a key, so none is sent or saved as a model name (`TestClassifierFlags`).
 - What sax itself runs in the agent's container (the kill, a grading command's checks file and its `timeout`, the
   grading helper's own tools, the clock's reading, the person's callback, the sandbox's start, root's commands for
@@ -1538,9 +1541,30 @@ guards did, and parser-differential hardening is frozen.
   it too; a `report.json` or `probe.json` written before they were versioned still reads, and a newer one is refused,
   by `results.DecodeReport` and by `-report` (`TestDecodeReport`, `TestReportReadsSchemaVersions`). A newer file's
   error is `results.ErrNewerSchema`.
+- A run its case's spend limit stopped passes only when the agent's spend passing that limit alone stopped it (no
+  later fault, no Grade left unrun), its verdict decided, every applied deciding `require` held (at least one) on what
+  was recorded before the stop, and every deciding `never` held; one that a never's violation fails is a failure, and
+  every other stopped run (an undecided or panicking assertion, a requirement not yet met) stays incomplete. A stop
+  for an unknown spend, a timeout, the turn limit or a budget never passes a run this way. The run, `sax judge`,
+  `results.Run.Passed`, `report` and fix read the one rule (`verdict.CutAfterPass`), so a saved run reads alike
+  everywhere (`TestCutAfterPass`, `TestUSDLimitAfterPass`, `TestUSDLimitSkipsGrade`, `TestJudgeRunCutAfterPass`,
+  `TestReportCutAfterPass`, `TestFixCutAfterPassRuns`). Its never checks were watched only until the stop: what the
+  agent would have done after it is unknown.
+- In a fix, a judge of a task's deliverable is blind to the arm: every run of six words in a row its evidence (the
+  program's output, its output file) shares with the candidate's pages (as text), skills, `-files` and shims'
+  bodies becomes `[removed]`, in the baseline's runs and the candidate's alike, after redaction; its rubric, model,
+  samples and prompt are the same for both (`TestStrip`, `TestDeliverableStripped`, `TestFixStrip`). A fix on a
+  vendor.json task whose outcome check doesn't decide refuses to start without `-status-only`, which fix.json
+  (`status_only`) and its report's headline then state (`TestStatusOnly`, `TestFixStatusOnly`).
 - `results.SpendOf` counts a run's spend as sax-check's spend cap does, once per run's folder (its
   `classification.json` when it has one, else its `record.json`), and keeps a part its file marks unknown apart
   rather than reading it as $0 (`TestSpendOf`). It trusts the files' values as written.
+
+**Not covered:** a fix's blind judge doesn't read a `-pages-url` preview or a registry package (they're fetched in
+the run), a package's archive, or a candidate file over 1 MiB; it misses a paraphrase or a run of fewer than six
+words; `sax judge` on a saved fix run grades without the candidate's words removed; and a judge that reads the whole
+run (a config suite's or a Go suite's) isn't blinded, since stripping a whole run's trace would itself tell the arms
+apart.
 
 **Not covered:** a GraphQL request judged by its status alone: one sax can't read as GraphQL (a document that
 doesn't parse, several operations without a matching `operationName`, a persisted query), a response cut by the
@@ -1603,6 +1627,17 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
   (`TestRepoGitHTTPSOnly`), and a remote MCP server https; a credential an MCP server takes reaches the agent only
   when the case names it (`TestMCPServers`).
 - `validate -require-samples` fails a case that runs with no recorded run passing it (`TestCasesRecordedSamples`).
+- A `vendor.json` task's `outcome` is the same checks language, compiled when the config loads: it's refused unless
+  a deciding check reads what the delivered program printed or wrote (never the agent's replies or the API's answers
+  alone, an `either` as weak as its weakest part), unless it fails a run that did nothing, and with a form a task has
+  no source for; each of its assertions records what it read, and a run none of whose deciding outcome checks applied
+  fails (`TestOutcomeReads`, `TestOutcomeRefused`, `TestTaskOutcomeNotApplied`, `TestOutcomeDecidesTask`).
+- A judged outcome reads the deliverable's last top-level run alone (its command line, exit code and output) and the
+  file it names as its output: never the turns, the trace, the reply or other files; when nothing ran the
+  deliverable it fails without a model call. A command that only reads, lists, lints or writes the file isn't a run
+  of it (`TestJudgedOutcome`, `TestDeliverableRuns`). It's refused negated, as a condition, or beside another
+  deciding judge (`TestJudgedOutcomeRules`). It's calibrated only by a person's labels of runs it graded, agreeing on
+  every one with at least one pass and one fail (`TestJudgedOutcomeCalibration`).
 - Steps are bounded: 32 per setup or cleanup, 200 items per step, 15 attempts, polls of at most 120 seconds, 250
   requests and 5 minutes in all, 1 MiB per response; a cleanup over the record touches only items its `where` keeps
   (`TestStepsRefusedAtLoad`, `TestCleanupFromRecord`).

@@ -931,6 +931,21 @@
       ],
       "type": "object"
     },
+    "deliverable": {
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "output_file": {
+          "type": "string"
+        },
+        "run": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "device_code": {
       "additionalProperties": false,
       "properties": {
@@ -2659,6 +2674,33 @@
         }
       ]
     },
+    "outcome": {
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "$ref": "#/$defs/checks"
+        },
+        "define": {
+          "type": "object"
+        },
+        "deliverable": {
+          "$ref": "#/$defs/deliverable"
+        },
+        "verdicts": {
+          "$ref": "#/$defs/outcome verdicts"
+        }
+      },
+      "type": "object"
+    },
+    "outcome verdicts": {
+      "additionalProperties": false,
+      "properties": {
+        "judged": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "pattern": {
       "additionalProperties": false,
       "properties": {
@@ -2972,6 +3014,54 @@
           },
           "required": [
             "commands"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "before_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "by": {
+              "type": "string"
+            },
+            "deliverable": {
+              "type": "boolean"
+            },
+            "earliest": {
+              "const": true
+            },
+            "exit": {
+              "$ref": "#/$defs/matcher"
+            },
+            "in_turn": {
+              "type": "string"
+            },
+            "latest": {
+              "const": true
+            },
+            "line": {
+              "$ref": "#/$defs/matcher"
+            },
+            "output": {
+              "$ref": "#/$defs/matcher"
+            },
+            "program": {
+              "$ref": "#/$defs/program"
+            },
+            "sets_env": {
+              "type": "string"
+            },
+            "since_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "top_level": {
+              "const": true
+            }
+          },
+          "required": [
+            "deliverable"
           ],
           "type": "object"
         },

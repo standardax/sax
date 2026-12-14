@@ -8,7 +8,7 @@ Standard AX has one measurement engine behind three entry points:
 
 1. **`sax-check`** reads a `vendor.json` file, runs the static probe and check pack, and writes a five-stage report (**Find, Choose, Sign up, Connect, Run**). No Go code required.
 2. **`sax-check suite`** runs suite commands (for example `run`, `fix`, `report`, `list`, `pin`, and `accept`; full list in [fix from vendor.json](check/fix.md)) directly on `vendor.json` without writing Go.
-3. **A Go suite (`package sax`)** replaces `vendor.json` with a small Go module (`./cmd/<suite>`) when you need custom outcome grading, MCP tool calls, OAuth, stateful fixtures, Modal sandboxes, or PR-scoped CI ([authoring](author/README.md)).
+3. **A Go suite (`package sax`)** replaces `vendor.json` with a small Go module (`./cmd/<suite>`) when you need outcome grading past what the delivered program prints or writes, MCP tool calls, OAuth, stateful fixtures, Modal sandboxes, or PR-scoped CI ([authoring](author/README.md)).
 
 Start with `vendor.json`. Graduate to a Go suite only when you hit one of the triggers below.
 
@@ -64,7 +64,7 @@ Start locally, then move execution off laptops when runs grow:
 
 Stay on `vendor.json` until you need any of these:
 
-1. **Outcome grading:** keyed `sax-check` checks HTTP status (`api-calls-succeed`), execution friction, and request rules, not whether the agent's final answer or generated artifact is right. A 200 with wrong content passes. Custom `Grade` scripts and `Check` assertions live in a Go suite.
+1. **Outcome grading beyond the program's output:** a task's [`outcome`](check/config.md#outcome-checks) checks what the delivered program printed or wrote; without one, keyed `sax-check` checks HTTP status (`api-calls-succeed`), and a 200 with wrong content passes. Reading the vendor's state back after the run (`Grade` scripts) and `Check` assertions over setup fixtures live in a Go suite.
 2. **MCP tool calls or OAuth:** `vendor.json`'s `mcp` field checks only the static handshake and tool metadata. Running agents against an MCP server or testing a fake OAuth flow requires a Go suite.
 3. **Stateful fixtures or multi-turn personas:** custom seed repos with live graders, inboxes, databases, browsers, or simulated user follow-ups (`PersonaReply`).
 4. **PR-scoped CI (`validate` and `run -changed`):** selecting only the cases whose docs or source files changed in a PR ([`sax.yml`](../examples/ci/README.md#a-go-suite-saxyml)). Scheduled checks of a `vendor.json` don't need one ([`sax-check.yml`](../examples/ci/README.md#a-vendorjson-sax-check)).

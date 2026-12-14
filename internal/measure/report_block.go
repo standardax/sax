@@ -363,6 +363,20 @@ func blockLine(b []groupReport, g textfmt.Glyphs) string {
 	if len(apart) > 0 {
 		parts = append(parts, "not counted: "+strings.Join(apart, "; "))
 	}
+	var cut []string
+	for _, gr := range b {
+		if gr.CutAfterPass == 0 {
+			continue
+		}
+		what := fmt.Sprintf("%s %d", harnessName(gr.Harness), gr.CutAfterPass)
+		if gr.CutAfterPassFailed > 0 {
+			what += fmt.Sprintf(" (%d of them broke a never check first)", gr.CutAfterPassFailed)
+		}
+		cut = append(cut, what)
+	}
+	if len(cut) > 0 {
+		parts = append(parts, "stopped by the spend limit after passing, counted on what was recorded before the stop: "+strings.Join(cut, "; "))
+	}
 	return strings.Join(append(parts, datesAndRevs(b)...), " "+g.Sep+" ")
 }
 

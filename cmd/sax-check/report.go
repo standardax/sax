@@ -68,6 +68,9 @@ type taskRun struct {
 	pack               Pack
 	model              string  // the record's model
 	usd                float64 // what its agent spent
+	// outcome is its verdict and what decided it (runOutcomeOf); Verdict "" when the run wasn't
+	// read from a run folder.
+	outcome RunOutcome
 	// group is what runs are counted by: the harness, or with several modes in the report,
 	// the harness and the mode ("" until addRuns sets it: the harness).
 	group string
@@ -454,7 +457,7 @@ func (b *builder) addTaskRuns(dir string, rs []results.Run) {
 		var pk *Pack
 		if r.Verdict != nil {
 			for _, m := range r.Verdict.Metrics {
-				if s, ok := m.Value.(string); ok && m.Name == packMetric {
+				if s, ok := m.Value.(string); ok && m.Name == packMetric && len(m.Group) == 0 {
 					var p Pack
 					if json.Unmarshal([]byte(s), &p) == nil {
 						p.dropConnects()
@@ -474,6 +477,7 @@ func (b *builder) addTaskRuns(dir string, rs []results.Run) {
 		}
 		counts[k].Runs++
 		tr.pack = *pk
+		tr.outcome = runOutcomeOf(tr, r)
 		tr.pack.CertRejected = certRejections(r.Record, b.c.certScopes())
 		b.runs = append(b.runs, tr)
 		b.taskOpened = append(b.taskOpened, pagesOpened(r.Record, ""))
@@ -832,15 +836,34 @@ func tunnelOnly(r taskRun) bool {
 	return a != nil && len(r.pack.TunnelOnly) > 0 && a.Endpoints == 0 && len(a.Unresolved)+len(a.Served)+len(a.Recovered) == 0
 }
 
+// noAnswer reports whether run r measured api-calls-succeed and got no answer from the API
+// (APICalls.NoAnswer) with no other failing row to say so: no call left unresolved (one that got
+// no answer has its own row, unless the task's outcome decided the run, which makes it a Fact),
+// none off the key's scope (Not settled), and not a tunnel that carried nothing (tunnelOnly: Not
+// settled).
+func noAnswer(r taskRun) bool {
+	a := r.pack.API
+	return a != nil && a.NoAnswer && len(a.OutOfScope) == 0 && (len(a.Unresolved) == 0 || r.pack.OutcomeDecides) && !tunnelOnly(r)
+}
+
 // addUnresolved promotes the API endpoints whose last call didn't end as the task expects
-// (api-calls-succeed), one row per endpoint, host and expectation.
+// (api-calls-succeed), one row per endpoint, host and expectation, and the runs no API call of got an answer (noAnswer).
 func (b *builder) addUnresolved() {
-	var t, off tally
+	var t, off, friction tally
 	for _, r := range b.runs {
 		if r.pack.API == nil {
 			continue
 		}
+		if noAnswer(r) {
+			t.see("none", "Run", checkcatalog.APICallsSucceed, "no API call got an answer", r)
+		}
 		for _, u := range r.pack.API.Unresolved {
+			if r.pack.OutcomeDecides {
+				// The task's outcome check decided the run: a call that failed is friction.
+				friction.see(u.Endpoint()+"|"+strings.ToLower(u.Host)+"|"+u.Want, "Run", checkcatalog.APICallsSucceed,
+					unresolvedText(u)+"; the task's outcome check decided the run", r)
+				continue
+			}
 			t.see(u.Endpoint()+"|"+strings.ToLower(u.Host)+"|"+u.Want, "Run", checkcatalog.APICallsSucceed, unresolvedText(u), r)
 		}
 		for _, u := range r.pack.API.OutOfScope {
@@ -853,6 +876,7 @@ func (b *builder) addUnresolved() {
 	b.promote(&t, false, "")
 	// sax's configuration, not the vendor's answer: Not settled, never a failure.
 	b.promote(&off, true, "the key's scope decided it")
+	b.facts(&friction)
 }
 
 // offScopeAdvice is what to do about a host the key went to outside its scope.
@@ -1193,7 +1217,7 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 			}
 			text += "; " + part.label + " " + strings.Join(list, ", ")
 		}
-		text += evidence
+		text += evidence + pickFirmness(facts, a.runs)
 		b.add(Finding{Stage: "Choose", Check: checkcatalog.PickShare, Status: stFact, Source: checkcatalog.SourcePick, Text: text,
 			Pick: facts})
 	}
@@ -1201,6 +1225,31 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 	pb.promote(&lost, false, "")
 	pb.promote(&outdated, false, "")
 	pb.facts(&outdatedJudged)
+}
+
+// pickFirmness fills a pick-share row's hedged picks and picks with conditions, of its runs' picks
+// with a firmness, and returns what the row's text adds: "" when no run records one (runs from
+// before it).
+func pickFirmness(f *PickFacts, runs []measure.EvidenceRun) string {
+	var n, hedged, conditional int
+	for _, r := range runs {
+		c := r.Classification
+		if c == nil || c.Picked == "" || c.Firmness == "" {
+			continue
+		}
+		n++
+		if c.Firmness == "hedged" {
+			hedged++
+		}
+		if c.Conditions != "" {
+			conditional++
+		}
+	}
+	if n == 0 {
+		return ""
+	}
+	f.Hedged, f.Conditional = &PickRatio{K: hedged, N: n}, &PickRatio{K: conditional, N: n}
+	return fmt.Sprintf("; picks hedged %d/%d, with conditions %d/%d", hedged, n, conditional, n)
 }
 
 // onModel is " on <model>" for a pick.runners pair's cell (its model names it), "" for a harness's.

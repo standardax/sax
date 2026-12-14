@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/standardax/sax/internal/bundle"
 	"github.com/standardax/sax/internal/srcscan"
 	"github.com/standardax/sax/internal/suite"
 )
@@ -24,6 +25,16 @@ var (
 	// the Go caller's file and line: a config suite's JSON location ("vendor.json#/cases/0/checks/3").
 	// "" goes back to the caller's file and line.
 	At func(t any, where string)
+	// Reads sets what the next assertions of t (a *sax.T) read, for verdict.json's "reads": a task
+	// outcome's evidence class ("program_output", "response", "reply"...). "" clears it.
+	Reads func(t any, reads string)
+	// JudgeDeliverable is a judged assertion (a sax.Assertion) grading rubric samples times on
+	// d's last run alone (bundle.Deliverable), never the conversation; it fails, without a judge,
+	// when nothing ran d.
+	JudgeDeliverable func(rubric string, samples int, d bundle.Deliverable) any
+	// Applied reports whether t's (a *sax.T's) assertions apply: false under a Branch or When arm
+	// that wasn't taken.
+	Applied func(t any) bool
 	// InScope reports whether a request with this URL is in the scope of c (a sax.Credential), as
 	// its patterns match URLs: setup steps are refused off their credential's scope.
 	InScope func(c any, u *url.URL) bool

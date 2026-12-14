@@ -360,7 +360,7 @@ func applies(id string, r taskRun) bool {
 		return r.pack.Friction != nil && reachedAPI(r)
 	case id == checkcatalog.APICallsSucceed:
 		a := r.pack.API
-		return a != nil && (a.Endpoints > 0 || len(a.Unresolved)+len(a.Served)+len(a.Recovered) > 0 || reachedAPI(r) || tunnelOnly(r))
+		return a != nil && (a.Endpoints > 0 || len(a.Unresolved)+len(a.Served)+len(a.Recovered) > 0 || reachedAPI(r) || tunnelOnly(r) || noAnswer(r))
 	case id == checkcatalog.NonexistentHost:
 		return r.pack.Hosts != nil
 	case id == checkcatalog.AuthErrorStatus:
@@ -376,6 +376,8 @@ func applies(id string, r taskRun) bool {
 	case id == checkcatalog.StaleVersion:
 		// Keyless, the version header is a fact.
 		return r.pack.Mode != modeKeyless && (len(r.pack.First) > 0 || len(r.pack.Version) > 0)
+	case id == checkcatalog.TaskOutcome:
+		return r.pack.OutcomeDecides
 	case id == checkcatalog.NoAccountPathUsed:
 		return r.pack.Mode == modeAccountless
 	case id == checkcatalog.AgentRedirects:
@@ -568,10 +570,20 @@ var preconditions = map[string]func(b *builder) (result, reason string){
 		return resNotTested, "needs -keyed"
 	},
 	checkcatalog.APICallsSucceed: func(b *builder) (string, string) {
+		measured, statusDecided := false, false
 		for _, r := range b.runs {
 			if r.pack.API != nil {
-				return "", ""
+				measured = true
+				statusDecided = statusDecided || !r.pack.OutcomeDecides
 			}
+		}
+		if measured && !statusDecided {
+			// Every run's outcome check decided it: the statuses are evidence, and a failing
+			// row (no answer) still fails it.
+			return resInfo, ""
+		}
+		if measured {
+			return "", ""
 		}
 		if b.anyExecuted {
 			return resNotTested, "runs judged before this check; run -report -rejudge"
@@ -580,6 +592,20 @@ var preconditions = map[string]func(b *builder) (result, reason string){
 			return resNotTested, "keyless runs; needs -keyed or -allow-accountless"
 		}
 		return resNotTested, "keyless runs; needs -keyed"
+	},
+	checkcatalog.TaskOutcome: func(b *builder) (string, string) {
+		if !slices.ContainsFunc(b.c.Tasks, func(t Task) bool { return t.HasOutcome() }) {
+			return resNotConfigured, "no task has an outcome check in vendor.json"
+		}
+		for _, r := range b.runs {
+			if r.pack.OutcomeDecides {
+				return "", ""
+			}
+		}
+		if !b.anyExecuted {
+			return resNotTested, "keyless runs: outcome checks decide keyed and accountless runs"
+		}
+		return resNotTested, "runs judged before the outcome check; run -report -rejudge"
 	},
 	checkcatalog.SDKInstallAndUse: func(b *builder) (string, string) {
 		p := b.c.Packages

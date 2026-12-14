@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/standardax/sax/internal/bundle"
 	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/gradetrust"
 	"github.com/standardax/sax/internal/harness"
@@ -52,6 +53,11 @@ func init() {
 	}
 	saxhook.LiveFacts = func(s any) []string { return hookArg[*Suite](s, "LiveFacts").liveFacts() }
 	saxhook.At = func(t any, where string) { hookArg[*T](t, "At").st.at = where }
+	saxhook.Reads = func(t any, reads string) { hookArg[*T](t, "Reads").st.reads = reads }
+	saxhook.JudgeDeliverable = func(rubric string, samples int, d bundle.Deliverable) any {
+		return Judge(rubric, JudgeSamples(samples), func(c *judgeConfig) { c.deliverable = &d })
+	}
+	saxhook.Applied = func(t any) bool { return hookArg[*T](t, "Applied").applied }
 	saxhook.InScope = func(c any, u *url.URL) bool {
 		for _, p := range hookArg[Credential](c, "InScope").Scope {
 			if _, ok := p.match(nil, u); ok {

@@ -328,6 +328,9 @@ type run struct {
 	providerFault string
 	providerTurn  rec.Turn // the turn whose failure providerFault is, for providerSeen's window
 	otherFault    bool
+	// gradeSkipped is set when the case has Grade and it didn't run (the run was already
+	// incomplete): record.json's Unobserved.
+	gradeSkipped bool
 	// vendorRead is the proxy's count of the vendor spend as vendorSpend read it (nil: not read).
 	vendorRead *proxy.Spend
 	// quiesced: quiesce started (it runs once).
@@ -561,16 +564,19 @@ func (r *run) save(runDir string, v verdict.Run) (Result, error) {
 	r.rec.SchemaVersion = verdict.SchemaVersion
 	r.rec.AgentUnpriced = r.unpriced
 	r.rec.IncompleteKind = r.incompleteKind()
+	r.rec.Unobserved = r.otherFault || r.gradeSkipped
 	var rc *rec.Record // set only once saved and read back redacted
 	var errs []error
 	recordErr := WriteRedactedJSON(red, filepath.Join(runDir, "record.json"), r.rec, &rc)
 	if recordErr != nil {
 		errs = append(errs, fmt.Errorf("saving record.json: %w", recordErr))
 	}
-	// verdict.json says whether the run passed (results.Run.Passed's rule: complete, and every
-	// deciding assertion passed). A run whose record.json wasn't saved never did.
-	passed := recordErr == nil && r.rec.Incomplete == "" && v.Passed()
-	v.RunPassed = &passed
+	// verdict.json says whether the run passed (results.Run.Passed's rule: complete, or cut by its
+	// spend limit after its requirements held, and every deciding assertion passed). A run whose
+	// record.json wasn't saved never did.
+	passed, cut := verdict.RunPassed(r.rec.Stopped, r.rec.Incomplete, r.rec.Unobserved, v)
+	passed = passed && recordErr == nil
+	v.RunPassed, v.CutAfterPass = &passed, cut
 	var vp *verdict.Run // likewise
 	if err := WriteRedactedJSON(red, filepath.Join(runDir, "verdict.json"), v, &vp); err != nil {
 		errs = append(errs, fmt.Errorf("saving verdict.json: %w", err))

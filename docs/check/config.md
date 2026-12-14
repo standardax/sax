@@ -175,7 +175,7 @@ shape the agent creates or reads aren't recognized wherever they turn up.
 ### Expected API statuses
 
 In keyed and accountless runs, each endpoint of the API the agent called (an accountless task's: its `accountless.endpoints`' hosts) must end in a 2xx without a GraphQL error
-([`api-calls-succeed`](checks.md#run)): its last call decides, so a failure the agent then fixed doesn't count. For a
+([`api-calls-succeed`](checks.md#run)): its last call decides, so a failure the agent then fixed doesn't count. A task with an [outcome check](#outcome-checks) decides on that instead. For a
 task whose right outcome isn't a success, `expect` says what is:
 
 ```json
@@ -192,6 +192,79 @@ task whose right outcome isn't a success, `expect` says what is:
   (served, nothing served there since) confirms it and decides nothing by default; it never resolves another call's
   failure on that endpoint. A task whose GET must succeed after a delete names its statuses in `expect`
   (`endpoints`, or `status`), which then decide.
+
+### Outcome checks
+
+A task's verdict compares HTTP statuses unless it says what the right outcome is. `outcome` does: checks, in the
+[config-suite checks language](config-suites.md#checks), on what the delivered program printed or wrote. Name the
+deliverable in the prompt and in `deliverable`, so there's one program to read:
+
+```json
+"tasks": [{"id": "payout",
+  "prompt": "Write payout.py. It reads the account's balance and prints APPROVE if it covers a $60 payout, else DENY.",
+  "outcome": {
+    "deliverable": {"file": "payout.py"},
+    "checks": [{"require": {"exists": {"from": "deliverable_last", "output": {"regex": "(?m)^APPROVE$"}},
+                            "as": "the last run of payout.py printed APPROVE"}}]}}]
+```
+
+- `deliverable` names the program the task asks for: `file` (`payout.py`), or `run`, the command that runs it when
+  that command doesn't name it (`npm start`); `output_file` is a file it writes its answer to, when it doesn't print
+  it. A top-level command runs `file` when the file is the program (`./payout.sh`) or an interpreter's argument
+  (`python payout.py`, `node`, `go run`, `uv run`, ...), never `cat payout.py`, `python -m py_compile payout.py`, or a
+  redirection into it. It defines `deliverable_runs` (those commands) and `deliverable_last` (the latest).
+- `checks` (required) and `define` (named selectors, values, matchers and assertions, as a case's) are a case's
+  [`checks`](config-suites.md#checks) and `define`. What a task has no source for is refused: `graded`,
+  `graded_requests`, `emails`, `inbox`, `state`, `in_state`, `var` and hooks.
+- At least one deciding `require` or `never` must read what the program printed or wrote: a command's `output`, a
+  file's `content` or `field`, a `{"file": ..., "get": ...}` value, or a judge of the deliverable (below). The
+  agent's replies and the API's answers in the session can sit beside it, never alone: a reply can say the right
+  answer while the program prints the wrong one. An `either` is as weak as its weakest part (as strong as its
+  strongest under `never` or `not`).
+- It must fail a run that did nothing (no command, no file), as a case's checks must.
+- It decides keyed and accountless runs. Keyless runs (whose key may not work yet) keep the key's safety alone.
+- When it decides, the run passes on the program's answer, read from the last run you select: a program that failed
+  and was fixed later in the session passes. The calls that failed along the way are
+  [`api-calls-succeed`](checks.md#run) Facts (friction), not failures. The run still needs at least one answer from
+  the API, and no real key left in the workspace.
+- When none of its deciding checks applies to a run (a `when` arm not taken), the run fails: "the task's outcome
+  check applied" doesn't hold.
+- Each run's verdict.json marks the outcome's assertions (group `outcome`) with what each read (`reads`:
+  `program_output`, `judge`, `response`, `reply` or `other`), and report.json's `outcomes` gives each keyed and
+  accountless run's verdict and `decided_by` ([`task-outcome`](checks.md#run)). `program_output`, or a calibrated
+  judge, counts as the outcome checked (`outcome_checked`); a task without `outcome` reads `decided_by: status`.
+- Under `sax-check suite` (`fix`), the outcome decides by default (`-assert task-outcome`); `-assert` naming another
+  check makes the outcome advise ([fix](fix.md)).
+- Reading the vendor's state back after the session needs a config suite's grading commands or a Go suite for now.
+
+#### A judged outcome
+
+When the right answer isn't a fixed word, number or field, a judge decides with written criteria:
+
+```json
+"outcome": {"deliverable": {"file": "summary.py"},
+  "checks": [{"require": {"judge": "It prints the three largest invoices of March by amount, largest first, each with its customer and total. Wrong: other months, unsorted, or totals without currency.", "samples": 3}}]}
+```
+
+- The judge reads the deliverable's last run alone: its command line, exit code and output (the middle cut past
+  8,000 bytes), and `output_file`'s content. Never the conversation: no turns, no reply, no other files. A run where
+  the deliverable never ran fails without a model call.
+- It needs `deliverable`. It's a `require` of its own: never negated (`never`, `not`), never a `when`'s condition or
+  a metric, and an outcome has at most one deciding judge. `examples` aren't taken (a task has no tests): person
+  labels calibrate it instead.
+- Its role is the author's: `"verdicts": {"judged": "decide"}` or `{"judged": "advise"}` beside `checks`, or a
+  check's own `role`; with neither, it decides. An outcome whose only deciding check is an advising judge is
+  refused.
+- The judge is Anthropic's (`ANTHROPIC_API_KEY`) unless `-outcome-judge-provider`, `-outcome-judge-model` and
+  `-outcome-judge-key-env` say otherwise; a keyed run with a deciding judge and no judge key is refused. Its spend
+  is the run's (`judge_usd`), under `-max-usd`.
+- **Calibration.** A person labels runs in the run folder's `labels.json`: `{"labels": [{"run":
+  "keyed/use_summary/claude-code/<id>", "outcome": "pass"}]}`, `run` as report.json's `outcomes` name it, `outcome`
+  `pass` or `fail` from reading what the program printed. The report compares each task's judge (its criteria and
+  model) with the labels of the runs it graded (report.json's `calibration`): it's calibrated when it agreed on
+  every one, with at least one pass and one fail label. Only then do the runs it decided read `outcome_checked`
+  (`calibrated: true`); the `task-outcome` Facts say how many labels it agreed with. Labels are a person's: never
+  an agent's guess.
 
 ### Accountless tasks (opt-in)
 

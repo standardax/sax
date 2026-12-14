@@ -794,6 +794,14 @@
       ]
     },
     {
+      "check": "task-outcome",
+      "name": "Delivered programs get the task's answer",
+      "stage": "Run",
+      "source": "agents",
+      "result": "not_configured",
+      "reason": "no task has an outcome check in vendor.json"
+    },
+    {
       "check": "api-calls-succeed",
       "name": "Agents' API calls succeed",
       "stage": "Run",

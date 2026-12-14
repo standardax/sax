@@ -175,7 +175,10 @@ record; the response gets the new status, body and headers, without `Content-Enc
    `Budget`, each run's `Limits.USD`), the same wording for both runs of a pair (`-wording`, else rotated by `i`).
    A run a case limit stopped (`Stopped` "turn limit", "timeout" or "usd limit") counts as a failure, not an
    incomplete run: the agent needed more than the case allows, which a candidate may change (an agent that stops to
-   ask runs past a one-turn case). A pair with another incomplete side (stopped by "suite budget" or "vendor budget", a run sax
+   ask runs past a one-turn case). A run the spend limit stopped after every deciding requirement held keeps its
+   verdict instead (`cut_after_pass`; [results](../run/results.md#a-runs-outcome-cost-and-stop)): a pass, or a
+   failure when it broke a never check before the stop, so a pair whose arm passed before the stop counts that arm
+   as a pass. A pair with another incomplete side (stopped by "suite budget" or "vendor budget", a run sax
    couldn't observe) or a failed-to-run side is dropped, both its runs left out of both arms' rates (so the arms compare the
    same pairs, on the same wordings); an incomplete baseline's candidate isn't run (the pair is dropped whatever it
    does); a run that can't be made stops fix, and so does a vendor spend ledger that can't be written (recorded in

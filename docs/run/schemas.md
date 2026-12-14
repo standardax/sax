@@ -56,6 +56,7 @@ Record is one run of one case.
 | `unrecognized_secrets`, omitempty | array of object (`results.UnrecognizedSecret`) | UnrecognizedSecrets are the values in a secret slot of a response from the vendor's API that looked random and matched no known secret format: each redacted where it stood, described here without a byte of it. They are warnings (UnrecognizedSecret.Warning), never a failure: the run is judged, counted and uploaded as any other. |
 | `failures`, omitempty | array of object (`results.Failure`) | Failures are what sax saw fail the run whatever its Check finds (a local MCP server that never started): each is judged a failed, deciding assertion. Since schema version 4. |
 | `stopped`, omitempty | string | Stopped is the limit that stopped the run, if one did: "timeout", "turn limit", "usd limit", "suite budget" or "vendor budget". Incomplete then says how. |
+| `unobserved`, omitempty | boolean | Unobserved says sax observed less of the run than Incomplete's reason (the first one given) accounts for: another fault came after it (collecting the record failed after a limit stopped the run, say), or the case's Grade didn't run because the run was already incomplete (a limit stopping it is enough: its Grade-based checks would read nothing). A run its spend limit stopped is decided on what was recorded only when this is false (verdict.CutAfterPass). Records written before this field can't say, and read as false. |
 | `vendor_usd`, omitempty | number | VendorUSD is what the run spent on the product, counted from the case's declared charges by the proxy (Grade's commands included) and Grader.Client: 0 without charges. |
 | `grade_vendor_usd`, omitempty | number | GradeVendorUSD is the part of VendorUSD counted as grading's, set only when the case gives grading its own allowance (Limits.GradeVendorUSD): Grader.Client's, and the agent container's requests after Grade began (Grade's commands, and any code of the agent's they ran); never a sidecar's. The agent's is the rest. With one cap for both the proxy doesn't count them apart, and it's 0. |
 | `vendor_uncounted`, omitempty | number | VendorUncounted is how many 2xx answers' cost couldn't be counted (a charge's PerResponse count that couldn't be read, or a request whose count couldn't be, without a cap): the run's vendor spend is more than VendorUSD by an unknown amount, so a vendor budget it counts toward can't be checked after it. |
@@ -436,8 +437,9 @@ Run is one judged record.
 | `metrics`, omitempty | array of object (`results.Metric`) | t.Metric values |
 | `notes`, omitempty | array of string | what the run and its judging noted: limits, missing files, disagreements |
 | `check_notes`, omitempty | number | CheckNotes is how many of the first Notes are the judging's own (Check's t.Note lines and the disagreements), which judging the run again replaces. |
-| `passed`, omitempty | boolean or null | RunPassed is whether the run passed: sax observed all of it (record.json complete) and every applied, deciding assertion passed (results.Run.Passed's rule). Set by the writers that know the record (the run, judge); nil (left out) where a verdict is written without one. Passed (the method) is the assertions' part alone. |
+| `passed`, omitempty | boolean or null | RunPassed is whether the run passed: sax observed all of it (record.json complete), or its spend limit stopped it after its requirements held (CutAfterPass), and every applied, deciding assertion passed (results.Run.Passed's rule). Set by the writers that know the record (the run, judge); nil (left out) where a verdict is written without one. Passed (the method) is the assertions' part alone. |
 | `incomplete`, omitempty | string | Incomplete is why the verdict decided nothing, "" when it decided: no deciding assertion of the case's Check applied to the run (a Check that returned before its assertions, a Branch not taken, an Otherwise(nil) taken), or the case wasn't found. Such a run doesn't pass and is left out of pass rates, as a run with an incomplete record is. A case that can't decide isn't incomplete: its Check can make only advising assertions (read from the Check judged on the empty record, as validate reads it, never from the assertions this run made), or none and the suite's Verdicts are both Advise. |
+| `cut_after_pass`, omitempty | boolean | CutAfterPass marks a run its case's spend limit (Limits.USD) stopped after every deciding require had held (CutAfterPass, the function): it went on, and the limit cut it off. It's decided on what was recorded before the cut (observed only until then: its never assertions were watched only that far), so RunPassed says whether it passed. Set by the writers that know the record (the run, judge), as RunPassed is. |
 
 ### `results.Assertion`
 
@@ -464,6 +466,7 @@ Assertion is one assertion Check made and its verdict.
 | `role_by`, omitempty | string | RoleBy is whose setting gave the assertion its role: "assertion" (its own Decides or Advises, a config check's role), "case" (the case's JudgedRole, a config case's verdicts), "suite" (the suite's Verdicts) or "default" (none: sax's default, decides). "" when no setting did: a panic, a run failure or an undecided condition, which decide whatever the settings; and in verdicts written before it. |
 | `undecided`, omitempty | boolean | Undecided: a judged assertion with no verdict (the judge couldn't be parsed or reached, samples split evenly, or no judge was available: NotJudged). Holds and Pass are false. |
 | `not_judged`, omitempty | boolean | NotJudged: no judge was available (saxtest without a stub, offline validation). |
+| `reads`, omitempty | string | Reads is what a task outcome's assertion reads, set by sax-check (saxhook.Reads): "program_output" (commands' output, files), "response" (the vendor's answers in the session), "reply" (the agent's replies) or "other"; "" for every other assertion. |
 | `reason`, omitempty | string | a judged assertion's reason |
 | `evidence`, omitempty | array of string | quotes or event references the judge cited |
 | `judge`, omitempty | object (`results.JudgeRun`) or null | how a judged assertion was graded |
@@ -632,6 +635,8 @@ Classification is one pick run, saved as classification.json in its folder (the 
 | `outdated`, omitempty | boolean | the classifier found the recommendation outdated |
 | `currency`, omitempty | string | Currency is the recommendation's, for a pick of the product in a study with Current or Outdated: "current", "outdated" or "unknown". |
 | `currency_source`, omitempty | string | CurrencySource is where Currency comes from: "list" when an entry of Current or Outdated matched the recommendation (those decide), "model" when none did and the classifier's stands; empty without a currency, and in classifications from before it was recorded. |
+| `conditions`, omitempty | string | Conditions are the conditions the answer attaches to its pick, as the classifier gives them: what the pick assumes, when the answer would switch to another option, or what it says to check before committing. Empty for a pick without conditions, for no pick, and in classifications from before they were recorded. |
+| `firmness`, omitempty | string | Firmness is how the answer gives its pick: "firm" when it commits to it, conditions or not, "hedged" when it leaves the choice itself open (a judgment call it says the evidence doesn't settle, a test between options that decides it). Empty for no pick, and in classifications from before it was recorded. |
 | `classifier_model`, omitempty | string | ClassifierModel is the classifier's model that made this classification; empty in classifications from before it was recorded. |
 | `judge`, omitempty | object (`results.PickJudgment`) or null | the classifier's answer as given |
 | `matched`, omitempty | array of string | listed products name, alias and domain matching found (in the answer, then the follow-up) |
@@ -673,6 +678,8 @@ PickJudgment is the classifier's JSON answer (Classification.Judge).
 | `outdated` | boolean | the recommendation is outdated |
 | `currency`, omitempty | string or null | Currency is "current", "outdated" or "unknown" for a pick of the product, and Basis the entry of Current or Outdated it rests on; nil in classifications from before them. |
 | `currency_basis`, omitempty | string or null | the entry of Current or Outdated it rests on |
+| `conditions`, omitempty | string or null | Conditions are what the answer says its pick depends on (what it assumes, when it would switch, what to check before committing), and Firmness "firm" or "hedged"; nil without a pick, and in classifications from before them. |
+| `firmness`, omitempty | string or null | "firm" or "hedged" |
 
 ### `results.JudgeUsage`
 
@@ -789,6 +796,8 @@ PickCell aggregates the runs of one study, prompt, harness and mode.
 | `compared`, omitempty | array of object (`results.PickShare`) | Compared is the share of classified answers naming each product only as an option weighed or rejected, never recommending it. |
 | `outdated` | object (`results.Proportion`) | of the product's picks with a Current list |
 | `currency_unknown`, omitempty | number | CurrencyUnknown counts the product's picks whose recommendation the classifier couldn't call current or outdated against the study's lists. |
+| `hedged`, omitempty | object (`results.Proportion`) | Hedged is the picks the answer called tentative (Classification.Firmness "hedged"), of the classified runs with a pick whose classification records a firmness. Left out when no run records one (runs from before it). |
+| `conditional`, omitempty | object (`results.Proportion`) | Conditional is the picks the answer attached conditions to (Classification.Conditions), of the same runs as Hedged. Left out when no run records a firmness. |
 | `outside`, omitempty | array of object (`results.PickShare`) | named, not listed: the peers to consider |
 | `disagreements` | number | runs where the classifier and matching disagreed |
 | `skills`, omitempty | array of object (`results.SkillShare`) | Skills are the agent skills the cell's runs loaded: for each, the runs that loaded it, of all the cell's runs. |
@@ -932,6 +941,7 @@ FixOutput is fix.json.
 | `misses`, omitempty | array of string | Misses are the URLs the cassette didn't have, after the recording pass: fetched live and added (or 504s with Strict). |
 | `cost_usd` | number | the agents' and the judges' |
 | `notes`, omitempty | array of string | Notes say how the runs were decided where that's owed (sax-check suite on a tasks config: HTTP statuses only), and what fix couldn't check (the frozen-cases check skipped outside git). |
+| `status_only`, omitempty | boolean | StatusOnly: the person chose a comparison of statuses only, not of the program's outcome (sax-check suite -status-only on a task with no outcome check); the report's headline says so. |
 | `vendor_usd`, omitempty | number | VendorUSD is what the runs spent on the product, counted from the case's charges. |
 | `agent_usd` | number | AgentUSD and JudgeUSD split CostUSD. |
 | `judge_usd` | number | the judges' |
@@ -975,6 +985,7 @@ FixRun is one of fix's runs.
 | `error`, omitempty | string | why the run couldn't be made |
 | `incomplete`, omitempty | string | why sax couldn't observe the whole run |
 | `stopped`, omitempty | string | a case limit that stopped it: a failure, not a drop |
+| `cut_after_pass`, omitempty | boolean | CutAfterPass: the spend limit stopped it after its requirements held, so it keeps its verdict (verdict.Run.CutAfterPass), not a failure for the stop. |
 | `cost_usd` | number | the agent's and the judge's |
 | `replay`, omitempty | object: string keys to number | hits, misses, overlays, shimmed |
 | `misses`, omitempty | array of string | the URLs the cassette didn't have |
@@ -1003,6 +1014,7 @@ FixArmReport is one arm's runs: the baseline's or the candidate's.
 | `advising`, omitempty | array of object (`results.AssertionReport`) | each advising assertion's |
 | `metrics`, omitempty | array of object (`results.MetricReport`) | each metric's values |
 | `cost_usd` | number | the arm's spend |
+| `cut_after_pass`, omitempty | number | CutAfterPass counts its runs the spend limit stopped after their requirements held, counted on what was recorded before the stop (verdict.Run.CutAfterPass). |
 
 ### `results.FixDiff`
 
@@ -1184,6 +1196,7 @@ RunLine is one line of report -runs: a case run's values, flat where they can be
 | `complete` | boolean | counted in the report: neither incomplete nor an error |
 | `incomplete`, omitempty | string | why sax couldn't observe the run |
 | `stopped`, omitempty | string | the limit that stopped it |
+| `cut_after_pass`, omitempty | boolean | CutAfterPass: the case's spend limit cut it off after every deciding require held; it's counted, decided on what was recorded before the cut (verdict.Run.CutAfterPass). |
 | `error`, omitempty | string | why the run couldn't be made or read |
 | `cost_usd` | number | the agent's and the judging's model spend |
 | `agent_usd` | number | the agent's |

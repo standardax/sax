@@ -8,7 +8,7 @@ description: Improve a vendor's surface for coding agents with sax, in a loop - 
 You drive sax as a tool: sax runs the agents, records them and does the statistics; you diagnose, edit the
 vendor's real files and decide. Locate sax and `<suite>`:
 - **Go suite module:** find sax with `go list -m -f '{{.Dir}}' github.com/standardax/sax`; `<suite>` is `go run ./cmd/<suite>`.
-- **`vendor.json` (no Go suite):** `<sax>` is the local clone of `github.com/standardax/sax`, case IDs are `use/<task-id>`, and `<suite>` is `<sax>/.bin/sax-check suite -config sax/vendor.json -mode keyed -sax-dir <sax> --` (pass `-assert <id>` before `--` to choose the deciding check; see `docs/check/fix.md`). Prefix every run folder below with `sax/` (for example `sax/runs/before`) so runs stay gitignored, and pass only keyed runs to `-history`.
+- **`vendor.json` (no Go suite):** `<sax>` is the local clone of `github.com/standardax/sax`, case IDs are `use/<task-id>`, and `<suite>` is `<sax>/.bin/sax-check suite -config sax/vendor.json -mode keyed -sax-dir <sax> --` (pass `-assert <id>` before `--` to choose the deciding check; see `docs/check/fix.md`). A task with an `outcome` check is decided by what its delivered program printed or wrote (`task-outcome`, the default then). On a task without one (or with `-assert` naming another check), `fix` refuses to start: give the task an outcome check, or, only when the user agrees to compare statuses, pass `-status-only` before `--`, and quote the report's "status-only comparison:" headline. Prefix every run folder below with `sax/` (for example `sax/runs/before`) so runs stay gitignored, and pass only keyed runs to `-history`.
 
 Every doc path below is relative to sax's folder. Read `docs/improve/README.md` once before you start.
 
@@ -66,7 +66,7 @@ Before the first paid or keyed command, ask the consent question alone, with no 
 7. **Report the decision** from `runs/fix-<name>/fix.json` (`report runs/fix-<name>` prints it again; report a fix
    folder alone): `changes` (each assertion's baseline and candidate rates and the difference with its interval;
    `settled` when the interval leaves out 0), `difference` (`estimate`, `lo`, `hi`), `wins`, `losses`, `e_value`,
-   `stopped`, `cost_usd` and `notes`. On a `vendor.json` (`sax-check suite`), `notes` says the fix compared HTTP statuses (or the `-assert` check) only, not the program's outcome: quote it with the decision. The e-value is two-sided: ship only when it reached 20 **and** the candidate is ahead
+   `stopped`, `cost_usd` and `notes`. On a `vendor.json` (`sax-check suite`), `notes` says whether the fix compared the task's outcome check or HTTP statuses (or the `-assert` check) only, and fix.json's `status_only` marks a status-only comparison: quote them with the decision. The e-value is two-sided: ship only when it reached 20 **and** the candidate is ahead
    (`difference.estimate > 0`, `wins > losses`), and no important `changes` row is `settled` with a negative
    estimate; say "no evidence either way" when `-n` ran out below 20. fix exits 1 when a run couldn't be made or a
    cap stopped it (fix.json is still written: read `stopped`), and 0 for a tie or a loss. Never call a candidate

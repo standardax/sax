@@ -81,6 +81,9 @@ type FixConfig struct {
 	// Notes say how the runs are decided (the suite's FixNotes): printed before the plan and in
 	// the report, and kept in fix.json's notes.
 	Notes []string
+	// StatusOnly marks a comparison of statuses only (the suite's FixStatusOnly): fix.json's
+	// status_only, and the report's headline says so.
+	StatusOnly bool
 
 	git func(dir string, args ...string) (string, error) // tests
 }
@@ -160,7 +163,7 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 		return FixOutput{}, err
 	}
 	out := FixOutput{Case: cfg.Case.ID, Harness: cfg.Harness, Model: cfg.Model, Wording: cfg.Wording, MaxRuns: cfg.N,
-		Strict: cfg.Strict, Pairs: []fixPair{}}
+		Strict: cfg.Strict, Pairs: []fixPair{}, StatusOnly: cfg.StatusOnly}
 	for _, n := range append(append([]string{}, cfg.Notes...), frozen) {
 		if n != "" {
 			out.Notes = append(out.Notes, n)
@@ -229,8 +232,9 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 			if res.Unpriced != "" {
 				rr.Unpriced = true
 			}
-			rr = limitFails(rr)
-			fr = fixRun{Dir: dir, Passed: rr.Passed, Error: rr.Error, Incomplete: rr.Incomplete, Stopped: rr.Stopped, CostUSD: rr.CostUSD}
+			rr = armRun(arm, rr, r)
+			fr = fixRun{Dir: dir, Passed: rr.Passed, Error: rr.Error, Incomplete: rr.Incomplete, Stopped: rr.Stopped,
+				CutAfterPass: rr.CutAfterPass, CostUSD: rr.CostUSD}
 			if r != nil {
 				fr.Replay, fr.Misses = replayCounts(r.Requests)
 			}
@@ -520,6 +524,7 @@ func armReport(runs []reportRun, early bool) fixArmReport {
 	if len(rep.Groups) > 0 {
 		g := rep.Groups[0]
 		out.Pass, out.Deciding, out.Advising, out.Metrics, out.CostUSD = g.Pass, fileAssertions(g.Deciding), fileAssertions(g.Advising), g.Metrics, g.Cost.TotalUSD
+		out.CutAfterPass = g.CutAfterPass
 	} else {
 		out.Pass = rateOf(0, 0)
 	}
@@ -631,17 +636,33 @@ func printFixPlan(w io.Writer, cfg FixConfig, out FixOutput) {
 
 func fixLine(arm string, i int, r reportRun) string {
 	line := strings.Replace(repeatLine(r, i), r.Case+"  "+r.Harness, arm+" "+r.Case, 1)
-	if r.Incomplete == "" && r.Stopped != "" {
+	if r.Incomplete == "" && r.Stopped != "" && !r.CutAfterPass { // repeatLine notes a cut after a pass
 		line += "  (stopped by its " + r.Stopped + ": a failure)"
 	}
 	return line
 }
 
+// armRun is a fix run as its arm counts it: a recording run any limit stopped is incomplete whatever
+// its verdict (its cassette may lack what it didn't reach); the arms' runs go through limitFails.
+func armRun(arm string, rr reportRun, r *rec.Record) reportRun {
+	if arm != "record" {
+		return limitFails(rr)
+	}
+	if r != nil && r.Incomplete != "" && rr.Error == "" {
+		rr.Incomplete, rr.CutAfterPass, rr.Passed = r.Incomplete, false, false
+	}
+	return rr
+}
+
 // limitFails counts a run a case limit stopped (its turns, time or spend) as a failure, not an
 // incomplete run: the agent needed more than the case allows, which is what a candidate may
 // change (an agent that stops to ask runs past a one-turn case). A run stopped by the suite's
-// budget, or one sax couldn't observe, stays incomplete and its pair is dropped.
+// budget, or one sax couldn't observe, stays incomplete and its pair is dropped. A run the spend
+// limit cut off after its requirements held keeps its verdict (verdict.CutAfterPass).
 func limitFails(r reportRun) reportRun {
+	if r.CutAfterPass {
+		return r // decided on what was recorded before the cut: passed, or failed on a never
+	}
 	switch r.Stopped {
 	case "turn limit", "timeout", "usd limit":
 		if r.Error == "" {

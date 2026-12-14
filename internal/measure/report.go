@@ -44,12 +44,17 @@ type groupReport struct {
 	Stopped    map[string]int `json:"stopped,omitempty"`
 	// JudgeDecides is set when an LLM judge decided the verdict of any of the group's complete runs:
 	// a deciding judged assertion applied and graded (judgeDecides).
-	JudgeDecides *judgeDecides     `json:"judge_decides,omitempty"`
-	Wordings     []wordingReport   `json:"wordings,omitempty"`
-	Deciding     []assertionReport `json:"deciding,omitempty"`
-	Advising     []assertionReport `json:"advising,omitempty"`
-	Metrics      []metricReport    `json:"metrics,omitempty"`
-	Cost         costReport        `json:"cost"`
+	JudgeDecides *judgeDecides `json:"judge_decides,omitempty"`
+	// CutAfterPass counts the runs whose requirements held before their case's spend limit stopped
+	// them (verdict.CutAfterPass), and CutAfterPassFailed those of them that broke a never check
+	// before the stop (failed; the rest passed). They count in Pass, observed only until the stop.
+	CutAfterPass       int               `json:"cut_after_pass,omitempty"`
+	CutAfterPassFailed int               `json:"cut_after_pass_failed,omitempty"`
+	Wordings           []wordingReport   `json:"wordings,omitempty"`
+	Deciding           []assertionReport `json:"deciding,omitempty"`
+	Advising           []assertionReport `json:"advising,omitempty"`
+	Metrics            []metricReport    `json:"metrics,omitempty"`
+	Cost               costReport        `json:"cost"`
 	// CandidateRuns counts the runs made with candidate inputs (run -pages..., a fix's candidate
 	// arm), not the live surface; Candidates lists their inputs ("-pages <value>").
 	CandidateRuns int      `json:"candidate_runs,omitempty"`
@@ -306,6 +311,12 @@ func (g *groupReport) add(r reportRun) {
 	g.Pass.N++
 	w.complete++
 	g.caseRuns[r.Case]++
+	if r.CutAfterPass {
+		g.CutAfterPass++
+		if !r.Passed {
+			g.CutAfterPassFailed++
+		}
+	}
 	if models, by, ok := judgeDecided(r.Assertions); ok {
 		if g.JudgeDecides == nil {
 			g.JudgeDecides = &judgeDecides{By: []string{}}

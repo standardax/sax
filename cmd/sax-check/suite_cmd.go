@@ -35,11 +35,13 @@ const suiteDefaultBudgetUSD = 10
 //	sax-check suite -config vendor.json [-mode keyed] [-assert id] [-sax-dir dir] [-inventory file] -- <cmd> [args...]
 func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	var configPath, mode, assertID, saxDir, inventory string
+	var statusOnly bool
 	fs := flag.NewFlagSet("sax-check suite", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.StringVar(&configPath, "config", "", "vendor.json (docs/check/config.md)")
 	fs.StringVar(&mode, "mode", modeKeyed, "suite mode: keyed (default), keyless, accountless or pick; cases runs vendor.json's own cases (docs/check/config-suites.md)")
 	fs.StringVar(&assertID, "assert", "", "with -mode keyed, the assertion that decides pass/fail (default api-calls-succeed); others advise")
+	fs.BoolVar(&statusOnly, "status-only", false, "with fix on a task its outcome check doesn't decide (none, or -assert names another check): compare statuses anyway, and say so in fix.json and its report")
 	fs.StringVar(&saxDir, "sax-dir", "", "a sax checkout's module folder, for a sax-check built from it")
 	fs.StringVar(&inventory, "inventory", "", "with -mode pick, an inventory.json (sax-check crawl's) to compare the pick prompts with: a note names each that shares six words in a row with the vendor's pages")
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
@@ -62,8 +64,8 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		configPath = abs
 	}
 	if mode == modeCases {
-		if assertID != "" {
-			fmt.Fprintln(stderr, "-assert goes with -mode keyed: a config's cases decide by their own checks")
+		if assertID != "" || statusOnly {
+			fmt.Fprintln(stderr, "-assert and -status-only go with -mode keyed or accountless: a config's cases decide by their own checks")
 			return 2
 		}
 		return runCasesCmd(ctx, casesFlags{saxDir: saxDir, inventory: inventory}, configPath, subArgs, stdout, stderr)
@@ -88,6 +90,9 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		return code
 	}
 	assertID = defaultAssert(c, mode, assertID)
+	if code := c.checkStatusOnly(mode, cmdName, cmdArgs, assertID, statusOnly, stderr); code != 0 {
+		return code
+	}
 	plan, err := prepareSuiteCommand(c, mode, cmdName, cmdArgs, cfgDir, stderr)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -123,7 +128,8 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	}
 	s := saxhook.Suite(buildSuiteWithAssert(c, cfgDir, suiteDir, mode, assertID, plan.opts...))
 	if cmdName == "fix" {
-		s.FixNotes = append(s.FixNotes, statusOnlyNote(assertID))
+		s.FixNotes = append(s.FixNotes, c.fixNote(mode, assertID, fixTask(c, cmdArgs)))
+		s.FixStatusOnly = statusOnly
 	}
 	return cli.Main(forwarded, s)
 }
@@ -131,7 +137,7 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 // statusOnlyNote is what fix on vendor.json's tasks says about how its runs are decided: by the
 // deciding check (decide, defaultAssert's), never by the program's outcome, which tasks don't check.
 func statusOnlyNote(decide string) string {
-	const outcome = "; vendor.json's tasks have no outcome check, so a run whose program printed a wrong answer can pass"
+	const outcome = "; no outcome check decides, so a run whose program printed a wrong answer can pass"
 	switch decide {
 	case checkcatalog.APICallsSucceed:
 		return "this fix compares HTTP statuses only: a run passes when it called the API and every endpoint's last call ended as the task expects (api-calls-succeed)" + outcome
@@ -141,6 +147,97 @@ func statusOnlyNote(decide string) string {
 		return "this fix compares agent-404s only: whether a run reached the API and got no 404 or 410 on the vendor's hosts" + outcome
 	}
 	return "this fix compares " + decide + " only: what the agent's requests to the API sent" + outcome
+}
+
+// fixNote is what fix on vendor.json's tasks says about how its runs are decided in mode: by each
+// task's outcome check where it has one and decide is task-outcome, the others by decide's check
+// (statusOnlyNote). With the fixed task (fixTask), only it.
+func (c *Config) fixNote(mode, decide string, only *Task) string {
+	if decide != checkcatalog.TaskOutcome {
+		return statusOnlyNote(decide)
+	}
+	var with, without []string
+	for _, t := range c.Tasks {
+		if !t.RunsIn(mode) || only != nil && t.ID != only.ID {
+			continue
+		}
+		if t.HasOutcome() {
+			with = append(with, "use/"+t.ID)
+		} else {
+			without = append(without, "use/"+t.ID)
+		}
+	}
+	if len(with) == 0 { // a task without one decides by api-calls-succeed
+		return statusOnlyNote(checkcatalog.APICallsSucceed)
+	}
+	note := "this fix compares outcome checks (what the delivered program printed or wrote) for " + strings.Join(with, ", ")
+	if len(without) > 0 {
+		note += "; " + strings.Join(without, ", ") + " have no outcome check, so it compares HTTP statuses only for them, and a run whose program printed a wrong answer can pass"
+	}
+	return note
+}
+
+// fixTask is the task fix's -case names (use/<id>), nil when it names none of c's (fix then says
+// so itself).
+func fixTask(c *Config, args []string) *Task {
+	id, ok, err := singleFlagValue(args, "case")
+	if !ok || err != nil {
+		return nil
+	}
+	for i, t := range c.Tasks {
+		if "use/"+t.ID == id {
+			return &c.Tasks[i]
+		}
+	}
+	return nil
+}
+
+// checkStatusOnly refuses -status-only where it means nothing (not fix, or a task its outcome
+// check decides), and fix on a task its outcome check doesn't decide without it: a status-only
+// comparison is the person's choice, said in fix.json and its report. fix without its -case (or
+// with -h) is left to fix to answer.
+func (c *Config) checkStatusOnly(mode, cmdName string, args []string, decide string, statusOnly bool, stderr io.Writer) int {
+	if cmdName != "fix" {
+		if statusOnly {
+			fmt.Fprintln(stderr, "-status-only goes with fix")
+			return 2
+		}
+		return 0
+	}
+	t := fixTask(c, args)
+	if t == nil || helpAsked(args) {
+		return 0
+	}
+	id := "use/" + t.ID
+	switch decided := c.outcomeDecides(*t, mode, decide); {
+	case decided && statusOnly:
+		fmt.Fprintf(stderr, "-status-only: %s is decided by its outcome check (task-outcome); drop -status-only, or pass -assert api-calls-succeed -status-only to compare statuses instead\n", id)
+		return 2
+	case decided || statusOnly:
+		return 0
+	case t.HasOutcome():
+		fmt.Fprintf(stderr, "fix on %s with -assert %s compares %s only, not the task's outcome check: drop -assert so task-outcome decides, or pass -status-only to compare it anyway\n", id, decide, decide)
+	default:
+		if decide == checkcatalog.TaskOutcome { // a task without one decides by api-calls-succeed
+			decide = checkcatalog.APICallsSucceed
+		}
+		fmt.Fprintf(stderr, "fix on %s would compare %s only (%s): a run whose program prints a wrong answer can pass. Give the task an outcome check (docs/check/config.md#outcome-checks), or pass -status-only to compare it anyway\n",
+			id, decide, statusWhat(decide))
+	}
+	return 2
+}
+
+// statusWhat is what decide compares, in a few words.
+func statusWhat(decide string) string {
+	switch decide {
+	case checkcatalog.APICallsSucceed:
+		return "HTTP statuses"
+	case checkcatalog.KeyedExecutionFriction:
+		return "retries and errors before the first success"
+	case checkcatalog.Agent404s:
+		return "404s on the vendor's hosts"
+	}
+	return "what the agent's requests sent"
 }
 
 type suitePlan struct {
@@ -266,12 +363,15 @@ func helpAsked(args []string) bool {
 	return false
 }
 
-// defaultAssert is the assertion that decides a sax-check suite run: -assert's, else
-// api-calls-succeed (keyed, when the config's API is read, and accountless), else keyed's first.
+// defaultAssert is the assertion that decides a sax-check suite run: -assert's, else task-outcome
+// when a task of the mode has an outcome check, else api-calls-succeed (keyed, when the config's
+// API is read, and accountless), else keyed's first.
 func defaultAssert(c *Config, mode, assertID string) string {
 	switch {
 	case assertID != "":
 		return assertID
+	case mode == modeAccountless && c.anyOutcome(modeAccountless):
+		return checkcatalog.TaskOutcome
 	case mode == modeAccountless:
 		return checkcatalog.APICallsSucceed
 	case mode == modeKeyed:

@@ -60,6 +60,9 @@ type Record struct {
 	// red is the run's redactor (the run folder's markers), set for a run's Check and sax judge;
 	// nil redacts the record's values as "[redacted]".
 	red *redact.Redactor
+	// strip, in a fix's runs (both arms), removes the candidate's words from a deliverable judge's
+	// evidence (bundle.Strip); nil strips nothing.
+	strip *bundle.Strip
 
 	// heldJudged is set when Holds is asked about a judged assertion: a branch on the judge that
 	// the refusal of a run without the judge's key counts.
