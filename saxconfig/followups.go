@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"text/template"
 	tparse "text/template/parse"
@@ -13,27 +14,43 @@ import (
 
 // checkFollowUpTemplate refuses, at load, a follow-up text (hint, say, ask) sax can't render as
 // it renders the wording (sax.Templated): a template that doesn't parse, a {{.k}} that names no
-// start var, a range or a named template, a function called wrongly, or {{env "name"}} naming a
-// credential the world doesn't have. It renders once with stand-in values: no start var holds a
+// start var, a range or a named template, a function called wrongly, or {{env}}, {{inbox}},
+// {{service}} or {{browser}} naming what the case's world doesn't have. It renders once with stand-in values: no start var holds a
 // list, so a text without range can't grow.
-func (l *loader) checkFollowUpTemplate(n *node, text string, vars map[string]bool, creds []sax.Credential) {
+func (l *loader) checkFollowUpTemplate(n *node, text string, vars map[string]bool, world sax.World) {
 	if !strings.Contains(text, "{{") {
 		return
 	}
-	stand := func(...string) string { return "x" }
 	funcs := template.FuncMap{
 		"env": func(name string) (string, error) {
-			for _, c := range creds {
+			for _, c := range world.Credentials {
 				if c.Name == name {
 					return "x", nil
 				}
 			}
 			return "", fmt.Errorf("no credential %q in the case's world", name)
 		},
-		"runid":   func() string { return "x" },
-		"inbox":   func(string) string { return stand() },
-		"service": func(string) string { return stand() },
-		"browser": func() string { return "x" },
+		"runid": func() string { return "x" },
+		"inbox": func(name string) (string, error) {
+			if slices.Contains(world.Inboxes, name) {
+				return "x", nil
+			}
+			return "", fmt.Errorf("no inbox %q in the case's world", name)
+		},
+		"service": func(name string) (string, error) {
+			for _, sv := range world.Services {
+				if sv.Name == name {
+					return "x", nil
+				}
+			}
+			return "", fmt.Errorf("no service %q in the case's world", name)
+		},
+		"browser": func() (string, error) {
+			if !world.Browser {
+				return "", errors.New("the case's world has no browser")
+			}
+			return "x", nil
+		},
 	}
 	t, err := template.New("follow-up").Funcs(funcs).Option("missingkey=error").Parse(text)
 	if err != nil {

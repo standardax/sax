@@ -56,6 +56,9 @@ func TestFollowUpTemplateRefusals(t *testing.T) {
 		{`Key in {{env "other"}}.`, `no credential "other" in the case's world`},
 		{`Run {{runid "x"}}.`, `the text's template can't render`},
 		{`{{define "x"}}y{{end}}z`, `defines a template`},
+		{`Mail {{inbox "support"}}.`, `no inbox "support" in the case's world`},
+		{`Call {{service "oauth"}}.`, `no service "oauth" in the case's world`},
+		{`Open {{browser}}.`, `the case's world has no browser`},
 	} {
 		drive := `{"start": {"vars": {"note": {"state": "note"}}}, "then": [{"if": {"asked": "last"}, "say": ` + quote(tc.text) + `}]}`
 		_, err := Parse([]byte(withDrive(drive)), "/suite/vendor.json", nil)

@@ -97,7 +97,7 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 	}
 	var ups []srcscan.FollowUp
 	if d := n.get("drive"); d != nil {
-		c.Drive, ups = l.readDrive(d, c.World.Credentials)
+		c.Drive, ups = l.readDrive(d, c.World)
 		l.noteDriveVars(c.ID, d)
 	} else {
 		creds := c.World.Credentials
@@ -268,7 +268,8 @@ func (l *loader) charges(n *node) []sax.Charge {
 
 // ---- drive ----
 
-func (l *loader) readDrive(n *node, worldCreds []sax.Credential) (func(*sax.Driver), []srcscan.FollowUp) {
+func (l *loader) readDrive(n *node, world sax.World) (func(*sax.Driver), []srcscan.FollowUp) {
+	worldCreds := world.Credentials
 	if n.kind == 'o' && n.get("hook") != nil {
 		if len(n.keys) != 1 {
 			l.bad(n.path, "a drive is a hook or start and then, not both")
@@ -338,7 +339,7 @@ func (l *loader) readDrive(n *node, worldCreds []sax.Credential) (func(*sax.Driv
 						th.kind = k
 						var ok bool
 						if th.text, ok = l.str(v); ok && k != "incomplete" {
-							l.checkFollowUpTemplate(v, th.text, declared, worldCreds)
+							l.checkFollowUpTemplate(v, th.text, declared, world)
 						}
 					}
 				}

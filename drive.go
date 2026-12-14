@@ -143,7 +143,7 @@ func (d *Driver) Start(opts ...StartOption) *Session {
 	for _, c := range cfg.creds {
 		given = append(given, c.Name)
 	}
-	d.started = d.h.Start(prompt, cfg.vars, given).N > 0
+	d.started = d.h.Start(prompt, maps.Clone(d.vars), given).N > 0
 	return &Session{d: d}
 }
 
