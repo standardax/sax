@@ -364,6 +364,13 @@ type Case struct {
 	Limits   Limits
 	Wordings []Wording // at least one; results are reported per wording
 
+	// JudgedRole is whether the case's judged assertions (Judge) decide its verdict (Decide) or
+	// only advise (Advise), the case author's choice for this case over the suite's Verdicts; 0
+	// keeps the suite's. An assertion's own Decides or Advises still wins, and the suite's baselines
+	// keep the suite's Verdicts. Reports say when a judge decided a run's verdict, and whose setting
+	// made it decide.
+	JudgedRole Role
+
 	// Reference is a directory of turn scripts; see "Reference scripts".
 	Reference string
 
