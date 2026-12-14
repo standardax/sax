@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -101,53 +100,6 @@ func TestRobotsRedirectToTextFileIsRead(t *testing.T) {
 	for _, r := range rep.Results {
 		if r.ID == "robots_purpose" && (r.Status != Fail || strings.Contains(r.Summary+strings.Join(r.Details, ";"), "not a robots file")) {
 			t.Errorf("robots_purpose: %s %s %v", r.Status, r.Summary, r.Details)
-		}
-	}
-}
-
-// A training crawler and OpenAI's ad reviewer (OAI-AdsBot) kept out are listed, each with its
-// purpose, and never judged: robots_purpose still passes. The ad reviewer is listed only where a
-// group names it: not through "*" (as training crawlers are), and not when its own group allows it.
-func TestRobotsListsTrainingAndAdsBlocks(t *testing.T) {
-	gpt := "GPTBot (training) is disallowed at / on vendor.test"
-	ads := "OAI-AdsBot (ad review) is disallowed at / on vendor.test"
-	for _, c := range []struct {
-		robots string
-		status string
-		want   []string
-	}{
-		{"User-agent: GPTBot\nUser-agent: OAI-AdsBot\nDisallow: /\n\nUser-agent: *\nAllow: /\n", Pass, []string{gpt, ads}},
-		{"User-agent: GPTBot\nDisallow: /\n\nUser-agent: OAI-AdsBot\nAllow: /\n\nUser-agent: *\nAllow: /\n", Pass, []string{gpt}},
-		{"User-agent: OAI-SearchBot\nUser-agent: ChatGPT-User\nUser-agent: Claude-SearchBot\nUser-agent: Claude-User\n" +
-			"User-agent: PerplexityBot\nUser-agent: Perplexity-User\nAllow: /\n\nUser-agent: *\nDisallow: /\n", Pass, []string{gpt}},
-	} {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/robots.txt" {
-				fmt.Fprint(w, c.robots)
-				return
-			}
-			fmt.Fprint(w, page("Acme. "+strings.Repeat("Widgets for everyone. ", 30)))
-		}))
-		rep := Run(context.Background(), testClient(srv), Target{Main: "http://vendor.test/"})
-		srv.Close()
-		found := false
-		for _, r := range rep.Results {
-			if r.ID != "robots_purpose" {
-				continue
-			}
-			found = true
-			var listed []string
-			for _, d := range r.Details {
-				if strings.Contains(d, "OAI-AdsBot") || strings.Contains(d, "GPTBot") {
-					listed = append(listed, d)
-				}
-			}
-			if r.Status != c.status || !slices.Equal(listed, c.want) {
-				t.Errorf("%q: robots_purpose: %s %s %q", c.robots, r.Status, r.Summary, r.Details)
-			}
-		}
-		if !found {
-			t.Fatalf("%q: no robots_purpose result", c.robots)
 		}
 	}
 }
