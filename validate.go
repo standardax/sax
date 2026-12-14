@@ -52,6 +52,8 @@ func init() {
 	}
 	saxhook.LiveFacts = func(s any) []string { return hookArg[*Suite](s, "LiveFacts").liveFacts() }
 	saxhook.At = func(t any, where string) { hookArg[*T](t, "At").st.at = where }
+	saxhook.Reads = func(t any, reads string) { hookArg[*T](t, "Reads").st.reads = reads }
+	saxhook.Applied = func(t any) bool { return hookArg[*T](t, "Applied").applied }
 	saxhook.InScope = func(c any, u *url.URL) bool {
 		for _, p := range hookArg[Credential](c, "InScope").Scope {
 			if _, ok := p.match(nil, u); ok {

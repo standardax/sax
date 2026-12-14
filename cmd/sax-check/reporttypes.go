@@ -24,4 +24,5 @@ type (
 	PassCount      = runfiles.PassCount
 	HarnessInfo    = runfiles.HarnessInfo
 	Unregistered   = runfiles.UnregisteredSecret
+	RunOutcome     = runfiles.RunOutcome
 )

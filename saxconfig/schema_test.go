@@ -108,6 +108,7 @@ var formTypes = map[string]map[string]string{
 	"follow-up":      {"if": "#assertion", "hint": "string", "say": "string", "ask": "string", "incomplete": "string", "name": "string", "handover": "strings", "wait_seconds": "number"},
 	"grade":          {"name": "string", "command": "strings", "credentials": "strings", "env": "stringMap", "stdin": "string", "dir": "string", "timeout_minutes": "number", "fresh_placeholders": "boolean"},
 	"judge examples": {"pass": "strings", "fail": "strings"},
+	"outcome":        {"checks": "#checks", "define": "object"},
 	"switch arm":     {"when": "#assertion", "checks": "#checks", "otherwise": "any"},
 	"program":        {"name": "string", "args": "matchers"},
 	"docs_read":      {"hosts": "strings"},

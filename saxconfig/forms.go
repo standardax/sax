@@ -48,6 +48,7 @@ var forms = map[string][]string{
 	"docs_results":   {"sources", "topic"},
 	"docs source":    {"host", "path"},
 	"verdicts":       {"code", "judged"},
+	"outcome":        {"checks", "define"},
 	"judge":          {"provider", "model", "escalate"},
 	"escalate":       {"provider", "model", "threshold", "on_fail"},
 	"stray_writes":   {"to", "method", "creates_return", "id_segment", "example"},

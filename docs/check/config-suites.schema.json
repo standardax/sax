@@ -2647,6 +2647,18 @@
         }
       ]
     },
+    "outcome": {
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "$ref": "#/$defs/checks"
+        },
+        "define": {
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
     "pattern": {
       "additionalProperties": false,
       "properties": {

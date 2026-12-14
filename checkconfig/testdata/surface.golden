@@ -221,13 +221,15 @@ type SecretFormat (not comparable) struct
 	In []string `json:"in,omitempty"`
 	Host string `json:"host,omitempty"`
 	method (T) Validate([]NotSecret) error
-type Task (comparable) struct
+type Task (not comparable) struct
 	ID string `json:"id"`
 	Summary string `json:"summary,omitempty"`
 	Prompt string `json:"prompt"`
 	Repo string `json:"repo,omitempty"`
 	Accountless bool `json:"accountless,omitempty"`
 	Expect *Expect `json:"expect,omitempty"`
+	Outcome encoding/json/jsontext.Value `json:"outcome,omitempty"`
+	method (T) HasOutcome() bool
 	method (T) RunsIn(string) bool
 type Version (comparable) struct
 	Header string `json:"header"`

@@ -1609,6 +1609,11 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
   (`TestRepoGitHTTPSOnly`), and a remote MCP server https; a credential an MCP server takes reaches the agent only
   when the case names it (`TestMCPServers`).
 - `validate -require-samples` fails a case that runs with no recorded run passing it (`TestCasesRecordedSamples`).
+- A `vendor.json` task's `outcome` is the same checks language, compiled when the config loads: it's refused unless
+  a deciding check reads what the delivered program printed or wrote (never the agent's replies or the API's answers
+  alone, an `either` as weak as its weakest part), unless it fails a run that did nothing, and with a form a task has
+  no source for; each of its assertions records what it read, and a run none of whose deciding outcome checks applied
+  fails (`TestOutcomeReads`, `TestOutcomeRefused`, `TestTaskOutcomeNotApplied`, `TestOutcomeDecidesTask`).
 - Steps are bounded: 32 per setup or cleanup, 200 items per step, 15 attempts, polls of at most 120 seconds, 250
   requests and 5 minutes in all, 1 MiB per response; a cleanup over the record touches only items its `where` keeps
   (`TestStepsRefusedAtLoad`, `TestCleanupFromRecord`).

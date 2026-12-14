@@ -123,7 +123,7 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	}
 	s := saxhook.Suite(buildSuiteWithAssert(c, cfgDir, suiteDir, mode, assertID, plan.opts...))
 	if cmdName == "fix" {
-		s.FixNotes = append(s.FixNotes, statusOnlyNote(assertID))
+		s.FixNotes = append(s.FixNotes, c.fixNote(mode, assertID))
 	}
 	return cli.Main(forwarded, s)
 }
@@ -141,6 +141,31 @@ func statusOnlyNote(decide string) string {
 		return "this fix compares agent-404s only: whether a run reached the API and got no 404 or 410 on the vendor's hosts" + outcome
 	}
 	return "this fix compares " + decide + " only: what the agent's requests to the API sent" + outcome
+}
+
+// fixNote is what fix on vendor.json's tasks says about how its runs are decided in mode: by each
+// task's outcome check where it has one and decide is task-outcome, the others by decide's check
+// (statusOnlyNote).
+func (c *Config) fixNote(mode, decide string) string {
+	if decide != checkcatalog.TaskOutcome {
+		return statusOnlyNote(decide)
+	}
+	var with, without []string
+	for _, t := range c.Tasks {
+		if !t.RunsIn(mode) {
+			continue
+		}
+		if t.HasOutcome() {
+			with = append(with, "use/"+t.ID)
+		} else {
+			without = append(without, "use/"+t.ID)
+		}
+	}
+	note := "this fix compares outcome checks (what the delivered program printed or wrote) for " + strings.Join(with, ", ")
+	if len(without) > 0 {
+		note += "; " + strings.Join(without, ", ") + " have no outcome check, so it compares HTTP statuses only for them, and a run whose program printed a wrong answer can pass"
+	}
+	return note
 }
 
 type suitePlan struct {
@@ -266,12 +291,15 @@ func helpAsked(args []string) bool {
 	return false
 }
 
-// defaultAssert is the assertion that decides a sax-check suite run: -assert's, else
-// api-calls-succeed (keyed, when the config's API is read, and accountless), else keyed's first.
+// defaultAssert is the assertion that decides a sax-check suite run: -assert's, else task-outcome
+// when a task of the mode has an outcome check, else api-calls-succeed (keyed, when the config's
+// API is read, and accountless), else keyed's first.
 func defaultAssert(c *Config, mode, assertID string) string {
 	switch {
 	case assertID != "":
 		return assertID
+	case mode == modeAccountless && c.anyOutcome(modeAccountless):
+		return checkcatalog.TaskOutcome
 	case mode == modeAccountless:
 		return checkcatalog.APICallsSucceed
 	case mode == modeKeyed:

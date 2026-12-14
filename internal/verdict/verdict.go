@@ -132,6 +132,11 @@ type Assertion struct {
 	// NotJudged: no judge was available (saxtest without a stub, offline validation).
 	NotJudged bool `json:"not_judged,omitempty"`
 
+	// Reads is what a task outcome's assertion reads, set by sax-check (saxhook.Reads):
+	// "program_output" (commands' output, files), "response" (the vendor's answers in the session),
+	// "reply" (the agent's replies) or "other"; "" for every other assertion.
+	Reads string `json:"reads,omitempty"`
+
 	Reason   string    `json:"reason,omitempty"`   // a judged assertion's reason
 	Evidence []string  `json:"evidence,omitempty"` // quotes or event references the judge cited
 	Judge    *JudgeRun `json:"judge,omitempty"`    // how a judged assertion was graded

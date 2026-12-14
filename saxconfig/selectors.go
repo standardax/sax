@@ -97,6 +97,10 @@ func (l *loader) selector(n *node, c ctx) *selector {
 	if !l.orderSafe(n, rest) {
 		return nil
 	}
+	if l.refuseInOutcome(n.at(start), start) {
+		return nil
+	}
+	l.oc.selectorRead(start)
 	var base *selector
 	v := n.obj[start]
 	switch start {
@@ -232,6 +236,7 @@ func (l *loader) applyFilters(s *selector, n *node, keys []string, c ctx) *selec
 type filterB func(e env, x any) any
 
 func (l *loader) filter(kind, k string, v *node, c ctx) filterB {
+	defer l.oc.inFilter(kind, k)()
 	if kind != "files" && contains(commonFilters, k) {
 		return l.commonFilter(k, v, c)
 	}

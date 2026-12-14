@@ -30,6 +30,8 @@ type (
 	PickCount = runfiles.PickCount
 	// RunCount is how many runs of a task each harness made (Report.Runs).
 	RunCount = runfiles.RunCount
+	// RunOutcome is one task run's verdict and what decided it (Report.Outcomes).
+	RunOutcome = runfiles.RunOutcome
 	// PeerSummary is a peer's static probe, as facts (Report.Peers).
 	PeerSummary = runfiles.PeerSummary
 	// PeerFact is one probe result on a peer.
