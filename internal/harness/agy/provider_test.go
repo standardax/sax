@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	convID      = `"conversation_id":"0d3d221a-8d0c-4103-8ccf-a454a51d500c"`
+	convID      = `"conversation_id":"11111111-2222-4333-8444-000000000001"`
 	userStep    = `{"event":"step_update","step_update":{` + convID + `,"step_index":0,"state":"DONE","step_type":"user_input"}}`
 	errStep1    = `{"event":"step_update","step_update":{` + convID + `,"step_index":1,"state":"DONE","step_type":"error_message","duration_seconds":0}}`
 	errStep2    = `{"event":"step_update","step_update":{` + convID + `,"step_index":2,"state":"DONE","step_type":"error_message","duration_seconds":0}}`
