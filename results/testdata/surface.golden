@@ -68,6 +68,7 @@ type Assertion (not comparable) struct
 	Line int `json:"line,omitempty"`
 	Source string `json:"source,omitempty"`
 	Role string `json:"role,omitempty"`
+	RoleBy string `json:"role_by,omitempty"`
 	Undecided bool `json:"undecided,omitempty"`
 	NotJudged bool `json:"not_judged,omitempty"`
 	Reads string `json:"reads,omitempty"`

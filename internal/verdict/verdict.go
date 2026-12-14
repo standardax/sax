@@ -104,6 +104,11 @@ const (
 
 	RoleDecides = "decides" // counts toward the run's verdict
 	RoleAdvises = "advises" // reported only
+
+	RoleByAssertion = "assertion" // the assertion's own role (Decides, Advises)
+	RoleByCase      = "case"      // the case's JudgedRole
+	RoleBySuite     = "suite"     // the suite's Verdicts
+	RoleByDefault   = "default"   // none of them: sax's default, decides
 )
 
 // Assertion is one assertion Check made and its verdict.
@@ -125,6 +130,12 @@ type Assertion struct {
 
 	Source string `json:"source,omitempty"` // "code" (SourceCode) or "judged" (SourceJudged); "" in older verdicts means code
 	Role   string `json:"role,omitempty"`   // "decides" (RoleDecides) or "advises" (RoleAdvises); "" in older verdicts means decides
+	// RoleBy is whose setting gave the assertion its role: "assertion" (its own Decides or Advises,
+	// a config check's role), "case" (the case's JudgedRole, a config case's verdicts), "suite" (the
+	// suite's Verdicts) or "default" (none: sax's default, decides). "" when no setting did: a panic,
+	// a run failure or an undecided condition, which decide whatever the settings; and in verdicts
+	// written before it.
+	RoleBy string `json:"role_by,omitempty"`
 
 	// Undecided: a judged assertion with no verdict (the judge couldn't be parsed or reached,
 	// samples split evenly, or no judge was available: NotJudged). Holds and Pass are false.

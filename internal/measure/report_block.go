@@ -13,6 +13,7 @@ import (
 
 	"github.com/standardax/sax/internal/saxrev"
 	"github.com/standardax/sax/internal/textfmt"
+	"github.com/standardax/sax/internal/verdict"
 )
 
 // checklistOpts are how printChecklist prints: plain marks, report -v's detail, and the run
@@ -128,6 +129,9 @@ func printCaseBlock(w io.Writer, b []groupReport, summary string, g textfmt.Glyp
 	say(w, head)
 	say(w, blockLine(b, g))
 	if l := candidatesLine(b); l != "" {
+		say(w, l)
+	}
+	if l := judgeLine(b); l != "" {
 		say(w, l)
 	}
 	fmt.Fprintln(w)
@@ -257,6 +261,64 @@ func candidatesLine(b []groupReport) string {
 		return ""
 	}
 	return fmt.Sprintf("Candidates: %d of %s made with candidate inputs, not the live surface: %s", n, textfmt.Plural(runs, "run"), listSome(inputs, 3))
+}
+
+// judgeLine says, for a block whose runs an LLM judge decided, that it did: in how many of the
+// complete runs, with which models, and whose setting made it decide; "" when no judge decided.
+func judgeLine(b []groupReport) string {
+	n, complete := 0, 0
+	var models, by []string
+	for _, gr := range b {
+		complete += gr.Pass.N
+		j := gr.JudgeDecides
+		if j == nil {
+			continue
+		}
+		n += j.Runs
+		for _, m := range j.Models {
+			if !slices.Contains(models, m) {
+				models = append(models, m)
+			}
+		}
+		for _, x := range j.By {
+			if !slices.Contains(by, x) {
+				by = append(by, x)
+			}
+		}
+	}
+	if n == 0 {
+		return ""
+	}
+	slices.Sort(models)
+	line := "Judge: verdict decided by an LLM judge"
+	if len(models) > 0 {
+		line += " (" + strings.Join(models, ", ") + ")"
+	}
+	line += fmt.Sprintf(" in %d of %s", n, textfmt.Plural(complete, "complete run"))
+	return line + judgeHow(by)
+}
+
+// judgeHow is ", " and whose settings made a judge decide (verdict.Assertion.RoleBy), in a fixed
+// order; "" when no run recorded it.
+func judgeHow(by []string) string {
+	var how []string
+	for _, x := range []string{verdict.RoleByCase, verdict.RoleByAssertion, verdict.RoleBySuite, verdict.RoleByDefault} {
+		if slices.Contains(by, x) {
+			how = append(how, judgeRoleBy[x])
+		}
+	}
+	if len(how) == 0 {
+		return ""
+	}
+	return ", " + strings.Join(how, "; ")
+}
+
+// judgeRoleBy is how judgeLine says whose setting made a judge decide (verdict.Assertion.RoleBy).
+var judgeRoleBy = map[string]string{
+	verdict.RoleByCase:      "as configured by the case author for this case",
+	verdict.RoleByAssertion: "as configured by the case author on the check",
+	verdict.RoleBySuite:     "as the suite's verdicts set",
+	verdict.RoleByDefault:   "by sax's default (no verdicts set)",
 }
 
 // blockLine is a block's second line: its runs per harness, those not counted (incomplete, or

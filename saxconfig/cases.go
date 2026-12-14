@@ -66,6 +66,16 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 		}
 	}
 	c.Exclusive = l.strs(n.get("exclusive"))
+	if v := n.get("verdicts"); v != nil && v.kind == 'o' && v.get("code") != nil {
+		l.bad(v.at("code"), `a case's verdicts take only "judged": code checks' role is the suite's (its "verdicts")`)
+	} else if v != nil && l.object(v, "case verdicts") {
+		// The case author's choice for this case's judged checks; code checks' role is the suite's.
+		if j := v.get("judged"); j != nil {
+			c.JudgedRole = l.role(j)
+		} else {
+			l.bad(v.path, `a case's verdicts needs "judged": "decide" or "advise" (whether its judged checks decide its verdict)`)
+		}
+	}
 	for key, dst := range map[string]*string{"skip": &c.Skip, "reference": &c.Reference, "grading": &c.Grading} {
 		if v := n.get(key); v != nil {
 			*dst, _ = l.str(v)

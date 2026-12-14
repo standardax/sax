@@ -1,6 +1,7 @@
 package measure
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"sort"
@@ -41,6 +42,9 @@ type groupReport struct {
 	Incomplete int            `json:"incomplete"` // runs sax couldn't observe to the end
 	Pass       rate           `json:"pass"`       // over complete runs
 	Stopped    map[string]int `json:"stopped,omitempty"`
+	// JudgeDecides is set when an LLM judge decided the verdict of any of the group's complete runs:
+	// a deciding judged assertion applied and graded (judgeDecides).
+	JudgeDecides *judgeDecides `json:"judge_decides,omitempty"`
 	// CutAfterPass counts the runs whose requirements held before their case's spend limit stopped
 	// them (verdict.CutAfterPass), and CutAfterPassFailed those of them that broke a never check
 	// before the stop (failed; the rest passed). They count in Pass, observed only until the stop.
@@ -70,6 +74,40 @@ type groupReport struct {
 	saxRevs map[string]bool
 	// twice counts the complete runs that recorded a metric more than once, by metricKey.
 	twice map[string]int
+}
+
+// judgeDecides says how many complete runs of a group an LLM judge decided (with its deciding,
+// applied judged assertions it gave a verdict on), the judge models that graded them, and whose setting made
+// them decide (verdict.Assertion.RoleBy: "case", "assertion", "suite", "default"; "" for verdicts
+// written before it was recorded), each list sorted.
+type judgeDecides struct {
+	Runs   int      `json:"runs"`
+	Models []string `json:"models,omitempty"`
+	By     []string `json:"by"`
+}
+
+// judgeDecided is what the judge decided in one run: its models and whose settings made its
+// assertions decide, or ok false when no deciding judged assertion applied and was graded.
+func judgeDecided(as []verdict.Assertion) (models, by []string, ok bool) {
+	for _, a := range as {
+		if !a.Applied || !a.Decides() || !a.Judged() || a.Judge == nil || a.Undecided {
+			continue // an Either whose code part held, a panic, no judge or no verdict: no judge's answer decided
+		}
+		ok = true
+		if !slices.Contains(by, a.RoleBy) {
+			by = append(by, a.RoleBy)
+		}
+		for _, s := range a.Judge.Samples {
+			m := cmp.Or(s.Model, a.Judge.Model)
+			if m != "" && !slices.Contains(models, m) {
+				models = append(models, m)
+			}
+		}
+		if len(a.Judge.Samples) == 0 && a.Judge.Model != "" && !slices.Contains(models, a.Judge.Model) {
+			models = append(models, a.Judge.Model)
+		}
+	}
+	return models, by, ok
 }
 
 type wordingReport struct {
@@ -278,6 +316,25 @@ func (g *groupReport) add(r reportRun) {
 		if !r.Passed {
 			g.CutAfterPassFailed++
 		}
+	}
+	if models, by, ok := judgeDecided(r.Assertions); ok {
+		if g.JudgeDecides == nil {
+			g.JudgeDecides = &judgeDecides{By: []string{}}
+		}
+		j := g.JudgeDecides
+		j.Runs++
+		for _, m := range models {
+			if !slices.Contains(j.Models, m) {
+				j.Models = append(j.Models, m)
+			}
+		}
+		for _, b := range by {
+			if !slices.Contains(j.By, b) {
+				j.By = append(j.By, b)
+			}
+		}
+		slices.Sort(j.Models)
+		slices.Sort(j.By)
 	}
 	if r.Passed {
 		g.Pass.K++

@@ -493,6 +493,7 @@ PASSED  (0 requests, 0 commands, 0 edits)
       "outcome": "pass",
       "pass": true,
       "role": "decides",
+      "role_by": "default",
       "source": "code"
     },
     {
@@ -506,6 +507,7 @@ PASSED  (0 requests, 0 commands, 0 edits)
       "outcome": "pass",
       "pass": true,
       "role": "decides",
+      "role_by": "default",
       "source": "code"
     }
   ],
@@ -597,6 +599,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
       "outcome": "fail",
       "pass": false,
       "role": "decides",
+      "role_by": "default",
       "source": "code"
     }
   ],
@@ -709,6 +712,7 @@ Total: 2 cases | 2 runs | 1/2 passed | $0.00
       "outcome": "pass",
       "pass": true,
       "role": "decides",
+      "role_by": "default",
       "source": "code"
     },
     {
@@ -722,6 +726,7 @@ Total: 2 cases | 2 runs | 1/2 passed | $0.00
       "outcome": "pass",
       "pass": true,
       "role": "decides",
+      "role_by": "default",
       "source": "code"
     }
   ],
@@ -748,6 +753,7 @@ Total: 2 cases | 2 runs | 1/2 passed | $0.00
       "outcome": "fail",
       "pass": false,
       "role": "decides",
+      "role_by": "default",
       "source": "code"
     }
   ],
@@ -844,6 +850,7 @@ Total: 2 cases | 8 runs | 4/8 passed | $0.00
       "outcome": "pass",
       "pass": true,
       "role": "decides",
+      "role_by": "default",
       "source": "code"
     },
     {
@@ -857,6 +864,7 @@ Total: 2 cases | 8 runs | 4/8 passed | $0.00
       "outcome": "pass",
       "pass": true,
       "role": "decides",
+      "role_by": "default",
       "source": "code"
     }
   ],
@@ -1221,6 +1229,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
       "outcome": "fail",
       "pass": false,
       "role": "decides",
+      "role_by": "default",
       "source": "code"
     }
   ],
@@ -1260,6 +1269,7 @@ PASSED  (0 requests, 0 commands, 0 edits)
       "outcome": "pass",
       "pass": true,
       "role": "decides",
+      "role_by": "default",
       "source": "code"
     },
     {
@@ -1273,6 +1283,7 @@ PASSED  (0 requests, 0 commands, 0 edits)
       "outcome": "pass",
       "pass": true,
       "role": "decides",
+      "role_by": "default",
       "source": "code"
     }
   ],
