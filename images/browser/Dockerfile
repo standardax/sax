@@ -9,7 +9,7 @@
 #
 # Microsoft's Playwright image would fit too, but it carries Firefox and WebKit as well (about
 # 2.5 GB unpacked); this one carries Chromium alone.
-FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
 
 # Debian's security archive keeps only the current Chromium, so the pin is installed from a
 # snapshot of it (snapshot.debian.org, at CHROMIUM_SNAPSHOT), where it stays; apt checks the
