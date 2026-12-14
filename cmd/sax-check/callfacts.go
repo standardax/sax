@@ -15,6 +15,7 @@ import (
 func (b *builder) addCallFacts(spec *probe.Spec, specConfigured bool) {
 	b.addUnresolved()
 	b.addRecovered()
+	b.addTaskOutcomes()
 	if spec != nil && specConfigured {
 		b.addSpecDrift(spec)
 	}

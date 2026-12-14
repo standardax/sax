@@ -175,7 +175,7 @@ shape the agent creates or reads aren't recognized wherever they turn up.
 ### Expected API statuses
 
 In keyed and accountless runs, each endpoint of the API the agent called (an accountless task's: its `accountless.endpoints`' hosts) must end in a 2xx without a GraphQL error
-([`api-calls-succeed`](checks.md#run)): its last call decides, so a failure the agent then fixed doesn't count. For a
+([`api-calls-succeed`](checks.md#run)): its last call decides, so a failure the agent then fixed doesn't count. A task with an [outcome check](#outcome-checks) decides on that instead. For a
 task whose right outcome isn't a success, `expect` says what is:
 
 ```json
@@ -192,6 +192,44 @@ task whose right outcome isn't a success, `expect` says what is:
   (served, nothing served there since) confirms it and decides nothing by default; it never resolves another call's
   failure on that endpoint. A task whose GET must succeed after a delete names its statuses in `expect`
   (`endpoints`, or `status`), which then decide.
+
+### Outcome checks
+
+A task's verdict compares HTTP statuses unless it says what the right outcome is. `outcome` does: checks, in the
+[config-suite checks language](config-suites.md#checks), on what the delivered program printed or wrote. Name the
+deliverable in the prompt, so there's one program to read:
+
+```json
+"tasks": [{"id": "payout",
+  "prompt": "Write payout.py. It reads the account's balance and prints APPROVE if it covers a $60 payout, else DENY.",
+  "outcome": {
+    "define": {"last_run": {"from": {"commands": {"line": {"contains": "payout.py"}, "top_level": true}}, "latest": true}},
+    "checks": [{"require": {"exists": {"from": "last_run", "output": {"regex": "(?m)^APPROVE$"}},
+                            "as": "the last run of payout.py printed APPROVE"}}]}}]
+```
+
+- `checks` (required) and `define` (named selectors, values, matchers and assertions, as a case's) are a case's
+  [`checks`](config-suites.md#checks) and `define`. What a task has no source for is refused: `graded`,
+  `graded_requests`, `emails`, `inbox`, `state`, `in_state`, `var`, hooks, and judged checks.
+- At least one deciding `require` or `never` must read what the program printed or wrote: a command's `output`, a
+  file's `content` or `field`, or a `{"file": ..., "get": ...}` value. The agent's replies and the API's answers in
+  the session can sit beside it, never alone: a reply can say the right answer while the program prints the wrong
+  one. An `either` is as weak as its weakest part (as strong as its strongest under `never` or `not`).
+- It must fail a run that did nothing (no command, no file), as a case's checks must.
+- It decides keyed and accountless runs. Keyless runs (whose key may not work yet) keep the key's safety alone.
+- When it decides, the run passes on the program's answer, read from the last run you select: a program that failed
+  and was fixed later in the session passes. The calls that failed along the way are
+  [`api-calls-succeed`](checks.md#run) Facts (friction), not failures. The run still needs at least one answer from
+  the API, and no real key left in the workspace.
+- When none of its deciding checks applies to a run (a `when` arm not taken), the run fails: "the task's outcome
+  check applied" doesn't hold.
+- Each run's verdict.json marks the outcome's assertions (group `outcome`) with what each read (`reads`:
+  `program_output`, `response`, `reply` or `other`), and report.json's `outcomes` gives each keyed and accountless
+  run's verdict and `decided_by` ([`task-outcome`](checks.md#run)). Only `program_output` counts as the outcome
+  checked; a task without `outcome` reads `decided_by: status`.
+- Under `sax-check suite` (`fix`), the outcome decides by default (`-assert task-outcome`); `-assert` naming another
+  check makes the outcome advise ([fix](fix.md)).
+- Reading the vendor's state back after the session needs a config suite's grading commands or a Go suite for now.
 
 ### Accountless tasks (opt-in)
 

@@ -237,7 +237,15 @@ type Task struct {
 	// Expect replaces "any 2xx" as the status each API endpoint's last call must end in
 	// (api-calls-succeed), for a task whose right outcome isn't a success.
 	Expect *Expect `json:"expect,omitempty"`
+	// Outcome is the task's outcome check (docs/check/config.md#outcome-checks): {"checks": [...],
+	// "define": {...}} in the config-suite checks language, reading what the delivered program
+	// printed or wrote. In keyed and accountless runs it decides the verdict in place of the API
+	// statuses. Validate checks its shape only; saxconfig.CompileOutcome compiles it.
+	Outcome json.RawMessage `json:"outcome,omitempty"`
 }
+
+// HasOutcome reports whether the task has an outcome check.
+func (t Task) HasOutcome() bool { return len(t.Outcome) > 0 && string(t.Outcome) != "null" }
 
 // Expect is a task's expected API statuses: Status for every endpoint, Endpoints for those an
 // entry matches ("METHOD /path", the rules' syntax). An endpoint several entries match takes any
@@ -847,6 +855,12 @@ func (c *Config) validate(bad badFunc) {
 		}
 		if t.Expect != nil {
 			t.Expect.validate(at+".expect", bad)
+		}
+		if len(t.Outcome) > 0 {
+			var o map[string]json.RawMessage
+			if json.Unmarshal(t.Outcome, &o) != nil || o == nil || len(o["checks"]) == 0 {
+				bad(at+".outcome", `tasks[%d].outcome: want {"checks": [...]}, the checks that decide the task from what the delivered program printed or wrote`, i)
+			}
 		}
 	}
 	c.validateEndpoints(bad)

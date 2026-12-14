@@ -26,6 +26,10 @@ type Report struct {
 	// why; nil for -static-only and reports from before it.
 	Selection *HarnessSelection `json:"harness_selection,omitempty"`
 	Runs      []RunCount        `json:"runs,omitempty"`
+	// Outcomes are each complete keyed and accountless task run's verdict and what decided it:
+	// the task's outcome check, or HTTP statuses where it has none. Nil in reports from before it
+	// and in keyless ones.
+	Outcomes []RunOutcome `json:"outcomes,omitempty"`
 	// PickRuns counts the pick study's runs (agent runs and memory calls), PickIncomplete those
 	// with no answer to classify: apart from Runs, which are task runs.
 	PickRuns       int `json:"pick_runs,omitempty"`
@@ -256,6 +260,26 @@ type RunCount struct {
 	Harness    string `json:"harness"`
 	Runs       int    `json:"runs"`
 	Incomplete int    `json:"incomplete,omitempty"`
+}
+
+// RunOutcome is one task run's verdict and what decided it. Verdict is "passed" or "failed".
+// Outcome is the task's outcome check's own result: "passed", "failed", "not_tested" (none of its
+// deciding checks applied to the run) or "not_configured" (the task has none, or another check
+// was chosen to decide). DecidedBy is what the deciding check read: "program_output" (what the
+// delivered program printed or wrote), "response", "reply" or "other" for an outcome check (the
+// strongest its applied checks read), "status" when HTTP statuses decided; "" when the outcome
+// wasn't tested. OutcomeChecked is true only when the outcome decided on the program's output.
+// Reason names the outcome's failing check, or why it wasn't tested.
+type RunOutcome struct {
+	Dir            string `json:"dir"`
+	Task           string `json:"task"`
+	Harness        string `json:"harness"`
+	Mode           string `json:"mode"`
+	Verdict        string `json:"verdict"`
+	Outcome        string `json:"outcome"`
+	DecidedBy      string `json:"decided_by,omitempty"`
+	OutcomeChecked bool   `json:"outcome_checked"`
+	Reason         string `json:"reason,omitempty"`
 }
 
 // PeerSummary is a peer's static probe, as facts.

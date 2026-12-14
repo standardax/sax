@@ -70,6 +70,7 @@ type Assertion (not comparable) struct
 	Role string `json:"role,omitempty"`
 	Undecided bool `json:"undecided,omitempty"`
 	NotJudged bool `json:"not_judged,omitempty"`
+	Reads string `json:"reads,omitempty"`
 	Reason string `json:"reason,omitempty"`
 	Evidence []string `json:"evidence,omitempty"`
 	Judge *JudgeRun `json:"judge,omitempty"`
@@ -669,6 +670,7 @@ type Report (not comparable) struct
 	Gate []Gate `json:"env_precheck,omitempty"`
 	Selection *HarnessSelection `json:"harness_selection,omitempty"`
 	Runs []RunCount `json:"runs,omitempty"`
+	Outcomes []RunOutcome `json:"outcomes,omitempty"`
 	PickRuns int `json:"pick_runs,omitempty"`
 	PickIncomplete int `json:"pick_incomplete,omitempty"`
 	PickPromptChecks *PickPromptChecks `json:"pick_prompt_checks,omitempty"`
@@ -758,6 +760,16 @@ type RunLine (not comparable) struct
 	JudgeUnpriced string `json:"judge_unpriced,omitempty"`
 	Assertions map[string]RunAssertion `json:"assertions"`
 	Metrics map[string]interface{} `json:"metrics"`
+type RunOutcome (comparable) struct
+	Dir string `json:"dir"`
+	Task string `json:"task"`
+	Harness string `json:"harness"`
+	Mode string `json:"mode"`
+	Verdict string `json:"verdict"`
+	Outcome string `json:"outcome"`
+	DecidedBy string `json:"decided_by,omitempty"`
+	OutcomeChecked bool `json:"outcome_checked"`
+	Reason string `json:"reason,omitempty"`
 type RunSpend (comparable) struct
 	Dir string
 	Harness string

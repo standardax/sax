@@ -144,6 +144,19 @@ func TestEveryReportedCheckIsCataloged(t *testing.T) {
 	k.addRuns(nil, false)
 	note(k.finish())
 
+	// A task's outcome check that failed.
+	oc := crawlkit(t)
+	oc.Tasks[0].Outcome = json.RawMessage(`{"checks": [{"require": {"exists": {"commands": {}, "output": {"contains": "ok"}}}}]}`)
+	ob := newBuilder(oc, modeKeyed)
+	for _, d := range []string{"a", "b"} {
+		r := run3(d, "codex", "t", Pack{Mode: modeKeyed, OutcomeDecides: true, API: &APICalls{Endpoints: 1}})
+		r.outcome = RunOutcome{Verdict: outcomeFailed, Outcome: outcomeFailed, DecidedBy: "program_output", Reason: "printed ok"}
+		ob.runs = append(ob.runs, r)
+		ob.nByH["codex"]++
+	}
+	ob.addRuns(nil, false)
+	note(ob.finish())
+
 	// The gate: -static-only, a failing env-precheck and -max-usd 0.
 	dir := t.TempDir()
 	if err := writeJSON(filepath.Join(dir, "probe.json"), &probe.Report{}); err != nil {

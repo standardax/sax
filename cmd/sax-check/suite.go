@@ -12,6 +12,7 @@ import (
 	"github.com/standardax/sax/checkconfig"
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/saxconfig"
 )
 
 // The modes a suite is built for: one per child process of sax-check.
@@ -186,11 +187,16 @@ type assertSpec struct {
 }
 
 // keyedAssertIDs returns the valid -assert IDs for c in keyed mode, in report order, the default
-// first: api-calls-succeed when keyed runs read the API's calls (api.base or api.hosts).
+// first: task-outcome when a keyed task has an outcome check (each task without one decides by
+// api-calls-succeed), else api-calls-succeed when keyed runs read the API's calls (api.base or
+// api.hosts).
 // Phrase-only rules (no endpoint, host, field, header or query) are skipped because they check
 // static pages rather than API requests.
 func (c *Config) keyedAssertIDs() []string {
 	var ids []string
+	if c.anyOutcome(modeKeyed) {
+		ids = append(ids, checkcatalog.TaskOutcome)
+	}
 	if c.packer(sax.Credential{}, Task{}, modeKeyed).measuresCalls() {
 		ids = append(ids, checkcatalog.APICallsSucceed)
 	}
@@ -389,9 +395,25 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 	if mode == modeKeyed && !t.Accountless {
 		reqs = c.keyedAssertSpecs(pk, decideAssert)
 	}
-	callsDecide := decideAssert == "" || decideAssert == checkcatalog.APICallsSucceed
+	var outcome *saxconfig.TaskOutcome
+	if mode != modeKeyless {
+		outcome = c.outcome(t)
+	}
+	// The outcome check decides where the task has one (decide "" or task-outcome); then the
+	// statuses' rule only advises: a call that failed before the program got its answer is
+	// friction. A task without one decides by api-calls-succeed under -assert task-outcome too.
+	outcomeDecides := c.outcomeDecides(t, mode, decideAssert)
+	callsDecide := decideAssert == "" || decideAssert == checkcatalog.APICallsSucceed || decideAssert == checkcatalog.TaskOutcome && outcome == nil
 	role := func(a sax.Assertion) sax.Assertion {
-		if !callsDecide {
+		if !callsDecide || outcomeDecides {
+			return a.Advises()
+		}
+		return a
+	}
+	// That the API answered (or, under sax-check suite, was called): still deciding beside an
+	// outcome, so a program that prints the right word without asking the API fails.
+	reached := func(a sax.Assertion) sax.Assertion {
+		if !callsDecide && !outcomeDecides {
 			return a.Advises()
 		}
 		return a
@@ -423,20 +445,24 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 					return a != nil && len(a.Unresolved)+len(a.OutOfScope) > 0
 				}).As(apiCallsName).ProvedBy(pk.proof())))
 				if decideAssert != "" {
-					tt.Require(role(sax.Custom(apiCalledName, func(r *sax.Record) bool {
+					tt.Require(reached(sax.Custom(apiCalledName, func(r *sax.Record) bool {
 						return pk.calledAPI(r, cred)
 					}).As(apiCalledName)))
 				} else {
-					tt.Require(sax.Custom(apiAnsweredName, func(r *sax.Record) bool {
+					tt.Require(reached(sax.Custom(apiAnsweredName, func(r *sax.Record) bool {
 						a := pk.apiCalls(r)
 						return a != nil && !a.NoAnswer
-					}).As(apiAnsweredName))
+					}).As(apiAnsweredName)))
 				}
 			}
 			for _, a := range reqs {
 				tt.Require(a.build(r))
 			}
+			if outcome != nil {
+				outcome.Check(tt, r, !outcomeDecides)
+			}
 			p := pk.pack(r)
+			p.OutcomeDecides = outcomeDecides
 			if a := p.API; a != nil {
 				var hs []string
 				for _, u := range a.OutOfScope {

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/standardax/sax/checkconfig"
+	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/srcscan"
 )
@@ -21,6 +22,67 @@ type Config struct {
 	// guardsLeft is saxconfig.ErrConfigGuards when vendor.json's guards are in the config-suite
 	// form, which sax-check's own fields leave out: modes that run agents refuse it.
 	guardsLeft error
+	// outcomes are the tasks' outcome checks, compiled, by task ID (outcome).
+	outcomes map[string]*saxconfig.TaskOutcome
+}
+
+// compileOutcomes compiles every task's outcome check (tasks[].outcome), its problems pointing
+// into vendor.json.
+func (c *Config) compileOutcomes() error {
+	var ps saxconfig.Problems
+	for i, t := range c.Tasks {
+		if !t.HasOutcome() {
+			continue
+		}
+		o, err := saxconfig.CompileOutcome(t.Outcome, fmt.Sprintf("/tasks/%d/outcome", i))
+		if err != nil {
+			var tp saxconfig.Problems
+			if errors.As(err, &tp) {
+				ps = append(ps, tp...)
+				continue
+			}
+			return err
+		}
+		if c.outcomes == nil {
+			c.outcomes = map[string]*saxconfig.TaskOutcome{}
+		}
+		c.outcomes[t.ID] = o
+	}
+	if len(ps) > 0 {
+		return ps
+	}
+	return nil
+}
+
+// outcome is task t's outcome check, as compileOutcomes (LoadConfig) compiled it; nil when it has
+// none. A task whose outcome wasn't compiled panics: running it on statuses alone would hide it.
+func (c *Config) outcome(t Task) *saxconfig.TaskOutcome {
+	if !t.HasOutcome() {
+		return nil
+	}
+	o := c.outcomes[t.ID]
+	if o == nil {
+		panic("sax-check: task " + t.ID + "'s outcome wasn't compiled (compileOutcomes)")
+	}
+	return o
+}
+
+// outcomeDecides reports whether task t's outcome check decides its runs in mode, with decide the
+// assertion sax-check suite makes decide ("" for sax-check's own runs): it has one, the run uses
+// a key or the accountless flow (a keyless run's program may have had no working key), and no
+// other check was chosen to decide.
+func (c *Config) outcomeDecides(t Task, mode, decide string) bool {
+	return c.outcome(t) != nil && mode != modeKeyless && (decide == "" || decide == checkcatalog.TaskOutcome)
+}
+
+// anyOutcome reports whether a task that runs in mode has an outcome check.
+func (c *Config) anyOutcome(mode string) bool {
+	for _, t := range c.Tasks {
+		if t.RunsIn(mode) && t.HasOutcome() {
+			return true
+		}
+	}
+	return false
 }
 
 // vendor.json's parts, as checkconfig defines them.
@@ -66,6 +128,9 @@ func LoadConfig(path string) (*Config, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if err := c.validatePickRepo(filepath.Dir(path)); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if err := c.compileOutcomes(); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return c, nil

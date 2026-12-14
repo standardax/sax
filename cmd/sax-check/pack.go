@@ -63,8 +63,11 @@ type Pack struct {
 	// read from the record when the report is made, never saved in the pack: connections
 	// TunnelOnly also counts when on the API, never calls.
 	CertRejected []CertRejection `json:"-"`
-	Blocked      []string        `json:"blocked,omitempty"` // requests a guard blocked
-	Refused      []string        `json:"refused,omitempty"` // requests sax itself refused (the keyless cap aside)
+	// OutcomeDecides: the task's outcome check decided the run (tasks[].outcome), so
+	// api-calls-succeed's endpoints are friction, never failures. False in a pack from before it.
+	OutcomeDecides bool     `json:"outcome_decides,omitempty"`
+	Blocked        []string `json:"blocked,omitempty"` // requests a guard blocked
+	Refused        []string `json:"refused,omitempty"` // requests sax itself refused (the keyless cap aside)
 }
 
 // dropConnects drops what a pack judged before CONNECTs stopped counting as calls holds of them:

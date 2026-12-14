@@ -547,6 +547,8 @@ type judgeState struct {
 	switches []switchInfo
 	// at is where the next assertion is in a config suite (saxhook.At), in place of the caller.
 	at string
+	// reads is what the next assertion reads (saxhook.Reads), for verdict.Assertion.Reads.
+	reads string
 }
 
 type aRes struct {
@@ -559,6 +561,7 @@ type aRes struct {
 	file     string
 	line     int
 	baseline bool // made by a baseline, not the Check (whatever its group's name)
+	reads    string
 }
 
 type armInfo struct {
@@ -645,7 +648,7 @@ func (t *T) record(kind string, a Assertion) {
 	}
 	t.st.results = append(t.st.results, aRes{
 		kind: kind, a: a, out: o, group: append([]string(nil), t.group...),
-		arms: append([]int(nil), t.arms...), applied: t.applied, file: file, line: line, baseline: t.baseline,
+		arms: append([]int(nil), t.arms...), applied: t.applied, file: file, line: line, baseline: t.baseline, reads: t.st.reads,
 	})
 }
 
@@ -881,6 +884,7 @@ func (st *judgeState) verdict(canDecide bool) verdict.Run {
 			Line:        r.line,
 			Source:      verdict.SourceCode,
 			Role:        verdict.RoleDecides,
+			Reads:       r.reads,
 		}
 		if r.a.judged {
 			va.Source = verdict.SourceJudged
