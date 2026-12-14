@@ -44,7 +44,7 @@ func (r *run) robotsPurpose() {
 		}
 	}
 	walled := len(r.docs) - len(r.openDocs())
-	var blocked, training, pages []string
+	var blocked, unjudged, pages []string
 	answered, unsure := 0, []string{}
 	for _, u := range targets {
 		rf := r.c.robots(r.ctx, u)
@@ -73,7 +73,13 @@ func (r *run) robotsPurpose() {
 		}
 		for _, tok := range trainingTokens {
 			if !rf.Allows(tok, "/") {
-				training = addOnce(training, fmt.Sprintf("%s (training) is disallowed at / on %s", tok, u.Host))
+				unjudged = addOnce(unjudged, fmt.Sprintf("%s (training) is disallowed at / on %s", tok, u.Host))
+			}
+		}
+		for _, tok := range adsTokens {
+			// Only a group naming it: OpenAI doesn't say whether its ad reviewer follows "*".
+			if rf.names(tok) && !rf.Allows(tok, "/") {
+				unjudged = addOnce(unjudged, fmt.Sprintf("%s (ad review) is disallowed at / on %s", tok, u.Host))
 			}
 		}
 	}
@@ -96,7 +102,7 @@ func (r *run) robotsPurpose() {
 	} else {
 		res.Details = pages
 	}
-	res.Details = append(res.Details, training...)
+	res.Details = append(res.Details, unjudged...)
 	for _, d := range r.docs {
 		if r.walled[d] != "" {
 			res.Details = append(res.Details, "not read: "+d.URL+": behind sign-in")
