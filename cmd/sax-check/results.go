@@ -360,7 +360,7 @@ func applies(id string, r taskRun) bool {
 		return r.pack.Friction != nil && reachedAPI(r)
 	case id == checkcatalog.APICallsSucceed:
 		a := r.pack.API
-		return a != nil && (a.Endpoints > 0 || len(a.Unresolved)+len(a.Served)+len(a.Recovered) > 0 || reachedAPI(r) || tunnelOnly(r) || noAnswer(r))
+		return a != nil && (a.Endpoints > 0 || len(a.Unresolved)+len(a.OutOfScope)+len(a.Unplaced)+len(a.Served)+len(a.Recovered) > 0 || reachedAPI(r) || tunnelOnly(r) || noAnswer(r))
 	case id == checkcatalog.NonexistentHost:
 		return r.pack.Hosts != nil
 	case id == checkcatalog.AuthErrorStatus:

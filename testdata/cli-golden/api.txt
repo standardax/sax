@@ -557,10 +557,12 @@ type Credential struct {
 
 	// PlaceholderPrefix gives, per part, the type prefix a placeholder keeps as written, whatever
 	// its case or separator ("EZTK", which PlaceholderLike's example can't mark: it keeps only
-	// lowercase segments that end in a separator), when the real value starts with it; past it the
-	// placeholder is shaped like PlaceholderLike's example, else the real value, and random. A real
-	// value that doesn't start with it gets no declared prefix, so the placeholder never claims a
-	// type the key isn't. RequirePrefix isn't shown as written (it may be much of a key).
+	// lowercase segments that end in a separator; or "dev:<deployment>|"), when the real value starts
+	// with it, it's less than half the value, and enough is left to randomize (16 letters and digits
+	// past a prefix over 8 characters, else 8); past it the placeholder is shaped like
+	// PlaceholderLike's example, else the real value, and random. A real value that doesn't start
+	// with it gets no declared prefix, so the placeholder never claims a type the key isn't. At most
+	// 64 characters. RequirePrefix isn't shown as written (it may be much of a key).
 	PlaceholderPrefix map[string]string
 
 	Live bool
@@ -2037,6 +2039,8 @@ type Request struct {
 	Source     Source
 	Turn       string
 	At         time.Duration
+
+	// Has unexported fields.
 }
     Request is one HTTP request and its response (or one operation of a batched
     GraphQL or JSON-RPC body).

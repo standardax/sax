@@ -112,6 +112,12 @@ func TestPlaceholderKeepsDeclaredPrefix(t *testing.T) {
 	if ph := r.Record.Placeholders["live/key"]; strings.HasPrefix(ph, "EZTK") || strings.HasPrefix(ph, "EZAK") {
 		t.Errorf("a real value without the declared prefix: placeholder %q", ph)
 	}
+	// Said in the verdict's notes, naming the variable, never the value or the prefix.
+	notes := strings.Join(r.Verdict.Notes, "\n")
+	if !strings.Contains(notes, "credential live: part key's placeholder doesn't keep its PlaceholderPrefix: LIVE_REAL doesn't start with it") ||
+		strings.Contains(notes, "credential ez:") || strings.Contains(notes, "EZ") {
+		t.Errorf("notes %q", notes)
+	}
 	// RequirePrefix isn't shown as written: it may be much of a key (a short type prefix is kept as before).
 	if ph := r.Record.Placeholders["req/key"]; strings.HasPrefix(ph, "EZTK") {
 		t.Errorf("RequirePrefix shown: placeholder %q", ph)
@@ -125,5 +131,43 @@ func TestPlaceholderKeepsDeclaredPrefix(t *testing.T) {
 	}
 	if ph := unsetPlaceholder(spec.Credentials[0], "key"); !strings.HasPrefix(ph, "EZTK") || len(ph) < 20 {
 		t.Errorf("keyless, unset: %q", ph)
+	}
+}
+
+// A structured declared prefix longer than 16 characters, such as a deployment-scoped key's
+// "dev:<deployment>|" (the deployment's name is the API host's, not a secret), is kept as written
+// when the key is long enough that at least 16 letters and digits past it stay random and the
+// prefix is under half the key: agents that compare the key's prefix with the host keep going.
+// Past it the placeholder is random and far from the real value. A key too short for it, one
+// with too little left to randomize, or one that doesn't start with it gets no declared prefix.
+func TestPlaceholderKeepsLongStructuredPrefix(t *testing.T) {
+	const pfx = "dev:quiet-falcon-650|"
+	secret := strings.Repeat("eyJ2MiI6Ij", 5) + "Zk9xR2Q0" // 58 characters, letters and digits
+	real := pfx + secret
+	cr := CredentialSpec{Name: "dep", Flow: FlowStatic, PlaceholderPrefix: map[string]string{"key": pfx}}
+	if got := declaredPrefix(cr, "key", real); got != pfx {
+		t.Fatalf("declaredPrefix = %q, want %q", got, pfx)
+	}
+	for i := 0; i < 50; i++ {
+		ph := placeholderFor(cr, "key", real)
+		if !strings.HasPrefix(ph, pfx) || len(ph) != len(real) || ph == real || strings.Contains(ph, secret) ||
+			!standin.DiffersEnough(ph[len(pfx):], secret) {
+			t.Fatalf("placeholder %q: want %q kept, the rest random and far from the real value", ph, pfx)
+		}
+	}
+	if ph := unsetPlaceholder(cr, "key"); !strings.HasPrefix(ph, pfx) || standin.Alnum(ph[len(pfx):]) < 16 {
+		t.Errorf("keyless, unset: %q", ph)
+	}
+	for name, v := range map[string]string{
+		"under twice the prefix":    pfx + strings.Repeat("a1", 10),                    // 41 characters: the prefix is over half
+		"too little left to random": pfx + "a1b2c3d4e5f6g7h" + strings.Repeat("-", 40), // 15 letters and digits
+		"another deployment":        "dev:other-whale-123|" + secret,
+	} {
+		if got := declaredPrefix(cr, "key", v); got != "" {
+			t.Errorf("%s: declaredPrefix = %q, want none", name, got)
+		}
+		if ph := placeholderFor(cr, "key", v); strings.HasPrefix(ph, pfx) {
+			t.Errorf("%s: placeholder %q keeps the prefix", name, ph)
+		}
 	}
 }
