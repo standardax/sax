@@ -81,6 +81,7 @@ func TestAuthSchemePlacement(t *testing.T) {
 		{[]string{"token"}, []string{"header:Authorization"}},
 		{[]string{"bearer"}, []string{"header:Authorization"}},
 		{[]string{"token", "bearer"}, []string{"header:Authorization"}},
+		{[]string{"deploy", "bearer"}, []string{"header:Authorization"}}, // a vendor's own scheme word: "Deploy <key>"
 		{[]string{"token+header:x-company-id"}, []string{"header:Authorization", "header:x-company-id"}},
 		{[]string{"sso-key", "query:api_key"}, []string{"header:Authorization", "query:api_key"}},
 		{[]string{"path", "body", "userinfo"}, nil},

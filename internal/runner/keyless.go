@@ -8,6 +8,7 @@ import (
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/internal/standin"
 )
 
@@ -21,8 +22,8 @@ import (
 // client for the credential until Reset issues the part (run.client).
 
 // unsetPlaceholder is a keyless run's placeholder for a part whose secret isn't set: shaped like
-// the part's PlaceholderLike example, else its PlaceholderPrefix and 32 random characters
-// (placeholderFor), else its RequirePrefix and 32 random characters, else 32 random hex digits. No real
+// the part's PlaceholderLike example, else its PlaceholderPrefix and at least 32 random characters
+// (placeholderFor, standin.DeclaredStandIn), else its RequirePrefix and 32 random characters, else 32 random hex digits. No real
 // value is read, so none can be in it.
 func unsetPlaceholder(c CredentialSpec, part string) string {
 	if c.PlaceholderLike[part] != "" || declaredPrefix(c, part, "") != "" {
@@ -36,9 +37,9 @@ func unsetPlaceholder(c CredentialSpec, part string) string {
 
 // placeholderFor is part's placeholder for real (a keyless run's unset part: ""; a fresh
 // placeholder's: the recorded one): its declared prefix kept as written (declaredPrefix), the rest
-// shaped like the PlaceholderLike example when the example starts with that prefix, else like
-// real, and random; without a declared prefix, standin.For's (the example's type prefix, else
-// real's).
+// shaped like the PlaceholderLike example when the example starts with that prefix and leaves
+// room past it (standin.DeclaredPrefixFits), else like real, and random; without a declared prefix, standin.For's
+// (the example's type prefix, else real's).
 func placeholderFor(c CredentialSpec, part, real string) string {
 	ex := c.PlaceholderLike[part]
 	pfx := declaredPrefix(c, part, real)
@@ -47,33 +48,53 @@ func placeholderFor(c CredentialSpec, part, real string) string {
 	}
 	shape := real
 	switch {
-	case strings.HasPrefix(ex, pfx):
+	case strings.HasPrefix(ex, pfx) && standin.DeclaredPrefixFits(pfx, ex):
 		shape = ex
 	case shape == "":
-		shape = pfx + "0123456789abcdef0123456789abcdef"
+		shape = standin.DeclaredStandIn(pfx)
 	}
-	if !strings.HasPrefix(shape, pfx) || standin.Alnum(shape[len(pfx):]) < max(8, min(16, 2*len(pfx))) || 2*len(pfx) >= len(shape) {
+	if !standin.DeclaredPrefixFits(pfx, shape) || standin.Alnum(shape[len(pfx):]) < max(8, min(16, 2*len(pfx))) {
 		return standin.For(ex, real) // too little past it to randomize
 	}
 	return standin.Placeholder(pfx, shape, real)
 }
 
+// checkPlaceholderPrefixes refuses a credential's declared prefix that can't be what it claims
+// (standin.CheckDeclaredPrefix), and any prefix on an MCP OAuth token: sax's Validate says so
+// before a run, this for callers of Run.
+func checkPlaceholderPrefixes(c CredentialSpec) error {
+	if c.Flow == FlowMCPOAuth && (len(c.RequirePrefix) > 0 || len(c.PlaceholderPrefix) > 0) {
+		return fmt.Errorf("credential %s: RequirePrefix and PlaceholderPrefix don't apply to an MCP OAuth token", c.Name)
+	}
+	for _, part := range sortedKeys(c.PlaceholderPrefix) {
+		if err := standin.CheckDeclaredPrefix(c.PlaceholderPrefix[part]); err != nil {
+			return fmt.Errorf("credential %s: PlaceholderPrefix for part %s: %w", c.Name, part, err)
+		}
+	}
+	return nil
+}
+
+// noteDroppedPrefix notes that part's placeholder doesn't keep its declared prefix, because real
+// (read from ref) doesn't fit it (declaredPrefix), so a dropped prefix isn't silent. Neither the
+// value nor the prefix is shown: ref is.
+func (r *run) noteDroppedPrefix(c CredentialSpec, part, ref, real string) {
+	if c.PlaceholderPrefix[part] == "" || declaredPrefix(c, part, real) != "" {
+		return
+	}
+	r.notes = append(r.notes, fmt.Sprintf("credential %s: part %s's placeholder doesn't keep its PlaceholderPrefix: %s doesn't start with it, or leaves too little past it to randomize (the value is under twice its length, or has too few letters and digits past it)",
+		c.Name, part, secrets.Shown(ref)))
+}
+
 // declaredPrefix is the type prefix part's placeholder keeps as written: its PlaceholderPrefix
 // (the author's choice to show it: RequirePrefix isn't, and a long one is much of a key), when real
-// starts with it (or there's no real value: a keyless run's unset part), else "": a placeholder
-// never claims a type the real value isn't. Within standin.KeyPrefix's bounds: at most 16
-// characters, less than half the real value, and at least 8 of its letters and digits left (16
-// past 8 characters).
+// starts with it and leaves room past it (standin.DeclaredPrefixFits), or there's no real value (a keyless run's
+// unset part), else "": a placeholder never claims a type the real value isn't.
 func declaredPrefix(c CredentialSpec, part, real string) string {
 	pfx := c.PlaceholderPrefix[part]
-	left := 8
-	if len(pfx) > 8 {
-		left = 16
-	}
 	switch {
-	case pfx == "" || len(pfx) > 16:
+	case pfx == "" || len(pfx) > standin.MaxDeclaredPrefix:
 		return ""
-	case real != "" && (!strings.HasPrefix(real, pfx) || 2*len(pfx) >= len(real) || standin.Alnum(real[len(pfx):]) < left):
+	case real != "" && !standin.DeclaredPrefixFits(pfx, real):
 		return ""
 	}
 	return pfx

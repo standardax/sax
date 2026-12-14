@@ -43,6 +43,7 @@ import (
 	patterns "github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/secrets"
+	"github.com/standardax/sax/internal/standin"
 )
 
 // SecretFormat is a secret_formats entry: the shape of a vendor secret sax's built-in formats
@@ -744,8 +745,8 @@ func (c *Config) validate(bad badFunc) {
 		if c.API == nil {
 			bad("credential", "credential: needs api (the hosts the key is for)")
 		}
-		if cr.Example != "" && cr.KeyPrefix != "" && !strings.HasPrefix(cr.Example, cr.KeyPrefix) {
-			bad("credential.example", "credential.example %q doesn't start with key_prefix %q", "<example>", cr.KeyPrefix)
+		for _, m := range keyPrefixProblems(cr) {
+			bad(m[0], "%s", m[1])
 		}
 		if cr.Example != "" && len(cr.Example) < 16 {
 			bad("credential.example", "credential.example: at least 16 characters, shaped like a real key")
@@ -919,8 +920,29 @@ func (c *Config) formats() detect.Config {
 	return detect.Config{Formats: c.SecretFormats, NotSecrets: c.NotSecrets}
 }
 
+// keyPrefixProblems are what's wrong with credential.key_prefix, and with credential.example
+// beside it, each as its field and message: a key_prefix sax would refuse, an example that doesn't
+// start with it, or one too short past it to shape a placeholder (which would drop the prefix).
+func keyPrefixProblems(cr *Cred) [][2]string {
+	if cr.KeyPrefix == "" {
+		return nil
+	}
+	var out [][2]string
+	if err := standin.CheckDeclaredPrefix(cr.KeyPrefix); err != nil {
+		out = append(out, [2]string{"credential.key_prefix", "credential.key_prefix: " + err.Error()})
+	}
+	switch {
+	case cr.Example == "":
+	case !strings.HasPrefix(cr.Example, cr.KeyPrefix):
+		out = append(out, [2]string{"credential.example", fmt.Sprintf("credential.example %q doesn't start with key_prefix %q", "<example>", cr.KeyPrefix)})
+	case len(cr.Example) >= 16 && !standin.DeclaredPrefixFits(cr.KeyPrefix, cr.Example):
+		out = append(out, [2]string{"credential.example", "credential.example: too short past key_prefix to shape a placeholder: make it over twice key_prefix's length, with at least 8 letters and digits after it (16 after a key_prefix over 8 characters)"})
+	}
+	return out
+}
+
 // StandIn is a made-up key of the credential's shape (its example, else its key_prefix and a run
-// of hex), "" without a credential.
+// of hex long enough to leave room past it: standin.DeclaredStandIn), "" without a credential.
 func (c *Config) StandIn() string {
 	if c.Credential == nil {
 		return ""
@@ -928,7 +950,7 @@ func (c *Config) StandIn() string {
 	if c.Credential.Example != "" {
 		return c.Credential.Example
 	}
-	return c.Credential.KeyPrefix + "0123456789abcdef0123456789abcdef"
+	return standin.DeclaredStandIn(c.Credential.KeyPrefix)
 }
 
 // KeyShapeWarnings warn when the credential's shape (its example, or key_prefix and a run of hex)

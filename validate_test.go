@@ -1130,3 +1130,23 @@ func TestValidateRequirePrefix(t *testing.T) {
 		t.Errorf("findings: %q", f)
 	}
 }
+
+// A declared prefix is refused when it can't be what it claims: empty, longer than 64 characters,
+// or holding a control character. A long structured one ("dev:<deployment>|") is fine.
+func TestValidatePlaceholderPrefix(t *testing.T) {
+	c := refCase(map[string]string{"key": "ACME_KEY"})
+	c.World.Credentials[0].PlaceholderPrefix = map[string]string{"key": "dev:quiet-falcon-650|"}
+	if f := worldFindings(c); len(f) > 0 {
+		t.Errorf("a long structured prefix: %v", f)
+	}
+	for pfx, want := range map[string]string{
+		"":                        "empty",
+		strings.Repeat("ab_", 22): "66 characters, over 64",
+		"dev:quiet\r\nX-Evil: 1|": "control character",
+	} {
+		c.World.Credentials[0].PlaceholderPrefix = map[string]string{"key": pfx}
+		if f := strings.Join(worldFindings(c), "\n"); !strings.Contains(f, "PlaceholderPrefix for part key: ") || !strings.Contains(f, want) {
+			t.Errorf("%q: findings %q", pfx, f)
+		}
+	}
+}

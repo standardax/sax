@@ -345,9 +345,9 @@ needs its row in the table, by hand.
 
 <!-- generated: begin (go generate ./... writes this list; don't edit it) -->
 
-- `sax` (root): ~16k lines; imports bundle, cli, conffmt, detect, gradetrust, harness, inbox, llm, manifest, mcp, measure, netguard, pattern, proxy, query, rec, redact, runner, sandbox, saxhook, saxlock, secrets, srcscan, suite, verdict.
+- `sax` (root): ~16k lines; imports bundle, cli, conffmt, detect, gradetrust, harness, inbox, llm, manifest, mcp, measure, netguard, pattern, proxy, query, rec, redact, runner, sandbox, saxhook, saxlock, secrets, srcscan, standin, suite, verdict.
 
-- `checkconfig`: 1.7k lines; imports checkcatalog, checks, crawl, detect, harness, harness/builtin, llm, mcptool, measure, pattern, price, proxy, results, secrets, srcscan, textfmt.
+- `checkconfig`: 1.7k lines; imports checkcatalog, checks, crawl, detect, harness, harness/builtin, llm, mcptool, measure, pattern, price, proxy, results, secrets, srcscan, standin, textfmt.
 
 - `checks`: 2.7k lines; imports sax.
 
@@ -471,7 +471,7 @@ needs its row in the table, by hand.
 
 - `internal/sandbox/sandboxtest`: 640 lines; imports proxy, sandbox.
 
-- `internal/saxhook`: 60 lines; imports bundle, srcscan, suite.
+- `internal/saxhook`: 60 lines; imports bundle, rec, srcscan, suite.
 
 - `internal/saxlock`: 850 lines; imports harness, harness/builtin, inbox, llm, manifest, optin, rec, redact, sandbox, srcscan, verdict.
 

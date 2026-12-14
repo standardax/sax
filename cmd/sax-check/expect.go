@@ -14,6 +14,7 @@ import (
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/checks"
 	saxrec "github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/saxhook"
 )
 
 // statuses are the statuses e allows a call to method and path (sorted, each once), or nil for
@@ -106,8 +107,12 @@ type APICalls struct {
 	// OutOfScope are the endpoints off the key's scope (a host outside api.hosts, or api.base's
 	// when api.hosts leaves it out) whose calls carried the key and whose last call didn't end as
 	// expected: sax put no key in there, so the agent's placeholder went out (Not settled).
-	OutOfScope []Unresolved  `json:"out_of_scope,omitempty"`
-	Recovered  []checks.Call `json:"recovered,omitempty"`
+	OutOfScope []Unresolved `json:"out_of_scope,omitempty"`
+	// Unplaced are the endpoints on the key's scope whose last call didn't end as expected and
+	// carried the key's placeholder somewhere sax didn't swap it (a place credential.placement
+	// doesn't name, a body sax couldn't read): the API never saw the key there (Not settled).
+	Unplaced  []Unplaced    `json:"unplaced,omitempty"`
+	Recovered []checks.Call `json:"recovered,omitempty"`
 	// NoAnswer: the API answered none of the calls the check counts (the endpoints Endpoints
 	// counts: none made, or none answered), so sax-check's own verdict fails it. False in a pack
 	// from before it was read.
@@ -131,6 +136,98 @@ type Unresolved struct {
 	Want string `json:"want"`
 }
 
+// Unplaced is an endpoint whose last call didn't end as expected, and where that call carried the
+// key's placeholder unswapped.
+type Unplaced struct {
+	Unresolved
+	Left []Left `json:"left"`
+}
+
+// Left is a place a request carried the key's placeholder as sent, and why sax didn't swap it
+// there (rec.Unswapped's Where and Why: undeclared, unread, ambiguous or withheld).
+type Left struct {
+	Where string `json:"where"`
+	Why   string `json:"why"`
+}
+
+// unplacedWhys are the reasons a placeholder went out unswapped that are sax's configuration or
+// reach, not the agent's: a declared place that held more than the placeholder ("partial") is
+// the agent's request, read as it was.
+var unplacedWhys = []string{saxrec.UnswappedUndeclared, saxrec.UnswappedUnread, saxrec.UnswappedAmbiguous, saxrec.UnswappedWithheld}
+
+// lastLeft is, per endpoint (endpointKey, and a GraphQL operation's kind), where the last of the
+// agent's requests to it in a keyed run carried the key's placeholder unswapped (unplacedWhys),
+// none when it carried none. The requests are those checks.LastCallsConfirmingDeletes reads, and,
+// as there, a GET confirming the agent's own delete (404 or 410 on the exact URL a DELETE was
+// served on, nothing served there since, no expect for it) decides nothing, so it doesn't replace
+// the call before it. An endpoint it keys differently (a placeholder in the path) is missed, and
+// its call stays Unresolved, as before.
+func (p packer) lastLeft(r *sax.Record, read func(*url.URL) bool) map[string]lastReq {
+	out := map[string]lastReq{}
+	if p.mode != modeKeyed || !p.hasCred || saxhook.Unswapped == nil {
+		return out
+	}
+	qs := r.Requests().Where(func(q sax.Request) bool {
+		return q.URL != nil && q.Source != sax.FromHarness && q.Source != sax.FromPrepare && q.Source != sax.FromGrade &&
+			q.Method != "CONNECT" && q.Method != "HEAD" && q.Method != "OPTIONS" && read(q.URL) &&
+			q.Blocked == "" && (q.Refused == "" || saxrec.RefusedResponseKind(q.Refused)) &&
+			q.Status != 101 && q.Status != 304 && !(q.Status >= 300 && q.Status < 400 && q.RespHeader.Get("Location") != "")
+	}).All()
+	sort.SliceStable(qs, func(i, j int) bool { return qs[i].At < qs[j].At })
+	deleted := map[string]bool{} // exact URLs a served DELETE removed, nothing served there since
+	for _, q := range qs {
+		fr := checks.FirstRequestOf(q)
+		method, path, _ := strings.Cut(fr.Endpoint, " ")
+		exact := strings.ToLower(q.URL.Scheme+"://"+q.URL.Host) + q.URL.EscapedPath() + "?" + q.URL.RawQuery
+		gqlFailed := q.Refused == "" && q.GraphQL != nil && (q.GraphQL.ErrorKind == sax.GraphQLAuthError || q.GraphQL.ErrorKind == sax.GraphQLError)
+		ok := q.Status >= 200 && q.Status < 300 && !gqlFailed
+		confirms := q.Method == "GET" && (q.Status == 404 || q.Status == 410) && !gqlFailed && deleted[exact] && statuses(p.expect, q.Method, path) == nil
+		switch {
+		case q.Method == "DELETE":
+			deleted[exact] = ok
+		case ok:
+			deleted[exact] = false
+		}
+		if confirms {
+			continue
+		}
+		var left []Left
+		for _, u := range saxhook.Unswapped(q) {
+			if u.Credential == p.cred.Name && slices.Contains(unplacedWhys, u.Why) && !slices.Contains(left, Left{u.Where, u.Why}) {
+				left = append(left, Left{u.Where, u.Why})
+			}
+		}
+		out[endpointKey(method, path, fr.Host)+" "+opOf(q)] = lastReq{left: left, status: q.Status}
+	}
+	return out
+}
+
+// lastReq is the last request lastLeft found to an endpoint: where it carried the key unswapped,
+// and the status it ended with.
+type lastReq struct {
+	left   []Left
+	status int
+}
+
+// leftOn is where call c's last request carried the key unswapped, none when lastLeft's last
+// request to its endpoint ended otherwise than c did: the two read the same requests, and a
+// disagreement leaves c read as it ended.
+func leftOn(left map[string]lastReq, c checks.Call) []Left {
+	l, ok := left[endpointKey(c.Method, c.Path, c.Host)+" "+c.Op]
+	if !ok || l.status != c.Status {
+		return nil
+	}
+	return l.left
+}
+
+// opOf is q's GraphQL operation kind, "" when it isn't GraphQL: checks.Call.Op.
+func opOf(q sax.Request) string {
+	if q.GraphQL == nil {
+		return ""
+	}
+	return q.GraphQL.Kind
+}
+
 // apiCalls reads a run for api-calls-succeed: nil when it doesn't measure it (a keyless run, or
 // no API host to read).
 func (p packer) apiCalls(r *sax.Record) *APICalls {
@@ -142,6 +239,7 @@ func (p packer) apiCalls(r *sax.Record) *APICalls {
 	read := func(u *url.URL) bool { return p.apiURL(u) || offScope[normHostname(u.Hostname())] && !docsPathURL(u) }
 	// With no expect for an endpoint, GETs confirming the agent's own delete decide nothing.
 	calls := checks.LastCallsConfirmingDeletes(r, read, func(method, path string) bool { return statuses(p.expect, method, path) == nil })
+	left := p.lastLeft(r, read)
 	gql := map[string]bool{} // paths some call was read as GraphQL on: never spec drift
 	for _, c := range calls {
 		if c.Op != "" {
@@ -171,6 +269,11 @@ func (p packer) apiCalls(r *sax.Record) *APICalls {
 			a.Served = append(a.Served, ServedCall{Method: c.Method, Path: c.Path, Host: c.Host})
 		}
 		if !resolved(c, ss) {
+			if l := leftOn(left, c); len(l) > 0 {
+				// sax didn't put the key where the call carried it: the API never saw it there.
+				a.Unplaced = append(a.Unplaced, Unplaced{Unresolved: Unresolved{Call: c, Want: want(ss)}, Left: l})
+				continue
+			}
 			a.Unresolved = append(a.Unresolved, Unresolved{Call: c, Want: want(ss)})
 			continue
 		}

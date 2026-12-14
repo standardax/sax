@@ -32,7 +32,9 @@ runnable example with every section: [`examples/check/vendor.json`](../../exampl
   `slot` or `unrecognized`, the kinds of sax's own markers.
 - `env`: the variable the agent reads the key from.
 - `example`: a made-up key of the real shape. The placeholder keeps its type prefix (and a leading scheme word and
-  space, `JWT `) and length, so an SDK that checks a key's format accepts it. `key_prefix` alone (`"sk_test_"`) is enough for the prefix, and is kept as written whatever its case (`"EZTK"`); a keyed
+  space, `JWT `) and length, so an SDK that checks a key's format accepts it. `key_prefix` alone (`"sk_test_"`) is enough for the prefix, and is kept as written whatever its case (`"EZTK"`) or length
+  (at most 64 characters: a deployment-scoped key's `"dev:<deployment>|"`) when the real key starts with it, is over twice
+  its length and leaves at least 16 letters and digits past it (8 past a prefix of 8 characters or fewer); a keyed
   run's placeholder keeps the real key's length unless `example` is given. With neither,
   env-precheck warns: an SDK may complain about the placeholder rather than call your API.
 - `secret`: a reference to the real key (a variable name, `op://…`, `gcpsm://…`), read only with `-keyed`. sax-check links the 1Password and Google Cloud integrations, so both reference kinds work as they are.
@@ -44,7 +46,9 @@ runnable example with every section: [`examples/check/vendor.json`](../../exampl
 - `placement`: where the proxy swaps the key's placeholder, and nowhere else ([placement](../author/credentials.md#placement-where-each-part-goes)):
   `["header:Authorization"]`, `["header:x-api-key"]`, `["basic:user"]`, `["query:api_key"]`, `["body:api_key"]`. Without it,
   what `api.auth` names (`bearer` or another scheme, such as `token`: `header:Authorization`; `basic`: either Basic component; `header:<name>`;
-  `query:<name>`); a key placed nowhere is refused.
+  `query:<name>`); a key placed nowhere is refused. Name every place your own clients send the key: a CLI that
+  sends it in `Authorization` and again in a JSON body field needs both (`["header:Authorization", "body:adminKey"]`).
+  A call that carried the key somewhere sax didn't swap it is Not settled in `api-calls-succeed`, naming the place.
 
 ## Secret formats
 
