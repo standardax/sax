@@ -1502,6 +1502,12 @@ guards did, and parser-differential hardening is frozen.
   read from the Check judged on the empty record, as validate reads it, never from the assertions the run made: a
   run can't make an advising Check skip its deciding assertions and pass (`TestAdvisoryOnlyIsStatic`,
   `TestNothingDecidedIsIncomplete`).
+- A judged assertion decides or advises by one rule, the same for the run, `sax judge`, validate and the
+  manifest: its own role, else (for the case's own) the case's `JudgedRole`, else the suite's `Verdicts`, else it
+  decides. A case's setting never changes a suite baseline's role, verdict.json names whose setting gave each role
+  (`role_by`), and a judge that decides by any setting needs its key before a run (`TestCaseJudgedRole`,
+  `TestCaseJudgedRoleNeedsTheJudge`, `TestValidateCaseJudgedRole`, `TestCaseVerdicts`). `report` says when a judge
+  decided a case's runs and whose setting made it decide (`TestReportJudgeDecides`).
 - A panic never passes as a requirement. An assertion that panics while it's evaluated (a file the agent wrote can make a check
   panic) fails, under `Never` as under `Require`; a `Branch` or `When` condition that panics isn't taken and adds a
   failed requirement; a Check that panics outside an assertion records a failed requirement. Each decides whatever

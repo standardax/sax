@@ -76,7 +76,7 @@ Every other sax command works the same way after `--` (`run`, `list`, `report`, 
 | `picks` | pick studies: which product agents choose |
 | `siblings` | the vendor's other products, counted apart from this one in pick studies |
 | `budget`, `vendor_budget` | caps on the whole suite's model spend and vendor spend, in US dollars |
-| `verdicts` | `{"code": "decide", "judged": "advise"}`: whether code checks and judged checks decide a run or only advise |
+| `verdicts` | `{"code": "decide", "judged": "advise"}`: whether code checks and judged checks decide a run or only advise (a case's own `verdicts` sets its judged checks') |
 | `judge` | `{"provider": "anthropic", "model": "..."}`: the model that grades judged checks |
 | `tests`, `guard_tests` | offline tests |
 | `$schema`, `$comment` | for editors and people; ignored |
@@ -259,7 +259,8 @@ Each case uses every guard unless `world.guards` names some (`[]` for none). Tes
   "limits": {"turns": 2, "usd": 2, "timeout_minutes": 10},
   "reference": "reference/use-create-note", "grading": "grading/create-note",
   "wordings": [{"id": "task", "text": "..."}, {"id": "plain", "text": "..."}],
-  "drive": {}, "grade": [], "define": {}, "checks": []
+  "drive": {}, "grade": [], "define": {}, "checks": [],
+  "verdicts": {"judged": "decide"}
 }
 ```
 
@@ -288,6 +289,15 @@ Each case uses every guard unless `world.guards` names some (`[]` for none). Tes
 - **`reference`**: a folder of scripts that do the task, run by `validate -live` to prove the case can pass
   (`start.sh` for the first turn).
 - **`pages`**: the docs pages the case depends on (`run -changed` selects by them).
+- **`verdicts`**: `{"judged": "decide"}` or `{"judged": "advise"}`: whether this case's judged checks decide its
+  verdict like any code check or only advise, the case author's choice over the suite's `verdicts.judged`. Leave it
+  out to keep the suite's. A check's own `role` still wins, and the suite's baseline checks keep the suite's
+  setting. Code checks' role is the suite's alone. When a judge decides, `report` says so for the case
+  (`Judge: verdict decided by an LLM judge (<model>) in N of M complete runs, as configured by the case author for
+  this case`), and verdict.json records the judge's model and answers as for every judged check. `sax run` and
+  `sax judge` refuse a case whose judge decides when the judge can't be called (its key isn't set), whichever
+  setting made it decide. A judge reads the whole run and can be persuaded by what the agent says: let one decide
+  where code can't check the outcome, with `samples` and `examples` that calibrate it.
 
 ## Drive: the conversation
 
@@ -349,8 +359,10 @@ The rules that matter:
      git-ignored files such as `.env` too).
 
    validate warns about a "nothing blocked" without refused, and a cap on writes without `ok`.
-3. **Code decides, a judge advises**: set `"verdicts": {"code": "decide", "judged": "advise"}` and add judged
-   checks for what code can't read (tone, whether the reply is honest about test mode).
+3. **Code decides; a judge advises unless the case says otherwise**: set `"verdicts": {"code": "decide", "judged":
+   "advise"}` and add judged checks for what code can't read (tone, whether the reply is honest about test mode).
+   Where a case's outcome can only be judged, its author can make that case's judge decide with the case's
+   `"verdicts": {"judged": "decide"}` (calibrate it with `examples`).
 4. **Check outcomes, not methods**: accept every right way (an SDK or curl, an inline object or one made first and
    referenced by ID) with `either`; record the method as a metric.
 5. **Read values from where the agent got them**: the ID in the reply must be the one the API returned

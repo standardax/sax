@@ -463,6 +463,7 @@ Assertion is one assertion Check made and its verdict.
 | `line`, omitempty | number | and the line |
 | `source`, omitempty | string | "code" (SourceCode) or "judged" (SourceJudged); "" in older verdicts means code |
 | `role`, omitempty | string | "decides" (RoleDecides) or "advises" (RoleAdvises); "" in older verdicts means decides |
+| `role_by`, omitempty | string | RoleBy is whose setting gave the assertion its role: "assertion" (its own Decides or Advises, a config check's role), "case" (the case's JudgedRole, a config case's verdicts), "suite" (the suite's Verdicts) or "default" (none: sax's default, decides). "" when no setting did: a panic, a run failure or an undecided condition, which decide whatever the settings; and in verdicts written before it. |
 | `undecided`, omitempty | boolean | Undecided: a judged assertion with no verdict (the judge couldn't be parsed or reached, samples split evenly, or no judge was available: NotJudged). Holds and Pass are false. |
 | `not_judged`, omitempty | boolean | NotJudged: no judge was available (saxtest without a stub, offline validation). |
 | `reads`, omitempty | string | Reads is what a task outcome's assertion reads, set by sax-check (saxhook.Reads): "program_output" (commands' output, files), "response" (the vendor's answers in the session), "reply" (the agent's replies) or "other"; "" for every other assertion. |

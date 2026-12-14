@@ -67,6 +67,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
       "outcome": "fail",
       "pass": false,
       "role": "decides",
+      "role_by": "default",
       "source": "code"
     },
     {
@@ -80,6 +81,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
       "outcome": "fail",
       "pass": false,
       "role": "decides",
+      "role_by": "default",
       "source": "code"
     },
     {
@@ -93,6 +95,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
       "outcome": "pass",
       "pass": true,
       "role": "decides",
+      "role_by": "default",
       "source": "code"
     },
     {
@@ -106,6 +109,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
       "outcome": "pass",
       "pass": true,
       "role": "decides",
+      "role_by": "default",
       "source": "code"
     }
   ],
