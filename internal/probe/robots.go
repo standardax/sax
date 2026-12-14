@@ -179,6 +179,19 @@ func robotsSitemaps(s string) []string {
 // maxSitemapLines is the most Sitemap: lines kept from one robots.txt.
 const maxSitemapLines = 50
 
+// names reports whether a group of the file names token itself, not only through "*".
+func (rf *robotsFile) names(token string) bool {
+	token = strings.ToLower(token)
+	for _, g := range rf.groups {
+		for _, a := range g.agents {
+			if a == token {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Allows reports whether token may read path (with its query): the groups naming token (or "*"
 // when none does) merged, the longest matching rule winning, allow on a tie.
 func (rf *robotsFile) Allows(token, path string) bool {

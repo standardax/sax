@@ -41,7 +41,7 @@ published-standards checks.
 
 | ID | Level | sax checks | Covers |
 |---|---|---|---|
-| `AR-FIND-01` | MUST | `robots_purpose`, `blocking_layer` | For the pages the probe reads: robots.txt doesn't block search or user-action agents at `/` or the docs root (training crawlers are listed, not judged), and no firewall or bot manager refuses agents a browser gets past on the home page, the first docs root and the pricing page. |
+| `AR-FIND-01` | MUST | `robots_purpose`, `blocking_layer` | For the pages the probe reads: robots.txt doesn't block search or user-action agents at `/` or the docs root (training crawlers, and OpenAI's ad reviewer where robots.txt names it, are listed, not judged), and no firewall or bot manager refuses agents a browser gets past on the home page, the first docs root and the pricing page. |
 | `AR-FIND-03` | SHOULD | `sitemap` | Observed: whether robots.txt names a sitemap on the vendor's hosts, and whether it (or `/sitemap.xml`) parses, on the main and docs hosts. |
 | `AR-FIND-04` | MAY | `ai-catalog` | Observed: whether `/.well-known/ai-catalog.json` (or the catalog the home page advertises) parses, its entries' types, and whether the home page advertises it in a `<link>` tag and a `Link` header. |
 | `AR-READ-01` | MUST | `no_js_text` | In part: the docs roots' text is in the HTML without JavaScript. The home page and inner pages aren't checked. |
