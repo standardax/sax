@@ -623,8 +623,8 @@ func (r *run) loadCredentials() error {
 		return err
 	}
 	for _, c := range r.spec.Credentials {
-		if c.Flow == FlowMCPOAuth && (len(c.RequirePrefix) > 0 || len(c.PlaceholderPrefix) > 0) {
-			return fmt.Errorf("credential %s: RequirePrefix and PlaceholderPrefix don't apply to an MCP OAuth token", c.Name)
+		if err := checkPlaceholderPrefixes(c); err != nil {
+			return err
 		}
 		for _, part := range sortedKeys(c.RequirePrefix) {
 			if _, ok := c.Secrets[part]; !ok || c.RequirePrefix[part] == "" {
@@ -664,6 +664,7 @@ func (r *run) loadCredentials() error {
 			}
 			cr.real[part] = v
 			cr.ph[part] = placeholderFor(c, part, v)
+			r.noteDroppedPrefix(c, part, ref, v)
 		}
 		if c.Flow == FlowMCPOAuth {
 			if err := r.loadMCPOAuth(cr, vals[c.Secrets[MCPOAuthPart]]); err != nil {

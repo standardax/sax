@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/bundle"
+	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/srcscan"
 	"github.com/standardax/sax/internal/suite"
 )
@@ -59,6 +60,10 @@ var (
 	// FakeStartFile puts a file in f's (a *sax.Fake's) starting snapshot, as the case's repo would
 	// hold it: a config test's ".gitignore", so the files it names are git-ignored as in a run.
 	FakeStartFile func(f any, path, content string)
+	// Unswapped are the placeholders the proxy left as sent on q (a sax.Request: one of a
+	// record's requests), and where: sax-check reads them to tell a call sax didn't put the key
+	// in from one the API refused.
+	Unswapped func(q any) []rec.Unswapped
 	// FakeUsing marks a fake request (a *sax.FakeEvent) as carrying these credentials' values, as
 	// the proxy records it: a recorded run's requests in a config test.
 	FakeUsing func(e any, names ...string)

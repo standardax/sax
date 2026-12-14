@@ -212,6 +212,7 @@ func convRequest(q rec.Request, def Source) ([]Request, []*reqX) {
 		Source:     srcOf(q.Source, def),
 		Turn:       q.Turn,
 		At:         q.At,
+		unswapped:  q.Unswapped,
 	}
 	for _, f := range q.Frames {
 		if f.Sent {

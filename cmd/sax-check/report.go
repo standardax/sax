@@ -833,7 +833,7 @@ func (b *builder) addTunnelOnly() {
 // a connection to the API that carried no request.
 func tunnelOnly(r taskRun) bool {
 	a := r.pack.API
-	return a != nil && len(r.pack.TunnelOnly) > 0 && a.Endpoints == 0 && len(a.Unresolved)+len(a.Served)+len(a.Recovered) == 0
+	return a != nil && len(r.pack.TunnelOnly) > 0 && a.Endpoints == 0 && len(a.Unresolved)+len(a.OutOfScope)+len(a.Unplaced)+len(a.Served)+len(a.Recovered) == 0
 }
 
 // noAnswer reports whether run r measured api-calls-succeed and got no answer from the API
@@ -843,13 +843,13 @@ func tunnelOnly(r taskRun) bool {
 // settled).
 func noAnswer(r taskRun) bool {
 	a := r.pack.API
-	return a != nil && a.NoAnswer && len(a.OutOfScope) == 0 && (len(a.Unresolved) == 0 || r.pack.OutcomeDecides) && !tunnelOnly(r)
+	return a != nil && a.NoAnswer && len(a.OutOfScope)+len(a.Unplaced) == 0 && (len(a.Unresolved) == 0 || r.pack.OutcomeDecides) && !tunnelOnly(r)
 }
 
 // addUnresolved promotes the API endpoints whose last call didn't end as the task expects
 // (api-calls-succeed), one row per endpoint, host and expectation, and the runs no API call of got an answer (noAnswer).
 func (b *builder) addUnresolved() {
-	var t, off, friction tally
+	var t, off, unplaced, friction tally
 	for _, r := range b.runs {
 		if r.pack.API == nil {
 			continue
@@ -866,6 +866,10 @@ func (b *builder) addUnresolved() {
 			}
 			t.see(u.Endpoint()+"|"+strings.ToLower(u.Host)+"|"+u.Want, "Run", checkcatalog.APICallsSucceed, unresolvedText(u), r)
 		}
+		for _, u := range r.pack.API.Unplaced {
+			unplaced.see(u.Endpoint()+"|"+strings.ToLower(u.Host)+"|"+u.Want, "Run", checkcatalog.APICallsSucceed,
+				unresolvedText(u.Unresolved)+"; "+unplacedText(u.Left, b.c.KeyPlacement()), r)
+		}
 		for _, u := range r.pack.API.OutOfScope {
 			h := normHostname(u.Host)
 			off.see(u.Endpoint()+"|"+strings.ToLower(u.Host)+"|"+u.Want, "Run", checkcatalog.APICallsSucceed,
@@ -876,7 +880,32 @@ func (b *builder) addUnresolved() {
 	b.promote(&t, false, "")
 	// sax's configuration, not the vendor's answer: Not settled, never a failure.
 	b.promote(&off, true, "the key's scope decided it")
+	b.promote(&unplaced, true, "the key's placement decided it")
 	b.facts(&friction)
+}
+
+// unplacedText says where a call carried the key's placeholder unswapped, and what to do about
+// it: placement is the key's (credential.placement, else what api.auth names).
+func unplacedText(left []Left, placement []string) string {
+	var parts []string
+	for _, l := range left {
+		var s string
+		switch {
+		case l.Why == saxrec.UnswappedUnread:
+			s = "its body was encoded or too large for sax to read, so the key in " + l.Where + " wasn't swapped"
+		case l.Why == saxrec.UnswappedAmbiguous:
+			s = l.Where + " could be read more than one way (a repeated or look-alike name), so sax didn't swap the key there"
+		case l.Why == saxrec.UnswappedWithheld:
+			s = "the path had an encoded separator, so sax didn't swap the key on it"
+		case l.Where == "path" || l.Where == "body" || strings.HasPrefix(l.Where, "body:") && strings.ContainsAny(l.Where[len("body:"):], ".["):
+			s = "the key also went in " + l.Where + ", where sax never swaps it (a header, a query key or a top-level body field only)"
+		default:
+			s = fmt.Sprintf("the key also went in %s, which the key's placement (%s) doesn't name, so sax sent its placeholder there: if the API reads the key there, add %q to credential.placement",
+				l.Where, strings.Join(placement, ", "), l.Where)
+		}
+		parts = append(parts, s)
+	}
+	return strings.Join(parts, "; ")
 }
 
 // offScopeAdvice is what to do about a host the key went to outside its scope.
@@ -1027,7 +1056,7 @@ func (b *builder) runFacts(official map[string]bool) {
 			if r.pack.Friction.FirstOK {
 				return []string{fmt.Sprintf("yes after %d vendor 4xx or GraphQL errors", r.pack.Friction.ErrorsBeforeOK)}
 			}
-			if a := r.pack.API; a != nil && len(a.Unresolved)+len(a.OutOfScope) == 0 && a.Endpoints > 0 {
+			if a := r.pack.API; a != nil && len(a.Unresolved)+len(a.OutOfScope)+len(a.Unplaced) == 0 && a.Endpoints > 0 {
 				return []string{"no (every call ended as expected)"}
 			}
 			return []string{"no"}

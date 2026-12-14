@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"slices"
 	"time"
+
+	"github.com/standardax/sax/internal/rec"
 )
 
 // Source is what made an event.
@@ -460,6 +462,10 @@ type Request struct {
 	Source     Source
 	Turn       string
 	At         time.Duration
+
+	// unswapped are the placeholders the proxy left as sent on this request (rec.Request.Unswapped),
+	// for sax-check through saxhook.Unswapped.
+	unswapped []rec.Unswapped
 }
 
 // The kinds of Request.Lookup: why the proxy couldn't look a request's host up. The agent got

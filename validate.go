@@ -34,6 +34,7 @@ import (
 	"github.com/standardax/sax/internal/saxlock"
 	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/internal/srcscan"
+	"github.com/standardax/sax/internal/standin"
 	"github.com/standardax/sax/internal/suite"
 	"github.com/standardax/sax/internal/verdict"
 )
@@ -89,6 +90,7 @@ func init() {
 		fk.start = start
 		fk.ws.base = start
 	}
+	saxhook.Unswapped = func(q any) []rec.Unswapped { return slices.Clone(hookArg[Request](q, "Unswapped").unswapped) }
 	saxhook.FakeUsing = func(e any, names ...string) { hookArg[*FakeEvent](e, "FakeUsing").using(names...) }
 	saxhook.CaseProofs = func(s any, byCase map[string][]any) {
 		su := hookArg[*Suite](s, "CaseProofs")
@@ -385,6 +387,11 @@ func requirePrefixFindings(id string, cr Credential) []string {
 			out = append(out, fmt.Sprintf("%s: credential %s: RequirePrefix names part %s, which Secrets doesn't", id, cr.Name, part))
 		case cr.RequirePrefix[part] == "":
 			out = append(out, fmt.Sprintf("%s: credential %s: RequirePrefix for part %s is empty, so it checks nothing", id, cr.Name, part))
+		}
+	}
+	for _, part := range slices.Sorted(maps.Keys(cr.PlaceholderPrefix)) {
+		if err := standin.CheckDeclaredPrefix(cr.PlaceholderPrefix[part]); err != nil {
+			out = append(out, fmt.Sprintf("%s: credential %s: PlaceholderPrefix for part %s: %v", id, cr.Name, part, err))
 		}
 	}
 	if _, ok := cr.Flow.(MCPOAuth); ok && len(cr.PlaceholderPrefix) > 0 {

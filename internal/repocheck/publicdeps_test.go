@@ -39,7 +39,8 @@ func TestPublicPackagesImportNoInternals(t *testing.T) {
 		t.Errorf("results links %v, want %v", got, want)
 	}
 	// checkconfig validates and estimates with the engine's own rules (the pick study's, the
-	// harnesses', the proxy's guards, the crawl's scope), so it imports them rather than copying
+	// harnesses', the proxy's guards, the crawl's scope, the placeholders' declared-prefix rule),
+	// so it imports them rather than copying
 	// them; through checks it links sax itself. Its own imports are pinned, so a new one is a
 	// reviewed change to what the package rests on.
 	got = nil
@@ -51,7 +52,7 @@ func TestPublicPackagesImportNoInternals(t *testing.T) {
 	slices.Sort(got)
 	if want := []string{"checks", "internal/checkcatalog", "internal/crawl", "internal/detect", "internal/harness",
 		"internal/harness/builtin", "internal/llm", "internal/mcptool", "internal/measure", "internal/pattern",
-		"internal/price", "internal/proxy", "internal/secrets", "internal/srcscan", "internal/textfmt", "results"}; !slices.Equal(got, want) {
+		"internal/price", "internal/proxy", "internal/secrets", "internal/srcscan", "internal/standin", "internal/textfmt", "results"}; !slices.Equal(got, want) {
 		t.Errorf("checkconfig imports %v, want %v", got, want)
 	}
 }

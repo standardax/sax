@@ -708,3 +708,33 @@ func TestPlacementCapWhere(t *testing.T) {
 		t.Errorf("escaped %q", got)
 	}
 }
+
+// A deployment-scoped key shaped like "dev:<deployment>|<secret>", sent under a vendor's own
+// Authorization scheme word ("Deploy <key>", as some backends' clients send it), is swapped like a
+// Bearer one: the scheme word and the key's ":" and "|" don't matter, only that Authorization is
+// declared. A copy of the same key in a JSON body field placement doesn't name goes out as sent,
+// and the record says where.
+func TestPlacementAnySchemeStructuredKey(t *testing.T) {
+	const ph, real = "dev:quiet-falcon-650|kX3mQ9vL2pR7tW4yZ8bN1cF6hJ0sD5gA", "dev:quiet-falcon-650|Hq8rT2wE5yU1iO9pA3sD7fG4hJ6kL0zX"
+	cred := Credential{Name: "deploy", Flow: FlowStatic,
+		Parts: map[string]Part{"key": {Placeholder: ph, Real: real, Placement: []string{"header:Authorization"}}},
+		Scope: []pattern.Spec{spec("quiet-falcon-650.backend.test", "/*")}}
+	for _, scheme := range []string{"Deploy", "Token", "Bearer"} {
+		t.Run(scheme, func(t *testing.T) {
+			e := newEnv(t, Config{Credentials: []Credential{cred}}, map[string]http.HandlerFunc{"quiet-falcon-650.backend.test": echo})
+			body := fmt.Sprintf(`{"adminKey":%q}`, ph)
+			e.post("https://quiet-falcon-650.backend.test/api/query", "application/json", []byte(body), "Authorization", scheme+" "+ph)
+			r, got := e.last()
+			if r.Header.Get("Authorization") != scheme+" "+real {
+				t.Errorf("Authorization %q", r.Header.Get("Authorization"))
+			}
+			if string(got) != body {
+				t.Errorf("an undeclared body field was swapped: %s", got)
+			}
+			want := []rec.Unswapped{unswapped("deploy", "key", "body:adminKey", rec.UnswappedUndeclared)}
+			if l := e.lines(1)[0]; !reflect.DeepEqual(l.Request.Unswapped, want) {
+				t.Errorf("unswapped %+v", l.Request.Unswapped)
+			}
+		})
+	}
+}

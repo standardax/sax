@@ -442,7 +442,7 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 				// requirement below fails it.
 				tt.Never(role(sax.Custom("an API endpoint's last call ended in a status the task doesn't expect", func(r *sax.Record) bool {
 					a := pk.apiCalls(r)
-					return a != nil && len(a.Unresolved)+len(a.OutOfScope) > 0
+					return a != nil && len(a.Unresolved)+len(a.OutOfScope)+len(a.Unplaced) > 0
 				}).As(apiCallsName).ProvedBy(pk.proof())))
 				if decideAssert != "" {
 					tt.Require(reached(sax.Custom(apiCalledName, func(r *sax.Record) bool {
@@ -473,6 +473,9 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 				sort.Strings(hs)
 				for _, h := range hs {
 					tt.Note("the agent sent the key to %s, outside the key's scope (api.hosts, else api.base's host), so sax sent its placeholder there, not the key: %s", h, offScopeAdvice(h))
+				}
+				for _, u := range a.Unplaced {
+					tt.Note("%s; %s", u.Endpoint()+" on "+u.Host, unplacedText(u.Left, c.KeyPlacement()))
 				}
 				if len(p.TunnelOnly) > 0 && a.Endpoints == 0 {
 					tt.Note("didn't reach the API: the agent's client opened a connection to %s and sent no request through it (%s)",

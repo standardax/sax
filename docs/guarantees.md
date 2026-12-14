@@ -153,10 +153,10 @@ index, a line a section.
   real value the prefix is at most three segments and 16 characters (8 unless all lowercase), never a hex run longer
   than 4, and leaves at least 8 letters and digits and half the value random; from an example it's the example's
   leading auth scheme word (`JWT `) and whole lowercase prefix, leaving at least 8 letters and digits random; a declared
-  prefix (`PlaceholderPrefix`; sax-check's `key_prefix`) is kept as written, whatever its case, only when the real value
-  starts with it, it's at most 16 characters and less than half the value, and at least 8 letters and digits (16 past
+  prefix (`PlaceholderPrefix`; sax-check's `key_prefix`; at most 64 characters) is kept as written, whatever its case,
+  only when the real value starts with it, it's less than half the value, and at least 8 letters and digits (16 past
   8 characters) are left random; `RequirePrefix` is never shown as written ([credentials](author/credentials.md#flows-and-placeholders);
-  `TestPlaceholderKeepsDeclaredPrefix`, `TestKeyPrefixKeptByThePlaceholder`, `TestHandover`, `TestRunResolvesSecretReferences`, `TestRunPlaceholdersKeepPrefix`, `TestPlaceholderKeepsTypePrefix`,
+  `TestPlaceholderKeepsDeclaredPrefix`, `TestPlaceholderKeepsLongStructuredPrefix`, `TestKeyPrefixKeptByThePlaceholder`, `TestHandover`, `TestRunResolvesSecretReferences`, `TestRunPlaceholdersKeepPrefix`, `TestPlaceholderKeepsTypePrefix`,
   `TestPlaceholderLikeKeepsTheExamplesPrefix`, `TestPlaceholderLikeSwappedThroughTheProxy`, `TestStandInsNeverTheRealValue`,
   `TestForNeverContainsTheRealValue`).
 - A real value on a request it can read back: placeholders become real values only on requests to the credential's
