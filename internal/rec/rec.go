@@ -126,6 +126,13 @@ type Record struct {
 	// Stopped is the limit that stopped the run, if one did: "timeout", "turn limit", "usd limit",
 	// "suite budget" or "vendor budget". Incomplete then says how.
 	Stopped string `json:"stopped,omitempty"`
+	// Unobserved says sax observed less of the run than Incomplete's reason (the first one given)
+	// accounts for: another fault came after it (collecting the record failed after a limit stopped
+	// the run, say), or the case's Grade didn't run because the run was already incomplete (a limit
+	// stopping it is enough: its Grade-based checks would read nothing). A run its
+	// spend limit stopped is decided on what was recorded only when this is false
+	// (verdict.CutAfterPass). Records written before this field can't say, and read as false.
+	Unobserved bool `json:"unobserved,omitempty"`
 	// VendorUSD is what the run spent on the product, counted from the case's declared charges by
 	// the proxy (Grade's commands included) and Grader.Client: 0 without charges.
 	VendorUSD float64 `json:"vendor_usd,omitempty"`

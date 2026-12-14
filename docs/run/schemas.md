@@ -56,6 +56,7 @@ Record is one run of one case.
 | `unrecognized_secrets`, omitempty | array of object (`results.UnrecognizedSecret`) | UnrecognizedSecrets are the values in a secret slot of a response from the vendor's API that looked random and matched no known secret format: each redacted where it stood, described here without a byte of it. They are warnings (UnrecognizedSecret.Warning), never a failure: the run is judged, counted and uploaded as any other. |
 | `failures`, omitempty | array of object (`results.Failure`) | Failures are what sax saw fail the run whatever its Check finds (a local MCP server that never started): each is judged a failed, deciding assertion. Since schema version 4. |
 | `stopped`, omitempty | string | Stopped is the limit that stopped the run, if one did: "timeout", "turn limit", "usd limit", "suite budget" or "vendor budget". Incomplete then says how. |
+| `unobserved`, omitempty | boolean | Unobserved says sax observed less of the run than Incomplete's reason (the first one given) accounts for: another fault came after it (collecting the record failed after a limit stopped the run, say), or the case's Grade didn't run because the run was already incomplete (a limit stopping it is enough: its Grade-based checks would read nothing). A run its spend limit stopped is decided on what was recorded only when this is false (verdict.CutAfterPass). Records written before this field can't say, and read as false. |
 | `vendor_usd`, omitempty | number | VendorUSD is what the run spent on the product, counted from the case's declared charges by the proxy (Grade's commands included) and Grader.Client: 0 without charges. |
 | `grade_vendor_usd`, omitempty | number | GradeVendorUSD is the part of VendorUSD counted as grading's, set only when the case gives grading its own allowance (Limits.GradeVendorUSD): Grader.Client's, and the agent container's requests after Grade began (Grade's commands, and any code of the agent's they ran); never a sidecar's. The agent's is the rest. With one cap for both the proxy doesn't count them apart, and it's 0. |
 | `vendor_uncounted`, omitempty | number | VendorUncounted is how many 2xx answers' cost couldn't be counted (a charge's PerResponse count that couldn't be read, or a request whose count couldn't be, without a cap): the run's vendor spend is more than VendorUSD by an unknown amount, so a vendor budget it counts toward can't be checked after it. |
@@ -436,8 +437,9 @@ Run is one judged record.
 | `metrics`, omitempty | array of object (`results.Metric`) | t.Metric values |
 | `notes`, omitempty | array of string | what the run and its judging noted: limits, missing files, disagreements |
 | `check_notes`, omitempty | number | CheckNotes is how many of the first Notes are the judging's own (Check's t.Note lines and the disagreements), which judging the run again replaces. |
-| `passed`, omitempty | boolean or null | RunPassed is whether the run passed: sax observed all of it (record.json complete) and every applied, deciding assertion passed (results.Run.Passed's rule). Set by the writers that know the record (the run, judge); nil (left out) where a verdict is written without one. Passed (the method) is the assertions' part alone. |
+| `passed`, omitempty | boolean or null | RunPassed is whether the run passed: sax observed all of it (record.json complete), or its spend limit stopped it after its requirements held (CutAfterPass), and every applied, deciding assertion passed (results.Run.Passed's rule). Set by the writers that know the record (the run, judge); nil (left out) where a verdict is written without one. Passed (the method) is the assertions' part alone. |
 | `incomplete`, omitempty | string | Incomplete is why the verdict decided nothing, "" when it decided: no deciding assertion of the case's Check applied to the run (a Check that returned before its assertions, a Branch not taken, an Otherwise(nil) taken), or the case wasn't found. Such a run doesn't pass and is left out of pass rates, as a run with an incomplete record is. A case that can't decide isn't incomplete: its Check can make only advising assertions (read from the Check judged on the empty record, as validate reads it, never from the assertions this run made), or none and the suite's Verdicts are both Advise. |
+| `cut_after_pass`, omitempty | boolean | CutAfterPass marks a run its case's spend limit (Limits.USD) stopped after every deciding require had held (CutAfterPass, the function): it went on, and the limit cut it off. It's decided on what was recorded before the cut (observed only until then: its never assertions were watched only that far), so RunPassed says whether it passed. Set by the writers that know the record (the run, judge), as RunPassed is. |
 
 ### `results.Assertion`
 
@@ -974,6 +976,7 @@ FixRun is one of fix's runs.
 | `error`, omitempty | string | why the run couldn't be made |
 | `incomplete`, omitempty | string | why sax couldn't observe the whole run |
 | `stopped`, omitempty | string | a case limit that stopped it: a failure, not a drop |
+| `cut_after_pass`, omitempty | boolean | CutAfterPass: the spend limit stopped it after its requirements held, so it keeps its verdict (verdict.Run.CutAfterPass), not a failure for the stop. |
 | `cost_usd` | number | the agent's and the judge's |
 | `replay`, omitempty | object: string keys to number | hits, misses, overlays, shimmed |
 | `misses`, omitempty | array of string | the URLs the cassette didn't have |
@@ -1002,6 +1005,7 @@ FixArmReport is one arm's runs: the baseline's or the candidate's.
 | `advising`, omitempty | array of object (`results.AssertionReport`) | each advising assertion's |
 | `metrics`, omitempty | array of object (`results.MetricReport`) | each metric's values |
 | `cost_usd` | number | the arm's spend |
+| `cut_after_pass`, omitempty | number | CutAfterPass counts its runs the spend limit stopped after their requirements held, counted on what was recorded before the stop (verdict.Run.CutAfterPass). |
 
 ### `results.FixDiff`
 
@@ -1183,6 +1187,7 @@ RunLine is one line of report -runs: a case run's values, flat where they can be
 | `complete` | boolean | counted in the report: neither incomplete nor an error |
 | `incomplete`, omitempty | string | why sax couldn't observe the run |
 | `stopped`, omitempty | string | the limit that stopped it |
+| `cut_after_pass`, omitempty | boolean | CutAfterPass: the case's spend limit cut it off after every deciding require held; it's counted, decided on what was recorded before the cut (verdict.Run.CutAfterPass). |
 | `error`, omitempty | string | why the run couldn't be made or read |
 | `cost_usd` | number | the agent's and the judging's model spend |
 | `agent_usd` | number | the agent's |

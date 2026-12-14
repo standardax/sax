@@ -57,7 +57,9 @@ a success), that sets a header the proxy computes (`Content-Length`, `Content-En
 3. After each pair, the e-value on discordant pairs, `E = 2^m / ((m+1) · C(m, W))` (W pairs only the candidate
    passed, m pairs where the arms differ), decides: fix stops once `E ≥ 20`, or after `-n` pairs. Stopping at
    `E ≥ 20` keeps the false-positive rate at or under 5% however often it's checked; all wins stop at the 8th pair.
-4. A run a case limit stopped (`timeout`, `turn limit`, `usd limit`) counts as a failure; a pair with another
+4. A run a case limit stopped (`timeout`, `turn limit`, `usd limit`) counts as a failure, except one the spend
+   limit stopped after its requirements held, which keeps its verdict (a pass, unless it broke a never check before
+   the stop); a pair with another
    incomplete side (stopped by `suite budget` or `vendor budget`, or one sax couldn't observe) is dropped from both
    arms.
 5. It prints **What changed** first (Passed and each assertion whose rate moved, baseline → candidate as `k/n →

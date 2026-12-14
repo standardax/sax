@@ -1532,6 +1532,15 @@ guards did, and parser-differential hardening is frozen.
   it too; a `report.json` or `probe.json` written before they were versioned still reads, and a newer one is refused,
   by `results.DecodeReport` and by `-report` (`TestDecodeReport`, `TestReportReadsSchemaVersions`). A newer file's
   error is `results.ErrNewerSchema`.
+- A run its case's spend limit stopped passes only when the agent's spend passing that limit alone stopped it (no
+  later fault, no Grade left unrun), its verdict decided, every applied deciding `require` held (at least one) on what
+  was recorded before the stop, and every deciding `never` held; one that a never's violation fails is a failure, and
+  every other stopped run (an undecided or panicking assertion, a requirement not yet met) stays incomplete. A stop
+  for an unknown spend, a timeout, the turn limit or a budget never passes a run this way. The run, `sax judge`,
+  `results.Run.Passed`, `report` and fix read the one rule (`verdict.CutAfterPass`), so a saved run reads alike
+  everywhere (`TestCutAfterPass`, `TestUSDLimitAfterPass`, `TestUSDLimitSkipsGrade`, `TestJudgeRunCutAfterPass`,
+  `TestReportCutAfterPass`, `TestFixCutAfterPassRuns`). Its never checks were watched only until the stop: what the
+  agent would have done after it is unknown.
 - `results.SpendOf` counts a run's spend as sax-check's spend cap does, once per run's folder (its
   `classification.json` when it has one, else its `record.json`), and keeps a part its file marks unknown apart
   rather than reading it as $0 (`TestSpendOf`). It trusts the files' values as written.

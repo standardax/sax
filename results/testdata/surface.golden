@@ -281,6 +281,7 @@ type FixArmReport (not comparable) struct
 	Advising []AssertionReport `json:"advising,omitempty"`
 	Metrics []MetricReport `json:"metrics,omitempty"`
 	CostUSD float64 `json:"cost_usd"`
+	CutAfterPass int `json:"cut_after_pass,omitempty"`
 type FixDiff (comparable) struct
 	Estimate float64 `json:"estimate"`
 	Lo float64 `json:"lo"`
@@ -336,6 +337,7 @@ type FixRun (not comparable) struct
 	Error string `json:"error,omitempty"`
 	Incomplete string `json:"incomplete,omitempty"`
 	Stopped string `json:"stopped,omitempty"`
+	CutAfterPass bool `json:"cut_after_pass,omitempty"`
 	CostUSD float64 `json:"cost_usd"`
 	Replay map[string]int `json:"replay,omitempty"`
 	Misses []string `json:"misses,omitempty"`
@@ -614,6 +616,7 @@ type Record (not comparable) struct
 	UnrecognizedSecrets []UnrecognizedSecret `json:"unrecognized_secrets,omitempty"`
 	Failures []Failure `json:"failures,omitempty"`
 	Stopped string `json:"stopped,omitempty"`
+	Unobserved bool `json:"unobserved,omitempty"`
 	VendorUSD float64 `json:"vendor_usd,omitempty"`
 	GradeVendorUSD float64 `json:"grade_vendor_usd,omitempty"`
 	VendorUncounted int `json:"vendor_uncounted,omitempty"`
@@ -710,6 +713,8 @@ type Run (comparable) struct
 	Record *Record
 	Verdict *Verdict
 	Classification *Classification
+	method (T) CutAfterPass() bool
+	method (T) Incomplete() string
 	method (T) Passed() bool
 type RunAssertion (comparable) struct
 	ID string `json:"id"`
@@ -736,6 +741,7 @@ type RunLine (not comparable) struct
 	Complete bool `json:"complete"`
 	Incomplete string `json:"incomplete,omitempty"`
 	Stopped string `json:"stopped,omitempty"`
+	CutAfterPass bool `json:"cut_after_pass,omitempty"`
 	Error string `json:"error,omitempty"`
 	CostUSD float64 `json:"cost_usd"`
 	AgentUSD float64 `json:"agent_usd"`
@@ -911,6 +917,7 @@ type Verdict (not comparable) struct
 	CheckNotes int `json:"check_notes,omitempty"`
 	RunPassed *bool `json:"passed,omitempty"`
 	Incomplete string `json:"incomplete,omitempty"`
+	CutAfterPass bool `json:"cut_after_pass,omitempty"`
 	method (T) MarshalJSON() ([]byte, error)
 	method (T) Passed() bool
 type VerdictEvent (comparable) struct

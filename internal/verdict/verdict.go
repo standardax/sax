@@ -20,8 +20,9 @@ type Run struct {
 	// CheckNotes is how many of the first Notes are the judging's own (Check's t.Note lines and
 	// the disagreements), which judging the run again replaces.
 	CheckNotes int `json:"check_notes,omitempty"`
-	// RunPassed is whether the run passed: sax observed all of it (record.json complete) and every
-	// applied, deciding assertion passed (results.Run.Passed's rule). Set by the writers that know
+	// RunPassed is whether the run passed: sax observed all of it (record.json complete), or its
+	// spend limit stopped it after its requirements held (CutAfterPass), and every applied,
+	// deciding assertion passed (results.Run.Passed's rule). Set by the writers that know
 	// the record (the run, judge); nil (left out) where a verdict is written without one. Passed
 	// (the method) is the assertions' part alone.
 	RunPassed *bool `json:"passed,omitempty"`
@@ -33,6 +34,12 @@ type Run struct {
 	// the empty record, as validate reads it, never from the assertions this run made), or none
 	// and the suite's Verdicts are both Advise.
 	Incomplete string `json:"incomplete,omitempty"`
+	// CutAfterPass marks a run its case's spend limit (Limits.USD) stopped after every deciding
+	// require had held (CutAfterPass, the function): it went on, and the limit cut it off. It's
+	// decided on what was recorded before the cut (observed only until then: its never assertions
+	// were watched only that far), so RunPassed says whether it passed. Set by the writers that know
+	// the record (the run, judge), as RunPassed is.
+	CutAfterPass bool `json:"cut_after_pass,omitempty"`
 }
 
 // SchemaVersion is the version of the run folder's files (record.json, verdict.json,
@@ -195,4 +202,56 @@ func (r Run) Passed() bool {
 		}
 	}
 	return true
+}
+
+// StoppedUSD is rec.Record.Stopped for a run its case's spend limit (Limits.USD) stopped, and
+// spentPastUSD the start of its Incomplete when the agent's spend passed that limit (not when a
+// turn's spend was unknown, which stops the run under the limit's name too).
+const (
+	StoppedUSD   = "usd limit"
+	spentPastUSD = StoppedUSD + ": the run spent "
+)
+
+// CutAfterPass reports whether a run its case's spend limit stopped is decided anyway, on what was
+// recorded before the stop: the agent's spend passed that limit and nothing else kept sax from
+// observing the run (stopped is StoppedUSD, incomplete is that stop's own reason, unobserved is
+// false: no later fault, and no Grade that didn't run), its verdict decided, and every applied,
+// deciding assertion was decided: every require held (at least one did) and every never either
+// held or was violated by what the agent did (not a panic, not undecided). Such a run passed
+// before its spend limit stopped it. Its never assertions were watched only until the stop: it
+// passes when none of the deciding ones was violated (v.Passed()) and fails when one was. Every
+// other stopped run stays incomplete. stopped, incomplete and unobserved are the record's
+// (rec.Record.Stopped, Incomplete, Unobserved).
+func CutAfterPass(stopped, incomplete string, unobserved bool, v *Run) bool {
+	if stopped != StoppedUSD || !strings.HasPrefix(incomplete, spentPastUSD) || unobserved || v == nil || v.Incomplete != "" {
+		return false
+	}
+	required := false
+	for _, a := range v.Assertions {
+		if !a.Applied || !a.Decides() {
+			continue
+		}
+		switch {
+		case a.Undecided:
+			return false
+		case a.Kind == "never":
+			if !a.Pass && !a.Holds { // failed without being violated: a panic, or a run failure
+				return false
+			}
+		case !a.Pass:
+			return false
+		default:
+			required = true
+		}
+	}
+	return required
+}
+
+// RunPassed is whether a judged run passed, by results.Run.Passed's rule: sax observed all of it
+// (incomplete is empty) and every applied, deciding assertion passed, or its case's spend limit
+// stopped it after its requirements held and no deciding never assertion had been violated
+// (CutAfterPass). cut reports the second case, passed or not.
+func RunPassed(stopped, incomplete string, unobserved bool, v Run) (passed, cut bool) {
+	cut = incomplete != "" && CutAfterPass(stopped, incomplete, unobserved, &v)
+	return (incomplete == "" || cut) && v.Passed(), cut
 }

@@ -217,6 +217,9 @@ func PrintRun(w io.Writer, r *rec.Record, v verdict.Run) {
 			fmt.Fprintf(w, "INCOMPLETE: %s\n", inc)
 		}
 	}
+	if r.Incomplete != "" && inc == "" {
+		fmt.Fprintf(w, "STOPPED (by the %s): %s; %s\n", r.Stopped, cutAfterPassNote(v.Passed()), r.Incomplete)
+	}
 	PrintAssertions(w, v, "  ")
 	for _, m := range v.Metrics {
 		fmt.Fprintf(w, "  metric  %s = %v\n", m.Name, m.Value)

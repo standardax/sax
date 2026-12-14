@@ -33,19 +33,24 @@ type report struct {
 
 // groupReport aggregates the runs of one group (a case, or a label's value) and one harness.
 type groupReport struct {
-	Group      string            `json:"group"`
-	Harness    string            `json:"harness"`
-	Models     []string          `json:"models,omitempty"`
-	Runs       int               `json:"runs"`
-	Errors     int               `json:"errors"`     // runs that couldn't be made
-	Incomplete int               `json:"incomplete"` // runs sax couldn't observe to the end
-	Pass       rate              `json:"pass"`       // over complete runs
-	Stopped    map[string]int    `json:"stopped,omitempty"`
-	Wordings   []wordingReport   `json:"wordings,omitempty"`
-	Deciding   []assertionReport `json:"deciding,omitempty"`
-	Advising   []assertionReport `json:"advising,omitempty"`
-	Metrics    []metricReport    `json:"metrics,omitempty"`
-	Cost       costReport        `json:"cost"`
+	Group      string         `json:"group"`
+	Harness    string         `json:"harness"`
+	Models     []string       `json:"models,omitempty"`
+	Runs       int            `json:"runs"`
+	Errors     int            `json:"errors"`     // runs that couldn't be made
+	Incomplete int            `json:"incomplete"` // runs sax couldn't observe to the end
+	Pass       rate           `json:"pass"`       // over complete runs
+	Stopped    map[string]int `json:"stopped,omitempty"`
+	// CutAfterPass counts the runs whose requirements held before their case's spend limit stopped
+	// them (verdict.CutAfterPass), and CutAfterPassFailed those of them that broke a never check
+	// before the stop (failed; the rest passed). They count in Pass, observed only until the stop.
+	CutAfterPass       int               `json:"cut_after_pass,omitempty"`
+	CutAfterPassFailed int               `json:"cut_after_pass_failed,omitempty"`
+	Wordings           []wordingReport   `json:"wordings,omitempty"`
+	Deciding           []assertionReport `json:"deciding,omitempty"`
+	Advising           []assertionReport `json:"advising,omitempty"`
+	Metrics            []metricReport    `json:"metrics,omitempty"`
+	Cost               costReport        `json:"cost"`
 	// CandidateRuns counts the runs made with candidate inputs (run -pages..., a fix's candidate
 	// arm), not the live surface; Candidates lists their inputs ("-pages <value>").
 	CandidateRuns int      `json:"candidate_runs,omitempty"`
@@ -268,6 +273,12 @@ func (g *groupReport) add(r reportRun) {
 	g.Pass.N++
 	w.complete++
 	g.caseRuns[r.Case]++
+	if r.CutAfterPass {
+		g.CutAfterPass++
+		if !r.Passed {
+			g.CutAfterPassFailed++
+		}
+	}
 	if r.Passed {
 		g.Pass.K++
 		w.passed++
