@@ -10,7 +10,7 @@ import (
 var selectorKinds = map[string]bool{
 	"requests": true, "graded_requests": true, "tool_calls": true, "commands": true, "edits": true,
 	"fetches": true, "searches": true, "skills": true, "reads": true, "replies": true, "emails": true,
-	"files": true, "secrets": true, "from": true, "or": true,
+	"files": true, "secrets": true, "from": true, "or": true, "deliverable": true,
 }
 
 // kindOf is the set kind a selector key starts: graded_requests are requests, secrets are files.
@@ -20,6 +20,8 @@ func kindOf(k string) string {
 		return "requests"
 	case "secrets":
 		return "files"
+	case "deliverable":
+		return "commands"
 	}
 	return k
 }
@@ -141,6 +143,18 @@ func (l *loader) selector(n *node, c ctx) *selector {
 			inner := &node{path: v.path, kind: 'o', keys: v.keys, obj: v.obj}
 			base = l.applyFilters(base, inner, inner.keys, c)
 		}
+	case "deliverable":
+		if !l.isTrue(v) {
+			return nil
+		}
+		if l.oc == nil || l.oc.deliv == nil {
+			l.bad(v.path, `"deliverable" selects the runs of a task outcome's deliverable: name it in the outcome's "deliverable"`)
+			return nil
+		}
+		d := *l.oc.deliv
+		base = &selector{kind: "commands", b: func(e env) any {
+			return e.r.Commands().TopLevel().Where(func(c sax.Command) bool { return d.Runs(c.Line) })
+		}}
 	case "graded_requests":
 		name, ok := l.str(v)
 		if !ok {

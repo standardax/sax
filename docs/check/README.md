@@ -119,6 +119,7 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 | `-harness`, `-n`, `-parallel` | agents ([default](harnesses.md): each of `claude-code,codex,agy` whose key is set), runs per task and agent (3), runs at once |
 | `-model`, `-classifier-provider`, `-classifier-model` | agents' model (one with one `-harness`, or `harness=model,...`), pick classifier provider (`anthropic`, `gemini`, `openai`) and model; each overrides `sax.lock` and the default |
 | `-harness-key-env`, `-classifier-key-env` | `harness=VAR,...` and the pick classifier's variable, when not the default ones |
+| `-outcome-judge-provider`, `-outcome-judge-model`, `-outcome-judge-key-env` | [outcome judge](config.md#a-judged-outcome) |
 | `-max-usd`, `-yes`, `-estimate-only` | spend cap (default $10; 0 runs nothing paid), starting over the estimate, or validating and printing the estimate offline |
 | `-no-pick`, `-json`, `-v` | skip the pick study; print JSON; print each check's ID and every finding with its evidence (`report-v.txt` either way) |
 | `-report`, `-rejudge` | rewrite the report from `-run-dir`, offline and free; `-rejudge` first judges saved task runs again with this version's check pack ([rule hits](checks.md#run)) |

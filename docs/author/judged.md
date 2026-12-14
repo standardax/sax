@@ -20,6 +20,9 @@ reasoned verdict. Each provider reads its own key variable (`OPENAI_API_KEY`, `G
 Prefer a generative judge for a deciding assertion, whose failures people read; `sax pin -judge-provider …` records
 the choice in sax.lock.
 
+sax-check's [judged outcome](../check/config.md#a-judged-outcome) on a task is a narrower judge: it reads the
+deliverable's last run alone (its section is `deliverable`), never the conversation.
+
 ## How a judge grades
 
 `sax.Judge(rubric)` is graded by a model from the host (never through the sandbox), by default Anthropic's: `POST

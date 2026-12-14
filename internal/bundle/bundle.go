@@ -496,7 +496,7 @@ func (r *Bundle) cutSection(key, what string) {
 
 // SectionNames are the bundle sections' names, for a reason.
 var SectionNames = map[string]string{"turns": "the turns", "trace": "the trace", "reply": "the final reply",
-	"workspace": "the workspace changes", "files": "the rubric's files"}
+	"workspace": "the workspace changes", "files": "the rubric's files", "deliverable": "the deliverable's output"}
 
 // eventItems is the run's trace, in time order, and how many of World.Prepare's requests were
 // left out of it.

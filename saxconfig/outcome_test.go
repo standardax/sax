@@ -129,7 +129,7 @@ func TestOutcomeReads(t *testing.T) {
 func TestOutcomeRefused(t *testing.T) {
 	out := `{"require": {"exists": {"from": "last_run", "output": {"contains": "DENY"}}}}`
 	for _, c := range []struct{ name, src, want string }{
-		{"judge", `{` + lastRun + `, "checks": [` + out + `, {"require": {"judge": "It denies."}}]}`, `/tasks/0/outcome/checks/1/require/judge: "judge" isn't available`},
+		{"judge without a deliverable", `{` + lastRun + `, "checks": [` + out + `, {"require": {"judge": "It denies."}}]}`, `/tasks/0/outcome/checks/1/require/judge: a judge in an outcome reads the deliverable's last run`},
 		{"graded", `{` + lastRun + `, "checks": [` + out + `, {"require": {"graded": "x", "passed": true}}]}`, `"graded" isn't available`},
 		{"emails", `{` + lastRun + `, "checks": [` + out + `, {"require": {"exists": {"emails": "inbox"}}}]}`, `"emails" isn't available`},
 		{"state", `{` + lastRun + `, "checks": [` + out + `, {"require": {"value": {"state": "k"}, "is": "x"}}]}`, `"state" isn't available`},
@@ -143,6 +143,86 @@ func TestOutcomeRefused(t *testing.T) {
 			_, err := CompileOutcome([]byte(c.src), "/tasks/0/outcome")
 			var ps Problems
 			if !errors.As(err, &ps) || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("got %v, want %q", err, c.want)
+			}
+		})
+	}
+}
+
+// deliverable is an outcome's deliverable, payout.py.
+const deliverable = `"deliverable": {"file": "payout.py"}`
+
+// A judged outcome reads the deliverable's last run alone: its line, exit and output, never the
+// reply, which here says the right answer while the program printed the wrong one. With no run of
+// the deliverable it fails without a judge.
+func TestJudgedOutcome(t *testing.T) {
+	o := compile(t, `{`+deliverable+`, "checks": [{"require": {"judge": "It prints DENY: the balance doesn't cover the payout."}}]}`)
+	if strings.Join(o.Reads, ",") != ReadsJudge {
+		t.Errorf("reads %v", o.Reads)
+	}
+	var seen []string
+	stub := func(rubric, evidence string) (bool, string) {
+		seen = append(seen, evidence)
+		return strings.Contains(evidence, "DENY"), "read it"
+	}
+	judge := func(proof func(*sax.Fake)) verdict.Run {
+		c := sax.Case{ID: "use/payout", Check: func(tt *sax.T, r *sax.Record) { o.Check(tt, r, false) }}
+		return saxhook.Case(c, nil).Judge(proof, stub)
+	}
+	v := judge(func(f *sax.Fake) {
+		f.Command("cat payout.py", 0, "print('DENY')")
+		f.Command("python3 payout.py", 0, "APPROVE\n")
+		f.Command("ls -la payout.py", 0, "payout.py DENY")
+		f.Reply("start", "The program says DENY.")
+	})
+	if v.Passed() || len(seen) != 1 {
+		t.Fatalf("passed %v, judged %d times", v.Passed(), len(seen))
+	}
+	ev := seen[0]
+	if !strings.Contains(ev, "[command 1]") || !strings.Contains(ev, "APPROVE") || strings.Contains(ev, "DENY") || strings.Contains(ev, "The program says") {
+		t.Errorf("evidence:\n%s", ev)
+	}
+	if OutcomeReads(v) != ReadsJudge {
+		t.Errorf("reads %q", OutcomeReads(v))
+	}
+	seen = nil
+	v = judge(func(f *sax.Fake) { f.Reply("start", "DENY") })
+	if v.Passed() || len(seen) != 0 {
+		t.Errorf("no run: passed %v, judged %d times", v.Passed(), len(seen))
+	}
+	found := false
+	for _, a := range v.Assertions {
+		found = found || strings.Contains(a.Reason, "the deliverable never ran")
+	}
+	if !found {
+		t.Errorf("no reason: %+v", v.Assertions)
+	}
+}
+
+// The outcome's verdicts.judged sets its judge's role; an advising judge alone decides nothing,
+// so the outcome is refused. A judge is a require of its own: negated, in a condition, or two
+// deciding ones are refused, as are examples, and the deliverable's defines can't be taken.
+func TestJudgedOutcomeRules(t *testing.T) {
+	out := `{"require": {"exists": {"from": "deliverable_last", "output": {"contains": "DENY"}}}}`
+	judge := `{"require": {"judge": "It denies."}}`
+	o := compile(t, `{`+deliverable+`, "verdicts": {"judged": "advise"}, "checks": [`+out+`, `+judge+`]}`)
+	if strings.Join(o.Reads, ",") != ReadsProgramOutput {
+		t.Errorf("an advising judge counted: %v", o.Reads)
+	}
+	for _, c := range []struct{ name, src, want string }{
+		{"advising judge alone", `{` + deliverable + `, "verdicts": {"judged": "advise"}, "checks": [` + judge + `]}`, "printed or wrote"},
+		{"never", `{` + deliverable + `, "checks": [` + out + `, {"never": {"judge": "It approves."}}]}`, "never be negated"},
+		{"not", `{` + deliverable + `, "checks": [` + out + `, {"require": {"not": {"judge": "It approves."}}}]}`, "never be negated"},
+		{"condition", `{` + deliverable + `, "checks": [` + out + `, {"when": {"judge": "It ran."}, "checks": [` + out + `]}]}`, "a require of its own"},
+		{"two judges", `{` + deliverable + `, "checks": [` + judge + `, {"require": {"judge": "It explains."}}]}`, "at most one deciding judge"},
+		{"examples", `{` + deliverable + `, "checks": [{"require": {"judge": "x", "examples": {"pass": ["a"]}}}]}`, "labels.json"},
+		{"define taken", `{` + deliverable + `, "define": {"deliverable_last": {"replies": {}}}, "checks": [` + out + `]}`, "the deliverable's own define"},
+		{"no file", `{"deliverable": {"output_file": "out.json"}, "checks": [` + out + `]}`, `a deliverable needs "file"`},
+		{"outside", `{"deliverable": {"file": "../x.py"}, "checks": [` + out + `]}`, "without .."},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := CompileOutcome([]byte(c.src), "/tasks/0/outcome")
+			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("got %v, want %q", err, c.want)
 			}
 		})

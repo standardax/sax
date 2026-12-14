@@ -644,6 +644,9 @@ func asSet(x any) set { return x.(set) }
 
 // judgeAssertion is {"judge": rubric, "samples": n, "examples": {"pass": [tests], "fail": [tests]}}.
 func (l *loader) judgeAssertion(n, v *node) assertB {
+	if l.oc != nil {
+		return l.outcomeJudge(n, v)
+	}
 	rubric, ok := l.str(v)
 	if !ok {
 		return nil

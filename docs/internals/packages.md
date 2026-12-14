@@ -471,7 +471,7 @@ needs its row in the table, by hand.
 
 - `internal/sandbox/sandboxtest`: 640 lines; imports proxy, sandbox.
 
-- `internal/saxhook`: 60 lines; imports srcscan, suite.
+- `internal/saxhook`: 60 lines; imports bundle, srcscan, suite.
 
 - `internal/saxlock`: 850 lines; imports harness, harness/builtin, inbox, llm, manifest, optin, rec, redact, sandbox, srcscan, verdict.
 
@@ -503,7 +503,7 @@ needs its row in the table, by hand.
 
 - `results`: 560 lines; imports rec, runfiles, verdict.
 
-- `saxconfig`: 7.5k lines; imports checkconfig, checks, detect, netguard, query, rec, redact, sax, saxhook, srcscan, verdict.
+- `saxconfig`: 7.5k lines; imports bundle, checkconfig, checks, detect, netguard, query, rec, redact, sax, saxhook, srcscan, verdict.
 
 - `saxtest`: 340 lines; imports manifest, results, sax, saxhook, suite, verdict.
 

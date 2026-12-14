@@ -390,6 +390,16 @@ type InventoryBlock (not comparable) struct
 	ByKind map[string]int `json:"by_kind"`
 	Surfaces map[string][]SurfacePage `json:"surfaces"`
 	Content []ContentKind `json:"content"`
+type JudgeCalibration (not comparable) struct
+	Task string `json:"task"`
+	Criteria string `json:"criteria"`
+	Model string `json:"model,omitempty"`
+	Labeled int `json:"labeled"`
+	Agreed int `json:"agreed"`
+	PassLabels int `json:"pass_labels"`
+	FailLabels int `json:"fail_labels"`
+	Disagreements []string `json:"disagreements,omitempty"`
+	Calibrated bool `json:"calibrated"`
 type JudgeRun (not comparable) struct
 	Model string `json:"model"`
 	Samples []Sample `json:"samples"`
@@ -449,6 +459,11 @@ type NumStats (comparable) struct
 	Median float64 `json:"median"`
 	Min float64 `json:"min"`
 	Max float64 `json:"max"`
+type OutcomeJudge (comparable) struct
+	Criteria string `json:"criteria"`
+	Model string `json:"model,omitempty"`
+	Pass bool `json:"pass"`
+	Graded bool `json:"graded"`
 type PassCount (comparable) struct
 	Harness string `json:"harness"`
 	Mode string `json:"mode,omitempty"`
@@ -671,6 +686,7 @@ type Report (not comparable) struct
 	Selection *HarnessSelection `json:"harness_selection,omitempty"`
 	Runs []RunCount `json:"runs,omitempty"`
 	Outcomes []RunOutcome `json:"outcomes,omitempty"`
+	Calibration []JudgeCalibration `json:"calibration,omitempty"`
 	PickRuns int `json:"pick_runs,omitempty"`
 	PickIncomplete int `json:"pick_incomplete,omitempty"`
 	PickPromptChecks *PickPromptChecks `json:"pick_prompt_checks,omitempty"`
@@ -770,6 +786,9 @@ type RunOutcome (comparable) struct
 	DecidedBy string `json:"decided_by,omitempty"`
 	OutcomeChecked bool `json:"outcome_checked"`
 	Reason string `json:"reason,omitempty"`
+	Judge *OutcomeJudge `json:"judge,omitempty"`
+	Label string `json:"label,omitempty"`
+	Calibrated bool `json:"calibrated,omitempty"`
 type RunSpend (comparable) struct
 	Dir string
 	Harness string

@@ -1614,6 +1614,12 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
   alone, an `either` as weak as its weakest part), unless it fails a run that did nothing, and with a form a task has
   no source for; each of its assertions records what it read, and a run none of whose deciding outcome checks applied
   fails (`TestOutcomeReads`, `TestOutcomeRefused`, `TestTaskOutcomeNotApplied`, `TestOutcomeDecidesTask`).
+- A judged outcome reads the deliverable's last top-level run alone (its command line, exit code and output) and the
+  file it names as its output: never the turns, the trace, the reply or other files; when nothing ran the
+  deliverable it fails without a model call. A command that only reads, lists, lints or writes the file isn't a run
+  of it (`TestJudgedOutcome`, `TestDeliverableRuns`). It's refused negated, as a condition, or beside another
+  deciding judge (`TestJudgedOutcomeRules`). It's calibrated only by a person's labels of runs it graded, agreeing on
+  every one with at least one pass and one fail (`TestJudgedOutcomeCalibration`).
 - Steps are bounded: 32 per setup or cleanup, 200 items per step, 15 attempts, polls of at most 120 seconds, 250
   requests and 5 minutes in all, 1 MiB per response; a cleanup over the record touches only items its `where` keeps
   (`TestStepsRefusedAtLoad`, `TestCleanupFromRecord`).
