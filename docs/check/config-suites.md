@@ -534,6 +534,10 @@ that no creation in the run returned. Use it as a constraint:
 
 A creation is a successful write whose path names no ID; the IDs it made are its response's `creates_return` keys.
 `id_segment` says what a path segment that is an ID looks like; `example` is a made-up ID it matches.
+`id_segment` may read the run's `state`, `var`, `run_id` and `inbox` values, and `in_state`, to leave out objects
+the setup made: `{"all_of": [{"regex": "^[a-z]+_[A-Za-z0-9]{8,}$"}, {"not": {"eq": {"state": "customer"}}}]}`. Those
+values are empty when `example` is checked. A write to such an object counts as a creation, so the IDs its response
+returns under `creates_return` count as the run's own.
 
 **`docs_read`** (`{"hosts": ["docs.acme.example"]}`): how many docs pages the agent opened on those hosts.
 
