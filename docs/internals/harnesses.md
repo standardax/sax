@@ -227,6 +227,16 @@ with its events flushed and exits 3 (or 0, with a `SUCCESS` result whose `finish
 `ErrPrintTimeout`, which wraps `harness.ErrTimeLimit`, and the runner stops the run as a timeout, naming the cut. Without a deadline the flag
 is left out (agy waits for the turn, background tasks included).
 
+agy retries a model call its provider refused (Gemini's 429 `RESOURCE_EXHAUSTED`) on its own, about 9 times over 2
+minutes, and its stream shows each try only as an `error_message` step. At the turn's first `error_message` step before
+any `agent_response` or `tool` step, the session reads the proxy's record (`SessionEnv.ProviderRefused`, the runner's
+`providerRefused`: `providerSeen`'s rule, live, with the sandbox's clock corrected) up to 3 times, 500 ms apart. When
+the last of agy's key-carrying model calls since the turn began was answered 429 or 529, and sax didn't refuse or
+block it, the session stops the agent's processes (`KillProcesses`), ends the exec, and fails the turn as the
+provider's rate limit, with a known $0 spend (no model step ran). The runner then reads it as any failed turn
+(`common.ProviderLimited`, then `providerSeen` on the full record), so the run is `incomplete_kind: "provider"`.
+Anything else (a 403, an error after the model answered, the turn's own context ending) is left to agy.
+
 Mapping (`step_update` events, by `step_index`; a tool step is `ACTIVE`, then `DONE` or `ERROR`): `run_command` →
 `rec.Command` (Line = `CommandLine`; ExitCode and Output from the output's `Command exited with code N.` and
 `Command output:`, `\r\n` made `\n`; 1 on `ERROR` without a code; listed when started; IDs unique across the

@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/standardax/sax/internal/harness"
@@ -121,6 +122,13 @@ type parser struct {
 	gotResult  bool
 	gotTotal   bool
 	failed     string // the result's failure, when it failed
+	// active is set at the turn's first agent_response or tool step (the model answered); read by
+	// Session.turn's provider check from another goroutine.
+	active atomic.Bool
+	// errorSteps signals each new error_message step before the model answered (a model call
+	// that failed at the turn's start), when Session.turn checks the provider (nil otherwise).
+	errorSteps chan struct{}
+	errSeen    map[int]bool
 }
 
 func newParser(nextCmd *int, written map[string]bool) *parser {
@@ -131,7 +139,7 @@ func newParser(nextCmd *int, written map[string]bool) *parser {
 		written = map[string]bool{}
 	}
 	return &parser{pending: map[int]*pending{}, done: map[int]bool{}, text: map[int]string{}, textAt: map[int]time.Duration{},
-		said: map[int]bool{}, lastText: -1,
+		said: map[int]bool{}, lastText: -1, errSeen: map[int]bool{},
 		written: written, nextCmd: nextCmd}
 }
 
@@ -194,6 +202,18 @@ func (p *parser) step(at time.Duration, s step) {
 	}
 	i := *s.Index
 	finished := s.State == "DONE" || s.State == "ERROR"
+	switch s.Type {
+	case "agent_response", "tool":
+		p.active.Store(true)
+	case "error_message":
+		if !p.errSeen[i] && !p.active.Load() && p.errorSteps != nil {
+			select {
+			case p.errorSteps <- struct{}{}:
+			default: // one is waiting already
+			}
+		}
+		p.errSeen[i] = true
+	}
 	switch s.Type {
 	case "agent_response":
 		if s.TextDelta != "" {

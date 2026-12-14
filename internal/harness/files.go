@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/price"
@@ -179,6 +180,11 @@ type SessionEnv struct {
 	// ToolModel is a model provider's tool model, its key resolved on the host (the chat
 	// harness's).
 	ToolModel func(provider, model string) (llm.ToolModel, error)
+	// ProviderRefused reads the proxy's record now: 429 or 529 when the last of the harness's
+	// model calls since since (the host's clock) was refused so by its model provider, else 0. A
+	// harness whose CLI retries a refused call on its own may end the turn on it. Nil without a
+	// proxy.
+	ProviderRefused func(ctx context.Context, since time.Time) int
 }
 
 // Failed is a session that couldn't be made: every turn fails with err.

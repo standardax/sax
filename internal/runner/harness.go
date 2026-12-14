@@ -238,6 +238,9 @@ func (r *run) harnessSession(sb sandbox.Instance) Session {
 	if r.h.KeyOnCommandLine {
 		env.Key = r.harnessKey()
 	}
+	if src := proxySource(r.sb, sb); src != nil {
+		env.ProviderRefused = providerRefused(src, r.clockSkew) // the skew measured at launch, before any turn
+	}
 	return play(r.h.NewSession(env))
 }
 
