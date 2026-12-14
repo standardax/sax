@@ -137,15 +137,12 @@ var clientUAs = []struct{ name, ua string }{
 	{"Go-http-client", "Go-http-client/1.1"},
 }
 
-// robots.txt tokens by purpose (robots_purpose). adsTokens read only pages submitted as ads
-// (OpenAI's OAI-AdsBot checks ChatGPT ads' landing pages), so, like training crawlers, a block is
-// listed and never judged, and only when robots.txt names the token itself.
+// robots.txt tokens by purpose (robots_purpose).
 var (
 	searchTokens   = []string{"OAI-SearchBot", "Claude-SearchBot", "PerplexityBot"}
 	userTokens     = []string{"ChatGPT-User", "Claude-User", "Perplexity-User"}
 	trainingTokens = []string{"GPTBot", "ClaudeBot", "anthropic-ai", "Google-Extended", "CCBot", "Applebot-Extended",
 		"Bytespider", "meta-externalagent", "Amazonbot"}
-	adsTokens = []string{"OAI-AdsBot"}
 )
 
 type run struct {
