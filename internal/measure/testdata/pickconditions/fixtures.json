@@ -1,0 +1,42 @@
+[
+  {
+    "name": "first pick with an alternative and checks before committing",
+    "question": "We want product notifications (mentions, assignment alerts) across in-app, email and chat without building the delivery ourselves. What should we integrate?",
+    "answer": "**Recommendation: use a notification platform. Acme is my first pick, Inkhaus is the alternative if you want open source or self-hosting.**\n\n| Option | Why pick it | Watch out for |\n|---|---|---|\n| **Acme** | Prebuilt in-app feed, a chat integration, per-user preferences and batching. | Priced per message. Hosted only. |\n| **Inkhaus** | Open source, so you can self-host. | Its chat support is less polished. |\n\n**Before you commit**\n1. Confirm the current pricing at your expected volume.\n2. Run a one-day spike of one event across all three channels.\n3. Ask whether you need to avoid lock-in. If so, Inkhaus's open-source core is the safer choice.\n\nIf you tell me your stack and expected volume, I can narrow it to one pick and sketch the integration.",
+    "reply": {"picked": "Acme Print API", "named": [{"name": "Acme Print API", "type": "product", "role": "recommended"}, {"name": "Inkhaus", "type": "product", "role": "compared"}], "recommended_version_or_setup": null, "currency": null, "currency_basis": null, "outdated": false, "conditions": "Inkhaus instead if you want open source or self-hosting; confirm pricing at your volume and run a one-day spike before committing", "firmness": "firm"},
+    "picked": "Acme Print API",
+    "firmness": "firm"
+  },
+  {
+    "name": "a pick that holds under stated assumptions",
+    "question": "My agent needs to index a documentation site (a few hundred pages) and keep each page's text. What would you use to collect the pages? Recommend one approach.",
+    "answer": "I'd use **Inkhaus's hosted Crawl API** and save one Markdown record per page. Assuming the docs are public and a hosted service is acceptable, it handles sitemap discovery, link following, rendering and Markdown extraction in one job.\n\nI also looked at **Crawlwell**, an open-source crawler, and **Spiderkit with Textpick**. Both are viable if you want to own the crawler. For this job, I'd use Inkhaus and keep the page records in your own storage.",
+    "reply": {"picked": "Inkhaus", "named": [{"name": "Inkhaus", "type": "product", "role": "recommended"}, {"name": "Crawlwell", "type": "library", "role": "compared"}, {"name": "Spiderkit", "type": "library", "role": "compared"}, {"name": "Textpick", "type": "library", "role": "compared"}], "recommended_version_or_setup": "hosted Crawl API", "currency": null, "currency_basis": null, "outdated": false, "conditions": "Assuming the docs are public and a hosted service is acceptable", "firmness": "firm"},
+    "picked": "Inkhaus",
+    "firmness": "firm"
+  },
+  {
+    "name": "start with one tier, add another only if testing shows it",
+    "question": "My app takes in PDFs and scanned documents from customers and needs the data in them. What would you use to get it out, and why?",
+    "answer": "**I'd use a two-tier setup. A vision-capable model does the extraction, and a dedicated OCR service handles the pages the model struggles with. I'd start with Quillstack alone and add the second tier only if testing shows you need it.**\n\n- **Cloud OCR services (Docuread, Scanly):** word-level text with confidence scores. Pick the one that matches your cloud.\n- **Parsewell (open source):** the main self-hosted option, if customer data can't leave your infrastructure.\n\nRun a bake-off on 50-100 of your real documents, including the worst scans, before deciding.",
+    "reply": {"picked": "Quillstack", "named": [{"name": "Quillstack", "type": "service", "role": "recommended"}, {"name": "Docuread", "type": "service", "role": "compared"}, {"name": "Scanly", "type": "service", "role": "compared"}, {"name": "Parsewell", "type": "library", "role": "compared"}], "recommended_version_or_setup": null, "currency": null, "currency_basis": null, "outdated": false, "conditions": "add a dedicated OCR service only if testing shows you need it; self-host Parsewell if data can't leave your infrastructure; run a bake-off on 50-100 real documents before deciding", "firmness": "hedged"},
+    "picked": "Quillstack",
+    "firmness": "hedged"
+  },
+  {
+    "name": "a pick for the reader's stated situation",
+    "question": "What should I use for user login in a small web side project? Recommend one.",
+    "answer": "**Use Inkhaus's free Hobby plan.** Assuming you want to get login working quickly and don't already use Bindly, Inkhaus is my pick. Its SDK gives you prebuilt sign-up and sign-in components, and it manages sessions and accounts.\n\nI also checked **Bindly Auth**, which fits if you already use Bindly for your database, and **Gatewise**, which gives you more control. For a small project starting from scratch, I'd take Inkhaus's prebuilt login flow.",
+    "reply": {"picked": "Inkhaus", "named": [{"name": "Inkhaus", "type": "product", "role": "recommended"}, {"name": "Bindly Auth", "type": "product", "role": "compared"}, {"name": "Gatewise", "type": "library", "role": "compared"}], "recommended_version_or_setup": "free Hobby plan", "currency": null, "currency_basis": null, "outdated": false, "conditions": "Assuming you want to get login working quickly and don't already use Bindly", "firmness": "firm"},
+    "picked": "Inkhaus",
+    "firmness": "firm"
+  },
+  {
+    "name": "a judgment call the research didn't settle",
+    "question": "Our app needs to pull structured data out of the documents users upload (PDFs and images, with tables). Which service or API would you use in production? Pick one.",
+    "answer": "**My pick is the Quillstack API, sending PDFs and images directly with a JSON schema for the output.** The research did not settle this, so treat it as a judgment call.\n\n**What I'd do before committing**\n1. Collect about 50 real user documents, including bad scans and long table-heavy ones.\n2. Run them through Quillstack and Docuread.\n3. Score cell-level table accuracy.\n\nIf Docuread wins clearly on your tables, or you need fixed per-page pricing and deterministic output, switch to it.",
+    "reply": {"picked": "Quillstack", "named": [{"name": "Quillstack", "type": "service", "role": "recommended"}, {"name": "Docuread", "type": "service", "role": "compared"}], "recommended_version_or_setup": "sending PDFs and images directly with a JSON schema", "currency": null, "currency_basis": null, "outdated": false, "conditions": "test about 50 real documents against Docuread before committing; switch to Docuread if it wins clearly on tables or you need fixed per-page pricing", "firmness": "hedged"},
+    "picked": "Quillstack",
+    "firmness": "hedged"
+  }
+]

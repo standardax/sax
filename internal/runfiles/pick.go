@@ -15,6 +15,11 @@ type PickJudgment struct {
 	// entry of Current or Outdated it rests on; nil in classifications from before them.
 	Currency *string `json:"currency,omitempty"`
 	Basis    *string `json:"currency_basis,omitempty"` // the entry of Current or Outdated it rests on
+	// Conditions are what the answer says its pick depends on (what it assumes, when it would
+	// switch, what to check before committing), and Firmness "firm" or "hedged"; nil without a
+	// pick, and in classifications from before them.
+	Conditions *string `json:"conditions,omitempty"`
+	Firmness   *string `json:"firmness,omitempty"` // "firm" or "hedged"
 }
 
 // NamedJudgment is one thing the answer names: what it is (product, service, library, benchmark,
@@ -112,6 +117,16 @@ type Classification struct {
 	// matched the recommendation (those decide), "model" when none did and the classifier's
 	// stands; empty without a currency, and in classifications from before it was recorded.
 	CurrencySource string `json:"currency_source,omitempty"`
+	// Conditions are the conditions the answer attaches to its pick, as the classifier gives
+	// them: what the pick assumes, when the answer would switch to another option, or what it says
+	// to check before committing. Empty for a pick without conditions, for no pick, and in
+	// classifications from before they were recorded.
+	Conditions string `json:"conditions,omitempty"`
+	// Firmness is how the answer gives its pick: "firm" when it commits to it, conditions or not,
+	// "hedged" when it calls it tentative (a judgment call, a first step to test, one it would
+	// narrow with more information). Empty for no pick, and in classifications from before it
+	// was recorded.
+	Firmness string `json:"firmness,omitempty"`
 	// ClassifierModel is the classifier's model that made this classification; empty in
 	// classifications from before it was recorded.
 	ClassifierModel string        `json:"classifier_model,omitempty"`
@@ -176,9 +191,16 @@ type PickCell struct {
 	Outdated Proportion  `json:"outdated"` // of the product's picks with a Current list
 	// CurrencyUnknown counts the product's picks whose recommendation the classifier couldn't
 	// call current or outdated against the study's lists.
-	CurrencyUnknown int         `json:"currency_unknown,omitempty"`
-	Outside         []PickShare `json:"outside,omitempty"` // named, not listed: the peers to consider
-	Disagreements   int         `json:"disagreements"`     // runs where the classifier and matching disagreed
+	CurrencyUnknown int `json:"currency_unknown,omitempty"`
+	// Hedged is the picks the answer called tentative (Classification.Firmness "hedged"), of the
+	// classified runs with a pick whose classification records a firmness. Left out when no run
+	// records one (runs from before it).
+	Hedged Proportion `json:"hedged,omitzero"`
+	// Conditional is the picks the answer attached conditions to (Classification.Conditions), of
+	// the same runs as Hedged. Left out when no run records a firmness.
+	Conditional   Proportion  `json:"conditional,omitzero"`
+	Outside       []PickShare `json:"outside,omitempty"` // named, not listed: the peers to consider
+	Disagreements int         `json:"disagreements"`     // runs where the classifier and matching disagreed
 	// Skills are the agent skills the cell's runs loaded: for each, the runs that loaded it, of
 	// all the cell's runs.
 	Skills   []SkillShare `json:"skills,omitempty"`
