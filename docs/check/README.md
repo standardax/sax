@@ -82,10 +82,10 @@ Findings' statuses (`stages`, `-v`): [checks](checks.md#statuses).
 
 ## What a task run proves, and what it can't
 
-A keyed or accountless run passes when no real key is left in its workspace and every API endpoint it called
-ended as expected: its last call a 2xx without a GraphQL error, or what the task's `expect` names
-([`api-calls-succeed`](checks.md#run)). That's what "Passed" counts in each step's progress. It can't tell a right
-answer from a wrong one: a 200 with the wrong content passes, and so does a run that never called the API. Keyless,
+A keyed or accountless run passes when no real key is left in its workspace, the API answered at least one of its
+calls, and every API endpoint it called ended as expected: its last call a 2xx without a GraphQL error, or what the
+task's `expect` names ([`api-calls-succeed`](checks.md#run)). That's what "Passed" counts in each step's progress.
+It compares HTTP statuses only: a 200 with the wrong content passes. Keyless,
 only the key's safety decides. For outcome grading, MCP tool calls, OAuth, stateful fixtures, Modal, or PR CI,
 graduate to a Go suite ([when to graduate](../README.md#when-to-graduate-from-vendorjson-to-a-go-suite), [authoring](../author/README.md)).
 
