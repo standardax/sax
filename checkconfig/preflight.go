@@ -55,14 +55,25 @@ var preflightNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 // transport's own, and the request's framing.
 var refusedPreflightHeaders = []string{"host", "content-length", "transfer-encoding", "connection", "te", "trailer", "upgrade", "cookie"}
 
-// preflightProblems are what's wrong with credential.preflight, each as [field, message].
+// preflightProblems are what's wrong with credential.preflight and tasks' exclusive names, each as [field, message].
 func (c *Config) preflightProblems() [][2]string {
-	cr := c.Credential
-	if cr == nil || cr.Preflight == nil {
-		return nil
-	}
 	var out [][2]string
 	bad := func(field, format string, a ...any) { out = append(out, [2]string{field, fmt.Sprintf(format, a...)}) }
+	// Tasks' exclusive names, checked here to keep validate's length.
+	for i, t := range c.Tasks {
+		if len(t.Exclusive) > 8 {
+			bad(fmt.Sprintf("tasks[%d].exclusive", i), "tasks[%d].exclusive: at most 8 names", i)
+		}
+		for _, x := range t.Exclusive {
+			if !exclusiveRE.MatchString(x) {
+				bad(fmt.Sprintf("tasks[%d].exclusive", i), "tasks[%d].exclusive: %q must be lower case, letters, digits, '.', '_' and '-', at most 64", i, x)
+			}
+		}
+	}
+	cr := c.Credential
+	if cr == nil || cr.Preflight == nil {
+		return out
+	}
 	checks := *cr.Preflight
 	if len(checks) > maxPreflightChecks {
 		bad("credential.preflight", "credential.preflight: at most %d checks", maxPreflightChecks)

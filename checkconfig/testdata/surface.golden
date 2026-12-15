@@ -250,6 +250,7 @@ type Task (not comparable) struct
 	Accountless bool `json:"accountless,omitempty"`
 	Expect *Expect `json:"expect,omitempty"`
 	Outcome encoding/json/jsontext.Value `json:"outcome,omitempty"`
+	Exclusive []string `json:"exclusive,omitempty"`
 	method (T) HasOutcome() bool
 	method (T) RunsIn(string) bool
 type Version (comparable) struct

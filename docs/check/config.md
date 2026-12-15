@@ -216,6 +216,13 @@ shape the agent creates or reads aren't recognized wherever they turn up.
   JSON-RPC message (a batch, a body that isn't JSON-RPC); `method` must be `*`. `-keyed` and `-estimate-only` warn
   when a guard would refuse sax's own `tools/list`: one blocking the `mcp` URL whole (`*` or `POST`), or `mcp_methods`
   listing `initialize`, `notifications/initialized` or `tools/list`.
+- `exclusive` names resources a task's runs share with other runs (`["free-database"]` for a free plan that allows
+  one database): runs of tasks sharing a name never overlap, on this machine (each name is locked with the
+  product's name before it, so another product's runs never wait on it). A run waiting for one holds its
+  `-parallel` slot. Serializing doesn't free the slot: a task has no cleanup steps, so a run that left its database
+  behind still blocks the next one. A task that needs its own objects made before it and removed after it is a
+  case with setup and cleanup steps ([per-run vendor state](../author/vendor-state.md#a-config-suite-case-of-its-own)),
+  which also keeps such wording out of the prompt. `sax-check` has no `-locks`: runs on other machines aren't held.
 - `limits.usd` caps each run (default 1.5), and the estimate never counts a run above it; `limits.turns` (default 2) and
   `limits.timeout_minutes` (default 12) cap each run's turns and time. `limits.parallel` lowers `-parallel` (never raises
   it) for an API that rate-limits one key tightly. When the agent's first reply ends by asking,

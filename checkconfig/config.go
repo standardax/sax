@@ -310,7 +310,14 @@ type Task struct {
 	// printed or wrote. In keyed and accountless runs it decides the verdict in place of the API
 	// statuses. Validate checks its shape only; saxconfig.CompileOutcome compiles it.
 	Outcome json.RawMessage `json:"outcome,omitempty"`
+	// Exclusive names resources the task's runs share with other runs, such as a free plan's one
+	// database: runs of tasks sharing a name never overlap (sax's Case.Exclusive, the name
+	// prefixed with the product's so another product's lock never matches).
+	Exclusive []string `json:"exclusive,omitempty"`
 }
+
+// exclusiveRE is a task's exclusive name.
+var exclusiveRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
 // HasOutcome reports whether the task has an outcome check.
 func (t Task) HasOutcome() bool { return len(t.Outcome) > 0 && string(t.Outcome) != "null" }
@@ -818,9 +825,9 @@ func (c *Config) validate(bad badFunc) {
 		if cr.Example != "" && len(cr.Example) < 16 {
 			bad("credential.example", "credential.example: at least 16 characters, shaped like a real key")
 		}
-		for _, p := range c.preflightProblems() {
-			bad(p[0], "%s", p[1])
-		}
+	}
+	for _, p := range c.preflightProblems() {
+		bad(p[0], "%s", p[1])
 	}
 	if err := c.formats().Validate(); err != nil {
 		bad("secret_formats", "%v", err)

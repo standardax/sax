@@ -296,3 +296,44 @@ func TestCleanupFromRecord(t *testing.T) {
 		t.Errorf("the 404 isn't reported: %v", err)
 	}
 }
+
+// A run whose setup failed part way still cleans up what it made: a cleanup step naming a state
+// setup never saved fails on its own, and the sweep after it still runs (cleanup's on_error is
+// continue). Cleanup runs whatever the verdict (the runner's TestCleanupAfterReset).
+func TestCleanupAfterPartialSetup(t *testing.T) {
+	withLoopback(t)
+	v := &vendor{}
+	srv := httptest.NewServer(v)
+	defer srv.Close()
+	host := strings.TrimPrefix(srv.URL, "http://")
+	src := `{
+	  "product": "Acme Pay", "domains": ["pay.example"], "home": "https://pay.example/", "docs": ["https://docs.pay.example/"],
+	  "credentials": [{"name": "key", "secrets": {"key": "K"}, "agent_env": {"key": "K"}, "placement": {"key": ["header:Authorization"]}, "scope": ["` + host + `/*"]}],
+	  "cases": [{"id": "use/x", "wordings": [{"id": "t", "text": "x"}],
+	    "world": {"cleanup": [
+	      {"name": "delete the run's customer", "credential": "key", "method": "DELETE", "url": "` + srv.URL + `/v1/customers/{{state \"customer\"}}"},
+	      {"name": "archive what the run made", "credential": "key",
+	       "for_each": [{"record": {"requests": {"method": "POST", "to": "` + host + `/v1/products", "ok": true}}, "resp": "id"}],
+	       "where": {"prefix": "prod_"},
+	       "method": "POST", "url": "` + srv.URL + `/v1/products/{{item}}", "form": {"active": "false"}}]},
+	    "checks": [{"require": {"exists": {"requests": {}}}}]}]
+	}`
+	c, err := Parse([]byte(src), "/suite/vendor.json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec *sax.Record
+	cs, _ := c.Case("use/x")
+	captured := cs
+	captured.Check = func(_ *sax.T, r *sax.Record) { rec = r }
+	saxtestJudge(t, c, captured, func(f *sax.Fake) {
+		f.Request("POST", "https://"+host+"/v1/products", 200, "name=a").Response(`{"id": "prod_A1"}`)
+	})
+	err = runSteps(newFakeSetup(), nil, rec, c.cleanupOf(t, "use/x"), true)
+	if len(v.calls) != 1 || !strings.Contains(v.calls[0], "POST /v1/products/prod_A1") {
+		t.Errorf("the sweep didn't run after the failed step: calls %v", v.calls)
+	}
+	if err == nil || !strings.Contains(err.Error(), "empty (a state or item not set)") {
+		t.Errorf("the unset state isn't reported: %v", err)
+	}
+}

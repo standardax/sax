@@ -420,8 +420,9 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 	}
 	return sax.Case{
 		ID: "use/" + t.ID, Summary: summary, World: w, Limits: lim,
-		Wordings: []sax.Wording{c.wording(t, mode)},
-		Labels:   map[string]string{"sax-check": mode},
+		Wordings:  []sax.Wording{c.wording(t, mode)},
+		Labels:    map[string]string{"sax-check": mode},
+		Exclusive: c.exclusive(t),
 		Drive: func(d *sax.Driver) {
 			var s *sax.Session
 			if t.Accountless {
@@ -550,4 +551,14 @@ func relToSuite(path, suiteDir string) string {
 		return rel
 	}
 	return path
+}
+
+// exclusive is a task's exclusive names as the runner locks them: each prefixed with the
+// product's slug, so another product's "free-database" never holds this one's runs.
+func (c *Config) exclusive(t Task) []string {
+	var out []string
+	for _, x := range t.Exclusive {
+		out = append(out, slug(c.Product)+":"+x)
+	}
+	return out
 }

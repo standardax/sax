@@ -249,3 +249,27 @@ func TestDeclaredPreflight(t *testing.T) {
 		t.Errorf("[]: %+v", b.rep.Preflight)
 	}
 }
+
+// A task's exclusive names reach its case, prefixed with the product's slug; validation refuses a
+// bad name.
+func TestTaskExclusive(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := c.Tasks[0]
+	task.Exclusive = []string{"free-database"}
+	if got := c.exclusive(task); len(got) != 1 || got[0] != slug(c.Product)+":free-database" {
+		t.Errorf("exclusive: %v", got)
+	}
+	cs := c.taskCaseWithAssert(task, filepath.Dir(examplePath), ".", modeKeyed, "")
+	if len(cs.Exclusive) != 1 || cs.Exclusive[0] != slug(c.Product)+":free-database" {
+		t.Errorf("the case's Exclusive: %v", cs.Exclusive)
+	}
+	bad := *c
+	bad.Tasks = append([]Task(nil), c.Tasks...)
+	bad.Tasks[0].Exclusive = []string{"Free Database"}
+	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "tasks[0].exclusive") {
+		t.Errorf("a bad name: %v", err)
+	}
+}
