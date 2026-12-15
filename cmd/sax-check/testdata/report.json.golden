@@ -273,6 +273,14 @@
       "detail": "1 of 2 passed; warn: placeholder: no key_prefix"
     },
     {
+      "check": "account-preflight",
+      "name": "Test account ready for keyed runs",
+      "stage": "Gate",
+      "source": "gate",
+      "result": "not_run",
+      "reason": "no keyed runs: the preflight checks the key before them"
+    },
+    {
       "check": "agent-runs",
       "name": "Agent runs took place",
       "stage": "Gate",

@@ -25,7 +25,7 @@ func TestExpensiveHarnessRunsLast(t *testing.T) {
 	fakeChild(t, scratch, 0)
 	t.Setenv("GEMINI_API_KEY", "z")
 	o := options{config: examplePath, runDir: runDir, harness: "agy,claude-code,codex", n: 1, maxUSD: 1000, yes: true}
-	agentRuns(context.Background(), c, o, modeKeyless, newBuilder(c, modeKeyless), io.Discard)
+	agentRuns(context.Background(), c, o, modeKeyless, nil, newBuilder(c, modeKeyless), io.Discard)
 	var order []string
 	for _, a := range stepArgs(t, scratch) {
 		f := strings.Fields(a)
@@ -51,7 +51,7 @@ func TestLimitsParallelLowersParallel(t *testing.T) {
 		scratch, runDir := t.TempDir(), t.TempDir()
 		fakeChild(t, scratch, 0)
 		o := options{config: examplePath, runDir: runDir, harness: "claude-code", n: 1, maxUSD: 1000, yes: true, parallel: tc.flag}
-		agentRuns(context.Background(), c, o, modeKeyless, newBuilder(c, modeKeyless), io.Discard)
+		agentRuns(context.Background(), c, o, modeKeyless, nil, newBuilder(c, modeKeyless), io.Discard)
 		args := stepArgs(t, scratch)
 		if len(args) < 2 {
 			t.Fatalf("steps %v", args)

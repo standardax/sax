@@ -514,6 +514,24 @@ func verboseLines(w io.Writer, c CheckResult, r *Report, flat []Finding, g textf
 			}
 			say(4, textfmt.Mark(m)+" "+gt.Name+": "+gt.Detail)
 		}
+	} else if c.Check == checkcatalog.AccountPreflight && r.Preflight != nil && len(r.Preflight.Checks) > 0 {
+		for _, pc := range r.Preflight.Checks {
+			m := g.Unsure
+			switch pc.Result {
+			case "pass":
+				m = g.Pass
+			case "setup_failure":
+				m = g.Fail
+			}
+			line := pc.Name + ": " + pc.Method + " " + pc.URL
+			if pc.Status != 0 {
+				line += fmt.Sprintf(" answered %d", pc.Status)
+			}
+			if pc.Reason != "" {
+				line += ": " + pc.Reason
+			}
+			say(4, textfmt.Mark(m)+" "+line)
+		}
 	} else if len(c.Findings) == 0 && c.Detail != "" {
 		say(4, c.Detail)
 	}

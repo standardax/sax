@@ -17,6 +17,7 @@ import (
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/probe"
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/results"
 )
 
@@ -185,7 +186,7 @@ func TestEveryReportedCheckIsCataloged(t *testing.T) {
 	t.Setenv("CODEX_API_KEY", "")
 	g := newBuilder(ex, modeKeyless)
 	o := options{config: examplePath, runDir: t.TempDir(), harness: "claude-code,codex", n: 1, maxUSD: 1}
-	if code := agentRuns(context.Background(), ex, o, modeKeyless, g, io.Discard); code != 0 {
+	if code := agentRuns(context.Background(), ex, o, modeKeyless, nil, g, io.Discard); code != 0 {
 		t.Fatalf("a failing gate: exit %d", code)
 	}
 	note(g.finish())
@@ -193,10 +194,15 @@ func TestEveryReportedCheckIsCataloged(t *testing.T) {
 	t.Setenv("CODEX_API_KEY", "y")
 	z := newBuilder(ex, modeKeyless)
 	o.maxUSD = 0
-	if code := agentRuns(context.Background(), ex, o, modeKeyless, z, io.Discard); code != 0 {
+	if code := agentRuns(context.Background(), ex, o, modeKeyless, nil, z, io.Discard); code != 0 {
 		t.Fatalf("-max-usd 0: exit %d", code)
 	}
 	note(z.finish())
+	// A keyed preflight that found a setup failure.
+	pf := newBuilder(ex, modeKeyed)
+	pf.rep.Preflight = &runfiles.Preflight{Result: runfiles.PreflightSetupFailure, Message: "the test account's key was refused on api.acme.example (401)"}
+	blockedBy(pf, *pf.rep.Preflight, nil)
+	note(pf.finish())
 
 	for _, ch := range checkcatalog.All {
 		for _, src := range ch.Sources {

@@ -1937,6 +1937,25 @@ every request ends so, the report warns that no host answered, and exits 0. A fa
 that looks like the vendor's (a TLS-inspecting proxy's certificate, a local firewall refusing connections) is read as
 the vendor's `tls` failure.
 
+## The keyed preflight (sax-check)
+
+Before any keyed attempt, `sax-check -keyed` checks the test account (`internal/preflight`;
+[config](check/config.md#the-preflight)):
+
+- Its request goes through sax's own proxy, started in sax-check's process on 127.0.0.1 with the key's placeholder,
+  the key's scope, the config's guards and registered formats: the request carries only the placeholder, the proxy
+  swaps it within scope, its egress filter refuses private and loopback addresses, and its record in the run folder's
+  `preflight/` is redacted as a run's is. The real value is only in the proxy's in-memory config, never in a file, the
+  outcome or a reason (`TestDefaultCheckPassesWithTheSwappedKey`, `TestRefusedKeyIsASetupFailure`,
+  `TestEgressFilterRefusesLoopback`, `TestScrub`).
+- It follows no redirect, and judges an answer from the proxy's recorded line before its status: a guard's block, sax's
+  own refusal, a key sax didn't place and a bot wall's challenge are never read as the account's failure
+  (`TestRedirectIsNotFollowed`, `TestGuardBlocksTheCheck`, `TestBotWallIsInconclusive`,
+  `TestServerErrorIsInconclusiveAfterARetry`).
+- A setup failure or an inconclusive check starts no step, the pick study included, so no model money is spent; the
+  report says why and the run exits 1 (`TestSetupFailureStartsNoStep`, `TestRunPreflightBlocksOnSetupFailure`).
+  Without a check that can tell, the key isn't read and the runs go ahead (`TestPreflightSkippedReadsNoKey`).
+
 ## The crawl
 
 `sax-check crawl` ([the site crawl](check/crawl.md)) asks a crawler for the vendor's public pages and keeps only some

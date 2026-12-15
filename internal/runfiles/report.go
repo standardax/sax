@@ -22,6 +22,9 @@ type Report struct {
 	RunDir   string   `json:"run_dir"`
 	Warnings []string `json:"warnings,omitempty"`
 	Gate     []Gate   `json:"env_precheck,omitempty"`
+	// Preflight is the keyed preflight's outcome (preflight.json): nil when none ran, and in
+	// reports from before it.
+	Preflight *Preflight `json:"preflight,omitempty"`
 	// Selection is the harnesses an agent run chose, and the default harnesses it skipped and
 	// why; nil for -static-only and reports from before it.
 	Selection *HarnessSelection `json:"harness_selection,omitempty"`

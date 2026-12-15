@@ -173,6 +173,7 @@ reason for a non-zero exit is in its warnings, at the top of the text report and
   short for cost: what was left of `-max-usd` ran out, with every spend known (the report is written).
 - **1:** anything else, the report still written (when several codes apply, 1 wins over 2, and 2 over 3):
   - env-precheck failed (a key unset, a model unpriced, the sandbox image lacking a tool, the proxy not building);
+  - the keyed preflight found a setup failure or couldn't check the account ([the preflight](config.md#the-preflight)): no agent ran;
   - a step failed (no later step runs: what it spent may not all be saved) or was interrupted;
   - a step's runs ended incomplete, each saved with its spend known and only its verdict undecided, or only because a
     package registry didn't answer its pre-flight or the model provider refused a turn for a rate limit or quota (the

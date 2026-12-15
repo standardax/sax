@@ -50,6 +50,26 @@ runnable example with every section: [`examples/check/vendor.json`](../../exampl
   sends it in `Authorization` and again in a JSON body field needs both (`["header:Authorization", "body:adminKey"]`).
   A call that carried the key somewhere sax didn't swap it is Not settled in `api-calls-succeed`, naming the place.
 
+## The preflight
+
+Before any keyed attempt, `sax-check -keyed` checks the test account, so a key that's refused, an account with no
+credit or a missing permission isn't measured as the product's failure 60 times over. The check is one read-only
+request through sax's proxy, like an agent's: the key's placeholder goes in it where an agent's request would put
+it (`Authorization` with `api.auth`'s scheme, another header, a query parameter or HTTP Basic), the proxy swaps it
+within the key's hosts, and the run folder's `preflight/` keeps the redacted record. No redirect is followed.
+
+- **The default check:** a GET of `api.probe` (else `api.base`), when it's on one of the key's hosts and the static
+  probe saw it answer 401, 402 or 403 without a key (not a bot wall's challenge). A keyed 401 or 403 is "the test
+  account's key was refused on api.acme.example (401)"; a 402, "the test account can't pay". Anything else passes.
+- **Otherwise it's skipped,** with a Fact saying why (an endpoint that answers 200 or 404 without a key can't tell a
+  working key from a refused one), and the runs go ahead unchecked.
+- **A setup failure** (the account's) or an **inconclusive** check (no answer, a 5xx or 429 twice, a bot wall, a guard
+  or sax refusing the request) blocks the run: no agent runs, the pick study included, so nothing is spent on models;
+  sax-check exits 1 with the reason. A setup failure is never the vendor's failure ([failure classes](../run/failures.md)).
+- The result is `report.json`'s `preflight` (`result`: `pass`, `setup_failure`, `inconclusive` or `skipped`, a
+  `message`, and each check's method, URL without its query, status and reason) and the run folder's
+  `preflight.json`, which `-report` reads; the checklist shows it as `account-preflight`.
+
 ## Secret formats
 
 ```json

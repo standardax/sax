@@ -115,7 +115,7 @@ func TestFailedStepIsReported(t *testing.T) {
 	fakeChild(t, scratch, 1)
 	o := options{config: examplePath, runDir: runDir, harness: "claude-code", n: 1, maxUSD: 1000, yes: true}
 	b := newBuilder(c, modeKeyless)
-	if code := agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard); code != 0 {
+	if code := agentRuns(context.Background(), c, o, modeKeyless, nil, b, io.Discard); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
 	if !b.failed || len(b.rep.Warnings) == 0 || !strings.Contains(b.rep.Warnings[0], "failed") {
@@ -140,7 +140,7 @@ func TestUnreadableSpendStops(t *testing.T) {
 	fakeChildDoing(t, scratch, "mkdir -p '"+bad+"' && printf '{not json' > '"+bad+"/record.json'", 0)
 	o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000}
 	b := newBuilder(c, modeKeyless)
-	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	agentRuns(context.Background(), c, o, modeKeyless, nil, b, io.Discard)
 	if got := stepArgs(t, scratch); len(got) != 1 {
 		t.Errorf("%d steps ran, want 1: %v", len(got), got)
 	}
@@ -161,7 +161,7 @@ func TestInterruptedStartsNoStep(t *testing.T) {
 	cancel()
 	o := options{config: examplePath, runDir: runDir, harness: "claude-code", n: 1, maxUSD: 1000}
 	b := newBuilder(c, modeKeyless)
-	agentRuns(ctx, c, o, modeKeyless, b, io.Discard)
+	agentRuns(ctx, c, o, modeKeyless, nil, b, io.Discard)
 	if _, err := os.Stat(filepath.Join(scratch, "args")); err == nil {
 		t.Error("a step ran after the interrupt")
 	}
@@ -181,7 +181,7 @@ func TestMaxUSDZeroRunsNothing(t *testing.T) {
 	fakeChild(t, scratch, 0)
 	o := options{config: examplePath, runDir: runDir, harness: "claude-code", n: 1, maxUSD: 0, yes: true}
 	b := newBuilder(c, modeKeyless)
-	if code := agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard); code != 0 {
+	if code := agentRuns(context.Background(), c, o, modeKeyless, nil, b, io.Discard); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
 	if _, err := os.Stat(filepath.Join(scratch, "args")); err == nil {
@@ -224,7 +224,7 @@ func TestEarlierStartedRunIsntACrash(t *testing.T) {
 	fakeChildDoing(t, scratch, "", 2)
 	o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000}
 	b := newBuilder(c, modeKeyless)
-	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	agentRuns(context.Background(), c, o, modeKeyless, nil, b, io.Discard)
 	if got := stepArgs(t, scratch); len(got) != 3 || b.failed || !b.badConfig {
 		t.Errorf("%d steps ran (failed %v, bad config %v)", len(got), b.failed, b.badConfig)
 	}
@@ -244,7 +244,7 @@ func TestUnpricedSpendStops(t *testing.T) {
 		fakeChildDoing(t, scratch, writeRun(runDir, "r1", record), 0)
 		o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000}
 		b := newBuilder(c, modeKeyless)
-		agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+		agentRuns(context.Background(), c, o, modeKeyless, nil, b, io.Discard)
 		if got := stepArgs(t, scratch); len(got) != 1 || !b.failed {
 			t.Errorf("%s: %d steps ran, want 1 (failed %v): %v", record, len(got), b.failed, got)
 		}
@@ -283,7 +283,7 @@ func TestAbnormalStepStops(t *testing.T) {
 		fakeChildDoing(t, scratch, strings.ReplaceAll(tc.do, "RUNDIR", runDir), tc.code)
 		o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000}
 		b := newBuilder(c, modeKeyless)
-		agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+		agentRuns(context.Background(), c, o, modeKeyless, nil, b, io.Discard)
 		if got := stepArgs(t, scratch); len(got) != tc.steps || b.failed != tc.failed || b.badConfig != tc.badConfig || b.refused != tc.refused {
 			t.Errorf("%+v: %d steps ran (failed %v, bad config %v, refused %v)", tc, len(got), b.failed, b.badConfig, b.refused)
 		}
@@ -302,7 +302,7 @@ func TestStepExitCodes(t *testing.T) {
 		fakeChild(t, scratch, tc.child)
 		o := options{config: examplePath, runDir: runDir, harness: "claude-code", n: 1, maxUSD: 1000, yes: true}
 		b := newBuilder(c, modeKeyless)
-		agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+		agentRuns(context.Background(), c, o, modeKeyless, nil, b, io.Discard)
 		if got := b.exitCode(); got != tc.want {
 			t.Errorf("a step's exit %d: sax-check's %d, want %d", tc.child, got, tc.want)
 		}
@@ -327,7 +327,7 @@ func TestMaxUSDReachedWarns(t *testing.T) {
 	fakeChildDoing(t, scratch, writeRun(runDir, "r1", `{"schema_version":4,"case":"use/x","agent_usd":999.999}`), 0)
 	o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000, yes: true}
 	b := newBuilder(c, modeKeyless)
-	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	agentRuns(context.Background(), c, o, modeKeyless, nil, b, io.Discard)
 	if got := stepArgs(t, scratch); len(got) != 1 {
 		t.Errorf("%d steps ran, want 1", len(got))
 	}
@@ -353,7 +353,7 @@ func TestReusedRunDirSpendNotCounted(t *testing.T) {
 	fakeChild(t, scratch, 0)
 	o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000, yes: true}
 	b := newBuilder(c, modeKeyless)
-	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	agentRuns(context.Background(), c, o, modeKeyless, nil, b, io.Discard)
 	got := stepArgs(t, scratch)
 	if len(got) != 3 {
 		t.Fatalf("%d steps ran, want 3", len(got))
@@ -379,7 +379,7 @@ func TestStepsPassedYes(t *testing.T) {
 	o := options{config: examplePath, runDir: t.TempDir(), harness: "claude-code,codex", n: 3, maxUSD: 5}
 	b := newBuilder(c, modeKeyless)
 	var errb strings.Builder
-	if code := agentRuns(context.Background(), c, o, modeKeyless, b, &errb); code != 0 {
+	if code := agentRuns(context.Background(), c, o, modeKeyless, nil, b, &errb); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
 	got := stepArgs(t, scratch)
@@ -406,7 +406,7 @@ func TestInterruptedGate(t *testing.T) {
 	gateDocker = func(context.Context, string, string) (string, error) { cancel(); return "", context.Canceled }
 	o := options{config: examplePath, runDir: runDir, harness: "claude-code", n: 1, maxUSD: 1000}
 	b := newBuilder(c, modeKeyless)
-	agentRuns(ctx, c, o, modeKeyless, b, io.Discard)
+	agentRuns(ctx, c, o, modeKeyless, nil, b, io.Discard)
 	if !b.failed || !strings.Contains(strings.Join(b.rep.Warnings, " "), "interrupted") {
 		t.Errorf("failed %v, warnings %v", b.failed, b.rep.Warnings)
 	}
@@ -430,7 +430,7 @@ func TestModelFlagsReachTheSteps(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "z")
 	o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000, yes: true,
 		models: map[string]string{"claude-code": "claude-opus-5-5"}, classifierProvider: "openai", classifierModel: "gpt-6.2-sol"}
-	agentRuns(context.Background(), c, o, modeKeyless, newBuilder(c, modeKeyless), io.Discard)
+	agentRuns(context.Background(), c, o, modeKeyless, nil, newBuilder(c, modeKeyless), io.Discard)
 	got := stepArgs(t, scratch)
 	if len(got) != 3 {
 		t.Fatalf("%d steps: %v", len(got), got)
@@ -464,7 +464,7 @@ func TestFailedGateExits1(t *testing.T) {
 	t.Cleanup(func() { gateProxy = old })
 	o := options{config: examplePath, runDir: runDir, harness: "claude-code", n: 1, maxUSD: 1000}
 	b := newBuilder(c, modeKeyless)
-	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	agentRuns(context.Background(), c, o, modeKeyless, nil, b, io.Discard)
 	if _, err := os.Stat(filepath.Join(scratch, "args")); err == nil {
 		t.Error("a step ran after the gate failed")
 	}
@@ -509,7 +509,7 @@ func TestEveryRunIncompleteFails(t *testing.T) {
 			fakeChildDoing(t, scratch, strings.ReplaceAll(tc.do, "RUN", runDir), 0)
 			o := options{config: examplePath, runDir: runDir, harness: "claude-code", n: 1, maxUSD: 1000, yes: true}
 			b := newBuilder(c, modeKeyless)
-			agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+			agentRuns(context.Background(), c, o, modeKeyless, nil, b, io.Discard)
 			w := strings.Join(b.rep.Warnings, "\n")
 			if tc.want == "" {
 				if b.failed || strings.Contains(w, "incomplete") {
@@ -546,7 +546,7 @@ func TestCapStoppedStepExits3(t *testing.T) {
 		o := options{config: examplePath, runDir: runDir, harness: "claude-code", n: 1, maxUSD: 1000, yes: true}
 		b := newBuilder(c, modeKeyless)
 		var errb bytes.Buffer
-		agentRuns(context.Background(), c, o, modeKeyless, b, &errb)
+		agentRuns(context.Background(), c, o, modeKeyless, nil, b, &errb)
 		if b.refused != tc.refused || b.failed != tc.failed {
 			t.Errorf("%s exit %d: refused %v failed %v, want %v %v\n%s", tc.record, tc.code, b.refused, b.failed, tc.refused, tc.failed, errb.String())
 		}
@@ -566,7 +566,7 @@ func TestUndecidedStepContinues(t *testing.T) {
 	fakeChildDoing(t, scratch, "echo \"$"+cli.UndecidedExitEnv+"\" >> '"+env+"'", cli.ExitUndecided)
 	o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000, yes: true}
 	b := newBuilder(c, modeKeyless)
-	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	agentRuns(context.Background(), c, o, modeKeyless, nil, b, io.Discard)
 	if got := stepArgs(t, scratch); len(got) != 3 {
 		t.Errorf("%d steps ran, want both harnesses and the pick study: %v", len(got), got)
 	}
@@ -595,7 +595,7 @@ func TestUndecidedStepWithUnreadableSpendStops(t *testing.T) {
 	fakeChildDoing(t, scratch, "mkdir -p '"+bad+"' && printf '{not json' > '"+bad+"/record.json'", cli.ExitUndecided)
 	o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000, yes: true}
 	b := newBuilder(c, modeKeyless)
-	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	agentRuns(context.Background(), c, o, modeKeyless, nil, b, io.Discard)
 	if got := stepArgs(t, scratch); len(got) != 1 || !b.failed {
 		t.Errorf("%d steps ran (failed %v), want 1", len(got), b.failed)
 	}
@@ -644,7 +644,7 @@ func TestRegistryFaultStepContinues(t *testing.T) {
 			fakeChildDoing(t, scratch, faultRuns(runDir, tc.faults, tc.done), cli.ExitUndecided)
 			o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000, yes: true}
 			b := newBuilder(c, modeKeyless)
-			agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+			agentRuns(context.Background(), c, o, modeKeyless, nil, b, io.Discard)
 			if got := stepArgs(t, scratch); len(got) != 3 {
 				t.Errorf("%d steps ran, want both harnesses and the pick study: %v", len(got), got)
 			}
@@ -671,7 +671,7 @@ func TestRegistryDownStops(t *testing.T) {
 	fakeChildDoing(t, scratch, faultRuns(runDir, registryDownMin, 0), cli.ExitUndecided)
 	o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000, yes: true}
 	b := newBuilder(c, modeKeyless)
-	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	agentRuns(context.Background(), c, o, modeKeyless, nil, b, io.Discard)
 	if got := stepArgs(t, scratch); len(got) != 1 {
 		t.Errorf("%d steps ran, want 1: %v", len(got), got)
 	}
@@ -694,7 +694,7 @@ func TestRegistryDownAcrossSteps(t *testing.T) {
 	fakeChildDoing(t, scratch, faultRuns(runDir, 2, 0), cli.ExitUndecided)
 	o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000, yes: true}
 	b := newBuilder(c, modeKeyless)
-	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	agentRuns(context.Background(), c, o, modeKeyless, nil, b, io.Discard)
 	if got := stepArgs(t, scratch); len(got) != 2 {
 		t.Errorf("%d steps ran, want 2: %v", len(got), got)
 	}
@@ -707,7 +707,7 @@ func TestRegistryDownAcrossSteps(t *testing.T) {
 	fakeChildDoing(t, scratch, faultRuns(runDir, 2, 1), cli.ExitUndecided)
 	b = newBuilder(c, modeKeyless)
 	o.runDir = runDir
-	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	agentRuns(context.Background(), c, o, modeKeyless, nil, b, io.Discard)
 	if got := stepArgs(t, scratch); len(got) != 3 {
 		t.Errorf("%d steps ran, want both harnesses and the pick study: %v", len(got), got)
 	}
@@ -718,7 +718,7 @@ func TestRegistryDownAcrossSteps(t *testing.T) {
 	fakeChildDoing(t, scratch, faultRuns(runDir, 2, 0)+"\n"+`mkdir -p "`+noPreflight+`" && printf '%s' '{"schema_version":4,"case":"use/y","harness":{"name":"claude-code"},"agent_usd":0.1}' > "`+noPreflight+`/record.json"`, cli.ExitUndecided)
 	b = newBuilder(c, modeKeyless)
 	o.runDir = runDir
-	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	agentRuns(context.Background(), c, o, modeKeyless, nil, b, io.Discard)
 	if got := stepArgs(t, scratch); len(got) != 2 {
 		t.Errorf("with runs that checked no registry: %d steps ran, want 2: %v", len(got), got)
 	}
@@ -737,7 +737,7 @@ func TestRegistryFaultWithOtherFailureStops(t *testing.T) {
 		fakeChildDoing(t, scratch, faultRuns(runDir, 1, 1), code)
 		o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000, yes: true}
 		b := newBuilder(c, modeKeyless)
-		agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+		agentRuns(context.Background(), c, o, modeKeyless, nil, b, io.Discard)
 		if got := stepArgs(t, scratch); len(got) != 1 || !b.failed || b.exitCode() != 1 {
 			t.Errorf("exit %d: %d steps ran, failed %v, sax-check exit %d", code, len(got), b.failed, b.exitCode())
 		}

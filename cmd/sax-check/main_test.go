@@ -563,7 +563,7 @@ func TestEstimateRefusal(t *testing.T) {
 	var errb bytes.Buffer
 	o := options{config: examplePath, runDir: dir, harness: "claude-code,codex", n: 3, maxUSD: 1}
 	b := newBuilder(c, modeKeyless)
-	if code := agentRuns(context.Background(), c, o, modeKeyless, b, &errb); code != 3 {
+	if code := agentRuns(context.Background(), c, o, modeKeyless, nil, b, &errb); code != 3 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
 	if !strings.Contains(errb.String(), "refused") {

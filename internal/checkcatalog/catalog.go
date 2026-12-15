@@ -109,6 +109,8 @@ type Check struct {
 const (
 	EnvPrecheck = "env-precheck"
 	AgentRuns   = "agent-runs"
+	// AccountPreflight is the keyed run's test account, checked before any attempt.
+	AccountPreflight = "account-preflight"
 
 	TLS             = "tls"
 	RobotsPurpose   = "robots_purpose"
@@ -194,6 +196,7 @@ var (
 // check is to the agent's first action.
 var All = []Check{
 	{EnvPrecheck, "Environment ready for agent runs", StageGate, gateOnly, Fact, nil},
+	{AccountPreflight, "Test account ready for keyed runs", StageGate, gateOnly, Fact, nil},
 	{AgentRuns, "Agent runs took place", StageGate, gateOnly, Fact, nil},
 
 	{TLS, "Vendor's hosts answer over HTTPS", StageFind, probeOnly, Hard, nil},

@@ -411,7 +411,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	if !o.staticOnly {
 		if !o.reportOnly && ctx.Err() == nil {
-			if code := agentRuns(ctx, c, o, mode, b, stderr); code != 0 {
+			if code := agentRuns(ctx, c, o, mode, prep, b, stderr); code != 0 {
 				return code
 			}
 		}
@@ -645,14 +645,14 @@ func readPrevious(dir string, b *builder) (*probe.Report, error) {
 	// newer probe.json is: this sax would misread what it keeps from it.
 	raw, err = os.ReadFile(filepath.Join(dir, "report.json"))
 	if err != nil {
-		return &prep, nil
+		return &prep, previousPreflight(dir, b)
 	}
 	prev, err := results.DecodeReport(raw)
 	if errors.Is(err, results.ErrNewerSchema) {
 		return nil, fmt.Errorf("-report: report.json: %w", err)
 	}
 	if err == nil {
-		b.rep.Gate, b.rep.Peers, b.rep.Selection = prev.Gate, prev.Peers, prev.Selection
+		b.rep.Gate, b.rep.Peers, b.rep.Selection, b.rep.Preflight = prev.Gate, prev.Peers, prev.Selection, prev.Preflight
 		for _, w := range prev.Warnings {
 			if strings.HasPrefix(w, inventoryWarning) {
 				continue // this -report says its own
@@ -662,7 +662,26 @@ func readPrevious(dir string, b *builder) (*probe.Report, error) {
 			}
 		}
 	}
+	if err := previousPreflight(dir, b); err != nil {
+		return nil, err
+	}
 	return &prep, nil
+}
+
+// previousPreflight reads the run folder's preflight (report.json's, else preflight.json) into b,
+// and its block, as the run that wrote it noted it.
+func previousPreflight(dir string, b *builder) error {
+	if b.rep.Preflight == nil {
+		p, err := readPreflight(dir)
+		if err != nil {
+			return fmt.Errorf("-report: %s: %w", runfiles.PreflightFile, err)
+		}
+		b.rep.Preflight = p
+	}
+	if b.rep.Preflight != nil {
+		blockedBy(b, *b.rep.Preflight, nil)
+	}
+	return nil
 }
 
 // target is what the static probe reads, with the standards selected.
@@ -751,7 +770,7 @@ func runGate(ctx context.Context, c *Config, o options, mode string, harnesses [
 
 // agentRuns runs the gate, the estimate, then each mode's runs and the pick study, as child
 // processes through sax.Main.
-func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builder, stderr io.Writer) int {
+func agentRuns(ctx context.Context, c *Config, o options, mode string, prep *probe.Report, b *builder, stderr io.Writer) int {
 	if c.Limits != nil && c.Limits.Parallel > 0 {
 		o.parallel = min(max(o.parallel, 1), c.Limits.Parallel) // limits.parallel lowers -parallel, never raises it
 	}
@@ -774,12 +793,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		return 0
 	}
 	if o.maxUSD == 0 {
-		// -max-usd 0: nothing paid may run, -yes or not.
-		msg := "-max-usd 0: nothing paid may run, so no agent ran"
-		fmt.Fprintln(stderr, "sax-check: "+msg)
-		b.rep.Warnings = append(b.rep.Warnings, msg)
-		b.noAgents(checkcatalog.AgentRuns, "-max-usd 0", msg)
-		b.refused = true
+		refuseZeroCap(b, stderr)
 		return 0
 	}
 	// What runs already in -run-dir spent (a folder used before) isn't this invocation's, but what
@@ -800,6 +814,11 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 	if est.Total() > o.maxUSD && !o.yes {
 		fmt.Fprintf(stderr, "refused: the estimate ($%.2f) is over -max-usd ($%.2f). Lower -n, run fewer tasks or harnesses, or pass -yes (each step stays capped at what's left of -max-usd).\n", est.Total(), o.maxUSD)
 		return 3
+	}
+	// The test account, before any attempt: a setup failure or an inconclusive check runs no
+	// paid step, the pick study included (the preflight's own spend is no model's).
+	if runPreflight(ctx, c, o, prep, modes, b, stderr) {
+		return 0
 	}
 	exe, err := childExe()
 	if err != nil {
@@ -900,6 +919,15 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		warn("interrupted: the report covers what ran")
 	}
 	return 0
+}
+
+// refuseZeroCap notes -max-usd 0: nothing paid may run, -yes or not.
+func refuseZeroCap(b *builder, stderr io.Writer) {
+	msg := "-max-usd 0: nothing paid may run, so no agent ran"
+	fmt.Fprintln(stderr, "sax-check: "+msg)
+	b.rep.Warnings = append(b.rep.Warnings, msg)
+	b.noAgents(checkcatalog.AgentRuns, "-max-usd 0", msg)
+	b.refused = true
 }
 
 // runsSeen is the run folders an invocation has seen: committed runs by their Dir, and the folders
