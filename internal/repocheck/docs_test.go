@@ -1,6 +1,7 @@
 package repocheck
 
 import (
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -423,5 +424,69 @@ func TestExamplesValidate(t *testing.T) {
 	}
 	if n < 5 {
 		t.Errorf("only %d examples", n)
+	}
+}
+
+// TestConfigSuiteGraduationDocs keeps the top-level and skill docs aligned with saxconfig's
+// schema: capabilities that JSON config suites support (world.mcp, services, inboxes, browser,
+// person, grade, pages) must not be documented as Go-only, and docs/README.md must link to
+// docs/check/config-suites.md#hooks-when-you-need-go as the single source of truth for Go hooks.
+func TestConfigSuiteGraduationDocs(t *testing.T) {
+	chdirRoot(t)
+	raw, err := os.ReadFile("saxconfig/schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema struct {
+		Defs map[string]struct {
+			Properties map[string]any `json:"properties"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"grade", "pages", "sources"} {
+		if _, ok := schema.Defs["case"].Properties[k]; !ok {
+			t.Errorf("saxconfig/schema.json: $defs.case lacks %q", k)
+		}
+	}
+	for _, k := range []string{"browser", "inboxes", "mcp", "person", "services"} {
+		if _, ok := schema.Defs["world"].Properties[k]; !ok {
+			t.Errorf("saxconfig/schema.json: $defs.world lacks %q", k)
+		}
+	}
+
+	readmeBytes, err := os.ReadFile("docs/README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, ok := strings.Cut(string(readmeBytes), "## When to move to a config suite or Go")
+	if !ok {
+		t.Fatal("docs/README.md: missing \"## When to move to a config suite or Go\"")
+	}
+	if next := strings.Index(section, "\n## "); next >= 0 {
+		section = section[:next]
+	}
+	if !strings.Contains(section, "check/config-suites.md#hooks-when-you-need-go") {
+		t.Error("docs/README.md: graduation section must link to check/config-suites.md#hooks-when-you-need-go")
+	}
+
+	stale := regexp.MustCompile(`(?i)(?:requires a Go suite|live in a Go suite|graduate from .* to a Go suite|write a Go suite)`)
+	for _, name := range []string{
+		"README.md",
+		"docs/README.md",
+		"docs/check/README.md",
+		"docs/check/fix.md",
+		"skills/README.md",
+		"skills/sax-setup/SKILL.md",
+		"skills/sax-author/SKILL.md",
+	} {
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := stale.FindString(string(b)); m != "" {
+			t.Errorf("%s: stale Go-graduation phrase %q (config suites handle grade/mcp/services/pages; point to config-suites.md#hooks-when-you-need-go)", name, m)
+		}
 	}
 }

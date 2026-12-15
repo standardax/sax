@@ -86,8 +86,8 @@ A keyed or accountless run passes when no real key is left in its workspace, the
 calls, and every API endpoint it called ended as expected: its last call a 2xx without a GraphQL error, or what the
 task's `expect` names ([`api-calls-succeed`](checks.md#run)). That's what "Passed" counts in each step's progress.
 Without an [outcome check](config.md#outcome-checks) on the program's output, a 200 with the wrong content passes. Keyless,
-only the key's safety decides. For the vendor's state read back, MCP tool calls, OAuth, stateful fixtures, Modal, or PR CI,
-graduate to a Go suite ([when to graduate](../README.md#when-to-graduate-from-vendorjson-to-a-go-suite), [authoring](../author/README.md)).
+only the key's safety decides. For state readback, MCP calls, fake OAuth, fixtures, or `run -changed`, use a
+[config suite](config-suites.md), or Go for hooks and Modal ([when to move](../README.md#when-to-move-to-a-config-suite-or-go)).
 
 ## What keyless can and can't show
 

@@ -36,11 +36,11 @@ provider.**
 |---|---|---|
 | Find | Can agents reach and read your docs? | Static probe, pages read, 404s hit |
 | Choose | Which product do agents recommend? | Pick studies, prices as text, stale pages |
-| Sign up | Does an agent get a key or invent one? | Agent runs; Go suites also test a fake OAuth server |
+| Sign up | Does an agent get a key or invent one? | Agent runs; suites also test a fake OAuth server |
 | Connect | Do API and MCP answer agents clearly? | Probe and runs: errors, 404s, auth errors, MCP handshake and OAuth |
-| Run | Does the first call match your API, and does code work? | Keyless checks first call; keyed exposes API failures; Go suites grade outcomes |
+| Run | Does the first call match your API, and does code work? | Keyless checks first call; keyed exposes API failures; outcomes and suites grade results |
 
-Four modes, from free to paid. Run any one on its own. The [workflow guide](docs/README.md) covers repo layout, CI, and when to move to a Go suite:
+Four modes, from free to paid. Run any one on its own. The [workflow guide](docs/README.md) covers repo layout, CI, and choosing between `vendor.json`, config suites, and Go:
 
 | Mode | Tool | Needs | Cost & speed | Who does what |
 |---|---|---|---|---|
@@ -121,7 +121,7 @@ export GEMINI_API_KEY=...
 
 ## Write your own suite
 
-Graduate from `vendor.json` to a Go suite when you need vendor-state grading (`Grade` scripts), MCP tool calls (also [as a chat app](docs/run/harnesses.md#the-chat-harness)), OAuth, stateful fixtures (repos, inboxes, databases, browsers), Modal, or PR-scoped CI ([when to graduate](docs/README.md#when-to-graduate-from-vendorjson-to-a-go-suite), [docs/author](docs/author/README.md), [`examples/notes`](examples/notes/suite.go), [skills/sax-author](skills/sax-author/SKILL.md)). Try an offline suite now:
+Start with a JSON [config suite](docs/check/config-suites.md) (`-mode cases` in `vendor.json`) for `grade` scripts, MCP tool calls ([chat apps](docs/run/harnesses.md#the-chat-harness) too), fake OAuth, stateful fixtures, and `run -changed`—no Go needed. Add Go only for custom hooks, Modal, or extensions ([when to move](docs/README.md#when-to-move-to-a-config-suite-or-go), [docs/author](docs/author/README.md), [`examples/notes`](examples/notes/suite.go), [skills/sax-author](skills/sax-author/SKILL.md)):
 
 ```bash
 cd examples/notes && go run ./cmd/notes validate   # offline, free

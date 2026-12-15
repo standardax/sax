@@ -5,9 +5,10 @@ description: Write, validate and verify a sax suite for a vendor's product, as a
 
 # Writing a sax suite
 
-A sax suite is Go code that imports `github.com/standardax/sax`: cases an agent attempts in a sandbox, with the
-product's real API behind a recording proxy that holds the real keys, and pick studies that ask agents which product
-they'd use. You write the suite; a person approves its manifest; sax runs it.
+A sax suite defines cases an agent attempts in a sandbox—with the product's real API behind a recording proxy that
+holds the real keys—and pick studies that ask agents which product they'd use. Write it as a JSON config suite in
+`vendor.json` first, or as Go code importing `github.com/standardax/sax` when you need custom hooks or Modal. You write
+the suite; a person approves its manifest; sax runs it.
 
 Find sax's folder with `go list -m -f '{{.Dir}}' github.com/standardax/sax`. Everything below is relative to it.
 
