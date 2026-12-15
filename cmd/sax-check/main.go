@@ -651,34 +651,33 @@ func readPrevious(dir string, b *builder) (*probe.Report, error) {
 	if errors.Is(err, results.ErrNewerSchema) {
 		return nil, fmt.Errorf("-report: report.json: %w", err)
 	}
-	if err == nil {
-		b.rep.Gate, b.rep.Peers, b.rep.Selection, b.rep.Preflight = prev.Gate, prev.Peers, prev.Selection, prev.Preflight
-		for _, w := range prev.Warnings {
-			if strings.HasPrefix(w, inventoryWarning) {
-				continue // this -report says its own
-			}
-			if !slices.Contains(b.rep.Warnings, w) {
-				b.rep.Warnings = append(b.rep.Warnings, w)
-			}
+	if err != nil {
+		return &prep, previousPreflight(dir, b)
+	}
+	b.rep.Gate, b.rep.Peers, b.rep.Selection, b.rep.Preflight = prev.Gate, prev.Peers, prev.Selection, prev.Preflight
+	for _, w := range prev.Warnings {
+		if strings.HasPrefix(w, inventoryWarning) {
+			continue // this -report says its own
+		}
+		if !slices.Contains(b.rep.Warnings, w) {
+			b.rep.Warnings = append(b.rep.Warnings, w)
 		}
 	}
-	if err := previousPreflight(dir, b); err != nil {
-		return nil, err
+	if b.rep.Preflight != nil {
+		blockedBy(b, *b.rep.Preflight, nil)
 	}
 	return &prep, nil
 }
 
-// previousPreflight reads the run folder's preflight (report.json's, else preflight.json) into b,
+// previousPreflight reads preflight.json into b when the run folder has no readable report.json,
 // and its block, as the run that wrote it noted it.
 func previousPreflight(dir string, b *builder) error {
-	if b.rep.Preflight == nil {
-		p, err := readPreflight(dir)
-		if err != nil {
-			return fmt.Errorf("-report: %s: %w", runfiles.PreflightFile, err)
-		}
-		b.rep.Preflight = p
+	p, err := readPreflight(dir)
+	if err != nil {
+		return fmt.Errorf("-report: %s: %w", runfiles.PreflightFile, err)
 	}
-	if b.rep.Preflight != nil {
+	b.rep.Preflight = p
+	if p != nil {
 		blockedBy(b, *b.rep.Preflight, nil)
 	}
 	return nil
@@ -776,6 +775,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, prep *pro
 	}
 	harnesses := splitHarnesses(o.harness)
 	modes, pick := planSteps(c, o, mode)
+	clearPreflight(o.runDir) // an earlier invocation's never stands for this one's
 	if !pick && !o.noPick && c.Pick != nil {
 		b.pickSkipped = noRunnersReason(harnesses) // pick.runners on none of them (pickRunnerWarnings said so)
 	}
@@ -815,8 +815,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, prep *pro
 		fmt.Fprintf(stderr, "refused: the estimate ($%.2f) is over -max-usd ($%.2f). Lower -n, run fewer tasks or harnesses, or pass -yes (each step stays capped at what's left of -max-usd).\n", est.Total(), o.maxUSD)
 		return 3
 	}
-	// The test account, before any attempt: a setup failure or an inconclusive check runs no
-	// paid step, the pick study included (the preflight's own spend is no model's).
+	// The test account, before any attempt: a block runs no paid step, the pick study included.
 	if runPreflight(ctx, c, o, prep, modes, b, stderr) {
 		return 0
 	}

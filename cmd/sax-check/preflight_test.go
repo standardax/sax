@@ -180,3 +180,32 @@ func TestPreflightSkippedReadsNoKey(t *testing.T) {
 		t.Errorf("got %+v", b.rep.Preflight)
 	}
 }
+
+// A report.json without a preflight is never blocked by an earlier invocation's preflight.json.
+func TestStalePreflightIsNotRead(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := writePreflight(dir, runfiles.Preflight{Result: runfiles.PreflightSetupFailure, Message: "old"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(filepath.Join(dir, "probe.json"), &probe.Report{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(filepath.Join(dir, "report.json"), newBuilder(c, modeKeyless).finish()); err != nil {
+		t.Fatal(err)
+	}
+	b := newBuilder(c, modeKeyless)
+	if _, err := readPrevious(dir, b); err != nil {
+		t.Fatal(err)
+	}
+	if b.rep.Preflight != nil || b.failed {
+		t.Errorf("the stale preflight.json was read: %+v", b.rep.Preflight)
+	}
+	clearPreflight(dir)
+	if _, err := os.Stat(filepath.Join(dir, runfiles.PreflightFile)); err == nil {
+		t.Error("clearPreflight left it")
+	}
+}

@@ -248,3 +248,53 @@ func TestLinesFollowTheirChecks(t *testing.T) {
 		t.Fatalf("got %+v", out.Checks)
 	}
 }
+
+// A second preflight in the same folder never reads the first one's record.
+func TestRunTwiceInOneFolder(t *testing.T) {
+	hook, _ := upstream(t, keyed(`{}`))
+	s := spec(t, hook, Check{Name: "default", Method: "GET", URL: "https://" + apiHost + "/v1/me", Default: true})
+	if out := Run(context.Background(), s); out.Result != runfiles.PreflightPass {
+		t.Fatalf("first: %+v", out)
+	}
+	s.Guards = []proxy.Guard{{Name: "v1", Method: "*", To: []pattern.Spec{{Host: apiHost, Path: "/v1/*"}}}}
+	if out := Run(context.Background(), s); out.Result != runfiles.PreflightSkipped {
+		t.Fatalf("second: %+v", out)
+	}
+	if lines, _ := readRecord(s.Dir); len(lines) != 1 {
+		t.Errorf("the record holds %d lines, want this run's 1", len(lines))
+	}
+}
+
+// A request that didn't carry the key is never the account's failure, and never a pass.
+func TestKeyNotInTheRequestIsInconclusive(t *testing.T) {
+	hook, _ := upstream(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(401) })
+	s := spec(t, hook, Check{Name: "default", Method: "GET", URL: "https://" + apiHost + "/v1/me", Default: true})
+	s.Key.Header, s.Key.HeaderValue = "X-Other", "nothing"
+	if out := Run(context.Background(), s); out.Result != runfiles.PreflightInconclusive {
+		t.Fatalf("got %+v", out)
+	}
+}
+
+func TestOffScopeCheckIsRefused(t *testing.T) {
+	hook, n := upstream(t, keyed(`{}`))
+	s := spec(t, hook, Check{Name: "elsewhere", Method: "GET", URL: "https://status.acme.test/ping"})
+	if out := Run(context.Background(), s); out.Result != runfiles.PreflightInconclusive || n.Load() != 0 {
+		t.Fatalf("got %+v after %d requests", out, n.Load())
+	}
+}
+
+func TestEdgePagesAndRedirectsAreInconclusive(t *testing.T) {
+	hook, _ := upstream(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(403)
+	})
+	s := spec(t, hook, Check{Name: "default", Method: "GET", URL: "https://" + apiHost + "/v1/me", Default: true})
+	if out := Run(context.Background(), s); out.Result != runfiles.PreflightInconclusive {
+		t.Fatalf("html 403: %+v", out)
+	}
+	hook, _ = upstream(t, func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/login", http.StatusFound) })
+	s = spec(t, hook, Check{Name: "default", Method: "GET", URL: "https://" + apiHost + "/v1/me", Default: true})
+	if out := Run(context.Background(), s); out.Result != runfiles.PreflightInconclusive {
+		t.Fatalf("redirect: %+v", out)
+	}
+}

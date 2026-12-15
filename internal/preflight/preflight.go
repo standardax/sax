@@ -135,6 +135,17 @@ func Run(ctx context.Context, s Spec) runfiles.Preflight {
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return fail("the preflight's folder couldn't be made: " + scrub(err.Error(), s.Key.Real))
 	}
+	// An earlier preflight's record (the proxy appends) is never read as this one's.
+	for _, f := range []string{"requests.jsonl", proxy.RecordStatusFile, proxy.RecordErrorFile, "issued.json", "ca.pem"} {
+		if err := os.Remove(filepath.Join(s.Dir, f)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fail("an earlier preflight's record couldn't be cleared: " + scrub(err.Error(), s.Key.Real))
+		}
+	}
+	for _, c := range s.Checks {
+		if why := s.refuse(c); why != "" {
+			return fail(why)
+		}
+	}
 	p, err := proxy.New(s.proxyConfig())
 	if err != nil {
 		return fail("the preflight's proxy couldn't start: " + scrub(err.Error(), s.Key.Real))
@@ -191,6 +202,24 @@ func Run(ctx context.Context, s Spec) runfiles.Preflight {
 	}
 	out.Result, out.Message = overall(out.Checks)
 	return out
+}
+
+// refuse says why c can't be sent, or "": a read (GET, HEAD or POST), over https, on one of the
+// key's hosts, so the key is never put in a request the proxy wouldn't swap it in.
+func (s Spec) refuse(c Check) string {
+	u, err := url.Parse(c.URL)
+	if err != nil || u.Scheme != "https" || u.User != nil {
+		return fmt.Sprintf("preflight %s: its URL isn't an https URL", c.Name)
+	}
+	if c.Method != http.MethodGet && c.Method != http.MethodHead && c.Method != http.MethodPost {
+		return fmt.Sprintf("preflight %s: %s isn't a read", c.Name, c.Method)
+	}
+	for _, h := range s.Key.Hosts {
+		if pattern.HostMatchOn(h, u.Host, u.Scheme) {
+			return ""
+		}
+	}
+	return fmt.Sprintf("preflight %s: %s isn't one of the key's hosts", c.Name, u.Hostname())
 }
 
 func row(s Spec, c Check, status int, result, reason string) runfiles.PreflightCheck {
@@ -405,7 +434,16 @@ func judge(s Spec, c Check, as []attempt, ls []*proxy.Line) (result, reason stri
 	case last.status >= 500 || last.status == http.StatusTooManyRequests:
 		return inc(fmt.Sprintf("%s answered the preflight %d, twice when it could retry", host, last.status))
 	}
+	if !slices.Contains(line.Using, s.Key.Credential) {
+		return inc(fmt.Sprintf("the preflight's request to %s didn't carry the key where the proxy swaps it: check credential.placement", host))
+	}
 	st := last.status
+	if c.Default && st >= 300 && st < 400 {
+		return inc(fmt.Sprintf("%s answered the preflight with a redirect (%d), which can't tell a working key", host, st))
+	}
+	if (st == http.StatusUnauthorized || st == http.StatusForbidden) && strings.HasPrefix(strings.ToLower(last.header.Get("Content-Type")), "text/html") {
+		return inc(fmt.Sprintf("%s answered the preflight %d with a web page, which may be its edge's block rather than the key's refusal", host, st))
+	}
 	if c.Default {
 		switch st {
 		case http.StatusUnauthorized, http.StatusForbidden:

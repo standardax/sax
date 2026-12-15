@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/standardax/sax/internal/checkcatalog"
 	saxpattern "github.com/standardax/sax/internal/pattern"
@@ -93,7 +94,9 @@ func keyedPreflight(ctx context.Context, c *Config, o options, prep *probe.Repor
 	if why != "" {
 		return skipped(why)
 	}
-	real, err := resolveSecret(ctx, c.Credential.Secret)
+	rctx, cancel := context.WithTimeout(ctx, time.Minute) // a secret source that hangs doesn't hold the run
+	real, err := resolveSecret(rctx, c.Credential.Secret)
+	cancel()
 	if err != nil || real == "" {
 		return runfiles.Preflight{SchemaVersion: verdict.SchemaVersion, Result: runfiles.PreflightInconclusive,
 			Message: fmt.Sprintf("the key's reference %s couldn't be read for the preflight", secrets.Shown(c.Credential.Secret))}
@@ -220,6 +223,12 @@ func writePreflight(dir string, out runfiles.Preflight) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// clearPreflight removes a run folder's preflight.json, so -report never reads an earlier
+// invocation's as this one's.
+func clearPreflight(dir string) {
+	_ = os.Remove(filepath.Join(dir, runfiles.PreflightFile))
 }
 
 // readPreflight reads a run folder's preflight.json: nil when there's none.
