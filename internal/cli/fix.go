@@ -68,9 +68,9 @@ func fixMain(ctx context.Context, w io.Writer, s *suite.Suite, args []string) in
 	fs.StringVar(&a.Base, "base", "", "the revision branch changes are counted from, for the refusal when both the suite and -pages changed (default main, else master)")
 	fs.StringVar(&a.O.Wording, "wording", "", "the wording every run uses (default: rotated by the pair's index)")
 	fs.StringVar(&a.O.Harness, "harness", harness.Default, "the agent: "+harness.AgentList())
-	fs.StringVar(&a.O.Model, "model", "", "the harness's model (default: sax.lock's, else the harness's)")
-	fs.StringVar(&a.O.Image, "image", "", "the agent image (default: sax.lock's, else the harness's built-in image)")
-	fs.StringVar(&a.O.HarnessKeyEnv, "harness-key-env", "", "variable holding the harness's API key (default: the harness's: "+keyEnvDefaults()+")")
+	fs.StringVar(&a.O.Model, "model", "", "the harness's model, bare or harness=model (default: sax.lock's, else the harness's)")
+	fs.StringVar(&a.O.Image, "image", "", "the agent image, bare or harness=image (default: sax.lock's, else the harness's built-in image)")
+	fs.StringVar(&a.O.HarnessKeyEnv, "harness-key-env", "", "variable holding the harness's API key, bare or harness=var (default: the harness's: "+keyEnvDefaults()+")")
 	fs.StringVar(&a.O.JudgeModel, "judge-model", "", "the judge's model (default: sax.lock's, else the provider's)")
 	fs.StringVar(&a.O.JudgeKeyEnv, "judge-key-env", "", "the judge's key: a variable or a secret reference")
 	jsel := judgeFlags(fs)
@@ -110,6 +110,9 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 	if c == nil {
 		return measure.FixOutput{}, fmt.Errorf("no case %q", a.O.Case)
 	}
+	if err := resolveSingleHarnessFlags(&a.O); err != nil {
+		return measure.FixOutput{}, err
+	}
 	if !a.Cost.EstimateOnly { // an estimate runs nothing, so there's nothing to sweep for
 		if err := SweepStale(os.Stderr, a.O.RunDir); err != nil { // diagnostics: stderr
 			return measure.FixOutput{}, err
@@ -117,9 +120,6 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 	}
 	if a.O.SuiteDir == "" {
 		a.O.SuiteDir = "."
-	}
-	if err := resolveSingleHarnessFlags(&a.O); err != nil {
-		return measure.FixOutput{}, err
 	}
 	a.O = a.O.WithHarnessDefaults()
 	dir := ""
@@ -227,10 +227,18 @@ func resolveSingleHarnessFlags(o *RunOptions) error {
 	if h == "" {
 		h = harness.Default
 	}
-	if hs := measure.SplitList(h); len(hs) > 1 {
+	hs := measure.SplitList(h)
+	if len(hs) > 1 {
 		return &measure.Refused{Err: fmt.Errorf("one harness at a time (-harness), not %q", o.Harness)}
 	}
-	hs := []string{h}
+	if len(hs) == 1 {
+		h = hs[0]
+		if o.Harness != "" {
+			o.Harness = h
+		}
+	} else {
+		hs = []string{h}
+	}
 	models, err := measure.PerHarness("model", o.Model, hs)
 	if err != nil {
 		return &measure.Refused{Err: err}

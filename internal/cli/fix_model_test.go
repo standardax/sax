@@ -25,13 +25,21 @@ func TestResolveSingleHarnessFlags(t *testing.T) {
 		t.Errorf("bare values changed: %+v", o)
 	}
 
-	// Matching harness=value unwraps to the bare value (including when Harness is defaulted).
+	// Matching harness=value unwraps to the bare value (including when Harness is defaulted or has trailing commas/spaces).
 	o = RunOptions{Model: "claude-code=claude-opus-5-5", Image: "claude-code=img:2", HarnessKeyEnv: "claude-code=ANTHROPIC_ALT"}
 	if err := resolveSingleHarnessFlags(&o); err != nil {
 		t.Fatalf("matching harness=value: %v", err)
 	}
 	if o.Model != "claude-opus-5-5" || o.Image != "img:2" || o.HarnessKeyEnv != "ANTHROPIC_ALT" {
 		t.Errorf("matching harness=value did not unwrap: %+v", o)
+	}
+
+	o = RunOptions{Harness: " claude-code , ", Model: "claude-code=claude-opus-5-5"}
+	if err := resolveSingleHarnessFlags(&o); err != nil {
+		t.Fatalf("trimmed harness=value: %v", err)
+	}
+	if o.Harness != "claude-code" || o.Model != "claude-opus-5-5" {
+		t.Errorf("trimmed harness=value: %+v", o)
 	}
 
 	for _, tc := range []struct {
@@ -102,6 +110,22 @@ func TestFixAndSingleRunModelFlag(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "-model names codex") || ExitCode(err) != 2 {
 		t.Fatalf("mismatched fix -model: err=%v, code=%d", err, ExitCode(err))
+	}
+
+	// Matching harness=model on RunFix unwraps cleanly into FixOutput.Model for estimates and history matching.
+	dir := t.TempDir()
+	out.Reset()
+	fixOut, err := RunFix(context.Background(), &out, s, FixArgs{
+		O:    RunOptions{Case: "use/sample", SuiteDir: dir, Harness: "claude-code", Model: "claude-code=claude-opus-5-5"},
+		N:    1,
+		Cand: CandidateArgs{Pages: StringList{"https://docs.example.com/=" + dir}},
+		Cost: CostFlags{EstimateOnly: true},
+	}, func(context.Context, *suite.Suite, RunOptions) (verdict.Run, *rec.Record, error) {
+		t.Fatal("run should not be called on -estimate-only")
+		return verdict.Run{}, nil, nil
+	})
+	if ExitCode(err) != 0 || fixOut.Model != "claude-opus-5-5" {
+		t.Fatalf("matching fix -model: model=%q, err=%v, code=%d", fixOut.Model, err, ExitCode(err))
 	}
 
 	// Single-run CLI refuses a mismatched harness=model with exit 2.
