@@ -1260,3 +1260,44 @@ func TestPackBlockedApartFromRefused(t *testing.T) {
 		t.Errorf("refused %v", got.Refused)
 	}
 }
+
+// -version prints one line, sax-check's version and commit, and exits 0 with nothing else done;
+// with another flag or an argument it's a usage error, and -h lists it.
+func TestVersionFlag(t *testing.T) {
+	line := regexp.MustCompile(`^sax-check \S+ \(commit ([0-9a-f]{12,40}(\+dirty)?|unknown)\)\n$`)
+	example, err := filepath.Abs(filepath.Join("..", "..", "examples", "check", "vendor.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	t.Chdir(dir)
+	for _, args := range [][]string{{"-version"}, {"--version"}, {"-version=true"}} {
+		var out, errb bytes.Buffer
+		if code := run(context.Background(), args, &out, &errb); code != 0 || !line.MatchString(out.String()) || errb.Len() != 0 {
+			t.Errorf("%v: exit %d; stdout %q; stderr %q", args, code, out.String(), errb.String())
+		}
+	}
+	for _, args := range [][]string{{"-version", "-config", "vendor.json"}, {"-n", "3", "-version"}, {"-version", "extra"}, {"-version", "-nope"}} {
+		var out, errb bytes.Buffer
+		if code := run(context.Background(), args, &out, &errb); code != 2 || out.Len() != 0 || errb.Len() == 0 {
+			t.Errorf("%v: exit %d; stdout %q; stderr %q", args, code, out.String(), errb.String())
+		}
+	}
+	if ents, _ := os.ReadDir(dir); len(ents) != 0 {
+		t.Errorf("-version wrote %v", ents)
+	}
+	var out, errb bytes.Buffer
+	if code := run(context.Background(), []string{"-h"}, &out, &errb); code != 0 || !strings.Contains(out.String(), "-version") {
+		t.Errorf("-h: exit %d, no -version in %q", code, out.String())
+	}
+	// A suite's -version goes to sax.Main as it is, with no -suite-dir after it, which it would
+	// refuse (exit 2). The child prints to the process's own stdout.
+	for _, args := range [][]string{{"--", "-version"}, {"-mode", "cases", "--", "--version"}} {
+		out.Reset()
+		errb.Reset()
+		code := run(context.Background(), append([]string{"suite", "-config", example}, args...), &out, &errb)
+		if code != 0 {
+			t.Errorf("suite %v: exit %d; stdout %q; stderr %q", args, code, out.String(), errb.String())
+		}
+	}
+}

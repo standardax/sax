@@ -102,7 +102,7 @@ A release is a tag on a commit of `main` whose CI (both jobs) passed, and which 
 `install-sax-check.sh` in a checkout of the tag installs that release:
 
 1. **The release's own commit.** On main's head, whose CI passed, with go.mod's `toolchain`:
-   `go run ./tools/release prepare vX.Y.Z`. It builds the four `sax-check` binaries stamped `vX.Y.Z`, then, in a fresh
+   `go run ./tools/release prepare vX.Y.Z`. It builds the four `sax-check` binaries stamped `vX.Y.Z` and that commit (`sax-check -version` prints both; a build at the tag stamps the commit `SAX_REF` pins, the same one, and `BUILDINFO` names it as `source`), then, in a fresh
    worktree of the commit, adds their sums to `skills/sax-setup/release-sums` (`<tag> <sha256> <binary>`) and pins
    every `SAX_REF` of the CI example to the commit, and builds again there with fresh caches. Only when both builds
    give the same sums (the build is reproducible, and neither file is in `sax-check`) does it write the two files

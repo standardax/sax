@@ -5,7 +5,7 @@ package main
 // sax-mcp-tap for linux/amd64 and linux/arm64, gzipped deterministically into
 // internal/prebuilt/bin with their sums, then each sax-check with -tags saxprebuilt. Every build is
 // reproducible: no cgo, no paths (-trimpath), no VCS stamp or build ID, GOFLAGS and the workspace
-// cleared, and the version stamped through saxrev.Stamp. With -reproduce, a second build from a
+// cleared, and the version and source commit stamped through saxrev.Stamp and saxrev.Commit (stampFor). With -reproduce, a second build from a
 // fresh worktree of HEAD must give the same sums. At a release's tag, the sums must be the ones its
 // release-sums pins (prepare). It never tags, uploads or publishes anything.
 
@@ -29,6 +29,43 @@ import (
 // binaryVersionRE is what a release binary is stamped with: a release version, or one with a
 // pre-release suffix for a build that isn't one (v0.0.0-test).
 var binaryVersionRE = regexp.MustCompile(`^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$`)
+
+// stamp is what a release build stamps into every binary: the version, and the full commit its
+// source is (sax-check -version prints both).
+type stamp struct{ version, commit string }
+
+// stampFor is binaries' stamp for version, and the sums the build must give (nil: any). When the
+// version is tagged, or release-sums pins it, the build is that release's: release-sums must pin
+// it as the highest release (releasePins), the binaries must have the pinned sums, and they're
+// stamped with the commit prepare built them from, the one every SAX_REF of the CI example pins,
+// read from the file, so a checkout with no history (CI's, at the tag) stamps what prepare stamped.
+// Otherwise (a test build, or a release before prepare) they're HEAD's.
+func stampFor(version string, tagged bool) (stamp, map[string]string, error) {
+	b, err := os.ReadFile(filepath.FromSlash(releaseSums))
+	if err != nil {
+		return stamp{}, nil, err
+	}
+	pf, err := parsePins(b)
+	if err != nil {
+		return stamp{}, nil, err
+	}
+	if tagged || len(pf.tags[version]) > 0 {
+		pins, err := releasePins(b, version)
+		if err != nil {
+			return stamp{}, nil, err
+		}
+		ref, err := pinnedRef()
+		if err != nil {
+			return stamp{}, nil, err
+		}
+		return stamp{version, ref}, pins, nil
+	}
+	head, err := git("rev-parse", "HEAD")
+	if err != nil {
+		return stamp{}, nil, err
+	}
+	return stamp{version, strings.TrimSpace(head)}, nil, nil
+}
 
 // helpers are the Linux commands a sax-check carries, for each of helperArches.
 var (
@@ -70,21 +107,19 @@ func binaries(args []string) error {
 			return err
 		}
 	}
-	var pins map[string]string
-	if tagExists(version) {
+	st, pins, err := stampFor(version, tagExists(version))
+	if err != nil {
+		return err
+	}
+	if pins != nil && tagExists(version) {
 		// A release's binaries are its tag's commit: a version can't be stamped on another.
 		head, err1 := git("rev-parse", "HEAD")
 		at, err2 := git("rev-parse", version+"^{commit}")
 		if err1 != nil || err2 != nil || strings.TrimSpace(head) != strings.TrimSpace(at) {
 			return fmt.Errorf("tag %s isn't HEAD: check out the tag's commit to build its binaries", version)
 		}
-		// And the tag pins them (prepare): only binaries with those sums are the release's.
-		var err error
-		if pins, err = requirePins(version); err != nil {
-			return err
-		}
 	}
-	sums, err := buildChecked(version, out)
+	sums, err := buildChecked(st, out)
 	if err != nil {
 		return err
 	}
@@ -97,7 +132,7 @@ func binaries(args []string) error {
 	if !reproduce {
 		return nil
 	}
-	again, err := buildFresh(version)
+	again, err := buildFresh(st)
 	if err != nil {
 		return err
 	}
@@ -114,10 +149,10 @@ func sameDir(a, b string) bool {
 	return err1 == nil && err2 == nil && ra == rb
 }
 
-// buildChecked builds the release binaries stamped version from the module at the working
+// buildChecked builds the release binaries stamped st from the module at the working
 // directory, which must be the repository's root, into out, after go mod verify, with BUILDINFO
 // beside them, and returns their SHA256SUMS.
-func buildChecked(version, out string) ([]byte, error) {
+func buildChecked(st stamp, out string) ([]byte, error) {
 	root, err := git("rev-parse", "--show-toplevel")
 	if err != nil {
 		return nil, err
@@ -137,19 +172,19 @@ func buildChecked(version, out string) ([]byte, error) {
 	if b, err := verify.CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("go mod verify: %v: %s", err, b)
 	}
-	sums, err := buildAll(root, abs, version, nil)
+	sums, err := buildAll(root, abs, st, nil)
 	if err != nil {
 		return nil, err
 	}
-	return sums, writeBuildInfo(abs)
+	return sums, writeBuildInfo(abs, st)
 }
 
 // buildFresh builds again in a new worktree of HEAD, in a temporary folder, and returns its
 // SHA256SUMS.
-func buildFresh(version string) ([]byte, error) { return buildFreshWith(version, nil) }
+func buildFresh(st stamp) ([]byte, error) { return buildFreshWith(st, nil) }
 
 // buildFreshWith is buildFresh with edit run on the worktree's folder before the build.
-func buildFreshWith(version string, edit func(dir string) error) ([]byte, error) {
+func buildFreshWith(st stamp, edit func(dir string) error) ([]byte, error) {
 	tmp, err := os.MkdirTemp("", "sax-release-binaries-")
 	if err != nil {
 		return nil, err
@@ -174,12 +209,13 @@ func buildFreshWith(version string, edit func(dir string) error) ([]byte, error)
 		c.Env = append(buildEnv(runtime.GOOS, runtime.GOARCH), caches...)
 		c.Run() //nolint:errcheck // best effort; RemoveAll follows
 	}()
-	return buildAll(src, filepath.Join(tmp, "out"), version, caches)
+	return buildAll(src, filepath.Join(tmp, "out"), st, caches)
 }
 
 // writeBuildInfo writes BUILDINFO beside the binaries: the commit and the Go toolchain they were
-// built from, which a rebuild needs to match the sums.
-func writeBuildInfo(out string) error {
+// built from, which a rebuild needs to match the sums, and the source commit they're stamped with
+// (the commit before a release's own, which adds only the pins).
+func writeBuildInfo(out string, st stamp) error {
 	head, err := git("rev-parse", "HEAD")
 	if err != nil {
 		return err
@@ -188,13 +224,13 @@ func writeBuildInfo(out string) error {
 	if err != nil {
 		return err
 	}
-	info := "commit " + strings.TrimSpace(head) + "\n" + strings.TrimSpace(string(v)) + "\n"
+	info := "commit " + strings.TrimSpace(head) + "\nsource " + st.commit + "\n" + strings.TrimSpace(string(v)) + "\n"
 	return os.WriteFile(filepath.Join(out, "BUILDINFO"), []byte(info), 0o644)
 }
 
 // buildAll builds the helpers and the four sax-checks from the module at root into out, and
 // returns out's SHA256SUMS. The carried helpers are removed from root before and after.
-func buildAll(root, out, version string, env []string) ([]byte, error) {
+func buildAll(root, out string, st stamp, env []string) ([]byte, error) {
 	bin := filepath.Join(root, filepath.FromSlash(prebuiltBin))
 	if err := onlyOurs(bin); err != nil {
 		return nil, err
@@ -219,7 +255,7 @@ func buildAll(root, out, version string, env []string) ([]byte, error) {
 		for _, arch := range helperArches {
 			file := name + "-linux-" + arch
 			p := filepath.Join(tmp, file)
-			if err := goBuild(root, "linux", arch, p, "./cmd/"+name, version, false, env); err != nil {
+			if err := goBuild(root, "linux", arch, p, "./cmd/"+name, st, false, env); err != nil {
 				return nil, err
 			}
 			b, err := os.ReadFile(p)
@@ -243,7 +279,7 @@ func buildAll(root, out, version string, env []string) ([]byte, error) {
 	for _, t := range targets {
 		file := "sax-check-" + t[0] + "-" + t[1]
 		p := filepath.Join(out, file)
-		if err := goBuild(root, t[0], t[1], p, "./cmd/sax-check", version, true, env); err != nil {
+		if err := goBuild(root, t[0], t[1], p, "./cmd/sax-check", st, true, env); err != nil {
 			return nil, err
 		}
 		b, err := os.ReadFile(p)
@@ -281,14 +317,18 @@ func onlyOurs(bin string) error {
 	return nil
 }
 
-// buildFlags are a release build's flags: no paths, no VCS stamp, no build ID, the version
-// stamped (saxrev.Stamp), and the carried helpers for sax-check.
-func buildFlags(version string, carry bool) []string {
-	f := []string{"-trimpath", "-buildvcs=false", "-ldflags", "-s -w -buildid= -X github.com/standardax/sax/internal/saxrev.Stamp=" + version}
+// buildFlags are a release build's flags: no paths, no VCS stamp, no build ID, the version and
+// source commit stamped (saxrev.Stamp, saxrev.Commit), and the carried helpers for sax-check.
+func buildFlags(st stamp, carry bool) ([]string, error) {
+	if !fullCommitRE.MatchString(st.commit) {
+		return nil, fmt.Errorf("%q isn't a full commit to stamp", st.commit)
+	}
+	f := []string{"-trimpath", "-buildvcs=false", "-ldflags", "-s -w -buildid= -X github.com/standardax/sax/internal/saxrev.Stamp=" + st.version +
+		" -X github.com/standardax/sax/internal/saxrev.Commit=" + st.commit}
 	if carry {
 		f = append(f, "-tags", "saxprebuilt")
 	}
-	return f
+	return f, nil
 }
 
 // buildEnv is the environment a release build runs in: the caller's, with everything that
@@ -300,8 +340,12 @@ func buildEnv(goos, goarch string) []string {
 		"GOTOOLCHAIN=local", "GOAMD64=v1", "GOARM64=v8.0", "GOEXPERIMENT=", "GOFIPS140=off", "GOWORK=off")
 }
 
-func goBuild(root, goos, goarch, out, pkg, version string, carry bool, env []string) error {
-	args := append(append([]string{"build"}, buildFlags(version, carry)...), "-o", out, pkg)
+func goBuild(root, goos, goarch, out, pkg string, st stamp, carry bool, env []string) error {
+	flags, err := buildFlags(st, carry)
+	if err != nil {
+		return err
+	}
+	args := append(append([]string{"build"}, flags...), "-o", out, pkg)
 	cmd := exec.Command("go", args...)
 	cmd.Dir = root
 	cmd.Env = append(buildEnv(goos, goarch), env...)

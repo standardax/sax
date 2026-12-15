@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -30,16 +31,27 @@ func TestSumsFile(t *testing.T) {
 }
 
 // A release build is reproducible: no paths, no VCS stamp, no build ID, no cgo, no GOFLAGS or
-// workspace, and sax-check carries its helpers.
+// workspace, and sax-check carries its helpers. It's stamped with its version and source commit.
 func TestBuildFlags(t *testing.T) {
-	f := strings.Join(buildFlags("v1.2.3", true), " ")
-	for _, want := range []string{"-trimpath", "-buildvcs=false", "-buildid=", "saxrev.Stamp=v1.2.3", "-tags saxprebuilt"} {
+	st := stamp{"v1.2.3", strings.Repeat("ab", 20)}
+	fl, err := buildFlags(st, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := strings.Join(fl, " ")
+	for _, want := range []string{"-trimpath", "-buildvcs=false", "-buildid=", "saxrev.Stamp=v1.2.3 ",
+		"-X github.com/standardax/sax/internal/saxrev.Commit=" + st.commit, "-tags saxprebuilt"} {
 		if !strings.Contains(f, want) {
 			t.Errorf("flags %q lack %q", f, want)
 		}
 	}
-	if strings.Contains(strings.Join(buildFlags("v1.2.3", false), " "), "saxprebuilt") {
+	if fl, _ := buildFlags(st, false); strings.Contains(strings.Join(fl, " "), "saxprebuilt") {
 		t.Error("a helper is built with the carried helpers")
+	}
+	for _, c := range []string{"", "main", strings.Repeat("a", 12), strings.Repeat("a", 39) + " ", strings.Repeat("A", 40)} {
+		if _, err := buildFlags(stamp{"v1.2.3", c}, true); err == nil {
+			t.Errorf("commit %q stamped", c)
+		}
 	}
 	env := buildEnv("linux", "arm64")
 	for _, want := range []string{"GOOS=linux", "GOARCH=arm64", "CGO_ENABLED=0", "GOENV=off", "GOFLAGS=", "GOTOOLCHAIN=local",
@@ -82,5 +94,66 @@ func TestOnlyOurs(t *testing.T) {
 	}
 	if err := onlyOurs(dir); err == nil {
 		t.Error("cleared a folder holding someone's file")
+	}
+}
+
+// A release's binaries are stamped with its source commit, the one prepare built them from and
+// SAX_REF pins, whether they're built there (prepare), at the release's own commit or at its tag
+// (binaries), and must have its pinned sums: the same stamp, so the builds reproduce. A version
+// pinned below the highest is refused (SAX_REF is the highest's). A build of a version
+// release-sums doesn't pin, untagged, is HEAD's.
+func TestStampFor(t *testing.T) {
+	git := releaseRepo(t, fourPins("v1.2.2", sumB))
+	src := git("rev-parse", "HEAD")
+	if st, pins, err := stampFor("v1.2.3", false); err != nil || st != (stamp{"v1.2.3", src}) || pins != nil {
+		t.Errorf("unpinned version: %+v, %v, %v", st, pins, err)
+	}
+	if _, _, err := stampFor("v1.2.3", true); err == nil {
+		t.Error("a tagged version release-sums doesn't pin")
+	}
+	writeFile(t, ciExample, "env:\n  SAX_REF: "+src+"\n")
+	writeFile(t, releaseSums, fourPins("v1.2.2", sumB)+fourPins("v1.2.3", sumA))
+	git("commit", "-q", "-am", "pins")
+	if git("rev-parse", "HEAD") == src {
+		t.Fatal("no new commit")
+	}
+	for _, tagged := range []bool{false, true} {
+		if st, pins, err := stampFor("v1.2.3", tagged); err != nil || st != (stamp{"v1.2.3", src}) || pins[releaseBinaries()[0]] != sumA {
+			t.Errorf("the release's own commit (tagged %t): %+v, %v, %v, want the source commit %s", tagged, st, pins, err, src)
+		}
+	}
+	if _, _, err := stampFor("v1.2.2", false); err == nil {
+		t.Error("an older pinned release stamped with the newer one's SAX_REF")
+	}
+	if st, _, err := stampFor("v0.0.0-test", false); err != nil || st.commit != git("rev-parse", "HEAD") {
+		t.Errorf("a test build: %+v, %v", st, err)
+	}
+	for _, ref := range []string{"main", strings.Repeat("a", 12)} {
+		writeFile(t, ciExample, "env:\n  SAX_REF: "+ref+"\n")
+		if _, _, err := stampFor("v1.2.3", false); err == nil || !strings.Contains(err.Error(), "not a full commit") {
+			t.Errorf("SAX_REF %s: %v", ref, err)
+		}
+	}
+}
+
+// The linker ignores -X for a name it doesn't know, so a build with buildFlags' -ldflags must
+// print the stamped version and commit: the names are right.
+func TestBuildFlagsStampTheBinary(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("no go")
+	}
+	st := stamp{"v1.2.3", strings.Repeat("ab", 20)}
+	fl, err := buildFlags(st, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(t.TempDir(), "stamped")
+	cmd := exec.Command("go", append(append([]string{"build"}, fl...), "-o", bin, "./testdata/stamped")...)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	out, err := exec.Command(bin).Output()
+	if want := "sax-check v1.2.3 (commit " + st.commit + ")\n"; err != nil || string(out) != want {
+		t.Errorf("got %q, %v; want %q", out, err, want)
 	}
 }
