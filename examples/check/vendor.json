@@ -17,7 +17,8 @@
   "credential": {
     "env": "ACME_API_KEY",
     "example": "acme_sk_0123456789abcdef0123456789abcdef",
-    "secret": "ACME_TEST_KEY"
+    "secret": "ACME_TEST_KEY",
+    "preflight": [{"name": "credits", "url": "https://api.acme.example/v2/usage", "require": [{"path": "credits_left", "gt": 0}], "why": "the test account needs credits"}]
   },
   "secret_formats": [
     {"name": "secret-key", "pattern": "acme_sk_[a-f0-9]{32}", "example": "acme_sk_0123456789abcdef0123456789abcdef"}

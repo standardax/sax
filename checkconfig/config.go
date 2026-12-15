@@ -148,6 +148,73 @@ type Cred struct {
 	// "body:api_key". Empty: what api.auth names (bearer or another scheme: header:Authorization;
 	// basic: either Basic component; header:<name>; query:<name>).
 	Placement []string `json:"placement,omitempty"`
+	// Preflight are the checks of the test account sax-check -keyed runs before any attempt, in
+	// place of its default check; an empty list ([]) runs none (docs/check/config.md, The
+	// preflight).
+	Preflight *[]PreflightConf `json:"preflight,omitempty"`
+}
+
+// PreflightConf is one declared preflight check: a read-only request on one of the key's hosts
+// and what its answer must be.
+type PreflightConf struct {
+	Name    string            `json:"name"`
+	Method  string            `json:"method,omitempty"` // GET (default), HEAD or POST
+	URL     string            `json:"url"`
+	Headers map[string]string `json:"headers,omitempty"`
+	// JSON is a POST's body (a GraphQL or RPC read).
+	JSON json.RawMessage `json:"json,omitempty"`
+	// Expect are the statuses that pass (default any 2xx).
+	Expect []int `json:"expect,omitempty"`
+	// Require are conditions on the JSON answer, all of which must hold.
+	Require []PreflightCond `json:"require,omitempty"`
+	// Why says what the check is for, in its failure ("the test account needs credits").
+	Why string `json:"why,omitempty"`
+}
+
+// PreflightCond is one condition on a preflight check's JSON answer: the values at Path (sax's
+// path language: "data.credits", "items.#(name==web-scraper)") and exactly one operator.
+type PreflightCond struct {
+	Path     string          `json:"path"`
+	Eq       json.RawMessage `json:"eq,omitempty"`
+	Gt       *float64        `json:"gt,omitempty"`
+	Gte      *float64        `json:"gte,omitempty"`
+	Lt       *float64        `json:"lt,omitempty"`
+	Lte      *float64        `json:"lte,omitempty"`
+	Present  *bool           `json:"present,omitempty"`
+	Absent   *bool           `json:"absent,omitempty"`
+	Contains *string         `json:"contains,omitempty"`
+}
+
+// Op is the condition's operator and its value (as JSON decodes it), and how many operators it
+// has (exactly one is valid).
+func (c PreflightCond) Op() (op string, value any, n int) {
+	set := func(o string, v any) {
+		n++
+		op, value = o, v
+	}
+	if c.Eq != nil {
+		var v any
+		_ = json.Unmarshal(c.Eq, &v)
+		set("eq", v)
+	}
+	for _, f := range []struct {
+		o string
+		v *float64
+	}{{"gt", c.Gt}, {"gte", c.Gte}, {"lt", c.Lt}, {"lte", c.Lte}} {
+		if f.v != nil {
+			set(f.o, *f.v)
+		}
+	}
+	if c.Present != nil {
+		set("present", *c.Present)
+	}
+	if c.Absent != nil {
+		set("absent", *c.Absent)
+	}
+	if c.Contains != nil {
+		set("contains", *c.Contains)
+	}
+	return op, value, n
 }
 
 // KeyPlacement is where the key goes: credential.placement, else what api.auth names.
@@ -750,6 +817,9 @@ func (c *Config) validate(bad badFunc) {
 		}
 		if cr.Example != "" && len(cr.Example) < 16 {
 			bad("credential.example", "credential.example: at least 16 characters, shaped like a real key")
+		}
+		for _, p := range c.preflightProblems() {
+			bad(p[0], "%s", p[1])
 		}
 	}
 	if err := c.formats().Validate(); err != nil {

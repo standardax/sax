@@ -66,6 +66,31 @@ within the key's hosts, and the run folder's `preflight/` keeps the redacted rec
 - **A setup failure** (the account's) or an **inconclusive** check (no answer, a 5xx or 429 twice, a bot wall, a guard
   or sax refusing the request) blocks the run: no agent runs, the pick study included, so nothing is spent on models;
   sax-check exits 1 with the reason. A setup failure is never the vendor's failure ([failure classes](../run/failures.md)).
+- **Declared checks** replace the default one: `credential.preflight`, at most 5.
+
+```json
+"credential": {"env": "ACME_API_KEY", "secret": "ACME_TEST_KEY",
+  "preflight": [{"name": "credits", "url": "https://api.acme.example/v2/usage", "expect": [200],
+                 "require": [{"path": "credits_left", "gt": 0}], "why": "the test account needs credits"},
+                {"name": "scraper", "url": "https://api.acme.example/v2/actors",
+                 "require": [{"path": "items.#(name==web-scraper).approved", "eq": true}]}]}
+```
+
+  - `name`: lower-case letters, digits and `-`. `method`: `GET` (default), `HEAD`, or `POST` with a `json` body (a
+    GraphQL or RPC read: sax can't tell a read from a write, so post only what reads). `url`: https on one of the
+    key's hosts (port 443), no userinfo, fragment or template, a path the proxy reads one way; a static query is
+    fine but never the key's own parameter.
+  - `headers`: static values; never `Host`, the framing headers, `Cookie`, `Proxy-*` or where the key goes.
+    `current_version`'s header is added for you.
+  - `expect`: the statuses that pass (default any 2xx). A 401 or 403 outside it reads "the key was refused", a 402
+    "can't pay".
+  - `require`: at most 10 conditions on the JSON answer, all of which must hold, each a `path` (`a.b`,
+    `items.*.id`, `#` for a length, `#(k==v)` to select elements) and one of `eq`, `gt`, `gte`, `lt`, `lte`, `present`, `absent` (`true`)
+    or `contains`. A path with `*` or a selection reads every value there: `present` holds when one is,
+    `absent` when none is, a comparison when any value meets it. A failed condition quotes the value only when it's a
+    number, `true`, `false` or `null`.
+  - `"preflight": []` runs no check (the key isn't read). sax-check refuses a check off the key's hosts, one a guard
+    blocks, and any other method.
 - The result is `report.json`'s `preflight` (`result`: `pass`, `setup_failure`, `inconclusive` or `skipped`, a
   `message`, and each check's method, URL without its query, status and reason) and the run folder's
   `preflight.json`, which `-report` reads; the checklist shows it as `account-preflight`.
