@@ -123,7 +123,9 @@ type EstimateInput struct {
 // Estimate is what the agent runs are expected to spend, by part, by harness and for the
 // classifier: an expected figure, not a bound (sax-check's -max-usd is the bound).
 type Estimate struct {
-	// Tasks are the task runs' figure, TaskCap the most they can spend (each run at limits.usd).
+	// Tasks are the task runs' figure, TaskCap what they'd spend each at limits.usd: their worst
+	// case, for a caller that reserves money (-estimate-only -json's task_cap_usd), never the
+	// estimate.
 	Tasks, TaskCap float64
 	// PickAgents are the pick runs' agents priced from their model, PickHistory those priced from
 	// earlier runs, PickClassifier their classifying.
@@ -175,11 +177,7 @@ func (e Estimate) Total() float64 { return e.Tasks + e.PickAgents + e.PickClassi
 func (e Estimate) Parts() string {
 	var ps []string
 	if e.TaskRuns > 0 {
-		p := fmt.Sprintf("%s $%.2f", textfmt.Plural(e.TaskRuns, "task run"), e.Tasks)
-		if e.Tasks < e.TaskCap-1e-9 {
-			p += fmt.Sprintf(" (at most $%.2f at limits.usd)", e.TaskCap)
-		}
-		ps = append(ps, p)
+		ps = append(ps, fmt.Sprintf("%s $%.2f", textfmt.Plural(e.TaskRuns, "task run"), e.Tasks))
 	}
 	if e.PickRuns > 0 {
 		p := fmt.Sprintf("%s $%.2f", textfmt.Plural(e.PickRuns, "pick run"), e.PickAgents+e.PickClassifier+e.PickHistory)

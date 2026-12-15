@@ -623,17 +623,20 @@ func TestRunRefusedForCost(t *testing.T) {
 		exit int
 		say  string
 	}{
-		{[]string{"-max-usd", "0.50"}, 3, "is over -max-usd $0.50; nothing was run. Pass -yes"},
-		{[]string{"-max-usd", "0.50", "-n", "3"}, 3, "up to $6.00"},
-		{[]string{"-max-usd", "0.50", "-yes", "-sandbox", "nope"}, 2, "starting (-yes)"},
+		// The estimate is what the run is expected to cost (a typical run at the model's price,
+		// about $0.13), not its $2 limit.
+		{[]string{"-max-usd", "0.05"}, 3, "is over -max-usd $0.05; nothing was run. Raise -max-usd"},
+		{[]string{"-max-usd", "0.05", "-n", "3"}, 3, "about $0.40"},
+		{[]string{"-max-usd", "0.05", "-yes", "-sandbox", "nope"}, 2, "starting (-yes)"},
 		{[]string{"-max-usd", "0"}, 3, "-max-usd 0 lets nothing paid run"},
 		{[]string{"-max-usd", "0", "-yes", "-sandbox", "nope"}, 3, "-max-usd 0 lets nothing paid run, -yes or not"},
 		{[]string{"-estimate-only"}, 0, "estimate only: nothing was run"},
 		{[]string{"-estimate-only", "-max-usd", "0.50"}, 0, "estimate only: nothing was run"},
-		{[]string{"-case", "use/unpriced", "-max-usd", "5"}, 3, "part of the estimate is unknown"},
-		// A suite Budget (as sax-check's steps set) bounds the unknown part: under -max-usd it runs
-		// (and fails here without Docker, exiting 2, not 3).
-		{[]string{"-case", "use/unpriced", "-max-usd", "5", "-sandbox", "nope", "budget=4"}, 2, ""},
+		// A model with no price is priced at the case's limit, or unknown without one.
+		{[]string{"-model", "made-up-model", "-max-usd", "1"}, 3, "about $2.00, priced from Limits.USD for a model with no price"},
+		{[]string{"-case", "use/unpriced", "-model", "made-up-model", "-max-usd", "5"}, 3, "part of the estimate is unknown"},
+		// A suite Budget (as sax-check's steps set) no longer makes an unknown part known.
+		{[]string{"-case", "use/unpriced", "-model", "made-up-model", "-max-usd", "5", "-sandbox", "nope", "budget=4"}, 3, "part of the estimate is unknown"},
 		{[]string{"-max-usd", "-1"}, 2, "want a number of US dollars, 0 or more"},
 	} {
 		dir := filepath.Join(t.TempDir(), "run")

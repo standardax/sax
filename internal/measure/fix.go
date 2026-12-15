@@ -31,6 +31,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/verdict"
@@ -51,8 +52,10 @@ type FixConfig struct {
 	// Wording is the wording every run uses ("" rotates by the pair's index).
 	Wording string
 	// History are folders of saved runs: the cost estimate is the median CostUSD of this case's
-	// runs on this harness and model.
+	// runs on this harness and model, else a typical run at the model's price (Prices: the
+	// built-in table with -prices over it; nil for the built-in one).
 	History []string
+	Prices  map[string]price.Price
 	// Budget is the suite's Budget (0 for none); VendorBudget its VendorBudget, which with the
 	// case's CaseVendorUSD (Case.VendorUSD) caps the vendor spend of the fix folder's runs.
 	Budget       float64
@@ -175,7 +178,8 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 		return FixOutput{}, err
 	}
 	out.Manifest = man
-	out.Estimate = estimate(cfg)
+	var expect float64
+	out.Estimate, expect = estimate(cfg)
 	// Read before the folder is claimed: a ledger fix refuses leaves the folder free. An estimate
 	// alone reads no folder.
 	ledger := &vendorLedger{}
@@ -217,7 +221,7 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 		var fr fixRun
 		var res Result
 		var err error
-		j := &job{scopes: []string{"budget"}, perRun: cfg.Case.LimitUSD, vscopes: vendorScopes(cfg.Case)}
+		j := &job{scopes: []string{"budget"}, perRun: cfg.Case.LimitUSD, vscopes: vendorScopes(cfg.Case), expect: expect}
 		j.run = func(capUSD float64, capSet bool) (float64, string) {
 			q := RunReq{Case: cfg.Case.ID, RunDir: dir, Index: i, BudgetLeft: capUSD, BudgetSet: capSet,
 				Harness: cfg.Harness, Model: cfg.Model, Image: cfg.Image, KeyEnv: cfg.KeyEnv, Arm: arm,
@@ -632,7 +636,11 @@ func printFixPlan(w io.Writer, cfg FixConfig, out FixOutput) {
 		fmt.Fprintln(w, "note:", e.HistoryNote)
 	}
 	fmt.Fprintf(w, "estimated cost per run: %s (%s)\n", usd(e.PerRunUSD), e.Source)
-	fmt.Fprintf(w, "maximum: %s (%d runs)\n", usd(e.MaxUSD), e.MaxRuns)
+	fmt.Fprintf(w, "expected: %s if all %d runs are made (fix stops sooner once the e-value reaches %d)", usd(e.MaxUSD), e.MaxRuns, FixStop)
+	if cfg.Budget > 0 {
+		fmt.Fprintf(w, "; the runs stop once they've spent $%.2f", cfg.Budget)
+	}
+	fmt.Fprintln(w)
 }
 
 func fixLine(arm string, i int, r reportRun) string {

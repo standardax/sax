@@ -127,10 +127,14 @@ type FixManifestPage struct {
 // FixEstimate is the cost estimate fix printed before its runs.
 type FixEstimate struct {
 	PerRunUSD   *float64 `json:"per_run_usd"`            // nil: unknown
-	Source      string   `json:"source"`                 // where PerRunUSD comes from (the history's median, the case's Limits.USD, "unknown")
+	Source      string   `json:"source"`                 // where PerRunUSD comes from (the history's median, a typical run at the model's price, the case's Limits.USD, "unknown")
 	MaxRuns     int      `json:"max_runs"`               // the most runs fix makes: the recording run and -n of each arm
-	MaxUSD      *float64 `json:"max_usd,omitempty"`      // MaxRuns at PerRunUSD; nil: unknown
+	MaxUSD      *float64 `json:"max_usd,omitempty"`      // MaxRuns at PerRunUSD, the expected cost when every run is made; nil: unknown
 	HistoryNote string   `json:"history_note,omitempty"` // why the history couldn't inform the estimate
+	// WorstCaseUSD is MaxRuns at the case's Limits.USD: what the runs could spend at most, for a
+	// caller that reserves money; nil without a limit and in fix.json from before it. -max-usd
+	// stops the runs whatever it says.
+	WorstCaseUSD *float64 `json:"worst_case_usd,omitempty"`
 }
 
 // FixRun is one of fix's runs.

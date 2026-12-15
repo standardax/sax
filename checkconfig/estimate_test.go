@@ -34,8 +34,13 @@ func TestTaskEstimateTypical(t *testing.T) {
 	if want := 2 * (sonnet + luna); e.TaskRuns != 4 || math.Abs(e.Tasks-want) > 1e-9 {
 		t.Errorf("typical: %d runs $%.4f, want 4 runs $%.4f", e.TaskRuns, e.Tasks, want)
 	}
-	if want := fmt.Sprintf("4 task runs $%.2f (at most $%.2f at limits.usd)", e.Tasks, 4*limit); !strings.Contains(e.Parts(), want) {
+	// The line gives the expected figure alone; the worst case, every task run at limits.usd, is
+	// TaskCap (-estimate-only -json's task_cap_usd).
+	if want := fmt.Sprintf("4 task runs $%.2f", e.Tasks); e.Parts() != want {
 		t.Errorf("parts %q, want %q", e.Parts(), want)
+	}
+	if e.TaskCap != 4*limit {
+		t.Errorf("task cap $%.4f, want $%.4f", e.TaskCap, 4*limit)
 	}
 	// gpt-6-luna has no search fee: its 2 searches are counted at OpenAI's.
 	if luna-measure.TaskRunTypicalUSD(price.Default()["gpt-6-luna"]) < 2*price.OpenAIWebSearch/1e3-1e-12 {

@@ -15,6 +15,7 @@ import (
 
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/measure"
+	pricing "github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runner"
@@ -165,9 +166,15 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 		mf = append(mf, measure.FixFile{Host: f.Host, Dest: f.Dest})
 	}
 	suiteDir, _ := filepath.Abs(a.O.SuiteDir)
-	cfg := measure.FixConfig{Dir: dir, N: a.N, Harness: a.O.Harness, Model: a.O.Model, Image: a.O.Image, KeyEnv: a.O.HarnessKeyEnv,
+	cc := a.Cost.Check(s.Budget)
+	s = a.Cost.Capped(s) // -max-usd stops the runs, not only the estimate
+	prices, err := pricing.Table(a.O.PricesFile)
+	if err != nil {
+		return measure.FixOutput{}, err
+	}
+	cfg := measure.FixConfig{Prices: prices, Dir: dir, N: a.N, Harness: a.O.Harness, Model: a.O.Model, Image: a.O.Image, KeyEnv: a.O.HarnessKeyEnv,
 		Wording: a.O.Wording, History: a.History, Budget: s.Budget, VendorBudget: s.VendorBudget, Strict: a.Strict, Cassette: cas, SuiteDir: suiteDir,
-		Pages: mp, PageURLs: mpu, Shims: raw, Packages: mpk, Skills: msk, Files: mf, GitBase: a.Base, Cost: a.Cost.Check(s.Budget), Notes: s.FixNotes}
+		Pages: mp, PageURLs: mpu, Shims: raw, Packages: mpk, Skills: msk, Files: mf, GitBase: a.Base, Cost: cc, Notes: s.FixNotes}
 	for _, m := range Measured(s).Cases {
 		if m.ID == c.ID {
 			cfg.Case = m

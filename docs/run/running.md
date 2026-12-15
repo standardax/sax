@@ -25,20 +25,30 @@ of the study's runs on that harness, mode and model under `-history`, else unkno
 
 ## Refused for cost
 
-`run`, `fix` and `pick` refuse to start when their estimate's most is over `-max-usd` (default: the suite's
-`Budget`; with neither, nothing is refused): they print the estimate, then `refused: the estimate, up to $X, is over
--max-usd $Y; nothing was run …` and exit 3, before any folder is claimed or sandbox started. `-max-usd 0` lets nothing
-paid run, `-yes` or not (`refused: -max-usd 0 lets nothing paid run …`). Otherwise `-yes` starts anyway. `-estimate-only` prints the estimate
-and exits 0 without running anything, cap or none, and needs no `-run-dir` (`run`, `fix` and `pick` alike).
-On a terminal (stdin and stderr both) the person is asked `Start anyway? [y/N]` instead; without one nothing waits
-for an answer, so an agent always gets the exit code. `run`'s most is every case and harness priced as above times
-`-n` (`up to $X at each run's Limits.USD` when every case is priced from its cap); `fix`'s is `1 + 2n` runs at its
-per-run estimate; `pick`'s is every cell's `MaxRuns`, priced from the history, and the line also shows a cell without
-history at a typical run of its mode (`at a typical run`), which the cap check counts as unknown (bounded by the
-suite's `Budget` when it has one). A part
-priced as unknown (a case with no `Limits.USD` and no like runs in `-history`) is bounded by the suite's `Budget` when
-it has one (the most is then the Budget, or the known part when that's more); without one it can't be checked, so under a cap it's refused too (`refused: part of the estimate is unknown …`, exit 3): set `Limits.USD`, pass `-history`, or `-yes`
-(`measure.CostCheck`).
+`run`, `fix` and `pick` print an estimate, what their runs are expected to cost, and refuse to start when it's over
+the cap: `-max-usd`, or the suite's `Budget` when that's lower (with neither, nothing is refused): they print
+`refused: the estimate, about $X, is over -max-usd $Y; nothing was run …` and exit 3, before any folder is claimed or
+sandbox started. `-max-usd 0` lets nothing paid run, `-yes` or not (`refused: -max-usd 0 lets nothing paid run …`).
+Otherwise `-yes` starts anyway. `-estimate-only` prints the estimate and exits 0 without running anything, cap or
+none, and needs no `-run-dir` (`run`, `fix` and `pick` alike). On a terminal (stdin and stderr both) the person is
+asked `Start anyway? [y/N]` instead; without one nothing waits for an answer, so an agent always gets the exit code.
+
+Each run is priced at what it's expected to cost: the median of like runs in the history (the case's, on the same
+harness and model, keyless or not as this one, complete, priced and not stopped by a budget's share; `-history`, and
+for `run` the run folder's own earlier runs), else a typical task run at its model's price (`priced from a typical
+run at the model's price`), never above the case's `Limits.USD`; a model with no price counts at `Limits.USD`. `run`'s
+figure is that times `-n` for every case and harness; `fix`'s is `1 + 2n` runs (fix stops sooner once the e-value
+reaches 20); `pick`'s is every cell's `MaxRuns`, from the history, else a typical run of its mode (a memory baseline:
+its one call at its most) with a typical classification. The worst case, every run at its `Limits.USD`, isn't the
+estimate: fix.json's `estimate.worst_case_usd` has it for `fix`. A part that can't be priced (a model with no price and
+no `Limits.USD`, or a classifier with no price) can't be checked, so under a cap it's refused (`refused: part of the
+estimate is unknown …`, exit 3), whatever else bounds the runs: run a model sax prices, set `Limits.USD`, pass
+`-history`, or `-yes` (`measure.CostCheck`).
+
+The cap also stops the runs as they spend: `-max-usd` lowers the suite's `Budget` for the command, so no run starts once
+the runs' spend reaches it, runs at once share what's left, and a run of `run` or `fix` starts only on a share that
+covers what it's expected to cost (as a pick run's does). Each run's spend is checked after each turn, so a run in
+flight can pass its share by its last turn, and its judging after it; with `-parallel`, each run in flight can.
 
 ## A trial run with candidates
 

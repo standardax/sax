@@ -164,11 +164,14 @@ record; the response gets the new status, body and headers, without `Content-Enc
    `-pages` folder, a `-skill` folder, a `-files` folder, or the folder of a `-package` or `-files` file). When the suite's folder isn't in a git
    repository (or, with the suite changed, a candidate's folder isn't), the check can't be made: fix says so before
    it starts (`note: the frozen-cases check was skipped: …`) and keeps it in fix.json's `notes`.
-2. **The estimate**, printed before anything runs: the per-run cost (the median `CostUSD` of priced runs of the case,
-   harness and model under `-history`, else `Limits.USD`, else "unknown") and the maximum (that times `1 + 2n`). The
-   manifest is printed too. When the maximum is
-   over `-max-usd` (default: the suite's `Budget`), or unknown under it, fix stops here, exit 3, with nothing run and no
+2. **The estimate**, printed before anything runs: what a run is expected to cost (the median `CostUSD` of like runs
+   of the case, harness and model under `-history`, else a typical run at the model's price, never above
+   `Limits.USD`; `Limits.USD` for a model with no price; else "unknown") and what all `1 + 2n` runs would then cost
+   (`expected: $X if all 41 runs are made`; fix stops sooner once the e-value reaches 20). fix.json's `estimate` has
+   both, and `worst_case_usd`, every run at `Limits.USD`. The manifest is printed too. When the expected cost is
+   over `-max-usd` (or the suite's `Budget`, the lower), or unknown under it, fix stops here, exit 3, with nothing run and no
    folder claimed (with `-estimate-only`, exit 0), unless `-yes` (or a person answers yes on a terminal): [refused for cost](../run/running.md#refused-for-cost).
+   `-max-usd` also stops the runs once they've spent it.
 3. **The recording pass:** one baseline run (`<run-dir>/record/0`), misses allowed, fills the cassette. A recording run
    that can't be made, or is incomplete (its cassette may lack what it didn't reach), stops fix with an error.
 4. **Pairs:** `baseline/<i>` then `candidate/<i>`, one run at a time under the scheduler's spend gate (the suite's
