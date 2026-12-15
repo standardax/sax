@@ -25,6 +25,7 @@ func TestSpansTimeIsLinear(t *testing.T) {
 		"markers":       {&Set{Builtin: k}, "[redacted] KEYKEYKEY1 "},
 		"named markers": {&Set{Builtin: k}, "[redacted format/x] KEYKEYKEY1 "},
 		"spared values": {&Set{Builtin: k, Keep: []string{spare, spare2}}, "spare-value-0123456789-also KEYKEYKEY1 "},
+		"assignments":   {&Set{Builtin: Builtin()}, "PGPASSWORD=a!PGPASSWORD=xxxx!"},
 		"known spans": {
 			&Set{Builtin: lit{v: "KNOWNKNOWN", kind: "format/k", known: true}, Slots: lit{v: "UNKNOWN123", kind: "slot/x"}},
 			"KNOWNKNOWN UNKNOWN123 ",

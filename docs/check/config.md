@@ -122,7 +122,7 @@ Scoped entries:
 ```
 
 Everything a run keeps is redacted of real values and of secrets of a known shape: sax's built-in formats (prefixed
-keys such as `sk-…` and `sk_live_…`, access key IDs, JWTs, PEM private keys, URIs' passwords) and the ones you
+keys such as `sk-…` and `sk_live_…`, access key IDs, JWTs, PEM private keys, URIs' passwords, `PGPASSWORD=` values) and the ones you
 register here, each as `[redacted format/<name>]`. A secret slot's value is redacted where it stands, as
 `[redacted slot/<name>]`: a header, a JSON or form field or a URL's query parameter whose name says it holds a
 secret (`Authorization`, `X-Api-Key`, `client_secret`, `access_token`, `password`; not `max_tokens`, `page_token` or

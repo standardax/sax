@@ -20,7 +20,8 @@ type Rule struct {
 	Example []string `json:"example"`
 	Counter string   `json:"counter"`
 	Note    string   `json:"note,omitempty"`
-	// Exempt says why the rule may break the validator's alphabet (two do: PEM keys and URI passwords).
+	// Exempt says why the rule may break the validator's alphabet (three do: PEM keys, URI passwords and PGPASSWORD
+	// values).
 	Exempt string `json:"exempt,omitempty"`
 }
 
@@ -55,8 +56,8 @@ func Rules() []Rule {
 
 // Builtin is the detector of the built-in formats: each match is a Known span of kind "format/<id>". A rule the
 // validator holds to the token alphabet matches only where no letter, digit, "_" or "-" comes just before it, so
-// "risk-assessment" never holds a "sk-" key; the URI password rule redacts only the password, and spares a stand-in
-// ("$PASSWORD").
+// "risk-assessment" never holds a "sk-" key; the URI password rule redacts only the password, and the PGPASSWORD rule
+// only the value, each sparing a stand-in ("$PASSWORD").
 func Builtin() Detector {
 	rulesOnce.Do(loadRules)
 	return builtin{}
@@ -76,6 +77,15 @@ func (builtin) Detect(text string, _ Position) []Span {
 					out = append(out, Span{Start: m[2], End: m[3], Kind: kind, Known: true})
 				}
 			}
+		case "env-password":
+			for _, m := range re.FindAllStringSubmatchIndex(text, -1) {
+				if m[0] > 0 && tokenByte(text[m[0]-1]) && !escaped(text, m[0]) {
+					continue // part of a longer name ("HAS_PGPASSWORD=")
+				}
+				if !sparedValue(text, m[2]) {
+					out = append(out, Span{Start: m[2], End: m[3], Kind: kind, Known: true})
+				}
+			}
 		case "pem-private-key":
 			for _, m := range re.FindAllStringIndex(text, -1) {
 				out = append(out, Span{Start: m[0], End: m[1], Kind: kind, Known: true})
@@ -87,6 +97,21 @@ func (builtin) Detect(text string, _ Position) []Span {
 		}
 	}
 	return out
+}
+
+// valueTokenMax bounds how far past a match sparedValue reads: stand-ins are short, and a bounded read keeps the scan
+// linear on text that holds many matches.
+const valueTokenMax = 64
+
+// sparedValue reports whether the assignment value starting at i is a stand-in, read whole to whitespace, a quote, a
+// backslash or a shell separator, so one the rule's alphabet would cut short ("%(pw)s") is judged whole. A value that
+// runs past valueTokenMax is not spared.
+func sparedValue(text string, i int) bool {
+	j := i
+	for j < len(text) && j-i < valueTokenMax && !strings.ContainsRune(" \t\r\n'\"\\;&|", rune(text[j])) {
+		j++
+	}
+	return j-i < valueTokenMax && StandIn(text[i:j])
 }
 
 // bounded finds re's matches in text that no token byte ([A-Za-z0-9_-]) comes just before, resuming one byte after a

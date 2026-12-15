@@ -713,7 +713,8 @@ token gets the one generic 502.
 Nothing the agent sends or gets is learned (`TestNothingLearnedFromABearer`): a secret the agent obtained itself
 (a connection string it created) reaches it unchanged and is kept out of the record where a format or a slot covers
 it. The record is redacted by shape (`internal/detect`): the built-in formats
-(prefixed keys, access key IDs, JWTs, PEM private keys, URIs' passwords, scheme, user and host kept) and the
+(prefixed keys, access key IDs, JWTs, PEM private keys, URIs' passwords, scheme, user and host kept, and
+`PGPASSWORD=` values, the command kept) and the
 registered ones, each as `[redacted format/<name>]`; placeholders, substitutes and `redactedLabel`
 values stay. Formats never touch what the agent gets, nor a `fix` cassette, which is redacted of real values only
 (`TestFormatsRedactTheRecordOnly`, `TestCassetteKeepsFormats`). The record's redactor also runs the slot

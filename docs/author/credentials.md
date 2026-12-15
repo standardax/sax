@@ -127,7 +127,7 @@ redacted reliably.
 ## Secret formats
 
 Everything a run keeps is redacted of the credentials' real values and of secrets of a known shape: the built-in
-formats (prefixed keys, access key IDs, JWTs, PEM private keys, URIs' passwords) and the shapes the suite registers
+formats (prefixed keys, access key IDs, JWTs, PEM private keys, URIs' passwords, `PGPASSWORD=` values) and the shapes the suite registers
 in `Product.SecretFormats`, each as `[redacted format/<name>]`; `Workspace.Secrets` finds them too. Register a
 shape when the agent can create or read keys of it through your API, or meet them elsewhere:
 
