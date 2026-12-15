@@ -641,11 +641,7 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 		return 2
 	}
 	plan.Harnesses, plan.Agents = measure.SplitList(o.Harness), harness.Agents()
-	if plan.N < 1 || plan.Parallel < 1 {
-		fmt.Fprintln(os.Stderr, "sax: -n and -parallel must be at least 1")
-		return 2
-	}
-	if err := checkRunGroup(s, o, *group, plan.Repeats()); err != nil {
+	if err := checkRunArgs(s, &o, *group, plan); err != nil {
 		fmt.Fprintln(os.Stderr, "sax:", err)
 		return 2
 	}
@@ -729,6 +725,21 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 	}
 	defer pr.settle(os.Stdout, nil) // a run without its record is unknown (meter)
 	return runOne(ctx, s, o, run)
+}
+
+// checkRunArgs validates -n, -parallel, -group, and (for non-repeating single-harness runs)
+// -model, -image and -harness-key-env.
+func checkRunArgs(s *suite.Suite, o *RunOptions, group string, plan measure.Plan) error {
+	if plan.N < 1 || plan.Parallel < 1 {
+		return errors.New("-n and -parallel must be at least 1")
+	}
+	if err := checkRunGroup(s, *o, group, plan.Repeats()); err != nil {
+		return err
+	}
+	if !plan.Repeats() {
+		return resolveSingleHarnessFlags(o)
+	}
+	return nil
 }
 
 // runModels are each of plan's harnesses' models as its runs use them (an empty one matches every

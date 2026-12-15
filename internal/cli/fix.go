@@ -118,6 +118,9 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 	if a.O.SuiteDir == "" {
 		a.O.SuiteDir = "."
 	}
+	if err := resolveSingleHarnessFlags(&a.O); err != nil {
+		return measure.FixOutput{}, err
+	}
 	a.O = a.O.WithHarnessDefaults()
 	dir := ""
 	if a.O.RunDir != "" {
@@ -213,6 +216,43 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 	out, err := measure.Fix(ctx, w, cfg, runs)
 	pr.settle(w, err)
 	return out, err
+}
+
+// resolveSingleHarnessFlags parses -model, -image and -harness-key-env for a single-harness
+// command (fix, or a non-repeating run) with measure.PerHarness: a matching "harness=value"
+// unwraps to its bare value so history matching and downstream harnesses see the model name, and
+// a value naming another harness or several harnesses fails with exit 2.
+func resolveSingleHarnessFlags(o *RunOptions) error {
+	h := o.Harness
+	if h == "" {
+		h = harness.Default
+	}
+	if hs := measure.SplitList(h); len(hs) > 1 {
+		return &measure.Refused{Err: fmt.Errorf("one harness at a time (-harness), not %q", o.Harness)}
+	}
+	hs := []string{h}
+	models, err := measure.PerHarness("model", o.Model, hs)
+	if err != nil {
+		return &measure.Refused{Err: err}
+	}
+	images, err := measure.PerHarness("image", o.Image, hs)
+	if err != nil {
+		return &measure.Refused{Err: err}
+	}
+	keyEnvs, err := measure.PerHarness("harness-key-env", o.HarnessKeyEnv, hs)
+	if err != nil {
+		return &measure.Refused{Err: err}
+	}
+	if v, ok := models[h]; ok {
+		o.Model = v
+	}
+	if v, ok := images[h]; ok {
+		o.Image = v
+	}
+	if v, ok := keyEnvs[h]; ok {
+		o.HarnessKeyEnv = v
+	}
+	return nil
 }
 
 // fixPlan starts fix's plan (startPlan): nil without -plan.
