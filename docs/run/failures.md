@@ -28,8 +28,9 @@ automatically:
   infrastructure failures and the run limits end a run incomplete.
 - **Two exceptions count anyway.** A run its spend limit stopped after its requirements held is decided
   (`cut_after_pass`), and under `fix` the case's own time, turn and spend limits count as failures.
-- **Setup failures mostly complete.** A refused key, an empty account or a collision between runs ends in a complete,
-  failed run, counted like any other. So does a run that failed because a guard or a cap refused a request the task
+- **Setup failures mostly complete.** A setup step or `World.Reset` that fails ends the run incomplete, before the
+  agent starts. But a refused key, an empty account or a collision between runs the agent meets during its session
+  ends in a complete, failed run, counted like any other. So does a run that failed because a guard or a cap refused a request the task
   needed. Until a run's account is checked before it starts, a reader has to tell these apart.
 
 ## How to tell them apart
