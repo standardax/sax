@@ -45,6 +45,7 @@ type reportRun struct {
 	// CustomPrices are the models the run priced at a price from -prices (record.json's
 	// custom_prices).
 	CustomPrices []string
+	Keyless      bool // a keyless run (record.Keyless): the vendor answered unauthenticated
 	Assertions   []verdict.Assertion
 	Metrics      []verdict.Metric
 	Tokens       llm.Tokens
@@ -70,6 +71,7 @@ func newReportRun(dir string, labels map[string]string, v *verdict.Run, r *rec.R
 		for _, p := range r.CustomPrices {
 			out.CustomPrices = append(out.CustomPrices, p.Model)
 		}
+		out.Keyless = r.Keyless != nil
 		for _, t := range r.Turns {
 			if u := t.Usage; u != nil {
 				out.Tokens.Add(llm.Tokens{Input: int(u.Input), Cached: int(u.Cached), CacheWrite: int(u.CacheWrite), Output: int(u.Output),

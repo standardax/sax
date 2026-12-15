@@ -1,6 +1,7 @@
 package measure
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1378,12 +1379,19 @@ func b2i(b bool) int {
 	return 0
 }
 
-// typicalRun is a cell's typical run, for the estimate's line: its agent's (expectedAgentUSD, with
-// no runs yet) and a typical classification at judge's price; 0, unknown, without a price for
-// either.
+// typicalRun is a cell's typical run, for the estimate: its agent's (expectedAgentUSD, with no
+// runs yet; a memory baseline's one call at its most) and a typical classification at judge's
+// price; 0, unknown, without a price for either.
 func typicalRun(o PickConfig, prices map[string]price.Price, judge price.Price, judgePriced bool) func(*pickCellRun) float64 {
 	return func(c *pickCellRun) float64 {
 		agent := expectedAgentUSD(c, c.def.Model, prices, nil)
+		if c.mode == modeMemory {
+			// A memory baseline is one call: its most, at its model's price.
+			model := cmp.Or(c.def.Model, harnessapi.PriceModel(c.harness, ""))
+			if p, ok := ModelPrice(prices, model); ok && model != "" {
+				agent = memoryMaxCost(p, c.harness, model, pickText(c))
+			}
+		}
 		if agent == 0 || !judgePriced {
 			return 0
 		}

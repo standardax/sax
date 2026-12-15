@@ -175,8 +175,12 @@ func (g *spendGate) admit(j *job, free, inflight int) (v gateVerdict, capUSD flo
 			if inflight > 0 {
 				return gateWait, 0, false, "", ""
 			}
-			return gateSkip, 0, false, sc, fmt.Sprintf("the %s has $%.2f left, less than a run is expected to cost with its classifier's most ($%.2f; $%.2f spent of $%.2f)",
-				scopeName(sc), left, j.expect, g.spent[sc], c)
+			what := "a run is expected to cost"
+			if j.reserve > 0 {
+				what += " with its classifier's most"
+			}
+			return gateSkip, 0, false, sc, fmt.Sprintf("the %s has $%.2f left, less than %s ($%.2f; $%.2f spent of $%.2f)",
+				scopeName(sc), left, what, j.expect, g.spent[sc], c)
 		}
 		if share := left / float64(slots); capUSD <= 0 || share < capUSD {
 			capUSD = share

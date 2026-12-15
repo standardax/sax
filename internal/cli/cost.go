@@ -12,10 +12,12 @@ import (
 
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/runner"
+	"github.com/standardax/sax/internal/suite"
 )
 
-// The spending confirmation run, fix and pick share: each prints its estimate, and refuses to
-// start (exit 3) when the estimate's most is over -max-usd (default: the suite's Budget), or when
+// The spending confirmation run, fix and pick share: each prints its estimate (what its runs are
+// expected to cost), and refuses to start (exit 3) when it's over -max-usd (default: the suite's
+// Budget), which also caps the runs' spend as they run (Capped), or when
 // part of it is unknown and a cap is in force, unless -yes; on a terminal it asks instead, and
 // without one it never waits for an answer. -max-usd 0 lets nothing paid run, -yes or not. -estimate-only
 // prints the estimate and exits 0 without running.
@@ -55,7 +57,7 @@ type CostFlags struct {
 
 // Flags registers -max-usd, -yes and -estimate-only.
 func (c *CostFlags) Flags(fs *flag.FlagSet) {
-	fs.Func("max-usd", "refuse to start when the estimate's most is over this many US dollars, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no refusal without one. It never counts calls made with a harness's key outside its CLI: set a spend limit with the provider", func(v string) error {
+	fs.Func("max-usd", "the most the runs may spend, in US dollars: they stop once they've spent it (each run after the turn that passes its share), and the command refuses to start when the estimate (what the runs are expected to cost) is over it, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no cap without one. It never counts calls made with a harness's key outside its CLI: set a spend limit with the provider", func(v string) error {
 		f, err := strconv.ParseFloat(v, 64)
 		if err != nil || f < 0 || math.IsNaN(f) || math.IsInf(f, 0) {
 			return fmt.Errorf("-max-usd %q: want a number of US dollars, 0 or more", v)
@@ -63,20 +65,38 @@ func (c *CostFlags) Flags(fs *flag.FlagSet) {
 		c.MaxUSD, c.MaxSet = f, true
 		return nil
 	})
-	fs.BoolVar(&c.Yes, "yes", false, "start even when the estimate is over -max-usd or partly unknown (never under -max-usd 0)")
+	fs.BoolVar(&c.Yes, "yes", false, "start even when the estimate is over -max-usd or partly unknown (never under -max-usd 0); the runs still stop at -max-usd")
 	fs.BoolVar(&c.EstimateOnly, "estimate-only", false, "print the estimate and exit without running anything")
 }
 
-// Check is the refusal for a suite whose Budget is budget.
+// Check is the refusal for a suite whose Budget is budget: against the lower of -max-usd and the
+// Budget (-max-usd 0 stays 0: nothing paid runs).
 func (c CostFlags) Check(budget float64) measure.CostCheck {
-	cc := measure.CostCheck{MaxUSD: c.MaxUSD, Capped: c.MaxSet, Bound: budget, Yes: c.Yes, EstimateOnly: c.EstimateOnly, Confirm: c.Confirm}
-	if !c.MaxSet && budget > 0 {
+	cc := measure.CostCheck{MaxUSD: c.MaxUSD, Capped: c.MaxSet, Yes: c.Yes, EstimateOnly: c.EstimateOnly, Confirm: c.Confirm}
+	if budget > 0 && (!c.MaxSet || c.MaxUSD > budget) {
+		// The suite's Budget is the cap when it's lower than -max-usd (Capped keeps it), so the
+		// estimate is checked against what will stop the runs.
 		cc.MaxUSD, cc.Capped = budget, true
 	}
 	if cc.Confirm == nil && interactive() {
 		cc.Confirm = askTerminal
 	}
 	return cc
+}
+
+// Capped is s with -max-usd as its Budget when -max-usd is set above 0 and lower than the
+// suite's own Budget (or the suite has none): the cap then stops the runs as they spend, as the
+// suite's Budget does (no run starts once the spend reaches it; each run stops after the turn that
+// passes its share), not only the estimate. s itself is never changed: a lowered Budget is on a
+// copy. Take the cost check (Check) from the suite's own Budget first: what -max-usd lowers isn't
+// a bound that makes an unknown estimate known.
+func (c CostFlags) Capped(s *suite.Suite) *suite.Suite {
+	if !c.MaxSet || !(c.MaxUSD > 0) || s.Budget > 0 && s.Budget <= c.MaxUSD {
+		return s
+	}
+	cp := *s
+	cp.Budget = c.MaxUSD
+	return &cp
 }
 
 // interactive says whether stdin and stderr are terminals: a person can answer.

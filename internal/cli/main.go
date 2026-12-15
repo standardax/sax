@@ -29,6 +29,7 @@ import (
 	"github.com/standardax/sax/internal/manifest"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/optin"
+	pricing "github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/runner"
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/saxlock"
@@ -319,23 +320,50 @@ func validateMain(ctx context.Context, s *suite.Suite, args []string) int {
 // runEstimate prints the cost estimate of cfg's runs and checks it against the cost flags (cc):
 // stop is true when the command ends here, with code (0 for -estimate-only).
 func runEstimate(ms measure.Suite, cfg measure.RunEstimateConfig, cc measure.CostCheck) (code int, stop bool) {
-	usd, unknown := measure.PrintRunEstimate(os.Stdout, ms, cfg)
-	if err := cc.Allow(os.Stdout, usd, unknown); err != nil {
+	_, code, stop = runEstimated(ms, cfg, cc)
+	return code, stop
+}
+
+// runEstimated is runEstimate, with the estimate it printed (its expected cost a run, for the
+// runs' admission under the cap).
+func runEstimated(ms measure.Suite, cfg measure.RunEstimateConfig, cc measure.CostCheck) (e measure.RunEstimated, code int, stop bool) {
+	e = measure.RunEstimate(os.Stdout, ms, cfg)
+	if err := cc.Allow(os.Stdout, e.USD, e.Unknown); err != nil {
 		if code := ExitCode(err); code != 0 {
 			fmt.Fprintln(os.Stderr, "sax:", err)
-			return code, true
+			return e, code, true
 		}
-		return 0, true // -estimate-only
+		return e, 0, true // -estimate-only
 	}
-	return 0, false
+	return e, 0, false
 }
 
 // oneRunEach is the estimate of one run of each case on o's harness, with the model it uses (an
 // empty one would match every model's history).
-func (o RunOptions) oneRunEach(cases []int, history []string) measure.RunEstimateConfig {
+func (o RunOptions) oneRunEach(cases []int, history []string, prices map[string]pricing.Price) measure.RunEstimateConfig {
 	d := o.WithHarnessDefaults()
 	return measure.RunEstimateConfig{Cases: cases, Harnesses: []string{d.Harness},
-		Models: map[string]string{d.Harness: d.Model}, RunsEach: 1, History: history}
+		Models: map[string]string{d.Harness: d.Model}, RunsEach: 1, History: history, Prices: prices, Keyless: o.Keyless}
+}
+
+// estimateInputs are run's estimate's price table (the built-in one with -prices over it) and
+// history (withRunDirHistory).
+func estimateInputs(o RunOptions, history []string) (map[string]pricing.Price, []string, error) {
+	prices, err := pricing.Table(o.PricesFile)
+	return prices, withRunDirHistory(history, o), err
+}
+
+// withRunDirHistory adds run's own folder to the estimate's history (-history): the runs an
+// earlier run left there say what the next ones cost. Not a store's name (-store: -run-dir is then
+// no local folder), nor a folder that isn't there yet or is already given.
+func withRunDirHistory(history []string, o RunOptions) []string {
+	if o.Store != "" || o.RunDir == "" || slices.Contains(history, o.RunDir) {
+		return history
+	}
+	if fi, err := os.Stat(o.RunDir); err != nil || !fi.IsDir() {
+		return history
+	}
+	return append(slices.Clone(history), o.RunDir)
 }
 
 // reportMain aggregates saved runs, compares two run folders (-compare) or prints failing assertions' evidence (-failures).
@@ -417,6 +445,7 @@ func pickMain(ctx context.Context, s *suite.Suite, args []string) int {
 	}
 	o.History = history
 	o.Cost = cost.Check(s.Budget)
+	s = cost.Capped(s) // -max-usd stops the runs, not only the estimate
 	if *modes != "" {
 		o.Modes = strings.Split(*modes, ",")
 		for i := range o.Modes {
@@ -580,11 +609,14 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 		return 2
 	}
 	cc := cost.Check(s.Budget)
-	if !cost.EstimateOnly { // an estimate runs nothing, so there's nothing to sweep for
-		if err := SweepStale(os.Stderr, o.RunDir); err != nil {
-			fmt.Fprintln(os.Stderr, "sax:", err)
-			return 2
-		}
+	s = cost.Capped(s) // -max-usd stops the runs, not only the estimate
+	prices, history, err := estimateInputs(o, history)
+	if err == nil && !cost.EstimateOnly { // an estimate runs nothing, so there's nothing to sweep for
+		err = SweepStale(os.Stderr, o.RunDir)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "sax:", err)
+		return 2
 	}
 	plan.Harnesses, plan.Agents = measure.SplitList(o.Harness), harness.Agents()
 	if plan.N < 1 || plan.Parallel < 1 {
@@ -617,12 +649,9 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 			fmt.Fprintln(os.Stderr, "sax:", err)
 			return 2
 		}
-		models := map[string]string{} // each harness's model as its runs use it (an empty one matches every model's history)
-		for _, h := range plan.Harnesses {
-			models[h] = RunOptions{Harness: h, SuiteDir: o.SuiteDir, Model: plan.Models[h]}.WithHarnessDefaults().Model
-		}
-		if code, stop := runEstimate(ms, measure.RunEstimateConfig{Cases: chosen.Run, Harnesses: plan.Harnesses,
-			Models: models, RunsEach: plan.N, History: history}, cc); stop {
+		est, code, stop := runEstimated(ms, measure.RunEstimateConfig{Cases: chosen.Run, Harnesses: plan.Harnesses,
+			Models: runModels(plan, o.SuiteDir), RunsEach: plan.N, History: history, Prices: prices, Keyless: o.Keyless}, cc)
+		if plan.Expect = est.PerRun; stop {
 			return code
 		}
 		err = measure.RunRepeatsChosen(ctx, os.Stdout, ms, chosen, o.RunDir, plan, *group, CaseRuns(s, o, RunSuiteCase))
@@ -644,7 +673,7 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 			return 2
 		}
 		if len(ch.Run) > 0 {
-			if code, stop := runEstimate(ms, o.oneRunEach(ch.Run, history), cc); stop {
+			if code, stop := runEstimate(ms, o.oneRunEach(ch.Run, history, prices), cc); stop {
 				return code
 			}
 		}
@@ -657,7 +686,7 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 	}
 	if ms := MeasuredIn(s, o.SuiteDir); o.RunDir != "" || cost.EstimateOnly {
 		if idx, err := ms.CasesFor(o.Case, measure.Selection{}); err == nil {
-			if code, stop := runEstimate(ms, o.oneRunEach(idx, history), cc); stop {
+			if code, stop := runEstimate(ms, o.oneRunEach(idx, history, prices), cc); stop {
 				return code
 			}
 		}
@@ -667,6 +696,16 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 		return 2
 	}
 	return runOne(ctx, s, o)
+}
+
+// runModels are each of plan's harnesses' models as its runs use them (an empty one matches every
+// model's history).
+func runModels(plan measure.Plan, suiteDir string) map[string]string {
+	models := map[string]string{}
+	for _, h := range plan.Harnesses {
+		models[h] = RunOptions{Harness: h, SuiteDir: suiteDir, Model: plan.Models[h]}.WithHarnessDefaults().Model
+	}
+	return models
 }
 
 // runsCode is the exit code of a selection's or repeats' runs: ExitCode's for a refusal before

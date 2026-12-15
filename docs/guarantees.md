@@ -11,8 +11,9 @@ Read these before you spend or share a run folder; each is described in its sect
 agent in the cases [Credential isolation](#credential-isolation-what-the-agent-never-sees) lists: by design, a
 `Signing` credential and a `PassTokens` credential's tokens. Of the agent's model spend, run caps (`Limits.USD`,
 a suite's `Budget`, which `sax-check` and `sax-check suite` set from their `-max-usd`) count only what the harness
-reports, checked after each turn, so a run can pass its share by its last turn. In `run`, `fix` and `pick`, `-max-usd`
-only refuses the start against the estimate; it caps nothing once runs start. The harness's model key works for any process in the sandbox: calls made with it outside the
+reports, checked after each turn, so a run can pass its share by its last turn (each run in flight, with
+`-parallel`). In `run`, `fix` and `pick`, `-max-usd` is that cap too (the lower of it and the suite's `Budget`), not only
+the estimate's: the estimate is what the runs are expected to cost, not a bound. The harness's model key works for any process in the sandbox: calls made with it outside the
 harness's CLI are recorded as the harness's, without their bodies, no guard reaches them, and no cap counts them.
 **Set a spend limit for each model key with its provider** (a dedicated key or project)
 ([Recording: what a run keeps](#recording-what-a-run-keeps), "Not covered"). A vendor spend cap refuses a
@@ -729,10 +730,15 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   list, `internal/netguard`) is refused before any run, and one that
   resolves there is never reached (`TestPagesURLRefusesLocalPreviews`, `TestPageURLOverlay`,
   `TestPageURLOverlayDialFilter`).
-- `run`, `fix` and `pick` start nothing, and claim no folder, when their estimate is over `-max-usd`, or partly
-  unknown under it, without `-yes`; under `-max-usd 0` anything paid, `-yes` or not: they exit 3, and never wait for an answer without a
-  terminal. `-estimate-only` starts nothing and exits 0 (`TestRunRefusedForCost`, `TestFixRefusedForCost`,
-  `TestFixUnknownEstimateAndEstimateOnly`, `TestPickRefusedForCost`, `TestCostCheck`).
+- `run`, `fix` and `pick` start nothing, and claim no folder, when their estimate (what the runs are expected to cost:
+  like runs' median, else a typical run at the model's price, never above `Limits.USD`) is over `-max-usd`, or partly
+  unknown under it (whatever else bounds the runs), without `-yes`; under `-max-usd 0` anything paid, `-yes` or not:
+  they exit 3, and never wait for an answer without a terminal. `-estimate-only` starts nothing and exits 0
+  (`TestRunRefusedForCost`, `TestFixRefusedForCost`, `TestFixUnknownEstimateAndEstimateOnly`, `TestPickRefusedForCost`,
+  `TestCostCheck`, `TestPrintRunEstimate`, `TestFixExpectedEstimate`, `TestPickTypicalMemory`). `-max-usd` caps the runs'
+  spend as they run, as the suite's `Budget` does, the lower of the two (`TestMaxUSDCapsTheRuns`), and a run of
+  `run` or `fix` starts only on a share of what's left that covers what it's expected to cost
+  (`TestRepeatExpectedAdmission`).
 - `run`, `fix` and `pick` start nothing when a spend limit in the suite is negative or not a finite number (it would
   be no cap): they exit 2 right after reading their flags, unless the parsed `-estimate-only` is true; a flag's
   value that spells `help` or `estimate-only` doesn't exempt them (`TestInvalidLimitsRefused`).
@@ -1838,8 +1844,8 @@ envelope ([sax-check](check/README.md)):
   today's classifier; `TestTaskEstimateTypical`, `TestPickEstimateByRepo`, `TestHistoryByModel`,
   `TestPickHistoryFollowupAndClassifier`, `TestPrintPickEstimateByModel`, `TestSameModel`; split by harness, with
   the provider that bills each, and for the classifier, the lines adding up to it: `TestEstimateLines`,
-  `TestEstimateOnlyJSONLines`), not the cap: once it fits, each step is passed `-yes`, so its
-  own estimate (task runs at their cap) doesn't refuse it (`TestStepsPassedYes`). Each step, the pick study
+  `TestEstimateOnlyJSONLines`, whose `task_cap_usd` is the task runs' worst case, each at `limits.usd`), not the cap: once
+  it fits, each step is passed `-yes`, so its own estimate, priced otherwise, doesn't refuse it (`TestStepsPassedYes`). Each step, the pick study
   included, runs with what's left of `-max-usd` as its suite's Budget, the cap the runs' spend is checked against
   (`TestStepBudget`), counting only this invocation's runs (`TestReusedRunDirSpendNotCounted`); `-max-usd 0` runs
   nothing paid (`TestMaxUSDZeroRunsNothing`), and a step whose spend can't be read, or is unknown because a model had

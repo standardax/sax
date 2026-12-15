@@ -982,10 +982,11 @@ FixEstimate is the cost estimate fix printed before its runs.
 | Field | Type | Description |
 | --- | --- | --- |
 | `per_run_usd` | number or null | nil: unknown |
-| `source` | string | where PerRunUSD comes from (the history's median, the case's Limits.USD, "unknown") |
+| `source` | string | where PerRunUSD comes from (the history's median, a typical run at the model's price, the case's Limits.USD, "unknown") |
 | `max_runs` | number | the most runs fix makes: the recording run and -n of each arm |
-| `max_usd`, omitempty | number or null | MaxRuns at PerRunUSD; nil: unknown |
+| `max_usd`, omitempty | number or null | MaxRuns at PerRunUSD, the expected cost when every run is made; nil: unknown |
 | `history_note`, omitempty | string | why the history couldn't inform the estimate |
+| `worst_case_usd`, omitempty | number or null | WorstCaseUSD is MaxRuns at the case's Limits.USD: what the runs could spend at most, for a caller that reserves money; nil without a limit and in fix.json from before it. -max-usd stops the runs whatever it says. |
 
 ### `results.FixRun`
 
