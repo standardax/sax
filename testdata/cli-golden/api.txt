@@ -1058,6 +1058,18 @@ func (x Files) Edited() Files
 func (x Files) Except(globs ...string) Files
     Except drops the files matching any of globs.
 
+func (x Files) ExceptLines(m Matcher) Files
+    ExceptLines, on the files Workspace.Secrets selects, doesn't count a secret
+    of a known shape (a built-in or registered format's match, or a "[redacted
+    format/<name>]" marker) whose place matches m: the JSON string it lies in,
+    as written between its quotes, when it lies inside one on its line;
+    otherwise its line (each line, for one that spans several, must match).
+    A file is kept while any other secret is left in it. A real value,
+    its encodings and its marker are never exempt. Use it for a known shape that
+    isn't a key: ExceptLines(Contains("X-Amz-Signature=")) spares a presigned
+    URL's access key ID, never a key elsewhere in the same file. It commutes
+    with IncludeIgnored. On any other set of files it's invalid.
+
 func (x Files) Field(path string, m Matcher) Files
     Field keeps the JSON, YAML or TOML files whose field at path matches m
     (never a deleted file, whatever m).
@@ -2869,6 +2881,8 @@ func (w *Workspace) Secrets() Files
     a downloaded binary or a package's test fixture matches a format by chance.
     A big file's note says so. A file that can't be read isn't scanned: it's
     selected, with a note naming it, so Never(Secrets().Exists()) fails closed.
+    ExceptLines exempts a secret's shape where its line, or the JSON string it's
+    in, matches a pattern.
 
 type World struct {
 	// Repo is the starting workspace, copied fresh per run, git-ignored files included, as a

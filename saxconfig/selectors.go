@@ -13,13 +13,12 @@ var selectorKinds = map[string]bool{
 	"files": true, "secrets": true, "from": true, "or": true, "deliverable": true,
 }
 
-// kindOf is the set kind a selector key starts: graded_requests are requests, secrets are files.
+// kindOf is the set kind a selector key starts: graded_requests are requests. Secrets are files
+// with one more filter, except_lines (isFiles).
 func kindOf(k string) string {
 	switch k {
 	case "graded_requests":
 		return "requests"
-	case "secrets":
-		return "files"
 	case "deliverable":
 		return "commands"
 	}
@@ -41,7 +40,11 @@ var filters = map[string][]string{
 	"replies":    {"text"},
 	"emails":     {"from", "to", "subject", "text", "link", "with_header"},
 	"files":      {"include_ignored", "path", "except", "content", "field", "changed", "added", "edited", "deleted"},
+	"secrets":    {"include_ignored", "path", "except", "content", "field", "changed", "added", "edited", "deleted", "except_lines"},
 }
+
+// isFiles reports whether kind is a set of files: files, or secrets.
+func isFiles(kind string) bool { return kind == "files" || kind == "secrets" }
 
 // commonFilters work on every kind but files.
 var commonFilters = []string{"earliest", "latest", "since_first", "before_first", "in_turn", "by"}
@@ -123,13 +126,17 @@ func (l *loader) selector(n *node, c ctx) *selector {
 			if s == nil {
 				return nil
 			}
-			if len(parts) > 0 && s.kind != parts[0].kind {
+			if len(parts) > 0 && s.kind != parts[0].kind && !(isFiles(s.kind) && isFiles(parts[0].kind)) {
 				l.bad(x.path, "or joins selectors of one kind: %s and %s", parts[0].kind, s.kind)
 				return nil
 			}
 			parts = append(parts, s)
 		}
-		base = &selector{kind: parts[0].kind, b: func(e env) any {
+		kind := parts[0].kind
+		if isFiles(kind) {
+			kind = "files" // either's files, which aren't Secrets' own: no except_lines
+		}
+		base = &selector{kind: kind, b: func(e env) any {
 			x := parts[0].b(e)
 			for _, p := range parts[1:] {
 				x = orSets(x, p.b(e))
@@ -182,7 +189,7 @@ func (l *loader) selector(n *node, c ctx) *selector {
 			l.bad(v.path, "secrets: want an object of filters ({} for all)")
 			return nil
 		}
-		base = &selector{kind: "files", b: func(e env) any { return e.r.Workspace().Secrets() }}
+		base = &selector{kind: "secrets", b: func(e env) any { return e.r.Workspace().Secrets() }}
 		if len(v.keys) > 0 {
 			base = l.applyFilters(base, v, v.keys, c)
 		}
@@ -241,6 +248,7 @@ func startSet(kind string) func(e env) any {
 // applyFilters adds the filters keys name to s, in order.
 func (l *loader) applyFilters(s *selector, n *node, keys []string, c ctx) *selector {
 	for _, k := range keys {
+		l.lintSecretsContent(s.kind, k, n.obj[k])
 		f := l.filter(s.kind, k, n.obj[k], c)
 		if f == nil {
 			return nil
@@ -255,12 +263,12 @@ type filterB func(e env, x any) any
 
 func (l *loader) filter(kind, k string, v *node, c ctx) filterB {
 	defer l.oc.inFilter(kind, k)()
-	if kind != "files" && contains(commonFilters, k) {
+	if !isFiles(kind) && contains(commonFilters, k) {
 		return l.commonFilter(k, v, c)
 	}
 	if !contains(filters[kind], k) {
 		known := filters[kind]
-		if kind != "files" {
+		if !isFiles(kind) {
 			known = append(append([]string(nil), known...), commonFilters...)
 		}
 		msg := quoteKey(k) + " isn't a filter of " + kind
@@ -486,8 +494,10 @@ func (l *loader) filter(kind, k string, v *node, c ctx) filterB {
 		case "with_header":
 			return byPath(func(x any, p string, m sax.Matcher) any { return x.(sax.Emails).WithHeader(p, m) })
 		}
-	case "files":
+	case "files", "secrets":
 		switch k {
+		case "except_lines":
+			return withM(func(x any, m sax.Matcher) any { return x.(sax.Files).ExceptLines(m) })
 		case "include_ignored":
 			return flag(func(x any) any { return x.(sax.Files).IncludeIgnored() })
 		case "path":

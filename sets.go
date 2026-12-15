@@ -104,6 +104,8 @@ type setSpec struct {
 	// noStart, for files, says their directory has no starting snapshot (the home directory), so
 	// Changed and Deleted can't work on them (noStartWhy).
 	noStart bool
+	// secrets says the files are Workspace.Secrets' (and filters of them), where ExceptLines works.
+	secrets bool
 }
 
 func (sp *setSpec) add(n node) *setSpec {
