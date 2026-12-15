@@ -25,6 +25,7 @@ import (
 
 	"github.com/standardax/sax/internal/netguard"
 	"github.com/standardax/sax/internal/proxyenv"
+	"github.com/standardax/sax/internal/rec"
 )
 
 // SandboxProxy is the run proxy of the sandbox the probe runs in: its URL and its CA, the only
@@ -192,7 +193,7 @@ func proxysOwnAnswer(method string, status int, contentType string, body []byte,
 	switch {
 	case status == http.StatusBadGateway && code == "upstream_error" && (msg == "bad gateway" || strings.HasPrefix(msg, "could not connect to ") ||
 		strings.HasPrefix(msg, "timed out connecting to ") || strings.HasPrefix(msg, "bad gateway: could not reach ")):
-	case status == http.StatusForbidden && code == "forbidden" && msg == "forbidden by network policy":
+	case status == http.StatusForbidden && code == "forbidden" && (msg == rec.ForbiddenMessage || msg == rec.ForbiddenMessageBefore):
 	case status == http.StatusServiceUnavailable && (code == "service_unavailable" && msg == "the service is busy: try again shortly" ||
 		code == "canceled" && msg == "the request was canceled"):
 	case status == http.StatusPaymentRequired && code == "spending_limit_reached":

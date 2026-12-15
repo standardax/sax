@@ -180,7 +180,7 @@ func TestHostSession(t *testing.T) {
 	if err != nil || code != 0 {
 		t.Fatalf("exit %d: %v (log %s)", code, err, e.log.String())
 	}
-	for _, want := range []string{`"tool call forbidden by policy"`, `"NOTES_KEY":"ph_notes_key_1234"`,
+	for _, want := range []string{`"tool call blocked by a guard of this test run: the call is not allowed. This is not the server's answer."`, `"NOTES_KEY":"ph_notes_key_1234"`,
 		`"HTTPS_PROXY":"http://mcp-notes:pw-0123@proxy:3128"`, `"SSL_CERT_FILE":"/etc/ssl/proxy/ca-bundle.pem"`, `"HOME":"/home/agent"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the client didn't get %s:\n%s", want, out)

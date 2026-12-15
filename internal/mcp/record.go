@@ -297,9 +297,9 @@ func (t *Tracker) take(s Scope, id string) *pendingCall {
 }
 
 // Blocked records the tools/call requests of a payload a guard refused, each blocked by the guard
-// that refused it or, in a batch refused whole, by the first one. Each call's result is
-// BlockedMessage; the client was told that too, and a refused batch's other calls also got the
-// note "(the batch holding this request was refused whole)" (Refusal).
+// that refused it or, in a batch refused whole, by the first one. Each call's result is what the
+// client was told (Refusal): BlockedMessage for a call a guard refused, BatchRefusedMessage for the
+// other calls of its batch.
 func (t *Tracker) Blocked(msgs []Message, blocked map[int]string) {
 	at := t.now()
 	var first string
@@ -313,11 +313,12 @@ func (t *Tracker) Blocked(msgs []Message, blocked map[int]string) {
 		if !ok {
 			continue
 		}
-		g := blocked[i]
-		if g == "" {
-			g = first
+		g, own := blocked[i]
+		msg := BlockedMessage
+		if !own {
+			g, msg = first, BatchRefusedMessage
 		}
-		res, _ := json.Marshal(map[string]string{"text": BlockedMessage}) // what the client was told
+		res, _ := json.Marshal(map[string]string{"text": msg}) // what the client was told
 		t.emit(at, rec.ToolCall{Tool: tool, Args: args, Result: res, IsError: true, Blocked: g})
 	}
 }

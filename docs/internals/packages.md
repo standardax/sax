@@ -452,7 +452,7 @@ needs its row in the table, by hand.
 
 - `internal/price`: 300 lines; imports nothing from the module.
 
-- `internal/probe`: 5.3k lines; imports checkcatalog, mcptool, netguard, pattern, proxyenv, query, sse, verdict.
+- `internal/probe`: 5.3k lines; imports checkcatalog, mcptool, netguard, pattern, proxyenv, query, rec, sse, verdict.
 
 - `internal/proxy`: ~13k lines; imports detect, hostnet, mcp, mcpauth, netguard, pattern, proxyenv, query, rec, redact, standin.
 
