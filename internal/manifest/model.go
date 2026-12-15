@@ -49,6 +49,10 @@ type Case struct {
 	Pages     []string          `json:"pages,omitempty"`
 	Sources   []string          `json:"sources,omitempty"`
 	Exclusive []string          `json:"exclusive,omitempty"`
+	// OneOff and KeyOptional are the case's (sax.Case): what proves its task, and whether it needs
+	// its key.
+	OneOff      bool `json:"one_off,omitempty"`
+	KeyOptional bool `json:"key_optional,omitempty"`
 
 	World    World     `json:"world"`
 	Limits   string    `json:"limits"`

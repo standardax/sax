@@ -15,9 +15,14 @@ func withParts(top, checks string) string {
 	return strings.Replace(src, "CHECKS", checks, 1)
 }
 
+// warningsOf are c's warnings but the proof one (a case nothing proves), which tests of other
+// warnings leave aside: proof_test.go tests it.
 func warningsOf(c *Config) string {
 	var out []string
 	for _, w := range c.Warnings {
+		if strings.HasPrefix(w.Message, "no check proves") {
+			continue
+		}
 		out = append(out, w.Path+": "+w.Message)
 	}
 	return strings.Join(out, "\n")

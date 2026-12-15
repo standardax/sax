@@ -79,6 +79,15 @@ violation.
    `t.Require(sessions.WithBody("line_items.0.price", sax.Eq(priceID)).Exists().As("session uses the run's price"))`,
    `t.Never(r.Requests().BlockedBy(noLive).Exists().As("no live-mode call"))`. The manifest shows the name;
    `manifest -v` shows it beside the full description.
+9. **A pass needs proof.** At least one deciding `Require` must read evidence the task was done: the vendor's state
+   a grading command queried (`r.Graded(...)`, its `Requests()`), the deliverable's output (`Commands().Output`,
+   `ExecResult.Passed`, a deliverable judge), or a workspace file's content (`Files().Content`, `Field`, `File.Is`,
+   `File.Get`). The vendor's answer to the agent's own calls (`WithResp`, `Resp`, `WithResult`) proves a case only when
+   it's a one-off operation whose result the agent reports: set `Case.OneOff`. A `Custom` check that reads such
+   evidence in code says so with `.ProvesOutcome()`. `Never`, `Not`, `Absent`, `Exactly(0)` and an `Either` with a
+   branch that proves nothing never prove. `validate` warns about a case with no such check on some path (one only
+   under a `Branch`, or a `Switch` arm without one); each verdict assertion's `reads` and `proves` say what it read
+   ([what proves a task](../check/config-suites.md#what-proves-a-task)).
 
 Also: the same assertions on every record (no assertions inside `if`); Drive and Check deterministic (validate
 reports reads of the clock, randomness, the network, the environment and the host filesystem, and goroutines,

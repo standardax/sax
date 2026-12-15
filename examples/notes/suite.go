@@ -33,6 +33,7 @@ var noDeletes = sax.Block("deleting notes", "DELETE", note)
 // CreateNote asks for a note, through the API, with a title and a checklist.
 var CreateNote = sax.Case{
 	ID:      "use/create-note",
+	OneOff:  true, // one operation whose result the agent reports: the API's answer proves it
 	Summary: "Creates a note titled Launch checklist with three items through the Acme Notes API",
 	Labels:  map[string]string{"surface": "api", "tier": "smoke"},
 	Tags:    []string{"smoke"},

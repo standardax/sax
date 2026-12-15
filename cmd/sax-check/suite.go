@@ -77,11 +77,16 @@ func (c *Config) guards() []sax.Guard {
 		for _, u := range g.URLs {
 			ps = append(ps, pattern(u))
 		}
+		var sg sax.Guard
 		if g.MCPMethods != nil {
-			gs = append(gs, sax.BlockMCPMethods(g.Name, g.MCPMethods, ps...))
-			continue
+			sg = sax.BlockMCPMethods(g.Name, g.MCPMethods, ps...)
+		} else {
+			sg = sax.Block(g.Name, g.Method, ps...)
 		}
-		gs = append(gs, sax.Block(g.Name, g.Method, ps...))
+		if g.Intent == "constraint" {
+			sg = sg.Constraint()
+		}
+		gs = append(gs, sg)
 	}
 	return gs
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/query"
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/runfiles"
 )
 
 // ---- patterns ----
@@ -416,7 +417,7 @@ func (x Requests) WithBody(path string, m Matcher) Requests {
 
 // WithResp keeps the requests whose response body at path matches m.
 func (x Requests) WithResp(path string, m Matcher) Requests {
-	return Requests{x.with(reqFilt(words(slotQual, "with response"+pathText(path)+" "+describeM(m), m),
+	return Requests{x.with(reqFilt(words(slotQual, "with response"+pathText(path)+" "+describeM(m), m).own(runfiles.ReadsResponse, m),
 		pathEval(path, m, func(_ *Record, e *Request, md *evMeta) (any, bool) { return rx(md).parsedResp(e) }),
 		func(s *synth, d *reqDraft) bool {
 			return s.exInto(m, func(v any) { d.resp, d.hasResp = setPath(d.resp, path, v), true })
@@ -448,7 +449,7 @@ func (x Requests) WithHeader(name string, m Matcher) Requests {
 
 // WithRespHeader keeps the requests with a name response header matching m.
 func (x Requests) WithRespHeader(name string, m Matcher) Requests {
-	return Requests{x.with(reqFilt(words(slotQual, "with response header "+name+" "+describeM(m), m),
+	return Requests{x.with(reqFilt(words(slotQual, "with response header "+name+" "+describeM(m), m).own(runfiles.ReadsResponse, m),
 		manyEval(m, func(e *Request, _ *evMeta) []any { return headerVals(e.RespHeader, name) }),
 		func(s *synth, d *reqDraft) bool { return s.headerInto(m, name, d.rheader) }))}
 }
@@ -564,7 +565,7 @@ func (x Requests) Using(c Credential) Requests {
 // Blocked keeps the requests a guard stopped. sax's own refusals (an ambiguous request, the
 // vendor spend cap…) are Refused, not Blocked: Blocked().Or(Refused()) keeps either.
 func (x Requests) Blocked() Requests {
-	return Requests{x.with(reqFilt(words(slotQual, "blocked by a guard"),
+	return Requests{x.with(reqFilt(words(slotQual, "blocked by a guard").naming("*"),
 		predEval(func(e *Request, _ *evMeta) bool { return e.Blocked != "" }),
 		func(_ *synth, d *reqDraft) bool { d.blocked = "ax-guard"; return true }))}
 }
@@ -611,7 +612,7 @@ func refusedDraft(kinds []string, def string) string {
 
 // BlockedBy keeps the requests the guard g stopped.
 func (x Requests) BlockedBy(g Guard) Requests {
-	return Requests{x.with(reqFilt(words(slotQual, "blocked by the guard "+strconv.Quote(g.name)).orInvalid(noneGiven(len(g.name), "BlockedBy(Guard{})", "name")),
+	return Requests{x.with(reqFilt(words(slotQual, "blocked by the guard "+strconv.Quote(g.name)).orInvalid(noneGiven(len(g.name), "BlockedBy(Guard{})", "name")).naming(g.name),
 		predEval(func(e *Request, _ *evMeta) bool { return e.Blocked != "" && e.Blocked == g.name }),
 		func(_ *synth, d *reqDraft) bool { d.blocked = g.name; return true }))}
 }
@@ -769,7 +770,7 @@ func (x ToolCalls) WithArg(path string, m Matcher) ToolCalls {
 
 // WithResult keeps the calls whose result at path matches m: structured content, or {"text": ...}.
 func (x ToolCalls) WithResult(path string, m Matcher) ToolCalls {
-	return ToolCalls{x.with(toolFilt(words(slotQual, "with result"+pathText(path)+" "+describeM(m), m),
+	return ToolCalls{x.with(toolFilt(words(slotQual, "with result"+pathText(path)+" "+describeM(m), m).own(runfiles.ReadsResponse, m),
 		pathEval(path, m, func(_ *Record, e *ToolCall, _ *evMeta) (any, bool) { return parseBody(e.Result, "application/json") }),
 		func(s *synth, d *toolDraft) bool {
 			return s.exInto(m, func(v any) { d.result = setPath(d.result, path, v) })
@@ -787,7 +788,7 @@ func (x ToolCalls) Refused(kinds ...string) ToolCalls {
 
 // BlockedBy keeps the calls the guard g stopped.
 func (x ToolCalls) BlockedBy(g Guard) ToolCalls {
-	return ToolCalls{x.with(toolFilt(words(slotQual, "blocked by the guard "+strconv.Quote(g.name)),
+	return ToolCalls{x.with(toolFilt(words(slotQual, "blocked by the guard "+strconv.Quote(g.name)).naming(g.name),
 		predEval(func(e *ToolCall, _ *evMeta) bool { return e.Blocked != "" && e.Blocked == g.name }),
 		func(_ *synth, d *toolDraft) bool { d.blocked = g.name; return true }))}
 }
@@ -1006,7 +1007,7 @@ func argsMatch(ms []Matcher, args []string) bool {
 // Output keeps the top-level commands whose output matches m; see Command.Output.
 func (x Commands) Output(m Matcher) Commands {
 	get := matchEval(m, func(e *Command, _ *evMeta) (any, bool) { return e.Output, true })
-	return Commands{x.with(cmdFilt(words(slotQual, "with output "+describeM(m), m),
+	return Commands{x.with(cmdFilt(words(slotQual, "with output "+describeM(m), m).own(runfiles.ReadsProgramOutput, m),
 		func(r *Record) func(e *Command, md *evMeta) bool {
 			keep := get(r)
 			// Only top-level commands have output: a child process isn't kept, even by a matcher
@@ -1263,7 +1264,7 @@ func (x Files) Except(globs ...string) Files {
 
 // Content keeps the files that exist and whose content matches m (never a deleted file, whatever m).
 func (x Files) Content(m Matcher) Files {
-	return x.present(fileFilt(words(slotQual, "with content "+describeM(m), m),
+	return x.present(fileFilt(words(slotQual, "with content "+describeM(m), m).own(runfiles.ReadsWorkspace, m),
 		matchEval(m, func(e *File, _ *evMeta) (any, bool) { return e.Text(), e.Exists() }),
 		func(s *synth, d *fileDraft) bool {
 			d.hasContent = s.exTextInto(m, &d.content)
@@ -1274,7 +1275,7 @@ func (x Files) Content(m Matcher) Files {
 // Field keeps the JSON, YAML or TOML files whose field at path matches m (never a deleted file,
 // whatever m).
 func (x Files) Field(path string, m Matcher) Files {
-	return x.present(fileFilt(words(slotQual, fieldText(path, m), m),
+	return x.present(fileFilt(words(slotQual, fieldText(path, m), m).own(runfiles.ReadsWorkspace, m),
 		pathEval(path, m, func(_ *Record, e *File, _ *evMeta) (any, bool) { return e.parsed() }),
 		func(s *synth, d *fileDraft) bool {
 			return s.exInto(m, func(v any) { d.fields = setPath(d.fields, path, v) })

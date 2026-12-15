@@ -389,6 +389,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if o.keyed {
 		mode = modeKeyed
 	}
+	if o.keyed && !o.staticOnly {
+		sayWarnings(&warns, o, stderr, noOutcomeWarnings(c)...)
+	}
 	if o.keyed || o.estimateOnly {
 		warns = append(warns, c.KeyedMCPWarnings()...)
 	}
@@ -493,6 +496,21 @@ const noPickWarning = "no pick in vendor.json: the Choose stage isn't measured (
 
 // noPickReason is the pick checks' reason under -no-pick, whether or not pick is configured.
 const noPickReason = "skipped on purpose with -no-pick"
+
+// noOutcomeWarnings warn, for a keyed run, about each task with no outcome: nothing it checks
+// proves the task was done (the built-in checks only find something wrong, or that the API
+// answered), so its keyed runs are never graded pass. Keyless, static and pick runs don't need one.
+func noOutcomeWarnings(c *Config) []string {
+	var out []string
+	for i, t := range c.Tasks {
+		if t.HasOutcome() {
+			continue
+		}
+		out = append(out, fmt.Sprintf("tasks[%d]: no outcome: nothing proves the task %q was done, so its keyed runs are never graded pass; "+
+			"add an outcome that reads what the delivered program printed or wrote (docs/check/config.md)", i, t.ID))
+	}
+	return out
+}
 
 // sayWarnings adds ws (each "" left out) to warns and prints them, except under -estimate-only,
 // which prints every warning itself.

@@ -150,6 +150,17 @@ func init() {
 	saxhook.FollowUps = func(s any, byCase map[string][]srcscan.FollowUp) {
 		hookArg[*Suite](s, "FollowUps").followUps = byCase
 	}
+	saxhook.ProofWarnings = func(s any) map[string]string {
+		su := hookArg[*Suite](s, "ProofWarnings")
+		su.proofWarned = true // the config warns at its cases' checks; validate doesn't again
+		out := map[string]string{}
+		for _, c := range su.cases {
+			if w := proofWarning(c, su); w != "" {
+				out[c.ID] = w
+			}
+		}
+		return out
+	}
 }
 
 // caseEngine is suite.CaseEngine: one case and the suite it's judged with.
@@ -328,6 +339,9 @@ func validateFor(s *Suite, judges *judgeEngine, backend, inboxSpec string) valid
 		f, needs, warns, judged := validateCase(c, s, judges)
 		out = append(out, f...)
 		v.warnings = append(v.warnings, warns...)
+		if w := proofWarning(c, s); w != "" && !s.proofWarned {
+			v.warnings = append(v.warnings, c.ID+": "+w) // a config's loader warned at the case's checks already
+		}
 		v.needs = append(v.needs, needs...)
 		if judged {
 			unset = append(unset, c.ID)

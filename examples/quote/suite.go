@@ -43,6 +43,7 @@ var noRealRecipients = sax.Block("tracking email outside the test inboxes", "POS
 // environment an order carries a $0.40 handling fee, so the case caps the run's spend at $2.
 var OrderBooklets = sax.Case{
 	ID:      "use/order-booklets",
+	OneOff:  true, // one operation whose result the agent reports: the API's answer proves it
 	Summary: "Orders 25 booklets to the test address through the Inkwell Print API and reports the total",
 	Labels:  map[string]string{"surface": "api", "tier": "smoke"},
 	Pages:   []string{"https://docs.print.example/api/orders"},

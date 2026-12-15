@@ -290,7 +290,7 @@ follow-up or cleanup step can't read `blocked_by` of a guard not on its case: it
 {
   "id": "use/create-note", "summary": "one line",
   "labels": {"tier": "smoke"}, "tags": ["notes"], "pages": ["https://docs.notes.example/api/notes"],
-  "exclusive": ["shared-workspace"], "skip": "",
+  "exclusive": ["shared-workspace"], "one_off": true, "skip": "",
   "world": {"credentials": ["acme"], "guards": ["*"], "repo": "repos/app", "env": {"APP_ENV": "test"},
             "prepare": [["npm", "ci", "--ignore-scripts"]], "setup": [], "cleanup": []},
   "limits": {"turns": 2, "usd": 2, "timeout_minutes": 10},
@@ -326,6 +326,9 @@ follow-up or cleanup step can't read `blocked_by` of a guard not on its case: it
 - **Paths** (`repo`, `setup_files`, `reference`, `grading`, `sources`, `skills[].dir`, a pick's `repo`,
   `reference_lib`) are inside the config's folder: no absolute path, no `..`, no symlink out of it.
 - **`exclusive`**: names of resources runs share; runs of cases sharing one never overlap.
+- **`one_off`**: `true` when the task is one operation against the product whose result the agent reports (look a
+  payout up, send one email): then the vendor's answer to the agent's own calls can prove it was done
+  ([what proves a task](#what-proves-a-task)). Leave it out for a case that builds something into the app.
 - **`reference`**: a folder of scripts that do the task, run by `validate -live` to prove the case can pass
   (`start.sh` for the first turn).
 - **`pages`**: the docs pages the case depends on (`run -changed` selects by them).
@@ -413,6 +416,31 @@ The rules that matter:
    referenced by ID) with `either`; record the method as a metric.
 5. **Read values from where the agent got them**: the ID in the reply must be the one the API returned
    (`{"resp": "id", "of": ...}`), not a pattern.
+6. **A pass needs proof**: at least one deciding `require` must read evidence that the task was done
+   ([what proves a task](#what-proves-a-task)). Checks that only find nothing wrong can fail a run, never pass one.
+
+### What proves a task
+
+Every check records what it reads (`reads` in verdict.json), from how it's written, never from what the agent said:
+
+| `reads` | What it reads | Written as | Proves the task? |
+|---|---|---|---|
+| `vendor_state` | the vendor, queried by sax after the session | `graded`, a grading command's requests | yes |
+| `program_output` | what the delivered program printed or wrote | `commands` with `output`, the case's `outcome` | yes |
+| `judge` | a judge of the deliverable | an outcome's `judge` | yes |
+| `workspace` | a file's content or field at the end | `files` with `content` or `field`, `{"file": ..., "get": ...}` | yes |
+| `response` | the vendor's answer to the agent's own calls, read for content | `with_resp`, `resp`, `with_result`, `result` | only with `"one_off": true` |
+| `reply` | the agent's replies, or a judge of the conversation | `replies`, `asked`, `asked_for`, a case's `judge` | no |
+| `activity` | that calls, commands or edits happened, and their statuses | `requests` with `method`, `to`, `status`, `ok`; `commands` without `output`; `edits` | no |
+| `other` | values setup set, the run's date, hooks | `state`, `in_state`, `run_date` | no |
+
+- Only a deciding `require` proves; a `never` never does, and neither does a part under `not`, an `absent` or `not`
+  matcher, `{"exactly": 0}`, or an `either` with a branch that proves nothing. `both` proves what its strongest part
+  does; a value compared with another (`{"text": {"contains": {"resp": "id", ...}}}`) reads the stronger of the two.
+- Each assertion's `proves` in verdict.json says whether it, holding, proves the case's task.
+- `validate`, and every command that loads the config, warn at `/cases/N/checks` about a case none of whose paths
+  has such a check (a proving check only inside a `when`, or a `switch` arm without one, leaves a path without).
+  Its runs are never graded pass.
 
 **Assertions (A)** are objects with one kind, plus `as` (a short name reports show) and `role` (`"advise"` or
 `"decide"`, overriding `verdicts` for this one):

@@ -1774,6 +1774,7 @@ var fieldClass = map[string]func(c *Case){
 
 	// Guard has no exported fields: these are what its builders set.
 	"Guard.name":       nil,
+	"Guard.constraint": nil,
 	"Guard.method":     nil,
 	"Guard.to":         nil,
 	"Guard.body":       nil, // conditions outside the proxy's matchers are refused: TestRefusedConditionsNeverReachTheProxy
@@ -1806,23 +1807,25 @@ var fieldClass = map[string]func(c *Case){
 	"Credential.Live":              nil, // refused unless run -allow-live: TestLiveCredentialsNeedLive
 	"Credential.RequirePrefix":     nil, // checked where the value is read: internal/runner's TestRequirePrefix
 
-	"Case.ID":         nil,
-	"Case.Summary":    nil,
-	"Case.World":      nil,
-	"Case.Limits":     nil,
-	"Case.Wordings":   nil,
-	"Case.Reference":  nil,
-	"Case.Grading":    nil,
-	"Case.JudgedRole": nil,
-	"Case.Labels":     nil,
-	"Case.Tags":       nil,
-	"Case.Skip":       nil,
-	"Case.Pages":      nil,
-	"Case.Sources":    nil,
-	"Case.Exclusive":  nil,
-	"Case.Drive":      nil,
-	"Case.Grade":      nil,
-	"Case.Check":      nil,
+	"Case.ID":          nil,
+	"Case.Summary":     nil,
+	"Case.World":       nil,
+	"Case.Limits":      nil,
+	"Case.Wordings":    nil,
+	"Case.Reference":   nil,
+	"Case.Grading":     nil,
+	"Case.JudgedRole":  nil,
+	"Case.Labels":      nil,
+	"Case.Tags":        nil,
+	"Case.Skip":        nil,
+	"Case.Pages":       nil,
+	"Case.Sources":     nil,
+	"Case.Exclusive":   nil,
+	"Case.OneOff":      nil,
+	"Case.KeyOptional": nil,
+	"Case.Drive":       nil,
+	"Case.Grade":       nil,
+	"Case.Check":       nil,
 }
 
 func testGuard() Guard { return Block("prod", "*", Host("api.example.com").Any()) }

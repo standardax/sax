@@ -52,13 +52,24 @@ func (o *origin) invalid() string {
 
 // newVal makes a present Val.
 func newVal(v any, desc string, o *origin) Val {
-	if isAbsent(v) {
-		return Val{desc: desc, org: o}
+	out := absentVal(desc, o)
+	if !isAbsent(v) {
+		out.v, out.ok = norm(v), true
 	}
-	return Val{v: norm(v), ok: true, desc: desc, org: o}
+	return out
 }
 
-func absentVal(desc string, o *origin) Val { return Val{desc: desc, org: o} }
+func absentVal(desc string, o *origin) Val {
+	out := Val{desc: desc, org: o}
+	out.reads, out.proves = o.classes()
+	return out
+}
+
+// from is v read from what vs read (an aggregate of them).
+func (v Val) from(vs Vals) Val {
+	v.reads, v.proves = vs.reads, vs.proves
+	return v
+}
 
 // norm converts Go values to the JSON-like forms: float64, string, bool, nil, []any, map[string]any.
 // A value nested more than maxNormDepth deep reads as absent below that depth: the parsers cap
@@ -382,7 +393,7 @@ func (v Vals) All() []Val { return append([]Val(nil), v.vs...) }
 // Distinct keeps the first of each value, comparing them as JSON.
 func (v Vals) Distinct() Vals {
 	seen := map[string]bool{}
-	out := Vals{desc: "the distinct values of " + v.Describe(), org: v.org}
+	out := Vals{desc: "the distinct values of " + v.Describe(), org: v.org, reads: v.reads, proves: v.proves}
 	for _, x := range v.vs {
 		k := canon(x.v)
 		if !seen[k] {
@@ -403,7 +414,7 @@ func (v Vals) Describe() string {
 
 // Count is the number of values, as a Val.
 func (v Vals) Count() Val {
-	return newVal(float64(len(v.vs)), "the number of "+v.Describe(), nil)
+	return newVal(float64(len(v.vs)), "the number of "+v.Describe(), nil).from(v)
 }
 
 func (v Vals) numbers() []float64 {
@@ -420,20 +431,20 @@ func (v Vals) numbers() []float64 {
 func (v Vals) Min() Val {
 	ns := v.numbers()
 	if len(ns) == 0 {
-		return absentVal("the smallest of "+v.Describe(), nil)
+		return absentVal("the smallest of "+v.Describe(), nil).from(v)
 	}
 	sort.Float64s(ns)
-	return newVal(ns[0], "the smallest of "+v.Describe(), nil)
+	return newVal(ns[0], "the smallest of "+v.Describe(), nil).from(v)
 }
 
 // Max is the largest of the numeric values, absent when there is none.
 func (v Vals) Max() Val {
 	ns := v.numbers()
 	if len(ns) == 0 {
-		return absentVal("the largest of "+v.Describe(), nil)
+		return absentVal("the largest of "+v.Describe(), nil).from(v)
 	}
 	sort.Float64s(ns)
-	return newVal(ns[len(ns)-1], "the largest of "+v.Describe(), nil)
+	return newVal(ns[len(ns)-1], "the largest of "+v.Describe(), nil).from(v)
 }
 
 // Sum is the sum of the numeric values (0 when there is none).
@@ -442,14 +453,28 @@ func (v Vals) Sum() Val {
 	for _, f := range v.numbers() {
 		s += f
 	}
-	return newVal(s, "the sum of "+v.Describe(), nil)
+	return newVal(s, "the sum of "+v.Describe(), nil).from(v)
+}
+
+// valsClass is Has's and Each's class: the values' and the matcher's; a matcher that can match
+// an absent value proves only what its operands do.
+func valsClass(v Vals, m Matcher) (reads, proves string) {
+	mc := classOfM(m)
+	proves = stronger(v.proves, mc.proves)
+	if mc.neg {
+		proves = mc.proves
+	}
+	return stronger(v.reads, mc.reads), proves
 }
 
 // Has holds when m matches at least one of the values.
 func (v Vals) Has(m Matcher) Assertion {
 	desc := "one of " + v.Describe() + " is " + describeM(m)
+	reads, proves := valsClass(v, m)
 	return Assertion{
 		desc:    desc,
+		reads:   reads,
+		proves:  proves,
 		custom:  isCustomM(m),
 		invalid: cmp.Or(invalidOf(m), v.org.invalid()),
 		eval: func(r *Record) outcome {
@@ -477,8 +502,11 @@ func (v Vals) Has(m Matcher) Assertion {
 // Each holds when there is a value and m matches every one.
 func (v Vals) Each(m Matcher) Assertion {
 	desc := "every one of " + v.Describe() + " is " + describeM(m) + ", and there is one"
+	reads, proves := valsClass(v, m)
 	return Assertion{
 		desc:    desc,
+		reads:   reads,
+		proves:  proves,
 		custom:  isCustomM(m),
 		invalid: cmp.Or(invalidOf(m), v.org.invalid()),
 		eval: func(r *Record) outcome {
@@ -513,8 +541,15 @@ func (v Vals) Covers(want ...any) Assertion {
 		ds[i] = operandOf(w).describe()
 	}
 	desc := v.Describe() + " include " + joinOr(ds, "and")
+	reads, proves := v.reads, v.proves
+	for _, w := range want {
+		r, p := classOfOp(operandOf(w))
+		reads, proves = stronger(reads, r), stronger(proves, p)
+	}
 	return Assertion{
-		desc: desc,
+		desc:   desc,
+		reads:  reads,
+		proves: proves,
 		eval: func(r *Record) outcome {
 			for _, w := range want {
 				wv, ok := operandOf(w).bind(r).value()

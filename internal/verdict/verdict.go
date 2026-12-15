@@ -143,10 +143,19 @@ type Assertion struct {
 	// NotJudged: no judge was available (saxtest without a stub, offline validation).
 	NotJudged bool `json:"not_judged,omitempty"`
 
-	// Reads is what a task outcome's assertion reads, set by sax-check (saxhook.Reads):
-	// "program_output" (commands' output, files), "response" (the vendor's answers in the session),
-	// "reply" (the agent's replies) or "other"; "" for every other assertion.
+	// Reads is what the assertion reads: "vendor_state" (sax's own query of the vendor after the
+	// session), "program_output" (the delivered program's output, or a file it wrote),
+	// "judge" (a judge of the deliverable), "workspace" (a file's content or field), "declared"
+	// (code its author declared proves the outcome), "response" (the vendor's answers to the
+	// agent's calls), "reply" (the agent's replies, or a judge of the conversation), "activity"
+	// (that calls, commands or edits happened, or their statuses) or "other". "" in verdicts
+	// written before every assertion carried it (only a task outcome's did).
 	Reads string `json:"reads,omitempty"`
+	// Proves is whether the assertion, a requirement of the case's own Check, would prove the
+	// case's task was done by holding: it reads the vendor's state, the deliverable, a workspace
+	// file's content or declared code, or, in a one-off case (Case.OneOff), the vendor's answer to
+	// the agent's calls, and nothing under it can hold without that evidence (never, Not, Absent).
+	Proves bool `json:"proves,omitempty"`
 
 	Reason   string    `json:"reason,omitempty"`   // a judged assertion's reason
 	Evidence []string  `json:"evidence,omitempty"` // quotes or event references the judge cited

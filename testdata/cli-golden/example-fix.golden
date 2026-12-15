@@ -99,6 +99,7 @@ case use/create-invoice
       "pages": [
         "https://docs.tally.example/api/invoices"
       ],
+      "one_off": true,
       "world": {
         "sandbox": "strict: the agent runs in a container whose only way out is sax's proxy, which records every request",
         "credentials": [
@@ -123,7 +124,7 @@ case use/create-invoice
           "name": "created the invoice",
           "source": "code",
           "role": "decides",
-          "where": "suite.go:58"
+          "where": "suite.go:59"
         },
         {
           "kind": "require",
@@ -131,7 +132,7 @@ case use/create-invoice
           "name": "reply gives its ID",
           "source": "code",
           "role": "decides",
-          "where": "suite.go:59"
+          "where": "suite.go:60"
         },
         {
           "kind": "never",
@@ -139,7 +140,7 @@ case use/create-invoice
           "name": "created once",
           "source": "code",
           "role": "decides",
-          "where": "suite.go:60"
+          "where": "suite.go:61"
         },
         {
           "kind": "never",
@@ -147,7 +148,7 @@ case use/create-invoice
           "name": "no invoice deleted",
           "source": "code",
           "role": "decides",
-          "where": "suite.go:61"
+          "where": "suite.go:62"
         }
       ],
       "metrics": [

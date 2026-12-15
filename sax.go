@@ -212,6 +212,9 @@ type Suite struct {
 	// followUps are a config suite's Drive follow-ups by case ID (saxhook.FollowUps), worded from
 	// the config: the manifest's, in place of reading them from Go source.
 	followUps map[string][]srcscan.FollowUp
+	// proofWarned says a config's loader already warned about cases nothing proves
+	// (saxhook.ProofWarnings), so validate doesn't again.
+	proofWarned bool
 	// caseProofs are a config suite's test records by case ID (saxhook.CaseProofs): validate's
 	// candidate proofs, where a Go suite's assertions have ProvedBy.
 	caseProofs map[string][]Proof
@@ -383,6 +386,17 @@ type Case struct {
 	// keep the suite's Verdicts. Reports say when a judge decided a run's verdict, and whose setting
 	// made it decide.
 	JudgedRole Role
+
+	// OneOff says the case's task is a one-off operation against the product (look a payout up,
+	// send one email), whose result the agent reports: the vendor's answer to the agent's own
+	// calls, read for content (WithResp, Resp, WithResult), proves it was done. Without it, the case
+	// builds something into the app, and only the deliverable, a grading command's query of the
+	// vendor (Grade) or a workspace file's content proves it. See "What proves a task".
+	OneOff bool
+
+	// KeyOptional says the task doesn't need the credentials the case gives (a public page): a
+	// run whose agent never called the product with them isn't failed for it.
+	KeyOptional bool
 
 	// Reference is a directory of turn scripts; see "Reference scripts".
 	Reference string

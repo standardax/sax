@@ -13,6 +13,8 @@ golden/pass	Replies to both turns
 === golden: validate -suite-dir $TMP/suite
 --- exit 1
 --- stdout
+warning: golden/pass: no check proves the task was done: add a deciding requirement that reads the vendor's state (Grade, a config's "graded"), the deliverable (its output, or a judge of it), or a workspace file's content. Checks that only find nothing wrong (Never, "no real key left", "every call ended as expected") can't pass a case on their own; a one-off operation whose result the agent reports can say so (OneOff, "one_off": true), and then the vendor's answer to the agent's calls proves it (its strongest deciding check reads reply)
+warning: golden/fail: no check proves the task was done: add a deciding requirement that reads the vendor's state (Grade, a config's "graded"), the deliverable (its output, or a judge of it), or a workspace file's content. Checks that only find nothing wrong (Never, "no real key left", "every call ended as expected") can't pass a case on their own; a one-off operation whose result the agent reports can say so (OneOff, "one_off": true), and then the vendor's answer to the agent's calls proves it (its strongest deciding check reads activity)
 warning: golden/skipped: Limits sets no cap on spend (USD), time (Timeout), turns (Turns); zero means no cap
 determinism: no Go source in $TMP/suite, so the analyzer didn't run (give -suite-dir the suite's package directory)
 --- stderr
@@ -493,6 +495,7 @@ PASSED  (0 requests, 0 commands, 0 edits)
       ],
       "outcome": "pass",
       "pass": true,
+      "reads": "reply",
       "role": "decides",
       "role_by": "default",
       "source": "code"
@@ -507,6 +510,7 @@ PASSED  (0 requests, 0 commands, 0 edits)
       "line": "MASKED",
       "outcome": "pass",
       "pass": true,
+      "reads": "activity",
       "role": "decides",
       "role_by": "default",
       "source": "code"
@@ -600,6 +604,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
       "line": "MASKED",
       "outcome": "fail",
       "pass": false,
+      "reads": "activity",
       "role": "decides",
       "role_by": "default",
       "source": "code"
@@ -713,6 +718,7 @@ Total: 2 cases | 2 runs | 1/2 passed | $0.00
       ],
       "outcome": "pass",
       "pass": true,
+      "reads": "reply",
       "role": "decides",
       "role_by": "default",
       "source": "code"
@@ -727,6 +733,7 @@ Total: 2 cases | 2 runs | 1/2 passed | $0.00
       "line": "MASKED",
       "outcome": "pass",
       "pass": true,
+      "reads": "activity",
       "role": "decides",
       "role_by": "default",
       "source": "code"
@@ -754,6 +761,7 @@ Total: 2 cases | 2 runs | 1/2 passed | $0.00
       "line": "MASKED",
       "outcome": "fail",
       "pass": false,
+      "reads": "activity",
       "role": "decides",
       "role_by": "default",
       "source": "code"
@@ -851,6 +859,7 @@ Total: 2 cases | 8 runs | 4/8 passed | $0.00
       ],
       "outcome": "pass",
       "pass": true,
+      "reads": "reply",
       "role": "decides",
       "role_by": "default",
       "source": "code"
@@ -865,6 +874,7 @@ Total: 2 cases | 8 runs | 4/8 passed | $0.00
       "line": "MASKED",
       "outcome": "pass",
       "pass": true,
+      "reads": "activity",
       "role": "decides",
       "role_by": "default",
       "source": "code"
@@ -1231,6 +1241,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
       "line": "MASKED",
       "outcome": "fail",
       "pass": false,
+      "reads": "activity",
       "role": "decides",
       "role_by": "default",
       "source": "code"
@@ -1271,6 +1282,7 @@ PASSED  (0 requests, 0 commands, 0 edits)
       ],
       "outcome": "pass",
       "pass": true,
+      "reads": "reply",
       "role": "decides",
       "role_by": "default",
       "source": "code"
@@ -1285,6 +1297,7 @@ PASSED  (0 requests, 0 commands, 0 edits)
       "line": "MASKED",
       "outcome": "pass",
       "pass": true,
+      "reads": "activity",
       "role": "decides",
       "role_by": "default",
       "source": "code"
@@ -1535,6 +1548,8 @@ Changed
 === golden: validate -suite-dir $TMP/suite
 --- exit 1
 --- stdout
+warning: golden/pass: no check proves the task was done: add a deciding requirement that reads the vendor's state (Grade, a config's "graded"), the deliverable (its output, or a judge of it), or a workspace file's content. Checks that only find nothing wrong (Never, "no real key left", "every call ended as expected") can't pass a case on their own; a one-off operation whose result the agent reports can say so (OneOff, "one_off": true), and then the vendor's answer to the agent's calls proves it (its strongest deciding check reads reply)
+warning: golden/fail: no check proves the task was done: add a deciding requirement that reads the vendor's state (Grade, a config's "graded"), the deliverable (its output, or a judge of it), or a workspace file's content. Checks that only find nothing wrong (Never, "no real key left", "every call ended as expected") can't pass a case on their own; a one-off operation whose result the agent reports can say so (OneOff, "one_off": true), and then the vendor's answer to the agent's calls proves it (its strongest deciding check reads activity)
 warning: golden/skipped: Limits sets no cap on spend (USD), time (Timeout), turns (Turns); zero means no cap
 determinism: no Go source in $TMP/suite, so the analyzer didn't run (give -suite-dir the suite's package directory)
 --- stderr

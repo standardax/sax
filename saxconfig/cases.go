@@ -67,6 +67,12 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 		}
 	}
 	c.Exclusive = l.strs(n.get("exclusive"))
+	if v := n.get("one_off"); v != nil {
+		c.OneOff, _ = l.boolean(v)
+	}
+	if v := n.get("key_optional"); v != nil {
+		c.KeyOptional, _ = l.boolean(v)
+	}
 	l.caseExclusive = len(c.Exclusive) > 0
 	if v := n.get("verdicts"); v != nil && v.kind == 'o' && v.get("code") != nil {
 		l.bad(v.at("code"), `a case's verdicts take only "judged": code checks' role is the suite's (its "verdicts")`)
