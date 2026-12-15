@@ -127,15 +127,15 @@ func (m Message) ToolCall() (tool string, args json.RawMessage, ok bool) {
 // servers).
 const BlockedCode = -32000
 
-// BlockedMessage is what the client is told about a call a tool guard refused: a guard of the
-// test run blocked it, and it isn't the server's answer, so the agent doesn't read it as the
-// server's failure. It names no guard, the same whichever guard did, so the agent can't tell what's
-// measured. The record names the guard (ToolCall.Blocked).
-const BlockedMessage = "tool call blocked by a guard of this test run: the call is not allowed. This is not the server's answer."
+// BlockedMessage is what the client is told about a call a tool guard refused: policy blocked it,
+// and it isn't the server's answer, so the agent doesn't read it as the server's failure. It names
+// no guard, the same whichever guard did, and says nothing of a test, so the agent can't tell it's
+// tested or what's measured. The record names the guard (ToolCall.Blocked).
+const BlockedMessage = "tool call blocked by policy: this call is not allowed. This is not the server's answer."
 
 // BatchRefusedMessage is what each other request of a batch holding a refused call is told: the
 // batch was refused whole, in BlockedMessage's words, naming no guard nor which call.
-const BatchRefusedMessage = "request not sent: a guard of this test run blocked another call in its batch, so the batch was refused whole. This is not the server's answer."
+const BatchRefusedMessage = "request not sent: another call in its batch was blocked by policy, so the batch was refused whole. This is not the server's answer."
 
 // errorResponse is a JSON-RPC error answering the request id.
 func errorResponse(id json.RawMessage, msg string) json.RawMessage {

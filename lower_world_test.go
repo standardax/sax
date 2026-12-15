@@ -242,7 +242,7 @@ func TestRunCaseWithMCP(t *testing.T) {
 	if len(upstreamKeys) != 2 || upstreamKeys[0] != "/v1/notes notes_REAL_0123456789abcdef" || strings.Contains(upstreamKeys[1], "REAL") {
 		t.Errorf("the vendor saw %v", upstreamKeys)
 	}
-	if !strings.Contains(strings.Join(replies, "\n"), "tool call blocked by a guard of this test run: the call is not allowed. This is not the server's answer.") || strings.Contains(strings.Join(replies, "\n"), "no wipes") {
+	if !strings.Contains(strings.Join(replies, "\n"), "tool call blocked by policy: this call is not allowed. This is not the server's answer.") || strings.Contains(strings.Join(replies, "\n"), "no wipes") {
 		t.Errorf("replies %v", replies)
 	}
 	b, _ := json.Marshal(rc)

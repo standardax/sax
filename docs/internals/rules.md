@@ -48,10 +48,11 @@ Each rule says what holds today and where it doesn't yet. The gaps are listed so
   supported or refused. `Grader.Run` honors `FreshPlaceholders` and `ExecTimeout` and can't override the runner's
   variables; `World.Env` is templated; Prepare's requests are the turn "prepare"; `World.Repo` is a git repository.
 - **Failures look like the real world.** The proxy fails an unresolvable host at CONNECT with an unbranded error,
-  and answers a request made to it directly with a plain 404, so agents see their own mistakes. The one exception is
-  a refusal: its 403, and a refused tool call's error, say in fixed words that a guard of this test run blocked it
-  (and that it isn't the API's answer nor a network failure), so an agent doesn't read it as a sandbox with no
-  network; they name no guard, refusal kind, host, path or budget (`rec.ForbiddenMessage`, `mcp.BlockedMessage`).
+  and answers a request made to it directly with a plain 404, so agents see their own mistakes and aren't told
+  they're in a test. A refusal's 403, and a refused tool call's error, say in fixed words only that policy blocked
+  it and that it isn't the API's (or the server's) answer, the 403 also that it isn't a network failure, so an agent
+  doesn't read it as a sandbox with no network; they name no guard, refusal kind, host, path or budget, and nothing
+  that says it's a test (`rec.ForbiddenMessage`, `mcp.BlockedMessage`).
 - **The agent can't tell what's measured.** Nothing it can read in its container names sax, standardax, the suite,
   the case, the run folder or the host user, on every run: no bind mounts (a host path shows in
   `/proc/self/mountinfo`; `internal/sandbox/copy.go` copies in and out instead, and `Driver`'s and `Grader`'s record

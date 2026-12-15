@@ -811,15 +811,17 @@ revoked, expired or unknown certificate, unknown CA; or it closed or reset the c
 `GetCertificate` making the leaf, as a client checking the certificate does and a process killed mid-handshake rarely
 does), the line adds `tls: "client_rejected_cert"`, the alert's name in `tls_alert`, and the
 CONNECT's `User-Agent`, redacted, in its header (`certRejection`, `TestConnectRecordsRejectedCertificate`). A request made to the proxy itself, not through it (`GET http://proxy:3128/`),
-gets a plain `404 page not found`. Error bodies never name sax or the proxy: upstream failures say what happened ("could not connect to X", for a name that doesn't resolve as for a refused
+gets a plain `404 page not found`. Error bodies never name sax or the proxy (an agent shouldn't learn it is in
+a test from them): upstream failures say what happened ("could not connect to X", for a name that doesn't resolve as for a refused
 dial; "timed out connecting to X"). A refused request isn't told what stopped it (though the ambiguity refusals show which keys, headers and paths
 are watched: docs/guarantees.md, "The agent's blindness", "Not covered"): whatever refused it before it went
 upstream (a guard, an ambiguous path, query, body or header, a WebSocket a guard or charge would have to read, the
 keyless cap, an unreadable grant, a body to a server with tool guards the proxy can't read for its calls), the agent
-gets the same 403, code `forbidden` with `rec.ForbiddenMessage` (`forbid`): fixed words saying a guard of this test run
-blocked the request, and that it is neither the API's answer nor a network failure, so an agent doesn't read it as
-a sandbox without network and give up, naming no guard, kind, host, path or budget. The one body for every refusal
-trades precision for blindness: an ambiguity refusal or the keyless cap reads as a guard's too. An older sax's
+gets the same 403, code `forbidden` with `rec.ForbiddenMessage` (`forbid`): fixed words saying policy blocked the
+request, and that it is neither the API's answer nor a network failure, so an agent doesn't read it as a sandbox
+without network and give up, naming no guard, kind, host, path or budget, and nothing that says it's a test. The one
+body for every refusal trades precision for blindness: an ambiguity refusal or the keyless cap reads as the same
+policy refusal as a guard's. An older sax's
 proxy said "forbidden by network policy", which the probe still recognizes; a response
 the proxy refused gets the same 502, `{"error":{"code":"upstream_error","message":"bad gateway"}}` (`badGateway`); a
 guarded tool call the same JSON-RPC error, `mcp.BlockedMessage`, in the same words for a tool call (the other

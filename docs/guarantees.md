@@ -1471,9 +1471,10 @@ trailing `&`) isn't read for GraphQL form fields (pinned by `TestGraphQLFormWith
   `TestOriginRequestIsUnbranded`, `TestTransparentRefusals`). The proxy's DNS answers only what a resolver would:
   no record names sax, and the agent's `/etc/resolv.conf` holds one `nameserver` line.
 - A refusal tells the agent nothing of what stopped it: no guard's name, no refusal kind, nothing that tells one
-  guard (or one of sax's own refusals) from another. The 403 and a refused tool call's error say, in fixed words, only
-  that a guard of this test run blocked the request and that it isn't the API's (or the server's) answer nor a
-  network failure (`TestRefusalTextsNameNothing`). A guard, an ambiguous path, query, body or header, a WebSocket
+  guard (or one of sax's own refusals) from another, and nothing that says it's a test. The 403 says, in fixed words,
+  only that policy blocked the request and that it is neither the API's answer nor a network failure; a refused tool
+  call's error, only that policy blocked the call and that it isn't the server's answer (`TestRefusalTextsNameNothing`).
+  A guard, an ambiguous path, query, body or header, a WebSocket
   a guard or charge would have to read, the keyless cap, an unreadable grant and a body to an MCP server with tool
   guards the proxy can't read for its calls each get the same 403, status line, headers and body; every response the
   proxy refuses (and every request once the record has lost a line) the same 502; every guarded tool call, from the
