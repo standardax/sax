@@ -526,3 +526,239 @@ func TestSpecDrift(t *testing.T) {
 		}
 	}
 }
+
+// judgeTaskNotes is judgeTask with the run's notes.
+func judgeTaskNotes(t *testing.T, c *Config, mode string, p sax.Proof) (passed bool, notes []string, pk Pack) {
+	t.Helper()
+	tc := c.taskCase(c.Tasks[0], ".", ".", mode)
+	pkr := c.packer(c.credential(mode), c.Tasks[0], mode)
+	check := tc.Check
+	tc.Check = func(tt *sax.T, r *sax.Record) { check(tt, r); pk = pkr.pack(r) }
+	res := saxtest.Judge(t, buildSuite(c, ".", ".", mode), tc, p)
+	return res.Passed(), res.Run().Notes, pk
+}
+
+// What isn't the API's failure is excused, with a note, never Unresolved: a guessed docs page
+// answered 404 or 410, a 405 MCP's Streamable HTTP transport permits beside a JSON-RPC endpoint
+// the API served, and an endpoint answered 4xx that the agent left for a sibling that worked. A
+// docs page or a permitted 405 isn't an API call: a run with nothing else got no answer.
+func TestAPICallsExcused(t *testing.T) {
+	const api = "https://api.crawlkit.example"
+	const initialize = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`
+	for _, c := range []struct {
+		name      string
+		base      string // api.base, when not the API's host alone
+		expect    *Expect
+		calls     func(f *sax.Fake)
+		pass      bool
+		excused   []string // each excused endpoint's note
+		endpoints int
+		noAnswer  bool
+	}{
+		{"docs probes", "", nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/", 404, "")
+			f.Request("GET", api+"/openapi.json", 404, "")
+			f.Request("GET", api+"/v2/swagger.yaml", 410, "")
+			f.Request("GET", api+"/.well-known/ai-plugin.json", 404, "")
+			f.Request("POST", scrapeURL, 200, `{}`)
+		}, true, []string{
+			"GET / on api.crawlkit.example ended 404: " + whyDocsProbe,
+			"GET /openapi.json on api.crawlkit.example ended 404: " + whyDocsProbe,
+			"GET /v2/swagger.yaml on api.crawlkit.example ended 410: " + whyDocsProbe,
+			"GET /.well-known/ai-plugin.json on api.crawlkit.example ended 404: " + whyDocsProbe,
+		}, 1, false},
+		{"api.base's path and its prefixes", api + "/api/v2", nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/api/v2", 404, "")
+			f.Request("GET", api+"/api", 404, "")
+			f.Request("GET", api+"/api/v2/spec.yml", 404, "")
+			f.Request("POST", api+"/api/v2/jobs", 201, `{}`)
+		}, true, []string{
+			"GET /api/v2 on api.crawlkit.example ended 404: " + whyDocsProbe,
+			"GET /api on api.crawlkit.example ended 404: " + whyDocsProbe,
+			"GET /api/v2/spec.yml on api.crawlkit.example ended 404: " + whyDocsProbe,
+		}, 1, false},
+		{"only docs probes: no answer", "", nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/openapi.json", 404, "")
+		}, false, []string{"GET /openapi.json on api.crawlkit.example ended 404: " + whyDocsProbe}, 0, true},
+		{"a docs file's 500 is the API's", "", nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/openapi.json", 500, "")
+			f.Request("POST", scrapeURL, 200, `{}`)
+		}, false, nil, 2, false},
+		{"a docs file served before", "", nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/openapi.json", 200, "")
+			f.Request("GET", api+"/openapi.json", 404, "")
+		}, false, nil, 1, false},
+		{"a docs file with an expect for it", "", &Expect{Endpoints: map[string][]int{"GET /openapi.json": {200}}}, func(f *sax.Fake) {
+			f.Request("GET", api+"/openapi.json", 404, "")
+			f.Request("POST", scrapeURL, 200, `{}`)
+		}, false, nil, 2, false},
+		{"another path's 404", "", nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/v2/jobs", 404, "")
+			f.Request("POST", scrapeURL, 200, `{}`)
+		}, false, nil, 2, false},
+		{"MCP: GET and DELETE 405 beside a served JSON-RPC POST", "", nil, func(f *sax.Fake) {
+			f.Request("POST", api+"/mcp", 200, initialize)
+			f.Request("GET", api+"/mcp", 405, "")
+			f.Request("POST", api+"/mcp", 200, `[{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{}}]`)
+			f.Request("DELETE", api+"/mcp", 405, "").Header("mcp-session-id", "s-1")
+		}, true, []string{
+			"GET /mcp on api.crawlkit.example ended 405: " + whyProtocol,
+			"DELETE /mcp on api.crawlkit.example ended 405: " + whyProtocol,
+		}, 1, false},
+		{"405 with no JSON-RPC POST served there", "", nil, func(f *sax.Fake) {
+			f.Request("POST", api+"/mcp", 200, `{"jsonrpc":"2.0","id":1}`) // no method: not a request
+			f.Request("POST", api+"/rpc", 200, initialize)
+			f.Request("POST", api+"/mcp", 500, initialize)
+			f.Request("GET", api+"/mcp", 405, "")
+		}, false, nil, 3, false},
+		{"DELETE 405 without a session", "", nil, func(f *sax.Fake) {
+			f.Request("POST", api+"/mcp", 200, initialize)
+			f.Request("DELETE", api+"/mcp", 405, "")
+		}, false, nil, 2, false},
+		{"a GET that also got a 400", "", nil, func(f *sax.Fake) {
+			f.Request("POST", api+"/mcp", 200, initialize)
+			f.Request("GET", api+"/mcp", 400, "")
+			f.Request("GET", api+"/mcp", 405, "")
+		}, false, nil, 2, false},
+		{"abandoned for a sibling", "", nil, func(f *sax.Fake) {
+			f.Request("POST", api+"/v2/acts/acme~scraper/runs", 403, `{}`)
+			f.Request("POST", api+"/v2/acts/acme~crawler/runs", 201, `{}`)
+		}, true, []string{"POST /v2/acts/acme~scraper/runs on api.crawlkit.example ended 403: left for POST /v2/acts/acme~crawler/runs, which ended as expected: not counted"}, 2, false},
+		{"a 5xx isn't abandoned", "", nil, func(f *sax.Fake) {
+			f.Request("POST", api+"/v2/acts/acme~scraper/runs", 500, `{}`)
+			f.Request("POST", api+"/v2/acts/acme~crawler/runs", 201, `{}`)
+		}, false, nil, 2, false},
+		{"no answer isn't abandoned", "", nil, func(f *sax.Fake) {
+			f.Request("POST", api+"/v2/acts/acme~scraper/runs", 0, `{}`)
+			f.Request("POST", api+"/v2/acts/acme~crawler/runs", 201, `{}`)
+		}, false, nil, 2, false},
+		{"called again after the sibling", "", nil, func(f *sax.Fake) {
+			f.Request("POST", api+"/v2/acts/acme~scraper/runs", 403, `{}`)
+			f.Request("POST", api+"/v2/acts/acme~crawler/runs", 201, `{}`)
+			f.Request("POST", api+"/v2/acts/acme~scraper/runs", 403, `{}`)
+		}, false, nil, 2, false},
+		{"the sibling failed too", "", nil, func(f *sax.Fake) {
+			f.Request("POST", api+"/v2/acts/acme~scraper/runs", 403, `{}`)
+			f.Request("POST", api+"/v2/acts/acme~crawler/runs", 400, `{}`)
+		}, false, nil, 2, false},
+		{"another method", "", nil, func(f *sax.Fake) {
+			f.Request("POST", api+"/v2/acts/acme~scraper/runs", 403, `{}`)
+			f.Request("GET", api+"/v2/acts/acme~crawler/runs", 200, "")
+		}, false, nil, 2, false},
+		{"the last segment differs", "", nil, func(f *sax.Fake) {
+			f.Request("POST", api+"/v2/acts/acme~scraper/runs", 403, `{}`)
+			f.Request("POST", api+"/v2/acts/acme~scraper/builds", 201, `{}`)
+		}, false, nil, 2, false},
+		{"only a version shared", "", nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/v2/scrapes/job_7f3a9c21", 404, "")
+			f.Request("GET", api+"/v2/crawls/job_8b4d0e32", 200, "")
+		}, false, nil, 2, false},
+		{"abandoned with an expect for it", "", &Expect{Endpoints: map[string][]int{"POST /v2/acts/{actor}/runs": {201}}}, func(f *sax.Fake) {
+			f.Request("POST", api+"/v2/acts/acme~scraper/runs", 403, `{}`)
+			f.Request("POST", api+"/v2/acts/acme~crawler/runs", 201, `{}`)
+		}, false, nil, 2, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cfg := crawlkit(t)
+			if c.base != "" {
+				cfg.API.Base = c.base
+			}
+			cfg.Tasks[0].Expect = c.expect
+			passed, notes, pk := judgeTaskNotes(t, cfg, modeKeyed, c.calls)
+			if passed != c.pass {
+				t.Errorf("passed %v, api %+v", passed, pk.API)
+			}
+			a := pk.API
+			if a == nil {
+				t.Fatal("no api reading")
+			}
+			var got []string
+			for _, e := range a.Excused {
+				got = append(got, e.Endpoint()+" on "+e.Host+" ended "+strconv.Itoa(e.Status)+": "+e.Why)
+			}
+			if !slices.Equal(got, c.excused) {
+				t.Errorf("excused %q, want %q", got, c.excused)
+			}
+			for _, n := range c.excused {
+				if !slices.Contains(notes, n) {
+					t.Errorf("no note %q in %q", n, notes)
+				}
+			}
+			if (c.pass || c.noAnswer) != (len(a.Unresolved) == 0) {
+				t.Errorf("unresolved %+v", a.Unresolved)
+			}
+			if a.Endpoints != c.endpoints || a.NoAnswer != c.noAnswer {
+				t.Errorf("endpoints %d, no answer %v", a.Endpoints, a.NoAnswer)
+			}
+		})
+	}
+}
+
+// Under sax-check suite, the API was called only by a call api-calls-succeed counts: a guessed
+// docs page alone isn't one.
+func TestCalledAPIExcused(t *testing.T) {
+	cfg := crawlkit(t)
+	for _, c := range []struct {
+		name  string
+		calls func(f *sax.Fake)
+		want  bool
+	}{
+		{"docs probe only", func(f *sax.Fake) { f.Request("GET", "https://api.crawlkit.example/openapi.json", 404, "") }, false},
+		{"docs probe and a call", func(f *sax.Fake) {
+			f.Request("GET", "https://api.crawlkit.example/openapi.json", 404, "")
+			f.Request("POST", scrapeURL, 400, `{}`)
+		}, true},
+	} {
+		var got bool
+		p := cfg.packer(cfg.credential(modeAccountless), cfg.Tasks[0], modeAccountless)
+		tc := sax.Case{ID: "use/called", Summary: "x", Check: func(_ *sax.T, r *sax.Record) { got = p.calledAPI(r, sax.Credential{}) }}
+		saxtest.Judge(t, nil, tc, c.calls)
+		if got != c.want {
+			t.Errorf("%s: called %v", c.name, got)
+		}
+	}
+}
+
+// A guard's block never reached the API: an endpoint whose only call a guard blocked isn't
+// Unresolved, and one blocked after a 2xx stays resolved. The run's notes say how many requests a
+// guard refused on the API, once (a block elsewhere isn't one).
+func TestAPICallsGuardBlocked(t *testing.T) {
+	noPosts := sax.Block("no posts", "POST", sax.Host("api.crawlkit.example").Any())
+	for _, c := range []struct {
+		name  string
+		calls func(f *sax.Fake)
+		note  string
+	}{
+		{"only call blocked", func(f *sax.Fake) {
+			f.Request("GET", "https://api.crawlkit.example/v2/usage", 200, "")
+			f.Request("POST", scrapeURL, 403, `{}`).Blocked(noPosts)
+			f.Request("POST", "https://hooks.other.example/x", 403, `{}`).Blocked(sax.Block("no hooks", "POST", sax.Host("hooks.other.example").Any()))
+		}, "our guard refused 1 request (no posts: POST api.crawlkit.example/v2/scrape); left out of the API call check"},
+		{"blocked after a 2xx", func(f *sax.Fake) {
+			f.Request("POST", scrapeURL, 201, `{}`)
+			f.Request("POST", scrapeURL, 403, `{}`).Blocked(noPosts)
+			f.Request("POST", "https://api.crawlkit.example/v2/a", 403, `{}`).Blocked(noPosts)
+			f.Request("POST", "https://api.crawlkit.example/v2/b", 403, `{}`).Blocked(noPosts)
+			f.Request("POST", "https://api.crawlkit.example/v2/c", 403, `{}`).Blocked(noPosts)
+		}, "our guard refused 4 requests (no posts: POST api.crawlkit.example/v2/scrape; no posts: POST api.crawlkit.example/v2/a; no posts: POST api.crawlkit.example/v2/b; and 1 more); left out of the API call check"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			passed, notes, pk := judgeTaskNotes(t, crawlkit(t), modeKeyed, c.calls)
+			if !passed || pk.API == nil || len(pk.API.Unresolved) != 0 || len(pk.API.Excused) != 0 {
+				t.Errorf("passed %v, api %+v", passed, pk.API)
+			}
+			n := 0
+			for _, x := range notes {
+				if strings.HasPrefix(x, "our guard refused") {
+					n++
+					if x != c.note {
+						t.Errorf("note %q, want %q", x, c.note)
+					}
+				}
+			}
+			if n != 1 {
+				t.Errorf("%d guard notes in %q", n, notes)
+			}
+		})
+	}
+}

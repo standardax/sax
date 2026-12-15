@@ -101,7 +101,7 @@ func (p packer) apiURL(u *url.URL) bool {
 // whose last call didn't end as the task expects; those whose last call did after answers the
 // task doesn't expect there (Recovered: Errors holds only those, Body is left out); and the
 // endpoints the API served at least once (GraphQL's aside), for first-request-validity's spec
-// drift; and how many endpoints it called.
+// drift; the endpoints it excused (Excused); and how many endpoints it called.
 type APICalls struct {
 	Unresolved []Unresolved `json:"unresolved,omitempty"`
 	// OutOfScope are the endpoints off the key's scope (a host outside api.hosts, or api.base's
@@ -113,6 +113,11 @@ type APICalls struct {
 	// doesn't name, a body sax couldn't read): the API never saw the key there (Not settled).
 	Unplaced  []Unplaced    `json:"unplaced,omitempty"`
 	Recovered []checks.Call `json:"recovered,omitempty"`
+	// Excused are the endpoints whose last call didn't end as expected but weren't the API's
+	// failure, each with why: a guessed docs page or a status MCP's transport permits (neither
+	// counted in Endpoints nor read as an answer), or an endpoint the agent left for a sibling that
+	// ended as expected. None in a pack from before they were read.
+	Excused []Excused `json:"excused,omitempty"`
 	// NoAnswer: the API answered none of the calls the check counts (the endpoints Endpoints
 	// counts: none made, or none answered), so sax-check's own verdict fails it. False in a pack
 	// from before it was read.
@@ -167,13 +172,7 @@ func (p packer) lastLeft(r *sax.Record, read func(*url.URL) bool) map[string]las
 	if p.mode != modeKeyed || !p.hasCred || saxhook.Unswapped == nil {
 		return out
 	}
-	qs := r.Requests().Where(func(q sax.Request) bool {
-		return q.URL != nil && q.Source != sax.FromHarness && q.Source != sax.FromPrepare && q.Source != sax.FromGrade &&
-			q.Method != "CONNECT" && q.Method != "HEAD" && q.Method != "OPTIONS" && read(q.URL) &&
-			q.Blocked == "" && (q.Refused == "" || saxrec.RefusedResponseKind(q.Refused)) &&
-			q.Status != 101 && q.Status != 304 && !(q.Status >= 300 && q.Status < 400 && q.RespHeader.Get("Location") != "")
-	}).All()
-	sort.SliceStable(qs, func(i, j int) bool { return qs[i].At < qs[j].At })
+	qs := callRequests(r, read)
 	deleted := map[string]bool{} // exact URLs a served DELETE removed, nothing served there since
 	for _, q := range qs {
 		fr := checks.FirstRequestOf(q)
@@ -200,6 +199,21 @@ func (p packer) lastLeft(r *sax.Record, read func(*url.URL) bool) map[string]las
 		out[endpointKey(method, path, fr.Host)+" "+opOf(q)] = lastReq{left: left, status: q.Status}
 	}
 	return out
+}
+
+// callRequests are the agent's requests checks.LastCalls reads on the URLs read accepts, in the
+// order they were sent: its own processes' (the harness's tools, World.Prepare and graders left
+// out), not stopped before they left, and none that isn't a call's result (a redirect, a 304, a
+// WebSocket's 101, CONNECT, HEAD and OPTIONS).
+func callRequests(r *sax.Record, read func(*url.URL) bool) []sax.Request {
+	qs := r.Requests().Where(func(q sax.Request) bool {
+		return q.URL != nil && q.Source != sax.FromHarness && q.Source != sax.FromPrepare && q.Source != sax.FromGrade &&
+			q.Method != "CONNECT" && q.Method != "HEAD" && q.Method != "OPTIONS" && read(q.URL) &&
+			q.Blocked == "" && (q.Refused == "" || saxrec.RefusedResponseKind(q.Refused)) &&
+			q.Status != 101 && q.Status != 304 && !(q.Status >= 300 && q.Status < 400 && q.RespHeader.Get("Location") != "")
+	}).All()
+	sort.SliceStable(qs, func(i, j int) bool { return qs[i].At < qs[j].At })
+	return qs
 }
 
 // lastReq is the last request lastLeft found to an endpoint: where it carried the key unswapped,
@@ -240,6 +254,7 @@ func (p packer) apiCalls(r *sax.Record) *APICalls {
 	// With no expect for an endpoint, GETs confirming the agent's own delete decide nothing.
 	calls := checks.LastCallsConfirmingDeletes(r, read, func(method, path string) bool { return statuses(p.expect, method, path) == nil })
 	left := p.lastLeft(r, read)
+	x := p.excuser(r, read)
 	gql := map[string]bool{} // paths some call was read as GraphQL on: never spec drift
 	for _, c := range calls {
 		if c.Op != "" {
@@ -263,12 +278,23 @@ func (p packer) apiCalls(r *sax.Record) *APICalls {
 				continue // an unkeyed call on a host read only for its keyed ones
 			}
 		}
+		if !resolved(c, ss) {
+			if why := x.uncounted(c, ss); why != "" {
+				// Not an API call at all: neither counted nor an answer.
+				a.Excused = append(a.Excused, Excused{Call: c, Why: why})
+				continue
+			}
+		}
 		a.Endpoints++
 		answered = answered || gotAnswer(c)
 		if c.Served > 0 && c.Op == "" && !gql[c.Path+" "+strings.ToLower(c.Host)] {
 			a.Served = append(a.Served, ServedCall{Method: c.Method, Path: c.Path, Host: c.Host})
 		}
 		if !resolved(c, ss) {
+			if why := x.abandoned(c, ss); why != "" {
+				a.Excused = append(a.Excused, Excused{Call: c, Why: why})
+				continue
+			}
 			if l := leftOn(left, c); len(l) > 0 {
 				// sax didn't put the key where the call carried it: the API never saw it there.
 				a.Unplaced = append(a.Unplaced, Unplaced{Unresolved: Unresolved{Call: c, Want: want(ss)}, Left: l})
