@@ -32,6 +32,7 @@ import (
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/checkconfig"
 	"github.com/standardax/sax/internal/detect"
+	"github.com/standardax/sax/internal/preflight"
 	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/internal/srcscan"
 )
@@ -115,6 +116,7 @@ type Config struct {
 	compiled   map[string][2][]*step
 	cases      map[string]sax.Case
 	creds      map[string]sax.Credential
+	preflights map[string][]preflight.Check
 	guards     map[string]sax.Guard
 	stubbed    map[string]bool
 }
@@ -179,8 +181,10 @@ type loader struct {
 	patterns map[string][]sax.Pattern
 	creds    map[string]sax.Credential
 	credOrd  []string
-	guards   map[string]sax.Guard
-	guardOrd []string
+	// preflights are credentials' declared preflight checks, by credential.
+	preflights map[string][]preflight.Check
+	guards     map[string]sax.Guard
+	guardOrd   []string
 	// guardCases are the cases a guard is scoped to (its "cases"), by guard name; a guard without
 	// is on every case. guardCasesAt is where each list is, for its errors.
 	guardCases   map[string][]string
@@ -226,7 +230,8 @@ type exampleRef struct{ path, name string }
 func newLoader(root *node, path string, hooks Hooks) *loader {
 	return &loader{root: root, path: path, hooks: hooks, patterns: map[string][]sax.Pattern{},
 		creds: map[string]sax.Credential{}, guards: map[string]sax.Guard{}, guardCases: map[string][]string{}, guardCasesAt: map[string]string{},
-		suiteDef: map[string]*node{}, stepSets: map[string]*node{}, runObjs: map[string]*runObjectKind{}, guardInfo: map[string]guardInfo{}, steps: map[string][]string{}, compiled: map[string][2][]*step{}}
+		preflights: map[string][]preflight.Check{},
+		suiteDef:   map[string]*node{}, stepSets: map[string]*node{}, runObjs: map[string]*runObjectKind{}, guardInfo: map[string]guardInfo{}, steps: map[string][]string{}, compiled: map[string][2][]*step{}}
 }
 
 func (l *loader) bad(path, format string, a ...any) {
@@ -438,6 +443,7 @@ func (l *loader) load() *Config {
 	}
 	saxhook.CaseProofs(s, proofs)
 	cfg.Suite, cfg.Steps, cfg.Hooked, cfg.creds, cfg.guards, cfg.Warnings = s, l.steps, l.hooked, l.creds, l.guards, l.warnings
+	cfg.preflights = l.preflights
 	cfg.Findings = l.findings
 	cfg.Warnings = append(cfg.Warnings, cfg.unregisteredInSamples(detect.Config{Formats: vc.SecretFormats, NotSecrets: vc.NotSecrets})...)
 	return cfg

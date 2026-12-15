@@ -574,3 +574,33 @@ func TestFixStatusOnly(t *testing.T) {
 		t.Errorf("fix.json: %v\n%s", err, b)
 	}
 }
+
+// Before runs once the estimate is allowed and before the folder is claimed: its error ends the
+// fix with no run, and leaves the folder free for the fix run again.
+func TestFixBeforeBlocksWithNothingClaimed(t *testing.T) {
+	cfg := fixCfg(t, 3)
+	blocked := errors.New("setup failure")
+	calls := 0
+	cfg.Before = func(context.Context) error { calls++; return blocked }
+	f := &fixFake{pass: func(RunReq) bool { return true }}
+	if _, err := Fix(context.Background(), &bytes.Buffer{}, cfg, f.run); !errors.Is(err, blocked) {
+		t.Fatalf("err %v", err)
+	}
+	if calls != 1 || len(f.order) != 0 {
+		t.Fatalf("before %d, runs %v", calls, f.order)
+	}
+	if _, err := os.Stat(filepath.Join(cfg.Dir, "record")); err == nil {
+		t.Fatal("a blocked fix claimed its folder")
+	}
+	cfg.Before = func(context.Context) error { return nil }
+	if _, err := Fix(context.Background(), &bytes.Buffer{}, cfg, f.run); err != nil {
+		t.Fatalf("the fix run again: %v", err)
+	}
+	cfg = fixCfg(t, 3)
+	cfg.Cost.EstimateOnly = true
+	cfg.Before = func(context.Context) error { calls++; return nil }
+	_, _ = Fix(context.Background(), &bytes.Buffer{}, cfg, f.run)
+	if calls != 1 {
+		t.Error("Before ran for -estimate-only")
+	}
+}

@@ -48,6 +48,33 @@ type Suite struct {
 	// FixStatusOnly marks a fix that compares statuses only, by the person's choice (sax-check
 	// suite -status-only): fix.json's status_only, and its report's headline.
 	FixStatusOnly bool
+	// Preflight, when set (sax-check suite's), checks the test accounts the cases about to run
+	// use, once per run or fix invocation, just before its first run starts: after every refusal
+	// that run would meet, never for -estimate-only, -keyless or a pick study's run. A
+	// *PreflightBlocked blocks every run of the invocation (exit 1); nil lets them start.
+	Preflight func(ctx context.Context, in PreflightInput) error
+}
+
+// PreflightInput is what Preflight checks: the cases about to run (selected, not skipped, and
+// not refused here: Live ones only with -allow-live), and the invocation's folder (its
+// preflight.json and preflight/ go there).
+type PreflightInput struct {
+	Cases  []string
+	RunDir string
+}
+
+// PreflightBlocked is a preflight's setup failure or inconclusive check: no run of the
+// invocation starts. Message says why, without a value.
+type PreflightBlocked struct {
+	Inconclusive bool
+	Message      string
+}
+
+func (e *PreflightBlocked) Error() string {
+	if e.Inconclusive {
+		return "preflight inconclusive: " + e.Message + "; no agent ran"
+	}
+	return "setup failure: " + e.Message + "; no agent ran, and nothing here is the vendor's failure"
 }
 
 // Options are the suite's choices that flags and sax.lock override.

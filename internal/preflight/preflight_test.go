@@ -3,10 +3,12 @@ package preflight
 import (
 	"context"
 	"crypto/tls"
+	"encoding/base64"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -296,5 +298,62 @@ func TestEdgePagesAndRedirectsAreInconclusive(t *testing.T) {
 	s = spec(t, hook, Check{Name: "default", Method: "GET", URL: "https://" + apiHost + "/v1/me", Default: true})
 	if out := Run(context.Background(), s); out.Result != runfiles.PreflightInconclusive {
 		t.Fatalf("redirect: %+v", out)
+	}
+}
+
+// A credential of several parts: each goes where its check puts it (HTTP Basic's user and
+// password, a {{.part}} marker in a header), swapped by the proxy only there, and only in the
+// credential's scope, paths and all: a check off it is refused before anything is sent.
+func TestPartsGoWhereTheCheckPutsThem(t *testing.T) {
+	const (
+		realUser  = "acme_pub_1a2b3c4d5e6f7a8b9c0d"
+		realPass  = "acme_sec_9f8e7d6c5b4a39281706"
+		realToken = "acme_tok_0a1b2c3d4e5f60718293"
+	)
+	hook, n := upstream(t, func(w http.ResponseWriter, r *http.Request) {
+		u, p, ok := r.BasicAuth()
+		switch {
+		case r.URL.Path == "/v1/me" && ok && u == realUser && p == realPass:
+		case r.URL.Path == "/v1/usage" && r.Header.Get("X-Api-Key") == realToken:
+		default:
+			w.WriteHeader(401)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{}`)
+	})
+	key := Key{Credential: "acme", Parts: []Part{
+		{Name: "user", Real: realUser, Placeholder: "acme_pub_00000000000000000000", Placement: []string{"basic:user"}},
+		{Name: "pass", Real: realPass, Placeholder: "acme_sec_00000000000000000000", Placement: []string{"basic:password"}},
+		{Name: "token", Real: realToken, Placeholder: "acme_tok_00000000000000000000", Placement: []string{"header:X-Api-Key"}},
+	}, Scope: []pattern.Spec{{Host: apiHost, Path: "/v1/*"}}}
+	s := Spec{Dir: filepath.Join(t.TempDir(), "preflight"), hook: hook, retryWait: time.Millisecond, Key: key, Checks: []Check{
+		{Name: "me", Method: "GET", URL: "https://" + apiHost + "/v1/me", Basic: &Basic{User: "user", Password: "pass"}},
+		{Name: "usage", Method: "GET", URL: "https://" + apiHost + "/v1/usage", Headers: map[string]string{"X-Api-Key": "{{.token}}"}},
+	}}
+	out := Run(context.Background(), s)
+	if out.Result != runfiles.PreflightPass || len(out.Checks) != 2 {
+		t.Fatalf("got %+v", out)
+	}
+	for _, real := range []string{realUser, realPass, realToken} {
+		filepath.Walk(s.Dir, func(p string, info os.FileInfo, err error) error {
+			if err == nil && !info.IsDir() {
+				if b, _ := os.ReadFile(p); strings.Contains(string(b), real) {
+					t.Errorf("%s holds a real part", filepath.Base(p))
+				}
+			}
+			return nil
+		})
+	}
+	before := n.Load()
+	s.Checks = []Check{{Name: "admin", Method: "GET", URL: "https://" + apiHost + "/admin/keys", Basic: &Basic{User: "user", Password: "pass"}}}
+	out = Run(context.Background(), s)
+	if out.Result != runfiles.PreflightInconclusive || !strings.Contains(out.Message, "isn't in credential acme's scope") || n.Load() != before {
+		t.Fatalf("off scope: %+v (sent %d)", out, n.Load()-before)
+	}
+	// Every encoding of a part is scrubbed from what the outcome keeps: a Basic pair among them.
+	pair := base64.StdEncoding.EncodeToString([]byte(realUser + ":" + realPass))
+	if got := s.scrub("echoed " + pair + " and " + url.QueryEscape(realToken)); strings.Contains(got, pair) || strings.Contains(got, realToken) {
+		t.Errorf("scrub left a part: %s", got)
 	}
 }

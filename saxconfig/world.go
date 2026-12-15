@@ -194,6 +194,9 @@ func (l *loader) readCredentials(n *node) {
 			}
 			c.RequirePrefix = pre
 		}
+		if pf := cn.get("preflight"); pf != nil {
+			l.preflights[name] = l.readPreflight(pf, c)
+		}
 		l.creds[name] = c
 		l.credOrd = append(l.credOrd, name)
 	}

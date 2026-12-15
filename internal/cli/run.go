@@ -90,7 +90,10 @@ type RunOptions struct {
 	Locks string
 	// Locker is locks opened once for every case of a command (lockerOpen), so a lease's bucket
 	// isn't opened again per case; without it each case opens locks itself.
-	Locker     lock.Locker
+	Locker lock.Locker
+	// preflight checks the test accounts once, before the invocation's first run (sax-check
+	// suite's); nil for none.
+	preflight  *preflightGate
 	LockerOpen bool
 	// Live, from -allow-live (run, fix, validate -live), allows cases with Live credentials (real
 	// money or real data).
@@ -262,6 +265,11 @@ func runCase(ctx context.Context, s *suite.Suite, ref suite.CaseRef, o RunOption
 			notes = append(notes, judgeSpendNote(rc.JudgeUSD, rc.JudgeUnpriced))
 		}
 		return notes
+	}
+	if ref.Pick == nil { // a pick study's run holds no credential
+		if err := o.preflight.check(ctx); err != nil {
+			return verdict.Run{}, nil, err
+		}
 	}
 	res, err := runner.Run(ctx, spec, hooks)
 	if err == nil {
