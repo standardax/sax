@@ -46,21 +46,14 @@ func TestTaskOutcome(t *testing.T) {
 	if !fixed.Passed() {
 		t.Errorf("a program fixed later must pass: %+v", fixed.Assertions)
 	}
-	applied := 0
 	for _, a := range fixed.Assertions {
-		if a.Name == OutcomeAppliedName { // made on every run, so every record reaches the same assertions
-			applied++
-			if !a.Pass || !a.Decides() || len(a.Group) == 0 || a.Group[0] != OutcomeGroup {
-				t.Errorf("the applied requirement: %+v", a)
-			}
+		if a.Name == OutcomeAppliedName {
+			t.Errorf("unconditional outcome should not emit %q: %+v", OutcomeAppliedName, a)
 			continue
 		}
 		if len(a.Group) == 0 || a.Group[0] != OutcomeGroup || a.Reads == "" {
 			t.Errorf("assertion %q: group %v reads %q", a.Description, a.Group, a.Reads)
 		}
-	}
-	if applied != 1 {
-		t.Errorf("%d applied requirements", applied)
 	}
 	if got := OutcomeReads(fixed); got != ReadsProgramOutput {
 		t.Errorf("OutcomeReads %q", got)

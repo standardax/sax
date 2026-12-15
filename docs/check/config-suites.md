@@ -510,7 +510,8 @@ what it printed or wrote:
   shapes of report.json's `outcomes` and `calibration`). A judge is calibrated when it agreed with every label, with at
   least one pass and one fail; only then do its runs read `outcome_checked`. Labels are a person's, never an agent's.
 - Each run's verdict.json holds the outcome's assertions in the group `outcome`, each with what it read (`reads`),
-  and a requirement that the outcome applied. A group of the case's checks can't be named `outcome`.
+  and, when every deciding check sits under a `when` or `switch` that can skip it, a requirement that the outcome
+  applied. A group of the case's checks can't be named `outcome`.
 
 ## Selectors
 

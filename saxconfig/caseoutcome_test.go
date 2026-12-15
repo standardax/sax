@@ -1,6 +1,8 @@
 package saxconfig
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -124,5 +126,77 @@ func TestCaseOutcomeRefused(t *testing.T) {
 	// State and drive variables are values the answer may depend on.
 	if _, err := withCaseOutcome(t, `{`+d+`, "checks": [{"require": {"exists": {"from": "deliverable_last", "output": {"contains": {"state": "note_id"}}}}}]}`, ""); err != nil {
 		t.Errorf("state: %v", err)
+	}
+}
+
+// An unconditional outcome check (code or judged) always applies, so OutcomeAppliedName isn't
+// added and validate produces no empty-record finding or proof gap.
+func TestCaseOutcomeUnconditionalValidates(t *testing.T) {
+	for _, tc := range []struct {
+		name, outcome, tests string
+	}{
+		{
+			name: "code",
+			outcome: `{"deliverable": {"file": "report.py"},
+				"checks": [{"require": {"as": "printed note ID", "exists": {"from": "deliverable_last", "exit": {"eq": 0}, "output": {"regex": "NOTE_ID=note_"}}}}]}`,
+			tests: `[{"name": "good", "case": "use/note", "record": {"commands": [{"line": "python3 report.py", "output": "NOTE_ID=note_1"}]}, "expect": {"passed": true}}]`,
+		},
+		{
+			name:    "judged",
+			outcome: caseJudge,
+			tests:   `[{"name": "good", "case": "use/note", "judge": "pass", "record": {"commands": [{"line": "python3 report.py", "output": "Launch n_1"}]}, "expect": {"passed": true}}]`,
+		},
+		{
+			name: "switch-with-otherwise",
+			outcome: `{"deliverable": {"file": "report.py"},
+				"checks": [{"switch": [
+					{"when": {"exists": "deliverable_last"}, "checks": [{"require": {"as": "printed note ID", "exists": {"from": "deliverable_last", "output": {"contains": "NOTE_ID="}}}}]},
+					{"otherwise": [{"require": {"as": "ran deliverable", "exists": {"from": "deliverable_last", "output": {"contains": "NOTE_ID="}}}}]}
+				]}]}`,
+			tests: `[{"name": "good", "case": "use/note", "record": {"commands": [{"line": "python3 report.py", "output": "NOTE_ID=note_1"}]}, "expect": {"passed": true}}]`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := strings.Replace(base, `"checks": CHECKS}]`,
+				`"checks": [{"never": {"exists": {"secrets": {}}}}], "outcome": `+tc.outcome+`}], "tests": `+tc.tests, 1)
+			c, err := Parse([]byte(src), "/suite/vendor.json", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res := c.RunTests()
+			for _, r := range res {
+				if len(r.Failures) > 0 {
+					t.Fatalf("test %s: %v", r.Name, r.Failures)
+				}
+			}
+			c.ProveWithPassingTests(res)
+			if fs := saxtest.Findings(c.Suite); len(fs) > 0 {
+				t.Errorf("validate findings:\n%s", strings.Join(fs, "\n"))
+			}
+		})
+	}
+}
+
+// The shipped docs/check/config-suites-example.json must pass its offline tests and validate with
+// no findings (including its build/status-script case with an unconditional outcome check).
+func TestConfigSuitesExampleValidates(t *testing.T) {
+	path := filepath.Join("..", "docs", "check", "config-suites-example.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := Parse(raw, path, nil)
+	if err != nil {
+		t.Fatalf("Parse %s: %v", path, err)
+	}
+	res := c.RunTests()
+	for _, r := range res {
+		if len(r.Failures) > 0 {
+			t.Errorf("test %s: %v", r.Name, r.Failures)
+		}
+	}
+	c.ProveWithPassingTests(res)
+	if fs := saxtest.Findings(c.Suite); len(fs) > 0 {
+		t.Errorf("validate findings on %s:\n%s", path, strings.Join(fs, "\n"))
 	}
 }

@@ -45,20 +45,22 @@ const OutcomeAppliedName = runfiles.OutcomeAppliedName
 // TaskOutcome is a vendor.json task's outcome check (tasks[].outcome), compiled.
 type TaskOutcome struct {
 	body []stmtB
+	// alwaysApplies is true when every path through body runs at least one deciding assertion, so
+	// OutcomeAppliedName isn't needed (and would hold vacuously on an empty record under validate).
+	alwaysApplies bool
 	// Reads are the classes of its deciding require and never statements, strongest first, each once.
 	Reads []string
 }
 
 // Check runs the outcome's checks on r in t, in the group OutcomeGroup, each assertion's Reads
-// set. advise makes every assertion only advise (another check decides the task); otherwise a
-// deciding requirement named OutcomeAppliedName, made on every run so every record reaches the
-// same assertions, fails the run when none of the outcome's deciding assertions applied (a When
-// arm not taken).
+// set. advise makes every assertion only advise (another check decides the task); otherwise, when
+// every deciding assertion sits under a conditional branch that can skip it, a deciding
+// requirement named OutcomeAppliedName fails the run if none applied.
 func (o *TaskOutcome) Check(t *sax.T, r *sax.Record, advise bool) {
 	t.Run(OutcomeGroup, func(t *sax.T) {
 		applied := 0
 		runAll(t, env{r: r, outcome: &outcomeRun{advise: advise, applied: &applied}}, o.body)
-		if !advise {
+		if !advise && !o.alwaysApplies {
 			n := applied
 			t.Require(sax.Custom(OutcomeAppliedName, func(*sax.Record) bool { return n > 0 }).As(OutcomeAppliedName).Decides())
 		}
@@ -157,7 +159,7 @@ func (l *loader) compileOutcome(n *node, inCase bool) *TaskOutcome {
 		}
 	}
 	l.oc = &outcomeCompile{class: map[*node]string{}, combo: map[*node]combo{}, alias: map[*node]*node{}, role: map[*node]sax.Role{},
-		judge: map[*node]bool{}, judgeAt: map[*node]bool{}, inCase: inCase}
+		judge: map[*node]bool{}, judgeAt: map[*node]bool{}, decidedNode: map[*node]bool{}, inCase: inCase}
 	defer func() { l.oc = nil }()
 	l.readDeliverable(n)
 	if v := n.get("verdicts"); v != nil && l.object(v, "outcome verdicts") {
@@ -179,7 +181,7 @@ func (l *loader) compileOutcome(n *node, inCase bool) *TaskOutcome {
 		l.bad(ck.path, "an outcome has at most one deciding judge: one set of person labels calibrates it")
 		return nil
 	}
-	o := &TaskOutcome{body: body}
+	o := &TaskOutcome{body: body, alwaysApplies: outcomeAlwaysApplies(l, ck, map[*node]bool{})}
 	for _, r := range l.oc.decides {
 		if !contains(o.Reads, r) {
 			o.Reads = append(o.Reads, r)
@@ -225,8 +227,54 @@ type outcomeCompile struct {
 	class          map[*node]string
 	combo          map[*node]combo
 	alias          map[*node]*node
-	role           map[*node]sax.Role
-	decides        []string // the classes of deciding statements, as compiled
+	role        map[*node]sax.Role
+	decidedNode map[*node]bool // require/never value nodes compiled as deciding
+	decides     []string       // the classes of deciding statements, as compiled
+}
+
+// outcomeAlwaysApplies reports whether every path through statement list stmts runs at least one
+// deciding assertion (an unconditional require/never, a group/include holding one, or a switch
+// with an otherwise arm whose every arm always applies).
+func outcomeAlwaysApplies(l *loader, stmts *node, seen map[*node]bool) bool {
+	if stmts == nil || stmts.kind != 'a' || seen[stmts] {
+		return false
+	}
+	seen[stmts] = true
+	defer delete(seen, stmts)
+	for _, n := range stmts.arr {
+		if n.kind != 'o' {
+			continue
+		}
+		if v := n.get("require"); v != nil && l.oc.decidedNode[v] {
+			return true
+		}
+		if v := n.get("never"); v != nil && l.oc.decidedNode[v] {
+			return true
+		}
+		if n.get("group") != nil && outcomeAlwaysApplies(l, n.get("checks"), seen) {
+			return true
+		}
+		if inc := n.get("include"); inc != nil && inc.kind == 's' {
+			if d, ok := l.lookup(inc.str); ok && d != nil && outcomeAlwaysApplies(l, d.get("checks"), seen) {
+				return true
+			}
+		}
+		if sw := n.get("switch"); sw != nil && sw.kind == 'a' && len(sw.arr) > 0 {
+			hasOtherwise, allApply := false, true
+			for _, arm := range sw.arr {
+				if o := arm.get("otherwise"); o != nil {
+					hasOtherwise = true
+					allApply = allApply && o.kind == 'a' && outcomeAlwaysApplies(l, o, seen)
+				} else {
+					allApply = allApply && outcomeAlwaysApplies(l, arm.get("checks"), seen)
+				}
+			}
+			if hasOtherwise && allApply {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // combo is a combinator assertion: "both", "either" or "not", and its parts.
@@ -443,6 +491,7 @@ func (l *loader) outcomeStatement(v *node, k string, a assertB, where string) st
 	set := own == 0
 	decides := role != sax.Advise
 	if decides {
+		l.oc.decidedNode[v] = true
 		l.oc.decides = append(l.oc.decides, class)
 	}
 	top := v
