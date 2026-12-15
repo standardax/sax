@@ -7,6 +7,7 @@ package saxconfig
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -31,8 +32,12 @@ const (
 	maxResponse     = 1 << 20
 	maxIssued       = 100
 	maxStepsRuntime = 5 * time.Minute
-	maxRequests     = 250 // per setup, and per cleanup: every item, retry and poll counts
-	maxSaved        = 512 // a saved value's length
+	maxRequests     = 250      // per setup, and per cleanup: every item, retry and poll counts
+	maxSaved        = 512      // a saved value's length (state and lists are visible to the agent)
+	maxIssuedValue  = 8 << 10  // an issued part's length (an OAuth token or a JWT runs to kilobytes)
+	maxIssuedBytes  = 32 << 10 // all issued parts of a setup together (each is redacted in many forms)
+	maxToken        = 8 << 10  // an exchanged access token's length
+	maxAuthParam    = 1000     // a client-credentials scope's or audience's length
 )
 
 // allowLoopback lets steps reach http:// on a loopback address, and loopback and private
@@ -101,7 +106,18 @@ type step struct {
 	stopFirst      bool
 	saves          []stepSave
 	issue          *stepIssue
+	auth           *stepAuth
 	continueOnFail bool
+}
+
+// stepAuth is how a step authenticates (its "auth"): one of the common schemes, each sending the
+// credential's parts only where its placement already allows.
+type stepAuth struct {
+	kind                 string // basic, bearer, header or client_credentials
+	user, password       string // basic's parts; client_credentials' client ID and secret parts
+	header, part, scheme string // bearer and header: the header, the part, the word before it
+	scope, audience      string // client_credentials: the token request's optional fields
+	tokenURL             string // client_credentials: the exact token URL
 }
 
 type stepRunner struct {
@@ -217,7 +233,7 @@ func (sr *stepRunner) step(n *node, cleanup bool) *step {
 	if hasRequest {
 		sr.request(n, st)
 	} else {
-		for _, k := range []string{"credential", "headers", "json", "form", "expect", "retry", "poll", "issue", "for_each", "stop_after"} {
+		for _, k := range []string{"credential", "headers", "auth", "json", "form", "expect", "retry", "poll", "issue", "for_each", "stop_after"} {
 			if n.get(k) != nil {
 				l.bad(n.at(k), "%q needs a request (method and url)", k)
 			}
@@ -360,8 +376,8 @@ func (sr *stepRunner) request(n *node, st *step) {
 				}
 				sr.checkTemplates(h.at(k), v, true)
 				for _, m := range tmplRE.FindAllStringSubmatch(v, -1) {
-					if !partRE.MatchString(m[1]) {
-						l.bad(h.at(k), "%s: a header takes only a credential's {{.part}}: no value from a response, the state or the record goes in a header", m[0])
+					if !partRE.MatchString(m[1]) && m[1] != "runid" && m[1] != "uuid" {
+						l.bad(h.at(k), "%s: a header takes a credential's {{.part}}, {{runid}} and {{uuid}}: no value from a response, the state or the record goes in a header", m[0])
 					}
 				}
 				for _, m := range tmplRE.FindAllStringSubmatch(v, -1) {
@@ -372,6 +388,9 @@ func (sr *stepRunner) request(n *node, st *step) {
 				st.headers = append(st.headers, [2]string{k, v})
 			}
 		}
+	}
+	if a := n.get("auth"); a != nil {
+		st.auth = sr.auth(a, cr, st.headers)
 	}
 	if j := n.get("json"); j != nil {
 		if n.get("form") != nil {
@@ -448,19 +467,199 @@ func (sr *stepRunner) request(n *node, st *step) {
 	}
 }
 
-// checkTemplates refuses templates other than {{runid}}, {{state "k"}}, {{item}}, {{item.f}}, and,
-// in headers only, {{.part}} naming a part of the step's credential.
+// auth reads a step's "auth": exactly one scheme, naming parts of cr that its placement already
+// lets go where the scheme puts them, and no header of the step's own in the same place.
+func (sr *stepRunner) auth(n *node, cr sax.Credential, headers [][2]string) *stepAuth {
+	l := sr.l
+	if !l.object(n, "auth") {
+		return nil
+	}
+	if len(n.keys) != 1 {
+		l.bad(n.path, `auth: exactly one of "basic", "bearer", "header" and "client_credentials"`)
+		return nil
+	}
+	a := &stepAuth{kind: n.keys[0]}
+	v := n.obj[a.kind]
+	at := n.at(a.kind)
+	part := func(x *node, what string, places ...string) string {
+		name, _ := l.str(x)
+		if !slices.Contains(credParts(cr), name) {
+			l.bad(x.path, "auth: %s %q isn't a part of credential %q", what, name, cr.Name)
+			return name
+		}
+		for _, p := range cr.Placement[name] {
+			if slices.ContainsFunc(places, func(want string) bool { return strings.EqualFold(p, want) }) {
+				return name
+			}
+		}
+		l.bad(x.path, "auth: credential %q's placement doesn't put part %q at %s, so a step can't either", cr.Name, name, strings.Join(places, " or "))
+		return name
+	}
+	ownHeader := func(name string) {
+		for _, h := range headers {
+			if strings.EqualFold(h[0], name) {
+				l.bad(at, "auth sets %s: leave it out of headers", h[0])
+			}
+		}
+	}
+	switch a.kind {
+	case "basic":
+		if !l.object(v, "auth basic") {
+			return nil
+		}
+		if v.get("user") == nil {
+			l.bad(at, `auth basic needs "user": the part that is the user name (and "password", unless the API takes none)`)
+			return nil
+		}
+		a.user = part(v.get("user"), "user", "basic:user", "header:Authorization")
+		if p := v.get("password"); p != nil {
+			a.password = part(p, "password", "basic:password", "header:Authorization")
+		}
+		ownHeader("Authorization")
+	case "bearer":
+		a.header, a.scheme = "Authorization", "Bearer"
+		a.part = part(v, "bearer", "header:Authorization")
+		ownHeader("Authorization")
+	case "header":
+		if !l.object(v, "auth header") {
+			return nil
+		}
+		a.header, _ = l.str(v.get("name"))
+		if !headerNameRE.MatchString(a.header) {
+			l.bad(at, `auth header needs "name": a header name (letters, digits and -)`)
+			return nil
+		}
+		if lk := strings.ToLower(a.header); slices.Contains(badHeaders, lk) || strings.HasPrefix(lk, "proxy-") {
+			l.bad(at, "auth header %s: a step can't set it", a.header)
+		}
+		if v.get("part") == nil {
+			l.bad(at, `auth header needs "part": the credential's part that goes in it`)
+			return nil
+		}
+		a.part = part(v.get("part"), "part", "header:"+a.header)
+		if s := v.get("scheme"); s != nil {
+			a.scheme, _ = l.str(s)
+			if !schemeRE.MatchString(a.scheme) {
+				l.bad(s.path, "auth header scheme: one word of letters, digits and -, the text before the part (\"Token\")")
+			}
+		}
+		ownHeader(a.header)
+	case "client_credentials":
+		if !l.object(v, "auth client_credentials") {
+			return nil
+		}
+		cc, ok := cr.Flow.(sax.ClientCredentials)
+		if !ok {
+			l.bad(at, "auth client_credentials: credential %q's flow isn't client_credentials", cr.Name)
+			return nil
+		}
+		for _, k := range []string{"scope", "audience"} {
+			if x := v.get(k); x != nil {
+				s, _ := l.str(x)
+				if s == "" || len(s) > maxAuthParam || hasControl(s) || strings.Contains(s, "{{") || strings.Contains(s, "}}") {
+					l.bad(x.path, "auth client_credentials %s: plain text, 1 to %d characters, no templates", k, maxAuthParam)
+				}
+				if k == "scope" {
+					a.scope = s
+				} else {
+					a.audience = s
+				}
+			}
+		}
+		// The client authenticates with HTTP Basic, which every OAuth server must accept (RFC 6749,
+		// 2.3.1): the client ID is the part placed at basic:user, its secret the part at basic:password.
+		var users, passwords []string
+		for _, name := range slices.Sorted(maps.Keys(cr.Placement)) {
+			for _, p := range cr.Placement[name] {
+				switch strings.ToLower(p) {
+				case "basic:user":
+					users = append(users, name)
+				case "basic:password":
+					passwords = append(passwords, name)
+				}
+			}
+		}
+		if len(users) > 1 || len(passwords) > 1 {
+			l.bad(at, "auth client_credentials: credential %q places several parts at basic:user or basic:password (%s; %s): the client ID and secret must be one part each", cr.Name, strings.Join(users, ", "), strings.Join(passwords, ", "))
+		}
+		if len(users) > 0 {
+			a.user = users[0]
+		}
+		if len(passwords) > 0 {
+			a.password = passwords[0]
+		}
+		if a.user != "" && a.user == a.password {
+			l.bad(at, "auth client_credentials: credential %q places part %q at both basic:user and basic:password", cr.Name, a.user)
+		}
+		if a.user == "" || a.password == "" {
+			l.bad(at, "auth client_credentials: credential %q needs a part placed at basic:user (the client ID) and one at basic:password (its secret): the token request sends them as HTTP Basic", cr.Name)
+		}
+		a.tokenURL = exactURL(cc.TokenURL)
+		if a.tokenURL == "" {
+			l.bad(at, "auth client_credentials: credential %q's token_url %s is a pattern: a step needs the exact URL it posts to", cr.Name, cc.TokenURL)
+		}
+		ownHeader("Authorization")
+	default:
+		l.bad(at, `auth: one of "basic", "bearer", "header" and "client_credentials", not %q`, a.kind)
+		return nil
+	}
+	return a
+}
+
+var (
+	headerNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,63}$`)
+	schemeRE     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,31}$`)
+)
+
+// credParts are the parts c declares anywhere: its secrets, agent variables and placements.
+func credParts(c sax.Credential) []string {
+	var out []string
+	for _, m := range []map[string]string{c.Secrets, c.AgentEnv} {
+		for k := range m {
+			out = append(out, k)
+		}
+	}
+	for k := range c.Placement {
+		out = append(out, k)
+	}
+	return out
+}
+
+// exactURL is the URL a pattern names when it names exactly one ("api.acme.example/oauth/token"
+// with no wildcard, parameter, query condition or exception), or "". It's https, or http to
+// loopback in this package's tests.
+// It keeps a step URL's rules: no port, no %, \, ;, # or . and .. segments.
+func exactURL(p sax.Pattern) string {
+	s := p.String()
+	if s == "" || strings.ContainsAny(s, "*{} %\\;#?@") {
+		return ""
+	}
+	host, path, _ := strings.Cut(s, "/")
+	if slices.ContainsFunc(strings.Split(path, "/"), func(seg string) bool { return seg == "." || seg == ".." }) {
+		return ""
+	}
+	if allowLoopback && isLoopback(strings.Split(host, ":")[0]) {
+		return "http://" + s
+	}
+	if strings.Contains(host, ":") {
+		return "" // a port: steps go to the API's own https port
+	}
+	return "https://" + s
+}
+
+// checkTemplates refuses templates other than {{runid}}, {{uuid}}, {{state "k"}}, {{item}},
+// {{item.f}}, and, in headers only, {{.part}} naming a part of the step's credential.
 func (sr *stepRunner) checkTemplates(path, s string, header bool) {
 	for _, m := range tmplRE.FindAllStringSubmatch(s, -1) {
 		x := m[1]
 		switch {
-		case x == "runid", stateRE.MatchString(x), itemRE.MatchString(x) && strings.HasPrefix(x, "item"):
+		case x == "runid", x == "uuid", stateRE.MatchString(x), itemRE.MatchString(x) && strings.HasPrefix(x, "item"):
 		case partRE.MatchString(x):
 			if !header {
 				sr.l.bad(path, "%s: a credential's value goes only in headers ({{.part}}), where the client swaps it in on the credential's scope", m[0])
 			}
 		default:
-			sr.l.bad(path, "%s: a step's templates are {{runid}}, {{state \"k\"}}, {{item}} and {{item.field}}; {{.part}} in headers", m[0])
+			sr.l.bad(path, "%s: a step's templates are {{runid}}, {{uuid}}, {{state \"k\"}}, {{item}} and {{item.field}}; {{.part}} in headers", m[0])
 		}
 	}
 }
@@ -640,6 +839,13 @@ func (sr *stepRunner) issueSpec(n *node) *stepIssue {
 		l.bad(n.at("credential"), "issue: %q has secrets of its own; issue only into a credential with none (name and scope), so a step can't replace a real key", name)
 		return nil
 	}
+	switch cr.Flow.(type) {
+	case nil, sax.StaticKey:
+	default:
+		// A signing credential's value is the agent's to hold; an MCP OAuth one is mcp-auth's.
+		l.bad(n.at("credential"), "issue: %q is a %T: issue only into a static credential, whose values the agent never holds", name, cr.Flow)
+		return nil
+	}
 	is := &stepIssue{cred: cr, required: true}
 	if e := n.get("each"); e != nil {
 		is.each, _ = l.str(e)
@@ -677,6 +883,20 @@ func (st *step) words() string {
 		}
 		b.WriteString(st.method + " " + st.scheme + "://" + st.host + st.pathTmpl)
 		b.WriteString(" with " + st.cred.Name)
+		if a := st.auth; a != nil {
+			switch a.kind {
+			case "basic":
+				b.WriteString(" (HTTP Basic: " + a.user)
+				if a.password != "" {
+					b.WriteString(" and " + a.password)
+				}
+				b.WriteString(")")
+			case "client_credentials":
+				b.WriteString(" (a client-credentials token from " + a.tokenURL + ")")
+			default:
+				b.WriteString(" (" + a.part + " in " + a.header + ")")
+			}
+		}
 		if st.stopFirst {
 			b.WriteString(", stopping at the first success")
 		}

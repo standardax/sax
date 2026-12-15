@@ -605,7 +605,7 @@ in a command of its own, and the checks you trust in another.
 Steps are HTTP requests sax makes on its own machine with a credential's real value, before each run (`setup`)
 and after it (`cleanup`): find the test account's sandbox, empty it, create a fresh object for the run, archive
 what the run made. They run through the same credential client the proxy uses: the real value goes only to the
-credential's scope, and only where `{{.part}}` says, in a header its `placement` names.
+credential's scope, and only where `auth` or `{{.part}}` puts it, in a place its `placement` names.
 
 ```json
 "world": {
@@ -637,7 +637,8 @@ credential's scope, and only where `{{.part}}` says, in a header its `placement`
 | `name` | required; the plan and errors show it |
 | `credential` | the case's credential whose client sends the request |
 | `method`, `url` | `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`; an `https` URL in the credential's scope, on the default port |
-| `headers` | literal text, and `{{.part}}` for the credential's part, in a header its placement names; never a value from a response or the state |
+| `headers` | literal text, `{{.part}}` for the credential's part in a header its placement names, `{{runid}}` and `{{uuid}}`; never a value from a response or the state |
+| `auth` | how the request authenticates, one of four schemes: see [Authenticating a step](#authenticating-a-step) |
 | `json` or `form` | the body; its strings take templates |
 | `expect` | the statuses that count as success (default: any 2xx); any other fails the step |
 | `retry` | `{"on_status": [429], "attempts": 3, "wait_seconds": 10}`: up to 15 attempts |
@@ -650,8 +651,10 @@ credential's scope, and only where `{{.part}}` says, in a header its `placement`
 | `on_error` | `"fail"` (setup's default: the run doesn't start) or `"continue"` (cleanup's default) |
 
 A step with no request only saves: `{"name": "the reset link", "save": [{"state": "link", "value":
-"https://app.example/reset?token=rst_{{runid}}"}]}`. Templates: `{{runid}}`, `{{state "k"}}`, `{{item}}`,
-`{{item.field}}`, and `{{each.field}}` in `issue` part names. Use `{"use": "name"}` for a step set and `{"hook":
+"https://app.example/reset?token=rst_{{runid}}"}]}`. Templates: `{{runid}}`, `{{uuid}}`, `{{state "k"}}`, `{{item}}`,
+`{{item.field}}`, and `{{each.field}}` in `issue` part names. `{{uuid}}` is a random UUID, fresh for each step and
+each `for_each` item, the same across that request's retries and polls and in the step's `save` values: an
+idempotency key (`"headers": {"Idempotency-Key": "{{uuid}}"}`) that names one request, and that the step can save. Use `{"use": "name"}` for a step set and `{"hook":
 "name"}` for [Go](#hooks-when-you-need-go).
 
 What sax refuses, so steps stay safe with real keys:
@@ -664,13 +667,53 @@ What sax refuses, so steps stay safe with real keys:
 - A saved value that is a secret's place (`password`, `token`, `key`, `username`...), holds a credential's real
   value or a value issued so far, looks like a known secret format, or isn't its type: `"type": "id"` (the default:
   letters, digits, `_`, `-`), `"int"` or `"text"` (512 characters, no control characters).
-- `issue` into a credential with secrets of its own (only into one with just `name` and `scope`), a part under 8
-  characters, two parts of one name, a value equal to the run ID or a saved value. An `issue` whose value is missing
+- An `auth` naming a part its credential's placement doesn't put there, `client_credentials` on another flow or with
+  a `token_url` that is a pattern or has a port, or `auth` beside a header it sets.
+- `issue` into a credential with secrets of its own or a flow other than static (only into one with just `name` and
+  `scope`), a part under 8 characters or over 8 KiB (32 KiB in all), one that holds a credential's real value or the
+  step's token, two parts of one name, a value equal to the run ID or a saved value. An `issue` whose value is missing
   fails, unless `"required": false`.
 - A setup step that saves state with `"on_error": "continue"` (a guard reading it would see nothing).
 
 Steps make real requests within the credential's scope: that's their purpose, so the person approving the
 manifest and `plan` reviews what they change.
+
+### Authenticating a step
+
+`auth` covers the common schemes, so a step never needs a second, pre-encoded copy of a credential:
+
+| `auth` | Sends | The part's placement must include |
+|---|---|---|
+| `{"basic": {"user": "client_id", "password": "client_secret"}}` | HTTP Basic from the two parts (`password` optional: `user:`) | `basic:user` and `basic:password` (or `header:Authorization`) |
+| `{"bearer": "api_key"}` | `Authorization: Bearer <api_key>` | `header:Authorization` |
+| `{"header": {"name": "X-Api-Key", "part": "api_key", "scheme": "Token"}}` | `X-Api-Key: Token <api_key>` (`scheme` optional) | `header:X-Api-Key` |
+| `{"client_credentials": {"scope": "orders:write", "audience": "https://api.acme.example"}}` | an OAuth token, then `Authorization: Bearer <token>` | the client ID at `basic:user`, its secret at `basic:password` |
+
+`client_credentials` needs a credential whose `flow` is `client_credentials` with an exact `token_url` (no `*` or
+`{param}`). Before the step's first request, sax posts `grant_type=client_credentials` (and `scope` and `audience`
+when given) to the token URL, with the client ID and secret as HTTP Basic, which every OAuth server accepts. It
+needs a 2xx JSON answer with an `access_token` (8 characters to 8 KiB of printable ASCII, no spaces) and a
+`token_type` that is `bearer` or absent. The token stays with sax: the steps of that setup or cleanup that ask for it
+reuse it until shortly before its `expires_in` or until the API answers 401, cleanup obtains its own, and it's never
+in the state, a list, an issued part, the step log or an error, so the agent never sees it; the run redacts it
+everywhere, as `[redacted <credential>/step_token]`. The token request is a line of `steps.jsonl` (`<step name>
+(token)`), and `plan` shows the token URL. The client's ID and secret go in the Basic header as they are, not
+form-encoded: a server that insists on encoding a secret holding `+`, `/` or `:` needs Go.
+
+```json
+{"name": "create the order the agent will cancel", "credential": "acme", "method": "POST",
+ "url": "https://api.acme.example/v1/orders", "auth": {"client_credentials": {}},
+ "headers": {"Idempotency-Key": "{{uuid}}"}, "json": {"reference": "run-{{runid}}"},
+ "save": [{"state": "order_id", "path": "id"}]}
+```
+
+**When to use which.** Use `auth` for these four schemes, and `{{.part}}` in `headers` for a key that goes in a
+header with other text around it. Write the setup in Go (a Go suite's `World.Reset` and `World.Cleanup` with
+`Setup.Client`, or a [hook](#hooks-when-you-need-go) step) when the API needs anything else: a signed request (HMAC,
+SigV4), a token endpoint that takes the client's secret only in the body or a signed JWT assertion, mutual TLS, a
+login that returns a session cookie, a token refreshed partway through, or a handshake over several requests whose
+values must stay secret. `sax-check` and the hosted service run no Go, so such a suite runs with `sax` from a Go
+command.
 
 A step's requests are the run's vendor spend when a [charge](#cases) prices them: setup's count against the case's
 `vendor_usd` (past it a request gets a 402 and the step fails) and leave the agent the rest; cleanup's are counted and
@@ -833,7 +876,7 @@ above says it.
 What needs a hook today: a `sax.Custom` assertion or `sax.MatchFunc` matcher (any Go over the record), a `Baseline`
 check, `PageSources`, a drive that loops (a simulated person's `PersonaReply` until satisfied), a reply's table read
 as rows, an event stream decoded, and a setup that a bounded list of steps can't say (one that falls back to another
-request when a list leaves an item out). Everything else a Go suite's `World`, `Case` and options hold has a config
+request when a list leaves an item out, or authenticates in a way [`auth`](#authenticating-a-step) doesn't cover). Everything else a Go suite's `World`, `Case` and options hold has a config
 form above.
 
 **The release binary runs config only.** A `sax-check` from a release carries what it runs agents with, so a config

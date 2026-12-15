@@ -110,6 +110,35 @@ type secretStore struct {
 	passedErr string   // why the passed-tokens list couldn't be read, if it couldn't
 	issued    []string // the substitutes the proxy issued, which the record keeps
 	keep      []string // further placeholders a saved run's record names (SavedRedactor)
+	// hidden are values host code obtained for itself and never hands the agent (a setup step's
+	// client-credentials token): redacted like a credential's parts, never swapped.
+	hidden []hiddenValue
+}
+
+// hiddenValue is one value Setup's host code keeps (SetupHandle.Hide), redacted as cred/label.
+type hiddenValue struct{ cred, label, value string }
+
+// hide adds a value Reset or Cleanup obtained for itself to what every redactor replaces.
+func (s *secretStore) hide(cred, label, value string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, h := range s.hidden {
+		if h.value == value {
+			return
+		}
+	}
+	s.hidden = append(s.hidden, hiddenValue{cred, label, value})
+}
+
+// hiddenRedactions are the hidden values as the proxy's Redact: kept out of its record and logs.
+func (s *secretStore) hiddenRedactions() []proxy.Redaction {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []proxy.Redaction
+	for _, h := range s.hidden {
+		out = append(out, proxy.Redaction{Value: h.value, To: redact.Marker(h.cred, h.label)})
+	}
+	return out
 }
 
 // redactor replaces every real value the run knows (credentials' parts, the harness's key, the
@@ -148,6 +177,9 @@ func (s *secretStore) redactor() *redact.Redactor {
 	s.mu.Lock()
 	for _, p := range s.passed {
 		sets = append(sets, redact.Set{{Value: p.Real, To: redact.Marker(p.Credential, p.Field)}})
+	}
+	for _, h := range s.hidden {
+		sets = append(sets, redact.Set{{Value: h.value, To: redact.Marker(h.cred, h.label)}})
 	}
 	keep := append(append([]string(nil), s.issued...), s.keep...)
 	s.mu.Unlock()
@@ -217,6 +249,9 @@ func (s *secretStore) values() []string {
 	s.mu.Lock()
 	for _, p := range s.passed {
 		out = append(out, p.Real)
+	}
+	for _, h := range s.hidden {
+		out = append(out, h.value)
 	}
 	s.mu.Unlock()
 	return out

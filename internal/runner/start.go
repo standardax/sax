@@ -394,7 +394,7 @@ func (r *run) proxyConfig(tc TemplateContext) ([]byte, []proxy.Guard, error) {
 	if r.spec.Person != nil {
 		cfg.Person = r.personProxy()
 	}
-	cfg.Redact = r.accountRedactions()
+	cfg.Redact = append(r.accountRedactions(), r.store.hiddenRedactions()...)
 	if err := CheckPorts(r.spec.Ports); err != nil {
 		return nil, nil, err
 	}

@@ -116,6 +116,20 @@ func TestTrimPartial(t *testing.T) {
 	}
 }
 
+// TrimPartial on a long value (a kilobytes-long token) finds its cut tail, quickly: it doesn't copy
+// the value for each length it tries.
+func TestTrimPartialLongValue(t *testing.T) {
+	long := "tok_" + strings.Repeat("abcdefghij", 800)
+	r := Strings([]string{long}, "", Options{})
+	cut := []byte("prefix " + long[:5000])
+	if got := string(r.TrimPartial(cut)); got != "prefix " {
+		t.Fatalf("%d bytes left", len(got))
+	}
+	if n := testing.AllocsPerRun(5, func() { r.TrimPartial([]byte("no value here at all")) }); n > 2 {
+		t.Errorf("%v allocations per call", n)
+	}
+}
+
 func TestMarkerRE(t *testing.T) {
 	if !MarkerRE.MatchString(Marker("acme-sandbox", "client_secret")) {
 		t.Fatal("MarkerRE doesn't match a marker")

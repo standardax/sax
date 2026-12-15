@@ -526,7 +526,7 @@ func (r *Redactor) TrimPartial(b []byte) []byte {
 	cut := 0
 	for _, f := range r.forms {
 		for k := min(len(f)-1, len(b)); k > cut && k >= PartialMin; k-- {
-			if bytes.HasSuffix(b, []byte(f[:k])) {
+			if len(b) >= k && string(b[len(b)-k:]) == f[:k] { // no copy of f per length tried
 				cut = k
 				break
 			}
