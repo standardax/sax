@@ -47,11 +47,11 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
   -harness string
     	the agent: claude-code, codex, agy, opencode, pi, cursor or chat (default "claude-code")
   -harness-key-env string
-    	variable holding the harness's API key (default: the harness's: ANTHROPIC_API_KEY for claude-code, CODEX_API_KEY for codex, GEMINI_API_KEY for agy, the model's provider's for opencode and pi, CURSOR_API_KEY for cursor and the model's provider's for chat)
+    	variable holding the harness's API key, bare or harness=var (default: the harness's: ANTHROPIC_API_KEY for claude-code, CODEX_API_KEY for codex, GEMINI_API_KEY for agy, the model's provider's for opencode and pi, CURSOR_API_KEY for cursor and the model's provider's for chat)
   -history value
     	a folder of saved runs, for the cost estimate (repeatable)
   -image string
-    	the agent image (default: sax.lock's, else the harness's built-in image)
+    	the agent image, bare or harness=image (default: sax.lock's, else the harness's built-in image)
   -inbox string
     	the inbox provider for World.Inboxes: mailpit; mailtrap with integrations/mailtrap, with settings after ? (default: sax.lock's, else the suite's, else mailpit)
   -judge-escalate value
@@ -69,7 +69,7 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
   -max-usd value
     	the most the runs may spend, in US dollars: they stop once they've spent it (each run after the turn that passes its share), and the command refuses to start when the estimate (what the runs are expected to cost) is over it, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no cap without one. It never counts calls made with a harness's key outside its CLI: set a spend limit with the provider
   -model string
-    	the harness's model (default: sax.lock's, else the harness's)
+    	the harness's model, bare or harness=model (default: sax.lock's, else the harness's)
   -n int
     	the most runs per arm (default 20)
   -package value
