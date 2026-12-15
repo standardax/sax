@@ -119,6 +119,8 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
     	the judge's model (default: sax.lock's, else the provider's: claude-opus-5-5 for anthropic)
   -judge-provider string
     	the judge's model provider: anthropic, gemini, openai, openai-decisions; jev with integrations/jev (default: sax.lock's, else the suite's, else anthropic)
+  -reuse-judged
+    	grade judged assertions with the answers the run folder's earlier verdict.json recorded for the same rubric: no model call, no key; a rubric with no recorded answer is undecided
   -run-dir string
     	a run folder holding record.json
   -store string

@@ -547,6 +547,7 @@ func judgeMain(ctx context.Context, s *suite.Suite, args []string) int {
 	jsel := judgeFlags(fs)
 	fs.StringVar(&o.SuiteDir, "suite-dir", ".", "the suite's package directory (for Grading and ReferenceLib)")
 	fs.StringVar(&o.Image, "image", "", "the image Record.Exec runs in (default: the one the run used)")
+	fs.BoolVar(&o.ReuseJudged, "reuse-judged", false, "grade judged assertions with the answers the run folder's earlier verdict.json recorded for the same rubric: no model call, no key; a rubric with no recorded answer is undecided")
 	storeFlag(fs, &o.Store, "where the run is kept: it's fetched into -run-dir, and the new verdict.json and judgments.json written back")
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
