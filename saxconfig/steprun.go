@@ -7,6 +7,8 @@ package saxconfig
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,11 +46,16 @@ type runState struct {
 	partNames []string // credential/part issued so far
 	phase     string   // "setup" or "cleanup", for the step log
 	note      func(saxhook.Step)
+	hide      func(cred, label, v string) error // adds a value to the run's redaction (saxhook.Hide)
+	uuid      string                            // {{uuid}}: fresh for each step and item, the same across its retries and polls
+	tokens    map[string]string                 // client-credentials tokens this phase obtained, by credential and request; never written anywhere
+	expires   map[string]time.Time              // when each token expires (its expires_in, less a margin); zero for no expiry given
 }
 
 func runSteps(api setupAPI, s *sax.Setup, r *sax.Record, steps []*step, cleanup bool) error {
-	rs := &runState{api: api, rec: r, lists: map[string][]string{}, deadline: time.Now().Add(maxStepsRuntime),
-		secret: func(string) bool { return false }, phase: "setup", note: func(saxhook.Step) {}}
+	rs := &runState{api: api, rec: r, lists: map[string][]string{}, tokens: map[string]string{}, expires: map[string]time.Time{}, deadline: time.Now().Add(maxStepsRuntime),
+		secret: func(string) bool { return false }, phase: "setup", note: func(saxhook.Step) {},
+		hide: func(string, string, string) error { return nil }}
 	if cleanup {
 		rs.phase = "cleanup"
 	}
@@ -71,6 +78,9 @@ func runSteps(api setupAPI, s *sax.Setup, r *sax.Record, steps []*step, cleanup 
 		rs.client = func(c sax.Credential) (*http.Client, error) { return saxhook.StepClient(s, c, requestTimeout) }
 		if saxhook.NoteStep != nil {
 			rs.note = func(e saxhook.Step) { saxhook.NoteStep(s, e) }
+		}
+		if saxhook.Hide != nil {
+			rs.hide = func(cred, label, v string) error { return saxhook.Hide(s, cred, label, v) }
 		}
 	}
 	var errs []error
@@ -107,6 +117,7 @@ func (rs *runState) run(st *step) (err error) {
 		return fmt.Errorf("the steps ran past %s", maxStepsRuntime)
 	}
 	if st.method == "" {
+		rs.uuid = newUUID()
 		return rs.save(st, nil, "")
 	}
 	items := []string{""}
@@ -116,10 +127,22 @@ func (rs *runState) run(st *step) (err error) {
 			return fmt.Errorf("%d items: at most %d", len(items), maxItems)
 		}
 	}
+	bearer := ""
+	if st.auth != nil && st.auth.kind == "client_credentials" && len(items) > 0 {
+		// Once for the step, before its items: a refused token request isn't tried per item.
+		cl, err := rs.client(st.cred)
+		if err != nil {
+			return fmt.Errorf("the credential's client: %w", err)
+		}
+		if bearer, err = rs.token(cl, st); err != nil {
+			return err
+		}
+	}
 	var errs []error
 	succeeded := false
 	for _, item := range items {
-		body, err := rs.send(st, item)
+		rs.uuid = newUUID()
+		body, err := rs.send(st, item, bearer)
 		if err != nil {
 			if st.stopFirst {
 				errs = append(errs, err)
@@ -203,6 +226,8 @@ func (rs *runState) expand(t, item string, each map[string]any, esc func(string)
 		switch {
 		case x == "runid":
 			v = rs.api.RunID()
+		case x == "uuid":
+			v = rs.uuid
 		case stateRE.MatchString(x):
 			v = rs.api.State(stateRE.FindStringSubmatch(x)[1])
 		case x == "item":
@@ -291,7 +316,7 @@ func text(v any) string {
 
 // send makes the step's request for item, with its retries and poll, and returns the response's
 // parsed JSON (nil when it isn't JSON). Errors name the step's URL as written, never a body.
-func (rs *runState) send(st *step, item string) (any, error) {
+func (rs *runState) send(st *step, item, bearer string) (any, error) {
 	p, err := rs.expand(st.pathTmpl, item, nil, pathValue)
 	if err != nil {
 		return nil, fmt.Errorf("%s %s: %w", st.method, st.pathTmpl, err)
@@ -343,11 +368,15 @@ func (rs *runState) send(st *step, item string) (any, error) {
 		var parsed any
 		var status int
 		for attempt := 1; ; attempt++ {
-			code, b, err := rs.attempt(cl, st, u, body, ctype, item, what, attempt)
+			code, b, err := rs.attempt(cl, st, u, body, ctype, item, what, attempt, bearer)
 			if err != nil {
 				return nil, err
 			}
 			status = code
+			if status == http.StatusUnauthorized && bearer != "" {
+				// The API refused the token: a later step obtains a new one.
+				delete(rs.tokens, tokenKey(st))
+			}
 			if slices.Contains(st.retryOn, status) && attempt < st.attempts {
 				if err := rs.sleep(st.wait); err != nil {
 					return nil, fmt.Errorf("%s: %v", what, err)
@@ -381,7 +410,7 @@ func (rs *runState) send(st *step, item string) (any, error) {
 
 // attempt sends the step's request once and reads its response whole (at most maxResponse).
 // Its errors say what failed, never what a URL, header or body held.
-func (rs *runState) attempt(cl *http.Client, st *step, u *url.URL, body []byte, ctype, item, what string, n int) (int, []byte, error) {
+func (rs *runState) attempt(cl *http.Client, st *step, u *url.URL, body []byte, ctype, item, what string, n int, bearer string) (int, []byte, error) {
 	ctx, cancel := context.WithDeadline(context.Background(), rs.deadline)
 	defer cancel()
 	var rd io.Reader = http.NoBody
@@ -401,6 +430,26 @@ func (rs *runState) attempt(cl *http.Client, st *step, u *url.URL, body []byte, 
 	}
 	if ctype != "" {
 		req.Header.Set("Content-Type", ctype)
+	}
+	if a := st.auth; a != nil {
+		switch a.kind {
+		case "basic":
+			// Markers in the userinfo: the client sends it as Basic auth, and the credential's swap
+			// transport puts the real values in its components.
+			pass := ""
+			if a.password != "" {
+				pass = "{{." + a.password + "}}"
+			}
+			req.SetBasicAuth("{{."+a.user+"}}", pass)
+		case "bearer", "header":
+			v := "{{." + a.part + "}}"
+			if a.scheme != "" {
+				v = a.scheme + " " + v
+			}
+			req.Header.Set(a.header, v)
+		case "client_credentials":
+			req.Header.Set("Authorization", "Bearer "+bearer)
+		}
 	}
 	if rs.requests++; rs.requests > maxRequests {
 		return 0, nil, fmt.Errorf("%s: more than %d requests in these steps", what, maxRequests)
@@ -641,7 +690,7 @@ func emptyAt(body any, path string) bool {
 
 // secretLike reports whether v is a value issued so far, or matches a built-in secret format.
 func (rs *runState) secretLike(v string) bool {
-	if slices.Contains(rs.issued, v) || rs.secret(v) {
+	if rs.secret(v) || rs.holdsToken(v) || slices.ContainsFunc(rs.issued, func(is string) bool { return overlaps(v, is) }) {
 		return true
 	}
 	return len(detect.Builtin().Detect(v, detect.Position{Where: detect.Text})) > 0
@@ -680,8 +729,14 @@ func (rs *runState) issue(st *step, body any, item string) error {
 			if !credNameRE.MatchString(name) || len(name) > 64 {
 				return fmt.Errorf("issue %s: part name %q: up to 64 letters, digits, '.', '_' and '-'", is.cred.Name, name)
 			}
-			if len(v) > maxSaved || hasControl(v) {
-				return fmt.Errorf("issue %s: part %s is longer than %d characters or holds a control character", is.cred.Name, name, maxSaved)
+			if len(v) > maxIssuedValue || hasControl(v) {
+				return fmt.Errorf("issue %s: part %s is longer than %d characters or holds a control character", is.cred.Name, name, maxIssuedValue)
+			}
+			if rs.holdsToken(v) {
+				return fmt.Errorf("issue %s: part %s holds a client-credentials token the steps obtained: it stays with sax", is.cred.Name, name)
+			}
+			if rs.secret(v) {
+				return fmt.Errorf("issue %s: part %s holds a credential's real value", is.cred.Name, name)
 			}
 			if v == rs.api.RunID() || slices.Contains(rs.saved, v) {
 				return fmt.Errorf("issue %s: part %s equals the run ID or a saved value: redacting it would hide them", is.cred.Name, name)
@@ -694,6 +749,16 @@ func (rs *runState) issue(st *step, body any, item string) error {
 	}
 	if len(rs.issued)+len(parts) > maxIssued {
 		return fmt.Errorf("issue %s: more than %d parts in a run", is.cred.Name, maxIssued)
+	}
+	total := 0
+	for _, v := range rs.issued {
+		total += len(v)
+	}
+	for _, v := range parts {
+		total += len(v)
+	}
+	if total > maxIssuedBytes {
+		return fmt.Errorf("issue %s: more than %d characters issued in a run", is.cred.Name, maxIssuedBytes)
 	}
 	if len(parts) > 0 {
 		rs.api.Issue(is.cred, parts)
@@ -725,4 +790,145 @@ func (st *step) written() string {
 		u += sep + kv[0] + "=" + v
 	}
 	return u
+}
+
+// newUUID is a random version-4 UUID, for {{uuid}}.
+func newUUID() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic("sax: no randomness for {{uuid}}: " + err.Error())
+	}
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	h := hex.EncodeToString(b[:])
+	return h[0:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
+}
+
+// holdsToken reports whether v is, holds or (8 characters or more) is part of a token this phase
+// obtained.
+func (rs *runState) holdsToken(v string) bool {
+	for _, t := range rs.tokens {
+		if overlaps(v, t) {
+			return true
+		}
+	}
+	return false
+}
+
+// overlaps reports whether v holds secret, or is a part of it at least redact.MinLen long.
+func overlaps(v, secret string) bool {
+	return strings.Contains(v, secret) || len(v) >= redact.MinLen && strings.Contains(secret, v)
+}
+
+// tokenRE is what an access token may hold: printable ASCII, no space (RFC 6750's b64token and
+// the opaque tokens servers issue).
+var tokenRE = regexp.MustCompile(`^[\x21-\x7e]+$`)
+
+// token is the client-credentials access token for st's credential, obtained once a phase: a
+// form POST of grant_type=client_credentials to the credential's exact token URL, the client's ID
+// and secret as HTTP Basic markers the swap transport fills, through the step's own client. The
+// token stays in this phase's memory: never in the state, a list, an issued part, the step log or
+// an error. Errors say what was wrong with the answer, never what it held.
+func (rs *runState) token(cl *http.Client, st *step) (string, error) {
+	a := st.auth
+	key := tokenKey(st)
+	if t, ok := rs.tokens[key]; ok && (rs.expires[key].IsZero() || time.Now().Before(rs.expires[key])) {
+		return t, nil
+	}
+	what := "the token request (POST " + a.tokenURL + ")"
+	// a.tokenURL is the credential's token_url pattern written out (exactURL): the swap transport
+	// fills the client's parts there, and nowhere off its scope.
+	u, err := url.Parse(a.tokenURL)
+	if err != nil {
+		return "", fmt.Errorf("%s: the URL doesn't parse", what)
+	}
+	f := url.Values{"grant_type": {"client_credentials"}}
+	if a.scope != "" {
+		f.Set("scope", a.scope)
+	}
+	if a.audience != "" {
+		f.Set("audience", a.audience)
+	}
+	body := f.Encode()
+	ctx, cancel := context.WithDeadline(context.Background(), rs.deadline)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "POST", a.tokenURL, strings.NewReader(body))
+	if err != nil {
+		return "", fmt.Errorf("%s: the request can't be made", what)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+	req.SetBasicAuth("{{."+a.user+"}}", "{{."+a.password+"}}")
+	// Room for the token request and the step's own, so a token isn't obtained for nothing.
+	if rs.requests+2 > maxRequests {
+		return "", fmt.Errorf("%s: more than %d requests in these steps", what, maxRequests)
+	}
+	if time.Now().After(rs.deadline) {
+		return "", fmt.Errorf("%s: the steps ran past %s", what, maxStepsRuntime)
+	}
+	rs.requests++
+	if err := publicHost(ctx, u.Hostname()); err != nil {
+		return "", fmt.Errorf("%s: %v", what, err)
+	}
+	sent := time.Now()
+	resp, err := cl.Do(req)
+	logged := saxhook.Step{Phase: rs.phase, Name: st.name + " (token)", Method: "POST", URL: a.tokenURL, Attempt: 1}
+	if err != nil {
+		logged.Error, logged.Millis = safeErr(err), time.Since(sent).Milliseconds()
+		rs.note(logged)
+		return "", fmt.Errorf("%s: %s", what, safeErr(err))
+	}
+	defer resp.Body.Close()
+	b, rerr := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
+	logged.Status, logged.Millis = resp.StatusCode, time.Since(sent).Milliseconds()
+	if rerr != nil {
+		logged.Error = "reading the response failed"
+	}
+	rs.note(logged)
+	switch {
+	case rerr != nil:
+		return "", fmt.Errorf("%s: reading the response failed", what)
+	case resp.StatusCode/100 != 2:
+		return "", fmt.Errorf("%s: status %d", what, resp.StatusCode)
+	case len(b) > maxResponse:
+		return "", fmt.Errorf("%s: response larger than %d bytes", what, maxResponse)
+	}
+	var tr struct {
+		AccessToken any `json:"access_token"`
+		TokenType   any `json:"token_type"`
+		ExpiresIn   any `json:"expires_in"`
+	}
+	if json.Unmarshal(b, &tr) != nil {
+		return "", fmt.Errorf("%s: the answer isn't a JSON object", what)
+	}
+	tok, _ := tr.AccessToken.(string)
+	if tok == "" {
+		return "", fmt.Errorf("%s: the answer has no access_token", what)
+	}
+	if len(tok) > maxToken || !tokenRE.MatchString(tok) || strings.Contains(tok, "{{") || strings.Contains(tok, "}}") {
+		// Printable ASCII with no space, and never a {{.part}} marker the swap transport would fill.
+		return "", fmt.Errorf("%s: the access_token is longer than %d characters, or holds a space, a control or non-ASCII character or {{ }}", what, maxToken)
+	}
+	if len(tok) < redact.MinLen {
+		return "", fmt.Errorf("%s: the access_token is shorter than %d characters", what, redact.MinLen)
+	}
+	if tt, ok := tr.TokenType.(string); tr.TokenType != nil && (!ok || !strings.EqualFold(tt, "bearer")) {
+		return "", fmt.Errorf("%s: token_type isn't bearer: a step sends only bearer tokens", what)
+	}
+	if err := rs.hide(st.cred.Name, "step_token", tok); err != nil {
+		return "", fmt.Errorf("%s: %v", what, err)
+	}
+	rs.tokens[key] = tok
+	delete(rs.expires, key)
+	if secs, ok := tr.ExpiresIn.(float64); ok && secs > 0 {
+		// Obtained again once within 10 seconds of expiring, or past half its life if it's that short.
+		life := time.Duration(secs * float64(time.Second))
+		rs.expires[key] = sent.Add(life - min(10*time.Second, life/2))
+	}
+	return tok, nil
+}
+
+// tokenKey names a client-credentials token: its credential and the request's scope and audience.
+func tokenKey(st *step) string {
+	return st.cred.Name + "\x00" + st.auth.scope + "\x00" + st.auth.audience
 }

@@ -202,7 +202,7 @@ func TestStepsRefusedAtLoad(t *testing.T) {
 		{`{"name": "x", "credential": "token", "method": "GET", "url": "https://{{state \"h\"}}/x"}`, `the scheme and host are written out`},
 		{`{"name": "x", "credential": "token", "method": "GET", "url": "URL/a/id-{{item}}"}`, `a template fills a whole path segment`},
 		{`{"name": "x", "credential": "token", "method": "GET", "url": "URL/a", "headers": {"X-Other": "{{.token}}"}}`, `placement doesn't put part "token" in header X-Other`},
-		{`{"name": "x", "credential": "token", "method": "GET", "url": "URL/a", "headers": {"X-Id": "{{state \"k\"}}"}}`, `a header takes only a credential's {{.part}}`},
+		{`{"name": "x", "credential": "token", "method": "GET", "url": "URL/a", "headers": {"X-Id": "{{state \"k\"}}"}}`, `a header takes a credential's {{.part}}, {{runid}} and {{uuid}}`},
 		{`{"name": "x", "credential": "token", "method": "GET", "url": "URL/a", "headers": {"Host": "evil.example"}}`, `header Host: a step can't set it`},
 		{`{"name": "x", "credential": "token", "method": "GET", "url": "URL/a", "save": [{"state": "p", "path": "0.password"}]}`, `reads a secret's place (password)`},
 		{`{"name": "x", "credential": "token", "method": "GET", "url": "URL/a", "issue": {"credential": "token", "parts": {"k": "v"}}}`, `issue only into a credential with none`},

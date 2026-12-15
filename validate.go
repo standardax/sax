@@ -114,6 +114,15 @@ func init() {
 		return &http.Client{Transport: st, Timeout: timeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, nil
 	}
+	saxhook.Hide = func(s any, cred, label, v string) error {
+		// A run's handle keeps it; another (a fake's) has no record to keep it out of.
+		if h, ok := hookArg[*Setup](s, "Hide").h.(interface {
+			Hide(cred, label, v string) error
+		}); ok {
+			return h.Hide(cred, label, v)
+		}
+		return nil
+	}
 	saxhook.NoteStep = func(s any, e saxhook.Step) {
 		// A run's handle keeps the log; another (a fake's) has none to keep.
 		if n, ok := hookArg[*Setup](s, "NoteStep").h.(interface{ NoteStep(runner.StepEntry) }); ok {

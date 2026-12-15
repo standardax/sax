@@ -52,6 +52,10 @@ var (
 	// Setup.Client's swap transport, dialing only public addresses, following no redirect, and
 	// giving up after timeout.
 	StepClient func(s, c any, timeout time.Duration) (*http.Client, error)
+	// Hide adds v to what the run redacts everywhere (its record, logs and the proxy's record), as
+	// cred/label, for s a *sax.Setup: a value a setup step obtained for itself, never the agent's.
+	// It fails when the run can't keep it (a fake's Setup) or v is too short to redact.
+	Hide func(s any, cred, label, v string) error
 	// NoteStep adds e to the run's step log (steps.jsonl), for s a *sax.Setup: a setup or cleanup
 	// step's request as written, never what a template filled in.
 	NoteStep func(s any, e Step)
