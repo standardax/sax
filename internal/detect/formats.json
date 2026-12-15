@@ -124,6 +124,19 @@
       "counter": "postgres://app:$PASSWORD@db.example.test",
       "note": "the password of scheme://user:password@host (group 1 only), of letters, digits and _-+=~.% only, ending at @",
       "exempt": "its scheme, user and @ are literal delimiters; only the password, of the token alphabet with . and %, is redacted"
+    },
+    {
+      "id": "env-password",
+      "pattern": "PGPASSWORD=(?:'|\\\\?\")?([A-Za-z0-9_+=~.%-]+)",
+      "example": [
+        "PGPASS",
+        "WORD=",
+        "examplePassw0rd",
+        " psql -h db.example.test"
+      ],
+      "counter": "PGPASSWORD=$PGPASSWORD psql -h db.example.test",
+      "note": "the value of a PGPASSWORD= assignment (group 1 only), after an optional quote, of letters, digits and _-+=~.% only; nothing just before PGPASSWORD may be a letter, digit, _ or -",
+      "exempt": "its quote and = are literal delimiters; only the value, of the token alphabet with . and %, is redacted"
     }
   ],
   "slots": {

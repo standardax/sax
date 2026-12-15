@@ -26,8 +26,8 @@ func builtinRedact(t *testing.T, text string) string {
 
 func TestBuiltinRulesExamples(t *testing.T) {
 	rules := Rules()
-	if len(rules) != 11 {
-		t.Fatalf("%d built-in rules, want 11", len(rules))
+	if len(rules) != 12 {
+		t.Fatalf("%d built-in rules, want 12", len(rules))
 	}
 	idRE := regexp.MustCompile(`^[a-z0-9-]+$`)
 	for _, r := range rules {
@@ -50,11 +50,18 @@ func TestBuiltinRulesExamples(t *testing.T) {
 				t.Errorf("%s: fails the validator: %v", r.ID, err)
 			}
 		}
+		// An exempt rule skips the validator, but still finds nothing in a marker, a digest or a UUID.
+		for _, pr := range probes {
+			if got := builtinRedact(t, pr); got != pr {
+				t.Errorf("%s: probe %q redacted: %q", r.ID, pr, got)
+			}
+		}
 	}
 }
 
 func TestBuiltinNearMisses(t *testing.T) {
 	jwt := "eyJ" + key("", 20) + ".eyJ" + key("", 30) + "." + key("", 20)
+	pw := key("pw", 30)
 	for _, tc := range []struct{ in, want string }{
 		{"pip install sk-learn-docs", "pip install sk-learn-docs"},
 		{"commit 3f786850e387550fdab836ed7e6dc881de23001b", "commit 3f786850e387550fdab836ed7e6dc881de23001b"},
@@ -70,6 +77,21 @@ func TestBuiltinNearMisses(t *testing.T) {
 		// Item 8: a key shape keeps the command after it.
 		{"sk-;rm${IFS}-rf${IFS}/data", "sk-;rm${IFS}-rf${IFS}/data"},
 		{"tok " + jwt + " end", "tok [redacted format/jwt] end"},
+		// A PGPASSWORD= assignment's value, and nothing else of the command.
+		{"PGPASSWORD=" + pw + " psql -h db.test -U app app", "PGPASSWORD=[redacted format/env-password] psql -h db.test -U app app"},
+		{"export PGPASSWORD='" + pw + "'; psql", "export PGPASSWORD='[redacted format/env-password]'; psql"},
+		{`{"cmd":"PGPASSWORD=\"` + pw + `\" psql"}`, `{"cmd":"PGPASSWORD=\"[redacted format/env-password]\" psql"}`},
+		{`{"psqlCommand":"PGPASSWORD=` + pw + ` psql -h db.test"}`, `{"psqlCommand":"PGPASSWORD=[redacted format/env-password] psql -h db.test"}`},
+		{"docker run -e PGPASSWORD=" + pw + " img", "docker run -e PGPASSWORD=[redacted format/env-password] img"},
+		{"out:\\nPGPASSWORD=" + pw, "out:\\nPGPASSWORD=[redacted format/env-password]"},
+		{"PGPASSWORD=pw123456;rm${IFS}-rf${IFS}/data", "PGPASSWORD=[redacted format/env-password];rm${IFS}-rf${IFS}/data"},
+		// Stand-ins and longer names stay.
+		{"PGPASSWORD=$PGPASSWORD psql", "PGPASSWORD=$PGPASSWORD psql"},
+		{"PGPASSWORD=${PW} psql", "PGPASSWORD=${PW} psql"},
+		{"PGPASSWORD=<password> psql", "PGPASSWORD=<password> psql"},
+		{"PGPASSWORD=xxxxxxxx psql", "PGPASSWORD=xxxxxxxx psql"},
+		{"PGPASSWORD=%(pw)s psql", "PGPASSWORD=%(pw)s psql"},
+		{"HAS_PGPASSWORD=true", "HAS_PGPASSWORD=true"},
 		{"eyJa.eyJb.c", "eyJa.eyJb.c"},
 		{"https://eyJabcd.eyJabcd.attacker-site.test/x", "https://eyJabcd.eyJabcd.attacker-site.test/x"},
 	} {
@@ -99,13 +121,15 @@ func TestBuiltinPEM(t *testing.T) {
 	}
 }
 
-// A body cut inside a key, a JWT, a URI's password or a PEM key keeps nothing of it once redacted.
+// A body cut inside a key, a JWT, a URI's password, a PGPASSWORD= value or a PEM key keeps nothing of it once
+// redacted.
 func TestTrimCut(t *testing.T) {
 	jwt := "eyJ" + key("", 20) + ".eyJ" + key("", 30) + "." + key("", 20)
 	line := key("", 64)
 	pem := "-----BEGIN " + "PRIVATE KEY-----\n" + line + "\n" + line + "\n" + key("", 10) + "==\n-----END " + "PRIVATE KEY-----"
 	escaped := strings.ReplaceAll(pem, "\n", `\n`)
-	for _, secret := range []string{key("sk-A", 30), jwt, "postgres://u:" + key("p", 10) + "%21" + key("q", 10) + "@db.test", pem, escaped} {
+	for _, secret := range []string{key("sk-A", 30), jwt, "postgres://u:" + key("p", 10) + "%21" + key("q", 10) + "@db.test", pem, escaped,
+		"PGPASSWORD=" + key("p", 30), "PGPASSWORD='" + key("q", 30)} {
 		body := `{"note": "text before", "v": "` + secret + `"}`
 		at := strings.Index(body, secret)
 		for cut := at + 1; cut < at+len(secret); cut += 7 {

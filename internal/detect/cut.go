@@ -10,7 +10,7 @@ import (
 // key, when it's CutRunMax bytes or fewer (a longer run is a blob, not the start of a token: a format that matches
 // a start that long redacts it anyway), and an unterminated PEM private key, from its BEGIN line, when everything after that line is PEM-like (base64
 // lines, raw or escaped newlines, its headers, part of an END line). Apply it to a body cut before it's redacted,
-// so the start of a key, a JWT or a URI's password the cut broke off doesn't survive because it no longer matches.
+// so the start of a key, a JWT, a URI's password or a PGPASSWORD= value the cut broke off doesn't survive because it no longer matches.
 func TrimCut(b []byte) []byte {
 	i := len(b)
 	for i > 0 && cutByte(b[i-1]) {

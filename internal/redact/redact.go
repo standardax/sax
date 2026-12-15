@@ -76,7 +76,8 @@ type Options struct {
 	// of Keep, a marker, or a template's stand-in ("$PASSWORD", "{password}", "<password>", "****").
 	URIPasswords bool
 	// Formats also replace, after the values, every match of the built-in secret formats
-	// (detect.Builtin: prefixed keys, access key IDs, JWTs, PEM private keys, URIs' passwords) with
+	// (detect.Builtin: prefixed keys, access key IDs, JWTs, PEM private keys, URIs' passwords,
+	// PGPASSWORD= values) with
 	// "[redacted format/<id>]", and Registered (detect.Compile: a suite's SecretFormats) every
 	// match of its formats with "[redacted format/<name>]", unless the match lies within one of Keep
 	// or overlaps a marker; NotSecrets (detect.CompileNotSecrets) spare built-in matches they match

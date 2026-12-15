@@ -70,3 +70,25 @@ func TestCassetteKeepsFormats(t *testing.T) {
 		t.Errorf("record keeps the example: %q", got)
 	}
 }
+
+// A database's connection info (made-up values): the password member is a slot, the connection strings' passwords
+// a URI's, and a psql command's PGPASSWORD= value its own format. The record keeps none of them; the agent gets all.
+func TestConnectionInfoKeepsNoPassword(t *testing.T) {
+	pw := fakeKey("", 32)
+	info := `{"password":"` + pw + `","externalConnectionString":"postgresql://app_user:` + pw + `@db-1.example.test:5432/app",` +
+		`"internalConnectionString":"postgresql://app_user:` + pw + `@db-1/app","psqlCommand":"PGPASSWORD=` + pw +
+		` psql -h db-1.example.test -U app_user app"}`
+	e := newEnv(t, Config{}, map[string]http.HandlerFunc{"api.vendor.test": func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(info))
+	}})
+	if _, body := e.get("https://api.vendor.test/v1/databases/db-1/connection-info"); string(body) != info {
+		t.Fatalf("the agent got %q", body)
+	}
+	got := string(e.lines(1)[0].Request.RespBody)
+	if strings.Contains(got, pw) || !strings.Contains(got, "PGPASSWORD=[redacted format/env-password] psql -h db-1.example.test") ||
+		!strings.Contains(got, "app_user:[redacted format/uri-password]@db-1.example.test:5432/app") {
+		t.Errorf("record body %q", got)
+	}
+	assertNoSecrets(t, e.dir, pw)
+}
