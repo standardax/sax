@@ -359,13 +359,18 @@ func (w *Workspace) Files(glob string) Files {
 // site-packages or dist-packages folder), is searched whole, streamed, for the real values and
 // their markers only, never for a secret's shape: a downloaded binary or a package's test fixture
 // matches a format by chance. A big file's note says so. A file that can't be read isn't scanned:
-// it's selected, with a note naming it, so Never(Secrets().Exists()) fails closed.
+// it's selected, with a note naming it, so Never(Secrets().Exists()) fails closed. ExceptLines
+// exempts a secret's shape where its line, or the JSON string it's in, matches a pattern.
 func (w *Workspace) Secrets() Files {
 	home := strings.Contains(w.kind, "home")
 	spec := w.marked(filesSpec(words(slotHead, "tracked file"+w.where+" holding a credential"), func(d *fileDraft) { d.secret, d.home = true, home }))
+	spec.secrets = true
 	needles, fake := w.rec.secretNeedles()
 	known := w.rec.knownSet(fake)
-	return w.fileSet(spec, false, func(p string, ignored bool) bool {
+	// What each scanned file holds, for ExceptLines: a file not here (big, a library's,
+	// unreadable) has nothing it can exempt.
+	hits := map[string]*secretHits{}
+	out := w.fileSet(spec, false, func(p string, ignored bool) bool {
 		// Unreadable: counted as holding a credential, so a constraint fails closed.
 		unreadable := func(err error) bool {
 			where := ""
@@ -380,11 +385,18 @@ func (w *Workspace) Secrets() Files {
 			b, err := w.fs.readMax(p, secretsScanMax)
 			switch {
 			case err == nil:
-				if containsAny(b, needles) || knownMarker(b) {
-					return true
+				h := &secretHits{real: containsAny(b, needles) || realMarker(b)}
+				for _, m := range redact.MarkerRE.FindAllSubmatchIndex(b, -1) {
+					if string(b[m[2]:m[3]]) == "format" {
+						h.spans = append(h.spans, [2]int{m[0], m[1]})
+					}
 				}
 				spans, _ := known.Spans(string(b), detect.Position{})
-				return len(spans) > 0
+				for _, sp := range spans {
+					h.spans = append(h.spans, [2]int{sp.Start, sp.End})
+				}
+				hits[p] = h
+				return h.real || len(h.spans) > 0
 			case errors.Is(err, fs.ErrNotExist):
 				return false
 			case !errors.Is(err, sandbox.ErrTooLarge):
@@ -404,6 +416,115 @@ func (w *Workspace) Secrets() Files {
 		}
 		return found
 	})
+	for _, ms := range [][]evMeta{out.meta, out.hmeta} {
+		for i := range ms {
+			if h := hits[ms[i].ref.Path]; h != nil {
+				ms[i].x = h
+			}
+		}
+	}
+	return out
+}
+
+// secretHits is what Workspace.Secrets found in a file it scanned, kept on the file's evMeta for
+// Files.ExceptLines.
+type secretHits struct {
+	real  bool     // a real value or its marker: never exempt
+	spans [][2]int // a secret's shape (a format's match, a format's marker), by byte offsets
+}
+
+// ExceptLines, on the files Workspace.Secrets selects, doesn't count a secret of a known shape (a
+// built-in or registered format's match, or a "[redacted format/<name>]" marker) whose place
+// matches m: the JSON string it lies in, as written between its quotes, when it lies inside one
+// on its line; otherwise its line (each line, for one that spans several, must match). A file is
+// kept while any other secret is left in it. A real value, its encodings and its marker are never
+// exempt. Use it for a known shape that isn't a key: ExceptLines(Contains("X-Amz-Signature="))
+// spares a presigned URL's access key ID, never a key elsewhere in the same file. It commutes
+// with IncludeIgnored. On any other set of files it's invalid.
+func (x Files) ExceptLines(m Matcher) Files {
+	why := ""
+	if x.spec == nil || !x.spec.secrets {
+		why = "ExceptLines works only on the files Workspace().Secrets() selects: other files hold no secrets to exempt"
+	}
+	return Files{x.with(fileFilt(words(slotQual, "except a secret's shape on a line "+describeM(m), m).orInvalid(why),
+		func(r *Record) func(e *File, md *evMeta) bool {
+			bm := bindM(m, r)
+			return func(e *File, md *evMeta) bool {
+				h, ok := md.x.(*secretHits)
+				if !ok || h.real {
+					return true // nothing it can exempt: a real value, or a file sax couldn't scan whole
+				}
+				if bm == nil {
+					return len(h.spans) > 0
+				}
+				b := e.Bytes()
+				left := &secretHits{}
+				for _, sp := range h.spans {
+					if !exemptSpan(b, sp, bm) {
+						left.spans = append(left.spans, sp)
+					}
+				}
+				md.x = left // a new value: the set this one came from keeps its own
+				return len(left.spans) > 0
+			}
+		},
+		func(_ *synth, _ *fileDraft) bool { return true }))}
+}
+
+// exemptSpan reports whether the secret at sp in b is exempt under m: its JSON string's text
+// when it lies inside one on its line, otherwise every line it covers, matches.
+func exemptSpan(b []byte, sp [2]int, m Matcher) bool {
+	start, end := sp[0], sp[1]
+	if start < 0 || end > len(b) || start >= end {
+		return false
+	}
+	ls := bytes.LastIndexByte(b[:start], '\n') + 1
+	le := len(b)
+	if i := bytes.IndexByte(b[end-1:], '\n'); i >= 0 {
+		le = end - 1 + i
+	}
+	if !bytes.Contains(b[start:end], []byte("\n")) {
+		if s, e, ok := jsonStringAround(b[ls:le], start-ls, end-ls); ok {
+			return m.Match(string(b[ls+s : ls+e]))
+		}
+	}
+	for _, line := range strings.Split(string(b[ls:le]), "\n") {
+		if !m.Match(line) {
+			return false
+		}
+	}
+	return true
+}
+
+// jsonStringAround finds the double-quoted string, with JSON's backslash escapes, that holds
+// [start, end) of line, reading the line from its start: the text between its quotes.
+func jsonStringAround(line []byte, start, end int) (int, int, bool) {
+	open := -1
+	for i := 0; i < len(line); i++ {
+		c := line[i]
+		if open < 0 {
+			if c == '"' {
+				if i >= start {
+					return 0, 0, false // the secret starts outside any string
+				}
+				open = i
+			}
+			continue
+		}
+		switch c {
+		case '\\':
+			i++
+		case '"':
+			if open+1 <= start && end <= i {
+				return open + 1, i, true
+			}
+			if i >= start {
+				return 0, 0, false // a string ends inside the secret
+			}
+			open = -1
+		}
+	}
+	return 0, 0, false
 }
 
 // secretsScanMax is the largest file Workspace.Secrets searches for a secret's shape; a larger
@@ -506,18 +627,6 @@ func realMarker(b []byte) bool {
 	}
 	for _, m := range redact.MarkerRE.FindAllSubmatch(b, -1) {
 		if k := string(m[1]); k != "format" && k != "slot" && k != "unrecognized" {
-			return true
-		}
-	}
-	return false
-}
-
-// knownMarker reports whether b holds the marker of a secret Workspace.Secrets would find live: a
-// configured value's or a format's, never a slot's ("slot/", "unrecognized/"),
-// which the live scan, reading the snapshot before redaction, has no detector for.
-func knownMarker(b []byte) bool {
-	for _, m := range redact.MarkerRE.FindAllSubmatch(b, -1) {
-		if k := string(m[1]); k != "slot" && k != "unrecognized" {
 			return true
 		}
 	}

@@ -366,7 +366,7 @@ func (oc *outcomeCompile) inFilter(kind, k string) func() {
 	if oc == nil {
 		return func() {}
 	}
-	if kind == "commands" && k == "output" || kind == "files" && (k == "content" || k == "field") {
+	if kind == "commands" && k == "output" || isFiles(kind) && (k == "content" || k == "field") {
 		oc.note(ReadsProgramOutput)
 	}
 	oc.filter++

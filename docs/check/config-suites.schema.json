@@ -1574,6 +1574,48 @@
       },
       "type": "object"
     },
+    "filters secrets": {
+      "additionalProperties": false,
+      "properties": {
+        "added": {
+          "const": true
+        },
+        "changed": {
+          "const": true
+        },
+        "content": {
+          "$ref": "#/$defs/matcher"
+        },
+        "deleted": {
+          "const": true
+        },
+        "edited": {
+          "const": true
+        },
+        "except": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "except_lines": {
+          "$ref": "#/$defs/matcher"
+        },
+        "field": {
+          "additionalProperties": {
+            "$ref": "#/$defs/matcher"
+          },
+          "type": "object"
+        },
+        "include_ignored": {
+          "const": true
+        },
+        "path": {
+          "$ref": "#/$defs/matcher"
+        }
+      },
+      "type": "object"
+    },
     "filters skills": {
       "additionalProperties": false,
       "properties": {
@@ -3570,6 +3612,9 @@
               },
               "type": "array"
             },
+            "except_lines": {
+              "$ref": "#/$defs/matcher"
+            },
             "exit": {
               "$ref": "#/$defs/matcher"
             },
@@ -3988,6 +4033,9 @@
                 "type": "string"
               },
               "type": "array"
+            },
+            "except_lines": {
+              "$ref": "#/$defs/matcher"
             },
             "exit": {
               "$ref": "#/$defs/matcher"
@@ -4493,6 +4541,9 @@
               },
               "type": "array"
             },
+            "except_lines": {
+              "$ref": "#/$defs/matcher"
+            },
             "field": {
               "additionalProperties": {
                 "$ref": "#/$defs/matcher"
@@ -4506,7 +4557,7 @@
               "$ref": "#/$defs/matcher"
             },
             "secrets": {
-              "$ref": "#/$defs/filters files"
+              "$ref": "#/$defs/filters secrets"
             }
           },
           "required": [

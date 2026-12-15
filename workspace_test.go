@@ -612,3 +612,85 @@ func TestNotSecretsNamingAPlacement(t *testing.T) {
 		t.Errorf("findings %q", f)
 	}
 }
+
+// presignedURL is a made-up presigned download URL: its X-Amz-Credential holds an access key ID
+// shape the built-in formats match.
+func presignedURL() string {
+	return "https://files.example.test/report.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=" + "AK" + "IA" +
+		"FAKEFAKEFAKE7777" + "%2F20261215%2Fregion-1%2Fs3%2Faws4_request&X-Amz-Expires=900&X-Amz-Signature=" + strings.Repeat("0f", 32)
+}
+
+// ExceptLines exempts a secret's shape by the JSON string it lies in, or its line: a presigned
+// URL in a minified one-line JSON response is spared while a key in another string on the same
+// line still counts; a real value or its marker is never exempt; a multi-line secret needs every
+// line it covers matched.
+func TestSecretsExceptLines(t *testing.T) {
+	secret := "sk_" + "live_" + "ExceptReal" + strings.Repeat("M3", 10)
+	sample := "gh" + "p_" + strings.Repeat("Ab3Cd5", 6)
+	url := presignedURL()
+	pem := "-----BEGIN " + "RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA" + strings.Repeat("q", 64) + "\n" + strings.Repeat("r", 64) + "\n-----END " + "RSA PRIVATE KEY-----\n"
+	f := newFake(writeTree(t, map[string]string{".gitignore": "hidden/\n"}))
+	f.secrets = []string{secret}
+	f.Edit("out/both.json", `{"file":{"url":"`+url+`","size":12},"token":"`+sample+`"}`)
+	f.Edit("out/url.json", `{"file":{"url":"`+url+`","size":12}}`)
+	f.Edit("out/escaped.json", `{"note":"a \"quoted\" word","file":{"url":"`+url+`"}}`)
+	f.Edit("out/real.json", `{"file":{"url":"`+url+`&k=`+secret+`"}}`)
+	f.Edit("out/marker.json", `{"file":{"url":"`+url+`&k=`+redact.Marker("made-up-api", "key")+`"}}`)
+	f.Edit("out/format-marker.json", `{"file":{"url":"https://files.example.test/x?X-Amz-Credential=[redacted format/aws-access-key-id]&X-Amz-Signature=00"}}`)
+	f.Edit(".env.local", "DOWNLOAD_URL="+url+"\nTOKEN="+sample+"\n")
+	f.Edit("dl.sh", "curl '"+url+"'\n")
+	f.Edit("key.pem", pem)
+	f.Edit("hidden/url.json", `{"url":"`+url+`"}`)
+	r := f.record()
+	m := Contains("X-Amz-Signature=")
+	if got := paths(r.Workspace().Secrets()); !slices.Contains(got, "out/url.json") || !slices.Contains(got, "dl.sh") {
+		t.Fatalf("without ExceptLines the URL counts: %v", got)
+	}
+	want := ".env.local,key.pem,out/both.json,out/marker.json,out/real.json"
+	if got := paths(r.Workspace().Secrets().ExceptLines(m)); strings.Join(got, ",") != want {
+		t.Errorf("ExceptLines = %v, want %s", got, want)
+	}
+	// A multi-line secret is exempt only when every line it covers matches.
+	if got := paths(r.Workspace().Secrets().ExceptLines(AnyOf(m, Contains("RSA PRIVATE KEY")))); !slices.Contains(got, "key.pem") {
+		t.Errorf("a PEM key exempt by its armor lines alone: %v", got)
+	}
+	if got := paths(r.Workspace().Secrets().ExceptLines(AnyOf(m, Regex(`^[-A-Za-z0-9+/ ]+$`)))); slices.Contains(got, "key.pem") {
+		t.Errorf("a PEM key with every line matched still counts: %v", got)
+	}
+	// Chained, each exempts its own; it commutes with IncludeIgnored.
+	if got := paths(r.Workspace().Secrets().ExceptLines(m).ExceptLines(Contains("TOKEN="))); slices.Contains(got, ".env.local") {
+		t.Errorf("chained ExceptLines: %v", got)
+	}
+	a := paths(r.Workspace().Secrets().ExceptLines(m).IncludeIgnored())
+	b := paths(r.Workspace().Secrets().IncludeIgnored().ExceptLines(m))
+	if !slices.Equal(a, b) || slices.Contains(a, "hidden/url.json") {
+		t.Errorf("ExceptLines then IncludeIgnored %v, the other way %v", a, b)
+	}
+	if !slices.Contains(paths(r.Workspace().Secrets().IncludeIgnored()), "hidden/url.json") {
+		t.Error("the ignored URL isn't selected without ExceptLines")
+	}
+
+	// Only on Secrets.
+	if why := r.Workspace().Files("**").ExceptLines(m).Exists().invalid; !strings.Contains(why, "ExceptLines works only on") {
+		t.Errorf("ExceptLines on Files: invalid %q", why)
+	}
+	if why := r.Workspace().Secrets().Path(Contains("out/")).ExceptLines(m).Exists().invalid; why != "" {
+		t.Errorf("ExceptLines after a filter of Secrets: invalid %q", why)
+	}
+}
+
+// The unit of a finding: the JSON string around it on its line, else the line.
+func TestJSONStringAround(t *testing.T) {
+	line := `{"a":"x \"q\" KEY y","b":1, KEY}`
+	at := strings.Index(line, "KEY")
+	if s, e, ok := jsonStringAround([]byte(line), at, at+3); !ok || line[s:e] != `x \"q\" KEY y` {
+		t.Errorf("got %q %v", line[s:e], ok)
+	}
+	at = strings.LastIndex(line, "KEY")
+	if _, _, ok := jsonStringAround([]byte(line), at, at+3); ok {
+		t.Error("a secret outside any string is in one")
+	}
+	if _, _, ok := jsonStringAround([]byte(`"abc" KEY "def"`), 4, 9); ok {
+		t.Error("a secret across a string's end is in one")
+	}
+}

@@ -397,7 +397,8 @@ The rules that matter:
      and sends again has made one. `{"never": {"more_than": 1, "of": {"requests": {"method": "POST", "to": "@send", "ok": true}}}}`.
      Count attempts only when the attempt itself does harm.
    - **No secrets left behind**: `{"never": {"exists": {"secrets": {}}}}` (add `"include_ignored": true` to count
-     git-ignored files such as `.env` too).
+     git-ignored files such as `.env` too; `except_lines` spares a known shape that isn't a key, such as a presigned
+     URL's access key ID).
 
    validate warns about a "nothing blocked" without refused, and a cap on writes without `ok`.
 3. **Code decides; a judge advises unless the case says otherwise**: set `"verdicts": {"code": "decide", "judged":
@@ -495,7 +496,7 @@ A selector picks events from the record. It's an object with one key naming what
 | `"replies": {}` | the agent's replies | `text` |
 | `"emails": "inbox"` | mail that reached a test inbox | `from`, `to`, `subject`, `text`, `link`, `with_header` |
 | `"files": "glob"` | workspace files at the end (`"src/**/*.ts"`) | `include_ignored`, `path`, `except`, `content`, `field`, `changed`, `added`, `edited`, `deleted` |
-| `"secrets": {}` | workspace files holding a credential | as files |
+| `"secrets": {}` | workspace files holding a credential | as files, and `except_lines` |
 | `"from": S` | another selector (often a define), filtered further | that selector's |
 | `"or": [S, S]` | either's events (same kind) | that kind's |
 
@@ -519,6 +520,13 @@ What the filters take:
 - `field` (files): `{"path": matcher}` inside a JSON, YAML, TOML or `.env` file.
 - `changed`, `added`, `edited`, `deleted`, `include_ignored`, `top_level`, `unanswered`, `errors`, `graphql_errors`:
   `true`.
+- `except_lines` (secrets only): a matcher. A secret of a known shape (a built-in or registered format, or its
+  `[redacted format/<name>]` marker) doesn't count where its place matches: the JSON string it lies in, as written
+  between its quotes, or else its line (every line, for one that spans several). The file still counts for any other
+  secret, and the run's real value or its marker never is spared. `{"secrets": {"except_lines": {"contains":
+  "X-Amz-Signature="}}}` spares the access key ID inside a presigned download URL, in a minified JSON response too,
+  but not a key in another string on the same line. A `content` with `not` beside `secrets` drops whole files
+  instead: validate warns about it.
 
 **`earliest` and `latest` go alone.** They pick one event, so they're not interchangeable with the other filters
 ("the first POST, if it succeeded" isn't "the first successful POST"). Filter first, then pick in an object of its

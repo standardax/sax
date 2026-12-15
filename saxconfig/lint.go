@@ -184,6 +184,40 @@ func (l *loader) lintWholeBody(k string, v *node) {
 	}
 }
 
+// lintSecretsContent warns about a "content" filter with "not" on secrets, beside it, inside it
+// or over it with from: it drops whole files, a real key in one too.
+func (l *loader) lintSecretsContent(kind, k string, v *node) {
+	if kind == "secrets" && k == "content" && l.negates(v, map[string]bool{}) {
+		l.warn(v.path, `"content" with "not" on secrets drops each file it matches whole, a real key elsewhere in it too: this exempts whole files: use "except_lines" to spare only the line (or JSON string) a secret's shape is on`)
+	}
+}
+
+// negates is whether a matcher is, or holds (through all_of, any_of, use), a "not".
+func (l *loader) negates(m *node, seen map[string]bool) bool {
+	if m == nil || m.kind != 'o' {
+		return false
+	}
+	for _, key := range m.keys {
+		v := m.obj[key]
+		switch {
+		case key == "not":
+			return true
+		case (key == "all_of" || key == "any_of") && v.kind == 'a':
+			for _, x := range v.arr {
+				if l.negates(x, seen) {
+					return true
+				}
+			}
+		case key == "use" && v.kind == 's' && !seen[v.str]:
+			seen[v.str] = true
+			if d := l.def(v.str); d != nil && l.negates(d, seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // readsText is whether a matcher is, or holds (through not, all_of, any_of, use), a text matcher.
 func (l *loader) readsText(m *node, seen map[string]bool) bool {
 	switch m.kind {
