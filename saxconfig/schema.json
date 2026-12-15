@@ -484,6 +484,63 @@
         }
       ]
     },
+    "auth": {
+      "additionalProperties": false,
+      "properties": {
+        "basic": {
+          "$ref": "#/$defs/auth basic"
+        },
+        "bearer": {
+          "type": "string"
+        },
+        "client_credentials": {
+          "$ref": "#/$defs/auth client_credentials"
+        },
+        "header": {
+          "$ref": "#/$defs/auth header"
+        }
+      },
+      "type": "object"
+    },
+    "auth basic": {
+      "additionalProperties": false,
+      "properties": {
+        "password": {
+          "type": "string"
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "auth client_credentials": {
+      "additionalProperties": false,
+      "properties": {
+        "audience": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "auth header": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "part": {
+          "type": "string"
+        },
+        "scheme": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "auth_code": {
       "additionalProperties": false,
       "properties": {
@@ -4504,6 +4561,9 @@
     "step": {
       "additionalProperties": false,
       "properties": {
+        "auth": {
+          "$ref": "#/$defs/auth"
+        },
         "credential": {
           "type": "string"
         },
@@ -4607,6 +4667,9 @@
           {
             "additionalProperties": false,
             "properties": {
+              "auth": {
+                "$ref": "#/$defs/auth"
+              },
               "credential": {
                 "type": "string"
               },

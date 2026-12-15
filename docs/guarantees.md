@@ -1617,12 +1617,20 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
 - A step goes only to its credential's scope, over https on the default port, with templates only as whole path
   segments or query values of letters, digits, `_` and `-`; it follows no redirect and dials only public addresses
   (`TestStepsRefusedAtLoad`, `TestStepsRefusedAtRun`).
-- A credential's value reaches a step's request only as `{{.part}}` in a header its placement names; a header never
-  takes a value from a response, the state or the record (`TestStepsRefusedAtLoad`, `TestStepsReset`).
+- A credential's value reaches a step's request only as `{{.part}}` in a header its placement names, or through the
+  step's `auth`: HTTP Basic, bearer or a named header, each only for parts whose placement already puts them there;
+  a header never takes a value from a response, the state or the record, only parts, `{{runid}}` and `{{uuid}}`
+  (`TestStepsRefusedAtLoad`, `TestStepsReset`, `TestStepAuthRefusedAtLoad`, `TestStepAuthBasic`,
+  `TestStepAuthBearerAndHeader`).
+- A client-credentials token a step obtains (`auth: client_credentials`, the client's ID and secret as Basic at the
+  credential's exact token URL) stays in that setup's or cleanup's memory and goes only in the `Authorization` of
+  its steps' requests: never in the state, a list, an issued part, the step log or an error, and a value holding it
+  isn't saved or issued. It can't hold a `{{.part}}` marker, and the run redacts it like a credential's part, in the
+  proxy's record too (`TestStepAuthClientCredentials`, `TestStepAuthClientCredentialsRefused`, `TestSetupHideRedacts`).
 - A value a step saves to state or a list is typed, short, and never a secret's place, a credential's or issued
   value, or a known secret format; values leave a response unredacted only through `issue`, which takes parts of 8
-  characters or more into a credential with no secrets of its own (`TestStepsRefusedAtLoad`, `TestStepsRefusedAtRun`,
-  `TestStepsReset`).
+  characters to 8 KiB (32 KiB in all) into a static credential with no secrets of its own (`TestStepsRefusedAtLoad`,
+  `TestStepsRefusedAtRun`, `TestStepsReset`, `TestStepIssuesLargeValues`, `TestStepIssuedBytesBounded`).
 - Every folder a config names (a repo, setup files, references, grading, sources, skills, a pick's repo, the
   reference library) is inside its own folder: an absolute path, a `..` or a symlink out is refused at load
   (`TestPathsStayInTheConfigFolder`, `TestPathSymlinkOut`). A cloned repository is https with no user or password

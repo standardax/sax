@@ -232,6 +232,17 @@ func (s setupHandle) Issue(cred string, parts map[string]string) error {
 	return nil
 }
 
+// Hide adds a value Reset or Cleanup obtained for itself (a setup step's client-credentials
+// token) to what the run redacts everywhere, as cred/label; it's never swapped or given to the
+// agent. Values shorter than redact.MinLen can't be redacted reliably and are refused.
+func (s setupHandle) Hide(cred, label, value string) error {
+	if len(value) < redact.MinLen {
+		return fmt.Errorf("a hidden value is shorter than %d characters, too short to redact reliably", redact.MinLen)
+	}
+	s.r.store.hide(cred, label, value)
+	return nil
+}
+
 func (s setupHandle) Inbox(name string) (string, bool)               { return s.r.inboxAddress(name) }
 func (s setupHandle) InboxMessages(name string) ([]rec.Email, error) { return s.r.inboxMessages(name) }
 
