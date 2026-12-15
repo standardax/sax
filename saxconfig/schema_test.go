@@ -97,7 +97,7 @@ var formTypes = map[string]map[string]string{
 	"wording":             {"id": "string", "text": "string"},
 	"case": {"id": "string", "summary": "string", "labels": "stringMap", "tags": "strings", "pages": "strings", "sources": "strings",
 		"exclusive": "strings", "skip": "string", "reference": "string", "grading": "string", "world": "#world", "limits": "#limits",
-		"wordings": "[]#wording", "drive": "#drive", "grade": "[]#grade", "define": "object", "checks": "#checks", "verdicts": "#case verdicts"},
+		"wordings": "[]#wording", "drive": "#drive", "grade": "[]#grade", "define": "object", "checks": "#checks", "verdicts": "#case verdicts", "outcome": "#outcome"},
 	"world": {"repo": "string", "env": "stringMap", "prepare": "commands", "setup_files": "string", "keep_dependencies": "boolean",
 		"registries": "strings", "inboxes": "strings", "credentials": "strings", "guards": "strings", "setup": "#steps", "cleanup": "#steps", "run_objects": "strings",
 		"mcp": "[]#mcp server", "skills": "[]#skill", "repo_git": "#repo_git", "services": "[]#service", "ports": "integers", "browser": "boolean", "person": "#person"},

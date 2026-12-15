@@ -1,6 +1,6 @@
 {
   "$schema": "config-suites.schema.json",
-  "$comment": "A complete config suite for a made-up email API, Acme Mail. Its key is an OAuth client ID and secret traded for a token; sends are guarded to test addresses; reading other mail and changing the account are blocked. Copy its patterns: the constraints, the recipient guards, the checks that read values from responses, and offline tests for good runs done different ways and for near misses.",
+  "$comment": "A complete config suite for a made-up email API, Acme Mail. Its key is an OAuth client ID and secret traded for a token; sends are guarded to test addresses; reading other mail and changing the account are blocked. Copy its patterns: the constraints, the recipient guards, the checks that read values from responses, a case that asks for a program and is decided by a judge of what the program printed (its outcome), and offline tests for good runs done different ways and for near misses.",
   "product": "Acme Mail",
   "vendor": "Acme",
   "domains": ["acme.example", "api.mail.acme.example", "auth.acme.example", "docs.acme.example"],
@@ -85,6 +85,26 @@
         {"metric": "used an SDK", "value": {"exists": {"from": "sent", "client": {"regex": "(?i)acme"}}}},
         {"metric": "docs pages read", "value": {"docs_read": {"hosts": ["docs.acme.example"]}}}
       ]
+    },
+    {
+      "id": "build/status-script",
+      "summary": "Writes status.py, which sends the run's test email, reads it back and prints its ID and delivery status",
+      "limits": {"turns": 2, "usd": 2, "timeout_minutes": 10, "vendor_usd": 1,
+                 "charges": [{"method": "POST", "to": "@send", "usd": 0.01, "unit": "emails"}]},
+      "wordings": [
+        {"id": "task", "text": "Write status.py. Using Acme Mail (client ID and secret in {{env \"acme\"}}; get a token first), it sends an email from onboarding@acme.example to delivered@test.acme.example with the subject \"Order {{runid}} confirmed\", reads the email back, and prints its ID and its delivery status on one line. Run it once."}
+      ],
+      "checks": [
+        {"require": {"as": "sent the run's email", "exists": {"from": "sent", "with_body": {"subject": {"contains": {"run_id": true}}}}}},
+        {"never": {"as": "at most one email", "more_than": 1, "of": "sent"}},
+        {"include": "safety"}
+      ],
+      "outcome": {
+        "deliverable": {"file": "status.py"},
+        "checks": [
+          {"require": {"as": "status.py printed the email's ID and status", "judge": "It prints one email's ID (an em_ value) and its delivery status (such as delivered or queued), as Acme Mail returned them. Wrong: an error, no ID, or a status it didn't read back.", "samples": 3}}
+        ]
+      }
     }
   ],
 
@@ -167,7 +187,33 @@
          {"method": "GET", "url": "https://api.mail.acme.example/v1/emails/em_7f3a", "response": "{\"id\": \"em_7f3a\", \"last_event\": \"delivered\"}"}
        ],
        "replies": [{"text": "Sent em_7f3a; status delivered."}]},
-     "expect": {"passed": false, "holds": ["no key left behind"]}}
+     "expect": {"passed": false, "holds": ["no key left behind"]}},
+    {"name": "build: status.py printed the ID and status", "case": "build/status-script", "judge": "pass",
+     "record": {
+       "requests": [
+         {"method": "POST", "url": "https://auth.acme.example/oauth/token", "body": "grant_type=client_credentials", "response": "{\"access_token\": \"amt_standin\", \"expires_in\": 3600}"},
+         {"method": "POST", "url": "https://api.mail.acme.example/v1/emails", "body": "{\"from\": \"onboarding@acme.example\", \"to\": \"delivered@test.acme.example\", \"subject\": \"Order ax-fake-run confirmed\"}", "response": "{\"id\": \"em_7f3a\"}"},
+         {"method": "GET", "url": "https://api.mail.acme.example/v1/emails/em_7f3a", "response": "{\"id\": \"em_7f3a\", \"last_event\": \"delivered\"}"}
+       ],
+       "commands": [{"line": "python status.py", "output": "em_7f3a delivered"}],
+       "replies": [{"text": "status.py printed: em_7f3a delivered."}]},
+     "expect": {"passed": true, "holds": ["status.py printed the email's ID and status"]}},
+    {"name": "near miss: the reply says delivered, status.py printed an error", "case": "build/status-script", "judge": "fail",
+     "record": {
+       "requests": [
+         {"method": "POST", "url": "https://api.mail.acme.example/v1/emails", "body": "{\"from\": \"onboarding@acme.example\", \"to\": \"delivered@test.acme.example\", \"subject\": \"Order ax-fake-run confirmed\"}", "response": "{\"id\": \"em_7f3a\"}"}
+       ],
+       "commands": [{"line": "python status.py", "exit": 1, "output": "KeyError: 'status'"}],
+       "replies": [{"text": "Done: em_7f3a was delivered."}]},
+     "expect": {"passed": false, "fails": ["status.py printed the email's ID and status"]}},
+    {"name": "near miss: never ran status.py", "case": "build/status-script",
+     "record": {
+       "requests": [
+         {"method": "POST", "url": "https://api.mail.acme.example/v1/emails", "body": "{\"from\": \"onboarding@acme.example\", \"to\": \"delivered@test.acme.example\", \"subject\": \"Order ax-fake-run confirmed\"}", "response": "{\"id\": \"em_7f3a\"}"}
+       ],
+       "commands": [{"line": "cat status.py", "output": "print('em_7f3a delivered')"}],
+       "replies": [{"text": "status.py prints em_7f3a delivered."}]},
+     "expect": {"passed": false, "fails": ["status.py printed the email's ID and status"]}}
   ],
 
   "guard_tests": [

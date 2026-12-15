@@ -509,7 +509,7 @@ needs its row in the table, by hand.
 
 - `results`: 560 lines; imports rec, runfiles, verdict.
 
-- `saxconfig`: ~10k lines; imports bundle, checkconfig, checks, detect, netguard, preflight, query, rec, redact, sax, saxhook, srcscan, verdict.
+- `saxconfig`: ~10k lines; imports bundle, checkconfig, checks, detect, netguard, preflight, query, rec, redact, runfiles, sax, saxhook, srcscan, verdict.
 
 - `saxtest`: 340 lines; imports manifest, results, sax, saxhook, suite, verdict.
 

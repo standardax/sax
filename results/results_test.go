@@ -9,6 +9,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/standardax/sax/internal/verdict"
 )
 
 // Run files in the shape sax writes them (testdata/runs: a fix candidate, a validate run and a pick
@@ -292,5 +294,27 @@ func TestWalkUnreadable(t *testing.T) {
 	}
 	if len(runs) != 1 || runs[0].Record.Case != "use/y" {
 		t.Errorf("the runs read before the error: %+v", runs)
+	}
+}
+
+// OutcomeOf reads a run's outcome check from its verdict, with or without its record, and
+// Calibrate checks a judge only against a person's pass and fail labels.
+func TestOutcomeOf(t *testing.T) {
+	v := &Verdict{Assertions: []Assertion{
+		{Kind: "require", Description: "It prints the title.", Group: []string{"outcome"}, Applied: true, Pass: true, Holds: true,
+			Reads: "judge", Source: "judged", Role: "decides", Judge: &verdict.JudgeRun{Model: "m"}},
+	}}
+	o := OutcomeOf(Run{Dir: "use/x/codex/0", Verdict: v})
+	if o.Verdict != "passed" || o.Outcome != "passed" || o.DecidedBy != "judge" || o.OutcomeChecked || o.Judge == nil {
+		t.Errorf("verdict only: %+v", o)
+	}
+	if o := OutcomeOf(Run{Verdict: &Verdict{Assertions: []Assertion{{Kind: "require", Applied: true, Pass: true, Role: "decides"}}}}); o.Outcome != "not_configured" {
+		t.Errorf("no outcome check: %+v", o)
+	}
+	fail := o
+	fail.Dir, fail.Verdict, fail.Outcome, fail.Judge = "use/x/codex/1", "failed", "failed", &OutcomeJudge{Criteria: o.Judge.Criteria, Model: "m", Graded: true}
+	outs := []RunOutcome{o, fail}
+	if cal := Calibrate(outs, map[string]string{"use/x/codex/0": "pass", "use/x/codex/1": "fail"}); len(cal) != 1 || !cal[0].Calibrated || !outs[0].OutcomeChecked {
+		t.Errorf("%+v %+v", cal, outs)
 	}
 }

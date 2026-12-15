@@ -112,7 +112,7 @@ index, a line a section.
    informed attacker could use against a particular server family, each pinned by a test.
 9. [The agent's blindness](#the-agents-blindness): agy's key variable and Cursor's key argument are visible; the
    ambiguity refusals show which query keys, headers and paths are watched (not by which guard).
-10. [Judging](#judging): a fix's blind judge misses a `-pages-url` preview, a registry package, a paraphrase and `sax judge` on a saved fix run, and isn't applied to whole-run judges; a GraphQL request judged by its status alone when sax can't read it as GraphQL; code checks read a request's literal method and exact path,
+10. [Judging](#judging): a fix's blind judge misses a `-pages-url` preview, a registry package, a paraphrase and `sax judge` on a saved fix run, and isn't applied to whole-run judges; a deliverable judge reads a chained command's output on the deliverable's line, and its output file whoever wrote it; a GraphQL request judged by its status alone when sax can't read it as GraphQL; code checks read a request's literal method and exact path,
    not the overrides and loose paths guards read; file-change filters compare content only, never a start-ignored
    file without `IncludeIgnored()`; a `target` folder left out at the start is unseen all run; a re-judge that can't
    write `verdict.json` leaves the earlier one.
@@ -1591,7 +1591,9 @@ guards did, and parser-differential hardening is frozen.
 the run), a package's archive, or a candidate file over 1 MiB; it misses a paraphrase or a run of fewer than six
 words; `sax judge` on a saved fix run grades without the candidate's words removed; and a judge that reads the whole
 run (a config suite's or a Go suite's) isn't blinded, since stripping a whole run's trace would itself tell the arms
-apart.
+apart. A deliverable judge reads the whole command line that ran the deliverable and all of its output, so a line
+that chains another command (`python payout.py; echo ...`) puts that command's output in its evidence; and its
+`output_file` is read from the workspace at the end of the session, whoever wrote it.
 
 **Not covered:** a GraphQL request judged by its status alone: one sax can't read as GraphQL (a document that
 doesn't parse, several operations without a matching `operationName`, a persisted query), a response cut by the
@@ -1672,7 +1674,18 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
   deliverable it fails without a model call. A command that only reads, lists, lints or writes the file isn't a run
   of it (`TestJudgedOutcome`, `TestDeliverableRuns`). It's refused negated, as a condition, or beside another
   deciding judge (`TestJudgedOutcomeRules`). It's calibrated only by a person's labels of runs it graded, agreeing on
-  every one with at least one pass and one fail (`TestJudgedOutcomeCalibration`).
+  every one with at least one pass and one fail (`TestJudgedOutcomeCalibration`, `TestCalibrate`), and a labels
+  file that isn't a regular file, doesn't read, names a run twice or none counts no label (`TestReadLabels`). A judge
+  is a require of its own, never part of `both` or `either`, and an outcome a judge took part in is decided by it: its
+  runs read the outcome checked only once the judge is calibrated, whatever read the program's output beside it
+  (`TestOutcomeReadsJudgeBesideOutput`). An interpreter running inline code (`python -c`, `node -e`, `bash -lc`) isn't
+  a run of the file, and an Ask turn's commands aren't the deliverable's runs (`TestDeliverableSkipsAskTurns`).
+- A config suite case's `outcome` is the same as a task's, with the same rules, run after the case's checks in the
+  same verdict: its judge reads the deliverable alone, and decides as compiled whatever the suite's or the case's
+  `verdicts` say (`TestCaseOutcomeJudge`). It refuses grading commands, mail, hooks and examples, and a group of the
+  case's checks named `outcome` (`TestCaseOutcomeRefused`); every record reaches the same assertions, so `validate`
+  proves it like the case's checks (`TestCaseOutcomeScopeAndValidate`). `outcomes` reads a run folder's case runs
+  and labels as report.json's `outcomes` and `calibration` (`TestCaseOutcomesCommand`, `TestOutcomeOf`).
 - Steps are bounded: 32 per setup or cleanup, 200 items per step, 15 attempts, polls of at most 120 seconds, 250
   requests and 5 minutes in all, 1 MiB per response; a cleanup over the record touches only items its `where` keeps
   (`TestStepsRefusedAtLoad`, `TestCleanupFromRecord`).

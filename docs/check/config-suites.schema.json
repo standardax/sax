@@ -598,6 +598,9 @@
         "limits": {
           "$ref": "#/$defs/limits"
         },
+        "outcome": {
+          "$ref": "#/$defs/outcome"
+        },
         "pages": {
           "items": {
             "type": "string"

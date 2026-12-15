@@ -6,43 +6,41 @@ import (
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/internal/bundle"
+	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/internal/verdict"
 )
 
-// What a task outcome's assertion reads (verdict.Assertion.Reads), strongest first: only
-// ReadsProgramOutput counts as the outcome checked.
+// What an outcome's assertion reads (verdict.Assertion.Reads), strongest first: only
+// ReadsProgramOutput, or a calibrated judge, counts as the outcome checked.
 const (
-	ReadsProgramOutput = "program_output" // a command's output, a file's content or field
-	ReadsJudge         = "judge"          // a judge of the deliverable's last run (never the conversation)
-	ReadsResponse      = "response"       // what the vendor answered the agent's requests in the session
-	ReadsReply         = "reply"          // the agent's replies
-	ReadsOther         = "other"          // anything else (which files were edited, pages read, ...)
+	ReadsProgramOutput = runfiles.ReadsProgramOutput // a command's output, a file's content or field
+	ReadsJudge         = runfiles.ReadsJudge         // a judge of the deliverable's last run (never the conversation)
+	ReadsResponse      = runfiles.ReadsResponse      // what the vendor answered the agent's requests in the session
+	ReadsReply         = runfiles.ReadsReply         // the agent's replies
+	ReadsOther         = runfiles.ReadsOther         // anything else (which files were edited, pages read, ...)
 )
 
-// readsRank orders the classes: a higher one is stronger evidence of the outcome.
-var readsRank = map[string]int{"": 0, ReadsOther: 1, ReadsReply: 2, ReadsResponse: 3, ReadsJudge: 4, ReadsProgramOutput: 5}
-
 func strongest(a, b string) string {
-	if readsRank[b] > readsRank[a] {
+	if runfiles.StrongerReads(b, a) {
 		return b
 	}
 	return a
 }
 
 func weakest(a, b string) string {
-	if readsRank[b] < readsRank[a] {
+	if runfiles.StrongerReads(a, b) {
 		return b
 	}
 	return a
 }
 
-// OutcomeGroup is the group (sax.T.Run) every assertion of a task outcome sits in.
-const OutcomeGroup = "outcome"
+// OutcomeGroup is the group (sax.T.Run) every assertion of an outcome check sits in.
+const OutcomeGroup = runfiles.OutcomeGroup
 
-// OutcomeAppliedName names the requirement a task outcome adds when none of its deciding
-// assertions applied to a run: the outcome wasn't tested, so the run doesn't pass.
-const OutcomeAppliedName = "the task's outcome check applied"
+// OutcomeAppliedName names the requirement an outcome check adds: it fails a run none of the
+// outcome's deciding assertions applied to (the outcome wasn't tested, so the run doesn't pass).
+const OutcomeAppliedName = runfiles.OutcomeAppliedName
 
 // TaskOutcome is a vendor.json task's outcome check (tasks[].outcome), compiled.
 type TaskOutcome struct {
@@ -52,15 +50,17 @@ type TaskOutcome struct {
 }
 
 // Check runs the outcome's checks on r in t, in the group OutcomeGroup, each assertion's Reads
-// set. advise makes every assertion only advise (another check decides the task); otherwise, when
-// no deciding assertion applied (a When arm not taken), a deciding requirement named
-// OutcomeAppliedName fails the run.
+// set. advise makes every assertion only advise (another check decides the task); otherwise a
+// deciding requirement named OutcomeAppliedName, made on every run so every record reaches the
+// same assertions, fails the run when none of the outcome's deciding assertions applied (a When
+// arm not taken).
 func (o *TaskOutcome) Check(t *sax.T, r *sax.Record, advise bool) {
 	t.Run(OutcomeGroup, func(t *sax.T) {
 		applied := 0
 		runAll(t, env{r: r, outcome: &outcomeRun{advise: advise, applied: &applied}}, o.body)
-		if !advise && applied == 0 {
-			t.Require(sax.Custom(OutcomeAppliedName, func(*sax.Record) bool { return false }).As(OutcomeAppliedName))
+		if !advise {
+			n := applied
+			t.Require(sax.Custom(OutcomeAppliedName, func(*sax.Record) bool { return n > 0 }).As(OutcomeAppliedName).Decides())
 		}
 	})
 }
@@ -72,7 +72,7 @@ type outcomeRun struct {
 }
 
 // outcomeKinds are the forms a task's outcome can't use: what a vendor.json task has no source
-// for (grading commands, inboxes, setup state, drive variables), and judges (not yet in tasks).
+// for (grading commands, inboxes, setup state, drive variables), and hooks.
 var outcomeKinds = map[string]string{
 	"graded":          "a task has no grading commands",
 	"graded_requests": "a task has no grading commands",
@@ -82,6 +82,17 @@ var outcomeKinds = map[string]string{
 	"in_state":        "a task has no setup steps",
 	"var":             "a task's drive has no variables",
 	"hook":            "sax-check runs no suite Go",
+}
+
+// caseOutcomeKinds are the forms a config suite case's outcome can't use: what isn't the
+// delivered program's answer (grading commands, mail). The case's checks still take them. Setup
+// state and drive variables are values the expected answer may depend on, so they're taken.
+var caseOutcomeKinds = map[string]string{
+	"graded":          "a grading command reads the vendor's state, not what the program printed or wrote: put it in the case's checks",
+	"graded_requests": "a grading command reads the vendor's state, not what the program printed or wrote: put it in the case's checks",
+	"emails":          "mail isn't what the program printed or wrote: put it in the case's checks",
+	"inbox":           "mail isn't what the program printed or wrote: put it in the case's checks",
+	"hook":            "a hook's reads can't be classed: put it in the case's checks",
 }
 
 // CompileOutcome compiles a task's outcome check from its JSON ({"checks": [...], "define":
@@ -96,7 +107,7 @@ func CompileOutcome(raw []byte, at string) (*TaskOutcome, error) {
 	}
 	rebase(root, at)
 	l := newLoader(root, "vendor.json", nil)
-	o := l.compileOutcome(root)
+	o := l.compileOutcome(root, false)
 	if len(l.problems) > 0 {
 		return nil, l.problems
 	}
@@ -117,7 +128,10 @@ func rebase(n *node, at string) {
 	}
 }
 
-func (l *loader) compileOutcome(n *node) *TaskOutcome {
+// compileOutcome compiles an outcome check at n: a task's (its defines alone), or, inCase, a
+// config suite case's, whose defines come before the case's and the suite's (the loader's scope
+// while the case loads). Problems are the loader's; nil when it has one.
+func (l *loader) compileOutcome(n *node, inCase bool) *TaskOutcome {
 	if !l.object(n, "outcome") {
 		return nil
 	}
@@ -126,8 +140,13 @@ func (l *loader) compileOutcome(n *node) *TaskOutcome {
 		l.bad(n.path, `an outcome needs "checks": what the delivered program must print or write`)
 		return nil
 	}
+	before := len(l.problems)
+	prev := l.sc
+	defer func() { l.sc = prev }()
 	l.sc = &scope{defs: []map[string]*node{{}}}
-	defer func() { l.sc = nil }()
+	if inCase && prev != nil {
+		l.sc.defs = append(l.sc.defs, prev.defs...)
+	}
 	if d := n.get("define"); d != nil {
 		if d.kind != 'o' {
 			l.bad(d.path, "want an object of named definitions, not %s", d.what())
@@ -138,7 +157,7 @@ func (l *loader) compileOutcome(n *node) *TaskOutcome {
 		}
 	}
 	l.oc = &outcomeCompile{class: map[*node]string{}, combo: map[*node]combo{}, alias: map[*node]*node{}, role: map[*node]sax.Role{},
-		judge: map[*node]bool{}, judgeAt: map[*node]bool{}}
+		judge: map[*node]bool{}, judgeAt: map[*node]bool{}, inCase: inCase}
 	defer func() { l.oc = nil }()
 	l.readDeliverable(n)
 	if v := n.get("verdicts"); v != nil && l.object(v, "outcome verdicts") {
@@ -149,7 +168,7 @@ func (l *loader) compileOutcome(n *node) *TaskOutcome {
 	}
 	l.lintChecks(ck)
 	body := l.statements(ck)
-	if len(l.problems) > 0 {
+	if len(l.problems) > before {
 		return nil
 	}
 	if len(l.oc.judgeAt) < len(l.oc.judge) {
@@ -167,7 +186,7 @@ func (l *loader) compileOutcome(n *node) *TaskOutcome {
 		}
 	}
 	for i := 1; i < len(o.Reads); i++ { // strongest first
-		for j := i; j > 0 && readsRank[o.Reads[j]] > readsRank[o.Reads[j-1]]; j-- {
+		for j := i; j > 0 && runfiles.StrongerReads(o.Reads[j], o.Reads[j-1]); j-- {
 			o.Reads[j], o.Reads[j-1] = o.Reads[j-1], o.Reads[j]
 		}
 	}
@@ -190,6 +209,7 @@ func (l *loader) compileOutcome(n *node) *TaskOutcome {
 // assertion's class (what it reads), each combinator's parts, defines an assertion names, and roles.
 type outcomeCompile struct {
 	deliv      *bundle.Deliverable // the outcome's deliverable, nil for none
+	inCase     bool                // a config suite case's outcome, not a task's
 	judgedRole sax.Role            // the outcome's verdicts.judged, 0 for none
 	// judge are the judge assertions compiled, judgeAt those under a require (a judge anywhere
 	// else, a condition or a metric, is refused); decidingJudges counts the deciding ones.
@@ -314,7 +334,7 @@ func (l *loader) outcomeJudge(n, v *node) assertB {
 		return nil
 	}
 	if ex := n.get("examples"); ex != nil {
-		l.bad(ex.path, "a task has no tests for a judge's examples: label runs in the run folder's labels.json to calibrate it (docs/check/config.md#outcome-checks)")
+		l.bad(ex.path, "an outcome's judge takes no examples: a person's labels of real runs, in the run folder's labels.json, calibrate it (docs/check/config.md#outcome-checks)")
 		return nil
 	}
 	samples := 1
@@ -404,21 +424,33 @@ func (l *loader) outcomeStatement(v *node, k string, a assertB, where string) st
 	if class == "" {
 		class = ReadsOther
 	}
-	// Its role: its own, else, judged, the outcome's verdicts.judged, else decide.
+	// Its role: its own, else, judged, the outcome's verdicts.judged, else decide. Set on the
+	// assertion when it has none of its own, so neither the suite's verdicts nor a case's reach it:
+	// what's compiled here as deciding decides when it runs.
 	own := l.oc.roleOf(v)
 	role := own
 	if own == 0 && l.oc.isJudged(v) {
 		role = l.oc.judgedRole
 	}
-	set := own == 0 && role != 0 // the outcome's verdicts.judged sets it
+	if role == 0 {
+		role = sax.Decide
+	}
+	set := own == 0
 	decides := role != sax.Advise
 	if decides {
 		l.oc.decides = append(l.oc.decides, class)
 	}
+	top := v
+	for l.oc.alias[top] != nil {
+		top = l.oc.alias[top]
+	}
 	l.oc.judgesUnder(v, k == "require", func(j *node, positive bool) {
 		l.oc.judgeAt[j] = true
-		if !positive {
+		switch {
+		case !positive:
 			l.bad(j.path, "a judge in an outcome must hold (a require), never be negated (never, not): a deliverable that never ran would pass it")
+		case j != top:
+			l.bad(j.path, "a judge in an outcome is a require of its own, never part of both or either: what decided the run must be the judge, so a person's labels can calibrate it")
 		}
 		if decides {
 			l.oc.decidingJudges++
@@ -456,26 +488,22 @@ func (l *loader) refuseInOutcome(at, kind string) bool {
 	if l.oc == nil {
 		return false
 	}
-	why, ok := outcomeKinds[kind]
+	kinds, whose := outcomeKinds, "a task's outcome"
+	if l.oc.inCase {
+		kinds, whose = caseOutcomeKinds, "an outcome"
+	}
+	why, ok := kinds[kind]
 	if !ok {
 		if kind == "file" { // a value read from a file the program wrote
 			l.oc.note(ReadsProgramOutput)
 		}
 		return false
 	}
-	l.bad(at, "%q isn't available in a task's outcome: %s", kind, why)
+	l.bad(at, "%q isn't available in %s: %s", kind, whose, why)
 	return true
 }
 
-// OutcomeReads is the strongest class the applied, deciding assertions of a task outcome read in
-// a verdict, "" when none applied.
-func OutcomeReads(v verdict.Run) string {
-	out := ""
-	for _, a := range v.Assertions {
-		if len(a.Group) == 0 || a.Group[0] != OutcomeGroup || !a.Applied || !a.Decides() || a.Reads == "" {
-			continue
-		}
-		out = strongest(out, a.Reads)
-	}
-	return out
-}
+// OutcomeReads is what decided a verdict's outcome check (runfiles.OutcomeReads): ReadsJudge when
+// an applied, deciding judge took part, else the strongest class its applied, deciding assertions
+// read; "" when none applied.
+func OutcomeReads(v verdict.Run) string { return runfiles.OutcomeReads(v) }

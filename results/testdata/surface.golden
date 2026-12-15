@@ -37,6 +37,7 @@ var ErrTooLarge error
 
 func AssertionID(Assertion) string
 func AssertionOutcome(Assertion) string
+func Calibrate([]RunOutcome, map[string]string) []JudgeCalibration
 func CommittedRuns([]string) []string
 func DecodeClassification([]byte) (*Classification, error)
 func DecodeFix([]byte) (*Fix, error)
@@ -49,6 +50,7 @@ func DecodeVendorSpend([]byte) (*VendorSpend, error)
 func DecodeVerdict([]byte) (*Verdict, error)
 func Load(string) (Run, error)
 func LoadSelection(string) (*Selection, error)
+func OutcomeOf(Run) RunOutcome
 func ReadRegular(string, string) ([]byte, error)
 func ReadRegularMax(string, string, int64) ([]byte, error)
 func Skipped(string) bool
