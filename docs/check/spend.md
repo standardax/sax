@@ -6,9 +6,12 @@ Read this when you set `-max-usd`, read sax-check's estimate, or script around i
 ## The estimate
 
 sax-check prints an estimate before any agent runs, and exits 3 when it's over `-max-usd` (default $10) unless you
-pass `-yes`. It's an expected figure, not a bound: `-max-usd` is the bound ([the cap](#the-cap)). Pass `-estimate-only`
+pass `-yes`. It's what the runs are expected to cost, not a bound: `-max-usd` is the bound, the most they may spend
+([the cap](#the-cap)), so set it at what you're willing to spend, not at the estimate. Pass `-estimate-only`
 to validate `vendor.json` and print the estimate without creating `-run-dir`, probing the network or calling Docker
 (exits 0 whether the estimate fits `-max-usd` or not; `-json` prints structured totals, with `harnesses`,
+`task_cap_usd` (the task runs' worst case, each at `limits.usd`, for a service that reserves money before a run; a
+pick run has no limit of its own, and `-max-usd` bounds the whole whatever either figure says),
 `skipped` and `lines`: one per harness, with its model, the provider that bills it, its task and pick runs and its
 figure, its `pick_model` when its pick runs use another model (agy's), with `pick.runners` a `pick` line per pair on
 the run's harnesses (its model, provider, pick runs and figure; the harness lines then carry task runs only), and
@@ -29,7 +32,8 @@ is; pass `-harness claude-code,codex,agy` to estimate them all without keys.
   and at its cap when the model has no price: about 140k cached input, 30k fresh, 4k output and 2 web searches, more
   than about 98 in 100 of about 650 measured task runs cost (the dearest, a Codex run, cost $0.23) (about $0.13 at Sonnet 5.5's and GPT-6.2 Sol's prices, $0.27 at Opus
   5.5's). An agy task run counts 6 times those tokens (about $1.19 at its default model's price): its measured runs cost
-  $0.29 to $1.25 on tasks where Claude Code's cost about $0.05. The line gives the most too: `4 task runs $0.54 (at most $4.00 at limits.usd)`. A pick run counts as a
+  $0.29 to $1.25 on tasks where Claude Code's cost about $0.05. The line gives the expected figure alone (`4 task runs
+  $0.54`): set `-max-usd` at what you're willing to spend, which can be more. A pick run counts as a
   typical run of its mode at its agent's model's price (a `pick.runners` pair's; else `-model`, else `sax.lock`'s,
   else the harness's default; agy's pick runs default to Gemini 4 Hydrogen),
   plus a typical classification (one call on a 6 KB answer, about the 90th percentile of measured classifications)
@@ -52,12 +56,11 @@ is; pass `-harness claude-code,codex,agy` to estimate them all without keys.
   another mode's scaled from it by its typical run (about $0.23 a search run without a repository, $0.38 with one).
   The cap holds either way. A pick study without `modes` runs search, so its runs are search's (plain's on a
   harness with no web search of its own).
-- **The steps' own lines:** each step sax-check runs prints its own estimate too. A task step's prices each run at
-  its cap (`up to $2.00 at each run's Limits.USD`), the most it can spend; the pick step's prices a cell without
-  history at the same typical run as above (`about $1.46 to $2.43 at a typical run for 4 of 6 cells`). sax-check passes
-  each step `-yes` once its own estimate fits `-max-usd` (or with `-yes`), so a step whose most is over what's left
-  still starts: what's left of `-max-usd` caps it, each run able to pass its share by its last turn, as under `-yes`
-  ([the cap](#the-cap)).
+- **The steps' own lines:** each step sax-check runs prints its own estimate too, an expected figure priced as sax's
+  `run` and `pick` price theirs (the step's folder's runs, else a typical run at the model's price,
+  [refused for cost](../run/running.md#refused-for-cost)), so it can differ from sax-check's by a few cents. sax-check
+  passes each step `-yes` once its own estimate fits `-max-usd` (or with `-yes`), so a step's own line never refuses
+  it: what's left of `-max-usd` caps it, each run able to pass its share by its last turn ([the cap](#the-cap)).
 
 The line says which parts are which, and which harnesses it counts and skipped: `estimate about $1.00 (10 pick runs
 $1.00 (agents $0.70, classifier $0.30); harnesses: claude-code (skipped agy: GEMINI_API_KEY isn't set); cap $10.00)`.

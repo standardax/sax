@@ -300,4 +300,9 @@ func TestEstimateOnlyJSONLines(t *testing.T) {
 	if math.Abs(sum-got.EstimateUSD) > 0.001 || got.EstimateUSD <= 0 {
 		t.Errorf("lines sum $%.4f, estimate $%.4f", sum, got.EstimateUSD)
 	}
+	// The task runs' worst case, each at limits.usd, is there for a caller that reserves money:
+	// the example's $1.00 limits.usd a run.
+	if got.TaskRuns == 0 || math.Abs(got.TaskCapUSD-float64(got.TaskRuns)) > 1e-9 {
+		t.Errorf("task_cap_usd $%.4f for %d task runs, estimate $%.4f", got.TaskCapUSD, got.TaskRuns, got.EstimateUSD)
+	}
 }

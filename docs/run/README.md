@@ -15,10 +15,9 @@ sax's internals ([internals](../internals/README.md)).
   (`-label k=v`, `-tag`, `-page`, `-changed <base>`) and repeats are in [running cases](running.md).
 - **Run on several harnesses:** `-harness claude-code,codex,agy`; `-model`, `-image` and `-harness-key-env` then take
   `harness=value,...`. Keys, models and prices: [harnesses](harnesses.md).
-- **Cap the whole invocation's spend:** the suite's `sax.Budget(usd)`; `run` prints a cost estimate first
-  (`-history <runs>` prices it from earlier runs) and refuses to start (exit 3) when the estimate is over
-  `-max-usd` (default: the Budget), or partly unknown under it, unless `-yes`; `-estimate-only` prints the estimate
-  and runs nothing. [running cases](running.md#refused-for-cost).
+- **Cap the whole invocation's spend:** `-max-usd` (or `sax.Budget(usd)`, the lower) stops the runs once they've
+  spent it; `run` first prints what they're expected to cost and refuses (exit 3) when that's over the cap, or
+  partly unknown, unless `-yes` ([running cases](running.md#refused-for-cost)).
 - **Give a heavy build more room:** the agent's container gets 8 GiB of memory, 4,096 processes, 4 CPUs and, where
   Docker's storage driver can cap it, 32 GiB of storage by default; `-agent-resources memory=16g,pids=8192,cpus=8,disk=64g`
   (any of them, or `none`) raises them on `run` and `fix`.
@@ -93,8 +92,8 @@ a refusal before the browser opens.
 | Error | What to do |
 |---|---|
 | `-pages-url: http://localhost:3000 is on this machine, and runs can't reach it …` (exit 2) | The sandbox's proxy reaches public addresses only. Build the docs to static files and pass the folder: `-pages https://docs.example.com=./out`; or deploy a public preview and pass its URL. A private-network address, or a name resolving to one, is refused the same way. |
-| `refused: the estimate, up to $X, is over -max-usd $Y; nothing was run …` (exit 3) | Pass `-yes` to start anyway, raise `-max-usd`, or run less (a smaller `-n`, fewer cases or harnesses). |
-| `refused: part of the estimate is unknown …` (exit 3) | Set the case's `Limits.USD`, pass `-history` with saved runs, or `-yes` to start anyway. |
+| `refused: the estimate, about $X, is over -max-usd $Y; nothing was run …` (exit 3) | Raise `-max-usd`, run less, or pass `-yes` (the runs still stop at `-max-usd`). |
+| `refused: part of the estimate is unknown …` (exit 3) | Run a model sax prices, set the case's `Limits.USD`, pass `-history` with saved runs, or `-yes` to start anyway. |
 | `refused: -max-usd 0 lets nothing paid run …` (exit 3) | Raise `-max-usd`; `-yes` doesn't override it. |
 | `-files: … is outside where candidate files go …`, `… has .. in it`, `… is a symlink`, `… is over 32 MiB` (exit 2) | Place files under `/work`, `/home/agent` or `/usr/local/overrides/bin`, from a folder of regular files only ([fix in detail](../improve/fix.md#files)). |
 | `-files: … holds a value shaped like a key` or `… holds one of the run's real values` | Take the secret out: the wrapper reads the agent's variables, which hold placeholders the proxy swaps. |

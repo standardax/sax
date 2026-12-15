@@ -36,12 +36,17 @@ func estimateOf(c *Config, o options, modes []string, pick bool, prior []results
 
 // estimateOutput is -estimate-only -json's output.
 type estimateOutput struct {
+	// EstimateUSD is what the runs are expected to cost; Fits compares it with MaxUSD.
 	EstimateUSD float64 `json:"estimate_usd"`
-	MaxUSD      float64 `json:"max_usd"`
-	Fits        bool    `json:"fits"`
-	TaskRuns    int     `json:"task_runs"`
-	PickRuns    int     `json:"pick_runs"`
-	Parts       string  `json:"parts"`
+	// TaskCapUSD is the worst case of the task runs, each at limits.usd
+	// (checkconfig.Estimate.TaskCap), for a caller that reserves money before a run. A pick run
+	// has no limit of its own: -max-usd bounds the whole, whatever either figure says.
+	TaskCapUSD float64 `json:"task_cap_usd"`
+	MaxUSD     float64 `json:"max_usd"`
+	Fits       bool    `json:"fits"`
+	TaskRuns   int     `json:"task_runs"`
+	PickRuns   int     `json:"pick_runs"`
+	Parts      string  `json:"parts"`
 	// Harnesses are those the estimate counts; Skipped the default harnesses left out, and why.
 	Harnesses []string         `json:"harnesses"`
 	Skipped   []SkippedHarness `json:"skipped,omitempty"`
@@ -94,6 +99,7 @@ func runEstimateOnly(c *Config, o options, sel Selection, mode string, warns []s
 	if o.asJSON {
 		out := estimateOutput{
 			EstimateUSD: math.Round(total*10000) / 10000,
+			TaskCapUSD:  math.Round(est.TaskCap*10000) / 10000,
 			MaxUSD:      o.maxUSD,
 			Fits:        fits,
 			TaskRuns:    est.TaskRuns,

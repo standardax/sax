@@ -131,7 +131,7 @@ func TestFixAlternatesAndStopsEarly(t *testing.T) {
 	if err := json.Unmarshal(b, &saved); err != nil || len(saved.Pairs) != 8 || saved.Pairs[0].Outcome != "win" || len(saved.Manifest.Shims) != 1 {
 		t.Errorf("fix.json %v %+v", err, saved)
 	}
-	for _, s := range []string{"fix stopped early on these runs", "E-value 28.44", "the e-value reached 28.4", "the candidate is better", "docs.example.com/new", "estimated cost per run: $3.00 (the case's Limits.USD", "maximum: $123.00 (41 runs)\n", "client errors           0.5 "} {
+	for _, s := range []string{"fix stopped early on these runs", "E-value 28.44", "the e-value reached 28.4", "the candidate is better", "docs.example.com/new", "estimated cost per run: $3.00 (the case's Limits.USD", "expected: $123.00 if all 41 runs are made", "client errors           0.5 "} {
 		if !strings.Contains(w.String(), s) {
 			t.Errorf("output lacks %q:\n%s", s, w.String())
 		}
@@ -388,13 +388,13 @@ func TestFixEstimate(t *testing.T) {
 	}
 	cfg := fixCfg(t, 10)
 	cfg.History = []string{hist}
-	e := estimate(cfg)
+	e, _ := estimate(cfg)
 	if e.PerRunUSD == nil || math.Abs(*e.PerRunUSD-0.04) > 1e-9 || e.MaxRuns != 21 || math.Abs(*e.MaxUSD-0.84) > 1e-9 ||
 		e.Source != "the median of 3 runs in the history" {
 		t.Fatalf("%+v", e)
 	}
 	cfg.History, cfg.Case.LimitUSD = nil, 0
-	if e := estimate(cfg); e.PerRunUSD != nil || e.Source != "unknown" || e.MaxUSD != nil {
+	if e, _ := estimate(cfg); e.PerRunUSD != nil || e.Source != "unknown" || e.MaxUSD != nil {
 		t.Errorf("unknown: %+v", e)
 	}
 }

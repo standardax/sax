@@ -307,6 +307,7 @@ type FixEstimate (comparable) struct
 	MaxRuns int `json:"max_runs"`
 	MaxUSD *float64 `json:"max_usd,omitempty"`
 	HistoryNote string `json:"history_note,omitempty"`
+	WorstCaseUSD *float64 `json:"worst_case_usd,omitempty"`
 type FixFiles (comparable) struct
 	Host string `json:"host"`
 	Dest string `json:"dest"`

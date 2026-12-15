@@ -249,3 +249,41 @@ func TestRepeatInterrupted(t *testing.T) {
 		t.Fatalf("a folder clash: %v", err)
 	}
 }
+
+// With what a run is expected to cost (Plan.Expect, from run's estimate), runs at once under a
+// cap don't each start on a few cents: with $1.00 left, -parallel 8 and $0.30 expected a run, at
+// most 3 start together, each with a share that covers it, and a run isn't started on less.
+func TestRepeatExpectedAdmission(t *testing.T) {
+	s := suiteOf(1, "a")
+	var mu sync.Mutex
+	inflight, most := 0, 0
+	var caps []float64
+	run := func(ctx context.Context, q RunReq) (Result, error) {
+		mu.Lock()
+		inflight++
+		most = max(most, inflight)
+		caps = append(caps, q.BudgetLeft)
+		mu.Unlock()
+		time.Sleep(10 * time.Millisecond)
+		mu.Lock()
+		inflight--
+		mu.Unlock()
+		return fakeRun(func(RunReq) bool { return true }, 0.3)(ctx, q)
+	}
+	var b bytes.Buffer
+	plan := Plan{N: 8, Parallel: 8, Harnesses: []string{"claude-code"}, Expect: map[string]float64{ExpectKey("a", "claude-code"): 0.3}}
+	if RunRepeats(context.Background(), &b, s, all(s), t.TempDir(), plan, "", run) {
+		t.Fatal("ok, though the cap stopped runs")
+	}
+	if most > 3 {
+		t.Errorf("%d runs at once on $1.00 at $0.30 each", most)
+	}
+	for _, c := range caps {
+		if c < 0.3-1e-9 {
+			t.Errorf("a run started on a $%.2f share, less than the $0.30 it's expected to cost (caps %v)", c, caps)
+		}
+	}
+	if !strings.Contains(b.String(), "less than a run is expected to cost") {
+		t.Errorf("no word of why the rest didn't start:\n%s", b.String())
+	}
+}

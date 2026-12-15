@@ -67,7 +67,7 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
   -locks string
     	where Case.Exclusive's locks are held: local (this machine's file locks, the default); gs:// with integrations/gcp
   -max-usd value
-    	refuse to start when the estimate's most is over this many US dollars, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no refusal without one. It never counts calls made with a harness's key outside its CLI: set a spend limit with the provider
+    	the most the runs may spend, in US dollars: they stop once they've spent it (each run after the turn that passes its share), and the command refuses to start when the estimate (what the runs are expected to cost) is over it, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no cap without one. It never counts calls made with a harness's key outside its CLI: set a spend limit with the provider
   -model string
     	the harness's model (default: sax.lock's, else the harness's)
   -n int
@@ -95,7 +95,7 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
   -wording string
     	the wording every run uses (default: rotated by the pair's index)
   -yes
-    	start even when the estimate is over -max-usd or partly unknown (never under -max-usd 0)
+    	start even when the estimate is over -max-usd or partly unknown (never under -max-usd 0); the runs still stop at -max-usd
 ```
 
 ## judge
@@ -207,7 +207,7 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
   -image string
     	the agent image, or harness=image,...
   -max-usd value
-    	refuse to start when the estimate's most is over this many US dollars, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no refusal without one. It never counts calls made with a harness's key outside its CLI: set a spend limit with the provider
+    	the most the runs may spend, in US dollars: they stop once they've spent it (each run after the turn that passes its share), and the command refuses to start when the estimate (what the runs are expected to cost) is over it, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no cap without one. It never counts calls made with a harness's key outside its CLI: set a spend limit with the provider
   -mode string
     	only these modes, comma-separated: plain, search, research, memory (default: every mode each study enables)
   -model string
@@ -229,7 +229,7 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
   -suite-dir string
     	the suite's package directory (default ".")
   -yes
-    	start even when the estimate is over -max-usd or partly unknown (never under -max-usd 0)
+    	start even when the estimate is over -max-usd or partly unknown (never under -max-usd 0); the runs still stop at -max-usd
 ```
 
 ## pin
@@ -325,7 +325,7 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
   -locks string
     	where Case.Exclusive's locks are held: local (this machine's file locks, the default); gs:// with integrations/gcp
   -max-usd value
-    	refuse to start when the estimate's most is over this many US dollars, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no refusal without one. It never counts calls made with a harness's key outside its CLI: set a spend limit with the provider
+    	the most the runs may spend, in US dollars: they stop once they've spent it (each run after the turn that passes its share), and the command refuses to start when the estimate (what the runs are expected to cost) is over it, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no cap without one. It never counts calls made with a harness's key outside its CLI: set a spend limit with the provider
   -model string
     	the harness's model (default: sax.lock's, else claude-sonnet-5-5 for claude-code, gpt-6.2-sol for codex, gemini-4-neon-medium for agy, anthropic/claude-sonnet-5-5 for opencode and pi, Cursor's own choice for cursor and claude-sonnet-5-5 for chat; opencode's and pi's is provider/model, e.g. openrouter/qwen/qwen3-coder-next; chat's provider follows the name: claude-, gpt-, gemini-, or provider:model)
   -n int
@@ -363,7 +363,7 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
   -wording string
     	wording ID (default: the first; rotated by run index when a case is run several times)
   -yes
-    	start even when the estimate is over -max-usd or partly unknown (never under -max-usd 0)
+    	start even when the estimate is over -max-usd or partly unknown (never under -max-usd 0); the runs still stop at -max-usd
 ```
 
 ## validate

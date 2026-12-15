@@ -25,6 +25,10 @@ type Plan struct {
 	Nest bool
 	// Per harness: the model, image and harness key variable.
 	Models, Images, KeyEnvs map[string]string
+	// Expect is what a run of each case on each harness is expected to cost (ExpectKey; run's
+	// estimate, RunEstimated.PerRun): under a cap, a run starts only when its share of what's left
+	// covers it, so runs at once don't each start a turn on a few cents. Absent: no such check.
+	Expect map[string]float64
 }
 
 // Repeats says whether run should use the plan rather than one run per case.
@@ -210,7 +214,7 @@ func RunRepeatsChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runD
 		var rr reportRun
 		var res Result
 		var err error
-		j := &job{scopes: []string{"budget"}, perRun: cell.c.LimitUSD, vscopes: vendorScopes(cell.c)}
+		j := &job{scopes: []string{"budget"}, perRun: cell.c.LimitUSD, vscopes: vendorScopes(cell.c), expect: plan.Expect[ExpectKey(cell.c.ID, cell.harness)]}
 		j.after = func() {
 			if err := ledger.add(ctx, cell.c.ID, j.vendorCost); err != nil {
 				// Its spend can't be kept: no run starts without it counted. j.run writes w

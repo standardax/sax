@@ -111,7 +111,7 @@ func TestReclassifyUnpricedUnderBudget(t *testing.T) {
 	}
 	cfg := PickConfig{RunDir: dir, ClassifierModel: "not-in-table", Product: Product{Name: "Acme"},
 		Studies: []Study{{ID: "s", Prompts: []Prompt{{ID: "p", Text: "q"}}, Peers: []Peer{{Name: "Inkhaus"}}}},
-		Budget:  0.0001, Classify: classify, Cost: CostCheck{MaxUSD: 0.0001, Capped: true, Bound: 0.0001}}
+		Budget:  0.0001, Classify: classify, Cost: CostCheck{MaxUSD: 0.0001, Capped: true}}
 	var w bytes.Buffer
 	if _, err := Reclassify(context.Background(), &w, cfg); err == nil || calls != 0 || !strings.Contains(err.Error(), "no price") {
 		t.Errorf("unpriced classifier under a Budget: err %v, %d calls\n%s", err, calls, w.String())
