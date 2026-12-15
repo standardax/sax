@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -12,6 +13,7 @@ import (
 	"github.com/standardax/sax/checkconfig"
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/saxconfig"
 )
 
@@ -278,16 +280,29 @@ func (c *Config) keyedAssertSpecs(pk packer, decideID string) []assertSpec {
 }
 
 // calledAPI is whether the run made a call api-calls-succeed counts and, in a keyed run, sent
-// the key to the API: an unauthenticated read of the API's host alone isn't a use of it.
+// the key to the API: an unauthenticated read of the API's host alone isn't a use of it, nor is
+// a guessed docs page or a status MCP's transport permits (excuser.uncounted).
 func (p packer) calledAPI(r *sax.Record, cred sax.Credential) bool {
-	if len(checks.LastCalls(r, p.apiURL)) == 0 {
+	x := p.excuser(r, p.apiURL)
+	uncounted := map[string]bool{}
+	n := 0
+	for _, c := range checks.LastCalls(r, p.apiURL) {
+		ss := statuses(p.expect, c.Method, c.Path)
+		if !resolved(c, ss) && x.uncounted(c, ss) != "" {
+			uncounted[endpointKey(c.Method, c.Path, c.Host)] = true
+			continue
+		}
+		n++
+	}
+	if n == 0 {
 		return false
 	}
 	if p.mode != modeKeyed {
 		return true
 	}
 	return len(r.Requests().Using(cred).Where(func(q sax.Request) bool {
-		return q.URL != nil && q.Source != sax.FromPrepare && q.Blocked == "" && (q.Refused == "" || q.Status != 0) && p.apiURL(q.URL)
+		return q.URL != nil && q.Source != sax.FromPrepare && q.Blocked == "" && (q.Refused == "" || q.Status != 0) && p.apiURL(q.URL) &&
+			!uncounted[reqKey(q)]
 	}).All()) > 0
 }
 
@@ -478,6 +493,12 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 				for _, u := range a.Unplaced {
 					tt.Note("%s; %s", u.Endpoint()+" on "+u.Host, unplacedText(u.Left, c.KeyPlacement()))
 				}
+				for _, e := range a.Excused {
+					tt.Note("%s on %s ended %d: %s", e.Endpoint(), e.Host, e.Status, e.Why)
+				}
+				if bs := pk.blockedCalls(r); len(bs) > 0 {
+					tt.Note("our guard refused %s (%s); left out of the API call check", textfmt.Plural(len(bs), "request"), blockedList(bs))
+				}
 				if len(p.TunnelOnly) > 0 && a.Endpoints == 0 {
 					tt.Note("didn't reach the API: the agent's client opened a connection to %s and sent no request through it (%s)",
 						strings.Join(p.TunnelOnly, ", "), tunnelWhy)
@@ -487,6 +508,28 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 			tt.Metric(packMetric, string(b))
 		},
 	}
+}
+
+// blockedCalls are the agent's requests to the API (apiURL) a guard blocked, as the pack lists
+// them ("guard: METHOD host/path"): the calls api-calls-succeed leaves out for a guard.
+func (p packer) blockedCalls(r *sax.Record) []string {
+	var out []string
+	for _, q := range r.Requests().Blocked().All() {
+		if q.URL != nil && q.Source != sax.FromHarness && q.Source != sax.FromPrepare && q.Source != sax.FromGrade && p.apiURL(q.URL) {
+			out = append(out, q.Blocked+": "+q.Method+" "+q.URL.Host+q.URL.EscapedPath())
+		}
+	}
+	return out
+}
+
+// blockedList names the first few requests a guard blocked ("guard: METHOD host/path"), and how
+// many more.
+func blockedList(bs []string) string {
+	const show = 3
+	if len(bs) <= show {
+		return strings.Join(bs, "; ")
+	}
+	return fmt.Sprintf("%s; and %d more", strings.Join(bs[:show], "; "), len(bs)-show)
 }
 
 func firstLine(s string) string {
