@@ -65,3 +65,24 @@ so the guard hides it.
   remaining file and run IDs with `SetList`; and guard `GET`, `POST` and `DELETE` on `/files/{id}` and
   `/extract_runs/{id}` (and what's under them) with `InState`. Listing the workspace can then be allowed rather
   than blocked.
+
+## A config suite case of its own
+
+The same first way in a config suite ([steps](../check/config-suites.md#setup-and-cleanup-steps)), so the wording
+stays what a person would ask and isolation is the config's job, not the prompt's ("name everything after a random
+suffix, delete what you made, don't touch anything else" is test mechanics, not a request):
+
+- **Setup steps make the run's own objects** and save their IDs in state: a customer, a product, a branch. The
+  wording names them through state (`{{state "customer"}}`), as a person would name their own customer.
+- **Cleanup steps delete them,** by state, then sweep everything else the run made, found in the record
+  (`for_each` over `{"record": {"requests": {"method": "POST", "to": "@customers", "ok": true}}, "resp": "id"}`,
+  kept to the shape the run makes with `where`). Cleanup runs whatever the verdict, also after a setup that failed
+  part way: a step naming a state setup never saved fails alone, and the next step still runs (cleanup's `on_error`
+  is `continue`).
+- **A check catches strays:** `{"never": {"stray_writes": {...}}}` fails a run whose write changed an object it
+  didn't create. A guard with `in_state` refuses writes to objects setup listed as others'. Prove both in the
+  config's `tests` and `guard_tests`: a sample that changes another run's object fails, one that changes only its own
+  passes.
+- **A single-slot resource** (a free plan's one database) is `exclusive` on every case that makes one, with a setup
+  step that sweeps what an interrupted run left, so the slot is free when the next run starts.
+
