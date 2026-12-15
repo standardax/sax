@@ -425,3 +425,55 @@ func TestExamplesValidate(t *testing.T) {
 		t.Errorf("only %d examples", n)
 	}
 }
+
+// htmlLineRE is a Markdown line, indentation aside, that starts with a block-level HTML tag
+// (CommonMark's HTML block kinds 1 and 6: <dir>, </div>, <pre>): such a line starts an HTML block
+// even in the middle of a paragraph, which tools that render these docs refuse. Placeholders
+// that aren't HTML's block tags (<name>, <file>) and autolinks don't match.
+var htmlLineRE = regexp.MustCompile(`(?i)^ {0,3}</?(address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul|script|pre|style|textarea)(\s|/?>|$)`)
+
+// No doc line outside a code block starts with a block-level HTML tag: a wrapped line that begins
+// "<dir>" is an HTML block to a Markdown renderer. Put the tag in backticks or wrap the line elsewhere.
+func TestNoDocLineStartsWithHTML(t *testing.T) {
+	for line, want := range map[string]bool{"  <dir>`'s calibration": true, "</div>": true, "<PRE>": true, "<name>@<version>": false,
+		"<https://example.com>": false, "<!-- generated -->": false, "    <div>": false} {
+		if htmlLineRE.MatchString(line) != want {
+			t.Errorf("%q: matched %v", line, !want)
+		}
+	}
+	chdirRoot(t)
+	for _, name := range docFiles(t) {
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fence := ""
+		for i, line := range strings.Split(string(b), "\n") {
+			trimmed := strings.TrimLeft(line, " ")
+			if f := fenceOf(trimmed); fence == "" && f != "" {
+				fence = f // an opening fence may carry an info string
+				continue
+			} else if fence != "" && f != "" && f[0] == fence[0] && len(f) >= len(fence) && strings.TrimSpace(trimmed) == f {
+				fence = "" // a closing fence holds nothing but its marks
+				continue
+			}
+			if fence != "" || strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t") {
+				continue
+			}
+			if htmlLineRE.MatchString(line) {
+				t.Errorf("%s:%d starts with a block-level HTML tag, which Markdown reads as an HTML block: %q", name, i+1, strings.TrimSpace(line))
+			}
+		}
+	}
+}
+
+// fenceOf is the fence a line opens or closes (``` or ~~~, at its length), or "".
+func fenceOf(line string) string {
+	for _, c := range []string{"`", "~"} {
+		n := len(line) - len(strings.TrimLeft(line, c))
+		if n >= 3 {
+			return strings.Repeat(c, n)
+		}
+	}
+	return ""
+}
