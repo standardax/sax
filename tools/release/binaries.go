@@ -6,7 +6,8 @@ package main
 // internal/prebuilt/bin with their sums, then each sax-check with -tags saxprebuilt. Every build is
 // reproducible: no cgo, no paths (-trimpath), no VCS stamp or build ID, GOFLAGS and the workspace
 // cleared, and the version stamped through saxrev.Stamp. With -reproduce, a second build from a
-// fresh worktree of HEAD must give the same sums. It never tags, uploads or publishes anything.
+// fresh worktree of HEAD must give the same sums. At a release's tag, the sums must be the ones its
+// release-sums pins (prepare). It never tags, uploads or publishes anything.
 
 import (
 	"bytes"
@@ -63,18 +64,13 @@ func binaries(args []string) error {
 	if err := clean(); err != nil {
 		return err
 	}
-	root, err := git("rev-parse", "--show-toplevel")
-	if err != nil {
-		return err
+	if versionRE.MatchString(version) {
+		// A release's sums are go.mod's toolchain's (prepare pinned them with it).
+		if err := checkToolchain(); err != nil {
+			return err
+		}
 	}
-	root = strings.TrimSpace(root)
-	if wd, _ := os.Getwd(); !sameDir(wd, root) {
-		return fmt.Errorf("run it from the module's root, %s", root)
-	}
-	abs, err := filepath.Abs(out)
-	if err != nil {
-		return err
-	}
+	var pins map[string]string
 	if tagExists(version) {
 		// A release's binaries are its tag's commit: a version can't be stamped on another.
 		head, err1 := git("rev-parse", "HEAD")
@@ -82,20 +78,20 @@ func binaries(args []string) error {
 		if err1 != nil || err2 != nil || strings.TrimSpace(head) != strings.TrimSpace(at) {
 			return fmt.Errorf("tag %s isn't HEAD: check out the tag's commit to build its binaries", version)
 		}
+		// And the tag pins them (prepare): only binaries with those sums are the release's.
+		var err error
+		if pins, err = requirePins(version); err != nil {
+			return err
+		}
 	}
-	// The modules the build reads are the ones go.sum names (the module cache can be edited after
-	// download, and go build doesn't check it again).
-	verify := exec.Command("go", "mod", "verify")
-	verify.Env = buildEnv(runtime.GOOS, runtime.GOARCH)
-	if b, err := verify.CombinedOutput(); err != nil {
-		return fmt.Errorf("go mod verify: %v: %s", err, b)
-	}
-	sums, err := buildAll(root, abs, version, nil)
+	sums, err := buildChecked(version, out)
 	if err != nil {
 		return err
 	}
-	if err := writeBuildInfo(abs); err != nil {
-		return err
+	if pins != nil {
+		if err := samePins(version, pins, sums); err != nil {
+			return err
+		}
 	}
 	fmt.Print(string(sums))
 	if !reproduce {
@@ -118,9 +114,42 @@ func sameDir(a, b string) bool {
 	return err1 == nil && err2 == nil && ra == rb
 }
 
+// buildChecked builds the release binaries stamped version from the module at the working
+// directory, which must be the repository's root, into out, after go mod verify, with BUILDINFO
+// beside them, and returns their SHA256SUMS.
+func buildChecked(version, out string) ([]byte, error) {
+	root, err := git("rev-parse", "--show-toplevel")
+	if err != nil {
+		return nil, err
+	}
+	root = strings.TrimSpace(root)
+	if wd, _ := os.Getwd(); !sameDir(wd, root) {
+		return nil, fmt.Errorf("run it from the module's root, %s", root)
+	}
+	abs, err := filepath.Abs(out)
+	if err != nil {
+		return nil, err
+	}
+	// The modules the build reads are the ones go.sum names (the module cache can be edited after
+	// download, and go build doesn't check it again).
+	verify := exec.Command("go", "mod", "verify")
+	verify.Env = buildEnv(runtime.GOOS, runtime.GOARCH)
+	if b, err := verify.CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("go mod verify: %v: %s", err, b)
+	}
+	sums, err := buildAll(root, abs, version, nil)
+	if err != nil {
+		return nil, err
+	}
+	return sums, writeBuildInfo(abs)
+}
+
 // buildFresh builds again in a new worktree of HEAD, in a temporary folder, and returns its
 // SHA256SUMS.
-func buildFresh(version string) ([]byte, error) {
+func buildFresh(version string) ([]byte, error) { return buildFreshWith(version, nil) }
+
+// buildFreshWith is buildFresh with edit run on the worktree's folder before the build.
+func buildFreshWith(version string, edit func(dir string) error) ([]byte, error) {
 	tmp, err := os.MkdirTemp("", "sax-release-binaries-")
 	if err != nil {
 		return nil, err
@@ -131,6 +160,11 @@ func buildFresh(version string) ([]byte, error) {
 		return nil, err
 	}
 	defer git("worktree", "remove", "--force", src) //nolint:errcheck // the temporary folder goes anyway
+	if edit != nil {
+		if err := edit(src); err != nil {
+			return nil, err
+		}
+	}
 	// Its own build and module caches: the second build compiles and downloads everything again,
 	// so a poisoned cache can't make both builds agree.
 	caches := []string{"GOCACHE=" + filepath.Join(tmp, "gocache"), "GOMODCACHE=" + filepath.Join(tmp, "gomodcache")}

@@ -516,6 +516,6 @@ needs its row in the table, by hand.
 
 - `tools/imageindex`: 280 lines; imports nothing from the module.
 
-- `tools/release`: 690 lines; imports prebuilt, saxmod.
+- `tools/release`: 970 lines; imports prebuilt, saxmod.
 
 <!-- generated: end -->

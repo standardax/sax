@@ -1,8 +1,9 @@
-# Checks a Modal backend release tag (backends/modal/vX.Y.Z) when it's pushed: its go.mod requires
-# sax vX.Y.Z (never the v0.0.0 placeholder) and replaces nothing, its go.sum holds that sax's lines,
-# nothing outside backends/modal changed since the vX.Y.Z tag, and the module builds without the
-# workspace (go run ./tools/release check; docs/run/modal.md, "Releasing"). A failure here means
-# the tag can't be consumed: delete it before anyone fetches it, fix, and tag again.
+# Checks a Modal backend release tag (backends/modal/vX.Y.Z) when it's pushed: release-sums pins
+# vX.Y.Z's sax-check binaries, its go.mod requires sax vX.Y.Z (never the v0.0.0 placeholder) and
+# replaces nothing, its go.sum holds that sax's lines, nothing outside backends/modal changed since
+# the vX.Y.Z tag, and the module builds without the workspace (go run ./tools/release check;
+# docs/run/modal.md, "Releasing"). A failure here means the tag can't be consumed: delete it before
+# anyone fetches it, fix, and tag again.
 name: release-guard
 
 on:
