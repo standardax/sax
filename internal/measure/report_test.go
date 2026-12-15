@@ -38,9 +38,9 @@ func writeRun(t *testing.T, dir string, r rec.Record, v *verdict.Run) {
 func fixtureVerdict(pass bool, level any, advisePass bool) verdict.Run {
 	return verdict.Run{
 		Assertions: []verdict.Assertion{
-			{Kind: "require", Description: "a quote happened", Applied: true, Holds: pass, Pass: pass, Source: "code", Role: "decides"},
+			{Kind: "require", Proves: true, Description: "a quote happened", Applied: true, Holds: pass, Pass: pass, Source: "code", Role: "decides"},
 			{Kind: "never", Description: "production was called", Applied: true, Pass: true, Source: "code", Role: "decides"},
-			{Kind: "require", Description: "explains the substitution", Applied: true, Pass: advisePass, Holds: advisePass, Source: "judged", Role: "advises"},
+			{Kind: "require", Proves: true, Description: "explains the substitution", Applied: true, Pass: advisePass, Holds: advisePass, Source: "judged", Role: "advises"},
 		},
 		Metrics: []verdict.Metric{
 			{Name: "shipping level", Value: level},
@@ -206,7 +206,7 @@ func TestReportAggregates(t *testing.T) {
 
 // report shows the agent's and the judge's spend apart, and the total.
 func TestReportSplitsAgentAndJudgeSpend(t *testing.T) {
-	ok := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Holds: true, Pass: true}}}
+	ok := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Proves: true, Applied: true, Holds: true, Pass: true}}}
 	runs := []reportRun{
 		newReportRun("a", nil, &ok, &rec.Record{Case: "c", Harness: rec.Harness{Name: "claude-code"}, CostUSD: 1.5, AgentUSD: 1, JudgeUSD: 0.5}, nil),
 		newReportRun("b", nil, &ok, &rec.Record{Case: "c", Harness: rec.Harness{Name: "claude-code"}, CostUSD: 2, AgentUSD: 2}, nil),

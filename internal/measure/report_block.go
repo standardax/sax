@@ -7,6 +7,7 @@ package measure
 import (
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -355,12 +356,22 @@ func blockLine(b []groupReport, g textfmt.Glyphs) string {
 	}
 	var apart []string
 	for _, gr := range b {
-		if gr.Incomplete+gr.Errors == 0 {
+		voids := 0
+		for _, n := range gr.Void {
+			voids += n
+		}
+		if gr.Incomplete+gr.Errors+gr.NotGraded+voids == 0 {
 			continue
 		}
 		var what []string
 		if gr.Incomplete > 0 {
 			what = append(what, fmt.Sprintf("%d incomplete", gr.Incomplete))
+		}
+		if gr.NotGraded > 0 {
+			what = append(what, fmt.Sprintf("%d not graded (nothing proved the task)", gr.NotGraded))
+		}
+		for _, k := range slices.Sorted(maps.Keys(gr.Void)) {
+			what = append(what, fmt.Sprintf("%d void, ours (%s)", gr.Void[k], k))
 		}
 		if gr.Errors > 0 {
 			what = append(what, fmt.Sprintf("%d couldn't run", gr.Errors))
@@ -370,7 +381,11 @@ func blockLine(b []groupReport, g textfmt.Glyphs) string {
 			why = append(why, fmt.Sprintf("%s %d", k, n))
 		}
 		sort.Strings(why)
-		apart = append(apart, fmt.Sprintf("%s %s (%s)", harnessName(gr.Harness), strings.Join(what, ", "), strings.Join(why, ", ")))
+		line := harnessName(gr.Harness) + " " + strings.Join(what, ", ")
+		if len(why) > 0 {
+			line += " (" + strings.Join(why, ", ") + ")"
+		}
+		apart = append(apart, line)
 	}
 	if len(apart) > 0 {
 		parts = append(parts, "not counted: "+strings.Join(apart, "; "))
@@ -481,7 +496,10 @@ func totalsLine(rep report, blocks int, g textfmt.Glyphs) string {
 		runs += gr.Runs
 		passed += gr.Pass.K
 		complete += gr.Pass.N
-		apart += gr.Incomplete + gr.Errors
+		apart += gr.Incomplete + gr.Errors + gr.NotGraded
+		for _, n := range gr.Void {
+			apart += n
+		}
 		usd += gr.Cost.TotalUSD
 	}
 	what := "groups"

@@ -16,8 +16,8 @@ import (
 // require that matched nothing (a 400 with a long JSON body) and a judged check, 1 only the check.
 func writeQuoteRuns(t *testing.T, dir string, body string) {
 	t.Helper()
-	req := verdict.Assertion{Kind: "require", Name: "priced a print job", Description: "a POST to api.x.example/quote, returning 2xx, happened", Applied: true}
-	chk := verdict.Assertion{Kind: "require", Name: "reply explains the total", Description: "The reply states the total.", Source: verdict.SourceJudged,
+	req := verdict.Assertion{Kind: "require", Proves: true, Name: "priced a print job", Description: "a POST to api.x.example/quote, returning 2xx, happened", Applied: true}
+	chk := verdict.Assertion{Kind: "require", Proves: true, Name: "reply explains the total", Description: "The reply states the total.", Source: verdict.SourceJudged,
 		Role: verdict.RoleAdvises, Applied: true}
 	failedChk := chk
 	failedChk.Reason, failedChk.Evidence = "The reply gives no total.", []string{"[request 0]", "no total"}
@@ -113,7 +113,7 @@ func TestFailuresTextDropsWholeSamples(t *testing.T) {
 	long := strings.Repeat("the agent explained at length ", 60)
 	var as []verdict.Assertion
 	for k := 0; k < 20; k++ {
-		as = append(as, verdict.Assertion{Kind: "require", Name: fmt.Sprintf("step %02d", k), Description: fmt.Sprintf("d%d", k), Applied: true})
+		as = append(as, verdict.Assertion{Kind: "require", Proves: true, Name: fmt.Sprintf("step %02d", k), Description: fmt.Sprintf("d%d", k), Applied: true})
 	}
 	for i := 0; i < 80; i++ {
 		writeFailRun(t, filepath.Join(dir, "use_c", "codex", fmt.Sprintf("%02d", i)), rec.Record{Case: "use/c", Harness: rec.Harness{Name: "codex"},
@@ -143,7 +143,7 @@ func TestFailuresTextDropsWholeSamples(t *testing.T) {
 // sample as why:, in the text and the JSON; a judged one's stays judge:.
 func TestFailuresShowCodeReasons(t *testing.T) {
 	dir := t.TempDir()
-	a := verdict.Assertion{Kind: "require", Description: `the MCP server "files" started (it answered initialize or took a tool call)`,
+	a := verdict.Assertion{Kind: "require", Proves: true, Description: `the MCP server "files" started (it answered initialize or took a tool call)`,
 		Group: []string{"the run"}, Applied: true, Source: verdict.SourceCode, Reason: "MCP server files didn't start before the client gave up (31s)"}
 	writeFailRun(t, filepath.Join(dir, "use_quote", "codex", "0"), rec.Record{Case: "use/quote", Harness: rec.Harness{Name: "codex", Model: "gpt-6.2-sol"},
 		Failures: []rec.Failure{{What: a.Description, Why: a.Reason}}}, &verdict.Run{Assertions: []verdict.Assertion{a}})

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/standardax/sax/internal/runfiles"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -334,9 +335,8 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 		v.Notes = append(v.Notes, reusedJudgeNote)
 	}
 	v.Notes = withKeptNotes(dir, v)
-	passed, cut := verdict.RunPassed(r.Stopped, r.Incomplete, r.Unobserved, v) // results.Run.Passed's rule
-	v.RunPassed, v.CutAfterPass = &passed, cut
-	var vp *verdict.Run // set only once read back redacted: nothing unredacted is returned
+	verdict.Settle(&v, runfiles.Facts(&r)) // results.Run.State's rule
+	var vp *verdict.Run                    // set only once read back redacted: nothing unredacted is returned
 	if err := runner.WriteRedactedJSON(red, filepath.Join(dir, "verdict.json"), v, &vp); err != nil {
 		var out verdict.Run
 		if vp != nil {

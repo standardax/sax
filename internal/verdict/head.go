@@ -24,6 +24,9 @@ func (e newerError) Error() string {
 
 func (newerError) Unwrap() error { return ErrNewerSchema }
 
+// MinReadVersion is the oldest schema version this sax reads.
+const MinReadVersion = 4
+
 // CheckFile checks a run folder's JSON file b (every run-folder file SchemaVersion lists; at path,
 // for the error) before it's decoded, as CheckBytes does, its error prefixed with path.
 func CheckFile(path string, b []byte) error {
@@ -36,8 +39,9 @@ func CheckFile(path string, b []byte) error {
 // CheckBytes checks a run folder's JSON file b before it's decoded: a file that is JSON null is an
 // error (decoding it would leave an empty value, which reads as a passed run), and so is a
 // schema_version newer than SchemaVersion (ErrNewerSchema) or an explicit null. So is one without
-// a schema_version or with one below SchemaVersion: a build from before sax's first release wrote
-// it.
+// a schema_version or with one below MinReadVersion: a build from before sax's first release wrote
+// it. Version 4 still reads: only verdict.json's meaning changed in 5 (a version-4 verdict settles
+// by the old rule, Settle), so sax judge and report work on folders an older sax wrote.
 func CheckBytes(b []byte) error {
 	v, present, err := version(b)
 	switch {
@@ -47,7 +51,7 @@ func CheckBytes(b []byte) error {
 		return errPreRelease
 	case v < 0:
 		return fmt.Errorf("schema_version %d isn't a version", v)
-	case v < SchemaVersion:
+	case v < MinReadVersion:
 		return fmt.Errorf("schema_version %d: %w", v, errPreRelease)
 	}
 	return nil

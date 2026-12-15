@@ -1212,7 +1212,10 @@ func judgeCase(r *Record, c Case, s *Suite) verdict.Run {
 	// run's own.
 	canDecide := staticDecides(c, s)
 	codeRole, judgeRole := s.roles()
-	return judge(r, c, s.baselineChecks(), codeRole, judgeRole).verdict(canDecide)
+	st := judge(r, c, s.baselineChecks(), codeRole, judgeRole)
+	v := st.verdict(canDecide)
+	gradeFacts(r, c, s, st, &v)
+	return v
 }
 
 // staticDecides is the static view of a case: whether its Check can make a deciding assertion,

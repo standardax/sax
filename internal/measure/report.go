@@ -34,14 +34,18 @@ type report struct {
 
 // groupReport aggregates the runs of one group (a case, or a label's value) and one harness.
 type groupReport struct {
-	Group      string         `json:"group"`
-	Harness    string         `json:"harness"`
-	Models     []string       `json:"models,omitempty"`
-	Runs       int            `json:"runs"`
-	Errors     int            `json:"errors"`     // runs that couldn't be made
-	Incomplete int            `json:"incomplete"` // runs sax couldn't observe to the end
-	Pass       rate           `json:"pass"`       // over complete runs
-	Stopped    map[string]int `json:"stopped,omitempty"`
+	Group      string   `json:"group"`
+	Harness    string   `json:"harness"`
+	Models     []string `json:"models,omitempty"`
+	Runs       int      `json:"runs"`
+	Errors     int      `json:"errors"`     // runs that couldn't be made
+	Incomplete int      `json:"incomplete"` // runs sax couldn't observe to the end
+	// NotGraded counts complete runs nothing proved the task of (and keyless runs), Void those
+	// the test's own fault voided, by the primary fault's kind/subkind: neither counts in Pass.
+	NotGraded int            `json:"not_graded,omitempty"`
+	Void      map[string]int `json:"void,omitempty"`
+	Pass      rate           `json:"pass"` // over complete runs graded pass or fail
+	Stopped   map[string]int `json:"stopped,omitempty"`
 	// JudgeDecides is set when an LLM judge decided the verdict of any of the group's complete runs:
 	// a deciding judged assertion applied and graded (judgeDecides).
 	JudgeDecides *judgeDecides `json:"judge_decides,omitempty"`
@@ -227,6 +231,14 @@ func groupValue(r reportRun, key string) string {
 	return key + " (none)"
 }
 
+// voidKind is a void run's primary fault, "kind/subkind" (from StateWhy, which names it first).
+func voidKind(r reportRun) string {
+	if k, _, ok := strings.Cut(strings.TrimPrefix(r.StateWhy, "void ("), ")"); ok && strings.HasPrefix(r.StateWhy, "void (") {
+		return k
+	}
+	return "unknown"
+}
+
 // stopReason is why an incomplete run stopped: the limit, else the start of its reason.
 func stopReason(r reportRun) string {
 	if r.Stopped != "" {
@@ -327,8 +339,19 @@ func (g *groupReport) add(r reportRun) {
 		g.Stopped[stopReason(r)]++
 		return
 	}
-	g.Pass.N++
-	w.complete++
+	// A run graded neither pass nor fail stays out of the pass rate; its checks and metrics count.
+	switch r.State {
+	case verdict.StatePass, verdict.StateFail:
+		g.Pass.N++
+		w.complete++
+	case verdict.StateVoid:
+		if g.Void == nil {
+			g.Void = map[string]int{}
+		}
+		g.Void[voidKind(r)]++
+	default: // not graded; a pick's no_verdict, whose classification is its result, isn't graded either
+		g.NotGraded++
+	}
 	g.caseRuns[r.Case]++
 	if r.CutAfterPass {
 		g.CutAfterPass++

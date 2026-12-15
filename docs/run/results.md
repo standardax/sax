@@ -12,8 +12,33 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
 
 ## A run's outcome, cost and stop
 
-- **Passed** (`results.Run.Passed`): judged, complete, decided, and every applied deciding assertion passed; or
-  stopped by its spend limit after its requirements held (below).
+- **State** (`results.Run.State`, verdict.json's `state` and `state_why`; `verdict.Settle` applies the rules, in
+  this order):
+  1. **`no_verdict`**: a pick run; its classification is its result.
+  2. **`void`**: the record didn't capture the run (`incomplete`), unless its spend limit cut it after its
+     requirements held (below): a provider's limit (`infra/provider`), a registry (`infra/registry`), a template
+     that didn't render (`setup/config`), the case's spend limit (`setup/model cap`), anything else
+     (`infra/record`).
+  3. **`fail`**: a deciding assertion applied and failed, or is undecided.
+  4. **`fail`**: a keyed run whose agent made no call that carried a credential the case gave it to its scope and
+     got an answer (not the requests before the first turn, nor grading's), unless the case says `key_optional`
+     (`no_keyed_call`).
+  5. **`fail`**: a keyed run whose final reply asks for a credential the case gave it (`asked_for_key`).
+  6. **`void`** in place of a failure from 3 to 5 when the run shows a fault of the test's own (`faults` with
+     `effect: "void"`): a guard that protects the account blocked the agent, the vendor spend cap refused a
+     request, the proxy couldn't swap a stand-in key where it was declared, sax refused a response it couldn't
+     read, the agent's client rejected sax's certificate and never reached the API, a turn carried a template
+     action unrendered. A fault never turns a pass or a not graded run void. Shown faults (`effect: "shown"`: a key
+     placed where the credential doesn't declare it, a host of the product's outside the key's scope, a request
+     sax refused as ambiguous, a lookup failure or upstream 502) are reported and change nothing.
+  7. **`not_graded`**: a keyless run, and any run in which no deciding requirement that proves the task applied and
+     held ([what proves a task](../check/config-suites.md#what-proves-a-task)), a verdict that decided nothing
+     included.
+  8. **`pass`** otherwise.
+- **Passed** (`results.Run.Passed`, verdict.json's `passed`): the state is `pass`. Pass rates are pass over pass and
+  fail; `report` counts not graded and void runs apart, void by its fault's kind. A verdict.json written before
+  states (schema version 4) still reads: it settles by the rule before them (pass or fail on its deciding
+  assertions, void when its record is incomplete).
 - **Incomplete:** `record.json`'s `incomplete` says why sax couldn't observe or finish the whole run (a timeout, an
   interrupt, a refused Give in chat, a person that met a CAPTCHA, a package registry that didn't answer before the first turn, `environment: …`). A run is incomplete too when its verdict decided nothing: `verdict.json`'s `incomplete` says why (no deciding assertion of the Check applied; [checks](../author/checks.md#the-rules-that-matter)). Incomplete runs are left out of pass rates. Whose failure an incomplete or failed run is (the product's, the agent's, the machine's, a limit's or the test account's) is in [failure classes](failures.md). A run whose agent never ran (its sandbox didn't start, or Drive never started it) isn't judged: its `verdict.json` has no assertions, only a note saying so.
 - **Stopped:** `stopped` names the limit that ended it: `timeout`, `turn limit`, `usd limit` (`Limits.USD`),

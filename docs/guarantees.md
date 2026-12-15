@@ -570,8 +570,13 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   (`TestCommittedRuns`, `TestLocalRunFiles`, `TestSeedMarksTheRunFolderFirst`, `TestGCSFailedUploadListsNoRun`,
   `TestGCSAgentFilesInsideARun`, `TestWalkReadsCommittedRunsOnly`, `TestNestedPickRunsUnread`,
   `TestReportOverlappingFoldersCountOnce`, `TestLocalFetchRunNeedsACommittedRun`).
+- A run passes only on proof: its state is `pass` only when a deciding requirement that proves the task held and
+  nothing deciding failed; a keyed run that never used its key, or asked for it, fails; a fault of the test's own
+  voids only a failure, and a shown fault changes nothing (`TestSettleRules`, `TestGradeFacts`,
+  `TestVerdictProves`). Every writer and `results.Run` settle the state by the same rule, and settling again gives
+  the same state (`TestSettleRules`).
 - A run whose files couldn't be saved never reads as a pass: when `record.json` isn't written, `verdict.json` says
-  `"passed": false`, and the verdict a run or `judge -run-dir` returns with a save's error is incomplete ("the run's
+  `"passed": false` and `"state": "void"`, and the verdict a run or `judge -run-dir` returns with a save's error is incomplete ("the run's
   files couldn't be saved"), never the zero verdict, which would pass (`TestFailedRecordSaveNeverPasses`,
   `TestFailedVerdictSaveNeverPasses`, `TestJudgeRunFailedSaveNeverPasses`). `record.json` and `verdict.json` are
   replaced whole, through a temporary file renamed into place: a save replaces an older file, a read-only one

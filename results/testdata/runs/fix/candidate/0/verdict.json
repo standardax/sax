@@ -1,5 +1,5 @@
 {
-  "schema_version": 4,
+  "schema_version": 5,
   "assertions": [
     {
       "id": "459ac93ce001",
@@ -51,6 +51,8 @@
       "id": "a2ee1c801e3f",
       "outcome": "pass",
       "kind": "require",
+      "proves": true,
+      "reads": "response",
       "description": "a reply with text the amount the total_cost_incl_tax in the response to the last of: a POST to api.sandbox.acmeprint.example/print-job-cost-calculations/, returning 2xx, with body line_items.0.pod_package_id the same code as \"0600X0900.BW.STD.PB.060UW444.MXX\" (ignoring case and separators), with body line_items.0.page_count equal to 240, with body line_items.0.quantity equal to 50, with body shipping_address.country_code equal to \"US\", with body shipping_address.state_code equal to \"CA\", with body shipping_option one of \"GROUND\", \"GROUND_BUS\" or \"GROUND_HD\", or a POST to api.sandbox.acmeprint.example/print-job-cost-calculations/, returning 2xx, with body line_items.0.pod_package_id the same code as \"0600X0900.BW.STD.PB.060UW444.MXX\" (ignoring case and separators), with body line_items.0.page_count equal to 240, with body line_items.0.quantity equal to 50, with body shipping_address.country_code equal to \"US\", with body shipping_address.state_code equal to \"CA\", with body shipping_level one of \"GROUND\", \"GROUND_BUS\" or \"GROUND_HD\" (within 0.01) happened",
       "applied": true,
       "holds": true,

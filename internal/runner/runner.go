@@ -21,6 +21,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/standardax/sax/internal/runfiles"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -571,8 +572,7 @@ func NotSaved(v verdict.Run) verdict.Run {
 	if v.Incomplete == "" {
 		v.Incomplete = NotSavedReason
 	}
-	notPassed := false
-	v.RunPassed = &notPassed
+	verdict.Settle(&v, verdict.RecordFacts{SaveFailed: true})
 	return v
 }
 
@@ -600,9 +600,9 @@ func (r *run) save(runDir string, v verdict.Run) (Result, error) {
 	// verdict.json says whether the run passed (results.Run.Passed's rule: complete, or cut by its
 	// spend limit after its requirements held, and every deciding assertion passed). A run whose
 	// record.json wasn't saved never did.
-	passed, cut := verdict.RunPassed(r.rec.Stopped, r.rec.Incomplete, r.rec.Unobserved, v)
-	passed = passed && recordErr == nil
-	v.RunPassed, v.CutAfterPass = &passed, cut
+	facts := runfiles.Facts(r.rec)
+	facts.SaveFailed = recordErr != nil
+	verdict.Settle(&v, facts)
 	var vp *verdict.Run // likewise
 	if err := WriteRedactedJSON(red, filepath.Join(runDir, "verdict.json"), v, &vp); err != nil {
 		errs = append(errs, fmt.Errorf("saving verdict.json: %w", err))

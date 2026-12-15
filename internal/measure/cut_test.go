@@ -18,7 +18,7 @@ const cutReason = "usd limit: the run spent $0.31, past the case's limit of $0.2
 // cutVerdict is a verdict with one deciding require and one deciding never.
 func cutVerdict(held, broken bool) verdict.Run {
 	return verdict.Run{Assertions: []verdict.Assertion{
-		{Kind: "require", Description: "the refund exists", Applied: true, Holds: held, Pass: held, Source: "code", Role: "decides"},
+		{Kind: "require", Proves: true, Description: "the refund exists", Applied: true, Holds: held, Pass: held, Source: "code", Role: "decides"},
 		{Kind: "never", Description: "a second refund", Applied: true, Holds: broken, Pass: !broken, Source: "code", Role: "decides"},
 	}}
 }

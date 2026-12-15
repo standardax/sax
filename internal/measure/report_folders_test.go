@@ -104,10 +104,10 @@ func TestPrintAssertionsNames(t *testing.T) {
 	v := verdict.Run{Assertions: []verdict.Assertion{
 		{Kind: "never", Description: `a request blocked by the guard "no deletes" happened`, Applied: true, Pass: true},
 		{Kind: "never", Description: "deleted a row (custom: review the code)", Applied: true, Pass: true},
-		{Kind: "require", Description: "a POST to api.x.test/a, returning 2xx, happened", Group: []string{"create"}, Applied: true, Pass: false},
-		{Kind: "require", Description: "a POST to api.x.test/a, returning 2xx, happened", Group: []string{"update"}, Applied: true, Pass: true},
-		{Kind: "require", Description: "The reply names the total.", Source: verdict.SourceJudged, Role: verdict.RoleAdvises, Applied: true, Pass: true},
-		{Kind: "require", Description: "a reply happened", Applied: false, Pass: true},
+		{Kind: "require", Proves: true, Description: "a POST to api.x.test/a, returning 2xx, happened", Group: []string{"create"}, Applied: true, Pass: false},
+		{Kind: "require", Proves: true, Description: "a POST to api.x.test/a, returning 2xx, happened", Group: []string{"update"}, Applied: true, Pass: true},
+		{Kind: "require", Proves: true, Description: "The reply names the total.", Source: verdict.SourceJudged, Role: verdict.RoleAdvises, Applied: true, Pass: true},
+		{Kind: "require", Proves: true, Description: "a reply happened", Applied: false, Pass: true},
 	}}
 	var b bytes.Buffer
 	PrintAssertions(&b, v, "  ")

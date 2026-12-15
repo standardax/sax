@@ -17,7 +17,7 @@ func TestUndecidedRunsAreTheirOwnFailure(t *testing.T) {
 	const unknown = "the vendor's API sent a secret of an unknown format"
 	const registryDown = "environment: the npm registry (https://registry.npmjs.org/-/ping) didn't answer through the proxy before the first turn: status 503; the agent wasn't started"
 	const providerLimit = "turn start: agy: the turn failed: Error 429, Message: Resource has been exhausted (e.g. check quota)., Status: RESOURCE_EXHAUSTED"
-	pass := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Holds: true, Pass: true}}}
+	pass := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Proves: true, Applied: true, Holds: true, Pass: true}}}
 	undecided := verdict.Run{Incomplete: unknown}
 	for _, tc := range []struct {
 		name string

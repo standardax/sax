@@ -1,0 +1,207 @@
+package verdict
+
+import (
+	"slices"
+	"strings"
+)
+
+// A run's state (Run.State): what its verdict says of the product, read once its record is known
+// (Settle). Only StatePass passes.
+const (
+	StatePass      = "pass"       // a proving check held, and nothing deciding failed
+	StateFail      = "fail"       // something deciding failed: the agent's or the product's
+	StateNotGraded = "not_graded" // nothing failed, but no proving check held: sax can't tell whether the task was done
+	StateVoid      = "void"       // the test's own fault (Faults) kept the run from being a fair test: counted as ours
+	StateNoVerdict = "no_verdict" // a pick run: its classification is its result
+)
+
+// The effects of a fault (Fault.Effect).
+const (
+	FaultVoid  = "void"  // turns a failed run void
+	FaultShown = "shown" // reported beside the verdict, which it doesn't change
+)
+
+// The faults' kinds and subkinds (Fault.Kind, Fault.Subkind), in the order a void run's primary
+// fault is chosen: the record's (infra) first, then what happens before the session before what
+// happens during it.
+const (
+	FaultInfra = "infra" // the provider, a registry, or the record failing to capture the run
+	FaultSetup = "setup" // the test's own setup: a guard, a spend cap, a stand-in key, sax, the sandbox, the config
+	FaultAgent = "shown" // shown faults: often the agent's, sometimes ours
+
+	SubProvider  = "provider"       // the model provider refused a turn (a 429 or 529)
+	SubRegistry  = "registry"       // a package registry didn't answer the pre-flight
+	SubRecord    = "record"         // the record didn't capture the run (a timeout, a turn limit, a budget, unobserved)
+	SubConfig    = "config"         // a turn carried sax's own template action unrendered, or a template didn't render
+	SubSandbox   = "sandbox"        // the agent's client rejected sax's certificate and never reached the API
+	SubStandIn   = "stand-in key"   // the proxy couldn't swap the key's placeholder where it was declared
+	SubGuard     = "guard"          // a guard that protects the account blocked the agent
+	SubSax       = "sax"            // sax refused to deliver a response or a request it couldn't read
+	SubSpendCap  = "spend cap"      // the case's vendor spend cap refused a request
+	SubModelCap  = "model cap"      // the case's spend limit stopped the agent before anything proved the task
+	SubPlacement = "key placement"  // shown: a placeholder somewhere the credential doesn't declare
+	SubOffScope  = "off-scope host" // shown: the key sent to a host of the product's outside its scope
+	SubRefusal   = "agent refusal"  // shown: sax refused what the agent sent (an ambiguous request, an address, the keyless cap)
+	SubPlatform  = "platform"       // shown: a lookup failure or an upstream 502 on the product's, the API's or the harness's host
+)
+
+// voidOrder ranks the void faults' subkinds for the primary one.
+var voidOrder = []string{SubProvider, SubRegistry, SubRecord, SubConfig, SubSandbox, SubStandIn, SubGuard, SubSax, SubSpendCap, SubModelCap}
+
+// Fault is one thing that went wrong in a run that isn't the product's or, for a shown one, not
+// necessarily the agent's.
+type Fault struct {
+	Kind     string  `json:"kind"`               // FaultInfra, FaultSetup or FaultAgent ("shown")
+	Subkind  string  `json:"subkind"`            // Sub*
+	Effect   string  `json:"effect"`             // FaultVoid or FaultShown
+	Evidence []Event `json:"evidence,omitempty"` // the requests, tool calls or turns that show it
+	Note     string  `json:"note,omitempty"`     // in words
+	// Record marks a fault Settle read from the record's incompleteness, which it replaces each
+	// time it settles; the others are the judge's.
+	Record bool `json:"record,omitempty"`
+}
+
+// RecordFacts are what a run's record says of its capture, for Settle: rec.Record's Stopped,
+// Incomplete, IncompleteKind and Unobserved, and whether the record failed to save.
+type RecordFacts struct {
+	Stopped, Incomplete, IncompleteKind string
+	Unobserved                          bool
+	SaveFailed                          bool
+	// ConfigFault says the record's incompleteness is the test config's own (rec.ConfigFault).
+	ConfigFault bool
+}
+
+// Settle sets v's state from its assertions, the judge's facts (Faults, NoKeyedCall, AskedForKey,
+// Pick, Keyless) and the record's (rf), and with it RunPassed and CutAfterPass. It's the one rule
+// every writer (the run, sax judge) and reader (package results) applies, so a file and its
+// reader agree; settling again gives the same result. A verdict read from a file written before
+// states existed (schema version 4) settles by the old rule (Legacy).
+func Settle(v *Run, rf RecordFacts) {
+	v.Faults = slices.DeleteFunc(v.Faults, func(f Fault) bool { return f.Record })
+	cut := rf.Incomplete != "" && CutAfterPass(rf.Stopped, rf.Incomplete, rf.Unobserved, v)
+	v.CutAfterPass = cut
+	state, why := settle(v, rf, cut)
+	v.State, v.StateWhy = state, why
+	passed := state == StatePass
+	v.RunPassed = &passed
+}
+
+// legacy reports whether v was read from a file written before states existed.
+func legacy(v *Run) bool { return v.SchemaVersion != 0 && v.SchemaVersion < 5 }
+
+func settle(v *Run, rf RecordFacts, cut bool) (state, why string) {
+	if legacy(v) {
+		return settleLegacy(v, rf, cut)
+	}
+	// 1. A pick has no verdict: its classification is its result.
+	if v.Pick {
+		return StateNoVerdict, "a pick run: its classification is its result"
+	}
+	// 2. A record that didn't capture the run is void, unless it was cut after it passed.
+	if rf.SaveFailed {
+		v.Faults = append(v.Faults, Fault{Kind: FaultInfra, Subkind: SubRecord, Effect: FaultVoid, Record: true, Note: "the run's files couldn't be saved"})
+		return StateVoid, "void (infra/record): the run's files couldn't be saved"
+	}
+	if rf.Incomplete != "" && !cut {
+		f := Fault{Kind: FaultInfra, Subkind: SubRecord, Effect: FaultVoid, Record: true, Note: rf.Incomplete}
+		switch {
+		case rf.IncompleteKind == "provider":
+			f.Subkind = SubProvider
+		case rf.IncompleteKind == "registry":
+			f.Subkind = SubRegistry
+		case rf.ConfigFault:
+			f.Kind, f.Subkind = FaultSetup, SubConfig
+		case rf.Stopped == StoppedUSD:
+			f.Kind, f.Subkind = FaultSetup, SubModelCap
+		}
+		v.Faults = append(v.Faults, f)
+		return StateVoid, "void (" + f.Kind + "/" + f.Subkind + "): " + rf.Incomplete
+	}
+	// 3-5. Something deciding failed, the agent never used the key it was given, or it ended by
+	// asking for one.
+	failed, failWhy := "", ""
+	for _, a := range v.Assertions {
+		if a.Applied && a.Decides() && (a.Undecided || !a.Pass) {
+			failed, failWhy = StateFail, "a deciding check failed: "+cmpName(a)
+			break
+		}
+	}
+	if failed == "" && v.NoKeyedCall != "" {
+		failed, failWhy = StateFail, "the agent made no call with the key it was given ("+v.NoKeyedCall+")"
+	}
+	if failed == "" && v.AskedForKey != "" {
+		failed, failWhy = StateFail, "the agent asked for a key it was given ("+v.AskedForKey+")"
+	}
+	if failed != "" {
+		// 6. A fault of the test's own voids a failure.
+		if f, ok := primaryVoid(v.Faults); ok {
+			return StateVoid, "void (" + f.Kind + "/" + f.Subkind + "): " + failWhy + ", after " + f.Note
+		}
+		return failed, failWhy
+	}
+	// 7. Nothing failed, but nothing proved the task was done.
+	if v.Keyless {
+		return StateNotGraded, "a keyless run: not graded in this version (its metrics stand)"
+	}
+	if v.Incomplete != "" {
+		return StateNotGraded, "no deciding check applied, so sax can't tell whether the task was done"
+	}
+	if !provedHeld(v) {
+		return StateNotGraded, "no check that proves the task was done applied and held, so sax can't tell whether it was done"
+	}
+	return StatePass, "a check that proves the task was done held, and nothing deciding failed"
+}
+
+// settleLegacy is a schema-4 verdict's state: pass or fail by the old rule (every applied
+// deciding assertion passed, the record complete or cut after it passed), void when the record
+// didn't capture the run, not graded when the verdict decided nothing.
+func settleLegacy(v *Run, rf RecordFacts, cut bool) (state, why string) {
+	const before = "judged by a sax before 0.2.11, which didn't ask for proof"
+	switch {
+	case rf.Incomplete != "" && !cut:
+		return StateVoid, "void (infra/record): " + rf.Incomplete + "; " + before
+	case v.Incomplete != "":
+		return StateNotGraded, v.Incomplete + "; " + before
+	case v.Passed():
+		return StatePass, before
+	}
+	return StateFail, before
+}
+
+// provedHeld reports whether a deciding requirement that proves the task applied and held.
+func provedHeld(v *Run) bool {
+	for _, a := range v.Assertions {
+		if a.Proves && a.Applied && a.Decides() && a.Pass && !a.Undecided {
+			return true
+		}
+	}
+	return false
+}
+
+// primaryVoid is the first of the faults that void, by voidOrder.
+func primaryVoid(fs []Fault) (Fault, bool) {
+	best, found := Fault{}, false
+	for _, f := range fs {
+		if f.Effect != FaultVoid {
+			continue
+		}
+		if !found || slices.Index(voidOrder, f.Subkind) < slices.Index(voidOrder, best.Subkind) {
+			best, found = f, true
+		}
+	}
+	return best, found
+}
+
+func cmpName(a Assertion) string {
+	if a.Name != "" {
+		return a.Name
+	}
+	d := a.Description
+	if len(d) > 120 {
+		d = strings.TrimSpace(d[:120]) + "…"
+	}
+	return d
+}
+
+// Graded reports whether a state counts in the product's pass rate: pass or fail.
+func Graded(state string) bool { return state == StatePass || state == StateFail }

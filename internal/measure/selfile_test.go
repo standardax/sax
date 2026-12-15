@@ -45,7 +45,7 @@ func TestRunSelectionWritesSelectionFile(t *testing.T) {
 		{ID: "a/draft", Tags: []string{"x"}, Skip: "not ready"},
 	}}
 	run := func(_ context.Context, q RunReq) (Result, error) {
-		v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Holds: true, Pass: true}}}
+		v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Proves: true, Applied: true, Holds: true, Pass: true}}}
 		switch q.Case {
 		case "a/live":
 			return Result{}, &Refused{Err: errors.New("case a/live: the credentials k are Live")}
@@ -120,7 +120,7 @@ func TestRunRepeatsWritesSelectionFile(t *testing.T) {
 		if q.Case == "r/chat-only" {
 			return Result{}, &Refused{Err: errors.New("case r/chat-only: the codex harness can't give its agent X")}
 		}
-		v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Holds: true, Pass: true}}}
+		v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Proves: true, Applied: true, Holds: true, Pass: true}}}
 		return Result{Verdict: v, Record: &rec.Record{Case: q.Case, Harness: rec.Harness{Name: q.Harness}, CostUSD: 1, AgentUSD: 1}}, nil
 	}
 	dir := t.TempDir()

@@ -54,16 +54,16 @@ func TestBlockNamesUnique(t *testing.T) {
 // A block's rows are unique across its groups too, and the checklist shows a suite's names.
 func TestChecklistUsesNamesAndHidesUnapplied(t *testing.T) {
 	ok := func(desc, name string, group ...string) verdict.Assertion {
-		return verdict.Assertion{Kind: "require", Description: desc, Name: name, Group: group, Applied: true, Holds: true, Pass: true}
+		return verdict.Assertion{Kind: "require", Proves: true, Description: desc, Name: name, Group: group, Applied: true, Holds: true, Pass: true}
 	}
 	skipped := func(desc, cond string) verdict.Assertion {
-		return verdict.Assertion{Kind: "require", Description: desc, Group: []string{"as asked"}, Branch: []string{cond}, Pass: true}
+		return verdict.Assertion{Kind: "require", Proves: true, Description: desc, Group: []string{"as asked"}, Branch: []string{cond}, Pass: true}
 	}
 	v := verdict.Run{Assertions: []verdict.Assertion{
 		ok("a POST to x.test/a, returning 2xx, with body n present, happened", "", "made"),
 		ok("a POST to x.test/a, returning 2xx, with body m present, happened", "", "safe"),
 		ok("a POST to x.test/b, with body k equal to the id in the response to the last POST to x.test/a, happened", "session uses the run's price", "made"),
-		{Kind: "require", Description: "The reply names the price.", Source: verdict.SourceJudged, Applied: true, Holds: true, Pass: true},
+		{Kind: "require", Proves: true, Description: "The reply names the price.", Source: verdict.SourceJudged, Applied: true, Holds: true, Pass: true},
 		skipped("a POST to x.test/c happened", `when the wording is "precise"`),
 		skipped("a POST to x.test/d happened", `when the wording is "precise"`),
 	}}
@@ -149,7 +149,7 @@ func TestMetricCells(t *testing.T) {
 
 // The header names the suite revision the runs share, or says they're mixed.
 func TestChecklistSuiteRevision(t *testing.T) {
-	ok := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Description: "a quote happened", Applied: true, Holds: true, Pass: true}}}
+	ok := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Proves: true, Description: "a quote happened", Applied: true, Holds: true, Pass: true}}}
 	run := func(h string, rev *rec.SuiteRev) reportRun {
 		return newReportRun("", nil, &ok, &rec.Record{Case: "c", Harness: rec.Harness{Name: h}, SuiteRev: rev}, nil)
 	}
@@ -332,8 +332,8 @@ func TestReportTextVocabulary(t *testing.T) {
 func TestRunLineKeepsDuplicates(t *testing.T) {
 	v := verdict.Run{
 		Assertions: []verdict.Assertion{
-			{Kind: "require", Description: "a reply happened", Name: "replied", Applied: true, Pass: true},
-			{Kind: "require", Description: "a quote happened", Name: "replied", Applied: true},
+			{Kind: "require", Proves: true, Description: "a reply happened", Name: "replied", Applied: true, Pass: true},
+			{Kind: "require", Proves: true, Description: "a quote happened", Name: "replied", Applied: true},
 			{Kind: "never", Description: "a reply happened", Group: []string{"g"}, Applied: true, Pass: true},
 		},
 		Metrics: []verdict.Metric{{Name: "calls", Value: 1.0}, {Name: "calls", Value: 2.0}, {Name: "calls", Group: []string{"g"}, Value: 3.0}},

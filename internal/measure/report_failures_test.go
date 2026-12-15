@@ -33,7 +33,7 @@ func TestFailuresShowGrading(t *testing.T) {
 	}
 	var as []verdict.Assertion
 	for _, c := range cases {
-		as = append(as, verdict.Assertion{Kind: "require", Description: c.desc, Name: c.want[:3], Applied: true})
+		as = append(as, verdict.Assertion{Kind: "require", Proves: true, Description: c.desc, Name: c.want[:3], Applied: true})
 	}
 	writeFailRun(t, filepath.Join(dir, "r"), rec.Record{Case: "use/g", Graded: graded,
 		Requests: []rec.Request{{Method: "GET", URL: "https://x.example/", Status: 404}},
@@ -92,7 +92,7 @@ func TestFailuresContextOnce(t *testing.T) {
 	dir := t.TempDir()
 	var as []verdict.Assertion
 	for _, d := range []string{"a reply with text containing \"one\" happened", "a reply with text containing \"two\" happened"} {
-		as = append(as, verdict.Assertion{Kind: "require", Description: d, Applied: true})
+		as = append(as, verdict.Assertion{Kind: "require", Proves: true, Description: d, Applied: true})
 	}
 	as = append(as, verdict.Assertion{Kind: "never", Description: "a request blocked by a guard happened", Applied: true, Holds: true,
 		Matched: []verdict.Event{{Kind: "request", Index: 0}}})

@@ -109,6 +109,10 @@ type Record struct {
 
 	Graded map[string]GradeResult `json:"graded,omitempty"` // Grade's commands' outcomes, by name
 
+	// Given are the credentials Drive's Start gave the agent (Give), by name; nil in a record from
+	// before it was kept. Handovers holds those given later.
+	Given []string `json:"given,omitempty"`
+
 	// Handovers are the credentials Session.Handover gave the agent mid-session.
 	Handovers []Handover `json:"handovers,omitempty"`
 
@@ -184,7 +188,7 @@ type Failure struct {
 }
 
 // schemaVersion is verdict.SchemaVersion (rec doesn't import verdict; a test keeps them equal).
-const schemaVersion = 4
+const schemaVersion = 5
 
 // DateLayout is RunDate's layout.
 const DateLayout = "2006-01-02"

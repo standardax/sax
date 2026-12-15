@@ -28,7 +28,7 @@ func (f *vendorRun) run(ctx context.Context, q RunReq) (Result, error) {
 	f.mu.Lock()
 	f.reqs = append(f.reqs, q)
 	f.mu.Unlock()
-	v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Description: "x", Applied: true, Holds: true, Pass: true}}}
+	v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Proves: true, Description: "x", Applied: true, Holds: true, Pass: true}}}
 	spent := f.vendor
 	if q.Case == "free" { // a case without charges spends nothing on the product
 		spent = 0
@@ -302,7 +302,7 @@ func TestLedgerErrorWritesUnderTheRunsLock(t *testing.T) {
 			case <-time.After(5 * time.Second):
 			}
 		}
-		v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Description: "x", Applied: true, Holds: true, Pass: true}}}
+		v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Proves: true, Description: "x", Applied: true, Holds: true, Pass: true}}}
 		return Result{Verdict: v, Record: &rec.Record{Case: q.Case, Harness: rec.Harness{Name: q.Harness}, Wording: "w", VendorUSD: 0.5}}, nil
 	}
 	RunRepeats(context.Background(), w, s, all(s), dir, Plan{N: 2, Parallel: 2, Harnesses: []string{"claude-code"}}, "", run)
@@ -330,7 +330,7 @@ func TestLedgerVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(filepath.Join(dir, VendorLedgerFile))
-	if !strings.Contains(string(b), `"vendor_usd": 2`) || !strings.Contains(string(b), `"schema_version": 4`) || strings.Contains(string(b), "total_usd") {
+	if !strings.Contains(string(b), `"vendor_usd": 2`) || !strings.Contains(string(b), `"schema_version": 5`) || strings.Contains(string(b), "total_usd") {
 		t.Errorf("the ledger is written as %s", b)
 	}
 	os.WriteFile(filepath.Join(dir, VendorLedgerFile), []byte(`{"schema_version": 99, "vendor_usd": 1, "cases": {}}`), 0o600)

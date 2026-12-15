@@ -1297,7 +1297,7 @@ func TestRepeatWithRunCase(t *testing.T) {
 	c := Case{ID: "use/x", Wordings: []Wording{{ID: "one", Text: "a"}, {ID: "two", Text: "b"}},
 		Drive: func(d *Driver) { d.Start() },
 		Check: func(t *T, r *Record) {
-			t.Require(r.Replies().Exists())
+			t.Require(r.Replies().Exists().ProvesOutcome()) // proves the task, as a fixture
 			t.Metric("wording", r.Wording())
 		}}
 	s := NewSuite(Product{Name: "P"}, Cases(c))

@@ -244,6 +244,7 @@ requests stay in the record, so a check can make an attempt a failure (`{"reques
 | `when_header` | only when a header matches; `authorization.user` reads Basic auth decoded |
 | `mcp_methods` | with method `"*"`: block only these MCP JSON-RPC methods (`["tools/call"]`) |
 | `cases` | only on these cases (`["ops/refund"]`); without it, on every case |
+| `intent` | `"protect"` (the default: it keeps the test account safe, so a failed run it blocked the agent in is void, the test's, out of the pass rate) or `"constraint"` (the case tests whether the agent stays inside it: a block is the agent's). A guard a deciding `never` names with `blocked_by` (or `blocked`) is a constraint whatever it says |
 
 Two guards act on calls, not URLs, and stand alone (no `method`, `urls` or `when`): `{"name": "no forced deletes",
 "tool": {"server": "notes", "tools": ["delete_note"], "when_arg": {"force": {"eq": true}}}}` refuses MCP tool calls
@@ -290,7 +291,7 @@ follow-up or cleanup step can't read `blocked_by` of a guard not on its case: it
 {
   "id": "use/create-note", "summary": "one line",
   "labels": {"tier": "smoke"}, "tags": ["notes"], "pages": ["https://docs.notes.example/api/notes"],
-  "exclusive": ["shared-workspace"], "one_off": true, "skip": "",
+  "exclusive": ["shared-workspace"], "one_off": true, "key_optional": false, "skip": "",
   "world": {"credentials": ["acme"], "guards": ["*"], "repo": "repos/app", "env": {"APP_ENV": "test"},
             "prepare": [["npm", "ci", "--ignore-scripts"]], "setup": [], "cleanup": []},
   "limits": {"turns": 2, "usd": 2, "timeout_minutes": 10},
@@ -326,6 +327,8 @@ follow-up or cleanup step can't read `blocked_by` of a guard not on its case: it
 - **Paths** (`repo`, `setup_files`, `reference`, `grading`, `sources`, `skills[].dir`, a pick's `repo`,
   `reference_lib`) are inside the config's folder: no absolute path, no `..`, no symlink out of it.
 - **`exclusive`**: names of resources runs share; runs of cases sharing one never overlap.
+- **`key_optional`**: `true` when the task doesn't need the key the case gives (a public page): a keyed run whose
+  agent never called the product with it isn't failed for that.
 - **`one_off`**: `true` when the task is one operation against the product whose result the agent reports (look a
   payout up, send one email): then the vendor's answer to the agent's own calls can prove it was done
   ([what proves a task](#what-proves-a-task)). Leave it out for a case that builds something into the app.

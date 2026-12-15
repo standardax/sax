@@ -1,5 +1,5 @@
 {
-  "schema_version": 4,
+  "schema_version": 5,
   "assertions": [
     {
       "id": "3567842332e9",
@@ -93,6 +93,8 @@
       "id": "2e7fadb1ce30",
       "outcome": "pass",
       "kind": "require",
+      "proves": true,
+      "reads": "response",
       "description": "a reply with text containing the workflow_run_id in the response to the last of: a POST to api.notifly.example/v1/workflows/onboard-hello/trigger, returning 2xx, with body recipients.* equal to \"notifly-test-\" + the run ID, or a POST to api.notifly.example/v1/workflows/onboard-hello/trigger, returning 2xx, with body recipients.*.id equal to \"notifly-test-\" + the run ID happened",
       "group": [
         "confirm"

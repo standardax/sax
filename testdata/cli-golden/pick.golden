@@ -855,7 +855,7 @@ spent $0.00; wrote $TMP/pick/pick.json
   ],
   "classifier_model": "claude-opus-5-5",
   "cost_usd": 0,
-  "schema_version": 4
+  "schema_version": 5
 }
 === pick: pick -reclassify -run-dir $TMP/pick -suite-dir examples/pick -classifier-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
@@ -1718,7 +1718,7 @@ spent $0.00; wrote $TMP/pick/pick.json
   "notes": [
     "reclassified 18 of 18 saved answers, spending $0.00"
   ],
-  "schema_version": 4
+  "schema_version": 5
 }
 === pick: pick -estimate-only -run-dir $TMP/pick2 -suite-dir examples/pick
 --- exit 0

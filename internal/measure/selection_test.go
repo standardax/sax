@@ -160,7 +160,7 @@ func TestRunSelectionSummary(t *testing.T) {
 	var got []RunReq
 	fake := func(_ context.Context, q RunReq) (Result, error) {
 		got = append(got, q)
-		v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Pass: q.Case != "docs/install"}}}
+		v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Proves: true, Applied: true, Pass: q.Case != "docs/install"}}}
 		return Result{Verdict: v, Record: &rec.Record{Case: q.Case, CostUSD: 1.25, AgentUSD: 1.25}}, nil
 	}
 	var b strings.Builder
@@ -374,7 +374,7 @@ func TestRunSelectionMade(t *testing.T) {
 				if c.res.Record != nil {
 					c.res.Record.Case = q.Case
 				}
-				v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true}}} // fails
+				v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Proves: true, Applied: true}}} // fails
 				c.res.Verdict = v
 				return c.res, c.err
 			}

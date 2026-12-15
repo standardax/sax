@@ -61,6 +61,8 @@ func liveRunState(c LiveCase) LiveState {
 	switch {
 	case c.Record != nil && measure.Incomplete(c.Record, c.Verdict) != "":
 		return LiveIncomplete
+	case c.Verdict != nil && c.Verdict.State == verdict.StateVoid:
+		return LiveFailed // the test's own fault got in the reference's way: a finding about the setup
 	case c.Verdict != nil && !c.Verdict.Passed():
 		return LiveFailed
 	}

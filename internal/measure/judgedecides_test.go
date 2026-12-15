@@ -15,16 +15,16 @@ import (
 // judgedVerdict has a deciding code require and a judged one deciding by roleBy (graded unless
 // notGraded), and an advising judged one.
 func judgedVerdict(pass bool, roleBy string, notGraded bool) verdict.Run {
-	j := verdict.Assertion{Kind: "require", Description: "the reply names the refund", Applied: true, Holds: pass, Pass: pass,
+	j := verdict.Assertion{Kind: "require", Proves: true, Description: "the reply names the refund", Applied: true, Holds: pass, Pass: pass,
 		Source: "judged", Role: "decides", RoleBy: roleBy,
 		Judge: &verdict.JudgeRun{Model: "claude-opus-5-5", Samples: []verdict.Sample{{Pass: pass}}}}
 	if notGraded {
 		j.Judge, j.Undecided, j.NotJudged, j.Holds, j.Pass = nil, true, true, false, false
 	}
 	return verdict.Run{Assertions: []verdict.Assertion{
-		{Kind: "require", Description: "a refund", Applied: true, Holds: true, Pass: true, Source: "code", Role: "decides", RoleBy: "suite"},
+		{Kind: "require", Proves: true, Description: "a refund", Applied: true, Holds: true, Pass: true, Source: "code", Role: "decides", RoleBy: "suite"},
 		j,
-		{Kind: "require", Description: "polite", Applied: true, Pass: true, Holds: true, Source: "judged", Role: "advises", RoleBy: "case",
+		{Kind: "require", Proves: true, Description: "polite", Applied: true, Pass: true, Holds: true, Source: "judged", Role: "advises", RoleBy: "case",
 			Judge: &verdict.JudgeRun{Model: "gpt-6.2-sol", Samples: []verdict.Sample{{Pass: true, Provider: "openai", Model: "gpt-6.2-sol"}}}},
 	}}
 }

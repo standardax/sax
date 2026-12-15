@@ -22,7 +22,7 @@ import (
 func fakeRun(pass func(q RunReq) bool, cost float64) RunFunc {
 	return func(ctx context.Context, q RunReq) (Result, error) {
 		ok := pass(q)
-		v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Description: "x", Applied: true, Holds: ok, Pass: ok}}}
+		v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Proves: true, Description: "x", Applied: true, Holds: ok, Pass: ok}}}
 		return Result{Verdict: v, Record: &rec.Record{Case: q.Case, Harness: rec.Harness{Name: q.Harness}, Wording: "w", CostUSD: cost, AgentUSD: cost}}, nil
 	}
 }
@@ -205,7 +205,7 @@ func TestRepeatsMade(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			s := suiteOf(0, "a")
 			run := func(_ context.Context, q RunReq) (Result, error) {
-				v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Description: "x", Applied: true}}} // fails
+				v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Proves: true, Description: "x", Applied: true}}} // fails
 				return Result{Verdict: v, Record: &rec.Record{Case: q.Case, Harness: rec.Harness{Name: q.Harness}, Wording: "w",
 					Stopped: c.stopped, Incomplete: c.inc}}, nil
 			}
