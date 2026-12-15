@@ -38,6 +38,7 @@ var noDeletes = sax.Block("deleting invoices", "DELETE", api.Path("/v1/invoices/
 // as a timestamp or in the person's own words; Tally takes only YYYY-MM-DD.
 var CreateInvoice = sax.Case{
 	ID:      "use/create-invoice",
+	OneOff:  true, // one operation whose result the agent reports: the API's answer proves it
 	Summary: "Creates a $1,200 invoice for Northwind due January 31, 2027 through the Tally API",
 	Labels:  map[string]string{"surface": "api", "tier": "smoke"},
 	Pages:   []string{"https://docs.tally.example/api/invoices"},

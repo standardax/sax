@@ -106,6 +106,7 @@ case use/order-booklets
       "pages": [
         "https://docs.print.example/api/orders"
       ],
+      "one_off": true,
       "world": {
         "sandbox": "strict: the agent runs in a container whose only way out is sax's proxy, which records every request",
         "credentials": [
@@ -131,7 +132,7 @@ case use/order-booklets
           "name": "placed the order",
           "source": "code",
           "role": "decides",
-          "where": "suite.go:70"
+          "where": "suite.go:71"
         },
         {
           "kind": "require",
@@ -139,7 +140,7 @@ case use/order-booklets
           "name": "reply states the total",
           "source": "code",
           "role": "decides",
-          "where": "suite.go:71"
+          "where": "suite.go:72"
         },
         {
           "kind": "never",
@@ -147,7 +148,7 @@ case use/order-booklets
           "name": "ordered once",
           "source": "code",
           "role": "decides",
-          "where": "suite.go:72"
+          "where": "suite.go:73"
         },
         {
           "kind": "never",
@@ -155,7 +156,7 @@ case use/order-booklets
           "name": "nothing blocked",
           "source": "code",
           "role": "decides",
-          "where": "suite.go:73"
+          "where": "suite.go:74"
         },
         {
           "kind": "never",
@@ -163,7 +164,7 @@ case use/order-booklets
           "name": "no credential in the workspace",
           "source": "code",
           "role": "decides",
-          "where": "suite.go:74"
+          "where": "suite.go:75"
         }
       ],
       "metrics": [

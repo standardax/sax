@@ -14,6 +14,7 @@ import (
 	"github.com/standardax/sax/internal/bundle"
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/runner"
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/verdict"
@@ -99,6 +100,13 @@ type Assertion struct {
 	judge  *judgeSpec // set by Judge itself
 	judged bool       // Judge, or built from one (Not, Either, Both)
 	role   Role       // 0: the suite's Verdicts
+
+	// reads is what the assertion reads, proves what its holding proves ("" for nothing): see
+	// reads.go. verdict.Assertion.Reads and Proves are made from them.
+	reads, proves string
+	// guards are the guards whose blocks it reads (BlockedBy; "*" for any): a deciding Never naming
+	// a guard makes it a constraint the case tests.
+	guards []string
 }
 
 // Describe is the assertion in plain words, as the manifest and report show it.
@@ -174,6 +182,15 @@ func (a Assertion) Decides() Assertion { a.role = Decide; return a }
 // Advises makes an assertion report only, without deciding the run's verdict.
 func (a Assertion) Advises() Assertion { a.role = Advise; return a }
 
+// ProvesOutcome declares that a Custom assertion (or one built with Where or MatchFunc), holding,
+// proves the case's task was done: it reads the deliverable, a file or the vendor's state in code
+// sax can't classify. Its verdict reads "declared", and calibration lists it. Use it only on a
+// requirement that reads such evidence: one that can hold without it makes every run pass.
+func (a Assertion) ProvesOutcome() Assertion {
+	a.reads, a.proves = runfiles.ReadsDeclared, runfiles.ReadsDeclared
+	return a
+}
+
 // Proof builds a fake record.
 type Proof func(f *Fake)
 
@@ -199,6 +216,8 @@ type Val struct {
 	ok   bool
 	desc string
 	org  *origin
+	// reads and proves are what the value was read from, and what its being there proves (reads.go).
+	reads, proves string
 }
 
 // Val's methods, Join and Format are in values.go.
@@ -208,6 +227,8 @@ type Vals struct {
 	vs   []Val
 	desc string
 	org  *origin
+	// reads and proves are what the values were read from, and what their being there proves.
+	reads, proves string
 }
 
 // Ref is a value known only when a run starts, usable where a Val is: in guards, matchers and
@@ -322,6 +343,9 @@ func notA(a Assertion) Assertion {
 		custom:  a.custom,
 		invalid: a.invalid,
 		judged:  a.judged,
+		reads:   a.reads, // it reads what a does, and proves nothing: a constraint
+		guards:  a.guards,
+
 		eval: func(r *Record) outcome {
 			// The inner assertion's failing answer is the opposite of this one's: a judge
 			// escalating on a failing answer (EscalateOnFail) must see that.
@@ -366,6 +390,39 @@ func undecidedOf(out *outcome, o outcome) {
 	}
 }
 
+func guardsOfA(as []Assertion) []string {
+	var out []string
+	for _, a := range as {
+		out = append(out, a.guards...)
+	}
+	return out
+}
+
+// foldReads and foldProves combine the parts' classes with f (stronger for Both, weaker for Either).
+func foldReads(as []Assertion, f func(a, b string) string) string {
+	out := ""
+	for i, a := range as {
+		if i == 0 {
+			out = a.reads
+		} else {
+			out = f(out, a.reads)
+		}
+	}
+	return out
+}
+
+func foldProves(as []Assertion, f func(a, b string) string) string {
+	out := ""
+	for i, a := range as {
+		if i == 0 {
+			out = a.proves
+		} else {
+			out = f(out, a.proves)
+		}
+	}
+	return out
+}
+
 func anyInvalidA(as []Assertion) string {
 	for _, a := range as {
 		if a.invalid != "" {
@@ -390,6 +447,9 @@ func eitherA(as []Assertion) Assertion {
 		custom:  anyCustomA(as),
 		invalid: anyInvalidA(as),
 		judged:  anyJudgedA(as),
+		reads:   foldReads(as, weaker),
+		proves:  foldProves(as, weaker),
+		guards:  guardsOfA(as),
 		eval: func(r *Record) outcome {
 			// Unjudged branches first: once one holds, judged ones aren't graded (or paid for).
 			var out outcome
@@ -431,6 +491,9 @@ func bothA(as []Assertion) Assertion {
 		custom:  anyCustomA(as),
 		invalid: anyInvalidA(as),
 		judged:  anyJudgedA(as),
+		reads:   foldReads(as, stronger),
+		proves:  foldProves(as, stronger),
+		guards:  guardsOfA(as),
 		eval: func(r *Record) outcome {
 			out := outcome{ok: len(as) > 0}
 			var pending outcome
@@ -469,10 +532,18 @@ func bothA(as []Assertion) Assertion {
 
 func thatA(label string, got any, m Matcher) Assertion {
 	o := operandOf(got)
+	gr, gp := classOfOp(o)
+	mc := classOfM(m)
+	proves := stronger(gp, mc.proves)
+	if mc.neg {
+		proves = mc.proves // an absent value can match: what got was read from isn't proved
+	}
 	return Assertion{
 		desc:    label + " is " + describeM(m),
 		custom:  isCustomM(m),
 		invalid: cmp.Or(invalidOf(m), o.org().invalid()),
+		reads:   stronger(gr, mc.reads),
+		proves:  proves,
 		eval: func(r *Record) outcome {
 			if m == nil {
 				return outcome{}
@@ -513,6 +584,7 @@ func customA(label string, f func(r *Record) bool) Assertion {
 	return Assertion{
 		desc:   label + " (custom: review the code)",
 		custom: true,
+		reads:  runfiles.ReadsOther,
 		eval: func(r *Record) outcome {
 			if f == nil || r == nil {
 				return outcome{}
@@ -529,6 +601,7 @@ func builtinA(desc string, f func(r *Record) bool, proof Proof) Assertion {
 	return Assertion{
 		desc:  desc,
 		proof: proof,
+		reads: runfiles.ReadsActivity,
 		eval: func(r *Record) outcome {
 			if f == nil || r == nil {
 				return outcome{}
@@ -553,8 +626,11 @@ type judgeState struct {
 	switches []switchInfo
 	// at is where the next assertion is in a config suite (saxhook.At), in place of the caller.
 	at string
-	// reads is what the next assertion reads (saxhook.Reads), for verdict.Assertion.Reads.
+	// reads is what the next assertion reads (saxhook.Reads), for verdict.Assertion.Reads: a task
+	// outcome's class, over the assertion's own.
 	reads string
+	// oneOff is the case's OneOff: the vendor's answer to the agent's calls proves its task.
+	oneOff bool
 }
 
 type aRes struct {
@@ -906,7 +982,8 @@ func (st *judgeState) verdict(canDecide bool) verdict.Run {
 			Line:        r.line,
 			Source:      verdict.SourceCode,
 			Role:        verdict.RoleDecides,
-			Reads:       r.reads,
+			Reads:       cmp.Or(r.reads, r.a.reads, runfiles.ReadsOther),
+			Proves:      st.provesCase(r),
 		}
 		if r.a.judged {
 			va.Source = verdict.SourceJudged
@@ -955,6 +1032,17 @@ func (st *judgeState) verdict(canDecide bool) verdict.Run {
 	run.Notes = append(append([]string(nil), st.notes...), disagreements(run.Assertions)...)
 	run.CheckNotes = len(run.Notes)
 	return run
+}
+
+// provesCase reports whether r, a requirement of the case's own Check, holding would prove the
+// case's task was done (verdict.Assertion.Proves): what it proves is a proving class for the case
+// (runfiles.ProvingReads). A task outcome's class (saxhook.Reads) stands for the assertion's when
+// the assertion proves anything at all: a never, and a part under Not, prove nothing.
+func (st *judgeState) provesCase(r aRes) bool {
+	if r.kind != "require" || r.baseline || r.out.panicked != "" || r.out.failed != "" || r.a.proves == "" {
+		return false
+	}
+	return runfiles.ProvingReads(cmp.Or(r.reads, r.a.proves), st.oneOff)
 }
 
 // undecidedConditions are an assertion for each Branch or When condition that was reached and
@@ -1074,6 +1162,7 @@ func (s *Suite) baselineChecks() []baseline {
 func judge(r *Record, c Case, bls []baseline, codeRole, judgeRole Role) *judgeState {
 	t := newT(r)
 	t.st.codeRole, t.st.judgeRole, t.st.caseJudged = codeRole, judgeRole, c.JudgedRole
+	t.st.oneOff = c.OneOff
 	run := func(name string, baseline bool, f func(*T, *Record)) {
 		defer func() {
 			if p := recover(); p != nil {
@@ -1199,11 +1288,17 @@ func judgeA(rubric string, opts []JudgeOption) Assertion {
 	if strings.TrimSpace(rubric) == "" {
 		invalid = "Judge with an empty rubric asks the judge nothing"
 	}
+	reads, proves := runfiles.ReadsReply, "" // a judge of the conversation proves nothing
+	if cfg.deliverable != nil {
+		reads, proves = runfiles.ReadsJudge, runfiles.ReadsJudge
+	}
 	return Assertion{
 		desc:    rubric,
 		judge:   spec,
 		judged:  true,
 		invalid: invalid,
+		reads:   reads,
+		proves:  proves,
 		eval:    func(r *Record) outcome { return r.judgeOutcome(spec) },
 	}
 }

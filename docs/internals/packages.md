@@ -347,7 +347,7 @@ needs its row in the table, by hand.
 
 <!-- generated: begin (go generate ./... writes this list; don't edit it) -->
 
-- `sax` (root): ~16k lines; imports bundle, cli, conffmt, detect, gradetrust, harness, inbox, llm, manifest, mcp, measure, netguard, pattern, proxy, query, rec, redact, runner, sandbox, saxhook, saxlock, secrets, srcscan, standin, suite, verdict.
+- `sax` (root): ~16k lines; imports bundle, cli, conffmt, detect, gradetrust, harness, inbox, llm, manifest, mcp, measure, netguard, pattern, proxy, query, rec, redact, runfiles, runner, sandbox, saxhook, saxlock, secrets, srcscan, standin, suite, verdict.
 
 - `checkconfig`: 1.7k lines; imports checkcatalog, checks, crawl, detect, harness, harness/builtin, llm, mcptool, measure, pattern, price, proxy, results, secrets, srcscan, standin, textfmt.
 
@@ -467,7 +467,7 @@ needs its row in the table, by hand.
 
 - `internal/repocheck`: 0 lines; imports nothing from the module.
 
-- `internal/runfiles`: 1.5k lines; imports rec, verdict.
+- `internal/runfiles`: 2k lines; imports rec, verdict.
 
 - `internal/runner`: ~11k lines; imports detect, harness, harness/builtin, harness/common, inbox, llm, lock, mcp, mcpauth, mcptool, pattern, price, proxy, rec, redact, runfiles, sandbox, saxrev, secrets, standin, verdict.
 

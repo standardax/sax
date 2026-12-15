@@ -128,7 +128,7 @@ func TestLiteralThatNamesADefineWarns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(c.Warnings) != 1 || !strings.Contains(c.Warnings[0].Message, `write {"use": "id"}`) {
+	if w := warningsOf(c); strings.Count(w, "\n") != 0 || !strings.Contains(w, `write {"use": "id"}`) {
 		t.Errorf("warnings: %v", c.Warnings)
 	}
 }

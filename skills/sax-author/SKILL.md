@@ -59,6 +59,13 @@ asks for Go; a config can also be loaded from Go with `saxconfig.Load` and its h
 Rules that matter most:
 
 - A requirement must fail on an empty record; write a constraint as the violation (`t.Never`).
+- A pass needs proof: every case needs a deciding requirement that reads evidence the task was done, on every path
+  through its checks: the vendor's state a grading command queried (`graded`), the deliverable's output (`commands`
+  with `output`, an `outcome`), or a file's content (`files` with `content` or `field`). The vendor's answer to the
+  agent's own calls (`with_resp`, `resp`) proves only a one-off operation whose result the agent reports: mark such a
+  case `"one_off": true` (Go: `OneOff`); never mark a case that builds into the app. `never`, `not` and checks that
+  only find nothing wrong never prove. Fix every "no check proves the task was done" warning before a paid run
+  (`docs/check/config-suites.md#what-proves-a-task`).
 - Code decides; a judge (`sax.Judge`) advises, with `sax.Verdicts(sax.Decide, sax.Advise)`. Where a case's outcome
   can only be judged, its author may make that case's judge decide: `JudgedRole: sax.Decide` (config: the case's
   `"verdicts": {"judged": "decide"}`), calibrated with `Examples`. Ask the person before making a judge decide.

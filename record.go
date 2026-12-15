@@ -20,6 +20,7 @@ import (
 	"github.com/standardax/sax/internal/query"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
+	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -286,6 +287,9 @@ func convRequest(q rec.Request, def Source) ([]Request, []*reqX) {
 
 func requestSet(qs []rec.Request, kind, of string, skip func(q rec.Request) bool, rr *Record) Set[Request] {
 	s := Set[Request]{spec: &setSpec{kind: "requests", noun: "request", draft: newReqDraft}, rec: rr}
+	if kind == "grade_request" {
+		s.spec.base = runfiles.ReadsVendorState // a grading command's: sax's own query of the vendor
+	}
 	for i, q := range qs {
 		if skip != nil && skip(q) {
 			continue
@@ -767,7 +771,8 @@ func checkOK(checks []rec.Check, name string) bool {
 func (e ExecResult) Passed() Assertion {
 	res := e
 	return Assertion{
-		desc: "the command `" + e.cmd + "` passed",
+		desc:  "the command `" + e.cmd + "` passed",
+		reads: runfiles.ReadsProgramOutput, proves: runfiles.ReadsProgramOutput,
 		eval: func(*Record) outcome {
 			return outcome{ok: res.unread == "" && checksPassed(res.ExitCode, true, res.checks)}
 		},
@@ -784,7 +789,8 @@ func (e ExecResult) Passed() Assertion {
 func (e ExecResult) Check(name string) Assertion {
 	res := e
 	return Assertion{
-		desc: "the command `" + e.cmd + "` reported the check " + strconv.Quote(name) + " ok",
+		desc:  "the command `" + e.cmd + "` reported the check " + strconv.Quote(name) + " ok",
+		reads: runfiles.ReadsProgramOutput, proves: runfiles.ReadsProgramOutput,
 		eval: func(*Record) outcome { return outcome{ok: res.unread == "" && checkOK(res.checks, name)} },
 		synth: func(s *synth) bool {
 			s.f.ExecResult(res.cmd, 0, "", map[string]bool{name: true})
@@ -799,7 +805,8 @@ func (e ExecResult) Check(name string) Assertion {
 func (g GradeResult) Passed() Assertion {
 	res := g
 	return Assertion{
-		desc: "grading " + strconv.Quote(g.name) + " passed",
+		desc:  "grading " + strconv.Quote(g.name) + " passed",
+		reads: runfiles.ReadsVendorState, proves: runfiles.ReadsVendorState,
 		eval: func(*Record) outcome {
 			return outcome{ok: res.unread == "" && checksPassed(res.ExitCode, res.found, res.checks)}
 		},
@@ -815,7 +822,8 @@ func (g GradeResult) Passed() Assertion {
 func (g GradeResult) Check(name string) Assertion {
 	res := g
 	return Assertion{
-		desc: "grading " + strconv.Quote(g.name) + " reported the check " + strconv.Quote(name) + " ok",
+		desc:  "grading " + strconv.Quote(g.name) + " reported the check " + strconv.Quote(name) + " ok",
+		reads: runfiles.ReadsVendorState, proves: runfiles.ReadsVendorState,
 		eval: func(*Record) outcome { return outcome{ok: res.found && res.unread == "" && checkOK(res.checks, name)} },
 		synth: func(s *synth) bool {
 			s.f.Graded(res.name, 0, map[string]bool{name: true})

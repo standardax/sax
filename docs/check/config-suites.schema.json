@@ -589,6 +589,9 @@
         "id": {
           "type": "string"
         },
+        "key_optional": {
+          "type": "boolean"
+        },
         "labels": {
           "additionalProperties": {
             "type": "string"
@@ -597,6 +600,9 @@
         },
         "limits": {
           "$ref": "#/$defs/limits"
+        },
+        "one_off": {
+          "type": "boolean"
         },
         "outcome": {
           "$ref": "#/$defs/outcome"
@@ -1903,6 +1909,9 @@
         },
         "graphql": {
           "$ref": "#/$defs/graphql guard"
+        },
+        "intent": {
+          "type": "string"
         },
         "mcp_methods": {
           "items": {

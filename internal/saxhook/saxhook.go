@@ -40,6 +40,10 @@ var (
 	// InScope reports whether a request with this URL is in the scope of c (a sax.Credential), as
 	// its patterns match URLs: setup steps are refused off their credential's scope.
 	InScope func(c any, u *url.URL) bool
+	// ProofWarnings are, for s (a *sax.Suite), each case's warning that no check proves its task
+	// was done, by case ID: a config suite's loader puts them at the cases' checks, and validate
+	// then doesn't repeat them.
+	ProofWarnings func(s any) map[string]string
 	// FollowUps gives the manifest a config suite's Drive follow-ups for each case ID, in words:
 	// s is a *sax.Suite. A config suite has no Go source to read them from.
 	FollowUps func(s any, byCase map[string][]srcscan.FollowUp)

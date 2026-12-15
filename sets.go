@@ -56,6 +56,40 @@ type phrase struct {
 	invalid string   // invalidOf its matchers, or why the filter can't work as written
 	params  []string // the {name} segments a To binds (Param and WithParam read them)
 	gone    bool     // Changed or Deleted: the filter keeps deleted files (setSpec.keepsGone)
+	// reads and proves are what the filter reads of an event and what keeping it proves
+	// (reads.go): its matchers' operands', and the event's part it reads itself (own).
+	reads, proves string
+	// guards are the guards the filter keeps blocks of (BlockedBy; "*" for Blocked, any guard).
+	guards []string
+}
+
+// naming is ph keeping the blocks of the guards named ("*": any).
+func (ph phrase) naming(names ...string) phrase {
+	ph.guards = names
+	return ph
+}
+
+// guardsNamed are the guards whose blocks a spec keeps (phrase.guards), its Or's sides' too.
+func (sp *setSpec) guardsNamed() []string {
+	if sp == nil {
+		return nil
+	}
+	var out []string
+	for _, n := range sp.nodes {
+		out = append(out, n.guards...)
+		if n.or != nil {
+			out = append(out, n.or.left.guardsNamed()...)
+			out = append(out, n.or.right.guardsNamed()...)
+		}
+	}
+	return out
+}
+
+// own is ph reading part of the event of class c itself (a response, a command's output, a
+// file's content), with its matchers ms: it proves c unless a matcher can match an absent value.
+func (ph phrase) own(c string, ms ...Matcher) phrase {
+	ph.reads, ph.proves = filterClass(c, ms...)
+	return ph
 }
 
 // keeping marks ph as a filter that keeps deleted files.
@@ -81,7 +115,9 @@ func noneGiven(n int, call, what string) string {
 }
 
 func words(slot int, text string, ms ...Matcher) phrase {
-	return phrase{text: text, slot: slot, custom: anyCustom(ms), invalid: anyInvalid(ms)}
+	ph := phrase{text: text, slot: slot, custom: anyCustom(ms), invalid: anyInvalid(ms)}
+	ph.reads, ph.proves = filterClass("", ms...)
+	return ph
 }
 
 // node is one entry of a set's spec: a filter (its words and how to synthesize it), or an Or of
@@ -106,6 +142,9 @@ type setSpec struct {
 	noStart bool
 	// secrets says the files are Workspace.Secrets' (and filters of them), where ExceptLines works.
 	secrets bool
+	// base, when set, is what the set reads by being there in place of its kind's (reads.go): a
+	// grading command's requests are the vendor's state.
+	base string
 }
 
 func (sp *setSpec) add(n node) *setSpec {
@@ -697,6 +736,11 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 	}
 	items := s
 	a := Assertion{desc: desc, custom: s.spec.custom(), invalid: s.spec.invalid()}
+	a.reads, a.proves = s.spec.classes()
+	a.guards = s.spec.guardsNamed()
+	if n <= 0 && (kind == "exactly" || kind == "atleast") {
+		a.proves = "" // none of them, or any number: it holds with nothing there
+	}
 	if n < 0 && a.invalid == "" && (kind == "exactly" || kind == "atleast" || kind == "morethan") {
 		// A negative count: exactly never holds, at least and more than always do.
 		a.invalid = fmt.Sprintf("a count of %d: no set has a negative number of events", n)
@@ -811,6 +855,7 @@ func (s Set[E]) vals(rd reader[E]) Vals {
 	o := &origin{kind: "set", set: s.spec, reader: rd.name, arg: rd.arg, assign: rd.assign}
 	desc := rd.label(s.spec.phrase("each"))
 	out := Vals{desc: desc, org: o}
+	out.reads, out.proves = o.classes()
 	multi := multiPath(rd.arg)
 	for i := range s.items {
 		e, m := s.items[i], s.meta[i]

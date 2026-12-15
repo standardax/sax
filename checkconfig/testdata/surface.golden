@@ -139,6 +139,7 @@ type GuardConf (not comparable) struct
 	Method string `json:"method"`
 	URLs []string `json:"urls"`
 	MCPMethods []string `json:"mcp_methods,omitempty"`
+	Intent string `json:"intent,omitempty"`
 	method (T) BlocksPages() bool
 type History (not comparable) struct
 	unexported task

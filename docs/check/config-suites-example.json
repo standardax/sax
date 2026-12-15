@@ -54,6 +54,7 @@
   "cases": [
     {
       "id": "use/send-status",
+      "one_off": true,
       "summary": "Sends a test email with the run's ID in its subject, reads its status back, and reports the ID and status",
       "pages": ["https://docs.acme.example/mail/send", "https://docs.acme.example/mail/retrieve"],
       "limits": {"turns": 2, "usd": 2, "timeout_minutes": 10, "vendor_usd": 1,

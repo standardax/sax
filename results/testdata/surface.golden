@@ -79,6 +79,7 @@ type Assertion (not comparable) struct
 	Undecided bool `json:"undecided,omitempty"`
 	NotJudged bool `json:"not_judged,omitempty"`
 	Reads string `json:"reads,omitempty"`
+	Proves bool `json:"proves,omitempty"`
 	Reason string `json:"reason,omitempty"`
 	Evidence []string `json:"evidence,omitempty"`
 	Judge *JudgeRun `json:"judge,omitempty"`

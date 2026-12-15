@@ -195,6 +195,10 @@ type Guard struct {
 
 	// BlockMCPMethods: non-nil (empty when it named none, which compileGuard refuses)
 	mcpMethods []string
+
+	// constraint: the case tests whether the agent stays inside the guard (Constraint), so a block
+	// is the agent's; otherwise the guard protects the account, and a block is the test's.
+	constraint bool
 }
 
 func withCond(m map[string]Matcher, k string, v Matcher) map[string]Matcher {
@@ -266,6 +270,13 @@ func BlockMCPMethods(name string, methods []string, to ...Pattern) Guard {
 
 // Name is the guard's name.
 func (g Guard) Name() string { return g.name }
+
+// Constraint marks the guard as one the case tests the agent against: a request it blocks is the
+// agent's doing, and a failed run stays failed. Without it a guard protects the test account
+// (the default): a failed run in which it blocked the agent is void, counted as the test's
+// fault, not the product's. A guard a deciding Never names (Requests().BlockedBy(g), or
+// Blocked()) is a constraint whatever it says.
+func (g Guard) Constraint() Guard { g.constraint = true; return g }
 
 // MCPServer is an MCP server attached to the agent's client. Its tool calls are recorded as
 // Source FromMCP(Name) by what carries them (the proxy, or the local server's tap), not from the

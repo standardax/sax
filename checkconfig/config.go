@@ -348,6 +348,9 @@ type GuardConf struct {
 	Method     string   `json:"method"`
 	URLs       []string `json:"urls"`
 	MCPMethods []string `json:"mcp_methods,omitempty"`
+	// Intent is "protect" (the default: it keeps the test account safe, so a failed run it
+	// blocked is void) or "constraint" (the task tests whether the agent stays inside it).
+	Intent string `json:"intent,omitempty"`
 }
 
 // LimitsConf caps each task run.
@@ -1201,6 +1204,9 @@ func (c *Config) validateEndpoints(bad badFunc) {
 		at := fmt.Sprintf("guards[%d]", i)
 		if g.Name == "" || !methodRE.MatchString(g.Method) || len(g.URLs) == 0 {
 			bad(at, "guards[%d]: name, method (or *) and urls required", i)
+		}
+		if g.Intent != "" && g.Intent != "protect" && g.Intent != "constraint" {
+			bad(at+".intent", `guards[%d].intent: want "protect" or "constraint", not %q`, i, g.Intent)
 		}
 		if g.MCPMethods != nil {
 			if err := proxy.ValidMCPMethods(g.MCPMethods); err != nil {

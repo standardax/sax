@@ -37,7 +37,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
   "start_workspace": "",
   "started": "MASKED",
   "suite_rev": {
-    "case_hash": "sha256:3b3729fe4e8daa7841d435238dd929057c04961cffae7bd7f17f5f4d49173ca6",
+    "case_hash": "sha256:ae83b8c7082bd1562197f1c826ba6820cbc0a7922a5f94b43a121108c82b7902",
     "commit": "MASKED"
   },
   "turns": [
@@ -67,6 +67,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
       "line": "MASKED",
       "outcome": "fail",
       "pass": false,
+      "reads": "activity",
       "role": "decides",
       "role_by": "default",
       "source": "code"
@@ -81,6 +82,8 @@ FAILED  (0 requests, 0 commands, 0 edits)
       "line": "MASKED",
       "outcome": "fail",
       "pass": false,
+      "proves": true,
+      "reads": "response",
       "role": "decides",
       "role_by": "default",
       "source": "code"
@@ -95,6 +98,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
       "line": "MASKED",
       "outcome": "pass",
       "pass": true,
+      "reads": "activity",
       "role": "decides",
       "role_by": "default",
       "source": "code"
@@ -109,6 +113,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
       "line": "MASKED",
       "outcome": "pass",
       "pass": true,
+      "reads": "activity",
       "role": "decides",
       "role_by": "default",
       "source": "code"

@@ -25,21 +25,41 @@ const OutcomeGroup = "outcome"
 // outcome's deciding assertions applied to (a When arm not taken), so the outcome was tested.
 const OutcomeAppliedName = "the outcome check applied"
 
-// What an outcome's assertion reads (verdict.Assertion.Reads), strongest first: only
-// ReadsProgramOutput, or a calibrated judge, counts as the outcome checked.
+// What an assertion reads (verdict.Assertion.Reads), strongest first. Only a task outcome's
+// ReadsProgramOutput, or a calibrated judge, counts as its outcome checked. What proves a case's
+// task was done (verdict.Assertion.Proves) is ProvingReads.
 const (
+	ReadsVendorState   = "vendor_state"   // the vendor's state, which sax queried itself after the session (Grade)
 	ReadsProgramOutput = "program_output" // a command's output, a file's content or field
 	ReadsJudge         = "judge"          // a judge of the deliverable's last run (never the conversation)
+	ReadsWorkspace     = "workspace"      // a workspace file's content or field at the session's end
+	ReadsDeclared      = "declared"       // code its author declared proves the outcome (Assertion.ProvesOutcome)
 	ReadsResponse      = "response"       // what the vendor answered the agent's requests in the session
-	ReadsReply         = "reply"          // the agent's replies
-	ReadsOther         = "other"          // anything else (which files were edited, pages read, ...)
+	ReadsReply         = "reply"          // the agent's replies, or a judge of the conversation
+	ReadsActivity      = "activity"       // that calls, commands, edits or emails happened, or their statuses
+	ReadsOther         = "other"          // anything else (values setup set, the run's date, custom code)
 )
 
 // readsRank orders the classes: a higher one is stronger evidence of the outcome.
-var readsRank = map[string]int{"": 0, ReadsOther: 1, ReadsReply: 2, ReadsResponse: 3, ReadsJudge: 4, ReadsProgramOutput: 5}
+var readsRank = map[string]int{"": 0, ReadsOther: 1, ReadsActivity: 2, ReadsReply: 3, ReadsResponse: 4, ReadsDeclared: 5,
+	ReadsWorkspace: 6, ReadsJudge: 7, ReadsProgramOutput: 8, ReadsVendorState: 9}
 
 // StrongerReads reports whether class a is stronger evidence of the outcome than b.
 func StrongerReads(a, b string) bool { return readsRank[a] > readsRank[b] }
+
+// ProvingReads reports whether a deciding requirement that reads class c, and held, proves a
+// case's task was done: the vendor's state sax queried, the deliverable (its output or a judge of
+// it), a workspace file's content, code declared to prove it, and, for a one-off operation only
+// (Case.OneOff), the vendor's answer to the agent's own calls.
+func ProvingReads(c string, oneOff bool) bool {
+	switch c {
+	case ReadsVendorState, ReadsProgramOutput, ReadsJudge, ReadsWorkspace, ReadsDeclared:
+		return true
+	case ReadsResponse:
+		return oneOff
+	}
+	return false
+}
 
 // Outcome results (RunOutcome.Verdict, RunOutcome.Outcome).
 const (
@@ -71,8 +91,8 @@ func HasOutcome(v verdict.Run) bool {
 func OutcomeReads(v verdict.Run) string {
 	out := ""
 	for _, a := range v.Assertions {
-		if !outcomeAssertion(a) || a.Reads == "" {
-			continue
+		if !outcomeAssertion(a) || a.Reads == "" || a.Name == OutcomeAppliedName {
+			continue // the applied requirement reads nothing of the outcome
 		}
 		if a.Judged() || a.Reads == ReadsJudge {
 			return ReadsJudge

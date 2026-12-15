@@ -442,6 +442,17 @@ func (l *loader) load() *Config {
 		proofs[tc.caseID] = append(proofs[tc.caseID], tc.proof)
 	}
 	saxhook.CaseProofs(s, proofs)
+	// A case nothing proves is a warning at its checks: its runs are never graded pass.
+	if gaps := saxhook.ProofWarnings(s); len(gaps) > 0 {
+		if cn := l.root.get("cases"); cn != nil && cn.kind == 'a' {
+			for i, n := range cn.arr {
+				id, _ := l.str(n.get("id"))
+				if w, ok := gaps[id]; ok {
+					l.warn(fmt.Sprintf("/cases/%d/checks", i), "%s", w)
+				}
+			}
+		}
+	}
 	cfg.Suite, cfg.Steps, cfg.Hooked, cfg.creds, cfg.guards, cfg.Warnings = s, l.steps, l.hooked, l.creds, l.guards, l.warnings
 	cfg.preflights = l.preflights
 	cfg.Findings = l.findings

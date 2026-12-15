@@ -17,6 +17,7 @@ import (
 
 	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/redact"
+	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/verdict"
 )
@@ -716,6 +717,12 @@ func (f File) parsed() (any, bool) {
 	return parseFile(f.path, b)
 }
 
+// inFile is v read from a workspace file, its origin aside (a multi-valued path has none).
+func inFile(v Val) Val {
+	v.reads, v.proves = runfiles.ReadsWorkspace, runfiles.ReadsWorkspace
+	return v
+}
+
 // Get reads a path from a JSON, YAML, TOML or .env file, by its name. A multi-valued path ("*" or
 // a selection, "items.*.sku") never picks one of its values: the Val is the list of every value
 // it found, in order (empty when none), described as such, so Is(Eq(x)) compares the whole list;
@@ -738,13 +745,13 @@ func (f File) Get(p string) Val {
 	}
 	root, ok := f.parsed()
 	if !ok {
-		return absentVal(desc, o)
+		return inFile(absentVal(desc, o))
 	}
 	v, ok := valueAt(root, p)
 	if !ok {
-		return absentVal(desc, o)
+		return inFile(absentVal(desc, o))
 	}
-	return newVal(v, desc, o)
+	return inFile(newVal(v, desc, o))
 }
 
 // Is holds when the whole text matches.
@@ -754,10 +761,13 @@ func (f File) Is(m Matcher) Assertion {
 	if f.ws != nil {
 		kind, where, home = f.ws.kind, f.ws.where, strings.Contains(f.ws.kind, "home")
 	}
+	reads, proves := filterClass(runfiles.ReadsWorkspace, m) // its content; an Absent or Not proves nothing
 	return Assertion{
 		desc:    "the file " + f.path + where + " has text " + describeM(m),
 		custom:  isCustomM(m),
 		invalid: invalidOf(m),
+		reads:   reads,
+		proves:  proves,
 		eval: func(r *Record) outcome {
 			if !file.Exists() {
 				return outcome{ok: m != nil && bindM(m, r).Match(absentV)}

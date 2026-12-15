@@ -298,6 +298,7 @@ func (l *loader) readGuards(n *node) {
 			if !ok {
 				continue
 			}
+			g = l.guardIntent(gn, g)
 			if _, dup := l.guards[name]; dup {
 				l.bad(gn.at("name"), "guard %q is named twice", name)
 				continue
@@ -358,10 +359,27 @@ func (l *loader) readGuards(n *node) {
 		}
 		gi.words = l.guardWords(gn.get("urls"))
 		l.guardInfo[name] = gi
-		l.guards[name] = g
+		l.guards[name] = l.guardIntent(gn, g)
 		l.guardOrd = append(l.guardOrd, name)
 		l.readGuardCases(gn, name)
 	}
+}
+
+// guardIntent is g with its "intent": "protect" (the default: it keeps the test account safe, and a
+// failed run it blocked is void) or "constraint" (the case tests the agent against it).
+func (l *loader) guardIntent(gn *node, g sax.Guard) sax.Guard {
+	n := gn.get("intent")
+	if n == nil {
+		return g
+	}
+	switch v, _ := l.str(n); v {
+	case "protect":
+	case "constraint":
+		g = g.Constraint()
+	default:
+		l.bad(n.path, `intent: want "protect" (it keeps the test account safe; the default) or "constraint" (the case tests whether the agent stays inside it), not %q`, v)
+	}
+	return g
 }
 
 // guardMethods are the methods a guard takes, as sax-check's own guards do.
