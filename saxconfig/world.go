@@ -3,6 +3,8 @@ package saxconfig
 import (
 	"net/url"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/standardax/sax"
@@ -299,6 +301,7 @@ func (l *loader) readGuards(n *node) {
 			}
 			l.guards[name] = g
 			l.guardOrd = append(l.guardOrd, name)
+			l.readGuardCases(gn, name)
 			continue
 		}
 		method, _ := l.str(gn.get("method"))
@@ -309,6 +312,9 @@ func (l *loader) readGuards(n *node) {
 		if _, dup := l.guards[name]; dup {
 			l.bad(gn.at("name"), "guard %q is named twice", name)
 			continue
+		}
+		if m := strings.ToUpper(method); !slices.Contains(guardMethods, m) {
+			l.bad(gn.at("method"), `method: want one of %s, not %q: a guard on another never blocks`, strings.Join(guardMethods, ", "), method)
 		}
 		ps := l.patternList(gn.get("urls"))
 		var g sax.Guard
@@ -343,7 +349,66 @@ func (l *loader) readGuards(n *node) {
 		}
 		l.guards[name] = g
 		l.guardOrd = append(l.guardOrd, name)
+		l.readGuardCases(gn, name)
 	}
+}
+
+// guardMethods are the methods a guard takes, as sax-check's own guards do.
+var guardMethods = []string{"*", "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
+
+// readGuardCases reads a guard's "cases": the IDs of the cases it's on, each once; checkGuardCases
+// checks them against the config's cases once they're read.
+func (l *loader) readGuardCases(gn *node, name string) {
+	cn := gn.get("cases")
+	if cn == nil {
+		return
+	}
+	if cn.kind != 'a' || len(cn.arr) == 0 {
+		l.bad(cn.path, `cases: want a list of case IDs (["ops/refund"]); leave it out for every case`)
+		return
+	}
+	var ids []string
+	bad := false
+	for i, x := range cn.arr {
+		id, ok := l.str(x)
+		if !ok {
+			bad = true
+			continue
+		}
+		if id == "" {
+			l.bad(cn.path+"/"+itoa(i), "a case ID, not \"\"")
+			bad = true
+			continue
+		}
+		if slices.Contains(ids, id) {
+			l.bad(cn.path+"/"+itoa(i), "case %q is listed twice", id)
+			continue
+		}
+		ids = append(ids, id)
+	}
+	if bad && len(ids) == 0 {
+		ids = []string{} // still scoped, to no case: never put on every case
+	}
+	l.guardCases[name] = ids
+	l.guardCasesAt[name] = cn.path
+}
+
+// checkGuardCases refuses a guard's case ID that isn't one of the config's cases: a typo would
+// leave the case it meant unguarded.
+func (l *loader) checkGuardCases(cfg *Config) {
+	for _, name := range l.guardOrd {
+		for i, id := range l.guardCases[name] {
+			if _, ok := cfg.cases[id]; !ok {
+				l.bad(l.guardCasesAt[name]+"/"+itoa(i), "guard %q: no case %q in cases", name, id)
+			}
+		}
+	}
+}
+
+// guardOn reports whether guard name is on case caseID: it has no "cases", or they hold caseID.
+func (l *loader) guardOn(name, caseID string) bool {
+	ids, scoped := l.guardCases[name]
+	return !scoped || slices.Contains(ids, caseID)
 }
 
 // ---- pick studies ----
@@ -653,4 +718,13 @@ func (l *loader) readWorldData(n *node, w *sax.World) {
 		}
 		w.Person = p
 	}
+}
+
+// quoted is each of xs in Go quotes.
+func quoted(xs []string) []string {
+	out := make([]string, len(xs))
+	for i, x := range xs {
+		out[i] = strconv.Quote(x)
+	}
+	return out
 }

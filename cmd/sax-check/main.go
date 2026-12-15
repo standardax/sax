@@ -96,6 +96,10 @@ func runSuite(configPath, mode string, args []string) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
+	if err := stepGuardsLeft(c, args); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
 	c.DropExpired(time.Now())
 	suiteDir, opts, err := stepOptions(args)
 	if err != nil {
@@ -119,6 +123,15 @@ func runSuite(configPath, mode string, args []string) {
 	// sax.Main is cli.Main over the suite lowered: lowered here, so a keyed suite's runs also list
 	// the mcp server's tools (keyedlist.go).
 	os.Exit(cli.Main(os.Args[1:], withKeyedToolsList(c, mode, saxhook.Suite(s))))
+}
+
+// stepGuardsLeft refuses a step that runs agents (run, fix, pick) when vendor.json's guards are in
+// the config-suite form: the guards sax-check's own form leaves out would be missing from every run.
+func stepGuardsLeft(c *Config, args []string) error {
+	if c.guardsLeft != nil && len(args) > 0 && slices.Contains([]string{"run", "fix", "pick"}, args[0]) {
+		return c.guardsLeft
+	}
+	return nil
 }
 
 // stepOptions reads a step's arguments for what sax-check itself adds to the suite: its folder

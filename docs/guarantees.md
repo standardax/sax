@@ -1316,6 +1316,12 @@ not that it's measured.
 - A guard condition the proxy can't evaluate is refused before the run, never dropped
   (`TestRefusedConditionsNeverReachTheProxy`, `TestUnenforceableGuardsNeverReachTheProxy`, `TestPartialGuardRefused`,
   `TestEveryFieldIsClassified`).
+- A config-suite guard scoped to some cases (`cases`) is on each of them: a case's `world.guards` can't leave it
+  out, an ID that isn't a case is refused, and a selector reading a guard a case doesn't have is refused or warned
+  about (`TestGuardScopedToCases`, `TestGuardCasesRefused`, `TestGuardCasesSkippedAndWarned`). sax-check's modes that
+  run tasks refuse to run agents from guards in the config-suite form, scopes included, never dropping them, and so
+  do their steps and a keyed live notice (`TestGuardCasesAreConfigForm`, `TestConfigGuardsRefuseAgentModes`,
+  `TestScopedGuardsRefuseAgentModes`).
 - A tool guard refuses an MCP call (`tools/call`) before it reaches the server, through a local server's `mcp-host`,
   in its own container, or the proxy (where a WebSocket upgrade to a remote server with tool guards is refused,
   since its frames aren't read for calls), and a guard that doesn't compile starts no server (only `tools/call`: see

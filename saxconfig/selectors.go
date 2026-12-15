@@ -528,6 +528,13 @@ func (l *loader) guardNamed(v *node) (sax.Guard, bool) {
 	g, known := l.guards[name]
 	if !known {
 		l.bad(v.path, "no guard %q in guards", name)
+	} else if l.scopedAway[name] {
+		// Its "cases" leave out the case being read: it never blocks anything there.
+		l.bad(v.path, "guard %q isn't on case %q (its cases are %s): a selector on it could never see it block", name, l.caseID, strings.Join(quoted(l.guardCases[name]), ", "))
+		return g, false
+	} else if l.onCase != nil && !l.onCase[name] {
+		// Left out by the case's world.guards: loads, as it always has, with a warning.
+		l.warn(v.path, "guard %q isn't on case %q (its world.guards leaves it out): a selector on it never sees it block", name, l.caseID)
 	}
 	return g, known
 }

@@ -243,6 +243,10 @@ func liveSuite(configPath, mode string) (*sax.Suite, error) {
 	if err != nil {
 		return nil, err
 	}
+	if c.guardsLeft != nil {
+		// A keyed run refuses these guards' config: a notice for it would name no guards.
+		return nil, c.guardsLeft
+	}
 	c.DropExpired(time.Now())
 	return keyedSuite(c, configPath), nil
 }
