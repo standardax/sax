@@ -104,6 +104,19 @@ func TestExecHookFailsClosed(t *testing.T) {
 	}
 }
 
+// A hook that answers and exits at once can be seen to exit before its answer is read: Acquire
+// still gives the answer.
+func TestExecHookExitSeenBeforeItsLine(t *testing.T) {
+	linesAfterExit = true // the reader delivers each line only once the hook's exit is seen
+	t.Cleanup(func() { linesAfterExit = false })
+	for range 20 {
+		e, _ := newHook(t, `echo busy`)
+		if _, err := e.Acquire(context.Background(), []string{"a"}); err == nil || !strings.Contains(err.Error(), `"busy", not held`) {
+			t.Fatalf("an answer read after the exit: %v", err)
+		}
+	}
+}
+
 // A held lock the hook says it lost, or a hook that ends while holding, is reported once; once
 // release has begun, nothing is.
 func TestExecHookLoses(t *testing.T) {
