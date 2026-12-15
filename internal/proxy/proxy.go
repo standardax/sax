@@ -693,7 +693,7 @@ func (p *Proxy) reserveSpend(w http.ResponseWriter, r *http.Request, e *entry) b
 		}
 		e.line.Request.Refused = rec.RefusedSpendCap
 		e.mc.refuse(rec.RefusedSpendCap)
-		p.respond(w, e, http.StatusPaymentRequired, "spending_limit_reached", spendMessage)
+		p.respondBody(w, e, http.StatusPaymentRequired, []byte(rec.SpendCapBody))
 		return false
 	}
 	host, u, gr := e.host, e.u, e.gr
