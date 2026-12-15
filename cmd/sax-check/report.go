@@ -21,6 +21,7 @@ import (
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/probe"
 	saxrec "github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/saxrev"
 	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/results"
@@ -161,6 +162,10 @@ type builder struct {
 	keyed      []keyedList
 	keyedTools map[string]probe.Result
 	keyedNone  string
+	// attempts are every task run, for the summary (addAttempt); plan what was planned (planOf,
+	// or the earlier report's under -report).
+	attempts []runfiles.SummaryAttempt
+	plan     []runfiles.PlannedAttempts
 }
 
 func newBuilder(c *Config, mode string) *builder {
@@ -478,10 +483,12 @@ func (b *builder) addTaskRuns(dir string, rs []results.Run) {
 			// Its mode is its folder's (keyless/, keyed/, accountless/): it saved no pack.
 			tr.pack.Mode = filepath.Base(dir)
 			b.incomplete = append(b.incomplete, tr)
+			b.addAttempt(task, h, filepath.Base(dir), r, nil)
 			continue
 		}
 		counts[k].Runs++
 		tr.pack = *pk
+		b.addAttempt(task, h, filepath.Base(dir), r, &tr)
 		tr.pack.CertRejected = certRejections(r.Record, b.c.certScopes())
 		tr.outcome = runOutcomeOf(tr, r)
 		b.runs = append(b.runs, tr)
@@ -1485,6 +1492,7 @@ func (b *builder) finish() *Report {
 	b.rep.Harnesses = b.harnesses()
 	b.rep.Checks = b.checkResults()
 	b.robotsResults(b.rep.Checks)
+	b.rep.Summary = b.summary() // last: it reads the finished report
 	return b.rep
 }
 

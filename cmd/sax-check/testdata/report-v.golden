@@ -1,6 +1,25 @@
 sax check — Crawlkit (probe + keyless tasks) · 2026-12-07
 task: scrape (2 runs/harness) · probe: 7 requests · sax REV
 
+Crawlkit: what this run found
+Picked: not measured (no pick study is configured).
+Succeeded: not measured (the agents ran without a key).
+Readiness (site, docs, API and MCP probes): 2 of 9 passed. Blockers: API accepts default HTTP
+    clients. Hygiene: Unknown paths answer 404. 1 inconclusive.
+Top issues:
+  1. Auth and payment errors say what's missing (agents hit it: Claude Code 2/2, Codex 2/2). Auth
+      errors that say what's missing let agents fix their request instead of guessing. Likely cause:
+      API accepts default HTTP clients.
+  2. API accepts default HTTP clients (the probe found it). Agents call APIs with default HTTP
+      clients; refusing them blocks agents before they start.
+  3. robots.txt lets search and user agents in (not settled). Agents that respect robots.txt never
+      read pages it shuts them out of.
+  4. Unknown paths answer 404 (minor, found by the probe). Unknown paths that answer success hide
+      agents' mistakes from them.
+Not measured or limited:
+  - Agents ran without a key, so whether they could finish the task wasn't measured.
+  - Whether agents choose the product wasn't measured: no pick study is configured.
+
 53 checks: 14 passed, 3 failed, 1 inconclusive, 6 info, 9 not tested, 19 not configured, 1 not run
 
                                                         Claude Code          Codex

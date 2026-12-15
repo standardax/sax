@@ -17,9 +17,12 @@ type Report struct {
 	Mode          string `json:"mode"` // keyless, keyed or static
 	// Ran is what ran, in order: "probe", "<mode> tasks" for each task mode with runs (keyless,
 	// keyed, accountless), "pick"; the title lists it. Nil in reports from before it.
-	Ran      []string `json:"ran,omitempty"`
-	Date     string   `json:"date"`
-	RunDir   string   `json:"run_dir"`
+	Ran    []string `json:"ran,omitempty"`
+	Date   string   `json:"date"`
+	RunDir string   `json:"run_dir"`
+	// Summary is the headline: Picked, Succeeded and Readiness apart, the issues ranked, what
+	// the run didn't measure and a fixed brief (summary.go). Nil in reports from before it.
+	Summary  *Summary `json:"summary,omitempty"`
 	Warnings []string `json:"warnings,omitempty"`
 	Gate     []Gate   `json:"env_precheck,omitempty"`
 	// Preflight is the keyed preflight's outcome (preflight.json): nil when none ran, and in

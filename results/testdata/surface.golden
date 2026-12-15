@@ -1,6 +1,19 @@
+const BasisHTTPStatus untyped string = "http_status_only"
+const BasisKeyless untyped string = "keyless_first_call_only"
+const BasisLegacyUnproven untyped string = "legacy_unproven"
+const BasisNoPass untyped string = "no_pass"
+const BasisNotGraded untyped string = "not_graded"
+const BasisNotRun untyped string = "not_run"
+const BasisUncalibratedJudge untyped string = "uncalibrated_judge"
+const BasisVendorResponse untyped string = "vendor_response"
+const BasisVerified untyped string = "verified_outcome"
 const BuildDir untyped string = ".build"
 const ClaimFile untyped string = ".sax-upload"
 const ClassificationFile untyped string = "classification.json"
+const CoverageMostlyVoid untyped string = "mostly_void"
+const CoverageNoGraded untyped string = "no_graded_attempts"
+const CoveragePlanUnknown untyped string = "plan_unknown"
+const CoverageUnreached untyped string = "unreached"
 const FixFile untyped string = "fix.json"
 const JudgmentsFile untyped string = "judgments.json"
 const OutcomeFail untyped string = "fail"
@@ -61,6 +74,7 @@ func ReadRegularMax(string, string, int64) ([]byte, error)
 func Skipped(string) bool
 func SpendOf(Run) (RunSpend, bool)
 func StartedRuns([]string) []string
+func SummarizeAttempts(AttemptsInput) SummarySucceeded
 func Walk(string) ([]Run, error)
 
 type Assertion (not comparable) struct
@@ -118,6 +132,16 @@ type Attachment (comparable) struct
 	ContentType string `json:"content_type,omitempty"`
 	Size int64 `json:"size"`
 	SHA256 string `json:"sha256"`
+type Attempt (comparable) struct
+	Run Run
+	Task string
+	Harness string
+	Mode string
+type AttemptsInput (not comparable) struct
+	Attempts []Attempt
+	Plan []PlannedAttempts
+	Calibration []JudgeCalibration
+	Titles map[string]string
 type CachedJudgment (not comparable) struct
 	Rubric string `json:"rubric"`
 	Provider string `json:"provider,omitempty"`
@@ -219,6 +243,11 @@ type Count (comparable) struct
 	Mode string `json:"mode,omitempty"`
 	K int `json:"k"`
 	N int `json:"n"`
+type CoverageWarning (comparable) struct
+	Harness string `json:"harness"`
+	Mode string `json:"mode"`
+	Kind string `json:"kind"`
+	Text string `json:"text"`
 type CustomPrice (comparable) struct
 	Model string `json:"model"`
 	Price string `json:"price"`
@@ -614,6 +643,15 @@ type PickShare (not comparable) struct
 	NoPublicAPI bool `json:"no_public_api,omitempty"`
 	Variants []string `json:"variants,omitempty"`
 	embedded Proportion Proportion
+type PickedHarness (comparable) struct
+	Harness string `json:"harness"`
+	Picked int `json:"picked"`
+	Of int `json:"of"`
+type PlannedAttempts (comparable) struct
+	Task string `json:"task"`
+	Harness string `json:"harness"`
+	Mode string `json:"mode"`
+	N int `json:"n"`
 type Preflight (not comparable) struct
 	SchemaVersion int `json:"schema_version"`
 	Result string `json:"result"`
@@ -728,6 +766,7 @@ type Report (not comparable) struct
 	Ran []string `json:"ran,omitempty"`
 	Date string `json:"date"`
 	RunDir string `json:"run_dir"`
+	Summary *Summary `json:"summary,omitempty"`
 	Warnings []string `json:"warnings,omitempty"`
 	Gate []Gate `json:"env_precheck,omitempty"`
 	Preflight *Preflight `json:"preflight,omitempty"`
@@ -920,10 +959,87 @@ type Stage (not comparable) struct
 	Summary string `json:"summary"`
 	Findings []Finding `json:"findings"`
 	method (T) MarshalJSON() ([]byte, error)
+type SucceededCell (not comparable) struct
+	Task string `json:"task,omitempty"`
+	Harness string `json:"harness"`
+	Mode string `json:"mode"`
+	Planned int `json:"planned"`
+	Passed int `json:"passed"`
+	Failed int `json:"failed"`
+	NotGraded int `json:"not_graded"`
+	Void int `json:"void"`
+	NotRun int `json:"not_run"`
+	Complete int `json:"complete"`
+	Incomplete int `json:"incomplete"`
+	Unreached int `json:"unreached,omitempty"`
+	AskedForKey int `json:"asked_for_key,omitempty"`
+	VoidKinds map[string]int `json:"void_kinds,omitempty"`
+	Shown map[string]int `json:"shown,omitempty"`
 type SuiteRev (comparable) struct
 	CaseHash string `json:"case_hash,omitempty"`
 	Commit string `json:"commit,omitempty"`
 	Dirty bool `json:"dirty,omitempty"`
+type Summary (not comparable) struct
+	Version int `json:"version"`
+	Picked SummaryPicked `json:"picked"`
+	Succeeded SummarySucceeded `json:"succeeded"`
+	Readiness SummaryReadiness `json:"readiness"`
+	Stages []SummaryStage `json:"stages"`
+	Issues []SummaryIssue `json:"issues,omitempty"`
+	Limits []string `json:"limits,omitempty"`
+	Brief string `json:"brief"`
+	Plan []PlannedAttempts `json:"plan,omitempty"`
+type SummaryIssue (comparable) struct
+	Check string `json:"check"`
+	Name string `json:"name"`
+	Evidence string `json:"evidence"`
+	WhyItMatters string `json:"why_it_matters"`
+	Affected string `json:"affected,omitempty"`
+	Detail string `json:"detail,omitempty"`
+	LikelyCause string `json:"likely_cause,omitempty"`
+type SummaryPicked (not comparable) struct
+	Tested bool `json:"tested"`
+	Picked int `json:"picked"`
+	Of int `json:"of"`
+	Share *float64 `json:"share"`
+	ByHarness []PickedHarness `json:"by_harness,omitempty"`
+	TopCompetitors []PickCount `json:"top_competitors,omitempty"`
+	Rejections []SummaryRejection `json:"rejections,omitempty"`
+	Unclassified int `json:"unclassified,omitempty"`
+	NotTestedReason string `json:"not_tested_reason,omitempty"`
+type SummaryReadiness (not comparable) struct
+	Tested bool `json:"tested"`
+	Of int `json:"of"`
+	Passed int `json:"passed"`
+	Failed int `json:"failed"`
+	Inconclusive int `json:"inconclusive"`
+	TimedOut int `json:"timed_out"`
+	NotTested int `json:"not_tested"`
+	Blockers []string `json:"blockers,omitempty"`
+	Hygiene []string `json:"hygiene,omitempty"`
+	NotTestedReason string `json:"not_tested_reason,omitempty"`
+type SummaryRejection (comparable) struct
+	Harness string `json:"harness"`
+	Quote string `json:"quote"`
+type SummaryStage (comparable) struct
+	Stage string `json:"stage"`
+	Line string `json:"line"`
+type SummarySucceeded (not comparable) struct
+	Tested bool `json:"tested"`
+	Verified bool `json:"verified"`
+	Basis string `json:"basis"`
+	Passed int `json:"passed"`
+	Of int `json:"of"`
+	Rate *float64 `json:"rate"`
+	Failed int `json:"failed"`
+	NotGraded int `json:"not_graded"`
+	Void int `json:"void"`
+	NotRun int `json:"not_run"`
+	Proof map[string]int `json:"proof,omitempty"`
+	ByHarness []SucceededCell `json:"by_harness,omitempty"`
+	ByTask []SucceededCell `json:"by_task,omitempty"`
+	CoverageWarnings []CoverageWarning `json:"coverage_warnings,omitempty"`
+	NotTestedReason string `json:"not_tested_reason,omitempty"`
 type SurfacePage (comparable) struct
 	URL string `json:"url"`
 	TaskRunsOpened int `json:"task_runs_opened"`

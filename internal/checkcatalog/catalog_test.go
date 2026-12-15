@@ -187,3 +187,29 @@ func TestStandardsDocMatchesCatalog(t *testing.T) {
 		t.Error("standards.md doesn't carry AgentReady's attribution (CC BY 4.0)")
 	}
 }
+
+// Every check says why it matters in one plain sentence: one line, at most 140 bytes, a period at
+// the end, and none of the catalog's IDs, which a reader of the summary's brief never sees.
+func TestWhyItMatters(t *testing.T) {
+	for _, c := range All {
+		w := c.WhyItMatters
+		switch {
+		case w == "":
+			t.Errorf("%s: no WhyItMatters", c.ID)
+		case strings.ContainsAny(w, "\n\r\t`"):
+			t.Errorf("%s: WhyItMatters isn't one plain line: %q", c.ID, w)
+		case len(w) > 140:
+			t.Errorf("%s: WhyItMatters is %d bytes, over 140", c.ID, len(w))
+		case !strings.HasSuffix(w, "."):
+			t.Errorf("%s: WhyItMatters doesn't end in a period: %q", c.ID, w)
+		}
+		for _, o := range All {
+			if strings.ContainsAny(o.ID, "-_") && strings.Contains(w, o.ID) {
+				t.Errorf("%s: WhyItMatters names the check ID %s", c.ID, o.ID)
+			}
+		}
+		if l, ok := Lookup(c.ID); !ok || l.WhyItMatters != w {
+			t.Errorf("%s: Lookup doesn't return its WhyItMatters", c.ID)
+		}
+	}
+}

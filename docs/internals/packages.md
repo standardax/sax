@@ -78,7 +78,7 @@ Everything else serves one of these.
 | `internal/saxmod` | The module a released sax builds its own commands from: `Released` writes a `go.mod` requiring sax at a version and the two `go.sum` lines a `-mod=readonly` build needs, from `go mod download -json` (checked against the binary's own sum). sax-check's proxy build and `tools/release check` use it. |
 | `internal/saxhook` | Typed factories package `sax` sets in its init: `Suite` (a suite lowered as `Main` does, for `cli.JudgeRun` in the tests of `checks` and `sax-check`, and `saxtest.Findings`) and `Case` (one case as `saxtest` reaches it: judging, Drive, guards), so `saxtest` reaches unexported evaluation without growing the public API; and for `saxconfig` and `checks`: `At` (a config's JSON place for validate), `Builtin` (a built-in check's assertion), `InScope`, `StepClient`, `HoldsSecret`, `EmptyRecord` and `FollowUps`. |
 | `saxtest` | Running checks, validation, guards (`Blocks`, `BlocksCall`) and Drive (`Drive`) under `go test`, and the manifest a suite's golden test pins (`Manifest`). |
-| `results` | The run folder's files as public, read-only types (aliases of `rec`, `verdict` and `runfiles`', sax-check's `report.json` included), `Load`, `Walk` and `LoadSelection`, decoders from bytes (`DecodeRecord`, `DecodeReport`…, `ErrNewerSchema`), the run-folder rules (`CommittedRuns`, `Skipped`, `ReadRegular`) and `SpendOf`: for a program that runs sax as a child process, or reads a stored run folder, and reads what it left. |
+| `results` | The run folder's files as public, read-only types (aliases of `rec`, `verdict` and `runfiles`', sax-check's `report.json` included), `Load`, `Walk` and `LoadSelection`, decoders from bytes (`DecodeRecord`, `DecodeReport`…, `ErrNewerSchema`), the run-folder rules (`CommittedRuns`, `Skipped`, `ReadRegular`) `SpendOf`, and `SummarizeAttempts` (the summary's Succeeded block for runs with no `report.json`): for a program that runs sax as a child process, or reads a stored run folder, and reads what it left. |
 | `scan` | Secrets of a known shape in a run folder's files, for a program that reads them as bytes (`New`, `Scanner.Scan`, `Scanner.Redact`, `Substitute`): `internal/detect`'s built-in and declared formats over each text raw, escaped (`redact.EachUnescaped`) and in its base64 runs decoded, twice deep; a `.json` file string by string with each string's path, a `.jsonl` file line by line; spared values in their escaped spellings; findings that name a file, line, path (only `rec`'s member names shown) or offset and a format, at most `MaxFindings` a file. Pure: bytes in, no network, environment, file or process (`TestScanIsPure`). |
 | `checkconfig` | `vendor.json` for programs (docs/check/config.md): its types, `Decode` from bytes, `Validate` with a `Problem` per field (`Field`, `Code`, the message sax-check prints), and the pick prompts' character and name checks (`neutral.go`), the precheck's offline refusals (`Precheck`: a guard blocking the docs or home page, what a harness refuses, entries expired by a given day, a key of unknown shape). `Estimate`: the cold estimate (or from `HistoryOf` earlier runs), a line per harness with its provider and one for the classifier, given the harnesses, models, classifier and prices. No file, environment, clock, network or program of its own (`TestPackageDoesNoIO`); `cmd/sax-check` wraps its `Config`. |
 | `saxconfig` | A config suite (docs/check/config-suites.md): `Load`/`Open`/`Parse` build a `vendor.json`'s cases into a `*sax.Suite` with sax's own values (no second evaluator), every problem a JSON Pointer (`Problem`); `Hooks` for the Go a config names, refused when none are given; setup and cleanup steps (`steps.go`) run through a credential's `Setup.Client` within their bounds; `Config.RunTests` and `RunGuardTests` for a config's own tests; `Schema`, generated from the loader's tables (`TestSchema`). |
@@ -87,7 +87,8 @@ Everything else serves one of these.
 | `integrations/gcp` | A suite's opt-in to Google Cloud: Secret Manager references (`gcpsm://`), `gs://` run storage and `gs://` leases; its init registers `internal/secrets/gcpsm`, `internal/store/gcs` and `internal/lock/gcslease`. |
 | `integrations/jev` | A suite's opt-in to the jev judge; its init registers `internal/llm/jev`. |
 | `integrations/mailtrap` | A suite's opt-in to the Mailtrap inbox provider; its init registers `internal/inbox/mailtrap`. |
-| `internal/checkcatalog` | Every check sax-check reports, in report order: its ID (as constants the probe and sax-check name checks by), readable name, stage, sources (probe, agents, pick, gate), kind (hard blocker, finding or fact) and the outside requirements it answers (`Ref`, runfiles' `CheckRef`: AgentReady's `AR-*` IDs, docs/check/standards.md); `Lookup`. Plain data. |
+| `internal/checkcatalog` | Every check sax-check reports, in report order: its ID (as constants the probe and sax-check name checks by), readable name, stage, sources (probe, agents, pick, gate), kind (hard blocker, finding or fact) and the outside requirements it answers (`Ref`, runfiles' `CheckRef`: AgentReady's `AR-*` IDs, docs/check/standards.md), and one plain sentence on why it matters (`WhyItMatters`, which the summary's issues carry); `Lookup`. Plain data. |
+| `internal/summary` | `report.json`'s summary (docs/run/results.md, "The summary"): Picked, Succeeded and Readiness kept apart, a line per stage, the issues ranked by their evidence, what the run didn't measure and a fixed brief, from a finished report and each attempt's settled state (`AttemptOf`, `Succeeded`, `Build`). Pure: no I/O, no model; every outside string made one line before it enters the brief. The Succeeded block itself (`SummaryAttemptOf`, `SummarizeSucceeded`) is in `internal/runfiles`, so `results.SummarizeAttempts` links only the run folder's leaves. |
 | `internal/mcptool` | An MCP server's tool list as a client meets it (`Tool`, `Annotations` with the spec's defaults, `Parse`) the pages it's read in (`Page`, `ReadPage`, and `Cursors` with the list's bounds, which the probe, sax's own listing in a keyed run and sax-check share), and the checks on it (`Check`, `CheckOrder`): the spec's tool shape, names, descriptions, titles and hints, the list's size and order, catch-all tools and steering wording, with server text cleaned to one line (`Clean`; `CleanMax` cuts at a byte count instead, for the crawl's titles and excerpts). Pure; the probe feeds it. |
 | `internal/textfmt` | What every human-readable report shares: the marks with one meaning each (`Glyphs`, `For`, plain ASCII under `NO_COLOR`), display widths, wrapping at 100 columns, k/n cells, the two-line header and footer, dollar amounts that never round a small spend to $0.00 (`Money`), and model IDs as a person reads them (`ModelName`). |
 | `internal/saxrev` | The revision of sax a binary was built from (`Rev`): a link-time `Stamp`, else the build info (the commit when sax is the main module, the version or pseudo-version's commit when it's a dependency), else the commit of the git checkout its source was compiled from (`go test`, `go run`, a `replace`), else `unknown`; `Label` is the header's `sax 1a2b3c4d` or `sax (unknown revision)`. Recorded as `sax_rev`. `Version` is what `-version` prints (`Info.Line`): the version and full commit, a release's from its link-time `Stamp` and `Commit`. |
@@ -355,7 +356,7 @@ needs its row in the table, by hand.
 
 - `cmd/fake-oauth`: 240 lines; imports fakeoauth.
 
-- `cmd/sax-check`: ~11k lines; imports checkcatalog, checkconfig, checks, cli, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, lock, mcptool, measure, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, results, runfiles, runner, sandbox, sax, saxconfig, saxhook, saxmod, saxrev, secrets, spendplan, srcscan, standin, suite, textfmt, verdict.
+- `cmd/sax-check`: ~11k lines; imports checkcatalog, checkconfig, checks, cli, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, lock, mcptool, measure, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, results, runfiles, runner, sandbox, sax, saxconfig, saxhook, saxmod, saxrev, secrets, spendplan, srcscan, standin, suite, summary, textfmt, verdict.
 
 - `cmd/sax-mcp-tap`: 150 lines; imports mcp.
 
@@ -467,7 +468,7 @@ needs its row in the table, by hand.
 
 - `internal/repocheck`: 0 lines; imports nothing from the module.
 
-- `internal/runfiles`: 2k lines; imports rec, verdict.
+- `internal/runfiles`: 2.7k lines; imports rec, verdict.
 
 - `internal/runner`: ~11k lines; imports detect, harness, harness/builtin, harness/common, inbox, llm, lock, mcp, mcpauth, mcptool, pattern, price, proxy, rec, redact, runfiles, sandbox, saxrev, secrets, standin, verdict.
 
@@ -503,11 +504,13 @@ needs its row in the table, by hand.
 
 - `internal/suite`: 230 lines; imports bundle, detect, llm, manifest, measure, pattern, rec, redact, runner, sandbox, srcscan, verdict.
 
+- `internal/summary`: 680 lines; imports checkcatalog, runfiles.
+
 - `internal/textfmt`: 320 lines; imports nothing from the module.
 
 - `internal/verdict`: 610 lines; imports nothing from the module.
 
-- `results`: 560 lines; imports rec, runfiles, verdict.
+- `results`: 780 lines; imports rec, runfiles, verdict.
 
 - `saxconfig`: ~10k lines; imports bundle, checkconfig, checks, detect, netguard, preflight, query, rec, redact, runfiles, sax, saxhook, srcscan, verdict.
 

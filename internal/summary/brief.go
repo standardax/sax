@@ -1,0 +1,183 @@
+package summary
+
+import (
+	"fmt"
+	"maps"
+	"math"
+	"slices"
+	"strings"
+
+	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/internal/runfiles"
+)
+
+// Brief is the summary as fixed plain text: every line built from the summary's own fields and
+// fixed words. Names from outside (the product, competitors, quotes) are made one line first;
+// it carries no response body, flag, file name or check ID.
+func Brief(product string, s *runfiles.Summary, titles map[string]string) string {
+	var b strings.Builder
+	line := func(format string, a ...any) { b.WriteString(fmt.Sprintf(format, a...) + "\n") }
+	product = clip(product, 80)
+	line("%s: what this run found", product)
+
+	p := s.Picked
+	if p.Tested {
+		var hs []string
+		for _, h := range p.ByHarness {
+			hs = append(hs, fmt.Sprintf("%s %d of %d", runfiles.HarnessText(titles, h.Harness, ""), h.Picked, h.Of))
+		}
+		line("Picked: agents picked %s in %d of %d answers (%s): %s.", product, p.Picked, p.Of, pct(p.Share), strings.Join(hs, ", "))
+		if len(p.TopCompetitors) > 0 {
+			var cs []string
+			for _, c := range p.TopCompetitors {
+				cs = append(cs, fmt.Sprintf("%s (%d)", clip(c.Name, 60), c.K))
+			}
+			line("  Picked instead: %s.", strings.Join(cs, ", "))
+		}
+		if p.Unclassified > 0 {
+			line("  %s had no answer to classify.", plural(p.Unclassified, "pick run"))
+		}
+	} else {
+		line("Picked: not measured (%s).", p.NotTestedReason)
+	}
+
+	su := s.Succeeded
+	switch {
+	case !su.Tested:
+		line("Succeeded: not measured (%s).", su.NotTestedReason)
+	default:
+		line("Succeeded: %d of %d planned attempts (%s) did the task%s.", su.Passed, su.Of, pct(su.Rate), basisWords(su))
+		multi := cellsMultiMode(su.ByHarness)
+		for _, h := range su.ByHarness {
+			line("  %s: %s.", runfiles.HarnessText(titles, h.Harness, shownMode(h.Mode, multi)), cellWords(h))
+		}
+	}
+
+	rd := s.Readiness
+	if rd.Tested {
+		l := fmt.Sprintf("Readiness (site, docs, API and MCP probes): %d of %d passed", rd.Passed, rd.Of)
+		if len(rd.Blockers) > 0 {
+			l += ". Blockers: " + checkNames(rd.Blockers)
+		}
+		if len(rd.Hygiene) > 0 {
+			l += ". Hygiene: " + checkNames(rd.Hygiene)
+		}
+		if rd.Inconclusive > 0 {
+			l += fmt.Sprintf(". %d inconclusive", rd.Inconclusive)
+		}
+		if rd.TimedOut > 0 {
+			l += fmt.Sprintf(". %d cut by the probe's time limit", rd.TimedOut)
+		}
+		line("%s.", l)
+	} else {
+		line("Readiness: not measured (%s).", rd.NotTestedReason)
+	}
+
+	if len(s.Issues) > 0 {
+		line("Top issues:")
+		for i, is := range s.Issues {
+			l := fmt.Sprintf("  %d. %s (%s", i+1, is.Name, evidenceWords(is.Evidence))
+			if is.Affected != "" {
+				l += ": " + is.Affected
+			}
+			l += "). " + is.WhyItMatters
+			if is.LikelyCause != "" {
+				l += " Likely cause: " + is.LikelyCause + "."
+			}
+			line("%s", l)
+		}
+	}
+	if len(s.Limits) > 0 {
+		line("Not measured or limited:")
+		for _, l := range s.Limits {
+			line("  - %s", l)
+		}
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+func pct(x *float64) string {
+	if x == nil {
+		return "n/a"
+	}
+	return fmt.Sprintf("%d%%", int(math.Round(*x*100)))
+}
+
+// basisWords says what the passes were proved on.
+func basisWords(su runfiles.SummarySucceeded) string {
+	switch su.Basis {
+	case runfiles.BasisVerified:
+		return ", each proved by the product's state, the program's output or a checked judge"
+	case runfiles.BasisVendorResponse:
+		return ", some proved only by the API's answers to one-off operations"
+	case runfiles.BasisUncalibratedJudge:
+		return ", some judged by a model that hasn't been checked against a person's labels"
+	case runfiles.BasisHTTPStatus:
+		return ", some judged on HTTP statuses only, before sax required proof"
+	case runfiles.BasisLegacyUnproven:
+		return ", some judged before sax required proof"
+	case runfiles.BasisNoPass:
+		return ""
+	case runfiles.BasisNotGraded:
+		return "; none could be graded"
+	case runfiles.BasisNotRun:
+		return "; none ran"
+	}
+	return ""
+}
+
+// cellWords is a harness's attempts in words: passed and failed, then where the rest went.
+func cellWords(h runfiles.SucceededCell) string {
+	s := fmt.Sprintf("%d of %d passed", h.Passed, h.Planned)
+	if h.Failed > 0 {
+		s += fmt.Sprintf(", %d failed", h.Failed)
+		if h.Unreached > 0 {
+			s += fmt.Sprintf(" (%d never reached the API)", h.Unreached)
+		}
+	}
+	if h.NotGraded > 0 {
+		s += fmt.Sprintf(", %d not graded", h.NotGraded)
+	}
+	if h.Void > 0 {
+		s += fmt.Sprintf(", %d void (the test's fault: %s)", h.Void, voidWords(h.VoidKinds))
+	}
+	if h.NotRun > 0 {
+		s += fmt.Sprintf(", %d never ran", h.NotRun)
+	}
+	if h.Passed+h.Failed == 0 && h.Planned > 0 {
+		s += ". No usable result"
+	}
+	return s
+}
+
+func voidWords(kinds map[string]int) string {
+	var parts []string
+	for _, k := range slices.Sorted(maps.Keys(kinds)) {
+		parts = append(parts, fmt.Sprintf("%d %s", kinds[k], runfiles.VoidKindText(k)))
+	}
+	return strings.Join(parts, "; ")
+}
+
+func checkNames(ids []string) string {
+	var ns []string
+	for _, id := range ids {
+		if c, ok := checkcatalog.Lookup(id); ok {
+			ns = append(ns, c.Name)
+		}
+	}
+	return strings.Join(ns, "; ")
+}
+
+func evidenceWords(e string) string {
+	switch e {
+	case runfiles.EvidenceAgentsHit:
+		return "agents hit it"
+	case runfiles.EvidenceProbeBlocker:
+		return "the probe found it"
+	case runfiles.EvidenceInconclusive:
+		return "not settled"
+	case runfiles.EvidenceProbeHygiene:
+		return "minor, found by the probe"
+	}
+	return e
+}
