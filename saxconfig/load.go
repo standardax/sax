@@ -181,14 +181,24 @@ type loader struct {
 	credOrd  []string
 	guards   map[string]sax.Guard
 	guardOrd []string
-	suiteDef map[string]*node
-	stepSets map[string]*node
-	hooked   []string
-	steps    map[string][]string
-	compiled map[string][2][]*step // each case's setup and cleanup steps
-	sc       *scope                // the defines of the case being read
-	warnings Problems              // what validate warns about
-	findings Problems              // what validate fails on, beyond loading
+	// guardCases are the cases a guard is scoped to (its "cases"), by guard name; a guard without
+	// is on every case. guardCasesAt is where each list is, for its errors.
+	guardCases   map[string][]string
+	guardCasesAt map[string]string
+	// caseID is the case being read, onCase the guards on it (its World.Guards' names), and
+	// scopedAway those whose "cases" leave it out: a selector naming a guard not on the case could
+	// never see it block. All nil outside a case.
+	caseID     string
+	onCase     map[string]bool
+	scopedAway map[string]bool
+	suiteDef   map[string]*node
+	stepSets   map[string]*node
+	hooked     []string
+	steps      map[string][]string
+	compiled   map[string][2][]*step // each case's setup and cleanup steps
+	sc         *scope                // the defines of the case being read
+	warnings   Problems              // what validate warns about
+	findings   Problems              // what validate fails on, beyond loading
 	// driveVars are each case's drive start vars, for recorded runs' tests.
 	driveVars map[string]map[string]driveVar
 	dir       string // the folder vendor.json is in, when opened from a file
@@ -208,7 +218,7 @@ type exampleRef struct{ path, name string }
 
 func newLoader(root *node, path string, hooks Hooks) *loader {
 	return &loader{root: root, path: path, hooks: hooks, patterns: map[string][]sax.Pattern{},
-		creds: map[string]sax.Credential{}, guards: map[string]sax.Guard{},
+		creds: map[string]sax.Credential{}, guards: map[string]sax.Guard{}, guardCases: map[string][]string{}, guardCasesAt: map[string]string{},
 		suiteDef: map[string]*node{}, stepSets: map[string]*node{}, steps: map[string][]string{}, compiled: map[string][2][]*step{}}
 }
 
@@ -393,6 +403,7 @@ func (l *loader) load() *Config {
 	l.readShared()
 	cfg := &Config{Path: l.path, Vendor: vc, cases: map[string]sax.Case{}, stubbed: map[string]bool{}}
 	cases, followUps := l.readCases(cfg)
+	l.checkGuardCases(cfg)
 	opts := l.suiteOptions(vc)
 	if len(cases) > 0 {
 		opts = append([]sax.Option{sax.Cases(cases...)}, opts...)
@@ -478,9 +489,9 @@ func VendorPart(b []byte) (part []byte, ok bool, err error) {
 }
 
 // ErrConfigGuards is VendorPart's error when the config's guards are in the config-suite form
-// (conditions, named patterns, tool or graphql guards): sax-check's own fields leave them out, so
+// (conditions, named patterns, case scopes, tool or graphql guards): sax-check's own fields leave them out, so
 // a mode that runs agents from them would run unguarded and must refuse. The part is returned too.
-var ErrConfigGuards = errors.New("guards: in the config-suite form (conditions, named patterns, tool or graphql guards), which only sax-check suite -mode cases reads: run the agents there; sax-check's other modes would run them unguarded")
+var ErrConfigGuards = errors.New("guards: in the config-suite form (conditions, named patterns, case scopes, tool or graphql guards), which only sax-check suite -mode cases reads: run the agents there; sax-check's other modes would run them unguarded")
 
 // vendorNode is the config's sax-check fields, as checkconfig decodes them: its own keys, and
 // guards when they're in sax-check's form.
@@ -706,7 +717,9 @@ func (l *loader) suiteOptions(vc *checkconfig.Config) []sax.Option {
 }
 
 // guardsExtended reports whether guards use anything sax-check's guards don't (conditions,
-// patterns by name or with queries): then the config's guards are read here, not by checkconfig.
+// patterns by name or with queries, case scopes): then the config's guards are read here, not by
+// checkconfig. A guard scoped to some cases makes them extended: sax-check's other modes run tasks,
+// not cases, and would either drop the guard or put it on work it wasn't written for.
 func (l *loader) guardsExtended(n *node) bool {
 	if n == nil || n.kind != 'a' {
 		return false
@@ -716,7 +729,7 @@ func (l *loader) guardsExtended(n *node) bool {
 			continue
 		}
 		for _, k := range g.keys {
-			if k == "when" || k == "when_param" || k == "when_header" || k == "tool" || k == "graphql" {
+			if k == "when" || k == "when_param" || k == "when_header" || k == "tool" || k == "graphql" || k == "cases" {
 				return true
 			}
 		}

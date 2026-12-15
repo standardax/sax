@@ -19,7 +19,7 @@ var forms = map[string][]string{
 	"device_code":        {"account"},
 	"account":            {"name", "secrets"},
 	"client_credentials": {"token_url", "pass_tokens"},
-	"guard":              {"name", "method", "urls", "mcp_methods", "when", "when_param", "when_header", "tool", "graphql"},
+	"guard":              {"name", "method", "urls", "mcp_methods", "when", "when_param", "when_header", "tool", "graphql", "cases"},
 	"tool guard":         {"server", "tools", "when_arg"},
 	"graphql guard":      {"kind", "url", "fields"},
 	"peer":               {"name", "domains", "aliases", "ambiguous", "no_public_api", "home", "docs", "terms_bar_benchmarking"},

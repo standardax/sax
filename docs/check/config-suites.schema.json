@@ -1752,6 +1752,14 @@
     "guard": {
       "additionalProperties": false,
       "properties": {
+        "cases": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
         "graphql": {
           "$ref": "#/$defs/graphql guard"
         },

@@ -29,6 +29,8 @@ func ty(t string) map[string]any {
 		return map[string]any{"const": true}
 	case "strings":
 		return map[string]any{"type": "array", "items": ty("string")}
+	case "nonEmptyStrings":
+		return map[string]any{"type": "array", "items": map[string]any{"type": "string", "minLength": 1}, "minItems": 1}
 	case "string|strings":
 		return map[string]any{"anyOf": []any{ty("string"), ty("strings")}}
 	case "true|strings":
@@ -84,7 +86,7 @@ var formTypes = map[string]map[string]string{
 	"device_code":        {"account": "#account"},
 	"account":            {"name": "string", "secrets": "stringMap"},
 	"client_credentials": {"token_url": "#patterns", "pass_tokens": "boolean"},
-	"guard":              {"name": "string", "method": "string", "urls": "#patterns", "mcp_methods": "strings", "when": "matcherMap", "when_param": "matcherMap", "when_header": "matcherMap", "tool": "#tool guard", "graphql": "#graphql guard"},
+	"guard":              {"name": "string", "method": "string", "urls": "#patterns", "mcp_methods": "strings", "when": "matcherMap", "when_param": "matcherMap", "when_header": "matcherMap", "tool": "#tool guard", "graphql": "#graphql guard", "cases": "nonEmptyStrings"},
 	"tool guard":         {"server": "string", "tools": "strings", "when_arg": "matcherMap"},
 	"graphql guard":      {"kind": "string", "url": "#patterns", "fields": "strings"},
 	"peer":               {"name": "string", "domains": "strings", "aliases": "strings", "ambiguous": "boolean", "no_public_api": "boolean", "home": "string", "docs": "strings", "terms_bar_benchmarking": "boolean"},
@@ -409,6 +411,7 @@ func TestSchemaValidatesExamples(t *testing.T) {
 		strings.Replace(base, "CHECKS", `[{"require": {"exists": {"requests": {"methd": "POST"}}}}]`, 1),
 		strings.Replace(base, "CHECKS", `[{"require": {"exists": {"requests": {}}}, "extra": 1}]`, 1),
 		strings.Replace(base, "CHECKS", `[{"metric": "x", "value": {"count": {"requests": {"ok": "yes"}}}}]`, 1),
+		strings.Replace(strings.Replace(base, "CHECKS", `[]`, 1), `"cases":`, `"guards": [{"name": "g", "method": "*", "urls": ["@api"], "cases": []}], "cases":`, 1),
 	} {
 		var doc any
 		if err := json.Unmarshal([]byte(bad), &doc); err != nil {

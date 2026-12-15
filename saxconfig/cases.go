@@ -86,7 +86,7 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 	}
 	// The case's defines, then the suite's.
 	l.sc = &scope{defs: []map[string]*node{{}, l.suiteDef}}
-	defer func() { l.sc = nil }()
+	defer func() { l.sc, l.caseID, l.onCase, l.scopedAway = nil, "", nil, nil }()
 	if d := n.get("define"); d != nil {
 		if d.kind != 'o' {
 			l.bad(d.path, "want an object of named definitions, not %s", d.what())
@@ -127,15 +127,30 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 	return c, ups
 }
 
+// noteOnCase records gs as the guards on the case being read.
+func (l *loader) noteOnCase(gs []sax.Guard) {
+	l.onCase = map[string]bool{}
+	for _, g := range gs {
+		l.onCase[g.Name()] = true
+	}
+}
+
 func (l *loader) readWorld(n *node, caseID string) sax.World {
 	w := sax.World{}
-	// Every credential and guard, unless the case names some.
+	// Every credential, and every guard on the case (one without "cases", or whose cases hold it),
+	// unless the case names some.
 	for _, name := range l.credOrd {
 		w.Credentials = append(w.Credentials, l.creds[name])
 	}
+	l.caseID, l.scopedAway = caseID, map[string]bool{}
 	for _, name := range l.guardOrd {
-		w.Guards = append(w.Guards, l.guards[name])
+		if l.guardOn(name, caseID) {
+			w.Guards = append(w.Guards, l.guards[name])
+		} else {
+			l.scopedAway[name] = true
+		}
 	}
+	l.noteOnCase(w.Guards)
 	if n == nil {
 		return w
 	}
@@ -178,10 +193,22 @@ func (l *loader) readWorld(n *node, caseID string) sax.World {
 					l.bad(g.path+"/"+itoa(i), "no guard %q in guards", name)
 					continue
 				}
+				if !l.guardOn(name, caseID) {
+					l.bad(g.path+"/"+itoa(i), "guard %q is only on cases %s: add %q to its cases, or leave it out of world.guards",
+						name, strings.Join(quoted(l.guardCases[name]), ", "), caseID)
+					continue
+				}
 				w.Guards = append(w.Guards, gd)
+			}
+			// A guard whose cases name this case is meant for it: world.guards can't drop it.
+			for _, name := range l.guardOrd {
+				if slices.Contains(l.guardCases[name], caseID) && !slices.Contains(names, name) {
+					l.bad(g.path, "guard %q names this case in its cases, but world.guards leaves it out: add it here, or take %q out of its cases", name, caseID)
+				}
 			}
 		}
 	}
+	l.noteOnCase(w.Guards)
 	l.readWorldData(n, &w)
 	if n.get("credentials") == nil {
 		// A credential an MCP server takes is that server's: given to the agent only when

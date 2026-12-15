@@ -272,6 +272,38 @@ func TestConfigGuardsRefuseAgentModes(t *testing.T) {
 	}
 }
 
+// A guard scoped to some cases is the config-suite form too: every way into a keyed run refuses
+// it (sax-check, its steps, a keyed live notice), and -mode cases reads it.
+func TestScopedGuardsRefuseAgentModes(t *testing.T) {
+	cfg := shipDir(t, "1", "", nil)
+	b, _ := os.ReadFile(cfg)
+	if err := os.WriteFile(cfg, bytes.Replace(b, []byte(`"cases"`), []byte(`"guards": [{"name": "no writes", "method": "POST", "urls": ["api.notes.example/v1/notes"], "cases": ["use/note"]}], "cases"`), 1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c, err := LoadConfig(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var errb bytes.Buffer
+	if code := refuseBeforeProbe(c, options{}, &errb); code != 2 || !strings.Contains(errb.String(), "case scopes") {
+		t.Errorf("agent runs: exit %d: %s", code, errb.String())
+	}
+	for _, step := range []string{"run", "fix", "pick"} {
+		if err := stepGuardsLeft(c, []string{step}); err == nil {
+			t.Errorf("step %s ran", step)
+		}
+	}
+	if err := stepGuardsLeft(c, []string{"judge"}); err != nil {
+		t.Errorf("judge, which runs no agent: %v", err)
+	}
+	if _, err := liveSuite(cfg, modeKeyed); err == nil {
+		t.Error("a keyed live notice for guards the keyed run refuses")
+	}
+	if _, err := liveSuite(cfg, modeCases); err != nil {
+		t.Errorf("-mode cases: %v", err)
+	}
+}
+
 // samples import writes inside the config's folder only, and never through a symlink out of it.
 func TestSamplesWriteInsideTheFolder(t *testing.T) {
 	cfg := shipDir(t, "1", "", nil)

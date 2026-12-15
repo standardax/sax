@@ -213,12 +213,14 @@ requests stay in the record, so a check can make an attempt a failure (`{"reques
 | `when_param` | only when the pattern's `{name}` segment matches: `{"id": {"in_state": "other_runs"}}` |
 | `when_header` | only when a header matches; `authorization.user` reads Basic auth decoded |
 | `mcp_methods` | with method `"*"`: block only these MCP JSON-RPC methods (`["tools/call"]`) |
+| `cases` | only on these cases (`["ops/refund"]`); without it, on every case |
 
 Two guards act on calls, not URLs, and stand alone (no `method`, `urls` or `when`): `{"name": "no forced deletes",
 "tool": {"server": "notes", "tools": ["delete_note"], "when_arg": {"force": {"eq": true}}}}` refuses MCP tool calls
 (`tools` empty: every tool of the server), and `{"name": "no deletes", "graphql": {"kind": "mutation", "url": "@gql",
 "fields": ["deleteNote"]}}` refuses GraphQL operations of a kind, optionally only those with these root fields. A
-`guard_tests` entry tests a tool guard with `"tool_call": {"server", "tool", "args"}` in place of a request.
+`guard_tests` entry tests a tool guard with `"tool_call": {"server", "tool", "args"}` in place of a request. Every
+kind of guard takes `cases`.
 
 Every condition must hold. The proxy evaluates guards itself, before a request leaves, so a guard takes only these
 matchers (anything else is refused, with its path):
@@ -244,7 +246,12 @@ value: `"when": {"cc": {"not": {"each": {"suffix": "@test.example"}}}}` blocks e
 send to anyone else, in a string, a list or `Name <address>`, and lets `"cc": []` through. Prefer it to a path
 with `*` (`to.*`), which reads only lists, never a string `to`. Guard one field per condition, and both `cc` and `bcc`.
 
-Each case uses every guard unless `world.guards` names some (`[]` for none). Test each both ways with
+Each case uses every guard on it unless `world.guards` names some (`[]` for none, `["*"]` for every guard on it).
+A guard is on every case, or with `cases`, on those alone: `{"name": "the shared order", "method": "*", "urls":
+["@order"], "when_param": {"id": "1042"}, "cases": ["ops/order-status"]}`. Each ID must be one of the config's cases,
+a case's `world.guards` must name every guard whose `cases` hold it and none scoped to others, and a check,
+follow-up or cleanup step can't read `blocked_by` of a guard not on its case: it never blocks there (one its
+`world.guards` leaves out gets a warning). sax-check's other modes run tasks, not cases, so they refuse to run agents from scoped guards. Test each both ways with
 [`guard_tests`](#testing-a-config-offline): a request it must block and the nearest one it must let through.
 
 ## Cases
@@ -833,8 +840,8 @@ form above.
 suite needs no Go: validate, test, plan, schema, samples, manifest, list, estimates, run (keyed and `-keyless`), fix,
 pick, report and judge. It loads no hook, and its sandbox is Docker (the Modal backend is a separate Go module).
 A paid command is capped at `-max-usd`, else $10; the config's `budget` can only lower that. sax-check's other modes
-read a config suite's own fields too, but refuse to run agents when its guards are in the config-suite form (they'd
-run without them): run those with `-mode cases`.
+read a config suite's own fields too, but refuse to run agents when its guards are in the config-suite form (conditions, named patterns, case
+scopes, tool or GraphQL guards: they'd run without them): run those with `-mode cases`.
 
 ## Mistakes validate catches, and some it can't
 
@@ -842,6 +849,8 @@ Caught, with the JSON path:
 - an unknown key, a wrong type, a missing required key (with the closest known key);
 - a requirement that holds on an empty record, a constraint that can't be broken, a branch no record takes;
 - a pattern, define, guard, credential or turn name that doesn't exist; a define that uses itself;
+- a guard method that isn't one; a guard scoped to a case that doesn't exist, or named, left out or checked on a
+  case against its scope;
 - `earliest` or `latest` beside another filter; a step off its credential's scope.
 
 Not caught; check yourself:
