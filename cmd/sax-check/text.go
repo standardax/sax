@@ -96,6 +96,21 @@ func writeReport(out io.Writer, r *Report, plain, verbose bool) error {
 		}
 		textfmt.Say(w, "warning: "+oneLine(u.Message)+" ("+runs+")")
 	}
+	if r.Summary != nil && r.Summary.Brief != "" {
+		// The summary's brief first, each line made one line again: a report read from disk
+		// can't forge one.
+		fmt.Fprintln(w)
+		for _, l := range strings.Split(r.Summary.Brief, "\n") {
+			l = oneLine(l)
+			if plain {
+				l = strings.ReplaceAll(l, "…", g.Ellipsis)
+			}
+			lead := l[:len(l)-len(strings.TrimLeft(l, " "))]
+			for _, wl := range textfmt.Wrap(l, textfmt.LineWidth-len(lead), "    ") {
+				fmt.Fprintln(w, lead+wl)
+			}
+		}
+	}
 	fmt.Fprintln(w)
 	textfmt.Say(w, summaryLine(r.Checks))
 

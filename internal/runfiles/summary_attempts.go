@@ -1,0 +1,190 @@
+package runfiles
+
+// The summary's Succeeded block (summary.go): each task attempt by its settled state, counted
+// against what was planned. Here, beside the types, so package results computes it for runs that
+// write no report.json while linking only the run folder's leaves.
+
+import (
+	"slices"
+
+	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/verdict"
+)
+
+// SummaryAttempt is one task attempt as the summary counts it: its task, harness and mode, and what its
+// settled verdict and record say.
+type SummaryAttempt struct {
+	Task, Harness, Mode string
+	// State is the settled state (verdict.State*), "" for a run with a record and no verdict.
+	State string
+	// Incomplete: the record didn't capture the run (and it wasn't cut after it passed).
+	Incomplete bool
+	// VoidKind is a void attempt's primary fault, "kind/subkind" ("infra/provider").
+	VoidKind string
+	// Proof is what proved a pass (Basis*): the strongest proof that held in it.
+	Proof string
+	// Judge is the judge of the task's outcome that decided a pass, when its proof is a judge:
+	// what calibration is looked up by. Nil otherwise.
+	Judge *OutcomeJudge
+	// Unreached: a failed or not graded attempt that never carried the key to the API.
+	Unreached bool
+	// AskedForKey: it ended asking for a key it was given.
+	AskedForKey bool
+	// Shown are the subkinds of its shown faults ("off-scope host").
+	Shown []string
+}
+
+// modeKeyless is sax-check's keyless mode: its attempts can't pass.
+const modeKeyless = "keyless"
+
+// SummaryAttemptOf is a task attempt from its record and its verdict settled against it (results.Run's
+// Settled; nil when it wasn't judged). Unreached is set from the verdict's rule 4 fact
+// (no_keyed_call) only: a caller with its own reach test fills it for verdicts without the fact.
+func SummaryAttemptOf(task, harness, mode string, r *rec.Record, v *verdict.Run) SummaryAttempt {
+	a := SummaryAttempt{Task: task, Harness: harness, Mode: mode}
+	cut := v != nil && v.CutAfterPass
+	a.Incomplete = r != nil && (r.Incomplete != "" || r.Unobserved) && !cut
+	if v == nil {
+		a.State = ""
+		if a.Incomplete {
+			a.State, a.VoidKind = verdict.StateVoid, verdict.FaultInfra+"/"+verdict.SubRecord
+		} else {
+			a.State = verdict.StateNotGraded
+		}
+		return a
+	}
+	a.State = v.State
+	switch a.State {
+	case verdict.StateVoid:
+		a.VoidKind = primaryVoid(v.Faults)
+		if a.VoidKind == "" {
+			// A verdict from before states (settled by the old rule) names no fault.
+			a.VoidKind = verdict.FaultInfra + "/" + verdict.SubRecord
+		}
+	case verdict.StatePass:
+		a.Proof, a.Judge = proofOf(*v)
+	case verdict.StateFail:
+		a.Unreached = v.NoKeyedCall != ""
+		a.AskedForKey = v.AskedForKey != ""
+	}
+	for _, f := range v.Faults {
+		if f.Effect == verdict.FaultShown && !slices.Contains(a.Shown, f.Subkind) {
+			a.Shown = append(a.Shown, f.Subkind)
+		}
+	}
+	return a
+}
+
+// voidOrder ranks void subkinds for the primary fault, as verdict.Settle does.
+var voidOrder = []string{verdict.SubProvider, verdict.SubRegistry, verdict.SubRecord, verdict.SubConfig,
+	verdict.SubSandbox, verdict.SubStandIn, verdict.SubGuard, verdict.SubSax, verdict.SubSpendCap, verdict.SubModelCap}
+
+func primaryVoid(fs []verdict.Fault) string {
+	best := -1
+	var out string
+	for _, f := range fs {
+		if f.Effect != verdict.FaultVoid {
+			continue
+		}
+		i := slices.Index(voidOrder, f.Subkind)
+		if i < 0 {
+			i = len(voidOrder)
+		}
+		if best < 0 || i < best {
+			best, out = i, f.Kind+"/"+f.Subkind
+		}
+	}
+	return out
+}
+
+// proofStrength orders the bases of a pass, strongest first.
+var proofStrength = []string{BasisVerified, BasisVendorResponse, BasisUncalibratedJudge,
+	BasisHTTPStatus, BasisLegacyUnproven}
+
+// stronger reports whether basis a is stronger than b.
+func stronger(a, b string) bool {
+	ia, ib := slices.Index(proofStrength, a), slices.Index(proofStrength, b)
+	if ia < 0 {
+		return false
+	}
+	return ib < 0 || ia < ib
+}
+
+// proofOf is what proved a passing verdict: the strongest held, deciding, proving assertion's
+// class. A proving assertion a judge graded any part of counts as the judge, whatever it reads,
+// so an Either of a judge and a file never claims the file (calibration is the caller's: it
+// knows the labels). A verdict from before proof (schema 4) reads its outcome's DecidedBy.
+func proofOf(v verdict.Run) (string, *OutcomeJudge) {
+	if v.SchemaVersion != 0 && v.SchemaVersion < 5 {
+		_, by, _ := OutcomeResult(v)
+		switch by {
+		case ReadsProgramOutput:
+			return BasisVerified, nil
+		case ReadsJudge:
+			return BasisUncalibratedJudge, OutcomeJudgeOf(v)
+		case "":
+			return BasisHTTPStatus, nil
+		}
+		return BasisLegacyUnproven, nil
+	}
+	best := ""
+	for _, a := range v.Assertions {
+		if !a.Proves || !a.Applied || !a.Decides() || !a.Pass || a.Undecided {
+			continue
+		}
+		var p string
+		switch {
+		case a.Judged() || a.Judge != nil || a.Reads == ReadsJudge:
+			p = BasisUncalibratedJudge
+		case a.Reads == ReadsResponse:
+			p = BasisVendorResponse
+		default:
+			p = BasisVerified
+		}
+		if best == "" || stronger(p, best) {
+			best = p
+		}
+	}
+	if best == BasisUncalibratedJudge {
+		return best, judgeOf(v)
+	}
+	if best == "" {
+		// A pass always has proof; one that names none counts as the weakest.
+		best = BasisLegacyUnproven
+	}
+	return best, nil
+}
+
+// judgeOf is the judge that decided v: its outcome's judge, or else the first held, proving,
+// judged assertion's (criteria and model), for calibration.
+func judgeOf(v verdict.Run) *OutcomeJudge {
+	if j := OutcomeJudgeOf(v); j != nil {
+		return j
+	}
+	for _, a := range v.Assertions {
+		if a.Proves && a.Applied && a.Pass && a.Judged() {
+			j := &OutcomeJudge{Criteria: a.Description, Pass: true, Graded: a.Judge != nil}
+			if a.Judge != nil {
+				j.Model = a.Judge.Model
+			}
+			return j
+		}
+	}
+	return nil
+}
+
+// CalibrateAttempts turns each pass a judge proved into a verified one when the person's labels
+// calibrated that judge (its task, criteria and model: Calibrate).
+func CalibrateAttempts(as []SummaryAttempt, cal []JudgeCalibration) {
+	for i := range as {
+		a := &as[i]
+		if a.Proof != BasisUncalibratedJudge || a.Judge == nil {
+			continue
+		}
+		if slices.ContainsFunc(cal, func(c JudgeCalibration) bool {
+			return c.Calibrated && c.Task == a.Task && c.Criteria == a.Judge.Criteria && c.Model == a.Judge.Model
+		}) {
+			a.Proof = BasisVerified
+		}
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/probe"
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/results"
 )
@@ -109,7 +110,10 @@ func pgReport(t *testing.T, packs map[string][]Pack) *Report {
 			r.model, r.usd = models[h], 0.05
 			b.runs = append(b.runs, r)
 			b.nByH[h]++
+			// v0.2.11 grades no keyless attempt.
+			b.attempts = append(b.attempts, runfiles.SummaryAttempt{Task: "scrape", Harness: h, Mode: modeKeyless, State: results.StateNotGraded})
 		}
+		b.plan = append(b.plan, runfiles.PlannedAttempts{Task: "scrape", Harness: h, Mode: modeKeyless, N: 2})
 		b.rep.Runs = append(b.rep.Runs, RunCount{Task: "scrape", Harness: h, Runs: len(packs[h])})
 	}
 	b.rep.Spend.Agents = 0.2

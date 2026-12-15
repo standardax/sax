@@ -71,11 +71,11 @@ Cost: $0.19 total · $0.19 (agents) · $0.00 (judge) · $0.00 (probe)
 More: -v for evidence · run dir: sax-check-crawlkit-20261207-101500
 ```
 
-Under the header and the summary line (each check counted once, by result), every check, by stage, with its
+The [summary](../run/results.md#the-summary)'s brief, then the summary line (each check counted once, by result) and every check, by stage, with its
 source (`Src`; `both` is the probe and agents) and its result: per harness as `k/n` runs that **passed**, `·` with
 the runs that showed a fact, or one result for the row with its reason. The line under a row is its worst finding,
 or a pass's caveats. Results, and what decides each, are in [checks](checks.md#results). `-v` adds each check's ID,
-every finding with its evidence, and env-precheck's items; `-json` has everything.
+every finding with evidence, and env-precheck's items; `-json` has everything.
 [Published standards](checks.md#published-standards) fold into one line.
 
 Findings' statuses (`stages`, `-v`): [checks](checks.md#statuses).

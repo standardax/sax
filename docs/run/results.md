@@ -129,6 +129,44 @@ block's header, and says when the runs it pools were made at different revisions
 
 Empty lists are `[]`, so a reader can rely on each field.
 
+## The summary
+
+sax-check's `report.json` leads with `summary` (`results.Summary`, `version` 1): three numbers kept apart, never
+blended, computed from the report's own results and each attempt's settled state, never by a model.
+
+- **`picked`**: of the pick study's classified agent answers (`of`), how many picked the product (`picked`,
+  `share`), per harness, with the products picked instead (`top_competitors`, never `none`) and up to three of the
+  answers' own reasons, redacted (`rejections`). `unclassified` counts pick runs with no answer. The memory baseline
+  isn't counted. `tested: false` with `not_tested_reason` when the study didn't run.
+- **`succeeded`**: of the planned task attempts (`of`), how many passed (`passed`, `rate`). Every planned attempt is
+  in exactly one of `passed`, `failed`, `not_graded`, `void` (the test's own fault) and `not_run` (planned, never
+  made), so a harness that died stays in the denominator. `rate` is null when nothing was graded. `by_harness` and
+  `by_task` give the same counts, with `complete`/`incomplete` (whether the record captured the run), `unreached`
+  (failed attempts that never carried the key to the API), `void_kinds` (by primary fault) and `shown` faults.
+  `coverage_warnings` flag a harness with no graded attempt, one mostly void or never run, unreached attempts and a
+  plan that didn't match what was made. Keyless attempts can't pass, so they're left out when other modes ran, and a
+  keyless-only report has `tested: false`. `plan` keeps what was planned for `-report`.
+- **`basis`** is what the passes were proved on, the weakest of them (within one pass, the strongest proof that held):
+  `verified_outcome` (the vendor's state, the program's output, a workspace file, declared code, or a judge a person's
+  labels calibrated), `vendor_response` (the API's answer, for cases marked `one_off`), `uncalibrated_judge`, and for
+  verdicts judged before proof existed `http_status_only` and `legacy_unproven`. With no pass: `not_run`,
+  `keyless_first_call_only`, `no_pass` (graded, none passed) or `not_graded`. A proof a judge graded any part of counts
+  as the judge's. `verified` is true only when there are passes and every one is `verified_outcome` or
+  `vendor_response`; `proof` counts the passes by basis.
+- **`readiness`**: the probe's hard checks of the site, docs, API and MCP server: `passed`, `failed`, `inconclusive`,
+  `timed_out` (cut by the probe's deadline) and `not_tested` of `of`, with the failed ones split into `blockers` and
+  `hygiene` (`error_format`, `honest_404`). Agent runs never count here.
+- **`stages`**: one fixed line per stage. **`issues`**: the failing and inconclusive checks, at most 8, agents' first,
+  then the probe's blockers, then not settled, then hygiene, each with its catalog sentence `why_it_matters`, the
+  harnesses it `affected` (runs that showed it), a one-line `detail` and its `likely_cause` by name. Gate checks and
+  facts are never issues. **`limits`**: what the run didn't measure, in plain words.
+- **`brief`**: all of it as fixed plain text, report.txt's first lines, and what a coding agent's skill reads. Every
+  name or quote from a vendor, an agent or the classifier is made one line first; it carries no response body, flag,
+  file name or check ID.
+
+`results.SummarizeAttempts` computes the `succeeded` block for runs that write no `report.json` (a config suite's), from
+each attempt's run, task, harness and mode, and the plan.
+
 ## Reading results (`github.com/standardax/sax/results`)
 
 A program that drives sax runs the suite's command as a child process (`sax.Main` reads the process's arguments and

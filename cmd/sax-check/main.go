@@ -460,6 +460,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	if !o.staticOnly {
 		if !o.reportOnly && ctx.Err() == nil {
+			b.plan = planOf(c, o, mode) // before any step: what a stop leaves unmade is not run
 			if code := agentRuns(ctx, c, o, mode, prep, b, stderr); code != 0 {
 				return code
 			}
@@ -719,6 +720,9 @@ func readPrevious(dir string, b *builder) (*probe.Report, error) {
 		return &prep, previousPreflight(dir, b)
 	}
 	b.rep.Gate, b.rep.Peers, b.rep.Selection, b.rep.Preflight = prev.Gate, prev.Peers, prev.Selection, prev.Preflight
+	if prev.Summary != nil {
+		b.plan = prev.Summary.Plan // -report counts the denominators the run planned
+	}
 	for _, w := range prev.Warnings {
 		if strings.HasPrefix(w, inventoryWarning) {
 			continue // this -report says its own
