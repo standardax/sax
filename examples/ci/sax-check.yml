@@ -37,7 +37,7 @@ env:
   VENDOR_JSON: sax/vendor.json # CHANGE: your vendor.json, relative to the repository's root
   # CHANGE: the sax release tag or commit to build sax-check from, never a branch: the full job
   # runs it with your model keys. Move it on purpose, after reading what changed.
-  SAX_REF: 68e7db18b3c6a5f30c500da851250357854310dd
+  SAX_REF: a1b9f32c993b3c2d1d25e6e80be8d376ebcf5177
   # Which failing hard blockers fail the static job: blank for every one, or a space-separated
   # list of check IDs. The hard blockers (docs/check/checks.md, the Hard column): tls
   # robots_purpose blocking_layer docs-sign-in docs-redirects no_js_text default-client-ua error_format
