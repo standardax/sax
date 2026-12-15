@@ -2,7 +2,6 @@ package proxy
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"io"
 	"maps"
@@ -14,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+
+	"github.com/standardax/sax/internal/rec"
 )
 
 // SwapTransport is the credential swap outside the proxy, for code on the host (Reset, Grade and
@@ -179,7 +180,7 @@ func (t *SwapTransport) meter(req *http.Request, scheme, host, path string) (set
 	if ok {
 		return settle, rest != nil, nil, nil
 	}
-	b, _ := json.Marshal(map[string]any{"error": map[string]string{"code": "spending_limit_reached", "message": spendMessage}})
+	b := []byte(rec.SpendCapBody)
 	return nil, false, &http.Response{StatusCode: http.StatusPaymentRequired, Status: "402 Payment Required", Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1,
 		Header:        http.Header{"Content-Type": {"application/json"}, "Content-Length": {strconv.Itoa(len(b))}},
 		Body:          io.NopCloser(bytes.NewReader(b)),

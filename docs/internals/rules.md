@@ -53,7 +53,9 @@ Each rule says what holds today and where it doesn't yet. The gaps are listed so
   they're in a test. A refusal's 403, and a refused tool call's error, say in fixed words only that policy blocked
   it and that it isn't the API's (or the server's) answer, the 403 also that it isn't a network failure, so an agent
   doesn't read it as a sandbox with no network; they name no guard, refusal kind, host, path or budget, and nothing
-  that says it's a test (`rec.ForbiddenMessage`, `mcp.BlockedMessage`).
+  that says it's a test (`rec.ForbiddenMessage`, `mcp.BlockedMessage`). The spend cap's 402 says the same of a
+  spending limit, and that it isn't the account's own limit, so an agent doesn't report the vendor's account as out of
+  credit (`rec.SpendCapMessage`).
 - **The agent can't tell what's measured.** Nothing it can read in its container names sax, standardax, the suite,
   the case, the run folder or the host user, on every run: no bind mounts (a host path shows in
   `/proc/self/mountinfo`; `internal/sandbox/copy.go` copies in and out instead, and `Driver`'s and `Grader`'s record

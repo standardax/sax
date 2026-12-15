@@ -196,7 +196,7 @@ func proxysOwnAnswer(method string, status int, contentType string, body []byte,
 	case status == http.StatusForbidden && code == "forbidden" && (msg == rec.ForbiddenMessage || msg == rec.ForbiddenMessageBefore):
 	case status == http.StatusServiceUnavailable && (code == "service_unavailable" && msg == "the service is busy: try again shortly" ||
 		code == "canceled" && msg == "the request was canceled"):
-	case status == http.StatusPaymentRequired && code == "spending_limit_reached":
+	case status == http.StatusPaymentRequired && (code == rec.SpendCapCode && msg == rec.SpendCapMessage || code == rec.SpendCapCodeBefore):
 	default:
 		return "", false
 	}

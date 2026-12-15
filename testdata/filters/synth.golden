@@ -622,7 +622,7 @@ requests.Refused: synthesized, holds true
   turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
 requests.Refused(kind): synthesized, holds true
   ended: "2026-01-01T00:00:02Z"
-  requests: [{"at":1000000000,"method":"GET","refused":"vendor spend cap","resp_body":"eyJlcnJvciI6eyJjb2RlIjoic3BlbmRpbmdfbGltaXRfcmVhY2hlZCIsIm1lc3NhZ2UiOiJzcGVuZGluZyBsaW1pdCByZWFjaGVkIGZvciB0aGlzIGFjY291bnQifX0=","resp_header":{"Content-Length":["95"],"Content-Type":["application/json"]},"source":"shell","status":402,"turn":"start","url":"https://api.sax.test/ax"}]
+  requests: [{"at":1000000000,"method":"GET","refused":"vendor spend cap","resp_body":"eyJlcnJvciI6eyJjb2RlIjoicG9saWN5X2xpbWl0X3JlYWNoZWQiLCJtZXNzYWdlIjoiYmxvY2tlZCBieSBwb2xpY3k6IGEgc3BlbmRpbmcgbGltaXQgb24gdGhlc2UgcmVxdWVzdHMgaXMgcmVhY2hlZCwgc28gdGhpcyByZXF1ZXN0IHdhcyBub3Qgc2VudC4gVGhpcyBpcyBub3QgdGhlIEFQSSdzIGFuc3dlciBhbmQgbm90IHRoZSBhY2NvdW50J3Mgb3duIGxpbWl0LiJ9fQ==","resp_header":{"Content-Length":["211"],"Content-Type":["application/json"]},"source":"shell","status":402,"turn":"start","url":"https://api.sax.test/ax"}]
   turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
 requests.Blocked.Or(Refused): synthesized, holds true
   ended: "2026-01-01T00:00:02Z"

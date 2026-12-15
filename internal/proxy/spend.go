@@ -692,9 +692,6 @@ func paid(resp *http.Response, sent bool) bool {
 	return resp.StatusCode >= 200 && resp.StatusCode < 300
 }
 
-// spendMessage is the cap's refusal, in a vendor's words: nothing names sax or the proxy.
-const spendMessage = "spending limit reached for this account"
-
 // charge counts r against the declared charges. It returns how to settle the charge once the
 // response is known (nil when none came; nil settle when r costs nothing), or ok false when r
 // must be refused at the cap: it would pass it, the cap is reached (a charge priced from the

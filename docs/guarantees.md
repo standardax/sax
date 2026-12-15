@@ -1489,7 +1489,9 @@ trailing `&`) isn't read for GraphQL form fields (pinned by `TestGraphQLFormWith
   a guard or charge would have to read, the keyless cap, an unreadable grant and a body to an MCP server with tool
   guards the proxy can't read for its calls each get the same 403, status line, headers and body; every response the
   proxy refuses (and every request once the record has lost a line) the same 502; every guarded tool call, from the
-  proxy or a local server's `mcp-host`, the same JSON-RPC error; the spend cap's 402 names no kind either. An address the
+  proxy or a local server's `mcp-host`, the same JSON-RPC error; the spend cap's 402 is one fixed body
+  that says policy blocked the request, that it wasn't sent, and that it is neither the API's answer nor the account's
+  own limit, naming no kind, cap or amount (`TestSpendCapTextNamesNothing`). An address the
   egress filter refuses is answered as a name that doesn't resolve is (a 502 "could not connect to …" at the dial,
   a bare `502 Bad Gateway` at the CONNECT), on purpose: the agent can't tell which names resolve to an address it
   may not reach, so a name resolving only to private addresses and one that doesn't exist get the same answer (`TestUpstreamMessage`, `TestUnresolvableHostFailsAtConnect`, `TestPrivateNameAnswersAsMissing`). The record keeps which (`blocked`, `refused`, a tool call's
