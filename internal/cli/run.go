@@ -50,6 +50,11 @@ type RunOptions struct {
 	// Reference plays each turn with the case's Reference scripts instead of an agent, for
 	// validate -live: no harness and no model spend, the same world and checks.
 	Reference bool
+	// Noop, with Reference, runs the no-op agent in place of the case's scripts (calibration).
+	Noop bool
+	// Calibrate, with validate -live, also runs the no-op agent on each case and writes
+	// calibration.json (ValidateLiveV).
+	Calibrate bool
 
 	// PricesFile is a JSON price table laid over the built-in one, for harnesses that report
 	// tokens, not dollars (Codex, agy, OpenCode, Pi, Cursor, chat), and the judge: model -> {"input", "cached_input",
@@ -224,7 +229,7 @@ func runCase(ctx context.Context, s *suite.Suite, ref suite.CaseRef, o RunOption
 		Harness: o.Harness, Model: o.Model, Image: o.Image, KeyEnv: o.HarnessKeyEnv, NoWebSearch: o.NoWebSearch, ProviderURL: o.ProviderURL,
 		Formats: s.Formats, VendorLeft: o.VendorLeft, VendorLeftSet: o.VendorSet,
 		Budget: s.Budget, BudgetLeft: o.BudgetLeft, BudgetSet: o.BudgetSet,
-		InboxProvider: inboxSpec, Reference: o.Reference, PricesFile: o.PricesFile, Prices: o.Prices, Sandbox: backendName, Resources: o.Resources, Locks: locker,
+		InboxProvider: inboxSpec, Reference: o.Reference, Noop: o.Noop, PricesFile: o.PricesFile, Prices: o.Prices, Sandbox: backendName, Resources: o.Resources, Locks: locker,
 		PostSessionNotes: func(r *rec.Record) []string {
 			notes := LockNotes(lock, r, jm, o.Reference)
 			if n := o.Revs.Note(id); n != "" {

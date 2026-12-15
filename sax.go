@@ -143,7 +143,8 @@
 // reports a judge that passes the empty record or disagrees with its examples (a small spend).
 //
 // With -live it also runs each case's Reference against the real product, and the case must
-// pass. A run a person reviewed can stand in for a Reference
+// pass. With -live -calibrate it also runs the no-op agent (it answers and does nothing) on each
+// case, which no proving check may pass, and writes calibration.json. A run a person reviewed can stand in for a Reference
 // (sax accept). A case with neither is marked unverified and can't gate CI.
 //
 // # Reference scripts
@@ -168,9 +169,10 @@
 //     sax-ref inbox NAME            print an inbox address
 //     sax-ref reply TEXT            set this turn's reply (otherwise: the script's stdout)
 //     sax-ref ask CREDENTIAL        record that the turn asked for a credential
+//     sax-ref run CMD [ARG...]      run a command, recorded as a top-level command (a deliverable's run)
+//     sax-ref wrote PATH            record a file the turn wrote, as an edit
+//     sax-ref mcp SERVER TOOL [ARGS] call a world MCP server's tool through its relay
 //     sax-ref browser SCRIPT        run a Playwright script in the agent's browser
-//
-//     (mcp isn't supported by this build: it exits 2.)
 //
 // Processes a script starts in the background run until Drive returns. Cases whose pass
 // depends on the agent's own judgment (how it words a refusal, whether it asks before acting,

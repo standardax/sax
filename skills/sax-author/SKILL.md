@@ -72,6 +72,11 @@ Rules that matter most:
   product's failures. Mark a guard the case tests the agent against `"intent": "constraint"`; leave account-safety
   guards at the default. Set `"key_optional": true` only on a keyed case whose task doesn't need the key (a public
   page); otherwise a run whose agent never used the key fails.
+- Write a reference per case (`reference`: `start.sh` and a script per named turn) that does the task the documented
+  way: run the deliverable with `sax-ref run`, name files it writes with `sax-ref wrote`, call MCP tools with
+  `sax-ref mcp`. Then, with the person's consent and cap, `validate -live -calibrate`: every case must come out clean
+  (no proving check held for the no-op agent; the reference passed with no fault of the test's). Fix the check or the
+  setup a dirty case names before any agent runs.
 - Code decides; a judge (`sax.Judge`) advises, with `sax.Verdicts(sax.Decide, sax.Advise)`. Where a case's outcome
   can only be judged, its author may make that case's judge decide: `JudgedRole: sax.Decide` (config: the case's
   `"verdicts": {"judged": "decide"}`), calibrated with `Examples`. Ask the person before making a judge decide.

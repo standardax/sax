@@ -126,6 +126,9 @@ type Spec struct {
 	// of an agent: no harness and no model spend, the same world and checks.
 	Reference    bool
 	ReferenceDir string
+	// Noop, with Reference, plays every turn as the no-op agent: it answers NoopReply and does
+	// nothing, for calibration (no proving check may hold for it). No scripts, no harness.
+	Noop bool
 	// PricesFile is a JSON price table laid over the built-in one (price.Table), for harnesses
 	// that report tokens, not dollars (Codex, agy, OpenCode, Pi, Cursor, chat). Prices, when set,
 	// is that table already read (and confirmed: the CLI's -confirm-prices), used in its place.
@@ -491,12 +494,18 @@ func newRun(ctx context.Context, spec Spec, hooks Hooks, h *harness) (*run, erro
 		// Scripts play the turns: no agent, no model. The record says so, never the harness whose
 		// image the scripts ran in.
 		r.rec.Harness = rec.Harness{Name: harnessapi.Reference}
+		if spec.Noop {
+			r.rec.Harness.Name = NoopHarness
+		}
 	}
 	if err := r.refuseUnpriced(); err != nil {
 		return nil, err
 	}
 	return r, nil
 }
+
+// NoopHarness is the record's harness for a no-op agent's run (Spec.Noop).
+const NoopHarness = "no-op"
 
 // ErrLostLock is the cause of a run stopped because it lost an Exclusive lock while holding it:
 // another run may have used the shared resource at the same time, so the run isn't judged.
@@ -927,7 +936,8 @@ func (r *run) stop() {
 		// The MCP servers' configuration (placeholders) and the taps' records, now in the record;
 		// the person's working folder and the reference scripts' last reply, asks and context (the
 		// template's vars, Reset's State: the record keeps them redacted), never redacted.
-		for _, d := range []string{"mcp", "person", filepath.Join("sax-ref", "reply"), filepath.Join("sax-ref", "asked"), filepath.Join("sax-ref", "context.json")} {
+		for _, d := range []string{"mcp", "person", filepath.Join("sax-ref", "reply"), filepath.Join("sax-ref", "asked"), filepath.Join("sax-ref", "context.json"),
+			filepath.Join("sax-ref", "runs.jsonl"), filepath.Join("sax-ref", "wrote")} {
 			_ = os.RemoveAll(filepath.Join(r.runDir, d))
 		}
 		// A copy syncLive was making when the run ended.

@@ -102,5 +102,14 @@ func ValidateLiveV(ctx context.Context, w io.Writer, s *suite.Suite, o RunOption
 		rep.Cases = append(rep.Cases, lc)
 	}
 	PrintLive(w, rep, textfmt.For(textfmt.Plain()), verbose)
-	return rep.Failed()
+	if !o.Calibrate {
+		return rep.Failed()
+	}
+	cal := calibrate(ctx, s, o, rep)
+	printCalibration(w, cal)
+	if err := writeCalibration(cal, o.RunDir, o.SuiteDir); err != nil {
+		fmt.Fprintf(w, "validate -live -calibrate: %v\n", err)
+		return true
+	}
+	return rep.Failed() || !cal.Calibrated
 }

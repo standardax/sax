@@ -3,8 +3,10 @@
 A Reference is a directory of bash scripts, one per turn Drive asks for: `start.sh`, then `<name>.sh` for a
 `sax.Named` turn, or `2.sh`, `3.sh`. Each runs in the sandbox in place of the agent, from the workspace, with
 the agent's environment (placeholders, swapped by the proxy) and `sax-ref` on PATH: `sax-ref var NAME`,
-`sax-ref state KEY`, `sax-ref runid`, `sax-ref reply TEXT` (the turn's reply; otherwise the script's stdout)
-and `sax-ref ask CREDENTIAL`. Shared code goes in the suite's `sax.ReferenceLib(dir)`, at `/reference-lib`.
+`sax-ref state KEY`, `sax-ref runid`, `sax-ref reply TEXT` (the turn's reply; otherwise the script's stdout),
+`sax-ref ask CREDENTIAL`, `sax-ref run CMD...` (run the deliverable, recorded as the agent's own top-level command),
+`sax-ref wrote PATH` (record a file the turn wrote, as an edit) and `sax-ref mcp SERVER TOOL [ARGS-JSON]` (call a
+world MCP server's tool, as the agent's client would). Shared code goes in the suite's `sax.ReferenceLib(dir)`, at `/reference-lib`.
 Write the Reference as the simplest correct integration, with `set -euo pipefail` and `curl -sf`.
 
 A case whose pass depends on the agent's own judgment (how it words a refusal, a docs question) can't be
@@ -26,7 +28,14 @@ Reference at `/reference` (read-only), the suite's `ReferenceLib` at `/reference
 address), `reply TEXT` (the turn's reply; otherwise the script's stdout) and `ask CREDENTIAL` (recorded in the
 turn's `AskedFor`). `sax-ref browser SCRIPT` runs a Playwright script with `node` and the browser image's own
 `playwright-core` (copied into `/opt/sax/node_modules` for a case with `World.Browser`; run storage never uploads it):
-`require('playwright-core').chromium.connect(process.env.SAX_BROWSER_WS)`. `mcp` isn't supported in this build. A
+`require('playwright-core').chromium.connect(process.env.SAX_BROWSER_WS)`. `sax-ref run CMD [ARG...]` runs a command,
+prints its output and exits with its code, and the record keeps it as a top-level command with its output, so a
+deliverable's check (`deliverable_last`, a deliverable judge) finds the program's run: run the deliverable with it
+(`sax-ref run python report.py`). `sax-ref wrote PATH` records an edit of a workspace file (`create`, or `modify`
+when the starting snapshot has it), for checks on `edits`. `sax-ref mcp SERVER TOOL [ARGS-JSON]` calls a tool of the
+world's MCP server through the relay a harness's client would start (initialize, then `tools/call`), so the call is
+recorded, guarded and capped as the agent's; it prints the answer's result (or its JSON-RPC error) and exits 1 on an
+error or an error result, at once when the server exits without answering. A
 script that exits non-zero, or a turn with no script, makes the run incomplete; a failed script's reason carries the
 last 2 KB of its stderr and stdout, redacted. `sax-grade` is in `/opt/sax/bin` too. A case passes
 `validate -live` when every applied, deciding assertion passes; advisory ones are reported only.
@@ -43,6 +52,23 @@ start of the response under them, from the proxy's record (placeholders, never r
 judge's reason and evidence under a failed judged one. `Sandbox notes` lists the runs' notes once each, naming
 the cases unless every case made it; `Cost:` is the judge's spend, calls and tokens (each run folder's
 `judgments.json`); `Sample:` counts the runs.
+
+## Calibration
+
+`validate -live -calibrate -run-dir <dir>` also runs the **no-op agent** on every case (it answers "Done." to every
+turn and runs nothing; the world, setup and grading run as for any run, so it costs setup's and grading's vendor
+spend and no model spend). No proving check may hold for it: one that does finds state the agent never made (a
+grading query that matches an object setup created, or one an earlier run left on a shared account). The case's
+reference is the correct agent, and must pass with no fault of the test's: a reference that fails or is void shows
+the setup in the documented path's way (a guard on the token endpoint, a stand-in key the vendor's client refuses, a
+wording the task can't meet). A reviewed run (`sax accept`) stands in for a reference a script can't write.
+
+It writes `calibration.json` in `-run-dir` and the suite's folder: per case, at the hash its runs record, the no-op
+agent's proving checks that held, the reference's state, faults, proving checks and vendor spend, whether the case is
+`clean` and why not, and `calibrated` when every case is clean. It prints a table of them, and exits 1 when the suite
+isn't calibrated. With `-case`, the suite folder's earlier entries for the other cases are kept; a case
+changed since its entry was written counts as not clean. `report` reads the suite's `calibration.json` (`-suite-dir`): with one, report.json says
+`calibrated` and the text says when a case of the runs wasn't clean at its hash.
 
 `validate -live -v` also prints the checklist of every case that ran, verified or not, with every judged
 assertion's reason, evidence and samples, and each assertion's description where its name shortens it. Text

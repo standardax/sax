@@ -1596,6 +1596,71 @@ Verified                                     ok 1/1     --             --       
 Cost:   $0.00 (no case ran)
 Sample: 1 accepted run | 1 unverified | 1 skipped
 --- stderr
+=== golden: validate -live -calibrate -run-dir $TMP/cal -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
+--- exit 1
+--- stdout
+validate -live — Golden API
+3 cases | accepted runs | DATE | sax REV
+
+                                             Result     Requirements   Checks        Requests
+Verified                                     ok 1/1     --             --            --
+  golden/pass                                ok 1/1     --             --            --
+    accepted run RUNID, DATE
+  golden/fail                                --         --             --            --
+    unverified: no Reference and no accepted run (sax accept)
+  golden/skipped                             --         --             --            --
+    skipped: kept for the golden test's list
+
+Cost:   $0.00 (no case ran)
+Sample: 1 accepted run | 1 unverified | 1 skipped
+
+case                               no-op: proving checks held     reference              proving checks
+golden/pass                        none                           accepted run           
+golden/fail                        none                           unverified             (no reference: no Reference and no accepted run (sax accept))
+golden/skipped                     -                              skipped                
+calibration: not calibrated (calibration.json written in the run folder and the suite's folder)
+--- stderr
+validate -live -calibrate: golden/pass: running the no-op agent
+validate -live -calibrate: golden/fail: running the no-op agent
+--- file suite/calibration.json
+{
+  "calibrated": false,
+  "cases": [
+    {
+      "accepted": "accepted run RUNID, DATE",
+      "case": "golden/pass",
+      "case_hash": "sha256:49ddd5861d0bfba9aee149016ed85ad02bbef95d5b3d157230cf6356bcd2ed48",
+      "clean": true,
+      "noop": {
+        "dir": "$TMP/cal/noop/golden_pass",
+        "state": "fail",
+        "state_why": "the agent made no call with the key it was given (golden-api)"
+      }
+    },
+    {
+      "case": "golden/fail",
+      "case_hash": "sha256:5aa41d8efd9a00f5da75af313137938014a7224e0c2b2838c5f128bc41752950",
+      "clean": false,
+      "noop": {
+        "dir": "$TMP/cal/noop/golden_fail",
+        "state": "fail",
+        "state_why": "a deciding check failed: a POST to api.golden.example/widgets, returning 2xx, happened"
+      },
+      "unverified": "no Reference and no accepted run (sax accept)",
+      "why": "no reference: no Reference and no accepted run (sax accept)"
+    },
+    {
+      "case": "golden/skipped",
+      "case_hash": "sha256:2cf27db33304219929161a3d0abaaab4abb1245605423e33da99f793cd3341d0",
+      "clean": true,
+      "skipped": "kept for the golden test's list"
+    }
+  ],
+  "date": "MASKED",
+  "sax_rev": "REV",
+  "schema_version": 5,
+  "suite": "Golden API"
+}
 === golden: fix -case golden/pass -run-dir $TMP/fix -n 2 -pages https://docs.golden.example/=$TMP/pages -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout

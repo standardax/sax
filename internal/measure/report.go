@@ -30,6 +30,9 @@ type report struct {
 	// Selections are the run folders' selection.json: what was selected, skipped, errored or
 	// stopped.
 	Selections []selectionReport `json:"selections,omitempty"`
+	// Calibrated says whether every run's case was clean in the suite's calibration.json at its
+	// hash (sax validate -live -calibrate); left out when the report read no calibration.json.
+	Calibrated *bool `json:"calibrated,omitempty"`
 }
 
 // groupReport aggregates the runs of one group (a case, or a label's value) and one harness.
