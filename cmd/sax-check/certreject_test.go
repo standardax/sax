@@ -133,6 +133,9 @@ func TestCertRejectedFromOutput(t *testing.T) {
 		"reached by wss": func(r *rec.Record) {
 			r.Requests = append(r.Requests, rec.Request{Event: rec.Event{Source: "shell", Turn: "start"}, Method: "GET", URL: "wss://api.crawlkit.example/v1/stream", Status: 101})
 		},
+		"reached, scheme in capitals": func(r *rec.Record) {
+			r.Requests = append(r.Requests, rec.Request{Event: rec.Event{Source: "shell", Turn: "start"}, Method: "GET", URL: "HTTPS://api.crawlkit.example/v1", Status: 200})
+		},
 		"command succeeded": func(r *rec.Record) { r.Commands[0].ExitCode = 0 },
 		"off scope":         func(r *rec.Record) { r.Requests = []rec.Request{connect("api.other.example", "shell")} },
 		"prepare's":         func(r *rec.Record) { r.Commands[0].Source = "prepare" },

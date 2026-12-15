@@ -113,6 +113,12 @@ func scopedHost(raw string, scopes []string) string {
 	return h
 }
 
+// tlsScheme reports whether raw's scheme is https or wss, in any case.
+func tlsScheme(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (strings.EqualFold(u.Scheme, "https") || strings.EqualFold(u.Scheme, "wss"))
+}
+
 // certErrorMarker is a client's words for rejecting a server's certificate as signed by a CA it
 // doesn't trust (Match, as written) and the name a row shows for it (Name): synonyms share one
 // name, so Python's code and OpenSSL's words, or Node's code and its message, count once.
@@ -173,7 +179,7 @@ func certFromOutput(r *rec.Record, scopes []string, found []CertRejection, ask m
 				}
 				opened[h]++
 			}
-		case strings.HasPrefix(q.URL, "https:") || strings.HasPrefix(q.URL, "wss:"):
+		case tlsScheme(q.URL):
 			reached[h] = true
 		}
 	}
