@@ -23,7 +23,7 @@ func (r *run) acquireLocks(ctx context.Context, cancelRun context.CancelCauseFun
 	if lo, ok := locks.(lock.Losable); ok {
 		unlock, err = lo.AcquireLosable(ctx, names, func(name string) {
 			r.lockLost.Store(true)
-			cancelRun(fmt.Errorf("%w: Exclusive %q was taken over by another host (this one stalled past its lease)", ErrLostLock, name))
+			cancelRun(fmt.Errorf("%w: Exclusive %q was lost while the run held it (another host took the lease over after this one stalled, or the lock hook said so)", ErrLostLock, name))
 		})
 	} else {
 		unlock, err = locks.Acquire(ctx, names)

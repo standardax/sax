@@ -10,12 +10,15 @@ import (
 	"github.com/standardax/sax/internal/optin"
 )
 
-// Open opens a locker: "" or "local" for this machine's file locks, or a registered scheme's
-// (gs://bucket/prefix for leases in Cloud Storage, with the gcp integration). A scheme an
-// unlinked integration provides is an *optin.Error naming its import.
+// Open opens a locker: "" or "local" for this machine's file locks, exec:///path for a lock hook
+// (Exec), or a registered scheme's (gs://bucket/prefix for leases in Cloud Storage, with the gcp
+// integration). A scheme an unlinked integration provides is an *optin.Error naming its import.
 func Open(spec string) (Locker, error) {
 	if spec == "" || spec == "local" {
 		return Local{}, nil
+	}
+	if strings.HasPrefix(spec, "exec:") {
+		return openExec(spec)
 	}
 	scheme := "?"
 	if i := strings.Index(spec, "://"); i > 0 {
@@ -86,7 +89,7 @@ func Registered(scheme string) bool {
 func Usage() string {
 	mu.RLock()
 	defer mu.RUnlock()
-	linked := []string{"local (this machine's file locks, the default)"}
+	linked := []string{"local (this machine's file locks, the default)", "exec:///path/to/hook (a command that holds the locks: docs/extend/storage.md)"}
 	for _, sc := range slices.Sorted(maps.Keys(defs)) {
 		linked = append(linked, defs[sc].Usage)
 	}

@@ -2011,6 +2011,22 @@ Before any keyed attempt, `sax-check -keyed` checks the test account (`internal/
   report says why and the run exits 1 (`TestSetupFailureStartsNoStep`, `TestRunPreflightBlocksOnSetupFailure`).
   Without a check that can tell, the key isn't read and the runs go ahead (`TestPreflightSkippedReadsNoKey`).
 
+## Exclusive's locks
+
+- A lock hook (`-locks exec:///path/to/hook`) fails closed: a run goes ahead only once the hook has printed `held`
+  for every name; an answer other than `held`, a hook that exits first, or a wait that outlasts the run's context
+  holds nothing, and the waiting hook is killed (`TestExecHookFailsClosed`). The hook gets no variable of sax's
+  environment but `PATH`, `HOME`, `TMPDIR` and its own `SAX_LOCK_*` settings, and only the names as arguments, never
+  a key (`TestExecHookHoldsAndReleases`). A hook another user may write (or whose folder they may write), or that isn't an absolute, clean path to an
+  executable file, is refused, and so is a name it could read as an option (`TestExecHookSpec`).
+- A lock the hook reports lost, a line the protocol doesn't have, output too long to read, or a hook that ends while
+  holding (even with something it started keeping its output open) stops the run holding it, once, never after
+  release (`TestExecHookLoses`, `TestExecHookUnexpectedOutputIsALoss`, `TestExecHookChildKeepsStdout`,
+  `TestLostLockStopsTheRun`); release, or a canceled wait, closes the hook's input and ends its whole process group
+  (`TestExecHookKilledAfterReleaseWait`, `TestExecHookChildKeepsStdout`). A run with no names starts no hook, and a
+  name with spaces reaches it as one argument (`TestExecHookNoNames`, `TestExecHookNameWithSpaces`).
+- `sax-check -locks` reaches every run step (`TestLocksReachRunSteps`).
+
 ## The crawl
 
 `sax-check crawl` ([the site crawl](check/crawl.md)) asks a crawler for the vendor's public pages and keeps only some

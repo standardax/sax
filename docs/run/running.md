@@ -170,7 +170,8 @@ sax process (pid N)`; the holder writes its process ID in the lock file). A wait
 Two invocations sharing a `-run-dir` don't wait for each other: each run takes its own folder's lock, refused at once
 if another holds it, and the folder's vendor ledger counts both. With `-locks gs://bucket/prefix` (the suite
 linking `integrations/gcp`) the names
-are leases in the bucket instead, respected by every host that shares it ([storage](../extend/storage.md)). A run
+are leases in the bucket instead, respected by every host that shares it ([storage](../extend/storage.md)). With `-locks exec:///path/to/hook`, a command of yours holds them
+([a lock hook](../extend/storage.md#a-lock-hook)). A run
 whose lease another host takes over (this one stalled past the lease's minute) is stopped at once: it isn't judged,
 Cleanup still runs, and its record's `incomplete` and the error say it "lost its lock".
 
