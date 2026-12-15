@@ -17,8 +17,10 @@ import (
 
 // Outcome results and what decided a run (RunOutcome).
 const (
-	outcomePassed        = "passed"
-	outcomeFailed        = "failed"
+	outcomePassed = "passed"
+	outcomeFailed = "failed"
+	// classInfrastructure is RunOutcome.Class for a failure of the test's infrastructure.
+	classInfrastructure  = "infrastructure"
 	outcomeNotTested     = "not_tested"
 	outcomeNotConfigured = "not_configured"
 	decidedByStatus      = "status"
@@ -190,28 +192,43 @@ func readsText(class string) string {
 // addTaskOutcomes adds task-outcome's rows (each failing check per task, runs it wasn't tested
 // in) and fills report.json's outcomes for the keyed and accountless runs.
 func (b *builder) addTaskOutcomes() {
-	var failed, untested tally
+	var failed, untested, blocked, tunneled tally
 	var checked tally
 	for _, r := range b.runs {
-		if r.outcome.Verdict != "" && r.pack.Mode != modeKeyless {
-			b.rep.Outcomes = append(b.rep.Outcomes, r.outcome)
+		o := r.outcome
+		// A failed run that never reached the API because its connections carried nothing failed
+		// for the test's infrastructure (docs/run/failures.md), never the agents': its client
+		// rejected sax's certificate (cert-rejected), or most often did.
+		cert, tunnel := certBlocked(r), !certBlocked(r) && tunnelOnly(r)
+		if o.Verdict == outcomeFailed && (cert || tunnel) {
+			o.Class = classInfrastructure
 		}
-		if !r.pack.OutcomeDecides || r.outcome.Verdict == "" {
+		if o.Verdict != "" && r.pack.Mode != modeKeyless {
+			b.rep.Outcomes = append(b.rep.Outcomes, o)
+		}
+		if !r.pack.OutcomeDecides || o.Verdict == "" {
 			continue
 		}
-		o := r.outcome
-		switch o.Outcome {
-		case outcomeFailed:
+		switch {
+		case o.Outcome == outcomeFailed && cert:
+			blocked.see(o.Task, "Run", checkcatalog.TaskOutcome, "use/"+o.Task+": "+certWhose+": a client rejected sax's proxy certificate on "+capHosts(apiCertHosts(r))+
+				" and the run never reached the API (cert-rejected), so its outcome says nothing of the product", r)
+		case o.Outcome == outcomeFailed && tunnel:
+			tunneled.see(o.Task, "Run", checkcatalog.TaskOutcome, "use/"+o.Task+": "+tunnelWhose+": agents' clients opened a connection to "+capHosts(r.pack.TunnelOnly)+
+				" and sent no request through it, so the run never reached the API", r)
+		case o.Outcome == outcomeFailed:
 			failed.see(o.Task+"|"+o.Reason, "Run", checkcatalog.TaskOutcome, "use/"+o.Task+": "+o.Reason+" (decided on "+readsText(o.DecidedBy)+")", r)
-		case outcomeNotTested:
+		case o.Outcome == outcomeNotTested:
 			untested.see(o.Task+"|"+o.Reason, "Run", checkcatalog.TaskOutcome, "use/"+o.Task+": "+o.Reason, r)
-		case outcomePassed:
+		case o.Outcome == outcomePassed:
 			checked.see(o.Task+"|"+o.DecidedBy, "Run", checkcatalog.TaskOutcome, "use/"+o.Task+": decided on "+readsText(o.DecidedBy), r)
 		}
 	}
 	b.calibrate()
 	b.promote(&failed, false, "")
 	b.promote(&untested, true, "the outcome wasn't tested")
+	b.promote(&blocked, true, "")
+	b.promote(&tunneled, true, tunnelWhy)
 	for _, c := range b.rep.Calibration {
 		how := "uncalibrated"
 		if c.Calibrated {

@@ -414,7 +414,7 @@ func countCell(result string, k PassCount, g textfmt.Glyphs) string {
 		return g.None
 	case *k.Passed == k.Of:
 		return fmt.Sprintf("%s %d/%d", textfmt.Mark(g.Pass), *k.Passed, k.Of)
-	case result == resInconclusive:
+	case result == resInconclusive || k.Unsure:
 		return fmt.Sprintf("%s %d/%d", textfmt.Mark(g.Unsure), *k.Passed, k.Of)
 	}
 	return fmt.Sprintf("%s %d/%d", textfmt.Mark(g.Fail), *k.Passed, k.Of)

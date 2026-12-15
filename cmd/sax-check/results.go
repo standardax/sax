@@ -429,6 +429,14 @@ func (b *builder) unreachedWhy(id string) string {
 		}
 	}
 	if !sent && len(hs) > 0 {
+		var certHs []string
+		for _, r := range b.runs {
+			certHs = append(certHs, apiCertHosts(r)...)
+		}
+		if !slices.ContainsFunc(hs, func(h string) bool { return !slices.Contains(certHs, h) }) {
+			return "no run reached the API: agents' clients rejected sax's proxy certificate on " + capHosts(hs) +
+				" and sent no request (cert-rejected: " + certWhose + ")"
+		}
 		return "no run reached the API: agents' clients opened a connection to " + capHosts(hs) +
 			" and sent no request through it (" + tunnelWhy + ")"
 	}
@@ -777,9 +785,15 @@ func (b *builder) agentCounts(id, result string) []PassCount {
 		}
 		if isSeen {
 			out = append(out, seenCount(h.Harness, b.modeOf(h), k, n))
-		} else {
-			out = append(out, passed(h.Harness, b.modeOf(h), k, n))
+			continue
 		}
+		pc := passed(h.Harness, b.modeOf(h), k, n)
+		// A failing check's column none of whose runs an "Agents hit this" row holds (each one
+		// unsettled: the test's infrastructure, seen once) is unsure, never failed.
+		pc.Unsure = result == resFail && k < n && !slices.ContainsFunc(b.runs, func(r taskRun) bool {
+			return r.key() == harnessKey(h, b.byMode()) && b.agentHits[id][r.dir]
+		})
+		out = append(out, pc)
 	}
 	return out
 }

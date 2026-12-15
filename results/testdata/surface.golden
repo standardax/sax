@@ -482,6 +482,7 @@ type PassCount (comparable) struct
 	Passed *int `json:"passed,omitempty"`
 	Seen *int `json:"seen,omitempty"`
 	Of int `json:"of"`
+	Unsure bool `json:"unsure,omitempty"`
 type PeerFact (comparable) struct
 	Check string `json:"check"`
 	Status string `json:"status"`
@@ -817,6 +818,7 @@ type RunOutcome (comparable) struct
 	Judge *OutcomeJudge `json:"judge,omitempty"`
 	Label string `json:"label,omitempty"`
 	Calibrated bool `json:"calibrated,omitempty"`
+	Class string `json:"class,omitempty"`
 type RunSpend (comparable) struct
 	Dir string
 	Harness string
