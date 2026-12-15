@@ -109,6 +109,7 @@ type Spec struct {
 
 // attempt is one request a check sent, and what came back to the client.
 type attempt struct {
+	start  time.Time // when it was sent: the proxy's line for it arrived after, and before the next attempt
 	status int
 	header http.Header
 	body   []byte
@@ -166,13 +167,23 @@ func Run(ctx context.Context, s Spec) runfiles.Preflight {
 	if lost {
 		return fail("the preflight's record lost lines, so its answers can't be trusted")
 	}
-	used := 0
+	var all []attempt
+	for _, as := range attempts {
+		all = append(all, as...)
+	}
+	k := 0
 	for i, c := range s.Checks {
-		var ls []proxy.Line
-		ls, used = linesFor(lines, used, c, len(attempts[i]))
+		var ls []*proxy.Line
+		for range attempts[i] {
+			ls = append(ls, lineFor(lines, all, k))
+			k++
+		}
 		res, reason, status := judge(s, c, attempts[i], ls)
 		out.Checks = append(out.Checks, row(s, c, status, res, reason))
 		for _, l := range ls {
+			if l == nil {
+				continue
+			}
 			for _, u := range l.Unrecognized {
 				out.Warnings = append(out.Warnings, "preflight "+c.Name+": "+u.Warning())
 			}
@@ -272,17 +283,18 @@ func (s Spec) once(ctx context.Context, client *http.Client, c Check) attempt {
 	}
 	rctx, cancel := context.WithTimeout(ctx, rt)
 	defer cancel()
+	start := time.Now()
 	req, err := s.request(rctx, c)
 	if err != nil {
-		return attempt{err: err}
+		return attempt{start: start, err: err}
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return attempt{err: err}
+		return attempt{start: start, err: err}
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, maxRespBody))
-	return attempt{status: resp.StatusCode, header: resp.Header, body: b}
+	return attempt{start: start, status: resp.StatusCode, header: resp.Header, body: b}
 }
 
 // request builds c's request with the key's placeholder where Key says.
@@ -352,36 +364,27 @@ func readRecord(dir string) ([]proxy.Line, bool) {
 	return out, sc.Err() != nil
 }
 
-// linesFor takes, from lines[from:], the lines of c's n attempts: each the next line with c's
-// method, host and path (a CONNECT the proxy refused is recorded under its host with method
-// CONNECT, and stands for that attempt too).
-func linesFor(lines []proxy.Line, from int, c Check, n int) ([]proxy.Line, int) {
-	cu, err := url.Parse(c.URL)
-	if err != nil {
-		return nil, from
-	}
-	var out []proxy.Line
-	for i := from; i < len(lines) && len(out) < n; i++ {
-		r := lines[i].Request
-		lu, err := url.Parse(r.URL)
-		if err != nil || !strings.EqualFold(lu.Hostname(), cu.Hostname()) {
+// lineFor is attempt k's line: the last line that arrived after it was sent and before the next
+// attempt was (attempts are sent one at a time, so each has at most one), or nil.
+func lineFor(lines []proxy.Line, all []attempt, k int) *proxy.Line {
+	var found *proxy.Line
+	for i := range lines {
+		t := lines[i].T
+		if t.Before(all[k].start) || k+1 < len(all) && !t.Before(all[k+1].start) {
 			continue
 		}
-		if r.Method == http.MethodConnect || r.Method == c.Method && lu.EscapedPath() == cu.EscapedPath() {
-			out = append(out, lines[i])
-			from = i + 1
-		}
+		found = &lines[i]
 	}
-	return out, from
+	return found
 }
 
 // judge decides one check from its last attempt and that attempt's line.
-func judge(s Spec, c Check, as []attempt, ls []proxy.Line) (result, reason string, status int) {
+func judge(s Spec, c Check, as []attempt, ls []*proxy.Line) (result, reason string, status int) {
 	host := hostOf(c.URL)
 	last := as[len(as)-1]
 	var line *rec.Request
-	if len(ls) == len(as) {
-		line = &ls[len(ls)-1].Request
+	if l := ls[len(ls)-1]; l != nil {
+		line = &l.Request
 	}
 	inc := func(why string) (string, string, int) { return runfiles.PreflightInconclusive, why, last.status }
 	switch {

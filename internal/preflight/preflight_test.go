@@ -235,3 +235,16 @@ func TestScrub(t *testing.T) {
 		t.Fatalf("scrub: %q", got)
 	}
 }
+
+// Each check is judged on its own request's line, also when checks share a host.
+func TestLinesFollowTheirChecks(t *testing.T) {
+	hook, _ := upstream(t, keyed(`{"credits": 5}`))
+	s := spec(t, hook,
+		Check{Name: "blocked", Method: "GET", URL: "https://" + apiHost + "/v1/account"},
+		Check{Name: "credits", Method: "GET", URL: "https://" + apiHost + "/v2/account", Require: []Cond{{Path: "credits", Op: "gte", Value: 1.0}}})
+	s.Guards = []proxy.Guard{{Name: "v1", Method: "*", To: []pattern.Spec{{Host: apiHost, Path: "/v1/*"}}}}
+	out := Run(context.Background(), s)
+	if len(out.Checks) != 2 || out.Checks[0].Result != runfiles.PreflightInconclusive || out.Checks[1].Result != runfiles.PreflightPass {
+		t.Fatalf("got %+v", out.Checks)
+	}
+}
