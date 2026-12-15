@@ -211,6 +211,10 @@ type Count (comparable) struct
 	Mode string `json:"mode,omitempty"`
 	K int `json:"k"`
 	N int `json:"n"`
+type CustomPrice (comparable) struct
+	Model string `json:"model"`
+	Price string `json:"price"`
+	Lower bool `json:"lower,omitempty"`
 type DomainShare (comparable) struct
 	Domain string `json:"domain"`
 	embedded Proportion Proportion
@@ -283,6 +287,7 @@ type Fix (not comparable) struct
 	JudgeUSD float64 `json:"judge_usd"`
 	Unpriced int `json:"unpriced,omitempty"`
 	JudgeUnpriced int `json:"judge_unpriced,omitempty"`
+	CustomPrices []string `json:"custom_prices,omitempty"`
 type FixArmReport (not comparable) struct
 	Runs int `json:"runs"`
 	Pass Proportion `json:"pass"`
@@ -670,6 +675,7 @@ type Record (not comparable) struct
 	JudgeUSD float64 `json:"judge_usd"`
 	JudgeUnpriced string `json:"judge_unpriced,omitempty"`
 	AgentUnpriced string `json:"agent_unpriced,omitempty"`
+	CustomPrices []CustomPrice `json:"custom_prices,omitempty"`
 	Image string `json:"image,omitempty"`
 	SandboxRuntime string `json:"sandbox_runtime,omitempty"`
 	method (T) MarshalJSON() ([]byte, error)

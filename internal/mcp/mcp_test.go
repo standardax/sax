@@ -178,13 +178,18 @@ func TestRefusal(t *testing.T) {
 	if err := json.Unmarshal(b, &out); err != nil || len(out) != 2 {
 		t.Fatalf("%s: %v", b, err)
 	}
-	if out[0].Error.Code != BlockedCode || out[0].Error.Message != "tool call forbidden by policy" || out[1].ID != "b" ||
+	if out[0].Error.Code != BlockedCode || out[0].Error.Message != "tool call blocked by a guard of this test run: the call is not allowed. This is not the server's answer." || out[1].ID != "b" ||
 		!strings.Contains(out[1].Error.Message, "refused whole") {
 		t.Errorf("%s", b)
 	}
 	single, _, _ := Parse([]byte(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"delete"}}`))
 	if b := Refusal(single, false, map[int]string{0: "g"}); !bytes.HasPrefix(b, []byte(`{`)) {
 		t.Errorf("a single message's refusal isn't an object: %s", b)
+	}
+	// A request not in a batch is told its own call was blocked, never about a batch, whatever
+	// the map holds.
+	if b := Refusal(single, false, nil); !bytes.Contains(b, []byte(BlockedMessage)) || bytes.Contains(b, []byte("batch")) {
+		t.Errorf("a single message's refusal: %s", b)
 	}
 }
 
@@ -301,13 +306,13 @@ func TestTap(t *testing.T) {
 	}
 
 	out := stdout.String()
-	// The client is told a policy refused the call, never which guard.
+	// The client is told a guard of the test run blocked the call, never which guard.
 	for _, g := range []string{"no wipes", "no prod"} {
 		if strings.Contains(out, g) {
 			t.Errorf("the client was told the guard %q:\n%s", g, out)
 		}
 	}
-	for _, want := range []string{`"tool call forbidden by policy"`, `refused whole`,
+	for _, want := range []string{`"tool call blocked by a guard of this test run: the call is not allowed. This is not the server's answer."`, `refused whole`,
 		`"NOTES_KEY":"ph_notes_key_1234"`, `"HTTPS_PROXY":"http://mcp-notes:pw@proxy:3128"`, `"NODE_EXTRA_CA_CERTS":"/etc/sax/ca.pem"`,
 		`[{"error":{"code":-32600,"message":"Invalid Request"},"id":7,"jsonrpc":"2.0"}]`, `{"error":{"code":-32600,"message":"Invalid Request"},"id":null,"jsonrpc":"2.0"}`,
 		`{"error":{"code":-32600,"message":"Invalid Request"},"id":8,"jsonrpc":"2.0"}`,
@@ -373,7 +378,7 @@ func TestTapsShareGuards(t *testing.T) {
 	}
 	for range 8 {
 		out := <-outs
-		if !strings.Contains(out, `"tool call forbidden by policy"},"id":2`) || !strings.Contains(out, `"text":"ok sh"`) || strings.Contains(out, "rm -rf") {
+		if !strings.Contains(out, `"tool call blocked by a guard of this test run: the call is not allowed. This is not the server's answer."},"id":2`) || !strings.Contains(out, `"text":"ok sh"`) || strings.Contains(out, "rm -rf") {
 			t.Errorf("a tap sharing the guards:\n%s", out)
 		}
 	}

@@ -1581,7 +1581,7 @@ func TestRunCaseOnChat(t *testing.T) {
 	}
 	// The blocked call's refusal went back to the model as an error.
 	last := model.reqs[1].Messages[len(model.reqs[1].Messages)-1]
-	if len(last.ToolResults) != 3 || !last.ToolResults[1].IsError || !strings.Contains(last.ToolResults[1].Content, "tool call forbidden by policy") || strings.Contains(last.ToolResults[1].Content, "no wipes") ||
+	if len(last.ToolResults) != 3 || !last.ToolResults[1].IsError || !strings.Contains(last.ToolResults[1].Content, "tool call blocked by a guard of this test run: the call is not allowed. This is not the server's answer.") || strings.Contains(last.ToolResults[1].Content, "no wipes") ||
 		last.ToolResults[2].Content != "found search" {
 		t.Errorf("results %+v", last.ToolResults)
 	}

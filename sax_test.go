@@ -1308,7 +1308,8 @@ func TestPicksThroughSax(t *testing.T) {
 		}
 	}
 	sort.Strings(memKeys)
-	if strings.Join(memKeys, " ") != "claude-code:claude-sonnet-5-5:ANTHROPIC_API_KEY codex:m-codex:CODEX_API_KEY" {
+	// Codex's baseline asks for its default model, as its runs do, whatever model a run reported.
+	if strings.Join(memKeys, " ") != "claude-code:claude-sonnet-5-5:ANTHROPIC_API_KEY codex:gpt-6.2-sol:CODEX_API_KEY" {
 		t.Errorf("memory baseline models and keys: %v", memKeys)
 	}
 }

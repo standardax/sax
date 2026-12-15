@@ -99,7 +99,7 @@ func TestRemoteMCP(t *testing.T) {
 	}
 	before := e.upstreamCount()
 	resp, b := e.post("https://mcp.vendor.test/mcp", "application/json", []byte(call(3, "delete", `{"env":"prod"}`)), auth...)
-	if resp.StatusCode != 200 || !strings.Contains(string(b), `"tool call forbidden by policy"`) || strings.Contains(string(b), "no prod deletes") || !strings.Contains(string(b), `"id":3`) {
+	if resp.StatusCode != 200 || !strings.Contains(string(b), `"tool call blocked by a guard of this test run: the call is not allowed. This is not the server's answer."`) || strings.Contains(string(b), "no prod deletes") || !strings.Contains(string(b), `"id":3`) {
 		t.Fatalf("%d %s", resp.StatusCode, b)
 	}
 	_, b = e.post("https://mcp.vendor.test/mcp", "application/json", []byte("["+call(4, "list", `{}`)+","+call(5, "delete", `{"env":"prod"}`)+"]"), auth...)

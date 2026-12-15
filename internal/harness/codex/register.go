@@ -9,8 +9,10 @@ func init() {
 		Name: "codex", Rank: 2, Agent: true, CLI: "codex", SearchOff: true,
 		// What Codex 0.173.0 chooses with no model asked for, as its session files record.
 		PriceModel: "gpt-6.2-sol",
-		Defaults:   harness.Defaults{Image: "sax/codex:0.173.0-r7", KeyEnv: "CODEX_API_KEY"},
-		KeyVar:     "CODEX_API_KEY",
+		// Asked for explicitly: with no --model, Codex runs the account's default, which may be a
+		// model sax has no price for while sax prices the run as PriceModel.
+		Defaults: harness.Defaults{Image: "sax/codex:0.173.0-r7", Model: "gpt-6.2-sol", KeyEnv: "CODEX_API_KEY"},
+		KeyVar:   "CODEX_API_KEY",
 		// Codex sends its key to the API and to its model catalog, as it does for a real user.
 		KeyScope: []harness.Scope{{Host: "api.openai.com", Path: "/*"}, {Host: "chatgpt.com", Path: "/backend-api/codex/*"}},
 		// Codex's plugin sync is matched by path, so the agent's own GitHub use stays the agent's.
