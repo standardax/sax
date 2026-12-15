@@ -66,6 +66,7 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 		}
 	}
 	c.Exclusive = l.strs(n.get("exclusive"))
+	l.caseExclusive = len(c.Exclusive) > 0
 	if v := n.get("verdicts"); v != nil && v.kind == 'o' && v.get("code") != nil {
 		l.bad(v.at("code"), `a case's verdicts take only "judged": code checks' role is the suite's (its "verdicts")`)
 	} else if v != nil && l.object(v, "case verdicts") {
@@ -151,10 +152,16 @@ func (l *loader) readWorld(n *node, caseID string) sax.World {
 		}
 	}
 	l.noteOnCase(w.Guards)
-	if n == nil {
-		return w
-	}
-	if !l.object(n, "world") {
+	if n == nil || !l.object(n, "world") {
+		// No world of its own: the run_objects kinds still clean up after it.
+		sr := newStepRunner(l, w.Credentials)
+		if cleanup, cwords, steps := sr.compile(nil, true, sr.runObjectSteps(nil, &w, nil, l.caseExclusive)...); cleanup != nil {
+			l.compiled[caseID] = [2][]*step{nil, steps}
+			w.Cleanup = func(s *sax.Setup, r *sax.Record) error { return cleanup(s, r) }
+			for _, x := range cwords {
+				l.steps[caseID] = append(l.steps[caseID], "cleanup: "+x)
+			}
+		}
 		return w
 	}
 	if r := n.get("repo"); r != nil {
@@ -222,7 +229,7 @@ func (l *loader) readWorld(n *node, caseID string) sax.World {
 	if reset != nil {
 		w.Reset = func(s *sax.Setup) error { return reset(s, nil) }
 	}
-	cleanup, cwords, cleanupSteps := steps.compile(n.get("cleanup"), true)
+	cleanup, cwords, cleanupSteps := steps.compile(n.get("cleanup"), true, steps.runObjectSteps(n, &w, setupSteps, l.caseExclusive)...)
 	l.compiled[caseID] = [2][]*step{setupSteps, cleanupSteps}
 	if cleanup != nil {
 		w.Cleanup = func(s *sax.Setup, r *sax.Record) error { return cleanup(s, r) }

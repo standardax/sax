@@ -193,12 +193,19 @@ type loader struct {
 	scopedAway map[string]bool
 	suiteDef   map[string]*node
 	stepSets   map[string]*node
-	hooked     []string
-	steps      map[string][]string
-	compiled   map[string][2][]*step // each case's setup and cleanup steps
-	sc         *scope                // the defines of the case being read
-	warnings   Problems              // what validate warns about
-	findings   Problems              // what validate fails on, beyond loading
+	// runObjs are run_objects' kinds by name, in runObjOrd's order.
+	runObjs   map[string]*runObjectKind
+	runObjOrd []string
+	// guardInfo is what of each guard protects an ID from run_objects' cleanup (readGuards).
+	guardInfo map[string]guardInfo
+	// caseExclusive is whether the case being read is exclusive (run_objects' found_by needs it).
+	caseExclusive bool
+	hooked        []string
+	steps         map[string][]string
+	compiled      map[string][2][]*step // each case's setup and cleanup steps
+	sc            *scope                // the defines of the case being read
+	warnings      Problems              // what validate warns about
+	findings      Problems              // what validate fails on, beyond loading
 	// driveVars are each case's drive start vars, for recorded runs' tests.
 	driveVars map[string]map[string]driveVar
 	dir       string // the folder vendor.json is in, when opened from a file
@@ -219,7 +226,7 @@ type exampleRef struct{ path, name string }
 func newLoader(root *node, path string, hooks Hooks) *loader {
 	return &loader{root: root, path: path, hooks: hooks, patterns: map[string][]sax.Pattern{},
 		creds: map[string]sax.Credential{}, guards: map[string]sax.Guard{}, guardCases: map[string][]string{}, guardCasesAt: map[string]string{},
-		suiteDef: map[string]*node{}, stepSets: map[string]*node{}, steps: map[string][]string{}, compiled: map[string][2][]*step{}}
+		suiteDef: map[string]*node{}, stepSets: map[string]*node{}, runObjs: map[string]*runObjectKind{}, guardInfo: map[string]guardInfo{}, steps: map[string][]string{}, compiled: map[string][2][]*step{}}
 }
 
 func (l *loader) bad(path, format string, a ...any) {
@@ -588,6 +595,7 @@ func (l *loader) readShared() {
 	l.readPatterns(root.get("patterns"))
 	l.readCredentials(root.get("credentials"))
 	l.readGuards(root.get("guards"))
+	l.readRunObjects(root.get("run_objects"))
 	l.sc = nil
 	if s := root.get("step_sets"); s != nil {
 		if s.kind != 'o' {

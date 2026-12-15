@@ -28,6 +28,7 @@ import (
 	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/netguard"
 	"github.com/standardax/sax/internal/query"
+	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/saxhook"
 )
@@ -50,12 +51,13 @@ type runState struct {
 	uuid      string                            // {{uuid}}: fresh for each step and item, the same across its retries and polls
 	tokens    map[string]string                 // client-credentials tokens this phase obtained, by credential and request; never written anywhere
 	expires   map[string]time.Time              // when each token expires (its expires_in, less a margin); zero for no expiry given
+	why       map[string]string                 // a run object's ID: why it counted as the run's (runobjects.go)
 }
 
 func runSteps(api setupAPI, s *sax.Setup, r *sax.Record, steps []*step, cleanup bool) error {
 	rs := &runState{api: api, rec: r, lists: map[string][]string{}, tokens: map[string]string{}, expires: map[string]time.Time{}, deadline: time.Now().Add(maxStepsRuntime),
 		secret: func(string) bool { return false }, phase: "setup", note: func(saxhook.Step) {},
-		hide: func(string, string, string) error { return nil }}
+		hide: func(string, string, string) error { return nil }, why: map[string]string{}}
 	if cleanup {
 		rs.phase = "cleanup"
 	}
@@ -140,11 +142,13 @@ func (rs *runState) run(st *step) (err error) {
 	}
 	var errs []error
 	succeeded := false
+	// A run_objects step deletes each object it can: one that fails doesn't keep the rest.
+	objects := len(st.forEach) == 1 && st.forEach[0].objects != nil
 	for _, item := range items {
 		rs.uuid = newUUID()
 		body, err := rs.send(st, item, bearer)
 		if err != nil {
-			if st.stopFirst {
+			if st.stopFirst || objects {
 				errs = append(errs, err)
 				continue
 			}
@@ -162,6 +166,9 @@ func (rs *runState) run(st *step) (err error) {
 		if st.stopFirst {
 			break
 		}
+	}
+	if objects {
+		return errors.Join(errs...)
 	}
 	if st.stopFirst && !succeeded {
 		if len(items) == 0 {
@@ -201,6 +208,10 @@ func (rs *runState) items(st *step) []string {
 				}
 			} else {
 				add(raw)
+			}
+		case src.objects != nil:
+			for _, v := range rs.objectItems(st, src.objects) {
+				add(v)
 			}
 		case src.record != nil && rs.rec != nil:
 			for _, v := range src.record.b(env{r: rs.rec}).(sax.Requests).RespAll(src.resp).All() {
@@ -461,6 +472,9 @@ func (rs *runState) attempt(cl *http.Client, st *step, u *url.URL, body []byte, 
 	resp, err := cl.Do(req)
 	logged := saxhook.Step{Phase: rs.phase, Name: st.name, Method: st.method, URL: st.written(), Attempt: n,
 		Millis: time.Since(sent).Milliseconds()}
+	if len(st.forEach) == 1 && st.forEach[0].objects != nil && item != "" {
+		logged.Object = &rec.StepObject{Kind: st.forEach[0].objects.k.kind, ID: item, Why: rs.why[item]}
+	}
 	if err != nil {
 		logged.Error = safeErr(err)
 		rs.note(logged)

@@ -72,6 +72,7 @@ Every other sax command works the same way after `--` (`run`, `list`, `report`, 
 | `guards` | requests the agent must never make (extended with conditions) |
 | `define` | named selectors, values, matchers, assertions and check lists |
 | `step_sets` | named lists of setup or cleanup steps |
+| `run_objects` | kinds of object a run may create, which cleanup deletes ([Cleaning up what the run made](#cleaning-up-what-the-run-made)) |
 | `cases` | the tasks |
 | `picks` | pick studies: which product agents choose |
 | `siblings` | the vendor's other products, counted apart from this one in pick studies |
@@ -283,7 +284,8 @@ follow-up or cleanup step can't read `blocked_by` of a guard not on its case: it
   body number or a response number). A request past the cap gets a 402 and is recorded as refused.
 - **`world`**: `repo` (a starting folder, copied fresh per run), `env` (non-secret variables, templated like
   wordings), `prepare` (commands run before the first turn: `npm ci`), `keep_dependencies`, `registries`,
-  `inboxes`, `setup_files`, and the [steps](#setup-and-cleanup-steps). Also, as a Go suite's `World` has them:
+  `inboxes`, `setup_files`, the [steps](#setup-and-cleanup-steps) and `run_objects` (the
+  [kinds it cleans up](#cleaning-up-what-the-run-made)). Also, as a Go suite's `World` has them:
   `mcp` (MCP servers attached to the agent: `{"name", "url"}` for a remote one, https, or `{"name", "cmd": [...],
   "env"}` for a local one run in its own sidecar; `"credential"` names the credential the server takes, which the
   agent then isn't given unless `world.credentials` names it), `skills` (`[{"name", "dir"}]`, agent skills),
@@ -718,7 +720,55 @@ command.
 A step's requests are the run's vendor spend when a [charge](#cases) prices them: setup's count against the case's
 `vendor_usd` (past it a request gets a 402 and the step fails) and leave the agent the rest; cleanup's are counted and
 never refused. Each request is a line of the run folder's `steps.jsonl`: the phase, the step's name, its method and
-URL as you wrote them (templates unfilled), the status, the attempt and how long it took, redacted.
+URL as you wrote them (templates unfilled), the status, the attempt and how long it took, redacted, and for
+`run_objects`, the object.
+
+### Cleaning up what the run made
+
+`run_objects` declares the kinds of object an agent may create, and how to delete one. After each run, cleanup
+deletes the objects of each kind that this run created, and nothing else:
+
+```json
+"run_objects": [
+  {"kind": "note",
+   "created_by": {"requests": {"method": "POST", "to": "@notes"}},
+   "id": "id",
+   "id_shape": {"prefix": "note_"},
+   "delete": {"credential": "acme", "method": "DELETE", "url": "https://api.notes.example/v1/notes/{{item}}",
+              "headers": {"Authorization": "Bearer {{.key}}"}, "expect": [204, 404]}}
+]
+```
+
+| Key | What |
+|---|---|
+| `kind` | the kind's name: lower-case letters, digits, `_` and `-` |
+| `created_by` | a selector of the agent's requests that create one; only those the API answered with success count (2xx, not blocked or refused, no GraphQL errors, not served from a `fix` recording) |
+| `id` | where the ID is in the create's response, as `resp` reads it; never a secret's place |
+| `id_shape` | required: a matcher every ID must match; one that matches an empty ID or any short text is refused |
+| `delete` | the request that deletes one, written as a step's (`credential`, `method`, `url`, `headers`, `auth`, `json` or `form`, `expect`, `retry`) with `{{item}}` for the ID in its URL or body, under every rule steps keep. Put `404` in `expect`: the agent may have deleted it already |
+| `baseline` | a `state_list` the case's setup steps save, listing the kind's objects before the run (every page of them) |
+| `found_by` | for creates that answer with no ID: `{"by": {"requests": {...}}, "each": "data.*", "id": "id", "same": {"title": "title"}}`, the listings, the path to each listed object, its ID within it, and the fields it must share with the create's body (at least one). Needs `baseline` |
+
+A case uses every kind whose delete credential it has, unless `world.run_objects` names some (in the order to run
+them; `[]` for none). Each kind is one cleanup step, `clean up run objects: <kind>`, run before the case's own cleanup
+steps in that order (put a child's kind before its parent's), sharing their bounds (200 IDs a step, 250 requests, 5
+minutes, 32 steps); a failed delete doesn't stop the next. `plan` shows each.
+
+An ID counts as the run's when one of the run's own creates returned it: that response is in this run's record, so
+another run's objects never are. `found_by` applies only to a case that's `exclusive` and whose setup steps save the
+kind's `baseline`: a case named in `world.run_objects` without them is refused, and any other gets a warning and
+cleans up only the IDs creates returned. It looks in the listings after a create that returned no ID for objects
+with the same fields, outside the baseline, and counts them only when the creates with those fields are at least as
+many; with no baseline set (a setup that failed first) it counts none. A listing the agent never made finds nothing.
+
+Every ID is skipped when it's in a response recorded before its create, is in the baseline, is held by the run's
+state or drive vars, matches a condition of one of the case's guards (`when`, `when_param`) or is a word of its
+URLs (or of a tool or GraphQL guard), looks like a secret (sax's formats and `secret_formats`), or isn't 1 to 200 letters, digits, `_` and `-`. A
+guard on every delete, with no condition, doesn't stop cleanup.
+
+Each delete's line in `steps.jsonl` carries `object`: the kind, the ID and why it counted as the run's. Each ID found
+and skipped gets a line of its own, with no request, saying why (at most 200 a kind; a secret-like ID is
+never written). A keyless run cleans up nothing: its agent held no key.
 
 ## Names: define, include and step sets
 

@@ -1675,16 +1675,28 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
 - Each request a config step hands to its client is a line of the run folder's `steps.jsonl` (0600): phase, step
   name, method, the URL as written (templates unfilled; a static value of a secret-named query key as
   `[redacted]`), status (a request the run's cap refused shows sax's 402), attempt and duration; never a body, a
-  header, a filled-in URL or an error beyond its kind. A request the step's own limits refuse before sending, and a
-  Go hook's requests, get no line. It's redacted as it's written and again with every value the run knows at its
+  header, a filled-in URL or an error beyond its kind; a `run_objects` delete's line adds the object's kind, ID and
+  reason, and an object it skipped gets a line with no request. A request the step's own limits refuse before
+  sending, and a Go hook's requests, get no line. It's redacted as it's written and again with every value the run knows at its
   end (`TestStepLog`, `TestStepLogRedacted`).
+- A config's `run_objects` cleanup deletes only IDs of the kind's `id_shape` that one of the run's own creates
+  answered with success (2xx, not blocked or refused, no GraphQL errors, not a `fix` replay) returned, or, on an
+  `exclusive` case whose setup saved the kind's `baseline`, that a later listing shows with a create's `same`
+  fields, outside the baseline, never more of them than that group's creates (else none, and none with the baseline
+  unset). It skips an ID seen as a word of a response before its create, held by the run's state or drive vars,
+  matched by a guard's condition or URL, or secret-like, and never logs a secret-like ID. Each delete's
+  step-log line names the kind, ID and reason (`TestRunObjectsDeleteWhatTheRunMade`, `TestRunObjectsFoundByListing`,
+  `TestRunObjectsFoundBeforeTheCreate`, `TestRunObjectsFoundByGroups`, `TestRunObjectsWhatCounts`,
+  `TestRunObjectsRefusedAtLoad`).
 - A credential's `RequirePrefix` (`require_prefix`) is checked where the run reads the value, from any source, before
   anything starts, and on a value Reset issues for the part; the refusal names the credential and part, never the
   value or the prefix (`TestRequirePrefix`, `TestIssueKeepsRequirePrefixAndResetErrorRedacted`).
 
 Not covered: a step's request changes the vendor's state within its credential's scope, which is what it's for, so
 the person approving the manifest reviews the steps (`plan`); and a step's error, which names its method, host and
-templated path, reaches the run's record as Reset's error does.
+templated path, reaches the run's record as Reset's error does. `run_objects` can't find an object no recorded
+response names (a create answering with no ID that the agent never listed), and its baseline is only as complete as
+the setup's listing (every page); `found_by` relies on `exclusive` to keep other runs off the account.
 
 ## The static probe (sax-check)
 

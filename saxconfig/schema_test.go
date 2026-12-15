@@ -78,7 +78,7 @@ var formTypes = map[string]map[string]string{
 		"crawl": "object", "guards": "[]#guard", "patterns": "#patternsTable", "credentials": "[]#credential",
 		"define": "object", "step_sets": "#stepSets", "cases": "[]#case", "picks": "[]#pick", "siblings": "[]#peer",
 		"budget": "number", "vendor_budget": "number", "verdicts": "#verdicts", "judge": "#judge", "tests": "[]#test",
-		"guard_tests": "[]#guard test", "sandbox": "string", "inbox_provider": "string", "reference_lib": "string"},
+		"guard_tests": "[]#guard test", "sandbox": "string", "inbox_provider": "string", "reference_lib": "string", "run_objects": "[]#run object"},
 	"pattern":            {"url": "string", "query": "matcherMap", "except": "#patterns"},
 	"credential":         {"name": "string", "secrets": "stringMap", "agent_env": "stringMap", "agent_template": "stringMap", "placement": "stringsMap", "placeholder_like": "stringMap", "scope": "#patterns", "flow": "#flowAny", "live": "boolean", "require_prefix": "stringMap"},
 	"flow":               {"client_credentials": "#client_credentials", "auth_code": "#auth_code", "device_code": "#device_code"},
@@ -96,7 +96,7 @@ var formTypes = map[string]map[string]string{
 		"exclusive": "strings", "skip": "string", "reference": "string", "grading": "string", "world": "#world", "limits": "#limits",
 		"wordings": "[]#wording", "drive": "#drive", "grade": "[]#grade", "define": "object", "checks": "#checks", "verdicts": "#case verdicts"},
 	"world": {"repo": "string", "env": "stringMap", "prepare": "commands", "setup_files": "string", "keep_dependencies": "boolean",
-		"registries": "strings", "inboxes": "strings", "credentials": "strings", "guards": "strings", "setup": "#steps", "cleanup": "#steps",
+		"registries": "strings", "inboxes": "strings", "credentials": "strings", "guards": "strings", "setup": "#steps", "cleanup": "#steps", "run_objects": "strings",
 		"mcp": "[]#mcp server", "skills": "[]#skill", "repo_git": "#repo_git", "services": "[]#service", "ports": "integers", "browser": "boolean", "person": "#person"},
 	"mcp server":       {"name": "string", "url": "string", "cmd": "strings", "credential": "string", "header": "stringMap", "env": "stringMap"},
 	"skill":            {"name": "string", "dir": "string"},
@@ -127,6 +127,9 @@ var formTypes = map[string]map[string]string{
 	"step": {"name": "string", "credential": "string", "method": "string", "url": "string", "headers": "stringMap", "auth": "#auth", "json": "any",
 		"form": "stringMap", "expect": "integers", "retry": "#retry", "poll": "#poll", "for_each": "[]#for_each source",
 		"where": "#matcher", "stop_after": "string", "save": "[]#save", "issue": "#issue", "on_error": "string"},
+	"run object":              {"kind": "string", "created_by": "#selector", "id": "string", "id_shape": "#matcher", "baseline": "string", "found_by": "#found_by", "delete": "#run object delete"},
+	"found_by":                {"by": "#selector", "each": "string", "id": "string", "same": "stringMap"},
+	"run object delete":       {"credential": "string", "method": "string", "url": "string", "headers": "stringMap", "auth": "#auth", "json": "any", "form": "stringMap", "expect": "integers", "retry": "#retry"},
 	"retry":                   {"on_status": "integers", "attempts": "integer", "wait_seconds": "number"},
 	"poll":                    {"until": "#matcher", "every_seconds": "number", "max_seconds": "number", "on_timeout": "string"},
 	"for_each source":         {"list": "string", "state_list": "string", "record": "#selector", "resp": "string"},
@@ -164,6 +167,8 @@ var requiredKeys = map[string][]string{
 	"wording": {"id", "text"}, "case": {"id", "wordings", "checks"}, "grade": {"name", "command"}, "step": {"name"},
 	"test": {"name", "case", "expect"}, "guard test": {"guard", "blocks"}, "follow-up": {"if"},
 	"pick": {"id", "prompts"}, "peer": {"name"},
+	"run object": {"kind", "created_by", "id", "id_shape", "delete"}, "found_by": {"by", "each", "id", "same"},
+	"run object delete": {"credential", "method", "url"},
 }
 
 // kindTypes are the types of each kind's own value and its params.

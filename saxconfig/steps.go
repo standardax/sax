@@ -58,6 +58,7 @@ type stepSource struct {
 	list, stateList string
 	record          *selector
 	resp            string
+	objects         *objectSource // a run_objects kind's IDs (runobjects.go)
 }
 
 type stepSave struct {
@@ -135,15 +136,22 @@ func newStepRunner(l *loader, creds []sax.Credential) *stepRunner {
 }
 
 // compile reads a setup or cleanup list (with step sets expanded) into the function World.Reset or
-// World.Cleanup runs, and the steps in words; nil for none.
-func (sr *stepRunner) compile(n *node, cleanup bool) (func(s *sax.Setup, r *sax.Record) error, []string, []*step) {
-	if n == nil {
+// World.Cleanup runs, and the steps in words; nil for none. pre are steps that run first (a
+// cleanup's run_objects steps).
+func (sr *stepRunner) compile(n *node, cleanup bool, pre ...*step) (func(s *sax.Setup, r *sax.Record) error, []string, []*step) {
+	if n == nil && len(pre) == 0 {
 		return nil, nil, nil
 	}
-	var steps []*step
-	sr.collect(n, cleanup, &steps, nil)
+	steps := slices.Clone(pre)
+	at := ""
+	if n != nil {
+		sr.collect(n, cleanup, &steps, nil)
+		at = n.path
+	} else {
+		at = pre[0].path
+	}
 	if len(steps) > maxSteps {
-		sr.l.bad(n.path, "%d steps: at most %d", len(steps), maxSteps)
+		sr.l.bad(at, "%d steps (run_objects' included): at most %d", len(steps), maxSteps)
 	}
 	var words []string
 	for _, st := range steps {
@@ -878,7 +886,10 @@ func (st *step) words() string {
 	var b strings.Builder
 	b.WriteString(st.name + ": ")
 	if st.method != "" {
-		if len(st.forEach) > 0 {
+		switch {
+		case len(st.forEach) == 1 && st.forEach[0].objects != nil:
+			b.WriteString("for each " + st.forEach[0].objects.k.kind + " the run created, ")
+		case len(st.forEach) > 0:
 			b.WriteString("for each item, ")
 		}
 		b.WriteString(st.method + " " + st.scheme + "://" + st.host + st.pathTmpl)

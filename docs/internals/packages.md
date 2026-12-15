@@ -474,7 +474,7 @@ needs its row in the table, by hand.
 
 - `internal/sandbox/sandboxtest`: 640 lines; imports proxy, sandbox.
 
-- `internal/saxhook`: 60 lines; imports bundle, rec, srcscan, suite.
+- `internal/saxhook`: 110 lines; imports bundle, rec, srcscan, suite.
 
 - `internal/saxlock`: 850 lines; imports harness, harness/builtin, inbox, llm, manifest, optin, rec, redact, sandbox, srcscan, verdict.
 
