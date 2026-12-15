@@ -155,7 +155,7 @@ shell gets nothing from its placeholder. A **tool guard** is a guard with `serve
 any) and `args` (conditions on the call's arguments, read as `WithArg` reads them) and no `to`:
 `{"name": "no wipes", "server": "notes", "tools": ["wipe"], "args": [{"path": "all", "match": {"op": "eq", "value": true}}]}`.
 On a POST to a remote endpoint the proxy parses the JSON-RPC (a message or a batch); a `tools/call` a tool guard
-names is answered by the proxy with `200` and a JSON-RPC error (code `-32000`, `"tool call forbidden by policy"`,
+names is answered by the proxy with `200` and a JSON-RPC error (code `-32000`, the fixed `mcp.BlockedMessage`,
 naming no guard), a batch holding one refused whole (each of its requests answered, the others "refused whole"), never sent,
 and the request recorded with `Blocked`; a body the proxy can't read whole, when the server has tool guards, is a
 `403` (the one generic 403), and so is a non-empty body that isn't JSON-RPC, or a batch with an element that isn't (the
@@ -811,15 +811,19 @@ revoked, expired or unknown certificate, unknown CA; or it closed or reset the c
 `GetCertificate` making the leaf, as a client checking the certificate does and a process killed mid-handshake rarely
 does), the line adds `tls: "client_rejected_cert"`, the alert's name in `tls_alert`, and the
 CONNECT's `User-Agent`, redacted, in its header (`certRejection`, `TestConnectRecordsRejectedCertificate`). A request made to the proxy itself, not through it (`GET http://proxy:3128/`),
-gets a plain `404 page not found`. Error bodies never name sax or the proxy (an agent shouldn't learn it is in
-a test from them): upstream failures say what happened ("could not connect to X", for a name that doesn't resolve as for a refused
+gets a plain `404 page not found`. Error bodies never name sax or the proxy: upstream failures say what happened ("could not connect to X", for a name that doesn't resolve as for a refused
 dial; "timed out connecting to X"). A refused request isn't told what stopped it (though the ambiguity refusals show which keys, headers and paths
 are watched: docs/guarantees.md, "The agent's blindness", "Not covered"): whatever refused it before it went
 upstream (a guard, an ambiguous path, query, body or header, a WebSocket a guard or charge would have to read, the
 keyless cap, an unreadable grant, a body to a server with tool guards the proxy can't read for its calls), the agent
-gets the same 403, `{"error":{"code":"forbidden","message":"forbidden by network policy"}}` (`forbid`); a response
+gets the same 403, code `forbidden` with `rec.ForbiddenMessage` (`forbid`): fixed words saying a guard of this test run
+blocked the request, and that it is neither the API's answer nor a network failure, so an agent doesn't read it as
+a sandbox without network and give up, naming no guard, kind, host, path or budget. The one body for every refusal
+trades precision for blindness: an ambiguity refusal or the keyless cap reads as a guard's too. An older sax's
+proxy said "forbidden by network policy", which the probe still recognizes; a response
 the proxy refused gets the same 502, `{"error":{"code":"upstream_error","message":"bad gateway"}}` (`badGateway`); a
-guarded tool call the same JSON-RPC error, `"tool call forbidden by policy"`; the spend cap keeps its 402 ("spending
+guarded tool call the same JSON-RPC error, `mcp.BlockedMessage`, in the same words for a tool call (the other
+requests of its batch `mcp.BatchRefusedMessage`); the spend cap keeps its 402 ("spending
 limit reached for this account"), which names no kind either (`TestRefusalsTellTheAgentNothing`). The record says
 which: a blocked request is recorded with `Blocked` (and its body), and the judge's bundle labels each request and
 tool call from `Blocked` and `Refused`, not from the body. `Blocked` holds a guard's name alone: the proxy's own refusals (an
