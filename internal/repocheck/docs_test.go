@@ -450,12 +450,11 @@ func TestNoDocLineStartsWithHTML(t *testing.T) {
 		fence := ""
 		for i, line := range strings.Split(string(b), "\n") {
 			trimmed := strings.TrimLeft(line, " ")
-			if f := fenceOf(trimmed); f != "" && (fence == "" || strings.HasPrefix(trimmed, fence)) {
-				if fence == "" {
-					fence = f
-				} else {
-					fence = ""
-				}
+			if f := fenceOf(trimmed); fence == "" && f != "" {
+				fence = f // an opening fence may carry an info string
+				continue
+			} else if fence != "" && f != "" && f[0] == fence[0] && len(f) >= len(fence) && strings.TrimSpace(trimmed) == f {
+				fence = "" // a closing fence holds nothing but its marks
 				continue
 			}
 			if fence != "" || strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t") {
