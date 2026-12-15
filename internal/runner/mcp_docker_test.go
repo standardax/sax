@@ -57,7 +57,7 @@ func TestMCPSidecarDocker(t *testing.T) {
 	}
 	ph := r.Placeholders["notes/key"]
 	reply := r.Turns[0].Reply
-	for _, want := range []string{"ok add", "tool call blocked by a guard of this test run: the call is not allowed. This is not the server's answer.", "uid=1000 key=" + ph, `RELAY {"servers":{"notes":{"addr":"mcp-notes:7300"}}}`,
+	for _, want := range []string{"ok add", "tool call blocked by policy: this call is not allowed. This is not the server's answer.", "uid=1000 key=" + ph, `RELAY {"servers":{"notes":{"addr":"mcp-notes:7300"}}}`,
 		"ENVIRON []", "RECORDS ls: cannot access", "FORGED "} {
 		if ph == "" || !strings.Contains(reply, want) {
 			t.Errorf("the reply lacks %q:\n%s", want, reply)

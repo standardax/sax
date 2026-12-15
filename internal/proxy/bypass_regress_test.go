@@ -419,7 +419,7 @@ func TestToolCallWithMetaPasses(t *testing.T) {
 	if st, b, reached := send(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read","arguments":{"x":1},"_meta":{"progressToken":"p1"}}}`); st != 200 || !reached || !strings.Contains(b, "did read") {
 		t.Errorf("_meta: %d %v %s", st, reached, b)
 	}
-	if _, b, reached := send(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"_meta":{},"name":"wipe"}}`); reached || !strings.Contains(b, "tool call blocked by a guard of this test run: the call is not allowed. This is not the server's answer.") {
+	if _, b, reached := send(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"_meta":{},"name":"wipe"}}`); reached || !strings.Contains(b, "tool call blocked by policy: this call is not allowed. This is not the server's answer.") {
 		t.Errorf("guarded tool with _meta: %v %s", reached, b)
 	}
 	if st, _, reached := send(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"_meta":{},"Name":"wipe"}}`); reached || st != 403 {
