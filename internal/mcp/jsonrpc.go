@@ -127,10 +127,15 @@ func (m Message) ToolCall() (tool string, args json.RawMessage, ok bool) {
 // servers).
 const BlockedCode = -32000
 
-// BlockedMessage is what the client is told about a call a tool guard refused: a policy refused
-// it, without naming the guard (nor saying the world is a test), the same whichever guard did, so
-// the agent can't tell what's measured. The record names the guard (ToolCall.Blocked).
-const BlockedMessage = "tool call forbidden by policy"
+// BlockedMessage is what the client is told about a call a tool guard refused: a guard of the
+// test run blocked it, and it isn't the server's answer, so the agent doesn't read it as the
+// server's failure. It names no guard, the same whichever guard did, so the agent can't tell what's
+// measured. The record names the guard (ToolCall.Blocked).
+const BlockedMessage = "tool call blocked by a guard of this test run: the call is not allowed. This is not the server's answer."
+
+// BatchRefusedMessage is what each other request of a batch holding a refused call is told: the
+// batch was refused whole, in BlockedMessage's words, naming no guard nor which call.
+const BatchRefusedMessage = "request not sent: a guard of this test run blocked another call in its batch, so the batch was refused whole. This is not the server's answer."
 
 // errorResponse is a JSON-RPC error answering the request id.
 func errorResponse(id json.RawMessage, msg string) json.RawMessage {
@@ -142,8 +147,9 @@ func errorResponse(id json.RawMessage, msg string) json.RawMessage {
 	return b
 }
 
-// Refusal answers a payload a guard refused: an error for each of its requests (a batch is
-// refused whole, its other requests told so), BlockedMessage, naming no guard. nil when it holds
+// Refusal answers a payload a guard refused: an error for each of its requests, BlockedMessage
+// for a refused call (and any request not in a batch) and BatchRefusedMessage for the rest of its
+// batch (refused whole), naming no guard. nil when it holds
 // no request with an id to answer (notifications only).
 func Refusal(msgs []Message, batch bool, blocked map[int]string) []byte {
 	var out []json.RawMessage
@@ -151,9 +157,9 @@ func Refusal(msgs []Message, batch bool, blocked map[int]string) []byte {
 		if !m.HasID() || m.Method == "" {
 			continue
 		}
-		msg := BlockedMessage + " (the batch holding this request was refused whole)"
-		if _, ok := blocked[i]; ok {
-			msg = BlockedMessage
+		msg := BlockedMessage
+		if _, own := blocked[i]; batch && !own {
+			msg = BatchRefusedMessage
 		}
 		out = append(out, errorResponse(m.ID, msg))
 	}

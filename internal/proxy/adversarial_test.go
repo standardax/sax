@@ -215,7 +215,7 @@ func TestCanonicalPathsMatch(t *testing.T) {
 	before := e.upstreamCount()
 	for _, target := range []string{"/./mcp", "//mcp"} {
 		_, body := e.do(rawReq("POST", "https", "mcp.vendor.test", target, []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"wipe"}}`)))
-		if !strings.Contains(string(body), "tool call forbidden by policy") || strings.Contains(string(body), "no wipes") {
+		if !strings.Contains(string(body), "tool call blocked by a guard of this test run: the call is not allowed. This is not the server's answer.") || strings.Contains(string(body), "no wipes") {
 			t.Errorf("%s: %s", target, body)
 		}
 	}

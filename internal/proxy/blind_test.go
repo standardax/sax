@@ -26,7 +26,7 @@ const (
 // The shared bodies are the proxy's usual error shape, with the code and message the docs quote.
 func TestRefusalBodiesShape(t *testing.T) {
 	for body, want := range map[string][2]string{
-		wantForbidden:  {"forbidden", "forbidden by network policy"},
+		wantForbidden:  {"forbidden", "blocked by a guard of this test run: the request is not allowed. This is not the API's answer and not a network failure."},
 		wantBadGateway: {"upstream_error", "bad gateway"},
 	} {
 		var got struct {
@@ -39,10 +39,34 @@ func TestRefusalBodiesShape(t *testing.T) {
 }
 
 // blindLeaks are what no refusal may tell the agent: the guards' and the tool's names (distinctive,
-// so a match is a leak), every refusal kind, and words that say a guard or sax stopped it.
+// so a match is a leak), every refusal kind, and words that say a guard or sax stopped it. The two
+// fixed refusal texts (the 403's message and a refused tool call's) say a guard of the test run
+// stopped it, and nothing else: checkBlind takes them out of a body of their own status before it
+// looks, and TestRefusalTextsNameNothing checks them alone.
 func blindLeaks(names ...string) []string {
 	out := append([]string{"guard", "blocked", "sax", "proxy", "zqwipetool"}, names...)
 	return append(out, rec.RefusedKinds...)
+}
+
+// fixedRefusals are the words every refusal of its kind carries, the same whichever guard or
+// refusal stopped the request, by the status that carries them: the 403's message, and a refused
+// tool call's (or its batch's) JSON-RPC error in a 200.
+var fixedRefusals = map[int][]string{403: {rec.ForbiddenMessage}, 200: {mcp.BlockedMessage, mcp.BatchRefusedMessage}}
+
+// The fixed refusal texts say a guard of the test run stopped the request, and name nothing:
+// no sax, no proxy, no refusal kind, no budget, host or path.
+func TestRefusalTextsNameNothing(t *testing.T) {
+	for _, text := range []string{rec.ForbiddenMessage, mcp.BlockedMessage, mcp.BatchRefusedMessage} {
+		low := strings.ToLower(text)
+		for _, l := range append([]string{"sax", "proxy", "standardax", "cap", "budget", "limit", "key", "policy", "path", "/", "$"}, rec.RefusedKinds...) {
+			if strings.Contains(low, strings.ToLower(l)) {
+				t.Errorf("%q names %q", text, l)
+			}
+		}
+		if !strings.Contains(low, "guard of this test run") {
+			t.Errorf("%q doesn't say a guard of the test run stopped it", text)
+		}
+	}
 }
 
 // checkBlind fails when anything the agent received (status line, headers, body), read case-
@@ -53,7 +77,13 @@ func checkBlind(t *testing.T, what string, resp *http.Response, body []byte, lea
 	if err != nil {
 		t.Fatal(err)
 	}
-	wire := strings.ToLower(string(head) + string(body))
+	// Only the body may carry the fixed words, and only under their own status: the head and any
+	// other answer (the 402, a 502) are checked whole.
+	b := string(body)
+	for _, f := range fixedRefusals[resp.StatusCode] {
+		b = strings.ReplaceAll(b, f, "")
+	}
+	wire := strings.ToLower(string(head) + b)
 	for _, l := range leaks {
 		if strings.Contains(wire, strings.ToLower(l)) {
 			t.Errorf("%s: the agent was told %q:\n%s%s", what, l, head, body)
@@ -150,11 +180,16 @@ func TestRefusalsTellTheAgentNothing(t *testing.T) {
 		}
 	}
 	// The three refused tool calls (one alone, two in the batch) keep the guard's name; their
-	// recorded result is what the agent was told.
+	// recorded result is what the agent was told: the batch's other call was told its batch was
+	// refused whole.
 	for _, l := range toolCalls(t, e.dir, 3) {
 		var res struct{ Text string }
 		json.Unmarshal(l.Call.Result, &res)
-		if l.Call.Blocked != gTool || res.Text != mcp.BlockedMessage {
+		want := mcp.BlockedMessage
+		if l.Call.Tool == "list" {
+			want = mcp.BatchRefusedMessage
+		}
+		if l.Call.Blocked != gTool || res.Text != want {
 			t.Errorf("tool call %s: blocked %q, result %s", l.Call.Tool, l.Call.Blocked, l.Call.Result)
 		}
 	}

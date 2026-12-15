@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/pattern"
+	"github.com/standardax/sax/internal/rec"
 )
 
 // sideEnv is a proxy with a transparent side, its upstreams on loopback at ports the proxy also
@@ -219,7 +220,7 @@ func TestTransparentPipeline(t *testing.T) {
 		t.Fatalf("plain: %d %q (a real value sent over plain HTTP?)", resp.StatusCode, body)
 	}
 	resp, body, err = e.tlsDo(e.tlsPort, "prod.vendor.test", "DELETE /v1/x HTTP/1.1\r\nHost: prod.vendor.test\r\n\r\n")
-	if err != nil || resp.StatusCode != 403 || body != `{"error":{"code":"forbidden","message":"forbidden by network policy"}}` || e.upstreamHits() != 2 {
+	if err != nil || resp.StatusCode != 403 || body != rec.ForbiddenBody || e.upstreamHits() != 2 {
 		t.Fatalf("guard: %v %v %q", resp, err, body)
 	}
 	ls := e.lines(3)

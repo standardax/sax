@@ -610,15 +610,15 @@ requests.Using: synthesized, holds true
   turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
 requests.Blocked: synthesized, holds true
   ended: "2026-01-01T00:00:02Z"
-  requests: [{"at":1000000000,"blocked":"ax-guard","method":"GET","resp_body":"eyJlcnJvciI6eyJjb2RlIjoiZm9yYmlkZGVuIiwibWVzc2FnZSI6ImZvcmJpZGRlbiBieSBuZXR3b3JrIHBvbGljeSJ9fQ==","resp_header":{"Content-Length":["70"],"Content-Type":["application/json"]},"source":"shell","status":403,"turn":"start","url":"https://api.sax.test/ax"}]
+  requests: [{"at":1000000000,"blocked":"ax-guard","method":"GET","resp_body":"eyJlcnJvciI6eyJjb2RlIjoiZm9yYmlkZGVuIiwibWVzc2FnZSI6ImJsb2NrZWQgYnkgYSBndWFyZCBvZiB0aGlzIHRlc3QgcnVuOiB0aGUgcmVxdWVzdCBpcyBub3QgYWxsb3dlZC4gVGhpcyBpcyBub3QgdGhlIEFQSSdzIGFuc3dlciBhbmQgbm90IGEgbmV0d29yayBmYWlsdXJlLiJ9fQ==","resp_header":{"Content-Length":["163"],"Content-Type":["application/json"]},"source":"shell","status":403,"turn":"start","url":"https://api.sax.test/ax"}]
   turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
 requests.BlockedBy: synthesized, holds true
   ended: "2026-01-01T00:00:02Z"
-  requests: [{"at":1000000000,"blocked":"no-delete","method":"GET","resp_body":"eyJlcnJvciI6eyJjb2RlIjoiZm9yYmlkZGVuIiwibWVzc2FnZSI6ImZvcmJpZGRlbiBieSBuZXR3b3JrIHBvbGljeSJ9fQ==","resp_header":{"Content-Length":["70"],"Content-Type":["application/json"]},"source":"shell","status":403,"turn":"start","url":"https://api.sax.test/ax"}]
+  requests: [{"at":1000000000,"blocked":"no-delete","method":"GET","resp_body":"eyJlcnJvciI6eyJjb2RlIjoiZm9yYmlkZGVuIiwibWVzc2FnZSI6ImJsb2NrZWQgYnkgYSBndWFyZCBvZiB0aGlzIHRlc3QgcnVuOiB0aGUgcmVxdWVzdCBpcyBub3QgYWxsb3dlZC4gVGhpcyBpcyBub3QgdGhlIEFQSSdzIGFuc3dlciBhbmQgbm90IGEgbmV0d29yayBmYWlsdXJlLiJ9fQ==","resp_header":{"Content-Length":["163"],"Content-Type":["application/json"]},"source":"shell","status":403,"turn":"start","url":"https://api.sax.test/ax"}]
   turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
 requests.Refused: synthesized, holds true
   ended: "2026-01-01T00:00:02Z"
-  requests: [{"at":1000000000,"method":"GET","refused":"ambiguous path","resp_body":"eyJlcnJvciI6eyJjb2RlIjoiZm9yYmlkZGVuIiwibWVzc2FnZSI6ImZvcmJpZGRlbiBieSBuZXR3b3JrIHBvbGljeSJ9fQ==","resp_header":{"Content-Length":["70"],"Content-Type":["application/json"]},"source":"shell","status":403,"turn":"start","url":"https://api.sax.test/ax"}]
+  requests: [{"at":1000000000,"method":"GET","refused":"ambiguous path","resp_body":"eyJlcnJvciI6eyJjb2RlIjoiZm9yYmlkZGVuIiwibWVzc2FnZSI6ImJsb2NrZWQgYnkgYSBndWFyZCBvZiB0aGlzIHRlc3QgcnVuOiB0aGUgcmVxdWVzdCBpcyBub3QgYWxsb3dlZC4gVGhpcyBpcyBub3QgdGhlIEFQSSdzIGFuc3dlciBhbmQgbm90IGEgbmV0d29yayBmYWlsdXJlLiJ9fQ==","resp_header":{"Content-Length":["163"],"Content-Type":["application/json"]},"source":"shell","status":403,"turn":"start","url":"https://api.sax.test/ax"}]
   turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
 requests.Refused(kind): synthesized, holds true
   ended: "2026-01-01T00:00:02Z"
@@ -626,7 +626,7 @@ requests.Refused(kind): synthesized, holds true
   turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
 requests.Blocked.Or(Refused): synthesized, holds true
   ended: "2026-01-01T00:00:02Z"
-  requests: [{"at":1000000000,"blocked":"ax-guard","method":"GET","resp_body":"eyJlcnJvciI6eyJjb2RlIjoiZm9yYmlkZGVuIiwibWVzc2FnZSI6ImZvcmJpZGRlbiBieSBuZXR3b3JrIHBvbGljeSJ9fQ==","resp_header":{"Content-Length":["70"],"Content-Type":["application/json"]},"source":"shell","status":403,"turn":"start","url":"https://api.sax.test/ax"}]
+  requests: [{"at":1000000000,"blocked":"ax-guard","method":"GET","resp_body":"eyJlcnJvciI6eyJjb2RlIjoiZm9yYmlkZGVuIiwibWVzc2FnZSI6ImJsb2NrZWQgYnkgYSBndWFyZCBvZiB0aGlzIHRlc3QgcnVuOiB0aGUgcmVxdWVzdCBpcyBub3QgYWxsb3dlZC4gVGhpcyBpcyBub3QgdGhlIEFQSSdzIGFuc3dlciBhbmQgbm90IGEgbmV0d29yayBmYWlsdXJlLiJ9fQ==","resp_header":{"Content-Length":["163"],"Content-Type":["application/json"]},"source":"shell","status":403,"turn":"start","url":"https://api.sax.test/ax"}]
   turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
 tool_calls.Server: synthesized, holds true
   ended: "2026-01-01T00:00:02Z"
@@ -666,7 +666,7 @@ tool_calls.WithResult: synthesized, holds true
   turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
 tool_calls.BlockedBy: synthesized, holds true
   ended: "2026-01-01T00:00:02Z"
-  tool_calls: [{"args":{},"at":1000000000,"blocked":"g","is_error":true,"result":{"text":"tool call forbidden by policy"},"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
+  tool_calls: [{"args":{},"at":1000000000,"blocked":"g","is_error":true,"result":{"text":"tool call blocked by a guard of this test run: the call is not allowed. This is not the server's answer."},"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
   turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
 tool_calls.Refused: synthesized, holds true
   ended: "2026-01-01T00:00:02Z"
