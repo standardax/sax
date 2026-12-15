@@ -55,8 +55,10 @@ type RunOptions struct {
 	// tokens, not dollars (Codex, agy, OpenCode, Pi, Cursor, chat), and the judge: model -> {"input", "cached_input",
 	// "output"} in US dollars per million tokens, and "web_search" per 1,000 searches (an entry
 	// without it keeps the built-in model's). Without the run's model in either, its cost is
-	// $0 (the notes say so), and a run with a spend cap is refused.
+	// $0 (the notes say so), and a run with a spend cap is refused. Prices, when set, is the table
+	// already read and confirmed (pinPrices), used in its place.
 	PricesFile string
+	Prices     *pricing.Custom
 
 	// RunIndex is the run's index among runs of the same case in one invocation (measure's
 	// RunReq.Index): with no Wording, the wording is RunIndex mod the count.
@@ -195,7 +197,7 @@ func runCase(ctx context.Context, s *suite.Suite, ref suite.CaseRef, o RunOption
 	if err != nil {
 		return verdict.Run{}, nil, err
 	}
-	prices, err := pricing.Table(o.PricesFile) // the judge's: the built-in table with -prices over it
+	prices, err := o.Prices.TableOr(o.PricesFile) // the judge's: the built-in table with -prices over it
 	if err != nil {
 		return verdict.Run{}, nil, err
 	}
@@ -219,7 +221,7 @@ func runCase(ctx context.Context, s *suite.Suite, ref suite.CaseRef, o RunOption
 		Harness: o.Harness, Model: o.Model, Image: o.Image, KeyEnv: o.HarnessKeyEnv, NoWebSearch: o.NoWebSearch, ProviderURL: o.ProviderURL,
 		Formats: s.Formats, VendorLeft: o.VendorLeft, VendorLeftSet: o.VendorSet,
 		Budget: s.Budget, BudgetLeft: o.BudgetLeft, BudgetSet: o.BudgetSet,
-		InboxProvider: inboxSpec, Reference: o.Reference, PricesFile: o.PricesFile, Sandbox: backendName, Resources: o.Resources, Locks: locker,
+		InboxProvider: inboxSpec, Reference: o.Reference, PricesFile: o.PricesFile, Prices: o.Prices, Sandbox: backendName, Resources: o.Resources, Locks: locker,
 		PostSessionNotes: func(r *rec.Record) []string {
 			notes := LockNotes(lock, r, jm, o.Reference)
 			if n := o.Revs.Note(id); n != "" {
@@ -231,6 +233,9 @@ func runCase(ctx context.Context, s *suite.Suite, ref suite.CaseRef, o RunOption
 	}
 	spec, hooks, err := s.Engine.RunSpec(ref, base, suite.RunInput{Ctx: ctx, Judge: judge, Wording: o.Wording, RunIndex: o.RunIndex})
 	if err != nil {
+		return verdict.Run{}, nil, err
+	}
+	if err := refuseUnpricedJudge(id, judged && !o.Reference && (spec.USD > 0 || spec.BudgetSet), jc, prices); err != nil {
 		return verdict.Run{}, nil, err
 	}
 	spec.Persona = jc.Persona(judge)
@@ -252,8 +257,9 @@ func runCase(ctx context.Context, s *suite.Suite, ref suite.CaseRef, o RunOption
 		}
 		if u := judge.Usage().Since(judgeStart); u.Calls > 0 {
 			rc.JudgeUSD, rc.JudgeUnpriced = JudgeSpend(u, prices)
+			runner.AddCustomPrices(rc, o.Prices, usageModels(u)...)
 			rc.CostUSD = rc.AgentUSD + rc.JudgeUSD
-			notes = append(notes, judgeSpendNote(rc.JudgeUSD, rc.JudgeUnpriced, true))
+			notes = append(notes, judgeSpendNote(rc.JudgeUSD, rc.JudgeUnpriced))
 		}
 		return notes
 	}

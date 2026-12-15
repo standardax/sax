@@ -68,7 +68,7 @@ func TestReportAggregates(t *testing.T) {
 	// Codex: three runs, with their tokens, their model unpriced.
 	for i := 0; i < 3; i++ {
 		v := fixtureVerdict(true, "GROUND_BUS", true)
-		v.Notes = []string{"codex turn start: 1000 input (200 cached), 50 output (10 reasoning) tokens", "no price for model gpt-x: the run's cost is left at $0 (give it in -prices)"}
+		v.Notes = []string{"codex turn start: 1000 input (200 cached), 50 output (10 reasoning) tokens", "no price for model gpt-x: the run's cost is left at $0"}
 		if i == 0 {
 			v.Metrics = v.Metrics[:2] // no "searches": a run without a value
 		}
@@ -338,5 +338,38 @@ func TestNestedPickRunsUnread(t *testing.T) {
 	_, picks, err := loadRuns([]string{root}, nil)
 	if err != nil || len(picks) != 2 {
 		t.Errorf("report read %d pick runs: %v", len(picks), err)
+	}
+}
+
+// The report's cost line names the models a run's spend was priced for at a price from -prices
+// (record.json's custom_prices), each once, and only in the blocks whose runs used one.
+func TestCostLineNamesCustomPrices(t *testing.T) {
+	root := t.TempDir()
+	for i := range 2 {
+		v := fixtureVerdict(true, "GROUND_HD", true)
+		writeRun(t, filepath.Join(root, "use_quote", "codex", fmt.Sprint(i)), rec.Record{Case: "use/quote", Harness: rec.Harness{Name: "codex", Model: "gpt-mini-x"},
+			CostUSD: 0.1, AgentUSD: 0.1, CustomPrices: []rec.CustomPrice{{Model: "gpt-mini-x", Price: "gpt-mini-x: not in sax's table: ..."}}}, &v)
+	}
+	v := fixtureVerdict(true, "GROUND_HD", true)
+	writeRun(t, filepath.Join(root, "use_quote", "claude-code", "0"), rec.Record{Case: "use/quote", Harness: rec.Harness{Name: "claude-code", Model: "claude-sonnet-5-5"},
+		CostUSD: 0.2, AgentUSD: 0.2}, &v)
+	runs, _, err := loadRuns([]string{root}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := buildReport(runs, nil, "")
+	var cx, cc []groupReport
+	for _, g := range rep.Groups {
+		if g.Harness == "codex" {
+			cx = append(cx, g)
+		} else {
+			cc = append(cc, g)
+		}
+	}
+	if got := costLine(cx, textfmt.Glyphs{Sep: "|"}); !strings.HasSuffix(got, " (priced from -prices, not sax's table: gpt-mini-x)") {
+		t.Errorf("codex: %q", got)
+	}
+	if got := costLine(cc, textfmt.Glyphs{Sep: "|"}); strings.Contains(got, "-prices") {
+		t.Errorf("claude code: %q", got)
 	}
 }

@@ -265,7 +265,8 @@ type PickConfig struct {
 	// llm.DefaultClassifier's), and the reference to its key (default: the provider's variable,
 	// ANTHROPIC_API_KEY for anthropic). Never the judge's: the caller resolves them on their own.
 	ClassifierProvider, ClassifierModel, ClassifierKeyEnv string
-	PricesFile                                            string // as run's -prices; also prices memory-baseline calls
+	PricesFile                                            string        // as run's -prices; also prices memory-baseline calls
+	Prices                                                *price.Custom // PricesFile read (and confirmed), used in its place
 	Parallel                                              int
 
 	Product Product
@@ -772,7 +773,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 	if o.Memory == nil {
 		o.Memory = memoryAPI{}.call
 	}
-	prices, err := price.Table(o.PricesFile)
+	prices, err := o.Prices.TableOr(o.PricesFile)
 	if err != nil {
 		return out, err
 	}
@@ -1072,7 +1073,7 @@ func classifierPrice(o PickConfig, prices map[string]price.Price, studies []Stud
 	}
 	p, ok := prices[model]
 	if !ok && o.Classify == nil && !o.Cost.EstimateOnly && hasCap(o.Budget, studies) {
-		return p, false, fmt.Errorf("no price for the classifier's model %q, so its spend can't be counted against the cap: give it in -prices", model)
+		return p, false, fmt.Errorf("no price for the classifier's model %q, so its spend can't be counted against the cap: use a classifier model sax prices", model)
 	}
 	return p, ok, nil
 }
@@ -1277,13 +1278,13 @@ func pickNotes(all []pickRun, refusedMem int) []string {
 		}
 	}
 	if agents > 0 {
-		notes = append(notes, fmt.Sprintf("%d agent runs' spend is unknown (a model without a price, or a turn that didn't report its spend) and counts as $0 (give -prices for a model)", agents))
+		notes = append(notes, fmt.Sprintf("%d agent runs' spend is unknown (a model without a price, or a turn that didn't report its spend) and counts as $0", agents))
 	}
 	if judged > 0 {
-		notes = append(notes, fmt.Sprintf("%d runs' classifier calls had no price for their model and count as $0 (give -prices)", judged))
+		notes = append(notes, fmt.Sprintf("%d runs' classifier calls had no price for their model and count as $0", judged))
 	}
 	if mem > 0 {
-		notes = append(notes, fmt.Sprintf("%d memory-baseline calls had no price for their model and count as $0 (give -prices)", mem))
+		notes = append(notes, fmt.Sprintf("%d memory-baseline calls had no price for their model and count as $0", mem))
 	}
 	if refusedMem > 0 {
 		notes = append(notes, fmt.Sprintf("%s refused, never made (each one's classification.json says why)", textfmt.Plural(refusedMem, "memory-baseline call")))
@@ -1328,7 +1329,7 @@ func runMemory(ctx context.Context, call MemoryCaller, harness, keyEnv string, m
 		return memoryOutcome{refused: true}
 	case !mem.priced && capSet:
 		// Its spend couldn't be counted against the cap: refused, not counted as $0.
-		pr.Incomplete = fmt.Sprintf("memory baseline: no price for model %s, so its spend can't be counted against the cap (give it in -prices)", mem.model)
+		pr.Incomplete = fmt.Sprintf("memory baseline: no price for model %s, so its spend can't be counted against the cap", mem.model)
 		return memoryOutcome{refused: true}
 	case capSet && mem.most > capUSD+1e-9:
 		// The scheduler admits a memory run only with room for its most; a share cut finer than

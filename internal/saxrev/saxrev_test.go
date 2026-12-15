@@ -3,6 +3,7 @@ package saxrev
 import (
 	"regexp"
 	"runtime/debug"
+	"strings"
 	"testing"
 
 	"github.com/standardax/sax/internal/saxmod"
@@ -68,5 +69,70 @@ func TestLabel(t *testing.T) {
 func TestGitRevOutsideACheckout(t *testing.T) {
 	if got := gitRev(t.TempDir()); got != "" {
 		t.Fatalf("gitRev outside a checkout = %q", got)
+	}
+}
+
+func TestInfoFrom(t *testing.T) {
+	const full = "0123456789abcdef0123456789abcdef01234567"
+	const other = "89abcdef0123456789abcdef0123456789abcdef"
+	dep := func(v string, r *debug.Module) *debug.BuildInfo {
+		return &debug.BuildInfo{Main: debug.Module{Path: "example.com/suite"},
+			Settings: []debug.BuildSetting{{Key: "vcs.revision", Value: other}}, // the suite's, never sax's
+			Deps:     []*debug.Module{{Path: "example.com/other", Version: "v1.0.0"}, {Path: module, Version: v, Replace: r}}}
+	}
+	main := func(v string, settings ...string) *debug.BuildInfo {
+		bi := &debug.BuildInfo{Main: debug.Module{Path: module, Version: v}}
+		for i := 0; i+1 < len(settings); i += 2 {
+			bi.Settings = append(bi.Settings, debug.BuildSetting{Key: settings[i], Value: settings[i+1]})
+		}
+		return bi
+	}
+	for _, c := range []struct {
+		name          string
+		stamp, commit string
+		bi            *debug.BuildInfo
+		checkout      string // what the local copy's checkout says; "" none
+		want          Info
+		asks          bool // the checkout is asked
+	}{
+		{"release build", "v0.2.9", full, main("(devel)"), full, Info{"v0.2.9", full}, false},
+		{"release build, no commit stamp", "v0.2.9", "", main("(devel)"), full, Info{"v0.2.9", Unknown}, false},
+		{"checkout build", "", "", main("(devel)", "vcs.revision", full, "vcs.modified", "false"), other, Info{"(devel)", full}, false},
+		{"checkout build, Go's version, dirty", "", "", main("v0.2.9-0.20261214120000-0123456789ab+dirty", "vcs.revision", full, "vcs.modified", "true"), "",
+			Info{"v0.2.9-0.20261214120000-0123456789ab", full + "+dirty"}, false},
+		{"checkout build, no version", "", "", main("", "vcs.revision", full), "", Info{"(devel)", full}, false},
+		{"go run (no VCS stamp)", "", "", main("(devel)"), full + "+dirty", Info{"(devel)", full + "+dirty"}, true},
+		{"go install at a tag", "", "", &debug.BuildInfo{Main: debug.Module{Path: module, Version: "v0.2.9", Sum: "h1:x"}}, other, Info{"v0.2.9", Unknown}, false},
+		{"go install at a pseudo-version", "", "", main("v0.2.10-0.20261214120000-0123456789ab"), other,
+			Info{"v0.2.10-0.20261214120000-0123456789ab", "0123456789ab"}, false},
+		{"suite on a tag", "", "", dep("v0.2.9", nil), other, Info{"v0.2.9", Unknown}, false},
+		{"suite on a pseudo-version", "", "", dep("v0.0.0-20261207120000-abcdef123456", nil), other,
+			Info{"v0.0.0-20261207120000-abcdef123456", "abcdef123456"}, false},
+		{"suite on a local copy", "", "", dep("v0.2.9", &debug.Module{Path: "/home/someone/sax"}), full, Info{"(devel)", full}, true},
+		{"suite on a fork's tag", "", "", dep("v0.2.9", &debug.Module{Path: "example.com/fork", Version: "v0.2.10"}), other, Info{"v0.2.10", Unknown}, false},
+		{"suite on a fork's pseudo-version", "", "", dep("v0.2.9", &debug.Module{Path: "example.com/fork", Version: "v0.0.0-20261207120000-abcdef123456"}), other,
+			Info{"v0.0.0-20261207120000-abcdef123456", "abcdef123456"}, false},
+		{"no sax in the build", "", "", &debug.BuildInfo{Main: debug.Module{Path: "example.com/x"}}, other, Info{Unknown, Unknown}, false},
+		{"no build info", "", "", nil, other, Info{Unknown, Unknown}, false},
+	} {
+		asked := false
+		got := InfoFrom(c.stamp, c.commit, c.bi, func() string { asked = true; return c.checkout })
+		if got != c.want || asked != c.asks {
+			t.Errorf("%s: got %+v (checkout asked: %t), want %+v (%t)", c.name, got, asked, c.want, c.asks)
+		}
+		if strings.Contains(got.Line("x"), "someone") || strings.Contains(got.Line("x"), "fork") {
+			t.Errorf("%s: %q names a replacement's path", c.name, got.Line("x"))
+		}
+	}
+	if got := (Info{"v0.2.9", full}).Line("sax-check"); got != "sax-check v0.2.9 (commit "+full+")" {
+		t.Errorf("Line = %q", got)
+	}
+}
+
+func TestVersionUnderTest(t *testing.T) {
+	// Under go test nothing is stamped and Go records no VCS revision: the checkout's commit.
+	got := Version()
+	if got.Version != "(devel)" || !regexp.MustCompile(`^([0-9a-f]{40}(\+dirty)?|unknown)$`).MatchString(got.Commit) {
+		t.Fatalf("Version() = %+v", got)
 	}
 }

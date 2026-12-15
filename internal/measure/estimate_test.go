@@ -39,6 +39,16 @@ func TestPrintRunEstimate(t *testing.T) {
 	if got := w.String(); !strings.Contains(got, "at most 4 runs (1 case × 2 harnesses × 2), up to $4.00 at each run's Limits.USD") {
 		t.Errorf("Limits.USD alone: %q", got)
 	}
+	// The estimate names the model each harness runs: the one asked for, else its default, else
+	// (Cursor) its account's.
+	if got := w.String(); !strings.Contains(got, "; models: Claude Code claude-sonnet-5-5, Codex gpt-6.2-sol\n") {
+		t.Errorf("models: %q", got)
+	}
+	w.Reset()
+	PrintRunEstimate(&w, s, RunEstimateConfig{Cases: []int{1}, Harnesses: []string{"cursor"}, Models: map[string]string{"codex": "x"}, RunsEach: 1})
+	if got := w.String(); !strings.HasSuffix(got, "; model: Cursor its account's default\n") {
+		t.Errorf("Cursor's model: %q", got)
+	}
 	w.Reset()
 	PrintRunEstimate(&w, s, RunEstimateConfig{Cases: []int{1, 2}, Harnesses: []string{"claude-code"}, RunsEach: 1})
 	if got := w.String(); !strings.Contains(got, "up to $1.00 for 1 of 2 cells at each run's Limits.USD; unknown for x/c") {

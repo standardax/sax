@@ -1,11 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
-	"github.com/standardax/sax/checkconfig"
-	"github.com/standardax/sax/internal/sandbox"
 	"io"
 	"maps"
 	"math"
@@ -16,6 +16,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/standardax/sax/checkconfig"
+	"github.com/standardax/sax/internal/sandbox"
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/internal/checkcatalog"
@@ -97,6 +100,9 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
+	}
+	if code := suitePrices(cmdName, plan.cmdArgs, stderr); code != 0 {
+		return code
 	}
 	if mode == modeKeyed {
 		// vendor.json's credential: every case uses it, so a live one runs only with -allow-live
@@ -423,7 +429,7 @@ func withStandInEnv(val string) func() {
 }
 
 func takesSuiteDir(cmd string) bool {
-	return !slices.Contains([]string{"report", "mcp-auth", "-h", "-help", "--help", "help"}, cmd)
+	return !slices.Contains([]string{"report", "mcp-auth", "-h", "-help", "--help", "help", "-version", "--version"}, cmd)
 }
 
 // needsBuildModule reports whether cmd starts sandboxes and therefore needs the generated
@@ -501,6 +507,33 @@ func suiteBudgetOption(cmd string, args []string) ([]sax.Option, error) {
 		return nil, nil // let sax.Main refuse -max-usd 0 itself
 	}
 	return []sax.Option{sax.Budget(v)}, nil
+}
+
+// suitePrices refuses, before the suite is built or a live-key notice stated, a run, fix or pick
+// whose -prices the command itself would refuse (cli.CheckPrices: custom prices without the
+// -confirm-prices of their notice). A table it can't read here is left to the command.
+func suitePrices(cmdName string, args []string, stderr io.Writer) int {
+	if cmdName != "run" && cmdName != "fix" && cmdName != "pick" {
+		return 0
+	}
+	file, _, err := singleFlagValue(args, "prices")
+	if err == nil && file != "" {
+		if _, serr := os.Stat(file); serr != nil {
+			return 0
+		}
+	}
+	confirm, _, cerr := singleFlagValue(args, "confirm-prices")
+	estimate, _, eerr := singleBoolFlag(args, "estimate-only")
+	if err := errors.Join(err, cerr, eerr); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	var out bytes.Buffer
+	if code, ok := cli.CheckPrices(file, confirm, estimate, &out); !ok {
+		_, _ = stderr.Write(out.Bytes())
+		return code
+	}
+	return 0
 }
 
 // singleFlagValue scans args before "--" for -name v, --name v, -name=v or --name=v and rejects

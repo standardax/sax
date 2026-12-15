@@ -68,7 +68,9 @@ func prepare(args []string) error {
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	sums, err := buildChecked(v, filepath.Join(tmp, "out"))
+	// Both builds are of head's source, stamped with it: the commit made below adds only the pins.
+	st := stamp{v, head}
+	sums, err := buildChecked(st, filepath.Join(tmp, "out"))
 	if err != nil {
 		return err
 	}
@@ -82,7 +84,7 @@ func prepare(args []string) error {
 		}
 		return os.WriteFile(filepath.Join(dir, filepath.FromSlash(ciExample)), newExample, 0o644)
 	}
-	again, err := buildFreshWith(v, edit)
+	again, err := buildFreshWith(st, edit)
 	if err != nil {
 		return err
 	}

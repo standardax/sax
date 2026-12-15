@@ -65,6 +65,7 @@ Record is one run of one case.
 | `judge_usd` | number | JudgeUSD is what the run's judging spent (judged assertions, from Drive on), priced from the run's price table by the judge's model. JudgeUnpriced names a judge model the table lacks: that model's spend isn't in JudgeUSD or CostUSD. |
 | `judge_unpriced`, omitempty | string | a judge model the price table lacks (JudgeUSD above) |
 | `agent_unpriced`, omitempty | string | AgentUnpriced names the agent model ("(unknown)" when the harness didn't say) whose spend isn't all in AgentUSD or CostUSD: the price table lacks it, or a turn ended before the harness reported what it spent (the run's notes say which). What the run spent is more by an unknown amount. |
+| `custom_prices`, omitempty | array of object (`results.CustomPrice`) | CustomPrices are the prices from -prices, not sax's own, that priced the run's agent or its judging (price.Custom's lines for their models): that spend, caps included, was counted at prices the person running sax confirmed, not sax's. |
 | `image`, omitempty | string | Image is the agent image the run used; offline Exec in Check runs in it. |
 | `sandbox_runtime`, omitempty | string | SandboxRuntime is the Docker runtime the run's containers ran under: SAX_DOCKER_RUNTIME's (such as runsc), or the daemon's default when it's unset; empty for other backends. |
 
@@ -370,6 +371,16 @@ Failure is one thing sax saw fail a run (Record.Failures).
 | --- | --- | --- |
 | `what` | string | what should have held, the same in every run of the case: the assertion's description |
 | `why` | string | what happened in this run: the assertion's reason |
+
+### `results.CustomPrice`
+
+CustomPrice is one model's price from -prices: Price in words, the built-in price it replaces too; Lower says a rate is below sax's own, so spend was counted lower than sax's prices would.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `model` | string | the model, as the price table names it |
+| `price` | string | the price in words, and sax's own it replaces |
+| `lower`, omitempty | boolean | a rate is below sax's own |
 
 ### `results.Unswapped`
 
@@ -947,6 +958,7 @@ FixOutput is fix.json.
 | `judge_usd` | number | the judges' |
 | `unpriced`, omitempty | number | Unpriced counts runs whose cost is unknown (counted as $0), JudgeUnpriced runs whose judging had a model with no price (not counted). |
 | `judge_unpriced`, omitempty | number | runs whose judging had a model with no price |
+| `custom_prices`, omitempty | array of string | CustomPrices are the models some run's spend was priced for at a price from -prices, not sax's own (its record.json's custom_prices), sorted. |
 
 ### `results.FixManifest`
 

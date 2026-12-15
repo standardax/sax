@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -91,5 +92,27 @@ func TestRunAll(t *testing.T) {
 	}
 	if code := Main([]string{"run", "-estimate-only"}, s); code != 2 {
 		t.Errorf("run with no selection: exit %d", code)
+	}
+}
+
+// <suite> -version prints sax's version and commit and exits 0, running no command (a suite whose
+// budget is invalid too); with anything after it, it's a usage error. pin's own -version stays pin's.
+func TestMainVersion(t *testing.T) {
+	line := regexp.MustCompile(`^sax \S+ \(commit ([0-9a-f]{12,40}(\+dirty)?|unknown)\)\n$`)
+	for _, arg := range []string{"-version", "--version"} {
+		code, stdout, stderr := captured(t, func() int { return Main([]string{arg}, &suite.Suite{Budget: -1}) })
+		if code != 0 || !line.MatchString(stdout) || stderr != "" {
+			t.Errorf("%s: exit %d; stdout %q; stderr %q", arg, code, stdout, stderr)
+		}
+	}
+	for _, args := range [][]string{{"-version", "extra"}, {"-version", "-bogus"}, {"version"}} {
+		code, stdout, stderr := captured(t, func() int { return Main(args, &suite.Suite{}) })
+		if code != 2 || stdout != "" || stderr == "" {
+			t.Errorf("%v: exit %d; stdout %q; stderr %q", args, code, stdout, stderr)
+		}
+	}
+	code, stdout, _ := captured(t, func() int { return Main([]string{"pin", "-version", "1.2.3", "-h"}, &suite.Suite{}) })
+	if code != 0 || !strings.Contains(stdout, "-version") || line.MatchString(stdout) {
+		t.Errorf("pin -version -h: exit %d; stdout %q", code, stdout)
 	}
 }

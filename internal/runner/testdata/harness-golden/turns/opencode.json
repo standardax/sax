@@ -926,7 +926,7 @@
           },
           "Model": "anthropic/claude-unpriced",
           "Notes": [
-            "no price for model anthropic/claude-unpriced: the run's cost is left at $0 (give it in -prices)",
+            "no price for model anthropic/claude-unpriced: the run's cost is left at $0",
             "opencode: turn start ended before its spend was reported: the run's cost is unknown"
           ],
           "Raw": "(the turn's output)",

@@ -69,7 +69,7 @@ func TestAmbiguousFormBodiesAreRefused(t *testing.T) {
 		if (c.blocked == "") != (resp.StatusCode == 200) || reached != (c.blocked == "") {
 			t.Errorf("%s: %d %s (reached the server: %v)", c.name, resp.StatusCode, b, reached)
 		}
-		if c.blocked != "" && string(b) != `{"error":{"code":"forbidden","message":"forbidden by network policy"}}` {
+		if c.blocked != "" && string(b) != rec.ForbiddenBody {
 			t.Errorf("%s: %s", c.name, b)
 		}
 	}

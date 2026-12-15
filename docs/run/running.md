@@ -3,6 +3,9 @@
 How `run` chooses cases, repeats them, spends and refuses. Every flag is in [flags](flags.md); results are read
 from [the run folder](results.md).
 
+`<suite> -version` prints the sax version and commit the suite was built with, and exits 0, as `sax-check -version`
+does for `sax-check`.
+
 ## Defaults and the cost estimate
 
 The judge's provider flags are `-judge-provider <anthropic|openai|openai-decisions|jev|gemini>`, `-judge-escalate

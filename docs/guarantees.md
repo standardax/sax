@@ -1459,7 +1459,9 @@ trailing `&`) isn't read for GraphQL form fields (pinned by `TestGraphQLFormWith
   `TestOriginRequestIsUnbranded`, `TestTransparentRefusals`). The proxy's DNS answers only what a resolver would:
   no record names sax, and the agent's `/etc/resolv.conf` holds one `nameserver` line.
 - A refusal tells the agent nothing of what stopped it: no guard's name, no refusal kind, nothing that tells one
-  guard (or one of sax's own refusals) from another. A guard, an ambiguous path, query, body or header, a WebSocket
+  guard (or one of sax's own refusals) from another. The 403 and a refused tool call's error say, in fixed words, only
+  that a guard of this test run blocked the request and that it isn't the API's (or the server's) answer nor a
+  network failure (`TestRefusalTextsNameNothing`). A guard, an ambiguous path, query, body or header, a WebSocket
   a guard or charge would have to read, the keyless cap, an unreadable grant and a body to an MCP server with tool
   guards the proxy can't read for its calls each get the same 403, status line, headers and body; every response the
   proxy refuses (and every request once the record has lost a line) the same 502; every guarded tool call, from the
@@ -1852,6 +1854,23 @@ envelope ([sax-check](check/README.md)):
   neither way), stop the steps after them, and a step whose exit is 1 for any other reason stops them
   however many it had (`TestRegistryFaultStepContinues`, `TestRegistryDownStops`, `TestRegistryDownAcrossSteps`,
   `TestRegistryFaultWithOtherFailureStops`).
+- Spend is priced from sax's own table unless a person confirms otherwise. A run under a cap whose agent's model,
+  or a judged run whose judge's model, sax has no price for is refused before it starts, and the refusal names a
+  priced model, never a price table (`TestRefuseUnpricedCappedRun`, `TestRefuseUnpricedJudge`). Every agent harness
+  runs an explicit default model sax prices, Codex `gpt-6.2-sol` included, rather than its account's choice; Cursor,
+  which names its own models, has none, and a capped Cursor run with no `-model` is refused
+  (`TestDefaultModelsExplicitAndPriced`). A `-prices` table that adds a model or changes a built-in price, a lower
+  one flagged as such, runs only with `-confirm-prices` given the code of the CUSTOM PRICE NOTICE it printed, which
+  lists every such price in full; another price is another code. `sax-check suite` refuses the same command before
+  it builds anything (`TestReadCustom`, `TestCustomPricesNeedConfirmation`, `TestSuitePricesRefusedFirst`). The
+  table is read once, a regular file of at most 1 MiB, and held in memory, so a file rewritten afterwards changes no
+  price (`TestReadCustomFile`, `TestPinnedPricesIgnoreRewrites`). A run's `record.json` lists the custom prices that
+  priced its agent or its judging (`custom_prices`), and the report's and fix's cost lines name those models
+  (`TestRecordNamesCustomPricesUsed`, `TestCostLineNamesCustomPrices`). The estimate names each harness's model
+  (`TestPrintRunEstimate`). **Not covered:** the code binds a confirmation to its prices and makes the step visible;
+  it is no authentication, and an agent that can run sax can compute it, so the skills forbid giving it without the
+  person. A pick study's report doesn't name custom prices (its agent runs' records do), and a Go program calling
+  the runner with `PricesFile` reads the file for each run.
 - The pick classifier's spend counts against the cap before it happens: a pick run starts only when what's left is
   more than its classifier's most, its agent's cap is what's left less that, and with `-parallel` the last runs run
   fewer at once rather than stop with money left; an unpriced classifier is refused under a cap

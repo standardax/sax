@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/pattern"
+	"github.com/standardax/sax/internal/rec"
 )
 
 // Made-up secrets: real values must never reach the record.
@@ -951,7 +952,7 @@ func TestGuards(t *testing.T) {
 		"api.acme.sandbox.test": echo,
 	})
 	resp, body := e.post("https://api.acmeprint.test/print-jobs/", "application/json", []byte(`{"a":1}`))
-	want := `{"error":{"code":"forbidden","message":"forbidden by network policy"}}`
+	want := rec.ForbiddenBody
 	if resp.StatusCode != 403 || string(body) != want {
 		t.Errorf("blocked: %d %s", resp.StatusCode, body)
 	}

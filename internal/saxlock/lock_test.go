@@ -78,7 +78,7 @@ func TestPin(t *testing.T) {
 	if h := l.Harnesses["claude-code"]; h.Image != "sax/claude-code:2.1.336-r7" || h.Version != "2.1.336 (Claude Code)" || h.Model != "claude-sonnet-5-5" {
 		t.Errorf("claude-code: %+v", h)
 	}
-	if h := l.Harnesses["codex"]; h.Image != "sax/codex:0.173.0-r7" || h.Version != "codex-cli 0.173.0" || h.Model != "" {
+	if h := l.Harnesses["codex"]; h.Image != "sax/codex:0.173.0-r7" || h.Version != "codex-cli 0.173.0" || h.Model != "gpt-6.2-sol" {
 		t.Errorf("codex: %+v", h)
 	}
 	if l.Judge.Model != llm.DefaultJudgeModel || len(l.Accepted) != 1 {

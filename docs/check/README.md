@@ -1,6 +1,6 @@
 # sax-check: the check pack from a vendor.json
 
-Read this to measure a product from `vendor.json` without writing Go: the free probe on any public site, agent runs on yours or with its owner's consent (see [using and integrating sax](../README.md) for how `sax-check`, `sax-check suite`, and Go suites fit together). `sax-check` probes public surfaces, runs keyless or keyed tasks and pick studies, and reports every check by stage (**Find, Choose, Sign up, Connect, Run**) with quoted evidence and no scores.
+Read this to measure a product from `vendor.json` without writing Go: the free probe on any public site, agent runs on yours or with its owner's consent ([how `sax-check`, `sax-check suite` and Go suites fit together](../README.md)). `sax-check` probes public surfaces, runs keyless or keyed tasks and pick studies, and reports every check by stage (**Find, Choose, Sign up, Connect, Run**) with quoted evidence and no scores.
 
 ```bash
 sh skills/sax-setup/install-sax-check.sh .       # in a checkout: the pinned release binary
@@ -123,7 +123,7 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 | `-max-usd`, `-yes`, `-estimate-only` | spend cap (default $10; 0 runs nothing paid), starting over the estimate, or validating and printing the estimate offline |
 | `-no-pick`, `-json`, `-v` | skip the pick study; print JSON; print each check's ID and every finding with its evidence (`report-v.txt` either way) |
 | `-report`, `-rejudge` | rewrite the report from `-run-dir`, offline and free; `-rejudge` first judges saved task runs again with this version's check pack ([rule hits](checks.md#run)) |
-| `-sax-dir` | a sax checkout's module folder, where the proxy is built (for a sax-check built from it) |
+| `-sax-dir`, `-version` | a checkout's module folder, where a sax-check built from it builds the proxy; print the version and commit |
 | `-inventory` | a [site inventory](crawl.md#in-the-report) (default: `-run-dir`'s) |
 
 Exit codes: 0 when the report is written; 2 for a bad config or flag; 3 for the estimate over

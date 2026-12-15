@@ -240,6 +240,16 @@ func TestRefuseUnpricedCappedRun(t *testing.T) {
 			t.Errorf("%s: refused %v", c.name, err)
 		}
 	}
+	// The refusal points to a priced model, never to a price table, and to the harness's default
+	// only where it has one.
+	for h, model := range map[string]string{"codex": "gpt-unknown", "cursor": "cursor-x"} {
+		r := &run{spec: Spec{CaseID: "x", Harness: h, Model: model, USD: 1}, h: lookupHarness(h), prices: price.Default()}
+		err := r.refuseUnpriced()
+		if err == nil || strings.Contains(err.Error(), "-prices") || !strings.Contains(err.Error(), "run a model sax prices") ||
+			strings.Contains(err.Error(), "default is one") == (h == "cursor") {
+			t.Errorf("%s: %v", h, err)
+		}
+	}
 	// A reference run has no agent to price.
 	r := &run{spec: Spec{CaseID: "x", Harness: "codex", Model: "gpt-unknown", USD: 1, Reference: true}, h: lookupHarness("codex")}
 	if err := r.refuseUnpriced(); err != nil {
@@ -514,5 +524,24 @@ func TestUSDLimitAfterPass(t *testing.T) {
 				t.Fatalf("from the saved record: passed %v cut %v", got, cut)
 			}
 		})
+	}
+}
+
+// A run records the custom prices that priced its agent, and only those: another model's in the
+// same table isn't the run's.
+func TestRecordNamesCustomPricesUsed(t *testing.T) {
+	c, err := price.ReadCustom([]byte(`{"gpt-mini-x": {"input": 1, "output": 2}, "other-x": {"input": 1, "output": 2}}`), "t")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := testSpec(t, "limits/custom")
+	spec.Harness, spec.Model, spec.USD, spec.Prices = "codex", "gpt-mini-x", 1, &c
+	spec.Launcher = starting(func(Launch) (Started, error) { return Started{Session: unpricedSess{}}, nil })
+	res, err := Run(context.Background(), spec, Hooks{Drive: startOnly})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := res.Record.CustomPrices; len(got) != 1 || got[0].Model != "gpt-mini-x" || !strings.Contains(got[0].Price, "not in sax's table") {
+		t.Errorf("custom prices %+v", got)
 	}
 }

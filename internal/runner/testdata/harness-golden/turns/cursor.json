@@ -1600,7 +1600,7 @@
           "Model": "Sonnet 5.5",
           "Notes": [
             "cursor: Cursor named the model Sonnet 5.5",
-            "no price for model Sonnet 5.5: the run's cost is left at $0 (give it in -prices)"
+            "no price for model Sonnet 5.5: the run's cost is left at $0"
           ],
           "Raw": "(the turn's output)",
           "Reply": "The note n_1, titled first.",
