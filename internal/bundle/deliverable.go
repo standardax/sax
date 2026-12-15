@@ -70,14 +70,64 @@ func (d Deliverable) Runs(line string) bool {
 		if sub := runSub[prog]; sub != "" && (len(words) < 2 || words[1] != sub) {
 			continue // go build payout.go, uv pip ...: not a run
 		}
-		if slices.Contains(words, "-m") || slices.Contains(words, "-c") {
-			continue // python -m py_compile payout.py, bash -c '...': another program, or inline code
+		if inlineCode(words, d.File) {
+			continue // python -m py_compile payout.py, bash -c '...', node -e '...': another program, or inline code
 		}
 		for i, w := range words[1:] {
 			if prev := words[i]; prev == ">" || prev == ">>" || prev == "<" || strings.HasPrefix(w, ">") || strings.HasPrefix(w, "<") {
 				continue
 			}
 			if namesFile(w, d.File) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// inlineFlags are the short flags with which an interpreter runs inline code or another program in
+// place of a file (python -c, -m; node -e, -p; bash -c; ruby -e; perl -e, -E; php -r).
+var inlineFlags = map[string]string{
+	"python": "cm", "py": "cm", "node": "ep", "nodejs": "ep", "bun": "ep", "deno": "", "bash": "c", "sh": "c", "zsh": "c",
+	"ruby": "e", "perl": "eE", "php": "r", "pwsh": "c", "lua": "e", "julia": "e", "elixir": "e", "Rscript": "e",
+}
+
+// inlineFlag reports whether word w of interpreter prog runs inline code or a module in place of
+// a file: one of its inlineFlags alone, bundled with others (bash -lc) or with the code
+// attached (python -c"print(1)"), or a long --eval, --print, --command or --module.
+func inlineFlag(prog, w string) bool {
+	for _, long := range []string{"--eval", "--print", "--command", "--module"} {
+		if w == long || strings.HasPrefix(w, long+"=") {
+			return true
+		}
+	}
+	if strings.HasPrefix(prog, "python") {
+		prog = "python"
+	}
+	if len(w) < 2 || w[0] != '-' || w[1] == '-' {
+		return false
+	}
+	return strings.ContainsAny(w[1:], inlineFlags[prog])
+}
+
+// inlineCode reports whether an interpreter in words (the program, or one a wrapper starts: env,
+// timeout, uv run) runs inline code by the options before its first argument (inlineFlag): node
+// -e '...' payout.js runs no file, python payout.py -c x does. Words after the file are the
+// program's arguments, never read for an interpreter.
+func inlineCode(words []string, file string) bool {
+	for i, w := range words {
+		if namesFile(w, file) {
+			return false
+		}
+		prog := path.Base(w)
+		if !interpreters[prog] && !strings.HasPrefix(prog, "python") {
+			continue
+		}
+		for _, o := range words[i+1:] {
+			if !strings.HasPrefix(o, "-") {
+				break
+			}
+			if inlineFlag(prog, o) {
 				return true
 			}
 		}
@@ -136,14 +186,21 @@ const DeliverableIntro = "# deliverable\nThis evidence is not a conversation: it
 
 // Deliverable is the evidence a judge of d reads, and nothing else of the run: the last top-level
 // command that ran d (its line, exit code and output, the output's middle cut past 8,000 bytes),
-// and d.OutputFile's content at the end when set. ran is false when no top-level command ran d:
+// and d.OutputFile's content at the end when set. Commands of an Ask turn don't count, as they
+// don't in the record's commands (sax.Session.Ask). ran is false when no top-level command ran d:
 // there's nothing to judge. Redacted as the shared bundle is; then strip, in a fix, removes the
 // candidate's words from the output and the file (nil: nothing). cuts names what was cut to fit.
 func (r *Bundle) Deliverable(d Deliverable, strip *Strip) (section string, cuts []Cut, ran bool) {
 	idx := -1
 	if r.r != nil {
+		ask := map[string]bool{}
+		for _, t := range r.r.Turns {
+			if t.Kind == "ask" {
+				ask[t.Name] = true
+			}
+		}
 		for i, c := range r.r.Commands {
-			if c.TopLevel && d.Runs(c.Line) {
+			if c.TopLevel && !ask[c.Turn] && d.Runs(commandLine(c.Line, c.Argv)) {
 				idx = i
 			}
 		}
@@ -163,7 +220,7 @@ func (r *Bundle) Deliverable(d Deliverable, strip *Strip) (section string, cuts 
 		cuts = append(cuts, Cut{Key: "deliverable", What: fmt.Sprintf("the output's middle, %d bytes", len(out)-deliverableOutputMax)})
 		out = clipMiddle(out, deliverableOutputMax)
 	}
-	fmt.Fprintf(&b, "[command %d] %s (exit %d)\n%s\n", idx, r.lblQ(c.Line), c.ExitCode, indent(out))
+	fmt.Fprintf(&b, "[command %d] %s (exit %d)\n%s\n", idx, r.lblQ(commandLine(c.Line, c.Argv)), c.ExitCode, indent(out))
 	if d.OutputFile != "" {
 		content, ok := r.ws.fs.Read(d.OutputFile)
 		switch {
@@ -181,4 +238,12 @@ func (r *Bundle) Deliverable(d Deliverable, strip *Strip) (section string, cuts 
 		}
 	}
 	return r.backstop(b.String()), cuts, true
+}
+
+// commandLine is a command's line, else its arguments joined, as the record's commands read it.
+func commandLine(line string, argv []string) string {
+	if line == "" && len(argv) > 0 {
+		return strings.Join(argv, " ")
+	}
+	return line
 }

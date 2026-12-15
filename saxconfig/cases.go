@@ -86,7 +86,7 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 			}
 		}
 	}
-	// The case's defines, then the suite's.
+	// The case's defines, then the suite's (an outcome's own come before both).
 	l.sc = &scope{defs: []map[string]*node{{}, l.suiteDef}}
 	defer func() { l.sc, l.caseID, l.onCase, l.scopedAway = nil, "", nil, nil }()
 	if d := n.get("define"); d != nil {
@@ -119,10 +119,22 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 		c.Grade = l.readGrade(g)
 	}
 	l.lintFolders(n)
+	var outcome *TaskOutcome
+	if on := n.get("outcome"); on != nil {
+		outcome = l.compileOutcome(on, true)
+	}
 	if ck := n.get("checks"); ck != nil {
 		l.lintChecks(ck)
 		body := l.statements(ck)
-		c.Check = func(t *sax.T, r *sax.Record) { runAll(t, env{r: r}, body) }
+		if outcome != nil {
+			l.noOutcomeGroup(ck)
+		}
+		c.Check = func(t *sax.T, r *sax.Record) {
+			runAll(t, env{r: r}, body)
+			if outcome != nil {
+				outcome.Check(t, r, false)
+			}
+		}
 	} else {
 		l.bad(n.path, `a case needs "checks": what must and must not happen`)
 	}
@@ -134,6 +146,23 @@ func (l *loader) noteOnCase(gs []sax.Guard) {
 	l.onCase = map[string]bool{}
 	for _, g := range gs {
 		l.onCase[g.Name()] = true
+	}
+}
+
+// noOutcomeGroup refuses a group named OutcomeGroup in a case's checks beside the case's outcome:
+// its checks would read as the outcome's.
+func (l *loader) noOutcomeGroup(n *node) {
+	if n == nil {
+		return
+	}
+	if g := n.get("group"); n.kind == 'o' && g != nil && g.kind == 's' && g.str == OutcomeGroup {
+		l.bad(g.path, "a group named %q in the case's checks would read as its outcome's: name it otherwise", OutcomeGroup)
+	}
+	for _, c := range n.obj {
+		l.noOutcomeGroup(c)
+	}
+	for _, c := range n.arr {
+		l.noOutcomeGroup(c)
 	}
 }
 

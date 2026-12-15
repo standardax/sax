@@ -2,14 +2,10 @@ package main
 
 import (
 	"cmp"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 
 	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/verdict"
 	"github.com/standardax/sax/results"
 	"github.com/standardax/sax/saxconfig"
@@ -17,12 +13,12 @@ import (
 
 // Outcome results and what decided a run (RunOutcome).
 const (
-	outcomePassed = "passed"
-	outcomeFailed = "failed"
+	outcomePassed = runfiles.OutcomePassed
+	outcomeFailed = runfiles.OutcomeFailed
 	// classInfrastructure is RunOutcome.Class for a failure of the test's infrastructure.
 	classInfrastructure  = "infrastructure"
-	outcomeNotTested     = "not_tested"
-	outcomeNotConfigured = "not_configured"
+	outcomeNotTested     = runfiles.OutcomeNotTested
+	outcomeNotConfigured = runfiles.OutcomeNotConfigured
 	decidedByStatus      = "status"
 )
 
@@ -42,136 +38,30 @@ func runOutcomeOf(r taskRun, rr results.Run) RunOutcome {
 		o.DecidedBy = decidedByStatus
 		return o
 	}
-	o.Outcome, o.DecidedBy, o.Reason = outcomeResult(*v)
-	o.OutcomeChecked = o.DecidedBy == saxconfig.ReadsProgramOutput
-	o.Judge = outcomeJudge(*v)
+	runfiles.FillOutcome(&o, *v)
 	return o
 }
 
 // outcomeJudge is the applied, deciding judge of a verdict's task outcome, nil for none.
-func outcomeJudge(v verdict.Run) *OutcomeJudge {
-	for _, a := range v.Assertions {
-		if len(a.Group) == 0 || a.Group[0] != saxconfig.OutcomeGroup || !a.Applied || !a.Decides() || a.Reads != saxconfig.ReadsJudge {
-			continue
-		}
-		j := &OutcomeJudge{Criteria: a.Description, Pass: a.Pass, Graded: a.Judge != nil && !a.Undecided}
-		if a.Judge != nil {
-			j.Model = a.Judge.Model
-		}
-		return j
-	}
-	return nil
-}
+func outcomeJudge(v verdict.Run) *OutcomeJudge { return runfiles.OutcomeJudgeOf(v) }
 
-// labelsFile is the run folder's file of a person's labels for task runs: {"labels": [{"run":
-// "keyed/<case>/<harness>/<id>", "outcome": "pass"|"fail"}]}, "run" as report.json's outcomes
-// name it.
-const labelsFile = "labels.json"
-
-// readLabels reads runDir's labels.json: each labeled run's "pass" or "fail". None when it isn't
-// there; a file that doesn't read is a warning, and no label counts.
-func readLabels(runDir string) (map[string]string, string) {
-	b, err := os.ReadFile(filepath.Join(runDir, labelsFile))
-	if errors.Is(err, fs.ErrNotExist) || runDir == "" {
-		return nil, ""
-	}
-	var f struct {
-		Labels []struct{ Run, Outcome string } `json:"labels"`
-	}
-	if err != nil || json.Unmarshal(b, &f) != nil {
-		return nil, labelsFile + " doesn't read as {\"labels\": [{\"run\": ..., \"outcome\": \"pass\" or \"fail\"}]}: no label counted"
-	}
-	out := map[string]string{}
-	for _, l := range f.Labels {
-		if l.Outcome != "pass" && l.Outcome != "fail" {
-			return nil, fmt.Sprintf("%s: %q's outcome is %q, not \"pass\" or \"fail\": no label counted", labelsFile, l.Run, l.Outcome)
-		}
-		out[filepath.ToSlash(filepath.Clean(l.Run))] = l.Outcome
-	}
-	return out, ""
-}
+// labelsFile is the run folder's file of a person's labels for task runs (runfiles.LabelsFile).
+const labelsFile = runfiles.LabelsFile
 
 // calibrate compares each task's judged outcome check (its criteria and model) with the person's
 // labels of the runs it graded, and marks the runs it decided calibrated when it agreed on every
-// one, with at least one pass and one fail label.
+// one, with at least one pass and one fail label (runfiles.Calibrate).
 func (b *builder) calibrate() {
-	labels, warn := readLabels(b.rep.RunDir)
+	labels, warn := runfiles.ReadLabels(b.rep.RunDir)
 	if warn != "" {
 		b.rep.Warnings = append(b.rep.Warnings, warn)
 	}
-	type key struct{ task, criteria, model string }
-	cal := map[key]*Calibration{}
-	var order []key
-	for i := range b.rep.Outcomes {
-		o := &b.rep.Outcomes[i]
-		o.Label = labels[filepath.ToSlash(o.Dir)]
-		if o.Judge == nil {
-			continue
-		}
-		k := key{o.Task, o.Judge.Criteria, o.Judge.Model}
-		c := cal[k]
-		if c == nil {
-			c = &Calibration{Task: o.Task, Criteria: o.Judge.Criteria, Model: o.Judge.Model}
-			cal[k] = c
-			order = append(order, k)
-		}
-		if o.Label == "" || !o.Judge.Graded {
-			continue // a run the judge didn't grade (the deliverable never ran) calibrates nothing
-		}
-		c.Labeled++
-		if o.Label == "pass" {
-			c.PassLabels++
-		} else {
-			c.FailLabels++
-		}
-		if o.Judge.Pass == (o.Label == "pass") {
-			c.Agreed++
-		} else {
-			c.Disagreements = append(c.Disagreements, o.Dir)
-		}
-	}
-	for _, k := range order {
-		c := cal[k]
-		c.Calibrated = c.Labeled > 0 && c.Agreed == c.Labeled && c.PassLabels > 0 && c.FailLabels > 0
-		b.rep.Calibration = append(b.rep.Calibration, *c)
-	}
-	for i := range b.rep.Outcomes {
-		o := &b.rep.Outcomes[i]
-		if o.Judge != nil && o.DecidedBy == saxconfig.ReadsJudge {
-			if c := cal[key{o.Task, o.Judge.Criteria, o.Judge.Model}]; c != nil && c.Calibrated {
-				o.Calibrated, o.OutcomeChecked = true, true
-			}
-		}
-	}
+	b.rep.Calibration = runfiles.Calibrate(b.rep.Outcomes, labels)
 }
 
-// outcomeResult is a verdict's task outcome: passed, failed (reason: the first failing check's
-// name, else its description) or not tested (nothing of it applied, or a check undecided), with the
-// strongest class its applied, deciding checks read.
+// outcomeResult is a verdict's task outcome (runfiles.OutcomeResult).
 func outcomeResult(v verdict.Run) (result, decidedBy, reason string) {
-	decidedBy = saxconfig.OutcomeReads(v)
-	if decidedBy == "" {
-		return outcomeNotTested, "", "none of the outcome's checks applied to the run"
-	}
-	for _, a := range v.Assertions {
-		if len(a.Group) == 0 || a.Group[0] != saxconfig.OutcomeGroup || !a.Applied || !a.Decides() {
-			continue
-		}
-		name := a.Name
-		if name == "" {
-			name = a.Description
-		}
-		if a.Undecided {
-			return outcomeNotTested, decidedBy, name + ": undecided"
-		}
-		if !a.Pass && reason == "" {
-			reason = name
-		}
-	}
-	if reason != "" {
-		return outcomeFailed, decidedBy, reason
-	}
-	return outcomePassed, decidedBy, ""
+	return runfiles.OutcomeResult(v)
 }
 
 // readsText is what an outcome's class reads, in words.

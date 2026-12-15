@@ -46,10 +46,21 @@ func TestTaskOutcome(t *testing.T) {
 	if !fixed.Passed() {
 		t.Errorf("a program fixed later must pass: %+v", fixed.Assertions)
 	}
+	applied := 0
 	for _, a := range fixed.Assertions {
+		if a.Name == OutcomeAppliedName { // made on every run, so every record reaches the same assertions
+			applied++
+			if !a.Pass || !a.Decides() || len(a.Group) == 0 || a.Group[0] != OutcomeGroup {
+				t.Errorf("the applied requirement: %+v", a)
+			}
+			continue
+		}
 		if len(a.Group) == 0 || a.Group[0] != OutcomeGroup || a.Reads == "" {
 			t.Errorf("assertion %q: group %v reads %q", a.Description, a.Group, a.Reads)
 		}
+	}
+	if applied != 1 {
+		t.Errorf("%d applied requirements", applied)
 	}
 	if got := OutcomeReads(fixed); got != ReadsProgramOutput {
 		t.Errorf("OutcomeReads %q", got)
@@ -214,6 +225,7 @@ func TestJudgedOutcomeRules(t *testing.T) {
 		{"never", `{` + deliverable + `, "checks": [` + out + `, {"never": {"judge": "It approves."}}]}`, "never be negated"},
 		{"not", `{` + deliverable + `, "checks": [` + out + `, {"require": {"not": {"judge": "It approves."}}}]}`, "never be negated"},
 		{"condition", `{` + deliverable + `, "checks": [` + out + `, {"when": {"judge": "It ran."}, "checks": [` + out + `]}]}`, "a require of its own"},
+		{"inside both", `{` + deliverable + `, "checks": [{"require": {"both": [{"exists": {"from": "deliverable_last", "output": {"contains": "D"}}}, {"judge": "It denies."}]}}]}`, "never part of both or either"},
 		{"two judges", `{` + deliverable + `, "checks": [` + judge + `, {"require": {"judge": "It explains."}}]}`, "at most one deciding judge"},
 		{"examples", `{` + deliverable + `, "checks": [{"require": {"judge": "x", "examples": {"pass": ["a"]}}}]}`, "labels.json"},
 		{"define taken", `{` + deliverable + `, "define": {"deliverable_last": {"replies": {}}}, "checks": [` + out + `]}`, "the deliverable's own define"},

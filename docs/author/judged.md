@@ -23,8 +23,10 @@ reasoned verdict. Each provider reads its own key variable (`OPENAI_API_KEY`, `G
 Prefer a generative judge for a deciding assertion, whose failures people read; `sax pin -judge-provider …` records
 the choice in sax.lock.
 
-sax-check's [judged outcome](../check/config.md#a-judged-outcome) on a task is a narrower judge: it reads the
-deliverable's last run alone (its section is `deliverable`), never the conversation.
+sax-check's [judged outcome](../check/config.md#a-judged-outcome) on a task, and a config suite case's
+[outcome](../check/config-suites.md#outcome-checks-and-the-deliverable-judge), is a narrower judge: it reads the
+deliverable's last run alone (its section is `deliverable`), never the conversation. A person's labels of real runs
+calibrate it, never `examples`.
 
 ## How a judge grades
 

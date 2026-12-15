@@ -688,7 +688,8 @@ func validateCase(c Case, s *Suite, judges *judgeEngine) (out, needs, warns []st
 			continue
 		}
 		if r.a.judged {
-			judged = judged || r.baseline || c.JudgedRole == 0 // a baseline's role is the suite's
+			// A baseline's role is the suite's; one of the case's own needs a setting only without a role of its own.
+			judged = judged || r.baseline || c.JudgedRole == 0 && r.a.role == 0
 			if js := r.a.judge; js != nil && js.cfg.samples%2 == 0 {
 				warns = append(warns, fmt.Sprintf("%s: %sJudgeSamples(%d) is even: its samples can tie, and a tie is undecided: %s", c.ID, where(r), js.cfg.samples, r.a.desc))
 			}

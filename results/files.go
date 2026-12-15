@@ -239,3 +239,38 @@ func SpendOf(r Run) (RunSpend, bool) {
 	}
 	return s, true
 }
+
+// OutcomeOf is run r's verdict and its outcome check (a sax-check task's outcome, a config suite
+// case's): Verdict "passed" or "failed" (from the verdict alone when r has no record); Outcome
+// "passed", "failed" or "not_tested" with DecidedBy (what decided it: "program_output", "judge",
+// "response", "reply" or "other"), its Reason and Judge, or "not_configured" for a verdict with
+// no outcome check. OutcomeChecked is true only when the program's output decided, with no judge:
+// a judge's runs read checked once Calibrate finds it calibrated. Dir is r's, Task its record's
+// case, Harness its harness; Mode is the caller's. An incomplete run (r.Incomplete) is the
+// caller's to leave out: it neither passes nor fails.
+func OutcomeOf(r Run) RunOutcome {
+	o := RunOutcome{Dir: r.Dir, Verdict: runfiles.OutcomeFailed, Outcome: runfiles.OutcomeNotConfigured}
+	if r.Record != nil {
+		o.Task, o.Harness = r.Record.Case, r.Record.Harness.Name
+	}
+	if r.Verdict == nil {
+		return o
+	}
+	if r.Record != nil && r.Passed() || r.Record == nil && r.Verdict.Passed() {
+		o.Verdict = runfiles.OutcomePassed
+	}
+	if runfiles.HasOutcome(*r.Verdict) {
+		runfiles.FillOutcome(&o, *r.Verdict)
+	}
+	return o
+}
+
+// Calibrate compares each outcome check's judge (by Task, criteria and model) with a person's
+// labels of the runs it graded, labels keyed by each run's folder as RunOutcome.Dir names it
+// ("pass" or "fail"): it sets each outcome's Label, and marks the runs a calibrated judge decided
+// Calibrated and OutcomeChecked. A judge is calibrated when it agreed with every label of the
+// runs it graded, with at least one pass and one fail label. A run the judge didn't grade (the
+// deliverable never ran) calibrates nothing.
+func Calibrate(outcomes []RunOutcome, labels map[string]string) []JudgeCalibration {
+	return runfiles.Calibrate(outcomes, labels)
+}

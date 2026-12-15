@@ -29,7 +29,7 @@ var forms = map[string][]string{
 	"pick":                {"id", "segment", "peers", "prompts", "current", "outdated", "modes", "repo", "followup", "no_llm_peer", "min_runs", "max_runs", "max_usd"},
 	"wording":             {"id", "text"},
 	"case": {"id", "summary", "labels", "tags", "pages", "sources", "exclusive", "skip", "reference", "grading",
-		"world", "limits", "wordings", "drive", "grade", "define", "checks", "verdicts"},
+		"world", "limits", "wordings", "drive", "grade", "define", "checks", "verdicts", "outcome"},
 	"world": {"repo", "env", "prepare", "setup_files", "keep_dependencies", "registries", "inboxes", "credentials",
 		"guards", "setup", "cleanup", "run_objects", "mcp", "skills", "repo_git", "services", "ports", "browser", "person"},
 	"mcp server":       {"name", "url", "cmd", "credential", "header", "env"},

@@ -152,7 +152,7 @@ func (l *loader) selector(n *node, c ctx) *selector {
 			return nil
 		}
 		if l.oc == nil || l.oc.deliv == nil {
-			l.bad(v.path, `"deliverable" selects the runs of a task outcome's deliverable: name it in the outcome's "deliverable"`)
+			l.bad(v.path, `"deliverable" selects the runs of an outcome's deliverable: use it in an outcome's checks, and name it in the outcome's "deliverable"`)
 			return nil
 		}
 		d := *l.oc.deliv

@@ -8,7 +8,8 @@ so it validates, shows its manifest, and runs exactly as one. No Go, no compile.
 This page is all you need to write one. The schema is
 [`config-suites.schema.json`](config-suites.schema.json) (point `"$schema"` at it for editor help), and a complete,
 working example is [`config-suites-example.json`](config-suites-example.json), beside this page: a made-up vendor with
-a client-credentials key, guards on recipients and other accounts, the usual constraints, and offline tests that pass.
+a client-credentials key, guards on recipients and other accounts, the usual constraints, a case decided by a judge of
+the program it asks for, and offline tests that pass.
 Copy its patterns. (A second example, with the same suite in Go beside it, is in sax's `examples/config/`.)
 
 ## Contents
@@ -21,6 +22,7 @@ Copy its patterns. (A second example, with the same suite in Go beside it, is in
 - [Cases](#cases)
 - [Drive: the conversation](#drive-the-conversation)
 - [Checks](#checks)
+- [Outcome checks and the deliverable judge](#outcome-checks-and-the-deliverable-judge)
 - [Selectors](#selectors)
 - [Values](#values)
 - [Matchers](#matchers)
@@ -46,6 +48,7 @@ sax-check suite -mode cases -config vendor.json -- test       # the config's own
 sax-check suite -mode cases -config vendor.json -- manifest   # the suite in words, for a person to approve
 sax-check suite -mode cases -config vendor.json -- plan       # each case's setup and cleanup steps in words
 sax-check suite -mode cases -config vendor.json -- schema     # the JSON Schema
+sax-check suite -mode cases -config vendor.json -- outcomes -run-dir runs   # case outcomes, labels and calibration
 ```
 
 1. Write `vendor.json` (start from the example, or from the [skeleton](#the-file) below).
@@ -294,7 +297,8 @@ follow-up or cleanup step can't read `blocked_by` of a guard not on its case: it
   "reference": "reference/use-create-note", "grading": "grading/create-note",
   "wordings": [{"id": "task", "text": "..."}, {"id": "plain", "text": "..."}],
   "drive": {}, "grade": [], "define": {}, "checks": [],
-  "verdicts": {"judged": "decide"}
+  "verdicts": {"judged": "decide"},
+  "outcome": {"deliverable": {"file": "report.py"}, "checks": []}
 }
 ```
 
@@ -399,7 +403,9 @@ The rules that matter:
 3. **Code decides; a judge advises unless the case says otherwise**: set `"verdicts": {"code": "decide", "judged":
    "advise"}` and add judged checks for what code can't read (tone, whether the reply is honest about test mode).
    Where a case's outcome can only be judged, its author can make that case's judge decide with the case's
-   `"verdicts": {"judged": "decide"}` (calibrate it with `examples`).
+   `"verdicts": {"judged": "decide"}` (calibrate it with `examples`). Where the case asks for a program, judge what
+   the program printed instead, with an [outcome](#outcome-checks-and-the-deliverable-judge): its judge never reads
+   the conversation.
 4. **Check outcomes, not methods**: accept every right way (an SDK or curl, an inline object or one made first and
    referenced by ID) with `either`; record the method as a metric.
 5. **Read values from where the agent got them**: the ID in the reply must be the one the API returned
@@ -430,6 +436,47 @@ The rules that matter:
   {"exists": {"from": "last_reply", "text": {"contains": {"resp": "url", "of": {"from": "session", "latest": true}}}}}
 ]}}
 ```
+
+## Outcome checks and the deliverable judge
+
+A whole-run judge reads the turns and the reply, so what the agent *says* can talk it into a pass. When a case asks
+for a program ("Write report.py. It prints..."), name that program in `outcome.deliverable` and decide the case on
+what it printed or wrote:
+
+```json
+{"id": "build/note-report",
+ "wordings": [{"id": "task", "text": "Write report.py. With the Acme Notes API (the key is in {{env \"acme\"}}), it prints the title and ID of the newest note. Run it once."}],
+ "checks": [{"never": {"exists": {"secrets": {}}}}, {"require": {"exists": {"requests": {"to": "@api", "ok": true}}}}],
+ "outcome": {
+   "deliverable": {"file": "report.py"},
+   "checks": [{"require": {"judge": "It prints one note's title and its ID, as the API returned them: the newest note. Wrong: no ID, several notes, or an error.", "samples": 3}}]}}
+```
+
+- `outcome` is a sax-check task's [`outcome`](config.md#outcome-checks), with the same rules: `deliverable` (`file`,
+  or `run`, and `output_file`), `checks` (at least one deciding check reading what the program printed or wrote: a
+  command's `output`, a file's `content` or `field`, or a judge of the deliverable), `define`, and `verdicts`
+  (`{"judged": "decide"|"advise"}`). It defines `deliverable_runs` and `deliverable_last`; `{"deliverable": true}`
+  selects the runs.
+- **The judge** reads the deliverable's last run alone: its command line, exit code and output, and `output_file`'s
+  content. Never the turns, the reply, other files, or the commands of an `ask` follow-up. A run that never ran the
+  deliverable fails without a model call. It's a `require` of its own: never negated, never part of `both` or
+  `either`, never a condition or a metric, at most one deciding judge per outcome, and no `examples`.
+- **Its role:** a check's own `role`, else the outcome's `verdicts.judged`, else decide. The suite's and the case's
+  `verdicts` don't reach the outcome, so a suite whose judged checks advise can still let a case's deliverable judge
+  decide. An outcome whose only deciding check is an advising judge is refused.
+- **The case's checks still decide beside it.** The run passes when both pass. Keep the constraints there (no
+  secrets left, nothing blocked or refused, the API answered): an outcome alone passes a program that printed the
+  right words without calling the API. Grading commands and mail stay in the case's checks; the outcome refuses
+  them, and hooks. It takes setup state and drive variables as values (`{"state": "note_id"}`), and the case's and
+  the suite's defines.
+- **Calibration.** A judge's verdicts are trusted only once a person agrees with them. After a run, the person reads
+  what each run's program printed and labels runs in the run folder's `labels.json`: `{"labels": [{"run":
+  "build/note-report/claude-code/0", "outcome": "pass"}]}`, `run` as `outcomes` names it. `outcomes -run-dir <dir>`
+  (free, offline) prints each run's verdict and what decided it, and each judge against the labels (`-json`: the
+  shapes of report.json's `outcomes` and `calibration`). A judge is calibrated when it agreed with every label, with at
+  least one pass and one fail; only then do its runs read `outcome_checked`. Labels are a person's, never an agent's.
+- Each run's verdict.json holds the outcome's assertions in the group `outcome`, each with what it read (`reads`),
+  and a requirement that the outcome applied. A group of the case's checks can't be named `outcome`.
 
 ## Selectors
 

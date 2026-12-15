@@ -670,7 +670,8 @@ type casesFlags struct {
 
 // runCasesCmd runs a sax command on the config suite at configPath, or one of the config's own:
 // test (its tests and guard tests), plan (each case's setup and cleanup steps in words), samples
-// (import a recorded run) and schema (the JSON Schema). It loads no hook: sax-check runs no suite
+// (import a recorded run), outcomes (a run folder's case outcomes and their judges' calibration)
+// and schema (the JSON Schema). It loads no hook: sax-check runs no suite
 // code.
 func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []string, stdout, stderr io.Writer) int {
 	if args[0] == "schema" {
@@ -690,6 +691,8 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 		return runConfigTests(c, stdout)
 	case "samples":
 		return runSamplesCmd(c, args[1:], stdout, stderr)
+	case "outcomes":
+		return runOutcomesCmd(args[1:], stdout, stderr)
 	case "plan":
 		ids := slices.Sorted(maps.Keys(c.Steps))
 		for _, id := range ids {

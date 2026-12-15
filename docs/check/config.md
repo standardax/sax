@@ -291,8 +291,8 @@ deliverable in the prompt and in `deliverable`, so there's one program to read:
   and was fixed later in the session passes. The calls that failed along the way are
   [`api-calls-succeed`](checks.md#run) Facts (friction), not failures. The run still needs at least one answer from
   the API, and no real key left in the workspace.
-- When none of its deciding checks applies to a run (a `when` arm not taken), the run fails: "the task's outcome
-  check applied" doesn't hold.
+- When none of its deciding checks applies to a run (a `when` arm not taken), the run fails: "the outcome check
+  applied" doesn't hold.
 - Each run's verdict.json marks the outcome's assertions (group `outcome`) with what each read (`reads`:
   `program_output`, `judge`, `response`, `reply` or `other`), and report.json's `outcomes` gives each keyed and
   accountless run's verdict and `decided_by` ([`task-outcome`](checks.md#run)). `program_output`, or a calibrated
@@ -300,6 +300,7 @@ deliverable in the prompt and in `deliverable`, so there's one program to read:
 - Under `sax-check suite` (`fix`), the outcome decides by default (`-assert task-outcome`); `-assert` naming another
   check makes the outcome advise ([fix](fix.md)).
 - Reading the vendor's state back after the session needs a config suite's grading commands or a Go suite for now.
+- A config suite's case takes the same `outcome` ([outcome checks](config-suites.md#outcome-checks-and-the-deliverable-judge)).
 
 #### A judged outcome
 
@@ -313,8 +314,9 @@ When the right answer isn't a fixed word, number or field, a judge decides with 
 - The judge reads the deliverable's last run alone: its command line, exit code and output (the middle cut past
   8,000 bytes), and `output_file`'s content. Never the conversation: no turns, no reply, no other files. A run where
   the deliverable never ran fails without a model call.
-- It needs `deliverable`. It's a `require` of its own: never negated (`never`, `not`), never a `when`'s condition or
-  a metric, and an outcome has at most one deciding judge. `examples` aren't taken (a task has no tests): person
+- It needs `deliverable`. It's a `require` of its own: never negated (`never`, `not`), never part of `both` or
+  `either`, never a `when`'s condition or a metric, and an outcome has at most one deciding judge. An outcome a judge
+  takes part in is decided by it (`decided_by: judge`), whatever else reads the program's output beside it. `examples` aren't taken (a task has no tests): person
   labels calibrate it instead.
 - Its role is the author's: `"verdicts": {"judged": "decide"}` or `{"judged": "advise"}` beside `checks`, or a
   check's own `role`; with neither, it decides. An outcome whose only deciding check is an advising judge is
