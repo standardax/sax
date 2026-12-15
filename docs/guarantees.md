@@ -547,7 +547,8 @@ an `Exec` environment's
 variables have no slots (configured values and formats only); the judge's bundle may redact a field a host-scoped not_secrets entry
 spared; a PEM key re-wrapped to other line lengths, base64-encoded or
 double-escaped; a prefixed format's match after a double-escaped newline (`\\n`, JSON held in a JSON string); a URI's password holding characters other than letters, digits and `_-+=~.%` (and a
-`PGPASSWORD=` value's part from the first such character on). The built-in
+`PGPASSWORD=` value's part from the first such character on, one in a quoting form other than `'…'`, `"…"` and
+`\"…\"`, or a stand-in joined by the shell to more text, `PGPASSWORD=xxxx'more'`). The built-in
 formats also redact made-up example tokens and JWTs that aren't credentials, and a host label or name part of a
 known shape, so a check reading one sees a marker unless the suite lists it in `NotSecrets`; a real value in a form `redact` doesn't know (hex, UTF-16, base64 of its
 base64, `\x` escapes), from a server's echo or from a value the agent holds (a `Signing` credential's); a run killed with

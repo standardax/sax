@@ -82,7 +82,7 @@ func (builtin) Detect(text string, _ Position) []Span {
 				if m[0] > 0 && tokenByte(text[m[0]-1]) && !escaped(text, m[0]) {
 					continue // part of a longer name ("HAS_PGPASSWORD=")
 				}
-				if !StandIn(valueToken(text, m[2])) {
+				if !sparedValue(text, m[2]) {
 					out = append(out, Span{Start: m[2], End: m[3], Kind: kind, Known: true})
 				}
 			}
@@ -99,14 +99,19 @@ func (builtin) Detect(text string, _ Position) []Span {
 	return out
 }
 
-// valueToken is the value an assignment's match starts at i, read to whitespace, a quote, a backslash or a shell
-// separator, so a stand-in the rule's alphabet would cut short ("%(pw)s", "${PW}") is judged whole.
-func valueToken(text string, i int) string {
+// valueTokenMax bounds how far past a match sparedValue reads: stand-ins are short, and a bounded read keeps the scan
+// linear on text that holds many matches.
+const valueTokenMax = 64
+
+// sparedValue reports whether the assignment value starting at i is a stand-in, read whole to whitespace, a quote, a
+// backslash or a shell separator, so one the rule's alphabet would cut short ("%(pw)s") is judged whole. A value that
+// runs past valueTokenMax is not spared.
+func sparedValue(text string, i int) bool {
 	j := i
-	for j < len(text) && !strings.ContainsRune(" \t\r\n'\"\\;&|", rune(text[j])) {
+	for j < len(text) && j-i < valueTokenMax && !strings.ContainsRune(" \t\r\n'\"\\;&|", rune(text[j])) {
 		j++
 	}
-	return text[i:j]
+	return j-i < valueTokenMax && StandIn(text[i:j])
 }
 
 // bounded finds re's matches in text that no token byte ([A-Za-z0-9_-]) comes just before, resuming one byte after a

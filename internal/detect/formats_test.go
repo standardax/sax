@@ -50,11 +50,14 @@ func TestBuiltinRulesExamples(t *testing.T) {
 				t.Errorf("%s: fails the validator: %v", r.ID, err)
 			}
 		}
-		// An exempt rule skips the validator, but still finds nothing in a marker, a digest or a UUID.
-		for _, pr := range probes {
-			if got := builtinRedact(t, pr); got != pr {
-				t.Errorf("%s: probe %q redacted: %q", r.ID, pr, got)
-			}
+	}
+}
+
+// No built-in rule, exempt ones included (they skip the validator), finds anything in a marker, a digest or a UUID.
+func TestBuiltinRulesSpareProbes(t *testing.T) {
+	for _, pr := range probes {
+		if got := builtinRedact(t, pr); got != pr {
+			t.Errorf("probe %q redacted: %q", pr, got)
 		}
 	}
 }
@@ -92,6 +95,7 @@ func TestBuiltinNearMisses(t *testing.T) {
 		{"PGPASSWORD=xxxxxxxx psql", "PGPASSWORD=xxxxxxxx psql"},
 		{"PGPASSWORD=%(pw)s psql", "PGPASSWORD=%(pw)s psql"},
 		{"HAS_PGPASSWORD=true", "HAS_PGPASSWORD=true"},
+		{`PGPASSWORD="$(pass show db)" psql`, `PGPASSWORD="$(pass show db)" psql`},
 		{"eyJa.eyJb.c", "eyJa.eyJb.c"},
 		{"https://eyJabcd.eyJabcd.attacker-site.test/x", "https://eyJabcd.eyJabcd.attacker-site.test/x"},
 	} {
