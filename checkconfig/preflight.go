@@ -61,6 +61,9 @@ func (c *Config) preflightProblems() [][2]string {
 	bad := func(field, format string, a ...any) { out = append(out, [2]string{field, fmt.Sprintf(format, a...)}) }
 	// Tasks' exclusive names, checked here to keep validate's length.
 	for i, t := range c.Tasks {
+		if len(t.Exclusive) > 8 {
+			bad(fmt.Sprintf("tasks[%d].exclusive", i), "tasks[%d].exclusive: at most 8 names", i)
+		}
 		for _, x := range t.Exclusive {
 			if !exclusiveRE.MatchString(x) {
 				bad(fmt.Sprintf("tasks[%d].exclusive", i), "tasks[%d].exclusive: %q must be lower case, letters, digits, '.', '_' and '-', at most 64", i, x)
