@@ -10,6 +10,7 @@ import (
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runner"
 	"github.com/standardax/sax/internal/sandbox"
@@ -121,7 +122,8 @@ type PickOptions struct {
 	// The classifier: its provider, model and key (ResolveClassifier: flags, sax.lock's classifier,
 	// the default; never the judge's). The key defaults to the provider's variable.
 	ClassifierProvider, ClassifierModel, ClassifierKeyEnv string
-	PricesFile                                            string // as run's -prices; also prices memory-baseline calls
+	PricesFile                                            string        // as run's -prices; also prices memory-baseline calls
+	Prices                                                *price.Custom // as run's: PricesFile read and confirmed, used in its place
 	Parallel                                              int
 
 	Sandbox    string            // -sandbox: the agent runs' backend
@@ -175,7 +177,7 @@ func RunPicks(ctx context.Context, w io.Writer, s *suite.Suite, o PickOptions) (
 	return measure.RunPicks(ctx, w, measure.PickConfig{
 		RunDir: o.RunDir, Study: o.Study, Modes: o.Modes, Harnesses: harnesses, Agents: harness.Agents(), Defaults: defaults, Runners: runners,
 		ClassifierProvider: cc.Provider, ClassifierModel: cc.Model, ClassifierKeyEnv: o.ClassifierKeyEnv,
-		PricesFile: o.PricesFile, Parallel: o.Parallel, WebSearch: harness.WebSearch,
+		PricesFile: o.PricesFile, Prices: o.Prices, Parallel: o.Parallel, WebSearch: harness.WebSearch,
 		Product: s.Product, Studies: s.Picks, Budget: s.Budget, Formats: s.Formats,
 		Agent: PickAgent(s, o, agent), Classify: o.Classify, Memory: o.Memory, History: o.History, Cost: o.Cost,
 		LockDir: lockPickDir,
@@ -218,7 +220,7 @@ func ReclassifyPicks(ctx context.Context, w io.Writer, s *suite.Suite, o PickOpt
 	}
 	return measure.Reclassify(ctx, w, measure.PickConfig{
 		RunDir: o.Reclassify, Study: o.Study, ClassifierProvider: cc.Provider, ClassifierModel: cc.Model, ClassifierKeyEnv: o.ClassifierKeyEnv,
-		PricesFile: o.PricesFile, Product: s.Product, Studies: s.Picks, Budget: s.Budget, Formats: s.Formats,
+		PricesFile: o.PricesFile, Prices: o.Prices, Product: s.Product, Studies: s.Picks, Budget: s.Budget, Formats: s.Formats,
 		Classify: o.Classify, Cost: o.Cost, LockDir: lockPickDir,
 	})
 }
@@ -267,7 +269,7 @@ func (o PickOptions) withTestHooks() PickOptions {
 // wording, one turn, an empty workspace, no credentials and no checks.
 func PickAgent(s *suite.Suite, o PickOptions, run func(context.Context, *suite.Suite, suite.CaseRef, RunOptions) (verdict.Run, *rec.Record, error)) measure.AgentRunFunc {
 	return func(ctx context.Context, q measure.AgentReq) (measure.Result, error) {
-		ro := RunOptions{Case: q.ID, RunDir: q.RunDir, Harness: q.Harness, SuiteDir: o.SuiteDir, PricesFile: o.PricesFile,
+		ro := RunOptions{Case: q.ID, RunDir: q.RunDir, Harness: q.Harness, SuiteDir: o.SuiteDir, PricesFile: o.PricesFile, Prices: o.Prices,
 			Model: q.Model, Image: q.Image, HarnessKeyEnv: q.KeyEnv}.WithHarnessDefaults()
 		ro.Sandbox, ro.Resources = o.Sandbox, o.Resources
 		ro.BudgetLeft, ro.BudgetSet = q.BudgetLeft, q.BudgetSet

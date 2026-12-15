@@ -69,7 +69,7 @@ func printFixReport(w io.Writer, out FixOutput, plain bool) {
 	agent := out.AgentUSD
 	cost := strings.Join([]string{textfmt.Money(out.CostUSD) + " total", textfmt.Money(agent) + " (agent)",
 		textfmt.Money(out.JudgeUSD) + " (judge)"}, " "+g.Sep+" ")
-	cost += unknownSpendSuffix(out.Unpriced, out.JudgeUnpriced, "judging")
+	cost += unknownSpendSuffix(out.Unpriced, out.JudgeUnpriced, "judging") + customPricesSuffix(out.CustomPrices)
 	fewest, most := min(out.Baseline.Runs, out.Cand.Runs), max(out.Baseline.Runs, out.Cand.Runs)
 	sample := fmt.Sprintf("%d runs per arm", most)
 	switch {

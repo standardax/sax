@@ -450,7 +450,7 @@ needs its row in the table, by hand.
 
 - `internal/preflight`: 660 lines; imports detect, pattern, proxy, query, rec, runfiles, verdict.
 
-- `internal/price`: 300 lines; imports nothing from the module.
+- `internal/price`: 510 lines; imports nothing from the module.
 
 - `internal/probe`: 5.3k lines; imports checkcatalog, mcptool, netguard, pattern, proxyenv, query, sse, verdict.
 

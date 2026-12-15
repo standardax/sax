@@ -264,6 +264,7 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 			if rr.JudgeUnpr != "" {
 				out.JudgeUnpriced++
 			}
+			out.CustomPrices = addSorted(out.CustomPrices, rr.CustomPrices...)
 			if arm != "record" {
 				for _, m := range fr.Misses {
 					if !misses[m] {

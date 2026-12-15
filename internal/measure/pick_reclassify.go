@@ -59,7 +59,7 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 	if err := load(); err != nil {
 		return out, err
 	}
-	prices, err := price.Table(o.PricesFile)
+	prices, err := o.Prices.TableOr(o.PricesFile)
 	if err != nil {
 		return out, err
 	}
@@ -89,7 +89,7 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 	}
 	if !priced && o.Budget > 0 && !o.Cost.EstimateOnly {
 		// The Budget couldn't stop the calls: their spend can't be counted against it.
-		return out, fmt.Errorf("no price for the classifier's model %q, so its spend can't be counted against the suite's budget ($%.2f): give it in -prices", model, o.Budget)
+		return out, fmt.Errorf("no price for the classifier's model %q, so its spend can't be counted against the suite's budget ($%.2f): use a classifier model sax prices", model, o.Budget)
 	}
 	if err := o.Cost.Allow(w, est, !priced); err != nil {
 		return out, err
@@ -320,7 +320,7 @@ func keepClassification(old, nr pickRun, delta llm.Usage, prices map[string]pric
 func reclassifyNotes(done, n int, spent float64, unpriced, stopped string) []string {
 	notes := []string{fmt.Sprintf("reclassified %d of %d saved answers, spending $%.2f", done, n, spent)}
 	if unpriced != "" {
-		notes[0] = fmt.Sprintf("reclassified %d of %d saved answers, spending $%.2f and an unknown amount (no price for %s: give it in -prices)", done, n, spent, unpriced)
+		notes[0] = fmt.Sprintf("reclassified %d of %d saved answers, spending $%.2f and an unknown amount (no price for %s)", done, n, spent, unpriced)
 	}
 	if stopped != "" {
 		notes = append(notes, "stopped: "+stopped)

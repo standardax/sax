@@ -1,12 +1,14 @@
 package measure
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
 	"strings"
 
+	harnessapi "github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/textfmt"
 )
 
@@ -182,8 +184,27 @@ func PrintRunEstimate(w io.Writer, s Suite, cfg RunEstimateConfig) (float64, boo
 	if s.Budget > 0 {
 		line += fmt.Sprintf("; the suite's Budget stops runs at $%.2f", s.Budget)
 	}
+	line += "; " + estimateModels(cfg.Harnesses, cfg.Models)
 	fmt.Fprintln(w, line)
 	return total, len(unknown) > 0
+}
+
+// estimateModels names the model each harness runs, so a person reads which model an estimate is
+// for: "model: Codex gpt-6.2-sol", or "models: ..." for several harnesses. A harness with no model
+// asked for runs its default; Cursor, with none, its account's own.
+func estimateModels(harnesses []string, models map[string]string) string {
+	var parts []string
+	for _, h := range harnesses {
+		m := cmp.Or(models[h], harnessapi.DefaultsOf(h).Model)
+		if m == "" {
+			m = "its account's default"
+		}
+		parts = append(parts, cmp.Or(harnessName(h), h)+" "+m)
+	}
+	if len(parts) == 1 {
+		return "model: " + parts[0]
+	}
+	return "models: " + strings.Join(parts, ", ")
 }
 
 // pricedFrom names where the estimate's prices came from when the history priced some: the
