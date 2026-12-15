@@ -63,6 +63,7 @@ import (
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/saxhook"
+	"github.com/standardax/sax/internal/saxrev"
 	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/internal/verdict"
 	"github.com/standardax/sax/results"
@@ -219,8 +220,17 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 	cf.Register(fs, "the pick classifier's key variable (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)")
 	fs.Var(&o.standards, "standards", "the outside standards whose published documents the probe also reads, comma-separated ("+knownStandards()+"), all or none (default: vendor.json's standards, else all; docs/check/standards.md)")
 	fs.StringVar(&o.saxDir, "sax-dir", "", "a sax checkout's module folder, for a sax-check built from it (its proxy is built from there)")
+	version := fs.Bool("version", false, "print sax-check's version and the commit it was built from, and exit; it takes no other flag")
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
 		return o, code, false
+	}
+	if *version {
+		if len(args) != 1 { // any other flag or argument, -version given twice too
+			fmt.Fprintln(stderr, "-version takes no other flags or arguments")
+			return o, 2, false
+		}
+		fmt.Fprintln(stdout, saxrev.Version().Line("sax-check"))
+		return o, 0, false
 	}
 	fs.Visit(func(f *flag.Flag) {
 		o.harnessSet = o.harnessSet || f.Name == "harness"

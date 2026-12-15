@@ -891,7 +891,7 @@ func TestMainReturnsTheExitCode(t *testing.T) {
 	old := os.Args
 	t.Cleanup(func() { os.Args = old })
 	for args, want := range map[string]int{"": 2, "help": 0, "-h": 0, "--help": 0, "bogus": 2,
-		"list -bogus": 2, "list -h": 0, "list": 0} {
+		"list -bogus": 2, "list -h": 0, "list": 0, "-version": 0, "--version": 0, "-version list": 2} {
 		os.Args = append([]string{"suite"}, strings.Fields(args)...)
 		if got := Main(s); got != want {
 			t.Errorf("%q: %d, want %d", args, got, want)

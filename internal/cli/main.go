@@ -32,6 +32,7 @@ import (
 	"github.com/standardax/sax/internal/runner"
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/saxlock"
+	"github.com/standardax/sax/internal/saxrev"
 	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/internal/store"
 	"github.com/standardax/sax/internal/suite"
@@ -81,16 +82,25 @@ func Commands() []string {
 //   - 3: runs refused for their estimated cost (-max-usd), or stopped by a spend cap alone, every
 //     spend known.
 //
-// -h prints to stdout and returns 0. Its context is cancelled on SIGINT and SIGTERM, so runs in
+// -h prints to stdout and returns 0; so does -version, the sax version and commit the suite's
+// binary was built with (saxrev.Version). Its context is cancelled on SIGINT and SIGTERM, so runs in
 // flight tear down.
 func Main(args []string, s *suite.Suite) int {
-	const usage = "usage: <suite> run|validate|list|judge|report|pick|fix|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags)"
+	const usage = "usage: <suite> run|validate|list|judge|report|pick|fix|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; <suite> -version prints sax's version)"
 	if len(args) < 1 {
 		fmt.Fprintln(os.Stderr, usage)
 		return 2
 	}
 	if slices.Contains([]string{"-h", "-help", "--help", "help"}, args[0]) {
 		fmt.Println(usage)
+		return 0
+	}
+	if slices.Contains([]string{"-version", "--version"}, args[0]) {
+		if len(args) > 1 {
+			fmt.Fprintln(os.Stderr, "-version takes no other flags or arguments")
+			return 2
+		}
+		fmt.Println(saxrev.Version().Line("sax"))
 		return 0
 	}
 	for _, c := range commands {

@@ -429,7 +429,7 @@ func withStandInEnv(val string) func() {
 }
 
 func takesSuiteDir(cmd string) bool {
-	return !slices.Contains([]string{"report", "mcp-auth", "-h", "-help", "--help", "help"}, cmd)
+	return !slices.Contains([]string{"report", "mcp-auth", "-h", "-help", "--help", "help", "-version", "--version"}, cmd)
 }
 
 // needsBuildModule reports whether cmd starts sandboxes and therefore needs the generated
