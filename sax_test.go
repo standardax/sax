@@ -485,11 +485,39 @@ func TestTemplatedTurns(t *testing.T) {
 		s := d.Start(Vars(vars))
 		vars["order"] = "changed after Start"
 		s.Say("Cancel {{.order}} in {{runid}} with {{env \"api\"}}", Templated(), Named("cancel"))
-		s.Hint("Literal {{.order}}")
+		s.Hint("Literal {{order}} and {{environment}}")
+		s.Say(`{{"{{.name}}"}} is a template of yours`, Templated())
 	})
-	if len(r.Turns) != 3 || r.Turns[1].Message != "Cancel BS-1 in "+r.RunID+" with API_KEY" || r.Turns[1].Name != "cancel" ||
-		r.Turns[2].Message != "Literal {{.order}}" || r.Incomplete != "" {
+	if len(r.Turns) != 4 || r.Turns[1].Message != "Cancel BS-1 in "+r.RunID+" with API_KEY" || r.Turns[1].Name != "cancel" ||
+		r.Turns[2].Message != "Literal {{order}} and {{environment}}" || r.Turns[3].Message != "{{.name}} is a template of yours" || r.Incomplete != "" {
 		t.Fatalf("turns %+v incomplete %q", r.Turns, r.Incomplete)
+	}
+	// A turn sent as written that still holds one of sax's own actions isn't sent: the run is
+	// incomplete, and nothing after it is sent.
+	for _, text := range []string{"Pat is customer {{.customer}}", "in {{ runid }}", `key in {{env "api"}}`, "{{- run_date -}}", "{{browser}}"} {
+		r = run(func(d *Driver) {
+			s := d.Start(Vars(map[string]any{"order": "BS-1"}))
+			s.Say(text, Named("try-it"))
+			s.Say("after")
+		})
+		if len(r.Turns) != 1 || !strings.HasPrefix(r.Incomplete, `the follow-up "try-it" holds {{`) || !strings.Contains(r.Incomplete, "wasn't sent") {
+			t.Errorf("%q: turns %d incomplete %q", text, len(r.Turns), r.Incomplete)
+		}
+	}
+	// A var whose value is itself an action would reach the agent unrendered: the run doesn't start.
+	r = run(func(d *Driver) {
+		s := d.Start(Vars(map[string]any{"order": "{{runid}}"}))
+		s.Say("after")
+	})
+	if len(r.Turns) != 0 || !strings.HasPrefix(r.Incomplete, `the var "order" is {{runid}}`) {
+		t.Fatalf("a var holding an action: turns %d incomplete %q", len(r.Turns), r.Incomplete)
+	}
+	// One that holds an action among other text is a snippet the agent may be meant to see.
+	r = run(func(d *Driver) {
+		d.Start(Vars(map[string]any{"order": "the chart's {{ .Values.host }}"}))
+	})
+	if len(r.Turns) != 1 || r.Turns[0].Message != "Start the chart's {{ .Values.host }}" || r.Incomplete != "" {
+		t.Fatalf("a snippet in a var: turns %+v incomplete %q", r.Turns, r.Incomplete)
 	}
 	r = run(func(d *Driver) {
 		s := d.Start(Vars(map[string]any{"order": "BS-1"}))
@@ -506,6 +534,52 @@ func TestTemplatedTurns(t *testing.T) {
 	})
 	if len(r.Turns) != 0 || !strings.HasPrefix(r.Incomplete, "rendering the wording: ") {
 		t.Fatalf("turns %d incomplete %q", len(r.Turns), r.Incomplete)
+	}
+	// Nor is an unfilled action's reason put in place of the first.
+	r = run(func(d *Driver) {
+		s := d.Start()
+		s.Say("customer {{.customer}}")
+	})
+	if len(r.Turns) != 0 || !strings.HasPrefix(r.Incomplete, "rendering the wording: ") {
+		t.Fatalf("turns %d incomplete %q", len(r.Turns), r.Incomplete)
+	}
+}
+
+// unfilledAction knows every function a wording's template has: one added to templateFuncs
+// must be added to unfilledActionRE too, or a turn could send it unrendered.
+func TestUnfilledActionKnowsEveryFunction(t *testing.T) {
+	for name := range templateFuncs("r", nil, nil, "") {
+		text := "{{" + name + "}}"
+		if name == "env" || name == "inbox" || name == "service" {
+			text = "{{" + name + ` "x"}}`
+		}
+		if unfilledAction(text) == "" {
+			t.Errorf("%s isn't found unrendered", text)
+		}
+	}
+}
+
+// unfilledAction finds sax's own template actions whole, and nothing else in braces.
+func TestUnfilledAction(t *testing.T) {
+	for text, want := range map[string]string{
+		"customer {{.customer}}":        "{{.customer}}",
+		"{{.a.b}} x":                    "{{.a.b}}",
+		`{{ env "stripe" }}`:            `{{ env "stripe" }}`,
+		`{{inbox "pat"}}`:               `{{inbox "pat"}}`,
+		`{{service "db"}}`:              `{{service "db"}}`,
+		"run {{runid}} on {{run_date}}": "{{runid}}",
+		"{{- browser -}}":               "{{- browser -}}",
+		"{{-browser-}}":                 "",
+		"{{name}} {{environment}}":      "",
+		"{{services}} {{browser_url}}":  "",
+		"{{runids}} {{inboxes}}":        "",
+		"{{ .Values.host }}":            "{{ .Values.host }}",
+		"plain text":                    "",
+		"{{env}}":                       "",
+	} {
+		if got := unfilledAction(text); got != want {
+			t.Errorf("unfilledAction(%q) = %q, want %q", text, got, want)
+		}
 	}
 }
 

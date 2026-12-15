@@ -364,7 +364,9 @@ Without `drive`, a case starts with its wording and gives the agent the case's c
   (`Session.Ask`). Before its turn a follow-up may `"handover": ["acme"]` (give the agent credentials from then on)
   and `"wait_seconds": 30`. A `hint`, `say` or `ask` text is a template like the wording: `{{.k}}` (a start var),
   `{{runid}}`, `{{run_date}}`, `{{env "acme"}}`, `{{inbox "name"}}`, `{{service "name"}}`. A template that can't render, or a
-  `{{.k}}` that names no start var, is refused when the config loads. An `incomplete` text is used as written.
+  `{{.k}}` that names no start var, is refused when the config loads. An `incomplete` text is used as written. A
+  start var whose whole value is one of these actions (a setup step that saved `{{.customer}}`) never reaches the
+  agent: the run is incomplete and doesn't start.
 
 A common follow-up answers an agent that stops to ask before doing anything, but not one that only sounds like a
 question after the work is done: `{"both": [{"asked": "last"}, {"not": {"exists": {"edits": {}}}}]}`.
