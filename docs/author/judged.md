@@ -100,6 +100,11 @@ than Anthropic was called; `cached`, input the provider read from its cache, is 
 every call, decided or not, as it's made. An unreadable `judgments.json` is moved to
 `judgments.json.unreadable` rather than overwritten; when it can't be saved, the run's notes say so (`judge cache: …`).
 A run's notes say what the judge spent when it made calls.
+`sax judge -reuse-judged` judges a saved run again without the judge: each judged assertion takes the answer the run
+folder's earlier `verdict.json` recorded for the same rubric (its samples, or its outcome), so code checks can be
+re-run at no model cost and with no key. A rubric it has no answer for (a changed one, a judged `Branch` or `When`
+condition, which `verdict.json` doesn't record once decided, a part of an `Either` or `Both`) is undecided; nothing is
+written to `judgments.json`, and the verdict's notes say the answers were reused.
 
 A record without a judge (`saxtest` without `saxtest.StubJudge`, offline validation) reports judged assertions "not
 judged": undecided, `not_judged`. A judged assertion inside a Branch arm that wasn't taken isn't graded. A `Branch` or

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/measure"
@@ -37,11 +38,15 @@ type JudgeOptions struct {
 	SuiteDir      string
 	Image         string
 
-	Choice   JudgeChoice      // -judge-provider and the escalation's flags
-	Store    string           // -store: the run is fetched from it, and the new verdict written back
-	Ctx      context.Context  // Main's: Ctrl-C cancels the judge's calls
-	Endpoint string           // tests: a stand-in for the judge provider's API
-	Launcher *runner.Launcher // tests: a stand-in for Docker
+	Choice JudgeChoice // -judge-provider and the escalation's flags
+	// ReuseJudged (-reuse-judged) grades every judged assertion with the answer the run folder's
+	// earlier verdict.json recorded for the same rubric: no model is called and no key is needed.
+	// A rubric it holds no answer for is undecided.
+	ReuseJudged bool
+	Store       string           // -store: the run is fetched from it, and the new verdict written back
+	Ctx         context.Context  // Main's: Ctrl-C cancels the judge's calls
+	Endpoint    string           // tests: a stand-in for the judge provider's API
+	Launcher    *runner.Launcher // tests: a stand-in for Docker
 }
 
 // Resolved is the judge these options choose, with sax.lock and the suite's options.
@@ -276,12 +281,18 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 	// that fails (signed out, unreachable, an integration this build doesn't link, an unknown
 	// scheme) would leave verdict.json redacted of only the values that could be read, so the run
 	// isn't judged. Before the engine, too: a refused judge doesn't touch judgments.json.
-	red, secretVals, rerr := runner.SavedRedactor(ctx, ci.Credentials, ci.Person, dir, secrets.Default(), s.Formats, jc.KeyRefs()...)
+	keyRefs := jc.KeyRefs()
+	if o.ReuseJudged {
+		keyRefs = nil // no judge is called, so its key isn't read
+	}
+	red, secretVals, rerr := runner.SavedRedactor(ctx, ci.Credentials, ci.Person, dir, secrets.Default(), s.Formats, keyRefs...)
 	if rerr != nil {
 		return verdict.Run{}, nil, fmt.Errorf("%w: the run isn't judged, rather than its verdict.json redacted of only the values that could be read", rerr)
 	}
-	eng, err := jc.Engine(dir)
-	if err != nil {
+	var eng *llm.Engine
+	if o.ReuseJudged {
+		eng = reusedJudge(dir)
+	} else if eng, err = jc.Engine(dir); err != nil {
 		return verdict.Run{}, nil, err
 	}
 	suiteDir := o.SuiteDir
@@ -319,6 +330,9 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 	if n := judgeSaveNote(eng); n != "" {
 		v.Notes = append(v.Notes, n)
 	}
+	if o.ReuseJudged {
+		v.Notes = append(v.Notes, reusedJudgeNote)
+	}
 	v.Notes = withKeptNotes(dir, v)
 	passed, cut := verdict.RunPassed(r.Stopped, r.Incomplete, r.Unobserved, v) // results.Run.Passed's rule
 	v.RunPassed, v.CutAfterPass = &passed, cut
@@ -350,4 +364,57 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 		}
 	}
 	return v, &r, nil
+}
+
+// reusedJudgeNote is the note a verdict judged with -reuse-judged carries.
+const reusedJudgeNote = "judge: judged assertions took the answers of the earlier verdict.json (-reuse-judged); no model was called"
+
+// reusedJudge is -reuse-judged's judge: for each rubric, the answer the run folder's earlier
+// verdict.json recorded for a judged assertion grading it, sample by sample in the order recorded
+// (whether the rubric was met, the reason, the evidence and the sections it rests on). A judged
+// assertion's description is its rubric; Not's is "not: <rubric>", whose rubric was met when it
+// didn't hold. A rubric it has no answer for (a changed one, a judged Branch or When condition,
+// which verdict.json doesn't record once decided, an Either's or Both's part) is undecided. It
+// caches nothing and calls no model.
+func reusedJudge(dir string) *llm.Engine {
+	type answer struct {
+		samples []verdict.Sample
+		next    int
+	}
+	answers := map[string]*answer{}
+	var mu sync.Mutex // the engine may grade samples at once
+	var old verdict.Run
+	if b, err := os.ReadFile(filepath.Join(dir, "verdict.json")); err == nil && json.Unmarshal(b, &old) == nil {
+		for _, a := range old.Assertions {
+			if !a.Judged() || !a.Applied {
+				continue
+			}
+			rubric, met := a.Description, a.Holds
+			if r, ok := strings.CutPrefix(rubric, "not: "); ok {
+				rubric, met = r, !a.Holds
+			}
+			if _, seen := answers[rubric]; seen {
+				continue
+			}
+			var ss []verdict.Sample
+			if a.Judge != nil {
+				ss = append(ss, a.Judge.Samples...) // the rubric's own answers, under a Not too
+			}
+			if len(ss) == 0 {
+				ss = []verdict.Sample{{Pass: met, Undecided: a.Undecided, Reason: a.Reason, Evidence: a.Evidence}}
+			}
+			answers[rubric] = &answer{samples: ss}
+		}
+	}
+	return llm.NewEngine(llm.FuncProvider{Provider: "reused", ModelName: "earlier verdict.json", F: func(rubric, _ string) verdict.Sample {
+		mu.Lock()
+		defer mu.Unlock()
+		a, ok := answers[rubric]
+		if !ok {
+			return verdict.Sample{Undecided: true, Reason: "no recorded answer for this rubric in the earlier verdict.json"}
+		}
+		s := a.samples[a.next%len(a.samples)]
+		a.next++
+		return s
+	}}, "")
 }
