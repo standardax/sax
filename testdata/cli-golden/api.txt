@@ -2740,8 +2740,10 @@ func Templated() TurnOption
     Templated renders a Say, Hint or Ask text as Start renders the wording:
     the same functions ({{env "name"}}, {{runid}}, {{inbox "name"}}, {{service
     "name"}}, {{browser}}) and Start's Vars ({{.order}}). Without it the text
-    is sent as written. A text that can't render makes the run incomplete,
-    and no turn is sent.
+    is sent as written, except that one still holding one of those actions
+    ({{.order}}, {{runid}}...) is never sent: it makes the run incomplete,
+    as a text that can't render does (unfilledAction). Other braces ({{name}})
+    are sent as written.
 
 type Val struct {
 	// Has unexported fields.
