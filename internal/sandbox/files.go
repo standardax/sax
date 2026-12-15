@@ -190,6 +190,34 @@ var ErrTooLarge = errors.New("file over the size limit")
 // the reader). The host reads every snapshot and every folder the agent can write this way: a link
 // or a special file the agent planted can't make it read elsewhere, block or run out of memory.
 func ReadInRoot(dir, rel string, max int64) ([]byte, error) {
+	f, err := openInRoot(dir, rel, max)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	limit := max
+	if limit < math.MaxInt64 {
+		limit++ // one byte past max says it's too large
+	}
+	b, err := io.ReadAll(io.LimitReader(f, limit))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > max {
+		return nil, fmt.Errorf("%s: %w (%d bytes)", rel, ErrTooLarge, max)
+	}
+	return b, nil
+}
+
+// OpenInRoot opens the regular file rel (slash-separated) under dir for reading, whatever its
+// size, with ReadInRoot's confinement: never outside dir, only a regular file, a FIFO refused
+// without blocking. It's for a reader that streams a file too big to hold in memory; the caller
+// closes it.
+func OpenInRoot(dir, rel string) (*os.File, error) {
+	return openInRoot(dir, rel, math.MaxInt64)
+}
+
+func openInRoot(dir, rel string, max int64) (*os.File, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
@@ -216,24 +244,13 @@ func ReadInRoot(dir, rel string, max int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
 	// It may have changed between the Lstat and the open (the agent's container writes the folder
 	// as the host reads it): what was opened is checked again.
 	if st, err := f.Stat(); err != nil || !st.Mode().IsRegular() {
+		f.Close()
 		return nil, fmt.Errorf("%s: %w", rel, ErrNotRegular)
 	}
-	limit := max
-	if limit < math.MaxInt64 {
-		limit++ // one byte past max says it's too large
-	}
-	b, err := io.ReadAll(io.LimitReader(f, limit))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(b)) > max {
-		return nil, fmt.Errorf("%s: %w (%d bytes)", rel, ErrTooLarge, max)
-	}
-	return b, nil
+	return f, nil
 }
 
 // RemoveInRoot removes rel (slash-separated) under dir and everything below it, refusing to pass

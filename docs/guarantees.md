@@ -1524,6 +1524,12 @@ guards did, and parser-differential hardening is frozen.
   (over 256 MiB, unreadable) counts as changed (`TestFileChangeCategories`, `TestChangedIsAnyChange`,
   `TestChangeFailsClosedOnUnreadable`, `TestDeletedSeesDeletions`, `TestWhereSkipsDeletedFilesUnlessSelected`,
   `TestDeletedSynthesis`, `TestFileChangeSynthesis`).
+- `Workspace.Secrets` finds a real credential value (in every form `redact` knows) or the marker it was redacted to
+  in any file, whatever its size: a file over 8 MiB, or a library file (a `node_modules`, `site-packages` or
+  `dist-packages` folder on its path), is streamed confined, in windows that overlap by the longest value, and
+  searched for those only, never counted for its size; a file that can't be read counts as holding a credential, with
+  a note (`TestSecretsSearchesBigFilesForRealValues`, `TestSecretsLibraryFilesRealValuesOnly`,
+  `TestSecretsFailsClosedOnUnreadableFiles`, `TestOpenInRootRefusesWhatTheAgentPlants`).
 - A check comparing with the run's date reads the date the run recorded when it started (`run_date`, from the host's
   clock, before its setup, never from the sandbox), whenever it's judged: `sax judge` and `report` over a saved run
   read the record's date, and a record from before it the UTC date it started, never the day of the judging
@@ -1611,7 +1617,9 @@ was served whole, and a guard on `Range` can show it `Blocked`. A Check that ret
 deciding assertions reads as advising only, so a run that meets that condition passes on its advice
 (`TestAdvisoryOnlyIsStatic` pins it; validate's source scan warns on such returns). In a `Repo` without a starter
 `.gitignore`, an `.env` the agent writes and git-ignores itself counts in `Secrets()` as a tracked file
-(`TestSecrets` pins it). A file the agent forces in with `git add -f` while the rules still ignore it counts only
+(`TestSecrets` pins it). A secret of a known shape the agent obtained itself (not a configured value), saved in a
+file over 8 MiB or in a library file, isn't found: those are searched for the real values and their markers only
+(`TestSecretsLibraryFilesRealValuesOnly` pins it). A file the agent forces in with `git add -f` while the rules still ignore it counts only
 under `IncludeIgnored()`: `Never(r.Workspace().Secrets().IncludeIgnored().Exists())` catches it. The file-change
 filters compare content only: a Repo file the starting rules git-ignore changes only under `IncludeIgnored()`, unlike
 git for a tracked file (`TestFileChangeCategories` pins it), and a mode-only change or an in-root symlink with the
