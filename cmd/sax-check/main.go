@@ -225,7 +225,7 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 		return o, code, false
 	}
 	if *version {
-		if fs.NFlag() > 1 || fs.NArg() > 0 {
+		if len(args) != 1 { // any other flag or argument, -version given twice too
 			fmt.Fprintln(stderr, "-version takes no other flags or arguments")
 			return o, 2, false
 		}

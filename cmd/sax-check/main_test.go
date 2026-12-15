@@ -1277,7 +1277,7 @@ func TestVersionFlag(t *testing.T) {
 			t.Errorf("%v: exit %d; stdout %q; stderr %q", args, code, out.String(), errb.String())
 		}
 	}
-	for _, args := range [][]string{{"-version", "-config", "vendor.json"}, {"-n", "3", "-version"}, {"-version", "extra"}, {"-version", "-nope"}} {
+	for _, args := range [][]string{{"-version", "-config", "vendor.json"}, {"-n", "3", "-version"}, {"-version", "extra"}, {"-version", "-nope"}, {"-version", "-version"}} {
 		var out, errb bytes.Buffer
 		if code := run(context.Background(), args, &out, &errb); code != 2 || out.Len() != 0 || errb.Len() == 0 {
 			t.Errorf("%v: exit %d; stdout %q; stderr %q", args, code, out.String(), errb.String())
