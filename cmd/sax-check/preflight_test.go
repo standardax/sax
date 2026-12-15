@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/standardax/sax/checkconfig"
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/preflight"
 	"github.com/standardax/sax/internal/probe"
@@ -166,10 +167,7 @@ func TestRunPreflightOutcomes(t *testing.T) {
 
 // Without a check that can tell, the key isn't even read, and the runs go ahead.
 func TestPreflightSkippedReadsNoKey(t *testing.T) {
-	c, err := LoadConfig(examplePath)
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := undeclared(t)
 	stubPreflight(t, runfiles.Preflight{Result: runfiles.PreflightPass})
 	resolveSecret = func(context.Context, string) (string, error) { t.Error("the key was read"); return "", nil }
 	b := newBuilder(c, modeKeyed)
@@ -207,5 +205,47 @@ func TestStalePreflightIsNotRead(t *testing.T) {
 	clearPreflight(dir)
 	if _, err := os.Stat(filepath.Join(dir, runfiles.PreflightFile)); err == nil {
 		t.Error("clearPreflight left it")
+	}
+}
+
+// undeclared is the example config without its declared preflight, so the default check runs.
+func undeclared(t *testing.T) *Config {
+	t.Helper()
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cr := *c.Credential
+	cr.Preflight = nil
+	c.Credential = &cr
+	return c
+}
+
+// Declared checks replace the default one, carry current_version's header, and [] runs none.
+func TestDeclaredPreflight(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := stubPreflight(t, runfiles.Preflight{Result: runfiles.PreflightPass})
+	b := newBuilder(c, modeKeyed)
+	if runPreflight(context.Background(), c, options{runDir: t.TempDir()}, probeSaw(200, nil), []string{modeKeyed}, b, io.Discard) {
+		t.Fatal("blocked")
+	}
+	if len(got.Checks) != 1 || got.Checks[0].Name != "credits" || got.Checks[0].Default || got.Checks[0].Method != "GET" ||
+		len(got.Checks[0].Require) != 1 || got.Checks[0].Require[0].Op != "gt" {
+		t.Fatalf("checks: %+v", got.Checks)
+	}
+	if v := c.CurrentVersion; v != nil && got.Checks[0].Headers[v.Header] != v.Value {
+		t.Errorf("current_version's header: %v", got.Checks[0].Headers)
+	}
+	none := undeclared(t)
+	empty := []checkconfig.PreflightConf{}
+	none.Credential.Preflight = &empty
+	resolveSecret = func(context.Context, string) (string, error) { t.Error("the key was read"); return "", nil }
+	b = newBuilder(none, modeKeyed)
+	runPreflight(context.Background(), none, options{runDir: t.TempDir()}, probeSaw(401, nil), []string{modeKeyed}, b, io.Discard)
+	if b.rep.Preflight.Result != runfiles.PreflightSkipped || !strings.Contains(b.rep.Preflight.Message, "empty") {
+		t.Errorf("[]: %+v", b.rep.Preflight)
 	}
 }

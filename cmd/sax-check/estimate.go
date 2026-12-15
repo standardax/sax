@@ -80,6 +80,11 @@ func runEstimateOnly(c *Config, o options, sel Selection, mode string, warns []s
 		}
 	}
 	modes, pick := planSteps(c, o, mode)
+	if mode == modeKeyed {
+		for _, l := range c.preflightLines() {
+			fmt.Fprintln(stderr, l)
+		}
+	}
 	est := estimateOf(c, o, modes, pick, prior)
 	total := est.Total()
 	fits := total <= o.maxUSD

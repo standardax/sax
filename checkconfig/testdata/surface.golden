@@ -92,6 +92,7 @@ type Cred (not comparable) struct
 	Secret string `json:"secret,omitempty"`
 	Live bool `json:"live,omitempty"`
 	Placement []string `json:"placement,omitempty"`
+	Preflight *[]PreflightConf `json:"preflight,omitempty"`
 type Estimate (not comparable) struct
 	Tasks float64
 	TaskCap float64
@@ -183,6 +184,26 @@ type Pick (not comparable) struct
 type PickRunner (comparable) struct
 	Harness string `json:"harness"`
 	Model string `json:"model"`
+type PreflightCond (not comparable) struct
+	Path string `json:"path"`
+	Eq encoding/json/jsontext.Value `json:"eq,omitempty"`
+	Gt *float64 `json:"gt,omitempty"`
+	Gte *float64 `json:"gte,omitempty"`
+	Lt *float64 `json:"lt,omitempty"`
+	Lte *float64 `json:"lte,omitempty"`
+	Present *bool `json:"present,omitempty"`
+	Absent *bool `json:"absent,omitempty"`
+	Contains *string `json:"contains,omitempty"`
+	method (T) Op() (string, interface{}, int)
+type PreflightConf (not comparable) struct
+	Name string `json:"name"`
+	Method string `json:"method,omitempty"`
+	URL string `json:"url"`
+	Headers map[string]string `json:"headers,omitempty"`
+	JSON encoding/json/jsontext.Value `json:"json,omitempty"`
+	Expect []int `json:"expect,omitempty"`
+	Require []PreflightCond `json:"require,omitempty"`
+	Why string `json:"why,omitempty"`
 type Price (comparable) struct
 	Input float64
 	CachedInput float64

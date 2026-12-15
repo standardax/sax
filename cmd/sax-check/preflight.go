@@ -5,6 +5,7 @@ package main
 // inconclusive check blocks every paid step, as a failed env-precheck does.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -86,7 +87,12 @@ func keyedPreflight(ctx context.Context, c *Config, o options, prep *probe.Repor
 	skipped := func(msg string) runfiles.Preflight {
 		return runfiles.Preflight{SchemaVersion: verdict.SchemaVersion, Result: runfiles.PreflightSkipped, Message: msg}
 	}
-	check, why := c.defaultPreflight(prep)
+	checks, why := c.declaredPreflight()
+	if checks == nil && why == "" {
+		var check preflight.Check
+		check, why = c.defaultPreflight(prep)
+		checks = []preflight.Check{check}
+	}
 	if why != "" {
 		return skipped(why)
 	}
@@ -108,7 +114,55 @@ func keyedPreflight(ctx context.Context, c *Config, o options, prep *probe.Repor
 		ua = ex.UserAgent
 	}
 	return preflightRun(ctx, preflight.Spec{Dir: filepath.Join(o.runDir, preflightDir), Key: key,
-		Checks: []preflight.Check{check}, Guards: c.proxyGuards(), Formats: c.formats(), UserAgent: ua})
+		Checks: checks, Guards: c.proxyGuards(), Formats: c.formats(), UserAgent: ua})
+}
+
+// declaredPreflight are credential.preflight's checks, nil when it declares none (the default
+// check runs); an empty list runs no check, and why says so.
+func (c *Config) declaredPreflight() ([]preflight.Check, string) {
+	if c.Credential.Preflight == nil {
+		return nil, ""
+	}
+	confs := *c.Credential.Preflight
+	if len(confs) == 0 {
+		return nil, "credential.preflight is empty: no check of the test account"
+	}
+	var out []preflight.Check
+	for _, p := range confs {
+		ch := preflight.Check{Name: p.Name, Method: cmp.Or(p.Method, "GET"), URL: p.URL, JSON: p.JSON, Expect: p.Expect, Why: p.Why,
+			Headers: map[string]string{}}
+		if v := c.CurrentVersion; v != nil && v.Header != "" {
+			ch.Headers[v.Header] = v.Value // a versioned API answers the current version
+		}
+		for k, v := range p.Headers {
+			ch.Headers[k] = v
+		}
+		for _, cd := range p.Require {
+			op, v, _ := cd.Op()
+			ch.Require = append(ch.Require, preflight.Cond{Path: cd.Path, Op: op, Value: v})
+		}
+		out = append(out, ch)
+	}
+	return out, ""
+}
+
+// preflightLines say, for -estimate-only, what the preflight will send before the keyed runs.
+func (c *Config) preflightLines() []string {
+	if c.Credential == nil {
+		return nil
+	}
+	checks, why := c.declaredPreflight()
+	if why != "" {
+		return []string{"preflight: " + why}
+	}
+	if checks == nil {
+		return []string{"preflight: the default check, a GET of api.probe (else api.base) with the key, when the probe sees it refuse a request without one"}
+	}
+	var out []string
+	for _, ch := range checks {
+		out = append(out, fmt.Sprintf("preflight %s: %s %s, with the key, before any keyed run", ch.Name, ch.Method, ch.URL))
+	}
+	return out
 }
 
 // preflightKey is where the preflight's requests put the key: the header the keyed tools/list
@@ -134,7 +188,7 @@ func (c *Config) preflightKey() (preflight.Key, string) {
 			return k, ""
 		}
 	}
-	return k, "the key goes only in a request body, which a GET can't carry: declare credential.preflight to check the test account"
+	return k, "the key goes only in a request body, where the preflight doesn't put it: no check of the test account"
 }
 
 // defaultPreflight is sax's own check when vendor.json declares none: a GET of api.probe (else
