@@ -71,7 +71,7 @@ func TestVendorSpendCap(t *testing.T) {
 		if resp.StatusCode != s.status {
 			t.Fatalf("step %d %s: %d %s, want %d", i, s.path, resp.StatusCode, body, s.status)
 		}
-		if s.status == 402 && (string(body) != `{"error":{"code":"spending_limit_reached","message":"spending limit reached for this account"}}`) {
+		if s.status == 402 && (string(body) != rec.SpendCapBody) {
 			t.Errorf("the cap's refusal: %s", body)
 		}
 	}

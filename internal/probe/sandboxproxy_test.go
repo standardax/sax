@@ -211,10 +211,12 @@ func TestSandboxProxyOwnBadGateway(t *testing.T) {
 		"/forbid":  rec.ForbiddenBody,
 		"/forbid0": `{"error":{"code":"forbidden","message":"forbidden by network policy"}}`,
 		"/busy":    `{"error":{"code":"service_unavailable","message":"the service is busy: try again shortly"}}`,
-		"/spend":   `{"error":{"code":"spending_limit_reached","message":"x"}}`,
+		"/spend":   rec.SpendCapBody,
+		"/spend0":  `{"error":{"code":"spending_limit_reached","message":"x"}}`,
+		"/vspend":  `{"error":{"code":"policy_limit_reached","message":"you are over your plan's limit"}}`,
 		"/v403":    `{"error":{"code":"forbidden","message":"missing scope: read"}}`,
 	}
-	statuses := map[string]int{"/forbid": 403, "/forbid0": 403, "/busy": 503, "/spend": 402, "/v403": 403}
+	statuses := map[string]int{"/forbid": 403, "/forbid0": 403, "/busy": 503, "/spend": 402, "/spend0": 402, "/vspend": 402, "/v403": 403}
 	site, _, pu := startSandbox(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "html") {
 			w.Header().Set("Content-Type", "text/html")
@@ -230,7 +232,7 @@ func TestSandboxProxyOwnBadGateway(t *testing.T) {
 	})
 	c := New(Options{PerHost: time.Millisecond, Proxy: &SandboxProxy{URL: pu, CA: site.Certificate()}})
 	for path, proxys := range map[string]bool{"/bad": true, "/connect": true, "/timeout": true, "/reach": true, "/vendor": false, "/html": false,
-		"/forbid": true, "/forbid0": true, "/busy": true, "/spend": true, "/v403": false} {
+		"/forbid": true, "/forbid0": true, "/busy": true, "/spend": true, "/spend0": true, "/vspend": false, "/v403": false} {
 		r := c.Do(context.Background(), Request{URL: "https://example.com" + path, NoRobots: true})
 		if got := r.Status == 0 && strings.Contains(r.Error, "proxy"); got != proxys {
 			t.Errorf("GET %s: status %d, error %q; want the proxy's %v", path, r.Status, r.Error, proxys)

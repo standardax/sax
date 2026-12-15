@@ -604,7 +604,7 @@ func (e *FakeEvent) Frame(sent bool, data string) *FakeEvent {
 func (e *FakeEvent) OverCap() *FakeEvent {
 	if q := e.req(); q != nil {
 		q.Refused = rec.RefusedSpendCap
-		proxyAnswer(q, http.StatusPaymentRequired, `{"error":{"code":"spending_limit_reached","message":"spending limit reached for this account"}}`)
+		proxyAnswer(q, http.StatusPaymentRequired, rec.SpendCapBody)
 	}
 	return e
 }

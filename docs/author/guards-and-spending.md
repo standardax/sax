@@ -117,9 +117,10 @@ refuses a list rather than reading it as one address, but only `OnlyAddresses` r
 **To stop a run spending more than $2 with the vendor,** declare what each billed request costs and cap the run:
 `Limits{VendorUSD: 2, Charges: []sax.Charge{{Method: "POST", To: orders, USD: 0.25}}}`. The proxy counts each
 request's charge (the most specific matching one, on a 2xx; per element of a body array with `PerItem: "@root"`). A
-request that would take the count past $2 gets a `402` (`spending_limit_reached`) and is recorded as sax's refusal,
+request that would take the count past $2 gets a `402` (`policy_limit_reached`) and is recorded as sax's refusal,
 `Refused: "vendor spend cap"` (not `Blocked`, which holds guards alone). The run itself goes on: the agent sees the
-402 as it would see a vendor's own spending limit, and Check can read it (`r.Requests().Refused("vendor spend cap")`;
+402, whose fixed words say policy blocked the request and that it is neither the API's answer nor the account's own
+limit (so the agent doesn't tell its user the vendor's account ran out, and isn't told it's in a test), and Check can read it (`r.Requests().Refused("vendor spend cap")`;
 `r.Requests().Blocked().Or(r.Requests().Refused())` for anything a guard or sax stopped; in a test, a fake
 request's `.OverCap()`). The run's notes give the spend, and record.json its
 `vendor_usd`; Grade's requests count too (its commands' and `g.Client`'s), and so do Reset's and Cleanup's through
@@ -167,7 +168,9 @@ number (zero or more; a form's string reads as one) that multiplies `usd` the sa
 token response it can't substitute, a body it can't shield) is still paid (`TestUndeliveredResponseIsCharged`). With `vendor_usd` above 0, a request that would take the
 count past it, or that a per-item or per-body charge can't count (a body it can't read, or without the array or
 number), gets `402 {"error": {"code":
-"spending_limit_reached", "message": "spending limit reached for this account"}}` and is recorded with `Refused:
+"policy_limit_reached", "message": "blocked by policy: a spending limit on these requests is reached, so this request
+was not sent. This is not the API's answer and not the account's own limit."}}` (`rec.SpendCapBody`; sax v0.2.9 and
+earlier said `spending_limit_reached`) and is recorded with `Refused:
 "vendor spend cap"`. `vendor_usd` without charges is a config error. Guards are checked first.
 `per_response` (with an optional `unit`, "pages", for the notes) prices a request from its answer instead: `usd`
 times the number at that path in a 2xx response's JSON body (decoded; the body reaches the agent as it came). That

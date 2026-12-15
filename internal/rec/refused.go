@@ -48,7 +48,8 @@ func RefusedResponseKind(kind string) bool {
 }
 
 // The bodies the agent gets when the proxy refuses (internal/proxy's forbid and badGateway), byte
-// for byte: one 403 and one 502 whatever stopped the request, naming no guard nor refusal kind.
+// for byte: one 403 and one 502 whatever stopped the request, naming no guard nor refusal kind (the
+// spend cap's 402 is SpendCapBody, below).
 // The 403 says, in fixed words, that policy blocked the request, and that it is neither the API's
 // answer nor a network failure, so an agent doesn't read it as a sandbox with no network; it names
 // no guard, kind, host, path or budget, says nothing of a test, and nothing of how to get past it.
@@ -59,6 +60,22 @@ const (
 	ForbiddenBody    = `{"error":{"code":"forbidden","message":"` + ForbiddenMessage + `"}}`
 	BadGatewayBody   = `{"error":{"code":"upstream_error","message":"bad gateway"}}`
 )
+
+// The 402 the agent gets when the vendor spend cap refuses a request (internal/proxy's spend cap),
+// byte for byte. In the 403's words: policy blocked the request, and it isn't the API's answer nor
+// a limit of the account, so an agent doesn't tell its user the vendor's account ran out; it names
+// no cap, budget, amount, host or path, and says nothing of a test. The request was never sent (a
+// response-priced charge refuses only the calls after the one that passed the cap).
+// TestSpendCapTextNamesNothing checks the words.
+const (
+	SpendCapCode    = "policy_limit_reached"
+	SpendCapMessage = "blocked by policy: a spending limit on these requests is reached, so this request was not sent. This is not the API's answer and not the account's own limit."
+	SpendCapBody    = `{"error":{"code":"` + SpendCapCode + `","message":"` + SpendCapMessage + `"}}`
+)
+
+// SpendCapCodeBefore is the 402's code from sax v0.2.9 and earlier ("spending limit reached for
+// this account", in a vendor's words), which a proxy of an older sax still sends.
+const SpendCapCodeBefore = "spending_limit_reached"
 
 // ForbiddenMessageBefore is the 403's message from sax v0.2.8 and earlier, which a proxy of an
 // older sax still sends.

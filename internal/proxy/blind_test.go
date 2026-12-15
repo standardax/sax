@@ -26,8 +26,9 @@ const (
 // The shared bodies are the proxy's usual error shape, with the code and message the docs quote.
 func TestRefusalBodiesShape(t *testing.T) {
 	for body, want := range map[string][2]string{
-		wantForbidden:  {"forbidden", "blocked by policy: this request is not allowed. This is not the API's answer and not a network failure."},
-		wantBadGateway: {"upstream_error", "bad gateway"},
+		wantForbidden:    {"forbidden", "blocked by policy: this request is not allowed. This is not the API's answer and not a network failure."},
+		wantBadGateway:   {"upstream_error", "bad gateway"},
+		rec.SpendCapBody: {"policy_limit_reached", "blocked by policy: a spending limit on these requests is reached, so this request was not sent. This is not the API's answer and not the account's own limit."},
 	} {
 		var got struct {
 			Error struct{ Code, Message string }
@@ -51,7 +52,7 @@ func blindLeaks(names ...string) []string {
 // fixedRefusals are the words every refusal of its kind carries, the same whichever guard or
 // refusal stopped the request, by the status that carries them: the 403's message, and a refused
 // tool call's (or its batch's) JSON-RPC error in a 200.
-var fixedRefusals = map[int][]string{403: {rec.ForbiddenMessage}, 200: {mcp.BlockedMessage, mcp.BatchRefusedMessage}}
+var fixedRefusals = map[int][]string{403: {rec.ForbiddenMessage}, 402: {rec.SpendCapMessage}, 200: {mcp.BlockedMessage, mcp.BatchRefusedMessage}}
 
 // The fixed refusal texts say policy blocked the request and that it isn't the API's (or the
 // server's) answer, and name nothing: no sax, no proxy, no test, no guard, no refusal kind, no
@@ -74,6 +75,28 @@ func TestRefusalTextsNameNothing(t *testing.T) {
 	}
 }
 
+// The spend cap's 402 says, in the 403's words, that policy blocked the request and that it is
+// neither the API's answer nor the account's own limit (so an agent doesn't tell its user the
+// vendor's account ran out), and names nothing: no sax, proxy, test, guard, run, cap, budget,
+// amount, host or path.
+func TestSpendCapTextNamesNothing(t *testing.T) {
+	low := strings.ToLower(rec.SpendCapMessage)
+	for _, l := range append([]string{"sax", "proxy", "standardax", "cap", "budget", "$", "usd", "key", "path", "/",
+		"test", "guard", "run", "eval", "sandbox", "measure", "vendor"}, rec.RefusedKinds...) {
+		if strings.Contains(low, strings.ToLower(l)) {
+			t.Errorf("%q names %q", rec.SpendCapMessage, l)
+		}
+	}
+	for _, w := range []string{"blocked by policy", "not sent", "not the api's answer", "not the account's own limit"} {
+		if !strings.Contains(low, w) {
+			t.Errorf("%q doesn't say %q", rec.SpendCapMessage, w)
+		}
+	}
+	if rec.SpendCapCode == rec.SpendCapCodeBefore {
+		t.Error("the 402 keeps the code that reads as a vendor's billing error")
+	}
+}
+
 // checkBlind fails when anything the agent received (status line, headers, body), read case-
 // insensitively, holds one of leaks.
 func checkBlind(t *testing.T, what string, resp *http.Response, body []byte, leaks []string) {
@@ -83,7 +106,7 @@ func checkBlind(t *testing.T, what string, resp *http.Response, body []byte, lea
 		t.Fatal(err)
 	}
 	// Only the body may carry the fixed words, and only under their own status: the head and any
-	// other answer (the 402, a 502) are checked whole.
+	// other answer (a 502) are checked whole.
 	b := string(body)
 	for _, f := range fixedRefusals[resp.StatusCode] {
 		b = strings.ReplaceAll(b, f, "")
@@ -98,8 +121,8 @@ func checkBlind(t *testing.T, what string, resp *http.Response, body []byte, lea
 
 // Every refusal the agent gets names no guard and no refusal kind, and says nothing that tells one
 // guard (or one of sax's own refusals) from another: one 403 body for all of them, one JSON-RPC
-// error message for a refused tool call, one 502 body for a response the proxy refused; the spend
-// cap's 402 names no kind either. The record still says which: Blocked holds the guard's name,
+// error message for a refused tool call, one 502 body for a response the proxy refused, one 402
+// body for the spend cap. The record still says which: Blocked holds the guard's name,
 // Refused the kind, the tool calls' Blocked their guard's.
 func TestRefusalsTellTheAgentNothing(t *testing.T) {
 	const host = "api.vendor.test"
@@ -174,6 +197,9 @@ func TestRefusalsTellTheAgentNothing(t *testing.T) {
 			t.Errorf("%s: %d %s (reached the upstream: %v), want %d refused", c.name, resp.StatusCode, body, e.upstreamCount() != before, c.status)
 		}
 		checkBlind(t, c.name, resp, body, leaks)
+		if c.status == 402 && string(body) != rec.SpendCapBody {
+			t.Errorf("%s: %s, want the one 402 %s", c.name, body, rec.SpendCapBody)
+		}
 		if c.status == 403 && string(body) != wantForbidden {
 			t.Errorf("%s: %s, want the one 403 %s", c.name, body, wantForbidden)
 		}

@@ -826,8 +826,12 @@ policy refusal as a guard's. An older sax's
 proxy said "forbidden by network policy", which the probe still recognizes; a response
 the proxy refused gets the same 502, `{"error":{"code":"upstream_error","message":"bad gateway"}}` (`badGateway`); a
 guarded tool call the same JSON-RPC error, `mcp.BlockedMessage`, in the same words for a tool call (the other
-requests of its batch `mcp.BatchRefusedMessage`); the spend cap keeps its 402 ("spending
-limit reached for this account"), which names no kind either (`TestRefusalsTellTheAgentNothing`). The record says
+requests of its batch `mcp.BatchRefusedMessage`); the spend cap answers one 402,
+`rec.SpendCapBody` (code `policy_limit_reached`): in the 403's words, policy blocked the request, it wasn't sent, and
+it is neither the API's answer nor the account's own limit, so an agent doesn't tell its user the vendor's account ran
+out; it names no kind, cap or amount either (`TestRefusalsTellTheAgentNothing`, `TestSpendCapTextNamesNothing`). An
+older sax's proxy answered `spending_limit_reached`, "spending limit reached for this account", which the probe still
+recognizes. The record says
 which: a blocked request is recorded with `Blocked` (and its body), and the judge's bundle labels each request and
 tool call from `Blocked` and `Refused`, not from the body. `Blocked` holds a guard's name alone: the proxy's own refusals (an
 ambiguous path, query, body or header, an uncounted WebSocket, the keyless and spend caps, an unreadable grant) are
