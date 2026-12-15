@@ -58,7 +58,7 @@ Start locally, then move execution off laptops when runs grow:
 ## Humans and coding agents
 
 - **Humans** own test API keys, spend approval (`-max-usd`, which they can't waive and an agent never picks), the permission to use a live key (`-allow-live`), CI secrets, and shipping changes to docs, APIs, SDKs, or skills.
-- **Coding agents** drive the skills in [skills/README.md](../skills/README.md) (`sax-setup`, `sax-fix`, `sax-author`), run free probes and `-estimate-only` checks first, and report findings with quoted evidence from `report.json` or `report -failures -json`.
+- **Coding agents** drive the skills in [skills/README.md](../skills/README.md) (`sax-setup`, `sax-fix`, `sax-author`), run free probes and `-estimate-only` checks first, and report findings with quoted evidence from `report.json` or `report -failures -json`, never a test-caused failure as the product's ([failure classes](run/failures.md)).
 
 ## When to graduate from `vendor.json` to a Go suite
 
@@ -76,7 +76,7 @@ When you hit one of those, follow [docs/author](author/README.md) or [skills/sax
 
 - **Config-driven checks (`vendor.json`):** [docs/check](check/README.md) · [config](check/config.md) · [config suites](check/config-suites.md) · [checks](check/checks.md) · [fix](check/fix.md) · [spend](check/spend.md) · [standards](check/standards.md)
 - **Go suites:** [docs/author](author/README.md) · [examples/notes](../examples/notes/suite.go) · [examples/ci](../examples/ci/README.md)
-- **Running and results:** [docs/run](run/README.md) · [flags](run/flags.md) · [reports](run/reports.md) · [harnesses](run/harnesses.md) · [schemas](run/schemas.md) · [local VM](run/local-vm.md) · [Modal](run/modal.md)
+- **Running and results:** [docs/run](run/README.md) · [flags](run/flags.md) · [reports](run/reports.md) · [failure classes](run/failures.md) · [harnesses](run/harnesses.md) · [schemas](run/schemas.md) · [local VM](run/local-vm.md) · [Modal](run/modal.md)
 - **Proving fixes:** [docs/improve](improve/README.md) · [fix reference](improve/fix.md) · [CLI wrappers](improve/cli-wrapper.md)
 - **Extending and internals:** [docs/extend](extend/README.md) · [docs/internals](internals/README.md) · [architecture](architecture.md) · [guarantees](guarantees.md)
 - **Coding-agent skills:** [skills/README.md](../skills/README.md)
