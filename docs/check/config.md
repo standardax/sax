@@ -223,7 +223,9 @@ shape the agent creates or reads aren't recognized wherever they turn up.
   `-parallel` slot. Serializing doesn't free the slot: a task has no cleanup steps, so a run that left its database
   behind still blocks the next one. A task that needs its own objects made before it and removed after it is a
   case with setup and cleanup steps ([per-run vendor state](../author/vendor-state.md#a-config-suite-case-of-its-own)),
-  which also keeps such wording out of the prompt. `sax-check` has no `-locks`: runs on other machines aren't held.
+  which also keeps such wording out of the prompt. Runs on other machines are held only with `-locks` naming a
+  locker they share: `exec:///path/to/hook` (a command your service provides, [a lock hook](../extend/storage.md#a-lock-hook))
+  or `gs://bucket/prefix`; `sax-check suite` takes `-locks` after `--`, as sax's `run` does.
 - `limits.usd` caps each run (default 1.5), and the estimate never counts a run above it; `limits.turns` (default 2) and
   `limits.timeout_minutes` (default 12) cap each run's turns and time. `limits.parallel` lowers `-parallel` (never raises
   it) for an API that rate-limits one key tightly. When the agent's first reply ends by asking,
