@@ -56,6 +56,7 @@ import (
 	"github.com/standardax/sax/internal/crawl"
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/llm"
+	"github.com/standardax/sax/internal/lock"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/probe"
 	"github.com/standardax/sax/internal/rec"
@@ -168,6 +169,7 @@ type options struct {
 	maxUSD                                      float64
 	harnessKeys                                 map[string]string // harness -> its key's variable
 	classifierKeyEnv, saxDir                    string
+	locks                                       string            // -locks: where tasks' exclusive names are locked
 	models                                      map[string]string // harness -> -model's
 	classifierProvider, classifierModel         string
 	judgeProvider, judgeModel, judgeKeyEnv      string // the judge of tasks' judged outcome checks
@@ -233,6 +235,7 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 	cf.Register(fs, "the pick classifier's key variable (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)")
 	fs.Var(&o.standards, "standards", "the outside standards whose published documents the probe also reads, comma-separated ("+knownStandards()+"), all or none (default: vendor.json's standards, else all; docs/check/standards.md)")
 	fs.StringVar(&o.saxDir, "sax-dir", "", "a sax checkout's module folder, for a sax-check built from it (its proxy is built from there)")
+	fs.StringVar(&o.locks, "locks", "", "where tasks' exclusive names are locked, for runs on several machines: "+lock.Usage())
 	version := fs.Bool("version", false, "print sax-check's version and the commit it was built from, and exit; it takes no other flag")
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
 		return o, code, false
@@ -244,6 +247,16 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 		}
 		fmt.Fprintln(stdout, saxrev.Version().Line("sax-check"))
 		return o, 0, false
+	}
+	if o.locks != "" && (o.staticOnly || o.reportOnly) {
+		fmt.Fprintln(stderr, "-locks goes with agent runs: -static-only and -report run none")
+		return o, 2, false
+	}
+	if o.locks != "" {
+		if _, err := lock.Open(o.locks); err != nil {
+			fmt.Fprintln(stderr, "-locks:", err)
+			return o, 2, false
+		}
 	}
 	fs.Visit(func(f *flag.Flag) {
 		o.harnessSet = o.harnessSet || f.Name == "harness"
@@ -1094,6 +1107,9 @@ func runStepArgs(o options, m, h string) []string {
 	}
 	if m == modeKeyed && o.live {
 		args = append(args, "-allow-live")
+	}
+	if o.locks != "" {
+		args = append(args, "-locks", o.locks)
 	}
 	return append(args, judgeArgs(o, m)...)
 }

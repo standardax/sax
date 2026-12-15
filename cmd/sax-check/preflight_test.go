@@ -273,3 +273,32 @@ func TestTaskExclusive(t *testing.T) {
 		t.Errorf("a bad name: %v", err)
 	}
 }
+
+// -locks reaches every run step, so tasks' exclusive names are held across machines; a -locks
+// sax can't open is a usage error before anything runs.
+func TestLocksReachRunSteps(t *testing.T) {
+	o := options{runDir: "runs", n: 1, locks: "exec:///opt/locks/hook"}
+	for _, m := range []string{modeKeyed, modeKeyless, modeAccountless} {
+		if got := strings.Join(runStepArgs(o, m, "codex"), " "); !strings.Contains(got, "-locks exec:///opt/locks/hook") {
+			t.Errorf("%s: %s", m, got)
+		}
+	}
+	if got := strings.Join(runStepArgs(options{runDir: "runs", n: 1}, modeKeyed, "codex"), " "); strings.Contains(got, "-locks") {
+		t.Errorf("no -locks given: %s", got)
+	}
+	var stderr strings.Builder
+	if code := run(context.Background(), []string{"-config", examplePath, "-locks", "exec://relative", "-estimate-only"}, io.Discard, &stderr); code != 2 || !strings.Contains(stderr.String(), "-locks:") {
+		t.Errorf("a bad -locks: exit %d, %s", code, stderr.String())
+	}
+	stderr.Reset()
+	if code := run(context.Background(), []string{"-config", examplePath, "-locks", "local", "-static-only"}, io.Discard, &stderr); code != 2 || !strings.Contains(stderr.String(), "-locks goes with agent runs") {
+		t.Errorf("-locks with -static-only: exit %d, %s", code, stderr.String())
+	}
+	c, err := LoadConfig(examplePath)
+	if err != nil || c.Pick == nil {
+		t.Fatalf("the example's pick: %v", err)
+	}
+	if got := strings.Join(pickStepArgs(o, []string{"codex"}, c.Pick), " "); strings.Contains(got, "-locks") {
+		t.Errorf("the pick step got -locks: %s", got)
+	}
+}

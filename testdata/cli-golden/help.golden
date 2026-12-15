@@ -206,7 +206,7 @@ Usage of run:
   -label value
     	select cases with this label, k=v (repeatable: values of one key widen, different keys narrow)
   -locks string
-    	where Case.Exclusive's locks are held: local (this machine's file locks, the default); gs:// with integrations/gcp
+    	where Case.Exclusive's locks are held: local (this machine's file locks, the default) or exec:///path/to/hook (a command that holds the locks: docs/extend/storage.md); gs:// with integrations/gcp
   -max-usd value
     	the most the runs may spend, in US dollars: they stop once they've spent it (each run after the turn that passes its share), and the command refuses to start when the estimate (what the runs are expected to cost) is over it, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no cap without one. It never counts calls made with a harness's key outside its CLI: set a spend limit with the provider
   -model string
@@ -289,7 +289,7 @@ Usage of fix:
   -judge-provider string
     	the judge's model provider: anthropic, gemini, openai, openai-decisions; jev with integrations/jev (default: sax.lock's, else the suite's, else anthropic)
   -locks string
-    	where Case.Exclusive's locks are held: local (this machine's file locks, the default); gs:// with integrations/gcp
+    	where Case.Exclusive's locks are held: local (this machine's file locks, the default) or exec:///path/to/hook (a command that holds the locks: docs/extend/storage.md); gs:// with integrations/gcp
   -max-usd value
     	the most the runs may spend, in US dollars: they stop once they've spent it (each run after the turn that passes its share), and the command refuses to start when the estimate (what the runs are expected to cost) is over it, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no cap without one. It never counts calls made with a harness's key outside its CLI: set a spend limit with the provider
   -model string

@@ -62,3 +62,25 @@ TTL/12 before it expires, stops renewing, says so on stderr, and cancels the run
 `ErrLostLock`: the run ends "lost its lock", unjudged, `TestLostLockStopsTheRun`). Hosts' clocks must
 agree to well within the TTL. S3 leases are refused. **Verified live** in a Cloud Storage bucket (take, renew, release,
 takeover: `go test ./internal/lock/gcslease -run TestLiveLease` with `SAX_LIVE_GCS`).
+
+### A lock hook
+
+`-locks exec:///path/to/hook` hands the locks to a command of yours, for runs on several machines that share a lock
+service of their own (a hosted service's). The hook is an absolute path to an executable file only you (or root) may
+write, in a folder others can't write to; it takes no arguments in the spec. Its contract:
+
+- sax starts `<hook> acquire <name>...` for each run that holds names (sorted, without repeats; a task's are
+  `<product>:<name>`), with its stdin a pipe, in a process group of its own, in `/`, with only `PATH`, `HOME`,
+  `TMPDIR` and the `SAX_LOCK_*` variables of sax's environment: put the hook's own settings and its service's
+  credential there, or in its own files. sax passes it no key and reads nothing from it but its output.
+- The hook prints a line `held` once it holds every name, waiting as long as it must. sax waits until the run's
+  context ends, then kills the hook's group. Anything else first, or an exit, fails the run's start: a hook whose
+  service can't be reached must exit non-zero (its first stderr line goes in sax's error).
+- While held, the hook keeps its locks alive (renewing a lease, say) and prints `lost <name>` if one is lost; sax
+  stops the run holding it, as for a lost lease. Exiting while holding, any other line, or a line over 4 KiB counts as
+  a loss too.
+- sax closes the hook's stdin to release: the hook releases every name and exits, within 30 seconds, or sax sends its
+  group SIGTERM, then SIGKILL two seconds later; whatever of its group is left after it exits is killed. A wait sax
+  gives up on ends the same way, so a hook that took the names just as sax gave up must release them on SIGTERM or
+  end of input. sax ending in any way closes the stdin too, so release on end of input. A machine that vanishes takes the
+  hook with it: the service must expire what a holder that stopped renewing holds.
