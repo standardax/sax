@@ -354,7 +354,7 @@ needs its row in the table, by hand.
 
 - `cmd/fake-oauth`: 240 lines; imports fakeoauth.
 
-- `cmd/sax-check`: 8.4k lines; imports checkcatalog, checkconfig, checks, cli, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, mcptool, measure, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, results, runfiles, runner, sandbox, sax, saxconfig, saxhook, saxmod, saxrev, secrets, srcscan, standin, suite, textfmt, verdict.
+- `cmd/sax-check`: ~11k lines; imports checkcatalog, checkconfig, checks, cli, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, mcptool, measure, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, results, runfiles, runner, sandbox, sax, saxconfig, saxhook, saxmod, saxrev, secrets, srcscan, standin, suite, textfmt, verdict.
 
 - `cmd/sax-mcp-tap`: 150 lines; imports mcp.
 
