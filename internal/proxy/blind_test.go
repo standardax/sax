@@ -26,7 +26,7 @@ const (
 // The shared bodies are the proxy's usual error shape, with the code and message the docs quote.
 func TestRefusalBodiesShape(t *testing.T) {
 	for body, want := range map[string][2]string{
-		wantForbidden:  {"forbidden", "blocked by a guard of this test run: the request is not allowed. This is not the API's answer and not a network failure."},
+		wantForbidden:  {"forbidden", "blocked by policy: this request is not allowed. This is not the API's answer and not a network failure."},
 		wantBadGateway: {"upstream_error", "bad gateway"},
 	} {
 		var got struct {
@@ -40,8 +40,8 @@ func TestRefusalBodiesShape(t *testing.T) {
 
 // blindLeaks are what no refusal may tell the agent: the guards' and the tool's names (distinctive,
 // so a match is a leak), every refusal kind, and words that say a guard or sax stopped it. The two
-// fixed refusal texts (the 403's message and a refused tool call's) say a guard of the test run
-// stopped it, and nothing else: checkBlind takes them out of a body of their own status before it
+// fixed refusal texts (the 403's message and a refused tool call's) say policy blocked it, and
+// nothing else: checkBlind takes them out of a body of their own status before it
 // looks, and TestRefusalTextsNameNothing checks them alone.
 func blindLeaks(names ...string) []string {
 	out := append([]string{"guard", "blocked", "sax", "proxy", "zqwipetool"}, names...)
@@ -53,19 +53,24 @@ func blindLeaks(names ...string) []string {
 // tool call's (or its batch's) JSON-RPC error in a 200.
 var fixedRefusals = map[int][]string{403: {rec.ForbiddenMessage}, 200: {mcp.BlockedMessage, mcp.BatchRefusedMessage}}
 
-// The fixed refusal texts say a guard of the test run stopped the request, and name nothing:
-// no sax, no proxy, no refusal kind, no budget, host or path.
+// The fixed refusal texts say policy blocked the request and that it isn't the API's (or the
+// server's) answer, and name nothing: no sax, no proxy, no test, no guard, no refusal kind, no
+// budget, host or path. The 403 also says it isn't a network failure.
 func TestRefusalTextsNameNothing(t *testing.T) {
 	for _, text := range []string{rec.ForbiddenMessage, mcp.BlockedMessage, mcp.BatchRefusedMessage} {
 		low := strings.ToLower(text)
-		for _, l := range append([]string{"sax", "proxy", "standardax", "cap", "budget", "limit", "key", "policy", "path", "/", "$"}, rec.RefusedKinds...) {
+		for _, l := range append([]string{"sax", "proxy", "standardax", "cap", "budget", "limit", "key", "path", "/", "$",
+			"test", "guard", "run", "eval", "sandbox", "measure"}, rec.RefusedKinds...) {
 			if strings.Contains(low, strings.ToLower(l)) {
 				t.Errorf("%q names %q", text, l)
 			}
 		}
-		if !strings.Contains(low, "guard of this test run") {
-			t.Errorf("%q doesn't say a guard of the test run stopped it", text)
+		if !strings.Contains(low, "blocked by policy") || !strings.Contains(low, "this is not the") {
+			t.Errorf("%q doesn't say policy blocked it and that it isn't the answer", text)
 		}
+	}
+	if !strings.Contains(rec.ForbiddenMessage, "not a network failure") {
+		t.Errorf("%q doesn't say it isn't a network failure", rec.ForbiddenMessage)
 	}
 }
 

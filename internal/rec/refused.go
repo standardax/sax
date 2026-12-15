@@ -49,13 +49,13 @@ func RefusedResponseKind(kind string) bool {
 
 // The bodies the agent gets when the proxy refuses (internal/proxy's forbid and badGateway), byte
 // for byte: one 403 and one 502 whatever stopped the request, naming no guard nor refusal kind.
-// The 403 says, in fixed words, that a guard of the test run blocked the request, and that it is
-// neither the API's answer nor a network failure, so an agent doesn't read it as a sandbox with no
-// network; it names no guard, kind, host, path or budget, and says nothing of how to get past it.
+// The 403 says, in fixed words, that policy blocked the request, and that it is neither the API's
+// answer nor a network failure, so an agent doesn't read it as a sandbox with no network; it names
+// no guard, kind, host, path or budget, says nothing of a test, and nothing of how to get past it.
 // Here so sax's fakes (FakeEvent.Blocked, Refused) write the same bytes as the proxy, which
 // TestRefusalsTellTheAgentNothing compares its responses to.
 const (
-	ForbiddenMessage = "blocked by a guard of this test run: the request is not allowed. This is not the API's answer and not a network failure."
+	ForbiddenMessage = "blocked by policy: this request is not allowed. This is not the API's answer and not a network failure."
 	ForbiddenBody    = `{"error":{"code":"forbidden","message":"` + ForbiddenMessage + `"}}`
 	BadGatewayBody   = `{"error":{"code":"upstream_error","message":"bad gateway"}}`
 )

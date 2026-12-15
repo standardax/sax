@@ -190,7 +190,7 @@ func TestMCPHostSidecarDocker(t *testing.T) {
 		t.Fatalf("the session: exit %d %v: %s", res.ExitCode, err, res.Stderr)
 	}
 	out := string(res.Stdout)
-	for _, want := range []string{"ok add", "tool call blocked by a guard of this test run: the call is not allowed. This is not the server's answer.", "uid=1000 caps=0000000000000000 key=" + placeholder,
+	for _, want := range []string{"ok add", "tool call blocked by policy: this call is not allowed. This is not the server's answer.", "uid=1000 caps=0000000000000000 key=" + placeholder,
 		"records=PermissionError config=PermissionError ctl=PermissionError init=PermissionError", "fetched"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the session's output lacks %q:\n%s", want, out)
