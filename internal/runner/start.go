@@ -60,7 +60,7 @@ func (r *run) startSandbox(vars map[string]any, given []string) error {
 	// sax judge run in it.
 	image := r.agentImage()
 	r.rec.Image = image
-	tc := TemplateContext{RunID: r.rec.RunID, State: r.rec.State, Vars: vars, Inboxes: r.inboxAddresses(), Services: ServiceAddrs(r.spec.Services)}
+	tc := TemplateContext{RunID: r.rec.RunID, RunDate: r.rec.RunDay(), State: r.rec.State, Vars: vars, Inboxes: r.inboxAddresses(), Services: ServiceAddrs(r.spec.Services)}
 	pcfg, guards, err := r.proxyConfig(tc)
 	if err != nil {
 		return err
@@ -191,7 +191,7 @@ func (r *run) worldEnv() (map[string]string, error) {
 	if r.spec.RenderEnv == nil {
 		return nil, nil
 	}
-	return r.spec.RenderEnv(TemplateContext{RunID: r.rec.RunID, Inboxes: r.inboxAddresses(), Services: ServiceAddrs(r.spec.Services)})
+	return r.spec.RenderEnv(TemplateContext{RunID: r.rec.RunID, RunDate: r.rec.RunDay(), Inboxes: r.inboxAddresses(), Services: ServiceAddrs(r.spec.Services)})
 }
 
 // launch starts the sandbox on the run's backend, once it's shown it can do what the run needs:
@@ -349,10 +349,10 @@ func (r *run) agentImage() string {
 const AgentBrowserVar = "BROWSER_WS_ENDPOINT"
 
 // runnerEnv is what the runner tells the commands it runs itself in the agent's container
-// (reference scripts and grading), never the agent: the run and case IDs, and SAX_SMTP_HOST,
+// (reference scripts and grading), never the agent: the run and case IDs, the run's date, and SAX_SMTP_HOST,
 // SAX_SMTP_PORT and SAX_BROWSER_WS when the world has them.
 func (r *run) runnerEnv() map[string]string {
-	env := map[string]string{"SAX_RUN_ID": r.rec.RunID, "SAX_CASE": r.spec.CaseID}
+	env := map[string]string{"SAX_RUN_ID": r.rec.RunID, "SAX_RUN_DATE": r.rec.RunDay(), "SAX_CASE": r.spec.CaseID}
 	if r.mail.smtp != "" {
 		env["SAX_SMTP_HOST"], env["SAX_SMTP_PORT"], _ = strings.Cut(r.mail.smtp, ":")
 	}

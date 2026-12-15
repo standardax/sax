@@ -28,8 +28,12 @@ type Record struct {
 	// (verdict.SchemaVersion, set when record.json is saved); a file without one isn't read.
 	SchemaVersion int `json:"schema_version,omitempty"`
 
-	Case    string            `json:"case"`            // the case's ID
-	RunID   string            `json:"run_id"`          // this run's ID, unique per run ({{runid}})
+	Case  string `json:"case"`   // the case's ID
+	RunID string `json:"run_id"` // this run's ID, unique per run ({{runid}})
+	// RunDate is the run's date, UTC, as YYYY-MM-DD ({{run_date}}): set once, host-side, before
+	// the run's setup, so a run that crosses midnight keeps it, and judging the run again reads it
+	// back. Empty in records from before it (RunDay falls back to Started's date).
+	RunDate string            `json:"run_date,omitempty"`
 	Harness Harness           `json:"harness"`         // the agent that ran
 	Wording string            `json:"wording"`         // the wording's ID
 	Prompt  string            `json:"prompt"`          // the rendered first message
@@ -181,6 +185,31 @@ type Failure struct {
 
 // schemaVersion is verdict.SchemaVersion (rec doesn't import verdict; a test keeps them equal).
 const schemaVersion = 4
+
+// DateLayout is RunDate's layout.
+const DateLayout = "2006-01-02"
+
+// IsDate says whether s is a date exactly as DateLayout writes it.
+func IsDate(s string) bool {
+	t, err := time.Parse(DateLayout, s)
+	return err == nil && t.Format(DateLayout) == s
+}
+
+// RunDay is the run's date as YYYY-MM-DD: RunDate, else, in a record from before it, the UTC date
+// of Started; "" when RunDate isn't a date, or there's neither. Judging a saved run again reads
+// it, never the clock.
+func (r *Record) RunDay() string {
+	if r.RunDate != "" {
+		if !IsDate(r.RunDate) {
+			return ""
+		}
+		return r.RunDate
+	}
+	if r.Started.IsZero() {
+		return ""
+	}
+	return r.Started.UTC().Format(DateLayout)
+}
 
 // MarshalJSON writes r in the current schema version, as verdict.Run does, so any record.json
 // written (a carried judging cost, a test's, one read in an older version) is stamped with this

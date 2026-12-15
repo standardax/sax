@@ -228,6 +228,8 @@ func (rs *runState) expand(t, item string, each map[string]any, esc func(string)
 			v = rs.api.RunID()
 		case x == "uuid":
 			v = rs.uuid
+		case x == "run_date":
+			v = rs.api.RunDate()
 		case stateRE.MatchString(x):
 			v = rs.api.State(stateRE.FindStringSubmatch(x)[1])
 		case x == "item":
@@ -738,8 +740,8 @@ func (rs *runState) issue(st *step, body any, item string) error {
 			if rs.secret(v) {
 				return fmt.Errorf("issue %s: part %s holds a credential's real value", is.cred.Name, name)
 			}
-			if v == rs.api.RunID() || slices.Contains(rs.saved, v) {
-				return fmt.Errorf("issue %s: part %s equals the run ID or a saved value: redacting it would hide them", is.cred.Name, name)
+			if v == rs.api.RunID() || v == rs.api.RunDate() || slices.Contains(rs.saved, v) {
+				return fmt.Errorf("issue %s: part %s equals the run ID, the run's date or a saved value: redacting it would hide them", is.cred.Name, name)
 			}
 			if _, dup := parts[name]; dup || slices.Contains(rs.partNames, is.cred.Name+"/"+name) {
 				return fmt.Errorf("issue %s: part %s issued twice", is.cred.Name, name)

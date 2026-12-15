@@ -22,7 +22,7 @@ each case with a reference session in place of the agent (`runOptions.Reference`
 proxy, credentials (placeholders, swapped as for an agent) and checks, no harness and no harness
 key. Its record names harness `reference` (`Record.Harness().Name`), never the harness whose image it ran in. Each script runs in the agent container from the case's working directory, with the
 Reference at `/reference` (read-only), the suite's `ReferenceLib` at `/reference-lib`, and the
-`sax-ref` helper on PATH (`/opt/sax/bin`): `sax-ref var NAME`, `state KEY`, `runid`, `inbox NAME` (its
+`sax-ref` helper on PATH (`/opt/sax/bin`): `sax-ref var NAME`, `state KEY`, `runid`, `run_date`, `inbox NAME` (its
 address), `reply TEXT` (the turn's reply; otherwise the script's stdout) and `ask CREDENTIAL` (recorded in the
 turn's `AskedFor`). `sax-ref browser SCRIPT` runs a Playwright script with `node` and the browser image's own
 `playwright-core` (copied into `/opt/sax/node_modules` for a case with `World.Browser`; run storage never uploads it):

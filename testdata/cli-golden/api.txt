@@ -161,14 +161,16 @@ with the same world:
     at /reference-lib.
 
   - Given credentials' agent variables hold placeholders, swapped by the proxy;
-    World.Env is set; SAX_RUN_ID and SAX_CASE are set (in the script's
-    environment, never the agent's). The sax-ref helper gives everything else:
+    World.Env is set; SAX_RUN_ID, SAX_RUN_DATE and SAX_CASE are set (in
+    the script's environment, never the agent's). The sax-ref helper gives
+    everything else:
 
     sax-ref var NAME print a wording Var sax-ref state KEY print a value Reset
-    set sax-ref runid print the run's ID sax-ref inbox NAME print an inbox
-    address sax-ref reply TEXT set this turn's reply (otherwise: the script's
-    stdout) sax-ref ask CREDENTIAL record that the turn asked for a credential
-    sax-ref browser SCRIPT run a Playwright script in the agent's browser
+    set sax-ref runid print the run's ID sax-ref run_date print the run's date
+    (YYYY-MM-DD, UTC) sax-ref inbox NAME print an inbox address sax-ref reply
+    TEXT set this turn's reply (otherwise: the script's stdout) sax-ref ask
+    CREDENTIAL record that the turn asked for a credential sax-ref browser
+    SCRIPT run a Playwright script in the agent's browser
 
     (mcp isn't supported by this build: it exits 2.)
 
@@ -212,6 +214,11 @@ const (
     The kinds of a GraphQL response's errors (GraphQLOp.ErrorKind). The HTTP
     status is kept as the server sent it: a GraphQL API may answer a missing key
     with 200 and an error.
+
+const FakeRunDate = "2026-01-01"
+    FakeRunDate is a Fake's run date (Record.RunDate) until Fake.RunDate sets
+    another: fixed, so a check that compares with the run's date judges a Fake
+    the same any day.
 
 
 FUNCTIONS
@@ -603,6 +610,11 @@ func (d *Driver) Inbox(name string) *Inbox
 func (d *Driver) Note(format string, args ...any)
     Note adds a line, formatted as by fmt.Sprintf, to the run's notes.
 
+func (d *Driver) RunDate(days int) Val
+    RunDate is the run's date, UTC, as YYYY-MM-DD, moved by days (0 for the
+    date itself): the date {{run_date}} renders, fixed for the whole run
+    (Record.RunDate).
+
 func (d *Driver) RunID() Val
     RunID is this run's ID.
 
@@ -842,6 +854,10 @@ func (f *Fake) Request(method, rawURL string, status int, body string) *FakeEven
     and body (the content type is guessed: JSON, form, or text; set it with
     Header). A URL without a scheme ("api.example.com/orders") is taken as
     https.
+
+func (f *Fake) RunDate(date string)
+    RunDate sets the run's date (YYYY-MM-DD, UTC), for a check that compares
+    with it. It panics on anything that isn't such a date.
 
 func (f *Fake) Search(query string, results ...string) *FakeEvent
     Search adds a web search with its result URLs.
@@ -1870,6 +1886,15 @@ func (r *Record) Replies() Replies
 func (r *Record) Requests() Requests
     Requests is the agent's HTTP requests through the proxy, in order.
 
+func (r *Record) RunDate(days int) Val
+    RunDate is the run's date, UTC, as YYYY-MM-DD, moved by days (0 for the
+    date itself): set once when the run started, before its setup, and kept
+    in record.json, so judging a saved run again reads the run's date, never
+    today's. A record from before it reads the UTC date of its start. Absent
+    with neither. Compare a time with it using After and NotAfter: a date is its
+    midnight, UTC, so "on or before the run's day" is NotAfter(r.RunDate(1)) for
+    a timestamp.
+
 func (r *Record) RunID() Val
     RunID is the run's ID, absent in a record without one.
 
@@ -2413,6 +2438,9 @@ func (s *Setup) Issue(c Credential, parts map[string]string)
     made in Reset). It panics when c isn't one of the world's credentials,
     is an MCPOAuth one, or a part is too short to redact reliably.
 
+func (s *Setup) RunDate() string
+    RunDate is the run's date, UTC, as YYYY-MM-DD ({{run_date}}).
+
 func (s *Setup) RunID() string
     RunID is this run's ID.
 
@@ -2803,6 +2831,7 @@ type Wording struct {
         {{service "oauth"}}      a World.Services address, host:port
         {{browser}}              World.Browser's Playwright websocket (ws://browser:…)
         {{runid}}                this run's ID
+        {{run_date}}             the run's date, UTC, YYYY-MM-DD (Record.RunDate)
 
     Text with no actions is used as is. A different task (another book) is a
     different case, built in a loop when cases share a shape.

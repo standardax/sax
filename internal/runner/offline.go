@@ -116,8 +116,10 @@ func parseChecks(b []byte) (out []rec.Check, unread string) {
 // add what services and files need without changing the callbacks that take it.
 type TemplateContext struct {
 	RunID string
-	State map[string]string
-	Vars  map[string]any
+	// RunDate is the run's date, UTC, YYYY-MM-DD (rec.Record.RunDay): {{run_date}}.
+	RunDate string
+	State   map[string]string
+	Vars    map[string]any
 	// Inboxes are World.Inboxes' addresses by name.
 	Inboxes map[string]string
 	// Services are World.Services' addresses on the run's network by name (ServiceAddrs).
@@ -391,6 +393,7 @@ func readOfflineChecks(res *ExecResult, out, line string) {
 func (o *Offline) offlineFixed() map[string]string {
 	env := map[string]string{
 		"SAX_RUN_ID":         o.cfg.Record.RunID,
+		"SAX_RUN_DATE":       o.cfg.Record.RunDay(),
 		"SAX_CASE":           o.cfg.CaseID,
 		"HOME":               "/home/agent",
 		"NODE_USE_ENV_PROXY": "1", // as in the sandbox, though there's no network here
@@ -455,7 +458,7 @@ func envOwned(name string, creds []CredentialSpec) string {
 
 // execEnv is an offline Exec's environment, built in one order, each layer over the one before:
 // World.Env (rendered), the agent variables of the Exec's credentials, the Exec's Env, then the
-// runner's own (SAX_RUN_ID, SAX_CASE, HOME, PATH, NODE_USE_ENV_PROXY, SAX_CHECKS). World.Env and
+// runner's own (SAX_RUN_ID, SAX_RUN_DATE, SAX_CASE, HOME, PATH, NODE_USE_ENV_PROXY, SAX_CHECKS). World.Env and
 // Env can't set the runner's variables (World.Env not a credential's either), as at the sandbox's
 // start: such a name fails the Exec rather than being silently replaced.
 func (o *Offline) execEnv(s ExecSpec) (map[string]string, error) {
@@ -463,7 +466,7 @@ func (o *Offline) execEnv(s ExecSpec) (map[string]string, error) {
 	var wenv map[string]string
 	if o.cfg.RenderEnv != nil {
 		var err error
-		if wenv, err = o.cfg.RenderEnv(TemplateContext{RunID: o.cfg.Record.RunID, Inboxes: o.cfg.Record.Inboxes,
+		if wenv, err = o.cfg.RenderEnv(TemplateContext{RunID: o.cfg.Record.RunID, RunDate: o.cfg.Record.RunDay(), Inboxes: o.cfg.Record.Inboxes,
 			Services: ServiceAddrs(o.cfg.Services)}); err != nil {
 			return nil, err
 		}

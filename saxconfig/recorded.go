@@ -283,13 +283,16 @@ func norm(p string) string {
 var stateTmplRE2 = regexp.MustCompile(`\{\{\s*state\s+"([^"]+)"\s*\}\}`)
 
 // computedState is what a case's setup steps that make no request save ("name the run's user":
-// {"state": "user", "value": "test-{{runid}}"}), from a recorded run's ID: so a recorded run can be
-// judged by a config whose checks read that state.
+// {"state": "user", "value": "test-{{runid}}"}), from a recorded run's ID and date: so a recorded
+// run can be judged by a config whose checks read that state.
 func (l *loader) computedState(caseID string, rec *node) []func(f *sax.Fake) {
-	runID := "ax-fake-run"
+	runID, runDate := "ax-fake-run", sax.FakeRunDate
 	if rec != nil && rec.kind == 'o' {
 		if v := rec.get("run_id"); v != nil && v.kind == 's' && v.str != "" {
 			runID = v.str
+		}
+		if v := rec.get("run_date"); v != nil && v.kind == 's' && v.str != "" {
+			runDate = v.str
 		}
 	}
 	state := map[string]string{}
@@ -302,7 +305,8 @@ func (l *loader) computedState(caseID string, rec *node) []func(f *sax.Fake) {
 			if sv.into != "state" || sv.value == "" {
 				continue
 			}
-			v := strings.ReplaceAll(sv.value, "{{runid}}", runID)
+			v := runIDTmplRE.ReplaceAllLiteralString(sv.value, runID)
+			v = runDateTmplRE.ReplaceAllLiteralString(v, runDate)
 			v = stateTmplRE2.ReplaceAllStringFunc(v, func(m string) string { return state[stateTmplRE2.FindStringSubmatch(m)[1]] })
 			if _, ok := state[sv.key]; !ok {
 				order = append(order, sv.key)
@@ -321,6 +325,8 @@ func (l *loader) computedState(caseID string, rec *node) []func(f *sax.Fake) {
 		for k, v := range vars {
 			if v.runID {
 				f.Var(k, runID)
+			} else if v.runDate != nil {
+				f.Var(k, shiftDate(runDate, *v.runDate))
 			} else if v.state != "" {
 				f.Var(k, state[v.state])
 			} else {
@@ -334,6 +340,7 @@ func (l *loader) computedState(caseID string, rec *node) []func(f *sax.Fake) {
 type driveVar struct {
 	text, state string
 	runID       bool
+	runDate     *int // the run's date moved by this many days
 }
 
 // noteDriveVars keeps a case's drive start vars, for a recorded run's test: text, a state, or the
@@ -358,6 +365,14 @@ func (l *loader) noteDriveVars(caseID string, d *node) {
 			out[k] = driveVar{text: v.str}
 		case v.kind == 'o' && v.get("run_id") != nil:
 			out[k] = driveVar{runID: true}
+		case v.kind == 'o' && v.get("run_date") != nil:
+			days := 0
+			if d := v.get("days"); d != nil && d.kind == 'n' {
+				if x, err := d.num.Int64(); err == nil {
+					days = int(x)
+				}
+			}
+			out[k] = driveVar{runDate: &days}
 		case v.kind == 'o' && v.get("state") != nil && v.get("state").kind == 's':
 			out[k] = driveVar{state: v.get("state").str}
 		}

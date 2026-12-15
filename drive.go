@@ -149,7 +149,8 @@ func (d *Driver) Start(opts ...StartOption) *Session {
 
 // render renders text as the wording is rendered: its functions and Start's Vars.
 func (d *Driver) render(name, text string) (string, error) {
-	return renderTemplate(name, text, withServices(templateFuncs(d.h.RunID(), d.creds, d.h.Inbox, d.browser), d.services), d.vars)
+	funcs := withRunDate(withServices(templateFuncs(d.h.RunID(), d.creds, d.h.Inbox, d.browser), d.services), d.h.RunDate())
+	return renderTemplate(name, text, funcs, d.vars)
 }
 
 // Wording is the wording this run plays.
@@ -165,6 +166,10 @@ func (d *Driver) State(key string) Val {
 
 // RunID is this run's ID.
 func (d *Driver) RunID() Val { return newVal(d.h.RunID(), "the run ID", nil) }
+
+// RunDate is the run's date, UTC, as YYYY-MM-DD, moved by days (0 for the date itself): the date
+// {{run_date}} renders, fixed for the whole run (Record.RunDate).
+func (d *Driver) RunDate(days int) Val { return runDateVal(d.h.RunDate(), days) }
 
 // Harness is the agent this run drives: its name, version and model.
 func (d *Driver) Harness() Harness {
@@ -309,6 +314,9 @@ func (g *Grader) Record() *Record { return g.record(g.h.Now()) }
 
 // RunID is this run's ID.
 func (s *Setup) RunID() string { return s.h.RunID() }
+
+// RunDate is the run's date, UTC, as YYYY-MM-DD ({{run_date}}).
+func (s *Setup) RunDate() string { return s.h.RunDate() }
 
 // Set records a value under key for Driver.State, Record.State and sax-ref state.
 func (s *Setup) Set(key, value string) { s.h.Set(key, value) }

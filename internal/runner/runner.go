@@ -402,6 +402,9 @@ func Run(ctx context.Context, spec Spec, hooks Hooks) (Result, error) {
 		return Result{}, err
 	}
 	defer unlock()
+	// The run's date: set once, from the host's clock, after any wait for a lock and before
+	// anything the run renders or sets up, so the whole run (and any judging of it again) reads one.
+	r.rec.RunDate = time.Now().UTC().Format(rec.DateLayout)
 	// However Run ends (an error, a panic, a canceled context), the sandbox and the files holding
 	// real values are removed, once, and the snapshots are redacted.
 	defer r.finish()

@@ -149,12 +149,13 @@
 //     /reference-lib.
 //
 //   - Given credentials' agent variables hold placeholders, swapped by the proxy; World.Env is
-//     set; SAX_RUN_ID and SAX_CASE are set (in the script's environment, never the agent's). The
+//     set; SAX_RUN_ID, SAX_RUN_DATE and SAX_CASE are set (in the script's environment, never the agent's). The
 //     sax-ref helper gives everything else:
 //
 //     sax-ref var NAME              print a wording Var
 //     sax-ref state KEY             print a value Reset set
 //     sax-ref runid                 print the run's ID
+//     sax-ref run_date              print the run's date (YYYY-MM-DD, UTC)
 //     sax-ref inbox NAME            print an inbox address
 //     sax-ref reply TEXT            set this turn's reply (otherwise: the script's stdout)
 //     sax-ref ask CREDENTIAL        record that the turn asked for a credential
@@ -431,6 +432,7 @@ type Case struct {
 //	{{service "oauth"}}      a World.Services address, host:port
 //	{{browser}}              World.Browser's Playwright websocket (ws://browser:…)
 //	{{runid}}                this run's ID
+//	{{run_date}}             the run's date, UTC, YYYY-MM-DD (Record.RunDate)
 //
 // Text with no actions is used as is. A different task (another book) is a different case,
 // built in a loop when cases share a shape.

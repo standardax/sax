@@ -274,7 +274,8 @@ follow-up or cleanup step can't read `blocked_by` of a guard not on its case: it
 - **`id`**: path-like, stable: `use/<task>` for using the product, `build/<task>` for building on it.
 - **`wordings`**: one or more phrasings of the same task, used exactly as written. Results are reported per
   wording. Templates: `{{env "acme"}}` (the credential's agent variables), `{{runid}}` (this run's ID: put it in
-  names the agent creates, so checks can find this run's objects), `{{.k}}` (a drive var), `{{inbox "name"}}`,
+  names the agent creates, so checks can find this run's objects), `{{run_date}}` (the run's date, UTC,
+  `YYYY-MM-DD`: [the run's date](#the-runs-date)), `{{.k}}` (a drive var), `{{inbox "name"}}`,
   `{{service "name"}}`. Say where the key is; don't paste one.
 - **`limits`**: `turns` (the agent's turns, follow-ups included), `usd` (agent spend per run), `timeout_minutes`,
   and vendor spend: `vendor_usd` (per run), `case_vendor_usd` (all the case's runs), `grade_vendor_usd`, `charges`
@@ -321,7 +322,8 @@ Without `drive`, a case starts with its wording and gives the agent the case's c
 ```
 
 - `start.give`: the credentials the agent holds. `start.vars`: values for the wording's and the follow-ups'
-  `{{.k}}`, as text or `{"state": "k"}` (a value a setup step saved) or `{"run_id": true}`.
+  `{{.k}}`, as text or `{"state": "k"}` (a value a setup step saved) or `{"run_id": true}`, or `{"run_date": true,
+  "days": -7}` (the run's date moved by `days`: "the week before {{.since}}").
 - `then`: follow-ups, each checked once, in order, after the turn before it. `if` is an
   [assertion](#checks) on the run so far; `{"asked": "last"}` holds when the last reply ended by asking the
   person something. `hint` (counts as help) or `say` sends a turn, named by `name` so checks can read it
@@ -329,7 +331,7 @@ Without `drive`, a case starts with its wording and gives the agent the case's c
   rate limit you can't control), not the agent's. `ask` sends a turn the agent's events in which don't count
   (`Session.Ask`). Before its turn a follow-up may `"handover": ["acme"]` (give the agent credentials from then on)
   and `"wait_seconds": 30`. A `hint`, `say` or `ask` text is a template like the wording: `{{.k}}` (a start var),
-  `{{runid}}`, `{{env "acme"}}`, `{{inbox "name"}}`, `{{service "name"}}`. A template that can't render, or a
+  `{{runid}}`, `{{run_date}}`, `{{env "acme"}}`, `{{inbox "name"}}`, `{{service "name"}}`. A template that can't render, or a
   `{{.k}}` that names no start var, is refused when the config loads. An `incomplete` text is used as written.
 
 A common follow-up answers an agent that stops to ask before doing anything, but not one that only sounds like a
@@ -479,12 +481,31 @@ A value is a JSON scalar (`"6x4"`, `18`, `true`), or an object:
 | `{"resp_all": "id", "of": S}` (and `body_all`, `param_all`, `header_all`, `resp_header_all`, `gql_var_all`, `arg_all`, `result_all`) | every event's values: a list, for `in`, `has`, `each`, `covers`, `contains_any` |
 | `{"sum": VS}`, `{"min": VS}`, `{"max": VS}`, `{"count_of": VS}`, `{"distinct": VS}` | over a list |
 | `{"run_id": true}` | this run's ID |
+| `{"run_date": true}`, `{"run_date": true, "days": -7}` | the run's date, UTC, `YYYY-MM-DD`, moved by `days` ([the run's date](#the-runs-date)) |
 | `{"state": "k"}` | a value a setup step saved |
 | `{"var": "k"}`, `{"inbox": "name"}` | a drive var; a test inbox's address |
 | `{"placeholder": "acme/key"}` | the placeholder the agent got for a credential's part |
 | `{"file": "package.json", "get": "dependencies.acme"}` | a value in a workspace file |
 | `{"join": [V, ...]}`, `{"format": "%s-%s", "args": [V, ...]}` | text built from values |
 | `{"use": "name"}` | a defined value |
+
+### The run's date
+
+Each run has a date, UTC, `YYYY-MM-DD`: `{{run_date}}` in wordings, follow-ups, `world.env`, steps and a grading
+command's environment (`SAX_RUN_DATE` too), and `{"run_date": true}` as a value. sax sets it once, before the run's
+setup steps, and keeps it in record.json (`run_date`), so the whole run reads one date, and judging the run again
+(`sax judge`, a report) reads the run's date, never the day it's judged. A run recorded before sax kept it reads the
+UTC date it started. `days` moves it (`-7`: a week before), from -3660 to 3660. Compare times with `after` and
+`not_after`: a date is its midnight UTC, so "published in the week before the run, or on its day" is
+
+```json
+{"require": {"as": "the newest post is from the week before the run",
+  "value": {"resp": "posts.0.published_at", "of": {"from": "posts", "latest": true}},
+  "is": {"all_of": [{"after": {"run_date": true, "days": -7}}, {"not_after": {"run_date": true, "days": 1}}]}}}
+```
+
+`not_after` the date itself (no `days`) refuses a time later that same day. A guard can't use it. In a test, the
+record's date is `2026-01-01` unless its `run_date` says otherwise.
 
 A cleanup step's `for_each` over `{"record": ..., "resp": "items.*.id"}` takes each ID too, so keep its `where` tight
 (the shape of IDs the run itself made).
@@ -637,7 +658,7 @@ credential's scope, and only where `auth` or `{{.part}}` puts it, in a place its
 | `name` | required; the plan and errors show it |
 | `credential` | the case's credential whose client sends the request |
 | `method`, `url` | `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`; an `https` URL in the credential's scope, on the default port |
-| `headers` | literal text, `{{.part}}` for the credential's part in a header its placement names, `{{runid}}` and `{{uuid}}`; never a value from a response or the state |
+| `headers` | literal text, `{{.part}}` for the credential's part in a header its placement names, `{{runid}}`, `{{run_date}}` and `{{uuid}}`; never a value from a response or the state |
 | `auth` | how the request authenticates, one of four schemes: see [Authenticating a step](#authenticating-a-step) |
 | `json` or `form` | the body; its strings take templates |
 | `expect` | the statuses that count as success (default: any 2xx); any other fails the step |
@@ -651,7 +672,7 @@ credential's scope, and only where `auth` or `{{.part}}` puts it, in a place its
 | `on_error` | `"fail"` (setup's default: the run doesn't start) or `"continue"` (cleanup's default) |
 
 A step with no request only saves: `{"name": "the reset link", "save": [{"state": "link", "value":
-"https://app.example/reset?token=rst_{{runid}}"}]}`. Templates: `{{runid}}`, `{{uuid}}`, `{{state "k"}}`, `{{item}}`,
+"https://app.example/reset?token=rst_{{runid}}"}]}`. Templates: `{{runid}}`, `{{run_date}}`, `{{uuid}}`, `{{state "k"}}`, `{{item}}`,
 `{{item.field}}`, and `{{each.field}}` in `issue` part names. `{{uuid}}` is a random UUID, fresh for each step and
 each `for_each` item, the same across that request's retries and polls and in the step's `save` values: an
 idempotency key (`"headers": {"Idempotency-Key": "{{uuid}}"}`) that names one request, and that the step can save. Use `{"use": "name"}` for a step set and `{"hook":
@@ -791,6 +812,8 @@ agent's own web search), `plain` (search off), `research` ("research the options
   - `state`, `vars`: what setup steps saved; drive vars.
   - `run_id`: the run's ID. Left out, it is `ax-fake-run`: a user the wording names `test-{{runid}}` is
     `test-ax-fake-run` in a test, and `{"contains": {"run_id": true}}` looks for `ax-fake-run`.
+  - `run_date`: the run's date, `YYYY-MM-DD`. Left out, it is `2026-01-01` ([the run's date](#the-runs-date)).
+    `samples import` keeps a recorded run's.
 - `wording`, `harness`: the wording ID and harness the run used (`when` branches on them).
 - `judge`: how judged checks answer (`"pass"` or `"fail"`); without it they're undecided.
 - `expect`: `passed`, and assertions by their `as` name (or full description) that `holds`, `not_holds`, or `fails`.
