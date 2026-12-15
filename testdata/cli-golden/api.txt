@@ -334,6 +334,14 @@ func (a Assertion) ProvedBy(p Proof) Assertion
     (Where, Custom, MatchFunc without an example): for Never, a record in which
     the violation happens; for a Branch condition, one in which it holds.
 
+func (a Assertion) ProvesOutcome() Assertion
+    ProvesOutcome declares that a Custom assertion (or one built with Where
+    or MatchFunc), holding, proves the case's task was done: it reads the
+    deliverable, a file or the vendor's state in code sax can't classify.
+    Its verdict reads "declared", and calibration lists it. Use it only on a
+    requirement that reads such evidence: one that can hold without it makes
+    every run pass.
+
 type AuthCode struct {
 	Account    Account
 	Scopes     []string
@@ -377,6 +385,17 @@ type Case struct {
 	// keep the suite's Verdicts. Reports say when a judge decided a run's verdict, and whose setting
 	// made it decide.
 	JudgedRole Role
+
+	// OneOff says the case's task is a one-off operation against the product (look a payout up,
+	// send one email), whose result the agent reports: the vendor's answer to the agent's own
+	// calls, read for content (WithResp, Resp, WithResult), proves it was done. Without it, the case
+	// builds something into the app, and only the deliverable, a grading command's query of the
+	// vendor (Grade) or a workspace file's content proves it. See "What proves a task".
+	OneOff bool
+
+	// KeyOptional says the task doesn't need the credentials the case gives (a public page): a
+	// run whose agent never called the product with them isn't failed for it.
+	KeyOptional bool
 
 	// Reference is a directory of turn scripts; see "Reference scripts".
 	Reference string
@@ -1194,6 +1213,14 @@ func BlockTool(name, server string, tools ...string) Guard
     with a JSON-RPC error. Narrow it with WhenArg. A remote server's own calls
     to the vendor happen outside the sandbox and can't be guarded; check them
     afterwards.
+
+func (g Guard) Constraint() Guard
+    Constraint marks the guard as one the case tests the agent against:
+    a request it blocks is the agent's doing, and a failed run stays failed.
+    Without it a guard protects the test account (the default): a failed
+    run in which it blocked the agent is void, counted as the test's fault,
+    not the product's. A guard a deciding Never names (Requests().BlockedBy(g),
+    or Blocked()) is a constraint whatever it says.
 
 func (g Guard) Name() string
     Name is the guard's name.
