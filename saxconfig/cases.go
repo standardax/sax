@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax"
+	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/internal/srcscan"
 )
@@ -459,9 +460,21 @@ func (l *loader) driveValue(n *node) valB {
 		v := n.plain()
 		return func(env) any { return v }
 	}
-	k, ok := l.kindKey(n, "a drive value", map[string][]string{"state": nil, "run_id": nil})
+	k, ok := l.kindKey(n, "a drive value", map[string][]string{"state": nil, "run_id": nil, "run_date": {"days"}})
 	if !ok {
 		return nil
+	}
+	if k == "run_date" {
+		days, ok := l.runDate(n)
+		if !ok {
+			return nil
+		}
+		return func(e env) any {
+			if e.driver == nil {
+				return ""
+			}
+			return e.driver.RunDate(days).String()
+		}
 	}
 	if k == "run_id" {
 		l.isTrue(n.obj[k])
@@ -569,12 +582,30 @@ func (l *loader) readGrade(n *node) func(*sax.Grader) {
 
 var stateTmplRE = regexp.MustCompile(`\{\{\s*state\s+"([^"]+)"\s*\}\}`)
 
-// expandGradeEnv fills {{runid}} and {{state "k"}} in a grading command's environment from the
-// record (the rest of World.Env's templating, {{env}}, {{inbox}}, {{service}}, is sax's own).
+// runIDTmplRE and runDateTmplRE are {{runid}} and {{run_date}}, spaces inside the braces allowed
+// as text/template allows them.
+var (
+	runIDTmplRE   = regexp.MustCompile(`\{\{\s*runid\s*\}\}`)
+	runDateTmplRE = regexp.MustCompile(`\{\{\s*run_date\s*\}\}`)
+)
+
+// shiftDate is date (YYYY-MM-DD) moved by days, "" when it isn't a date.
+func shiftDate(date string, days int) string {
+	t, err := time.Parse(rec.DateLayout, date)
+	if err != nil {
+		return ""
+	}
+	return t.AddDate(0, 0, days).Format(rec.DateLayout)
+}
+
+// expandGradeEnv fills {{runid}}, {{run_date}} and {{state "k"}} in a grading command's
+// environment from the record (the rest of World.Env's templating, {{env}}, {{inbox}},
+// {{service}}, is sax's own).
 func expandGradeEnv(m map[string]string, r *sax.Record) map[string]string {
 	out := make(map[string]string, len(m))
 	for k, v := range m {
-		v = strings.ReplaceAll(v, "{{runid}}", r.RunID().String())
+		v = runIDTmplRE.ReplaceAllLiteralString(v, r.RunID().String())
+		v = runDateTmplRE.ReplaceAllLiteralString(v, r.RunDate(0).String())
 		v = stateTmplRE.ReplaceAllStringFunc(v, func(s string) string {
 			return r.State(stateTmplRE.FindStringSubmatch(s)[1]).String()
 		})

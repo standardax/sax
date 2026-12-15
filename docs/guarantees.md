@@ -1512,6 +1512,10 @@ guards did, and parser-differential hardening is frozen.
   (over 256 MiB, unreadable) counts as changed (`TestFileChangeCategories`, `TestChangedIsAnyChange`,
   `TestChangeFailsClosedOnUnreadable`, `TestDeletedSeesDeletions`, `TestWhereSkipsDeletedFilesUnlessSelected`,
   `TestDeletedSynthesis`, `TestFileChangeSynthesis`).
+- A check comparing with the run's date reads the date the run recorded when it started (`run_date`, from the host's
+  clock, before its setup, never from the sandbox), whenever it's judged: `sax judge` and `report` over a saved run
+  read the record's date, and a record from before it the UTC date it started, never the day of the judging
+  (`TestJudgeRunUsesTheRecordedRunDate`, `TestEnvelopeOrder`, `TestOfflineExec`).
 - A run where no deciding assertion of the Check applied doesn't pass unless the Check can't decide, and that is
   read from the Check judged on the empty record, as validate reads it, never from the assertions the run made: a
   run can't make an advising Check skip its deciding assertions and pass (`TestAdvisoryOnlyIsStatic`,

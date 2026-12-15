@@ -117,7 +117,7 @@ func (r *run) failedRecord() *rec.Record {
 		return nil
 	}
 	// Reset's error is the suite's own words: redacted, as the saved record's would be.
-	return &rec.Record{Case: r.rec.Case, Harness: r.rec.Harness, Wording: r.rec.Wording, RunID: r.rec.RunID,
+	return &rec.Record{Case: r.rec.Case, Harness: r.rec.Harness, Wording: r.rec.Wording, RunID: r.rec.RunID, RunDate: r.rec.RunDate,
 		VendorUSD: r.rec.VendorUSD, VendorUncounted: r.rec.VendorUncounted, Incomplete: r.redactor().String(r.rec.Incomplete),
 		Stopped: r.rec.Stopped}
 }

@@ -37,9 +37,9 @@ folders or runs the agent's code offline.
 
 ## Environment and Prepare
 
-- **World.Env** values are templates, rendered like a wording with no Vars (`renderEnv`: `{{runid}}`, `{{env
+- **World.Env** values are templates, rendered like a wording with no Vars (`renderEnv`: `{{runid}}`, `{{run_date}}`, `{{env
   "name"}}`, `{{inbox "name"}}`, `{{service "name"}}`) for the
-  sandbox (so Prepare, the agent and Grade) and offline Exec (with the record's run ID). `validate` reports a value
+  sandbox (so Prepare, the agent and Grade) and offline Exec (with the record's run ID and date). `validate` reports a value
   that doesn't render. It may set `PATH` (put a directory Prepare installs into, such as `/home/agent/.local/bin`, on
   it): reference scripts, Grade's commands and offline Exec get it with `/opt/sax/bin` first. It can't set the
   runner's variables (the harness's key, `SAX_*`, `HOME`, the proxy variables, `NODE_USE_ENV_PROXY`, `NODE_OPTIONS`,

@@ -438,6 +438,7 @@ PASSED  (0 requests, 0 commands, 0 edits)
     "harness/api_key": "MASKED"
   },
   "prompt": "Use the key in GOLDEN_API_KEY to list the widgets.",
+  "run_date": "DATE",
   "run_id": "MASKED",
   "sax_rev": "REV",
   "schema_version": 4,
@@ -563,6 +564,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
     "harness/api_key": "MASKED"
   },
   "prompt": "Create a widget.",
+  "run_date": "DATE",
   "run_id": "MASKED",
   "sax_rev": "REV",
   "schema_version": 4,
@@ -1917,6 +1919,7 @@ PASSED  (0 requests, 0 commands, 0 edits)
     "harness/api_key": "MASKED"
   },
   "prompt": "Use the key in GOLDEN_API_KEY to list the widgets.",
+  "run_date": "DATE",
   "run_id": "MASKED",
   "sax_rev": "REV",
   "schema_version": 4,

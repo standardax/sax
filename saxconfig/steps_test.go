@@ -27,6 +27,7 @@ func newFakeSetup() *fakeSetup {
 }
 
 func (f *fakeSetup) RunID() string         { return "run7" }
+func (f *fakeSetup) RunDate() string       { return "2026-03-10" }
 func (f *fakeSetup) Set(k, v string)       { f.state[k] = v }
 func (f *fakeSetup) State(k string) string { return f.state[k] }
 func (f *fakeSetup) SetList(k string, vs ...string) {
@@ -202,7 +203,7 @@ func TestStepsRefusedAtLoad(t *testing.T) {
 		{`{"name": "x", "credential": "token", "method": "GET", "url": "https://{{state \"h\"}}/x"}`, `the scheme and host are written out`},
 		{`{"name": "x", "credential": "token", "method": "GET", "url": "URL/a/id-{{item}}"}`, `a template fills a whole path segment`},
 		{`{"name": "x", "credential": "token", "method": "GET", "url": "URL/a", "headers": {"X-Other": "{{.token}}"}}`, `placement doesn't put part "token" in header X-Other`},
-		{`{"name": "x", "credential": "token", "method": "GET", "url": "URL/a", "headers": {"X-Id": "{{state \"k\"}}"}}`, `a header takes a credential's {{.part}}, {{runid}} and {{uuid}}`},
+		{`{"name": "x", "credential": "token", "method": "GET", "url": "URL/a", "headers": {"X-Id": "{{state \"k\"}}"}}`, `a header takes a credential's {{.part}}, {{runid}}, {{run_date}} and {{uuid}}`},
 		{`{"name": "x", "credential": "token", "method": "GET", "url": "URL/a", "headers": {"Host": "evil.example"}}`, `header Host: a step can't set it`},
 		{`{"name": "x", "credential": "token", "method": "GET", "url": "URL/a", "save": [{"state": "p", "path": "0.password"}]}`, `reads a secret's place (password)`},
 		{`{"name": "x", "credential": "token", "method": "GET", "url": "URL/a", "issue": {"credential": "token", "parts": {"k": "v"}}}`, `issue only into a credential with none`},

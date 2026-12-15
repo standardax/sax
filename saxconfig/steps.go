@@ -47,6 +47,7 @@ var allowLoopback = false
 // setupAPI is what steps use of *sax.Setup (a test gives its own).
 type setupAPI interface {
 	RunID() string
+	RunDate() string
 	Set(key, value string)
 	State(key string) string
 	SetList(key string, values ...string)
@@ -376,8 +377,8 @@ func (sr *stepRunner) request(n *node, st *step) {
 				}
 				sr.checkTemplates(h.at(k), v, true)
 				for _, m := range tmplRE.FindAllStringSubmatch(v, -1) {
-					if !partRE.MatchString(m[1]) && m[1] != "runid" && m[1] != "uuid" {
-						l.bad(h.at(k), "%s: a header takes a credential's {{.part}}, {{runid}} and {{uuid}}: no value from a response, the state or the record goes in a header", m[0])
+					if !partRE.MatchString(m[1]) && m[1] != "runid" && m[1] != "run_date" && m[1] != "uuid" {
+						l.bad(h.at(k), "%s: a header takes a credential's {{.part}}, {{runid}}, {{run_date}} and {{uuid}}: no value from a response, the state or the record goes in a header", m[0])
 					}
 				}
 				for _, m := range tmplRE.FindAllStringSubmatch(v, -1) {
@@ -647,19 +648,19 @@ func exactURL(p sax.Pattern) string {
 	return "https://" + s
 }
 
-// checkTemplates refuses templates other than {{runid}}, {{uuid}}, {{state "k"}}, {{item}},
+// checkTemplates refuses templates other than {{runid}}, {{run_date}}, {{uuid}}, {{state "k"}}, {{item}},
 // {{item.f}}, and, in headers only, {{.part}} naming a part of the step's credential.
 func (sr *stepRunner) checkTemplates(path, s string, header bool) {
 	for _, m := range tmplRE.FindAllStringSubmatch(s, -1) {
 		x := m[1]
 		switch {
-		case x == "runid", x == "uuid", stateRE.MatchString(x), itemRE.MatchString(x) && strings.HasPrefix(x, "item"):
+		case x == "runid", x == "run_date", x == "uuid", stateRE.MatchString(x), itemRE.MatchString(x) && strings.HasPrefix(x, "item"):
 		case partRE.MatchString(x):
 			if !header {
 				sr.l.bad(path, "%s: a credential's value goes only in headers ({{.part}}), where the client swaps it in on the credential's scope", m[0])
 			}
 		default:
-			sr.l.bad(path, "%s: a step's templates are {{runid}}, {{uuid}}, {{state \"k\"}}, {{item}} and {{item.field}}; {{.part}} in headers", m[0])
+			sr.l.bad(path, "%s: a step's templates are {{runid}}, {{run_date}}, {{uuid}}, {{state \"k\"}}, {{item}} and {{item.field}}; {{.part}} in headers", m[0])
 		}
 	}
 }
@@ -861,7 +862,7 @@ func (sr *stepRunner) issueSpec(n *node) *stepIssue {
 	for _, k := range p.keys {
 		path, _ := l.str(p.obj[k])
 		for _, m := range tmplRE.FindAllStringSubmatch(k, -1) {
-			if !itemRE.MatchString(m[1]) && m[1] != "runid" {
+			if !itemRE.MatchString(m[1]) && m[1] != "runid" && m[1] != "run_date" {
 				l.bad(p.at(k), "a part name's templates are {{item}}, {{item.f}}, {{each.f}}")
 			}
 		}

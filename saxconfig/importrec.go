@@ -129,6 +129,7 @@ type importedEmail struct {
 type imported struct {
 	Comment    string             `json:"$comment"`
 	RunID      string             `json:"run_id"`
+	RunDate    string             `json:"run_date,omitempty"`
 	State      map[string]string  `json:"state,omitempty"`
 	Vars       map[string]any     `json:"vars,omitempty"`
 	Requests   []importedReq      `json:"requests,omitempty"`
@@ -181,7 +182,7 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 		return nil, errors.New("the record lists unregistered secret-looking values (its run's warnings): register each in secret_formats, or mark it in not_secrets if it isn't a secret, then record the run again")
 	}
 	sc := importScrub{c: c, rename: rename}
-	out := imported{RunID: r.RunID,
+	out := imported{RunID: r.RunID, RunDate: r.RunDay(),
 		Comment: fmt.Sprintf("Recorded run %s of case %s (wording %q), imported by sax-check samples import. Use it as a test: {\"case\": %q, \"wording\": ..., \"record_file\": ..., \"expect\": {\"passed\": true}}.", r.RunID, r.Case, r.Wording, r.Case)}
 	text := textScrub(&r, c)
 	scrubReq := func(iq importedReq) importedReq {

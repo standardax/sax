@@ -15,6 +15,7 @@ Record is one run of one case.
 | `schema_version`, omitempty | number | SchemaVersion is the run folder's schema version the file was written in (verdict.SchemaVersion, set when record.json is saved); a file without one isn't read. |
 | `case` | string | the case's ID |
 | `run_id` | string | this run's ID, unique per run ({{runid}}) |
+| `run_date`, omitempty | string | RunDate is the run's date, UTC, as YYYY-MM-DD ({{run_date}}): set once, host-side, before the run's setup, so a run that crosses midnight keeps it, and judging the run again reads it back. Empty in records from before it (RunDay falls back to Started's date). |
 | `harness` | object (`results.Harness`) | the agent that ran |
 | `wording` | string | the wording's ID |
 | `prompt` | string | the rendered first message |

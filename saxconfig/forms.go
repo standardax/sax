@@ -67,7 +67,7 @@ var forms = map[string][]string{
 	"save":                    {"state", "list", "state_list", "path", "value", "first", "type"},
 	"issue":                   {"credential", "each", "parts", "required"},
 	"test":                    {"name", "case", "wording", "harness", "record", "record_file", "judge", "expect"},
-	"test record":             {"requests", "replies", "files", "fetches", "searches", "commands", "graded", "state", "vars", "tool_calls", "edits", "secrets", "run_id", "placeholders", "start_files", "emails"},
+	"test record":             {"requests", "replies", "files", "fetches", "searches", "commands", "graded", "state", "vars", "tool_calls", "edits", "secrets", "run_id", "run_date", "placeholders", "start_files", "emails"},
 	"test email":              {"inbox", "from", "subject", "text", "turn"},
 	"test placeholder":        {"credential", "part", "value"},
 	"test request":            {"method", "url", "status", "body", "response", "headers", "resp_headers", "turn", "blocked_by", "refused", "graded", "using"},

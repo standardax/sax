@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/standardax/sax"
+	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/internal/verdict"
 )
@@ -392,7 +393,26 @@ func (l *loader) testRecord(n *node) []func(f *sax.Fake) {
 		// First, so the record's other parts read it.
 		out = append([]func(*sax.Fake){func(f *sax.Fake) { saxhook.FakeRunID(f, id) }}, out...)
 	}
+	if v := n.get("run_date"); v != nil {
+		date, ok := l.date(v)
+		if ok {
+			out = append([]func(*sax.Fake){func(f *sax.Fake) { f.RunDate(date) }}, out...)
+		}
+	}
 	return out
+}
+
+// date reads a date as YYYY-MM-DD (a test record's run_date).
+func (l *loader) date(n *node) (string, bool) {
+	s, ok := l.str(n)
+	if !ok {
+		return "", false
+	}
+	if !rec.IsDate(s) {
+		l.bad(n.path, "want a date as YYYY-MM-DD (leave it out for %s), not %q", sax.FakeRunDate, s)
+		return "", false
+	}
+	return s, true
 }
 
 // testRequest reads one test request into the Fake call that adds it.

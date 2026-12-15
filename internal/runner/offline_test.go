@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/standardax/sax/internal/rec"
 )
@@ -80,6 +81,8 @@ func savedOffline(dir string, r *rec.Record, env map[string]string, l *Launcher,
 
 func TestOfflineExec(t *testing.T) {
 	dir, r := offlineRun(t)
+	// A record from before run_date: its date is its start's, in UTC, never today's.
+	r.Started = time.Date(2020, 4, 30, 22, 0, 0, 0, time.FixedZone("EDT", -4*3600))
 	t.Setenv("HOOK_SECRET_REAL", "whsec_realvalue_123456")
 
 	var got OfflineSpec
@@ -103,7 +106,9 @@ func TestOfflineExec(t *testing.T) {
 	off := NewOffline(context.Background(), OfflineConfig{RunDir: dir, Record: r, CaseID: "x/off", Image: "sax/claude-code:test",
 		WorkDir: "/work/app", SuiteDir: dir, Grading: "grading", ReferenceLib: "lib", Credentials: creds,
 		CredEnv: SavedCredEnv(r, creds, nil), Launcher: l,
-		RenderEnv: func(TemplateContext) (map[string]string, error) { return map[string]string{"MODE": "test"}, nil }})
+		RenderEnv: func(tc TemplateContext) (map[string]string, error) {
+			return map[string]string{"MODE": "test", "DAY": tc.RunDate}, nil
+		}})
 	spec := ExecSpec{Argv: []string{"node", "/grading/render.js"}, Env: map[string]string{"EXTRA": "1"}, Stdin: "in", Creds: []string{"api", "hook"}}
 	res := off.Exec(spec)
 	if res.ExitCode != 0 || res.Stdout != "ok\n" || !checkOK(res.Checks, "renders") || res.Note != "" {
@@ -115,7 +120,7 @@ func TestOfflineExec(t *testing.T) {
 	}
 	e := got.Env
 	if e["SAX_CHECKS"] != "/opt/sax/out/checks.jsonl" || !strings.HasPrefix(e["PATH"], "/opt/sax/bin:") || e["EXTRA"] != "1" ||
-		e["MODE"] != "test" || e["SAX_RUN_ID"] != "run1" || e["API_KEY"] != "pk_test_placeholder01" ||
+		e["MODE"] != "test" || e["SAX_RUN_ID"] != "run1" || e["SAX_RUN_DATE"] != "2020-05-01" || e["DAY"] != "2020-05-01" || e["API_KEY"] != "pk_test_placeholder01" ||
 		e["HOOK_SECRET"] != "whsec_realvalue_123456" || e["NODE_USE_ENV_PROXY"] != "1" {
 		t.Fatalf("env %v", e)
 	}

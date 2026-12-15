@@ -30,7 +30,8 @@ func (l *loader) checkFollowUpTemplate(n *node, text string, vars map[string]boo
 			}
 			return "", fmt.Errorf("no credential %q in the case's world", name)
 		},
-		"runid": func() string { return "x" },
+		"runid":    func() string { return "x" },
+		"run_date": func() string { return sax.FakeRunDate },
 		"inbox": func(name string) (string, error) {
 			if slices.Contains(world.Inboxes, name) {
 				return "x", nil
@@ -58,7 +59,7 @@ func (l *loader) checkFollowUpTemplate(n *node, text string, vars map[string]boo
 		return
 	}
 	if len(t.Templates()) > 1 {
-		l.bad(n.path, "the text's template defines a template: a follow-up's templates are {{env \"name\"}}, {{runid}}, {{inbox \"name\"}}, {{service \"name\"}}, {{browser}} and {{.k}}")
+		l.bad(n.path, "the text's template defines a template: a follow-up's templates are {{env \"name\"}}, {{runid}}, {{run_date}}, {{inbox \"name\"}}, {{service \"name\"}}, {{browser}} and {{.k}}")
 		return
 	}
 	if why := walkFollowUp(t.Tree.Root, vars); why != "" {

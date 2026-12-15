@@ -105,7 +105,7 @@ build skips it.
 ## A case at a glance
 
 - **Fields are data** a person approves: `World`, `Limits`, `Wordings` (a Go template: `{{env "cred"}}`,
-  `{{runid}}`, `{{inbox "name"}}`), `Labels`, `Tags`, `Pages`, `Sources`, `Exclusive`, `Skip`. Without `-wording`,
+  `{{runid}}`, `{{run_date}}`, `{{inbox "name"}}`), `Labels`, `Tags`, `Pages`, `Sources`, `Exclusive`, `Skip`. Without `-wording`,
   runs rotate through the wordings by run index; the record keeps the wording's ID.
 - **Drive** runs the session: `s := d.Start(sax.Give(cred))`, then `s.Say`, `s.Hint` (counts as help) or `s.Ask`
   (doesn't count toward `Limits.Turns`), and `s.Wait(d)` waits d (or until a limit stops the run); `sax.Vars(map)` in

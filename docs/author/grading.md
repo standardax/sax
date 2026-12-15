@@ -33,7 +33,7 @@ peak, gone with the container, and only for a Grade that runs a command. Before 
 agent never saw them during its turns) the case's `Grading` at `/grading`, the suite's `ReferenceLib` at
 `/reference-lib` (already copied in for reference runs) and the `sax-grade` helper at `/opt/sax/bin`. `Grader.Run`'s
 environment is built as offline Exec's (World.Env is already the container's): the runner's own that the agent's
-container doesn't hold (`SAX_RUN_ID`, `SAX_CASE`, and `SAX_SMTP_HOST`, `SAX_SMTP_PORT` and `SAX_BROWSER_WS` when the
+container doesn't hold (`SAX_RUN_ID`, `SAX_RUN_DATE`, `SAX_CASE`, and `SAX_SMTP_HOST`, `SAX_SMTP_PORT` and `SAX_BROWSER_WS` when the
 world has them), the agent variables of its
 `WithCredentials` credentials (fresh placeholders with `FreshPlaceholders`), its `Env`, then
 `SAX_CHECKS` (a file `mktemp` creates fresh for each command, `/tmp/sax-checks-<random>`, so the agent can't have
@@ -83,7 +83,7 @@ folder (removed afterwards; the snapshots never change; they leave out dependenc
 `/reference-lib` (read-only), `/tmp` writable, `sax-grade` at `/opt/sax/bin`, and the case's working directory.
 The environment, each layer over the one before: World.Env (rendered, below), the agent variables of `WithCredentials` credentials
 (placeholders, fresh ones with `FreshPlaceholders`; a Signing credential's real value, which `sax judge` reads from
-the environment by its Secrets and only when asked for), `Env`, then the runner's own: `SAX_RUN_ID`, `SAX_CASE`,
+the environment by its Secrets and only when asked for), `Env`, then the runner's own: `SAX_RUN_ID`, `SAX_RUN_DATE` (the record's), `SAX_CASE`,
 `HOME=/home/agent`, `NODE_USE_ENV_PROXY` and `SAX_CHECKS=/opt/sax/out/checks.jsonl`, whose lines become the
 result's checks, and `PATH` (`Env`'s, else World.Env's, else the images' own) with `/opt/sax/bin` put first. World.Env
 can't set what the sandbox's start refuses (`envOwned`: harness keys, `SAX_*`, `HOME`, the proxy variables,

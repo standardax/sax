@@ -46,6 +46,8 @@ type Handle interface {
 	// CheckLimit unwinds Drive (or Grade) when a limit stopped the run.
 	CheckLimit()
 	RunID() string
+	// RunDate is the run's date, UTC, YYYY-MM-DD (rec.Record.RunDay).
+	RunDate() string
 	State(key string) (string, bool)
 	Harness() rec.Harness
 	Note(msg string)
@@ -68,6 +70,7 @@ type Handle interface {
 // SetupHandle is Reset's and Cleanup's view of the run: sax's Setup wraps it.
 type SetupHandle interface {
 	RunID() string
+	RunDate() string
 	Set(key, value string)
 	State(key string) string
 	// Issue sets a credential's real parts for this run only (a database branch made in Reset).
@@ -147,6 +150,7 @@ func (h handle) SyncLive()            { h.r.syncLive() }
 func (h handle) Ctx() context.Context { return h.r.ctx }
 func (h handle) CheckLimit()          { h.r.stopIfLimited() }
 func (h handle) RunID() string        { return h.r.rec.RunID }
+func (h handle) RunDate() string      { return h.r.rec.RunDay() }
 func (h handle) Harness() rec.Harness { return h.r.rec.Harness }
 func (h handle) Note(msg string)      { h.r.notes = append(h.r.notes, msg) }
 func (h handle) RunDir() string       { return h.r.runDir }
@@ -197,6 +201,7 @@ type setupHandle struct {
 }
 
 func (s setupHandle) RunID() string           { return s.r.rec.RunID }
+func (s setupHandle) RunDate() string         { return s.r.rec.RunDay() }
 func (s setupHandle) Set(key, value string)   { s.r.rec.State[key] = value }
 func (s setupHandle) State(key string) string { return s.r.rec.State[key] }
 func (s setupHandle) RunDir() string          { return s.r.runDir }
