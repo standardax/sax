@@ -120,6 +120,17 @@ func (e *Exec) AcquireLosable(ctx context.Context, names []string, lost func(nam
 			return nil, fmt.Errorf("%s: the lock hook ended without holding them (%v)%s", what, h.waitErr, h.stderr.firstLine())
 		}
 	case <-h.done:
+		// It exited, so it holds nothing; but a line it printed before exiting may not have been
+		// read yet (its exit can be seen first). Read it, so the error gives its answer: until its
+		// stdout ends, or a second (something it started may hold the pipe open).
+		select {
+		case l, ok := <-h.lines:
+			if ok && l != "held" {
+				h.stop()
+				return nil, fmt.Errorf("%s: the lock hook answered %q, not held", what, clip(l))
+			}
+		case <-time.After(exitedLineWait):
+		}
 		h.stop()
 		return nil, fmt.Errorf("%s: the lock hook ended without holding them (%v)%s", what, h.waitErr, h.stderr.firstLine())
 	case <-ctx.Done():
@@ -189,6 +200,14 @@ func (e *Exec) AcquireLosable(ctx context.Context, names []string, lost func(nam
 	return release, nil
 }
 
+// exitedLineWait is how long Acquire waits, once the hook has exited before `held`, for a line it
+// printed and the reader hasn't delivered yet.
+const exitedLineWait = time.Second
+
+// linesAfterExit holds each line back until the hook has exited: false but in tests, which use it
+// to see the hook's exit before its line.
+var linesAfterExit bool
+
 // hook is a running lock hook: its stdout's lines, its stdin, and its end.
 type hook struct {
 	cmd     *exec.Cmd
@@ -237,6 +256,9 @@ func startHook(path string, ns []string) (*hook, error) {
 	go func() {
 		defer close(h.lines)
 		send := func(l string) bool {
+			if linesAfterExit {
+				<-h.done
+			}
 			select {
 			case h.lines <- l:
 				return true
