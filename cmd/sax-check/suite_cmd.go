@@ -133,6 +133,9 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		defer withStandInEnv(c.StandIn())()
 	}
 	s := saxhook.Suite(buildSuiteWithAssert(c, cfgDir, suiteDir, mode, assertID, plan.opts...))
+	if mode == modeKeyed {
+		s.Preflight = keyedSuitePreflight(c, stderr) // once per run or fix, before its first run
+	}
 	if cmdName == "fix" {
 		s.FixNotes = append(s.FixNotes, c.fixNote(mode, assertID, fixTask(c, cmdArgs)))
 		s.FixStatusOnly = statusOnly
@@ -781,7 +784,9 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 		}
 		unsampled = printSamples(stdout, c.Samples(results))
 	}
-	code := cli.Main(append(fwd, cmdArgs...), saxhook.Suite(c.Suite))
+	s := saxhook.Suite(c.Suite)
+	s.Preflight = casesPreflight(s, cfgDir, saxhook.ConfigPreflight(c), stderr) // once per run or fix, before its first run
+	code := cli.Main(append(fwd, cmdArgs...), s)
 	if cmdName == "validate" && !help && !live && len(c.Findings) > 0 {
 		fmt.Fprintf(stdout, "%d findings in the files beside vendor.json (listed first)\n", len(c.Findings))
 		if code == 0 {

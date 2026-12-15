@@ -168,6 +168,7 @@ requests to the credential's `scope`, only where its `placement` says the value 
 | `flow` | `"static"` (the default), `"signing"` (the agent holds the real value, for HMAC or webhook verification; redacted from every record), `{"client_credentials": {"token_url": "auth.notes.example/oauth/token"}}`, or a person's sign-in: `{"auth_code": {"account": {"name": "ada", "secrets": {"password": "ACME_ADA_PASSWORD"}}, "scopes": [...], "pass_tokens": false}}`, `{"device_code": {"account": {...}}}`, `"mcp_oauth"` (a remote MCP server's own OAuth). The sign-in flows run against sax's own OAuth stand-in only (a `services` entry with its image); an account's secrets are references, as `secrets` are |
 | `live` | the key spends real money or touches real data: runs need `-allow-live`, which the person chooses (a coding agent never adds it on its own initiative), and the [live-key notice](config.md#the-key)'s code (`sax-check live-notice -mode cases`) |
 | `require_prefix` | a run doesn't start unless the real value starts with this (a test key's `sk_test_`), wherever the value comes from (a variable, `op://`, `gcpsm://`, `file://`); the refusal shows neither the value nor the prefix |
+| `preflight` | read-only checks of the test account, run once before an invocation's first run ([the preflight](#the-preflight)) |
 
 A credential with only `name` and `scope` holds values setup steps issue (see [`issue`](#setup-and-cleanup-steps)).
 
@@ -196,6 +197,31 @@ responses from the API and warns about an unregistered secret-looking value ther
 ([config](config.md#secret-formats)).
 
 Each case lists the credentials it uses (`world.credentials`); without the key, a case has them all.
+
+### The preflight
+
+A key that's refused, or an account with no credit, fails every run, and those failures would read as the
+product's. A static credential's `preflight` checks its test account once per `run` or `fix`, just before the first
+run starts: after the cost estimate is allowed and after every refusal the runs would meet, never with
+`-estimate-only` or `-keyless`, and only for the credentials of the cases about to run (a Live one only with
+`-allow-live`). Every part of every such credential is read and held to its `require_prefix` before any check is
+sent. A setup failure or an inconclusive check starts no run (exit 1); `<run-dir>/preflight.json` says why, and
+`<run-dir>/preflight/<credential>/` keeps each credential's redacted record.
+
+```json
+"preflight": [{"name": "account", "url": "https://api.bank.example/v1/account", "basic": {"user": "id", "password": "secret"},
+               "require": [{"path": "status", "eq": "active"}], "why": "the sandbox account must be active"},
+              {"name": "usage", "url": "https://api.bank.example/v1/usage", "headers": {"Authorization": "Bearer {{.token}}"}}]
+```
+
+A check is the one `sax-check -keyed` takes ([the preflight](config.md#the-preflight): `name`, `method`, `url`,
+`headers`, `json`, `expect`, `require`, `why`), at most 5, and says where the credential's parts go, each only where
+its `placement` puts it: `basic` (`user`, `password`: parts placed `basic:user` and `basic:password`), a header
+value holding `{{.part}}` (placed `header:<Name>`), or a query value that is exactly `{{.part}}` (placed
+`query:<key>`). Every check carries at least one part. Its URL must be in the credential's `scope`, paths and
+exceptions included. There's no default check, and a credential with a flow (client credentials, a sign-in) can't
+declare one. The proxy enforces the cases' guards before setup has saved any state, so a guard that reads the
+state (`in_state` under `not`, say) blocks a check it covers: point the check at a read no guard covers.
 
 ## Guards
 

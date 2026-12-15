@@ -448,7 +448,7 @@ needs its row in the table, by hand.
 
 - `internal/prebuilt`: 220 lines; imports nothing from the module.
 
-- `internal/preflight`: 660 lines; imports detect, pattern, proxy, query, rec, runfiles, verdict.
+- `internal/preflight`: 660 lines; imports detect, pattern, proxy, query, rec, redact, runfiles, verdict.
 
 - `internal/price`: 510 lines; imports nothing from the module.
 
@@ -474,7 +474,7 @@ needs its row in the table, by hand.
 
 - `internal/sandbox/sandboxtest`: 640 lines; imports proxy, sandbox.
 
-- `internal/saxhook`: 110 lines; imports bundle, rec, srcscan, suite.
+- `internal/saxhook`: 110 lines; imports bundle, preflight, rec, srcscan, suite.
 
 - `internal/saxlock`: 850 lines; imports harness, harness/builtin, inbox, llm, manifest, optin, rec, redact, sandbox, srcscan, verdict.
 
@@ -506,7 +506,7 @@ needs its row in the table, by hand.
 
 - `results`: 560 lines; imports rec, runfiles, verdict.
 
-- `saxconfig`: 7.5k lines; imports bundle, checkconfig, checks, detect, netguard, query, rec, redact, sax, saxhook, srcscan, verdict.
+- `saxconfig`: ~10k lines; imports bundle, checkconfig, checks, detect, netguard, preflight, query, rec, redact, sax, saxhook, srcscan, verdict.
 
 - `saxtest`: 340 lines; imports manifest, results, sax, saxhook, suite, verdict.
 

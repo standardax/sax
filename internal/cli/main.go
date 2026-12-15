@@ -654,8 +654,8 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 		if plan.Expect = est.PerRun; stop {
 			return code
 		}
-		err = measure.RunRepeatsChosen(ctx, os.Stdout, ms, chosen, o.RunDir, plan, *group, CaseRuns(s, o, RunSuiteCase))
-		return runsCode(ctx, o, err)
+		o.preflight = newPreflightGate(s, o.RunDir, caseIDs(ms, chosen.Run), o, cost.EstimateOnly)
+		return runsCode(ctx, o, measure.RunRepeatsChosen(ctx, os.Stdout, ms, chosen, o.RunDir, plan, *group, CaseRuns(s, o, RunSuiteCase)))
 	}
 	if o.Case == "" {
 		if sel.Empty() {
@@ -681,6 +681,7 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 			fmt.Println("estimate only: nothing was run")
 			return 0
 		}
+		o.preflight = newPreflightGate(s, o.RunDir, caseIDs(ms, ch.Run), o, false)
 		err = measure.RunChosen(ctx, os.Stdout, ms, ch, o.RunDir, o.WithHarnessDefaults().Harness, *group, CaseRuns(s, o, RunSuiteCase))
 		return runsCode(ctx, o, err)
 	}
@@ -713,6 +714,12 @@ func runModels(plan measure.Plan, suiteDir string) map[string]string {
 // couldn't be stored, 3 when a spend cap alone stopped the runs short (measure.CapStopped), 0
 // when every run was made.
 func runsCode(ctx context.Context, o RunOptions, err error) int {
+	if b := o.preflight.blocked(); b != nil {
+		// No run started: each case's run met the same block, said once here.
+		fmt.Fprintln(os.Stderr, "sax:", b)
+		putSelection(ctx, o.Store, o.RunDir)
+		return 1
+	}
 	var rf *measure.RunFailed
 	var cs *measure.CapStopped
 	if err != nil && !errors.As(err, &rf) && !errors.As(err, &cs) {
@@ -726,6 +733,15 @@ func runsCode(ctx context.Context, o RunOptions, err error) int {
 		return ExitCode(err) // 1, or 3 for a cap's stop alone
 	}
 	return 0
+}
+
+// caseIDs are the IDs of ms's cases at idx.
+func caseIDs(ms measure.Suite, idx []int) []string {
+	var out []string
+	for _, i := range idx {
+		out = append(out, ms.Cases[i].ID)
+	}
+	return out
 }
 
 // checkRunGroup refuses run's -group when it names nothing to group by (measure.Suite.CheckGroup),
@@ -751,6 +767,7 @@ func runOne(ctx context.Context, s *suite.Suite, o RunOptions) int {
 	}
 	unpriced := ""
 	o.Unpriced = &unpriced
+	o.preflight = newPreflightGate(s, o.RunDir, []string{o.Case}, o, false)
 	v, r, err := RunSuiteCase(ctx, s, o)
 	saved := true // selection.json written and stored
 	if o.RunDir != "" {

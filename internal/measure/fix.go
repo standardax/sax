@@ -43,6 +43,9 @@ const FixStop = 20
 // FixConfig is one sax fix.
 type FixConfig struct {
 	Case CaseMeta
+	// Before, if set, runs once the estimate is allowed and before the folder is claimed or any
+	// run starts (sax-check suite's preflight); its error ends the fix with nothing run.
+	Before func(ctx context.Context) error
 	// Dir is the case's fix folder: record/0, baseline/<i>, candidate/<i> and fix.json.
 	Dir string
 	// N is the most runs per arm.
@@ -195,6 +198,12 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 	}
 	if err := cfg.Cost.Allow(w, est, unknown); err != nil {
 		return out, err
+	}
+	// Before the folder is claimed: a block leaves it free for the fix run again.
+	if cfg.Before != nil {
+		if err := cfg.Before(ctx); err != nil {
+			return out, err
+		}
 	}
 	if err := os.MkdirAll(cfg.Dir, 0o700); err != nil {
 		return FixOutput{}, err

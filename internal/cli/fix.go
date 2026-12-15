@@ -185,6 +185,8 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 		return measure.FixOutput{}, fmt.Errorf("reading the candidate for the judge: %w", err)
 	}
 	cfg.StatusOnly = s.FixStatusOnly
+	a.O.preflight = newPreflightGate(s, dir, []string{c.ID}, a.O, a.Cost.EstimateOnly)
+	cfg.Before = a.O.preflight.check
 	// The cassette is made only once the checks in Fix pass; it's the proxy's alone, so owner-only.
 	inner := FixRuns(s, a.O, arms, cands.record, run)
 	made := false

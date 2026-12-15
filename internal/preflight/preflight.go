@@ -31,6 +31,7 @@ import (
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/verdict"
 )
@@ -62,7 +63,14 @@ type Check struct {
 	// Default marks sax's own check (no declared one): only 401, 402 and 403 fail it, and a
 	// guard blocking it skips it.
 	Default bool
+	// Basic, for a key of several parts (Key.Parts), names the parts sent as HTTP Basic's user
+	// and password ("" for none). A key's parts also go where a header value holds {{.part}}, or
+	// a query value is exactly {{.part}}.
+	Basic *Basic
 }
+
+// Basic names the parts a check sends as HTTP Basic's user and password.
+type Basic struct{ User, Password string }
 
 // Cond is one condition on a response's JSON body: the values at Path (internal/query's path
 // language) compared by Op (eq, gt, gte, lt, lte, present, absent, contains) with Value.
@@ -87,6 +95,42 @@ type Key struct {
 	Query       string
 	BasicUser   bool
 	BasicPass   bool
+	// Parts, when set, are a credential of several parts (a config suite's) in place of Real,
+	// Placeholder and Placement, the one part "key"; the checks place them (Check.Basic and
+	// {{.part}} markers), and Header, Query, BasicUser and BasicPass aren't read.
+	Parts []Part
+	// Scope, when set, is the credential's scope in place of every path on Hosts: a check must be
+	// in it, and the proxy swaps only there.
+	Scope []pattern.Spec
+}
+
+// Part is one part of a credential: its name, real value (for the proxy alone), placeholder and
+// placement.
+type Part struct {
+	Name, Real, Placeholder string
+	Placement               []string
+}
+
+// parts are the key's parts: Parts, else the one part "key".
+func (k Key) parts() []Part {
+	if len(k.Parts) > 0 {
+		return k.Parts
+	}
+	return []Part{{Name: "key", Real: k.Real, Placeholder: k.Placeholder, Placement: k.Placement}}
+}
+
+// scrub is scrubbed of every real value of the key, in any of its encodings (escaped, base64,
+// inside HTTP Basic, two parts as a Basic pair).
+func (s Spec) scrub(str string) string {
+	var set redact.Set
+	for _, p := range s.Key.parts() {
+		set = append(set, redact.Secret{Value: p.Real})
+	}
+	str = redact.New([]redact.Set{set}, redact.Options{Encoded: true}).String(str)
+	for _, p := range s.Key.parts() {
+		str = scrub(str, p.Real)
+	}
+	return scrub(str, "")
 }
 
 // Spec is one preflight.
@@ -133,12 +177,12 @@ func Run(ctx context.Context, s Spec) runfiles.Preflight {
 		return out
 	}
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
-		return fail("the preflight's folder couldn't be made: " + scrub(err.Error(), s.Key.Real))
+		return fail("the preflight's folder couldn't be made: " + s.scrub(err.Error()))
 	}
 	// An earlier preflight's record (the proxy appends) is never read as this one's.
 	for _, f := range []string{"requests.jsonl", proxy.RecordStatusFile, proxy.RecordErrorFile, "issued.json", "ca.pem"} {
 		if err := os.Remove(filepath.Join(s.Dir, f)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fail("an earlier preflight's record couldn't be cleared: " + scrub(err.Error(), s.Key.Real))
+			return fail("an earlier preflight's record couldn't be cleared: " + s.scrub(err.Error()))
 		}
 	}
 	for _, c := range s.Checks {
@@ -148,7 +192,7 @@ func Run(ctx context.Context, s Spec) runfiles.Preflight {
 	}
 	p, err := proxy.New(s.proxyConfig())
 	if err != nil {
-		return fail("the preflight's proxy couldn't start: " + scrub(err.Error(), s.Key.Real))
+		return fail("the preflight's proxy couldn't start: " + s.scrub(err.Error()))
 	}
 	p.Logf = func(string, ...any) {}
 	if s.Logf != nil {
@@ -214,6 +258,23 @@ func (s Spec) refuse(c Check) string {
 	if c.Method != http.MethodGet && c.Method != http.MethodHead && c.Method != http.MethodPost {
 		return fmt.Sprintf("preflight %s: %s isn't a read", c.Name, c.Method)
 	}
+	if p := u.Port(); p != "" && p != "443" {
+		return fmt.Sprintf("preflight %s: its URL isn't on port 443", c.Name)
+	}
+	low := strings.ToLower(u.EscapedPath()) + "/"
+	for _, bad := range []string{"/../", "/./", "%2f", "%5c", "%00", ";", "\\"} {
+		if strings.Contains(low, bad) {
+			return fmt.Sprintf("preflight %s: its path holds %q, which a server may read another way", c.Name, bad)
+		}
+	}
+	if len(s.Key.Scope) > 0 {
+		for _, sc := range s.Key.Scope {
+			if _, ok := sc.MatchOn(u.Scheme, u.Host, cmpOr(u.Path, "/"), u.Query()); ok {
+				return ""
+			}
+		}
+		return fmt.Sprintf("preflight %s: %s isn't in credential %s's scope", c.Name, u.Hostname(), s.Key.Credential)
+	}
 	for _, h := range s.Key.Hosts {
 		if pattern.HostMatchOn(h, u.Host, u.Scheme) {
 			return ""
@@ -229,7 +290,7 @@ func row(s Spec, c Check, status int, result, reason string) runfiles.PreflightC
 		u = pu.String()
 	}
 	return runfiles.PreflightCheck{Name: c.Name, Credential: s.Key.Credential, Method: c.Method, URL: u, Status: status,
-		Result: result, Reason: scrub(reason, s.Key.Real)}
+		Result: result, Reason: s.scrub(reason)}
 }
 
 // overall: any setup failure is the result (its message the first's), else any inconclusive
@@ -255,17 +316,22 @@ func overall(cs []runfiles.PreflightCheck) (string, string) {
 }
 
 func (s Spec) proxyConfig() proxy.Config {
-	var scope []pattern.Spec
-	for _, h := range s.Key.Hosts {
-		scope = append(scope, pattern.Spec{Host: h, Path: "/*"})
+	scope := s.Key.Scope
+	if len(scope) == 0 {
+		for _, h := range s.Key.Hosts {
+			scope = append(scope, pattern.Spec{Host: h, Path: "/*"})
+		}
+	}
+	parts := map[string]proxy.Part{}
+	for _, p := range s.Key.parts() {
+		parts[p.Name] = proxy.Part{Placeholder: p.Placeholder, Real: p.Real, Placement: p.Placement}
 	}
 	return proxy.Config{
-		Listen: "127.0.0.1:0",
-		OutDir: s.Dir,
-		Credentials: []proxy.Credential{{Name: s.Key.Credential, Flow: "static", Scope: scope,
-			Parts: map[string]proxy.Part{"key": {Placeholder: s.Key.Placeholder, Real: s.Key.Real, Placement: s.Key.Placement}}}},
-		Guards:  s.Guards,
-		Formats: s.Formats,
+		Listen:      "127.0.0.1:0",
+		OutDir:      s.Dir,
+		Credentials: []proxy.Credential{{Name: s.Key.Credential, Flow: "static", Scope: scope, Parts: parts}},
+		Guards:      s.Guards,
+		Formats:     s.Formats,
 	}
 }
 
@@ -333,7 +399,19 @@ func (s Spec) request(ctx context.Context, c Check) (*http.Request, error) {
 		return nil, err
 	}
 	k := s.Key
-	if k.Header == "" && k.Query != "" {
+	switch {
+	case len(k.Parts) > 0:
+		if u.RawQuery != "" {
+			q := u.Query()
+			for key, vs := range q {
+				for i, v := range vs {
+					vs[i] = k.fill(v)
+				}
+				q[key] = vs
+			}
+			u.RawQuery = q.Encode()
+		}
+	case k.Header == "" && k.Query != "":
 		q := u.Query()
 		q.Set(k.Query, k.Placeholder)
 		u.RawQuery = q.Encode()
@@ -354,9 +432,16 @@ func (s Spec) request(ctx context.Context, c Check) (*http.Request, error) {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	for name, v := range c.Headers {
+		if len(k.Parts) > 0 {
+			v = k.fill(v)
+		}
 		req.Header.Set(name, v)
 	}
 	switch {
+	case len(k.Parts) > 0:
+		if c.Basic != nil {
+			req.SetBasicAuth(k.placeholder(c.Basic.User), k.placeholder(c.Basic.Password))
+		}
 	case k.Header != "":
 		req.Header.Set(k.Header, strings.ReplaceAll(k.HeaderValue, "{{.key}}", k.Placeholder))
 	case k.Query != "":
@@ -366,6 +451,31 @@ func (s Spec) request(ctx context.Context, c Check) (*http.Request, error) {
 		req.SetBasicAuth("", k.Placeholder)
 	}
 	return req, nil
+}
+
+// fill is v with each {{.part}} marker of the key's parts replaced by that part's placeholder.
+func (k Key) fill(v string) string {
+	for _, p := range k.Parts {
+		v = strings.ReplaceAll(v, "{{."+p.Name+"}}", p.Placeholder)
+	}
+	return v
+}
+
+// placeholder is the placeholder of the part named name ("" for none).
+func (k Key) placeholder(name string) string {
+	for _, p := range k.Parts {
+		if p.Name == name {
+			return p.Placeholder
+		}
+	}
+	return ""
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }
 
 // readRecord reads the proxy's lines, and whether the record lost any.

@@ -973,6 +973,12 @@
           },
           "type": "object"
         },
+        "preflight": {
+          "items": {
+            "$ref": "#/$defs/preflight check"
+          },
+          "type": "array"
+        },
         "require_prefix": {
           "additionalProperties": {
             "type": "string"
@@ -2983,6 +2989,96 @@
           "$ref": "#/$defs/matcher"
         }
       },
+      "type": "object"
+    },
+    "preflight basic": {
+      "additionalProperties": false,
+      "properties": {
+        "password": {
+          "type": "string"
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "preflight check": {
+      "additionalProperties": false,
+      "properties": {
+        "basic": {
+          "$ref": "#/$defs/preflight basic"
+        },
+        "expect": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "json": {},
+        "method": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "require": {
+          "items": {
+            "$ref": "#/$defs/preflight condition"
+          },
+          "type": "array"
+        },
+        "url": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "url"
+      ],
+      "type": "object"
+    },
+    "preflight condition": {
+      "additionalProperties": false,
+      "properties": {
+        "absent": {
+          "const": true
+        },
+        "contains": {
+          "type": "string"
+        },
+        "eq": {},
+        "gt": {
+          "type": "number"
+        },
+        "gte": {
+          "type": "number"
+        },
+        "lt": {
+          "type": "number"
+        },
+        "lte": {
+          "type": "number"
+        },
+        "path": {
+          "type": "string"
+        },
+        "present": {
+          "const": true
+        }
+      },
+      "required": [
+        "path"
+      ],
       "type": "object"
     },
     "program": {

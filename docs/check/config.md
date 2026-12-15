@@ -94,6 +94,10 @@ within the key's hosts, and the run folder's `preflight/` keeps the redacted rec
 - The result is `report.json`'s `preflight` (`result`: `pass`, `setup_failure`, `inconclusive` or `skipped`, a
   `message`, and each check's method, URL without its query, status and reason) and the run folder's
   `preflight.json`, which `-report` reads; the checklist shows it as `account-preflight`.
+- **`sax-check suite -mode keyed -- run` (or `fix`)** runs the declared checks once, before its first run, into
+  `-run-dir`'s `preflight.json` and `preflight/`: not under `-estimate-only`, and not the default check, which needs
+  the static probe `suite` doesn't take (without a declaration it's skipped). A block exits 1 with no run started.
+  Config suites declare checks per credential ([config suites](config-suites.md#the-preflight)).
 
 ## Secret formats
 

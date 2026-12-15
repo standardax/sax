@@ -2011,6 +2011,24 @@ Before any keyed attempt, `sax-check -keyed` checks the test account (`internal/
   report says why and the run exits 1 (`TestSetupFailureStartsNoStep`, `TestRunPreflightBlocksOnSetupFailure`).
   Without a check that can tell, the key isn't read and the runs go ahead (`TestPreflightSkippedReadsNoKey`).
 
+## The preflight in sax-check suite
+
+`sax-check suite -mode keyed` and `-mode cases` check the test accounts once per `run` or `fix`
+([config suites](check/config-suites.md#the-preflight)):
+
+- It runs just before the invocation's first run, after that run's own refusals (a skipped case, a Live case
+  without `-allow-live`, the case's refusals in this build); never under `-estimate-only` or `-keyless`, nor for a
+  suite that declares none; once, whatever the number of runs; and a block starts no run and exits 1
+  (`TestPreflightGate`, `TestPreflightAfterTheRunsRefusals`). A fix's block leaves its folder free
+  (`TestFixBeforeBlocksWithNothingClaimed`).
+- A config suite's checks are read only for the credentials of the cases about to run, and every part of every one
+  is read and held to its `require_prefix` before any check is sent: a wrong prefix sends nothing and shows neither
+  the prefix nor the value (`TestCasesPreflightChecksEachCredential`, `TestCasesPreflightPrefixBeforeAnySend`).
+- A part goes only where the credential's placement puts it, and a check only into the credential's scope, paths
+  and exceptions included: both are refused at load and again before sending; every encoding of a part is scrubbed
+  from what the outcome keeps (`TestPreflightRefusals`, `TestPartsGoWhereTheCheckPutsThem`).
+- `-mode keyed` runs vendor.json's declared checks, and reads no key without them (`TestKeyedSuitePreflight`).
+
 ## Exclusive's locks
 
 - A lock hook (`-locks exec:///path/to/hook`) fails closed: a run goes ahead only once the hook has printed `held`

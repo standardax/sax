@@ -135,6 +135,10 @@ func ExitCode(err error) int {
 	if errors.Is(err, measure.ErrEstimateOnly) {
 		return 0
 	}
+	var pb *suite.PreflightBlocked
+	if errors.As(err, &pb) {
+		return 1 // a setup failure: no run started
+	}
 	var cr *measure.CostRefused
 	var cs *measure.CapStopped
 	if errors.As(err, &cr) || errors.As(err, &cs) {

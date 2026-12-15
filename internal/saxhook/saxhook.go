@@ -1,6 +1,6 @@
 // Package saxhook connects package saxtest, and the tests of packages that read a run, to package
-// sax's unexported evaluation without growing sax's public API: two typed factories, which
-// package sax sets in its init; nothing else should.
+// sax's unexported evaluation without growing sax's public API: typed factories, which package
+// sax sets in its init (ConfigPreflight aside: package saxconfig sets it); nothing else should.
 package saxhook
 
 import (
@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/bundle"
+	"github.com/standardax/sax/internal/preflight"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/srcscan"
 	"github.com/standardax/sax/internal/suite"
@@ -82,6 +83,9 @@ var (
 	// each value a []sax.Proof): candidate proofs for its requirements, constraints and branches,
 	// where a Go suite has ProvedBy.
 	CaseProofs func(s any, byCase map[string][]any)
+	// ConfigPreflight is a config suite's declared preflight checks by credential, for cfg a
+	// *saxconfig.Config (package saxconfig sets it): sax-check suite -mode cases runs them.
+	ConfigPreflight func(cfg any) map[string][]preflight.Check
 	// LiveFacts are s's (a *sax.Suite) Live credentials in words, for sax-check's live-key notice:
 	// each as the manifest describes it (its secret's reference, never a value, and where it's
 	// used), each MCP server one authenticates, and the guards on every case that uses one. Sorted;
