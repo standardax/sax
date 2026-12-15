@@ -466,6 +466,11 @@ type Request struct {
 	// unswapped are the placeholders the proxy left as sent on this request (rec.Request.Unswapped),
 	// for sax-check through saxhook.Unswapped.
 	unswapped []rec.Unswapped
+	// pos is where it is in the record (its request's index, then its operation's in a batch), and
+	// replayed whether sax fix served it from a recording or a shim rather than the API, for
+	// saxconfig's run_objects through saxhook.RequestPos.
+	pos      [2]int
+	replayed bool
 }
 
 // The kinds of Request.Lookup: why the proxy couldn't look a request's host up. The agent got

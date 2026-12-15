@@ -91,6 +91,23 @@ func init() {
 		fk.ws.base = start
 	}
 	saxhook.Unswapped = func(q any) []rec.Unswapped { return slices.Clone(hookArg[Request](q, "Unswapped").unswapped) }
+	saxhook.RequestPos = func(q any) (int, int, bool) {
+		x := hookArg[Request](q, "RequestPos")
+		return x.pos[0], x.pos[1], x.replayed
+	}
+	saxhook.RecordValues = func(r any) []string {
+		rr := hookArg[*Record](r, "RecordValues").r
+		var out []string
+		for _, v := range rr.State {
+			out = append(out, stateList(v)...)
+		}
+		for _, v := range rr.Vars {
+			if s, ok := v.(string); ok && s != "" {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
 	saxhook.FakeUsing = func(e any, names ...string) { hookArg[*FakeEvent](e, "FakeUsing").using(names...) }
 	saxhook.CaseProofs = func(s any, byCase map[string][]any) {
 		su := hookArg[*Suite](s, "CaseProofs")
@@ -127,7 +144,7 @@ func init() {
 		// A run's handle keeps the log; another (a fake's) has none to keep.
 		if n, ok := hookArg[*Setup](s, "NoteStep").h.(interface{ NoteStep(runner.StepEntry) }); ok {
 			n.NoteStep(runner.StepEntry{Phase: e.Phase, Name: e.Name, Method: e.Method, URL: e.URL, Status: e.Status,
-				Attempt: e.Attempt, Millis: e.Millis, Error: e.Error})
+				Attempt: e.Attempt, Millis: e.Millis, Error: e.Error, Object: e.Object})
 		}
 	}
 	saxhook.FollowUps = func(s any, byCase map[string][]srcscan.FollowUp) {

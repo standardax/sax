@@ -874,6 +874,12 @@
         "reference_lib": {
           "type": "string"
         },
+        "run_objects": {
+          "items": {
+            "$ref": "#/$defs/run object"
+          },
+          "type": "array"
+        },
         "sandbox": {
           "type": "string"
         },
@@ -1743,6 +1749,33 @@
           "type": "string"
         }
       },
+      "type": "object"
+    },
+    "found_by": {
+      "additionalProperties": false,
+      "properties": {
+        "by": {
+          "$ref": "#/$defs/selector"
+        },
+        "each": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "same": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "by",
+        "each",
+        "id",
+        "same"
+      ],
       "type": "object"
     },
     "grade": {
@@ -2999,6 +3032,85 @@
           "type": "number"
         }
       },
+      "type": "object"
+    },
+    "run object": {
+      "additionalProperties": false,
+      "properties": {
+        "baseline": {
+          "type": "string"
+        },
+        "created_by": {
+          "$ref": "#/$defs/selector"
+        },
+        "delete": {
+          "$ref": "#/$defs/run object delete"
+        },
+        "found_by": {
+          "$ref": "#/$defs/found_by"
+        },
+        "id": {
+          "type": "string"
+        },
+        "id_shape": {
+          "$ref": "#/$defs/matcher"
+        },
+        "kind": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "created_by",
+        "id",
+        "id_shape",
+        "delete"
+      ],
+      "type": "object"
+    },
+    "run object delete": {
+      "additionalProperties": false,
+      "properties": {
+        "auth": {
+          "$ref": "#/$defs/auth"
+        },
+        "credential": {
+          "type": "string"
+        },
+        "expect": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "form": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "json": {},
+        "method": {
+          "type": "string"
+        },
+        "retry": {
+          "$ref": "#/$defs/retry"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "credential",
+        "method",
+        "url"
+      ],
       "type": "object"
     },
     "save": {
@@ -5753,6 +5865,12 @@
         },
         "repo_git": {
           "$ref": "#/$defs/repo_git"
+        },
+        "run_objects": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "services": {
           "items": {

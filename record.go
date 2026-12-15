@@ -291,6 +291,7 @@ func requestSet(qs []rec.Request, kind, of string, skip func(q rec.Request) bool
 		}
 		evs, xs := convRequest(q, def)
 		for op, e := range evs {
+			e.pos, e.replayed = [2]int{i, op}, q.Replay != "" && q.Replay != "miss"
 			s.items = append(s.items, e)
 			s.meta = append(s.meta, evMeta{ref: verdict.Event{Kind: kind, Index: i, Op: op, Of: of}, at: q.At, turn: q.Turn, src: e.Source, x: xs[op]})
 		}

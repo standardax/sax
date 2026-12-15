@@ -76,7 +76,9 @@ suffix, delete what you made, don't touch anything else" is test mechanics, not 
   wording names them through state (`{{state "customer"}}`), as a person would name their own customer.
 - **Cleanup steps delete them,** by state, then sweep everything else the run made, found in the record
   (`for_each` over `{"record": {"requests": {"method": "POST", "to": "@customers", "ok": true}}, "resp": "id"}`,
-  kept to the shape the run makes with `where`). Cleanup runs whatever the verdict, also after a setup that failed
+  kept to the shape the run makes with `where`), or declare each kind once in
+  [`run_objects`](../check/config-suites.md#cleaning-up-what-the-run-made), which every case then cleans up, creates
+  that return no ID included. Cleanup runs whatever the verdict, also after a setup that failed
   part way: a step naming a state setup never saved fails alone, and the next step still runs (cleanup's `on_error`
   is `continue`).
 - **A check catches strays:** `{"never": {"stray_writes": {...}}}` fails a run whose write changed an object it

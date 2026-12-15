@@ -302,6 +302,8 @@ func (l *loader) readGuards(n *node) {
 			l.guards[name] = g
 			l.guardOrd = append(l.guardOrd, name)
 			l.readGuardCases(gn, name)
+			// A call guard's every word protects an ID from run_objects' cleanup.
+			l.guardInfo[name] = guardInfo{words: append(l.guardWords(tn), l.guardWords(qn)...)}
 			continue
 		}
 		method, _ := l.str(gn.get("method"))
@@ -317,6 +319,7 @@ func (l *loader) readGuards(n *node) {
 			l.bad(gn.at("method"), `method: want one of %s, not %q: a guard on another never blocks`, strings.Join(guardMethods, ", "), method)
 		}
 		ps := l.patternList(gn.get("urls"))
+		var gi guardInfo // what of it protects an ID from run_objects' cleanup
 		var g sax.Guard
 		if mm := gn.get("mcp_methods"); mm != nil {
 			g = sax.BlockMCPMethods(name, l.strs(mm), ps...)
@@ -344,9 +347,14 @@ func (l *loader) readGuards(n *node) {
 			for _, ck := range cn.keys {
 				if m := l.matcher(cn.obj[ck], ctxGuard); m != nil {
 					g = apply(g, ck, m(env{}))
+					if k != "when_header" {
+						gi.conds = append(gi.conds, m(env{}))
+					}
 				}
 			}
 		}
+		gi.words = l.guardWords(gn.get("urls"))
+		l.guardInfo[name] = gi
 		l.guards[name] = g
 		l.guardOrd = append(l.guardOrd, name)
 		l.readGuardCases(gn, name)

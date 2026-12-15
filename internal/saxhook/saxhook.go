@@ -68,6 +68,13 @@ var (
 	// record's requests), and where: sax-check reads them to tell a call sax didn't put the key
 	// in from one the API refused.
 	Unswapped func(q any) []rec.Unswapped
+	// RequestPos is where q (a sax.Request) is in its record (the request's index, then the
+	// operation's within a batch), and whether sax fix served it from a recording or a shim: the
+	// API never saw it.
+	RequestPos func(q any) (index, op int, replayed bool)
+	// RecordValues are r's (a *sax.Record's) state values (a state_list's each) and drive vars'
+	// text values: what setup and the drive handed the run, for run_objects to never delete.
+	RecordValues func(r any) []string
 	// FakeUsing marks a fake request (a *sax.FakeEvent) as carrying these credentials' values, as
 	// the proxy records it: a recorded run's requests in a config test.
 	FakeUsing func(e any, names ...string)
@@ -91,10 +98,12 @@ type ToolCall struct {
 // Step is one request a setup or cleanup step sent, for the run's step log: the phase ("setup" or
 // "cleanup"), the step's name, its method and its URL as written (templates unfilled), the
 // response's status (0 when none came), which attempt it was, how long it took, and for a request
-// that got no response, why in words that carry no value.
+// that got no response, why in words that carry no value; and for a run_objects cleanup, the
+// object (rec.StepObject).
 type Step struct {
 	Phase, Name, Method, URL string
 	Status, Attempt          int
 	Millis                   int64
 	Error                    string
+	Object                   *rec.StepObject
 }
