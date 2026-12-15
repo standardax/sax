@@ -55,6 +55,9 @@ type fakeInstance struct {
 	pending      []byte
 	proxyStopped bool
 	noEnd        bool // the proxy stops without ending its tool-call record (killed)
+	// refFiles are what a reference script leaves in the container besides its reply (sax-ref's
+	// runs.jsonl and wrote).
+	refFiles map[string]string
 }
 
 func (f *fakeInstance) Exec(ctx context.Context, argv []string, opt sandbox.ExecOptions) (sandbox.ExecResult, error) {
@@ -66,6 +69,9 @@ func (f *fakeInstance) Exec(ctx context.Context, argv []string, opt sandbox.Exec
 	}
 	if argv[0] == "bash" { // a reference script: it replies, edits the workspace and makes a request
 		f.files["/opt/sax/reply"] = "the reference reply"
+		for k, v := range f.refFiles {
+			f.files[k] = v
+		}
 		f.files["/work/out.txt"] = "written in the sandbox\n"
 		line, _ := json.Marshal(proxy.Line{T: time.Now(), Request: rec.Request{Method: "GET", URL: "https://api.example.com/ok", Status: 200}})
 		f.proxy["requests.jsonl"] = append(line, '\n')

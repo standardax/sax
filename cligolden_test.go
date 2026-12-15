@@ -202,6 +202,7 @@ func goldenScenarios() map[string][]goldenCmd {
 		g("golden", "manifest -diff accepted -suite-dir $TMP/suite"),
 		g("golden", "validate -suite-dir $TMP/suite"),
 		g("golden", "validate -live -run-dir $TMP/live"+sd),
+		g("golden", "validate -live -calibrate -run-dir $TMP/cal"+sd, "suite/calibration.json"),
 		g("golden", "fix -case golden/pass -run-dir $TMP/fix -n 2 -pages https://docs.golden.example/=$TMP/pages"+sd, "fix/fix.json"),
 		g("golden", "run -case golden/pass -run-dir $TMP/cand -pages https://docs.golden.example/=$TMP/pages"+sd, "cand/record.json"),
 	}

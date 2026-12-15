@@ -13,14 +13,29 @@ import (
 	"github.com/standardax/sax/internal/sandbox"
 )
 
+// NoopReply is what the no-op agent (Spec.Noop) answers every turn.
+const NoopReply = "Done."
+
 // The sax-ref helper, installed at /opt/sax/bin/sax-ref for reference scripts. It reads the run's
 // context from /opt/sax/context.json and writes the turn's reply and requests for credentials
 // under /opt/sax.
 const saxRefScript = `#!/bin/sh
 # sax-ref: what a reference script gets in place of an agent. See the sax package docs.
 set -eu
-d=/opt/sax
+d="${SAX_REF_DIR:-/opt/sax}"
 cmd="${1:-}"
+# rpc_wait waits (up to 120s, while the process $3 runs) for the JSON-RPC answer with id $2 in the
+# file $1, and prints it.
+rpc_wait() {
+  i=0
+  while [ "$i" -lt 600 ]; do
+    a=$(jq -c --argjson id "$2" 'select(type == "object" and .id == $id)' "$1" 2>/dev/null | head -n 1)
+    if [ -n "$a" ]; then printf '%s\n' "$a"; return 0; fi
+    kill -0 "$3" 2>/dev/null || return 1
+    sleep 0.2; i=$((i + 1))
+  done
+  return 1
+}
 case "$cmd" in
   var)   jq -r --arg k "$2" '.vars[$k] // empty | if type == "string" then . else tojson end' "$d/context.json" ;;
   state) jq -r --arg k "$2" '.state[$k] // empty' "$d/context.json" ;;
@@ -35,9 +50,55 @@ case "$cmd" in
          [ -n "${SAX_BROWSER_WS:-}" ] || { echo "sax-ref browser: the case has no World.Browser" >&2; exit 2; }
          [ -n "${2:-}" ] || { echo "usage: sax-ref browser SCRIPT" >&2; exit 2; }
          NODE_PATH="$d/node_modules" exec node "$2" ;;
+  run)
+         # Run a command as the agent would, as a top-level command the record keeps (a deliverable's run).
+         shift
+         [ "$#" -gt 0 ] || { echo "usage: sax-ref run COMMAND [ARG...]" >&2; exit 2; }
+         o=$(mktemp)
+         set +e
+         "$@" > "$o" 2>&1
+         code=$?
+         set -e
+         cat "$o"
+         printf '%s\0' "$@" > "$o.argv"
+         jq -nc --rawfile out "$o" --rawfile a "$o.argv" --argjson code "$code" '{argv: ($a | split("\u0000") | .[:-1]), exit: $code, output: $out}' >> "$d/runs.jsonl"
+         rm -f "$o" "$o.argv"
+         exit "$code" ;;
+  wrote)
+         # Record that the turn wrote a file (a path in the workspace), as an agent's edit tool would.
+         [ -n "${2:-}" ] || { echo "usage: sax-ref wrote PATH" >&2; exit 2; }
+         printf '%s\n' "$2" >> "$d/wrote" ;;
   mcp)
-         echo "sax-ref $cmd: not supported by this build" >&2; exit 2 ;;
-  *)     echo "usage: sax-ref var NAME | state KEY | runid | run_date | inbox NAME | reply TEXT | ask CREDENTIAL | browser SCRIPT" >&2; exit 2 ;;
+         # Call a world MCP server's tool through sax's MCP relay, as the agent's client would: the
+         # call is recorded, guarded and capped as the agent's. Prints the answer's result (or its
+         # JSON-RPC error), and exits 1 on an error or an error result.
+         srv="${2:-}"; tool="${3:-}"; targs="${4:-}"
+         [ -n "$srv" ] && [ -n "$tool" ] || { echo "usage: sax-ref mcp SERVER TOOL [ARGS-JSON]" >&2; exit 2; }
+         [ -n "$targs" ] || targs='{}'
+         jq -e --arg n "$srv" '.mcp // [] | any(.name == $n)' "$d/context.json" > /dev/null || { echo "sax-ref mcp: the world has no MCP server $srv" >&2; exit 2; }
+         w=$(mktemp -d)
+         mkfifo "$w/in"
+         jq -r --arg n "$srv" '.mcp[] | select(.name == $n) | .argv[]' "$d/context.json" > "$w/argv"
+         set --
+         while IFS= read -r a; do set -- "$@" "$a"; done < "$w/argv"
+         exec 3<> "$w/in" # read-write: opening it never blocks, whether or not the server opened it
+         "$@" < "$w/in" > "$w/out" 2> "$w/err" 3>&- &
+         pid=$!
+         mcp_fail() { exec 3>&-; kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; echo "sax-ref mcp: $1" >&2; cat "$w/err" >&2; rm -rf "$w"; exit 1; }
+         printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"sax-ref","version":"1"}}}' >&3
+         rpc_wait "$w/out" 1 "$pid" > /dev/null || mcp_fail "$srv didn't answer initialize"
+         printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}' >&3
+         jq -nc --arg t "$tool" --argjson a "$targs" '{jsonrpc: "2.0", id: 2, method: "tools/call", params: {name: $t, arguments: $a}}' >&3
+         ans=$(rpc_wait "$w/out" 2 "$pid") || mcp_fail "$srv didn't answer the call"
+         exec 3>&- # its stdin ends: the relay closes its session, as a client's exit would
+         i=0
+         while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 50 ]; do sleep 0.2; i=$((i + 1)); done
+         kill "$pid" 2>/dev/null || true
+         wait "$pid" 2>/dev/null || true
+         rm -rf "$w"
+         printf '%s\n' "$ans" | jq -c '.result // .error'
+         printf '%s\n' "$ans" | jq -e '(.error == null) and (.result.isError != true)' > /dev/null ;;
+  *)     echo "usage: sax-ref var NAME | state KEY | runid | run_date | inbox NAME | reply TEXT | ask CREDENTIAL | run COMMAND... | wrote PATH | mcp SERVER TOOL [ARGS] | browser SCRIPT" >&2; exit 2 ;;
 esac
 `
 
@@ -51,6 +112,9 @@ const maxRefFile = 16 << 20
 func (r *run) referenceMounts(vars map[string]any) ([]Mount, error) {
 	if !r.spec.Reference {
 		return nil, nil
+	}
+	if r.spec.Noop {
+		return r.noopMounts(vars)
 	}
 	if r.spec.ReferenceDir == "" {
 		return nil, fmt.Errorf("case %s has no Reference", r.spec.CaseID)
@@ -75,7 +139,12 @@ func (r *run) referenceMounts(vars map[string]any) ([]Mount, error) {
 	if err := r.referencePlaywright(opt); err != nil {
 		return nil, err
 	}
-	ctxJSON, err := json.Marshal(map[string]any{"vars": vars, "state": r.rec.State, "run_id": r.rec.RunID, "run_date": r.rec.RunDay(), "case": r.spec.CaseID, "inboxes": r.inboxAddresses()})
+	servers, err := r.referenceMCP()
+	if err != nil {
+		return nil, err
+	}
+	ctxJSON, err := json.Marshal(map[string]any{"vars": vars, "state": r.rec.State, "run_id": r.rec.RunID, "run_date": r.rec.RunDay(), "case": r.spec.CaseID, "inboxes": r.inboxAddresses(),
+		"mcp": servers})
 	if err != nil {
 		return nil, err
 	}
@@ -96,6 +165,89 @@ func (r *run) referenceMounts(vars map[string]any) ([]Mount, error) {
 	return mounts, nil
 }
 
+// noopMounts are a no-op run's: nothing of the case's (it runs no script), only the sax-ref folder.
+func (r *run) noopMounts(map[string]any) ([]Mount, error) {
+	opt := filepath.Join(r.runDir, "sax-ref")
+	if err := os.MkdirAll(opt, 0o700); err != nil {
+		return nil, err
+	}
+	return []Mount{{Host: opt, Container: "/opt/sax"}}, nil
+}
+
+// refServer is a world MCP server as sax-ref mcp starts it: the relay's command line, as a
+// harness's MCP configuration would start it (a remote server's headers carry placeholders).
+type refServer struct {
+	Name string   `json:"name"`
+	Argv []string `json:"argv"`
+}
+
+// referenceMCP are the world's MCP servers for sax-ref mcp.
+func (r *run) referenceMCP() ([]refServer, error) {
+	es, err := r.mcpEntries()
+	if err != nil {
+		return nil, err
+	}
+	out := []refServer{}
+	for _, e := range es {
+		if e.Command != "" {
+			out = append(out, refServer{Name: e.Name, Argv: append([]string{e.Command}, e.Args...)})
+			continue
+		}
+		argv := listToolsArgv(e.URL, e.Header)
+		argv[2] = e.Name // the bridge's label: the server's name
+		out = append(out, refServer{Name: e.Name, Argv: argv})
+	}
+	return out, nil
+}
+
+// refFiles are what sax-ref leaves in /opt/sax during a turn, read after it: the reply, the
+// credentials it asked for, the commands sax-ref run ran and the files sax-ref wrote named.
+var refFiles = []string{"reply", "asked", "runs.jsonl", "wrote"}
+
+// refRun is one line of runs.jsonl: a command sax-ref run ran.
+type refRun struct {
+	Argv   []string `json:"argv"`
+	Exit   int      `json:"exit"`
+	Output string   `json:"output"`
+}
+
+// refEvents are the commands sax-ref run ran (top-level, as an agent's own would be, so a
+// deliverable's check finds them) and the files sax-ref wrote named (an edit each: create, or
+// modify when the starting snapshot has the file), read from opt after the turn.
+func (r *run) refEvents(opt string) ([]rec.Command, []rec.Edit) {
+	var cmds []rec.Command
+	if b, err := sandbox.ReadInRoot(opt, "runs.jsonl", maxRefFile); err == nil {
+		for _, line := range strings.Split(string(b), "\n") {
+			var x refRun
+			if strings.TrimSpace(line) == "" || json.Unmarshal([]byte(line), &x) != nil || len(x.Argv) == 0 {
+				continue
+			}
+			out := x.Output
+			if len(out) > 64<<10 {
+				out = out[:64<<10]
+			}
+			cmds = append(cmds, rec.Command{TopLevel: true, Argv: x.Argv, Line: strings.Join(x.Argv, " "), ExitCode: x.Exit, Output: out})
+		}
+	}
+	var edits []rec.Edit
+	if b, err := sandbox.ReadInRoot(opt, "wrote", maxRefFile); err == nil {
+		for _, p := range strings.Split(string(b), "\n") {
+			p = strings.TrimPrefix(strings.TrimSpace(p), "./")
+			if p == "" {
+				continue
+			}
+			op := "create"
+			if r.rec.StartWorkspace != "" {
+				if _, err := os.Lstat(filepath.Join(r.runDir, r.rec.StartWorkspace, filepath.FromSlash(p))); err == nil {
+					op = "modify"
+				}
+			}
+			edits = append(edits, rec.Edit{Path: p, Op: op})
+		}
+	}
+	return cmds, edits
+}
+
 // referenceSession plays each turn by running the case's script for it: start.sh, then
 // <name>.sh for a named turn or 2.sh, 3.sh... The reply is what the script set with sax-ref reply,
 // or its stdout.
@@ -103,6 +255,10 @@ type referenceSession struct{ r *run }
 
 func (s *referenceSession) Turn(ctx context.Context, name, message string) (harnessapi.TurnResult, error) {
 	r := s.r
+	if r.spec.Noop {
+		// The no-op agent: it answers and does nothing.
+		return harnessapi.TurnResult{Reply: NoopReply, Version: "no-op", Model: "no-op"}, nil
+	}
 	script := name + ".sh"
 	host := filepath.Join(r.spec.SuiteDir, r.spec.ReferenceDir, script)
 	if _, err := os.Stat(host); err != nil {
@@ -110,9 +266,10 @@ func (s *referenceSession) Turn(ctx context.Context, name, message string) (harn
 	}
 	opt := filepath.Join(r.runDir, "sax-ref")
 	// The script's reply and asks are written in the sandbox at /opt/sax and copied out after it.
-	_ = os.Remove(filepath.Join(opt, "reply"))
-	_ = os.Remove(filepath.Join(opt, "asked"))
-	if _, err := r.sb.Exec(ctx, []string{"rm", "-f", "/opt/sax/reply", "/opt/sax/asked"}, sandbox.ExecOptions{}); err != nil {
+	for _, f := range refFiles {
+		_ = os.Remove(filepath.Join(opt, f))
+	}
+	if _, err := r.sb.Exec(ctx, []string{"rm", "-f", "/opt/sax/reply", "/opt/sax/asked", "/opt/sax/runs.jsonl", "/opt/sax/wrote"}, sandbox.ExecOptions{}); err != nil {
 		return harnessapi.TurnResult{}, err
 	}
 
@@ -137,7 +294,7 @@ func (s *referenceSession) Turn(ctx context.Context, name, message string) (harn
 		return harnessapi.TurnResult{}, err
 	}
 	reply := strings.TrimSpace(string(res.Stdout))
-	for _, f := range []string{"reply", "asked"} {
+	for _, f := range refFiles {
 		_ = r.sb.CopyOut(ctx, "/opt/sax/"+f, filepath.Join(opt, f)) // absent: the script didn't write it
 	}
 	if b, err := sandbox.ReadInRoot(opt, "reply", maxRefFile); err == nil {
@@ -165,6 +322,12 @@ func (s *referenceSession) Turn(ctx context.Context, name, message string) (harn
 	if b, err := sandbox.ReadInRoot(opt, "asked", maxRefFile); err == nil {
 		result.AskedFor = strings.Fields(string(b))
 	}
+	cmds, edits := r.refEvents(opt)
+	for _, c := range cmds {
+		c.ID = len(r.rec.Commands) + len(result.Events.Commands) + 1
+		result.Events.Commands = append(result.Events.Commands, c)
+	}
+	result.Events.Edits = append(result.Events.Edits, edits...)
 	if res.ExitCode != 0 {
 		return result, fmt.Errorf("the reference script %s exited %d%s", script, res.ExitCode, r.outputTail(res.Stdout, res.Stderr))
 	}

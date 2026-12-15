@@ -25,6 +25,9 @@ type ReportOptions struct {
 	Runs string
 	// Err is where notes about the folders go (a sax-check folder): os.Stderr when nil.
 	Err io.Writer
+	// Calibration is the suite's calibration.json, when it has one: the report says whether the
+	// runs' cases were calibrated at their hashes.
+	Calibration *runfiles.Calibration
 }
 
 // runLabels are the label sets the runs carry, for CheckGroup.
@@ -87,6 +90,10 @@ func RunReportFrom(ctx context.Context, w io.Writer, s Suite, st store.Store, di
 		sf.SchemaVersion = 0 // the report's own version is at its top
 		rep.Selections = append(rep.Selections, selectionReport{Dir: d, SelectionFile: sf})
 	}
+	if o.Calibration != nil {
+		c := calibratedFor(runs, o.Calibration)
+		rep.Calibrated = &c
+	}
 	if o.JSON {
 		rep.SchemaVersion = OutputVersion
 		b, err := json.MarshalIndent(withUSDRounded(rep), "", "  ")
@@ -97,6 +104,9 @@ func RunReportFrom(ctx context.Context, w io.Writer, s Suite, st store.Store, di
 		return err
 	}
 	printChecklist(w, rep, caseSummaries(s, rep), checklistOpts{plain: o.ASCII, verbose: o.Verbose, dirs: dirs})
+	if rep.Calibrated != nil && !*rep.Calibrated {
+		fmt.Fprintln(w, "\nNot calibrated: a case these runs are of has no clean calibration at its current hash (sax validate -live -calibrate), so a check that passes for an agent that did nothing, or a setup that blocks the documented path, may be hiding in them.")
+	}
 	for _, sr := range rep.Selections {
 		if len(sr.Skipped)+len(sr.Errors)+len(sr.Stopped)+len(sr.Warnings) == 0 {
 			continue // nothing the checklist's sample line doesn't show
@@ -105,6 +115,18 @@ func RunReportFrom(ctx context.Context, w io.Writer, s Suite, st store.Store, di
 		printSelection(w, sr)
 	}
 	return nil
+}
+
+// calibratedFor reports whether every run's case was clean, at the run's case hash, in the
+// suite's calibration.json. A run without a hash (made outside a suite folder) can't be matched.
+func calibratedFor(runs []reportRun, c *runfiles.Calibration) bool {
+	clean := c.CleanHashes()
+	for _, r := range runs {
+		if r.SuiteRev == nil || r.SuiteRev.CaseHash == "" || !clean[r.SuiteRev.CaseHash] {
+			return false
+		}
+	}
+	return len(runs) > 0
 }
 
 // caseSummaries are the cases' summaries by ID: the suite's, else a run folder's selection.json.

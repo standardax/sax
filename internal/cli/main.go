@@ -11,6 +11,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/standardax/sax/internal/runfiles"
 	"io"
 	"os"
 	"os/signal"
@@ -240,11 +241,16 @@ func validateMain(ctx context.Context, s *suite.Suite, args []string) int {
 	image := fs.String("image", "", "with -live: the image the reference scripts run in (default: sax.lock's Claude Code image, else the built-in one)")
 	verbose := fs.Bool("v", false, "with -live: print every case's checklist, with every judge reason and requirement description")
 	allowLive := fs.Bool("allow-live", false, "with -live: also run cases whose credentials are Live (real money or real data); refused otherwise")
+	calibrateFlag := fs.Bool("calibrate", false, "with -live: also run the no-op agent on each case (it answers and does nothing; no proving check may hold for it), and write calibration.json in -run-dir and the suite's folder: calibrated when every case's no-op run proves nothing and its reference passes")
 	sandboxName := fs.String("sandbox", "", "the sandbox backend to check the cases against: "+strings.Join(sandbox.Backends(), ", ")+" (default: sax.lock's, else the suite's, else docker)")
 	inboxName := fs.String("inbox", "", inboxFlagUsage("the inbox provider to check the cases against"))
 	harnessList := fs.String("harness", "", "the harnesses to check the cases against, comma-separated: "+harness.AgentList()+" (default: the ones sax.lock pins)")
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
+	}
+	if *calibrateFlag && !*live {
+		fmt.Fprintln(os.Stderr, "sax: -calibrate goes with -live")
+		return 2
 	}
 	if *live {
 		switch {
@@ -260,7 +266,7 @@ func validateMain(ctx context.Context, s *suite.Suite, args []string) int {
 		}
 		failed := ValidateLiveV(ctx, os.Stdout, s, RunOptions{RunDir: *runDir, SuiteDir: *suiteDir, Image: *image,
 			Case: *caseID, JudgeModel: *model, JudgeKeyEnv: *keyEnv, JudgeSel: jsel.choice(), Sandbox: *sandboxName, Inbox: *inboxName,
-			Live: *allowLive}, *verbose)
+			Live: *allowLive, Calibrate: *calibrateFlag}, *verbose)
 		if failed {
 			return 1
 		}
@@ -374,6 +380,7 @@ func reportMain(ctx context.Context, s *suite.Suite, args []string) int {
 	fs.BoolVar(&o.JSON, "json", false, "print JSON")
 	fs.BoolVar(&o.Verbose, "v", false, "print the checklist in detail: each assertion's kind, source and full description, assertions that never applied, each metric's mean, median and range, and each harness's cost and tokens")
 	fs.StringVar(&o.Runs, "runs", "", "write each case run's values as JSON Lines to this file (- for stdout, in place of the report): case, harness, model, wording, folder, suite revision, outcome, cost, and assertions and metrics by name")
+	reportSuiteDir := fs.String("suite-dir", ".", "the suite's package directory, where calibration.json is read from (sax validate -live -calibrate writes it)")
 	failures := fs.Bool("failures", false, "print the evidence behind failed requirements and checks in place of the report: per case, a table of what failed per harness, then each failing assertion with up to 5 sample runs: what it matched or the run's last failed requests and commands, a grading command's outcome, the judge's reason, the reply and the run's files; at most 32 KiB, redacted (-v adds each row's description; -json for JSON)")
 	compare := fs.Bool("compare", false, "compare two run folders, <base> <candidate>: per case and harness, each assertion's passes in both (k/n) and whether it went up or down, from the difference's 95% interval (-json for JSON, with the interval)")
 	var storeSpec string
@@ -383,6 +390,9 @@ func reportMain(ctx context.Context, s *suite.Suite, args []string) int {
 	}
 	st, err := CheckStore(storeSpec, fs.Args()...)
 	o.ASCII = measure.PlainTerminal()
+	if err == nil {
+		o.Calibration, err = runfiles.ReadCalibration(*reportSuiteDir)
+	}
 	switch {
 	case err != nil:
 	case *compare && *failures:

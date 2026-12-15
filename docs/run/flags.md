@@ -284,6 +284,8 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
     	write each case run's values as JSON Lines to this file (- for stdout, in place of the report): case, harness, model, wording, folder, suite revision, outcome, cost, and assertions and metrics by name
   -store string
     	where the runs are kept: local (the default); gs:// with integrations/gcp
+  -suite-dir string
+    	the suite's package directory, where calibration.json is read from (sax validate -live -calibrate writes it) (default ".")
   -v	print the checklist in detail: each assertion's kind, source and full description, assertions that never applied, each metric's mean, median and range, and each harness's cost and tokens
 ```
 
@@ -385,6 +387,8 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
 ```text
   -allow-live
     	with -live: also run cases whose credentials are Live (real money or real data); refused otherwise
+  -calibrate
+    	with -live: also run the no-op agent on each case (it answers and does nothing; no proving check may hold for it), and write calibration.json in -run-dir and the suite's folder: calibrated when every case's no-op run proves nothing and its reference passes
   -case string
     	with -live: only this case
   -harness string
