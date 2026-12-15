@@ -98,12 +98,31 @@ without the move that test fails. A harness version moves with its lockfile: `ma
 
 ## Releasing
 
-A release is a tag on a commit of `main` whose CI (both jobs) passed:
+A release is a tag on a commit of `main` whose CI (both jobs) passed, and which pins its own binaries, so that
+`install-sax-check.sh` in a checkout of the tag installs that release:
 
-1. Tag sax `vX.Y.Z` and the Modal backend `backends/modal/vX.Y.Z` with `go run ./tools/release`, which makes the
-   backend's second commit (its `go.mod` requiring sax `vX.Y.Z`) and pushes nothing: the procedure, and what
+1. **The release's own commit.** On main's head, whose CI passed, with go.mod's `toolchain`:
+   `go run ./tools/release prepare vX.Y.Z`. It builds the four `sax-check` binaries stamped `vX.Y.Z`, then, in a fresh
+   worktree of the commit, adds their sums to `skills/sax-setup/release-sums` (`<tag> <sha256> <binary>`) and pins
+   every `SAX_REF` of the CI example to the commit, and builds again there with fresh caches. Only when both builds
+   give the same sums (the build is reproducible, and neither file is in `sax-check`) does it write the two files
+   and commit them. Push that commit to main as it is, a fast-forward (`git push origin HEAD:main`; never squash or
+   rebase it). If main moved first, start again on its new head.
+2. Tag sax `vX.Y.Z` on that commit and the Modal backend `backends/modal/vX.Y.Z` with `go run ./tools/release`, which
+   pushes nothing. `root` refuses a commit whose `release-sums` doesn't pin `vX.Y.Z`'s four binaries as the highest
+   release (at or above its `min`), or whose files changed since the commit `SAX_REF` pins other than those two. It
+   then makes the backend's second commit (its `go.mod` requiring sax `vX.Y.Z`): the procedure, and what
    `release-guard.yml` checks when the backend's tag is pushed, are in [running on Modal](docs/run/modal.md#releasing).
-2. Push both tags, then start `release-images` by hand on the `vX.Y.Z` tag (Actions, release-images, Run workflow).
+3. **Publish the binaries** right after the tag. At the tag, `go run ./tools/release binaries vX.Y.Z dist -reproduce`
+   builds them twice and refuses sums other than the ones the tag pins (`release-images` below does the same on CI).
+   Make the `vX.Y.Z` GitHub release with the four binaries and `SHA256SUMS` in one step. Until they're published,
+   `install-sax-check.sh` on main exits 3 (the download fails) and setup builds from source. Then, at the tag, `go run
+   ./tools/release published vX.Y.Z` downloads `SHA256SUMS` and all four binaries and checks each against its pin,
+   and `sh skills/sax-setup/install-sax-check.sh .` in a fresh checkout of the tag prints `installed sax-check
+   vX.Y.Z`. Never replace a pinned release's assets or move its tag: every install of it would then stop on a
+   checksum mismatch. Raise `release-sums`' `min` when the skills come to need a newer release (`TestReleaseSums`
+   checks the file's shape).
+4. With both tags pushed, start `release-images` by hand on the `vX.Y.Z` tag (Actions, release-images, Run workflow).
    It runs `ci.yml` on the tag's commit first and builds nothing unless that passes; then it builds, scans
    (`images/secretscan`) and pushes every image in `PUBLISH_IMAGES` for linux/amd64 and linux/arm64 to
    `ghcr.io/standardax`: `PUSH_IMAGES` but Claude Code's, Cursor's and agy's, whose CLIs are proprietary and which
@@ -117,13 +136,7 @@ A release is a tag on a commit of `main` whose CI (both jobs) passed:
    Releases run one at a time; GitHub keeps one waiting, so start a third only once the first has finished. A tag
    pushed without the annotations (by hand, or before this check) fails the check: move its tag. A new package is
    made public once, by a person, in the organization's settings.
-3. Once the release's binaries and `SHA256SUMS` are published, add its four lines to
-   `skills/sax-setup/release-sums` (`<tag> <sha256> <binary>`, copied from the published release's `SHA256SUMS`, never from a
-   local rebuild) in a pull request: `install-sax-check.sh` installs only a release that file pins, so setup keeps
-   installing the previous one until it merges (`TestReleaseSums` checks the file's shape). Never replace a pinned
-   release's assets or move its tag: every install of it would then stop on a checksum mismatch. Raise the file's
-   `min` when the skills come to need a newer release.
-4. Fixes go to the latest release only ([SECURITY.md](.github/SECURITY.md)).
+5. Fixes go to the latest release only ([SECURITY.md](.github/SECURITY.md)).
 
 ## Issues and pull requests
 

@@ -1,14 +1,17 @@
-// Command release tags a sax release: the root module (vX.Y.Z) on one commit, then the Modal
-// backend's module (backends/modal/vX.Y.Z) on the next, whose go.mod requires that sax and whose
-// go.sum holds its lines (docs/run/modal.md, "Releasing"). It never pushes. Run it from the
-// module's root:
+// Command release tags a sax release: the root module (vX.Y.Z) on a commit that pins its own
+// binaries' sums, then the Modal backend's module (backends/modal/vX.Y.Z) on the next, whose go.mod
+// requires that sax and whose go.sum holds its lines (docs/run/modal.md, "Releasing"). It never
+// pushes. Run it from the module's root:
 //
+//	go run ./tools/release prepare vX.Y.Z  # the release's own commit: SAX_REF and its sums pinned
+//	git push origin HEAD:main
 //	go run ./tools/release root vX.Y.Z   # tag the current commit vX.Y.Z
 //	git push origin vX.Y.Z
 //	go run ./tools/release modal vX.Y.Z  # backends/modal requires it: commit, then tag
 //	git push origin HEAD:main backends/modal/vX.Y.Z
 //	go run ./tools/release check vX.Y.Z  # what CI checks on a backends/modal tag
-//	go run ./tools/release binaries vX.Y.Z dist -reproduce  # sax-check for darwin and linux, built twice
+//	go run ./tools/release binaries vX.Y.Z dist -reproduce  # at the tag: built twice, the pinned sums
+//	go run ./tools/release published vX.Y.Z  # at the tag, once published: every asset has its pinned sum
 //
 // The root module's zip leaves out backends/modal (a nested module), so the two commits give the
 // same sax vX.Y.Z; check refuses a second commit that changed anything else.
@@ -45,14 +48,16 @@ var (
 )
 
 func main() {
-	if len(os.Args) >= 2 && os.Args[1] == "binaries" {
-		if err := binaries(os.Args[2:]); err != nil {
-			fail(err)
+	if len(os.Args) >= 2 {
+		if run, ok := map[string]func([]string) error{"binaries": binaries, "prepare": prepare, "published": published}[os.Args[1]]; ok {
+			if err := run(os.Args[2:]); err != nil {
+				fail(err)
+			}
+			return
 		}
-		return
 	}
 	if len(os.Args) != 3 {
-		fail(errors.New("usage: go run ./tools/release root|modal|check vX.Y.Z, or binaries vX.Y.Z <outdir> [-reproduce]"))
+		fail(errors.New("usage: go run ./tools/release prepare|root|modal|check|published vX.Y.Z, or binaries vX.Y.Z <outdir> [-reproduce]"))
 	}
 	v := os.Args[2]
 	if !versionRE.MatchString(v) {
@@ -80,7 +85,8 @@ func fail(err error) {
 }
 
 // tagRoot tags the current commit vX.Y.Z, on a clean tree, on origin/main, above every release
-// tag there is, with the CI example pinning a commit in its history (ciPinInHistory).
+// tag there is, with the CI example pinning a commit in its history (ciPinInHistory) and
+// release-sums pinning vX.Y.Z's binaries (prepare), so a checkout of the tag installs vX.Y.Z.
 func tagRoot(v string) error {
 	if err := clean(); err != nil {
 		return err
@@ -92,6 +98,12 @@ func tagRoot(v string) error {
 		return errors.New("HEAD isn't on origin/main: a release is a commit of main (git fetch, then check out main's commit)")
 	}
 	if err := ciPinInHistory(); err != nil {
+		return err
+	}
+	if _, err := requirePins(v); err != nil {
+		return err
+	}
+	if err := onlyPinsSince(false); err != nil {
 		return err
 	}
 	tags, err := git("tag", "--list", "v*")
@@ -148,11 +160,22 @@ func tagModal(v string) error {
 	return nil
 }
 
-// check is the guard on a backends/modal/vX.Y.Z tag: its go.mod requires sax vX.Y.Z and
-// replaces nothing, its go.sum holds sax vX.Y.Z's lines, nothing outside backends/modal changed
-// since the root's tag (when it's here), and, online, the module builds without the workspace
-// from what go.mod and go.sum name, and sax-check installed from v can build its proxy.
+// check is the guard on a backends/modal/vX.Y.Z tag: release-sums pins vX.Y.Z's binaries, and
+// nothing but the pins and backends/modal changed since the commit SAX_REF pins (prepare), the
+// backend's go.mod requires sax vX.Y.Z and replaces nothing, its go.sum holds sax vX.Y.Z's lines,
+// nothing outside backends/modal changed since the root's tag (when it's here), and, online, the
+// module builds without the workspace from what go.mod and go.sum name, and sax-check installed
+// from v can build its proxy.
 func check(v string, online bool) error {
+	if _, err := requirePins(v); err != nil {
+		return err
+	}
+	if err := ciPinInHistory(); err != nil {
+		return err
+	}
+	if err := onlyPinsSince(true); err != nil {
+		return err
+	}
 	mod, err := os.ReadFile(filepath.Join(modalDir, "go.mod"))
 	if err != nil {
 		return err

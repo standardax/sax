@@ -57,9 +57,11 @@ A release is two commits, because the backend's `go.sum` must hold the lines of 
 
 1. **Tag sax.** On the release commit, on a clean tree: `go run ./tools/release root vX.Y.Z` (a tag `vX.Y.Z`,
    signed when git has `user.signingkey`, else annotated; refused unless the commit is on `origin/main` and the
-   version is above every `v*` tag), then `git push origin vX.Y.Z`. Before tagging, the CI example's `SAX_REF`
-   (`examples/ci/sax-check.yml`) must be a full commit already on main, in the release's history, or `root` refuses:
-   so a fresh history needs a commit moving the pin to one of its own commits before the tag.
+   version is above every `v*` tag), then `git push origin vX.Y.Z`. The release commit is the one
+   `go run ./tools/release prepare vX.Y.Z` made and you pushed to main ([CONTRIBUTING.md](../../CONTRIBUTING.md#releasing)):
+   `root` refuses unless the CI example's `SAX_REF` (`examples/ci/sax-check.yml`) is a full commit already on main,
+   in the release's history, nothing but `skills/sax-setup/release-sums` and the example changed since it, and
+   `release-sums` pins `vX.Y.Z`'s four `sax-check` binaries as its highest release.
 2. **Tag the backend, one commit later.** `go run ./tools/release modal vX.Y.Z`: in `backends/modal` it runs
    `go mod edit -require=github.com/standardax/sax@vX.Y.Z` and `GOWORK=off go mod tidy` (which fetches sax vX.Y.Z
    and writes its `go.sum` lines; for a private fork, set `GOPRIVATE` to its module path), checks
@@ -71,7 +73,8 @@ The root module's zip leaves out the nested `backends/modal`, so both commits ho
 refuses a second commit that changed anything outside `backends/modal`, a file moved into it included. It never pushes.
 
 On a pushed `backends/modal/v*` tag, `.github/workflows/release-guard.yml` runs `go run ./tools/release check vX.Y.Z`:
-`go.mod` requires sax vX.Y.Z (never the `v0.0.0` placeholder) and has no `replace`, `go.sum` holds sax vX.Y.Z's
+`release-sums` pins `vX.Y.Z`'s binaries, nothing but the pins and `backends/modal` changed since the commit `SAX_REF`
+pins, `go.mod` requires sax vX.Y.Z (never the `v0.0.0` placeholder) and has no `replace`, `go.sum` holds sax vX.Y.Z's
 lines, nothing outside `backends/modal` changed since `vX.Y.Z`, and the module builds without the workspace from its
 `go.mod` and `go.sum` alone (what `go install …/backends/modal/cmd/…@vX.Y.Z` needs), and `cmd/sax-proxy` builds
 from a module requiring sax vX.Y.Z with the `go.sum` lines sax-check writes (what a `sax-check` installed from the
