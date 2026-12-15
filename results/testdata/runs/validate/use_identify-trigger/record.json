@@ -1,5 +1,5 @@
 {
-  "schema_version": 4,
+  "schema_version": 5,
   "case": "use/identify-trigger",
   "run_id": "78f195dd6f9e",
   "harness": {

@@ -268,7 +268,7 @@ func TestVerdictSaysPassed(t *testing.T) {
 	}{{"", true, `"passed": true`}, {"", false, `"passed": false`}, {"timeout: 10m", true, `"passed": false`}} {
 		r := secretRun(t)
 		r.rec.Incomplete = tc.incomplete
-		v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Description: "x", Applied: true, Holds: tc.pass, Pass: tc.pass}}}
+		v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Description: "x", Applied: true, Holds: tc.pass, Pass: tc.pass, Proves: true}}}
 		if _, err := r.save(r.runDir, v); err != nil {
 			t.Fatal(err)
 		}

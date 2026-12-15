@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/standardax/sax/internal/runfiles"
 	"io"
 	"slices"
 	"strings"
@@ -236,14 +237,36 @@ func PrintRun(w io.Writer, r *rec.Record, v verdict.Run) {
 	for _, n := range v.Notes {
 		fmt.Fprintf(w, "  note    %s\n", n)
 	}
-	verdictWord := "PASSED"
-	if !v.Passed() {
-		verdictWord = "FAILED"
+	sv := v
+	sv.Faults = slices.Clone(v.Faults)
+	verdict.Settle(&sv, runfiles.Facts(r))
+	for _, f := range sv.Faults {
+		if !f.Record {
+			fmt.Fprintf(w, "  fault   %s/%s (%s): %s\n", f.Kind, f.Subkind, f.Effect, f.Note)
+		}
 	}
+	verdictWord := StateWord(sv.State)
 	if inc != "" {
 		verdictWord = "INCOMPLETE"
+	} else if sv.State != verdict.StatePass && sv.StateWhy != "" && !strings.HasPrefix(sv.StateWhy, "a deciding check failed") {
+		fmt.Fprintf(w, "  state   %s\n", sv.StateWhy)
 	}
 	fmt.Fprintf(w, "%s  (%d requests, %d commands, %d edits)\n", verdictWord, len(r.Requests), len(r.Commands), len(r.Edits))
+}
+
+// StateWord is how a run's line names its state: PASSED, FAILED, NOT GRADED, VOID or NO VERDICT.
+func StateWord(state string) string {
+	switch state {
+	case verdict.StatePass:
+		return "PASSED"
+	case verdict.StateNotGraded:
+		return "NOT GRADED"
+	case verdict.StateVoid:
+		return "VOID"
+	case verdict.StateNoVerdict:
+		return "NO VERDICT"
+	}
+	return "FAILED"
 }
 
 // PrintAssertions prints each assertion of one run: its mark (PASS, FAIL, UNDC undecided, n/a not

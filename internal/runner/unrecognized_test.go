@@ -39,7 +39,7 @@ func TestUnrecognizedSecretsReachTheRecord(t *testing.T) {
 		t.Errorf("record: %+v", got)
 	}
 	// Read after judging (a late line) or not, the findings are a warning: the verdict stands as judged.
-	res, err := r.save(r.runDir, verdict.Run{Assertions: []verdict.Assertion{{Kind: "never", Applied: true, Pass: true, Holds: true}}})
+	res, err := r.save(r.runDir, verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Pass: true, Holds: true, Proves: true}, {Kind: "never", Applied: true, Pass: true, Holds: true}}})
 	if err != nil {
 		t.Fatal(err)
 	}

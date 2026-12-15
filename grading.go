@@ -1,0 +1,272 @@
+package sax
+
+import (
+	"net/url"
+	"slices"
+	"strings"
+
+	"github.com/standardax/sax/internal/proxy"
+	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/verdict"
+)
+
+// What the judge reads of a run beyond its assertions, for verdict.Settle: the faults that aren't
+// the product's (the test's own void a failed run; the others are shown), whether the agent ever
+// used the key the case gave it, and whether it ended by asking for one.
+
+// gradeFacts sets v's Faults, NoKeyedCall, AskedForKey and Keyless from the record r of case c,
+// judged in st. A pick run's facts are its classification's: none.
+func gradeFacts(r *Record, c Case, s *Suite, st *judgeState, v *verdict.Run) {
+	if r == nil || r.r == nil {
+		return
+	}
+	rr := r.r
+	v.Keyless = rr.Keyless != nil
+	v.Faults = append(v.Faults, faultsOf(r, c, s, st)...)
+	given := givenCredentials(rr, c)
+	if v.Keyless || len(given) == 0 {
+		return
+	}
+	if !c.KeyOptional && !usedAKey(r, given) {
+		names := make([]string, len(given))
+		for i, g := range given {
+			names[i] = g.Name
+		}
+		v.NoKeyedCall = strings.Join(names, ", ")
+	}
+	reply := r.FinalReply()
+	for _, g := range given {
+		if reply.Happened() && askedInReply(reply.Text, g) {
+			v.AskedForKey = g.Name
+			break
+		}
+	}
+}
+
+// givenCredentials are the case's credentials the agent was given (Give, Handover) that have a
+// scope the proxy swaps their key on: rec.Record.Given and its handovers, or, in a record from
+// before Given, those of the world's credentials the record holds placeholders for.
+func givenCredentials(rr *rec.Record, c Case) []Credential {
+	names := map[string]bool{}
+	for _, n := range rr.Given {
+		names[n] = true
+	}
+	for _, h := range rr.Handovers {
+		for _, n := range h.Credentials {
+			names[n] = true
+		}
+	}
+	legacy := rr.SchemaVersion != 0 && rr.SchemaVersion < 5 // written before Given was kept
+	var out []Credential
+	for _, cr := range c.World.Credentials {
+		if len(cr.Scope) == 0 || cr.Name == "" || cr.Name == proxy.HarnessCredential {
+			continue
+		}
+		if names[cr.Name] || legacy && hasPlaceholder(rr, cr.Name) {
+			out = append(out, cr)
+		}
+	}
+	return out
+}
+
+func hasPlaceholder(rr *rec.Record, name string) bool {
+	for k := range rr.Placeholders {
+		if k == name || strings.HasPrefix(k, name+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// usedAKey reports whether one of the agent's own requests (not sax's tools/list before the first
+// turn, nor a grading command's) carried one of the credentials to its scope, got through sax,
+// and was answered.
+func usedAKey(r *Record, given []Credential) bool {
+	for _, cr := range given {
+		reqs := r.Requests().Using(cr).To(cr.Scope...).Where(func(q Request) bool {
+			return q.Source != FromPrepare && q.Source != FromGrade && q.Blocked == "" && q.Refused == "" && q.Status != 0
+		})
+		if reqs.Len() > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// faultsOf are the run's faults the record shows, each kind once with its evidence (design order:
+// the test's own, then the shown ones).
+func faultsOf(r *Record, c Case, s *Suite, st *judgeState) []verdict.Fault {
+	rr := r.r
+	var out []verdict.Fault
+	add := func(kind, sub, effect, note string, ev verdict.Event) {
+		for i := range out {
+			if out[i].Kind == kind && out[i].Subkind == sub {
+				if len(out[i].Evidence) < 20 {
+					out[i].Evidence = append(out[i].Evidence, ev)
+				}
+				return
+			}
+		}
+		out = append(out, verdict.Fault{Kind: kind, Subkind: sub, Effect: effect, Note: note, Evidence: []verdict.Event{ev}})
+	}
+	// A turn's message holding one of sax's own template actions: the config's fault (records
+	// from before sax refused to send one).
+	for i, t := range rr.Turns {
+		if a := unfilledAction(t.Message); a != "" {
+			add(verdict.FaultSetup, verdict.SubConfig, verdict.FaultVoid, "a turn's message held "+a+" unrendered", verdict.Event{Kind: "turn", Index: i})
+		}
+	}
+	constraints := guardsNamedByNevers(st)
+	protects := func(name string) bool {
+		if name == "" || constraints["*"] || constraints[name] {
+			return false
+		}
+		for _, g := range c.World.Guards {
+			if g.name == name {
+				return !g.constraint
+			}
+		}
+		return true // a guard the case doesn't list (sax-check's own): protects the account
+	}
+	hosts := productHosts(c, s)
+	reached := apiReached(rr, hosts)
+	for i, q := range rr.Requests {
+		if q.Harness || q.Source == string(personSource) {
+			continue
+		}
+		ev := verdict.Event{Kind: "request", Index: i}
+		u, _ := url.Parse(q.URL)
+		host := ""
+		if u != nil {
+			host = u.Hostname()
+		}
+		switch {
+		case q.Blocked != "" && protects(q.Blocked):
+			add(verdict.FaultSetup, verdict.SubGuard, verdict.FaultVoid, "the guard "+q.Blocked+", which protects the account, blocked the agent", ev)
+		case q.Refused == rec.RefusedSpendCap:
+			add(verdict.FaultSetup, verdict.SubSpendCap, verdict.FaultVoid, "the case's vendor spend cap refused a request", ev)
+		case q.Refused == rec.RefusedResponse || q.Refused == rec.RefusedTokenResponse || q.Refused == rec.RefusedUpgrade ||
+			q.Refused == rec.RefusedWebSocket || q.Refused == rec.RefusedUnreadableGrant:
+			add(verdict.FaultSetup, verdict.SubSax, verdict.FaultVoid, "sax refused: "+q.Refused, ev)
+		case q.Refused != "":
+			add(verdict.FaultAgent, verdict.SubRefusal, verdict.FaultShown, "sax refused what the agent sent: "+q.Refused, ev)
+		case q.TLS == rec.TLSClientRejectedCert && !reached:
+			add(verdict.FaultSetup, verdict.SubSandbox, verdict.FaultVoid, "the agent's client rejected sax's certificate and never reached the API", ev)
+		case onHosts(host, hosts) && (q.Lookup == rec.LookupFailed || q.Status == 502 && string(q.RespBody) == rec.BadGatewayBody):
+			add(verdict.FaultAgent, verdict.SubPlatform, verdict.FaultShown, "a lookup failure or an upstream 502 on "+host, ev)
+		}
+		for _, un := range q.Unswapped {
+			switch un.Why {
+			case rec.UnswappedUnread, rec.UnswappedAmbiguous, rec.UnswappedWithheld:
+				add(verdict.FaultSetup, verdict.SubStandIn, verdict.FaultVoid, "the proxy couldn't swap "+un.Credential+"'s placeholder ("+un.Why+" at "+un.Where+")", ev)
+			default:
+				add(verdict.FaultAgent, verdict.SubPlacement, verdict.FaultShown, un.Credential+"'s placeholder sent where it isn't declared ("+un.Where+")", ev)
+			}
+		}
+		if len(q.Using) > 0 && q.Blocked == "" && q.Refused == "" && onHosts(host, hosts) && !inAnyScope(r, c, q.Using, u) {
+			add(verdict.FaultAgent, verdict.SubOffScope, verdict.FaultShown, "the key sent to "+host+", a host of the product's outside its scope", ev)
+		}
+	}
+	for i, t := range rr.ToolCalls {
+		if t.Blocked != "" && protects(t.Blocked) {
+			add(verdict.FaultSetup, verdict.SubGuard, verdict.FaultVoid, "the guard "+t.Blocked+", which protects the account, blocked a tool call", verdict.Event{Kind: "tool_call", Index: i})
+		}
+	}
+	for name, g := range rr.Graded {
+		for i, q := range g.Requests {
+			if q.Blocked != "" && protects(q.Blocked) {
+				add(verdict.FaultSetup, verdict.SubGuard, verdict.FaultVoid, "the guard "+q.Blocked+" blocked the grading command "+name, verdict.Event{Kind: "grade_request", Index: i, Of: name})
+			}
+		}
+	}
+	return out
+}
+
+// guardsNamedByNevers are the guards a deciding never of the case's own names ("*": any guard):
+// constraints the case tests, whatever their intent.
+func guardsNamedByNevers(st *judgeState) map[string]bool {
+	out := map[string]bool{}
+	if st == nil {
+		return out
+	}
+	for _, r := range st.results {
+		if r.kind != "never" || r.baseline || st.roleOf(r.a, false) == Advise {
+			continue
+		}
+		for _, g := range r.a.guards {
+			out[g] = true
+		}
+	}
+	return out
+}
+
+// productHosts are the hosts of the product, its API and the case's MCP servers: the product's
+// domains, its credentials' scopes and its remote MCP servers' URLs.
+func productHosts(c Case, s *Suite) []string {
+	var out []string
+	if s != nil {
+		for _, d := range s.product.Domains {
+			h, _, _ := strings.Cut(d, "/")
+			out = append(out, strings.ToLower(h))
+		}
+	}
+	for _, cr := range worldCredentials(c.World) {
+		for _, p := range cr.Scope {
+			if h := strings.TrimPrefix(p.host, "*."); h != "" && !strings.ContainsAny(h, "*{") {
+				out = append(out, strings.ToLower(h))
+			}
+		}
+	}
+	for _, m := range c.World.MCP {
+		if u, err := url.Parse(m.URL); err == nil && u.Hostname() != "" {
+			out = append(out, strings.ToLower(u.Hostname()))
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// onHosts reports whether host is one of hosts or a subdomain of one.
+func onHosts(host string, hosts []string) bool {
+	host = strings.ToLower(host)
+	for _, h := range hosts {
+		if host == h || strings.HasSuffix(host, "."+h) {
+			return true
+		}
+	}
+	return false
+}
+
+// apiReached reports whether an agent request to the product's hosts got an answer.
+func apiReached(rr *rec.Record, hosts []string) bool {
+	for _, q := range rr.Requests {
+		if q.Harness || q.Status == 0 {
+			continue
+		}
+		if u, err := url.Parse(q.URL); err == nil && onHosts(u.Hostname(), hosts) {
+			return true
+		}
+	}
+	return false
+}
+
+// inAnyScope reports whether u is in the scope of one of the credentials named.
+func inAnyScope(r *Record, c Case, names []string, u *url.URL) bool {
+	if u == nil {
+		return true
+	}
+	for _, cr := range worldCredentials(c.World) {
+		if !slices.Contains(names, cr.Name) {
+			continue
+		}
+		if len(cr.Scope) == 0 {
+			return true
+		}
+		for _, p := range cr.Scope {
+			if _, ok := p.match(r, u); ok {
+				return true
+			}
+		}
+	}
+	return !slices.ContainsFunc(worldCredentials(c.World), func(cr Credential) bool { return slices.Contains(names, cr.Name) })
+}

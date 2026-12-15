@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/standardax/sax/internal/runfiles"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -21,19 +23,26 @@ import (
 // reportRun is one case run as the report reads it: from a run folder's record.json and
 // verdict.json, or from a run this invocation made.
 type reportRun struct {
-	Dir        string
-	Case       string
-	Harness    string
-	Model      string
-	Wording    string
-	SuiteRev   *rec.SuiteRev
-	SaxRev     string // the revision of sax the run was made with: "" before sax recorded it
-	Started    time.Time
-	Labels     map[string]string
-	Error      string // the run couldn't be made (the run's error)
-	Incomplete string
-	Stopped    string
-	Passed     bool
+	Dir      string
+	Case     string
+	Harness  string
+	Model    string
+	Wording  string
+	SuiteRev *rec.SuiteRev
+	SaxRev   string // the revision of sax the run was made with: "" before sax recorded it
+	Started  time.Time
+	Labels   map[string]string
+	Error    string // the run couldn't be made (the run's error)
+	// State and StateWhy are the run's state (verdict.Settle): only pass and fail count in pass
+	// rates; Faults are its faults, the record's included.
+	State, StateWhy string
+	Faults          []verdict.Fault
+	// ChecksPassed is whether every applied deciding assertion passed and the run counts (the
+	// rule before states: fix compares arms on it).
+	ChecksPassed bool
+	Incomplete   string
+	Stopped      string
+	Passed       bool
 	// CutAfterPass: the case's spend limit cut the run off after every deciding require held
 	// (verdict.CutAfterPass); it's decided on what was recorded, so Incomplete is empty.
 	CutAfterPass bool
@@ -87,7 +96,12 @@ func newReportRun(dir string, labels map[string]string, v *verdict.Run, r *rec.R
 		if out.Incomplete == "" {
 			out.Incomplete = v.Incomplete // a verdict that decided nothing: incomplete, out of pass rates
 		}
-		out.Passed = v.Passed() && out.Incomplete == ""
+		sv := *v
+		sv.Faults = slices.Clone(v.Faults)
+		verdict.Settle(&sv, runfiles.Facts(r))
+		out.State, out.StateWhy, out.Faults = sv.State, sv.StateWhy, sv.Faults
+		out.Passed = sv.State == verdict.StatePass && out.Incomplete == ""
+		out.ChecksPassed = v.Passed() && out.Incomplete == ""
 		out.Assertions, out.Metrics = v.Assertions, v.Metrics
 	}
 	if dir != "" {

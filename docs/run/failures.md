@@ -29,9 +29,13 @@ automatically:
 - **Two exceptions count anyway.** A run its spend limit stopped after its requirements held is decided
   (`cut_after_pass`), and under `fix` the case's own time, turn and spend limits count as failures.
 - **Setup failures mostly complete.** A setup step or `World.Reset` that fails ends the run incomplete, before the
-  agent starts. But a refused key, an empty account or a collision between runs the agent meets during its session
-  ends in a complete, failed run, counted like any other. So does a run that failed because a guard or a cap refused a request the task
-  needed. `sax-check -keyed` now checks the test account before any attempt ([the preflight](../check/config.md#the-preflight)):
+  agent starts. A refused key, an empty account or a collision between runs the agent meets during its session ends
+  in a complete, failed run. sax voids a failed run (counted as the test's, out of the pass rate) when it sees the
+  test's own fault: a guard that protects the account blocked the agent, the vendor spend cap refused a request, the
+  proxy couldn't swap a stand-in key, sax refused a response, the client rejected sax's certificate, a template
+  didn't render ([the run's state](results.md#a-runs-outcome-cost-and-stop)). Faults that are often the agent's (a
+  key placed where the credential doesn't declare it, a host outside the key's scope, an ambiguous request) are
+  shown beside the verdict and void nothing. `sax-check -keyed` now checks the test account before any attempt ([the preflight](../check/config.md#the-preflight)):
   a key it refuses or an account that can't pay blocks the run as a setup failure (`report.json`'s `preflight`), so
   those never reach the runs. What the preflight can't see, a reader still has to tell apart.
 

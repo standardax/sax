@@ -22,7 +22,7 @@ func writeCaseRun(t *testing.T, runDir, dir string, judgePass bool, incomplete s
 	r := rec.Record{Case: "use/report", Harness: rec.Harness{Name: "codex"}, Incomplete: incomplete}
 	v := verdict.Run{Assertions: []verdict.Assertion{
 		{Kind: "never", Description: "no secrets", Applied: true, Pass: true, Source: verdict.SourceCode, Role: verdict.RoleDecides},
-		{Kind: "require", Description: "It prints the title.", Group: []string{"outcome"}, Applied: true, Pass: judgePass, Holds: judgePass,
+		{Kind: "require", Description: "It prints the title.", Group: []string{"outcome"}, Applied: true, Pass: judgePass, Holds: judgePass, Proves: true,
 			Reads: "judge", Source: verdict.SourceJudged, Role: verdict.RoleDecides, Judge: &verdict.JudgeRun{Model: "m"}},
 		{Kind: "require", Name: "the outcome check applied", Description: "the outcome check applied", Group: []string{"outcome"}, Applied: true, Pass: true, Holds: true,
 			Source: verdict.SourceCode, Role: verdict.RoleDecides},

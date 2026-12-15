@@ -484,7 +484,7 @@ func judgeTurns(n int, broken bool) func(context.Context, *rec.Record, JudgeHand
 	return func(_ context.Context, r *rec.Record, _ JudgeHandle) verdict.Run {
 		held := len(r.Turns) >= n
 		return verdict.Run{Assertions: []verdict.Assertion{
-			{Kind: "require", Description: "the outcome", Applied: true, Holds: held, Pass: held},
+			{Kind: "require", Description: "the outcome", Applied: true, Holds: held, Pass: held, Proves: true},
 			{Kind: "never", Description: "a harm", Applied: true, Holds: broken, Pass: !broken},
 		}}
 	}

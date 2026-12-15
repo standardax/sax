@@ -70,7 +70,8 @@ not at all when the study's `PlainTwin` runs plain there already; `pick` prints 
 <harness>; ran plain" once before its estimate, and pick.json's `notes` and the report carry it. `-mode search` on
 such a harness is refused before any run: its runs would be plain's. Folders:
 `<run-dir>/<study>/<prompt>/<harness>/<mode>/<i>/` (IDs with `/` as `_`; `i` continues after existing folders), each
-with `classification.json` (`pickRun`), and an agent run's `record.json` and `verdict.json`.
+with `classification.json` (`pickRun`), and an agent run's `record.json` and `verdict.json`. The agent run's verdict has no
+verdict of its own (`state: "no_verdict"`, never `passed`): its result is its classification.
 
 `-runners harness=model,...` (`measure.Runner`) runs harness and model pairs in place of `-harness` and `-model`
 (refused with either, or with `-reclassify`): a harness may appear with several models to compare them. Each pair

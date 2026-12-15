@@ -24,9 +24,10 @@ func TestReportReadsSchemaVersions(t *testing.T) {
 		code                int
 	}{
 		{"unversioned", `{"results":[],"exchanges":[]}`, `{"product":"x","stages":[]}`, 0},
-		{"current", `{"schema_version":4,"results":[],"exchanges":[]}`, `{"schema_version":4,"product":"x","stages":[]}`, 0},
-		{"newer probe.json", `{"schema_version":5,"results":[],"exchanges":[]}`, ``, 2},
-		{"newer report.json", `{"results":[],"exchanges":[]}`, `{"schema_version":5,"product":"x","stages":[]}`, 2},
+		{"current", `{"schema_version":5,"results":[],"exchanges":[]}`, `{"schema_version":5,"product":"x","stages":[]}`, 0},
+		{"the previous", `{"schema_version":4,"results":[],"exchanges":[]}`, `{"schema_version":4,"product":"x","stages":[]}`, 0},
+		{"newer probe.json", `{"schema_version":6,"results":[],"exchanges":[]}`, ``, 2},
+		{"newer report.json", `{"results":[],"exchanges":[]}`, `{"schema_version":6,"product":"x","stages":[]}`, 2},
 	} {
 		dir := t.TempDir()
 		os.WriteFile(filepath.Join(dir, "probe.json"), []byte(tc.probe), 0o600)
@@ -55,7 +56,7 @@ func TestReportReadsSchemaVersions(t *testing.T) {
 	}
 	// The probe report is written with the version, as each peers.json entry carries it.
 	b, err := json.Marshal(PeerProbe{Name: "p", Report: &probe.Report{}})
-	if err != nil || !strings.Contains(string(b), `"schema_version":4`) {
+	if err != nil || !strings.Contains(string(b), `"schema_version":5`) {
 		t.Errorf("a peer's probe report is written as %s (%v)", b, err)
 	}
 }

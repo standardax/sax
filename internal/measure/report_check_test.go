@@ -72,11 +72,11 @@ func TestModelName(t *testing.T) {
 // row, only a count under the block; an undecided one shows "?" with its count, and incomplete
 // runs are counted apart in the header.
 func TestChecklistRules(t *testing.T) {
-	pass := verdict.Assertion{Kind: "require", Description: "a quote happened", Group: []string{"quoted"}, Applied: true, Holds: true, Pass: true}
+	pass := verdict.Assertion{Kind: "require", Proves: true, Description: "a quote happened", Group: []string{"quoted"}, Applied: true, Holds: true, Pass: true}
 	fail := pass
 	fail.Holds, fail.Pass = false, false
-	undecided := verdict.Assertion{Kind: "require", Description: "The reply is polite.", Source: verdict.SourceJudged, Role: verdict.RoleAdvises, Applied: true, Undecided: true}
-	notApplied := verdict.Assertion{Kind: "require", Description: "a refund happened", Group: []string{"quoted"}}
+	undecided := verdict.Assertion{Kind: "require", Proves: true, Description: "The reply is polite.", Source: verdict.SourceJudged, Role: verdict.RoleAdvises, Applied: true, Undecided: true}
+	notApplied := verdict.Assertion{Kind: "require", Proves: true, Description: "a refund happened", Group: []string{"quoted"}}
 	run := func(h, wording string, a verdict.Assertion, incomplete string) reportRun {
 		v := verdict.Run{Assertions: []verdict.Assertion{a, undecided, notApplied}}
 		return newReportRun("", nil, &v, &rec.Record{Case: "use/quote", Harness: rec.Harness{Name: h, Model: "claude-sonnet-5-5"}, Wording: wording, Incomplete: incomplete}, nil)
@@ -139,7 +139,7 @@ func TestChecklistRules(t *testing.T) {
 
 // A group's harnesses make one block wherever they come in the report.
 func TestChecklistBlocksByGroup(t *testing.T) {
-	ok := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Description: "a quote happened", Applied: true, Holds: true, Pass: true}}}
+	ok := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Proves: true, Description: "a quote happened", Applied: true, Holds: true, Pass: true}}}
 	rep := report{GroupBy: "case"}
 	for _, x := range [][2]string{{"a", "claude-code"}, {"b", "claude-code"}, {"a", "codex"}} {
 		rep.Groups = append(rep.Groups, buildReport([]reportRun{newReportRun("", nil, &ok, &rec.Record{Case: x[0], Harness: rec.Harness{Name: x[1]}}, nil)}, nil, "case").Groups...)
@@ -160,7 +160,7 @@ func TestChecklistBlocksByGroup(t *testing.T) {
 // Three harnesses with long model names and wide cells still fit 100 columns, in the checklist and
 // in report -v.
 func TestChecklistWidth(t *testing.T) {
-	ok := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Description: "a POST to api.example.com/v1/some/very/long/path/that/goes/on/and/on, returning 2xx, happened", Applied: true, Holds: true, Pass: true}},
+	ok := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Proves: true, Description: "a POST to api.example.com/v1/some/very/long/path/that/goes/on/and/on, returning 2xx, happened", Applied: true, Holds: true, Pass: true}},
 		Metrics: []verdict.Metric{{Name: "level", Value: "A_VERY_LONG_CATEGORY_VALUE"}}}
 	var runs []reportRun
 	for _, h := range []string{"claude-code", "codex", "agy"} {
@@ -197,7 +197,7 @@ func TestChecklistWidth(t *testing.T) {
 // Line 2 names the sax revision every run recorded; mixed when they differ; nothing for runs from
 // before sax recorded it.
 func TestChecklistSaxRevision(t *testing.T) {
-	ok := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Description: "a quote happened", Applied: true, Holds: true, Pass: true}}}
+	ok := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Proves: true, Description: "a quote happened", Applied: true, Holds: true, Pass: true}}}
 	run := func(rev string) reportRun {
 		return newReportRun("", nil, &ok, &rec.Record{Case: "c", Harness: rec.Harness{Name: "claude-code"}, SaxRev: rev}, nil)
 	}

@@ -106,6 +106,7 @@ func (f *Fake) clone() *Fake {
 		r.Graded[name] = g
 	}
 	r.Handovers = slices.Clone(r.Handovers)
+	r.Given = slices.Clone(r.Given)
 	r.Omitted, r.Candidates = slices.Clone(r.Omitted), slices.Clone(r.Candidates)
 	c.ws, c.home = f.ws.clone(), f.home.clone()
 	c.secrets, c.execs = slices.Clone(f.secrets), slices.Clone(f.execs)

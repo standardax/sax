@@ -40,6 +40,28 @@ type Run struct {
 	// were watched only that far), so RunPassed says whether it passed. Set by the writers that know
 	// the record (the run, judge), as RunPassed is.
 	CutAfterPass bool `json:"cut_after_pass,omitempty"`
+
+	// State is the run's state (StatePass, StateFail, StateNotGraded, StateVoid, StateNoVerdict),
+	// and StateWhy says why in one line: set by Settle once the record is known, as RunPassed is
+	// (which is true only for StatePass). Since schema version 5.
+	State string `json:"state,omitempty"`
+	// StateWhy is why the run has its State, in one line.
+	StateWhy string `json:"state_why,omitempty"`
+	// Faults are what went wrong that isn't the product's: the test's own (void: a failed run
+	// with one is void) and those shown beside the verdict.
+	Faults []Fault `json:"faults,omitempty"`
+	// The judge's facts Settle reads. NoKeyedCall names the credentials the case gave that no
+	// call of the agent's carried to their scope and got an answer with ("" when the rule doesn't
+	// apply: a keyless run, a case whose key is optional, no credential given). AskedForKey names
+	// the credential the agent's final reply asked for though it was given. Pick marks a pick
+	// run, Keyless a keyless one.
+	NoKeyedCall string `json:"no_keyed_call,omitempty"`
+	// AskedForKey names the credential the agent's final reply asked for though the case gave it.
+	AskedForKey string `json:"asked_for_key,omitempty"`
+	// Pick marks a pick run: it has no verdict of its own (StateNoVerdict).
+	Pick bool `json:"pick,omitempty"`
+	// Keyless marks a keyless run (sax run -keyless): not graded in this version.
+	Keyless bool `json:"keyless,omitempty"`
 }
 
 // SchemaVersion is the version of the run folder's files (record.json, verdict.json,
@@ -50,7 +72,7 @@ type Run struct {
 // file; a field added alongside the old ones doesn't change it. sax-check's report.json and its
 // probe report (probe.json, each peers.json entry) carry it too, read by CheckOptional: they were
 // versioned later, so one without it still reads.
-const SchemaVersion = 4
+const SchemaVersion = 5
 
 // MarshalJSON writes r in the current version: schema_version is always this sax's, whatever
 // r.SchemaVersion holds, and each assertion carries its ID and Outcome.

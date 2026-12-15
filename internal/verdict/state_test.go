@@ -1,0 +1,70 @@
+package verdict
+
+import (
+	"strings"
+	"testing"
+)
+
+func req(name string, pass, proves bool) Assertion {
+	return Assertion{Kind: "require", Name: name, Applied: true, Holds: pass, Pass: pass, Proves: proves}
+}
+
+// Settle's rules, in order: a pick has no verdict; a record that didn't capture the run is void
+// (unless cut after it passed); a failure fails; a keyed run that never used its key, or asked for
+// it, fails; a fault of the test's own voids a failure, never a pass; nothing proved is not graded.
+func TestSettleRules(t *testing.T) {
+	guard := Fault{Kind: FaultSetup, Subkind: SubGuard, Effect: FaultVoid, Note: "a guard"}
+	shown := Fault{Kind: FaultAgent, Subkind: SubOffScope, Effect: FaultShown}
+	usd := RecordFacts{Stopped: StoppedUSD, Incomplete: spentPastUSD + "$1, past the case's limit of $0.5"}
+	for _, tc := range []struct {
+		name  string
+		v     Run
+		rf    RecordFacts
+		state string
+		why   string
+	}{
+		{"proved", Run{Assertions: []Assertion{req("a", true, true)}}, RecordFacts{}, StatePass, ""},
+		{"nothing proves", Run{Assertions: []Assertion{req("a", true, false)}}, RecordFacts{}, StateNotGraded, "no check that proves"},
+		{"a proof that failed", Run{Assertions: []Assertion{req("a", false, true)}}, RecordFacts{}, StateFail, "a deciding check failed: a"},
+		{"pick", Run{Pick: true, Assertions: []Assertion{req("a", false, true)}}, RecordFacts{}, StateNoVerdict, ""},
+		{"provider", Run{Assertions: []Assertion{req("a", true, true)}}, RecordFacts{Incomplete: "x", IncompleteKind: "provider"}, StateVoid, "infra/provider"},
+		{"config", Run{}, RecordFacts{Incomplete: "rendering the wording: x", ConfigFault: true}, StateVoid, "setup/config"},
+		{"model cap", Run{Assertions: []Assertion{req("a", false, true)}}, usd, StateVoid, "setup/model cap"},
+		{"cut after a proof", Run{Assertions: []Assertion{req("a", true, true)}}, usd, StatePass, ""},
+		{"cut, nothing proved", Run{Assertions: []Assertion{req("a", true, false)}}, usd, StateNotGraded, ""},
+		{"no keyed call", Run{NoKeyedCall: "acme", Assertions: []Assertion{req("a", true, true)}}, RecordFacts{}, StateFail, "made no call with the key"},
+		{"asked for the key", Run{AskedForKey: "acme", Assertions: []Assertion{req("a", true, true)}}, RecordFacts{}, StateFail, "asked for a key"},
+		{"a guard voids a failure", Run{Faults: []Fault{guard}, Assertions: []Assertion{req("a", false, true)}}, RecordFacts{}, StateVoid, "setup/guard"},
+		{"a guard never voids a pass", Run{Faults: []Fault{guard}, Assertions: []Assertion{req("a", true, true)}}, RecordFacts{}, StatePass, ""},
+		{"a guard never voids not graded", Run{Faults: []Fault{guard}, Assertions: []Assertion{req("a", true, false)}}, RecordFacts{}, StateNotGraded, ""},
+		{"a shown fault never voids", Run{Faults: []Fault{shown}, Assertions: []Assertion{req("a", false, true)}}, RecordFacts{}, StateFail, ""},
+		{"keyless", Run{Keyless: true, Assertions: []Assertion{req("a", true, true)}}, RecordFacts{}, StateNotGraded, "keyless"},
+		{"keyless leak", Run{Keyless: true, Assertions: []Assertion{{Kind: "never", Name: "no key left", Applied: true, Holds: true}}}, RecordFacts{}, StateFail, "no key left"},
+		{"nothing decided", Run{Incomplete: "nothing decided"}, RecordFacts{}, StateNotGraded, ""},
+		{"save failed", Run{Assertions: []Assertion{req("a", true, true)}}, RecordFacts{SaveFailed: true}, StateVoid, "infra/record"},
+		{"a schema-4 pass", Run{SchemaVersion: 4, Assertions: []Assertion{req("a", true, false)}}, RecordFacts{}, StatePass, "before 0.2.11"},
+	} {
+		v := tc.v
+		Settle(&v, tc.rf)
+		if v.State != tc.state || !strings.Contains(v.StateWhy, tc.why) {
+			t.Errorf("%s: %s (%s), want %s (%q)", tc.name, v.State, v.StateWhy, tc.state, tc.why)
+		}
+		if *v.RunPassed != (tc.state == StatePass) {
+			t.Errorf("%s: passed %v", tc.name, *v.RunPassed)
+		}
+		again := v
+		Settle(&again, tc.rf)
+		if again.State != v.State || len(again.Faults) != len(v.Faults) {
+			t.Errorf("%s: settling again changed it: %s, %d faults then %d", tc.name, again.State, len(v.Faults), len(again.Faults))
+		}
+	}
+}
+
+// The primary void fault is the first in the design's order: the record's, then the config's,
+// the sandbox's, a stand-in key's, a guard's.
+func TestPrimaryVoid(t *testing.T) {
+	f, ok := primaryVoid([]Fault{{Subkind: SubGuard, Effect: FaultVoid}, {Subkind: SubStandIn, Effect: FaultVoid}, {Subkind: SubOffScope, Effect: FaultShown}})
+	if !ok || f.Subkind != SubStandIn {
+		t.Errorf("primary %+v", f)
+	}
+}

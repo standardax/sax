@@ -235,7 +235,7 @@ func TestFailuresCapped(t *testing.T) {
 		r := rec.Record{Case: fmt.Sprintf("use/c%d", i%12), RunID: fmt.Sprint(i), Harness: rec.Harness{Name: "codex"},
 			Turns:    []rec.Turn{{Name: "start", N: 1, Reply: long}},
 			Commands: []rec.Command{{Line: "make", ExitCode: 2, Output: long}}}
-		v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Description: "a command make exiting 0 happened", Applied: true}}}
+		v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Proves: true, Description: "a command make exiting 0 happened", Applied: true}}}
 		for name, x := range map[string]any{"record.json": r, "verdict.json": v} {
 			b, _ := json.Marshal(x)
 			if err := os.MkdirAll(d, 0o755); err != nil {

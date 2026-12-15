@@ -19,7 +19,7 @@ const ReportFile untyped string = "report.json"
 const RoleAdvises untyped string = "advises"
 const RoleDecides untyped string = "decides"
 const RunFolderFile untyped string = ".sax-run"
-const SchemaVersion untyped int = 4
+const SchemaVersion untyped int = 5
 const SelectionFile untyped string = "selection.json"
 const SkipBudget untyped string = "budget"
 const SkipCase untyped string = "skip"
@@ -27,6 +27,11 @@ const SkipInterrupted untyped string = "interrupted"
 const SkipRefused untyped string = "refused"
 const SourceCode untyped string = "code"
 const SourceJudged untyped string = "judged"
+const StateFail untyped string = "fail"
+const StateNoVerdict untyped string = "no_verdict"
+const StateNotGraded untyped string = "not_graded"
+const StatePass untyped string = "pass"
+const StateVoid untyped string = "void"
 const VendorSpendFile untyped string = "vendor-spend.json"
 const VerdictFile untyped string = "verdict.json"
 
@@ -243,6 +248,13 @@ type Event (comparable) struct
 type Failure (comparable) struct
 	What string `json:"what"`
 	Why string `json:"why"`
+type Fault (not comparable) struct
+	Kind string `json:"kind"`
+	Subkind string `json:"subkind"`
+	Effect string `json:"effect"`
+	Evidence []VerdictEvent `json:"evidence,omitempty"`
+	Note string `json:"note,omitempty"`
+	Record bool `json:"record,omitempty"`
 type Fetch (comparable) struct
 	embedded Event Event
 	URL string `json:"url"`
@@ -665,6 +677,7 @@ type Record (not comparable) struct
 	Candidates []Candidate `json:"candidates,omitempty"`
 	Keyless *Keyless `json:"keyless,omitempty"`
 	Graded map[string]GradeResult `json:"graded,omitempty"`
+	Given []string `json:"given,omitempty"`
 	Handovers []Handover `json:"handovers,omitempty"`
 	HelpLevel int `json:"help_level"`
 	Incomplete string `json:"incomplete,omitempty"`
@@ -777,6 +790,8 @@ type Run (comparable) struct
 	method (T) CutAfterPass() bool
 	method (T) Incomplete() string
 	method (T) Passed() bool
+	method (T) Settled() *Verdict
+	method (T) State() string
 type RunAssertion (comparable) struct
 	ID string `json:"id"`
 	Kind string `json:"kind"`
@@ -993,6 +1008,13 @@ type Verdict (not comparable) struct
 	RunPassed *bool `json:"passed,omitempty"`
 	Incomplete string `json:"incomplete,omitempty"`
 	CutAfterPass bool `json:"cut_after_pass,omitempty"`
+	State string `json:"state,omitempty"`
+	StateWhy string `json:"state_why,omitempty"`
+	Faults []Fault `json:"faults,omitempty"`
+	NoKeyedCall string `json:"no_keyed_call,omitempty"`
+	AskedForKey string `json:"asked_for_key,omitempty"`
+	Pick bool `json:"pick,omitempty"`
+	Keyless bool `json:"keyless,omitempty"`
 	method (T) MarshalJSON() ([]byte, error)
 	method (T) Passed() bool
 type VerdictEvent (comparable) struct

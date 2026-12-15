@@ -55,6 +55,7 @@ func (r *run) startSandbox(vars map[string]any, given []string) error {
 			return err
 		}
 		r.given[name] = true
+		r.rec.Given = append(r.rec.Given, name)
 	}
 	// The record keeps the image the agent's container is launched from: offline Exec and
 	// sax judge run in it.

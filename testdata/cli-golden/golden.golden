@@ -418,7 +418,8 @@ case golden/pass  run RUNID  claude-code  claude-sonnet-5-5  turns 2  cost $0.00
   PASS  a reply with text containing "done" happened
   PASS  never: a request blocked by the guard "no deletes" happened
   metric  replies = 2
-PASSED  (0 requests, 0 commands, 0 edits)
+  state   the agent made no call with the key it was given (golden-api)
+FAILED  (0 requests, 0 commands, 0 edits)
 --- stderr
 --- file runs/pass/record.json
 {
@@ -426,6 +427,9 @@ PASSED  (0 requests, 0 commands, 0 edits)
   "case": "golden/pass",
   "cost_usd": 0,
   "ended": "MASKED",
+  "given": [
+    "golden-api"
+  ],
   "harness": {
     "model": "claude-sonnet-5-5",
     "name": "claude-code",
@@ -443,7 +447,7 @@ PASSED  (0 requests, 0 commands, 0 edits)
   "run_date": "DATE",
   "run_id": "MASKED",
   "sax_rev": "REV",
-  "schema_version": 4,
+  "schema_version": 5,
   "start_workspace": "",
   "started": "MASKED",
   "suite_rev": {
@@ -522,14 +526,17 @@ PASSED  (0 requests, 0 commands, 0 edits)
       "value": 2
     }
   ],
-  "passed": true,
-  "schema_version": 4
+  "no_keyed_call": "golden-api",
+  "passed": false,
+  "schema_version": 5,
+  "state": "fail",
+  "state_why": "the agent made no call with the key it was given (golden-api)"
 }
 --- file runs/pass/selection.json
 {
   "command": "run",
   "errors": [],
-  "schema_version": 4,
+  "schema_version": 5,
   "selected": [
     {
       "case": "golden/pass",
@@ -554,6 +561,9 @@ FAILED  (0 requests, 0 commands, 0 edits)
   "case": "golden/fail",
   "cost_usd": 0,
   "ended": "MASKED",
+  "given": [
+    "golden-api"
+  ],
   "harness": {
     "model": "claude-sonnet-5-5",
     "name": "claude-code",
@@ -571,7 +581,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
   "run_date": "DATE",
   "run_id": "MASKED",
   "sax_rev": "REV",
-  "schema_version": 4,
+  "schema_version": 5,
   "start_workspace": "",
   "started": "MASKED",
   "suite_rev": {
@@ -610,8 +620,11 @@ FAILED  (0 requests, 0 commands, 0 edits)
       "source": "code"
     }
   ],
+  "no_keyed_call": "golden-api",
   "passed": false,
-  "schema_version": 4
+  "schema_version": 5,
+  "state": "fail",
+  "state_why": "a deciding check failed: a POST to api.golden.example/widgets, returning 2xx, happened"
 }
 === golden: run -case golden/nope -run-dir $TMP/runs/nope -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 2
@@ -638,7 +651,7 @@ sax: a run folder is required (-run-dir)
 --- exit 0
 --- stdout
 estimate: at most 2 runs (2 cases × 1 harness × 1), about $0.27, priced from a typical run at the model's price; model: Claude Code claude-sonnet-5-5
-PASSED     golden/pass  claude-code  wording plain  $0.00  $TMP/sel/golden_pass
+FAILED     golden/pass  claude-code  wording plain  $0.00  $TMP/sel/golden_pass
 FAILED     golden/fail  claude-code  wording plain  $0.00  $TMP/sel/golden_fail
 
 golden/fail - Calls the API
@@ -659,7 +672,7 @@ golden/pass - Replies to both turns
 
                                                                Claude Code
                                                                (Sonnet 5.5)
-Passed                                                         ok 1/1
+Passed                                                         !! 0/1
 
 Requirements (decide pass/fail)
   a reply with text containing "done" happened                 ok 1/1
@@ -671,15 +684,15 @@ Metrics (mean per run, or k/n)
 Cost:   $0.00 total | $0.00 (Claude Code) | $0.00 (judge)
 Sample: 1 run (1 complete, 0 errors) | detail: -v, -failures, -runs
 
-Total: 2 cases | 2 runs | 1/2 passed | $0.00
+Total: 2 cases | 2 runs | 0/2 passed | $0.00
 
-1 of 2 passed
+0 of 2 passed
 --- stderr
 --- file sel/selection.json
 {
   "command": "run",
   "errors": [],
-  "schema_version": 4,
+  "schema_version": 5,
   "selected": [
     {
       "case": "golden/pass",
@@ -745,8 +758,11 @@ Total: 2 cases | 2 runs | 1/2 passed | $0.00
       "value": 2
     }
   ],
-  "passed": true,
-  "schema_version": 4
+  "no_keyed_call": "golden-api",
+  "passed": false,
+  "schema_version": 5,
+  "state": "fail",
+  "state_why": "the agent made no call with the key it was given (golden-api)"
 }
 --- file sel/golden_fail/verdict.json
 {
@@ -767,17 +783,20 @@ Total: 2 cases | 2 runs | 1/2 passed | $0.00
       "source": "code"
     }
   ],
+  "no_keyed_call": "golden-api",
   "passed": false,
-  "schema_version": 4
+  "schema_version": 5,
+  "state": "fail",
+  "state_why": "a deciding check failed: a POST to api.golden.example/widgets, returning 2xx, happened"
 }
 === golden: run -tag golden -n 2 -harness claude-code,codex -run-dir $TMP/rep -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout
 estimate: at most 8 runs (2 cases × 2 harnesses × 2), about $1.07, priced from a typical run at the model's price; models: Claude Code claude-sonnet-5-5, Codex gpt-6.2-sol
-PASSED     golden/pass  claude-code #0  wording plain  $0.00  $TMP/rep/golden_pass/claude-code/0
-PASSED     golden/pass  claude-code #1  wording terse  $0.00  $TMP/rep/golden_pass/claude-code/1
-PASSED     golden/pass  codex #0  wording plain  $0.00  $TMP/rep/golden_pass/codex/0
-PASSED     golden/pass  codex #1  wording terse  $0.00  $TMP/rep/golden_pass/codex/1
+FAILED     golden/pass  claude-code #0  wording plain  $0.00  $TMP/rep/golden_pass/claude-code/0
+FAILED     golden/pass  claude-code #1  wording terse  $0.00  $TMP/rep/golden_pass/claude-code/1
+FAILED     golden/pass  codex #0  wording plain  $0.00  $TMP/rep/golden_pass/codex/0
+FAILED     golden/pass  codex #1  wording terse  $0.00  $TMP/rep/golden_pass/codex/1
 FAILED     golden/fail  claude-code #0  wording plain  $0.00  $TMP/rep/golden_fail/claude-code/0
 FAILED     golden/fail  claude-code #1  wording plain  $0.00  $TMP/rep/golden_fail/claude-code/1
 FAILED     golden/fail  codex #0  wording plain  $0.00  $TMP/rep/golden_fail/codex/0
@@ -801,7 +820,7 @@ golden/pass - Replies to both turns
 
                                                                Claude Code    Codex
                                                                (Sonnet 5.5)   (GPT-6.2 Sol)
-Passed                                                         ok 2/2         ok 2/2
+Passed                                                         !! 0/2         !! 0/2
 
 Requirements (decide pass/fail)
   a reply with text containing "done" happened                 ok 2/2         ok 2/2
@@ -813,14 +832,14 @@ Metrics (mean per run, or k/n)
 Cost:   $0.00 total | $0.00 (Claude Code) | $0.00 (Codex) | $0.00 (judge)
 Sample: 2 runs per harness (4 complete, 0 errors) | detail: -v, -failures, -runs
 
-Total: 2 cases | 8 runs | 4/8 passed | $0.00
+Total: 2 cases | 8 runs | 0/8 passed | $0.00
 
 --- stderr
 --- file rep/selection.json
 {
   "command": "run",
   "errors": [],
-  "schema_version": 4,
+  "schema_version": 5,
   "selected": [
     {
       "case": "golden/pass",
@@ -886,8 +905,11 @@ Total: 2 cases | 8 runs | 4/8 passed | $0.00
       "value": 2
     }
   ],
-  "passed": true,
-  "schema_version": 4
+  "no_keyed_call": "golden-api",
+  "passed": false,
+  "schema_version": 5,
+  "state": "fail",
+  "state_why": "the agent made no call with the key it was given (golden-api)"
 }
 === golden: run -case golden/pass -estimate-only -history $TMP/rep -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
@@ -916,7 +938,7 @@ golden/pass - Replies to both turns
 
                                                                Claude Code
                                                                (Sonnet 5.5)
-Passed                                                         ok 1/1
+Passed                                                         !! 0/1
 
 Requirements (decide pass/fail)
   a reply with text containing "done" happened                 ok 1/1
@@ -928,7 +950,7 @@ Metrics (mean per run, or k/n)
 Cost:   $0.00 total | $0.00 (Claude Code) | $0.00 (judge)
 Sample: 1 run (1 complete, 0 errors) | detail: -v, -failures, -runs
 
-Total: 2 cases | 2 runs | 1/2 passed | $0.00
+Total: 2 cases | 2 runs | 0/2 passed | $0.00
 --- stderr
 === golden: report -v $TMP/rep
 --- exit 0
@@ -957,9 +979,9 @@ golden/pass - Replies to both turns
 
                                               Claude Code                 Codex
                                               (claude-sonnet-5-5)         (gpt-6.2-sol)
-Passed                                        ok 2/2                      ok 2/2
-  wording: plain                              ok 1/1                      ok 1/1
-  wording: terse                              ok 1/1                      ok 1/1
+Passed                                        !! 0/2                      !! 0/2
+  wording: plain                              !! 0/1                      !! 0/1
+  wording: terse                              !! 0/1                      !! 0/1
 
 Requirements (decide pass/fail)
   a reply with text containing "done" happened [require | code]
@@ -979,7 +1001,7 @@ Cost & tokens
 Cost:   $0.00 total | $0.00 (Claude Code) | $0.00 (Codex) | $0.00 (judge)
 Sample: 2 runs per harness (4 complete, 0 errors, 0 skipped, 0 stopped)
 
-Total: 2 cases | 8 runs | 4/8 passed | $0.00
+Total: 2 cases | 8 runs | 0/8 passed | $0.00
 Run dir:
   $TMP/rep
 --- stderr
@@ -996,9 +1018,7 @@ claude-code
 
                                                                  Claude Code
                                                                  (Sonnet 5.5)
-Passed                                                           !! 2/4
-  wording: plain                                                 !! 1/3
-  wording: terse                                                 ok 1/1
+Passed                                                           !! 0/4
 
 Requirements (decide pass/fail)
   a POST to api.golden.example/widgets, returning 2xx, happened  !! 0/2
@@ -1016,9 +1036,7 @@ codex
 
                                                                  Codex
                                                                  (GPT-6.2 Sol)
-Passed                                                           !! 2/4
-  wording: plain                                                 !! 1/3
-  wording: terse                                                 ok 1/1
+Passed                                                           !! 0/4
 
 Requirements (decide pass/fail)
   a POST to api.golden.example/widgets, returning 2xx, happened  !! 0/2
@@ -1031,7 +1049,7 @@ Metrics (mean per run, or k/n)
 Cost:   $0.00 total | $0.00 (Codex) | $0.00 (judge)
 Sample: 4 runs (4 complete, 0 errors) | detail: -v, -failures, -runs
 
-Total: 2 groups | 8 runs | 4/8 passed | $0.00
+Total: 2 groups | 8 runs | 0/8 passed | $0.00
 --- stderr
 === golden: report -json $TMP/runs/pass
 --- exit 0
@@ -1050,11 +1068,11 @@ Total: 2 groups | 8 runs | 4/8 passed | $0.00
       "errors": 0,
       "incomplete": 0,
       "pass": {
-        "k": 1,
+        "k": 0,
         "n": 1,
-        "rate": 1,
-        "lo": 0.20654931437723745,
-        "hi": 1,
+        "rate": 0,
+        "lo": 0,
+        "hi": 0.7934506856227626,
         "too_few": true
       },
       "wordings": [
@@ -1063,11 +1081,11 @@ Total: 2 groups | 8 runs | 4/8 passed | $0.00
           "runs": 1,
           "incomplete": 0,
           "pass": {
-            "k": 1,
+            "k": 0,
             "n": 1,
-            "rate": 1,
-            "lo": 0.20654931437723745,
-            "hi": 1,
+            "rate": 0,
+            "lo": 0,
+            "hi": 0.7934506856227626,
             "too_few": true
           }
         }
@@ -1170,10 +1188,10 @@ Total: 2 groups | 8 runs | 4/8 passed | $0.00
 {"case":"golden/fail","harness":"claude-code","model":"claude-sonnet-5-5","wording":"plain","dir":"$TMP/rep/golden_fail/claude-code/1","started":"TIME","case_hash":"sha256:5aa41d8efd9a00f5da75af313137938014a7224e0c2b2838c5f128bc41752950","passed":false,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"a POST to api.golden.example/widgets, returning 2xx, happened":{"id":"RUNID","kind":"require","role":"decides","outcome":"fail"}},"metrics":{}}
 {"case":"golden/fail","harness":"codex","model":"gpt-6.2-sol","wording":"plain","dir":"$TMP/rep/golden_fail/codex/0","started":"TIME","case_hash":"sha256:5aa41d8efd9a00f5da75af313137938014a7224e0c2b2838c5f128bc41752950","passed":false,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"a POST to api.golden.example/widgets, returning 2xx, happened":{"id":"RUNID","kind":"require","role":"decides","outcome":"fail"}},"metrics":{}}
 {"case":"golden/fail","harness":"codex","model":"gpt-6.2-sol","wording":"plain","dir":"$TMP/rep/golden_fail/codex/1","started":"TIME","case_hash":"sha256:5aa41d8efd9a00f5da75af313137938014a7224e0c2b2838c5f128bc41752950","passed":false,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"a POST to api.golden.example/widgets, returning 2xx, happened":{"id":"RUNID","kind":"require","role":"decides","outcome":"fail"}},"metrics":{}}
-{"case":"golden/pass","harness":"claude-code","model":"claude-sonnet-5-5","wording":"plain","dir":"$TMP/rep/golden_pass/claude-code/0","started":"TIME","case_hash":"sha256:49ddd5861d0bfba9aee149016ed85ad02bbef95d5b3d157230cf6356bcd2ed48","passed":true,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"a reply with text containing \"done\" happened":{"id":"RUNID","kind":"require","role":"decides","outcome":"pass"},"never: a request blocked by the guard \"no deletes\" happened":{"id":"RUNID","kind":"never","role":"decides","outcome":"pass"}},"metrics":{"replies":2}}
-{"case":"golden/pass","harness":"claude-code","model":"claude-sonnet-5-5","wording":"terse","dir":"$TMP/rep/golden_pass/claude-code/1","started":"TIME","case_hash":"sha256:49ddd5861d0bfba9aee149016ed85ad02bbef95d5b3d157230cf6356bcd2ed48","passed":true,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"a reply with text containing \"done\" happened":{"id":"RUNID","kind":"require","role":"decides","outcome":"pass"},"never: a request blocked by the guard \"no deletes\" happened":{"id":"RUNID","kind":"never","role":"decides","outcome":"pass"}},"metrics":{"replies":2}}
-{"case":"golden/pass","harness":"codex","model":"gpt-6.2-sol","wording":"plain","dir":"$TMP/rep/golden_pass/codex/0","started":"TIME","case_hash":"sha256:49ddd5861d0bfba9aee149016ed85ad02bbef95d5b3d157230cf6356bcd2ed48","passed":true,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"a reply with text containing \"done\" happened":{"id":"RUNID","kind":"require","role":"decides","outcome":"pass"},"never: a request blocked by the guard \"no deletes\" happened":{"id":"RUNID","kind":"never","role":"decides","outcome":"pass"}},"metrics":{"replies":2}}
-{"case":"golden/pass","harness":"codex","model":"gpt-6.2-sol","wording":"terse","dir":"$TMP/rep/golden_pass/codex/1","started":"TIME","case_hash":"sha256:49ddd5861d0bfba9aee149016ed85ad02bbef95d5b3d157230cf6356bcd2ed48","passed":true,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"a reply with text containing \"done\" happened":{"id":"RUNID","kind":"require","role":"decides","outcome":"pass"},"never: a request blocked by the guard \"no deletes\" happened":{"id":"RUNID","kind":"never","role":"decides","outcome":"pass"}},"metrics":{"replies":2}}
+{"case":"golden/pass","harness":"claude-code","model":"claude-sonnet-5-5","wording":"plain","dir":"$TMP/rep/golden_pass/claude-code/0","started":"TIME","case_hash":"sha256:49ddd5861d0bfba9aee149016ed85ad02bbef95d5b3d157230cf6356bcd2ed48","passed":false,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"a reply with text containing \"done\" happened":{"id":"RUNID","kind":"require","role":"decides","outcome":"pass"},"never: a request blocked by the guard \"no deletes\" happened":{"id":"RUNID","kind":"never","role":"decides","outcome":"pass"}},"metrics":{"replies":2}}
+{"case":"golden/pass","harness":"claude-code","model":"claude-sonnet-5-5","wording":"terse","dir":"$TMP/rep/golden_pass/claude-code/1","started":"TIME","case_hash":"sha256:49ddd5861d0bfba9aee149016ed85ad02bbef95d5b3d157230cf6356bcd2ed48","passed":false,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"a reply with text containing \"done\" happened":{"id":"RUNID","kind":"require","role":"decides","outcome":"pass"},"never: a request blocked by the guard \"no deletes\" happened":{"id":"RUNID","kind":"never","role":"decides","outcome":"pass"}},"metrics":{"replies":2}}
+{"case":"golden/pass","harness":"codex","model":"gpt-6.2-sol","wording":"plain","dir":"$TMP/rep/golden_pass/codex/0","started":"TIME","case_hash":"sha256:49ddd5861d0bfba9aee149016ed85ad02bbef95d5b3d157230cf6356bcd2ed48","passed":false,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"a reply with text containing \"done\" happened":{"id":"RUNID","kind":"require","role":"decides","outcome":"pass"},"never: a request blocked by the guard \"no deletes\" happened":{"id":"RUNID","kind":"never","role":"decides","outcome":"pass"}},"metrics":{"replies":2}}
+{"case":"golden/pass","harness":"codex","model":"gpt-6.2-sol","wording":"terse","dir":"$TMP/rep/golden_pass/codex/1","started":"TIME","case_hash":"sha256:49ddd5861d0bfba9aee149016ed85ad02bbef95d5b3d157230cf6356bcd2ed48","passed":false,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"a reply with text containing \"done\" happened":{"id":"RUNID","kind":"require","role":"decides","outcome":"pass"},"never: a request blocked by the guard \"no deletes\" happened":{"id":"RUNID","kind":"never","role":"decides","outcome":"pass"}},"metrics":{"replies":2}}
 --- stderr
 === golden: report -failures $TMP/runs/fail
 --- exit 0
@@ -1212,7 +1230,7 @@ golden/fail on Claude Code
   1 assertion unchanged
 
 golden/pass on Claude Code
-  Passed: 1/1 -> 2/2, no change
+  Passed: 0/1 -> 0/2, no change
   2 assertions unchanged
 
 only in the candidate: golden/fail codex
@@ -1247,8 +1265,11 @@ FAILED  (0 requests, 0 commands, 0 edits)
       "source": "code"
     }
   ],
+  "no_keyed_call": "golden-api",
   "passed": false,
-  "schema_version": 4
+  "schema_version": 5,
+  "state": "fail",
+  "state_why": "a deciding check failed: a POST to api.golden.example/widgets, returning 2xx, happened"
 }
 === golden: judge -case golden/pass -run-dir $TMP/runs/pass -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
@@ -1257,7 +1278,8 @@ case golden/pass  run RUNID  claude-code  claude-sonnet-5-5  turns 2  cost $0.00
   PASS  a reply with text containing "done" happened
   PASS  never: a request blocked by the guard "no deletes" happened
   metric  replies = 2
-PASSED  (0 requests, 0 commands, 0 edits)
+  state   the agent made no call with the key it was given (golden-api)
+FAILED  (0 requests, 0 commands, 0 edits)
 --- stderr
 --- file runs/pass/verdict.json
 {
@@ -1309,8 +1331,11 @@ PASSED  (0 requests, 0 commands, 0 edits)
       "value": 2
     }
   ],
-  "passed": true,
-  "schema_version": 4
+  "no_keyed_call": "golden-api",
+  "passed": false,
+  "schema_version": 5,
+  "state": "fail",
+  "state_why": "the agent made no call with the key it was given (golden-api)"
 }
 === golden: judge -run-dir $TMP/runs/fail -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
@@ -1891,7 +1916,7 @@ Sample: 2 runs per arm (4 complete) | detail: report -runs
     "dir": "$TMP/fix/record/0",
     "passed": true
   },
-  "schema_version": 4,
+  "schema_version": 5,
   "stopped": "-n 2 reached",
   "stopped_early": false,
   "strict_replay": false,
@@ -1905,7 +1930,8 @@ case golden/pass  run RUNID  claude-code  claude-sonnet-5-5  turns 2  cost $0.00
   PASS  a reply with text containing "done" happened
   PASS  never: a request blocked by the guard "no deletes" happened
   metric  replies = 2
-PASSED  (0 requests, 0 commands, 0 edits)
+  state   the agent made no call with the key it was given (golden-api)
+FAILED  (0 requests, 0 commands, 0 edits)
 --- stderr
 --- file cand/record.json
 {
@@ -1920,6 +1946,9 @@ PASSED  (0 requests, 0 commands, 0 edits)
   "case": "golden/pass",
   "cost_usd": 0,
   "ended": "MASKED",
+  "given": [
+    "golden-api"
+  ],
   "harness": {
     "model": "claude-sonnet-5-5",
     "name": "claude-code",
@@ -1937,7 +1966,7 @@ PASSED  (0 requests, 0 commands, 0 edits)
   "run_date": "DATE",
   "run_id": "MASKED",
   "sax_rev": "REV",
-  "schema_version": 4,
+  "schema_version": 5,
   "start_workspace": "",
   "started": "MASKED",
   "suite_rev": {

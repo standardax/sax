@@ -80,6 +80,17 @@ re-judge and deterministic; judged ones read what code can't (whether an answer
 explains the right option), at a model's cost and noise. Reports show each
 assertion's kind and role.
 
+A run passes only when a deciding requirement that proves the task held
+(verdict.Assertion.Proves: it reads the vendor's state a Grade queried,
+the deliverable, a workspace file, or, for a OneOff case, the vendor's answer
+to the agent's calls) and nothing deciding failed. A run with nothing failed
+and nothing proved is not graded. A keyed run whose agent never used the key
+it was given (unless KeyOptional), or ended by asking for it, fails. A failure
+the test's own fault caused (a guard that protects the account, the spend cap,
+a stand-in key the proxy couldn't swap) is void: counted as the test's, out of
+the product's pass rate. The state and its reason are in verdict.json (state,
+state_why, faults).
+
 # Values and paths
 
 Values read from records are JSON-like: string, float64, bool, nil, []any or

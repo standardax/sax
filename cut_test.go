@@ -37,7 +37,7 @@ func TestJudgeRunCutAfterPass(t *testing.T) {
 				t.Fatal(err)
 			}
 			c := Case{ID: "limits/cut", Check: func(t *T, r *Record) {
-				t.Require(r.Edits().Exists())
+				t.Require(r.Edits().Exists().ProvesOutcome()) // proves the task, as a fixture
 				t.Never(r.Commands().Exists())
 			}}
 			s := NewSuite(Product{Name: "P"}, Cases(c))

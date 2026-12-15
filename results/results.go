@@ -34,6 +34,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"github.com/standardax/sax/internal/rec"
@@ -93,6 +94,18 @@ type (
 	VerdictEvent = verdict.Event
 	Metric       = verdict.Metric
 )
+
+// A run's states (Run.State, Verdict.State).
+const (
+	StatePass      = verdict.StatePass      // "pass"
+	StateFail      = verdict.StateFail      // "fail"
+	StateNotGraded = verdict.StateNotGraded // "not_graded"
+	StateVoid      = verdict.StateVoid      // "void"
+	StateNoVerdict = verdict.StateNoVerdict // "no_verdict"
+)
+
+// Fault is one fault of a run's (Verdict.Faults).
+type Fault = verdict.Fault
 
 // Outcomes of an assertion in a run (Assertion.Outcome, RunAssertion.Outcome).
 const (
@@ -268,15 +281,32 @@ type Run struct {
 	Classification *Classification
 }
 
-// Passed reports whether a case run passed: it was judged, its verdict decided (Verdict.Incomplete
-// empty), every applied deciding assertion passed, and sax could observe the whole run, or the
-// case's spend limit cut it off after every deciding require had held (CutAfterPass).
-func (r Run) Passed() bool {
-	if r.Record == nil || r.Verdict == nil {
-		return false
+// Passed reports whether a case run passed: its State is pass.
+func (r Run) Passed() bool { return r.State() == StatePass }
+
+// State is a case run's state (verdict.Settle's rule, applied to the saved files): pass (a check
+// that proves the task held and nothing deciding failed), fail, not_graded (nothing failed, but
+// nothing proved the task was done; keyless runs too), void (the test's own fault: Faults says
+// which), or no_verdict (a pick run). "" for a run that wasn't judged. A verdict written before
+// states existed (schema version 4) settles by the old rule.
+func (r Run) State() string {
+	v := r.Settled()
+	if v == nil {
+		return ""
 	}
-	passed, _ := verdict.RunPassed(r.Record.Stopped, r.Record.Incomplete, r.Record.Unobserved, *r.Verdict)
-	return passed
+	return v.State
+}
+
+// Settled is the run's verdict settled against its record (verdict.Settle), a copy: State,
+// StateWhy and every Fault, the record's included. nil for a run that wasn't judged.
+func (r Run) Settled() *Verdict {
+	if r.Record == nil || r.Verdict == nil {
+		return nil
+	}
+	v := *r.Verdict
+	v.Faults = slices.Clone(v.Faults)
+	verdict.Settle(&v, runfiles.Facts(r.Record))
+	return &v
 }
 
 // CutAfterPass reports whether the case's spend limit (Limits.USD) stopped the run after every

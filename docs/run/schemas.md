@@ -50,6 +50,7 @@ Record is one run of one case.
 | `candidates`, omitempty | array of object (`results.Candidate`) | Candidates are the candidate inputs the run was made with (sax run -pages, -shim, -package, -skill, -pages-url; a fix's candidate arm): the run isn't of the live surface, so report marks it and accept refuses it. |
 | `keyless`, omitempty | object (`results.Keyless`) or null | Keyless, set for a keyless run (sax run -keyless), says which credentials the agent held as placeholders the proxy never swapped, and what reached their scope: the vendor answered those requests unauthenticated, so only the run's first-attempt choices are measured. |
 | `graded`, omitempty | object: string keys to object (`results.GradeResult`) | Grade's commands' outcomes, by name |
+| `given`, omitempty | array of string | Given are the credentials Drive's Start gave the agent (Give), by name; nil in a record from before it was kept. Handovers holds those given later. |
 | `handovers`, omitempty | array of object (`results.Handover`) | Handovers are the credentials Session.Handover gave the agent mid-session. |
 | `help_level` | number | how many hint turns the agent was given |
 | `incomplete`, omitempty | string | why sax couldn't observe the run, if it couldn't |
@@ -452,6 +453,13 @@ Run is one judged record.
 | `passed`, omitempty | boolean or null | RunPassed is whether the run passed: sax observed all of it (record.json complete), or its spend limit stopped it after its requirements held (CutAfterPass), and every applied, deciding assertion passed (results.Run.Passed's rule). Set by the writers that know the record (the run, judge); nil (left out) where a verdict is written without one. Passed (the method) is the assertions' part alone. |
 | `incomplete`, omitempty | string | Incomplete is why the verdict decided nothing, "" when it decided: no deciding assertion of the case's Check applied to the run (a Check that returned before its assertions, a Branch not taken, an Otherwise(nil) taken), or the case wasn't found. Such a run doesn't pass and is left out of pass rates, as a run with an incomplete record is. A case that can't decide isn't incomplete: its Check can make only advising assertions (read from the Check judged on the empty record, as validate reads it, never from the assertions this run made), or none and the suite's Verdicts are both Advise. |
 | `cut_after_pass`, omitempty | boolean | CutAfterPass marks a run its case's spend limit (Limits.USD) stopped after every deciding require had held (CutAfterPass, the function): it went on, and the limit cut it off. It's decided on what was recorded before the cut (observed only until then: its never assertions were watched only that far), so RunPassed says whether it passed. Set by the writers that know the record (the run, judge), as RunPassed is. |
+| `state`, omitempty | string | State is the run's state (StatePass, StateFail, StateNotGraded, StateVoid, StateNoVerdict), and StateWhy says why in one line: set by Settle once the record is known, as RunPassed is (which is true only for StatePass). Since schema version 5. |
+| `state_why`, omitempty | string | StateWhy is why the run has its State, in one line. |
+| `faults`, omitempty | array of object (`results.Fault`) | Faults are what went wrong that isn't the product's: the test's own (void: a failed run with one is void) and those shown beside the verdict. |
+| `no_keyed_call`, omitempty | string | The judge's facts Settle reads. NoKeyedCall names the credentials the case gave that no call of the agent's carried to their scope and got an answer with ("" when the rule doesn't apply: a keyless run, a case whose key is optional, no credential given). AskedForKey names the credential the agent's final reply asked for though it was given. Pick marks a pick run, Keyless a keyless one. |
+| `asked_for_key`, omitempty | string | AskedForKey names the credential the agent's final reply asked for though the case gave it. |
+| `pick`, omitempty | boolean | Pick marks a pick run: it has no verdict of its own (StateNoVerdict). |
+| `keyless`, omitempty | boolean | Keyless marks a keyless run (sax run -keyless): not graded in this version. |
 
 ### `results.Assertion`
 
@@ -493,6 +501,19 @@ Metric is one t.Metric value.
 | `name` | string | the metric's name |
 | `group`, omitempty | array of string | t.Run names, outermost first |
 | `value` | any JSON value | float64, bool or string |
+
+### `results.Fault`
+
+Fault is one thing that went wrong in a run that isn't the product's or, for a shown one, not necessarily the agent's.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `kind` | string | FaultInfra, FaultSetup or FaultAgent ("shown") |
+| `subkind` | string | Sub* |
+| `effect` | string | FaultVoid or FaultShown |
+| `evidence`, omitempty | array of object (`results.VerdictEvent`) | the requests, tool calls or turns that show it |
+| `note`, omitempty | string | in words |
+| `record`, omitempty | boolean | Record marks a fault Settle read from the record's incompleteness, which it replaces each time it settles; the others are the judge's. |
 
 ### `results.VerdictEvent`
 

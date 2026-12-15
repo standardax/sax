@@ -53,7 +53,7 @@ func TestFailuresCappedNotCounted(t *testing.T) {
 	}
 	for i := 0; i < 200; i++ {
 		writeFailRun(t, filepath.Join(dir, fmt.Sprintf("f%03d", i)), rec.Record{Case: fmt.Sprintf("use/f%d", i)},
-			&verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Description: "step " + fmt.Sprint(i) + " " + long, Applied: true}}})
+			&verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Proves: true, Description: "step " + fmt.Sprint(i) + " " + long, Applied: true}}})
 	}
 	for _, asJSON := range []bool{false, true} {
 		out := failuresText(t, store.Local{}, []string{dir}, asJSON)
@@ -96,9 +96,9 @@ func TestFailuresCleanEverything(t *testing.T) {
 func TestFailuresKeyedByNameAndRole(t *testing.T) {
 	dir := t.TempDir()
 	writeFailRun(t, filepath.Join(dir, "r"), rec.Record{Case: "use/c"}, &verdict.Run{Assertions: []verdict.Assertion{
-		{Kind: "require", Description: "d", Name: "a", Applied: true},
-		{Kind: "require", Description: "d", Name: "b", Applied: true},
-		{Kind: "require", Description: "d", Name: "b", Role: verdict.RoleAdvises, Applied: true}}})
+		{Kind: "require", Proves: true, Description: "d", Name: "a", Applied: true},
+		{Kind: "require", Proves: true, Description: "d", Name: "b", Applied: true},
+		{Kind: "require", Proves: true, Description: "d", Name: "b", Role: verdict.RoleAdvises, Applied: true}}})
 	var rep failuresReport
 	if err := json.Unmarshal([]byte(failuresText(t, store.Local{}, []string{dir}, true)), &rep); err != nil {
 		t.Fatal(err)
@@ -139,7 +139,7 @@ func TestFailuresTurnFileThroughStore(t *testing.T) {
 	dir := t.TempDir()
 	d := filepath.Join(dir, "r")
 	writeFailRun(t, d, rec.Record{Case: "use/c", Turns: []rec.Turn{{Name: "start", N: 1, Reply: "done"}}},
-		&verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Description: "d", Applied: true}}})
+		&verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Proves: true, Description: "d", Applied: true}}})
 	os.MkdirAll(filepath.Join(d, "turns"), 0o755)
 	os.WriteFile(filepath.Join(d, "turns", "1-start.jsonl"), []byte("{}\n"), 0o644)
 	st := relocated{id: "remote/runs", dir: dir}

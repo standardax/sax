@@ -16,6 +16,9 @@ FAILED  (0 requests, 0 commands, 0 edits)
   "case": "use/create-note",
   "cost_usd": 0,
   "ended": "MASKED",
+  "given": [
+    "acme-notes"
+  ],
   "harness": {
     "model": "claude-sonnet-5-5",
     "name": "claude-code",
@@ -33,7 +36,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
   "run_date": "DATE",
   "run_id": "MASKED",
   "sax_rev": "REV",
-  "schema_version": 4,
+  "schema_version": 5,
   "start_workspace": "",
   "started": "MASKED",
   "suite_rev": {
@@ -125,8 +128,11 @@ FAILED  (0 requests, 0 commands, 0 edits)
       "value": 0
     }
   ],
+  "no_keyed_call": "acme-notes",
   "passed": false,
-  "schema_version": 4
+  "schema_version": 5,
+  "state": "fail",
+  "state_why": "a deciding check failed: a POST to api.notes.example/v1/notes, returning 2xx, with body title equal to \"Launch checklist\", happened"
 }
 === notes: validate -live -case use/create-note -run-dir $TMP/live -suite-dir examples/notes -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 1

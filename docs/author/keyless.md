@@ -11,6 +11,10 @@ go run ./cmd/<suite> run -case use/extract-invoice -wording keyless -keyless -n 
 
 ## What a keyless run measures
 
+A keyless run is **not graded** (its verdict's `state` is `not_graded`): it has no working key, so nothing it does
+can prove the task was done. Its checks and metrics stand, and a deciding check that fails still fails it (a key
+left in the workspace).
+
 The agent's **first attempt** at each endpoint: the choices it made before your API could answer.
 [`checks.FirstRequests`](#first-request-measures) reads them from the record, in keyless and keyed runs alike:
 

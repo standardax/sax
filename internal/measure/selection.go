@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/standardax/sax/internal/verdict"
 	"io"
 	"math"
 	"net/url"
@@ -660,9 +661,9 @@ func selectionOutcome(w io.Writer, c CaseMeta, dir string, labels map[string]str
 		row.verdict, row.detail = "ERROR", "the run returned no record"
 		rr.Error = row.detail
 	default:
-		row.cost, row.verdict = r.CostUSD, "PASSED"
-		if !v.Passed() {
-			row.verdict = "FAILED"
+		row.cost, row.verdict = r.CostUSD, StateWord(rr.State)
+		if rr.State == verdict.StateNotGraded || rr.State == verdict.StateVoid {
+			row.detail = rr.StateWhy
 		}
 		if inc := Incomplete(r, &v); inc != "" {
 			row.verdict, row.detail = "INCOMPLETE", inc

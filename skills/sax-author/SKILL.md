@@ -66,6 +66,12 @@ Rules that matter most:
   case `"one_off": true` (Go: `OneOff`); never mark a case that builds into the app. `never`, `not` and checks that
   only find nothing wrong never prove. Fix every "no check proves the task was done" warning before a paid run
   (`docs/check/config-suites.md#what-proves-a-task`).
+- Read a run's `state`, not only `passed`: `pass`, `fail`, `not_graded` (nothing proved the task; keyless runs too),
+  `void` (the test's own fault, in `faults`: a guard that protects the account, the spend cap, a stand-in key sax
+  couldn't swap, an unrendered template) or `no_verdict` (picks). Report void runs as the test's to fix, never as the
+  product's failures. Mark a guard the case tests the agent against `"intent": "constraint"`; leave account-safety
+  guards at the default. Set `"key_optional": true` only on a keyed case whose task doesn't need the key (a public
+  page); otherwise a run whose agent never used the key fails.
 - Code decides; a judge (`sax.Judge`) advises, with `sax.Verdicts(sax.Decide, sax.Advise)`. Where a case's outcome
   can only be judged, its author may make that case's judge decide: `JudgedRole: sax.Decide` (config: the case's
   `"verdicts": {"judged": "decide"}`), calibrated with `Examples`. Ask the person before making a judge decide.

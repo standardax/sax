@@ -471,7 +471,9 @@ func (b *builder) addTaskRuns(dir string, rs []results.Run) {
 		}
 		rel, _ := filepath.Rel(filepath.Dir(dir), r.Dir)
 		tr := taskRun{dir: rel, harness: h, task: task, model: r.Record.Harness.Model, usd: r.Record.AgentUSD}
-		if measure.Incomplete(r.Record, r.Verdict) != "" || pk == nil {
+		// A run the test's own fault voided (a guard on the account, a stand-in key sax couldn't
+		// swap) isn't the product's: left out as an incomplete run is, so its calls make no rows.
+		if measure.Incomplete(r.Record, r.Verdict) != "" || pk == nil || r.State() == results.StateVoid {
 			counts[k].Incomplete++
 			// Its mode is its folder's (keyless/, keyed/, accountless/): it saved no pack.
 			tr.pack.Mode = filepath.Base(dir)

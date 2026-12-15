@@ -140,13 +140,13 @@ func (d *Driver) Start(opts ...StartOption) *Session {
 		// A var that is nothing but an action never got its value (a setup step that saved one);
 		// one that holds an action among other text may be a snippet the agent is meant to see.
 		if v, ok := d.vars[k].(string); ok && unfilledAction(v) != "" && unfilledAction(v) == strings.TrimSpace(v) {
-			d.h.SetIncomplete(fmt.Sprintf("the var %q is %s, one of sax's template actions, unrendered: the agent would get it as written, so the run didn't start (give the var its value)", k, strings.TrimSpace(v)))
+			d.h.SetIncomplete(fmt.Sprintf("the var %q is %s, %s: the agent would get it as written, so the run didn't start (give the var its value)", k, strings.TrimSpace(v), rec.TemplateUnrendered))
 			return &Session{d: d}
 		}
 	}
 	prompt, err := d.render(d.wording.ID, d.wording.Text)
 	if err != nil {
-		d.h.SetIncomplete("rendering the wording: " + err.Error())
+		d.h.SetIncomplete(rec.RenderingPrefix + "wording: " + err.Error())
 		return &Session{d: d}
 	}
 	var given []string
@@ -242,7 +242,7 @@ func (s *Session) send(kind, text string, opts []TurnOption) Reply {
 		}
 		out, err := s.d.render(what, text)
 		if err != nil {
-			s.d.h.SetIncomplete("rendering the follow-up " + strconv.Quote(what) + ": " + err.Error())
+			s.d.h.SetIncomplete(rec.RenderingPrefix + "follow-up " + strconv.Quote(what) + ": " + err.Error())
 			return Reply{}
 		}
 		text = out
@@ -255,7 +255,7 @@ func (s *Session) send(kind, text string, opts []TurnOption) Reply {
 		if what == "" {
 			what = kind
 		}
-		s.d.h.SetIncomplete(fmt.Sprintf("the follow-up %q holds %s, one of sax's template actions, unrendered, so it wasn't sent (render it with sax.Templated, or give its value)", what, a))
+		s.d.h.SetIncomplete(fmt.Sprintf("the follow-up %q holds %s, %s, so it wasn't sent (render it with sax.Templated, or give its value)", what, a, rec.TemplateUnrendered))
 		return Reply{}
 	}
 	return replyOf(s.d.h.Turn(kind, c.name, text))

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/standardax/sax/internal/verdict"
 	"io"
 	"path/filepath"
 	"slices"
@@ -337,6 +338,8 @@ func repeatLine(r reportRun, i int) string {
 		if r.Stopped != "" {
 			word = "INCOMPLETE (" + r.Stopped + ")"
 		}
+	case r.State == verdict.StateNotGraded || r.State == verdict.StateVoid:
+		word, detail = StateWord(r.State), r.StateWhy
 	case !r.Passed:
 		word = "FAILED"
 	}

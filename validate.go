@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/standardax/sax/internal/netguard"
+	"github.com/standardax/sax/internal/runfiles"
 	"maps"
 	"net"
 	"net/http"
@@ -180,7 +181,9 @@ func (ce caseEngine) Judge(p, stub any) verdict.Run {
 	if fn, ok := stub.(func(rubric, evidence string) (bool, string)); ok && fn != nil {
 		r.judge = stubJudge(fn)
 	}
-	return judgeCase(r, ce.c, ce.s)
+	v := judgeCase(r, ce.c, ce.s)
+	verdict.Settle(&v, runfiles.Facts(r.r))
+	return v
 }
 
 func (ce caseEngine) Drive(reply, setup any) ([]rec.Turn, string) {
