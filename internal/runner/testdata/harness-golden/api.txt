@@ -24,7 +24,7 @@ Traits {"Title":"Claude Code","KeepsCwd":true,"FetchUA":"Claude-User","FetchStat
 "openai-compatible/qwen3-coder": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
 == "codex"
 CLI "codex" true
-Defaults {Image:sax/codex:<tag> Model: KeyEnv:CODEX_API_KEY PickModel:}
+Defaults {Image:sax/codex:<tag> Model:gpt-6.2-sol KeyEnv:CODEX_API_KEY PickModel:}
 PriceModel "gpt-6.2-sol", with m "m"
 ToolsOnly false
 WebSearch on "on", off "off"

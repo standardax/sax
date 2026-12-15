@@ -89,7 +89,7 @@ Everything else serves one of these.
 | `internal/checkcatalog` | Every check sax-check reports, in report order: its ID (as constants the probe and sax-check name checks by), readable name, stage, sources (probe, agents, pick, gate), kind (hard blocker, finding or fact) and the outside requirements it answers (`Ref`, runfiles' `CheckRef`: AgentReady's `AR-*` IDs, docs/check/standards.md); `Lookup`. Plain data. |
 | `internal/mcptool` | An MCP server's tool list as a client meets it (`Tool`, `Annotations` with the spec's defaults, `Parse`) the pages it's read in (`Page`, `ReadPage`, and `Cursors` with the list's bounds, which the probe, sax's own listing in a keyed run and sax-check share), and the checks on it (`Check`, `CheckOrder`): the spec's tool shape, names, descriptions, titles and hints, the list's size and order, catch-all tools and steering wording, with server text cleaned to one line (`Clean`; `CleanMax` cuts at a byte count instead, for the crawl's titles and excerpts). Pure; the probe feeds it. |
 | `internal/textfmt` | What every human-readable report shares: the marks with one meaning each (`Glyphs`, `For`, plain ASCII under `NO_COLOR`), display widths, wrapping at 100 columns, k/n cells, the two-line header and footer, dollar amounts that never round a small spend to $0.00 (`Money`), and model IDs as a person reads them (`ModelName`). |
-| `internal/saxrev` | The revision of sax a binary was built from (`Rev`): a link-time `Stamp`, else the build info (the commit when sax is the main module, the version or pseudo-version's commit when it's a dependency), else the commit of the git checkout its source was compiled from (`go test`, `go run`, a `replace`), else `unknown`; `Label` is the header's `sax 1a2b3c4d` or `sax (unknown revision)`. Recorded as `sax_rev`. |
+| `internal/saxrev` | The revision of sax a binary was built from (`Rev`): a link-time `Stamp`, else the build info (the commit when sax is the main module, the version or pseudo-version's commit when it's a dependency), else the commit of the git checkout its source was compiled from (`go test`, `go run`, a `replace`), else `unknown`; `Label` is the header's `sax 1a2b3c4d` or `sax (unknown revision)`. Recorded as `sax_rev`. `Version` is what `-version` prints (`Info.Line`): the version and full commit, a release's from its link-time `Stamp` and `Commit`. |
 | `internal/crawl` | The site crawl `sax-check crawl` runs: what a crawler is asked for and returns (`Job`, `Page`, `Result`, the `Crawler` interface), the crawl's scope (`Scope`: hosts on `domains`, a sign-in, app or user-content host or path never in it), the one filter every crawler's pages go through (`Filter`: sign-in, scope, a bot wall's challenge, status, HTML, a sign-in form, `noindex`, duplicates, the caps), and `inventory.json` (`Inventory`, `Entries`: each page's kind, surfaces, title and excerpt, cleaned and scrubbed; `Read`, which cleans again; `Situations`) with `crawl.json` (`Evidence`); and what every hosted crawl service shares (`service.go`, `jobs.go`): its key (`Key`, `ResolveKey`), a client that reaches only its fixed origin (`ServiceClient`: no proxy, no redirect, public addresses at dial time, HTTP/1.1, 16 MiB an answer), and `Service`, the `Crawler` that runs one job per seed host within the pages, time and micro-dollar budget left, checks the hosts' addresses first and redacts the key from what a job returns. |
 | `internal/crawl/firecrawl` | The Firecrawl crawler (`-crawler firecrawl`): crawl jobs on Firecrawl's v2 API, its origin, request body, price and parsing fixed in code; creates a job once, polls it, cancels it at its deadline, on Ctrl-C or past its limit, and reads its pages, rebuilding each next page's request from the origin. |
 | `internal/preflight` | sax-check's keyed preflight: before any keyed attempt, one read-only request per check through an in-process `internal/proxy` (127.0.0.1, the key's placeholder swapped within its scope, guards and the egress filter on, recorded and redacted in the run folder's `preflight/`), no redirect followed, one retry for a GET or HEAD; each answer judged from the recorded line (a guard's block, sax's refusal, an unswapped key, a bot wall) before its status; results `pass`, `setup_failure`, `inconclusive` or `skipped`, and the conditions on a JSON answer (`Cond`, `Holds`). |
@@ -354,7 +354,7 @@ needs its row in the table, by hand.
 
 - `cmd/fake-oauth`: 240 lines; imports fakeoauth.
 
-- `cmd/sax-check`: 8.4k lines; imports checkcatalog, checkconfig, checks, cli, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, mcptool, measure, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, results, runfiles, runner, sandbox, sax, saxconfig, saxhook, saxmod, saxrev, secrets, srcscan, standin, suite, textfmt, verdict.
+- `cmd/sax-check`: ~11k lines; imports checkcatalog, checkconfig, checks, cli, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, mcptool, measure, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, results, runfiles, runner, sandbox, sax, saxconfig, saxhook, saxmod, saxrev, secrets, srcscan, standin, suite, textfmt, verdict.
 
 - `cmd/sax-mcp-tap`: 150 lines; imports mcp.
 
@@ -450,9 +450,9 @@ needs its row in the table, by hand.
 
 - `internal/preflight`: 660 lines; imports detect, pattern, proxy, query, rec, runfiles, verdict.
 
-- `internal/price`: 300 lines; imports nothing from the module.
+- `internal/price`: 510 lines; imports nothing from the module.
 
-- `internal/probe`: 5.3k lines; imports checkcatalog, mcptool, netguard, pattern, proxyenv, query, sse, verdict.
+- `internal/probe`: 5.3k lines; imports checkcatalog, mcptool, netguard, pattern, proxyenv, query, rec, sse, verdict.
 
 - `internal/proxy`: ~13k lines; imports detect, hostnet, mcp, mcpauth, netguard, pattern, proxyenv, query, rec, redact, standin.
 
@@ -480,7 +480,7 @@ needs its row in the table, by hand.
 
 - `internal/saxmod`: 110 lines; imports nothing from the module.
 
-- `internal/saxrev`: 150 lines; imports nothing from the module.
+- `internal/saxrev`: 240 lines; imports nothing from the module.
 
 - `internal/secrets`: 1k lines; imports optin, redact.
 

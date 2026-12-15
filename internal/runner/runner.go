@@ -126,8 +126,10 @@ type Spec struct {
 	Reference    bool
 	ReferenceDir string
 	// PricesFile is a JSON price table laid over the built-in one (price.Table), for harnesses
-	// that report tokens, not dollars (Codex, agy, OpenCode, Pi, Cursor, chat).
+	// that report tokens, not dollars (Codex, agy, OpenCode, Pi, Cursor, chat). Prices, when set,
+	// is that table already read (and confirmed: the CLI's -confirm-prices), used in its place.
 	PricesFile string
+	Prices     *price.Custom
 
 	// MCP are the world's MCP servers (mcp.go).
 	MCP []MCPServerSpec
@@ -280,8 +282,9 @@ type run struct {
 	stepsMu                  sync.Mutex  // steps.jsonl's writes
 
 	prices   map[string]price.Price
-	counted  int    // turns that count toward Spec.Turns
-	unpriced string // the model whose spend a turn didn't count (no price, or unreported): the spend so far is unknown
+	custom   *price.Custom // the -prices table read (nil for none): its lines for the run's models go in the record
+	counted  int           // turns that count toward Spec.Turns
+	unpriced string        // the model whose spend a turn didn't count (no price, or unreported): the spend so far is unknown
 	noted    map[string]bool
 
 	stopOnce   sync.Once // stop
@@ -429,14 +432,31 @@ func Run(ctx context.Context, spec Spec, hooks Hooks) (Result, error) {
 	return r.conclude(ctx, cleanup, interrupted)
 }
 
+// AddCustomPrices adds to rc c's custom prices for models (those that priced the run's agent or
+// its judging), each model once.
+func AddCustomPrices(rc *rec.Record, c *price.Custom, models ...string) {
+	for _, l := range c.For(models...) {
+		if !slices.ContainsFunc(rc.CustomPrices, func(p rec.CustomPrice) bool { return p.Model == l.Model }) {
+			rc.CustomPrices = append(rc.CustomPrices, rec.CustomPrice{Model: l.Model, Price: l.Text, Lower: l.Lower})
+		}
+	}
+}
+
 // newRun is the run's state before anything happens: its record, its price table, and the
 // refusals that need nothing made (a keyless run's flows, an unpriced model).
 func newRun(ctx context.Context, spec Spec, hooks Hooks, h *harness) (*run, error) {
 	r := &run{ctx: ctx, spec: spec, hooks: hooks, h: h, runDir: spec.RunDir, given: map[string]bool{}, noted: map[string]bool{}}
 	r.store.creds = map[string]*credRun{}
 	r.store.formats, r.store.builtins = spec.Formats, true
+	if r.custom = spec.Prices; r.custom == nil && spec.PricesFile != "" {
+		c, err := price.ReadCustomFile(spec.PricesFile)
+		if err != nil {
+			return nil, err
+		}
+		r.custom = &c
+	}
 	var err error
-	if r.prices, err = price.Table(spec.PricesFile); err != nil {
+	if r.prices, err = r.custom.TableOr(""); err != nil {
 		return nil, err
 	}
 	r.rec = &rec.Record{
@@ -563,6 +583,9 @@ func (r *run) save(runDir string, v verdict.Run) (Result, error) {
 	// record.json's schema version; verdict.json's is written by its MarshalJSON.
 	r.rec.SchemaVersion = verdict.SchemaVersion
 	r.rec.AgentUnpriced = r.unpriced
+	if r.custom != nil && r.h != nil {
+		AddCustomPrices(r.rec, r.custom, r.priceModel(), r.rec.Harness.Model)
+	}
 	r.rec.IncompleteKind = r.incompleteKind()
 	r.rec.Unobserved = r.otherFault || r.gradeSkipped
 	var rc *rec.Record // set only once saved and read back redacted

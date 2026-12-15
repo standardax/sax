@@ -20,7 +20,7 @@ func TestNoPrice(t *testing.T) {
 	var r TurnResult
 	r.NoPrice("")
 	if r.Unpriced != "(unknown)" || len(r.NoteOnce) != 1 || strings.Join(r.Notes, "") != r.NoteOnce[0] ||
-		r.Notes[0] != "no price for model (unknown): the run's cost is left at $0 (give it in -prices)" {
+		r.Notes[0] != "no price for model (unknown): the run's cost is left at $0" {
 		t.Errorf("%+v", r)
 	}
 }

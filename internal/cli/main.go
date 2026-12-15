@@ -32,6 +32,7 @@ import (
 	"github.com/standardax/sax/internal/runner"
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/saxlock"
+	"github.com/standardax/sax/internal/saxrev"
 	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/internal/store"
 	"github.com/standardax/sax/internal/suite"
@@ -81,16 +82,25 @@ func Commands() []string {
 //   - 3: runs refused for their estimated cost (-max-usd), or stopped by a spend cap alone, every
 //     spend known.
 //
-// -h prints to stdout and returns 0. Its context is cancelled on SIGINT and SIGTERM, so runs in
+// -h prints to stdout and returns 0; so does -version, the sax version and commit the suite's
+// binary was built with (saxrev.Version). Its context is cancelled on SIGINT and SIGTERM, so runs in
 // flight tear down.
 func Main(args []string, s *suite.Suite) int {
-	const usage = "usage: <suite> run|validate|list|judge|report|pick|fix|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags)"
+	const usage = "usage: <suite> run|validate|list|judge|report|pick|fix|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; <suite> -version prints sax's version)"
 	if len(args) < 1 {
 		fmt.Fprintln(os.Stderr, usage)
 		return 2
 	}
 	if slices.Contains([]string{"-h", "-help", "--help", "help"}, args[0]) {
 		fmt.Println(usage)
+		return 0
+	}
+	if slices.Contains([]string{"-version", "--version"}, args[0]) {
+		if len(args) > 1 {
+			fmt.Fprintln(os.Stderr, "-version takes no other flags or arguments")
+			return 2
+		}
+		fmt.Println(saxrev.Version().Line("sax"))
 		return 0
 	}
 	for _, c := range commands {
@@ -376,13 +386,13 @@ func pickMain(ctx context.Context, s *suite.Suite, args []string) int {
 	fs.StringVar(&o.RunDir, "run-dir", "", "folder for the runs and pick.json")
 	fs.StringVar(&o.SuiteDir, "suite-dir", ".", "the suite's package directory")
 	harnesses := fs.String("harness", harness.Default, "the agents, comma-separated: "+harness.AgentList())
-	model := fs.String("model", "", "the model, or harness=model,... (default: sax.lock's, else the harness's: agy's pick runs use gemini-4-hydrogen-medium; Codex's memory baseline needs one, or uses the one its runs used)")
+	model := fs.String("model", "", "the model, or harness=model,... (default: sax.lock's, else the harness's: agy's pick runs use gemini-4-hydrogen-medium)")
 	runners := fs.String("runners", "", "harness and model pairs, harness=model,..., in place of -harness and -model: each pair runs at its model, whatever sax.lock's, a harness with several models in cells of their own")
 	image := fs.String("image", "", "the agent image, or harness=image,...")
 	keyEnv := fs.String("harness-key-env", "", "the harness key variable, or harness=variable,... (also the memory baseline's key)")
 	var cf ClassifierFlags
 	cf.Register(fs, "the classifier's key: a variable or a secret reference (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)")
-	fs.StringVar(&o.PricesFile, "prices", "", "a JSON price table (USD per million tokens) laid over the built-in one, for "+joinAnd(tokenPricedTitles())+" runs, memory-baseline calls and the classifier")
+	confirmPrices := pricesFlags(fs, &o.PricesFile, "a JSON price table (USD per million tokens) laid over the built-in one, for "+joinAnd(tokenPricedTitles())+" runs, memory-baseline calls and the classifier")
 	fs.IntVar(&o.Parallel, "parallel", 1, "runs at once")
 	sandboxFlag(fs, &o.Sandbox)
 	resourcesFlag(fs, &o.Resources)
@@ -401,6 +411,9 @@ func pickMain(ctx context.Context, s *suite.Suite, args []string) int {
 	o.ClassifierProvider, o.ClassifierModel, o.ClassifierKeyEnv = cf.Provider, cf.Model, cf.KeyEnv
 	if limitsRefused(s, cost.EstimateOnly) {
 		return 2
+	}
+	if code := usePrices(&o.Prices, o.PricesFile, *confirmPrices, cost.EstimateOnly, os.Stderr); code != 0 {
+		return code
 	}
 	o.History = history
 	o.Cost = cost.Check(s.Budget)
@@ -525,7 +538,7 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 	fs.StringVar(&o.JudgeKeyEnv, "judge-key-env", "", "the judge's key: a variable or a secret reference (default: -harness-key-env for an anthropic judge of Claude Code, else the provider's variable)")
 	jsel := judgeFlags(fs)
 	fs.StringVar(&o.SuiteDir, "suite-dir", ".", "the suite's package directory (paths in cases are relative to it)")
-	fs.StringVar(&o.PricesFile, "prices", "", "a JSON price table laid over the built-in one, for harnesses that report tokens ("+strings.Join(tokenPricedTitles(), ", ")+") and the judge's model: model -> input, cached_input, output in USD per million tokens, web_search per 1,000 searches")
+	confirmPrices := pricesFlags(fs, &o.PricesFile, "a JSON price table laid over the built-in one, for harnesses that report tokens ("+strings.Join(tokenPricedTitles(), ", ")+") and the judge's model: model -> input, cached_input, output in USD per million tokens, web_search per 1,000 searches")
 	runFlags(fs, &o)
 	storeFlag(fs, &o.Store, "where finished runs are kept, uploaded once redacted (-run-dir is then the run's relative name)")
 	fs.BoolVar(&o.Keyless, "keyless", false, "give the agent every credential as a placeholder the proxy never swaps, so the vendor answers unauthenticated with its own 401 or 403; 5 requests to each credential's scope per run, later ones refused and recorded (docs/author/keyless.md)")
@@ -543,6 +556,9 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 	}
 	if limitsRefused(s, cost.EstimateOnly) {
 		return 2
+	}
+	if code := usePrices(&o.Prices, o.PricesFile, *confirmPrices, cost.EstimateOnly, os.Stderr); code != 0 {
+		return code
 	}
 	if o.Case != "" && sel.All() {
 		fmt.Fprintln(os.Stderr, "sax: -all selects every case: give -case or -all, not both")

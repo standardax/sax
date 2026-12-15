@@ -167,13 +167,45 @@ type costReport struct {
 	AgentUSD float64 `json:"agent_usd"`
 	JudgeUSD float64 `json:"judge_usd"`
 	// JudgeUnpriced counts runs whose judging had a model with no price (not counted).
-	JudgeUnpriced int        `json:"judge_unpriced,omitempty"`
-	PerRun        numStats   `json:"per_run" sax:"usd"`  // dollars per run
-	Unpriced      int        `json:"unpriced,omitempty"` // runs whose cost is unknown (counted as $0)
-	Tokens        llm.Tokens `json:"tokens,omitempty"`
-	TokenRuns     int        `json:"token_runs,omitempty"` // runs that reported tokens
+	JudgeUnpriced int      `json:"judge_unpriced,omitempty"`
+	PerRun        numStats `json:"per_run" sax:"usd"`  // dollars per run
+	Unpriced      int      `json:"unpriced,omitempty"` // runs whose cost is unknown (counted as $0)
+	// CustomPrices are the models some run priced at a price from -prices, not sax's own
+	// (record.json's custom_prices), sorted.
+	CustomPrices []string   `json:"custom_prices,omitempty"`
+	Tokens       llm.Tokens `json:"tokens,omitempty"`
+	TokenRuns    int        `json:"token_runs,omitempty"` // runs that reported tokens
 	// JudgeUsage is the judges' calls and tokens (judgments.json's), by model too.
 	JudgeUsage llm.Usage `json:"judge_usage"`
+}
+
+// add counts r's spend, what of it is unknown or custom-priced, and its tokens.
+func (c *costReport) add(r reportRun) {
+	c.TotalUSD += r.CostUSD
+	c.AgentUSD += r.AgentUSD
+	c.JudgeUSD += r.JudgeUSD
+	if r.JudgeUnpr != "" {
+		c.JudgeUnpriced++
+	}
+	if r.Unpriced {
+		c.Unpriced++
+	}
+	c.CustomPrices = addSorted(c.CustomPrices, r.CustomPrices...)
+	if r.HasTokens {
+		c.Tokens.Add(r.Tokens)
+		c.TokenRuns++
+	}
+	c.JudgeUsage.Add(r.Judge)
+}
+
+// addSorted adds to sorted each of ms it lacks, keeping it sorted.
+func addSorted(sorted []string, ms ...string) []string {
+	for _, m := range ms {
+		if i, found := slices.BinarySearch(sorted, m); !found {
+			sorted = slices.Insert(sorted, i, m)
+		}
+	}
+	return sorted
 }
 
 // groupValue is a run's value for -group: case (the default), harness, model, wording, or any
@@ -282,21 +314,8 @@ func (g *groupReport) add(r reportRun) {
 		g.byWording[r.Wording] = w
 	}
 	w.Runs++
-	g.Cost.TotalUSD += r.CostUSD
-	g.Cost.AgentUSD += r.AgentUSD
-	g.Cost.JudgeUSD += r.JudgeUSD
-	if r.JudgeUnpr != "" {
-		g.Cost.JudgeUnpriced++
-	}
+	g.Cost.add(r)
 	g.costs = append(g.costs, r.CostUSD)
-	if r.Unpriced {
-		g.Cost.Unpriced++
-	}
-	if r.HasTokens {
-		g.Cost.Tokens.Add(r.Tokens)
-		g.Cost.TokenRuns++
-	}
-	g.Cost.JudgeUsage.Add(r.Judge)
 	switch {
 	case r.Error != "":
 		g.Errors++

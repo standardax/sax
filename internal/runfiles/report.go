@@ -294,6 +294,11 @@ type RunOutcome struct {
 	// Calibrated: its judge agreed with every person's label of its task's runs, at least one
 	// pass and one fail (JudgeCalibration).
 	Calibrated bool `json:"calibrated,omitempty"`
+	// Class is whose a failed outcome is when it's the test's, not the product's or the agent's
+	// (docs/run/failures.md): "infrastructure" for a run whose clients rejected sax's proxy
+	// certificate and never reached the API (cert-rejected). task-outcome never counts such a run
+	// as the agents' failure. "" otherwise.
+	Class string `json:"class,omitempty"`
 }
 
 // OutcomeJudge is a judged outcome check's answer in one run: its criteria, the judge's model and
@@ -410,6 +415,9 @@ type PassCount struct {
 	Passed  *int   `json:"passed,omitempty"`
 	Seen    *int   `json:"seen,omitempty"`
 	Of      int    `json:"of"`
+	// Unsure: in a failing check, none of this column's runs that didn't pass counts as a failure
+	// (each is Not settled: the test's infrastructure, or seen once), so the column isn't failed.
+	Unsure bool `json:"unsure,omitempty"`
 }
 
 // HarnessInfo is one harness's (and mode's) task runs: the column a check's counts go in.

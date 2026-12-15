@@ -83,6 +83,9 @@ type FixOutput struct {
 	// had a model with no price (not counted).
 	Unpriced      int `json:"unpriced,omitempty"`
 	JudgeUnpriced int `json:"judge_unpriced,omitempty"` // runs whose judging had a model with no price
+	// CustomPrices are the models some run's spend was priced for at a price from -prices, not
+	// sax's own (its record.json's custom_prices), sorted.
+	CustomPrices []string `json:"custom_prices,omitempty"`
 }
 
 // FixManifest is what the candidate changes: every overlay with its files' hashes, every shim

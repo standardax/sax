@@ -58,15 +58,45 @@ func JudgeSpend(u llm.Usage, prices map[string]pricing.Price) (float64, string) 
 	return measure.UsageUSD(u, prices)
 }
 
-// judgeSpendNote says what the run's judging cost, or why it isn't counted; prices says the
-// command takes -prices (run, fix), so the note can point to it.
-func judgeSpendNote(usd float64, unpriced string, prices bool) string {
-	if unpriced != "" {
-		hint := ""
-		if prices {
-			hint = " (give -prices with it)"
+// refuseUnpricedJudge refuses, before the run starts, a judged run under a spend cap (capped) whose
+// judge's model, or the first-pass model of one that escalates, has no price: its judging would count
+// as $0 against the cap.
+func refuseUnpricedJudge(caseID string, capped bool, jc JudgeChoice, prices map[string]pricing.Price) error {
+	if !capped {
+		return nil
+	}
+	models := []string{jc.Model}
+	if jc.Fast != "" { // a first pass that escalates (judgeProvider)
+		models = append(models, jc.FastModel)
+	}
+	for _, m := range models {
+		if m == "" {
+			continue
 		}
-		return fmt.Sprintf("judge spend: $%.4f priced; no price for %s, whose spend isn't counted%s", usd, unpriced, hint)
+		if _, ok := prices[m]; !ok {
+			return fmt.Errorf("case %s: a spend cap applies and sax has no price for the judge's model %s, so its spend can't be counted against the cap: use a judge model sax prices", caseID, m)
+		}
+	}
+	return nil
+}
+
+// usageModels are the models u's calls used, as the price table names them (UsageUSD's).
+func usageModels(u llm.Usage) []string {
+	var out []string
+	for k := range u.ByModel {
+		_, model, ok := strings.Cut(k, "/")
+		if !ok {
+			model = k
+		}
+		out = append(out, model)
+	}
+	return out
+}
+
+// judgeSpendNote says what the run's judging cost, or why it isn't counted.
+func judgeSpendNote(usd float64, unpriced string) string {
+	if unpriced != "" {
+		return fmt.Sprintf("judge spend: $%.4f priced; no price for %s, whose spend isn't counted", usd, unpriced)
 	}
 	return fmt.Sprintf("judge spend: $%.4f", usd)
 }
@@ -283,7 +313,7 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 		// Priced with the built-in table, as a run's judging is without -prices.
 		if prices, err := pricing.Table(""); err == nil {
 			usd, unpriced := JudgeSpend(u, prices)
-			v.Notes = append(v.Notes, judgeSpendNote(usd, unpriced, false)) // judge and accept take no -prices
+			v.Notes = append(v.Notes, judgeSpendNote(usd, unpriced))
 		}
 	}
 	if n := judgeSaveNote(eng); n != "" {

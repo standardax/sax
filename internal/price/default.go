@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"unicode"
 )
 
 // defaultJSON is sax's own price table, sourced in PRICES.md beside it (a test keeps them the
@@ -38,13 +39,18 @@ func Table(path string) (map[string]Price, error) {
 	if err != nil {
 		return nil, err
 	}
-	over, given, err := parse(b, "price table "+path)
+	return overlay(out, b, "price table "+path)
+}
+
+// overlay lays the table b over out (Default's), as Table does, and returns out.
+func overlay(out map[string]Price, b []byte, what string) (map[string]Price, error) {
+	over, given, err := parse(b, what)
 	if err != nil {
 		return nil, err
 	}
 	for m, p := range over {
 		if !given.search[m] {
-			p.WebSearch = out[m].WebSearch
+			p.WebSearch = builtIn(out, m).WebSearch
 		}
 		if built := builtIn(out, m); !given.long[m] {
 			p.LongAbove, p.LongInput, p.LongCachedInput, p.LongCacheWrite, p.LongOutput =
@@ -114,6 +120,9 @@ func parse(b []byte, what string) (map[string]Price, set, error) {
 	}
 	out, searchSet, longSet := map[string]Price{}, map[string]bool{}, map[string]bool{}
 	for m, p := range raw {
+		if !modelName(m) {
+			return nil, set{}, fmt.Errorf("%s: model name %q: want printable characters and no spaces", what, m)
+		}
 		if p.Input == nil || p.Output == nil {
 			return nil, set{}, fmt.Errorf("%s: model %s needs input and output", what, m)
 		}
@@ -148,6 +157,20 @@ func parse(b []byte, what string) (map[string]Price, set, error) {
 		out[m] = pr
 	}
 	return out, set{search: searchSet, long: longSet}, nil
+}
+
+// modelName reports whether m can name a model: not empty, printable, no spaces, so a name can't
+// forge a line in what sax prints.
+func modelName(m string) bool {
+	if m == "" {
+		return false
+	}
+	for _, r := range m {
+		if !unicode.IsPrint(r) || unicode.IsSpace(r) {
+			return false
+		}
+	}
+	return true
 }
 
 // set is which of a table's models give web_search, and which give long.

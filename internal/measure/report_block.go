@@ -185,8 +185,10 @@ func harnessHeads(b []groupReport, verbose bool) [][]string {
 func costLine(b []groupReport, g textfmt.Glyphs) string {
 	total, judge := 0.0, 0.0
 	agentUnknown, judgeUnknown := 0, 0
+	var custom []string
 	parts := []string{""}
 	for _, gr := range b {
+		custom = append(custom, gr.Cost.CustomPrices...)
 		total += gr.Cost.TotalUSD
 		judge += gr.Cost.JudgeUSD
 		agentUnknown += gr.Cost.Unpriced
@@ -195,7 +197,17 @@ func costLine(b []groupReport, g textfmt.Glyphs) string {
 	}
 	parts[0] = textfmt.Money(total) + " total"
 	parts = append(parts, textfmt.Money(judge)+" (judge)")
-	return strings.Join(parts, " "+g.Sep+" ") + unknownSpendSuffix(agentUnknown, judgeUnknown, "judging")
+	return strings.Join(parts, " "+g.Sep+" ") + unknownSpendSuffix(agentUnknown, judgeUnknown, "judging") + customPricesSuffix(custom)
+}
+
+// customPricesSuffix says which models' spend was counted at prices from -prices, not sax's own:
+// "" for none.
+func customPricesSuffix(models []string) string {
+	models = slices.Compact(slices.Sorted(slices.Values(models)))
+	if len(models) == 0 {
+		return ""
+	}
+	return " (priced from -prices, not sax's table: " + strings.Join(models, ", ") + ")"
 }
 
 // sampleLine is a block's sample: its runs per harness, how many were complete, incomplete and

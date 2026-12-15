@@ -1138,7 +1138,7 @@ checked. Under gVisor, the grading snapshot's own check for a live process of th
 thread whose group leader exited (gVisor's `/proc` can leave it out); the kill before it stops such a thread with
 `kill -1`.
 
-**Not covered:** a client that trusts only a CA bundle of its own (an SDK that ships one and passes it to its HTTP library, ignoring `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE` and the other trust settings the sandbox sets) fails its TLS handshake with the proxy, so its requests never reach the vendor. No setting the agent's environment can give changes such a bundle. The record keeps the CONNECT that carried no request (none on the transparent side), and `sax-check` reads it as a run that didn't reach the API, never a call: Not settled in `api-calls-succeed` for a keyed or accountless run, and keyless, the checks that read the API's requests aren't tested (`TestConnectIsNotACall`, `TestTunnelOnlyRunDidntReachAPI`). When the client rejected the proxy's certificate (a certificate alert, or a close without one within 2 seconds of the certificate going out), the CONNECT's line says so (`tls` `client_rejected_cert`, the alert in `tls_alert`, the CONNECT's User-Agent in its header); a timeout, a version or cipher the two don't share, or a close before the certificate went out or later leaves the plain line (`TestConnectRecordsRejectedCertificate`). `sax-check` reports each such host on the vendor's domains as a Fact, never a call, `cert-rejected`, with the connections counted and, when known, the alerts and User-Agents (`TestCertRejectedIsAFact`).
+**Not covered:** a client that trusts only a CA bundle of its own (an SDK that ships one and passes it to its HTTP library, ignoring `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE` and the other trust settings the sandbox sets) fails its TLS handshake with the proxy, so its requests never reach the vendor. No setting the agent's environment can give changes such a bundle. The record keeps the CONNECT that carried no request (none on the transparent side), and `sax-check` reads it as a run that didn't reach the API, never a call: Not settled in `api-calls-succeed` for a keyed or accountless run, and keyless, the checks that read the API's requests aren't tested (`TestConnectIsNotACall`, `TestTunnelOnlyRunDidntReachAPI`). When the client rejected the proxy's certificate (a certificate alert, or a close without one within 2 seconds of the certificate going out), the CONNECT's line says so (`tls` `client_rejected_cert`, the alert in `tls_alert`, the CONNECT's User-Agent in its header); a timeout, a version or cipher the two don't share, or a close before the certificate went out or later leaves the plain line (`TestConnectRecordsRejectedCertificate`). `sax-check` reports each such host on the vendor's domains as a Fact, never a call, `cert-rejected`, with the connections counted and, when known, the alerts and User-Agents (`TestCertRejectedIsAFact`). A client the proxy can't mark counts when a command the agent ran failed printing a certificate rejection and the run has a connection to the host that carried no request, with no request to it in the run; the row names the marker, never the output, and output alone never counts (`TestCertRejectedFromOutput`). A failed run whose connections to the API carried no request is Not settled in `task-outcome`, never "Agents hit this", its report.json outcome classed `infrastructure`, and a harness whose only failing runs are such shows unsure, never failed (`TestCertBlockedOutcomeIsNotTheAgents`). Not covered: a client that ignores the proxy settings meets the transparent proxy, which records no line when the client's handshake fails, so its rejection isn't counted and the run reads as one whose calls got no answer; a script that catches the error and exits 0 isn't read from its output.
 
 **Not covered, by design, on the transparent side:** a host name that doesn't exist resolves (to the proxy) and fails at
 the request with a 502 (its TLS handshake succeeds, with a certificate the proxy makes for any valid name), where
@@ -1459,7 +1459,9 @@ trailing `&`) isn't read for GraphQL form fields (pinned by `TestGraphQLFormWith
   `TestOriginRequestIsUnbranded`, `TestTransparentRefusals`). The proxy's DNS answers only what a resolver would:
   no record names sax, and the agent's `/etc/resolv.conf` holds one `nameserver` line.
 - A refusal tells the agent nothing of what stopped it: no guard's name, no refusal kind, nothing that tells one
-  guard (or one of sax's own refusals) from another. A guard, an ambiguous path, query, body or header, a WebSocket
+  guard (or one of sax's own refusals) from another. The 403 and a refused tool call's error say, in fixed words, only
+  that a guard of this test run blocked the request and that it isn't the API's (or the server's) answer nor a
+  network failure (`TestRefusalTextsNameNothing`). A guard, an ambiguous path, query, body or header, a WebSocket
   a guard or charge would have to read, the keyless cap, an unreadable grant and a body to an MCP server with tool
   guards the proxy can't read for its calls each get the same 403, status line, headers and body; every response the
   proxy refuses (and every request once the record has lost a line) the same 502; every guarded tool call, from the
@@ -1852,6 +1854,23 @@ envelope ([sax-check](check/README.md)):
   neither way), stop the steps after them, and a step whose exit is 1 for any other reason stops them
   however many it had (`TestRegistryFaultStepContinues`, `TestRegistryDownStops`, `TestRegistryDownAcrossSteps`,
   `TestRegistryFaultWithOtherFailureStops`).
+- Spend is priced from sax's own table unless a person confirms otherwise. A run under a cap whose agent's model,
+  or a judged run whose judge's model, sax has no price for is refused before it starts, and the refusal names a
+  priced model, never a price table (`TestRefuseUnpricedCappedRun`, `TestRefuseUnpricedJudge`). Every agent harness
+  runs an explicit default model sax prices, Codex `gpt-6.2-sol` included, rather than its account's choice; Cursor,
+  which names its own models, has none, and a capped Cursor run with no `-model` is refused
+  (`TestDefaultModelsExplicitAndPriced`). A `-prices` table that adds a model or changes a built-in price, a lower
+  one flagged as such, runs only with `-confirm-prices` given the code of the CUSTOM PRICE NOTICE it printed, which
+  lists every such price in full; another price is another code. `sax-check suite` refuses the same command before
+  it builds anything (`TestReadCustom`, `TestCustomPricesNeedConfirmation`, `TestSuitePricesRefusedFirst`). The
+  table is read once, a regular file of at most 1 MiB, and held in memory, so a file rewritten afterwards changes no
+  price (`TestReadCustomFile`, `TestPinnedPricesIgnoreRewrites`). A run's `record.json` lists the custom prices that
+  priced its agent or its judging (`custom_prices`), and the report's and fix's cost lines name those models
+  (`TestRecordNamesCustomPricesUsed`, `TestCostLineNamesCustomPrices`). The estimate names each harness's model
+  (`TestPrintRunEstimate`). **Not covered:** the code binds a confirmation to its prices and makes the step visible;
+  it is no authentication, and an agent that can run sax can compute it, so the skills forbid giving it without the
+  person. A pick study's report doesn't name custom prices (its agent runs' records do), and a Go program calling
+  the runner with `PricesFile` reads the file for each run.
 - The pick classifier's spend counts against the cap before it happens: a pick run starts only when what's left is
   more than its classifier's most, its agent's cap is what's left less that, and with `-parallel` the last runs run
   fewer at once rather than stop with money left; an unpriced classifier is refused under a cap

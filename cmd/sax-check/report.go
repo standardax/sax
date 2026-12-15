@@ -132,6 +132,9 @@ type builder struct {
 	probe *probe.Report
 	// hits are, per check, the runs (task and pick) a promoted row rests on: they didn't pass.
 	hits map[string]map[string]bool
+	// agentHits are, by check, the runs (dirs) an "Agents hit this" row of it holds: of hits, those
+	// that count as failures, not only as unsettled.
+	agentHits map[string]map[string]bool
 	// incomplete are the runs that didn't complete or saved no pack.
 	incomplete []taskRun
 	// skipped is why no agent ran when a flag or the gate stopped them; pickSkipped why the
@@ -162,7 +165,7 @@ type builder struct {
 
 func newBuilder(c *Config, mode string) *builder {
 	return &builder{c: c, rep: &Report{Product: c.Product, Mode: mode, SaxRev: saxrev.Rev()}, keyless: mode == modeKeyless, source: checkcatalog.SourceAgents,
-		byStage: map[string][]Finding{}, nByH: map[string]int{}, tested: map[string]bool{}, hits: map[string]map[string]bool{},
+		byStage: map[string][]Finding{}, nByH: map[string]int{}, tested: map[string]bool{}, hits: map[string]map[string]bool{}, agentHits: map[string]map[string]bool{},
 		pickN: map[string]int{}, pickProduct: map[string]int{}, pickRead: map[string]int{}, pickHarness: map[string]string{}}
 }
 
@@ -477,8 +480,8 @@ func (b *builder) addTaskRuns(dir string, rs []results.Run) {
 		}
 		counts[k].Runs++
 		tr.pack = *pk
-		tr.outcome = runOutcomeOf(tr, r)
 		tr.pack.CertRejected = certRejections(r.Record, b.c.certScopes())
+		tr.outcome = runOutcomeOf(tr, r)
 		b.runs = append(b.runs, tr)
 		b.taskOpened = append(b.taskOpened, pagesOpened(r.Record, ""))
 		b.sawRun(r.Record.Started)
@@ -551,6 +554,8 @@ func (b *builder) promote(t *tally, notSettled bool, why string) {
 		}
 		f := Finding{Stage: o.stage, Check: o.check, Text: o.text, Counts: b.counts(o.byH), Source: b.source}
 		switch {
+		case notSettled && why == "":
+			f.Status = stUnsettled
 		case notSettled:
 			f.Status, f.Text = stUnsettled, o.text+" ("+why+")"
 		case maxK >= 2 || len(o.cells) >= 2:
@@ -565,6 +570,14 @@ func (b *builder) promote(t *tally, notSettled bool, why string) {
 		}
 		for _, d := range o.dirs {
 			b.hits[o.check][d] = true
+		}
+		if f.Status == stAgents {
+			if b.agentHits[o.check] == nil {
+				b.agentHits[o.check] = map[string]bool{}
+			}
+			for _, d := range o.dirs {
+				b.agentHits[o.check][d] = true
+			}
 		}
 	}
 }
@@ -809,9 +822,17 @@ const tunnelWhy = "most often a client that doesn't trust sax's proxy certificat
 // host: sax's interception stopped a client that works outside the sandbox, so the run says nothing
 // about the API either way. Never a pass, never the vendor's failure.
 func (b *builder) addTunnelOnly() {
-	var hs []string
+	var hs, certHs []string
 	for _, r := range b.runs {
-		if tunnelOnly(r) {
+		switch {
+		case !tunnelOnly(r):
+		case certBlocked(r):
+			for _, h := range apiCertHosts(r) {
+				if !slices.Contains(certHs, h) {
+					certHs = append(certHs, h)
+				}
+			}
+		default:
 			for _, h := range r.pack.TunnelOnly {
 				if !slices.Contains(hs, h) {
 					hs = append(hs, h)
@@ -819,13 +840,20 @@ func (b *builder) addTunnelOnly() {
 			}
 		}
 	}
-	var t tally
+	var t, cert tally
 	for _, r := range b.runs {
-		if tunnelOnly(r) {
+		switch {
+		case !tunnelOnly(r):
+		case certBlocked(r):
+			// The record shows why: the client rejected sax's certificate (cert-rejected).
+			cert.see("cert", "Run", checkcatalog.APICallsSucceed,
+				certWhose+": agents' clients rejected sax's proxy certificate on "+capHosts(certHs)+" and sent no request, so the run never reached the API (cert-rejected)", r)
+		default:
 			t.see("tunnel", "Run", checkcatalog.APICallsSucceed,
-				"agents' clients opened a connection to "+capHosts(hs)+" and sent no request through it, so the run never reached the API", r)
+				tunnelWhose+": agents' clients opened a connection to "+capHosts(hs)+" and sent no request through it, so the run never reached the API", r)
 		}
 	}
+	b.promote(&cert, true, "")
 	b.promote(&t, true, tunnelWhy)
 }
 
@@ -1250,7 +1278,7 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 		b.add(Finding{Stage: "Choose", Check: checkcatalog.PickShare, Status: stFact, Source: checkcatalog.SourcePick, Text: text,
 			Pick: facts})
 	}
-	pb := &builder{c: b.c, rep: b.rep, byStage: b.byStage, source: checkcatalog.SourcePick, nByH: nByH, tested: b.tested, hits: b.hits}
+	pb := &builder{c: b.c, rep: b.rep, byStage: b.byStage, source: checkcatalog.SourcePick, nByH: nByH, tested: b.tested, hits: b.hits, agentHits: b.agentHits}
 	pb.promote(&lost, false, "")
 	pb.promote(&outdated, false, "")
 	pb.facts(&outdatedJudged)

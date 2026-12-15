@@ -21,7 +21,7 @@ func TestReportRunReadsAgentUnpriced(t *testing.T) {
 	if r := newReportRun("", nil, v, &rec.Record{}, nil); r.Unpriced {
 		t.Error("a record without AgentUnpriced reads as unpriced from a note that names no price")
 	}
-	noted := &verdict.Run{Notes: []string{"no price for model gpt-x: the run's cost is left at $0 (give it in -prices)"}}
+	noted := &verdict.Run{Notes: []string{"no price for model gpt-x: the run's cost is left at $0"}}
 	if r := newReportRun("", nil, noted, &rec.Record{}, nil); r.Unpriced {
 		t.Error("a record without AgentUnpriced reads as unpriced from its notes")
 	}

@@ -578,7 +578,7 @@ started is left out, as a chat client leaves out a broken connector, with a note
 get "method not found" (`ping` excepted). A result is its content as text (text items in order; images and audio as
 `[image: <mime>]`; an embedded resource's text; a resource link as `[resource link: <name> <uri>]`;
 `structuredContent` when there's no content), cut at 64 KiB on a character boundary with `\n[truncated]`. A tool's
-`isError`, a JSON-RPC error (a `BlockTool` refusal from the tap or the proxy: "tool call forbidden by policy", naming no guard), an
+`isError`, a JSON-RPC error (a `BlockTool` refusal from the tap or the proxy: `mcp.BlockedMessage`, naming no guard), an
 unknown tool and a timeout (5 minutes per request) go back as errors: Anthropic's `is_error`, Gemini's
 `{"error": …}` response, and for OpenAI, which has no flag, the output prefixed `Error: `.
 

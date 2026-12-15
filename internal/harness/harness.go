@@ -70,7 +70,7 @@ func Unpriced(model string) string {
 
 // PriceNote is the run's note about a model with no price.
 func PriceNote(model string) string {
-	return fmt.Sprintf("no price for model %s: the run's cost is left at $0 (give it in -prices)", model)
+	return fmt.Sprintf("no price for model %s: the run's cost is left at $0", model)
 }
 
 // NoPrice marks t unpriced for model, with the note once per model.

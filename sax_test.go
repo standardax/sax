@@ -891,7 +891,7 @@ func TestMainReturnsTheExitCode(t *testing.T) {
 	old := os.Args
 	t.Cleanup(func() { os.Args = old })
 	for args, want := range map[string]int{"": 2, "help": 0, "-h": 0, "--help": 0, "bogus": 2,
-		"list -bogus": 2, "list -h": 0, "list": 0} {
+		"list -bogus": 2, "list -h": 0, "list": 0, "-version": 0, "--version": 0, "-version list": 2} {
 		os.Args = append([]string{"suite"}, strings.Fields(args)...)
 		if got := Main(s); got != want {
 			t.Errorf("%q: %d, want %d", args, got, want)
@@ -1308,7 +1308,8 @@ func TestPicksThroughSax(t *testing.T) {
 		}
 	}
 	sort.Strings(memKeys)
-	if strings.Join(memKeys, " ") != "claude-code:claude-sonnet-5-5:ANTHROPIC_API_KEY codex:m-codex:CODEX_API_KEY" {
+	// Codex's baseline asks for its default model, as its runs do, whatever model a run reported.
+	if strings.Join(memKeys, " ") != "claude-code:claude-sonnet-5-5:ANTHROPIC_API_KEY codex:gpt-6.2-sol:CODEX_API_KEY" {
 		t.Errorf("memory baseline models and keys: %v", memKeys)
 	}
 }

@@ -69,13 +69,16 @@ func fixMain(ctx context.Context, w io.Writer, s *suite.Suite, args []string) in
 	fs.StringVar(&a.O.JudgeKeyEnv, "judge-key-env", "", "the judge's key: a variable or a secret reference")
 	jsel := judgeFlags(fs)
 	fs.StringVar(&a.O.SuiteDir, "suite-dir", ".", "the suite's package directory (paths in cases are relative to it)")
-	fs.StringVar(&a.O.PricesFile, "prices", "", "a JSON price table laid over the built-in one, for harnesses that report tokens ("+strings.Join(tokenPricedTitles(), ", ")+") and the judge's model")
+	confirmPrices := pricesFlags(fs, &a.O.PricesFile, "a JSON price table laid over the built-in one, for harnesses that report tokens ("+strings.Join(tokenPricedTitles(), ", ")+") and the judge's model")
 	runFlags(fs, &a.O)
 	if code, ok := parseFlagsTo(fs, args, w, os.Stderr); !ok {
 		return code
 	}
 	if limitsRefused(s, a.Cost.EstimateOnly) {
 		return 2
+	}
+	if code := usePrices(&a.O.Prices, a.O.PricesFile, *confirmPrices, a.Cost.EstimateOnly, os.Stderr); code != 0 {
+		return code
 	}
 	a.O.JudgeSel = jsel.choice()
 	if _, err := RunFix(ctx, w, s, a, RunSuiteCase); err != nil {

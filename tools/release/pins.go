@@ -213,6 +213,9 @@ func pinnedRef() (string, error) {
 	if ref == "" {
 		return "", fmt.Errorf("%s has no SAX_REF", ciExample)
 	}
+	if !fullCommitRE.MatchString(ref) {
+		return "", fmt.Errorf("%s pins SAX_REF %q, not a full commit", ciExample, ref)
+	}
 	return ref, nil
 }
 

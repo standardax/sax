@@ -42,6 +42,9 @@ type reportRun struct {
 	JudgeUSD     float64
 	Unpriced     bool   // the agent's cost is unknown (record.AgentUnpriced: no price, or a turn that didn't report it)
 	JudgeUnpr    string // a judge model with no price: its spend isn't in JudgeUSD
+	// CustomPrices are the models the run priced at a price from -prices (record.json's
+	// custom_prices).
+	CustomPrices []string
 	Assertions   []verdict.Assertion
 	Metrics      []verdict.Metric
 	Tokens       llm.Tokens
@@ -64,6 +67,9 @@ func newReportRun(dir string, labels map[string]string, v *verdict.Run, r *rec.R
 		out.AgentUSD, out.JudgeUSD, out.JudgeUnpr = r.AgentUSD, r.JudgeUSD, r.JudgeUnpriced
 		out.CostUSD = out.AgentUSD + out.JudgeUSD
 		out.Unpriced = r.AgentUnpriced != ""
+		for _, p := range r.CustomPrices {
+			out.CustomPrices = append(out.CustomPrices, p.Model)
+		}
 		for _, t := range r.Turns {
 			if u := t.Usage; u != nil {
 				out.Tokens.Add(llm.Tokens{Input: int(u.Input), Cached: int(u.Cached), CacheWrite: int(u.CacheWrite), Output: int(u.Output),

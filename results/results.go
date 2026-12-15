@@ -48,34 +48,36 @@ type (
 	// matched no known secret format, described without a byte of it.
 	UnrecognizedSecret = rec.UnrecognizedSecret
 	Harness            = rec.Harness
-	Turn               = rec.Turn
-	Usage              = rec.Usage
-	Event              = rec.Event
-	Request            = rec.Request
-	Frame              = rec.Frame
-	Unswapped          = rec.Unswapped
-	ToolCall           = rec.ToolCall
-	Failure            = rec.Failure
-	Command            = rec.Command
-	Edit               = rec.Edit
-	Fetch              = rec.Fetch
-	Search             = rec.Search
-	SearchHit          = rec.SearchHit
-	Skill              = rec.Skill
-	Read               = rec.Read
-	RejectedCall       = rec.RejectedCall
-	Narration          = rec.Narration
-	Email              = rec.Email
-	Attachment         = rec.Attachment
-	PersonAction       = rec.PersonAction
-	Handover           = rec.Handover
-	GradeResult        = rec.GradeResult
-	Check              = rec.Check
-	SuiteRev           = rec.SuiteRev
-	Candidate          = rec.Candidate
-	Keyless            = rec.Keyless
-	RegistryCheck      = rec.RegistryCheck
-	ToolsList          = rec.ToolsList
+	// CustomPrice is a price from -prices, not sax's own, that priced the run's agent or its judging.
+	CustomPrice   = rec.CustomPrice
+	Turn          = rec.Turn
+	Usage         = rec.Usage
+	Event         = rec.Event
+	Request       = rec.Request
+	Frame         = rec.Frame
+	Unswapped     = rec.Unswapped
+	ToolCall      = rec.ToolCall
+	Failure       = rec.Failure
+	Command       = rec.Command
+	Edit          = rec.Edit
+	Fetch         = rec.Fetch
+	Search        = rec.Search
+	SearchHit     = rec.SearchHit
+	Skill         = rec.Skill
+	Read          = rec.Read
+	RejectedCall  = rec.RejectedCall
+	Narration     = rec.Narration
+	Email         = rec.Email
+	Attachment    = rec.Attachment
+	PersonAction  = rec.PersonAction
+	Handover      = rec.Handover
+	GradeResult   = rec.GradeResult
+	Check         = rec.Check
+	SuiteRev      = rec.SuiteRev
+	Candidate     = rec.Candidate
+	Keyless       = rec.Keyless
+	RegistryCheck = rec.RegistryCheck
+	ToolsList     = rec.ToolsList
 )
 
 // verdict.json: how a run was judged.
