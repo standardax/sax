@@ -17,6 +17,7 @@ import (
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/probe"
 	saxrec "github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/runfiles"
 )
 
 // A check's result.
@@ -169,6 +170,10 @@ func (b *builder) gateResult(r *CheckResult) {
 			r.Result = resFail
 		}
 		r.Detail = strings.Join(append(append([]string{strconv.Itoa(passed) + " of " + strconv.Itoa(len(b.rep.Gate)) + " passed"}, failed...), warned...), "; ")
+		return
+	}
+	if r.Check == checkcatalog.AccountPreflight {
+		b.preflightResult(r)
 		return
 	}
 	if b.skipped != "" {
@@ -973,4 +978,28 @@ func passed(h, mode string, k, n int) PassCount {
 
 func seenCount(h, mode string, k, n int) PassCount {
 	return PassCount{Harness: h, Mode: mode, Seen: &k, Of: n}
+}
+
+// preflightResult: account-preflight passes when every check passed, fails on a setup failure,
+// is inconclusive when a check got no usable answer, and is info when no check could tell.
+func (b *builder) preflightResult(r *CheckResult) {
+	p := b.rep.Preflight
+	switch {
+	case p == nil && b.rep.Mode != modeKeyed:
+		r.Result, r.Reason = resNotRun, "no keyed runs: the preflight checks the key before them"
+		return
+	case p == nil:
+		r.Result, r.Reason = resNotRun, cmp.Or(b.skipped, "no preflight in this run folder")
+		return
+	}
+	switch p.Result {
+	case runfiles.PreflightPass:
+		r.Result, r.Detail = resPass, fmt.Sprintf("%d of %d checks passed", len(p.Checks), len(p.Checks))
+	case runfiles.PreflightSetupFailure:
+		r.Result, r.Detail = resFail, "setup failure: "+p.Message
+	case runfiles.PreflightInconclusive:
+		r.Result, r.Detail = resInconclusive, p.Message
+	default:
+		r.Result, r.Detail = resInfo, "skipped: "+p.Message
+	}
 }

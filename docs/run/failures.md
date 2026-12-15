@@ -31,7 +31,9 @@ automatically:
 - **Setup failures mostly complete.** A setup step or `World.Reset` that fails ends the run incomplete, before the
   agent starts. But a refused key, an empty account or a collision between runs the agent meets during its session
   ends in a complete, failed run, counted like any other. So does a run that failed because a guard or a cap refused a request the task
-  needed. Until a run's account is checked before it starts, a reader has to tell these apart.
+  needed. `sax-check -keyed` now checks the test account before any attempt ([the preflight](../check/config.md#the-preflight)):
+  a key it refuses or an account that can't pay blocks the run as a setup failure (`report.json`'s `preflight`), so
+  those never reach the runs. What the preflight can't see, a reader still has to tell apart.
 
 ## How to tell them apart
 
@@ -58,6 +60,8 @@ automatically:
 
 | What the run's files say | Class |
 |---|---|
+| `report.json` `preflight.result: "setup_failure"`: the keyed preflight's key refused, no credit, a declared condition unmet; no agent ran | setup |
+| `report.json` `preflight.result: "inconclusive"`: the preflight got no usable answer; no agent ran | infrastructure |
 | `record.json` `incomplete_kind: "registry"`: a package registry didn't answer the run's pre-flight, and nothing else failed | infrastructure |
 | `record.json` `incomplete_kind: "provider"`: the model provider refused a turn for a rate limit, quota or capacity, and nothing else failed | infrastructure (setup when the harness's own account ran out) |
 | `record.json` `incomplete` with no `incomplete_kind` and no `stopped`: the sandbox, the proxy, the harness or the network kept sax from observing the run (`environment: …`, a turn that failed another way, a message the proxy couldn't read, an interrupt) | infrastructure |

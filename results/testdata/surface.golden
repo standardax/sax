@@ -8,6 +8,11 @@ const OutcomeNotApplied untyped string = "not_applied"
 const OutcomePass untyped string = "pass"
 const OutcomeUndecided untyped string = "undecided"
 const PickFile untyped string = "pick.json"
+const PreflightFile untyped string = "preflight.json"
+const PreflightInconclusive untyped string = "inconclusive"
+const PreflightPass untyped string = "pass"
+const PreflightSetupFailure untyped string = "setup_failure"
+const PreflightSkipped untyped string = "skipped"
 const ProxyCAFile untyped string = "proxy/out/ca.pem"
 const RecordFile untyped string = "record.json"
 const ReportFile untyped string = "report.json"
@@ -587,6 +592,20 @@ type PickShare (not comparable) struct
 	NoPublicAPI bool `json:"no_public_api,omitempty"`
 	Variants []string `json:"variants,omitempty"`
 	embedded Proportion Proportion
+type Preflight (not comparable) struct
+	SchemaVersion int `json:"schema_version"`
+	Result string `json:"result"`
+	Message string `json:"message,omitempty"`
+	Checks []PreflightCheck `json:"checks,omitempty"`
+	Warnings []string `json:"warnings,omitempty"`
+type PreflightCheck (comparable) struct
+	Name string `json:"name"`
+	Credential string `json:"credential"`
+	Method string `json:"method"`
+	URL string `json:"url"`
+	Status int `json:"status,omitempty"`
+	Result string `json:"result"`
+	Reason string `json:"reason,omitempty"`
 type Proportion (comparable) struct
 	K int `json:"k"`
 	N int `json:"n"`
@@ -685,6 +704,7 @@ type Report (not comparable) struct
 	RunDir string `json:"run_dir"`
 	Warnings []string `json:"warnings,omitempty"`
 	Gate []Gate `json:"env_precheck,omitempty"`
+	Preflight *Preflight `json:"preflight,omitempty"`
 	Selection *HarnessSelection `json:"harness_selection,omitempty"`
 	Runs []RunCount `json:"runs,omitempty"`
 	Outcomes []RunOutcome `json:"outcomes,omitempty"`

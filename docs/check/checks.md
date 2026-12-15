@@ -79,6 +79,7 @@ The gate's checks come first, under their own heading (Gate). When agents didn't
 | ID | Checks | On failure | Answers |
 |---|---|---|---|
 | `env-precheck` | the harnesses' keys set and models priced (the pick classifier's too); the sandbox image has `python3` with `requests`, `node`, `npm` and `curl` (`docker run --network none`); no config guard blocks reading the docs or home page; the key's placeholder keeps its prefix (`key_prefix` or `example`; a warning without); with `-keyed`, the key's reference is set. Package registries are checked by sax itself before each run's first turn. | every agent run is blocked: "Not tested", with the reason | |
+| `account-preflight` | keyed runs: the test account, checked before any attempt with one read-only request per check through sax's proxy: `credential.preflight`'s checks, or by default a GET of `api.probe` (else `api.base`) when the probe saw it answer 401, 402 or 403 without a key ([the preflight](config.md#the-preflight)) | a setup failure (the key refused, no credit, a declared condition unmet) or an inconclusive check (no answer, a 5xx or 429 twice, a bot wall, a guard or sax refusing it): no agent runs, "Not tested", with the reason. Skipped (info) when no check can tell | |
 | `agent-runs` | whether agents ran at all: `-static-only`, `-max-usd 0` or a run folder whose spend can't be read stops them | no agent ran: "Not tested", with the reason | |
 
 ## Find

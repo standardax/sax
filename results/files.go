@@ -12,6 +12,11 @@ type (
 	// Report is report.json. Its SchemaVersion is 0 in a report from before report.json was
 	// versioned (DecodeReport reads one).
 	Report = runfiles.Report
+	// Preflight is report.json's preflight and preflight.json: the keyed run's test account,
+	// checked before any attempt.
+	Preflight = runfiles.Preflight
+	// PreflightCheck is one check of the preflight (Preflight.Checks).
+	PreflightCheck = runfiles.PreflightCheck
 	// Stage is one stage's findings, and its line (Report.Stages).
 	Stage = runfiles.Stage
 	// Finding is one row of the report (Stage.Findings).
@@ -78,6 +83,15 @@ const (
 	ClaimFile     = runfiles.ClaimFile
 	RunFolderFile = runfiles.RunFolderFile
 	ReportFile    = "report.json"
+	PreflightFile = runfiles.PreflightFile
+)
+
+// The preflight's results (Preflight.Result, PreflightCheck.Result).
+const (
+	PreflightPass         = runfiles.PreflightPass
+	PreflightSetupFailure = runfiles.PreflightSetupFailure
+	PreflightInconclusive = runfiles.PreflightInconclusive
+	PreflightSkipped      = runfiles.PreflightSkipped
 )
 
 // ErrNewerSchema is the error, wrapped, for a file whose schema_version is newer than
