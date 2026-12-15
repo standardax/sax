@@ -6,7 +6,7 @@ several, comma-separated, run each case on each, and a subset skips harnesses wh
 | Harness | What it is | Key variable (default) | Model (default) |
 |---|---|---|---|
 | `claude-code` | Claude Code CLI in the sandbox | `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` |
-| `codex` | OpenAI's Codex CLI in the sandbox | `CODEX_API_KEY` | Codex's own (`gpt-6.2-sol` for the pinned 0.173.0) |
+| `codex` | OpenAI's Codex CLI in the sandbox | `CODEX_API_KEY` | `gpt-6.2-sol` |
 | `agy` | Google's Antigravity CLI on the Gemini API | `GEMINI_API_KEY` | `gemini-4-neon-medium` (pick studies: `gemini-4-hydrogen-medium`) |
 | `opencode` | OpenCode (npm's `opencode-ai`) in the sandbox | the model's provider's | `anthropic/claude-sonnet-5-5` |
 | `pi` | Pi (npm's `@earendil-works/pi-coding-agent`) in the sandbox | the model's provider's | `anthropic/claude-sonnet-5-5` |
@@ -36,14 +36,15 @@ variable, `ANTHROPIC_API_KEY` for Anthropic's: a Codex or agy key never goes to 
 `-model` (or `sax.lock`'s, from `pin`), else Claude Code and chat use `claude-sonnet-5-5`, OpenCode and Pi
 `anthropic/claude-sonnet-5-5`, agy `gemini-4-neon-medium` (`gemini-4-neon` and `gemini-4-hydrogen` thinking
 variants are both in the built-in price table; agy's pick-study runs default to `gemini-4-hydrogen-medium`, at half
-Neon's token prices, unless `-model` or sax.lock names a model, or a `pick -runners` pair names its own), Cursor its own (the account's default model), and Codex its own default, which for the pinned `codex` 0.173.0 is `gpt-6.2-sol` (sax
-prices it as that; give `-model` to choose). The judge is `claude-opus-5-5` unless `-judge-model` says otherwise.
+Neon's token prices, unless `-model` or sax.lock names a model, or a `pick -runners` pair names its own), Codex
+`gpt-6.2-sol` (asked for explicitly, so it never runs its account's default), and Cursor its own (the account's default
+model). The judge is `claude-opus-5-5` unless `-judge-model` says otherwise.
 
 ## Prices
 
 sax has a built-in price table (`internal/price/default.json`, each price's source in `internal/price/PRICES.md`) for
 those models and the default judge. Claude Code reports its cost in dollars; Codex, agy, OpenCode, Pi, Cursor and chat report
-tokens, priced from the table (Cursor's has no entries: give its models in `-prices`). `-prices <file>` lays a JSON table over it, model by model, in
+tokens, priced from the table (Cursor's has no entries: give its models in `-prices`, confirmed as below). `-prices <file>` lays a JSON table over it, model by model, in
 US dollars per million tokens:
 
 ```json
@@ -60,7 +61,14 @@ provider's price, whatever the entry says. An entry
 replaces the built-in one for its model whole, but for `web_search`, which it keeps unless the entry gives one: when
 you change a built-in model's prices, give its `cached_input` again, or cached tokens pay `input`. A run with a spend cap
 (`Limits.USD`, a budget) whose model the table lacks is refused rather than counted as $0 (`Limits.VendorUSD` counts
-the product's charges, which need no price). A turn
+the product's charges, which need no price), and so is a judged run whose judge's model it lacks.
+
+A `-prices` table that adds a model or changes a built-in price is a choice for the person paying, not the agent
+running sax: the command prints a CUSTOM PRICE NOTICE listing each such price (and the built-in one it replaces,
+marked when it's lower) and a code, and refuses to run until it's given `-confirm-prices <code>`. `-estimate-only`
+prints the notice with the estimate. A table that only repeats built-in prices needs no code. The table is read once,
+so editing the file afterwards changes nothing, and each run's `record.json` lists the custom prices it used
+(`custom_prices`), which the report's cost line names. A turn
 that ends before the harness reports what it spent (killed by a time limit, a crash, a cut stream) leaves the run's
 spend unknown, never $0: under a cap, no more runs start after it.
 
@@ -164,7 +172,7 @@ it for a session token (the token Cursor sends back is redacted from the record'
 
 - **Models and spend:** `-model` is a model as Cursor's `--model` names it (`cursor-agent --list-models` lists the
   account's); without one, Cursor runs the account's default. Cursor routes and bills models on the account's own plan
-  and reports tokens per turn, not dollars, and sax has no Cursor prices: give the model's price in `-prices`, under
+  and reports tokens per turn, not dollars, and sax has no Cursor prices: give the model's price in `-prices` (with `-confirm-prices`), under
   the name passed to `-model` (or, with no `-model`, the name Cursor's stream gives the model, e.g. `Auto`, which the
   run's notes show). A run with a spend cap and no `-model` is refused before it starts; with a model the table
   lacks, too. A turn Cursor reports no tokens for leaves the run's spend unknown, which stops a capped run (`Stopped`

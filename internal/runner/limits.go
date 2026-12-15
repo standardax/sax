@@ -306,7 +306,11 @@ func (r *run) refuseUnpriced() error {
 		return fmt.Errorf("case %s: a spend cap applies and the %s run names no model, so its spend can't be priced: give -model", s.CaseID, s.Harness)
 	}
 	if _, ok := r.prices[model]; !ok {
-		return fmt.Errorf("case %s: a spend cap applies and the price table has no price for %s's model %s: give it in -prices", s.CaseID, s.Harness, model)
+		hint := "run a model sax prices"
+		if r.h.Defaults.Model != "" {
+			hint += " (the harness's default is one)"
+		}
+		return fmt.Errorf("case %s: a spend cap applies and sax has no price for %s's model %s, so its spend can't be counted against the cap: %s", s.CaseID, s.Harness, model, hint)
 	}
 	return nil
 }

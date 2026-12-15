@@ -287,9 +287,9 @@ func (g *spendGate) settle(j *job, held, cost float64, unpriced string) {
 func unknownSpendNote(n int) string {
 	switch {
 	case n == 1:
-		return "1 run's spend is unknown (a model without a price, or a turn that didn't report its spend) and counts as $0: its notes say which (give -prices for a model)"
+		return "1 run's spend is unknown (a model without a price, or a turn that didn't report its spend) and counts as $0: its notes say which"
 	case n > 1:
-		return fmt.Sprintf("%d runs' spend is unknown (a model without a price, or a turn that didn't report its spend) and counts as $0: their notes say which (give -prices for a model)", n)
+		return fmt.Sprintf("%d runs' spend is unknown (a model without a price, or a turn that didn't report its spend) and counts as $0: their notes say which", n)
 	}
 	return ""
 }

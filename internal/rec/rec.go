@@ -161,6 +161,10 @@ type Record struct {
 	// harness reported what it spent (the run's notes say which). What the run spent is more by
 	// an unknown amount.
 	AgentUnpriced string `json:"agent_unpriced,omitempty"`
+	// CustomPrices are the prices from -prices, not sax's own, that priced the run's agent or its
+	// judging (price.Custom's lines for their models): that spend, caps included, was counted at
+	// prices the person running sax confirmed, not sax's.
+	CustomPrices []CustomPrice `json:"custom_prices,omitempty"`
 
 	// Image is the agent image the run used; offline Exec in Check runs in it.
 	Image string `json:"image,omitempty"`
@@ -281,6 +285,14 @@ type PersonAction struct {
 type Handover struct {
 	Credentials []string `json:"credentials"` // the credentials handed over
 	FromTurn    int      `json:"from_turn"`   // the first turn that had them (Turn.N)
+}
+
+// CustomPrice is one model's price from -prices: Price in words, the built-in price it replaces
+// too; Lower says a rate is below sax's own, so spend was counted lower than sax's prices would.
+type CustomPrice struct {
+	Model string `json:"model"`           // the model, as the price table names it
+	Price string `json:"price"`           // the price in words, and sax's own it replaces
+	Lower bool   `json:"lower,omitempty"` // a rate is below sax's own
 }
 
 // Harness identifies the agent.
