@@ -37,6 +37,10 @@ type FixArgs struct {
 	Strict   bool
 	Cassette string
 	Base     string
+	// Plan is -plan and -plan-usd, and JudgeID the judge flags as given (JudgeIdentity), which a
+	// plan compares.
+	Plan    PlanFlags
+	JudgeID string
 }
 
 // StringList is a repeatable string flag.
@@ -56,6 +60,7 @@ func fixMain(ctx context.Context, w io.Writer, s *suite.Suite, args []string) in
 	fs.StringVar(&a.O.RunDir, "run-dir", "", "the case's fix folder (created): record/0, baseline/<i>, candidate/<i>, the cassette and fix.json")
 	a.Cand.Flags(fs, "in the candidate arm")
 	a.Cost.Flags(fs)
+	a.Plan.Flags(fs)
 	fs.IntVar(&a.N, "n", 20, "the most runs per arm")
 	fs.Var(&a.History, "history", "a folder of saved runs, for the cost estimate (repeatable)")
 	fs.BoolVar(&a.Strict, "strict-replay", false, "after the recording run, answer reads the cassette doesn't have with 504 rather than fetch them live")
@@ -81,7 +86,7 @@ func fixMain(ctx context.Context, w io.Writer, s *suite.Suite, args []string) in
 	if code := usePrices(&a.O.Prices, a.O.PricesFile, *confirmPrices, a.Cost.EstimateOnly, os.Stderr); code != 0 {
 		return code
 	}
-	a.O.JudgeSel = jsel.choice()
+	a.O.JudgeSel, a.JudgeID = jsel.choice(), judgeID(fs)
 	if _, err := RunFix(ctx, w, s, a, RunSuiteCase); err != nil {
 		code := ExitCode(err)
 		if code != 0 {
@@ -166,6 +171,12 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 		mf = append(mf, measure.FixFile{Host: f.Host, Dest: f.Dest})
 	}
 	suiteDir, _ := filepath.Abs(a.O.SuiteDir)
+	pr, err := fixPlan(ctx, w, s, &a)
+	if err != nil {
+		return measure.FixOutput{}, err
+	}
+	defer pr.settleOnPanic()
+	run = pr.meter(run)
 	cc := a.Cost.Check(s.Budget)
 	s = a.Cost.Capped(s) // -max-usd stops the runs, not only the estimate
 	prices, err := pricing.Table(a.O.PricesFile)
@@ -199,7 +210,21 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 		}
 		return inner(ctx, q)
 	}
-	return measure.Fix(ctx, w, cfg, runs)
+	out, err := measure.Fix(ctx, w, cfg, runs)
+	pr.settle(w, err)
+	return out, err
+}
+
+// fixPlan starts fix's plan (startPlan): nil without -plan.
+func fixPlan(ctx context.Context, w io.Writer, s *suite.Suite, a *FixArgs) (*planRun, error) {
+	if a.Plan.Path == "" && a.Plan.USD == 0 {
+		return nil, nil
+	}
+	id, err := planIdentity(s, a.O, a.JudgeID, []string{a.O.Harness}, map[string]string{a.O.Harness: a.O.Model})
+	if err != nil {
+		return nil, err
+	}
+	return startPlan(ctx, w, a.Plan, &a.Cost, id, a.O.PricesFile, "fix", a.O.Live)
 }
 
 // FixRuns makes fix's runs: caseRuns with each arm's replay settings; the candidate arm's

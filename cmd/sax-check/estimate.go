@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -91,6 +92,11 @@ func runEstimateOnly(c *Config, o options, sel Selection, mode string, warns []s
 		}
 	}
 	est := estimateOf(c, o, modes, pick, prior)
+	if pl, code := startCheckPlan(context.Background(), c, o, mode, pick, est, stderr); code != 0 {
+		return code
+	} else if pl != nil {
+		o.maxUSD = pl.capUSD // what's left of the plan: the cap the estimate fits or not
+	}
 	total := est.Total()
 	fits := total <= o.maxUSD
 	if o.maxUSD == 0 {

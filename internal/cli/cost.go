@@ -12,6 +12,7 @@ import (
 
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/runner"
+	"github.com/standardax/sax/internal/spendplan"
 	"github.com/standardax/sax/internal/suite"
 )
 
@@ -53,6 +54,11 @@ type CostFlags struct {
 	EstimateOnly bool
 	// Confirm, in tests, stands in for the terminal's question (nil: asked on a terminal only).
 	Confirm func(string) bool
+	// reserve is a spend plan's hold, taken once the estimate is allowed (planRun.reserve).
+	reserve func(float64) error
+	// NoConfirm never asks, on a terminal either (under a plan: a refusal goes back to the person,
+	// never to whatever answers the terminal).
+	NoConfirm bool
 }
 
 // Flags registers -max-usd, -yes and -estimate-only.
@@ -72,13 +78,13 @@ func (c *CostFlags) Flags(fs *flag.FlagSet) {
 // Check is the refusal for a suite whose Budget is budget: against the lower of -max-usd and the
 // Budget (-max-usd 0 stays 0: nothing paid runs).
 func (c CostFlags) Check(budget float64) measure.CostCheck {
-	cc := measure.CostCheck{MaxUSD: c.MaxUSD, Capped: c.MaxSet, Yes: c.Yes, EstimateOnly: c.EstimateOnly, Confirm: c.Confirm}
+	cc := measure.CostCheck{MaxUSD: c.MaxUSD, Capped: c.MaxSet, Yes: c.Yes, EstimateOnly: c.EstimateOnly, Confirm: c.Confirm, Reserve: c.reserve}
 	if budget > 0 && (!c.MaxSet || c.MaxUSD > budget) {
 		// The suite's Budget is the cap when it's lower than -max-usd (Capped keeps it), so the
 		// estimate is checked against what will stop the runs.
 		cc.MaxUSD, cc.Capped = budget, true
 	}
-	if cc.Confirm == nil && interactive() {
+	if cc.Confirm == nil && !c.NoConfirm && interactive() {
 		cc.Confirm = askTerminal
 	}
 	return cc
@@ -146,6 +152,10 @@ func ExitCode(err error) int {
 	}
 	var mr *measure.Refused
 	var rr *runner.Refusal
+	var pr *spendplan.Refused
+	if errors.As(err, &pr) {
+		return planCode(err)
+	}
 	if errors.As(err, &mr) || errors.As(err, &rr) {
 		return 2
 	}

@@ -50,6 +50,10 @@ the runs' spend reaches it, runs at once share what's left, and a run of `run` o
 covers what it's expected to cost (as a pick run's does). Each run's spend is checked after each turn, so a run in
 flight can pass its share by its last turn, and its judging after it; with `-parallel`, each run in flight can.
 
+`-plan <file>` (created with `-plan-usd`) caps `run`, `fix` and `pick` at what's left of one number for several
+commands, and refuses what the person must decide (a model with no price, a model, judge or classifier the plan
+wasn't approved for, a live key, a changed suite or price table): [a plan's cap](../check/spend.md#a-plans-cap).
+
 ## A trial run with candidates
 
 `run -case <id>` takes `fix`'s candidate inputs (`-pages`, `-pages-url`, `-shim`, `-package`, `-skill`, `-files`; the shared

@@ -28,6 +28,9 @@ type CostCheck struct {
 	Yes          bool
 	EstimateOnly bool
 	Confirm      func(question string) bool
+	// Reserve, if set, is called with the estimate once it's allowed, before anything runs (a
+	// spend plan's hold, spendplan): its error refuses the command as Allow's would.
+	Reserve func(est float64) error
 }
 
 // ErrEstimateOnly is Allow's answer under -estimate-only: the estimate was printed and nothing
@@ -57,6 +60,14 @@ func (e *CostRefused) Error() string {
 // it can't estimate) may start: with no cap, under the cap with nothing unknown, with Yes, or
 // confirmed; else a *CostRefused. Under EstimateOnly it's ErrEstimateOnly.
 func (c CostCheck) Allow(w io.Writer, est float64, unknown bool) error {
+	err := c.allow(w, est, unknown)
+	if err == nil && c.Reserve != nil {
+		err = c.Reserve(est)
+	}
+	return err
+}
+
+func (c CostCheck) allow(w io.Writer, est float64, unknown bool) error {
 	if c.EstimateOnly {
 		fmt.Fprintln(w, "estimate only: nothing was run")
 		return ErrEstimateOnly

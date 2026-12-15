@@ -66,6 +66,9 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	if abs, err := filepath.Abs(configPath); err == nil {
 		configPath = abs
 	}
+	if code := suitePlanRefused(subArgs[1:], stderr); code != 0 {
+		return code
+	}
 	if mode == modeCases {
 		if assertID != "" || statusOnly {
 			fmt.Fprintln(stderr, "-assert and -status-only go with -mode keyed or accountless: a config's cases decide by their own checks")
@@ -135,6 +138,10 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	s := saxhook.Suite(buildSuiteWithAssert(c, cfgDir, suiteDir, mode, assertID, plan.opts...))
 	if mode == modeKeyed {
 		s.Preflight = keyedSuitePreflight(c, stderr) // once per run or fix, before its first run
+	}
+	if s.ConfigID, err = configIdentity(configPath); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
 	}
 	if cmdName == "fix" {
 		s.FixNotes = append(s.FixNotes, c.fixNote(mode, assertID, fixTask(c, cmdArgs)))
@@ -496,6 +503,9 @@ func suiteBudgetOption(cmd string, args []string) ([]sax.Option, error) {
 	if err != nil {
 		return nil, err
 	}
+	if _, planned, _ := singleFlagValue(args, "plan"); !present && planned {
+		return nil, nil // the plan caps the command: what's left of it
+	}
 	if !present {
 		if slices.Contains([]string{"run", "fix", "pick"}, cmd) {
 			return []sax.Option{sax.Budget(suiteDefaultBudgetUSD)}, nil
@@ -784,9 +794,13 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 		}
 		unsampled = printSamples(stdout, c.Samples(results))
 	}
-	s := saxhook.Suite(c.Suite)
-	s.Preflight = casesPreflight(s, cfgDir, saxhook.ConfigPreflight(c), stderr) // once per run or fix, before its first run
-	code := cli.Main(append(fwd, cmdArgs...), s)
+	cs := saxhook.Suite(c.Suite)
+	cs.Preflight = casesPreflight(cs, cfgDir, saxhook.ConfigPreflight(c), stderr) // once per run or fix, before its first run
+	if cs.ConfigID, err = configIdentity(configPath); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	code := cli.Main(append(fwd, cmdArgs...), cs)
 	if cmdName == "validate" && !help && !live && len(c.Findings) > 0 {
 		fmt.Fprintf(stdout, "%d findings in the files beside vendor.json (listed first)\n", len(c.Findings))
 		if code == 0 {
@@ -1007,5 +1021,16 @@ func runSamplesCmd(c *saxconfig.Config, args []string, stdout, stderr io.Writer)
 		return 1
 	}
 	fmt.Fprintf(stdout, "wrote %s: add a test with \"record_file\": %q and \"expect\": {\"passed\": true}\n", out, out)
+	return 0
+}
+
+// suitePlanRefused refuses, before anything else runs or prints a live-key notice, a sax command
+// given -plan with -allow-live: a live key is never under a plan.
+func suitePlanRefused(args []string, stderr io.Writer) int {
+	_, planned, _ := singleFlagValue(args, "plan")
+	if live, _, _ := singleBoolFlag(args, "allow-live"); planned && live {
+		fmt.Fprintln(stderr, "refused: -allow-live under a plan: a live key is the person's to allow for each command, with its own cap, outside a plan")
+		return 2
+	}
 	return 0
 }

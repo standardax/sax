@@ -739,6 +739,14 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   spend as they run, as the suite's `Budget` does, the lower of the two (`TestMaxUSDCapsTheRuns`), and a run of
   `run` or `fix` starts only on a share of what's left that covers what it's expected to cost
   (`TestRepeatExpectedAdmission`).
+- Under a plan (`-plan`), a command is capped at what's left of the person's number (or its `-max-usd`, the lower),
+  commands at once never hold more than the plan has, a killed command's hold counts as spent, and what each spent
+  is recorded; a plan whose money is spent refuses every command (exit 3). A model with no price, a harness, model,
+  judge or classifier the plan wasn't approved for, a live key, a changed config, `sax.lock` or `-prices`, unknown
+  spend, and `-yes` are refused before anything is held (exit 2). The plan file isn't written until a command's
+  estimate fits (`TestPlanLifecycle`, `TestPlanHardStops`, `TestPlanConcurrentReserve`, `TestPlanFileRefused`,
+  `TestRunPlan`, `TestCheckPlan`). Not covered: the file is a ledger, not a lock against whoever runs sax (they can
+  delete or edit it), and a judge model with no price is found only once a run's judging has spent.
 - `run`, `fix` and `pick` start nothing when a spend limit in the suite is negative or not a finite number (it would
   be no cap): they exit 2 right after reading their flags, unless the parsed `-estimate-only` is true; a flag's
   value that spells `help` or `estimate-only` doesn't exempt them (`TestInvalidLimitsRefused`).

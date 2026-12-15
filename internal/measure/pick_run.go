@@ -335,7 +335,13 @@ type (
 type PickResult struct {
 	PickOutput
 	written bool // pick.json was written
+	// unknown says why part of what the runs spent is unknown (a model with no price): "" when
+	// every spend is known (SpendUnknown).
+	unknown string
 }
+
+// SpendUnknown says why part of what pick spent (SpentUSD) is unknown, "" when it's all known.
+func (o PickResult) SpendUnknown() string { return o.unknown }
 
 // Written reports whether pick.json was written: a failure after it (runs not made, a cap) still
 // has a report to print.
@@ -1005,6 +1011,9 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 	}
 	out.SpentUSD = gate.spent["budget"]
 	out.Notes = pickNotes(all, refusedMem+noBaseline)
+	if !gate.capsOnly() {
+		out.unknown = "a pick run's spend is unknown (a model with no price, or a turn that didn't report its spend)"
+	}
 	out.ClassifierModel = o.ClassifierModel
 	out.SchemaVersion = verdict.SchemaVersion
 	if err := writePickFile(runDir, out); err != nil {
