@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -79,8 +80,9 @@ func Named(name string) TurnOption { return func(c *turnConfig) { c.name = name 
 
 // Templated renders a Say, Hint or Ask text as Start renders the wording: the same functions
 // ({{env "name"}}, {{runid}}, {{inbox "name"}}, {{service "name"}}, {{browser}}) and Start's
-// Vars ({{.order}}). Without it the text is sent as written. A text that can't render makes the
-// run incomplete, and no turn is sent.
+// Vars ({{.order}}). Without it the text is sent as written, except that one still holding one of
+// those actions ({{.order}}, {{runid}}...) is never sent: it makes the run incomplete, as a text
+// that can't render does (unfilledAction). Other braces ({{name}}) are sent as written.
 func Templated() TurnOption { return func(c *turnConfig) { c.templated = true } }
 
 // PersonaOption configures Session.PersonaReply.
@@ -134,6 +136,14 @@ func (d *Driver) Start(opts ...StartOption) *Session {
 		cfg.vars = map[string]any{}
 	}
 	d.vars = maps.Clone(cfg.vars)
+	for _, k := range slices.Sorted(maps.Keys(d.vars)) {
+		// A var that is nothing but an action never got its value (a setup step that saved one);
+		// one that holds an action among other text may be a snippet the agent is meant to see.
+		if v, ok := d.vars[k].(string); ok && unfilledAction(v) != "" && unfilledAction(v) == strings.TrimSpace(v) {
+			d.h.SetIncomplete(fmt.Sprintf("the var %q is %s, one of sax's template actions, unrendered: the agent would get it as written, so the run didn't start (give the var its value)", k, strings.TrimSpace(v)))
+			return &Session{d: d}
+		}
+	}
 	prompt, err := d.render(d.wording.ID, d.wording.Text)
 	if err != nil {
 		d.h.SetIncomplete("rendering the wording: " + err.Error())
@@ -236,8 +246,35 @@ func (s *Session) send(kind, text string, opts []TurnOption) Reply {
 			return Reply{}
 		}
 		text = out
+	} else if a := unfilledAction(text); a != "" {
+		s.d.h.CheckLimit()
+		if !s.d.started || s.d.h.Incomplete() {
+			return Reply{} // no turn would be played: keep the run's reason
+		}
+		what := c.name
+		if what == "" {
+			what = kind
+		}
+		s.d.h.SetIncomplete(fmt.Sprintf("the follow-up %q holds %s, one of sax's template actions, unrendered, so it wasn't sent (render it with sax.Templated, or give its value)", what, a))
+		return Reply{}
 	}
 	return replyOf(s.d.h.Turn(kind, c.name, text))
+}
+
+// unfilledActionRE matches one of sax's own template actions as a wording or a Templated turn
+// writes it ({{.order}}, {{env "api"}}, {{inbox "a"}}, {{service "db"}}, {{runid}}, {{run_date}},
+// {{browser}}), whole, with Go's trim markers as Go reads them ("{{- runid -}}", never "{{-runid}}"):
+// never other braces ({{name}}, {{environment}}).
+var unfilledActionRE = regexp.MustCompile(`\{\{(?:-\s+|\s*)(?:\.[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*|(?:env|inbox|service)\s+"[^"\n]*"|runid|run_date|browser)(?:\s+-|\s*)\}\}`)
+
+// unfilledAction is the first of sax's own template actions text holds unrendered, or "". A turn
+// that would send one is refused: the agent would get "customer {{.customer}}" in place of the
+// value, and fail for it.
+func unfilledAction(text string) string {
+	if !strings.Contains(text, "{{") {
+		return ""
+	}
+	return unfilledActionRE.FindString(text)
 }
 
 // PersonaReply is a simulated user's next message, for a Drive that plays a person: the judge's
