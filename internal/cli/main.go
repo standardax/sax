@@ -429,6 +429,8 @@ func pickMain(ctx context.Context, s *suite.Suite, args []string) int {
 	reclassify := fs.Bool("reclassify", false, "classify -run-dir's saved answers again with the suite's current studies (no agent runs) and rewrite its pick.json")
 	var cost CostFlags
 	cost.Flags(fs)
+	var pf PlanFlags
+	pf.Flags(fs)
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
 	}
@@ -444,6 +446,7 @@ func pickMain(ctx context.Context, s *suite.Suite, args []string) int {
 		return code
 	}
 	o.History = history
+	unplanned := s
 	o.Cost = cost.Check(s.Budget)
 	s = cost.Capped(s) // -max-usd stops the runs, not only the estimate
 	if *modes != "" {
@@ -496,11 +499,22 @@ func pickMain(ctx context.Context, s *suite.Suite, args []string) int {
 		fmt.Fprintln(os.Stderr, "sax:", err)
 		return 2
 	}
+	pr, err := pickPlan(ctx, unplanned, o, pf, &cost)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "sax:", err)
+		return planCode(err)
+	}
+	if pr != nil { // the plan's cap, in place of -max-usd's
+		o.Cost, s = cost.Check(unplanned.Budget), cost.Capped(unplanned)
+	}
+	defer pr.settleOnPanic()
 	var out measure.PickResult
 	if o.Reclassify != "" {
 		out, err = ReclassifyPicks(ctx, os.Stdout, s, o)
 	} else {
 		out, err = RunPicks(ctx, os.Stdout, s, o)
+		pr.add(out.SpentUSD, out.SpendUnknown())
+		pr.settle(os.Stdout, err)
 	}
 	if out.Written() {
 		// pick.json was written: its report is printed whether or not a run failed or a cap
@@ -580,6 +594,8 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 	cand.Flags(fs, "in this run (one case; the run is recorded as a candidate's)")
 	var cost CostFlags
 	cost.Flags(fs)
+	var pf PlanFlags
+	pf.Flags(fs)
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
 	}
@@ -589,6 +605,12 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 	if code := usePrices(&o.Prices, o.PricesFile, *confirmPrices, cost.EstimateOnly, os.Stderr); code != 0 {
 		return code
 	}
+	pr, code := runPlan(ctx, s, o, fs, pf, &cost)
+	if code != 0 {
+		return code
+	}
+	defer pr.settleOnPanic()
+	run := pr.meter(RunSuiteCase)
 	if o.Case != "" && sel.All() {
 		fmt.Fprintln(os.Stderr, "sax: -all selects every case: give -case or -all, not both")
 		return 2
@@ -655,7 +677,9 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 			return code
 		}
 		o.preflight = newPreflightGate(s, o.RunDir, caseIDs(ms, chosen.Run), o, cost.EstimateOnly)
-		return runsCode(ctx, o, measure.RunRepeatsChosen(ctx, os.Stdout, ms, chosen, o.RunDir, plan, *group, CaseRuns(s, o, RunSuiteCase)))
+		err = measure.RunRepeatsChosen(ctx, os.Stdout, ms, chosen, o.RunDir, plan, *group, CaseRuns(s, o, run))
+		pr.settle(os.Stdout, err)
+		return runsCode(ctx, o, err)
 	}
 	if o.Case == "" {
 		if sel.Empty() {
@@ -681,8 +705,12 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 			fmt.Println("estimate only: nothing was run")
 			return 0
 		}
+		if code := pr.held(ctx, 0); code != 0 { // no estimate ran: hold the cap all the same
+			return code
+		}
 		o.preflight = newPreflightGate(s, o.RunDir, caseIDs(ms, ch.Run), o, false)
-		err = measure.RunChosen(ctx, os.Stdout, ms, ch, o.RunDir, o.WithHarnessDefaults().Harness, *group, CaseRuns(s, o, RunSuiteCase))
+		err = measure.RunChosen(ctx, os.Stdout, ms, ch, o.RunDir, o.WithHarnessDefaults().Harness, *group, CaseRuns(s, o, run))
+		pr.settle(os.Stdout, err)
 		return runsCode(ctx, o, err)
 	}
 	if ms := MeasuredIn(s, o.SuiteDir); o.RunDir != "" || cost.EstimateOnly {
@@ -696,7 +724,11 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 		fmt.Fprintf(os.Stderr, "sax: -estimate-only: no case %q to estimate\n", o.Case)
 		return 2
 	}
-	return runOne(ctx, s, o)
+	if code := pr.held(ctx, 0); code != 0 {
+		return code
+	}
+	defer pr.settle(os.Stdout, nil) // a run without its record is unknown (meter)
+	return runOne(ctx, s, o, run)
 }
 
 // runModels are each of plan's harnesses' models as its runs use them (an empty one matches every
@@ -760,7 +792,7 @@ func checkRunGroup(s *suite.Suite, o RunOptions, group string, repeats bool) err
 // 0 for a run made (a failed run, or one a case limit stopped, is a result), 3 for a run a budget
 // stopped with its spend known, 1 for one that couldn't be observed or saved, ExitCode's for an
 // error.
-func runOne(ctx context.Context, s *suite.Suite, o RunOptions) int {
+func runOne(ctx context.Context, s *suite.Suite, o RunOptions, run runFunc) int {
 	if s.Case(o.Case) == nil { // before the run folder is touched
 		fmt.Fprintf(os.Stderr, "sax: no case %q\n", o.Case)
 		return 2
@@ -768,7 +800,7 @@ func runOne(ctx context.Context, s *suite.Suite, o RunOptions) int {
 	unpriced := ""
 	o.Unpriced = &unpriced
 	o.preflight = newPreflightGate(s, o.RunDir, []string{o.Case}, o, false)
-	v, r, err := RunSuiteCase(ctx, s, o)
+	v, r, err := run(ctx, s, o)
 	saved := true // selection.json written and stored
 	if o.RunDir != "" {
 		f := measure.NewSingleSelection(MeasuredIn(s, o.SuiteDir), o.Case, o.WithHarnessDefaults().Harness, o.RunDir,

@@ -1,0 +1,161 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/standardax/sax/checkconfig"
+	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/spendplan"
+)
+
+// A spend plan (-plan, created with -plan-usd; package spendplan) over sax-check's commands: the
+// whole sax-check run holds what it may spend in the plan (its steps aren't given -plan: they're
+// capped at what's left of that, as under -max-usd), and settles what they spent.
+
+// checkPlanFlags refuses -plan with what a plan never covers: -yes, -allow-live, -max-usd 0;
+// -plan-usd without -plan.
+func checkPlanFlags(o options, stderr io.Writer) int {
+	switch {
+	case o.plan == "" && o.planUSD > 0:
+		fmt.Fprintln(stderr, "-plan-usd goes with -plan, the plan file it creates")
+	case o.plan == "":
+		return 0
+	case o.yes:
+		fmt.Fprintln(stderr, "refused: -yes under a plan: a command over what's left of the plan goes back to the person")
+	case o.live:
+		fmt.Fprintln(stderr, "refused: -allow-live under a plan: a live key is the person's to allow for each command, with its own cap, outside a plan")
+	case o.maxUSDSet && o.maxUSD == 0:
+		fmt.Fprintln(stderr, "-max-usd 0 under a plan lets nothing run: leave -max-usd out to use what's left of the plan")
+	default:
+		return 0
+	}
+	return 2
+}
+
+// configIdentity is the identity of the config vendor.json describes, for a plan: its bytes and
+// sax.lock's beside it. sax-check suite sets it on the suites it builds (suite.Suite.ConfigID), so
+// a plan sees one config whichever command runs.
+func configIdentity(configPath string) (string, error) {
+	b, err := os.ReadFile(configPath)
+	if err != nil {
+		return "", err
+	}
+	lock, err := os.ReadFile(filepath.Join(filepath.Dir(configPath), "sax.lock"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	h := sha256.New()
+	h.Write([]byte("vendor-json\n"))
+	h.Write(b)
+	h.Write([]byte("\nsax.lock\n"))
+	h.Write(lock)
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// checkPlan is a sax-check run under a plan.
+type checkPlan struct {
+	req    spendplan.Request
+	capUSD float64
+	h      *spendplan.Hold
+}
+
+// startCheckPlan checks a sax-check run against its plan (-plan) before anything spends: nil, 0
+// without one. A live key in keyed runs, a model with no price, and anything the plan wasn't
+// approved for are refused (exit 2); a plan whose money is spent, or an estimate over what's left
+// (exit 3).
+func startCheckPlan(ctx context.Context, c *Config, o options, mode string, pick bool, est checkconfig.Estimate, stderr io.Writer) (*checkPlan, int) {
+	if o.plan == "" {
+		return nil, 0
+	}
+	if mode == modeKeyed && c.Credential != nil && c.Credential.Live {
+		fmt.Fprintln(stderr, "refused: the credential is live: a live key is the person's to allow for each command, with its own cap, outside a plan")
+		return nil, 2
+	}
+	var unpriced []string
+	for _, l := range est.Lines {
+		if !l.Priced {
+			unpriced = append(unpriced, cmp.Or(l.Harness, l.Kind)+" "+l.Model)
+		}
+	}
+	if len(unpriced) > 0 || len(est.Flat) > 0 {
+		fmt.Fprintf(stderr, "refused: under a plan, sax prices every model: %s has no price; which model to run is the person's to decide\n", strings.Join(append(unpriced, est.Flat...), ", "))
+		return nil, 2
+	}
+	cfg, err := configIdentity(o.config)
+	if err != nil {
+		fmt.Fprintln(stderr, "-plan:", err)
+		return nil, 2
+	}
+	id := spendplan.Identity{Config: cfg}
+	models := runModels(o, filepath.Dir(o.config))
+	for _, h := range splitHarnesses(o.harness) {
+		id.Agents = append(id.Agents, h+"="+measure.RunModel(h, models[h]))
+	}
+	judge := strings.TrimRight(o.judgeProvider+"/"+o.judgeModel, "/")
+	id.Judge = &judge
+	if pick {
+		classifier := strings.TrimRight(o.classifierProvider+"/"+o.classifierModel, "/")
+		id.Classifier = &classifier
+	}
+	slices.Sort(id.Agents)
+	req := spendplan.Request{Path: o.plan, Create: o.planUSD, ID: id, Summary: "sax-check " + mode}
+	if o.maxUSDSet {
+		req.MaxUSD = o.maxUSD
+	}
+	capUSD, line, err := spendplan.Peek(ctx, req)
+	if line != "" {
+		fmt.Fprintln(stderr, "sax-check: "+line)
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "refused:", err)
+		return nil, planExit(err)
+	}
+	return &checkPlan{req: req, capUSD: capUSD}, 0
+}
+
+// planExit is a plan's refusal's exit code: 3 for its money, 2 for a hard stop.
+func planExit(err error) int {
+	var r *spendplan.Refused
+	if errors.As(err, &r) && r.Cap {
+		return 3
+	}
+	return 2
+}
+
+// hold records the run's cap as held in the plan before its first paid step: its exit code, 0
+// when the steps may start (or there's no plan).
+func (p *checkPlan) hold(ctx context.Context, est float64, stderr io.Writer) int {
+	if p == nil {
+		return 0
+	}
+	h, err := spendplan.Reserve(ctx, p.req, p.capUSD, est)
+	if err != nil {
+		fmt.Fprintln(stderr, "refused:", err)
+		return planExit(err)
+	}
+	p.h = h
+	return 0
+}
+
+// settle records what the steps spent in the plan; unknown says why part of it is unknown.
+func (p *checkPlan) settle(spent float64, unknown string, stderr io.Writer) {
+	if p == nil || p.h == nil {
+		return
+	}
+	line, err := p.h.Settle(spent, unknown)
+	if err != nil {
+		fmt.Fprintln(stderr, "sax-check:", err)
+		return
+	}
+	fmt.Fprintln(stderr, "sax-check: "+line)
+}

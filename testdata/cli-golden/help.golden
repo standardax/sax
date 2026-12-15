@@ -117,6 +117,10 @@ Usage of pick:
     	the model, or harness=model,... (default: sax.lock's, else the harness's: agy's pick runs use gemini-4-hydrogen-medium)
   -parallel int
     	runs at once (default 1)
+  -plan string
+    	a plan file: one spend cap for several commands, set by the person (created with -plan-usd); the command is capped at what's left of it, and refused when the plan's config, price table, models, judge or classifier differ from this command's, or its money is spent
+  -plan-usd value
+    	with -plan, create the plan with this many US dollars: the person's number for every command under it
   -prices value
     	a JSON price table (USD per million tokens) laid over the built-in one, for Codex, agy, OpenCode, Pi, Cursor and chat runs, memory-baseline calls and the classifier
   -reclassify
@@ -223,6 +227,10 @@ Usage of run:
     	a candidate's public preview, <origin>=<preview-url>: the agent's reads under the origin fetched from the preview instead, in this run (one case; the run is recorded as a candidate's), recorded under the origin's URL (repeatable). A preview on this machine or a private network (localhost, 127.0.0.0/8, ::1, *.localhost, host.docker.internal, RFC 1918, link-local, also after resolving the name) is refused before any run, exit 2: runs can't reach it, so build the docs to static files and pass the folder with -pages <origin>=./out, or deploy a public preview
   -parallel int
     	runs at once (each is a sandbox: two containers) (default 1)
+  -plan string
+    	a plan file: one spend cap for several commands, set by the person (created with -plan-usd); the command is capped at what's left of it, and refused when the plan's config, price table, models, judge or classifier differ from this command's, or its money is spent
+  -plan-usd value
+    	with -plan, create the plan with this many US dollars: the person's number for every command under it
   -prices value
     	a JSON price table laid over the built-in one, for harnesses that report tokens (Codex, agy, OpenCode, Pi, Cursor, chat) and the judge's model: model -> input, cached_input, output in USD per million tokens, web_search per 1,000 searches
   -provider-url string
@@ -302,6 +310,10 @@ Usage of fix:
     	a candidate's pages, <url-prefix>=<dir>: files served in place of the live pages under the prefix, in the candidate arm (repeatable)
   -pages-url value
     	a candidate's public preview, <origin>=<preview-url>: the agent's reads under the origin fetched from the preview instead, in the candidate arm, recorded under the origin's URL (repeatable). A preview on this machine or a private network (localhost, 127.0.0.0/8, ::1, *.localhost, host.docker.internal, RFC 1918, link-local, also after resolving the name) is refused before any run, exit 2: runs can't reach it, so build the docs to static files and pass the folder with -pages <origin>=./out, or deploy a public preview
+  -plan string
+    	a plan file: one spend cap for several commands, set by the person (created with -plan-usd); the command is capped at what's left of it, and refused when the plan's config, price table, models, judge or classifier differ from this command's, or its money is spent
+  -plan-usd value
+    	with -plan, create the plan with this many US dollars: the person's number for every command under it
   -prices value
     	a JSON price table laid over the built-in one, for harnesses that report tokens (Codex, agy, OpenCode, Pi, Cursor, chat) and the judge's model
   -run-dir string

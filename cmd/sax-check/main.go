@@ -167,6 +167,9 @@ type options struct {
 	harnessSet                                  bool // -harness was given: exactly those run
 	n, parallel                                 int
 	maxUSD                                      float64
+	maxUSDSet                                   bool              // -max-usd was given
+	plan                                        string            // -plan: a plan file
+	planUSD                                     float64           // -plan-usd: its number, to create it
 	harnessKeys                                 map[string]string // harness -> its key's variable
 	classifierKeyEnv, saxDir                    string
 	locks                                       string            // -locks: where tasks' exclusive names are locked
@@ -221,6 +224,8 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 	fs.IntVar(&o.n, "n", 3, "runs of each task per agent")
 	fs.Float64Var(&o.maxUSD, "max-usd", 10, "refuse to start when the estimate is over this many US dollars (exit 3), and cap what each step spends at what's left; 0 runs nothing paid. It never counts calls made with a harness's key outside its CLI: set a spend limit with the provider")
 	fs.BoolVar(&o.yes, "yes", false, "start even when the estimate is over -max-usd (each step is still capped at -max-usd's remainder)")
+	var pf cli.PlanFlags
+	pf.Flags(fs)
 	fs.BoolVar(&o.asJSON, "json", false, "print the report as JSON")
 	fs.BoolVar(&o.verbose, "v", false, "print each check's ID, every finding's text and its evidence (report-v.txt has it too)")
 	fs.BoolVar(&o.reportOnly, "report", false, "write the report again from -run-dir's probe.json and runs: no request, no run, no spend")
@@ -261,7 +266,12 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 	fs.Visit(func(f *flag.Flag) {
 		o.harnessSet = o.harnessSet || f.Name == "harness"
 		o.liveNoticeSet = o.liveNoticeSet || f.Name == "live-notice"
+		o.maxUSDSet = o.maxUSDSet || f.Name == "max-usd"
 	})
+	o.plan, o.planUSD = pf.Path, pf.USD
+	if code := checkPlanFlags(o, stderr); code != 0 {
+		return o, code, false
+	}
 	if o.liveNoticeSet && !o.live {
 		fmt.Fprintln(stderr, "-live-notice goes with -allow-live")
 		return o, 2, false
@@ -846,6 +856,13 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, prep *pro
 		return 0
 	}
 	est := estimateOf(c, o, modes, pick, prior)
+	pl, code := startCheckPlan(ctx, c, o, mode, pick, est, stderr)
+	if code != 0 {
+		return code
+	}
+	if pl != nil {
+		o.maxUSD = pl.capUSD
+	}
 	fmt.Fprintf(stderr, "sax-check: estimate about $%.2f (%s; %s; cap $%.2f)\n", est.Total(), est.Parts(), harnessesLine(b.rep.Selection, harnesses), o.maxUSD)
 	if est.Total() > o.maxUSD && !o.yes {
 		fmt.Fprintf(stderr, "refused: the estimate ($%.2f) is over -max-usd ($%.2f). Lower -n, run fewer tasks or harnesses, or pass -yes (each step stays capped at what's left of -max-usd).\n", est.Total(), o.maxUSD)
@@ -859,6 +876,9 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, prep *pro
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
+	}
+	if code := pl.hold(ctx, est.Total(), stderr); code != 0 {
+		return code
 	}
 	seen := runsSeen{committed: map[string]bool{}, started: map[string]bool{}}
 	seen.add(prior, priorStarted)
@@ -953,6 +973,11 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, prep *pro
 		b.failed = true
 		warn("interrupted: the report covers what ran")
 	}
+	unknown := ""
+	if stopped && b.failed {
+		unknown = "a step failed, ended abnormally or was interrupted, so what its runs spent may not all be saved"
+	}
+	pl.settle(spent, unknown, stderr)
 	return 0
 }
 

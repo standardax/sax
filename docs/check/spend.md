@@ -157,6 +157,37 @@ are all charged the long rates once any of them was long. A typical task run, re
 - A step skipped because `-max-usd` is spent, or stopped short by it (a run stopped at its share, a run not started),
   is a warning, and sax-check exits 3. `-max-usd 0` runs nothing paid.
 
+## A plan's cap
+
+A person who wants one number for several commands (a first check, a keyed pass, a fix and its proof) sets it once
+as a plan: `-plan <file> -plan-usd <dollars>` on the first command creates the file (`sax/runs/plan.json`, kept out
+of git), and every later command passes `-plan <file>`, on `sax-check`, `sax-check suite` and a suite's `run`, `fix`
+and `pick` alike. Each command under it is capped at what's left of the plan (or its own `-max-usd`, the lower): its
+estimate must fit, its runs stop there as under `-max-usd`, and what they spent is recorded in the file, which
+every command prints (`plan sax/runs/plan.json: $2.10 of $6.00 spent, $3.90 left`). Commands at once each hold their
+cap while they run, so together they never get more than the plan has; a command killed before it settled keeps
+its hold, counted as spent. A run's last turn can pass its share ([the cap](#the-cap)), so a plan can end a few cents
+past its number; once nothing's left, every command is refused (exit 3). The plan ends when its money is spent or
+the person deletes the file.
+
+Some things always go back to the person, whatever's left (refused, exit 2, before anything runs or is held):
+
+- **A model with no price**, an agent's or the pick's classifier's, or a plan whose spend became unknown (a run
+  whose model had no price, a run that couldn't be saved, a step that ended abnormally).
+- **A model change:** a harness and model, a judge or a classifier the plan wasn't approved for. The first command
+  records them (each harness's model as its runs resolve it: `-model`, else `sax.lock`'s, else the harness's default;
+  the judge and classifier flags as given); later commands may run fewer harnesses, never others.
+- **A live key:** `-allow-live`, or a live credential in keyed runs. A live key runs outside a plan, with its own cap
+  and notice.
+- **A config change:** `vendor.json` (or, for a Go suite, its cases, pick studies and budgets), `sax.lock`, or the
+  `-prices` table differ from the plan's.
+- **The plan's money:** an estimate over what's left. `-yes` isn't taken under a plan, and nothing asks on a terminal.
+
+A new number, or anything above, is a new plan: a new file, from the person. The file is a ledger on this machine,
+not a lock against whoever runs sax: they can delete it, so only the person's word starts or replaces one.
+`pick -reclassify` takes no plan; `judge`, `accept`, `validate -live` and `crawl` take none either and keep their own
+approval.
+
 ## Exit codes
 
 The same contract as `sax.Main`'s ([exit codes](../run/README.md#exit-codes)). Whenever a report is written, the

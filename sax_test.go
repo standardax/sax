@@ -2198,3 +2198,62 @@ func TestCandidateFilesUseKeyPatterns(t *testing.T) {
 		t.Error("a file holding a secret format's match was accepted")
 	}
 }
+
+// A plan (-plan, created with -plan-usd) caps run at what's left of one number for several
+// commands, and refuses what the person must decide: -yes, a live key, a model with no price, a
+// harness or model the plan wasn't approved for, and an estimate over what's left.
+func TestRunPlan(t *testing.T) {
+	if os.Getenv("SAX_COST_CHILD") != "" {
+		return
+	}
+	plan := filepath.Join(t.TempDir(), "plan.json")
+	runCmd := func(args ...string) (int, string) {
+		dir := filepath.Join(t.TempDir(), "run")
+		c := exec.Command(os.Args[0], "-test.run=^TestRunCostChild$")
+		c.Env = append(os.Environ(), "SAX_COST_CHILD=1", "SAX_COST_ARGS="+strings.Join(append([]string{"-case", "use/paid", "-run-dir", dir}, args...), "\x1f"))
+		out, err := c.CombinedOutput()
+		var ee *exec.ExitError
+		code := 0
+		if errors.As(err, &ee) {
+			code = ee.ExitCode()
+		}
+		return code, string(out)
+	}
+	exists := func() bool { _, err := os.Stat(plan); return err == nil }
+	for _, tc := range []struct {
+		args []string
+		exit int
+		say  string
+	}{
+		{[]string{"-plan", plan}, 2, "create it with -plan-usd"},
+		{[]string{"-plan-usd", "5"}, 2, "-plan-usd goes with -plan"},
+		{[]string{"-plan", plan, "-plan-usd", "5", "-yes"}, 2, "-yes under a plan"},
+		{[]string{"-plan", plan, "-plan-usd", "5", "-allow-live"}, 2, "-allow-live under a plan"},
+		{[]string{"-plan", plan, "-plan-usd", "5", "-model", "made-up-model", "-harness", "codex"}, 2, "has no price"},
+		{[]string{"-plan", plan, "-plan-usd", "5", "-estimate-only"}, 0, "plan " + plan + ": $0.00 of $5.00 spent, $5.00 left"},
+		// The estimate (about $0.13) is over the plan: refused as a cap's refusal, no plan made.
+		{[]string{"-plan", plan, "-plan-usd", "0.05"}, 3, "is over -max-usd $0.05"},
+	} {
+		if code, out := runCmd(tc.args...); code != tc.exit || !strings.Contains(out, tc.say) || exists() {
+			t.Errorf("%v: exit %d, want %d; plan made %v; output lacks %q:\n%s", tc.args, code, tc.exit, exists(), tc.say, out)
+		}
+	}
+	// A run under the plan holds it and settles what it spent ($0: its sandbox is refused).
+	if code, out := runCmd("-plan", plan, "-plan-usd", "5", "-sandbox", "nope"); code != 2 || !exists() || !strings.Contains(out, "$0.00 of $5.00 spent") {
+		t.Fatalf("first command: exit %d, plan made %v:\n%s", code, exists(), out)
+	}
+	for _, tc := range []struct {
+		args []string
+		exit int
+		say  string
+	}{
+		{[]string{"-plan", plan, "-plan-usd", "9"}, 2, "already holds a plan"},
+		{[]string{"-plan", plan, "-model", "claude-opus-5-5"}, 2, "the plan wasn't approved for"},
+		{[]string{"-plan", plan, "-judge-model", "claude-opus-5-5"}, 2, "judge (\"/claude-opus-5-5\") differs from the plan"},
+		{[]string{"-plan", plan, "-estimate-only", "-max-usd", "1"}, 0, "the runs stop once they've spent $1.00"},
+	} {
+		if code, out := runCmd(tc.args...); code != tc.exit || !strings.Contains(out, tc.say) {
+			t.Errorf("%v: exit %d, want %d; output lacks %q:\n%s", tc.args, code, tc.exit, tc.say, out)
+		}
+	}
+}

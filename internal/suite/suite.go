@@ -48,6 +48,11 @@ type Suite struct {
 	// FixStatusOnly marks a fix that compares statuses only, by the person's choice (sax-check
 	// suite -status-only): fix.json's status_only, and its report's headline.
 	FixStatusOnly bool
+	// ConfigID is the identity of the config the suite was built from, set by a program that
+	// builds it from a config of its own (sax-check, from vendor.json and sax.lock), so a spend
+	// plan (-plan) sees one config whichever of its commands runs; "" for a Go suite, whose cases
+	// are hashed instead.
+	ConfigID string
 	// Preflight, when set (sax-check suite's), checks the test accounts the cases about to run
 	// use, once per run or fix invocation, just before its first run starts: after every refusal
 	// that run would meet, never for -estimate-only, -keyless or a pick study's run. A

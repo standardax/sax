@@ -41,6 +41,7 @@ Everything else serves one of these.
 | `internal/store` | Run storage: `Store` (`PutRun`, `List`, `RunFiles`, `ReadFile`, `FetchRun`, `PutFile`), local (the default) and the schemes integrations register (`Register`), and what a run never uploads. |
 | `internal/store/gcs` | Run storage in a Cloud Storage bucket (`gs://bucket/prefix`), registered by `integrations/gcp`; an upload's claim is its commit point. |
 | `internal/lock` | Case.Exclusive's `Locker`: local `flock` files (the default) and the schemes integrations register (`Register`). |
+| `internal/spendplan` | A plan's spend cap (`-plan`, `-plan-usd`): the plan file (what it was approved for, each command's hold and spend), `Peek` and `Reserve` under its lock, and `Settle`; the hard stops a command is refused for. Used by `internal/cli` and sax-check only. |
 | `internal/lock/gcslease` | A Cloud Storage lease (`gs://bucket/prefix`: conditional writes, TTL, renewal, takeover), registered by `integrations/gcp`. |
 | `internal/gcp` | Google Cloud with the standard library only: Application Default Credentials (refresh token, service-account JWT, metadata server, gcloud) and a Cloud Storage JSON API client with generation preconditions; `gcptest`, its stand-in. Imported only by the gcp integration's packages (`gcpsm`, `gcs`, `gcslease`). |
 | `internal/gcp/gcptest` | A stand-in for Cloud Storage's JSON API (the parts `gcp.Bucket` uses, with generation preconditions) and the token endpoint, for the store's, the lock's and gcp's own tests. |
@@ -354,7 +355,7 @@ needs its row in the table, by hand.
 
 - `cmd/fake-oauth`: 240 lines; imports fakeoauth.
 
-- `cmd/sax-check`: ~11k lines; imports checkcatalog, checkconfig, checks, cli, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, lock, mcptool, measure, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, results, runfiles, runner, sandbox, sax, saxconfig, saxhook, saxmod, saxrev, secrets, srcscan, standin, suite, textfmt, verdict.
+- `cmd/sax-check`: ~11k lines; imports checkcatalog, checkconfig, checks, cli, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, lock, mcptool, measure, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, results, runfiles, runner, sandbox, sax, saxconfig, saxhook, saxmod, saxrev, secrets, spendplan, srcscan, standin, suite, textfmt, verdict.
 
 - `cmd/sax-mcp-tap`: 150 lines; imports mcp.
 
@@ -372,7 +373,7 @@ needs its row in the table, by hand.
 
 - `internal/checkcatalog`: 280 lines; imports runfiles.
 
-- `internal/cli`: 4.3k lines; imports bundle, detect, harness, inbox, llm, lock, manifest, mcpauth, measure, netguard, optin, price, proxy, rec, redact, runner, sandbox, saxlock, saxrev, secrets, srcscan, store, suite, textfmt, verdict.
+- `internal/cli`: 4.3k lines; imports bundle, detect, harness, inbox, llm, lock, manifest, mcpauth, measure, netguard, optin, price, proxy, rec, redact, runner, sandbox, saxlock, saxrev, secrets, spendplan, srcscan, store, suite, textfmt, verdict.
 
 - `internal/conffmt`: 1.2k lines; imports nothing from the module.
 
@@ -487,6 +488,8 @@ needs its row in the table, by hand.
 - `internal/secrets/gcpsm`: 240 lines; imports gcp, secrets.
 
 - `internal/secrets/onepassword`: 280 lines; imports secrets.
+
+- `internal/spendplan`: 360 lines; imports lock.
 
 - `internal/srcscan`: 2.5k lines; imports rec.
 
