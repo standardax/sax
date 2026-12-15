@@ -579,7 +579,7 @@ func standInInbox(name string) string { return name + "@" + inbox.DefaultDomain 
 // worldEnv renders World.Env for the runner.
 func worldEnv(w World) func(runner.TemplateContext) (map[string]string, error) {
 	return func(tc runner.TemplateContext) (map[string]string, error) {
-		return renderEnvWith(w, tc.RunID, tc.Inboxes, tc.Services)
+		return renderEnvWith(w, tc.RunID, tc.RunDate, tc.Inboxes, tc.Services)
 	}
 }
 
@@ -914,7 +914,8 @@ func lockFindings(s *Suite, suiteDir, backend string, src *srcscan.Pkg) (finding
 
 // templateFuncs are the functions of wordings and World.Env values: {{env "name"}} (a
 // credential's agent variable names), {{runid}}, {{inbox "name"}} (an inbox's address, from
-// inboxes) and {{browser}} (World.Browser's websocket, "" for none). {{service "name"}} fails here: withServices gives it the world's services.
+// inboxes) and {{browser}} (World.Browser's websocket, "" for none). {{service "name"}} fails here: withServices gives it the world's services;
+// {{run_date}} too: withRunDate gives it the run's date.
 func templateFuncs(runID string, creds []Credential, inboxes func(name string) (string, bool), browser string) template.FuncMap {
 	return template.FuncMap{
 		"env": func(name string) (string, error) {
@@ -935,6 +936,9 @@ func templateFuncs(runID string, creds []Credential, inboxes func(name string) (
 			return "", fmt.Errorf("no credential %q", name)
 		},
 		"runid": func() string { return runID },
+		"run_date": func() (string, error) {
+			return "", errors.New("the run's date isn't known here")
+		},
 		"inbox": func(name string) (string, error) {
 			if inboxes != nil {
 				if v, ok := inboxes(name); ok {
@@ -953,6 +957,18 @@ func templateFuncs(runID string, creds []Credential, inboxes func(name string) (
 			return browser, nil
 		},
 	}
+}
+
+// withRunDate gives funcs {{run_date}}: the run's date, UTC, YYYY-MM-DD (rec.Record.RunDay). A
+// run without one (a record from before it with no start time) fails to render it.
+func withRunDate(funcs template.FuncMap, date string) template.FuncMap {
+	funcs["run_date"] = func() (string, error) {
+		if date == "" {
+			return "", errors.New("the run has no date")
+		}
+		return date, nil
+	}
+	return funcs
 }
 
 // browserWS is World.Browser's websocket URL, or "".
@@ -980,20 +996,21 @@ func renderTemplate(name, text string, funcs template.FuncMap, vars map[string]a
 	return b.String(), nil
 }
 
-// renderEnv renders World.Env's values like a wording (with no Vars): {{runid}}, {{env "name"}},
-// {{service "name"}}. The sandbox, Prepare, Grade and offline Exec all get the rendered values.
+// renderEnv renders World.Env's values like a wording (with no Vars): {{runid}}, {{run_date}}
+// (the Fake's date, FakeRunDate), {{env "name"}}, {{service "name"}}. The sandbox, Prepare, Grade
+// and offline Exec all get the rendered values (renderEnvWith, with the run's own).
 func renderEnv(w World, runID string, inboxes map[string]string) (map[string]string, error) {
-	return renderEnvWith(w, runID, inboxes, nil)
+	return renderEnvWith(w, runID, FakeRunDate, inboxes, nil)
 }
 
 // renderEnvWith is renderEnv with the services' addresses as the runner gives them (nil for the
 // world's own).
-func renderEnvWith(w World, runID string, inboxes, services map[string]string) (map[string]string, error) {
+func renderEnvWith(w World, runID, runDate string, inboxes, services map[string]string) (map[string]string, error) {
 	out := make(map[string]string, len(w.Env))
 	if services == nil {
 		services = serviceAddrs(w)
 	}
-	funcs := withServices(templateFuncs(runID, w.Credentials, func(name string) (string, bool) { v, ok := inboxes[name]; return v, ok }, browserWS(w)), services)
+	funcs := withRunDate(withServices(templateFuncs(runID, w.Credentials, func(name string) (string, bool) { v, ok := inboxes[name]; return v, ok }, browserWS(w)), services), runDate)
 	for _, k := range slices.Sorted(maps.Keys(w.Env)) {
 		v, err := renderTemplate("World.Env "+k, w.Env[k], funcs, nil)
 		if err != nil {

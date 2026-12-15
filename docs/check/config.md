@@ -205,7 +205,8 @@ shape the agent creates or reads aren't recognized wherever they turn up.
 - Word `prompt` as a request for code ("Write a script that…") and leave the key out. sax-check adds where the key is:
   keyless, that it's in `$ACME_API_KEY` but may not be active yet, to run the code once, and if the key is refused
   to leave the code ready. That's the wording that [comparing keyed and keyless runs](../author/keyless.md#what-keyed-and-keyless-runs-agree-on)
-  validated.
+  validated. The prompt may name the run's date as `{{run_date}}` (UTC, `YYYY-MM-DD`: "the orders since
+  {{run_date}}"), the date an outcome check reads ([the run's date](config-suites.md#the-runs-date)).
 - `repo` is the starting workspace. Without one the agent starts in an empty folder, and every manifest it writes
   (`package.json`, `requirements.txt`) counts as its own installs.
 - `guards` block requests agents must never make (`METHOD` or `*`, on `host/path` patterns). A guard that blocks
@@ -274,7 +275,8 @@ deliverable in the prompt and in `deliverable`, so there's one program to read:
   `graded_requests`, `emails`, `inbox`, `state`, `in_state`, `var` and hooks.
 - At least one deciding `require` or `never` must read what the program printed or wrote: a command's `output`, a
   file's `content` or `field`, a `{"file": ..., "get": ...}` value, or a judge of the deliverable (below). The
-  agent's replies and the API's answers in the session can sit beside it, never alone: a reply can say the right
+  agent's replies and the API's answers in the session can sit beside it, never alone (a value such as the run's
+  date, `{"run_date": true, "days": -7}`, compares; it isn't what's read): a reply can say the right
   answer while the program prints the wrong one. An `either` is as weak as its weakest part (as strong as its
   strongest under `never` or `not`).
 - It must fail a run that did nothing (no command, no file), as a case's checks must.

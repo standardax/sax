@@ -5138,6 +5138,9 @@
           },
           "type": "array"
         },
+        "run_date": {
+          "type": "string"
+        },
         "run_id": {
           "type": "string"
         },
@@ -5683,6 +5686,21 @@
           },
           "required": [
             "result_all"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "days": {
+              "type": "integer"
+            },
+            "run_date": {
+              "const": true
+            }
+          },
+          "required": [
+            "run_date"
           ],
           "type": "object"
         },

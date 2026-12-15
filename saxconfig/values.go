@@ -16,7 +16,7 @@ var valueKinds = map[string][]string{
 	"arg": {"of"}, "result": {"of"},
 	"resp_all": {"of"}, "body_all": {"of"}, "param_all": {"of"}, "header_all": {"of"}, "resp_header_all": {"of"},
 	"gql_var_all": {"of"}, "arg_all": {"of"}, "result_all": {"of"},
-	"run_id": nil, "state": nil, "inbox": nil, "placeholder": nil,
+	"run_id": nil, "run_date": {"days"}, "state": nil, "inbox": nil, "placeholder": nil,
 	"sum": nil, "min": nil, "max": nil, "count_of": nil, "distinct": nil,
 	"join": nil, "format": {"args"}, "file": {"get"}, "use": nil,
 }
@@ -125,6 +125,12 @@ func (l *loader) value(n *node, c ctx) valB {
 			return nil
 		}
 		return func(e env) any { return e.r.RunID() }
+	case "run_date":
+		days, ok := l.runDate(n)
+		if !ok {
+			return nil
+		}
+		return func(e env) any { return e.r.RunDate(days) }
 	case "state":
 		name, _ := l.str(v)
 		return func(e env) any { return e.r.State(name) }
@@ -214,6 +220,30 @@ func (l *loader) refValue(n *node, k string, c ctx) valB {
 	}
 	l.bad(n.path, "%q reads a record: a guard's values are run_id, state, var and inbox", k)
 	return nil
+}
+
+// maxRunDateDays bounds run_date's days: ten years either way.
+const maxRunDateDays = 3660
+
+// runDate reads {"run_date": true} and its "days" (an integer, default 0): the run's date moved
+// by that many days.
+func (l *loader) runDate(n *node) (int, bool) {
+	if !l.isTrue(n.obj["run_date"]) {
+		return 0, false
+	}
+	d := n.get("days")
+	if d == nil {
+		return 0, true
+	}
+	days, ok := l.integer(d)
+	if !ok {
+		return 0, false
+	}
+	if days < -maxRunDateDays || days > maxRunDateDays {
+		l.bad(d.path, "days: want a whole number of days from -%d to %d", maxRunDateDays, maxRunDateDays)
+		return 0, false
+	}
+	return days, true
 }
 
 func (l *loader) valueList(n *node, c ctx) []valB {

@@ -25,6 +25,7 @@ case "$cmd" in
   var)   jq -r --arg k "$2" '.vars[$k] // empty | if type == "string" then . else tojson end' "$d/context.json" ;;
   state) jq -r --arg k "$2" '.state[$k] // empty' "$d/context.json" ;;
   runid) jq -r '.run_id' "$d/context.json" ;;
+  run_date) jq -r '.run_date' "$d/context.json" ;;
   reply) shift; printf '%s' "$*" > "$d/reply" ;;
   ask)   printf '%s\n' "$2" >> "$d/asked" ;;
   inbox) jq -r --arg k "$2" '.inboxes[$k] // empty' "$d/context.json" ;;
@@ -36,7 +37,7 @@ case "$cmd" in
          NODE_PATH="$d/node_modules" exec node "$2" ;;
   mcp)
          echo "sax-ref $cmd: not supported by this build" >&2; exit 2 ;;
-  *)     echo "usage: sax-ref var NAME | state KEY | runid | inbox NAME | reply TEXT | ask CREDENTIAL | browser SCRIPT" >&2; exit 2 ;;
+  *)     echo "usage: sax-ref var NAME | state KEY | runid | run_date | inbox NAME | reply TEXT | ask CREDENTIAL | browser SCRIPT" >&2; exit 2 ;;
 esac
 `
 
@@ -74,7 +75,7 @@ func (r *run) referenceMounts(vars map[string]any) ([]Mount, error) {
 	if err := r.referencePlaywright(opt); err != nil {
 		return nil, err
 	}
-	ctxJSON, err := json.Marshal(map[string]any{"vars": vars, "state": r.rec.State, "run_id": r.rec.RunID, "case": r.spec.CaseID, "inboxes": r.inboxAddresses()})
+	ctxJSON, err := json.Marshal(map[string]any{"vars": vars, "state": r.rec.State, "run_id": r.rec.RunID, "run_date": r.rec.RunDay(), "case": r.spec.CaseID, "inboxes": r.inboxAddresses()})
 	if err != nil {
 		return nil, err
 	}

@@ -665,11 +665,14 @@ func TestEnvelopeOrder(t *testing.T) {
 	spec.Credentials = []CredentialSpec{{Name: "api", Flow: FlowStatic, Secrets: map[string]string{"key": "SAX_TEST_SECRET"},
 		AgentEnv: map[string]string{"key": "API_KEY"}, Placement: map[string][]string{"key": {"header:Authorization"}}}}
 	var steps []string
+	var resetDate string
+	before := time.Now().UTC().Format(rec.DateLayout)
 	spec.PostSessionNotes = func(r *rec.Record) []string { steps = append(steps, "notes"); return []string{"lock note"} }
 	hooks := Hooks{
 		Reset: func(s SetupHandle) error {
 			steps = append(steps, "reset")
 			s.Set("order", "BS-1")
+			resetDate = s.RunDate()
 			return nil
 		},
 		Drive: func(h Handle) {
@@ -703,6 +706,10 @@ func TestEnvelopeOrder(t *testing.T) {
 	}
 	if res.Record.Placeholders["api/key"] == "" || res.Record.Wording != "plain" {
 		t.Fatalf("record %+v", res.Record)
+	} // The run's date is set before Reset, from the clock, once: Reset and the record read the same.
+	after := time.Now().UTC().Format(rec.DateLayout)
+	if d := res.Record.RunDate; d == "" || d != resetDate || d < before || d > after {
+		t.Fatalf("run date %q, Reset saw %q, between %s and %s", d, resetDate, before, after)
 	}
 }
 

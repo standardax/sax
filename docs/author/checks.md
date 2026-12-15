@@ -198,7 +198,9 @@ Values carry where they came from, so assertions built from them describe themse
 `.Is(m)` and read in plain Go with `.OK()` (present), `.String()`, `.Int()`, `.Float()`, `.Bool()` (each with
 whether it converted), `.Raw()` (as read, JSON-like) and `.Matches(m)` (m matches it now).
 
-Single values: `r.RunID()`, `r.State(key)` (from Reset), `r.Var(name)` (a wording Var), `r.Placeholder(cred,
+Single values: `r.RunID()`, `r.RunDate(days)` (the run's date, UTC, `YYYY-MM-DD`, moved by `days`: fixed when the run
+started and kept in record.json, so `sax judge` reads the run's date, never today's; a date is its midnight, so "on
+or before the run's day" is `sax.NotAfter(r.RunDate(1))`; a Fake's is `sax.FakeRunDate` until `f.RunDate`), `r.State(key)` (from Reset), `r.Var(name)` (a wording Var), `r.Placeholder(cred,
 part)`, `r.Turn("name")` (a `Reply`: `.Happened()`, `.Asked()`: the reply ends asking something the person must answer to go on, a
 question, leave, a choice or what the agent needs; hedges and offers after a finished answer don't count, measured on
 real replies in `testdata/asked`; `.AskedFor(cred)`: the agent asked for the credential, [references](references.md)), `r.FinalReply()`, `r.Graded(name)` (`.Check(name)`,
@@ -264,12 +266,12 @@ run, and `Limits.Turns` ends Drive as in a run.
 
 - `sax-grade NAME ok|fail [DETAIL]`: a grading script reports a named check (`$SAX_CHECKS`; `sax-check`, its old
   name, still works).
-- `sax-ref var NAME | state KEY | runid | inbox NAME | reply TEXT | ask CREDENTIAL | browser SCRIPT`: what a
+- `sax-ref var NAME | state KEY | runid | run_date | inbox NAME | reply TEXT | ask CREDENTIAL | browser SCRIPT`: what a
   reference script gets in place of an agent (`browser` runs a Playwright script with the browser's own
   `playwright-core`, connecting to `$SAX_BROWSER_WS`).
 - World.Browser's Playwright websocket is `$BROWSER_WS_ENDPOINT` for the agent, `$SAX_BROWSER_WS` for reference
   scripts and grading.
-- `SAX_RUN_ID` and `SAX_CASE` are set for grading and reference scripts only. Nothing in the agent's container names
+- `SAX_RUN_ID`, `SAX_RUN_DATE` and `SAX_CASE` are set for grading and reference scripts only. Nothing in the agent's container names
   sax, the suite, the case or the run folder; don't put them in World.Env, Prepare's files or a prompt.
 
 ## More of the record

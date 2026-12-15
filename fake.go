@@ -2,6 +2,7 @@ package sax
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/url"
@@ -59,7 +60,21 @@ func newFake(repo string) *Fake {
 	}
 	f.r.Started = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	f.r.RunID = "ax-fake-run"
+	f.r.RunDate = FakeRunDate
 	return f
+}
+
+// FakeRunDate is a Fake's run date (Record.RunDate) until Fake.RunDate sets another: fixed, so a
+// check that compares with the run's date judges a Fake the same any day.
+const FakeRunDate = "2026-01-01"
+
+// RunDate sets the run's date (YYYY-MM-DD, UTC), for a check that compares with it. It panics on
+// anything that isn't such a date.
+func (f *Fake) RunDate(date string) {
+	if !rec.IsDate(date) {
+		panic(fmt.Sprintf("sax: Fake.RunDate(%q): want a date as YYYY-MM-DD", date))
+	}
+	f.r.RunDate = date
 }
 
 // clone copies the fake, so synthesis can try one side of an Or and go back.

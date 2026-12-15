@@ -673,6 +673,30 @@ func (r *Record) RunID() Val {
 	return newVal(r.r.RunID, "the run ID", o)
 }
 
+// RunDate is the run's date, UTC, as YYYY-MM-DD, moved by days (0 for the date itself): set once
+// when the run started, before its setup, and kept in record.json, so judging a saved run again
+// reads the run's date, never today's. A record from before it reads the UTC date of its start.
+// Absent with neither. Compare a time with it using After and NotAfter: a date is its midnight,
+// UTC, so "on or before the run's day" is NotAfter(r.RunDate(1)) for a timestamp.
+func (r *Record) RunDate(days int) Val { return runDateVal(r.r.RunDay(), days) }
+
+// runDateVal is date (YYYY-MM-DD) moved by days, described in words, never by its value, so a
+// check's description, its manifest and its case's hash don't change from day to day.
+func runDateVal(date string, days int) Val {
+	desc := "the run's date"
+	switch {
+	case days == 1 || days == -1:
+		desc += fmt.Sprintf(" %+d day", days)
+	case days != 0:
+		desc += fmt.Sprintf(" %+d days", days)
+	}
+	t, err := time.Parse(rec.DateLayout, date)
+	if err != nil || !rec.IsDate(date) {
+		return absentVal(desc, nil)
+	}
+	return newVal(t.AddDate(0, 0, days).Format(rec.DateLayout), desc, nil)
+}
+
 // Harness is the agent the run drove: its name, version and model, and what its harness's
 // traits say of reading its run (none for a harness this build doesn't know).
 func (r *Record) Harness() Harness {

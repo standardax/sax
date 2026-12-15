@@ -73,6 +73,11 @@ earlier, different one is a warning. The format:
 }
 ```
 
+**The run's date.** `record.json`'s `run_date` is the run's date, UTC, `YYYY-MM-DD`: set once, from the host's
+clock, before the run's setup (after any wait for an `Exclusive` lock), so `{{run_date}}`, `SAX_RUN_DATE` and
+`Record.RunDate` read one date for the whole run, and `sax judge` and `report` over a saved run read it, never the
+day they run. A record from before it has none: they read the UTC date of its `started`.
+
 **The suite's revision.** Every run records the suite's revision in `record.json` as `suite_rev` (`rec.SuiteRev`):
 `case_hash`, the case's hash as `sax.lock` computes it (the manifest's view of the case without positions or names,
 the source it reaches, and its files; "" when it can't be computed), and, when the suite's directory is in git,

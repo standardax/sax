@@ -1303,6 +1303,7 @@ func (d *dryHandle) Wait(time.Duration)       { d.poll() }
 func (d *dryHandle) Ctx() context.Context     { return d.ctx }
 func (d *dryHandle) SyncLive()                {}
 func (d *dryHandle) RunID() string            { return d.rec.RunID }
+func (d *dryHandle) RunDate() string          { return d.rec.RunDay() }
 func (d *dryHandle) Harness() rec.Harness     { return d.rec.Harness }
 func (d *dryHandle) Note(string)              {}
 
@@ -1385,7 +1386,7 @@ func newDryHandle(c Case, runID string, state map[string]string) *dryHandle {
 		state = map[string]string{}
 	}
 	return &dryHandle{c: c, ctx: done, given: map[string]bool{},
-		rec: &rec.Record{Case: c.ID, RunID: runID, Harness: rec.Harness{Name: harness.Default}, State: state, Vars: map[string]any{}}}
+		rec: &rec.Record{Case: c.ID, RunID: runID, RunDate: FakeRunDate, Harness: rec.Harness{Name: harness.Default}, State: state, Vars: map[string]any{}}}
 }
 
 // recover, deferred, notes a panic of what as the run's incomplete reason; a turn limit's stop
@@ -1459,6 +1460,7 @@ func scriptedDrive(s *Suite, c Case, reply func(f *Fake, kind, name, msg string)
 		setup(f)
 	}
 	d := newDryHandle(c, f.r.RunID, f.r.State)
+	d.rec.RunDate = f.r.RunDate
 	d.onTurn = func(t *rec.Turn) {
 		f.cur = t.Name
 		f.mention(t.Name)
