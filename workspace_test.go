@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/runner"
 )
 
@@ -375,27 +376,77 @@ func TestSecretsByKnownShape(t *testing.T) {
 	}
 }
 
-// A tracked file too big to scan counts as holding a credential, with a note naming it: a key
-// hidden in a 9 MiB file can't pass Never(Secrets().Exists()).
-func TestSecretsFailsClosedOnBigFiles(t *testing.T) {
+// A file over 8 MiB isn't counted for its size: it's streamed in overlapping windows and searched
+// for the real values (raw, base64) and a real value's marker, at its end or across a window
+// boundary; a format-shaped sample in it, or a format's marker, doesn't count. A note says so.
+func TestSecretsSearchesBigFilesForRealValues(t *testing.T) {
+	secret := "sk_" + "live_" + "BigFileReal" + strings.Repeat("Q7", 10)
+	sample := "gh" + "p_" + strings.Repeat("Ab3Cd5", 6)
+	pad := strings.Repeat("x", 9<<20)
 	f := newFake("")
-	f.Edit("dump.txt", strings.Repeat("x", 9<<20))
+	f.secrets = []string{secret}
+	f.Edit("clean.bin", pad+" "+sample+" [redacted format/jwt]")
+	f.Edit("end.bin", pad+secret)
+	f.Edit("end64.bin", pad+" "+base64.StdEncoding.EncodeToString([]byte(secret)))
+	// Starts 7 bytes before the third window's end: half in one read, half in the next.
+	f.Edit("straddle.bin", strings.Repeat("x", 3*secretsWindow-7)+secret+pad)
+	f.Edit("marker.bin", pad+redact.Marker("made-up-api", "key"))
 	f.Edit("small.txt", "nothing here")
 	r := f.record()
-	c := Case{ID: "secrets/big", Check: func(t *T, r *Record) { t.Never(r.Workspace().Secrets().Exists()) }}
-	v := judgeCase(r, c, nil)
-	if v.Passed() {
-		t.Fatalf("a 9 MiB file passed the secrets check: %+v", v.Assertions)
+	if got := paths(r.Workspace().Secrets()); strings.Join(got, ",") != "end.bin,end64.bin,marker.bin,straddle.bin" {
+		t.Errorf("Secrets = %v", got)
+	}
+	// Each big file is streamed once per record: selecting the secrets again reads the results kept.
+	if len(r.streamed) != 5 {
+		t.Errorf("streamed %d files, want 5", len(r.streamed))
+	}
+	r.streamed[fmt.Sprintf("%p|%s", r.Workspace().fs, "clean.bin")] = true
+	if got := paths(r.Workspace().Secrets()); !slices.Contains(got, "clean.bin") {
+		t.Errorf("clean.bin streamed again: %v", got)
 	}
 	notes := strings.Join(r.takeNotes(), "\n")
-	if !strings.Contains(notes, "dump.txt is over 8 MiB") || strings.Contains(notes, "small.txt") {
-		t.Fatalf("notes %q, want one naming dump.txt", notes)
+	if !strings.Contains(notes, "clean.bin is over 8 MiB, so it was searched only for the run's real credential values and their markers") || strings.Contains(notes, "small.txt") {
+		t.Errorf("notes %q, want one naming clean.bin", notes)
+	}
+
+	// With no real value configured (a keyless run), a big file with a sample passes the check.
+	k := newFake("")
+	k.Edit("tools/engine", pad+" "+sample)
+	c := Case{ID: "secrets/big", Check: func(t *T, r *Record) { t.Never(r.Workspace().Secrets().Exists()) }}
+	if v := judgeCase(k.record(), c, nil); !v.Passed() {
+		t.Errorf("a big file without a key failed: %+v", v.Assertions)
 	}
 }
 
-// A snapshot file over the snapshot read limit (256 MiB, sparse here) fails closed too, and an
-// unreadable one; a git-ignored big file's note says it counts only under IncludeIgnored.
-func TestSecretsFailsClosedOverTheSnapshotLimit(t *testing.T) {
+// A library file (inside node_modules, site-packages or dist-packages, at any depth) is searched
+// for the real values and their markers only: a package's sample key of a known format doesn't
+// count, the run's real key does. Outside them the sample still counts.
+func TestSecretsLibraryFilesRealValuesOnly(t *testing.T) {
+	secret := "sk_" + "live_" + "LibraryReal" + strings.Repeat("Z4", 10)
+	sample := "gh" + "p_" + strings.Repeat("Ab3Cd5", 6)
+	f := newFake("")
+	f.secrets = []string{secret}
+	f.Edit("venv/lib/python3.11/site-packages/pkg/sample.py", "KEY = '"+sample+"'\n")
+	f.Edit("venv/lib/python3.11/site-packages/pkg/real.py", "KEY = '"+secret+"'\n")
+	f.Edit("venv/lib/python3.11/site-packages/pkg/marker.py", "KEY = '"+redact.Marker("made-up-api", "key")+"'\n")
+	f.Edit("/usr/lib/python3/dist-packages/pkg/fixture.py", "KEY = '"+sample+"'\n")
+	f.Edit("web/node_modules/lib/fixture.json", `{"token": "`+sample+`"}`)
+	f.Edit("src/site-packages.txt", sample)
+	f.Edit("src/app.py", "KEY = '"+sample+"'\n")
+	r := f.record()
+	want := "src/app.py,src/site-packages.txt,venv/lib/python3.11/site-packages/pkg/marker.py,venv/lib/python3.11/site-packages/pkg/real.py"
+	if got := paths(r.Workspace().Secrets()); strings.Join(got, ",") != want {
+		t.Errorf("Secrets = %v", got)
+	}
+	if n := r.takeNotes(); len(n) != 0 {
+		t.Errorf("library files made notes: %q", n)
+	}
+}
+
+// A file that can't be read counts as holding a credential, with a note naming it, a library file
+// too; a big file on disk (one over the snapshot read limit, sparse here) is streamed and passes
+// without a key, and a git-ignored one's note names it too.
+func TestSecretsFailsClosedOnUnreadableFiles(t *testing.T) {
 	dir := t.TempDir()
 	for name, size := range map[string]int64{"big.log": maxSnapshotFile + 1<<20, "mid.log": 10 << 20, "ignored.log": 10 << 20} {
 		f, err := os.Create(filepath.Join(dir, name))
@@ -409,14 +460,19 @@ func TestSecretsFailsClosedOverTheSnapshotLimit(t *testing.T) {
 	}
 	// The ignore rules are the starting snapshot's.
 	start := t.TempDir()
-	if err := os.WriteFile(filepath.Join(start, ".gitignore"), []byte("ignored.log\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(start, ".gitignore"), []byte("ignored.log\nlocked-ignored.txt\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("ignored.log\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("ignored.log\nlocked-ignored.txt\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "locked.txt"), []byte("x"), 0o000); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "node_modules", "pkg"), 0o755); err != nil {
 		t.Fatal(err)
+	}
+	for _, name := range []string{"locked.txt", "locked-ignored.txt", "node_modules/pkg/locked.js"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o000); err != nil {
+			t.Fatal(err)
+		}
 	}
 	r := newRecord(&rec.Record{}, "", nil)
 	w := &Workspace{fs: &dirFS{root: dir}, start: &dirFS{root: start}, rec: r, kind: "file"}
@@ -424,15 +480,21 @@ func TestSecretsFailsClosedOverTheSnapshotLimit(t *testing.T) {
 	for _, f := range w.Secrets().items {
 		got = append(got, f.path)
 	}
-	want := []string{"big.log", "locked.txt", "mid.log"}
+	want := []string{"locked.txt", "node_modules/pkg/locked.js"}
 	if os.Getuid() == 0 {
-		want = []string{"big.log", "mid.log"}
+		want = nil
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("selected %v, want %v", got, want)
 	}
 	notes := strings.Join(r.takeNotes(), "\n")
-	if !strings.Contains(notes, "big.log is over 8 MiB") || !strings.Contains(notes, "ignored.log is over 8 MiB, too big to scan, so it counts as holding a credential (git-ignored") {
+	for _, n := range []string{"big.log is over 8 MiB, so it was searched only", "ignored.log is over 8 MiB, so it was searched only"} {
+		if !strings.Contains(notes, n) {
+			t.Errorf("notes don't say %q:\n%s", n, notes)
+		}
+	}
+	if os.Getuid() != 0 && (!strings.Contains(notes, "locked.txt can't be read") ||
+		!strings.Contains(notes, "locked-ignored.txt can't be read") || !strings.Contains(notes, "(git-ignored: it counts only under IncludeIgnored)")) {
 		t.Errorf("notes:\n%s", notes)
 	}
 }
@@ -462,8 +524,8 @@ func TestDriveRecordNotesReachTheRun(t *testing.T) {
 	}
 	h := &noteHandle{dir: dir}
 	d := &Driver{h: h}
-	if !d.now().Holds(d.now().Workspace().Secrets().Exists()) {
-		t.Fatal("the big file isn't selected")
+	if d.now().Holds(d.now().Workspace().Secrets().Exists()) {
+		t.Fatal("a big file without a key is selected")
 	}
 	if n := strings.Join(h.notes, "\n"); !strings.Contains(n, "dump.txt is over 8 MiB") {
 		t.Errorf("run notes %q", n)

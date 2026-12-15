@@ -8,7 +8,8 @@ Each rule says what holds today and where it doesn't yet. The gaps are listed so
 - **What the agent wrote is read confined.** Every host read of a snapshot or of a folder the agent's container can
   write (`dirFS.read`, a reference script's reply,
   offline Exec's `checks.jsonl`, Codex's rollout and agy's transcript, copied out first) goes through `sandbox.ReadInRoot`: `os.Root`, `Lstat`, regular files only, a size
-  limit, a FIFO opened non-blocking and refused. So a symlink the agent planted that leads out of the folder reads as
+  limit, a FIFO opened non-blocking and refused. `Workspace.Secrets` streams a big or library file through
+  `sandbox.OpenInRoot`, the same checks without the size limit. So a symlink the agent planted that leads out of the folder reads as
   missing, never as the host file it points to (one that stays inside, a repository's own link, reads as its
   target), and a FIFO or a huge file can't hang the runner. `dropHarnessState` removes through
   `sandbox.RemoveInRoot`, which never passes through a symlink. A grading command's `SAX_CHECKS` is a file `mktemp`

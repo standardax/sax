@@ -170,7 +170,7 @@ of the suite's folder (`sax.lock`, grading trust, limits, pick studies), so run 
 | tool calls | `r.ToolCalls()` | `Server(name)`, `Tool(name)` (`"*"`: any), `WithArg(path, m)`, `WithResult(path, m)`, `OK()`, `Errors()` (an error result, or no answer), `Unanswered()` (the request ended without a JSON-RPC answer: dropped, an HTTP error, timed out, the server exited; recorded for a remote server as the proxy stops, so only `Check` sees those; select them with `Unanswered()`, never by their result's text, which a server can send too), `BlockedBy(guard)`, `Refused(kinds...)` (sax refused it with its request: the spend cap, an unreadable grant) |
 | emails | `r.Emails(inbox)` (`""` for every inbox) | `From(m)`, `To(m)`, `Subject(m)`, `Text(m)`, `Link(m)`, `WithHeader(k, m)` ([worlds](worlds.md)) |
 | files | `r.Workspace().Files(glob)` | `Path(m)`, `Added()`, `Edited()`, `Deleted()`, `Changed()` (any of the three), `Content(m)`, `Field(path, m)`, `Except(glob)`, `IncludeIgnored()` |
-| secrets | `r.Workspace().Secrets()` | `IncludeIgnored()`: tracked files holding a credential; a file over 8 MiB isn't scanned and counts as holding one, with a note naming it |
+| secrets | `r.Workspace().Secrets()` | `IncludeIgnored()`: tracked files holding a credential; a file over 8 MiB, or inside `node_modules`, `site-packages` or `dist-packages`, is searched for the real values and their markers only, not for a secret's shape; one that can't be read counts as holding one, with a note naming it |
 
 Every event set also has: `Before(moment)`, `Since(moment)`, `In(r.Turn("name"))`, `Within(d, moment)`, `By(source)`,
 `Earliest()`, `Latest()`, `Or(other)`, `Where(func)` (custom: needs `ProvedBy`). The names `Method`, `GraphQLKind`,

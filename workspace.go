@@ -28,6 +28,9 @@ type wsFS interface {
 	// readMax reads a file of at most max bytes: sandbox.ErrTooLarge over it, fs.ErrNotExist
 	// for a file that isn't there.
 	readMax(p string, max int64) ([]byte, error)
+	// open opens a file to stream it, whatever its size: fs.ErrNotExist for a file that isn't
+	// there. The caller closes it.
+	open(p string) (io.ReadCloser, error)
 }
 
 // dirFS is a snapshot directory on disk.
@@ -120,6 +123,16 @@ func (d *dirFS) readMax(p string, max int64) ([]byte, error) {
 	return sandbox.ReadInRoot(d.root, rel, max)
 }
 
+// open opens a regular file of the snapshot confined to its root, as read does
+// (sandbox.OpenInRoot), with no size limit.
+func (d *dirFS) open(p string) (io.ReadCloser, error) {
+	rel, ok := cleanRel(p)
+	if !ok || d.root == "" {
+		return nil, fs.ErrNotExist
+	}
+	return sandbox.OpenInRoot(d.root, rel)
+}
+
 // memFS is files in memory over an optional base: fakes start from the case's Repo.
 type memFS struct {
 	base    wsFS
@@ -180,6 +193,20 @@ func (m *memFS) readMax(p string, max int64) ([]byte, error) {
 		return nil, fs.ErrNotExist
 	}
 	return m.base.readMax(rel, max)
+}
+
+func (m *memFS) open(p string) (io.ReadCloser, error) {
+	rel, ok := cleanRel(p)
+	if !ok {
+		return nil, fs.ErrNotExist
+	}
+	if b, ok := m.files[rel]; ok {
+		return io.NopCloser(bytes.NewReader(b)), nil
+	}
+	if m.deleted[rel] || m.base == nil {
+		return nil, fs.ErrNotExist
+	}
+	return m.base.open(rel)
 }
 
 func (m *memFS) write(p string, b []byte) {
@@ -328,7 +355,10 @@ func (w *Workspace) Files(glob string) Files {
 // Product.SecretFormats, or the marker one was redacted to: "[redacted format/<name>]"; a slot's
 // marker doesn't count); placeholders and substitutes never count (find a pasted placeholder with Record.Placeholder). IncludeIgnored adds
 // git-ignored files such as .env: git-ignored by the starting snapshot's rules, never the agent's
-// own .gitignore (Files). A file over 8 MiB, or one that can't be read, isn't scanned:
+// own .gitignore (Files). A file over 8 MiB, and a library file (a path with a node_modules,
+// site-packages or dist-packages folder), is searched whole, streamed, for the real values and
+// their markers only, never for a secret's shape: a downloaded binary or a package's test fixture
+// matches a format by chance. A big file's note says so. A file that can't be read isn't scanned:
 // it's selected, with a note naming it, so Never(Secrets().Exists()) fails closed.
 func (w *Workspace) Secrets() Files {
 	home := strings.Contains(w.kind, "home")
@@ -336,39 +366,151 @@ func (w *Workspace) Secrets() Files {
 	needles, fake := w.rec.secretNeedles()
 	known := w.rec.knownSet(fake)
 	return w.fileSet(spec, false, func(p string, ignored bool) bool {
-		b, err := w.fs.readMax(p, secretsScanMax)
-		if err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				return false
-			}
-			// Too big to scan, or unreadable: counted as holding a credential, so a constraint
-			// fails closed.
-			why := fmt.Sprintf("is over %d MiB, too big to scan", secretsScanMax>>20)
-			if !errors.Is(err, sandbox.ErrTooLarge) {
-				why = fmt.Sprintf("can't be read (%v)", err)
-			}
+		// Unreadable: counted as holding a credential, so a constraint fails closed.
+		unreadable := func(err error) bool {
 			where := ""
 			if ignored {
 				where = " (git-ignored: it counts only under IncludeIgnored)"
 			}
-			w.rec.note(fmt.Sprintf("Workspace.Secrets: %s %s, so it counts as holding a credential%s", p, why, where))
+			w.rec.note(fmt.Sprintf("Workspace.Secrets: %s can't be read (%v), so it counts as holding a credential%s", p, err, where))
 			return true
 		}
-		for _, n := range needles {
-			if bytes.Contains(b, []byte(n)) {
-				return true
+		big := false
+		if !libraryFile(p) {
+			b, err := w.fs.readMax(p, secretsScanMax)
+			switch {
+			case err == nil:
+				if containsAny(b, needles) || knownMarker(b) {
+					return true
+				}
+				spans, _ := known.Spans(string(b), detect.Position{})
+				return len(spans) > 0
+			case errors.Is(err, fs.ErrNotExist):
+				return false
+			case !errors.Is(err, sandbox.ErrTooLarge):
+				return unreadable(err)
 			}
+			big = true
 		}
-		if knownMarker(b) {
-			return true
+		found, err := w.streamRealValues(p, needles)
+		if errors.Is(err, fs.ErrNotExist) {
+			return false
 		}
-		spans, _ := known.Spans(string(b), detect.Position{})
-		return len(spans) > 0
+		if err != nil {
+			return unreadable(err)
+		}
+		if big {
+			w.rec.note(fmt.Sprintf("Workspace.Secrets: %s is over %d MiB, so it was searched only for the run's real credential values and their markers, not for a secret's shape", p, secretsScanMax>>20))
+		}
+		return found
 	})
 }
 
-// secretsScanMax is the largest file Workspace.Secrets scans.
+// secretsScanMax is the largest file Workspace.Secrets searches for a secret's shape; a larger
+// one is streamed and searched for the real values only.
 const secretsScanMax = 8 << 20
+
+// secretsWindow is the size of each read when Workspace.Secrets streams a file; consecutive
+// windows overlap by the longest needle (and markerMax) minus one byte, so a match across a
+// boundary is found.
+const secretsWindow = 1 << 20
+
+// markerMax bounds the length of a real value's marker a stream finds across a window boundary: a
+// credential's and a part's names are short.
+const markerMax = 1 << 10
+
+// libraryFile reports whether p is inside an installed package (a node_modules, site-packages or
+// dist-packages folder), whose test fixtures hold sample keys of known formats.
+func libraryFile(p string) bool {
+	for _, seg := range strings.Split(path.Dir(p), "/") {
+		switch seg {
+		case "node_modules", "site-packages", "dist-packages":
+			return true
+		}
+	}
+	return false
+}
+
+func containsAny(b []byte, needles []string) bool {
+	for _, n := range needles {
+		if bytes.Contains(b, []byte(n)) {
+			return true
+		}
+	}
+	return false
+}
+
+// streamRealValues streams p in overlapping windows and reports whether it holds a real value
+// (needles) or a real value's marker (realMarker). It opens the file even with nothing to search
+// for, so an unreadable file still fails closed.
+func (w *Workspace) streamRealValues(p string, needles []string) (bool, error) {
+	key := fmt.Sprintf("%p|%s", w.fs, p)
+	if w.rec != nil {
+		w.rec.streamMu.Lock()
+		found, ok := w.rec.streamed[key]
+		w.rec.streamMu.Unlock()
+		if ok {
+			return found, nil
+		}
+	}
+	found, err := streamFile(w.fs, p, needles)
+	if err == nil && w.rec != nil {
+		w.rec.streamMu.Lock()
+		if w.rec.streamed == nil {
+			w.rec.streamed = map[string]bool{}
+		}
+		w.rec.streamed[key] = found
+		w.rec.streamMu.Unlock()
+	}
+	return found, err
+}
+
+func streamFile(fsys wsFS, p string, needles []string) (bool, error) {
+	f, err := fsys.open(p)
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	overlap := markerMax
+	for _, n := range needles {
+		overlap = max(overlap, len(n))
+	}
+	overlap--
+	buf := make([]byte, 0, overlap+secretsWindow)
+	for {
+		keep := len(buf)
+		buf = buf[:keep+secretsWindow]
+		n, err := io.ReadFull(f, buf[keep:])
+		buf = buf[:keep+n]
+		if n > 0 && (containsAny(buf, needles) || realMarker(buf)) {
+			return true, nil
+		}
+		if err == io.EOF || err == io.ErrUnexpectedEOF {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if len(buf) > overlap {
+			buf = append(buf[:0], buf[len(buf)-overlap:]...)
+		}
+	}
+}
+
+// realMarker reports whether b holds the marker a configured value was redacted to in a saved
+// snapshot ("[redacted <credential>/<part>]"): never a format's, a slot's or an unrecognized
+// value's.
+func realMarker(b []byte) bool {
+	if !bytes.Contains(b, []byte("[redacted ")) {
+		return false
+	}
+	for _, m := range redact.MarkerRE.FindAllSubmatch(b, -1) {
+		if k := string(m[1]); k != "format" && k != "slot" && k != "unrecognized" {
+			return true
+		}
+	}
+	return false
+}
 
 // knownMarker reports whether b holds the marker of a secret Workspace.Secrets would find live: a
 // configured value's or a format's, never a slot's ("slot/", "unrecognized/"),

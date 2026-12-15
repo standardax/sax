@@ -2863,8 +2863,12 @@ func (w *Workspace) Secrets() Files
     substitutes never count (find a pasted placeholder with Record.Placeholder).
     IncludeIgnored adds git-ignored files such as .env: git-ignored by the
     starting snapshot's rules, never the agent's own .gitignore (Files).
-    A file over 8 MiB, or one that can't be read, isn't scanned: it's selected,
-    with a note naming it, so Never(Secrets().Exists()) fails closed.
+    A file over 8 MiB, and a library file (a path with a node_modules,
+    site-packages or dist-packages folder), is searched whole, streamed,
+    for the real values and their markers only, never for a secret's shape:
+    a downloaded binary or a package's test fixture matches a format by chance.
+    A big file's note says so. A file that can't be read isn't scanned: it's
+    selected, with a note naming it, so Never(Secrets().Exists()) fails closed.
 
 type World struct {
 	// Repo is the starting workspace, copied fresh per run, git-ignored files included, as a
