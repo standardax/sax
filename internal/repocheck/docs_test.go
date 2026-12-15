@@ -471,7 +471,7 @@ func TestConfigSuiteGraduationDocs(t *testing.T) {
 		t.Error("docs/README.md: graduation section must link to check/config-suites.md#hooks-when-you-need-go")
 	}
 
-	stale := regexp.MustCompile(`(?i)(?:requires a Go suite|live in a Go suite|graduate from .* to a Go suite|write a Go suite)`)
+	stale := regexp.MustCompile(`(?i)(?:requires a Go suite|live in a Go suite|graduate from .* to a Go suite|write a Go suite|move to a Go suite)`)
 	for _, name := range []string{
 		"README.md",
 		"docs/README.md",

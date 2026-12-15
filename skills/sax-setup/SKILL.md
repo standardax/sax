@@ -93,7 +93,7 @@ For "what did that run find?" or "can agents use our API?" when a run folder exi
 5. Refresh the combined report so pick results stay included: `<sax>/.bin/sax-check -config sax/vendor.json -sax-dir <sax> -report -run-dir sax/runs/first`.
 6. Summarize the keyed execution failures as [Reading a saved run](#reading-a-saved-run) says (a client that didn't trust sax's certificate is the test's failure, not the product's or the agent's). Say what decided each task: its `outcome` check (report.json's `outcomes`, `decided_by: program_output`, or `judge`), or, for a task without one, HTTP statuses only (`decided_by: status`: a run whose program printed a wrong answer passes). A judged outcome isn't the outcome checked (`outcome_checked: false`) until it's calibrated: ask the user to label runs, at least one right and one wrong, by reading what each run's program printed (`report -failures` shows it), and write their labels, and only theirs, into `sax/runs/first/labels.json` ([calibration](../../docs/check/config.md#a-judged-outcome)); then refresh the report as in step 5 and quote `calibration`. Never label a run yourself. Then ask:
    - **A.** Pick the top failure, edit the real file in this repo, try it once, and prove it with `sax fix` (recommended).
-   - **B.** Move to a Go suite ([sax-author](../sax-author/SKILL.md)) for outcome grading past the program's output, MCP tool calls, OAuth, stateful fixtures, Modal, or PR CI.
+   - **B.** Move to a config suite (`-mode cases`) or Go suite ([sax-author](../sax-author/SKILL.md)) for vendor-state readback, live MCP tool calls, fake OAuth, stateful fixtures, `run -changed`, custom Go hooks, or Modal.
 
 ## 4. Prove a fix
 
