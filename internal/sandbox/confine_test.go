@@ -82,6 +82,60 @@ func TestReadInRootRefusesWhatTheAgentPlants(t *testing.T) {
 	}
 }
 
+// OpenInRoot, for a reader that streams, is confined as ReadInRoot is, with no size limit: a file
+// over any limit opens, a link out of the folder, a FIFO or a directory never does, and none blocks.
+func TestOpenInRootRefusesWhatTheAgentPlants(t *testing.T) {
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "credentials"), []byte("REAL"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(os.WriteFile(filepath.Join(dir, "big"), bytes.Repeat([]byte("x"), 2048), 0o644))
+	must(os.Symlink("big", filepath.Join(dir, "big-link")))
+	must(os.Symlink(filepath.Join(outside, "credentials"), filepath.Join(dir, "abs-link")))
+	must(os.Symlink(outside, filepath.Join(dir, "linked-dir")))
+	must(syscall.Mkfifo(filepath.Join(dir, "fifo"), 0o666))
+	must(os.Symlink("fifo", filepath.Join(dir, "fifo-link")))
+	must(os.Mkdir(filepath.Join(dir, "sub"), 0o755))
+	for _, rel := range []string{"big", "big-link"} {
+		f, err := OpenInRoot(dir, rel)
+		if err != nil {
+			t.Fatalf("%s: %v", rel, err)
+		}
+		st, err := f.Stat()
+		f.Close()
+		if err != nil || st.Size() != 2048 {
+			t.Errorf("%s: %v %v", rel, st, err)
+		}
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for _, rel := range []string{"abs-link", "linked-dir/credentials", "fifo", "fifo-link", "sub", "../" + filepath.Base(outside) + "/credentials", "missing"} {
+			if f, err := OpenInRoot(dir, rel); err == nil {
+				f.Close()
+				t.Errorf("%s was opened", rel)
+			}
+		}
+		for _, rel := range []string{"fifo", "fifo-link"} {
+			if _, err := OpenInRoot(dir, rel); !errors.Is(err, ErrNotRegular) {
+				t.Errorf("%s: %v", rel, err)
+			}
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("an open blocked")
+	}
+}
+
 // RemoveInRoot never passes through a symlink: a directory on the way that the agent replaced with
 // a link to a host folder leaves that folder alone.
 func TestRemoveInRootDoesntFollowSymlinks(t *testing.T) {

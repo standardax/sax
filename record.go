@@ -68,6 +68,11 @@ type Record struct {
 	// the refusal of a run without the judge's key counts.
 	heldJudged bool
 
+	// streamed is what Workspace.Secrets found streaming a big or library file, by snapshot and
+	// path, so a check that selects the secrets again doesn't read the file again.
+	streamMu sync.Mutex
+	streamed map[string]bool
+
 	notesMu sync.Mutex
 	notes   []string // what offline Exec reports for the run's notes
 	// noteTo, set on a Drive's record so far (Session.Now), adds each new note to the run's
