@@ -316,7 +316,10 @@ func (t *Tracker) Blocked(msgs []Message, blocked map[int]string) {
 		g, own := blocked[i]
 		msg := BlockedMessage
 		if !own {
-			g, msg = first, BatchRefusedMessage
+			g = first
+			if len(msgs) > 1 {
+				msg = BatchRefusedMessage
+			}
 		}
 		res, _ := json.Marshal(map[string]string{"text": msg}) // what the client was told
 		t.emit(at, rec.ToolCall{Tool: tool, Args: args, Result: res, IsError: true, Blocked: g})

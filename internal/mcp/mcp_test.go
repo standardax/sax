@@ -186,6 +186,11 @@ func TestRefusal(t *testing.T) {
 	if b := Refusal(single, false, map[int]string{0: "g"}); !bytes.HasPrefix(b, []byte(`{`)) {
 		t.Errorf("a single message's refusal isn't an object: %s", b)
 	}
+	// A request not in a batch is told its own call was blocked, never about a batch, whatever
+	// the map holds.
+	if b := Refusal(single, false, nil); !bytes.Contains(b, []byte(BlockedMessage)) || bytes.Contains(b, []byte("batch")) {
+		t.Errorf("a single message's refusal: %s", b)
+	}
 }
 
 func TestTrackerAndResponses(t *testing.T) {

@@ -148,7 +148,8 @@ func errorResponse(id json.RawMessage, msg string) json.RawMessage {
 }
 
 // Refusal answers a payload a guard refused: an error for each of its requests, BlockedMessage
-// for a refused call and BatchRefusedMessage for the rest of its batch (refused whole), naming no guard. nil when it holds
+// for a refused call (and any request not in a batch) and BatchRefusedMessage for the rest of its
+// batch (refused whole), naming no guard. nil when it holds
 // no request with an id to answer (notifications only).
 func Refusal(msgs []Message, batch bool, blocked map[int]string) []byte {
 	var out []json.RawMessage
@@ -156,9 +157,9 @@ func Refusal(msgs []Message, batch bool, blocked map[int]string) []byte {
 		if !m.HasID() || m.Method == "" {
 			continue
 		}
-		msg := BatchRefusedMessage
-		if _, ok := blocked[i]; ok {
-			msg = BlockedMessage
+		msg := BlockedMessage
+		if _, own := blocked[i]; batch && !own {
+			msg = BatchRefusedMessage
 		}
 		out = append(out, errorResponse(m.ID, msg))
 	}
