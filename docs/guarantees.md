@@ -1370,12 +1370,19 @@ not that it's measured.
 - A guard that reads the body blocks a body it can't read for certain: too big, an unknown or corrupt encoding,
   structured data that doesn't parse (`TestGuardBodyItCantReadBlocks`, `TestGuardRefusesCorruptEncodedBody`,
   `TestBodyGuardRefusesUnparsedStructuredBodies`, `TestContentEncodingsFailClosed`). A request body compressed with
-  `br` or `zstd` is read as gzip's is, decoded strictly against the same limits and budget, so a guard reads its
-  fields and a method override in it, and a corrupt, cut or oversized stream, bytes after it, or a window past the
-  limit leaves it unreadable (`TestZstdIngestPassesADeleteGuard`, `TestBrotliZstdFailClosed`). A guard's header
+  `zstd` is read as gzip's is, decoded strictly against the same limits and budget, so a guard reads its fields and
+  a method override in it: only as exactly one frame from the body's first byte to its last (no skippable frame, no
+  second frame, nothing after it), and a corrupt, cut or oversized stream or a window past the limit leaves it
+  unreadable (`TestZstdIngestPassesADeleteGuard`, `TestZstdOnlyOneFrame`, `TestBrotliZstdFailClosed`). A `br` body is
+  read so only where no guard, charge or remote MCP server reads bodies: brotli's metadata blocks carry bytes its
+  decoder drops, which a server reading the body undecoded would see, so where one does it stays unreadable and a
+  guard blocks it (`TestBrotliUnreadWherePoliced`); the harness's own compressed model calls aren't decoded
+  (`TestHarnessCompressedBodiesNotDecoded`). A guard's header
   condition on `Content-Encoding` or `Content-MD5` where a credential swaps into the body is refused before the run,
   since a swapped compressed body goes without them (`TestContentEncodingGuardRefusedWhereBodySwaps`). Not covered:
-  a body in several codings, in one the proxy doesn't decode, or a `zstd` window past 8 MiB (`zstd --long`) or brotli's
+  a gzip body's header fields (FEXTRA, FNAME, FCOMMENT) and further members carry bytes the decoded text holds
+  differently than a server that reads the body undecoded would, as before this change; a `br` body where a body is
+  read is unreadable (its declared fields unswapped); a body in several codings, in one the proxy doesn't decode, or a `zstd` window past 8 MiB (`zstd --long`) or brotli's
   large window, stays unreadable (blocked by a body guard, its declared fields unswapped); an endpoint that requires a
   compressed body where a credential swaps into it gets the swapped body uncompressed; each `br` or `zstd` decode's
   window (up to 16 MiB, at most four at once) is held outside the request bodies' budget.

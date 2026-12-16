@@ -110,15 +110,24 @@ func (t *SwapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 				b := head
 				if plain {
 					b = ps.body(out.Header, head)
-				} else if dec, ok := decodeRequest(out.Header, head, swapLimit); ok {
+				} else {
 					// As the proxy does: swapped, the body goes decoded, without its Content-Encoding;
-					// unchanged, or one that doesn't decode, as it came.
-					h := out.Header.Clone()
-					if swapped := ps.body(h, dec); !bytes.Equal(swapped, dec) {
-						out.Header = h
-						out.Header.Del("Content-Encoding")
-						out.Header.Del("Content-Md5")
-						b = swapped
+					// unchanged, or one that doesn't decode, as it came. One that can't be decoded now
+					// (every decode slot taken) is an error, never sent with its placeholders.
+					enc, _ := requestEncoding(out.Header)
+					dec, err := decodeRequestBody(enc, head, swapLimit, false, nil)
+					switch {
+					case errors.Is(err, errBusy):
+						return nil, redactedError{msg: "the request's compressed body couldn't be decoded now (busy): not sent"}
+					case err == nil:
+						h := out.Header.Clone()
+						if swapped := ps.body(h, dec); !bytes.Equal(swapped, dec) {
+							out.Header = h
+							for _, k := range swappedDigests {
+								out.Header.Del(k)
+							}
+							b = swapped
+						}
 					}
 				}
 				out.Body, out.ContentLength = io.NopCloser(bytes.NewReader(b)), int64(len(b))

@@ -646,7 +646,7 @@ func (p *Proxy) admit(w http.ResponseWriter, r *http.Request, e *entry) bool {
 			p.heldBytes.Add(-hold.taken)
 		})
 	}
-	in := admitIn{r: r, target: e.target, host: e.host, u: e.u, q: e.q, header: e.orig, head: e.head, complete: e.rest == nil, hold: hold}
+	in := admitIn{r: r, target: e.target, host: e.host, u: e.u, q: e.q, header: e.orig, head: e.head, complete: e.rest == nil, hold: hold, harness: e.harness}
 	if p.onAdmission != nil {
 		p.onAdmission(in)
 	}
@@ -809,8 +809,9 @@ func (p *Proxy) outbound(r *http.Request, e *entry) *http.Request {
 			h := out.Header.Clone()
 			if swapped := ps.body(h, e.gr.body); !bytes.Equal(swapped, e.gr.body) {
 				out.Header = h
-				out.Header.Del("Content-Encoding")
-				out.Header.Del("Content-Md5")
+				for _, k := range swappedDigests {
+					out.Header.Del(k)
+				}
 				body, whole = swapped, true
 			}
 		case e.gr.bodyOK:

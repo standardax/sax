@@ -351,8 +351,11 @@ or a brotli metadata block the decoded text doesn't hold) is swapped in the deco
 `encodedSwappable`; not inside S3's streaming framing): unchanged it goes byte for byte, and with a value swapped it
 goes decoded, its `Content-Encoding` and `Content-MD5` dropped, with its new length, while the record keeps the
 agent's header and the decoded body with placeholders (`TestBrotliBodyPlacementSwapped`,
-`TestCompressedBodyUnchangedGoesAsSent`). `br` and `zstd` decode strictly (`decodeRequestBody`): a corrupt or cut
-stream, bytes after it, a brotli large window or a zstd window past 8 MiB fail it, and at most four such decodes run (one that waits 5 seconds for a slot gets the 503)
+`TestCompressedBodyUnchangedGoesAsSent`); swapped, it also loses the digests of the bytes sent (`Content-Digest`,
+`Digest`, `Repr-Digest`). `br` and `zstd` decode strictly (`decodeRequestBody`): a zstd body is exactly one frame
+from its first byte to its last (`zstdFrameEnd`: no skippable or second frame), a `br` body is read only where
+nothing reads bodies (`policedHost`: brotli's metadata blocks hold bytes its decoder drops), the harness's own
+aren't decoded, and a corrupt or cut stream, a brotli large window or a zstd window past 8 MiB fail it, and at most four such decodes run (one that waits 5 seconds for a slot gets the 503)
 at once, each holding its window (up to 16 MiB) beside the budget below (`TestBrotliZstdFailClosed`). The bodies held whole at once (each up to 32 MiB) share 256 MiB, counted as they came, and with the copies made reading
 them for the guards (a decoded body, a second reading; a swapped copy isn't counted) counted for a request the guards
 pass: a request that would pass it gets a 503 `service_unavailable` (`TestRequestBodiesShareABudget`,

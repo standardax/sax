@@ -116,6 +116,9 @@ type admitIn struct {
 	complete bool
 	// hold, when set (the live proxy), is the budget the body is decoded against (bodyHold).
 	hold *bodyHold
+	// harness is the harness's own traffic (its model calls): no guard or charge reads it, so a
+	// br or zstd body of its isn't decoded (unread).
+	harness bool
 }
 
 // admitted is admission's answer. gr is the request as the guards read it (built: once the path
@@ -177,7 +180,17 @@ func (pol *policy) admission(in admitIn) admitted {
 		a.refusal = &refusal{status: http.StatusForbidden, Refused: rec.RefusedQuery}
 		return a
 	}
-	a.gr, a.built = newGuardReq(in.r, in.host, in.u, in.q, in.header, in.head, in.complete, in.hold), true
+	// A br or zstd body of the harness's own isn't decoded: nothing reads it, and its decodes would
+	// take the slots and budget the agent's bodies need. A br body isn't read where a guard, a
+	// charge or a remote MCP server reads bodies (policedHost): brotli's metadata blocks carry
+	// bytes its decoder drops, which a server reading the body undecoded would see, so it's
+	// unreadable there, as before (a body guard blocks it).
+	enc, _ := requestEncoding(in.header)
+	unread := (enc == "br" || enc == "zstd") && in.harness || enc == "br" && pol.cfg.policedHost(in.host)
+	a.gr, a.built = newGuardReq(in.r, in.host, in.u, in.q, in.header, in.head, in.complete && !unread, in.hold), true
+	if unread && in.complete {
+		a.gr.undecodable = true
+	}
 	if pol.ambiguousBody(in.host, in.header, a.gr) {
 		a.refusal = &refusal{status: http.StatusForbidden, Refused: rec.RefusedBody}
 		return a

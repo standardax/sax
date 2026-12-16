@@ -189,7 +189,8 @@ swaps only its markers. Its requests aren't the agent's and aren't recorded; its
 (other than to loopback), or a body over 32 MiB or with a `Content-Encoding` the proxy doesn't decode, is sent
 unswapped. A request body compressed with `gzip`, `deflate`, `br` or `zstd` is swapped in its decoding, by the proxy
 and the host clients alike: unchanged it goes as it came, and with a value swapped in it goes decoded, without its
-`Content-Encoding` (or a `Content-MD5`), with its new length. Servers accept uncompressed bodies; an endpoint that
+`Content-Encoding` (or a `Content-MD5`), with its new length. A `br` body is read, and swapped, only on a host where no guard, charge or remote MCP server reads bodies.
+Servers accept uncompressed bodies; an endpoint that
 demands a compressed one isn't supported where a credential swaps into the body, and a guard's header condition on
 `Content-Encoding` or `Content-MD5` there is refused, as one on `Content-Type` is.
 

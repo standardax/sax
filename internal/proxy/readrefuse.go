@@ -30,6 +30,27 @@ func (c *Config) methodHost(host string) bool {
 	return false
 }
 
+// policedHost reports whether anything reads request bodies on host: a request guard, a charge, or
+// a remote MCP server's endpoint (its tool guards and tool-call record read the calls).
+func (c *Config) policedHost(host string) bool {
+	for _, g := range c.Guards {
+		if g.Server == "" && namesHost(g.To, host) {
+			return true
+		}
+	}
+	for _, ch := range c.Charges {
+		if hostNamed(ch.To, host) {
+			return true
+		}
+	}
+	for _, s := range c.MCP {
+		if s.Endpoint != nil && hostNamed(*s.Endpoint, host) {
+			return true
+		}
+	}
+	return false
+}
+
 func namesHost(specs []pattern.Spec, host string) bool {
 	for _, s := range specs {
 		if hostNamed(s, host) {

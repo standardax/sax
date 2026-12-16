@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"reflect"
 	"strings"
@@ -228,5 +229,121 @@ func TestWindowedDecodesWaitBounded(t *testing.T) {
 	hold := &bodyHold{used: &used, max: 1 << 20}
 	if _, err := decodeRequestBody("zstd", zstded(t, []byte(`{"n":1}`)), swapLimit, false, hold); !errors.Is(err, errBusy) || !hold.busy {
 		t.Fatalf("err %v, busy %v", err, hold.busy)
+	}
+}
+
+// A zstd body is read only as exactly one frame from its first byte to its last: a skippable frame
+// before or after it, or a second frame, holds bytes a server reading the body some other way sees,
+// so it's unreadable, and a guard on the host blocks it.
+func TestZstdOnlyOneFrame(t *testing.T) {
+	one := zstded(t, []byte(`{"events":[]}`))
+	skippable := append([]byte{0x50, 0x2a, 0x4d, 0x18, 14, 0, 0, 0}, "_method=DELETE"...)
+	for name, b := range map[string][]byte{
+		"a skippable frame first": append(append([]byte{}, skippable...), one...),
+		"a skippable frame after": append(append([]byte{}, one...), skippable...),
+		"a second frame":          append(append([]byte{}, one...), zstded(t, []byte("_method=DELETE"))...),
+	} {
+		if out, err := decodeRequestBody("zstd", b, swapLimit, false, nil); err == nil {
+			t.Errorf("%s: decoded %q", name, out)
+		}
+	}
+	if end, ok := zstdFrameEnd(one); !ok || end != len(one) {
+		t.Fatalf("one frame ends at %d of %d (%v)", end, len(one), ok)
+	}
+	cfg := viaJSON(t, Config{Guards: []Guard{{Name: "no deletes", Method: "DELETE", To: []pattern.Spec{spec("api.logs.test", "/v1/*")}}}})
+	e := newEnv(t, cfg, map[string]http.HandlerFunc{"api.logs.test": echo})
+	b := append(append([]byte{}, one...), skippable...)
+	if resp, body := e.post("https://api.logs.test/v1/datasets/x", "application/x-www-form-urlencoded", b, "Content-Encoding", "zstd"); resp.StatusCode != 403 {
+		t.Errorf("a hidden override after the frame: %d %s, want blocked", resp.StatusCode, body)
+	}
+}
+
+// A br body isn't read where a guard, a charge or a remote MCP server reads bodies: brotli's
+// metadata blocks carry bytes its decoder drops, so a guard there blocks it as unreadable; where
+// nothing reads bodies it's read (and swapped: TestBrotliBodyPlacementSwapped).
+func TestBrotliUnreadWherePoliced(t *testing.T) {
+	cfg := viaJSON(t, Config{Guards: []Guard{{Name: "no deletes", Method: "DELETE", To: []pattern.Spec{spec("api.logs.test", "/v1/*")}}}})
+	e := newEnv(t, cfg, map[string]http.HandlerFunc{"api.logs.test": echo, "api.other.test": echo})
+	b := brotlied(t, []byte(`{"events":[]}`))
+	if resp, body := e.post("https://api.logs.test/v1/datasets/x/ingest", "application/json", b, "Content-Encoding", "br"); resp.StatusCode != 403 {
+		t.Errorf("br on a guarded host: %d %s, want blocked", resp.StatusCode, body)
+	}
+	if resp, body := e.post("https://api.other.test/v1/x", "application/json", b, "Content-Encoding", "br"); resp.StatusCode != 200 {
+		t.Errorf("br elsewhere: %d %s", resp.StatusCode, body)
+	}
+	for _, c := range []Config{
+		{Guards: []Guard{{Name: "g", To: []pattern.Spec{spec("api.logs.test", "/*")}}}},
+		{Charges: []Charge{{To: spec("api.logs.test", "/*"), USD: 1}}},
+		{MCP: []MCPServer{{Name: "m", Endpoint: &pattern.Spec{Host: "api.logs.test", Path: "/mcp"}}}},
+	} {
+		if !c.policedHost("api.logs.test") || c.policedHost("api.other.test") {
+			t.Errorf("policedHost %+v", c)
+		}
+	}
+}
+
+// The harness's own br and zstd bodies (its model calls) aren't decoded: they never wait for a
+// decode slot or take the budget the agent's bodies need.
+func TestHarnessCompressedBodiesNotDecoded(t *testing.T) {
+	prev := windowWait
+	windowWait = 20 * time.Millisecond
+	t.Cleanup(func() { windowWait = prev })
+	e := newEnv(t, Config{HarnessHosts: []string{"api.model.test"}}, map[string]http.HandlerFunc{"api.model.test": echo})
+	for i := 0; i < cap(windowedDecodes); i++ {
+		windowedDecodes <- struct{}{}
+	}
+	t.Cleanup(func() {
+		for i := 0; i < cap(windowedDecodes); i++ {
+			<-windowedDecodes
+		}
+	})
+	for _, c := range []struct {
+		enc string
+		b   []byte
+	}{{"br", brotlied(t, []byte(`{"model":"m"}`))}, {"zstd", zstded(t, []byte(`{"model":"m"}`))}} {
+		if resp, body := e.post("https://api.model.test/v1/messages", "application/json", c.b, "Content-Encoding", c.enc); resp.StatusCode != 200 {
+			t.Errorf("%s model call with every slot taken: %d %s", c.enc, resp.StatusCode, body)
+		}
+	}
+}
+
+// A host client's compressed body that can't be decoded now (every slot taken) is an error, never
+// sent with its placeholders; a swapped one drops the digests of the bytes sent.
+func TestSwapTransportCompressedBody(t *testing.T) {
+	var got *http.Request
+	var gotBody []byte
+	tr := &SwapTransport{Creds: func() []Credential { return []Credential{placedCred("body:adminKey")} }, Base: rtFunc(func(r *http.Request) (*http.Response, error) {
+		got = r
+		gotBody, _ = io.ReadAll(r.Body)
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("{}")), Header: http.Header{}}, nil
+	})}
+	plain := []byte(fmt.Sprintf(`{"adminKey":%q}`, phKey))
+	post := func() (*http.Response, error) {
+		req, _ := http.NewRequest("POST", "https://api.vendor.test/v1/push", bytes.NewReader(zstded(t, plain)))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Encoding", "zstd")
+		req.Header.Set("Content-Digest", "sha-256=:bWFkZS11cA==:")
+		return tr.RoundTrip(req)
+	}
+	if _, err := post(); err != nil {
+		t.Fatal(err)
+	}
+	if want := strings.Replace(string(plain), phKey, realKey, 1); string(gotBody) != want || got.Header.Get("Content-Encoding") != "" || got.Header.Get("Content-Digest") != "" {
+		t.Fatalf("sent %q (encoding %q, digest %q)", gotBody, got.Header.Get("Content-Encoding"), got.Header.Get("Content-Digest"))
+	}
+	prev := windowWait
+	windowWait = 20 * time.Millisecond
+	t.Cleanup(func() { windowWait = prev })
+	for i := 0; i < cap(windowedDecodes); i++ {
+		windowedDecodes <- struct{}{}
+	}
+	t.Cleanup(func() {
+		for i := 0; i < cap(windowedDecodes); i++ {
+			<-windowedDecodes
+		}
+	})
+	got = nil
+	if _, err := post(); err == nil || got != nil {
+		t.Fatalf("busy: err %v, sent %v", err, got != nil)
 	}
 }

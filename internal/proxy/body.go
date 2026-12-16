@@ -123,6 +123,10 @@ func decodeRequestPartial(h http.Header, b []byte, limit int64) ([]byte, bool) {
 	return out, err == nil
 }
 
+// swappedDigests are the headers a compressed request body sent decoded after a swap loses beside
+// its Content-Encoding: digests of the bytes the agent sent, which the body no longer is.
+var swappedDigests = []string{"Content-Encoding", "Content-Md5", "Content-Digest", "Digest", "Repr-Digest"}
+
 // zstdMaxWindow is the largest zstd window a request body may use: RFC 8878's recommended decoder
 // support (8 MiB). A frame asking for more doesn't decode, and the body is unreadable.
 const zstdMaxWindow = 8 << 20
@@ -166,6 +170,12 @@ func decodeRequestBody(enc string, b []byte, limit int64, partial bool, hold *bo
 	case "br":
 		r = brotli.NewReader(bytes.NewReader(b)) // standard windows only: a large-window stream fails
 	case "zstd":
+		if end, ok := zstdFrameEnd(b); !partial && (!ok || end != len(b)) {
+			// One frame, starting at the body's first byte and ending at its last: a skippable
+			// frame or a second frame (which klauspost's reader would skip or decode) could hold
+			// bytes a server reading the body some other way sees.
+			return nil, errors.New("zstd: not exactly one frame")
+		}
 		zr, err := zstd.NewReader(bytes.NewReader(b), zstd.WithDecoderConcurrency(1), zstd.WithDecoderLowmem(true),
 			zstd.WithDecoderMaxWindow(zstdMaxWindow))
 		if err != nil {
@@ -175,6 +185,58 @@ func decodeRequestBody(enc string, b []byte, limit int64, partial bool, hold *bo
 		r = zr
 	}
 	return readDecoded(hold.reader(r), limit, partial, hold)
+}
+
+// zstdMagic starts a zstd frame (RFC 8878 3.1.1).
+var zstdMagic = []byte{0x28, 0xb5, 0x2f, 0xfd}
+
+// zstdFrameEnd is where the zstd frame at the start of b ends (RFC 8878 3.1.1: the frame header,
+// its blocks to the last, and the checksum when the header says so), and whether b starts with a
+// frame (not a skippable one) that parses that far.
+func zstdFrameEnd(b []byte) (int, bool) {
+	if len(b) < 6 || !bytes.Equal(b[:4], zstdMagic) {
+		return 0, false
+	}
+	fhd := b[4]
+	if fhd&0x08 != 0 { // the reserved bit
+		return 0, false
+	}
+	single, checksum := fhd&0x20 != 0, fhd&0x04 != 0
+	i := 5
+	if !single {
+		i++ // the window descriptor
+	}
+	i += [4]int{0, 1, 2, 4}[fhd&3] // the dictionary ID
+	fcs := [4]int{0, 2, 4, 8}[fhd>>6]
+	if fhd>>6 == 0 && single {
+		fcs = 1
+	}
+	i += fcs
+	for {
+		if i+3 > len(b) {
+			return 0, false
+		}
+		h := int(b[i]) | int(b[i+1])<<8 | int(b[i+2])<<16
+		i += 3
+		switch size := h >> 3; (h >> 1) & 3 {
+		case 0, 2: // raw, compressed: size bytes
+			i += size
+		case 1: // RLE: one byte
+			i++
+		default: // reserved
+			return 0, false
+		}
+		if i > len(b) {
+			return 0, false
+		}
+		if h&1 != 0 { // the last block
+			break
+		}
+	}
+	if checksum {
+		i += 4
+	}
+	return i, i <= len(b)
 }
 
 // readDecoded reads a decoder's output: in partial (a capped capture) at most limit bytes, as far
