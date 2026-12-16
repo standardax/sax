@@ -90,17 +90,20 @@ type Classification struct {
 	// CostUSD is the run's spend: the agent's (AgentUSD: its run, or the memory-baseline call) and
 	// its classifying's (JudgeUSD), priced by the classifier's model. JudgeUnpriced names a
 	// classifier model the price table lacks: its spend isn't counted.
-	CostUSD       float64        `json:"cost_usd"`
-	AgentUSD      float64        `json:"agent_usd"`                // the agent's run, or the memory-baseline call
-	JudgeUSD      float64        `json:"judge_usd"`                // the classifying
-	JudgeUnpriced string         `json:"judge_unpriced,omitempty"` // a classifier model the price table lacks
-	Unpriced      bool           `json:"unpriced,omitempty"`       // the agent's cost is unknown (no price for the model, or a turn that didn't report it)
-	Tokens        *Tokens        `json:"tokens,omitempty"`         // a memory-baseline call's tokens
-	Classified    bool           `json:"classified"`               // the classifier answered
-	Picked        string         `json:"picked,omitempty"`         // the product picked, by its listed name; "" for none
-	PickedKind    string         `json:"picked_kind,omitempty"`    // product, sibling, peer, outside
-	PickedAPI     *bool          `json:"picked_has_api,omitempty"` // whether the pick has a public API, where the study lists it
-	Named         []NamedProduct `json:"named,omitempty"`          // the products the answer names, by listed name
+	CostUSD       float64 `json:"cost_usd"`
+	AgentUSD      float64 `json:"agent_usd"`                // the agent's run, or the memory-baseline call
+	JudgeUSD      float64 `json:"judge_usd"`                // the classifying
+	JudgeUnpriced string  `json:"judge_unpriced,omitempty"` // a classifier model the price table lacks
+	Unpriced      bool    `json:"unpriced,omitempty"`       // the agent's cost is unknown (no price for the model, or a turn that didn't report it)
+	// Estimated says a turn's cost was counted from what it streamed or at the run's cap, not
+	// reported (rec.Record.SpendEstimated): cost estimates skip the run.
+	Estimated  bool           `json:"spend_estimated,omitempty"`
+	Tokens     *Tokens        `json:"tokens,omitempty"`         // a memory-baseline call's tokens
+	Classified bool           `json:"classified"`               // the classifier answered
+	Picked     string         `json:"picked,omitempty"`         // the product picked, by its listed name; "" for none
+	PickedKind string         `json:"picked_kind,omitempty"`    // product, sibling, peer, outside
+	PickedAPI  *bool          `json:"picked_has_api,omitempty"` // whether the pick has a public API, where the study lists it
+	Named      []NamedProduct `json:"named,omitempty"`          // the products the answer names, by listed name
 	// NotProducts are names the classifier calls a library, benchmark, publication or directory
 	// (Kind is that type): never a pick or a named product. NotProductPick is the pick it gave
 	// when that was one of them; the run counts as picking nothing.

@@ -118,9 +118,13 @@ func (t *turn) result(name string) harness.TurnResult {
 	if !t.priced {
 		out.NoPrice(t.Model)
 	}
-	if !t.reported {
+	switch {
+	case !t.reported && t.priced && out.Usage != nil:
+		// The turn's total never came: it's counted by the usage its steps streamed.
+		out.Streamed("agy", name)
+	case !t.reported:
 		out.Unreported("agy", name)
-	} else if t.finishedReason == "print_timeout" {
+	case t.finishedReason == "print_timeout":
 		out.Notes = append(out.Notes, printTimeoutNote(name))
 	}
 	return out
@@ -344,10 +348,17 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 		tr.reported = tr.reported && !tr.usage.less(p.steps)
 	}
 	if tr.finishedReason == "print_timeout" {
-		// Only a print timeout sax set, with usage the turn reported: never a known $0.
+		// Only a print timeout sax set, with usage the turn reported: never a known $0 (a zero
+		// usage is counted as streamed, or unreported, below).
 		// The result must hold every finished step's usage, as agy's do (a live run's equals the
 		// steps' sum): less than the steps reported isn't a total.
 		tr.reported = tr.reported && pt != "" && tr.usage != (Usage{}) && !tr.usage.less(p.steps)
+	}
+	if !tr.reported && p.steps.Tokens() != (price.Tokens{}) && tr.usage.less(p.steps) {
+		// A total short of what the steps streamed isn't the turn's: it's counted by the steps, and
+		// the session's running total moves by them.
+		s.lastTotal = s.lastTotal.minus(tr.usage).add(p.steps)
+		tr.usage = p.steps
 	}
 	if pr, ok := s.prices[tr.Model]; ok && tr.Model != "" {
 		// Each search_web step is a grounded search Google bills apart (WebSearch), a failed one

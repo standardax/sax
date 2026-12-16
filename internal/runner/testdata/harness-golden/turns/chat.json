@@ -113,6 +113,7 @@
           ],
           "Raw": "{\"prompt\":\"You are a helpful assistant with access to MCP tools.\\n\\nYou have no tools in this conversation, no shell, no file system and no way to run code.\\n\\nThe current date is DATE.\",\"t\":\"T\",\"type\":\"system\"}\n{\"t\":\"T\",\"tools\":null,\"type\":\"tools\"}\n{\"t\":\"T\",\"text\":\"Message 1.\",\"type\":\"user\"}\n{\"error\":\"the API said no\",\"iteration\":1,\"t\":\"T\",\"type\":\"error\"}\n",
           "Reply": "",
+          "Spend": "unreported",
           "Unpriced": "claude-priced",
           "Usage": null,
           "Version": ""

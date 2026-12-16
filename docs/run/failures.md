@@ -82,7 +82,7 @@ automatically:
 | `api-calls-succeed` Not settled because the client sent nothing through its connection (`checks.EmptyTunnels`), or a request's `tls` is `client_rejected_cert` | infrastructure |
 | a `cert-rejected` Fact (the proxy marked the client's rejection, or an agent's failed command printed one, `CERTIFICATE_VERIFY_FAILED` and the like, beside a connection that carried no request); `task-outcome` Not settled for a failed run whose connections to the API carried no request, and report.json's `outcomes[].class` `infrastructure` | infrastructure |
 | a request's `lookup` that failed another way than `no such host` (a name that doesn't exist is `nonexistent-host`: agent or vendor) | infrastructure |
-| `agent_unpriced`, `judge_unpriced`, `vendor_uncounted`: a spend sax couldn't count | setup (a model with no price) or infrastructure (a turn that didn't report its spend) |
+| `agent_unpriced`, `judge_unpriced`, `vendor_uncounted`: a spend sax couldn't count | setup (a model with no price) or infrastructure (an uncapped run's turn that didn't report its spend; under a cap it's counted, `turns[].spend`) |
 | an `env-precheck` row that failed: a harness key unset, a model unpriced, the key's reference unset, a guard that blocks the docs | setup |
 | an `env-precheck` row that failed: Docker or the sandbox image lacking a tool, the proxy not building | infrastructure |
 | `selection.json` `errors` | infrastructure; `skipped` `refused`: setup; `skipped` `budget` and `stopped`: guard |

@@ -44,7 +44,10 @@ type turn struct {
 	// previous turn's. totalUsage is the total as reported.
 	usage, totalUsage Usage
 	hasUsage          bool // turn.completed reported usage
-	priced            bool // the price table had Model, so CostUSD is a cost and not just 0
+	// streamed: turn.completed never came, and usage is what the rollout's token counts gave for
+	// the turn (lastTokenTotal less the previous turn's total).
+	streamed bool
+	priced   bool // the price table had Model, so CostUSD is a cost and not just 0
 	// modelNote says why Model couldn't be read from Codex's session files, when it couldn't.
 	modelNote string
 	// rolloutNote says why the turn's web reads come from the stream alone, when Codex's
@@ -58,7 +61,7 @@ type turn struct {
 // tokens is the turn's usage for the record, nil when turn.completed reported none (a turn that
 // never finished has none, not 0 tokens).
 func (t *turn) tokens() *rec.Usage {
-	if !t.hasUsage {
+	if !t.hasUsage && !t.streamed {
 		return nil
 	}
 	u := t.usage
@@ -83,8 +86,13 @@ func (t *turn) result(name string) harness.TurnResult {
 	if !t.priced {
 		out.NoPrice(t.Model)
 	}
-	if !t.hasUsage {
-		// Codex reports a turn's tokens only at turn.completed: without them, its spend is unknown.
+	switch {
+	case t.hasUsage:
+	case t.streamed && t.priced:
+		// Codex reports a turn's tokens only at turn.completed: without them, the turn is counted
+		// by the token counts its rollout streamed.
+		out.Streamed("codex", name)
+	default:
 		out.Unreported("codex", name)
 	}
 	return out
@@ -245,6 +253,13 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 				tr.modelNote = rerr.Error()
 			}
 		default:
+			if total, ok := lastTokenTotal(b); ok && !tr.hasUsage {
+				// A turn cut before turn.completed: what its model calls streamed.
+				if u := common.UsageDelta(total, s.lastTotal, Usage.less, Usage.minus); u != (Usage{}) {
+					tr.usage, tr.streamed = u, true
+					s.lastTotal = total
+				}
+			}
 			enrichWeb(&tr, rolloutWeb(b, s.seenTurns), s.refs)
 			if tr.Model == "" {
 				if tr.Model = lastTurnModel(b); tr.Model == "" {

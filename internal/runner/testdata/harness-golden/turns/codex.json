@@ -461,6 +461,7 @@
           ],
           "Raw": "(the turn's output)",
           "Reply": "Starting the build.",
+          "Spend": "unreported",
           "Unpriced": "gpt-priced",
           "Usage": null,
           "Version": "9.8.7"
@@ -525,6 +526,7 @@
           ],
           "Raw": "(the turn's output)",
           "Reply": "",
+          "Spend": "unreported",
           "Unpriced": "gpt-priced",
           "Usage": null,
           "Version": "9.8.7"
@@ -763,6 +765,7 @@
           ],
           "Raw": null,
           "Reply": "",
+          "Spend": "unreported",
           "Unpriced": "gpt-priced",
           "Usage": null,
           "Version": "9.8.7"
@@ -810,6 +813,7 @@
           ],
           "Raw": null,
           "Reply": "",
+          "Spend": "unreported",
           "Unpriced": "gpt-priced",
           "Usage": null,
           "Version": "9.8.7"

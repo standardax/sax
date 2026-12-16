@@ -120,18 +120,27 @@ and `output` are required, `cached_input` defaults to `input` (an upper bound), 
 `internal/price/PRICES.md` and kept equal to it by `TestPricesDocumentsDefault`), and `price.Table(path)` is it with the table at
 path laid over it, model by model (an entry without `web_search` keeps the built-in fee): what every run, `fix`, `pick` and the judge price with.
 
-**Unknown spend.** A turn's spend is known only when the harness's own end-of-turn accounting came; otherwise its
-driver calls `TurnResult.Unreported` (`Unpriced` set, `harness.UnreportedNote`: "<harness>: turn <name> ended before
-its spend was reported: the run's cost is unknown"), and the run's spend is unknown like an unpriced model's
-(`rec.Record.AgentUnpriced`), never a known $0 or a partial sum. The accounting each needs: Claude Code's result line
+**Unreported spend.** A turn's spend is reported only when the harness's own end-of-turn accounting came. Otherwise
+Claude Code's, Codex's and agy's drivers count it by the usage streamed during the turn when there was some and the
+price table has its models (`TurnResult.Streamed`, `Spend` `harness.SpendStreamed`, `harness.StreamedNote`): Claude
+Code's assistant messages' `usage` by message ID (each field's largest across a message's lines, each message priced
+as one request; their `output_tokens` is the count when the message started, so this undercounts output), Codex's
+last `token_count` in its rollout (`info.total_token_usage`, less the previous turn's total), agy's steps' usage.
+With nothing streamed (and always for the other drivers) the driver calls `TurnResult.Unreported` (`Unpriced` set,
+`Spend` `harness.SpendUnreported`, `harness.UnreportedNote`: "<harness>: turn <name> ended before its spend was
+reported: the run's cost is unknown"); when the run's time limit cut the turn under a cap, the runner
+(`countUnreported`) counts it at what was left of the run's cap (`usdCap` less `AgentUSD`, or the driver's own count
+when more), an upper bound, as `harness.SpendCap` with `harness.CapNote` in place of the driver's note. Otherwise (no
+cap, or a turn that ended another way) the spend stays unknown (`rec.Record.AgentUnpriced`), never a known $0. Each
+turn's basis is `rec.Turn.Spend`, and `rec.Record.SpendEstimated` keeps such runs out of cost estimates. The accounting each needs: Claude Code's result line
 with `total_cost_usd` (a reported $0 is known); Codex's `turn.completed` with usage
 (`turn.failed` has none); agy's result with its total (at agy's own print timeout, a total the turn added to: a model call in flight at the cut may be missing, which a note says); Cursor's result with
 tokens; OpenCode's step that finished the turn, every step's tokens (a subagent's too), no error, and every
 subagent's session read; Pi's settled turn, not aborted, with no response stopped by an error and no retries given up; chat's model calls, a failed one counting as spent unless the provider refused it (a 4xx other than 408)
 or it was never sent (no key). `harnesstest.Run`'s `Spend` case cuts a fixture whose turn reported its spend before its
-last line and after its first: both must say the spend is unknown. Under a cap the runner stops the run at such a turn
-(`checkSpend`), unless the run's time limit or an interrupt cut it, which stop it themselves; the measure commands'
-gates stop starting runs after it either way.
+last line and after its first, with no price table: both must say the spend is unreported. A turn whose spend is
+still unknown (no price for its model) stops a capped run (`checkSpend`), unless the run's time limit or an interrupt
+cut it, which stop it themselves; the measure commands' gates stop starting runs after it either way.
 
 Each turn runs `codex exec --json --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --cd <dir>
 [--model <model>] [-c web_search="disabled"] [resume <thread id>] -` (the `-c` with `NoWebSearch`) in `/work` (or `SessionEnv.WorkDir`'s directory) with the message on stdin. The bypass

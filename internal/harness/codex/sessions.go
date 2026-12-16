@@ -142,3 +142,30 @@ func lastTurnModel(b []byte) string {
 	}
 	return model
 }
+
+// lastTokenTotal is the thread's running token total as a rollout's last token_count event
+// gives it (event_msg, payload.info.total_token_usage, written after each model response), and
+// whether it gave one: the usage a turn cut before turn.completed streamed.
+func lastTokenTotal(b []byte) (Usage, bool) {
+	var total Usage
+	found := false
+	for _, line := range bytes.Split(b, []byte("\n")) {
+		if !bytes.Contains(line, []byte(`"token_count"`)) {
+			continue
+		}
+		var l struct {
+			Type    string `json:"type"`
+			Payload struct {
+				Type string `json:"type"`
+				Info *struct {
+					Total *Usage `json:"total_token_usage"`
+				} `json:"info"`
+			} `json:"payload"`
+		}
+		if json.Unmarshal(line, &l) == nil && l.Type == "event_msg" && l.Payload.Type == "token_count" &&
+			l.Payload.Info != nil && l.Payload.Info.Total != nil {
+			total, found = *l.Payload.Info.Total, true
+		}
+	}
+	return total, found
+}

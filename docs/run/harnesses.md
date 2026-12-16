@@ -69,8 +69,9 @@ marked when it's lower) and a code, and refuses to run until it's given `-confir
 prints the notice with the estimate. A table that only repeats built-in prices needs no code. The table is read once,
 so editing the file afterwards changes nothing, and each run's `record.json` lists the custom prices it used
 (`custom_prices`), which the report's cost line names. A turn
-that ends before the harness reports what it spent (killed by a time limit, a crash, a cut stream) leaves the run's
-spend unknown, never $0: under a cap, no more runs start after it.
+that ends before the harness reports what it spent (killed by a time limit, a crash, a cut stream) is counted by the
+usage streamed during it, which may undercount, or, when the time limit cut it with nothing streamed, at what was
+left of the run's cap; the turn's `spend` in `record.json` says which ([guards and spending](../author/guards-and-spending.md)).
 
 ## OpenCode and Pi
 

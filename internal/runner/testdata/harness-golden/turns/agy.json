@@ -348,6 +348,7 @@
           ],
           "Raw": "(the turn's output)",
           "Reply": "",
+          "Spend": "unreported",
           "Unpriced": "gemini-4-neon-medium",
           "Usage": {
             "cached": 0,
@@ -687,6 +688,7 @@
           ],
           "Raw": "(the turn's output)",
           "Reply": "",
+          "Spend": "unreported",
           "Unpriced": "gemini-4-neon-low",
           "Usage": {
             "cached": 18856,
@@ -967,6 +969,7 @@
           ],
           "Raw": null,
           "Reply": "",
+          "Spend": "unreported",
           "Unpriced": "gemini-priced",
           "Usage": null,
           "Version": "9.8.7"
@@ -1015,6 +1018,7 @@
           ],
           "Raw": null,
           "Reply": "",
+          "Spend": "unreported",
           "Unpriced": "gemini-priced",
           "Usage": null,
           "Version": "9.8.7"

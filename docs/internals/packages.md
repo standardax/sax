@@ -401,7 +401,7 @@ needs its row in the table, by hand.
 
 - `internal/harness/chat`: 980 lines; imports harness, harness/lineio, llm, price, rec, sandbox.
 
-- `internal/harness/claudecode`: 830 lines; imports harness, harness/common, rec, sandbox.
+- `internal/harness/claudecode`: 830 lines; imports harness, harness/common, price, rec, sandbox.
 
 - `internal/harness/codex`: 1.8k lines; imports conffmt, harness, harness/common, price, rec, sandbox.
 

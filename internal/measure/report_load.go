@@ -50,6 +50,7 @@ type reportRun struct {
 	AgentUSD     float64
 	JudgeUSD     float64
 	Unpriced     bool   // the agent's cost is unknown (record.AgentUnpriced: no price, or a turn that didn't report it)
+	Estimated    bool   // a turn's cost was counted from what it streamed or at the cap (record.SpendEstimated)
 	JudgeUnpr    string // a judge model with no price: its spend isn't in JudgeUSD
 	// CustomPrices are the models the run priced at a price from -prices (record.json's
 	// custom_prices).
@@ -77,6 +78,7 @@ func newReportRun(dir string, labels map[string]string, v *verdict.Run, r *rec.R
 		out.AgentUSD, out.JudgeUSD, out.JudgeUnpr = r.AgentUSD, r.JudgeUSD, r.JudgeUnpriced
 		out.CostUSD = out.AgentUSD + out.JudgeUSD
 		out.Unpriced = r.AgentUnpriced != ""
+		out.Estimated = r.SpendEstimated()
 		for _, p := range r.CustomPrices {
 			out.CustomPrices = append(out.CustomPrices, p.Model)
 		}

@@ -550,7 +550,7 @@ func expectedAgentUSD(c *pickCellRun, model string, prices map[string]price.Pric
 	var t float64
 	n := 0
 	for _, r := range c.runs {
-		if r.Incomplete == "" && !r.Unpriced && r.AgentUSD > 0 {
+		if r.Incomplete == "" && !r.Unpriced && !r.Estimated && r.AgentUSD > 0 {
 			t += r.AgentUSD
 			n++
 		}
@@ -918,7 +918,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 						pr.Incomplete = r.Incomplete
 					}
 				}
-				pr.Unpriced = unpriced != ""
+				pr.Unpriced, pr.Estimated = unpriced != "", r != nil && r.SpendEstimated()
 				if harnessapi.Of(c.harness).ChoosesModel && pr.Model != "" {
 					mu.Lock()
 					if chosenModels[c.harness] == nil {

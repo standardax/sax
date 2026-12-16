@@ -223,10 +223,17 @@ refused, since the spend is unknown. More than one of `per_item`, `per_body` and
   its own. Claude Code reports dollars and reference runs spend
   nothing, so neither is refused. A turn that turns out unpriced anyway (Codex rerouted, or chose another model)
   stops the run under its cap's name ("usd limit" or "suite budget", "the spend of model X is unknown"), never
-  counting $0. So does a turn that ended before its harness reported what it spent (a crash, a cut stream, an error
-  before Claude Code's result line or Codex's `turn.completed`): its spend is unknown (`AgentUnpriced`, the run's
-  note "turn N ended before its spend was reported"). A turn the run's time limit or an interrupt cut short stops
-  the run for that reason instead; its unknown spend still stops later runs under a budget or study cap.
+  counting $0. A turn that ended before its harness reported what it spent (killed by the run's time limit, a crash,
+  a cut stream, an error before Claude Code's result line or Codex's `turn.completed`) is counted by the usage the
+  harness streamed during it, priced (Claude Code's assistant messages, Codex's token counts in its session file,
+  agy's steps): it may undercount, since a model call in flight at the cut isn't in it, and Claude Code's stream
+  carries each message's output tokens as they were when it started. With nothing streamed, a turn the run's time
+  limit cut is counted at what was left of the run's cap when it started, an upper bound; the turn's `spend` in
+  `record.json` says which (`streamed`, `cap`), and a note says so. Its run stops as a timeout, and later runs go on
+  under the budget with its spend counted. With no cap at all (none held, so none can close), or a turn that ended
+  another way with nothing streamed (a crash, a provider's refusal, which may have spent nothing), the spend stays
+  unknown (`AgentUnpriced`, `spend: "unreported"`), which stops a capped run. Runs counted from what streamed or at
+  the cap aren't used for cost estimates.
 - **Judge spend** is part of a run's cost. When the run is judged, the runner sets `rec.Record.AgentUSD` to the agent's
   spend (counted turn by turn); the run's judging (every judge call from Drive on, `llm.Usage.ByModel` by
   `provider/model`) is priced from the price table by the judge's model (`judgeSpend`, `measure.UsageUSD`) into
