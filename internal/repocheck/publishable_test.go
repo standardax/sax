@@ -220,12 +220,13 @@ func trackedFiles(t *testing.T) []string {
 
 // The notes a private review leaves in code are kept out of the published files: review codes
 // (an uppercase letter, a number and a finding, as in "Q3b-7"), references to pull requests and
-// their reviews ("#123", "review of #123"), numbered plans, decisions and review rounds, and file
+// their reviews ("#123", "review of #123"), numbered plans, decisions and review rounds (not inside a
+// hyphenated name such as the model gemini-decision-2), and file
 // names after review rounds ("x_round2_test.go"). Why a choice was made belongs in the comment
 // itself, in words.
 var (
 	processCode = regexp.MustCompile(`\b[AVWZ][0-9]+[a-z]?-[0-9]+[a-z]?\b`)
-	processNote = regexp.MustCompile(`(?i)(?:^|[\s(\[])#[0-9]{3}\b|\breview(?:ed)? (?:of )?(?:PR )?#[0-9]+|\b(?:fix list|decision|sweep|review round|queue item)[ -][0-9]+\b|\bPR [0-9]{3}\b` +
+	processNote = regexp.MustCompile(`(?i)(?:^|[\s(\[])#[0-9]{3}\b|\breview(?:ed)? (?:of )?(?:PR )?#[0-9]+|(?:^|[^\w-])(?:fix list|decision|sweep|review round|queue item)[ -][0-9]+\b|\bPR [0-9]{3}\b` +
 		`|\bclosed gap\s*\([0-9]+[a-z]?\)|\b(?:first|second|third|fourth|fifth|independent) review\b|\breview's (?:probes?|attack)|\b(?:the|a) reviewer's\b|\breviewers proved\b|\ba review found\b` +
 		`|(?:^|[^a-z0-9])rev[0-9]{3}[a-z]?(?:[^a-z0-9]|$)`)
 	// A finding or decision code in parentheses: "(N12)", "(F.S3)", "(D-2)". Case-sensitive, after no
@@ -307,6 +308,7 @@ func TestProcessNoteFindings(t *testing.T) {
 		"ok.go":                    "// sku BK-A5-24, color #fff and #000000, &#123;, see a.go#L120, v1.2.3, CVE-2026-1234\n",
 		"ok.md":                    "A 1080p video; the p8 key; step 3 of the sweep; an HTTP 302.\n",
 		"ok3.go":                   "// f(D-2), (d-2), (UTF-8), BK-D-2, (N - 1)\n",
+		"ok4.go":                   "// model gemini-decision-2, a my-sweep-3 name\n",
 		"x/report_test.go":         "package x\n",
 		"publishable_test.go":      "// W1-1\n",
 	}
@@ -322,7 +324,7 @@ func TestProcessNoteFindings(t *testing.T) {
 			t.Errorf("findings miss %q:\n%s", want, got)
 		}
 	}
-	for _, not := range []string{"ok.go", "ok.md", "ok2.go", "ok3.go", "report_test.go", "publishable_test.go"} {
+	for _, not := range []string{"ok.go", "ok.md", "ok2.go", "ok3.go", "ok4.go", "report_test.go", "publishable_test.go"} {
 		if strings.Contains(got, not) {
 			t.Errorf("findings name %q:\n%s", not, got)
 		}
