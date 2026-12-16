@@ -274,7 +274,7 @@ that can't be read leaves the stream's search, and a note (once per session) say
 `call_mcp_tool` → `rec.ToolCall` (Server, Tool, Args = `Arguments`; Result = the output if it's a JSON object, else
 `{"text": …}`): neither was seen in a recorded run, so their parameter names are a guess. Listings aren't
 events. An `agent_response` step's `text_delta`s, joined, → one `rec.Narration` (At = its first delta), added when
-the step is `DONE` or `ERROR`, or at the end of the stream for a step left in progress. The `result` event ends a turn: its `response` is the reply; status other than `SUCCESS` is a `*common.TurnError`
+the step is `DONE` or `ERROR`, or at the end of the stream for a step left in progress. The `result` event ends a turn: its `response` joins the turn's agent responses, so the reply is the last non-blank one when the response ends with it (else the response), and every one stays a narration; status other than `SUCCESS` is a `*common.TurnError`
 (with `finished_reason`). No result (killed, cut, refused arguments, an empty stream) is `ErrNoResult` with the exit
 code and stderr's tail, the reply then the last agent response's text so far; a result with no reply after a turn
 that did nothing is `ErrNoResult` too, never a silent empty reply. A successful result from a non-zero exit is a
