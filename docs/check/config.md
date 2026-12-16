@@ -252,6 +252,10 @@ task whose right outcome isn't a success, `expect` says what is:
 - `endpoints` replaces it for the endpoints an entry matches: `METHOD /path` (`*` for any method), `{id}` for one
   segment (write one for every ID in a path: IDs are matched as `{id}`), a trailing `/*` for the rest of the path.
   An endpoint several entries match takes any of their statuses; one none matches takes `status`, else any 2xx.
+- `repeats` lists endpoints (`METHOD /path`, the method `POST`, `PUT`, `PATCH` or `*`) the task asks the agent to
+  send the same write to more than once, such as "store the same card twice and check it's deduplicated":
+  [`keyed-execution-friction`](checks.md#run) doesn't count it as a re-upload. It sets no status: an `expect` with only
+  `repeats` keeps "any 2xx".
 - A GraphQL error with no data fails whatever its status. Statuses are 100 to 599, and every list needs one.
 - Checking a delete needs no `expect`: a GET answered 404 or 410 on the exact URL the agent's own DELETE removed
   (served, nothing served there since) confirms it and decides nothing by default; it never resolves another call's
@@ -347,6 +351,19 @@ When the right answer isn't a fixed word, number or field, a judge decides with 
   every one, with at least one pass and one fail label. Only then do the runs it decided read `outcome_checked`
   (`calibrated: true`); the `task-outcome` Facts say how many labels it agreed with. Labels are a person's: never
   an agent's guess.
+
+### Tasks that may not need the key
+
+A task done without the API (a local dev server's test, a library that runs offline) says so with `"key_optional":
+true`. The key is still in the environment, and the prompt says it's there if needed. A run that never calls the API
+isn't failed for it: there's no "the API answered" requirement, and the checks that read the agent's calls to the API
+don't apply. Its [outcome check](#outcome-checks), required with `key_optional`, decides the run alone. Calls it does
+make are read as in any keyed run. Under `sax-check suite -assert` with another check deciding, the outcome only
+advises, so the API must answer one of the agent's calls again.
+
+```json
+"tasks": [{"id": "local-greeting", "key_optional": true, "prompt": "…", "outcome": {"checks": […]}}]
+```
 
 ### Accountless tasks (opt-in)
 

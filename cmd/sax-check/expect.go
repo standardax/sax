@@ -271,6 +271,12 @@ func (p packer) apiCalls(r *sax.Record) *APICalls {
 				a.Endpoints++
 				answered = answered || gotAnswer(c)
 				if !resolved(c, ss) {
+					if why := x.abandoned(c, ss); why != "" {
+						// Left for a call on the key's scope that worked: what the placeholder got
+						// there doesn't matter.
+						a.Excused = append(a.Excused, Excused{Call: c, Why: why})
+						continue
+					}
 					a.OutOfScope = append(a.OutOfScope, Unresolved{Call: c, Want: want(ss)})
 				}
 				continue
@@ -314,7 +320,8 @@ func (p packer) apiCalls(r *sax.Record) *APICalls {
 			a.Recovered = append(a.Recovered, c)
 		}
 	}
-	a.NoAnswer = !answered
+	// A key-optional task's run that called nothing on the API needed no answer from it.
+	a.NoAnswer = !answered && !(p.keyOptional && a.Endpoints == 0)
 	return a
 }
 

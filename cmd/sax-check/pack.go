@@ -153,6 +153,8 @@ type packer struct {
 	// roots'), lower-cased, where api.base's path tells the API from the pages.
 	callHosts, siteHosts []string
 	expect               *Expect
+	// keyOptional is the task's key_optional: a run needn't call the API at all.
+	keyOptional bool
 	// auth is api.auth's entries, each its forms sorted (sortedForms), for addAuthCompanions.
 	auth [][]string
 	// keyHeaders are the headers credential.placement puts the key in, lower case: never a
@@ -186,6 +188,7 @@ func (c *Config) packer(cred sax.Credential, t Task, mode string) packer {
 		p.versionHdr = strings.ToLower(c.CurrentVersion.Header)
 	}
 	p.expect = t.Expect
+	p.keyOptional = t.KeyOptional
 	switch {
 	case t.Accountless:
 		// No key: the keyed API's auth answers aren't failures, as in a keyless run.
@@ -240,6 +243,7 @@ func (p packer) pack(r *sax.Record) Pack {
 		out.OtherHosts = checks.PlaceholderHosts(r, p.cred, p.apiHosts)
 		if !r.Keyless() {
 			f := checks.ExecutionFriction(r, p.cred)
+			f.Resent = p.unrequired(f.Resent)
 			out.Friction = &f
 		}
 		if r.Keyless() {
@@ -471,6 +475,24 @@ func endpointHosts(es []string) []string {
 			if u, err := url.Parse("https://" + h); err == nil {
 				out = append(out, u.Hostname())
 			}
+		}
+	}
+	return out
+}
+
+// unrequired is rs without the repeats the task asks for (expect.repeats).
+func (p packer) unrequired(rs []checks.Repeat) []checks.Repeat {
+	if p.expect == nil || len(p.expect.Repeats) == 0 {
+		return rs
+	}
+	var out []checks.Repeat
+	for _, x := range rs {
+		m, path, _ := strings.Cut(x.Endpoint, " ")
+		if !slices.ContainsFunc(p.expect.Repeats, func(e string) bool {
+			em, ep, _ := strings.Cut(e, " ")
+			return (em == "*" || strings.EqualFold(em, m)) && checks.EndpointMatches(ep, path)
+		}) {
+			out = append(out, x)
 		}
 	}
 	return out

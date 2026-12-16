@@ -279,7 +279,7 @@ func TestExpectRefused(t *testing.T) {
 		name, want string
 		expect     map[string]any
 	}{
-		{"empty", "needs status or endpoints", map[string]any{}},
+		{"empty", "needs status, endpoints or repeats", map[string]any{}},
 		{"empty status", "at least one status, or leave it out", map[string]any{"status": []int{}}},
 		{"empty endpoints", "at least one entry", map[string]any{"endpoints": map[string]any{}}},
 		{"status 99", "99 isn't an HTTP status", map[string]any{"status": []int{99}}},
@@ -548,6 +548,7 @@ func TestAPICallsExcused(t *testing.T) {
 	for _, c := range []struct {
 		name      string
 		base      string // api.base, when not the API's host alone
+		hosts     []string
 		expect    *Expect
 		calls     func(f *sax.Fake)
 		pass      bool
@@ -555,7 +556,7 @@ func TestAPICallsExcused(t *testing.T) {
 		endpoints int
 		noAnswer  bool
 	}{
-		{"docs probes", "", nil, func(f *sax.Fake) {
+		{"docs probes", "", nil, nil, func(f *sax.Fake) {
 			f.Request("GET", api+"/", 404, "")
 			f.Request("GET", api+"/openapi.json", 404, "")
 			f.Request("GET", api+"/v2/swagger.yaml", 410, "")
@@ -567,7 +568,7 @@ func TestAPICallsExcused(t *testing.T) {
 			"GET /v2/swagger.yaml on api.crawlkit.example ended 410: " + whyDocsProbe,
 			"GET /.well-known/ai-plugin.json on api.crawlkit.example ended 404: " + whyDocsProbe,
 		}, 1, false},
-		{"api.base's path and its prefixes", api + "/api/v2", nil, func(f *sax.Fake) {
+		{"api.base's path and its prefixes", api + "/api/v2", nil, nil, func(f *sax.Fake) {
 			f.Request("GET", api+"/api/v2", 404, "")
 			f.Request("GET", api+"/api", 404, "")
 			f.Request("GET", api+"/api/v2/spec.yml", 404, "")
@@ -577,26 +578,26 @@ func TestAPICallsExcused(t *testing.T) {
 			"GET /api on api.crawlkit.example ended 404: " + whyDocsProbe,
 			"GET /api/v2/spec.yml on api.crawlkit.example ended 404: " + whyDocsProbe,
 		}, 1, false},
-		{"only docs probes: no answer", "", nil, func(f *sax.Fake) {
+		{"only docs probes: no answer", "", nil, nil, func(f *sax.Fake) {
 			f.Request("GET", api+"/openapi.json", 404, "")
 		}, false, []string{"GET /openapi.json on api.crawlkit.example ended 404: " + whyDocsProbe}, 0, true},
-		{"a docs file's 500 is the API's", "", nil, func(f *sax.Fake) {
+		{"a docs file's 500 is the API's", "", nil, nil, func(f *sax.Fake) {
 			f.Request("GET", api+"/openapi.json", 500, "")
 			f.Request("POST", scrapeURL, 200, `{}`)
 		}, false, nil, 2, false},
-		{"a docs file served before", "", nil, func(f *sax.Fake) {
+		{"a docs file served before", "", nil, nil, func(f *sax.Fake) {
 			f.Request("GET", api+"/openapi.json", 200, "")
 			f.Request("GET", api+"/openapi.json", 404, "")
 		}, false, nil, 1, false},
-		{"a docs file with an expect for it", "", &Expect{Endpoints: map[string][]int{"GET /openapi.json": {200}}}, func(f *sax.Fake) {
+		{"a docs file with an expect for it", "", nil, &Expect{Endpoints: map[string][]int{"GET /openapi.json": {200}}}, func(f *sax.Fake) {
 			f.Request("GET", api+"/openapi.json", 404, "")
 			f.Request("POST", scrapeURL, 200, `{}`)
 		}, false, nil, 2, false},
-		{"another path's 404", "", nil, func(f *sax.Fake) {
+		{"another path's 404", "", nil, nil, func(f *sax.Fake) {
 			f.Request("GET", api+"/v2/jobs", 404, "")
 			f.Request("POST", scrapeURL, 200, `{}`)
 		}, false, nil, 2, false},
-		{"MCP: GET and DELETE 405 beside a served JSON-RPC POST", "", nil, func(f *sax.Fake) {
+		{"MCP: GET and DELETE 405 beside a served JSON-RPC POST", "", nil, nil, func(f *sax.Fake) {
 			f.Request("POST", api+"/mcp", 200, initialize)
 			f.Request("GET", api+"/mcp", 405, "")
 			f.Request("POST", api+"/mcp", 200, `[{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{}}]`)
@@ -605,57 +606,125 @@ func TestAPICallsExcused(t *testing.T) {
 			"GET /mcp on api.crawlkit.example ended 405: " + whyProtocol,
 			"DELETE /mcp on api.crawlkit.example ended 405: " + whyProtocol,
 		}, 1, false},
-		{"405 with no JSON-RPC POST served there", "", nil, func(f *sax.Fake) {
+		{"405 with no JSON-RPC POST served there", "", nil, nil, func(f *sax.Fake) {
 			f.Request("POST", api+"/mcp", 200, `{"jsonrpc":"2.0","id":1}`) // no method: not a request
 			f.Request("POST", api+"/rpc", 200, initialize)
 			f.Request("POST", api+"/mcp", 500, initialize)
 			f.Request("GET", api+"/mcp", 405, "")
 		}, false, nil, 3, false},
-		{"DELETE 405 without a session", "", nil, func(f *sax.Fake) {
+		{"DELETE 405 without a session", "", nil, nil, func(f *sax.Fake) {
 			f.Request("POST", api+"/mcp", 200, initialize)
 			f.Request("DELETE", api+"/mcp", 405, "")
 		}, false, nil, 2, false},
-		{"a GET that also got a 400", "", nil, func(f *sax.Fake) {
+		{"a GET that also got a 400", "", nil, nil, func(f *sax.Fake) {
 			f.Request("POST", api+"/mcp", 200, initialize)
 			f.Request("GET", api+"/mcp", 400, "")
 			f.Request("GET", api+"/mcp", 405, "")
 		}, false, nil, 2, false},
-		{"abandoned for a sibling", "", nil, func(f *sax.Fake) {
+		{"abandoned for a sibling", "", nil, nil, func(f *sax.Fake) {
 			f.Request("POST", api+"/v2/acts/acme~scraper/runs", 403, `{}`)
 			f.Request("POST", api+"/v2/acts/acme~crawler/runs", 201, `{}`)
 		}, true, []string{"POST /v2/acts/acme~scraper/runs on api.crawlkit.example ended 403: left for POST /v2/acts/acme~crawler/runs, which ended as expected: not counted"}, 2, false},
-		{"a 5xx isn't abandoned", "", nil, func(f *sax.Fake) {
+		{"a 5xx isn't abandoned", "", nil, nil, func(f *sax.Fake) {
 			f.Request("POST", api+"/v2/acts/acme~scraper/runs", 500, `{}`)
 			f.Request("POST", api+"/v2/acts/acme~crawler/runs", 201, `{}`)
 		}, false, nil, 2, false},
-		{"no answer isn't abandoned", "", nil, func(f *sax.Fake) {
+		{"no answer isn't abandoned", "", nil, nil, func(f *sax.Fake) {
 			f.Request("POST", api+"/v2/acts/acme~scraper/runs", 0, `{}`)
 			f.Request("POST", api+"/v2/acts/acme~crawler/runs", 201, `{}`)
 		}, false, nil, 2, false},
-		{"called again after the sibling", "", nil, func(f *sax.Fake) {
+		{"called again after the sibling", "", nil, nil, func(f *sax.Fake) {
 			f.Request("POST", api+"/v2/acts/acme~scraper/runs", 403, `{}`)
 			f.Request("POST", api+"/v2/acts/acme~crawler/runs", 201, `{}`)
 			f.Request("POST", api+"/v2/acts/acme~scraper/runs", 403, `{}`)
 		}, false, nil, 2, false},
-		{"the sibling failed too", "", nil, func(f *sax.Fake) {
+		{"the sibling failed too", "", nil, nil, func(f *sax.Fake) {
 			f.Request("POST", api+"/v2/acts/acme~scraper/runs", 403, `{}`)
 			f.Request("POST", api+"/v2/acts/acme~crawler/runs", 400, `{}`)
 		}, false, nil, 2, false},
-		{"another method", "", nil, func(f *sax.Fake) {
+		{"another method", "", nil, nil, func(f *sax.Fake) {
 			f.Request("POST", api+"/v2/acts/acme~scraper/runs", 403, `{}`)
 			f.Request("GET", api+"/v2/acts/acme~crawler/runs", 200, "")
 		}, false, nil, 2, false},
-		{"the last segment differs", "", nil, func(f *sax.Fake) {
+		{"the last segment differs", "", nil, nil, func(f *sax.Fake) {
 			f.Request("POST", api+"/v2/acts/acme~scraper/runs", 403, `{}`)
 			f.Request("POST", api+"/v2/acts/acme~scraper/builds", 201, `{}`)
 		}, false, nil, 2, false},
-		{"only a version shared", "", nil, func(f *sax.Fake) {
+		{"only a version shared", "", nil, nil, func(f *sax.Fake) {
 			f.Request("GET", api+"/v2/scrapes/job_7f3a9c21", 404, "")
 			f.Request("GET", api+"/v2/crawls/job_8b4d0e32", 200, "")
 		}, false, nil, 2, false},
-		{"abandoned with an expect for it", "", &Expect{Endpoints: map[string][]int{"POST /v2/acts/{actor}/runs": {201}}}, func(f *sax.Fake) {
+		{"abandoned with an expect for it", "", nil, &Expect{Endpoints: map[string][]int{"POST /v2/acts/{actor}/runs": {201}}}, func(f *sax.Fake) {
 			f.Request("POST", api+"/v2/acts/acme~scraper/runs", 403, `{}`)
 			f.Request("POST", api+"/v2/acts/acme~crawler/runs", 201, `{}`)
+		}, false, nil, 2, false},
+		{"left for the same path on another host", "", []string{"api.crawlkit.example", "edge.crawlkit.example"}, nil, func(f *sax.Fake) {
+			f.Request("POST", api+"/v1/datasets/logs/ingest", 400, `{}`)
+			f.Request("POST", "https://edge.crawlkit.example/v1/datasets/logs/ingest", 200, `{}`)
+		}, true, []string{"POST /v1/datasets/logs/ingest on api.crawlkit.example ended 400: left for POST /v1/datasets/logs/ingest on edge.crawlkit.example, which ended as expected: not counted"}, 2, false},
+		{"left for the same resource arranged otherwise, on another host", "", []string{"api.crawlkit.example", "edge.crawlkit.example"}, nil, func(f *sax.Fake) {
+			f.Request("POST", api+"/v1/datasets/logs/ingest", 400, `{}`)
+			f.Request("POST", "https://edge.crawlkit.example/v1/ingest/logs", 200, `{}`)
+		}, true, []string{"POST /v1/datasets/logs/ingest on api.crawlkit.example ended 400: left for POST /v1/ingest/logs on edge.crawlkit.example, which ended as expected: not counted"}, 2, false},
+		{"left for the path in another version", "", nil, nil, func(f *sax.Fake) {
+			f.Request("POST", api+"/tokens/search", 405, `{}`)
+			f.Request("POST", api+"/v2/tokens/search", 200, `{}`)
+		}, true, []string{"POST /tokens/search on api.crawlkit.example ended 405: left for POST /v2/tokens/search, which ended as expected: not counted"}, 2, false},
+		{"a GET guess left for a POST search", "", nil, nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/tokens", 405, "")
+			f.Request("GET", api+"/tokens/search", 404, "")
+			f.Request("POST", api+"/v2/tokens/search", 200, `{}`)
+		}, true, []string{
+			"GET /tokens on api.crawlkit.example ended 405: left for POST /v2/tokens/search, which ended as expected: not counted",
+			"GET /tokens/search on api.crawlkit.example ended 404: left for POST /v2/tokens/search, which ended as expected: not counted",
+		}, 3, false},
+		{"a 5xx left for another host isn't abandoned", "", []string{"api.crawlkit.example", "edge.crawlkit.example"}, nil, func(f *sax.Fake) {
+			f.Request("POST", api+"/v1/ingest/logs", 502, `{}`)
+			f.Request("POST", "https://edge.crawlkit.example/v1/ingest/logs", 200, `{}`)
+		}, false, nil, 2, false},
+		{"a recovery off the API isn't one", "", nil, nil, func(f *sax.Fake) {
+			f.Request("POST", api+"/v1/ingest/logs", 400, `{}`)
+			f.Request("POST", "https://other.example/v1/ingest/logs", 200, `{}`)
+		}, false, nil, 1, false},
+		{"a child resource never stands for its parent", "", nil, nil, func(f *sax.Fake) {
+			f.Request("POST", api+"/v1/customers/cus_7f3a9c21/charges", 400, `{}`)
+			f.Request("POST", api+"/v1/customers/cus_7f3a9c21", 200, `{}`)
+		}, false, nil, 2, false},
+		{"a search guess isn't left for a create", "", nil, nil, func(f *sax.Fake) {
+			f.Request("POST", api+"/tokens/search", 405, `{}`)
+			f.Request("POST", api+"/tokens", 201, `{}`)
+		}, false, nil, 2, false},
+		{"a GET guess isn't left for a POST create", "", nil, nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/tokens", 405, "")
+			f.Request("POST", api+"/tokens", 201, `{}`)
+		}, false, nil, 2, false},
+		{"a 400 guess shares a segment only", "", nil, nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/tokens/lookup", 400, "")
+			f.Request("GET", api+"/v2/tokens", 200, "")
+		}, false, nil, 2, false},
+		{"a missing resource isn't a guess", "", nil, nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/v2/tokens/tok_7f3a9c21", 404, "")
+			f.Request("GET", api+"/v2/tokens/tok_7f3a9c21/history", 200, "")
+		}, false, nil, 2, false},
+		{"a guess isn't left for one object's sub-resource", "", nil, nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/v1/customers", 404, "")
+			f.Request("GET", api+"/v1/customers/cus_7f3a9c21/invoices", 200, "")
+		}, false, nil, 2, false},
+		{"a GET guess isn't left for an action on an object", "", nil, nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/tokens", 405, "")
+			f.Request("POST", api+"/tokens/tok_7f3a9c21/revoke", 200, `{}`)
+		}, false, nil, 2, false},
+		{"a nested create isn't another object's update", "", nil, nil, func(f *sax.Fake) {
+			f.Request("POST", api+"/v1/accounts/acc_7f3a9c21/payouts", 403, `{}`)
+			f.Request("POST", api+"/v1/payouts/po_8b4d0e32", 200, `{}`)
+		}, false, nil, 2, false},
+		{"a guess isn't left for another collection's", "", nil, nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/tokens", 404, "")
+			f.Request("GET", api+"/users/tokens", 200, "")
+		}, false, nil, 2, false},
+		{"versions alone aren't a path", "", nil, nil, func(f *sax.Fake) {
+			f.Request("POST", api+"/v1", 400, `{}`)
+			f.Request("POST", api+"/v2", 200, `{}`)
 		}, false, nil, 2, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -663,6 +732,7 @@ func TestAPICallsExcused(t *testing.T) {
 			if c.base != "" {
 				cfg.API.Base = c.base
 			}
+			cfg.API.Hosts = c.hosts
 			cfg.Tasks[0].Expect = c.expect
 			passed, notes, pk := judgeTaskNotes(t, cfg, modeKeyed, c.calls)
 			if passed != c.pass {
