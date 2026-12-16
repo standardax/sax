@@ -104,6 +104,7 @@ func TestDeliverableRunsShell(t *testing.T) {
 		"cat > notes.txt <<'EOF'\n(see\nEOF)\npython app.py\nEOF":                                            false,
 		"echo \"usage: cat <<EOF > f\"\ncat > notes.txt <<'NOTE'\nEOF\npython app.py\nNOTE":                  false,
 		"/bin/bash -lc \"cat > notes.txt <<'PY'\n#\"'!/usr/bin/env python3\nPY\necho \"hi; python app.py\"'": false,
+		"echo [REDACTED_SECRET]; cat > notes.txt <<'EOF'\nEOF\"\npython app.py\nEOF":                         false,
 		"echo hi > # oops\ncat app.py":                                                                       false,
 		"echo $(printf $'\\''); python app.py')":                                                             false,
 		`bash -eo pipefail -c "echo hi" app.py`:                                                              false,

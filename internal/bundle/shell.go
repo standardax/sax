@@ -21,8 +21,7 @@ var heredocOp = regexp.MustCompile(`(^|[^<])<<(-?)[ \t]*\\?["']?\\?([A-Za-z_][A-
 // for a line whose recording redacted a secret (redactedMarker): the redaction can eat a backslash
 // before a quote in a body inside bash -lc "...", so the line's quotes no longer balance and
 // splitShell can't find the body. A here-document is dropped only when its closing line is there:
-// the delimiter alone on a line (after tabs, for <<-), or followed by the one quote that closes the
-// wrapper (PY" ending bash -lc "..."), which is kept.
+// the delimiter alone on a line (after tabs, for <<-).
 func dropHeredocs(script string) string {
 	if !strings.Contains(script, "<<") {
 		return script
@@ -37,14 +36,14 @@ func dropHeredocs(script string) string {
 			continue
 		}
 		// Each operator's body follows the line, in order: find every closing line first.
-		j, closes, tails := i+1, make([]int, 0, len(ms)), make([]string, 0, len(ms))
+		j, closes := i+1, make([]int, 0, len(ms))
 		for _, m := range ms {
 			dash, word := line[m[4]:m[5]] == "-", line[m[6]:m[7]]
-			k, tail := closingLine(lines, j, word, dash)
+			k := closingLine(lines, j, word, dash)
 			if k < 0 {
 				break
 			}
-			closes, tails, j = append(closes, k), append(tails, tail), k+1
+			closes, j = append(closes, k), k+1
 		}
 		if len(closes) < len(ms) {
 			out = append(out, line) // a body runs to the end: splitShell skips it so
@@ -57,26 +56,25 @@ func dropHeredocs(script string) string {
 			at = m[1]
 		}
 		b.WriteString(line[at:])
-		b.WriteString(strings.Join(tails, ""))
 		out = append(out, b.String())
 		i = closes[len(closes)-1]
 	}
 	return strings.Join(out, "\n")
 }
 
-// closingLine is the index of the line from start that closes a here-document delimited by word,
-// and the wrapper's closing quote after the word on it, if any; -1 if no line closes it.
-func closingLine(lines []string, start int, word string, dash bool) (int, string) {
+// closingLine is the index of the line from start that closes a here-document delimited by word;
+// -1 if no line does.
+func closingLine(lines []string, start int, word string, dash bool) int {
 	for k := start; k < len(lines); k++ {
 		l := strings.TrimSuffix(lines[k], "\r")
 		if dash {
 			l = strings.TrimLeft(l, "\t")
 		}
-		if rest, ok := strings.CutPrefix(l, word); ok && (rest == "" || rest == `"` || rest == "'") {
-			return k, rest
+		if l == word {
+			return k
 		}
 	}
-	return -1, ""
+	return -1
 }
 
 // splitShell splits a shell script into its simple commands, as far as reading their words needs:
