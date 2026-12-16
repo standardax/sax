@@ -532,4 +532,13 @@ func TestMissingNamesExpireAndAreBounded(t *testing.T) {
 	if n := len(m.at); n > maxMissing {
 		t.Errorf("%d names kept", n)
 	}
+	// Noting a name already kept, with the list full, keeps the others.
+	m = missingNames{}
+	for i := 0; i < maxMissing; i++ {
+		m.note(strconv.Itoa(i) + ".test")
+	}
+	m.note("0.test")
+	if !m.has("1.test") || !m.has("0.test") {
+		t.Error("noting a kept name cleared the list")
+	}
 }

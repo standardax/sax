@@ -42,10 +42,11 @@ func (m *missingNames) note(host string) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.at == nil || len(m.at) >= maxMissing {
-		m.at = map[string]time.Time{}
+	k := missingKey(host)
+	if _, ok := m.at[k]; !ok && (m.at == nil || len(m.at) >= maxMissing) {
+		m.at = map[string]time.Time{} // full: start again (a name already kept only has its time moved)
 	}
-	m.at[missingKey(host)] = time.Now()
+	m.at[k] = time.Now()
 }
 
 // forget drops host: a lookup found an address the proxy may reach.
