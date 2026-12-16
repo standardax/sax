@@ -244,7 +244,7 @@ func HistoryOf(runs []results.Run) History {
 		switch {
 		case r.Classification != nil:
 			c := r.Classification
-			if c.Mode == "memory" || c.Unpriced || c.AgentUSD <= 0 {
+			if c.Mode == "memory" || c.Unpriced || c.Estimated || c.AgentUSD <= 0 {
 				continue
 			}
 			k := pickKey(c.Harness, c.Mode, strings.TrimSpace(c.Followup) != "" || c.FollowupUSD > 0)
@@ -252,7 +252,8 @@ func HistoryOf(runs []results.Run) History {
 		case r.Record != nil:
 			rc := r.Record
 			// A run cut short by its environment or its provider (IncompleteKind) isn't a typical run's spend.
-			if rc.AgentUnpriced != "" || rc.JudgeUnpriced != "" || rc.AgentUSD+rc.JudgeUSD <= 0 || rc.IncompleteKind != "" {
+			// So is one whose spend was counted from what streamed or at its cap (SpendEstimated).
+			if rc.AgentUnpriced != "" || rc.JudgeUnpriced != "" || rc.AgentUSD+rc.JudgeUSD <= 0 || rc.IncompleteKind != "" || rc.SpendEstimated() {
 				continue
 			}
 			m := filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(filepath.Clean(r.Dir))))) // <run-dir>/<mode>/<case>/<harness>/<i>

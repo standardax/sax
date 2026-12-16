@@ -12,6 +12,7 @@ import (
 
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/harness/common"
+	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/rec"
 )
 
@@ -61,6 +62,27 @@ type line struct {
 
 type message struct {
 	Content json.RawMessage `json:"content"` // a string or an array of blocks
+
+	// An assistant message's API message: its ID (repeated on each of its content blocks' lines),
+	// model and usage as streamed (output_tokens is the count when the message started, often 1 or
+	// 2: the stream doesn't update it).
+	ID    string     `json:"id"`
+	Model string     `json:"model"`
+	Usage *usageJSON `json:"usage"`
+}
+
+// usageJSON is a usage object as the Messages API gives it.
+type usageJSON struct {
+	InputTokens         int64 `json:"input_tokens"`
+	CacheCreationTokens int64 `json:"cache_creation_input_tokens"`
+	CacheReadTokens     int64 `json:"cache_read_input_tokens"`
+	OutputTokens        int64 `json:"output_tokens"`
+}
+
+// streamed is one assistant message's usage as the stream carried it.
+type streamed struct {
+	model string
+	usage usageJSON
 }
 
 type block struct {
@@ -137,6 +159,11 @@ type parser struct {
 	// gotModelUsage: the result had modelUsage, a running total (Session.Turn takes the
 	// difference); otherwise res.Usage is the result's own usage.
 	gotModelUsage bool
+	// streamed is each assistant message's usage as streamed, by message ID (the main
+	// conversation's and subagents'), in arrival order (order): a turn cut before its result is
+	// counted by it (streamedSpend).
+	streamed map[string]*streamed
+	order    []string
 }
 
 func newParser(nextCmd *int) *parser {
@@ -173,6 +200,7 @@ func (p *parser) line(at time.Duration, raw []byte) {
 		if l.Message == nil {
 			return
 		}
+		p.stream(l.Message)
 		main := l.ParentToolUseID == nil || *l.ParentToolUseID == ""
 		for _, b := range blocks(l.Message.Content) {
 			switch b.Type {
@@ -230,6 +258,57 @@ func (p *parser) line(at time.Duration, raw []byte) {
 		}
 		p.usage(l)
 	}
+}
+
+// stream keeps an assistant message's usage as streamed: each field's largest across the
+// message's lines (one per content block), so a message is counted once.
+func (p *parser) stream(m *message) {
+	if m.Usage == nil || m.ID == "" || *m.Usage == (usageJSON{}) {
+		return // none, or a message Claude Code made itself (model "<synthetic>", all zero)
+	}
+	if p.streamed == nil {
+		p.streamed = map[string]*streamed{}
+	}
+	st := p.streamed[m.ID]
+	if st == nil {
+		st = &streamed{model: m.Model}
+		p.streamed[m.ID] = st
+		p.order = append(p.order, m.ID)
+	}
+	if st.model == "" {
+		st.model = m.Model
+	}
+	u := m.Usage
+	st.usage.InputTokens = max(st.usage.InputTokens, u.InputTokens)
+	st.usage.CacheCreationTokens = max(st.usage.CacheCreationTokens, u.CacheCreationTokens)
+	st.usage.CacheReadTokens = max(st.usage.CacheReadTokens, u.CacheReadTokens)
+	st.usage.OutputTokens = max(st.usage.OutputTokens, u.OutputTokens)
+}
+
+// streamedSpend prices the turn's streamed usage with prices, each message as one request, and
+// its web searches at the main model's fee (Claude Code's reported cost includes them): its cost,
+// its tokens and ok. ok is false when nothing was streamed, or a message's model is unnamed or has
+// no price (its spend can't be counted).
+func (p *parser) streamedSpend(prices map[string]price.Price) (usd float64, u rec.Usage, ok bool) {
+	if len(p.order) == 0 {
+		return 0, rec.Usage{}, false
+	}
+	for _, id := range p.order {
+		st := p.streamed[id]
+		pr, priced := prices[st.model]
+		if st.model == "" || !priced {
+			return 0, rec.Usage{}, false
+		}
+		su := st.usage
+		t := price.Tokens{Input: su.InputTokens + su.CacheReadTokens + su.CacheCreationTokens, Cached: su.CacheReadTokens,
+			CacheWrite: su.CacheCreationTokens, Output: su.OutputTokens}
+		usd += pr.Cost(t)
+		u = u.Add(rec.Usage{Input: t.Input, Cached: t.Cached, CacheWrite: t.CacheWrite, Output: t.Output})
+	}
+	if n := len(p.res.Events.Searches); n > 0 {
+		usd += prices[p.streamed[p.order[0]].model].Cost(price.Tokens{Searches: int64(n)})
+	}
+	return usd, u, true
 }
 
 // usage reads a result's tokens in rec.Usage's accounting (input including cache reads and

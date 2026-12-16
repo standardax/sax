@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -458,25 +460,85 @@ func TestHarnessTimeLimitIsATimeout(t *testing.T) {
 	}
 }
 
-// cutUnreportedSess's turn is cut at the harness's time limit before it reported its spend.
-type cutUnreportedSess struct{}
-
-func (cutUnreportedSess) Turn(ctx context.Context, name, message string) (harnessapi.TurnResult, error) {
-	return harnessapi.TurnResult{Unpriced: "gemini-x"}, fmt.Errorf("cut: %w", harnessapi.ErrTimeLimit)
+// cutUnreportedSess's turn is cut at the harness's time limit before it reported its spend, and
+// streamed none of it; spent is what an earlier turn of the run spent.
+type cutUnreportedSess struct {
+	turns *int
+	// noPrice: the turn's model has no price (its spend unknown, but not unreported); crash: the
+	// turn failed another way than the time limit.
+	noPrice, crash bool
 }
 
-// Cut with its spend unknown under a cap: still the timeout, the unknown spend kept for the caps
-// after it.
-func TestHarnessTimeLimitKeepsUnknownSpend(t *testing.T) {
-	spec := testSpec(t, "limits/cut-unknown")
-	spec.USD, spec.Timeout = 1, 10*time.Minute
-	spec.Launcher = starting(func(Launch) (Started, error) { return Started{Session: cutUnreportedSess{}}, nil })
-	res, err := Run(context.Background(), spec, Hooks{Drive: startOnly, Judge: passIfReplies})
-	if err != nil {
-		t.Fatal(err)
+func (s cutUnreportedSess) Turn(ctx context.Context, name, message string) (harnessapi.TurnResult, error) {
+	if s.turns != nil {
+		if *s.turns++; *s.turns == 1 {
+			return harnessapi.TurnResult{Reply: "first", CostUSD: 0.25}, nil
+		}
 	}
-	if r := res.Record; r.Stopped != "timeout" || r.AgentUnpriced != "gemini-x" {
-		t.Fatalf("stopped %q unpriced %q", r.Stopped, r.AgentUnpriced)
+	res := harnessapi.TurnResult{Model: "gemini-x"}
+	if s.noPrice {
+		res.NoPrice("gemini-x")
+	} else {
+		res.Unreported("agy", name)
+	}
+	if s.crash {
+		return res, errors.New("agy crashed")
+	}
+	return res, fmt.Errorf("cut: %w", harnessapi.ErrTimeLimit)
+}
+
+// Cut with nothing of its spend reported or streamed: under a cap the turn is counted at what was
+// left of the run's cap (an upper bound), so the run's spend stays known and no cap after it
+// closes; the stop is still the timeout. Without a cap the spend stays unknown, as nothing is held.
+func TestHarnessTimeLimitCountsUnreportedAtTheCap(t *testing.T) {
+	for _, tc := range []struct {
+		name                    string
+		usd, left               float64
+		budget, twoTurns        bool
+		noPrice, crash          bool
+		wantUSD                 float64
+		wantSpend, unknown, why string
+	}{
+		{name: "usd limit", usd: 1, wantUSD: 1, wantSpend: harnessapi.SpendCap, why: "timeout"},
+		{name: "suite budget's share", left: 0.6, budget: true, wantUSD: 0.6, wantSpend: harnessapi.SpendCap, why: "timeout"},
+		{name: "after a reported turn", usd: 1, twoTurns: true, wantUSD: 1, wantSpend: harnessapi.SpendCap, why: "timeout"},
+		{name: "no cap", wantSpend: harnessapi.SpendUnreported, unknown: "gemini-x", why: "timeout"},
+		// A model without a price isn't an unreported turn: its spend stays unknown, cap or not.
+		{name: "no price", usd: 1, noPrice: true, unknown: "gemini-x", why: "timeout"},
+		// A turn that ended another way may have spent nothing (a provider's refusal): unknown, which
+		// stops a capped run as today.
+		{name: "a crash, not the time limit", usd: 1, crash: true, wantSpend: harnessapi.SpendUnreported, unknown: "gemini-x", why: "usd limit"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := testSpec(t, "limits/cut-unknown")
+			spec.USD, spec.Timeout = tc.usd, 10*time.Minute
+			if tc.budget {
+				spec.Budget, spec.BudgetLeft, spec.BudgetSet = 5, tc.left, true
+			}
+			var turns *int
+			drive := startOnly
+			if tc.twoTurns {
+				turns, drive = new(int), loop
+			}
+			spec.Launcher = starting(func(Launch) (Started, error) {
+				return Started{Session: cutUnreportedSess{turns: turns, noPrice: tc.noPrice, crash: tc.crash}}, nil
+			})
+			res, err := Run(context.Background(), spec, Hooks{Drive: drive, Judge: passIfReplies})
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := res.Record
+			last := r.Turns[len(r.Turns)-1]
+			if r.Stopped != tc.why || r.AgentUnpriced != tc.unknown || res.Unpriced != tc.unknown || last.Spend != tc.wantSpend ||
+				math.Abs(r.AgentUSD-tc.wantUSD) > 1e-9 {
+				t.Fatalf("stopped %q unpriced %q/%q spend %q agent $%v, want $%v", r.Stopped, r.AgentUnpriced, res.Unpriced, last.Spend, r.AgentUSD, tc.wantUSD)
+			}
+			capNote := slices.ContainsFunc(res.Verdict.Notes, func(n string) bool { return strings.Contains(n, "an upper bound") })
+			unknownNote := slices.Contains(res.Verdict.Notes, harnessapi.UnreportedNote("agy", last.Name))
+			if capNote != (tc.unknown == "") || unknownNote != (tc.unknown != "" && !tc.noPrice) {
+				t.Fatalf("notes %q", res.Verdict.Notes)
+			}
+		})
 	}
 }
 

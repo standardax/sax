@@ -48,7 +48,7 @@ func writeMCP(f harness.Files, entries []harness.MCPServer) ([]sandbox.Mount, er
 // servers, its own web search off when asked.
 func newSession(env harness.SessionEnv) harness.Session {
 	s := New(env.Sandbox, env.Model)
-	s.dir, s.noWebSearch = env.WorkDir, env.NoWebSearch
+	s.dir, s.noWebSearch, s.prices = env.WorkDir, env.NoWebSearch, env.Prices
 	if len(env.MCP) > 0 {
 		s.mcpConfig = MCPConfigFile
 	}

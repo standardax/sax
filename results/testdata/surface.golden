@@ -206,6 +206,7 @@ type Classification (not comparable) struct
 	JudgeUSD float64 `json:"judge_usd"`
 	JudgeUnpriced string `json:"judge_unpriced,omitempty"`
 	Unpriced bool `json:"unpriced,omitempty"`
+	Estimated bool `json:"spend_estimated,omitempty"`
 	Tokens *Tokens `json:"tokens,omitempty"`
 	Classified bool `json:"classified"`
 	Picked string `json:"picked,omitempty"`
@@ -831,6 +832,7 @@ type Record (not comparable) struct
 	Trace *ProcessTrace `json:"-"`
 	method (T) MarshalJSON() ([]byte, error)
 	method (*T) RunDay() string
+	method (*T) SpendEstimated() bool
 type RegistryCheck (comparable) struct
 	Registry string `json:"registry"`
 	URL string `json:"url"`
@@ -1186,6 +1188,7 @@ type Turn (not comparable) struct
 	AskedFor []string `json:"asked_for,omitempty"`
 	Usage *Usage `json:"usage,omitempty"`
 	CostUSD float64 `json:"cost_usd,omitempty"`
+	Spend string `json:"spend,omitempty"`
 	method (T) MarshalJSON() ([]byte, error)
 type UnrecognizedSecret (comparable) struct
 	Where string `json:"where"`

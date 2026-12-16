@@ -50,6 +50,7 @@
           ],
           "Raw": "(the turn's output)",
           "Reply": "",
+          "Spend": "unreported",
           "Unpriced": "anthropic/claude-priced",
           "Usage": null,
           "Version": "9.8.7"
@@ -154,6 +155,7 @@
           ],
           "Raw": "(the turn's output)",
           "Reply": "",
+          "Spend": "unreported",
           "Unpriced": "anthropic/claude-priced",
           "Usage": null,
           "Version": "9.8.7"
@@ -575,6 +577,7 @@
           ],
           "Raw": "(the turn's output)",
           "Reply": "Installing the SDK.",
+          "Spend": "unreported",
           "Unpriced": "anthropic/claude-priced",
           "Usage": {
             "cached": 100,
@@ -765,6 +768,7 @@
           ],
           "Raw": null,
           "Reply": "",
+          "Spend": "unreported",
           "Unpriced": "anthropic/claude-priced",
           "Usage": null,
           "Version": "9.8.7"
@@ -812,6 +816,7 @@
           ],
           "Raw": null,
           "Reply": "",
+          "Spend": "unreported",
           "Unpriced": "anthropic/claude-priced",
           "Usage": null,
           "Version": "9.8.7"
@@ -929,6 +934,7 @@
           ],
           "Raw": "(the turn's output)",
           "Reply": "",
+          "Spend": "unreported",
           "Unpriced": "anthropic/claude-unpriced",
           "Usage": null,
           "Version": "9.8.7"
@@ -976,6 +982,7 @@
           ],
           "Raw": "(the turn's output)",
           "Reply": "",
+          "Spend": "unreported",
           "Unpriced": "anthropic/claude-unpriced",
           "Usage": null,
           "Version": "9.8.7"

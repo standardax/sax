@@ -49,8 +49,11 @@ type TurnResult struct {
 	// reported what it spent (Unreported). The run's spend is then unknown; Notes say which.
 	Unpriced string
 	Usage    *rec.Usage // the turn's tokens, when the harness reported them
-	Cut      string     `json:",omitempty"` // what of the turn's output was cut
-	NoteOnce []string   `json:",omitempty"` // notes of Notes kept once per session
+	// Spend is how CostUSD was counted when the harness's final accounting never came:
+	// SpendStreamed or SpendUnreported; "" when the harness reported it.
+	Spend    string   `json:",omitempty"`
+	Cut      string   `json:",omitempty"` // what of the turn's output was cut
+	NoteOnce []string `json:",omitempty"` // notes of Notes kept once per session
 }
 
 // Once adds note to the turn's notes, to be kept only the first time the session gives it.
@@ -79,12 +82,49 @@ func (t *TurnResult) NoPrice(model string) {
 	t.Once(PriceNote(t.Unpriced))
 }
 
+// How a turn's spend was counted when its harness's final accounting (a result line, a completed
+// turn, a settled session) never came: a turn the run's time limit killed, a crash, a cut stream
+// (TurnResult.Spend, rec.Turn.Spend).
+const (
+	// SpendStreamed: CostUSD and Usage are the usage the harness streamed during the turn, priced.
+	// It leaves out a model call in flight at the cut, so it may undercount.
+	SpendStreamed = "streamed"
+	// SpendUnreported: nothing priced was streamed, so the turn's spend is unknown (Unpriced). A
+	// turn the run's time limit cut under a spend cap is counted at what was left of the run's cap
+	// (SpendCap).
+	SpendUnreported = "unreported"
+	// SpendCap: an unreported turn of a capped run the time limit cut, counted at what was left of
+	// the run's cap when it started, an upper bound (the runner's, never a driver's).
+	SpendCap = "cap"
+)
+
 // Unreported marks t's spend unknown: turn ended before harness h reported what it spent (its
-// final accounting: a result line, a completed turn, a settled session), so what it cost isn't
-// all counted, and a $0 or a partial sum would let a spend cap stay open.
+// final accounting: a result line, a completed turn, a settled session) and streamed none of it,
+// so what it cost isn't counted, and a $0 would let a spend cap stay open. Under a cap the runner
+// counts a turn the time limit cut at what was left of the cap (SpendCap).
 func (t *TurnResult) Unreported(h, turn string) {
 	t.Unpriced = Unpriced(t.Model)
+	t.Spend = SpendUnreported
 	t.Notes = append(t.Notes, UnreportedNote(h, turn))
+}
+
+// Streamed marks t's spend as counted by the usage harness h streamed during turn, its final
+// accounting having never come: CostUSD and Usage are that usage, priced. It may undercount: a
+// model call in flight at the cut isn't in it.
+func (t *TurnResult) Streamed(h, turn string) {
+	t.Spend = SpendStreamed
+	t.Notes = append(t.Notes, StreamedNote(h, turn, t.CostUSD))
+}
+
+// StreamedNote is the run's note about a turn counted by the usage it streamed.
+func StreamedNote(h, turn string, usd float64) string {
+	return fmt.Sprintf("%s: turn %s ended before its spend was reported: counted by the usage streamed during it ($%.4f), which may undercount (a model call in flight at the cut isn't in it)", h, turn, usd)
+}
+
+// CapNote is the run's note about a turn the time limit cut, unreported, counted at what was left
+// of the run's cap.
+func CapNote(h, turn string, usd, cap float64) string {
+	return fmt.Sprintf("%s: the run's time limit cut turn %s before its spend was reported or counted from what it streamed: counted at $%.4f, what was left of the run's cap of $%.2f, an upper bound", h, turn, usd, cap)
 }
 
 // UnreportedNote is the run's note about a turn whose spend was never reported.
