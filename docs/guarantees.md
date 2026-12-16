@@ -1944,7 +1944,22 @@ envelope ([sax-check](check/README.md)):
   it was the run's first and only fault, no limit stopped it, it wasn't interrupted and its proxy's record was read; its
   spend must be known as an undecided run's is, and another harness's runs use another provider's
   (`TestProviderLimited`, `TestProviderLimitIsMarked`, `TestProviderLimitNotMarked`). Any other failed turn, or an
-  error that isn't a failed turn whatever its text, still stops the rest. Runs in a row that failed the pre-flight
+  error that isn't a failed turn whatever its text, still stops the rest.
+- A burst of the model provider's refusals delays a run instead of ending it. The proxy holds the harness's model
+  call (its own traffic to its provider's hosts, `provider_hosts`) while the provider answers 429 or 503, and sends
+  it again after 5, 10, 20, 40, 80 s, then every 120 s (each a random wait in the upper half of that; a `Retry-After`
+  raises it, to 120 s at most), until about 5 minutes (285 s, under a Node client's 300 s wait for headers) after the
+  first refusal of the streak (by host and path) or of the call; then it passes the refusal on, and the run ends
+  `incomplete_kind: "provider"` as above. The harness sees nothing of a held call until its answer: a call is sent
+  again only on its status, so one that got any byte of a 2xx never is, nor one whose body the proxy streamed. Each
+  wait is in `proxy/out/provider-waits.jsonl`, each held call's line has `provider_retries`, `provider_wait_ms` and
+  `provider_gave_up`, and `record.json`'s `provider_wait` says how long in all, with a note. The wait doesn't count
+  against `Limits.Timeout`, up to 10 minutes a run; a turn agy's own time limit (set when the turn began) ended after
+  the proxy held its calls 30 s or more is the provider's, not a timeout. Spend is unchanged: a refusal bills no
+  tokens and the harness's traffic is never charged (`TestProviderBurstHeld`, `TestProviderOnlyModelCallsHeld`,
+  `TestProviderWindowRunsOut`, `TestProviderNeverRetriesAStartedStream`, `TestProviderStreamedBodyNotHeld`,
+  `TestRunTimeLimitExtendedByProviderWaits`, `TestSoftLimit`, `TestPrintTimeoutAfterProviderHeld`,
+  `TestProviderHeldAndSeen`). Runs in a row that failed the pre-flight
   so, 3 or more across steps (a run past its pre-flight starts the count again; one with no pre-flight counts
   neither way), stop the steps after them, and a step whose exit is 1 for any other reason stops them
   however many it had (`TestRegistryFaultStepContinues`, `TestRegistryDownStops`, `TestRegistryDownAcrossSteps`,

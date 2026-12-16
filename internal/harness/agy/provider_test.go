@@ -155,3 +155,29 @@ func TestProviderCheckLeavesOtherFailures(t *testing.T) {
 		t.Errorf("canceled: err %v", err)
 	}
 }
+
+// A turn agy's print timeout ends after the proxy held its model calls for their provider 30 s or
+// more is the provider's, as a refused turn is (common.ProviderLimited): its limit was set when the
+// turn began, so the wait came out of the agent's time. A shorter wait leaves it the time limit's.
+func TestPrintTimeoutAfterProviderHeld(t *testing.T) {
+	for _, tc := range []struct {
+		held     time.Duration
+		provider bool
+	}{{0, false}, {29 * time.Second, false}, {30 * time.Second, true}, {4 * time.Minute, true}} {
+		f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "print_timeout.jsonl")}, exits: []int{3}, stderr: "[agy] print timeout after 30s\n"}
+		s := New(f, "gemini-4-neon-medium")
+		now := time.Now()
+		s.now = func() time.Time { return now }
+		var since time.Time
+		s.providerWait = func(_ context.Context, t time.Time) time.Duration { since = t; return tc.held }
+		ctx, cancel := context.WithDeadline(context.Background(), now.Add(10*time.Minute))
+		_, err := s.turn(ctx, "install it")
+		cancel()
+		if got := common.ProviderLimited(err); got != tc.provider || got == errors.Is(err, ErrPrintTimeout) {
+			t.Errorf("held %s: %v", tc.held, err)
+		}
+		if !since.Equal(now) {
+			t.Errorf("held %s: read since %s, want the turn's start", tc.held, since)
+		}
+	}
+}

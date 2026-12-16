@@ -185,6 +185,14 @@ type SessionEnv struct {
 	// harness whose CLI retries a refused call on its own may end the turn on it. Nil without a
 	// proxy.
 	ProviderRefused func(ctx context.Context, since time.Time) int
+	// ProviderWait is how long, in wall-clock time, the proxy has held the harness's model calls
+	// since since (the host's clock) because their provider refused them (429 or 503): waits still
+	// going are counted to their planned end. Nil without a proxy.
+	ProviderWait func(ctx context.Context, since time.Time) time.Duration
+	// Deadline is the run's time limit as it stands now: the turn's context's deadline is the most
+	// it can be extended to (for the provider's waits), this the limit itself. A harness that sets
+	// its own time limit for a turn reads it here. Nil, or false, when there's none.
+	Deadline func(ctx context.Context) (time.Time, bool)
 }
 
 // Failed is a session that couldn't be made: every turn fails with err.

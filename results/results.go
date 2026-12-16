@@ -50,15 +50,18 @@ type (
 	UnrecognizedSecret = rec.UnrecognizedSecret
 	Harness            = rec.Harness
 	// CustomPrice is a price from -prices, not sax's own, that priced the run's agent or its judging.
-	CustomPrice   = rec.CustomPrice
-	Turn          = rec.Turn
-	Usage         = rec.Usage
-	Event         = rec.Event
-	Request       = rec.Request
-	Frame         = rec.Frame
-	Unswapped     = rec.Unswapped
-	ToolCall      = rec.ToolCall
-	Failure       = rec.Failure
+	CustomPrice = rec.CustomPrice
+	Turn        = rec.Turn
+	Usage       = rec.Usage
+	Event       = rec.Event
+	Request     = rec.Request
+	Frame       = rec.Frame
+	Unswapped   = rec.Unswapped
+	ToolCall    = rec.ToolCall
+	Failure     = rec.Failure
+	// ProviderWait is how long the proxy held the harness's model calls through their provider's
+	// refusals (Record.ProviderWait).
+	ProviderWait  = rec.ProviderWait
 	Command       = rec.Command
 	Edit          = rec.Edit
 	Fetch         = rec.Fetch

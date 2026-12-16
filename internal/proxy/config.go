@@ -38,11 +38,15 @@ const DefaultMaxBody = 1 << 20
 
 // Config is the proxy's configuration, read from -config.
 type Config struct {
-	Listen       string       `json:"listen"`        // default ":3128"
-	OutDir       string       `json:"out_dir"`       // ca.pem, requests.jsonl, issued.json
-	MaxBody      int64        `json:"max_body"`      // per body in the record; default 1 MiB
-	HarnessHosts []string     `json:"harness_hosts"` // host patterns ("*.sentry.io")
-	Credentials  []Credential `json:"credentials"`
+	Listen       string   `json:"listen"`        // default ":3128"
+	OutDir       string   `json:"out_dir"`       // ca.pem, requests.jsonl, issued.json
+	MaxBody      int64    `json:"max_body"`      // per body in the record; default 1 MiB
+	HarnessHosts []string `json:"harness_hosts"` // host patterns ("*.sentry.io")
+	// ProviderHosts are the harness's model provider's hosts (patterns, each one of HarnessHosts'):
+	// its model calls there that the provider answers 429 or 503 are held and tried again
+	// (provider.go).
+	ProviderHosts []string     `json:"provider_hosts,omitempty"`
+	Credentials   []Credential `json:"credentials"`
 	// Keyless are credentials the agent holds as placeholders the proxy never swaps, with a cap
 	// on their requests (keyless.go).
 	Keyless []Keyless `json:"keyless,omitempty"`
@@ -229,6 +233,11 @@ func (c *Config) Validate() error {
 	}
 	if err := validateKeyless(c); err != nil {
 		return err
+	}
+	for _, ph := range c.ProviderHosts {
+		if !c.harnessHost(ph) {
+			return fmt.Errorf("config: provider host %q isn't one of harness_hosts", ph)
+		}
 	}
 	if c.Replay != nil {
 		if err := c.Replay.validate(c.Credentials); err != nil {
@@ -482,4 +491,15 @@ func validateContentTypeGuards(c *Config) error {
 		}
 	}
 	return nil
+}
+
+// harnessHost reports whether host (a pattern) is one of HarnessHosts' hosts, whole or with a path.
+func (c *Config) harnessHost(host string) bool {
+	for _, h := range c.HarnessHosts {
+		hh, _, _ := strings.Cut(h, "/")
+		if strings.EqualFold(hh, host) {
+			return true
+		}
+	}
+	return false
 }

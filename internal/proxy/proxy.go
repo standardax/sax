@@ -61,6 +61,9 @@ type Proxy struct {
 	tokenMu        sync.Mutex
 	tokenEndpoints map[string]bool
 
+	// provider holds the harness's model calls through its provider's 429s and 503s (provider.go).
+	provider *providerRetry
+
 	// clock is the time mcp_oauth credentials' expiries are read against (nil: time.Now); only
 	// tests set it.
 	clock func() time.Time
@@ -132,6 +135,11 @@ func New(cfg Config) (*Proxy, error) {
 	if err != nil {
 		return nil, err
 	}
+	pr, err := newProviderRetry(cfg.OutDir)
+	if err != nil {
+		r.close()
+		return nil, err
+	}
 	p := &Proxy{
 		cfg:   cfg,
 		ca:    ca,
@@ -139,7 +147,9 @@ func New(cfg Config) (*Proxy, error) {
 		rec:   r,
 		spend: newSpending(cfg),
 		fix:   newFixer(cfg.Replay),
-		mcp:   mcpState{guards: tools},
+
+		provider: pr,
+		mcp:      mcpState{guards: tools},
 
 		headBudget: headBudget,
 		Transport: &http.Transport{
@@ -251,6 +261,9 @@ func (p *Proxy) Shutdown(ctx context.Context) error {
 	p.closeSockets()
 	p.innerLn.Close()
 	p.closeMCP()
+	if p.provider != nil {
+		p.provider.close()
+	}
 	return p.rec.close()
 }
 
@@ -369,6 +382,9 @@ func (p *Proxy) handle(w http.ResponseWriter, r *http.Request, scheme, target, s
 	transport := p.Transport
 	if e.strict {
 		transport = p.strictTransport
+	}
+	if p.holdsProvider(e) {
+		transport = &providerTransport{p: p, e: e, next: transport}
 	}
 	rp := &httputil.ReverseProxy{
 		Rewrite:   rewrite,
@@ -797,6 +813,7 @@ func (p *Proxy) outbound(r *http.Request, e *entry) *http.Request {
 	out.Header.Del("Content-Length")
 	switch {
 	case rest != nil:
+		out.GetBody = nil // streamed: never sent again
 		out.Body = io.NopCloser(io.MultiReader(bytes.NewReader(head), rest))
 		out.ContentLength = r.ContentLength
 		if out.ContentLength <= 0 {
@@ -806,6 +823,8 @@ func (p *Proxy) outbound(r *http.Request, e *entry) *http.Request {
 		out.Body, out.ContentLength = http.NoBody, 0
 	default:
 		out.Body, out.ContentLength = io.NopCloser(bytes.NewReader(body)), int64(len(body))
+		// Read whole: it can be sent again (a model call held through its provider's refusals).
+		out.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
 	}
 
 	e.tokenCreds = p.tokenCreds(e.scheme, host, u.Path, e.q, e.line.Request.Using)

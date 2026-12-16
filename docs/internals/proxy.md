@@ -286,6 +286,11 @@ The proxy writes, in `out_dir`:
   overwritten in place with each loss, so a disk too full to create `record-error.json` still says it
   (`TestRecordStatusWithoutFreeSpace`). The runner reads it with every read of
   `requests.jsonl` and makes the run incomplete (`checkRecordError`, `TestRecordErrorIsIncomplete`);
+- `provider-waits.jsonl` (`proxy.ProviderWaitsFile`): one line per wait the proxy held a model call for, as it
+  begins, `{"t", "host", "status", "attempt", "wait_ms"}`; `{"t", "host", "attempt", "ended_ms"}` for a wait cut
+  short (the client left, the proxy stopped); `{"t", "host", "status", "gave_up": true}` when it passed a refusal on.
+  The runner reads it live to extend the run's time limit, and at collect for `record.json`'s `provider_wait`. A
+  failed write is logged, never a broken record;
 - `spend.json` (`proxy.SpendFile`), only with charges: `{"usd", "cap_usd", "charged", "blocked", "uncounted",
   "reserved_usd"}` (`reserved_usd`: what requests in flight hold), rewritten atomically as the count changes; with
   `"grade_vendor_usd"`, the top level is the agent's count and `"grade"` (the same fields) grading's. The
@@ -903,6 +908,26 @@ one (or carries a user), and any shim `CheckShims` refuses (below, "`fix`"). A p
 overlay's, with its query (`entry.preview`), through the same transport and dial filter as any request, and its
 `Location` is told back in the origin's terms; it's never stored in the cassette, and the record keeps the origin's
 URL with `replay` `overlay`. `run -pages…` sends a `replay` with no cassette: overlays, page URLs and shims only.
+
+## Holding model calls through the provider's refusals (`provider.go`)
+
+`provider_hosts` are the harness's model API's hosts (the runner's `providerHosts`: `activeHarnessScope`'s, each one
+of `harness_hosts`, which `Validate` checks). A request is held (`holdsProvider`) when it's the harness's traffic to
+one of them, not strict, not served or fetched by the cassette, and its body was read whole (at most `swapLimit`, the
+bytes `outbound` already holds; `GetBody` sends them again; a streamed body is never held). `handle` wraps the
+transport for it in `providerTransport`: on a 429 or 503 it reads at most 64 KiB of the refused body, writes the wait
+to `provider-waits.jsonl`, waits, and sends a clone of the request again; any other answer ends the streak and goes
+to the client. ReverseProxy writes nothing to the client before `RoundTrip` returns, so the client gets one answer.
+The wait (`plan`) before retry n is 5 s doubled n-1 times, at most 120 s, uniform in its upper half; a `Retry-After`
+(seconds or a date) raises it, to 120 s. A streak is by host and path (another model's answers on the host don't end
+it), starts at its first refusal, and ends at another answer or 2 minutes without a refusal; a call is given up
+(`provider_gave_up`, the refusal passed on, a `gave_up` line) 285 s after the earlier of its streak's first refusal and
+its own, the last wait cut to end there, so later calls in a spent streak get their refusal at once. A wait ends at
+once when the client's context ends or the proxy stops (`p.stopped`), with an `ended_ms` line. The line's status is
+what the client got; `providerSeen` and the live `lastRefusal` order a held call at its arrival plus its wait, and take
+a 503 the proxy gave up on as the provider's (`TestProviderBurstHeld`, `TestProviderOnlyModelCallsHeld`,
+`TestProviderWindowRunsOut`, `TestProviderStreaksByPath`, `TestProviderWaitEndsWithTheClient`,
+`TestProviderWaitEndsAtShutdown`, `TestProviderNeverRetriesAStartedStream`, `TestProviderStreamedBodyNotHeld`).
 
 ## Adding a flow, a source or an encoding
 

@@ -141,6 +141,10 @@ type Record struct {
 	// spend limit stopped is decided on what was recorded only when this is false
 	// (verdict.CutAfterPass). Records written before this field can't say, and read as false.
 	Unobserved bool `json:"unobserved,omitempty"`
+	// ProviderWait is how long the proxy held the harness's model calls because their provider
+	// refused them (429 or 503) and sent them again: nil when it never did. Up to 10 minutes of it
+	// don't count against the run's time limit.
+	ProviderWait *ProviderWait `json:"provider_wait,omitempty"`
 	// VendorUSD is what the run spent on the product, counted from the case's declared charges by
 	// the proxy (Grade's commands included) and Grader.Client: 0 without charges.
 	VendorUSD float64 `json:"vendor_usd,omitempty"`
@@ -266,6 +270,15 @@ type ToolsList struct {
 	Relisted     []byte   `json:"relisted,omitempty" sax:"json"` // the first page's result, listed again
 	Partial      string   `json:"partial,omitempty"`             // why the list isn't whole ("" when every page was read)
 	RelistFailed string   `json:"relist_failed,omitempty"`       // why the first page couldn't be listed again
+}
+
+// ProviderWait is Record.ProviderWait: the wall-clock seconds the proxy waited for the model
+// provider (two calls held at once counting once), how many times it sent a refused call again,
+// and whether it gave up on one (after about 5 minutes) and passed the refusal on.
+type ProviderWait struct {
+	Seconds float64 `json:"seconds"`           // wall-clock seconds waited, rounded
+	Retries int     `json:"retries"`           // calls sent again
+	GaveUp  bool    `json:"gave_up,omitempty"` // a refusal passed on after the window
 }
 
 // IncompleteRegistry is IncompleteKind for a run whose only fault is a package registry that
@@ -432,6 +445,15 @@ type Request struct {
 	// TLSAlert is the TLS alert the client sent rejecting the certificate ("unknown certificate
 	// authority", "bad certificate"): "" when it closed the connection without one.
 	TLSAlert string `json:"tls_alert,omitempty"`
+	// ProviderRetries is how many times the proxy sent the harness's model call again because its
+	// provider answered 429 or 503: held from the client, which got only the last answer. 0 for a
+	// call the provider answered at once.
+	ProviderRetries int `json:"provider_retries,omitempty"`
+	// ProviderWaitMS is how long the proxy waited, in all, before sending the call again.
+	ProviderWaitMS int64 `json:"provider_wait_ms,omitempty"`
+	// ProviderGaveUp says the proxy passed the provider's refusal on, its window of about 5 minutes
+	// past.
+	ProviderGaveUp bool `json:"provider_gave_up,omitempty"`
 
 	// Replay is how sax fix served it: "hit" (from the cassette), "miss" (fetched live and added
 	// to the cassette, or a 504 with -strict-replay), "overlay" (a candidate page) or "shimmed"
