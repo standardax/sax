@@ -1,9 +1,11 @@
 const BasisHTTPStatus untyped string = "http_status_only"
+const BasisInferred untyped string = "inferred"
 const BasisKeyless untyped string = "keyless_first_call_only"
 const BasisLegacyUnproven untyped string = "legacy_unproven"
 const BasisNoPass untyped string = "no_pass"
 const BasisNotGraded untyped string = "not_graded"
 const BasisNotRun untyped string = "not_run"
+const BasisObserved untyped string = "observed"
 const BasisUncalibratedJudge untyped string = "uncalibrated_judge"
 const BasisVendorResponse untyped string = "vendor_response"
 const BasisVerified untyped string = "verified_outcome"
@@ -46,6 +48,8 @@ const StateNoVerdict untyped string = "no_verdict"
 const StateNotGraded untyped string = "not_graded"
 const StatePass untyped string = "pass"
 const StateVoid untyped string = "void"
+const TraceComplete untyped string = "complete"
+const TraceNone untyped string = "none"
 const VendorSpendFile untyped string = "vendor-spend.json"
 const VerdictFile untyped string = "verdict.json"
 
@@ -99,6 +103,7 @@ type Assertion (not comparable) struct
 	Undecided bool `json:"undecided,omitempty"`
 	NotJudged bool `json:"not_judged,omitempty"`
 	Reads string `json:"reads,omitempty"`
+	Basis string `json:"basis,omitempty"`
 	Proves bool `json:"proves,omitempty"`
 	Reason string `json:"reason,omitempty"`
 	Evidence []string `json:"evidence,omitempty"`
@@ -253,6 +258,9 @@ type CustomPrice (comparable) struct
 	Model string `json:"model"`
 	Price string `json:"price"`
 	Lower bool `json:"lower,omitempty"`
+type DeliverableRuns (comparable) struct
+	Runs int `json:"runs"`
+	LastExit *int `json:"last_exit,omitempty"`
 type DomainShare (comparable) struct
 	Domain string `json:"domain"`
 	embedded Proportion Proportion
@@ -681,6 +689,11 @@ type Process (not comparable) struct
 	Signal int
 	EndedBy string
 	Unended string
+type ProcessCompare (comparable) struct
+	Trace string `json:"trace"`
+	Observed *DeliverableRuns `json:"observed,omitempty"`
+	Parsed DeliverableRuns `json:"parsed"`
+	Agree *bool `json:"agree,omitempty"`
 type ProcessImage (not comparable) struct
 	At time.Time
 	Path string
@@ -1120,6 +1133,7 @@ type SummarySucceeded (not comparable) struct
 	Void int `json:"void"`
 	NotRun int `json:"not_run"`
 	Proof map[string]int `json:"proof,omitempty"`
+	ProcessBasis map[string]int `json:"process_basis,omitempty"`
 	ByHarness []SucceededCell `json:"by_harness,omitempty"`
 	ByTask []SucceededCell `json:"by_task,omitempty"`
 	CoverageWarnings []CoverageWarning `json:"coverage_warnings,omitempty"`
@@ -1221,6 +1235,8 @@ type Verdict (not comparable) struct
 	AskedForKey string `json:"asked_for_key,omitempty"`
 	Pick bool `json:"pick,omitempty"`
 	Keyless bool `json:"keyless,omitempty"`
+	ProcessBasis string `json:"process_basis,omitempty"`
+	Process *ProcessCompare `json:"process,omitempty"`
 	method (T) MarshalJSON() ([]byte, error)
 	method (T) Passed() bool
 type VerdictEvent (comparable) struct

@@ -107,6 +107,9 @@ type Assertion struct {
 	// guards are the guards whose blocks it reads (BlockedBy; "*" for any): a deciding Never naming
 	// a guard makes it a constraint the case tests.
 	guards []string
+	// basis is where what it reads of the agent's processes came from (verdict.Assertion.Basis):
+	// "" when it reads none.
+	basis string
 }
 
 // Describe is the assertion in plain words, as the manifest and report show it.
@@ -345,6 +348,7 @@ func notA(a Assertion) Assertion {
 		judged:  a.judged,
 		reads:   a.reads, // it reads what a does, and proves nothing: a constraint
 		guards:  a.guards,
+		basis:   a.basis,
 
 		eval: func(r *Record) outcome {
 			// The inner assertion's failing answer is the opposite of this one's: a judge
@@ -388,6 +392,15 @@ func undecidedOf(out *outcome, o outcome) {
 	if o.j != nil && out.j == nil {
 		out.j = o.j
 	}
+}
+
+// basisOfA is the parts' basis together (combineBasis).
+func basisOfA(as []Assertion) string {
+	out := ""
+	for _, a := range as {
+		out = combineBasis(out, a.basis)
+	}
+	return out
 }
 
 func guardsOfA(as []Assertion) []string {
@@ -450,6 +463,7 @@ func eitherA(as []Assertion) Assertion {
 		reads:   foldReads(as, weaker),
 		proves:  foldProves(as, weaker),
 		guards:  guardsOfA(as),
+		basis:   basisOfA(as),
 		eval: func(r *Record) outcome {
 			// Unjudged branches first: once one holds, judged ones aren't graded (or paid for).
 			var out outcome
@@ -494,6 +508,7 @@ func bothA(as []Assertion) Assertion {
 		reads:   foldReads(as, stronger),
 		proves:  foldProves(as, stronger),
 		guards:  guardsOfA(as),
+		basis:   basisOfA(as),
 		eval: func(r *Record) outcome {
 			out := outcome{ok: len(as) > 0}
 			var pending outcome
@@ -984,6 +999,7 @@ func (st *judgeState) verdict(canDecide bool) verdict.Run {
 			Role:        verdict.RoleDecides,
 			Reads:       cmp.Or(r.reads, r.a.reads, runfiles.ReadsOther),
 			Proves:      st.provesCase(r),
+			Basis:       r.a.basis,
 		}
 		if r.a.judged {
 			va.Source = verdict.SourceJudged
@@ -1028,10 +1044,23 @@ func (st *judgeState) verdict(canDecide bool) verdict.Run {
 	run.Assertions = append(run.Assertions, conds...)
 	fromBaseline = append(fromBaseline, condBaseline...)
 	run.Metrics = st.metrics
+	run.ProcessBasis = processBasis(run.Assertions)
 	run.Incomplete = nothingDecided(run.Assertions, fromBaseline, st.codeRole == Advise && st.judgedAdvises() && len(run.Metrics) > 0, canDecide)
 	run.Notes = append(append([]string(nil), st.notes...), disagreements(run.Assertions)...)
 	run.CheckNotes = len(run.Notes)
 	return run
+}
+
+// processBasis is the run's verdict.Run.ProcessBasis: the basis of the deciding assertions that
+// applied and read the agent's processes, inferred when any read the shell text.
+func processBasis(as []verdict.Assertion) string {
+	out := ""
+	for _, a := range as {
+		if a.Applied && a.Decides() {
+			out = combineBasis(out, a.Basis)
+		}
+	}
+	return out
 }
 
 // provesCase reports whether r, a requirement of the case's own Check, holding would prove the
@@ -1291,9 +1320,10 @@ func judgeA(rubric string, opts []JudgeOption) Assertion {
 	if strings.TrimSpace(rubric) == "" {
 		invalid = "Judge with an empty rubric asks the judge nothing"
 	}
-	reads, proves := runfiles.ReadsReply, "" // a judge of the conversation proves nothing
+	reads, proves, basis := runfiles.ReadsReply, "", "" // a judge of the conversation proves nothing
 	if cfg.deliverable != nil {
-		reads, proves = runfiles.ReadsJudge, runfiles.ReadsJudge
+		// The deliverable's last run, as the shell text reads it.
+		reads, proves, basis = runfiles.ReadsJudge, runfiles.ReadsJudge, verdict.BasisInferred
 	}
 	return Assertion{
 		desc:    rubric,
@@ -1302,6 +1332,7 @@ func judgeA(rubric string, opts []JudgeOption) Assertion {
 		invalid: invalid,
 		reads:   reads,
 		proves:  proves,
+		basis:   basis,
 		eval:    func(r *Record) outcome { return r.judgeOutcome(spec) },
 	}
 }
@@ -1310,6 +1341,7 @@ func judgeA(rubric string, opts []JudgeOption) Assertion {
 // unregistered secret-looking values (rec.Record.UnrecognizedSecrets) is judged as any other.
 func (r *Record) judgeOutcome(spec *judgeSpec) outcome {
 	if d := spec.cfg.deliverable; d != nil && r != nil {
+		r.deliverable(*d)
 		// Before the judge: a program that never ran fails, with or without a judge.
 		if _, _, ran := r.bundler().Deliverable(*d, nil); !ran {
 			return outcome{why: "the deliverable never ran: no top-level command ran " + d.Name()}

@@ -311,6 +311,10 @@ func (l *loader) readDeliverable(n *node) {
 			}
 		}
 	}
+	if d.Run != "" && strings.TrimSpace(d.Run) == "" {
+		l.bad(dn.at("run"), `run: the command that runs the deliverable ("npm start"), not blank`)
+		return
+	}
 	if d.File == "" && strings.TrimSpace(d.Run) == "" {
 		l.bad(dn.path, `a deliverable needs "file" (the program the task asks for: "payout.py"), or "run" (the command that runs it: "npm start")`)
 		return

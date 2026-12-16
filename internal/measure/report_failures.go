@@ -607,6 +607,15 @@ func (cl cleaner) describeEvent(rc *rec.Record, ev verdict.Event) evidenceItem {
 			it.Text = who + cl.requestText(q)
 			it.line, it.sent, it.got = who+cl.requestLine(q), cl.body(q.Body), cl.body(q.RespBody)
 		}
+	case "process":
+		if t := rc.Trace; t != nil && in(len(t.Processes)) {
+			if p := t.Processes[ev.Index]; len(p.Images) > 0 {
+				it.Text = "process " + clipLong(cl.clean(strings.Join(p.Images[len(p.Images)-1].Argv, " ")))
+			}
+		}
+		if it.Text == "" {
+			it.Text = fmt.Sprintf("process %d (see processes.jsonl)", ev.Index)
+		}
 	case "file", "home_file":
 		it.Index = -1
 		it.line = clipLong(cl.clean(ev.Path))

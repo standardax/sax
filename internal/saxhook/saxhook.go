@@ -34,6 +34,9 @@ var (
 	// d's last run alone (bundle.Deliverable), never the conversation; it fails, without a judge,
 	// when nothing ran d.
 	JudgeDeliverable func(rubric string, samples int, d bundle.Deliverable) any
+	// DeliverableRuns are the runs of d on r (a *sax.Record), a sax.Commands: an outcome's
+	// deliverable_runs, each assertion over them recording its basis (verdict.Assertion.Basis).
+	DeliverableRuns func(r any, d bundle.Deliverable) any
 	// Applied reports whether t's (a *sax.T's) assertions apply: false under a Branch or When arm
 	// that wasn't taken.
 	Applied func(t any) bool
