@@ -186,7 +186,10 @@ refused, since the spend is unknown. More than one of `per_item`, `per_body` and
 
 - **`Limits.Timeout`** bounds Drive plus Grade (`runner.session`, a context with cause `errRunTimeout`). Collecting the
   record between them (the inboxes, the proxy's record, the snapshots of `/work` and the home) isn't counted: it has
-  its own bound of 20 minutes (`collectTimeout`), and Grade gets what Drive left of the limit. When it passes,
+  its own bound of 20 minutes (`collectTimeout`), and Grade gets what Drive left of the limit. Nor is the time the
+  proxy held the harness's model calls while their provider refused them (429 or 503), up to 10 minutes a run: the
+  limit moves later by it (`softLimit`; the phase's context's deadline is the most it can move to, and a harness
+  that sets its own limit reads `SessionEnv.Deadline`). When it passes,
   the agent container is killed (`Sandbox.Kill`: the process in the container, not just the docker CLI), Drive and
   Grade are unwound at their next call into sax (a turn, `Wait`, `Grader.Run`), Grade doesn't start, and
   the run is incomplete: `Incomplete` "timeout: the run passed the case's limit of …", `Stopped` "timeout". A Drive

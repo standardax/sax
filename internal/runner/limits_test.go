@@ -327,7 +327,9 @@ func TestCollectOutsideTheTimeout(t *testing.T) {
 			graded := false
 			hooks := Hooks{Drive: startOnly, Judge: passIfReplies, Grade: func(g GradeHandle) {
 				graded = true
-				if d, ok := g.(gradeHandle).r.ctx.Deadline(); ok {
+				// The limit as it stands (the context's deadline is the most the provider's waits
+				// could extend it to).
+				if d, ok := g.(gradeHandle).r.deadlineNow(context.Background()); ok {
 					left = time.Until(d)
 				}
 				time.Sleep(tc.grade)

@@ -21,6 +21,8 @@ const providerReadTimeout = 10 * time.Second
 type harnessCall struct {
 	t                 time.Time
 	status            int
+	waitMS            int64 // how long the proxy held it through its provider's refusals
+	gaveUp            bool  // the proxy gave up holding it and passed the refusal on
 	blocked, refused  bool
 	harness, usingKey bool
 }
@@ -83,6 +85,8 @@ func harnessCalls(b []byte) []harnessCall {
 			T       time.Time `json:"t"`
 			Request struct {
 				Status  int      `json:"status"`
+				WaitMS  int64    `json:"provider_wait_ms"`
+				GaveUp  bool     `json:"provider_gave_up"`
 				Blocked string   `json:"blocked"`
 				Refused string   `json:"refused"`
 				Harness bool     `json:"harness_traffic"`
@@ -93,27 +97,29 @@ func harnessCalls(b []byte) []harnessCall {
 			continue
 		}
 		q := l.Request
-		out = append(out, harnessCall{t: l.T, status: q.Status, blocked: q.Blocked != "", refused: q.Refused != "",
+		out = append(out, harnessCall{t: l.T, status: q.Status, waitMS: q.WaitMS, gaveUp: q.GaveUp, blocked: q.Blocked != "", refused: q.Refused != "",
 			harness: q.Harness, usingKey: slices.Contains(q.Using, proxy.HarnessCredential)})
 	}
 	return out
 }
 
 // lastRefusal is providerSeen's rule over calls, live: the last of the harness's key-carrying
-// calls to arrive at or after from (host time; a call's time is the sandbox's less skew), when it
-// was answered 429 or 529 and not blocked or refused by sax; else 0.
+// calls answered (its arrival plus the proxy's wait for it) of those arriving at or after from
+// (host time; a call's time is the sandbox's less skew), when it was answered as its provider's
+// refusal (providerRefusal) and not blocked or refused by sax; else 0.
 func lastRefusal(calls []harnessCall, from time.Time, skew time.Duration) int {
 	var last *harnessCall
+	answered := func(c *harnessCall) time.Time { return c.t.Add(time.Duration(c.waitMS) * time.Millisecond) }
 	for i := range calls {
 		c := &calls[i]
 		if !c.harness || !c.usingKey || c.t.Add(-skew).Before(from) {
 			continue
 		}
-		if last == nil || !c.t.Before(last.t) {
+		if last == nil || !answered(c).Before(answered(last)) {
 			last = c
 		}
 	}
-	if last == nil || last.blocked || last.refused || (last.status != 429 && last.status != 529) {
+	if last == nil || last.blocked || last.refused || !providerRefusal(last.status, last.gaveUp) {
 		return 0
 	}
 	return last.status

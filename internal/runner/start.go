@@ -114,6 +114,7 @@ func (r *run) launchStandIn(l *Launcher, image string, pcfg []byte, guards []pro
 	r.sess = st.Session
 	if st.Instance != nil {
 		r.sb = st.Instance
+		r.waitSource.Store(&waitSource{sb: st.Instance, skew: r.clockSkew})
 		r.caps = sandbox.Implemented(st.Instance, r.sidecars) // a stand-in claims what it implements
 		if r.sess == nil {
 			// The stand-in's sandbox with the harness's own session.
@@ -277,6 +278,7 @@ func (r *run) afterLaunch(sb sandbox.Instance) error {
 		_ = sb.Kill(kctx)
 	})
 	r.measureSkew(sb)
+	r.waitSource.Store(&waitSource{sb: sb, skew: r.clockSkew})
 	return r.startBrowser(r.ctx)
 }
 
@@ -440,6 +442,7 @@ func (r *run) proxyConfig(tc TemplateContext) ([]byte, []proxy.Guard, error) {
 		return nil, nil, err
 	}
 	cfg.HarnessHosts = harnessHosts(r.h, r.spec, worldHosts(cfg))
+	cfg.ProviderHosts = providerHosts(r.h, r.spec, cfg.HarnessHosts)
 	if len(cfg.Charges) > 0 {
 		cfg.HostSpendFile = sandbox.HostSpendFile // Grader.Client's spend, under the same cap (gradeMeter)
 	}

@@ -16,7 +16,20 @@ import (
 // TurnError is a turn its harness reported failed (an error result, a failed turn, a non-zero
 // exit): Harness is the driver's name in its messages ("claudecode", "codex", "agy", "opencode",
 // "pi", "cursor"), and Detail what the harness said.
-type TurnError struct{ Harness, Detail string }
+type TurnError struct {
+	Harness, Detail string
+	// ProviderHeld says the harness's own time limit ended the turn after the proxy held its model
+	// calls through their provider's refusals: the provider's, though its last call may have been
+	// answered (the runner reads the held time from the record, not the last status).
+	ProviderHeld bool
+}
+
+// ProviderHeldCut reports whether err is a turn the harness's own time limit ended after the proxy
+// held its model calls (TurnError.ProviderHeld).
+func ProviderHeldCut(err error) bool {
+	var te *TurnError
+	return errors.As(err, &te) && te.ProviderHeld
+}
 
 // Error is "<Harness>: the turn failed: " and the detail.
 func (e *TurnError) Error() string { return e.Harness + ": the turn failed: " + e.Detail }

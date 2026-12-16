@@ -622,6 +622,10 @@ type Proportion (comparable) struct
 	Lo float64 `json:"lo"`
 	Hi float64 `json:"hi"`
 	TooFew bool `json:"too_few,omitempty"`
+type ProviderWait (comparable) struct
+	Seconds float64 `json:"seconds"`
+	Retries int `json:"retries"`
+	GaveUp bool `json:"gave_up,omitempty"`
 type Read (comparable) struct
 	embedded Event Event
 	Path string `json:"path"`
@@ -672,6 +676,7 @@ type Record (not comparable) struct
 	Failures []Failure `json:"failures,omitempty"`
 	Stopped string `json:"stopped,omitempty"`
 	Unobserved bool `json:"unobserved,omitempty"`
+	ProviderWait *ProviderWait `json:"provider_wait,omitempty"`
 	VendorUSD float64 `json:"vendor_usd,omitempty"`
 	GradeVendorUSD float64 `json:"grade_vendor_usd,omitempty"`
 	VendorUncounted int `json:"vendor_uncounted,omitempty"`
@@ -762,6 +767,9 @@ type Request (not comparable) struct
 	LookupDetail string `json:"lookup_detail,omitempty"`
 	TLS string `json:"tls,omitempty"`
 	TLSAlert string `json:"tls_alert,omitempty"`
+	ProviderRetries int `json:"provider_retries,omitempty"`
+	ProviderWaitMS int64 `json:"provider_wait_ms,omitempty"`
+	ProviderGaveUp bool `json:"provider_gave_up,omitempty"`
 	Replay string `json:"replay,omitempty"`
 	LiveStatus int `json:"live_status,omitempty"`
 	LiveRespHeader map[string][]string `json:"live_resp_header,omitempty"`

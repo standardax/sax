@@ -214,7 +214,18 @@ type Session struct {
 	providerRefused func(ctx context.Context, since time.Time) int
 	killProcs       func(ctx context.Context) error
 	checkEvery      time.Duration
+	// deadline (harness.SessionEnv.Deadline) is the run's time limit now, which --print-timeout is
+	// set from (the turn's context's deadline is the most it can be extended to); providerWait
+	// (SessionEnv.ProviderWait) how long the proxy held agy's model calls for their provider since
+	// a time: a print-timeout cut of a turn it held long is the provider's.
+	deadline     func(ctx context.Context) (time.Time, bool)
+	providerWait func(ctx context.Context, since time.Time) time.Duration
 }
+
+// providerHeldMin is how long the proxy must have held a turn's model calls through their
+// provider's refusals for agy's print-timeout cut of that turn to be the provider's: the limit was
+// set when the turn began, so the wait came out of the agent's time.
+const providerHeldMin = 30 * time.Second
 
 // New starts a session; nothing runs until the first Turn. An empty model leaves the choice to
 // agy.
@@ -242,11 +253,19 @@ func (s *Session) argv(printTimeout string) []string {
 	return append(argv, "-p=")
 }
 
-// printTimeout is the time agy may take: until ctx's deadline, less a margin (a tenth of what's
-// left, at most 15s) so agy can end the turn and print it before the run is cut; "" without a
-// deadline.
-func printTimeout(ctx context.Context, now time.Time) string {
+// printTimeout is the time agy may take: until the run's time limit (the session's deadline, else
+// ctx's), less a margin (a tenth of what's left, at most 15s) so agy can end the turn and print it
+// before the run is cut; "" without a deadline.
+func (s *Session) printTimeout(ctx context.Context, now time.Time) string {
 	dl, ok := ctx.Deadline()
+	if s.deadline != nil {
+		dl, ok = s.deadline(ctx)
+	}
+	return printTimeout(dl, ok, now)
+}
+
+// printTimeout is the print timeout for a deadline dl (none unless ok).
+func printTimeout(dl time.Time, ok bool, now time.Time) string {
 	if !ok {
 		return ""
 	}
@@ -285,7 +304,8 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 		return turn{}, errors.New("agy: no sandbox")
 	}
 	p := newParser(&s.nextCmd, s.written)
-	pt := printTimeout(ctx, s.now())
+	began := s.now()
+	pt := s.printTimeout(ctx, began)
 	runCtx, cancelRun := context.WithCancel(ctx)
 	defer cancelRun()
 	stopCheck, refusedWith := s.watchProvider(ctx, p, cancelRun)
@@ -351,6 +371,18 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 	// SUCCESS), or exit 3 with no result. Only one sax set is the run's time limit.
 	if pt != "" && (tr.finishedReason == "print_timeout" ||
 		res.ExitCode == 3 && !p.gotResult && strings.Contains(strings.ToLower(string(res.Stderr)), "print timeout")) {
+		if s.providerWait != nil {
+			// The proxy held this turn's model calls for their provider long enough that the cut
+			// came out of the agent's time: the provider's, as a refused turn is.
+			wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), postTurnTimeout)
+			held := s.providerWait(wctx, began)
+			cancel()
+			if held >= providerHeldMin {
+				return tr, &common.TurnError{Harness: "agy", ProviderHeld: true, Detail: fmt.Sprintf(
+					"the model provider refused agy's model calls (status 429 or 503, a rate limit or its capacity) and sax held them %s during the turn; agy's own time limit, set when the turn began, then ended it (exit %d)",
+					held.Round(time.Second), res.ExitCode)}
+			}
+		}
 		e := fmt.Errorf("%w (exit %d)", ErrPrintTimeout, res.ExitCode)
 		if detail := common.Tail(res.Stderr, 2000); detail != "" {
 			e = fmt.Errorf("%w: %s", e, detail)
@@ -424,7 +456,7 @@ func (s *Session) watchProvider(ctx context.Context, p *parser, cancelRun contex
 				if p.active.Load() {
 					return // the model answered: whatever failed, it isn't the turn's start
 				}
-				if st := s.providerRefused(checkCtx, since); st == 429 || st == 529 {
+				if st := s.providerRefused(checkCtx, since); st == 429 || st == 529 || st == 503 {
 					if p.active.Load() {
 						return
 					}
@@ -461,8 +493,11 @@ func (s *Session) providerCut(ctx context.Context, tr turn, raw []byte, cut stri
 	tr.Version = s.version.Get(rctx, s.sb, []string{"agy", "--version"}, common.LastField)
 	cancel()
 	what := "429, a rate limit or quota"
-	if status == 529 {
+	switch status {
+	case 529:
 		what = "529, its capacity (a rate limit of its own)"
+	case 503:
+		what = "503, its capacity (a rate limit of its own)"
 	}
 	return tr, &common.TurnError{Harness: "agy", Detail: fmt.Sprintf(
 		"the model provider refused the turn's first model call (status %s); sax ended agy's own retries", what)}
