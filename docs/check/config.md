@@ -252,6 +252,10 @@ task whose right outcome isn't a success, `expect` says what is:
 - `endpoints` replaces it for the endpoints an entry matches: `METHOD /path` (`*` for any method), `{id}` for one
   segment (write one for every ID in a path: IDs are matched as `{id}`), a trailing `/*` for the rest of the path.
   An endpoint several entries match takes any of their statuses; one none matches takes `status`, else any 2xx.
+- `repeats` lists endpoints (`METHOD /path`, the method `POST`, `PUT`, `PATCH` or `*`) the task asks the agent to
+  send the same write to more than once, such as "store the same card twice and check it's deduplicated":
+  [`keyed-execution-friction`](checks.md#run) doesn't count it as a re-upload. It sets no status: an `expect` with only
+  `repeats` keeps "any 2xx".
 - A GraphQL error with no data fails whatever its status. Statuses are 100 to 599, and every list needs one.
 - Checking a delete needs no `expect`: a GET answered 404 or 410 on the exact URL the agent's own DELETE removed
   (served, nothing served there since) confirms it and decides nothing by default; it never resolves another call's

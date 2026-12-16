@@ -279,7 +279,7 @@ func TestExpectRefused(t *testing.T) {
 		name, want string
 		expect     map[string]any
 	}{
-		{"empty", "needs status or endpoints", map[string]any{}},
+		{"empty", "needs status, endpoints or repeats", map[string]any{}},
 		{"empty status", "at least one status, or leave it out", map[string]any{"status": []int{}}},
 		{"empty endpoints", "at least one entry", map[string]any{"endpoints": map[string]any{}}},
 		{"status 99", "99 isn't an HTTP status", map[string]any{"status": []int{99}}},

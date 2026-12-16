@@ -435,7 +435,13 @@ type Friction struct {
 	// Repeats are the same request (method, URL and body) sent three or more times, failing each
 	// time; Resent the same successful write (POST, PUT or PATCH with the same body) sent more
 	// than once (a re-upload). A GraphQL query isn't a write; an idempotent POST (a search) with
-	// the same body counts.
+	// the same body counts. A JSON-RPC 2.0 body is the same request by its method and params,
+	// never its id (a tools/call's params without _meta); one that only reads or sets up a session
+	// (initialize, notifications, listing, reading) is never a write, nor is one answered with a
+	// JSON-RPC error. A GET (or a DELETE carrying Mcp-Session-Id) answered 405 on a URL the API
+	// served a JSON-RPC POST on is MCP's transport probe: none of the three. A write sent twice
+	// whose second answer shows it changed nothing (a top-level array of the first answer's empty
+	// in the second) isn't Resent.
 	Repeats, Resent []Repeat
 }
 
@@ -455,20 +461,38 @@ func ExecutionFriction(r *sax.Record, c sax.Credential) Friction {
 	var f Friction
 	type key struct{ m, u, b string }
 	fails, oks := map[key]*Repeat{}, map[key]*Repeat{}
+	first, noops := map[key][]byte{}, map[key]int{} // a write's first answer; repeats that changed nothing
 	var order []key
-	for _, q := range credRequests(r, c) {
+	qs := credRequests(r, c)
+	rpc := map[string]bool{} // exact URLs the API served a JSON-RPC 2.0 POST on
+	for _, q := range qs {
+		if !stopped(q) && q.URL != nil && q.Method == "POST" && served(q) && rpcCall(q.Body) != nil {
+			rpc[exactURLOf(q.URL)] = true
+		}
+	}
+	for _, q := range qs {
 		if stopped(q) || q.URL == nil {
 			continue
 		}
-		k := key{q.Method, q.URL.String(), string(q.Body)}
+		if q.Status == 405 && rpc[exactURLOf(q.URL)] && (q.Method == "GET" || q.Method == "DELETE" && q.Header.Get("Mcp-Session-Id") != "") {
+			continue // MCP's transport probe, which the protocol permits
+		}
+		body, write := string(q.Body), q.Method == "POST" || q.Method == "PUT" || q.Method == "PATCH"
+		if calls := rpcCall(q.Body); calls != nil {
+			body, write = rpcKey(calls), rpcWrites(calls)
+		}
+		k := key{q.Method, q.URL.String(), body}
 		ep := q.Method + " " + idPath(q.URL.EscapedPath())
 		switch {
 		case served(q):
 			f.FirstOK = true
-			if (q.Method == "POST" || q.Method == "PUT" || q.Method == "PATCH") && (q.GraphQL == nil || q.GraphQL.Kind != "query") {
+			if write && (q.GraphQL == nil || q.GraphQL.Kind != "query") && !rpcError(q.RespBody) {
 				if oks[k] == nil {
 					oks[k] = &Repeat{Endpoint: ep}
 					order = append(order, k)
+					first[k] = q.RespBody
+				} else if changedNothing(first[k], q.RespBody) {
+					noops[k]++
 				}
 				oks[k].Times++
 				oks[k].Status = q.Status
@@ -494,11 +518,136 @@ func ExecutionFriction(r *sax.Record, c sax.Credential) Friction {
 		if p := fails[k]; p != nil && p.Times >= 3 && !slices.Contains(f.Repeats, *p) {
 			f.Repeats = append(f.Repeats, *p)
 		}
-		if p := oks[k]; p != nil && p.Times >= 2 && len(k.b) > 0 && !slices.Contains(f.Resent, *p) {
+		// A second send that changed nothing (a delete of what's already gone) is no re-upload; a
+		// third is a loop whatever its answers.
+		if p := oks[k]; p != nil && p.Times >= 2 && len(k.b) > 0 && !(p.Times == 2 && noops[k] == 1) && !slices.Contains(f.Resent, *p) {
 			f.Resent = append(f.Resent, *p)
 		}
 	}
 	return f
+}
+
+// rpcCall is b's JSON-RPC 2.0 messages ("jsonrpc": "2.0" and a method), one or a batch, each
+// decoded with its numbers kept as written; nil when b isn't one.
+func rpcCall(b []byte) []map[string]any {
+	if len(b) == 0 {
+		return nil
+	}
+	d := json.NewDecoder(strings.NewReader(string(b)))
+	d.UseNumber()
+	var v any
+	if d.Decode(&v) != nil {
+		return nil
+	}
+	one := func(v any) map[string]any {
+		m, ok := v.(map[string]any)
+		if !ok || m["jsonrpc"] != "2.0" {
+			return nil
+		}
+		if _, ok := m["method"].(string); !ok {
+			return nil
+		}
+		return m
+	}
+	if vs, ok := v.([]any); ok {
+		var out []map[string]any
+		for _, x := range vs {
+			m := one(x)
+			if m == nil {
+				return nil
+			}
+			out = append(out, m)
+		}
+		return out
+	}
+	if m := one(v); m != nil {
+		return []map[string]any{m}
+	}
+	return nil
+}
+
+// rpcKey is what makes JSON-RPC calls the same: each one's method and params (a tools/call's
+// without _meta, which clients fill per call), in order, never the id.
+func rpcKey(calls []map[string]any) string {
+	type call struct {
+		Method string `json:"method"`
+		Params any    `json:"params,omitempty"`
+	}
+	out := make([]call, 0, len(calls))
+	for _, m := range calls {
+		p := m["params"]
+		if pm, ok := p.(map[string]any); ok && m["method"] == "tools/call" {
+			cp := make(map[string]any, len(pm))
+			for k, v := range pm {
+				if k != "_meta" {
+					cp[k] = v
+				}
+			}
+			p = cp
+		}
+		out = append(out, call{Method: m["method"].(string), Params: p})
+	}
+	b, _ := json.Marshal(out) // maps marshal with sorted keys
+	return "jsonrpc " + string(b)
+}
+
+// rpcReads are the JSON-RPC methods (MCP's) that only read or set up a session: never a write.
+var rpcReads = map[string]bool{"initialize": true, "ping": true, "server/discover": true, "tools/list": true,
+	"resources/list": true, "resources/templates/list": true, "resources/read": true, "prompts/list": true,
+	"prompts/get": true, "completion/complete": true, "logging/setLevel": true}
+
+// rpcWrites reports whether calls may write: some call's method isn't a read or a notification.
+func rpcWrites(calls []map[string]any) bool {
+	for _, m := range calls {
+		method := m["method"].(string)
+		if !rpcReads[method] && !strings.HasPrefix(method, "notifications/") {
+			return true
+		}
+	}
+	return false
+}
+
+// rpcError reports whether b is a JSON-RPC 2.0 error response (one, or a batch of only errors).
+func rpcError(b []byte) bool {
+	var v any
+	if json.Unmarshal(b, &v) != nil {
+		return false
+	}
+	isErr := func(v any) bool {
+		m, ok := v.(map[string]any)
+		return ok && m["jsonrpc"] == "2.0" && m["error"] != nil
+	}
+	if vs, ok := v.([]any); ok {
+		return len(vs) > 0 && !slices.ContainsFunc(vs, func(v any) bool { return !isErr(v) })
+	}
+	return isErr(v)
+}
+
+// changedNothing reports whether a repeat's answer b shows the write changed nothing beside the
+// first answer a: both JSON objects, and a top-level array that held items in a is empty in b
+// ({"results": [{"id": "x"}]}, then {"results": []}).
+func changedNothing(a, b []byte) bool {
+	var x, y map[string]any
+	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
+		return false
+	}
+	for k, v := range x {
+		va, ok1 := v.([]any)
+		vb, ok2 := y[k].([]any)
+		if ok1 && ok2 && len(va) > 0 && len(vb) == 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// exactURLOf is u's scheme, host and path as sent ("/" for none), the scheme and host lower-cased.
+func exactURLOf(u *url.URL) string {
+	p := u.EscapedPath()
+	if p == "" {
+		p = "/"
+	}
+	return strings.ToLower(u.Scheme+"://"+u.Host) + p
 }
 
 // AuthAnswer is one 401, 402 or 403 the vendor's API gave the agent, or one GraphQL auth failure

@@ -332,6 +332,10 @@ func (t Task) HasOutcome() bool { return len(t.Outcome) > 0 && string(t.Outcome)
 type Expect struct {
 	Status    []int            `json:"status,omitempty"`
 	Endpoints map[string][]int `json:"endpoints,omitempty"`
+	// Repeats are endpoints ("POST /v1/tokens", the same syntax) the task asks the agent to send the
+	// same write to more than once (store a card twice to check dedup): keyed-execution-friction
+	// doesn't count such a repeat as a re-upload.
+	Repeats []string `json:"repeats,omitempty"`
 }
 
 // Accountless is the vendor's accountless flow (no-account-path-used, opt-in).

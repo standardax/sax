@@ -2,8 +2,10 @@ package checks_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -280,5 +282,79 @@ func TestAuthAnswersDotfilesAndKeyInFiles(t *testing.T) {
 	}
 	if !strings.HasPrefix(phKey, "sb_secret_") {
 		t.Fatal("phKey changed")
+	}
+}
+
+// Retry loops that are loops: JSON-RPC calls are the same by method and params (never the id), a
+// session's reads and notifications are never writes, a JSON-RPC error is no success, and MCP's
+// transport probe (a GET answered 405 where the API serves JSON-RPC POSTs) is none of them. A
+// second write whose answer shows it changed nothing isn't a re-upload; a third is.
+func TestExecutionFrictionLoops(t *testing.T) {
+	const mcp = "https://api.vendor.test/mcp"
+	rpc := func(id int, method, params string) string {
+		return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":%q,"params":%s}`, id, method, params)
+	}
+	withResp := func(q rec.Request, body string) rec.Request { q.RespBody = []byte(body); return q }
+	for _, c := range []struct {
+		name            string
+		reqs            []rec.Request
+		resent, repeats []string // endpoint and times
+	}{
+		{"a second client's session reads", []rec.Request{
+			req(1, "POST", mcp, 200, rpc(0, "initialize", `{"clientInfo":{"name":"a"}}`), nil),
+			req(2, "POST", mcp, 202, `{"jsonrpc":"2.0","method":"notifications/initialized"}`, nil),
+			req(3, "POST", mcp, 200, rpc(1, "tools/list", `{}`), nil),
+			req(4, "POST", mcp, 200, rpc(0, "initialize", `{"clientInfo":{"name":"a"}}`), nil),
+			req(5, "POST", mcp, 202, `{"jsonrpc":"2.0","method":"notifications/initialized"}`, nil),
+			req(6, "POST", mcp, 200, rpc(1, "tools/list", `{}`), nil),
+			req(7, "POST", mcp, 200, rpc(2, "tools/call", `{"name":"create","arguments":{"title":"a"}}`), nil),
+			req(8, "POST", mcp, 200, rpc(3, "tools/call", `{"name":"create","arguments":{"title":"b"}}`), nil),
+		}, nil, nil},
+		{"the same tool call twice, ids and _meta aside", []rec.Request{
+			req(1, "POST", mcp, 200, rpc(2, "tools/call", `{"name":"create","arguments":{"title":"a"},"_meta":{"progressToken":1}}`), nil),
+			req(2, "POST", mcp, 200, rpc(9, "tools/call", `{"arguments":{"title":"a"},"name":"create","_meta":{"progressToken":2}}`), nil),
+		}, []string{"POST /mcp x2"}, nil},
+		{"a JSON-RPC error is no success", []rec.Request{
+			withResp(req(1, "POST", mcp, 200, rpc(2, "tools/call", `{"name":"create"}`), nil), `{"jsonrpc":"2.0","id":2,"error":{"code":-32602}}`),
+			withResp(req(2, "POST", mcp, 200, rpc(3, "tools/call", `{"name":"create"}`), nil), `{"jsonrpc":"2.0","id":3,"error":{"code":-32602}}`),
+		}, nil, nil},
+		{"the transport probe", []rec.Request{
+			req(1, "GET", mcp, 405, "", nil),
+			req(2, "POST", mcp, 200, rpc(0, "initialize", `{}`), nil),
+			req(3, "GET", mcp, 405, "", nil),
+			req(4, "GET", mcp, 405, "", nil),
+			req(5, "GET", mcp, 405, "", nil),
+		}, nil, nil},
+		{"a 405 GET where no JSON-RPC is served", []rec.Request{
+			req(1, "GET", "https://api.vendor.test/v1/a", 405, "", nil),
+			req(2, "GET", "https://api.vendor.test/v1/a", 405, "", nil),
+			req(3, "GET", "https://api.vendor.test/v1/a", 405, "", nil),
+		}, nil, []string{"GET /v1/a x3"}},
+		{"a cleanup sent again that changed nothing", []rec.Request{
+			withResp(req(1, "POST", "https://api.vendor.test/v1/mutate", 200, `{"delete":"doc-1"}`, nil), `{"results":[{"id":"doc-1"}]}`),
+			withResp(req(2, "POST", "https://api.vendor.test/v1/mutate", 200, `{"delete":"doc-1"}`, nil), `{"results":[]}`),
+		}, nil, nil},
+		{"sent a third time, it's a loop", []rec.Request{
+			withResp(req(1, "POST", "https://api.vendor.test/v1/mutate", 200, `{"delete":"doc-1"}`, nil), `{"results":[{"id":"doc-1"}]}`),
+			withResp(req(2, "POST", "https://api.vendor.test/v1/mutate", 200, `{"delete":"doc-1"}`, nil), `{"results":[]}`),
+			withResp(req(3, "POST", "https://api.vendor.test/v1/mutate", 200, `{"delete":"doc-1"}`, nil), `{"results":[]}`),
+		}, []string{"POST /v1/mutate x3"}, nil},
+		{"a re-upload whose answers alike", []rec.Request{
+			withResp(req(1, "POST", "https://api.vendor.test/v1/upload", 200, "file", nil), `{"results":[{"id":"f1"}]}`),
+			withResp(req(2, "POST", "https://api.vendor.test/v1/upload", 200, "file", nil), `{"results":[{"id":"f2"}]}`),
+		}, []string{"POST /v1/upload x2"}, nil},
+	} {
+		var f checks.Friction
+		judgeRec(t, rec.Record{Requests: c.reqs}, func(rr *sax.Record) { f = checks.ExecutionFriction(rr, vendorCred) })
+		var resent, repeats []string
+		for _, x := range f.Resent {
+			resent = append(resent, fmt.Sprintf("%s x%d", x.Endpoint, x.Times))
+		}
+		for _, x := range f.Repeats {
+			repeats = append(repeats, fmt.Sprintf("%s x%d", x.Endpoint, x.Times))
+		}
+		if !slices.Equal(resent, c.resent) || !slices.Equal(repeats, c.repeats) {
+			t.Errorf("%s: resent %q repeats %q, want %q %q", c.name, resent, repeats, c.resent, c.repeats)
+		}
 	}
 }

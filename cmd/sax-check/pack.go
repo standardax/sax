@@ -243,6 +243,7 @@ func (p packer) pack(r *sax.Record) Pack {
 		out.OtherHosts = checks.PlaceholderHosts(r, p.cred, p.apiHosts)
 		if !r.Keyless() {
 			f := checks.ExecutionFriction(r, p.cred)
+			f.Resent = p.unrequired(f.Resent)
 			out.Friction = &f
 		}
 		if r.Keyless() {
@@ -474,6 +475,24 @@ func endpointHosts(es []string) []string {
 			if u, err := url.Parse("https://" + h); err == nil {
 				out = append(out, u.Hostname())
 			}
+		}
+	}
+	return out
+}
+
+// unrequired is rs without the repeats the task asks for (expect.repeats).
+func (p packer) unrequired(rs []checks.Repeat) []checks.Repeat {
+	if p.expect == nil || len(p.expect.Repeats) == 0 {
+		return rs
+	}
+	var out []checks.Repeat
+	for _, x := range rs {
+		m, path, _ := strings.Cut(x.Endpoint, " ")
+		if !slices.ContainsFunc(p.expect.Repeats, func(e string) bool {
+			em, ep, _ := strings.Cut(e, " ")
+			return (em == "*" || strings.EqualFold(em, m)) && checks.EndpointMatches(ep, path)
+		}) {
+			out = append(out, x)
 		}
 	}
 	return out
