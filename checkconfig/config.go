@@ -302,6 +302,10 @@ type Task struct {
 	// Accountless marks a task done with no key at all, through the vendor's accountless flow:
 	// it runs only with -allow-accountless.
 	Accountless bool `json:"accountless,omitempty"`
+	// KeyOptional marks a task that doesn't need the key (sax.Case.KeyOptional), such as one done on
+	// a local dev server: a run that never calls the API isn't failed for it. It needs an outcome
+	// check, which then decides the run.
+	KeyOptional bool `json:"key_optional,omitempty"`
 	// Expect replaces "any 2xx" as the status each API endpoint's last call must end in
 	// (api-calls-succeed), for a task whose right outcome isn't a success.
 	Expect *Expect `json:"expect,omitempty"`
@@ -940,6 +944,12 @@ func (c *Config) validate(bad badFunc) {
 		}
 		if t.Accountless && c.Accountless == nil {
 			bad(at, "tasks[%d] (%s): accountless needs the accountless section", i, t.ID)
+		}
+		if t.KeyOptional && t.Accountless {
+			bad(at+".key_optional", "tasks[%d] (%s): key_optional is for a keyed task that may not need its key; an accountless task has none", i, t.ID)
+		}
+		if t.KeyOptional && !t.HasOutcome() {
+			bad(at+".key_optional", "tasks[%d] (%s): key_optional needs an outcome check: with no API call required, only the outcome can tell a run that did the task from one that did nothing", i, t.ID)
 		}
 		if t.Repo != "" && !localPath(t.Repo) {
 			bad(at+".repo", "tasks[%d].repo: relative to vendor.json's folder, without ..", i)

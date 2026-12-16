@@ -59,7 +59,7 @@ func judgeAs(t *testing.T, c *Config, mode, decide string, p sax.Proof) (bool, s
 func TestOutcomeDecidesTask(t *testing.T) {
 	c := withOutcome(t)
 	fixed := func(f *sax.Fake) {
-		f.Request("POST", "https://api.crawlkit.example/v1/scrape", 404, `{}`)
+		f.Request("POST", "https://api.crawlkit.example/v2/crawl", 404, `{}`)
 		f.Command("python scrape.py", 1, "Error: 404")
 		saxhook.FakeUsing(f.Request("POST", scrapeURL, 200, `{}`), c.credName())
 		f.Command("python scrape.py", 0, "Billing\n")

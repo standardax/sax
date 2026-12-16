@@ -348,6 +348,18 @@ When the right answer isn't a fixed word, number or field, a judge decides with 
   (`calibrated: true`); the `task-outcome` Facts say how many labels it agreed with. Labels are a person's: never
   an agent's guess.
 
+### Tasks that may not need the key
+
+A task done without the API (a local dev server's test, a library that runs offline) says so with `"key_optional":
+true`. The key is still in the environment, and the prompt says it's there if needed. A run that never calls the API
+isn't failed for it: there's no "the API answered" requirement, and the checks that read the agent's calls to the API
+don't apply. Its [outcome check](#outcome-checks), required with `key_optional`, decides the run alone. Calls it does
+make are read as in any keyed run.
+
+```json
+"tasks": [{"id": "local-greeting", "key_optional": true, "prompt": "…", "outcome": {"checks": […]}}]
+```
+
 ### Accountless tasks (opt-in)
 
 ```json
