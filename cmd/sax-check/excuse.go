@@ -143,8 +143,9 @@ func (x excuser) recovery(q sax.Request) bool {
 //     /v1/ingest/{id}): same method;
 //   - a guess the API refused as no such path or method: every call of c answered 404 or 405, c's
 //     path not ending in an ID (a 404 there is most often the resource missing), and the later path
-//     holding every segment of c's that's neither an ID nor a version (namedIn), at most one segment
-//     more, and no ID (never a sub-resource of one object): with the same method, or a GET left for
+//     holding every segment of c's that's neither an ID nor a version (namedIn), and no ID (never a
+//     sub-resource of one object), either in any order or with one segment more after them (an
+//     action): with the same method, or a GET left for
 //     a POST with one segment more or past a collection's root (a search: GET /tokens or GET
 //     /tokens/search, then POST /v2/tokens/search; never POST /tokens, a create).
 func (x excuser) leftFor(c checks.Call, method, path, host string) bool {
@@ -160,10 +161,21 @@ func (x excuser) leftFor(c checks.Call, method, path, host string) bool {
 	}
 	guess := onlyFailed(c, func(s int) bool { return s == 404 || s == 405 }) && len(a) > 0 && a[len(a)-1] != "{id}" && namedIn(a, b)
 	extra := len(b) - named(a)
-	if !guess || slices.Contains(b, "{id}") || extra > 1 {
-		return false
+	if !guess || slices.Contains(b, "{id}") || extra > 1 || extra == 1 && !slices.Equal(withoutIDs(a), b[:len(b)-1]) {
+		return false // one segment more is an action after the same path: /tokens, then /tokens/search
 	}
 	return method == c.Method || c.Method == "GET" && method == "POST" && (extra == 1 || len(a) > 1)
+}
+
+// withoutIDs is a's segments (purposeSegs) that aren't IDs, in order.
+func withoutIDs(a []string) []string {
+	var out []string
+	for _, s := range a {
+		if s != "{id}" {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // named counts a's segments (purposeSegs) that aren't IDs.

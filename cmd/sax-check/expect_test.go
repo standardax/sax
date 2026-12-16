@@ -718,6 +718,10 @@ func TestAPICallsExcused(t *testing.T) {
 			f.Request("POST", api+"/v1/accounts/acc_7f3a9c21/payouts", 403, `{}`)
 			f.Request("POST", api+"/v1/payouts/po_8b4d0e32", 200, `{}`)
 		}, false, nil, 2, false},
+		{"a guess isn't left for another collection's", "", nil, nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/tokens", 404, "")
+			f.Request("GET", api+"/users/tokens", 200, "")
+		}, false, nil, 2, false},
 		{"versions alone aren't a path", "", nil, nil, func(f *sax.Fake) {
 			f.Request("POST", api+"/v1", 400, `{}`)
 			f.Request("POST", api+"/v2", 200, `{}`)
