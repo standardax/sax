@@ -201,7 +201,14 @@ func gvTraceProbe(ctx context.Context, rt runtimeInfo) (endpoint, off string) {
 	return endpoint, off
 }
 
+// TraceOffEnv, set to off, turns gVisor's process trace off for this sax process (another one on
+// the host holds the trace's socket, or the run shouldn't be traced).
+const TraceOffEnv = "SAX_PROCESS_TRACE"
+
 func gvProbeOnce(ctx context.Context, rt runtimeInfo) (string, string) {
+	if os.Getenv(TraceOffEnv) == "off" {
+		return "", TraceOffEnv + "=off"
+	}
 	if runtime.GOOS != "linux" {
 		return "", "sax traces gVisor's processes only when it runs on Linux, on the Docker daemon's host"
 	}

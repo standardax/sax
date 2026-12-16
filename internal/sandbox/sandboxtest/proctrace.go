@@ -3,9 +3,7 @@ package sandboxtest
 import (
 	"context"
 	"maps"
-	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -125,17 +123,12 @@ func checkProcessTrace(ctx context.Context, t *testing.T, in sandbox.Instance, c
 	if err != nil {
 		t.Fatalf("id -u: %q", res.Stdout)
 	}
+	// Written by the agent's user, so they're its own (a copy in may be root's).
 	for name, body := range map[string]string{"pt.sh": ptScript, "pt-term.sh": ptTermScript} {
-		host := filepath.Join(root, name)
-		if err := os.WriteFile(host, []byte(body), 0o755); err != nil {
-			t.Fatal(err)
+		res, err := in.Exec(ctx, []string{"sh", "-c", `cat > "$0" && chmod 755 "$0"`, "/work/" + name}, sandbox.ExecOptions{Stdin: []byte(body)})
+		if err != nil || res.ExitCode != 0 {
+			t.Fatalf("writing %s: %v %s", name, err, res.Stderr)
 		}
-		if err := in.CopyIn(ctx, host, "/work/"+name); err != nil {
-			t.Fatalf("CopyIn %s: %v", name, err)
-		}
-	}
-	if res := agent(t, "chmod", "755", "/work/pt.sh", "/work/pt-term.sh"); res.ExitCode != 0 {
-		t.Fatalf("chmod: %s", res.Stderr)
 	}
 
 	var tr *proctrace.Trace

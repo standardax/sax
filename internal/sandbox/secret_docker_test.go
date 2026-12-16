@@ -59,7 +59,8 @@ func TestProxyConfigNeverOnDisk(t *testing.T) {
 	t.Cleanup(func() { _ = sb.Stop(context.Background()) })
 
 	cmd := exec.Command(os.Args[0], "-test.run=^TestKilledSandboxChild$", "-test.count=1", "-test.timeout=15m")
-	cmd.Env = append(os.Environ(), childDirEnv+"="+runDir, childIDEnv+"="+id, childBinEnv+"="+bin)
+	// The child is a second sax process on the host: only one traces (this one may hold the socket).
+	cmd.Env = append(os.Environ(), childDirEnv+"="+runDir, childIDEnv+"="+id, childBinEnv+"="+bin, TraceOffEnv+"=off")
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	if err := cmd.Start(); err != nil {

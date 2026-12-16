@@ -49,7 +49,8 @@ func TestSweepSparesLiveRunsDocker(t *testing.T) {
 	defer sb.Stop(context.WithoutCancel(ctx))
 
 	child := exec.Command(os.Args[0], "-test.run=^TestSweepChildDocker$", "-test.v", "-test.timeout=15m")
-	child.Env = append(os.Environ(), "SAX_SWEEP_CHILD="+bin, "SAX_TEST_OWNER_DIR="+OwnerDir)
+	// The child is a second sax process on the host: only one traces (this one holds the socket).
+	child.Env = append(os.Environ(), "SAX_SWEEP_CHILD="+bin, "SAX_TEST_OWNER_DIR="+OwnerDir, TraceOffEnv+"=off")
 	out, err := child.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)

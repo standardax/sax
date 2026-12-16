@@ -116,7 +116,7 @@ it exited) from gVisor's own kernel, outside the agent's reach, and keep it in t
   `unix:///run/docker.sock`), and no other context. For a local daemon at another socket, set
   `SAX_PROCESS_TRACE_LOCAL=1`. runsc must run as root (a rootless daemon's connections are refused).
 - **One sax process per host traces.** The endpoint is the daemon's, so a second sax process on the host fails its
-  runs' starts, saying another holds the socket.
+  runs' starts, saying another holds the socket. `SAX_PROCESS_TRACE=off` runs a sax process untraced.
 - **Raise the send buffer.** runsc's sink sends each exec's message (its argv and environment) in one write, with
   the host's default socket buffer: raise `net.core.wmem_default` (and `net.core.wmem_max` with it), such as
   `sysctl -w net.core.wmem_max=4194304 net.core.wmem_default=4194304`. A message that doesn't fit is dropped, and the
