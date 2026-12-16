@@ -40,7 +40,7 @@ key, field or Basic component held more than the placeholder; `ambiguous` when t
 than one way: a key given twice or beside a look-alike, several `Content-Type`s, a body without an explicit form,
 JSON or multipart type, a multipart part whose `Content-Disposition` is anything but `form-data; name="…"` with at
 most a plain `filename` (no `name*`, no other parameter, no `;`, `\` or `"` inside a value) or with any header but
-that and a `Content-Type`, a multipart `Content-Type` with anything but one plain `boundary`; `unread` for a declared field in a compressed body or one past 32 MiB; `withheld` on a path
+that and a `Content-Type`, a multipart `Content-Type` with anything but one plain `boundary`; `unread` for a declared field in a body the proxy can't read whole (past 32 MiB, encoded in a way it doesn't decode, or compressed inside an S3 streaming upload); `withheld` on a path
 with an encoded separator). It never holds a value (an agent-chosen name is cut to 128 bytes between whole characters, its control bytes and bidi controls escaped as
 `\x00`, `\u202e`). A swapped multipart body goes out re-framed under a fresh boundary, its `Content-Type` rewritten
 to `multipart/form-data; boundary=<new>`. It lists
@@ -186,7 +186,12 @@ data your grader took from the agent may carry them), and the markers `{{.part}}
 header and in the URL's userinfo, your code's explicit choice, but not in the path, query or body (write the key in
 a header, or put the placeholder, `r.Placeholder`, in a placed field). A credential whose parts only `s.Issue` sets
 swaps only its markers. Its requests aren't the agent's and aren't recorded; its errors never carry a real value. A request over plain HTTP
-(other than to loopback), or a body over 32 MiB or with a `Content-Encoding`, is sent unswapped.
+(other than to loopback), or a body over 32 MiB or with a `Content-Encoding` the proxy doesn't decode, is sent
+unswapped. A request body compressed with `gzip`, `deflate`, `br` or `zstd` is swapped in its decoding, by the proxy
+and the host clients alike: unchanged it goes as it came, and with a value swapped in it goes decoded, without its
+`Content-Encoding` (or a `Content-MD5`), with its new length. Servers accept uncompressed bodies; an endpoint that
+demands a compressed one isn't supported where a credential swaps into the body, and a guard's header condition on
+`Content-Encoding` or `Content-MD5` there is refused, as one on `Content-Type` is.
 
 ## Handing a credential over later
 

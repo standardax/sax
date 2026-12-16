@@ -233,8 +233,8 @@ same placements (a grader may forward data the agent wrote): a credential's plac
 real values only where its parts are placed (`placedSwap`, the URL's userinfo read as the Basic components; a
 `shield_only` credential's never), and its `{{.part}}` markers, the author's explicit choice, in any header and the
 userinfo but not the path, query or body (real values read at each request, so `Setup.Issue`'s count), on requests
-to its scope or token URL (a body over 32 MiB or with a `Content-Encoding` is sent unswapped, as by
-the proxy); other requests pass unchanged, and so does a request over plain HTTP (real values travel only over HTTPS,
+to its scope or token URL (a body over 32 MiB or with a `Content-Encoding` it doesn't decode is sent unswapped, and
+a compressed one swapped in its decoding, as by the proxy); other requests pass unchanged, and so does a request over plain HTTP (real values travel only over HTTPS,
 or to loopback for local stand-ins; the proxy also swaps over plain HTTP to the run's `local_hosts`, which a host
 client never reaches). Nothing is recorded.
 Errors are redacted (a timeout stays a `net.Error` timeout), and a response's `Request` is the caller's.
@@ -255,7 +255,7 @@ The proxy writes, in `out_dir`:
   `DefaultRegistries` host or one of `replay.registries`, not HTML or Markdown, and not the harness's, a remote MCP
   server's or on a host the world names (a credential's scope or token URL, keyed or keyless, a guard's or a charge's),
   is recorded as the note `[sax: a package registry's
-  response body, <n> bytes as sent, not recorded]` with its size in `truncated`; the agent gets it whole. `body` and `resp_body` are decoded (gzip, deflate); `header` keeps the
+  response body, <n> bytes as sent, not recorded]` with its size in `truncated`; the agent gets it whole. `body` and `resp_body` are decoded (gzip, deflate; `body` also br and zstd); `header` keeps the
   `Content-Encoding` the agent sent, and `resp_header` is the response's header as the agent got it: with its
   `Content-Encoding` when the body went back as it came, without it when the proxy decoded the body for the agent (one
   it redacted, streamed decoded, or a shim replaced). A body the proxy can't decode (an unknown encoding, or several) isn't recorded (its size is
@@ -344,7 +344,16 @@ its decoded copy) for every placeholder and substitute of the credentials in sco
 records each in `Request.Unswapped` with why: `undeclared`, `partial`, `ambiguous`, `unread` or `withheld` (`where`
 escaped and capped by `capWhere`; requests the proxy doesn't swap on, plain HTTP elsewhere and the person's, aren't
 scanned). Bodies
-over 32 MiB and bodies with a `Content-Encoding` stream through unswapped. The bodies held whole at once (each up to 32 MiB) share 256 MiB, counted as they came, and with the copies made reading
+over 32 MiB and bodies with a `Content-Encoding` the proxy doesn't decode stream through unswapped. A request body in
+one coding it decodes (`requestEncoding`: gzip, deflate, and `br` and `zstd`, which only request bodies are read in;
+responses stay on gzip and deflate, since a response forwarded as it came could hide bytes in a zstd skippable frame
+or a brotli metadata block the decoded text doesn't hold) is swapped in the decoding the guards read (`e.gr.body`,
+`encodedSwappable`; not inside S3's streaming framing): unchanged it goes byte for byte, and with a value swapped it
+goes decoded, its `Content-Encoding` and `Content-MD5` dropped, with its new length, while the record keeps the
+agent's header and the decoded body with placeholders (`TestBrotliBodyPlacementSwapped`,
+`TestCompressedBodyUnchangedGoesAsSent`). `br` and `zstd` decode strictly (`decodeRequestBody`): a corrupt or cut
+stream, bytes after it, a brotli large window or a zstd window past 8 MiB fail it, and at most four such decodes run
+at once, each holding its window (up to 16 MiB) beside the budget below (`TestBrotliZstdFailClosed`). The bodies held whole at once (each up to 32 MiB) share 256 MiB, counted as they came, and with the copies made reading
 them for the guards (a decoded body, a second reading; a swapped copy isn't counted) counted for a request the guards
 pass: a request that would pass it gets a 503 `service_unavailable` (`TestRequestBodiesShareABudget`,
 `TestDecodedRequestBodiesShareTheBudget`). A compressed body is decoded against that budget as it's read, so one that

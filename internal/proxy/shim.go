@@ -297,7 +297,7 @@ func (p *Proxy) shim(resp *http.Response, e *entry, method, host, upath string, 
 			if !reqRead {
 				// Up to the 32 MiB the proxy reads of any request (swapLimit), not max_body: a shim
 				// asking for text in the request must not miss it because the record caps bodies.
-				reqDec, _ = decodeHeader(e.reqHeader, e.reqBody, swapLimit)
+				reqDec, _ = decodeRequest(e.reqHeader, e.reqBody, swapLimit)
 				reqRead = true
 			}
 			if !bytes.Contains(reqDec, []byte(m.RequestBodyContains)) {
@@ -339,7 +339,7 @@ func (p *Proxy) shim(resp *http.Response, e *entry, method, host, upath string, 
 	}
 	var rendered []byte
 	if hit.Respond.BodyTemplate != nil {
-		reqBody, ok := decodeHeader(e.reqHeader, e.reqBody, swapLimit) // the whole head, not max_body
+		reqBody, ok := decodeRequest(e.reqHeader, e.reqBody, swapLimit) // the whole head, not max_body
 		if !ok {
 			reqBody = nil
 		}

@@ -798,16 +798,28 @@ func (p *Proxy) outbound(r *http.Request, e *entry) *http.Request {
 		// Each value only where its part declares it goes (place.go).
 		ps.headers(out.Header)
 		ps.query(out.URL)
-		whole := rest == nil && unencoded(out.Header)
-		if whole {
+		whole := rest == nil && unencoded(e.orig)
+		switch {
+		case whole:
 			body = ps.body(out.Header, head)
-		} else if e.gr.bodyOK {
+		case rest == nil && encodedSwappable(e):
+			// A compressed body the guards read whole (gzip, deflate, br, zstd): swapped in its
+			// decoding. Unchanged, it goes as it came; swapped, it goes decoded, without its
+			// Content-Encoding (and a Content-MD5 of the compressed bytes), with its new length.
+			h := out.Header.Clone()
+			if swapped := ps.body(h, e.gr.body); !bytes.Equal(swapped, e.gr.body) {
+				out.Header = h
+				out.Header.Del("Content-Encoding")
+				out.Header.Del("Content-Md5")
+				body, whole = swapped, true
+			}
+		case e.gr.bodyOK:
 			ps.unread(e.gr.body)
 		}
 		p.swapOAuth(out.Header, e.sentOAuth) // an mcp_oauth token: in its header alone
 		e.line.Request.Unswapped = unswappedIn(p.sec.scanCreds(all, held), ps, out.Header, out.URL, p.scanBody(e, body, whole), out.Header.Get("Content-Type"))
 	} else if (canSwap || e.strict) && len(held) > 0 {
-		e.line.Request.Unswapped = unswappedIn(p.sec.scanCreds(all, held), newPlacedSwap(nil), out.Header, out.URL, p.scanBody(e, body, rest == nil && unencoded(out.Header)), out.Header.Get("Content-Type"))
+		e.line.Request.Unswapped = unswappedIn(p.sec.scanCreds(all, held), newPlacedSwap(nil), out.Header, out.URL, p.scanBody(e, body, rest == nil && unencoded(e.orig)), out.Header.Get("Content-Type"))
 	}
 	out.TransferEncoding = nil
 	out.Header.Del("Content-Length")
@@ -846,6 +858,14 @@ func (p *Proxy) scanBody(e *entry, sent []byte, whole bool) []byte {
 		return e.gr.body
 	}
 	return e.head
+}
+
+// encodedSwappable reports whether e's body is compressed in one coding the proxy decodes
+// (requestEncoding) and the guards read it whole and plain (e.gr.body): no S3 streaming framing
+// (a second reading, e.gr.alt, which a swap could put out of step with its signature).
+func encodedSwappable(e *entry) bool {
+	enc, ok := requestEncoding(e.orig)
+	return ok && enc != "" && enc != "identity" && e.gr.bodyOK && e.gr.alt == nil && !e.gr.framed
 }
 
 // upstreamHeaders reads the upstream's response headers before anything is settled: no
@@ -1078,7 +1098,7 @@ func (p *Proxy) finish(e *entry) {
 			// recorded).
 			reqDec, reqOK := e.reqBody, true
 			if len(reqDec) > 0 {
-				reqDec, reqOK = decodeHeaderPartial(e.reqHeader, reqDec, p.cfg.MaxBody+1)
+				reqDec, reqOK = decodeRequestPartial(e.reqHeader, reqDec, p.cfg.MaxBody+1)
 			}
 			total := e.reqTotal()
 			var cut bool

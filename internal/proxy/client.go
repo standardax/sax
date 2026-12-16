@@ -24,7 +24,8 @@ import (
 // URL's userinfo read as the Basic components; and the markers {{.part}} become the real values in
 // any header and in the userinfo, the host code's explicit choice, but nowhere else (data the
 // grader took from the agent may carry them). As in the proxy, a body over 32 MiB or with a
-// Content-Encoding is sent unswapped. The userinfo is sent as Basic auth when the request carries
+// Content-Encoding the proxy can't decode is sent unswapped; a compressed one it decodes (gzip,
+// deflate, br, zstd) is swapped in its decoding and, when a value was swapped, sent decoded. The userinfo is sent as Basic auth when the request carries
 // no Authorization. Requests elsewhere pass unchanged.
 // Nothing is recorded: this traffic isn't the agent's. Errors are redacted, and the
 // response's Request is the caller's, so no real value comes back through either.
@@ -97,7 +98,8 @@ func (t *SwapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		ps.query(&u)
 		out.URL = &u
-		if req.Body != nil && req.Body != http.NoBody && unencoded(out.Header) {
+		plain := unencoded(out.Header)
+		if req.Body != nil && req.Body != http.NoBody && (plain || encodedSwappableHeader(out.Header)) {
 			head, rest, err := readHead(req.Body, swapLimit)
 			if err != nil {
 				req.Body.Close()
@@ -105,7 +107,20 @@ func (t *SwapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			}
 			if rest == nil {
 				req.Body.Close() // read whole: the swapped copy goes in its place
-				b := ps.body(out.Header, head)
+				b := head
+				if plain {
+					b = ps.body(out.Header, head)
+				} else if dec, ok := decodeRequest(out.Header, head, swapLimit); ok {
+					// As the proxy does: swapped, the body goes decoded, without its Content-Encoding;
+					// unchanged, or one that doesn't decode, as it came.
+					h := out.Header.Clone()
+					if swapped := ps.body(h, dec); !bytes.Equal(swapped, dec) {
+						out.Header = h
+						out.Header.Del("Content-Encoding")
+						out.Header.Del("Content-Md5")
+						b = swapped
+					}
+				}
 				out.Body, out.ContentLength = io.NopCloser(bytes.NewReader(b)), int64(len(b))
 				out.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(b)), nil }
 			} else {
@@ -220,4 +235,11 @@ func markerPairs(cs []*cred) [][2]string {
 		}
 	}
 	return pairs
+}
+
+// encodedSwappableHeader reports whether a body under h is compressed in one coding the proxy
+// decodes (requestEncoding) without S3's streaming framing, so a swap may read it decoded.
+func encodedSwappableHeader(h http.Header) bool {
+	enc, ok := requestEncoding(h)
+	return ok && enc != "" && enc != "identity" && !strings.HasPrefix(strings.ToUpper(h.Get("X-Amz-Content-Sha256")), "STREAMING-")
 }

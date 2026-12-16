@@ -13,6 +13,9 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/andybalholm/brotli"
+	"github.com/klauspost/compress/zstd"
+
 	"github.com/standardax/sax/internal/redact"
 )
 
@@ -68,6 +71,116 @@ func contentEncoding(h http.Header) (enc string, ok bool) {
 		}
 	}
 	return "", false
+}
+
+// requestEncoding is contentEncoding for a request's body: it also reads br and zstd, which an
+// agent's client may compress a request with. Responses stay on contentEncoding's codings
+// (acceptEncoding asks upstreams for them): a zstd skippable frame or a brotli metadata block
+// carries bytes the decoded text doesn't hold, which a response forwarded as it came (shieldBody)
+// would pass unread.
+func requestEncoding(h http.Header) (enc string, ok bool) {
+	if enc, ok = contentEncoding(h); ok {
+		return enc, true
+	}
+	var encs []string
+	for _, v := range h.Values("Content-Encoding") {
+		for _, e := range strings.Split(v, ",") {
+			if e = strings.ToLower(strings.TrimSpace(e)); e != "" {
+				encs = append(encs, e)
+			}
+		}
+	}
+	if len(encs) == 1 && (encs[0] == "br" || encs[0] == "zstd") {
+		return encs[0], true
+	}
+	return "", false
+}
+
+// decodeRequestHeld is decodeHeaderHeld for a request's body: its Content-Encoding read by
+// requestEncoding (br and zstd too).
+func decodeRequestHeld(h http.Header, b []byte, limit int64, hold *bodyHold) ([]byte, bool) {
+	enc, ok := requestEncoding(h)
+	if !ok {
+		return nil, false
+	}
+	out, err := decodeRequestBody(enc, b, limit, false, hold)
+	return out, err == nil
+}
+
+// decodeRequest is decodeRequestHeld with nothing counted.
+func decodeRequest(h http.Header, b []byte, limit int64) ([]byte, bool) {
+	return decodeRequestHeld(h, b, limit, nil)
+}
+
+// decodeRequestPartial is decodeHeaderPartial for a request's body (requestEncoding).
+func decodeRequestPartial(h http.Header, b []byte, limit int64) ([]byte, bool) {
+	enc, ok := requestEncoding(h)
+	if !ok {
+		return nil, false
+	}
+	out, err := decodeRequestBody(enc, b, limit, true, nil)
+	return out, err == nil
+}
+
+// zstdMaxWindow is the largest zstd window a request body may use: RFC 8878's recommended decoder
+// support (8 MiB). A frame asking for more doesn't decode, and the body is unreadable.
+const zstdMaxWindow = 8 << 20
+
+// windowedDecodes bounds the br and zstd decodes running at once: each holds its window (up to
+// 16 MiB for brotli, zstdMaxWindow for zstd) beside the bytes it decodes, which the held-bytes
+// budget counts as they're read but the window isn't, so at most this many windows are held.
+var windowedDecodes = make(chan struct{}, 4)
+
+// decodeRequestBody is decodeBodyHeld for a request's body, br and zstd included. The decoded
+// bytes count against hold and limit as gzip's do; a stream that doesn't end cleanly where the
+// body does (corrupt, cut short, bytes after it) fails it strictly; a window past the format's
+// standard (brotli's large window) or zstdMaxWindow fails it.
+func decodeRequestBody(enc string, b []byte, limit int64, partial bool, hold *bodyHold) ([]byte, error) {
+	enc = strings.ToLower(strings.TrimSpace(enc))
+	if enc != "br" && enc != "zstd" {
+		return decodeBodyHeld(enc, b, limit, partial, hold)
+	}
+	windowedDecodes <- struct{}{}
+	defer func() { <-windowedDecodes }()
+	var r io.Reader
+	switch enc {
+	case "br":
+		r = brotli.NewReader(bytes.NewReader(b)) // standard windows only: a large-window stream fails
+	case "zstd":
+		zr, err := zstd.NewReader(bytes.NewReader(b), zstd.WithDecoderConcurrency(1), zstd.WithDecoderLowmem(true),
+			zstd.WithDecoderMaxWindow(zstdMaxWindow))
+		if err != nil {
+			return nil, err
+		}
+		defer zr.Close()
+		r = zr
+	}
+	return readDecoded(hold.reader(r), limit, partial, hold)
+}
+
+// readDecoded reads a decoder's output: in partial (a capped capture) at most limit bytes, as far
+// as a stream cut short goes; strictly, the whole stream, failing on any error or past limit. The
+// br and zstd readers fail on bytes after their stream themselves (brotli: excessive input; zstd:
+// a frame that doesn't parse).
+func readDecoded(r io.Reader, limit int64, partial bool, hold *bodyHold) ([]byte, error) {
+	if partial {
+		out, err := io.ReadAll(io.LimitReader(r, limit))
+		if hold != nil && hold.busy {
+			return nil, errBusy
+		}
+		if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && len(out) == 0 {
+			return nil, err
+		}
+		return out, nil
+	}
+	out, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(out)) > limit {
+		return nil, errTooLong
+	}
+	return out, nil
 }
 
 // unencoded reports whether a body under h is sent as it is: no Content-Encoding, or identity.
