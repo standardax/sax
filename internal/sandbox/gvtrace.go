@@ -177,7 +177,7 @@ func gvLocal(ctx context.Context) string {
 
 var (
 	gvProbeMu sync.Mutex
-	gvProbes  = map[string]gvProbe{} // by daemonKey and runtime name
+	gvProbes  = map[string]gvProbe{} // by daemonKey, runtime name and the trace's own settings
 )
 
 // gvProbe is what the probe found for one daemon and runtime: the trace's endpoint, or why sax
@@ -190,7 +190,7 @@ type gvProbe struct {
 // why not ("process trace off: …" in the run's notes). Only gVisor runtimes are asked; the answer
 // is kept per daemon and runtime.
 func gvTraceProbe(ctx context.Context, rt runtimeInfo) (endpoint, off string) {
-	key := daemonKey() + "\x00" + rt.Name
+	key := strings.Join([]string{daemonKey(), rt.Name, os.Getenv(TraceOffEnv), os.Getenv(LocalTraceEnv)}, "\x00")
 	gvProbeMu.Lock()
 	defer gvProbeMu.Unlock()
 	if p, ok := gvProbes[key]; ok {
