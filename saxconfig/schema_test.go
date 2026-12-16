@@ -211,6 +211,7 @@ var filterTypes = map[string]string{
 	"link": "#matcher", "include_ignored": "true", "except": "strings", "content": "#matcher", "field": "matcherMap",
 	"except_lines": "#matcher", "changed": "true", "added": "true", "edited": "true", "deleted": "true", "earliest": "true", "latest": "true",
 	"since_first": "#selector", "before_first": "#selector", "in_turn": "string", "by": "string",
+	"runs": "string", "argv": "#matcher", "cwd": "#matcher", "tests": "true", "ended_by_sax": "true", "outermost": "true",
 }
 
 func filterType(kind, k string) string {
@@ -308,10 +309,7 @@ func genSchema() map[string]any {
 		case "from", "or":
 			keys = slices.Sorted(maps.Keys(all))
 		default:
-			keys = append(append([]string(nil), filters[kind]...), commonFilters...)
-			if isFiles(kind) {
-				keys = filters[kind]
-			}
+			keys = append(append([]string(nil), filters[kind]...), commonFiltersOf(kind)...)
 		}
 		for _, f := range keys {
 			t := filterType(kind, f)
@@ -323,7 +321,7 @@ func genSchema() map[string]any {
 			props[f] = ty(t)
 		}
 		switch k {
-		case "requests", "tool_calls", "commands", "edits", "fetches", "searches", "skills", "reads", "replies":
+		case "requests", "tool_calls", "commands", "edits", "fetches", "searches", "skills", "reads", "replies", "processes":
 			props[k] = ty("#filters " + kind)
 		case "secrets":
 			props[k] = ty("#filters secrets")
@@ -341,10 +339,7 @@ func genSchema() map[string]any {
 	defs["selector"] = map[string]any{"anyOf": sel}
 	for kind, fs := range filters {
 		props := map[string]any{}
-		keys := append(append([]string(nil), fs...), commonFilters...)
-		if isFiles(kind) {
-			keys = fs
-		}
+		keys := append(append([]string(nil), fs...), commonFiltersOf(kind)...)
 		for _, f := range keys {
 			props[f] = ty(filterType(kind, f))
 		}

@@ -23,6 +23,11 @@ func gradeFacts(r *Record, c Case, s *Suite, st *judgeState, v *verdict.Run) {
 	rr := r.r
 	v.Keyless = rr.Keyless != nil
 	v.Faults = append(v.Faults, faultsOf(r, c, s, st)...)
+	r.delivMu.Lock()
+	if len(r.delivs) > 0 {
+		v.Process = processCompare(rr, r.delivs[0])
+	}
+	r.delivMu.Unlock()
 	given := givenCredentials(rr, c)
 	if v.Keyless || len(given) == 0 {
 		return

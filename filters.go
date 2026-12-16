@@ -828,16 +828,20 @@ func toolCallsResult(p string) reader[ToolCall] {
 // Line keeps the commands whose command line, argv joined with spaces, matches m.
 func (x Commands) Line(m Matcher) Commands {
 	return Commands{x.with(cmdFilt(words(slotQual, "with the command line "+describeM(m), m),
-		matchEval(m, func(e *Command, _ *evMeta) (any, bool) { return e.Line, true }),
-		func(s *synth, d *cmdDraft) bool {
-			// The line is built once every filter has had its say (cmdDraft.finish): the
-			// program's, and each Line's.
-			if _, ok := s.ex(m); !ok {
-				return false
-			}
-			d.lines = append(d.lines, m)
-			return true
-		}))}
+		matchEval(m, func(e *Command, _ *evMeta) (any, bool) { return e.Line, true }), lineSynth(m)))}
+}
+
+// lineSynth makes a drafted command's line match m.
+func lineSynth(m Matcher) func(s *synth, d *cmdDraft) bool {
+	return func(s *synth, d *cmdDraft) bool {
+		// The line is built once every filter has had its say (cmdDraft.finish): the
+		// program's, and each Line's.
+		if _, ok := s.ex(m); !ok {
+			return false
+		}
+		d.lines = append(d.lines, m)
+		return true
+	}
 }
 
 var launchers = map[string]int{"npx": 1, "bunx": 1, "uvx": 1, "pnpx": 1}
@@ -953,20 +957,29 @@ func splitCommandLine(s string) []string {
 func (x Commands) Program(name string, args ...Matcher) Commands {
 	return Commands{x.with(cmdFilt(words(slotHead, "run of "+strconv.Quote(name), args...), func(r *Record) func(e *Command, _ *evMeta) bool {
 		bound := bindAll(args, r)
-		return func(e *Command, _ *evMeta) bool {
-			for _, pa := range programsOf(e) {
-				prog, rest := pa[0], pa[1:]
-				short := prog
-				if i := strings.LastIndex(prog, "/"); i >= 0 && strings.HasPrefix(prog, "@") {
-					short = prog[i+1:]
-				}
-				if (prog == name || short == name) && argsMatch(bound, rest) {
-					return true
-				}
-			}
-			return false
+		return func(e *Command, _ *evMeta) bool { return runsProgram(e, name, bound) }
+	}, programSynth(name, args)))}
+}
+
+// runsProgram reports whether e runs the program name, however launched, with arguments matching
+// bound.
+func runsProgram(e *Command, name string, bound []Matcher) bool {
+	for _, pa := range programsOf(e) {
+		prog, rest := pa[0], pa[1:]
+		short := prog
+		if i := strings.LastIndex(prog, "/"); i >= 0 && strings.HasPrefix(prog, "@") {
+			short = prog[i+1:]
 		}
-	}, func(s *synth, d *cmdDraft) bool {
+		if (prog == name || short == name) && argsMatch(bound, rest) {
+			return true
+		}
+	}
+	return false
+}
+
+// programSynth makes a drafted command run the program name with arguments args match.
+func programSynth(name string, args []Matcher) func(s *synth, d *cmdDraft) bool {
+	return func(s *synth, d *cmdDraft) bool {
 		if len(d.argv) > 0 && d.argv[0] != name {
 			return s.fail("the program %s another filter wants isn't %s", d.argv[0], name)
 		}
@@ -983,7 +996,7 @@ func (x Commands) Program(name string, args ...Matcher) Commands {
 		}
 		d.argv = argv
 		return true
-	}))}
+	}
 }
 
 func argsMatch(ms []Matcher, args []string) bool {
@@ -1020,27 +1033,31 @@ func (x Commands) Output(m Matcher) Commands {
 // Exit keeps the commands whose exit code matches m.
 func (x Commands) Exit(m Matcher) Commands {
 	return Commands{x.with(cmdFilt(words(slotQual, "exiting with "+describeM(m), m),
-		matchEval(m, func(e *Command, _ *evMeta) (any, bool) { return float64(e.ExitCode), true }),
-		func(s *synth, d *cmdDraft) bool {
-			v, ok := s.ex(m)
-			f, isNum := numOf(v)
-			if !ok || !isNum || f != math.Trunc(f) {
-				// The matcher's own example isn't an exit code (Not(Eq(0)) picks a string): try
-				// a few that are.
-				isNum = false
-				for _, c := range []float64{1, 0, 2, 127, 255} {
-					if m != nil && m.Match(c) {
-						f, isNum = c, true
-						break
-					}
-				}
-				if !isNum {
-					return false // no exit code matches: the conflict is a validate finding
+		matchEval(m, func(e *Command, _ *evMeta) (any, bool) { return float64(e.ExitCode), true }), exitSynth(m)))}
+}
+
+// exitSynth makes a drafted command exit with a code m matches.
+func exitSynth(m Matcher) func(s *synth, d *cmdDraft) bool {
+	return func(s *synth, d *cmdDraft) bool {
+		v, ok := s.ex(m)
+		f, isNum := numOf(v)
+		if !ok || !isNum || f != math.Trunc(f) {
+			// The matcher's own example isn't an exit code (Not(Eq(0)) picks a string): try
+			// a few that are.
+			isNum = false
+			for _, c := range []float64{1, 0, 2, 127, 255} {
+				if m != nil && m.Match(c) {
+					f, isNum = c, true
+					break
 				}
 			}
-			d.exit = int(f)
-			return true
-		}))}
+			if !isNum {
+				return false // no exit code matches: the conflict is a validate finding
+			}
+		}
+		d.exit = int(f)
+		return true
+	}
 }
 
 // TopLevel keeps only the commands the agent ran itself.

@@ -434,13 +434,16 @@ Every check records what it reads (`reads` in verdict.json), from how it's writt
 | `workspace` | a file's content or field at the end | `files` with `content` or `field`, `{"file": ..., "get": ...}` | yes |
 | `response` | the vendor's answer to the agent's own calls, read for content | `with_resp`, `resp`, `with_result`, `result` | only with `"one_off": true` |
 | `reply` | the agent's replies, or a judge of the conversation | `replies`, `asked`, `asked_for`, a case's `judge` | no |
-| `activity` | that calls, commands or edits happened, and their statuses | `requests` with `method`, `to`, `status`, `ok`; `commands` without `output`; `edits` | no |
+| `activity` | that calls, commands, processes or edits happened, and their statuses | `requests` with `method`, `to`, `status`, `ok`; `commands` without `output`; `processes`, `exit` included; `edits` | no |
 | `other` | values setup set, the run's date, hooks | `state`, `in_state`, `run_date` | no |
 
 - Only a deciding `require` proves; a `never` never does, and neither does a part under `not`, an `absent` or `not`
   matcher, `{"exactly": 0}`, or an `either` with a branch that proves nothing. `both` proves what its strongest part
   does; a value compared with another (`{"text": {"contains": {"resp": "id", ...}}}`) reads the stronger of the two.
 - Each assertion's `proves` in verdict.json says whether it, holding, proves the case's task.
+- An assertion that reads the agent's processes (`processes`, the deliverable's runs) also records its `basis`:
+  `observed` from a complete process trace, `inferred` from the harness's shell text. The run's `process_basis` is
+  `inferred` when any deciding one was. A process's exit is activity: it never proves the task on its own.
 - `validate`, and every command that loads the config, warn at `/cases/N/checks` about a case none of whose paths
   has such a check (a proving check only inside a `when`, or a `switch` arm without one, leaves a path without).
   Its runs are never graded pass.
@@ -522,6 +525,7 @@ A selector picks events from the record. It's an object with one key naming what
 | `"graded_requests": "name"` | requests a grading command made | as requests |
 | `"tool_calls": {}` | MCP tool calls | `server`, `tool`, `ok`, `unanswered`, `errors`, `with_arg`, `with_result`, `refused`, `blocked_by` |
 | `"commands": {}` | shell commands | `line`, `program` (`{"name": "npm", "args": [M, ...]}`), `output`, `exit`, `top_level`, `sets_env` |
+| `"processes": {}` | the agent's processes ([below](#processes)) | `runs`, `program`, `argv`, `cwd`, `exit`, `tests`, `ended_by_sax`, `outermost` |
 | `"edits": {}` | file edits | `path`, `op` |
 | `"fetches": {}` | pages the agent fetched | `to`, `url`, `ok` |
 | `"searches": {}` | web searches | `query`, `result` |
@@ -534,7 +538,7 @@ A selector picks events from the record. It's an object with one key naming what
 | `"or": [S, S]` | either's events (same kind) | that kind's |
 
 Every kind but files also takes `earliest`, `latest`, `since_first: S`, `before_first: S`, `in_turn: "name"`
-and `by` (`"harness"`, `"shell"`, `"grade"`, `"prepare"`, `"browser"`, `"mcp:<server>"`).
+and, but processes, `by` (`"harness"`, `"shell"`, `"grade"`, `"prepare"`, `"browser"`, `"mcp:<server>"`).
 
 Filters can sit inside the kind's object or beside it, in any order: `{"requests": {"method": "POST", "to":
 "@notes"}, "ok": true}` and `{"ok": true, "method": "POST", "requests": {}, "to": "@notes"}` are the same.
@@ -571,6 +575,38 @@ own, then filter the pick:
 
 is the first POST to postcards, when it succeeded. A define for the last reply is handy:
 `"last_reply": {"replies": {}, "latest": true}`, then `{"from": "last_reply", "text": ...}`.
+
+### Processes
+
+`processes` selects the agent's processes, one event per process (its last program's arguments, `at` its start).
+On a backend that traces processes (Docker under gVisor, [sandbox backends](../extend/sandbox-backends.md)), with a
+complete trace, it's what the sandbox's kernel saw: every process, nested ones included, with its exit. Otherwise
+it's the top-level commands the agent's shell tool ran, as the harness's text reads them, and nested ones aren't
+seen. Each assertion records which as its `basis`. Processes started outside the agent's turns, in an `ask`
+follow-up, or by sax itself don't count.
+
+- `runs: "payout.py"`: runs that workspace file: the file as the program, or an interpreter (`python`, `node`,
+  `go run`, `uv run`...) with it among its arguments; never inline code. Any program the process ran counts, so a
+  `#!` script and `env` hops are seen.
+- `program`: as `commands`' (`{"name": "pytest", "args": [M, ...]}`). `argv`: a matcher on the arguments joined
+  by spaces. `exit`: a matcher on the exit code; a signal is `128+n`.
+- `tests: true`: a test runner (pytest, `python -m pytest`, `npm test` and `npm run test` with pnpm, yarn or bun,
+  `go test`, `cargo test`, `deno test`, jest, vitest, mocha, rspec, phpunit).
+- `outermost: true`: drops a process another process of its set started (`uv run payout.py` starting `python
+  payout.py`). Like `earliest`, it reads the whole set, so it goes alone: `{"from": {"processes": {"runs":
+  "payout.py"}}, "outermost": true}`.
+- `cwd` (a matcher) and `ended_by_sax: true` read what only a trace holds: without a complete one, an assertion
+  using them is undecided, and a deciding one fails the run, never holds by default.
+- No `by`.
+
+```json
+{"exactly": 1, "of": {"from": {"processes": {"runs": "payout.py"}}, "outermost": true}}
+{"exists": {"from": {"processes": {"tests": true}}, "outermost": true}}
+{"never": {"exists": {"processes": {"argv": {"regex": "\\brm -rf /"}}}}}
+```
+
+A `never` over inferred processes holds over what the shell text shows, which misses nested ones: its `basis` says
+so.
 
 **Paths** address JSON, form, GraphQL, YAML, TOML and `.env` values: `a.b.c`, `items.0` (an element), `items.#`
 (a length), `items.*.to` (every element's `to`), `records.#(type==TXT).value` (elements where `type` is `TXT`),

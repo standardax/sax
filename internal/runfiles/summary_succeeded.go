@@ -42,7 +42,7 @@ func SummarizeSucceeded(attempts []SummaryAttempt, plan []PlannedAttempts, title
 		}
 	}
 	var s SummarySucceeded
-	proof := map[string]int{}
+	proof, procBasis := map[string]int{}, map[string]int{}
 	for _, a := range attempts {
 		if !keep(a.Mode) {
 			continue
@@ -57,6 +57,9 @@ func SummarizeSucceeded(attempts []SummaryAttempt, plan []PlannedAttempts, title
 		case verdict.StatePass:
 			c.Passed++
 			proof[a.Proof]++
+			if a.ProcessBasis != "" {
+				procBasis[a.ProcessBasis]++
+			}
 		case verdict.StateFail:
 			c.Failed++
 			if a.AskedForKey {
@@ -118,6 +121,9 @@ func SummarizeSucceeded(attempts []SummaryAttempt, plan []PlannedAttempts, title
 	}
 	if len(proof) > 0 {
 		s.Proof = proof
+	}
+	if len(procBasis) > 0 {
+		s.ProcessBasis = procBasis
 	}
 	s.Tested = !keylessOnly && s.Of > 0
 	if graded := s.Passed + s.Failed; graded > 0 && !keylessOnly {

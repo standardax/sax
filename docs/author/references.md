@@ -61,7 +61,9 @@ spend and no model spend). No proving check may hold for it: one that does finds
 grading query that matches an object setup created, or one an earlier run left on a shared account). The case's
 reference is the correct agent, and must pass with no fault of the test's: a reference that fails or is void shows
 the setup in the documented path's way (a guard on the token endpoint, a stand-in key the vendor's client refuses, a
-wording the task can't meet). A reviewed run (`sax accept`) stands in for a reference a script can't write.
+wording the task can't meet). A reviewed run (`sax accept`) stands in for a reference a script can't write. On a
+backend that traces processes, a case with a deliverable isn't clean when the no-op agent's trace shows a run of it,
+or the reference's complete trace shows none (each run's `process_basis` and `deliverable_runs` are in the entry).
 
 It writes `calibration.json` in `-run-dir` and the suite's folder: per case, at the hash its runs record, the no-op
 agent's proving checks that held, the reference's state, faults, proving checks and vendor spend, whether the case is

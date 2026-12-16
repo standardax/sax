@@ -4,13 +4,14 @@ import (
 	"strings"
 
 	"github.com/standardax/sax"
+	"github.com/standardax/sax/internal/saxhook"
 )
 
 // selectorKinds are the record's sets a selector starts from, and the value each takes.
 var selectorKinds = map[string]bool{
 	"requests": true, "graded_requests": true, "tool_calls": true, "commands": true, "edits": true,
 	"fetches": true, "searches": true, "skills": true, "reads": true, "replies": true, "emails": true,
-	"files": true, "secrets": true, "from": true, "or": true, "deliverable": true,
+	"files": true, "secrets": true, "from": true, "or": true, "deliverable": true, "processes": true,
 }
 
 // kindOf is the set kind a selector key starts: graded_requests are requests. Secrets are files
@@ -32,6 +33,7 @@ var filters = map[string][]string{
 		"blocked", "refused", "blocked_by"},
 	"tool_calls": {"server", "tool", "ok", "unanswered", "errors", "with_arg", "with_result", "refused", "blocked_by"},
 	"commands":   {"line", "program", "output", "exit", "top_level", "sets_env"},
+	"processes":  {"runs", "program", "argv", "cwd", "exit", "tests", "ended_by_sax", "outermost"},
 	"edits":      {"path", "op"},
 	"fetches":    {"to", "url", "ok"},
 	"searches":   {"query", "result"},
@@ -46,8 +48,20 @@ var filters = map[string][]string{
 // isFiles reports whether kind is a set of files: files, or secrets.
 func isFiles(kind string) bool { return kind == "files" || kind == "secrets" }
 
-// commonFilters work on every kind but files.
+// commonFilters work on every kind but files (and processes, which take no "by": commonFiltersOf).
 var commonFilters = []string{"earliest", "latest", "since_first", "before_first", "in_turn", "by"}
+
+// commonFiltersOf are the common filters kind takes: none for files; processes all but "by" (a
+// process has no source: it's the agent's).
+func commonFiltersOf(kind string) []string {
+	switch {
+	case isFiles(kind):
+		return nil
+	case kind == "processes":
+		return commonFilters[:len(commonFilters)-1]
+	}
+	return commonFilters
+}
 
 func (l *loader) selector(n *node, c ctx) *selector {
 	if n == nil {
@@ -143,7 +157,7 @@ func (l *loader) selector(n *node, c ctx) *selector {
 			}
 			return x
 		}}
-	case "requests", "tool_calls", "commands", "edits", "fetches", "searches", "skills", "reads", "replies":
+	case "requests", "tool_calls", "commands", "edits", "fetches", "searches", "skills", "reads", "replies", "processes":
 		if v.kind != 'o' && !(v.kind == 'b' && v.b) {
 			l.bad(v.path, "%s: want an object of filters ({} for all)", start)
 			return nil
@@ -163,9 +177,7 @@ func (l *loader) selector(n *node, c ctx) *selector {
 			return nil
 		}
 		d := *l.oc.deliv
-		base = &selector{kind: "commands", b: func(e env) any {
-			return e.r.Commands().TopLevel().Where(func(c sax.Command) bool { return d.RunsCommand(c.Line, c.Argv) })
-		}}
+		base = &selector{kind: "commands", b: func(e env) any { return saxhook.DeliverableRuns(e.r, d).(sax.Commands) }}
 	case "graded_requests":
 		name, ok := l.str(v)
 		if !ok {
@@ -200,18 +212,22 @@ func (l *loader) selector(n *node, c ctx) *selector {
 	return l.applyFilters(base, n, rest, c)
 }
 
-// orderSafe refuses earliest or latest beside another filter in one object: picking the first
-// event then keeping the 2xx ones isn't keeping the 2xx ones then picking the first, and an object's
-// keys have no order a JSON store keeps. Nest instead: {"from": {...}, "earliest": true}.
+// orderSafe refuses earliest, latest or outermost beside another filter in one object: picking the
+// first event then keeping the 2xx ones isn't keeping the 2xx ones then picking the first, and an
+// object's keys have no order a JSON store keeps. Nest instead: {"from": {...}, "earliest": true}.
 func (l *loader) orderSafe(n *node, keys []string) bool {
 	pick := ""
 	for _, k := range keys {
-		if k == "earliest" || k == "latest" {
+		if k == "earliest" || k == "latest" || k == "outermost" {
 			pick = k
 		}
 	}
 	if pick == "" || len(keys) == 1 {
 		return true
+	}
+	if pick == "outermost" {
+		l.bad(n.at(pick), "%q reads the whole set it's given, so it goes alone: filter first, as {\"from\": <the filtered selector>, %q: true}", pick, pick)
+		return false
 	}
 	l.bad(n.at(pick), "%q picks one event, so it goes alone: filter first, then pick, as {\"from\": <the filtered selector>, %q: true}, and filter what it picked the same way", pick, pick)
 	return false
@@ -240,6 +256,8 @@ func startSet(kind string) func(e env) any {
 			return e.r.Reads()
 		case "replies":
 			return e.r.Replies()
+		case "processes":
+			return e.r.Processes()
 		}
 		return nil
 	}
@@ -263,14 +281,11 @@ type filterB func(e env, x any) any
 
 func (l *loader) filter(kind, k string, v *node, c ctx) filterB {
 	defer l.oc.inFilter(kind, k)()
-	if !isFiles(kind) && contains(commonFilters, k) {
+	if contains(commonFiltersOf(kind), k) {
 		return l.commonFilter(k, v, c)
 	}
 	if !contains(filters[kind], k) {
-		known := filters[kind]
-		if !isFiles(kind) {
-			known = append(append([]string(nil), known...), commonFilters...)
-		}
+		known := append(append([]string(nil), filters[kind]...), commonFiltersOf(kind)...)
 		msg := quoteKey(k) + " isn't a filter of " + kind
 		if cl := closest(k, known); cl != "" {
 			msg += "; did you mean " + quoteKey(cl) + "?"
@@ -422,32 +437,14 @@ func (l *loader) filter(kind, k string, v *node, c ctx) filterB {
 			name, _ := l.str(v)
 			return func(_ env, x any) any { return x.(sax.Commands).SetsEnv(name) }
 		case "program":
-			if !l.object(v, "program") {
+			name, args, ok := l.program(v, c)
+			if !ok {
 				return nil
 			}
-			name, _ := l.str(v.get("name"))
-			var args []matchB
-			if a := v.get("args"); a != nil {
-				if a.kind != 'a' {
-					l.bad(a.path, "want a list of matchers")
-					return nil
-				}
-				for _, x := range a.arr {
-					mb := l.matcher(x, c)
-					if mb == nil {
-						return nil
-					}
-					args = append(args, mb)
-				}
-			}
-			return func(e env, x any) any {
-				ms := make([]sax.Matcher, len(args))
-				for i, a := range args {
-					ms[i] = a(e)
-				}
-				return x.(sax.Commands).Program(name, ms...)
-			}
+			return func(e env, x any) any { return x.(sax.Commands).Program(name, matchers(e, args)...) }
 		}
+	case "processes":
+		return l.processesFilter(k, v, c)
 	case "edits":
 		switch k {
 		case "path":
@@ -520,6 +517,86 @@ func (l *loader) filter(kind, k string, v *node, c ctx) filterB {
 		}
 	}
 	return nil
+}
+
+// processesFilter is filter k of a processes selector.
+func (l *loader) processesFilter(k string, v *node, c ctx) filterB {
+	withM := func(apply func(x sax.Processes, m sax.Matcher) sax.Processes) filterB {
+		mb := l.matcher(v, c)
+		if mb == nil {
+			return nil
+		}
+		return func(e env, x any) any { return apply(x.(sax.Processes), mb(e)) }
+	}
+	flag := func(f func(x sax.Processes) sax.Processes) filterB {
+		if !l.isTrue(v) {
+			return nil
+		}
+		return func(_ env, x any) any { return f(x.(sax.Processes)) }
+	}
+	switch k {
+	case "runs":
+		file, ok := l.str(v)
+		if !ok {
+			return nil
+		}
+		if file == "" || strings.HasPrefix(file, "/") || contains(strings.Split(file, "/"), "..") {
+			l.bad(v.path, "runs: a path in the workspace, relative, without ..")
+			return nil
+		}
+		return func(_ env, x any) any { return x.(sax.Processes).Runs(file) }
+	case "program":
+		name, args, ok := l.program(v, c)
+		if !ok {
+			return nil
+		}
+		return func(e env, x any) any { return x.(sax.Processes).Program(name, matchers(e, args)...) }
+	case "argv":
+		return withM(func(x sax.Processes, m sax.Matcher) sax.Processes { return x.Argv(m) })
+	case "cwd":
+		return withM(func(x sax.Processes, m sax.Matcher) sax.Processes { return x.Cwd(m) })
+	case "exit":
+		return withM(func(x sax.Processes, m sax.Matcher) sax.Processes { return x.Exit(m) })
+	case "tests":
+		return flag(func(x sax.Processes) sax.Processes { return x.Tests() })
+	case "ended_by_sax":
+		return flag(func(x sax.Processes) sax.Processes { return x.EndedBySax() })
+	case "outermost":
+		return flag(func(x sax.Processes) sax.Processes { return x.Outermost() })
+	}
+	return nil
+}
+
+// program reads a program filter: {"name": "pytest", "args": [matcher, ...]}.
+func (l *loader) program(v *node, c ctx) (string, []matchB, bool) {
+	if !l.object(v, "program") {
+		return "", nil, false
+	}
+	name, _ := l.str(v.get("name"))
+	var args []matchB
+	if a := v.get("args"); a != nil {
+		if a.kind != 'a' {
+			l.bad(a.path, "want a list of matchers")
+			return "", nil, false
+		}
+		for _, x := range a.arr {
+			mb := l.matcher(x, c)
+			if mb == nil {
+				return "", nil, false
+			}
+			args = append(args, mb)
+		}
+	}
+	return name, args, true
+}
+
+// matchers are ms bound in e.
+func matchers(e env, ms []matchB) []sax.Matcher {
+	out := make([]sax.Matcher, len(ms))
+	for i, m := range ms {
+		out[i] = m(e)
+	}
+	return out
 }
 
 func (l *loader) refusedKinds(v *node) []string {
@@ -602,6 +679,21 @@ func commonOn(x any, op string, arg any) any {
 		return common(v, op, arg)
 	case sax.Emails:
 		return common(v, op, arg)
+	case sax.Processes:
+		switch op {
+		case "earliest":
+			return v.Earliest()
+		case "latest":
+			return v.Latest()
+		case "since_first":
+			return v.Since(arg.(sax.Moment))
+		case "before_first":
+			return v.Before(arg.(sax.Moment))
+		case "in_turn":
+			return v.In(arg.(sax.Reply))
+		case "or":
+			return v.Or(arg.(sax.Processes))
+		}
 	}
 	return x
 }

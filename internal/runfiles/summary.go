@@ -109,8 +109,12 @@ type SummarySucceeded struct {
 	Void      int      `json:"void"`
 	NotRun    int      `json:"not_run"`
 	// Proof counts the passes by what proved them (the Basis* values of passes).
-	Proof     map[string]int  `json:"proof,omitempty"`
-	ByHarness []SucceededCell `json:"by_harness,omitempty"`
+	Proof map[string]int `json:"proof,omitempty"`
+	// ProcessBasis counts the passes whose deciding checks read the agent's processes (the
+	// deliverable's runs, a processes selector) by where they read them: "observed" (a complete
+	// process trace) or "inferred" (the harness's shell text). Passes that read none aren't counted.
+	ProcessBasis map[string]int  `json:"process_basis,omitempty"`
+	ByHarness    []SucceededCell `json:"by_harness,omitempty"`
 	// ByTask are the same counts per task, harness and mode.
 	ByTask           []SucceededCell   `json:"by_task,omitempty"`
 	CoverageWarnings []CoverageWarning `json:"coverage_warnings,omitempty"`

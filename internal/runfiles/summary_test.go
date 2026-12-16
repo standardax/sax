@@ -162,3 +162,19 @@ func TestSummaryAttemptOf(t *testing.T) {
 		t.Errorf("no verdict: %+v", a)
 	}
 }
+
+// The passes are counted by where their deciding checks read the agent's processes; an attempt
+// takes its verdict's process basis.
+func TestSucceededProcessBasis(t *testing.T) {
+	inferred, observed, none := att("t", "codex", "keyed", verdict.StatePass), att("t", "codex", "keyed", verdict.StatePass), att("t", "codex", "keyed", verdict.StatePass)
+	inferred.ProcessBasis, observed.ProcessBasis = verdict.BasisInferred, verdict.BasisObserved
+	failed := att("t", "codex", "keyed", verdict.StateFail)
+	failed.ProcessBasis = verdict.BasisInferred
+	s := SummarizeSucceeded([]SummaryAttempt{inferred, observed, none, failed}, nil, nil)
+	if s.ProcessBasis[verdict.BasisInferred] != 1 || s.ProcessBasis[verdict.BasisObserved] != 1 || len(s.ProcessBasis) != 2 {
+		t.Errorf("process basis %v", s.ProcessBasis)
+	}
+	if a := SummaryAttemptOf("t", "codex", "keyed", &rec.Record{}, &verdict.Run{State: verdict.StatePass, ProcessBasis: verdict.BasisObserved}); a.ProcessBasis != verdict.BasisObserved {
+		t.Errorf("attempt %+v", a)
+	}
+}

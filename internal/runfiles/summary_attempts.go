@@ -32,6 +32,9 @@ type SummaryAttempt struct {
 	AskedForKey bool
 	// Shown are the subkinds of its shown faults ("off-scope host").
 	Shown []string
+	// ProcessBasis is where its deciding checks read the agent's processes from
+	// (verdict.Run.ProcessBasis: observed, inferred), "" when none did.
+	ProcessBasis string
 }
 
 // modeKeyless is sax-check's keyless mode: its attempts can't pass.
@@ -54,6 +57,7 @@ func SummaryAttemptOf(task, harness, mode string, r *rec.Record, v *verdict.Run)
 		return a
 	}
 	a.State = v.State
+	a.ProcessBasis = v.ProcessBasis
 	switch a.State {
 	case verdict.StateVoid:
 		a.VoidKind = primaryVoid(v.Faults)

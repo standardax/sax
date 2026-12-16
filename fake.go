@@ -39,6 +39,11 @@ type Fake struct {
 	asks      map[string]bool          // turns that are Ask turns
 	seq       map[string]int
 	cur       string // the turn new events go in, while saxtest.Drive plays ("" for "start")
+
+	// traced: a synthesized process read what only a process trace holds, so the record gets a
+	// complete trace of its top-level commands (traceCommands), with procs' details by command.
+	traced bool
+	procs  map[int]fakeProc
 }
 
 const fakeTurnSpan = time.Hour
@@ -114,6 +119,7 @@ func (f *Fake) clone() *Fake {
 	c.turns = slices.Clone(f.turns)
 	c.mentioned, c.replies, c.replyAt, c.seq = maps.Clone(f.mentioned), maps.Clone(f.replies), maps.Clone(f.replyAt), maps.Clone(f.seq)
 	c.asks = maps.Clone(f.asks)
+	c.procs = maps.Clone(f.procs)
 	return &c
 }
 
@@ -414,6 +420,9 @@ func (f *Fake) record() *Record {
 	}
 	if len(r.Turns) > 0 {
 		r.Ended = r.Started.Add(r.Turns[len(r.Turns)-1].End)
+	}
+	if f.traced {
+		r.Trace = traceCommands(&r, f.procs)
 	}
 	out := newRecord(&r, "", append([]string(nil), f.secrets...))
 	out.wsFS, out.homeFS, out.startFS = f.ws, f.home, f.start

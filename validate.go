@@ -59,6 +59,9 @@ func init() {
 	saxhook.JudgeDeliverable = func(rubric string, samples int, d bundle.Deliverable) any {
 		return Judge(rubric, JudgeSamples(samples), func(c *judgeConfig) { c.deliverable = &d })
 	}
+	saxhook.DeliverableRuns = func(r any, d bundle.Deliverable) any {
+		return hookArg[*Record](r, "DeliverableRuns").deliverableRuns(d)
+	}
 	saxhook.Applied = func(t any) bool { return hookArg[*T](t, "Applied").applied }
 	saxhook.InScope = func(c any, u *url.URL) bool {
 		for _, p := range hookArg[Credential](c, "InScope").Scope {

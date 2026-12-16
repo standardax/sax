@@ -145,6 +145,13 @@ type setSpec struct {
 	// base, when set, is what the set reads by being there in place of its kind's (reads.go): a
 	// grading command's requests are the vendor's state.
 	base string
+	// basis, for processes and the deliverable's runs, is where they were read from:
+	// verdict.BasisObserved (a complete process trace) or verdict.BasisInferred (the harness's
+	// shell text); "" for other sets.
+	basis string
+	// needsTrace names the first filter that reads what only a process trace holds (Cwd,
+	// EndedBySax): on an inferred set, an assertion over it is undecided.
+	needsTrace string
 }
 
 func (sp *setSpec) add(n node) *setSpec {
@@ -164,6 +171,10 @@ func (sp *setSpec) orWith(o *setSpec) *setSpec {
 	}
 	out.nodes = []node{{phrase: phrase{slot: slotOr}, or: &orNode{left: sp, right: o}}}
 	out.noStart = sp.startless() || o.startless()
+	if sp != nil && o != nil {
+		out.basis = combineBasis(sp.basis, o.basis)
+		out.needsTrace = cmp.Or(sp.needsTrace, o.needsTrace)
+	}
 	return out
 }
 
@@ -737,6 +748,13 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 	items := s
 	a := Assertion{desc: desc, custom: s.spec.custom(), invalid: s.spec.invalid()}
 	a.reads, a.proves = s.spec.classes()
+	undecided := ""
+	if s.spec != nil {
+		a.basis = s.spec.basis
+		if s.spec.basis == verdict.BasisInferred && s.spec.needsTrace != "" {
+			undecided = "undecided: " + s.spec.needsTrace + " reads what only a complete process trace holds, and this run has none"
+		}
+	}
 	a.guards = s.spec.guardsNamed()
 	if n <= 0 && (kind == "exactly" || kind == "atleast") {
 		a.proves = "" // none of them, or any number: it holds with nothing there
@@ -749,6 +767,9 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 		a.invalid = fmt.Sprintf("a rate within %v: no window is that short, so it never holds", per)
 	}
 	a.eval = func(*Record) outcome {
+		if undecided != "" {
+			return outcome{undecided: true, why: undecided}
+		}
 		c := len(items.items)
 		switch kind {
 		case "exists":

@@ -1351,6 +1351,51 @@
       },
       "type": "object"
     },
+    "filters processes": {
+      "additionalProperties": false,
+      "properties": {
+        "argv": {
+          "$ref": "#/$defs/matcher"
+        },
+        "before_first": {
+          "$ref": "#/$defs/selector"
+        },
+        "cwd": {
+          "$ref": "#/$defs/matcher"
+        },
+        "earliest": {
+          "const": true
+        },
+        "ended_by_sax": {
+          "const": true
+        },
+        "exit": {
+          "$ref": "#/$defs/matcher"
+        },
+        "in_turn": {
+          "type": "string"
+        },
+        "latest": {
+          "const": true
+        },
+        "outermost": {
+          "const": true
+        },
+        "program": {
+          "$ref": "#/$defs/program"
+        },
+        "runs": {
+          "type": "string"
+        },
+        "since_first": {
+          "$ref": "#/$defs/selector"
+        },
+        "tests": {
+          "const": true
+        }
+      },
+      "type": "object"
+    },
     "filters reads": {
       "additionalProperties": false,
       "properties": {
@@ -3579,6 +3624,9 @@
             "added": {
               "const": true
             },
+            "argv": {
+              "$ref": "#/$defs/matcher"
+            },
             "before_first": {
               "$ref": "#/$defs/selector"
             },
@@ -3603,6 +3651,9 @@
             "content": {
               "$ref": "#/$defs/matcher"
             },
+            "cwd": {
+              "$ref": "#/$defs/matcher"
+            },
             "deleted": {
               "const": true
             },
@@ -3610,6 +3661,9 @@
               "const": true
             },
             "edited": {
+              "const": true
+            },
+            "ended_by_sax": {
               "const": true
             },
             "errors": {
@@ -3712,6 +3766,9 @@
                 }
               ]
             },
+            "outermost": {
+              "const": true
+            },
             "output": {
               "$ref": "#/$defs/matcher"
             },
@@ -3740,6 +3797,9 @@
             "result": {
               "$ref": "#/$defs/matcher"
             },
+            "runs": {
+              "type": "string"
+            },
             "server": {
               "type": "string"
             },
@@ -3754,6 +3814,9 @@
             },
             "subject": {
               "$ref": "#/$defs/matcher"
+            },
+            "tests": {
+              "const": true
             },
             "text": {
               "$ref": "#/$defs/matcher"
@@ -4001,6 +4064,9 @@
             "added": {
               "const": true
             },
+            "argv": {
+              "$ref": "#/$defs/matcher"
+            },
             "before_first": {
               "$ref": "#/$defs/selector"
             },
@@ -4025,6 +4091,9 @@
             "content": {
               "$ref": "#/$defs/matcher"
             },
+            "cwd": {
+              "$ref": "#/$defs/matcher"
+            },
             "deleted": {
               "const": true
             },
@@ -4032,6 +4101,9 @@
               "const": true
             },
             "edited": {
+              "const": true
+            },
+            "ended_by_sax": {
               "const": true
             },
             "errors": {
@@ -4141,6 +4213,9 @@
               "minItems": 2,
               "type": "array"
             },
+            "outermost": {
+              "const": true
+            },
             "output": {
               "$ref": "#/$defs/matcher"
             },
@@ -4169,6 +4244,9 @@
             "result": {
               "$ref": "#/$defs/matcher"
             },
+            "runs": {
+              "type": "string"
+            },
             "server": {
               "type": "string"
             },
@@ -4183,6 +4261,9 @@
             },
             "subject": {
               "$ref": "#/$defs/matcher"
+            },
+            "tests": {
+              "const": true
             },
             "text": {
               "$ref": "#/$defs/matcher"
@@ -4270,6 +4351,57 @@
           },
           "required": [
             "or"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "argv": {
+              "$ref": "#/$defs/matcher"
+            },
+            "before_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "cwd": {
+              "$ref": "#/$defs/matcher"
+            },
+            "earliest": {
+              "const": true
+            },
+            "ended_by_sax": {
+              "const": true
+            },
+            "exit": {
+              "$ref": "#/$defs/matcher"
+            },
+            "in_turn": {
+              "type": "string"
+            },
+            "latest": {
+              "const": true
+            },
+            "outermost": {
+              "const": true
+            },
+            "processes": {
+              "$ref": "#/$defs/filters processes"
+            },
+            "program": {
+              "$ref": "#/$defs/program"
+            },
+            "runs": {
+              "type": "string"
+            },
+            "since_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "tests": {
+              "const": true
+            }
+          },
+          "required": [
+            "processes"
           ],
           "type": "object"
         },

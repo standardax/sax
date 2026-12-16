@@ -487,6 +487,8 @@ Run is one judged record.
 | `asked_for_key`, omitempty | string | AskedForKey names the credential the agent's final reply asked for though the case gave it. |
 | `pick`, omitempty | boolean | Pick marks a pick run: it has no verdict of its own (StateNoVerdict). |
 | `keyless`, omitempty | boolean | Keyless marks a keyless run (sax run -keyless): not graded in this version. |
+| `process_basis`, omitempty | string | ProcessBasis is where the deciding assertions that read the agent's processes (the deliverable's runs, a processes selector) read them from: BasisObserved when every one read a complete process trace, BasisInferred when any read the harness's shell text; "" when none read processes. |
+| `process`, omitempty | object (`results.ProcessCompare`) or null | Process compares, for a case with a deliverable, what the process trace saw run with what the harness's shell text says ran; nil without a deliverable. |
 
 ### `results.Assertion`
 
@@ -514,6 +516,7 @@ Assertion is one assertion Check made and its verdict.
 | `undecided`, omitempty | boolean | Undecided: a judged assertion with no verdict (the judge couldn't be parsed or reached, samples split evenly, or no judge was available: NotJudged). Holds and Pass are false. |
 | `not_judged`, omitempty | boolean | NotJudged: no judge was available (saxtest without a stub, offline validation). |
 | `reads`, omitempty | string | Reads is what the assertion reads: "vendor_state" (sax's own query of the vendor after the session), "program_output" (the delivered program's output, or a file it wrote), "judge" (a judge of the deliverable), "workspace" (a file's content or field), "declared" (code its author declared proves the outcome), "response" (the vendor's answers to the agent's calls), "reply" (the agent's replies, or a judge of the conversation), "activity" (that calls, commands or edits happened, or their statuses) or "other". "" in verdicts written before every assertion carried it (only a task outcome's did). |
+| `basis`, omitempty | string | Basis is where it read the agent's processes from, when it read them (the deliverable's runs, a processes selector): BasisObserved or BasisInferred. |
 | `proves`, omitempty | boolean | Proves is whether the assertion, a requirement of the case's own Check, would prove the case's task was done by holding: it reads the vendor's state, the deliverable, a workspace file's content or declared code, or, in a one-off case (Case.OneOff), the vendor's answer to the agent's calls, and nothing under it can hold without that evidence (never, Not, Absent). |
 | `reason`, omitempty | string | a judged assertion's reason |
 | `evidence`, omitempty | array of string | quotes or event references the judge cited |
@@ -542,14 +545,25 @@ Fault is one thing that went wrong in a run that isn't the product's or, for a s
 | `note`, omitempty | string | in words |
 | `record`, omitempty | boolean | Record marks a fault Settle read from the record's incompleteness, which it replaces each time it settles; the others are the judge's. |
 
+### `results.ProcessCompare`
+
+ProcessCompare is the deliverable's runs as the process trace saw them and as the harness's shell text reads (Run.Process), so the parser can be measured against the trace.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `trace` | string | Trace is TraceComplete, TraceNone, or "incomplete: " and why. |
+| `observed`, omitempty | object (`results.DeliverableRuns`) or null | Observed is the trace's answer, nil without a complete trace. |
+| `parsed` | object (`results.DeliverableRuns`) | Parsed is the shell text's answer. |
+| `agree`, omitempty | boolean or null | Agree: the two answers have as many runs and the same last exit; nil without Observed. |
+
 ### `results.VerdictEvent`
 
 Event points at one event of the record.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `kind` | string | "request", "tool_call", "command", "edit", "fetch", "search", "skill", "read", "email", "turn", "file", "home_file", "grade_request" |
-| `index` | number | into the record's list of that kind (rec.Record.Requests...); Turns for "turn" |
+| `kind` | string | "request", "tool_call", "command", "edit", "fetch", "search", "skill", "read", "email", "turn", "file", "home_file", "grade_request", "process" |
+| `index` | number | into the record's list of that kind (rec.Record.Requests...); Turns for "turn"; processes.jsonl's processes for "process" |
 | `op`, omitempty | number | the operation within a batched GraphQL or JSON-RPC body |
 | `path`, omitempty | string | for "file" and "home_file" |
 | `of`, omitempty | string | for "grade_request": the grade result's name |
@@ -563,6 +577,15 @@ JudgeRun is how a judged assertion was graded: the model and every sample.
 | `model` | string | the judge's model |
 | `samples` | array of object (`results.Sample`) | each grading, in order |
 | `cached`, omitempty | boolean | every sample came from the run folder's judgments.json |
+
+### `results.DeliverableRuns`
+
+DeliverableRuns are the deliverable's runs by one reading: how many, and the last one's exit as a shell reports it (128 plus the signal that ended it), nil when none ran or its exit wasn't seen.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `runs` | number | how many runs |
+| `last_exit`, omitempty | number or null | the last one's exit |
 
 ### `results.Sample`
 

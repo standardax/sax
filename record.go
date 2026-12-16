@@ -36,6 +36,7 @@ type Record struct {
 	reqs  Set[Request]
 	tools Set[ToolCall]
 	cmds  Set[Command]
+	procs Set[Process]
 	edits Set[Edit]
 	fets  Set[Fetch]
 	srch  Set[Search]
@@ -73,6 +74,11 @@ type Record struct {
 	// path, so a check that selects the secrets again doesn't read the file again.
 	streamMu sync.Mutex
 	streamed map[string]bool
+
+	// delivs are the deliverables the Check read (an outcome's deliverable_runs, a deliverable's
+	// judge), for verdict.Run.Process.
+	delivMu sync.Mutex
+	delivs  []bundle.Deliverable
 
 	notesMu sync.Mutex
 	notes   []string // what offline Exec reports for the run's notes
@@ -337,6 +343,8 @@ func (r *Record) build() {
 			r.cmds.items = append(r.cmds.items, e)
 			r.cmds.meta = append(r.cmds.meta, evMeta{ref: verdict.Event{Kind: "command", Index: i}, at: c.At, turn: c.Turn, src: e.Source})
 		}
+
+		r.procs = processSet(r)
 
 		r.edits = Set[Edit]{spec: &setSpec{kind: "edits", noun: "file edit", draft: newEditDraft}, rec: r}
 		for i, x := range rr.Edits {

@@ -148,3 +148,15 @@ func TestBriefIsSafe(t *testing.T) {
 		t.Errorf("stages %d version %d", len(s.Stages), s.Version)
 	}
 }
+
+// The brief says how many passes read what ran from the shell text.
+func TestBriefProcessBasis(t *testing.T) {
+	pass := att("t", "codex", "keyed", verdict.StatePass)
+	pass.Proof, pass.ProcessBasis = runfiles.BasisVerified, verdict.BasisInferred
+	traced := pass
+	traced.ProcessBasis = verdict.BasisObserved
+	s := Build(Input{Report: &runfiles.Report{Product: "Acme"}, Attempts: []runfiles.SummaryAttempt{pass, traced}, Plan: []runfiles.PlannedAttempts{plan("t", "codex", "keyed", 2)}})
+	if !strings.Contains(s.Brief, "Deliverable runs inferred from shell text in 1 of 2 passes.") {
+		t.Errorf("brief:\n%s", s.Brief)
+	}
+}

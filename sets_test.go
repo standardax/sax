@@ -12,7 +12,8 @@ import (
 
 // Every event set Record returns has the common filters, each with the same signature: Since(Moment),
 // Before(Moment), In(Reply), Within(time.Duration, Moment), By(Source), Where(func(E) bool),
-// Or(S), Earliest() and Latest(), each returning the set's own type S, and Set's own methods.
+// Or(S), Earliest() and Latest(), each returning the set's own type S, and Set's own methods;
+// Processes alone has no By (a process has no source: it's the agent's).
 // activity.go is edited by hand, so this is what keeps a new or changed set uniform.
 func TestSetsAreUniform(t *testing.T) {
 	var sets []reflect.Type
@@ -33,7 +34,7 @@ func TestSetsAreUniform(t *testing.T) {
 	for _, s := range sets {
 		names = append(names, s.Name())
 	}
-	if got, want := strings.Join(names, " "), "Commands Edits Emails Fetches Reads Replies Requests Searches SkillLoads ToolCalls"; got != want {
+	if got, want := strings.Join(names, " "), "Commands Edits Emails Fetches Processes Reads Replies Requests Searches SkillLoads ToolCalls"; got != want {
 		t.Fatalf("Record's event sets are %s, want %s (add a new set here)", got, want)
 	}
 	moment, reply := reflect.TypeFor[Moment](), reflect.TypeFor[Reply]()
@@ -51,6 +52,12 @@ func TestSetsAreUniform(t *testing.T) {
 			"Latest":   nil,
 		}
 		for name, in := range common {
+			if name == "By" && s.Name() == "Processes" {
+				if _, ok := s.MethodByName(name); ok {
+					t.Error("Processes has a By: a process's source is always the agent")
+				}
+				continue
+			}
 			m, ok := s.MethodByName(name)
 			if !ok {
 				t.Errorf("%s has no %s", s.Name(), name)

@@ -62,6 +62,47 @@ type Run struct {
 	Pick bool `json:"pick,omitempty"`
 	// Keyless marks a keyless run (sax run -keyless): not graded in this version.
 	Keyless bool `json:"keyless,omitempty"`
+
+	// ProcessBasis is where the deciding assertions that read the agent's processes (the
+	// deliverable's runs, a processes selector) read them from: BasisObserved when every one read a
+	// complete process trace, BasisInferred when any read the harness's shell text; "" when none
+	// read processes.
+	ProcessBasis string `json:"process_basis,omitempty"`
+	// Process compares, for a case with a deliverable, what the process trace saw run with what
+	// the harness's shell text says ran; nil without a deliverable.
+	Process *ProcessCompare `json:"process,omitempty"`
+}
+
+// Where an assertion read the agent's processes from (Assertion.Basis, Run.ProcessBasis).
+const (
+	BasisObserved = "observed" // a complete process trace: what the sandbox's kernel saw run
+	BasisInferred = "inferred" // the harness's shell text, as sax parses it
+)
+
+// ProcessCompare is the deliverable's runs as the process trace saw them and as the harness's
+// shell text reads (Run.Process), so the parser can be measured against the trace.
+type ProcessCompare struct {
+	// Trace is TraceComplete, TraceNone, or "incomplete: " and why.
+	Trace string `json:"trace"`
+	// Observed is the trace's answer, nil without a complete trace.
+	Observed *DeliverableRuns `json:"observed,omitempty"`
+	// Parsed is the shell text's answer.
+	Parsed DeliverableRuns `json:"parsed"`
+	// Agree: the two answers have as many runs and the same last exit; nil without Observed.
+	Agree *bool `json:"agree,omitempty"`
+}
+
+// What ProcessCompare.Trace says of the run's process trace.
+const (
+	TraceComplete = "complete"
+	TraceNone     = "none"
+)
+
+// DeliverableRuns are the deliverable's runs by one reading: how many, and the last one's exit as
+// a shell reports it (128 plus the signal that ended it), nil when none ran or its exit wasn't seen.
+type DeliverableRuns struct {
+	Runs     int  `json:"runs"`                // how many runs
+	LastExit *int `json:"last_exit,omitempty"` // the last one's exit
 }
 
 // SchemaVersion is the version of the run folder's files (record.json, verdict.json,
@@ -173,6 +214,9 @@ type Assertion struct {
 	// (that calls, commands or edits happened, or their statuses) or "other". "" in verdicts
 	// written before every assertion carried it (only a task outcome's did).
 	Reads string `json:"reads,omitempty"`
+	// Basis is where it read the agent's processes from, when it read them (the deliverable's
+	// runs, a processes selector): BasisObserved or BasisInferred.
+	Basis string `json:"basis,omitempty"`
 	// Proves is whether the assertion, a requirement of the case's own Check, would prove the
 	// case's task was done by holding: it reads the vendor's state, the deliverable, a workspace
 	// file's content or declared code, or, in a one-off case (Case.OneOff), the vendor's answer to
@@ -213,8 +257,8 @@ type Sample struct {
 
 // Event points at one event of the record.
 type Event struct {
-	Kind  string `json:"kind"`           // "request", "tool_call", "command", "edit", "fetch", "search", "skill", "read", "email", "turn", "file", "home_file", "grade_request"
-	Index int    `json:"index"`          // into the record's list of that kind (rec.Record.Requests...); Turns for "turn"
+	Kind  string `json:"kind"`           // "request", "tool_call", "command", "edit", "fetch", "search", "skill", "read", "email", "turn", "file", "home_file", "grade_request", "process"
+	Index int    `json:"index"`          // into the record's list of that kind (rec.Record.Requests...); Turns for "turn"; processes.jsonl's processes for "process"
 	Op    int    `json:"op,omitempty"`   // the operation within a batched GraphQL or JSON-RPC body
 	Path  string `json:"path,omitempty"` // for "file" and "home_file"
 	Of    string `json:"of,omitempty"`   // for "grade_request": the grade result's name

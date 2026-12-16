@@ -54,6 +54,24 @@ type CalibrationRun struct {
 	// Proving are the proving checks that held, by name (or description), with what each read.
 	Proving   []string `json:"proving,omitempty"`
 	VendorUSD float64  `json:"vendor_usd,omitempty"`
+	// ProcessBasis is where its deciding checks read the agent's processes from
+	// (verdict.Run.ProcessBasis), "" when none did.
+	ProcessBasis string `json:"process_basis,omitempty"`
+	// DeliverableRuns is how many runs of the case's deliverable its complete process trace
+	// shows (verdict.Run.Process); nil without a deliverable or a complete trace.
+	DeliverableRuns *int `json:"deliverable_runs,omitempty"`
+}
+
+// ProcessFacts sets r's ProcessBasis and DeliverableRuns from v.
+func (r *CalibrationRun) ProcessFacts(v *verdict.Run) {
+	if v == nil {
+		return
+	}
+	r.ProcessBasis = v.ProcessBasis
+	if v.Process != nil && v.Process.Observed != nil {
+		n := v.Process.Observed.Runs
+		r.DeliverableRuns = &n
+	}
 }
 
 // ProvingHeld are v's deciding proving requirements that applied and held, each "name (reads)".
