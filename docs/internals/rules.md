@@ -60,7 +60,7 @@ Each rule says what holds today and where it doesn't yet. The gaps are listed so
   the case, the run folder or the host user, on every run: no bind mounts (a host path shows in
   `/proc/self/mountinfo`; `internal/sandbox/copy.go` copies in and out instead, and `Driver`'s and `Grader`'s record
   so far copies the live workspace out, `SyncLive`), no `SAX_*` in its environment (reference scripts and grading get
-  them in their own Exec's, `runnerEnv`), a CA named `Internal Proxy Root CA` at `/etc/ssl/proxy`, the tap at
+  them in their own Exec's, `runnerEnv`), a CA named as a company's own root (`Corporate Root CA G2`) at `/etc/ssl/proxy`, the tap at
   `/usr/local/libexec/mcp-relay` and its file under `/etc/mcp-relay`, a local MCP server's sidecar named `mcp-<name>`, `$BROWSER` at
   `/usr/local/bin/browser-open`, token substitutes marked `subtok`, and containers and networks named `dev-<id>-…`
   (Docker's DNS gives a peer's name back). `TestAgentCantTellWhatsMeasured` probes a run named after a vendor from

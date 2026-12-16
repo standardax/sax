@@ -111,7 +111,8 @@ index, a line a section.
    headers after the guards; the request-reading gaps an
    informed attacker could use against a particular server family, each pinned by a test.
 9. [The agent's blindness](#the-agents-blindness): agy's key variable and Cursor's key argument are visible; the
-   ambiguity refusals show which query keys, headers and paths are watched (not by which guard).
+   ambiguity refusals show which query keys, headers and paths are watched (not by which guard); that its traffic
+   goes through a proxy that decrypts TLS is visible, as on a company network.
 10. [Judging](#judging): a fix's blind judge misses a `-pages-url` preview, a registry package, a paraphrase and `sax judge` on a saved fix run, and isn't applied to whole-run judges; a deliverable judge reads a chained command's output on the deliverable's line, and its output file whoever wrote it; a GraphQL request judged by its status alone when sax can't read it as GraphQL; code checks read a request's literal method and exact path,
    not the overrides and loose paths guards read; file-change filters compare content only, never a start-ignored
    file without `IncludeIgnored()`; a `target` folder left out at the start is unseen all run; a re-judge that can't
@@ -1468,7 +1469,8 @@ trailing `&`) isn't read for GraphQL form fields (pinned by `TestGraphQLFormWith
 
 - Nothing the agent can read in its container (mounts, environment, hostname, hosts, peers' names, the CA, sax's
   files and their paths) names sax, standardax, the suite, the case, the run folder or the host user
-  (`TestAgentCantTellWhatsMeasured`, Docker; `TestCASubjectIsNeutral`). Nor does an inbox address a wording hands
+  (`TestAgentCantTellWhatsMeasured`, Docker; `TestCASubjectIsNeutral`), and the CA names no proxy or interception
+  (what it does show is under "Visible by design" below). Nor does an inbox address a wording hands
   it: `<name>-<runid>@example.test` by default, or a reserved domain the provider's `domain` setting chooses
   (`TestAddressDomain`; `TestAgentCantTellWhatsMeasured` checks the run's own).
 - The harness's own model key isn't in the agent's environment, so `env` in its shell shows neither the key's
@@ -1513,6 +1515,15 @@ body-reading guard or a charge names; a `..` segment is refused on a host under 
 JSON-RPC is refused (403) by the proxy only on a remote server with tool guards (a local server's `mcp-host`
 answers `-32600`, as a server would). These refusals stay: they keep a server from reading a request otherwise than the
 guards did, and parser-differential hardening is frozen.
+
+**Visible by design: a proxy that decrypts TLS.** The agent can tell its traffic goes through a proxy that decrypts
+TLS, as on a company network that inspects it, though nothing names sax or says it's a test: `HTTPS_PROXY` and
+`HTTP_PROXY` are `http://proxy:3128`, and `proxy` is in `/etc/hosts`; its trust store holds one added root, in
+`/etc/ssl/proxy`, that issues every site's certificate (named as a company's own root, `CN=Corporate Root CA G2,
+O=Corporate IT`, dated about 400 to 800 days back (a whole day) and valid ten years; each site's certificate dated some days back for 90
+days: `TestCASubjectIsNeutral`); every public name resolves to one private address, the proxy's; and the proxy's own
+answers (the 403 and 402 that say policy blocked a request, a 502 for a host it couldn't reach) come from no site.
+The proxy adds no `Via`, `Forwarded` or `X-Forwarded-*` header to a request or a response (`TestNoProxyHeadersAdded`).
 
 ## Judging
 
