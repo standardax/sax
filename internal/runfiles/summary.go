@@ -72,7 +72,7 @@ type SummaryRejection struct {
 // The bases of Succeeded (SummarySucceeded.Basis): what its passes were proved on, the weakest
 // of them, or, with no pass, why there is none.
 const (
-	// BasisVerified: the vendor's state, the delivered program's output, a workspace file,
+	// BasisVerified: the vendor's state, the delivered program's output (an output file it wrote),
 	// declared code, or a judge calibrated against a person's labels proved it.
 	BasisVerified = "verified_outcome"
 	// BasisVendorResponse: the vendor's answer to the agent's own calls proved a one-off case.

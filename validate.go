@@ -63,6 +63,21 @@ func init() {
 		return hookArg[*Record](r, "DeliverableRuns").deliverableRuns(d)
 	}
 	saxhook.Applied = func(t any) bool { return hookArg[*T](t, "Applied").applied }
+	saxhook.Unapplied = func(t any) any {
+		sub := *hookArg[*T](t, "Unapplied")
+		sub.applied = false
+		return &sub
+	}
+	saxhook.OutcomeFile = func(r any, p string, d bundle.Deliverable) (any, string) {
+		f := hookArg[*Record](r, "OutcomeFile").outcomeFile(p, d)
+		return f, f.readPath()
+	}
+	saxhook.OutputWritten = func(r any, p string, d bundle.Deliverable) bool {
+		return hookArg[*Record](r, "OutputWritten").outputWritten(p, d)
+	}
+	saxhook.MatchesAbsent = func(r, m any) bool {
+		return bindM(hookArg[Matcher](m, "MatchesAbsent"), hookArg[*Record](r, "MatchesAbsent")).Match(absentV)
+	}
 	saxhook.InScope = func(c any, u *url.URL) bool {
 		for _, p := range hookArg[Credential](c, "InScope").Scope {
 			if _, ok := p.match(nil, u); ok {

@@ -1686,7 +1686,11 @@ words; `sax judge` on a saved fix run grades without the candidate's words remov
 run (a config suite's or a Go suite's) isn't blinded, since stripping a whole run's trace would itself tell the arms
 apart. A deliverable judge reads the whole command line that ran the deliverable and all of its output, so a line
 that chains another command (`python payout.py; echo ...`) puts that command's output in its evidence; and its
-`output_file` is read from the workspace at the end of the session, whoever wrote it. With a process trace, a run whose
+`output_file` is read from the workspace at the end of the session, whoever wrote it. Whether a run shows the program
+wrote its `output_file` is read from the record, not traced writes: a program that writes it through a helper
+outside its folder or a path built at run time, with neither naming it, reads as `workspace`; and the agent can still
+write it unseen before the program's last run, from a script whose line doesn't name it, or through a path the
+command doesn't spell out, when the program names the file and exits 0. With a process trace, a run whose
 shell carried no harness command's line is matched by time, so a script started in the same moment as another
 command can take that command's output; a run that didn't exit by itself has no exit for checks, and its judge sees
 its harness command's with a note saying so.
@@ -1766,8 +1770,15 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
 - A `vendor.json` task's `outcome` is the same checks language, compiled when the config loads: it's refused unless
   a deciding check reads what the delivered program printed or wrote (never the agent's replies or the API's answers
   alone, an `either` as weak as its weakest part), unless it fails a run that did nothing, and with a form a task has
-  no source for; each of its assertions records what it read, and a run none of whose deciding outcome checks applied
+  no source for; one that reads only workspace files other than the deliverable's `output_file` loads with a warning
+  (`TestOutcomeOtherFileWarns`); each of its assertions records what it read, and a run none of whose deciding outcome checks applied
   fails (`TestOutcomeReads`, `TestOutcomeRefused`, `TestTaskOutcomeNotApplied`, `TestOutcomeDecidesTask`).
+- A workspace file's content never proves a task on its own (`reads: workspace`). An outcome's `output_file` reads
+  as the program's output, and proves, only on a run that shows the delivered program wrote it: its last run exited 0,
+  its program or a file beside it names the file, and neither the agent's edit tool nor anything after the run wrote
+  it (`TestOutputFileWrittenByTheProgram`, `TestWritesFile`, `TestAfterRun`). The file is read beside the program
+  when it isn't at the root (`TestOutputFileBesideTheProgram`, `TestResolveFile`), and a check that would hold only
+  because the file is missing isn't applied (`TestOutputFileMissingNotRun`).
 - A judged outcome reads the deliverable's last run alone (its command line, exit code and output) and the
   file it names as its output: never the turns, the reply or other files; when nothing ran the
   deliverable it fails without a model call. A command that only reads, lists, lints or writes the file isn't a run

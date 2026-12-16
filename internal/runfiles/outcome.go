@@ -32,7 +32,7 @@ const (
 	ReadsVendorState   = "vendor_state"   // the vendor's state, which sax queried itself after the session (Grade)
 	ReadsProgramOutput = "program_output" // a command's output, a file's content or field
 	ReadsJudge         = "judge"          // a judge of the deliverable's last run (never the conversation)
-	ReadsWorkspace     = "workspace"      // a workspace file's content or field at the session's end
+	ReadsWorkspace     = "workspace"      // a workspace file's content or field at the session's end: never proof (ProvingReads)
 	ReadsDeclared      = "declared"       // code its author declared proves the outcome (Assertion.ProvesOutcome)
 	ReadsResponse      = "response"       // what the vendor answered the agent's requests in the session
 	ReadsReply         = "reply"          // the agent's replies, or a judge of the conversation
@@ -49,11 +49,13 @@ func StrongerReads(a, b string) bool { return readsRank[a] > readsRank[b] }
 
 // ProvingReads reports whether a deciding requirement that reads class c, and held, proves a
 // case's task was done: the vendor's state sax queried, the deliverable (its output or a judge of
-// it), a workspace file's content, code declared to prove it, and, for a one-off operation only
-// (Case.OneOff), the vendor's answer to the agent's own calls.
+// it), code declared to prove it, and, for a one-off operation only (Case.OneOff), the vendor's
+// answer to the agent's own calls. A workspace file's content never does: it's whatever the agent
+// left there, so a task outcome reads its deliverable's output_file as the program's output only
+// on a run that shows the program wrote it.
 func ProvingReads(c string, oneOff bool) bool {
 	switch c {
-	case ReadsVendorState, ReadsProgramOutput, ReadsJudge, ReadsWorkspace, ReadsDeclared:
+	case ReadsVendorState, ReadsProgramOutput, ReadsJudge, ReadsDeclared:
 		return true
 	case ReadsResponse:
 		return oneOff

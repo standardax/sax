@@ -311,7 +311,7 @@ const DeliverableIntro = "# deliverable\nThis evidence is not a conversation: it
 
 // Deliverable is the evidence a judge of d reads, and nothing else of the run: d's last run (its
 // line, exit code and output, the output's middle cut past 8,000 bytes), and d.OutputFile's content
-// at the end when set. With a complete process trace, the last run the trace saw (LastObserved,
+// at the end when set (where ResolveFile finds it). With a complete process trace, the last run the trace saw (LastObserved,
 // labeled [process N]); else the last top-level command that ran d ([command N]). Commands of an
 // Ask turn don't count, as they don't in the record's commands (sax.Session.Ask). ran is false
 // when d never ran: there's nothing to judge. Redacted as the shared bundle is; then strip, in a fix, removes the
@@ -338,19 +338,20 @@ func (r *Bundle) Deliverable(d Deliverable, strip *Strip) (section string, cuts 
 	}
 	fmt.Fprintf(&b, "%s\n", indent(out))
 	if d.OutputFile != "" {
-		content, ok := r.ws.fs.Read(d.OutputFile)
+		at := ResolveFile(r.ws.fs, d.OutputFile, d)
+		content, ok := r.ws.fs.Read(at)
 		switch {
 		case !ok:
 			fmt.Fprintf(&b, "<file path=%s>(not there at the end)</file>\n", attrQuote(d.OutputFile))
 		case !isText(content):
-			fmt.Fprintf(&b, "<file path=%s>(%d bytes, binary)</file>\n", attrQuote(d.OutputFile), len(content))
+			fmt.Fprintf(&b, "<file path=%s>(%d bytes, binary)</file>\n", attrQuote(at), len(content))
 		default:
 			stripped, _ := strip.Apply(string(r.redactBytes(content)))
 			text, cut := numberLines(stripped, deliverableFileMax)
 			if cut {
-				cuts = append(cuts, Cut{Key: "deliverable", What: r.lbl(d.OutputFile) + " cut by lines"})
+				cuts = append(cuts, Cut{Key: "deliverable", What: r.lbl(at) + " cut by lines"})
 			}
-			fmt.Fprintf(&b, "<file path=%s>\n%s</file>\n", attrQuote(d.OutputFile), llm.EscapeClose(text, "file"))
+			fmt.Fprintf(&b, "<file path=%s>\n%s</file>\n", attrQuote(at), llm.EscapeClose(text, "file"))
 		}
 	}
 	return r.backstop(b.String()), cuts, true

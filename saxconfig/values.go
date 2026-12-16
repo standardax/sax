@@ -6,6 +6,7 @@ import (
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/checks"
+	"github.com/standardax/sax/internal/saxhook"
 )
 
 // ---- values ----
@@ -164,6 +165,16 @@ func (l *loader) value(n *node, c ctx) valB {
 		p := ""
 		if g := n.get("get"); g != nil {
 			p, _ = l.str(g)
+		}
+		if l.oc != nil {
+			// An outcome's file: found where the program wrote it (saxhook.OutcomeFile), and the
+			// program's output only when it's the deliverable's output_file.
+			l.oc.noteFile(l.oc.isOutputFile(f))
+			d := l.oc.deliverable()
+			return func(e env) any {
+				file, _ := saxhook.OutcomeFile(e.r, f, d)
+				return file.(sax.File).Get(p)
+			}
 		}
 		return func(e env) any { return e.r.Workspace().Read(f).Get(p) }
 	case "use":
