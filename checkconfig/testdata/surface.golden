@@ -131,6 +131,7 @@ type EstimateLine (comparable) struct
 type Expect (not comparable) struct
 	Status []int `json:"status,omitempty"`
 	Endpoints map[string][]int `json:"endpoints,omitempty"`
+	Repeats []string `json:"repeats,omitempty"`
 type FactConf (comparable) struct
 	Name string `json:"name,omitempty"`
 	Text string `json:"text,omitempty"`
@@ -252,6 +253,8 @@ type Task (not comparable) struct
 	Prompt string `json:"prompt"`
 	Repo string `json:"repo,omitempty"`
 	Accountless bool `json:"accountless,omitempty"`
+	KeyOptional bool `json:"key_optional,omitempty"`
+	Closing *string `json:"closing,omitempty"`
 	Expect *Expect `json:"expect,omitempty"`
 	Outcome encoding/json/jsontext.Value `json:"outcome,omitempty"`
 	Exclusive []string `json:"exclusive,omitempty"`

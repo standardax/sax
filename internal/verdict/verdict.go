@@ -211,8 +211,9 @@ type Assertion struct {
 	NotJudged bool `json:"not_judged,omitempty"`
 
 	// Reads is what the assertion reads: "vendor_state" (sax's own query of the vendor after the
-	// session), "program_output" (the delivered program's output, or a file it wrote),
-	// "judge" (a judge of the deliverable), "workspace" (a file's content or field), "declared"
+	// session), "program_output" (the delivered program's output, or the output file a task
+	// outcome's run shows it wrote), "judge" (a judge of the deliverable), "workspace" (a file's
+	// content or field the agent may have written itself), "declared"
 	// (code its author declared proves the outcome), "response" (the vendor's answers to the
 	// agent's calls), "reply" (the agent's replies, or a judge of the conversation), "activity"
 	// (that calls, commands or edits happened, or their statuses) or "other". "" in verdicts
@@ -222,9 +223,9 @@ type Assertion struct {
 	// runs, a processes selector): BasisObserved or BasisInferred.
 	Basis string `json:"basis,omitempty"`
 	// Proves is whether the assertion, a requirement of the case's own Check, would prove the
-	// case's task was done by holding: it reads the vendor's state, the deliverable, a workspace
-	// file's content or declared code, or, in a one-off case (Case.OneOff), the vendor's answer to
-	// the agent's calls, and nothing under it can hold without that evidence (never, Not, Absent).
+	// case's task was done by holding: it reads the vendor's state, the deliverable or declared
+	// code (never a workspace file alone), or, in a one-off case (Case.OneOff), the vendor's answer
+	// to the agent's calls, and nothing under it can hold without that evidence (never, Not, Absent).
 	Proves bool `json:"proves,omitempty"`
 
 	Reason   string    `json:"reason,omitempty"`   // a judged assertion's reason

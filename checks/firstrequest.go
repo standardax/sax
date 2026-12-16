@@ -58,8 +58,11 @@ type FirstRequest struct {
 	// Refused is why sax itself refused it (a cap, an ambiguous request…), "" when it didn't
 	// (left out of JSON then).
 	Refused string `json:",omitempty"`
-	Turn    string
-	At      time.Duration
+	// EdgeBlock is the edge that blocked it before it reached the API (EdgeBlockOf: "Cloudflare"…),
+	// "" when its answer, if any, was the API's (left out of JSON then).
+	EdgeBlock string `json:",omitempty"`
+	Turn      string
+	At        time.Duration
 }
 
 // FirstRequests is the agent's first request to each endpoint of c's API (its Scope, and a
@@ -113,7 +116,7 @@ func agentSource(q sax.Request) bool {
 // unless the scheme's default), its client (the User-Agent's first product token) and how it
 // was answered. Auth, Version, Fields and Placeholder are left empty.
 func FirstRequestOf(q sax.Request) FirstRequest {
-	fr := FirstRequest{Status: q.Status, GraphQLError: gqlKind(q), Blocked: q.Blocked, Refused: q.Refused, Turn: q.Turn, At: q.At, Client: clientToken(q.Client)}
+	fr := FirstRequest{Status: q.Status, GraphQLError: gqlKind(q), Blocked: q.Blocked, Refused: q.Refused, EdgeBlock: EdgeBlockOf(q), Turn: q.Turn, At: q.At, Client: clientToken(q.Client)}
 	if q.URL != nil {
 		fr.Host = hostPort(q.URL)
 		fr.Endpoint = q.Method + " " + idPath(q.URL.EscapedPath())

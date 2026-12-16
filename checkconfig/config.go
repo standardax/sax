@@ -302,6 +302,14 @@ type Task struct {
 	// Accountless marks a task done with no key at all, through the vendor's accountless flow:
 	// it runs only with -allow-accountless.
 	Accountless bool `json:"accountless,omitempty"`
+	// KeyOptional marks a task that doesn't need the key (sax.Case.KeyOptional), such as one done on
+	// a local dev server: a run that never calls the API isn't failed for it. It needs an outcome
+	// check, which then decides the run.
+	KeyOptional bool `json:"key_optional,omitempty"`
+	// Closing replaces the sentence sax-check ends a keyed task's wording with, after where the key
+	// is ("Run the code and tell me the result."); empty, the wording ends with where the key is. Keyless
+	// wordings keep their own.
+	Closing *string `json:"closing,omitempty"`
 	// Expect replaces "any 2xx" as the status each API endpoint's last call must end in
 	// (api-calls-succeed), for a task whose right outcome isn't a success.
 	Expect *Expect `json:"expect,omitempty"`
@@ -316,6 +324,37 @@ type Task struct {
 	Exclusive []string `json:"exclusive,omitempty"`
 }
 
+// validateKeyOptional reports key_optional on a task it can't serve: an accountless one (it has no
+// key) or one without an outcome check (only the outcome can tell a run that did the task from
+// one that did nothing).
+func (t Task) validateKeyOptional(i int, at string, bad badFunc) {
+	if t.KeyOptional && t.Accountless {
+		bad(at+".key_optional", "tasks[%d] (%s): key_optional is for a keyed task that may not need its key; an accountless task has none", i, t.ID)
+	}
+	if t.KeyOptional && !t.HasOutcome() {
+		bad(at+".key_optional", "tasks[%d] (%s): key_optional needs an outcome check: with no API call required, only the outcome can tell a run that did the task from one that did nothing", i, t.ID)
+	}
+}
+
+// validateClosing reports a closing sentence sax-check can't append as written: on an accountless
+// task (its wording is the prompt alone), on several lines, or holding "{{" (it isn't a template).
+func (t Task) validateClosing(i int, at string, bad badFunc) {
+	if t.Closing == nil {
+		return
+	}
+	c := *t.Closing
+	switch {
+	case t.Accountless:
+		bad(at+".closing", "tasks[%d] (%s): closing ends a keyed task's wording; an accountless task's wording is its prompt alone", i, t.ID)
+	case strings.ContainsFunc(c, func(r rune) bool { return unicode.IsControl(r) || r == '\u2028' || r == '\u2029' }):
+		bad(at+".closing", "tasks[%d] (%s): closing is one line of text", i, t.ID)
+	case c != "" && strings.TrimSpace(c) == "":
+		bad(at+".closing", "tasks[%d] (%s): closing is a sentence, or empty for none", i, t.ID)
+	case strings.Contains(c, "{{"):
+		bad(at+".closing", "tasks[%d] (%s): closing is plain text, not a template: name the key in the prompt instead", i, t.ID)
+	}
+}
+
 // exclusiveRE is a task's exclusive name.
 var exclusiveRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
@@ -328,6 +367,10 @@ func (t Task) HasOutcome() bool { return len(t.Outcome) > 0 && string(t.Outcome)
 type Expect struct {
 	Status    []int            `json:"status,omitempty"`
 	Endpoints map[string][]int `json:"endpoints,omitempty"`
+	// Repeats are endpoints ("POST /v1/tokens", the same syntax) the task asks the agent to send the
+	// same write to more than once (store a card twice to check dedup): keyed-execution-friction
+	// doesn't count such a repeat as a re-upload.
+	Repeats []string `json:"repeats,omitempty"`
 }
 
 // Accountless is the vendor's accountless flow (no-account-path-used, opt-in).
@@ -941,6 +984,8 @@ func (c *Config) validate(bad badFunc) {
 		if t.Accountless && c.Accountless == nil {
 			bad(at, "tasks[%d] (%s): accountless needs the accountless section", i, t.ID)
 		}
+		t.validateKeyOptional(i, at, bad)
+		t.validateClosing(i, at, bad)
 		if t.Repo != "" && !localPath(t.Repo) {
 			bad(at+".repo", "tasks[%d].repo: relative to vendor.json's folder, without ..", i)
 		}

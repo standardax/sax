@@ -1805,6 +1805,9 @@
         "ask": {
           "type": "string"
         },
+        "asserts": {
+          "type": "boolean"
+        },
         "handover": {
           "items": {
             "type": "string"

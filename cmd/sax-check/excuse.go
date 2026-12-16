@@ -84,8 +84,8 @@ func (x excuser) uncounted(c checks.Call, ss []int) string {
 
 // abandoned is why call c, whose last call didn't end as expected, is an endpoint the agent left
 // for another way that worked, "" when it isn't: never served, no expect for it, every call
-// answered 4xx (never a 5xx, never no answer), and after its last call a call with the same
-// method to the same host ended as expected on a sibling path (siblingPath).
+// answered 4xx (never a 5xx, never no answer), and after its last call a call on the API (apiURL,
+// and in a keyed run the key's scope) ended as expected on an endpoint leftFor accepts.
 func (x excuser) abandoned(c checks.Call, ss []int) string {
 	if ss != nil || c.Served > 0 || c.Op != "" || c.GraphQLError != "" || !onlyFailed(c, func(s int) bool { return s >= 400 && s < 500 }) {
 		return ""
@@ -107,7 +107,7 @@ func (x excuser) abandoned(c checks.Call, ss []int) string {
 		if path = strings.TrimSuffix(path, "/"); path == "" {
 			path = "/"
 		}
-		if q.At <= at || method != c.Method || !strings.EqualFold(fr.Host, c.Host) || !siblingPath(c.Path, path) {
+		if q.At <= at || !x.recovery(q) || !x.leftFor(c, method, path, fr.Host) {
 			continue
 		}
 		gql := ""
@@ -115,10 +115,133 @@ func (x excuser) abandoned(c checks.Call, ss []int) string {
 			gql = q.GraphQL.ErrorKind
 		}
 		if resolved(checks.Call{Status: q.Status, GraphQLError: gql}, statuses(x.p.expect, method, path)) {
+			if !strings.EqualFold(fr.Host, c.Host) {
+				return fmt.Sprintf("left for %s %s on %s, which ended as expected: not counted", method, path, fr.Host)
+			}
 			return fmt.Sprintf("left for %s %s, which ended as expected: not counted", method, path)
 		}
 	}
 	return ""
+}
+
+// recovery reports whether q can be the way an abandoned endpoint was left for: a call on the API
+// (apiURL: never a host read only for its keyed calls), and in a keyed run on the key's scope,
+// where the API saw the key.
+func (x excuser) recovery(q sax.Request) bool {
+	if !x.p.apiURL(q.URL) {
+		return false
+	}
+	return x.p.mode != modeKeyed || !x.p.hasCred || x.p.keyScope(q.URL.Hostname())
+}
+
+// leftFor reports whether a later call to method, path (IDs as {id}) and host, which ended as
+// expected, is another way to what call c tried:
+//   - a sibling (siblingPath): same method, same host;
+//   - the same path on another host, or once version segments are dropped (/tokens/search and
+//     /v2/tokens/search): same method, at least one segment left (purposeSegs);
+//   - the same resource arranged otherwise (rearranged: /v1/datasets/{id}/ingest and
+//     /v1/ingest/{id}): same method;
+//   - a guess the API refused as no such path or method: every call of c answered 404 or 405, c's
+//     path not ending in an ID (a 404 there is most often the resource missing), and the later path
+//     holding every segment of c's that's neither an ID nor a version (namedIn), and no ID (never a
+//     sub-resource of one object), either in any order or with one segment more after them (an
+//     action): with the same method, or a GET left for
+//     a POST with one segment more or past a collection's root (a search: GET /tokens or GET
+//     /tokens/search, then POST /v2/tokens/search; never POST /tokens, a create).
+func (x excuser) leftFor(c checks.Call, method, path, host string) bool {
+	if method == c.Method && strings.EqualFold(host, c.Host) && siblingPath(c.Path, path) {
+		return true
+	}
+	a, b := x.p.purposeSegs(c.Path), x.p.purposeSegs(path)
+	if method == c.Method && len(a) > 0 && slices.Equal(a, b) {
+		return true
+	}
+	if method == c.Method && rearranged(a, b) {
+		return true
+	}
+	guess := onlyFailed(c, func(s int) bool { return s == 404 || s == 405 }) && len(a) > 0 && a[len(a)-1] != "{id}" && namedIn(a, b)
+	extra := len(b) - named(a)
+	if !guess || slices.Contains(b, "{id}") || extra > 1 || extra == 1 && !slices.Equal(withoutIDs(a), b[:len(b)-1]) {
+		return false // one segment more is an action after the same path: /tokens, then /tokens/search
+	}
+	return method == c.Method || c.Method == "GET" && method == "POST" && (extra == 1 || len(a) > 1)
+}
+
+// withoutIDs is a's segments (purposeSegs) that aren't IDs, in order.
+func withoutIDs(a []string) []string {
+	var out []string
+	for _, s := range a {
+		if s != "{id}" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// named counts a's segments (purposeSegs) that aren't IDs.
+func named(a []string) int {
+	n := 0
+	for _, s := range a {
+		if s != "{id}" {
+			n++
+		}
+	}
+	return n
+}
+
+// namedIn reports whether every segment of a (purposeSegs) that isn't an ID is in b, and a has one.
+func namedIn(a, b []string) bool {
+	n := 0
+	for _, s := range a {
+		if s == "{id}" {
+			continue
+		}
+		if !slices.Contains(b, s) {
+			return false
+		}
+		n++
+	}
+	return n > 0
+}
+
+// purposeSegs is path's segments (IDs as {id}) without empty ones, api.base's path, and version
+// segments: what's left to compare endpoints' purpose by.
+func (p packer) purposeSegs(path string) []string {
+	path = strings.TrimSuffix(path, "/")
+	if base := strings.TrimSuffix(p.apiBase, "/"); base != "" && (path == base || strings.HasPrefix(path, base+"/")) {
+		path = strings.TrimPrefix(path, base)
+	}
+	var out []string
+	for _, s := range strings.Split(path, "/") {
+		if s != "" && !versionSegRE.MatchString(strings.ToLower(s)) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// rearranged reports whether a and b (purposeSegs) are one resource arranged otherwise: the longer
+// has exactly one segment more, which isn't its last (a parent and its child resource never
+// match), the rest are the shorter's segments in some order (each counted as often as it appears),
+// and at least two of those are neither IDs nor versions (a named collection or object and the
+// action: never a nested resource for another object of its kind).
+func rearranged(a, b []string) bool {
+	if len(a) < len(b) {
+		a, b = b, a
+	}
+	if len(a) != len(b)+1 || named(b) < 2 {
+		return false
+	}
+	for i := range len(a) - 1 { // drop each segment but the last
+		rest := slices.Concat(a[:i], a[i+1:])
+		x, y := slices.Clone(rest), slices.Clone(b)
+		slices.Sort(x)
+		slices.Sort(y)
+		if slices.Equal(x, y) {
+			return true
+		}
+	}
+	return false
 }
 
 // onlyFailed reports whether every one of c's calls got an answer that failed with a status ok

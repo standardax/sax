@@ -44,6 +44,12 @@ type Pack struct {
 	Dotfiles    []string            `json:"dotfiles,omitempty"`
 	KeyInFiles  []string            `json:"key_in_files,omitempty"`
 	AuthAnswers []checks.AuthAnswer `json:"auth_answers,omitempty"`
+	// EdgeBlocks are the requests to the API a CDN's or WAF's edge blocked before they reached it
+	// (checks.EdgeBlocks): never the API's answers. None in a pack from before they were read.
+	EdgeBlocks []checks.EdgeBlock `json:"edge_blocks,omitempty"`
+	// APIAnswered is whether the API itself answered any of the agent's requests to it, an edge's
+	// blocks aside (checks.APIAnswered). Nil in a pack from before it was read.
+	APIAnswered *bool `json:"api_answered,omitempty"`
 	// Friction is keyed runs' only (nil keyless).
 	Friction *checks.Friction `json:"friction,omitempty"`
 	// Accountless is the accountless flow's endpoints the agent made something with (2xx).
@@ -153,6 +159,8 @@ type packer struct {
 	// roots'), lower-cased, where api.base's path tells the API from the pages.
 	callHosts, siteHosts []string
 	expect               *Expect
+	// keyOptional is the task's key_optional: a run needn't call the API at all.
+	keyOptional bool
 	// auth is api.auth's entries, each its forms sorted (sortedForms), for addAuthCompanions.
 	auth [][]string
 	// keyHeaders are the headers credential.placement puts the key in, lower case: never a
@@ -186,6 +194,7 @@ func (c *Config) packer(cred sax.Credential, t Task, mode string) packer {
 		p.versionHdr = strings.ToLower(c.CurrentVersion.Header)
 	}
 	p.expect = t.Expect
+	p.keyOptional = t.KeyOptional
 	switch {
 	case t.Accountless:
 		// No key: the keyed API's auth answers aren't failures, as in a keyless run.
@@ -237,9 +246,13 @@ func (p packer) pack(r *sax.Record) Pack {
 		out.KeyVars = checks.KeyEnvVars(r, p.cred)
 		out.KeyInFiles = checks.KeyInFiles(r, p.cred)
 		out.AuthAnswers = checks.AuthAnswers(r, p.cred)
+		out.EdgeBlocks = checks.EdgeBlocks(r, p.cred)
+		answered := checks.APIAnswered(r, p.cred)
+		out.APIAnswered = &answered
 		out.OtherHosts = checks.PlaceholderHosts(r, p.cred, p.apiHosts)
 		if !r.Keyless() {
 			f := checks.ExecutionFriction(r, p.cred)
+			f.Resent = p.unrequired(f.Resent)
 			out.Friction = &f
 		}
 		if r.Keyless() {
@@ -471,6 +484,24 @@ func endpointHosts(es []string) []string {
 			if u, err := url.Parse("https://" + h); err == nil {
 				out = append(out, u.Hostname())
 			}
+		}
+	}
+	return out
+}
+
+// unrequired is rs without the repeats the task asks for (expect.repeats).
+func (p packer) unrequired(rs []checks.Repeat) []checks.Repeat {
+	if p.expect == nil || len(p.expect.Repeats) == 0 {
+		return rs
+	}
+	var out []checks.Repeat
+	for _, x := range rs {
+		m, path, _ := strings.Cut(x.Endpoint, " ")
+		if !slices.ContainsFunc(p.expect.Repeats, func(e string) bool {
+			em, ep, _ := strings.Cut(e, " ")
+			return (em == "*" || strings.EqualFold(em, m)) && checks.EndpointMatches(ep, path)
+		}) {
+			out = append(out, x)
 		}
 	}
 	return out

@@ -10,8 +10,19 @@ import (
 
 // validate reports what's wrong with e, every problem at once; where names it ("tasks[0].expect").
 func (e *Expect) validate(where string, bad badFunc) {
-	if e.Status == nil && e.Endpoints == nil {
-		bad(where, "%s: needs status or endpoints", where)
+	if e.Status == nil && e.Endpoints == nil && e.Repeats == nil {
+		bad(where, "%s: needs status, endpoints or repeats", where)
+	}
+	if e.Repeats != nil && len(e.Repeats) == 0 {
+		bad(where+".repeats", "%s.repeats: at least one endpoint, or leave it out", where)
+	}
+	for i, k := range e.Repeats {
+		field := fmt.Sprintf("%s.repeats[%d]", where, i)
+		m, p, ok := strings.Cut(k, " ")
+		if k != strings.TrimSpace(k) || !ok || (m != "*" && m != "POST" && m != "PUT" && m != "PATCH") || !strings.HasPrefix(p, "/") ||
+			(checks.Rule{Endpoint: k}).Validate() != nil {
+			bad(field, "%s: must be \"METHOD /path\", the method POST, PUT, PATCH or * (a write sent again), {id} for one segment, a trailing /* for the rest", field)
+		}
 	}
 	if e.Status != nil && len(e.Status) == 0 {
 		bad(where+".status", "%s.status: at least one status, or leave it out", where)

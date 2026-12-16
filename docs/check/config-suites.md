@@ -376,6 +376,16 @@ Without `drive`, a case starts with its wording and gives the agent the case's c
   start var whose whole value is one of these actions (a setup step that saved `{{.customer}}`) never reaches the
   agent: the run is incomplete and doesn't start.
 
+A follow-up that runs when one of the case's checks fails (its `if` is the `not` of a require's assertion, a
+never's assertion, or a `both` holding one with nothing about the agent asking) sends, as a `say` or `hint`, "Check your
+result against what I asked for and fix anything that's off." in place of its own text, and validate warns. A
+check can be wrong (it read how the agent printed its result, not the result), and then a text like "the packet
+wasn't split right" tells the agent something untrue and has it redo correct work. Add `"asserts": true` to keep
+your text only when the check reads the vendor's state and may state the problem as fact. A follow-up that hands
+credentials over keeps its text; write it so it doesn't claim a failure. sax doesn't skip such a follow-up for a
+check that reads only output: what it reads can't tell a print format from the outcome, and skipping would change the
+run's turns.
+
 A common follow-up answers an agent that stops to ask before doing anything, but not one that only sounds like a
 question after the work is done: `{"both": [{"asked": "last"}, {"not": {"exists": {"edits": {}}}}]}`.
 
@@ -431,9 +441,9 @@ Every check records what it reads (`reads` in verdict.json), from how it's writt
 | `reads` | What it reads | Written as | Proves the task? |
 |---|---|---|---|
 | `vendor_state` | the vendor, queried by sax after the session | `graded`, a grading command's requests | yes |
-| `program_output` | what the delivered program printed or wrote | `commands` with `output`, the case's `outcome` | yes |
+| `program_output` | what the delivered program printed, or the output file a run shows it wrote | `commands` with `output`, the case's `outcome` | yes |
 | `judge` | a judge of the deliverable | an outcome's `judge` | yes |
-| `workspace` | a file's content or field at the end | `files` with `content` or `field`, `{"file": ..., "get": ...}` | yes |
+| `workspace` | a file's content or field at the end, which the agent may have written itself | `files` with `content` or `field`, `{"file": ..., "get": ...}` | no |
 | `response` | the vendor's answer to the agent's own calls, read for content | `with_resp`, `resp`, `with_result`, `result` | only with `"one_off": true` |
 | `reply` | the agent's replies, or a judge of the conversation | `replies`, `asked`, `asked_for`, a case's `judge` | no |
 | `activity` | that calls, commands, processes or edits happened, and their statuses | `requests` with `method`, `to`, `status`, `ok`; `commands` without `output`; `processes`, `exit` included; `edits` | no |
@@ -484,7 +494,7 @@ what it printed or wrote:
 
 ```json
 {"id": "build/note-report",
- "wordings": [{"id": "task", "text": "Write report.py. With the Acme Notes API (the key is in {{env \"acme\"}}), it prints the title and ID of the newest note. Run it once."}],
+ "wordings": [{"id": "task", "text": "Write report.py. With the Acme Notes API (the key is in {{env \"acme\"}}), it prints the title and ID of the newest note. Run it and tell me what it printed."}],
  "checks": [{"never": {"exists": {"secrets": {}}}}, {"require": {"exists": {"requests": {"to": "@api", "ok": true}}}}],
  "outcome": {
    "deliverable": {"file": "report.py"},
@@ -493,7 +503,8 @@ what it printed or wrote:
 
 - `outcome` is a sax-check task's [`outcome`](config.md#outcome-checks), with the same rules: `deliverable` (`file`,
   or `run`, and `output_file`), `checks` (at least one deciding check reading what the program printed or wrote: a
-  command's `output`, a file's `content` or `field`, or a judge of the deliverable), `define`, and `verdicts`
+  command's `output`, `output_file`'s `content` or `field`, or a judge of the deliverable; `output_file` proves only
+  on a run that shows the program wrote it), `define`, and `verdicts`
   (`{"judged": "decide"|"advise"}`). It defines `deliverable_runs` and `deliverable_last`; `{"deliverable": true}`
   selects the runs.
 - **The judge** reads the deliverable's last run alone: its command line, exit code and output, and `output_file`'s

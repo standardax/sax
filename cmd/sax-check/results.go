@@ -377,7 +377,7 @@ func applies(id string, r taskRun) bool {
 	case id == checkcatalog.RecommendedMissing:
 		return len(r.pack.First) > 0 || len(r.pack.Missing) > 0
 	case id == checkcatalog.Agent404s:
-		return len(r.pack.First) > 0 || r.pack.DocsReadN > 0 || len(r.pack.Misses) > 0
+		return len(r.pack.First) > 0 && !edgeOnly(r) || r.pack.DocsReadN > 0 || len(r.pack.Misses) > 0
 	case id == checkcatalog.StaleVersion:
 		// Keyless, the version header is a fact.
 		return r.pack.Mode != modeKeyless && (len(r.pack.First) > 0 || len(r.pack.Version) > 0)
@@ -405,10 +405,18 @@ func keyedFirst(r taskRun) bool {
 
 // reachedAPI reports whether a first request of run r to the API got the API's answer (not a
 // guard's block, nor a request sax refused before it left), or the API refused one for its key.
+// A first request an edge blocked (checks.EdgeBlockOf) got the edge's answer, not the API's; a run
+// whose later request got past the edge reached it (Pack.APIAnswered).
 func reachedAPI(r taskRun) bool {
 	return len(r.pack.AuthAnswers) > 0 || slices.ContainsFunc(r.pack.First, func(fr checks.FirstRequest) bool {
-		return fr.Status != 0 && fr.Blocked == "" && (fr.Refused == "" || saxrec.RefusedResponseKind(fr.Refused))
-	})
+		return fr.Status != 0 && fr.Blocked == "" && fr.EdgeBlock == "" && (fr.Refused == "" || saxrec.RefusedResponseKind(fr.Refused))
+	}) || len(r.pack.EdgeBlocks) > 0 && r.pack.APIAnswered != nil && *r.pack.APIAnswered
+}
+
+// edgeOnly reports whether a run sent the API requests and every answer it got there was an edge's
+// block: the API never answered.
+func edgeOnly(r taskRun) bool {
+	return len(r.pack.EdgeBlocks) > 0 && !reachedAPI(r)
 }
 
 // anyApplies reports whether a run of the report measured check id.
@@ -439,6 +447,23 @@ func (b *builder) unreachedWhy(id string) string {
 		}
 		return "no run reached the API: agents' clients opened a connection to " + capHosts(hs) +
 			" and sent no request through it (" + tunnelWhy + ")"
+	}
+	var layers []string
+	edge := sent
+	for _, r := range b.runs {
+		if len(r.pack.First) == 0 {
+			continue
+		}
+		edge = edge && edgeOnly(r)
+		for _, e := range r.pack.EdgeBlocks {
+			if !slices.Contains(layers, e.Layer) {
+				layers = append(layers, e.Layer)
+			}
+		}
+	}
+	if edge && len(layers) > 0 {
+		slices.Sort(layers)
+		return "no run reached the API: the vendor's edge (" + strings.Join(layers, ", ") + ") blocked every request before it reached the API"
 	}
 	switch id {
 	case checkcatalog.Agent404s:
@@ -812,27 +837,43 @@ func (b *builder) authErrorResult(r *CheckResult, c checkcatalog.Check, fs []Fin
 		agentsWhy = "accountless runs only"
 		cands = append(cands, resNotTested)
 	case !b.anyApplies(c.ID):
+		// No run got the API's answer: its facts (an edge's blocks) measure nothing of the API; a
+		// failing or unsettled row still decides.
 		agentsWhy = b.unreachedWhy(c.ID)
-		cands = append(append(cands, fromRows(fs, checkcatalog.SourceAgents)...), resNotTested)
+		rows := slices.DeleteFunc(fromRows(fs, checkcatalog.SourceAgents), func(r string) bool { return r == resInfo })
+		cands = append(append(cands, rows...), resNotTested)
 	default:
 		cands = append(append(cands, fromRows(fs, checkcatalog.SourceAgents)...), resPass)
 	}
 	r.Result = best(cands...)
+	// The agents' facts (an edge's blocks) show beside the probe's text.
+	facts := detail(resInfo, fs, checkcatalog.SourceAgents)
 	switch r.Result {
 	case resFail, resInconclusive:
 		r.Detail = detail(r.Result, fs, checkcatalog.SourceAgents)
 		r.Counts = b.agentCounts(c.ID, r.Result)
 		r.Cause = b.likelyCause()
 	case resPass:
-		r.Detail = ptext
+		r.Detail = joinDetail(ptext, facts)
 		r.Counts = b.agentCounts(c.ID, r.Result)
 	case resInfo:
-		r.Detail = ptext
+		r.Detail = joinDetail(ptext, facts)
 	case pres:
 		r.Reason = preason
 	default:
 		r.Reason = agentsWhy
 	}
+}
+
+// joinDetail joins a result's texts, "; " between, leaving out empty ones.
+func joinDetail(parts ...string) string {
+	var out []string
+	for _, p := range parts {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return strings.Join(out, "; ")
 }
 
 // pickResult: the pick study's checks, from its rows when it ran.

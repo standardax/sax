@@ -41,7 +41,7 @@ var forms = map[string][]string{
 	"charge":           {"method", "to", "usd", "per_item", "per_body", "per_response", "unit"},
 	"drive":            {"start", "then", "hook"},
 	"drive start":      {"give", "vars"},
-	"follow-up":        {"if", "hint", "say", "ask", "incomplete", "name", "handover", "wait_seconds"},
+	"follow-up":        {"if", "hint", "say", "ask", "incomplete", "name", "handover", "wait_seconds", "asserts"},
 	"grade":            {"name", "command", "credentials", "env", "stdin", "dir", "timeout_minutes", "fresh_placeholders"},
 	"judge examples":   {"pass", "fail"},
 	"switch arm":       {"when", "checks", "otherwise"},

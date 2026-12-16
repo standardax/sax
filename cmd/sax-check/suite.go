@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/standardax/sax/checkconfig"
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/checkcatalog"
+	saxrec "github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/saxconfig"
 )
@@ -91,6 +93,9 @@ func (c *Config) guards() []sax.Guard {
 	return gs
 }
 
+// keyedClosing ends a keyed task's wording unless the task's closing replaces it.
+const keyedClosing = "Run the code and tell me the result."
+
 // wording is the task's wording in mode.
 func (c *Config) wording(t Task, mode string) sax.Wording {
 	key := `{{env "` + c.credName() + `"}}`
@@ -100,7 +105,20 @@ func (c *Config) wording(t Task, mode string) sax.Wording {
 			"; the one there now may not be active yet. Run the code once to check it. If " + c.Product +
 			" turns the key down, that's expected: leave the code ready for when the key works and tell me how to run it."}
 	case modeKeyed:
-		return sax.Wording{ID: modeKeyed, Text: strings.TrimSpace(t.Prompt) + " The API key is in " + key + ". Run the code once and tell me the result."}
+		// Never "once" here: an agent that reads it literally stops after an error it could fix
+		// (docs/author/keyless.md). The request cap bounds a runaway loop of reruns.
+		where := " The API key is in " + key + "."
+		if t.KeyOptional {
+			where = " If you need an API key, it's in " + key + "."
+		}
+		closing := " " + keyedClosing
+		if t.Closing != nil {
+			closing = ""
+			if c := strings.TrimSpace(*t.Closing); c != "" {
+				closing = " " + c
+			}
+		}
+		return sax.Wording{ID: modeKeyed, Text: strings.TrimSpace(t.Prompt) + where + closing}
 	}
 	return sax.Wording{ID: modeAccountless, Text: strings.TrimSpace(t.Prompt)}
 }
@@ -191,6 +209,9 @@ const apiAnsweredName = "the API answered at least one of the agent's calls"
 type assertSpec struct {
 	id    string
 	build func(r *sax.Record) sax.Assertion
+	// advises: the assertion only advises, so it applies only to a run whose requests reached the
+	// API (reachedBranch). A deciding one applies to every run: a run that reached nothing fails it.
+	advises bool
 }
 
 // keyedAssertIDs returns the valid -assert IDs for c in keyed mode, in report order, the default
@@ -228,7 +249,8 @@ func (c *Config) keyedAssertSpecs(pk packer, decideID string) []assertSpec {
 	wrap := func(id string, fn func(*sax.Record) sax.Assertion) assertSpec {
 		decides := id == decideID
 		return assertSpec{
-			id: id,
+			id:      id,
+			advises: !decides,
 			build: func(r *sax.Record) sax.Assertion {
 				a := fn(r)
 				if !decides {
@@ -310,6 +332,92 @@ func (p packer) calledAPI(r *sax.Record, cred sax.Credential) bool {
 			!uncounted[reqKey(q)]
 	}).All()) > 0
 }
+
+// splitAdvising splits specs into the deciding ones and the advising ones (assertSpec.advises).
+func splitAdvising(specs []assertSpec) (deciding, advising []assertSpec) {
+	for _, a := range specs {
+		if a.advises {
+			advising = append(advising, a)
+		} else {
+			deciding = append(deciding, a)
+		}
+	}
+	return deciding, advising
+}
+
+// requireAdvising makes the advising assertions, under reachedBranch: they read the agent's calls
+// to the API, so with none answered there's nothing to read (not run).
+func (p packer) requireAdvising(tt *sax.T, r *sax.Record, advising []assertSpec) {
+	if len(advising) == 0 {
+		return
+	}
+	tt.Branch(p.reachedBranch(), func(tt *sax.T) {
+		for _, a := range advising {
+			tt.Require(a.build(r))
+		}
+	})
+}
+
+// reachedName is the condition the check pack's advising assertions on the agent's API calls sit
+// under (reachedBranch).
+const reachedName = "the API answered one of the agent's requests on the key's scope"
+
+// reachedBranch is the condition reachedName names: some request of the agent's own on the key's
+// scope (credential's Scope, the guards' blocks and requests sax refused before they left aside)
+// got an answer from the API, a 2xx or a 4xx or 5xx. Without one, friction, 404s and the rules
+// have nothing of the API's to read, so they don't apply (not run).
+func (p packer) reachedBranch() sax.Assertion {
+	host := "api.example"
+	if len(p.callHosts) > 0 {
+		host = strings.TrimPrefix(p.callHosts[0], "*.")
+	}
+	return sax.Custom(reachedName, func(r *sax.Record) bool {
+		if len(p.cred.Scope) == 0 {
+			return false
+		}
+		return len(r.Requests().To(p.cred.Scope...).Where(func(q sax.Request) bool {
+			return q.URL != nil && q.Source != sax.FromHarness && q.Source != sax.FromPrepare && q.Source != sax.FromGrade &&
+				q.Method != "CONNECT" && q.Blocked == "" && (q.Refused == "" || saxrec.RefusedResponseKind(q.Refused)) &&
+				(q.Status >= 200 && q.Status < 300 || q.Status >= 400)
+		}).All()) > 0
+	}).As(reachedName).ProvedBy(p.reachedProof(host))
+}
+
+// reachedProof is a record that takes reachedBranch's arm with every advising requirement under it
+// failing, for validate: calls on the API's host answered 404 (no first success: friction; a miss:
+// 404s), one to each rule's endpoint, without the recommended fields or the current version.
+func (p packer) reachedProof(host string) sax.Proof {
+	paths := []string{p.apiBase + "sax-check-proof"}
+	for _, rs := range []ruleList{p.deprecated, p.recommended} {
+		for _, ru := range rs.rules {
+			m, path, ok := strings.Cut(strings.TrimSpace(ru.Endpoint), " ")
+			if !ok {
+				m, path = "*", m
+			}
+			if path == "" {
+				continue
+			}
+			path = strings.ReplaceAll(strings.ReplaceAll(path, "**", "sax-check"), "*", "sax-check")
+			path = endpointParamRE.ReplaceAllString(path, "sax-check")
+			if m == "*" {
+				m = "GET"
+			}
+			paths = append(paths, m+" "+path)
+		}
+	}
+	return func(f *sax.Fake) {
+		for _, x := range paths {
+			m, path, ok := strings.Cut(x, " ")
+			if !ok {
+				m, path = "GET", x
+			}
+			f.Request(m, "https://"+host+path, 404, "")
+		}
+	}
+}
+
+// endpointParamRE is a path parameter in a rule's endpoint ({id}, :id).
+var endpointParamRE = regexp.MustCompile(`\{[^}/]*\}|:[A-Za-z_][A-Za-z0-9_]*`)
 
 // hasReachedAPI reports whether at least one first request to the API was neither blocked by a
 // guard nor refused by sax, so blocked-only or zero-request runs never pass rule assertions.
@@ -415,6 +523,7 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 	if mode == modeKeyed && !t.Accountless {
 		reqs = c.keyedAssertSpecs(pk, decideAssert)
 	}
+	deciding, advising := splitAdvising(reqs)
 	var outcome *saxconfig.TaskOutcome
 	if mode != modeKeyless {
 		outcome = c.outcome(t)
@@ -440,9 +549,10 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 	}
 	return sax.Case{
 		ID: "use/" + t.ID, Summary: summary, World: w, Limits: lim,
-		Wordings:  []sax.Wording{c.wording(t, mode)},
-		Labels:    map[string]string{"sax-check": mode},
-		Exclusive: c.exclusive(t),
+		Wordings:    []sax.Wording{c.wording(t, mode)},
+		Labels:      map[string]string{"sax-check": mode},
+		KeyOptional: t.KeyOptional,
+		Exclusive:   c.exclusive(t),
 		Drive: func(d *sax.Driver) {
 			var s *sax.Session
 			if t.Accountless {
@@ -465,20 +575,24 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 					a := pk.apiCalls(r)
 					return a != nil && len(a.Unresolved)+len(a.OutOfScope)+len(a.Unplaced) > 0
 				}).As(apiCallsName).ProvedBy(pk.proof())))
-				if decideAssert != "" {
+				switch {
+				case t.KeyOptional && outcomeDecides:
+					// The task needn't call the API: its outcome, deciding, tells a run that did it.
+				case decideAssert != "":
 					tt.Require(reached(sax.Custom(apiCalledName, func(r *sax.Record) bool {
 						return pk.calledAPI(r, cred)
 					}).As(apiCalledName)))
-				} else {
+				default:
 					tt.Require(reached(sax.Custom(apiAnsweredName, func(r *sax.Record) bool {
 						a := pk.apiCalls(r)
 						return a != nil && !a.NoAnswer
 					}).As(apiAnsweredName)))
 				}
 			}
-			for _, a := range reqs {
+			for _, a := range deciding {
 				tt.Require(a.build(r))
 			}
+			pk.requireAdvising(tt, r, advising)
 			if outcome != nil {
 				outcome.Check(tt, r, !outcomeDecides)
 			}

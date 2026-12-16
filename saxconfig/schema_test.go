@@ -112,7 +112,7 @@ var formTypes = map[string]map[string]string{
 	"charge":           {"method": "string", "to": "#patterns", "usd": "number", "per_item": "string", "per_body": "string", "per_response": "string", "unit": "string"},
 	"drive":            {"start": "#drive start", "then": "[]#follow-up", "hook": "string"},
 	"drive start":      {"give": "strings", "vars": "object"},
-	"follow-up":        {"if": "#assertion", "hint": "string", "say": "string", "ask": "string", "incomplete": "string", "name": "string", "handover": "strings", "wait_seconds": "number"},
+	"follow-up":        {"if": "#assertion", "hint": "string", "say": "string", "ask": "string", "incomplete": "string", "name": "string", "handover": "strings", "wait_seconds": "number", "asserts": "boolean"},
 	"grade":            {"name": "string", "command": "strings", "credentials": "strings", "env": "stringMap", "stdin": "string", "dir": "string", "timeout_minutes": "number", "fresh_placeholders": "boolean"},
 	"judge examples":   {"pass": "strings", "fail": "strings"},
 	"outcome":          {"checks": "#checks", "define": "object", "deliverable": "#deliverable", "verdicts": "#outcome verdicts"},

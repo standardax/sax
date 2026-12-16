@@ -60,8 +60,9 @@ Rules that matter most:
 
 - A requirement must fail on an empty record; write a constraint as the violation (`t.Never`).
 - A pass needs proof: every case needs a deciding requirement that reads evidence the task was done, on every path
-  through its checks: the vendor's state a grading command queried (`graded`), the deliverable's output (`commands`
-  with `output`, an `outcome`), or a file's content (`files` with `content` or `field`). The vendor's answer to the
+  through its checks: the vendor's state a grading command queried (`graded`), or the deliverable's output (`commands`
+  with `output`, an `outcome`). A workspace file's content (`files` with `content` or `field`) never proves it on its
+  own: the agent may have written it; an outcome's `output_file` proves only on a run that shows the program wrote it. The vendor's answer to the
   agent's own calls (`with_resp`, `resp`) proves only a one-off operation whose result the agent reports: mark such a
   case `"one_off": true` (Go: `OneOff`); never mark a case that builds into the app. `never`, `not` and checks that
   only find nothing wrong never prove. Fix every "no check proves the task was done" warning before a paid run
@@ -84,6 +85,13 @@ Rules that matter most:
 - Code decides; a judge (`sax.Judge`) advises, with `sax.Verdicts(sax.Decide, sax.Advise)`. Where a case's outcome
   can only be judged, its author may make that case's judge decide: `JudgedRole: sax.Decide` (config: the case's
   `"verdicts": {"judged": "decide"}`), calibrated with `Examples`. Ask the person before making a judge decide.
+- Prove the outcome, not the print (`docs/check/config.md#prove-the-outcome-not-the-print`). Read counts, created
+  objects and cleanup back from the vendor (`graded`), never from a number in `result.json`. Check what the task
+  requires through requests: "called the MCP server" is an answered `tools/call` request, "a single batch request" is
+  exactly one answered POST to the batch endpoint, "use the SDK" is the SDK's user agent. Read the program's answer as
+  JSON fields of its `output_file`, never regexes over printed JSON. Never pin a command line, forbid words in one,
+  or require one folder over another.
+- Never write "run it once" (or "only once") in a keyed task or wording: an agent that reads it literally fixes its code after an error it could recover from and stops without running it again, so the run fails on the wording. Ask for the result ("Run the code and tell me the result.", which sax-check adds to vendor.json tasks itself; a task's `closing` replaces it). "Once" belongs to keyless wordings alone, where the key is expected to be turned down; `limits.max_requests` bounds runaway reruns (`docs/check/config.md#the-tasks`).
 - A goal-style config case (build something, get an answer) names its program in the wording and in
   `outcome.deliverable`, and decides on what that program printed: a code check on `deliverable_last`'s output where
   the answer is fixed, else a deliverable judge with explicit criteria, which never reads the conversation
@@ -91,6 +99,7 @@ Rules that matter most:
   `checks`. After a keyed run, ask the person to label runs (at least one right, one wrong) by reading what each
   program printed, write only their labels into the run folder's `labels.json`, and quote the calibration
   `-- outcomes -run-dir <dir>` prints. Never label a run yourself.
+- A follow-up that runs when a check fails (`{"if": {"not": "outcome"}, ...}`) never claims the failure ("the data isn't right"): a wrong check would make the claim untrue and have the agent redo correct work. sax sends a neutral "check your result against what I asked for" in its place, and validate warns. Keep your own text (`"asserts": true`) only when that check reads the vendor's state (`docs/check/config-suites.md#drive-the-conversation`).
 - Drive and Check are deterministic: no clock, environment, files or network. For "today", use the run's date: `{{run_date}}` in wordings, `r.RunDate(days)` (config: `{"run_date": true, "days": -7}`) in checks, compared with `after`/`not_after` ([the run's date](../../docs/check/config-suites.md#the-runs-date)); never a judge for a date.
 - Never ask for, read, print, write or use a secret value. If one is pasted in chat, don't use it: tell the person to revoke it and set a replacement in their own terminal. Credentials name variables or secret references, never values.
 - Ask whether each key is test or live, and mark it `Live` unless the person says it's a test key (unsure counts as live); give a test key a `require_prefix`. A `Live` credential runs only with `-allow-live`, once the person told you to use that key ("use our production key") or to pass the flag (calling it live isn't that), for that key, those hosts and guards and the command it was given for: show them the LIVE KEY NOTICE `sax-check suite`'s estimate prints (no `-allow-live` needed for it), review the hosts and guards with them, get their cap, say plainly that you will pass `-allow-live -live-notice <code>` before the run (sax-check refuses `-allow-live` without the code of the notice for that exact key, hosts, guards and cap), never add it silently or without that instruction, and never turn `Live` off or remove a `require_prefix` to get past a refusal (give a test key a `require_prefix` of its test prefix). Spend, key and consent rules: [skills/README.md](../README.md#spend-and-secret-boundaries).
