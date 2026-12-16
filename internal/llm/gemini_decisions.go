@@ -34,7 +34,8 @@ type geminiDecisionsJudge struct{ conn }
 func (g *geminiDecisionsJudge) Name() string { return GeminiDecisions }
 
 // geminiBlockCodes are the Decisions API's error codes for input its safety filters blocked
-// (an HTTP 400): a refusal about this bundle, not a call that failed.
+// (documented as an HTTP 400; any 4xx but 408 and 429 is read so): a refusal about this bundle,
+// not a call that failed.
 var geminiBlockCodes = []string{"safety", "prohibited_content", "blocklist", "image_safety", "content_blocked"}
 
 func (g *geminiDecisionsJudge) Grade(ctx context.Context, rubric, bundle string) verdict.Sample {
@@ -61,7 +62,7 @@ func (g *geminiDecisionsJudge) Grade(ctx context.Context, rubric, bundle string)
 		if err != nil {
 			err = ScrubErr(err, g.key.value)
 			var he *HTTPError
-			if errors.As(err, &he) && he.Status == 400 && slices.Contains(geminiBlockCodes, he.Reason) {
+			if errors.As(err, &he) && he.Status/100 == 4 && he.Status != 408 && he.Status != 429 && slices.Contains(geminiBlockCodes, he.Reason) {
 				why := he.Reason
 				if he.Message != he.Reason {
 					why += ": " + he.Message

@@ -116,6 +116,7 @@ func TestGeminiDecisionsBlocked(t *testing.T) {
 		{400, map[string]any{"error": map[string]any{"code": "prohibited_content", "message": "Request blocked " + key}},
 			"the judge refused: the input was blocked (prohibited_content: Request blocked [redacted]", 0},
 		{400, map[string]any{"error": map[string]any{"code": "blocklist"}}, "the judge refused: the input was blocked (blocklist)", 0},
+		{403, map[string]any{"error": map[string]any{"code": "image_safety"}}, "the judge refused: the input was blocked (image_safety)", 0},
 	} {
 		status, reply, in = c.status, c.reply, 0
 		before := calls.Load()
