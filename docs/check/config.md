@@ -275,7 +275,9 @@ deliverable in the prompt and in `deliverable`, so there's one program to read:
   that command doesn't name it (`npm start`); `output_file` is a file it writes its answer to, when it doesn't print
   it. A top-level command runs `file` when the file is the program (`./payout.sh`) or an interpreter's argument
   (`python payout.py`, `node`, `go run`, `uv run`, ...), never `cat payout.py`, `python -m py_compile payout.py`, or a
-  redirection into it. It defines `deliverable_runs` (those commands) and `deliverable_last` (the latest).
+  redirection into it. A shell's `-c` script (`bash -lc "cd /work && python payout.py"`) counts as its commands; a
+  here-document's body (`cat > payout.py <<'EOF'`) never does. It defines `deliverable_runs` (those commands) and
+  `deliverable_last` (the latest).
 - `checks` (required) and `define` (named selectors, values, matchers and assertions, as a case's) are a case's
   [`checks`](config-suites.md#checks) and `define`. What a task has no source for is refused: `graded`,
   `graded_requests`, `emails`, `inbox`, `state`, `in_state`, `var` and hooks.

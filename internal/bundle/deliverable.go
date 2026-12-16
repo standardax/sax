@@ -3,6 +3,7 @@ package bundle
 import (
 	"fmt"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -32,57 +33,211 @@ var interpreters = map[string]bool{
 	"zsh": true, "java": true, "dotnet": true, "Rscript": true, "julia": true, "elixir": true,
 	"lua": true, "swift": true, "kotlin": true, "scala": true, "pwsh": true, "go": true, "cargo": true,
 	"uv": true, "poetry": true, "pipenv": true, "npx": true, "pnpm": true, "yarn": true, "npm": true,
-	"dart": true, "groovy": true, "env": true, "time": true, "timeout": true,
+	"dart": true, "groovy": true,
 }
 
 // runSub is the subcommand a tool runs a file with: go build or go vet don't run it.
 var runSub = map[string]string{"go": "run", "cargo": "run", "uv": "run", "poetry": "run", "pipenv": "run", "dotnet": "run"}
 
-// Runs reports whether a command line runs d: one of its commands (split on &&, ||, ; and |)
-// starts with d.Run, or runs d.File: the file itself as the program (./payout.sh), or an
-// interpreter (python, node, go run, uv run...) with the file among its arguments, never as a
-// redirection's target. Variable assignments before the program are skipped.
+// Runs reports whether a command line runs d: one of its simple commands (splitShell: split on
+// &&, ||, ;, |, &, line breaks, subshells and groups, here-documents' bodies left out) starts
+// with d.Run, or runs d.File: the file itself as the program (./payout.sh), or an interpreter
+// (python, node, go run, uv run...) with the file among its arguments, never as a redirection's
+// target. Variable assignments and the wrappers env, timeout and time are skipped first. A shell's -c
+// script (bash -lc "...", sh -c '...') is read the same way, up to shellDepth shells deep.
+//
+// A line holding redactedMarker whose clean reading finds no run is read again with its
+// here-documents dropped as raw text first (dropHeredocs): the redaction can unbalance its quotes.
 func (d Deliverable) Runs(line string) bool {
-	for _, seg := range splitCommands(line) {
-		words := strings.Fields(seg)
-		for len(words) > 0 && strings.Contains(words[0], "=") && !strings.HasPrefix(words[0], "-") {
-			words = words[1:] // FOO=1 python payout.py
-		}
-		if len(words) == 0 {
-			continue
-		}
-		if d.Run != "" {
-			if run := strings.Fields(d.Run); len(words) >= len(run) && slices.Equal(words[:len(run)], run) {
-				return true // its words, then any arguments
-			}
-			continue
-		}
-		if d.File == "" {
-			continue
-		}
-		if namesFile(words[0], d.File) {
+	if d.runs(line, 0) {
+		return true
+	}
+	return strings.Contains(line, redactedMarker) && d.runs(dropHeredocs(line), 0)
+}
+
+// RunsCommand is Runs of a recorded command: its line, else its arguments when it has no line,
+// read as words, never joined and split again.
+func (d Deliverable) RunsCommand(line string, argv []string) bool {
+	if line != "" || len(argv) == 0 {
+		return d.Runs(line)
+	}
+	return d.runsCommand(argv, 0)
+}
+
+// redactedMarker is what a harness's recording puts in a command line in place of a secret.
+const redactedMarker = "[REDACTED"
+
+// shellDepth is how many shells deep Runs reads -c scripts (bash -lc "sh -c '...'").
+const shellDepth = 4
+
+func (d Deliverable) runs(script string, depth int) bool {
+	for _, c := range splitShell(script) {
+		if d.runsCommand(c.words, depth) {
 			return true
-		}
-		prog := path.Base(words[0])
-		if !interpreters[prog] && !strings.HasPrefix(prog, "python") {
-			continue
-		}
-		if sub := runSub[prog]; sub != "" && (len(words) < 2 || words[1] != sub) {
-			continue // go build payout.go, uv pip ...: not a run
-		}
-		if inlineCode(words, d.File) {
-			continue // python -m py_compile payout.py, bash -c '...', node -e '...': another program, or inline code
-		}
-		for i, w := range words[1:] {
-			if prev := words[i]; prev == ">" || prev == ">>" || prev == "<" || strings.HasPrefix(w, ">") || strings.HasPrefix(w, "<") {
-				continue
-			}
-			if namesFile(w, d.File) {
-				return true
-			}
 		}
 	}
 	return false
+}
+
+// runsCommand reports whether one simple command's words run d, reading a shell's -c script.
+func (d Deliverable) runsCommand(words []string, depth int) bool {
+	words = unwrap(words)
+	if len(words) == 0 {
+		return false
+	}
+	switch script, kind := shellScript(words); kind {
+	case shellRunsScript:
+		return depth < shellDepth && d.runs(script, depth+1)
+	case shellRunsNothing:
+		return false
+	}
+	return d.runsWords(words)
+}
+
+// runsWords reports whether one simple command, its wrappers removed, runs d.
+func (d Deliverable) runsWords(words []string) bool {
+	if d.Run != "" {
+		run := strings.Fields(d.Run)
+		return len(words) >= len(run) && slices.Equal(words[:len(run)], run) // its words, then any arguments
+	}
+	if d.File == "" {
+		return false
+	}
+	if namesFile(words[0], d.File) {
+		return true
+	}
+	prog := path.Base(words[0])
+	if !interpreters[prog] && !strings.HasPrefix(prog, "python") {
+		return false
+	}
+	if sub := runSub[prog]; sub != "" && (len(words) < 2 || words[1] != sub) {
+		return false // go build payout.go, uv pip ...: not a run
+	}
+	if inlineCode(words, d.File) {
+		return false // python -m py_compile payout.py, node -e '...': another program, or inline code
+	}
+	return slices.ContainsFunc(words[1:], func(w string) bool { return namesFile(w, d.File) })
+}
+
+// assignment is a variable assignment before a command's program (FOO=1, PATH+=:/x, a[0]=1).
+var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=`)
+
+// reserved are the shell's words that open a simple command without being its program (then
+// python app.py).
+var reserved = map[string]bool{"!": true, "if": true, "then": true, "else": true, "elif": true, "do": true, "while": true, "until": true}
+
+// wrapper is a program that runs the rest of its words as a command (env, timeout): its options
+// that take a value, and how many operands come before the command (timeout's duration).
+type wrapper struct {
+	withValue map[string]bool
+	operands  int
+}
+
+var wrappers = map[string]wrapper{
+	"env":     {withValue: set("-u", "--unset", "-C", "--chdir", "-S", "--split-string")},
+	"timeout": {withValue: set("-s", "--signal", "-k", "--kill-after"), operands: 1},
+	"time":    {withValue: set("-f", "--format", "-o", "--output")},
+}
+
+func set(ws ...string) map[string]bool {
+	m := map[string]bool{}
+	for _, w := range ws {
+		m[w] = true
+	}
+	return m
+}
+
+// unwrap is a simple command's words from its program on: leading assignments and reserved words
+// (then, do) skipped, and each wrapper (env, timeout 30) with its options and operands. nil when
+// there's no program.
+func unwrap(words []string) []string {
+	for {
+		for len(words) > 0 && (assignment.MatchString(words[0]) || reserved[words[0]]) {
+			words = words[1:]
+		}
+		if len(words) == 0 {
+			return nil
+		}
+		w, ok := wrappers[path.Base(words[0])]
+		if !ok {
+			return words
+		}
+		i := 1
+		for i < len(words) && len(words[i]) > 1 && words[i][0] == '-' {
+			o := words[i]
+			i++
+			if o == "--" {
+				break
+			}
+			if w.withValue[o] {
+				i++ // -s KILL; --signal=KILL carries its own
+			}
+		}
+		if i += w.operands; i > len(words) {
+			return nil
+		}
+		words = words[i:]
+	}
+}
+
+// shells are the programs whose -c option runs its argument as a script.
+var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true}
+
+// What a shell's options make it run (shellScript).
+const (
+	shellNot         = iota // not a shell: words are read as any program's
+	shellRunsScript         // -c: its first argument after the options is a script
+	shellRunsNothing        // -s reads commands from stdin, -n only checks them: its file never runs
+	shellRunsFile           // a script file, read as any interpreter's
+)
+
+// shellScript is what words, a shell with its options, run: with -c alone or bundled (bash -lc,
+// sh -ec, bash -euo pipefail -c), the script, its first argument after the options. Options taking a
+// value (-o pipefail, bundled or not, -O, --rcfile) skip it.
+func shellScript(words []string) (script string, kind int) {
+	if !shells[path.Base(words[0])] {
+		return "", shellNot
+	}
+	c, nothing := false, false
+	for i := 1; i < len(words); i++ {
+		o := words[i]
+		switch {
+		case o == "--" || o == "-":
+			switch i++; {
+			case i >= len(words) || nothing:
+				return "", shellRunsNothing
+			case c:
+				return words[i], shellRunsScript
+			}
+			return "", shellRunsFile
+		case o == "--rcfile" || o == "--init-file":
+			i++
+		case strings.HasPrefix(o, "--"):
+		case len(o) > 1 && (o[0] == '-' || o[0] == '+'):
+			for _, r := range o[1:] {
+				switch {
+				case r == 'o' || r == 'O':
+					if i+1 < len(words) && words[i+1] == "noexec" {
+						nothing = true
+					}
+					i++ // its value: -o pipefail, -euo pipefail
+				case o[0] == '-' && r == 'c':
+					c = true
+				case o[0] == '-' && (r == 's' || r == 'n'):
+					nothing = true
+				}
+			}
+		default:
+			switch {
+			case c:
+				return o, shellRunsScript
+			case nothing:
+				return "", shellRunsNothing
+			}
+			return "", shellRunsFile
+		}
+	}
+	return "", shellRunsNothing
 }
 
 // inlineFlags are the short flags with which an interpreter runs inline code or another program in
@@ -135,43 +290,11 @@ func inlineCode(words []string, file string) bool {
 	return false
 }
 
-// namesFile reports whether a word is file, or a path ending in it.
+// namesFile reports whether a word, its quotes removed (splitShell), is file, or a path ending in
+// it.
 func namesFile(word, file string) bool {
-	word = strings.Trim(word, `"'`)
 	file = strings.TrimPrefix(file, "./")
 	return word == file || strings.HasSuffix(word, "/"+file)
-}
-
-// splitCommands splits a command line on &&, ||, ;, | and line breaks outside quotes.
-func splitCommands(line string) []string {
-	var out []string
-	var b strings.Builder
-	var quote rune
-	rs := []rune(line)
-	for i := 0; i < len(rs); i++ {
-		c := rs[i]
-		switch {
-		case quote != 0:
-			if c == quote {
-				quote = 0
-			} else if c == '\\' && quote == '"' && i+1 < len(rs) {
-				b.WriteRune(c)
-				i++
-				c = rs[i]
-			}
-		case c == '\'' || c == '"':
-			quote = c
-		case c == ';' || c == '|' || c == '\n' || c == '&' && i+1 < len(rs) && rs[i+1] == '&':
-			out = append(out, b.String())
-			b.Reset()
-			if i+1 < len(rs) && (c == '&' || c == '|' && rs[i+1] == '|') {
-				i++
-			}
-			continue
-		}
-		b.WriteRune(c)
-	}
-	return append(out, b.String())
 }
 
 // The deliverable section's caps: a run's output keeps its first and last halves.
@@ -200,7 +323,7 @@ func (r *Bundle) Deliverable(d Deliverable, strip *Strip) (section string, cuts 
 			}
 		}
 		for i, c := range r.r.Commands {
-			if c.TopLevel && !ask[c.Turn] && d.Runs(commandLine(c.Line, c.Argv)) {
+			if c.TopLevel && !ask[c.Turn] && d.RunsCommand(c.Line, c.Argv) {
 				idx = i
 			}
 		}

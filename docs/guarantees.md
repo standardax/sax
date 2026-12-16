@@ -1715,8 +1715,12 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
   file that isn't a regular file, doesn't read, names a run twice or none counts no label (`TestReadLabels`). A judge
   is a require of its own, never part of `both` or `either`, and an outcome a judge took part in is decided by it: its
   runs read the outcome checked only once the judge is calibrated, whatever read the program's output beside it
-  (`TestOutcomeReadsJudgeBesideOutput`). An interpreter running inline code (`python -c`, `node -e`, `bash -lc`) isn't
-  a run of the file, and an Ask turn's commands aren't the deliverable's runs (`TestDeliverableSkipsAskTurns`).
+  (`TestOutcomeReadsJudgeBesideOutput`). An interpreter running inline code (`python -c`, `node -e`) isn't a run of the
+  file, and an Ask turn's commands aren't the deliverable's runs (`TestDeliverableSkipsAskTurns`). A shell's `-c`
+  script (`bash -lc "..."`, through `env` and `timeout`) is read as a command line, four shells deep at most, and a
+  here-document's body is never read as commands, whatever quotes it holds; a line whose recording redacted a secret
+  is read again with its here-documents dropped as raw text when the first reading finds no run, since the redaction
+  can unbalance its quotes (`TestDeliverableRunsShell`). The exit code read is the whole line's.
 - A config suite case's `outcome` is the same as a task's, with the same rules, run after the case's checks in the
   same verdict: its judge reads the deliverable alone, and decides as compiled whatever the suite's or the case's
   `verdicts` say (`TestCaseOutcomeJudge`). It refuses grading commands, mail, hooks and examples, and a group of the
