@@ -823,8 +823,10 @@ func (p *Proxy) outbound(r *http.Request, e *entry) *http.Request {
 		out.Body, out.ContentLength = http.NoBody, 0
 	default:
 		out.Body, out.ContentLength = io.NopCloser(bytes.NewReader(body)), int64(len(body))
-		// Read whole: it can be sent again (a model call held through its provider's refusals).
-		out.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
+		if p.holdsProvider(e) {
+			// Read whole: a model call held through its provider's refusals is sent again.
+			out.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
+		}
 	}
 
 	e.tokenCreds = p.tokenCreds(e.scheme, host, u.Path, e.q, e.line.Request.Using)

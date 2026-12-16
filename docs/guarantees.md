@@ -1948,14 +1948,16 @@ envelope ([sax-check](check/README.md)):
 - A burst of the model provider's refusals delays a run instead of ending it. The proxy holds the harness's model
   call (its own traffic to its provider's hosts, `provider_hosts`) while the provider answers 429 or 503, and sends
   it again after 5, 10, 20, 40, 80 s, then every 120 s (each a random wait in the upper half of that; a `Retry-After`
-  raises it, to 120 s at most), until about 5 minutes (285 s, under a Node client's 300 s wait for headers) after the
-  first refusal of the streak (by host and path) or of the call; then it passes the refusal on, and the run ends
+  raises it, to 120 s at most), until about 5 minutes (285 s, leaving 15 s for the last try's answer under a Node
+  client's 300 s wait for headers) after the earliest arrival of a call in the streak (by host and path); then it
+  passes the refusal on, flagged `provider_gave_up` (as is every later refusal in that spent streak), and the run ends
   `incomplete_kind: "provider"` as above. The harness sees nothing of a held call until its answer: a call is sent
   again only on its status, so one that got any byte of a 2xx never is, nor one whose body the proxy streamed. Each
   wait is in `proxy/out/provider-waits.jsonl`, each held call's line has `provider_retries`, `provider_wait_ms` and
   `provider_gave_up`, and `record.json`'s `provider_wait` says how long in all, with a note. The wait doesn't count
   against `Limits.Timeout`, up to 10 minutes a run; a turn agy's own time limit (set when the turn began) ended after
-  the proxy held its calls 30 s or more is the provider's, not a timeout. Spend is unchanged: a refusal bills no
+  the proxy held its calls 30 s or more is the provider's, not a timeout (only such a cut: another failed turn still
+  needs the provider's refusal last). Spend is unchanged: a refusal bills no
   tokens and the harness's traffic is never charged (`TestProviderBurstHeld`, `TestProviderOnlyModelCallsHeld`,
   `TestProviderWindowRunsOut`, `TestProviderNeverRetriesAStartedStream`, `TestProviderStreamedBodyNotHeld`,
   `TestRunTimeLimitExtendedByProviderWaits`, `TestSoftLimit`, `TestPrintTimeoutAfterProviderHeld`,

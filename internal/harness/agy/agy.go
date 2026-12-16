@@ -378,7 +378,7 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 			held := s.providerWait(wctx, began)
 			cancel()
 			if held >= providerHeldMin {
-				return tr, &common.TurnError{Harness: "agy", Detail: fmt.Sprintf(
+				return tr, &common.TurnError{Harness: "agy", ProviderHeld: true, Detail: fmt.Sprintf(
 					"the model provider refused agy's model calls (status 429 or 503, a rate limit or its capacity) and sax held them %s during the turn; agy's own time limit, set when the turn began, then ended it (exit %d)",
 					held.Round(time.Second), res.ExitCode)}
 			}

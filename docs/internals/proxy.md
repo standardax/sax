@@ -913,17 +913,18 @@ URL with `replay` `overlay`. `run -pages…` sends a `replay` with no cassette: 
 ## Holding model calls through the provider's refusals (`provider.go`)
 
 `provider_hosts` are the harness's model API's hosts (the runner's `providerHosts`: `activeHarnessScope`'s, each one
-of `harness_hosts`, which `Validate` checks). A request is held (`holdsProvider`) when it's the harness's traffic to
-one of them, not strict, not served or fetched by the cassette, and its body was read whole (at most `swapLimit`, the
-bytes `outbound` already holds; `GetBody` sends them again; a streamed body is never held). `handle` wraps the
+of `harness_hosts`, which `Validate` checks). A request is held (`holdsProvider`) when it's the harness's own traffic to
+one of them (no sidecar's or browser's), not strict, not served or fetched by the cassette, and its body was read whole (at most `swapLimit`, the
+bytes `outbound` already holds; `GetBody`, set only for a held call, sends them again; a streamed body is never held). `handle` wraps the
 transport for it in `providerTransport`: on a 429 or 503 it reads at most 64 KiB of the refused body, writes the wait
 to `provider-waits.jsonl`, waits, and sends a clone of the request again; any other answer ends the streak and goes
 to the client. ReverseProxy writes nothing to the client before `RoundTrip` returns, so the client gets one answer.
 The wait (`plan`) before retry n is 5 s doubled n-1 times, at most 120 s, uniform in its upper half; a `Retry-After`
 (seconds or a date) raises it, to 120 s. A streak is by host and path (another model's answers on the host don't end
-it), starts at its first refusal, and ends at another answer or 2 minutes without a refusal; a call is given up
-(`provider_gave_up`, the refusal passed on, a `gave_up` line) 285 s after the earlier of its streak's first refusal and
-its own, the last wait cut to end there, so later calls in a spent streak get their refusal at once. A wait ends at
+it), runs from the earliest arrival of a call refused in it, and ends at another answer or 2 minutes without a
+refusal; a call is given up (`provider_gave_up`, the refusal passed on, a `gave_up` line) 285 s after that, the last
+wait cut to end there, so later calls in a spent streak get their refusal at once, flagged the same way.
+`provider_retries` counts only calls sent again (a wait cut short sends nothing). A wait ends at
 once when the client's context ends or the proxy stops (`p.stopped`), with an `ended_ms` line. The line's status is
 what the client got; `providerSeen` and the live `lastRefusal` order a held call at its arrival plus its wait, and take
 a 503 the proxy gave up on as the provider's (`TestProviderBurstHeld`, `TestProviderOnlyModelCallsHeld`,

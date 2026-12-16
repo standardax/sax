@@ -162,7 +162,7 @@ func (h handle) Incomplete() bool { return h.r.rec.Incomplete != "" }
 
 func (h handle) SetIncomplete(why string) {
 	h.r.rec.Incomplete = why
-	h.r.registryFault, h.r.providerFault = "", ""
+	h.r.registryFault, h.r.providerFault, h.r.providerHeldCut = "", "", false
 }
 
 func (h handle) State(k string) (string, bool) {
@@ -387,6 +387,7 @@ func (r *run) turn(kind, name, message string) rec.Turn {
 		r.markIncomplete(why)
 		if r.rec.Incomplete == why && r.providerFault == "" && common.ProviderLimited(err) {
 			r.providerFault, r.providerTurn = why, t // the provider's alone, unless another fault follows
+			r.providerHeldCut = common.ProviderHeldCut(err)
 		}
 	}
 	r.last = t

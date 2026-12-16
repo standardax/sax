@@ -65,6 +65,7 @@ func parseProviderWaits(b []byte, skew time.Duration) providerWaits {
 				s := &out.spans[o.i]
 				if o.host == w.Host && o.call == w.Call && o.attempt == w.Attempt {
 					s.end = s.start.Add(time.Duration(*w.EndedMS) * time.Millisecond)
+					out.retries-- // cut short: never sent again
 					opens = slices.Delete(opens, j, j+1)
 					break
 				}
@@ -130,12 +131,12 @@ func readProviderWaits(ctx context.Context, sb sandbox.Instance, skew time.Durat
 }
 
 // providerWaitSince is harness.SessionEnv.ProviderWait for a run: the wall-clock time the proxy
-// has held the harness's model calls since since (host clock), waits planned to go on counted to
-// their end; 0 when the file can't be read.
+// has held the harness's model calls from since (host clock) to now, a wait still open (its end not
+// yet written) counted to now; 0 when the file can't be read.
 func providerWaitSince(sb sandbox.Instance, skew time.Duration) func(ctx context.Context, since time.Time) time.Duration {
 	return func(ctx context.Context, since time.Time) time.Duration {
 		pw, _ := readProviderWaits(ctx, sb, skew)
-		return pw.within(since, time.Time{})
+		return pw.within(since, time.Now())
 	}
 }
 
@@ -149,15 +150,20 @@ type softLimit struct {
 	left, budget time.Duration
 	read         func(ctx context.Context) (providerWaits, bool)
 
-	mu   sync.Mutex
-	ext  time.Duration // the extension so far
-	done chan struct{}
-	gone chan struct{}
+	mu     sync.Mutex
+	ext    time.Duration // the extension so far
+	done   chan struct{}
+	gone   chan struct{}
+	cancel context.CancelCauseFunc
 }
+
+// deadlineRead bounds the read of the waits file when the limit comes: the cut is late by at most
+// that (a read that takes longer keeps the extension so far).
+const deadlineRead = 2 * time.Second
 
 // startSoftLimit starts a phase's soft limit; cancel ends the phase with errRunTimeout.
 func startSoftLimit(began time.Time, left, budget time.Duration, read func(context.Context) (providerWaits, bool), cancel context.CancelCauseFunc) *softLimit {
-	s := &softLimit{began: began, left: left, budget: budget, read: read, done: make(chan struct{}), gone: make(chan struct{})}
+	s := &softLimit{began: began, left: left, budget: budget, read: read, done: make(chan struct{}), gone: make(chan struct{}), cancel: cancel}
 	go func() {
 		defer close(s.gone)
 		for {
@@ -168,7 +174,9 @@ func startSoftLimit(began time.Time, left, budget time.Duration, read func(conte
 				return
 			case <-t.C:
 			}
-			ext := s.refresh(context.Background())
+			rctx, rcancel := context.WithTimeout(context.Background(), deadlineRead)
+			ext := s.refresh(rctx)
+			rcancel()
 			if !time.Now().Before(s.began.Add(s.left + ext)) {
 				cancel(errRunTimeout)
 				return
@@ -209,6 +217,9 @@ func (s *softLimit) current(ctx context.Context) time.Time {
 func (s *softLimit) stop(ctx context.Context) time.Duration {
 	close(s.done)
 	<-s.gone
+	if !time.Now().Before(s.began.Add(s.left + s.refresh(ctx))) {
+		s.cancel(errRunTimeout) // the phase ended past its limit as the timer stopped: still the timeout
+	}
 	var used time.Duration
 	if s.budget > 0 && s.read != nil {
 		if pw, ok := s.read(ctx); ok {

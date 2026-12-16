@@ -173,7 +173,7 @@ func TestPrintTimeoutAfterProviderHeld(t *testing.T) {
 		ctx, cancel := context.WithDeadline(context.Background(), now.Add(10*time.Minute))
 		_, err := s.turn(ctx, "install it")
 		cancel()
-		if got := common.ProviderLimited(err); got != tc.provider || got == errors.Is(err, ErrPrintTimeout) {
+		if got := common.ProviderLimited(err); got != tc.provider || got == errors.Is(err, ErrPrintTimeout) || common.ProviderHeldCut(err) != tc.provider {
 			t.Errorf("held %s: %v", tc.held, err)
 		}
 		if !since.Equal(now) {

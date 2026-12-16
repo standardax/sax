@@ -323,6 +323,9 @@ type run struct {
 	// soft is the running phase's time limit as the provider's waits extend it (nil between
 	// phases), under mu; providerExt is the extension the finished phases took; waitSource is where
 	// the proxy's waits file is read, set when the harness's session starts.
+	// providerHeldCut: the provider's fault (providerFault) is a turn its harness's own time limit
+	// ended after the proxy held its calls (common.ProviderHeldCut).
+	providerHeldCut bool
 	soft        *softLimit
 	providerExt time.Duration
 	waitSource  atomic.Pointer[waitSource]
@@ -538,7 +541,8 @@ func (r *run) markIncomplete(why string) {
 // rec.IncompleteProvider for a run whose one fault was a turn the model provider refused for a
 // rate limit or quota (providerFault: no limit stopped it, nothing else failed before or after,
 // the run wasn't interrupted, has no error of its own, and its proxy's record shows the provider
-// refusing the harness: providerSeen); else "".
+// refusing the harness: providerSeen; or, for a turn its harness's own time limit ended after the
+// proxy held its calls, providerHeldMin of held time in it); else "".
 func (r *run) incompleteKind() string {
 	if r.otherFault || r.rec.Stopped != "" || (r.ctx != nil && r.ctx.Err() != nil) || r.runError() != nil {
 		return ""
@@ -548,7 +552,7 @@ func (r *run) incompleteKind() string {
 		r.proxyReadOK && preflightSeen(r.rec.Preflight, r.rec.Requests):
 		return rec.IncompleteRegistry
 	case r.providerFault != "" && r.rec.Incomplete == r.providerFault && r.proxyReadOK &&
-		(providerSeen(r.rec.Requests, r.providerTurn) || providerHeld(r.rec.Requests, r.providerTurn) >= providerHeldMin):
+		(providerSeen(r.rec.Requests, r.providerTurn) || r.providerHeldCut && providerHeld(r.rec.Requests, r.providerTurn) >= providerHeldMin):
 		return rec.IncompleteProvider
 	}
 	return ""

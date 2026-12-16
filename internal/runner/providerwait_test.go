@@ -26,7 +26,7 @@ func waitLines(t *testing.T, ws ...proxy.ProviderWait) []byte {
 }
 
 // The waits file reads as spans in the host's clock (less the skew): a wait cut short ends when it
-// ended, a give-up is noted, a line that doesn't parse is skipped; two waits at once count once.
+// ended (and isn't a retry), a give-up is noted, a line that doesn't parse is skipped; two waits at once count once.
 func TestParseProviderWaits(t *testing.T) {
 	t0 := time.Date(2026, 12, 15, 22, 0, 0, 0, time.UTC)
 	five := int64(5000)
@@ -40,7 +40,7 @@ func TestParseProviderWaits(t *testing.T) {
 	)
 	b = append(b, "not json\n"...)
 	pw := parseProviderWaits(b, time.Second)
-	if pw.retries != 3 || !pw.gaveUp || len(pw.spans) != 3 {
+	if pw.retries != 2 || !pw.gaveUp || len(pw.spans) != 3 { // the cut wait sent nothing again
 		t.Fatalf("%+v", pw)
 	}
 	// The second wait (t0+2s, 20s planned) was cut at 5s: the spans are [-1s, 9s], [1s, 6s], [29s, 33s].
@@ -162,5 +162,25 @@ func TestProviderHeldAndSeen(t *testing.T) {
 	}
 	if !providerSeen([]rec.Request{call(0, 285*time.Second, 503, true)}, turn) || providerSeen([]rec.Request{call(0, 0, 503, false)}, turn) {
 		t.Error("a 503: seen only when the proxy gave up on it")
+	}
+}
+
+// The held time makes a failed turn the provider's only when its harness said its own time limit
+// cut it after the hold (common.TurnError.ProviderHeld): another failed turn's words, which may be
+// the model's, still need the provider's refusal last.
+func TestProviderHeldOnlyForAHeldCut(t *testing.T) {
+	q := rec.Request{Harness: true, Using: []string{proxy.HarnessCredential}, Status: 200, ProviderWaitMS: 60000}
+	q.At = time.Minute
+	for _, cut := range []bool{false, true} {
+		r := &run{rec: &rec.Record{Incomplete: "turn 1: agy: the turn failed: rate limit", Requests: []rec.Request{q}},
+			providerFault: "turn 1: agy: the turn failed: rate limit", providerTurn: rec.Turn{Start: 0, End: 10 * time.Minute},
+			providerHeldCut: cut, proxyReadOK: true}
+		want := ""
+		if cut {
+			want = rec.IncompleteProvider
+		}
+		if got := r.incompleteKind(); got != want {
+			t.Errorf("held cut %v: %q, want %q", cut, got, want)
+		}
 	}
 }

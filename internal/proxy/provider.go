@@ -28,8 +28,8 @@ const ProviderWaitsFile = "provider-waits.jsonl"
 // The backoff: the wait before retry n is providerBase doubled n-1 times, at most providerMax, a
 // random one in its upper half; a Retry-After the provider gives raises it, to providerMax at most.
 // A streak of refusals is given up providerWindow after its first (or the request's own first,
-// whichever came earlier): under the 300 s a Node client (undici's headers timeout) waits for a
-// response's headers, so a client is never left to time out on its own. A streak ends at the
+// whichever came earlier, and never later than the call's arrival): under the 300 s a Node client
+// (undici's headers timeout) waits for a response's headers, with 15 s for the last try's answer. A streak ends at the
 // first other answer, or when no refusal has come for providerIdle.
 const (
 	providerBase   = 5 * time.Second
@@ -114,11 +114,11 @@ func (pr *providerRetry) plan(key string, now, first time.Time, attempt int, ret
 		pr.streaks[key] = s
 	}
 	s.last = now
+	if first.Before(s.start) {
+		s.start = first // the streak's window runs from its earliest call's
+	}
 	start := s.start
 	pr.mu.Unlock()
-	if first.Before(start) {
-		start = first
-	}
 	end := start.Add(pr.window)
 	if !now.Before(end) {
 		return 0, true
@@ -157,10 +157,10 @@ func (p *Proxy) isProviderHost(host string) bool {
 }
 
 // holdsProvider reports whether e is a model call the proxy holds through its provider's refusals:
-// the harness's own traffic to a provider host, its body read whole (so it can be sent again),
-// not strict, not served or fetched by the cassette.
+// the harness's own traffic to a provider host (not a sidecar's or the browser's), its body read
+// whole (so it can be sent again), not strict, not served or fetched by the cassette.
 func (p *Proxy) holdsProvider(e *entry) bool {
-	return p.provider != nil && e.harness && !e.strict && e.rest == nil && e.preview == nil && e.missKey == "" &&
+	return p.provider != nil && e.harness && e.source == "" && !e.strict && e.rest == nil && e.preview == nil && e.missKey == "" &&
 		p.isProviderHost(e.host)
 }
 
@@ -179,7 +179,9 @@ func (t *providerTransport) RoundTrip(req *http.Request) (*http.Response, error)
 	p, e, pr := t.p, t.e, t.p.provider
 	key := bareHost(e.host) + e.u.Path
 	var call int64 // numbered at its first refusal
-	var first time.Time
+	// The window runs from the call's arrival at the latest, so the client's own wait for an
+	// answer is what it bounds.
+	first := e.line.T
 	var waited time.Duration
 	for attempt := 1; ; attempt++ {
 		resp, err := t.next.RoundTrip(req)
@@ -191,24 +193,23 @@ func (t *providerTransport) RoundTrip(req *http.Request) (*http.Response, error)
 			return resp, nil
 		}
 		now := time.Now()
-		if first.IsZero() {
-			first, call = now, pr.calls.Add(1)
+		if call == 0 {
+			call = pr.calls.Add(1)
 		}
 		wait, giveUp := pr.plan(key, now, first, attempt, retryAfter(resp.Header, now))
-		if !giveUp && req.Body != nil && req.Body != http.NoBody && req.GetBody == nil {
-			giveUp = true // can't be sent again (holdsProvider sends only bodies read whole)
-		}
 		if giveUp {
-			if attempt > 1 || waited > 0 {
-				e.line.Request.ProviderGaveUp = true
-				p.writeWait(ProviderWait{T: now.UTC(), Host: bareHost(e.host), Call: call, Status: resp.StatusCode, GaveUp: true})
-			}
+			// The window ran out (the streak's or this call's): passed on, flagged as given up
+			// whether or not this call was held itself, so the refusal reads as the provider's.
+			e.line.Request.ProviderGaveUp = true
+			p.writeWait(ProviderWait{T: now.UTC(), Host: bareHost(e.host), Call: call, Status: resp.StatusCode, GaveUp: true})
 			return resp, nil
+		}
+		if req.Body != nil && req.Body != http.NoBody && req.GetBody == nil {
+			return resp, nil // can't be sent again (holdsProvider holds only bodies read whole)
 		}
 		io.Copy(io.Discard, io.LimitReader(resp.Body, providerDrain))
 		resp.Body.Close()
 		p.writeWait(ProviderWait{T: now.UTC(), Host: bareHost(e.host), Call: call, Status: resp.StatusCode, Attempt: attempt, WaitMS: wait.Milliseconds()})
-		e.line.Request.ProviderRetries = attempt
 		timer := time.NewTimer(wait)
 		var stop error
 		select {
@@ -227,6 +228,7 @@ func (t *providerTransport) RoundTrip(req *http.Request) (*http.Response, error)
 			p.writeWait(ProviderWait{T: time.Now().UTC(), Host: bareHost(e.host), Call: call, Attempt: attempt, EndedMS: &ms})
 			return nil, fmt.Errorf("waiting for the model provider: %w", stop)
 		}
+		e.line.Request.ProviderRetries = attempt // sent again now
 		next := req.Clone(req.Context())
 		if req.GetBody != nil {
 			b, err := req.GetBody()

@@ -183,7 +183,12 @@ func TestProviderWindowRunsOut(t *testing.T) {
 	}
 	before := count.Load()
 	if resp, _ := modelCall(e); resp.StatusCode != 429 || count.Load() != before+1 {
-		t.Errorf("in the spent streak: %d after %d calls", resp.StatusCode, count.Load()-before)
+		t.Errorf("in the spent streak: %d after %d calls; waits %+v", resp.StatusCode, count.Load()-before, readWaits(t, e.dir))
+	}
+	// Passed on at once, it's still flagged as given up: the provider's refusal, not the harness's
+	// own trouble.
+	if l := e.lines(2)[1].Request; !l.ProviderGaveUp || l.ProviderRetries != 0 {
+		t.Errorf("the spent streak's line: %+v", l)
 	}
 	refuse.Store(false)
 	if resp, _ := modelCall(e); resp.StatusCode != 200 {
@@ -272,6 +277,10 @@ func TestProviderWaitEndsWithTheClient(t *testing.T) {
 	}
 	if len(ws) != 2 || ws[1].EndedMS == nil || *ws[1].EndedMS > 5000 || count.Load() != 1 {
 		t.Errorf("waits %+v after %d calls", ws, count.Load())
+	}
+	// A wait cut short sent nothing again.
+	if l := e.lines(1)[0].Request; l.ProviderRetries != 0 || l.ProviderWaitMS <= 0 {
+		t.Errorf("line %+v", l)
 	}
 }
 
