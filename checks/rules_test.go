@@ -314,6 +314,10 @@ func TestExecutionFrictionLoops(t *testing.T) {
 			req(1, "POST", mcp, 200, rpc(2, "tools/call", `{"name":"create","arguments":{"title":"a"},"_meta":{"progressToken":1}}`), nil),
 			req(2, "POST", mcp, 200, rpc(9, "tools/call", `{"arguments":{"title":"a"},"name":"create","_meta":{"progressToken":2}}`), nil),
 		}, []string{"POST /mcp x2"}, nil},
+		{"trailing data isn't JSON-RPC", []rec.Request{
+			req(1, "POST", mcp, 200, rpc(1, "tools/list", `{}`)+` x`, nil),
+			req(2, "POST", mcp, 200, rpc(1, "tools/list", `{}`)+` x`, nil),
+		}, []string{"POST /mcp x2"}, nil},
 		{"a JSON-RPC error is no success", []rec.Request{
 			withResp(req(1, "POST", mcp, 200, rpc(2, "tools/call", `{"name":"create"}`), nil), `{"jsonrpc":"2.0","id":2,"error":{"code":-32602}}`),
 			withResp(req(2, "POST", mcp, 200, rpc(3, "tools/call", `{"name":"create"}`), nil), `{"jsonrpc":"2.0","id":3,"error":{"code":-32602}}`),

@@ -2,6 +2,7 @@ package checks
 
 import (
 	"encoding/json"
+	"io"
 	"net/url"
 	"path"
 	"regexp"
@@ -537,6 +538,9 @@ func rpcCall(b []byte) []map[string]any {
 	d.UseNumber()
 	var v any
 	if d.Decode(&v) != nil {
+		return nil
+	}
+	if _, err := d.Token(); err != io.EOF { // one JSON value, nothing after it
 		return nil
 	}
 	one := func(v any) map[string]any {
