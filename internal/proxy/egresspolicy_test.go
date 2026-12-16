@@ -84,7 +84,7 @@ func TestEgressPolicyRefusesPrivate(t *testing.T) {
 	if got, _ := p.connectRefusalFor(context.Background(), "internal.example:443", false); got != "" {
 		t.Fatalf("a normal CONNECT to the run's own host: %q, want accepted", got)
 	}
-	if got, _ := p.connectRefusalFor(context.Background(), "internal.example:443", true); got != connectFiltered {
+	if got, _ := p.connectRefusalFor(context.Background(), "internal.example:443", true); got != connectFilteredName {
 		t.Fatalf("a strict CONNECT to the run's own host: %q, want the filter's refusal", got)
 	}
 	_, err = p.strictTransport.(*http.Transport).DialContext(context.Background(), "tcp", "internal.example:443")
@@ -94,7 +94,7 @@ func TestEgressPolicyRefusesPrivate(t *testing.T) {
 	// One public and one private answer: refused, as the probe refuses such a name when it dials
 	// directly.
 	p.LookupHost = func(context.Context, string) ([]string, error) { return []string{"93.184.215.14", "10.0.0.7"}, nil }
-	if got, _ := p.connectRefusalFor(context.Background(), "mixed.example:443", true); got != connectFiltered {
+	if got, _ := p.connectRefusalFor(context.Background(), "mixed.example:443", true); got != connectFilteredName {
 		t.Errorf("a strict CONNECT to a name with a private answer: %q, want refused", got)
 	}
 	if got, _ := p.connectRefusalFor(context.Background(), "mixed.example:443", false); got != "" {

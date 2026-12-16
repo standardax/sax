@@ -237,8 +237,8 @@ func TestGuardNamedLikeRefusalConfig(t *testing.T) {
 }
 
 // A CONNECT refused because the lookup gave no address is the lookup's failure, not the egress
-// filter's refusal: only a host whose every address the filter refuses is connectFiltered (recorded
-// as Refused "address not allowed").
+// filter's refusal: only a name whose every address the filter refuses is connectFilteredName
+// (recorded as Refused "address not allowed").
 func TestConnectRefusalTellsLookupFromFilter(t *testing.T) {
 	p, err := New(Config{OutDir: t.TempDir(), Listen: "127.0.0.1:0"})
 	if err != nil {
@@ -255,7 +255,7 @@ func TestConnectRefusalTellsLookupFromFilter(t *testing.T) {
 	} {
 		p.LookupHost = func(context.Context, string) ([]string, error) { return c.addrs, nil }
 		got, _ := p.connectRefusal(context.Background(), "api.vendor.test:443")
-		if (got == connectFiltered) != c.filtered || got == "" {
+		if (got == connectFilteredName) != c.filtered || got == "" {
 			t.Errorf("addresses %v: %q, filtered %v", c.addrs, got, c.filtered)
 		}
 	}

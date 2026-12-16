@@ -191,7 +191,7 @@ func proxysOwnAnswer(method string, status int, contentType string, body []byte,
 	}
 	code, msg := m.Error.Code, m.Error.Message
 	switch {
-	case status == http.StatusBadGateway && code == "upstream_error" && (msg == "bad gateway" || strings.HasPrefix(msg, "could not connect to ") ||
+	case status == http.StatusBadGateway && code == "upstream_error" && (msg == "bad gateway" || strings.HasPrefix(msg, "could not connect to ") || strings.HasPrefix(msg, "could not resolve host: ") ||
 		strings.HasPrefix(msg, "timed out connecting to ") || strings.HasPrefix(msg, "bad gateway: could not reach ")):
 	case status == http.StatusForbidden && code == "forbidden" && (msg == rec.ForbiddenMessage || msg == rec.ForbiddenMessageBefore):
 	case status == http.StatusServiceUnavailable && (code == "service_unavailable" && msg == "the service is busy: try again shortly" ||

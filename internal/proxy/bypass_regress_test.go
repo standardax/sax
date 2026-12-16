@@ -184,8 +184,9 @@ func TestJSONArrayUnderAPatternQueryKey(t *testing.T) {
 }
 
 // A gap now closed: the answer to a name the agent picks no longer tells a name resolving only to
-// private addresses from one that doesn't exist. At CONNECT both get the filter's bare 502; on the
-// plain path a dial the filter refused and a missing name both read "could not connect to <host>".
+// private addresses from one that doesn't exist. At CONNECT both get "502 Could Not Resolve Host";
+// on the plain path a dial the filter refused and a missing name both read "could not resolve host:
+// <host>"; and the sandbox's DNS then answers NXDOMAIN for both.
 func TestPrivateNameAnswersAsMissing(t *testing.T) {
 	p, err := New(Config{OutDir: t.TempDir()})
 	if err != nil {
@@ -216,12 +217,17 @@ func TestPrivateNameAnswersAsMissing(t *testing.T) {
 		}
 		return resp.Status
 	}
-	if priv, missing := status("private.example"), status("missing.example"); priv != "502 Bad Gateway" || missing != "502 Bad Gateway" {
+	if priv, missing := status("private.example"), status("missing.example"); priv != connectNoHostLine || missing != connectNoHostLine {
 		t.Errorf("CONNECT: private %q, missing %q", priv, missing)
+	}
+	for _, name := range []string{"private.example", "missing.example"} {
+		if !p.missing.has(name) {
+			t.Errorf("%s isn't noted missing for the DNS", name)
+		}
 	}
 	refused := upstreamMessage("private.example", &net.OpError{Op: "dial", Err: errDialRefused})
 	nx := upstreamMessage("missing.example", &net.DNSError{Err: "no such host", Name: "missing.example", IsNotFound: true})
-	if refused != "could not connect to private.example" || nx != "could not connect to missing.example" {
+	if refused != "could not resolve host: private.example" || nx != "could not resolve host: missing.example" {
 		t.Errorf("plain path: refused %q, missing %q", refused, nx)
 	}
 }

@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -1182,8 +1183,8 @@ func TestUnresolvableHostFailsAtConnect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resp.StatusCode != http.StatusBadGateway || resp.Status != connectFiltered {
-		t.Fatalf("got %q, want the egress filter's plain 502: a missing name and a refused one answer alike", resp.Status)
+	if resp.StatusCode != http.StatusBadGateway || resp.Status != connectNoHostLine {
+		t.Fatalf("got %q, want a 502 saying the name didn't resolve", resp.Status)
 	}
 	if strings.Contains(strings.ToLower(resp.Status), "sax") {
 		t.Fatalf("the status names the proxy: %q", resp.Status)
@@ -1191,12 +1192,20 @@ func TestUnresolvableHostFailsAtConnect(t *testing.T) {
 }
 
 func TestUpstreamMessage(t *testing.T) {
-	// A name that doesn't resolve and a refused dial (the egress filter's) give one message, so the
-	// agent can't tell which names resolve to an address it may not reach; a timeout keeps its own.
+	// A name that doesn't resolve and a name the egress filter refused every address of give one
+	// message, a failed lookup's, so the agent can't tell which names resolve to an address it may
+	// not reach; a refused IP address and a dial that failed are "could not connect"; a timeout
+	// keeps its own.
 	msg := upstreamMessage("api.example.com", &net.DNSError{Err: "no such host", Name: "api.example.com", IsNotFound: true})
-	refused := upstreamMessage("api.example.com", &net.OpError{Op: "dial", Net: "tcp", Err: fmt.Errorf("address refused")})
-	if msg != "could not connect to api.example.com" || refused != msg {
+	refused := upstreamMessage("api.example.com", &net.OpError{Op: "dial", Net: "tcp", Err: fmt.Errorf("10.0.0.1: %w", errDialRefused)})
+	if msg != "could not resolve host: api.example.com" || refused != msg {
 		t.Fatalf("got %q and %q", msg, refused)
+	}
+	if got := upstreamMessage("10.0.0.1:443", &net.OpError{Op: "dial", Net: "tcp", Err: fmt.Errorf("10.0.0.1: %w", errDialRefused)}); got != "could not connect to 10.0.0.1:443" {
+		t.Fatalf("a refused address: %q", got)
+	}
+	if got := upstreamMessage("api.example.com", &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}); got != "could not connect to api.example.com" {
+		t.Fatalf("a refused connection: %q", got)
 	}
 	if got := upstreamMessage("api.example.com", context.DeadlineExceeded); got != "timed out connecting to api.example.com" {
 		t.Fatalf("a timeout: %q", got)

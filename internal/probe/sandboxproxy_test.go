@@ -204,6 +204,7 @@ func TestSandboxProxyOwnBadGateway(t *testing.T) {
 	bodies := map[string]string{
 		"/bad":     `{"error":{"code":"upstream_error","message":"bad gateway"}}`,
 		"/connect": `{"error":{"code":"upstream_error","message":"could not connect to example.com"}}`,
+		"/resolve": `{"error":{"code":"upstream_error","message":"could not resolve host: example.com"}}`,
 		"/timeout": `{"error":{"code":"upstream_error","message":"timed out connecting to example.com"}}`,
 		"/reach":   `{"error":{"code":"upstream_error","message":"bad gateway: could not reach example.com"}}`,
 		"/vendor":  `{"error":{"code":"upstream_error","message":"the database is down"}}`,
@@ -231,7 +232,7 @@ func TestSandboxProxyOwnBadGateway(t *testing.T) {
 		io.WriteString(w, bodies[r.URL.Path])
 	})
 	c := New(Options{PerHost: time.Millisecond, Proxy: &SandboxProxy{URL: pu, CA: site.Certificate()}})
-	for path, proxys := range map[string]bool{"/bad": true, "/connect": true, "/timeout": true, "/reach": true, "/vendor": false, "/html": false,
+	for path, proxys := range map[string]bool{"/bad": true, "/connect": true, "/resolve": true, "/timeout": true, "/reach": true, "/vendor": false, "/html": false,
 		"/forbid": true, "/forbid0": true, "/busy": true, "/spend": true, "/spend0": true, "/vspend": false, "/v403": false} {
 		r := c.Do(context.Background(), Request{URL: "https://example.com" + path, NoRobots: true})
 		if got := r.Status == 0 && strings.Contains(r.Error, "proxy"); got != proxys {
