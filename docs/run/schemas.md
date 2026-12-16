@@ -59,6 +59,7 @@ Record is one run of one case.
 | `failures`, omitempty | array of object (`results.Failure`) | Failures are what sax saw fail the run whatever its Check finds (a local MCP server that never started): each is judged a failed, deciding assertion. Since schema version 4. |
 | `stopped`, omitempty | string | Stopped is the limit that stopped the run, if one did: "timeout", "turn limit", "usd limit", "suite budget" or "vendor budget". Incomplete then says how. |
 | `unobserved`, omitempty | boolean | Unobserved says sax observed less of the run than Incomplete's reason (the first one given) accounts for: another fault came after it (collecting the record failed after a limit stopped the run, say), or the case's Grade didn't run because the run was already incomplete (a limit stopping it is enough: its Grade-based checks would read nothing). A run its spend limit stopped is decided on what was recorded only when this is false (verdict.CutAfterPass). Records written before this field can't say, and read as false. |
+| `provider_wait`, omitempty | object (`results.ProviderWait`) or null | ProviderWait is how long the proxy held the harness's model calls because their provider refused them (429 or 503) and sent them again: nil when it never did. Up to 10 minutes of it don't count against the run's time limit. |
 | `vendor_usd`, omitempty | number | VendorUSD is what the run spent on the product, counted from the case's declared charges by the proxy (Grade's commands included) and Grader.Client: 0 without charges. |
 | `grade_vendor_usd`, omitempty | number | GradeVendorUSD is the part of VendorUSD counted as grading's, set only when the case gives grading its own allowance (Limits.GradeVendorUSD): Grader.Client's, and the agent container's requests after Grade began (Grade's commands, and any code of the agent's they ran); never a sidecar's. The agent's is the rest. With one cap for both the proxy doesn't count them apart, and it's 0. |
 | `vendor_uncounted`, omitempty | number | VendorUncounted is how many 2xx answers' cost couldn't be counted (a charge's PerResponse count that couldn't be read, or a request whose count couldn't be, without a cap): the run's vendor spend is more than VendorUSD by an unknown amount, so a vendor budget it counts toward can't be checked after it. |
@@ -116,6 +117,9 @@ Request is one HTTP request through the proxy and its response. Bodies are cappe
 | `lookup_detail`, omitempty | string | LookupDetail says, for a failed lookup, in sax's words, its class ("timeout", "no such host", "temporary", "refused", "canceled" or "failed"), its tries and how long they took ("timeout, 3 tries, 9.0s"): never the resolver's text. |
 | `tls`, omitempty | string | TLS is, on a CONNECT line, why its tunnel's TLS handshake with the proxy failed, when the proxy can tell: TLSClientRejectedCert. "" otherwise. |
 | `tls_alert`, omitempty | string | TLSAlert is the TLS alert the client sent rejecting the certificate ("unknown certificate authority", "bad certificate"): "" when it closed the connection without one. |
+| `provider_retries`, omitempty | number | ProviderRetries is how many times the proxy sent the harness's model call again because its provider answered 429 or 503: held from the client, which got only the last answer. 0 for a call the provider answered at once. |
+| `provider_wait_ms`, omitempty | number | ProviderWaitMS is how long the proxy waited, in all, before sending the call again. |
+| `provider_gave_up`, omitempty | boolean | ProviderGaveUp says the proxy passed the provider's refusal on, its window of about 5 minutes past. |
 | `replay`, omitempty | string | Replay is how sax fix served it: "hit" (from the cassette), "miss" (fetched live and added to the cassette, or a 504 with -strict-replay), "overlay" (a candidate page) or "shimmed" (a candidate shim replaced the live response). "" outside fix. The judge's bundle never shows it, nor the Live fields. |
 | `live_status`, omitempty | number | LiveStatus, LiveRespHeader and LiveRespBody are the live response a shim replaced, redacted; Status, RespHeader and RespBody are what the agent got. |
 | `live_resp_header`, omitempty | object: string keys to array of string | the live response's headers a shim replaced, redacted |
@@ -373,6 +377,16 @@ Failure is one thing sax saw fail a run (Record.Failures).
 | --- | --- | --- |
 | `what` | string | what should have held, the same in every run of the case: the assertion's description |
 | `why` | string | what happened in this run: the assertion's reason |
+
+### `results.ProviderWait`
+
+ProviderWait is Record.ProviderWait: the wall-clock seconds the proxy waited for the model provider (two calls held at once counting once), how many times it sent a refused call again, and whether it gave up on one (after about 5 minutes) and passed the refusal on.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `seconds` | number | wall-clock seconds waited, rounded |
+| `retries` | number | calls sent again |
+| `gave_up`, omitempty | boolean | a refusal passed on after the window |
 
 ### `results.CustomPrice`
 

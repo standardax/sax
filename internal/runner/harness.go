@@ -240,7 +240,9 @@ func (r *run) harnessSession(sb sandbox.Instance) Session {
 	}
 	if src := proxySource(r.sb, sb); src != nil {
 		env.ProviderRefused = providerRefused(src, r.clockSkew) // the skew measured at launch, before any turn
+		env.ProviderWait = providerWaitSince(src, r.clockSkew)
 	}
+	env.Deadline = r.deadlineNow
 	return play(r.h.NewSession(env))
 }
 
@@ -306,6 +308,25 @@ next:
 			}
 		}
 		out = append(out, c)
+	}
+	return out
+}
+
+// providerHosts are the hosts of the run's harness's model API (activeHarnessScope) the proxy holds
+// model calls at through their provider's 429s and 503s (proxy.Config.ProviderHosts): those of
+// harness, the run's harness hosts, they're among.
+func providerHosts(h *harness, spec Spec, harness []string) []string {
+	var out []string
+	for _, s := range activeHarnessScope(h, spec) {
+		if slices.Contains(out, s.Host) {
+			continue
+		}
+		for _, hh := range harness {
+			if host, _, _ := strings.Cut(hh, "/"); strings.EqualFold(host, s.Host) {
+				out = append(out, s.Host)
+				break
+			}
+		}
 	}
 	return out
 }

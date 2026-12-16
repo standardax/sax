@@ -320,9 +320,18 @@ type run struct {
 	startTargets targetRule
 
 	timedOut atomic.Bool // Spec.Timeout passed
-	mu       sync.Mutex
-	kill     func() // stops the agent's turn for good (the sandbox's Kill)
-	killOnce sync.Once
+	// soft is the running phase's time limit as the provider's waits extend it (nil between
+	// phases), under mu; providerExt is the extension the finished phases took; waitSource is where
+	// the proxy's waits file is read, set when the harness's session starts.
+	// providerHeldCut: the provider's fault (providerFault) is a turn its harness's own time limit
+	// ended after the proxy held its calls (common.ProviderHeldCut).
+	providerHeldCut bool
+	soft            *softLimit
+	providerExt     time.Duration
+	waitSource      atomic.Pointer[waitSource]
+	mu              sync.Mutex
+	kill            func() // stops the agent's turn for good (the sandbox's Kill)
+	killOnce        sync.Once
 	// proxyReadOK: collect read the proxy's requests.jsonl.
 	proxyReadOK bool
 	// registryFault is the Incomplete a registry's pre-flight failure gave the run (registryFault),
@@ -532,7 +541,8 @@ func (r *run) markIncomplete(why string) {
 // rec.IncompleteProvider for a run whose one fault was a turn the model provider refused for a
 // rate limit or quota (providerFault: no limit stopped it, nothing else failed before or after,
 // the run wasn't interrupted, has no error of its own, and its proxy's record shows the provider
-// refusing the harness: providerSeen); else "".
+// refusing the harness: providerSeen; or, for a turn its harness's own time limit ended after the
+// proxy held its calls, providerHeldMin of held time in it); else "".
 func (r *run) incompleteKind() string {
 	if r.otherFault || r.rec.Stopped != "" || (r.ctx != nil && r.ctx.Err() != nil) || r.runError() != nil {
 		return ""
@@ -541,7 +551,8 @@ func (r *run) incompleteKind() string {
 	case r.registryFault != "" && r.rec.Incomplete == r.registryFault && r.sess == nil && len(r.rec.Turns) == 0 &&
 		r.proxyReadOK && preflightSeen(r.rec.Preflight, r.rec.Requests):
 		return rec.IncompleteRegistry
-	case r.providerFault != "" && r.rec.Incomplete == r.providerFault && r.proxyReadOK && providerSeen(r.rec.Requests, r.providerTurn):
+	case r.providerFault != "" && r.rec.Incomplete == r.providerFault && r.proxyReadOK &&
+		(providerSeen(r.rec.Requests, r.providerTurn) || r.providerHeldCut && providerHeld(r.rec.Requests, r.providerTurn) >= providerHeldMin):
 		return rec.IncompleteProvider
 	}
 	return ""
@@ -550,25 +561,49 @@ func (r *run) incompleteKind() string {
 // providerSeen reports whether the proxy's record shows the model provider refusing the harness's
 // model requests (those carrying the harness's key) for a rate limit or its capacity during turn
 // t, as the last thing it answered them then: the last such request from just before the turn started to just after it
-// ended was answered 429 (or Anthropic's 529), sent on, not refused or blocked by sax. That's the
+// ended was answered 429 (or Anthropic's 529, or a 503 the proxy held through its window and gave
+// up on), sent on, not refused or blocked by sax. "Last" is by when the answer came: a request the
+// proxy held is ordered at its arrival plus its wait. That's the
 // evidence the turn failed for the provider's limit, not for another reason while some other
 // request got a 429, and that the failed turn's words are the provider's, not text the model wrote
 // (a harness can put the agent's reply in a failed turn's detail).
 func providerSeen(reqs []rec.Request, t rec.Turn) bool {
 	const before, after = 2 * time.Second, 5 * time.Second
 	var last *rec.Request
+	answered := func(q *rec.Request) time.Duration { return q.At + time.Duration(q.ProviderWaitMS)*time.Millisecond }
 	for i := range reqs {
 		q := &reqs[i]
 		// The model API's requests only: those that carried the harness's key (not its telemetry, nor
 		// anything else sent to its hosts).
-		if !q.Harness || !slices.Contains(q.Using, proxy.HarnessCredential) || q.At < t.Start-before || q.At > t.End+after {
+		if !q.Harness || !slices.Contains(q.Using, proxy.HarnessCredential) || q.At < t.Start-before || answered(q) > t.End+after {
 			continue
 		}
-		if last == nil || q.At >= last.At {
+		if last == nil || answered(q) >= answered(last) {
 			last = q
 		}
 	}
-	return last != nil && last.Blocked == "" && last.Refused == "" && (last.Status == 429 || last.Status == 529)
+	return last != nil && last.Blocked == "" && last.Refused == "" && providerRefusal(last.Status, last.ProviderGaveUp)
+}
+
+// providerRefusal reports whether a model call's status is its provider's refusal for a rate
+// limit or its capacity: 429, Anthropic's 529, or a 503 the proxy held and gave up on.
+func providerRefusal(status int, gaveUp bool) bool {
+	return status == 429 || status == 529 || status == 503 && gaveUp
+}
+
+// providerHeld is how long, in wall-clock time, the proxy held the harness's model calls (those
+// carrying its key) through their provider's refusals during turn t: two held at once count once.
+func providerHeld(reqs []rec.Request, t rec.Turn) time.Duration {
+	var pw providerWaits
+	base := time.Time{}
+	for _, q := range reqs {
+		if !q.Harness || q.ProviderWaitMS <= 0 || !slices.Contains(q.Using, proxy.HarnessCredential) {
+			continue
+		}
+		s := base.Add(q.At)
+		pw.spans = append(pw.spans, waitSpan{start: s, end: s.Add(time.Duration(q.ProviderWaitMS) * time.Millisecond)})
+	}
+	return pw.within(base.Add(t.Start), base.Add(t.End))
 }
 
 // NotSavedReason is the Incomplete of a verdict returned when the run's files couldn't be saved.
@@ -839,6 +874,12 @@ func (r *run) collect() {
 	// as late.
 	r.proxySeen, r.collected = r.proxyRead, r.sb != nil && r.proxyReadOK
 	r.keylessCollect()
+	if pw, ok := r.providerWaitsNow(r.detached()); ok {
+		var note string
+		if r.rec.ProviderWait, note = providerWaitRecord(pw, time.Time{}); note != "" {
+			r.notes = append(r.notes, note)
+		}
+	}
 	r.rec.Fetches = withBrowserFetches(r.rec.Fetches, r.rec.Requests)
 	if r.spec.Replay != nil && r.sb != nil {
 		r.notes = append(r.notes, replayNotes(r.rec.Requests, r.spec.Replay.Strict)...)

@@ -217,7 +217,8 @@ func TestCommandOutput(t *testing.T) {
 
 func TestPrintTimeout(t *testing.T) {
 	now := time.Now()
-	if got := printTimeout(context.Background(), now); got != "" {
+	s := New(nil, "")
+	if got := s.printTimeout(context.Background(), now); got != "" {
 		t.Fatalf("no deadline: %q", got)
 	}
 	for _, tc := range []struct {
@@ -230,10 +231,18 @@ func TestPrintTimeout(t *testing.T) {
 		{-time.Second, "1s"},
 	} {
 		ctx, cancel := context.WithDeadline(context.Background(), now.Add(tc.left))
-		if got := printTimeout(ctx, now); got != tc.want {
+		if got := s.printTimeout(ctx, now); got != tc.want {
 			t.Errorf("%s left: %q, want %q", tc.left, got, tc.want)
 		}
 		cancel()
+	}
+	// The run's limit as it stands (SessionEnv.Deadline), not the context's, which is the most it
+	// can be extended to for the provider's waits.
+	s.deadline = func(context.Context) (time.Time, bool) { return now.Add(100 * time.Second), true }
+	ctx, cancel := context.WithDeadline(context.Background(), now.Add(time.Hour))
+	defer cancel()
+	if got := s.printTimeout(ctx, now); got != "90s" {
+		t.Errorf("with the session's deadline: %q", got)
 	}
 }
 

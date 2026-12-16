@@ -27,22 +27,33 @@ func (r *run) containerDeadline() time.Time {
 	if r.spec.Timeout <= 0 {
 		return time.Time{}
 	}
-	return time.Now().Add(r.spec.Timeout + collectTimeout + teardownMargin)
+	return time.Now().Add(r.spec.Timeout + maxProviderExtension + collectTimeout + teardownMargin)
 }
 
 // session runs Drive, collects the record and runs Grade. Drive and Grade together run within
 // Limits.Timeout (Spec.Timeout): when it passes, the agent's turn is stopped (the agent container
 // is killed, not just the docker CLI) and the run is incomplete. Collect isn't counted: it has its
-// own bound (collectTimeout), and Grade gets what Drive left of the limit.
+// own bound (collectTimeout), and Grade gets what Drive left of the limit. Nor is the time the
+// proxy held the harness's model calls through their provider's refusals, up to
+// maxProviderExtension over the run (softLimit).
 func (r *run) session(parent context.Context) {
 	left := r.spec.Timeout
 	// phase runs f under what's left of the limit, watched: the watcher kills the agent when it
 	// passes. The timeout is read after the watcher has finished, so a deadline that passed
-	// meanwhile is still recorded.
+	// meanwhile is still recorded. The limit moves later by the provider's waits (softLimit); the
+	// phase's context has a fixed deadline at the most it can move to.
 	phase := func(f func()) {
 		ctx, cancel := parent, context.CancelFunc(func() {})
+		began := time.Now()
+		var soft *softLimit
 		if r.spec.Timeout > 0 {
-			ctx, cancel = context.WithTimeoutCause(parent, max(left, time.Nanosecond), errRunTimeout)
+			budget := max(maxProviderExtension-r.providerExt, 0)
+			lim := max(left, time.Nanosecond)
+			hctx, hcancel := context.WithDeadlineCause(parent, began.Add(lim+budget), errRunTimeout)
+			cctx, ccancel := context.WithCancelCause(hctx)
+			soft = startSoftLimit(began, lim, budget, r.providerWaitsNow, ccancel)
+			ctx, cancel = cctx, func() { ccancel(nil); hcancel() }
+			r.setSoft(soft)
 		}
 		done, watched := make(chan struct{}), make(chan struct{})
 		go func() {
@@ -50,9 +61,16 @@ func (r *run) session(parent context.Context) {
 			r.watch(ctx, done)
 		}()
 		r.ctx = ctx
-		began := time.Now()
 		f()
-		left -= time.Since(began)
+		var held time.Duration
+		if soft != nil {
+			rctx, rcancel := context.WithTimeout(context.WithoutCancel(parent), providerReadTimeout)
+			held = soft.stop(rctx)
+			rcancel()
+			r.setSoft(nil)
+		}
+		left -= time.Since(began) - held
+		r.providerExt += held
 		close(done)
 		<-watched
 		if r.timeUp() { // a deadline that passed after f returned, which the watcher may have missed
@@ -319,3 +337,39 @@ func (r *run) refuseUnpriced() error {
 // (harness.Def.PriceName): the model asked for, else the harness's default or the one it's known
 // to choose (Codex's).
 func (r *run) priceModel() string { return r.h.PriceName(r.spec.Model, r.prices) }
+
+// setSoft sets the phase's soft limit (nil between phases), which a harness reads its own time
+// limit for a turn from (deadlineNow).
+func (r *run) setSoft(s *softLimit) {
+	r.mu.Lock()
+	r.soft = s
+	r.mu.Unlock()
+}
+
+// deadlineNow is harness.SessionEnv.Deadline: the phase's limit as the provider's waits have moved
+// it, read now; false with no limit.
+func (r *run) deadlineNow(ctx context.Context) (time.Time, bool) {
+	r.mu.Lock()
+	s := r.soft
+	r.mu.Unlock()
+	if s == nil {
+		return time.Time{}, false
+	}
+	return s.current(ctx), true
+}
+
+// providerWaitsNow reads the proxy's waits file through the run's sandbox, once its harness's
+// session has one (waitSource); false before.
+func (r *run) providerWaitsNow(ctx context.Context) (providerWaits, bool) {
+	ws := r.waitSource.Load()
+	if ws == nil {
+		return providerWaits{}, false
+	}
+	return readProviderWaits(ctx, ws.sb, ws.skew)
+}
+
+// waitSource is where the proxy's waits file is read from: the run's sandbox, and its clock's skew.
+type waitSource struct {
+	sb   sandbox.Instance
+	skew time.Duration
+}

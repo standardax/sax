@@ -222,16 +222,25 @@ approval is otherwise refused, and the turn may end with nothing); agy's own ter
 command ran under `--cap-drop ALL`). `--settings` applies settings for the run only, never saved: `modelProvider`
 `gemini` makes agy use `GEMINI_API_KEY` instead of starting a Google sign-in, with nothing written to the agent's
 home. Later turns pass `--conversation` with the first turn's ID. `--print-timeout` is the run's remaining time
-(the turn context's deadline) less a tenth of it, at most 15 s, so agy ends a turn `Limits.Timeout` is about to cut
+(`SessionEnv.Deadline`, the run's limit as the provider's waits have moved it, else the turn context's deadline)
+less a tenth of it, at most 15 s, so agy ends a turn `Limits.Timeout` is about to cut
 with its events flushed and exits 3 (or 0, with a `SUCCESS` result whose `finished_reason` is `print_timeout`): that's
-`ErrPrintTimeout`, which wraps `harness.ErrTimeLimit`, and the runner stops the run as a timeout, naming the cut. Without a deadline the flag
+`ErrPrintTimeout`, which wraps `harness.ErrTimeLimit`, and the runner stops the run as a timeout, naming the cut.
+The flag is fixed when agy starts, so a wait for the provider during the turn can't move it: when the proxy held the
+turn's model calls 30 s or more (`SessionEnv.ProviderWait`), the cut is the provider's instead, a failed turn worded
+as its rate limit (`TestPrintTimeoutAfterProviderHeld`), and the runner marks it `incomplete_kind: "provider"` from the
+held time in the record (`providerHeld`). Without a deadline the flag
 is left out (agy waits for the turn, background tasks included).
 
-agy retries a model call its provider refused (Gemini's 429 `RESOURCE_EXHAUSTED`) on its own, about 9 times over 2
+Gemini refuses a project's calls to a model in bursts of minutes (an instant 429 `RESOURCE_EXHAUSTED` with no
+`RetryInfo`). The proxy holds agy's model call through them for about 5 minutes ([the proxy](proxy.md), "Holding
+model calls"), so agy sees a slow answer, not a refusal; only once the proxy gives up does agy see the 429.
+agy retries a model call its provider refused on its own, about 9 times over 2
 minutes, and its stream shows each try only as an `error_message` step. At the turn's first `error_message` step before
 any `agent_response` or `tool` step, the session reads the proxy's record (`SessionEnv.ProviderRefused`, the runner's
 `providerRefused`: `providerSeen`'s rule, live, with the sandbox's clock corrected) up to 3 times, 500 ms apart. When
-the last of agy's key-carrying model calls since the turn began was answered 429 or 529, and sax didn't refuse or
+the last of agy's key-carrying model calls since the turn began was answered 429 or 529 (or a 503 the proxy gave up
+on), and sax didn't refuse or
 block it, the session stops the agent's processes (`KillProcesses`), ends the exec, and fails the turn as the
 provider's rate limit, with a known $0 spend (no model step ran). The runner then reads it as any failed turn
 (`common.ProviderLimited`, then `providerSeen` on the full record), so the run is `incomplete_kind: "provider"`.

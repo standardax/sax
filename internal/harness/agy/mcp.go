@@ -59,6 +59,7 @@ func newSession(env harness.SessionEnv) harness.Session {
 	s := New(env.Sandbox, env.Model)
 	s.dir, s.prices = env.WorkDir, env.Prices
 	s.providerRefused = env.ProviderRefused
+	s.providerWait, s.deadline = env.ProviderWait, env.Deadline
 	if env.Sandbox != nil {
 		s.killProcs = env.Sandbox.KillProcesses
 	}
