@@ -105,18 +105,20 @@ func (p *Proxy) dialAllowedStrict(ip netip.Addr) error {
 // dial is the upstream Transport's DialContext: every address it tries, after resolution, passes
 // dialAllowed first (net.Dialer.Control runs before each connect).
 func (p *Proxy) dial(ctx context.Context, network, addr string) (net.Conn, error) {
-	return p.dialChecked(ctx, network, addr, p.dialAllowed)
+	return p.dialChecked(ctx, network, addr, false, p.dialAllowed)
 }
 
 // dialStrict is the strict upstream Transport's DialContext: dial with dialAllowedStrict.
 func (p *Proxy) dialStrict(ctx context.Context, network, addr string) (net.Conn, error) {
-	return p.dialChecked(ctx, network, addr, func(_ string, ip netip.Addr) error { return p.dialAllowedStrict(ip) })
+	return p.dialChecked(ctx, network, addr, true, func(_ string, ip netip.Addr) error { return p.dialAllowedStrict(ip) })
 }
 
 // dialChecked dials addr, every address it tries passing allowed first. A name is looked up once
 // for every CONNECT and dial to it (Proxy.lookup), and its addresses dialed in turn, IPv4 first,
-// each within its share of the dial's 30 seconds (at least 5).
-func (p *Proxy) dialChecked(ctx context.Context, network, addr string, allowed func(host string, ip netip.Addr) error) (net.Conn, error) {
+// each within its share of the dial's 30 seconds (at least 5). A name found missing, or resolving
+// only to addresses the filter refuses (not under strict's tighter filter), is noted for the
+// sandbox's DNS (missingNames).
+func (p *Proxy) dialChecked(ctx context.Context, network, addr string, strict bool, allowed func(host string, ip netip.Addr) error) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return nil, err
@@ -142,16 +144,22 @@ func (p *Proxy) dialChecked(ctx context.Context, network, addr string, allowed f
 	}
 	addrs, err := p.lookup(ctx, host)
 	if err != nil {
+		if notFound(err) && !strict {
+			p.missing.note(host)
+		}
 		return nil, &net.OpError{Op: "dial", Net: network, Err: err}
 	}
 	ips := dialOrder(addrs)
+	if len(ips) == 0 && !strict {
+		p.missing.note(host)
+	}
 	if len(ips) == 0 {
 		return nil, &net.OpError{Op: "dial", Net: network, Err: &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}}
 	}
 	dctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	deadline, _ := dctx.Deadline()
-	var first error
+	var first, firstReached error
 	reached := false // an address the filter allowed was tried
 	for i, ip := range ips {
 		d.Timeout = time.Until(deadline) / time.Duration(len(ips)-i)
@@ -159,7 +167,12 @@ func (p *Proxy) dialChecked(ctx context.Context, network, addr string, allowed f
 		if err == nil {
 			return c, nil
 		}
-		reached = reached || !errors.Is(err, errDialRefused)
+		if !errors.Is(err, errDialRefused) {
+			reached = true
+			if firstReached == nil {
+				firstReached = err
+			}
+		}
 		if first == nil {
 			first = err
 		}
@@ -171,6 +184,14 @@ func (p *Proxy) dialChecked(ctx context.Context, network, addr string, allowed f
 		// None of the answer's addresses connected: the next dial looks the name up again (a
 		// service that moved, a DNS failover).
 		p.lookups.forgetHost(host)
+	}
+	if reached {
+		// An address it may reach was tried: its failure, not the filter's (which would read as
+		// a name that doesn't resolve, upstreamMessage).
+		return nil, firstReached
+	}
+	if errors.Is(first, errDialRefused) && !strict {
+		p.missing.note(host) // only addresses the egress filter refuses: as good as missing
 	}
 	return nil, first
 }

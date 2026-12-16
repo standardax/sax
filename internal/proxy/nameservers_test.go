@@ -108,7 +108,8 @@ func fakeDNS(pc net.PacketConn, last byte, hits *atomic.Int32) {
 
 // What a nameserver answers still passes the dial filter: a resolver that answers a public name
 // with a private, link-local or unspecified address gets the CONNECT refused as "address not
-// allowed" (rec.RefusedAddress), never dialed. (A cloud VM under gVisor gave exactly this refusal.)
+// allowed" (rec.RefusedAddress, the status a name every address of which the filter refuses gets), never
+// dialed. (A cloud VM under gVisor gave exactly this refusal.)
 func TestNameserverAnswersPassTheDialFilter(t *testing.T) {
 	for _, addr := range [][]byte{{10, 0, 0, 1}, {169, 254, 169, 254}, {0, 0, 0, 0}, {127, 0, 0, 1}, {100, 64, 0, 1}} {
 		pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
@@ -124,7 +125,7 @@ func TestNameserverAnswersPassTheDialFilter(t *testing.T) {
 		}
 		p.resolver = nameserverResolver([]string{pc.LocalAddr().String()})
 		got, lookup := p.connectRefusal(context.Background(), "registry.example:443")
-		if got != connectFiltered || lookup != "" || hits.Load() == 0 {
+		if got != connectFilteredName || lookup != "" || hits.Load() == 0 {
 			t.Errorf("an answer of %v: %q %q (queries %d), want the filter's refusal", addr, got, lookup, hits.Load())
 		}
 	}

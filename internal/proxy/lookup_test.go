@@ -30,21 +30,27 @@ func TestConnectRefusalLookupKind(t *testing.T) {
 		status string
 		lookup string
 	}{
-		{"nxdomain", nil, &net.DNSError{Err: "no such host", Name: "x", IsNotFound: true}, connectUnreachable, rec.LookupNoSuchHost},
-		{"wrapped nxdomain", nil, fmt.Errorf("lookup: %w", &net.DNSError{Err: "no such host", IsNotFound: true}), connectUnreachable, rec.LookupNoSuchHost},
-		{"no address", nil, nil, connectUnreachable, rec.LookupNoSuchHost},
+		{"nxdomain", nil, &net.DNSError{Err: "no such host", Name: "x", IsNotFound: true}, connectNoHost, rec.LookupNoSuchHost},
+		{"wrapped nxdomain", nil, fmt.Errorf("lookup: %w", &net.DNSError{Err: "no such host", IsNotFound: true}), connectNoHost, rec.LookupNoSuchHost},
+		{"no address", nil, nil, connectNoHost, rec.LookupNoSuchHost},
 		{"timeout", nil, &net.DNSError{Err: "i/o timeout", IsTimeout: true}, connectUnreachable, rec.LookupFailed},
 		{"servfail", nil, &net.DNSError{Err: "server misbehaving", IsTemporary: true}, connectUnreachable, rec.LookupFailed},
 		{"canceled", nil, context.Canceled, connectUnreachable, rec.LookupFailed},
-		{"filtered", []string{"10.0.0.1"}, nil, connectFiltered, ""},
+		{"filtered", []string{"10.0.0.1"}, nil, connectFilteredName, ""},
 	} {
 		p.LookupHost = func(context.Context, string) ([]string, error) { return c.addrs, c.err }
 		status, lookup := p.connectRefusal(context.Background(), "api.vendor.test:443")
 		if status != c.status || lookup != c.lookup {
 			t.Errorf("%s: %q %q, want %q %q", c.name, status, lookup, c.status, c.lookup)
 		}
-		if statusLine(status) != connectFiltered {
-			t.Errorf("%s: the agent's status line is %q", c.name, statusLine(status))
+		// A name that doesn't exist and one resolving only to refused addresses read alike, as a
+		// name that didn't resolve; a lookup that failed for now is the plain 502.
+		want := connectNoHostLine
+		if c.lookup == rec.LookupFailed {
+			want = connectFiltered
+		}
+		if statusLine(status) != want {
+			t.Errorf("%s: the agent's status line is %q, want %q", c.name, statusLine(status), want)
 		}
 	}
 }

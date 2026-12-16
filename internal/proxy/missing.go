@@ -1,0 +1,68 @@
+// Names the proxy has found don't exist, for the sandbox's DNS.
+
+package proxy
+
+import (
+	"errors"
+	"net"
+	"strings"
+	"sync"
+	"time"
+)
+
+// missingFor is how long the sandbox's DNS answers NXDOMAIN for a name the proxy found missing,
+// and maxMissing how many names it keeps (past it, it starts again).
+const (
+	missingFor = 5 * time.Minute
+	maxMissing = 4096
+)
+
+// missingNames are the names a CONNECT or a dial found don't resolve, or resolve only to
+// addresses the egress filter refuses, with when. The sandbox's DNS answers NXDOMAIN for them
+// (dnsAnswer), so a client that looks a name up after the proxy refused it (nslookup, dig, ping,
+// getent, or one that ignores the proxy variables) sees a name that doesn't exist, as it would
+// without sax, rather than the proxy's address. It's filled only by lookups the proxy made for a
+// recorded CONNECT or request: the DNS never looks a name up itself.
+type missingNames struct {
+	mu sync.Mutex
+	at map[string]time.Time
+}
+
+func missingKey(host string) string {
+	return strings.TrimSuffix(strings.ToLower(strings.Trim(host, "[]")), ".")
+}
+
+// note records host as missing now.
+func (m *missingNames) note(host string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.at == nil || len(m.at) >= maxMissing {
+		m.at = map[string]time.Time{}
+	}
+	m.at[missingKey(host)] = time.Now()
+}
+
+// forget drops host: a lookup found an address the proxy may reach.
+func (m *missingNames) forget(host string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.at, missingKey(host))
+}
+
+// has reports whether host was found missing within missingFor.
+func (m *missingNames) has(host string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t, ok := m.at[missingKey(host)]
+	if ok && time.Since(t) > missingFor {
+		delete(m.at, missingKey(host))
+		return false
+	}
+	return ok
+}
+
+// notFound reports whether err is a lookup's answer that the name doesn't exist.
+func notFound(err error) bool {
+	var dnsErr *net.DNSError
+	return errors.As(err, &dnsErr) && dnsErr.IsNotFound
+}

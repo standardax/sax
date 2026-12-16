@@ -55,15 +55,16 @@ func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 	source := p.source(r)
 	strict := len(r.Header.Values(proxyenv.EgressHeader)) > 0
 	// A host that doesn't exist fails here, as it would behind any forward proxy, rather than as
-	// an HTTP error inside an accepted tunnel: an agent should see its own typo, not a proxy. A
-	// host whose every address is one the proxy never dials (dialAllowed) is refused here too, with
-	// a plain 502, so the answer doesn't tell a private name from a public one.
+	// an HTTP error inside an accepted tunnel: an agent should see its own typo, not a proxy, so
+	// the status line says the name didn't resolve. A name whose every address is one the proxy
+	// never dials (dialAllowed) gets the same line, so the answer doesn't tell a private name from
+	// a missing one; a refused IP address, or a lookup that failed for now, a plain 502.
 	if status, lookup, detail := p.connectCheck(p.stopped, target, strict); status != "" {
 		c.Write([]byte("HTTP/1.1 " + statusLine(status) + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"))
 		c.Close()
 		p.pend.done(c)
 		refused := ""
-		if status == connectFiltered {
+		if status == connectFiltered || status == connectFilteredName {
 			refused = rec.RefusedAddress // not a lookup's failure: the egress filter's
 		}
 		p.connectLineLookup(arrived, target, source, http.StatusBadGateway, refused, lookup, detail)
@@ -84,7 +85,7 @@ func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 }
 
 // connectRefusal is the status line refusing a CONNECT to target before its tunnel is accepted,
-// or "", and, for connectUnreachable, why the lookup failed (a rec.Lookup* kind, for the record
+// or "", and, for connectNoHost or connectUnreachable, why the lookup failed (a rec.Lookup* kind, for the record
 // only). A host the harness uses or a guard names isn't looked up: its requests are refused or
 // dialed (through dialAllowed) inside the tunnel.
 func (p *Proxy) connectRefusal(ctx context.Context, target string) (status, lookup string) {
@@ -127,11 +128,19 @@ func (p *Proxy) connectCheck(ctx context.Context, target string, strict bool) (s
 		addrs, err = p.lookup(ctx, host) // the upstream dialer's, shared with it, so the check and the dial agree
 	}
 	if err != nil {
-		// A name that doesn't resolve, or whose lookup failed, is answered as a host the egress
-		// filter refuses is: one status line, so the agent can't tell which names resolve to an
-		// address it may not reach. The record still tells them apart (Refused, the filter's only),
-		// and says why the lookup failed (Lookup).
-		return connectUnreachable, lookupKind(err), lookupDetail(err)
+		// A name that doesn't resolve is answered as a name the egress filter refuses every address
+		// of is: one status line, so the agent can't tell which names resolve to an address it may
+		// not reach. The record still tells them apart (Refused, the filter's only), and says why
+		// the lookup failed (Lookup). A lookup that failed for now (a timeout, a resolver's error)
+		// is a plain 502.
+		kind := lookupKind(err)
+		if kind == rec.LookupNoSuchHost {
+			if !strict {
+				p.missing.note(host)
+			}
+			return connectNoHost, kind, lookupDetail(err)
+		}
+		return connectUnreachable, kind, lookupDetail(err)
 	}
 	filtered, ok := false, false
 	for _, a := range addrs {
@@ -142,6 +151,7 @@ func (p *Proxy) connectCheck(ctx context.Context, target string, strict bool) (s
 		if allowed(host, ip) == nil {
 			ok = true
 			if !strict {
+				p.missing.forget(host)
 				return "", "", ""
 			}
 			continue
@@ -158,11 +168,15 @@ func (p *Proxy) connectCheck(ctx context.Context, target string, strict bool) (s
 		// No address at all: the lookup's failure, not the filter's. An answer with no address is
 		// a name without one; one with only strings that aren't addresses, a failed lookup.
 		if len(addrs) == 0 {
-			return connectUnreachable, rec.LookupNoSuchHost, ""
+			if !strict {
+				p.missing.note(host)
+			}
+			return connectNoHost, rec.LookupNoSuchHost, ""
 		}
 		return connectUnreachable, rec.LookupFailed, ""
 	}
-	return connectFiltered, "", ""
+	p.missing.note(host) // only addresses it may not reach: as good as missing, to the agent
+	return connectFilteredName, "", ""
 }
 
 // lookupKind is why a lookup failed, as the record says it (Request.Lookup): a name that doesn't
@@ -195,20 +209,32 @@ func (p *Proxy) connectLineLookup(arrived time.Time, target, source string, stat
 		Refused: refused, Lookup: lookup, LookupDetail: detail}})
 }
 
-// connectFiltered is connectRefusal's status for a host whose every address the egress filter
-// refuses (dialAllowed).
+// connectFiltered is connectRefusal's status for an IP address the egress filter refuses
+// (dialAllowed), or, under strict, a name any of whose addresses it refuses.
 const connectFiltered = "502 Bad Gateway"
 
-// connectUnreachable is connectRefusal's answer for a host whose lookup failed or found nothing:
-// written as connectFiltered's status line (statusLine), but not the filter's refusal in the
-// record (connectLineRefused).
+// connectUnreachable is connectRefusal's answer for a host whose lookup failed for now (a
+// timeout, a resolver's error): written as connectFiltered's status line (statusLine).
 const connectUnreachable = "502 unreachable"
 
-// statusLine is the status line a CONNECT refusal is answered with: a host that doesn't resolve
-// gets the egress filter's.
+// connectNoHost is connectRefusal's answer for a name that doesn't resolve, and
+// connectFilteredName for one every address of which the egress filter refuses: both written as
+// connectNoHostLine (statusLine), which says the name didn't resolve, so the agent rechecks a
+// name it guessed rather than reading a blocked network; the record tells them apart
+// (connectLineRefused).
+const (
+	connectNoHost       = "502 no such host"
+	connectFilteredName = "502 filtered name"
+	connectNoHostLine   = "502 Could Not Resolve Host"
+)
+
+// statusLine is the status line a CONNECT refusal is answered with.
 func statusLine(status string) string {
-	if status == connectUnreachable {
+	switch status {
+	case connectUnreachable:
 		return connectFiltered
+	case connectNoHost, connectFilteredName:
+		return connectNoHostLine
 	}
 	return status
 }

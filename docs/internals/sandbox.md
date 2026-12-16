@@ -22,7 +22,8 @@ with a clear error instead of running without it. Rootless Podman passes this ch
 real runs fail at the proxy's teardown copy, and its socket can mount the host's home folder
 ([remote Docker](../run/remote-docker.md#keep-the-socket-from-coding-agents)). `proxy` is also
 in the agent's `/etc/hosts` (`--add-host`), so the proxy variables work whatever answers DNS. The proxy answers every
-name with its own address, the run's sidecars with theirs, and forwards nothing ([the proxy](proxy.md), "The
+name with its own address, the run's sidecars with theirs, a name its own lookup for a CONNECT just found missing
+with NXDOMAIN, and forwards nothing ([the proxy](proxy.md), "The
 transparent side"), so a client that ignores the proxy variables (undici's own `Agent`, httpx with
 `trust_env=False`, a Go transport without `Proxy`, a raw TLS socket, `curl --noproxy '*'`) connects to the proxy on
 80, 443 or a `World.Ports` port and is recorded like the rest (`TestTransparentEgressDocker`). Start turns the

@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/standardax/sax/internal/pattern"
 )
 
 // dnsQuery builds a query for name (labels as given, case kept), with an EDNS0 OPT record when
@@ -430,5 +432,99 @@ func TestDNSAcceptErrorsDontSpin(t *testing.T) {
 	<-done
 	if n := l.calls.Load(); n > 30 {
 		t.Errorf("%d accepts in 100ms", n)
+	}
+}
+
+// A name the proxy found doesn't resolve, or resolves only to addresses the egress filter refuses,
+// is NXDOMAIN to the sandbox's DNS afterwards, for every query type, as it would be without sax;
+// a name never tried still gets the proxy's address (the DNS never looks a name up itself). A
+// harness host, a guarded host, localhost and a sidecar are never NXDOMAIN; a name found again is
+// the proxy's address again; and a strict request's (the static probe's) refusals note nothing.
+func TestDNSAnswersMissingNames(t *testing.T) {
+	cfg := Config{OutDir: t.TempDir(), Listen: "127.0.0.1:0", HarnessHosts: []string{"api.model.test"},
+		Guards:      []Guard{{Name: "prod", Method: "*", To: []pattern.Spec{spec("prod.vendor.test", "/*")}}},
+		Transparent: &Transparent{Hosts: map[string]string{"db": "172.20.0.5"}}}
+	p, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found atomic.Bool
+	var asked atomic.Int32
+	p.LookupHost = func(_ context.Context, host string) ([]string, error) {
+		asked.Add(1)
+		switch {
+		case host == "private.vendor.test":
+			return []string{"10.1.2.3"}, nil
+		case host == "later.vendor.test" && found.Load(), host == "public.vendor.test":
+			return []string{"93.184.216.34"}, nil
+		}
+		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+	}
+	local := netip.MustParseAddr("172.20.0.2")
+	ask := func(name string, qtype uint16) dnsResult {
+		q := dnsQuery(7, name, qtype, false)
+		return parseDNS(t, q, p.dnsAnswer(q, local))
+	}
+	if d := ask("sandbox.guessed.test", 1); d.rcode != 0 || d.a != local || asked.Load() != 0 {
+		t.Fatalf("a name never tried: %+v (lookups %d)", d, asked.Load())
+	}
+	for _, h := range []string{"sandbox.guessed.test", "private.vendor.test", "public.vendor.test", "later.vendor.test",
+		"api.model.test", "prod.vendor.test"} {
+		p.connectRefusal(context.Background(), h+":443")
+	}
+	for _, h := range []string{"api.model.test", "prod.vendor.test", "localhost", "db"} {
+		p.missing.note(h) // as a dial that failed would
+	}
+	if _, _, _ = p.connectCheck(context.Background(), "strict-only.vendor.test:443", true); p.missing.has("strict-only.vendor.test") {
+		t.Error("a strict CONNECT's refusal was noted")
+	}
+	for _, c := range []struct {
+		name string
+		nx   bool
+		a    netip.Addr
+	}{
+		{"sandbox.guessed.test", true, netip.Addr{}},
+		{"Sandbox.Guessed.TEST", true, netip.Addr{}},
+		{"private.vendor.test", true, netip.Addr{}},
+		{"later.vendor.test", true, netip.Addr{}},
+		{"public.vendor.test", false, local},
+		{"api.model.test", false, local},
+		{"prod.vendor.test", false, local},
+		{"localhost", false, netip.MustParseAddr("127.0.0.1")},
+		{"db", false, netip.MustParseAddr("172.20.0.5")},
+	} {
+		for _, qtype := range []uint16{1, 28, 65} {
+			d := ask(c.name, qtype)
+			want := c.a
+			if qtype != 1 {
+				want = netip.Addr{}
+			}
+			if (d.rcode == rcodeNXDomain) != c.nx || d.a != want || d.qd != 1 {
+				t.Errorf("%s type %d: %+v, want NXDOMAIN %v", c.name, qtype, d, c.nx)
+			}
+		}
+	}
+	found.Store(true)
+	p.connectRefusal(context.Background(), "later.vendor.test:443")
+	if d := ask("later.vendor.test", 1); d.rcode != 0 || d.a != local {
+		t.Errorf("a name found again: %+v", d)
+	}
+}
+
+// A missing name is kept for missingFor, and the list is bounded.
+func TestMissingNamesExpireAndAreBounded(t *testing.T) {
+	var m missingNames
+	m.note("a.test")
+	m.mu.Lock()
+	m.at["a.test"] = time.Now().Add(-missingFor - time.Second)
+	m.mu.Unlock()
+	if m.has("a.test") {
+		t.Error("an old entry is still missing")
+	}
+	for i := 0; i <= maxMissing; i++ {
+		m.note(strconv.Itoa(i) + ".test")
+	}
+	if n := len(m.at); n > maxMissing {
+		t.Errorf("%d names kept", n)
 	}
 }
