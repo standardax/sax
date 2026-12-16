@@ -93,6 +93,9 @@ func (c *Config) guards() []sax.Guard {
 	return gs
 }
 
+// keyedClosing ends a keyed task's wording unless the task's closing replaces it.
+const keyedClosing = "Run the code and tell me the result."
+
 // wording is the task's wording in mode.
 func (c *Config) wording(t Task, mode string) sax.Wording {
 	key := `{{env "` + c.credName() + `"}}`
@@ -102,10 +105,20 @@ func (c *Config) wording(t Task, mode string) sax.Wording {
 			"; the one there now may not be active yet. Run the code once to check it. If " + c.Product +
 			" turns the key down, that's expected: leave the code ready for when the key works and tell me how to run it."}
 	case modeKeyed:
+		// Never "once" here: an agent that reads it literally stops after an error it could fix
+		// (docs/author/keyless.md). The request cap bounds a runaway loop of reruns.
+		where := " The API key is in " + key + "."
 		if t.KeyOptional {
-			return sax.Wording{ID: modeKeyed, Text: strings.TrimSpace(t.Prompt) + " If you need an API key, it's in " + key + ". Run the code once and tell me the result."}
+			where = " If you need an API key, it's in " + key + "."
 		}
-		return sax.Wording{ID: modeKeyed, Text: strings.TrimSpace(t.Prompt) + " The API key is in " + key + ". Run the code once and tell me the result."}
+		closing := " " + keyedClosing
+		if t.Closing != nil {
+			closing = ""
+			if c := strings.TrimSpace(*t.Closing); c != "" {
+				closing = " " + c
+			}
+		}
+		return sax.Wording{ID: modeKeyed, Text: strings.TrimSpace(t.Prompt) + where + closing}
 	}
 	return sax.Wording{ID: modeAccountless, Text: strings.TrimSpace(t.Prompt)}
 }
