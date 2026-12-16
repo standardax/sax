@@ -691,15 +691,16 @@ type AuthAnswer struct {
 
 // AuthAnswers is the first 401, 402 or 403, or GraphQL auth failure, the API (c's scope and
 // token URL) gave each endpoint of the agent's requests (the harness's and World.Prepare's left
-// out), the proxy's own refusals aside (sax's spend cap's 402 among them). A 402 is a paid API's
+// out), the proxy's own refusals and an edge's blocks (EdgeBlockOf) aside (sax's spend cap's 402
+// among them). A 402 is a paid API's
 // answer for want of a key or a payment (x402).
 func AuthAnswers(r *sax.Record, c sax.Credential) []AuthAnswer {
 	var out []AuthAnswer
 	seen := map[string]bool{}
 	for _, q := range credRequests(r, c) {
 		// A 402 counts only as the API sent it: never one sax answered for itself.
-		if stopped(q) || q.URL == nil || !authRefused(q) && (q.Status != 402 || q.Refused != "") {
-			continue
+		if stopped(q) || q.URL == nil || !authRefused(q) && (q.Status != 402 || q.Refused != "") || EdgeBlockOf(q) != "" {
+			continue // an edge's block isn't the API's answer: a later answer there still counts
 		}
 		ep := q.Method + " " + idPath(q.URL.EscapedPath())
 		if seen[ep] {
