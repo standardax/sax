@@ -185,13 +185,22 @@ func Decode(b []byte, start time.Time) (*Trace, int, error) {
 			return nil, 0, fmt.Errorf("processes.jsonl: process %d: parent %d isn't in the file", i, p.Parent)
 		}
 	}
+	// Parents that loop, found in one pass: each process is walked once (0 unvisited, 1 on the
+	// walk in progress, 2 known to end outside the trace).
+	state := make([]byte, len(t.Processes))
 	for i := range t.Processes {
-		seen := map[int]bool{i: true}
-		for j := t.Processes[i].Parent; j >= 0; j = t.Processes[j].Parent {
-			if seen[j] {
-				return nil, 0, fmt.Errorf("processes.jsonl: process %d's parents loop", i)
-			}
-			seen[j] = true
+		var walk []int
+		j := i
+		for j >= 0 && state[j] == 0 {
+			state[j] = 1
+			walk = append(walk, j)
+			j = t.Processes[j].Parent
+		}
+		if j >= 0 && state[j] == 1 {
+			return nil, 0, fmt.Errorf("processes.jsonl: process %d's parents loop", j)
+		}
+		for _, k := range walk {
+			state[k] = 2
 		}
 	}
 	return t, h.SchemaVersion, nil

@@ -2,6 +2,7 @@ package proctrace
 
 import (
 	"bytes"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -403,5 +404,31 @@ func TestMapTimes(t *testing.T) {
 	m = tr.MapTimes(func(x time.Time) time.Time { return x.Add(-300 * time.Millisecond) }, func(x time.Time) time.Time { return x })
 	if m.Processes[0].EndedBy != EndedBySax || m.Processes[1].EndedBy != "" {
 		t.Errorf("EndedBy after the clocks were made one: %q, %q", m.Processes[0].EndedBy, m.Processes[1].EndedBy)
+	}
+}
+
+// A long chain of parents decodes in linear time, and a loop at its far end is still found.
+func TestDecodeLongChain(t *testing.T) {
+	const n = 100_000
+	var b strings.Builder
+	b.WriteString(`{"kind":"trace","schema_version":5,"source":"x","agent_uid":0,"complete":true,"lost":0}` + "\n")
+	for i := 0; i < n; i++ {
+		if i == 0 {
+			b.WriteString(`{"kind":"process","pid":1,"ppid":0,"start":0,"uid":0}` + "\n")
+			continue
+		}
+		fmt.Fprintf(&b, `{"kind":"process","pid":%d,"ppid":%d,"parent":%d,"start":%d,"uid":0}`+"\n", i+1, i, i-1, i)
+	}
+	start := time.Now()
+	tr, _, err := Decode([]byte(b.String()), t0)
+	if err != nil || len(tr.Processes) != n {
+		t.Fatalf("Decode: %v", err)
+	}
+	if d := time.Since(start); d > 10*time.Second {
+		t.Errorf("decoding a chain of %d took %v", n, d)
+	}
+	looped := strings.Replace(b.String(), `"pid":1,"ppid":0,"start"`, `"pid":1,"ppid":0,"parent":99999,"start"`, 1)
+	if _, _, err := Decode([]byte(looped), t0); err == nil || !strings.Contains(err.Error(), "loop") {
+		t.Errorf("a loop through the whole chain: %v", err)
 	}
 }
