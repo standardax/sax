@@ -371,7 +371,7 @@ needs its row in the table, by hand.
 
 - `integrations/onepassword`: 10 lines; imports secrets/onepassword.
 
-- `internal/bundle`: 2.2k lines; imports detect, llm, proctrace, rec, redact.
+- `internal/bundle`: 3.1k lines; imports detect, llm, proctrace, rec, redact.
 
 - `internal/checkcatalog`: 280 lines; imports runfiles.
 

@@ -63,6 +63,29 @@ func init() {
 		return hookArg[*Record](r, "DeliverableRuns").deliverableRuns(d)
 	}
 	saxhook.Applied = func(t any) bool { return hookArg[*T](t, "Applied").applied }
+	saxhook.Unapplied = func(t any) any {
+		sub := *hookArg[*T](t, "Unapplied")
+		sub.applied = false
+		return &sub
+	}
+	saxhook.OutcomeFile = func(r any, p string, d bundle.Deliverable) (any, string) {
+		f := hookArg[*Record](r, "OutcomeFile").outcomeFile(p, d)
+		return f, f.readPath()
+	}
+	saxhook.OutputWritten = func(r any, p string, d bundle.Deliverable) bool {
+		return hookArg[*Record](r, "OutputWritten").outputWritten(p, d)
+	}
+	saxhook.Holds = func(r, a any) bool {
+		x := hookArg[Assertion](a, "Holds")
+		if x.judged {
+			return false
+		}
+		o := hookArg[*Record](r, "Holds").evalSafe(x)
+		return o.ok && o.panicked == ""
+	}
+	saxhook.FakeFile = func(f any, path, content string) {
+		hookArg[*Fake](f, "FakeFile").ws.write(path, []byte(content))
+	}
 	saxhook.InScope = func(c any, u *url.URL) bool {
 		for _, p := range hookArg[Credential](c, "InScope").Scope {
 			if _, ok := p.match(nil, u); ok {

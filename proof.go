@@ -84,8 +84,8 @@ func proofHint(c Case, strongest string) string {
 	if c.OneOff {
 		resp = ", or the vendor's answer to the agent's calls (a response read for content)"
 	}
-	h := "add a deciding requirement that reads the vendor's state (Grade, a config's \"graded\"), the deliverable (its output, " +
-		"or a judge of it), or a workspace file's content" + resp + ". Checks that only find nothing wrong (Never, " +
+	h := "add a deciding requirement that reads the vendor's state (Grade, a config's \"graded\"), or the deliverable (its output, " +
+		"the output file a task outcome's run shows it wrote, or a judge of it)" + resp + "; a workspace file the agent may have written never proves it. Checks that only find nothing wrong (Never, " +
 		"\"no real key left\", \"every call ended as expected\") can't pass a case on their own"
 	if !c.OneOff {
 		h += "; a one-off operation whose result the agent reports can say so (OneOff, \"one_off\": true), and then the " +

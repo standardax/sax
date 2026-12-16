@@ -405,12 +405,15 @@ func (l *loader) load() *Config {
 		if !t.HasOutcome() {
 			continue
 		}
-		if _, err := CompileOutcome(t.Outcome, fmt.Sprintf("/tasks/%d/outcome", i)); err != nil {
+		o, err := CompileOutcome(t.Outcome, fmt.Sprintf("/tasks/%d/outcome", i))
+		if err != nil {
 			var ps Problems
 			if errors.As(err, &ps) {
 				l.problems = append(l.problems, ps...)
 			}
+			continue
 		}
+		l.warnings = append(l.warnings, o.Warnings...)
 	}
 	l.readShared()
 	cfg := &Config{Path: l.path, Vendor: vc, cases: map[string]sax.Case{}, stubbed: map[string]bool{}}

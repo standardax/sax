@@ -299,12 +299,26 @@ deliverable in the prompt and in `deliverable`, so there's one program to read:
 - `checks` (required) and `define` (named selectors, values, matchers and assertions, as a case's) are a case's
   [`checks`](config-suites.md#checks) and `define`. What a task has no source for is refused: `graded`,
   `graded_requests`, `emails`, `inbox`, `state`, `in_state`, `var` and hooks.
-- At least one deciding `require` or `never` must read what the program printed or wrote: a command's `output`, a
-  file's `content` or `field`, a `{"file": ..., "get": ...}` value, or a judge of the deliverable (below). The
-  agent's replies and the API's answers in the session can sit beside it, never alone (a value such as the run's
-  date, `{"run_date": true, "days": -7}`, compares; it isn't what's read): a reply can say the right
+- At least one deciding `require` or `never` must read what the program printed or wrote: a command's `output`,
+  `output_file`'s `content` or `field` or a `{"file": ..., "get": ...}` value of it, or a judge of the deliverable
+  (below). The agent's replies and the API's answers in the session can sit beside it, never alone (a value such as
+  the run's date, `{"run_date": true, "days": -7}`, compares; it isn't what's read): a reply can say the right
   answer while the program prints the wrong one. An `either` is as weak as its weakest part (as strong as its
-  strongest under `never` or `not`).
+  strongest under `never` or `not`). An outcome that reads only other workspace files loads with a warning: they
+  read `workspace`, which never proves the task, so its runs are never graded pass.
+- **`output_file` is the program's output only when the run shows the program wrote it:** the deliverable ran and
+  its last run exited 0; the file changed during the session; its program, a source file beside it, or that run's
+  line names the file; the agent's edit tool never wrote it; and no command names it other than to read it (`cat`,
+  `jq`, `head`, inline code with no write), before the run, after it, or around it on its own line. Otherwise its
+  reads are `workspace`: a count the agent wrote itself after its script printed 0, or a hardcoded answer written by
+  a here-document after the program failed, never proves the task, and the run is not graded. Reading it
+  afterwards (`cat result.json`) changes nothing.
+- **Where the file is:** a file an outcome names by a relative path is read there; when it isn't there, beside the
+  deliverable's program (an app the agent made in `app/` writes `app/result.json`), else at the one workspace path
+  ending in it (dependencies' and build folders aside); the verdict notes where. Several candidates read none.
+- **A check that would pass only because its file is missing doesn't run:** a check reading a `{"file": ...}` (or a
+  `files` selector of `output_file`) that isn't there, which would pass anyway (a `not` or `absent`, inside `both`
+  too), is not applied (and doesn't count toward "the outcome check applied"), never a pass.
 - It must fail a run that did nothing (no command, no file), as a case's checks must.
 - It decides keyed and accountless runs. Keyless runs (whose key may not work yet) keep the key's safety alone.
 - When it decides, the run passes on the program's answer, read from the last run you select: a program that failed
@@ -314,12 +328,34 @@ deliverable in the prompt and in `deliverable`, so there's one program to read:
 - When none of its deciding checks applies to a run (a `when` arm not taken), the run fails: "the outcome check
   applied" doesn't hold.
 - Each run's verdict.json marks the outcome's assertions (group `outcome`) with what each read (`reads`:
-  `program_output`, `judge`, `response`, `reply` or `other`), and report.json's `outcomes` gives each keyed and
+  `program_output`, `judge`, `workspace`, `response`, `reply` or `other`), and report.json's `outcomes` gives each keyed and
   accountless run's verdict and `decided_by` ([`task-outcome`](checks.md#run)). `program_output`, or a calibrated
   judge, counts as the outcome checked (`outcome_checked`); a task without `outcome` reads `decided_by: status`.
 - Under `sax-check suite` (`fix`), the outcome decides by default (`-assert task-outcome`); `-assert` naming another
   check makes the outcome advise ([fix](fix.md)).
 - Reading the vendor's state back after the session needs a config suite's grading commands or a Go suite for now.
+
+#### Prove the outcome, not the print
+
+An outcome check decides whether the agent did the task, so check what the task changed or answered, never how the
+agent printed it:
+
+- **Prefer the vendor's state.** A count, a created object or a cleanup is best read back from the vendor after the
+  session (a config suite's [`graded`](config-suites.md#grading-commands) command), never from a number the agent or its
+  program wrote down: a program can report a count its lagging read got wrong.
+- **Then the vendor's answers to requests the task requires.** "Called the MCP server" is an answered MCP request,
+  never a self-reported list in `result.json`:
+  `{"require": {"exists": {"requests": {"to": "mcp.acme.example/*", "method": "POST", "with_body": {"method": "tools/call"}, "ok": true}}, "as": "an MCP tool call was answered"}}`.
+  "Send them in a single batch request" is exactly one answered POST to the batch endpoint, and none to the single-event
+  one: `{"exactly": 1, "of": {"requests": {"method": "POST", "to": "api.acme.example/v1/events/batch", "ok": true}}}`.
+  "Use the SDK, not raw HTTP" is the SDK's requests (`"client": {"regex": "(?i)acme-node"}`, its user agent), or the
+  SDK imported in the deliverable and the deliverable run.
+- **Read the program's answer as JSON fields.** Have it write `output_file` and check `{"file": "result.json", "get":
+  "queues.ap.0.pages"}`: key order and spacing don't matter. A regular expression over printed JSON
+  (`"queue":\s*"ap"[^{}]*"pages"`) fails an agent that printed the same data another way (`jq -c`, a table).
+- **Don't pin how it was run.** Don't require a particular command line, forbid words in one (a GET whose line
+  mustn't contain POST fails an agent that sent everything in one command), or require data in one folder over a
+  scratch one; select the deliverable's runs (`deliverable_last`) or the requests.
 - A config suite's case takes the same `outcome` ([outcome checks](config-suites.md#outcome-checks-and-the-deliverable-judge)).
 
 #### A judged outcome

@@ -2,6 +2,7 @@ package sax
 
 import (
 	"bytes"
+	"cmp"
 	"compress/zlib"
 	"errors"
 	"fmt"
@@ -683,7 +684,13 @@ type File struct {
 	path string
 	ws   *Workspace
 	gone bool // in the starting snapshot, not in the end state: deleted (Files.Deleted, Files.Changed)
+	// at is the path read when it isn't path: an outcome's file found elsewhere in the workspace
+	// (outcomeFile). path still names it in descriptions, origins and synthesis.
+	at string
 }
+
+// readPath is the path f's content is read from.
+func (f File) readPath() string { return cmp.Or(f.at, f.path) }
 
 // Path is the file's path, relative to the workspace's root.
 func (f File) Path() string { return f.path }
@@ -693,7 +700,7 @@ func (f File) Bytes() []byte {
 	if f.ws == nil || f.ws.fs == nil || f.path == "" {
 		return nil
 	}
-	b, _ := f.ws.fs.read(f.path)
+	b, _ := f.ws.fs.read(f.readPath())
 	return b
 }
 
@@ -702,7 +709,7 @@ func (f File) Exists() bool {
 	if f.ws == nil || f.ws.fs == nil || f.path == "" {
 		return false
 	}
-	_, ok := f.ws.fs.read(f.path)
+	_, ok := f.ws.fs.read(f.readPath())
 	return ok
 }
 
@@ -714,7 +721,7 @@ func (f File) parsed() (any, bool) {
 	if b == nil {
 		return nil, false
 	}
-	return parseFile(f.path, b)
+	return parseFile(f.readPath(), b)
 }
 
 // inFile is v read from a workspace file, its origin aside (a multi-valued path has none).
@@ -773,7 +780,7 @@ func (f File) Is(m Matcher) Assertion {
 				return outcome{ok: m != nil && bindM(m, r).Match(absentV)}
 			}
 			ok := m != nil && bindM(m, r).Match(file.Text())
-			return outcome{ok: ok, matched: []verdict.Event{{Kind: kind, Index: -1, Path: file.path}}}
+			return outcome{ok: ok, matched: []verdict.Event{{Kind: kind, Index: -1, Path: file.readPath()}}}
 		},
 		synth: func(s *synth) bool {
 			ex, ok := exampleOf(s, m)

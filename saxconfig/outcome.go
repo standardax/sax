@@ -1,6 +1,7 @@
 package saxconfig
 
 import (
+	"path"
 	"slices"
 	"strings"
 
@@ -16,6 +17,7 @@ import (
 const (
 	ReadsProgramOutput = runfiles.ReadsProgramOutput // a command's output, a file's content or field
 	ReadsJudge         = runfiles.ReadsJudge         // a judge of the deliverable's last run (never the conversation)
+	ReadsWorkspace     = runfiles.ReadsWorkspace     // a workspace file's content or field: the agent may have written it
 	ReadsResponse      = runfiles.ReadsResponse      // what the vendor answered the agent's requests in the session
 	ReadsReply         = runfiles.ReadsReply         // the agent's replies
 	ReadsOther         = runfiles.ReadsOther         // anything else (which files were edited, pages read, ...)
@@ -44,7 +46,11 @@ const OutcomeAppliedName = runfiles.OutcomeAppliedName
 
 // TaskOutcome is a vendor.json task's outcome check (tasks[].outcome), compiled.
 type TaskOutcome struct {
-	body []stmtB
+	body  []stmtB
+	probe bool // judging compileOutcome's run that did nothing: outcomeRun.gate off
+	// Warnings are what compiling it warned about (a check that can't prove the task), its paths
+	// pointing into vendor.json.
+	Warnings Problems
 	// Reads are the classes of its deciding require and never statements, strongest first, each once.
 	Reads []string
 }
@@ -57,7 +63,7 @@ type TaskOutcome struct {
 func (o *TaskOutcome) Check(t *sax.T, r *sax.Record, advise bool) {
 	t.Run(OutcomeGroup, func(t *sax.T) {
 		applied := 0
-		runAll(t, env{r: r, outcome: &outcomeRun{advise: advise, applied: &applied}}, o.body)
+		runAll(t, env{r: r, outcome: &outcomeRun{advise: advise, applied: &applied, gate: !o.probe, noted: map[string]bool{}}}, o.body)
 		if !advise {
 			n := applied
 			t.Require(sax.Custom(OutcomeAppliedName, func(*sax.Record) bool { return n > 0 }).As(OutcomeAppliedName).Decides())
@@ -69,6 +75,10 @@ func (o *TaskOutcome) Check(t *sax.T, r *sax.Record, advise bool) {
 type outcomeRun struct {
 	advise  bool
 	applied *int // deciding assertions that applied
+	// gate makes a check that would hold only because the file it reads isn't there not apply
+	// (off for compileOutcome's probe of a run that did nothing, which must see it hold).
+	gate  bool
+	noted map[string]bool // the files read somewhere other than the path named, noted once
 }
 
 // outcomeKinds are the forms a task's outcome can't use: what a vendor.json task has no source
@@ -111,6 +121,7 @@ func CompileOutcome(raw []byte, at string) (*TaskOutcome, error) {
 	if len(l.problems) > 0 {
 		return nil, l.problems
 	}
+	o.Warnings = l.warnings
 	return o, nil
 }
 
@@ -156,7 +167,7 @@ func (l *loader) compileOutcome(n *node, inCase bool) *TaskOutcome {
 			}
 		}
 	}
-	l.oc = &outcomeCompile{class: map[*node]string{}, combo: map[*node]combo{}, alias: map[*node]*node{}, role: map[*node]sax.Role{},
+	l.oc = &outcomeCompile{class: map[*node]string{}, classAlt: map[*node]string{}, files: map[*node][]string{}, combo: map[*node]combo{}, alias: map[*node]*node{}, role: map[*node]sax.Role{},
 		judge: map[*node]bool{}, judgeAt: map[*node]bool{}, inCase: inCase}
 	defer func() { l.oc = nil }()
 	l.readDeliverable(n)
@@ -190,14 +201,22 @@ func (l *loader) compileOutcome(n *node, inCase bool) *TaskOutcome {
 			o.Reads[j], o.Reads[j-1] = o.Reads[j-1], o.Reads[j]
 		}
 	}
-	if len(o.Reads) == 0 || o.Reads[0] != ReadsProgramOutput && o.Reads[0] != ReadsJudge {
+	if len(o.Reads) > 0 && o.Reads[0] == ReadsWorkspace {
+		// A file other than the deliverable's output_file: the agent may have written it, so it
+		// proves nothing, but a config reading one still loads.
+		l.warn(ck.path, "the outcome's deciding checks read only workspace files the agent may have written (none is the deliverable's "+
+			`output_file), so no run is graded pass on them: name the file the program writes in "deliverable": {"output_file": ...}, `+
+			"check the program's printed output, or read the vendor's state")
+	} else if len(o.Reads) == 0 || o.Reads[0] != ReadsProgramOutput && o.Reads[0] != ReadsJudge {
 		l.bad(ck.path, "an outcome decides on what the delivered program printed or wrote: give it a deciding require or never "+
 			`reading a command's output ({"commands": ..., "output": ...}) or a file's content or field, or a judge of the deliverable; the agent's replies and the API's answers can sit beside, never alone`)
 		return nil
 	}
 	// It must fail a run that did nothing, as a config suite's Check must.
+	o.probe = true
 	v := saxhook.Case(sax.Case{ID: "outcome", Check: func(t *sax.T, r *sax.Record) { o.Check(t, r, false) }}, nil).
 		Judge(func(*sax.Fake) {}, nil)
+	o.probe = false
 	if v.Passed() {
 		l.bad(ck.path, "the outcome passes a run that did nothing (no command, no file): add a require that the program printed or wrote its answer")
 		return nil
@@ -221,12 +240,22 @@ type outcomeCompile struct {
 	judge, judgeAt map[*node]bool
 	decidingJudges int
 	reads          string // the class of what the assertion being compiled reads so far
-	filter         int    // >0 inside a filter: a selector there narrows, it isn't what's read
-	class          map[*node]string
-	combo          map[*node]combo
-	alias          map[*node]*node
-	role           map[*node]sax.Role
-	decides        []string // the classes of deciding statements, as compiled
+	// alt is reads with the deliverable's output_file read as a workspace file (classAlt the
+	// assertions'): what the run reads when it doesn't show the program wrote the file.
+	alt      string
+	outFile  bool // compiling a filter of a files selector of the output file (selector.outFile)
+	filter   int  // >0 inside a filter: a selector there narrows, it isn't what's read
+	class    map[*node]string
+	classAlt map[*node]string
+	// files are the workspace files each assertion reads by name ({"file": ...} values, and files
+	// selectors of the output file), its parts' included; cur those of the assertion being
+	// compiled: an outcome's check that would pass only because one is missing isn't applied.
+	files   map[*node][]string
+	cur     []string
+	combo   map[*node]combo
+	alias   map[*node]*node
+	role    map[*node]sax.Role
+	decides []string // the classes of deciding statements, as compiled
 }
 
 // combo is a combinator assertion: "both", "either" or "not", and its parts.
@@ -239,7 +268,55 @@ type combo struct {
 func (oc *outcomeCompile) note(class string) {
 	if oc != nil && oc.filter == 0 {
 		oc.reads = strongest(oc.reads, class)
+		oc.alt = strongest(oc.alt, class)
 	}
+}
+
+// noteFile records that the assertion being compiled reads a workspace file's content: the
+// program's output when it's the deliverable's output_file (out), and only then, and on a run that
+// shows the program wrote it (saxhook.OutputWritten); else a workspace file the agent may have
+// written itself.
+func (oc *outcomeCompile) noteFile(out bool) {
+	if oc == nil || oc.filter != 0 {
+		return
+	}
+	if out {
+		oc.reads = strongest(oc.reads, ReadsProgramOutput)
+		oc.alt = strongest(oc.alt, ReadsWorkspace)
+		return
+	}
+	oc.note(ReadsWorkspace)
+}
+
+// isOutputFile reports whether p names the outcome's deliverable's output_file.
+func (oc *outcomeCompile) isOutputFile(p string) bool {
+	if oc == nil || oc.deliv == nil || oc.deliv.OutputFile == "" {
+		return false
+	}
+	return cleanPath(p) == cleanPath(oc.deliv.OutputFile)
+}
+
+// filesOf reports whether a files selector's glob is the outcome's output_file, and records it as a
+// file the assertion being compiled reads when it is.
+func (oc *outcomeCompile) filesOf(glob string) bool {
+	if !oc.isOutputFile(glob) {
+		return false
+	}
+	oc.cur = append(oc.cur, glob)
+	return true
+}
+
+// cleanPath is a workspace path cleaned: "./result.json" and "result.json" alike.
+func cleanPath(p string) string {
+	return strings.TrimPrefix(path.Clean("/"+strings.TrimPrefix(p, "./")), "/")
+}
+
+// deliverable is the outcome's deliverable, the zero one for none.
+func (oc *outcomeCompile) deliverable() bundle.Deliverable {
+	if oc == nil || oc.deliv == nil {
+		return bundle.Deliverable{}
+	}
+	return *oc.deliv
 }
 
 // assertionRead records what assertion n of kind k reads beyond its selectors and values: a
@@ -375,8 +452,11 @@ func (oc *outcomeCompile) inFilter(kind, k string) func() {
 	if oc == nil {
 		return func() {}
 	}
-	if kind == "commands" && k == "output" || isFiles(kind) && (k == "content" || k == "field") {
+	switch {
+	case kind == "commands" && k == "output":
 		oc.note(ReadsProgramOutput)
+	case isFiles(kind) && (k == "content" || k == "field"):
+		oc.noteFile(oc.outFile)
 	}
 	oc.filter++
 	return func() { oc.filter-- }
@@ -386,20 +466,25 @@ func (oc *outcomeCompile) inFilter(kind, k string) func() {
 // needs each part, so it's as strong as its strongest when positive and as weak as its weakest
 // when negative; "either" the reverse; "not" flips.
 func (oc *outcomeCompile) classOf(n *node, positive bool) string {
+	return oc.classIn(oc.class, n, positive)
+}
+
+// classIn is classOf over the leaf classes in leaves (class, or classAlt).
+func (oc *outcomeCompile) classIn(leaves map[*node]string, n *node, positive bool) string {
 	for oc.alias[n] != nil {
 		n = oc.alias[n]
 	}
 	c, ok := oc.combo[n]
 	if !ok {
-		return oc.class[n]
+		return leaves[n]
 	}
 	if c.kind == "not" {
-		return oc.classOf(c.parts[0], !positive)
+		return oc.classIn(leaves, c.parts[0], !positive)
 	}
 	all := (c.kind == "both") == positive
 	out := ""
 	for i, p := range c.parts {
-		x := oc.classOf(p, positive)
+		x := oc.classIn(leaves, p, positive)
 		switch {
 		case i == 0:
 			out = x
@@ -433,6 +518,18 @@ func (l *loader) outcomeStatement(v *node, k string, a assertB, where string) st
 	if class == "" {
 		class = ReadsOther
 	}
+	// alt is what it reads on a run that doesn't show the delivered program wrote its output
+	// file (saxhook.OutputWritten): that file read as one the agent may have written itself.
+	alt := l.oc.classIn(l.oc.classAlt, v, k == "require")
+	if alt == "" {
+		alt = ReadsOther
+	}
+	d := l.oc.deliverable()
+	leaf := v
+	for l.oc.alias[leaf] != nil {
+		leaf = l.oc.alias[leaf]
+	}
+	files := l.oc.files[leaf]
 	// Its role: its own, else, judged, the outcome's verdicts.judged, else decide. Set on the
 	// assertion when it has none of its own, so neither the suite's verdicts nor a case's reach it:
 	// what's compiled here as deciding decides when it runs.
@@ -467,6 +564,29 @@ func (l *loader) outcomeStatement(v *node, k string, a assertB, where string) st
 	})
 	return func(t *sax.T, e env) {
 		x := a(e)
+		reads := class
+		missing := false
+		for _, file := range files {
+			ff, at := saxhook.OutcomeFile(e.r, file, d)
+			switch f := ff.(sax.File); {
+			case !f.Exists():
+				missing = true
+			case at != cleanPath(file) && !e.outcome.noted[file]:
+				e.outcome.noted[file] = true
+				t.Note("read %s for %s: the file wasn't at the workspace's root", at, file)
+			}
+		}
+		if missing && e.outcome.gate && saxhook.Holds(e.r, x) == (k == "require") {
+			// It would pass only because a file it reads isn't there: not run, never a vacuous pass.
+			t = saxhook.Unapplied(t).(*sax.T)
+		}
+		if alt != class && d.OutputFile != "" {
+			// The output file reads as the program's output only when the run shows the program
+			// wrote it; validation's records, where it isn't there, keep what the check can prove.
+			if f, _ := saxhook.OutcomeFile(e.r, d.OutputFile, d); f.(sax.File).Exists() && !saxhook.OutputWritten(e.r, d.OutputFile, d) {
+				reads = alt
+			}
+		}
 		if set {
 			switch role {
 			case sax.Advise:
@@ -481,7 +601,7 @@ func (l *loader) outcomeStatement(v *node, k string, a assertB, where string) st
 			*e.outcome.applied++
 		}
 		saxhook.At(t, where)
-		saxhook.Reads(t, class)
+		saxhook.Reads(t, reads)
 		if k == "require" {
 			t.Require(x)
 		} else {
@@ -503,9 +623,6 @@ func (l *loader) refuseInOutcome(at, kind string) bool {
 	}
 	why, ok := kinds[kind]
 	if !ok {
-		if kind == "file" { // a value read from a file the program wrote
-			l.oc.note(ReadsProgramOutput)
-		}
 		return false
 	}
 	l.bad(at, "%q isn't available in %s: %s", kind, whose, why)

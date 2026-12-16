@@ -54,6 +54,19 @@ func (c *Config) compileOutcomes() error {
 	return nil
 }
 
+// outcomeWarnings are what compiling the tasks' outcome checks warned about, in task order.
+func (c *Config) outcomeWarnings() []string {
+	var out []string
+	for _, t := range c.Tasks {
+		if o := c.outcomes[t.ID]; o != nil {
+			for _, w := range o.Warnings {
+				out = append(out, w.Path+": "+w.Message)
+			}
+		}
+	}
+	return out
+}
+
 // outcome is task t's outcome check, as compileOutcomes (LoadConfig) compiled it; nil when it has
 // none. A task whose outcome wasn't compiled panics: running it on statuses alone would hide it.
 func (c *Config) outcome(t Task) *saxconfig.TaskOutcome {
