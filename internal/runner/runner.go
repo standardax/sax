@@ -326,12 +326,12 @@ type run struct {
 	// providerHeldCut: the provider's fault (providerFault) is a turn its harness's own time limit
 	// ended after the proxy held its calls (common.ProviderHeldCut).
 	providerHeldCut bool
-	soft        *softLimit
-	providerExt time.Duration
-	waitSource  atomic.Pointer[waitSource]
-	mu          sync.Mutex
-	kill        func() // stops the agent's turn for good (the sandbox's Kill)
-	killOnce    sync.Once
+	soft            *softLimit
+	providerExt     time.Duration
+	waitSource      atomic.Pointer[waitSource]
+	mu              sync.Mutex
+	kill            func() // stops the agent's turn for good (the sandbox's Kill)
+	killOnce        sync.Once
 	// proxyReadOK: collect read the proxy's requests.jsonl.
 	proxyReadOK bool
 	// registryFault is the Incomplete a registry's pre-flight failure gave the run (registryFault),
