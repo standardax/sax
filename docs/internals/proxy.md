@@ -749,7 +749,8 @@ benchmarking ranges (IPv6's too), `240.0.0.0/4`, IPv4-compatible, IPv4-translate
 site-local `fec0::/10`, AWS's IPv6 metadata address `fd00:ec2::254`, and this machine's own interface addresses. A
 private address (RFC 1918, ULA) is allowed only for a host matching `local_hosts` (the run's services), or for a
 sidecar named in `transparent.hosts` at exactly the address named there. A refused dial is an
-ordinary `502` ("could not connect to X", as for a name that doesn't resolve), recorded. Tests' stand-ins on loopback get through
+ordinary `502`, recorded: "could not resolve host: X" for a name every address of which it refuses, as for a name
+that doesn't resolve; "could not connect to X" for an IP address. Tests' stand-ins on loopback get through
 only by an unexported hook (`allowIP`), never set by default (`TestDialFilter`,
 `TestExplicitProxyRefusesLocalAddresses`).
 
@@ -764,7 +765,12 @@ runner sets `ports` from `World.Ports`, the backend adds `hosts`, the run's side
   gets NXDOMAIN, another class REFUSED, another opcode NOTIMP, more than one question or a compressed one FORMERR.
   The question is echoed byte for byte (resolvers that randomize its case check it), EDNS0 is ignored (no
   additional records), recursion is reported available, the TTL is 10 s. Nothing is ever forwarded: a name that
-  doesn't exist resolves too, and fails at the connection. TCP: 64 connections at once, 10 s each, 16 queries each,
+  doesn't exist resolves too, and fails at the connection, except one a CONNECT or dial in the last 2 minutes found
+  doesn't resolve, or resolves only to addresses the dial filter refuses (`missing.go`, at most 4,096 names of at
+  most 253 bytes; a dial or CONNECT that reaches it again drops it): that one is NXDOMAIN for every type, so the
+  agent checking a name the proxy refused (`nslookup`, `dig`, `getent`, `ping`) sees it doesn't exist, as it would
+  without sax. Harness and guarded hosts, `local_hosts`, sidecars and `localhost` never are, and a strict request's
+  refusals note nothing (`TestDNSAnswersMissingNames`, `TestMissingNamesExpireAndAreBounded`). TCP: 64 connections at once, 10 s each, 16 queries each,
   queries of 12 to 4096 bytes (`TestDNSAnswers`, `TestDNSServesTheArrivalAddress`, `TestDNSOverTCPBounded`).
 - **Listeners** on 80, 443 and each of `ports` (validated: 54 to 65535, since the proxy binds unprivileged and the sandbox allows that from 53 up; once; never 80, 443 or `listen`'s port),
   each taken as the port the client dialed. A connection that starts a TLS handshake is served as TLS, with a
@@ -815,8 +821,14 @@ revoked, expired or unknown certificate, unknown CA; or it closed or reset the c
 does), the line adds `tls: "client_rejected_cert"`, the alert's name in `tls_alert`, and the
 CONNECT's `User-Agent`, redacted, in its header (`certRejection`, `TestConnectRecordsRejectedCertificate`). A request made to the proxy itself, not through it (`GET http://proxy:3128/`),
 gets a plain `404 page not found`. Error bodies never name sax or the proxy (an agent shouldn't learn it is in
-a test from them): upstream failures say what happened ("could not connect to X", for a name that doesn't resolve as for a refused
-dial; "timed out connecting to X"). A refused request isn't told what stopped it (though the ambiguity refusals show which keys, headers and paths
+a test from them): upstream failures say what happened ("could not resolve host: X" for a name that doesn't resolve,
+or whose every address the dial filter refuses; "could not connect to X" for a refused IP address or a failed
+connection; "timed out connecting to X"). At the CONNECT, a name that doesn't resolve, or resolves only to refused
+addresses, gets `502 Could Not Resolve Host` (Python's and Go's clients show the reason phrase; curl only the code),
+so an agent rechecks a name it guessed rather than reading a blocked network; a refused IP address, or a lookup that
+failed for now, the bare `502 Bad Gateway`. With the egress-policy header, which anyone may send, a name any of whose addresses the
+filter refuses gets the same "didn't resolve" line, so the header tells a private name from a missing one no more
+than its absence does (`TestStrictConnectKeepsPrivateNamesMissing`). A refused request isn't told what stopped it (though the ambiguity refusals show which keys, headers and paths
 are watched: docs/guarantees.md, "The agent's blindness", "Not covered"): whatever refused it before it went
 upstream (a guard, an ambiguous path, query, body or header, a WebSocket a guard or charge would have to read, the
 keyless cap, an unreadable grant, a body to a server with tool guards the proxy can't read for its calls), the agent

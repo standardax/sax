@@ -1,6 +1,7 @@
 // DNS for the sandbox: the agent's resolver points at the proxy, which answers every name with
 // its own address (the one the query arrived on), so a client that ignores the proxy settings
-// still connects to the proxy. Nothing is ever forwarded: no lookup leaves the sandbox.
+// still connects to the proxy; a name the proxy has found doesn't resolve (missingNames) is
+// NXDOMAIN. Nothing is ever forwarded: no lookup leaves the sandbox for a query.
 
 package proxy
 
@@ -34,7 +35,10 @@ const (
 
 // dnsAnswer is the response to one query that arrived on local, or nil to drop it (a response,
 // or too short to answer). An A query gets local's address, a sidecar's own (Transparent.Hosts)
-// or 127.0.0.1 for localhost and *.localhost; PTR is NXDOMAIN; every other type (AAAA, HTTPS,
+// or 127.0.0.1 for localhost and *.localhost; PTR is NXDOMAIN, and so is any query for a name a
+// CONNECT or dial found doesn't resolve, or resolves only to addresses the egress filter refuses,
+// within missingFor (missingNames: the agent's own check of a name the proxy refused then reads
+// as it would without sax); every other type (AAAA, HTTPS,
 // SVCB…) has no data, so clients use IPv4 and never learn ECH keys or HTTP/3 endpoints. The
 // question is echoed byte for byte (resolvers that randomize its case check it), EDNS0 is
 // ignored (no additional records), and recursion is reported available, as stub resolvers want.
@@ -81,16 +85,29 @@ func (p *Proxy) dnsAnswer(q []byte, local netip.Addr) []byte {
 		return reply(rcodeRefused, netip.Addr{})
 	case qtype == dnsTypePTR:
 		return reply(rcodeNXDomain, netip.Addr{})
-	case qtype != dnsTypeA || name == "":
-		return reply(0, netip.Addr{})
 	}
 	if name == "localhost" || strings.HasSuffix(name, ".localhost") {
+		if qtype != dnsTypeA {
+			return reply(0, netip.Addr{})
+		}
 		return reply(0, netip.AddrFrom4([4]byte{127, 0, 0, 1}))
 	}
 	if t := p.cfg.Transparent; t != nil {
 		if a, err := netip.ParseAddr(t.Hosts[name]); err == nil && a.Is4() {
+			if qtype != dnsTypeA {
+				return reply(0, netip.Addr{})
+			}
 			return reply(0, a)
 		}
+	}
+	// A host the harness uses or a guard names is left to its requests, as at the CONNECT: a
+	// guard's block must be reachable to be recorded. So is one of the run's own services (it may
+	// still be starting).
+	if name != "" && p.missing.has(name) && !p.isHarness(name) && !p.policy().guardsHost(name) && !p.localHost(name) {
+		return reply(rcodeNXDomain, netip.Addr{})
+	}
+	if qtype != dnsTypeA || name == "" {
+		return reply(0, netip.Addr{})
 	}
 	local = local.Unmap()
 	if !local.Is4() || local.IsUnspecified() {

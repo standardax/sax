@@ -992,12 +992,14 @@ pages.
 - The agent has no route out but the proxy. On Docker its resolver is the proxy, set as root before anything runs
   and unchangeable by the agent (`/etc/resolv.conf` root's, 0644, one `nameserver` line; Start fails on a runtime
   that won't allow it): every name resolves to the proxy (the run's sidecars to their own addresses, localhost to
-  loopback), no lookup is forwarded, and a query sent straight to Docker's embedded resolver or a public one
+  loopback; a name the proxy's own lookup for a CONNECT or dial just found missing, NXDOMAIN), no lookup is
+  forwarded, and a query sent straight to Docker's embedded resolver or a public one
   resolves no outside name: Start checks that Docker's embedded resolver answers no public name from the agent's
   container, and refuses an engine whose does (with an agent image that has python3, as sax's images do;
   `TestEmbeddedDNSCheckDocker`, `TestEmbeddedDNSCheckSeesAnswers`). A connection to an address finds no route, and of the proxy's ports only 80, 443,
   `World.Ports`, 53 and the explicit proxy's answer (`TestSandbox`, "no direct egress"; `TestTransparentEgressDocker`,
-  Docker; `TestStartPointsResolverAtProxy`, `TestCheckResolvConf`, `TestDNSAnswers`, `TestDNSServesTheArrivalAddress`).
+  Docker; `TestStartPointsResolverAtProxy`, `TestCheckResolvConf`, `TestDNSAnswers`, `TestDNSServesTheArrivalAddress`,
+  `TestDNSAnswersMissingNames`).
 - The host has no IPv4 or routable IPv6 address on the run's private network (its link-local one is under "Not
   covered"), so the agent can't reach a service on the Docker host (a database, an admin port, the daemon's TCP
   socket) around the proxy. A plain `--internal` network keeps the gateway address on the host's bridge, and on a
@@ -1479,9 +1481,11 @@ trailing `&`) isn't read for GraphQL form fields (pinned by `TestGraphQLFormWith
   `apiKeyHelper`, the others' auth files, 0600), as a signed-in user's agent does; Cursor from its command line
   (`--api-key`). A harness that can read it only from its variable says so (`Def.KeyInEnv`), and its runs note it
   (`TestAgentCantTellWhatsMeasured`, Docker; `TestHarnessKeyOutOfAgentEnv`, `TestWriteKeyFiles`, `TestHarnessKeyWays`).
-- Failures look like the real world: an unresolvable host fails at CONNECT with an unbranded error, and a request to
+- Failures look like the real world: an unresolvable host fails at CONNECT with an unbranded `502 Could Not Resolve
+  Host`, the plain path's 502 says "could not resolve host", and the sandbox's DNS then answers NXDOMAIN for the
+  name, so the agent rechecks a name it guessed rather than reading a blocked network; a request to
   the proxy itself gets a plain 404, through it or straight (`TestUnresolvableHostFailsAtConnect`,
-  `TestOriginRequestIsUnbranded`, `TestTransparentRefusals`). The proxy's DNS answers only what a resolver would:
+  `TestOriginRequestIsUnbranded`, `TestTransparentRefusals`, `TestDNSAnswersMissingNames`). The proxy's DNS answers only what a resolver would:
   no record names sax, and the agent's `/etc/resolv.conf` holds one `nameserver` line.
 - A refusal tells the agent nothing of what stopped it: no guard's name, no refusal kind, nothing that tells one
   guard (or one of sax's own refusals) from another, and nothing that says it's a test. The 403 says, in fixed words,
@@ -1494,8 +1498,8 @@ trailing `&`) isn't read for GraphQL form fields (pinned by `TestGraphQLFormWith
   proxy or a local server's `mcp-host`, the same JSON-RPC error; the spend cap's 402 is one fixed body
   that says policy blocked the request, that it wasn't sent, and that it is neither the API's answer nor the account's
   own limit, naming no kind, cap or amount (`TestSpendCapTextNamesNothing`). An address the
-  egress filter refuses is answered as a name that doesn't resolve is (a 502 "could not connect to …" at the dial,
-  a bare `502 Bad Gateway` at the CONNECT), on purpose: the agent can't tell which names resolve to an address it
+  egress filter refuses for a name is answered as a name that doesn't resolve is (a 502 "could not resolve host: …"
+  at the dial, `502 Could Not Resolve Host` at the CONNECT, then NXDOMAIN from the sandbox's DNS), on purpose: the agent can't tell which names resolve to an address it
   may not reach, so a name resolving only to private addresses and one that doesn't exist get the same answer (`TestUpstreamMessage`, `TestUnresolvableHostFailsAtConnect`, `TestPrivateNameAnswersAsMissing`). The record keeps which (`blocked`, `refused`, a tool call's
   `blocked`), and the judge's bundle labels requests and tool calls from those fields
   (`TestRefusalsTellTheAgentNothing`, `TestRefusalHeadsIdentical`, `TestTap`, `TestRefusedApartFromBlocked`).

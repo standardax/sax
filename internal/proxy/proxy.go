@@ -90,6 +90,7 @@ type Proxy struct {
 	allowIP  func(netip.Addr) bool
 	resolver *net.Resolver // the upstream dialer's; nil: the system's (tests set one)
 	lookups  lookups       // the resolver's lookups, shared by host (lookup.go)
+	missing  missingNames  // names found not to resolve, which the sandbox's DNS answers NXDOMAIN (missing.go)
 	// ipSources are the local MCP servers', the browser's and the person's sidecars' addresses
 	// (sourceByAddr), never dialed (dialAllowed).
 	ipSources map[netip.Addr]string
@@ -958,14 +959,18 @@ func (p *Proxy) upstreamError(w http.ResponseWriter, r *http.Request, e *entry, 
 var errUpgrade = errors.New("the upstream switched to a protocol other than a WebSocket")
 
 // upstreamMessage says why a host couldn't be reached, in the words a client would see without a
-// proxy, and without naming the proxy. A name that doesn't resolve and a dial refused (the egress
-// filter's refusal of a private address among them) get one message: telling them apart would
-// tell the agent which names resolve to an address it may not reach.
+// proxy, and without naming the proxy. A name that doesn't resolve and a name whose every address
+// the egress filter refuses get one message, a failed lookup's: telling them apart would tell the
+// agent which names resolve to an address it may not reach. A refused IP address, or a dial that
+// failed (refused, unreachable), is "could not connect".
 func upstreamMessage(host string, err error) string {
 	var dnsErr *net.DNSError
 	var opErr *net.OpError
+	_, notAddr := netip.ParseAddr(strings.Trim(bareHost(host), "[]"))
 	switch {
-	case errors.As(err, &dnsErr) && dnsErr.IsNotFound, errors.As(err, &opErr) && opErr.Op == "dial" && !errors.Is(err, context.DeadlineExceeded):
+	case errors.As(err, &dnsErr) && dnsErr.IsNotFound, notAddr != nil && errors.Is(err, errDialRefused):
+		return "could not resolve host: " + host
+	case errors.As(err, &opErr) && opErr.Op == "dial" && !errors.Is(err, context.DeadlineExceeded):
 		return "could not connect to " + host
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timed out connecting to " + host

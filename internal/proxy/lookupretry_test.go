@@ -35,7 +35,7 @@ func TestConnectLookupRetriesTransientFailures(t *testing.T) {
 	}{
 		{"a timeout, then an answer", &net.DNSError{Err: "i/o timeout", IsTimeout: true}, 1, "", "", 2},
 		{"two temporary failures, then an answer", &net.DNSError{Err: "server misbehaving", IsTemporary: true}, 2, "", "", 3},
-		{"no such host", &net.DNSError{Err: "no such host", IsNotFound: true}, 100, connectUnreachable, rec.LookupNoSuchHost, 1},
+		{"no such host", &net.DNSError{Err: "no such host", IsNotFound: true}, 100, connectNoHost, rec.LookupNoSuchHost, 1},
 		{"timeouts every time", &net.DNSError{Err: "i/o timeout", IsTimeout: true}, 100, connectUnreachable, rec.LookupFailed, lookupTries},
 		{"canceled", context.Canceled, 100, connectUnreachable, rec.LookupFailed, 1},
 	} {

@@ -30,21 +30,27 @@ func TestConnectRefusalLookupKind(t *testing.T) {
 		status string
 		lookup string
 	}{
-		{"nxdomain", nil, &net.DNSError{Err: "no such host", Name: "x", IsNotFound: true}, connectUnreachable, rec.LookupNoSuchHost},
-		{"wrapped nxdomain", nil, fmt.Errorf("lookup: %w", &net.DNSError{Err: "no such host", IsNotFound: true}), connectUnreachable, rec.LookupNoSuchHost},
-		{"no address", nil, nil, connectUnreachable, rec.LookupNoSuchHost},
+		{"nxdomain", nil, &net.DNSError{Err: "no such host", Name: "x", IsNotFound: true}, connectNoHost, rec.LookupNoSuchHost},
+		{"wrapped nxdomain", nil, fmt.Errorf("lookup: %w", &net.DNSError{Err: "no such host", IsNotFound: true}), connectNoHost, rec.LookupNoSuchHost},
+		{"no address", nil, nil, connectNoHost, rec.LookupNoSuchHost},
 		{"timeout", nil, &net.DNSError{Err: "i/o timeout", IsTimeout: true}, connectUnreachable, rec.LookupFailed},
 		{"servfail", nil, &net.DNSError{Err: "server misbehaving", IsTemporary: true}, connectUnreachable, rec.LookupFailed},
 		{"canceled", nil, context.Canceled, connectUnreachable, rec.LookupFailed},
-		{"filtered", []string{"10.0.0.1"}, nil, connectFiltered, ""},
+		{"filtered", []string{"10.0.0.1"}, nil, connectFilteredName, ""},
 	} {
 		p.LookupHost = func(context.Context, string) ([]string, error) { return c.addrs, c.err }
 		status, lookup := p.connectRefusal(context.Background(), "api.vendor.test:443")
 		if status != c.status || lookup != c.lookup {
 			t.Errorf("%s: %q %q, want %q %q", c.name, status, lookup, c.status, c.lookup)
 		}
-		if statusLine(status) != connectFiltered {
-			t.Errorf("%s: the agent's status line is %q", c.name, statusLine(status))
+		// A name that doesn't exist and one resolving only to refused addresses read alike, as a
+		// name that didn't resolve; a lookup that failed for now is the plain 502.
+		want := connectNoHostLine
+		if c.lookup == rec.LookupFailed {
+			want = connectFiltered
+		}
+		if statusLine(status) != want {
+			t.Errorf("%s: the agent's status line is %q, want %q", c.name, statusLine(status), want)
 		}
 	}
 }
@@ -126,5 +132,27 @@ func TestConnectLineStampedAtArrival(t *testing.T) {
 	l := e.lines(1)[0]
 	if l.Request.Method != "CONNECT" || l.T.Sub(sent) > 250*time.Millisecond {
 		t.Errorf("the line's time is %s after the CONNECT was sent: %+v", l.T.Sub(sent), l)
+	}
+}
+
+// The egress-policy header, which anyone may send, doesn't tell a private name from a missing one:
+// with it or without, both get the line that says the name didn't resolve.
+func TestStrictConnectKeepsPrivateNamesMissing(t *testing.T) {
+	p, err := New(Config{OutDir: t.TempDir(), Listen: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.LookupHost = func(_ context.Context, host string) ([]string, error) {
+		if host == "private.vendor.test" {
+			return []string{"10.0.0.1"}, nil
+		}
+		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+	}
+	for _, strict := range []bool{false, true} {
+		priv, _ := p.connectRefusalFor(context.Background(), "private.vendor.test:443", strict)
+		missing, _ := p.connectRefusalFor(context.Background(), "missing.vendor.test:443", strict)
+		if statusLine(priv) != connectNoHostLine || statusLine(missing) != connectNoHostLine {
+			t.Errorf("strict %v: private %q, missing %q", strict, statusLine(priv), statusLine(missing))
+		}
 	}
 }

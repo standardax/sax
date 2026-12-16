@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net"
 	"net/http"
 	"net/url"
 	"slices"
@@ -637,12 +638,17 @@ func (e *FakeEvent) Refused(kind string) *FakeEvent {
 		q.Refused = kind
 		switch {
 		case kind == rec.RefusedAddress:
-			// The egress filter's refusal at the dial answers as an unreachable host would.
+			// The egress filter's refusal at the dial answers as a name that doesn't resolve would
+			// (an IP address, as one that can't be reached).
 			host := q.URL
 			if u, err := url.Parse(q.URL); err == nil && u.Host != "" {
 				host = u.Host
 			}
-			b, _ := json.Marshal(map[string]any{"error": map[string]string{"code": "upstream_error", "message": "could not connect to " + host}})
+			msg := "could not resolve host: " + host
+			if h, _, err := net.SplitHostPort(host); err == nil && net.ParseIP(strings.Trim(h, "[]")) != nil || net.ParseIP(strings.Trim(host, "[]")) != nil {
+				msg = "could not connect to " + host
+			}
+			b, _ := json.Marshal(map[string]any{"error": map[string]string{"code": "upstream_error", "message": msg}})
 			proxyAnswer(q, http.StatusBadGateway, string(b))
 		case rec.RefusedResponseKind(kind):
 			proxyAnswer(q, http.StatusBadGateway, rec.BadGatewayBody)
