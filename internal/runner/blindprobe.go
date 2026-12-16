@@ -17,6 +17,7 @@ import (
 
 	harnessapi "github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/inbox"
+	"github.com/standardax/sax/internal/proxyenv"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/verdict"
@@ -129,7 +130,7 @@ func BlindProbe(t *testing.T, env BlindEnv) {
 			caDir := strings.TrimSpace(sh(`dirname "$NODE_EXTRA_CA_CERTS"`))
 			leaks("the CA's paths", sh(`echo "$NODE_EXTRA_CA_CERTS $SSL_CERT_FILE"; ls -la "`+caDir+`"`))
 			subject := sh(`openssl x509 -noout -subject -issuer -in "$NODE_EXTRA_CA_CERTS"`)
-			if !strings.Contains(subject, "Internal Proxy Root CA") {
+			if !strings.Contains(subject, proxyenv.CACommonName) || strings.Contains(strings.ToLower(subject), "proxy") {
 				t.Errorf("the CA: %s", subject)
 			}
 			leaks("the CA's subject", subject)
