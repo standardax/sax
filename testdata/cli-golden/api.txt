@@ -1775,11 +1775,13 @@ type PickStudy struct {
 type Process struct {
 	// Argv is the last program it ran, with its arguments (inferred: the command's words).
 	Argv []string
-	// Cwd is its working directory then; "" when inferred.
+	// Cwd is its working directory then; "" when inferred. Cwd and EndedBySax are known only when
+	// Observed: the Cwd and EndedBySax filters are undecided without a trace, but a Where reading
+	// these fields reads "" and false.
 	Cwd string
 	// ExitCode is its exit as a shell reports it: its exit code, or 128 plus the signal that
 	// ended it. Exited is false when no exit was seen (it was still running when the sandbox
-	// stopped, or the trace lost it).
+	// stopped, or the trace lost it) and when sax ended it: it has no exit of its own.
 	ExitCode int
 	Exited   bool
 	// Signal is the signal that ended it, 0 when none did.
@@ -1825,7 +1827,7 @@ func (x Processes) EndedBySax() Processes
 func (x Processes) Exit(m Matcher) Processes
     Exit keeps the processes whose exit matches m: the exit code, or 128 plus
     the signal that ended it, as a shell reports it; absent when no exit was
-    seen.
+    seen or sax ended it.
 
 func (x Processes) In(t Reply) Processes
     In keeps the events in that turn only.

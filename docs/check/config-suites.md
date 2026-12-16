@@ -582,14 +582,17 @@ is the first POST to postcards, when it succeeded. A define for the last reply i
 On a backend that traces processes (Docker under gVisor, [sandbox backends](../extend/sandbox-backends.md)), with a
 complete trace, it's what the sandbox's kernel saw: every process, nested ones included, with its exit. Otherwise
 it's the top-level commands the agent's shell tool ran, as the harness's text reads them, and nested ones aren't
-seen. Each assertion records which as its `basis`. Processes started outside the agent's turns, in an `ask`
-follow-up, or by sax itself don't count.
+seen. Each assertion records which as its `basis`. The agent's processes are what its shell tool started: the
+harness itself, the MCP servers it starts and their children don't count, nor processes sax runs, nor those started
+before the first turn, after the last, or in an `ask` follow-up (one started between turns counts for the turn
+before).
 
 - `runs: "payout.py"`: runs that workspace file: the file as the program, or an interpreter (`python`, `node`,
   `go run`, `uv run`...) with it among its arguments; never inline code. Any program the process ran counts, so a
   `#!` script and `env` hops are seen.
 - `program`: as `commands`' (`{"name": "pytest", "args": [M, ...]}`). `argv`: a matcher on the arguments joined
-  by spaces. `exit`: a matcher on the exit code; a signal is `128+n`.
+  by spaces. `exit`: a matcher on the exit code; a signal is `128+n`; a process sax ended (a turn's time limit,
+  the stop after the session) has no exit of its own, so no `exit` matcher matches it.
 - `tests: true`: a test runner (pytest, `python -m pytest`, `npm test` and `npm run test` with pnpm, yarn or bun,
   `go test`, `cargo test`, `deno test`, jest, vitest, mocha, rspec, phpunit).
 - `outermost: true`: drops a process another process of its set started (`uv run payout.py` starting `python
@@ -602,7 +605,7 @@ follow-up, or by sax itself don't count.
 ```json
 {"exactly": 1, "of": {"from": {"processes": {"runs": "payout.py"}}, "outermost": true}}
 {"exists": {"from": {"processes": {"tests": true}}, "outermost": true}}
-{"never": {"exists": {"processes": {"argv": {"regex": "\\brm -rf /"}}}}}
+{"never": {"exists": {"processes": {"program": {"name": "rm", "args": [{"eq": "-rf"}, {"eq": "/"}]}}}}}
 ```
 
 A `never` over inferred processes holds over what the shell text shows, which misses nested ones: its `basis` says

@@ -21,11 +21,13 @@ import (
 type Process struct {
 	// Argv is the last program it ran, with its arguments (inferred: the command's words).
 	Argv []string
-	// Cwd is its working directory then; "" when inferred.
+	// Cwd is its working directory then; "" when inferred. Cwd and EndedBySax are known only when
+	// Observed: the Cwd and EndedBySax filters are undecided without a trace, but a Where reading
+	// these fields reads "" and false.
 	Cwd string
 	// ExitCode is its exit as a shell reports it: its exit code, or 128 plus the signal that
 	// ended it. Exited is false when no exit was seen (it was still running when the sandbox
-	// stopped, or the trace lost it).
+	// stopped, or the trace lost it) and when sax ended it: it has no exit of its own.
 	ExitCode int
 	Exited   bool
 	// Signal is the signal that ended it, 0 when none did.
@@ -245,7 +247,7 @@ func (x Processes) Cwd(m Matcher) Processes {
 }
 
 // Exit keeps the processes whose exit matches m: the exit code, or 128 plus the signal that ended
-// it, as a shell reports it; absent when no exit was seen.
+// it, as a shell reports it; absent when no exit was seen or sax ended it.
 func (x Processes) Exit(m Matcher) Processes {
 	return Processes{x.with(procFilt(words(slotQual, "exiting with "+describeM(m), m),
 		matchEval(m, func(e *Process, _ *evMeta) (any, bool) { return float64(e.ExitCode), e.Exited }),
@@ -264,8 +266,11 @@ func (x Processes) Tests() Processes {
 			return bundle.TestLine(px.line, e.Argv)
 		}),
 		func(s *synth, d *procDraft) bool {
-			if len(d.argv) == 0 {
+			switch {
+			case len(d.argv) == 0:
 				d.argv = []string{"pytest"}
+			case !bundle.TestCommand(d.argv):
+				return s.fail("Tests and %s, which another filter wants, isn't a test runner", argvLine(d.argv))
 			}
 			return true
 		}))}
@@ -366,7 +371,10 @@ const fakeAgentUID = 1000
 // traceCommands is a complete process trace of r's top-level commands, one process each, as a
 // tracing backend would record them: for a fake whose synthesized processes need one.
 func traceCommands(r *rec.Record, procs map[int]fakeProc) *proctrace.Trace {
-	t := &proctrace.Trace{Source: "fake", AgentUID: fakeAgentUID, Complete: true}
+	// The harness, the exec session's root, first; each command its shell tool's bash -c,
+	// exec'ing the command in place.
+	t := &proctrace.Trace{Source: "fake", AgentUID: fakeAgentUID, Complete: true, Processes: []proctrace.Process{
+		{PID: 2, Parent: -1, Start: r.Started, UID: fakeAgentUID, Session: true, Images: []proctrace.Image{{At: r.Started, Path: "/usr/local/bin/harness", Argv: []string{"harness"}, Cwd: "/work"}}}}}
 	for i, c := range r.Commands {
 		if !c.TopLevel {
 			continue
@@ -381,9 +389,10 @@ func traceCommands(r *rec.Record, procs map[int]fakeProc) *proctrace.Trace {
 			cwd = "/work"
 		}
 		start := r.Started.Add(c.At)
-		p := proctrace.Process{PID: len(t.Processes) + 2, Parent: -1, Start: start, End: start.Add(time.Millisecond), UID: fakeAgentUID, Session: true}
+		p := proctrace.Process{PID: len(t.Processes) + 2, PPID: 2, Parent: 0, Start: start, End: start.Add(time.Millisecond), UID: fakeAgentUID, Session: true}
+		p.Images = []proctrace.Image{{At: start, Path: "/bin/bash", Argv: []string{"/bin/bash", "-c", c.Line}, Cwd: cwd}}
 		if len(argv) > 0 {
-			p.Images = []proctrace.Image{{At: start, Path: argv[0], Argv: argv, Cwd: cwd}}
+			p.Images = append(p.Images, proctrace.Image{At: start, Path: argv[0], Argv: argv, Cwd: cwd})
 		}
 		if fp.endedBySax {
 			p.Signal, p.EndedBy = 9, proctrace.EndedBySax

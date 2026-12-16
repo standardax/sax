@@ -155,7 +155,7 @@ run's `process_basis` is `inferred` when any deciding one was. In this version t
 (`deliverable_runs`, `deliverable_last`, the deliverable's judge) are still decided by the shell text, `inferred`;
 verdict.json's `process` sets both answers side by side for a case with a deliverable: `trace` (`complete`, `none`,
 or `incomplete: ` and why), `observed` (from a complete trace: `runs`, the outermost runs not started by a test
-runner, and the last one's `last_exit`, a signal as `128+n`), `parsed` (the same from the shell text) and `agree`.
+runner, and the last one's `last_exit`, a signal as `128+n`, none when sax ended it), `parsed` (the same from the shell text) and `agree`.
 Across many run folders, `agree` measures the parser against the kernel.
 
 ## The summary

@@ -487,7 +487,7 @@ func metaFilt[E any](ph phrase, keep func(r *Record) func(m *evMeta) bool, syn f
 }
 
 func (s Set[E]) since(mo Moment) Set[E] {
-	return s.with(metaFilt[E](phrase{text: "since " + momentDesc(mo)},
+	return s.fromMoment(mo, s.with(metaFilt[E](phrase{text: "since " + momentDesc(mo)},
 		func(r *Record) func(m *evMeta) bool {
 			at, never := momentOf(r, mo)
 			return func(m *evMeta) bool { return !never && m.at >= at }
@@ -506,16 +506,16 @@ func (s Set[E]) since(mo Moment) Set[E] {
 				}
 			}
 			return true
-		}))
+		})))
 }
 
 func (s Set[E]) before(mo Moment) Set[E] {
-	return s.with(metaFilt[E](phrase{text: "before " + momentDesc(mo)},
+	return s.fromMoment(mo, s.with(metaFilt[E](phrase{text: "before " + momentDesc(mo)},
 		func(r *Record) func(m *evMeta) bool {
 			at, never := momentOf(r, mo)
 			return func(m *evMeta) bool { return never || m.at < at }
 		},
-		func(*synth, *draftMeta) bool { return true })) // before a moment that didn't happen is everything
+		func(*synth, *draftMeta) bool { return true }))) // before a moment that didn't happen is everything
 }
 
 func (s Set[E]) in(t Reply) Set[E] {
@@ -527,7 +527,7 @@ func (s Set[E]) in(t Reply) Set[E] {
 }
 
 func (s Set[E]) within(dur time.Duration, of Moment) Set[E] {
-	return s.with(metaFilt[E](phrase{text: "within " + dur.String() + " of " + momentDesc(of)},
+	return s.fromMoment(of, s.with(metaFilt[E](phrase{text: "within " + dur.String() + " of " + momentDesc(of)},
 		func(r *Record) func(m *evMeta) bool {
 			at, never := momentOf(r, of)
 			return func(m *evMeta) bool { return !never && m.at >= at && m.at <= at+dur }
@@ -546,7 +546,21 @@ func (s Set[E]) within(dur time.Duration, of Moment) Set[E] {
 				d.at, d.hasAt = ev.at()+dur/2, true
 			}
 			return true
-		}))
+		})))
+}
+
+// fromMoment is out, a set filtered by mo, carrying the basis of the processes mo was read from:
+// a moment of a set that needs a process trace (Cwd, EndedBySax) leaves out undecided without one.
+func (s Set[E]) fromMoment(mo Moment, out Set[E]) Set[E] {
+	am, ok := mo.(atMoment)
+	if !ok || am.spec == nil || am.spec.basis == "" || out.spec == nil {
+		return out
+	}
+	sp := *out.spec
+	sp.basis = combineBasis(sp.basis, am.spec.basis)
+	sp.needsTrace = cmp.Or(sp.needsTrace, am.spec.needsTrace)
+	out.spec = &sp
+	return out
 }
 
 func sourceDesc(src Source) string {

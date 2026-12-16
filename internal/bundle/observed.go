@@ -27,10 +27,11 @@ type AgentProcess struct {
 	At    time.Duration
 }
 
-// AgentProcesses are the agent's processes in r's trace, in start order: its user's, never in one
-// of sax's own exec sessions (Process.Sax), started from the first turn's start to the last turn's
-// end, outside Ask turns and outside the windows in which sax ended processes (Trace.Kills). A
-// process started between turns (a wait) counts for the turn before it. nil without a trace.
+// AgentProcesses are the agent's processes in r's trace, in start order: those its shell tool
+// started (ShellStarted), its user's, never in one of sax's own exec sessions (Process.Sax),
+// started from the first turn's start to the last turn's end, outside Ask turns and outside the
+// windows in which sax ended processes (Trace.Kills). A process started between turns (a wait)
+// counts for the turn before it, unless that's an Ask turn. nil without a trace.
 func AgentProcesses(r *rec.Record) []AgentProcess {
 	if r == nil || r.Trace == nil || len(r.Turns) == 0 {
 		return nil
@@ -39,7 +40,7 @@ func AgentProcesses(r *rec.Record) []AgentProcess {
 	first, last := r.Turns[0].Start, r.Turns[len(r.Turns)-1].End
 	var out []AgentProcess
 	for i, p := range t.Processes {
-		if p.UID != t.AgentUID || p.Sax || p.Start.IsZero() {
+		if p.UID != t.AgentUID || p.Sax || p.Start.IsZero() || !ShellStarted(t, i) {
 			continue
 		}
 		at := p.Start.Sub(r.Started)
@@ -49,7 +50,7 @@ func AgentProcesses(r *rec.Record) []AgentProcess {
 		turn, ask := "", false
 		for _, tu := range r.Turns {
 			if tu.Start <= at {
-				turn, ask = tu.Name, tu.Kind == "ask" && at <= tu.End
+				turn, ask = tu.Name, tu.Kind == "ask"
 			}
 		}
 		if ask || turn == "" {
@@ -58,6 +59,25 @@ func AgentProcesses(r *rec.Record) []AgentProcess {
 		out = append(out, AgentProcess{Index: i, Turn: turn, At: at})
 	}
 	return out
+}
+
+// ShellStarted reports whether process i of t runs below a shell the harness started: it, or an
+// ancestor of it short of the topmost (the exec session's root: the harness itself, or a wrapper
+// sax started it with), ran a shell with a script (bash -c "...", bash -lc, sh script.sh). The
+// harness, the MCP servers it starts and their children aren't the agent's commands.
+func ShellStarted(t *proctrace.Trace, i int) bool {
+	chain := append([]int{i}, t.Ancestors(i)...)
+	for _, j := range chain[:len(chain)-1] {
+		for _, im := range t.Processes[j].Images {
+			if len(im.Argv) == 0 || !shells[path.Base(im.Argv[0])] {
+				continue
+			}
+			if _, kind := shellScript(im.Argv); kind == shellRunsScript || kind == shellRunsFile {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func inKillWindow(ks []proctrace.Kill, at time.Time) bool {
@@ -70,9 +90,11 @@ func inKillWindow(ks []proctrace.Kill, at time.Time) bool {
 }
 
 // ExitOf is a process's exit as a shell reports it: its exit code, or 128 plus the signal that
-// ended it; ok is false when no exit was seen.
+// ended it; ok is false when no exit was seen, or sax ended it (it has no exit of its own).
 func ExitOf(p proctrace.Process) (code int, ok bool) {
 	switch {
+	case p.EndedBy == proctrace.EndedBySax:
+		return 0, false
 	case p.ExitCode != nil:
 		return *p.ExitCode, true
 	case p.Signal != 0 && !p.End.IsZero():
@@ -141,6 +163,9 @@ func (d Deliverable) RunsImage(im proctrace.Image) bool {
 	cmds := Commands(im)
 	if d.Run != "" {
 		run := strings.Fields(d.Run)
+		if len(run) == 0 {
+			return false
+		}
 		for _, ws := range cmds {
 			if len(ws) >= len(run) && path.Base(ws[0]) == path.Base(run[0]) && slices.Equal(ws[1:len(run)], run[1:]) {
 				return true

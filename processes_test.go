@@ -1,6 +1,8 @@
 package sax
 
 import (
+	"path"
+	"strings"
 	"testing"
 	"time"
 
@@ -42,7 +44,7 @@ func ptRecord(complete bool, ps []proctrace.Process, cmds ...string) *Record {
 		rr.Commands = append(rr.Commands, rec.Command{Event: rec.Event{Source: "shell", Turn: "start", At: time.Duration(i+1) * time.Second}, ID: i + 1, TopLevel: true, Line: c})
 	}
 	if ps != nil {
-		rr.Trace = &proctrace.Trace{Source: "test", AgentUID: 1000, Complete: complete, Processes: ps}
+		rr.Trace = &proctrace.Trace{Source: "test", AgentUID: 1000, Complete: complete, Processes: underHarness(ps)}
 		if !complete {
 			rr.Trace.Why = "the source dropped 3 events"
 		}
@@ -86,8 +88,8 @@ func TestProcessesObservedSeesNestedRuns(t *testing.T) {
 	if !r.Holds(all.Argv(Regex(`\brm -rf\b`)).Exists()) {
 		t.Error("a nested rm -rf is observed")
 	}
-	if !r.Holds(all.EndedBySax().Program("node").Exit(Eq(137)).Exists()) {
-		t.Error("the server sax ended exits 137")
+	if !r.Holds(all.EndedBySax().Program("node").Exists()) || r.Holds(all.Program("node").Exit(Eq(137)).Exists()) {
+		t.Error("the server sax ended has no exit of its own")
 	}
 	if !r.Holds(all.Cwd(Eq("/work")).Exactly(8)) {
 		t.Error("cwd")
@@ -211,5 +213,43 @@ func TestProcessesOutermost(t *testing.T) {
 	runs := r.Processes().Runs("payout.py")
 	if runs.Len() != 2 || runs.Outermost().Len() != 1 || r.Processes().Outermost().Len() != 2 {
 		t.Errorf("runs %d, outermost %d, all outermost %d", runs.Len(), runs.Outermost().Len(), r.Processes().Outermost().Len())
+	}
+}
+
+// underHarness is ps as a harness runs them: each process of the exec session's root (parent -1)
+// becomes the shell tool's (a bash -c image first, exec'ing in place unless it's a shell already),
+// forked by the harness, a process added last.
+func underHarness(ps []proctrace.Process) []proctrace.Process {
+	root := len(ps)
+	out := append([]proctrace.Process(nil), ps...)
+	for i := range out {
+		if out[i].Parent >= 0 {
+			continue
+		}
+		out[i].Parent = root
+		if len(out[i].Images) > 0 && !ptShells[path.Base(out[i].Images[0].Argv[0])] {
+			first := out[i].Images[0]
+			sh := proctrace.Image{At: first.At, Path: "/bin/bash", Argv: []string{"/bin/bash", "-c", strings.Join(first.Argv, " ")}, Cwd: first.Cwd}
+			out[i].Images = append([]proctrace.Image{sh}, out[i].Images...)
+		}
+	}
+	h := proctrace.Process{PID: 2, Parent: -1, UID: 1000, Session: true, Images: []proctrace.Image{{Path: "/usr/bin/node", Argv: []string{"node", "/usr/local/bin/claude", "-p"}, Cwd: "/work"}}}
+	if len(ps) > 0 {
+		h.Start = ps[0].Start
+	}
+	return append(out, h)
+}
+
+var ptShells = map[string]bool{"sh": true, "bash": true}
+
+// A moment read from processes that need a trace leaves what it filters undecided without one.
+func TestProcessesMomentCarriesTheBasis(t *testing.T) {
+	r := ptRecord(true, nil, "ls")
+	a := r.Commands().Since(r.Processes().EndedBySax().AtFirst()).Exists()
+	if o := r.evalSafe(a.Not()); !o.undecided || a.basis != verdict.BasisInferred {
+		t.Errorf("%+v basis %q", o, a.basis)
+	}
+	if b := r.Commands().Since(r.Commands().AtFirst()).Exists(); b.basis != "" {
+		t.Errorf("a commands moment: basis %q", b.basis)
 	}
 }

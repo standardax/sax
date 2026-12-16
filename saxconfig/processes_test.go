@@ -15,6 +15,7 @@ func TestProcessesSelector(t *testing.T) {
 		{`[{"require": {"exists": {"processes": {}, "by": "shell"}}}]`, `/cases/0/checks/0/require/exists/by: "by" isn't a filter of processes`},
 		{`[{"require": {"exists": {"processes": {"runs": "../x.py"}}}}]`, `runs: a path in the workspace, relative, without ..`},
 		{`[{"require": {"exists": {"commands": {}, "outermost": true}}}]`, `"outermost" isn't a filter of commands`},
+		{`[{"require": {"exists": {"requests": {}}}}], "outcome": {"deliverable": {"file": "a.py", "run": " "}, "checks": [{"require": {"exists": {"from": "deliverable_last", "output": "x"}}}]}`, `run: the command that runs the deliverable`},
 	} {
 		if got := problems(func() error { _, err := parse(t, tc.checks, nil); return err }()); !strings.Contains(got, tc.want) {
 			t.Errorf("%s: %s, want %s", tc.checks, got, tc.want)

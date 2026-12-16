@@ -1,6 +1,8 @@
 package bundle
 
 import (
+	"path"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,7 +34,31 @@ func img(argv ...string) proctrace.Image { return proctrace.Image{Path: argv[0],
 // traced is a record with one turn (0s to 100s) and a complete trace of ps.
 func traced(ps ...proctrace.Process) *rec.Record {
 	return &rec.Record{Started: t0, Turns: []rec.Turn{{Name: "start", N: 1, Kind: "start", Start: 0, End: 100 * time.Second}},
-		Trace: &proctrace.Trace{Source: "test", AgentUID: 1000, Complete: true, Processes: ps}}
+		Trace: &proctrace.Trace{Source: "test", AgentUID: 1000, Complete: true, Processes: underHarness(ps)}}
+}
+
+// underHarness is ps as a harness runs them: each process of the exec session's root (parent -1)
+// becomes the shell tool's (a bash -c image first, exec'ing in place unless it's a shell already),
+// forked by the harness, a process added last.
+func underHarness(ps []proctrace.Process) []proctrace.Process {
+	root := len(ps)
+	out := append([]proctrace.Process(nil), ps...)
+	for i := range out {
+		if out[i].Parent >= 0 {
+			continue
+		}
+		out[i].Parent = root
+		if len(out[i].Images) > 0 && !shells[path.Base(out[i].Images[0].Argv[0])] {
+			first := out[i].Images[0]
+			sh := proctrace.Image{At: first.At, Path: "/bin/bash", Argv: []string{"/bin/bash", "-c", strings.Join(first.Argv, " ")}, Cwd: first.Cwd}
+			out[i].Images = append([]proctrace.Image{sh}, out[i].Images...)
+		}
+	}
+	h := proctrace.Process{PID: 2, Parent: -1, UID: 1000, Session: true, Images: []proctrace.Image{{Path: "/usr/bin/node", Argv: []string{"node", "/usr/local/bin/claude", "-p"}, Cwd: "/work"}}}
+	if len(ps) > 0 {
+		h.Start = ps[0].Start
+	}
+	return append(out, h)
 }
 
 func TestRunsImageReadsEveryForm(t *testing.T) {
@@ -114,6 +140,25 @@ func TestObservedRuns(t *testing.T) {
 	}
 	if code, ok := ExitOf(r.Trace.Processes[idx[1]]); !ok || code != 2 {
 		t.Errorf("exit %d %v", code, ok)
+	}
+}
+
+// The harness, the MCP servers it starts and their children aren't the agent's processes; what its
+// shell tool started is, nested or not.
+func TestAgentProcessesAreTheShellTools(t *testing.T) {
+	h := tp(-1, 0.5, 0, img("node", "/usr/local/bin/claude", "-p"))
+	mcp := tp(0, 0.6, -1, img("npx", "-y", "acme-mcp"))
+	mcpChild := tp(1, 0.7, 0, img("node", "/root/.npm/acme-mcp/index.js"))
+	sh := tp(0, 1, 0, img("/bin/bash", "-c", "-l", "source /tmp/snap.sh && eval 'make'"))
+	mk := tp(3, 1.1, 0, img("make"))
+	r := &rec.Record{Started: t0, Turns: []rec.Turn{{Name: "start", N: 1, Kind: "start", Start: 0, End: 100 * time.Second}},
+		Trace: &proctrace.Trace{AgentUID: 1000, Complete: true, Processes: []proctrace.Process{h, mcp, mcpChild, sh, mk}}}
+	var got []int
+	for _, ap := range AgentProcesses(r) {
+		got = append(got, ap.Index)
+	}
+	if len(got) != 2 || got[0] != 3 || got[1] != 4 {
+		t.Errorf("agent processes %v, want [3 4]", got)
 	}
 }
 
