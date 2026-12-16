@@ -763,11 +763,12 @@ runner sets `ports` from `World.Ports`, the backend adds `hosts`, the run's side
   gets NXDOMAIN, another class REFUSED, another opcode NOTIMP, more than one question or a compressed one FORMERR.
   The question is echoed byte for byte (resolvers that randomize its case check it), EDNS0 is ignored (no
   additional records), recursion is reported available, the TTL is 10 s. Nothing is ever forwarded: a name that
-  doesn't exist resolves too, and fails at the connection, except one a CONNECT or dial in the last 5 minutes found
-  doesn't resolve, or resolves only to addresses the dial filter refuses (`missing.go`, at most 4,096 names): that
-  one is NXDOMAIN for every type, so the agent checking a name the proxy refused (`nslookup`, `dig`, `getent`,
-  `ping`) sees it doesn't exist, as it would without sax. Harness and guarded hosts, sidecars and `localhost` never
-  are, and a strict request's refusals note nothing (`TestDNSAnswersMissingNames`). TCP: 64 connections at once, 10 s each, 16 queries each,
+  doesn't exist resolves too, and fails at the connection, except one a CONNECT or dial in the last 2 minutes found
+  doesn't resolve, or resolves only to addresses the dial filter refuses (`missing.go`, at most 4,096 names of at
+  most 253 bytes; a dial or CONNECT that reaches it again drops it): that one is NXDOMAIN for every type, so the
+  agent checking a name the proxy refused (`nslookup`, `dig`, `getent`, `ping`) sees it doesn't exist, as it would
+  without sax. Harness and guarded hosts, `local_hosts`, sidecars and `localhost` never are, and a strict request's
+  refusals note nothing (`TestDNSAnswersMissingNames`, `TestMissingNamesExpireAndAreBounded`). TCP: 64 connections at once, 10 s each, 16 queries each,
   queries of 12 to 4096 bytes (`TestDNSAnswers`, `TestDNSServesTheArrivalAddress`, `TestDNSOverTCPBounded`).
 - **Listeners** on 80, 443 and each of `ports` (validated: 54 to 65535, since the proxy binds unprivileged and the sandbox allows that from 53 up; once; never 80, 443 or `listen`'s port),
   each taken as the port the client dialed. A connection that starts a TLS handshake is served as TLS, with a
@@ -823,7 +824,9 @@ or whose every address the dial filter refuses; "could not connect to X" for a r
 connection; "timed out connecting to X"). At the CONNECT, a name that doesn't resolve, or resolves only to refused
 addresses, gets `502 Could Not Resolve Host` (Python's and Go's clients show the reason phrase; curl only the code),
 so an agent rechecks a name it guessed rather than reading a blocked network; a refused IP address, or a lookup that
-failed for now, the bare `502 Bad Gateway`. A refused request isn't told what stopped it (though the ambiguity refusals show which keys, headers and paths
+failed for now, the bare `502 Bad Gateway`. With the egress-policy header, which anyone may send, a name any of whose addresses the
+filter refuses gets the same "didn't resolve" line, so the header tells a private name from a missing one no more
+than its absence does (`TestStrictConnectKeepsPrivateNamesMissing`). A refused request isn't told what stopped it (though the ambiguity refusals show which keys, headers and paths
 are watched: docs/guarantees.md, "The agent's blindness", "Not covered"): whatever refused it before it went
 upstream (a guard, an ambiguous path, query, body or header, a WebSocket a guard or charge would have to read, the
 keyless cap, an unreadable grant, a body to a server with tool guards the proxy can't read for its calls), the agent

@@ -101,8 +101,9 @@ func (p *Proxy) dnsAnswer(q []byte, local netip.Addr) []byte {
 		}
 	}
 	// A host the harness uses or a guard names is left to its requests, as at the CONNECT: a
-	// guard's block must be reachable to be recorded.
-	if name != "" && p.missing.has(name) && !p.isHarness(name) && !p.policy().guardsHost(name) {
+	// guard's block must be reachable to be recorded. So is one of the run's own services (it may
+	// still be starting).
+	if name != "" && p.missing.has(name) && !p.isHarness(name) && !p.policy().guardsHost(name) && !p.localHost(name) {
 		return reply(rcodeNXDomain, netip.Addr{})
 	}
 	if qtype != dnsTypeA || name == "" {

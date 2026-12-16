@@ -134,3 +134,25 @@ func TestConnectLineStampedAtArrival(t *testing.T) {
 		t.Errorf("the line's time is %s after the CONNECT was sent: %+v", l.T.Sub(sent), l)
 	}
 }
+
+// The egress-policy header, which anyone may send, doesn't tell a private name from a missing one:
+// with it or without, both get the line that says the name didn't resolve.
+func TestStrictConnectKeepsPrivateNamesMissing(t *testing.T) {
+	p, err := New(Config{OutDir: t.TempDir(), Listen: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.LookupHost = func(_ context.Context, host string) ([]string, error) {
+		if host == "private.vendor.test" {
+			return []string{"10.0.0.1"}, nil
+		}
+		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+	}
+	for _, strict := range []bool{false, true} {
+		priv, _ := p.connectRefusalFor(context.Background(), "private.vendor.test:443", strict)
+		missing, _ := p.connectRefusalFor(context.Background(), "missing.vendor.test:443", strict)
+		if statusLine(priv) != connectNoHostLine || statusLine(missing) != connectNoHostLine {
+			t.Errorf("strict %v: private %q, missing %q", strict, statusLine(priv), statusLine(missing))
+		}
+	}
+}

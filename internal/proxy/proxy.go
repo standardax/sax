@@ -966,9 +966,9 @@ var errUpgrade = errors.New("the upstream switched to a protocol other than a We
 func upstreamMessage(host string, err error) string {
 	var dnsErr *net.DNSError
 	var opErr *net.OpError
-	_, literal := netip.ParseAddr(strings.Trim(bareHost(host), "[]"))
+	_, notAddr := netip.ParseAddr(strings.Trim(bareHost(host), "[]"))
 	switch {
-	case errors.As(err, &dnsErr) && dnsErr.IsNotFound, literal != nil && errors.Is(err, errDialRefused):
+	case errors.As(err, &dnsErr) && dnsErr.IsNotFound, notAddr != nil && errors.Is(err, errDialRefused):
 		return "could not resolve host: " + host
 	case errors.As(err, &opErr) && opErr.Op == "dial" && !errors.Is(err, context.DeadlineExceeded):
 		return "could not connect to " + host

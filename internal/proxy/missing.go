@@ -10,11 +10,14 @@ import (
 	"time"
 )
 
-// missingFor is how long the sandbox's DNS answers NXDOMAIN for a name the proxy found missing,
-// and maxMissing how many names it keeps (past it, it starts again).
+// missingFor is how long the sandbox's DNS answers NXDOMAIN for a name the proxy found missing
+// (short: a name that comes to exist, a service still starting, resolves again soon), and
+// maxMissing how many names it keeps (past it, it starts again); a name longer than DNS allows
+// (253 bytes) is never kept.
 const (
-	missingFor = 5 * time.Minute
+	missingFor = 2 * time.Minute
 	maxMissing = 4096
+	maxDNSName = 253
 )
 
 // missingNames are the names a CONNECT or a dial found don't resolve, or resolve only to
@@ -34,6 +37,9 @@ func missingKey(host string) string {
 
 // note records host as missing now.
 func (m *missingNames) note(host string) {
+	if len(missingKey(host)) > maxDNSName {
+		return // no DNS query can name it
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.at == nil || len(m.at) >= maxMissing {

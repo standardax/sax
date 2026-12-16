@@ -165,6 +165,9 @@ func (p *Proxy) dialChecked(ctx context.Context, network, addr string, strict bo
 		d.Timeout = time.Until(deadline) / time.Duration(len(ips)-i)
 		c, err := d.DialContext(dctx, network, net.JoinHostPort(ip.String(), port))
 		if err == nil {
+			if !strict {
+				p.missing.forget(host) // found again: the sandbox's DNS gives it the proxy's address
+			}
 			return c, nil
 		}
 		if !errors.Is(err, errDialRefused) {

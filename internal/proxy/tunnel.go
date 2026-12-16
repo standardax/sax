@@ -158,7 +158,9 @@ func (p *Proxy) connectCheck(ctx context.Context, target string, strict bool) (s
 		}
 		filtered = true
 		if strict {
-			return connectFiltered, "", ""
+			// The same line as a missing name's (never noted): with the egress-policy header,
+			// which anyone may send, a different one would tell a private name from a missing one.
+			return connectFilteredName, "", ""
 		}
 	}
 	if ok {

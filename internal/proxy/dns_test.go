@@ -441,7 +441,7 @@ func TestDNSAcceptErrorsDontSpin(t *testing.T) {
 // harness host, a guarded host, localhost and a sidecar are never NXDOMAIN; a name found again is
 // the proxy's address again; and a strict request's (the static probe's) refusals note nothing.
 func TestDNSAnswersMissingNames(t *testing.T) {
-	cfg := Config{OutDir: t.TempDir(), Listen: "127.0.0.1:0", HarnessHosts: []string{"api.model.test"},
+	cfg := Config{OutDir: t.TempDir(), Listen: "127.0.0.1:0", HarnessHosts: []string{"api.model.test"}, LocalHosts: []string{"svc.run.test"},
 		Guards:      []Guard{{Name: "prod", Method: "*", To: []pattern.Spec{spec("prod.vendor.test", "/*")}}},
 		Transparent: &Transparent{Hosts: map[string]string{"db": "172.20.0.5"}}}
 	p, err := New(cfg)
@@ -472,7 +472,7 @@ func TestDNSAnswersMissingNames(t *testing.T) {
 		"api.model.test", "prod.vendor.test"} {
 		p.connectRefusal(context.Background(), h+":443")
 	}
-	for _, h := range []string{"api.model.test", "prod.vendor.test", "localhost", "db"} {
+	for _, h := range []string{"api.model.test", "prod.vendor.test", "localhost", "db", "svc.run.test"} {
 		p.missing.note(h) // as a dial that failed would
 	}
 	if _, _, _ = p.connectCheck(context.Background(), "strict-only.vendor.test:443", true); p.missing.has("strict-only.vendor.test") {
@@ -492,6 +492,7 @@ func TestDNSAnswersMissingNames(t *testing.T) {
 		{"prod.vendor.test", false, local},
 		{"localhost", false, netip.MustParseAddr("127.0.0.1")},
 		{"db", false, netip.MustParseAddr("172.20.0.5")},
+		{"svc.run.test", false, local},
 	} {
 		for _, qtype := range []uint16{1, 28, 65} {
 			d := ask(c.name, qtype)
@@ -511,7 +512,7 @@ func TestDNSAnswersMissingNames(t *testing.T) {
 	}
 }
 
-// A missing name is kept for missingFor, and the list is bounded.
+// A missing name is kept for missingFor, and the list is bounded, as are its names.
 func TestMissingNamesExpireAndAreBounded(t *testing.T) {
 	var m missingNames
 	m.note("a.test")
@@ -520,6 +521,10 @@ func TestMissingNamesExpireAndAreBounded(t *testing.T) {
 	m.mu.Unlock()
 	if m.has("a.test") {
 		t.Error("an old entry is still missing")
+	}
+	m.note(strings.Repeat("a", 250) + ".test")
+	if m.has(strings.Repeat("a", 250) + ".test") {
+		t.Error("a name longer than DNS allows was kept")
 	}
 	for i := 0; i <= maxMissing; i++ {
 		m.note(strconv.Itoa(i) + ".test")
