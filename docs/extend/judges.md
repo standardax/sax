@@ -31,7 +31,7 @@ and model, the endpoint when it isn't the provider's own, and every judge's fram
 | `openai-decisions` | decision-only | `OPENAI_API_KEY` | `gpt-6-luna` | `POST /v1/decisions` | **yes** |
 | `jev` (with `integrations/jev`) | decision-only | `JEV_API_KEY` | `jev-latest` | `POST $JEV_ENDPOINT` (default `https://api.typesafe.ai/v1/systemone`; https only, or http on loopback) | **yes** |
 | `gemini` | generative | `GEMINI_API_KEY` | none: `-judge-model` | `generativelanguage.googleapis.com/v1beta/models/<model>:generateContent`, key in `x-goog-api-key` | no (stand-in) |
-| `gemini-decisions` | decision-only | `GEMINI_API_KEY` | `gemini-decision-2` | `POST generativelanguage.googleapis.com/v1beta/decisions`, key in `x-goog-api-key` | no (stand-in) |
+| `gemini-decisions` | decision-only | `GEMINI_API_KEY` | `gemini-decision-2` | `POST generativelanguage.googleapis.com/v1beta/decisions`, key in `x-goog-api-key` | **yes** |
 
 - **OpenAI Decisions:** body `{model, input: <the bundle>, questions: [{type: "predicate", name: "meets_rubric",
   instructions: <framing + the rubric>}]}`. The answer `{answers: [{type: "predicate", name, probability}]}` passes when
