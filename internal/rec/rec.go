@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/standardax/sax/internal/proctrace"
 )
 
 // SuiteRev is a suite's revision: the case's hash (sax.lock's, over what the case checks and the
@@ -183,6 +185,34 @@ type Record struct {
 	// SandboxRuntime is the Docker runtime the run's containers ran under: SAX_DOCKER_RUNTIME's
 	// (such as runsc), or the daemon's default when it's unset; empty for other backends.
 	SandboxRuntime string `json:"sandbox_runtime,omitempty"`
+	// ProcessTrace is what the sandbox's process trace recorded, when its backend traced the
+	// run's processes (sandbox.Capabilities.ProcessTrace): the trace itself is the run folder's
+	// processes.jsonl. Nil for an untraced run.
+	ProcessTrace *TraceFacts `json:"process_trace,omitempty"`
+	// Trace is the run's process trace as processes.jsonl holds it, redacted, its times on the
+	// host's clock: set by the runner before the run is judged, and by every reader that loads a
+	// run folder holding the file. Nil without one. Never in record.json.
+	Trace *proctrace.Trace `json:"-"`
+}
+
+// TraceFacts are a run's process trace in brief (Record.ProcessTrace).
+type TraceFacts struct {
+	// Source is where the trace came from: "gvisor" for Docker under runsc, else the backend's
+	// name.
+	Source string `json:"source"`
+	// Complete: every event arrived and the trace ended cleanly with the sandbox. Grading reads
+	// what ran from an incomplete trace no more than from none.
+	Complete bool `json:"complete"`
+	// Why says why it isn't complete: the source's reason, or that processes.jsonl couldn't be
+	// written (the run then has no trace).
+	Why       string `json:"why,omitempty"`
+	Processes int    `json:"processes"` // how many processes processes.jsonl holds
+	Lost      int    `json:"lost"`      // events the source dropped or sax refused
+}
+
+// FactsOf are t's facts.
+func FactsOf(t *proctrace.Trace) *TraceFacts {
+	return &TraceFacts{Source: t.Source, Complete: t.Complete, Why: t.Why, Processes: len(t.Processes), Lost: t.Lost}
 }
 
 // Failure is one thing sax saw fail a run (Record.Failures).

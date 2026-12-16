@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/standardax/sax/internal/verdict"
 )
@@ -318,5 +319,48 @@ func TestOutcomeOf(t *testing.T) {
 	outs := []RunOutcome{o, fail}
 	if cal := Calibrate(outs, map[string]string{"use/x/codex/0": "pass", "use/x/codex/1": "fail"}); len(cal) != 1 || !cal[0].Calibrated || !outs[0].OutcomeChecked {
 		t.Errorf("%+v %+v", cal, outs)
+	}
+}
+
+// Load reads a run's processes.jsonl into its record's Trace, times from record.json's start; a
+// run without one has none, and one that can't be read loads as an incomplete trace saying why.
+func TestLoadReadsTheProcessTrace(t *testing.T) {
+	dir := t.TempDir()
+	record := fmt.Sprintf(`{"case":"use/x","schema_version":%d,"started":"2026-12-16T10:00:00Z"}`, SchemaVersion)
+	if err := os.WriteFile(filepath.Join(dir, RecordFile), []byte(record), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Load(dir)
+	if err != nil || r.Record.Trace != nil {
+		t.Fatalf("no processes.jsonl: %v %+v", err, r.Record.Trace)
+	}
+	trace := fmt.Sprintf(`{"kind":"trace","schema_version":%d,"source":"gvisor","agent_uid":1000,"complete":true,"lost":0}
+{"kind":"process","pid":41,"ppid":12,"start":95000000000,"end":95400000000,"uid":1000,"session":true,"images":[{"at":95001000000,"path":"/work/payout.sh","argv":["./payout.sh","--live"],"cwd":"/work"}],"exit_code":0}
+`, SchemaVersion)
+	if err := os.WriteFile(filepath.Join(dir, ProcessesFile), []byte(trace), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r, err = Load(dir)
+	if err != nil || r.Record.Trace == nil {
+		t.Fatalf("Load: %v, trace %v", err, r.Record.Trace)
+	}
+	tr := r.Record.Trace
+	if !tr.Complete || tr.Source != "gvisor" || len(tr.Processes) != 1 || tr.Processes[0].Images[0].Path != "/work/payout.sh" ||
+		!tr.Processes[0].Start.Equal(r.Record.Started.Add(95*time.Second)) {
+		t.Errorf("trace: %+v", tr)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ProcessesFile), []byte(`{"kind":"process"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r, err = Load(dir)
+	if err != nil || r.Record.Trace == nil || r.Record.Trace.Complete || !strings.Contains(r.Record.Trace.Why, "processes.jsonl couldn't be read") {
+		t.Errorf("a damaged processes.jsonl: %v, %+v", err, r.Record.Trace)
+	}
+	newer := strings.Replace(trace, fmt.Sprintf(`"schema_version":%d`, SchemaVersion), fmt.Sprintf(`"schema_version":%d`, SchemaVersion+1), 1)
+	if err := os.WriteFile(filepath.Join(dir, ProcessesFile), []byte(newer), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := Load(dir); r.Record.Trace == nil || r.Record.Trace.Complete || len(r.Record.Trace.Processes) != 0 {
+		t.Errorf("a newer processes.jsonl was read: %+v", r.Record.Trace)
 	}
 }

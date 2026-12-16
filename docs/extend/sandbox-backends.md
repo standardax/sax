@@ -26,12 +26,15 @@ has each method's contract):
   - `CopyOutOmitting` is `CopyOut` leaving out the entries its `omit` names (the snapshots' dependency folders;
     the runner prunes what a copy wrote anyway), and `CopySkipped` counts the files a copy skipped (a FIFO, a
     socket, a device) since it was last asked, for the run's notes.
-- Optionally the interfaces in the table below (`RootExecer`, `AgentAddresser`; on its `Sidecars`,
+- Optionally the interfaces in the table below (`RootExecer`, `AgentAddresser`, `ProcessTracer`; on its `Sidecars`,
   `SidecarLogger`), and `SidecarBackend` (below). **Claim each in `Capabilities`** (`RootExec`, `AgentAddr`,
-  `SidecarLogs`) exactly when the backend implements it: the runner reads the flags before a
+  `ProcessTrace`, `SidecarLogs`) exactly when the backend implements it: the runner reads the flags before a
   run (a case with `World.SetupFiles` or `Case.Grade` on a backend without `RootExec` is refused in `validate` and before it starts),
   never a type assertion mid-run, and a claim the started sandbox doesn't keep fails the run
-  (`sandbox.CheckInstance`, `CheckSidecarGroup`).
+  (`sandbox.CheckInstance`, `CheckSidecarGroup`). A claim that depends on the host (a Docker daemon's runtime and its
+  configuration) is made through `HostCapabler.HostCapabilities(ctx)`, never in the static `Capabilities`, which
+  `validate` reads: the runner reads `sandbox.CapabilitiesOn(ctx, backend)` before each run, and the notes it returns
+  (why a claim isn't made on this host) go in the run's notes ([the process trace](#the-process-trace)).
 - **Run the conformance suite,** `internal/sandbox/sandboxtest`, under the backend's own live build tag:
   `sandboxtest.Run(t, backend, sandboxtest.Config{Image: …, BuildDir: …})`. It checks the `Instance` contract (a
   non-zero exit is `ExitCode`, `CopyIn`/`CopyOut`, `CopyOutOmitting` and `CopySkipped`, `ReadProxyFile` before and
@@ -40,7 +43,9 @@ has each method's contract):
   that the claims match what the sandbox implements (both ways), each claimed interface, `RunOffline` (exit code,
   stdin, a copy of the workspace, writable mounts copied back, no network, the timeout), sidecars, and isolated
   sidecars (a sidecar's `Files` with their mode and owner, its `User`, nothing of its processes, environment or files
-  visible to the agent, its port reached from the address `AgentAddr` reports, the proxy reached from it). Docker's is
+  visible to the agent, its port reached from the address `AgentAddr` reports, the proxy reached from it), and the
+  process trace when `CapabilitiesOn` claims it ([below](#the-process-trace)). Its claims are `CapabilitiesOn`'s, as
+  the runner reads them. Docker's is
   `TestConformanceDocker` (`-tags docker`), Modal's `TestConformanceModal` (`-tags modal,blindprobe`).
 - Register it with `Register`. The registry is internal, so only packages below sax's import path can call it: this
   package's `init` (Docker), or a nested module under `backends/` (Modal's), whose own `go.mod` carries its
@@ -68,11 +73,50 @@ what the table below lists. The runner reaches a sandbox only through `Instance`
 | `AgentAddresser` (optional interface, `AgentAddr`: `AgentAddr(ctx)`, the agent's address on the run's private network) | a local MCP server's sidecar can't be told which peer to take connections from: such a server is refused. Docker has it |
 | `SidecarLogger` (`SidecarLogs`) | services' and local MCP servers' logs aren't kept; Docker has it, Modal doesn't |
 | `ProxyFileFrom` (optional interface, no flag: `ReadProxyFileFrom(ctx, name, off)`) | nothing: the runner reads `requests.jsonl` whole on every look instead of only what's new; Docker has it |
+| `ProcessTracer` (optional interface, `ProcessTrace`: `ProcessTrace(ctx)`, the agent's processes recorded outside its reach) | nothing is refused: the run has no `processes.jsonl`, and what the agent ran is read from the harness's shell text alone. No built backend claims it yet |
 
 | Backend | Strict egress | Sidecars | Sealed sidecars | Offline exec | Proxy mounts | Status |
 |---|---|---|---|---|---|---|
 | `docker` (default; Docker 28 or later through the docker CLI, Docker Desktop 4.39 or later, OrbStack too; Podman isn't supported) | yes: `--internal` network in gateway mode isolated, the proxy in its own container | yes | yes | yes | yes: copied into the proxy's container only, writable ones copied back at Stop | built, the default |
 | `modal` (the nested module `backends/modal`) | yes: an outbound policy that blocks every route, the proxy in a sidecar, a self-test at start | yes: in the run's sandbox | no: a sidecar's DNS resolves outside names | yes: `block_network` | yes: copied into the proxy's sidecar, and back at `Stop` | built ([below](#modal)) |
+
+## The process trace
+
+A backend whose sandbox records every process the agent's environment runs, from outside the agent's reach (its
+kernel, or the backend's equivalent), implements `sandbox.ProcessTracer`: `ProcessTrace(ctx)` returns a
+`proctrace.Trace` (`go doc ./internal/proctrace`), the processes so far and all of them once `Stop` returns, and keeps
+working after `Stop`. Its promises:
+
+- **Kept, or the run fails.** A backend that claims it has the trace recording when `Start` returns, or fails
+  `Start`: a setup error, never a run judged without its trace. A claim that depends on the host goes through
+  `HostCapabler` (above).
+- **Out of the agent's reach.** Nothing the agent runs can read, write or feed the trace, and it never holds an
+  environment.
+- **Built with `proctrace.Builder`**, fed the source's events (`Fork`, `Exec`, `Exit`, `Lost`, `Close`), which
+  keys processes by thread group and start time (a reused PID is a new process), keeps the forking parent over
+  later reparenting, and applies the trace's bounds: 200,000 events and 32 MiB of text, an argv of 1,024 entries,
+  64 KiB each, 256 KiB in all, 4 KiB per path. Past a bound, the trace is incomplete: a program can't hide what it
+  ran past one while its trace reads as whole. A source that cuts or drops anything itself says so (`Incomplete`,
+  `Lost`).
+- **sax's own commands are marked.** Every `Exec` without `ExecOptions.AgentSession` is sax's (Prepare, grading,
+  the kills, the notes; what a grading command runs counts as sax's even when it's the agent's code); the harness's
+  session sets it. The backend names each such session's root process
+  (`Builder.SaxRoot`), and its processes and their descendants are `Sax`.
+- **Kills are marked.** Each `KillProcesses` and `Kill` is a `Kill` window (`Builder.Kill`); a SIGKILL inside one, or
+  a process still running when the sandbox stopped, is `EndedBy: "sax"`. A process that exited by itself never is.
+
+After the sandbox stops, the runner converts the trace's times to the run's (the sandbox's clock skew applied),
+writes it redacted to the run folder's `processes.jsonl` ([results](../run/results.md#the-process-trace)), reads it
+back into the record judging reads, and sets `record.json`'s `process_trace`. A runner test stands a tracing sandbox
+in with `sandboxtest.Traced`, embedded beside `sandboxtest.Fake`.
+
+The conformance suite's `ProcessTrace` checks, run when `CapabilitiesOn` claims it: a script's run (its path or
+execfn, argv, working directory, the agent's uid, exit code 3) and one its own SIGTERM ended (signal 15, not sax's);
+a script run through `bash`, `sh` and `python3`, its ancestry reaching the exec session, and a subshell that never
+execs as a process without images; an `Exec` without `AgentSession` marked `Sax`; a traced process's argument in no
+file the agent can read, `Config.ProcessTraceEndpoint` absent from its container, and a `processes.jsonl` it writes
+feeding nothing; a `sleep` that `KillProcesses` ended marked `EndedBy: "sax"` with its window; and, after `Stop`, the
+same processes in a complete trace.
 
 ## Modal
 

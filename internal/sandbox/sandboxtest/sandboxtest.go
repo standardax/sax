@@ -10,9 +10,12 @@
 // ReadProxyFile before and after Stop, a request made before Kill kept in requests.jsonl;
 // WriteHostSpend; KillProcesses with leftover processes; Kill with a process running, before
 // the proxy stops; StopProxy twice; Stop twice), that the backend's Capabilities claim exactly
-// the optional interfaces its sandbox implements, RootExecer when claimed, RunOffline
+// the optional interfaces its sandbox implements (as CapabilitiesOn claims them on this host),
+// RootExecer when claimed, RunOffline
 // (OfflineExec), proxy mounts out of
-// the agent's reach (ProxyMounts), sidecars (Sidecars, SidecarLogger), and isolated
+// the agent's reach (ProxyMounts), the process trace when claimed (ProcessTracer: a script's
+// path, argv, working directory and exit, nested and forked processes, sax's own sessions, kills,
+// out of the agent's reach, the same after Stop), sidecars (Sidecars, SidecarLogger), and isolated
 // sidecars (IsolatedSidecars, AgentAddresser): a sidecar's Files land with their mode and owner,
 // its User is honored, the agent can't see its processes, environment or files, the agent reaches
 // its port (from the address AgentAddr reports), and it reaches the proxy. It starts few
@@ -31,6 +34,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/standardax/sax/internal/proctrace"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/sandbox"
 )
@@ -52,6 +56,9 @@ type Config struct {
 	// HostSeesNoFIFOs: a FIFO the agent makes never reaches the host's view of its files (gVisor
 	// keeps them in its own kernel), so a copy has none to skip.
 	HostSeesNoFIFOs bool
+	// ProcessTraceEndpoint, if set, is where the backend's process trace arrives on the host (a
+	// socket's path): the ProcessTrace checks make sure the agent's container has nothing there.
+	ProcessTraceEndpoint string
 }
 
 // canary is in the proxy's config: no file the agent can read may hold it.
@@ -69,7 +76,12 @@ func Run(t *testing.T, b sandbox.Backend, cfg Config) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	caps := b.Capabilities()
+	// What the runner reads before a run: the host's claims (CapabilitiesOn), not only the static
+	// ones.
+	caps, _, err := sandbox.CapabilitiesOn(ctx, b)
+	if err != nil {
+		t.Fatalf("CapabilitiesOn: %v", err)
+	}
 
 	root := t.TempDir()
 	dir := func(name string) string {
@@ -110,6 +122,7 @@ func Run(t *testing.T, b sandbox.Backend, cfg Config) {
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
+	var traced *proctrace.Trace // the trace before Stop, for the check after it
 	stopped := false
 	defer func() {
 		if !stopped {
@@ -299,6 +312,13 @@ func Run(t *testing.T, b sandbox.Backend, cfg Config) {
 		}
 	})
 
+	t.Run("ProcessTrace", func(t *testing.T) {
+		if !caps.ProcessTrace {
+			t.Skip("no ProcessTrace")
+		}
+		traced = checkProcessTrace(ctx, t, in, cfg, root)
+	})
+
 	// procs counts the agent's processes running "sleep 6170", a marker no image runs.
 	const procs = `n=0; for d in /proc/[0-9]*; do c=$(tr '\0' ' ' < "$d/cmdline" 2>/dev/null); case "$c" in "sleep 6170 ") n=$((n+1)) ;; esac; done; echo $n`
 	// leave starts processes the agent leaves behind (one in its own session, one that starts
@@ -381,6 +401,9 @@ printf 'GET http://sandboxtest.invalid` + marker + ` HTTP/1.1\r\nHost: sandboxte
 			if b, err := in.ReadProxyFile(ctx, name); err == nil && len(b) > 0 {
 				t.Errorf("%s is readable after Stop: Stop removes the SecretFiles", name)
 			}
+		}
+		if caps.ProcessTrace && traced != nil {
+			traceAfterStop(ctx, t, in, traced)
 		}
 	})
 
@@ -466,7 +489,7 @@ exit 4`}})
 			}
 		}
 	})
-	t.Run("IsolatedSidecars", func(t *testing.T) { isolated(ctx, t, b, cfg, root) })
+	t.Run("IsolatedSidecars", func(t *testing.T) { isolated(ctx, t, b, caps, cfg, root) })
 }
 
 // isoCanary is in an isolated sidecar's environment and one of its files: the agent sees neither.
@@ -489,8 +512,7 @@ while True:
 
 // isolated checks IsolatedSidecars (and AgentAddresser) with a sandbox of its own on a sidecar's
 // network.
-func isolated(ctx context.Context, t *testing.T, b sandbox.Backend, cfg Config, root string) {
-	caps := b.Capabilities()
+func isolated(ctx context.Context, t *testing.T, b sandbox.Backend, caps sandbox.Capabilities, cfg Config, root string) {
 	dir := filepath.Join(root, "iso")
 	for _, d := range []string{dir, filepath.Join(dir, "work"), filepath.Join(dir, "home")} {
 		if err := os.MkdirAll(d, 0o777); err != nil {

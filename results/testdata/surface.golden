@@ -26,6 +26,7 @@ const PreflightInconclusive untyped string = "inconclusive"
 const PreflightPass untyped string = "pass"
 const PreflightSetupFailure untyped string = "setup_failure"
 const PreflightSkipped untyped string = "skipped"
+const ProcessesFile untyped string = "processes.jsonl"
 const ProxyCAFile untyped string = "proxy/out/ca.pem"
 const RecordFile untyped string = "record.json"
 const ReportFile untyped string = "report.json"
@@ -666,6 +667,79 @@ type PreflightCheck (comparable) struct
 	Status int `json:"status,omitempty"`
 	Result string `json:"result"`
 	Reason string `json:"reason,omitempty"`
+type Process (not comparable) struct
+	PID int
+	PPID int
+	Parent int
+	Start time.Time
+	End time.Time
+	UID int
+	Session bool
+	Sax bool
+	Images []ProcessImage
+	ExitCode *int
+	Signal int
+	EndedBy string
+	Unended string
+type ProcessImage (not comparable) struct
+	At time.Time
+	Path string
+	Execfn string
+	Argv []string
+	Cwd string
+	ArgvCut bool
+	PathCut bool
+type ProcessKill (comparable) struct
+	From time.Time
+	To time.Time
+	What string
+type ProcessTrace (not comparable) struct
+	Source string
+	AgentUID int
+	Complete bool
+	Why string
+	Lost int
+	Kills []ProcessKill
+	Processes []Process
+	method (*T) Ancestors(int) []int
+	method (*T) Clone() *ProcessTrace
+	method (*T) MapTimes(func(time.Time) time.Time, func(time.Time) time.Time) *ProcessTrace
+type ProcessesHeader (not comparable) struct
+	Kind string `json:"kind"`
+	SchemaVersion int `json:"schema_version"`
+	Source string `json:"source"`
+	AgentUID int `json:"agent_uid"`
+	Complete bool `json:"complete"`
+	Why string `json:"why,omitempty"`
+	Lost int `json:"lost"`
+	Kills []ProcessesKill `json:"kills,omitempty"`
+type ProcessesImage (not comparable) struct
+	At time.Duration `json:"at"`
+	Path string `json:"path"`
+	Execfn string `json:"execfn,omitempty"`
+	Argv []string `json:"argv"`
+	Cwd string `json:"cwd"`
+	ArgvCut bool `json:"argv_cut,omitempty"`
+	PathCut bool `json:"path_cut,omitempty"`
+type ProcessesKill (comparable) struct
+	From time.Duration `json:"from"`
+	To time.Duration `json:"to"`
+	What string `json:"what"`
+type ProcessesLine (not comparable) struct
+	Kind string `json:"kind"`
+	PID int `json:"pid"`
+	PPID int `json:"ppid"`
+	Parent *int `json:"parent,omitempty"`
+	Start time.Duration `json:"start"`
+	End *time.Duration `json:"end,omitempty"`
+	UID int `json:"uid"`
+	Session bool `json:"session,omitempty"`
+	Sax bool `json:"sax,omitempty"`
+	Images []ProcessesImage `json:"images,omitempty"`
+	ExitCode *int `json:"exit_code,omitempty"`
+	Signal int `json:"signal,omitempty"`
+	EndedBy string `json:"ended_by,omitempty"`
+	Unended string `json:"unended,omitempty"`
 type Proportion (comparable) struct
 	K int `json:"k"`
 	N int `json:"n"`
@@ -740,6 +814,8 @@ type Record (not comparable) struct
 	CustomPrices []CustomPrice `json:"custom_prices,omitempty"`
 	Image string `json:"image,omitempty"`
 	SandboxRuntime string `json:"sandbox_runtime,omitempty"`
+	ProcessTrace *TraceFacts `json:"process_trace,omitempty"`
+	Trace *ProcessTrace `json:"-"`
 	method (T) MarshalJSON() ([]byte, error)
 	method (*T) RunDay() string
 type RegistryCheck (comparable) struct
@@ -1079,6 +1155,12 @@ type ToolsList (not comparable) struct
 	RelistFailed string `json:"relist_failed,omitempty"`
 	method (T) MarshalJSON() ([]byte, error)
 	method (*T) UnmarshalJSON([]byte) error
+type TraceFacts (comparable) struct
+	Source string `json:"source"`
+	Complete bool `json:"complete"`
+	Why string `json:"why,omitempty"`
+	Processes int `json:"processes"`
+	Lost int `json:"lost"`
 type Turn (not comparable) struct
 	Name string `json:"name"`
 	N int `json:"n"`

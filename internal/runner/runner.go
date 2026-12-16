@@ -6,7 +6,7 @@
 //
 //	credentials → sidecars (services, inboxes, the browser) and inboxes → Reset → session (Drive)
 //	→ collect (services' snapshots) → Grade → stop → post-session notes → Cleanup → services'
-//	logs → Judge → snapshot redaction → redacted record.json and verdict.json → sidecars removed
+//	logs → the process trace → Judge → snapshot redaction → redacted record.json and verdict.json → sidecars removed
 //	→ unlock
 //
 // However it ends (an error, a panic in Cleanup or Judge, a canceled context), the sandbox, the
@@ -650,6 +650,11 @@ func (r *run) save(runDir string, v verdict.Run) (Result, error) {
 	var vp *verdict.Run // likewise
 	if err := WriteRedactedJSON(red, filepath.Join(runDir, "verdict.json"), v, &vp); err != nil {
 		errs = append(errs, fmt.Errorf("saving verdict.json: %w", err))
+	}
+	if rc != nil && r.rec.Trace != nil {
+		// Never in record.json: processes.jsonl's as saved, redacted again once judging was done
+		// (redactSnapshots), not the copy judging read.
+		rc.Trace, _ = runfiles.LoadTrace(runDir, r.rec.Started)
 	}
 	res := Result{Record: rc, Unpriced: r.unpriced}
 	if vp != nil {

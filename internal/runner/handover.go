@@ -70,13 +70,15 @@ func (r *run) handoverEnv() (map[string]string, error) {
 // turnSandbox is the sandbox as a harness's session sees it: every command it runs gets the
 // handed-over credentials' variables (its own Env wins), and one named bare (claude, codex
 // --version, opencode export) runs from root's folders (harnessCommand), never one the agent put
-// first on its PATH in an earlier turn.
+// first on its PATH in an earlier turn. Each is the agent's session (ExecOptions.AgentSession):
+// a process trace counts its processes as the agent's, never as sax's own.
 type turnSandbox struct {
 	sandbox.Instance
 	r *run
 }
 
 func (t turnSandbox) Exec(ctx context.Context, argv []string, opt sandbox.ExecOptions) (sandbox.ExecResult, error) {
+	opt.AgentSession = true
 	env, err := t.r.handoverEnv()
 	if err != nil {
 		return sandbox.ExecResult{}, err

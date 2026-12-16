@@ -86,7 +86,8 @@ func (s snapshotRedaction) notes() []string {
 // the markers. Binary files (any NUL byte) and files over snapshotMax are left alone, and counted,
 // as are files it couldn't redact. What was redacted as it was written, with the values known
 // then, is redacted again with every value the run knows at its end: the turns' transcripts, the
-// proxy's requests.jsonl and tool-calls.jsonl (line by line, bodies as bytes) and judgments.json.
+// proxy's requests.jsonl and tool-calls.jsonl (line by line, bodies as bytes), processes.jsonl and
+// judgments.json.
 // It runs once.
 func (r *run) redactSnapshots() snapshotRedaction {
 	r.redactOnce.Do(func() {
@@ -192,9 +193,10 @@ func (r *run) redactSnapshots() snapshotRedaction {
 	return r.snapRedaction
 }
 
-// redactLater redacts, with red, the proxy's record, line by line (its bodies as bytes), and the
-// judge's cache: both were written before the run knew every value (a token the proxy obtained
-// later in the run, a refreshed MCP OAuth token).
+// redactLater redacts, with red, the proxy's record, line by line (its bodies as bytes), the
+// step log, the process trace (processes.jsonl) and the judge's cache: each was written before
+// the run knew every value (a token the proxy obtained later in the run, a refreshed MCP OAuth
+// token).
 func (r *run) redactLater(red *redact.Redactor, fail func(string, error)) {
 	out := filepath.Join(r.runDir, "proxy", "out")
 	for _, name := range proxyLines {
@@ -214,6 +216,9 @@ func (r *run) redactLater(red *redact.Redactor, fail func(string, error)) {
 		}
 	}
 	r.redactSteps(red, fail)
+	if p, err := r.redactTraceAgain(red); err != nil {
+		fail(p, err)
+	}
 	jp := filepath.Join(r.runDir, llm.JudgmentsFileName)
 	if err := redactJSONFile(red, jp); err != nil {
 		fail(jp, err)

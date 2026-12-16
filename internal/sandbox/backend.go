@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/standardax/sax/internal/proctrace"
 )
 
 // Capabilities are what a backend can guarantee. sax refuses a case that needs one its backend
@@ -64,6 +66,47 @@ type Capabilities struct {
 	// AgentAddr: its Instance is an AgentAddresser, which reports the agent's address on the run's
 	// private network: the one peer a local MCP server's sidecar takes connections from.
 	AgentAddr bool
+	// ProcessTrace: its Instance is a ProcessTracer: the agent's processes, their starts and
+	// exits, are recorded outside the agent's reach, and the run folder keeps them
+	// (processes.jsonl). Without it, what ran is read from the harness's shell text alone. It may
+	// depend on the host (a Docker daemon's runtime and its configuration): such a backend claims
+	// it only through HostCapabler, never in Capabilities.
+	ProcessTrace bool
+}
+
+// HostCapabler is a Backend whose capabilities depend on the host it would run on now (a Docker
+// daemon's runtime and its configuration). The runner reads them before each run, through
+// CapabilitiesOn; validate reads the static Capabilities.
+type HostCapabler interface {
+	// HostCapabilities are Capabilities plus what the host's configuration allows now
+	// (ProcessTrace), and notes saying why a capability that depends on the host isn't claimed
+	// ("process trace off: ..."), for the run's notes. A configuration that doesn't allow one is
+	// a note, never an error: the error is for a host that can't be asked.
+	HostCapabilities(ctx context.Context) (Capabilities, []string, error)
+}
+
+// CapabilitiesOn is what b guarantees on the host it would run on now: HostCapabilities for a
+// HostCapabler, else Capabilities with no notes.
+func CapabilitiesOn(ctx context.Context, b Backend) (Capabilities, []string, error) {
+	if h, ok := b.(HostCapabler); ok {
+		return h.HostCapabilities(ctx)
+	}
+	return b.Capabilities(), nil, nil
+}
+
+// ProcessTracer is an Instance whose agent's processes are traced (Capabilities.ProcessTrace).
+// A backend that claims it has the trace recording when Start returns, or fails Start: a claim
+// it can't keep is a setup error, never a run judged without it. The trace's source is the
+// sandbox's kernel (or the backend's equivalent), held outside the agent's environment: nothing
+// the agent runs can read, write or feed it. It holds every process of the agent's container,
+// sax's own commands among them: those of an Exec without ExecOptions.AgentSession, and their
+// descendants, are marked Sax. Each KillProcesses and Kill is a Kill window in it, and the
+// processes they ended are marked EndedBy "sax". It never holds an environment.
+type ProcessTracer interface {
+	// ProcessTrace is the trace so far: all of it once Stop returns (complete when nothing was
+	// lost and the stream ended with the sandbox). It must keep working after Stop. Its
+	// processes' times are on the sandbox's clock, its Kills' on the host's.
+	ProcessTrace(ctx context.Context) (*proctrace.Trace, error)
 }
 
 // CheckInstance refuses an Instance that lacks an optional interface c claims for it.
@@ -76,8 +119,10 @@ func CheckInstance(c Capabilities, in Instance) error {
 	}
 	_, root := in.(RootExecer)
 	_, aa := in.(AgentAddresser)
+	_, pt := in.(ProcessTracer)
 	claim(c.RootExec, root, "RootExecer")
 	claim(c.AgentAddr, aa, "AgentAddresser")
+	claim(c.ProcessTrace, pt, "ProcessTracer")
 	if len(missing) > 0 {
 		return fmt.Errorf("sandbox: the backend claims what its sandbox doesn't implement: %s", strings.Join(missing, ", "))
 	}
@@ -103,6 +148,7 @@ func Implemented(in Instance, g Sidecars) Capabilities {
 	var c Capabilities
 	_, c.RootExec = in.(RootExecer)
 	_, c.AgentAddr = in.(AgentAddresser)
+	_, c.ProcessTrace = in.(ProcessTracer)
 	if g != nil {
 		_, c.SidecarLogs = g.(SidecarLogger)
 	}
@@ -111,7 +157,7 @@ func Implemented(in Instance, g Sidecars) Capabilities {
 
 // Optional is c with only its optional-interface flags.
 func (c Capabilities) Optional() Capabilities {
-	return Capabilities{RootExec: c.RootExec, SidecarLogs: c.SidecarLogs, AgentAddr: c.AgentAddr}
+	return Capabilities{RootExec: c.RootExec, SidecarLogs: c.SidecarLogs, AgentAddr: c.AgentAddr, ProcessTrace: c.ProcessTrace}
 }
 
 // Missing names the capabilities c lacks of need, for messages ("strict egress, sidecars").
@@ -144,6 +190,9 @@ func (c Capabilities) Missing(need Capabilities) []string {
 	if need.RootExec && !c.RootExec {
 		out = append(out, "root exec")
 	}
+	if need.ProcessTrace && !c.ProcessTrace {
+		out = append(out, "process trace")
+	}
 	return out
 }
 
@@ -154,7 +203,7 @@ type Execer interface {
 
 // Instance is one running sandbox, transport-neutral: the runner reaches the agent's world only
 // through it. An Instance may also implement the optional interfaces (RootExecer,
-// AgentAddresser), each claimed by its backend's Capabilities.
+// AgentAddresser, ProcessTracer), each claimed by its backend's Capabilities.
 type Instance interface {
 	Execer
 	// CopyIn copies a host file or directory into the agent's environment at path.
@@ -320,8 +369,8 @@ type Docker struct{}
 // Name is "docker".
 func (Docker) Name() string { return "docker" }
 
-// Capabilities are all of them: strict egress, sealed and isolated sidecars, offline exec, proxy
-// mounts and every optional interface.
+// Capabilities are all of them but ProcessTrace: strict egress, sealed and isolated sidecars,
+// offline exec, proxy mounts and every other optional interface.
 func (Docker) Capabilities() Capabilities {
 	return Capabilities{StrictEgress: true, Sidecars: true, SealedSidecars: true, OfflineExec: true, ProxyMounts: true, ProcessLimit: true,
 		IsolatedSidecars: true, RootExec: true, SidecarLogs: true, AgentAddr: true}

@@ -82,7 +82,10 @@ today's behavior as the default ([extend](../extend/README.md)).
    processes stopped, then the snapshot made or put back); `stop` (once; also the deferred
    teardown's first step) stores a rotated MCP OAuth refresh token back, then removes the sandbox (the proxy's config
    with it), `passed-tokens.json` and `rotated-tokens.json`; the post-session notes (how
-   the run differs from `sax.lock`) are taken; then the case's `Cleanup` runs.
+   the run differs from `sax.lock`) are taken; then the case's `Cleanup` runs. On a backend that traces processes
+   (`sandbox.ProcessTracer`), `saveTrace` (`internal/runner/proctrace.go`) then writes the stopped sandbox's trace to
+   `processes.jsonl`, its times the run's and every argv, path and working directory redacted, reads it back into
+   `rec.Record.Trace` (what judging reads; the unredacted trace never leaves the runner) and sets `process_trace`.
 6. Judging, through the Judge hook: sax's `newRecord` wraps the record with the secrets and the offline Exec the
    runner gives it; `judgeCase` (`check.go`) runs `Check` and the suite's baselines. The sets a check builds were
    filtered as it built them, so `t.Require(set.Exists())` only asks whether any event is left; `Judge` assertions
@@ -91,5 +94,5 @@ today's behavior as the default ([extend](../extend/README.md)).
    `Run` returns them as written, so `measure.PrintRun` prints redacted verdicts. Then the locks are released. With
    `-store gs://…`, `runCase` uploads the folder, minus what a run never uploads and the files redaction couldn't clean.
 
-`judge -run-dir d` repeats only step 6 from `record.json`. `validate` runs step 6 against empty and synthesized
+`judge -run-dir d` repeats only step 6 from `record.json` (and `processes.jsonl`, when the run has one). `validate` runs step 6 against empty and synthesized
 records instead of real ones. `validate -live` runs steps 2 to 7 with reference scripts in place of the harness.

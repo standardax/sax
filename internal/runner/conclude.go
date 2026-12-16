@@ -8,7 +8,7 @@ import (
 )
 
 // conclude finishes a run whose session has ended: the post-session notes, Cleanup, the
-// services' logs, the costs, Judge, Finalize, the snapshots' redaction, and the redacted record.json and
+// services' logs, the costs, the process trace (processes.jsonl), Judge, Finalize, the snapshots' redaction, and the redacted record.json and
 // verdict.json, which it returns as saved, with the run's error or its interruption.
 func (r *run) conclude(ctx context.Context, cleanup *cleanupOnce, interrupted error) (Result, error) {
 	// The session's notes come before Cleanup's, as they always have.
@@ -25,6 +25,9 @@ func (r *run) conclude(ctx context.Context, cleanup *cleanupOnce, interrupted er
 	// adds to CostUSD.
 	r.rec.CostUSD = r.rec.AgentUSD
 	r.rec.Omitted = r.omitted.omittedList()
+	// The sandbox has stopped: its process trace is whole. Judging reads it as processes.jsonl
+	// holds it, redacted.
+	r.saveTrace()
 	v := r.judge(ctx, interrupted)
 	if r.hooks.Finalize != nil {
 		v.Notes = append(v.Notes, r.hooks.Finalize(r.rec)...)

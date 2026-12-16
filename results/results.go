@@ -37,6 +37,7 @@ import (
 	"slices"
 	"sort"
 
+	"github.com/standardax/sax/internal/proctrace"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/verdict"
@@ -82,6 +83,22 @@ type (
 	Keyless       = rec.Keyless
 	RegistryCheck = rec.RegistryCheck
 	ToolsList     = rec.ToolsList
+	// TraceFacts are a traced run's process trace in brief (Record.ProcessTrace).
+	TraceFacts = rec.TraceFacts
+)
+
+// processes.jsonl: a traced run's process trace, loaded into Record.Trace by Load. Its first
+// line is a ProcessesHeader, then a ProcessesLine per process.
+type (
+	// ProcessTrace is a run's process trace, as Load reads it (Record.Trace).
+	ProcessTrace    = proctrace.Trace
+	Process         = proctrace.Process
+	ProcessImage    = proctrace.Image
+	ProcessKill     = proctrace.Kill
+	ProcessesHeader = proctrace.FileHeader
+	ProcessesLine   = proctrace.FileProcess
+	ProcessesImage  = proctrace.FileImage
+	ProcessesKill   = proctrace.FileKill
 )
 
 // verdict.json: how a run was judged.
@@ -272,6 +289,7 @@ const (
 	PickFile           = "pick.json"
 	FixFile            = "fix.json"
 	VendorSpendFile    = runfiles.VendorLedgerFile
+	ProcessesFile      = runfiles.ProcessesFile
 )
 
 // Run is one run folder's results: a case run's record and verdict (the verdict nil when the run
@@ -340,12 +358,17 @@ func (r Run) Incomplete() string {
 // ErrNoRun is Load's error for a folder with neither record.json nor classification.json.
 var ErrNoRun = errors.New("not a run folder: no record.json or classification.json")
 
-// Load reads the run folder dir.
+// Load reads the run folder dir, and its processes.jsonl into the Record's Trace when it has one.
 func Load(dir string) (Run, error) {
 	r := Run{Dir: dir}
 	var err error
 	if r.Record, err = read[Record](dir, RecordFile); err != nil {
 		return r, err
+	}
+	if r.Record != nil {
+		// The process trace, when the run has one: one that can't be read loads as an incomplete
+		// trace saying why, never as none.
+		r.Record.Trace, _ = runfiles.LoadTrace(dir, r.Record.Started)
 	}
 	if r.Verdict, err = read[Verdict](dir, VerdictFile); err != nil {
 		return r, err

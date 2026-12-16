@@ -17,9 +17,10 @@ Everything else serves one of these.
 | Package | Responsibility |
 |---|---|
 | `sax` (root) | Public API, evaluation engine, which assertions are judged and the evidence bundle's glue, validation, and the lowering to `internal/suite` (`lower.go`: a suite as plain data, and the engine: a case's refusals, its runner `Spec` and `Hooks`, Check over a record, validate, the manifest's model, a case's hash). `Main` is `cli.Main` over the lowered suite. |
-| `internal/rec` | Record data types, and small helpers (`Usage.Add`, `Cap`, `URLDomains`, `USD`), and `JSONValue`, how a tool call's JSON is written (embedded where it reads back byte for byte). No behavior. |
+| `internal/rec` | Record data types, and small helpers (`Usage.Add`, `Cap`, `URLDomains`, `USD`, `FactsOf`), and `JSONValue`, how a tool call's JSON is written (embedded where it reads back byte for byte). No behavior. |
+| `internal/proctrace` | A sandbox's process trace, outside the agent's reach (`Trace`: processes, their programs, exits, sax's kill windows, whether it's complete): the `Builder` a tracing backend feeds from its source's events (keyed by thread group and start time, the forking parent kept over reparenting, the size bounds, what sax ended), and `processes.jsonl` (`Encode`, with a redaction hook; `Decode`). Dependency-free: the sandbox builds traces, the runner writes them, `rec` and the readers carry them. |
 | `internal/verdict` | Verdict data types, the few functions that read them (`Decides`, `Judged`, `Passed`, `AssertionID`, `AssertionOutcome`), and `CheckFile`, the check every reader of a run folder's files makes before decoding one (null, `schema_version`). |
-| `internal/runfiles` | The run folder's other files, as plain data: `judgments.json` (`JudgmentsFile`, the judge's `Usage` and `Tokens`), `selection.json`, `classification.json`, `pick.json`, `fix.json`, `vendor-spend.json` and report `-runs`' lines, sax-check's `report.json` (`Report`); and which folders are committed runs (`CommittedRuns`, `LocalRunFiles`), the one rule every reader finds runs by, and which runs started, finished or not (`StartedRuns`, `LocalStartedRuns`, sax-check's crash test), with `ReadRegular`. A leaf, so `results` names them without linking `llm` or `measure`, which keep their old names as aliases. |
+| `internal/runfiles` | The run folder's other files, as plain data: `judgments.json` (`JudgmentsFile`, the judge's `Usage` and `Tokens`), `selection.json`, `classification.json`, `pick.json`, `fix.json`, `vendor-spend.json`, report `-runs`' lines and `processes.jsonl` (`LoadTrace`), sax-check's `report.json` (`Report`); and which folders are committed runs (`CommittedRuns`, `LocalRunFiles`), the one rule every reader finds runs by, and which runs started, finished or not (`StartedRuns`, `LocalStartedRuns`, sax-check's crash test), with `ReadRegular`. A leaf, so `results` names them without linking `llm` or `measure`, which keep their old names as aliases. |
 | `internal/hostnet` | What sax reads about the network its containers' host gives them: `Resolver`, a DNS resolver's address as `SAX_DOCKER_DNS` and the proxy's `nameservers` name one (an IP with an optional port; never a name, loopback, unspecified, multicast or zoned); `Reached`, which of some addresses a raw TCP connection reaches (connected, or refused: a route), for `sax-proxy -selftest`. |
 | `internal/netguard` | Which addresses sax may dial on a URL someone else chose: `Special` (never: loopback, link-local, reserved and special-use ranges in every IPv4-in-IPv6 spelling, zoned) and `Public` (`Special` or private). Shared by the proxy's dial filter, mcp-auth's client, the fake OAuth server and the probe. |
 | `internal/pattern` | Host and path patterns (`{id}`, `/*`, `*.host`, query values and matchers, Except), shared by the proxy and the evaluation so they agree on what matches; and `CanonHost`, the one form the proxy, the runner, `mcpauth`, `probe` and `endpoint` compare hosts in. |
@@ -456,25 +457,27 @@ needs its row in the table, by hand.
 
 - `internal/probe`: 5.3k lines; imports checkcatalog, mcptool, netguard, pattern, proxyenv, query, rec, sse, verdict.
 
+- `internal/proctrace`: 860 lines; imports nothing from the module.
+
 - `internal/proxy`: ~13k lines; imports detect, hostnet, mcp, mcpauth, netguard, pattern, proxyenv, query, rec, redact, standin.
 
 - `internal/proxyenv`: 90 lines; imports nothing from the module.
 
 - `internal/query`: 2.9k lines; imports nothing from the module.
 
-- `internal/rec`: 920 lines; imports nothing from the module.
+- `internal/rec`: 920 lines; imports proctrace.
 
 - `internal/redact`: 1.2k lines; imports detect.
 
 - `internal/repocheck`: 0 lines; imports nothing from the module.
 
-- `internal/runfiles`: 2.7k lines; imports rec, verdict.
+- `internal/runfiles`: 2.7k lines; imports proctrace, rec, verdict.
 
-- `internal/runner`: ~11k lines; imports detect, harness, harness/builtin, harness/common, inbox, llm, lock, mcp, mcpauth, mcptool, pattern, price, proxy, rec, redact, runfiles, sandbox, saxrev, secrets, standin, verdict.
+- `internal/runner`: ~11k lines; imports detect, harness, harness/builtin, harness/common, inbox, llm, lock, mcp, mcpauth, mcptool, pattern, price, proctrace, proxy, rec, redact, runfiles, sandbox, saxrev, secrets, standin, verdict.
 
-- `internal/sandbox`: 5.7k lines; imports hostnet, prebuilt, proxyenv.
+- `internal/sandbox`: 5.7k lines; imports hostnet, prebuilt, proctrace, proxyenv.
 
-- `internal/sandbox/sandboxtest`: 640 lines; imports proxy, sandbox.
+- `internal/sandbox/sandboxtest`: 980 lines; imports proctrace, proxy, sandbox.
 
 - `internal/saxhook`: 110 lines; imports bundle, preflight, rec, srcscan, suite.
 
@@ -510,7 +513,7 @@ needs its row in the table, by hand.
 
 - `internal/verdict`: 610 lines; imports nothing from the module.
 
-- `results`: 780 lines; imports rec, runfiles, verdict.
+- `results`: 780 lines; imports proctrace, rec, runfiles, verdict.
 
 - `saxconfig`: ~10k lines; imports bundle, checkconfig, checks, detect, netguard, preflight, query, rec, redact, runfiles, sax, saxhook, srcscan, verdict.
 
