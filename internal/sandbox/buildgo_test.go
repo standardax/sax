@@ -37,8 +37,17 @@ func TestBuildGoFromAModuleWithItsOwnWorkspace(t *testing.T) {
 	buildCacheRoot = func() string { return cache }
 	t.Cleanup(func() { buildCacheRoot = old })
 	t.Setenv("GOWORK", "off")
+	// Go adds a sum the workspace lacks to go.work.sum without failing: the committed one must
+	// already hold every line the build needs.
+	before, err := os.ReadFile("../../backends/modal/go.work.sum")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := BuildGo(context.Background(), "../../backends/modal", "linux", "amd64", "sax-proxy", []string{"-trimpath"}); err != nil {
 		t.Fatal(err)
+	}
+	if after, _ := os.ReadFile("../../backends/modal/go.work.sum"); !bytes.Equal(before, after) {
+		t.Errorf("building sax-proxy through backends/modal's go.work added to its go.work.sum (commit the lines):\n%s", after)
 	}
 }
 
