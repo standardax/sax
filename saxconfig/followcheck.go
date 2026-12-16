@@ -1,0 +1,218 @@
+package saxconfig
+
+import (
+	"encoding/json"
+	"sort"
+	"strings"
+
+	"github.com/standardax/sax"
+)
+
+// NeutralFollowUp is the text a follow-up triggered by one of its case's checks failing sends in
+// place of its own, unless it says "asserts": true. A check can be wrong (it read how the agent
+// printed its result, not the result), and then a text that states the problem as fact tells
+// the agent something untrue and has it redo correct work.
+const NeutralFollowUp = "Check your result against what I asked for and fix anything that's off."
+
+// caseChecks are the canonical forms of what fails a case: each require's assertion (it fails
+// when it doesn't hold) and each never's (it fails when it holds), from the case's checks and its
+// outcome's, through groups, branches, switches and includes.
+type caseChecks struct{ requires, nevers map[string]bool }
+
+func (l *loader) caseChecks(c *node) caseChecks {
+	cc := caseChecks{requires: map[string]bool{}, nevers: map[string]bool{}}
+	if c == nil || c.kind != 'o' {
+		return cc
+	}
+	seen := map[string]bool{}
+	l.collectChecks(c.get("checks"), &cc, seen)
+	if o := c.get("outcome"); o != nil && o.kind == 'o' {
+		l.collectChecks(o.get("checks"), &cc, seen)
+	}
+	return cc
+}
+
+func (l *loader) collectChecks(n *node, cc *caseChecks, seen map[string]bool) {
+	if n == nil || n.kind != 'a' {
+		return
+	}
+	for _, s := range n.arr {
+		if s.kind != 'o' {
+			continue
+		}
+		if v := s.get("require"); v != nil {
+			cc.requires[l.canon(v, 0)] = true
+		}
+		if v := s.get("never"); v != nil {
+			cc.nevers[l.canon(v, 0)] = true
+		}
+		l.collectChecks(s.get("checks"), cc, seen)
+		if sw := s.get("switch"); sw != nil && sw.kind == 'a' {
+			for _, arm := range sw.arr {
+				if arm.kind == 'o' {
+					l.collectChecks(arm.get("checks"), cc, seen)
+					l.collectChecks(arm.get("otherwise"), cc, seen)
+				}
+			}
+		}
+		if inc := s.get("include"); inc != nil && inc.kind == 's' && !seen[inc.str] {
+			seen[inc.str] = true
+			if d := l.def(inc.str); d != nil && d.kind == 'o' {
+				l.collectChecks(d.get("checks"), cc, seen)
+			}
+		}
+	}
+}
+
+// canon is assertion n's canonical form, for comparing a follow-up's condition with a case's
+// checks: a define named by a string or by "use" (whatever else sits beside it) stands for its
+// body, "as" and "role" are left out, and keys are sorted.
+func (l *loader) canon(n *node, depth int) string {
+	if n == nil {
+		return "null"
+	}
+	if depth > 32 { // a define naming itself is refused elsewhere; don't loop on it here
+		return "?"
+	}
+	switch n.kind {
+	case 's':
+		if d := l.def(n.str); d != nil {
+			return l.canon(d, depth+1)
+		}
+		b, _ := json.Marshal(n.str)
+		return string(b)
+	case 'o':
+		if u := n.get("use"); u != nil && u.kind == 's' {
+			if d := l.def(u.str); d != nil {
+				return l.canon(d, depth+1)
+			}
+		}
+		keys := make([]string, 0, len(n.keys))
+		for _, k := range n.keys {
+			if k != "as" && k != "role" {
+				keys = append(keys, k)
+			}
+		}
+		sort.Strings(keys)
+		var b strings.Builder
+		b.WriteByte('{')
+		for i, k := range keys {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			kb, _ := json.Marshal(k)
+			b.Write(kb)
+			b.WriteByte(':')
+			b.WriteString(l.canon(n.obj[k], depth+1))
+		}
+		b.WriteByte('}')
+		return b.String()
+	case 'a':
+		parts := make([]string, len(n.arr))
+		for i, x := range n.arr {
+			parts[i] = l.canon(x, depth+1)
+		}
+		return "[" + strings.Join(parts, ",") + "]"
+	}
+	b, _ := json.Marshal(n.plain())
+	return string(b)
+}
+
+// unref is n with the defines it names by a string or by "use" replaced by their bodies, at its
+// top only.
+func (l *loader) unref(n *node) *node {
+	for i := 0; n != nil && i < 32; i++ {
+		var d *node
+		switch {
+		case n.kind == 's':
+			d = l.def(n.str)
+		case n.kind == 'o' && n.get("use") != nil && n.get("use").kind == 's':
+			d = l.def(n.get("use").str)
+		}
+		if d == nil {
+			return n
+		}
+		n = d
+	}
+	return n
+}
+
+// checkFailed reports whether follow-up condition cond holds exactly when one of the case's checks
+// fails: the not of a require's assertion (or what a require's not negates), or a never's
+// assertion itself; or a both with such a
+// part and none about the agent asking or judged (a go-ahead answering a question isn't a claim
+// that a check failed).
+func (l *loader) checkFailed(cond *node, cc caseChecks) bool {
+	cond = l.unref(cond)
+	if cond == nil {
+		return false
+	}
+	c := l.canon(cond, 0)
+	if cc.nevers[c] || cc.requires[`{"not":`+c+`}`] {
+		return true
+	}
+	if cond.kind != 'o' {
+		return false
+	}
+	if x := cond.get("not"); x != nil && onlyKey(cond, "not") && cc.requires[l.canon(x, 0)] {
+		return true
+	}
+	if parts := cond.get("both"); parts != nil && parts.kind == 'a' {
+		if l.mentions(cond, []string{"asked", "asked_for", "judge"}, map[string]bool{}) {
+			return false
+		}
+		for _, p := range parts.arr {
+			if l.checkFailed(p, cc) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// onlyKey reports whether k is n's one key beside "as" and "role".
+func onlyKey(n *node, k string) bool {
+	for _, x := range n.keys {
+		if x != k && x != "as" && x != "role" {
+			return false
+		}
+	}
+	return n.get(k) != nil
+}
+
+// neutralFollowUp decides whether follow-up tn (of kind, handing credentials over or not) sends
+// NeutralFollowUp in place of its text, setting text and neutral when it does, and warns: a say or
+// hint that runs when one of the case's checks fails does, unless it asserts or hands over. It
+// returns the manifest's note on the text sent ("" for none).
+func (l *loader) neutralFollowUp(tn *node, kind string, handover bool, cc caseChecks, text *string, neutral *bool) string {
+	asserts := false
+	if a := tn.get("asserts"); a != nil {
+		asserts, _ = l.boolean(a)
+	}
+	failed := (kind == "say" || kind == "hint") && l.checkFailed(tn.get("if"), cc)
+	switch {
+	case failed && asserts:
+		return "its text states the check's result as fact (asserts)"
+	case failed && handover:
+		l.warn(tn.path, "this follow-up runs when a check fails and hands credentials over, so it keeps its text: "+
+			"make sure the text doesn't state the problem as fact, since the check can be wrong")
+	case failed:
+		*neutral, *text = true, NeutralFollowUp
+		l.warn(tn.path, "this follow-up runs when one of the case's checks fails, so it sends %q instead of its text "+
+			"(a wrong check would have the text tell the agent something untrue); say \"asserts\": true only when the "+
+			"check reads the vendor's state and the text may state the problem as fact", NeutralFollowUp)
+		return "neutral: it runs when a check fails, and the check can be wrong"
+	case asserts:
+		l.warn(tn.at("asserts"), `"asserts" changes nothing here: only a say or hint that runs when one of the case's checks fails sends a neutral text`)
+	}
+	return ""
+}
+
+// followUpOptions are a follow-up turn's options: its text is rendered as the wording is, unless
+// it's NeutralFollowUp, which is sent as written.
+func followUpOptions(neutral bool) []sax.TurnOption {
+	if neutral {
+		return nil
+	}
+	return []sax.TurnOption{sax.Templated()}
+}

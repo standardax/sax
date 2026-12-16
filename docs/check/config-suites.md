@@ -376,6 +376,16 @@ Without `drive`, a case starts with its wording and gives the agent the case's c
   start var whose whole value is one of these actions (a setup step that saved `{{.customer}}`) never reaches the
   agent: the run is incomplete and doesn't start.
 
+A follow-up that runs when one of the case's checks fails (its `if` is the `not` of a require's assertion, a
+never's assertion, or a `both` holding one with nothing about the agent asking) sends, as a `say` or `hint`, "Check your
+result against what I asked for and fix anything that's off." in place of its own text, and validate warns. A
+check can be wrong (it read how the agent printed its result, not the result), and then a text like "the packet
+wasn't split right" tells the agent something untrue and has it redo correct work. Add `"asserts": true` to keep
+your text only when the check reads the vendor's state and may state the problem as fact. A follow-up that hands
+credentials over keeps its text; write it so it doesn't claim a failure. sax doesn't skip such a follow-up for a
+check that reads only output: what it reads can't tell a print format from the outcome, and skipping would change the
+run's turns.
+
 A common follow-up answers an agent that stops to ask before doing anything, but not one that only sounds like a
 question after the work is done: `{"both": [{"asked": "last"}, {"not": {"exists": {"edits": {}}}}]}`.
 

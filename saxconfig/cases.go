@@ -119,7 +119,7 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 	}
 	var ups []srcscan.FollowUp
 	if d := n.get("drive"); d != nil {
-		c.Drive, ups = l.readDrive(d, c.World)
+		c.Drive, ups = l.readDrive(d, c.World, n)
 		l.noteDriveVars(c.ID, d)
 	} else {
 		creds := c.World.Credentials
@@ -357,7 +357,9 @@ func (l *loader) charges(n *node) []sax.Charge {
 
 // ---- drive ----
 
-func (l *loader) readDrive(n *node, world sax.World) (func(*sax.Driver), []srcscan.FollowUp) {
+// readDrive reads a case's drive; c is the case, whose checks decide which follow-ups a failed
+// check triggers (checkFailed).
+func (l *loader) readDrive(n *node, world sax.World, c *node) (func(*sax.Driver), []srcscan.FollowUp) {
 	worldCreds := world.Credentials
 	if n.kind == 'o' && n.get("hook") != nil {
 		if len(n.keys) != 1 {
@@ -399,9 +401,11 @@ func (l *loader) readDrive(n *node, world sax.World) (func(*sax.Driver), []srcsc
 		kind, text, name string
 		handover         []sax.Credential
 		wait             time.Duration
+		neutral          bool // sends NeutralFollowUp, not the author's text
 	}
 	var thens []then
 	var ups []srcscan.FollowUp
+	cc := l.caseChecks(c)
 	if t := n.get("then"); t != nil {
 		if t.kind != 'a' {
 			l.bad(t.path, "want a list of follow-ups, not %s", t.what())
@@ -455,9 +459,10 @@ func (l *loader) readDrive(n *node, world sax.World) (func(*sax.Driver), []srcsc
 						l.bad(nm.path, "an incomplete follow-up sends no turn to name")
 					}
 				}
+				note := l.neutralFollowUp(tn, th.kind, len(th.handover) > 0, cc, &th.text, &th.neutral)
 				thens = append(thens, th)
 				if th.kind != "incomplete" {
-					ups = append(ups, srcscan.FollowUp{When: describe(th.cond), Kind: th.kind, Text: th.text, Where: l.where(tn.path)})
+					ups = append(ups, srcscan.FollowUp{When: describe(th.cond), Kind: th.kind, Text: th.text, Where: l.where(tn.path), Note: note})
 				}
 			}
 		}
@@ -480,7 +485,7 @@ func (l *loader) readDrive(n *node, world sax.World) (func(*sax.Driver), []srcsc
 			if !now.Holds(th.cond(env{r: now, last: s.Last(), hasLast: true})) {
 				continue
 			}
-			to := []sax.TurnOption{sax.Templated()} // rendered as the wording is
+			to := followUpOptions(th.neutral)
 			if th.name != "" {
 				to = append(to, sax.Named(th.name))
 			}

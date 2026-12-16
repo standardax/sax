@@ -18,6 +18,9 @@ type FollowUp struct {
 	Kind  string `json:"kind"` // say, hint, ask
 	Text  string `json:"text"`
 	Where string `json:"where,omitempty"`
+	// Note says why the text sent isn't the author's own, or why it is ("" for neither): a config
+	// suite's follow-up that runs when a check fails sends a neutral text unless it asserts.
+	Note string `json:"note,omitempty"`
 }
 
 // turnMethods are Session's methods that send a turn, and Handover, which changes what the agent

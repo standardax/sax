@@ -907,7 +907,11 @@ func printItems(w io.Writer, its []item, g textfmt.Glyphs, indent int) {
 // printFollowUps prints the turns Drive takes only on some replies, as the source words them.
 func printFollowUps(w io.Writer, c Case, g textfmt.Glyphs) {
 	for _, f := range c.FollowUps {
-		para(w, 4, "Follow-up turn", labelWidth+2, fmt.Sprintf("%s %s %s: %q", f.When, g.Arrow, f.Kind, f.Text))
+		line := fmt.Sprintf("%s %s %s: %q", f.When, g.Arrow, f.Kind, f.Text)
+		if f.Note != "" {
+			line += " (" + f.Note + ")"
+		}
+		para(w, 4, "Follow-up turn", labelWidth+2, line)
 	}
 	switch {
 	case c.UnreadBranches > 0:
