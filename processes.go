@@ -1,15 +1,12 @@
 package sax
 
 import (
-	"cmp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/standardax/sax/internal/bundle"
 	"github.com/standardax/sax/internal/proctrace"
-	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -325,136 +322,4 @@ func (x Processes) needing(filter string) Processes {
 		x.spec = &sp
 	}
 	return x
-}
-
-// ---- synthesis ----
-
-// procDraft is a process being synthesized: a top-level command, and, when a filter reads what
-// only a trace holds (traced), the fake record gets a complete trace of its commands
-// (Fake.traceCommands) with this one's working directory and end.
-type procDraft struct {
-	cmdDraft
-	cwd        string
-	endedBySax bool
-	traced     bool
-}
-
-func newProcDraft() eventDraft { return &procDraft{cmdDraft: cmdDraft{draftMeta: newDraftMeta()}} }
-
-func (d *procDraft) finish(s *synth, i int) (*FakeEvent, bool) {
-	e, ok := d.cmdDraft.finish(s, i)
-	if !ok {
-		return nil, false
-	}
-	if d.traced {
-		s.f.traced = true
-	}
-	if d.cwd != "" || d.endedBySax {
-		if s.f.procs == nil {
-			s.f.procs = map[int]fakeProc{}
-		}
-		s.f.procs[e.i] = fakeProc{cwd: d.cwd, endedBySax: d.endedBySax}
-	}
-	return e, true
-}
-
-// fakeProc is what a fake's traced command has beyond the command: its working directory, and
-// whether sax ended it.
-type fakeProc struct {
-	cwd        string
-	endedBySax bool
-}
-
-// fakeAgentUID is the agent's user in a fake's process trace.
-const fakeAgentUID = 1000
-
-// traceCommands is a complete process trace of r's top-level commands, one process each, as a
-// tracing backend would record them: for a fake whose synthesized processes need one.
-func traceCommands(r *rec.Record, procs map[int]fakeProc) *proctrace.Trace {
-	// The harness, the exec session's root, first; each command its shell tool's bash -c,
-	// exec'ing the command in place.
-	t := &proctrace.Trace{Source: "fake", AgentUID: fakeAgentUID, Complete: true, Processes: []proctrace.Process{
-		{PID: 2, Parent: -1, Start: r.Started, UID: fakeAgentUID, Session: true, Images: []proctrace.Image{{At: r.Started, Path: "/usr/local/bin/harness", Argv: []string{"harness"}, Cwd: "/work"}}}}}
-	for i, c := range r.Commands {
-		if !c.TopLevel {
-			continue
-		}
-		argv := c.Argv
-		if len(argv) == 0 {
-			argv = splitCommandLine(c.Line)
-		}
-		fp := procs[i]
-		cwd := fp.cwd
-		if cwd == "" {
-			cwd = "/work"
-		}
-		start := r.Started.Add(c.At)
-		p := proctrace.Process{PID: len(t.Processes) + 2, PPID: 2, Parent: 0, Start: start, End: start.Add(time.Millisecond), UID: fakeAgentUID, Session: true}
-		p.Images = []proctrace.Image{{At: start, Path: "/bin/bash", Argv: []string{"/bin/bash", "-c", c.Line}, Cwd: cwd}}
-		if len(argv) > 0 {
-			p.Images = append(p.Images, proctrace.Image{At: start, Path: argv[0], Argv: argv, Cwd: cwd})
-		}
-		if fp.endedBySax {
-			p.Signal, p.EndedBy = 9, proctrace.EndedBySax
-		} else {
-			code := c.ExitCode
-			p.ExitCode = &code
-		}
-		t.Processes = append(t.Processes, p)
-	}
-	return t
-}
-
-// ---- the deliverable ----
-
-// deliverable records d as a deliverable the Check read, for verdict.Run.Process.
-func (r *Record) deliverable(d bundle.Deliverable) {
-	r.delivMu.Lock()
-	defer r.delivMu.Unlock()
-	if !slices.Contains(r.delivs, d) {
-		r.delivs = append(r.delivs, d)
-	}
-}
-
-// deliverableRuns are the top-level commands that ran d, as the harness's shell text reads them
-// (bundle.Deliverable.RunsCommand): an outcome's deliverable_runs, its basis inferred.
-func (r *Record) deliverableRuns(d bundle.Deliverable) Commands {
-	r.deliverable(d)
-	c := r.Commands().TopLevel().Where(func(c Command) bool { return d.RunsCommand(c.Line, c.Argv) })
-	sp := *c.spec
-	sp.basis = verdict.BasisInferred
-	c.spec = &sp
-	return c
-}
-
-// processCompare is verdict.Run.Process for the deliverable d: its runs as the shell text reads
-// them (bundle.Deliverable.ParsedRuns) and, with a complete trace, as the trace saw them
-// (bundle.Deliverable.ObservedRuns), and whether the two agree.
-func processCompare(rr *rec.Record, d bundle.Deliverable) *verdict.ProcessCompare {
-	pc := &verdict.ProcessCompare{Trace: verdict.TraceNone}
-	parsed := d.ParsedRuns(rr)
-	pc.Parsed.Runs = len(parsed)
-	if n := len(parsed); n > 0 {
-		code := rr.Commands[parsed[n-1]].ExitCode
-		pc.Parsed.LastExit = &code
-	}
-	switch t := rr.Trace; {
-	case t == nil:
-	case !t.Complete:
-		pc.Trace = "incomplete: " + cmp.Or(t.Why, "not every event arrived")
-	default:
-		pc.Trace = verdict.TraceComplete
-		obs := d.ObservedRuns(rr)
-		o := &verdict.DeliverableRuns{Runs: len(obs)}
-		if n := len(obs); n > 0 {
-			if code, ok := bundle.ExitOf(t.Processes[obs[n-1].Index]); ok {
-				o.LastExit = &code
-			}
-		}
-		pc.Observed = o
-		agree := o.Runs == pc.Parsed.Runs && (o.LastExit == nil) == (pc.Parsed.LastExit == nil) &&
-			(o.LastExit == nil || *o.LastExit == *pc.Parsed.LastExit)
-		pc.Agree = &agree
-	}
-	return pc
 }
