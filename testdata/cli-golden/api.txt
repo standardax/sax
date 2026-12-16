@@ -512,7 +512,9 @@ func (x Commands) Earliest() Commands
     Earliest keeps the first event only.
 
 func (x Commands) Exit(m Matcher) Commands
-    Exit keeps the commands whose exit code matches m.
+    Exit keeps the commands whose exit code matches m. A deliverable's run read
+    from a process trace that has no exit of its own (sax ended it, or none was
+    seen) has none: absent to m, never its harness command's.
 
 func (x Commands) In(t Reply) Commands
     In keeps the events in that turn only.
