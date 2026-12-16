@@ -171,12 +171,7 @@ func (c *Config) formats() detect.Config {
 	return detect.Config{Formats: c.SecretFormats, NotSecrets: c.NotSecrets}
 }
 
-func (c *Config) credName() string {
-	if c.Credential == nil || c.Credential.Name == "" {
-		return "key"
-	}
-	return c.Credential.Name
-}
+func (c *Config) credName() string { return c.CredName() }
 
 // apiHosts are the API's hosts: api.hosts, or api.base's host.
 func (c *Config) apiHosts() []string {

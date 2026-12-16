@@ -15,7 +15,8 @@ pick run has no limit of its own, and `-max-usd` bounds the whole whatever eithe
 `skipped` and `lines`: one per harness, with its model, the provider that bills it, its task and pick runs and its
 figure, its `pick_model` when its pick runs use another model (agy's), with `pick.runners` a `pick` line per pair on
 the run's harnesses (its model, provider, pick runs and figure; the harness lines then carry task runs only), and
-one for the pick classifier's classifying, adding up to `estimate_usd`; a line's `priced` is false when the price table lacks its model). A Go program gets the same estimate from package `checkconfig`
+one for the pick classifier's classifying, adding up to `estimate_usd`; a line's `priced` is false when the price table lacks its model; and `prompts`, each task's
+wording in each mode the command would run, as text prints it after the estimate ([the wording](config.md#the-wording))). A Go program gets the same estimate from package `checkconfig`
 (`checkconfig.Estimate`), given the harnesses, models, classifier and prices. The estimate counts only the harnesses that will run: without `-harness`, each default whose key variable
 is set (only whether it's set is read; [choosing harnesses](harnesses.md)), so it exits 1 when none
 is; pass `-harness claude-code,codex,agy` to estimate them all without keys.

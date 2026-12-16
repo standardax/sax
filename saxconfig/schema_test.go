@@ -77,7 +77,7 @@ var formTypes = map[string]map[string]string{
 		"current_version": "object", "recommended": "[]object", "deprecated": "[]object", "packages": "object",
 		"facts": "[]object", "tasks": "[]object", "accountless": "object", "limits": "object", "pick": "object",
 		"peers": "[]#peer", "secret_formats": "[]object", "not_secrets": "[]object", "standards": "strings",
-		"crawl": "object", "guards": "[]#guard", "patterns": "#patternsTable", "credentials": "[]#credential",
+		"crawl": "object", "wording": "object", "guards": "[]#guard", "patterns": "#patternsTable", "credentials": "[]#credential",
 		"define": "object", "step_sets": "#stepSets", "cases": "[]#case", "picks": "[]#pick", "siblings": "[]#peer",
 		"budget": "number", "vendor_budget": "number", "verdicts": "#verdicts", "judge": "#judge", "tests": "[]#test",
 		"guard_tests": "[]#guard test", "sandbox": "string", "inbox_provider": "string", "reference_lib": "string", "run_objects": "[]#run object"},

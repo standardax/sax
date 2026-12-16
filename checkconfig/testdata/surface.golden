@@ -4,6 +4,9 @@ const CodeHarnessRefuses untyped string = "harness-refuses"
 const CodeHarnessUnknown untyped string = "harness-unknown"
 const CodeInvalid untyped string = "invalid"
 const CodeKeyShape untyped string = "key-shape"
+const CodePrompt untyped string = "prompt"
+const DefaultClosing untyped string = "Run the code and tell me the result."
+const FromDefault untyped string = "default"
 const LineClassifier untyped string = "classifier"
 const LineHarness untyped string = "harness"
 const LinePick untyped string = "pick"
@@ -12,6 +15,10 @@ const MaxRequestsMost untyped int = 100000
 const ModeAccountless untyped string = "accountless"
 const ModeKeyed untyped string = "keyed"
 const ModeKeyless untyped string = "keyless"
+const PartClosing untyped string = "closing"
+const PartKeyHint untyped string = "key_hint"
+const PartKeylessHint untyped string = "keyless_hint"
+const PartPrompt untyped string = "prompt"
 
 
 func AuthScheme(string) bool
@@ -56,6 +63,7 @@ type Config (not comparable) struct
 	Packages *Packages `json:"packages,omitempty"`
 	Facts []FactConf `json:"facts,omitempty"`
 	Tasks []Task `json:"tasks,omitempty"`
+	Wording *WordingConf `json:"wording,omitempty"`
 	Accountless *Accountless `json:"accountless,omitempty"`
 	Guards []GuardConf `json:"guards,omitempty"`
 	Limits *LimitsConf `json:"limits,omitempty"`
@@ -66,13 +74,18 @@ type Config (not comparable) struct
 	Standards *[]string `json:"standards,omitempty"`
 	Crawl *CrawlConf `json:"crawl,omitempty"`
 	method (*T) BlockedPages() []Problem
+	method (*T) CredName() string
 	method (*T) DropExpired(time.Time) []string
 	method (*T) Estimate(EstimateInput) Estimate
 	method (*T) Expired(time.Time) []Problem
+	method (*T) ForAgent(string) string
 	method (*T) HarnessRefusals([]string) []Problem
 	method (*T) KeyPlacement() []string
 	method (*T) KeyShapeWarnings() []string
 	method (*T) Precheck([]string, time.Time) []Problem
+	method (*T) Prompt(Task, string) Prompt
+	method (*T) PromptWarnings(...string) []Problem
+	method (*T) Prompts() []Prompt
 	method (*T) RunLimits() LimitsConf
 	method (*T) Seeds() []string
 	method (*T) StandIn() string
@@ -227,9 +240,19 @@ type Problem (comparable) struct
 	Warning bool `json:"warning,omitempty"`
 type Problems (not comparable) []Problem
 	method (T) Error() string
+type Prompt (not comparable) struct
+	Task string `json:"task"`
+	Mode string `json:"mode"`
+	Text string `json:"text"`
+	Agent string `json:"agent"`
+	Parts []PromptPart `json:"parts"`
 type PromptID (comparable) struct
 	ID string `json:"id"`
 	Text string `json:"text"`
+type PromptPart (comparable) struct
+	Part string `json:"part"`
+	Text string `json:"text"`
+	From string `json:"from"`
 type RuleConf (comparable) struct
 	Endpoint string `json:"endpoint,omitempty"`
 	Host string `json:"host,omitempty"`
@@ -254,6 +277,8 @@ type Task (not comparable) struct
 	Repo string `json:"repo,omitempty"`
 	Accountless bool `json:"accountless,omitempty"`
 	KeyOptional bool `json:"key_optional,omitempty"`
+	KeyHint *string `json:"key_hint,omitempty"`
+	KeylessHint *string `json:"keyless_hint,omitempty"`
 	Closing *string `json:"closing,omitempty"`
 	Expect *Expect `json:"expect,omitempty"`
 	Outcome encoding/json/jsontext.Value `json:"outcome,omitempty"`
@@ -264,4 +289,9 @@ type Version (comparable) struct
 	Header string `json:"header"`
 	Value string `json:"value"`
 	Expires string `json:"expires,omitempty"`
+type WordingConf (comparable) struct
+	KeyHint *string `json:"key_hint,omitempty"`
+	KeyOptionalHint *string `json:"key_optional_hint,omitempty"`
+	KeylessHint *string `json:"keyless_hint,omitempty"`
+	Closing *string `json:"closing,omitempty"`
 

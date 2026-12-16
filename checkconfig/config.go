@@ -80,7 +80,10 @@ type Config struct {
 	Packages       *Packages  `json:"packages,omitempty"`
 	Facts          []FactConf `json:"facts,omitempty"`
 
-	Tasks       []Task       `json:"tasks,omitempty"`
+	Tasks []Task `json:"tasks,omitempty"`
+	// Wording replaces, for every task, the sentences sax-check adds to its prompt; a task's own
+	// key_hint, keyless_hint and closing come first (docs/check/config.md#the-wording).
+	Wording     *WordingConf `json:"wording,omitempty"`
 	Accountless *Accountless `json:"accountless,omitempty"`
 	Guards      []GuardConf  `json:"guards,omitempty"`
 	Limits      *LimitsConf  `json:"limits,omitempty"`
@@ -306,10 +309,15 @@ type Task struct {
 	// a local dev server: a run that never calls the API isn't failed for it. It needs an outcome
 	// check, which then decides the run.
 	KeyOptional bool `json:"key_optional,omitempty"`
-	// Closing replaces the sentence sax-check ends a keyed task's wording with, after where the key
-	// is ("Run the code and tell me the result."); empty, the wording ends with where the key is. Keyless
-	// wordings keep their own.
-	Closing *string `json:"closing,omitempty"`
+	// KeyHint, KeylessHint and Closing replace, for this task, the sentences sax-check adds to its
+	// prompt (docs/check/config.md#the-wording), over wording's: KeyHint where the key is in a keyed
+	// wording ("The API key is in …"; a key_optional task's "If you need an API key, it's in …");
+	// KeylessHint everything a keyless wording adds; Closing the sentence a keyed wording ends with
+	// ("Run the code and tell me the result."). Empty drops the sentence; absent, wording's or
+	// sax-check's default stays. Config.Prompt assembles them.
+	KeyHint     *string `json:"key_hint,omitempty"`
+	KeylessHint *string `json:"keyless_hint,omitempty"`
+	Closing     *string `json:"closing,omitempty"`
 	// Expect replaces "any 2xx" as the status each API endpoint's last call must end in
 	// (api-calls-succeed), for a task whose right outcome isn't a success.
 	Expect *Expect `json:"expect,omitempty"`
@@ -800,6 +808,7 @@ func (c *Config) Validate() error {
 		ps = append(ps, Problem{Field: field, Code: CodeInvalid, Message: fmt.Sprintf(format, a...)})
 	}
 	c.validate(bad)
+	c.validateWording(bad)
 	if len(ps) == 0 {
 		return nil
 	}

@@ -15,7 +15,8 @@ import (
 // Precheck is what sax-check's precheck finds in vendor.json without the network, for the
 // harnesses that will run and the day now: guards that block reading the docs or home page
 // (BlockedPages), what a harness refuses (HarnessRefusals), and as warnings the entries expired
-// by now (Expired) and a key of unknown shape (KeyShapeWarnings, on credential). It leaves out
+// by now (Expired), a key of unknown shape (KeyShapeWarnings, on credential) and notes on the tasks'
+// wordings (PromptWarnings). It leaves out
 // what sax-check's flags and sax.lock decide (-keyed, -allow-live, the models' prices). It reads
 // a Config Validate accepted.
 func (c *Config) Precheck(harnesses []string, now time.Time) []Problem {
@@ -24,7 +25,7 @@ func (c *Config) Precheck(harnesses []string, now time.Time) []Problem {
 	for _, w := range c.KeyShapeWarnings() {
 		out = append(out, Problem{Field: "credential", Code: CodeKeyShape, Message: w, Warning: true})
 	}
-	return out
+	return append(out, c.PromptWarnings()...)
 }
 
 // BlockedPages are the guards that block reading a docs root or the home page, one problem for each

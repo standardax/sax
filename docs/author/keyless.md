@@ -61,6 +61,9 @@ from the record (the failed calls before the first success), not by forbidding r
 Pass it with `-wording keyless`: without `-wording`, runs rotate through every wording, keyless included. Keep the
 task itself the same as the keyed wording's, so a difference between the two is the key, not the task.
 
+sax-check words a vendor.json task's keyless runs this way itself; `keyless_hint` replaces that sentence
+([the wording](../check/config.md#the-wording)).
+
 ## The cap on unauthenticated requests
 
 Each credential's scope (and a `ClientCredentials` token URL) gets 5 requests per keyless run. Later ones are refused
