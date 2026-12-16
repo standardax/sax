@@ -38,6 +38,15 @@ func TestSettleRules(t *testing.T) {
 		{"a guard never voids a pass", Run{Faults: []Fault{guard}, Assertions: []Assertion{req("a", true, true)}}, RecordFacts{}, StatePass, ""},
 		{"a guard never voids not graded", Run{Faults: []Fault{guard}, Assertions: []Assertion{req("a", true, false)}}, RecordFacts{}, StateNotGraded, ""},
 		{"a shown fault never voids", Run{Faults: []Fault{shown}, Assertions: []Assertion{req("a", false, true)}}, RecordFacts{}, StateFail, ""},
+		// The request cap: a runaway loop fails even after a proof held, and even when an agent
+		// limit then stopped the run; the provider's or a setup fault still voids it.
+		{"past the request cap", Run{RequestCap: "4 refused at 200", Assertions: []Assertion{req("a", true, true)}}, RecordFacts{}, StateFail, "request cap"},
+		{"past the request cap, then a timeout", Run{RequestCap: "4 refused at 200", Assertions: []Assertion{req("a", true, true)}},
+			RecordFacts{Stopped: StoppedTimeout, Incomplete: "timeout: the run passed the case's limit", Unobserved: true}, StateFail, "request cap"},
+		{"past the request cap, then the provider", Run{RequestCap: "4 refused at 200"},
+			RecordFacts{Stopped: StoppedTimeout, Incomplete: "x", IncompleteKind: "provider"}, StateVoid, "infra/provider"},
+		{"past the request cap, a crash", Run{RequestCap: "4 refused at 200"}, RecordFacts{Incomplete: "turn start: crashed"}, StateVoid, "infra/record"},
+		{"past the request cap after a guard", Run{RequestCap: "4 refused at 200", Faults: []Fault{guard}}, RecordFacts{}, StateVoid, "setup/guard"},
 		{"keyless", Run{Keyless: true, Assertions: []Assertion{req("a", true, true)}}, RecordFacts{}, StateNotGraded, "keyless"},
 		{"keyless leak", Run{Keyless: true, Assertions: []Assertion{{Kind: "never", Name: "no key left", Applied: true, Holds: true}}}, RecordFacts{}, StateFail, "no key left"},
 		{"nothing decided", Run{Incomplete: "nothing decided"}, RecordFacts{}, StateNotGraded, ""},

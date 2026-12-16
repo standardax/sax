@@ -108,7 +108,7 @@ func (c *Config) wording(t Task, mode string) sax.Wording {
 // limits are each run's caps.
 func (c *Config) limits() sax.Limits {
 	l := c.RunLimits()
-	return sax.Limits{USD: l.USD, Turns: l.Turns, Timeout: time.Duration(l.TimeoutMinutes) * time.Minute}
+	return sax.Limits{USD: l.USD, Turns: l.Turns, Timeout: time.Duration(l.TimeoutMinutes) * time.Minute, MaxRequests: l.MaxRequests}
 }
 
 // buildSuite is vendor.json as a sax suite, for one mode: the tasks that run in it as cases with

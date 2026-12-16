@@ -135,6 +135,10 @@ func (h handle) Start(prompt string, vars map[string]any, given []string) rec.Tu
 		}
 		return rec.Turn{}
 	}
+	if err := r.beginSession(); err != nil {
+		r.markIncomplete(err.Error())
+		return rec.Turn{}
+	}
 	return r.turn("start", "start", prompt)
 }
 

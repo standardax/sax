@@ -58,6 +58,10 @@ type Run struct {
 	NoKeyedCall string `json:"no_keyed_call,omitempty"`
 	// AskedForKey names the credential the agent's final reply asked for though the case gave it.
 	AskedForKey string `json:"asked_for_key,omitempty"`
+	// RequestCap says the agent passed the attempt's request cap (rec.Record.RequestCap): how
+	// many of its requests with the run's credentials the cap refused. The run fails
+	// (RequestCapDecides), even after its checks held: only a runaway loop reaches the cap.
+	RequestCap string `json:"request_cap,omitempty"`
 	// Pick marks a pick run: it has no verdict of its own (StateNoVerdict).
 	Pick bool `json:"pick,omitempty"`
 	// Keyless marks a keyless run (sax run -keyless): not graded in this version.
@@ -301,6 +305,23 @@ func (r Run) Passed() bool {
 const (
 	StoppedUSD   = "usd limit"
 	spentPastUSD = StoppedUSD + ": the run spent "
+)
+
+// RequestCapDecides reports whether a run the agent's request cap refused (v.RequestCap) is
+// decided anyway when its record is incomplete: a fail, when an agent limit alone stopped it (a
+// timeout, the turn limit, the spend limit: a loop that ignored the refusals runs into them), not
+// the provider, a registry, the test's config or anything else that kept sax from the run.
+func RequestCapDecides(rf RecordFacts, v *Run) bool {
+	if v == nil || v.RequestCap == "" || rf.SaveFailed || rf.IncompleteKind != "" || rf.ConfigFault {
+		return false
+	}
+	return rf.Stopped == StoppedTimeout || rf.Stopped == StoppedTurns || rf.Stopped == StoppedUSD
+}
+
+// The agent limits' stops (rec.Record.Stopped) besides StoppedUSD.
+const (
+	StoppedTimeout = "timeout"
+	StoppedTurns   = "turn limit"
 )
 
 // CutAfterPass reports whether a run its case's spend limit stopped is decided anyway, on what was

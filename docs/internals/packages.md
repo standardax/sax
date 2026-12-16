@@ -351,7 +351,7 @@ needs its row in the table, by hand.
 
 - `sax` (root): ~16k lines; imports bundle, cli, conffmt, detect, gradetrust, harness, inbox, llm, manifest, mcp, measure, netguard, pattern, proctrace, proxy, query, rec, redact, runfiles, runner, sandbox, saxhook, saxlock, secrets, srcscan, standin, suite, verdict.
 
-- `checkconfig`: 1.7k lines; imports checkcatalog, checks, crawl, detect, harness, harness/builtin, llm, mcptool, measure, pattern, price, proxy, results, secrets, srcscan, standin, textfmt.
+- `checkconfig`: 2.3k lines; imports checkcatalog, checks, crawl, detect, harness, harness/builtin, llm, mcptool, measure, pattern, price, proxy, results, secrets, srcscan, standin, textfmt.
 
 - `checks`: 2.7k lines; imports sax.
 
@@ -515,7 +515,7 @@ needs its row in the table, by hand.
 
 - `results`: 780 lines; imports proctrace, rec, runfiles, verdict.
 
-- `saxconfig`: ~10k lines; imports bundle, checkconfig, checks, detect, netguard, preflight, query, rec, redact, runfiles, sax, saxhook, srcscan, verdict.
+- `saxconfig`: ~10k lines; imports bundle, checkconfig, checks, detect, netguard, preflight, proxy, query, rec, redact, runfiles, sax, saxhook, srcscan, verdict.
 
 - `saxtest`: 340 lines; imports manifest, results, sax, saxhook, suite, verdict.
 

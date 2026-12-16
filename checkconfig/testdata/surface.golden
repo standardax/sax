@@ -7,6 +7,8 @@ const CodeKeyShape untyped string = "key-shape"
 const LineClassifier untyped string = "classifier"
 const LineHarness untyped string = "harness"
 const LinePick untyped string = "pick"
+const MaxRequestsDefault untyped int = 200
+const MaxRequestsMost untyped int = 100000
 const ModeAccountless untyped string = "accountless"
 const ModeKeyed untyped string = "keyed"
 const ModeKeyless untyped string = "keyless"
@@ -149,6 +151,7 @@ type LimitsConf (comparable) struct
 	Turns int `json:"turns,omitempty"`
 	TimeoutMinutes int `json:"timeout_minutes,omitempty"`
 	Parallel int `json:"parallel,omitempty"`
+	MaxRequests int `json:"max_requests,omitempty"`
 type NotSecret (not comparable) struct
 	In []string `json:"in,omitempty"`
 	Host string `json:"host,omitempty"`

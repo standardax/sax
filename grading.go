@@ -1,6 +1,7 @@
 package sax
 
 import (
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -16,7 +17,7 @@ import (
 // the product's (the test's own void a failed run; the others are shown), whether the agent ever
 // used the key the case gave it, and whether it ended by asking for one.
 
-// gradeFacts sets v's Faults, NoKeyedCall, AskedForKey and Keyless from the record r of case c,
+// gradeFacts sets v's Faults, RequestCap, NoKeyedCall, AskedForKey and Keyless from the record r of case c,
 // judged in st. A pick run's facts are its classification's: none.
 func gradeFacts(r *Record, c Case, s *Suite, st *judgeState, v *verdict.Run) {
 	if r == nil || r.r == nil {
@@ -25,6 +26,9 @@ func gradeFacts(r *Record, c Case, s *Suite, st *judgeState, v *verdict.Run) {
 	rr := r.r
 	v.Keyless = rr.Keyless != nil
 	v.Faults = append(v.Faults, faultsOf(r, c, s, st)...)
+	if n := rr.RequestCapped(); n > 0 {
+		v.RequestCap = fmt.Sprintf("%d of its requests with the run's credentials refused at the attempt's cap of %d", n, rr.RequestCap)
+	}
 	r.delivMu.Lock()
 	if len(r.delivs) > 0 {
 		v.Process = processCompare(rr, r.delivs[0])
@@ -155,6 +159,8 @@ func faultsOf(r *Record, c Case, s *Suite, st *judgeState) []verdict.Fault {
 		case q.Refused == rec.RefusedResponse || q.Refused == rec.RefusedTokenResponse || q.Refused == rec.RefusedUpgrade ||
 			q.Refused == rec.RefusedWebSocket || q.Refused == rec.RefusedUnreadableGrant:
 			add(verdict.FaultSetup, verdict.SubSax, verdict.FaultVoid, "sax refused: "+q.Refused, ev)
+		case q.Refused == rec.RefusedRequestCap:
+			// The agent passed its request cap: the run fails for it (verdict.Run.RequestCap), not a fault.
 		case q.Refused != "":
 			add(verdict.FaultAgent, verdict.SubRefusal, verdict.FaultShown, "sax refused what the agent sent: "+q.Refused, ev)
 		case q.TLS == rec.TLSClientRejectedCert && !reached:

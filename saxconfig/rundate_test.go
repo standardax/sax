@@ -126,3 +126,28 @@ func TestRunDateInATaskOutcome(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A config suite's case is capped at proxy.DefaultMaxRequests of the agent's keyed requests unless
+// its limits give max_requests; a negative one is refused.
+func TestConfigMaxRequests(t *testing.T) {
+	limits := `"limits": {"turns": 2, "usd": 1, "timeout_minutes": 5}`
+	for _, tc := range []struct {
+		with string
+		want int
+		bad  bool
+	}{{limits, 200, false}, {`"limits": {"turns": 2, "max_requests": 5000}`, 5000, false}, {`"limits": {"max_requests": -1}`, 0, true}} {
+		c, err := Parse([]byte(strings.Replace(runDateConfig, limits, tc.with, 1)), "/suite/vendor.json", nil)
+		if tc.bad {
+			if err == nil || !strings.Contains(err.Error(), "max_requests") {
+				t.Errorf("%s: err %v", tc.with, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cs, ok := c.Case("use/recent"); !ok || cs.Limits.MaxRequests != tc.want {
+			t.Errorf("%s: max requests %d, want %d", tc.with, cs.Limits.MaxRequests, tc.want)
+		}
+	}
+}

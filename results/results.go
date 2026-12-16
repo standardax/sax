@@ -359,10 +359,11 @@ func (r Run) CutAfterPass() bool {
 
 // Incomplete is why a case run is left out of pass rates, "" when it counts: its record's reason
 // (sax didn't observe all of it), unless its spend limit stopped it after its requirements held
-// (CutAfterPass), else its verdict's (it decided nothing). A run not judged has its record's reason
+// (CutAfterPass) or it failed for passing its request cap before an agent limit stopped it
+// (verdict.RequestCapDecides), else its verdict's (it decided nothing). A run not judged has its record's reason
 // only.
 func (r Run) Incomplete() string {
-	if r.Record != nil && r.Record.Incomplete != "" && !r.CutAfterPass() {
+	if r.Record != nil && r.Record.Incomplete != "" && !r.CutAfterPass() && !verdict.RequestCapDecides(runfiles.Facts(r.Record), r.Verdict) {
 		return r.Record.Incomplete
 	}
 	if r.Verdict != nil {

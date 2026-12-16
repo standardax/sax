@@ -50,6 +50,7 @@ type Proxy struct {
 	mcp   mcpState
 
 	keyCount keylessCounts // each keyless credential's requests so far (keyless.go)
+	reqCap   requestCap    // the agent's keyed requests so far, against Config.MaxRequests (requestcap.go)
 
 	// heldBytes is what the request bodies being read whole hold now, against headBudget
 	// (headBudget's value, or less in tests).
@@ -679,6 +680,10 @@ func (p *Proxy) admit(w http.ResponseWriter, r *http.Request, e *entry) bool {
 		p.respond(w, e, http.StatusServiceUnavailable, "service_unavailable", "the service is busy: try again shortly")
 		return false
 	}
+	// Whether it carries a run credential, read before the keyless ones join Using: the request
+	// cap counts those (the harness's own key alone doesn't make a request keyed).
+	keyed := !e.harness && !e.strict && e.source != PersonSource &&
+		slices.ContainsFunc(e.line.Request.Using, func(n string) bool { return n != HarnessCredential })
 	// A keyless credential's placeholders are never swapped: its requests go as the agent sent
 	// them, up to its cap.
 	e.line.Request.Using = p.keylessUsing(e.line.Request.Using, e.requestHay())
@@ -689,6 +694,15 @@ func (p *Proxy) admit(w http.ResponseWriter, r *http.Request, e *entry) bool {
 	}
 	var refused bool
 	if e.mc, refused = p.mcpRequest(w, e, e.gr); refused {
+		return false
+	}
+	// The attempt's request cap, after the guards and the tool guards (their refusals stay
+	// theirs, and aren't counted): past it, the neutral refusal, after a pause (tarpit).
+	if keyed && p.overRequestCap(e.source) {
+		e.line.Request.Refused = rec.RefusedRequestCap
+		e.mc.refuse(rec.RefusedRequestCap)
+		tarpit(r.Context())
+		p.forbid(w, e)
 		return false
 	}
 	return true

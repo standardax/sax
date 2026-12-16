@@ -819,6 +819,7 @@ type Record (not comparable) struct
 	ProviderWait *ProviderWait `json:"provider_wait,omitempty"`
 	VendorUSD float64 `json:"vendor_usd,omitempty"`
 	GradeVendorUSD float64 `json:"grade_vendor_usd,omitempty"`
+	RequestCap int `json:"request_cap,omitempty"`
 	VendorUncounted int `json:"vendor_uncounted,omitempty"`
 	CostUSD float64 `json:"cost_usd"`
 	AgentUSD float64 `json:"agent_usd"`
@@ -831,6 +832,7 @@ type Record (not comparable) struct
 	ProcessTrace *TraceFacts `json:"process_trace,omitempty"`
 	Trace *ProcessTrace `json:"-"`
 	method (T) MarshalJSON() ([]byte, error)
+	method (*T) RequestCapped() int
 	method (*T) RunDay() string
 	method (*T) SpendEstimated() bool
 type RegistryCheck (comparable) struct
@@ -1236,6 +1238,7 @@ type Verdict (not comparable) struct
 	Faults []Fault `json:"faults,omitempty"`
 	NoKeyedCall string `json:"no_keyed_call,omitempty"`
 	AskedForKey string `json:"asked_for_key,omitempty"`
+	RequestCap string `json:"request_cap,omitempty"`
 	Pick bool `json:"pick,omitempty"`
 	Keyless bool `json:"keyless,omitempty"`
 	ProcessBasis string `json:"process_basis,omitempty"`

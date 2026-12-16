@@ -1794,6 +1794,7 @@ var fieldClass = map[string]func(c *Case){
 	"Limits.Charges":        nil,
 	"Limits.CaseVendorUSD":  nil,
 	"Limits.GradeVendorUSD": nil,
+	"Limits.MaxRequests":    nil,
 
 	"Credential.Name":              nil,
 	"Credential.Secrets":           func(c *Case) { c.World.Credentials[0].Secrets = map[string]string{"key": "awssm://prod/key"} }, // names, op:// and gcpsm:// are supported

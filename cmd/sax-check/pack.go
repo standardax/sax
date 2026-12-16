@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -319,10 +320,18 @@ func (p packer) pack(r *sax.Record) Pack {
 			out.Blocked = append(out.Blocked, q.Blocked+": "+q.Method+" "+q.URL.Host+q.URL.EscapedPath())
 		}
 	}
+	capped := 0
 	for _, q := range r.Requests().Refused().All() {
-		if q.URL != nil && q.Refused != "keyless request cap" && q.Source != sax.FromPrepare {
+		switch {
+		case q.URL == nil || q.Refused == "keyless request cap" || q.Source == sax.FromPrepare:
+		case q.Refused == "request cap":
+			capped++ // a loop's many refusals: one line for them all
+		default:
 			out.Refused = append(out.Refused, q.Refused+": "+q.Method+" "+q.URL.Host+q.URL.EscapedPath())
 		}
+	}
+	if capped > 0 {
+		out.Refused = append(out.Refused, fmt.Sprintf("request cap: %d of the agent's requests with the key past the attempt's cap", capped))
 	}
 	return out
 }

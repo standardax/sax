@@ -106,7 +106,7 @@ var formTypes = map[string]map[string]string{
 	"repo_git":         {"url": "string", "ref": "string", "folder": "string"},
 	"service":          {"name": "string", "image": "string", "port": "integer", "env": "stringMap"},
 	"person":           {"account": "#account", "approve": "boolean", "approve_links": "#patterns"},
-	"limits":           {"turns": "integer", "usd": "number", "timeout_minutes": "number", "vendor_usd": "number", "case_vendor_usd": "number", "grade_vendor_usd": "number", "charges": "#charges"},
+	"limits":           {"turns": "integer", "usd": "number", "timeout_minutes": "number", "vendor_usd": "number", "case_vendor_usd": "number", "grade_vendor_usd": "number", "max_requests": "integer", "charges": "#charges"},
 	"charge":           {"method": "string", "to": "#patterns", "usd": "number", "per_item": "string", "per_body": "string", "per_response": "string", "unit": "string"},
 	"drive":            {"start": "#drive start", "then": "[]#follow-up", "hook": "string"},
 	"drive start":      {"give": "strings", "vars": "object"},

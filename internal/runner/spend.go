@@ -103,19 +103,43 @@ func (r *run) sidecarLeftRunning(why string) {
 	}
 }
 
-// beginGrading, when grading has its own allowance (gradeCap), tells the proxy grading has begun
-// (proxy.HostSpend.Grading in its host spend file): its charges from now on are grading's. The
-// agent's processes are stopped by then. Failing, the run is incomplete and Grade doesn't run,
-// since its charges would be counted against the agent's cap.
+// beginSession, under a request cap (Spec.MaxRequests), tells the proxy the agent's session
+// begins (proxy.HostSpend.Session in its host spend file), once the sandbox has started and before
+// the first turn: the agent's keyed requests count from now on, Prepare's, the pre-flight's and the
+// tools listing's before it not. An error leaves the run incomplete before any turn: the cap
+// couldn't hold.
+func (r *run) beginSession() error {
+	if r.spec.MaxRequests <= 0 || r.sb == nil {
+		return nil
+	}
+	b, _ := json.Marshal(proxy.HostSpend{Session: true})
+	ctx, cancel := context.WithTimeout(r.detached(), time.Minute)
+	defer cancel()
+	if err := r.sb.WriteHostSpend(ctx, b); err != nil {
+		return fmt.Errorf("the attempt's request cap couldn't be set up: %w", err)
+	}
+	return nil
+}
+
+// beginGrading, when grading has its own allowance (gradeCap) or the run has a request cap, tells
+// the proxy grading has begun (proxy.HostSpend.Grading in its host spend file): its charges from
+// now on are grading's, and the agent container's requests (Grade's commands) no longer count
+// against the request cap. The agent's processes are stopped by then. Failing, the run is
+// incomplete and Grade doesn't run, since its charges would be counted against the agent's cap and
+// its requests against the agent's request cap.
 func (r *run) beginGrading() {
-	if r.gradeCap() <= 0 || r.sb == nil || r.rec.Incomplete != "" {
+	if (r.gradeCap() <= 0 && r.spec.MaxRequests <= 0) || r.sb == nil || r.rec.Incomplete != "" {
 		return
 	}
 	b, _ := json.Marshal(proxy.HostSpend{Grading: true})
 	ctx, cancel := context.WithTimeout(r.detached(), time.Minute)
 	defer cancel()
 	if err := r.sb.WriteHostSpend(ctx, b); err != nil {
-		r.rec.Incomplete = "grading's own vendor allowance couldn't be set up: " + err.Error()
+		what := "grading's own vendor allowance"
+		if r.gradeCap() <= 0 {
+			what = "grading apart from the attempt's request cap"
+		}
+		r.rec.Incomplete = what + " couldn't be set up: " + err.Error()
 	}
 }
 
@@ -173,7 +197,8 @@ func (r *run) gradeMeter() *proxy.Meter {
 			if r.sb == nil {
 				return fmt.Errorf("no sandbox shares the vendor cap with its proxy")
 			}
-			h.Grading = own // the file keeps saying grading has begun (beginGrading)
+			// The file keeps saying grading has begun (beginGrading): Grader.Client is grading's.
+			h.Grading = own || r.spec.MaxRequests > 0
 			b, _ := json.Marshal(h)
 			ctx, cancel := context.WithTimeout(r.detached(), time.Minute)
 			defer cancel()

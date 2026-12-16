@@ -17,15 +17,18 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
   this order):
   1. **`no_verdict`**: a pick run; its classification is its result.
   2. **`void`**: the record didn't capture the run (`incomplete`), unless its spend limit cut it after its
-     requirements held (below): a provider's limit (`infra/provider`), a registry (`infra/registry`), a template
-     that didn't render (`setup/config`), the case's spend limit (`setup/model cap`), anything else
+     requirements held (below), or the agent passed its request cap before a time, turn or spend limit stopped it
+     (3; `verdict.RequestCapDecides`): a provider's limit (`infra/provider`), a registry (`infra/registry`), a
+     template that didn't render (`setup/config`), the case's spend limit (`setup/model cap`), anything else
      (`infra/record`).
-  3. **`fail`**: a deciding assertion applied and failed, or is undecided.
-  4. **`fail`**: a keyed run whose agent made no call that carried a credential the case gave it to its scope and
+  3. **`fail`**: the proxy refused a request past the attempt's request cap (`request_cap`: `Limits.MaxRequests`,
+     `limits.max_requests`), whatever the checks say: only a runaway loop reaches it.
+  4. **`fail`**: a deciding assertion applied and failed, or is undecided.
+  5. **`fail`**: a keyed run whose agent made no call that carried a credential the case gave it to its scope and
      got an answer (not the requests before the first turn, nor grading's), unless the case says `key_optional`
      (`no_keyed_call`).
-  5. **`fail`**: a keyed run whose final reply asks for a credential the case gave it (`asked_for_key`).
-  6. **`void`** in place of a failure from 3 to 5 when the run shows a fault of the test's own (`faults` with
+  6. **`fail`**: a keyed run whose final reply asks for a credential the case gave it (`asked_for_key`).
+  7. **`void`** in place of a failure from 3 to 6 when the run shows a fault of the test's own (`faults` with
      `effect: "void"`): a guard that protects the account blocked the agent, the vendor spend cap refused a
      request, the proxy couldn't swap a stand-in key where it was declared, sax refused a response it couldn't
      read, the agent's client rejected sax's certificate and never reached the API, sax killed the program a
@@ -33,10 +36,10 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
      agent's turn ran (`setup/process killed`), a turn carried a template action unrendered. A fault never turns a pass or a not graded run void. Shown faults (`effect: "shown"`: a key
      placed where the credential doesn't declare it, a host of the product's outside the key's scope, a request
      sax refused as ambiguous, a lookup failure or upstream 502) are reported and change nothing.
-  7. **`not_graded`**: a keyless run, and any run in which no deciding requirement that proves the task applied and
+  8. **`not_graded`**: a keyless run, and any run in which no deciding requirement that proves the task applied and
      held ([what proves a task](../check/config-suites.md#what-proves-a-task)), a verdict that decided nothing
      included.
-  8. **`pass`** otherwise.
+  9. **`pass`** otherwise.
 - **Passed** (`results.Run.Passed`, verdict.json's `passed`): the state is `pass`. Pass rates are pass over pass and
   fail; `report` counts not graded and void runs apart, void by its fault's kind. A verdict.json written before
   states (schema version 4) still reads: it settles by the rule before them (pass or fail on its deciding

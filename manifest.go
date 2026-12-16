@@ -16,6 +16,7 @@ import (
 	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/manifest"
 	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runner"
 	"github.com/standardax/sax/internal/saxlock"
@@ -568,6 +569,10 @@ func limitsText(l Limits) string {
 	if l.CaseVendorUSD > 0 {
 		parts = append(parts, fmt.Sprintf("$%.2f of vendor spend across the case's runs in a run folder", l.CaseVendorUSD))
 	}
+	if l.MaxRequests > 0 && l.MaxRequests != proxy.DefaultMaxRequests {
+		// The default isn't named, so a suite's case hashes don't change with it (LimitSpec has it).
+		parts = append(parts, fmt.Sprintf("%d of the agent's requests with the run's credentials", l.MaxRequests))
+	}
 	var charges []string
 	for _, c := range l.Charges {
 		method := c.Method
@@ -700,7 +705,7 @@ func patternBase(p Pattern) string {
 
 func limitSpecOf(l Limits) *manifest.LimitSpec {
 	s := &manifest.LimitSpec{Turns: l.Turns, USD: l.USD, TimeoutSec: l.Timeout.Seconds(), VendorUSD: l.VendorUSD, CaseVendorUSD: l.CaseVendorUSD,
-		GradeVendorUSD: l.GradeVendorUSD}
+		GradeVendorUSD: l.GradeVendorUSD, MaxRequests: l.MaxRequests}
 	if _, charges, ok := strings.Cut(limitsText(Limits{Charges: l.Charges}), "vendor spend counted as "); ok {
 		s.Charges = strings.Split(charges, "; ")
 	}

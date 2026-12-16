@@ -2130,6 +2130,9 @@
         "grade_vendor_usd": {
           "type": "number"
         },
+        "max_requests": {
+          "type": "integer"
+        },
         "timeout_minutes": {
           "type": "number"
         },

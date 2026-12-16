@@ -575,8 +575,9 @@ func (x Requests) Blocked() Requests {
 // "ambiguous body", "ambiguous header", "uncounted websocket" (an upgrade on a charged path),
 // "keyless request cap", "vendor spend cap" (Limits.VendorUSD's 402), "unreadable token request",
 // and a response the proxy wouldn't deliver (a 502): "unreadable response", "token substitution
-// failed", "refused upgrade"; and "address not allowed", a host the proxy never connects to
-// (loopback, a private address). A network failure (an unreachable host's 502) isn't a refusal.
+// failed", "refused upgrade"; "address not allowed", a host the proxy never connects to
+// (loopback, a private address); and "request cap", a request past Limits.MaxRequests. A network
+// failure (an unreachable host's 502) isn't a refusal.
 func (x Requests) Refused(kinds ...string) Requests {
 	return Requests{x.with(reqFilt(refusedWords(kinds),
 		predEval(func(e *Request, _ *evMeta) bool { return refusedAs(e.Refused, kinds) }),

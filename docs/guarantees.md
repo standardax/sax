@@ -1472,8 +1472,18 @@ not that it's measured.
   against the agent's, with one exception, under "Not covered" (grading runs agent-written code). Under a cross-run
   budget the two caps together never pass the run's share, grading's allowance held first
   (`TestGradeVendorUSDBudgetSplit`). A cap never stops a run; only the cross-run budgets do.
+- An attempt's request cap (`Limits.MaxRequests`; `limits.max_requests`, default 200) refuses each of the agent's
+  requests carrying a run credential past it, with the neutral refusal, before it leaves: the product never sees it,
+  and it's recorded `refused: "request cap"`. The harness's own traffic, requests with no credential, keyless
+  credentials' and requests a guard refused don't count, and a guard's refusal stays the guard's
+  (`TestRequestCapRefusesPastIt`); the agent's container counts only from the session's start to grading's, so
+  Prepare's and Grade's requests never do (`TestRequestCapCountsTheSessionOnly`). A run past the cap fails, its
+  checks held or not, and a time, turn or spend limit after it doesn't make it void; the provider's fault, a record
+  that didn't capture the run, or a fault of the test's own still does (`TestSettleRules`, `TestRequestCapFailsARunawayLoop`).
 
-**Not covered:** Vendor budgets
+**Not covered:** the request cap counts only requests that carry a run credential: an accountless task's (it has
+none), a loop that retries a credential's host without the key, and messages inside a WebSocket after its upgrade (one
+request) aren't capped; a sidecar's requests count even during grading. Vendor budgets
 across runs (`VendorBudget`, `Limits.CaseVendorUSD`) have no reservation shared between invocations: runs another
 invocation holds in flight aren't seen, and a run whose process dies abruptly (SIGKILL, a crash) before its spend is
 added to the folder's ledger is never counted (Ctrl-C still counts it). Tool guards act on `tools/call` alone: `resources/read`, `prompts/get`, `completion/complete` and

@@ -34,12 +34,15 @@ const (
 	// address, the proxy itself): the egress filter's 502, at the dial or the CONNECT. The request
 	// never left.
 	RefusedAddress = "address not allowed"
+	// RefusedRequestCap: a request carrying one of the run's credentials past the attempt's
+	// request cap (Limits.MaxRequests; Record.RequestCap), refused with the neutral refusal.
+	RefusedRequestCap = "request cap"
 )
 
 // RefusedKinds are every Refused kind, in a fixed order.
 var RefusedKinds = []string{RefusedPath, RefusedQuery, RefusedBody, RefusedHeader, RefusedWebSocket,
 	RefusedKeylessCap, RefusedSpendCap, RefusedUnreadableGrant, RefusedResponse, RefusedTokenResponse, RefusedUpgrade,
-	RefusedAddress}
+	RefusedAddress, RefusedRequestCap}
 
 // RefusedResponseKind reports whether kind is a response's refusal (a 502): the request reached
 // the upstream, and the proxy refused its answer.
