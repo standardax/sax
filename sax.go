@@ -593,7 +593,8 @@ type Peer struct {
 // default). The providers are "anthropic" (the default; Claude through the Messages API),
 // "openai" (the Responses API), "openai-decisions" (OpenAI's decision-only Decisions API, default
 // model gpt-6-luna), "jev" (TypeSafe's decision-only judge, with its integration package,
-// integrations/jev) and "gemini" (the Gemini API). A
+// integrations/jev), "gemini" (the Gemini API) and "gemini-decisions" (Google's decision-only
+// Gemini Decisions API, default model gemini-decision-2). A
 // decision-only judge answers with a probability and no reason. sax.lock (sax pin) and the
 // -judge-provider and -judge-model flags take precedence; each provider reads its key from its
 // own variable (ANTHROPIC_API_KEY, OPENAI_API_KEY, JEV_API_KEY, GEMINI_API_KEY) unless

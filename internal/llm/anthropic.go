@@ -244,7 +244,14 @@ func PostJSON(ctx context.Context, client *http.Client, endpoint string, body []
 	}
 	if resp.StatusCode/100 != 2 {
 		var e struct {
-			Error struct{ Type, Message string } `json:"error"`
+			Error struct {
+				Type, Message string
+				Code          json.RawMessage `json:"code"` // Google's: a number, or a string naming why
+				Details       []struct {
+					Type   string `json:"@type"`
+					Reason string `json:"reason"`
+				} `json:"details"`
+			} `json:"error"`
 		}
 		_ = json.Unmarshal(rb, &e)
 		msg := e.Error.Type
@@ -252,16 +259,32 @@ func PostJSON(ctx context.Context, client *http.Client, endpoint string, body []
 			msg += ": " + e.Error.Message
 		}
 		msg = strings.TrimPrefix(msg, ": ") // OpenAI's and Gemini's errors may have no type
-		return nil, &HTTPError{Status: resp.StatusCode, Message: msg, RetryAfter: retryAfter(resp.Header.Get("Retry-After"))}
+		reason := ""
+		for _, d := range e.Error.Details {
+			if d.Type == "type.googleapis.com/google.rpc.ErrorInfo" && d.Reason != "" {
+				reason = d.Reason
+				break
+			}
+		}
+		if reason == "" {
+			_ = json.Unmarshal(e.Error.Code, &reason) // only when the code is a string
+		}
+		if msg == "" {
+			msg = reason
+		}
+		return nil, &HTTPError{Status: resp.StatusCode, Message: msg, Reason: reason, RetryAfter: retryAfter(resp.Header.Get("Retry-After"))}
 	}
 	return rb, nil
 }
 
-// HTTPError is a model API's non-2xx answer: its status, its error's type and message, and how
-// long its Retry-After asked to wait (0 for none).
+// HTTPError is a model API's non-2xx answer: its status, its error's type and message, its
+// machine-readable reason (a Google ErrorInfo's reason, such as API_KEY_INVALID, else the error's
+// code when it's a string: Google's safety, or another API's own, such as invalid_api_key; "" for
+// none), and how long its Retry-After asked to wait (0 for none).
 type HTTPError struct {
 	Status     int
 	Message    string
+	Reason     string
 	RetryAfter time.Duration
 }
 
@@ -292,12 +315,12 @@ func retryAfter(v string) time.Duration {
 func noRedirects(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 // ScrubErr is err with the key and key-shaped values scrubbed from its message (ScrubKey),
-// keeping an HTTPError's status and Retry-After for the retry policy, and a context's
+// keeping an HTTPError's status, reason and Retry-After for the retry policy, and a context's
 // cancellation or deadline for errors.Is.
 func ScrubErr(err error, key string) error {
 	var he *HTTPError
 	if errors.As(err, &he) {
-		return &HTTPError{Status: he.Status, Message: ScrubKey(he.Message, key), RetryAfter: he.RetryAfter}
+		return &HTTPError{Status: he.Status, Message: ScrubKey(he.Message, key), Reason: ScrubKey(he.Reason, key), RetryAfter: he.RetryAfter}
 	}
 	s := &scrubbedErr{msg: ScrubKey(err.Error(), key)}
 	for _, c := range []error{context.Canceled, context.DeadlineExceeded} {

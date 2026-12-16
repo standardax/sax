@@ -16,8 +16,8 @@ errors.
 
 **Calls, retries and the cache.** Each call has a 5-minute timeout and is retried once: a 429 after its
 `Retry-After` (seconds or an HTTP date, at most 30 seconds; 2 seconds without one), a 5xx, a 408 or a network error
-after 2 seconds, an answer that can't be read at once; any other 4xx isn't retried. A 401 refuses the key for the
-rest of the process: every later sample and rubric with it is undecided ("the judge's key was refused earlier")
+after 2 seconds, an answer that can't be read at once; any other 4xx isn't retried. A 401, or a 400 or 403 whose
+Google reason is `API_KEY_INVALID` or `API_KEY_EXPIRED` (`KeyRefused`), refuses the key for the rest of the process: every later sample and rubric with it is undecided ("the judge's key was refused earlier")
 without a call. There is no deadline across samples and rubrics beyond the run's own context. Generative judges
 get room to think besides the answer's 2,048 tokens (Gemini's thinking and OpenAI's reasoning, 16,384 each); an
 answer cut short says so (Anthropic's `max_tokens` stop, OpenAI's `incomplete` status and its reason, Gemini's
@@ -31,6 +31,7 @@ and model, the endpoint when it isn't the provider's own, and every judge's fram
 | `openai-decisions` | decision-only | `OPENAI_API_KEY` | `gpt-6-luna` | `POST /v1/decisions` | **yes** |
 | `jev` (with `integrations/jev`) | decision-only | `JEV_API_KEY` | `jev-latest` | `POST $JEV_ENDPOINT` (default `https://api.typesafe.ai/v1/systemone`; https only, or http on loopback) | **yes** |
 | `gemini` | generative | `GEMINI_API_KEY` | none: `-judge-model` | `generativelanguage.googleapis.com/v1beta/models/<model>:generateContent`, key in `x-goog-api-key` | no (stand-in) |
+| `gemini-decisions` | decision-only | `GEMINI_API_KEY` | `gemini-decision-2` | `POST generativelanguage.googleapis.com/v1beta/decisions`, key in `x-goog-api-key` | **yes** |
 
 - **OpenAI Decisions:** body `{model, input: <the bundle>, questions: [{type: "predicate", name: "meets_rubric",
   instructions: <framing + the rubric>}]}`. The answer `{answers: [{type: "predicate", name, probability}]}` passes when
@@ -41,6 +42,14 @@ and model, the endpoint when it isn't the provider's own, and every judge's fram
   rubric>}}}`, `Authorization: Bearer`. The answer's `answers.meets_rubric.noul` is the probability the answer is yes:
   it passes when ≥ 0.5, with `confidence` max(p, 1-p) and no reason; a missing answer or one out of 0..1 is undecided.
   Usage is `usage.input_tokens` and `usage.output_tokens` when sent.
+- **Gemini Decisions:** body `{model, input: <the bundle>, questions: {"meets_rubric": {type: "noul", instructions:
+  <framing + the rubric>}}}`, OpenAI Decisions' framing. The answer's `answers.meets_rubric.noul` (0..1, type `noul`)
+  passes when ≥ 0.5, with `confidence` max(p, 1-p) and no reason; a missing answer or one out of 0..1 is undecided.
+  Blocked input (`prompt_feedback.block_reason`, or a 400 whose `error.code` is `safety`, `prohibited_content`,
+  `blocklist`, `image_safety` or `content_blocked`) is an undecided sample ("the judge refused: …"), not retried. Usage
+  is `usage.total_input_tokens` (and `total_cached_tokens`); only input is charged ($0.10 per million). The Gemini
+  Developer API only, with an API key: Google doesn't serve it on Vertex AI. An endpoint given in its place must be
+  https (or http on loopback).
 - **Decision-only providers have no `TextModel`:** `pick` refuses one as its classifier, and `Session.PersonaReply` writes nothing with one as the judge.
 - **Tool use** (`ToolModel`, for the chat harness): `anthropic` (Messages API `tools` with `input_schema`, `tool_use`
   and `tool_result` blocks, `is_error`), `openai` (Responses API `function` tools, not strict, `function_call` and

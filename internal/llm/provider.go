@@ -22,13 +22,13 @@ import (
 )
 
 // JudgeProvider grades a rubric against an evidence bundle, once. Generative providers answer
-// with a reason and evidence; decision-only ones (OpenAI Decisions, Jev) with a probability, in
+// with a reason and evidence; decision-only ones (OpenAI Decisions, Gemini Decisions, Jev) with a probability, in
 // Sample.Confidence, and no reason.
 //
 // Providers register by name (Register), the built-in ones from this package's init, others from
 // their integration's package; NewJudge, NewText and NewToolModel look them up.
 type JudgeProvider interface {
-	Name() string  // the provider: "anthropic", "openai", "openai-decisions", "jev", "gemini"
+	Name() string  // the provider: "anthropic", "openai", "openai-decisions", "jev", "gemini", "gemini-decisions"
 	Model() string // its model
 	// Grade grades the rubric against the bundle once. It never returns an error: a provider
 	// that can't be reached, or whose answer can't be read, returns an undecided sample whose
@@ -70,7 +70,7 @@ type Config struct {
 }
 
 // Provider is a model provider: its default key variable and model, and what it makes. The
-// built-in ones (anthropic, openai, openai-decisions, gemini) register from this package; others
+// built-in ones (anthropic, openai, openai-decisions, gemini, gemini-decisions) register from this package; others
 // register (Register) from their integration's package, which a suite links by importing it.
 type Provider struct {
 	Name         string
@@ -222,6 +222,7 @@ const (
 	OpenAIDecisions = "openai-decisions"
 	Jev             = "jev"
 	Gemini          = "gemini"
+	GeminiDecisions = "gemini-decisions"
 )
 
 // Key is a provider's resolved key: its value, or why there is none. It's held in memory only:
@@ -230,7 +231,7 @@ type Key struct {
 	ref   string
 	value string
 	err   error
-	// refused, shared by every copy of the key, is why the provider refused it (an HTTP 401), so
+	// refused, shared by every copy of the key, is why the provider refused it (KeyRefused), so
 	// later calls aren't made with it ("" for none; nil for a key made without resolveKey).
 	refused *atomic.Pointer[string]
 }
@@ -400,8 +401,9 @@ var retryWait, maxRetryWait = 2 * time.Second, 30 * time.Second
 // (retryWait without one, at most maxRetryWait), a 5xx, a 408 or a network error after
 // retryWait, the wait ending with ctx.
 //
-// A 401 refuses the key for good: k remembers it, and every later call with it (another sample,
-// another rubric) is undecided without being made.
+// A refused key (KeyRefused: a 401, or Google's invalid or expired key) is refused for good: k
+// remembers it, and every later call with it (another sample, another rubric) is undecided without
+// being made.
 func GradeWithRetry(ctx context.Context, k Key, what string, call func() (verdict.Sample, error, error)) verdict.Sample {
 	if why := k.refusal(); why != "" {
 		return verdict.Sample{Undecided: true, Reason: "not judged: the " + what + "'s key was refused earlier: " + why}
@@ -417,7 +419,7 @@ func GradeWithRetry(ctx context.Context, k Key, what string, call func() (verdic
 			last = "the " + what + " couldn't be reached: " + callErr.Error()
 			var he *HTTPError
 			if errors.As(callErr, &he) {
-				if he.Status == 401 {
+				if KeyRefused(he) {
 					k.refuse(callErr.Error())
 				}
 				if he.Status/100 == 4 && he.Status != 408 && he.Status != 429 {
@@ -443,6 +445,13 @@ func GradeWithRetry(ctx context.Context, k Key, what string, call func() (verdic
 		}
 	}
 	return verdict.Sample{Undecided: true, Reason: last}
+}
+
+// KeyRefused reports whether an API refused the key itself, so no later call with it can succeed:
+// a 401, or a 400 or 403 whose reason is Google's API_KEY_INVALID or API_KEY_EXPIRED (Google
+// answers a bad key with 400, never 401).
+func KeyRefused(he *HTTPError) bool {
+	return he.Status == 401 || (he.Status == 400 || he.Status == 403) && (he.Reason == "API_KEY_INVALID" || he.Reason == "API_KEY_EXPIRED")
 }
 
 // CheckEndpoint refuses an endpoint the key and the evidence would travel to in clear: https, or
