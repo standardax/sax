@@ -230,6 +230,16 @@ jobs:
             ~/go/pkg/mod
           key: go-full-docker-${{ runner.os }}-${{ github.sha }}
           restore-keys: go-full-docker-${{ runner.os }}-
+      # Docker Hub through Google's mirror (mirror.gcr.io), falling back to Docker Hub on a miss: anonymous pulls from
+      # GitHub's shared runner IPs hit Docker Hub's rate limit (429). Images are still checked by digest.
+      - name: Pull Docker Hub images through mirror.gcr.io
+        run: |
+          cfg=/etc/docker/daemon.json
+          [ -s "$cfg" ] || echo '{}' | sudo tee "$cfg" >/dev/null
+          jq '.["registry-mirrors"] = ["https://mirror.gcr.io"]' "$cfg" | sudo tee "$cfg.new" >/dev/null
+          sudo mv "$cfg.new" "$cfg"
+          sudo systemctl restart docker
+          docker info --format '{{json .RegistryConfig.Mirrors}}' | grep -q 'mirror\.gcr\.io'
       - name: Build the images
         run: make -C images
       - name: Drop the build cache (the images stay)
@@ -311,12 +321,15 @@ jobs:
           sudo chmod 0644 /etc/sax-proctrace.json
           cfg=/etc/docker/daemon.json
           [ -s "$cfg" ] || echo '{}' | sudo tee "$cfg" >/dev/null
-          jq '.runtimes.runsc = {"path": "/opt/gvisor/runsc", "runtimeArgs": ["--overlay2=none", "--file-access=shared", "--file-access-mounts=shared", "--pod-init-config=/etc/sax-proctrace.json"]}' "$cfg" | sudo tee "$cfg.new" >/dev/null
+          # registry-mirrors: Docker Hub through Google's mirror (mirror.gcr.io), falling back to Docker Hub on a miss, as
+          # in full-docker.
+          jq '.runtimes.runsc = {"path": "/opt/gvisor/runsc", "runtimeArgs": ["--overlay2=none", "--file-access=shared", "--file-access-mounts=shared", "--pod-init-config=/etc/sax-proctrace.json"]} | .["registry-mirrors"] = ["https://mirror.gcr.io"]' "$cfg" | sudo tee "$cfg.new" >/dev/null
           sudo mv "$cfg.new" "$cfg"
           sudo systemctl restart docker
           docker info --format '{{.ServerVersion}} default={{.DefaultRuntime}} {{range $k, $v := .Runtimes}}{{$k}} {{end}}'
           [ "$(docker info --format '{{.DefaultRuntime}}')" = runc ]
           [ "$(docker info --format '{{(index .Runtimes "runsc").Path}}')" = /opt/gvisor/runsc ]
+          docker info --format '{{json .RegistryConfig.Mirrors}}' | grep -q 'mirror\.gcr\.io'
       - name: Build the images
         run: make -C images
       - name: Drop the build cache (the images stay)
