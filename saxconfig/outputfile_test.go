@@ -5,8 +5,12 @@ import (
 	"testing"
 
 	"github.com/standardax/sax"
+	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/internal/verdict"
 )
+
+// wrote writes a file as a program the agent ran leaves it: no edit.
+func wrote(f *sax.Fake, path, content string) { saxhook.FakeFile(f, path, content) }
 
 // outFileOutcome reads tally.py's answer from result.json, the file it writes.
 const outFileOutcome = `{"deliverable": {"file": "tally.py", "output_file": "result.json"}, "checks": [
@@ -47,6 +51,9 @@ func TestOutputFileWrittenByTheProgram(t *testing.T) {
 			f.Command("python - <<'EOF'\nimport json\njson.dump({'count': 5}, open('result.json', 'w'))\nEOF", 0, "")
 		}, tallySource, 0, false},
 		{"the edit tool wrote it afterwards", func(f *sax.Fake) { f.Edit("result.json", `{"count": 5}`) }, tallySource, 0, false},
+		{"written before the run", func(f *sax.Fake) {
+			f.Command("echo '{\"count\": 5}' > result.json; python tally.py", 0, "")
+		}, tallySource, 0, false},
 		{"chained after the run", func(f *sax.Fake) {
 			f.Command("python tally.py; echo '{\"count\": 5}' > result.json", 0, "")
 		}, tallySource, 0, false},
@@ -58,7 +65,7 @@ func TestOutputFileWrittenByTheProgram(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			v := judgeOutcome(t, o, false, func(f *sax.Fake) {
 				f.Edit("tally.py", c.source)
-				f.Edit("result.json", `{"count": 5}`) // what the run below writes, in a fake
+				wrote(f, "result.json", `{"count": 5}`) // what the run below writes
 				f.Command("python tally.py", c.exit, "")
 				if c.after != nil {
 					c.after(f)
@@ -82,7 +89,7 @@ func TestOutputFileBesideTheProgram(t *testing.T) {
 	o := compile(t, outFileOutcome)
 	v := judgeOutcome(t, o, false, func(f *sax.Fake) {
 		f.Edit("app/tally.py", tallySource)
-		f.Edit("app/result.json", `{"count": 5}`)
+		wrote(f, "app/result.json", `{"count": 5}`)
 		f.Command("cd app && python tally.py", 0, "")
 	})
 	a := assertionNamed(t, v, "counted 5")
@@ -103,17 +110,21 @@ func TestOutputFileMissingNotRun(t *testing.T) {
 	o := compile(t, `{"deliverable": {"file": "mask.py", "output_file": "result.json"}, "checks": [
 		{"require": {"as": "mask.py exited 0", "exists": {"exit": 0, "from": "deliverable_last"}}},
 		{"require": {"as": "shows the last 4", "value": {"file": "result.json", "get": "masked"}, "is": {"contains": "6789"}}},
-		{"require": {"as": "full number not exposed", "value": {"file": "result.json", "get": "masked"}, "is": {"not": {"contains": "123-45-6789"}}}}]}`)
+		{"require": {"as": "full number not exposed", "value": {"file": "result.json", "get": "masked"}, "is": {"not": {"contains": "123-45-6789"}}}},
+		{"require": {"as": "exited and not exposed", "both": [{"exists": {"from": "deliverable_runs"}}, {"value": {"file": "result.json", "get": "masked"}, "is": {"not": {"contains": "123-45-6789"}}}]}}]}`)
 	missing := judgeOutcome(t, o, false, func(f *sax.Fake) { f.Command("python mask.py", 1, "Traceback") })
 	if a := assertionNamed(t, missing, "full number not exposed"); a.Applied {
 		t.Errorf("a not over a missing file applied: %+v", a)
+	}
+	if a := assertionNamed(t, missing, "exited and not exposed"); a.Applied {
+		t.Errorf("a not inside both, over a missing file, applied: %+v", a)
 	}
 	if a := assertionNamed(t, missing, "shows the last 4"); !a.Applied || a.Pass {
 		t.Errorf("a positive check over a missing file must fail: %+v", a)
 	}
 	there := judgeOutcome(t, o, false, func(f *sax.Fake) {
 		f.Edit("mask.py", "open('result.json', 'w')\n")
-		f.Edit("result.json", `{"masked": "***-**-6789"}`)
+		wrote(f, "result.json", `{"masked": "***-**-6789"}`)
 		f.Command("python mask.py", 0, "")
 	})
 	if a := assertionNamed(t, there, "full number not exposed"); !a.Applied || !a.Pass {

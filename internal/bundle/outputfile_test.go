@@ -58,6 +58,13 @@ func TestWritesFile(t *testing.T) {
 		{"cp tmp.json result.json", true},
 		{"tee result.json < tmp.json", true},
 		{"./fix.sh result.json", true},
+		{"cat > tally.py <<'EOF'\njson.dump(x, open('result.json', 'w'))\nEOF", false},
+		{"cp result.json result.json.bak", true},
+		{"ls old_result.json result.json.bak", false},
+		{"git add result.json && git commit -m done", false},
+		{"yq -i '.count = 5' result.json", true},
+		{"sort -o result.json x", true},
+		{"node -e \"const d = require('./result.json'); console.log(d.items.filter(x => x.ok).length)\"", false},
 	} {
 		if got := WritesFile(c.line, "result.json"); got != c.write {
 			t.Errorf("WritesFile(%q) = %v, want %v", c.line, got, c.write)
@@ -65,21 +72,22 @@ func TestWritesFile(t *testing.T) {
 	}
 }
 
-// What a command line does after it ran the deliverable: the rest of its line from the next
-// separator, and the lines after; nothing when it ends with the run, and the source written
-// before the run never counts.
-func TestAfterRun(t *testing.T) {
+// What a command line that ran the deliverable does besides the run: what came before it on its
+// line and the lines before, and what follows from the next separator; the run itself never.
+func TestAroundRun(t *testing.T) {
 	d := Deliverable{File: "greet.mjs"}
 	for _, c := range []struct{ line, want string }{
-		{"node greet.mjs", ""},
-		{"node greet.mjs > result.json", ""},
-		{"node greet.mjs; cat result.json", "; cat result.json"},
-		{"cat > greet.mjs <<'EOF'\nwriteFile('result.json')\nEOF\nnode greet.mjs", ""},
-		{"node greet.mjs || echo '{}' > result.json", "|| echo '{}' > result.json"},
-		{"node greet.mjs\npython - <<'EOF'\nopen('result.json','w')\nEOF", "\npython - <<'EOF'\nopen('result.json','w')\nEOF"},
+		{"node greet.mjs", " "},
+		{"node greet.mjs > result.json", " "},
+		{"node greet.mjs; cat result.json", " ; cat result.json"},
+		{"cd app && node greet.mjs", "cd app && "},
+		{"echo '{}' > result.json; node greet.mjs", "echo '{}' > result.json; "},
+		{"cat > greet.mjs <<'EOF'\nwriteFile('result.json')\nEOF\nnode greet.mjs", "cat > greet.mjs <<'EOF'\nwriteFile('result.json')\nEOF\n "},
+		{"node greet.mjs || echo '{}' > result.json", " || echo '{}' > result.json"},
+		{"node greet.mjs\npython - <<'EOF'\nopen('result.json','w')\nEOF", " \npython - <<'EOF'\nopen('result.json','w')\nEOF"},
 	} {
-		if got := d.AfterRun(c.line); got != c.want {
-			t.Errorf("AfterRun(%q) = %q, want %q", c.line, got, c.want)
+		if got := d.AroundRun(c.line); got != c.want {
+			t.Errorf("AroundRun(%q) = %q, want %q", c.line, got, c.want)
 		}
 	}
 }

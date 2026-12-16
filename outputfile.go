@@ -28,12 +28,13 @@ func (r *Record) outcomeFile(p string, d bundle.Deliverable) File {
 // wrote itself). All of:
 //   - d ran (deliverableRuns: from a complete process trace, else the shell text), and its last
 //     run exited 0 (one that didn't exit by itself has no exit);
-//   - d's program, a file beside it, or the last run's line names p's base name, when d's program
-//     is in the workspace (a config test's record may leave it out);
-//   - no edit of the file by the agent's edit tool at or after the last run started (a reference
-//     script's `sax-ref wrote` aside: it records the program's own writes);
-//   - nothing after the run in the same command line, nor any later top-level command, names the
-//     file other than to read it (bundle.WritesFile).
+//   - the file changed during the session (a file left from the start isn't the run's);
+//   - d's program, or a source file beside it, or the last run's line names p's base name, when
+//     d's program is in the workspace (a config test's record may leave it out);
+//   - the agent's edit tool never wrote the file (a reference script's `sax-ref wrote` aside: it
+//     records the program's own writes);
+//   - no command names the file other than to read it (bundle.WritesFile), before the run or
+//     after it, in the run's own command line too (bundle.Deliverable.AroundRun).
 func (r *Record) outputWritten(p string, d bundle.Deliverable) bool {
 	runs := r.deliverableRuns(d)
 	if len(runs.items) == 0 {
@@ -49,43 +50,53 @@ func (r *Record) outputWritten(p string, d bundle.Deliverable) bool {
 	}
 	out := r.outcomeFile(p, d)
 	at := out.readPath()
+	if w := r.Workspace(); w.start != nil {
+		if was, ok := w.start.read(at); ok && string(was) == string(out.Bytes()) {
+			return false
+		}
+	}
 	base := path.Base(at)
 	if d.File != "" {
 		if src := r.outcomeFile(d.File, d); src.Exists() && !r.namesOutput(src, base, at) && !strings.Contains(last.Line, base) {
 			return false
 		}
 	}
-	if last.At > 0 && (r.r == nil || r.r.Harness.Name != "reference") {
+	if r.r == nil || r.r.Harness.Name != "reference" {
 		for _, e := range r.Edits().items {
-			if e.At >= last.At && sameFile(e.Path, at) {
+			if sameFile(e.Path, at) {
 				return false
 			}
 		}
 	}
-	own := -1
 	cmds := r.Commands().TopLevel().items
+	own := -1
 	for i, c := range cmds {
 		if last.ID != 0 && c.ID == last.ID {
 			own = i
-			if bundle.WritesFile(d.AfterRun(c.Line), base) {
-				return false
+		}
+	}
+	if own < 0 {
+		// A traced run matched to no harness command: the latest command started at or before it
+		// is the one that ran it.
+		for i, c := range cmds {
+			if c.At <= last.At {
+				own = i
 			}
 		}
 	}
 	for i, c := range cmds {
+		line := c.Line
 		if i == own {
-			continue
+			line = d.AroundRun(c.Line)
 		}
-		if c.At > last.At || c.At == last.At && own >= 0 && i > own {
-			if bundle.WritesFile(c.Line, base) {
-				return false
-			}
+		if bundle.WritesFile(line, base) {
+			return false
 		}
 	}
 	return true
 }
 
-// namesOutput reports whether the program src, or a file in its folder (its own modules, a config),
+// namesOutput reports whether the program src, or a source file in its folder (its own modules),
 // holds base: the program writes the output file there, by name.
 func (r *Record) namesOutput(src File, base, at string) bool {
 	if strings.Contains(src.Text(), base) {
@@ -95,7 +106,7 @@ func (r *Record) namesOutput(src File, base, at string) bool {
 	dir := path.Dir(src.readPath())
 	seen := 0
 	for _, f := range w.fs.list() {
-		if path.Dir(f) != dir || f == src.readPath() || f == at {
+		if path.Dir(f) != dir || f == src.readPath() || f == at || !sourceExts[path.Ext(f)] {
 			continue
 		}
 		if seen++; seen > 200 {
@@ -107,6 +118,11 @@ func (r *Record) namesOutput(src File, base, at string) bool {
 	}
 	return false
 }
+
+// sourceExts are the files beside a program that can hold its code (its modules): a README or the
+// agent's notes naming the output file say nothing of the program.
+var sourceExts = map[string]bool{".py": true, ".js": true, ".mjs": true, ".cjs": true, ".ts": true, ".mts": true, ".go": true,
+	".rb": true, ".php": true, ".java": true, ".kt": true, ".cs": true, ".rs": true, ".sh": true}
 
 // sameFile reports whether an edit's path (relative, or absolute as some harnesses record it) is
 // the workspace file at.

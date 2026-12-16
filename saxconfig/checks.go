@@ -377,16 +377,20 @@ func (l *loader) assertion(n *node, c ctx) assertB {
 		return nil
 	}
 	var outer, outerAlt string
+	var outerFiles []string
 	if l.oc != nil {
 		outer, l.oc.reads = l.oc.reads, ""
 		outerAlt, l.oc.alt = l.oc.alt, ""
+		outerFiles, l.oc.cur = l.oc.cur, nil
 	}
 	a := l.assertionKind(n, k, c)
 	if l.oc != nil {
 		l.oc.assertionRead(l, n, k)
 		l.oc.class[n], l.oc.classAlt[n] = l.oc.reads, l.oc.alt
+		l.oc.files[n] = l.oc.cur
 		l.oc.reads = strongest(outer, l.oc.reads)
 		l.oc.alt = strongest(outerAlt, l.oc.alt)
+		l.oc.cur = append(outerFiles, l.oc.cur...)
 	}
 	if a == nil {
 		return nil
@@ -499,15 +503,7 @@ func (l *loader) assertionKind(n *node, k string, c ctx) assertB {
 			}
 			return nil
 		}
-		if l.oc != nil {
-			vn := n.obj[k]
-			if k == "that" {
-				vn = n.get("value")
-			}
-			if f := vn.get("file"); f != nil && f.kind == 's' {
-				l.oc.files[n], l.oc.absent[n] = f.str, m
-			}
-		}
+
 		return func(e env) sax.Assertion {
 			got := val(e)
 			if k == "that" {

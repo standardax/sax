@@ -167,7 +167,7 @@ func (l *loader) compileOutcome(n *node, inCase bool) *TaskOutcome {
 			}
 		}
 	}
-	l.oc = &outcomeCompile{class: map[*node]string{}, classAlt: map[*node]string{}, files: map[*node]string{}, absent: map[*node]matchB{}, combo: map[*node]combo{}, alias: map[*node]*node{}, role: map[*node]sax.Role{},
+	l.oc = &outcomeCompile{class: map[*node]string{}, classAlt: map[*node]string{}, files: map[*node][]string{}, combo: map[*node]combo{}, alias: map[*node]*node{}, role: map[*node]sax.Role{},
 		judge: map[*node]bool{}, judgeAt: map[*node]bool{}, inCase: inCase}
 	defer func() { l.oc = nil }()
 	l.readDeliverable(n)
@@ -247,11 +247,11 @@ type outcomeCompile struct {
 	filter   int  // >0 inside a filter: a selector there narrows, it isn't what's read
 	class    map[*node]string
 	classAlt map[*node]string
-	// files are the paths of the file values each value assertion reads (its value is a
-	// {"file": ...}), and absent its matcher: an outcome's check that would pass on a missing file
-	// isn't applied.
-	files   map[*node]string
-	absent  map[*node]matchB
+	// files are the workspace files each assertion reads by name ({"file": ...} values, and files
+	// selectors of the output file), its parts' included; cur those of the assertion being
+	// compiled: an outcome's check that would pass only because one is missing isn't applied.
+	files   map[*node][]string
+	cur     []string
 	combo   map[*node]combo
 	alias   map[*node]*node
 	role    map[*node]sax.Role
@@ -294,6 +294,16 @@ func (oc *outcomeCompile) isOutputFile(p string) bool {
 		return false
 	}
 	return cleanPath(p) == cleanPath(oc.deliv.OutputFile)
+}
+
+// filesOf reports whether a files selector's glob is the outcome's output_file, and records it as a
+// file the assertion being compiled reads when it is.
+func (oc *outcomeCompile) filesOf(glob string) bool {
+	if !oc.isOutputFile(glob) {
+		return false
+	}
+	oc.cur = append(oc.cur, glob)
+	return true
 }
 
 // cleanPath is a workspace path cleaned: "./result.json" and "result.json" alike.
@@ -519,7 +529,7 @@ func (l *loader) outcomeStatement(v *node, k string, a assertB, where string) st
 	for l.oc.alias[leaf] != nil {
 		leaf = l.oc.alias[leaf]
 	}
-	file, absent := l.oc.files[leaf], l.oc.absent[leaf]
+	files := l.oc.files[leaf]
 	// Its role: its own, else, judged, the outcome's verdicts.judged, else decide. Set on the
 	// assertion when it has none of its own, so neither the suite's verdicts nor a case's reach it:
 	// what's compiled here as deciding decides when it runs.
@@ -555,17 +565,20 @@ func (l *loader) outcomeStatement(v *node, k string, a assertB, where string) st
 	return func(t *sax.T, e env) {
 		x := a(e)
 		reads := class
-		if file != "" {
+		missing := false
+		for _, file := range files {
 			ff, at := saxhook.OutcomeFile(e.r, file, d)
-			f := ff.(sax.File)
-			switch {
-			case !f.Exists() && e.outcome.gate && saxhook.MatchesAbsent(e.r, absent(e)) == (k == "require"):
-				// It would hold only because the file isn't there: not run, never a vacuous pass.
-				t = saxhook.Unapplied(t).(*sax.T)
-			case f.Exists() && at != cleanPath(file) && e.outcome.noted != nil && !e.outcome.noted[file]:
+			switch f := ff.(sax.File); {
+			case !f.Exists():
+				missing = true
+			case at != cleanPath(file) && !e.outcome.noted[file]:
 				e.outcome.noted[file] = true
 				t.Note("read %s for %s: the file wasn't at the workspace's root", at, file)
 			}
+		}
+		if missing && e.outcome.gate && saxhook.Holds(e.r, x) == (k == "require") {
+			// It would pass only because a file it reads isn't there: not run, never a vacuous pass.
+			t = saxhook.Unapplied(t).(*sax.T)
 		}
 		if alt != class && d.OutputFile != "" {
 			// The output file reads as the program's output only when the run shows the program

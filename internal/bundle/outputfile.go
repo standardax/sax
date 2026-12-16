@@ -2,6 +2,7 @@ package bundle
 
 import (
 	"path"
+	"regexp"
 	"strings"
 )
 
@@ -92,8 +93,8 @@ var readers = set("cat", "head", "tail", "jq", "less", "more", "grep", "egrep", 
 
 // writeMarkers are what inline code (python -c, node -e) that writes a file shows: an open for
 // writing, a write call or a dump.
-var writeMarkers = []string{"'w'", `"w"`, "'a'", `"a"`, "'w+'", `"w+"`, "'wb'", `"wb"`, "write", "dump", "Write", "save",
-	"rename", "copy", "move", "unlink", "remove", ">"}
+var writeMarkers = []string{"'w'", `"w"`, "'wb'", `"wb"`, "'w+'", `"w+"`, "'wt'", `"wt"`, "'a'", `"a"`, "'ab'", `"ab"`,
+	"'a+'", `"a+"`, "'x'", `"x"`, "write", "dump", "Write", "save", "rename", "replace", "copy", "move", "unlink", "remove"}
 
 // WritesFile reports whether a command line may write the file named base (a base name or a
 // relative path): it names it anywhere (a redirection's target, a here-document's body with a
@@ -104,20 +105,48 @@ var writeMarkers = []string{"'w'", `"w"`, "'a'", `"a"`, "'w+'", `"w+"`, "'wb'", 
 // Output-only redirections to other targets (2>&1, 2>/dev/null) don't count. Conservative: a
 // line it can't read counts.
 func WritesFile(line, base string) bool {
-	if base == "" || !strings.Contains(line, base) {
+	if base == "" || countName(line, base) == 0 {
 		return false
 	}
 	bodies := 0
-	for _, b := range heredocBodies(line) {
-		if !strings.Contains(b, base) {
+	for _, h := range heredocBodies(line) {
+		n := countName(h.body, base)
+		if n == 0 {
 			continue
 		}
-		if hasWriteMarker(b) {
+		if h.into != "" && countName(h.into, base) == 0 {
+			bodies += n // a file's content written into another file (cat > tally.py <<'EOF'): not a write of base
+			continue
+		}
+		if hasWriteMarker(h.body) {
 			return true
 		}
-		bodies += strings.Count(b, base)
+		bodies += n
 	}
-	return strings.Count(line, base) > bodies+readOccurrences(line, base, 0)
+	return countName(line, base) > bodies+readOccurrences(line, base, 0)
+}
+
+// countName counts the occurrences of base in s as a name of its own: not part of a longer one
+// (old_result.json, result.json.bak).
+func countName(s, base string) int {
+	n := 0
+	for i := 0; ; {
+		j := strings.Index(s[i:], base)
+		if j < 0 {
+			return n
+		}
+		a, b := i+j, i+j+len(base)
+		before := a == 0 || !nameChar(s[a-1]) && s[a-1] != '-'
+		after := b == len(s) || !nameChar(s[b]) && !(s[b] == '.' && b+1 < len(s) && nameChar(s[b+1]))
+		if before && after {
+			n++
+		}
+		i = b
+	}
+}
+
+func nameChar(c byte) bool {
+	return c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }
 
 // hasWriteMarker reports whether code shows a write (writeMarkers).
@@ -130,14 +159,22 @@ func hasWriteMarker(code string) bool {
 	return false
 }
 
+// heredoc is a here-document's body, and the file its opening line redirects it into ("" for
+// none: python - <<'EOF' runs it).
+type heredoc struct{ body, into string }
+
+// intoFile finds a redirection into a file on a here-document's opening line: cat > tally.py,
+// tee app/run.sh.
+var intoFile = regexp.MustCompile(`(?:>>?|\btee(?:\s+-a)?)\s*["']?([^\s"'<>;|&]+)`)
+
 // heredocBodies are the bodies of a command line's here-documents whose closing line is there,
-// read as raw text (dropHeredocs' reading).
-func heredocBodies(script string) []string {
+// read as raw text (dropHeredocs' reading), each with the file its line writes it into.
+func heredocBodies(script string) []heredoc {
 	if !strings.Contains(script, "<<") {
 		return nil
 	}
 	lines := strings.Split(script, "\n")
-	var out []string
+	var out []heredoc
 	for i := 0; i < len(lines); i++ {
 		j := i + 1
 		for _, m := range heredocOp.FindAllStringSubmatchIndex(lines[i], -1) {
@@ -146,7 +183,11 @@ func heredocBodies(script string) []string {
 			if k < 0 {
 				break
 			}
-			out = append(out, strings.Join(lines[j:k], "\n"))
+			h := heredoc{body: strings.Join(lines[j:k], "\n")}
+			if m := intoFile.FindStringSubmatch(lines[i]); m != nil {
+				h.into = m[1]
+			}
+			out = append(out, h)
 			j = k + 1
 		}
 		if j > i+1 {
@@ -156,16 +197,26 @@ func heredocBodies(script string) []string {
 	return out
 }
 
-// readOccurrences counts the occurrences of base in script's words that a reading program holds.
+// readOccurrences counts the occurrences of base in script's words that a reading program holds:
+// read as splitShell reads it, and, for a script with here-documents, as dropHeredocs leaves it
+// when that finds more (a body whose quotes splitShell can't balance can swallow what follows it).
 func readOccurrences(script, base string, depth int) int {
+	n := readsIn(splitShell(script), base, depth)
+	if strings.Contains(script, "<<") {
+		n = max(n, readsIn(splitShell(dropHeredocs(script)), base, depth))
+	}
+	return n
+}
+
+func readsIn(cmds []shellCommand, base string, depth int) int {
 	n := 0
-	for _, c := range splitShell(script) {
+	for _, c := range cmds {
 		words := unwrap(c.words)
 		if len(words) == 0 {
 			continue
 		}
 		if s, kind := shellScript(words); kind == shellRunsScript {
-			if depth < shellDepth && strings.Count(s, base) > 0 {
+			if depth < shellDepth && countName(s, base) > 0 {
 				// The script's own occurrences are read there; anything else in the command
 				// (a redirection's target was dropped by splitShell) isn't a read.
 				n += readOccurrences(s, base, depth+1)
@@ -176,7 +227,7 @@ func readOccurrences(script, base string, depth int) int {
 			continue
 		}
 		for _, w := range words {
-			n += strings.Count(w, base)
+			n += countName(w, base)
 		}
 	}
 	return n
@@ -193,8 +244,17 @@ func readsOnly(words []string, base string) bool {
 				}
 			}
 		}
-		if prog == "git" { // git status, diff, log, show read; checkout, restore and the like write
-			return len(words) > 1 && set("status", "diff", "log", "show", "ls-files")[words[1]]
+		for _, w := range words[1:] {
+			switch {
+			case prog == "sort" && (w == "-o" || strings.HasPrefix(w, "--output")),
+				prog == "yq" && (w == "-i" || w == "--inplace"),
+				(prog == "awk" || prog == "gawk") && (strings.Contains(w, ">") || strings.Contains(w, "inplace")),
+				prog == "sed" && strings.Contains(w, "w "):
+				return false
+			}
+		}
+		if prog == "git" { // git status, diff, log, show, add, commit read; checkout, restore and the like write
+			return len(words) > 1 && set("status", "diff", "log", "show", "ls-files", "add", "commit")[words[1]]
 		}
 		return true
 	}
@@ -205,19 +265,19 @@ func readsOnly(words []string, base string) bool {
 			}
 			if (w == "-c" || w == "-e" || w == "-p" || w == "--eval" || w == "--print") && i+2 < len(words) {
 				code := words[i+2]
-				return !hasWriteMarker(code) && strings.Contains(code, base)
+				return !hasWriteMarker(code) && countName(code, base) > 0
 			}
 		}
 	}
 	return false
 }
 
-// AfterRun is what a command line that ran d does after its run: the rest of the last physical
-// line that runs d (Runs), from the separator after its run (;, &&, ||, | or &), and every line
-// after it, here-documents' bodies included; "" when the line ends with the run. The whole line
-// when no physical line of it is a run of d by itself (the run sits inside a shell's quoted -c
-// script, for one): what follows can't be told apart, so all of it counts.
-func (d Deliverable) AfterRun(line string) string {
+// AroundRun is what a command line that ran d does besides its run: every physical line before the
+// last one that runs d (Runs), that line up to the separator before its run and from the separator
+// after it (;, &&, ||, | or &), and every line after it, here-documents' bodies included. The whole
+// line when no physical line of it is a run of d by itself (the run sits inside a shell's quoted -c
+// script, for one): what surrounds it can't be told apart, so all of it counts.
+func (d Deliverable) AroundRun(line string) string {
 	lines := strings.Split(line, "\n")
 	last := -1
 	for i, l := range lines {
@@ -228,14 +288,19 @@ func (d Deliverable) AfterRun(line string) string {
 	if last < 0 {
 		return line
 	}
-	rest := lines[last]
+	before, rest := "", lines[last]
 	name := d.File
 	if d.Run != "" {
 		name = d.Run
 	}
 	if name != "" {
 		if i := strings.LastIndex(rest, path.Base(strings.TrimPrefix(name, "./"))); i >= 0 {
-			rest = rest[i:]
+			before, rest = rest[:i], rest[i:]
+			if j := strings.LastIndexAny(before, ";&|"); j >= 0 {
+				before = before[:j+1]
+			} else {
+				before = ""
+			}
 		}
 	}
 	if i := strings.IndexAny(rest, ";&|"); i >= 0 {
@@ -243,5 +308,5 @@ func (d Deliverable) AfterRun(line string) string {
 	} else {
 		rest = ""
 	}
-	return strings.Join(append([]string{rest}, lines[last+1:]...), "\n")
+	return strings.Join(append(append(append([]string(nil), lines[:last]...), before+" "+rest), lines[last+1:]...), "\n")
 }

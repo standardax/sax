@@ -1689,8 +1689,9 @@ that chains another command (`python payout.py; echo ...`) puts that command's o
 `output_file` is read from the workspace at the end of the session, whoever wrote it. Whether a run shows the program
 wrote its `output_file` is read from the record, not traced writes: a program that writes it through a helper
 outside its folder or a path built at run time, with neither naming it, reads as `workspace`; and the agent can still
-write it unseen before the program's last run, from a script whose line doesn't name it, or through a path the
-command doesn't spell out, when the program names the file and exits 0. With a process trace, a run whose
+write it unseen, before or after the program's last run, from a script whose line doesn't name it or through a path
+the command doesn't spell out (a glob, a variable), when the program names the file and exits 0. A `files` selector
+of `output_file` reads it at the workspace's root only. With a process trace, a run whose
 shell carried no harness command's line is matched by time, so a script started in the same moment as another
 command can take that command's output; a run that didn't exit by itself has no exit for checks, and its judge sees
 its harness command's with a note saying so.
@@ -1775,8 +1776,9 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
   fails (`TestOutcomeReads`, `TestOutcomeRefused`, `TestTaskOutcomeNotApplied`, `TestOutcomeDecidesTask`).
 - A workspace file's content never proves a task on its own (`reads: workspace`). An outcome's `output_file` reads
   as the program's output, and proves, only on a run that shows the delivered program wrote it: its last run exited 0,
-  its program or a file beside it names the file, and neither the agent's edit tool nor anything after the run wrote
-  it (`TestOutputFileWrittenByTheProgram`, `TestWritesFile`, `TestAfterRun`). The file is read beside the program
+  the file changed during the session, its program or a source file beside it names the file, the agent's edit tool
+  never wrote it, and no command named it other than to read it, before the run, after it, or around it on its own
+  line (`TestOutputFileWrittenByTheProgram`, `TestWritesFile`, `TestAroundRun`). The file is read beside the program
   when it isn't at the root (`TestOutputFileBesideTheProgram`, `TestResolveFile`), and a check that would hold only
   because the file is missing isn't applied (`TestOutputFileMissingNotRun`).
 - A judged outcome reads the deliverable's last run alone (its command line, exit code and output) and the

@@ -170,6 +170,7 @@ func (l *loader) value(n *node, c ctx) valB {
 			// An outcome's file: found where the program wrote it (saxhook.OutcomeFile), and the
 			// program's output only when it's the deliverable's output_file.
 			l.oc.noteFile(l.oc.isOutputFile(f))
+			l.oc.cur = append(l.oc.cur, f)
 			d := l.oc.deliverable()
 			return func(e env) any {
 				file, _ := saxhook.OutcomeFile(e.r, f, d)

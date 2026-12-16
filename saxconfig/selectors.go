@@ -195,7 +195,7 @@ func (l *loader) selector(n *node, c ctx) *selector {
 		if !ok {
 			return nil
 		}
-		base = &selector{kind: "files", b: func(e env) any { return e.r.Workspace().Files(glob) }, outFile: l.oc.isOutputFile(glob)}
+		base = &selector{kind: "files", b: func(e env) any { return e.r.Workspace().Files(glob) }, outFile: l.oc.filesOf(glob)}
 	case "secrets":
 		if v.kind != 'o' {
 			l.bad(v.path, "secrets: want an object of filters ({} for all)")

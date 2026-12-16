@@ -50,9 +50,12 @@ var (
 	// OutputWritten reports whether r (a *sax.Record) shows d, the delivered program, wrote the
 	// file p as the session left it, so reading it reads the program's output.
 	OutputWritten func(r any, p string, d bundle.Deliverable) bool
-	// MatchesAbsent reports whether m (a sax.Matcher), bound to r (a *sax.Record), matches a value
-	// that isn't there (not, absent, only_addresses).
-	MatchesAbsent func(r, m any) bool
+	// Holds reports whether a (a sax.Assertion) holds on r (a *sax.Record); false for a judged one
+	// (never graded here) or one that panics.
+	Holds func(r, a any) bool
+	// FakeFile writes a file into a fake's (a *sax.Fake's) workspace as the session leaves it, with
+	// no edit: what a program the agent ran wrote.
+	FakeFile func(f any, path, content string)
 	// InScope reports whether a request with this URL is in the scope of c (a sax.Credential), as
 	// its patterns match URLs: setup steps are refused off their credential's scope.
 	InScope func(c any, u *url.URL) bool
