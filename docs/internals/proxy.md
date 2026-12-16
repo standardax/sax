@@ -287,8 +287,9 @@ The proxy writes, in `out_dir`:
   (`TestRecordStatusWithoutFreeSpace`). The runner reads it with every read of
   `requests.jsonl` and makes the run incomplete (`checkRecordError`, `TestRecordErrorIsIncomplete`);
 - `provider-waits.jsonl` (`proxy.ProviderWaitsFile`): one line per wait the proxy held a model call for, as it
-  begins, `{"t", "host", "status", "attempt", "wait_ms"}`; `{"t", "host", "attempt", "ended_ms"}` for a wait cut
-  short (the client left, the proxy stopped); `{"t", "host", "status", "gave_up": true}` when it passed a refusal on.
+  begins, `{"t", "host", "call", "status", "attempt", "wait_ms"}` (`call` numbers the held call); `{"t", "host",
+  "call", "attempt", "ended_ms"}` for a wait cut short (the client left, the proxy stopped); `{"t", "host", "call",
+  "status", "gave_up": true}` when it passed a refusal on.
   The runner reads it live to extend the run's time limit, and at collect for `record.json`'s `provider_wait`. A
   failed write is logged, never a broken record;
 - `spend.json` (`proxy.SpendFile`), only with charges: `{"usd", "cap_usd", "charged", "blocked", "uncounted",

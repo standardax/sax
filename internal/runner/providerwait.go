@@ -42,6 +42,7 @@ func parseProviderWaits(b []byte, skew time.Duration) providerWaits {
 	var out providerWaits
 	type open struct {
 		host    string
+		call    int64
 		attempt int
 		i       int
 	}
@@ -58,11 +59,11 @@ func parseProviderWaits(b []byte, skew time.Duration) providerWaits {
 		case w.GaveUp:
 			out.gaveUp = true
 		case w.EndedMS != nil:
-			// The latest wait of that call's attempt still open at t: cut it to what it lasted.
+			// That call's attempt's wait: cut it to what it lasted.
 			for j := len(opens) - 1; j >= 0; j-- {
 				o := opens[j]
 				s := &out.spans[o.i]
-				if o.host == w.Host && o.attempt == w.Attempt && !s.start.After(t) && s.end.After(t.Add(-time.Second)) {
+				if o.host == w.Host && o.call == w.Call && o.attempt == w.Attempt {
 					s.end = s.start.Add(time.Duration(*w.EndedMS) * time.Millisecond)
 					opens = slices.Delete(opens, j, j+1)
 					break
@@ -71,7 +72,7 @@ func parseProviderWaits(b []byte, skew time.Duration) providerWaits {
 		case w.WaitMS > 0:
 			out.retries++
 			out.spans = append(out.spans, waitSpan{start: t, end: t.Add(time.Duration(w.WaitMS) * time.Millisecond)})
-			opens = append(opens, open{host: w.Host, attempt: w.Attempt, i: len(out.spans) - 1})
+			opens = append(opens, open{host: w.Host, call: w.Call, attempt: w.Attempt, i: len(out.spans) - 1})
 		}
 	}
 	return out

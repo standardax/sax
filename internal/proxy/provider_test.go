@@ -113,7 +113,7 @@ func TestProviderBurstHeld(t *testing.T) {
 			t.Fatalf("%d: waits %+v", status, ws)
 		}
 		for i, w := range ws {
-			if w.Host != "api.model.test" || w.Status != status || w.Attempt != i+1 || w.WaitMS > 20 || w.GaveUp || w.EndedMS != nil {
+			if w.Host != "api.model.test" || w.Call != 1 || w.Status != status || w.Attempt != i+1 || w.WaitMS > 20 || w.GaveUp || w.EndedMS != nil {
 				t.Errorf("%d: wait %d: %+v", status, i, w)
 			}
 		}

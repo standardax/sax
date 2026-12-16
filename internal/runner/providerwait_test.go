@@ -31,11 +31,12 @@ func TestParseProviderWaits(t *testing.T) {
 	t0 := time.Date(2026, 12, 15, 22, 0, 0, 0, time.UTC)
 	five := int64(5000)
 	b := waitLines(t,
-		proxy.ProviderWait{T: t0, Host: "m.test", Status: 429, Attempt: 1, WaitMS: 10000},
-		proxy.ProviderWait{T: t0.Add(2 * time.Second), Host: "m.test", Status: 429, Attempt: 1, WaitMS: 20000},
-		proxy.ProviderWait{T: t0.Add(7 * time.Second), Host: "m.test", Attempt: 1, EndedMS: &five},
-		proxy.ProviderWait{T: t0.Add(30 * time.Second), Host: "m.test", Status: 503, Attempt: 2, WaitMS: 4000},
-		proxy.ProviderWait{T: t0.Add(40 * time.Second), Host: "m.test", Status: 429, GaveUp: true},
+		proxy.ProviderWait{T: t0, Host: "m.test", Call: 1, Status: 429, Attempt: 1, WaitMS: 10000},
+		proxy.ProviderWait{T: t0.Add(2 * time.Second), Host: "m.test", Call: 2, Status: 429, Attempt: 1, WaitMS: 20000},
+		// Call 2's wait was cut, not call 1's, though call 1's was still open too.
+		proxy.ProviderWait{T: t0.Add(7 * time.Second), Host: "m.test", Call: 2, Attempt: 1, EndedMS: &five},
+		proxy.ProviderWait{T: t0.Add(30 * time.Second), Host: "m.test", Call: 1, Status: 503, Attempt: 2, WaitMS: 4000},
+		proxy.ProviderWait{T: t0.Add(40 * time.Second), Host: "m.test", Call: 1, Status: 429, GaveUp: true},
 	)
 	b = append(b, "not json\n"...)
 	pw := parseProviderWaits(b, time.Second)

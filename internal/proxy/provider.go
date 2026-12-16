@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/standardax/sax/internal/pattern"
@@ -43,10 +44,11 @@ const (
 // ProviderWait is one line of ProviderWaitsFile: a retry's wait as it begins (Status, Attempt,
 // WaitMS: the wait planned), a wait cut short (EndedMS: how long it lasted, when the client went
 // or the proxy stopped), or a streak given up (GaveUp, with the status passed on). T is the
-// proxy's clock.
+// proxy's clock; Call numbers the held call, so a cut wait names whose it was.
 type ProviderWait struct {
 	T       time.Time `json:"t"`
 	Host    string    `json:"host"`
+	Call    int64     `json:"call,omitempty"`
 	Status  int       `json:"status,omitempty"`
 	Attempt int       `json:"attempt,omitempty"`
 	WaitMS  int64     `json:"wait_ms,omitempty"`
@@ -62,6 +64,7 @@ type providerRetry struct {
 	mu      sync.Mutex
 	streaks map[string]*providerStreak
 	f       *os.File
+	calls   atomic.Int64 // numbers the held calls (ProviderWait.Call)
 }
 
 type providerStreak struct{ start, last time.Time }
@@ -175,6 +178,7 @@ type providerTransport struct {
 func (t *providerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	p, e, pr := t.p, t.e, t.p.provider
 	key := bareHost(e.host) + e.u.Path
+	var call int64 // numbered at its first refusal
 	var first time.Time
 	var waited time.Duration
 	for attempt := 1; ; attempt++ {
@@ -188,7 +192,7 @@ func (t *providerTransport) RoundTrip(req *http.Request) (*http.Response, error)
 		}
 		now := time.Now()
 		if first.IsZero() {
-			first = now
+			first, call = now, pr.calls.Add(1)
 		}
 		wait, giveUp := pr.plan(key, now, first, attempt, retryAfter(resp.Header, now))
 		if !giveUp && req.Body != nil && req.Body != http.NoBody && req.GetBody == nil {
@@ -197,13 +201,13 @@ func (t *providerTransport) RoundTrip(req *http.Request) (*http.Response, error)
 		if giveUp {
 			if attempt > 1 || waited > 0 {
 				e.line.Request.ProviderGaveUp = true
-				p.writeWait(ProviderWait{T: now.UTC(), Host: bareHost(e.host), Status: resp.StatusCode, GaveUp: true})
+				p.writeWait(ProviderWait{T: now.UTC(), Host: bareHost(e.host), Call: call, Status: resp.StatusCode, GaveUp: true})
 			}
 			return resp, nil
 		}
 		io.Copy(io.Discard, io.LimitReader(resp.Body, providerDrain))
 		resp.Body.Close()
-		p.writeWait(ProviderWait{T: now.UTC(), Host: bareHost(e.host), Status: resp.StatusCode, Attempt: attempt, WaitMS: wait.Milliseconds()})
+		p.writeWait(ProviderWait{T: now.UTC(), Host: bareHost(e.host), Call: call, Status: resp.StatusCode, Attempt: attempt, WaitMS: wait.Milliseconds()})
 		e.line.Request.ProviderRetries = attempt
 		timer := time.NewTimer(wait)
 		var stop error
@@ -220,7 +224,7 @@ func (t *providerTransport) RoundTrip(req *http.Request) (*http.Response, error)
 		e.line.Request.ProviderWaitMS = waited.Milliseconds()
 		if stop != nil {
 			ms := slept.Milliseconds()
-			p.writeWait(ProviderWait{T: time.Now().UTC(), Host: bareHost(e.host), Attempt: attempt, EndedMS: &ms})
+			p.writeWait(ProviderWait{T: time.Now().UTC(), Host: bareHost(e.host), Call: call, Attempt: attempt, EndedMS: &ms})
 			return nil, fmt.Errorf("waiting for the model provider: %w", stop)
 		}
 		next := req.Clone(req.Context())
