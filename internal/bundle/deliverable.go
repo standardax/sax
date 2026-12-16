@@ -241,17 +241,19 @@ func shellScript(words []string) (script string, kind int) {
 }
 
 // inlineFlags are the short flags with which an interpreter runs inline code or another program in
-// place of a file (python -c, -m; node -e, -p; bash -c; ruby -e; perl -e, -E; php -r).
+// place of a file, or only checks the file's syntax (python -c, -m; node -e, -p, -c; bash -c; ruby
+// -e; perl -e, -E; php -r).
 var inlineFlags = map[string]string{
-	"python": "cm", "py": "cm", "node": "ep", "nodejs": "ep", "bun": "ep", "deno": "", "bash": "c", "sh": "c", "zsh": "c",
+	"python": "cm", "py": "cm", "node": "epc", "nodejs": "epc", "bun": "ep", "deno": "", "bash": "c", "sh": "c", "zsh": "c",
 	"ruby": "e", "perl": "eE", "php": "r", "pwsh": "c", "lua": "e", "julia": "e", "elixir": "e", "Rscript": "e",
 }
 
 // inlineFlag reports whether word w of interpreter prog runs inline code or a module in place of
 // a file: one of its inlineFlags alone, bundled with others (bash -lc) or with the code
-// attached (python -c"print(1)"), or a long --eval, --print, --command or --module.
+// attached (python -c"print(1)"), or a long --eval, --print, --command, --module or --check (node
+// --check app.js only checks its syntax).
 func inlineFlag(prog, w string) bool {
-	for _, long := range []string{"--eval", "--print", "--command", "--module"} {
+	for _, long := range []string{"--eval", "--print", "--command", "--module", "--check"} {
 		if w == long || strings.HasPrefix(w, long+"=") {
 			return true
 		}
