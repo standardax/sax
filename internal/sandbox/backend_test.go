@@ -90,6 +90,9 @@ func (tracingInstance) ProcessTrace(context.Context) (*proctrace.Trace, error) {
 	return &proctrace.Trace{}, nil
 }
 
+// staticBackend is a backend whose capabilities don't depend on the host: only Backend's methods.
+type staticBackend struct{ Backend }
+
 // hostBackend claims ProcessTrace only on its host (HostCapabler), with a note when it doesn't.
 type hostBackend struct {
 	Docker
@@ -125,7 +128,7 @@ func TestProcessTraceCapability(t *testing.T) {
 		t.Errorf("Missing: %v", m)
 	}
 	ctx := context.Background()
-	if c, notes, err := CapabilitiesOn(ctx, Docker{}); err != nil || c != (Docker{}).Capabilities() || notes != nil {
+	if c, notes, err := CapabilitiesOn(ctx, staticBackend{Docker{}}); err != nil || c != (Docker{}).Capabilities() || notes != nil {
 		t.Errorf("a static backend: %+v %v %v", c, notes, err)
 	}
 	if c, notes, err := CapabilitiesOn(ctx, hostBackend{on: true}); err != nil || !c.ProcessTrace || !c.StrictEgress || len(notes) != 0 {

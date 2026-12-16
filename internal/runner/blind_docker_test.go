@@ -58,7 +58,8 @@ func blindProbe(t *testing.T, harness, image string) {
 		After: func(t *testing.T, sh func(string) string, sb sandbox.Instance) {
 			// The agent's container has nothing mounted from the host, nor any volume.
 			agentName := ""
-			if s, ok := sb.(*sandbox.Sandbox); ok {
+			// Docker's sandbox, traced or not (a traced one wraps *sandbox.Sandbox).
+			if s, ok := sb.(interface{ Containers() (string, string) }); ok {
 				agentName, _ = s.Containers()
 			}
 			if agentName == "" {

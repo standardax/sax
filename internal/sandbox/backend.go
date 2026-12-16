@@ -376,14 +376,49 @@ func (Docker) Capabilities() Capabilities {
 		IsolatedSidecars: true, RootExec: true, SidecarLogs: true, AgentAddr: true}
 }
 
-// Start starts the agent's and the proxy's containers (Start).
+// HostCapabilities are Capabilities, plus ProcessTrace when the run's containers run under
+// gVisor and its runtime's pod-init config traces processes into a socket sax can hold
+// (docs/run/remote-docker.md, "gVisor's process trace"): sax runs on Linux beside a local daemon,
+// the config enables the points and context fields the trace needs, and the socket's directory
+// is sax's user's alone. Under gVisor, a note says why it isn't claimed; under runc there's none.
+func (d Docker) HostCapabilities(ctx context.Context) (Capabilities, []string, error) {
+	c := d.Capabilities()
+	rt, err := dockerRuntime(ctx)
+	if err != nil || !rt.GVisor {
+		return c, nil, nil // Start reports a runtime it can't use
+	}
+	if _, off := gvTraceProbe(ctx, rt); off != "" {
+		return c, []string{"process trace off: " + off}, nil
+	}
+	c.ProcessTrace = true
+	return c, nil, nil
+}
+
+var _ HostCapabler = Docker{}
+
+// Start starts the agent's and the proxy's containers (Start). A traced sandbox (gVisor's
+// process trace) is a ProcessTracer; any other isn't.
 func (Docker) Start(ctx context.Context, s Spec) (Instance, error) {
 	sb, err := Start(ctx, s)
 	if err != nil {
 		return nil, err
 	}
+	if sb.trace != nil {
+		return &tracedSandbox{sb}, nil
+	}
 	return sb, nil
 }
+
+// tracedSandbox is a Docker sandbox whose agent's processes gVisor traces: a ProcessTracer, with
+// every other interface of *Sandbox kept.
+type tracedSandbox struct{ *Sandbox }
+
+// ProcessTrace is the trace so far: all of it once Stop returned (ProcessTracer).
+func (t *tracedSandbox) ProcessTrace(context.Context) (*proctrace.Trace, error) {
+	return t.trace.trace(t.agentUID), nil
+}
+
+var _ ProcessTracer = (*tracedSandbox)(nil)
 
 // RunOffline runs one command in a fresh container with no network (RunOffline).
 func (Docker) RunOffline(ctx context.Context, s OfflineSpec) (ExecResult, error) {

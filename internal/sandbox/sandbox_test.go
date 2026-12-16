@@ -333,6 +333,9 @@ func forgetDaemon() {
 	runtimesMu.Lock()
 	runtimesKnown = nil
 	runtimesMu.Unlock()
+	gvProbeMu.Lock()
+	clear(gvProbes)
+	gvProbeMu.Unlock()
 }
 
 // The embedded-DNS check passes an image without python3 unchecked, but a failed exec (the

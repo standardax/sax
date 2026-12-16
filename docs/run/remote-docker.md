@@ -83,6 +83,50 @@ container the same metadata endpoints and private addresses, which must time out
 otherwise. It samples these addresses; it doesn't prove nothing else is reachable. What differs under gVisor (the process and memory limits stop the whole container, among
 others) is in the [guarantees](../guarantees.md#the-sandbox).
 
+### gVisor's process trace
+
+Under gVisor, sax can record every process the agent runs (each program's path, argv and working directory, and how
+it exited) from gVisor's own kernel, outside the agent's reach, and keep it in the run folder's `processes.jsonl`
+([results](results.md#the-process-trace)). Turn it on with a pod-init config in runsc's `runtimeArgs`
+(`"--pod-init-config=/etc/sax-proctrace.json"` beside the flags above), holding:
+
+```json
+{
+  "trace_session": {
+    "name": "Default",
+    "ignore_missing": false,
+    "points": [
+      {"name": "container/start", "context_fields": ["time", "group_id", "container_id"]},
+      {"name": "sentry/clone", "context_fields": ["time", "group_id", "thread_group_start_time", "container_id", "credentials", "parent_thread_group_id", "is_exec_session"]},
+      {"name": "sentry/execve", "context_fields": ["time", "group_id", "thread_group_start_time", "container_id", "credentials", "cwd", "parent_thread_group_id", "is_exec_session"]},
+      {"name": "sentry/exit_notify_parent", "context_fields": ["time", "group_id", "thread_group_start_time", "container_id", "parent_thread_group_id"]}
+    ],
+    "sinks": [
+      {"name": "remote", "ignore_setup_error": true,
+       "config": {"endpoint": "/run/sax-proctrace/trace.sock", "retries": 8, "backoff": "50us", "backoff_max": "5ms"}}
+    ]
+  }
+}
+```
+
+- **The socket's directory** (`/run/sax-proctrace` here) must be owned by the user sax runs as, mode `0700`, and the
+  config file readable by it. sax listens on the endpoint; runsc, as root, connects to it as each container starts.
+  `ignore_setup_error` lets other containers on the host start while no sax listens.
+- **sax runs on the daemon's host,** on Linux: `DOCKER_HOST` unset or `unix:///var/run/docker.sock` (or
+  `unix:///run/docker.sock`), and no other context. For a local daemon at another socket, set
+  `SAX_PROCESS_TRACE_LOCAL=1`.
+- **One sax process per host traces.** The endpoint is the daemon's, so a second sax process on the host fails its
+  runs' starts, saying another holds the socket.
+- **Raise the send buffer.** runsc's sink sends each exec's message (its argv and environment) in one write, with
+  the host's default socket buffer: raise `net.core.wmem_default` (and `net.core.wmem_max` with it), such as
+  `sysctl -w net.core.wmem_max=4194304 net.core.wmem_default=4194304`. A message that doesn't fit is dropped, and the
+  trace says it's incomplete.
+
+With the config in place, each run's start waits (up to 10 seconds) for the agent's container's trace, and fails if
+it doesn't arrive. Without it, or when one of the above doesn't hold, runs aren't traced and say why in their notes
+("process trace off: …"). gVisor sends each exec's environment over the socket; sax reads past it without keeping
+it, and never writes it anywhere.
+
 ## Keep the socket from coding agents
 
 On Linux, the local daemon's socket (the `docker` group's) is root on your machine without a password: whoever can

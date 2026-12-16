@@ -73,7 +73,7 @@ what the table below lists. The runner reaches a sandbox only through `Instance`
 | `AgentAddresser` (optional interface, `AgentAddr`: `AgentAddr(ctx)`, the agent's address on the run's private network) | a local MCP server's sidecar can't be told which peer to take connections from: such a server is refused. Docker has it |
 | `SidecarLogger` (`SidecarLogs`) | services' and local MCP servers' logs aren't kept; Docker has it, Modal doesn't |
 | `ProxyFileFrom` (optional interface, no flag: `ReadProxyFileFrom(ctx, name, off)`) | nothing: the runner reads `requests.jsonl` whole on every look instead of only what's new; Docker has it |
-| `ProcessTracer` (optional interface, `ProcessTrace`: `ProcessTrace(ctx)`, the agent's processes recorded outside its reach) | nothing is refused: the run has no `processes.jsonl`, and what the agent ran is read from the harness's shell text alone. No built backend claims it yet |
+| `ProcessTracer` (optional interface, `ProcessTrace`: `ProcessTrace(ctx)`, the agent's processes recorded outside its reach) | nothing is refused: the run has no `processes.jsonl`, and what the agent ran is read from the harness's shell text alone. Docker claims it under gVisor with a pod-init config that traces processes ([remote Docker](../run/remote-docker.md#gvisors-process-trace)), through `HostCapabilities`; Modal doesn't |
 
 | Backend | Strict egress | Sidecars | Sealed sidecars | Offline exec | Proxy mounts | Status |
 |---|---|---|---|---|---|---|
@@ -104,6 +104,14 @@ working after `Stop`. Its promises:
   (`Builder.SaxRoot`), and its processes and their descendants are `Sax`.
 - **Kills are marked.** Each `KillProcesses` and `Kill` is a `Kill` window (`Builder.Kill`); a SIGKILL inside one, or
   a process still running when the sandbox stopped, is `EndedBy: "sax"`. A process that exited by itself never is.
+
+Docker's, under gVisor with a pod-init config that traces processes, is fed by runsc's remote trace sink: sax holds
+the config's socket (one per sax process, behind a lock file), keeps the connection whose first message starts the
+agent's container (registered by its ID before `docker start`), checks every later message names that container,
+and closes the rest. A traced `Exec` runs its command through a `/bin/sh` shim that prints its PID, the exec
+session's root, which gVisor reports neither an exec nor an exit for, and waits for the command, so the command's
+exit is the kernel's; the root's own exit is docker exec's exit code, and for an `Exec` without `AgentSession` the
+root is `Builder.SaxRoot`'s.
 
 After the sandbox stops, the runner converts the trace's times to the run's (the sandbox's clock skew applied),
 writes it redacted to the run folder's `processes.jsonl` ([results](../run/results.md#the-process-trace)), reads it

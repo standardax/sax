@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/standardax/sax/internal/proctrace"
 )
 
 // Kill stops the agent container at once, ending every process in it: the way to stop a turn
@@ -21,6 +23,12 @@ import (
 // running, so its record can still be read; Stop removes both. An agent container already
 // stopped or gone counts as killed (killedAlready).
 func (s *Sandbox) Kill(ctx context.Context) error {
+	if s.trace != nil {
+		// The container's end is sax's: the trace's connection ending with it is clean.
+		s.trace.setStopping()
+		from := time.Now()
+		defer func() { s.trace.kill(from, time.Now(), proctrace.KillSandbox) }()
+	}
 	out, err := dockerCombined(ctx, "kill", s.agent)
 	if err != nil && !killedAlready(out) {
 		return fmt.Errorf("sandbox: killing %s: %v: %s", s.agent, err, strings.TrimSpace(string(out)))

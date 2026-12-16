@@ -1111,6 +1111,17 @@ pages.
   - A FIFO or socket the agent makes never reaches the host's view of its files, so a copy never sees one.
   - The agent's interface has no IPv6 address (only loopback's), so the host bridge's link-local address below is
     out of its reach.
+  - With a pod-init config that traces processes ([remote Docker](run/remote-docker.md#gvisors-process-trace)), a
+    run's process trace comes from gVisor's kernel, outside the agent's reach, and never holds an environment. sax's
+    socket is a host path no container mounts, in a directory only sax's user can enter (`0700`, not a symlink),
+    taking connections from root alone; a connection is kept only when its first message starts the run's agent
+    container (registered by its full ID before it starts), and a later message naming another container ends it,
+    the trace incomplete. Every message is bounded (a 1 MiB read, then the trace's own bounds) and decoded by hand;
+    each exec's environment is skipped without being copied, and reaches no trace, file or error. A claimed trace
+    that doesn't connect fails the run's start; a dropped, cut or malformed message, a bound reached, or a
+    connection that ends while the sandbox runs leaves the trace incomplete, saying why
+    (`TestProcessTraceNeverHoldsTheEnvironment`, `TestGVisorStream`, `TestGVisorStreamEnd`,
+    `TestGVisorDecodeMalformed`, `TestGVisorConfig`, `TestGVisorSocketDir`; `TestConformanceDocker` under runsc).
 - With `SAX_DOCKER_SELFTEST=1` (off by default; any value but `1` or `0` is refused, as is
   `SAX_DOCKER_SELFTEST_PRIVATE` without it, both before the proxy starts), Start samples the isolation it relies on
   as the host gives it, before anything is copied into the agent's container. From the agent's, as its user
@@ -1163,7 +1174,10 @@ address ("Network is unreachable"). That check didn't cover a network with IPv6 
 turning IPv6 on, and it holds for the gVisor and Docker versions it ran on; a daemon set to any other runtime isn't
 checked. Under gVisor, the grading snapshot's own check for a live process of the agent's can miss a
 thread whose group leader exited (gVisor's `/proc` can leave it out); the kill before it stops such a thread with
-`kill -1`.
+`kill -1`. gVisor's process trace counts a dropped message in the next message's header, so a drop among the last
+messages before the sandbox stops goes unreported. A docker exec's root has no parent, so gVisor reports no exit for
+it: its exit in the trace is docker exec's exit code (where a signal reads as 128 plus its number), and the roots of
+the commands sax runs while it starts the sandbox have none.
 
 **Not covered:** a client that trusts only a CA bundle of its own (an SDK that ships one and passes it to its HTTP library, ignoring `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE` and the other trust settings the sandbox sets) fails its TLS handshake with the proxy, so its requests never reach the vendor. No setting the agent's environment can give changes such a bundle. The record keeps the CONNECT that carried no request (none on the transparent side), and `sax-check` reads it as a run that didn't reach the API, never a call: Not settled in `api-calls-succeed` for a keyed or accountless run, and keyless, the checks that read the API's requests aren't tested (`TestConnectIsNotACall`, `TestTunnelOnlyRunDidntReachAPI`). When the client rejected the proxy's certificate (a certificate alert, or a close without one within 2 seconds of the certificate going out), the CONNECT's line says so (`tls` `client_rejected_cert`, the alert in `tls_alert`, the CONNECT's User-Agent in its header); a timeout, a version or cipher the two don't share, or a close before the certificate went out or later leaves the plain line (`TestConnectRecordsRejectedCertificate`). `sax-check` reports each such host on the vendor's domains as a Fact, never a call, `cert-rejected`, with the connections counted and, when known, the alerts and User-Agents (`TestCertRejectedIsAFact`). A client the proxy can't mark counts when a command the agent ran failed printing a certificate rejection and the run has a connection to the host that carried no request, with no request to it in the run; the row names the marker, never the output, and output alone never counts (`TestCertRejectedFromOutput`). A failed run whose connections to the API carried no request is Not settled in `task-outcome`, never "Agents hit this", its report.json outcome classed `infrastructure`, and a harness whose only failing runs are such shows unsure, never failed (`TestCertBlockedOutcomeIsNotTheAgents`). Not covered: a client that ignores the proxy settings meets the transparent proxy, which records no line when the client's handshake fails, so its rejection isn't counted and the run reads as one whose calls got no answer; a script that catches the error and exits 0 isn't read from its output.
 

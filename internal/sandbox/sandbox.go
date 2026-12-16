@@ -248,6 +248,11 @@ type Sandbox struct {
 	// resources are the agent container's limits, for why it stopped.
 	resources Resources
 
+	// trace is the agent's container's process trace, when the host's gVisor traces processes
+	// (gvtrace.go); traceL is the listener it's registered with.
+	trace  *gvSession
+	traceL *gvListener
+
 	stopMu sync.Mutex  // held through Stop
 	saved  atomic.Bool // Stop saved the proxy's files: ReadProxyFile reads the run folder
 	// saveErr is why Stop couldn't save the proxy's files whole (set before saved).
@@ -306,10 +311,7 @@ func Start(ctx context.Context, s Spec) (_ *Sandbox, err error) {
 	if err := CheckProxyMounts(s.ProxyMounts); err != nil {
 		return nil, err
 	}
-	rt, err := dockerRuntime(ctx)
-	if err == nil {
-		_, _, err = selfTestSettings() // refused before the proxy starts with the run's values
-	}
+	rt, traceL, err := startRuntime(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -459,13 +461,14 @@ func Start(ctx context.Context, s Spec) (_ *Sandbox, err error) {
 	args = append(args, storageArgs(ctx, s.Image, sb.labels, s.Resources)...)
 	args = append(args, envArgs(env)...)
 	args = append(args, s.Image, "/bin/sleep", "infinity")
-	if _, err := docker(ctx, env, args...); err != nil {
+	created, err := docker(ctx, env, args...)
+	if err != nil {
 		return nil, err
 	}
 	if err := checkRuntime(ctx, sb.agent); err != nil {
 		return nil, err
 	}
-	if _, err := docker(ctx, nil, "start", sb.agent); err != nil {
+	if err := sb.startAgent(ctx, traceL, strings.TrimSpace(string(created))); err != nil {
 		return nil, err
 	}
 	// Its resolver is the proxy's DNS, before anything but sleep runs in it: Docker's embedded
@@ -508,7 +511,86 @@ func Start(ctx context.Context, s Spec) (_ *Sandbox, err error) {
 	if out, err := nss.CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("sandbox: adding the CA to the agent's NSS database: %v: %s", err, strings.TrimSpace(string(out)))
 	}
+	if sb.trace != nil {
+		sb.trace.startDone()
+	}
 	return sb, nil
+}
+
+// startRuntime is the runtime the run's containers run under, checked, with the self-test's
+// settings (refused before the proxy starts with the run's values) and, traced, the process
+// trace's listener.
+func startRuntime(ctx context.Context) (runtimeInfo, *gvListener, error) {
+	rt, err := dockerRuntime(ctx)
+	if err != nil {
+		return rt, nil, err
+	}
+	if _, _, err := selfTestSettings(); err != nil {
+		return rt, nil, err
+	}
+	l, err := traceListener(ctx, rt)
+	return rt, l, err
+}
+
+// traceListener is the process trace's listener when the run's containers are traced (under
+// gVisor, with a pod-init config that traces processes), else nil. Docker's HostCapabilities
+// claims the trace from the same probe, so a claim is kept or Start fails.
+func traceListener(ctx context.Context, rt runtimeInfo) (*gvListener, error) {
+	if !rt.GVisor {
+		return nil, nil
+	}
+	endpoint, off := gvTraceProbe(ctx, rt)
+	if off != "" {
+		return nil, nil
+	}
+	return gvListen(endpoint)
+}
+
+// registerTrace expects the agent's container's trace by its full ID (docker create's output)
+// before it starts: the connection whose first message is this container's start is the trace's.
+// Stop unregisters it, Start's failures included. Untraced (l nil), nothing.
+func (sb *Sandbox) registerTrace(l *gvListener, id string) error {
+	if l == nil {
+		return nil
+	}
+	agent := sb.agent
+	tr := newGVSession(id, func(ctx context.Context) (bool, error) {
+		out, err := docker(ctx, nil, "inspect", "-f", "{{.State.Running}}", agent)
+		return strings.TrimSpace(string(out)) == "true", err
+	})
+	if err := l.register(id, tr); err != nil {
+		return err
+	}
+	sb.trace, sb.traceL = tr, l
+	return nil
+}
+
+// startAgent starts the agent's container (id, docker create's output), its trace registered
+// first and waited for after, when it's traced.
+func (sb *Sandbox) startAgent(ctx context.Context, l *gvListener, id string) error {
+	if err := sb.registerTrace(l, id); err != nil {
+		return err
+	}
+	if _, err := docker(ctx, nil, "start", sb.agent); err != nil {
+		return err
+	}
+	return sb.waitTrace(ctx)
+}
+
+// waitTrace waits (up to gvStartWait) for the agent's container's start on the trace's
+// connection: a claim the host's configuration makes and Start can't keep fails Start.
+func (sb *Sandbox) waitTrace(ctx context.Context) error {
+	if sb.trace == nil {
+		return nil
+	}
+	select {
+	case <-sb.trace.boundCh:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(gvStartWait):
+		return fmt.Errorf("sandbox: the gVisor process trace didn't connect within %s of the agent's container's start: is %s the pod-init config's remote endpoint, and does runsc reach it?", gvStartWait, sb.traceL.endpoint)
+	}
 }
 
 // gvisorProxy is what the proxy needs under gVisor, where Docker's embedded DNS doesn't reach its
@@ -704,7 +786,26 @@ func (sb *Sandbox) waitForCA(ctx context.Context, caPath string, timeout time.Du
 // ExitCode, not as an error; the error is for failures to run the command at all.
 // Canceling ctx stops the docker CLI; the process in the container lives until Stop.
 func (s *Sandbox) Exec(ctx context.Context, argv []string, opt ExecOptions) (ExecResult, error) {
-	return dockerExec(ctx, s.agent, "agent", containerWork, argv, opt)
+	return s.exec(ctx, "agent", containerWork, argv, opt, false)
+}
+
+// exec runs argv in the agent container as user. Traced, it runs through a shim (gvShim) that
+// names the exec session's root, so the trace marks sax's own sessions (an Exec without
+// ExecOptions.AgentSession) and has the root's exit; inPlace keeps the command that root.
+func (s *Sandbox) exec(ctx context.Context, user, dir string, argv []string, opt ExecOptions, inPlace bool) (ExecResult, error) {
+	if s.trace == nil || len(argv) == 0 {
+		return dockerExec(ctx, s.agent, user, dir, argv, opt)
+	}
+	from := time.Now()
+	res, err := dockerExec(ctx, s.agent, user, dir, gvShim(argv, inPlace), opt)
+	to := time.Now()
+	pid, rest, ok := gvCutPID(res.Stderr)
+	if !ok {
+		return res, err
+	}
+	res.Stderr = rest
+	s.trace.execEnded(pid, from, to, !opt.AgentSession, err == nil, res.ExitCode)
+	return res, err
 }
 
 // Stop saves the proxy's files to RunDir/proxy/out (never the SecretFiles, which hold real tokens)
@@ -721,6 +822,9 @@ func (s *Sandbox) Stop(ctx context.Context) error {
 			_ = os.Remove(filepath.Join(s.ProxyOut(), f))
 		}
 	}()
+	if s.trace != nil {
+		s.trace.setStopping()
+	}
 	var errs []error
 	if !s.saved.Load() && s.proxy != "" {
 		if err := saveProxyOut(ctx, s.proxy, s.ProxyOut()); err != nil {
@@ -750,6 +854,11 @@ func (s *Sandbox) Stop(ctx context.Context) error {
 		if out, err := dockerCombined(ctx, "network", "rm", n); err != nil && !notFound(out) {
 			errs = append(errs, fmt.Errorf("sandbox: removing network %s: %v: %s", n, err, strings.TrimSpace(string(out))))
 		}
+	}
+	if s.trace != nil {
+		// The agent's container is gone: its trace ends with it (drained, bounded).
+		s.trace.finish()
+		s.traceL.unregister(s.trace.id)
 	}
 	return errors.Join(errs...)
 }
