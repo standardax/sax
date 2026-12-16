@@ -489,6 +489,11 @@ func (p *parser) finish() (turn, error) {
 		}
 		return p.res, ErrNoResult
 	}
+	// agy's result response joins every agent response of the turn, interim narration first: the
+	// reply is the last one, when the response ends with it. The others stay in Narrations.
+	if last := p.lastSaid(); last != "" && strings.HasSuffix(strings.TrimSpace(p.res.Reply), strings.TrimSpace(last)) {
+		p.res.Reply = last
+	}
 	if p.failed != "" {
 		return p.res, &common.TurnError{Harness: "agy", Detail: p.failed}
 	}
@@ -497,6 +502,20 @@ func (p *parser) finish() (turn, error) {
 		return p.res, fmt.Errorf("%w: the result has no reply and the turn did nothing", ErrNoResult)
 	}
 	return p.res, nil
+}
+
+// lastSaid is the text of the turn's last agent response that isn't blank, "" when none is.
+func (p *parser) lastSaid() string {
+	last := -1
+	for i, t := range p.text {
+		if i > last && strings.TrimSpace(t) != "" {
+			last = i
+		}
+	}
+	if last < 0 {
+		return ""
+	}
+	return p.text[last]
 }
 
 // say adds step i's text to Narrations, once, when it has any.

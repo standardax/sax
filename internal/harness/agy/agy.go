@@ -65,7 +65,8 @@ func APIModel(model string) string {
 // turn is one turn's outcome: what the runner records (harness.TurnResult) and what the session
 // keeps of agy's own accounting.
 //
-// Reply is the result's response, else the last agent response's text so far. CostUSD is this
+// Reply is the turn's last agent response when the result's response (which joins them all) ends
+// with it, else the result's response, else the last agent response's text so far. CostUSD is this
 // turn's cost, computed from its usage with the session's price table (Prices): agy reports
 // tokens, never a cost, so with no price for the model it's 0. Version is `agy --version` in the
 // sandbox ("1.5.24"); Model the model the init event names, else the one asked for. Events have At
