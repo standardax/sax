@@ -59,6 +59,30 @@ jobs:
           # Only until sax's first release: backends/modal/go.mod requires the v0.0.0 placeholder.
           SAX_MODAL_UNRELEASED: "1"
         run: go vet ./... && go vet -tags modal,blindprobe ./...
+      - name: every module's sums are committed
+        # A build through a go.work adds a missing sum to its go.work.sum without failing (the vet
+        # above may have), and only the Docker jobs build the proxy that way. So list every package
+        # of every go.work's modules, and of the module it replaces sax with, then fail on any change
+        # to a committed go.mod, go.sum or go.work.sum. The root module is listed with -mod=readonly.
+        env:
+          SAX_MODAL_UNRELEASED: "1"
+        run: |
+          GOWORK=off GOFLAGS=-mod=readonly go list -deps -test ./... > /dev/null
+          while IFS= read -r -d '' w; do
+            d="$(dirname "$w")"
+            for tags in "" docker,modal,blindprobe; do
+              (cd "$d" && GOWORK="$PWD/go.work" GOFLAGS='' go list -deps -test -tags "$tags" github.com/standardax/sax/... ./... > /dev/null)
+            done
+          done < <(git ls-files -z '*go.work')
+          if ! git diff --exit-code -- '*go.mod' '*go.sum' '*go.work.sum'; then
+            echo "::error::a go.mod, go.sum or go.work.sum lacks lines a build needs: commit the diff above"
+            exit 1
+          fi
+          if [ -n "$(git ls-files --others --exclude-standard -- '*go.sum' '*go.work.sum')" ]; then
+            git ls-files --others --exclude-standard -- '*go.sum' '*go.work.sum'
+            echo "::error::a build wrote a go.sum or go.work.sum that isn't committed"
+            exit 1
+          fi
       - name: internal packages don't import sax
         run: |
           if go list -deps ./internal/... | grep -qx 'github.com/standardax/sax'; then echo "internal imports sax"; exit 1; fi
