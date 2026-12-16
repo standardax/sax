@@ -305,27 +305,42 @@ func TestHashInTheRequestTarget(t *testing.T) {
 }
 
 // The proxy adds nothing to a request or a response that says a proxy handled it: no Via,
-// Forwarded or X-Forwarded-* to the upstream (plain HTTP goes through the same handle), none to
-// the client; the
-// agent's own are passed on as it sent them.
+// Forwarded or X-Forwarded-* to the upstream, over TLS or plain HTTP, and none to the client, on
+// the upstream's answers or the proxy's own (a guard's 403, an unreachable host's 502); the agent's
+// own are passed on as it sent them.
 func TestNoProxyHeadersAdded(t *testing.T) {
 	marks := []string{"Via", "Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-Ip", "Proxy-Agent"}
-	e := newEnv(t, Config{}, map[string]http.HandlerFunc{"free.test": echo})
-	for _, u := range []string{"https://free.test/x"} {
+	guard := Guard{Name: "no deletes", Method: "DELETE", To: []pattern.Spec{spec("free.test", "/*")}}
+	e := newEnv(t, Config{Guards: []Guard{guard}}, map[string]http.HandlerFunc{"free.test": echo, "free.test:80": echo})
+	check := func(what string, resp *http.Response, up http.Header) {
+		for _, h := range marks {
+			if up != nil && len(up.Values(h)) > 0 {
+				t.Errorf("%s: the upstream got %s: %q", what, h, up.Values(h))
+			}
+			if v := resp.Header.Values(h); len(v) > 0 {
+				t.Errorf("%s: the client got %s: %q", what, h, v)
+			}
+		}
+	}
+	for _, u := range []string{"https://free.test/x", "http://free.test/x"} {
 		resp, _ := e.get(u)
 		if resp.StatusCode != 200 {
 			t.Fatalf("%s: %d", u, resp.StatusCode)
 		}
 		up, _ := e.last()
-		for _, h := range marks {
-			if v := up.Header.Values(h); len(v) > 0 {
-				t.Errorf("%s: the upstream got %s: %q", u, h, v)
-			}
-			if v := resp.Header.Values(h); len(v) > 0 {
-				t.Errorf("%s: the client got %s: %q", u, h, v)
-			}
-		}
+		check(u, resp, up.Header)
 	}
+	req, _ := http.NewRequest("DELETE", "https://free.test/x", nil)
+	resp, _ := e.do(req)
+	if resp.StatusCode != 403 {
+		t.Fatalf("a guarded request: %d", resp.StatusCode)
+	}
+	check("a guard's 403", resp, nil)
+	resp, _ = e.get("http://nowhere.test/")
+	if resp.StatusCode != 502 {
+		t.Fatalf("an unreachable host: %d", resp.StatusCode)
+	}
+	check("an unreachable host's 502", resp, nil)
 	e.get("https://free.test/y", "X-Forwarded-For", "10.1.2.3", "Via", "1.1 agent")
 	if up, _ := e.last(); up.Header.Get("X-Forwarded-For") != "10.1.2.3" || up.Header.Get("Via") != "1.1 agent" {
 		t.Errorf("the agent's own headers: %v", up.Header)

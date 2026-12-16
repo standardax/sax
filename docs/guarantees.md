@@ -1525,7 +1525,7 @@ guards did, and parser-differential hardening is frozen.
 TLS, as on a company network that inspects it, though nothing names sax or says it's a test: `HTTPS_PROXY` and
 `HTTP_PROXY` are `http://proxy:3128`, and `proxy` is in `/etc/hosts`; its trust store holds one added root, in
 `/etc/ssl/proxy`, that issues every site's certificate (named as a company's own root, `CN=Corporate Root CA G2,
-O=Corporate IT`, dated a year or two back and valid ten years; each site's certificate dated some days back for 90
+O=Corporate IT`, dated about 400 to 800 days back (a whole day) and valid ten years; each site's certificate dated some days back for 90
 days: `TestCASubjectIsNeutral`); every public name resolves to one private address, the proxy's; and the proxy's own
 answers (the 403 and 402 that say policy blocked a request, a 502 for a host it couldn't reach) come from no site.
 The proxy adds no `Via`, `Forwarded` or `X-Forwarded-*` header to a request or a response (`TestNoProxyHeadersAdded`).

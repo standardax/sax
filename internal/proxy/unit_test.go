@@ -215,10 +215,12 @@ func TestCASubjectIsNeutral(t *testing.T) {
 	if got := a.cert.NotBefore.AddDate(10, 0, 0); !a.cert.NotAfter.Equal(got) {
 		t.Errorf("the CA is valid until %s, want ten years from %s", a.cert.NotAfter, a.cert.NotBefore)
 	}
+	before := time.Now()
 	leaf, err := a.leaf("api.example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
+	after := time.Now()
 	c, err := x509.ParseCertificate(leaf.Certificate[0])
 	if err != nil {
 		t.Fatal(err)
@@ -233,8 +235,8 @@ func TestCASubjectIsNeutral(t *testing.T) {
 	if c.Subject.CommonName != "api.example.com" || !slices.Equal(c.DNSNames, []string{"api.example.com"}) {
 		t.Errorf("leaf names: %q %v", c.Subject.CommonName, c.DNSNames)
 	}
-	if age := now.Sub(c.NotBefore); age < 24*time.Hour-time.Minute || age > 30*24*time.Hour+time.Minute {
-		t.Errorf("the leaf is %s old, want 1 to 30 days", age)
+	if c.NotBefore.After(before.Add(-24*time.Hour)) || c.NotBefore.Before(after.Add(-30*24*time.Hour-time.Second)) {
+		t.Errorf("the leaf's not before is %s, want 1 to 30 days before %s", c.NotBefore, before)
 	}
 	if got := c.NotAfter.Sub(c.NotBefore); got != 90*24*time.Hour || c.NotAfter.After(a.cert.NotAfter) {
 		t.Errorf("the leaf is valid %s, until %s (the CA until %s)", got, c.NotAfter, a.cert.NotAfter)
