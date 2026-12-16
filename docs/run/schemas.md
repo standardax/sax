@@ -2,7 +2,7 @@
 
 # Run folder JSON
 
-The fields of the JSON files sax writes, from their Go types in package `results`: `results.Record`, `results.Verdict`, `results.Selection`, `results.Classification`, `results.Judgments`, `results.Pick`, `results.Fix`, `results.VendorSpend`, `results.RunLine`. Each field is listed by its JSON name; "omitempty" marks a field left out when it's empty (zero, false, empty or null). A nested object's fields are in a section of their own, under the file's.
+The fields of the JSON files sax writes, from their Go types in package `results`: `results.Record`, `results.Verdict`, `results.Selection`, `results.Classification`, `results.Judgments`, `results.Pick`, `results.Fix`, `results.VendorSpend`, `results.ProcessesHeader`, `results.ProcessesLine`, `results.RunLine`. Each field is listed by its JSON name; "omitempty" marks a field left out when it's empty (zero, false, empty or null). A nested object's fields are in a section of their own, under the file's.
 
 ## record.json
 
@@ -71,6 +71,7 @@ Record is one run of one case.
 | `custom_prices`, omitempty | array of object (`results.CustomPrice`) | CustomPrices are the prices from -prices, not sax's own, that priced the run's agent or its judging (price.Custom's lines for their models): that spend, caps included, was counted at prices the person running sax confirmed, not sax's. |
 | `image`, omitempty | string | Image is the agent image the run used; offline Exec in Check runs in it. |
 | `sandbox_runtime`, omitempty | string | SandboxRuntime is the Docker runtime the run's containers ran under: SAX_DOCKER_RUNTIME's (such as runsc), or the daemon's default when it's unset; empty for other backends. |
+| `process_trace`, omitempty | object (`results.TraceFacts`) or null | ProcessTrace is what the sandbox's process trace recorded, when its backend traced the run's processes (sandbox.Capabilities.ProcessTrace): the trace itself is the run folder's processes.jsonl. Nil for an untraced run. |
 
 ### `results.Harness`
 
@@ -397,6 +398,18 @@ CustomPrice is one model's price from -prices: Price in words, the built-in pric
 | `model` | string | the model, as the price table names it |
 | `price` | string | the price in words, and sax's own it replaces |
 | `lower`, omitempty | boolean | a rate is below sax's own |
+
+### `results.TraceFacts`
+
+TraceFacts are a run's process trace in brief (Record.ProcessTrace).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `source` | string | Source is where the trace came from: "gvisor" for Docker under runsc, else the backend's name. |
+| `complete` | boolean | Complete: every event arrived and the trace ended cleanly with the sandbox. Grading reads what ran from an incomplete trace no more than from none. |
+| `why`, omitempty | string | Why says why it isn't complete: the source's reason, or that processes.jsonl couldn't be written (the run then has no trace). |
+| `processes` | number | how many processes processes.jsonl holds |
+| `lost` | number | events the source dropped or sax refused |
 
 ### `results.Unswapped`
 
@@ -1224,6 +1237,70 @@ VendorLedger is VendorLedgerFile: the vendor spend of the folder's runs, in tota
 | `vendor_usd` | number | the total spent |
 | `cases` | object: string keys to number | by case ID, its runs' spend |
 | `uncounted`, omitempty | object: string keys to number | by case ID, the 2xx answers whose cost couldn't be counted |
+
+## processes.jsonl: the header
+
+A traced run's process trace, JSON Lines: this first line, then one line per process (below). Every time is an offset from record.json's `started`, in nanoseconds; the file never holds an environment. Go type: `results.ProcessesHeader` (`proctrace.FileHeader`).
+
+FileHeader is processes.jsonl's first line: the trace's facts, without its processes. Its times, and every time in the file, are offsets from the run's start (record.json's started), in nanoseconds.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `kind` | string | "trace" |
+| `schema_version` | number | SchemaVersion is the run folder's schema version (record.json's). |
+| `source` | string | where the trace came from: "gvisor" for Docker under runsc, else the backend's name |
+| `agent_uid` | number | the agent's user |
+| `complete` | boolean | Complete: every event arrived, none dropped or past the trace's bounds, and the stream ended cleanly when the sandbox stopped. |
+| `why`, omitempty | string | why it isn't complete |
+| `lost` | number | events the source dropped or sax refused |
+| `kills`, omitempty | array of object (`results.ProcessesKill`) | the windows in which sax ended the agent's processes, in time order |
+
+### `results.ProcessesKill`
+
+FileKill is a window in which sax ended the agent's processes.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `from` | number (nanoseconds) | when sax began ending them |
+| `to` | number (nanoseconds) | when it was done |
+| `what` | string | "processes" (KillProcesses) or "sandbox" (Kill) |
+
+## processes.jsonl: a process
+
+One line per process after the header, in start order; a line's index (from 0, after the header) is what `parent` names. Go type: `results.ProcessesLine` (`proctrace.FileProcess`).
+
+FileProcess is one line per process after the header, in start order. A process's line number after the header (from 0) is its index, which parent names.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `kind` | string | "process" |
+| `pid` | number | the sandbox's PID |
+| `ppid` | number | the PID of the process that forked it, kept over reparenting |
+| `parent`, omitempty | number or null | Parent is the index of the process that forked it; left out when the trace doesn't hold it. |
+| `start` | number (nanoseconds) | its fork (or, unseen, its first event) |
+| `end`, omitempty | number (nanoseconds) or null | its exit; left out when none was seen |
+| `uid` | number | its real uid when it started |
+| `session`, omitempty | boolean | Session: under an exec session of the sandbox (the harness's, or one of sax's commands). |
+| `sax`, omitempty | boolean | Sax: in one of sax's own exec sessions, never the agent's. |
+| `images`, omitempty | array of object (`results.ProcessesImage`) | the programs it ran, in order |
+| `exit_code`, omitempty | number or null | its exit code, when it exited |
+| `signal`, omitempty | number | the signal that ended it |
+| `ended_by`, omitempty | string | "sax" when sax ended it |
+| `unended`, omitempty | string | why it has no exit: "sandbox stopped" or "trace incomplete" |
+
+### `results.ProcessesImage`
+
+FileImage is one program a process ran.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `at` | number (nanoseconds) | when it was exec'd |
+| `path` | string | the executable, resolved (for a #! script, the script or its interpreter, by the source) |
+| `execfn`, omitempty | string | the path as passed to execve, resolved against cwd |
+| `argv` | array of string | its argument vector, redacted |
+| `cwd` | string | its working directory |
+| `argv_cut`, omitempty | boolean | the argv passed the trace's bounds and was cut (the trace is then incomplete) |
+| `path_cut`, omitempty | boolean | its path, execfn or cwd passed the trace's bound and was cut |
 
 ## report -runs lines
 

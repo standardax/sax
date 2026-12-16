@@ -34,6 +34,8 @@ var schemaFiles = []struct {
 	{"pick.json", "Pick", "A pick run's cells and spend.", reflect.TypeFor[results.Pick]()},
 	{"fix.json", "Fix", "A fix's manifest, estimate, arms and outcome.", reflect.TypeFor[results.Fix]()},
 	{"vendor-spend.json", "VendorSpend", "The run folder's spend on the product across runs, in total and by case.", reflect.TypeFor[results.VendorSpend]()},
+	{"processes.jsonl: the header", "ProcessesHeader", "A traced run's process trace, JSON Lines: this first line, then one line per process (below). Every time is an offset from record.json's `started`, in nanoseconds; the file never holds an environment.", reflect.TypeFor[results.ProcessesHeader]()},
+	{"processes.jsonl: a process", "ProcessesLine", "One line per process after the header, in start order; a line's index (from 0, after the header) is what `parent` names.", reflect.TypeFor[results.ProcessesLine]()},
 	{"report -runs lines", "RunLine", "`report -runs <file>` writes one JSON object per case run, a line each (JSON Lines).", reflect.TypeFor[results.RunLine]()},
 }
 

@@ -163,6 +163,11 @@ type ExecOptions struct {
 	StdinStream io.Reader
 	// Stdout, if set, receives the command's stdout as it's written; ExecResult.Stdout is then empty.
 	Stdout io.Writer
+	// AgentSession: the command is the harness's session (or a reference script playing the
+	// agent), so its processes are the agent's. Every other Exec is sax's own (Prepare, grading,
+	// its kills and notes): a ProcessTracer marks those processes, and their descendants, Sax.
+	// Backends that don't trace ignore it.
+	AgentSession bool
 }
 
 // ExecResult is one command's outcome.

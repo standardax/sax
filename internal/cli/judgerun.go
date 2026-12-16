@@ -178,7 +178,8 @@ func caseOfRun(s *suite.Suite, given, dir string, r rec.Record) (string, error) 
 }
 
 // readRecordFile reads a run folder's record.json as package results does: a null document, or
-// one written by a newer sax (its schema_version), is refused rather than read in part.
+// one written by a newer sax (its schema_version), is refused rather than read in part. Its
+// processes.jsonl, when there is one, is the record's Trace (runfiles.LoadTrace).
 func readRecordFile(dir string) (rec.Record, error) {
 	path := filepath.Join(dir, "record.json")
 	b, err := os.ReadFile(path)
@@ -192,6 +193,9 @@ func readRecordFile(dir string) (rec.Record, error) {
 	if err := json.Unmarshal(b, &r); err != nil {
 		return rec.Record{}, fmt.Errorf("%s: %w", path, err)
 	}
+	// The process trace, when the run has one: one that can't be read is judged as an
+	// incomplete trace, never as none.
+	r.Trace, _ = runfiles.LoadTrace(dir, r.Started)
 	return r, nil
 }
 

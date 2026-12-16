@@ -2,10 +2,11 @@
 
 A case run's folder holds `record.json` (what happened), `verdict.json` (how Check judged it), the turns'
 transcripts (`turns/`), the snapshots (`start/`, `snap/`), the proxy's output (`proxy/out/`) and `judgments.json`
-(judged assertions' cache). A pick run's holds `classification.json`. `run` and `fix` write `selection.json` at the top
+(judged assertions' cache), and a run on a backend that traces its processes `processes.jsonl`
+([below](#the-process-trace)). A pick run's holds `classification.json`. `run` and `fix` write `selection.json` at the top
 of `-run-dir`; `pick` writes `pick.json`, `fix` writes `fix.json`, and a folder whose runs spend on the product keeps
 `vendor-spend.json`. Every field of record.json, verdict.json, selection.json, classification.json, judgments.json,
-pick.json, fix.json and vendor-spend.json, and of `report -runs` lines, is in [schemas](schemas.md); package `results`
+pick.json, fix.json and vendor-spend.json, and of `report -runs` lines and processes.jsonl's, is in [schemas](schemas.md); package `results`
 has a Go type for each. What each file is for: `judgments.json` in [judged assertions](../author/judged.md),
 `pick.json` in [pick studies](../author/pick-studies.md), `fix.json` in [fix](../improve/fix.md) and
 `vendor-spend.json` in [guards and spending](../author/guards-and-spending.md).
@@ -129,6 +130,25 @@ block's header, and says when the runs it pools were made at different revisions
 
 Empty lists are `[]`, so a reader can rely on each field.
 
+## The process trace
+
+On a sandbox backend that traces the agent's processes from outside its reach (`ProcessTracer`:
+[sandbox backends](../extend/sandbox-backends.md#the-process-trace)), the run folder keeps `processes.jsonl`, written
+once the sandbox stops: a header line (`kind: "trace"`, `schema_version`, `source`, `agent_uid`, `complete`, `why`,
+`lost`, and `kills`, the windows in which sax ended the agent's processes), then one line per process in start order
+(`pid`, `ppid`, `parent`, the index of the process that forked it, `start`, `end`, `uid`, `session`, `sax` for sax's
+own commands, `images`, each program it ran with its `path`, `execfn`, `argv` and `cwd`, then `exit_code` or `signal`,
+`ended_by: "sax"` and `unended`). Times are nanoseconds from record.json's `started`. It holds every process of the
+agent's container, sax's own included (marked `sax`), redacted like every run file (the run's real values and known
+secret formats, in every argv, path and working directory), and never an environment.
+
+The trace is `complete` when every event arrived, none past its bounds (200,000 events, 32 MiB of text, an argv of
+1,024 entries, 64 KiB each, 256 KiB in all, 4 KiB per path), and it ended cleanly with the sandbox; `why` says why
+not. record.json's `process_trace` sums it up (`source`, `complete`, `why`, `processes`, `lost`), and says why a run
+whose backend traced has no file (its trace couldn't be read or written). `results.Load` and `sax judge` (and
+`-report -rejudge`, which runs it) read the file into `Record.Trace`; one that can't be read loads as an incomplete
+trace saying why. Untraced runs, and runs from before it, have neither.
+
 ## The summary
 
 sax-check's `report.json` leads with `summary` (`results.Summary`, `version` 1): three numbers kept apart, never
@@ -171,9 +191,11 @@ each attempt's run, task, harness and mode, and the plan.
 
 A program that drives sax runs the suite's command as a child process (`sax.Main` reads the process's arguments and
 signals and returns an exit code for `os.Exit`, and there is no hook after a run) and reads the run folder when it ends. `results` has the run folder's types, read-only, as sax
-writes them (aliases of `rec`, `verdict` and `runfiles`', which link nothing else of sax): `Record` (record.json) and its events, `Verdict`
-(verdict.json), `Selection` (selection.json) and `Classification` (a pick run's classification.json). `Load(dir)`
-reads one run folder (`Run{Dir, Record, Verdict, Classification}`, a file it lacks nil; `ErrNoRun` when it has
+writes them (aliases of `rec`, `verdict`, `runfiles`' and `proctrace`'s, which link nothing else of sax): `Record` (record.json) and its events, `Verdict`
+(verdict.json), `Selection` (selection.json), `Classification` (a pick run's classification.json) and `ProcessTrace`
+(processes.jsonl, as `Record.Trace`). `Load(dir)`
+reads one run folder (`Run{Dir, Record, Verdict, Classification}`, a file it lacks nil, its processes.jsonl in
+`Record.Trace`; `ErrNoRun` when it has
 neither record.json nor classification.json), `Walk(root)` every committed run folder under root in path order (nothing
 inside a run folder counts, and a run that crashed before its record.json, or was killed while its workspace was seeded, is skipped: [storage](../extend/storage.md)), and `LoadSelection(dir)` a folder's selection.json (nil when there's none).
 A file that is JSON `null` is an error, not an empty run. Every file of a run folder (record.json, verdict.json,

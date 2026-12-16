@@ -204,7 +204,16 @@ func (r *run) launch(image string, pcfg []byte, env map[string]string, vars map[
 	if err != nil {
 		return nil, err
 	}
-	r.caps = backend.Capabilities()
+	// What the backend guarantees on this host now (a Docker daemon's runtime and configuration
+	// decide its process trace), with why a claim that depends on the host isn't made.
+	caps, notes, err := sandbox.CapabilitiesOn(r.ctx, backend)
+	if err != nil {
+		return nil, fmt.Errorf("reading what the %s sandbox backend can do on this host: %w", backend.Name(), err)
+	}
+	r.caps = caps
+	for _, n := range notes {
+		r.noteOnce(n)
+	}
 	if !r.caps.ProcessLimit {
 		r.noteOnce(fmt.Sprintf("the %s sandbox backend doesn't cap the agent's processes: -agent-resources' pids doesn't apply there (its memory and CPUs do)", backend.Name()))
 	}

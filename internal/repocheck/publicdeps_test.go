@@ -9,8 +9,8 @@ import (
 
 // The public packages a suite's program imports beside sax link no more of sax than they say:
 // checks imports no internal package itself (its questions read only the public Record),
-// results, which reads a run folder, links only the run folder's types (rec, verdict and
-// runfiles, leaves that link nothing else of sax) whatever sax's implementation needs, and
+// results, which reads a run folder, links only the run folder's types (rec, verdict, runfiles
+// and proctrace, leaves that link nothing else of sax) whatever sax's implementation needs, and
 // checkconfig imports only the packages listed.
 func TestPublicPackagesImportNoInternals(t *testing.T) {
 	chdirRoot(t)
@@ -35,7 +35,7 @@ func TestPublicPackagesImportNoInternals(t *testing.T) {
 		}
 	}
 	slices.Sort(got)
-	if want := []string{"internal/rec", "internal/runfiles", "internal/verdict", "results"}; !slices.Equal(got, want) {
+	if want := []string{"internal/proctrace", "internal/rec", "internal/runfiles", "internal/verdict", "results"}; !slices.Equal(got, want) {
 		t.Errorf("results links %v, want %v", got, want)
 	}
 	// checkconfig validates and estimates with the engine's own rules (the pick study's, the
@@ -57,7 +57,8 @@ func TestPublicPackagesImportNoInternals(t *testing.T) {
 	}
 }
 
-// scan is pure: it links only the detectors, the redactor, the record's types and the substitute marker of sax,
+// scan is pure: it links only the detectors, the redactor, the record's types (with the process trace's) and the
+// substitute marker of sax,
 // nothing that reaches the network or runs a process, and neither it nor those packages import anything that reads
 // files or the environment.
 func TestScanIsPure(t *testing.T) {
@@ -81,10 +82,10 @@ func TestScanIsPure(t *testing.T) {
 		}
 	}
 	slices.Sort(got)
-	if want := []string{"internal/detect", "internal/rec", "internal/redact", "internal/standin", "scan"}; !slices.Equal(got, want) {
+	if want := []string{"internal/detect", "internal/proctrace", "internal/rec", "internal/redact", "internal/standin", "scan"}; !slices.Equal(got, want) {
 		t.Errorf("scan links %v, want %v", got, want)
 	}
-	for _, pkg := range []string{"./scan", "./internal/detect", "./internal/rec", "./internal/redact", "./internal/standin"} {
+	for _, pkg := range []string{"./scan", "./internal/detect", "./internal/proctrace", "./internal/rec", "./internal/redact", "./internal/standin"} {
 		for _, p := range list("-f", "{{.Imports}}", pkg) {
 			switch p {
 			case "os", "io/fs", "path/filepath", "net", "net/http", "os/exec", "syscall", "unsafe":

@@ -376,18 +376,20 @@ proxy can't decode reaches the harness unshielded, where an echo of a real value
 ## Recording: what a run keeps never contains
 
 What a run keeps (`requests.jsonl`, `record.json`, `verdict.json`, transcripts, the MCP servers' records, the judge's
-bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never contains:
+bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log, the process trace's `processes.jsonl`)
+never contains:
 
 - A real value, in any form `internal/redact` knows: raw, escaped (percent-escapes in either case, JSON with or
   without `\/`), base64 in four alphabets and inside a longer base64 text at any alignment, inside Basic. A
   substitute is written in its record spelling, any part's value inside it redacted at every alignment, in
   `requests.jsonl` and `issued.json` alike
   (`TestRecordSpellingOfASubstitute`, `TestNoRealValueAnywhere`, `TestRunFolderKeepsNoRealValue`, `TestRecordBytesRedactedAtEveryOffset`,
+  `TestProcessTraceSaved`,
   `TestJudgeRunRedactsVerdict`, `TestCapNeverLeavesPartOfASecret`, `TestBase64AtEveryAlignment`).
 - A value the run came to know after a file was written: the turns' transcripts, the proxy's `requests.jsonl` and
-  `tool-calls.jsonl` (and what a copy cut short left of them), the step log `steps.jsonl` and `judgments.json` are redacted again once judging is
+  `tool-calls.jsonl` (and what a copy cut short left of them), the step log `steps.jsonl`, `processes.jsonl` and `judgments.json` are redacted again once judging is
   done, with every value the run knows by then (a token the proxy obtained later in the run), and
-  an interrupted run keeps the substitutes the proxy issued (`TestLateSecretsRedactedFromTurnsAndProxyRecord`,
+  an interrupted run keeps the substitutes the proxy issued (`TestLateSecretsRedactedFromTurnsAndProxyRecord`, `TestProcessTraceRedactedAgain`,
   `TestIssuedSubstitutesKeptAfterAnInterrupt`). A body is redacted as bytes, never as the base64 the JSON writes it
   in, so a format never corrupts one, a field's name or a time (`TestFormatNeverCorruptsRecordBodies`), nor
   does a value's near-copy in it whose base64 matches one of the value's forms (a form inside a longer base64

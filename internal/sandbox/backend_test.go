@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/standardax/sax/internal/proctrace"
 )
 
 func TestRegistry(t *testing.T) {
@@ -68,8 +70,9 @@ func TestDockerClaimsWhatItImplements(t *testing.T) {
 type bareInstance struct{ Instance }
 
 func TestCheckInstanceRefusesAClaimNotKept(t *testing.T) {
-	err := CheckInstance(Capabilities{RootExec: true, AgentAddr: true}, bareInstance{})
-	if err == nil || !strings.Contains(err.Error(), "RootExecer") || !strings.Contains(err.Error(), "AgentAddresser") {
+	err := CheckInstance(Capabilities{RootExec: true, AgentAddr: true, ProcessTrace: true}, bareInstance{})
+	if err == nil || !strings.Contains(err.Error(), "RootExecer") || !strings.Contains(err.Error(), "AgentAddresser") ||
+		!strings.Contains(err.Error(), "ProcessTracer") {
 		t.Errorf("err %v", err)
 	}
 	if err := CheckInstance(Capabilities{}, bareInstance{}); err != nil {
@@ -77,5 +80,58 @@ func TestCheckInstanceRefusesAClaimNotKept(t *testing.T) {
 	}
 	if Implemented(bareInstance{}, nil) != (Capabilities{}) {
 		t.Error("a bare instance implements something")
+	}
+}
+
+// tracingInstance is a ProcessTracer and nothing else optional.
+type tracingInstance struct{ Instance }
+
+func (tracingInstance) ProcessTrace(context.Context) (*proctrace.Trace, error) {
+	return &proctrace.Trace{}, nil
+}
+
+// hostBackend claims ProcessTrace only on its host (HostCapabler), with a note when it doesn't.
+type hostBackend struct {
+	Docker
+	on bool
+}
+
+func (h hostBackend) HostCapabilities(context.Context) (Capabilities, []string, error) {
+	c := h.Capabilities()
+	if !h.on {
+		return c, []string{"process trace off: no configuration"}, nil
+	}
+	c.ProcessTrace = true
+	return c, nil, nil
+}
+
+// ProcessTrace is an optional interface like the others: claimed, checked and named; a backend
+// whose claim depends on the host makes it through HostCapabler alone, and CapabilitiesOn reads
+// it there, or the static Capabilities otherwise.
+func TestProcessTraceCapability(t *testing.T) {
+	if (Docker{}).Capabilities().ProcessTrace {
+		t.Error("Docker claims ProcessTrace statically: its claim depends on the daemon")
+	}
+	if got := Implemented(tracingInstance{}, nil); got != (Capabilities{ProcessTrace: true}) {
+		t.Errorf("a tracer implements %+v", got)
+	}
+	if err := CheckInstance(Capabilities{ProcessTrace: true}, tracingInstance{}); err != nil {
+		t.Error(err)
+	}
+	if o := (Capabilities{StrictEgress: true, ProcessTrace: true}).Optional(); o != (Capabilities{ProcessTrace: true}) {
+		t.Errorf("Optional: %+v", o)
+	}
+	if m := (Capabilities{}).Missing(Capabilities{ProcessTrace: true}); len(m) != 1 || m[0] != "process trace" {
+		t.Errorf("Missing: %v", m)
+	}
+	ctx := context.Background()
+	if c, notes, err := CapabilitiesOn(ctx, Docker{}); err != nil || c != (Docker{}).Capabilities() || notes != nil {
+		t.Errorf("a static backend: %+v %v %v", c, notes, err)
+	}
+	if c, notes, err := CapabilitiesOn(ctx, hostBackend{on: true}); err != nil || !c.ProcessTrace || !c.StrictEgress || len(notes) != 0 {
+		t.Errorf("a host that traces: %+v %v %v", c, notes, err)
+	}
+	if c, notes, err := CapabilitiesOn(ctx, hostBackend{}); err != nil || c.ProcessTrace || len(notes) != 1 {
+		t.Errorf("a host that doesn't: %+v %v %v", c, notes, err)
 	}
 }

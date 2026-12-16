@@ -109,7 +109,7 @@ snapshot (`gradesnap.go`) is backend-neutral, over `Exec` and `RootExecer`: root
 its IPC objects. The agent's container runs as root with every capability dropped (its init and sleep), every command
 `docker exec -u agent`, and files copied in carry the tar's owner (`docker cp` without `-a`), so `KillProcesses`
 keeps no process of the agent's user. The optional
-interfaces (`RootExecer`, `AgentAddresser`, and on the sidecars `SidecarLogger`) are each claimed by a flag in `Docker{}.Capabilities()`, which the runner reads before a run (`sandbox.CheckInstance` refuses a claim the started sandbox doesn't keep; the conformance suite, `sandboxtest`, `TestConformanceDocker`, checks the claims both ways). `ReadProxyFile` reads the proxy's out_dir
+interfaces (`RootExecer`, `AgentAddresser`, and on the sidecars `SidecarLogger`) are each claimed by a flag in `Docker{}.Capabilities()`, which the runner reads before a run through `sandbox.CapabilitiesOn` (`sandbox.CheckInstance` refuses a claim the started sandbox doesn't keep; the conformance suite, `sandboxtest`, `TestConformanceDocker`, checks the claims both ways). Docker doesn't claim `ProcessTrace` (a `ProcessTracer`, [sandbox backends](../extend/sandbox-backends.md#the-process-trace)), and `*Sandbox` doesn't implement it. `ReadProxyFile` reads the proxy's out_dir
 with `docker cp <proxy>:/sax/out/<name> -` (a stopped proxy's volume too) until Stop, which first saves every regular
 file in it but the files holding real values (`sandbox.SecretFiles`: `passed-tokens.json`, `rotated-tokens.json`) to `RunDir/proxy/out` and copies the writable proxy mounts back to the host;
 after Stop it reads the run folder. Each file is saved under its own name only once it's whole: a copy cut short
