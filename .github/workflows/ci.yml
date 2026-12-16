@@ -12,7 +12,8 @@
 #   the job, since the isolation promises are held by those tests) and `full-docker-runsc` (the sandbox's and the
 #   runner's Docker-tagged tests again under gVisor: runsc from a pinned release checked by its sha512, registered
 #   beside runc, which stays the daemon's default, so a container the run keeps that sax made without --runtime
-#   would run under runc and fail its read-back). A failure here is a bug to fix all the same.
+#   would run under runc and fail its read-back; its pod-init config traces processes, so the process trace's
+#   conformance checks and the runner's Docker tests run traced, while `full-docker` runs them untraced). A failure here is a bug to fix all the same.
 #   Neither carries an `if:`, so release-images' call runs them before a release.
 name: ci
 on:
@@ -251,7 +252,7 @@ jobs:
             ~/go/pkg/mod
           key: go-full-docker-runsc-${{ runner.os }}-${{ github.sha }}
           restore-keys: go-full-docker-runsc-${{ runner.os }}-
-      - name: Install gVisor (runsc), checked by its sha512, as a runtime beside runc
+      - name: Install gVisor (runsc), checked by its sha512, as a runtime beside runc, tracing processes
         run: |
           set -euo pipefail
           d=$(mktemp -d)
@@ -260,9 +261,33 @@ jobs:
           sudo mkdir -p /opt/gvisor
           sudo tar xjf "$d/gvisor.tar.bz2" -C /opt/gvisor
           /opt/gvisor/runsc --version
+          # The process trace (docs/run/remote-docker.md, "gVisor's process trace"): the pod-init config's
+          # remote sink in a directory the tests' user owns, mode 0700, and a send buffer large enough
+          # that an exec's message (its argv and environment) isn't dropped.
+          sudo install -d -m 0700 -o "$(id -u)" -g "$(id -g)" /run/sax-proctrace
+          sudo sysctl -w net.core.wmem_max=4194304 net.core.wmem_default=4194304
+          sudo tee /etc/sax-proctrace.json >/dev/null <<'JSON'
+          {
+            "trace_session": {
+              "name": "Default",
+              "ignore_missing": false,
+              "points": [
+                {"name": "container/start", "context_fields": ["time", "group_id", "container_id"]},
+                {"name": "sentry/clone", "context_fields": ["time", "group_id", "thread_group_start_time", "container_id", "credentials", "parent_thread_group_id", "is_exec_session"]},
+                {"name": "sentry/execve", "context_fields": ["time", "group_id", "thread_group_start_time", "container_id", "credentials", "cwd", "parent_thread_group_id", "is_exec_session"]},
+                {"name": "sentry/exit_notify_parent", "context_fields": ["time", "group_id", "thread_group_start_time", "container_id", "parent_thread_group_id"]}
+              ],
+              "sinks": [
+                {"name": "remote", "ignore_setup_error": true,
+                 "config": {"endpoint": "/run/sax-proctrace/trace.sock", "retries": 8, "backoff": "50us", "backoff_max": "5ms"}}
+              ]
+            }
+          }
+          JSON
+          sudo chmod 0644 /etc/sax-proctrace.json
           cfg=/etc/docker/daemon.json
           [ -s "$cfg" ] || echo '{}' | sudo tee "$cfg" >/dev/null
-          jq '.runtimes.runsc = {"path": "/opt/gvisor/runsc", "runtimeArgs": ["--overlay2=none", "--file-access=shared", "--file-access-mounts=shared"]}' "$cfg" | sudo tee "$cfg.new" >/dev/null
+          jq '.runtimes.runsc = {"path": "/opt/gvisor/runsc", "runtimeArgs": ["--overlay2=none", "--file-access=shared", "--file-access-mounts=shared", "--pod-init-config=/etc/sax-proctrace.json"]}' "$cfg" | sudo tee "$cfg.new" >/dev/null
           sudo mv "$cfg.new" "$cfg"
           sudo systemctl restart docker
           docker info --format '{{.ServerVersion}} default={{.DefaultRuntime}} {{range $k, $v := .Runtimes}}{{$k}} {{end}}'
@@ -279,6 +304,8 @@ jobs:
         env:
           SAX_DOCKER_RUNTIME: runsc
           SAX_DOCKER_DNS: 1.1.1.1,8.8.8.8
+          # The conformance suite fails if the host doesn't claim the process trace.
+          SAX_TEST_PROCESS_TRACE: "1"
         run: |
           set -o pipefail
           go test -tags docker -p 1 -count=1 -timeout 60m -v ./internal/sandbox/... ./internal/runner/... 2>&1 | tee "$RUNNER_TEMP/docker-tests.log"

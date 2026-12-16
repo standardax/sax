@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/standardax/sax/internal/proctrace"
 )
 
 // RootExecer is an Instance that can run a command as root in the agent's environment, with the
@@ -105,7 +107,12 @@ func SystemEnv() map[string]string {
 // share the agent's PID namespace (each container is its own sandbox), and an agent at its
 // process or memory limit stops its container as a whole, so there is no helper path there.
 func (s *Sandbox) KillProcesses(ctx context.Context) error {
-	res, err := s.Exec(ctx, []string{"/bin/sh", "-c", killScript, "sh", strconv.Itoa(s.agentUID)}, ExecOptions{Dir: "/", Env: SystemEnv()})
+	if s.trace != nil {
+		from := time.Now()
+		defer func() { s.trace.kill(from, time.Now(), proctrace.KillProcesses) }()
+	}
+	// Traced, the kill stays its exec session's root (it spares only its own PID).
+	res, err := s.exec(ctx, "agent", containerWork, []string{"/bin/sh", "-c", killScript, "sh", strconv.Itoa(s.agentUID)}, ExecOptions{Dir: "/", Env: SystemEnv()}, true)
 	if err == nil && res.ExitCode == 0 {
 		return nil
 	}
@@ -201,5 +208,5 @@ func (s *Sandbox) ExecRoot(ctx context.Context, argv []string, opt ExecOptions) 
 	maps.Copy(env, opt.Env)
 	maps.Copy(env, SystemEnv())
 	opt.Env = env
-	return dockerExec(ctx, s.agent, "root", "/", argv, opt)
+	return s.exec(ctx, "root", "/", argv, opt, !opt.AgentSession)
 }
