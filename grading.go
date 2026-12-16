@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/standardax/sax/internal/bundle"
+	"github.com/standardax/sax/internal/proctrace"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/verdict"
@@ -177,6 +179,9 @@ func faultsOf(r *Record, c Case, s *Suite, st *judgeState) []verdict.Fault {
 			add(verdict.FaultSetup, verdict.SubGuard, verdict.FaultVoid, "the guard "+t.Blocked+", which protects the account, blocked a tool call", verdict.Event{Kind: "tool_call", Index: i})
 		}
 	}
+	for _, i := range killedInTurns(r, st) {
+		add(verdict.FaultSetup, verdict.SubKilled, verdict.FaultVoid, "sax killed a program a deciding check read while the agent's turn ran", verdict.Event{Kind: "process", Index: i})
+	}
 	for name, g := range rr.Graded {
 		for i, q := range g.Requests {
 			if q.Blocked != "" && protects(q.Blocked) {
@@ -274,4 +279,60 @@ func inAnyScope(r *Record, c Case, names []string, u *url.URL) bool {
 		}
 	}
 	return !slices.ContainsFunc(worldCredentials(c.World), func(cr Credential) bool { return slices.Contains(names, cr.Name) })
+}
+
+// killedInTurns are the trace's indexes of the processes a deciding check read whose end is sax's
+// doing while the agent's turn ran: a deliverable's runs its checks read, the last run its judge
+// read, and the processes sax ended that a processes check with an exit read (Assertion.killed,
+// delivJudged), each through an applied assertion that decides. Each counts only when sax killed it
+// (SIGKILL, EndedBy sax) inside a window in which it stopped the agent's processes and kept the
+// sandbox (proctrace.KillProcesses) that lies within one of the agent's turns, outside Ask turns:
+// a turn's own time limit, which must stamp the turn's end after its kill. The stop after the
+// session (before collecting the record and Grade), the one before the first turn, and a stopped
+// sandbox (the run's timeout, its memory or process cap) are facts on the process, never this
+// fault. In index order, each once.
+func killedInTurns(r *Record, st *judgeState) []int {
+	rr := r.r
+	if st == nil || !bundle.Traced(rr) {
+		return nil
+	}
+	t := rr.Trace
+	var cands []int
+	for _, res := range st.results {
+		if !res.applied || st.roleOf(res.a, res.baseline) == Advise {
+			continue
+		}
+		cands = append(cands, res.a.killed...)
+		for _, d := range res.a.delivJudged {
+			if oc, ok := r.bundler().LastObserved(d); ok {
+				cands = append(cands, oc.Process)
+			}
+		}
+	}
+	inTurn := func(k proctrace.Kill) bool {
+		for _, tu := range rr.Turns {
+			if tu.Kind != "ask" && !k.From.Before(rr.Started.Add(tu.Start)) && !k.To.After(rr.Started.Add(tu.End)) {
+				return true
+			}
+		}
+		return false
+	}
+	var out []int
+	for _, i := range cands {
+		if i < 0 || i >= len(t.Processes) || slices.Contains(out, i) {
+			continue
+		}
+		p := t.Processes[i]
+		if p.EndedBy != proctrace.EndedBySax || p.Signal != 9 || p.End.IsZero() {
+			continue
+		}
+		for _, k := range t.Kills {
+			if k.What == proctrace.KillProcesses && inTurn(k) && !p.End.Before(k.From) && !p.End.After(k.To) {
+				out = append(out, i)
+				break
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
 }

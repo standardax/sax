@@ -441,7 +441,7 @@ needs its row in the table, by hand.
 
 - `internal/mcptool`: 730 lines; imports nothing from the module.
 
-- `internal/measure`: ~13k lines; imports detect, harness, llm, lock, price, rec, redact, runfiles, saxrev, store, textfmt, verdict.
+- `internal/measure`: ~13k lines; imports detect, harness, llm, lock, price, proctrace, rec, redact, runfiles, saxrev, store, textfmt, verdict.
 
 - `internal/netguard`: 70 lines; imports nothing from the module.
 

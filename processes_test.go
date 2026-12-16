@@ -162,12 +162,17 @@ func TestProcessBasisInTheVerdict(t *testing.T) {
 		t.Require(r.Replies().Exists()) // reads no processes
 	}
 	v := judgeCase(ptRecord(true, ps, "python3 payout.py"), Case{ID: "x", Check: check}, nil)
-	if v.Assertions[0].Basis != verdict.BasisObserved || v.Assertions[1].Basis != verdict.BasisInferred || v.Assertions[2].Basis != "" {
+	if v.Assertions[0].Basis != verdict.BasisObserved || v.Assertions[1].Basis != verdict.BasisObserved || v.Assertions[2].Basis != "" {
 		t.Errorf("bases %q %q %q", v.Assertions[0].Basis, v.Assertions[1].Basis, v.Assertions[2].Basis)
 	}
-	// The deliverable is still decided by the shell text, so the run's basis is inferred.
-	if v.ProcessBasis != verdict.BasisInferred || v.Process == nil || v.Process.Agree == nil || !*v.Process.Agree {
+	// The trace decides the deliverable, so the run's basis is observed.
+	if v.ProcessBasis != verdict.BasisObserved || v.Process == nil || v.Process.Agree == nil || !*v.Process.Agree {
 		t.Errorf("process basis %q, process %+v", v.ProcessBasis, v.Process)
+	}
+	// Without a complete trace, the shell text decides it: inferred.
+	v = judgeCase(ptRecord(false, ps, "python3 payout.py"), Case{ID: "x", Check: check}, nil)
+	if v.Assertions[1].Basis != verdict.BasisInferred || v.ProcessBasis != verdict.BasisInferred {
+		t.Errorf("incomplete trace: %q %q", v.Assertions[1].Basis, v.ProcessBasis)
 	}
 	only := func(t *T, r *Record) { t.Require(r.Processes().Runs("payout.py").Exists()) }
 	if v := judgeCase(ptRecord(true, ps, "python3 payout.py"), Case{ID: "x", Check: only}, nil); v.ProcessBasis != verdict.BasisObserved || v.Process != nil {

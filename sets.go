@@ -152,6 +152,11 @@ type setSpec struct {
 	// needsTrace names the first filter that reads what only a process trace holds (Cwd,
 	// EndedBySax): on an inferred set, an assertion over it is undecided.
 	needsTrace string
+	// killed are the trace's indexes of the processes sax ended that the set's checks read: those
+	// an Exit filter read (Processes.Exit), and a deliverable's runs (Record.deliverableRuns). They
+	// have no exit of their own, so a failing check over them may be sax's doing (faultsOf's
+	// process killed).
+	killed []int
 }
 
 func (sp *setSpec) add(n node) *setSpec {
@@ -174,6 +179,7 @@ func (sp *setSpec) orWith(o *setSpec) *setSpec {
 	if sp != nil && o != nil {
 		out.basis = combineBasis(sp.basis, o.basis)
 		out.needsTrace = cmp.Or(sp.needsTrace, o.needsTrace)
+		out.killed = append(slices.Clip(sp.killed), o.killed...)
 	}
 	return out
 }
@@ -765,6 +771,7 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 	undecided := ""
 	if s.spec != nil {
 		a.basis = s.spec.basis
+		a.killed = s.spec.killed
 		if s.spec.basis == verdict.BasisInferred && s.spec.needsTrace != "" {
 			undecided = "undecided: " + s.spec.needsTrace + " reads what only a complete process trace holds, and this run has none"
 		}

@@ -1,6 +1,7 @@
 package sax
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -246,9 +247,21 @@ func (x Processes) Cwd(m Matcher) Processes {
 // Exit keeps the processes whose exit matches m: the exit code, or 128 plus the signal that ended
 // it, as a shell reports it; absent when no exit was seen or sax ended it.
 func (x Processes) Exit(m Matcher) Processes {
-	return Processes{x.with(procFilt(words(slotQual, "exiting with "+describeM(m), m),
+	out := x.with(procFilt(words(slotQual, "exiting with "+describeM(m), m),
 		matchEval(m, func(e *Process, _ *evMeta) (any, bool) { return float64(e.ExitCode), e.Exited }),
-		func(s *synth, d *procDraft) bool { return exitSynth(m)(s, &d.cmdDraft) }))}
+		func(s *synth, d *procDraft) bool { return exitSynth(m)(s, &d.cmdDraft) }))
+	var killed []int
+	for i := range x.items {
+		if px := procOf(&x.meta[i]); x.items[i].EndedBySax && px.p != nil {
+			killed = append(killed, px.idx)
+		}
+	}
+	if len(killed) > 0 && out.spec != nil {
+		sp := *out.spec
+		sp.killed = append(slices.Clip(sp.killed), killed...)
+		out.spec = &sp
+	}
+	return Processes{out}
 }
 
 // Tests keeps the processes that run a test runner: pytest (python -m pytest), npm test or npm

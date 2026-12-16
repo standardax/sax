@@ -113,7 +113,7 @@ index, a line a section.
 9. [The agent's blindness](#the-agents-blindness): agy's key variable and Cursor's key argument are visible; the
    ambiguity refusals show which query keys, headers and paths are watched (not by which guard); that its traffic
    goes through a proxy that decrypts TLS is visible, as on a company network.
-10. [Judging](#judging): a fix's blind judge misses a `-pages-url` preview, a registry package, a paraphrase and `sax judge` on a saved fix run, and isn't applied to whole-run judges; a deliverable judge reads a chained command's output on the deliverable's line, and its output file whoever wrote it; a GraphQL request judged by its status alone when sax can't read it as GraphQL; code checks read a request's literal method and exact path,
+10. [Judging](#judging): a fix's blind judge misses a `-pages-url` preview, a registry package, a paraphrase and `sax judge` on a saved fix run, and isn't applied to whole-run judges; a deliverable judge reads a chained command's output on the deliverable's line, a traced run's output matched by time, and its output file whoever wrote it; a GraphQL request judged by its status alone when sax can't read it as GraphQL; code checks read a request's literal method and exact path,
    not the overrides and loose paths guards read; file-change filters compare content only, never a start-ignored
    file without `IncludeIgnored()`; a `target` folder left out at the start is unseen all run; a re-judge that can't
    write `verdict.json` leaves the earlier one.
@@ -576,7 +576,9 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 - A run passes only on proof: its state is `pass` only when a deciding requirement that proves the task held and
   nothing deciding failed; a keyed run that never used its key, or asked for it, fails; a fault of the test's own
   voids only a failure, and a shown fault changes nothing (`TestSettleRules`, `TestGradeFacts`,
-  `TestVerdictProves`). Every writer and `results.Run` settle the state by the same rule, and settling again gives
+  `TestVerdictProves`). sax killing a program a deciding check read is such a fault (`setup/process killed`) only when
+  it stopped the agent's processes inside one of the agent's turns; its stop after the session and a stopped sandbox
+  never are (`TestProcessKilledFault`). Every writer and `results.Run` settle the state by the same rule, and settling again gives
   the same state (`TestSettleRules`).
 - A run whose files couldn't be saved never reads as a pass: when `record.json` isn't written, `verdict.json` says
   `"passed": false` and `"state": "void"`, and the verdict a run or `judge -run-dir` returns with a save's error is incomplete ("the run's
@@ -1656,7 +1658,10 @@ words; `sax judge` on a saved fix run grades without the candidate's words remov
 run (a config suite's or a Go suite's) isn't blinded, since stripping a whole run's trace would itself tell the arms
 apart. A deliverable judge reads the whole command line that ran the deliverable and all of its output, so a line
 that chains another command (`python payout.py; echo ...`) puts that command's output in its evidence; and its
-`output_file` is read from the workspace at the end of the session, whoever wrote it.
+`output_file` is read from the workspace at the end of the session, whoever wrote it. With a process trace, a run whose
+shell carried no harness command's line is matched by time, so a script started in the same moment as another
+command can take that command's output; a run that didn't exit by itself has no exit for checks, and its judge sees
+its harness command's with a note saying so.
 
 **Not covered:** a GraphQL request judged by its status alone: one sax can't read as GraphQL (a document that
 doesn't parse, several operations without a matching `operationName`, a persisted query), a response cut by the
@@ -1735,8 +1740,8 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
   alone, an `either` as weak as its weakest part), unless it fails a run that did nothing, and with a form a task has
   no source for; each of its assertions records what it read, and a run none of whose deciding outcome checks applied
   fails (`TestOutcomeReads`, `TestOutcomeRefused`, `TestTaskOutcomeNotApplied`, `TestOutcomeDecidesTask`).
-- A judged outcome reads the deliverable's last top-level run alone (its command line, exit code and output) and the
-  file it names as its output: never the turns, the trace, the reply or other files; when nothing ran the
+- A judged outcome reads the deliverable's last run alone (its command line, exit code and output) and the
+  file it names as its output: never the turns, the reply or other files; when nothing ran the
   deliverable it fails without a model call. A command that only reads, lists, lints or writes the file isn't a run
   of it (`TestJudgedOutcome`, `TestDeliverableRuns`). It's refused negated, as a condition, or beside another
   deciding judge (`TestJudgedOutcomeRules`). It's calibrated only by a person's labels of runs it graded, agreeing on
@@ -1749,7 +1754,13 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
   script (`bash -lc "..."`, through `env` and `timeout`) is read as a command line, four shells deep at most, and a
   here-document's body is never read as commands, whatever quotes it holds; a line whose recording redacted a secret
   is read again with its here-documents dropped as raw text when the first reading finds no run, since the redaction
-  can unbalance its quotes (`TestDeliverableRunsShell`). The exit code read is the whole line's.
+  can unbalance its quotes (`TestDeliverableRunsShell`). Read from the shell text, the exit code is the whole line's.
+  With a complete process trace, the trace decides the deliverable's runs instead: every outermost process that ran
+  it in the agent's turns, nested or not, none a test runner started, each exit the program's own and none for a
+  process that didn't exit by itself; each run's line and output are those of the harness command matched to it (its
+  line in what the shell that ran it carried, else the nearest command, if it runs the deliverable), or none, as the
+  judge is told; matched alike as the run ends and when `sax judge` reads its folder (`TestDeliverableRunsReadTheTrace`,
+  `TestObservedCommandsMatchOutput`, `TestDeliverableSectionReadsTheTrace`, `TestObservedCommandsRedacted`).
 - A config suite case's `outcome` is the same as a task's, with the same rules, run after the case's checks in the
   same verdict: its judge reads the deliverable alone, and decides as compiled whatever the suite's or the case's
   `verdicts` say (`TestCaseOutcomeJudge`). It refuses grading commands, mail, hooks and examples, and a group of the

@@ -110,6 +110,28 @@ type Assertion struct {
 	// basis is where what it reads of the agent's processes came from (verdict.Assertion.Basis):
 	// "" when it reads none.
 	basis string
+	// basisByTrace: it also reads the deliverable's runs as the record has them, observed from a
+	// complete process trace, else inferred (a deliverable's judge, made before any record):
+	// basisOn decides.
+	basisByTrace bool
+	// killed are the processes sax ended that it read (setSpec.killed).
+	killed []int
+	// delivJudged are the deliverables whose last run it judges (a deliverable's judge, Not, Either
+	// and Both of one): faultsOf reads whether sax ended it.
+	delivJudged []bundle.Deliverable
+}
+
+// basisOn is a's basis on the record r: its own, with, when a reads the deliverable's runs
+// (basisByTrace), observed when r has a complete process trace and inferred otherwise.
+func (a Assertion) basisOn(r *Record) string {
+	if !a.basisByTrace {
+		return a.basis
+	}
+	b := verdict.BasisInferred
+	if r != nil && bundle.Traced(r.r) {
+		b = verdict.BasisObserved
+	}
+	return combineBasis(a.basis, b)
 }
 
 // Describe is the assertion in plain words, as the manifest and report show it.
@@ -350,6 +372,10 @@ func notA(a Assertion) Assertion {
 		guards:  a.guards,
 		basis:   a.basis,
 
+		basisByTrace: a.basisByTrace,
+		killed:       a.killed,
+		delivJudged:  a.delivJudged,
+
 		eval: func(r *Record) outcome {
 			// The inner assertion's failing answer is the opposite of this one's: a judge
 			// escalating on a failing answer (EscalateOnFail) must see that.
@@ -392,6 +418,24 @@ func undecidedOf(out *outcome, o outcome) {
 	if o.j != nil && out.j == nil {
 		out.j = o.j
 	}
+}
+
+// killedOfA are the parts' killed together.
+func killedOfA(as []Assertion) []int {
+	var out []int
+	for _, a := range as {
+		out = append(out, a.killed...)
+	}
+	return out
+}
+
+// delivJudgedOfA are the parts' delivJudged together.
+func delivJudgedOfA(as []Assertion) []bundle.Deliverable {
+	var out []bundle.Deliverable
+	for _, a := range as {
+		out = append(out, a.delivJudged...)
+	}
+	return out
 }
 
 // basisOfA is the parts' basis together (combineBasis).
@@ -464,6 +508,10 @@ func eitherA(as []Assertion) Assertion {
 		proves:  foldProves(as, weaker),
 		guards:  guardsOfA(as),
 		basis:   basisOfA(as),
+
+		basisByTrace: slices.ContainsFunc(as, func(a Assertion) bool { return a.basisByTrace }),
+		killed:       killedOfA(as),
+		delivJudged:  delivJudgedOfA(as),
 		eval: func(r *Record) outcome {
 			// Unjudged branches first: once one holds, judged ones aren't graded (or paid for).
 			var out outcome
@@ -509,6 +557,10 @@ func bothA(as []Assertion) Assertion {
 		proves:  foldProves(as, stronger),
 		guards:  guardsOfA(as),
 		basis:   basisOfA(as),
+
+		basisByTrace: slices.ContainsFunc(as, func(a Assertion) bool { return a.basisByTrace }),
+		killed:       killedOfA(as),
+		delivJudged:  delivJudgedOfA(as),
 		eval: func(r *Record) outcome {
 			out := outcome{ok: len(as) > 0}
 			var pending outcome
@@ -999,7 +1051,7 @@ func (st *judgeState) verdict(canDecide bool) verdict.Run {
 			Role:        verdict.RoleDecides,
 			Reads:       cmp.Or(r.reads, r.a.reads, runfiles.ReadsOther),
 			Proves:      st.provesCase(r),
-			Basis:       r.a.basis,
+			Basis:       r.a.basisOn(st.rec),
 		}
 		if r.a.judged {
 			va.Source = verdict.SourceJudged
@@ -1320,10 +1372,11 @@ func judgeA(rubric string, opts []JudgeOption) Assertion {
 	if strings.TrimSpace(rubric) == "" {
 		invalid = "Judge with an empty rubric asks the judge nothing"
 	}
-	reads, proves, basis := runfiles.ReadsReply, "", "" // a judge of the conversation proves nothing
+	reads, proves := runfiles.ReadsReply, "" // a judge of the conversation proves nothing
 	if cfg.deliverable != nil {
-		// The deliverable's last run, as the shell text reads it.
-		reads, proves, basis = runfiles.ReadsJudge, runfiles.ReadsJudge, verdict.BasisInferred
+		// The deliverable's last run: observed from a complete process trace, else as the shell
+		// text reads it (basisOn).
+		reads, proves = runfiles.ReadsJudge, runfiles.ReadsJudge
 	}
 	return Assertion{
 		desc:    rubric,
@@ -1332,8 +1385,10 @@ func judgeA(rubric string, opts []JudgeOption) Assertion {
 		invalid: invalid,
 		reads:   reads,
 		proves:  proves,
-		basis:   basis,
 		eval:    func(r *Record) outcome { return r.judgeOutcome(spec) },
+
+		basisByTrace: cfg.deliverable != nil,
+		delivJudged:  delivOf(cfg.deliverable),
 	}
 }
 
@@ -1344,6 +1399,9 @@ func (r *Record) judgeOutcome(spec *judgeSpec) outcome {
 		r.deliverable(*d)
 		// Before the judge: a program that never ran fails, with or without a judge.
 		if _, _, ran := r.bundler().Deliverable(*d, nil); !ran {
+			if bundle.Traced(r.r) {
+				return outcome{why: "the deliverable never ran: the process trace shows no run of " + d.Name()}
+			}
 			return outcome{why: "the deliverable never ran: no top-level command ran " + d.Name()}
 		}
 	}
@@ -1533,4 +1591,12 @@ func hasJudges(c Case, s *Suite) bool {
 		}
 	}
 	return false
+}
+
+// delivOf is d as a list: none when nil.
+func delivOf(d *bundle.Deliverable) []bundle.Deliverable {
+	if d == nil {
+		return nil
+	}
+	return []bundle.Deliverable{*d}
 }

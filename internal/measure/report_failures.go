@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	"github.com/standardax/sax/internal/detect"
+	"github.com/standardax/sax/internal/proctrace"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/store"
@@ -340,6 +341,13 @@ func buildFailures(ctx context.Context, st store.Store, runs []reportRun, format
 			if json.Unmarshal(b, &rc) == nil {
 				record = &rc
 				cl = newCleaner(pats, record)
+				// The process trace, which a "process" event refers into (a deliverable's run, a
+				// processes check's process): unreadable, they're described by index alone.
+				if pb, err := st.ReadFile(ctx, filepath.ToSlash(r.Dir), proctrace.FileName); err == nil {
+					if t, _, err := proctrace.Decode(pb, rc.Started); err == nil {
+						rc.Trace = t
+					}
+				}
 			}
 		}
 		turnFiles := map[string]bool{}
@@ -611,6 +619,21 @@ func (cl cleaner) describeEvent(rc *rec.Record, ev verdict.Event) evidenceItem {
 		if t := rc.Trace; t != nil && in(len(t.Processes)) {
 			if p := t.Processes[ev.Index]; len(p.Images) > 0 {
 				it.Text = "process " + clipLong(cl.clean(strings.Join(p.Images[len(p.Images)-1].Argv, " ")))
+				switch {
+				case p.ExitCode != nil:
+					it.Text += fmt.Sprintf(" -> exit %d", *p.ExitCode)
+				case p.EndedBy == proctrace.EndedBySax:
+					it.Text += " -> ended by sax"
+				case p.Signal != 0:
+					it.Text += fmt.Sprintf(" -> signal %d", p.Signal)
+				}
+				it.line = it.Text
+				at := p.Start.Sub(rc.Started)
+				for _, tu := range rc.Turns {
+					if tu.Start <= at {
+						it.Turn = tu.Name
+					}
+				}
 			}
 		}
 		if it.Text == "" {

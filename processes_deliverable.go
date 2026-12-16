@@ -20,16 +20,40 @@ func (r *Record) deliverable(d bundle.Deliverable) {
 	}
 }
 
-// deliverableRuns are the top-level commands that ran d, as the harness's shell text reads them
-// (bundle.Deliverable.RunsCommand): an outcome's deliverable_runs, its basis inferred.
+// deliverableRuns are d's runs: an outcome's deliverable_runs. With a complete process trace, the
+// runs the trace saw (bundle.Deliverable.ObservedCommands: outermost, none a test runner started),
+// each a Command with its exit and arguments from the trace and its line and output from the
+// harness command matched to it, its event the process (verdict.Event Kind "process"), basis
+// observed. Without one, the top-level commands that ran d as the harness's shell text reads them
+// (bundle.Deliverable.RunsCommand), basis inferred.
 func (r *Record) deliverableRuns(d bundle.Deliverable) Commands {
 	r.deliverable(d)
 	c := r.Commands().TopLevel().Where(func(c Command) bool { return d.RunsCommand(c.Line, c.Argv) })
-	sp := *c.spec
+	sp := *c.spec // the same words either way: an assertion reads alike with a trace or without
 	sp.basis = verdict.BasisInferred
 	c.spec = &sp
+	if rr := r.r; bundle.Traced(rr) {
+		sp.basis = verdict.BasisObserved
+		c.items, c.meta, c.hidden, c.hmeta, c.gone = nil, nil, nil, nil, nil
+		for _, oc := range r.bundler().Observed(d) {
+			if r.ask[oc.Turn] {
+				continue
+			}
+			if oc.EndedBySax {
+				sp.killed = append(sp.killed, oc.Process)
+			}
+			x := oc.Command
+			c.items = append(c.items, Command{ID: x.ID, Parent: x.Parent, TopLevel: true, Argv: x.Argv, Line: x.Line, EnvKeys: x.EnvKeys,
+				ExitCode: x.ExitCode, Output: x.Output, Source: FromShell, Turn: x.Turn, At: x.At})
+			c.meta = append(c.meta, evMeta{ref: verdict.Event{Kind: "process", Index: oc.Process}, at: x.At, turn: x.Turn, src: FromShell, x: &observedRun{exited: oc.Exited}})
+		}
+	}
 	return c
 }
+
+// observedRun is what a deliverable's run read from the trace has beyond its Command: whether it
+// exited by itself (Commands.Exit reads none otherwise).
+type observedRun struct{ exited bool }
 
 // processCompare is verdict.Run.Process for the deliverable d: its runs as the shell text reads
 // them (bundle.Deliverable.ParsedRuns) and, with a complete trace, as the trace saw them

@@ -28,8 +28,9 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
   6. **`void`** in place of a failure from 3 to 5 when the run shows a fault of the test's own (`faults` with
      `effect: "void"`): a guard that protects the account blocked the agent, the vendor spend cap refused a
      request, the proxy couldn't swap a stand-in key where it was declared, sax refused a response it couldn't
-     read, the agent's client rejected sax's certificate and never reached the API, a turn carried a template
-     action unrendered. A fault never turns a pass or a not graded run void. Shown faults (`effect: "shown"`: a key
+     read, the agent's client rejected sax's certificate and never reached the API, sax killed the program a
+     deciding check read (the deliverable's last run, or a process a `processes` check with `exit` read) while the
+     agent's turn ran (`setup/process killed`), a turn carried a template action unrendered. A fault never turns a pass or a not graded run void. Shown faults (`effect: "shown"`: a key
      placed where the credential doesn't declare it, a host of the product's outside the key's scope, a request
      sax refused as ambiguous, a lookup failure or upstream 502) are reported and change nothing.
   7. **`not_graded`**: a keyless run, and any run in which no deciding requirement that proves the task applied and
@@ -151,9 +152,10 @@ trace saying why. Untraced runs, and runs from before it, have neither.
 
 Grading reads it ([processes](../check/config-suites.md#processes)): an assertion that reads the agent's processes
 records its `basis` in verdict.json, `observed` (a complete trace) or `inferred` (the harness's shell text), and the
-run's `process_basis` is `inferred` when any deciding one was. In this version the deliverable's runs
-(`deliverable_runs`, `deliverable_last`, the deliverable's judge) are still decided by the shell text, `inferred`;
-verdict.json's `process` sets both answers side by side for a case with a deliverable: `trace` (`complete`, `none`,
+run's `process_basis` is `inferred` when any deciding one was. With a complete trace, the trace decides the
+deliverable's runs (`deliverable_runs`, `deliverable_last`, the deliverable's judge), `observed`; without one, the
+shell text does, `inferred` ([outcome checks](../check/config.md#outcome-checks)). verdict.json's `process` sets
+both answers side by side for a case with a deliverable: `trace` (`complete`, `none`,
 or `incomplete: ` and why), `observed` (from a complete trace: `runs`, the outermost runs not started by a test
 runner, and the last one's `last_exit`, a signal as `128+n`, none when sax ended it), `parsed` (the same from the shell text) and `agree`.
 Across many run folders, `agree` measures the parser against the kernel.
