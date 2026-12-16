@@ -277,9 +277,10 @@ func PostJSON(ctx context.Context, client *http.Client, endpoint string, body []
 	return rb, nil
 }
 
-// HTTPError is a model API's non-2xx answer: its status, its error's type and message, Google's
-// machine-readable reason (its ErrorInfo's reason, such as API_KEY_INVALID, else a string error
-// code, such as safety; "" for none), and how long its Retry-After asked to wait (0 for none).
+// HTTPError is a model API's non-2xx answer: its status, its error's type and message, its
+// machine-readable reason (a Google ErrorInfo's reason, such as API_KEY_INVALID, else the error's
+// code when it's a string: Google's safety, or another API's own, such as invalid_api_key; "" for
+// none), and how long its Retry-After asked to wait (0 for none).
 type HTTPError struct {
 	Status     int
 	Message    string
