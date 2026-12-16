@@ -591,6 +591,20 @@ func (b *builder) promote(t *tally, notSettled bool, why string) {
 	}
 }
 
+// addEdgeBlocks reports, as auth-error-clarity's Facts, the requests to the API a CDN's or WAF's
+// edge blocked before they reached it (Pack.EdgeBlocks): one row per edge, endpoint and status,
+// with the runs that showed it. They're never the API's answers, so no check fails on them.
+func (b *builder) addEdgeBlocks() {
+	var edge tally
+	for _, r := range b.runs {
+		for _, e := range r.pack.EdgeBlocks {
+			edge.see(e.Layer+"|"+e.Endpoint+"|"+strconv.Itoa(e.Status), "Connect", checkcatalog.AuthErrorClarity,
+				fmt.Sprintf("the vendor's edge (%s) blocked %s before it reached the API: %d %s", e.Layer, e.Endpoint, e.Status, quoteBody(e.Body)), r)
+		}
+	}
+	b.facts(&edge)
+}
+
 // facts reports what runs showed as Fact rows, with their counts.
 func (b *builder) facts(t *tally) {
 	for _, k := range t.order {
@@ -786,6 +800,7 @@ func (b *builder) addRuns(spec *probe.Spec, specConfigured bool) {
 	b.promote(&invented, false, "")
 	b.promote(&dots, false, "")
 	b.promote(&authErr, false, "")
+	b.addEdgeBlocks()
 	b.addConnectRuns()
 	b.addTunnelOnly()
 	b.addCertRejected()

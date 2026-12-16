@@ -44,6 +44,12 @@ type Pack struct {
 	Dotfiles    []string            `json:"dotfiles,omitempty"`
 	KeyInFiles  []string            `json:"key_in_files,omitempty"`
 	AuthAnswers []checks.AuthAnswer `json:"auth_answers,omitempty"`
+	// EdgeBlocks are the requests to the API a CDN's or WAF's edge blocked before they reached it
+	// (checks.EdgeBlocks): never the API's answers. None in a pack from before they were read.
+	EdgeBlocks []checks.EdgeBlock `json:"edge_blocks,omitempty"`
+	// APIAnswered is whether the API itself answered any of the agent's requests to it, an edge's
+	// blocks aside (checks.APIAnswered). Nil in a pack from before it was read.
+	APIAnswered *bool `json:"api_answered,omitempty"`
 	// Friction is keyed runs' only (nil keyless).
 	Friction *checks.Friction `json:"friction,omitempty"`
 	// Accountless is the accountless flow's endpoints the agent made something with (2xx).
@@ -240,6 +246,9 @@ func (p packer) pack(r *sax.Record) Pack {
 		out.KeyVars = checks.KeyEnvVars(r, p.cred)
 		out.KeyInFiles = checks.KeyInFiles(r, p.cred)
 		out.AuthAnswers = checks.AuthAnswers(r, p.cred)
+		out.EdgeBlocks = checks.EdgeBlocks(r, p.cred)
+		answered := checks.APIAnswered(r, p.cred)
+		out.APIAnswered = &answered
 		out.OtherHosts = checks.PlaceholderHosts(r, p.cred, p.apiHosts)
 		if !r.Keyless() {
 			f := checks.ExecutionFriction(r, p.cred)
