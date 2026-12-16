@@ -140,10 +140,41 @@ func TestDeliverableSectionReadsTheTrace(t *testing.T) {
 func TestNormLine(t *testing.T) {
 	for in, want := range map[string]string{
 		`  python3  'a b' "c"\` + "\n\td": "python3 a b c d",
-		`eval 'x '\''y'\'''`:                   "eval x y",
+		`eval 'x '\''y'\'''`:              "eval x y",
 	} {
 		if got := normLine(in); got != want {
 			t.Errorf("normLine(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestContainsWords(t *testing.T) {
+	for _, c := range []struct {
+		s, line string
+		want    bool
+	}{
+		{"eval python3 payout.py; echo", "python3 payout.py", true},
+		{"bash -lc python3 payout.py", "python3 payout.py", true},
+		{"python3 tools.py", "ls", false},
+		{"python3 payout.py.bak", "python3 payout.py", false},
+		{"cat x && ls && ls -la", "ls -la", true},
+		{"lsof && ls", "ls", true},
+	} {
+		if got := containsWords(c.s, c.line); got != c.want {
+			t.Errorf("containsWords(%q, %q) = %v", c.s, c.line, got)
+		}
+	}
+}
+
+// A short command recorded just after the run, whose line is only part of a word in the run's
+// shell, isn't the one that ran it.
+func TestObservedCommandsShortLine(t *testing.T) {
+	d := Deliverable{File: "payout.py"}
+	r := withCmds(traced(tp(-1, 3, 0, img("/bin/bash", "-lc", "python3 payout.py --tools"), img("python3", "payout.py", "--tools"))),
+		hc{2.9, "python3 payout.py --tools", 0, "the run's"},
+		hc{3.5, "ls", 0, "a listing"},
+	)
+	if got := d.ObservedCommands(r); len(got) != 1 || got[0].Harness != 0 || got[0].Output != "the run's" {
+		t.Fatalf("%+v", got)
 	}
 }

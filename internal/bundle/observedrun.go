@@ -46,7 +46,7 @@ const matchSlack = 2 * time.Second
 // run started, and, nearest in time:
 //
 //  1. one whose line, normalized (quotes and backslashes dropped, whitespace runs one space), is
-//     inside the normalized argv of a program the run ran before it ran d (bash -lc exec'ing
+//     inside, as whole words (containsWords), the normalized argv of a program the run ran before it ran d (bash -lc exec'ing
 //     in place) or of one of its ancestors below the exec session's root (the harness's bash -c
 //     wrapper, eval and all);
 //  2. else one d.RunsCommand holds for (the parser's reading of its line);
@@ -107,7 +107,7 @@ func (d Deliverable) ObservedCommands(r *rec.Record) []ObservedCommand {
 				return false
 			}
 			for _, cand := range cands {
-				if strings.Contains(cand, line) {
+				if containsWords(cand, line) {
 					return true
 				}
 			}
@@ -144,6 +144,28 @@ func normLine(s string) string {
 		return r
 	}, s)
 	return strings.Join(strings.Fields(s), " ")
+}
+
+// containsWords reports whether line is in s with no word character right before or after it:
+// ls isn't in "python3 tools.py", and python3 payout.py isn't in "python3 payout.py.bak".
+func containsWords(s, line string) bool {
+	for from := 0; ; {
+		i := strings.Index(s[from:], line)
+		if i < 0 {
+			return false
+		}
+		i += from
+		end := i + len(line)
+		if (i == 0 || !wordByte(s[i-1])) && (end == len(s) || !wordByte(s[end])) {
+			return true
+		}
+		from = i + 1
+	}
+}
+
+// wordByte reports whether b continues a word, a path or a file name.
+func wordByte(b byte) bool {
+	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || strings.IndexByte("_-./", b) >= 0 || b >= 0x80
 }
 
 // LastObserved is d's last run the trace saw (ObservedCommands' last), ok false when it saw none.
