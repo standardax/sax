@@ -1,7 +1,8 @@
-// Package saxmod writes the Go module a released sax builds its own commands from (sax-check's
-// proxy build, and the release check that proves it): a go.mod requiring sax at a version, and
-// the go.sum lines a build with -mod=readonly needs: sax's own two, and its dependencies' as sax's
-// own go.sum gives them (Requires, Sum).
+// Package saxmod writes the Go module sax builds its own commands from (sax-check's proxy build,
+// the release check that proves it, and the blind probe's vendor suite): a go.mod requiring sax at
+// a version (Released), or replacing it with a checkout (Checkout), and the go.sum lines a build
+// with -mod=readonly needs: sax's dependencies' as sax's own go.sum gives them, and for a released
+// sax, its own two.
 package saxmod
 
 import (
@@ -10,10 +11,12 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -91,6 +94,32 @@ func Released(ctx context.Context, dir, version, wantSum string, env []string) e
 		return err
 	}
 	return os.WriteFile(filepath.Join(dir, "go.sum"), []byte(sum), 0o600)
+}
+
+// Checkout is the go.mod and go.sum of a module named module that builds sax's commands from the
+// checkout in saxDir: it requires sax v0.0.0, replaced with the checkout (its absolute path,
+// quoted: a folder name may hold a space), and the checkout's requirements as indirect, with the
+// checkout's go.sum for their lines (a replaced module needs none of its own). sum is nil when the
+// checkout has no go.sum. The go line is the checkout's.
+func Checkout(module, saxDir string) (mod, sum []byte, err error) {
+	abs, err := filepath.Abs(saxDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	ck, err := os.ReadFile(filepath.Join(abs, "go.mod"))
+	if err != nil {
+		return nil, nil, err
+	}
+	mod = fmt.Appendf(nil, "module %s\n\ngo %s\n\nrequire %s v0.0.0\n%s\nreplace %s => %s\n", module,
+		cmp.Or(goDirective(ck), "1.27"), Module, IndirectRequires(Requires(ck)), Module, strconv.Quote(abs))
+	sum, err = os.ReadFile(filepath.Join(abs, "go.sum"))
+	if errors.Is(err, os.ErrNotExist) {
+		return mod, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return mod, sum, nil
 }
 
 // Requires are a go.mod's requirements, "<path> <version>" each, from require lines and blocks.

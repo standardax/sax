@@ -20,6 +20,7 @@ import (
 	"github.com/standardax/sax/internal/proxyenv"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/sandbox"
+	"github.com/standardax/sax/internal/saxmod"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -48,23 +49,7 @@ type BlindEnv struct {
 func BlindProbe(t *testing.T, env BlindEnv) {
 	t.Helper()
 	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-api03-"+strings.Repeat("k", 40))
-	// The vendor's suite: a module of its own (the proxy and the tap are built there), a starting
-	// repo, a skill, and a local MCP server.
-	suite := filepath.Join(t.TempDir(), "acmevendor")
-	for p, body := range map[string]string{
-		"go.mod":                  "module example.com/acmevendor\n\ngo 1.27\n\nrequire github.com/standardax/sax v0.0.0\n\nreplace github.com/standardax/sax => " + env.SaxDir + "\n",
-		"repo/README.md":          "# shop\n\nA small web shop.\n",
-		"repo/src/app.js":         "console.log('shop')\n",
-		"skills/notes/SKILL.md":   "---\nname: notes\ndescription: Take notes.\n---\nWrite notes in notes.md.\n",
-		"skills/notes/example.md": "An example note.\n",
-	} {
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(suite, p)), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(suite, p), []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	suite := blindSuite(t, env.SaxDir)
 	runDir := filepath.Join(t.TempDir(), "acmevendor-pick")
 	harness := env.Harness
 	if harness == "" {
@@ -249,3 +234,34 @@ func addedLines(base, out string) []string {
 }
 
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+// blindSuite writes the vendor's suite for BlindProbe: a module of its own (the proxy and the tap
+// are built there, so it carries sax's dependencies and their go.sum lines), a starting repo and
+// a skill.
+func blindSuite(t *testing.T, saxDir string) string {
+	t.Helper()
+	suite := filepath.Join(t.TempDir(), "acmevendor")
+	mod, sum, err := saxmod.Checkout("example.com/acmevendor", saxDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"go.mod":                  string(mod),
+		"repo/README.md":          "# shop\n\nA small web shop.\n",
+		"repo/src/app.js":         "console.log('shop')\n",
+		"skills/notes/SKILL.md":   "---\nname: notes\ndescription: Take notes.\n---\nWrite notes in notes.md.\n",
+		"skills/notes/example.md": "An example note.\n",
+	}
+	if sum != nil {
+		files["go.sum"] = string(sum)
+	}
+	for p, body := range files {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(suite, p)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(suite, p), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return suite
+}
