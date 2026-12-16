@@ -712,8 +712,9 @@ func TestSessionPrintTimeoutUnreported(t *testing.T) {
 	s.prices = map[string]price.Price{"gemini-4-neon-medium": neon["gemini-4-neon-low"]}
 	res, err = s.Turn(context.Background(), "start", "go")
 	var te *common.TurnError
-	if errors.Is(err, harness.ErrTimeLimit) || !errors.As(err, &te) || res.Unpriced == "" {
-		t.Fatalf("no deadline: err %v unpriced %q", err, res.Unpriced)
+	// Its steps streamed usage: counted by it, never unknown.
+	if errors.Is(err, harness.ErrTimeLimit) || !errors.As(err, &te) || res.Unpriced != "" || res.Spend != harness.SpendStreamed || res.CostUSD <= 0 {
+		t.Fatalf("no deadline: err %v unpriced %q spend %q $%v", err, res.Unpriced, res.Spend, res.CostUSD)
 	}
 }
 
@@ -733,14 +734,15 @@ func TestSessionPrintTimeoutEvidence(t *testing.T) {
 	s := New(f, "gemini-4-neon-medium")
 	s.prices = map[string]price.Price{"gemini-4-neon-medium": neon["gemini-4-neon-low"]}
 	res, err := s.Turn(ctx, "start", "go")
-	if !errors.Is(err, harness.ErrTimeLimit) || res.Unpriced == "" {
-		t.Fatalf("total below the steps: err %v unpriced %q", err, res.Unpriced)
+	// A total below the steps isn't the turn's: it's counted by what the steps streamed.
+	if !errors.Is(err, harness.ErrTimeLimit) || res.Unpriced != "" || res.Spend != harness.SpendStreamed || res.Usage == nil || res.Usage.Input < 9000 {
+		t.Fatalf("total below the steps: err %v unpriced %q spend %q usage %+v", err, res.Unpriced, res.Spend, res.Usage)
 	}
 }
 
 // A failed turn (a provider's 429) is priced from its result's total only when the total covers
-// every step the turn reported: a total below them leaves its spend unknown, never a partial or $0
-// one, so a run it ended doesn't read as one whose spend is all counted.
+// every step the turn reported: a total below them isn't reported, and the turn is counted by the
+// usage its steps streamed (never the short total, never $0).
 func TestFailedTurnTotalCoversSteps(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
@@ -750,17 +752,17 @@ func TestFailedTurnTotalCoversSteps(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		last      []byte
-		wantKnown bool
+		wantSpend string
 	}{
-		{"total covers the steps", last, true},
-		{"total below the steps", bytes.Replace(last, []byte(`"input_tokens":9000`), []byte(`"input_tokens":10`), 1), false},
+		{"total covers the steps", last, ""},
+		{"total below the steps", bytes.Replace(last, []byte(`"input_tokens":9000`), []byte(`"input_tokens":10`), 1), harness.SpendStreamed},
 	} {
 		turn := append(bytes.Join(append(lines[:len(lines)-1:len(lines)-1], tc.last), []byte("\n")), '\n')
 		s := New(&fakeSandbox{t: t, turns: [][]byte{turn}, exits: []int{1}}, "gemini-4-neon-medium")
 		s.prices = map[string]price.Price{"gemini-4-neon-medium": neon["gemini-4-neon-low"]}
 		res, err := s.Turn(ctx, "start", "go")
-		if err == nil || (res.Unpriced == "") != tc.wantKnown {
-			t.Errorf("%s: err %v, unpriced %q", tc.name, err, res.Unpriced)
+		if err == nil || res.Unpriced != "" || res.Spend != tc.wantSpend || res.Usage == nil || res.Usage.Input < 9000 {
+			t.Errorf("%s: err %v, unpriced %q, spend %q, usage %+v", tc.name, err, res.Unpriced, res.Spend, res.Usage)
 		}
 	}
 }

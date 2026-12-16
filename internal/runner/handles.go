@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -312,8 +314,9 @@ func (r *run) turn(kind, name, message string) rec.Turn {
 	end := time.Since(r.rec.Started)
 	r.readPassed() // a token passed during this turn may be in its transcript
 	r.writeTranscript(fmt.Sprintf("%d-%s.jsonl", n, name), r.redact(res.Raw))
+	r.countUnreported(&res, name, err)
 	t := rec.Turn{Name: name, N: n, Kind: kind, Message: message, Reply: res.Reply, Start: start, End: end, AskedFor: res.AskedFor,
-		Usage: res.Usage, CostUSD: res.CostUSD}
+		Usage: res.Usage, CostUSD: res.CostUSD, Spend: res.Spend}
 	r.rec.Turns[n-1] = t
 	if res.Version != "" {
 		r.rec.Harness.Version = res.Version
@@ -322,6 +325,9 @@ func (r *run) turn(kind, name, message string) rec.Turn {
 		r.rec.Harness.Model = res.Model
 	}
 	r.rec.AgentUSD += res.CostUSD
+	if cap, _ := r.usdCap(); res.Spend == harnessapi.SpendCap && math.Abs(r.rec.AgentUSD-cap) < 1e-9 {
+		r.rec.AgentUSD = cap // exactly the cap: no rounding past or short of it
+	}
 	r.rec.CostUSD = r.rec.AgentUSD
 	r.notes = append(r.notes, res.Notes...)
 	if res.Unpriced != "" {
@@ -394,6 +400,27 @@ func (r *run) turn(kind, name, message string) rec.Turn {
 	r.checkSpend()
 	r.checkVendor()
 	return t
+}
+
+// countUnreported counts a turn the run's time limit cut before its harness reported anything of
+// its spend or streamed it priced (SpendUnreported) at what was left of the run's spend cap when it
+// started, an upper bound (SpendCap): the scheduler held at least that for the run, so the run's
+// spend stays known and no cap closes on it. A cost the driver had already counted (another
+// driver's streamed steps) is kept when it's more. Without a cap, or with nothing left of one (a
+// budget already spent), the spend stays unknown, as nothing is held for it; so does a turn that ended another way (a crash, a provider's refusal), which may
+// have spent nothing.
+func (r *run) countUnreported(res *harnessapi.TurnResult, name string, err error) {
+	cap, _ := r.usdCap()
+	if res.Spend != harnessapi.SpendUnreported || cap <= 0 || !(r.timeUp() || errors.Is(err, harnessapi.ErrTimeLimit)) {
+		return
+	}
+	left := max(cap-r.rec.AgentUSD, 0)
+	res.CostUSD, res.Unpriced, res.Spend = max(res.CostUSD, left), "", harnessapi.SpendCap
+	// The driver's note said the spend is unknown: it's counted now. (Its harness's name is the
+	// driver's own, so the note is matched by what follows it.)
+	unreported := harnessapi.UnreportedNote("", name) // ": turn <name> ended before…"
+	res.Notes = slices.DeleteFunc(res.Notes, func(n string) bool { return strings.HasSuffix(n, unreported) })
+	res.Notes = append(res.Notes, harnessapi.CapNote(r.spec.Harness, name, res.CostUSD, cap))
 }
 
 // workRel is an edit's path relative to the workspace when it's in it ("/work" itself is "."),

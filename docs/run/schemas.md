@@ -706,6 +706,7 @@ Classification is one pick run, saved as classification.json in its folder (the 
 | `judge_usd` | number | the classifying |
 | `judge_unpriced`, omitempty | string | a classifier model the price table lacks |
 | `unpriced`, omitempty | boolean | the agent's cost is unknown (no price for the model, or a turn that didn't report it) |
+| `spend_estimated`, omitempty | boolean | Estimated says a turn's cost was counted from what it streamed or at the run's cap, not reported (rec.Record.SpendEstimated): cost estimates skip the run. |
 | `tokens`, omitempty | object (`results.Tokens`) or null | a memory-baseline call's tokens |
 | `classified` | boolean | the classifier answered |
 | `picked`, omitempty | string | the product picked, by its listed name; "" for none |

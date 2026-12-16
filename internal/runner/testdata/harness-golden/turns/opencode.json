@@ -47,6 +47,7 @@
           ],
           "Raw": "(the turn's output)",
           "Reply": "",
+          "Spend": "unreported",
           "Unpriced": "anthropic/claude-priced",
           "Usage": null,
           "Version": "9.8.7"
@@ -593,6 +594,7 @@
           ],
           "Raw": "(the turn's output)",
           "Reply": "Let me look around first.",
+          "Spend": "unreported",
           "Unpriced": "anthropic/claude-priced",
           "Usage": {
             "cached": 0,
@@ -776,6 +778,7 @@
           ],
           "Raw": null,
           "Reply": "",
+          "Spend": "unreported",
           "Unpriced": "anthropic/claude-priced",
           "Usage": null,
           "Version": "9.8.7"
@@ -820,6 +823,7 @@
           ],
           "Raw": null,
           "Reply": "",
+          "Spend": "unreported",
           "Unpriced": "anthropic/claude-priced",
           "Usage": null,
           "Version": "9.8.7"
@@ -931,6 +935,7 @@
           ],
           "Raw": "(the turn's output)",
           "Reply": "",
+          "Spend": "unreported",
           "Unpriced": "anthropic/claude-unpriced",
           "Usage": null,
           "Version": "9.8.7"
@@ -977,6 +982,7 @@
           ],
           "Raw": "(the turn's output)",
           "Reply": "",
+          "Spend": "unreported",
           "Unpriced": "anthropic/claude-unpriced",
           "Usage": null,
           "Version": "9.8.7"

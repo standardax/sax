@@ -17,6 +17,7 @@ import (
 
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/harness/common"
+	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/sandbox"
 )
@@ -40,14 +41,30 @@ type turn struct {
 	// no total has a CostUSD of 0 that isn't what it spent.
 	hasCost    bool
 	totalUsage rec.Usage // the usage as reported
+	// streamedUSD and streamedUsage are the usage the turn's assistant messages streamed, priced
+	// (parser.streamedSpend); hasStreamed is false when nothing was streamed or it couldn't be
+	// priced.
+	streamedUSD   float64
+	streamedUsage rec.Usage
+	hasStreamed   bool
 }
 
 // result is the turn as the runner records it, for the turn name.
 func (t *turn) result(name string) harness.TurnResult {
 	out := t.TurnResult
 	if !t.hasCost {
-		// Claude Code says its cost only on its result line: without it, the turn's spend is unknown.
-		out.Unreported("claude-code", name)
+		// Claude Code says its cost only on its result line: without it, the turn is counted by
+		// the usage it streamed, or its spend is unknown.
+		if t.hasStreamed {
+			out.CostUSD = t.streamedUSD
+			if out.Usage == nil { // a result's own usage, when it came without a cost, is the fuller count
+				u := t.streamedUsage
+				out.Usage = &u
+			}
+			out.Streamed("claude-code", name)
+		} else {
+			out.Unreported("claude-code", name)
+		}
 	}
 	return out
 }
@@ -87,6 +104,9 @@ type Session struct {
 	totalCost   float64
 	nextCmd     int       // Command IDs, unique across the session's turns
 	totalUsage  rec.Usage // the last turn's modelUsage total
+	// prices prices a turn cut before its result by the usage it streamed (the run's price table);
+	// nil leaves such a turn's spend unknown.
+	prices map[string]price.Price
 }
 
 // New starts a session; nothing runs until the first Turn.
@@ -123,6 +143,17 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 
 	tr, err := p.finish()
 	tr.Raw, tr.Cut = raw, cut
+	if !tr.hasCost {
+		tr.streamedUSD, tr.streamedUsage, tr.hasStreamed = p.streamedSpend(s.prices)
+		if tr.hasStreamed {
+			// A resumed conversation's next result counts this turn in its running totals: what's
+			// counted here isn't charged again then.
+			s.totalCost += tr.streamedUSD
+			if !p.gotModelUsage {
+				s.totalUsage = s.totalUsage.Add(tr.streamedUsage)
+			}
+		}
+	}
 	if tr.sessionID != "" {
 		s.id = tr.sessionID
 	}

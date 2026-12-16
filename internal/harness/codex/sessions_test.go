@@ -2,6 +2,8 @@ package codex
 
 import (
 	"context"
+	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -150,5 +152,61 @@ func TestRolloutsCappedTogether(t *testing.T) {
 	os.Remove(filepath.Join(root, "rollout-2026-11-01T10-00-01-"+fixtureThread+".jsonl"))
 	if b, err := readRollouts(root, fixtureThread); err != nil || len(b) != len(big) {
 		t.Fatalf("one rollout under the cap: %d bytes, %v", len(b), err)
+	}
+}
+
+// A turn cut before turn.completed is counted by the token counts its rollout streamed (the
+// thread's running total less the previous turn's), priced; a rollout with no token count, or no
+// price, leaves it unreported.
+func TestCutTurnCountedByRolloutTokens(t *testing.T) {
+	const thread = "0199a213-81c0-7000-8000-0000000000c1"
+	stream := []byte(`{"type":"thread.started","thread_id":"` + thread + `"}` + "\n" +
+		`{"type":"turn.started"}` + "\n" +
+		`{"type":"item.started","item":{"id":"item_0","type":"command_execution","command":"sleep 1000","aggregated_output":"","status":"in_progress"}}` + "\n")
+	home := func(t *testing.T, counts ...string) string {
+		h := t.TempDir()
+		dir := filepath.Join(h, "sessions", "2026", "12", "16")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		lines := `{"timestamp":"2026-12-16T10:00:00Z","type":"turn_context","payload":{"turn_id":"t1","model":"gpt-x"}}` + "\n"
+		for _, c := range counts {
+			lines += `{"timestamp":"2026-12-16T10:00:01Z","type":"event_msg","payload":{"type":"token_count","info":` + c + `}}` + "\n"
+		}
+		if err := os.WriteFile(filepath.Join(dir, "rollout-2026-12-16T10-00-00-"+thread+".jsonl"), []byte(lines), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	total := func(in, cached, out int) string {
+		return fmt.Sprintf(`{"total_token_usage":{"input_tokens":%d,"cached_input_tokens":%d,"output_tokens":%d,"reasoning_output_tokens":0,"total_tokens":%d}}`, in, cached, out, in+out)
+	}
+	prices := map[string]price.Price{"gpt-x": {Input: 2, CachedInput: 0.1, Output: 10}}
+
+	s := New(&fakeSandbox{t: t, turns: [][]byte{stream}}, "")
+	s.home, s.prices = home(t, "null", total(1000, 0, 10), total(5000, 3000, 200)), prices
+	r, err := s.Turn(context.Background(), "start", "go")
+	if err == nil {
+		t.Fatal("a cut turn gave no error")
+	}
+	want := (2000*2 + 3000*0.1 + 200*10) / 1e6
+	if r.Spend != harness.SpendStreamed || r.Unpriced != "" || math.Abs(r.CostUSD-want) > 1e-12 || r.Usage == nil || r.Usage.Input != 5000 {
+		t.Fatalf("streamed: spend %q unpriced %q $%v usage %+v, want $%v", r.Spend, r.Unpriced, r.CostUSD, r.Usage, want)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		counts []string
+		prices map[string]price.Price
+	}{
+		{"no token count", []string{"null"}, prices},
+		{"no price", []string{total(1000, 0, 10)}, nil},
+	} {
+		s := New(&fakeSandbox{t: t, turns: [][]byte{stream}}, "")
+		s.home, s.prices = home(t, tc.counts...), tc.prices
+		r, _ := s.Turn(context.Background(), "start", "go")
+		if r.Spend != harness.SpendUnreported || r.Unpriced == "" || !slices.Contains(r.Notes, harness.UnreportedNote("codex", "start")) {
+			t.Errorf("%s: spend %q unpriced %q notes %q", tc.name, r.Spend, r.Unpriced, r.Notes)
+		}
 	}
 }

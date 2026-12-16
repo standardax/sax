@@ -147,7 +147,7 @@ const (
 // every spend priced, and spending something.
 func likeRun(r reportRun, id, h, model string, keyless bool) bool {
 	return r.Case == id && r.Harness == h && RunModel(h, model) != "" && SameModel(h, model, r.Model) && r.Keyless == keyless &&
-		r.Error == "" && r.Incomplete == "" && r.Stopped != "suite budget" && !r.Unpriced && r.JudgeUnpr == "" && r.CostUSD > 0
+		r.Error == "" && r.Incomplete == "" && r.Stopped != "suite budget" && !r.Unpriced && !r.Estimated && r.JudgeUnpr == "" && r.CostUSD > 0
 }
 
 // expectedRun is what one run of case c on harness h at model is expected to cost: the median
@@ -346,7 +346,7 @@ func printPickEstimate(w io.Writer, cells []*pickCellRun, history []string, budg
 		e.maxRuns += hi
 		var costs []float64
 		for _, r := range picks {
-			if r.Study == c.st.ID && r.Harness == c.harness && r.Mode == c.mode && SameModel(c.harness, c.def.Model, r.Model) && !r.Unpriced &&
+			if r.Study == c.st.ID && r.Harness == c.harness && r.Mode == c.mode && SameModel(c.harness, c.def.Model, r.Model) && !r.Unpriced && !r.Estimated &&
 				r.Incomplete == "" && r.JudgeUnpriced == "" && r.CostUSD > 0 { // complete, every spend priced
 				costs = append(costs, r.CostUSD)
 			}

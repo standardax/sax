@@ -883,7 +883,18 @@ when it's no less than its finished steps reported, and the run stops as a timeo
 it was interrupted or already incomplete): a model call in flight at the cut may not be in it, so such a run, once
 each, can spend a call more than recorded, and the budget's later runs start on that count (`TestSessionPrintTimeout`,
 `TestSessionPrintTimeoutUnreported`, `TestSessionPrintTimeoutEvidence`, `TestHarnessTimeLimitIsATimeout`). A cut that
-reports no usage for the turn, or less than its steps, leaves its spend unknown, as before.
+reports no usage for the turn, or less than its steps, is counted by what its steps streamed (`TestFailedTurnTotalCoversSteps`).
+
+A turn that ends before its harness reports what it spent (killed by the run's time limit, a crash, a cut stream) is
+counted by the usage streamed during it, priced: Claude Code's assistant messages, each once
+(`TestCutTurnCountedByStreamedUsage`), Codex's token counts in its session file (`TestCutTurnCountedByRolloutTokens`),
+agy's steps. A turn the run's time limit cut with nothing streamed (or a model the price table lacks) is counted at
+what was left of the run's cap, an upper bound, so the spend stays known and a budget's later runs still start
+(`TestHarnessTimeLimitCountsUnreportedAtTheCap`, `TestTimedOutTurnLeavesLaterHarnessesRunning`); an uncapped run's,
+or a turn that ended another way, stays unknown. Each turn's `spend` says which.
+Not covered: the streamed count undercounts (a model call in flight at the cut isn't in it; Claude Code's stream gives
+each message's output tokens as they stood when it began), so a budget can be passed by what a cut turn spent beyond
+it; and a run with no case limit is counted at its whole share of the budget.
 
 ## Scanning a run folder (scan)
 

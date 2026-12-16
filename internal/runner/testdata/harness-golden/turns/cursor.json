@@ -54,6 +54,7 @@
           ],
           "Raw": "(the turn's output)",
           "Reply": "Usage limit reached for this model.",
+          "Spend": "unreported",
           "Unpriced": "cursor-priced",
           "Usage": null,
           "Version": "9.8.7"
@@ -1114,6 +1115,7 @@
           ],
           "Raw": "(the turn's output)",
           "Reply": "Running the tests.",
+          "Spend": "unreported",
           "Unpriced": "cursor-priced",
           "Usage": null,
           "Version": "9.8.7"
@@ -1310,6 +1312,7 @@
           ],
           "Raw": null,
           "Reply": "",
+          "Spend": "unreported",
           "Unpriced": "cursor-priced",
           "Usage": null,
           "Version": "9.8.7"
@@ -1360,6 +1363,7 @@
           ],
           "Raw": null,
           "Reply": "",
+          "Spend": "unreported",
           "Unpriced": "cursor-priced",
           "Usage": null,
           "Version": "9.8.7"
@@ -1484,6 +1488,7 @@
           ],
           "Raw": "(the turn's output)",
           "Reply": "Usage limit reached for this model.",
+          "Spend": "unreported",
           "Unpriced": "cursor-unpriced",
           "Usage": null,
           "Version": "9.8.7"
@@ -1536,6 +1541,7 @@
           ],
           "Raw": "(the turn's output)",
           "Reply": "Usage limit reached for this model.",
+          "Spend": "unreported",
           "Unpriced": "cursor-unpriced",
           "Usage": null,
           "Version": "9.8.7"

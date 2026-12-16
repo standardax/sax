@@ -233,6 +233,18 @@ func IsDate(s string) bool {
 	return err == nil && t.Format(DateLayout) == s
 }
 
+// SpendEstimated reports whether a turn's spend was counted from what it streamed or at the run's
+// cap (Turn.Spend "streamed" or "cap") rather than reported by its harness: a bound, never a
+// typical run's spend, so cost estimates skip the run.
+func (r *Record) SpendEstimated() bool {
+	for _, t := range r.Turns {
+		if t.Spend == "streamed" || t.Spend == "cap" {
+			return true
+		}
+	}
+	return false
+}
+
 // RunDay is the run's date as YYYY-MM-DD: RunDate, else, in a record from before it, the UTC date
 // of Started; "" when RunDate isn't a date, or there's neither. Judging a saved run again reads
 // it, never the clock.
@@ -410,6 +422,12 @@ type Turn struct {
 	// CostUSD is the turn's agent spend, the part of Record.AgentUSD it added; 0 when the turn's
 	// spend is unknown.
 	CostUSD float64 `json:"cost_usd,omitempty"`
+	// Spend is how CostUSD was counted when the harness's final accounting never came (a turn the
+	// run's time limit killed): "streamed" (the usage streamed during the turn, priced, which may
+	// undercount), "cap" (nothing streamed: what was left of the run's spend cap, an upper bound) or
+	// "unreported" (nothing streamed and no cap: the spend is unknown, Record.AgentUnpriced); empty
+	// when the harness reported it.
+	Spend string `json:"spend,omitempty"`
 }
 
 // MarshalJSON writes t with its dollars rounded to the micro-dollar (USD), as a record's are.
