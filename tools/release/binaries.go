@@ -28,7 +28,7 @@ import (
 
 // binaryVersionRE is what a release binary is stamped with: a release version, or one with a
 // pre-release suffix for a build that isn't one (v0.0.0-test).
-var binaryVersionRE = regexp.MustCompile(`^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$`)
+var binaryVersionRE = regexp.MustCompile(`^v\d+\.\d+\.\d+(\.[1-9]\d*)?(-[0-9A-Za-z.-]+)?$`)
 
 // stamp is what a release build stamps into every binary: the version, and the full commit its
 // source is (sax-check -version prints both).

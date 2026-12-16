@@ -137,6 +137,10 @@ A release is a tag on a commit of `main` whose CI (both jobs) passed, and which 
    pushed without the annotations (by hand, or before this check) fails the check: move its tag. A new package is
    made public once, by a person, in the organization's settings.
 5. Fixes go to the latest release only ([SECURITY.md](.github/SECURITY.md)).
+6. **A fix release** (`vX.Y.Z.N`, N from 1) ships fixes on top of `vX.Y.Z`'s tag without what main holds since. It's
+   made on a branch from that tag, `release/vX.Y.Z.x`, by the same steps with `SAX_RELEASE_BRANCH=release/vX.Y.Z.x`
+   set for `prepare` and `root`, after its CI passed on a pull request to that branch. Go reads a four-part tag as a
+   revision, so a module requiring it records a pseudo-version above `vX.Y.Z`; no Modal backend tag is made for one.
 
 ## Issues and pull requests
 

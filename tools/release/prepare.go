@@ -20,7 +20,7 @@ func prepare(args []string) error {
 	}
 	v := args[0]
 	if !pinVersionRE.MatchString(v) {
-		return fmt.Errorf("%q isn't a release version (vMAJOR.MINOR.PATCH, no leading zeros)", v)
+		return fmt.Errorf("%q isn't a release version (vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH.N, no leading zeros)", v)
 	}
 	if err := clean(); err != nil {
 		return err
@@ -33,8 +33,8 @@ func prepare(args []string) error {
 		return err
 	}
 	head = strings.TrimSpace(head)
-	if main, err := git("rev-parse", "origin/main"); err != nil || strings.TrimSpace(main) != head {
-		return errors.New("HEAD isn't origin/main: a release's own commit goes on main's head (git fetch, then check out origin/main)")
+	if tip, err := git("rev-parse", "origin/"+releaseBranch()); err != nil || strings.TrimSpace(tip) != head {
+		return fmt.Errorf("HEAD isn't origin/%s: a release's own commit goes on its branch's head (git fetch, then check out origin/%s)", releaseBranch(), releaseBranch())
 	}
 	tags, err := git("tag", "--list", "v*")
 	if err != nil {
@@ -99,7 +99,7 @@ func prepare(args []string) error {
 		return restorePins(err)
 	}
 	fmt.Print(string(sums))
-	fmt.Printf("committed %s's pins (the same sums from a fresh worktree of the pinned tree). Push it (git push origin HEAD:main), then: go run ./tools/release root %s\n", v, v)
+	fmt.Printf("committed %s's pins (the same sums from a fresh worktree of the pinned tree). Push it (git push origin HEAD:%s), then: go run ./tools/release root %s\n", v, releaseBranch(), v)
 	return nil
 }
 

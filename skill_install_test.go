@@ -157,6 +157,10 @@ func TestInstallSaxCheck(t *testing.T) {
 		{"a short sum", pin + "v9.9.8 " + good[:63] + " " + asset + "\n", listed, true, 4},
 		{"a malformed tag", pin + "v9.9 " + good + " " + asset + "\n", listed, true, 4},
 		{"a leading zero", pin + "v9.9.09 " + good + " " + asset + "\n", listed, true, 4},
+		{"a fix release is above its base", pin + "v9.9.9.1 " + good + " " + asset + "\n", listed, true, 3}, // v9.9.9.1 isn't served
+		{"a fix release is below the next patch", "v9.9.8.3 " + bad + " " + asset + "\n" + pin, listed, true, 0},
+		{"a fix release's leading zero", pin + "v9.9.9.01 " + good + " " + asset + "\n", listed, true, 4},
+		{"a fix release numbered 0", pin + "v9.9.9.0 " + good + " " + asset + "\n", listed, true, 4},
 		{"no release-sums", "", listed, true, 3},
 	}
 	for _, sh := range []string{"sh", "dash", "bash"} {
@@ -273,7 +277,8 @@ func TestReleaseSums(t *testing.T) {
 	}
 	defer file.Close()
 	part := `(?:0|[1-9][0-9]{0,7})`
-	line := regexp.MustCompile(`^(v` + part + `\.` + part + `\.` + part + `) [0-9a-f]{64} (sax-check-(?:darwin|linux)-(?:amd64|arm64))$`)
+	fix := `(?:\.[1-9][0-9]{0,7})?` // a fix release's fourth part (vX.Y.Z.N)
+	line := regexp.MustCompile(`^(v` + part + `\.` + part + `\.` + part + fix + `) [0-9a-f]{64} (sax-check-(?:darwin|linux)-(?:amd64|arm64))$`)
 	minLine := regexp.MustCompile(`^min v` + part + `\.` + part + `\.` + part + `$`)
 	seen, perTag, mins := map[string]bool{}, map[string]int{}, 0
 	sc := bufio.NewScanner(file)

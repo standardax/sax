@@ -22,8 +22,9 @@ import (
 // releaseSums is the setup skill's pins, relative to the module's root.
 const releaseSums = "skills/sax-setup/release-sums"
 
-// pinVersion is a version as install-sax-check.sh reads one: no leading zeros, at most 8 digits a part.
-const pinVersion = `v(?:0|[1-9][0-9]{0,7})\.(?:0|[1-9][0-9]{0,7})\.(?:0|[1-9][0-9]{0,7})`
+// pinVersion is a version as install-sax-check.sh reads one: no leading zeros, at most 8 digits a part,
+// and an optional fourth part (a fix release, from 1).
+const pinVersion = `v(?:0|[1-9][0-9]{0,7})\.(?:0|[1-9][0-9]{0,7})\.(?:0|[1-9][0-9]{0,7})(?:\.[1-9][0-9]{0,7})?`
 
 var (
 	pinVersionRE = regexp.MustCompile(`^` + pinVersion + `$`)

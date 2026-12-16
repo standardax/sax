@@ -37,7 +37,20 @@ const (
 	modalDir  = "backends/modal"
 )
 
-var versionRE = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
+// versionRE is a release version: vMAJOR.MINOR.PATCH, or a patch release's fix vMAJOR.MINOR.PATCH.N
+// (N from 1), made on a release branch (releaseBranch) from vMAJOR.MINOR.PATCH's tag. Go reads a
+// four-part tag as a revision (a pseudo-version above vMAJOR.MINOR.PATCH); no Modal backend tag is
+// made for one.
+var versionRE = regexp.MustCompile(`^v\d+\.\d+\.\d+(\.[1-9]\d*)?$`)
+
+// releaseBranch is the branch a release's commit is on: main, or SAX_RELEASE_BRANCH for a fix
+// release made from an earlier tag (release/vX.Y.Z.x).
+func releaseBranch() string {
+	if b := os.Getenv("SAX_RELEASE_BRANCH"); b != "" {
+		return b
+	}
+	return "main"
+}
 
 // ciExample is the CI example, whose SAX_REF pins the sax commit it builds sax-check from.
 const ciExample = "examples/ci/sax-check.yml"
@@ -94,8 +107,8 @@ func tagRoot(v string) error {
 	if tagExists(v) {
 		return fmt.Errorf("tag %s exists", v)
 	}
-	if _, err := git("merge-base", "--is-ancestor", "HEAD", "origin/main"); err != nil {
-		return errors.New("HEAD isn't on origin/main: a release is a commit of main (git fetch, then check out main's commit)")
+	if _, err := git("merge-base", "--is-ancestor", "HEAD", "origin/"+releaseBranch()); err != nil {
+		return fmt.Errorf("HEAD isn't on origin/%s: a release is a commit of %s (git fetch, then check out its commit)", releaseBranch(), releaseBranch())
 	}
 	if err := ciPinInHistory(); err != nil {
 		return err
@@ -126,6 +139,9 @@ func tagRoot(v string) error {
 func tagModal(v string) error {
 	if err := clean(); err != nil {
 		return err
+	}
+	if strings.Count(v, ".") > 2 {
+		return fmt.Errorf("%s is a fix release: Go can't read a four-part version as the Modal backend's requirement, so it gets no backend tag", v)
 	}
 	if !tagExists(v) {
 		return fmt.Errorf("tag %s doesn't exist: go run ./tools/release root %s first, and push it", v, v)
@@ -280,7 +296,7 @@ func highest(tags []string) string {
 	return top
 }
 
-// semverLess compares two vX.Y.Z versions.
+// semverLess compares two vX.Y.Z or vX.Y.Z.N versions (vX.Y.Z is vX.Y.Z.0).
 func semverLess(a, b string) bool {
 	pa, pb := parts(a), parts(b)
 	for i := range pa {
@@ -291,9 +307,9 @@ func semverLess(a, b string) bool {
 	return false
 }
 
-func parts(v string) [3]int {
-	var p [3]int
-	for i, s := range strings.SplitN(strings.TrimPrefix(v, "v"), ".", 3) {
+func parts(v string) [4]int {
+	var p [4]int
+	for i, s := range strings.SplitN(strings.TrimPrefix(v, "v"), ".", 4) {
 		n, _ := strconv.Atoi(s)
 		p[i] = n
 	}

@@ -49,10 +49,14 @@ func TestReleaseOrder(t *testing.T) {
 	if got := highest([]string{"v0.9.0", "v0.10.0", "v0.2.11", "backends/modal/v1.0.0", "vbad"}); got != "v0.10.0" {
 		t.Errorf("highest %q", got)
 	}
+	if got := highest([]string{"v0.2.10", "v0.2.10.1", "v0.2.10.01", "v0.2.10.0"}); got != "v0.2.10.1" {
+		t.Errorf("highest with a fix release %q", got)
+	}
 	for _, c := range []struct {
 		a, b string
 		less bool
-	}{{"v0.9.0", "v0.10.0", true}, {"v1.0.0", "v1.0.0", false}, {"v1.2.3", "v1.2.2", false}, {"v1.2.3", "v2.0.0", true}} {
+	}{{"v0.9.0", "v0.10.0", true}, {"v1.0.0", "v1.0.0", false}, {"v1.2.3", "v1.2.2", false}, {"v1.2.3", "v2.0.0", true},
+		{"v0.2.10", "v0.2.10.1", true}, {"v0.2.10.1", "v0.2.11", true}, {"v0.2.10.2", "v0.2.10.10", true}, {"v0.2.10.1", "v0.2.10", false}} {
 		if got := semverLess(c.a, c.b); got != c.less {
 			t.Errorf("semverLess(%s, %s) = %v", c.a, c.b, got)
 		}

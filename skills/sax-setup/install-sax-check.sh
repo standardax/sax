@@ -60,12 +60,12 @@ arm64 | aarch64) arch=arm64 ;;
 esac
 asset="sax-check-$os-$arch"
 
-# release-sums: "<vX.Y.Z> <sha256> <binary>" lines, and "min <vX.Y.Z>", the oldest release these
-# skills work with. Any other line but a blank one or a "#" comment is an error (exit 4).
+# release-sums: "<vX.Y.Z> <sha256> <binary>" lines (or "<vX.Y.Z.N>", a fix release), and
+# "min <vX.Y.Z>", the oldest release these skills work with. Any other line but a blank one or a "#" comment is an error (exit 4).
 [ -f "$sums" ] || no_binary "this checkout has no skills/sax-setup/release-sums"
 pin=$(awk -v f="$asset" '
-	function ver(t) { return t ~ /^v(0|[1-9][0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?)\.(0|[1-9][0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?)\.(0|[1-9][0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?)$/ }
-	function key(t,   p) { split(substr(t, 2), p, "."); return sprintf("%09d%09d%09d", p[1], p[2], p[3]) }
+	function ver(t) { return t ~ /^v(0|[1-9][0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?)\.(0|[1-9][0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?)\.(0|[1-9][0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?)([.][1-9][0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?)?$/ }
+	function key(t,   p) { split(substr(t, 2), p, "."); return sprintf("%09d%09d%09d%09d", p[1], p[2], p[3], p[4]) }
 	NF == 0 || $1 ~ /^#/ { next }
 	NF == 2 && $1 == "min" && ver($2) { if (min != "") { bad = "has two min lines"; exit } min = key($2); next }
 	NF == 3 && ver($1) && $2 ~ /^[0-9a-f]+$/ && length($2) == 64 && $3 ~ /^sax-check-[a-z0-9]+-[a-z0-9]+$/ {
