@@ -51,14 +51,29 @@ func buildModule(ctx context.Context, runDir, saxDir, lockDir string) (string, e
 		if err != nil {
 			return "", err
 		}
-		// Quoted: a folder name may hold a space. A replaced module needs no go.sum line; one an
-		// earlier released build left is removed.
-		mod := fmt.Sprintf("module sax-check-build\n\ngo 1.27\n\nrequire %s v0.0.0\n\nreplace %s => %s\n", saxModule, saxModule, strconv.Quote(abs))
+		// Quoted: a folder name may hold a space. A replaced module needs no go.sum line of its
+		// own; its dependencies are required (indirect) with the checkout's go.sum lines for them.
+		ck, err := os.ReadFile(filepath.Join(abs, "go.mod"))
+		if err != nil {
+			return "", err
+		}
+		mod := fmt.Sprintf("module sax-check-build\n\ngo 1.27\n\nrequire %s v0.0.0\n%s\nreplace %s => %s\n", saxModule,
+			saxmod.IndirectRequires(saxmod.Requires(ck)), saxModule, strconv.Quote(abs))
 		if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(mod), 0o600); err != nil {
 			return "", err
 		}
-		if err := os.Remove(filepath.Join(dir, "go.sum")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		sum, err := os.ReadFile(filepath.Join(abs, "go.sum"))
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+			if err := os.Remove(filepath.Join(dir, "go.sum")); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return "", err
+			}
+		case err != nil:
 			return "", err
+		default:
+			if err := os.WriteFile(filepath.Join(dir, "go.sum"), sum, 0o600); err != nil {
+				return "", err
+			}
 		}
 	}
 	// The build imports sax's command, which go build needs a package of the module to find.

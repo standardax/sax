@@ -269,7 +269,9 @@ func TestContentEncodingsFailClosed(t *testing.T) {
 		{"gzip then identity", []string{"gzip", "identity"}, gz},
 		{"two in one value", []string{"identity, gzip"}, gz},
 		{"an empty value then gzip", []string{"", "gzip"}, gz},
-		{"unknown", []string{"zstd"}, []byte(`{"n":1000}`)},
+		{"corrupt zstd", []string{"zstd"}, []byte(`{"n":1000}`)},
+		{"corrupt br", []string{"br"}, []byte(`{"n":1000}`)},
+		{"gzip then br", []string{"gzip, br"}, gz},
 		{"made up", []string{"x-sax"}, []byte(`{"n":1000}`)},
 	} {
 		req, _ := http.NewRequest("POST", "https://api.mail.test/send", bytes.NewReader(c.body))

@@ -1,7 +1,7 @@
 // Package saxmod writes the Go module a released sax builds its own commands from (sax-check's
 // proxy build, and the release check that proves it): a go.mod requiring sax at a version, and
-// the two go.sum lines a build with -mod=readonly needs for it. sax has no dependencies, so those
-// lines are the whole go.sum.
+// the go.sum lines a build with -mod=readonly needs: sax's own two, and its dependencies' as sax's
+// own go.sum gives them (Requires, Sum).
 package saxmod
 
 import (
@@ -22,8 +22,8 @@ const Module = "github.com/standardax/sax"
 
 // download is what `go mod download -json` prints for one module.
 type download struct {
-	Path, Version, Error string
-	GoMod, Sum, GoModSum string
+	Path, Version, Error, Dir string
+	GoMod, Sum, GoModSum      string
 }
 
 // Released writes dir's go.mod, requiring sax at version, and its go.sum lines, read from `go mod
@@ -32,7 +32,9 @@ type download struct {
 // (debug.BuildInfo's Main.Sum), "" when unknown: when given, the downloaded zip must match it, and
 // the checksum database isn't asked for this module (the binary's sum is the stronger check, and a
 // warm cache then builds with GOPROXY=off). The go.mod's go line is the downloaded go.mod's.
-// Any go.sum already in dir is replaced. env, when non-nil, is the go command's environment in
+// sax's dependencies are required too (as indirect), and their go.sum lines are sax's own go.sum's,
+// read from the downloaded module, which the zip's sum (wantSum, or the checksum database's)
+// covers. Any go.sum already in dir is replaced. env, when non-nil, is the go command's environment in
 // place of os.Environ() (tests).
 func Released(ctx context.Context, dir, version, wantSum string, env []string) error {
 	if env == nil {
@@ -71,12 +73,60 @@ func Released(ctx context.Context, dir, version, wantSum string, env []string) e
 	if b, err := os.ReadFile(d.GoMod); err == nil {
 		goLine = cmp.Or(goDirective(b), goLine)
 	}
-	mod := fmt.Sprintf("module sax-check-build\n\ngo %s\n\nrequire %s %s\n", goLine, Module, version)
-	sum := fmt.Sprintf("%s %s %s\n%s %s/go.mod %s\n", Module, version, d.Sum, Module, version, d.GoModSum)
+	var deps []string
+	if b, err := os.ReadFile(d.GoMod); err == nil {
+		deps = Requires(b)
+	}
+	depSum := ""
+	if len(deps) > 0 {
+		b, err := os.ReadFile(filepath.Join(d.Dir, "go.sum"))
+		if err != nil {
+			return fmt.Errorf("reading sax %s's go.sum for its dependencies: %w", version, err)
+		}
+		depSum = string(b)
+	}
+	mod := fmt.Sprintf("module sax-check-build\n\ngo %s\n\nrequire %s %s\n%s", goLine, Module, version, IndirectRequires(deps))
+	sum := fmt.Sprintf("%s %s %s\n%s %s/go.mod %s\n", Module, version, d.Sum, Module, version, d.GoModSum) + depSum
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(mod), 0o600); err != nil {
 		return err
 	}
 	return os.WriteFile(filepath.Join(dir, "go.sum"), []byte(sum), 0o600)
+}
+
+// Requires are a go.mod's requirements, "<path> <version>" each, from require lines and blocks.
+func Requires(mod []byte) []string {
+	var out []string
+	block := false
+	sc := bufio.NewScanner(bytes.NewReader(mod))
+	for sc.Scan() {
+		line, _, _ := strings.Cut(sc.Text(), "//")
+		f := strings.Fields(line)
+		switch {
+		case block && len(f) == 1 && f[0] == ")":
+			block = false
+		case block && len(f) == 2:
+			out = append(out, f[0]+" "+f[1])
+		case len(f) == 2 && f[0] == "require" && f[1] == "(":
+			block = true
+		case len(f) == 3 && f[0] == "require":
+			out = append(out, f[1]+" "+f[2])
+		}
+	}
+	return out
+}
+
+// IndirectRequires is a go.mod require block holding reqs (Requires' form) as indirect, "" for none.
+func IndirectRequires(reqs []string) string {
+	if len(reqs) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\nrequire (\n")
+	for _, r := range reqs {
+		b.WriteString("\t" + r + " // indirect\n")
+	}
+	b.WriteString(")\n")
+	return b.String()
 }
 
 // goDirective is a go.mod's go line's version, or "".

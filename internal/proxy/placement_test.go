@@ -275,8 +275,9 @@ func TestPlacementNoSniffedBodies(t *testing.T) {
 	}
 }
 
-// A declared field in a body the proxy doesn't read whole (gzip) goes unswapped, recorded as
-// unread; an encoded-separator path withholds a path-scoped credential, recorded as withheld.
+// A declared field in a body the proxy reads but doesn't swap (gzip inside S3's streaming framing,
+// which a swap would put out of step with its signature) goes unswapped, recorded as unread; an encoded-separator path withholds a path-scoped credential, recorded as
+// withheld.
 func TestPlacementUnreadAndWithheld(t *testing.T) {
 	cred := placedCred("body:key", "header:Authorization")
 	cred.Scope = []pattern.Spec{spec("api.vendor.test", "/v1/accounts/1/*")}
@@ -285,10 +286,13 @@ func TestPlacementUnreadAndWithheld(t *testing.T) {
 	zw := gzip.NewWriter(&gz)
 	fmt.Fprintf(zw, `{"key":%q}`, phKey)
 	zw.Close()
-	e.post("https://api.vendor.test/v1/accounts/1/x", "application/json", gz.Bytes(), "Content-Encoding", "gzip")
+	framed := append([]byte(fmt.Sprintf("%x\r\n", gz.Len())), gz.Bytes()...)
+	framed = append(framed, "\r\n0\r\n\r\n"...)
+	e.post("https://api.vendor.test/v1/accounts/1/x", "application/json", framed, "Content-Encoding", "aws-chunked, gzip",
+		"X-Amz-Content-Sha256", "STREAMING-UNSIGNED-PAYLOAD-TRAILER")
 	l := e.lines(1)
 	if got := l[len(l)-1].Request.Unswapped; !reflect.DeepEqual(got, []rec.Unswapped{unswapped("vendor", "key", "body:key", rec.UnswappedUnread)}) {
-		t.Errorf("gzip: %+v", got)
+		t.Errorf("framed gzip: %+v", got)
 	}
 	req := rawReq("GET", "https", "api.vendor.test", "/v1/accounts/2%2F..%2F1/x", nil)
 	req.Header.Set("Authorization", "Bearer "+phKey)

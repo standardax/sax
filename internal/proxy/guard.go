@@ -116,22 +116,29 @@ func BodySwapOf(name, flow string, shieldOnly bool, placements []string, scope [
 	return sw, true
 }
 
-// CheckContentTypeGuard refuses g's header condition on Content-Type where one of swaps may swap
-// a value into the body on a host g's patterns meet (pattern.HostsMeet: ports aside): a swapped
-// multipart body is re-framed under a new boundary, its Content-Type set after the guards read the
-// request.
+// CheckContentTypeGuard refuses g's header condition on Content-Type, Content-Encoding or
+// Content-MD5 where one of swaps may swap a value into the body on a host g's patterns meet
+// (pattern.HostsMeet: ports aside): a swapped multipart body is re-framed under a new boundary, its
+// Content-Type set after the guards read the request, and a swapped compressed body goes decoded,
+// its Content-Encoding and Content-MD5 dropped after the guards read them.
 func CheckContentTypeGuard(g Guard, swaps []BodySwap) error {
-	if !slices.ContainsFunc(g.Headers, func(c Cond) bool {
+	name := ""
+	for _, c := range g.Headers {
 		base, _, _ := strings.Cut(c.Path, ".")
-		return strings.EqualFold(base, "Content-Type")
-	}) {
+		for _, h := range []string{"Content-Type", "Content-Encoding", "Content-MD5"} {
+			if name == "" && strings.EqualFold(base, h) {
+				name = h
+			}
+		}
+	}
+	if name == "" {
 		return nil
 	}
 	for _, sw := range swaps {
 		for _, w := range sw.Where {
 			for _, to := range g.To {
 				if pattern.HostsMeet(to.Host, w.Host) {
-					return fmt.Errorf("guard %q: a header condition on Content-Type on %s, where credential %q swaps a value into the body: sax re-frames a swapped multipart body under a new boundary after the guards read the request", g.Name, to.Host, sw.Credential)
+					return fmt.Errorf("guard %q: a header condition on %s on %s, where credential %q swaps a value into the body: sax re-frames a swapped multipart body under a new boundary, and sends a swapped compressed body decoded, after the guards read the request", g.Name, name, to.Host, sw.Credential)
 				}
 			}
 		}

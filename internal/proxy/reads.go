@@ -356,7 +356,7 @@ func flatten(out url.Values, k string, v any, depth int, top bool) {
 }
 
 // readBody is a request body as guards, charges and the meter read it: decoded by its
-// Content-Encoding (decodeHeader), with S3's "aws-chunked" framing (the AWS SDKs' streaming
+// Content-Encoding (decodeRequestHeld: br and zstd too), with S3's "aws-chunked" framing (the AWS SDKs' streaming
 // uploads) taken off first. ok is false when it can't be read whole: an encoding the proxy
 // doesn't read, or a framing or stream that doesn't parse (decodeHeader's limit: swapLimit+1).
 func readBody(h http.Header, head []byte) ([]byte, bool) { return readBodyHeld(h, head, nil) }
@@ -397,7 +397,7 @@ func readBodyHeld(h http.Header, head []byte, hold *bodyHold) ([]byte, bool) {
 	if unencoded(h) {
 		return head, true
 	}
-	return decodeHeaderHeld(h, head, swapLimit+1, hold)
+	return decodeRequestHeld(h, head, swapLimit+1, hold)
 }
 
 // awsDechunk takes off S3's aws-chunked framing: chunks "<hex size>[;chunk-signature=<hex>]\r\n

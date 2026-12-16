@@ -540,7 +540,7 @@ const (
 	UnswappedUndeclared = "undeclared" // where it was isn't one of the part's placements
 	UnswappedPartial    = "partial"    // a declared query key, body field or Basic component held more than the placeholder
 	UnswappedAmbiguous  = "ambiguous"  // a declared place the proxy couldn't read one way only (a repeated or look-alike key, several Content-Types)
-	UnswappedUnread     = "unread"     // a declared body field in a body the proxy didn't read whole (encoded, or past 32 MiB)
+	UnswappedUnread     = "unread"     // a declared body field in a body the proxy didn't read whole (an encoding it doesn't decode, or past 32 MiB)
 	UnswappedWithheld   = "withheld"   // the credential isn't swapped on a path with an encoded separator
 )
 
