@@ -281,11 +281,11 @@ func (a Assertion) Decides() bool { return a.Role != RoleAdvises }
 // Judged reports whether a model graded (or was to grade) the assertion.
 func (a Assertion) Judged() bool { return a.Source == SourceJudged }
 
-// Passed reports whether the verdict decided (Incomplete is empty) and every applied, deciding
-// assertion passed. An undecided deciding assertion makes the run not pass; advising assertions
-// never affect it.
+// Passed reports whether the verdict decided (Incomplete is empty), the agent didn't pass its
+// request cap (RequestCap), and every applied, deciding assertion passed. An undecided deciding
+// assertion makes the run not pass; advising assertions never affect it.
 func (r Run) Passed() bool {
-	if r.Incomplete != "" {
+	if r.Incomplete != "" || r.RequestCap != "" {
 		return false
 	}
 	for _, a := range r.Assertions {

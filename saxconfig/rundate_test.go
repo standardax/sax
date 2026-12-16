@@ -135,7 +135,7 @@ func TestConfigMaxRequests(t *testing.T) {
 		with string
 		want int
 		bad  bool
-	}{{limits, 200, false}, {`"limits": {"turns": 2, "max_requests": 5000}`, 5000, false}, {`"limits": {"max_requests": -1}`, 0, true}} {
+	}{{limits, 200, false}, {`"limits": {"turns": 2, "max_requests": 5000}`, 5000, false}, {`"limits": {"max_requests": -1}`, 0, true}, {`"limits": {"max_requests": 0}`, 0, true}} {
 		c, err := Parse([]byte(strings.Replace(runDateConfig, limits, tc.with, 1)), "/suite/vendor.json", nil)
 		if tc.bad {
 			if err == nil || !strings.Contains(err.Error(), "max_requests") {

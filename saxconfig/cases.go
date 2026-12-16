@@ -308,7 +308,7 @@ func (l *loader) readLimits(n *node) sax.Limits {
 		lim.GradeVendorUSD, _ = l.num(v)
 	}
 	if v := n.get("max_requests"); v != nil {
-		if lim.MaxRequests, _ = l.integer(v); lim.MaxRequests < 0 || lim.MaxRequests > 100000 {
+		if lim.MaxRequests, _ = l.integer(v); lim.MaxRequests < 1 || lim.MaxRequests > 100000 {
 			l.bad(v.path, "max_requests: want 1 to 100000 (leave it out for the default, %d)", proxy.DefaultMaxRequests)
 		}
 	}

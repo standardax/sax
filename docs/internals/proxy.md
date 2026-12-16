@@ -81,11 +81,13 @@ name may not also be a credential's. Their placeholders are kept in the record l
 format matches them (`TestKeylessNeverSwappedAndCapped`,
 `TestKeylessDefaultCapAndTokenURL`, `TestKeylessConfigValidate`, `TestKeylessPlaceholderKeptFromKeyPatterns`).
 
-`max_requests` (`requestcap.go`) is the attempt's request cap: `admit` counts a request that carries a run
-credential (its `using` before the keyless credentials join it, `harness` alone not counting), from anything but
+`max_requests` (`requestcap.go`) is the attempt's request cap: `admit` counts a request to a credential's scope
+that carries a run credential (its `using` before the keyless credentials join it, `harness` alone not counting),
+from anything but
 the harness, the person and the static probe, after the guards and the tool guards (`mcpRequest`), so their
 refusals stay theirs and aren't counted. With `host_spend_file`, the agent's container's count from the host's
-`session` until its `grading` (latched); a sidecar's always. Past the cap, after a one-second pause (`tarpit`), the
+`session` (latched) until its `grading` (latched); a sidecar's always. Past the cap, the request's held body is
+given back, and after a pause of about a second (jittered, one refusal waiting at a time across the proxy: `tarpit`), the
 generic 403, recorded with `refused` `request cap`, and a remote MCP tool call in it is recorded refused
 (`TestRequestCapRefusesPastIt`, `TestRequestCapCountsTheSessionOnly`).
 

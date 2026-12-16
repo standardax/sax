@@ -682,8 +682,11 @@ func (p *Proxy) admit(w http.ResponseWriter, r *http.Request, e *entry) bool {
 	}
 	// Whether it carries a run credential, read before the keyless ones join Using: the request
 	// cap counts those (the harness's own key alone doesn't make a request keyed).
+	// Only a request to a credential's scope counts: a placeholder sent elsewhere (a local MCP
+	// server's own start-up call, a typo'd host) isn't the product's API.
 	keyed := !e.harness && !e.strict && e.source != PersonSource &&
-		slices.ContainsFunc(e.line.Request.Using, func(n string) bool { return n != HarnessCredential })
+		slices.ContainsFunc(e.line.Request.Using, func(n string) bool { return n != HarnessCredential }) &&
+		len(p.sec.scoped(e.scheme, e.host, e.u.Path, e.q, hostSource)) > 0
 	// A keyless credential's placeholders are never swapped: its requests go as the agent sent
 	// them, up to its cap.
 	e.line.Request.Using = p.keylessUsing(e.line.Request.Using, e.requestHay())
@@ -701,6 +704,7 @@ func (p *Proxy) admit(w http.ResponseWriter, r *http.Request, e *entry) bool {
 	if keyed && p.overRequestCap(e.source) {
 		e.line.Request.Refused = rec.RefusedRequestCap
 		e.mc.refuse(rec.RefusedRequestCap)
+		e.releaseHead() // what its body held of the proxy's budget isn't held through the pause
 		tarpit(r.Context())
 		p.forbid(w, e)
 		return false

@@ -661,6 +661,7 @@ func diffLimits(d *Diff, id string, o, c *LimitSpec, oText, cText string) {
 	num("vendor spend per run", o.VendorUSD, c.VendorUSD, none(money))
 	num("vendor spend for grading per run", o.GradeVendorUSD, c.GradeVendorUSD, none(money))
 	num("vendor spend per run folder", o.CaseVendorUSD, c.CaseVendorUSD, none(money))
+	num("the agent's requests with the run's credentials", float64(o.MaxRequests), float64(c.MaxRequests), none(func(v float64) string { return fmt.Sprint(int(v)) }))
 	listDiff(d, "vendor price", id+": ", o.Charges, c.Charges)
 }
 

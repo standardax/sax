@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"context"
+	"math/rand/v2"
 	"sync"
 	"time"
 )
@@ -62,9 +63,21 @@ func (p *Proxy) overRequestCap(source string) bool {
 	return c.n > max
 }
 
-// tarpit waits requestCapTarpit, or until ctx ends, before a refusal at the request cap.
+// tarpitSlot lets one refusal at the request cap wait at a time across the proxy, so parallel
+// loops are refused at about one a second together, not one a second each.
+var tarpitSlot = make(chan struct{}, 1)
+
+// tarpit waits its turn and then about requestCapTarpit (between half and one and a half of it,
+// so the pause doesn't time the cap), or until ctx ends, before a refusal at the request cap.
 func tarpit(ctx context.Context) {
-	t := time.NewTimer(requestCapTarpit)
+	select {
+	case tarpitSlot <- struct{}{}:
+		defer func() { <-tarpitSlot }()
+	case <-ctx.Done():
+		return
+	}
+	d := requestCapTarpit/2 + time.Duration(rand.Int64N(int64(requestCapTarpit)+1))
+	t := time.NewTimer(d)
 	defer t.Stop()
 	select {
 	case <-t.C:

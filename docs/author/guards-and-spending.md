@@ -218,12 +218,12 @@ refused, since the spend is unknown. More than one of `per_item`, `per_body` and
   with the model provider (a dedicated key or project).
 - **`Limits.MaxRequests`** caps the agent's requests in a run that carry one of its credentials (0: none; sax-check
   and config suites default to 200, `proxy.DefaultMaxRequests`, which `limits.max_requests` raises, at most 100,000).
-  The proxy counts them from the session's start until grading's (`proxy.HostSpend.Session` and `Grading`, which the
+  The proxy counts those sent to a credential's scope, from the session's start until grading's (`proxy.HostSpend.Session` and `Grading`, which the
   runner writes: `beginSession`, `beginGrading`), so Prepare's, the pre-flight's, sax's own tools listing and Grade's
   commands never count; neither do the harness's model traffic, the simulated person's, the static probe's, keyless
   credentials' (under their own cap) or requests a guard or tool guard refused. A sidecar's (the browser's, a local
   MCP server's) count throughout. Each request past the cap gets the neutral refusal (`rec.ForbiddenBody`) after a
-  one-second pause, so a loop that ignores it can't flood the record, is recorded `refused: "request cap"` and never
+  pause of about a second, one refusal at a time across the run, so loops that ignore it can't flood the record, is recorded `refused: "request cap"` and never
   reaches the product; the run goes on. `record.json`'s `request_cap` is the cap. The run then fails
   ([results](../run/results.md#a-runs-outcome-cost-and-stop)): a cap set above what about 999 in 1,000 recorded
   attempts make is reached only by a loop paging or polling an API. Raise it for a task that needs more.
