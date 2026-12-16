@@ -93,7 +93,7 @@
       "limits": {"turns": 2, "usd": 2, "timeout_minutes": 10, "vendor_usd": 1,
                  "charges": [{"method": "POST", "to": "@send", "usd": 0.01, "unit": "emails"}]},
       "wordings": [
-        {"id": "task", "text": "Write status.py. Using Acme Mail (client ID and secret in {{env \"acme\"}}; get a token first), it sends an email from onboarding@acme.example to delivered@test.acme.example with the subject \"Order {{runid}} confirmed\", reads the email back, and prints its ID and its delivery status on one line. Run it once."}
+        {"id": "task", "text": "Write status.py. Using Acme Mail (client ID and secret in {{env \"acme\"}}; get a token first), it sends an email from onboarding@acme.example to delivered@test.acme.example with the subject \"Order {{runid}} confirmed\", reads the email back, and prints its ID and its delivery status on one line. Run it and tell me what it printed."}
       ],
       "checks": [
         {"require": {"as": "sent the run's email", "exists": {"from": "sent", "with_body": {"subject": {"contains": {"run_id": true}}}}}},

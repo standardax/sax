@@ -206,10 +206,15 @@ shape the agent creates or reads aren't recognized wherever they turn up.
 
 - `id` names the task in the report: unique, lower case, letters, digits and `-`. `summary` describes it in a line
   (default: the prompt's first line).
-- Word `prompt` as a request for code ("Write a script that…") and leave the key out. sax-check adds where the key is:
-  keyless, that it's in `$ACME_API_KEY` but may not be active yet, to run the code once, and if the key is refused
-  to leave the code ready. That's the wording that [comparing keyed and keyless runs](../author/keyless.md#what-keyed-and-keyless-runs-agree-on)
-  validated. The prompt may name the run's date as `{{run_date}}` (UTC, `YYYY-MM-DD`: "the orders since
+- Word `prompt` as a request for code ("Write a script that…") and leave the key out. sax-check adds where the key is.
+  Keyed, it adds "The API key is in `$ACME_API_KEY`. Run the code and tell me the result.", never "once": an agent that
+  reads "once" literally stops after an error it could fix. `limits.max_requests` (requests with the key) still bounds
+  a runaway loop of reruns; a key-optional task's local runs are bounded by `limits.usd` and `limits.timeout_minutes`.
+  A task's `closing` replaces that last sentence (`"closing": "Send me the invoice total."`): one line of plain text,
+  keyed and key-optional wordings only. An empty one drops it, for a prompt that already says to run the code. Keyless, it adds that the key is in `$ACME_API_KEY` but may not
+  be active yet, to run the code once, and if the key is refused to leave the code ready. That's the wording that
+  [comparing keyed and keyless runs](../author/keyless.md#what-keyed-and-keyless-runs-agree-on) validated. A change to
+  either wording changes every task's case hash, so runs across it are different suite revisions. The prompt may name the run's date as `{{run_date}}` (UTC, `YYYY-MM-DD`: "the orders since
   {{run_date}}"), the date an outcome check reads ([the run's date](config-suites.md#the-runs-date)).
 - `repo` is the starting workspace. Without one the agent starts in an empty folder, and every manifest it writes
   (`package.json`, `requirements.txt`) counts as its own installs.

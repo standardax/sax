@@ -254,6 +254,7 @@ type Task (not comparable) struct
 	Repo string `json:"repo,omitempty"`
 	Accountless bool `json:"accountless,omitempty"`
 	KeyOptional bool `json:"key_optional,omitempty"`
+	Closing *string `json:"closing,omitempty"`
 	Expect *Expect `json:"expect,omitempty"`
 	Outcome encoding/json/jsontext.Value `json:"outcome,omitempty"`
 	Exclusive []string `json:"exclusive,omitempty"`

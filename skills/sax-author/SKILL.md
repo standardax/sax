@@ -91,6 +91,7 @@ Rules that matter most:
   exactly one answered POST to the batch endpoint, "use the SDK" is the SDK's user agent. Read the program's answer as
   JSON fields of its `output_file`, never regexes over printed JSON. Never pin a command line, forbid words in one,
   or require one folder over another.
+- Never write "run it once" (or "only once") in a keyed task or wording: an agent that reads it literally fixes its code after an error it could recover from and stops without running it again, so the run fails on the wording. Ask for the result ("Run the code and tell me the result.", which sax-check adds to vendor.json tasks itself; a task's `closing` replaces it). "Once" belongs to keyless wordings alone, where the key is expected to be turned down; `limits.max_requests` bounds runaway reruns (`docs/check/config.md#the-tasks`).
 - A goal-style config case (build something, get an answer) names its program in the wording and in
   `outcome.deliverable`, and decides on what that program printed: a code check on `deliverable_last`'s output where
   the answer is fixed, else a deliverable judge with explicit criteria, which never reads the conversation

@@ -306,6 +306,10 @@ type Task struct {
 	// a local dev server: a run that never calls the API isn't failed for it. It needs an outcome
 	// check, which then decides the run.
 	KeyOptional bool `json:"key_optional,omitempty"`
+	// Closing replaces the sentence sax-check ends a keyed task's wording with, after where the key
+	// is ("Run the code and tell me the result."); empty, the wording ends with where the key is. Keyless
+	// wordings keep their own.
+	Closing *string `json:"closing,omitempty"`
 	// Expect replaces "any 2xx" as the status each API endpoint's last call must end in
 	// (api-calls-succeed), for a task whose right outcome isn't a success.
 	Expect *Expect `json:"expect,omitempty"`
@@ -329,6 +333,25 @@ func (t Task) validateKeyOptional(i int, at string, bad badFunc) {
 	}
 	if t.KeyOptional && !t.HasOutcome() {
 		bad(at+".key_optional", "tasks[%d] (%s): key_optional needs an outcome check: with no API call required, only the outcome can tell a run that did the task from one that did nothing", i, t.ID)
+	}
+}
+
+// validateClosing reports a closing sentence sax-check can't append as written: on an accountless
+// task (its wording is the prompt alone), on several lines, or holding "{{" (it isn't a template).
+func (t Task) validateClosing(i int, at string, bad badFunc) {
+	if t.Closing == nil {
+		return
+	}
+	c := *t.Closing
+	switch {
+	case t.Accountless:
+		bad(at+".closing", "tasks[%d] (%s): closing ends a keyed task's wording; an accountless task's wording is its prompt alone", i, t.ID)
+	case strings.ContainsFunc(c, func(r rune) bool { return unicode.IsControl(r) || r == '\u2028' || r == '\u2029' }):
+		bad(at+".closing", "tasks[%d] (%s): closing is one line of text", i, t.ID)
+	case c != "" && strings.TrimSpace(c) == "":
+		bad(at+".closing", "tasks[%d] (%s): closing is a sentence, or empty for none", i, t.ID)
+	case strings.Contains(c, "{{"):
+		bad(at+".closing", "tasks[%d] (%s): closing is plain text, not a template: name the key in the prompt instead", i, t.ID)
 	}
 }
 
@@ -962,6 +985,7 @@ func (c *Config) validate(bad badFunc) {
 			bad(at, "tasks[%d] (%s): accountless needs the accountless section", i, t.ID)
 		}
 		t.validateKeyOptional(i, at, bad)
+		t.validateClosing(i, at, bad)
 		if t.Repo != "" && !localPath(t.Repo) {
 			bad(at+".repo", "tasks[%d].repo: relative to vendor.json's folder, without ..", i)
 		}
