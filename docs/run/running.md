@@ -8,7 +8,7 @@ does for `sax-check`.
 
 ## Defaults and the cost estimate
 
-The judge's provider flags are `-judge-provider <anthropic|openai|openai-decisions|jev|gemini>`, `-judge-escalate
+The judge's provider flags are `-judge-provider <anthropic|openai|openai-decisions|jev|gemini|gemini-decisions>`, `-judge-escalate
 <provider>[:<model>][,threshold=<above 0, at most 1>][,on-fail]` (it replaces sax.lock's and the suite's escalation whole; `none` turns it off) and
 `-judge-escalate-key-env <ref>`; a `-judge-key-env` (and `-harness-key-env`) may be a secret reference. `-sandbox`, `-inbox`, `-store` and `-locks` choose
 the sandbox backend, the inbox provider, run storage and where `Exclusive` is held. All are in [extend](../extend/README.md).

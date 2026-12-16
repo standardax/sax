@@ -10,7 +10,7 @@ keeps code outside sax's import path from adding one. A new backend, provider or
 it in a pull request to sax. Three shapes:
 
 - **Built in:** registered by its own package's `init` (Mailpit, the environment and `file://` secrets, local storage
-  and locks, and the judges anthropic, openai, openai-decisions and gemini). Every suite has it.
+  and locks, and the judges anthropic, openai, openai-decisions, gemini and gemini-decisions). Every suite has it.
 - **An integration without a dependency:** an internal package with an idempotent `Register()`
   (`internal/secrets/onepassword`, `internal/secrets/gcpsm`, `internal/store/gcs`, `internal/lock/gcslease`,
   `internal/llm/jev`, `internal/inbox/mailtrap`), and a public opt-in package, `integrations/<vendor>`, whose `init`

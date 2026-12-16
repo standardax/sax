@@ -87,7 +87,7 @@ record knows (`newRecord`'s secrets, passed tokens included) is `[redacted]`. Th
 The judge answers
 `{"pass": bool, "reason": string, "evidence": [string], "sections": [string]}`; an answer that can't be read (or a failed call) is retried
 once, then the sample is undecided. A refusal that would come back the same (a 4xx other than 408 and 429) isn't
-retried, a 429 waits for its `Retry-After` (at most 30 s), and a 401 refuses the key for the rest of that judge's calls
+retried, a 429 waits for its `Retry-After` (at most 30 s), and a 401 (or Google's invalid or expired key, a 400) refuses the key for the rest of that judge's calls
 (`GradeWithRetry`). `JudgeSamples(n)` grades n times: pass or fail by more than half, otherwise
 undecided. Decided samples are cached in the run folder's `judgments.json` (0600) by sha256 of (rubric, bundle
 with the rubric's files section, model, the judge's framing) for Anthropic, and of (rubric, bundle, provider/model, the
