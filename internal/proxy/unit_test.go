@@ -9,8 +9,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/standin"
@@ -195,14 +197,23 @@ func TestPassRetriesAFailedWrite(t *testing.T) {
 	}
 }
 
-// The CA, which the agent sees, names neither sax nor the run; nor do the leaves it mints.
+// The CA, which the agent sees, names neither sax, the run, a proxy nor interception; nor do the
+// leaves it mints. Both are dated as an ordinary company root and site certificate are: the root
+// made a year or more ago for ten years, the leaf some days ago for 90, never past the root.
 func TestCASubjectIsNeutral(t *testing.T) {
 	a, err := newAuthority()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := a.cert.Subject.String(); got != "CN=Internal Proxy Root CA,O=Internal" {
+	if got := a.cert.Subject.String(); got != "CN=Corporate Root CA G2,O=Corporate IT" {
 		t.Errorf("subject %q", got)
+	}
+	now := time.Now()
+	if age := now.Sub(a.cert.NotBefore); age < 399*24*time.Hour || age > 801*24*time.Hour {
+		t.Errorf("the CA is %s old, want 400 to 800 days", age)
+	}
+	if got := a.cert.NotBefore.AddDate(10, 0, 0); !a.cert.NotAfter.Equal(got) {
+		t.Errorf("the CA is valid until %s, want ten years from %s", a.cert.NotAfter, a.cert.NotBefore)
 	}
 	leaf, err := a.leaf("api.example.com")
 	if err != nil {
@@ -212,10 +223,21 @@ func TestCASubjectIsNeutral(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{c.Subject.String(), c.Issuer.String()} {
-		if strings.Contains(strings.ToLower(s), "sax") {
-			t.Errorf("names sax: %q", s)
+	for _, s := range []string{c.Subject.String(), c.Issuer.String(), a.cert.Subject.String()} {
+		for _, w := range []string{"sax", "proxy", "intercept", "mitm", "internal"} {
+			if strings.Contains(strings.ToLower(s), w) {
+				t.Errorf("names %s: %q", w, s)
+			}
 		}
+	}
+	if c.Subject.CommonName != "api.example.com" || !slices.Equal(c.DNSNames, []string{"api.example.com"}) {
+		t.Errorf("leaf names: %q %v", c.Subject.CommonName, c.DNSNames)
+	}
+	if age := now.Sub(c.NotBefore); age < 24*time.Hour-time.Minute || age > 30*24*time.Hour+time.Minute {
+		t.Errorf("the leaf is %s old, want 1 to 30 days", age)
+	}
+	if got := c.NotAfter.Sub(c.NotBefore); got != 90*24*time.Hour || c.NotAfter.After(a.cert.NotAfter) {
+		t.Errorf("the leaf is valid %s, until %s (the CA until %s)", got, c.NotAfter, a.cert.NotAfter)
 	}
 }
 

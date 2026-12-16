@@ -241,8 +241,10 @@ Errors are redacted (a timeout stays a `net.Error` timeout), and a response's `R
 
 The proxy writes, in `out_dir`:
 
-- `ca.pem`: the per-run CA certificate (ECDSA P-256, valid 7 days, subject `CN=Internal Proxy Root CA, O=Internal`:
-  the agent sees it, so it names neither sax nor the run; the key never leaves memory). It's written
+- `ca.pem`: the per-run CA certificate (ECDSA P-256, subject `CN=Corporate Root CA G2, O=Corporate IT`, dated 400 to
+  800 days back and valid ten years; its leaves dated 1 to 30 days back for 90 days: the agent sees them, so they name
+  neither sax, the run nor a proxy, and read as a company's own root and a site's certificate; the key never leaves
+  memory; what the agent can still tell is in [guarantees](../guarantees.md#the-agents-blindness), "Visible by design"). It's written
   atomically once the port is bound, so its presence means the proxy accepts connections;
 - `requests.jsonl` (0600, as are the proxy's other files but `ca.pem`): one line per request, `{"t": "<RFC 3339 nano>", "request": <rec.Request>, "truncated":
   {"body": <bytes>, "resp_body": <bytes>}}`, with `Event.At`, `Event.Turn` and `Event.Source` left empty (the runner

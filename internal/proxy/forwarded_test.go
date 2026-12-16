@@ -303,3 +303,31 @@ func TestHashInTheRequestTarget(t *testing.T) {
 		}
 	}
 }
+
+// The proxy adds nothing to a request or a response that says a proxy handled it: no Via,
+// Forwarded or X-Forwarded-* to the upstream (plain HTTP goes through the same handle), none to
+// the client; the
+// agent's own are passed on as it sent them.
+func TestNoProxyHeadersAdded(t *testing.T) {
+	marks := []string{"Via", "Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-Ip", "Proxy-Agent"}
+	e := newEnv(t, Config{}, map[string]http.HandlerFunc{"free.test": echo})
+	for _, u := range []string{"https://free.test/x"} {
+		resp, _ := e.get(u)
+		if resp.StatusCode != 200 {
+			t.Fatalf("%s: %d", u, resp.StatusCode)
+		}
+		up, _ := e.last()
+		for _, h := range marks {
+			if v := up.Header.Values(h); len(v) > 0 {
+				t.Errorf("%s: the upstream got %s: %q", u, h, v)
+			}
+			if v := resp.Header.Values(h); len(v) > 0 {
+				t.Errorf("%s: the client got %s: %q", u, h, v)
+			}
+		}
+	}
+	e.get("https://free.test/y", "X-Forwarded-For", "10.1.2.3", "Via", "1.1 agent")
+	if up, _ := e.last(); up.Header.Get("X-Forwarded-For") != "10.1.2.3" || up.Header.Get("Via") != "1.1 agent" {
+		t.Errorf("the agent's own headers: %v", up.Header)
+	}
+}
