@@ -933,6 +933,9 @@
         },
         "verdicts": {
           "$ref": "#/$defs/verdicts"
+        },
+        "wording": {
+          "type": "object"
         }
       },
       "required": [

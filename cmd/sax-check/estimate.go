@@ -57,6 +57,9 @@ type estimateOutput struct {
 	// LiveNotice is the live-key notice of a -keyed estimate whose credential is live: what the
 	// run would use, under this -max-usd, and the code its -live-notice needs.
 	LiveNotice *LiveNotice `json:"live_notice,omitempty"`
+	// Prompts are the wordings of the tasks that run, in each of the run's modes, as sax-check
+	// sends them: the parts sax-check adds, each with where it came from (checkconfig.Prompt).
+	Prompts []checkconfig.Prompt `json:"prompts"`
 }
 
 // planSteps returns the task modes and whether the pick study will run for o and mode: not with
@@ -114,6 +117,7 @@ func runEstimateOnly(c *Config, o options, sel Selection, mode string, warns []s
 			Harnesses:   sel.Harnesses,
 			Skipped:     sel.Skipped,
 			Lines:       []checkconfig.EstimateLine{},
+			Prompts:     promptsIn(c, modes),
 		}
 		for _, l := range est.Lines {
 			l.USD = math.Round(l.USD*10000) / 10000
@@ -139,5 +143,6 @@ func runEstimateOnly(c *Config, o options, sel Selection, mode string, warns []s
 		}
 		fmt.Fprintf(stdout, "sax-check: estimate about $%.2f (%s; %s; cap $%.2f): over (pass -max-usd %d)\n", total, est.Parts(), harnessesLine(&sel, nil), o.maxUSD, need)
 	}
+	printPrompts(stdout, promptsIn(c, modes), c)
 	return 0
 }

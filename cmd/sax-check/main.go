@@ -389,9 +389,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if o.keyed {
 		mode = modeKeyed
 	}
-	if o.keyed && !o.staticOnly {
-		sayWarnings(&warns, o, stderr, noOutcomeWarnings(c)...)
-	}
+	sayWarnings(&warns, o, stderr, taskWarnings(c, o, mode)...)
 	if o.keyed || o.estimateOnly {
 		warns = append(warns, c.KeyedMCPWarnings()...)
 	}
@@ -511,6 +509,23 @@ func noOutcomeWarnings(c *Config) []string {
 			"add an outcome that reads what the delivered program printed or wrote (docs/check/config.md)", i, t.ID))
 	}
 	return out
+}
+
+// taskWarnings are the warnings about the tasks that run: keyed, those nothing proves; and the
+// notes on their wordings, in the modes that run.
+func taskWarnings(c *Config, o options, mode string) []string {
+	if o.staticOnly {
+		return nil
+	}
+	var out []string
+	if o.keyed {
+		out = noOutcomeWarnings(c)
+	}
+	if o.reportOnly { // -report reads runs already made
+		return out
+	}
+	modes, _ := planSteps(c, o, mode)
+	return append(out, promptWarnings(c, modes)...)
 }
 
 // sayWarnings adds ws (each "" left out) to warns and prints them, except under -estimate-only,

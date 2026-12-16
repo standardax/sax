@@ -388,7 +388,7 @@ func (l *loader) strsMap(n *node) map[string][]string {
 // vendorKeys are the top-level keys checkconfig decodes: sax-check's vendor.json.
 var vendorKeys = []string{"product", "vendor", "aliases", "ambiguous", "domains", "home", "docs", "pages", "pricing",
 	"api", "openapi", "mcp", "credential", "current_version", "recommended", "deprecated", "packages", "facts", "tasks",
-	"accountless", "limits", "pick", "peers", "secret_formats", "not_secrets", "standards", "crawl"}
+	"wording", "accountless", "limits", "pick", "peers", "secret_formats", "not_secrets", "standards", "crawl"}
 
 // load reads the config in phases, each its own function: sax-check's fields, the shared parts
 // (defines, patterns, credentials, guards, step sets), the product, the cases, and the suite's

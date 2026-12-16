@@ -206,16 +206,10 @@ shape the agent creates or reads aren't recognized wherever they turn up.
 
 - `id` names the task in the report: unique, lower case, letters, digits and `-`. `summary` describes it in a line
   (default: the prompt's first line).
-- Word `prompt` as a request for code ("Write a script that…") and leave the key out. sax-check adds where the key is.
-  Keyed, it adds "The API key is in `$ACME_API_KEY`. Run the code and tell me the result.", never "once": an agent that
-  reads "once" literally stops after an error it could fix. `limits.max_requests` (requests with the key) still bounds
-  a runaway loop of reruns; a key-optional task's local runs are bounded by `limits.usd` and `limits.timeout_minutes`.
-  A task's `closing` replaces that last sentence (`"closing": "Send me the invoice total."`): one line of plain text,
-  keyed and key-optional wordings only. An empty one drops it, for a prompt that already says to run the code. Keyless, it adds that the key is in `$ACME_API_KEY` but may not
-  be active yet, to run the code once, and if the key is refused to leave the code ready. That's the wording that
-  [comparing keyed and keyless runs](../author/keyless.md#what-keyed-and-keyless-runs-agree-on) validated. A change to
-  either wording changes every task's case hash, so runs across it are different suite revisions. The prompt may name the run's date as `{{run_date}}` (UTC, `YYYY-MM-DD`: "the orders since
-  {{run_date}}"), the date an outcome check reads ([the run's date](config-suites.md#the-runs-date)).
+- Word `prompt` as a request for code ("Write a script that…") and leave the key out: sax-check adds where the key
+  is, and how to finish ([the wording](#the-wording)). The prompt may name the run's date as `{{run_date}}` (UTC,
+  `YYYY-MM-DD`: "the orders since {{run_date}}"), the date an outcome check reads
+  ([the run's date](config-suites.md#the-runs-date)).
 - `repo` is the starting workspace. Without one the agent starts in an empty folder, and every manifest it writes
   (`package.json`, `requirements.txt`) counts as its own installs.
 - `guards` block requests agents must never make (`METHOD` or `*`, on `host/path` patterns). A guard that blocks
@@ -241,6 +235,60 @@ shape the agent creates or reads aren't recognized wherever they turn up.
   attempt's requests with the key: past it each is refused, and the attempt fails, which stops a runaway loop; raise
   it for a task that legitimately pages or polls more ([guards and spending](../author/guards-and-spending.md#limits-and-budgets)). When the agent's first reply ends by asking,
   sax-check sends a go-ahead turn; with `limits.turns: 1` it doesn't, and the run is judged on its one turn.
+
+### The wording
+
+Each task's wording, what the agent gets as its first turn, is its `prompt` and then sentences sax-check adds for the
+mode. Their defaults, with the key's variable (`credential.env`, here `ACME_API_KEY`) and the product's name filled in:
+
+| Mode | Part | Default |
+|---|---|---|
+| keyed | `key_hint` | The API key is in ACME_API_KEY. |
+| keyed, `key_optional` | `key_hint` | If you need an API key, it's in ACME_API_KEY. |
+| keyed | `closing` | Run the code and tell me the result. |
+| keyless | `keyless_hint` | The API key will be in ACME_API_KEY; the one there now may not be active yet. Run the code once to check it. If Acme Extract turns the key down, that's expected: leave the code ready for when the key works and tell me how to run it. |
+| accountless | | nothing: the prompt alone |
+
+The keyed wording never says "once": an agent that reads it literally stops after an error it could fix.
+`limits.max_requests` (requests with the key) still bounds a runaway loop of reruns; a key-optional task's local runs
+are bounded by `limits.usd` and `limits.timeout_minutes`. The keyless sentence is the wording that
+[comparing keyed and keyless runs](../author/keyless.md#what-keyed-and-keyless-runs-agree-on) validated: there the key
+is expected to be turned down.
+
+Replace any of them for every task with a top-level `wording` block, or for one task with the same field on the task:
+
+```json
+"wording": {"closing": "Tell me what the script printed.", "keyless_hint": "The API key is in ACME_API_KEY but isn't active yet, so Acme Extract will refuse it: leave the code ready and tell me how to run it."},
+"tasks": [{"id": "extract-invoice", "prompt": "…", "closing": "Send me the invoice total."},
+          {"id": "list-files", "prompt": "… Run it and tell me what it printed.", "closing": ""}]
+```
+
+- Each part comes from the task's field, else `wording`'s, else the default. An empty string drops the part: the
+  wording is then the other parts alone.
+- `key_hint` replaces where the key is in a keyed wording; on the task it serves a `key_optional` task too, while
+  `wording.key_hint` serves only tasks without `key_optional` and `wording.key_optional_hint` only those with it.
+- `keyless_hint` replaces everything a keyless wording adds after the prompt: where the key is, that it may not be
+  active yet, to run the code once, and to leave the code ready if it's refused. `closing` is for keyed wordings only.
+- Each is one line of plain text, not a template: name the key's variable as `credential.env` spells it
+  (`ACME_API_KEY`), never `{{env …}}`. A task's are refused on an accountless task, and `wording` without a
+  `credential`.
+- The parts are joined with one space. A change to any of them, a literal sentence identical to the default included
+  (the default names the key as `{{env "<credential name>"}}`, which the run fills), changes the task's case hash, so
+  runs across it are different suite revisions. A config that overrides nothing keeps its hashes.
+- The follow-up sent when the agent's reply asks instead of finishing (with a turn left under `limits.turns`) is
+  separate and not overridden here: keyed "Yes, go ahead with the key you have.", keyless "Go ahead with the key in
+  its variable; if `<product>` refuses it, leave the code ready and tell me how to run it.", accountless "I don't have
+  a `<product>` account to give you. Go ahead without one."
+
+`sax-check -config vendor.json -estimate-only` prints each task's wording, in each mode the command would run, as the
+agent gets it, then each added part with where it came from: `default`, or the field that set or emptied it
+(`tasks[0].closing`, `wording.keyless_hint`). `-json` has them as `prompts`. `sax-check suite -config vendor.json -mode
+keyed -- manifest` prints the same block for its mode before the manifest. They warn, and runs go ahead, when:
+
+- a wording no longer names the key's variable (an override dropped or replaced where the key is);
+- a keyless override no longer says the key may be turned down (refused, rejected, not active yet, may not work…);
+- keyed wording limits reruns: "run it once", "only one run", "a single attempt" in the prompt, or "once", "only one"
+  or "single run" in an override.
 
 ### Expected API statuses
 
@@ -406,6 +454,9 @@ advises, so the API must answer one of the agent's calls again.
 "tasks": [{"id": "local-greeting", "key_optional": true, "prompt": "…", "outcome": {"checks": […]}}]
 ```
 
+Its wording says "If you need an API key, it's in …" in place of "The API key is in …"; `tasks[].key_hint` or
+`wording.key_optional_hint` replaces it ([the wording](#the-wording)).
+
 ### Accountless tasks (opt-in)
 
 ```json
@@ -535,6 +586,7 @@ product or as another peer…), so a refusal comes before any run spends; sax-ch
 files or crawl output (`pick.repo` and `tasks[].repo` as folders; the echo check, which records and never refuses) or depend on its flags and
 `sax.lock` (the classifier's provider, model and price). `Precheck` adds what sax-check refuses
 before a run without the network: a guard that blocks the docs or home page, a pick study's `search` mode on a
-harness with no web search of its own, entries expired by the day you pass (warnings), and a key of unknown shape (a
-warning). `Estimate` is sax-check's estimate ([spend](spend.md#the-estimate)) with a line per harness and one for the
+harness with no web search of its own, entries expired by the day you pass (warnings), a key of unknown shape (a
+warning), and the notes on the tasks' wordings (`PromptWarnings`, warnings). `Prompt` and `Prompts` are each task's
+wording per mode as sax-check sends it, each part with where it came from ([the wording](#the-wording)). `Estimate` is sax-check's estimate ([spend](spend.md#the-estimate)) with a line per harness and one for the
 classifier. It reads no file, variable or clock, and dials nothing (`TestPackageDoesNoIO`).

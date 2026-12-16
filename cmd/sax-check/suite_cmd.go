@@ -147,7 +147,26 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		s.FixNotes = append(s.FixNotes, c.fixNote(mode, assertID, fixTask(c, cmdArgs)))
 		s.FixStatusOnly = statusOnly
 	}
+	if cmdName == "manifest" && mode != modePick && !helpAsked(cmdArgs) && !machineManifest(cmdArgs) {
+		// The manifest shows each wording whole; this says which sentences are sax-check's own.
+		printPrompts(stdout, promptsIn(c, []string{mode}), c)
+		fmt.Fprintln(stdout)
+	}
 	return cli.Main(forwarded, s)
+}
+
+// machineManifest is whether manifest's args ask for JSON or a diff, whose output is read as it is.
+func machineManifest(args []string) bool {
+	for _, a := range args {
+		if a == "--" {
+			break
+		}
+		name, _, _ := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		if strings.HasPrefix(a, "-") && (name == "json" || name == "diff") {
+			return true
+		}
+	}
+	return false
 }
 
 // statusOnlyNote is what fix on vendor.json's tasks says about how its runs are decided: by the
