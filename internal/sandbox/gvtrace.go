@@ -118,6 +118,9 @@ func gvParseConfig(b []byte) (string, error) {
 				n++
 				fields = p.ContextFields
 			}
+			if p.Name == "container/start" && slices.Contains(p.OptionalFields, "env") {
+				return "", errors.New("its point container/start asks for the container's environment (optional field env)")
+			}
 		}
 		switch {
 		case n == 0:
@@ -139,8 +142,9 @@ func gvParseConfig(b []byte) (string, error) {
 }
 
 // LocalTraceEnv, set to 1, says the Docker daemon is on sax's own host even though its
-// DOCKER_HOST or context names a socket sax doesn't know as local (a rootless daemon's): gVisor's
-// process trace needs the trace's socket on the daemon's host, where sax listens.
+// DOCKER_HOST or context names a socket sax doesn't know as local: gVisor's process trace needs
+// the trace's socket on the daemon's host, where sax listens (and runsc connects as root: a
+// rootless daemon's isn't taken).
 const LocalTraceEnv = "SAX_PROCESS_TRACE_LOCAL"
 
 // gvLocalSockets are the daemon sockets sax takes as its own host's.
@@ -246,7 +250,8 @@ type gvSession struct {
 	closeConn func()        // closes the bound connection
 	stopping  bool          // sax is stopping or killing the container: an end is clean
 	finished  bool          // the trace is closed: no event of sax's is added after
-	roots     []gvRoot      // the exec sessions' roots seen, in the order seen
+	roots     []gvRoot      // the exec sessions' roots seen, in the order seen (gvMaxRoots at most)
+	rootSet   map[gvRoot]bool
 	changed   chan struct{} // closed and replaced when a root is added
 	saxBefore time.Time     // every exec session that started by then is sax's (Start's own)
 	saxMarked map[gvRoot]bool
@@ -261,7 +266,7 @@ type gvRoot struct {
 func newGVSession(id string, running func(context.Context) (bool, error)) *gvSession {
 	return &gvSession{
 		id: id, running: running, b: proctrace.NewBuilder(proctrace.Options{Source: gvSource, Limits: gvTraceLimits}),
-		boundCh: make(chan struct{}), done: make(chan struct{}), changed: make(chan struct{}), saxMarked: map[gvRoot]bool{},
+		boundCh: make(chan struct{}), done: make(chan struct{}), changed: make(chan struct{}), saxMarked: map[gvRoot]bool{}, rootSet: map[gvRoot]bool{},
 	}
 }
 
@@ -277,13 +282,22 @@ func (s *gvSession) bind(closeConn func()) bool {
 	return true
 }
 
+// gvMaxRoots bounds the exec sessions' roots a trace keeps: a run's docker execs number in the
+// hundreds; past it the trace is incomplete.
+const gvMaxRoots = 4096
+
 // addRoot records an exec session's root, seen in one of its own events.
 func (s *gvSession) addRoot(r gvRoot) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if slices.Contains(s.roots, r) {
+	if s.rootSet[r] {
 		return
 	}
+	if len(s.roots) >= gvMaxRoots {
+		s.b.Incomplete("more than " + strconv.Itoa(gvMaxRoots) + " exec sessions")
+		return
+	}
+	s.rootSet[r] = true
 	s.roots = append(s.roots, r)
 	close(s.changed)
 	s.changed = make(chan struct{})
@@ -354,11 +368,12 @@ func (s *gvSession) kill(from, to time.Time, what string) {
 	s.b.Kill(proctrace.Kill{From: from, To: to, What: what})
 }
 
-// setStopping says sax is stopping (or killing) the container: the connection's end is clean.
-func (s *gvSession) setStopping() {
+// setStopping says sax is stopping (or killing) the container, so the connection's end is
+// clean, or (false) that a kill failed.
+func (s *gvSession) setStopping(on bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.stopping = true
+	s.stopping = on
 }
 
 // readerEnded closes the trace when the connection's reader ends: cleanly when it ended with the
@@ -391,7 +406,7 @@ func (s *gvSession) stoppedSoon() bool {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		run, err := s.running(ctx)
 		cancel()
-		if err == nil && !run {
+		if (err == nil && !run) || errors.Is(err, errContainerGone) {
 			return true
 		}
 		if time.Now().After(deadline) {
@@ -415,7 +430,7 @@ func (s *gvSession) close(why string) {
 // finish ends the trace once the sandbox stopped: it waits (up to gvDrainWait) for the reader to
 // reach the connection's end, and closes the trace as incomplete when it doesn't.
 func (s *gvSession) finish() {
-	s.setStopping()
+	s.setStopping(true)
 	s.mu.Lock()
 	bound, closeConn := s.bound, s.closeConn
 	s.mu.Unlock()
@@ -501,6 +516,11 @@ func (st *gvStream) event(m gvMessage) {
 	b := st.s.b
 	at := gvTime(m.ctx.timeNs)
 	self := proctrace.Key{PID: m.ctx.tgid, Start: gvTime(m.ctx.tgStart)}
+	uid := m.ctx.realUID
+	if !m.ctx.hasCreds && m.typ != gvMsgExitNotify && m.typ != gvMsgContainerStart {
+		b.Incomplete("a message lacks its process's credentials")
+		uid = -1
+	}
 	if m.ctx.execSession && m.ctx.ptgid == 0 && (m.typ == gvMsgClone || m.typ == gvMsgExec) {
 		// A docker exec's root: no parent, an exec session (only the container's own init has no
 		// parent otherwise, and it isn't one).
@@ -512,15 +532,18 @@ func (st *gvStream) event(m gvMessage) {
 			return // a thread, not a process
 		}
 		b.Fork(proctrace.Fork{At: at, Parent: self, Child: proctrace.Key{PID: m.childTGID, Start: gvTime(m.childStart)},
-			UID: m.ctx.realUID, Session: m.ctx.execSession})
+			UID: uid, Session: m.ctx.execSession})
 	case gvMsgExec:
-		b.Exec(proctrace.Exec{At: at, Process: self, PPID: m.ctx.ptgid, UID: m.ctx.realUID, Session: m.ctx.execSession,
+		b.Exec(proctrace.Exec{At: at, Process: self, PPID: m.ctx.ptgid, UID: uid, Session: m.ctx.execSession,
 			Path: m.path, Execfn: m.execfn, Argv: m.argv, Cwd: m.ctx.cwd})
 	case gvMsgExitNotify:
 		code, sig := proctrace.WaitStatus(m.status)
 		b.Exit(proctrace.Exit{At: at, Process: self, PPID: m.ctx.ptgid, ExitCode: code, Signal: sig})
 	}
 }
+
+// errContainerGone is a running check's error when the container no longer exists.
+var errContainerGone = errors.New("sandbox: the container is gone")
 
 // gvTime is a nanosecond time since the epoch; zero when the source gave none.
 func gvTime(ns int64) time.Time {
@@ -531,12 +554,14 @@ func gvTime(ns int64) time.Time {
 }
 
 // The shims a traced Exec runs its command through: they print their own PID (the exec
-// session's root, which the trace names by it) on stderr's first line, then run the command. The
-// forking one waits for it, so the command's exit is the kernel's to report (a docker exec's root
-// has no parent to report its own); the in-place one execs it, for a command that must stay that
-// root (the kill, which spares only its own PID).
+// session's root, which the trace names by it) on stderr's first line, then run the command,
+// always by exec (from PATH, never a shell builtin). The forking one (the agent's sessions)
+// waits for it in a child, so the command's exit is the kernel's to report (a docker exec's root
+// has no parent to report its own); the in-place one (sax's own commands) execs it as that root,
+// so a command that looks for the agent's user's processes (the kill, the grading snapshot)
+// finds no parent shim of that user's.
 const (
-	gvShimFork    = `echo "$$" >&2; "$@"; exit $?`
+	gvShimFork    = `echo "$$" >&2; (exec "$@"); exit $?`
 	gvShimInPlace = `echo "$$" >&2; exec "$@"`
 )
 

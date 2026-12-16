@@ -109,12 +109,12 @@ it exited) from gVisor's own kernel, outside the agent's reach, and keep it in t
 }
 ```
 
-- **The socket's directory** (`/run/sax-proctrace` here) must be owned by the user sax runs as, mode `0700`, and the
-  config file readable by it. sax listens on the endpoint; runsc, as root, connects to it as each container starts.
+- **The socket's directory** (`/run/sax-proctrace` here) must be owned by the user sax runs as, mode `0700`, below
+  directories no other user can write, and the config file readable by it. sax listens on the endpoint; runsc, as root, connects to it as each container starts.
   `ignore_setup_error` lets other containers on the host start while no sax listens.
 - **sax runs on the daemon's host,** on Linux: `DOCKER_HOST` unset or `unix:///var/run/docker.sock` (or
   `unix:///run/docker.sock`), and no other context. For a local daemon at another socket, set
-  `SAX_PROCESS_TRACE_LOCAL=1`.
+  `SAX_PROCESS_TRACE_LOCAL=1`. runsc must run as root (a rootless daemon's connections are refused).
 - **One sax process per host traces.** The endpoint is the daemon's, so a second sax process on the host fails its
   runs' starts, saying another holds the socket.
 - **Raise the send buffer.** runsc's sink sends each exec's message (its argv and environment) in one write, with

@@ -5,6 +5,7 @@ package sandbox
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"syscall"
 )
 
@@ -29,5 +30,23 @@ func gvCheckDir(dir string) error {
 	if fi.Mode().Perm() != 0o700 {
 		return fmt.Errorf("%s has mode %#o, not 0700", dir, fi.Mode().Perm())
 	}
-	return nil
+	// No one else may move it away and put another in its place: every directory above it (its
+	// real path's) is root's or sax's user's, and writable by no one else unless sticky (/tmp).
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return fmt.Errorf("%s: %v", dir, err)
+	}
+	for p := filepath.Dir(real); ; p = filepath.Dir(p) {
+		fi, err := os.Stat(p)
+		if err != nil {
+			return fmt.Errorf("%s: %v", p, err)
+		}
+		st, ok := fi.Sys().(*syscall.Stat_t)
+		if !ok || (st.Uid != 0 && int(st.Uid) != os.Getuid()) || (fi.Mode().Perm()&0o022 != 0 && fi.Mode()&os.ModeSticky == 0) {
+			return fmt.Errorf("%s, above %s, is another user's or writable by others", p, dir)
+		}
+		if p == filepath.Dir(p) {
+			return nil
+		}
+	}
 }

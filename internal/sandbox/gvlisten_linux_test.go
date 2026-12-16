@@ -117,7 +117,7 @@ func TestGVisorListener(t *testing.T) {
 	if _, err := c.Write(gvPacket(gvMsgExec, 0, make([]byte, 12<<10))); err != nil {
 		t.Fatal(err)
 	}
-	s.setStopping()
+	s.setStopping(true)
 	c.Close()
 	select {
 	case <-s.done:

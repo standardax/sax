@@ -25,12 +25,15 @@ import (
 func (s *Sandbox) Kill(ctx context.Context) error {
 	if s.trace != nil {
 		// The container's end is sax's: the trace's connection ending with it is clean.
-		s.trace.setStopping()
+		s.trace.setStopping(true)
 		from := time.Now()
 		defer func() { s.trace.kill(from, time.Now(), proctrace.KillSandbox) }()
 	}
 	out, err := dockerCombined(ctx, "kill", s.agent)
 	if err != nil && !killedAlready(out) {
+		if s.trace != nil {
+			s.trace.setStopping(false) // it still runs: an end now isn't sax's
+		}
 		return fmt.Errorf("sandbox: killing %s: %v: %s", s.agent, err, strings.TrimSpace(string(out)))
 	}
 	return nil

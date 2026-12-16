@@ -103,7 +103,7 @@ func (r *pbReader) field() (int, int, error) {
 	if k>>3 == 0 {
 		return 0, 0, errGVFieldZero
 	}
-	if k>>3 > 1<<29 {
+	if k>>3 >= 1<<29 {
 		return 0, 0, errGVLength
 	}
 	return int(k >> 3), int(k & 7), nil

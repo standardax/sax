@@ -208,5 +208,5 @@ func (s *Sandbox) ExecRoot(ctx context.Context, argv []string, opt ExecOptions) 
 	maps.Copy(env, opt.Env)
 	maps.Copy(env, SystemEnv())
 	opt.Env = env
-	return s.exec(ctx, "root", "/", argv, opt, false)
+	return s.exec(ctx, "root", "/", argv, opt, !opt.AgentSession)
 }

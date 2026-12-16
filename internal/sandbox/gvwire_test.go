@@ -219,7 +219,7 @@ func TestProcessTraceNeverHoldsTheEnvironment(t *testing.T) {
 			t.Fatalf("message %d closed the connection", i)
 		}
 	}
-	s.setStopping()
+	s.setStopping(true)
 	s.readerEnded(true, "")
 	tr := s.trace(1000)
 	var file bytes.Buffer
@@ -320,7 +320,7 @@ func TestGVisorStreamEnd(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			s, _ := testStream(c.running)
 			if c.stopping {
-				s.setStopping()
+				s.setStopping(true)
 			}
 			why := ""
 			if !c.eof {
@@ -464,6 +464,7 @@ func TestGVisorConfig(t *testing.T) {
 		"no point":        {`"sentry/clone"`, `"sentry/task_exit"`, "doesn't enable the point sentry/clone"},
 		"missing a field": {`"credentials", "cwd"`, `"cwd"`, "sentry/execve lacks the context fields credentials"},
 		"not json":        {`{`, `[`, "doesn't parse"},
+		"start's env":     {`{"name": "container/start", `, `{"name": "container/start", "optional_fields": ["env"], `, "environment"},
 	} {
 		b := strings.Replace(gvRecommendedConfig, c.old, c.new, 1)
 		if b == gvRecommendedConfig {

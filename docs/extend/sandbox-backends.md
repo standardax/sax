@@ -109,9 +109,9 @@ Docker's, under gVisor with a pod-init config that traces processes, is fed by r
 the config's socket (one per sax process, behind a lock file), keeps the connection whose first message starts the
 agent's container (registered by its ID before `docker start`), checks every later message names that container,
 and closes the rest. A traced `Exec` runs its command through a `/bin/sh` shim that prints its PID, the exec
-session's root, which gVisor reports neither an exec nor an exit for, and waits for the command, so the command's
-exit is the kernel's; the root's own exit is docker exec's exit code, and for an `Exec` without `AgentSession` the
-root is `Builder.SaxRoot`'s.
+session's root, which gVisor reports neither an exec nor an exit for. For the agent's session it runs the command in
+a child, so the command's exit is the kernel's; sax's own commands it execs in place (a command that looks for the
+agent's processes finds no shim), their root `Builder.SaxRoot`'s. A root's exit is docker exec's exit code.
 
 After the sandbox stops, the runner converts the trace's times to the run's (the sandbox's clock skew applied),
 writes it redacted to the run folder's `processes.jsonl` ([results](../run/results.md#the-process-trace)), reads it

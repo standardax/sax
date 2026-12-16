@@ -556,6 +556,9 @@ func (sb *Sandbox) registerTrace(l *gvListener, id string) error {
 	agent := sb.agent
 	tr := newGVSession(id, func(ctx context.Context) (bool, error) {
 		out, err := docker(ctx, nil, "inspect", "-f", "{{.State.Running}}", agent)
+		if err != nil && cpContainerGone(err.Error()) {
+			return false, errContainerGone
+		}
 		return strings.TrimSpace(string(out)) == "true", err
 	})
 	if err := l.register(id, tr); err != nil {
@@ -786,12 +789,13 @@ func (sb *Sandbox) waitForCA(ctx context.Context, caPath string, timeout time.Du
 // ExitCode, not as an error; the error is for failures to run the command at all.
 // Canceling ctx stops the docker CLI; the process in the container lives until Stop.
 func (s *Sandbox) Exec(ctx context.Context, argv []string, opt ExecOptions) (ExecResult, error) {
-	return s.exec(ctx, "agent", containerWork, argv, opt, false)
+	return s.exec(ctx, "agent", containerWork, argv, opt, !opt.AgentSession)
 }
 
 // exec runs argv in the agent container as user. Traced, it runs through a shim (gvShim) that
 // names the exec session's root, so the trace marks sax's own sessions (an Exec without
-// ExecOptions.AgentSession) and has the root's exit; inPlace keeps the command that root.
+// ExecOptions.AgentSession) and has the root's exit; inPlace keeps the command that root (sax's
+// own commands), else it runs in a child whose exit the kernel reports (the agent's sessions).
 func (s *Sandbox) exec(ctx context.Context, user, dir string, argv []string, opt ExecOptions, inPlace bool) (ExecResult, error) {
 	if s.trace == nil || len(argv) == 0 {
 		return dockerExec(ctx, s.agent, user, dir, argv, opt)
@@ -823,7 +827,7 @@ func (s *Sandbox) Stop(ctx context.Context) error {
 		}
 	}()
 	if s.trace != nil {
-		s.trace.setStopping()
+		s.trace.setStopping(true)
 	}
 	var errs []error
 	if !s.saved.Load() && s.proxy != "" {
