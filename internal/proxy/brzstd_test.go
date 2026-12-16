@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/andybalholm/brotli"
 	"github.com/klauspost/compress/zstd"
@@ -207,5 +208,25 @@ func TestContentEncodingGuardRefusedWhereBodySwaps(t *testing.T) {
 		if err := CheckContentTypeGuard(g, sw); err != nil {
 			t.Errorf("%s elsewhere: %v", h, err)
 		}
+	}
+}
+
+// A br or zstd decode that can't get a slot within windowWait fails busy, never waits on.
+func TestWindowedDecodesWaitBounded(t *testing.T) {
+	prev := windowWait
+	windowWait = 50 * time.Millisecond
+	t.Cleanup(func() { windowWait = prev })
+	for i := 0; i < cap(windowedDecodes); i++ {
+		windowedDecodes <- struct{}{}
+	}
+	t.Cleanup(func() {
+		for i := 0; i < cap(windowedDecodes); i++ {
+			<-windowedDecodes
+		}
+	})
+	var used atomic.Int64
+	hold := &bodyHold{used: &used, max: 1 << 20}
+	if _, err := decodeRequestBody("zstd", zstded(t, []byte(`{"n":1}`)), swapLimit, false, hold); !errors.Is(err, errBusy) || !hold.busy {
+		t.Fatalf("err %v, busy %v", err, hold.busy)
 	}
 }

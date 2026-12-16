@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/andybalholm/brotli"
 	"github.com/klauspost/compress/zstd"
@@ -128,8 +129,13 @@ const zstdMaxWindow = 8 << 20
 
 // windowedDecodes bounds the br and zstd decodes running at once: each holds its window (up to
 // 16 MiB for brotli, zstdMaxWindow for zstd) beside the bytes it decodes, which the held-bytes
-// budget counts as they're read but the window isn't, so at most this many windows are held.
+// budget counts as they're read but the window isn't, so at most this many windows are held. A
+// decode waits at most windowWait for a slot, then fails busy (errBusy: the request gets the
+// proxy's 503, as past the budget), so a handler never waits on others indefinitely.
 var windowedDecodes = make(chan struct{}, 4)
+
+// windowWait is how long a br or zstd decode waits for a slot (windowedDecodes).
+var windowWait = 5 * time.Second
 
 // decodeRequestBody is decodeBodyHeld for a request's body, br and zstd included. The decoded
 // bytes count against hold and limit as gzip's do; a stream that doesn't end cleanly where the
@@ -140,7 +146,20 @@ func decodeRequestBody(enc string, b []byte, limit int64, partial bool, hold *bo
 	if enc != "br" && enc != "zstd" {
 		return decodeBodyHeld(enc, b, limit, partial, hold)
 	}
-	windowedDecodes <- struct{}{}
+	select {
+	case windowedDecodes <- struct{}{}:
+	default:
+		t := time.NewTimer(windowWait)
+		select {
+		case windowedDecodes <- struct{}{}:
+			t.Stop()
+		case <-t.C:
+			if hold != nil {
+				hold.busy = true
+			}
+			return nil, errBusy
+		}
+	}
 	defer func() { <-windowedDecodes }()
 	var r io.Reader
 	switch enc {

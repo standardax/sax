@@ -15,6 +15,10 @@ func TestSaxDependencies(t *testing.T) {
 		t.Fatal(err)
 	}
 	approved := map[string]bool{"github.com/andybalholm/brotli": true, "github.com/klauspost/compress": true}
+	// Requires must read every requirement sax's go.mod has: what it misses, a build module lacks.
+	if n := strings.Count(string(b), "github.com/"); len(Requires(b)) != len(approved) || n != len(approved)+1 {
+		t.Errorf("Requires read %q from a go.mod naming %d modules", Requires(b), n)
+	}
 	for _, r := range Requires(b) {
 		if path, _, _ := strings.Cut(r, " "); !approved[path] {
 			t.Errorf("sax's go.mod requires %s, which isn't an approved dependency (CONTRIBUTING.md)", r)
