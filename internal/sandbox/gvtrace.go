@@ -310,9 +310,9 @@ func (s *gvSession) addRoot(r gvRoot) {
 	s.changed = make(chan struct{})
 }
 
-// waitRoot waits (up to gvRootWait) for the root of pid that started at or after since (less a
-// second, the sandbox's clock against the host's), the latest such.
-func (s *gvSession) waitRoot(pid int, since time.Time) (gvRoot, bool) {
+// waitRoot waits (up to gvRootWait) for the root of pid that started between since and until (a
+// second's slack each way, the sandbox's clock against the host's), the latest such.
+func (s *gvSession) waitRoot(pid int, since, until time.Time) (gvRoot, bool) {
 	deadline := time.NewTimer(gvRootWait)
 	defer deadline.Stop()
 	for {
@@ -320,7 +320,7 @@ func (s *gvSession) waitRoot(pid int, since time.Time) (gvRoot, bool) {
 		var found gvRoot
 		ok := false
 		for _, r := range s.roots {
-			if r.pid == pid && !r.start.Before(since.Add(-time.Second)) && (!ok || r.start.After(found.start)) {
+			if r.pid == pid && !r.start.Before(since.Add(-time.Second)) && !r.start.After(until.Add(time.Second)) && (!ok || r.start.After(found.start)) {
 				found, ok = r, true
 			}
 		}
@@ -343,7 +343,7 @@ func (s *gvSession) waitRoot(pid int, since time.Time) (gvRoot, bool) {
 // which printed pid) is sax's when the Exec wasn't the agent's session, and its exit, which the
 // kernel never reports for a docker exec's root (it has no parent), is docker exec's exit code.
 func (s *gvSession) execEnded(pid int, from, to time.Time, sax bool, exited bool, code int) {
-	r, ok := s.waitRoot(pid, from)
+	r, ok := s.waitRoot(pid, from, to)
 	if !ok {
 		return
 	}
@@ -410,7 +410,7 @@ func (s *gvSession) stoppedSoon() bool {
 	}
 	deadline := time.Now().Add(gvStopWait)
 	for {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithDeadline(context.Background(), deadline.Add(time.Second))
 		run, err := s.running(ctx)
 		cancel()
 		if (err == nil && !run) || errors.Is(err, errContainerGone) {
@@ -450,7 +450,10 @@ func (s *gvSession) finish() {
 	case <-time.After(gvDrainWait):
 		s.close("the trace didn't end within 5s of the sandbox's stop")
 		closeConn()
-		<-s.done
+		select { // the reader ends once its connection is closed; never waited on past a bound
+		case <-s.done:
+		case <-time.After(gvDrainWait):
+		}
 	}
 }
 

@@ -268,7 +268,7 @@ func TestGVisorStream(t *testing.T) {
 		p.ExitCode == nil || *p.ExitCode != 3 || p.Images[0].Execfn != "/work/pt.sh" || p.UID != 1000 {
 		t.Errorf("trace: %+v", tr.Processes)
 	}
-	if got, ok := s.waitRoot(20, time.Unix(0, ns(0.5))); !ok || got.start != time.Unix(0, ns(0.5)) {
+	if got, ok := s.waitRoot(20, time.Unix(0, ns(0.5)), time.Unix(0, ns(2))); !ok || got.start != time.Unix(0, ns(0.5)) {
 		t.Errorf("the exec's root wasn't noted: %+v %v", got, ok)
 	}
 	if !tr.Complete && tr.Why != "the trace is still being recorded" {
