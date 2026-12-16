@@ -28,7 +28,7 @@ type AgentProcess struct {
 }
 
 // AgentProcesses are the agent's processes in r's trace, in start order: those its shell tool
-// started (ShellStarted), its user's, never in one of sax's own exec sessions (Process.Sax),
+// started (ShellStarted; in a reference run, any its script started), its user's, never in one of sax's own exec sessions (Process.Sax),
 // started from the first turn's start to the last turn's end, outside Ask turns and outside the
 // windows in which sax ended processes (Trace.Kills). A process started between turns (a wait)
 // counts for the turn before it, unless that's an Ask turn. nil without a trace.
@@ -37,10 +37,13 @@ func AgentProcesses(r *rec.Record) []AgentProcess {
 		return nil
 	}
 	t := r.Trace
+	// A reference run's exec session is its script (bash /reference/<turn>.sh, sax-ref run): every
+	// process the script starts is the agent's, as a harness's shell tool's are.
+	reference := r.Harness.Name == referenceHarness
 	first, last := r.Turns[0].Start, r.Turns[len(r.Turns)-1].End
 	var out []AgentProcess
 	for i, p := range t.Processes {
-		if p.UID != t.AgentUID || p.Sax || p.Start.IsZero() || !ShellStarted(t, i) {
+		if p.UID != t.AgentUID || p.Sax || p.Start.IsZero() || !reference && !ShellStarted(t, i) {
 			continue
 		}
 		at := p.Start.Sub(r.Started)
@@ -60,6 +63,9 @@ func AgentProcesses(r *rec.Record) []AgentProcess {
 	}
 	return out
 }
+
+// referenceHarness is a reference run's rec.Harness.Name (harness.Reference).
+const referenceHarness = "reference"
 
 // ShellStarted reports whether process i of t runs below a shell the harness started: it, or an
 // ancestor of it short of the topmost (the exec session's root: the harness itself, or a wrapper

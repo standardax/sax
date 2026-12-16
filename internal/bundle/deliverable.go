@@ -317,7 +317,7 @@ const DeliverableIntro = "# deliverable\nThis evidence is not a conversation: it
 // when d never ran: there's nothing to judge. Redacted as the shared bundle is; then strip, in a fix, removes the
 // candidate's words from the output and the file (nil: nothing). cuts names what was cut to fit.
 func (r *Bundle) Deliverable(d Deliverable, strip *Strip) (section string, cuts []Cut, ran bool) {
-	c, label, note, ok := d.lastRun(r.r)
+	c, label, exit, note, ok := d.lastRun(r.r, r.redactText)
 	if !ok {
 		return "", nil, false
 	}
@@ -332,7 +332,7 @@ func (r *Bundle) Deliverable(d Deliverable, strip *Strip) (section string, cuts 
 		cuts = append(cuts, Cut{Key: "deliverable", What: fmt.Sprintf("the output's middle, %d bytes", len(out)-deliverableOutputMax)})
 		out = clipMiddle(out, deliverableOutputMax)
 	}
-	fmt.Fprintf(&b, "%s %s (exit %d)\n", label, r.lblQ(commandLine(c.Line, c.Argv)), c.ExitCode)
+	fmt.Fprintf(&b, "%s %s (%s)\n", label, r.lblQ(commandLine(c.Line, c.Argv)), exit)
 	if note != "" {
 		b.WriteString(note + "\n")
 	}

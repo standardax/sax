@@ -35,18 +35,25 @@ func (r *Record) deliverableRuns(d bundle.Deliverable) Commands {
 	if rr := r.r; bundle.Traced(rr) {
 		sp.basis = verdict.BasisObserved
 		c.items, c.meta, c.hidden, c.hmeta, c.gone = nil, nil, nil, nil, nil
-		for _, oc := range d.ObservedCommands(rr) {
+		for _, oc := range r.bundler().Observed(d) {
 			if r.ask[oc.Turn] {
 				continue
+			}
+			if oc.EndedBySax {
+				sp.killed = append(sp.killed, oc.Process)
 			}
 			x := oc.Command
 			c.items = append(c.items, Command{ID: x.ID, Parent: x.Parent, TopLevel: true, Argv: x.Argv, Line: x.Line, EnvKeys: x.EnvKeys,
 				ExitCode: x.ExitCode, Output: x.Output, Source: FromShell, Turn: x.Turn, At: x.At})
-			c.meta = append(c.meta, evMeta{ref: verdict.Event{Kind: "process", Index: oc.Process}, at: x.At, turn: x.Turn, src: FromShell})
+			c.meta = append(c.meta, evMeta{ref: verdict.Event{Kind: "process", Index: oc.Process}, at: x.At, turn: x.Turn, src: FromShell, x: &observedRun{exited: oc.Exited}})
 		}
 	}
 	return c
 }
+
+// observedRun is what a deliverable's run read from the trace has beyond its Command: whether it
+// exited by itself (Commands.Exit reads none otherwise).
+type observedRun struct{ exited bool }
 
 // processCompare is verdict.Run.Process for the deliverable d: its runs as the shell text reads
 // them (bundle.Deliverable.ParsedRuns) and, with a complete trace, as the trace saw them

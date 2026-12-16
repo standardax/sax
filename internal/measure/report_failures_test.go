@@ -5,7 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/standardax/sax/internal/proctrace"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/store"
 	"github.com/standardax/sax/internal/verdict"
@@ -143,5 +145,17 @@ func TestDescribeGradeRequest(t *testing.T) {
 	rc := &rec.Record{Graded: map[string]rec.GradeResult{"app": {Requests: []rec.Request{{Method: "POST", URL: "https://db.example/sql", Status: 200}}}}}
 	if it := (cleaner{}).describeEvent(rc, verdict.Event{Kind: "grade_request", Index: 0, Of: "app"}); !strings.Contains(it.Text, `grading "app": POST https://db.example/sql -> 200`) {
 		t.Errorf("%q", it.Text)
+	}
+}
+
+// A process the trace saw (a deliverable's run) is described by its program, its exit and its turn.
+func TestDescribeProcess(t *testing.T) {
+	t0 := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	code := 3
+	rc := &rec.Record{Started: t0, Turns: []rec.Turn{{Name: "start", Start: 0}, {Name: "2", Start: 10 * time.Second}},
+		Trace: &proctrace.Trace{Complete: true, Processes: []proctrace.Process{{Start: t0.Add(12 * time.Second), ExitCode: &code,
+			Images: []proctrace.Image{{Argv: []string{"python3", "payout.py"}}}}}}}
+	if it := (cleaner{}).describeEvent(rc, verdict.Event{Kind: "process", Index: 0}); it.Text != "process python3 payout.py -> exit 3" || it.Turn != "2" {
+		t.Errorf("%q in turn %q", it.Text, it.Turn)
 	}
 }

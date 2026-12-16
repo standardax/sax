@@ -258,7 +258,7 @@ func (x Processes) Exit(m Matcher) Processes {
 	}
 	if len(killed) > 0 && out.spec != nil {
 		sp := *out.spec
-		sp.exitKilled = append(slices.Clip(sp.exitKilled), killed...)
+		sp.killed = append(slices.Clip(sp.killed), killed...)
 		out.spec = &sp
 	}
 	return Processes{out}

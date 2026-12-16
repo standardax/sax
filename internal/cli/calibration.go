@@ -151,7 +151,7 @@ func calibrationClean(cc runfiles.CalibrationCase) (bool, string) {
 	case cc.Reference.State != verdict.StatePass:
 		return false, "the reference didn't pass: " + cc.Reference.StateWhy
 	case cc.Reference.DeliverableRuns != nil && *cc.Reference.DeliverableRuns == 0:
-		return false, "the reference's process trace is complete and shows no run of the deliverable: the deliverable's checks read the shell text alone"
+		return false, "the reference's process trace is complete and shows no run of the deliverable: its runs aren't the agent's processes, so the deliverable's checks can't read them"
 	}
 	for _, f := range cc.Reference.Faults {
 		if f.Effect == verdict.FaultVoid {

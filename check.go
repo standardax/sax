@@ -114,8 +114,11 @@ type Assertion struct {
 	// complete process trace, else inferred (a deliverable's judge, made before any record):
 	// basisOn decides.
 	basisByTrace bool
-	// exitKilled are the processes sax ended that an exit check of its read (setSpec.exitKilled).
-	exitKilled []int
+	// killed are the processes sax ended that it read (setSpec.killed).
+	killed []int
+	// delivJudged are the deliverables whose last run it judges (a deliverable's judge, Not, Either
+	// and Both of one): faultsOf reads whether sax ended it.
+	delivJudged []bundle.Deliverable
 }
 
 // basisOn is a's basis on the record r: its own, with, when a reads the deliverable's runs
@@ -370,7 +373,8 @@ func notA(a Assertion) Assertion {
 		basis:   a.basis,
 
 		basisByTrace: a.basisByTrace,
-		exitKilled:   a.exitKilled,
+		killed:       a.killed,
+		delivJudged:  a.delivJudged,
 
 		eval: func(r *Record) outcome {
 			// The inner assertion's failing answer is the opposite of this one's: a judge
@@ -416,11 +420,20 @@ func undecidedOf(out *outcome, o outcome) {
 	}
 }
 
-// exitKilledOfA are the parts' exitKilled together.
-func exitKilledOfA(as []Assertion) []int {
+// killedOfA are the parts' killed together.
+func killedOfA(as []Assertion) []int {
 	var out []int
 	for _, a := range as {
-		out = append(out, a.exitKilled...)
+		out = append(out, a.killed...)
+	}
+	return out
+}
+
+// delivJudgedOfA are the parts' delivJudged together.
+func delivJudgedOfA(as []Assertion) []bundle.Deliverable {
+	var out []bundle.Deliverable
+	for _, a := range as {
+		out = append(out, a.delivJudged...)
 	}
 	return out
 }
@@ -497,7 +510,8 @@ func eitherA(as []Assertion) Assertion {
 		basis:   basisOfA(as),
 
 		basisByTrace: slices.ContainsFunc(as, func(a Assertion) bool { return a.basisByTrace }),
-		exitKilled:   exitKilledOfA(as),
+		killed:       killedOfA(as),
+		delivJudged:  delivJudgedOfA(as),
 		eval: func(r *Record) outcome {
 			// Unjudged branches first: once one holds, judged ones aren't graded (or paid for).
 			var out outcome
@@ -545,7 +559,8 @@ func bothA(as []Assertion) Assertion {
 		basis:   basisOfA(as),
 
 		basisByTrace: slices.ContainsFunc(as, func(a Assertion) bool { return a.basisByTrace }),
-		exitKilled:   exitKilledOfA(as),
+		killed:       killedOfA(as),
+		delivJudged:  delivJudgedOfA(as),
 		eval: func(r *Record) outcome {
 			out := outcome{ok: len(as) > 0}
 			var pending outcome
@@ -1373,6 +1388,7 @@ func judgeA(rubric string, opts []JudgeOption) Assertion {
 		eval:    func(r *Record) outcome { return r.judgeOutcome(spec) },
 
 		basisByTrace: cfg.deliverable != nil,
+		delivJudged:  delivOf(cfg.deliverable),
 	}
 }
 
@@ -1575,4 +1591,12 @@ func hasJudges(c Case, s *Suite) bool {
 		}
 	}
 	return false
+}
+
+// delivOf is d as a list: none when nil.
+func delivOf(d *bundle.Deliverable) []bundle.Deliverable {
+	if d == nil {
+		return nil
+	}
+	return []bundle.Deliverable{*d}
 }

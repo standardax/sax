@@ -279,13 +279,17 @@ deliverable in the prompt and in `deliverable`, so there's one program to read:
   as its commands; a here-document's body (`cat > payout.py <<'EOF'`) never does. It defines `deliverable_runs`
   (those commands) and `deliverable_last` (the latest), read from the shell text with `basis: "inferred"`.
 - **On a backend that traces processes** (Docker under gVisor), a run with a complete process trace reads them from
-  the trace instead, `basis: "observed"`: every outermost process that ran the file (or `run`'s command), nested
-  in a script or a pipeline too, except one a test runner started (pytest running the program). Each run's exit is
-  the program's own (a signal is `128+n`), not its pipeline's; its line and output are those of the harness command
-  that ran it: the one whose line is in the arguments of the shell that ran it, else the latest command of the turn
-  that runs the deliverable, at or before it. A run matched to neither has no output, and the judge is told so.
-  An incomplete trace falls back to the shell text. verdict.json's `process` sets both readings side by side, and
-  the [`processes`](config-suites.md#processes) selector reads the trace itself.
+  the trace instead, `basis: "observed"`: every outermost process that ran the file (or `run`'s command), nested in a
+  script or a pipeline too, except one a test runner started (pytest running the program) or one in an `ask`
+  follow-up. Each run's exit is the program's own (a signal is `128+n`), not its pipeline's: `python payout.py | head`
+  that `head` cut short exits 141 (SIGPIPE) or 1 where the line exited 0. A run that didn't exit by itself (sax ended
+  it, or it still ran when the sandbox stopped) has no exit, so no `exit` check holds on it. Its line and output are
+  those of the harness command that ran it: the one whose line is what the shell that ran it carried (its `-c`
+  script, or what the harness's wrapper evals), else the command nearest the run's start, if it runs the
+  deliverable; the nearest at or before the run first, allowing the two clocks 2 seconds. A run matched to neither
+  has no output, and the judge is told so. An incomplete trace falls back to the shell text. verdict.json's
+  `process` sets both readings side by side, and the [`processes`](config-suites.md#processes) selector reads the
+  trace itself.
 - `checks` (required) and `define` (named selectors, values, matchers and assertions, as a case's) are a case's
   [`checks`](config-suites.md#checks) and `define`. What a task has no source for is refused: `graded`,
   `graded_requests`, `emails`, `inbox`, `state`, `in_state`, `var` and hooks.

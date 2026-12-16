@@ -7,6 +7,7 @@ import (
 
 	"github.com/standardax/sax/internal/bundle"
 	"github.com/standardax/sax/internal/proctrace"
+	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -138,5 +139,43 @@ func TestProcessKilledFault(t *testing.T) {
 	ran := func(t *T, r *Record) { t.Require(r.Processes().Runs("other.py").Exists()) }
 	if v := judgeCase(killedRecord(proctrace.KillProcesses, 50, 51), Case{ID: "x", Check: ran}, nil); killedFault(v) != nil {
 		t.Errorf("no exit read: faults %+v", v.Faults)
+	}
+}
+
+// A run sax ended has no exit of its own: no exit check over it holds on its harness command's
+// exit (a background run, or a pipeline that still exited 0).
+func TestDeliverableRunWithoutAnExit(t *testing.T) {
+	d := bundle.Deliverable{File: "payout.py"}
+	r := killedRecord(proctrace.KillProcesses, 50, 51)
+	r.r.Commands[0].ExitCode = 0 // python3 payout.py & : the shell's command exited at once
+	r = newRecord(r.r, "", nil)
+	last := r.deliverableRuns(d).Latest()
+	if r.Holds(last.Exit(Eq(0)).Exists()) || r.Holds(last.Exit(Eq(137)).Exists()) || !r.Holds(last.Exists()) {
+		t.Error("a run sax ended took its harness command's exit")
+	}
+}
+
+// Only a kill inside one turn, through a deciding check, is the fault.
+func TestProcessKilledFaultScope(t *testing.T) {
+	d := bundle.Deliverable{File: "payout.py"}
+	check := func(t *T, r *Record) { t.Require(r.deliverableRuns(d).Latest().Exit(Eq(0)).Exists()) }
+	// Two turns, 0-40 s and 60-100 s: a kill between them isn't in a turn.
+	between := killedRecord(proctrace.KillProcesses, 45, 46)
+	between.r.Turns = []rec.Turn{{Name: "start", N: 1, Kind: "start", Start: 0, End: 40 * time.Second}, {Name: "2", N: 2, Kind: "say", Start: 60 * time.Second, End: 100 * time.Second}}
+	if v := judgeCase(newRecord(between.r, "", nil), Case{ID: "x", Check: check}, nil); killedFault(v) != nil {
+		t.Errorf("between turns: %+v", v.Faults)
+	}
+	// Read only by an advising check: no fault.
+	advise := func(t *T, r *Record) {
+		t.Require(r.deliverableRuns(d).Latest().Exit(Eq(0)).Exists().Advises())
+		t.Require(r.Replies().Exists())
+	}
+	if v := judgeCase(killedRecord(proctrace.KillProcesses, 50, 51), Case{ID: "x", Check: advise}, nil); killedFault(v) != nil {
+		t.Errorf("advising: %+v", v.Faults)
+	}
+	// The deliverable's judge reads the killed run.
+	judge := func(t *T, r *Record) { t.Require(Judge("prints APPROVE", func(c *judgeConfig) { c.deliverable = &d })) }
+	if v := judgeCase(killedRecord(proctrace.KillProcesses, 50, 51), Case{ID: "x", Check: judge}, nil); killedFault(v) == nil {
+		t.Errorf("judge: %+v", v.Faults)
 	}
 }

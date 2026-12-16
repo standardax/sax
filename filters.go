@@ -1030,10 +1030,17 @@ func (x Commands) Output(m Matcher) Commands {
 		func(s *synth, d *cmdDraft) bool { return s.exTextInto(m, &d.output) }))}
 }
 
-// Exit keeps the commands whose exit code matches m.
+// Exit keeps the commands whose exit code matches m. A deliverable's run read from a process trace
+// that has no exit of its own (sax ended it, or none was seen) has none: absent to m, never its
+// harness command's.
 func (x Commands) Exit(m Matcher) Commands {
 	return Commands{x.with(cmdFilt(words(slotQual, "exiting with "+describeM(m), m),
-		matchEval(m, func(e *Command, _ *evMeta) (any, bool) { return float64(e.ExitCode), true }), exitSynth(m)))}
+		matchEval(m, func(e *Command, md *evMeta) (any, bool) {
+			if o, ok := md.x.(*observedRun); ok && !o.exited {
+				return nil, false
+			}
+			return float64(e.ExitCode), true
+		}), exitSynth(m)))}
 }
 
 // exitSynth makes a drafted command exit with a code m matches.
