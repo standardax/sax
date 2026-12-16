@@ -60,8 +60,9 @@ Rules that matter most:
 
 - A requirement must fail on an empty record; write a constraint as the violation (`t.Never`).
 - A pass needs proof: every case needs a deciding requirement that reads evidence the task was done, on every path
-  through its checks: the vendor's state a grading command queried (`graded`), the deliverable's output (`commands`
-  with `output`, an `outcome`), or a file's content (`files` with `content` or `field`). The vendor's answer to the
+  through its checks: the vendor's state a grading command queried (`graded`), or the deliverable's output (`commands`
+  with `output`, an `outcome`). A workspace file's content (`files` with `content` or `field`) never proves it on its
+  own: the agent may have written it; an outcome's `output_file` proves only on a run that shows the program wrote it. The vendor's answer to the
   agent's own calls (`with_resp`, `resp`) proves only a one-off operation whose result the agent reports: mark such a
   case `"one_off": true` (Go: `OneOff`); never mark a case that builds into the app. `never`, `not` and checks that
   only find nothing wrong never prove. Fix every "no check proves the task was done" warning before a paid run
@@ -84,6 +85,12 @@ Rules that matter most:
 - Code decides; a judge (`sax.Judge`) advises, with `sax.Verdicts(sax.Decide, sax.Advise)`. Where a case's outcome
   can only be judged, its author may make that case's judge decide: `JudgedRole: sax.Decide` (config: the case's
   `"verdicts": {"judged": "decide"}`), calibrated with `Examples`. Ask the person before making a judge decide.
+- Prove the outcome, not the print (`docs/check/config.md#prove-the-outcome-not-the-print`). Read counts, created
+  objects and cleanup back from the vendor (`graded`), never from a number in `result.json`. Check what the task
+  requires through requests: "called the MCP server" is an answered `tools/call` request, "a single batch request" is
+  exactly one answered POST to the batch endpoint, "use the SDK" is the SDK's user agent. Read the program's answer as
+  JSON fields of its `output_file`, never regexes over printed JSON. Never pin a command line, forbid words in one,
+  or require one folder over another.
 - A goal-style config case (build something, get an answer) names its program in the wording and in
   `outcome.deliverable`, and decides on what that program printed: a code check on `deliverable_last`'s output where
   the answer is fixed, else a deliverable judge with explicit criteria, which never reads the conversation

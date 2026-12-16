@@ -40,6 +40,22 @@ var (
 	// Applied reports whether t's (a *sax.T's) assertions apply: false under a Branch or When arm
 	// that wasn't taken.
 	Applied func(t any) bool
+	// Unapplied is t (a *sax.T) with its assertions not applying, as under an arm not taken, but
+	// without an arm: an outcome's check that would pass only because the file it reads isn't there
+	// (verdict.Assertion.Applied false).
+	Unapplied func(t any) any
+	// OutcomeFile is the workspace file an outcome names by p on r (a *sax.Record), a sax.File: read
+	// where bundle.ResolveFile finds it (at), still named p.
+	OutcomeFile func(r any, p string, d bundle.Deliverable) (file any, at string)
+	// OutputWritten reports whether r (a *sax.Record) shows d, the delivered program, wrote the
+	// file p as the session left it, so reading it reads the program's output.
+	OutputWritten func(r any, p string, d bundle.Deliverable) bool
+	// Holds reports whether a (a sax.Assertion) holds on r (a *sax.Record); false for a judged one
+	// (never graded here) or one that panics.
+	Holds func(r, a any) bool
+	// FakeFile writes a file into a fake's (a *sax.Fake's) workspace as the session leaves it, with
+	// no edit: what a program the agent ran wrote.
+	FakeFile func(f any, path, content string)
 	// InScope reports whether a request with this URL is in the scope of c (a sax.Credential), as
 	// its patterns match URLs: setup steps are refused off their credential's scope.
 	InScope func(c any, u *url.URL) bool

@@ -75,6 +75,8 @@ func readsText(class string) string {
 		return "the agent's reply"
 	case saxconfig.ReadsJudge:
 		return "a judge of the program's output"
+	case saxconfig.ReadsWorkspace:
+		return "a workspace file the program wasn't shown to write"
 	}
 	return "other evidence"
 }

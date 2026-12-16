@@ -195,7 +195,7 @@ func (l *loader) selector(n *node, c ctx) *selector {
 		if !ok {
 			return nil
 		}
-		base = &selector{kind: "files", b: func(e env) any { return e.r.Workspace().Files(glob) }}
+		base = &selector{kind: "files", b: func(e env) any { return e.r.Workspace().Files(glob) }, outFile: l.oc.filesOf(glob)}
 	case "secrets":
 		if v.kind != 'o' {
 			l.bad(v.path, "secrets: want an object of filters ({} for all)")
@@ -267,12 +267,18 @@ func startSet(kind string) func(e env) any {
 func (l *loader) applyFilters(s *selector, n *node, keys []string, c ctx) *selector {
 	for _, k := range keys {
 		l.lintSecretsContent(s.kind, k, n.obj[k])
+		if l.oc != nil {
+			l.oc.outFile = s.outFile
+		}
 		f := l.filter(s.kind, k, n.obj[k], c)
+		if l.oc != nil {
+			l.oc.outFile = false
+		}
 		if f == nil {
 			return nil
 		}
 		prev := s.b
-		s = &selector{kind: s.kind, b: func(e env) any { return f(e, prev(e)) }}
+		s = &selector{kind: s.kind, b: func(e env) any { return f(e, prev(e)) }, outFile: s.outFile}
 	}
 	return s
 }

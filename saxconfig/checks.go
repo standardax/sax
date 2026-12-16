@@ -48,6 +48,9 @@ type (
 type selector struct {
 	kind string
 	b    func(e env) any // sax.Requests, sax.Replies, ...
+	// outFile: a files selector of an outcome's deliverable's output_file alone (its glob is that
+	// path), kept through from and filters, for what its content and fields read.
+	outFile bool
 }
 
 // scope is the defines a case sees: its own, then the suite's.
@@ -373,15 +376,21 @@ func (l *loader) assertion(n *node, c ctx) assertB {
 	if l.refuseInOutcome(n.at(k), k) {
 		return nil
 	}
-	var outer string
+	var outer, outerAlt string
+	var outerFiles []string
 	if l.oc != nil {
 		outer, l.oc.reads = l.oc.reads, ""
+		outerAlt, l.oc.alt = l.oc.alt, ""
+		outerFiles, l.oc.cur = l.oc.cur, nil
 	}
 	a := l.assertionKind(n, k, c)
 	if l.oc != nil {
 		l.oc.assertionRead(l, n, k)
-		l.oc.class[n] = l.oc.reads
+		l.oc.class[n], l.oc.classAlt[n] = l.oc.reads, l.oc.alt
+		l.oc.files[n] = l.oc.cur
 		l.oc.reads = strongest(outer, l.oc.reads)
+		l.oc.alt = strongest(outerAlt, l.oc.alt)
+		l.oc.cur = append(outerFiles, l.oc.cur...)
 	}
 	if a == nil {
 		return nil
@@ -494,6 +503,7 @@ func (l *loader) assertionKind(n *node, k string, c ctx) assertB {
 			}
 			return nil
 		}
+
 		return func(e env) sax.Assertion {
 			got := val(e)
 			if k == "that" {

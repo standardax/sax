@@ -208,8 +208,8 @@ func (a Assertion) Decides() Assertion { a.role = Decide; return a }
 func (a Assertion) Advises() Assertion { a.role = Advise; return a }
 
 // ProvesOutcome declares that a Custom assertion (or one built with Where or MatchFunc), holding,
-// proves the case's task was done: it reads the deliverable, a file or the vendor's state in code
-// sax can't classify. Its verdict reads "declared", and calibration lists it. Use it only on a
+// proves the case's task was done: it reads the deliverable or the vendor's state in code sax
+// can't classify (a file the program was shown to write; never one the agent may have written). Its verdict reads "declared", and calibration lists it. Use it only on a
 // requirement that reads such evidence: one that can hold without it makes every run pass.
 func (a Assertion) ProvesOutcome() Assertion {
 	a.reads, a.proves = runfiles.ReadsDeclared, runfiles.ReadsDeclared

@@ -441,9 +441,9 @@ Every check records what it reads (`reads` in verdict.json), from how it's writt
 | `reads` | What it reads | Written as | Proves the task? |
 |---|---|---|---|
 | `vendor_state` | the vendor, queried by sax after the session | `graded`, a grading command's requests | yes |
-| `program_output` | what the delivered program printed or wrote | `commands` with `output`, the case's `outcome` | yes |
+| `program_output` | what the delivered program printed, or the output file a run shows it wrote | `commands` with `output`, the case's `outcome` | yes |
 | `judge` | a judge of the deliverable | an outcome's `judge` | yes |
-| `workspace` | a file's content or field at the end | `files` with `content` or `field`, `{"file": ..., "get": ...}` | yes |
+| `workspace` | a file's content or field at the end, which the agent may have written itself | `files` with `content` or `field`, `{"file": ..., "get": ...}` | no |
 | `response` | the vendor's answer to the agent's own calls, read for content | `with_resp`, `resp`, `with_result`, `result` | only with `"one_off": true` |
 | `reply` | the agent's replies, or a judge of the conversation | `replies`, `asked`, `asked_for`, a case's `judge` | no |
 | `activity` | that calls, commands, processes or edits happened, and their statuses | `requests` with `method`, `to`, `status`, `ok`; `commands` without `output`; `processes`, `exit` included; `edits` | no |
@@ -503,7 +503,8 @@ what it printed or wrote:
 
 - `outcome` is a sax-check task's [`outcome`](config.md#outcome-checks), with the same rules: `deliverable` (`file`,
   or `run`, and `output_file`), `checks` (at least one deciding check reading what the program printed or wrote: a
-  command's `output`, a file's `content` or `field`, or a judge of the deliverable), `define`, and `verdicts`
+  command's `output`, `output_file`'s `content` or `field`, or a judge of the deliverable; `output_file` proves only
+  on a run that shows the program wrote it), `define`, and `verdicts`
   (`{"judged": "decide"|"advise"}`). It defines `deliverable_runs` and `deliverable_last`; `{"deliverable": true}`
   selects the runs.
 - **The judge** reads the deliverable's last run alone: its command line, exit code and output, and `output_file`'s
