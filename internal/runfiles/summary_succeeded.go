@@ -277,16 +277,17 @@ func ungradedWhy(h SucceededCell) string {
 
 // voidKinds are the void faults' kinds in words, fixed: never a fault's own note.
 var voidKinds = map[string]string{
-	"infra/provider":     "the model provider refused turns",
-	"infra/registry":     "a package registry didn't answer",
-	"infra/record":       "the run wasn't fully recorded",
-	"setup/config":       "the test's config was at fault",
-	"setup/model cap":    "the agent's spend limit stopped it",
-	"setup/sandbox":      "the agent's client rejected the test's certificate",
-	"setup/stand-in key": "the test's stand-in key couldn't be swapped",
-	"setup/guard":        "a guard protecting the test account blocked the agent",
-	"setup/sax":          "the test couldn't read a request or response",
-	"setup/spend cap":    "the test's vendor spend cap refused a request",
+	"infra/provider":       "the model provider refused turns",
+	"infra/registry":       "a package registry didn't answer",
+	"infra/record":         "the run wasn't fully recorded",
+	"setup/config":         "the test's config was at fault",
+	"setup/model cap":      "the agent's spend limit stopped it",
+	"setup/sandbox":        "the agent's client rejected the test's certificate",
+	"setup/process killed": "the test killed the program a check read while the agent's turn ran",
+	"setup/stand-in key":   "the test's stand-in key couldn't be swapped",
+	"setup/guard":          "a guard protecting the test account blocked the agent",
+	"setup/sax":            "the test couldn't read a request or response",
+	"setup/spend cap":      "the test's vendor spend cap refused a request",
 }
 
 // VoidKindText is a void fault's kind ("infra/provider") in words.

@@ -309,31 +309,18 @@ const (
 // bundle, and this evidence is a program's output.
 const DeliverableIntro = "# deliverable\nThis evidence is not a conversation: it is only what the delivered program printed when it last ran (its command line, exit code and output)"
 
-// Deliverable is the evidence a judge of d reads, and nothing else of the run: the last top-level
-// command that ran d (its line, exit code and output, the output's middle cut past 8,000 bytes),
-// and d.OutputFile's content at the end when set. Commands of an Ask turn don't count, as they
-// don't in the record's commands (sax.Session.Ask). ran is false when no top-level command ran d:
-// there's nothing to judge. Redacted as the shared bundle is; then strip, in a fix, removes the
+// Deliverable is the evidence a judge of d reads, and nothing else of the run: d's last run (its
+// line, exit code and output, the output's middle cut past 8,000 bytes), and d.OutputFile's content
+// at the end when set. With a complete process trace, the last run the trace saw (LastObserved,
+// labeled [process N]); else the last top-level command that ran d ([command N]). Commands of an
+// Ask turn don't count, as they don't in the record's commands (sax.Session.Ask). ran is false
+// when d never ran: there's nothing to judge. Redacted as the shared bundle is; then strip, in a fix, removes the
 // candidate's words from the output and the file (nil: nothing). cuts names what was cut to fit.
 func (r *Bundle) Deliverable(d Deliverable, strip *Strip) (section string, cuts []Cut, ran bool) {
-	idx := -1
-	if r.r != nil {
-		ask := map[string]bool{}
-		for _, t := range r.r.Turns {
-			if t.Kind == "ask" {
-				ask[t.Name] = true
-			}
-		}
-		for i, c := range r.r.Commands {
-			if c.TopLevel && !ask[c.Turn] && d.RunsCommand(c.Line, c.Argv) {
-				idx = i
-			}
-		}
-	}
-	if idx < 0 {
+	c, label, note, ok := d.lastRun(r.r)
+	if !ok {
 		return "", nil, false
 	}
-	c := r.r.Commands[idx]
 	var b strings.Builder
 	b.WriteString(DeliverableIntro)
 	if d.OutputFile != "" {
@@ -345,7 +332,11 @@ func (r *Bundle) Deliverable(d Deliverable, strip *Strip) (section string, cuts 
 		cuts = append(cuts, Cut{Key: "deliverable", What: fmt.Sprintf("the output's middle, %d bytes", len(out)-deliverableOutputMax)})
 		out = clipMiddle(out, deliverableOutputMax)
 	}
-	fmt.Fprintf(&b, "[command %d] %s (exit %d)\n%s\n", idx, r.lblQ(commandLine(c.Line, c.Argv)), c.ExitCode, indent(out))
+	fmt.Fprintf(&b, "%s %s (exit %d)\n", label, r.lblQ(commandLine(c.Line, c.Argv)), c.ExitCode)
+	if note != "" {
+		b.WriteString(note + "\n")
+	}
+	fmt.Fprintf(&b, "%s\n", indent(out))
 	if d.OutputFile != "" {
 		content, ok := r.ws.fs.Read(d.OutputFile)
 		switch {

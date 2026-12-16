@@ -32,8 +32,8 @@ automatically:
   agent starts. A refused key, an empty account or a collision between runs the agent meets during its session ends
   in a complete, failed run. sax voids a failed run (counted as the test's, out of the pass rate) when it sees the
   test's own fault: a guard that protects the account blocked the agent, the vendor spend cap refused a request, the
-  proxy couldn't swap a stand-in key, sax refused a response, the client rejected sax's certificate, a template
-  didn't render ([the run's state](results.md#a-runs-outcome-cost-and-stop)). Faults that are often the agent's (a
+  proxy couldn't swap a stand-in key, sax refused a response, the client rejected sax's certificate, sax killed
+  the program a deciding check read while the agent's turn ran, a template didn't render ([the run's state](results.md#a-runs-outcome-cost-and-stop)). Faults that are often the agent's (a
   key placed where the credential doesn't declare it, a host outside the key's scope, an ambiguous request) are
   shown beside the verdict and void nothing. `sax-check -keyed` now checks the test account before any attempt ([the preflight](../check/config.md#the-preflight)):
   a key it refuses or an account that can't pay blocks the run as a setup failure (`report.json`'s `preflight`), so
@@ -74,6 +74,7 @@ automatically:
 | `record.json` `stopped`: `timeout`, `turn limit`, `usd limit`, `suite budget`, `vendor budget` | guard |
 | `record.json` `failures` (a local MCP server that never started) | setup or infrastructure, unless the vendor's own server crashed |
 | `verdict.json` `incomplete`: no deciding check applied to the run | setup |
+| `verdict.json` `faults` `setup/process killed`: sax killed (SIGKILL) the deliverable's last run, or a process a deciding `processes` check with `exit` read, while it stopped the agent's processes inside a turn; its evidence is the process in `processes.jsonl`. sax's stop after the session, and a sandbox that stopped (the run's timeout, its memory or process cap), never raise it | setup |
 | a request's or tool call's `blocked` by a guard (the `guards` Fact); a request `refused` as `vendor spend cap` or `keyless request cap` (the keyless cap's refusals are in `record.json`'s `keyless`) | guard (and the request itself: agent or vendor, above) |
 | a request `refused` as `ambiguous path`, `ambiguous query`, `ambiguous body` or `ambiguous header` | agent |
 | a request `refused` as `unreadable response`, or `api-calls-succeed` Not settled for a body sax couldn't read | infrastructure, unless the vendor's response is malformed |

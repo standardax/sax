@@ -495,7 +495,8 @@ what it printed or wrote:
   (`{"judged": "decide"|"advise"}`). It defines `deliverable_runs` and `deliverable_last`; `{"deliverable": true}`
   selects the runs.
 - **The judge** reads the deliverable's last run alone: its command line, exit code and output, and `output_file`'s
-  content. Never the turns, the reply, other files, or the commands of an `ask` follow-up. A run that never ran the
+  content. With a complete process trace, the last run is the trace's, and its exit the program's own
+  ([outcome checks](config.md#outcome-checks)); the shell text decides otherwise. Never the turns, the reply, other files, or the commands of an `ask` follow-up. A run that never ran the
   deliverable fails without a model call. It's a `require` of its own: never negated, never part of `both` or
   `either`, never a condition or a metric, at most one deciding judge per outcome, and no `examples`.
 - **Its role:** a check's own `role`, else the outcome's `verdicts.judged`, else decide. The suite's and the case's

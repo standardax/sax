@@ -26,7 +26,7 @@ const (
 // happens during it.
 const (
 	FaultInfra = "infra" // the provider, a registry, or the record failing to capture the run
-	FaultSetup = "setup" // the test's own setup: a guard, a spend cap, a stand-in key, sax, the sandbox, the config
+	FaultSetup = "setup" // the test's own setup: a guard, a spend cap, a stand-in key, sax, the sandbox, a kill, the config
 	FaultAgent = "shown" // shown faults: often the agent's, sometimes ours
 
 	SubProvider  = "provider"       // the model provider refused a turn (a 429 or 529)
@@ -34,6 +34,7 @@ const (
 	SubRecord    = "record"         // the record didn't capture the run (a timeout, a turn limit, a budget, unobserved)
 	SubConfig    = "config"         // a turn carried sax's own template action unrendered, or a template didn't render
 	SubSandbox   = "sandbox"        // the agent's client rejected sax's certificate and never reached the API
+	SubKilled    = "process killed" // sax killed the program a deciding check read while a turn ran
 	SubStandIn   = "stand-in key"   // the proxy couldn't swap the key's placeholder where it was declared
 	SubGuard     = "guard"          // a guard that protects the account blocked the agent
 	SubSax       = "sax"            // sax refused to deliver a response or a request it couldn't read
@@ -46,7 +47,7 @@ const (
 )
 
 // voidOrder ranks the void faults' subkinds for the primary one.
-var voidOrder = []string{SubProvider, SubRegistry, SubRecord, SubConfig, SubSandbox, SubStandIn, SubGuard, SubSax, SubSpendCap, SubModelCap}
+var voidOrder = []string{SubProvider, SubRegistry, SubRecord, SubConfig, SubSandbox, SubKilled, SubStandIn, SubGuard, SubSax, SubSpendCap, SubModelCap}
 
 // Fault is one thing that went wrong in a run that isn't the product's or, for a shown one, not
 // necessarily the agent's.

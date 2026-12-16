@@ -20,14 +20,31 @@ func (r *Record) deliverable(d bundle.Deliverable) {
 	}
 }
 
-// deliverableRuns are the top-level commands that ran d, as the harness's shell text reads them
-// (bundle.Deliverable.RunsCommand): an outcome's deliverable_runs, its basis inferred.
+// deliverableRuns are d's runs: an outcome's deliverable_runs. With a complete process trace, the
+// runs the trace saw (bundle.Deliverable.ObservedCommands: outermost, none a test runner started),
+// each a Command with its exit and arguments from the trace and its line and output from the
+// harness command matched to it, its event the process (verdict.Event Kind "process"), basis
+// observed. Without one, the top-level commands that ran d as the harness's shell text reads them
+// (bundle.Deliverable.RunsCommand), basis inferred.
 func (r *Record) deliverableRuns(d bundle.Deliverable) Commands {
 	r.deliverable(d)
 	c := r.Commands().TopLevel().Where(func(c Command) bool { return d.RunsCommand(c.Line, c.Argv) })
-	sp := *c.spec
+	sp := *c.spec // the same words either way: an assertion reads alike with a trace or without
 	sp.basis = verdict.BasisInferred
 	c.spec = &sp
+	if rr := r.r; bundle.Traced(rr) {
+		sp.basis = verdict.BasisObserved
+		c.items, c.meta, c.hidden, c.hmeta, c.gone = nil, nil, nil, nil, nil
+		for _, oc := range d.ObservedCommands(rr) {
+			if r.ask[oc.Turn] {
+				continue
+			}
+			x := oc.Command
+			c.items = append(c.items, Command{ID: x.ID, Parent: x.Parent, TopLevel: true, Argv: x.Argv, Line: x.Line, EnvKeys: x.EnvKeys,
+				ExitCode: x.ExitCode, Output: x.Output, Source: FromShell, Turn: x.Turn, At: x.At})
+			c.meta = append(c.meta, evMeta{ref: verdict.Event{Kind: "process", Index: oc.Process}, at: x.At, turn: x.Turn, src: FromShell})
+		}
+	}
 	return c
 }
 

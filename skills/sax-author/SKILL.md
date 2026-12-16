@@ -68,7 +68,7 @@ Rules that matter most:
   (`docs/check/config-suites.md#what-proves-a-task`).
 - Read a run's `state`, not only `passed`: `pass`, `fail`, `not_graded` (nothing proved the task; keyless runs too),
   `void` (the test's own fault, in `faults`: a guard that protects the account, the spend cap, a stand-in key sax
-  couldn't swap, an unrendered template) or `no_verdict` (picks). Report void runs as the test's to fix, never as the
+  couldn't swap, a program sax killed mid-turn, an unrendered template) or `no_verdict` (picks). Report void runs as the test's to fix, never as the
   product's failures. Mark a guard the case tests the agent against `"intent": "constraint"`; leave account-safety
   guards at the default. Set `"key_optional": true` only on a keyed case whose task doesn't need the key (a public
   page); otherwise a run whose agent never used the key fails.
