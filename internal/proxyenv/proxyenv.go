@@ -105,8 +105,9 @@ const (
 	EgressHeader = "Egress-Policy"
 	// EgressPublicOnly is the value the static probe sends.
 	EgressPublicOnly = "public-only"
-	// CACommonName and CAOrganization are the run CA's subject (an ordinary company proxy's
-	// root's), which the static probe checks before it trusts the CA.
-	CACommonName   = "Internal Proxy Root CA"
-	CAOrganization = "Internal"
+	// CACommonName and CAOrganization are the run CA's subject, which the static probe checks
+	// before it trusts the CA: an ordinary company's own root, naming neither a proxy nor
+	// interception, as the roots a company installs on its machines do.
+	CACommonName   = "Corporate Root CA G2"
+	CAOrganization = "Corporate IT"
 )
