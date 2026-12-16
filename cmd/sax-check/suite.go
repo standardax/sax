@@ -320,9 +320,34 @@ func (p packer) calledAPI(r *sax.Record, cred sax.Credential) bool {
 	}).All()) > 0
 }
 
+// splitAdvising splits specs into the deciding ones and the advising ones (assertSpec.advises).
+func splitAdvising(specs []assertSpec) (deciding, advising []assertSpec) {
+	for _, a := range specs {
+		if a.advises {
+			advising = append(advising, a)
+		} else {
+			deciding = append(deciding, a)
+		}
+	}
+	return deciding, advising
+}
+
+// requireAdvising makes the advising assertions, under reachedBranch: they read the agent's calls
+// to the API, so with none answered there's nothing to read (not run).
+func (p packer) requireAdvising(tt *sax.T, r *sax.Record, advising []assertSpec) {
+	if len(advising) == 0 {
+		return
+	}
+	tt.Branch(p.reachedBranch(), func(tt *sax.T) {
+		for _, a := range advising {
+			tt.Require(a.build(r))
+		}
+	})
+}
+
 // reachedName is the condition the check pack's advising assertions on the agent's API calls sit
 // under (reachedBranch).
-const reachedName = "the API answered one of the agent's requests with the key"
+const reachedName = "the API answered one of the agent's requests on the key's scope"
 
 // reachedBranch is the condition reachedName names: some request of the agent's own on the key's
 // scope (credential's Scope, the guards' blocks and requests sax refused before they left aside)
@@ -485,14 +510,7 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 	if mode == modeKeyed && !t.Accountless {
 		reqs = c.keyedAssertSpecs(pk, decideAssert)
 	}
-	var deciding, advising []assertSpec
-	for _, a := range reqs {
-		if a.advises {
-			advising = append(advising, a)
-		} else {
-			deciding = append(deciding, a)
-		}
-	}
+	deciding, advising := splitAdvising(reqs)
 	var outcome *saxconfig.TaskOutcome
 	if mode != modeKeyless {
 		outcome = c.outcome(t)
@@ -545,8 +563,8 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 					return a != nil && len(a.Unresolved)+len(a.OutOfScope)+len(a.Unplaced) > 0
 				}).As(apiCallsName).ProvedBy(pk.proof())))
 				switch {
-				case t.KeyOptional:
-					// The task needn't call the API: only its outcome tells a run that did it.
+				case t.KeyOptional && outcomeDecides:
+					// The task needn't call the API: its outcome, deciding, tells a run that did it.
 				case decideAssert != "":
 					tt.Require(reached(sax.Custom(apiCalledName, func(r *sax.Record) bool {
 						return pk.calledAPI(r, cred)
@@ -561,14 +579,7 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 			for _, a := range deciding {
 				tt.Require(a.build(r))
 			}
-			if len(advising) > 0 {
-				// They read the agent's calls to the API: with none answered, nothing to read (not run).
-				tt.Branch(pk.reachedBranch(), func(tt *sax.T) {
-					for _, a := range advising {
-						tt.Require(a.build(r))
-					}
-				})
-			}
+			pk.requireAdvising(tt, r, advising)
 			if outcome != nil {
 				outcome.Check(tt, r, !outcomeDecides)
 			}

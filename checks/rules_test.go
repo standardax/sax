@@ -318,10 +318,15 @@ func TestExecutionFrictionLoops(t *testing.T) {
 			req(1, "POST", mcp, 200, rpc(1, "tools/list", `{}`)+` x`, nil),
 			req(2, "POST", mcp, 200, rpc(1, "tools/list", `{}`)+` x`, nil),
 		}, []string{"POST /mcp x2"}, nil},
-		{"a JSON-RPC error is no success", []rec.Request{
+		{"a JSON-RPC error is a failure", []rec.Request{
 			withResp(req(1, "POST", mcp, 200, rpc(2, "tools/call", `{"name":"create"}`), nil), `{"jsonrpc":"2.0","id":2,"error":{"code":-32602}}`),
-			withResp(req(2, "POST", mcp, 200, rpc(3, "tools/call", `{"name":"create"}`), nil), `{"jsonrpc":"2.0","id":3,"error":{"code":-32602}}`),
-		}, nil, nil},
+			withResp(req(2, "POST", mcp, 200, rpc(3, "tools/call", `{"name":"create"}`), nil), "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":3,\"error\":{\"code\":-32602}}\n\n"),
+			withResp(req(3, "POST", mcp, 200, rpc(4, "tools/call", `{"name":"create"}`), nil), `{"jsonrpc":"2.0","id":4,"result":{"isError":true,"content":[]}}`),
+		}, nil, []string{"POST /mcp x3"}},
+		{"another object made, a list emptied", []rec.Request{
+			withResp(req(1, "POST", "https://api.vendor.test/v1/upload", 200, "file", nil), `{"id":"f1","warnings":["slow"]}`),
+			withResp(req(2, "POST", "https://api.vendor.test/v1/upload", 200, "file", nil), `{"id":"f2","warnings":[]}`),
+		}, []string{"POST /v1/upload x2"}, nil},
 		{"the transport probe", []rec.Request{
 			req(1, "GET", mcp, 405, "", nil),
 			req(2, "POST", mcp, 200, rpc(0, "initialize", `{}`), nil),

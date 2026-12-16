@@ -143,9 +143,10 @@ func (x excuser) recovery(q sax.Request) bool {
 //     /v1/ingest/{id}): same method;
 //   - a guess the API refused as no such path or method: every call of c answered 404 or 405, c's
 //     path not ending in an ID (a 404 there is most often the resource missing), and the later path
-//     holding every segment of c's that's neither an ID nor a version (namedIn): with the same
-//     method, or a GET left for a POST on a longer path or past a collection's root (a search:
-//     GET /tokens or GET /tokens/search, then POST /v2/tokens/search; never POST /tokens, a create).
+//     holding every segment of c's that's neither an ID nor a version (namedIn), at most one segment
+//     more, and no ID (never a sub-resource of one object): with the same method, or a GET left for
+//     a POST with one segment more or past a collection's root (a search: GET /tokens or GET
+//     /tokens/search, then POST /v2/tokens/search; never POST /tokens, a create).
 func (x excuser) leftFor(c checks.Call, method, path, host string) bool {
 	if method == c.Method && strings.EqualFold(host, c.Host) && siblingPath(c.Path, path) {
 		return true
@@ -158,7 +159,22 @@ func (x excuser) leftFor(c checks.Call, method, path, host string) bool {
 		return true
 	}
 	guess := onlyFailed(c, func(s int) bool { return s == 404 || s == 405 }) && len(a) > 0 && a[len(a)-1] != "{id}" && namedIn(a, b)
-	return guess && (method == c.Method || c.Method == "GET" && method == "POST" && (len(b) > len(a) || len(a) > 1))
+	extra := len(b) - named(a)
+	if !guess || slices.Contains(b, "{id}") || extra > 1 {
+		return false
+	}
+	return method == c.Method || c.Method == "GET" && method == "POST" && (extra == 1 || len(a) > 1)
+}
+
+// named counts a's segments (purposeSegs) that aren't IDs.
+func named(a []string) int {
+	n := 0
+	for _, s := range a {
+		if s != "{id}" {
+			n++
+		}
+	}
+	return n
 }
 
 // namedIn reports whether every segment of a (purposeSegs) that isn't an ID is in b, and a has one.
@@ -195,12 +211,13 @@ func (p packer) purposeSegs(path string) []string {
 // rearranged reports whether a and b (purposeSegs) are one resource arranged otherwise: the longer
 // has exactly one segment more, which isn't its last (a parent and its child resource never
 // match), the rest are the shorter's segments in some order (each counted as often as it appears),
-// and the shorter has at least two, one of them neither an ID nor a version.
+// and at least two of those are neither IDs nor versions (a named collection or object and the
+// action: never a nested resource for another object of its kind).
 func rearranged(a, b []string) bool {
 	if len(a) < len(b) {
 		a, b = b, a
 	}
-	if len(a) != len(b)+1 || len(b) < 2 || !sharesNamed(b, b) {
+	if len(a) != len(b)+1 || named(b) < 2 {
 		return false
 	}
 	for i := range len(a) - 1 { // drop each segment but the last
@@ -213,11 +230,6 @@ func rearranged(a, b []string) bool {
 		}
 	}
 	return false
-}
-
-// sharesNamed reports whether a and b (purposeSegs) share a segment that isn't an ID ({id}).
-func sharesNamed(a, b []string) bool {
-	return slices.ContainsFunc(a, func(s string) bool { return s != "{id}" && slices.Contains(b, s) })
 }
 
 // onlyFailed reports whether every one of c's calls got an answer that failed with a status ok

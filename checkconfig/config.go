@@ -320,6 +320,18 @@ type Task struct {
 	Exclusive []string `json:"exclusive,omitempty"`
 }
 
+// validateKeyOptional reports key_optional on a task it can't serve: an accountless one (it has no
+// key) or one without an outcome check (only the outcome can tell a run that did the task from
+// one that did nothing).
+func (t Task) validateKeyOptional(i int, at string, bad badFunc) {
+	if t.KeyOptional && t.Accountless {
+		bad(at+".key_optional", "tasks[%d] (%s): key_optional is for a keyed task that may not need its key; an accountless task has none", i, t.ID)
+	}
+	if t.KeyOptional && !t.HasOutcome() {
+		bad(at+".key_optional", "tasks[%d] (%s): key_optional needs an outcome check: with no API call required, only the outcome can tell a run that did the task from one that did nothing", i, t.ID)
+	}
+}
+
 // exclusiveRE is a task's exclusive name.
 var exclusiveRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
@@ -949,12 +961,7 @@ func (c *Config) validate(bad badFunc) {
 		if t.Accountless && c.Accountless == nil {
 			bad(at, "tasks[%d] (%s): accountless needs the accountless section", i, t.ID)
 		}
-		if t.KeyOptional && t.Accountless {
-			bad(at+".key_optional", "tasks[%d] (%s): key_optional is for a keyed task that may not need its key; an accountless task has none", i, t.ID)
-		}
-		if t.KeyOptional && !t.HasOutcome() {
-			bad(at+".key_optional", "tasks[%d] (%s): key_optional needs an outcome check: with no API call required, only the outcome can tell a run that did the task from one that did nothing", i, t.ID)
-		}
+		t.validateKeyOptional(i, at, bad)
 		if t.Repo != "" && !localPath(t.Repo) {
 			bad(at+".repo", "tasks[%d].repo: relative to vendor.json's folder, without ..", i)
 		}

@@ -2,6 +2,7 @@ package checks
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/url"
 	"path"
@@ -438,11 +439,11 @@ type Friction struct {
 	// than once (a re-upload). A GraphQL query isn't a write; an idempotent POST (a search) with
 	// the same body counts. A JSON-RPC 2.0 body is the same request by its method and params,
 	// never its id (a tools/call's params without _meta); one that only reads or sets up a session
-	// (initialize, notifications, listing, reading) is never a write, nor is one answered with a
-	// JSON-RPC error. A GET (or a DELETE carrying Mcp-Session-Id) answered 405 on a URL the API
+	// (initialize, notifications, listing, reading) is never a write, and one answered with a
+	// JSON-RPC error (or an MCP tool result marked isError) is a failure, as a 4xx is. A GET (or a DELETE carrying Mcp-Session-Id) answered 405 on a URL the API
 	// served a JSON-RPC POST on is MCP's transport probe: none of the three. A write sent twice
 	// whose second answer shows it changed nothing (a top-level array of the first answer's empty
-	// in the second) isn't Resent.
+	// in the second, no other top-level id) isn't Resent.
 	Repeats, Resent []Repeat
 }
 
@@ -484,10 +485,11 @@ func ExecutionFriction(r *sax.Record, c sax.Credential) Friction {
 		}
 		k := key{q.Method, q.URL.String(), body}
 		ep := q.Method + " " + idPath(q.URL.EscapedPath())
+		rpcFailed := ok2xx(q.Status) && rpcError(q.RespBody)
 		switch {
-		case served(q):
+		case served(q) && !rpcFailed:
 			f.FirstOK = true
-			if write && (q.GraphQL == nil || q.GraphQL.Kind != "query") && !rpcError(q.RespBody) {
+			if write && (q.GraphQL == nil || q.GraphQL.Kind != "query") {
 				if oks[k] == nil {
 					oks[k] = &Repeat{Endpoint: ep}
 					order = append(order, k)
@@ -498,8 +500,8 @@ func ExecutionFriction(r *sax.Record, c sax.Credential) Friction {
 				oks[k].Times++
 				oks[k].Status = q.Status
 			}
-		case q.Status >= 400 || ok2xx(q.Status) && gqlFailed(q):
-			// A 2xx GraphQL failure is the API's refusal, as a 4xx is.
+		case q.Status >= 400 || ok2xx(q.Status) && (gqlFailed(q) || rpcFailed):
+			// A 2xx GraphQL or JSON-RPC failure is the API's refusal, as a 4xx is.
 			if !f.FirstOK && q.Status < 500 {
 				f.ErrorsBeforeOK++
 			}
@@ -611,29 +613,49 @@ func rpcWrites(calls []map[string]any) bool {
 	return false
 }
 
-// rpcError reports whether b is a JSON-RPC 2.0 error response (one, or a batch of only errors).
+// rpcError reports whether b answers JSON-RPC 2.0 with only failures: error responses, or MCP
+// tool results marked isError, as plain JSON (one, or a batch) or in a server-sent event
+// stream's data lines (MCP's Streamable HTTP).
 func rpcError(b []byte) bool {
+	var msgs []any
 	var v any
-	if json.Unmarshal(b, &v) != nil {
-		return false
+	if json.Unmarshal(b, &v) == nil {
+		if vs, ok := v.([]any); ok {
+			msgs = vs
+		} else {
+			msgs = []any{v}
+		}
+	} else {
+		for _, line := range strings.Split(string(b), "\n") {
+			if d, ok := strings.CutPrefix(strings.TrimRight(line, "\r"), "data:"); ok && json.Unmarshal([]byte(strings.TrimSpace(d)), &v) == nil {
+				msgs = append(msgs, v)
+			}
+		}
 	}
-	isErr := func(v any) bool {
+	failed := func(v any) bool {
 		m, ok := v.(map[string]any)
-		return ok && m["jsonrpc"] == "2.0" && m["error"] != nil
+		if !ok || m["jsonrpc"] != "2.0" {
+			return false
+		}
+		if m["error"] != nil {
+			return true
+		}
+		res, _ := m["result"].(map[string]any)
+		return res != nil && res["isError"] == true
 	}
-	if vs, ok := v.([]any); ok {
-		return len(vs) > 0 && !slices.ContainsFunc(vs, func(v any) bool { return !isErr(v) })
-	}
-	return isErr(v)
+	return len(msgs) > 0 && !slices.ContainsFunc(msgs, func(v any) bool { return !failed(v) })
 }
 
 // changedNothing reports whether a repeat's answer b shows the write changed nothing beside the
-// first answer a: both JSON objects, and a top-level array that held items in a is empty in b
-// ({"results": [{"id": "x"}]}, then {"results": []}).
+// first answer a: both JSON objects, no other top-level "id" in b than in a, and a top-level array
+// that held items in a is empty in b ({"results": [{"id": "x"}]}, then {"results": []}).
 func changedNothing(a, b []byte) bool {
 	var x, y map[string]any
 	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
 		return false
+	}
+	if id, ok := x["id"]; ok && fmt.Sprint(id) != fmt.Sprint(y["id"]) {
+		return false // the second answer names another object: it made one
 	}
 	for k, v := range x {
 		va, ok1 := v.([]any)

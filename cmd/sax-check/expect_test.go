@@ -706,6 +706,18 @@ func TestAPICallsExcused(t *testing.T) {
 			f.Request("GET", api+"/v2/tokens/tok_7f3a9c21", 404, "")
 			f.Request("GET", api+"/v2/tokens/tok_7f3a9c21/history", 200, "")
 		}, false, nil, 2, false},
+		{"a guess isn't left for one object's sub-resource", "", nil, nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/v1/customers", 404, "")
+			f.Request("GET", api+"/v1/customers/cus_7f3a9c21/invoices", 200, "")
+		}, false, nil, 2, false},
+		{"a GET guess isn't left for an action on an object", "", nil, nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/tokens", 405, "")
+			f.Request("POST", api+"/tokens/tok_7f3a9c21/revoke", 200, `{}`)
+		}, false, nil, 2, false},
+		{"a nested create isn't another object's update", "", nil, nil, func(f *sax.Fake) {
+			f.Request("POST", api+"/v1/accounts/acc_7f3a9c21/payouts", 403, `{}`)
+			f.Request("POST", api+"/v1/payouts/po_8b4d0e32", 200, `{}`)
+		}, false, nil, 2, false},
 		{"versions alone aren't a path", "", nil, nil, func(f *sax.Fake) {
 			f.Request("POST", api+"/v1", 400, `{}`)
 			f.Request("POST", api+"/v2", 200, `{}`)

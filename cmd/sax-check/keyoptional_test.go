@@ -48,6 +48,11 @@ func TestKeyOptionalTask(t *testing.T) {
 	if pk.API == nil || !pk.API.NoAnswer {
 		t.Errorf("api %+v: a call with no answer is still no answer", pk.API)
 	}
+	// Under -assert api-calls-succeed the outcome only advises: the API must have answered again,
+	// so a run that did nothing fails.
+	if passed, _, _ := judgeAs(t, c, modeKeyed, checkcatalog.APICallsSucceed, func(*sax.Fake) {}); passed {
+		t.Error("-assert api-calls-succeed passed a key-optional run that did nothing")
+	}
 	// Without the outcome's answer it fails: the outcome decides.
 	if passed, _, _ := judgeAs(t, c, modeKeyed, "", func(f *sax.Fake) { f.Command("python scrape.py", 0, "Pricing\n") }); passed {
 		t.Error("a key-optional run with the wrong answer passed")

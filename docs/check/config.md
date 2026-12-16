@@ -358,7 +358,8 @@ A task done without the API (a local dev server's test, a library that runs offl
 true`. The key is still in the environment, and the prompt says it's there if needed. A run that never calls the API
 isn't failed for it: there's no "the API answered" requirement, and the checks that read the agent's calls to the API
 don't apply. Its [outcome check](#outcome-checks), required with `key_optional`, decides the run alone. Calls it does
-make are read as in any keyed run.
+make are read as in any keyed run. Under `sax-check suite -assert` with another check deciding, the outcome only
+advises, so the API must answer one of the agent's calls again.
 
 ```json
 "tasks": [{"id": "local-greeting", "key_optional": true, "prompt": "…", "outcome": {"checks": […]}}]
