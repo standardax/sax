@@ -37,7 +37,7 @@ var forms = map[string][]string{
 	"repo_git":         {"url", "ref", "folder"},
 	"service":          {"name", "image", "port", "env"},
 	"person":           {"account", "approve", "approve_links"},
-	"limits":           {"turns", "usd", "timeout_minutes", "vendor_usd", "case_vendor_usd", "grade_vendor_usd", "charges"},
+	"limits":           {"turns", "usd", "timeout_minutes", "vendor_usd", "case_vendor_usd", "grade_vendor_usd", "max_requests", "charges"},
 	"charge":           {"method", "to", "usd", "per_item", "per_body", "per_response", "unit"},
 	"drive":            {"start", "then", "hook"},
 	"drive start":      {"give", "vars"},

@@ -361,7 +361,17 @@ type LimitsConf struct {
 	// Parallel is at most how many runs go at once: it lowers sax-check's -parallel (for a
 	// product whose API rate-limits a key tightly), never raises it. 0 leaves -parallel as given.
 	Parallel int `json:"parallel,omitempty"`
+	// MaxRequests caps an attempt's requests with the key (sax.Limits.MaxRequests): default 200
+	// (MaxRequestsDefault), at most MaxRequestsMost. Raise it for a task that legitimately pages or
+	// polls more.
+	MaxRequests int `json:"max_requests,omitempty"`
 }
+
+// The request cap's default and most (LimitsConf.MaxRequests).
+const (
+	MaxRequestsDefault = proxy.DefaultMaxRequests
+	MaxRequestsMost    = 100000
+)
 
 // Pick is a pick study over the vendor and its peers.
 type Pick struct {
@@ -1195,8 +1205,10 @@ func (c *Config) validateEndpoints(bad badFunc) {
 			}
 		}
 	}
-	if l := c.Limits; l != nil && (l.USD < 0 || l.Turns < 0 || l.TimeoutMinutes < 0 || l.Parallel < 0) {
-		bad("limits", "limits: usd, turns, timeout_minutes and parallel can't be negative (leave one out for its default)")
+	if l := c.Limits; l != nil && (l.USD < 0 || l.Turns < 0 || l.TimeoutMinutes < 0 || l.Parallel < 0 || l.MaxRequests < 0) {
+		bad("limits", "limits: usd, turns, timeout_minutes, parallel and max_requests can't be negative (leave one out for its default)")
+	} else if l != nil && l.MaxRequests > MaxRequestsMost {
+		bad("limits.max_requests", "limits.max_requests: %d is more than %d", l.MaxRequests, MaxRequestsMost)
 	} else if l != nil && (math.IsNaN(l.USD) || math.IsInf(l.USD, 0)) {
 		bad("limits", "limits: usd is %v: a number of dollars", l.USD)
 	}

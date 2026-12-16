@@ -77,8 +77,13 @@ type HostSpend struct {
 	USD       float64 `json:"usd"`
 	Uncounted int     `json:"uncounted,omitempty"`
 	// Grading says grading has begun: with Config.GradeVendorUSD, the proxy's later charges are
-	// grading's, under its own cap. Only the host writes the file, out of the agent's reach.
+	// grading's, under its own cap, and the agent's container's requests no longer count against
+	// Config.MaxRequests. Only the host writes the file, out of the agent's reach.
 	Grading bool `json:"grading,omitempty"`
+	// Session says the agent's session has begun: with Config.MaxRequests, the agent's keyed
+	// requests count from then on (Prepare's, the pre-flight's and sax's own tools listing, before
+	// it, don't).
+	Session bool `json:"session,omitempty"`
 }
 
 // spender counts charges and holds the cap.
@@ -283,6 +288,9 @@ func validateCharges(c *Config) error {
 	}
 	if c.GradeVendorUSD > 0 && c.HostSpendFile == "" {
 		return fmt.Errorf("config: grade_vendor_usd needs a host_spend_file, where the host says grading has begun")
+	}
+	if c.MaxRequests < 0 {
+		return fmt.Errorf("config: max_requests must be zero (none) or more")
 	}
 	return nil
 }

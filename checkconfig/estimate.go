@@ -82,9 +82,10 @@ func (c *Config) TaskModes(mode string, accountless bool) []string {
 	return modes
 }
 
-// RunLimits are limits with their defaults filled: $1.50, 2 turns and 12 minutes a task run.
+// RunLimits are limits with their defaults filled: $1.50, 2 turns, 12 minutes and 200 requests
+// with the key a task run.
 func (c *Config) RunLimits() LimitsConf {
-	l := LimitsConf{USD: 1.5, Turns: 2, TimeoutMinutes: 12}
+	l := LimitsConf{USD: 1.5, Turns: 2, TimeoutMinutes: 12, MaxRequests: MaxRequestsDefault}
 	if c.Limits != nil {
 		if c.Limits.USD > 0 && !math.IsInf(c.Limits.USD, 1) {
 			l.USD = c.Limits.USD
@@ -96,6 +97,9 @@ func (c *Config) RunLimits() LimitsConf {
 			l.TimeoutMinutes = c.Limits.TimeoutMinutes
 		}
 		l.Parallel = max(c.Limits.Parallel, 0)
+		if c.Limits.MaxRequests > 0 {
+			l.MaxRequests = c.Limits.MaxRequests
+		}
 	}
 	return l
 }

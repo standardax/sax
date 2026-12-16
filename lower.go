@@ -170,6 +170,7 @@ func (e *engine) RunSpec(ref suite.CaseRef, spec runner.Spec, in suite.RunInput)
 	spec.Timeout, spec.Turns, spec.USD = c.Limits.Timeout, c.Limits.Turns, c.Limits.USD
 	spec.VendorUSD, spec.Charges = c.Limits.VendorUSD, proxyCharges(c.Limits.Charges)
 	spec.GradeVendorUSD = c.Limits.GradeVendorUSD
+	spec.MaxRequests = c.Limits.MaxRequests
 	spec.Prepare, spec.Grading, spec.ReferenceLib, spec.ReferenceDir = w.Prepare, c.Grading, s.refLib, c.Reference
 	if spec.Skills, err = runnerSkills(w.Skills); err != nil {
 		return spec, runner.Hooks{}, err
@@ -402,6 +403,9 @@ func chargeFindings(c Case) []string {
 		out = append(out, c.ID+": Limits.GradeVendorUSD is grading's allowance, and the case has no Grade to spend it")
 	}
 
+	if c.Limits.MaxRequests < 0 {
+		out = append(out, c.ID+": Limits.MaxRequests must be zero (none) or more")
+	}
 	if !suite.ValidUSD(c.Limits.CaseVendorUSD) {
 		out = append(out, c.ID+": Limits.CaseVendorUSD must be zero (none) or more")
 	}

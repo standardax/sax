@@ -103,7 +103,8 @@ func settle(v *Run, rf RecordFacts, cut bool) (state, why string) {
 		v.Faults = append(v.Faults, Fault{Kind: FaultInfra, Subkind: SubRecord, Effect: FaultVoid, Record: true, Note: "the run's files couldn't be saved"})
 		return StateVoid, "void (infra/record): the run's files couldn't be saved"
 	}
-	if rf.Incomplete != "" && !cut {
+	capped := rf.Incomplete != "" && RequestCapDecides(rf, v)
+	if rf.Incomplete != "" && !cut && !capped {
 		f := Fault{Kind: FaultInfra, Subkind: SubRecord, Effect: FaultVoid, Record: true, Note: rf.Incomplete}
 		switch {
 		case rf.IncompleteKind == "provider":
@@ -118,10 +119,17 @@ func settle(v *Run, rf RecordFacts, cut bool) (state, why string) {
 		v.Faults = append(v.Faults, f)
 		return StateVoid, "void (" + f.Kind + "/" + f.Subkind + "): " + rf.Incomplete
 	}
-	// 3-5. Something deciding failed, the agent never used the key it was given, or it ended by
-	// asking for one.
+	// 3-5. The agent passed the attempt's request cap (a runaway loop, decided even when an agent
+	// limit then stopped the run: RequestCapDecides), something deciding failed, the agent never
+	// used the key it was given, or it ended by asking for one.
 	failed, failWhy := "", ""
+	if v.RequestCap != "" {
+		failed, failWhy = StateFail, "the agent made more requests with the run's credentials than the attempt's request cap allows ("+v.RequestCap+")"
+	}
 	for _, a := range v.Assertions {
+		if failed != "" {
+			break
+		}
 		if a.Applied && a.Decides() && (a.Undecided || !a.Pass) {
 			failed, failWhy = StateFail, "a deciding check failed: "+cmpName(a)
 			break

@@ -158,6 +158,16 @@ type proxyInstance struct {
 	p    *proxy.Proxy
 	out  string
 	addr string // where the proxy listens, host:port
+	// hostFile is the proxy's host spend file, written by WriteHostSpend, under a request cap
+	// ("" drops what's written, as sandboxtest.Fake does).
+	hostFile string
+}
+
+func (i *proxyInstance) WriteHostSpend(_ context.Context, b []byte) error {
+	if i.hostFile == "" {
+		return nil
+	}
+	return os.WriteFile(i.hostFile, b, 0o600)
 }
 
 func (i *proxyInstance) Exec(context.Context, []string, sandbox.ExecOptions) (sandbox.ExecResult, error) {
@@ -198,6 +208,12 @@ func proxyLauncher(t *testing.T, upstream http.Handler, play agentFunc, configs 
 		}
 		out := t.TempDir()
 		cfg.OutDir, cfg.Listen = out, "127.0.0.1:0"
+		hostFile := ""
+		if cfg.MaxRequests > 0 && cfg.HostSpendFile != "" {
+			// The request cap reads when the session and grading begin from the host's file.
+			hostFile = filepath.Join(t.TempDir(), "host-spend.json")
+			cfg.HostSpendFile = hostFile
+		}
 		p, err := proxy.New(cfg)
 		if err != nil {
 			return runner.Started{}, err
@@ -229,6 +245,6 @@ func proxyLauncher(t *testing.T, upstream http.Handler, play agentFunc, configs 
 		}
 		pu, _ := url.Parse("http://" + ln.Addr().String())
 		client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(pu), TLSClientConfig: &tls.Config{RootCAs: pool}}}
-		return runner.Started{Session: proxySess{client: client, play: play}, Instance: &proxyInstance{p: p, out: out, addr: ln.Addr().String()}}, nil
+		return runner.Started{Session: proxySess{client: client, play: play}, Instance: &proxyInstance{p: p, out: out, addr: ln.Addr().String(), hostFile: hostFile}}, nil
 	}}
 }

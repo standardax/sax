@@ -107,6 +107,10 @@ type Spec struct {
 	// from VendorUSD, which then caps the agent's spend alone; grading's part is recorded as
 	// rec.Record.GradeVendorUSD. 0: grading shares VendorUSD.
 	GradeVendorUSD float64
+	// MaxRequests caps the agent's requests that carry one of the run's credentials (0: none),
+	// counted by the proxy from the session's start until grading's (proxy.Config.MaxRequests);
+	// recorded as rec.Record.RequestCap.
+	MaxRequests int
 	// VendorLeft, when VendorLeftSet, is what's left of the cross-run vendor budgets for this
 	// run (a case's CaseVendorUSD, the suite's VendorBudget, as measure's ledger counts them): a
 	// further cap on its vendor spend, and a refusal at it stops the run ("vendor budget").
@@ -486,6 +490,7 @@ func newRun(ctx context.Context, spec Spec, hooks Hooks, h *harness) (*run, erro
 	}
 	r.rec.SuiteRev = spec.SuiteRev
 	r.rec.SaxRev = saxrev.Rev()
+	r.rec.RequestCap = max(spec.MaxRequests, 0)
 	r.rec.Candidates = spec.Candidates
 	if err := r.keylessStart(); err != nil {
 		return nil, err

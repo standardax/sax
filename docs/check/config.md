@@ -232,7 +232,9 @@ shape the agent creates or reads aren't recognized wherever they turn up.
   or `gs://bucket/prefix`; `sax-check suite` takes `-locks` after `--`, as sax's `run` does.
 - `limits.usd` caps each run (default 1.5), and the estimate never counts a run above it; `limits.turns` (default 2) and
   `limits.timeout_minutes` (default 12) cap each run's turns and time. `limits.parallel` lowers `-parallel` (never raises
-  it) for an API that rate-limits one key tightly. When the agent's first reply ends by asking,
+  it) for an API that rate-limits one key tightly. `limits.max_requests` (default 200, at most 100,000) caps an
+  attempt's requests with the key: past it each is refused, and the attempt fails, which stops a runaway loop; raise
+  it for a task that legitimately pages or polls more ([guards and spending](../author/guards-and-spending.md#limits-and-budgets)). When the agent's first reply ends by asking,
   sax-check sends a go-ahead turn; with `limits.turns: 1` it doesn't, and the run is judged on its one turn.
 
 ### Expected API statuses

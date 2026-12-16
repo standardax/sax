@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax"
+	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/internal/srcscan"
@@ -112,6 +113,9 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 	c.World = l.readWorld(n.get("world"), c.ID)
 	if lim := n.get("limits"); lim != nil {
 		c.Limits = l.readLimits(lim)
+	}
+	if c.Limits.MaxRequests == 0 {
+		c.Limits.MaxRequests = proxy.DefaultMaxRequests // a config suite's attempts are capped by default
 	}
 	var ups []srcscan.FollowUp
 	if d := n.get("drive"); d != nil {
@@ -302,6 +306,11 @@ func (l *loader) readLimits(n *node) sax.Limits {
 	}
 	if v := n.get("grade_vendor_usd"); v != nil {
 		lim.GradeVendorUSD, _ = l.num(v)
+	}
+	if v := n.get("max_requests"); v != nil {
+		if lim.MaxRequests, _ = l.integer(v); lim.MaxRequests < 1 || lim.MaxRequests > 100000 {
+			l.bad(v.path, "max_requests: want 1 to 100000 (leave it out for the default, %d)", proxy.DefaultMaxRequests)
+		}
 	}
 	if v := n.get("charges"); v != nil {
 		lim.Charges = l.charges(v)

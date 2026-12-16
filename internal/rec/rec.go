@@ -156,6 +156,10 @@ type Record struct {
 	// ran); never a sidecar's. The agent's is the rest. With one cap for both the proxy doesn't
 	// count them apart, and it's 0.
 	GradeVendorUSD float64 `json:"grade_vendor_usd,omitempty"`
+	// RequestCap is the attempt's cap on the agent's requests that carry one of its credentials
+	// (Limits.MaxRequests), 0 for none: each request past it is refused, Refused
+	// RefusedRequestCap (RequestCapped), and the run fails.
+	RequestCap int `json:"request_cap,omitempty"`
 	// VendorUncounted is how many 2xx answers' cost couldn't be counted (a charge's PerResponse
 	// count that couldn't be read, or a request whose count couldn't be, without a cap): the run's
 	// vendor spend is more than VendorUSD by an unknown amount, so a vendor budget it counts toward
@@ -243,6 +247,19 @@ func (r *Record) SpendEstimated() bool {
 		}
 	}
 	return false
+}
+
+// RequestCapped is how many of the agent's requests the attempt's request cap refused
+// (RefusedRequestCap): above 0, the agent made more requests with the run's credentials than
+// RequestCap allows.
+func (r *Record) RequestCapped() int {
+	n := 0
+	for _, q := range r.Requests {
+		if q.Refused == RefusedRequestCap {
+			n++
+		}
+	}
+	return n
 }
 
 // RunDay is the run's date as YYYY-MM-DD: RunDate, else, in a record from before it, the UTC date

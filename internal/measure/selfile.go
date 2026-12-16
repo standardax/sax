@@ -179,12 +179,13 @@ func Made(stopped, incomplete string, err error) bool {
 // Incomplete is why a run is incomplete, "" when it isn't: its record's reason (sax didn't observe
 // all of it), else its verdict's (it decided nothing, verdict.Run.Incomplete). Either leaves the
 // run out of pass rates. A run its case's spend limit cut off after every deciding require held
-// (verdict.CutAfterPass) isn't incomplete: it's decided on what was recorded. v may be nil (a run
-// not judged).
+// (verdict.CutAfterPass) isn't incomplete: it's decided on what was recorded; nor is one that
+// failed for passing its request cap before an agent limit stopped it (verdict.RequestCapDecides).
+// v may be nil (a run not judged).
 func Incomplete(r *rec.Record, v *verdict.Run) string {
 	if r != nil && r.Incomplete != "" {
-		if verdict.CutAfterPass(r.Stopped, r.Incomplete, r.Unobserved, v) {
-			return ""
+		if verdict.CutAfterPass(r.Stopped, r.Incomplete, r.Unobserved, v) || verdict.RequestCapDecides(runfiles.Facts(r), v) {
+			return "" // decided: cut after it passed, or failed for passing its request cap
 		}
 		return r.Incomplete
 	}

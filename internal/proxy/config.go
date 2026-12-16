@@ -58,6 +58,13 @@ type Config struct {
 	// grading has begun (HostSpend.Grading), every later charge counts against it, shared with the
 	// host's Meter, and VendorUSD then counts none of them. 0: one cap, VendorUSD, for both.
 	GradeVendorUSD float64 `json:"grade_vendor_usd,omitempty"`
+	// MaxRequests caps the attempt's requests that carry one of its credentials (0: none): past
+	// it, each gets the neutral refusal (rec.ForbiddenBody), recorded as rec.RefusedRequestCap, and
+	// isn't sent. The harness's own traffic, the simulated person's, the static probe's, keyless
+	// credentials' (under their own cap) and requests a guard refused don't count; with
+	// HostSpendFile, the agent's container's count only from the session's start
+	// (HostSpend.Session) until grading's (HostSpend.Grading).
+	MaxRequests int `json:"max_requests,omitempty"`
 	// HostSpendFile is where the host writes what its own clients (Grader.Client's Meter) have
 	// spent and hold reserved under the same cap (HostSpend), so the cap counts both: one budget,
 	// never one per side. A missing file is nothing spent; one that can't be read refuses the

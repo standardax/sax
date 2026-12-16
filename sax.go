@@ -487,6 +487,15 @@ type Limits struct {
 	// budget grading's allowance is held first. Zero: grading shares VendorUSD.
 	GradeVendorUSD float64
 
+	// MaxRequests caps the agent's requests in a run that carry one of its credentials (0: none;
+	// sax-check and config suites default to 200): each one past it is
+	// refused with the neutral refusal ("blocked by policy"), the run goes on, and it fails ("the
+	// agent made more requests than the attempt's request cap"). It stops runaway loops (paging or
+	// polling an API thousands of times); a task that needs more raises it. The harness's model
+	// traffic, the simulated person's, keyless credentials' (under their own cap), requests a guard
+	// refused, and Prepare's, the pre-flight's and Grade's never count.
+	MaxRequests int
+
 	// CaseVendorUSD caps the product spend of all the case's runs in one run folder (0: none), across
 	// sax run -n, selections and sax fix (vendor-spend.json; invocations don't see each other's runs in
 	// flight, nor count a killed process's); a run past it isn't started, and counts as stopped.

@@ -95,6 +95,9 @@ func newReportRun(dir string, labels map[string]string, v *verdict.Run, r *rec.R
 		if r != nil && out.Incomplete != "" && verdict.CutAfterPass(r.Stopped, r.Incomplete, r.Unobserved, v) {
 			out.Incomplete, out.CutAfterPass = "", true // decided on what was recorded before the cut
 		}
+		if r != nil && out.Incomplete != "" && verdict.RequestCapDecides(runfiles.Facts(r), v) {
+			out.Incomplete = "" // a fail: the agent passed its request cap, then an agent limit stopped it
+		}
 		if out.Incomplete == "" {
 			out.Incomplete = v.Incomplete // a verdict that decided nothing: incomplete, out of pass rates
 		}
@@ -103,7 +106,7 @@ func newReportRun(dir string, labels map[string]string, v *verdict.Run, r *rec.R
 		verdict.Settle(&sv, runfiles.Facts(r))
 		out.State, out.StateWhy, out.Faults = sv.State, sv.StateWhy, sv.Faults
 		out.Passed = sv.State == verdict.StatePass && out.Incomplete == ""
-		out.ChecksPassed = v.Passed() && out.Incomplete == ""
+		out.ChecksPassed = v.Passed() && v.RequestCap == "" && out.Incomplete == "" // a run past its request cap never passes, sax fix's arms included
 		out.Assertions, out.Metrics = v.Assertions, v.Metrics
 	}
 	if dir != "" {

@@ -199,6 +199,8 @@ type LimitSpec struct {
 	// GradeVendorUSD is grading's own vendor allowance, apart from VendorUSD (0: it shares it).
 	GradeVendorUSD float64  `json:"grade_vendor_usd,omitempty"`
 	Charges        []string `json:"charges,omitempty"`
+	// MaxRequests is the attempt's cap on the agent's requests carrying a run credential (0: none).
+	MaxRequests int `json:"max_requests,omitempty"`
 }
 
 // StripLocations clears file positions, so a case's hash doesn't change when code moves.

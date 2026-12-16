@@ -310,6 +310,8 @@ follow-up or cleanup step can't read `blocked_by` of a guard not on its case: it
   `YYYY-MM-DD`: [the run's date](#the-runs-date)), `{{.k}}` (a drive var), `{{inbox "name"}}`,
   `{{service "name"}}`. Say where the key is; don't paste one.
 - **`limits`**: `turns` (the agent's turns, follow-ups included), `usd` (agent spend per run), `timeout_minutes`,
+  `max_requests` (the agent's requests with the run's credentials, default 200: past it each is refused and the run
+  fails),
   and vendor spend: `vendor_usd` (per run), `case_vendor_usd` (all the case's runs), `grade_vendor_usd`, `charges`
   (`[{"method": "POST", "to": "@send", "usd": 1, "per_item": "messages", "unit": "emails"}]`; `to` is a pattern, a
   list or a named list, each charged the same; `per_item`, `per_body`, `per_response` price by an array's length, a

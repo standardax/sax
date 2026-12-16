@@ -392,6 +392,7 @@ func (r *run) proxyConfig(tc TemplateContext) ([]byte, []proxy.Guard, error) {
 		OutDir:         sandbox.ProxyOutDir,
 		VendorUSD:      r.vendorCap(),
 		GradeVendorUSD: r.gradeCap(),
+		MaxRequests:    r.spec.MaxRequests,
 		Charges:        r.spec.Charges,
 		Replay:         r.proxyReplay(),
 		Formats:        r.spec.Formats,
@@ -453,8 +454,10 @@ func (r *run) proxyConfig(tc TemplateContext) ([]byte, []proxy.Guard, error) {
 	}
 	cfg.HarnessHosts = harnessHosts(r.h, r.spec, worldHosts(cfg))
 	cfg.ProviderHosts = providerHosts(r.h, r.spec, cfg.HarnessHosts)
-	if len(cfg.Charges) > 0 {
-		cfg.HostSpendFile = sandbox.HostSpendFile // Grader.Client's spend, under the same cap (gradeMeter)
+	if len(cfg.Charges) > 0 || cfg.MaxRequests > 0 {
+		// Grader.Client's spend, under the same cap (gradeMeter); when the session and grading
+		// begin, for the request cap (beginSession, beginGrading).
+		cfg.HostSpendFile = sandbox.HostSpendFile
 	}
 	if r.store.harness != nil && !r.h.ToolsOnly { // a tools-only harness's key stays on the host
 		if err := add(r.store.harness); err != nil {
