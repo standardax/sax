@@ -177,6 +177,9 @@ type providerTransport struct {
 
 func (t *providerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	p, e, pr := t.p, t.e, t.p.provider
+	if req.Body != nil && req.Body != http.NoBody && req.GetBody == nil {
+		return t.next.RoundTrip(req) // can't be sent again (holdsProvider holds only bodies read whole)
+	}
 	key := bareHost(e.host) + e.u.Path
 	var call int64 // numbered at its first refusal
 	// The window runs from the call's arrival at the latest, so the client's own wait for an
@@ -203,9 +206,6 @@ func (t *providerTransport) RoundTrip(req *http.Request) (*http.Response, error)
 			e.line.Request.ProviderGaveUp = true
 			p.writeWait(ProviderWait{T: now.UTC(), Host: bareHost(e.host), Call: call, Status: resp.StatusCode, GaveUp: true})
 			return resp, nil
-		}
-		if req.Body != nil && req.Body != http.NoBody && req.GetBody == nil {
-			return resp, nil // can't be sent again (holdsProvider holds only bodies read whole)
 		}
 		io.Copy(io.Discard, io.LimitReader(resp.Body, providerDrain))
 		resp.Body.Close()
