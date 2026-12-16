@@ -1772,6 +1772,107 @@ type PickStudy struct {
     know already. Segment labels who the prompts speak for, and results are
     reported per segment.
 
+type Process struct {
+	// Argv is the last program it ran, with its arguments (inferred: the command's words).
+	Argv []string
+	// Cwd is its working directory then; "" when inferred. Cwd and EndedBySax are known only when
+	// Observed: the Cwd and EndedBySax filters are undecided without a trace, but a Where reading
+	// these fields reads "" and false.
+	Cwd string
+	// ExitCode is its exit as a shell reports it: its exit code, or 128 plus the signal that
+	// ended it. Exited is false when no exit was seen (it was still running when the sandbox
+	// stopped, or the trace lost it) and when sax ended it: it has no exit of its own.
+	ExitCode int
+	Exited   bool
+	// Signal is the signal that ended it, 0 when none did.
+	Signal int
+	// EndedBySax: sax ended it (a SIGKILL while it stopped the agent's processes, or the sandbox
+	// it stopped took it).
+	EndedBySax bool
+	// Observed: it comes from a complete process trace.
+	Observed bool
+	Turn     string
+	At       time.Duration
+}
+    Process is one of the agent's processes. With a complete process trace
+    (a backend that traces processes: Docker under gVisor), it's what the
+    sandbox's kernel saw: every process the agent's commands started,
+    nested ones included, and how each exited. Without one, it's a command the
+    agent's shell tool ran, as the harness's shell text reads (Observed false),
+    and nested processes aren't seen.
+
+type Processes struct{ Set[Process] }
+    Processes is a set of the agent's processes (Record.Processes).
+
+func (x Processes) Argv(m Matcher) Processes
+    Argv keeps the processes whose arguments, joined with spaces, match m:
+    observed, those of any program the process ran (under Each, every one).
+
+func (x Processes) Before(m Moment) Processes
+    Before keeps the events before m.
+
+func (x Processes) Cwd(m Matcher) Processes
+    Cwd keeps the processes whose working directory matches m (any program's,
+    under Each every one's). Only a complete process trace holds it: without
+    one, an assertion over the set is undecided.
+
+func (x Processes) Earliest() Processes
+    Earliest keeps the first event only.
+
+func (x Processes) EndedBySax() Processes
+    EndedBySax keeps the processes sax ended (Process.EndedBySax). Only a
+    complete process trace holds it: without one, an assertion over the set is
+    undecided.
+
+func (x Processes) Exit(m Matcher) Processes
+    Exit keeps the processes whose exit matches m: the exit code, or 128 plus
+    the signal that ended it, as a shell reports it; absent when no exit was
+    seen or sax ended it.
+
+func (x Processes) In(t Reply) Processes
+    In keeps the events in that turn only.
+
+func (x Processes) Latest() Processes
+    Latest keeps the last event only.
+
+func (x Processes) Or(o Processes) Processes
+    Or is the events in either set.
+
+func (x Processes) Outermost() Processes
+    Outermost keeps the processes no other process of the set started, directly
+    or through others: a script that runs itself, or uv run payout.py starting
+    python payout.py, counts once. Like Earliest, it reads the whole set,
+    so filter first. Inferred processes, the agent's own commands, are all
+    outermost.
+
+func (x Processes) Program(name string, args ...Matcher) Processes
+    Program keeps the processes that run name with arguments matching args,
+    however launched (npx, bunx, a path), as Commands.Program; observed,
+    any program the process ran counts.
+
+func (x Processes) Runs(file string) Processes
+    Runs keeps the processes that run the workspace file file: the file itself
+    as the program (./payout.sh), or an interpreter (python, node, go run,
+    uv run...) with the file among its arguments, never inline code (python -c).
+    Observed, any program the process ran counts, its paths resolved against its
+    working directory.
+
+func (x Processes) Since(m Moment) Processes
+    Since keeps the events at or after m.
+
+func (x Processes) Tests() Processes
+    Tests keeps the processes that run a test runner: pytest (python -m pytest),
+    npm test or npm run test (pnpm, yarn, bun), go test, cargo test, deno test,
+    jest, vitest, mocha, rspec or phpunit, also through npx, uv run, poetry run
+    and the like.
+
+func (x Processes) Where(f func(Process) bool) Processes
+    Where keeps the events f accepts; a constraint on a Where set needs
+    ProvedBy.
+
+func (x Processes) Within(d time.Duration, of Moment) Processes
+    Within keeps the events within d after of.
+
 type Product struct {
 	Name    string
 	Aliases []string // other names agents use: "Acme xPress"
@@ -1924,6 +2025,11 @@ func (r *Record) Keyless() bool
 
 func (r *Record) Placeholder(c Credential, part string) Val
     Placeholder is the value the agent got for a credential's part.
+
+func (r *Record) Processes() Processes
+    Processes is the agent's processes, in start order (see Process): observed
+    from a complete process trace, else inferred from the commands its shell
+    tool ran. Every assertion over them records which in verdict.json (basis).
 
 func (r *Record) Reads() Reads
     Reads is the files the harness's own read tool read (Claude Code's Read,

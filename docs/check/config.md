@@ -277,7 +277,9 @@ deliverable in the prompt and in `deliverable`, so there's one program to read:
   (`python payout.py`, `node`, `go run`, `uv run`, ...), never `cat payout.py`, `python -m py_compile payout.py`,
   `node --check`, or a redirection into it. A shell's `-c` script (`bash -lc "cd /work && python payout.py"`) counts
   as its commands; a here-document's body (`cat > payout.py <<'EOF'`) never does. It defines `deliverable_runs`
-  (those commands) and `deliverable_last` (the latest).
+  (those commands) and `deliverable_last` (the latest). Assertions over them record `basis: "inferred"` (read from
+  the shell text); on a backend that traces processes, verdict.json's `process` also sets the trace's count of runs
+  beside the parser's. The [`processes`](config-suites.md#processes) selector reads the trace itself.
 - `checks` (required) and `define` (named selectors, values, matchers and assertions, as a case's) are a case's
   [`checks`](config-suites.md#checks) and `define`. What a task has no source for is refused: `graded`,
   `graded_requests`, `emails`, `inbox`, `state`, `in_state`, `var` and hooks.

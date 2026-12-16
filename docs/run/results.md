@@ -149,6 +149,15 @@ whose backend traced has no file (its trace couldn't be read or written). `resul
 `-report -rejudge`, which runs it) read the file into `Record.Trace`; one that can't be read loads as an incomplete
 trace saying why. Untraced runs, and runs from before it, have neither.
 
+Grading reads it ([processes](../check/config-suites.md#processes)): an assertion that reads the agent's processes
+records its `basis` in verdict.json, `observed` (a complete trace) or `inferred` (the harness's shell text), and the
+run's `process_basis` is `inferred` when any deciding one was. In this version the deliverable's runs
+(`deliverable_runs`, `deliverable_last`, the deliverable's judge) are still decided by the shell text, `inferred`;
+verdict.json's `process` sets both answers side by side for a case with a deliverable: `trace` (`complete`, `none`,
+or `incomplete: ` and why), `observed` (from a complete trace: `runs`, the outermost runs not started by a test
+runner, and the last one's `last_exit`, a signal as `128+n`, none when sax ended it), `parsed` (the same from the shell text) and `agree`.
+Across many run folders, `agree` measures the parser against the kernel.
+
 ## The summary
 
 sax-check's `report.json` leads with `summary` (`results.Summary`, `version` 1): three numbers kept apart, never
@@ -172,7 +181,9 @@ blended, computed from the report's own results and each attempt's settled state
   verdicts judged before proof existed `http_status_only` and `legacy_unproven`. With no pass: `not_run`,
   `keyless_first_call_only`, `no_pass` (graded, none passed) or `not_graded`. A proof a judge graded any part of counts
   as the judge's. `verified` is true only when there are passes and every one is `verified_outcome` or
-  `vendor_response`; `proof` counts the passes by basis.
+  `vendor_response`; `proof` counts the passes by basis. `process_basis` counts the passes whose deciding checks
+  read the agent's processes, by `observed` and `inferred`, and the brief says how many were inferred from shell
+  text.
 - **`readiness`**: the probe's hard checks of the site, docs, API and MCP server: `passed`, `failed`, `inconclusive`,
   `timed_out` (cut by the probe's deadline) and `not_tested` of `of`, with the failed ones split into `blockers` and
   `hygiene` (`error_format`, `honest_404`). Agent runs never count here.

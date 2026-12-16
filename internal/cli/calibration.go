@@ -106,6 +106,7 @@ func noopRun(ctx context.Context, s *suite.Suite, o RunOptions, id string) *runf
 	}
 	out.State, out.StateWhy, out.Faults = v.State, v.StateWhy, v.Faults
 	out.Proving, out.VendorUSD = runfiles.ProvingHeld(&v), r.VendorUSD
+	out.ProcessFacts(&v)
 	return out
 }
 
@@ -125,6 +126,7 @@ func referenceOf(lc LiveCase) (*runfiles.CalibrationRun, string, string) {
 	}
 	v := lc.Verdict
 	out.State, out.StateWhy, out.Faults, out.Proving = v.State, v.StateWhy, v.Faults, runfiles.ProvingHeld(v)
+	out.ProcessFacts(v)
 	if lc.Record != nil {
 		out.VendorUSD = lc.Record.VendorUSD
 	}
@@ -138,6 +140,8 @@ func calibrationClean(cc runfiles.CalibrationCase) (bool, string) {
 		return false, "the no-op agent didn't run"
 	case len(cc.Noop.Proving) > 0:
 		return false, "a proving check held for the no-op agent: " + strings.Join(cc.Noop.Proving, "; ")
+	case cc.Noop.DeliverableRuns != nil && *cc.Noop.DeliverableRuns > 0:
+		return false, "the no-op agent's process trace shows a run of the deliverable: something besides the agent runs it"
 	case cc.Accepted != "":
 		return true, ""
 	case cc.Reference == nil:
@@ -146,6 +150,8 @@ func calibrationClean(cc runfiles.CalibrationCase) (bool, string) {
 		return false, "the reference didn't run: " + cc.Reference.Error
 	case cc.Reference.State != verdict.StatePass:
 		return false, "the reference didn't pass: " + cc.Reference.StateWhy
+	case cc.Reference.DeliverableRuns != nil && *cc.Reference.DeliverableRuns == 0:
+		return false, "the reference's process trace is complete and shows no run of the deliverable: the deliverable's checks read the shell text alone"
 	}
 	for _, f := range cc.Reference.Faults {
 		if f.Effect == verdict.FaultVoid {

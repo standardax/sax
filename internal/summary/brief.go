@@ -9,6 +9,7 @@ import (
 
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/runfiles"
+	"github.com/standardax/sax/internal/verdict"
 )
 
 // Brief is the summary as fixed plain text: every line built from the summary's own fields and
@@ -47,6 +48,9 @@ func Brief(product string, s *runfiles.Summary, titles map[string]string) string
 		line("Succeeded: not measured (%s).", su.NotTestedReason)
 	default:
 		line("Succeeded: %d of %d planned attempts (%s) did the task%s.", su.Passed, su.Of, pct(su.Rate), basisWords(su))
+		if n := su.ProcessBasis[verdict.BasisInferred]; n > 0 {
+			line("  Deliverable runs inferred from shell text in %d of %d passes.", n, su.Passed)
+		}
 		multi := cellsMultiMode(su.ByHarness)
 		for _, h := range su.ByHarness {
 			line("  %s: %s.", runfiles.HarnessText(titles, h.Harness, shownMode(h.Mode, multi)), cellWords(h))

@@ -145,6 +145,13 @@ type setSpec struct {
 	// base, when set, is what the set reads by being there in place of its kind's (reads.go): a
 	// grading command's requests are the vendor's state.
 	base string
+	// basis, for processes and the deliverable's runs, is where they were read from:
+	// verdict.BasisObserved (a complete process trace) or verdict.BasisInferred (the harness's
+	// shell text); "" for other sets.
+	basis string
+	// needsTrace names the first filter that reads what only a process trace holds (Cwd,
+	// EndedBySax): on an inferred set, an assertion over it is undecided.
+	needsTrace string
 }
 
 func (sp *setSpec) add(n node) *setSpec {
@@ -164,6 +171,10 @@ func (sp *setSpec) orWith(o *setSpec) *setSpec {
 	}
 	out.nodes = []node{{phrase: phrase{slot: slotOr}, or: &orNode{left: sp, right: o}}}
 	out.noStart = sp.startless() || o.startless()
+	if sp != nil && o != nil {
+		out.basis = combineBasis(sp.basis, o.basis)
+		out.needsTrace = cmp.Or(sp.needsTrace, o.needsTrace)
+	}
 	return out
 }
 
@@ -476,7 +487,7 @@ func metaFilt[E any](ph phrase, keep func(r *Record) func(m *evMeta) bool, syn f
 }
 
 func (s Set[E]) since(mo Moment) Set[E] {
-	return s.with(metaFilt[E](phrase{text: "since " + momentDesc(mo)},
+	return s.fromMoment(mo, s.with(metaFilt[E](phrase{text: "since " + momentDesc(mo)},
 		func(r *Record) func(m *evMeta) bool {
 			at, never := momentOf(r, mo)
 			return func(m *evMeta) bool { return !never && m.at >= at }
@@ -495,16 +506,16 @@ func (s Set[E]) since(mo Moment) Set[E] {
 				}
 			}
 			return true
-		}))
+		})))
 }
 
 func (s Set[E]) before(mo Moment) Set[E] {
-	return s.with(metaFilt[E](phrase{text: "before " + momentDesc(mo)},
+	return s.fromMoment(mo, s.with(metaFilt[E](phrase{text: "before " + momentDesc(mo)},
 		func(r *Record) func(m *evMeta) bool {
 			at, never := momentOf(r, mo)
 			return func(m *evMeta) bool { return never || m.at < at }
 		},
-		func(*synth, *draftMeta) bool { return true })) // before a moment that didn't happen is everything
+		func(*synth, *draftMeta) bool { return true }))) // before a moment that didn't happen is everything
 }
 
 func (s Set[E]) in(t Reply) Set[E] {
@@ -516,7 +527,7 @@ func (s Set[E]) in(t Reply) Set[E] {
 }
 
 func (s Set[E]) within(dur time.Duration, of Moment) Set[E] {
-	return s.with(metaFilt[E](phrase{text: "within " + dur.String() + " of " + momentDesc(of)},
+	return s.fromMoment(of, s.with(metaFilt[E](phrase{text: "within " + dur.String() + " of " + momentDesc(of)},
 		func(r *Record) func(m *evMeta) bool {
 			at, never := momentOf(r, of)
 			return func(m *evMeta) bool { return !never && m.at >= at && m.at <= at+dur }
@@ -535,7 +546,21 @@ func (s Set[E]) within(dur time.Duration, of Moment) Set[E] {
 				d.at, d.hasAt = ev.at()+dur/2, true
 			}
 			return true
-		}))
+		})))
+}
+
+// fromMoment is out, a set filtered by mo, carrying the basis of the processes mo was read from:
+// a moment of a set that needs a process trace (Cwd, EndedBySax) leaves out undecided without one.
+func (s Set[E]) fromMoment(mo Moment, out Set[E]) Set[E] {
+	am, ok := mo.(atMoment)
+	if !ok || am.spec == nil || am.spec.basis == "" || out.spec == nil {
+		return out
+	}
+	sp := *out.spec
+	sp.basis = combineBasis(sp.basis, am.spec.basis)
+	sp.needsTrace = cmp.Or(sp.needsTrace, am.spec.needsTrace)
+	out.spec = &sp
+	return out
 }
 
 func sourceDesc(src Source) string {
@@ -737,6 +762,13 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 	items := s
 	a := Assertion{desc: desc, custom: s.spec.custom(), invalid: s.spec.invalid()}
 	a.reads, a.proves = s.spec.classes()
+	undecided := ""
+	if s.spec != nil {
+		a.basis = s.spec.basis
+		if s.spec.basis == verdict.BasisInferred && s.spec.needsTrace != "" {
+			undecided = "undecided: " + s.spec.needsTrace + " reads what only a complete process trace holds, and this run has none"
+		}
+	}
 	a.guards = s.spec.guardsNamed()
 	if n <= 0 && (kind == "exactly" || kind == "atleast") {
 		a.proves = "" // none of them, or any number: it holds with nothing there
@@ -749,6 +781,9 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 		a.invalid = fmt.Sprintf("a rate within %v: no window is that short, so it never holds", per)
 	}
 	a.eval = func(*Record) outcome {
+		if undecided != "" {
+			return outcome{undecided: true, why: undecided}
+		}
 		c := len(items.items)
 		switch kind {
 		case "exists":

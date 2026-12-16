@@ -127,6 +127,22 @@ const (
 // Fault is one fault of a run's (Verdict.Faults).
 type Fault = verdict.Fault
 
+// The deliverable's runs as the process trace saw them and as the shell text reads them
+// (Verdict.Process).
+type (
+	ProcessCompare  = verdict.ProcessCompare
+	DeliverableRuns = verdict.DeliverableRuns
+)
+
+// Where an assertion read the agent's processes from (Assertion.Basis, Verdict.ProcessBasis), and
+// what ProcessCompare.Trace says of the run's trace.
+const (
+	BasisObserved = verdict.BasisObserved // "observed"
+	BasisInferred = verdict.BasisInferred // "inferred"
+	TraceComplete = verdict.TraceComplete // "complete"
+	TraceNone     = verdict.TraceNone     // "none"
+)
+
 // Outcomes of an assertion in a run (Assertion.Outcome, RunAssertion.Outcome).
 const (
 	OutcomePass       = verdict.OutcomePass       // "pass"
