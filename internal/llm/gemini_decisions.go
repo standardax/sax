@@ -33,12 +33,32 @@ type geminiDecisionsJudge struct{ conn }
 
 func (g *geminiDecisionsJudge) Name() string { return GeminiDecisions }
 
+// endpointErr refuses an endpoint given in place of Google's that would carry the key and the
+// evidence in clear (CheckEndpoint).
+func (g *geminiDecisionsJudge) endpointErr() error {
+	if g.endpoint == "" {
+		return nil
+	}
+	return CheckEndpoint("the gemini-decisions endpoint", g.endpoint)
+}
+
+// CheckAuth is nil when the key resolved and the endpoint can carry it.
+func (g *geminiDecisionsJudge) CheckAuth() error {
+	if err := g.endpointErr(); err != nil {
+		return err
+	}
+	return g.key.Check()
+}
+
 // geminiBlockCodes are the Decisions API's error codes for input its safety filters blocked
 // (documented as an HTTP 400; any 4xx but 408 and 429 is read so): a refusal about this bundle,
 // not a call that failed.
 var geminiBlockCodes = []string{"safety", "prohibited_content", "blocklist", "image_safety", "content_blocked"}
 
 func (g *geminiDecisionsJudge) Grade(ctx context.Context, rubric, bundle string) verdict.Sample {
+	if err := g.endpointErr(); err != nil {
+		return verdict.Sample{Undecided: true, Reason: "not judged: " + err.Error()}
+	}
 	if g.key.Check() != nil {
 		return verdict.Sample{Undecided: true, Reason: g.key.NotSet("judge")}
 	}

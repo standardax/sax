@@ -85,6 +85,15 @@ func TestGeminiDecisions(t *testing.T) {
 			t.Errorf("%v: %d calls, want 2 (one retry)", bad, n)
 		}
 	}
+	// An endpoint that would carry the key in clear is refused, with no call.
+	before := calls.Load()
+	clear := judgeWith(t, Config{Provider: GeminiDecisions, Endpoint: "http://decisions.example/v1beta/decisions"})
+	if err := clear.CheckAuth(); err == nil || !strings.Contains(err.Error(), "https") {
+		t.Errorf("CheckAuth: %v", err)
+	}
+	if s := clear.Grade(context.Background(), "the rubric", "the bundle"); !s.Undecided || !strings.Contains(s.Reason, "https") || calls.Load() != before {
+		t.Errorf("clear endpoint: %+v", s)
+	}
 	if _, err := NewText(Config{Provider: GeminiDecisions}); err == nil || !strings.Contains(err.Error(), "only decides") {
 		t.Fatalf("text model: %v", err)
 	}

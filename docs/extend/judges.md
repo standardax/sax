@@ -48,7 +48,8 @@ and model, the endpoint when it isn't the provider's own, and every judge's fram
   Blocked input (`prompt_feedback.block_reason`, or a 400 whose `error.code` is `safety`, `prohibited_content`,
   `blocklist`, `image_safety` or `content_blocked`) is an undecided sample ("the judge refused: …"), not retried. Usage
   is `usage.total_input_tokens` (and `total_cached_tokens`); only input is charged ($0.10 per million). The Gemini
-  Developer API only, with an API key: Google doesn't serve it on Vertex AI.
+  Developer API only, with an API key: Google doesn't serve it on Vertex AI. An endpoint given in its place must be
+  https (or http on loopback).
 - **Decision-only providers have no `TextModel`:** `pick` refuses one as its classifier, and `Session.PersonaReply` writes nothing with one as the judge.
 - **Tool use** (`ToolModel`, for the chat harness): `anthropic` (Messages API `tools` with `input_schema`, `tool_use`
   and `tool_result` blocks, `is_error`), `openai` (Responses API `function` tools, not strict, `function_call` and
