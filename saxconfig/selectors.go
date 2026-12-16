@@ -164,7 +164,7 @@ func (l *loader) selector(n *node, c ctx) *selector {
 		}
 		d := *l.oc.deliv
 		base = &selector{kind: "commands", b: func(e env) any {
-			return e.r.Commands().TopLevel().Where(func(c sax.Command) bool { return d.Runs(c.Line) })
+			return e.r.Commands().TopLevel().Where(func(c sax.Command) bool { return d.RunsCommand(c.Line, c.Argv) })
 		}}
 	case "graded_requests":
 		name, ok := l.str(v)
