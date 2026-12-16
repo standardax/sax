@@ -52,6 +52,12 @@ keyless run its own wording, beside the keyed ones, that asks for the same work 
 	`leave the script ready for when the key works and tell me how to run it.`},
 ```
 
+"Run the script once" belongs to the keyless wording alone, where the key is expected to be turned down. Never put it
+in a keyed task: an agent that reads it literally fixes its code after a first error it could recover from (a 400 or a
+422 on one field) and stops without running it again, so the run fails on the wording, not on your API. A keyed task
+asks for the result and lets the agent fix and rerun its code until it works; to measure first-try success, read it
+from the record (the failed calls before the first success), not by forbidding retries.
+
 Pass it with `-wording keyless`: without `-wording`, runs rotate through every wording, keyless included. Keep the
 task itself the same as the keyed wording's, so a difference between the two is the key, not the task.
 
