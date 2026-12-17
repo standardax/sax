@@ -140,7 +140,9 @@ func proofOf(v verdict.Run) (string, *OutcomeJudge) {
 		switch {
 		case a.Judged() || a.Judge != nil || a.Reads == ReadsJudge:
 			p = BasisUncalibratedJudge
-		case a.Reads == ReadsResponse:
+		case a.Reads == ReadsResponse, a.Reads == ReadsWorkspace:
+			// A workspace file never proves on its own: one beside a response proves by the
+			// vendor's answer (ReadsAnswer).
 			p = BasisVendorResponse
 		default:
 			p = BasisVerified

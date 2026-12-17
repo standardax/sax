@@ -46,3 +46,56 @@ func TestGuardIntent(t *testing.T) {
 		}
 	}
 }
+
+// A read-only case proves its task on the API's 2xx answer, read for content, together with the
+// reply: no warning, and a recorded run passes; the reply alone still warns and isn't graded.
+func TestAnsweredReadProvesACase(t *testing.T) {
+	read := `[{"require": {"as": "read it and said so", "both": [
+      {"exists": {"requests": {"method": "GET", "to": "@notes", "ok": true, "with_resp": {"pinned": {"eq": true}}}}},
+      {"exists": {"replies": {"text": {"contains": "pinned"}}}}]}}]`
+	src := strings.Replace(strings.Replace(base, "CHECKS", read, 1), `"cases"`, `"tests": [
+    {"name": "read", "case": "use/note", "record": {"requests": [
+      {"method": "GET", "url": "https://api.notes.example/v1/notes", "status": 200, "response": "{\"pinned\": true}"}],
+      "replies": [{"turn": "1", "text": "It's pinned."}]}, "expect": {"passed": true}},
+    {"name": "not pinned", "case": "use/note", "record": {"requests": [
+      {"method": "GET", "url": "https://api.notes.example/v1/notes", "status": 200, "response": "{\"pinned\": false}"}],
+      "replies": [{"turn": "1", "text": "It's pinned."}]}, "expect": {"passed": false}}],
+  "cases"`, 1)
+	c, err := Parse([]byte(strings.Replace(src, `"id": "use/note",`, `"id": "use/note", "world": {"credentials": ["acme"]},`, 1)), "/suite/vendor.json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range c.Warnings {
+		if strings.HasPrefix(w.Message, "no check proves") {
+			t.Errorf("an answered read warned: %v", w)
+		}
+	}
+	cs, _ := c.Case("use/note")
+	for name, want := range map[string]bool{"read": true, "not pinned": false} {
+		_, p, ok := c.Proof(name)
+		if !ok {
+			t.Fatalf("no test %q", name)
+		}
+		if res := saxtestJudge(t, c, cs, p); res.Passed() != want {
+			t.Errorf("%s: passed %v, want %v:\n%s", name, res.Passed(), want, res)
+		}
+	}
+
+	reply := `[{"require": {"exists": {"replies": {"text": {"contains": "pinned"}}}}}]`
+	c, err = parse(t, reply, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slicesContainsProofWarning(c) {
+		t.Errorf("a reply-only case didn't warn: %v", c.Warnings)
+	}
+}
+
+func slicesContainsProofWarning(c *Config) bool {
+	for _, w := range c.Warnings {
+		if w.Path == "/cases/0/checks" && strings.HasPrefix(w.Message, "no check proves the task was done") {
+			return true
+		}
+	}
+	return false
+}

@@ -291,12 +291,15 @@ func average(x float64) string {
 
 // column is one column of a block: a harness's runs of a case, or an arm of fix.
 type column struct {
-	head     []string
-	pass     rate
-	wordings []wordingReport
-	deciding []assertionReport
-	advising []assertionReport
-	metrics  []metricReport
+	head []string
+	pass rate
+	// notGraded counts the runs neither passed nor failed because nothing proved the task: the
+	// Passed cell says so when no run was graded.
+	notGraded int
+	wordings  []wordingReport
+	deciding  []assertionReport
+	advising  []assertionReport
+	metrics   []metricReport
 	// twice counts the runs that recorded a metric twice, by metricKey (report -v says so).
 	twice map[string]int
 }
@@ -316,6 +319,9 @@ func checkRows(t *table, g textfmt.Glyphs, cols []column, verbose bool) (hidden 
 	cells := make([]string, len(cols))
 	for i, c := range cols {
 		cells[i] = passCell(g, c.pass)
+		if c.pass.N == 0 && c.notGraded > 0 {
+			cells[i] = fmt.Sprintf("%d not graded", c.notGraded) // not "--" beside requirements that passed
+		}
 	}
 	t.add("Passed", cells...)
 	if wordingsDiffer(cols) || (verbose && severalWordings(cols)) {

@@ -62,9 +62,11 @@ Rules that matter most:
 - A pass needs proof: every case needs a deciding requirement that reads evidence the task was done, on every path
   through its checks: the vendor's state a grading command queried (`graded`), or the deliverable's output (`commands`
   with `output`, an `outcome`). A workspace file's content (`files` with `content` or `field`) never proves it on its
-  own: the agent may have written it; an outcome's `output_file` proves only on a run that shows the program wrote it. The vendor's answer to the
-  agent's own calls (`with_resp`, `resp`) proves only a one-off operation whose result the agent reports: mark such a
-  case `"one_off": true` (Go: `OneOff`); never mark a case that builds into the app. `never`, `not` and checks that
+  own: the agent may have written it; an outcome's `output_file` proves only on a run that shows the program wrote it. The API's 2xx answer to the
+  agent's request proves it too, when a deciding `require` reads it with `with_resp` on requests kept with `to` (a host
+  the case's credential scopes) and `"ok": true`: a read-only task ("did it bounce?") pairs it with the reply. Other
+  answers (`resp`, `with_result`) prove only a one-off operation whose result the agent reports, marked `"one_off":
+  true` (Go: `OneOff`). The reply alone never proves. `never`, `not` and checks that
   only find nothing wrong never prove. Fix every "no check proves the task was done" warning before a paid run
   (`docs/check/config-suites.md#what-proves-a-task`).
 - Read a run's `state`, not only `passed`: `pass`, `fail`, `not_graded` (nothing proved the task; keyless runs too),

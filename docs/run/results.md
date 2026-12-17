@@ -182,7 +182,7 @@ blended, computed from the report's own results and each attempt's settled state
   keyless-only report has `tested: false`. `plan` keeps what was planned for `-report`.
 - **`basis`** is what the passes were proved on, the weakest of them (within one pass, the strongest proof that held):
   `verified_outcome` (the vendor's state, the program's output or an output file it was shown to write, declared code, or a judge a person's
-  labels calibrated), `vendor_response` (the API's answer, for cases marked `one_off`), `uncalibrated_judge`, and for
+  labels calibrated), `vendor_response` (the API's answer to the agent's calls), `uncalibrated_judge`, and for
   verdicts judged before proof existed `http_status_only` and `legacy_unproven`. With no pass: `not_run`,
   `keyless_first_call_only`, `no_pass` (graded, none passed) or `not_graded`. A proof a judge graded any part of counts
   as the judge's. `verified` is true only when there are passes and every one is `verified_outcome` or

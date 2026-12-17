@@ -221,7 +221,9 @@ func (l *loader) compileOutcome(n *node, inCase bool) *TaskOutcome {
 		l.bad(ck.path, "the outcome passes a run that did nothing (no command, no file): add a require that the program printed or wrote its answer")
 		return nil
 	}
-	if !slices.ContainsFunc(v.Assertions, func(a verdict.Assertion) bool { return a.Proves }) {
+	if !slices.ContainsFunc(v.Assertions, func(a verdict.Assertion) bool {
+		return a.Proves && a.Reads != ReadsResponse && a.Reads != ReadsWorkspace // not by the API's answer (runfiles.ReadsAnswer)
+	}) {
 		// Its program-output check is a never, or sits under a not: it can hold with no output.
 		l.warn(ck.path, "no require of the outcome proves the task was done: its checks of the program's output are a never or sit under a not, "+
 			"which hold when the program printed nothing; add a require that the program printed or wrote its answer")

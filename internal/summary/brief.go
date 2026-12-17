@@ -113,7 +113,7 @@ func basisWords(su runfiles.SummarySucceeded) string {
 	case runfiles.BasisVerified:
 		return ", each proved by the product's state, the program's output or a checked judge"
 	case runfiles.BasisVendorResponse:
-		return ", some proved only by the API's answers to one-off operations"
+		return ", some proved only by the API's answers to the agent's calls"
 	case runfiles.BasisUncalibratedJudge:
 		return ", some judged by a model that hasn't been checked against a person's labels"
 	case runfiles.BasisHTTPStatus:

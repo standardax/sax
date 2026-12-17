@@ -82,8 +82,11 @@ violation.
 9. **A pass needs proof.** At least one deciding `Require` must read evidence the task was done: the vendor's state
    a grading command queried (`r.Graded(...)`, its `Requests()`), or the deliverable's output (`Commands().Output`,
    `ExecResult.Passed`, a deliverable judge). A workspace file's content (`Files().Content`, `Field`, `File.Is`,
-   `File.Get`) never proves it on its own: the agent may have written it. The vendor's answer to the agent's own calls (`WithResp`, `Resp`, `WithResult`) proves a case only when
-   it's a one-off operation whose result the agent reports: set `Case.OneOff`. A `Custom` check that reads such
+   `File.Get`) never proves it on its own: the agent may have written it. The vendor's 2xx answer to the agent's request to its API proves it when the check keeps the
+   requests with `To` and `OK` and reads the answer with `WithResp` or `WithRespHeader`
+   (`r.Requests().To(api).OK().WithResp("last_event", Eq("bounced"))`), on a run where the proxy recorded that answer
+   from a host a credential's `Scope` covers. Any other answer (`Resp`, `WithResult`) proves a case only when it's a
+   one-off operation whose result the agent reports: set `Case.OneOff`. A `Custom` check that reads such
    evidence in code says so with `.ProvesOutcome()`. `Never`, `Not`, `Absent`, `Exactly(0)` and an `Either` with a
    branch that proves nothing never prove. `validate` warns about a case with no such check on some path (one only
    under a `Branch`, or a `Switch` arm without one); each verdict assertion's `reads` and `proves` say what it read

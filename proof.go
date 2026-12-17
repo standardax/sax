@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/standardax/sax/internal/runfiles"
 )
@@ -82,15 +83,13 @@ func (st *judgeState) provenUnder(path []int) bool {
 func proofHint(c Case, strongest string) string {
 	resp := ""
 	if c.OneOff {
-		resp = ", or the vendor's answer to the agent's calls (a response read for content)"
+		resp = "; in this one-off case, any answer to the agent's calls read for content does too"
 	}
-	h := "add a deciding requirement that reads the vendor's state (Grade, a config's \"graded\"), or the deliverable (its output, " +
-		"the output file a task outcome's run shows it wrote, or a judge of it)" + resp + "; a workspace file the agent may have written never proves it. Checks that only find nothing wrong (Never, " +
-		"\"no real key left\", \"every call ended as expected\") can't pass a case on their own"
-	if !c.OneOff {
-		h += "; a one-off operation whose result the agent reports can say so (OneOff, \"one_off\": true), and then the " +
-			"vendor's answer to the agent's calls proves it"
-	}
+	h := "add a deciding requirement that reads the vendor's state (Grade, a config's \"graded\"), the deliverable (its output, " +
+		"the output file a task outcome's run shows it wrote, or a judge of it), or the vendor's 2xx answer to the agent's request " +
+		"to its API (requests kept with To and OK, a config's \"to\" and \"ok\", read with WithResp or \"with_resp\", " +
+		"to a host a credential's scope covers)" + resp + "; the agent's reply alone or a workspace file the agent may have written never proves it. " +
+		"Checks that only find nothing wrong (Never, \"no real key left\", \"every call ended as expected\") can't pass a case on their own"
 	return fmt.Sprintf("%s (its strongest deciding check reads %s)", h, cmp.Or(strongest, runfiles.ReadsOther))
 }
 
@@ -101,4 +100,49 @@ func proofWarning(c Case, s *Suite) string {
 		return ""
 	}
 	return gap + ": " + proofHint(c, strongest)
+}
+
+// answerScope is where an answer that proves a task may come from (runfiles.ReadsAnswer): the
+// scope of every credential the case's world names, a local MCP server's included, a remote
+// server's inferred as the run infers it (serverScope). An MCP OAuth token's scope is its server,
+// whose answers are tool results, never the API's.
+func answerScope(w World) []Pattern {
+	var out []Pattern
+	for _, c := range worldCredentials(w) {
+		if _, ok := c.Flow.(MCPOAuth); ok {
+			continue
+		}
+		scope := c.Scope
+		if len(scope) == 0 && !credNamed(w.Credentials, c.Name) {
+			scope = serverScope(w, c.Name)
+		}
+		out = append(out, scope...)
+	}
+	return out
+}
+
+// answerOf reports whether q is an answer from the vendor's API that proves a task: the agent's
+// own request (its processes', its MCP servers' or its browser's: never World.Prepare's, a
+// grading command's or the harness's fetch tool's), which the proxy recorded with a 2xx answer
+// from a host in the case's answerScope, no guard stopped and sax neither refused nor served from
+// a fix recording or shim, and no CDN's or WAF's edge marked as its own (an edge's block is
+// otherwise never a 2xx: checks.EdgeBlockOf).
+func (r *Record) answerOf(q Request) bool {
+	if r == nil || q.URL == nil || q.Status < 200 || q.Status >= 300 || q.Blocked != "" || q.Refused != "" || q.replayed {
+		return false
+	}
+	switch q.Source {
+	case FromPrepare, FromGrade, FromHarness, personSource:
+		return false
+	}
+	h := q.RespHeader
+	if strings.Contains(strings.ToLower(h.Get("Cf-Mitigated")), "challenge") || h.Get("X-Vercel-Mitigated") != "" || h.Get("X-Amzn-Waf-Action") != "" {
+		return false
+	}
+	for _, p := range r.answerScope {
+		if _, ok := p.match(r, q.URL); ok {
+			return true
+		}
+	}
+	return false
 }

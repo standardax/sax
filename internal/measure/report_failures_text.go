@@ -178,7 +178,7 @@ func failedTable(w io.Writer, groups []groupReport, g textfmt.Glyphs, verbose bo
 	t := table{head: harnessHeads(groups, verbose), maxCell: cellCap(len(groups)), wrap: verbose}
 	cols := make([]column, len(groups))
 	for i, gr := range groups {
-		cols[i] = column{head: []string{harnessName(gr.Harness)}, pass: gr.Pass, deciding: only(gr.Deciding), advising: only(gr.Advising)}
+		cols[i] = column{head: []string{harnessName(gr.Harness)}, pass: gr.Pass, notGraded: gr.NotGraded, deciding: only(gr.Deciding), advising: only(gr.Advising)}
 	}
 	checkRows(&t, g, cols, verbose)
 	for i, r := range t.rows {
