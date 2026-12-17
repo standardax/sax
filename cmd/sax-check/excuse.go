@@ -14,6 +14,7 @@ import (
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/checks"
+	"github.com/standardax/sax/internal/saxhook"
 )
 
 // Excused is an endpoint whose last call didn't end as expected but that api-calls-succeed
@@ -27,6 +28,7 @@ type Excused struct {
 const (
 	whyDocsProbe = "a guessed docs page, not counted"
 	whyProtocol  = "a status MCP's Streamable HTTP transport permits beside a JSON-RPC endpoint the API served, not counted"
+	whyRootProbe = "an unauthenticated probe of the API's root, not counted"
 )
 
 // excuser reads a run's requests for the endpoints api-calls-succeed excuses.
@@ -34,13 +36,26 @@ type excuser struct {
 	p   packer
 	qs  []sax.Request   // callRequests: the requests the calls were read from, in the order sent
 	rpc map[string]bool // exact URLs (scheme, host, path) the API served a JSON-RPC 2.0 POST on
+	// authed are the endpoints (endpointKey) one of whose requests may have carried a credential
+	// (carriesAuth), or the run's key (Requests.Using).
+	authed map[string]bool
 }
 
 func (p packer) excuser(r *sax.Record, read func(*url.URL) bool) excuser {
-	x := excuser{p: p, qs: callRequests(r, read), rpc: map[string]bool{}}
+	x := excuser{p: p, qs: callRequests(r, read), rpc: map[string]bool{}, authed: map[string]bool{}}
 	for _, q := range x.qs {
 		if q.Method == "POST" && q.Status >= 200 && q.Status < 300 && jsonRPC(q.Body) {
 			x.rpc[exactURL(q.URL)] = true
+		}
+		if p.carriesAuth(q) {
+			x.authed[reqKey(q)] = true
+		}
+	}
+	if p.cred.Name != "" {
+		for _, q := range r.Requests().Using(p.cred).All() {
+			if q.URL != nil {
+				x.authed[reqKey(q)] = true
+			}
 		}
 	}
 	return x
@@ -51,7 +66,10 @@ func (p packer) excuser(r *sax.Record, read func(*url.URL) bool) excuser {
 //   - a docs probe: a GET answered 404 or 410 on every call, never served, no expect for it,
 //     whose path is api.base's path or a prefix of it ("/", "/api"), a spec or docs file
 //     (openapi, swagger or api-docs, each optionally .json, .yaml or .yml; spec.json, spec.yaml,
-//     spec.yml), or under /.well-known/;
+//     spec.yml; llms.txt, llms-full.txt, robots.txt, sitemap.xml), or under /.well-known/;
+//   - a probe of the API's root: a GET answered 401 or 403 on every call, never served, no expect
+//     for it, on api.base's path or a prefix of it ("/"), none of whose requests carried a
+//     credential (the run's key, an Authorization header, a header the key is placed in);
 //   - a status MCP's Streamable HTTP transport permits: a GET answered 405 on every call, never
 //     served, no expect for it, each on an exact URL the API served a JSON-RPC 2.0 POST on (the
 //     server offers no event stream there); or such a DELETE carrying Mcp-Session-Id (the server
@@ -62,6 +80,10 @@ func (x excuser) uncounted(c checks.Call, ss []int) string {
 	}
 	if c.Method == "GET" && onlyFailed(c, func(s int) bool { return s == 404 || s == 410 }) && x.p.docsProbe(c.Path) {
 		return whyDocsProbe
+	}
+	if c.Method == "GET" && onlyFailed(c, func(s int) bool { return s == 401 || s == 403 }) && x.p.apiRoot(c.Path) &&
+		!x.authed[endpointKey(c.Method, c.Path, c.Host)] && x.sent(c) {
+		return whyRootProbe
 	}
 	if (c.Method == "GET" || c.Method == "DELETE") && onlyFailed(c, func(s int) bool { return s == 405 }) {
 		k := endpointKey(c.Method, c.Path, c.Host)
@@ -80,6 +102,33 @@ func (x excuser) uncounted(c checks.Call, ss []int) string {
 		}
 	}
 	return ""
+}
+
+// sent reports whether x read a request to call c's endpoint: an endpoint excused for what its
+// requests didn't carry needs at least one of them.
+func (x excuser) sent(c checks.Call) bool {
+	k := endpointKey(c.Method, c.Path, c.Host)
+	return slices.ContainsFunc(x.qs, func(q sax.Request) bool { return reqKey(q) == k })
+}
+
+// carriesAuth reports whether q may have carried a credential, or isn't a bare probe: an
+// Authorization or Proxy-Authorization header, a header or query parameter api.auth or
+// credential.placement names, a cookie, a placeholder the proxy didn't swap, or any query string.
+func (p packer) carriesAuth(q sax.Request) bool {
+	if q.URL == nil || q.URL.RawQuery != "" || hasHeader(q, "Authorization") || hasHeader(q, "Proxy-Authorization") || hasHeader(q, "Cookie") {
+		return true
+	}
+	if slices.ContainsFunc(p.keyHeaders, func(h string) bool { return hasHeader(q, h) }) {
+		return true
+	}
+	for _, forms := range p.auth {
+		for _, f := range forms {
+			if h, ok := strings.CutPrefix(f, "header:"); ok && hasHeader(q, h) {
+				return true
+			}
+		}
+	}
+	return saxhook.Unswapped != nil && len(saxhook.Unswapped(q)) > 0
 }
 
 // abandoned is why call c, whose last call didn't end as expected, is an endpoint the agent left
@@ -260,6 +309,10 @@ func onlyFailed(c checks.Call, ok func(int) bool) bool {
 // docsFiles are the last path segments of a spec or docs file an agent guesses.
 var docsFiles = map[string]bool{"spec.json": true, "spec.yaml": true, "spec.yml": true}
 
+// siteFiles are a site's own files an agent guesses, excused only at the host's root or right under
+// api.base's path (docsProbe).
+var siteFiles = map[string]bool{"llms.txt": true, "llms-full.txt": true, "robots.txt": true, "sitemap.xml": true}
+
 func init() {
 	for _, f := range []string{"openapi", "swagger", "api-docs"} {
 		for _, ext := range []string{"", ".json", ".yaml", ".yml"} {
@@ -272,12 +325,22 @@ func init() {
 // api.base's path or a prefix of it ("/", "/api", "/api/v2"), a spec or docs file (docsFiles), or
 // under /.well-known/.
 func (p packer) docsProbe(path string) bool {
-	path = strings.TrimSuffix(path, "/")
-	if strings.HasPrefix(p.apiBase, path+"/") {
+	if p.apiRoot(path) {
 		return true
 	}
-	segs := strings.Split(strings.ToLower(path), "/")
+	segs := strings.Split(strings.ToLower(strings.TrimSuffix(path, "/")), "/")
+	if siteFiles[segs[len(segs)-1]] {
+		// A site's own file: only at the host's root or under api.base's path, never deeper,
+		// where an API's own resource may be named so.
+		return len(segs) == 2 || p.apiRoot(strings.Join(segs[:len(segs)-1], "/"))
+	}
 	return docsFiles[segs[len(segs)-1]] || slices.Contains(segs[:len(segs)-1], ".well-known")
+}
+
+// apiRoot reports whether path (an endpoint's) is api.base's path or a prefix of it ("/", "/api",
+// "/api/v2").
+func (p packer) apiRoot(path string) bool {
+	return strings.HasPrefix(p.apiBase, strings.TrimSuffix(path, "/")+"/")
 }
 
 // versionSegRE is a path segment naming an API version: v2, v1beta, v2.1, 2024-06-01.

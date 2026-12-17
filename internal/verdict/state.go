@@ -132,7 +132,7 @@ func settle(v *Run, rf RecordFacts, cut bool) (state, why string) {
 		if failed != "" {
 			break
 		}
-		if a.Applied && a.Decides() && (a.Undecided || !a.Pass) {
+		if a.Applied && a.Decides() && a.Unread == "" && (a.Undecided || !a.Pass) {
 			failed, failWhy = StateFail, "a deciding check failed: "+cmpName(a)
 			break
 		}
@@ -150,7 +150,11 @@ func settle(v *Run, rf RecordFacts, cut bool) (state, why string) {
 		}
 		return failed, failWhy
 	}
-	// 7. Nothing failed, but nothing proved the task was done.
+	// 7. Nothing failed, but a deciding check couldn't read the saved workspace, or nothing proved
+	// the task was done.
+	if why := v.Unread(); why != "" {
+		return StateNotGraded, "a deciding check didn't run: " + why
+	}
 	if v.Keyless {
 		return StateNotGraded, "a keyless run: not graded in this version (its metrics stand)"
 	}

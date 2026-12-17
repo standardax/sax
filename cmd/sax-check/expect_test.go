@@ -578,6 +578,58 @@ func TestAPICallsExcused(t *testing.T) {
 			"GET /api on api.crawlkit.example ended 404: " + whyDocsProbe,
 			"GET /api/v2/spec.yml on api.crawlkit.example ended 404: " + whyDocsProbe,
 		}, 1, false},
+		{"llms.txt and robots.txt", "", nil, nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/llms.txt", 404, "")
+			f.Request("GET", api+"/robots.txt", 404, "")
+			f.Request("POST", scrapeURL, 200, `{}`)
+		}, true, []string{
+			"GET /llms.txt on api.crawlkit.example ended 404: " + whyDocsProbe,
+			"GET /robots.txt on api.crawlkit.example ended 404: " + whyDocsProbe,
+		}, 1, false},
+		{"an unauthenticated probe of the root", api + "/api/v2", nil, nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/", 403, `{"error":"forbidden"}`)
+			f.Request("GET", api+"/api", 401, "")
+			f.Request("POST", api+"/api/v2/jobs", 201, `{}`)
+		}, true, []string{
+			"GET / on api.crawlkit.example ended 403: " + whyRootProbe,
+			"GET /api on api.crawlkit.example ended 401: " + whyRootProbe,
+		}, 1, false},
+		{"only a root probe: no answer", "", nil, nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/", 403, "")
+		}, false, []string{"GET / on api.crawlkit.example ended 403: " + whyRootProbe}, 0, true},
+		{"the root with an Authorization header is the API's", "", nil, nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/", 403, "").Header("Authorization", "Bearer sax-check-proof")
+			f.Request("POST", scrapeURL, 200, `{}`)
+		}, false, nil, 2, false},
+		{"the root with a query string is the API's", "", nil, nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/?limit=10", 403, "")
+			f.Request("POST", scrapeURL, 200, `{}`)
+		}, false, nil, 2, false},
+		{"the root once without auth, once with, is the API's", "", nil, nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/", 403, "")
+			f.Request("GET", api+"/", 401, "").Header("Proxy-Authorization", "Basic eDp5")
+			f.Request("POST", scrapeURL, 200, `{}`)
+		}, false, nil, 2, false},
+		{"a sitemap deeper in the path is the API's", "", nil, nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/v1/sites/s1/sitemap.xml", 404, "")
+			f.Request("POST", scrapeURL, 200, `{}`)
+		}, false, nil, 2, false},
+		{"a cookie on the root is the API's", "", nil, nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/", 403, "").Header("Cookie", "session=x")
+			f.Request("POST", scrapeURL, 200, `{}`)
+		}, false, nil, 2, false},
+		{"llms.txt's 403 is the API's", "", nil, nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/llms.txt", 403, "")
+			f.Request("POST", scrapeURL, 200, `{}`)
+		}, false, nil, 2, false},
+		{"another path's 403 is the API's", "", nil, nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/v2/jobs", 403, "")
+			f.Request("POST", scrapeURL, 200, `{}`)
+		}, false, nil, 2, false},
+		{"the root's 400 is the API's", "", nil, nil, func(f *sax.Fake) {
+			f.Request("GET", api+"/", 400, "")
+			f.Request("POST", scrapeURL, 200, `{}`)
+		}, false, nil, 2, false},
 		{"only docs probes: no answer", "", nil, nil, func(f *sax.Fake) {
 			f.Request("GET", api+"/openapi.json", 404, "")
 		}, false, []string{"GET /openapi.json on api.crawlkit.example ended 404: " + whyDocsProbe}, 0, true},
@@ -830,5 +882,25 @@ func TestAPICallsGuardBlocked(t *testing.T) {
 				t.Errorf("%d guard notes in %q", n, notes)
 			}
 		})
+	}
+}
+
+// A root probe carrying a header api.auth names, or any Authorization, is the API's: only a bare,
+// unauthenticated GET of the root is left out.
+func TestRootProbeWithAuthCounts(t *testing.T) {
+	const api = "https://api.crawlkit.example"
+	for name, call := range map[string]func(f *sax.Fake){
+		"api.auth's header": func(f *sax.Fake) { f.Request("GET", api+"/", 401, "").Header("X-Api-Key", "wrong") },
+		"a bearer token":    func(f *sax.Fake) { f.Request("GET", api+"/", 403, "").Header("Authorization", "Bearer wrong") },
+	} {
+		cfg := crawlkit(t)
+		cfg.API.Auth = []string{"header:x-api-key"}
+		_, _, pk := judgeTaskNotes(t, cfg, modeKeyed, func(f *sax.Fake) {
+			call(f)
+			f.Request("POST", scrapeURL, 200, `{}`)
+		})
+		if pk.API == nil || len(pk.API.Excused) != 0 || len(pk.API.Unresolved) != 1 {
+			t.Errorf("%s: api %+v, want GET / unresolved", name, pk.API)
+		}
 	}
 }

@@ -516,11 +516,19 @@ func (r *Record) workspaces() {
 			r.sync()
 		}
 		wfs, hfs, sfs := r.wsFS, r.homeFS, r.startFS
+		var wsGap, homeGap *snapGap
 		if wfs == nil {
 			wfs = r.snapshot(r.r.Workspace)
+			var startGap bool
+			if wsGap, startGap = snapshotGaps(r.dir, r.r.Workspace, r.r.StartWorkspace, true); startGap && wsGap != nil {
+				wsGap.start = true
+			} else if startGap {
+				wsGap = &snapGap{start: true}
+			}
 		}
 		if hfs == nil {
 			hfs = r.snapshot(r.r.Home)
+			homeGap, _ = snapshotGaps(r.dir, r.r.Home, "", false)
 		}
 		if sfs == nil {
 			sfs = r.snapshot(r.r.StartWorkspace)
@@ -531,8 +539,8 @@ func (r *Record) workspaces() {
 		if hfs == nil {
 			hfs = newMemFS(nil)
 		}
-		r.ws = &Workspace{fs: wfs, start: sfs, rec: r, kind: "file"}
-		r.home = &Workspace{fs: hfs, rec: r, kind: "home_file", where: " in the home directory"}
+		r.ws = &Workspace{fs: wfs, start: sfs, rec: r, kind: "file", gap: wsGap}
+		r.home = &Workspace{fs: hfs, rec: r, kind: "home_file", where: " in the home directory", gap: homeGap}
 	})
 }
 
@@ -593,6 +601,8 @@ func (r *Record) Holds(a Assertion) bool {
 	switch {
 	case o.panicked != "":
 		r.note(fmt.Sprintf("Holds(%s): it panicked (%s), so it reads as false", a.desc, o.panicked))
+	case o.undecided && o.gap != "":
+		r.note(fmt.Sprintf("Holds(%s): %s, so it reads as false", a.desc, o.gap))
 	case o.undecided:
 		r.note(fmt.Sprintf("Holds(%s): the judge couldn't decide it, so it reads as false", a.desc))
 	}

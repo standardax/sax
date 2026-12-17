@@ -246,6 +246,9 @@ type Val struct {
 	org  *origin
 	// reads and proves are what the value was read from, and what its being there proves (reads.go).
 	reads, proves string
+	// gap: it was read from a file a saved run's snapshot may lack (snapgap.go), so it may be
+	// absent or other than it was; an assertion on it reads not run.
+	gap string
 }
 
 // Val's methods, Join and Format are in values.go.
@@ -353,6 +356,9 @@ type outcome struct {
 	failed string
 	// why is the reason for an answer sax gave without a judge (a deliverable that never ran).
 	why string
+	// gap, with undecided: the answer depends on files a saved run's snapshot lacks (snapgap.go),
+	// so the assertion reads not run (verdict.Assertion.Unread), never undecided or failed.
+	gap string
 
 	// held, when dyn, is what the assertion proved on this record, in place of its static proves:
 	// an answered set's count (setSpec.answered) proves ReadsAnswer only when one of the events
@@ -408,7 +414,7 @@ func notA(a Assertion) Assertion {
 				defer func() { r.stakes = st }()
 			}
 			o := a.evalOn(r)
-			return outcome{ok: !o.ok && !o.undecided, matched: o.matched, undecided: o.undecided, notJudged: o.notJudged, j: o.j}
+			return outcome{ok: !o.ok && !o.undecided, matched: o.matched, undecided: o.undecided, notJudged: o.notJudged, j: o.j, gap: o.gap}
 		},
 		synth: a.lose,
 		lose:  a.synth,
@@ -435,6 +441,14 @@ func anyJudgedA(as []Assertion) bool {
 // undecidedOf carries a part's undecided grading into a composite that has no verdict.
 func undecidedOf(out *outcome, o outcome) {
 	if o.undecided {
+		// A judge's missing verdict outweighs a snapshot's gap: the composite reads a gap only
+		// when every undecided part does.
+		switch {
+		case !out.undecided:
+			out.gap = o.gap
+		case o.gap == "":
+			out.gap = ""
+		}
 		out.undecided = true
 		out.notJudged = out.notJudged || o.notJudged
 	}
@@ -566,7 +580,7 @@ func eitherA(as []Assertion) Assertion {
 				}
 			}
 			if out.ok {
-				out.undecided, out.notJudged = false, false
+				out.undecided, out.notJudged, out.gap = false, false, ""
 			}
 			if !out.ok {
 				out.dyn, out.held = false, ""
@@ -624,7 +638,7 @@ func bothA(as []Assertion) Assertion {
 				}
 			}
 			if pending.undecided {
-				return outcome{undecided: true, notJudged: pending.notJudged, j: pending.j}
+				return outcome{undecided: true, notJudged: pending.notJudged, j: pending.j, gap: pending.gap}
 			}
 			return out
 		},
@@ -659,6 +673,9 @@ func thatA(label string, got any, m Matcher) Assertion {
 		eval: func(r *Record) outcome {
 			if m == nil {
 				return outcome{}
+			}
+			if g := gapOf(got); g != "" {
+				return outcome{undecided: true, gap: g}
 			}
 			v, ok := o.bind(r).value()
 			if !ok {
@@ -756,6 +773,7 @@ type aRes struct {
 	line     int
 	baseline bool // made by a baseline, not the Check (whatever its group's name)
 	reads    string
+	unread   string // why it didn't run: it reads files a saved run's snapshot lacks
 }
 
 type armInfo struct {
@@ -774,11 +792,19 @@ type armInfo struct {
 	// so which requirements apply isn't known; the verdict adds an undecided assertion for it.
 	undecided, notJudged bool
 	j                    *llm.Judgment
+	// unread: the condition, reached where it applies, depends on files a saved run's snapshot
+	// lacks (outcome.gap): which requirements apply isn't known, and the verdict adds an Unread
+	// assertion for it, never an undecided one.
+	unread string
 }
 
 // undecidedIn records an undecided condition reached where its arm could apply.
 func (a *armInfo) undecidedIn(applies bool, o outcome) {
 	if applies && o.undecided && o.panicked == "" {
+		if o.gap != "" {
+			a.unread = o.gap
+			return
+		}
 		a.undecided, a.notJudged, a.j = true, o.notJudged, o.j
 	}
 }
@@ -840,9 +866,14 @@ func (t *T) record(kind string, a Assertion) {
 		o = t.st.rec.evalSafe(a) // a judged assertion that doesn't apply isn't graded (a model call)
 		t.st.rec.stakes = llm.Stakes{}
 	}
+	applied, unread := t.applied, ""
+	if applied && o.undecided && o.gap != "" {
+		// It reads files the saved snapshot lacks: undecided and Unread, and the run isn't graded.
+		unread = o.gap
+	}
 	t.st.results = append(t.st.results, aRes{
 		kind: kind, a: a, out: o, group: append([]string(nil), t.group...),
-		arms: append([]int(nil), t.arms...), applied: t.applied, file: file, line: line, baseline: t.baseline, reads: t.st.reads,
+		arms: append([]int(nil), t.arms...), applied: applied, unread: unread, file: file, line: line, baseline: t.baseline, reads: t.st.reads,
 	})
 }
 
@@ -1086,6 +1117,7 @@ func (st *judgeState) verdict(canDecide bool) verdict.Run {
 			Group:       r.group,
 			Branch:      st.armConds(r.arms),
 			Applied:     r.applied,
+			Unread:      r.unread,
 			Holds:       holds,
 			Pass:        pass,
 			Custom:      r.a.custom,
@@ -1123,6 +1155,9 @@ func (st *judgeState) verdict(canDecide bool) verdict.Run {
 			va.Holds, va.Pass = false, false
 			if r.out.notJudged {
 				va.Reason = "not judged: no judge was available"
+			}
+			if r.unread != "" {
+				va.Reason = "not run: " + r.unread
 			}
 		}
 		if r.applied && va.Reason == "" && r.out.why != "" {
@@ -1205,6 +1240,20 @@ func (st *judgeState) provedOn(r aRes) bool {
 // fromBaseline says, for each, whether a baseline made it.
 func (st *judgeState) undecidedConditions() (out []verdict.Assertion, fromBaseline []bool) {
 	for id, a := range st.arms {
+		if a.unread != "" {
+			va := verdict.Assertion{
+				Kind: "require", Description: "the condition is decided: when " + a.cond.desc, Name: a.cond.name,
+				Group: a.group, Branch: st.armConds(a.parents), Applied: true, Undecided: true, Unread: a.unread,
+				File: a.file, Line: a.line, Source: verdict.SourceCode, Role: verdict.RoleDecides, Custom: a.cond.custom,
+				Reason: "not run: " + a.unread + ", so which requirements apply isn't known",
+			}
+			if !st.armDecides(id) {
+				va.Role = verdict.RoleAdvises
+			}
+			out = append(out, va)
+			fromBaseline = append(fromBaseline, a.baseline)
+			continue
+		}
 		if !a.undecided {
 			continue
 		}
