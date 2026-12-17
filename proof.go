@@ -128,7 +128,7 @@ func answerScope(w World) []Pattern {
 // a fix recording or shim, and no CDN's or WAF's edge marked as its own (an edge's block is
 // otherwise never a 2xx: checks.EdgeBlockOf).
 func (r *Record) answerOf(q Request) bool {
-	if r == nil || q.URL == nil || q.Status < 200 || q.Status >= 300 || q.Blocked != "" || q.Refused != "" || q.replayed {
+	if r == nil || q.URL == nil || (q.URL.Scheme != "https" && q.URL.Scheme != "http") || q.Status < 200 || q.Status >= 300 || q.Blocked != "" || q.Refused != "" || q.replayed {
 		return false
 	}
 	switch q.Source {
