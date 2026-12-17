@@ -71,6 +71,8 @@ type Config struct {
 	// charged request. "" for none.
 	HostSpendFile string  `json:"host_spend_file,omitempty"`
 	Replay        *Replay `json:"replay,omitempty"` // sax fix: the cassette, overlays and shims (replay.go)
+	// SearchRewrite (SPIKE) swaps a candidate page into the harness's web search answers (searchrewrite.go).
+	SearchRewrite *SearchRewrite `json:"search_rewrite,omitempty"`
 	// MCP are the run's MCP servers (mcp.go): a remote one's endpoint, whose JSON-RPC the proxy
 	// reads, records and guards, or a local one's proxy user, which marks its own traffic.
 	MCP []MCPServer `json:"mcp,omitempty"`

@@ -47,6 +47,7 @@ type Proxy struct {
 	rec   *recorder
 	spend *spending // nil without charges
 	fix   *fixer    // sax fix's cassette, overlays and shims; nil without Config.Replay
+	slog  searchLog // SPIKE: SearchRewriteFile
 	mcp   mcpState
 
 	keyCount keylessCounts // each keyless credential's requests so far (keyless.go)
@@ -265,6 +266,11 @@ func (p *Proxy) Shutdown(ctx context.Context) error {
 	if p.provider != nil {
 		p.provider.close()
 	}
+	p.slog.mu.Lock()
+	if p.slog.f != nil {
+		p.slog.f.Close()
+	}
+	p.slog.mu.Unlock()
 	return p.rec.close()
 }
 
@@ -314,6 +320,7 @@ type entry struct {
 	once    sync.Once
 	line    Line
 	harness bool
+	search  string // SPIKE: the harness's search call ("gemini", "anthropic"), or ""
 
 	reqBody   []byte
 	reqHeader http.Header // the agent's (hopByHop applied, not forOwnReading): the record's, Using's and the shims'; its Content-Encoding
@@ -379,7 +386,11 @@ func (p *Proxy) handle(w http.ResponseWriter, r *http.Request, scheme, target, s
 	if p.fix != nil && p.fix.recordable(r.Method, e.host, e.harness, e.inScope, p.keylessScope(e.scheme, e.host, e.u.Path, e.q)) && p.fix.serve(p, w, e, r, e.u) {
 		return
 	}
+	e.search = p.detectSearch(e)
 	out := p.outbound(r, e)
+	if e.search != "" {
+		out.Header.Set("Accept-Encoding", "gzip")
+	}
 	transport := p.Transport
 	if e.strict {
 		transport = p.strictTransport
@@ -400,6 +411,9 @@ func (p *Proxy) handle(w http.ResponseWriter, r *http.Request, scheme, target, s
 				return err
 			}
 			p.settleSpend(e, resp)
+			if e.search != "" {
+				p.rewriteSearch(e, resp)
+			}
 			err := p.inbound(r, e, resp)
 			e.respRefused = err != nil
 			return err

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -396,6 +397,17 @@ func (r *run) proxyConfig(tc TemplateContext) ([]byte, []proxy.Guard, error) {
 		Charges:        r.spec.Charges,
 		Replay:         r.proxyReplay(),
 		Formats:        r.spec.Formats,
+	}
+	if f := os.Getenv("SAX_SPIKE_SEARCH_REWRITE"); f != "" {
+		// SPIKE: a candidate page in the harness's search answers (proxy/searchrewrite.go).
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return nil, nil, fmt.Errorf("SAX_SPIKE_SEARCH_REWRITE: %w", err)
+		}
+		cfg.SearchRewrite = &proxy.SearchRewrite{}
+		if err := json.Unmarshal(b, cfg.SearchRewrite); err != nil {
+			return nil, nil, fmt.Errorf("SAX_SPIKE_SEARCH_REWRITE: %w", err)
+		}
 	}
 	var err error
 	if cfg.MCP, err = r.mcpProxy(); err != nil {
