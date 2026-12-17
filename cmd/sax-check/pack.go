@@ -381,7 +381,11 @@ func (p packer) webToolDocs(r *sax.Record, out *Pack) {
 		if len(out.DocsQueries) == 5 {
 			break
 		}
-		q := strings.TrimSpace(s.Query)
+		q := s.Query
+		if len(s.Queries) > 0 {
+			q = strings.Join(s.Queries, " | ")
+		}
+		q = strings.Join(strings.Fields(q), " ")
 		if len(q) > 200 {
 			q = strings.ToValidUTF8(q[:200], "") + "…"
 		}

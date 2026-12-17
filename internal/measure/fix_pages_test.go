@@ -65,6 +65,11 @@ func TestWebToolsOn(t *testing.T) {
 	if got := webToolsOn(codex, hosts); !reflect.DeepEqual(got, want) {
 		t.Errorf("codex: %q", got)
 	}
+	// A bare suffix covers nothing: site:com isn't aimed at the pages.
+	broad := &rec.Record{Harness: rec.Harness{Name: "codex"}, Searches: []rec.Search{{Query: "acme site:com"}, {Query: "site:example webhooks"}}}
+	if got := webToolsOn(broad, hosts); len(got) != 0 {
+		t.Errorf("a bare suffix: %q", got)
+	}
 	// agy's results are redirects whose labels name only the domain: its site counts.
 	agy := &rec.Record{Harness: rec.Harness{Name: "agy"}, Searches: []rec.Search{{Query: "acme webhook payload",
 		Results: []string{"https://vertexaisearch.cloud.google.com/grounding-api-redirect/R1"}, Domains: []string{"acme.example"}}}}
@@ -92,5 +97,17 @@ func TestFixFolderReach(t *testing.T) {
 	})
 	if pr := out.Pages; pr == nil || pr.Runs != 2 || pr.Fetched != 1 || pr.WebTools != 1 || pr.Exposed.Wins != 1 {
 		t.Errorf("reach %+v", out.Pages)
+	}
+}
+
+// A candidate page World.Prepare's or a grader's request got isn't one the agent read.
+func TestReplayCountsLeaveSetupOut(t *testing.T) {
+	counts, _ := replayCounts([]rec.Request{
+		{Event: rec.Event{Source: "prepare"}, Replay: "overlay", URL: "https://docs.acme.example/a"},
+		{Event: rec.Event{Source: "grade"}, Replay: "overlay", URL: "https://docs.acme.example/a"},
+		{Event: rec.Event{Source: "shell"}, Replay: "hit", URL: "https://docs.acme.example/b"},
+	})
+	if counts["overlay"] != 0 || counts["hit"] != 1 {
+		t.Errorf("counts %v", counts)
 	}
 }

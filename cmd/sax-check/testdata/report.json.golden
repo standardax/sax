@@ -368,7 +368,7 @@
           "stage": "Run",
           "check": "used-docs",
           "status": "Fact",
-          "text": "opened the vendor's docs before or while working (through sax's proxy): Claude Code: read none 2/2; Codex: read docs 1/2, read none 1/2",
+          "text": "opened the vendor's docs before or while working (through sax's proxy): Claude Code: read none 2/2; Codex: read docs (proxy and own web tools together: judged before they were counted apart) 1/2, read none 1/2",
           "source": "agents",
           "refs": [
             {
@@ -1011,7 +1011,7 @@
           "of": 2
         }
       ],
-      "detail": "opened the vendor's docs before or while working (through sax's proxy): Claude Code: read none 2/2; Codex: read docs 1/2, read none 1/2",
+      "detail": "opened the vendor's docs before or while working (through sax's proxy): Claude Code: read none 2/2; Codex: read docs (proxy and own web tools together: judged before they were counted apart) 1/2, read none 1/2",
       "findings": [
         11
       ]

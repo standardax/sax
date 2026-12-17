@@ -522,7 +522,8 @@ func replayCounts(reqs []rec.Request) (map[string]int, []string) {
 	var misses []string
 	seen := map[string]bool{}
 	for _, q := range reqs {
-		if q.Replay == "" {
+		// A candidate page the run's setup or grading got isn't one the agent read.
+		if q.Replay == "" || q.Replay == "overlay" && (q.Source == "prepare" || q.Source == "grade") {
 			continue
 		}
 		if counts == nil {

@@ -178,7 +178,8 @@ Run
   Agents read and use the docs                  agents  ·  0/2               ·  1/2
     id: used-docs
     Fact: opened the vendor's docs before or while working (through sax's proxy): Claude Code: read
-      none 2/2; Codex: read docs 1/2, read none 1/2
+      none 2/2; Codex: read docs (proxy and own web tools together: judged before they were counted
+      apart) 1/2, read none 1/2
   Requests a guard blocked                      agents  ·  0/2               ·  0/2
     id: guards
     Fact: runs in which a guard blocked: Claude Code: none; Codex: none

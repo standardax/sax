@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/standardax/sax"
 )
@@ -105,8 +106,8 @@ const (
 // DocsFound is the docs pages on hosts the agent reached through its own web tools on the model
 // provider's side, which sax's proxy never sees, in the order first reached, each once:
 //
-//   - pages a harness whose fetch tool runs on the provider's side (Harness.ProviderFetch: Codex's,
-//     agy's) opened, by DocsRead's rules for a fetch the proxy didn't see (a 2xx; Codex's status
+//   - pages a harness whose fetch tool runs on the provider's side (Harness.ProviderFetch: Codex's)
+//     opened, by DocsRead's rules for a fetch the proxy didn't see (a 2xx; Codex's status
 //     0 too; API hosts outside a docs path, robots.txt and sitemaps aside), How "provider fetch";
 //   - web search results on hosts (every harness's search runs on the provider's side), How
 //     "search result", as DocsSeen lists them: a result's URL, or for a result whose URL is a
@@ -178,7 +179,7 @@ func searchOnHosts(s sax.Search, hosts []string) bool {
 }
 
 // siteRE is a site: operator in a search query, and the host it names.
-var siteRE = regexp.MustCompile(`(?i)(?:^|[\s(])-?site:\s*([^\s()"']+)`)
+var siteRE = regexp.MustCompile(`(?i)(?:^|[\s(])-?site:\s*["']?([^\s()"']+)`)
 
 // SiteHosts is the hosts a web search query's site: operators name ("site:docs.acme.example
 // webhooks" names docs.acme.example), lowercased, each once, without a scheme, path or port;
@@ -186,7 +187,7 @@ var siteRE = regexp.MustCompile(`(?i)(?:^|[\s(])-?site:\s*([^\s()"']+)`)
 func SiteHosts(query string) []string {
 	var out []string
 	for _, m := range siteRE.FindAllStringSubmatch(query, -1) {
-		if strings.HasPrefix(strings.TrimLeft(m[0], " \t\n("), "-") {
+		if strings.HasPrefix(strings.TrimLeftFunc(m[0], func(r rune) bool { return unicode.IsSpace(r) || r == '(' }), "-") {
 			continue
 		}
 		h := strings.ToLower(m[1])
@@ -197,7 +198,7 @@ func SiteHosts(query string) []string {
 		if hp, _, ok := strings.Cut(h, ":"); ok {
 			h = hp
 		}
-		h = strings.TrimPrefix(strings.Trim(h, "."), "*.")
+		h = strings.TrimPrefix(strings.Trim(h, ".,;:!?"), "*.")
 		if h != "" && !slices.Contains(out, h) {
 			out = append(out, h)
 		}
@@ -226,7 +227,8 @@ func opened(r *sax.Record, on func(*url.URL) bool, sdk bool, fetches int) []Page
 	statusUnknown := r.Harness().FetchStatusUnknown
 	for _, f := range r.Fetches().All() {
 		provider := providerHarness && f.Source == sax.FromHarness
-		if fetches != fetchesAll && (fetches == fetchesProvider) != provider || f.URL == nil || f.URL.Host == "" || !on(f.URL) {
+		otherSide := fetches == fetchesSeen && provider || fetches == fetchesProvider && !provider
+		if otherSide || f.URL == nil || f.URL.Host == "" || !on(f.URL) {
 			continue
 		}
 		k := pageKey(f.URL)

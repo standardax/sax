@@ -54,7 +54,8 @@ Adding a harness is one package, `internal/harness/<name>`, plus its image and i
      shell ([the drivers](../internals/harnesses.md)).
    - **Its traits,** the `Def`'s `Traits` when they aren't all zero: its title in reports, whether its shell keeps
      its working directory (`KeepsCwd`), the user agent of the web fetches it makes outside the shell (`FetchUA`,
-     attributed to the harness), whether it reports no status for pages its web tool read (`FetchStatusUnknown`), the
+     attributed to the harness), whether it reports no status for pages its web tool read (`FetchStatusUnknown`), whether its fetch tool reads
+     pages on the model provider's side, where sax's proxy never sees them (`ProviderFetch`; set only where verified), the
      provider serving its models (`ModelProvider`, for pick studies' memory baseline; empty when its model names
      one), whether it chooses its own model (`ChoosesModel`), whether it loads `~/.claude/skills` (`ClaudeSkills`),
      the variables that would move its configuration out of the run's home (`StateVars`, which `World.Env` may not

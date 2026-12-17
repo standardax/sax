@@ -80,8 +80,9 @@ func searchTouches(s rec.Search, hosts []string) bool {
 	}
 	for _, q := range qs {
 		for _, h := range rec.SiteHosts(q) {
-			// site:acme.example covers docs.acme.example, and site:docs.acme.example/api too.
-			if underAny(h, hosts) || slices.ContainsFunc(hosts, func(c string) bool { return under(c, h) }) {
+			// site:acme.example covers docs.acme.example, and site:docs.acme.example/api too; a
+			// bare suffix (site:com) covers nothing.
+			if underAny(h, hosts) || slices.ContainsFunc(hosts, func(c string) bool { return siteCovers(h, c) }) {
 				return true
 			}
 		}
@@ -104,11 +105,19 @@ func searchTouches(s rec.Search, hosts []string) bool {
 		}
 		// A domain no result's URL names came from a label (agy's redirects): only its site is
 		// known, so it counts when it is the hosts' site.
-		if !covered[d] && siteOf(d) == d && slices.ContainsFunc(hosts, func(c string) bool { return siteOf(c) == d }) {
+		if !covered[d] && siteOf(d) == d && strings.Contains(d, ".") && slices.ContainsFunc(hosts, func(c string) bool { return siteOf(c) == d }) {
 			return true
 		}
 	}
 	return false
+}
+
+// siteCovers reports whether a site: operator on h reaches host c above it: h is c's site or a
+// domain between it and c (acme.example or docs.acme.example for c docs.acme.example), never a
+// bare suffix (com, co.uk) above the site.
+func siteCovers(h, c string) bool {
+	s := siteOf(c)
+	return s != "" && strings.Contains(s, ".") && under(c, h) && under(h, s)
 }
 
 // under reports whether host is h or a subdomain of it, "www." aside.
@@ -231,11 +240,8 @@ func candidateWebTools(arm string, r *rec.Record, hosts []string) []string {
 	return webToolsOn(r, hosts)
 }
 
-// fixReach sets out.Pages from its pairs, and says in out.Stopped when an early stop's e-value
-// can't be about pages no candidate run fetched.
+// fixReach sets out.Pages from its pairs (the report says when the e-value can't be about the
+// pages; out.Stopped stays as written, as in a fix.json read back).
 func fixReach(out *FixOutput, cfg FixConfig, hosts []string) {
 	out.Pages = pagesReach(hosts, pagesOnly(cfg.Shims, cfg.Packages, cfg.Skills, cfg.Files), cfg.Harness, out.Pairs)
-	if out.Pages != nil && out.Pages.NotTestable != "" && out.Early {
-		out.Stopped += ", but no candidate run fetched a candidate page: not about the pages"
-	}
 }

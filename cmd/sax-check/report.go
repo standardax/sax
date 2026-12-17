@@ -1049,7 +1049,11 @@ func (b *builder) anyWebTools() bool {
 // runFacts are the context rows from runs.
 func (b *builder) runFacts(official map[string]bool) {
 	b.factRow("Run", checkcatalog.UsedDocs, "opened the vendor's docs before or while working (through sax's proxy):", func(r taskRun) []string {
-		if r.pack.DocsReadN > 0 {
+		switch {
+		case r.pack.DocsFoundN == nil && r.pack.DocsReadN > 0 && harness.Of(r.harness).ProviderFetch:
+			// Judged before provider fetches were counted apart: its count holds them.
+			return []string{"read docs (proxy and own web tools together: judged before they were counted apart)"}
+		case r.pack.DocsReadN > 0:
 			return []string{"read docs"}
 		}
 		return []string{"read none"}
@@ -1460,8 +1464,8 @@ func (b *builder) pickEvidence(f *PickFacts, runs []measure.EvidenceRun) string 
 }
 
 // vendorPagesOpened is the vendor's pages a pick run opened (fetched with a 2xx; Codex's with no
-// status too, which Codex reports for a page it opened when its rollout didn't show it, as
-// checks.DocsFound counts it); a domain may be a host and a path prefix.
+// status too, which Codex reports for a page it opened when its rollout didn't show it), whichever
+// side fetched it; a domain may be a host and a path prefix.
 func vendorPagesOpened(r *results.Record, domains []string) []string {
 	return measure.ProductPagesOpened(r, domains)
 }

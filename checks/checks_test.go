@@ -393,6 +393,8 @@ func TestSiteHosts(t *testing.T) {
 		"webhooks (site:acme.example OR site:help.acme.example)": "acme.example help.acme.example",
 		"webhooks -site:reddit.com site:*.acme.example":          "acme.example",
 		"site: docs.acme.example:443/x":                          "docs.acme.example",
+		`site:"docs.acme.example" webhooks`:                      "docs.acme.example",
+		"retries site:acme.example, then":                        "acme.example",
 		"acme website:docs":                                      "",
 		"no operator here":                                       "",
 	} {
@@ -404,5 +406,27 @@ func TestSiteHosts(t *testing.T) {
 		if in := strings.Join(rec.SiteHosts(q), " "); in != got {
 			t.Errorf("%q: rec.SiteHosts %q, checks.SiteHosts %q", q, in, got)
 		}
+	}
+}
+
+// A page a provider fetch opened and a search showed is one page, both ways; a batch's searches
+// are matched by each of its queries.
+func TestDocsFoundOncePerPage(t *testing.T) {
+	var found []checks.Page
+	var searches []sax.Search
+	judgeRec(t, rec.Record{Harness: rec.Harness{Name: "codex"},
+		Searches: []rec.Search{
+			{Event: rec.Event{Source: "harness", Turn: "start", At: 1}, Query: "acme webhooks", Results: []string{"https://docs.acme.example/webhooks"}},
+			{Event: rec.Event{Source: "harness", Turn: "start", At: 2}, Query: "a\nsite:docs.acme.example retries", Queries: []string{"a", "site:docs.acme.example retries"}},
+		},
+		Fetches: []rec.Fetch{{Event: rec.Event{Source: "harness", Turn: "start", At: 3}, URL: "https://docs.acme.example/webhooks/", Status: 0}},
+	}, func(r *sax.Record) {
+		found, searches = checks.DocsFound(r, "acme.example"), checks.DocsSearches(r, "docs.acme.example")
+	})
+	if len(found) != 1 || strings.Join(found[0].Hows, "+") != "search result+provider fetch" {
+		t.Errorf("found %+v", found)
+	}
+	if len(searches) != 2 {
+		t.Errorf("searches %+v", searches)
 	}
 }
