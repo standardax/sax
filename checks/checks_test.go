@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -33,6 +34,17 @@ func seenOf(t *testing.T, proof sax.Proof, hosts ...string) []checks.Page {
 	var got []checks.Page
 	c := sax.Case{ID: "use/docs", Summary: "reads the docs", Check: func(tt *sax.T, r *sax.Record) {
 		got = checks.DocsSeen(r, hosts...)
+		tt.Require(r.Replies().Exists())
+	}}
+	saxtest.Judge(t, nil, c, proof)
+	return got
+}
+
+// foundOf is pagesOf for DocsFound.
+func foundOf(t *testing.T, proof sax.Proof, hosts ...string) []checks.Page {
+	var got []checks.Page
+	c := sax.Case{ID: "use/docs", Summary: "reads the docs", Check: func(tt *sax.T, r *sax.Record) {
+		got = checks.DocsFound(r, hosts...)
 		tt.Require(r.Replies().Exists())
 	}}
 	saxtest.Judge(t, nil, c, proof)
@@ -284,10 +296,137 @@ func TestDocsReadAfterCdAndCodexOpens(t *testing.T) {
 		f.Fetch("https://docs.parsewell.example/extract/overview", 0)
 		f.Fetch("https://docs.parsewell.example/extract/response-format", 200)
 	}
-	if got := pagesOf(t, func(f *sax.Fake) { f.Harness("codex"); opens(f) }, "parsewell.example"); len(got) != 2 {
-		t.Errorf("Codex's opens: %+v", got)
+	// Codex opens pages on OpenAI's side: none is read through the proxy, both are found with
+	// its own web tools, the one with no status too.
+	if got := pagesOf(t, func(f *sax.Fake) { f.Harness("codex"); opens(f) }, "parsewell.example"); len(got) != 0 {
+		t.Errorf("Codex's opens read through the proxy: %+v", got)
+	}
+	if got := foundOf(t, func(f *sax.Fake) { f.Harness("codex"); opens(f) }, "parsewell.example"); len(got) != 2 || got[0].How != "provider fetch" {
+		t.Errorf("Codex's opens found: %+v", got)
 	}
 	if got := pagesOf(t, func(f *sax.Fake) { f.Harness("claude-code"); opens(f) }, "parsewell.example"); len(got) != 1 {
 		t.Errorf("a Claude Code fetch that never said it succeeded counted: %+v", got)
+	}
+}
+
+// Each harness's web tools, in the shape its runs leave (testdata/golden/webtools-*): what sax's
+// proxy saw counts in DocsRead; what ran on the model provider's side counts in DocsFound and
+// DocsSearches, never in DocsRead.
+func TestDocsFoundPerHarness(t *testing.T) {
+	type counts struct{ read, found, searches int }
+	measure := func(name string, hosts ...string) (c counts, found []checks.Page) {
+		judgeRec(t, golden(t, name), func(r *sax.Record) {
+			found = checks.DocsFound(r, hosts...)
+			c = counts{len(checks.DocsRead(r, hosts...)), len(found), len(checks.DocsSearches(r, hosts...))}
+		})
+		return c, found
+	}
+	// Claude Code: WebFetch runs in the sandbox, so its pages are read through the proxy; its
+	// WebSearch is Anthropic's server tool, so the results it showed are found, the fetched ones
+	// included.
+	cc, ccFound := measure("webtools-claude-code", "acmedocs.example")
+	if cc != (counts{read: 5, found: 4, searches: 1}) {
+		t.Errorf("Claude Code: %+v", cc)
+	}
+	for _, p := range ccFound {
+		if p.How != "search result" {
+			t.Errorf("Claude Code found %+v by its fetch tool, which the proxy sees", p)
+		}
+	}
+	// Codex: its search and its opened page are on OpenAI's side. The site: search found nothing
+	// on the hosts but was aimed at them.
+	cx, cxFound := measure("webtools-codex", "acmedocs.example")
+	if cx != (counts{read: 0, found: 5, searches: 2}) {
+		t.Errorf("Codex: %+v", cx)
+	}
+	if !slices.ContainsFunc(cxFound, func(p checks.Page) bool { return p.How == "provider fetch" && p.URL == "https://acmedocs.example/" }) {
+		t.Errorf("Codex's open_page isn't a provider fetch: %+v", cxFound)
+	}
+	// agy: grounding results are redirects whose labels name the domain: one page per domain, and
+	// every search that named it, the site: ones too.
+	ag, agFound := measure("webtools-agy", "acmedocs.example")
+	if ag != (counts{read: 0, found: 1, searches: 4}) || agFound[0].URL != "https://acmedocs.example/" {
+		t.Errorf("agy: %+v %+v", ag, agFound)
+	}
+	// A docs subdomain: agy's domain-only labels can't say which host they were on, so only the
+	// site: queries naming it count; Codex's site: query names docs.acmedocs.example.
+	if ag, _ := measure("webtools-agy", "developer.acmedocs.example"); ag != (counts{searches: 2}) {
+		t.Errorf("agy on a docs host: %+v", ag)
+	}
+	if cx, _ := measure("webtools-codex", "docs.acmedocs.example"); cx != (counts{searches: 1}) {
+		t.Errorf("Codex on a docs host: %+v", cx)
+	}
+}
+
+// A browser's page goes through the proxy whatever the harness, and a page a provider fetch
+// opened that a process also read through the proxy is read, not found; a page no harness this
+// build knows fetched counts as read, as before.
+func TestDocsFoundLeavesTheProxysPagesToDocsRead(t *testing.T) {
+	var read, found []checks.Page
+	judgeRec(t, rec.Record{Harness: rec.Harness{Name: "codex"},
+		Fetches: []rec.Fetch{
+			{Event: rec.Event{Source: "browser", Turn: "start", At: 1}, URL: "https://docs.acme.example/a", Status: 200},
+			{Event: rec.Event{Source: "harness", Turn: "start", At: 2}, URL: "https://docs.acme.example/b", Status: 0},
+		},
+		Requests: []rec.Request{{Event: rec.Event{Source: "shell", Turn: "start", At: 3}, Method: "GET", URL: "https://docs.acme.example/b",
+			Status: 200, RespHeader: map[string][]string{"Content-Type": {"text/html"}}}},
+	}, func(r *sax.Record) {
+		read, found = checks.DocsRead(r, "acme.example"), checks.DocsFound(r, "acme.example")
+	})
+	if len(read) != 2 || len(found) != 0 {
+		t.Errorf("read %+v, found %+v", read, found)
+	}
+	judgeRec(t, rec.Record{Harness: rec.Harness{Name: "some-new-harness"},
+		Fetches: []rec.Fetch{{Event: rec.Event{Source: "harness", Turn: "start", At: 1}, URL: "https://docs.acme.example/a", Status: 200}},
+	}, func(r *sax.Record) {
+		read, found = checks.DocsRead(r, "acme.example"), checks.DocsFound(r, "acme.example")
+	})
+	if len(read) != 1 || len(found) != 0 {
+		t.Errorf("unknown harness: read %+v, found %+v", read, found)
+	}
+}
+
+func TestSiteHosts(t *testing.T) {
+	for q, want := range map[string]string{
+		"site:docs.acme.example webhooks":                        "docs.acme.example",
+		"SITE:https://Docs.Acme.example/api/v1 retries":          "docs.acme.example",
+		"webhooks (site:acme.example OR site:help.acme.example)": "acme.example help.acme.example",
+		"webhooks -site:reddit.com site:*.acme.example":          "acme.example",
+		"site: docs.acme.example:443/x":                          "docs.acme.example",
+		`site:"docs.acme.example" webhooks`:                      "docs.acme.example",
+		"retries site:acme.example, then":                        "acme.example",
+		"acme website:docs":                                      "",
+		"no operator here":                                       "",
+	} {
+		got := strings.Join(checks.SiteHosts(q), " ")
+		if got != want {
+			t.Errorf("%q: %q, want %q", q, got, want)
+		}
+		// sax fix's copy, which internal packages use, agrees.
+		if in := strings.Join(rec.SiteHosts(q), " "); in != got {
+			t.Errorf("%q: rec.SiteHosts %q, checks.SiteHosts %q", q, in, got)
+		}
+	}
+}
+
+// A page a provider fetch opened and a search showed is one page, both ways; a batch's searches
+// are matched by each of its queries.
+func TestDocsFoundOncePerPage(t *testing.T) {
+	var found []checks.Page
+	var searches []sax.Search
+	judgeRec(t, rec.Record{Harness: rec.Harness{Name: "codex"},
+		Searches: []rec.Search{
+			{Event: rec.Event{Source: "harness", Turn: "start", At: 1}, Query: "acme webhooks", Results: []string{"https://docs.acme.example/webhooks"}},
+			{Event: rec.Event{Source: "harness", Turn: "start", At: 2}, Query: "a\nsite:docs.acme.example retries", Queries: []string{"a", "site:docs.acme.example retries"}},
+		},
+		Fetches: []rec.Fetch{{Event: rec.Event{Source: "harness", Turn: "start", At: 3}, URL: "https://docs.acme.example/webhooks/", Status: 0}},
+	}, func(r *sax.Record) {
+		found, searches = checks.DocsFound(r, "acme.example"), checks.DocsSearches(r, "docs.acme.example")
+	})
+	if len(found) != 1 || strings.Join(found[0].Hows, "+") != "search result+provider fetch" {
+		t.Errorf("found %+v", found)
+	}
+	if len(searches) != 2 {
+		t.Errorf("searches %+v", searches)
 	}
 }

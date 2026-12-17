@@ -86,6 +86,43 @@ type FixOutput struct {
 	// CustomPrices are the models some run's spend was priced for at a price from -prices, not
 	// sax's own (its record.json's custom_prices), sorted.
 	CustomPrices []string `json:"custom_prices,omitempty"`
+	// Pages says whether the candidate's pages (-pages, -pages-url) could reach the candidate
+	// runs; nil without candidate pages, and in a fix.json from before it was read.
+	Pages *FixPagesReach `json:"candidate_pages,omitempty"`
+}
+
+// FixExposed is the counted pairs whose candidate run fetched a candidate page through sax's proxy:
+// how many, how many of each arm's runs passed, and the pairs only the candidate (Wins) or only
+// the baseline (Losses) passed.
+type FixExposed struct {
+	Pairs           int `json:"pairs"`            // the counted pairs whose candidate fetched a candidate page
+	BaselinePassed  int `json:"baseline_passed"`  // their baseline runs that passed
+	CandidatePassed int `json:"candidate_passed"` // their candidate runs that passed
+	Wins            int `json:"wins"`             // of them, pairs only the candidate passed
+	Losses          int `json:"losses"`           // of them, pairs only the baseline passed
+}
+
+// FixPagesReach is whether a candidate's pages reached the candidate runs. sax's proxy serves
+// them, so a run that read the docs only with web tools on the model provider's side (a web
+// search, Codex's fetch) read the live pages, never the candidate.
+type FixPagesReach struct {
+	Hosts []string `json:"hosts"` // the candidate pages' hosts
+	Runs  int      `json:"runs"`  // the candidate runs counted (the pairs the arms' rates compare)
+	// Fetched is how many of them got a candidate page from sax's proxy (a request with replay
+	// "overlay").
+	Fetched int `json:"fetched"`
+	// WebTools is how many of them searched or fetched the pages' hosts with the agent's own web
+	// tools, on the model provider's side (FixRun.WebTools).
+	WebTools int `json:"web_tools"`
+	// Exposed is the pairs whose candidate run fetched a candidate page, compared apart: what the
+	// pages did where they were read.
+	Exposed FixExposed `json:"exposed"`
+	// NotTestable says why the comparison can't show what the pages do: no candidate run fetched
+	// one through the proxy, and the candidate is pages only. "" when it can.
+	NotTestable string `json:"not_testable,omitempty"`
+	// Note says what the reach leaves open when the comparison is still testable: pages no run
+	// fetched beside another candidate input.
+	Note string `json:"note,omitempty"`
 }
 
 // FixManifest is what the candidate changes: every overlay with its files' hashes, every shim
@@ -150,6 +187,10 @@ type FixRun struct {
 	CostUSD      float64        `json:"cost_usd"`         // the agent's and the judge's
 	Replay       map[string]int `json:"replay,omitempty"` // hits, misses, overlays, shimmed
 	Misses       []string       `json:"misses,omitempty"` // the URLs the cassette didn't have
+	// WebTools are a candidate run's searches and fetches on the model provider's side that
+	// touched the candidate pages' hosts (a site: operator, a result or a fetch on them, or a result
+	// whose label names their domain), up to 5, each as `search "<query>"` or `fetch <url>`.
+	WebTools []string `json:"web_tools,omitempty"`
 }
 
 // FixPair is a baseline run and its candidate run.

@@ -48,6 +48,8 @@ var forms = map[string][]string{
 	"program":          {"name", "args"},
 	"docs_read":        {"hosts"},
 	"docs_seen":        {"hosts"},
+	"docs_found":       {"hosts"},
+	"docs_searches":    {"hosts"},
 	"docs_results":     {"sources", "topic"},
 	"docs source":      {"host", "path"},
 	"verdicts":         {"code", "judged"},

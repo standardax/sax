@@ -205,5 +205,30 @@ record; the response gets the new status, body and headers, without `Content-Enc
    each package (`packages`: `manager`, `name`, `version` or `file`, and a file's `sha256`), and each preview
    (`page_urls`). The candidate arm's records list the candidate inputs (`candidates`), so `accept` refuses them.
 
-Known limits: server-side web search (Claude Code's) doesn't pass through the proxy, so fix can't test the pick or the
-discovery of new pages; a page the candidate adds is reached only by a URL the agent already has.
+## Did the candidate pages reach the runs?
+
+The proxy serves candidate pages, so only a read that passes through it can see them: a fetch tool that runs in the
+sandbox (Claude Code's WebFetch), the browser, or a process (curl, a script). Every harness's web search, and Codex's
+fetch, run on the model provider's side and read the live pages. With `-pages` or `-pages-url`, fix.json's
+`candidate_pages` says, over the candidate runs of the counted pairs (`runs`), on the pages' `hosts`:
+
+- `fetched`: the runs that got a candidate page from the proxy (a request with `replay` `"overlay"`);
+- `exposed`: those runs' pairs compared apart (`pairs`, `baseline_passed`, `candidate_passed`, `wins`, `losses`), what
+  the pages did where they were read. The report prints both (`Candidate pages (docs.acme.example) fetched through
+  sax's proxy: 7 of 16 candidate runs on Codex`, `In those 7 pairs: Passed 2/7 → 4/7`);
+- `web_tools`: the runs whose own provider-side web tools touched the hosts, each run's evidence in its pair's
+  `candidate.web_tools` (up to 5, `search "<query>"` or `fetch <url>`): a `site:` operator on a host or the domain
+  it's under, a result on a host, a result labelled only with the hosts' domain (agy's), or a provider-side fetch on a
+  host.
+- `not_testable`: set when no counted candidate run fetched a candidate page and the candidate is pages only (no
+  `-shim`, `-package`, `-skill` or `-files`). The comparison then measured noise: the report says `Not testable:` with
+  the reason under the pairs' line, and the e-value line says it isn't about the pages. fix still exits as before (a
+  result, not a failure). Beside other candidate inputs it's a `note` instead. To get a testable proof, make the
+  candidate pages reachable: a case or wording that leads the agent to the page, or a harness whose reads go through
+  the proxy.
+
+`report <fix-dir>` reads `candidate_pages` from a fix.json written before it was counted, from the candidate runs'
+records (`-json` still prints the file as written).
+
+Known limits: server-side web search doesn't pass through the proxy, so fix can't test the pick or the discovery of
+new pages; a page the candidate adds is reached only by a URL the agent already has.

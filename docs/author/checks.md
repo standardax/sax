@@ -176,7 +176,8 @@ of the suite's folder (`sax.lock`, grading trust, limits, pick studies), so run 
 | edits | `r.Edits()` | `Path(m)`, `Op("create")` (`"*"`: any) |
 | fetches, searches | `r.Fetches()`, `r.Searches()` | `URL(m)`, `To(pattern)`, `OK()`; `Query(m)`, `Result(m)` (a search's `Queries`, `Text` and `Domains` are fields) |
 | skill loads, file reads | `r.Skills()`, `r.Reads()` | `Name(m)`; `Path(m)` (the harness's read tool; shell reads are commands) |
-| docs read | `checks.DocsRead(r, hosts...)` | pages opened: fetched, shell GETs answered with a page, SDK docs read; each once, with `Hows` |
+| docs read | `checks.DocsRead(r, hosts...)` | pages opened that sax's proxy saw (a fetch tool that runs in the sandbox, the browser, shell GETs answered with a page) and SDK docs read; each once, with `Hows` |
+| docs found | `checks.DocsFound(r, hosts...)`, `checks.DocsSearches(r, hosts...)` | pages reached with the agent's own web tools on the model provider's side (a provider fetch, a search result), and the searches aimed at or answered from the hosts; apart from docs read, never added to it |
 | docs seen | `checks.DocsSeen(r, hosts...)` | search results on the hosts |
 | docs used | `checks.UsedDocs(r, checks.Text(s), checks.Pattern(re)...)` | `Facts` (used, and where: request, command, edit, reply), `Cited` (URL, read) |
 | first requests | `checks.FirstRequests(r, cred)`, `checks.KeyEnvVars(r, cred)`, `checks.KeylessOutcome(r, cred)` | each endpoint's first request (endpoint, host, auth, version header, client, body fields); the key variables the code read; how a keyless run ended ([keyless runs](keyless.md#first-request-measures)) |
@@ -309,8 +310,8 @@ own, over its public events, kept out of `Record`.
 
 - `DocsRead(r, hosts...) []Page` is the docs pages the agent opened on the hosts (a host matches itself and its
   subdomains), in the order first opened, each page once with every way it was read (`Page.Hows`, `Page.How` the
-  first): fetched with a fetch tool or the browser and known to have succeeded (2xx; a status of 0, a fetch that
-  never said, doesn't count, except Codex's, which reports no status for a page it opened) (`fetch`); a GET a process sent through the proxy
+  first): fetched with a fetch tool that runs in the sandbox or the browser and known to have succeeded (2xx; a status
+  of 0, a fetch that never said, doesn't count) (`fetch`); a GET a process sent through the proxy
   answered 2xx with a page, HTML, Markdown or plain text by its Content-Type (else by the path's extension or an HTML
   body), never JSON or another API response (`shell`); and, whatever the hosts, installed SDK docs read with the
   harness's read tool or named in a command line, by path or relative to a package's folder the command cd'd into
@@ -323,6 +324,18 @@ own, over its public events, kept out of `Record`.
   `Claude-User`, confirmed by the transcript's WebFetch of that page, is labelled `FromHarness` in the record and never counts on its own; a redirect says nothing), else
   by its URL. The same page two ways (host case and `www.`, scheme, a trailing slash and the fragment aside) is one
   page.
+  A harness whose fetch tool reads pages on the model provider's side (`Harness.ProviderFetch`: Codex's, whose
+  `web_search` opens pages on OpenAI's servers) has no fetch-tool pages here: the proxy never saw them, so they are
+  `DocsFound`'s.
+- `DocsFound(r, hosts...) []Page` is the docs pages on the hosts the agent reached through its own web tools on the
+  model provider's side, which sax's proxy never sees: pages a provider-side fetch tool opened (`provider fetch`; 2xx,
+  or Codex's status 0, by `DocsRead`'s rules for a fetch the proxy didn't see), and web search results (`search
+  result`, as `DocsSeen` lists them: every harness's web search runs on the provider's side). A provider fetch of a
+  page `DocsRead` also counts is left to `DocsRead`; a search result stays. An agy result is a redirect labelled with
+  its registrable domain only, so it matches hosts naming that domain (`acme.example`), not a docs subdomain.
+  `DocsSearches(r, hosts...) []Search` is the searches aimed at or answered from the hosts: a `site:` operator naming
+  one (`SiteHosts(query)` reads them), or a result or domain on them. Report them beside `DocsRead`, never summed with
+  it: only what the proxy sees can be checked, replayed or replaced by `sax fix`.
 - `DocsSeen(r, hosts...) []Page` is the search results on the hosts the agent was shown, by URL or by a domain the
   results name (`https://<domain>/`), each once, `How` `search result`: seen, not opened.
 - `UsedDocs(r, facts...) DocsUse` reports, for each `Fact` (`Text(s)`, found as written; `Pattern(expr)`, a regular

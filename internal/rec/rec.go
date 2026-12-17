@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"math"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/standardax/sax/internal/proctrace"
@@ -749,6 +751,35 @@ func URLDomains(urls []string) []string {
 	for _, u := range urls {
 		if p, err := url.Parse(u); err == nil {
 			out = AddDomain(out, p.Hostname())
+		}
+	}
+	return out
+}
+
+// siteRE is a site: operator in a search query, and the host it names.
+var siteRE = regexp.MustCompile(`(?i)(?:^|[\s(])-?site:\s*["']?([^\s()"']+)`)
+
+// SiteHosts is checks.SiteHosts, for the internal packages checks can't serve (sax fix): the hosts
+// a web search query's site: operators name ("site:docs.acme.example
+// webhooks" names docs.acme.example), lowercased, each once, without a scheme, path or port;
+// an excluded one ("-site:…") isn't.
+func SiteHosts(query string) []string {
+	var out []string
+	for _, m := range siteRE.FindAllStringSubmatch(query, -1) {
+		if strings.HasPrefix(strings.TrimLeftFunc(m[0], func(r rune) bool { return unicode.IsSpace(r) || r == '(' }), "-") {
+			continue
+		}
+		h := strings.ToLower(m[1])
+		if i := strings.Index(h, "://"); i >= 0 {
+			h = h[i+3:]
+		}
+		h, _, _ = strings.Cut(h, "/")
+		if hp, _, ok := strings.Cut(h, ":"); ok {
+			h = hp
+		}
+		h = strings.TrimPrefix(strings.Trim(h, ".,;:!?"), "*.")
+		if h != "" && !slices.Contains(out, h) {
+			out = append(out, h)
 		}
 	}
 	return out

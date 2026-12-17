@@ -17,16 +17,17 @@ import (
 // reading the run needs (checks.Pages' fetch status and working folder) without sax's internals.
 func TestRecordHarnessTraits(t *testing.T) {
 	for _, tc := range []struct {
-		name                         string
-		keepsCwd, fetchStatusUnknown bool
+		name                                        string
+		keepsCwd, fetchStatusUnknown, providerFetch bool
 	}{
 		{name: "claude-code", keepsCwd: true},
-		{name: "codex", fetchStatusUnknown: true},
+		{name: "codex", fetchStatusUnknown: true, providerFetch: true},
 		{name: "reference"},
 		{name: ""},
 	} {
 		r := newRecord(&rec.Record{Harness: rec.Harness{Name: tc.name, Version: "1.2.3", Model: "m"}}, "", nil)
-		want := Harness{Name: tc.name, Version: "1.2.3", Model: "m", KeepsCwd: tc.keepsCwd, FetchStatusUnknown: tc.fetchStatusUnknown}
+		want := Harness{Name: tc.name, Version: "1.2.3", Model: "m", KeepsCwd: tc.keepsCwd, FetchStatusUnknown: tc.fetchStatusUnknown,
+			ProviderFetch: tc.providerFetch}
 		if got := r.Harness(); got != want {
 			t.Errorf("%q: Harness() = %+v, want %+v", tc.name, got, want)
 		}

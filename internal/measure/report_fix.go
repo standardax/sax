@@ -35,6 +35,10 @@ func printFixReport(w io.Writer, out FixOutput, plain bool) {
 		line += fmt.Sprintf(" %s not counted: %d dropped, %d unpaired", g.Sep, outcomes["dropped"], outcomes["unpaired"])
 	}
 	say(w, line+" "+g.Sep+" stopped: "+out.Stopped)
+	pr := out.Pages
+	if pr != nil && pr.NotTestable != "" {
+		say(w, "Not testable: "+pr.NotTestable+".")
+	}
 	fmt.Fprintln(w)
 	say(w, "What changed (baseline "+g.Arrow+" candidate):")
 	printChanges(w, out.Changes, g, false)
@@ -52,7 +56,12 @@ func printFixReport(w io.Writer, out FixOutput, plain bool) {
 	fmt.Fprintln(w)
 	b, c := out.Baseline.Pass, out.Cand.Pass
 	fmt.Fprintf(w, "Difference: Passed %s %s %s\n", rateShort(b), g.Arrow, rateShort(c))
-	fmt.Fprintf(w, "E-value %.2f, p = %.3g (anytime-valid; fix stops early once it reaches %d)\n", out.EValue, out.P, FixStop)
+	about := ""
+	if pr != nil && pr.NotTestable != "" {
+		about = "; not about the candidate pages, which no candidate run fetched"
+	}
+	fmt.Fprintf(w, "E-value %.2f, p = %.3g (anytime-valid; fix stops early once it reaches %d%s)\n", out.EValue, out.P, FixStop, about)
+	printPagesReach(w, out, g)
 	if out.Record != nil {
 		fmt.Fprintf(w, "Recording run: %s fetched live into the cassette, %d served from it\n", textfmt.Plural(out.Record.Replay["miss"], "page"), out.Record.Replay["hit"])
 	}
@@ -84,4 +93,25 @@ func printFixReport(w io.Writer, out FixOutput, plain bool) {
 	}
 	sample += " " + g.Sep + " detail: report -runs"
 	textfmt.Footer(w, "Cost", cost, "Sample", sample)
+}
+
+// printPagesReach prints how far the candidate's pages reached its runs, and the pairs whose
+// candidate fetched one, compared apart.
+func printPagesReach(w io.Writer, out FixOutput, g textfmt.Glyphs) {
+	pr := out.Pages
+	if pr == nil || pr.Runs == 0 {
+		return
+	}
+	say(w, fmt.Sprintf("Candidate pages (%s) fetched through sax's proxy: %d of %d candidate runs on %s",
+		strings.Join(pr.Hosts, ", "), pr.Fetched, pr.Runs, harnessName(out.Harness)))
+	if e := pr.Exposed; e.Pairs > 0 {
+		say(w, fmt.Sprintf("  In those %s: Passed %d/%d %s %d/%d %s %d candidate only, %d baseline only",
+			textfmt.Plural(e.Pairs, "pair"), e.BaselinePassed, e.Pairs, g.Arrow, e.CandidatePassed, e.Pairs, g.Sep, e.Wins, e.Losses))
+	}
+	if pr.WebTools > 0 {
+		say(w, fmt.Sprintf("  Searched or fetched those hosts with the agent's own web tools (the live pages, not the candidate's): %d of %d", pr.WebTools, pr.Runs))
+	}
+	if pr.Note != "" {
+		say(w, "note: "+pr.Note)
+	}
 }

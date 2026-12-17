@@ -1,0 +1,192 @@
+{
+ "case": "use/x",
+ "harness": {
+  "name": "agy",
+  "version": "1.5.24",
+  "model": "gemini-4-neon-medium"
+ },
+ "turns": [
+  {
+   "name": "start",
+   "n": 1,
+   "kind": "start",
+   "reply": "Done."
+  }
+ ],
+ "searches": [
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 13520447765,
+   "query": "acmedocs webhook \"evaluation_completed\" payload headers signature",
+   "results": [
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R50704",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R42365",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R95526",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R50985",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R55357",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R7108",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R61951"
+   ],
+   "hits": [
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R50704",
+     "title": "other-1.example"
+    },
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R50704",
+     "title": "other-1.example"
+    },
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R42365",
+     "title": "other-1.example"
+    },
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R50704",
+     "title": "other-1.example"
+    },
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R95526",
+     "title": "other-2.example"
+    },
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R50985",
+     "title": "acmedocs.example"
+    },
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R55357",
+     "title": "other-3.example"
+    },
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R7108",
+     "title": "other-4.example"
+    },
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R61951",
+     "title": "acmedocs.example"
+    }
+   ],
+   "domains": [
+    "other-1.example",
+    "other-2.example",
+    "acmedocs.example",
+    "other-3.example",
+    "other-4.example"
+   ],
+   "text": "A summary of the results."
+  },
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 17683255382,
+   "query": "acmedocs Platform webhooks documentation event_type signature verification",
+   "results": [
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R24082",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R36366",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R33199",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R87685"
+   ],
+   "hits": [
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R24082",
+     "title": "other-1.example"
+    },
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R24082",
+     "title": "other-1.example"
+    },
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R24082",
+     "title": "other-1.example"
+    },
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R36366",
+     "title": "acmedocs.example"
+    },
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R33199",
+     "title": "other-1.example"
+    },
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R87685",
+     "title": "acmedocs.example"
+    }
+   ],
+   "domains": [
+    "other-1.example",
+    "acmedocs.example"
+   ],
+   "text": "A summary of the results."
+  },
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 25216978989,
+   "query": "site:developer.acmedocs.example \"evaluation_completed\" webhook payload JSON",
+   "results": [
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R13425",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R64935",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R40540",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R81875"
+   ],
+   "hits": [
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R13425",
+     "title": "acmedocs.example"
+    },
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R64935",
+     "title": "acmedocs.example"
+    },
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R40540",
+     "title": "other-1.example"
+    },
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R81875",
+     "title": "other-1.example"
+    }
+   ],
+   "domains": [
+    "acmedocs.example",
+    "other-1.example"
+   ],
+   "text": "A summary of the results."
+  },
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 30307107485,
+   "query": "site:developer.acmedocs.example Platform webhook \"http://\" OR \"HTTPS\" OR \"retries\" OR \"disabled\"",
+   "results": [
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R91391",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R31925",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R61758",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R98517"
+   ],
+   "hits": [
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R91391",
+     "title": "other-1.example"
+    },
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R31925",
+     "title": "acmedocs.example"
+    },
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R61758",
+     "title": "acmedocs.example"
+    },
+    {
+     "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/R98517",
+     "title": "acmedocs.example"
+    }
+   ],
+   "domains": [
+    "other-1.example",
+    "acmedocs.example"
+   ],
+   "text": "A summary of the results."
+  }
+ ]
+}

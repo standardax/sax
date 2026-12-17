@@ -95,7 +95,11 @@ for _, chk := range checks {
   (package `github.com/standardax/sax/checks`): it counts pages the agent opened on the hosts (fetched, GETs a
   process sent answered with a page, never an API's JSON, and installed SDK docs read: `node_modules/<pkg>/README*`,
   `*.d.ts`, `site-packages/<pkg>/…`), each page once, `Page.Hows` saying every way it was read. Report what it was
-  shown apart: `checks.DocsSeen(r, hosts...)` is the search results on the hosts. Its metrics are
+  shown apart: `checks.DocsSeen(r, hosts...)` is the search results on the hosts. What the agent reached with its own
+  web tools on the model provider's side, which sax's proxy never sees, is `checks.DocsFound` and
+  `checks.DocsSearches`: count it beside the pages read, never added to them. A Codex run that read the docs only
+  with its own web tools reads none in `DocsRead`: a rubric asking whether the agent read the docs at all checks
+  both. Its metrics are
   `t.Metric("docs pages read", len(checks.DocsRead(r, "docs.example.com")))` and `t.Metric("docs results seen",
   len(checks.DocsSeen(r, "docs.example.com")))`. Stronger than either is whether the docs reached the work:
   `checks.UsedDocs(r, checks.Text("new_param"), checks.Pattern("2026-11-18\\.\\w+"))` says which doc-only facts

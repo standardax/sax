@@ -342,6 +342,7 @@ type Fix (not comparable) struct
 	Unpriced int `json:"unpriced,omitempty"`
 	JudgeUnpriced int `json:"judge_unpriced,omitempty"`
 	CustomPrices []string `json:"custom_prices,omitempty"`
+	Pages *FixPagesReach `json:"candidate_pages,omitempty"`
 type FixArmReport (not comparable) struct
 	Runs int `json:"runs"`
 	Pass Proportion `json:"pass"`
@@ -362,6 +363,12 @@ type FixEstimate (comparable) struct
 	MaxUSD *float64 `json:"max_usd,omitempty"`
 	HistoryNote string `json:"history_note,omitempty"`
 	WorstCaseUSD *float64 `json:"worst_case_usd,omitempty"`
+type FixExposed (comparable) struct
+	Pairs int `json:"pairs"`
+	BaselinePassed int `json:"baseline_passed"`
+	CandidatePassed int `json:"candidate_passed"`
+	Wins int `json:"wins"`
+	Losses int `json:"losses"`
 type FixFiles (comparable) struct
 	Host string `json:"host"`
 	Dest string `json:"dest"`
@@ -396,6 +403,14 @@ type FixPage (comparable) struct
 type FixPageURL (comparable) struct
 	Origin string `json:"origin"`
 	Preview string `json:"preview"`
+type FixPagesReach (not comparable) struct
+	Hosts []string `json:"hosts"`
+	Runs int `json:"runs"`
+	Fetched int `json:"fetched"`
+	WebTools int `json:"web_tools"`
+	Exposed FixExposed `json:"exposed"`
+	NotTestable string `json:"not_testable,omitempty"`
+	Note string `json:"note,omitempty"`
 type FixPair (not comparable) struct
 	I int `json:"i"`
 	Baseline FixRun `json:"baseline"`
@@ -411,6 +426,7 @@ type FixRun (not comparable) struct
 	CostUSD float64 `json:"cost_usd"`
 	Replay map[string]int `json:"replay,omitempty"`
 	Misses []string `json:"misses,omitempty"`
+	WebTools []string `json:"web_tools,omitempty"`
 type FixSkill (comparable) struct
 	Name string `json:"name"`
 	Dir string `json:"dir"`

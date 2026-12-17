@@ -1281,6 +1281,11 @@ type Harness struct {
 	// FetchStatusUnknown: it reports no status for a page its web tool read (Codex's), so a
 	// fetch with status 0 may still have read the page.
 	FetchStatusUnknown bool
+	// ProviderFetch: its web fetch tool reads pages on the model provider's side (Codex's), so
+	// sax's proxy never sees them, and a candidate page sax fix serves can't reach it. False for a
+	// harness whose fetches run in the sandbox (Claude Code's WebFetch) and one this build doesn't
+	// know.
+	ProviderFetch bool
 }
     Harness identifies the agent in a run.
 

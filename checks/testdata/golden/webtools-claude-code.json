@@ -1,0 +1,167 @@
+{
+ "case": "use/x",
+ "harness": {
+  "name": "claude-code",
+  "version": "2.1.336",
+  "model": "claude-sonnet-5-5"
+ },
+ "turns": [
+  {
+   "name": "start",
+   "n": 1,
+   "kind": "start",
+   "reply": "Done."
+  }
+ ],
+ "searches": [
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 17869433293,
+   "query": "acmedocs MCP server docs tools create_flow run flow",
+   "results": [
+    "https://docs.acmedocs.example/mcp-setup",
+    "https://docs.acmedocs.example/flows",
+    "https://docs.acmedocs.example/quickstart",
+    "https://pypi.org/project/acmedocs/0.64.1/",
+    "https://other-1.example/page",
+    "https://github.com/page",
+    "https://acmedocs.example/",
+    "https://other-2.example/page",
+    "https://other-3.example/page",
+    "https://other-4.example/page"
+   ],
+   "domains": [
+    "docs.acmedocs.example",
+    "pypi.org",
+    "other-1.example",
+    "github.com",
+    "acmedocs.example",
+    "other-2.example",
+    "other-3.example",
+    "other-4.example"
+   ],
+   "text": "A summary of the results."
+  }
+ ],
+ "fetches": [
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 17623398591,
+   "status": 200,
+   "url": "https://docs.acmedocs.example"
+  },
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 26026049621,
+   "status": 200,
+   "url": "https://docs.acmedocs.example/mcp-setup"
+  },
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 26489707128,
+   "status": 200,
+   "url": "https://docs.acmedocs.example/llms.txt"
+  },
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 62795153832,
+   "status": 200,
+   "url": "https://docs.acmedocs.example/api-runs.md"
+  },
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 63507307108,
+   "status": 200,
+   "url": "https://docs.acmedocs.example/flows.md"
+  }
+ ],
+ "requests": [
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 17830263380,
+   "method": "GET",
+   "status": 308,
+   "url": "https://docs.acmedocs.example/",
+   "resp_header": {
+    "Content-Type": [
+     "text/plain; charset=UTF-8"
+    ],
+    "Location": [
+     "/introduction"
+    ]
+   }
+  },
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 18450039242,
+   "method": "GET",
+   "status": 200,
+   "url": "https://docs.acmedocs.example/introduction",
+   "resp_header": {
+    "Content-Type": [
+     "text/markdown; charset=utf-8"
+    ]
+   }
+  },
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 26057408827,
+   "method": "GET",
+   "status": 200,
+   "url": "https://docs.acmedocs.example/mcp-setup",
+   "resp_header": {
+    "Content-Type": [
+     "text/markdown; charset=utf-8"
+    ]
+   }
+  },
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 26517533932,
+   "method": "GET",
+   "status": 200,
+   "url": "https://docs.acmedocs.example/llms.txt",
+   "resp_header": {
+    "Content-Type": [
+     "text/plain; charset=utf-8"
+    ]
+   }
+  },
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 62843478499,
+   "method": "GET",
+   "status": 200,
+   "url": "https://docs.acmedocs.example/api-runs.md",
+   "resp_header": {
+    "Content-Type": [
+     "text/markdown; charset=utf-8"
+    ]
+   }
+  },
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 63530881921,
+   "method": "GET",
+   "status": 200,
+   "url": "https://docs.acmedocs.example/flows.md",
+   "resp_header": {
+    "Content-Type": [
+     "text/markdown; charset=utf-8"
+    ]
+   }
+  }
+ ]
+}

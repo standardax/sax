@@ -1035,6 +1035,7 @@ FixOutput is fix.json.
 | `unpriced`, omitempty | number | Unpriced counts runs whose cost is unknown (counted as $0), JudgeUnpriced runs whose judging had a model with no price (not counted). |
 | `judge_unpriced`, omitempty | number | runs whose judging had a model with no price |
 | `custom_prices`, omitempty | array of string | CustomPrices are the models some run's spend was priced for at a price from -prices, not sax's own (its record.json's custom_prices), sorted. |
+| `candidate_pages`, omitempty | object (`results.FixPagesReach`) or null | Pages says whether the candidate's pages (-pages, -pages-url) could reach the candidate runs; nil without candidate pages, and in a fix.json from before it was read. |
 
 ### `results.FixManifest`
 
@@ -1078,6 +1079,7 @@ FixRun is one of fix's runs.
 | `cost_usd` | number | the agent's and the judge's |
 | `replay`, omitempty | object: string keys to number | hits, misses, overlays, shimmed |
 | `misses`, omitempty | array of string | the URLs the cassette didn't have |
+| `web_tools`, omitempty | array of string | WebTools are a candidate run's searches and fetches on the model provider's side that touched the candidate pages' hosts (a site: operator, a result or a fetch on them, or a result whose label names their domain), up to 5, each as `search "<query>"` or `fetch <url>`. |
 
 ### `results.FixPair`
 
@@ -1132,6 +1134,20 @@ AssertionDelta is one row of what changed: Passed (the run's verdict) or an asse
 | `delta` | object (`results.FixDiff`) | candidate minus base, with its interval |
 | `direction` | string | "up", "down", "same", "new" or "gone" |
 | `settled`, omitempty | boolean | Settled: the interval leaves out 0. Descriptive only for an arm fix stopped early. |
+
+### `results.FixPagesReach`
+
+FixPagesReach is whether a candidate's pages reached the candidate runs. sax's proxy serves them, so a run that read the docs only with web tools on the model provider's side (a web search, Codex's fetch) read the live pages, never the candidate.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `hosts` | array of string | the candidate pages' hosts |
+| `runs` | number | the candidate runs counted (the pairs the arms' rates compare) |
+| `fetched` | number | Fetched is how many of them got a candidate page from sax's proxy (a request with replay "overlay"). |
+| `web_tools` | number | WebTools is how many of them searched or fetched the pages' hosts with the agent's own web tools, on the model provider's side (FixRun.WebTools). |
+| `exposed` | object (`results.FixExposed`) | Exposed is the pairs whose candidate run fetched a candidate page, compared apart: what the pages did where they were read. |
+| `not_testable`, omitempty | string | NotTestable says why the comparison can't show what the pages do: no candidate run fetched one through the proxy, and the candidate is pages only. "" when it can. |
+| `note`, omitempty | string | Note says what the reach leaves open when the comparison is still testable: pages no run fetched beside another candidate input. |
 
 ### `results.FixManifestPage`
 
@@ -1228,6 +1244,18 @@ MetricReport is a metric's values over runs.
 | `number`, omitempty | object (`results.NumStats`) or null | a number metric's values |
 | `bool`, omitempty | object (`results.Proportion`) or null | a bool metric: the runs where it was true |
 | `categories`, omitempty | array of object (`results.MetricCategory`) | a category metric: each value's count, most common first |
+
+### `results.FixExposed`
+
+FixExposed is the counted pairs whose candidate run fetched a candidate page through sax's proxy: how many, how many of each arm's runs passed, and the pairs only the candidate (Wins) or only the baseline (Losses) passed.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `pairs` | number | the counted pairs whose candidate fetched a candidate page |
+| `baseline_passed` | number | their baseline runs that passed |
+| `candidate_passed` | number | their candidate runs that passed |
+| `wins` | number | of them, pairs only the candidate passed |
+| `losses` | number | of them, pairs only the baseline passed |
 
 ### `results.NumStats`
 
