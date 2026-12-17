@@ -740,7 +740,7 @@ Metrics are reported (rates, means, counts by harness) and never decide. `value`
 | `{"holds": A}`, `{"happened": "turn"}`, `{"ok": V}` (V is present) | true or false |
 | `{"any": [...]}`, `{"all": [...]}` of those | true or false |
 | `{"value": V}`, or a scalar | the value |
-| `{"docs_read": ...}`, `{"docs_seen": ...}`, `{"docs_results": ...}`, `{"wrote_text": ...}` | [built-ins](#built-in-checks) |
+| `{"docs_read": ...}`, `{"docs_found": ...}`, `{"docs_searches": ...}`, `{"docs_seen": ...}`, `{"docs_results": ...}`, `{"wrote_text": ...}` | [built-ins](#built-in-checks) |
 
 Record each metric name once per case.
 
@@ -765,7 +765,14 @@ the setup made: `{"all_of": [{"regex": "^[a-z]+_[A-Za-z0-9]{8,}$"}, {"not": {"eq
 values are empty when `example` is checked. A write to such an object counts as a creation, so the IDs its response
 returns under `creates_return` count as the run's own.
 
-**`docs_read`** (`{"hosts": ["docs.acme.example"]}`): how many docs pages the agent opened on those hosts.
+**`docs_read`** (`{"hosts": ["docs.acme.example"]}`): how many docs pages the agent opened on those hosts that sax's
+proxy saw, and installed SDK docs (`checks.DocsRead`).
+
+**`docs_found`** and **`docs_searches`** (`{"hosts": ["acme.example"]}`): how many docs pages on those hosts the agent
+reached with its own web tools on the model provider's side, which the proxy never sees (a search result, Codex's
+fetch: `checks.DocsFound`), and how many of its web searches were aimed at or answered from them (a `site:` operator,
+a result: `checks.DocsSearches`). Count them beside `docs_read`, never summed with it. agy's results name only their
+registrable domain, so give that domain to count them.
 
 **`docs_seen`** (`{"hosts": ["docs.acme.example"]}`): how many search results on those hosts the agent was shown
 (each once, opened or not).

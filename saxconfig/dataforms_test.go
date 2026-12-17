@@ -137,6 +137,32 @@ func TestDocsSeenMetric(t *testing.T) {
 	}
 }
 
+// docs_found and docs_searches count what the agent's own web tools found on the hosts, apart from
+// docs_read, the proxy's: a Codex run that searched and opened a page reads none through the proxy.
+func TestDocsFoundMetrics(t *testing.T) {
+	c, err := parse(t, `[{"require": {"as": "searched", "exists": {"searches": {}}}},
+		{"metric": "read", "value": {"docs_read": {"hosts": ["notes.example"]}}},
+		{"metric": "found", "value": {"docs_found": {"hosts": ["notes.example"]}}},
+		{"metric": "searches", "value": {"docs_searches": {"hosts": ["notes.example"]}}}]`, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs, _ := c.Case("use/note")
+	res := saxtestJudge(t, c, cs, func(f *sax.Fake) {
+		f.Harness("codex")
+		f.Search("site:docs.notes.example webhooks")
+		f.Search("acme notes api", "https://docs.notes.example/api", "https://elsewhere.example/x")
+		f.Fetch("https://docs.notes.example/webhooks", 0)
+	})
+	got := map[string]string{}
+	for _, m := range res.Run().Metrics {
+		got[m.Name] = fmt.Sprint(m.Value)
+	}
+	if want := map[string]string{"read": "0", "found": "2", "searches": "2"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("metrics %v, want %v", got, want)
+	}
+}
+
 // Proof gives a config test's record as a sax.Proof, for saxtest on the loaded suite (a Go test
 // comparing a config with its Go twin judges both on it).
 func TestProof(t *testing.T) {

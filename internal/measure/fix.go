@@ -101,6 +101,8 @@ type (
 	FixPackage     = runfiles.FixPackage
 	FixSkill       = runfiles.FixSkill
 	FixFile        = runfiles.FixFile
+	FixPagesReach  = runfiles.FixPagesReach
+	FixExposed     = runfiles.FixExposed
 	FixOutput      = runfiles.FixOutput
 	AssertionDelta = runfiles.AssertionDelta
 
@@ -219,6 +221,7 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 	gate.caps["budget"] = cfg.Budget
 	vsuite := Suite{Cases: []CaseMeta{cfg.Case}, VendorBudget: cfg.VendorBudget}
 	vendorGate(gate, vsuite, ledger)
+	pageHosts := fixPageHosts(cfg.Pages, cfg.PageURLs)
 	var reports = map[string]reportRun{} // by arm/i
 	var records = map[string]*fixRun{}
 	skipped := map[int]bool{} // baselines whose candidate wasn't run
@@ -250,6 +253,7 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 				CutAfterPass: rr.CutAfterPass, CostUSD: rr.CostUSD}
 			if r != nil {
 				fr.Replay, fr.Misses = replayCounts(r.Requests)
+				fr.WebTools = candidateWebTools(arm, r, pageHosts)
 			}
 			fmt.Fprintln(w, fixLine(arm, i, rr))
 			return rr.CostUSD, unpricedWhy(cfg.Case.ID, res)
@@ -379,6 +383,7 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 	out.Cand = armReport(armRuns["candidate"], out.Early)
 	out.Difference = newcombe(out.Cand.Pass.K, out.Cand.Pass.N, out.Baseline.Pass.K, out.Baseline.Pass.N)
 	out.Changes = fixChanges(out)
+	fixReach(&out, cfg, pageHosts)
 	out.Misses = missList
 	out.SchemaVersion = verdict.SchemaVersion
 	if err := writeJSON(filepath.Join(cfg.Dir, "fix.json"), out); err != nil {

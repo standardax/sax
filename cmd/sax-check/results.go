@@ -467,7 +467,7 @@ func (b *builder) unreachedWhy(id string) string {
 	}
 	switch id {
 	case checkcatalog.Agent404s:
-		return "no run opened the docs or sent a request to the API"
+		return "no run opened the docs through sax's proxy or sent a request to the API"
 	case checkcatalog.AuthConventionMatch:
 		if sent {
 			return "no run sent the key to the API"

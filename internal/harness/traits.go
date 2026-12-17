@@ -15,6 +15,12 @@ type Traits struct {
 	// FetchStatusUnknown: it reports no status for a page its web tool read (Codex's), so a
 	// fetch with status 0 may still have read the page.
 	FetchStatusUnknown bool
+	// ProviderFetch: its web fetch tool reads pages on the model provider's side (Codex's
+	// web_search opens pages on OpenAI's servers), so sax's proxy never sees them and a candidate
+	// page sax fix serves can't reach it. Set only where verified; a harness whose fetch tool runs
+	// in the sandbox (Claude Code's WebFetch, OpenCode's webfetch) leaves it false. Every harness's
+	// web search runs on the provider's side, whatever this says.
+	ProviderFetch bool
 	// ModelProvider is the provider whose API serves its models (Codex's are OpenAI's): what a
 	// pick study's memory baseline calls, and, for OpenAI, the search fee a pick run's estimate
 	// falls back to (measure.PickPrice). "" when its model names its provider (OpenCode, Pi,

@@ -722,7 +722,7 @@ func runDateVal(date string, days int) Val {
 func (r *Record) Harness() Harness {
 	t := harness.Of(r.r.Harness.Name)
 	return Harness{Name: r.r.Harness.Name, Version: r.r.Harness.Version, Model: r.r.Harness.Model,
-		KeepsCwd: t.KeepsCwd, FetchStatusUnknown: t.FetchStatusUnknown}
+		KeepsCwd: t.KeepsCwd, FetchStatusUnknown: t.FetchStatusUnknown, ProviderFetch: t.ProviderFetch}
 }
 
 // Wording is the run's wording: its ID, and as Text the rendered first message.

@@ -257,6 +257,10 @@ type (
 	FixPackage = runfiles.FixPackage
 	// FixSkill is one -skill.
 	FixSkill = runfiles.FixSkill
+	// FixPagesReach is whether the candidate's pages reached the candidate runs (Fix.Pages).
+	FixPagesReach = runfiles.FixPagesReach
+	// FixExposed is the pairs whose candidate run fetched a candidate page (FixPagesReach.Exposed).
+	FixExposed = runfiles.FixExposed
 	// FixFiles is one -files (runfiles' FixFile; FixFile here is fix.json's name).
 	FixFiles = runfiles.FixFile
 	// FixEstimate is the cost estimate fix printed before its runs (Fix.Estimate).

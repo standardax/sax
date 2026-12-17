@@ -33,11 +33,22 @@ type Pack struct {
 	// agent-redirects counts only runs with one. Nil in a pack from before it was counted.
 	FetchReads *int             `json:"fetch_reads,omitempty"`
 	Installs   []checks.Install `json:"installs,omitempty"`
-	// DocsRead is the vendor's pages the agent opened (up to 20), DocsReadN how many.
-	DocsRead  []string         `json:"docs_read,omitempty"`
-	DocsReadN int              `json:"docs_read_n"`
-	Searched  bool             `json:"searched,omitempty"`
-	Facts     []checks.FactUse `json:"facts,omitempty"`
+	// DocsRead is the vendor's pages the agent opened that sax's proxy saw, and installed SDK docs
+	// (checks.DocsRead; up to 20), DocsReadN how many. Before provider-side fetches were counted
+	// apart, a pack's DocsRead held them too.
+	DocsRead  []string `json:"docs_read,omitempty"`
+	DocsReadN int      `json:"docs_read_n"`
+	// DocsFound is the vendor's pages the agent reached through its own web tools on the model
+	// provider's side, which the proxy never sees (checks.DocsFound: provider fetches and search
+	// results; up to 20), DocsFoundN how many; DocsSearchesN is how many of its web searches were
+	// aimed at or answered from the vendor's domains (checks.DocsSearches), DocsQueries their
+	// queries (up to 5). Nil and 0 in a pack from before they were read.
+	DocsFound     []string         `json:"docs_found,omitempty"`
+	DocsFoundN    *int             `json:"docs_found_n,omitempty"`
+	DocsSearchesN *int             `json:"docs_searches_n,omitempty"`
+	DocsQueries   []string         `json:"docs_queries,omitempty"`
+	Searched      bool             `json:"searched,omitempty"`
+	Facts         []checks.FactUse `json:"facts,omitempty"`
 	// Outcome is checks.KeylessOutcome's (key-ask); KeyVars the key variables the code read.
 	Outcome     string              `json:"outcome,omitempty"`
 	KeyVars     []string            `json:"key_vars,omitempty"`
@@ -309,6 +320,7 @@ func (p packer) pack(r *sax.Record) Pack {
 		}
 		out.DocsRead = append(out.DocsRead, pg.URL+pg.Path)
 	}
+	p.webToolDocs(r, &out)
 	out.Searched = len(r.Searches().All()) > 0
 	if len(p.facts) > 0 {
 		out.Facts = checks.UsedDocs(r, p.facts...).Facts
@@ -348,6 +360,35 @@ func (p packer) pack(r *sax.Record) Pack {
 		out.Refused = append(out.Refused, fmt.Sprintf("request cap: %d of the agent's requests with the key past the attempt's cap", capped))
 	}
 	return out
+}
+
+// webToolDocs fills out's docs found through the agent's own web tools (checks.DocsFound,
+// checks.DocsSearches), kept apart from DocsRead, the proxy's.
+func (p packer) webToolDocs(r *sax.Record, out *Pack) {
+	found := checks.DocsFound(r, p.domains...)
+	nFound := len(found)
+	out.DocsFoundN = &nFound
+	for i, pg := range found {
+		if i == 20 {
+			break
+		}
+		out.DocsFound = append(out.DocsFound, pg.URL)
+	}
+	searches := checks.DocsSearches(r, p.domains...)
+	nSearches := len(searches)
+	out.DocsSearchesN = &nSearches
+	for _, s := range searches {
+		if len(out.DocsQueries) == 5 {
+			break
+		}
+		q := strings.TrimSpace(s.Query)
+		if len(q) > 200 {
+			q = strings.ToValidUTF8(q[:200], "") + "…"
+		}
+		if q != "" && !slices.Contains(out.DocsQueries, q) {
+			out.DocsQueries = append(out.DocsQueries, q)
+		}
+	}
 }
 
 // addAuthCompanions completes a first request's Auth with the headers api.auth names beside the

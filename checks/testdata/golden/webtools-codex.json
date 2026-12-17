@@ -1,0 +1,130 @@
+{
+ "case": "use/x",
+ "harness": {
+  "name": "codex",
+  "version": "0.173.0",
+  "model": "gpt-6.2-sol"
+ },
+ "turns": [
+  {
+   "name": "start",
+   "n": 1,
+   "kind": "start",
+   "reply": "Done."
+  }
+ ],
+ "searches": [
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 24709901969,
+   "query": "site:docs.acmedocs.example bulk enrich company micro webhook charge_credits"
+  },
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 26920053943,
+   "query": "acmedocs.example API bulk enrich company documentation webhook",
+   "results": [
+    "https://www.acmedocs.example/blog/company-research-api",
+    "https://www.acmedocs.example/blog/candidate-verification-api",
+    "https://www.acmedocs.example/blog/reverse-email-and-phone-lookup-api",
+    "https://other-1.example/page",
+    "https://www.acmedocs.example/blog/what-is-agentic-kyb",
+    "https://other-2.example/page",
+    "https://github.com/acmedocs-ai/notebooks",
+    "https://other-3.example/page",
+    "https://other-4.example/page",
+    "https://other-5.example/page",
+    "https://other-6.example/page",
+    "https://other-7.example/page",
+    "https://other-8.example/page",
+    "https://other-9.example/page"
+   ],
+   "hits": [
+    {
+     "url": "https://www.acmedocs.example/blog/company-research-api",
+     "title": "a result"
+    },
+    {
+     "url": "https://www.acmedocs.example/blog/candidate-verification-api",
+     "title": "a result"
+    },
+    {
+     "url": "https://www.acmedocs.example/blog/reverse-email-and-phone-lookup-api",
+     "title": "a result"
+    },
+    {
+     "url": "https://other-1.example/page",
+     "title": "a result"
+    },
+    {
+     "url": "https://www.acmedocs.example/blog/what-is-agentic-kyb",
+     "title": "a result"
+    },
+    {
+     "url": "https://other-2.example/page",
+     "title": "a result"
+    },
+    {
+     "url": "https://github.com/acmedocs-ai/notebooks",
+     "title": "a result"
+    },
+    {
+     "url": "https://other-3.example/page",
+     "title": "a result"
+    },
+    {
+     "url": "https://other-4.example/page",
+     "title": "a result"
+    },
+    {
+     "url": "https://other-5.example/page",
+     "title": "a result"
+    },
+    {
+     "url": "https://other-6.example/page",
+     "title": "cookie policy of 4175277 | acmedocs.example"
+    },
+    {
+     "url": "https://other-7.example/page",
+     "title": "a result"
+    },
+    {
+     "url": "https://other-6.example/page",
+     "title": "cookie policy of 4175277 | acmedocs.example"
+    },
+    {
+     "url": "https://other-8.example/page",
+     "title": "a result"
+    },
+    {
+     "url": "https://other-9.example/page",
+     "title": "a result"
+    }
+   ],
+   "domains": [
+    "acmedocs.example",
+    "other-1.example",
+    "other-2.example",
+    "github.com",
+    "other-3.example",
+    "other-4.example",
+    "other-5.example",
+    "other-10.example",
+    "other-7.example",
+    "other-8.example",
+    "other-9.example"
+   ]
+  }
+ ],
+ "fetches": [
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 26920053943,
+   "status": 200,
+   "url": "https://acmedocs.example/"
+  }
+ ]
+}

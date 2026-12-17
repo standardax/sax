@@ -105,7 +105,7 @@ Run
   Agents' API calls succeed                     agents  –  not tested (keyless runs; needs -keyed)
   Agents finish without retry loops             agents  –  not tested (needs -keyed)
   Agents read and use the docs                  agents  ·  0/2               ·  1/2
-    opened the vendor's docs before or while working: Claude Code: read none 2/2; Codex: read docs…
+    opened the vendor's docs before or while working (through sax's proxy): Claude Code: read none…
   Requests a guard blocked                      agents  ·  0/2               ·  0/2
     runs in which a guard blocked: Claude Code: none; Codex: none
   Requests sax refused                          agents  ·  0/2               ·  0/2

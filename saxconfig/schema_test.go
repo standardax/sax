@@ -122,6 +122,8 @@ var formTypes = map[string]map[string]string{
 	"program":          {"name": "string", "args": "matchers"},
 	"docs_read":        {"hosts": "strings"},
 	"docs_seen":        {"hosts": "strings"},
+	"docs_found":       {"hosts": "strings"},
+	"docs_searches":    {"hosts": "strings"},
 	"docs_results":     {"sources": "#docsSources", "topic": "#docsSources"},
 	"docs source":      {"host": "string", "path": "string"},
 	"verdicts":         {"code": "string", "judged": "string"},
@@ -197,7 +199,7 @@ var kindTypes = map[string]map[string]string{
 		"join": "values", "format": "string", "args": "values", "file": "string", "get": "string", "use": "string",
 		"sum": "#value", "min": "#value", "max": "#value", "count_of": "#value", "distinct": "#value"},
 	"metric": {"count": "#selector", "holds": "#assertion", "happened": "string", "ok": "#value", "any": "metrics", "all": "metrics",
-		"value": "#value", "docs_read": "#docs_read", "docs_seen": "#docs_seen", "docs_results": "#docs_results", "wrote_text": "string", "in": "strings"},
+		"value": "#value", "docs_read": "#docs_read", "docs_seen": "#docs_seen", "docs_found": "#docs_found", "docs_searches": "#docs_searches", "docs_results": "#docs_results", "wrote_text": "string", "in": "strings"},
 }
 
 // filterTypes are the selector filters' types (a key in several kinds with different types is any).

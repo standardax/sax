@@ -11,8 +11,10 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
+	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/store"
 	"github.com/standardax/sax/internal/verdict"
 )
@@ -54,6 +56,14 @@ func fixFolder(ctx context.Context, st store.Store, dirs []string, o ReportOptio
 		if err := json.Unmarshal(b, &f.out); err != nil {
 			return nil, fmt.Errorf("%s: %w", path.Join(d, fixFile), err)
 		}
+		fixFolderReach(&f.out, func(arm string, i int) *rec.Record {
+			rb, err := st.ReadFile(ctx, path.Join(d, arm, strconv.Itoa(i)), "record.json")
+			var r rec.Record
+			if err != nil || json.Unmarshal(rb, &r) != nil {
+				return nil
+			}
+			return &r
+		})
 		return f, nil
 	}
 	for _, d := range dirs {

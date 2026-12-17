@@ -1680,6 +1680,7 @@ PASSED     candidate golden/pass #1  wording terse  $0.00  $TMP/fix/candidate/1
 
 fix golden/pass on Claude Code (Sonnet 5.5)
 2 pairs: 2 tied, 0 candidate only, 0 baseline only | stopped: -n 2 reached
+Not testable: no candidate run fetched a candidate page through sax's proxy (0 of 2 on Claude Code).
 
 What changed (baseline -> candidate):
   Passed: 2/2 -> 2/2
@@ -1696,7 +1697,9 @@ Metrics (mean per run, or k/n)
   replies                                                      2          2
 
 Difference: Passed 2/2 -> 2/2
-E-value 1.00, p = 1 (anytime-valid; fix stops early once it reaches 20)
+E-value 1.00, p = 1 (anytime-valid; fix stops early once it reaches 20; not about the candidate pages, which no candidate run fetched)
+Candidate pages (docs.golden.example) fetched through sax's proxy: 0 of 2 candidate runs on Claude
+  Code
 Recording run: 0 pages fetched live into the cassette, 0 served from it
 note: the frozen-cases check was skipped: the suite's folder $TMP/suite isn't in a git repository, so fix can't tell whether the cases changed with the candidate
 
@@ -1825,6 +1828,22 @@ Sample: 2 runs per arm (4 complete) | detail: report -runs
       "too_few": true
     },
     "runs": 2
+  },
+  "candidate_pages": {
+    "exposed": {
+      "baseline_passed": 0,
+      "candidate_passed": 0,
+      "losses": 0,
+      "pairs": 0,
+      "wins": 0
+    },
+    "fetched": 0,
+    "hosts": [
+      "docs.golden.example"
+    ],
+    "not_testable": "no candidate run fetched a candidate page through sax's proxy (0 of 2 on Claude Code)",
+    "runs": 2,
+    "web_tools": 0
   },
   "case": "golden/pass",
   "changes": [

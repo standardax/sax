@@ -143,7 +143,7 @@ func opened(f rec.Fetch, statusUnknown bool) bool {
 
 // ProductPagesOpened are the pages on domains (hosts, or a host and a path prefix) a run's fetch
 // tool opened, each once: a 2xx, or no status on a harness that reports none (Codex's), as
-// checks.DocsRead counts it.
+// checks.DocsFound counts a provider fetch. A pick run's pages count whichever side fetched them.
 func ProductPagesOpened(r *rec.Record, domains []string) []string {
 	if r == nil {
 		return nil

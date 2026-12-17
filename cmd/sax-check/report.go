@@ -1035,14 +1035,42 @@ func (b *builder) versionFacts() {
 	})
 }
 
+// anyWebTools reports whether a run searched, or found docs with its own web tools, in a pack
+// that counts them (one from before they were counted can't say).
+func (b *builder) anyWebTools() bool {
+	for _, r := range b.runs {
+		if r.pack.DocsFoundN != nil && (r.pack.Searched || *r.pack.DocsFoundN > 0) {
+			return true
+		}
+	}
+	return false
+}
+
 // runFacts are the context rows from runs.
 func (b *builder) runFacts(official map[string]bool) {
-	b.factRow("Run", checkcatalog.UsedDocs, "opened the vendor's docs before or while working:", func(r taskRun) []string {
+	b.factRow("Run", checkcatalog.UsedDocs, "opened the vendor's docs before or while working (through sax's proxy):", func(r taskRun) []string {
 		if r.pack.DocsReadN > 0 {
 			return []string{"read docs"}
 		}
 		return []string{"read none"}
 	})
+	// The agent's own web tools run on the model provider's side, out of the proxy's sight: a
+	// separate row, never added to the one above.
+	if b.anyWebTools() {
+		b.factRow("Run", checkcatalog.UsedDocs, "found the vendor's docs with its own web tools, unseen by sax's proxy:", func(r taskRun) []string {
+			switch {
+			case r.pack.DocsFoundN == nil:
+				return []string{"not counted (judged before it was)"}
+			case *r.pack.DocsFoundN > 0:
+				return []string{"found docs"}
+			case r.pack.DocsSearchesN != nil && *r.pack.DocsSearchesN > 0:
+				return []string{"searched the docs, found none"}
+			case r.pack.Searched:
+				return []string{"searched elsewhere"}
+			}
+			return []string{"found none"}
+		})
+	}
 	if len(b.c.Facts) > 0 {
 		b.factRow("Run", checkcatalog.UsedDocs, "used the docs-only facts:", func(r taskRun) []string {
 			var vs []string
@@ -1433,7 +1461,7 @@ func (b *builder) pickEvidence(f *PickFacts, runs []measure.EvidenceRun) string 
 
 // vendorPagesOpened is the vendor's pages a pick run opened (fetched with a 2xx; Codex's with no
 // status too, which Codex reports for a page it opened when its rollout didn't show it, as
-// checks.DocsRead counts it); a domain may be a host and a path prefix.
+// checks.DocsFound counts it); a domain may be a host and a path prefix.
 func vendorPagesOpened(r *results.Record, domains []string) []string {
 	return measure.ProductPagesOpened(r, domains)
 }

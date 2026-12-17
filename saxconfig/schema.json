@@ -1068,6 +1068,18 @@
         }
       ]
     },
+    "docs_found": {
+      "additionalProperties": false,
+      "properties": {
+        "hosts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "docs_read": {
       "additionalProperties": false,
       "properties": {
@@ -1088,6 +1100,18 @@
         },
         "topic": {
           "$ref": "#/$defs/docsSources"
+        }
+      },
+      "type": "object"
+    },
+    "docs_searches": {
+      "additionalProperties": false,
+      "properties": {
+        "hosts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "type": "object"
@@ -2739,6 +2763,24 @@
             "as": {
               "type": "string"
             },
+            "docs_found": {
+              "$ref": "#/$defs/docs_found"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "docs_found"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
             "docs_read": {
               "$ref": "#/$defs/docs_read"
             },
@@ -2766,6 +2808,24 @@
           },
           "required": [
             "docs_results"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "docs_searches": {
+              "$ref": "#/$defs/docs_searches"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "docs_searches"
           ],
           "type": "object"
         },

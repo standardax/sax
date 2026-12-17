@@ -67,7 +67,7 @@ type Page struct {
 // With no hosts, only the SDK docs count. Search results the agent was shown but didn't open are
 // DocsSeen's.
 func DocsRead(r *sax.Record, hosts ...string) []Page {
-	return opened(r, func(u *url.URL) bool { return onHosts(u.Hostname(), hosts) }, true)
+	return opened(r, func(u *url.URL) bool { return onHosts(u.Hostname(), hosts) }, true, fetchesSeen)
 }
 
 // DocsSeen is the search results on hosts the agent was shown (Record.Searches: a result's URL, or
@@ -94,9 +94,125 @@ func DocsSeen(r *sax.Record, hosts ...string) []Page {
 	return ps.sorted()
 }
 
-// opened is DocsRead's pages, web pages kept by on; sdk adds the installed SDK docs.
-func opened(r *sax.Record, on func(*url.URL) bool, sdk bool) []Page {
+// Which fetch-tool pages opened keeps: those sax's proxy can see (DocsRead), those fetched on the
+// model provider's side (DocsFound), or both (a cited page's Read).
+const (
+	fetchesSeen = iota
+	fetchesProvider
+	fetchesAll
+)
+
+// DocsFound is the docs pages on hosts the agent reached through its own web tools on the model
+// provider's side, which sax's proxy never sees, in the order first reached, each once:
+//
+//   - pages a harness whose fetch tool runs on the provider's side (Harness.ProviderFetch: Codex's,
+//     agy's) opened, by DocsRead's rules for a fetch the proxy didn't see (a 2xx; Codex's status
+//     0 too; API hosts outside a docs path, robots.txt and sitemaps aside), How "provider fetch";
+//   - web search results on hosts (every harness's search runs on the provider's side), How
+//     "search result", as DocsSeen lists them: a result's URL, or for a result whose URL is a
+//     redirect (agy's), the domain its label names, as "https://<domain>/".
+//
+// A provider fetch of a page DocsRead also counts (the same page curled through the proxy) is left
+// to DocsRead; a search result stays, since the search found it. DocsRead and DocsFound are kept
+// apart, never added, because only what the proxy sees can be checked, replayed or replaced by
+// sax fix.
+//
+// Hosts match themselves and their subdomains, as DocsRead's: an agy result labelled only with
+// its registrable domain ("acme.example") matches hosts "acme.example", not "docs.acme.example".
+func DocsFound(r *sax.Record, hosts ...string) []Page {
+	on := func(u *url.URL) bool { return onHosts(u.Hostname(), hosts) }
+	read := map[string]bool{}
+	for _, p := range opened(r, on, false, fetchesSeen) {
+		if u, err := url.Parse(p.URL); err == nil {
+			read[pageKey(u)] = true
+		}
+	}
 	var ps pages
+	for _, p := range opened(r, on, false, fetchesProvider) {
+		if u, err := url.Parse(p.URL); err == nil && !read[pageKey(u)] {
+			ps.add(pageKey(u), p)
+		}
+	}
+	// A search result stays one even when the agent then fetched the page through the proxy:
+	// the search is what found it.
+	for _, p := range DocsSeen(r, hosts...) {
+		if u, err := url.Parse(p.URL); err == nil {
+			ps.add(pageKey(u), p)
+		}
+	}
+	return ps.sorted()
+}
+
+// DocsSearches is the agent's web searches aimed at or answered from hosts, in order: a query
+// with a site: operator naming one of hosts (or a subdomain of one), or a result's URL or a
+// domain the results name on hosts. Every harness's web search runs on the model provider's side,
+// so sax's proxy sees none of them.
+func DocsSearches(r *sax.Record, hosts ...string) []sax.Search {
+	var out []sax.Search
+	for _, s := range r.Searches().All() {
+		if searchOnHosts(s, hosts) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func searchOnHosts(s sax.Search, hosts []string) bool {
+	qs := s.Queries
+	if len(qs) == 0 {
+		qs = []string{s.Query}
+	}
+	for _, q := range qs {
+		for _, h := range SiteHosts(q) {
+			if onHosts(h, hosts) {
+				return true
+			}
+		}
+	}
+	for _, raw := range s.Results {
+		if u, err := url.Parse(raw); err == nil && onHosts(u.Hostname(), hosts) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(s.Domains, func(d string) bool { return onHosts(d, hosts) })
+}
+
+// siteRE is a site: operator in a search query, and the host it names.
+var siteRE = regexp.MustCompile(`(?i)(?:^|[\s(])-?site:\s*([^\s()"']+)`)
+
+// SiteHosts is the hosts a web search query's site: operators name ("site:docs.acme.example
+// webhooks" names docs.acme.example), lowercased, each once, without a scheme, path or port;
+// an excluded one ("-site:…") isn't.
+func SiteHosts(query string) []string {
+	var out []string
+	for _, m := range siteRE.FindAllStringSubmatch(query, -1) {
+		if strings.HasPrefix(strings.TrimLeft(m[0], " \t\n("), "-") {
+			continue
+		}
+		h := strings.ToLower(m[1])
+		if i := strings.Index(h, "://"); i >= 0 {
+			h = h[i+3:]
+		}
+		h, _, _ = strings.Cut(h, "/")
+		if hp, _, ok := strings.Cut(h, ":"); ok {
+			h = hp
+		}
+		h = strings.TrimPrefix(strings.Trim(h, "."), "*.")
+		if h != "" && !slices.Contains(out, h) {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// opened is DocsRead's pages, web pages kept by on; sdk adds the installed SDK docs. fetches says
+// which fetch-tool pages count: a harness whose web fetches run on the model provider's side
+// (Harness.ProviderFetch) has only provider ones, any other only seen ones.
+func opened(r *sax.Record, on func(*url.URL) bool, sdk bool, fetches int) []Page {
+	var ps pages
+	// Only the harness's own fetch tool can run on the provider's side: the browser's pages
+	// (World.Browser) go through the proxy whatever the harness.
+	providerHarness := r.Harness().ProviderFetch
 	// What the proxy saw of the harness's own fetches (Claude Code's WebFetch runs on the client),
 	// by page: they classify a fetch's response, and are never pages of their own.
 	harness := map[string][]sax.Request{}
@@ -109,7 +225,8 @@ func opened(r *sax.Record, on func(*url.URL) bool, sdk bool) []Page {
 	// it saw the page, and 0 when the rollout didn't show it, though Codex read it all the same.
 	statusUnknown := r.Harness().FetchStatusUnknown
 	for _, f := range r.Fetches().All() {
-		if f.URL == nil || f.URL.Host == "" || !on(f.URL) {
+		provider := providerHarness && f.Source == sax.FromHarness
+		if fetches != fetchesAll && (fetches == fetchesProvider) != provider || f.URL == nil || f.URL.Host == "" || !on(f.URL) {
 			continue
 		}
 		k := pageKey(f.URL)
@@ -128,7 +245,14 @@ func opened(r *sax.Record, on func(*url.URL) bool, sdk bool) []Page {
 		if crawlerFile(f.URL) || apiHost(f.URL) && !docsPath(f.URL) || known && !page || !known && !ok2xx(f.Status) && !(statusUnknown && f.Status == 0) {
 			continue
 		}
-		ps.add(k, Page{URL: f.URL.String(), How: "fetch", Turn: f.Turn, At: f.At})
+		how := "fetch"
+		if provider {
+			how = "provider fetch"
+		}
+		ps.add(k, Page{URL: f.URL.String(), How: how, Turn: f.Turn, At: f.At})
+	}
+	if fetches == fetchesProvider {
+		return ps.sorted()
 	}
 	for _, q := range r.Requests().Method("GET").By(sax.FromShell).All() {
 		if q.URL != nil && on(q.URL) && !crawlerFile(q.URL) && isPage(q) && (!apiHost(q.URL) || docsPath(q.URL)) {
@@ -487,7 +611,7 @@ func UsedDocs(r *sax.Record, facts ...Fact) DocsUse {
 		out.Facts = append(out.Facts, fu)
 	}
 	read := map[string]bool{}
-	for _, p := range opened(r, func(*url.URL) bool { return true }, false) {
+	for _, p := range opened(r, func(*url.URL) bool { return true }, false, fetchesAll) {
 		if u, err := url.Parse(p.URL); err == nil {
 			read[pageKey(u)] = true
 		}

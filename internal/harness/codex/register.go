@@ -19,7 +19,7 @@ func init() {
 		Hosts: []string{"api.openai.com", "chatgpt.com", "github.com/openai/plugins.git/*", "api.github.com/repos/openai/plugins/*"},
 		// Codex clones its curated plugin marketplace (~96 MB) into ~/.codex/.tmp/plugins at start.
 		State: []string{".codex/.tmp"},
-		Traits: harness.Traits{Title: "Codex", FetchStatusUnknown: true, ModelProvider: "openai", ChoosesModel: true,
+		Traits: harness.Traits{Title: "Codex", FetchStatusUnknown: true, ProviderFetch: true, ModelProvider: "openai", ChoosesModel: true,
 			StateVars: []string{"CODEX_HOME"}, PlainSearchedUnrecorded: true},
 		WriteKey:   writeKey,
 		WriteMCP:   writeMCP,
