@@ -51,8 +51,9 @@ a success), that sets a header the proxy computes (`Content-Length`, `Content-En
 
 ## How fix decides it has seen enough
 
-1. A recording run (`<run-dir>/record/0`) fills the **cassette**: every web page the agent reads is recorded once and
-   replayed identically to both arms, so only the candidate differs.
+1. A recording run (`<run-dir>/record/0`) fills the **cassette**: every page the agent reads on the vendor's and the
+   candidate's hosts is recorded once and replayed identically to both arms, so only the candidate differs. Other
+   hosts, and a page read again in the same run (polling), are live.
 2. Pairs run one at a time: `baseline/<i>`, then `candidate/<i>`, on the same wording.
 3. After each pair, the e-value on discordant pairs, `E = 2^m / ((m+1) · C(m, W))` (W pairs only the candidate
    passed, m pairs where the arms differ), decides: fix stops once `E ≥ 20`, or after `-n` pairs. Stopping at

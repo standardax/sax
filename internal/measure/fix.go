@@ -215,7 +215,7 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 		return FixOutput{}, fmt.Errorf("%s: another fix holds it: %w", cfg.Dir, err)
 	}
 
-	src := &fixSource{n: cfg.N}
+	src := &fixSource{n: cfg.N, costs: fixCosts{estimate: expect}}
 	file := newSelectionFile("fix", Suite{Cases: []CaseMeta{cfg.Case}}, []int{0}, nil, nil)
 	gate := newSpendGate()
 	gate.caps["budget"] = cfg.Budget
@@ -229,11 +229,10 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 	var missList []string
 	src.mk = func(arm string, i int) *job {
 		dir := filepath.Join(cfg.Dir, arm, strconv.Itoa(i))
-		var rr reportRun
-		var fr fixRun
+		rr, fr := reportRun{}, fixRun{}
 		var res Result
 		var err error
-		j := &job{scopes: []string{"budget"}, perRun: cfg.Case.LimitUSD, vscopes: vendorScopes(cfg.Case), expect: expect}
+		j := src.job(arm, cfg.Case)
 		j.run = func(capUSD float64, capSet bool) (float64, string) {
 			q := RunReq{Case: cfg.Case.ID, RunDir: dir, Index: i, BudgetLeft: capUSD, BudgetSet: capSet,
 				Harness: cfg.Harness, Model: cfg.Model, Image: cfg.Image, KeyEnv: cfg.KeyEnv, Arm: arm,
@@ -273,6 +272,7 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 			}
 			out.VendorUSD += j.vendorCost.USD
 			out.CostUSD += rr.CostUSD
+			src.costs.add(rr)
 			out.AgentUSD += rr.AgentUSD
 			out.JudgeUSD += rr.JudgeUSD
 			if rr.Unpriced {
@@ -424,6 +424,15 @@ type fixSource struct {
 	notMade    string // the first arm run that wasn't made (Made), for the exit code ("" if none)
 	fatal      string // the run that couldn't be made and stopped fix, said before notMade
 	mk         func(arm string, i int) *job
+	costs      fixCosts
+}
+
+// job is a run of arm's job, under the suite's budget and the case's vendor budgets, expected to
+// cost what fixCosts says.
+func (s *fixSource) job(arm string, c CaseMeta) *job {
+	j := &job{scopes: []string{"budget"}, perRun: c.LimitUSD, vscopes: vendorScopes(c)}
+	j.expect, j.expectWhat = s.costs.expect(arm)
+	return j
 }
 
 // fixFolderFree refuses a run folder fix can't use: none given, one holding a fix, or one holding
@@ -843,4 +852,33 @@ func gitChanges(git func(string, ...string) (string, error), dir, base string) (
 	}
 	sort.Strings(out)
 	return out, nil
+}
+
+// fixCosts is what fix expects its next run to cost, for the spend gate: the estimate (from other
+// runs, or a typical run at the model's price) until fix has made a complete, priced run, then
+// what its runs have cost on average.
+type fixCosts struct {
+	estimate float64
+	usd      float64 // what the complete, priced runs cost
+	n        int
+}
+
+func (c *fixCosts) add(rr reportRun) {
+	if rr.Error == "" && rr.Incomplete == "" && !rr.Unpriced && rr.JudgeUnpr == "" && rr.CostUSD > 0 {
+		c.usd += rr.CostUSD
+		c.n++
+	}
+}
+
+// expect is a run of arm's expected cost, and what it covers: a baseline's is its pair's (its
+// candidate must follow), so a pair isn't begun that the budget can't finish.
+func (c *fixCosts) expect(arm string) (float64, string) {
+	e := c.estimate
+	if c.n > 0 {
+		e = c.usd / float64(c.n)
+	}
+	if arm == "baseline" && e > 0 {
+		return 2 * e, "a pair of runs (baseline and candidate)"
+	}
+	return e, ""
 }

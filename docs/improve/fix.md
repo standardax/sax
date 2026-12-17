@@ -5,7 +5,7 @@ The recipes and the stopping rule are in [improve](README.md). This is every det
 `fix` runs one case against the live surface (the **baseline**) and against a **candidate**: pages served in place of
 live ones (`-pages <url-prefix>=<dir>`, repeatable), shims over an API's answers (`-shim <file>`, repeatable), package
 versions (`-package`, repeatable), agent skills (`-skill <dir>`, repeatable) and files placed in the agent's environment
-(`-files <host-path>=<dest>`, repeatable: a CLI wrapper, an `AGENTS.md`), in the candidate arm only. The agent's reads of the web are recorded once and replayed identically to both arms. It's
+(`-files <host-path>=<dest>`, repeatable: a CLI wrapper, an `AGENTS.md`), in the candidate arm only. The agent's reads of the vendor's pages are recorded once and replayed identically to both arms. It's
 `internal/measure`'s `Fix` with thin wiring in `internal/cli/fix.go`; the cassette and overlays are `internal/proxy`'s
 (`replay.go`), the shims its `shim.go`, reached through `runner.Spec.Replay` and the sandbox's proxy mounts.
 
@@ -13,11 +13,16 @@ versions (`-package`, repeatable), agent skills (`-skill <dir>`, repeatable) and
 
 **The cassette** (`-cassette`, default `<run-dir>/cassette`, 0700): a folder of files, one per recorded response,
 named by a hash of its key, mounted read-write into the proxy's container only (`/sax/mnt/cassette`); the agent never
-sees it. What's recorded: `GET` and `HEAD` requests that aren't harness traffic, are outside every credential's scope
+sees it. What's recorded: `GET` and `HEAD` requests to the **vendor's and the candidate's hosts** (the product's
+`Domains`, its docs root's host, and each `-pages` prefix's and `-pages-url` origin's host; a host covers its
+subdomains, a domain with a path only that path) that aren't harness traffic, are outside every credential's scope
 and token URL (whichever source may use it) and every keyless credential's, aren't to a local service (a loopback, private or link-local address, `localhost`, a single-label name,
 `.local`, `.internal`, `.localhost`, or `replay.services`) and aren't to a package registry (`proxy.DefaultRegistries`:
 npm, Yarn, PyPI and its files host, the Go module proxy and checksum database, crates.io, RubyGems, Maven Central,
-Gradle plugins, Packagist, NuGet, Debian, Ubuntu and Alpine mirrors). Everything else is live. Guards apply first: a
+Gradle plugins, Packagist, NuGet, Debian, Ubuntu and Alpine mirrors). Everything else is live and never stored: a
+third party's page, and a request catcher or other endpoint the agent made, so a webhook delivered to it is seen.
+Within one run, a page is served from the cassette once: the same key read again (the agent polling a job's status
+page, say) is live and not stored, in the recording run and in both arms (a read with `Range` doesn't count). Guards apply first: a
 blocked request is never served from anywhere. A page served from the cassette or a `-pages` folder isn't charged
 against the vendor cap; a miss fetched live is.
 
@@ -40,7 +45,8 @@ response of unknown length that isn't a document: text, JSON, XML or JavaScript)
   (`Content-Range`), an unsatisfiable one a 416; a `HEAD` gets headers only, from the recorded `GET` of the same page
 when no `HEAD` was recorded. Redirects are recorded and replayed hop
   by hop, each with its `Location`. With `-strict-replay`, a miss after the recording run is a 504
-  `upstream_timeout` ("timed out connecting to <host>") and nothing goes out.
+  `upstream_timeout` ("timed out connecting to <host>") and nothing goes out for it; reads the cassette doesn't
+  serve (off its hosts, or a page read again) are live, as API calls are.
 
 ## Packages
 
@@ -176,6 +182,9 @@ record; the response gets the new status, body and headers, without `Content-Enc
    that can't be made, or is incomplete (its cassette may lack what it didn't reach), stops fix with an error.
 4. **Pairs:** `baseline/<i>` then `candidate/<i>`, one run at a time under the scheduler's spend gate (the suite's
    `Budget`, each run's `Limits.USD`), the same wording for both runs of a pair (`-wording`, else rotated by `i`).
+   Under a budget, a run is expected to cost the estimate until fix has made a complete, priced run, then the
+   average of those; a baseline starts only when what's left covers twice that (its candidate must follow), else fix
+   stops (`a pair of runs (baseline and candidate) is expected to cost …`) rather than start a pair it would drop.
    A run a case limit stopped (`Stopped` "turn limit", "timeout" or "usd limit") counts as a failure, not an
    incomplete run: the agent needed more than the case allows, which a candidate may change (an agent that stops to
    ask runs past a one-turn case). A run the spend limit stopped after every deciding requirement held keeps its

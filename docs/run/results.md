@@ -35,7 +35,9 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
      or earlier runs used the limit up; `setup/rate limit`; never in a keyless run, nor for an edge's bot wall), the proxy couldn't swap a stand-in key where it was declared, sax refused a response it couldn't
      read, the agent's client rejected sax's certificate and never reached the API, sax killed the program a
      deciding check read (the deliverable's last run, or a process a `processes` check with `exit` read) while the
-     agent's turn ran (`setup/process killed`), a turn carried a template action unrendered. A fault never turns a pass or a not graded run void. World.Prepare's requests (sax's own MCP `tools/list` among them) show only the test's own faults, never a shown one, and never the rate limit. Shown faults (`effect: "shown"`: a key
+     agent's turn ran (`setup/process killed`), a turn carried a template action unrendered, `fix`'s cassette answered
+     a URL off the product's hosts and docs root that the agent read again at least twice more with its first answer
+     (`setup/stale replay`: a request catcher it polled, in a record made before repeated reads were live). A fault never turns a pass or a not graded run void. World.Prepare's requests (sax's own MCP `tools/list` among them) show only the test's own faults, never a shown one, and never the rate limit. Shown faults (`effect: "shown"`: a key
      placed where the credential doesn't declare it, a host of the product's outside the key's scope that answered (a guess answered 404 or 410, or no answer, isn't one), a request
      sax refused as ambiguous, a lookup failure or upstream 502) are reported and change nothing.
   8. **`not_graded`**: a keyless run, and any run in which no deciding requirement that proves the task applied and

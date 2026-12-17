@@ -79,7 +79,7 @@ func replayCfg(dir string, strict bool) Config {
 		Credentials:  []Credential{staticCred()},
 		HarnessHosts: []string{"api.anthropic.test"},
 		Guards:       []Guard{{Name: "no secrets page", Method: "*", To: []pattern.Spec{spec("docs.vendor.test", "/secret")}}},
-		Replay:       &Replay{Cassette: dir, Strict: strict, Registries: []string{"registry.npm.test"}},
+		Replay:       &Replay{Cassette: dir, Strict: strict, Registries: []string{"registry.npm.test"}, Hosts: []string{"vendor.test"}},
 	}
 }
 

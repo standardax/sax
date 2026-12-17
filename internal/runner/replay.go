@@ -28,6 +28,9 @@ type Replay struct {
 	Packages []Package
 	Skills   []Skill // Dir absolute
 	Files    []File
+	// Hosts are what the cassette may serve (proxy.Replay.Hosts): the vendor's hosts and the
+	// candidate's; everything else is live.
+	Hosts []string
 }
 
 // NeedsMounts says whether the proxy needs the sandbox's proxy mounts for r: a cassette or pages
@@ -148,7 +151,7 @@ func (r *run) proxyReplay() *proxy.Replay {
 	if rp == nil {
 		return nil
 	}
-	out := &proxy.Replay{Strict: rp.Strict, Registries: proxy.DefaultRegistries, Shims: rp.Shims}
+	out := &proxy.Replay{Strict: rp.Strict, Registries: proxy.DefaultRegistries, Shims: rp.Shims, Hosts: rp.Hosts}
 	if rp.Cassette != "" {
 		out.Cassette = cassetteMount
 	}

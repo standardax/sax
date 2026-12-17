@@ -42,7 +42,10 @@ type job struct {
 	// a cap it starts only when its share of what's left covers that, so a run isn't started that
 	// would most likely end past the cap.
 	expect float64
-	run    func(capUSD float64, capSet bool) (cost float64, unpriced string)
+	// expectWhat names what expect covers in a stop's reason ("" for "a run"): fix's baseline
+	// expects its pair.
+	expectWhat string
+	run        func(capUSD float64, capSet bool) (cost float64, unpriced string)
 	// after, if set, runs once run has returned, holding the scheduler's lock, before the source
 	// hears the job finished: where a run's result updates what next reads.
 	after func()
@@ -176,6 +179,9 @@ func (g *spendGate) admit(j *job, free, inflight int) (v gateVerdict, capUSD flo
 				return gateWait, 0, false, "", ""
 			}
 			what := "a run is expected to cost"
+			if j.expectWhat != "" {
+				what = j.expectWhat + " is expected to cost"
+			}
 			if j.reserve > 0 {
 				what += " with its classifier's most"
 			}

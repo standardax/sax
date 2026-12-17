@@ -429,7 +429,7 @@ func TestSharedCapUncountedAndPerResponsePost(t *testing.T) {
 func TestCassetteLeavesStreamsLive(t *testing.T) {
 	cass := t.TempDir()
 	read := make(chan struct{})
-	e := newEnv(t, viaJSON(t, Config{Replay: &Replay{Cassette: cass}}), map[string]http.HandlerFunc{"docs.vendor.test": func(w http.ResponseWriter, r *http.Request) {
+	e := newEnv(t, viaJSON(t, Config{Replay: &Replay{Cassette: cass, Hosts: []string{"docs.vendor.test"}}}), map[string]http.HandlerFunc{"docs.vendor.test": func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.WriteHeader(200)
 		io.WriteString(w, "data: {\"n\":1}\n\n")
