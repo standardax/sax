@@ -43,6 +43,7 @@ func TestAnsweredReadProves(t *testing.T) {
 		{"the reply alone", reply, runfiles.ReadsReply},
 		{"a value read from an answered set", That("x", r.Requests().To(api).OK().WithResp("status", Eq("bounced")).Resp("status"), Eq("bounced")), runfiles.ReadsResponse},
 		{"values read from an answered set", r.Requests().To(api).OK().WithResp("status", Eq("bounced")).RespAll("status").Has(Eq("bounced")), runfiles.ReadsResponse},
+		{"an Or with a grading command's requests", read(r.Requests().To(api).OK().Or(r.Graded("emails").Requests().To(api).OK())), runfiles.ReadsResponse},
 		{"a grading command's requests", r.Graded("emails").Requests().To(api).OK().WithResp("status", Eq("bounced")).Exists(), runfiles.ReadsVendorState},
 	} {
 		if tc.a.proves != tc.proves {

@@ -308,11 +308,25 @@ func answeredOutcome[E any](r *Record, items Set[E], proves string, o outcome, i
 // holds on it proves the task (runfiles.ReadsAnswer), once its answers pass answerScope. Each of
 // the three may come before or after an Or, as long as every side of the Or has it.
 func (sp *setSpec) answered() bool {
-	if sp == nil || sp.kind != "requests" || sp.base != "" {
+	if sp == nil || sp.kind != "requests" || !sp.agentRequests() {
 		return false
 	}
 	return sp.hasGate(func(ph phrase) bool { return ph.gate == gateOK }) && sp.hasGate(func(ph phrase) bool { return ph.gate == gateTo }) &&
 		sp.hasGate(func(ph phrase) bool { return ph.ownResp })
+}
+
+// agentRequests reports whether the spec, and every side of each Or in it, is the agent's
+// requests (base ""), never a grading command's.
+func (sp *setSpec) agentRequests() bool {
+	if sp == nil || sp.base != "" {
+		return false
+	}
+	for _, n := range sp.nodes {
+		if n.or != nil && (!n.or.left.agentRequests() || !n.or.right.agentRequests()) {
+			return false
+		}
+	}
+	return true
 }
 
 // hasGate reports whether a filter of the spec satisfies is, or every side of an Or has one.
