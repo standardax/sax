@@ -170,6 +170,15 @@ record that lists one: register or mark it, then record again.
 sax-check warns when `credential.example` (or `key_prefix`) matches no built-in or registered format: keys of that
 shape the agent creates or reads aren't recognized wherever they turn up.
 
+It also warns when the key has a structured start its stand-in would randomize: text up to a `:` or `|` in the key's
+first half (a deployment-scoped key's `dev:<deployment>|`), from a letter, with at least 16 letters and digits past it,
+that `key_prefix` doesn't cover. validate's warnings check `credential.example`; a keyed run's env-precheck checks the
+real key when `secret` is a variable (naming the variable, never the value); a run's verdict notes it otherwise. An SDK
+that parses the key reads the stand-in differently, and calls fail for the test's reason. Declare the start's
+non-secret part as `key_prefix`. `secret_formats` don't shape stand-ins (they're for redaction), so they don't cover it.
+sax keeps no structure on its own beyond a type prefix of lowercase segments ending in `_` or `-`: whether a part of a
+key is secret is the config's to say.
+
 ## What agents should and shouldn't send
 
 ```json

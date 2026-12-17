@@ -158,7 +158,7 @@ index, a line a section.
   prefix (`PlaceholderPrefix`; sax-check's `key_prefix`; at most 64 characters) is kept as written, whatever its case,
   only when the real value starts with it, it's less than half the value, and at least 8 letters and digits (16 past
   8 characters) are left random; `RequirePrefix` is never shown as written ([credentials](author/credentials.md#flows-and-placeholders);
-  `TestPlaceholderKeepsDeclaredPrefix`, `TestPlaceholderKeepsLongStructuredPrefix`, `TestKeyPrefixKeptByThePlaceholder`, `TestHandover`, `TestRunResolvesSecretReferences`, `TestRunPlaceholdersKeepPrefix`, `TestPlaceholderKeepsTypePrefix`,
+  `TestPlaceholderKeepsDeclaredPrefix`, `TestPlaceholderKeepsLongStructuredPrefix`, `TestRunKeepsLongDeclaredPrefix`, `TestKeyPrefixKeptByThePlaceholder`, `TestHandover`, `TestRunResolvesSecretReferences`, `TestRunPlaceholdersKeepPrefix`, `TestPlaceholderKeepsTypePrefix`,
   `TestPlaceholderLikeKeepsTheExamplesPrefix`, `TestPlaceholderLikeSwappedThroughTheProxy`, `TestStandInsNeverTheRealValue`,
   `TestForNeverContainsTheRealValue`).
 - A real value on a request it can read back: placeholders become real values only on requests to the credential's

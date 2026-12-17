@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -168,6 +169,76 @@ func TestPlaceholderKeepsLongStructuredPrefix(t *testing.T) {
 		}
 		if ph := placeholderFor(cr, "key", v); strings.HasPrefix(ph, pfx) {
 			t.Errorf("%s: placeholder %q keeps the prefix", name, ph)
+		}
+	}
+}
+
+// A run whose credential declares a deployment-scoped key's "dev:<deployment>|" prefix (22
+// characters, over the 16 sax kept before 4d8baa4) records a placeholder that keeps it, for a real
+// key of the shape such keys have: the prefix and 56 base64 characters with "=" padding. The rest
+// is random and far from the real value.
+func TestRunKeepsLongDeclaredPrefix(t *testing.T) {
+	const pfx = "dev:quiet-falcon-650|"
+	secret := strings.Repeat("eyJ2MiI6Ij", 5) + "Zk9x+/=" // 57 characters
+	t.Setenv("DEPLOY_REAL", pfx+secret)
+	spec := testSpec(t, "x/deploy")
+	spec.Credentials = []CredentialSpec{{Name: "deploy", Flow: FlowStatic, Secrets: map[string]string{"key": "DEPLOY_REAL"},
+		AgentEnv: map[string]string{"key": "DEPLOY_KEY"}, Scope: xScope, PlaceholderPrefix: map[string]string{"key": pfx},
+		Placement: map[string][]string{"key": {"header:Authorization", "body:adminKey"}}}}
+	r := runFake(t, spec, Hooks{Drive: startOnly}, &fakeSess{})
+	ph := r.Record.Placeholders["deploy/key"]
+	if !strings.HasPrefix(ph, pfx) || len(ph) != len(pfx+secret) || strings.Contains(ph, secret) || !standin.DiffersEnough(ph[len(pfx):], secret) {
+		t.Fatalf("placeholder %q: want %q kept, the rest random and far from the real value", ph, pfx)
+	}
+	if strings.Contains(strings.Join(r.Verdict.Notes, "\n"), "PlaceholderPrefix") {
+		t.Errorf("a fitting prefix was noted as dropped: %q", r.Verdict.Notes)
+	}
+}
+
+// A real value that doesn't start with its declared prefix is listed in the record (PrefixUnfit),
+// so the judge doesn't take the placeholder's missing prefix for the test's lost shape; one that
+// starts with it but is too short to keep it isn't. A real value whose structured start no declared
+// prefix covers is noted. Neither the record nor the notes hold a value, a prefix or a placeholder.
+func TestRunRecordsPrefixUnfitAndUncoveredStructure(t *testing.T) {
+	const pfx = "dev:quiet-falcon-650|"
+	secret := strings.Repeat("eyJ2MiI6Ij", 5) + "Zk9x+/="
+	t.Setenv("OTHER_REAL", "dev:other-whale-123|"+secret)           // another deployment: unfit
+	t.Setenv("SHORT_REAL", pfx+"a1b2c3d4e5f6g7h8i9")                // starts with it, too short past it
+	t.Setenv("BARE_REAL", "dev:loud-heron-404|"+secret)             // no declared prefix: uncovered structure
+	t.Setenv("PLAIN_REAL", "sk_test_51Hrealrealrealrealrealreal01") // no structure
+	spec := testSpec(t, "x/unfit")
+	cred := func(name, ref string, decl bool) CredentialSpec {
+		c := CredentialSpec{Name: name, Flow: FlowStatic, Secrets: map[string]string{"key": ref}, AgentEnv: map[string]string{"key": strings.ToUpper(name) + "_KEY"},
+			Scope: xScope, Placement: map[string][]string{"key": {"header:Authorization"}}}
+		if decl {
+			c.PlaceholderPrefix = map[string]string{"key": pfx}
+		}
+		return c
+	}
+	spec.Credentials = []CredentialSpec{cred("other", "OTHER_REAL", true), cred("short", "SHORT_REAL", true), cred("bare", "BARE_REAL", false), cred("plain", "PLAIN_REAL", false)}
+	r := runFake(t, spec, Hooks{Drive: startOnly}, &fakeSess{})
+	if got := r.Record.PrefixUnfit; len(got) != 1 || got[0] != "other/key" {
+		t.Errorf("PrefixUnfit %q, want [other/key]", got)
+	}
+	notes := strings.Join(r.Verdict.Notes, "\n")
+	for _, want := range []string{"credential other: part key's placeholder doesn't keep its PlaceholderPrefix: OTHER_REAL",
+		"credential short: part key's placeholder doesn't keep its PlaceholderPrefix: SHORT_REAL",
+		"credential bare: part key's placeholder randomizes the structured start of BARE_REAL"} {
+		if !strings.Contains(notes, want) {
+			t.Errorf("notes lack %q:\n%s", want, notes)
+		}
+	}
+	if strings.Contains(notes, "credential plain") {
+		t.Errorf("a key with no structured start was noted:\n%s", notes)
+	}
+	for _, leak := range []string{secret, "dev:", "quiet-falcon", "other-whale", "loud-heron", "a1b2c3", "realreal"} {
+		if strings.Contains(notes, leak) || slices.ContainsFunc(r.Record.PrefixUnfit, func(s string) bool { return strings.Contains(s, leak) }) {
+			t.Errorf("a value or prefix leaked: %q", leak)
+		}
+	}
+	for _, ph := range r.Record.Placeholders {
+		if strings.Contains(notes, ph) {
+			t.Errorf("a placeholder is in the notes")
 		}
 	}
 }

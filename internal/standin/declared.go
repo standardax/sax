@@ -42,3 +42,34 @@ func CheckDeclaredPrefix(pfx string) error {
 	}
 	return nil
 }
+
+// StructuredPrefix is the length of v's structured start, 0 when it has none: up to and including
+// the last ':' or '|' in v's first half, when v starts with a letter, everything before that
+// separator is letters, digits, '-', '_', '.', ':' or '|' (not a URL's "://"), the start is at most
+// MaxDeclaredPrefix characters and under half of v (what a declared prefix may keep), and at least
+// 16 letters and digits follow it ("dev:<deployment>|<secret>" has one; "sk_test_…", a UUID or a JWT has none). A
+// placeholder that keeps less of it than that randomizes text an SDK may parse (a deployment's
+// name it compares with the API host): sax-check warns, and a run notes it, unless a declared
+// prefix covers it. It reads only v's shape; nothing of v is kept or shown.
+func StructuredPrefix(v string) int {
+	if v == "" || !isLetter(v[0]) {
+		return 0
+	}
+	end := 0
+scan:
+	for i := 0; 2*(i+1) <= len(v); i++ {
+		switch c := v[i]; {
+		case c == ':' && strings.HasPrefix(v[i:], "://"):
+			break scan // a URL's scheme: not a key's structure
+		case c == ':' || c == '|':
+			end = i + 1
+		case isAlnum(c) || c == '-' || c == '_' || c == '.':
+		default:
+			break scan // anything else ends the structured start
+		}
+	}
+	if end == 0 || end > MaxDeclaredPrefix || 2*end >= len(v) || Alnum(v[end:]) < 16 {
+		return 0
+	}
+	return end
+}

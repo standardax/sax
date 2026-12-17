@@ -742,3 +742,27 @@ func TestPlacementAnySchemeStructuredKey(t *testing.T) {
 		})
 	}
 }
+
+// A placeholder that keeps a long declared prefix ("dev:<deployment>|", then base64 with "+", "/"
+// and "=") is swapped for the real key wherever its placements say: Authorization and a declared
+// JSON body field, the record listing nothing unswapped.
+func TestPlacementSwapsLongDeclaredPrefix(t *testing.T) {
+	const pfx = "dev:quiet-falcon-650|"
+	ph := pfx + strings.Repeat("kX3mQ9vL2pR7tW4y", 3) + "Zk9x+/=a"
+	real := pfx + strings.Repeat("Hq8rT2wE5yU1iO9p", 3) + "Ab3d/+=b"
+	cred := Credential{Name: "deploy", Flow: FlowStatic,
+		Parts: map[string]Part{"key": {Placeholder: ph, Real: real, Placement: []string{"header:Authorization", "body:adminKey"}}},
+		Scope: []pattern.Spec{spec("quiet-falcon-650.backend.test", "/*")}}
+	e := newEnv(t, Config{Credentials: []Credential{cred}}, map[string]http.HandlerFunc{"quiet-falcon-650.backend.test": echo})
+	e.post("https://quiet-falcon-650.backend.test/api/run", "application/json", []byte(fmt.Sprintf(`{"adminKey":%q}`, ph)), "Authorization", "Deploy "+ph)
+	r, got := e.last()
+	if r.Header.Get("Authorization") != "Deploy "+real {
+		t.Errorf("Authorization wasn't swapped")
+	}
+	if string(got) != fmt.Sprintf(`{"adminKey":%q}`, real) {
+		t.Errorf("the declared body field wasn't swapped")
+	}
+	if l := e.lines(1)[0]; len(l.Request.Unswapped) != 0 {
+		t.Errorf("unswapped %+v", l.Request.Unswapped)
+	}
+}

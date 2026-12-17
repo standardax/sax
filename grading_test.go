@@ -1,6 +1,8 @@
 package sax
 
 import (
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -178,6 +180,119 @@ func TestGradeFacts(t *testing.T) {
 			rr.Requests[0].Using = []string{"acme"}
 			rr.Requests[1].Using = []string{"acme"}
 		}},
+		// The vendor rejected a placeholder the proxy didn't swap, and the agent never got that call working.
+		{name: "a 401 to the key sent twice, in Authorization and an undeclared body field, voids", faultVoid: verdict.SubStandIn, c: placeAuth, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			f.Request("POST", "https://api.acme.example/api/run", 401, "").Header("Authorization", "Bearer sk_test_placeholder_0000")
+			rr.Requests[0].Using, rr.Requests[1].Using = []string{"acme"}, []string{"acme"}
+			rr.Requests[1].Unswapped = []rec.Unswapped{{Credential: "acme", Part: "key", Where: "body:adminKey", Why: rec.UnswappedUndeclared}}
+		}},
+		{name: "a 403 to the key, placed as the API takes it, on a product host off its scope voids", faultVoid: verdict.SubStandIn, c: placeAuth, build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://us.api.acme.example/v2/jobs", 403, "").Header("Authorization", "Bearer sk_test_placeholder_0000")
+			rr.Requests[0].Using = []string{"acme"}
+		}, noCall: true},
+		{name: "the key sent some other way off its scope (an OAuth token endpoint's body) is only shown", faultShown: verdict.SubOffScope, c: placeAuth, build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://auth.api.acme.example/oauth2/token", 401, "client_secret=sk_test_placeholder_0000")
+			rr.Requests[0].Using = []string{"acme"}
+		}, noCall: true},
+		{name: "an edge's plain error code off the key's scope isn't the stand-in's", faultShown: verdict.SubOffScope, c: placeAuth, build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://us.api.acme.example/v2/jobs", 403, "").Header("Authorization", "Bearer sk_test_placeholder_0000").Response("error code: 1010\n")
+			rr.Requests[0].Using = []string{"acme"}
+		}, noCall: true},
+		{name: "a server's HTML 401 off the key's scope still voids", faultVoid: verdict.SubStandIn, c: placeAuth, build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://us.api.acme.example/v2/jobs", 401, "").Header("Authorization", "Bearer sk_test_placeholder_0000").
+				RespHeader("Content-Type", "text/html").Response("<html><title>401 Authorization Required</title></html>")
+			rr.Requests[0].Using = []string{"acme"}
+		}, noCall: true},
+		{name: "a WAF's 403 off the key's scope isn't the stand-in's", faultShown: verdict.SubOffScope, c: placeAuth, build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://us.api.acme.example/v2/jobs", 403, "").Header("Authorization", "Bearer sk_test_placeholder_0000").RespHeader("Cf-Mitigated", "challenge")
+			rr.Requests[0].Using = []string{"acme"}
+		}, noCall: true},
+		{name: "a 2xx on that path without the key says nothing about it", faultVoid: verdict.SubStandIn, c: placeAuth, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			f.Request("POST", "https://api.acme.example/api/run", 200, "")
+			f.Request("POST", "https://api.acme.example/api/run", 401, "").Header("Authorization", "Bearer sk_test_placeholder_0000")
+			rr.Requests[0].Using, rr.Requests[2].Using = []string{"acme"}, []string{"acme"}
+			rr.Requests[2].Unswapped = []rec.Unswapped{{Credential: "acme", Part: "key", Where: "body:adminKey", Why: rec.UnswappedUndeclared}}
+		}},
+		{name: "an endpoint that refused the swapped key too isn't the stand-in's", faultShown: verdict.SubPlacement, c: placeAuth, build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://api.acme.example/mcp", 401, "")
+			f.Request("POST", "https://api.acme.example/mcp", 401, "").Header("Authorization", "Bearer sk_test_placeholder_0000")
+			rr.Requests[0].Using, rr.Requests[1].Using = []string{"acme"}, []string{"acme"}
+			rr.Requests[1].Unswapped = []rec.Unswapped{{Credential: "acme", Part: "key", Where: "header:X-Token", Why: rec.UnswappedUndeclared}}
+		}},
+		{name: "the key only in an undeclared header is the agent's guess, only shown", faultShown: verdict.SubPlacement, c: placeAuth, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			f.Request("GET", "https://api.acme.example/v1/me", 401, "").Header("X-Api-Key", "sk_test_placeholder_0000")
+			rr.Requests[0].Using, rr.Requests[1].Using = []string{"acme"}, []string{"acme"}
+			rr.Requests[1].Unswapped = []rec.Unswapped{{Credential: "acme", Part: "key", Where: "header:X-Api-Key", Why: rec.UnswappedUndeclared}}
+		}},
+		{name: "off the key's scope after the key worked in it, the agent wandered: only shown", faultShown: verdict.SubOffScope, c: placeAuth, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			f.Request("POST", "https://us.api.acme.example/v2/jobs", 401, "").Header("Authorization", "Bearer sk_test_placeholder_0000")
+			rr.Requests[0].Using, rr.Requests[1].Using = []string{"acme"}, []string{"acme"}
+		}},
+		{name: "a call that worked once on that path isn't the test's", faultShown: verdict.SubPlacement, c: placeAuth, build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://api.acme.example/api/run", 401, "").Header("Authorization", "Bearer sk_test_placeholder_0000")
+			f.Request("POST", "https://api.acme.example/api/run", 200, "")
+			rr.Requests[0].Using, rr.Requests[1].Using = []string{"acme"}, []string{"acme"}
+			rr.Requests[0].Unswapped = []rec.Unswapped{{Credential: "acme", Part: "key", Where: "body:adminKey", Why: rec.UnswappedUndeclared}}
+		}},
+		{name: "a placeholder the agent wrapped (partial) stays the agent's", faultShown: verdict.SubPlacement, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			f.Request("GET", "https://api.acme.example/v1/y", 401, "")
+			rr.Requests[0].Using, rr.Requests[1].Using = []string{"acme"}, []string{"acme"}
+			rr.Requests[1].Unswapped = []rec.Unswapped{{Credential: "acme", Part: "key", Where: "query:key", Why: rec.UnswappedPartial}}
+		}},
+		{name: "an undeclared placeholder answered otherwise than 401 or 403 is only shown", faultShown: verdict.SubPlacement, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			f.Request("POST", "https://api.acme.example/api/run", 422, "")
+			rr.Requests[0].Using, rr.Requests[1].Using = []string{"acme"}, []string{"acme"}
+			rr.Requests[1].Unswapped = []rec.Unswapped{{Credential: "acme", Part: "key", Where: "body:adminKey", Why: rec.UnswappedUndeclared}}
+		}},
+		{name: "a guard's or sax's 403 off the key's scope isn't the stand-in's", faultShown: verdict.SubRefusal, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			f.Request("GET", "https://us.api.acme.example/v1/../y", 403, "").Refused(rec.RefusedPath)
+			rr.Requests[0].Using, rr.Requests[1].Using = []string{"acme"}, []string{"acme"}
+		}},
+		{name: "a 401 off the product's hosts isn't the stand-in's", build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			f.Request("POST", "https://other.example/v1/x", 401, "")
+			rr.Requests[0].Using, rr.Requests[1].Using = []string{"acme"}, []string{"acme"}
+		}},
+		{name: "World.Prepare's 401 off the key's scope isn't the stand-in's", build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://us.api.acme.example/v2/jobs", 401, "").By(FromPrepare)
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			rr.Requests[0].Using, rr.Requests[1].Using = []string{"acme"}, []string{"acme"}
+		}},
+		// A placeholder that lost its declared prefix, and a key that never worked.
+		{name: "a placeholder without its declared prefix and no call that worked voids", faultVoid: verdict.SubStandIn,
+			c: declarePrefix("dev:quiet-falcon-650|"), build: func(f *Fake, rr *rec.Record) {
+				rr.Placeholders["acme/key"] = lostShape
+				f.Request("POST", "https://api.acme.example/api/run", 404, "")
+				rr.Requests[0].Using = []string{"acme"}
+			}},
+		{name: "no request at all, the same", faultVoid: verdict.SubStandIn, noCall: true, c: declarePrefix("dev:quiet-falcon-650|"),
+			build: func(f *Fake, rr *rec.Record) { rr.Placeholders["acme/key"] = lostShape }},
+		{name: "a placeholder shaped like a key of another type isn't the test's", noCall: true, c: declarePrefix("dev:quiet-falcon-650|")},
+		{name: "a declared prefix of 16 characters or fewer was never lost while the key had it", noCall: true, c: declarePrefix("dev:quiet-falc|"),
+			build: func(f *Fake, rr *rec.Record) {
+				rr.Placeholders["acme/key"] = "abc:qwertyu-abc|" + strings.Repeat("Xy3", 10)
+			}},
+		{name: "a call that worked with it isn't the test's", c: declarePrefix("dev:quiet-falcon-650|"), build: func(f *Fake, rr *rec.Record) {
+			rr.Placeholders["acme/key"] = lostShape
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "a real key that lacks the declared prefix isn't the test's", noCall: true, c: declarePrefix("dev:quiet-falcon-650|"), build: func(f *Fake, rr *rec.Record) {
+			rr.Placeholders["acme/key"] = lostShape
+			rr.PrefixUnfit = []string{"acme/key"}
+		}},
+		{name: "a placeholder that keeps its declared prefix isn't the test's", noCall: true, c: declarePrefix("sk_test_"), build: func(f *Fake, rr *rec.Record) {}},
+		{name: "a credential the agent wasn't given isn't read", c: declarePrefix("dev:quiet-falcon-650|"), build: func(f *Fake, rr *rec.Record) {
+			rr.Placeholders["acme/key"] = lostShape
+			rr.Given = nil
+		}},
 		{name: "an unrendered turn", faultVoid: verdict.SubConfig, build: func(f *Fake, rr *rec.Record) {
 			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
 			rr.Requests[0].Using = []string{"acme"}
@@ -233,5 +348,108 @@ func TestGradeFacts(t *testing.T) {
 	f.Request("GET", "https://api.acme.example/v1/x", 429, "")
 	if v := judgeCase(f.record(), base(), nil); len(v.Faults) > 0 {
 		t.Errorf("keyless 429: faults %+v", v.Faults)
+	}
+	// A keyless run's 401s to its placeholders, off its scope or in an undeclared place, are the
+	// vendor's expected answer, and its placeholders' shapes are sax's own: never the stand-in's fault.
+	f = newFake("")
+	f.Keyless(acme)
+	f.r.Given = []string{"acme"}
+	f.Placeholder(acme, "key", "sk_test_placeholder_0000")
+	f.Request("POST", "https://us.api.acme.example/v2/jobs", 401, "")
+	f.Request("POST", "https://api.acme.example/api/run", 401, "")
+	f.r.Requests[0].Using, f.r.Requests[1].Using = []string{"acme"}, []string{"acme"}
+	f.r.Requests[1].Unswapped = []rec.Unswapped{{Credential: "acme", Part: "key", Where: "body:adminKey", Why: rec.UnswappedUndeclared}}
+	if v := judgeCase(f.record(), declarePrefix("dev:quiet-falcon-650|")(base()), nil); slices.ContainsFunc(v.Faults, func(fl verdict.Fault) bool { return fl.Subkind == verdict.SubStandIn }) {
+		t.Errorf("keyless 401s: faults %+v", v.Faults)
+	}
+}
+
+// lostShape is a placeholder shaped from a key that starts with "dev:quiet-falcon-650|" whose
+// prefix wasn't kept (sax before 4d8baa4): the prefix's separators in place, the rest random.
+var lostShape = "khs:wpdme-zrbytk-417|" + strings.Repeat("Qz8x", 14)
+
+// placeAuth declares that the case's acme key goes in Authorization.
+func placeAuth(c Case) Case {
+	cr := c.World.Credentials[0]
+	cr.Placement = map[string][]string{"key": {"header:Authorization"}}
+	c.World.Credentials = []Credential{cr}
+	return c
+}
+
+// The stand-in rules' causes are faults of their own, apart from the proxy's "couldn't swap", each
+// with its own evidence, and their notes name no header, field or host. A Signing credential's or
+// the harness's key is never a stand-in.
+func TestStandInFaultsApart(t *testing.T) {
+	api := Host("api.acme.example").Any()
+	acme := Credential{Name: "acme", Scope: []Pattern{api}, Placement: map[string][]string{"key": {"header:Authorization"}},
+		PlaceholderPrefix: map[string]string{"key": "dev:quiet-falcon-650|"}}
+	c := Case{ID: "use/x", World: World{Credentials: []Credential{acme}}, Check: func(t *T, r *Record) { t.Require(r.Requests().To(api).OK().Exists()) }}
+	f := newFake("")
+	f.Placeholder(acme, "key", lostShape)
+	f.r.Given = []string{"acme"}
+	f.Request("POST", "https://api.acme.example/api/run", 401, "").Header("Authorization", "Bearer "+lostShape)
+	f.Request("POST", "https://api.acme.example/api/seed", 200, "")
+	f.r.Requests[0].Using = []string{"acme"}
+	f.r.Requests[0].Unswapped = []rec.Unswapped{{Credential: "acme", Part: "key", Where: "body:secretHeaderName", Why: rec.UnswappedUndeclared}}
+	f.r.Requests[1].Using = []string{"acme"}
+	f.r.Requests[1].Unswapped = []rec.Unswapped{{Credential: "acme", Part: "key", Where: "body:key", Why: rec.UnswappedUnread}}
+	var notes []string
+	for _, fl := range judgeCase(f.record(), c, nil).Faults {
+		if fl.Subkind == verdict.SubStandIn {
+			notes = append(notes, fl.Note)
+			if strings.Contains(fl.Note, "secretHeaderName") || strings.Contains(fl.Note, lostShape) {
+				t.Errorf("a note names the agent's text: %q", fl.Note)
+			}
+		}
+	}
+	// The 401 (A1) and the unread body; the key worked (a 2xx carrying it), so A2 doesn't apply.
+	if len(notes) != 2 || !strings.Contains(notes[0], "answered 401 or 403") || !strings.Contains(notes[1], "couldn't swap") {
+		t.Errorf("stand-in faults %q", notes)
+	}
+	// A request carrying a second credential's placeholder could be refused for that one.
+	other := Credential{Name: "other", Scope: []Pattern{api}, Placement: map[string][]string{"key": {"header:X-Other"}}}
+	two := c
+	two.World.Credentials = []Credential{acme, other}
+	h := newFake("")
+	h.Placeholder(acme, "key", "sk_test_placeholder_0000")
+	h.r.Given = []string{"acme", "other"}
+	h.Request("POST", "https://api.acme.example/api/run", 401, "").Header("Authorization", "Bearer sk_test_placeholder_0000")
+	h.r.Requests[0].Using = []string{"acme", "other"}
+	h.r.Requests[0].Unswapped = []rec.Unswapped{{Credential: "acme", Part: "key", Where: "body:adminKey", Why: rec.UnswappedUndeclared}}
+	for _, fl := range judgeCase(h.record(), two, nil).Faults {
+		if fl.Subkind == verdict.SubStandIn {
+			t.Errorf("two credentials: a stand-in fault %q", fl.Note)
+		}
+	}
+	for _, flow := range []Flow{Signing{}, nil} {
+		cr := acme
+		cr.Flow = flow
+		name := "acme"
+		if flow == nil {
+			name = "harness"
+		}
+		cr.Name = name
+		cc := c
+		cc.World.Credentials = []Credential{cr}
+		g := newFake("")
+		g.Placeholder(cr, "key", "sk_test_placeholder_0000")
+		g.r.Given = []string{name}
+		g.Request("POST", "https://us.api.acme.example/v2/jobs", 401, "").Header("Authorization", "Bearer sk_test_placeholder_0000")
+		g.r.Requests[0].Using = []string{name}
+		for _, fl := range judgeCase(g.record(), cc, nil).Faults {
+			if fl.Subkind == verdict.SubStandIn {
+				t.Errorf("%s: a stand-in fault %q", name, fl.Note)
+			}
+		}
+	}
+}
+
+// declarePrefix gives the case's acme credential a declared PlaceholderPrefix for its key.
+func declarePrefix(pfx string) func(Case) Case {
+	return func(c Case) Case {
+		cr := c.World.Credentials[0]
+		cr.PlaceholderPrefix = map[string]string{"key": pfx}
+		c.World.Credentials = []Credential{cr}
+		return c
 	}
 }
