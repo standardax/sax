@@ -7,9 +7,11 @@ package proxy
 // Order on the request path: guards first (a blocked request is never served from anywhere),
 // then, for a request the cassette may serve (GET or HEAD, not the harness's, outside every
 // credential's scope and token URL, not to a local service or a package registry), a candidate
-// page under an overlay's prefix, then the cassette: a hit is served from it, a miss is fetched
-// live and added to it (or, with Strict, answered 504). Shims act on the response, after token
-// substitution, and only inside a credential's scope (shim.go).
+// page under an overlay's prefix, then the cassette, for a read under Replay.Hosts that this run
+// hasn't been served yet: a hit is served from it, a miss is fetched live and added to it (or,
+// with Strict, answered 504). A read off those hosts, or one the run was already served, is live
+// and never stored. Shims act on the response, after token substitution, and only inside a
+// credential's scope (shim.go).
 
 import (
 	"bytes"
@@ -83,6 +85,12 @@ type Replay struct {
 	PageURLs []URLOverlay `json:"page_urls,omitempty"`
 	// Shims replace matching responses inside a credential's scope.
 	Shims []Shim `json:"shims,omitempty"`
+	// Hosts are what the cassette may serve: the vendor's own hosts and the candidate's, each a
+	// host or a host and a path prefix ("docs.example.com", "www.example.com/api-docs"). A host
+	// matches itself and its subdomains ("*." is allowed and changes nothing), a path prefix whole
+	// segments. Everything else is live and
+	// never stored; none: the cassette serves nothing (overlays and shims still apply).
+	Hosts []string `json:"hosts,omitempty"`
 }
 
 // PageOverlay serves the files in Dir in place of the live pages under Prefix
@@ -118,6 +126,12 @@ func (r *Replay) validate(creds []Credential) error {
 			}
 		}
 	}
+	for i, h := range r.Hosts {
+		host, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(h, "https://"), "http://"), "*."), "/")
+		if hostOnly(host) == "" || strings.ContainsAny(host, "*") || strings.ContainsAny(h, "?# \t") {
+			return fmt.Errorf("config: replay host %d: %q must be a host, or a host and a path prefix", i, h)
+		}
+	}
 	var scopes []pattern.Spec
 	for _, c := range creds {
 		scopes = append(scopes, c.Scope...)
@@ -128,12 +142,16 @@ func (r *Replay) validate(creds []Credential) error {
 	return nil
 }
 
-// fixer is a run's cassette, overlays and shims.
+// fixer is a run's cassette, overlays and shims. A proxy serves one run (one attempt), so what
+// it has fetched and written to is that attempt's.
 type fixer struct {
 	cfg   Replay
 	pages []overlay
 	urls  []urlOverlay
 	mu    sync.Mutex // the cassette's writes in this process; lockDir across processes
+
+	seenMu sync.Mutex
+	seen   map[string]bool // the cassette keys this run was served (a hit, or a miss stored)
 }
 
 type overlay struct {
@@ -145,7 +163,7 @@ func newFixer(r *Replay) *fixer {
 	if r == nil {
 		return nil
 	}
-	f := &fixer{cfg: *r}
+	f := &fixer{cfg: *r, seen: map[string]bool{}}
 	for _, pg := range r.Pages {
 		u, _ := url.Parse(pg.Prefix)
 		p := u.EscapedPath()
@@ -231,10 +249,17 @@ func (f *fixer) serve(p *Proxy, w http.ResponseWriter, e *entry, r *http.Request
 		e.preview = t
 		return false
 	}
-	if f.cfg.Cassette == "" {
+	if f.cfg.Cassette == "" || !f.inHosts(u) {
+		// Off the vendor's and the candidate's hosts (a third party's page, a request catcher the
+		// agent made): live, never stored.
 		return false
 	}
 	key := cassetteKey(r.Method, u, e.orig.Get("Accept"))
+	if f.served(key) {
+		// The run read it from the cassette already: read again, it's live and not stored, in
+		// every arm and the recording run, so what changed since (a delivery arriving) is seen.
+		return false
+	}
 	ent, ok := f.read(key)
 	if !ok && r.Method == http.MethodHead {
 		// A HEAD is answered from the GET of the same page when only that was recorded.
@@ -244,6 +269,7 @@ func (f *fixer) serve(p *Proxy, w http.ResponseWriter, e *entry, r *http.Request
 	}
 	if ok {
 		e.line.Request.Replay = ReplayHit
+		f.markServed(key, r)
 		p.serveStored(w, e, r, ent)
 		return true
 	}
@@ -253,6 +279,53 @@ func (f *fixer) serve(p *Proxy, w http.ResponseWriter, e *entry, r *http.Request
 		return true
 	}
 	e.missKey = key
+	return false
+}
+
+// served says whether the run has already been served key from the cassette (a hit, or a miss
+// it stored): the agent reading the same page again is polling it, and gets it live.
+func (f *fixer) served(key string) bool {
+	f.seenMu.Lock()
+	defer f.seenMu.Unlock()
+	return f.seen[key]
+}
+
+// markServed records that the run was served key from the cassette. A read with a Range isn't
+// marked (a download read in slices isn't polling).
+func (f *fixer) markServed(key string, r *http.Request) {
+	if r.Header.Get("Range") != "" {
+		return
+	}
+	f.seenMu.Lock()
+	f.seen[key] = true
+	f.seenMu.Unlock()
+}
+
+// hostOnly is host without its port, lowercased and without a trailing dot.
+func hostOnly(host string) string {
+	h := host
+	if hh, _, err := net.SplitHostPort(host); err == nil {
+		h = hh
+	}
+	return strings.TrimSuffix(strings.ToLower(strings.Trim(h, "[]")), ".")
+}
+
+// inHosts says whether u is under one of Hosts: its host or a subdomain, and the prefix's path
+// segments when it has one.
+func (f *fixer) inHosts(u *url.URL) bool {
+	h := hostOnly(u.Host)
+	p := strings.ToLower(strings.Trim(u.EscapedPath(), "/"))
+	for _, d := range f.cfg.Hosts {
+		d = strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(d, "https://"), "http://"), "*."), "/"))
+		dh, dp, _ := strings.Cut(d, "/")
+		dh = hostOnly(dh)
+		if dh == "" || (h != dh && !strings.HasSuffix(h, "."+dh)) {
+			continue
+		}
+		if dp == "" || p == dp || strings.HasPrefix(p, dp+"/") {
+			return true
+		}
+	}
 	return false
 }
 
@@ -685,6 +758,7 @@ func (p *Proxy) recordMiss(resp *http.Response, e *entry, r *http.Request) {
 		resp.Body = io.NopCloser(bytes.NewReader(raw))
 		return
 	}
+	p.fix.markServed(e.missKey, r)
 	status, hdr, body := replayed(got, r.Method, e.orig.Get("Range"))
 	resp.StatusCode, resp.Status = status, fmt.Sprintf("%d %s", status, http.StatusText(status))
 	resp.Header = hdr

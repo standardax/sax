@@ -55,7 +55,9 @@ type fixFake struct {
 	order []string
 	pass  func(q RunReq) bool
 	cost  float64
-	fail  func(q RunReq) error
+	// costOf, when set, is the cost of the n-th run made (from 0), in place of cost.
+	costOf func(n int) float64
+	fail   func(q RunReq) error
 	// incomplete, when set, makes a run incomplete with its answer.
 	incomplete func(q RunReq) string
 }
@@ -68,9 +70,13 @@ func (f *fixFake) run(ctx context.Context, q RunReq) (Result, error) {
 		}
 	}
 	ok := f.pass(q)
+	cost := f.cost
+	if f.costOf != nil {
+		cost = f.costOf(len(f.order) - 1)
+	}
 	v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Proves: true, Description: "quoted", Applied: true, Holds: ok, Pass: ok}},
 		Metrics: []verdict.Metric{{Name: "client errors", Value: float64(q.Index % 2)}}}
-	r := &rec.Record{Case: q.Case, Harness: rec.Harness{Name: q.Harness, Model: q.Model}, Wording: "task", CostUSD: f.cost, AgentUSD: f.cost}
+	r := &rec.Record{Case: q.Case, Harness: rec.Harness{Name: q.Harness, Model: q.Model}, Wording: "task", CostUSD: cost, AgentUSD: cost}
 	if f.incomplete != nil {
 		r.Incomplete = f.incomplete(q)
 	}
@@ -172,7 +178,9 @@ func TestFixRunsToNAndStopsOnErrors(t *testing.T) {
 	}
 }
 
-// The suite's Budget stops fix like any run.
+// The suite's Budget stops fix like any run. A baseline starts only when what's left covers its
+// pair at what this fix's runs have cost on average, so a pair isn't begun that the budget can't
+// finish.
 func TestFixUnderTheBudget(t *testing.T) {
 	cfg := fixCfg(t, 20)
 	cfg.Budget = 2
@@ -182,11 +190,11 @@ func TestFixUnderTheBudget(t *testing.T) {
 	if !errors.As(err, &rf) {
 		t.Fatalf("a budget's stop: %v, want a RunFailed (exit 1)", err)
 	}
-	if len(f.order) != 4 || !strings.Contains(out.Stopped, "suite's budget is spent") {
+	// $0.20 left after a pair: less than the next pair's $1.20, so baseline/1 never starts.
+	if len(f.order) != 3 || !strings.Contains(out.Stopped, "less than a pair of runs (baseline and candidate) is expected to cost ($1.20") {
 		t.Errorf("%v %q", f.order, out.Stopped)
 	}
-	// baseline/1 ran, its candidate didn't: listed as unpaired, left out of the rates.
-	if len(out.Pairs) != 2 || out.Pairs[1].Outcome != "unpaired" || out.Baseline.Runs != 1 || out.Cand.Runs != 1 {
+	if len(out.Pairs) != 1 || out.Pairs[0].Outcome != "tie" || out.Baseline.Runs != 1 || out.Cand.Runs != 1 {
 		t.Errorf("pairs %+v baseline %+v", out.Pairs, out.Baseline)
 	}
 	// selection.json: the case, and the budget's stop.
@@ -199,8 +207,49 @@ func TestFixUnderTheBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	if sf.Command != "fix" || len(sf.Selected) != 1 || sf.Selected[0].Case != cfg.Case.ID || len(sf.Stopped) != 1 ||
-		!strings.Contains(sf.Stopped[0].Reason, "suite's budget is spent") || len(sf.Errors)+len(sf.Skipped) != 0 {
+		!strings.Contains(sf.Stopped[0].Reason, "suite's budget has $0.20 left") || len(sf.Errors)+len(sf.Skipped) != 0 {
 		t.Errorf("selection.json %+v", sf)
+	}
+
+	// A baseline that costs far more than the runs before it leaves too little for its
+	// candidate: listed as unpaired, left out of the rates.
+	cfg = fixCfg(t, 20)
+	cfg.Budget = 2
+	f = &fixFake{pass: func(RunReq) bool { return true }, costOf: func(n int) float64 {
+		if n == 3 {
+			return 1
+		}
+		return 0.3
+	}}
+	out, err = Fix(context.Background(), &bytes.Buffer{}, cfg, f.run)
+	if !errors.As(err, &rf) || len(f.order) != 4 || !strings.Contains(out.Stopped, "less than a run is expected to cost") {
+		t.Fatalf("%v %v %q", err, f.order, out.Stopped)
+	}
+	if len(out.Pairs) != 2 || out.Pairs[1].Outcome != "unpaired" || out.Baseline.Runs != 1 || out.Cand.Runs != 1 {
+		t.Errorf("pairs %+v baseline %+v", out.Pairs, out.Baseline)
+	}
+}
+
+// A history-less estimate prices a typical run, here a third of this case's: fix still stops
+// before a pair it can't finish, from what its own runs cost, rather than run on past the budget
+// and drop the last pair.
+func TestFixBudgetStopsBeforePair(t *testing.T) {
+	costs := []float64{0.475, 0.345, 0.485, 0.382, 0.428, 0.363, 0.349, 0.49, 0.325, 0.478, 0.404, 0.595, 0.387, 0.52, 0.393}
+	cfg := fixCfg(t, 7)
+	cfg.Budget = 6.19
+	f := &fixFake{pass: func(q RunReq) bool { return q.Index%2 == 0 }, costOf: func(n int) float64 { return costs[n] }}
+	out, err := Fix(context.Background(), &bytes.Buffer{}, cfg, f.run)
+	var rf *RunFailed
+	if !errors.As(err, &rf) {
+		t.Fatalf("%v", err)
+	}
+	if len(f.order) != 13 || out.CostUSD > cfg.Budget || len(out.Pairs) != 6 {
+		t.Fatalf("ran %v, spent $%.2f of $%.2f, %d pairs", f.order, out.CostUSD, cfg.Budget, len(out.Pairs))
+	}
+	for _, p := range out.Pairs {
+		if p.Outcome == "dropped" || p.Outcome == "unpaired" {
+			t.Errorf("pair %d %s", p.I, p.Outcome)
+		}
 	}
 }
 

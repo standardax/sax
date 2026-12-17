@@ -577,7 +577,8 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 - A run passes only on proof: its state is `pass` only when a deciding requirement that proves the task held and
   nothing deciding failed; a keyed run that never used its key, or asked for it, fails; a fault of the test's own
   voids only a failure, and a shown fault changes nothing (`TestSettleRules`, `TestGradeFacts`,
-  `TestVerdictProves`). The vendor's answer to the agent's request proves the task only from a deciding requirement
+  `TestVerdictProves`); a `fix` cassette that answered a URL off the product's hosts the agent kept reading with its
+  first answer is such a fault (`TestStaleReplayVoids`). The vendor's answer to the agent's request proves the task only from a deciding requirement
   that reads it for content on requests kept with `To` and `OK`, and on a run only when the proxy recorded such an
   answer from the agent's own request (never `prepare`'s, a grading command's or the harness fetch tool's), answered
   2xx by a host a credential's scope covers, not blocked or refused, not a `fix` recording or shim and without an
@@ -752,6 +753,11 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   list, `internal/netguard`) is refused before any run, and one that
   resolves there is never reached (`TestPagesURLRefusesLocalPreviews`, `TestPageURLOverlay`,
   `TestPageURLOverlayDialFilter`).
+- `fix`'s cassette serves and stores only reads on the product's domains, its docs root's host and the candidate's
+  hosts, the same in every arm; any other host is live and never stored, so a request catcher the agent makes and
+  polls shows what was delivered to it, in the recording run as in both arms. Within one run a key is served from the
+  cassette at most once: read again, it's live and not stored (`TestCassetteHosts`, `TestCassetteHostsOnly`,
+  `TestCassetteLeavesACatcherLive`, `TestCassetteRepeatIsLive`).
 - `run`, `fix` and `pick` start nothing, and claim no folder, when their estimate (what the runs are expected to cost:
   like runs' median, else a typical run at the model's price, never above `Limits.USD`) is over `-max-usd`, or partly
   unknown under it (whatever else bounds the runs), without `-yes`; under `-max-usd 0` anything paid, `-yes` or not:
@@ -760,7 +766,9 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestCostCheck`, `TestPrintRunEstimate`, `TestFixExpectedEstimate`, `TestPickTypicalMemory`). `-max-usd` caps the runs'
   spend as they run, as the suite's `Budget` does, the lower of the two (`TestMaxUSDCapsTheRuns`), and a run of
   `run` or `fix` starts only on a share of what's left that covers what it's expected to cost
-  (`TestRepeatExpectedAdmission`).
+  (`TestRepeatExpectedAdmission`); in `fix`, once it has made a complete, priced run, what its runs have cost on
+  average, and a baseline only when what's left covers its pair (`TestFixUnderTheBudget`,
+  `TestFixBudgetStopsBeforePair`).
 - Under a plan (`-plan`), a command is capped at what's left of the person's number (or its `-max-usd`, the lower),
   commands at once never hold more than the plan has, a killed command's hold counts as spent, and what each spent
   is recorded; a plan whose money is spent refuses every command (exit 3). A model with no price, a harness, model,

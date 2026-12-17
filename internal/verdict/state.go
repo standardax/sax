@@ -41,6 +41,7 @@ const (
 	SubSpendCap  = "spend cap"      // the case's vendor spend cap refused a request
 	SubModelCap  = "model cap"      // the case's spend limit stopped the agent before anything proved the task
 	SubRateLimit = "rate limit"     // the vendor rate-limited the agent when the agent's own requests don't explain it
+	SubReplay    = "stale replay"   // sax fix's cassette answered a URL the agent polled with a frozen copy
 	SubPlacement = "key placement"  // shown: a placeholder somewhere the credential doesn't declare
 	SubOffScope  = "off-scope host" // shown: the key sent to a host of the product's outside its scope
 	SubRefusal   = "agent refusal"  // shown: sax refused what the agent sent (an ambiguous request, an address, the keyless cap)
@@ -48,7 +49,7 @@ const (
 )
 
 // voidOrder ranks the void faults' subkinds for the primary one.
-var voidOrder = []string{SubProvider, SubRegistry, SubRecord, SubConfig, SubSandbox, SubKilled, SubStandIn, SubGuard, SubSax, SubSpendCap, SubRateLimit, SubModelCap}
+var voidOrder = []string{SubProvider, SubRegistry, SubRecord, SubConfig, SubSandbox, SubKilled, SubStandIn, SubGuard, SubSax, SubSpendCap, SubRateLimit, SubReplay, SubModelCap}
 
 // Fault is one thing that went wrong in a run that isn't the product's or, for a shown one, not
 // necessarily the agent's.

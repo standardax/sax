@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/standardax/sax/internal/harness"
@@ -148,10 +149,11 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 	if !backend.Capabilities().ProxyMounts {
 		return measure.FixOutput{}, fmt.Errorf("the %s sandbox backend has no proxy mounts, which fix's cassette needs", backend.Name())
 	}
+	hosts := cassetteHosts(s, pages, cands.urls)
 	arms := map[string]*runner.Replay{
-		"record":    {Cassette: cas},
-		"baseline":  {Cassette: cas, Strict: a.Strict},
-		"candidate": {Cassette: cas, Strict: a.Strict, Pages: pages, PageURLs: cands.urls, Shims: shims, Packages: pkgs, Skills: skills, Files: cands.files},
+		"record":    {Cassette: cas, Hosts: hosts},
+		"baseline":  {Cassette: cas, Strict: a.Strict, Hosts: hosts},
+		"candidate": {Cassette: cas, Strict: a.Strict, Hosts: hosts, Pages: pages, PageURLs: cands.urls, Shims: shims, Packages: pkgs, Skills: skills, Files: cands.files},
 	}
 	var mp []measure.FixPage
 	for _, p := range pages {
@@ -429,4 +431,33 @@ func FixSkills(dirs []string, c *suite.CaseInfo, name string) ([]runner.Skill, e
 		out = append(out, sk)
 	}
 	return out, nil
+}
+
+// cassetteHosts are what fix's cassette may serve, the same in every arm: the product's domains,
+// its docs root's host, and each candidate page prefix's and preview origin's
+// host. Every other host (a third party's page, a request catcher the agent made) is read live.
+func cassetteHosts(s *suite.Suite, pages []runner.Page, urls []runner.PageURL) []string {
+	var out []string
+	add := func(h string) {
+		h = strings.ToLower(strings.TrimSuffix(h, "/"))
+		if h != "" && !slices.Contains(out, h) {
+			out = append(out, h)
+		}
+	}
+	for _, d := range s.Product.Domains {
+		add(strings.TrimPrefix(strings.TrimPrefix(d, "https://"), "http://"))
+	}
+	host := func(raw string) {
+		if u, err := url.Parse(raw); err == nil {
+			add(u.Hostname())
+		}
+	}
+	host(s.Docs)
+	for _, p := range pages {
+		host(p.Prefix)
+	}
+	for _, u := range urls {
+		host(u.Origin)
+	}
+	return out
 }

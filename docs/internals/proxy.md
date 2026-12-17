@@ -924,8 +924,11 @@ waits `proxy.ShutdownGrace` (40 s, past an MCP OAuth refresh's timeout) for requ
 `replay` (optional; `proxy.Replay`, `internal/proxy/replay.go`) is `sax fix`'s: `{"cassette": "/sax/mnt/cassette",
 "strict": false, "registries": [host patterns], "services": [host patterns], "pages": [{"prefix":
 "https://docs.example.com/guide/", "dir": "/sax/mnt/pages/0"}], "page_urls": [{"prefix": "https://docs.example.com/",
-"target": "https://pr-12.preview.example.app/"}], "shims": [<shim>]}`. Without it nothing below runs.
-The config refuses a page prefix that isn't an http(s) URL without a query, a page URL whose prefix or target isn't
+"target": "https://pr-12.preview.example.app/"}], "shims": [<shim>], "hosts": ["acme.example", "www.shared.example/acme"]}`.
+Without it nothing below runs. The cassette serves and stores only reads under `hosts` (a host and its subdomains, a
+path prefix by whole segments; none: nothing), and each key at most once per proxy, so once per run: a key the run was
+served (a hit, or a miss stored) is live on its next read, never stored (`fixer.served`); a read with `Range` isn't
+marked. The config refuses a host entry that isn't a host or a host and a path, and a page prefix that isn't an http(s) URL without a query, a page URL whose prefix or target isn't
 one (or carries a user), and any shim `CheckShims` refuses (below, "`fix`"). A page URL (`-pages-url`) is served after
 `pages`' files and before the cassette: the request goes upstream to the target's prefix plus the path below the
 overlay's, with its query (`entry.preview`), through the same transport and dial filter as any request, and its

@@ -227,6 +227,8 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 	skipped := map[int]bool{} // baselines whose candidate wasn't run
 	misses := map[string]bool{}
 	var missList []string
+	var madeUSD float64 // what this fix's complete, priced runs cost, for the next one's expected cost
+	var madeN int
 	src.mk = func(arm string, i int) *job {
 		dir := filepath.Join(cfg.Dir, arm, strconv.Itoa(i))
 		var rr reportRun
@@ -234,6 +236,17 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 		var res Result
 		var err error
 		j := &job{scopes: []string{"budget"}, perRun: cfg.Case.LimitUSD, vscopes: vendorScopes(cfg.Case), expect: expect}
+		// Once this fix has made a complete, priced run, a run is expected to cost what its runs
+		// have cost on average, in place of the estimate (from other runs, or a typical run at the
+		// model's price); a baseline starts only when its candidate can follow, so a pair isn't
+		// begun that the budget can't finish.
+		if madeN > 0 {
+			j.expect = madeUSD / float64(madeN)
+		}
+		if arm == "baseline" && j.expect > 0 {
+			j.expect *= 2
+			j.expectWhat = "a pair of runs (baseline and candidate)"
+		}
 		j.run = func(capUSD float64, capSet bool) (float64, string) {
 			q := RunReq{Case: cfg.Case.ID, RunDir: dir, Index: i, BudgetLeft: capUSD, BudgetSet: capSet,
 				Harness: cfg.Harness, Model: cfg.Model, Image: cfg.Image, KeyEnv: cfg.KeyEnv, Arm: arm,
@@ -273,6 +286,10 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 			}
 			out.VendorUSD += j.vendorCost.USD
 			out.CostUSD += rr.CostUSD
+			if rr.Error == "" && rr.Incomplete == "" && !rr.Unpriced && rr.JudgeUnpr == "" && rr.CostUSD > 0 {
+				madeUSD += rr.CostUSD
+				madeN++
+			}
 			out.AgentUSD += rr.AgentUSD
 			out.JudgeUSD += rr.JudgeUSD
 			if rr.Unpriced {
