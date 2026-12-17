@@ -1,6 +1,7 @@
 package saxconfig
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -157,6 +158,19 @@ func TestStageWarning(t *testing.T) {
 		}
 		if res := saxtestJudge(t, c, cs, p); res.Passed() != want {
 			t.Errorf("%s: passed %v, want %v:\n%s", name, res.Passed(), want, res)
+		}
+	}
+
+	// Limited to the go-ahead turn, before the try-it turn, it still warns; to the retry after it,
+	// it doesn't.
+	for turn, warns := range map[string]bool{"go-ahead": true, "retry": false} {
+		c, err := Parse([]byte(stageCase(`, "in_turn": "`+turn+`"`)), "/suite/vendor.json", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := slices.ContainsFunc(c.Warnings, func(w Problem) bool { return w.Path == "/cases/0/checks" })
+		if got != warns {
+			t.Errorf("in_turn %s: warned %v, want %v", turn, got, warns)
 		}
 	}
 

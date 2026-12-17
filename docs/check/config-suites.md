@@ -464,8 +464,8 @@ Every check records what it reads (`reads` in verdict.json), from how it's writt
 - **A case that has the agent try the app** (a `say` follow-up that runs neither when a check fails nor on the agent
   asking: "try it for Pat through the app") warns when, on some path, only such an answer proves the task: "this check
   can be satisfied by the agent's own test calls; limit it to the app's turn". The agent's own test call in its first
-  turn would satisfy it as well as the app's. Add `"in_turn"` naming that follow-up (name it with `"name"`), or an `or`
-  of follow-up turns, to the requests the check reads; `both` needs one part limited this way, `either` every branch.
+  turn would satisfy it as well as the app's. Add `"in_turn"` naming that follow-up (name it with `"name"`) to the requests the
+  check reads, or an `or` of it and a named follow-up after it (a retry), never one before it (a go-ahead); `both` needs one part limited this way, `either` every branch.
   `one_off` cases aren't checked.
 - Each assertion's `proves` in verdict.json says whether it, holding, proves the case's task.
 - An assertion that reads the agent's processes (`processes`, the deliverable's runs) also records its `basis`:

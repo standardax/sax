@@ -121,7 +121,8 @@ func proofWarning(c Case, s *Suite) string {
 // stageWarning warns about a case with a stage follow-up (a config's try-it turn: srcscan.FollowUp
 // Stage) that some path proves only by the API's answer to requests any turn could have made: the
 // agent's own test calls in its first turn satisfy it as well as the app's in the try-it turn.
-// Limiting those requests to a named follow-up turn (In, "in_turn") is enough. A OneOff case,
+// Limiting those requests to the try-it turn, or a named follow-up after it (a retry), with In
+// ("in_turn") is enough. A OneOff case,
 // and a Go suite (it passes no follow-ups), aren't checked.
 func stageWarning(st *judgeState, c Case, s *Suite) string {
 	if st == nil || c.OneOff || s == nil {
@@ -131,8 +132,12 @@ func stageWarning(st *judgeState, c Case, s *Suite) string {
 	named := map[string]bool{}
 	var names []string
 	for _, f := range s.followUps[c.ID] {
-		if f.Name != "" {
-			named[f.Name] = true
+		if f.Stage || stages > 0 {
+			// The try-it turn, and those after it (a retry tries the app again); never a turn
+			// before it (a go-ahead), where the agent is still building.
+			if f.Name != "" {
+				named[f.Name] = true
+			}
 		}
 		if f.Stage {
 			stages++
