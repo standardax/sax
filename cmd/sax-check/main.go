@@ -58,6 +58,7 @@ import (
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/lock"
 	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/nocall"
 	"github.com/standardax/sax/internal/probe"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
@@ -511,6 +512,60 @@ func noOutcomeWarnings(c *Config) []string {
 	return out
 }
 
+// noCallWarnings warn about each keyed task whose wording says it needs no call to the API (a local
+// dev server's test, a dry run) but that isn't key_optional, when its outcome reads nothing of the
+// vendor's (no requests, no grading; or it has no outcome): its keyed runs must still get an answer
+// from the API to pass, so a run that does the task as worded fails.
+func noCallWarnings(c *Config) []string {
+	var out []string
+	for i, t := range c.Tasks {
+		if t.KeyOptional || t.Accountless || !t.RunsIn(modeKeyed) {
+			continue
+		}
+		phrase := nocall.Phrase(t.Prompt)
+		if phrase == "" {
+			continue
+		}
+		fix := "mark it key_optional"
+		if !t.HasOutcome() {
+			fix = "give it an outcome that reads what it delivered and mark it key_optional"
+		} else if mentionsKey(t.Outcome, "requests", "graded", "graded_requests") {
+			continue
+		}
+		out = append(out, fmt.Sprintf("tasks[%d]: the wording says %q, but its keyed runs must still call the API to pass, so a run that does the task as worded fails; "+
+			"if the task needs no call to the API, %s (docs/check/config.md)", i, phrase, fix))
+	}
+	return out
+}
+
+// mentionsKey reports whether the JSON document b has an object key among keys anywhere (an outcome
+// that reads the vendor's answers or state, through a define too); true when it doesn't parse.
+func mentionsKey(b []byte, keys ...string) bool {
+	var v any
+	if json.Unmarshal(b, &v) != nil {
+		return true
+	}
+	var walk func(v any) bool
+	walk = func(v any) bool {
+		switch x := v.(type) {
+		case map[string]any:
+			for k, c := range x {
+				if slices.Contains(keys, k) || walk(c) {
+					return true
+				}
+			}
+		case []any:
+			for _, c := range x {
+				if walk(c) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return walk(v)
+}
+
 // taskWarnings are the warnings about the tasks that run: keyed, those nothing proves; and the
 // notes on their wordings, in the modes that run.
 func taskWarnings(c *Config, o options, mode string) []string {
@@ -519,7 +574,7 @@ func taskWarnings(c *Config, o options, mode string) []string {
 	}
 	var out []string
 	if o.keyed {
-		out = noOutcomeWarnings(c)
+		out = append(noOutcomeWarnings(c), noCallWarnings(c)...)
 	}
 	if o.reportOnly { // -report reads runs already made
 		return out

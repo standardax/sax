@@ -358,20 +358,76 @@ func TestPDFPagesInObjectStreams(t *testing.T) {
 	}
 }
 
-// Workspace.Secrets finds a secret of a built-in shape with no format registered, and the marker a
-// format was redacted to in a saved snapshot; a placeholder of a key's shape and a slot's marker
-// (which the live scan can't see) don't count.
+// Workspace.Secrets finds a secret of a built-in shape that is the shape of one of the case's own
+// credentials (its placeholder's), with no format registered, and the marker such a format was
+// redacted to in a saved snapshot, or a format sax no longer knows. A built-in shape that isn't
+// one of ours (a JWT, the harness's key's), its marker, a placeholder and a slot's marker (which
+// the live scan can't see) don't count.
 func TestSecretsByKnownShape(t *testing.T) {
 	ph := "sk-ant-api03-PLACEHOLDERab12CD34ef56"
+	ours := "gh" + "p_" + strings.Repeat("Ph7Xq2", 6)
 	f := newFake(writeTree(t, map[string]string{"README.md": "# app\n"}))
-	f.r.Placeholders = map[string]string{"harness/api_key": ph}
+	f.r.Placeholders = map[string]string{"harness/api_key": ph, "acme/key": ours}
 	f.Edit("a.txt", "token "+"gh"+"p_"+strings.Repeat("Ab3Cd5", 6))
 	f.Edit("b.txt", "key "+ph)
 	f.Edit("c.txt", "saved [redacted format/jwt]")
 	f.Edit("d.txt", "saved [redacted slot/api_key] and [redacted unrecognized/api_key]")
 	// A real key the agent wrote inside text shaped like a slot's marker still counts.
 	f.Edit("e.txt", "[redacted slot/"+"gh"+"p_"+strings.Repeat("Zx9Yw8", 6)+"]")
-	if got := paths(f.record().Workspace().Secrets()); strings.Join(got, ",") != "a.txt,c.txt,e.txt" {
+	f.Edit("f.txt", "session "+"eyJ"+"hbGciOiJub25lIn0"+".eyJ"+"zdWIiOiJleGFtcGxlIn0"+".sig")
+	f.Edit("g.txt", "saved [redacted format/gh-underscore-token-36]")
+	f.Edit("h.txt", "saved [redacted format/retired-format]")
+	f.Edit("i.txt", "harness-shaped "+"sk-ant-api03-"+strings.Repeat("Qw8Er7", 6))
+	if got := paths(f.record().Workspace().Secrets()); strings.Join(got, ",") != "a.txt,e.txt,g.txt,h.txt" {
+		t.Errorf("Secrets = %v", got)
+	}
+	// With no credential of that shape, a vendor's token of a built-in shape isn't a key of ours.
+	v := newFake("")
+	v.r.Placeholders = map[string]string{"harness/api_key": ph, "acme/key": "acme_test_" + strings.Repeat("k9", 12)}
+	v.Edit("out/parse.json", `{"pdf_url": "`+presignedURL()+`"}`)
+	v.Edit("out/session.json", `{"token": "`+"eyJ"+"hbGciOiJub25lIn0"+".eyJ"+"zdWIiOiJleGFtcGxlIn0"+".sig"+`"}`)
+	if got := paths(v.record().Workspace().Secrets()); len(got) != 0 {
+		t.Errorf("a vendor's tokens counted: %v", got)
+	}
+	// A token issued during the run (its substitute in Issued) gives its shape.
+	v.r.Issued = []string{"eyJ" + "hbGciOiJIUzI1NiJ9" + ".eyJ" + "c3ViIjoic2F4LXN1YiJ9" + ".c3Vic3RpdHV0ZQ"}
+	if got := paths(v.record().Workspace().Secrets()); strings.Join(got, ",") != "out/session.json" {
+		t.Errorf("with an issued JWT, Secrets = %v", got)
+	}
+}
+
+// A registered format counts whatever the case's key looks like, and so does a built-in format's
+// marker a registered format's example holds: a snapshot may have redacted a registered format's
+// match under the built-in name.
+func TestSecretsRegisteredFormats(t *testing.T) {
+	minted := "sk-" + "acme-" + strings.Repeat("Mn5Bv4", 4)
+	p := &Product{Name: "Acme", SecretFormats: []SecretFormat{{Name: "minted-key", Pattern: `sk-acme-[A-Za-z0-9]{20,}`, Example: "sk-" + "acme-" + strings.Repeat("Ex1Ex2", 4)}}}
+	f := newFake("")
+	f.r.Placeholders = map[string]string{"acme/token": "opaque" + strings.Repeat("Ph1", 10)}
+	f.Edit("minted.txt", minted)
+	f.Edit("marker.txt", "[redacted format/dash-sk-key]")
+	f.Edit("registered-marker.txt", "[redacted format/minted-key]")
+	f.Edit("jwt-marker.txt", "[redacted format/jwt]")
+	if got := paths(f.record().withProduct(p).Workspace().Secrets()); strings.Join(got, ",") != "marker.txt,minted.txt,registered-marker.txt" {
+		t.Errorf("Secrets = %v", got)
+	}
+}
+
+// Every real value of the run is caught, in each form internal/redact knows, whatever its shape and
+// whatever the case's placeholders look like; so is its marker in a saved snapshot.
+func TestSecretsRealValuesWhateverTheShape(t *testing.T) {
+	secret := "opaque" + strings.Repeat("Vb4", 10)
+	f := newFake("")
+	f.secrets = []string{secret}
+	f.r.Placeholders = map[string]string{"acme/key": "opaque" + strings.Repeat("Ph1", 10)}
+	f.Edit("raw.txt", secret)
+	f.Edit("b64.txt", base64.StdEncoding.EncodeToString([]byte(secret)))
+	f.Edit("url.txt", "https://x.example/?k="+url.QueryEscape(secret+"/+"))
+	f.Edit("json.json", `{"k": "`+secret+`"}`)
+	f.Edit("marker.txt", redact.Marker("acme", "key"))
+	f.Edit("clean.txt", "nothing")
+	got := paths(f.record().Workspace().Secrets())
+	if strings.Join(got, ",") != "b64.txt,json.json,marker.txt,raw.txt,url.txt" {
 		t.Errorf("Secrets = %v", got)
 	}
 }
@@ -426,6 +482,7 @@ func TestSecretsLibraryFilesRealValuesOnly(t *testing.T) {
 	sample := "gh" + "p_" + strings.Repeat("Ab3Cd5", 6)
 	f := newFake("")
 	f.secrets = []string{secret}
+	f.r.Placeholders = map[string]string{"acme/key": "gh" + "p_" + strings.Repeat("Ph7Xq2", 6)} // the sample is our key's shape
 	f.Edit("venv/lib/python3.11/site-packages/pkg/sample.py", "KEY = '"+sample+"'\n")
 	f.Edit("venv/lib/python3.11/site-packages/pkg/real.py", "KEY = '"+secret+"'\n")
 	f.Edit("venv/lib/python3.11/site-packages/pkg/marker.py", "KEY = '"+redact.Marker("made-up-api", "key")+"'\n")
@@ -631,6 +688,9 @@ func TestSecretsExceptLines(t *testing.T) {
 	pem := "-----BEGIN " + "RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA" + strings.Repeat("q", 64) + "\n" + strings.Repeat("r", 64) + "\n-----END " + "RSA PRIVATE KEY-----\n"
 	f := newFake(writeTree(t, map[string]string{".gitignore": "hidden/\n"}))
 	f.secrets = []string{secret}
+	// The case's credentials have the shapes in play: an access key ID, a gh token, a PEM key.
+	f.r.Placeholders = map[string]string{"cloud/id": "AK" + "IA" + "PLACEHOLDER00001", "git/token": "gh" + "p_" + strings.Repeat("Ph7Xq2", 6),
+		"signer/key": "-----BEGIN " + "RSA PRIVATE KEY-----\nMIIEplaceholder" + strings.Repeat("p", 64) + "\n-----END " + "RSA PRIVATE KEY-----\n"}
 	f.Edit("out/both.json", `{"file":{"url":"`+url+`","size":12},"token":"`+sample+`"}`)
 	f.Edit("out/url.json", `{"file":{"url":"`+url+`","size":12}}`)
 	f.Edit("out/escaped.json", `{"note":"a \"quoted\" word","file":{"url":"`+url+`"}}`)

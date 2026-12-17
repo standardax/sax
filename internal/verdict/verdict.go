@@ -140,6 +140,7 @@ const (
 	OutcomePass       = "pass"
 	OutcomeFail       = "fail"
 	OutcomeUndecided  = "undecided"
+	OutcomeUnread     = "unread" // it applied, but reads workspace files a saved run's copy lacks
 	OutcomeNotApplied = "not_applied"
 )
 
@@ -149,6 +150,8 @@ func AssertionOutcome(a Assertion) string {
 	switch {
 	case !a.Applied:
 		return OutcomeNotApplied
+	case a.Unread != "":
+		return OutcomeUnread
 	case a.Undecided:
 		return OutcomeUndecided
 	case !a.Pass:
@@ -209,6 +212,11 @@ type Assertion struct {
 	Undecided bool `json:"undecided,omitempty"`
 	// NotJudged: no judge was available (saxtest without a stub, offline validation).
 	NotJudged bool `json:"not_judged,omitempty"`
+	// Unread: why the assertion didn't run though it applied: it reads workspace files a saved
+	// run's copy lacks (its snapshot is missing, or left them out). It is also Undecided, so a
+	// reader that doesn't know Unread fails the run rather than pass it; Settle makes a run with a
+	// deciding one not graded, and Passed is false.
+	Unread string `json:"unread,omitempty"`
 
 	// Reads is what the assertion reads: "vendor_state" (sax's own query of the vendor after the
 	// session), "program_output" (the delivered program's output, or the output file a task
@@ -286,13 +294,17 @@ func (a Assertion) Decides() bool { return a.Role != RoleAdvises }
 func (a Assertion) Judged() bool { return a.Source == SourceJudged }
 
 // Passed reports whether the verdict decided (Incomplete is empty), the agent didn't pass its
-// request cap (RequestCap), and every applied, deciding assertion passed. An undecided deciding
+// request cap (RequestCap), no deciding assertion is Unread, and every applied, deciding assertion
+// passed. An undecided deciding
 // assertion makes the run not pass; advising assertions never affect it.
 func (r Run) Passed() bool {
 	if r.Incomplete != "" || r.RequestCap != "" {
 		return false
 	}
 	for _, a := range r.Assertions {
+		if a.Unread != "" && a.Decides() {
+			return false // not graded: it couldn't read the saved workspace
+		}
 		if !a.Applied || !a.Decides() {
 			continue
 		}
@@ -301,6 +313,17 @@ func (r Run) Passed() bool {
 		}
 	}
 	return true
+}
+
+// Unread is the reason of the first deciding assertion that didn't run because it reads workspace
+// files a saved run's copy lacks (Assertion.Unread), "" for none.
+func (r Run) Unread() string {
+	for _, a := range r.Assertions {
+		if a.Unread != "" && a.Decides() {
+			return a.Unread
+		}
+	}
+	return ""
 }
 
 // StoppedUSD is rec.Record.Stopped for a run its case's spend limit (Limits.USD) stopped, and
@@ -340,6 +363,9 @@ const (
 // (rec.Record.Stopped, Incomplete, Unobserved).
 func CutAfterPass(stopped, incomplete string, unobserved bool, v *Run) bool {
 	if stopped != StoppedUSD || !strings.HasPrefix(incomplete, spentPastUSD) || unobserved || v == nil || v.Incomplete != "" {
+		return false
+	}
+	if v.Unread() != "" {
 		return false
 	}
 	required := false

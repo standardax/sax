@@ -533,12 +533,20 @@ type filt[E any] struct {
 	phrase
 	eval  evalFn[E]
 	synth func(s *synth, d eventDraft) bool
+	// ghost, for a filter on files' paths alone, says whether it keeps a file or folder a saved
+	// run's snapshot left out (setGap); nil keeps every one (a filter that reads what they hold).
+	ghost func(r *Record) func(g ghost) bool
 }
 
 func (f filt[E]) node() node { return node{phrase: f.phrase, synth: f.synth} }
 
 func (s Set[E]) with(f filt[E]) Set[E] {
 	out := Set[E]{spec: s.spec.add(f.node()), rec: s.rec}
+	if f.ghost != nil {
+		out.gap = s.gap.filter(f.ghost(s.rec))
+	} else {
+		out.gap = s.gap.filter(nil)
+	}
 	keep := f.eval(s.rec)
 	for i := range s.items {
 		e, m := s.items[i], s.meta[i]
@@ -690,7 +698,7 @@ func (s Set[E]) where(f func(E) bool) Set[E] {
 }
 
 func (s Set[E]) or(o Set[E]) Set[E] {
-	out := Set[E]{spec: s.spec.orWith(o.spec), rec: s.rec}
+	out := Set[E]{spec: s.spec.orWith(o.spec), rec: s.rec, gap: s.gap.union(o.gap)}
 	if out.rec == nil {
 		out.rec = o.rec
 	}
@@ -770,7 +778,7 @@ func (s Set[E]) pick(last bool) Set[E] {
 	if last {
 		n = pickNode(slotLast)
 	}
-	out := Set[E]{spec: s.spec.add(n), rec: s.rec}
+	out := Set[E]{spec: s.spec.add(n), rec: s.rec, gap: s.gap.untrusted()} // which is first isn't known
 	if len(s.items) == 0 {
 		return out
 	}
@@ -881,7 +889,9 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 		a.invalid = fmt.Sprintf("a rate within %v: no window is that short, so it never holds", per)
 	}
 	proves := a.proves
-	a.eval = func(r *Record) outcome {
+	var count func(r *Record) outcome
+	a.eval = func(r *Record) outcome { return gapCount(items.gap, kind, n, len(items.items), count(r)) }
+	count = func(r *Record) outcome {
 		if undecided != "" {
 			return outcome{undecided: true, why: undecided}
 		}
@@ -963,6 +973,20 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 		return false
 	}
 	return a
+}
+
+// gapCount is a count's outcome o on a set of c events with gap g: the saved snapshot lacks files
+// the set may hold, and more files can only add to a count, so one that held stands, and "exactly"
+// past its number stands failed, unless which files are there isn't known at all (noTrust); any
+// other answer reads not run.
+func gapCount(g *setGap, kind string, n, c int, o outcome) outcome {
+	if !g.active() || o.undecided {
+		return o
+	}
+	if !g.noTrust && (o.ok && (kind == "exists" || kind == "atleast" || kind == "morethan") || kind == "exactly" && c > n) {
+		return o
+	}
+	return outcome{undecided: true, gap: g.why, matched: o.matched}
 }
 
 // ---- readers ----
@@ -1065,7 +1089,7 @@ func (s Set[E]) includeIgnored() Set[E] {
 		}
 		return true
 	}}
-	out := Set[E]{spec: s.spec.add(n), rec: s.rec}
+	out := Set[E]{spec: s.spec.add(n), rec: s.rec, gap: s.gap.withHidden()}
 	out.items, out.meta = byPath(append(append([]E(nil), s.items...), s.hidden...), append(append([]evMeta(nil), s.meta...), s.hmeta...))
 	if prev := s.gone; prev != nil {
 		out.gone = func() ([]E, []evMeta) {
