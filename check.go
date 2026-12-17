@@ -354,16 +354,20 @@ type outcome struct {
 	// held, when dyn, is what the assertion proved on this record, in place of its static proves:
 	// an answered set's count (setSpec.answered) proves ReadsAnswer only when one of the events
 	// it kept is an answer from the vendor's API (Record.answerOf); Both takes its parts' strongest,
-	// Either its holding branches' weakest. judgeState.answerHeld reads it.
+	// Either its holding branches' weakest. judgeState.provedOn reads it.
 	dyn  bool
 	held string
 }
 
 // heldOf is what a proved on the record, given its outcome o: o's held when set, else a's
-// static proves.
+// static proves, an answered read's lowered to the response's: only a count of an answered set
+// checks its events against the vendor's API and sets held.
 func heldOf(a Assertion, o outcome) string {
 	if o.dyn {
 		return o.held
+	}
+	if a.proves == runfiles.ReadsAnswer {
+		return runfiles.ReadsResponse
 	}
 	return a.proves
 }

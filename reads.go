@@ -167,6 +167,11 @@ func (o *origin) classes() (reads, proves string) {
 	switch o.kind {
 	case "set":
 		r, p := o.set.classes()
+		if p == runfiles.ReadsAnswer {
+			// A value read from an answered set proves only the response: only a count of the
+			// set's own events checks them against the vendor's API (Record.answerOf).
+			p = runfiles.ReadsResponse
+		}
 		c := readerClass(o.reader)
 		return stronger(r, c), stronger(p, c)
 	case "reply":

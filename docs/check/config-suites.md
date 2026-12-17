@@ -459,7 +459,8 @@ Every check records what it reads (`reads` in verdict.json), from how it's writt
   held on is one the proxy recorded from the agent (not setup's `prepare`, a grading command or the harness's fetch
   tool), answered 2xx by a host a credential's `scope` covers, neither blocked, refused nor served by `fix` from a
   recording or shim, and not marked by a CDN's or WAF's edge. A case with no credential scope gets the warning.
-  A value read from the answer (`{"resp": ..., "of": ...}`) proves only with `"one_off": true`.
+  A value read from the answer (`{"resp": ..., "of": ...}`) proves only with `"one_off": true`. Pair such a check
+  with a `never` on writes to the API, so the agent can't write the answer it then reads.
 - Each assertion's `proves` in verdict.json says whether it, holding, proves the case's task.
 - An assertion that reads the agent's processes (`processes`, the deliverable's runs) also records its `basis`:
   `observed` from a complete process trace, `inferred` from the harness's shell text. The run's `process_basis` is

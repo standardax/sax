@@ -39,6 +39,8 @@ func TestAnsweredReadProves(t *testing.T) {
 		{"exactly none", r.Requests().To(api).OK().WithResp("status", Eq("bounced")).Exactly(0), ""},
 		{"either with a reply", Either(read(r.Requests().To(api).OK()), reply), runfiles.ReadsReply},
 		{"the reply alone", reply, runfiles.ReadsReply},
+		{"a value read from an answered set", That("x", r.Requests().To(api).OK().WithResp("status", Eq("bounced")).Resp("status"), Eq("bounced")), runfiles.ReadsResponse},
+		{"values read from an answered set", r.Requests().To(api).OK().WithResp("status", Eq("bounced")).RespAll("status").Has(Eq("bounced")), runfiles.ReadsResponse},
 		{"a grading command's requests", r.Graded("emails").Requests().To(api).OK().WithResp("status", Eq("bounced")).Exists(), runfiles.ReadsVendorState},
 	} {
 		if tc.a.proves != tc.proves {
@@ -136,7 +138,7 @@ func TestReadOnlyCaseGradesOnTheAnswer(t *testing.T) {
 	}
 
 	// A host outside every credential's scope: the check's To names it, but no answer from it
-	// proves the task, and the lint says so before any run.
+	// proves the task.
 	other := answerCase(func(t *T, r *Record) {
 		t.Require(r.Requests().To(Host("mirror.example").Any()).OK().WithResp("last_event", Eq("bounced")).Exists())
 	})
@@ -144,6 +146,25 @@ func TestReadOnlyCaseGradesOnTheAnswer(t *testing.T) {
 	f.Request("GET", "mirror.example/emails/e-1", 200, "").Response(`{"last_event": "bounced"}`)
 	if v, proves := stateOf(t, f, other); v.State != verdict.StateNotGraded || proves {
 		t.Errorf("outside the scope: state %s, proves %v; want not_graded", v.State, proves)
+	}
+	// A value read from an answered set, inside Both or Either, proves only with OneOff: none of
+	// these checks the answer came from the vendor's API (here, only World.Prepare's request did).
+	f = newFake("")
+	f.Request("GET", "api.acme.example/emails/e-1", 200, "").Response(`{"last_event": "bounced"}`).By(FromPrepare)
+	f.Reply("1", "It bounced permanently.")
+	for name, check := range map[string]func(t *T, r *Record){
+		"both": func(t *T, r *Record) {
+			t.Require(Both(r.Requests().To(Host("api.acme.example").Any()).OK().WithResp("last_event", Eq("bounced")).RespAll("last_event").Has(Eq("bounced")),
+				r.Replies().Text(Contains("bounced")).Exists()))
+		},
+		"either": func(t *T, r *Record) {
+			v := That("x", r.Requests().To(Host("api.acme.example").Any()).OK().WithResp("last_event", Eq("bounced")).Resp("last_event"), Eq("bounced"))
+			t.Require(Either(v, v))
+		},
+	} {
+		if v, proves := stateOf(t, f, answerCase(check)); v.State != verdict.StateNotGraded || proves {
+			t.Errorf("a value from an answered set under %s: state %s, proves %v; want not_graded", name, v.State, proves)
+		}
 	}
 	noScope := Case{ID: "ops/bounced", KeyOptional: true, Check: bounceCheck}
 	if w := proofWarning(noScope, nil); !strings.Contains(w, "no check proves") {
