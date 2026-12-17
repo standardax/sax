@@ -120,7 +120,8 @@ func TestProof(t *testing.T) {
 		{"vendor state", v(held("vendor_state", false)), BasisVerified},
 		{"either of a judge and a file", v(held("workspace", true)), BasisUncalibratedJudge},
 		{"a judge beside the vendor's state", v(held("judge", true), held("vendor_state", false)), BasisVerified},
-		{"one-off response", v(held("response", false)), BasisVendorResponse},
+		{"a response", v(held("response", false)), BasisVendorResponse},
+		{"a response beside a workspace file", v(held("workspace", false)), BasisVendorResponse},
 		{"legacy status", verdict.Run{SchemaVersion: 4}, BasisHTTPStatus},
 	} {
 		if got, _ := proofOf(c.v); got != c.want {

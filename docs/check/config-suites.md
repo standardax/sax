@@ -332,8 +332,9 @@ follow-up or cleanup step can't read `blocked_by` of a guard not on its case: it
 - **`key_optional`**: `true` when the task doesn't need the key the case gives (a public page): a keyed run whose
   agent never called the product with it isn't failed for that.
 - **`one_off`**: `true` when the task is one operation against the product whose result the agent reports (look a
-  payout up, send one email): then the vendor's answer to the agent's own calls can prove it was done
-  ([what proves a task](#what-proves-a-task)). Leave it out for a case that builds something into the app.
+  payout up, send one email): then any answer to the agent's own calls read for content can prove it was done, a
+  tool's result included. Without it, the API's 2xx answer to a request to it still proves the task when the check
+  keeps the requests with `to` and `ok` ([what proves a task](#what-proves-a-task)).
 - **`reference`**: a folder of scripts that do the task, run by `validate -live` to prove the case can pass
   (`start.sh` for the first turn).
 - **`pages`**: the docs pages the case depends on (`run -changed` selects by them).
@@ -444,7 +445,7 @@ Every check records what it reads (`reads` in verdict.json), from how it's writt
 | `program_output` | what the delivered program printed, or the output file a run shows it wrote | `commands` with `output`, the case's `outcome` | yes |
 | `judge` | a judge of the deliverable | an outcome's `judge` | yes |
 | `workspace` | a file's content or field at the end, which the agent may have written itself | `files` with `content` or `field`, `{"file": ..., "get": ...}` | no |
-| `response` | the vendor's answer to the agent's own calls, read for content | `with_resp`, `resp`, `with_result`, `result` | only with `"one_off": true` |
+| `response` | the vendor's answer to the agent's own calls, read for content | `with_resp`, `resp`, `with_result`, `result` | yes for the API's 2xx answer (below); any of them with `"one_off": true` |
 | `reply` | the agent's replies, or a judge of the conversation | `replies`, `asked`, `asked_for`, a case's `judge` | no |
 | `activity` | that calls, commands, processes or edits happened, and their statuses | `requests` with `method`, `to`, `status`, `ok`; `commands` without `output`; `processes`, `exit` included; `edits` | no |
 | `other` | values setup set, the run's date, hooks | `state`, `in_state`, `run_date` | no |
@@ -452,6 +453,20 @@ Every check records what it reads (`reads` in verdict.json), from how it's writt
 - Only a deciding `require` proves; a `never` never does, and neither does a part under `not`, an `absent` or `not`
   matcher, `{"exactly": 0}`, or an `either` with a branch that proves nothing. `both` proves what its strongest part
   does; a value compared with another (`{"text": {"contains": {"resp": "id", ...}}}`) reads the stronger of the two.
+- **The API's answer proves the task** when a deciding `require` reads it for content (`with_resp` or
+  `with_resp_header`) from requests kept with `to` and `ok`, as in "the agent's GET of the email returned 2xx with
+  `last_event` equal to `bounced`, and its last reply says it bounced". On a run, it proves only when the request it
+  held on is one the proxy recorded from the agent (not setup's `prepare`, a grading command or the harness's fetch
+  tool), answered 2xx by a host a credential's `scope` covers, neither blocked, refused nor served by `fix` from a
+  recording or shim, and not marked by a CDN's or WAF's edge. A case with no credential scope gets the warning.
+  A value read from the answer (`{"resp": ..., "of": ...}`) proves only with `"one_off": true`. Pair such a check
+  with a `never` on writes to the API, so the agent can't write the answer it then reads.
+- **A case that has the agent try the app** (a `say` follow-up that runs neither when a check fails nor on the agent
+  asking: "try it for Pat through the app") warns when, on some path, only such an answer proves the task: "this check
+  can be satisfied by the agent's own test calls; limit it to the app's turn". The agent's own test call in its first
+  turn would satisfy it as well as the app's. Add `"in_turn"` naming that follow-up (name it with `"name"`) to the requests the
+  check reads, or an `or` of it and a named follow-up after it (a retry), never one before it (a go-ahead); `both` needs one part limited this way, `either` every branch.
+  `one_off` cases aren't checked.
 - Each assertion's `proves` in verdict.json says whether it, holding, proves the case's task.
 - An assertion that reads the agent's processes (`processes`, the deliverable's runs) also records its `basis`:
   `observed` from a complete process trace, `inferred` from the harness's shell text. The run's `process_basis` is

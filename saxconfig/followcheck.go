@@ -216,3 +216,33 @@ func followUpOptions(neutral bool) []sax.TurnOption {
 	}
 	return []sax.TurnOption{sax.Templated()}
 }
+
+// condNegates reports whether follow-up condition cond holds when something didn't happen: a not, or
+// a both or either with one. A follow-up that runs then retries or nudges (a check's define
+// failing, written as its not); it never marks a turn that tries the app (srcscan.FollowUp Stage).
+func (l *loader) condNegates(cond *node) bool {
+	cond = l.unref(cond)
+	if cond == nil || cond.kind != 'o' {
+		return false
+	}
+	if cond.get("not") != nil {
+		return true
+	}
+	for _, k := range []string{"both", "either"} {
+		if parts := cond.get(k); parts != nil && parts.kind == 'a' {
+			for _, p := range parts.arr {
+				if l.condNegates(p) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// stageTurn reports whether follow-up tn of kind tries the app (srcscan.FollowUp Stage): a say
+// that runs neither when a check fails, when something didn't happen, nor on the agent asking.
+func (l *loader) stageTurn(tn *node, kind string, cc caseChecks) bool {
+	cond := tn.get("if")
+	return kind == "say" && !l.checkFailed(cond, cc) && !l.condNegates(cond) && !l.mentions(cond, []string{"asked", "asked_for"}, map[string]bool{})
+}

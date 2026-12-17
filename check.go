@@ -104,6 +104,9 @@ type Assertion struct {
 	// reads is what the assertion reads, proves what its holding proves ("" for nothing): see
 	// reads.go. verdict.Assertion.Reads and Proves are made from them.
 	reads, proves string
+	// scoped, when set, says whether a proves the task without an answer from requests no stage
+	// turn limits (judgeState.scopedProof): an answered count, Both and Either set it.
+	scoped func(st *judgeState, stage func(turn string) bool) bool
 	// guards are the guards whose blocks it reads (BlockedBy; "*" for any): a deciding Never naming
 	// a guard makes it a constraint the case tests.
 	guards []string
@@ -350,6 +353,26 @@ type outcome struct {
 	failed string
 	// why is the reason for an answer sax gave without a judge (a deliverable that never ran).
 	why string
+
+	// held, when dyn, is what the assertion proved on this record, in place of its static proves:
+	// an answered set's count (setSpec.answered) proves ReadsAnswer only when one of the events
+	// it kept is an answer from the vendor's API (Record.answerOf); Both takes its parts' strongest,
+	// Either its holding branches' weakest. judgeState.provedOn reads it.
+	dyn  bool
+	held string
+}
+
+// heldOf is what a proved on the record, given its outcome o: o's held when set, else a's
+// static proves, an answered read's lowered to the response's: only a count of an answered set
+// checks its events against the vendor's API and sets held.
+func heldOf(a Assertion, o outcome) string {
+	if o.dyn {
+		return o.held
+	}
+	if a.proves == runfiles.ReadsAnswer {
+		return runfiles.ReadsResponse
+	}
+	return a.proves
 }
 
 func (a Assertion) evalOn(r *Record) outcome {
@@ -506,8 +529,16 @@ func eitherA(as []Assertion) Assertion {
 		judged:  anyJudgedA(as),
 		reads:   foldReads(as, weaker),
 		proves:  foldProves(as, weaker),
-		guards:  guardsOfA(as),
-		basis:   basisOfA(as),
+		scoped: func(st *judgeState, stage func(string) bool) bool {
+			for _, a := range as {
+				if !st.scopedProof(a, stage) {
+					return false // it can hold on that branch alone
+				}
+			}
+			return len(as) > 0
+		},
+		guards: guardsOfA(as),
+		basis:  basisOfA(as),
 
 		basisByTrace: slices.ContainsFunc(as, func(a Assertion) bool { return a.basisByTrace }),
 		killed:       killedOfA(as),
@@ -522,6 +553,12 @@ func eitherA(as []Assertion) Assertion {
 					}
 					o := a.evalOn(r)
 					if o.ok {
+						if !out.ok {
+							out.held = heldOf(a, o)
+						} else {
+							out.held = weaker(out.held, heldOf(a, o))
+						}
+						out.dyn = true // held: its holding branches' weakest
 						out.ok = true
 						out.matched = append(out.matched, o.matched...)
 					}
@@ -530,6 +567,9 @@ func eitherA(as []Assertion) Assertion {
 			}
 			if out.ok {
 				out.undecided, out.notJudged = false, false
+			}
+			if !out.ok {
+				out.dyn, out.held = false, ""
 			}
 			return out
 		},
@@ -555,8 +595,11 @@ func bothA(as []Assertion) Assertion {
 		judged:  anyJudgedA(as),
 		reads:   foldReads(as, stronger),
 		proves:  foldProves(as, stronger),
-		guards:  guardsOfA(as),
-		basis:   basisOfA(as),
+		scoped: func(st *judgeState, stage func(string) bool) bool {
+			return slices.ContainsFunc(as, func(a Assertion) bool { return st.scopedProof(a, stage) })
+		},
+		guards: guardsOfA(as),
+		basis:  basisOfA(as),
 
 		basisByTrace: slices.ContainsFunc(as, func(a Assertion) bool { return a.basisByTrace }),
 		killed:       killedOfA(as),
@@ -573,6 +616,8 @@ func bothA(as []Assertion) Assertion {
 				if !o.ok {
 					return outcome{j: o.j}
 				}
+				out.held = stronger(out.held, heldOf(a, o))
+				out.dyn = true // held: its parts' strongest
 				out.matched = append(out.matched, o.matched...)
 				if out.j == nil {
 					out.j = o.j
@@ -696,7 +741,7 @@ type judgeState struct {
 	// reads is what the next assertion reads (saxhook.Reads), for verdict.Assertion.Reads: a task
 	// outcome's class, over the assertion's own.
 	reads string
-	// oneOff is the case's OneOff: the vendor's answer to the agent's calls proves its task.
+	// oneOff is the case's OneOff: any answer to the agent's calls proves its task.
 	oneOff bool
 }
 
@@ -1050,7 +1095,7 @@ func (st *judgeState) verdict(canDecide bool) verdict.Run {
 			Source:      verdict.SourceCode,
 			Role:        verdict.RoleDecides,
 			Reads:       cmp.Or(r.reads, r.a.reads, runfiles.ReadsOther),
-			Proves:      st.provesCase(r),
+			Proves:      st.provesCase(r) && (!holds || st.provedOn(r)),
 			Basis:       r.a.basisOn(st.rec),
 		}
 		if r.a.judged {
@@ -1123,7 +1168,35 @@ func (st *judgeState) provesCase(r aRes) bool {
 	if r.kind != "require" || r.baseline || r.out.panicked != "" || r.out.failed != "" || r.a.proves == "" {
 		return false
 	}
-	return runfiles.ProvingReads(cmp.Or(r.reads, r.a.proves), st.oneOff)
+	c := st.provingClass(r)
+	if c == runfiles.ReadsAnswer && (st.rec == nil || len(st.rec.answerScope) == 0) {
+		return false // no credential scope: no answer can come from the vendor's API
+	}
+	return runfiles.ProvingReads(c, st.oneOff)
+}
+
+// provingClass is the class that decides whether r proves the case's task: a task outcome's
+// (saxhook.Reads) over the assertion's own proves, except that an answered read
+// (runfiles.ReadsAnswer) stands when the outcome's class wouldn't prove.
+func (st *judgeState) provingClass(r aRes) string {
+	c := cmp.Or(r.reads, r.a.proves)
+	if r.a.proves == runfiles.ReadsAnswer && !runfiles.ProvingReads(c, st.oneOff) {
+		c = runfiles.ReadsAnswer
+	}
+	return c
+}
+
+// provedOn reports whether r, which held, proved the case's task on this record: provesCase, and,
+// when what proves it is an answered read, an answer from the vendor's API among the events it
+// kept (outcome.held: Record.answerOf).
+func (st *judgeState) provedOn(r aRes) bool {
+	if !st.provesCase(r) {
+		return false
+	}
+	if st.provingClass(r) != runfiles.ReadsAnswer {
+		return true
+	}
+	return r.out.dyn && runfiles.ProvingReads(r.out.held, st.oneOff)
 }
 
 // undecidedConditions are an assertion for each Branch or When condition that was reached and
@@ -1244,6 +1317,9 @@ func judge(r *Record, c Case, bls []baseline, codeRole, judgeRole Role) *judgeSt
 	t := newT(r)
 	t.st.codeRole, t.st.judgeRole, t.st.caseJudged = codeRole, judgeRole, c.JudgedRole
 	t.st.oneOff = c.OneOff
+	if r != nil {
+		r.answerScope = answerScope(c.World)
+	}
 	run := func(name string, baseline bool, f func(*T, *Record)) {
 		defer func() {
 			if p := recover(); p != nil {

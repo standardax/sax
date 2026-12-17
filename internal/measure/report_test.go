@@ -373,3 +373,14 @@ func TestCostLineNamesCustomPrices(t *testing.T) {
 		t.Errorf("claude code: %q", got)
 	}
 }
+
+// The Passed row says how many runs weren't graded when none was, never "--" beside requirements
+// that passed; a column whose runs were void stays "--".
+func TestPassedCellNotGraded(t *testing.T) {
+	req := assertionReport{Kind: "require", Description: "read the answer", Applied: 1, Pass: rateOf(1, 1)}
+	t1 := table{}
+	checkRows(&t1, textfmt.For(false), []column{{notGraded: 1, deciding: []assertionReport{req}}, {deciding: []assertionReport{req}}}, false)
+	if len(t1.rows) == 0 || t1.rows[0].label != "Passed" || strings.Join(t1.rows[0].cells, "|") != "1 not graded|"+textfmt.For(false).None {
+		t.Fatalf("Passed row: %+v", t1.rows)
+	}
+}

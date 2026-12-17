@@ -21,6 +21,13 @@ type FollowUp struct {
 	// Note says why the text sent isn't the author's own, or why it is ("" for neither): a config
 	// suite's follow-up that runs when a check fails sends a neutral text unless it asserts.
 	Note string `json:"note,omitempty"`
+
+	// Name is the turn's name ("" for none), and Stage says it's a planned stage of the task (a
+	// config's say that doesn't run on a check failing or on the agent asking): a try-it turn. A
+	// check proved only by the API's answer must be limited to such a turn (sax's proof warning).
+	// Neither is in the manifest.
+	Name  string `json:"-"`
+	Stage bool   `json:"-"`
 }
 
 // turnMethods are Session's methods that send a turn, and Handover, which changes what the agent

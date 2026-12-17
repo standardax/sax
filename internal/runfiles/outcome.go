@@ -35,27 +35,32 @@ const (
 	ReadsWorkspace     = "workspace"      // a workspace file's content or field at the session's end: never proof (ProvingReads)
 	ReadsDeclared      = "declared"       // code its author declared proves the outcome (Assertion.ProvesOutcome)
 	ReadsResponse      = "response"       // what the vendor answered the agent's requests in the session
-	ReadsReply         = "reply"          // the agent's replies, or a judge of the conversation
-	ReadsActivity      = "activity"       // that calls, commands, edits or emails happened, or their statuses
-	ReadsOther         = "other"          // anything else (values setup set, the run's date, custom code)
+	// ReadsAnswer is never what an assertion reads, only what it proves: a response read for
+	// content from requests kept to the vendor's API (To) and to its 2xx answers (OK), which,
+	// held on an answer the proxy recorded from a credential's scope, proves a case's task.
+	ReadsAnswer   = "answer"
+	ReadsReply    = "reply"    // the agent's replies, or a judge of the conversation
+	ReadsActivity = "activity" // that calls, commands, edits or emails happened, or their statuses
+	ReadsOther    = "other"    // anything else (values setup set, the run's date, custom code)
 )
 
 // readsRank orders the classes: a higher one is stronger evidence of the outcome.
 var readsRank = map[string]int{"": 0, ReadsOther: 1, ReadsActivity: 2, ReadsReply: 3, ReadsResponse: 4, ReadsDeclared: 5,
-	ReadsWorkspace: 6, ReadsJudge: 7, ReadsProgramOutput: 8, ReadsVendorState: 9}
+	ReadsWorkspace: 6, ReadsAnswer: 7, ReadsJudge: 8, ReadsProgramOutput: 9, ReadsVendorState: 10}
 
 // StrongerReads reports whether class a is stronger evidence of the outcome than b.
 func StrongerReads(a, b string) bool { return readsRank[a] > readsRank[b] }
 
 // ProvingReads reports whether a deciding requirement that reads class c, and held, proves a
 // case's task was done: the vendor's state sax queried, the deliverable (its output or a judge of
-// it), code declared to prove it, and, for a one-off operation only (Case.OneOff), the vendor's
-// answer to the agent's own calls. A workspace file's content never does: it's whatever the agent
-// left there, so a task outcome reads its deliverable's output_file as the program's output only
-// on a run that shows the program wrote it.
+// it), code declared to prove it, the vendor's 2xx answer to the agent's request to its API
+// (ReadsAnswer), and, for a one-off operation only (Case.OneOff), any other answer to the agent's
+// own calls. A workspace file's content never does: it's whatever the agent left there, so a task
+// outcome reads its deliverable's output_file as the program's output only on a run that shows
+// the program wrote it.
 func ProvingReads(c string, oneOff bool) bool {
 	switch c {
-	case ReadsVendorState, ReadsProgramOutput, ReadsJudge, ReadsDeclared:
+	case ReadsVendorState, ReadsProgramOutput, ReadsJudge, ReadsDeclared, ReadsAnswer:
 		return true
 	case ReadsResponse:
 		return oneOff

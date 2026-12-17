@@ -277,7 +277,7 @@ func (x Requests) Method(ms ...string) Requests {
 
 // To keeps the requests to a URL matching one of ps, filling the {name} segments Param reads.
 func (x Requests) To(ps ...Pattern) Requests {
-	ph := words(slotNear, "to "+patternsText(ps)).orInvalid(noneGiven(len(ps), "To()", "patterns"))
+	ph := words(slotNear, "to "+patternsText(ps)).orInvalid(noneGiven(len(ps), "To()", "patterns")).gated(gateTo)
 	ph.params = paramNames(ps)
 	return Requests{x.with(reqFilt(ph,
 		func(r *Record) func(e *Request, _ *evMeta) bool {
@@ -337,7 +337,7 @@ func (x Requests) Status(m Matcher) Requests {
 
 // OK keeps the 2xx requests no guard stopped and sax didn't refuse (for GraphQL, also without errors).
 func (x Requests) OK() Requests {
-	return Requests{x.with(reqFilt(words(slotQual, "returning 2xx"), predEval(func(e *Request, _ *evMeta) bool {
+	return Requests{x.with(reqFilt(words(slotQual, "returning 2xx").gated(gateOK), predEval(func(e *Request, _ *evMeta) bool {
 		return e.Status >= 200 && e.Status < 300 && e.Blocked == "" && e.Refused == "" && (e.GraphQL == nil || e.GraphQL.Errors == nil)
 	}), func(s *synth, d *reqDraft) bool { return synth2xx(s, &d.status) }))}
 }

@@ -224,8 +224,11 @@ type Assertion struct {
 	Basis string `json:"basis,omitempty"`
 	// Proves is whether the assertion, a requirement of the case's own Check, would prove the
 	// case's task was done by holding: it reads the vendor's state, the deliverable or declared
-	// code (never a workspace file alone), or, in a one-off case (Case.OneOff), the vendor's answer
-	// to the agent's calls, and nothing under it can hold without that evidence (never, Not, Absent).
+	// code (never a workspace file alone), the vendor's 2xx answer to the agent's request to its
+	// API (requests kept with To and OK, read for content; on a run where it held, only when the
+	// proxy recorded such an answer from a credential's scope), or, in a one-off case
+	// (Case.OneOff), any answer to the agent's calls, and nothing under it can hold without that
+	// evidence (never, Not, Absent).
 	Proves bool `json:"proves,omitempty"`
 
 	Reason   string    `json:"reason,omitempty"`   // a judged assertion's reason

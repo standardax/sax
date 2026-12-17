@@ -139,7 +139,7 @@ func printCaseBlock(w io.Writer, b []groupReport, summary string, g textfmt.Glyp
 	t := table{head: harnessHeads(b, o.verbose), maxCell: cellCap(len(b)), wrap: o.verbose}
 	cols := make([]column, len(b))
 	for i, gr := range b {
-		cols[i] = column{head: []string{harnessName(gr.Harness)}, pass: gr.Pass, deciding: gr.Deciding, advising: gr.Advising, metrics: gr.Metrics, twice: gr.twice}
+		cols[i] = column{head: []string{harnessName(gr.Harness)}, pass: gr.Pass, notGraded: gr.NotGraded, deciding: gr.Deciding, advising: gr.Advising, metrics: gr.Metrics, twice: gr.twice}
 		if len(gr.Wordings) > 1 {
 			cols[i].wordings = gr.Wordings
 		}

@@ -75,7 +75,7 @@ const (
 	// BasisVerified: the vendor's state, the delivered program's output (an output file it wrote),
 	// declared code, or a judge calibrated against a person's labels proved it.
 	BasisVerified = "verified_outcome"
-	// BasisVendorResponse: the vendor's answer to the agent's own calls proved a one-off case.
+	// BasisVendorResponse: the vendor's answer to the agent's own calls proved it.
 	BasisVendorResponse = "vendor_response"
 	// BasisUncalibratedJudge: a model judge decided, unchecked against a person's labels.
 	BasisUncalibratedJudge = "uncalibrated_judge"

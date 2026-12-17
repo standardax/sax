@@ -74,9 +74,10 @@
 // noise. Reports show each assertion's kind and role.
 //
 // A run passes only when a deciding requirement that proves the task held (verdict.Assertion.Proves:
-// it reads the vendor's state a Grade queried, the deliverable, or, for a OneOff case, the
-// vendor's answer to the agent's calls; never a workspace file alone, which the agent may have
-// written itself) and nothing deciding failed. A run with
+// it reads the vendor's state a Grade queried, the deliverable, the vendor's 2xx answer to the
+// agent's request to its API (Requests().To(...).OK().WithResp(...)), or, for a OneOff case, any
+// answer to the agent's calls; never a workspace file alone, which the agent may have written
+// itself) and nothing deciding failed. A run with
 // nothing failed and nothing proved is not graded. A keyed run whose agent never used the key
 // it was given (unless KeyOptional), or ended by asking for it, fails. A failure the test's own
 // fault caused (a guard that protects the account, the spend cap, a stand-in key the proxy
@@ -400,10 +401,12 @@ type Case struct {
 	JudgedRole Role
 
 	// OneOff says the case's task is a one-off operation against the product (look a payout up,
-	// send one email), whose result the agent reports: the vendor's answer to the agent's own
-	// calls, read for content (WithResp, Resp, WithResult), proves it was done. Without it, the case
-	// builds something into the app, and only the deliverable or a grading command's query of the
-	// vendor (Grade) proves it (never a workspace file's content alone). See "What proves a task".
+	// send one email), whose result the agent reports: any answer to the agent's own calls, read
+	// for content (WithResp, Resp, WithResult), proves it was done. Without it, the vendor's 2xx
+	// answer to a request to its API proves it only when the check keeps the requests with To and
+	// OK and reads the answer with WithResp or WithRespHeader; otherwise only the deliverable or a
+	// grading command's query of the vendor (Grade) does (never a workspace file's content alone).
+	// See "What proves a task".
 	OneOff bool
 
 	// KeyOptional says the task doesn't need the credentials the case gives (a public page): a

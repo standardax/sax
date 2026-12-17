@@ -577,7 +577,15 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 - A run passes only on proof: its state is `pass` only when a deciding requirement that proves the task held and
   nothing deciding failed; a keyed run that never used its key, or asked for it, fails; a fault of the test's own
   voids only a failure, and a shown fault changes nothing (`TestSettleRules`, `TestGradeFacts`,
-  `TestVerdictProves`). sax killing a program a deciding check read is such a fault (`setup/process killed`) only when
+  `TestVerdictProves`). The vendor's answer to the agent's request proves the task only from a deciding requirement
+  that reads it for content on requests kept with `To` and `OK`, and on a run only when the proxy recorded such an
+  answer from the agent's own request (never `prepare`'s, a grading command's or the harness fetch tool's), answered
+  2xx by a host a credential's scope covers, not blocked or refused, not a `fix` recording or shim and without an
+  edge's mark; the reply alone, a workspace file alone, `Not`, `Never` or an `Either` with the reply prove nothing, and
+  a case with no credential scope gets the warning (`TestAnsweredReadProves`, `TestReadOnlyCaseGradesOnTheAnswer`,
+  `TestEitherAnswerAndAStrongerProof`, `TestAnsweredReadProvesACase`). A config case with a follow-up that has the
+  agent try the app warns when some path proves only by such an answer to requests no follow-up turn limits
+  (`TestStageWarning`, `TestScopedProof`). sax killing a program a deciding check read is such a fault (`setup/process killed`) only when
   it stopped the agent's processes inside one of the agent's turns; its stop after the session and a stopped sandbox
   never are (`TestProcessKilledFault`). Every writer and `results.Run` settle the state by the same rule, and settling again gives
   the same state (`TestSettleRules`).

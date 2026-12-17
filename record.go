@@ -31,6 +31,9 @@ type Record struct {
 	secrets []string
 	product *Product
 	ask     map[string]bool
+	// answerScope is the case's answerScope, set by judge: where an answer that proves its task
+	// may come from (Record.answerOf).
+	answerScope []Pattern
 
 	once  sync.Once
 	reqs  Set[Request]

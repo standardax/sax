@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/query"
+	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -61,6 +62,26 @@ type phrase struct {
 	reads, proves string
 	// guards are the guards the filter keeps blocks of (BlockedBy; "*" for Blocked, any guard).
 	guards []string
+	// gate marks a requests filter setSpec.answered reads: gateOK (OK) or gateTo (To); "" for none.
+	gate string
+	// ownResp says the filter reads the response itself, and keeping it proves that (own with
+	// ReadsResponse and no matcher that can match an absent value): WithResp, WithRespHeader.
+	ownResp bool
+	// turn is the turn an In filter keeps the events of: a check proved only by the API's answer
+	// is limited to the app's turn when it's a stage follow-up's (scopedProof).
+	turn string
+}
+
+// The gates of an answered requests set (setSpec.answered).
+const (
+	gateOK = "ok"
+	gateTo = "to"
+)
+
+// gated is ph marked as one of an answered set's gates.
+func (ph phrase) gated(g string) phrase {
+	ph.gate = g
+	return ph
 }
 
 // naming is ph keeping the blocks of the guards named ("*": any).
@@ -89,6 +110,7 @@ func (sp *setSpec) guardsNamed() []string {
 // file's content), with its matchers ms: it proves c unless a matcher can match an absent value.
 func (ph phrase) own(c string, ms ...Matcher) phrase {
 	ph.reads, ph.proves = filterClass(c, ms...)
+	ph.ownResp = c == runfiles.ReadsResponse && (len(ms) == 0 || !allClass(ms).neg)
 	return ph
 }
 
@@ -255,6 +277,71 @@ func (sp *setSpec) binds(name string) bool {
 	}
 	for _, n := range sp.nodes {
 		if slices.Contains(n.params, name) || (n.or != nil && n.or.left.binds(name) && n.or.right.binds(name)) {
+			return true
+		}
+	}
+	return false
+}
+
+// answeredOutcome is o, a count of items at idx that holds, with what it proved (outcome.held) when its
+// static proves is ReadsAnswer: that, only when one of the events is an answer from the vendor's
+// API (Record.answerOf), else the response's class.
+func answeredOutcome[E any](r *Record, items Set[E], proves string, o outcome, idx []int) outcome {
+	if proves != runfiles.ReadsAnswer || !o.ok {
+		return o
+	}
+	o.dyn, o.held = true, runfiles.ReadsResponse
+	if r == nil {
+		r = items.rec
+	}
+	for _, i := range idx {
+		if q, ok := any(items.items[i]).(Request); ok && r.answerOf(q) {
+			o.held = runfiles.ReadsAnswer
+			break
+		}
+	}
+	return o
+}
+
+// answered reports whether the spec keeps only the agent's requests to a To pattern that got a
+// 2xx answer (OK) and reads that answer for content (WithResp, WithRespHeader): then a check that
+// holds on it proves the task (runfiles.ReadsAnswer), once its answers pass answerScope. Each of
+// the three may come before or after an Or, as long as every side of the Or has it.
+func (sp *setSpec) answered() bool {
+	if sp == nil || sp.kind != "requests" || !sp.agentRequests() {
+		return false
+	}
+	return sp.hasGate(func(ph phrase) bool { return ph.gate == gateOK }) && sp.hasGate(func(ph phrase) bool { return ph.gate == gateTo }) &&
+		sp.hasGate(func(ph phrase) bool { return ph.ownResp })
+}
+
+// agentRequests reports whether the spec, and every side of each Or in it, is the agent's
+// requests (base ""), never a grading command's.
+func (sp *setSpec) agentRequests() bool {
+	if sp == nil || sp.base != "" {
+		return false
+	}
+	for _, n := range sp.nodes {
+		if n.or != nil && (!n.or.left.agentRequests() || !n.or.right.agentRequests()) {
+			return false
+		}
+	}
+	return true
+}
+
+// hasGate reports whether a filter of the spec satisfies is, or every side of an Or has one.
+func (sp *setSpec) hasGate(is func(phrase) bool) bool {
+	if sp == nil {
+		return false
+	}
+	for _, n := range sp.nodes {
+		if n.or != nil {
+			if n.or.left.hasGate(is) && n.or.right.hasGate(is) {
+				return true
+			}
+			continue
+		}
+		if is(n.phrase) {
 			return true
 		}
 	}
@@ -525,7 +612,7 @@ func (s Set[E]) before(mo Moment) Set[E] {
 }
 
 func (s Set[E]) in(t Reply) Set[E] {
-	return s.with(metaFilt[E](phrase{text: "in " + t.what(), slot: slotNear},
+	return s.with(metaFilt[E](phrase{text: "in " + t.what(), slot: slotNear, turn: t.Name},
 		func(r *Record) func(m *evMeta) bool {
 			return func(m *evMeta) bool { return t.Happened() && m.turn == t.Name }
 		},
@@ -780,6 +867,12 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 	if n <= 0 && (kind == "exactly" || kind == "atleast") {
 		a.proves = "" // none of them, or any number: it holds with nothing there
 	}
+	if a.proves == runfiles.ReadsAnswer {
+		spec := s.spec
+		a.scoped = func(_ *judgeState, stage func(turn string) bool) bool {
+			return spec.hasGate(func(ph phrase) bool { return ph.turn != "" && stage(ph.turn) })
+		}
+	}
 	if n < 0 && a.invalid == "" && (kind == "exactly" || kind == "atleast" || kind == "morethan") {
 		// A negative count: exactly never holds, at least and more than always do.
 		a.invalid = fmt.Sprintf("a count of %d: no set has a negative number of events", n)
@@ -787,29 +880,32 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 	if kind == "rate" && per <= 0 && a.invalid == "" {
 		a.invalid = fmt.Sprintf("a rate within %v: no window is that short, so it never holds", per)
 	}
-	a.eval = func(*Record) outcome {
+	proves := a.proves
+	a.eval = func(r *Record) outcome {
 		if undecided != "" {
 			return outcome{undecided: true, why: undecided}
 		}
+		held := func(o outcome, idx []int) outcome { return answeredOutcome(r, items, proves, o, idx) }
 		c := len(items.items)
+		all := make([]int, c)
+		for i := range all {
+			all[i] = i
+		}
 		switch kind {
 		case "exists":
-			return outcome{ok: c > 0, matched: items.allRefs()}
+			return held(outcome{ok: c > 0, matched: items.allRefs()}, all)
 		case "exactly":
-			return outcome{ok: c == n, matched: items.allRefs()}
+			return held(outcome{ok: c == n, matched: items.allRefs()}, all)
 		case "atleast":
-			return outcome{ok: c >= n, matched: items.allRefs()}
+			return held(outcome{ok: c >= n, matched: items.allRefs()}, all)
 		case "morethan":
-			return outcome{ok: c > n, matched: items.allRefs()}
+			return held(outcome{ok: c > n, matched: items.allRefs()}, all)
 		case "rate":
-			idx := make([]int, c)
-			for i := range idx {
-				idx[i] = i
-			}
+			idx := all
 			sort.SliceStable(idx, func(i, j int) bool { return items.meta[idx[i]].at < items.meta[idx[j]].at })
 			for i := 0; i+n < len(idx); i++ {
 				if items.meta[idx[i+n]].at-items.meta[idx[i]].at <= per {
-					return outcome{ok: true, matched: items.refs(idx[i : i+n+1])}
+					return held(outcome{ok: true, matched: items.refs(idx[i : i+n+1])}, idx[i:i+n+1])
 				}
 			}
 			return outcome{}
