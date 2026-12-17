@@ -255,7 +255,7 @@ func (f *fixer) serve(p *Proxy, w http.ResponseWriter, e *entry, r *http.Request
 		return false
 	}
 	key := cassetteKey(r.Method, u, e.orig.Get("Accept"))
-	if f.served(key) {
+	if !f.claim(key, r) {
 		// The run read it from the cassette already: read again, it's live and not stored, in
 		// every arm and the recording run, so what changed since (a delivery arriving) is seen.
 		return false
@@ -269,12 +269,12 @@ func (f *fixer) serve(p *Proxy, w http.ResponseWriter, e *entry, r *http.Request
 	}
 	if ok {
 		e.line.Request.Replay = ReplayHit
-		f.markServed(key, r)
 		p.serveStored(w, e, r, ent)
 		return true
 	}
 	e.line.Request.Replay = ReplayMiss
 	if f.cfg.Strict {
+		f.release(key)
 		p.respond(w, e, http.StatusGatewayTimeout, "upstream_timeout", "timed out connecting to "+u.Host)
 		return true
 	}
@@ -282,23 +282,35 @@ func (f *fixer) serve(p *Proxy, w http.ResponseWriter, e *entry, r *http.Request
 	return false
 }
 
-// served says whether the run has already been served key from the cassette (a hit, or a miss
-// it stored): the agent reading the same page again is polling it, and gets it live.
-func (f *fixer) served(key string) bool {
-	f.seenMu.Lock()
-	defer f.seenMu.Unlock()
-	return f.seen[key]
-}
-
-// markServed records that the run was served key from the cassette. A read with a Range isn't
-// marked (a download read in slices isn't polling).
-func (f *fixer) markServed(key string, r *http.Request) {
+// claim reserves key for this read: false when the run was already served it from the cassette
+// (a hit, or a miss stored), so the agent reading the same page again is polling it and gets it
+// live. Check and reservation are one step, so two reads at once can't both be served the stored
+// copy. A read with a Range doesn't reserve (a download read in slices isn't polling).
+func (f *fixer) claim(key string, r *http.Request) bool {
 	if r.Header.Get("Range") != "" {
-		return
+		return true
 	}
 	f.seenMu.Lock()
+	defer f.seenMu.Unlock()
+	if f.seen[key] {
+		return false
+	}
 	f.seen[key] = true
+	return true
+}
+
+// release gives back a claim whose read wasn't served from the cassette or stored (a 5xx, a
+// stream), so the next read may still be recorded.
+func (f *fixer) release(key string) {
+	f.seenMu.Lock()
+	delete(f.seen, key)
 	f.seenMu.Unlock()
+}
+
+// CassetteKey is the key the cassette files a read under (method, canonical URL, Accept class), for
+// telling a record's repeated reads of one page apart from reads of its other forms.
+func CassetteKey(method string, u *url.URL, accept string) string {
+	return cassetteKey(method, u, accept)
 }
 
 // hostOnly is host without its port, lowercased and without a trailing dot.
@@ -722,6 +734,12 @@ func (p *Proxy) serveStored(w http.ResponseWriter, e *entry, r *http.Request, en
 // response it can't store (a 5xx, a 304 or 206 despite the stripped headers, over 32 MiB,
 // undecodable) goes to the agent live and isn't stored.
 func (p *Proxy) recordMiss(resp *http.Response, e *entry, r *http.Request) {
+	stored := false
+	defer func() {
+		if !stored {
+			p.fix.release(e.missKey)
+		}
+	}()
 	st := resp.StatusCode
 	if st < 200 || st >= 500 || st == http.StatusNotModified || st == http.StatusPartialContent ||
 		transient(st) || resp.Header.Get("Retry-After") != "" || liveStream(resp) {
@@ -758,7 +776,7 @@ func (p *Proxy) recordMiss(resp *http.Response, e *entry, r *http.Request) {
 		resp.Body = io.NopCloser(bytes.NewReader(raw))
 		return
 	}
-	p.fix.markServed(e.missKey, r)
+	stored = true
 	status, hdr, body := replayed(got, r.Method, e.orig.Get("Range"))
 	resp.StatusCode, resp.Status = status, fmt.Sprintf("%d %s", status, http.StatusText(status))
 	resp.Header = hdr

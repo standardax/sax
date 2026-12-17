@@ -237,7 +237,7 @@ func productHosts(c Case, s *Suite) []string {
 	var out []string
 	if s != nil {
 		for _, d := range s.product.Domains {
-			h, _, _ := strings.Cut(d, "/")
+			h, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(d, "https://"), "http://"), "/")
 			out = append(out, strings.ToLower(h))
 		}
 	}

@@ -45,7 +45,8 @@ response of unknown length that isn't a document: text, JSON, XML or JavaScript)
   (`Content-Range`), an unsatisfiable one a 416; a `HEAD` gets headers only, from the recorded `GET` of the same page
 when no `HEAD` was recorded. Redirects are recorded and replayed hop
   by hop, each with its `Location`. With `-strict-replay`, a miss after the recording run is a 504
-  `upstream_timeout` ("timed out connecting to <host>") and nothing goes out.
+  `upstream_timeout` ("timed out connecting to <host>") and nothing goes out for it; reads the cassette doesn't
+  serve (off its hosts, or a page read again) are live, as API calls are.
 
 ## Packages
 

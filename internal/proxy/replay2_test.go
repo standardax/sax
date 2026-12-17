@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -213,5 +214,36 @@ func TestCassetteHostsOnly(t *testing.T) {
 		if err := (&Replay{Hosts: []string{bad}}).validate(nil); err == nil {
 			t.Errorf("host %q passed validation", bad)
 		}
+	}
+}
+
+// A key is claimed once per run, atomically: of many reads at once, one may be served from the
+// cassette. A claim given back (a miss that wasn't stored) can be claimed again; a Range read never
+// claims.
+func TestCassetteClaimIsAtomic(t *testing.T) {
+	f := newFixer(&Replay{Cassette: t.TempDir()})
+	r, _ := http.NewRequest("GET", "https://docs.vendor.test/p", nil)
+	var won atomic.Int32
+	var wg sync.WaitGroup
+	for range 50 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if f.claim("k", r) {
+				won.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if won.Load() != 1 {
+		t.Fatalf("%d reads claimed the key", won.Load())
+	}
+	f.release("k")
+	if !f.claim("k", r) || f.claim("k", r) {
+		t.Error("a released claim")
+	}
+	r.Header.Set("Range", "bytes=0-1")
+	if !f.claim("k", r) {
+		t.Error("a Range read was refused")
 	}
 }

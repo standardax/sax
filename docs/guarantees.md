@@ -757,7 +757,7 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   hosts, the same in every arm; any other host is live and never stored, so a request catcher the agent makes and
   polls shows what was delivered to it, in the recording run as in both arms. Within one run a key is served from the
   cassette at most once: read again, it's live and not stored (`TestCassetteHosts`, `TestCassetteHostsOnly`,
-  `TestCassetteLeavesACatcherLive`, `TestCassetteRepeatIsLive`).
+  `TestCassetteLeavesACatcherLive`, `TestCassetteRepeatIsLive`, `TestCassetteClaimIsAtomic`).
 - `run`, `fix` and `pick` start nothing, and claim no folder, when their estimate (what the runs are expected to cost:
   like runs' median, else a typical run at the model's price, never above `Limits.USD`) is over `-max-usd`, or partly
   unknown under it (whatever else bounds the runs), without `-yes`; under `-max-usd 0` anything paid, `-yes` or not:

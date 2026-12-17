@@ -25,14 +25,16 @@ func staleReplays(rr *rec.Record, hosts []string) []verdict.Event {
 		if q.Harness || q.Source == string(FromPrepare) || q.Source == string(FromGrade) || q.Source == string(personSource) {
 			continue
 		}
-		if q.Method != http.MethodGet && q.Method != http.MethodHead {
+		if q.Method != http.MethodGet && q.Method != http.MethodHead || headerValue(q.Header, "Range") != "" {
 			continue
 		}
 		u, err := url.Parse(q.URL)
 		if err != nil || u.Hostname() == "" || onHosts(u.Hostname(), hosts) {
 			continue
 		}
-		key := strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host) + u.EscapedPath() + "?" + u.RawQuery
+		// The cassette's own key: one form of one page (a HEAD, a markdown read are others), which
+		// the cassette now serves at most once a run, so only an older record repeats one.
+		key := proxy.CassetteKey(q.Method, u, headerValue(q.Header, "Accept"))
 		reads[key]++
 		if reads[key] > 1 && q.Replay == proxy.ReplayHit {
 			if repeats[key] == nil {
@@ -63,4 +65,14 @@ func docsHost(s *Suite) string {
 		return ""
 	}
 	return strings.ToLower(u.Hostname())
+}
+
+// headerValue is a recorded header's first value, by any case of its name.
+func headerValue(h map[string][]string, name string) string {
+	for k, v := range h {
+		if strings.EqualFold(k, name) && len(v) > 0 {
+			return v[0]
+		}
+	}
+	return ""
 }
