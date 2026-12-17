@@ -251,7 +251,7 @@ func (p packer) pack(r *sax.Record) Pack {
 		out.APIAnswered = &answered
 		out.OtherHosts = checks.PlaceholderHosts(r, p.cred, p.apiHosts)
 		if !r.Keyless() {
-			f := checks.ExecutionFriction(r, p.cred)
+			f := checks.ExecutionFrictionExpecting(r, p.cred, p.expectedError)
 			f.Resent = p.unrequired(f.Resent)
 			out.Friction = &f
 		}
@@ -274,6 +274,7 @@ func (p packer) pack(r *sax.Record) Pack {
 			out.Misses[i].How = "api"
 		}
 	}
+	out.Misses = p.unaskedMisses(r, out.Misses)
 	fetches := 0
 	for _, f := range checks.FetchToolReads(r, p.domains...) {
 		// The API's own requests and a redirect to a sign-in page read no docs.
@@ -484,6 +485,37 @@ func endpointHosts(es []string) []string {
 			if u, err := url.Parse("https://" + h); err == nil {
 				out = append(out, u.Hostname())
 			}
+		}
+	}
+	return out
+}
+
+// expectedError reports whether status, answered to method and path (escaped, as sent), is an error the task asks
+// for on purpose (expect.errors).
+func (p packer) expectedError(method, path string, status int) bool {
+	return slices.Contains(expectedErrors(p.expect, method, path), status)
+}
+
+// unaskedMisses is ms without the API's misses the task asks for (expect.errors): a URL (query aside) every one of
+// whose 404 and 410 answers to the agent's requests (those that left sax) an errors entry declares, by method, path
+// and status. A docs page's miss always stays.
+func (p packer) unaskedMisses(r *sax.Record, ms []checks.Miss) []checks.Miss {
+	if p.expect == nil || len(p.expect.Errors) == 0 {
+		return ms
+	}
+	declared := map[string]bool{} // one pass over the run, per URL
+	for _, q := range r.Requests().Where(func(q sax.Request) bool {
+		return q.URL != nil && q.Source != sax.FromHarness && q.Source != sax.FromPrepare && q.Source != sax.FromGrade &&
+			q.Method != "CONNECT" && q.Blocked == "" && q.Refused == "" && (q.Status == 404 || q.Status == 410)
+	}).All() {
+		k := (&url.URL{Scheme: q.URL.Scheme, Host: q.URL.Host, Path: q.URL.Path}).String()
+		ok, seen := declared[k]
+		declared[k] = (ok || !seen) && p.expectedError(q.Method, q.URL.EscapedPath(), q.Status)
+	}
+	var out []checks.Miss
+	for _, m := range ms {
+		if m.How != "api" || !declared[m.URL] {
+			out = append(out, m)
 		}
 	}
 	return out

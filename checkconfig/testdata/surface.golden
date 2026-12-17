@@ -144,6 +144,7 @@ type EstimateLine (comparable) struct
 type Expect (not comparable) struct
 	Status []int `json:"status,omitempty"`
 	Endpoints map[string][]int `json:"endpoints,omitempty"`
+	Errors map[string][]int `json:"errors,omitempty"`
 	Repeats []string `json:"repeats,omitempty"`
 type FactConf (comparable) struct
 	Name string `json:"name,omitempty"`

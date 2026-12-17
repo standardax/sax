@@ -143,3 +143,40 @@ func TestAuthErrorBodies(t *testing.T) {
 		t.Errorf("keyed: %+v", got)
 	}
 }
+
+// A JSON-RPC request answered 2xx with a JSON-RPC error in an auth failure's words is an auth error in a 2xx (MCP's
+// HTTP transport answers 401): one message, a batch, or an event stream (data lines joined per event). Other JSON-RPC
+// errors, a result, and a JSON-RPC-shaped answer to a request that isn't JSON-RPC don't count.
+func TestAuthErrorBodiesJSONRPC(t *testing.T) {
+	keyless := &rec.Keyless{Credentials: []string{"vendor"}, Cap: 5}
+	const call = `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
+	for _, c := range []struct {
+		name, reqBody, body string
+		want                bool
+	}{
+		{"auth error", call, `{"jsonrpc":"2.0","id":1,"error":{"code":-32002,"message":"Invalid API key"}}`, true},
+		{"authentication required", call, `{"jsonrpc":"2.0","id":1,"error":{"code":-32001,"message":"Authentication required"}}`, true},
+		{"batch", `[` + call + `]`, `[{"jsonrpc":"2.0","id":1,"error":{"code":-32002,"message":"Unauthorized"}}]`, true},
+		{"event stream", call, "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\ndata: \"error\":{\"code\":-32002,\"message\":\"Invalid API key\"}}\n\n", true},
+		{"no id", call, `{"jsonrpc":"2.0","error":{"code":-32002,"message":"Invalid API key"}}`, false},
+		{"another error", call, `{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"Invalid params"}}`, false},
+		{"a result", call, `{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}`, false},
+		{"not a JSON-RPC request", `{"q":"x"}`, `{"jsonrpc":"2.0","id":1,"error":{"code":-32002,"message":"Invalid API key"}}`, false},
+	} {
+		q := req(time.Duration(1), "POST", "https://api.vendor.test/mcp", 200, c.reqBody, map[string][]string{"Authorization": {"Bearer " + phKey}})
+		q.RespBody = []byte(c.body)
+		r := rec.Record{Placeholders: map[string]string{"vendor/key": phKey}, Keyless: keyless, Requests: []rec.Request{q}}
+		var got []checks.AuthErrorBody
+		var out string
+		judgeRec(t, r, func(rr *sax.Record) {
+			got = checks.AuthErrorBodies(rr, vendorCred)
+			out = checks.KeylessOutcome(rr, vendorCred)
+		})
+		if (len(got) == 1) != c.want || c.want && !got[0].JSONRPC {
+			t.Errorf("%s: %+v", c.name, got)
+		}
+		if c.want && out == checks.OutcomeWorked {
+			t.Errorf("%s: keyless outcome %q, the key was turned down", c.name, out)
+		}
+	}
+}

@@ -2,6 +2,7 @@ package sax
 
 import (
 	"testing"
+	"time"
 
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/verdict"
@@ -88,6 +89,95 @@ func TestGradeFacts(t *testing.T) {
 			rr.Requests[0].Using = []string{"acme"}
 			rr.Requests[0].Unswapped = []rec.Unswapped{{Credential: "acme", Part: "key", Where: "body:key", Why: rec.UnswappedUnread}}
 		}},
+		{name: "a 429 the agent's own requests don't explain voids", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://api.acme.example/v1/send", 429, `{"to":"sam@example.com"}`)
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "the agent's own burst isn't voided", build: func(f *Fake, rr *rec.Record) {
+			for range 9 {
+				f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			}
+			f.Request("GET", "https://API.acme.example/v1/x", 429, "")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "a burst spread over more than the window voids", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+			for i := range 9 {
+				f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(time.Duration(i) * 2 * time.Second)
+			}
+			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(20 * time.Second)
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "a request sent after the 429 isn't counted", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(time.Second)
+			for range 12 {
+				f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(2 * time.Second)
+			}
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "requests at the 429's instant recorded after it aren't counted", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(time.Second)
+			for range 12 {
+				f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(time.Second)
+			}
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "as many requests as the answer's limit are the agent's", build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			f.Request("GET", "https://api.acme.example/v1/x", 429, "").RespHeader("X-RateLimit-Limit", "2")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "a limit with its own window", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(time.Second)
+			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(9*time.Second).RespHeader("RateLimit-Policy", `2;w=5`).RespHeader("RateLimit-Limit", "2")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "an edge's bot wall isn't the test's load", build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 429, "").RespHeader("Content-Type", "text/html; charset=utf-8")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "a 429 to sax's own request before the first turn", noCall: true, build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://api.acme.example/mcp", 429, "").By(FromPrepare)
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "a 429 off the product's hosts", build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			f.Request("GET", "https://registry.example/pkg", 429, "")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "the key sent off its scope is shown", faultShown: verdict.SubOffScope, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			f.Request("GET", "https://sandbox.api.acme.example/v1/x", 401, "")
+			rr.Requests[0].Using = []string{"acme"}
+			rr.Requests[1].Using = []string{"acme"}
+		}},
+		{name: "failed probes off the key's scope aren't off-scope (the dial failure is the platform's)", faultShown: verdict.SubPlatform, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			f.Request("GET", "https://sandbox.api.acme.example/v1/x", 404, "")
+			f.Request("CONNECT", "https://test.api.acme.example:443", 0, "")
+			f.Request("GET", "https://eu.api.acme.example/v1/x", 502, "")
+			rr.Requests[3].RespBody = []byte(rec.BadGatewayBody)
+			for i := range rr.Requests {
+				rr.Requests[i].Using = []string{"acme"}
+			}
+		}},
+		{name: "a limit with no window: the agent's when it sent as many in a minute", build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(5 * time.Second)
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(30 * time.Second)
+			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(55*time.Second).RespHeader("X-RateLimit-Limit", "3")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "World.Prepare's unswapped stand-in still voids", faultVoid: verdict.SubStandIn, build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://api.acme.example/v1/seed", 200, "").By(FromPrepare)
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			rr.Requests[0].Unswapped = []rec.Unswapped{{Credential: "acme", Part: "key", Where: "body:key", Why: rec.UnswappedUnread}}
+			rr.Requests[1].Using = []string{"acme"}
+		}},
+		{name: "World.Prepare's request off the key's scope isn't shown", build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://sandbox.api.acme.example/v1/x", 401, "").By(FromPrepare)
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			rr.Requests[0].Using = []string{"acme"}
+			rr.Requests[1].Using = []string{"acme"}
+		}},
 		{name: "an unrendered turn", faultVoid: verdict.SubConfig, build: func(f *Fake, rr *rec.Record) {
 			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
 			rr.Requests[0].Using = []string{"acme"}
@@ -135,5 +225,13 @@ func TestGradeFacts(t *testing.T) {
 	f.Reply("start", "Could you share the API key?")
 	if v := judgeCase(f.record(), base(), nil); v.NoKeyedCall != "" || v.AskedForKey != "" || !v.Keyless {
 		t.Errorf("keyless: %+v", v)
+	}
+	// A keyless run's 429 is the vendor's answer to a key it doesn't know: never the test's load.
+	f = newFake("")
+	f.Keyless(acme)
+	f.r.Given = []string{"acme"}
+	f.Request("GET", "https://api.acme.example/v1/x", 429, "")
+	if v := judgeCase(f.record(), base(), nil); len(v.Faults) > 0 {
+		t.Errorf("keyless 429: faults %+v", v.Faults)
 	}
 }

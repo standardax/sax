@@ -288,6 +288,7 @@ var voidKinds = map[string]string{
 	"setup/guard":          "a guard protecting the test account blocked the agent",
 	"setup/sax":            "the test couldn't read a request or response",
 	"setup/spend cap":      "the test's vendor spend cap refused a request",
+	"setup/rate limit":     "the vendor rate-limited the test's own traffic on the key",
 }
 
 // VoidKindText is a void fault's kind ("infra/provider") in words.

@@ -81,7 +81,7 @@ func SummaryAttemptOf(task, harness, mode string, r *rec.Record, v *verdict.Run)
 
 // voidOrder ranks void subkinds for the primary fault, as verdict.Settle does.
 var voidOrder = []string{verdict.SubProvider, verdict.SubRegistry, verdict.SubRecord, verdict.SubConfig,
-	verdict.SubSandbox, verdict.SubKilled, verdict.SubStandIn, verdict.SubGuard, verdict.SubSax, verdict.SubSpendCap, verdict.SubModelCap}
+	verdict.SubSandbox, verdict.SubKilled, verdict.SubStandIn, verdict.SubGuard, verdict.SubSax, verdict.SubSpendCap, verdict.SubRateLimit, verdict.SubModelCap}
 
 func primaryVoid(fs []verdict.Fault) string {
 	best := -1

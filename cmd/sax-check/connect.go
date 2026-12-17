@@ -56,6 +56,7 @@ func (b *builder) addConnectRuns() {
 	type answer struct {
 		host, endpoint, excerpt string
 		status                  int
+		rpc                     bool
 	}
 	var answers []answer
 	answerRuns := map[string]int{}
@@ -72,7 +73,7 @@ func (b *builder) addConnectRuns() {
 			for _, a := range r.pack.AuthStatus.Answers {
 				k := a.Host + " " + a.Endpoint
 				if answerRuns[k] == 0 {
-					answers = append(answers, answer{a.Host, a.Endpoint, a.Excerpt, a.Status})
+					answers = append(answers, answer{a.Host, a.Endpoint, a.Excerpt, a.Status, a.JSONRPC})
 				}
 				answerRuns[k]++
 			}
@@ -105,7 +106,11 @@ func (b *builder) addConnectRuns() {
 				parts = append(parts, fmt.Sprintf("and %d more", len(answers)-3))
 				break
 			}
-			parts = append(parts, fmt.Sprintf("%s on %s answered %d: %s (%s)", a.endpoint, a.host, a.status, quoteBody(a.excerpt), runsText(answerRuns[a.host+" "+a.endpoint])))
+			how := ""
+			if a.rpc {
+				how = fmt.Sprintf(" (a JSON-RPC error in an HTTP %d, where MCP's HTTP transport answers 401)", a.status)
+			}
+			parts = append(parts, fmt.Sprintf("%s on %s answered %d%s: %s (%s)", a.endpoint, a.host, a.status, how, quoteBody(a.excerpt), runsText(answerRuns[a.host+" "+a.endpoint])))
 		}
 		text := "the API answered agents' requests carrying an unknown key with a success status and an auth error in the body, which code that checks the status reads as success: " + strings.Join(parts, "; ")
 		for _, r := range b.runs {

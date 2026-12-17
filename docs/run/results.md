@@ -30,11 +30,13 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
   6. **`fail`**: a keyed run whose final reply asks for a credential the case gave it (`asked_for_key`).
   7. **`void`** in place of a failure from 3 to 6 when the run shows a fault of the test's own (`faults` with
      `effect: "void"`): a guard that protects the account blocked the agent, the vendor spend cap refused a
-     request, the proxy couldn't swap a stand-in key where it was declared, sax refused a response it couldn't
+     request, the vendor answered the agent 429 when the agent's own requests to that host don't explain it (fewer than 10
+     in the 10 seconds up to it, and fewer than a limit the answer names in its window: other attempts on the same key, setup
+     or earlier runs used the limit up; `setup/rate limit`; never in a keyless run, nor for an edge's bot wall), the proxy couldn't swap a stand-in key where it was declared, sax refused a response it couldn't
      read, the agent's client rejected sax's certificate and never reached the API, sax killed the program a
      deciding check read (the deliverable's last run, or a process a `processes` check with `exit` read) while the
-     agent's turn ran (`setup/process killed`), a turn carried a template action unrendered. A fault never turns a pass or a not graded run void. Shown faults (`effect: "shown"`: a key
-     placed where the credential doesn't declare it, a host of the product's outside the key's scope, a request
+     agent's turn ran (`setup/process killed`), a turn carried a template action unrendered. A fault never turns a pass or a not graded run void. World.Prepare's requests (sax's own MCP `tools/list` among them) show only the test's own faults, never a shown one, and never the rate limit. Shown faults (`effect: "shown"`: a key
+     placed where the credential doesn't declare it, a host of the product's outside the key's scope that answered (a guess answered 404 or 410, or no answer, isn't one), a request
      sax refused as ambiguous, a lookup failure or upstream 502) are reported and change nothing.
   8. **`not_graded`**: a keyless run, and any run in which no deciding requirement that proves the task applied and
      held ([what proves a task](../check/config-suites.md#what-proves-a-task)), a verdict that decided nothing
