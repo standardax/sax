@@ -33,6 +33,8 @@ func TestAnsweredReadProves(t *testing.T) {
 		{"a status, not OK", read(r.Requests().To(api).Status(Eq(200.0))), runfiles.ReadsResponse},
 		{"no To", read(r.Requests().OK()), runfiles.ReadsResponse},
 		{"an Or with a side without OK", read(r.Requests().To(api).OK().Or(r.Requests().To(api))), runfiles.ReadsResponse},
+		{"an Or of two reads, one without OK", r.Requests().To(api).OK().WithResp("status", Eq("bounced")).Or(r.Requests().To(api).WithResp("status", Eq("bounced"))).Exists(), runfiles.ReadsResponse},
+		{"an Or with OK only before it on one side", read(r.Requests().To(api).OK().Or(r.Requests().To(Host("eu.acme.example").Any()))), runfiles.ReadsResponse},
 		{"a status only", r.Requests().To(api).OK().Exists(), runfiles.ReadsActivity},
 		{"an absent field", r.Requests().To(api).OK().WithResp("error", Absent()).Exists(), runfiles.ReadsActivity},
 		{"not", read(r.Requests().To(api).OK()).Not(), ""},
