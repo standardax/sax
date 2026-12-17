@@ -144,25 +144,7 @@ func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 		}
 	}
 
-	// The key's placeholder.
-	if cr := c.Credential; cr != nil && o.mode == modeKeyless {
-		switch {
-		case cr.Example != "" || cr.KeyPrefix != "":
-			add("placeholder", "pass", fmt.Sprintf("the placeholder in %s keeps the key's shape (%s…)", cr.Env, keyPrefixOf(c)))
-		default:
-			add("placeholder", "warn", "credential has no key_prefix or example: the placeholder takes a generic shape, and an SDK that checks a key's format may complain about it rather than the vendor")
-		}
-	}
-	if cr := c.Credential; cr != nil && o.mode == modeKeyed {
-		switch {
-		case cr.Secret == "":
-			add("keyed secret", "fail", "-keyed needs credential.secret (a variable name or a secret reference)")
-		case checkconfig.IsEnvName(cr.Secret) && o.getenv(cr.Secret) == "":
-			add("keyed secret", "fail", secrets.Shown(cr.Secret)+" isn't set")
-		default:
-			add("keyed secret", "pass", "the key's reference is set (read by sax, never printed)")
-		}
-	}
+	credentialGates(c, o, add)
 
 	// Docs hosts the config's guards would block.
 	var blocked []string
@@ -344,4 +326,36 @@ func hostOf(raw string) string {
 		return ""
 	}
 	return u.Hostname()
+}
+
+// credentialGates are envPrecheck's gates on the case's key: its placeholder's shape in a keyless run,
+// and in a keyed run whether its secret is set and, for a key in a variable, a structured start its
+// stand-in would randomize (naming the variable, never the value).
+func credentialGates(c *Config, o gateOptions, add func(name, status, detail string)) {
+	// The key's placeholder.
+	if cr := c.Credential; cr != nil && o.mode == modeKeyless {
+		switch {
+		case cr.Example != "" || cr.KeyPrefix != "":
+			add("placeholder", "pass", fmt.Sprintf("the placeholder in %s keeps the key's shape (%s…)", cr.Env, keyPrefixOf(c)))
+		default:
+			add("placeholder", "warn", "credential has no key_prefix or example: the placeholder takes a generic shape, and an SDK that checks a key's format may complain about it rather than the vendor")
+		}
+	}
+	if cr := c.Credential; cr != nil && o.mode == modeKeyed {
+		switch {
+		case cr.Secret == "":
+			add("keyed secret", "fail", "-keyed needs credential.secret (a variable name or a secret reference)")
+		case checkconfig.IsEnvName(cr.Secret) && o.getenv(cr.Secret) == "":
+			add("keyed secret", "fail", secrets.Shown(cr.Secret)+" isn't set")
+		default:
+			add("keyed secret", "pass", "the key's reference is set (read by sax, never printed)")
+			// A key in a variable is read here for its shape alone: a structured start its stand-in
+			// would randomize is warned about, naming the variable, never the value.
+			if checkconfig.IsEnvName(cr.Secret) {
+				for _, w := range checkconfig.StandInShapeWarning(secrets.Shown(cr.Secret), o.getenv(cr.Secret), cr.KeyPrefix, false) {
+					add("placeholder", "warn", w)
+				}
+			}
+		}
+	}
 }

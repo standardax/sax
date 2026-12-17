@@ -3,12 +3,12 @@ package runner
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
-	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/internal/standin"
 )
 
@@ -75,14 +75,31 @@ func checkPlaceholderPrefixes(c CredentialSpec) error {
 }
 
 // noteDroppedPrefix notes that part's placeholder doesn't keep its declared prefix, because real
-// (read from ref) doesn't fit it (declaredPrefix), so a dropped prefix isn't silent. Neither the
-// value nor the prefix is shown: ref is.
-func (r *run) noteDroppedPrefix(c CredentialSpec, part, ref, real string) {
-	if c.PlaceholderPrefix[part] == "" || declaredPrefix(c, part, real) != "" {
+// (shown names where it came from: a reference as secrets.Shown gives it) doesn't fit it
+// (declaredPrefix), so a dropped prefix isn't silent; a real value that doesn't start with it at all
+// is listed in the record (PrefixUnfit, sorted), so the judge doesn't read the placeholder's missing
+// prefix as the test's lost shape. With no declared prefix, it notes a real value whose structured
+// start (standin.StructuredPrefix: "dev:<deployment>|") the placeholder ph doesn't keep (never in a
+// keyless run, whose values are sax's own stand-ins). Neither the value, the prefix, the start nor
+// the placeholder is shown.
+func (r *run) noteDroppedPrefix(c CredentialSpec, part, shown, real, ph string) {
+	pfx := c.PlaceholderPrefix[part]
+	if pfx == "" {
+		if n := standin.StructuredPrefix(real); n > 0 && !r.spec.Keyless && !strings.HasPrefix(ph, real[:n]) {
+			r.notes = append(r.notes, fmt.Sprintf("credential %s: part %s's placeholder randomizes the structured start of %s (up to a ':' or '|'): an SDK that parses the key reads the placeholder differently; declare the start's non-secret part as its PlaceholderPrefix (sax-check: credential.key_prefix)",
+				c.Name, part, shown))
+		}
 		return
 	}
+	if declaredPrefix(c, part, real) != "" {
+		return
+	}
+	if !strings.HasPrefix(real, pfx) {
+		r.rec.PrefixUnfit = append(r.rec.PrefixUnfit, c.Name+"/"+part)
+		slices.Sort(r.rec.PrefixUnfit)
+	}
 	r.notes = append(r.notes, fmt.Sprintf("credential %s: part %s's placeholder doesn't keep its PlaceholderPrefix: %s doesn't start with it, or leaves too little past it to randomize (the value is under twice its length, or has too few letters and digits past it)",
-		c.Name, part, secrets.Shown(ref)))
+		c.Name, part, shown))
 }
 
 // declaredPrefix is the type prefix part's placeholder keeps as written: its PlaceholderPrefix
