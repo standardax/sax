@@ -1,8 +1,12 @@
 package sax
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -109,9 +113,24 @@ func usedAKey(r *Record, given []Credential) bool {
 func faultsOf(r *Record, c Case, s *Suite, st *judgeState) []verdict.Fault {
 	rr := r.r
 	var out []verdict.Fault
+	// addOwn is add keyed on the note too: the stand-in rules' own causes stay apart from each other and from the
+	// proxy's "couldn't swap", each with its own evidence.
+	own := map[string]bool{} // addOwn's notes: add never merges into them
+	addOwn := func(kind, sub, effect, note string, ev verdict.Event) {
+		own[note] = true
+		for i := range out {
+			if out[i].Kind == kind && out[i].Subkind == sub && out[i].Note == note {
+				if len(out[i].Evidence) < 20 {
+					out[i].Evidence = append(out[i].Evidence, ev)
+				}
+				return
+			}
+		}
+		out = append(out, verdict.Fault{Kind: kind, Subkind: sub, Effect: effect, Note: note, Evidence: []verdict.Event{ev}})
+	}
 	add := func(kind, sub, effect, note string, ev verdict.Event) {
 		for i := range out {
-			if out[i].Kind == kind && out[i].Subkind == sub {
+			if out[i].Kind == kind && out[i].Subkind == sub && !own[out[i].Note] {
 				if len(out[i].Evidence) < 20 {
 					out[i].Evidence = append(out[i].Evidence, ev)
 				}
@@ -144,6 +163,7 @@ func faultsOf(r *Record, c Case, s *Suite, st *judgeState) []verdict.Fault {
 	if f, ok := rateLimitFault(rr, hosts); ok {
 		out = append(out, f)
 	}
+	keyed := rr.Keyless == nil
 	for i, q := range rr.Requests {
 		if q.Harness || q.Source == string(personSource) {
 			continue
@@ -174,19 +194,35 @@ func faultsOf(r *Record, c Case, s *Suite, st *judgeState) []verdict.Fault {
 		case !prepared && onHosts(host, hosts) && (q.Lookup == rec.LookupFailed || q.Status == 502 && string(q.RespBody) == rec.BadGatewayBody):
 			add(verdict.FaultAgent, verdict.SubPlatform, verdict.FaultShown, "a lookup failure or an upstream 502 on "+host, ev)
 		}
+		rejected := ""
+		if keyed && agentsOwn(q) && (q.Status == 401 || q.Status == 403) && q.Blocked == "" && q.Refused == "" && q.Method != "CONNECT" &&
+			onHosts(host, hosts) && !edgeMitigated(q) && !edgeErrorCode(q) {
+			if cred, why := unswappedStandIn(r, c, q, u); cred != "" && !realKeyAnswered(r, c, hosts, q, cred) {
+				rejected = cred
+				// The note names the credential and the kind of place, never the place itself: a header or field
+				// name, or a host, is the agent's text and could hold anything.
+				addOwn(verdict.FaultSetup, verdict.SubStandIn, verdict.FaultVoid, "the API answered 401 or 403 to the agent's request carrying "+cred+"'s placeholder "+why+", and the agent's calls there never worked", ev)
+			}
+		}
 		for _, un := range q.Unswapped {
 			switch un.Why {
 			case rec.UnswappedUnread, rec.UnswappedAmbiguous, rec.UnswappedWithheld:
 				add(verdict.FaultSetup, verdict.SubStandIn, verdict.FaultVoid, "the proxy couldn't swap "+un.Credential+"'s placeholder ("+un.Why+" at "+un.Where+")", ev)
 			default:
-				if prepared {
+				if prepared || un.Credential == rejected {
 					continue
 				}
 				add(verdict.FaultAgent, verdict.SubPlacement, verdict.FaultShown, un.Credential+"'s placeholder sent where it isn't declared ("+un.Where+")", ev)
 			}
 		}
-		if !prepared && len(q.Using) > 0 && q.Blocked == "" && q.Refused == "" && onHosts(host, hosts) && !failedProbe(q) && !inAnyScope(r, c, q.Using, u) {
+		if !prepared && rejected == "" && len(q.Using) > 0 && q.Blocked == "" && q.Refused == "" && onHosts(host, hosts) && !failedProbe(q) && !inAnyScope(r, c, q.Using, u) {
 			add(verdict.FaultAgent, verdict.SubOffScope, verdict.FaultShown, "the key sent to "+host+", a host of the product's outside its scope", ev)
+		}
+	}
+	if keyed {
+		for _, key := range lostDeclaredShape(r, c) {
+			// The agent got the placeholder at its first turn: the evidence a reader opens.
+			addOwn(verdict.FaultSetup, verdict.SubStandIn, verdict.FaultVoid, "the placeholder of "+key+" didn't keep its declared prefix though the real key has it, and no call carrying it worked", verdict.Event{Kind: "turn", Index: 0})
 		}
 	}
 	if dh := docsHost(s); dh != "" {
@@ -211,6 +247,232 @@ func faultsOf(r *Record, c Case, s *Suite, st *judgeState) []verdict.Fault {
 		}
 	}
 	return out
+}
+
+// unswappedStandIn is the case's credential whose placeholder q carried where the proxy didn't
+// swap it, and why in words: beside a copy where its placement puts it, in a place the placement
+// doesn't name ("undeclared": a vendor's client that sends the key twice, in Authorization and in a
+// JSON body field), or placed as its placement says on a host of the product's outside its scope
+// and token URL (a regional alias), when the key never worked where the proxy swaps it (else the
+// agent had the right host and wandered off it). A copy only in an undeclared place is the agent's
+// guess at where the key goes, and a place that held more than the placeholder ("partial") the
+// agent's own request: neither counts; the other unswapped reasons void already. Never the harness's
+// key or a Signing credential's (the agent holds the real value), and never on a request carrying
+// another credential's placeholder too. "" when there's none.
+func unswappedStandIn(r *Record, c Case, q rec.Request, u *url.URL) (cred, why string) {
+	// A request carrying two credentials' placeholders could be refused for either: only one counts.
+	if n := len(slices.DeleteFunc(slices.Clone(q.Using), func(name string) bool { _, ok := swappedCred(c, name); return !ok })); n != 1 {
+		return "", ""
+	}
+	for _, name := range q.Using {
+		cr, ok := swappedCred(c, name)
+		if !ok || !carriesAsPlaced(r.r, cr, q) {
+			continue
+		}
+		for _, un := range q.Unswapped {
+			if un.Credential == name && un.Why == rec.UnswappedUndeclared {
+				return name, "in a second place its placement doesn't name"
+			}
+		}
+		if u != nil && !credReaches(r, cr, u) && !keyWorked(r, cr) {
+			return name, "on a host outside its scope"
+		}
+	}
+	return "", ""
+}
+
+// swappedCred is the case's credential named, when the proxy swaps its placeholders: not the
+// harness's key, not a Signing credential.
+func swappedCred(c Case, name string) (Credential, bool) {
+	if name == proxy.HarnessCredential {
+		return Credential{}, false
+	}
+	for _, cr := range worldCredentials(c.World) {
+		if cr.Name != name {
+			continue
+		}
+		if _, signing := cr.Flow.(Signing); signing {
+			return Credential{}, false
+		}
+		return cr, true
+	}
+	return Credential{}, false
+}
+
+// credReaches reports whether the proxy swaps cr's placeholders on u: its scope (none: anywhere), or
+// its ClientCredentials token URL.
+func credReaches(r *Record, cr Credential, u *url.URL) bool {
+	if len(cr.Scope) == 0 {
+		return true
+	}
+	for _, p := range cr.Scope {
+		if _, ok := p.match(r, u); ok {
+			return true
+		}
+	}
+	if cc, ok := cr.Flow.(ClientCredentials); ok {
+		if _, ok := cc.TokenURL.match(r, u); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// realKeyAnswered reports whether one of the agent's own requests with q's method and path, to one
+// of the product's hosts, carrying the credential named, was answered 2xx, or carried it only where
+// the proxy swaps it (no Unswapped entry of its) and was answered at all: the agent had that call
+// working, or the API judged the real key there, so q's rejection isn't the test's (an endpoint that
+// refuses the real key too, such as an OAuth-only MCP server).
+func realKeyAnswered(r *Record, c Case, hosts []string, q rec.Request, name string) bool {
+	qu, _ := url.Parse(q.URL)
+	cr, _ := swappedCred(c, name)
+	if qu == nil {
+		return false
+	}
+	for _, l := range r.r.Requests {
+		if !agentsOwn(l) || l.Method != q.Method || l.Status == 0 || l.Blocked != "" || l.Refused != "" {
+			continue
+		}
+		lu, err := url.Parse(l.URL)
+		if err != nil || lu.EscapedPath() != qu.EscapedPath() || !onHosts(lu.Hostname(), hosts) {
+			continue
+		}
+		if !slices.Contains(l.Using, name) {
+			continue // a call without the key says nothing about it
+		}
+		if l.Status >= 200 && l.Status <= 299 {
+			return true
+		}
+		clean := credReaches(r, cr, lu) &&
+			!slices.ContainsFunc(l.Unswapped, func(u rec.Unswapped) bool { return u.Credential == name })
+		if clean {
+			return true
+		}
+	}
+	return false
+}
+
+// carriesAsPlaced reports whether q carries one of cr's placeholders where cr's Placement puts it
+// (a named header, a query key's whole value, a top-level JSON or form field's whole value, a Basic
+// component): the agent sent the key as the API takes it, on a host the proxy doesn't swap on. A key
+// sent some other way (a body an OAuth token endpoint reads) is the agent's own guess. A body field is
+// read at the top level of JSON or a form only, and a "path" placement never matches: both err toward
+// not voiding.
+func carriesAsPlaced(rr *rec.Record, cr Credential, q rec.Request) bool {
+	u, _ := url.Parse(q.URL)
+	for part, places := range cr.Placement {
+		ph := rr.Placeholders[cr.Name+"/"+part]
+		if ph == "" {
+			continue
+		}
+		for _, pl := range places {
+			kind, name, _ := strings.Cut(pl, ":")
+			switch kind {
+			case "header":
+				for k, vs := range q.Header {
+					if strings.EqualFold(k, name) && slices.ContainsFunc(vs, func(v string) bool { return strings.Contains(v, ph) }) {
+						return true
+					}
+				}
+			case "query":
+				if u != nil && slices.Contains(u.Query()[name], ph) {
+					return true
+				}
+			case "body":
+				var m map[string]any
+				if json.Unmarshal(q.Body, &m) == nil && m[name] == ph {
+					return true
+				}
+				if f, err := url.ParseQuery(string(q.Body)); err == nil && slices.Contains(f[name], ph) {
+					return true
+				}
+			case "basic":
+				for k, vs := range q.Header {
+					if !strings.EqualFold(k, "Authorization") {
+						continue
+					}
+					for _, v := range vs {
+						scheme, enc, _ := strings.Cut(v, " ")
+						dec, err := base64.StdEncoding.DecodeString(strings.TrimSpace(enc))
+						user, pass, _ := strings.Cut(string(dec), ":")
+						if strings.EqualFold(scheme, "Basic") && err == nil && (name == "user" && user == ph || name == "password" && pass == ph) {
+							return true
+						}
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
+// edgeErrorCodeRE is a CDN's own error page in plain text ("error code: 1010", a bot or browser
+// signature block), which carries no mitigation header.
+var edgeErrorCodeRE = regexp.MustCompile(`^error code: \d{3,4}\s*$`)
+
+// edgeErrorCode reports whether q's answer is a CDN's own plain-text error code: the edge refused the
+// client, not the API the key.
+func edgeErrorCode(q rec.Request) bool {
+	return edgeErrorCodeRE.Match(q.RespBody)
+}
+
+// lostDeclaredShape are the "credential/part"s of the credentials the agent was given whose
+// recorded placeholder doesn't start with the part's declared PlaceholderPrefix though the real key
+// did, when none of the agent's requests carrying the credential where the proxy swaps it was
+// answered 2xx: an SDK or CLI that parses the key refused or misread the placeholder. Only a
+// declared prefix over 16 characters is ever lost while the key starts with it (before 4d8baa4 sax
+// dropped every such prefix; since, only for a key too short past it), and the placeholder then
+// keeps the prefix's separators in place (sameSeparators). A record that lists the part in
+// PrefixUnfit (the real key doesn't start with the prefix) never counts; a record from before
+// PrefixUnfit relies on the separators alone.
+func lostDeclaredShape(r *Record, c Case) []string {
+	rr := r.r
+	var out []string
+	for _, cr := range givenCredentials(rr, c) {
+		if _, ok := swappedCred(c, cr.Name); !ok {
+			continue
+		}
+		for _, part := range slices.Sorted(maps.Keys(cr.PlaceholderPrefix)) {
+			key, pfx := cr.Name+"/"+part, cr.PlaceholderPrefix[part]
+			ph := rr.Placeholders[key]
+			if ph == "" || len(pfx) <= 16 || strings.HasPrefix(ph, pfx) || !sameSeparators(ph, pfx) || slices.Contains(rr.PrefixUnfit, key) || keyWorked(r, cr) {
+				continue
+			}
+			out = append(out, key)
+		}
+	}
+	return out
+}
+
+// sameSeparators reports whether ph is longer than pfx and starts with pfx's shape: its characters
+// other than letters and digits where pfx has them, letters and digits where pfx has those. A
+// placeholder shaped from a real key that starts with pfx has it; one shaped from a key of another
+// type ("signkey_…" for a declared "sk-x-y-") almost never does.
+func sameSeparators(ph, pfx string) bool {
+	if len(ph) <= len(pfx) {
+		return false
+	}
+	alnum := func(b byte) bool { return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' }
+	for i := 0; i < len(pfx); i++ {
+		if alnum(pfx[i]) != alnum(ph[i]) || !alnum(pfx[i]) && pfx[i] != ph[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// keyWorked reports whether one of the agent's own requests carrying cr's placeholder where the
+// proxy swaps it (credReaches) was answered 2xx, neither blocked nor refused.
+func keyWorked(r *Record, cr Credential) bool {
+	for _, q := range r.r.Requests {
+		if !agentsOwn(q) || q.Blocked != "" || q.Refused != "" || q.Status < 200 || q.Status > 299 || !slices.Contains(q.Using, cr.Name) {
+			continue
+		}
+		if u, err := url.Parse(q.URL); err == nil && credReaches(r, cr, u) {
+			return true
+		}
+	}
+	return false
 }
 
 // guardsNamedByNevers are the guards a deciding never of the case's own names ("*": any guard):

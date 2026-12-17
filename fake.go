@@ -99,7 +99,7 @@ func (f *Fake) clone() *Fake {
 	r.Narrations = slices.Clone(r.Narrations)
 	r.CustomPrices = slices.Clone(r.CustomPrices)
 	r.Emails, r.Person = slices.Clone(r.Emails), slices.Clone(r.Person)
-	r.Placeholders, r.Issued = maps.Clone(r.Placeholders), slices.Clone(r.Issued)
+	r.Placeholders, r.Issued, r.PrefixUnfit = maps.Clone(r.Placeholders), slices.Clone(r.Issued), slices.Clone(r.PrefixUnfit)
 	if r.Keyless != nil {
 		k := *r.Keyless
 		k.Credentials = slices.Clone(k.Credentials)

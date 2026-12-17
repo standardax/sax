@@ -161,6 +161,13 @@ func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 			add("keyed secret", "fail", secrets.Shown(cr.Secret)+" isn't set")
 		default:
 			add("keyed secret", "pass", "the key's reference is set (read by sax, never printed)")
+			// A key in a variable is read here for its shape alone: a structured start its stand-in
+			// would randomize is warned about, naming the variable, never the value.
+			if checkconfig.IsEnvName(cr.Secret) {
+				for _, w := range checkconfig.StandInShapeWarning(secrets.Shown(cr.Secret), o.getenv(cr.Secret), cr.KeyPrefix, false) {
+					add("placeholder", "warn", w)
+				}
+			}
 		}
 	}
 

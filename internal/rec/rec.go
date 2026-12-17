@@ -78,6 +78,10 @@ type Record struct {
 
 	// Placeholders maps "credential/part" to the placeholder the agent was given.
 	Placeholders map[string]string `json:"placeholders,omitempty"`
+	// PrefixUnfit lists the "credential/part"s whose real value doesn't start with the part's declared
+	// PlaceholderPrefix, so their placeholders rightly don't keep it: the judge then doesn't read a
+	// placeholder without it as the test's lost shape. Sorted; never a value or the prefix.
+	PrefixUnfit []string `json:"prefix_unfit,omitempty"`
 	// Issued holds tokens the proxy saw issued, as their substitutes (never the real values).
 	Issued []string `json:"issued,omitempty"`
 
