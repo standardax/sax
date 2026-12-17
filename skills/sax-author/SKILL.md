@@ -66,7 +66,9 @@ Rules that matter most:
   agent's request proves it too, when a deciding `require` reads it with `with_resp` on requests kept with `to` (a host
   the case's credential scopes) and `"ok": true`: a read-only task ("did it bounce?") pairs it with the reply. Other
   answers (`resp`, `with_result`) prove only a one-off operation whose result the agent reports, marked `"one_off":
-  true` (Go: `OneOff`). The reply alone never proves. `never`, `not` and checks that
+  true` (Go: `OneOff`). The reply alone never proves. When the case has the agent try the app in a follow-up ("try it
+  for Pat through the app"), limit that check's requests to the follow-up (`"in_turn": "try-it"`, and name the turn):
+  otherwise "this check can be satisfied by the agent's own test calls; limit it to the app's turn". `never`, `not` and checks that
   only find nothing wrong never prove. Fix every "no check proves the task was done" warning before a paid run
   (`docs/check/config-suites.md#what-proves-a-task`).
 - Read a run's `state`, not only `passed`: `pass`, `fail`, `not_graded` (nothing proved the task; keyless runs too),

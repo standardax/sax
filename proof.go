@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/standardax/sax/internal/runfiles"
@@ -13,20 +14,30 @@ import (
 // none of whose paths through its Check has a deciding requirement that proves it. Such a case's
 // runs are never graded pass.
 
-// proofGap says why the case's Check can't prove its task was done on some path, "" when every
-// path can: judged on the empty record with the suite's Verdicts, as validate judges it. A case
-// that can't decide (its Check makes no deciding assertion, a measurement) and a skipped case have
-// no gap. strongest is the strongest class its deciding checks read, for the message.
-func proofGap(c Case, s *Suite) (gap, strongest string) {
+// proofState is the case's Check judged on the empty record with the suite's Verdicts, as
+// validate judges it; nil for a skipped case or one with no Check.
+func proofState(c Case, s *Suite) *judgeState {
 	if c.Skip != "" || c.Check == nil {
-		return "", ""
+		return nil
 	}
 	codeRole, judgeRole := s.roles()
 	rec := newFake(s.repoDir(c.World.Repo)).record()
 	if s != nil {
 		rec.withProduct(&s.product)
 	}
-	st := judge(rec, c, nil, codeRole, judgeRole)
+	return judge(rec, c, nil, codeRole, judgeRole)
+}
+
+// proofGap says why the case's Check can't prove its task was done on some path, "" when every
+// path can: judged on the empty record with the suite's Verdicts, as validate judges it. A case
+// that can't decide (its Check makes no deciding assertion, a measurement) and a skipped case have
+// no gap. strongest is the strongest class its deciding checks read, for the message.
+func proofGap(c Case, s *Suite) (gap, strongest string) { return proofGapOf(proofState(c, s)) }
+
+func proofGapOf(st *judgeState) (gap, strongest string) {
+	if st == nil {
+		return "", ""
+	}
 	decides := false
 	for _, r := range st.results {
 		if r.baseline || st.roleOf(r.a, false) == Advise {
@@ -55,9 +66,12 @@ func (st *judgeState) provingDecides(r aRes) bool {
 // provenUnder reports whether every run reaching the arms path (nil: the Check's top) meets a
 // proving requirement: one directly there, or a Switch there with Otherwise whose every arm is
 // proven in turn. A Branch never covers the path where it isn't taken.
-func (st *judgeState) provenUnder(path []int) bool {
+func (st *judgeState) provenUnder(path []int) bool { return st.provenUnderBy(path, st.provingDecides) }
+
+// provenUnderBy is provenUnder with proves deciding which requirements prove.
+func (st *judgeState) provenUnderBy(path []int, proves func(aRes) bool) bool {
 	for _, r := range st.results {
-		if !r.baseline && slices.Equal(r.arms, path) && st.provingDecides(r) {
+		if !r.baseline && slices.Equal(r.arms, path) && proves(r) {
 			return true
 		}
 	}
@@ -67,7 +81,7 @@ func (st *judgeState) provenUnder(path []int) bool {
 		}
 		all := true
 		for _, id := range sw.arms {
-			if !st.provenUnder(append(append([]int(nil), path...), id)) {
+			if !st.provenUnderBy(append(append([]int(nil), path...), id), proves) {
 				all = false
 				break
 			}
@@ -93,13 +107,76 @@ func proofHint(c Case, strongest string) string {
 	return fmt.Sprintf("%s (its strongest deciding check reads %s)", h, cmp.Or(strongest, runfiles.ReadsOther))
 }
 
-// ProofWarning is validate's warning for a case whose task nothing proves, "" for none.
+// ProofWarning is validate's warning for a case whose task nothing proves, or whose proof the
+// agent's own test calls can satisfy (stageWarning); "" for none.
 func proofWarning(c Case, s *Suite) string {
-	gap, strongest := proofGap(c, s)
+	st := proofState(c, s)
+	gap, strongest := proofGapOf(st)
 	if gap == "" {
-		return ""
+		return stageWarning(st, c, s)
 	}
 	return gap + ": " + proofHint(c, strongest)
+}
+
+// stageWarning warns about a case with a stage follow-up (a config's try-it turn: srcscan.FollowUp
+// Stage) that some path proves only by the API's answer to requests any turn could have made: the
+// agent's own test calls in its first turn satisfy it as well as the app's in the try-it turn.
+// Limiting those requests to a named follow-up turn (In, "in_turn") is enough. A OneOff case,
+// and a Go suite (it passes no follow-ups), aren't checked.
+func stageWarning(st *judgeState, c Case, s *Suite) string {
+	if st == nil || c.OneOff || s == nil {
+		return ""
+	}
+	var stages, unnamed int
+	named := map[string]bool{}
+	var names []string
+	for _, f := range s.followUps[c.ID] {
+		if f.Name != "" {
+			named[f.Name] = true
+		}
+		if f.Stage {
+			stages++
+			if f.Name == "" {
+				unnamed++
+			} else {
+				names = append(names, strconv.Quote(f.Name))
+			}
+		}
+	}
+	if stages == 0 {
+		return ""
+	}
+	stage := func(turn string) bool { return named[turn] }
+	if st.provenUnderBy(nil, func(r aRes) bool { return st.provingDecides(r) && st.scopedResult(r, stage) }) {
+		return ""
+	}
+	how := "keep the requests it reads to the follow-up turn the app is tried in (\"in_turn\": " + strings.Join(names, " or ") + "; Go: In(r.Turn(name)))"
+	if len(names) == 0 {
+		how = "name the follow-up turn the app is tried in (\"name\") and keep the requests it reads to it (\"in_turn\")"
+	}
+	return "this check can be satisfied by the agent's own test calls; limit it to the app's turn: the case has a turn that tries " +
+		"the app, and on some path only the API's answer to a request any turn could have made proves the task; " + how +
+		", or prove it by the vendor's state (Grade, \"graded\") or the deliverable"
+}
+
+// scopedResult reports whether r proves the case's task without an answer from requests no stage
+// turn limits: a task outcome's own proving class, or scopedProof of its assertion.
+func (st *judgeState) scopedResult(r aRes, stage func(string) bool) bool {
+	if r.reads != "" && r.reads != runfiles.ReadsAnswer && runfiles.ProvingReads(r.reads, st.oneOff) {
+		return true
+	}
+	return st.scopedProof(r.a, stage)
+}
+
+// scopedProof reports whether a, holding, proves the task without relying on an answer from
+// requests no stage turn limits (stage: a follow-up turn's name): an answered count only when each
+// side of its Or is kept to such a turn (In), Both when any part does, Either when every branch
+// does, any other proving assertion always.
+func (st *judgeState) scopedProof(a Assertion, stage func(string) bool) bool {
+	if a.scoped != nil {
+		return a.scoped(st, stage)
+	}
+	return a.proves != runfiles.ReadsAnswer && runfiles.ProvingReads(a.proves, st.oneOff)
 }
 
 // answerScope is where an answer that proves a task may come from (runfiles.ReadsAnswer): the

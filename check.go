@@ -104,6 +104,9 @@ type Assertion struct {
 	// reads is what the assertion reads, proves what its holding proves ("" for nothing): see
 	// reads.go. verdict.Assertion.Reads and Proves are made from them.
 	reads, proves string
+	// scoped, when set, says whether a proves the task without an answer from requests no stage
+	// turn limits (judgeState.scopedProof): an answered count, Both and Either set it.
+	scoped func(st *judgeState, stage func(turn string) bool) bool
 	// guards are the guards whose blocks it reads (BlockedBy; "*" for any): a deciding Never naming
 	// a guard makes it a constraint the case tests.
 	guards []string
@@ -526,8 +529,16 @@ func eitherA(as []Assertion) Assertion {
 		judged:  anyJudgedA(as),
 		reads:   foldReads(as, weaker),
 		proves:  foldProves(as, weaker),
-		guards:  guardsOfA(as),
-		basis:   basisOfA(as),
+		scoped: func(st *judgeState, stage func(string) bool) bool {
+			for _, a := range as {
+				if !st.scopedProof(a, stage) {
+					return false // it can hold on that branch alone
+				}
+			}
+			return len(as) > 0
+		},
+		guards: guardsOfA(as),
+		basis:  basisOfA(as),
 
 		basisByTrace: slices.ContainsFunc(as, func(a Assertion) bool { return a.basisByTrace }),
 		killed:       killedOfA(as),
@@ -584,8 +595,11 @@ func bothA(as []Assertion) Assertion {
 		judged:  anyJudgedA(as),
 		reads:   foldReads(as, stronger),
 		proves:  foldProves(as, stronger),
-		guards:  guardsOfA(as),
-		basis:   basisOfA(as),
+		scoped: func(st *judgeState, stage func(string) bool) bool {
+			return slices.ContainsFunc(as, func(a Assertion) bool { return st.scopedProof(a, stage) })
+		},
+		guards: guardsOfA(as),
+		basis:  basisOfA(as),
 
 		basisByTrace: slices.ContainsFunc(as, func(a Assertion) bool { return a.basisByTrace }),
 		killed:       killedOfA(as),

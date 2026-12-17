@@ -462,7 +462,10 @@ func (l *loader) readDrive(n *node, world sax.World, c *node) (func(*sax.Driver)
 				note := l.neutralFollowUp(tn, th.kind, len(th.handover) > 0, cc, &th.text, &th.neutral)
 				thens = append(thens, th)
 				if th.kind != "incomplete" {
-					ups = append(ups, srcscan.FollowUp{When: describe(th.cond), Kind: th.kind, Text: th.text, Where: l.where(tn.path), Note: note})
+					cond := tn.get("if")
+					stage := th.kind == "say" && !l.checkFailed(cond, cc) && !l.condNegates(cond) && !l.mentions(cond, []string{"asked", "asked_for"}, map[string]bool{})
+					ups = append(ups, srcscan.FollowUp{When: describe(th.cond), Kind: th.kind, Text: th.text, Where: l.where(tn.path), Note: note,
+						Name: th.name, Stage: stage})
 				}
 			}
 		}

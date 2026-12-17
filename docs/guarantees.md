@@ -583,7 +583,9 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   2xx by a host a credential's scope covers, not blocked or refused, not a `fix` recording or shim and without an
   edge's mark; the reply alone, a workspace file alone, `Not`, `Never` or an `Either` with the reply prove nothing, and
   a case with no credential scope gets the warning (`TestAnsweredReadProves`, `TestReadOnlyCaseGradesOnTheAnswer`,
-  `TestEitherAnswerAndAStrongerProof`, `TestAnsweredReadProvesACase`). sax killing a program a deciding check read is such a fault (`setup/process killed`) only when
+  `TestEitherAnswerAndAStrongerProof`, `TestAnsweredReadProvesACase`). A config case with a follow-up that has the
+  agent try the app warns when some path proves only by such an answer to requests no follow-up turn limits
+  (`TestStageWarning`, `TestScopedProof`). sax killing a program a deciding check read is such a fault (`setup/process killed`) only when
   it stopped the agent's processes inside one of the agent's turns; its stop after the session and a stopped sandbox
   never are (`TestProcessKilledFault`). Every writer and `results.Run` settle the state by the same rule, and settling again gives
   the same state (`TestSettleRules`).

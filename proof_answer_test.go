@@ -195,3 +195,37 @@ func TestEitherAnswerAndAStrongerProof(t *testing.T) {
 		t.Errorf("only an edge-marked answer held: state %s, proves %v; want not_graded", v.State, proves)
 	}
 }
+
+// An answered read proves without the agent's own test calls only when each side of its Or is
+// kept to a stage turn; Both needs one part that does, Either every branch.
+func TestScopedProof(t *testing.T) {
+	r := newFake("").record()
+	st := judge(r, answerCase(nil), nil, 0, 0)
+	stage := func(turn string) bool { return turn == "try-it" || turn == "retry" }
+	api := Host("api.acme.example").Any()
+	read := func(x Requests) Assertion { return x.WithResp("pinned", Eq(true)).Exists() }
+	reqs := r.Requests().To(api).OK()
+	tryIt, retry := r.Turn("try-it"), r.Turn("retry")
+	declared := Custom("x", func(*Record) bool { return true }).ProvesOutcome()
+	for _, tc := range []struct {
+		name string
+		a    Assertion
+		want bool
+	}{
+		{"unscoped", read(reqs), false},
+		{"in the try-it turn", read(reqs.In(tryIt)), true},
+		{"in the first turn", read(reqs.In(r.Turn("start"))), false},
+		{"an Or of two stage turns", read(reqs.In(tryIt).Or(reqs.In(retry))), true},
+		{"an Or with an unscoped side", read(reqs.In(tryIt).Or(reqs)), false},
+		{"both with a scoped part", Both(read(reqs), read(reqs.In(tryIt))), true},
+		{"both of unscoped and a reply", Both(read(reqs), r.Replies().Text(Contains("pinned")).Exists()), false},
+		{"either of unscoped and declared", Either(read(reqs), declared), false},
+		{"either of scoped and declared", Either(read(reqs.In(tryIt)), declared), true},
+		{"the program's output", r.Commands().Output(Contains("pinned")).Exists(), true},
+		{"not", read(reqs.In(tryIt)).Not(), false},
+	} {
+		if got := st.scopedProof(tc.a, stage); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

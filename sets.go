@@ -67,6 +67,9 @@ type phrase struct {
 	// ownResp says the filter reads the response itself, and keeping it proves that (own with
 	// ReadsResponse and no matcher that can match an absent value): WithResp, WithRespHeader.
 	ownResp bool
+	// turn is the turn an In filter keeps the events of: a check proved only by the API's answer
+	// is limited to the app's turn when it's a stage follow-up's (scopedProof).
+	turn string
 }
 
 // The gates of an answered requests set (setSpec.answered).
@@ -595,7 +598,7 @@ func (s Set[E]) before(mo Moment) Set[E] {
 }
 
 func (s Set[E]) in(t Reply) Set[E] {
-	return s.with(metaFilt[E](phrase{text: "in " + t.what(), slot: slotNear},
+	return s.with(metaFilt[E](phrase{text: "in " + t.what(), slot: slotNear, turn: t.Name},
 		func(r *Record) func(m *evMeta) bool {
 			return func(m *evMeta) bool { return t.Happened() && m.turn == t.Name }
 		},
@@ -849,6 +852,12 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 	a.guards = s.spec.guardsNamed()
 	if n <= 0 && (kind == "exactly" || kind == "atleast") {
 		a.proves = "" // none of them, or any number: it holds with nothing there
+	}
+	if a.proves == runfiles.ReadsAnswer {
+		spec := s.spec
+		a.scoped = func(_ *judgeState, stage func(turn string) bool) bool {
+			return spec.hasGate(func(ph phrase) bool { return ph.turn != "" && stage(ph.turn) })
+		}
 	}
 	if n < 0 && a.invalid == "" && (kind == "exactly" || kind == "atleast" || kind == "morethan") {
 		// A negative count: exactly never holds, at least and more than always do.

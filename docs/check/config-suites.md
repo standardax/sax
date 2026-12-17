@@ -461,6 +461,12 @@ Every check records what it reads (`reads` in verdict.json), from how it's writt
   recording or shim, and not marked by a CDN's or WAF's edge. A case with no credential scope gets the warning.
   A value read from the answer (`{"resp": ..., "of": ...}`) proves only with `"one_off": true`. Pair such a check
   with a `never` on writes to the API, so the agent can't write the answer it then reads.
+- **A case that has the agent try the app** (a `say` follow-up that runs neither when a check fails nor on the agent
+  asking: "try it for Pat through the app") warns when, on some path, only such an answer proves the task: "this check
+  can be satisfied by the agent's own test calls; limit it to the app's turn". The agent's own test call in its first
+  turn would satisfy it as well as the app's. Add `"in_turn"` naming that follow-up (name it with `"name"`), or an `or`
+  of follow-up turns, to the requests the check reads; `both` needs one part limited this way, `either` every branch.
+  `one_off` cases aren't checked.
 - Each assertion's `proves` in verdict.json says whether it, holding, proves the case's task.
 - An assertion that reads the agent's processes (`processes`, the deliverable's runs) also records its `basis`:
   `observed` from a complete process trace, `inferred` from the harness's shell text. The run's `process_basis` is
