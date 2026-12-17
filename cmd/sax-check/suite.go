@@ -291,7 +291,7 @@ func (p packer) calledAPI(r *sax.Record, cred sax.Credential) bool {
 	n := 0
 	for _, c := range checks.LastCalls(r, p.apiURL) {
 		ss := statuses(p.expect, c.Method, c.Path)
-		if !resolved(c, ss) && x.uncounted(c, ss) != "" {
+		if !settled(c, ss, expectedErrors(p.expect, c.Method, c.Path)) && x.uncounted(c, ss) != "" {
 			uncounted[endpointKey(c.Method, c.Path, c.Host)] = true
 			continue
 		}
@@ -360,8 +360,9 @@ func (p packer) reachedBranch() sax.Assertion {
 }
 
 // reachedProof is a record that takes reachedBranch's arm with every advising requirement under it
-// failing, for validate: calls on the API's host answered 404 (no first success: friction; a miss:
-// 404s), one to each rule's endpoint, without the recommended fields or the current version.
+// failing, for validate: calls on the API's host answered 404 (410 where the task's expect.errors
+// declares 404; no first success: friction; a miss: 404s), one to each rule's endpoint, without the
+// recommended fields or the current version.
 func (p packer) reachedProof(host string) sax.Proof {
 	paths := []string{p.apiBase + "sax-check-proof"}
 	for _, rs := range []ruleList{p.deprecated, p.recommended} {
@@ -387,7 +388,12 @@ func (p packer) reachedProof(host string) sax.Proof {
 			if !ok {
 				m, path = "GET", x
 			}
-			f.Request(m, "https://"+host+path, 404, "")
+			// A miss the task's expect.errors doesn't declare there, so agent-404s still counts it.
+			status := 404
+			if p.expectedError(m, path, 404) {
+				status = 410
+			}
+			f.Request(m, "https://"+host+path, status, "")
 		}
 	}
 }

@@ -375,6 +375,10 @@ func (t Task) HasOutcome() bool { return len(t.Outcome) > 0 && string(t.Outcome)
 type Expect struct {
 	Status    []int            `json:"status,omitempty"`
 	Endpoints map[string][]int `json:"endpoints,omitempty"`
+	// Errors are error answers the task asks for on purpose ("METHOD /path": [statuses], the same syntax): a read
+	// of a job that doesn't exist, a call with a wrong key. They count as expected beside the endpoint's own
+	// statuses (Endpoints, Status, else any 2xx), and neither agent-404s nor keyed-execution-friction counts them.
+	Errors map[string][]int `json:"errors,omitempty"`
 	// Repeats are endpoints ("POST /v1/tokens", the same syntax) the task asks the agent to send the
 	// same write to more than once (store a card twice to check dedup): keyed-execution-friction
 	// doesn't count such a repeat as a re-upload.

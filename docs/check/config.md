@@ -231,7 +231,8 @@ shape the agent creates or reads aren't recognized wherever they turn up.
   or `gs://bucket/prefix`; `sax-check suite` takes `-locks` after `--`, as sax's `run` does.
 - `limits.usd` caps each run (default 1.5), and the estimate never counts a run above it; `limits.turns` (default 2) and
   `limits.timeout_minutes` (default 12) cap each run's turns and time. `limits.parallel` lowers `-parallel` (never raises
-  it) for an API that rate-limits one key tightly. `limits.max_requests` (default 200, at most 100,000) caps an
+  it) for an API that rate-limits one key tightly: a run the vendor answered 429 when the agent's own requests don't
+  explain it is void (`setup/rate limit`, [run states](../run/results.md)), so set it when runs come out void that way. `limits.max_requests` (default 200, at most 100,000) caps an
   attempt's requests with the key: past it each is refused, and the attempt fails, which stops a runaway loop; raise
   it for a task that legitimately pages or polls more ([guards and spending](../author/guards-and-spending.md#limits-and-budgets)). When the agent's first reply ends by asking,
   sax-check sends a go-ahead turn; with `limits.turns: 1` it doesn't, and the run is judged on its one turn.
@@ -305,6 +306,12 @@ task whose right outcome isn't a success, `expect` says what is:
 - `endpoints` replaces it for the endpoints an entry matches: `METHOD /path` (`*` for any method), `{id}` for one
   segment (write one for every ID in a path: IDs are matched as `{id}`), a trailing `/*` for the rest of the path.
   An endpoint several entries match takes any of their statuses; one none matches takes `status`, else any 2xx.
+- `errors` lists error answers the task asks for on purpose, `METHOD /path` to statuses from 400 to 599 (a request
+  with an invalid parameter, a read of a job that doesn't exist, a call with a wrong key): a call ending in one counts
+  as expected beside the endpoint's own statuses (`endpoints`, `status`, else any 2xx), once a call on the key's scope
+  was served (a run whose every call ended in a declared error still fails), and neither
+  [`agent-404s`](checks.md#run) (for the API's 404s by that method and path) nor
+  [`keyed-execution-friction`](checks.md#run) counts it. `{"errors": {"GET /v1/jobs/{id}": [404], "GET /v1/balance": [401]}}`.
 - `repeats` lists endpoints (`METHOD /path`, the method `POST`, `PUT`, `PATCH` or `*`) the task asks the agent to
   send the same write to more than once, such as "store the same card twice and check it's deduplicated":
   [`keyed-execution-friction`](checks.md#run) doesn't count it as a re-upload. It sets no status: an `expect` with only

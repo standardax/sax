@@ -40,16 +40,44 @@ func statuses(e *Expect, method, path string) []int {
 	return slices.Compact(out)
 }
 
-// want is how a report names what's expected: "2xx", "201", "204 or 404".
-func want(ss []int) string {
-	if len(ss) == 0 {
-		return "2xx"
+// expectedErrors are the error statuses e's errors declare for a call to method and path (sorted, each once): the
+// task asks for them on purpose, so they count as expected beside statuses' own.
+func expectedErrors(e *Expect, method, path string) []int {
+	if e == nil {
+		return nil
 	}
-	parts := make([]string, len(ss))
-	for i, s := range ss {
-		parts[i] = strconv.Itoa(s)
+	var out []int
+	for k, ss := range e.Errors {
+		m, p, _ := strings.Cut(k, " ")
+		if (m == "*" || strings.EqualFold(m, method)) && checks.EndpointMatches(p, path) {
+			out = append(out, ss...)
+		}
+	}
+	sort.Ints(out)
+	return slices.Compact(out)
+}
+
+// want is how a report names what's expected: "2xx", "201", "204 or 404", "2xx or 422" (with errors the task asks
+// for).
+func want(ss []int, errs ...int) string {
+	parts := []string{}
+	if len(ss) == 0 {
+		parts = append(parts, "2xx")
+	}
+	for _, s := range ss {
+		parts = append(parts, strconv.Itoa(s))
+	}
+	for _, s := range errs {
+		if !slices.Contains(ss, s) {
+			parts = append(parts, strconv.Itoa(s))
+		}
 	}
 	return strings.Join(parts, " or ")
+}
+
+// settled is whether call c ended in what's expected (resolved) or in an error the task asks for (errs).
+func settled(c checks.Call, ss, errs []int) bool {
+	return resolved(c, ss) || c.GraphQLError == "" && slices.Contains(errs, c.Status)
 }
 
 // resolved is whether call c ended in what's expected: a status in ss and no GraphQL failure;
@@ -261,30 +289,39 @@ func (p packer) apiCalls(r *sax.Record) *APICalls {
 			gql[c.Path+" "+strings.ToLower(c.Host)] = true
 		}
 	}
+	// The errors a task asks for count only beside a call on the key's scope that the API served or that ended as
+	// expected: a run whose every call ended in a declared error never reached what the task asked for.
+	succeeded := slices.ContainsFunc(calls, func(c checks.Call) bool {
+		return (p.mode != modeKeyed || !p.hasCred || p.keyScope(c.Host)) && (c.Served > 0 || resolved(c, statuses(p.expect, c.Method, c.Path)))
+	})
 	answered := false
 	for _, c := range calls {
 		ss := statuses(p.expect, c.Method, c.Path)
+		var errs []int
+		if succeeded {
+			errs = expectedErrors(p.expect, c.Method, c.Path)
+		}
 		if p.mode == modeKeyed && p.hasCred && !p.keyScope(c.Host) {
 			// Off the key's scope, sax put no key in: the agent's placeholder went out.
 			switch {
 			case keyed[endpointKey(c.Method, c.Path, c.Host)]:
 				a.Endpoints++
 				answered = answered || gotAnswer(c)
-				if !resolved(c, ss) {
+				if !resolved(c, ss) { // sax put no key in there: a declared error is no answer to the task's key
 					if why := x.abandoned(c, ss); why != "" {
 						// Left for a call on the key's scope that worked: what the placeholder got
 						// there doesn't matter.
 						a.Excused = append(a.Excused, Excused{Call: c, Why: why})
 						continue
 					}
-					a.OutOfScope = append(a.OutOfScope, Unresolved{Call: c, Want: want(ss)})
+					a.OutOfScope = append(a.OutOfScope, Unresolved{Call: c, Want: want(ss, errs...)})
 				}
 				continue
 			case offScope[normHostname(c.Host)]:
 				continue // an unkeyed call on a host read only for its keyed ones
 			}
 		}
-		if !resolved(c, ss) {
+		if !settled(c, ss, errs) {
 			if why := x.uncounted(c, ss); why != "" {
 				// Not an API call at all: neither counted nor an answer.
 				a.Excused = append(a.Excused, Excused{Call: c, Why: why})
@@ -296,27 +333,32 @@ func (p packer) apiCalls(r *sax.Record) *APICalls {
 		if c.Served > 0 && c.Op == "" && !gql[c.Path+" "+strings.ToLower(c.Host)] {
 			a.Served = append(a.Served, ServedCall{Method: c.Method, Path: c.Path, Host: c.Host})
 		}
-		if !resolved(c, ss) {
+		if l := leftOn(left, c); len(l) > 0 && !resolved(c, ss) {
+			// sax didn't put the key where the call carried it: the API never saw it there, whatever it answered.
+			a.Unplaced = append(a.Unplaced, Unplaced{Unresolved: Unresolved{Call: c, Want: want(ss, errs...)}, Left: l})
+			continue
+		}
+		if !settled(c, ss, errs) {
 			if why := x.abandoned(c, ss); why != "" {
 				a.Excused = append(a.Excused, Excused{Call: c, Why: why})
 				continue
 			}
 			if l := leftOn(left, c); len(l) > 0 {
 				// sax didn't put the key where the call carried it: the API never saw it there.
-				a.Unplaced = append(a.Unplaced, Unplaced{Unresolved: Unresolved{Call: c, Want: want(ss)}, Left: l})
+				a.Unplaced = append(a.Unplaced, Unplaced{Unresolved: Unresolved{Call: c, Want: want(ss, errs...)}, Left: l})
 				continue
 			}
-			a.Unresolved = append(a.Unresolved, Unresolved{Call: c, Want: want(ss)})
+			a.Unresolved = append(a.Unresolved, Unresolved{Call: c, Want: want(ss, errs...)})
 			continue
 		}
-		var errs []checks.ErrorCount
+		var bad []checks.ErrorCount
 		for _, e := range c.Errors {
-			if !resolved(checks.Call{Status: e.Status, GraphQLError: e.GraphQLError}, ss) {
-				errs = append(errs, e)
+			if !settled(checks.Call{Status: e.Status, GraphQLError: e.GraphQLError}, ss, errs) {
+				bad = append(bad, e)
 			}
 		}
-		if len(errs) > 0 {
-			c.Errors, c.Body = errs, ""
+		if len(bad) > 0 {
+			c.Errors, c.Body = bad, ""
 			a.Recovered = append(a.Recovered, c)
 		}
 	}
@@ -421,10 +463,10 @@ func (p packer) proof() sax.Proof {
 		base = p.apiBase
 	}
 	path := base + "sax-check-proof"
-	ss := statuses(p.expect, "POST", path)
+	ss, errs := statuses(p.expect, "POST", path), expectedErrors(p.expect, "POST", path)
 	status := 0 // no answer: never a status a task can expect
 	for _, s := range append([]int{500}, statusRange()...) {
-		if !resolved(checks.Call{Status: s}, ss) {
+		if !settled(checks.Call{Status: s}, ss, errs) {
 			status = s
 			break
 		}

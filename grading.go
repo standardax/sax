@@ -141,10 +141,16 @@ func faultsOf(r *Record, c Case, s *Suite, st *judgeState) []verdict.Fault {
 	}
 	hosts := productHosts(c, s)
 	reached := apiReached(rr, hosts)
+	if f, ok := rateLimitFault(rr, hosts); ok {
+		out = append(out, f)
+	}
 	for i, q := range rr.Requests {
 		if q.Harness || q.Source == string(personSource) {
 			continue
 		}
+		// World.Prepare's requests (sax's own tools/list among them) can show the test's own faults, never the
+		// agent's: an off-scope host, a placement, a refusal or the platform's failure is shown only for its own.
+		prepared := q.Source == string(FromPrepare)
 		ev := verdict.Event{Kind: "request", Index: i}
 		u, _ := url.Parse(q.URL)
 		host := ""
@@ -161,11 +167,11 @@ func faultsOf(r *Record, c Case, s *Suite, st *judgeState) []verdict.Fault {
 			add(verdict.FaultSetup, verdict.SubSax, verdict.FaultVoid, "sax refused: "+q.Refused, ev)
 		case q.Refused == rec.RefusedRequestCap:
 			// The agent passed its request cap: the run fails for it (verdict.Run.RequestCap), not a fault.
-		case q.Refused != "":
+		case q.Refused != "" && !prepared:
 			add(verdict.FaultAgent, verdict.SubRefusal, verdict.FaultShown, "sax refused what the agent sent: "+q.Refused, ev)
 		case q.TLS == rec.TLSClientRejectedCert && !reached:
 			add(verdict.FaultSetup, verdict.SubSandbox, verdict.FaultVoid, "the agent's client rejected sax's certificate and never reached the API", ev)
-		case onHosts(host, hosts) && (q.Lookup == rec.LookupFailed || q.Status == 502 && string(q.RespBody) == rec.BadGatewayBody):
+		case !prepared && onHosts(host, hosts) && (q.Lookup == rec.LookupFailed || q.Status == 502 && string(q.RespBody) == rec.BadGatewayBody):
 			add(verdict.FaultAgent, verdict.SubPlatform, verdict.FaultShown, "a lookup failure or an upstream 502 on "+host, ev)
 		}
 		for _, un := range q.Unswapped {
@@ -173,10 +179,13 @@ func faultsOf(r *Record, c Case, s *Suite, st *judgeState) []verdict.Fault {
 			case rec.UnswappedUnread, rec.UnswappedAmbiguous, rec.UnswappedWithheld:
 				add(verdict.FaultSetup, verdict.SubStandIn, verdict.FaultVoid, "the proxy couldn't swap "+un.Credential+"'s placeholder ("+un.Why+" at "+un.Where+")", ev)
 			default:
+				if prepared {
+					continue
+				}
 				add(verdict.FaultAgent, verdict.SubPlacement, verdict.FaultShown, un.Credential+"'s placeholder sent where it isn't declared ("+un.Where+")", ev)
 			}
 		}
-		if len(q.Using) > 0 && q.Blocked == "" && q.Refused == "" && onHosts(host, hosts) && !inAnyScope(r, c, q.Using, u) {
+		if !prepared && len(q.Using) > 0 && q.Blocked == "" && q.Refused == "" && onHosts(host, hosts) && !failedProbe(q) && !inAnyScope(r, c, q.Using, u) {
 			add(verdict.FaultAgent, verdict.SubOffScope, verdict.FaultShown, "the key sent to "+host+", a host of the product's outside its scope", ev)
 		}
 	}
@@ -251,6 +260,19 @@ func onHosts(host string, hosts []string) bool {
 		}
 	}
 	return false
+}
+
+// agentsOwn reports whether q is the agent's own request: not the harness's, the person's, World.Prepare's (sax's
+// own tools/list before the first turn among them) or a grading command's (those are in Record.Graded).
+func agentsOwn(q rec.Request) bool {
+	return !q.Harness && q.Source != string(personSource) && q.Source != string(FromPrepare) && q.Source != string(FromGrade)
+}
+
+// failedProbe reports whether q got no answer from a server at all, or a 404 or 410: a guessed host or path while
+// the agent looked for the right one (a CONNECT, a lookup failure, the proxy's dial failure).
+func failedProbe(q rec.Request) bool {
+	return q.Method == "CONNECT" || q.Status == 0 || q.Status == 404 || q.Status == 410 || q.Lookup != "" ||
+		q.Status == 502 && string(q.RespBody) == rec.BadGatewayBody
 }
 
 // apiReached reports whether an agent request to the product's hosts got an answer.

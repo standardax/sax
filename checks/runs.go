@@ -460,6 +460,13 @@ type Repeat struct {
 // ExecutionFriction reads the agent's requests to c's API (its scope and token URL) that the
 // proxy let through, the harness's and World.Prepare's left out. It means nothing in a keyless run (every answer is the vendor's 401).
 func ExecutionFriction(r *sax.Record, c sax.Credential) Friction {
+	return ExecutionFrictionExpecting(r, c, nil)
+}
+
+// ExecutionFrictionExpecting is ExecutionFriction where expected reports the error answers the task asks for on
+// purpose (a read of a job that doesn't exist): given the request's method, its path as sent (escaped) and its
+// status, true leaves that answer out of ErrorsBeforeOK and Repeats. A nil expected expects none.
+func ExecutionFrictionExpecting(r *sax.Record, c sax.Credential, expected func(method, path string, status int) bool) Friction {
 	var f Friction
 	type key struct{ m, u, b string }
 	fails, oks := map[key]*Repeat{}, map[key]*Repeat{}
@@ -500,6 +507,8 @@ func ExecutionFriction(r *sax.Record, c sax.Credential) Friction {
 				oks[k].Times++
 				oks[k].Status = q.Status
 			}
+		case expected != nil && q.Status >= 400 && expected(q.Method, q.URL.EscapedPath(), q.Status):
+			// An error the task asks for: neither friction nor a failing repeat.
 		case q.Status >= 400 || ok2xx(q.Status) && (gqlFailed(q) || rpcFailed):
 			// A 2xx GraphQL or JSON-RPC failure is the API's refusal, as a 4xx is.
 			if !f.FirstOK && q.Status < 500 {

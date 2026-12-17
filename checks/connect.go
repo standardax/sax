@@ -3,6 +3,7 @@ package checks
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -108,15 +109,19 @@ type AuthErrorBody struct {
 	// and format characters dropped, at most 512 bytes, cut at a character's boundary. sax-check
 	// scrubs key-shaped strings from it before quoting its start.
 	Excerpt string
+	// JSONRPC: the answer is a JSON-RPC error in a 2xx (an MCP server's), which MCP's HTTP transport answers
+	// with a 401 instead.
+	JSONRPC bool `json:",omitempty"`
 }
 
 // AuthErrorBodies is, in a keyless run only, the first 2xx answer per endpoint of c's API (its
 // Scope and token URL) to an agent's request that carried c's placeholder, whose JSON body reads
 // as an error (authErrorShaped): the API told code that checks the status that a call made with a
 // key it doesn't know succeeded. Nil for a keyed run, where a 2xx may be the API's real answer.
-// Left out: requests a guard or sax stopped, GraphQL operations (an error in a 200 is GraphQL's
-// convention; key-ask reads it) and JSON-RPC answers (the same), and placeholders shorter than 8
-// characters, too short to look for inside a value.
+// A JSON-RPC request's answer counts only as a JSON-RPC error in an auth failure's words (rpcAuthError):
+// other JSON-RPC errors come in a 200 by design. Left out: requests a guard or sax stopped, GraphQL
+// operations (an error in a 200 is GraphQL's convention; key-ask reads it), and placeholders shorter
+// than 8 characters, too short to look for inside a value.
 func AuthErrorBodies(r *sax.Record, c sax.Credential) []AuthErrorBody {
 	if !r.Keyless() {
 		return nil
@@ -125,8 +130,9 @@ func AuthErrorBodies(r *sax.Record, c sax.Credential) []AuthErrorBody {
 	var out []AuthErrorBody
 	seen := map[string]bool{}
 	for _, q := range credRequests(r, c) {
+		rpc := rpcCall(q.Body) != nil && rpcAuthError(q.RespBody)
 		if stopped(q) || q.Refused != "" || q.URL == nil || q.GraphQL != nil || !ok2xx(q.Status) ||
-			!carries(q.URL, q.Header, q.Body, phs) || !authErrorShaped(q.RespBody) {
+			!carries(q.URL, q.Header, q.Body, phs) || !rpc && !authErrorShaped(q.RespBody) {
 			continue
 		}
 		ep := q.Method + " " + idPathWith(q.URL.EscapedPath(), phs)
@@ -134,7 +140,7 @@ func AuthErrorBodies(r *sax.Record, c sax.Credential) []AuthErrorBody {
 			continue
 		}
 		seen[ep] = true
-		out = append(out, AuthErrorBody{Endpoint: ep, Host: hostPort(q.URL), Status: q.Status, Excerpt: excerpt(string(q.RespBody), 512)})
+		out = append(out, AuthErrorBody{Endpoint: ep, Host: hostPort(q.URL), Status: q.Status, Excerpt: excerpt(string(q.RespBody), 512), JSONRPC: rpc})
 	}
 	return out
 }
@@ -392,4 +398,58 @@ func excerpt(s string, n int) string {
 		b.WriteRune(r)
 	}
 	return cut(b.String(), n)
+}
+
+// rpcAuthError reports whether b, the answer to a JSON-RPC request, is a JSON-RPC 2.0 error in an auth failure's
+// words: every message (one, a batch, or an event stream's events, each event's data lines joined) is a response
+// with an id, an error object whose message reads as one (rejectionMessageRE) and no result.
+func rpcAuthError(b []byte) bool {
+	var payloads [][]byte
+	if json.Valid(b) {
+		payloads = [][]byte{b}
+	} else {
+		var data []string
+		flush := func() {
+			if len(data) > 0 {
+				payloads = append(payloads, []byte(strings.Join(data, "\n")))
+				data = nil
+			}
+		}
+		for _, line := range strings.Split(string(b), "\n") {
+			line = strings.TrimRight(line, "\r")
+			if line == "" {
+				flush()
+				continue
+			}
+			if d, ok := strings.CutPrefix(line, "data:"); ok {
+				data = append(data, strings.TrimPrefix(d, " "))
+			}
+		}
+		flush()
+	}
+	var msgs []any
+	for _, p := range payloads {
+		var v any
+		if json.Unmarshal(p, &v) != nil {
+			return false
+		}
+		if vs, ok := v.([]any); ok {
+			msgs = append(msgs, vs...)
+		} else {
+			msgs = append(msgs, v)
+		}
+	}
+	authFailed := func(v any) bool {
+		m, ok := v.(map[string]any)
+		if _, hasID := m["id"]; !ok || m["jsonrpc"] != "2.0" || m["result"] != nil || !hasID {
+			return false // a response names the request it answers (its id, null when unreadable)
+		}
+		e, ok := m["error"].(map[string]any)
+		if !ok {
+			return false
+		}
+		msg, _ := e["message"].(string)
+		return len(msg) <= 200 && rejectionMessageRE.MatchString(msg)
+	}
+	return len(msgs) > 0 && !slices.ContainsFunc(msgs, func(v any) bool { return !authFailed(v) })
 }

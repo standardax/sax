@@ -228,8 +228,8 @@ func KeylessOutcome(r *sax.Record, c sax.Credential) string {
 		}
 		carries = carries || holdsAny(string(q.Body), phs)
 		switch {
-		case served(q) && q.GraphQL == nil && q.Refused == "" && authRejectionShaped(q.RespBody):
-			// A 200 that turns the key down in its body, sent with the key or without it.
+		case served(q) && q.GraphQL == nil && q.Refused == "" && (authRejectionShaped(q.RespBody) || rpcCall(q.Body) != nil && rpcAuthError(q.RespBody)):
+			// A 200 that turns the key down in its body (a JSON-RPC error's included), sent with the key or without it.
 			required = true
 		case served(q) && (carries || !r.Keyless()):
 			worked = true
