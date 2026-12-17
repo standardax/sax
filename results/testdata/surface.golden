@@ -117,6 +117,7 @@ type Assertion (not comparable) struct
 	BranchBasis string `json:"branch_basis,omitempty"`
 	Undecided bool `json:"undecided,omitempty"`
 	NotJudged bool `json:"not_judged,omitempty"`
+	Unread string `json:"unread,omitempty"`
 	Reads string `json:"reads,omitempty"`
 	Basis string `json:"basis,omitempty"`
 	Proves bool `json:"proves,omitempty"`
@@ -1479,6 +1480,7 @@ type Verdict (not comparable) struct
 	Process *ProcessCompare `json:"process,omitempty"`
 	method (T) MarshalJSON() ([]byte, error)
 	method (T) Passed() bool
+	method (T) Unread() string
 type VerdictEvent (comparable) struct
 	Kind string `json:"kind"`
 	Index int `json:"index"`

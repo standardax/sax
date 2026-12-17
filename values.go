@@ -89,6 +89,8 @@ func normAt(v any, d int) any {
 		return nil
 	case absentT:
 		return x
+	case replyText:
+		return x.raw
 	case Val:
 		if !x.ok {
 			return absentV
@@ -340,9 +342,28 @@ func Join(parts ...any) Val {
 	}
 	desc := strings.Join(descs, " + ")
 	if !ok {
-		return absentVal(desc, org)
+		return withGap(absentVal(desc, org), parts)
 	}
-	return newVal(sb.String(), desc, org)
+	return withGap(newVal(sb.String(), desc, org), parts)
+}
+
+// gapOf is why a value may be one a saved run's snapshot lacks (Val.gap), "" for none.
+func gapOf(x any) string {
+	if v, ok := x.(Val); ok {
+		return v.gap
+	}
+	return ""
+}
+
+// withGap is v with the first of parts' gaps (Join, Format).
+func withGap(v Val, parts []any) Val {
+	for _, p := range parts {
+		if g := gapOf(p); g != "" {
+			v.gap = g
+			break
+		}
+	}
+	return v
 }
 
 // Format is fmt.Sprintf of format with the args' values; a whole number is passed as an int64,
@@ -378,9 +399,9 @@ func Format(format string, args ...any) Val {
 		desc += " with " + strings.Join(descs, ", ")
 	}
 	if !ok {
-		return absentVal(desc, org)
+		return withGap(absentVal(desc, org), args)
 	}
-	return newVal(fmt.Sprintf(format, vals...), desc, org)
+	return withGap(newVal(fmt.Sprintf(format, vals...), desc, org), args)
 }
 
 // ---- Vals ----

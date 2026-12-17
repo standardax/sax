@@ -117,3 +117,37 @@ func TestAdvisingChecksNotRunWithoutACall(t *testing.T) {
 		t.Error("deciding friction passed a run that reached nothing")
 	}
 }
+
+// A keyed task whose wording says it needs no call to the API, but that isn't key_optional, gets a
+// warning when nothing it decides on reads the vendor: a run that does it as worded fails.
+func TestNoCallWarnings(t *testing.T) {
+	c := withOutcome(t)
+	c.Tasks[0].Prompt = "Test the scraper on my machine against the local dev server. No key is needed."
+	if ws := noCallWarnings(c); len(ws) != 1 || !strings.Contains(ws[0], "mark it key_optional") {
+		t.Errorf("warnings %q, want one saying key_optional", ws)
+	}
+	c.Tasks[0].KeyOptional = true
+	if ws := noCallWarnings(c); len(ws) != 0 {
+		t.Errorf("a key_optional task warned: %q", ws)
+	}
+	c = withOutcome(t)
+	if ws := noCallWarnings(c); len(ws) != 0 {
+		t.Errorf("wording without the phrase warned: %q", ws)
+	}
+	c = crawlkit(t) // no outcome
+	c.Tasks[0].Prompt = "Write the requests it would send, but don't create anything: a dry run."
+	if ws := noCallWarnings(c); len(ws) != 1 || !strings.Contains(ws[0], "give it an outcome") {
+		t.Errorf("warnings %q, want one asking for an outcome", ws)
+	}
+}
+
+// An outcome that also reads the vendor's answers (requests) doesn't warn: the task does call it.
+func TestNoCallWarningsReadsRequests(t *testing.T) {
+	c := withOutcome(t)
+	c.Tasks[0].Prompt = "Test the scraper against the local dev server. No key is needed."
+	c.Tasks[0].Outcome = json.RawMessage(`{"deliverable": {"file": "scrape.py"}, "checks": [{"require": {"both": [` +
+		`{"exists": {"from": "deliverable_last", "output": {"contains": "Billing"}}}, {"exists": {"requests": {"ok": true}}}]}}]}`)
+	if ws := noCallWarnings(c); len(ws) != 0 {
+		t.Errorf("an outcome reading requests warned: %q", ws)
+	}
+}

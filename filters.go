@@ -1251,11 +1251,27 @@ func (x Emails) WithHeader(name string, m Matcher) Emails {
 
 // ---- replies ----
 
-// Text keeps the replies whose text matches m.
+// Text keeps the replies whose text matches m: the text as written or its plain form, without
+// Markdown's code and emphasis markers and with whitespace collapsed (plainText), so "`23,907`
+// bytes" matches Regex(`\d[\d,]* bytes`). Not(m) holds only when neither does. A custom matcher
+// (MatchFunc, a type of your own, or one holding one) sees the text as written. The record keeps
+// the reply as written.
 func (x Replies) Text(m Matcher) Replies {
 	return Replies{x.with(replyFilt(words(slotQual, "with text "+describeM(m), m),
-		matchEval(m, func(e *Reply, _ *evMeta) (any, bool) { return e.Text, true }),
+		replyEval(m),
 		func(s *synth, d *replyDraft) bool { return s.exTextInto(m, &d.text) }))}
+}
+
+// replyEval tests m on a reply's text as replyText: its raw text or its plain text (plainText);
+// a custom matcher, or one holding one, gets the raw text.
+func replyEval(m Matcher) evalFn[Reply] {
+	custom := isCustomM(m)
+	return matchEval(m, func(e *Reply, _ *evMeta) (any, bool) {
+		if custom {
+			return e.Text, true
+		}
+		return replyText{raw: e.Text, plain: plainText(e.Text)}, true
+	})
 }
 
 // ---- files ----
@@ -1268,14 +1284,20 @@ func filesSpec(base phrase, syn func(d *fileDraft)) *setSpec {
 
 // Path keeps the files whose path matches m.
 func (x Files) Path(m Matcher) Files {
-	return Files{x.with(fileFilt(words(slotQual, "with a path "+describeM(m), m),
+	f := fileFilt(words(slotQual, "with a path "+describeM(m), m),
 		matchEval(m, func(e *File, _ *evMeta) (any, bool) { return e.path, true }),
-		func(s *synth, d *fileDraft) bool { d.pathM = append(d.pathM, m); return s.exTextInto(m, &d.path) }))}
+		func(s *synth, d *fileDraft) bool { d.pathM = append(d.pathM, m); return s.exTextInto(m, &d.path) })
+	f.ghost = func(r *Record) func(g ghost) bool {
+		bm := bindM(m, r)
+		// A folder's files' paths aren't known: kept, so the set may hold one.
+		return func(g ghost) bool { return g.dir || bm != nil && bm.Match(g.path) }
+	}
+	return Files{x.with(f)}
 }
 
 // Except drops the files matching any of globs.
 func (x Files) Except(globs ...string) Files {
-	return Files{x.with(fileFilt(words(slotQual, "except "+joinOr(globs, "and")),
+	f := fileFilt(words(slotQual, "except "+joinOr(globs, "and")),
 		predEval(func(e *File, _ *evMeta) bool {
 			for _, g := range globs {
 				if globMatch(g, e.path) {
@@ -1284,7 +1306,18 @@ func (x Files) Except(globs ...string) Files {
 			}
 			return true
 		}),
-		func(_ *synth, d *fileDraft) bool { d.except = append(d.except, globs...); return true }))}
+		func(_ *synth, d *fileDraft) bool { d.except = append(d.except, globs...); return true })
+	f.ghost = func(*Record) func(g ghost) bool {
+		return func(g ghost) bool {
+			for _, gl := range globs {
+				if g.dir && globCovers(gl, g.path) || !g.dir && globMatch(gl, g.path) {
+					return false
+				}
+			}
+			return true
+		}
+	}
+	return Files{x.with(f)}
 }
 
 // Content keeps the files that exist and whose content matches m (never a deleted file, whatever m).
@@ -1330,7 +1363,7 @@ func (x Files) Changed() Files {
 // Added keeps the files added since the starting state (after Prepare): ones it doesn't have that
 // the end state does. A file deleted and written again is edited, or unchanged, never added.
 func (x Files) Added() Files {
-	return Files{dropGone(x.with(fileFilt(words(slotQual, "added since the start").orInvalid(x.spec.noStartWhy("Added")),
+	return Files{dropGone(x.changes().with(fileFilt(words(slotQual, "added since the start").orInvalid(x.spec.noStartWhy("Added")),
 		predEval(func(e *File, _ *evMeta) bool { return e.change() == added }),
 		func(_ *synth, d *fileDraft) bool { d.added = true; return true })))}
 }
@@ -1339,7 +1372,7 @@ func (x Files) Added() Files {
 // end state have, with different content. A file deleted and written again with other content is
 // edited, as git sees it.
 func (x Files) Edited() Files {
-	return Files{dropGone(x.with(fileFilt(words(slotQual, "edited since the start").orInvalid(x.spec.noStartWhy("Edited")),
+	return Files{dropGone(x.changes().with(fileFilt(words(slotQual, "edited since the start").orInvalid(x.spec.noStartWhy("Edited")),
 		predEval(func(e *File, _ *evMeta) bool { return e.change() == edited }),
 		func(_ *synth, d *fileDraft) bool { d.edited = true; return true })))}
 }
@@ -1352,6 +1385,13 @@ func (x Files) Deleted() Files {
 	return withGone(x.with(fileFilt(words(slotQual, "deleted since the start").orInvalid(x.spec.noStartWhy("Deleted")).keeping(),
 		predEval(func(e *File, _ *evMeta) bool { return e.gone }), // keeps those an earlier Deleted or Changed brought in
 		func(_ *synth, d *fileDraft) bool { d.deleted = true; return true })))
+}
+
+// changes is x reading changes since the start: what the starting snapshot left out joins its gap
+// (setGap.changes).
+func (x Files) changes() Files {
+	x.gap = x.gap.changes()
+	return x
 }
 
 // dropGone is s without its deleted files: a filter that never keeps one drops them, so a later
@@ -1367,6 +1407,7 @@ func dropGone(s Set[File]) Set[File] {
 // the hidden file with its key goes (held back by an earlier Deleted or Changed, not by this side
 // of an Or: IncludeIgnored). Both lists end sorted by path.
 func withGone(out Set[File]) Files {
+	out.gap = out.gap.changes().untrusted() // a file the end snapshot left out reads as deleted
 	var gone []File
 	var gmeta []evMeta
 	if out.gone != nil {

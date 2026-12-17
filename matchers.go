@@ -142,6 +142,9 @@ type eqM struct{ o operand }
 func Eq(v any) Matcher { return eqM{operandOf(v)} }
 
 func (m eqM) Match(v any) bool {
+	if t, ok := v.(replyText); ok {
+		return t.either(func(s string) bool { return m.Match(s) })
+	}
 	want, ok := m.o.value()
 	if !ok || isAbsent(v) {
 		return false
@@ -207,6 +210,9 @@ func mentionOf(v any) Matcher { return textM{"mention", operandOf(v)} }
 func init() { saxhook.Mention = func(v any) any { return mentionOf(v) } }
 
 func (m textM) Match(v any) bool {
+	if t, ok := v.(replyText); ok {
+		return t.either(func(s string) bool { return m.Match(s) })
+	}
 	w, ok := m.o.value()
 	if !ok || isAbsent(v) {
 		return false
@@ -358,6 +364,9 @@ func (m inM) members() []any {
 }
 
 func (m inM) Match(v any) bool {
+	if t, ok := v.(replyText); ok {
+		return t.either(func(s string) bool { return m.Match(s) })
+	}
 	if isAbsent(v) {
 		return false
 	}
@@ -547,6 +556,9 @@ func (m regexM) invalid() string {
 }
 
 func (m regexM) Match(v any) bool {
+	if t, ok := v.(replyText); ok {
+		return t.either(func(s string) bool { return m.Match(s) })
+	}
 	if isAbsent(v) {
 		return false
 	}
@@ -789,7 +801,7 @@ func Present() Matcher { return presentM{true} }
 func Absent() Matcher { return presentM{false} }
 
 func (m presentM) Match(v any) bool {
-	return query.IsPresent(v) == m.want
+	return query.IsPresent(rawOf(v)) == m.want
 }
 func (m presentM) Describe() string {
 	if m.want {
@@ -953,6 +965,7 @@ func Len(m Matcher) Matcher { return lenM{false, m} }
 func Chars(m Matcher) Matcher { return lenM{true, m} }
 
 func (m lenM) Match(v any) bool {
+	v = rawOf(v)
 	if isAbsent(v) || m.m == nil {
 		return false
 	}
@@ -1470,7 +1483,7 @@ func (m semverM) Match(v any) bool {
 	if isAbsent(v) || m.bad {
 		return false
 	}
-	s, ok := v.(string)
+	s, ok := rawOf(v).(string)
 	if !ok {
 		return false
 	}
@@ -1548,6 +1561,9 @@ func (m amountM) invalid() string {
 var amountRE = regexp.MustCompile(`[-+]?\$? ?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?`)
 
 func (m amountM) Match(v any) bool {
+	if t, ok := v.(replyText); ok {
+		return t.either(func(s string) bool { return m.Match(s) })
+	}
 	if isAbsent(v) {
 		return false
 	}
@@ -1785,6 +1801,7 @@ func MatchFunc(label string, f func(v any) bool, example any) Matcher {
 }
 
 func (m funcM) Match(v any) bool {
+	v = rawOf(v) // a function of the caller's sees the reply as written
 	if isAbsent(v) || m.f == nil {
 		return false
 	}

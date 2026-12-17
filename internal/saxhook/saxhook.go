@@ -45,6 +45,15 @@ var (
 	// without an arm: an outcome's check that would pass only because the file it reads isn't there
 	// (verdict.Assertion.Applied false).
 	Unapplied func(t any) any
+	// FileGap is why f (a sax.File), which a saved run's copy lacks, may be a file its snapshot
+	// left out, "" when it's there or the snapshot lacks nothing at its path.
+	FileGap func(f any) string
+	// WorkspaceGap is why r's (a *sax.Record's) saved workspace snapshot may lack files, "" when
+	// it lacks none.
+	WorkspaceGap func(r any) string
+	// Unread is a (a sax.Assertion) reading not run for why (verdict.Assertion.Unread): it reads
+	// files a saved run's snapshot lacks.
+	Unread func(a any, why string) any
 	// OutcomeFile is the workspace file an outcome names by p on r (a *sax.Record), a sax.File: read
 	// where bundle.ResolveFile finds it (at), still named p.
 	OutcomeFile func(r any, p string, d bundle.Deliverable) (file any, at string)

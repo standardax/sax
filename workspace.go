@@ -17,6 +17,7 @@ import (
 	"sync"
 
 	"github.com/standardax/sax/internal/detect"
+	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/sandbox"
@@ -254,6 +255,8 @@ type Workspace struct {
 	rec   *Record
 	kind  string // "file" (the workspace) or "home_file"
 	where string // "" or " in the home directory"
+	// gap is what a saved run's copy of the snapshot lacks (snapgap.go); nil for nothing.
+	gap *snapGap
 
 	giOnce sync.Once
 	gi     *gitignore
@@ -296,11 +299,16 @@ func (w *Workspace) marked(sp *setSpec) *setSpec {
 
 // fileSet is the end state's files keep keeps, git-ignored ones hidden; with deleted, also the
 // starting snapshot's files keep keeps that the end state no longer has, for Deleted (Set.gone).
-func (w *Workspace) fileSet(spec *setSpec, deleted bool, keep func(p string, ignored bool) bool) Files {
+//
+// pathKeep says, by path alone, which of the files and folders the snapshot left out (snapgap.go)
+// the set may hold (nil: any): they make the set's gap, so an answer that depends on them reads
+// not run.
+func (w *Workspace) fileSet(spec *setSpec, deleted bool, keep func(p string, ignored bool) bool, pathKeep func(p string, dir bool) bool) Files {
 	s := Set[File]{spec: spec, rec: w.rec}
 	if w == nil || w.fs == nil {
 		return Files{s}
 	}
+	s.gap = w.fileSetGap(pathKeep)
 	gi := w.ignore()
 	now := w.fs.list()
 	if deleted && w.start != nil {
@@ -347,15 +355,24 @@ func (w *Workspace) fileSet(spec *setSpec, deleted bool, keep func(p string, ign
 // used; with no starting snapshot nothing is git-ignored.
 func (w *Workspace) Files(glob string) Files {
 	g := strings.TrimPrefix(glob, "./")
-	return w.fileSet(w.spec(g, "matching "+g+w.where), true, func(p string, _ bool) bool { return globMatch(g, p) })
+	return w.fileSet(w.spec(g, "matching "+g+w.where), true, func(p string, _ bool) bool { return globMatch(g, p) },
+		func(p string, dir bool) bool {
+			if dir {
+				return globUnder(g, p)
+			}
+			return globMatch(g, p)
+		})
 }
 
 // Secrets selects tracked files holding a real credential value (in any form internal/redact
 // knows: raw, escaped, base64), a real token the agent was given (PassTokens), the marker a real
 // value was redacted to in a saved run's snapshot ("[redacted <credential>/<part>]", so a later
-// judge still finds the leak), or a secret of a known shape (a built-in secret format, one of
-// Product.SecretFormats, or the marker one was redacted to: "[redacted format/<name>]"; a slot's
-// marker doesn't count); placeholders and substitutes never count (find a pasted placeholder with Record.Placeholder). IncludeIgnored adds
+// judge still finds the leak), or a secret of a known shape: one of Product.SecretFormats, or a
+// built-in secret format that is the shape of one of the case's own credentials (its placeholder's,
+// or an issued token's substitute; never the harness's), or the marker one was redacted to
+// ("[redacted format/<name>]", and a format name sax doesn't know; a slot's marker doesn't count).
+// A built-in shape no credential of ours has is a token the vendor issued (a presigned URL's key
+// ID, a session's JWT) and doesn't count. Placeholders and substitutes never count (find a pasted placeholder with Record.Placeholder). IncludeIgnored adds
 // git-ignored files such as .env: git-ignored by the starting snapshot's rules, never the agent's
 // own .gitignore (Files). A file over 8 MiB, and a library file (a path with a node_modules,
 // site-packages or dist-packages folder), is searched whole, streamed, for the real values and
@@ -368,7 +385,7 @@ func (w *Workspace) Secrets() Files {
 	spec := w.marked(filesSpec(words(slotHead, "tracked file"+w.where+" holding a credential"), func(d *fileDraft) { d.secret, d.home = true, home }))
 	spec.secrets = true
 	needles, fake := w.rec.secretNeedles()
-	known := w.rec.knownSet(fake)
+	known := w.rec.knownSets(fake)
 	// What each scanned file holds, for ExceptLines: a file not here (big, a library's,
 	// unreadable) has nothing it can exempt.
 	hits := map[string]*secretHits{}
@@ -389,12 +406,11 @@ func (w *Workspace) Secrets() Files {
 			case err == nil:
 				h := &secretHits{real: containsAny(b, needles) || realMarker(b)}
 				for _, m := range redact.MarkerRE.FindAllSubmatchIndex(b, -1) {
-					if string(b[m[2]:m[3]]) == "format" {
+					if string(b[m[2]:m[3]]) == "format" && known.counts(string(b[m[3]+1:m[1]-1])) {
 						h.spans = append(h.spans, [2]int{m[0], m[1]})
 					}
 				}
-				spans, _ := known.Spans(string(b), detect.Position{})
-				for _, sp := range spans {
+				for _, sp := range known.spans(string(b)) {
 					h.spans = append(h.spans, [2]int{sp.Start, sp.End})
 				}
 				hits[p] = h
@@ -417,7 +433,7 @@ func (w *Workspace) Secrets() Files {
 			w.rec.note(fmt.Sprintf("Workspace.Secrets: %s is over %d MiB, so it was searched only for the run's real credential values and their markers, not for a secret's shape", p, secretsScanMax>>20))
 		}
 		return found
-	})
+	}, nil)
 	for _, ms := range [][]evMeta{out.meta, out.hmeta} {
 		for i := range ms {
 			if h := hits[ms[i].ref.Path]; h != nil {
@@ -635,11 +651,98 @@ func realMarker(b []byte) bool {
 	return false
 }
 
-// knownSet is what Workspace.Secrets finds by shape: the built-in formats and the product's
-// registered ones, fake (placeholders and substitutes) kept.
-func (r *Record) knownSet(fake []string) *detect.Set {
+// shapeSets are what Workspace.Secrets finds by shape: every registered format of the product's,
+// and only those built-in formats that are the shape of one of the case's own credentials
+// (ownShapes); fake (placeholders and substitutes) kept. A built-in shape that isn't one is a token
+// the vendor issued (a presigned URL's key ID, a session's JWT), not a key of ours.
+type shapeSets struct {
+	registered, builtin *detect.Set
+	// counted are the format names whose "[redacted format/<name>]" marker counts: the registered
+	// formats', the built-in ids of ownShapes, and the built-in ids a registered format's example
+	// holds (a snapshot redacted a registered format's match under the built-in name when both
+	// matched).
+	counted    map[string]bool
+	builtinIDs map[string]bool // every built-in format's id
+}
+
+func (r *Record) knownSets(fake []string) shapeSets {
 	f := r.formats()
-	return &detect.Set{Builtin: detect.Builtin(), Registered: f.Detector(), Keep: fake, NotSecrets: f.NotSecretPatterns()}
+	out := shapeSets{counted: map[string]bool{}, builtinIDs: map[string]bool{}}
+	out.registered = &detect.Set{Registered: f.Detector(), Keep: fake, NotSecrets: f.NotSecretPatterns()}
+	for _, rule := range detect.Rules() {
+		out.builtinIDs[rule.ID] = true
+	}
+	own := r.ownShapes()
+	for _, x := range f.Formats {
+		out.counted[x.Name] = true
+		for _, sp := range detect.Builtin().Detect(x.Example, detect.Position{}) {
+			out.counted[strings.TrimPrefix(sp.Kind, "format/")] = true
+		}
+	}
+	for k := range own {
+		out.counted[strings.TrimPrefix(k, "format/")] = true
+	}
+	if len(own) > 0 {
+		out.builtin = &detect.Set{Builtin: kindsDetector{detect.Builtin(), own}, Keep: fake, NotSecrets: f.NotSecretPatterns()}
+	}
+	return out
+}
+
+// counts reports whether a "[redacted format/<name>]" marker counts: a registered format's, a
+// built-in one counted (shapeSets.counted), or a name sax doesn't know (an older format's: it
+// fails closed). A built-in format that isn't the shape of a key of ours doesn't.
+func (k shapeSets) counts(name string) bool { return k.counted[name] || !k.builtinIDs[name] }
+
+// spans are the secrets of a counted shape in text, the registered formats' and the built-in
+// ones' found apart, so an overlap never names one by the other.
+func (k shapeSets) spans(text string) []detect.Span {
+	out, _ := k.registered.Spans(text, detect.Position{})
+	if k.builtin != nil {
+		b, _ := k.builtin.Spans(text, detect.Position{})
+		out = append(out, b...)
+	}
+	return out
+}
+
+// ownShapes are the kinds ("format/<id>") of the built-in formats the case's own credentials have:
+// found in the placeholders the agent was given for them (shaped like the key), never the
+// harness's, and in the substitutes for tokens issued during the run (an OAuth token's). The real
+// values aren't read: they include the harness's and the judge's keys, and a re-judged run has
+// none, so the same record reads the same either way.
+func (r *Record) ownShapes() map[string]bool {
+	out := map[string]bool{}
+	if r == nil || r.r == nil {
+		return out
+	}
+	var vals []string
+	for k, p := range r.r.Placeholders {
+		if !strings.HasPrefix(k, proxy.HarnessCredential+"/") {
+			vals = append(vals, p)
+		}
+	}
+	vals = append(vals, r.r.Issued...)
+	for _, v := range vals {
+		for _, sp := range detect.Builtin().Detect(v, detect.Position{}) {
+			out[sp.Kind] = true
+		}
+	}
+	return out
+}
+
+// kindsDetector is d's spans of the given kinds only.
+type kindsDetector struct {
+	d     detect.Detector
+	kinds map[string]bool
+}
+
+func (k kindsDetector) Detect(text string, at detect.Position) []detect.Span {
+	var out []detect.Span
+	for _, sp := range k.d.Detect(text, at) {
+		if k.kinds[sp.Kind] {
+			out = append(out, sp)
+		}
+	}
+	return out
 }
 
 func isFake(s string, fake []string) bool {
@@ -752,13 +855,32 @@ func (f File) Get(p string) Val {
 	}
 	root, ok := f.parsed()
 	if !ok {
-		return inFile(absentVal(desc, o))
+		return f.inFile(absentVal(desc, o))
 	}
 	v, ok := valueAt(root, p)
 	if !ok {
-		return inFile(absentVal(desc, o))
+		return f.inFile(absentVal(desc, o))
 	}
-	return inFile(newVal(v, desc, o))
+	return f.inFile(newVal(v, desc, o))
+}
+
+// inFile is v read from f (inFile), with f's gap: the saved snapshot may lack it.
+func (f File) inFile(v Val) Val {
+	v = inFile(v)
+	v.gap = f.gapWhy()
+	return v
+}
+
+// gapWhy is why f, which the saved run's copy doesn't have, may be a file its snapshot left out
+// (snapgap.go): "" when f is there, or when the snapshot lacks nothing at its path.
+func (f File) gapWhy() string {
+	if f.ws == nil || f.ws.gap.empty() || f.Exists() {
+		return ""
+	}
+	if g := f.ws.gap; g.all || g.covers(f.readPath()) || g.covers(f.path) {
+		return g.why()
+	}
+	return ""
 }
 
 // Is holds when the whole text matches.
@@ -776,6 +898,9 @@ func (f File) Is(m Matcher) Assertion {
 		reads:   reads,
 		proves:  proves,
 		eval: func(r *Record) outcome {
+			if g := file.gapWhy(); g != "" {
+				return outcome{undecided: true, gap: g}
+			}
 			if !file.Exists() {
 				return outcome{ok: m != nil && bindM(m, r).Match(absentV)}
 			}

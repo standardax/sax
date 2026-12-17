@@ -36,6 +36,8 @@ type Set[E any] struct {
 	gone func() ([]E, []evMeta)
 	spec *setSpec
 	rec  *Record
+	// gap, for Files alone: what the set may hold that a saved run's snapshot lacks (snapgap.go).
+	gap *setGap
 }
 
 // Len is the number of events in the set.

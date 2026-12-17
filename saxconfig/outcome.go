@@ -66,7 +66,12 @@ func (o *TaskOutcome) Check(t *sax.T, r *sax.Record, advise bool) {
 		runAll(t, env{r: r, outcome: &outcomeRun{advise: advise, applied: &applied, gate: !o.probe, noted: map[string]bool{}}}, o.body)
 		if !advise {
 			n := applied
-			t.Require(sax.Custom(OutcomeAppliedName, func(*sax.Record) bool { return n > 0 }).As(OutcomeAppliedName).Decides())
+			a := sax.Custom(OutcomeAppliedName, func(*sax.Record) bool { return n > 0 }).As(OutcomeAppliedName).Decides()
+			if g := saxhook.WorkspaceGap(r); n == 0 && g != "" {
+				// None applied, maybe because a condition read files the snapshot lacks.
+				a = saxhook.Unread(a, g).(sax.Assertion)
+			}
+			t.Require(a)
 		}
 	})
 }
@@ -178,6 +183,7 @@ func (l *loader) compileOutcome(n *node, inCase bool) *TaskOutcome {
 		}
 	}
 	l.lintChecks(ck)
+	l.lintHow(ck)
 	body := l.statements(ck)
 	if len(l.problems) > before {
 		return nil
@@ -567,18 +573,25 @@ func (l *loader) outcomeStatement(v *node, k string, a assertB, where string) st
 	return func(t *sax.T, e env) {
 		x := a(e)
 		reads := class
-		missing := false
+		missing, gap := false, ""
 		for _, file := range files {
 			ff, at := saxhook.OutcomeFile(e.r, file, d)
 			switch f := ff.(sax.File); {
 			case !f.Exists():
 				missing = true
+				if g := saxhook.FileGap(f); g != "" && gap == "" {
+					gap = g
+				}
 			case at != cleanPath(file) && !e.outcome.noted[file]:
 				e.outcome.noted[file] = true
 				t.Note("read %s for %s: the file wasn't at the workspace's root", at, file)
 			}
 		}
-		if missing && e.outcome.gate && saxhook.Holds(e.r, x) == (k == "require") {
+		if gap != "" && e.outcome.gate {
+			// A file it reads may be one the saved run's snapshot left out: not run, and the run
+			// isn't graded, never passed or failed on a file that may have been there.
+			x = saxhook.Unread(x, gap).(sax.Assertion)
+		} else if missing && e.outcome.gate && saxhook.Holds(e.r, x) == (k == "require") {
 			// It would pass only because a file it reads isn't there: not run, never a vacuous pass.
 			t = saxhook.Unapplied(t).(*sax.T)
 		}

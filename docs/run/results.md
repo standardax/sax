@@ -42,11 +42,29 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
      (`setup/stale replay`: a request catcher it polled, in a record made before repeated reads were live). A block by a guard the grading config doesn't have, or whose method and URLs (its conditions aside) no longer cover the request, is the old test's too (`setup/stale guard`: a record judged again with a newer config); a run's own guards never make one. A fault never turns a pass or a not graded run void. World.Prepare's requests (sax's own MCP `tools/list` among them) show only the test's own faults, never a shown one, and never the rate limit. Shown faults (`effect: "shown"`: a key
      placed where the credential doesn't declare it, a host of the product's outside the key's scope that answered (a guess answered 404 or 410, or no answer, isn't one), a request
      sax refused as ambiguous, a lookup failure or upstream 502, a 429 of our own load that didn't cause the failure) are reported and change nothing. A host the agent guessed that doesn't exist is the agent's own failure, never the test's: graded on the evidence like any other, with no fault, whether its client went through the proxy variables (the CONNECT's `502 Could Not Resolve Host`), connected on the transparent side (the proxy's 502) or looked the name up itself (the sandbox's DNS's NXDOMAIN, in the record's `lookups`); `nonexistent-host` names it for the vendor.
-  8. **`not_graded`**: a keyless run, a run whose deciding check no judge graded (offline grading without a judge's
+  8. **`not_graded`**: a run with a deciding assertion that didn't run because it reads workspace files a saved
+     run's copy lacks (its `unread` says why; see below); a keyless run, a run whose deciding check no judge graded (offline grading without a judge's
      key), and any run in which no deciding requirement that proves the task applied and
      held ([what proves a task](../check/config-suites.md#what-proves-a-task)), a verdict that decided nothing
      included.
   9. **`pass`** otherwise.
+- **A saved run missing workspace files.** Judging a copied run folder (`sax judge`, `sax-check ... judge`), sax
+  reads its workspace snapshots where `record.json` names them (`workspace`, `start_workspace`). A copy that left
+  files out says so in `workspace.json` beside `record.json`: `{"left_out": [{"path": "snap/work/out.pdf", "why":
+  "binary"}], "left_out_more": 0}` (paths relative to the run folder; `why` one of `binary`, `too_large`,
+  `not_regular`, `dependency` for a folder, `git_objects`). It describes the workspace and starting snapshots: the
+  files it lists are the copy's (a snapshot folder that isn't there held none), and a home snapshot the copy lacks is
+  missing whole; without a manifest, any snapshot `record.json` names that isn't there is. An assertion whose answer depends on files the copy lacks
+  doesn't run (`undecided`, with `unread` saying why): a file check on a left-out file, on a missing snapshot, or on files whose
+  change or git-ignore state the missing starting snapshot would tell; a value read from such a file; a Branch
+  condition reading one (neither arm runs). A count of files that held on the files there stands (more files can
+  only add to it), and so does a never a file there breaks: a real key in a file the copy has fails the run. A
+  manifest that can't be read, names more left-out paths than it lists, or gives a reason sax doesn't know leaves
+  every file unknown, as do one without its `files` list or of a `schema` other than 1, and a left-out path under
+  no snapshot `record.json` names. A git object store, and the dependency folders sax's own snapshots leave out,
+  aren't gaps. A run folder sax wrote itself has its snapshots and no manifest, so it has no gap unless a snapshot
+  folder is missing. Such an assertion still applied: it reads `undecided` with `unread` saying why, so a reader
+  that doesn't know `unread` fails the run rather than pass it.
 - **Passed** (`results.Run.Passed`, verdict.json's `passed`): the state is `pass`. Pass rates are pass over pass and
   fail; `report` counts not graded and void runs apart, void by its fault's kind. A verdict.json written before
   states (schema version 4) still reads: it settles by the rule before them (pass or fail on its deciding

@@ -157,7 +157,11 @@ func settle(v *Run, rf RecordFacts, cut bool) (state, why string) {
 	if f, ok := PrimaryVoid(slices.DeleteFunc(slices.Clone(v.Faults), func(f Fault) bool { return !voidsAlone(f.Subkind) })); ok {
 		return StateVoid, "void (" + f.Kind + "/" + f.Subkind + "): " + f.Note
 	}
-	// 7. Nothing failed, but nothing proved the task was done, or a deciding check wasn't judged.
+	// 7. Nothing failed, but a deciding check couldn't read the saved workspace, nothing proved the
+	// task was done, or a deciding check wasn't judged.
+	if why := v.Unread(); why != "" {
+		return StateNotGraded, "a deciding check didn't run: " + why
+	}
 	if notJudged != "" {
 		return StateNotGraded, "a deciding check wasn't judged (no judge was available): " + notJudged
 	}
@@ -195,8 +199,8 @@ func Failing(v *Run) Failures {
 	var f Failures
 	f.RequestCap = v.RequestCap != ""
 	for _, a := range v.Assertions {
-		if !a.Applied || !a.Decides() {
-			continue
+		if !a.Applied || !a.Decides() || a.Unread != "" {
+			continue // an Unread assertion didn't run (a saved run's copy lacks what it reads): not a failure
 		}
 		if a.Undecided && a.NotJudged {
 			// No judge was available (no judge, or no key for it: offline grading): sax can't tell,

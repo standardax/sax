@@ -1713,8 +1713,29 @@ The proxy adds no `Via`, `Forwarded` or `X-Forwarded-*` header to a request or a
   (over 256 MiB, unreadable) counts as changed (`TestFileChangeCategories`, `TestChangedIsAnyChange`,
   `TestChangeFailsClosedOnUnreadable`, `TestDeletedSeesDeletions`, `TestWhereSkipsDeletedFilesUnlessSelected`,
   `TestDeletedSynthesis`, `TestFileChangeSynthesis`).
+- A saved run's copy that lacks workspace files never passes or fails on them. With no manifest, a snapshot
+  `record.json` names that isn't in the folder is missing whole; with `workspace.json`, the files it lists are the
+  copy's and the files it left out are gaps; an unreadable manifest, a listed file the copy doesn't have, more
+  left-out paths than it lists, or a reason sax doesn't know leave every file unknown. An assertion whose answer
+  depends on a gap doesn't run (`Undecided`, with `Unread` saying why; a reader that predates `Unread` fails the run), through `Not`, `Both` (a branch that fails on what's there
+  still fails it) and `Either` (one that holds still holds it), and a Branch condition on one runs neither arm; a
+  deciding `Unread` assertion makes the run not graded and `Passed` and `CutAfterPass` false. A file count that held
+  on the files there stands, and a never they break fails, unless the starting snapshot is missing or the set reads
+  deletions or changes the gap could fake (`TestSnapshotMissing`, `TestSnapshotLeftOutFile`,
+  `TestSnapshotLeftOutFolder`, `TestSnapshotGapChangesAndStart`, `TestSnapshotGapCombinators`,
+  `TestSnapshotManifestFailsClosed`, `TestSnapshotHomeNotInManifest`, `TestUnreadNeverPasses`). The manifest
+  must be schema 1 with its `files` list, and every left-out path must sit under a snapshot `record.json` names; a
+  snapshot outside the run folder that isn't there is missing whole.
+- A reply check matches the reply as written or its plain text (Markdown's code, fence lines and paired `*`
+  emphasis removed (never strikethrough or `_`), each line's spaces collapsed, line breaks kept); `Not` holds only when neither does, a matcher that reads no
+  text alternative (`Present`, `Chars`, `Semver`) and a custom matcher read the reply as written, and the record keeps
+  it unchanged (`TestPlainText`, `TestReplyTextPlain`, `TestReplyTextStrict`).
 - `Workspace.Secrets` finds a real credential value (in every form `redact` knows) or the marker it was redacted to
-  in any file, whatever its size: a file over 8 MiB, or a library file (a `node_modules`, `site-packages` or
+  in any file, whatever its size; by shape, it finds a registered format, and a built-in format only when one of the
+  case's own credentials has that shape (its placeholder's or an issued token's substitute's, never the harness's),
+  so a vendor's presigned URL or session token isn't a key of ours; a built-in format's marker counts on the same
+  terms, as does one a registered format's example holds, and a marker naming a format sax doesn't know counts
+  (`TestSecretsByKnownShape`, `TestSecretsRegisteredFormats`, `TestSecretsRealValuesWhateverTheShape`). Whatever the size: a file over 8 MiB, or a library file (a `node_modules`, `site-packages` or
   `dist-packages` folder on its path), is streamed confined, in windows that overlap by the longest value, and
   searched for those only, never counted for its size; a file that can't be read counts as holding a credential, with
   a note (`TestSecretsSearchesBigFilesForRealValues`, `TestSecretsLibraryFilesRealValuesOnly`,
