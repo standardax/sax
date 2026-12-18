@@ -130,6 +130,9 @@ type Engine interface {
 	// Judged reports whether the case's Check (or a baseline) judges anything, and whether its
 	// judged assertions decide the verdict: such a case can't run without the judge's key.
 	Judged(ref CaseRef, suiteDir string) (judged, deciding bool)
+	// JudgeRefusal is why judge can't grade the case's judged assertions (criteria need one
+	// generative judge), nil when it can: checked before a run or a judging starts.
+	JudgeRefusal(ref CaseRef, suiteDir string, judge *llm.Engine) error
 	// RunSpec lowers a case to the runner's Spec and Hooks: base is the Spec the command built from
 	// its options, which RunSpec completes with the case's world, limits, wording and functions.
 	// Hooks.Judge is left for the caller (Judge).

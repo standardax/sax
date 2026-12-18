@@ -1803,6 +1803,15 @@ func (st *judgeState) armDecides(id int) bool {
 	return false
 }
 
+// usesCriteria reports whether a case's Check (or its baselines) evaluates criteria (the evidence
+// judge) on the empty record.
+func usesCriteria(c Case, s *Suite) bool {
+	codeRole, judgeRole := s.roles()
+	rec := newFake(s.repoDir(c.World.Repo)).record()
+	judge(rec, c, s.baselineChecks(), codeRole, judgeRole)
+	return rec.criteriaSeen
+}
+
 // hasJudges reports whether a case's Check (or its baselines) makes judged assertions or branches
 // on a judged condition, found by judging the empty record with no judge.
 func hasJudges(c Case, s *Suite) bool {

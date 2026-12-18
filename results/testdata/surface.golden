@@ -1069,6 +1069,7 @@ type Sample (not comparable) struct
 	Model string `json:"model,omitempty"`
 	Confidence *float64 `json:"confidence,omitempty"`
 	Escalated bool `json:"escalated,omitempty"`
+	Outage bool `json:"outage,omitempty"`
 type Search (not comparable) struct
 	embedded Event Event
 	Query string `json:"query"`
