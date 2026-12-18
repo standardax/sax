@@ -2329,3 +2329,41 @@ func TestRunPlan(t *testing.T) {
 		}
 	}
 }
+
+// TestPickRepoReadThroughRoot (8c): validate reads a pick study's Repo only through an os.Root on
+// the suite's folder. A Repo with a symbolic link on its path, or one that climbs out with "..",
+// is never read through: its files aren't scanned, and validate warns so (never silently, never a
+// finding that would stop a run); a link inside the Repo pointing out of it is no file of it.
+func TestPickRepoReadThroughRoot(t *testing.T) {
+	dir, outside := t.TempDir(), t.TempDir()
+	os.WriteFile(filepath.Join(outside, "README.md"), []byte("Prints with inkwell.example"), 0o644)
+	os.MkdirAll(filepath.Join(dir, "stubs"), 0o755)
+	os.Symlink(outside, filepath.Join(dir, "stubs", "linked"))
+	os.MkdirAll(filepath.Join(dir, "stubs", "app"), 0o755)
+	os.Symlink(filepath.Join(outside, "README.md"), filepath.Join(dir, "stubs", "app", "NOTES.md"))
+	os.WriteFile(filepath.Join(dir, "stubs", "app", "main.txt"), []byte("hello"), 0o644)
+	sub := filepath.Join(dir, "suite")
+	os.MkdirAll(sub, 0o755)
+	st := func(id, repo string) PickStudy {
+		return PickStudy{ID: id, Peers: []Peer{{Name: "Pressline"}}, Repo: repo, Prompts: []Wording{{ID: "p", Text: "Which print API?"}}}
+	}
+	s := NewSuite(Product{Name: "Inkwell Print API", Domains: []string{"inkwell.example"}},
+		PickStudies(st("linked", "stubs/linked"), st("inner", "stubs/app")))
+	f, w := toolChecks(s, dir, "")
+	fs, ws := strings.Join(f, "\n"), strings.Join(w, "\n")
+	if !strings.Contains(ws, `pick linked: the starting Repo "stubs/linked" wasn't scanned`) || strings.Contains(ws, "pick linked: the starting Repo's") {
+		t.Errorf("a linked Repo: warnings\n%s", ws)
+	}
+	if strings.Contains(ws, "pick inner: the starting Repo's file NOTES.md names") {
+		t.Errorf("read a link inside the Repo out of it:\n%s", ws)
+	}
+	if strings.Contains(fs, "pick linked") || strings.Contains(fs, "pick inner") {
+		t.Errorf("findings:\n%s", fs)
+	}
+	// A Repo that climbs out of the suite's folder (a v1 config's run from a folder below it).
+	s = NewSuite(Product{Name: "Inkwell Print API", Domains: []string{"inkwell.example"}}, PickStudies(st("up", "../stubs/app")))
+	_, w = toolChecks(s, sub, "")
+	if ws := strings.Join(w, "\n"); !strings.Contains(ws, `pick up: the starting Repo "../stubs/app" wasn't scanned`) {
+		t.Errorf("a Repo above the suite's folder: warnings\n%s", ws)
+	}
+}

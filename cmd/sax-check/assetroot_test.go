@@ -206,3 +206,31 @@ func checkBuiltIn(t *testing.T, built []string, want string) {
 		}
 	}
 }
+
+// TestSuiteRunExplicitSuiteDirV1 (8a): a vendor.json run with an explicit -suite-dir other than
+// its own folder keeps v1's meaning of the flag, never the v2 rule that a config's runs read its
+// own folder: a -suite-dir that holds vendor.json's folder runs, and the task's repo reaches the
+// run's workspace; one that doesn't hold the repo is refused before anything runs, saying why,
+// since the runner copies a repo only from inside the suite's folder.
+func TestSuiteRunExplicitSuiteDirV1(t *testing.T) {
+	path := assetConfig(t)
+	seen := standInRuns(t)
+	run := func(suiteDir string) (int, string) {
+		var stderr bytes.Buffer
+		code := runSuiteCmd(context.Background(), []string{"-config", path, "-mode", "keyless", "--",
+			"run", "-case", "use/extract-invoice", "-harness", "claude-code", "-run-dir", filepath.Join(t.TempDir(), "out"),
+			"-suite-dir", suiteDir, "-judge-key-env", "SAX_TEST_NO_KEY", "-yes"}, &stderr, &stderr)
+		if strings.Contains(stderr.String(), "its own folder") {
+			t.Errorf("a v1 config got the v2 -suite-dir refusal:\n%s", stderr.String())
+		}
+		return code, stderr.String()
+	}
+	code, out := run(filepath.Dir(filepath.Dir(path)))
+	if got, _ := seen(); len(got) == 0 || !got[0] {
+		t.Fatalf("a -suite-dir holding vendor.json's folder: the workspace has no starter/main.txt (runs %v, exit %d):\n%s", got, code, out)
+	}
+	code, out = run(t.TempDir())
+	if got, _ := seen(); len(got) != 1 || code == 0 || !strings.Contains(out, `the starting repo "starter"`) {
+		t.Errorf("a -suite-dir apart from the repo: runs %v, exit %d:\n%s", got, code, out)
+	}
+}

@@ -139,7 +139,8 @@ func TestV2SuiteDir(t *testing.T) {
 	os.Symlink(out2, filepath.Join(base, "link"))
 	os.Symlink(base, filepath.Join(out2, "back"))
 	if !sameDir(base, base) || sameDir(base, filepath.Join(base, "sub")) || sameDir(base, filepath.Dir(base)) ||
-		sameDir(base, filepath.Join(base, "link")) || !sameDir(base, filepath.Join(out2, "back")) || sameDir(base, filepath.Join(base, "none")) {
+		sameDir(base, filepath.Join(base, "link")) || !sameDir(base, filepath.Join(out2, "back")) || sameDir(base, filepath.Join(base, "none")) ||
+		sameDir(filepath.Join(base, "none"), filepath.Join(base, "none")) || sameDir(filepath.Join(base, "none"), base) {
 		t.Error("sameDir")
 	}
 	// A vendor.json of tasks run keyless always gets run's -keyless first, whatever its flags hold.

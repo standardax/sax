@@ -1301,3 +1301,82 @@ func TestVersionFlag(t *testing.T) {
 		}
 	}
 }
+
+// TestBuildModuleRefusesPlants (8b): the build module is written only through an os.Root on
+// <runDir>/.build: a run folder that is a symbolic link, a .build that is one, or a go.work
+// planted in .build (the proxy's build would read it) is refused; a link planted at go.mod or
+// sax.lock is replaced, and its target outside is never written. A go.work above the run folder
+// (a developer's workspace) is no matter: the build runs with GOWORK=off. Temporary folders under
+// a system link (macOS's /var) are fine.
+func TestBuildModuleRefusesPlants(t *testing.T) {
+	ctx := context.Background()
+	cfgDir := t.TempDir()
+	os.WriteFile(filepath.Join(cfgDir, "sax.lock"), []byte(`{"judge":{"model":"m"}}`), 0o600)
+
+	real := t.TempDir()
+	linked := filepath.Join(t.TempDir(), "runs")
+	if err := os.Symlink(real, linked); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := buildModule(ctx, linked, "../..", cfgDir); err == nil || !strings.Contains(err.Error(), "symbolic link") {
+		t.Errorf("a linked run folder: %v", err)
+	}
+	if _, err := lockedDir(linked, cfgDir); err == nil {
+		t.Error("lockedDir took a linked run folder")
+	}
+
+	runDir, outside := t.TempDir(), t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(runDir, ".build")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := buildModule(ctx, runDir, "../..", cfgDir); err == nil || !strings.Contains(err.Error(), "isn't a folder sax made") {
+		t.Errorf("a linked .build: %v", err)
+	}
+	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+		t.Errorf("wrote through the linked .build: %v", entries)
+	}
+
+	runDir = t.TempDir()
+	os.MkdirAll(filepath.Join(runDir, ".build"), 0o700)
+	os.WriteFile(filepath.Join(runDir, ".build", "go.work"), []byte("go 1.27\nuse /elsewhere\n"), 0o600)
+	if _, err := buildModule(ctx, runDir, "../..", cfgDir); err == nil || !strings.Contains(err.Error(), "go.work") {
+		t.Errorf("a planted go.work: %v", err)
+	}
+
+	runDir, victim := t.TempDir(), filepath.Join(t.TempDir(), "victim")
+	os.WriteFile(victim, []byte("keep"), 0o600)
+	os.MkdirAll(filepath.Join(runDir, ".build"), 0o700)
+	os.Symlink(victim, filepath.Join(runDir, ".build", "go.mod"))
+	os.Symlink(victim, filepath.Join(runDir, ".build", "sax.lock"))
+	got, err := buildModule(ctx, runDir, "../..", cfgDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(victim); string(b) != "keep" {
+		t.Errorf("wrote through a planted link: %q", b)
+	}
+	for _, f := range []string{"go.mod", "sax.lock"} {
+		if fi, err := os.Lstat(filepath.Join(got, f)); err != nil || !fi.Mode().IsRegular() {
+			t.Errorf("%s: %v %v", f, fi, err)
+		}
+	}
+
+	// A go.work above the run folder is a developer's: the module is written, and the build
+	// (sandbox.BuildGo, GOWORK=off unless .build has its own) ignores it.
+	ws := t.TempDir()
+	os.WriteFile(filepath.Join(ws, "go.work"), []byte("go 1.27\n"), 0o600)
+	if _, err := buildModule(ctx, filepath.Join(ws, "runs"), "../..", cfgDir); err != nil {
+		t.Errorf("a go.work above the run folder: %v", err)
+	}
+
+	// A relative run folder with a linked part under the working directory is refused.
+	t.Chdir(t.TempDir())
+	os.MkdirAll("real", 0o700)
+	os.Symlink("real", "via")
+	if _, err := lockedDir(filepath.Join("via", "runs"), cfgDir); err == nil || !strings.Contains(err.Error(), "symbolic link") {
+		t.Errorf("a relative run folder through a link: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join("real", "runs")); err == nil {
+		t.Error("made the run folder through the link before refusing it")
+	}
+}

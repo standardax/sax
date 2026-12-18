@@ -373,7 +373,7 @@ func prepareSuiteCommand(c *Config, mode string, l cmdLine, cfgDir string, stder
 		} else {
 			p.suiteDir = explicitDir
 		}
-		return p, nil
+		return p, v1ReposWithin(c, cfgDir, p.suiteDir)
 	}
 	p.injectSuiteDir = true
 	// An estimate or the flags' help starts no sandbox: no build module, no -sax-dir.
@@ -831,6 +831,32 @@ func configParallel(c *saxconfig.Config, l cmdLine) []string {
 	return []string{"-parallel", strconv.Itoa(c.Vendor.Limits.Parallel)}
 }
 
+// v1ReposWithin refuses, before anything runs, a vendor.json run whose explicit -suite-dir doesn't
+// hold a task's or the pick study's starting repo (each beside vendor.json): the runner copies a
+// repo only from inside the suite's folder, so such a run would end incomplete at its first copy.
+// v1 keeps -suite-dir's meaning otherwise: a folder that holds vendor.json's folder works.
+func v1ReposWithin(c *Config, cfgDir, suiteDir string) error {
+	if c == nil || c.expansion != nil || sameDir(cfgDir, suiteDir) {
+		return nil
+	}
+	var repos []string
+	for _, t := range c.Tasks {
+		if t.Repo != "" {
+			repos = append(repos, t.Repo)
+		}
+	}
+	if c.Pick != nil && c.Pick.Repo != "" {
+		repos = append(repos, c.Pick.Repo)
+	}
+	for _, r := range repos {
+		rel := relToSuite(filepath.Join(cfgDir, r), suiteDir)
+		if filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return fmt.Errorf("-suite-dir: the starting repo %q (beside the config) isn't inside %s, and a run copies a repo only from inside its suite's folder: leave -suite-dir out, or give the config's folder or one that holds it", r, suiteDir)
+		}
+	}
+	return nil
+}
+
 // errV2SuiteDir refuses a v2 config's -suite-dir that isn't its own folder: its expansion's
 // digest covers the files, repos and setup_files in that folder, and a run reads them (and
 // sax.lock) from its -suite-dir.
@@ -844,14 +870,14 @@ func sameDir(base, dir string) bool {
 	if err1 != nil || err2 != nil {
 		return false
 	}
-	if r, err := filepath.EvalSymlinks(b); err == nil {
-		b = r
-	}
-	r, err := filepath.EvalSymlinks(d)
-	if err != nil {
+	// Both sides alike: a base whose links can't be followed (it doesn't exist) is no folder dir
+	// can be, as a dir that doesn't exist isn't.
+	rb, errb := filepath.EvalSymlinks(b)
+	rd, errd := filepath.EvalSymlinks(d)
+	if errb != nil || errd != nil {
 		return false
 	}
-	return b == r
+	return rb == rd
 }
 
 // runConfigTests runs a config's tests and guard tests, a line each: exit 1 when one fails.

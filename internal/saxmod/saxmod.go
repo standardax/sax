@@ -40,12 +40,25 @@ type download struct {
 // covers. Any go.sum already in dir is replaced. env, when non-nil, is the go command's environment in
 // place of os.Environ() (tests).
 func Released(ctx context.Context, dir, version, wantSum string, env []string) error {
+	mod, sum, err := ReleasedFiles(ctx, version, wantSum, env)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), mod, 0o600); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "go.sum"), sum, 0o600)
+}
+
+// ReleasedFiles is Released's go.mod and go.sum, for a caller that writes them itself (through an
+// os.Root on its folder).
+func ReleasedFiles(ctx context.Context, version, wantSum string, env []string) (mod, sum []byte, err error) {
 	if env == nil {
 		env = os.Environ()
 	}
 	tmp, err := os.MkdirTemp("", "saxmod-")
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	defer os.RemoveAll(tmp)
 	cmd := exec.CommandContext(ctx, "go", "mod", "download", "-json", Module+"@"+version)
@@ -60,17 +73,17 @@ func Released(ctx context.Context, dir, version, wantSum string, env []string) e
 	out, runErr := cmd.Output()
 	var d download
 	if err := json.Unmarshal(out, &d); err != nil && runErr == nil {
-		return fmt.Errorf("reading go mod download's answer for sax %s: %w", version, err)
+		return nil, nil, fmt.Errorf("reading go mod download's answer for sax %s: %w", version, err)
 	}
 	switch {
 	case d.Error != "":
-		return fmt.Errorf("sax %s isn't in the module cache and couldn't be fetched: %s", version, d.Error)
+		return nil, nil, fmt.Errorf("sax %s isn't in the module cache and couldn't be fetched: %s", version, d.Error)
 	case runErr != nil:
-		return fmt.Errorf("sax %s isn't in the module cache and couldn't be fetched: %v: %s", version, runErr, strings.TrimSpace(stderr.String()))
+		return nil, nil, fmt.Errorf("sax %s isn't in the module cache and couldn't be fetched: %v: %s", version, runErr, strings.TrimSpace(stderr.String()))
 	case d.Sum == "" || d.GoModSum == "":
-		return fmt.Errorf("go mod download gave no checksums for sax %s", version)
+		return nil, nil, fmt.Errorf("go mod download gave no checksums for sax %s", version)
 	case wantSum != "" && d.Sum != wantSum:
-		return fmt.Errorf("sax %s in the module cache (%s) isn't the one this binary was built from (%s)", version, d.Sum, wantSum)
+		return nil, nil, fmt.Errorf("sax %s in the module cache (%s) isn't the one this binary was built from (%s)", version, d.Sum, wantSum)
 	}
 	goLine := "1.27"
 	if b, err := os.ReadFile(d.GoMod); err == nil {
@@ -84,16 +97,13 @@ func Released(ctx context.Context, dir, version, wantSum string, env []string) e
 	if len(deps) > 0 {
 		b, err := os.ReadFile(filepath.Join(d.Dir, "go.sum"))
 		if err != nil {
-			return fmt.Errorf("reading sax %s's go.sum for its dependencies: %w", version, err)
+			return nil, nil, fmt.Errorf("reading sax %s's go.sum for its dependencies: %w", version, err)
 		}
 		depSum = string(b)
 	}
-	mod := fmt.Sprintf("module sax-check-build\n\ngo %s\n\nrequire %s %s\n%s", goLine, Module, version, IndirectRequires(deps))
-	sum := fmt.Sprintf("%s %s %s\n%s %s/go.mod %s\n", Module, version, d.Sum, Module, version, d.GoModSum) + depSum
-	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(mod), 0o600); err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(dir, "go.sum"), []byte(sum), 0o600)
+	mod = fmt.Appendf(nil, "module sax-check-build\n\ngo %s\n\nrequire %s %s\n%s", goLine, Module, version, IndirectRequires(deps))
+	sum = fmt.Appendf(nil, "%s %s %s\n%s %s/go.mod %s\n%s", Module, version, d.Sum, Module, version, d.GoModSum, depSum)
+	return mod, sum, nil
 }
 
 // Checkout is the go.mod and go.sum of a module named module that builds sax's commands from the

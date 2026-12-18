@@ -146,7 +146,7 @@ func BuildGo(ctx context.Context, dir, goos, goarch, name string, flags []string
 	// a development checkout's (backends/modal's builds against the sax around it, whose go.mod
 	// requires v0.0.0 until a release), so it's used.
 	work := "off"
-	if st, err := os.Stat(filepath.Join(abs, "go.work")); err == nil && st.Mode().IsRegular() {
+	if st, err := os.Lstat(filepath.Join(abs, "go.work")); err == nil && st.Mode().IsRegular() { // never a link to one elsewhere
 		work = filepath.Join(abs, "go.work")
 	}
 	cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=0", "GOFLAGS=", "GOWORK="+work)
