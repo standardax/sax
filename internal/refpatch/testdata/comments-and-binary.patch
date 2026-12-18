@@ -1,0 +1,19 @@
+diff --git a/bin.dat b/bin.dat
+new file mode 100644
+index 0000000000000000000000000000000000000000..9583496fd9b881325fc7085e7d6b84ca0573355d
+GIT binary patch
+literal 5
+McmYdfNMc9^00VOYCjbBd
+
+literal 0
+HcmV?d00001
+
+diff --git a/q.sql b/q.sql
+index 635e6df..ede36ce 100644
+--- a/q.sql
++++ b/q.sql
+@@ -1,3 +1,3 @@
+ select 1;
+--- old comment
+ select 2;
++++ i;

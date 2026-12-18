@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/standardax/sax/saxasset"
@@ -27,8 +28,6 @@ func Check(b []byte) string {
 		return "holds a NUL byte (git writes even a binary hunk as text)"
 	}
 	files := 0
-	sc := bufio.NewScanner(bytes.NewReader(b))
-	sc.Buffer(make([]byte, 64<<10), MaxBytes)
 	pathOf := func(s string) (string, string) {
 		s = strings.TrimSpace(s)
 		if i := strings.IndexByte(s, '\t'); i >= 0 {
@@ -61,8 +60,7 @@ func Check(b []byte) string {
 		return ""
 	}
 	inGit := false
-	for sc.Scan() {
-		line := sc.Text()
+	why := headerLines(b, func(line string) string {
 		switch {
 		case strings.HasPrefix(line, "diff --git "):
 			files++
@@ -79,23 +77,17 @@ func Check(b []byte) string {
 			if why := check(rest[:i], true); why != "" {
 				return why
 			}
-			if why := check(rest[i+1:], true); why != "" {
-				return why
-			}
+			return check(rest[i+1:], true)
 		case strings.HasPrefix(line, "--- "), strings.HasPrefix(line, "+++ "):
 			if !inGit {
 				return "has a file header outside a diff --git section: write it with git diff"
 			}
-			if why := check(line[4:], true); why != "" {
-				return why
-			}
+			return check(line[4:], true)
 		case strings.HasPrefix(line, "rename from "), strings.HasPrefix(line, "rename to "),
 			strings.HasPrefix(line, "copy from "), strings.HasPrefix(line, "copy to "):
 			_, p, _ := strings.Cut(line, " ")
 			_, p, _ = strings.Cut(p, " ")
-			if why := check(p, false); why != "" {
-				return why
-			}
+			return check(p, false)
 		case strings.HasPrefix(line, "new file mode "), strings.HasPrefix(line, "new mode "),
 			strings.HasPrefix(line, "old mode "), strings.HasPrefix(line, "deleted file mode "):
 			if f := strings.Fields(line); len(f) < 3 || f[len(f)-1] != "100644" && f[len(f)-1] != "100755" {
@@ -105,16 +97,110 @@ func Check(b []byte) string {
 			if f := strings.Fields(line); len(f) == 3 && f[2] != "100644" && f[2] != "100755" {
 				return "changes something other than a plain file (mode " + f[2] + "): a reference's patch changes plain files only"
 			}
+		case !inGit:
+			// Text before the first diff --git (a commit message from git format-patch) is git apply's to skip.
+		case line == "":
+		default:
+			for _, h := range extendedHeaders {
+				if strings.HasPrefix(line, h) {
+					return ""
+				}
+			}
+			if isBase85Line(line) {
+				return "" // a binary hunk's data
+			}
+			return fmt.Sprintf("has a line git diff doesn't write between files: %q", trimForMessage(line))
 		}
-	}
-	if err := sc.Err(); err != nil {
-		return "can't be read: " + err.Error()
+		return ""
+	})
+	if why != "" {
+		return why
 	}
 	if files == 0 {
 		return "has no diff --git header: write it with git diff against the starter repo"
 	}
 	return ""
 }
+
+// headerLines calls f with each line of the patch that isn't inside a hunk, as git apply reads them: after an
+// "@@ -a,b +c,d @@" line, the hunk's lines (b old and d new, context counting as both) are skipped, so a removed line
+// starting "-- " or an added one starting "++ " is never read as a file header. It says why it couldn't read the
+// patch: a hunk header that doesn't parse, or a hunk cut short.
+func headerLines(b []byte, f func(line string) string) string {
+	sc := bufio.NewScanner(bytes.NewReader(b))
+	sc.Buffer(make([]byte, 64<<10), MaxBytes)
+	oldLeft, newLeft := 0, 0
+	for sc.Scan() {
+		line := sc.Text()
+		if oldLeft > 0 || newLeft > 0 {
+			switch {
+			case strings.HasPrefix(line, "\\"): // "\ No newline at end of file"
+			case strings.HasPrefix(line, " ") || line == "":
+				oldLeft--
+				newLeft--
+			case strings.HasPrefix(line, "-"):
+				oldLeft--
+			case strings.HasPrefix(line, "+"):
+				newLeft--
+			default:
+				return "has a hunk cut short (a line that isn't context, an addition or a removal)"
+			}
+			if oldLeft < 0 || newLeft < 0 {
+				return "has a hunk longer than its header says"
+			}
+			continue
+		}
+		if strings.HasPrefix(line, "@@ ") {
+			var ok bool
+			if oldLeft, newLeft, ok = hunkCounts(line); !ok {
+				return fmt.Sprintf("has a hunk header it can't read: %q", line)
+			}
+			continue
+		}
+		if why := f(line); why != "" {
+			return why
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return "can't be read: " + err.Error()
+	}
+	if oldLeft > 0 || newLeft > 0 {
+		return "ends inside a hunk"
+	}
+	return ""
+}
+
+// hunkCounts reads "@@ -a[,b] +c[,d] @@...": the old and new line counts (1 when not given).
+func hunkCounts(line string) (int, int, bool) {
+	rest, ok := strings.CutPrefix(line, "@@ -")
+	if !ok {
+		return 0, 0, false
+	}
+	old, rest, ok := strings.Cut(rest, " +")
+	if !ok {
+		return 0, 0, false
+	}
+	nw, _, ok := strings.Cut(rest, " @@")
+	if !ok {
+		return 0, 0, false
+	}
+	count := func(r string) (int, bool) {
+		_, n, has := strings.Cut(r, ",")
+		if !has {
+			return 1, true
+		}
+		v, err := strconv.Atoi(n)
+		return v, err == nil && v >= 0
+	}
+	a, ok1 := count(old)
+	b, ok2 := count(nw)
+	return a, b, ok1 && ok2
+}
+
+// extendedHeaders are the lines git diff writes between a "diff --git" line and its first hunk; any other is refused.
+var extendedHeaders = []string{"old mode ", "new mode ", "deleted file mode ", "new file mode ", "copy from ", "copy to ",
+	"rename from ", "rename to ", "similarity index ", "dissimilarity index ", "index ", "--- ", "+++ ", "Binary files ",
+	"GIT binary patch", "literal ", "delta "}
 
 // File is a path the patch changes and how: "create", "modify" or "delete".
 type File struct{ Path, Op string }
@@ -124,17 +210,14 @@ type File struct{ Path, Op string }
 func Files(b []byte) []File {
 	var out []File
 	var cur *File
-	sc := bufio.NewScanner(bytes.NewReader(b))
-	sc.Buffer(make([]byte, 64<<10), MaxBytes)
-	for sc.Scan() {
-		line := sc.Text()
+	headerLines(b, func(line string) string {
 		switch {
 		case strings.HasPrefix(line, "diff --git "):
 			rest := strings.TrimPrefix(line, "diff --git ")
 			i := strings.Index(rest, " b/")
 			if i < 0 {
 				cur = nil
-				continue
+				return ""
 			}
 			out = append(out, File{Path: strings.TrimPrefix(rest[i+1:], "b/"), Op: "modify"})
 			cur = &out[len(out)-1]
@@ -149,6 +232,30 @@ func Files(b []byte) []File {
 			out = append(out[:len(out)-1], File{Path: strings.TrimPrefix(line, "rename from "), Op: "delete"}, File{Path: cur.Path, Op: "create"})
 			cur = &out[len(out)-1]
 		}
-	}
+		return ""
+	})
 	return out
+}
+
+// isBase85Line reports a binary hunk's data line: a length character (A-Z, a-z) and git's base85 alphabet.
+func isBase85Line(line string) bool {
+	if len(line) < 2 || !(line[0] >= 'A' && line[0] <= 'Z' || line[0] >= 'a' && line[0] <= 'z') {
+		return false
+	}
+	for i := 1; i < len(line); i++ {
+		if !strings.ContainsRune(base85, rune(line[i])) {
+			return false
+		}
+	}
+	return true
+}
+
+const base85 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&()*+-;<=>?@^_`{|}~"
+
+// trimForMessage cuts a line quoted in a message to 80 bytes.
+func trimForMessage(s string) string {
+	if len(s) > 80 {
+		return s[:80] + "…"
+	}
+	return s
 }

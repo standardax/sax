@@ -3,8 +3,9 @@
 // hosted service takes; the service extracts and re-packs each upload with this package, so one set of rules decides
 // what an asset may hold on both sides.
 //
-// An archive is a tar inside one gzip member, made the same way from the same files every time: entries sorted by
-// path, directories and regular files only, a file's mode 0755 when any execute bit is set and 0644 otherwise, a
+// An archive is a tar inside one gzip member, made the same way from the same files every time (by one Go release:
+// another may compress the same tar to other bytes): each folder's entries sorted by name, a folder's before what's
+// in it, directories and regular files only, a file's mode 0755 when any execute bit is set and 0644 otherwise, a
 // directory's 0755, no owner, names or times. Pack(Extract(Pack(f))) is the same bytes. A path is relative, UTF-8, at
 // most MaxPathBytes, with no "..", backslash, control character or ".git" part (in any case), and no two paths may
 // differ only in case. Every file's path and content is scanned for secrets of a known shape (package scan), sparing
@@ -67,6 +68,9 @@ func Caps(k Kind) (Limits, bool) {
 
 // MaxRatio is how many times its compressed size an archive may expand to.
 const MaxRatio = 20
+
+// maxTail is how much a gzip stream may hold after the tar's end: zeros, up to a tar record.
+const maxTail = 10 << 10
 
 // MaxPathBytes is the longest path an entry may have.
 const MaxPathBytes = 255
@@ -183,6 +187,10 @@ func newChecker(k Kind, spared []string) (*checker, error) {
 // add checks one entry: its path, that it's new (and not another's in another case), the caps, nested archives and
 // secrets.
 func (c *checker) add(e entry) error {
+	// The path's secret scan first, for a folder too, and with no path in its error: a key in a name is never echoed.
+	if fs := c.scanner.Scan("path", []byte(e.path)); len(fs) > 0 {
+		return bad("", "a path holds a value shaped like a secret (%s)", fs[0].Kind)
+	}
 	if why := CheckPath(e.path); why != "" {
 		return bad(e.path, "%s", why)
 	}
@@ -190,11 +198,14 @@ func (c *checker) add(e entry) error {
 		return bad(e.path, "twice in the archive")
 	}
 	c.seen[e.path] = true
-	f := strings.ToLower(e.path)
-	if other, dup := c.folded[f]; dup {
-		return bad(e.path, "differs from %s only in case (they'd be one file on a case-insensitive disk)", other)
+	// Every folder on the way counts too: Src/a.js and src/b.js name two folders one disk may merge.
+	for p := e.path; p != "."; p = path.Dir(p) {
+		f := strings.ToLower(p)
+		if other, dup := c.folded[f]; dup && other != p {
+			return bad(e.path, "differs from %s only in case (they'd be one on a case-insensitive disk)", other)
+		}
+		c.folded[f] = p
 	}
-	c.folded[f] = e.path
 	if c.entries++; c.entries > c.lim.Entries {
 		return bad("", "more than %d files and folders (a %s asset's cap)", c.lim.Entries, c.kind)
 	}
@@ -207,9 +218,6 @@ func (c *checker) add(e entry) error {
 	}
 	if (c.kind == Reference || c.kind == Setup) && NestedArchive(path.Base(e.path)) {
 		return bad(e.path, "an archive inside a %s folder: put its files in the folder itself", c.kind)
-	}
-	if fs := c.scanner.Scan("path", []byte(e.path)); len(fs) > 0 {
-		return bad("", "a path holds a value shaped like a secret (%s)", fs[0].Kind)
 	}
 	if fs := c.scanner.Scan(path.Base(e.path), e.data); len(fs) > 0 {
 		return bad(e.path, "holds a value shaped like a secret (%s): an asset never carries a key", fs[0].Kind)
@@ -380,6 +388,9 @@ func isASCII(s string) bool {
 // under dst is the caller's to discard: extract into a fresh folder, and use it only when Extract returns no error.
 // spared are values the secret scan leaves alone.
 func Extract(r io.Reader, k Kind, wantSHA256 string, dst *os.Root, spared []string) (*Archive, error) {
+	if len(wantSHA256) != 64 {
+		return nil, bad("", "an asset is extracted only against the SHA-256 it's bound to")
+	}
 	c, err := newChecker(k, spared)
 	if err != nil {
 		return nil, err
@@ -431,9 +442,13 @@ func Extract(r io.Reader, k Kind, wantSHA256 string, dst *os.Root, spared []stri
 			return nil, err
 		}
 	}
-	// One gzip member and nothing after it.
-	if _, err := io.Copy(io.Discard, gz); err != nil {
+	// One gzip member and nothing after it: after the tar's end, at most a tar record of zeros (tar pads to one).
+	tail, err := io.ReadAll(io.LimitReader(gz, maxTail+1))
+	if err != nil {
 		return nil, bad("", "not a gzip archive: %v", err)
+	}
+	if len(tail) > maxTail || bytes.ContainsFunc(tail, func(r rune) bool { return r != 0 }) {
+		return nil, bad("", "data after the archive's end")
 	}
 	if _, err := br.Peek(1); err == nil {
 		return nil, bad("", "more after the archive's gzip stream")
@@ -442,7 +457,7 @@ func Extract(r io.Reader, k Kind, wantSHA256 string, dst *os.Root, spared []stri
 		return nil, bad("", "over a %s asset's %d MiB compressed", k, c.lim.Compressed>>20)
 	}
 	sum := hex.EncodeToString(h.Sum(nil))
-	if wantSHA256 != "" && sum != strings.ToLower(wantSHA256) {
+	if sum != strings.ToLower(wantSHA256) {
 		return nil, bad("", "its SHA-256 is %s, not the %s it's bound to", sum, wantSHA256)
 	}
 	return &Archive{Kind: k, SHA256: sum, Bytes: counted.n, ExpandedBytes: c.expanded, Files: c.files, Entries: c.entries}, nil

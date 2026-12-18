@@ -209,13 +209,26 @@ func TestExtractRefuses(t *testing.T) {
 		{name: "digest", data: tarGz(t, []*tar.Header{reg("a.js")}, []string{"1"}, nil), sha: strings.Repeat("0", 64), want: "SHA-256"},
 		{name: "bomb", data: tarGz(t, []*tar.Header{reg("big")}, []string{strings.Repeat("0", 3<<20)}, nil), want: "times its compressed size"},
 		{name: "not gzip", data: []byte("plain text"), want: "not a gzip"},
+		{name: "folder case", data: tarGz(t, []*tar.Header{reg("Src/a.js"), reg("src/b.js")}, []string{"1", "2"}, nil), want: "only in case"},
+		{name: "secret folder", data: tarGz(t, []*tar.Header{{Name: ghKey + "/", Typeflag: tar.TypeDir, Mode: 0o755}}, []string{""}, nil), want: "a path holds"},
+		{name: "no digest", data: tarGz(t, []*tar.Header{reg("a.js")}, []string{"1"}, nil), sha: "-", want: "bound to"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			_, _, err := extract(t, c.data, Reference, c.sha)
+			sha := c.sha
+			if sha == "" {
+				sum := sha256.Sum256(c.data)
+				sha = hex.EncodeToString(sum[:])
+			} else if sha == "-" {
+				sha = ""
+			}
+			_, _, err := extract(t, c.data, Reference, sha)
 			var e *Error
 			if !errors.As(err, &e) || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("err = %v, want one saying %q", err, c.want)
+			}
+			if strings.Contains(err.Error(), ghKey) {
+				t.Fatal("the refusal quotes the secret")
 			}
 		})
 	}
@@ -223,7 +236,7 @@ func TestExtractRefuses(t *testing.T) {
 
 func TestExtractCapsCompressedBytes(t *testing.T) {
 	big := bytes.Repeat([]byte{0x1f}, 6<<20) // over a reference's 5 MiB before anything parses
-	if _, _, err := extract(t, big, Reference, ""); err == nil {
+	if _, _, err := extract(t, big, Reference, strings.Repeat("0", 64)); err == nil {
 		t.Fatal("an over-cap archive extracted")
 	}
 }
@@ -237,5 +250,21 @@ func TestCheckPath(t *testing.T) {
 		if got := CheckPath(p) == ""; got != ok {
 			t.Errorf("CheckPath(%q) = %q", p, CheckPath(p))
 		}
+	}
+}
+
+// Data hidden after the tar's end, inside the gzip stream, is refused without reading it all.
+func TestExtractRefusesHiddenTail(t *testing.T) {
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	tw.WriteHeader(&tar.Header{Name: "a.js", Typeflag: tar.TypeReg, Mode: 0o644, Size: 1})
+	tw.Write([]byte("1"))
+	tw.Close()
+	gz.Write(bytes.Repeat([]byte{'x'}, 64<<10))
+	gz.Close()
+	sum := sha256.Sum256(buf.Bytes())
+	if _, _, err := extract(t, buf.Bytes(), Reference, hex.EncodeToString(sum[:])); err == nil || !strings.Contains(err.Error(), "after the archive's end") {
+		t.Fatalf("err = %v", err)
 	}
 }

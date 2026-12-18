@@ -173,6 +173,10 @@ func TestGradingFolder(t *testing.T) {
 	if !ok {
 		t.Fatalf("assets %v", exp.Assets)
 	}
+	missing := write(t, map[string]string{"sax.yaml": cfg})
+	if _, ds := Load(filepath.Join(missing, "sax.yaml")); !hasCode(ds, "V-PATH") {
+		t.Fatalf("a missing grading folder: want V-PATH, got %v", ds)
+	}
 	outside := write(t, map[string]string{"check.sh": "x"})
 	dir2 := write(t, map[string]string{"sax.yaml": cfg})
 	symlink(t, outside, filepath.Join(dir2, "grading/webhook"))

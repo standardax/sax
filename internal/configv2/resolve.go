@@ -87,6 +87,8 @@ func resolve(src *Source) Diagnostics {
 					d.errAt(g, "V-PATH", fmt.Sprintf("%s: %s is a symbolic link; grading commands are read only through plain folders", rel, link), "make "+link+" a plain folder inside the config's folder")
 				} else if why := checkFolder(rt, rel); why != "" {
 					d.errAt(g, "V-PATH", fmt.Sprintf("%s %s", rel, why), "make "+rel+" a plain folder inside the config's folder")
+				} else if _, err := rt.Lstat(filepath.FromSlash(rel)); errors.Is(err, fs.ErrNotExist) {
+					d.errAt(g, "V-PATH", rel+" isn't there", "make "+rel+", holding the grading commands")
 				}
 			}
 		}

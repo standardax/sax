@@ -215,7 +215,7 @@ func (e *expander) caseWorld(c *Node, cc *caseCtx, setup, cleanup []any) *obj {
 	if r := c.Get("repo"); r != nil {
 		name := text(r)
 		if !repoNameRE.MatchString(name) {
-			e.d.errAt(r, "V-CASE", fmt.Sprintf("repo %q names a folder under repo/", name), "write repo: taskly for repo/taskly")
+			e.d.errAt(r, "V-CASE", fmt.Sprintf("repo %q names a folder under repo/: lower-case letters, digits and -, at most 63", name), "write repo: taskly for repo/taskly, and name the folder so")
 		}
 		world.set("repo", "repo/"+name)
 	}

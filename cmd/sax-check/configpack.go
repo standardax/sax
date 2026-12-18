@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -58,6 +60,19 @@ func configPack(path, dir string, all bool, format string, stdout, stderr io.Wri
 		packedAsset
 		data []byte
 	}
+	// The archives never go inside a folder they pack (it would change that folder's digest).
+	if absOut, err := filepath.Abs(dir); err == nil {
+		for _, a := range exp.Assets {
+			if kind, _ := assetKindOf(a); kind == "" {
+				continue
+			}
+			src := filepath.Join(exp.Source.Dir, filepath.FromSlash(a.Name))
+			if rel, err := filepath.Rel(src, absOut); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				fmt.Fprintf(stderr, "config pack: -o %s is inside %s, a folder it packs\n", dir, a.Name)
+				return 2
+			}
+		}
+	}
 	var packs []packed
 	var problems []string
 	for _, a := range exp.Assets {
@@ -80,7 +95,12 @@ func configPack(path, dir string, all bool, format string, stdout, stderr io.Wri
 			problems = append(problems, fmt.Sprintf("%s: %v", a.Name, err))
 			continue
 		}
-		file := string(kind) + "-" + strings.ReplaceAll(name, "/", "-") + ".tar.gz"
+		file := string(kind) + "-" + name + ".tar.gz"
+		if kind == saxasset.Setup || strings.Contains(name, "/") {
+			// A setup folder's path may hold "/": its archive's name adds the path's hash, so no two share one.
+			sum := sha256.Sum256([]byte(name))
+			file = string(kind) + "-" + strings.ReplaceAll(name, "/", "-") + "-" + hex.EncodeToString(sum[:4]) + ".tar.gz"
+		}
 		packs = append(packs, packed{packedAsset{Kind: kind, Name: name, SHA256: ar.SHA256, File: file, Bytes: ar.Bytes,
 			ExpandedBytes: ar.ExpandedBytes, Files: ar.Files}, ar.Data})
 	}

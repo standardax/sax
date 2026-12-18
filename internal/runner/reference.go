@@ -374,10 +374,11 @@ func (r *run) outputTail(stdout, stderr []byte) string {
 // refPatch is a build case's reference: a unified diff against its starter repo, in place of a start.sh.
 const refPatch = "app.patch"
 
-// applyPatch plays a patch reference's only turn as the agent would have done the work: the reference's app.patch
-// applied in the agent's folder (git apply, which refuses a path outside the work tree; the config's load checked
-// every path already), then, when the patch changes a manifest or lockfile, World.Prepare's commands again there, as
-// the agent would install what it added: each is the agent's own command, and its requests the agent's. Its edits are the files the patch changes. A patch that doesn't apply, or a command that
+// applyPatch plays a patch reference's only turn as the agent would have done the work: the reference's app.patch,
+// checked here as the config's load checked it, applied in the agent's folder (git apply, given the checked bytes; it
+// refuses a path outside the work tree), then, when the patch changes a manifest or lockfile, World.Prepare's commands
+// again, where they first ran but without the setup files (they were removed after Prepare), as the agent would install
+// what it added: each is the agent's own command, and its requests the agent's. Its edits are the files the patch changes. A patch that doesn't apply, or a command that
 // fails, ends the turn with an error: the run never passes on it.
 func (s *referenceSession) applyPatch(ctx context.Context) (harnessapi.TurnResult, error) {
 	r := s.r
@@ -397,12 +398,17 @@ func (s *referenceSession) applyPatch(ctx context.Context) (harnessapi.TurnResul
 	var out strings.Builder
 	dir := AgentDir(r.spec.RepoGit)
 	files := refpatch.Files(b)
-	cmds := [][]string{{"git", "apply", "--whitespace=nowarn", "--", "/reference/" + refPatch}}
+	// The bytes applied are the bytes checked: given on stdin, never read again from the mount.
+	cmds := [][]string{{"git", "apply", "--whitespace=nowarn", "-"}}
 	if touchesDependencies(files) {
 		cmds = append(cmds, r.spec.Prepare...) // as the agent would install what it added
 	}
-	for _, argv := range cmds {
-		res, err := turnSandbox{Instance: r.sb, r: r}.Exec(ctx, argv, sandbox.ExecOptions{Dir: dir})
+	for i, argv := range cmds {
+		opt := sandbox.ExecOptions{} // Prepare again as it first ran: in the sandbox's own folder (its setup files are gone)
+		if i == 0 {
+			opt = sandbox.ExecOptions{Dir: dir, Stdin: b}
+		}
+		res, err := turnSandbox{Instance: r.sb, r: r}.Exec(ctx, argv, opt)
 		if err != nil {
 			return harnessapi.TurnResult{}, err
 		}
@@ -432,15 +438,15 @@ func (s *referenceSession) applyPatch(ctx context.Context) (harnessapi.TurnResul
 }
 
 // dependencyFiles are the files whose change means the dependencies need installing again.
-var dependencyFiles = []string{"package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "pyproject.toml", "uv.lock",
-	"poetry.lock", "Pipfile", "Pipfile.lock", "go.mod", "go.sum", "Gemfile", "Gemfile.lock", "composer.json", "composer.lock",
-	"Cargo.toml", "Cargo.lock", "pom.xml"}
+var dependencyFiles = []string{"package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb",
+	"pyproject.toml", "uv.lock", "poetry.lock", "Pipfile", "Pipfile.lock", "go.mod", "go.sum", "Gemfile", "Gemfile.lock",
+	"composer.json", "composer.lock", "Cargo.toml", "Cargo.lock", "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle"}
 
 // touchesDependencies reports whether a patch changes a manifest or lockfile (requirements*.txt among them).
 func touchesDependencies(files []refpatch.File) bool {
 	for _, f := range files {
 		base := path.Base(f.Path)
-		if slices.Contains(dependencyFiles, base) || strings.HasPrefix(base, "requirements") && strings.HasSuffix(base, ".txt") {
+		if slices.Contains(dependencyFiles, base) || strings.HasPrefix(base, "requirements") && (strings.HasSuffix(base, ".txt") || strings.HasSuffix(base, ".in")) {
 			return true
 		}
 	}

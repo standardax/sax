@@ -50,7 +50,7 @@ func TestPatchReferenceDocker(t *testing.T) {
 	for _, c := range r.Commands {
 		lines = append(lines, c.Line)
 	}
-	if !slices.Contains(lines, "git apply --whitespace=nowarn -- /reference/app.patch") || !slices.Contains(lines, "sh -c echo prepared >> /work/prepared.log") {
+	if !slices.Contains(lines, "git apply --whitespace=nowarn -") || !slices.Contains(lines, "sh -c echo prepared >> /work/prepared.log") {
 		t.Errorf("commands %q: want the apply and prepare again", lines)
 	}
 	want := []rec.Edit{{Path: "added.txt", Op: "create"}, {Path: "app.js", Op: "modify"}, {Path: "package.json", Op: "modify"}}

@@ -1,6 +1,7 @@
 package refpatch
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -66,6 +67,33 @@ func TestCheckRefuses(t *testing.T) {
 				t.Fatalf("Check = %q, want it to say %q", why, c.want)
 			}
 		})
+	}
+}
+
+// A removed SQL comment ("-- old") and an added "++ i;" are hunk lines, never file headers; a binary hunk's data is
+// taken as git writes it.
+func TestCheckReadsHunksAsGitDoes(t *testing.T) {
+	b, err := os.ReadFile("testdata/comments-and-binary.patch")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if why := Check(b); why != "" {
+		t.Fatal(why)
+	}
+	want := []File{{"bin.dat", "create"}, {"q.sql", "modify"}}
+	if got := Files(b); !slices.Equal(got, want) {
+		t.Fatalf("Files = %v, want %v", got, want)
+	}
+	for name, c := range map[string]struct{ patch, want string }{
+		"rename old":    {"diff --git a/x b/y\nrename old ../z\nrename new w\n", "doesn't write between files"},
+		"unknown":       {"diff --git a/x b/x\nmystery header\n--- a/x\n+++ b/x\n", "doesn't write between files"},
+		"long hunk":     {"diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n-b\n+c\n", "longer than its header"},
+		"short hunk":    {"diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@\n-a\n", "ends inside a hunk"},
+		"bad hunk head": {"diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ nonsense\n", "hunk header"},
+	} {
+		if why := Check([]byte(c.patch)); !strings.Contains(why, c.want) {
+			t.Errorf("%s: Check = %q, want it to say %q", name, why, c.want)
+		}
 	}
 }
 
