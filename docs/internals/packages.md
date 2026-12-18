@@ -352,7 +352,7 @@ needs its row in the table, by hand.
 
 <!-- generated: begin (go generate ./... writes this list; don't edit it) -->
 
-- `sax` (root): ~16k lines; imports bundle, cli, conffmt, detect, endpoint, gradetrust, harness, inbox, llm, manifest, mcp, measure, netguard, pattern, proctrace, proxy, query, rec, redact, runfiles, runner, sandbox, saxhook, saxlock, secrets, srcscan, standin, suite, verdict.
+- `sax` (root): ~21k lines; imports bundle, cli, conffmt, detect, endpoint, gradetrust, harness, inbox, llm, manifest, mcp, measure, netguard, pattern, proctrace, proxy, query, rec, redact, runfiles, runner, sandbox, saxhook, saxlock, secrets, srcscan, standin, suite, verdict.
 
 - `checkconfig`: 2.3k lines; imports checkcatalog, checks, crawl, detect, harness, harness/builtin, llm, mcptool, measure, pattern, price, proxy, results, secrets, srcscan, standin, textfmt.
 

@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -41,6 +42,9 @@ type Engine struct {
 	p JudgeProvider
 	// NoKey says the judge can't be called (CheckAuth failed): judged assertions are not judged.
 	NoKey bool
+	// Evidence, when set, grades the evidence judge's rubrics in this engine's place (ForEvidence):
+	// -reuse-judged reuses the earlier answers to other rubrics, never an evidence judgment.
+	Evidence *Engine
 
 	mu        sync.Mutex
 	cacheFile string // "" keeps the cache in memory only
@@ -95,10 +99,50 @@ func NewRunEngine(p JudgeProvider, runDir string) *Engine {
 	return NewEngine(p, cache)
 }
 
+// ForEvidence is the engine that grades the evidence judge's rubrics: Evidence, else e.
+func (e *Engine) ForEvidence() *Engine {
+	if e != nil && e.Evidence != nil {
+		return e.Evidence
+	}
+	return e
+}
+
+// SystemGrader is a generative judge that can grade under a system prompt of its caller's (the
+// evidence judge's): decision-only and escalating judges aren't.
+type SystemGrader interface {
+	GradeSystem(ctx context.Context, system, rubric, bundle string) verdict.Sample
+}
+
+// CanJudgeEvidence says why p can't be the evidence judge (nil when it can): the evidence judge
+// needs every sample's cites, from one generative judge. A decision-only judge gives none, and an
+// escalating one's fast answers would be another model's, without them.
+func CanJudgeEvidence(p JudgeProvider) error {
+	if p == nil {
+		return errors.New("there is no judge")
+	}
+	if _, ok := p.(*Escalating); ok {
+		return fmt.Errorf("the judge %s escalates from a fast judge, whose answers cite nothing: criteria need one generative judge (anthropic, openai or gemini), with no fast judge", label(p))
+	}
+	if _, ok := p.(SystemGrader); !ok || DecisionOnly(p.Name()) {
+		return fmt.Errorf("the judge %s decides without a reason or cites: criteria need a generative judge (anthropic, openai or gemini)", label(p))
+	}
+	return nil
+}
+
 // FuncProvider wraps a function as a judge provider (saxtest's stub).
 type FuncProvider struct {
 	Provider, ModelName string
 	F                   func(rubric, bundle string) verdict.Sample
+	// S, when set, answers GradeSystem; otherwise F does, whatever the system prompt.
+	S func(system, rubric, bundle string) verdict.Sample
+}
+
+// GradeSystem calls f.S, or f.F without the system prompt.
+func (f FuncProvider) GradeSystem(_ context.Context, system, rubric, bundle string) verdict.Sample {
+	if f.S != nil {
+		return f.S(system, rubric, bundle)
+	}
+	return f.F(rubric, bundle)
 }
 
 // Name is f.Provider.
@@ -159,12 +203,21 @@ var judgeFraming = judgeSystem + "\x00" + judgePrompt("", "") + "\x00" + StateIn
 // keyFor is p's cache key for a rubric and bundle: its model, and the endpoint it was given when
 // it isn't the provider's own (two endpoints serving one model name are two judges).
 func keyFor(p JudgeProvider, rubric, bundle string) string {
+	return keyForSystem(p, "", rubric, bundle)
+}
+
+// keyForSystem is keyFor under a caller's system prompt: "" (the judge's own) keys as keyFor
+// always has; another one is part of the key.
+func keyForSystem(p JudgeProvider, system, rubric, bundle string) string {
 	model := p.Model()
 	if p.Name() != Anthropic && p.Name() != "stub" {
 		model = p.Name() + "/" + model
 	}
 	if e, ok := p.(interface{ Endpoint() string }); ok && e.Endpoint() != "" {
 		model += " at " + e.Endpoint()
+	}
+	if system != "" {
+		model += "\x00system " + strconv.Itoa(len(system)) + ":" + system
 	}
 	return judgeKey(rubric, bundle, model)
 }
@@ -212,10 +265,34 @@ func (e *Engine) Grade(ctx context.Context, rubric, bundle string, n int, st Sta
 	return j
 }
 
+// GradeSystem is Grade under the caller's system prompt (the evidence judge's), by a provider
+// that takes one (SystemGrader, CanJudgeEvidence): another is undecided, uncalled. Its samples
+// are cached under a key that holds the system prompt.
+func (e *Engine) GradeSystem(ctx context.Context, system, rubric, bundle string, n int) Judgment {
+	if err := CanJudgeEvidence(e.p); err != nil {
+		return Judgment{Undecided: true, Reason: "not judged: " + err.Error(), Model: e.p.Model()}
+	}
+	if n < 1 {
+		n = 1
+	}
+	ctx = WithUsage(ctx, e.addUsage)
+	sg := e.p.(SystemGrader)
+	samples, cached := e.samplesWith(ctx, e.p, keyForSystem(e.p, system, rubric, bundle), rubric, n,
+		func() verdict.Sample { return sg.GradeSystem(ctx, system, rubric, bundle) })
+	j := Majority(samples)
+	j.Model = e.p.Model()
+	j.Cached = cached
+	return j
+}
+
 // samples are p's n samples of a rubric over a bundle: cached ones first, then fresh ones, the
 // decided fresh ones added to the cache under p's key. cached says every one came from it.
 func (e *Engine) samples(ctx context.Context, p JudgeProvider, rubric, bundle string, n int) ([]verdict.Sample, bool) {
-	key := keyFor(p, rubric, bundle)
+	return e.samplesWith(ctx, p, keyFor(p, rubric, bundle), rubric, n, func() verdict.Sample { return p.Grade(ctx, rubric, bundle) })
+}
+
+// samplesWith is samples under a given cache key, each fresh sample from grade.
+func (e *Engine) samplesWith(ctx context.Context, p JudgeProvider, key, rubric string, n int, grade func() verdict.Sample) ([]verdict.Sample, bool) {
 	e.mu.Lock()
 	var cached []verdict.Sample
 	if c := e.cache.Entries[key]; c != nil {
@@ -228,7 +305,7 @@ func (e *Engine) samples(ctx context.Context, p JudgeProvider, rubric, bundle st
 	samples := cached
 	var fresh []verdict.Sample
 	for i := len(cached); i < n; i++ {
-		s := p.Grade(ctx, rubric, bundle)
+		s := grade()
 		if p.Name() != Anthropic && p.Name() != "stub" {
 			s.Provider, s.Model = p.Name(), p.Model()
 		}

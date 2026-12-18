@@ -315,14 +315,16 @@ func Both(as ...Assertion) Assertion
     Both holds when all of as do.
 
 func Criteria(text string) Assertion
-    Criteria is a deciding requirement graded by the evidence judge: a model
-    reads the run's evidence (the exercise first, when the case has one,
-    then verify reads, the agent's requests, its replies, its commands and the
-    workspace's changes) and must cite it. A pass stands only when every cite
-    names an item of the pack, at least one isn't the agent's own words (turn:),
-    and, with an exercise, one is the exercise's (ex:, exa:, diff:), or without
-    one, the vendor's side (req:, state:). It takes 3 samples, the majority's; a
-    tie is undecided, which fails the run. A record without the case's exercise
+    Criteria is a deciding requirement graded by the evidence judge:
+    a model reads the run's evidence (sax's reads of the vendor, what the
+    exercise did when the case has one, the agent's requests, its replies, its
+    commands and the workspace's changes) and must cite it. A pass stands only
+    when every cite names an item of the pack and at least one is an item the
+    pack marks eligible: with an exercise, an exercised app's call the vendor
+    answered (ex:) or a read of the vendor that shows the change (state:);
+    without one, the agent's request the vendor answered (req:) or such a read.
+    It takes 3 samples, each sample's cites checked before the majority; a tie
+    is undecided, which fails the run. A record without the case's exercise
     isn't judged on it.
 
 func Custom(label string, f func(r *Record) bool) Assertion

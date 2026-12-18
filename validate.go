@@ -26,6 +26,7 @@ import (
 	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/gradetrust"
 	"github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
@@ -904,11 +905,19 @@ func (e *proofEnv) validateJudged(r aRes, judges *judgeEngine) []string {
 				return nil, perr
 			}
 		}
+		criteria := r.a.reads == runfiles.ReadsJudgeEvidence
+		if criteria && e.c.Exercise != nil && f.r.Exercise == nil {
+			f.r.Exercise = new(rec.Exercise) // the case's exercise, which did nothing: criteria are judged on it
+		}
 		rec := f.record()
 		if e.p != nil {
 			rec.withProduct(e.p)
 		}
 		rec.judge = judges
+		if criteria {
+			rec.answerScope = answerScope(e.c.World)
+			rec.exerciseCase, rec.expectErrors = e.c.Exercise != nil, e.c.ExpectErrors
+		}
 		return rec, nil
 	}
 	reason := func(o outcome) string {
@@ -924,6 +933,11 @@ func (e *proofEnv) validateJudged(r aRes, judges *judgeEngine) []string {
 			}
 		}
 		return ""
+	}
+	if r.a.reads == runfiles.ReadsJudgeEvidence && judges != nil {
+		if err := llm.CanJudgeEvidence(judges.ForEvidence().Provider()); err != nil {
+			return append(out, fmt.Sprintf("%s: %scriteria can't be judged: %v: %s", e.c.ID, where(r), err, r.a.desc))
+		}
 	}
 	empty, _ := record(nil)
 	o := empty.evalSafe(r.a)

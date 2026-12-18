@@ -82,9 +82,14 @@ func TestCriteriaJudgeOutage(t *testing.T) {
 	f := newFake("")
 	f.Reply("start", "Done.")
 	f.Request("GET", "https://api.acme.example/v1/x", 200, "").using("acme")
-	v, _ := criteriaRun(t, f, false, verdict.Sample{Undecided: true, Reason: "the judge couldn't be reached: anthropic: 503 Service Unavailable"})
+	v, _ := criteriaRun(t, f, false, verdict.Sample{Undecided: true, Outage: true, Reason: "the judge couldn't be reached: anthropic: 503 Service Unavailable"})
 	if v.State != verdict.StateVoid {
 		t.Errorf("state %s (%s)", v.State, v.StateWhy)
+	}
+	// Only the provider's outage voids: a reason's words never do.
+	v, _ = criteriaRun(t, f, false, verdict.Sample{Undecided: true, Reason: "not judged: the vendor couldn't be reached, it says"})
+	if v.State == verdict.StateVoid {
+		t.Errorf("a reason's text voided the run: %s", v.StateWhy)
 	}
 }
 
@@ -97,13 +102,16 @@ func TestEvidencePack(t *testing.T) {
 	f.ExerciseRequest(PhaseRequest("portal"), "POST", sessionURL, 200, "", `{"url": "u"}`)
 	f.VerifyRead("sub", PhaseBefore, time.Second, "https://api.acme.example/v1/s", 200, `{}`)
 	r := f.record()
-	p, ids := r.evidencePack()
-	if !p.Exercise || p.Items[0].ID != "state:sub/before" || p.Items[1].ID != "ex:0" || !ids["req:0"] || !ids["turn:start"] {
+	r.exerciseCase = true
+	p, ids, _ := r.evidencePack()
+	if !p.Exercise || p.Items[0].ID != "state:sub/before" || !ids["ex:0"] || !ids["req:0"] || !ids["turn:start"] {
 		t.Fatalf("pack %+v", p.Items)
 	}
 	for _, it := range p.Items {
-		if it.Length > evidenceItemMax+64 {
-			t.Errorf("%s: %d bytes", it.ID, it.Length)
+		for _, s := range []*string{it.Sent, it.Answer, it.Content} {
+			if s != nil && len(*s) > evidenceItemMax+64 {
+				t.Errorf("%s: %d bytes", it.ID, len(*s))
+			}
 		}
 	}
 }

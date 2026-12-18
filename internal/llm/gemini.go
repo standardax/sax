@@ -129,13 +129,18 @@ func (g *geminiJudge) CheckAuth() error { return g.text.key.Check() }
 func (g *geminiJudge) Endpoint() string { return g.text.endpoint }
 
 func (g *geminiJudge) Grade(ctx context.Context, rubric, bundle string) verdict.Sample {
+	return g.GradeSystem(ctx, judgeSystem, rubric, bundle)
+}
+
+// GradeSystem is Grade under another system prompt (SystemGrader).
+func (g *geminiJudge) GradeSystem(ctx context.Context, system, rubric, bundle string) verdict.Sample {
 	if g.text.key.Check() != nil {
 		return verdict.Sample{Undecided: true, Reason: g.text.key.NotSet("judge")}
 	}
 	t := g.text
 	t.json = true
 	return GradeWithRetry(ctx, t.key, "judge", func() (verdict.Sample, error, error) {
-		text, _, finish, err := t.complete(ctx, judgeSystem, judgePrompt(rubric, bundle), judgeMaxTokens)
+		text, _, finish, err := t.complete(ctx, system, judgePrompt(rubric, bundle), judgeMaxTokens)
 		var na *NoAnswerError
 		if errors.As(err, &na) {
 			return verdict.Sample{}, nil, err // answered, with nothing to read: not a call that failed
