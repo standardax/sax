@@ -103,7 +103,7 @@ func primaryVoid(fs []verdict.Fault) string {
 
 // proofStrength orders the bases of a pass, strongest first.
 var proofStrength = []string{BasisVerified, BasisVendorResponse, BasisUncalibratedJudge,
-	BasisHTTPStatus, BasisLegacyUnproven}
+	BasisHTTPStatus, BasisLegacyUnproven, BasisUnknown}
 
 // stronger reports whether basis a is stronger than b.
 func stronger(a, b string) bool {
@@ -140,12 +140,16 @@ func proofOf(v verdict.Run) (string, *OutcomeJudge) {
 		switch {
 		case a.Judged() || a.Judge != nil || a.Reads == ReadsJudge:
 			p = BasisUncalibratedJudge
-		case a.Reads == ReadsResponse, a.Reads == ReadsWorkspace:
+		case a.Reads == ReadsResponse, a.Reads == ReadsWorkspace, a.Reads == ReadsAnswer:
 			// A workspace file never proves on its own: one beside a response proves by the
 			// vendor's answer (ReadsAnswer).
 			p = BasisVendorResponse
-		default:
+		case a.Reads == ReadsVendorState, a.Reads == ReadsProgramOutput, a.Reads == ReadsDeclared:
 			p = BasisVerified
+		default:
+			// A class this sax doesn't count as proof of its own (one a newer sax wrote, the
+			// reply, activity): never verified.
+			p = BasisUnknown
 		}
 		if best == "" || stronger(p, best) {
 			best = p

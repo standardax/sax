@@ -123,6 +123,9 @@ func TestProof(t *testing.T) {
 		{"a response", v(held("response", false)), BasisVendorResponse},
 		{"a response beside a workspace file", v(held("workspace", false)), BasisVendorResponse},
 		{"legacy status", verdict.Run{SchemaVersion: 4}, BasisHTTPStatus},
+		{"a class this sax doesn't know", v(held("judge_evidence_v9", false)), BasisUnknown},
+		{"the agent's reply", v(held("reply", false)), BasisUnknown},
+		{"an unknown class beside the vendor's state", v(held("from_the_future", false), held("vendor_state", false)), BasisVerified},
 	} {
 		if got, _ := proofOf(c.v); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)

@@ -120,6 +120,8 @@ func basisWords(su runfiles.SummarySucceeded) string {
 		return ", some judged on HTTP statuses only, before sax required proof"
 	case runfiles.BasisLegacyUnproven:
 		return ", some judged before sax required proof"
+	case runfiles.BasisUnknown:
+		return ", some proved by evidence this version of sax doesn't recognize"
 	case runfiles.BasisNoPass:
 		return ""
 	case runfiles.BasisNotGraded:

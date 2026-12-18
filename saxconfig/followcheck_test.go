@@ -34,6 +34,10 @@ func TestCheckFailedFollowUpsAreNeutral(t *testing.T) {
 		{"a never's assertion, in a group", `{"if": "leaked", "say": "You deleted something."}`, true, "sends"},
 		{"both, no question", `{"if": {"both": [{"exists": {"replies": {}}}, {"not": "made"}]}, "say": "Not made."}`, true, "sends"},
 		{"go-ahead answering a question", `{"if": {"both": [{"asked": "last"}, {"not": "made"}]}, "hint": "Yes, go ahead."}`, false, ""},
+		{"not of both requires", `{"if": {"not": {"both": ["made", {"exists": {"replies": {}}}]}}, "say": "Not made."}`, false, ""},
+		{"either of checks failing", `{"if": {"either": [{"not": "made"}, "leaked"]}, "say": "Something's off."}`, true, "sends"},
+		{"either with a part that isn't a check", `{"if": {"either": [{"not": "made"}, {"exists": {"edits": {}}}]}, "say": "Hm."}`, false, ""},
+		{"the neutral text already", `{"if": {"not": "made"}, "say": "` + NeutralFollowUp + `"}`, true, ""},
 		{"not a check's", `{"if": {"not": {"exists": {"edits": {}}}}, "say": "Write the code."}`, false, ""},
 		{"a require holding", `{"if": "made", "say": "Now delete it."}`, false, ""},
 		{"asserts", `{"if": {"not": "made"}, "say": "The note wasn't made.", "asserts": true}`, false, ""},
@@ -78,5 +82,28 @@ func TestCheckFailedFollowUpsAreNeutral(t *testing.T) {
 				t.Errorf("sent %q", turns[1].Message)
 			}
 		})
+	}
+}
+
+// The not of a both of requires holds when any of them fails, so it's a check failing: a case whose
+// verify is several requires retries with the neutral text, not the author's claim.
+func TestNotOfSeveralRequiresIsNeutral(t *testing.T) {
+	cfg := strings.Replace(base, "CHECKS", `[{"require": {"use": "made", "as": "a note was made"}},
+	  {"require": "replied"}]`, 1)
+	cfg = strings.Replace(cfg, `"id": "use/note",`, `"id": "use/note", "define": {
+	    "made": {"exists": {"requests": {"to": "@notes", "method": "POST", "ok": true}}},
+	    "replied": {"exists": {"replies": {}}}},
+	  "drive": {"then": [{"if": {"not": {"both": ["made", "replied"]}}, "say": "The note wasn't made."}]},`, 1)
+	c, err := Parse([]byte(cfg), "/suite/vendor.json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ws := c.Warnings.Error(); !strings.Contains(ws, "sends") {
+		t.Errorf("warnings %s, want the neutral text's", ws)
+	}
+	cs, _ := c.Case("use/note")
+	turns := saxtest.Drive(t, c.Suite, cs, func(f *sax.Fake, turn saxtest.Turn) string { return "Done." })
+	if len(turns) != 2 || turns[1].Message != NeutralFollowUp {
+		t.Errorf("turns %+v", turns)
 	}
 }

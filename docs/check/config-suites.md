@@ -377,9 +377,10 @@ Without `drive`, a case starts with its wording and gives the agent the case's c
   start var whose whole value is one of these actions (a setup step that saved `{{.customer}}`) never reaches the
   agent: the run is incomplete and doesn't start.
 
-A follow-up that runs when one of the case's checks fails (its `if` is the `not` of a require's assertion, a
-never's assertion, or a `both` holding one with nothing about the agent asking) sends, as a `say` or `hint`, "Check your
-result against what I asked for and fix anything that's off." in place of its own text, and validate warns. A
+A follow-up that runs when one of the case's checks fails (its `if` is the `not` of a require's assertion, the `not`
+of a `both` of requires' assertions, a never's assertion, an `either` of these, or a `both` holding one with nothing
+about the agent asking) sends, as a `say` or `hint`, "Check your result against what I asked for and fix anything
+that's off." in place of its own text, and validate warns, unless its text is already that sentence. A
 check can be wrong (it read how the agent printed its result, not the result), and then a text like "the packet
 wasn't split right" tells the agent something untrue and has it redo correct work. Add `"asserts": true` to keep
 your text only when the check reads the vendor's state and may state the problem as fact. A follow-up that hands
