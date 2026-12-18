@@ -356,11 +356,26 @@ func (l *loader) readCaseExpect(n *node) []sax.ExpectedError {
 			l.bad(e.at(k), "%v", err)
 		}
 		v := e.obj[k]
+		x := sax.ExpectedError{Endpoint: k}
+		if v.kind == 'o' {
+			// {"status": [404], "why": "..."}: the statuses, and why the task meets them.
+			for _, key := range v.keys {
+				if key != "status" && key != "why" {
+					l.bad(v.at(key), `an expected error takes "status" and "why", not %q`, key)
+				}
+			}
+			if w := v.get("why"); w != nil {
+				x.Why, _ = l.str(w)
+			}
+			if v = v.get("status"); v == nil {
+				l.bad(e.at(k), `an expected error needs "status": [404]`)
+				continue
+			}
+		}
 		if v.kind != 'a' || len(v.arr) == 0 {
 			l.bad(v.path, "want a list of statuses, at least one")
 			continue
 		}
-		x := sax.ExpectedError{Endpoint: k}
 		for _, s := range v.arr {
 			c, ok := l.integer(s)
 			switch {

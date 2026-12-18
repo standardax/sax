@@ -740,6 +740,6 @@ func trying(m *manifest.Case, s *Suite, c Case) {
 		m.Verify = append(m.Verify, v)
 	}
 	for _, e := range c.ExpectErrors {
-		m.ExpectErrors = append(m.ExpectErrors, manifest.ExpectedError{Endpoint: e.Endpoint, Statuses: slices.Clone(e.Statuses)})
+		m.ExpectErrors = append(m.ExpectErrors, manifest.ExpectedError{Endpoint: e.Endpoint, Statuses: slices.Clone(e.Statuses), Why: e.Why})
 	}
 }

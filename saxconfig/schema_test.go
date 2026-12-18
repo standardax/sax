@@ -41,6 +41,10 @@ func ty(t string) map[string]any {
 		return map[string]any{"type": "object", "additionalProperties": ty("strings")}
 	case "integersMap":
 		return map[string]any{"type": "object", "additionalProperties": ty("integers")}
+	case "expectedErrors":
+		why := map[string]any{"type": "object", "additionalProperties": false, "required": []any{"status"},
+			"properties": map[string]any{"status": ty("integers"), "why": ty("string")}}
+		return map[string]any{"type": "object", "additionalProperties": map[string]any{"anyOf": []any{ty("integers"), why}}}
 	case "commands":
 		return map[string]any{"type": "array", "items": ty("strings")}
 	case "any":
@@ -110,7 +114,7 @@ var formTypes = map[string]map[string]string{
 	"exercise request":      {"id": "string", "get": "string", "post": "string", "put": "string", "patch": "string", "delete": "string", "body": "any", "headers": "stringMap", "within": "number"},
 	"exercise settle":       {"within": "number", "until_idle": "number"},
 	"verify step":           {"name": "string", "credential": "string", "method": "string", "url": "string", "headers": "stringMap", "auth": "#auth", "expect": "integers", "retry": "#retry", "poll": "#poll"},
-	"case expect":           {"errors": "integersMap"},
+	"case expect":           {"errors": "expectedErrors"},
 	"transition":            {"read": "string", "before": "object", "after": "object"},
 	"test exercise":         {"ran": "boolean", "failed": "string", "void": "string", "start": "number", "end": "number", "stopping": "number", "requests": "[]#test exercise request", "answers": "[]#test exercise answer"},
 	"test exercise request": {"phase": "string", "method": "string", "url": "string", "status": "integer", "body": "string", "response": "string", "using": "strings", "at": "number"},

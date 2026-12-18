@@ -394,9 +394,10 @@ func TestExerciseFactsForOlderReaders(t *testing.T) {
 func TestManifestShowsTheExercise(t *testing.T) {
 	c := portalCase(true, portalCheck)
 	c.Verify = []string{"sub"}
-	c.ExpectErrors = []ExpectedError{{Endpoint: "GET /v1/x/{id}", Statuses: []int{404}}}
+	c.ExpectErrors = []ExpectedError{{Endpoint: "GET /v1/x/{id}", Statuses: []int{404}, Why: "it's gone on purpose"}}
 	m := buildCaseManifest(NewSuite(Product{}, Cases(c)), c, ".", nil, nil, nil)
-	if m.Exercise == nil || len(m.Exercise.Requests) != 1 || m.Exercise.Requests[0].ID != "portal" || len(m.Verify) != 1 || len(m.ExpectErrors) != 1 {
+	if m.Exercise == nil || len(m.Exercise.Requests) != 1 || m.Exercise.Requests[0].ID != "portal" || len(m.Verify) != 1 || len(m.ExpectErrors) != 1 ||
+		m.ExpectErrors[0].Why != "it's gone on purpose" {
 		t.Errorf("manifest: %+v %+v %+v", m.Exercise, m.Verify, m.ExpectErrors)
 	}
 	plain := buildCaseManifest(NewSuite(Product{}, Cases(answerCase(bounceCheck))), answerCase(bounceCheck), ".", nil, nil, nil)

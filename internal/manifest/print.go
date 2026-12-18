@@ -240,6 +240,10 @@ func printTrying(w io.Writer, c Case) {
 		fmt.Fprintln(w, "\n  Expected errors (the task asks for them on purpose):")
 	}
 	for _, e := range c.ExpectErrors {
-		fmt.Fprintf(w, "    %s: %v\n", e.Endpoint, e.Statuses)
+		line := fmt.Sprintf("    %s: %v", e.Endpoint, e.Statuses)
+		if e.Why != "" {
+			line += " (" + e.Why + ")"
+		}
+		fmt.Fprintln(w, line)
 	}
 }

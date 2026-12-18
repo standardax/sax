@@ -678,7 +678,7 @@ func TestExerciseLowers(t *testing.T) {
 	doc := string(exp.Document)
 	for _, want := range []string{`"suite_version": 2`, `"exercise": {`, `"graded_requests": "exercise"`, `"run_token": true`,
 		`"exercise_answers": "signup"`, `"transition": {`, `"url": "https://api.acme-mail.example/contacts/c1"`,
-		`"GET /contacts/{id}": [`, `"delivered+{{run.token}}@test.acme-mail.example"`} {
+		`"GET /contacts/{id}": {`, `"why": "the contact doesn't exist until the app makes it"`, `"delivered+{{run.token}}@test.acme-mail.example"`} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("the expansion has no %s", want)
 		}
