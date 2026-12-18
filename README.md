@@ -112,7 +112,7 @@ export GEMINI_API_KEY=...
 ./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd <approved>
 ```
 
-sax runs `env-precheck`, prints its cost estimate, and exits 3 over `-max-usd` (default $10). Runs are keyless by default. Add `"secret": "ACME_TEST_KEY"` to `credential` and pass `-keyed` to go past the first call (if `"live": true`, `-allow-live`, the person's own choice, with the code of the live-key notice sax prints), or use `sax fix <case>` to prove fixes. Walkthrough, output files and exit codes: [docs/check](docs/check/README.md) ([config](docs/check/config.md) · [spend](docs/check/spend.md)).
+sax runs `env-precheck`, prints its cost estimate, and exits 3 over `-max-usd` (default $10). Runs are keyless by default. Add `"secret": "ACME_TEST_KEY"` to `credential` and pass `-keyed` to go past the first call (if `"live": true`, `-allow-live`, the person's own choice, with the code of the live-key notice sax prints), or, with a release that has the new commands, `sax fix <case>` to prove fixes. Walkthrough, output files and exit codes: [docs/check](docs/check/README.md) ([config](docs/check/config.md) · [spend](docs/check/spend.md)).
 
 ## For coding agents
 

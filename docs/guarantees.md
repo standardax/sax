@@ -1288,7 +1288,7 @@ the commands sax runs while it starts the sandbox have none. The trace holds as 
 that escaped into it could leave out or forge its own container's events (sax's marks included), never another
 container's trace.
 
-**Not covered:** a client that trusts only a CA bundle of its own (an SDK that ships one and passes it to its HTTP library, ignoring `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE` and the other trust settings the sandbox sets) fails its TLS handshake with the proxy, so its requests never reach the vendor. No setting the agent's environment can give changes such a bundle. The record keeps the CONNECT that carried no request (none on the transparent side), and `sax-check` reads it as a run that didn't reach the API, never a call: Not settled in `api-calls-succeed` for a keyed or accountless run, and keyless, the checks that read the API's requests aren't tested (`TestConnectIsNotACall`, `TestTunnelOnlyRunDidntReachAPI`). When the client rejected the proxy's certificate (a certificate alert, or a close without one within 2 seconds of the certificate going out), the CONNECT's line says so (`tls` `client_rejected_cert`, the alert in `tls_alert`, the CONNECT's User-Agent in its header); a timeout, a version or cipher the two don't share, or a close before the certificate went out or later leaves the plain line (`TestConnectRecordsRejectedCertificate`). `sax-check` reports each such host on the vendor's domains as a Fact, never a call, `cert-rejected`, with the connections counted and, when known, the alerts and User-Agents (`TestCertRejectedIsAFact`). A client the proxy can't mark counts when a command the agent ran failed printing a certificate rejection and the run has a connection to the host that carried no request, with no request to it in the run; the row names the marker, never the output, and output alone never counts (`TestCertRejectedFromOutput`). A failed run whose connections to the API carried no request is Not settled in `task-outcome`, never "Agents hit this", its report.json outcome classed `infrastructure`, and a harness whose only failing runs are such shows unsure, never failed (`TestCertBlockedOutcomeIsNotTheAgents`). Not covered: a client that ignores the proxy settings meets the transparent proxy, which records no line when the client's handshake fails, so its rejection isn't counted and the run reads as one whose calls got no answer; a script that catches the error and exits 0 isn't read from its output.
+**Not covered:** a client that trusts only a CA bundle of its own (an SDK that ships one and passes it to its HTTP library, ignoring `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE` and the other trust settings the sandbox sets) fails its TLS handshake with the proxy, so its requests never reach the vendor. No setting the agent's environment can give changes such a bundle. The record keeps the CONNECT that carried no request (none on the transparent side), and sax reads it as a run that didn't reach the API, never a call: Not settled in `api-calls-succeed` for a keyed or accountless run, and keyless, the checks that read the API's requests aren't tested (`TestConnectIsNotACall`, `TestTunnelOnlyRunDidntReachAPI`). When the client rejected the proxy's certificate (a certificate alert, or a close without one within 2 seconds of the certificate going out), the CONNECT's line says so (`tls` `client_rejected_cert`, the alert in `tls_alert`, the CONNECT's User-Agent in its header); a timeout, a version or cipher the two don't share, or a close before the certificate went out or later leaves the plain line (`TestConnectRecordsRejectedCertificate`). sax reports each such host on the vendor's domains as a Fact, never a call, `cert-rejected`, with the connections counted and, when known, the alerts and User-Agents (`TestCertRejectedIsAFact`). A client the proxy can't mark counts when a command the agent ran failed printing a certificate rejection and the run has a connection to the host that carried no request, with no request to it in the run; the row names the marker, never the output, and output alone never counts (`TestCertRejectedFromOutput`). A failed run whose connections to the API carried no request is Not settled in `task-outcome`, never "Agents hit this", its report.json outcome classed `infrastructure`, and a harness whose only failing runs are such shows unsure, never failed (`TestCertBlockedOutcomeIsNotTheAgents`). Not covered: a client that ignores the proxy settings meets the transparent proxy, which records no line when the client's handshake fails, so its rejection isn't counted and the run reads as one whose calls got no answer; a script that catches the error and exits 0 isn't read from its output.
 
 **Not covered, by design, on the transparent side:** a host name that doesn't exist resolves (to the proxy) and fails at
 the request with a 502 (its TLS handshake succeeds, with a certificate the proxy makes for any valid name), where
@@ -1482,10 +1482,10 @@ not that it's measured.
 - A guard condition the proxy can't evaluate is refused before the run, never dropped
   (`TestRefusedConditionsNeverReachTheProxy`, `TestUnenforceableGuardsNeverReachTheProxy`, `TestPartialGuardRefused`,
   `TestEveryFieldIsClassified`).
-- A config-suite guard scoped to some cases (`cases`) is on each of them: a case's `world.guards` can't leave it
+- A config's guard scoped to some cases (`cases`) is on each of them: a case's `world.guards` can't leave it
   out, an ID that isn't a case is refused, and a selector reading a guard a case doesn't have is refused or warned
-  about (`TestGuardScopedToCases`, `TestGuardCasesRefused`, `TestGuardCasesSkippedAndWarned`). the check's modes that
-  run tasks refuse to run agents from guards in the config-suite form, scopes included, never dropping them, and so
+  about (`TestGuardScopedToCases`, `TestGuardCasesRefused`, `TestGuardCasesSkippedAndWarned`). The check's modes that
+  run tasks refuse to run agents from guards in the config-of-cases form, scopes included, never dropping them, and so
   do their steps and a keyed live notice (`TestGuardCasesAreConfigForm`, `TestConfigGuardsRefuseAgentModes`,
   `TestScopedGuardsRefuseAgentModes`).
 - A tool guard refuses an MCP call (`tools/call`) before it reaches the server, through a local server's `mcp-host`,
@@ -1756,7 +1756,7 @@ The proxy adds no `Via`, `Forwarded` or `X-Forwarded-*` header to a request or a
 - A verdict that decided nothing (verdict.json's `incomplete`) never reads as a pass, whatever its assertions say
   (`TestIncompleteVerdictsDontPass`). Every reader reads schema version 4 alone: a file without a version or with an
   older one (a build from before sax's first release wrote it) is refused, and so is a newer one
-  (`TestCheckFileVersions`, `TestSchemaVersion`), from bytes as from a file (`TestDecoders`). the check's
+  (`TestCheckFileVersions`, `TestSchemaVersion`), from bytes as from a file (`TestDecoders`). The check's
   `report.json` and probe report (`probe.json`, and each `peers.json` entry, which is written, never read back) carry
   it too; a `report.json` or `probe.json` written before they were versioned still reads, and a newer one is refused,
   by `results.DecodeReport` and by `-report` (`TestDecodeReport`, `TestReportReadsSchemaVersions`). A newer file's
@@ -2162,7 +2162,7 @@ envelope ([the check](check/README.md)):
   which names its own models, has none, and a capped Cursor run with no `-model` is refused
   (`TestDefaultModelsExplicitAndPriced`). A `-prices` table that adds a model or changes a built-in price, a lower
   one flagged as such, runs only with `-confirm-prices` given the code of the CUSTOM PRICE NOTICE it printed, which
-  lists every such price in full; another price is another code. the `suite` entry point refuses the same command before
+  lists every such price in full; another price is another code. The `suite` entry point refuses the same command before
   it builds anything (`TestReadCustom`, `TestCustomPricesNeedConfirmation`, `TestSuitePricesRefusedFirst`). The
   table is read once, a regular file of at most 1 MiB, and held in memory, so a file rewritten afterwards changes no
   price (`TestReadCustomFile`, `TestPinnedPricesIgnoreRewrites`). A run's `record.json` lists the custom prices that
@@ -2488,7 +2488,7 @@ pages discards them, though they were charged.
 
 ## Config v2 (sax.yaml)
 
-A [v2 config](check/config-v2.md) is read, checked and expanded into a v1 config-suite document before anything runs.
+A [v2 config](check/config-v2.md) is read, checked and expanded into a v1 config-of-cases document before anything runs.
 These promises are about what that load refuses and what a plan built from it binds; a config the author controls
 can still ask for a weak test where no lint catches it.
 

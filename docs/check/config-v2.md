@@ -358,7 +358,7 @@ doesn't have) reads the object the exercise made. A read that got no answer, a 5
 CDN's challenge shows no state and voids the run; `body` conditions hold only on a 2xx read. `within: 30` polls the read after (every 2 seconds, up to 120)
 until the vendor's state matches `after`'s body, for a change the vendor applies a moment later; a read before is
 never polled, and a poll that runs out keeps the vendor's last answer (the fact fails). `expect_errors` lists the error
-answers the task meets on purpose (each `{endpoint, status, why}`; `why` shows in `sax manifest`); a fact whose exact `http_status` is one of them (a 4xx, declared for every endpoint
+answers the task meets on purpose (each `{endpoint, status, why}`; `why` shows in `sax config manifest`); a fact whose exact `http_status` is one of them (a 4xx, declared for every endpoint
 the fact names) proves the task by that rejection, read for content, as a 2xx answer does (`[200, 422]` accepts
 either), and any other non-2xx proving status is refused (`V-UNDECLARED-ERROR`).
 

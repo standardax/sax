@@ -42,7 +42,7 @@ runnable example with every section: [`examples/check/vendor.json`](../../exampl
   The live-key notice states what the run would use: the key's reference (never its value), where the proxy sends it, the guards and the model spend cap (`-max-usd`; it doesn't cap what the key spends at the vendor), and a code for those facts.
   `--keyed --dry-run` prints it and needs neither flag; `sax config live-notice --config vendor.json --max-usd <cap> [-json]` prints it too.
   A command with `-allow-live` and no code, or another notice's code, exits 2 before anything runs and prints its own notice, so a person sees the notice in an earlier command's output before a live key is used:
-  a changed key, host, guard or cap is a new code. The code is no secret and authenticates nothing. `sax test use`, `sax fix` and `sax validate --live` (on tasks or cases) check it the same way.
+  a changed key, host, guard or cap is a new code. The code is no secret and authenticates nothing. `sax test use`, `sax fix` and `sax validate --live` (on cases) check it the same way.
 - `placement`: where the proxy swaps the key's placeholder, and nowhere else ([placement](../author/credentials.md#placement-where-each-part-goes)):
   `["header:Authorization"]`, `["header:x-api-key"]`, `["basic:user"]`, `["query:api_key"]`, `["body:api_key"]`. Without it,
   what `api.auth` names (`bearer` or another scheme, such as `token`: `header:Authorization`; `basic`: either Basic component; `header:<name>`;
@@ -133,7 +133,7 @@ register the shape of any key an agent may type there. Agents always get the val
 **Unregistered secret-looking values.** A value that looks random in a secret slot of your API's response and matches
 no known format and no `not_secrets` entry is a warning, not a failure. sax redacts it at that slot only; anywhere else
 it appears (the agent's transcript and commands, files it wrote, binary ones included, a later request) it is stored
-as it is in the run folder, uploaded with `-store`, sent to the AI judge and may be quoted in the report's evidence. The run is judged and counted as any other. `sax run` prints,
+as it is in the run folder, uploaded with `-store`, sent to the AI judge and may be quoted in the report's evidence. The run is judged and counted as any other. sax prints,
 and `report.json` lists under `unregistered_secrets` (with how many runs saw it), one warning per value, never the
 value itself:
 

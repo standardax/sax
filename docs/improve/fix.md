@@ -183,7 +183,7 @@ record; the response gets the new status, body and headers, without `Content-Enc
 4. **Pairs:** live (`baseline/<i>`) then your change (`candidate/<i>`), one run at a time under the scheduler's spend gate (the suite's
    `Budget`, each run's `Limits.USD`), the same wording for both runs of a pair (`-wording`, else rotated by `i`).
    Under a budget, a run is expected to cost the estimate until fix has made a complete, priced run, then the
-   average of those; a live run starts only when what's left covers twice that (its pair must follow), else fix
+   average of those; a live run starts only when what's left covers twice that (your change's run must follow), else fix
    stops (`a pair of runs (baseline and candidate) is expected to cost …`) rather than start a pair it would drop.
    A run a case limit stopped (`Stopped` "turn limit", "timeout" or "usd limit") counts as a failure, not an
    incomplete run: the agent needed more than the case allows, which your change may change (an agent that stops to
@@ -192,10 +192,10 @@ record; the response gets the new status, body and headers, without `Content-Enc
    failure when it broke a never check before the stop, so a pair whose arm passed before the stop counts that arm
    as a pass. A pair with another incomplete side (stopped by "suite budget" or "vendor budget", a run sax
    couldn't observe) or a failed-to-run side is dropped, both its runs left out of both arms' rates (so the arms compare the
-   same pairs, on the same wordings); an incomplete live run's pair isn't run (the pair is dropped whatever it
-   does); a run that can't be made stops fix, and so does a vendor spend ledger that can't be written (recorded in
+   same pairs, on the same wordings); an incomplete live run's partner, your change's run, isn't run (the pair is dropped whatever it
+   would do); a run that can't be made stops fix, and so does a vendor spend ledger that can't be written (recorded in
    `selection.json`'s stops, as a spend cap's). A live run whose
-   pair never ran (a stop between them) is listed as `unpaired` and left out of both arms' rates. Making
+   partner never ran (a stop between them) is listed as `unpaired` and left out of both arms' rates. Making
    `<run-dir>/record` claims the folder, so a second fix started on it at once is refused. After each pair,
    the paired Beta-Binomial mixture e-value on discordant pairs, `E = 2^m / ((m+1) · C(m, W))` (W pairs only your
    change passed, L only live, m = W + L), decides: fix stops once E ≥ 20, or after `-n` pairs. Stopping at

@@ -15,8 +15,11 @@ var oldFormRE = regexp.MustCompile(`sax-check"? (suite|-static-only|--?config|cr
 
 // neverReleasedRE are command forms no release ever took and no binary takes now: the stage-first
 // forms (discover, preference, experience) and the top-level judge, pin, accept, mcp-auth and
-// report rebuild. No doc, skill or help topic may write one, pinned places included.
-var neverReleasedRE = regexp.MustCompile(`\bsax(-check)?"? (discover|preference|experience|judge|pin|accept|mcp-auth|report rebuild)\b`)
+// report rebuild, a stage's old name after --for, and a Go suite's or config's command written as
+// sax's own (`sax manifest` is sax config manifest). No doc, skill, help topic, issue template or
+// context7.json may write one, pinned places included.
+var neverReleasedRE = regexp.MustCompile(`\bsax(-check)?"? (discover|preference|experience|judge|pin|accept|mcp-auth|report rebuild)\b|--?for (discover|preference|experience)\b|` +
+	"`sax (run|pick|manifest|plan|list|outcomes|samples|record)\\b")
 
 // instructionsRE is instructions, the hidden alias of help: the docs say sax help. The pinned
 // places keep it, as the release they run took it.
@@ -43,7 +46,11 @@ func TestDocsUseNewCommandForms(t *testing.T) {
 	if err != nil || len(topics) == 0 {
 		t.Fatalf("no help topics found (%v)", err)
 	}
-	for _, f := range append(docFiles(t), topics...) {
+	templates, err := filepath.Glob(".github/ISSUE_TEMPLATE/*.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range slices.Concat(docFiles(t), topics, templates, []string{"context7.json"}) {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)

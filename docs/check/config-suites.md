@@ -40,7 +40,7 @@ shorter format that expands into a config of cases, written by hand in YAML, is 
 
 ## The workflow
 
-Build sax once in a sax checkout with Go 1.27+: `GOBIN="$PWD/.bin" go install ./cmd/sax` (the release binary `skills/sax-setup/install-sax-check.sh` installs is the older `sax-check`, which takes only the [old forms](commands.md#old-command-forms)). Then, from the
+Build sax once in a sax checkout with Go 1.27+: `GOBIN="$PWD/.bin" go install ./cmd/sax`, with `.bin` on your `PATH` (the release binary `skills/sax-setup/install-sax-check.sh` installs is the older `sax-check`, which takes only the [old forms](commands.md#old-command-forms)). Then, from the
 folder holding `vendor.json` (all free, offline, no keys):
 
 ```bash
@@ -151,7 +151,7 @@ A version-2 case reads these keys before its `drive`, so a selector naming an ex
 doesn't have is refused (`"exercise_answers": "*"`, `"graded_requests": "exercise"` and the exercise's phases need an
 exercise, `"before"` and `"after"` a verify step), and a drive condition can't read them (the exercise and verify reads
 come after the session). `one_off` isn't in version 2. Exercise headers are header names without line breaks or NUL in
-their values, never one sax sets. `sax manifest` shows a case's exercise, verify steps (as written) and expected errors,
+their values, never one sax sets. `sax config manifest` shows a case's exercise, verify steps (as written) and expected errors,
 and the case's hash covers them.
 
 **What proves a case with an exercise.** Only the exercise's evidence: the app's own answered calls to the vendor
@@ -217,7 +217,7 @@ answer to what sax sent it (`exa:`) whose body holds the run's token is eligible
 Items cut to fit are listed, and the judge is told to count them as missing. A record without the case's exercise
 isn't judged on it. A judge that couldn't be reached, or that refused the call (its key, the request, the model), voids the run when the
 samples that stand (their cites checked) are left without a majority for deciding criteria; an advising one's outage
-voids nothing. `sax report <folder> --regrade --case <id> -reuse-judged` never reuses criteria's earlier answers: it judges them again with the judge's key,
+voids nothing. `sax report <folder> --regrade --case <id> --reuse-judged` never reuses criteria's earlier answers: it judges them again with the judge's key,
 and without one it refuses to judge the run. The verdict says `judge_same_model` when the judge's
 model is the agent's. Its passes count as a judge's (`uncalibrated_judge` until labels calibrate it). A test's `judge`
 answers it, citing every item.
@@ -1326,7 +1326,7 @@ as rows, an event stream decoded, and a setup that a bounded list of steps can't
 request when a list leaves an item out, or authenticates in a way [`auth`](#authenticating-a-step) doesn't cover). Everything else a Go suite's `World`, `Case` and options hold has a config
 form above.
 
-**The release binary runs config only.** A `sax` from a release carries what it runs agents with, so a config of
+**The release binary runs config only.** A release binary carries what it runs agents with, so a config of
 cases needs no Go: validate (and its examples), plan, schema, samples, manifest, list, dry runs, `test use` (keyed and
 `--keyless`), fix, `test pick`, report and `report --regrade`. It loads no hook, and its sandbox is Docker (the Modal backend is a separate Go module).
 A paid command is capped at `--max-usd`, else $10; the config's `budget` can only lower that. sax's other modes

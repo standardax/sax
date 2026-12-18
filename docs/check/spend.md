@@ -144,7 +144,7 @@ are all charged the long rates once any of them was long. A typical task run, re
   a registry that is down, and the count below stops it. Once 3 runs in a row, across steps, failed
   the pre-flight for their registry, the registries look down for every run, and no later step starts; a step with a
   run past its pre-flight starts that count again (a run whose world checks no registry counts neither way). sax tells its steps to exit 4 for such runs
-  (`SAX_UNDECIDED_EXIT`, for sax's own use); `sax run` without it exits 1, as before. Nor does a run whose turn
+  (`SAX_UNDECIDED_EXIT`, for sax's own use); a Go suite's `test` without it exits 1, as before. Nor does a run whose turn
   the model provider refused for a rate limit, a quota or its capacity (a 429, `RESOURCE_EXHAUSTED`, `overloaded_error`
   in the harness's failed turn), when that was its only fault and its spend is known: the next harness uses another
   provider. Any other failed turn still stops them.
@@ -238,5 +238,5 @@ them. Allow the `sax-check` user-agent token there, or read the rest as untested
 ## Interrupting
 
 Ctrl-C (or SIGTERM) stops sax after the step in flight: that step's runs get SIGTERM and up to three minutes to
-tear down and redact, as an interrupted `sax run` does, and no later step starts. A second Ctrl-C ends sax at
+tear down and redact, as an interrupted `sax test use` does, and no later step starts. A second Ctrl-C ends sax at
 once; the step in flight still finishes its teardown.
