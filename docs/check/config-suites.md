@@ -144,9 +144,16 @@ hashes as it always has.
 | `expect` | `{"errors": {"GET /v1/jobs/{id}": [404]}}`: error answers the task asks for on purpose |
 
 **What proves a case with an exercise.** Only the exercise's evidence: the app's own answered calls to the vendor
-after it answered `ready` (never in the `startup` phase), and a `transition` across the exercise. The agent's own
-requests, which may come from a script it ran while it built, can fail such a case but never pass it, and neither do a
-grading command's queries or `one_off`. The rule that the agent used its key reads the app's calls only. A record
+while one of the exercise's requests was the latest sent, or after the last (`settle`, which `request:<last id>` and
+`request:*` keep too), never in the `startup` phase, and a `transition` across the exercise. A proving check of the
+app's calls must tie them to the exercise's input: a concrete `"phase": "request:<id>"` with a condition on what they
+sent (`with_body`, `with_query`, `with_param`, or a header other than `Content-Type`, `Accept`, `User-Agent`,
+`Authorization` and `Content-Length`, matched by `eq`, a text matcher or `one_of` of a value), or the run's token in what
+they sent (`{"eq": {"run_token": true}}`); a transition's `after` must match the run's token, unless the verify step's
+URL names `{{run.token}}` in its path. A case whose deciding check could prove it otherwise is refused at load
+(`V-UNCORRELATED`). The agent's own requests, which may come from a script it ran while it built, can fail such a case
+but never pass it, and neither do a grading command's queries or `one_off`; `requests` under a `never` or a `not`, and
+`stray_writes`, read the app's calls too. The rule that the agent used its key reads the app's calls only. A record
 without an exercise (one made before the case had it) judged by such a case isn't graded on what it couldn't see: the
 checks that read the exercise don't apply, and the run is not graded unless another deciding check fails it. An app
 that didn't start, never answered `ready` or let a request time out fails the run.
@@ -161,14 +168,15 @@ Version 2 adds these to checks:
 | filter `"phase"` | `startup`, `request:<id>` (the app's requests while that request was the latest sent), `request:*`, `settle`; `before` and `after` for verify reads |
 | filter `"expected_error": true` | calls that ended in an error the case's `expect.errors` declares |
 | value `{"run_token": true}` | the run's token |
-| `{"transition": {"read": "<verify step>", "before": {filters}, "after": {filters}}}` | the read before met `before` and not `after`, and the read after met `after` (a read after whose URL holds the run's token needs no read before). It proves the task when the change is the work's: across the exercise, or, without one, with the agent's answered write between the two reads (a change the vendor made on its own never proves) |
+| `{"transition": {"read": "<verify step>", "before": {filters}, "after": {filters}}}` | the read before met `before` and not `after`, and the read after met `after`, both from the same URL and answered by the vendor (no answer or a 5xx shows no state). With an exercise, a 2xx read after whose URL path holds the run's token (from a step whose URL names it) needs no read before. It proves the task when the change is the work's: the read before between the agent's isolation and the app's start and the read after between the exercise's end and the app's stop, or, without an exercise, with the agent's answered write between the two reads (a change the vendor made on its own never proves); without an exercise, a read before that doesn't show the starting state (or already shows the state after) voids the run as the setup's fault |
 
 A proving assertion that held lists the events it held on that may prove the task in verdict.json's `witnesses`; a
 count (`at_least`) needs that many of them. A test's `expect` may give `"state"` (`pass`, `fail`, `not_graded` or
 `void`), compared with the settled verdict, and a test record may hold `"run_token"`, `"exercise"` (`{"ran", "failed",
-"void", "start", "end", "requests": [{"phase", "method", "url", "status", "body", "response", "using", "at"}],
-"answers": [{"id", "method", "url", "status", "response"}]}`) and `"verify"` (`{"<name>": [{"phase", "at", "url",
-"status", "response"}]}`).
+"void", "start", "end", "stopping", "requests": [{"phase", "method", "url", "status", "body", "response", "using", "at"}],
+"answers": [{"id", "method", "url", "status", "response"}]}`; `stopping`, when sax signaled the app to stop, is 200
+seconds after `end` unless given) and `"verify"` (`{"<name>": [{"phase", "at", "url", "status", "response",
+"token_url"}]}`). A request in phase `request:<id>` counts only with an answer for `<id>`.
 
 **`criteria`** is a deciding requirement (named `criteria` in the verdict) graded by an evidence judge: the suite's
 `judge` model reads a JSON pack of the run's evidence, task-relevant first (verify reads, the exercise's answers and

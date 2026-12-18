@@ -63,6 +63,10 @@ var (
 	// was done, by case ID: a config suite's loader puts them at the cases' checks, and validate
 	// then doesn't repeat them.
 	ProofWarnings func(s any) map[string]string
+	// ExerciseTies says, by case ID, why a deciding requirement of a case with an exercise could
+	// prove it untied to the exercise's input (sax's exerciseTies): tokenSteps are, by case ID,
+	// the verify steps whose URL names the run's token in its path.
+	ExerciseTies func(s any, tokenSteps map[string][]string) map[string]string
 	// FollowUps gives the manifest a config suite's Drive follow-ups for each case ID, in words:
 	// s is a *sax.Suite. A config suite has no Go source to read them from.
 	FollowUps func(s any, byCase map[string][]srcscan.FollowUp)

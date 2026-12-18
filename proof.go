@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runfiles"
 )
 
@@ -222,9 +223,11 @@ func (r *Record) answerOf(q Request) bool {
 	case FromPrepare, FromGrade, FromHarness, FromVerify, personSource:
 		return false
 	}
-	// With an exercise, only the exercised app's requests after it answered ready prove: the
-	// agent's own may come from a script it ran while it built. Without one, the agent's do.
-	if r.exerciseCase != (q.Source == FromExercise) || q.Source == FromExercise && (q.Phase == "" || q.Phase == PhaseStartup) {
+	// With an exercise, only the exercised app's requests, made while one of the requests sax
+	// sent was the latest or after the last, prove (exercisePhase), and only tied to the
+	// exercise's input (witnessOf): the agent's own may come from a script it ran while it built.
+	// Without one, the agent's do.
+	if r.exerciseCase != (q.Source == FromExercise) || q.Source == FromExercise && !r.exercisePhase(q) {
 		return false
 	}
 	h := q.RespHeader
@@ -237,4 +240,295 @@ func (r *Record) answerOf(q Request) bool {
 		}
 	}
 	return false
+}
+
+// ---- correlation: an exercise request tied to the exercise's input ----
+
+// witnessOf reports whether q, kept by a set whose spec is correlated or not
+// (setSpec.correlated), witnesses the task: an answer from the vendor's API (answerOf) and, for an
+// exercised app's request, tied to the exercise's input: by its set's spec, or by carrying the
+// run's token in what it sent. A timer or a startup job of the app's, sending in a request's
+// phase, is otherwise indistinguishable from the work.
+func (r *Record) witnessOf(q Request, correlated bool) bool {
+	if !r.answerOf(q) {
+		return false
+	}
+	return q.Source != FromExercise || correlated || r.sentToken(q)
+}
+
+// sentToken reports whether q carried the run's token in what it sent: its URL's path or query,
+// its body, or a header's value. An empty token never matches.
+func (r *Record) sentToken(q Request) bool {
+	if r == nil || r.r == nil || r.r.RunToken == "" {
+		return false
+	}
+	tok := r.r.RunToken
+	if q.URL != nil && (strings.Contains(q.URL.Path, tok) || strings.Contains(q.URL.EscapedPath(), tok) || strings.Contains(q.URL.RawQuery, tok)) {
+		return true
+	}
+	if strings.Contains(string(q.Body), tok) {
+		return true
+	}
+	for _, vs := range q.Header {
+		for _, v := range vs {
+			if strings.Contains(v, tok) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// exercisePhase reports whether q, an exercised app's request, was made where it may witness the
+// task: the exercise ran, and q was made while one of the requests sax sent was the latest
+// ("request:<id>", id among the exercise's answers) or after the last (settle). The proxy stamps
+// the phase when the request arrives, so its time isn't compared with the host's.
+func (r *Record) exercisePhase(q Request) bool {
+	if r == nil || r.r == nil || r.r.Exercise == nil || !r.r.Exercise.Ran {
+		return false
+	}
+	e := r.r.Exercise
+	if q.Phase == PhaseSettle {
+		return len(e.Answers) > 0
+	}
+	id, ok := strings.CutPrefix(q.Phase, rec.PhaseRequestPrefix)
+	return ok && id != "" && slices.ContainsFunc(e.Answers, func(a rec.ExerciseAnswer) bool { return a.ID == id })
+}
+
+// genericHeaders are request headers that never tie a request to the exercise's input: any client
+// sends them.
+var genericHeaders = []string{"content-type", "accept", "user-agent", "authorization", "content-length"}
+
+// sentHeaderTie is ph keeping requests by their header name with m: a tie to the exercise's input
+// unless the header is one any client sends.
+func sentHeaderTie(ph phrase, name string, m Matcher) phrase {
+	n := strings.ToLower(name)
+	if base, _, ok := strings.Cut(n, "."); ok {
+		n = base // authorization.token and the like
+	}
+	if slices.Contains(genericHeaders, n) {
+		return ph
+	}
+	return ph.sending(m)
+}
+
+// sentTie reports whether m keeps only values tied to an input: a positive match (Eq, a text
+// matcher, OneOf) of a non-empty literal, a value read from the record, a Ref, or the run's token,
+// or a combination whose every alternative is one (AnyOf) or that holds one (AllOf, Fields, Has,
+// Includes, Address). Present, Not, Absent, lengths, ranges, regular expressions and code never
+// tie: a timer's request can meet them.
+func sentTie(m Matcher) bool {
+	switch x := m.(type) {
+	case eqM:
+		return opTies(x.o)
+	case textM:
+		return opTies(x.o)
+	case oneOfM:
+		for _, o := range x.os {
+			if !opTies(o) {
+				return false
+			}
+		}
+		return len(x.os) > 0
+	case allM:
+		return slices.ContainsFunc(x.ms, sentTie)
+	case anyM:
+		for _, p := range x.ms {
+			if !sentTie(p) {
+				return false
+			}
+		}
+		return len(x.ms) > 0
+	case Fields:
+		for _, p := range x {
+			if sentTie(p) {
+				return true
+			}
+		}
+		return false
+	case hasM:
+		return x.kind != "each" && sentTie(x.m)
+	case addrM:
+		return sentTie(x.m)
+	}
+	return false
+}
+
+// tiesToken reports whether m positively matches the run's token ({"run_token": true}): Eq or a
+// text matcher of it, or a combination that holds one on every alternative.
+func tiesToken(m Matcher) bool {
+	switch x := m.(type) {
+	case eqM:
+		return isRunToken(x.o)
+	case textM:
+		return isRunToken(x.o)
+	case allM:
+		return slices.ContainsFunc(x.ms, tiesToken)
+	case anyM:
+		for _, p := range x.ms {
+			if !tiesToken(p) {
+				return false
+			}
+		}
+		return len(x.ms) > 0
+	case Fields:
+		for _, p := range x {
+			if tiesToken(p) {
+				return true
+			}
+		}
+		return false
+	case hasM:
+		return x.kind != "each" && tiesToken(x.m)
+	}
+	return false
+}
+
+// isRunToken reports whether o is the run's token (Record.RunToken), present or not, or a Join or
+// Format of it with other parts (its text holds the token).
+func isRunToken(o operand) bool {
+	v, ok := o.x.(Val)
+	return ok && v.org.holdsToken()
+}
+
+// holdsToken reports whether a value from o is, or holds, the run's token.
+func (o *origin) holdsToken() bool {
+	if o == nil {
+		return false
+	}
+	if o.kind == "runtoken" {
+		return true
+	}
+	if o.kind != "join" && o.kind != "format" {
+		return false
+	}
+	for _, p := range o.parts {
+		if v, ok := p.(Val); ok && v.org.holdsToken() {
+			return true
+		}
+	}
+	return false
+}
+
+// opTies reports whether o is a value tied to an input: the run's token, a Ref, a value read from
+// the record that's there, or a non-empty string or a number.
+func opTies(o operand) bool {
+	switch x := o.x.(type) {
+	case Val:
+		if isRunToken(o) {
+			return true
+		}
+		s, isStr := x.v.(string)
+		return x.ok && (!isStr || strings.TrimSpace(s) != "")
+	case Ref:
+		return true
+	case string:
+		return strings.TrimSpace(x) != ""
+	case int, int64, float64, float32, int32, uint, uint64:
+		return true
+	}
+	return false
+}
+
+// needsOfOp is the evidence the operand o was read from that only some records hold.
+func needsOfOp(o operand) []string { return o.org().needs() }
+
+// needs is the evidence a value from o reads that only some records hold: its set's, or its
+// parts' for a Join or a Format.
+func (o *origin) needs() []string {
+	if o == nil {
+		return nil
+	}
+	var out []string
+	if o.kind == "set" {
+		out = appendNew(out, o.set.needsOf()...)
+	}
+	for _, p := range o.parts {
+		if v, ok := p.(Val); ok {
+			out = appendNew(out, v.org.needs()...)
+		}
+	}
+	return out
+}
+
+// needsOfM is the evidence m's values were read from that only some records hold.
+func needsOfM(m Matcher) []string {
+	var out []string
+	switch x := m.(type) {
+	case eqM:
+		out = needsOfOp(x.o)
+	case textM:
+		out = needsOfOp(x.o)
+	case regexM:
+		out = needsOfOp(x.o)
+	case cmpM:
+		out = appendNew(needsOfOp(x.lo), needsOfOp(x.hi)...)
+	case timeM:
+		out = needsOfOp(x.o)
+	case amountM:
+		out = needsOfOp(x.o)
+	case inM:
+		out = x.vals.org.needs()
+	case oneOfM:
+		for _, o := range x.os {
+			out = appendNew(out, needsOfOp(o)...)
+		}
+	case allM:
+		for _, p := range x.ms {
+			out = appendNew(out, needsOfM(p)...)
+		}
+	case anyM:
+		for _, p := range x.ms {
+			out = appendNew(out, needsOfM(p)...)
+		}
+	case Fields:
+		for _, p := range x {
+			out = appendNew(out, needsOfM(p)...)
+		}
+	case hasM:
+		out = needsOfM(x.m)
+	case addrM:
+		out = needsOfM(x.m)
+	case onlyAddrM:
+		out = needsOfM(x.m)
+	case lenM:
+		out = needsOfM(x.m)
+	case notM:
+		out = needsOfM(x.m)
+	}
+	return out
+}
+
+// exerciseTies says why a deciding requirement of case c, which has an exercise, could prove its
+// task untied to the exercise's input, "" when none can: judged on the empty record, as validate
+// judges it. An answered count of the exercise's requests must keep a concrete request's phase and
+// a positive condition on what they sent, or match the run's token in what they sent; a
+// transition's after conditions must match the run's token, unless its verify step's URL names the
+// token in its path (tokenSteps). A config refuses such a case at load.
+func exerciseTies(c Case, s *Suite, tokenSteps []string) string {
+	if c.Exercise == nil {
+		return ""
+	}
+	st := proofState(c, s)
+	if st == nil {
+		return ""
+	}
+	for _, r := range st.results {
+		if r.kind != "require" || r.baseline || !st.provingDecides(r) {
+			continue
+		}
+		if r.a.untied.answer {
+			return fmt.Sprintf("V-UNCORRELATED: %q proves the task by the exercised app's answered requests, but nothing ties them to the exercise's input: "+
+				"keep them to a request's phase (\"phase\": \"request:<id>\") with a condition on what they sent (\"with_body\", \"with_query\", \"with_param\", "+
+				"or a header the app sets), or match the run's token in what they sent ({\"run_token\": true})", r.a.desc)
+		}
+		for _, step := range r.a.untied.steps {
+			if !slices.Contains(tokenSteps, step) {
+				return fmt.Sprintf("V-UNCORRELATED: %q proves the task by a transition the verify step %q read, but nothing ties the change to the exercise: "+
+					"a change the agent's build set off may land while the app runs. Match the run's token in the state after ({\"run_token\": true}), "+
+					"or read the object the exercise made ({{run.token}} in the step's URL path)", r.a.desc, step)
+			}
+		}
+	}
+	return ""
 }

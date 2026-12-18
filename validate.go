@@ -177,6 +177,16 @@ func init() {
 	saxhook.FollowUps = func(s any, byCase map[string][]srcscan.FollowUp) {
 		hookArg[*Suite](s, "FollowUps").followUps = byCase
 	}
+	saxhook.ExerciseTies = func(s any, tokenSteps map[string][]string) map[string]string {
+		su := hookArg[*Suite](s, "ExerciseTies")
+		out := map[string]string{}
+		for _, c := range su.cases {
+			if why := exerciseTies(c, su, tokenSteps[c.ID]); why != "" {
+				out[c.ID] = why
+			}
+		}
+		return out
+	}
 	saxhook.ProofWarnings = func(s any) map[string]string {
 		su := hookArg[*Suite](s, "ProofWarnings")
 		su.proofWarned = true // the config warns at its cases' checks; validate doesn't again

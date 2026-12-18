@@ -126,6 +126,40 @@ type Assertion struct {
 	// delivJudged are the deliverables whose last run it judges (a deliverable's judge, Not, Either
 	// and Both of one): faultsOf reads whether sax ended it.
 	delivJudged []bundle.Deliverable
+	// untied says how the assertion could prove a case with an exercise without being tied to the
+	// exercise's input, for the config's load to refuse (exerciseTies).
+	untied untied
+}
+
+// untied is what of an assertion could prove an exercise case untied to the exercise's input: an
+// answered count of the exercise's requests with no correlation (setSpec.correlated) and no run
+// token in what they sent, and the verify steps of transitions whose after conditions don't
+// match the run's token (they prove only when the step's read names the token's object).
+type untied struct {
+	answer bool
+	steps  []string
+}
+
+func (u untied) none() bool { return !u.answer && len(u.steps) == 0 }
+
+// untiedOfEither is an Either's: any branch's, which can hold alone.
+func untiedOfEither(as []Assertion) untied {
+	var out untied
+	for _, a := range as {
+		out.answer = out.answer || a.untied.answer
+		out.steps = appendNew(out.steps, a.untied.steps...)
+	}
+	return out
+}
+
+// untiedOfBoth is a Both's: its parts', unless one part proves an exercise case tied to it.
+func untiedOfBoth(as []Assertion) untied {
+	for _, a := range as {
+		if exerciseClass(a.proves) && a.untied.none() {
+			return untied{}
+		}
+	}
+	return untiedOfEither(as)
 }
 
 // basisOn is a's basis on the record r: its own, with, when a reads the deliverable's runs
@@ -357,6 +391,9 @@ type outcome struct {
 	failed string
 	// why is the reason for an answer sax gave without a judge (a deliverable that never ran).
 	why string
+	// setup is why the case's own setup, not the agent, failed the assertion (a verify read before
+	// that doesn't show the starting state): the run is void when it applied and decided.
+	setup string
 
 	// held, when dyn, is what the assertion proved on this record, in place of its static proves:
 	// an answered set's count (setSpec.answered) proves ReadsAnswer only when one of the events
@@ -566,31 +603,44 @@ func eitherA(as []Assertion) Assertion {
 		killed:       killedOfA(as),
 		delivJudged:  delivJudgedOfA(as),
 		needs:        needsOfA(as),
+		untied:       untiedOfEither(as),
 		eval: func(r *Record) outcome {
-			// Unjudged branches first: once one holds, judged ones aren't graded (or paid for).
+			// Unjudged branches first: once one holds with what proves the case's task, judged
+			// ones aren't graded (or paid for). One that holds with less (a transition that
+			// isn't the work's) leaves a judged branch that could prove it to be graded, when
+			// the requirement decides.
 			var out outcome
+			var held []string
+			eligible := false
 			for _, judged := range []bool{false, true} {
 				for _, a := range as {
-					if a.judged != judged || (judged && out.ok) {
+					if a.judged != judged || judged && out.ok && (eligible || !r.mayProve(a.proves) || !r.provingStakes()) {
 						continue
 					}
 					o := a.evalOn(r)
 					if o.ok {
-						if !out.ok {
-							out.held = heldOf(a, o)
-						} else {
-							out.held = weaker(out.held, heldOf(a, o))
-						}
-						out.dyn = true // held: its holding branches' weakest
+						h := heldOf(a, o)
+						held = append(held, h)
+						eligible = eligible || r.mayProve(h)
 						out.ok = true
 						out.matched = append(out.matched, o.matched...)
 						out.witnesses = append(out.witnesses, o.witnesses...)
+					}
+					if !out.ok && out.setup == "" {
+						out.setup = o.setup
 					}
 					undecidedOf(&out, o)
 				}
 			}
 			if out.ok {
-				out.undecided, out.notJudged = false, false
+				out.setup = ""
+				// held: the strongest class among the holding branches that proves the case's
+				// task, else (none does) their weakest.
+				out.held = r.composeHeld(held, weaker)
+				out.dyn = true // decided by what held (provedOn); a task outcome's own class still stands
+				if eligible || !out.undecided {
+					out.undecided, out.notJudged = false, false
+				}
 			}
 			if !out.ok {
 				out.dyn, out.held, out.witnesses = false, "", nil
@@ -629,9 +679,11 @@ func bothA(as []Assertion) Assertion {
 		killed:       killedOfA(as),
 		delivJudged:  delivJudgedOfA(as),
 		needs:        needsOfA(as),
+		untied:       untiedOfBoth(as),
 		eval: func(r *Record) outcome {
 			out := outcome{ok: len(as) > 0}
 			var pending outcome
+			var held []string
 			for _, a := range as {
 				o := a.evalOn(r)
 				if o.undecided {
@@ -639,10 +691,10 @@ func bothA(as []Assertion) Assertion {
 					continue
 				}
 				if !o.ok {
-					return outcome{j: o.j}
+					return outcome{j: o.j, setup: o.setup}
 				}
-				out.held = stronger(out.held, heldOf(a, o))
-				out.dyn = true // held: its parts' strongest
+				held = append(held, heldOf(a, o))
+				out.dyn = true // decided by what held (provedOn); a task outcome's own class still stands
 				out.matched = append(out.matched, o.matched...)
 				out.witnesses = append(out.witnesses, o.witnesses...)
 				if out.j == nil {
@@ -652,6 +704,9 @@ func bothA(as []Assertion) Assertion {
 			if pending.undecided {
 				return outcome{undecided: true, notJudged: pending.notJudged, j: pending.j}
 			}
+			// held: the strongest class among the parts that proves the case's task, else their
+			// strongest.
+			out.held = r.composeHeld(held, stronger)
 			return out
 		},
 		synth: func(s *synth) bool {
@@ -682,6 +737,9 @@ func thatA(label string, got any, m Matcher) Assertion {
 		invalid: cmp.Or(invalidOf(m), o.org().invalid()),
 		reads:   stronger(gr, mc.reads),
 		proves:  proves,
+		// The evidence its value and its matcher's were read from: on a record without it, the
+		// value is absent for want of evidence, not because the agent didn't do it.
+		needs: appendNew(needsOfOp(o), needsOfM(m)...),
 		eval: func(r *Record) outcome {
 			if m == nil {
 				return outcome{}
@@ -920,7 +978,9 @@ func (t *T) condition(cond Assertion, file string, line int, reached bool) outco
 func (t *T) branch(cond Assertion, body func(t *T)) {
 	file, line := t.caller()
 	o := t.condition(cond, file, line, t.applied)
-	held := o.ok
+	// A condition reading evidence the record doesn't hold (the exercise's, a verify step's)
+	// isn't known: its arm doesn't apply, whatever the condition gave on the empty evidence.
+	held := o.ok && t.st.rec.lacks(cond.needs) == ""
 	id := len(t.st.arms)
 	t.st.arms = append(t.st.arms, armInfo{cond: cond, parents: append([]int(nil), t.arms...), sw: -1, held: held,
 		taken: t.applied && held, file: file, line: line, group: append([]string(nil), t.group...), baseline: t.baseline})
@@ -950,15 +1010,19 @@ func (t *T) switchArms(arms []Arm) {
 		reached := !chosen && !undecided
 		held := a.def
 		var o outcome
+		unknown := false
 		if !a.def {
 			o = t.condition(a.cond, file, line, t.applied && reached)
-			held = o.ok
+			// A condition reading evidence the record doesn't hold isn't known: neither its arm
+			// nor any after it (Otherwise included) applies.
+			unknown = t.st.rec.lacks(a.cond.needs) != ""
+			held = o.ok && !unknown
 		}
 		taken := held && reached
 		if taken {
 			chosen = true
 		}
-		if t.applied && reached && o.undecided && o.panicked == "" {
+		if t.applied && reached && (o.undecided && o.panicked == "" || unknown) {
 			undecided = true
 		}
 		id := len(t.st.arms)
@@ -1227,14 +1291,54 @@ func (st *judgeState) provingClass(r aRes) string {
 // provedOn reports whether r, which held, proved the case's task on this record: provesCase, and,
 // when what proves it is an answered read, an answer from the vendor's API among the events it
 // kept (outcome.held: Record.answerOf).
+//
+// An outcome that checked its events (outcome.dyn) decides by what it held, whatever its static
+// class: an Either whose Criteria branch could prove proves only when a branch that holds does. A
+// task outcome's own class (saxhook.Reads) stands for the assertion, as it always has.
 func (st *judgeState) provedOn(r aRes) bool {
 	if !st.provesCase(r) {
 		return false
 	}
-	if c := st.provingClass(r); c != runfiles.ReadsAnswer && c != runfiles.ReadsTransition {
+	c := st.provingClass(r)
+	if r.reads != "" && c == r.reads && c != runfiles.ReadsAnswer && c != runfiles.ReadsTransition {
 		return true
 	}
-	return r.out.dyn && runfiles.ProvingReads(r.out.held, st.oneOff) && (!st.exercise || exerciseClass(r.out.held))
+	if r.out.dyn {
+		return st.rec.mayProve(r.out.held)
+	}
+	return c != runfiles.ReadsAnswer && c != runfiles.ReadsTransition
+}
+
+// mayProve reports whether class c, held, proves the task of the case being judged
+// (runfiles.ProvingReads): with an exercise, only its evidence (exerciseClass); an answer only
+// when the case's credentials have a scope it may come from.
+func (r *Record) mayProve(c string) bool {
+	if r == nil || !runfiles.ProvingReads(c, r.oneOff) || r.exerciseCase && !exerciseClass(c) {
+		return false
+	}
+	return c != runfiles.ReadsAnswer || len(r.answerScope) > 0
+}
+
+// provingStakes reports whether the assertion being judged is a deciding requirement (not a
+// Never, not advice, not under Not): only then can a judged branch it would grade prove the task.
+func (r *Record) provingStakes() bool { return r != nil && r.stakes.Deciding && !r.stakes.FailsWhen }
+
+// composeHeld is what a composite held, given what its holding parts did: the strongest of them
+// that proves the case's task (mayProve), else all of them folded with f (weaker for Either,
+// stronger for Both).
+func (r *Record) composeHeld(held []string, f func(a, b string) string) string {
+	best, fold := "", ""
+	for i, h := range held {
+		if r.mayProve(h) {
+			best = stronger(best, h)
+		}
+		if i == 0 {
+			fold = h
+		} else {
+			fold = f(fold, h)
+		}
+	}
+	return cmp.Or(best, fold)
 }
 
 // undecidedConditions are an assertion for each Branch or When condition that was reached and
@@ -1359,6 +1463,7 @@ func judge(r *Record, c Case, bls []baseline, codeRole, judgeRole Role) *judgeSt
 	if r != nil {
 		r.answerScope = answerScope(c.World)
 		r.exerciseCase, r.expectErrors = c.Exercise != nil, c.ExpectErrors
+		r.oneOff = t.st.oneOff
 	}
 	run := func(name string, baseline bool, f func(*T, *Record)) {
 		defer func() {
@@ -1375,7 +1480,14 @@ func judge(r *Record, c Case, bls []baseline, codeRole, judgeRole Role) *judgeSt
 	for _, b := range bls {
 		sub := *t
 		sub.group, sub.baseline = []string{"baseline " + b.name}, true
-		run("baseline "+b.name, true, func(_ *T, r *Record) { b.check(&sub, r) })
+		run("baseline "+b.name, true, func(_ *T, r *Record) {
+			// A baseline reads what the exercised app did too: it never proves the task.
+			if r != nil {
+				r.baselineView = true
+				defer func() { r.baselineView = false }()
+			}
+			b.check(&sub, r)
+		})
 	}
 	if r != nil && r.r != nil {
 		// What sax saw fail the run (a local MCP server that never started) fails it whatever the

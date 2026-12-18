@@ -118,6 +118,7 @@ Request is one HTTP request through the proxy and its response. Bodies are cappe
 | `refused`, omitempty | string | why sax itself refused it, not a guard: a Refused* kind |
 | `harness_traffic`, omitempty | boolean | the harness's own API traffic (kept here, flagged; sax's Record.Requests() leaves it out) |
 | `using`, omitempty | array of string | credentials whose placeholders or substitutes it carried |
+| `token_url`, omitempty | boolean | TokenURL says a verify read's URL was made from a step whose URL template named the run's token ({{run.token}}): the read names an object the exercise made. |
 | `unswapped`, omitempty | array of object (`results.Unswapped`) | Unswapped are the placeholders and substitutes of credentials in scope that went out as the agent sent them on a request the proxy swaps on (the agent's, over HTTPS or to this machine and the run's services): placed nowhere it declared (Credential.Placement), or not swappable there. Plain HTTP elsewhere and the simulated person's traffic aren't scanned. |
 | `lookup`, omitempty | string | Lookup is why the proxy couldn't look the request's host up: LookupNoSuchHost or LookupFailed, "" when it didn't try or the lookup worked. The agent is answered the same either way. |
 | `lookup_detail`, omitempty | string | LookupDetail says, for a failed lookup, in sax's words, its class ("timeout", "no such host", "temporary", "refused", "canceled" or "failed"), its tries and how long they took ("timeout, 3 tries, 9.0s"): never the resolver's text. |
@@ -377,7 +378,8 @@ Exercise is what a case's exercise did: sax started the app the agent left after
 | `log`, omitempty | array of string | Log is the last lines the app printed, redacted. |
 | `isolated`, omitempty | number (nanoseconds) | Start and End bound the exercise, since Record.Started: from just before the app started to its stop. Isolated is when every process of the agent's had been stopped, before the verify reads before the exercise. |
 | `start` | number (nanoseconds) | just before the app started |
-| `end` | number (nanoseconds) | when it was stopped |
+| `end` | number (nanoseconds) | when sax closed its window (after settle): nothing the app sends after it proves |
+| `stopping`, omitempty | number (nanoseconds) | Stopping is when sax signaled the app to stop, after the verify reads after the exercise: a read after the exercise counts only when it lies between End and Stopping. 0 in a record from before it was kept. |
 | `ready_at`, omitempty | number (nanoseconds) | ReadyAt is when the app first answered ready (0: it never did). |
 | `answers`, omitempty | array of object (`results.ExerciseAnswer`) | Answers are the app's answers to the exercise's requests, in order. |
 | `requests`, omitempty | array of object (`results.Request`) | Requests are the app's requests through the proxy while it ran. |

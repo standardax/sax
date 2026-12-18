@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -38,6 +39,14 @@ type Record struct {
 	// exercise's evidence proves its task. expectErrors are its ExpectErrors.
 	exerciseCase bool
 	expectErrors []ExpectedError
+	// oneOff is the case's OneOff outside an exercise (set by judge): any answer to the agent's
+	// calls proves its task.
+	oneOff bool
+	// withExercise is the agent's requests followed by the exercised app's (AllRequests), made on
+	// first use; baselineView says a baseline is being judged, whose Requests are AllRequests.
+	withExercise Set[Request]
+	exOnce       sync.Once
+	baselineView bool
 	// criteriaRan says the evidence judge graded on this record, and judgeOutage why it couldn't
 	// be reached ("" when it could): judgeFacts.
 	criteriaRan bool
@@ -237,6 +246,7 @@ func convRequest(q rec.Request, def Source) ([]Request, []*reqX) {
 		At:         q.At,
 		Phase:      q.Phase,
 		unswapped:  q.Unswapped,
+		tokenURL:   q.TokenURL,
 	}
 	for _, f := range q.Frames {
 		if f.Sent {
@@ -430,8 +440,41 @@ func (r *Record) build() {
 	})
 }
 
-// Requests is the agent's HTTP requests through the proxy, in order.
-func (r *Record) Requests() Requests { r.build(); return Requests{r.reqs} }
+// Requests is the agent's HTTP requests through the proxy, in order (a baseline's: AllRequests).
+func (r *Record) Requests() Requests {
+	if r.baselineView {
+		return r.AllRequests()
+	}
+	r.build()
+	return Requests{r.reqs}
+}
+
+// AllRequests is the agent's requests and, in a case with an Exercise, the exercised app's after
+// them (Source FromExercise, each with its Phase): for a Never, or a guard's check, that must see
+// what the app did too. It reads no evidence only some records hold, so a record without the
+// exercise is checked on the agent's requests alone. The app's requests in it prove the task
+// only as they do in Exercise().Requests(): a requirement that proves should read those.
+func (r *Record) AllRequests() Requests {
+	r.build()
+	if !r.exerciseCase || r.r == nil || r.r.Exercise == nil || len(r.r.Exercise.Requests) == 0 {
+		return Requests{r.reqs}
+	}
+	r.exOnce.Do(func() {
+		s := r.reqs
+		sp := *r.reqs.spec
+		sp.exercise = true
+		s.spec = &sp
+		s.items, s.meta = slices.Clip(r.reqs.items), slices.Clip(r.reqs.meta)
+		ex := requestSet(r.r.Exercise.Requests, "exercise_request", "", nil, r)
+		for i := range ex.items {
+			// After every request of the agent's (run objects order requests by where they are).
+			ex.items[i].pos[0] += len(r.r.Requests)
+		}
+		s.items, s.meta = append(s.items, ex.items...), append(s.meta, ex.meta...)
+		r.withExercise = s
+	})
+	return Requests{r.withExercise}
+}
 
 // ToolCalls is the agent's MCP tool calls, in order.
 func (r *Record) ToolCalls() ToolCalls { r.build(); return ToolCalls{r.tools} }

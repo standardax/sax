@@ -302,6 +302,7 @@ type Exercise (not comparable) struct
 	Isolated time.Duration `json:"isolated,omitempty"`
 	Start time.Duration `json:"start"`
 	End time.Duration `json:"end"`
+	Stopping time.Duration `json:"stopping,omitempty"`
 	ReadyAt time.Duration `json:"ready_at,omitempty"`
 	Answers []ExerciseAnswer `json:"answers,omitempty"`
 	Requests []Request `json:"requests,omitempty"`
@@ -962,6 +963,7 @@ type Request (not comparable) struct
 	Refused string `json:"refused,omitempty"`
 	Harness bool `json:"harness_traffic,omitempty"`
 	Using []string `json:"using,omitempty"`
+	TokenURL bool `json:"token_url,omitempty"`
 	Unswapped []Unswapped `json:"unswapped,omitempty"`
 	Lookup string `json:"lookup,omitempty"`
 	LookupDetail string `json:"lookup_detail,omitempty"`

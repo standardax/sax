@@ -35,6 +35,9 @@ type env struct {
 	driver  *sax.Driver // a drive's start vars read state from it
 	outcome *outcomeRun // a task outcome's checks running (TaskOutcome.Check)
 	x       any         // the set a transition's side filters (loader.transition)
+	// allReqs says "requests" are the agent's and the exercised app's (sax.Record.AllRequests):
+	// under a never or a not, which only constrain and never prove the task.
+	allReqs bool
 }
 
 type (
@@ -200,6 +203,7 @@ func (l *loader) statement(n *node) stmtB {
 			if k == "require" {
 				t.Require(a(e))
 			} else {
+				e.allReqs = true
 				t.Never(a(e))
 			}
 		}
@@ -490,7 +494,7 @@ func (l *loader) assertionKind(n *node, k string, c ctx) assertB {
 		if a == nil {
 			return nil
 		}
-		return func(e env) sax.Assertion { return a(e).Not() }
+		return func(e env) sax.Assertion { e.allReqs = true; return a(e).Not() }
 	case "value", "that":
 		val := l.value(v, c)
 		label := ""

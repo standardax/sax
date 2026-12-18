@@ -5953,6 +5953,9 @@
         "start": {
           "type": "number"
         },
+        "stopping": {
+          "type": "number"
+        },
         "void": {
           "type": "string"
         }
@@ -6336,6 +6339,9 @@
         },
         "status": {
           "type": "integer"
+        },
+        "token_url": {
+          "type": "boolean"
         },
         "url": {
           "type": "string"
