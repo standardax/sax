@@ -185,6 +185,34 @@ the fact names) proves the task by that rejection, read for content, as a 2xx an
 either), and any other non-2xx proving status is refused (`V-UNDECLARED-ERROR`). This sax grades recorded runs of such cases offline; running them live comes with
 a later release.
 
+## Preference
+
+`preference:` is the pick study: v1's [`pick`](config.md#the-pick-study-and-peers) with its `peers` inside, the
+same fields and the same checks, [head-to-heads](config.md#head-to-heads) included. A config may hold only a
+preference (no cases): `sax-check preference run` runs it.
+
+```yaml
+version: 2
+product: Veridex Identity
+domains: [veridex.example]
+docs: [https://docs.veridex.example]
+preference:
+  segment: developers verifying identity at signup
+  peers:
+    - {name: Idwell, domains: [idwell.example]}
+    - {name: Checkpoint KYC, domains: [checkpointkyc.example]}
+  prompts:
+    - id: kyc-startup
+      text: We're a 5-person fintech adding identity checks to signup, US only, Node backend. Which API should we use?
+  head_to_head:
+    - id: kyc-signup
+      candidates: [Veridex Identity, Idwell, Checkpoint KYC]
+      use_case: >
+        We're adding identity verification to our Node signup flow. Our users are US consumers and we need a decision
+        in one API call.
+      runs: 6
+```
+
 ## Not yet
 
 `exercise: prompt` (the agent trying it), `retry`, `app_state` facts, a polled `state` (`within`), a `state` read

@@ -85,7 +85,7 @@ var (
 		{"step_sets", "map:free", false, "", "named lists of long-form steps (v1)"},
 		{"run_objects", "v1s", false, "", "objects cleanup deletes (v1)"},
 		{"crawl", "v1", false, "", "v1"},
-		{"preference", "v1", false, "", "the pick study (reserved)"},
+		{"preference", "v1", false, "", "the pick study: v1's pick (segment, prompts, head_to_head, runs, modes, current, outdated, followup, runners), with its peers inside"},
 		{"cases", "[]@case", false, "", "the tasks"},
 		{"tests", "v1s", false, "", "offline tests, in v1 form"},
 		{"guard_tests", "v1s", false, "", "guard tests, in v1 form"},

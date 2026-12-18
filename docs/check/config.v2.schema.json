@@ -173,7 +173,7 @@
     },
     "preference": {
       "type": "object",
-      "description": "the pick study (reserved)"
+      "description": "the pick study: v1's pick (segment, prompts, head_to_head, runs, modes, current, outdated, followup, runners), with its peers inside"
     },
     "cases": {
       "type": "array",
@@ -753,7 +753,7 @@
         },
         "preference": {
           "type": "object",
-          "description": "the pick study (reserved)"
+          "description": "the pick study: v1's pick (segment, prompts, head_to_head, runs, modes, current, outdated, followup, runners), with its peers inside"
         },
         "cases": {
           "type": "array",

@@ -307,7 +307,7 @@ func (e *expander) expand() *obj {
 		doc.set("credentials", creds)
 	}
 	if n := r.Get("preference"); n != nil {
-		e.needsEngine(n, "preference", "the pick study in v2 form")
+		e.preference(doc, n)
 	}
 	e.limits = e.limitsOver(defaultLimits(), r.Get("limits"))
 	e.goAhead = r.Get("go_ahead")
@@ -366,6 +366,27 @@ func itemsOf(n *Node) []*Node {
 
 // needsEngine refuses a construct this sax can't run yet: it needs the engine's support for the
 // exercise phase, verify steps or the evidence judge. The construct is read and checked first.
+// preference lowers preference: v1's pick study (pick), its peers apart (peers), every other
+// field as v1's pick has it; the v1 loader checks them (docs/check/config.md, "The pick study and
+// peers").
+func (e *expander) preference(doc *obj, n *Node) {
+	if n.Kind != Map {
+		e.d.errAt(n, "V-TYPE", "preference is a map: segment, prompts, peers, head_to_head…", "write it as v1's pick, with its peers inside")
+		return
+	}
+	pick := newObj()
+	for _, k := range n.Keys {
+		if k == "peers" {
+			doc.set("peers", typed(n.Fields[k], "free"))
+			e.mark("/peers", n.Fields[k])
+			continue
+		}
+		pick.set(k, typed(n.Fields[k], "free"))
+	}
+	doc.set("pick", pick)
+	e.mark("/pick", n)
+}
+
 func (e *expander) needsEngine(n *Node, what, why string) {
 	e.d.errAt(n, "V-NEEDS-ENGINE", fmt.Sprintf("this sax can't run %s yet: it needs %s, which its engine doesn't have", what, why),
 		"use a sax release whose engine supports it, or leave it out")

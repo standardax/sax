@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/standardax/sax/internal/configv2"
@@ -175,6 +176,9 @@ func configCheck(path, format string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// loadCodeRE is a v1 problem's own finding code at the start of its message.
+var loadCodeRE = regexp.MustCompile(`^([VW]-[A-Z][A-Z0-9-]+) (.*)$`)
+
 // checkDiagnostics are every finding config check reports for the config at path.
 func checkDiagnostics(path string) configv2.Diagnostics {
 	b, err := os.ReadFile(path)
@@ -198,7 +202,11 @@ func checkDiagnostics(path string) configv2.Diagnostics {
 		var ps saxconfig.Problems
 		if errors.As(err, &ps) {
 			for _, p := range ps {
-				ds = append(ds, configv2.Diagnostic{File: p.Path, Code: "V-LOAD", Level: configv2.Error, Message: p.Message})
+				code, msg := "V-LOAD", p.Message
+				if m := loadCodeRE.FindStringSubmatch(msg); m != nil {
+					code, msg = m[1], m[2] // a v1 check's own code ("V-H2H-BARE pick.head_to_head[0]: ...")
+				}
+				ds = append(ds, configv2.Diagnostic{File: p.Path, Code: code, Level: configv2.Error, Message: msg})
 			}
 		} else {
 			ds = append(ds, configv2.Diagnostic{File: filepath.Base(path), Code: "V-LOAD", Level: configv2.Error, Message: err.Error()})
