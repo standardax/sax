@@ -6,12 +6,13 @@ package saxconfig
 // reads a field it predates as if it weren't there.
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"github.com/standardax/sax/internal/appfile"
 	"maps"
+	"math/big"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -141,17 +142,17 @@ func (l *loader) readCaseV2(n *node, c *sax.Case) {
 }
 
 // exerciseIDRE is an exercise request's id: it names the request's phase ("request:<id>").
-var exerciseIDRE = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,39}$`)
+var exerciseIDRE = endpoint.ExerciseID
 
 // exerciseMethods are the keys an exercise request names its method and URL with.
 var exerciseMethods = []string{"get", "post", "put", "patch", "delete"}
 
-// Bounds on an exercise's waits, in seconds.
+// Bounds on an exercise's waits, in seconds (endpoint's, which a Go suite's validate holds too).
 const (
-	maxExerciseReady   = 600
-	maxExerciseRequest = 300
-	maxExerciseSettle  = 120
-	maxExerciseReqs    = 20
+	maxExerciseReady   = float64(endpoint.MaxExerciseReady / time.Second)
+	maxExerciseRequest = float64(endpoint.MaxExerciseRequest / time.Second)
+	maxExerciseSettle  = float64(endpoint.MaxExerciseSettle / time.Second)
+	maxExerciseReqs    = endpoint.MaxExerciseRequests
 )
 
 // readExercise validates a case's exercise: {"run": {"start", "ready", "requests", "settle"}}.
@@ -644,15 +645,45 @@ func sameJSON(a, b *node) bool {
 	return x != "" && x == y
 }
 
-// canonJSON is n's JSON value with its objects' keys sorted, every field kept; "" when it isn't
+// canonJSON is n's JSON value with its objects' keys sorted, every field kept, and each number
+// written exactly (canonNumbers: 1 and 1.0 alike, adjacent large integers apart); "" when it isn't
 // valid JSON.
 func canonJSON(n *node) string {
 	var x any
-	if n == nil || json.Unmarshal(n.raw(), &x) != nil {
+	if n == nil {
 		return ""
 	}
-	b, _ := json.Marshal(x)
+	d := json.NewDecoder(bytes.NewReader(n.raw()))
+	d.UseNumber()
+	if d.Decode(&x) != nil {
+		return ""
+	}
+	b, _ := json.Marshal(canonNumbers(x))
 	return string(b)
+}
+
+// canonNumbers is x with each number as its exact value (a big.Rat's text) and each string as
+// itself, each marked by its kind, so two numbers compare alike only when they are the same number
+// and never with a string.
+func canonNumbers(x any) any {
+	switch v := x.(type) {
+	case string:
+		return "s:" + v
+	case json.Number:
+		if r, ok := new(big.Rat).SetString(string(v)); ok {
+			return "n:" + r.RatString()
+		}
+		return "n:" + string(v)
+	case map[string]any:
+		for k, e := range v {
+			v[k] = canonNumbers(e)
+		}
+	case []any:
+		for i, e := range v {
+			v[i] = canonNumbers(e)
+		}
+	}
+	return x
 }
 
 // testRecordV2 reads a test record's version-2 parts: "run_token", "exercise" (what the exercise

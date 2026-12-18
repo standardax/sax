@@ -3,6 +3,7 @@ package sax
 import (
 	"fmt"
 	"strings"
+	"time"
 )
 
 // ExercisePrompt asks the agent itself to try its work: after Drive's turns, when the agent's last
@@ -33,11 +34,25 @@ const (
 // exercise prompt (Session.send refuses it), so only the turns sax added hold them.
 func promptTurn(turn string) bool { return turn == turnExercise || turn == turnRetry }
 
-// promptTurnOf reports whether turn is one in which the agent tried its work under case's exercise
-// prompt (promptTurn): the retry's only in a case with a retry (Record.retryCase).
-func (r *Record) promptTurnOf(turn string) bool {
-	return turn == turnExercise || turn == turnRetry && r != nil && r.retryCase
+// promptTurnOf reports whether a request of turn's, made at at, is the agent's try under the
+// case's exercise prompt (promptTurn): the retry's only in a case with a retry (Record.retryCase),
+// and never one made after the conversation's last turn ended (a process the agent left running
+// fires then, and takes the last turn's name), give or take promptSkew between the sandbox's
+// clock and the host's.
+func (r *Record) promptTurnOf(turn string, at time.Duration) bool {
+	if turn != turnExercise && !(turn == turnRetry && r != nil && r.retryCase) {
+		return false
+	}
+	if r == nil || r.r == nil || len(r.r.Turns) == 0 {
+		return true
+	}
+	last := r.r.Turns[len(r.r.Turns)-1]
+	return last.Name != turn || last.End <= 0 || at <= last.End+promptSkew
 }
+
+// promptSkew is how far a request's time may lie past its turn's end and still be the turn's:
+// the proxy stamps it in the sandbox, the turn's end is the host's.
+const promptSkew = 2 * time.Second
 
 // playDrive plays c's Drive, then the turns sax adds after it (caseTurns).
 func playDrive(c Case, d *Driver) {

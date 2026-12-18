@@ -25,3 +25,32 @@ func TestMatch(t *testing.T) {
 		}
 	}
 }
+
+// Any Unicode space separates as an ASCII one does, in the term and in the reply: a no-break
+// space, a narrow one, NEL, a line separator, mixed with - and _.
+func TestUnicodeSeparators(t *testing.T) {
+	for _, tc := range []struct {
+		text, term string
+		want       bool
+	}{
+		{"the total is 1 234 EUR", "1 234", true},
+		{"the total is 1 234 EUR", "1 234", true},
+		{"order 42 shipped", "order 42", true},
+		{"order\u0085 42 shipped", "order-42", true},
+		{"order _42", "order 42", true},
+		{"order42", "order 42", false},
+		{"  ", " ", false},
+	} {
+		if got := Match(tc.text, tc.term); got != tc.want {
+			t.Errorf("Match(%q, %q) = %v, want %v", tc.text, tc.term, got, tc.want)
+		}
+	}
+	// A term is compiled once, whatever replies it's matched against.
+	Match("a", "cached term")
+	cacheMu.Lock()
+	_, ok := cache["cached term"]
+	cacheMu.Unlock()
+	if !ok {
+		t.Error("the term's pattern wasn't cached")
+	}
+}
