@@ -1045,6 +1045,14 @@ func (s Set[E]) allRefs() []verdict.Event {
 
 func (s Set[E]) isFiles() bool { return s.spec != nil && s.spec.kind == "files" }
 
+// tiedCount reports whether a count of kind and n over a set built by sp holds only on some of the
+// exercise's requests, each tied to its input (untied.tied): the set is the exercise's requests
+// alone, correlated or carrying the run's token, and the count needs one at least.
+func tiedCount(sp *setSpec, kind string, n int) bool {
+	some := kind == "exists" || (kind == "atleast" || kind == "exactly") && n > 0 || (kind == "morethan" || kind == "rate") && n >= 0
+	return some && sp != nil && sp.exerciseOnly && (sp.correlated() || sp.sendsToken())
+}
+
 func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 	if kind == "rate" && n < 0 {
 		n = 0 // more than a negative count in a window: any event
@@ -1097,9 +1105,7 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 	}
 	if a.proves == runfiles.ReadsAnswer {
 		a.untied.answer = s.spec.exercise && !s.spec.correlated() && !s.spec.sendsToken()
-		// Tied: it holds only on some of the exercise's requests, each tied to its input.
-		some := kind == "exists" || (kind == "atleast" || kind == "exactly") && n > 0 || (kind == "morethan" || kind == "rate") && n >= 0
-		a.untied.tied = some && s.spec.exerciseOnly && (s.spec.correlated() || s.spec.sendsToken())
+		a.untied.tied = tiedCount(s.spec, kind, n)
 		spec := s.spec
 		a.scoped = func(_ *judgeState, stage func(turn string) bool) bool {
 			return spec.hasGate(func(ph phrase) bool { return ph.turn != "" && stage(ph.turn) })
