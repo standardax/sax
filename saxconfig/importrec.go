@@ -46,8 +46,8 @@ var keptRespHeaders = []string{"Content-Type", "Location", "Cf-Mitigated", "X-Ve
 // respHeadersOf are h's kept answer headers (keptRespHeaders), each value through text; a
 // Location is scrubbed as a URL is (sc.url), its fragment dropped (an OAuth redirect's code,
 // state or token).
-// Every other answer header but a credential's, a cookie's or the connection's is kept too, so a
-// check on a vendor's own header still reads (several values joined as HTTP joins them).
+// Another answer header is kept when it carries the run's token, never a credential's, a cookie's
+// or the connection's (several values joined as HTTP joins them, a URL scrubbed).
 func (sc importScrub) respHeadersOf(h map[string][]string, text func(string) string) map[string]string {
 	var out map[string]string
 	for _, k := range keptRespHeaders {
@@ -67,13 +67,13 @@ func (sc importScrub) respHeadersOf(h map[string][]string, text func(string) str
 	}
 	for k, vs := range h {
 		name := http.CanonicalHeaderKey(k)
-		if len(vs) == 0 || slices.Contains(keptRespHeaders, name) || sc.secretHeader(name) {
+		if len(vs) == 0 || slices.Contains(keptRespHeaders, name) || sc.secretHeader(name) || !sc.carriesToken(vs) {
 			continue
 		}
 		if out == nil {
 			out = map[string]string{}
 		}
-		out[name] = text(strings.Join(vs, ", "))
+		out[name] = text(sc.headerValue(strings.Join(vs, ", ")))
 	}
 	return out
 }
@@ -250,7 +250,7 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 	out := imported{RunID: r.RunID, RunDate: r.RunDay(),
 		Comment: fmt.Sprintf("Recorded run %s of case %s (wording %q), imported by sax-check samples import. Use it as a test: {\"case\": %q, \"wording\": ..., \"record_file\": ..., \"expect\": %s}.", r.RunID, r.Case, r.Wording, r.Case, expect)}
 	text := textScrub(&r, c)
-	sc.text = text
+	sc.text, sc.token = text, r.RunToken
 	scrubReq := func(iq importedReq) importedReq {
 		iq.URL, iq.Body, iq.Response = text(iq.URL), text(iq.Body), text(iq.Response)
 		return iq
@@ -672,6 +672,9 @@ type importScrub struct {
 	// each scrubbed (text, which the import sets).
 	v2   bool
 	text func(string) string
+	// token is the run's token: format 2 keeps a header or a text body beyond the usual ones only
+	// when it carries it (the exercise's correlation), so what it keeps is what ties to the run.
+	token string
 }
 
 func (s importScrub) request(q rec.Request, graded string) (importedReq, bool) {
@@ -717,10 +720,11 @@ func (s importScrub) request(q rec.Request, graded string) (importedReq, bool) {
 
 // headersOf are a request's headers as an import keeps them. Authorization keeps its scheme, so a
 // check that the agent sent a Bearer token still reads. Format 1 keeps only Content-Type, Accept and
-// User-Agent besides; format 2 keeps every header grading may read (one carrying the run's token, one
-// a check names), each through text, but never one whose name says it's a credential or a cookie,
-// one a credential's placement names, or the connection's own; several values are joined as HTTP
-// joins them.
+// User-Agent besides; format 2 also keeps one that carries the run's token (the exercise's
+// correlation), through text and with a URL in it scrubbed as a request's is, but never one whose
+// name says it's a credential or a cookie, one a credential's placement names, or the connection's
+// own; several values are joined as HTTP joins them. Anything else a check reads of a header that
+// isn't kept, the import's own replay finds (it doesn't settle as the live run did) and refuses.
 func (s importScrub) headersOf(h map[string][]string) map[string]string {
 	var out map[string]string
 	set := func(k, v string) {
@@ -753,8 +757,8 @@ func (s importScrub) headersOf(h map[string][]string) map[string]string {
 				v = s.scrub(strings.Join(vs, ", "))
 			}
 			set(name, v)
-		case s.v2 && !s.secretHeader(name):
-			set(name, s.scrub(strings.Join(vs, ", ")))
+		case s.v2 && !s.secretHeader(name) && s.carriesToken(vs):
+			set(name, s.headerValue(strings.Join(vs, ", ")))
 		}
 	}
 	return out
@@ -786,6 +790,24 @@ func (s importScrub) placedHeader(name string) bool {
 		}
 	}
 	return false
+}
+
+// carriesToken is whether any of vs holds the run's token.
+func (s importScrub) carriesToken(vs []string) bool {
+	return s.token != "" && slices.ContainsFunc(vs, func(v string) bool { return strings.Contains(v, s.token) })
+}
+
+// headerValue is a kept header's value: an absolute URL scrubbed as a request's is (no user info,
+// no credential-named query parameter, no fragment), then through text.
+func (s importScrub) headerValue(v string) string {
+	if u, err := url.Parse(v); err == nil && u.IsAbs() && u.Host != "" {
+		v = s.url(v)
+		if u2, err := url.Parse(v); err == nil {
+			u2.Fragment, u2.RawFragment = "", ""
+			v = u2.String()
+		}
+	}
+	return s.scrub(v)
 }
 
 // scrub is v through the import's text scrub (text), as is.
@@ -863,9 +885,10 @@ func (s importScrub) body(b []byte, contentType string) string {
 			return vs.Encode()
 		}
 	}
-	// Format 2 keeps a plain text body too (a local app's answer holding the run's token), through
-	// the import's text scrub; a form-looking one that didn't parse, or one with a NUL, still goes.
-	if s.v2 && !looksLikeForm(text) && bytes.IndexByte(b, 0) < 0 && (contentType == "" || strings.HasPrefix(strings.ToLower(contentType), "text/")) {
+	// Format 2 keeps a plain text body that holds the run's token (a local app's answer), through
+	// the import's text scrub; any other, a form-looking one that didn't parse, or one with a NUL, still goes.
+	if s.v2 && s.token != "" && strings.Contains(string(b), s.token) && !looksLikeForm(text) && bytes.IndexByte(b, 0) < 0 &&
+		(contentType == "" || strings.HasPrefix(strings.ToLower(contentType), "text/")) {
 		return s.scrub(string(b))
 	}
 	return ""

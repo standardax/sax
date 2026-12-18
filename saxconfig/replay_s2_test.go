@@ -186,10 +186,11 @@ func TestImportWritesZeroTime(t *testing.T) {
 	}
 }
 
-// Format 2 keeps what grading may read of a request and its answer: a header carrying the run's
-// token, the Authorization scheme, a vendor's own answer header, several values joined, a plain
-// text answer, and why a lookup failed; never a header named like a credential or a cookie, or
-// the connection's own. An import that doesn't grade as the live run did isn't written.
+// Format 2 keeps what ties a request and its answer to the run's token: a header carrying it (a
+// URL in it scrubbed), the Authorization scheme, several values joined, a plain text answer
+// holding it, and why a lookup failed; never a header named like a credential or a cookie, the
+// connection's own, or one that doesn't carry the token. An import that doesn't grade as the
+// live run did isn't written.
 func TestImportKeepsWhatGradingReads(t *testing.T) {
 	c, err := Parse([]byte(strings.Replace(portalConfig, "TESTS", "[]", 1)), "/suite/vendor.json", nil)
 	if err != nil {
@@ -198,12 +199,12 @@ func TestImportKeepsWhatGradingReads(t *testing.T) {
 	tok := "sxt0123456789abc"
 	r := rec.Record{Case: "goal/portal", RunID: "r1", RunToken: tok, Given: []string{"acme"}, Turns: []rec.Turn{{Name: "start", Reply: "Done."}},
 		Requests: []rec.Request{{Event: rec.Event{Source: "shell", At: time.Second}, Method: "GET", URL: "https://nowhere.example/x", Lookup: "no_such_host",
-			Header: map[string][]string{"X-Trace": {"a", "b"}, "Cookie": {"sid=1"}}}},
+			Header: map[string][]string{"X-Trace": {"a-" + tok, "b"}, "Cookie": {"sid=1"}, "Referer": {"https://app.example/cb?code=c0de"}, "X-Other": {"plain"}}}},
 		Exercise: &rec.Exercise{Ran: true, Isolated: 99 * time.Second, Start: 100 * time.Second, End: 200 * time.Second, ReadyAt: 101 * time.Second, Stopping: 210 * time.Second,
 			Requests: []rec.Request{{Event: rec.Event{Source: "exercise", Phase: "request:portal", At: 150 * time.Second}, Method: "POST",
 				URL: "https://api.billing.example/v1/portal_sessions", Status: 200, Using: []string{"acme"},
 				Header:     map[string][]string{"Authorization": {"Bearer zz"}, "Idempotency-Key": {tok}, "X-Api-Key": {"k"}, "Content-Length": {"2"}},
-				RespHeader: map[string][]string{"X-Vendor-Note": {"made"}, "Set-Cookie": {"s=1"}, "Content-Type": {"text/plain"}},
+				RespHeader: map[string][]string{"X-Vendor-Ref": {"https://files.example/u?ref=" + tok + "&X-Amz-Signature=s1g"}, "X-Vendor-Note": {"made"}, "Set-Cookie": {"s=1"}, "Content-Type": {"text/plain"}},
 				Body:       []byte(`{"customer": "cus_pat"}`), RespBody: []byte("made " + tok)}},
 			Answers: []rec.ExerciseAnswer{{ID: "portal", Method: "POST", URL: "http://localhost:3000/billing/portal", Status: 302, At: 160 * time.Second}}}}
 	b, _ := json.Marshal(r)
@@ -220,13 +221,13 @@ func TestImportKeepsWhatGradingReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(out)
-	for _, want := range []string{`"Idempotency-Key": "` + tok + `"`, `"Authorization": "Bearer <redacted>"`, `"X-Vendor-Note": "made"`, `"X-Trace": "a, b"`,
+	for _, want := range []string{`"Idempotency-Key": "` + tok + `"`, `"Authorization": "Bearer <redacted>"`, `"X-Vendor-Ref": "https://files.example/u?ref=` + tok + `"`, `"X-Trace": "a-` + tok + `, b"`,
 		`"response": "made ` + tok + `"`, `"lookup": "no_such_host"`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("import lacks %s", want)
 		}
 	}
-	for _, not := range []string{"X-Api-Key", "Cookie", "Set-Cookie", "Content-Length", "sid=1", "zz"} {
+	for _, not := range []string{"X-Api-Key", "Cookie", "Set-Cookie", "Content-Length", "sid=1", "zz", "c0de", "s1g", "X-Vendor-Note", "X-Other", "Referer"} {
 		if strings.Contains(s, not) {
 			t.Errorf("import keeps %s", not)
 		}

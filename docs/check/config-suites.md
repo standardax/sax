@@ -1249,10 +1249,11 @@ its `grading` in place.
 - the exercise: isolation and readiness times, and the app's requests with their phases, times, headers, what
   stopped them, why a lookup failed and whether `sax fix` replayed them, plus its answers with what sax sent, the
   error and the time;
-- every header of a request and its answer that grading may read (one carrying the run's token, a vendor's own), the
-  `Authorization` scheme, several values joined as HTTP joins them, each scrubbed as the texts are; never one whose
-  name says it's a credential or a cookie, one a credential's `placement` names, or the connection's own;
-- a plain text body or answer (a local app's), scrubbed as the texts are;
+- a request's or answer's header that carries the run's token (the exercise's correlation), beside the `Authorization`
+  scheme and the usual ones, several values joined as HTTP joins them, a URL in it scrubbed as a request's is, each
+  scrubbed as the texts are; never one whose name says it's a credential or a cookie, one a credential's `placement`
+  names, or the connection's own;
+- a plain text body or answer that holds the run's token (a local app's), scrubbed as the texts are;
 - each verify step's reads (method, answer headers, blocks);
 - for every request, its source, time, replay mark and the answer headers grading reads (`Location`, a CDN's or WAF's
   edge marks);

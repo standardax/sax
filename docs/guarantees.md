@@ -499,8 +499,9 @@ never contains:
   since is stale, never passed; the credentials given are always recorded, and a recorded judge outage replays as one
   (`TestImportFormat2`, `TestReplayFormat2`, `TestFormat2NeedsGiven`, `TestImportKeepsOutage`, `TestJudgeRunsPerCriteria`).
   A format-2 file is read strictly, never filled with a fixture's defaults, its exercise answers the case's declared
-  requests; the import keeps what grading reads (headers but credentials', cookies' and the connection's, plain text,
-  lookups), scrubbed, and isn't written unless it grades as the live run did (`TestFormat2Strict`,
+  requests; the import keeps what ties the run to its token (a header or a plain text body that carries it, never a
+  credential's, a cookie's or the connection's header) and lookups, scrubbed, and isn't written unless it grades as the
+  live run did (`TestFormat2Strict`,
   `TestImportKeepsWhatGradingReads`). Grading counts an exercise answer, and the app's requests in its phase, only as
   the case's declared request at its place (`TestExerciseAnswersMustBeDeclared`).
 - The record stays true to what the agent did, whatever it sends as a secret: nothing the agent sends or gets is
