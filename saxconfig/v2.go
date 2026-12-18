@@ -765,6 +765,21 @@ func (l *loader) testRecordV2(n *node) []func(*sax.Fake) {
 			})
 		}
 	}
+	out = append(out, l.testVerifyReads(n)...)
+	return out
+}
+
+// testVerifyReads reads a test record's "verify": each verify step's reads, before and after.
+func (l *loader) testVerifyReads(n *node) []func(*sax.Fake) {
+	var out []func(*sax.Fake)
+	optStr := func(x *node, k string) string { s, _ := l.str(x.get(k)); return s }
+	optInt := func(x *node, k string, def int) int {
+		if v := x.get(k); v != nil {
+			i, _ := l.integer(v)
+			return i
+		}
+		return def
+	}
 	if vr := n.get("verify"); l.v2(vr, `a test record's "verify"`) {
 		if vr.kind != 'o' {
 			l.bad(vr.path, `want {"<verify step>": [reads]}, not %s`, vr.what())
