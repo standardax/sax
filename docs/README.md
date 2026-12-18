@@ -7,7 +7,7 @@ How Standard AX's tools fit together, which command to run for each goal, and ho
 Standard AX has one measurement engine behind three entry points:
 
 1. **`sax-check`** reads a `vendor.json` file, runs the static probe and check pack, and writes a report by **Discovery** (Find, Sign up, Connect), **Preference** (Choose) and **Experience** (Run). No Go code required.
-2. **`sax-check`'s Discover, Preference and Experience commands** run each part alone, and run a config's cases (`sax-check experience run`, `fix`, `report`, `pin`…; [commands](check/commands.md)) with no Go.
+2. **`sax-check`'s Discover, Preference and Experience commands** run each part alone, and run a config's cases (`sax-check experience run`, `experience fix`, `report`, `pin`…; [commands](check/commands.md)) with no Go.
 3. **A Go suite (`package sax`)** replaces the config with a small Go module (`./cmd/<suite>`) when you need what config can't say: Modal sandboxes, PR-scoped CI, custom extensions, or code in a check ([authoring](author/README.md)).
 
 Start with a config (`sax.yaml`, or `vendor.json`). Graduate to a Go suite only when you hit one of the triggers below.
@@ -18,7 +18,7 @@ Stages (**Find, Choose, Sign up, Connect, Run**) are how `sax-check` groups find
 
 | Mode | Goal | Use | Needs | Cost & speed | Read |
 |---|---|---|---|---|---|
-| **Probe** | Check public docs, `robots.txt`, `llms.txt`, OpenAPI, MCP handshake, auth errors | `sax-check discover probe -config sax/vendor.json` | `sax-check` (release binary or Go 1.27+) | $0, seconds | [docs/check](check/README.md) |
+| **Probe** | Check public docs, `robots.txt`, `llms.txt`, OpenAPI, MCP handshake, auth errors | `sax-check discover probe -config sax/vendor.json` (the pinned release: `-config F -static-only`) | `sax-check` (release binary or Go 1.27+) | $0, seconds | [docs/check](check/README.md) |
 | **Measure** (keyless + pick) | See first-call choices and which product agents pick over peers | `sax-check -config sax/vendor.json` | Docker + model keys | Paid (the cap the person approves), minutes | [docs/check](check/README.md), [spend](check/spend.md) |
 | **Measure** (keyed) | See retries, execution friction, and post-first-call failures | `sax-check -config sax/vendor.json -keyed` (or Go suite `run`) | Docker, model keys, test API key | Paid (capped), minutes | [docs/check](check/README.md), [docs/run](run/README.md) |
 | **Fix and prove** | Test a docs, error shim, SDK, CLI, or skill change before shipping | `sax-check experience fix -config sax/vendor.json` (or Go suite `fix`) | Docker, model keys, test API key, clean committed `sax/`, candidate flag | Paid (paired A/B until settled) | [docs/check/fix.md](check/fix.md), [docs/improve](improve/README.md) |
@@ -46,14 +46,14 @@ published, so build them from `images/`. The Modal backend (`-sandbox modal`) is
 
 Start locally, then move execution off laptops when runs grow:
 
-1. **No Docker:** `sax-check discover probe`, `-estimate-only`, `-report`, and Go suite `validate` run with no Docker or keys.
+1. **No Docker:** `sax-check discover probe`, `-estimate-only`, `report rebuild`, and Go suite `validate` run with no Docker or keys.
 2. **Local Docker (or VM):** agent runs need Docker 28+ or Docker Desktop 4.39+ (Podman isn't supported). On Linux the `docker` group is root on the host: if a coding agent drives sax or its socket says "permission denied", point `DOCKER_HOST` at a [local VM](run/local-vm.md) rather than join the group.
 3. **Remote Docker or Modal:** point `DOCKER_HOST` at a [remote Docker host](run/remote-docker.md) for parallel runs, or use [Modal](run/modal.md) (Go suites) for cloud sandboxes.
 
 ### CI and release cadence
 
 - **Go suites in PR CI:** [`examples/ci/sax.yml`](../examples/ci/README.md#a-go-suite-saxyml) triggers on PRs matching its `paths` filter (`docs/**`, `sax/**`). It runs `validate` offline ($0, fails the PR on suite errors) and `run -changed origin/<base>` under a spend cap, posting the checklist as the job summary. Over-cap refusals or stops (exit 3) are warnings; a partly unknown estimate, a refused config or flag (exit 2), or a run sax couldn't make (exit 1) fails the job. Completed runs exit `0` and report failures in the summary, because individual runs are stochastic.
-- **`vendor.json` on a schedule:** [`examples/ci/sax-check.yml`](../examples/ci/README.md#a-vendorjson-sax-check) runs the free `-static-only` probe after deployments and daily, failing the job when the probe can't run or a hard blocker fails (a `jq` gate on `report.json`), and the capped keyless check weekly (`-max-usd`, never `-yes`; model keys only), which fails on exit 1 or 2 and warns on exit 3. Findings never change sax-check's exit code: `0` means the report was written, `1` means precheck or a step failed (the report is still written with the reason in `warnings`), `2` means a bad config or flag, and `3` means the estimate exceeded `-max-usd` or a step was refused or stopped for cost ([exit codes](check/spend.md#exit-codes)). Pin models and images in `sax/sax.lock` with `sax-check pin -config sax/vendor.json -harness claude-code,codex,agy` (without `-harness`, a new lock pins `claude-code` alone) ([lock](run/lock.md)) so release-to-release runs stay comparable.
+- **`vendor.json` on a schedule:** [`examples/ci/sax-check.yml`](../examples/ci/README.md#a-vendorjson-sax-check) runs the free probe (`discover probe`; the example keeps the old `-static-only` form until a release with the new commands is pinned) after deployments and daily, failing the job when the probe can't run or a hard blocker fails (a `jq` gate on `report.json`), and the capped keyless check weekly (`-max-usd`, never `-yes`; model keys only), which fails on exit 1 or 2 and warns on exit 3. Findings never change sax-check's exit code: `0` means the report was written, `1` means precheck or a step failed (the report is still written with the reason in `warnings`), `2` means a bad config or flag, and `3` means the estimate exceeded `-max-usd` or a step was refused or stopped for cost ([exit codes](check/spend.md#exit-codes)). Pin models and images in `sax/sax.lock` with `sax-check pin -config sax/vendor.json -harness claude-code,codex,agy` (without `-harness`, a new lock pins `claude-code` alone) ([lock](run/lock.md)) so release-to-release runs stay comparable.
 
 ## Humans and coding agents
 
@@ -69,15 +69,16 @@ inboxes, starter repos, services, browsers and a person who answers a sign-in. S
 these:
 
 1. **Modal sandboxes:** running on [Modal](run/modal.md); the release binary's sandbox is Docker.
-2. **PR-scoped CI:** `run -changed` selecting only the cases whose docs or source files a PR changed needs `PageSources`,
-   which is code ([`sax.yml`](../examples/ci/README.md#a-go-suite-saxyml)). Scheduled checks of a config don't need it
+2. **PR-scoped CI past pages and sources:** `run -changed` selects config cases by their `pages` and `sources`; mapping a
+   changed file a page imports (a snippet, a component) to the pages that use it needs `PageSources`, which is code
+   ([`sax.yml`](../examples/ci/README.md#a-go-suite-saxyml)). Scheduled checks of a config don't need it
    ([`sax-check.yml`](../examples/ci/README.md#a-vendorjson-sax-check)).
 3. **Custom extensions:** custom harnesses, judges, inboxes or secret backends ([docs/extend](extend/README.md)).
 4. **Code in a check:** a hook ([what needs one](check/config-suites.md#hooks-when-you-need-go)): a custom assertion or
    matcher, a drive that loops (a simulated person until satisfied), a reply's table read as rows.
 
-The hosted service doesn't take every config feature yet: starter repos, services, browsers, inboxes, people and
-setup files run locally only. When you hit one of the triggers, follow [docs/author](author/README.md) or
+The hosted service doesn't take every config feature yet (it says which it refuses when a config is saved). When you
+hit one of the triggers, follow [docs/author](author/README.md) or
 [skills/sax-author/SKILL.md](../skills/sax-author/SKILL.md).
 
 ## Documentation map

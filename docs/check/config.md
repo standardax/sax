@@ -42,7 +42,7 @@ runnable example with every section: [`examples/check/vendor.json`](../../exampl
   The live-key notice states what the run would use: the key's reference (never its value), where the proxy sends it, the guards and the model spend cap (`-max-usd`; it doesn't cap what the key spends at the vendor), and a code for those facts.
   `-keyed -estimate-only` prints it and needs neither flag; `sax-check live-notice -config vendor.json -max-usd <cap> [-json]` prints it too.
   A command with `-allow-live` and no code, or another notice's code, exits 2 before anything runs and prints its own notice, so a person sees the notice in an earlier command's output before a live key is used:
-  a changed key, host, guard or cap is a new code. The code is no secret and authenticates nothing. `sax-check experience run` and `fix` (on tasks or cases) check it the same way, on `run`, `fix` and `validate -live`.
+  a changed key, host, guard or cap is a new code. The code is no secret and authenticates nothing. `sax-check experience run`, `experience fix` and `experience validate -live` (on tasks or cases) check it the same way.
 - `placement`: where the proxy swaps the key's placeholder, and nowhere else ([placement](../author/credentials.md#placement-where-each-part-goes)):
   `["header:Authorization"]`, `["header:x-api-key"]`, `["basic:user"]`, `["query:api_key"]`, `["body:api_key"]`. Without it,
   what `api.auth` names (`bearer` or another scheme, such as `token`: `header:Authorization`; `basic`: either Basic component; `header:<name>`;
@@ -96,7 +96,7 @@ within the key's hosts, and the run folder's `preflight/` keeps the redacted rec
   `preflight.json`, which `-report` reads; the checklist shows it as `account-preflight`.
 - **`sax-check experience run` (or `fix`)** runs the declared checks once, before its first run, into
   `-run-dir`'s `preflight.json` and `preflight/`: not under `-estimate-only`, and not the default check, which needs
-  the static probe `suite` doesn't take (without a declaration it's skipped). A block exits 1 with no run started.
+  the static probe `experience run` doesn't run (without a declaration it's skipped). A block exits 1 with no run started.
   Config suites declare checks per credential ([config suites](config-suites.md#the-preflight)).
 
 ## Secret formats

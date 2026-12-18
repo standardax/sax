@@ -52,6 +52,8 @@ sax-check config schema --v1     # the JSON Schema
 sax-check experience outcomes -config vendor.json -run-dir runs   # case outcomes, labels and calibration
 ```
 
+A `vendor.json` that has no `cases` yet reads as tasks: add `-mode cases` to these until it has one.
+
 1. Write `vendor.json` (start from the example, or from the [skeleton](#the-file) below).
 2. `validate` until it prints `no findings` and exits 0. A problem names its place as a JSON Pointer:
    `/cases/0/checks/3/require/exists/requests/methd: "methd" isn't a filter of requests; did you mean "method"?`.

@@ -10,7 +10,10 @@ import (
 
 // oldFormRE are sax-check's old command forms (docs/check/commands.md, "Old command forms"),
 // written as command lines: they work for one minor release, and the docs teach the new ones.
-var oldFormRE = regexp.MustCompile(`sax-check"? suite -|sax-check"? -config \S+ -static-only|sax-check -static-only|sax-check"? (crawl|inventory)\b|sax-check"? -config \S+ (-sax-dir \S+ )?-report -run-dir`)
+var oldFormRE = regexp.MustCompile("sax-check\"? suite\\b|sax-check\"? -static-only|sax-check\"? (crawl|inventory)\\b|sax-check\"? -config .*(-static-only|-report)\\b")
+
+// newFormRE are the new forms, which a pinned release from before them refuses.
+var newFormRE = regexp.MustCompile(`\.bin/sax-check"? (discover|preference|experience|test|doctor|instructions|report rebuild)\b`)
 
 // oldFormsAllowed are the files that may name an old form: the old forms' own table, and the docs
 // of how sax-check works inside, where suite is still the entry point the new forms lower to.
@@ -36,7 +39,10 @@ func TestDocsUseNewCommandForms(t *testing.T) {
 		}
 		for i, line := range strings.Split(string(b), "\n") {
 			if strings.Contains(line, ".bin/sax-check") {
-				continue // the pinned release binary (pinnedBinary)
+				if m := newFormRE.FindString(line); m != "" {
+					t.Errorf("%s:%d runs the new form %q on the pinned release binary, which refuses it until a release with it is pinned", f, i+1, m)
+				}
+				continue // the pinned release binary (pinnedBinary) keeps the old forms
 			}
 			if m := oldFormRE.FindString(line); m != "" {
 				t.Errorf("%s:%d writes the old form %q: use its new form (docs/check/commands.md, \"Old command forms\")", f, i+1, m)

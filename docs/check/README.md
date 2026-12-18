@@ -7,7 +7,7 @@ sh skills/sax-setup/install-sax-check.sh .       # in a checkout: the pinned rel
 ./.bin/sax-check -config vendor.json -static-only # free probe
 ./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd <approved>  # probe, keyless runs, pick
 ./.bin/sax-check -config vendor.json -keyed -run-dir runs/keyed -max-usd <approved>  # with credential.secret
-./.bin/sax-check experience fix -config vendor.json ...    # prove fixes (docs/check/fix.md)
+./.bin/sax-check suite -config vendor.json -mode keyed -- fix ...    # prove fixes (docs/check/fix.md)
 ```
 
 For agent runs, build images (`make -C images proxy-base claude-code codex agy`), export model keys (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY`; see [choosing harnesses](harnesses.md) when you hold fewer), and pass `-sax-dir <sax>` when running outside the checkout ([release binaries](../README.md#release-binaries) don't). On Linux, if a coding agent drives sax or the Docker socket says "permission denied", point `DOCKER_HOST` at a [local VM](../run/local-vm.md) rather than join the `docker` group, or at [remote Docker](../run/remote-docker.md); Podman isn't supported. Config schema: [config](config.md) ([`examples/check/vendor.json`](../../examples/check/vendor.json)). Check rules: [checks](checks.md). AgentReady coverage: [standards](standards.md). Fixes: [fix](fix.md). Crawl: [crawl](crawl.md). Commands: [commands](commands.md).
@@ -86,7 +86,7 @@ A keyed or accountless run passes when no real key is left in its workspace, the
 calls, and every API endpoint it called ended as expected: its last call a 2xx without a GraphQL error, or what the
 task's `expect` names ([`api-calls-succeed`](checks.md#run)). That's what "Passed" counts in each step's progress.
 Without an [outcome check](config.md#outcome-checks) on the program's output, a 200 with the wrong content passes. Keyless,
-only the key's safety decides. For the vendor's state, MCP, OAuth or fixtures, write cases as [config](config-v2.md); Modal or PR CI need Go
+only the key's safety decides. For the vendor's state, MCP, OAuth or fixtures, write cases as [config](config-v2.md); Modal or custom extensions need Go
 ([when to graduate](../README.md#when-to-graduate-from-config-to-a-go-suite)).
 
 ## What keyless can and can't show
@@ -111,7 +111,7 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 |---|---|
 | `-config` | vendor.json (required) |
 | `-run-dir` | where everything goes (default `sax-check-<product>-<time>`) |
-| `-static-only` | the probe only |
+| `-static-only` | the probe only (`discover probe`) |
 | `-keyed`, `-allow-live`, `-live-notice` | the real key (`credential.secret`); a `live` key's [permission and notice](config.md#the-key) |
 | `-allow-accountless` | run accountless tasks (they make real resources) |
 | `-with-peers`, `-allow-barred-peers`, `-probe-timeout` | probe peers; [deadline](spend.md#exit-codes) |
@@ -122,7 +122,7 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 | `-outcome-judge-provider`, `-outcome-judge-model`, `-outcome-judge-key-env` | [outcome judge](config.md#a-judged-outcome) |
 | `-max-usd`, `-yes`, `-estimate-only`, `-plan` | spend cap (default $10; 0: nothing paid), starting over the estimate, printing it offline, or [a plan's cap](spend.md#a-plans-cap) |
 | `-no-pick`, `-json`, `-v` | skip the pick study; print JSON; print each check's ID and every finding with its evidence (`report-v.txt` either way) |
-| `-report`, `-rejudge` | rewrite the report from `-run-dir`, offline; `-rejudge` first judges saved runs again with this version's checks ([rule hits](checks.md#run)) |
+| `-report`, `-rejudge` | rewrite the report from `-run-dir`, offline (`report rebuild`); `-rejudge` first judges saved runs again with this version's checks ([rule hits](checks.md#run)) |
 | `-locks` | tasks' `exclusive` [locker](../extend/storage.md#a-lock-hook) |
 | `-sax-dir`, `-version` | a checkout's module folder, where a sax-check built from it builds the proxy; print the version and commit |
 | `-inventory` | a [site inventory](crawl.md#in-the-report) (default: `-run-dir`'s) |
