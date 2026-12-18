@@ -168,8 +168,21 @@ count (`at_least`) needs that many of them. A test's `expect` may give `"state"`
 `void`), compared with the settled verdict, and a test record may hold `"run_token"`, `"exercise"` (`{"ran", "failed",
 "void", "start", "end", "requests": [{"phase", "method", "url", "status", "body", "response", "using", "at"}],
 "answers": [{"id", "method", "url", "status", "response"}]}`) and `"verify"` (`{"<name>": [{"phase", "at", "url",
-"status", "response"}]}`). This version of sax grades records with exercises and verify reads, but doesn't run them
-yet (a run of such a case is refused), and refuses `criteria`.
+"status", "response"}]}`). This version of sax refuses `criteria`.
+
+**How an exercise runs.** After the agent's last turn, sax stops every process of the agent's and checks none is left
+(as before grading commands), reads each verify step's state, and starts `start` in the workspace as the agent's user,
+in a session of its own, with only `PATH`, `HOME`, `world.env`, the given credentials' variables (placeholders, which
+the proxy swaps as for the agent) and the proxy's settings: none of the harness's. It polls `ready` every second, sends
+each request from outside the app's reach (no proxy, no redirect followed, an answer over 1 MiB cut; the requests share
+the cookies the app sets, as a browser would), waits for the
+app to go quiet (`settle`) and stops its process group (SIGTERM, then SIGKILL after 5 s), then reads the verify steps
+again. The proxy marks every request it gets from the agent's container meanwhile as the exercise's, with the phase sax
+told it. An app that exits or never answers `ready`, or a request that times out, fails the run, with the app's last
+20 lines of output (redacted); sax's own failure voids it. It needs a backend that runs commands as root (Docker,
+Modal), and a case with one can't have sidecars (services, local MCP servers, a browser, a person): the proxy reads
+every request that comes without a sidecar's identity as the app's while the exercise runs. A keyless run makes no verify reads. Without an exercise, the verify reads come right after setup and right
+after the session.
 
 ## Patterns
 

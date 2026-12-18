@@ -454,7 +454,7 @@ func (r *run) proxyConfig(tc TemplateContext) ([]byte, []proxy.Guard, error) {
 	}
 	cfg.HarnessHosts = harnessHosts(r.h, r.spec, worldHosts(cfg))
 	cfg.ProviderHosts = providerHosts(r.h, r.spec, cfg.HarnessHosts)
-	if len(cfg.Charges) > 0 || cfg.MaxRequests > 0 {
+	if len(cfg.Charges) > 0 || cfg.MaxRequests > 0 || r.spec.Exercise != nil {
 		// Grader.Client's spend, under the same cap (gradeMeter); when the session and grading
 		// begin, for the request cap (beginSession, beginGrading).
 		cfg.HostSpendFile = sandbox.HostSpendFile

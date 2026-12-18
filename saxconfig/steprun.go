@@ -52,9 +52,58 @@ type runState struct {
 	tokens    map[string]string                 // client-credentials tokens this phase obtained, by credential and request; never written anywhere
 	expires   map[string]time.Time              // when each token expires (its expires_in, less a margin); zero for no expiry given
 	why       map[string]string                 // a run object's ID: why it counted as the run's (runobjects.go)
+	// observe, for verify steps, is told each answer a step's request got.
+	observe func(u *url.URL, status int, body []byte)
+}
+
+// runVerify runs verify steps for phase, recording each one's last answer (or none: status 0)
+// with Setup.ObserveVerify; a step that fails is recorded unanswered, and the others still run.
+func runVerify(api setupAPI, s *sax.Setup, steps []*step, phase string, observe func(name, phase, method, rawURL string, status int, header map[string][]string, body []byte)) error {
+	rs := newRunState(api, s, nil, false)
+	rs.phase = "verify " + phase
+	var errs []error
+	for _, st := range steps {
+		u, status, body := "", 0, []byte(nil)
+		rs.observe = func(at *url.URL, code int, b []byte) { u, status, body = at.String(), code, b }
+		if err := rs.run(st); err != nil {
+			errs = append(errs, fmt.Errorf("verify %q: %w", st.name, err))
+		}
+		if u == "" {
+			status, body = 0, nil
+		}
+		observe(st.name, phase, st.method, u, status, nil, body)
+	}
+	return errors.Join(errs...)
 }
 
 func runSteps(api setupAPI, s *sax.Setup, r *sax.Record, steps []*step, cleanup bool) error {
+	rs := newRunState(api, s, r, cleanup)
+	var errs []error
+	for _, st := range steps {
+		var err error
+		switch {
+		case st.hook != nil:
+			err = st.hook(s, r)
+		default:
+			err = rs.run(st)
+		}
+		if err != nil {
+			err = fmt.Errorf("step %q: %w", st.name, err)
+			if !st.continueOnFail {
+				return errors.Join(append(errs, err)...)
+			}
+			errs = append(errs, err)
+		}
+	}
+	if cleanup {
+		return errors.Join(errs...)
+	}
+	return nil
+}
+
+// newRunState is the state steps run in: with a sax.Setup s, its clients and log; without one
+// (this package's tests), api's client.
+func newRunState(api setupAPI, s *sax.Setup, r *sax.Record, cleanup bool) *runState {
 	rs := &runState{api: api, rec: r, lists: map[string][]string{}, tokens: map[string]string{}, expires: map[string]time.Time{}, deadline: time.Now().Add(maxStepsRuntime),
 		secret: func(string) bool { return false }, phase: "setup", note: func(saxhook.Step) {},
 		hide: func(string, string, string) error { return nil }, why: map[string]string{}}
@@ -85,27 +134,7 @@ func runSteps(api setupAPI, s *sax.Setup, r *sax.Record, steps []*step, cleanup 
 			rs.hide = func(cred, label, v string) error { return saxhook.Hide(s, cred, label, v) }
 		}
 	}
-	var errs []error
-	for _, st := range steps {
-		var err error
-		switch {
-		case st.hook != nil:
-			err = st.hook(s, r)
-		default:
-			err = rs.run(st)
-		}
-		if err != nil {
-			err = fmt.Errorf("step %q: %w", st.name, err)
-			if !st.continueOnFail {
-				return errors.Join(append(errs, err)...)
-			}
-			errs = append(errs, err)
-		}
-	}
-	if cleanup {
-		return errors.Join(errs...)
-	}
-	return nil
+	return rs
 }
 
 func (rs *runState) run(st *step) (err error) {
@@ -384,6 +413,9 @@ func (rs *runState) send(st *step, item, bearer string) (any, error) {
 			code, b, err := rs.attempt(cl, st, u, body, ctype, item, what, attempt, bearer)
 			if err != nil {
 				return nil, err
+			}
+			if rs.observe != nil {
+				rs.observe(u, code, b)
 			}
 			status = code
 			if status == http.StatusUnauthorized && bearer != "" {

@@ -474,8 +474,10 @@ type Case struct {
 	// the calls that ended in one.
 	ExpectErrors []ExpectedError
 	// Verify names the case's verify steps, whose reads of the vendor's state (Record.VerifyReads)
-	// sax makes before and after the work.
-	Verify []string
+	// sax makes before and after the work, and VerifyRun makes them: phase is PhaseBefore or
+	// PhaseAfter, and each read is recorded with Setup.ObserveVerify. Never run in a keyless run.
+	Verify    []string
+	VerifyRun func(s *Setup, phase string) error
 
 	Drive func(d *Driver)
 	Grade func(g *Grader)
@@ -2768,6 +2770,11 @@ func (s *Setup) Issue(c Credential, parts map[string]string)
     Issue sets a credential's real parts for this run only (a database branch
     made in Reset). It panics when c isn't one of the world's credentials,
     is an MCPOAuth one, or a part is too short to redact reliably.
+
+func (s *Setup) ObserveVerify(name, phase, method, rawURL string, status int, header map[string][]string, body []byte)
+    ObserveVerify records a read of the vendor's state by the case's verify step
+    name, in phase (Case.VerifyRun): its method, URL, status (0: no answer) and
+    answer, redacted by the run.
 
 func (s *Setup) RunDate() string
     RunDate is the run's date, UTC, as YYYY-MM-DD ({{run_date}}).

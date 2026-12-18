@@ -35,6 +35,9 @@ const (
 // PersonSource is the source of the simulated person's requests.
 const PersonSource = "person"
 
+// ExerciseSource is the source of the exercised app's requests (HostSpend.Exercise).
+const ExerciseSource = "exercise"
+
 // tokenGrants are the grant types whose responses carry the tokens an auth_code or device_code
 // credential substitutes.
 var tokenGrants = map[string]bool{

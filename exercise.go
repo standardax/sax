@@ -9,6 +9,7 @@ import (
 
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runfiles"
+	"github.com/standardax/sax/internal/runner"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -438,4 +439,34 @@ func (r *Record) verifyRead(name string) bool {
 		after = after || q.Phase == PhaseAfter && q.Status != 0
 	}
 	return before && after
+}
+
+// exerciseSpec is e as the runner's plain data, its waits defaulted (nil for none).
+func exerciseSpec(e *Exercise) *runner.ExerciseSpec {
+	if e == nil {
+		return nil
+	}
+	or := func(d, def time.Duration) time.Duration {
+		if d > 0 {
+			return d
+		}
+		return def
+	}
+	out := &runner.ExerciseSpec{Start: slices.Clone(e.Start), ReadyURL: e.Ready.URL, ReadyWithin: or(e.Ready.Within, 60*time.Second),
+		SettleWithin: or(e.Settle.Within, 10*time.Second), SettleIdle: or(e.Settle.UntilIdle, 2*time.Second)}
+	for _, q := range e.Requests {
+		out.Requests = append(out.Requests, runner.ExerciseRequest{ID: q.ID, Method: q.Method, URL: q.URL, Header: q.Header, Body: slices.Clone(q.Body),
+			Within: or(q.Within, 20*time.Second)})
+	}
+	return out
+}
+
+// ObserveVerify records a read of the vendor's state by the case's verify step name, in phase
+// (Case.VerifyRun): its method, URL, status (0: no answer) and answer, redacted by the run.
+func (s *Setup) ObserveVerify(name, phase, method, rawURL string, status int, header map[string][]string, body []byte) {
+	o, ok := s.h.(interface{ Observe(string, rec.Request) })
+	if !ok {
+		return
+	}
+	o.Observe(name, rec.Request{Event: rec.Event{Phase: phase}, Method: method, URL: rawURL, Status: status, RespHeader: header, RespBody: body})
 }

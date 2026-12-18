@@ -118,11 +118,13 @@ type Config struct {
 	tests      []testCase
 	guardTests []guardTest
 	compiled   map[string][2][]*step
-	cases      map[string]sax.Case
-	creds      map[string]sax.Credential
-	preflights map[string][]preflight.Check
-	guards     map[string]sax.Guard
-	stubbed    map[string]bool
+	// verifySteps are each case's verify steps (Case.VerifyRun runs them).
+	verifySteps map[string][]*step
+	cases       map[string]sax.Case
+	creds       map[string]sax.Credential
+	preflights  map[string][]preflight.Check
+	guards      map[string]sax.Guard
+	stubbed     map[string]bool
 }
 
 // Open is Load, keeping the config: its tests (RunTests) and steps in words.
@@ -276,6 +278,8 @@ type loader struct {
 	// verifyNames and exerciseIDs are the verify steps' names and the exercise's request IDs of
 	// the case being read (nil outside a version-2 case that has them).
 	verifyNames, exerciseIDs map[string]bool
+	// verifySteps are each case's compiled verify steps (for tests).
+	verifySteps map[string][]*step
 	// version is the config's suite_version (readSuiteVersion): 1 unless it says 2.
 	version int
 	// sawRef is set when an id_segment being compiled reads the run (run_id, state, var, inbox,
@@ -289,8 +293,8 @@ type exampleRef struct{ path, name string }
 func newLoader(root *node, path string, hooks Hooks) *loader {
 	return &loader{root: root, path: path, hooks: hooks, patterns: map[string][]sax.Pattern{},
 		creds: map[string]sax.Credential{}, guards: map[string]sax.Guard{}, guardCases: map[string][]string{}, guardCasesAt: map[string]string{},
-		preflights: map[string][]preflight.Check{},
-		suiteDef:   map[string]*node{}, stepSets: map[string]*node{}, runObjs: map[string]*runObjectKind{}, guardInfo: map[string]guardInfo{}, steps: map[string][]string{}, compiled: map[string][2][]*step{}}
+		preflights:  map[string][]preflight.Check{},
+		verifySteps: map[string][]*step{}, suiteDef: map[string]*node{}, stepSets: map[string]*node{}, runObjs: map[string]*runObjectKind{}, guardInfo: map[string]guardInfo{}, steps: map[string][]string{}, compiled: map[string][2][]*step{}}
 }
 
 func (l *loader) bad(path, format string, a ...any) {
@@ -495,6 +499,7 @@ func (l *loader) load() *Config {
 	}
 	cfg.guardTests = l.readGuardTests(l.root.get("guard_tests"))
 	cfg.compiled = l.compiled
+	cfg.verifySteps = l.verifySteps
 	if len(l.problems) > 0 {
 		return nil
 	}
