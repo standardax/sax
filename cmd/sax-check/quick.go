@@ -6,6 +6,7 @@ package main
 // of its own marked quick. A report never merges a quick folder with a full one.
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/saxconfig"
 )
@@ -105,6 +107,7 @@ func quickOp(o op, w io.Writer) (op, error) {
 	if dir == "" {
 		dir = "sax-quick-" + time.Now().Format("20060102-150405")
 	}
+	dir = filepath.Clean(dir) // one folder for the marker and the runs: "a/link/../new" is a/new for both
 	ents, err := os.ReadDir(dir)
 	switch {
 	case err == nil && len(ents) > 0:
@@ -145,11 +148,28 @@ func quickOp(o op, w io.Writer) (op, error) {
 // run then says the key is missing). Several set is refused: which one is the person's choice.
 func quickHarness(cfgDir, keyEnv string, getenv func(string) string) (string, error) {
 	if keyEnv != "" {
-		// -harness-key-env chose the key: its harness (harness=VAR), else sax's default's.
-		if h, _, ok := strings.Cut(strings.Split(keyEnv, ",")[0], "="); ok && strings.TrimSpace(h) != "" {
-			return strings.TrimSpace(h), nil
+		// -harness-key-env chose the key: its harness (harness=VAR), else sax's default's. Keys for
+		// several harnesses leave the choice to the person.
+		var named []string
+		for _, e := range strings.Split(keyEnv, ",") {
+			if strings.TrimSpace(e) == "" {
+				continue // as the run reads them: an empty entry names nothing
+			}
+			h := harness.Default
+			if n, _, ok := strings.Cut(e, "="); ok && strings.TrimSpace(n) != "" {
+				h = strings.TrimSpace(n)
+			}
+			if !slices.Contains(named, h) {
+				named = append(named, h)
+			}
 		}
-		return harness.Default, nil
+		switch len(named) {
+		case 0:
+			return harness.Default, nil
+		case 1:
+			return named[0], nil
+		}
+		return "", fmt.Errorf("--quick runs one agent, and -harness-key-env names keys for %s: pass -harness with one of them", strings.Join(named, ", "))
 	}
 	lock := readLock(cfgDir)
 	var set []string
@@ -201,51 +221,155 @@ func startQuick() (done func(), err error) {
 	if err := os.MkdirAll(m.dir, 0o700); err != nil {
 		return nil, fmt.Errorf("refused: --quick couldn't make its run folder: %v", err)
 	}
-	b, _ := json.MarshalIndent(m, "", "  ")
-	if err := os.WriteFile(filepath.Join(m.dir, quickFile), append(b, '\n'), 0o600); err != nil {
+	mine, wrote, err := markQuick(m)
+	if err != nil {
 		return nil, fmt.Errorf("refused: --quick couldn't mark its run folder (a quick run's results must never read as a full run's): %v", err)
 	}
 	return func() {
-		ents, err := os.ReadDir(m.dir)
+		root, err := os.OpenRoot(m.dir)
+		if err != nil {
+			return
+		}
+		defer root.Close()
+		ents, err := rootEntries(root)
 		if err != nil || len(ents) != 1 || ents[0].Name() != quickFile {
 			return // a run started: the folder stays marked
 		}
-		os.Remove(filepath.Join(m.dir, quickFile))
+		fi, err := root.Lstat(quickFile)
+		if err != nil || !os.SameFile(fi, mine) || !fi.ModTime().Equal(mine.ModTime()) {
+			return // not the marker this command made
+		}
+		if b, err := runfiles.ReadRegularMax(m.dir, quickFile, quickMarkerMax); err != nil || !bytes.Equal(b, wrote) {
+			return // a file system can reuse a removed file's identity: its content says too
+		}
+		root.Remove(quickFile)
 		if made {
 			os.Remove(m.dir)
 		}
 	}, nil
 }
 
-// isQuick reports whether dir, or a folder above it, was made under --quick.
-func isQuick(dir string) bool {
-	if _, err := os.Stat(filepath.Join(dir, quickFile)); err == nil {
-		return true
+// rootEntries are the entries of the folder root was opened on (the folder itself, whatever its
+// path names now).
+func rootEntries(root *os.Root) ([]os.DirEntry, error) {
+	d, err := root.Open(".")
+	if err != nil {
+		return nil, err
 	}
-	return quickAbove(dir)
+	defer d.Close()
+	return d.ReadDir(-1)
 }
 
-// quickAbove reports whether a folder above dir was made under --quick.
+// markQuick writes m's quick.json into its folder, through the folder's root, only when the
+// folder is still empty and has no marker (another quick run may have taken it since it was
+// checked): created exclusively, never through a link, 0600. It returns the marker's file info
+// and content, so only this marker is ever taken back out.
+func markQuick(m *quickMarker) (fs.FileInfo, []byte, error) {
+	root, err := os.OpenRoot(m.dir)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer root.Close()
+	if ents, err := rootEntries(root); err != nil {
+		return nil, nil, err
+	} else if len(ents) > 0 {
+		return nil, nil, fmt.Errorf("%s isn't empty any more", m.dir)
+	}
+	f, err := root.OpenFile(quickFile, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return nil, nil, err
+	}
+	b, _ := json.MarshalIndent(m, "", "  ")
+	b = append(b, '\n')
+	_, werr := f.Write(b)
+	fi, serr := f.Stat()
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if err := errors.Join(werr, serr); err != nil {
+		root.Remove(quickFile)
+		return nil, nil, err
+	}
+	return fi, b, nil
+}
+
+// quickMarkerMax is the most of a quick.json read: a marker is a few lines.
+const quickMarkerMax = 64 << 10
+
+// quickMarkerAt reports whether dir holds a quick run's marker: a regular quick.json (never
+// followed through a link, never a FIFO or a device) of valid JSON with "quick": true. A file of
+// that name that isn't one (another tool's quick.json) marks nothing.
+func quickMarkerAt(dir string) bool {
+	b, err := runfiles.ReadRegularMax(dir, quickFile, quickMarkerMax) // no link, FIFO or device; bounded
+	if err != nil {
+		return false
+	}
+	var m struct {
+		Quick bool `json:"quick"`
+	}
+	return json.Unmarshal(b, &m) == nil && m.Quick
+}
+
+// isQuick reports whether dir, or a folder above it, was made under --quick.
+func isQuick(dir string) bool {
+	return quickMarkerAt(dir) || quickAbove(dir)
+}
+
+// quickAbove reports whether a folder above dir (or dir itself where links lead) was made under
+// --quick: both as dir is written and where its links lead (dir, or its deepest folder that
+// exists, resolved), so a quick folder reached through a link is still one.
 func quickAbove(dir string) bool {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return false
 	}
-	for {
+	if real := resolvedPath(abs); real != abs && quickMarkerAt(real) {
+		return true
+	} else if real != abs && climbsToQuick(real) {
+		return true
+	}
+	return climbsToQuick(abs)
+}
+
+// quickAncestorsMax bounds quickAbove's climb (a path deeper than this is read to here).
+const quickAncestorsMax = 256
+
+// climbsToQuick reports whether a folder above abs holds a quick run's marker.
+func climbsToQuick(abs string) bool {
+	for range quickAncestorsMax {
 		up := filepath.Dir(abs)
 		if up == abs {
 			return false
 		}
 		abs = up
-		if _, err := os.Stat(filepath.Join(abs, quickFile)); err == nil {
+		if quickMarkerAt(abs) {
 			return true
 		}
+	}
+	return false
+}
+
+// resolvedPath is abs with its links followed: its deepest folder that exists resolved, and the
+// rest (not made yet) as written.
+func resolvedPath(abs string) string {
+	rest := ""
+	for p := abs; ; {
+		if real, err := filepath.EvalSymlinks(p); err == nil {
+			return filepath.Join(real, rest)
+		}
+		up := filepath.Dir(p)
+		if up == p {
+			return abs
+		}
+		rest = filepath.Join(filepath.Base(p), rest)
+		p = up
 	}
 }
 
 // quickBelow reports whether a folder under dir (dir itself left out) was made under --quick:
-// a report reading dir would read that quick run's runs too. Symbolic links aren't followed, as
-// the run readers don't.
+// a report reading dir would read that quick run's runs too. It walks as run discovery does
+// (runfiles): into every folder, links not followed, stopping only at a run's own folder, and
+// a folder's marker is read before deciding to stop there.
 func quickBelow(dir string) bool {
 	if real, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = real // a -run-dir given as a link is read where it points, as the runs are
@@ -255,28 +379,36 @@ func quickBelow(dir string) bool {
 		switch {
 		case err != nil || !d.IsDir():
 			return nil
-		case p != dir && skipBelowRun(p, d.Name()):
-			return filepath.SkipDir // a run's own folder: the agent's files, never a run folder's marker
-		case p != dir:
-			if _, err := os.Lstat(filepath.Join(p, quickFile)); err == nil {
-				found = true
-				return filepath.SkipAll
-			}
+		case p != dir && quickMarkerAt(p):
+			found = true
+			return filepath.SkipAll
+		case runFolder(p):
+			return filepath.SkipDir // a run's own folders (the agent's files, snapshots) hold no run
 		}
 		return nil
 	})
 	return found
 }
 
-// skipBelowRun reports whether quickBelow leaves folder p out: a run's folder (it holds
-// record.json; inside are the agent's files, which may hold anything), or a snapshot's or
-// sandbox's folder by its name.
-func skipBelowRun(p, name string) bool {
-	if slices.Contains([]string{"snap", "start", "work", "home", "bin", "node_modules", ".git"}, name) || strings.HasPrefix(name, ".exec-") {
-		return true
+// runFolder reports whether p is a run's folder, by run discovery's markers: a run's record or
+// classification, an upload claim, a run folder file, or the proxy's CA.
+func runFolder(p string) bool {
+	for _, name := range []string{runfiles.RecordMarker, runfiles.ClassificationMarker, runfiles.ClaimFile, runfiles.RunFolderFile} {
+		if fi, err := os.Lstat(filepath.Join(p, name)); err == nil && fi.Mode().IsRegular() {
+			return true
+		}
 	}
-	_, err := os.Lstat(filepath.Join(p, "record.json"))
-	return err == nil
+	// The proxy's CA, each folder on its way a real folder (a link there marks no run).
+	parts := strings.Split(runfiles.ProxyCAFile, "/")
+	at := p
+	for i, part := range parts {
+		at = filepath.Join(at, part)
+		fi, err := os.Lstat(at)
+		if err != nil || i < len(parts)-1 && !fi.IsDir() || i == len(parts)-1 && !fi.Mode().IsRegular() {
+			return false
+		}
+	}
+	return true
 }
 
 // quickRunGuard refuses a run without --quick into a quick run's folder (or one above or below
@@ -288,12 +420,21 @@ func quickRunGuard(o op, quick bool) error {
 	}
 	var dir string
 	l := suiteLineOf(o)
-	switch c := l.cmd.name; {
+	c := l.cmd.name
+	switch {
 	case o.Handler == opCheck && !reportOp(o):
 		p, _ := parsedCheck(o.Args)
 		dir = p.runDir
 	case c == "run" || c == "fix" || c == "pick" || c == "validate" && l.cmd.on("live"):
 		dir = l.cmd.value("run-dir")
+	}
+	if c == "judge" || c == "accept" || c == "outcomes" {
+		// A quick run is a sample: never judged again, accepted into sax.lock or read as the
+		// cases' outcomes (no record says it's quick; its folder does).
+		// A folder holding a quick one counts too (outcomes reads every run under its folder).
+		if d := l.cmd.value("run-dir"); d != "" && (isQuick(d) || quickBelow(d)) {
+			return fmt.Errorf("refused: %s is a quick run's folder: %s doesn't take quick runs (a sample, one run each); run the cases in full", d, c)
+		}
 	}
 	if dir == "" {
 		return nil

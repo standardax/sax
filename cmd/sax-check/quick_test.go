@@ -187,3 +187,182 @@ func TestQuickFolders(t *testing.T) {
 		t.Errorf("-harness-key-env: %s %v", h, err)
 	}
 }
+
+// writeMarker writes a quick.json holding body into dir.
+func writeMarker(t *testing.T, dir, body string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, quickFile), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestQuickMarkerRead: only a regular quick.json saying "quick": true marks a folder; another
+// tool's quick.json, a link to a marker or a damaged one marks nothing, above or below.
+func TestQuickMarkerRead(t *testing.T) {
+	top := t.TempDir()
+	writeMarker(t, top, `{"name": "another tool's file"}`)
+	run := filepath.Join(top, "out")
+	if isQuick(run) || quickRunGuard(op{opSuite, []string{"-config", "F", "-mode", "cases", "--", "run", "-run-dir", run}}, false) != nil {
+		t.Error("an unrelated quick.json above marks the folder quick")
+	}
+	real := t.TempDir()
+	writeMarker(t, real, `{"quick": true}`)
+	linked := t.TempDir()
+	if err := os.Symlink(filepath.Join(real, quickFile), filepath.Join(linked, quickFile)); err != nil {
+		t.Fatal(err)
+	}
+	if quickMarkerAt(linked) {
+		t.Error("a link to a marker marks its folder")
+	}
+	damaged := t.TempDir()
+	writeMarker(t, damaged, `{"quick": tr`)
+	if quickMarkerAt(damaged) || !quickMarkerAt(real) {
+		t.Error("a damaged marker marks, or a marker doesn't")
+	}
+}
+
+// TestQuickThroughLinks: a quick folder reached through a link is still a quick folder, above
+// the run folder too.
+func TestQuickThroughLinks(t *testing.T) {
+	q := t.TempDir()
+	writeMarker(t, q, `{"quick": true}`)
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(q, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{link, filepath.Join(link, "case-a"), filepath.Join(link, "not-yet", "deeper")} {
+		if !isQuick(d) {
+			t.Errorf("%s: not quick", d)
+		}
+		if err := quickRunGuard(op{opSuite, []string{"-config", "F", "-mode", "cases", "run", "-run-dir", d}}, false); err == nil {
+			t.Errorf("%s: a full run into a quick folder through a link", d)
+		}
+	}
+}
+
+// TestQuickBelowWalksAsDiscovery: a quick folder under a name a run's own folders use (work,
+// home, bin...) is found, as run discovery finds runs there; a run's own folders aren't read.
+func TestQuickBelowWalksAsDiscovery(t *testing.T) {
+	d := t.TempDir()
+	writeMarker(t, filepath.Join(d, "work"), `{"quick": true}`)
+	if !quickBelow(d) {
+		t.Error("a quick folder named work isn't seen")
+	}
+	d2 := t.TempDir()
+	run := filepath.Join(d2, "case-a")
+	writeMarker(t, filepath.Join(run, "work"), `{"quick": true}`) // the agent's own files
+	if err := os.WriteFile(filepath.Join(run, "record.json"), []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if quickBelow(d2) {
+		t.Error("a marker inside a run's own files read as a quick folder")
+	}
+	d3 := t.TempDir()
+	writeMarker(t, d3, `{"quick": true}`)
+	if err := os.WriteFile(filepath.Join(d3, "record.json"), []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !quickBelow(filepath.Dir(d3)) {
+		t.Error("a quick run folder that is itself a run isn't seen")
+	}
+	// A run folder given itself: its own files (an agent's own quick run) aren't read.
+	if quickBelow(run) {
+		t.Error("a run folder's own files read as a quick folder")
+	}
+	// A proxy folder that is a link marks no run: discovery walks in, and so does quickBelow.
+	d4 := t.TempDir()
+	ca := t.TempDir()
+	os.MkdirAll(filepath.Join(ca, "out"), 0o700)
+	os.WriteFile(filepath.Join(ca, "out", "ca.pem"), []byte("x"), 0o600)
+	os.MkdirAll(filepath.Join(d4, "x"), 0o700)
+	os.Symlink(ca, filepath.Join(d4, "x", "proxy"))
+	writeMarker(t, filepath.Join(d4, "x", "q"), `{"quick": true}`)
+	if !quickBelow(d4) {
+		t.Error("a linked proxy folder hid a quick folder")
+	}
+}
+
+// TestMarkQuickExclusive: the marker is made only in a folder still empty, never over another,
+// and only the marker this command made is taken back out.
+func TestMarkQuickExclusive(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "q")
+	old := pendingQuick
+	defer func() { pendingQuick = old }()
+	pendingQuick = &quickMarker{Quick: true, Harness: "claude-code", dir: dir}
+	done, err := startQuick()
+	if err != nil || !quickMarkerAt(dir) {
+		t.Fatalf("marker: %v", err)
+	}
+	if fi, err := os.Stat(filepath.Join(dir, quickFile)); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("marker mode: %v %v", fi.Mode(), err)
+	}
+	if _, err := startQuick(); err == nil {
+		t.Error("a second quick run marked a marked folder")
+	}
+	// Another marker in its place: done leaves it.
+	os.Remove(filepath.Join(dir, quickFile))
+	writeMarker(t, dir, `{"quick": true, "harness": "codex"}`)
+	done()
+	if !quickMarkerAt(dir) {
+		t.Error("done removed a marker it didn't make")
+	}
+	busy := t.TempDir()
+	os.WriteFile(filepath.Join(busy, "record.json"), []byte(`{}`), 0o600)
+	pendingQuick = &quickMarker{Quick: true, dir: busy}
+	if _, err := startQuick(); err == nil {
+		t.Error("a folder that filled up since it was checked was marked")
+	}
+	// A link planted where the marker goes is never written through.
+	planted := t.TempDir()
+	target := filepath.Join(t.TempDir(), "elsewhere")
+	os.Symlink(target, filepath.Join(planted, quickFile))
+	if _, _, err := markQuick(&quickMarker{Quick: true, dir: planted}); err == nil {
+		t.Error("marked through a planted link")
+	}
+	if _, err := os.Stat(target); err == nil {
+		t.Error("wrote through a planted link")
+	}
+}
+
+// TestQuickRefusedByJudgeAcceptOutcomes: a quick run isn't judged again, accepted or read as the
+// cases' outcomes.
+func TestQuickRefusedByJudgeAcceptOutcomes(t *testing.T) {
+	q := t.TempDir()
+	writeMarker(t, q, `{"quick": true}`)
+	full := t.TempDir()
+	for _, cmd := range []string{"judge", "accept", "outcomes"} {
+		if err := quickRunGuard(op{opSuite, []string{"-config", "F", "-mode", "cases", "--", cmd, "-run-dir", filepath.Join(q, "case-a")}}, false); err == nil {
+			t.Errorf("%s took a quick run", cmd)
+		}
+		if err := quickRunGuard(op{opSuite, []string{"-config", "F", "-mode", "cases", "--", cmd, "-run-dir", full}}, false); err != nil {
+			t.Errorf("%s refused a full run: %v", cmd, err)
+		}
+	}
+	// outcomes reads every run under its folder: a quick folder below it is refused too.
+	parent := t.TempDir()
+	writeMarker(t, filepath.Join(parent, "q"), `{"quick": true}`)
+	for _, cmd := range []string{"judge", "accept", "outcomes"} {
+		if err := quickRunGuard(op{opSuite, []string{"-config", "F", "-mode", "cases", "--", cmd, "-run-dir", parent}}, false); err == nil {
+			t.Errorf("%s took a folder holding a quick one", cmd)
+		}
+	}
+}
+
+// TestQuickHarnessKeyEnvs: keys for several harnesses leave the choice to the person.
+func TestQuickHarnessKeyEnvs(t *testing.T) {
+	if _, err := quickHarness(t.TempDir(), "claude-code=K1,codex=K2", func(string) string { return "" }); err == nil {
+		t.Error("two harnesses' keys: one chosen silently")
+	}
+	if h, err := quickHarness(t.TempDir(), "codex=K2", func(string) string { return "" }); err != nil || h != "codex" {
+		t.Errorf("one harness's key: %q %v", h, err)
+	}
+	if h, err := quickHarness(t.TempDir(), "K", func(string) string { return "" }); err != nil || h != "claude-code" {
+		t.Errorf("a bare key: %q %v", h, err)
+	}
+	if h, err := quickHarness(t.TempDir(), "codex=K,", func(string) string { return "" }); err != nil || h != "codex" {
+		t.Errorf("a trailing comma: %q %v", h, err)
+	}
+}
