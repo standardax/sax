@@ -275,6 +275,8 @@ type loader struct {
 	// grading reads of it is required as recorded, never filled with a hand-written fixture's
 	// defaults (a status of 200, a GET, the exercise's times).
 	strictRec bool
+	// casesByID are the config's cases, once read (recordProofParts).
+	casesByID map[string]sax.Case
 	// testProofs are the config's tests' records by name, and exampleRefs the names a judge's
 	// examples give, checked once the tests are read.
 	testProofs  map[string]sax.Proof
@@ -513,6 +515,7 @@ func (l *loader) load() *Config {
 	}
 	cfg.recordProof = l.recordProof
 	cfg.recordParts = l.recordProofParts
+	l.casesByID = cfg.cases // recordProofParts checks a format-2 file against its case, as readTests does
 	cfg.guardTests = l.readGuardTests(l.root.get("guard_tests"))
 	cfg.compiled = l.compiled
 	cfg.verifySteps = l.verifySteps

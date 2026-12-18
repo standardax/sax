@@ -107,7 +107,15 @@ func (l *loader) recordProofParts(b []byte, caseID string) (sax.Proof, replayPar
 	}
 	parts := l.readReplayHeader(n)
 	parts.reqs = recordedReqs(n)
+	// A format-2 file is read as strictly as a test of it is (readTests), so what an import writes
+	// is what its test will load.
+	l.strictRec = parts.format == replayV2
 	build := append(l.computedState(caseID, n), l.testRecord(n)...)
+	if cs, ok := l.casesByID[caseID]; ok && l.strictRec {
+		l.declaredAnswers(n, cs)
+		l.givenOfCase(n, cs)
+	}
+	l.strictRec = false
 	if len(l.problems) > before {
 		ps := l.problems[before:]
 		l.problems = l.problems[:before]
