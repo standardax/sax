@@ -1119,7 +1119,7 @@ func appWithoutExercise(c *Node) (*Node, string) {
 	}
 	for _, k := range c.Get("env").keysOrNil() {
 		v := strings.ToLower(text(c.Get("env").Get(k)))
-		if k == "PORT" || strings.Contains(v, "localhost") || strings.Contains(v, "127.0.0.1") || strings.Contains(v, "[::1]") || strings.Contains(v, "0.0.0.0") {
+		if strings.EqualFold(k, "PORT") || strings.Contains(v, "localhost") || strings.Contains(v, "127.0.0.1") || strings.Contains(v, "[::1]") || strings.Contains(v, "0.0.0.0") {
 			return c.Get("env").Get(k), fmt.Sprintf("env.%s points at an app", k)
 		}
 	}
