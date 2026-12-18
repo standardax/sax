@@ -64,12 +64,11 @@ func TestExamplesCheck(t *testing.T) {
 	}
 }
 
-// TestBuildExampleLoads: the future build example the topic labels as such (it uses what this
-// sax refuses until the engine reads it) loads but for those refusals.
+// TestBuildExampleLoads: the fuller build example the examples topic names loads with no error.
 func TestBuildExampleLoads(t *testing.T) {
 	_, ds := configv2.Load(filepath.Join("..", "..", "examples", "v2", "veridex", "sax.yaml"))
 	for _, d := range ds {
-		if d.Level == configv2.Error && d.Code != "V-NEEDS-ENGINE" {
+		if d.Level == configv2.Error {
 			t.Errorf("veridex: %v", d)
 		}
 	}

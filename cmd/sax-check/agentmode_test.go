@@ -80,8 +80,17 @@ func TestInstructions(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &j); err != nil || j["schema_version"] != "config.v2" || j["topic"] != "proof" {
 		t.Errorf("json: %v %v", err, j)
 	}
+	if _, ok := j["summaries"].(map[string]any)["exercise"]; !ok {
+		t.Errorf("json: no summaries: %v", j)
+	}
 	if code := run(context.Background(), []string{"instructions", "kinds"}, &out, &errb); code != 2 {
 		t.Errorf("unknown topic: exit %d", code)
+	}
+	// skill: the whole sax-author skill, as the repository has it, with no topic footer.
+	out.Reset()
+	want, _ := os.ReadFile("../../skills/sax-author/SKILL.md")
+	if code := run(context.Background(), []string{"instructions", "skill"}, &out, &errb); code != 0 || out.String() != string(want) {
+		t.Errorf("skill: exit %d, %d bytes, want the %d of SKILL.md", code, out.Len(), len(want))
 	}
 }
 

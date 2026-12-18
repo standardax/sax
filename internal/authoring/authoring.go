@@ -11,24 +11,26 @@ import (
 	"strings"
 )
 
-//go:embed topics/*.md examples/*.yaml
+//go:embed topics/*.md examples/*.yaml skill/*.md
 var files embed.FS
 
 // SchemaVersion is the config format the guidance describes.
 const SchemaVersion = "config.v2"
 
 // Topics are the topics, in the order the index lists them.
-var Topics = []string{"config", "proof", "verify", "guards", "tasks", "assets", "approval", "examples", "convert"}
+var Topics = []string{"flow", "config", "tasks", "verify", "proof", "exercise", "guards", "assets", "approval", "examples", "convert"}
 
 // Summary is each topic's one line, for the index.
 var Summary = map[string]string{
+	"flow":     "the authoring flow: write, check, approve, record, review",
 	"config":   "writing sax.yaml, start to finish",
 	"proof":    "what proves a case: facts, the exercise, criteria",
 	"verify":   "verify and advise facts, strongest first",
+	"exercise": "trying the work: exercise run or prompt, retry, go-ahead",
 	"guards":   "guards, keys and their classes",
 	"tasks":    "writing tasks in a developer's words",
 	"assets":   "starter repos and the exercise",
-	"approval": "what a person approves: spend, live keys",
+	"approval": "what a person approves: consent, spend, live keys",
 	"examples": "a passing and a failing case of each shape",
 	"convert":  "converting a v1 vendor.json",
 }
@@ -38,7 +40,7 @@ var exampleRE = regexp.MustCompile(`\{\{example ([a-z-]+)\}\}`)
 // Text is a topic's text, its examples written in.
 func Text(topic string) (string, error) {
 	if !slices.Contains(Topics, topic) {
-		return "", fmt.Errorf("no topic %q: the topics are %s", topic, strings.Join(Topics, ", "))
+		return "", fmt.Errorf("no topic %q: the topics are %s; or skill, the whole skill", topic, strings.Join(Topics, ", "))
 	}
 	b, err := files.ReadFile("topics/" + topic + ".md")
 	if err != nil {
@@ -82,6 +84,7 @@ func Index() string {
 	for _, t := range Topics {
 		fmt.Fprintf(&b, "  %-9s %s\n", t, Summary[t])
 	}
+	b.WriteString("\nsax-check instructions skill prints all of it: the sax-author skill.\n")
 	return b.String()
 }
 
