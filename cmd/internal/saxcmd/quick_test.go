@@ -16,7 +16,7 @@ const suiteExample = "../../../docs/check/config-suites-example.json"
 // marked quick, and the plan said; a selection or -n of the author's is refused.
 func TestQuickOp(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "q")
-	o, err := commandOp([]string{"experience", "run", "-config", suiteExample, "-harness", "codex,claude-code", "-run-dir", dir}, defaultLowering)
+	o, err := lowerOp([]string{"experience", "run", "-config", suiteExample, "-harness", "codex,claude-code", "-run-dir", dir}, defaultLowering)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,12 +65,12 @@ func TestQuickOp(t *testing.T) {
 	}
 	pendingQuick = nil
 	for _, extra := range [][]string{{"-all"}, {"-n", "3"}, {"-case", "x"}, {"-runners", "codex=m"}, {"-run-dir", dir}} {
-		o, _ := commandOp(append([]string{"experience", "run", "-config", suiteExample}, extra...), defaultLowering)
+		o, _ := lowerOp(append([]string{"experience", "run", "-config", suiteExample}, extra...), defaultLowering)
 		if _, err := quickOp(o, &plan); err == nil {
 			t.Errorf("%v: not refused", extra)
 		}
 	}
-	if o, _ := commandOp([]string{"experience", "run", "-config", examplePath}, defaultLowering); true {
+	if o, _ := lowerOp([]string{"experience", "run", "-config", examplePath}, defaultLowering); true {
 		if _, err := quickOp(o, &plan); err == nil {
 			t.Error("--quick on a vendor.json of tasks")
 		}
@@ -157,14 +157,14 @@ func TestQuickFolders(t *testing.T) {
 		{[]string{"-config", examplePath, "-report", "-run-dir", full}, true},
 	} {
 		var notes []string
-		o, oerr := commandOp(c.args, defaultLowering)
+		o, oerr := lowerOp(c.args, defaultLowering)
 		if _, err := withQuick(o, oerr, false, &notes); (err == nil) != c.ok {
 			t.Errorf("%v: %v", c.args, err)
 		}
 	}
 	var out, errb bytes.Buffer
 	// A command refused after quickOp set the marker (-estimate-only with --fail-on) leaves none.
-	entry(context.Background(), []string{"--quick", "experience", "run", "-config", suiteExample, "-run-dir", filepath.Join(parent, "q2"), "-estimate-only",
+	entry(context.Background(), []string{"--quick", "test", "use", "-config", suiteExample, "-run-dir", filepath.Join(parent, "q2"), "-estimate-only",
 		"-harness", "codex", "--fail-on", "use.pass_rate:min=1%"}, &out, &errb)
 	if pendingQuick != nil {
 		t.Error("pendingQuick outlived its command")
@@ -178,7 +178,7 @@ func TestQuickFolders(t *testing.T) {
 		t.Error("a snapshot's quick.json counted")
 	}
 	// --quick refuses -store; -harness-key-env chooses the harness.
-	o, _ := commandOp([]string{"experience", "run", "-config", suiteExample, "-store", "s3://x"}, defaultLowering)
+	o, _ := lowerOp([]string{"experience", "run", "-config", suiteExample, "-store", "s3://x"}, defaultLowering)
 	var plan bytes.Buffer
 	if _, err := quickOp(o, &plan); err == nil {
 		t.Error("--quick with -store")

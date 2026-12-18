@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // aliasKinds stand in for reading a config: tasks.json is a vendor.json of tasks, suite.json a
@@ -26,12 +27,26 @@ var aliasLowering = lowering{
 		}
 		return "", fmt.Errorf("%s: no such config", path)
 	},
-	find: func() (string, error) { return "", errors.New("no config here") },
+	find:   func() (string, error) { return "", errors.New("no config here") },
+	now:    func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) },
+	getenv: func(string) string { return "" },
+	folderKind: func(dir string) string {
+		return map[string]string{"pickdir": "pick", "checkdir": "check"}[filepath.Base(dir)]
+	},
 }
+
+// stubDir is a paid run's own folder under aliasLowering's clock: canonical leaves it out, as an
+// old form without -run-dir names none (the new forms always save).
+const stubDir = "20260102-030405"
 
 // documentedOldForms are every documented old command line (docs/check/commands.md, "Old command
 // forms"), with tasks.json (a vendor.json of tasks) and suite.json (a config suite).
 var documentedOldForms = []string{
+	"-config tasks.json",
+	"-config tasks.json -keyed -no-pick -harness claude-code -max-usd 5 -yes -run-dir out",
+	"-config tasks.json -estimate-only",
+	"-config tasks.json -keyed -allow-live -live-notice ABCD",
+	"live-notice -config tasks.json -mode keyed -max-usd 10 -json",
 	"-config tasks.json -static-only",
 	"-config tasks.json -static-only -with-peers -json -run-dir out",
 	"-run-dir out -config tasks.json -report",
@@ -77,13 +92,8 @@ var documentedOldForms = []string{
 	"suite -mode cases -- schema",
 }
 
-// unchangedForms keep their form: no note.
+// unchangedForms keep their form: no note (config is newer than the last release).
 var unchangedForms = []string{
-	"-config tasks.json",
-	"-config tasks.json -keyed -no-pick -harness claude-code -max-usd 5 -yes -run-dir out",
-	"-config tasks.json -estimate-only",
-	"-config tasks.json -keyed -allow-live -live-notice ABCD",
-	"live-notice -config tasks.json -mode keyed -max-usd 10 -json",
 	"config check -config suite.json",
 	"config schema -v1",
 }
@@ -104,6 +114,12 @@ var untranslatedForms = []string{
 // suiteFlags' order with -mode's default written out, and the check's -config, -static-only and
 // -report first. Flag parsing doesn't depend on that order.
 func canonical(o op) op {
+	if i := slices.Index(o.Args, "-run-dir"); i >= 0 && i+1 < len(o.Args) && strings.HasSuffix(o.Args[i+1], stubDir) {
+		o.Args = slices.Delete(slices.Clone(o.Args), i, i+2)
+	}
+	if o.Handler == opFind {
+		o.Handler = opCheck // test find prints; its old form saved a folder of its own
+	}
 	switch o.Handler {
 	case opSuite:
 		i := slices.Index(o.Args, "--")
@@ -117,7 +133,13 @@ func canonical(o op) op {
 		if _, ok := p.flags["mode"]; !ok {
 			p.flags["mode"] = modeKeyed
 		}
-		return suiteOp(p.flags, o.Args[i+1], o.Args[i+2:])
+		cmd := slices.Clone(o.Args[i+2:])
+		if k := slices.Index(cmd, "-keyless"); k > 0 && o.Args[i+1] == "run" {
+			// run's -keyless where it stands: test use --keyless puts it first, the old form
+			// where it was given; the flag parse reads both alike.
+			cmd = append([]string{"-keyless"}, slices.Delete(cmd, k, k+1)...)
+		}
+		return suiteOp(p.flags, o.Args[i+1], cmd)
 	case opCheck:
 		var cfg string
 		var static, report bool
@@ -155,11 +177,12 @@ func TestAliasGoldens(t *testing.T) {
 	var g strings.Builder
 	for _, line := range documentedOldForms {
 		old := strings.Fields(line)
-		now, ok := modernize(old, aliasLowering.kindOf)
+		internal, ok := modernize(old, aliasLowering.kindOf)
 		if !ok {
 			t.Errorf("%s: no new form", line)
 			continue
 		}
+		now := fromPillar(internal)
 		oldOp, err := commandOp(old, aliasLowering)
 		if err != nil {
 			t.Errorf("%s: %v", line, err)
@@ -178,7 +201,7 @@ func TestAliasGoldens(t *testing.T) {
 		} else if a, b := canonical(oldOp), canonical(newOp); a.String() != b.String() {
 			t.Errorf("%s\n  new %s\n  old op %s\n  new op %s", line, strings.Join(now, " "), a, b)
 		}
-		fmt.Fprintf(&g, "old: sax-check %s\nnew: sax-check %s\nop:  %s\n\n", line, strings.Join(now, " "), canonical(newOp))
+		fmt.Fprintf(&g, "old: sax-check %s\nnew: sax %s\nop:  %s\n\n", line, strings.Join(now, " "), canonical(newOp))
 	}
 	for _, line := range unchangedForms {
 		if now, ok := modernize(strings.Fields(line), aliasLowering.kindOf); ok {
@@ -232,7 +255,7 @@ func TestLoweredOpsParse(t *testing.T) {
 		if !ok {
 			continue
 		}
-		o, err := commandOp(now, aliasLowering)
+		o, err := commandOp(fromPillar(now), aliasLowering)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -260,20 +283,41 @@ func TestLoweredOpsParse(t *testing.T) {
 	}
 }
 
-// TestPillarRefusals: what the new forms refuse, before anything runs.
+// TestPillarRefusals: what the new forms refuse, before anything runs; the words the tree
+// replaced before any release are refused, naming their new forms.
 func TestPillarRefusals(t *testing.T) {
 	for line, want := range map[string]string{
-		"experience": "needs a command",
-		"experience run -config tasks.json -- -all":                   `take no "--"`,
-		"experience run -config tasks.json -config x":                 "given twice",
-		"experience run -config tasks.json -mode pick":                "preference run",
-		"experience run -config tasks.json -mode keyless":             "discover keyless",
-		"experience run -config tasks.json --accountless -mode keyed": "disagree",
-		"discover probe -config tasks.json -keyed":                    "takes no -keyed",
-		"discover keyless -config tasks.json -mode keyed":             "must be keyless",
-		"discover nothing":            "isn't a command",
-		"experience run":              "no config here",
-		"report -config nowhere.json": "no such config",
+		"experience run -config tasks.json":                    "sax test use",
+		"discover probe -config tasks.json":                    "sax test find",
+		"preference run -config tasks.json":                    "sax test pick",
+		"judge -config tasks.json -case a":                     "--regrade --case",
+		"mcp-auth -server docs":                                "sax auth mcp",
+		"test use -config tasks.json -- -all":                  `take no "--"`,
+		"test use -config tasks.json -config x":                "given twice",
+		"test use -config tasks.json -mode pick":               "sax test pick",
+		"test use -config tasks.json -mode keyless":            "sax test use --keyless",
+		"test use --no-account -config tasks.json -mode keyed": "disagree",
+		"test use --keyless --no-account -config tasks.json":   "give one",
+		"test find -config tasks.json -keyed":                  "takes no -keyed",
+		"test find --dry-run -config tasks.json":               "takes no --dry-run",
+		"test use --keyless -config tasks.json -mode keyed":    "must be keyless",
+		"test nothing":                 "a stage (find, pick or use)",
+		"test sax.yaml":                "--config sax.yaml",
+		"test use":                     "no config here",
+		"test -config tasks.json -n 3": "--full",
+		"test use --out a -run-dir b -config tasks.json":     "give one",
+		"fix -config tasks.json":                             "fix takes one case",
+		"fix a b -config tasks.json":                         "fix takes one case",
+		"fix a -case b -config tasks.json":                   "no -case",
+		"report out --rebuild --outcomes -config tasks.json": "give one of",
+		"report out --case a -config tasks.json":             "--case goes with --regrade",
+		"report out --regrade -config tasks.json":            "can't tell",
+		"report --compare a -config tasks.json":              "two run folders",
+		"validate --examples --autofix -config suite.json":   "give one of",
+		"validate --dry-run -config suite.json":              "--dry-run goes with --autofix",
+		"report -config nowhere.json":                        "no such config",
+		"help nothing":                                       "no such command or topic",
+		"auth":                                               "sax auth mcp",
 	} {
 		_, err := commandOp(strings.Fields(line), aliasLowering)
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -285,19 +329,44 @@ func TestPillarRefusals(t *testing.T) {
 // TestNewOnlyForms: commands with no old form lower as documented.
 func TestNewOnlyForms(t *testing.T) {
 	for line, want := range map[string]string{
-		"preference reclassify -config tasks.json -run-dir out": "suite -config tasks.json -mode pick -- pick -reclassify -run-dir out",
-		"experience record -config suite.json -approve abc":     "suite -config suite.json -mode cases -- record -approve abc",
-		"discover keyless -config suite.json -label x":          "suite -config suite.json -mode cases -- run -keyless -label x",
-		"discover keyless -config suite.json -keyless":          "suite -config suite.json -mode cases -- run -keyless -keyless",
-		"experience run --accountless -config tasks.json":       "suite -config tasks.json -mode accountless -- run",
-		"experience validate --live -config suite.json":         "suite -config suite.json -mode cases -- validate --live",
-		"test -config suite.json":                               "suite -config suite.json -mode cases -- test",
-		"judge -config suite.json -mode keyed -case a":          "suite -config suite.json -mode keyed -- judge -case a",
-		"discover inventory -inventory inv.json":                "inventory -inventory inv.json",
-		"discover brief example.com -o b.md":                    "brief example.com -o b.md",
-		"help":                                                  "help ",
-		"help experience":                                       "help experience",
-		"report -config tasks.json -mode pick -run-dir out":     "suite -config tasks.json -mode pick -- report -run-dir out",
+		"report pickdir --regrade -config tasks.json":       "suite -config tasks.json -mode pick -- pick -reclassify -run-dir pickdir",
+		"report checkdir --regrade -config tasks.json":      "check -config tasks.json -report -run-dir checkdir -rejudge",
+		"report out --regrade --case a -config suite.json":  "suite -config suite.json -mode cases -- judge -case a -run-dir out",
+		"config record -config suite.json -approve abc":     "suite -config suite.json -mode cases -- record -approve abc",
+		"test use --keyless -config suite.json -label x":    "suite -config suite.json -mode cases -- run -keyless -label x -run-dir sax-use-" + stubDir,
+		"test use --no-account -config tasks.json":          "suite -config tasks.json -mode accountless -- run -run-dir sax-use-" + stubDir,
+		"test use --no-account -config tasks.json --out o":  "suite -config tasks.json -mode accountless -- run -run-dir o",
+		"test use --dry-run -config tasks.json":             "suite -config tasks.json -mode keyed -- run -estimate-only",
+		"test use --list -config suite.json":                "suite -config suite.json -mode cases -- list",
+		"test pick -config tasks.json":                      "suite -config tasks.json -mode pick -- pick -run-dir sax-pick-" + stubDir,
+		"test find -config tasks.json":                      "find -config tasks.json -static-only",
+		"test find -config tasks.json --out o":              "check -config tasks.json -static-only -run-dir o",
+		"test -config tasks.json --full":                    "check -config tasks.json",
+		"test -config tasks.json":                           "check -config tasks.json -no-pick -n 1 -harness claude-code -max-usd 5",
+		"test -config tasks.json --dry-run --max-usd 2":     "check -config tasks.json --max-usd 2 -estimate-only -no-pick -n 1 -harness claude-code",
+		"test -config suite.json":                           "suite -config suite.json -mode cases -- run --quick -harness claude-code",
+		"test -config suite.json --full":                    "suite -config suite.json -mode cases -- run -run-dir sax-use-" + stubDir,
+		"test example.com":                                  "brief example.com -print",
+		"test localhost:3000 -local --out b":                "brief localhost:3000 -out-dir b -local",
+		"fix signup -config suite.json --pages a=b":         "suite -config suite.json -mode cases -- fix -case signup --pages a=b -run-dir sax-fix-" + stubDir,
+		"fix signup --dry-run -config suite.json":           "suite -config suite.json -mode cases -- fix -case signup -estimate-only",
+		"report a b --compare -config suite.json":           "suite -config suite.json -mode cases -- report -compare a b",
+		"report out -failures -config suite.json":           "suite -config suite.json -mode cases -- report -failures out",
+		"validate --examples -config suite.json":            "suite -config suite.json -mode cases -- test",
+		"validate --autofix --dry-run -config suite.json":   "config check --fix -config suite.json --dry-run",
+		"validate --accept out -config tasks.json":          "suite -config tasks.json -mode keyed -- accept -run-dir out",
+		"validate --live -config suite.json":                "suite -config suite.json -mode cases -- validate --live",
+		"auth mcp -config tasks.json -server docs":          "suite -config tasks.json -mode keyed -- mcp-auth -server docs",
+		"config pin -config suite.json":                     "suite -config suite.json -mode cases -- pin",
+		"config crawl -config tasks.json -run-dir out":      "crawl -config tasks.json -run-dir out",
+		"config inventory -inventory inv.json":              "inventory -inventory inv.json",
+		"config live-notice -config tasks.json":             "live-notice -config tasks.json",
+		"help":                                              "help ",
+		"help test":                                         "help test",
+		"help guards":                                       "instructions guards",
+		"help config":                                       "instructions config",
+		"test -h":                                           "help test",
+		"report -config tasks.json -mode pick -run-dir out": "suite -config tasks.json -mode pick -- report -run-dir out",
 	} {
 		o, err := commandOp(strings.Fields(line), aliasLowering)
 		if err != nil || o.String() != want {
@@ -316,7 +385,7 @@ func TestDeprecationNote(t *testing.T) {
 	}
 	var out, errb bytes.Buffer
 	entry(context.Background(), []string{"suite", "-mode", "cases", "--", "schema"}, &out, &errb)
-	if got := errb.String(); strings.Count(got, "note:") != 1 || !strings.Contains(got, "is now `sax-check config schema --v1`") || strings.Contains(out.String(), "note:") {
+	if got := errb.String(); strings.Count(got, "note:") != 1 || !strings.Contains(got, "is now `sax config schema --v1`") || strings.Contains(out.String(), "note:") {
 		t.Errorf("old form: stderr %q", got)
 	}
 	errb.Reset()
@@ -342,7 +411,7 @@ func TestKindOfFile(t *testing.T) {
 // argument with a space.
 func TestShownLine(t *testing.T) {
 	got := shownLine([]string{"suite", "-config", "/a/b/vendor.json", "--config=/c/d/sax.yaml", "--", "run", "-label", "a b"})
-	if want := `sax-check suite -config vendor.json --config=sax.yaml -- run -label "a b"`; got != want {
+	if want := `sax suite -config vendor.json --config=sax.yaml -- run -label "a b"`; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }

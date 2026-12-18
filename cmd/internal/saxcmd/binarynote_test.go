@@ -41,12 +41,14 @@ func TestBinaryNote(t *testing.T) {
 		n             int
 		binary, asSax bool
 	}{
-		{"unchanged form", "-config " + cfg, 1, true, false},
+		{"unchanged form", "config schema -v1", 1, true, false},
+		{"new form", "test find -config " + cfg + " -h", 0, false, false},
 		{"old form", "-config " + cfg + " -static-only", 1, false, false},
 		{"help", "help", 0, false, false},
-		{"-h", "-config " + cfg + " -h", 0, false, false},
+		{"-h", "test -h", 0, false, false},
 		{"-version", "-version", 0, false, false},
-		{"as sax", "-config " + cfg, 0, false, true},
+		{"as sax", "config schema -v1", 0, false, true},
+		{"old form as sax", "-config " + cfg, 1, false, true},
 	} {
 		invokedAs = oldName
 		if c.asSax {
@@ -60,7 +62,7 @@ func TestBinaryNote(t *testing.T) {
 	}
 	invokedAs = oldName
 	var out, errb bytes.Buffer
-	entry(context.Background(), []string{"-config", cfg, "--format", "json"}, &out, &errb)
+	entry(context.Background(), []string{"config", "expand", "-config", cfg, "--format", "json"}, &out, &errb)
 	var res struct{ Warnings []string }
 	if err := json.Unmarshal(out.Bytes(), &res); err != nil || len(res.Warnings) != 1 || res.Warnings[0] != binaryNote || strings.Contains(errb.String(), "note:") {
 		t.Errorf("--format json: %v %q, stderr %q", err, res.Warnings, errb.String())

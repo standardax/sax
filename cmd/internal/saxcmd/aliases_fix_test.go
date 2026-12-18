@@ -13,12 +13,12 @@ import (
 	"github.com/standardax/sax/internal/cli"
 )
 
-// TestKeylessAlwaysInjected: discover keyless always gives run -keyless first, and refuses any
+// TestKeylessAlwaysInjected: test use --keyless always gives run -keyless first, and refuses any
 // -keyless that doesn't read as true, wherever it stands (even as another flag's value).
 func TestKeylessAlwaysInjected(t *testing.T) {
 	for line, want := range map[string]string{
-		"discover keyless -config suite.json -run-dir -keyless": "suite -config suite.json -mode cases -- run -keyless -run-dir -keyless",
-		"discover keyless -config suite.json -keyless=1":        "suite -config suite.json -mode cases -- run -keyless -keyless=1",
+		"test use --keyless -config suite.json -run-dir -keyless": "suite -config suite.json -mode cases -- run -keyless -run-dir -keyless",
+		"test use -keyless=1 -config suite.json":                  "suite -config suite.json -mode cases -- run -keyless -run-dir sax-use-" + stubDir,
 	} {
 		o, err := commandOp(strings.Fields(line), aliasLowering)
 		if err != nil || o.String() != want {
@@ -26,10 +26,10 @@ func TestKeylessAlwaysInjected(t *testing.T) {
 		}
 	}
 	for _, line := range []string{
-		"discover keyless -config suite.json -keyless=false",
-		"discover keyless -config suite.json -run-dir -keyless=0",
-		"discover keyless -config suite.json --keyless=F",
-		"discover keyless -config tasks.json -keyless=no",
+		"test use --keyless -config suite.json -keyless=false",
+		"test use --keyless -config suite.json -run-dir -keyless=0",
+		"test use --keyless -config suite.json --keyless=F",
+		"test use --keyless -config tasks.json -keyless=no",
 	} {
 		if _, err := commandOp(strings.Fields(line), aliasLowering); err == nil {
 			t.Errorf("%s: not refused", line)
@@ -37,14 +37,14 @@ func TestKeylessAlwaysInjected(t *testing.T) {
 	}
 }
 
-// TestOwnFlagsRefused: report rebuild and preference reclassify set -report and -reclassify
-// themselves; a user's, in any spelling, is refused.
+// TestOwnFlagsRefused: report --rebuild and --regrade set -report and -reclassify themselves; a
+// user's, in any spelling, is refused.
 func TestOwnFlagsRefused(t *testing.T) {
 	for _, line := range []string{
-		"report rebuild -config tasks.json -run-dir out -report=false",
-		"report rebuild -config tasks.json -run-dir out --report",
-		"preference reclassify -config tasks.json -run-dir out -reclassify=false",
-		"preference reclassify -config tasks.json -run-dir out --reclassify=0",
+		"report out --rebuild -config tasks.json -report=false",
+		"report out --rebuild -config tasks.json --report",
+		"report pickdir --regrade -config tasks.json -reclassify=false",
+		"report pickdir --regrade -config tasks.json --reclassify=0",
 	} {
 		if _, err := commandOp(strings.Fields(line), aliasLowering); err == nil || !strings.Contains(err.Error(), "itself") {
 			t.Errorf("%s: %v", line, err)
@@ -84,20 +84,20 @@ func TestPreferenceOwnPicks(t *testing.T) {
 	if err != nil || !slices.Contains(o.Args, modePick) {
 		t.Errorf("pick: %s %v", o, err)
 	}
-	if now, ok := modernize([]string{"suite", "-mode", "cases", "-config", own, "--", "pick"}, func(string) (string, error) { return kindSuite, nil }); !ok || strings.Join(now[:2], " ") != "preference run" {
+	if now, ok := modernize([]string{"suite", "-mode", "cases", "-config", own, "--", "pick"}, func(string) (string, error) { return kindSuite, nil }); !ok || strings.Join(fromPillar(now)[:2], " ") != "test pick" {
 		t.Errorf("old form: %v %v", now, ok)
 	}
 }
 
-// TestHelpWithoutConfig: a command's -h needs no config, and <pillar> -h lists its commands.
+// TestHelpWithoutConfig: a command's -h needs no config, and <command> -h is its help.
 func TestHelpWithoutConfig(t *testing.T) {
-	for _, line := range []string{"experience -h", "discover --help", "preference -help"} {
+	for _, line := range []string{"test -h", "fix --help", "report -help", "validate -h", "auth -h", "-h", "--help"} {
 		o, err := commandOp(strings.Fields(line), aliasLowering)
 		if err != nil || o.Handler != "help" {
 			t.Errorf("%s: %s %v", line, o, err)
 		}
 	}
-	for _, line := range []string{"experience run -h", "discover probe -h", "report rebuild -h", "preference run --help", "test -h", "report -h"} {
+	for _, line := range []string{"test use -h", "test find -h", "report out --rebuild -h", "test pick --help", "fix signup -h", "config pin -h"} {
 		if _, err := commandOp(strings.Fields(line), aliasLowering); err != nil {
 			t.Errorf("%s: %v", line, err)
 		}
@@ -105,7 +105,7 @@ func TestHelpWithoutConfig(t *testing.T) {
 	wd, _ := os.Getwd()
 	defer os.Chdir(wd)
 	os.Chdir(t.TempDir())
-	for _, line := range []string{"experience run -h", "experience -h", "test -h", "discover probe -h"} {
+	for _, line := range []string{"test use -h", "test -h", "test find -h", "fix -h", "help", "help test"} {
 		var out, errb bytes.Buffer
 		if code := entry(context.Background(), strings.Fields(line), &out, &errb); code != 0 {
 			t.Errorf("%s: exit %d %s", line, code, errb.String())
@@ -117,18 +117,19 @@ func TestHelpWithoutConfig(t *testing.T) {
 // get their notes too.
 func TestNotesForTrueSpellings(t *testing.T) {
 	for line, want := range map[string]string{
-		"-config tasks.json -static-only=true":      "discover probe -config tasks.json",
-		"-config tasks.json -report=1 -run-dir o":   "report rebuild -config tasks.json -run-dir o",
-		"suite -config tasks.json run -all":         "experience run -config tasks.json -all",
-		"suite -mode cases -config suite.json test": "test -config suite.json",
+		"-config tasks.json -static-only=true":      "test find -config tasks.json",
+		"-config tasks.json -report=1 -run-dir o":   "report o --rebuild -config tasks.json",
+		"suite -config tasks.json run -all":         "test use -config tasks.json -all",
+		"suite -mode cases -config suite.json test": "validate --examples -config suite.json",
 	} {
 		now, ok := modernize(strings.Fields(line), aliasLowering.kindOf)
-		if !ok || strings.Join(now, " ") != want {
+		if !ok || strings.Join(fromPillar(now), " ") != want {
 			t.Errorf("%s: %v %v", line, now, ok)
 		}
 	}
-	if _, ok := modernize(strings.Fields("-config tasks.json -report=false"), aliasLowering.kindOf); ok {
-		t.Error("-report=false noted")
+	// -report=false is the default check: its note names sax test --full.
+	if now, ok := modernize(strings.Fields("-config tasks.json -report=false"), aliasLowering.kindOf); !ok || strings.Join(fromPillar(now), " ") != "test --full -config tasks.json -report=false" {
+		t.Errorf("-report=false: %v %v", now, ok)
 	}
 }
 
@@ -141,7 +142,7 @@ func TestShownLineRedacts(t *testing.T) {
 		{"-config", "v.json", "-harness-key-env=codex=" + key},
 		{"-config", "v.json", "--harness-key-env", "claude-code=" + key + ",codex=CODEX_API_KEY"},
 		{"suite", "-config", "v.json", "--", "run", "-judge-key-env", key},
-		{"discover", "crawl", "-crawler-secret=" + key},
+		{"config", "crawl", "-crawler-secret=" + key},
 		{"-config", "v.json", "-classifier-key-env", key + "=="},
 	} {
 		got := shownLine(args)
@@ -149,7 +150,7 @@ func TestShownLineRedacts(t *testing.T) {
 			t.Errorf("%v: %s", args, got)
 		}
 	}
-	if got := shownLine([]string{"-harness-key-env", "codex=CODEX_API_KEY", "-judge-key-env", "op://vault/item/key", "-keyed", "-run-dir", "out"}); got != "sax-check -harness-key-env codex=CODEX_API_KEY -judge-key-env op://vault/item/key -keyed -run-dir out" {
+	if got := shownLine([]string{"-harness-key-env", "codex=CODEX_API_KEY", "-judge-key-env", "op://vault/item/key", "-keyed", "-run-dir", "out"}); got != "sax -harness-key-env codex=CODEX_API_KEY -judge-key-env op://vault/item/key -keyed -run-dir out" {
 		t.Errorf("references: %s", got)
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/standardax/sax/internal/configv2"
 	"github.com/standardax/sax/internal/harness"
@@ -32,6 +33,7 @@ const (
 	opLiveNotice = "live-notice" // sax-check live-notice
 	opConfig     = "config"      // sax-check config
 	opBrief      = "brief"       // sax-check discover brief
+	opFind       = "find"        // sax test find without --out: the check -static-only, printed, no folder kept
 )
 
 // op is what a command line does: the entry point and the arguments it gets.
@@ -85,6 +87,12 @@ type lowering struct {
 	// hasPicks reports whether a config suite has pick studies of its own (picks) and no pick
 	// section: preference run runs them in the cases' mode. nil: none has.
 	hasPicks func(path string) bool
+	// now, getenv and folderKind stand in for the clock (a paid run's own folder), the
+	// environment (the quick test's agent) and a run folder's kind (report --regrade); nil: the
+	// real ones.
+	now        func() time.Time
+	getenv     func(string) string
+	folderKind func(dir string) string
 }
 
 // defaultLowering reads files and the current folder.
@@ -298,7 +306,7 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 		}
 		for _, a := range p.rest {
 			if n, _, _, ok := flagName(a); ok && slices.Contains(probeRefuses, n) {
-				return op{}, fmt.Errorf("discover probe takes no -%s: it reads the public surfaces only", n)
+				return op{}, fmt.Errorf("test find takes no -%s: it reads the public surfaces only", n)
 			}
 		}
 		return op{opCheck, append([]string{"-config", cfg, "-static-only"}, p.rest...)}, nil
@@ -320,7 +328,7 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 			return op{}, err
 		}
 		if sub == "reclassify" {
-			if err := refuseOwn(p.rest, "reclassify", "preference reclassify"); err != nil {
+			if err := refuseOwn(p.rest, "reclassify", "report --regrade"); err != nil {
 				return op{}, err
 			}
 			p.rest = append([]string{"-reclassify"}, p.rest...)
@@ -350,7 +358,7 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 		if err != nil {
 			return op{}, err
 		}
-		if err := refuseOwn(p.rest, "report", "report rebuild"); err != nil {
+		if err := refuseOwn(p.rest, "report", "report --rebuild"); err != nil {
 			return op{}, err
 		}
 		return op{opCheck, append([]string{"-config", cfg, "-report"}, p.rest...)}, nil
@@ -387,7 +395,7 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 	if sub != "" {
 		return op{}, fmt.Errorf("%s %s isn't a command: %s", word, sub, pillarUsage[word])
 	}
-	return op{}, fmt.Errorf("%s isn't a command; sax-check help lists them", word)
+	return op{}, fmt.Errorf("%s isn't a command; sax help lists them", word)
 }
 
 // lowerKeyless is discover keyless's operation: a config suite's cases run with run's -keyless,
@@ -411,7 +419,7 @@ func (l lowering) lowerKeyless(rest []string) (op, error) {
 	mode, set := p.flags["mode"]
 	switch {
 	case set && mode != modeKeyless && mode != modeCases:
-		return op{}, fmt.Errorf("discover keyless -mode: %q must be keyless (a vendor.json's tasks) or cases (a config suite's cases)", mode)
+		return op{}, fmt.Errorf("test use --keyless -mode: %q must be keyless (a vendor.json's tasks) or cases (a config suite's cases)", mode)
 	case !set && kind == kindSuite:
 		mode = modeCases
 	case !set:
@@ -423,7 +431,7 @@ func (l lowering) lowerKeyless(rest []string) (op, error) {
 	for _, a := range p.rest {
 		if n, v, hasV, ok := flagName(a); ok && n == "keyless" && hasV {
 			if b, err := strconv.ParseBool(v); err != nil || !b {
-				return op{}, errors.New("discover keyless runs without the key: it takes no -keyless=" + v)
+				return op{}, errors.New("test use --keyless runs without the key: it takes no -keyless=" + v)
 			}
 		}
 	}
@@ -465,9 +473,9 @@ func pillarMode(flags map[string]string, kind string) (string, error) {
 	case !set:
 		return modeKeyed, nil
 	case mode == modeKeyless:
-		return "", errors.New("-mode keyless is sax-check discover keyless")
+		return "", errors.New("-mode keyless is sax test use --keyless")
 	case mode == modePick:
-		return "", errors.New("-mode pick is sax-check preference run")
+		return "", errors.New("-mode pick is sax test pick")
 	case mode == modeKeyed, mode == modeCases, mode == modeAccountless:
 		return mode, nil
 	}
@@ -482,41 +490,6 @@ var pillarUsage = map[string]string{
 	"report":     "report [flags], or report rebuild -run-dir dir",
 }
 
-// commandTree is sax-check help: the pillars first, then the rest.
-const commandTree = `usage: sax-check <command> [flags]   (sax-check <command> -h lists a command's flags)
-
-Discover: can agents find and start using the product?
-  discover probe       the static probe: site, docs, robots.txt, llms.txt, OpenAPI, MCP (free)
-  discover keyless     agents run the tasks without a key: how far they get
-  discover crawl       crawl the product's pages into inventory.json (crawl credits)
-  discover inventory   read a saved inventory
-  discover brief       read the product for an authoring brief: brief.md and brief.json (free)
-
-Preference: do agents pick it?
-  preference run         the pick study: open prompts and head-to-heads
-  preference reclassify  classify a pick run folder's answers again
-
-Experience: can agents do the work?
-  experience run       the cases (a config suite) or the tasks with the key (a vendor.json)
-  experience fix       try a change against the baseline
-  experience validate  check the cases offline (-live: against the product; -judges: the judges)
-  experience manifest | plan | list | outcomes | samples
-
-Config and results:
-  config check|expand|flatten|schema   offline config tools
-  test                 the config's own tests, offline
-  report               the run folder's report; report rebuild writes a check's report again
-  judge | pin | accept | mcp-auth
-  live-notice          the live-key notice for a command's credentials and cap
-  doctor               what a run needs, checked: Docker, images, keys (--for a pillar)
-  instructions         how to write a config (sax-check instructions <topic>)
-
-Every command takes --format json (stdout one JSON document, stderr one error envelope) and
---non-interactive (also on under an agent with no terminal: a prompt is an error naming its flag).
-
-The full check (probe, keyless runs and the pick study; -keyed with the key):
-  sax-check -config vendor.json [flags]   (sax-check -h lists its flags)`
-
 // modernize is an old documented form's new form (docs/check/commands.md, "Old command forms"),
 // for the note main prints: ok is false for a new form, the default check, and any combination
 // the old forms' table doesn't list. kindOf reads the config's kind, so a mode the file decides
@@ -528,6 +501,8 @@ func modernize(args []string, kindOf func(string) (string, error)) ([]string, bo
 	switch args[0] {
 	case "crawl", "inventory":
 		return append([]string{"discover"}, args...), true
+	case opLiveNotice:
+		return args, true // config live-notice: the same command
 	case "suite":
 		return modernizeSuite(args[1:], kindOf)
 	}
@@ -562,8 +537,10 @@ func modernize(args []string, kindOf func(string) (string, error)) ([]string, bo
 		}
 	}
 	switch {
-	case cfg == "" || static == report:
+	case cfg == "" || static && report:
 		return nil, false
+	case !static && !report:
+		return args, true // the default check: sax test --full, the same flags
 	case static:
 		return append([]string{"discover", "probe", "-config", cfg}, rest...), true
 	}
@@ -725,15 +702,19 @@ func knownHarness(h string) bool {
 	return ok
 }
 
-// deprecationNote is the one stderr line an old form prints.
+// deprecationNote is the one stderr line an old form prints: the old line under the name it was
+// run as, its new form under sax.
 func deprecationNote(old, now []string) string {
-	return fmt.Sprintf("note: `%s` is now `%s`; the old form is removed in the next minor release", shownLine(old), shownLine(now))
+	return fmt.Sprintf("note: `%s` is now `%s`; the old form is removed in the next minor release", shownLineAs(invokedAs, old), shownLineAs("sax", now))
 }
 
-// shownLine is a command line for a note: "sax-check" and its arguments, a config's path as its
-// base name.
-func shownLine(args []string) string {
-	out := []string{"sax-check"}
+// shownLine is a command line for a note: the name sax was run as and its arguments, a config's
+// path as its base name.
+func shownLine(args []string) string { return shownLineAs(invokedAs, args) }
+
+// shownLineAs is shownLine under the command name name.
+func shownLineAs(name string, args []string) string {
+	out := []string{name}
 	for i, a := range args {
 		prev, _, prevHasV, prevOK := "", "", false, false
 		if i > 0 {

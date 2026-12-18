@@ -104,7 +104,7 @@ func runCrawlCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		return crawlCheck(f, stdout, stderr)
 	}
 	if f.config == "" || f.runDir == "" || fs.NArg() > 0 {
-		fmt.Fprintln(stderr, "usage: sax-check crawl -config vendor.json -run-dir dir -crawler name [-crawler-secret ref] [-max-usd N]")
+		fmt.Fprintln(stderr, "usage: sax config crawl -config vendor.json -run-dir dir -crawler name [-crawler-secret ref] [-max-usd N]")
 		return 2
 	}
 	svc, hosted := crawlServices[f.name]
@@ -488,7 +488,7 @@ func runInventoryCmd(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	if (runDir == "") == (file == "") || fs.NArg() > 0 {
-		fmt.Fprintln(stderr, "usage: sax-check inventory (-run-dir dir | -inventory file) [-situations]")
+		fmt.Fprintln(stderr, "usage: sax config inventory (-run-dir dir | -inventory file) [-situations]")
 		return 2
 	}
 	if file == "" {

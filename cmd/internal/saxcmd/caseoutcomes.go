@@ -48,7 +48,7 @@ func runOutcomesCmd(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	if *runDir == "" || fs.NArg() > 0 {
-		fmt.Fprintln(stderr, "usage: sax-check suite -mode cases -config vendor.json -- outcomes -run-dir <dir> [-json]")
+		fmt.Fprintln(stderr, "usage: sax report <dir> --outcomes [-config F] [-json]")
 		return 2
 	}
 	out, err := readCaseOutcomes(*runDir)

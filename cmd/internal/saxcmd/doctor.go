@@ -1,6 +1,6 @@
 package saxcmd
 
-// sax-check doctor: env-precheck as its own command, per pillar, with a fix for every failure.
+// sax-check doctor: env-precheck as its own command, per stage, with a fix for every failure.
 // It spends nothing and starts no agent: it runs the gate's checks (keys, prices, images, the
 // proxy's build) and Docker's, and resolves the config's key references without printing them.
 
@@ -28,12 +28,12 @@ import (
 	"github.com/standardax/sax/saxconfig"
 )
 
-// doctorPillars are doctor's --for values, in the order it checks them.
-var doctorPillars = []string{"discover", "preference", "experience"}
+// doctorStages are doctor's --for values, in the order it checks them.
+var doctorStages = []string{"find", "pick", "use"}
 
 // doctorCheck is one of doctor's lines: a gate item and the fix for a failure.
 type doctorCheck struct {
-	Pillars []string `json:"pillars"`
+	Stages []string `json:"stages"`
 	Name    string   `json:"name"`
 	Status  string   `json:"status"` // pass, warn or fail
 	Detail  string   `json:"detail"`
@@ -68,7 +68,7 @@ var doctorResolve = func(ctx context.Context, ref string) error {
 func runDoctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("sax-check doctor", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	forP := fs.String("for", "", "only what this needs: discover, preference or experience (default: all three)")
+	forP := fs.String("for", "", "only what this stage needs: find, pick or use (default: all three; find needs no Docker and no key)")
 	config := fs.String("config", "", "the config (default: the one config file in this folder; none: the checks that need none)")
 	harnesses := fs.String("harness", "", "the agents, comma-separated (default: "+defaultHarnessList+")")
 	saxDir := fs.String("sax-dir", "", "a sax checkout's module folder, for a sax-check built from it (its proxy is built from there)")
@@ -76,8 +76,8 @@ func runDoctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
 		return code
 	}
-	if fs.NArg() > 0 || (*forP != "" && !slices.Contains(doctorPillars, *forP)) || (*format != "text" && *format != "json") {
-		fmt.Fprintln(stderr, "usage: sax-check doctor [--for discover|preference|experience] [-config F] [-harness h,...] [-sax-dir dir] [--format json]")
+	if fs.NArg() > 0 || (*forP != "" && !slices.Contains(doctorStages, *forP)) || (*format != "text" && *format != "json") {
+		fmt.Fprintln(stderr, "usage: sax doctor [--for find|pick|use] [--config F] [--harness h,...] [--sax-dir dir] [--format json]")
 		return 2
 	}
 	path := *config
@@ -109,7 +109,7 @@ func runDoctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) 
 			return 2
 		}
 		hs = splitHarnesses(*harnesses)
-	} else {
+	} else if *forP != "find" {
 		// As a run without -harness: each default agent whose key is set; the others are skipped.
 		sel, err := selectHarnesses(options{harness: defaultHarnessList, harnessKeys: map[string]string{}, models: map[string]string{}}, cfgDir, os.Getenv)
 		if err != nil {
@@ -120,13 +120,13 @@ func runDoctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) 
 			skipped = append(skipped, Gate{Name: "harness " + sk.Harness, Status: "warn", Detail: "skipped: " + sk.Why})
 		}
 	}
-	pillars := doctorPillars
+	stages := doctorStages
 	if *forP != "" {
-		pillars = []string{*forP}
+		stages = []string{*forP}
 	}
-	checks := doctorChecks(ctx, c, path, cfgDir, *saxDir, hs, *harnesses != "", pillars)
+	checks := doctorChecks(ctx, c, path, cfgDir, *saxDir, hs, *harnesses != "", stages)
 	for _, g := range skipped {
-		d := doctorCheck{Pillars: pillars, Name: g.Name, Status: g.Status, Detail: g.Detail}
+		d := doctorCheck{Stages: stages, Name: g.Name, Status: g.Status, Detail: g.Detail}
 		if g.Status == "fail" {
 			d.Fix = "export the key of at least one agent (ANTHROPIC_API_KEY, CODEX_API_KEY, GEMINI_API_KEY), or pass -harness"
 		}
@@ -138,7 +138,7 @@ func runDoctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		if path != "" {
 			shown = filepath.Base(path)
 		}
-		printJSON(stdout, map[string]any{"ok": !failed, "for": pillars, "config": shown, "checks": checks})
+		printJSON(stdout, map[string]any{"ok": !failed, "for": stages, "config": shown, "checks": checks})
 	} else {
 		for _, d := range checks {
 			mark := map[string]string{"pass": "ok  ", "warn": "warn", "fail": "FAIL"}[d.Status]
@@ -150,7 +150,7 @@ func runDoctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		if failed {
 			fmt.Fprintln(stdout, "doctor: some checks failed; each says its fix")
 		} else {
-			fmt.Fprintln(stdout, "doctor: ready for "+strings.Join(pillars, ", "))
+			fmt.Fprintln(stdout, "doctor: ready for "+strings.Join(stages, ", "))
 		}
 	}
 	if failed {
@@ -159,25 +159,38 @@ func runDoctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	return 0
 }
 
-// doctorChecks are Docker's check, then each pillar's gate, a check once however many pillars
-// need it.
-func doctorChecks(ctx context.Context, c *Config, path, cfgDir, saxDir string, hs []string, explicit bool, pillars []string) []doctorCheck {
+// doctorChecks are Docker's check, then each stage's gate, a check once however many stages
+// need it (find's none: it runs no agent).
+func doctorChecks(ctx context.Context, c *Config, path, cfgDir, saxDir string, hs []string, explicit bool, stages []string) []doctorCheck {
 	var out []doctorCheck
 	add := func(p string, g Gate) {
 		for i := range out {
 			if out[i].Name == g.Name && out[i].Detail == g.Detail {
-				out[i].Pillars = append(out[i].Pillars, p)
+				out[i].Stages = append(out[i].Stages, p)
 				return
 			}
 		}
-		d := doctorCheck{Pillars: []string{p}, Name: g.Name, Status: g.Status, Detail: g.Detail}
+		d := doctorCheck{Stages: []string{p}, Name: g.Name, Status: g.Status, Detail: g.Detail}
 		if g.Status == "fail" {
 			d.Fix = fixFor(g.Name)
 		}
 		out = append(out, d)
 	}
 	all := func(g Gate) {
-		for _, p := range pillars {
+		for _, p := range stages {
+			add(p, g)
+		}
+	}
+	// find runs no agent: the probe reads public pages, with no Docker, proxy or key.
+	agents := slices.DeleteFunc(slices.Clone(stages), func(p string) bool { return p == "find" })
+	if len(agents) == 0 {
+		if path == "" {
+			all(Gate{Name: "config", Status: "warn", Detail: "no config here: the checks that read one were skipped (pass -config)"})
+		}
+		return out
+	}
+	all = func(g Gate) {
+		for _, p := range agents {
 			add(p, g)
 		}
 	}
@@ -188,7 +201,7 @@ func doctorChecks(ctx context.Context, c *Config, path, cfgDir, saxDir string, h
 	}
 	tmp, err := os.MkdirTemp("", "sax-check-doctor-")
 	if err != nil {
-		add(pillars[0], Gate{Name: "proxy build", Status: "fail", Detail: err.Error()})
+		add(agents[0], Gate{Name: "proxy build", Status: "fail", Detail: err.Error()})
 		return out
 	}
 	defer os.RemoveAll(tmp)
@@ -200,10 +213,10 @@ func doctorChecks(ctx context.Context, c *Config, path, cfgDir, saxDir string, h
 		return gateProxy(ctx, buildDir)
 	}
 	built := false
-	for _, p := range pillars {
+	for _, p := range agents {
 		o := gateOptions{harnesses: hs, suiteDir: cfgDir, docker: gateDocker, getenv: os.Getenv, explicit: explicit, mode: modeKeyless}
 		switch p {
-		case "preference":
+		case "pick":
 			switch {
 			case c.Pick == nil && picksOfFile(path):
 				// The config suite's own pick studies: found, and their runs need the same
@@ -211,27 +224,27 @@ func doctorChecks(ctx context.Context, c *Config, path, cfgDir, saxDir string, h
 				add(p, Gate{Name: "pick study", Status: "pass", Detail: "the config's own pick studies (picks) run in its cases' mode"})
 				o.pick = true
 			case c.Pick == nil:
-				add(p, Gate{Name: "pick study", Status: "fail", Detail: "the config has no pick study: preference run has nothing to run"})
+				add(p, Gate{Name: "pick study", Status: "fail", Detail: "the config has no pick study: sax test pick has nothing to run"})
 				continue
 			case c.guardsLeft != nil:
-				add(p, Gate{Name: "pick guards", Status: "fail", Detail: "preference run refuses this config: its guards are in the config-suite form, which the pick step doesn't apply"})
+				add(p, Gate{Name: "pick guards", Status: "fail", Detail: "sax test pick refuses this config: its guards are in the config-suite form, which the pick step doesn't apply"})
 				continue
 			default:
 				o.pick, o.noTasks, o.runners = true, true, c.Pick.RunnersOn(hs)
 			}
-		case "experience":
+		case "use":
 			o.mode = modeKeyed
 		}
 		if !built {
-			o.proxy, built = proxy, true // once: every pillar's runs use the same proxy
+			o.proxy, built = proxy, true // once: every stage's runs use the same proxy
 		}
 		for _, g := range envPrecheck(ctx, c, o) {
-			if p != "experience" && g.Name == "keyed secret" {
+			if p != "use" && g.Name == "keyed secret" {
 				continue
 			}
 			add(p, g)
 		}
-		if p == "experience" {
+		if p == "use" {
 			for _, g := range keyGates(ctx, c) {
 				add(p, g)
 			}
@@ -241,7 +254,9 @@ func doctorChecks(ctx context.Context, c *Config, path, cfgDir, saxDir string, h
 		}
 	}
 	if path == "" {
-		all(Gate{Name: "config", Status: "warn", Detail: "no config here: the checks that read one were skipped (pass -config)"})
+		for _, p := range stages {
+			add(p, Gate{Name: "config", Status: "warn", Detail: "no config here: the checks that read one were skipped (pass -config)"})
+		}
 	}
 	return out
 }
@@ -291,7 +306,7 @@ func resolveCategory(err error) string {
 	return "the resolver failed"
 }
 
-// suiteKeyGates are a config suite's key checks for experience (a v2 config, or a vendor.json
+// suiteKeyGates are a config suite's key checks for use (a v2 config, or a vendor.json
 // with cases): every part of every credential it declares (its API key and keys, read from the
 // document it loads to), and the judge's keys when a case is judged. Nil for a vendor.json of
 // tasks or no config; a config that doesn't load is a failed check.
@@ -423,7 +438,7 @@ func fixFor(name string) string {
 	case name == "judge key":
 		return "export the judge's key (its provider's variable), or pass -judge-key-env naming one you hold"
 	case name == "config suite":
-		return "run sax-check config check to see why the config doesn't load"
+		return "run sax validate to see why the config doesn't load"
 	case name == "pick guards":
 		return "keep the pick study in a config of its own, without those guards (its runs carry no key)"
 	case name == "keyed secret", name == "key reference", strings.HasPrefix(name, "key "):

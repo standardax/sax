@@ -74,7 +74,7 @@ func quickCases(configPath string) (cases []string, chosen string, err error) {
 func quickOp(o op, w io.Writer) (op, error) {
 	l := suiteLineOf(o)
 	if o.Handler != opSuite || l.cmd.name != "run" || l.own.value("mode") != modeCases {
-		return o, errors.New("--quick goes with experience run on a config suite's cases")
+		return o, errors.New("--quick goes with sax test use on a config's cases")
 	}
 	if l.cmd.err != nil {
 		return o, l.cmd.err

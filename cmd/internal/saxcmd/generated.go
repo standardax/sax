@@ -63,13 +63,13 @@ func printManifestGenerated(c *saxconfig.Config, w io.Writer) {
 	gens := c.GeneratedTests()
 	fmt.Fprintln(w, "\nGenerated:")
 	if len(gens) == 0 {
-		fmt.Fprintln(w, "  no recorded references yet: experience record writes samples/ and samples/recorded.yaml")
+		fmt.Fprintln(w, "  no recorded references yet: sax config record writes samples/ and samples/recorded.yaml")
 		return
 	}
 	for _, g := range gens {
 		fmt.Fprintf(w, "  %s: test %q grades %s (task version %s, recorded by %s), expects %s\n", g.Case, g.Test, g.File, g.TaskVersion, g.By, g.State)
 	}
-	fmt.Fprintln(w, "  mutants of each recorded reference are built and graded by experience validate (never stored)")
+	fmt.Fprintln(w, "  mutants of each recorded reference are built and graded by sax validate (never stored)")
 	results := c.RunTests()
 	printCoverage(w, c.Coverage(results))
 }

@@ -180,7 +180,7 @@ func runLiveNoticeCmd(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	if *config == "" || fs.NArg() > 0 || (*mode != modeKeyed && *mode != modeCases) {
-		fmt.Fprintln(stderr, "usage: sax-check live-notice -config vendor.json [-mode keyed|cases] [-max-usd 10] [-validate] [-json]")
+		fmt.Fprintln(stderr, "usage: sax config live-notice -config vendor.json [-mode keyed|cases] [-max-usd 10] [-validate] [-json]")
 		return 2
 	}
 	if !(*maxUSD >= 0) || math.IsInf(*maxUSD, 1) {
