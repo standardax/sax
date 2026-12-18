@@ -64,7 +64,7 @@ const (
 	exercisePoll      = time.Second
 	exerciseReadyPoll = 2 * time.Second // each ready check's own limit
 	exerciseSlack     = 30 * time.Second
-	exerciseTeardown  = 3 * time.Minute // stopping the app, its log and the proxy's last lines
+	exerciseTeardown  = 5 * time.Minute // the read after (polled at most 2 minutes), stopping the app, its log and the proxy's last lines
 	exerciseFileRead  = 30 * time.Second
 	exerciseCurl      = "/usr/bin/curl"
 )

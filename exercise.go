@@ -508,6 +508,9 @@ func init() {
 		}
 		return ""
 	}
+	saxhook.TokenRecord = func(token string) any {
+		return &Record{r: &rec.Record{RunToken: token}}
+	}
 	saxhook.ObserveVerify = func(s any, name string, q rec.Request) {
 		if o, ok := hookArg[*Setup](s, "ObserveVerify").h.(interface{ Observe(string, rec.Request) }); ok {
 			o.Observe(name, q)

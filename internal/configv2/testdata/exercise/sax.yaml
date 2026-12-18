@@ -60,4 +60,5 @@ cases:
     verify:
       - state: GET /orders/{{run.token}}
         after: {body: {status: paid}}
+        within: 30
         id: order

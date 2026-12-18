@@ -180,7 +180,9 @@ After the agent's last turn sax stops its processes, starts the app with `start`
 carries it (`V-UNCORRELATED` otherwise), so a call the app made at startup, or the agent's own script, never proves.
 `response` checks the app's answer; `state: GET /path` with `before` and `after` reads the vendor around the work and
 proves a change across it (without an exercise, only after the agent's own write); `state: GET /orders/{{run.token}}`
-with only `after` reads the object the exercise made. `expect_errors` lists the error
+with only `after` reads the object the exercise made. `within: 30` polls the read after (every 2 seconds, up to 120)
+until the vendor's state matches `after`'s body, for a change the vendor applies a moment later; a read before is
+never polled, and a poll that runs out keeps the vendor's last answer (the fact fails). `expect_errors` lists the error
 answers the task meets on purpose (each `{endpoint, status, why}`; `why` shows in `sax manifest`); a fact whose exact `http_status` is one of them (a 4xx, declared for every endpoint
 the fact names) proves the task by that rejection, read for content, as a 2xx answer does (`[200, 422]` accepts
 either), and any other non-2xx proving status is refused (`V-UNDECLARED-ERROR`). This sax grades recorded runs of such cases offline; running them live comes with
@@ -218,5 +220,5 @@ preference:
 
 ## Not yet
 
-`exercise: prompt` (the agent trying it), `retry`, `app_state` facts and a polled `state` (`within`) are read and
-checked, then refused (`V-NEEDS-ENGINE`) until sax's engine runs them.
+`exercise: prompt` (the agent trying it), `retry` and `app_state` facts are read and checked, then refused
+(`V-NEEDS-ENGINE`) until sax's engine runs them.
