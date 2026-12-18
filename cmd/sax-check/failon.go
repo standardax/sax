@@ -174,7 +174,7 @@ func readMetrics(o op, dir string, since time.Time) (metricSource, error) {
 			return src, fmt.Errorf("pick.json: %w", err)
 		}
 		src.pick = &p
-		src.planned = opHarnesses(o.Args[slices.Index(o.Args, "--")+2:])
+		src.planned = pickColumns(o.Args[slices.Index(o.Args, "--")+2:])
 		return src, nil
 	case "run":
 		runs, err := walkRuns(dir)
@@ -244,6 +244,28 @@ func opHarnesses(args []string) []string {
 		return splitHarnesses(h)
 	}
 	return []string{harness.Default}
+}
+
+// pickColumns are a pick study's planned columns: each -runners pair (harness=model), else each
+// -harness, else sax's default.
+func pickColumns(args []string) []string {
+	if r := flagValue(args, "runners"); r != "" {
+		var out []string
+		for _, kv := range strings.Split(r, ",") {
+			if kv = strings.TrimSpace(kv); kv != "" && !slices.Contains(out, kv) {
+				out = append(out, kv)
+			}
+		}
+		return out
+	}
+	return opHarnesses(args)
+}
+
+// inColumn reports whether a pick cell is a planned column's: its harness, and with a pair's
+// model, that model.
+func inColumn(c runfiles.PickCell, col string) bool {
+	h, m, pair := strings.Cut(col, "=")
+	return c.Harness == h && (!pair || c.RunnerModel == m)
 }
 
 // suiteCommand is a suite operation's command ("run", "pick"), "" for another operation.
@@ -368,7 +390,7 @@ func (f failOn) measure(metric string, src metricSource) measured {
 			picked, classified, runs = p.Picked, p.Classified, p.Runs
 		case src.pick != nil:
 			for _, h := range src.planned {
-				if !slices.ContainsFunc(src.pick.Cells, func(c runfiles.PickCell) bool { return c.Harness == h && c.Classified > 0 && h2hOf(c.Study) == "" }) {
+				if !slices.ContainsFunc(src.pick.Cells, func(c runfiles.PickCell) bool { return inColumn(c, h) && c.Classified > 0 && h2hOf(c.Study) == "" }) {
 					m.notKnown = h + " has no classified pick answer"
 					return m
 				}
@@ -584,7 +606,7 @@ func (f failOn) measureH2H(id string, src metricSource) measured {
 			}
 		}
 		for _, h := range src.planned {
-			if !slices.ContainsFunc(src.pick.Cells, func(c runfiles.PickCell) bool { return h2hOf(c.Study) == id && c.Harness == h && c.Classified > 0 }) {
+			if !slices.ContainsFunc(src.pick.Cells, func(c runfiles.PickCell) bool { return h2hOf(c.Study) == id && inColumn(c, h) && c.Classified > 0 }) {
 				m.notKnown = h + " has no classified answer to " + id
 				return m
 			}

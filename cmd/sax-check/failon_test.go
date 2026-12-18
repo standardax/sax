@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -215,5 +216,14 @@ func TestFailOnHeadToHead(t *testing.T) {
 		if got := (failOn{thresholds: []threshold{th}, minGraded: 80}).apply(o, dir, time.Time{}, 0, &w); got != want {
 			t.Errorf("%s: %d %s", s, got, w.String())
 		}
+	}
+}
+
+// TestPickColumns: -runners plans each harness and model pair, and a cell counts for its own.
+func TestPickColumns(t *testing.T) {
+	cols := pickColumns([]string{"-runners", "agy=m1,agy=m2"})
+	if fmt.Sprint(cols) != "[agy=m1 agy=m2]" || !inColumn(runfiles.PickCell{Harness: "agy", RunnerModel: "m1"}, "agy=m1") ||
+		inColumn(runfiles.PickCell{Harness: "agy", RunnerModel: "m1"}, "agy=m2") || !inColumn(runfiles.PickCell{Harness: "codex"}, "codex") {
+		t.Errorf("%v", cols)
 	}
 }
