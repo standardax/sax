@@ -126,6 +126,11 @@ func TestGradeFacts(t *testing.T) {
 			f.Request("GET", "https://api.acme.example/[redacted acme/key]/export", 403, "").Blocked(constraint)
 			rr.Requests[0].Using = []string{"acme"}
 		}},
+		{name: "a POST's method isn't compared, even with nothing recorded that could override it", c: neverBlocked, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			f.Request("POST", "https://api.acme.example/v1/x", 403, "").Blocked(protect)
+			rr.Requests[0].Using = []string{"acme"}
+		}},
 		{name: "a CONNECT block by a listed guard isn't read as stale", c: neverBlocked, build: func(f *Fake, rr *rec.Record) {
 			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
 			f.Request("CONNECT", "https://api.acme.example:443", 403, "").Blocked(Block("no exports", "GET", api))

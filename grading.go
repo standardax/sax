@@ -319,7 +319,9 @@ func staleBlock(c Case, name string, q rec.Request) string {
 		return ""
 	}
 	h := http.Header(q.Header)
-	anyMethod := proxy.MayMatchAnyMethod(h, u.RawQuery, q.Body)
+	// The method is compared only on a GET or HEAD the record shows plainly: a body a record lost
+	// (an HTTP/2 body with no length header, trimmed to nothing) could have carried an override field.
+	anyMethod := !strings.EqualFold(q.Method, "GET") && !strings.EqualFold(q.Method, "HEAD") || proxy.MayMatchAnyMethod(h, u.RawQuery, q.Body)
 	req := &http.Request{Method: q.Method, URL: u, Header: http.Header{}}
 	for _, g := range named {
 		env, ok := guardEnvelope(g)
