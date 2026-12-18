@@ -84,10 +84,10 @@ var forms = map[string][]string{
 	"save":                    {"state", "list", "state_list", "path", "value", "first", "type"},
 	"issue":                   {"credential", "each", "parts", "required"},
 	"test":                    {"name", "case", "wording", "harness", "record", "record_file", "judge", "expect"},
-	"test record":             {"requests", "replies", "files", "fetches", "searches", "commands", "graded", "state", "vars", "tool_calls", "edits", "secrets", "run_id", "run_date", "placeholders", "start_files", "emails", "run_token", "exercise", "verify"},
+	"test record":             {"requests", "replies", "files", "fetches", "searches", "commands", "graded", "state", "vars", "tool_calls", "edits", "secrets", "run_id", "run_date", "placeholders", "start_files", "emails", "run_token", "given", "exercise", "verify"},
 	"test email":              {"inbox", "from", "subject", "text", "turn"},
 	"test placeholder":        {"credential", "part", "value"},
-	"test request":            {"method", "url", "status", "body", "response", "headers", "resp_headers", "turn", "blocked_by", "refused", "graded", "using"},
+	"test request":            {"method", "url", "status", "body", "response", "headers", "resp_headers", "turn", "blocked_by", "refused", "graded", "using", "source", "at", "replay"},
 	"test secret":             {"credential", "path"},
 	"guard test":              {"name", "guard", "method", "url", "headers", "body", "state", "vars", "run_id", "blocks", "tool_call"},
 	"guard test tool call":    {"server", "tool", "args"},
@@ -100,10 +100,10 @@ var forms = map[string][]string{
 	"test tool call":          {"server", "tool", "args", "result", "turn"},
 	"test edit":               {"path", "content", "turn"},
 	"test expect":             {"passed", "fails", "holds", "not_holds", "state"},
-	"test exercise":           {"ran", "failed", "void", "start", "end", "stopping", "requests", "answers"},
-	"test exercise request":   {"phase", "method", "url", "status", "body", "response", "using", "at"},
-	"test exercise answer":    {"id", "method", "url", "status", "response"},
-	"test verify read":        {"phase", "at", "url", "status", "response", "token_url"},
+	"test exercise":           {"ran", "failed", "void", "isolated", "start", "end", "ready_at", "stopping", "requests", "answers"},
+	"test exercise request":   {"phase", "method", "url", "status", "body", "response", "headers", "resp_headers", "blocked_by", "refused", "replay", "using", "at"},
+	"test exercise answer":    {"id", "method", "url", "status", "body", "response", "resp_headers", "error", "at"},
+	"test verify read":        {"phase", "at", "method", "url", "status", "response", "resp_headers", "blocked_by", "refused", "token_url"},
 }
 
 // strayWrites is P1's stray_writes: checks.StrayWrites.

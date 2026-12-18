@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/internal/rec"
@@ -55,7 +56,7 @@ func (c *Config) RunTests() []TestResult {
 			}
 		}
 		var stale []string
-		if tc.replay.judged != nil {
+		if tc.replay.format == replayV2 {
 			stub = replayJudge(tc.replay, &stale) // the recorded judgments, never a new model call
 		}
 		run := saxhook.Case(cs, c.Suite).Judge(tc.proof, stub) // judged and settled
@@ -260,6 +261,10 @@ func (l *loader) readTests(n *node, cases map[string]sax.Case) []testCase {
 			if tc.replay.format == replayV2 && tn.get("judge") != nil {
 				l.bad(tn.at("judge"), "a test of a record file in format 2 replays the judgments the run recorded: leave out \"judge\"")
 			}
+			if cs := cases[tc.caseID]; l.version >= suiteV2 && recNode != nil && tc.replay.format != replayV2 &&
+				(cs.Exercise != nil || len(cs.Verify) > 0 || l.criteriaCases[tc.caseID]) {
+				l.bad(rf.path, "case %s has an exercise, verify steps or criteria, which a record file grades only in format 2 (with the live run's settled state and judgments): import the run again with this sax", tc.caseID)
+			}
 			tc.recorded = true
 			tc.file, _ = l.str(rf)
 		}
@@ -285,6 +290,10 @@ func (l *loader) readTests(n *node, cases map[string]sax.Case) []testCase {
 			if p := e.get("passed"); p != nil {
 				b, _ := l.boolean(p)
 				tc.passed = &b
+				if l.version >= suiteV2 {
+					// A run that wasn't graded (no key, not_graded) didn't fail, but it isn't a pass.
+					l.bad(p.path, `in suite_version 2 a test expects a settled "state" ("pass", "fail", "not_graded" or "void"), not "passed"`)
+				}
 			}
 			if st := e.get("state"); l.v2(st, `a test's expect "state"`) {
 				tc.state, _ = l.str(st)
@@ -480,6 +489,22 @@ func (l *loader) testRequest(x *node) func(*sax.Fake) {
 		g, blocked = l.guardNamed(b)
 	}
 	refused := optStr("refused")
+	// Format 2's (version 2): where the request came from and when, and whether sax fix replayed it.
+	var source, replay string
+	var at time.Duration
+	hasAt := false
+	for _, k := range []string{"source", "at", "replay"} {
+		if v := x.get(k); v != nil && l.v2(v, `a test request's "`+k+`"`) {
+			switch k {
+			case "source":
+				source = optStr(k)
+			case "replay":
+				replay = optStr(k)
+			default:
+				at, hasAt = l.secondsOf(v, 0), true
+			}
+		}
+	}
 	var using []string
 	if u := x.get("using"); u != nil {
 		for _, name := range l.strs(u) {
@@ -516,6 +541,19 @@ func (l *loader) testRequest(x *node) func(*sax.Fake) {
 		}
 		if len(using) > 0 {
 			saxhook.FakeUsing(e, using...)
+		}
+		if hasAt {
+			e.At(at)
+		}
+		if source != "" || replay != "" {
+			if graded == "" {
+				reqs := saxhook.FakeRec(f).Requests
+				q := &reqs[len(reqs)-1]
+				if source != "" {
+					q.Source = source
+				}
+				q.Replay = replay
+			}
 		}
 	}
 }

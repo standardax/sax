@@ -122,10 +122,13 @@ type Config struct {
 	// Expansion is the v2 config this one was expanded from, or nil for a v1 config.
 	Expansion *configv2.Expansion
 
-	version    int // the config's suite_version
-	tests      []testCase
-	guardTests []guardTest
-	compiled   map[string][2][]*step
+	version int // the config's suite_version
+	tests   []testCase
+	// recordProof reads a record file's content as a test of caseID reads it (ImportRecord binds
+	// a format-2 sample's judgments to the pack it makes).
+	recordProof func(b []byte, caseID string) (sax.Proof, error)
+	guardTests  []guardTest
+	compiled    map[string][2][]*step
 	// verifySteps are each case's verify steps (Case.VerifyRun runs them).
 	verifySteps map[string][]*step
 	cases       map[string]sax.Case
@@ -277,6 +280,8 @@ type loader struct {
 	sc         *scope                // the defines of the case being read
 	warnings   Problems              // what validate warns about
 	findings   Problems              // what validate fails on, beyond loading
+	// criteriaCases are the cases with criteria (the evidence judge), by ID.
+	criteriaCases map[string]bool
 	// driveVars are each case's drive start vars, for recorded runs' tests.
 	driveVars map[string]map[string]driveVar
 	dir       string // the folder vendor.json is in, when opened from a file
@@ -514,6 +519,7 @@ func (l *loader) load() *Config {
 			l.bad(r.path, "no test %q in tests: a judge's examples name the config's tests", r.name)
 		}
 	}
+	cfg.recordProof = l.recordProof
 	cfg.guardTests = l.readGuardTests(l.root.get("guard_tests"))
 	cfg.compiled = l.compiled
 	cfg.verifySteps = l.verifySteps

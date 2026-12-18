@@ -6,12 +6,21 @@ package saxconfig
 // run did, and a judged criteria whose text or protocol changed is stale, never passed.
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/internal/rec"
@@ -30,47 +39,69 @@ type importedExercise struct {
 	Ran      bool                     `json:"ran"`
 	Failed   string                   `json:"failed,omitempty"`
 	Void     string                   `json:"void,omitempty"`
+	Isolated float64                  `json:"isolated,omitempty"`
 	Start    float64                  `json:"start"`
 	End      float64                  `json:"end"`
+	ReadyAt  float64                  `json:"ready_at,omitempty"`
+	Stopping float64                  `json:"stopping,omitempty"`
 	Requests []importedExerciseReq    `json:"requests,omitempty"`
 	Answers  []importedExerciseAnswer `json:"answers,omitempty"`
 }
 
 type importedExerciseReq struct {
-	Phase    string   `json:"phase"`
-	Method   string   `json:"method"`
-	URL      string   `json:"url"`
-	Status   int      `json:"status"`
-	Body     string   `json:"body,omitempty"`
-	Response string   `json:"response,omitempty"`
-	Using    []string `json:"using,omitempty"`
-	At       float64  `json:"at"`
+	Phase       string            `json:"phase"`
+	Method      string            `json:"method"`
+	URL         string            `json:"url"`
+	Status      int               `json:"status"`
+	Body        string            `json:"body,omitempty"`
+	Response    string            `json:"response,omitempty"`
+	Headers     map[string]string `json:"headers,omitempty"`
+	RespHeaders map[string]string `json:"resp_headers,omitempty"`
+	BlockedBy   string            `json:"blocked_by,omitempty"`
+	Refused     string            `json:"refused,omitempty"`
+	Replay      string            `json:"replay,omitempty"`
+	Using       []string          `json:"using,omitempty"`
+	At          float64           `json:"at"`
 }
 
 type importedExerciseAnswer struct {
-	ID       string `json:"id"`
-	Method   string `json:"method"`
-	URL      string `json:"url"`
-	Status   int    `json:"status"`
-	Response string `json:"response,omitempty"`
+	ID          string            `json:"id"`
+	Method      string            `json:"method"`
+	URL         string            `json:"url"`
+	Status      int               `json:"status"`
+	Body        string            `json:"body,omitempty"`
+	Response    string            `json:"response,omitempty"`
+	RespHeaders map[string]string `json:"resp_headers,omitempty"`
+	Error       string            `json:"error,omitempty"`
+	At          float64           `json:"at,omitempty"`
 }
 
 type importedVerifyRead struct {
-	Phase    string  `json:"phase"`
-	At       float64 `json:"at"`
-	URL      string  `json:"url"`
-	Status   int     `json:"status"`
-	Response string  `json:"response,omitempty"`
+	Phase       string            `json:"phase"`
+	At          float64           `json:"at"`
+	Method      string            `json:"method,omitempty"`
+	URL         string            `json:"url"`
+	Status      int               `json:"status"`
+	Response    string            `json:"response,omitempty"`
+	RespHeaders map[string]string `json:"resp_headers,omitempty"`
+	BlockedBy   string            `json:"blocked_by,omitempty"`
+	Refused     string            `json:"refused,omitempty"`
+	TokenURL    bool              `json:"token_url,omitempty"`
 }
 
 type importedSettled struct {
 	State string `json:"state"`
 }
 
+// importedJudged is one judged assertion's recorded samples: criteria's (the evidence judge's,
+// bound to the protocol and the pack it read: PackSHA256 is the hash of the pack the sample itself
+// makes), or a judged check's by its rubric.
 type importedJudged struct {
-	Criteria string                `json:"criteria"`
-	Protocol string                `json:"protocol"`
-	Samples  []importedJudgeSample `json:"samples"`
+	Criteria   string                `json:"criteria,omitempty"`
+	Rubric     string                `json:"rubric,omitempty"`
+	Protocol   string                `json:"protocol,omitempty"`
+	PackSHA256 string                `json:"pack_sha256,omitempty"`
+	Samples    []importedJudgeSample `json:"samples"`
 }
 
 type importedJudgeSample struct {
@@ -84,22 +115,75 @@ type importedJudgeSample struct {
 type importedV2 struct {
 	Format   int                             `json:"format"`
 	RunToken string                          `json:"run_token,omitempty"`
+	Given    []string                        `json:"given,omitempty"`
 	Exercise *importedExercise               `json:"exercise,omitempty"`
 	Verify   map[string][]importedVerifyRead `json:"verify,omitempty"`
 	Settled  *importedSettled                `json:"settled,omitempty"`
 	Judged   []importedJudged                `json:"judged,omitempty"`
 }
 
-// importV2 is format 2's part of r's import: the run's token, the exercise, verify reads, and,
-// from the run's verdict.json in runDir, the settled state and the evidence judge's samples. The
-// texts are scrubbed as the rest of the import is (text).
-func importV2(r *rec.Record, runDir string, sc importScrub, text func(string) string) (importedV2, error) {
+// citeMap is where the run's requests and commands are in the import (the import drops some), by
+// their positions in the run: the evidence judge's req:<i> and cmd:<i> name the run's.
+type citeMap struct{ req, cmd map[int]int }
+
+// remap is a cite as the import's pack names its item: req:<i> and cmd:<i> moved to the import's
+// positions, other cites as they are; ok false when the import dropped the item it names.
+func (m citeMap) remap(cite string) (string, bool) {
+	c := strings.TrimSpace(cite)
+	open, close := "", ""
+	if len(c) >= 2 && c[0] == '[' && c[len(c)-1] == ']' {
+		open, close, c = "[", "]", c[1:len(c)-1]
+	}
+	kind, num, ok := strings.Cut(c, ":")
+	at := map[string]map[int]int{"req": m.req, "cmd": m.cmd}[kind]
+	i, err := strconv.Atoi(num)
+	if !ok || at == nil || err != nil || strconv.Itoa(i) != num {
+		return cite, true
+	}
+	j, kept := at[i]
+	if !kept {
+		return cite, false
+	}
+	return open + kind + ":" + strconv.Itoa(j) + close, true
+}
+
+// pendingPack is the placeholder of the i-th judged entry's pack hash until ImportRecord binds it.
+func pendingPack(i int) string { return "sha256-pending-" + strconv.Itoa(i) }
+
+// maxVerdictFile bounds the run's verdict.json an import reads.
+const maxVerdictFile = 16 << 20
+
+// importV2 is format 2's part of r's import: the run's token, the credentials given, the exercise,
+// verify reads, and, from the run's verdict.json in runDir, the settled state and the judged
+// assertions' samples (criteria's with the protocol they were judged under, and their cites as
+// the import's pack names the items). The texts are scrubbed as the rest of the import is (text).
+func importV2(r *rec.Record, runDir string, sc importScrub, text func(string) string, cites citeMap) (importedV2, error) {
 	out := importedV2{Format: replayV2, RunToken: r.RunToken}
+	given := map[string]bool{}
+	for _, n := range r.Given {
+		given[sc.renamed(n)] = true
+	}
+	for _, h := range r.Handovers {
+		for _, n := range h.Credentials {
+			given[sc.renamed(n)] = true
+		}
+	}
+	out.Given = slices.Sorted(maps.Keys(given))
 	if e := r.Exercise; e != nil {
-		ie := &importedExercise{Ran: e.Ran, Failed: text(e.Failed), Void: text(e.Void), Start: e.Start.Seconds(), End: e.End.Seconds()}
+		ie := &importedExercise{Ran: e.Ran, Failed: text(e.Failed), Void: text(e.Void), Isolated: e.Isolated.Seconds(), Start: e.Start.Seconds(),
+			End: e.End.Seconds(), ReadyAt: e.ReadyAt.Seconds(), Stopping: e.Stopping.Seconds()}
 		for _, q := range e.Requests {
 			iq := importedExerciseReq{Phase: q.Phase, Method: q.Method, URL: text(sc.url(q.URL)), Status: q.Status, At: q.At.Seconds(),
-				Body: text(sc.body(q.Body, headerOf(q.Header, "Content-Type"))), Response: text(sc.body(q.RespBody, headerOf(q.RespHeader, "Content-Type")))}
+				Body: text(sc.body(q.Body, headerOf(q.Header, "Content-Type"))), Response: text(sc.body(q.RespBody, headerOf(q.RespHeader, "Content-Type"))),
+				RespHeaders: respHeadersOf(q.RespHeader, text), BlockedBy: q.Blocked, Refused: q.Refused, Replay: q.Replay}
+			for _, h := range keptHeaders {
+				if v := headerOf(q.Header, h); v != "" {
+					if iq.Headers == nil {
+						iq.Headers = map[string]string{}
+					}
+					iq.Headers[h] = text(v)
+				}
+			}
 			for _, u := range q.Using {
 				iq.Using = append(iq.Using, sc.renamed(u))
 			}
@@ -107,7 +191,8 @@ func importV2(r *rec.Record, runDir string, sc importScrub, text func(string) st
 		}
 		for _, a := range e.Answers {
 			ie.Answers = append(ie.Answers, importedExerciseAnswer{ID: a.ID, Method: a.Method, URL: text(sc.url(a.URL)), Status: a.Status,
-				Response: text(sc.body(a.RespBody, headerOf(a.RespHeader, "Content-Type")))})
+				Body: text(sc.body(a.Body, "application/json")), Response: text(sc.body(a.RespBody, headerOf(a.RespHeader, "Content-Type"))),
+				RespHeaders: respHeadersOf(a.RespHeader, text), Error: text(a.Error), At: a.At.Seconds()})
 		}
 		out.Exercise = ie
 	}
@@ -116,32 +201,17 @@ func importV2(r *rec.Record, runDir string, sc importScrub, text func(string) st
 			out.Verify = map[string][]importedVerifyRead{}
 		}
 		for _, q := range qs {
-			out.Verify[name] = append(out.Verify[name], importedVerifyRead{Phase: q.Phase, At: q.At.Seconds(), URL: text(sc.url(q.URL)), Status: q.Status,
-				Response: text(sc.body(q.RespBody, headerOf(q.RespHeader, "Content-Type")))})
+			out.Verify[name] = append(out.Verify[name], importedVerifyRead{Phase: q.Phase, At: q.At.Seconds(), Method: q.Method, URL: text(sc.url(q.URL)), Status: q.Status,
+				Response: text(sc.body(q.RespBody, headerOf(q.RespHeader, "Content-Type"))), RespHeaders: respHeadersOf(q.RespHeader, text),
+				BlockedBy: q.Blocked, Refused: q.Refused, TokenURL: q.TokenURL})
 		}
 	}
 	if runDir == "" {
 		return out, fmt.Errorf("format 2 keeps the run's settled state: import from the run's folder, beside its verdict.json")
 	}
-	b, err := os.ReadFile(filepath.Join(runDir, "verdict.json"))
+	b, err := readBounded(filepath.Join(runDir, "verdict.json"), maxVerdictFile)
 	if err != nil {
 		return out, fmt.Errorf("format 2 keeps the run's settled state, and the run's verdict.json couldn't be read (%v): judge the run (judge -run-dir), then import it", err)
-	}
-	// The protocol each criteria was judged under, from the rubrics in the run's judgments.json:
-	// none found is no protocol, which a test reads as stale.
-	protocols := map[string]string{}
-	if jb, err := os.ReadFile(filepath.Join(runDir, runfiles.JudgmentsFileName)); err == nil {
-		if jf, err := runfiles.ParseJudgments(jb); err == nil {
-			for _, e := range jf.Entries {
-				if e == nil {
-					continue
-				}
-				first, _, _ := strings.Cut(e.Rubric, "\n")
-				if crit, ok := evidenceCriteriaAny(e.Rubric); ok {
-					protocols[crit] = first
-				}
-			}
-		}
 	}
 	var v verdict.Run
 	if err := json.Unmarshal(b, &v); err != nil {
@@ -151,30 +221,76 @@ func importV2(r *rec.Record, runDir string, sc importScrub, text func(string) st
 		return out, fmt.Errorf("the run's verdict.json has no settled state: judge it again with this sax first")
 	}
 	out.Settled = &importedSettled{State: v.State}
+	seen := map[string]bool{}
 	for _, a := range v.Assertions {
-		if a.Reads != "judge_evidence" || a.Judge == nil {
+		if !a.Judged() || a.Judge == nil || !a.Applied {
 			continue
 		}
-		j := importedJudged{Criteria: a.Description, Protocol: protocols[a.Description]}
+		evidence := a.Reads == runfiles.ReadsJudgeEvidence
+		key := map[bool]string{true: "criteria\x00", false: "rubric\x00"}[evidence] + a.Description
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		j := importedJudged{Rubric: a.Description}
+		if evidence {
+			// The protocol the live run judged under, from its own verdict (never looked up by
+			// criteria in judgments.json, where two judgings may share them); none is stale.
+			j = importedJudged{Criteria: a.Description, Protocol: a.Judge.Protocol, PackSHA256: pendingPack(len(out.Judged))}
+		} else if strings.HasPrefix(a.Description, "not: ") {
+			continue // a Not's samples are its rubric's, which verdict.json doesn't name apart: not replayed
+		}
 		for _, s := range a.Judge.Samples {
-			var cites []string
+			var ev []string
 			for _, c := range s.Evidence {
-				if citeShapeRE.MatchString(c) { // an ID, never a quote of the run's text
-					cites = append(cites, c)
+				// Every cite as recorded (a quote included, scrubbed): a pass live refused for its
+				// cites must stay refused.
+				m, kept := c, true
+				if evidence {
+					m, kept = cites.remap(c)
 				}
+				if !kept && !s.Undecided {
+					return out, fmt.Errorf("the evidence judge's sample of %s cites %s, which the import drops (a request or command it doesn't keep): it can't be replayed", strconvQuote(a.Description), strconvQuote(c))
+				}
+				ev = append(ev, text(m))
 			}
-			j.Samples = append(j.Samples, importedJudgeSample{Pass: s.Pass, Undecided: s.Undecided, Reason: text(s.Reason), Evidence: cites})
+			j.Samples = append(j.Samples, importedJudgeSample{Pass: s.Pass, Undecided: s.Undecided, Reason: text(s.Reason), Evidence: ev})
 		}
 		out.Judged = append(out.Judged, j)
 	}
 	return out, nil
 }
 
+// readBounded reads a regular file of at most max bytes.
+func readBounded(path string, max int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, errors.New("not a regular file")
+	}
+	b, err := io.ReadAll(io.LimitReader(f, max+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > max {
+		return nil, fmt.Errorf("larger than %d MiB", max>>20)
+	}
+	return b, nil
+}
+
 // replayParts are a format-2 test record's settled state and recorded judgments.
 type replayParts struct {
 	format  int
 	settled string
-	judged  map[string]importedJudged // by criteria
+	judged  map[string]importedJudged // criteria's, by criteria
+	rubrics map[string]importedJudged // judged checks', by rubric
 }
 
 // readReplayHeader reads and removes a record file's format-2 parts ("format", "settled",
@@ -224,49 +340,97 @@ func (l *loader) readReplayHeader(n *node) replayParts {
 	}
 	if settled != nil {
 		var s importedSettled
-		if err := json.Unmarshal(settled.raw(), &s); err != nil || s.State == "" {
-			l.bad(settled.path, `settled: want {"state": "pass"}`)
+		if err := strictJSON(settled.raw(), &s); err != nil || !slices.Contains(settledStates, s.State) {
+			l.bad(settled.path, `settled: want {"state": "pass"}, "fail", "not_graded" or "void"`)
 		}
 		p.settled = s.State
 	}
+	p.judged, p.rubrics = map[string]importedJudged{}, map[string]importedJudged{}
 	if judged != nil {
 		var js []importedJudged
-		if err := json.Unmarshal(judged.raw(), &js); err != nil {
+		if err := strictJSON(judged.raw(), &js); err != nil {
 			l.bad(judged.path, "judged: %v", err)
 		}
-		p.judged = map[string]importedJudged{}
-		for _, j := range js {
-			p.judged[j.Criteria] = j
+		for i, j := range js {
+			at := fmt.Sprintf("%s/%d", judged.path, i)
+			switch {
+			case (j.Criteria == "") == (j.Rubric == ""):
+				l.bad(at, `a judged entry names its "criteria" or its "rubric", one of them`)
+			case j.Criteria != "" && p.judged[j.Criteria].Samples != nil, j.Rubric != "" && p.rubrics[j.Rubric].Samples != nil:
+				l.bad(at, "judged: %s is recorded twice", strconvQuote(j.Criteria+j.Rubric))
+			case j.Criteria != "":
+				p.judged[j.Criteria] = j
+			default:
+				p.rubrics[j.Rubric] = j
+			}
 		}
 	}
 	return p
 }
 
+// settledStates are the states a run settles (verdict.Settle).
+var settledStates = []string{verdict.StatePass, verdict.StateFail, verdict.StateNotGraded, verdict.StateVoid}
+
+// strictJSON decodes b into v, refusing fields v doesn't have and anything after it.
+func strictJSON(b []byte, v any) error {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	if dec.More() {
+		return errors.New("more than one value")
+	}
+	return nil
+}
+
 // replayJudge is a test's judge for a format-2 sample's recorded judgments: each call answers
-// with the next recorded sample of the criteria the rubric grades, so the engine's own majority
-// and citation checks decide as they did live. Criteria not recorded, under another protocol, or
-// recorded with another number of samples are stale (stale names it): undecided, and the test
-// fails.
+// with the next recorded sample of the criteria or rubric it grades, so the engine's own majority
+// and citation checks decide as they did live. Criteria not recorded, under another protocol, over
+// another pack than the one recorded (the sample's evidence changed, so its cites may name other
+// items), or recorded with another number of samples are stale (stale names each once):
+// undecided, and the test fails. A judged check's rubric not recorded (an advising one, or one
+// the live run didn't reach) is undecided: parity fails the test if that changes the state. Safe
+// for the engine's concurrent calls.
 func replayJudge(p replayParts, stale *[]string) func(rubric, evidence string) verdict.Sample {
+	var mu sync.Mutex
 	next := map[string]int{}
-	return func(rubric, evidence string) verdict.Sample {
-		crit, ok := runfiles.EvidenceCriteria(rubric)
-		j, rec := p.judged[crit]
-		switch {
-		case !ok:
-			*stale = append(*stale, "a judged check that isn't criteria: record the run again, or judge it again")
-		case !rec:
-			*stale = append(*stale, "criteria that weren't judged when the run was recorded: record the run again, or judge it again")
-		case j.Protocol != runfiles.EvidenceProtocol:
-			*stale = append(*stale, "the evidence judge's protocol changed since "+strconvQuote(crit)+" was recorded: record the run again, or judge it again")
-		case len(j.Samples) != sax.EvidenceSamples:
-			*stale = append(*stale, fmt.Sprintf("%s was recorded with %d samples, and this sax takes %d: record the run again, or judge it again", strconvQuote(crit), len(j.Samples), sax.EvidenceSamples))
-		default:
-			s := j.Samples[next[crit]%len(j.Samples)]
-			next[crit]++
-			return verdict.Sample{Pass: s.Pass, Undecided: s.Undecided, Reason: s.Reason, Evidence: s.Evidence}
+	said := map[string]bool{}
+	staleWhy := func(why string) verdict.Sample {
+		if !said[why] {
+			said[why] = true
+			*stale = append(*stale, why)
 		}
 		return verdict.Sample{Undecided: true, Reason: "stale"}
+	}
+	answer := func(key string, j importedJudged) verdict.Sample {
+		s := j.Samples[next[key]%len(j.Samples)]
+		next[key]++
+		return verdict.Sample{Pass: s.Pass, Undecided: s.Undecided, Reason: s.Reason, Evidence: s.Evidence}
+	}
+	return func(rubric, evidence string) verdict.Sample {
+		mu.Lock()
+		defer mu.Unlock()
+		crit, ok := runfiles.EvidenceCriteria(rubric)
+		if !ok {
+			if j, rec := p.rubrics[rubric]; rec && len(j.Samples) > 0 {
+				return answer("rubric\x00"+rubric, j)
+			}
+			return verdict.Sample{Undecided: true, Reason: "no recorded answer for this rubric"}
+		}
+		j, rec := p.judged[crit]
+		sum := sha256.Sum256([]byte(evidence))
+		switch {
+		case !rec:
+			return staleWhy("criteria that weren't judged when the run was recorded: record the run again, or judge it again")
+		case j.Protocol != runfiles.EvidenceProtocol:
+			return staleWhy("the evidence judge's protocol changed since " + strconvQuote(crit) + " was recorded: record the run again, or judge it again")
+		case j.PackSHA256 != hex.EncodeToString(sum[:]):
+			return staleWhy("the evidence pack " + strconvQuote(crit) + " was judged on isn't the one this sample makes now (its record or this sax's pack changed): import the run again")
+		case len(j.Samples) != sax.EvidenceSamples:
+			return staleWhy(fmt.Sprintf("%s was recorded with %d samples, and this sax takes %d: record the run again, or judge it again", strconvQuote(crit), len(j.Samples), sax.EvidenceSamples))
+		}
+		return answer("criteria\x00"+crit, j)
 	}
 }
 
@@ -281,21 +445,7 @@ func (sc importScrub) renamed(name string) string {
 }
 
 // citeShapeRE is an evidence pack item's ID.
-var citeShapeRE = regexp.MustCompile(`^(?:ex|exa|req|turn|cmd|diff|state):[A-Za-z0-9_./:-]{1,80}$`)
-
-// evidenceCriteriaAny is the criteria of an evidence judge's rubric of any protocol.
-func evidenceCriteriaAny(rubric string) (string, bool) {
-	first, _, _ := strings.Cut(rubric, "\n")
-	if !strings.HasPrefix(first, "sax-evidence-judge/") {
-		return "", false
-	}
-	_, rest, ok := strings.Cut(rubric, runfiles.EvidenceCriteriaOpen)
-	i := strings.LastIndex(rest, runfiles.EvidenceCriteriaClose)
-	if !ok || i < 0 {
-		return "", false
-	}
-	return rest[:i], true
-}
+var citeShapeRE = regexp.MustCompile(`^(?:exfail|(?:ex|exa|req|turn|cmd|diff|state):[^\s"]{1,200})$`)
 
 // headerOf is h's first value for name, any case.
 func headerOf(h map[string][]string, name string) string {

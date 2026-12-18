@@ -3,6 +3,8 @@ package sax
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -139,6 +141,8 @@ func (r *Record) criteriaOutcome(text string) outcome {
 		r.judgeOutage = raw.Reason
 	}
 	j := validateSamples(raw, ids, eligible, r.exerciseCase)
+	sum := sha256.Sum256(b)
+	j.Protocol, j.PackSHA256 = EvidenceProtocol, hex.EncodeToString(sum[:])
 	return outcome{ok: j.Pass && !j.Undecided, undecided: j.Undecided, j: &j}
 }
 

@@ -697,8 +697,8 @@ func (e *FakeEvent) unanswered() *FakeEvent {
 
 // using marks a request as carrying a credential (synthesis).
 func (e *FakeEvent) using(names ...string) *FakeEvent {
-	if e.kind == "request" {
-		q := &e.f.r.Requests[e.i]
+	if e.kind == "request" || e.kind == "exercise_request" { // the exercised app's too (a format-2 sample's)
+		q := e.req()
 		q.Using = append(q.Using, names...)
 	}
 	return e

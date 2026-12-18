@@ -109,6 +109,10 @@ var (
 	// FakeUsing marks a fake request (a *sax.FakeEvent) as carrying these credentials' values, as
 	// the proxy records it: a recorded run's requests in a config test.
 	FakeUsing func(e any, names ...string)
+	// FakeRec is the record a fake (a *sax.Fake) builds, to set what a format-2 sample recorded
+	// that the Fake's own methods don't (an exercise's isolation and readiness, a request's source,
+	// replay and headers, the credentials given).
+	FakeRec func(f any) *rec.Record
 	// CaseProofs gives validate a config suite's test records for each case ID (s is a *sax.Suite,
 	// each value a []sax.Proof): candidate proofs for its requirements, constraints and branches,
 	// where a Go suite has ProvedBy.

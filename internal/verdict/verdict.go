@@ -255,6 +255,11 @@ type JudgeRun struct {
 	Model   string   `json:"model"`            // the judge's model
 	Samples []Sample `json:"samples"`          // each grading, in order
 	Cached  bool     `json:"cached,omitempty"` // every sample came from the run folder's judgments.json
+	// Protocol and PackSHA256 are, for the evidence judge (criteria), the protocol it judged under
+	// and the SHA-256 of the evidence pack it read, as sent: what a replayed sample binds its
+	// samples to.
+	Protocol   string `json:"protocol,omitempty"`
+	PackSHA256 string `json:"pack_sha256,omitempty"`
 }
 
 // Sample is one grading of a rubric. Provider and Model are set for every provider but the

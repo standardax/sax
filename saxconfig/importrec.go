@@ -10,6 +10,8 @@ package saxconfig
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,10 +27,31 @@ import (
 
 	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/runfiles"
+	"github.com/standardax/sax/internal/saxhook"
+	"github.com/standardax/sax/internal/verdict"
 )
 
 // keptHeaders are the request headers an import keeps: none of them carries a credential.
 var keptHeaders = []string{"Content-Type", "Accept", "User-Agent"}
+
+// keptRespHeaders are the answer's headers a format-2 import keeps: what grading reads of them (a
+// redirect's Location, a CDN's or WAF's marks that its edge answered, not the API).
+var keptRespHeaders = []string{"Content-Type", "Location", "Cf-Mitigated", "X-Vercel-Mitigated", "X-Amzn-Waf-Action"}
+
+// respHeadersOf are h's kept answer headers (keptRespHeaders), each value through text.
+func respHeadersOf(h map[string][]string, text func(string) string) map[string]string {
+	var out map[string]string
+	for _, k := range keptRespHeaders {
+		if v := headerOf(h, k); v != "" {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[k] = text(v)
+		}
+	}
+	return out
+}
 
 // importSecretWords are parts of a key's name (lower-cased, _ and - removed) that say its value is a
 // credential: a body, response or query value under such a key is replaced in an import. Matched
@@ -72,6 +95,12 @@ type importedReq struct {
 	Refused   string            `json:"refused,omitempty"`
 	Graded    string            `json:"graded,omitempty"`
 	Using     []string          `json:"using,omitempty"`
+	// Format 2 only (empty in format 1): where it came from and when, the answer's headers that
+	// grading reads (an edge's marks among them), and whether sax fix replayed it.
+	Source      string            `json:"source,omitempty"`
+	At          float64           `json:"at,omitempty"`
+	RespHeaders map[string]string `json:"resp_headers,omitempty"`
+	Replay      string            `json:"replay,omitempty"`
 }
 
 type importedReply struct {
@@ -189,8 +218,16 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 		iq.URL, iq.Body, iq.Response = text(iq.URL), text(iq.Body), text(iq.Response)
 		return iq
 	}
-	for _, q := range r.Requests {
+	v2 := c != nil && c.version >= suiteV2
+	// reqAt and cmdAt are where each of the run's requests and commands is in the import, for the
+	// evidence judge's cites (req:<i>, cmd:<i> by the run's own positions).
+	reqAt, cmdAt := map[int]int{}, map[int]int{}
+	for i, q := range r.Requests {
 		if iq, ok := sc.request(q, ""); ok {
+			if v2 {
+				iq.Source, iq.At, iq.RespHeaders, iq.Replay = q.Source, q.At.Seconds(), respHeadersOf(q.RespHeader, text), q.Replay
+			}
+			reqAt[i] = len(out.Requests)
 			out.Requests = append(out.Requests, scrubReq(iq))
 		}
 	}
@@ -199,7 +236,7 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 			out.Replies = append(out.Replies, importedReply{Turn: t.Name, Text: text(t.Reply)})
 		}
 	}
-	importEvents(&out, &r, sc)
+	importEvents(&out, &r, sc, cmdAt)
 	if o.RunDir != "" {
 		if err := importFiles(&out, &r, o.RunDir); err != nil {
 			return nil, err
@@ -229,16 +266,19 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 		}
 	}
 	var doc any = out
-	if c != nil && c.version >= suiteV2 {
+	var judged []importedJudged
+	if v2 {
 		// Format 2: what a version-2 case grades, and the live run's settled state.
-		v2, err := importV2(&r, o.RunDir, sc, text)
+		out.Comment = fmt.Sprintf("Recorded run %s of case %s (wording %q), imported by sax-check samples import. Use it as a test: {\"case\": %q, \"wording\": ..., \"record_file\": ..., \"expect\": {\"state\": %q}}.", r.RunID, r.Case, r.Wording, r.Case, verdict.StatePass)
+		x, err := importV2(&r, o.RunDir, sc, text, citeMap{req: reqAt, cmd: cmdAt})
 		if err != nil {
 			return nil, err
 		}
+		judged = x.Judged
 		doc = struct {
 			imported
 			importedV2
-		}{out, v2}
+		}{out, x}
 	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -257,8 +297,82 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 	if !json.Valid(res) {
 		return nil, errors.New("a -redact pattern broke the import's JSON: match values, not quotes or escapes")
 	}
+	if v2 {
+		// Every text was scrubbed as it was added; this pass catches what only the whole shows.
+		if s := text(string(res)); s != string(res) {
+			if !json.Valid([]byte(s)) {
+				return nil, errors.New("the import couldn't be scrubbed whole without breaking its JSON")
+			}
+			res = []byte(s)
+		}
+		var err error
+		if res, err = c.bindPacks(res, r.Case, judged); err != nil {
+			return nil, err
+		}
+	}
 	if len(res) > maxRecordFile {
 		return nil, fmt.Errorf("the import is %d KiB, over a record file's %d MiB: record a smaller run", len(res)>>10, maxRecordFile>>20)
+	}
+	return res, nil
+}
+
+// bindPacks binds each criteria's recorded samples in the import res to the evidence pack the
+// import itself makes for case caseID (graded offline as its test will be): the pack's hash
+// replaces its placeholder, and every cite of a decided sample that names an item must name one
+// of that pack's, or the import is refused (the item was dropped or cut).
+func (c *Config) bindPacks(res []byte, caseID string, judged []importedJudged) ([]byte, error) {
+	need := false
+	for _, j := range judged {
+		need = need || j.Criteria != ""
+	}
+	if !need {
+		return res, nil
+	}
+	cs, ok := c.cases[caseID]
+	if !ok || c.recordProof == nil {
+		return nil, fmt.Errorf("the run's case %q isn't in this config: its criteria can't be bound to their evidence", caseID)
+	}
+	proof, err := c.recordProof(res, caseID)
+	if err != nil {
+		return nil, err
+	}
+	packs := map[string]string{}
+	stub := func(rubric, evidence string) verdict.Sample {
+		if crit, ok := runfiles.EvidenceCriteria(rubric); ok {
+			packs[crit] = evidence
+		}
+		return verdict.Sample{Undecided: true, Reason: "binding"}
+	}
+	saxhook.Case(cs, c.Suite).Judge(proof, stub)
+	for i, j := range judged {
+		if j.Criteria == "" {
+			continue
+		}
+		pack, judgedNow := packs[j.Criteria]
+		if !judgedNow {
+			return nil, fmt.Errorf("criteria %s aren't judged on the import (the case changed, or the import lacks what they need): it can't be replayed", strconvQuote(j.Criteria))
+		}
+		ids := map[string]bool{}
+		for _, id := range packIDs(pack) {
+			ids[id] = true
+		}
+		for _, s := range j.Samples {
+			for _, cite := range s.Evidence {
+				id := strings.TrimSpace(cite)
+				if len(id) >= 2 && id[0] == '[' && id[len(id)-1] == ']' {
+					id = id[1 : len(id)-1]
+				}
+				if !s.Undecided && citeShapeRE.MatchString(id) && !ids[id] {
+					return nil, fmt.Errorf("the evidence judge's sample of %s cites %s, which the import's evidence pack doesn't hold (dropped or cut): it can't be replayed", strconvQuote(j.Criteria), strconvQuote(cite))
+				}
+			}
+		}
+		sum := sha256.Sum256([]byte(pack))
+		ph := []byte(`"` + pendingPack(i) + `"`)
+		if bytes.Count(res, ph) != 1 {
+			return nil, errors.New("the import's pack placeholder was changed (a -redact pattern?)")
+		}
+		res = bytes.Replace(res, ph, []byte(`"`+hex.EncodeToString(sum[:])+`"`), 1)
 	}
 	return res, nil
 }
@@ -274,7 +388,7 @@ func turnOf(t string) string {
 // importEvents keeps the run's other events: the agent's top-level commands, its fetches,
 // searches and tool calls (arguments and results scrubbed as bodies are), the emails its inboxes
 // got, and the run's state and vars.
-func importEvents(out *imported, r *rec.Record, sc importScrub) {
+func importEvents(out *imported, r *rec.Record, sc importScrub, cmdAt map[int]int) {
 	text := textScrub(r, sc.c)
 	if len(r.State) > 0 {
 		out.State = map[string]string{}
@@ -296,10 +410,11 @@ func importEvents(out *imported, r *rec.Record, sc importScrub) {
 			out.Vars[k] = v
 		}
 	}
-	for _, cm := range r.Commands {
+	for i, cm := range r.Commands {
 		if !cm.TopLevel {
 			continue
 		}
+		cmdAt[i] = len(out.Commands)
 		outp := cm.Output
 		if len(outp) > maxImportedFile || !utf8.ValidString(outp) {
 			outp = ""

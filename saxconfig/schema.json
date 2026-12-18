@@ -5941,8 +5941,14 @@
         "failed": {
           "type": "string"
         },
+        "isolated": {
+          "type": "number"
+        },
         "ran": {
           "type": "boolean"
+        },
+        "ready_at": {
+          "type": "number"
         },
         "requests": {
           "items": {
@@ -5965,11 +5971,26 @@
     "test exercise answer": {
       "additionalProperties": false,
       "properties": {
+        "at": {
+          "type": "number"
+        },
+        "body": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
         "id": {
           "type": "string"
         },
         "method": {
           "type": "string"
+        },
+        "resp_headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
         },
         "response": {
           "type": "string"
@@ -5989,14 +6010,35 @@
         "at": {
           "type": "number"
         },
+        "blocked_by": {
+          "type": "string"
+        },
         "body": {
           "type": "string"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
         },
         "method": {
           "type": "string"
         },
         "phase": {
           "type": "string"
+        },
+        "refused": {
+          "type": "string"
+        },
+        "replay": {
+          "type": "string"
+        },
+        "resp_headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
         },
         "response": {
           "type": "string"
@@ -6139,6 +6181,12 @@
           },
           "type": "array"
         },
+        "given": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "graded": {
           "items": {
             "$ref": "#/$defs/test graded"
@@ -6226,6 +6274,9 @@
     "test request": {
       "additionalProperties": false,
       "properties": {
+        "at": {
+          "type": "number"
+        },
         "blocked_by": {
           "type": "string"
         },
@@ -6247,6 +6298,9 @@
         "refused": {
           "type": "string"
         },
+        "replay": {
+          "type": "string"
+        },
         "resp_headers": {
           "additionalProperties": {
             "type": "string"
@@ -6254,6 +6308,9 @@
           "type": "object"
         },
         "response": {
+          "type": "string"
+        },
+        "source": {
           "type": "string"
         },
         "status": {
@@ -6331,8 +6388,23 @@
         "at": {
           "type": "number"
         },
+        "blocked_by": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
         "phase": {
           "type": "string"
+        },
+        "refused": {
+          "type": "string"
+        },
+        "resp_headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
         },
         "response": {
           "type": "string"
