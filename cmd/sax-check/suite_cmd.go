@@ -693,7 +693,7 @@ type casesFlags struct {
 }
 
 // runCasesCmd runs a sax command on the config suite at configPath, or one of the config's own:
-// test (its tests and guard tests), plan (each case's setup and cleanup steps in words), samples
+// test (its tests and guard tests), plan (each case's setup, verify and cleanup steps in words), samples
 // (import a recorded run), outcomes (a run folder's case outcomes and their judges' calibration)
 // and schema (the JSON Schema). It loads no hook: sax-check runs no suite
 // code.
@@ -726,7 +726,7 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 			}
 		}
 		if len(ids) == 0 {
-			fmt.Fprintln(stdout, "no setup or cleanup steps")
+			fmt.Fprintln(stdout, "no setup, verify or cleanup steps")
 		}
 		return 0
 	}

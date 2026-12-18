@@ -207,3 +207,35 @@ func TestCriteriaConfig(t *testing.T) {
 		}
 	}
 }
+
+// The plan a person approves shows a case's verify reads, in run order: after its setup, before
+// its cleanup, each with the key it reads with.
+func TestVerifyStepsInThePlan(t *testing.T) {
+	cfg := strings.Replace(portalConfig, `"tests": TESTS`, `"tests": []`, 1)
+	cfg = strings.Replace(cfg, `"expect": {"errors"`, `"verify": [{"name": "sub", "credential": "acme", "url": "https://api.billing.example/v1/subscriptions/sub_1"}],
+	  "expect": {"errors"`, 1)
+	cfg = strings.Replace(cfg, `{"id": "goal/portal",`, `{"id": "goal/portal",
+	  "world": {"setup": [{"name": "seed", "credential": "acme", "method": "POST", "url": "https://api.billing.example/v1/customers"}],
+	    "cleanup": [{"name": "undo", "credential": "acme", "method": "DELETE", "url": "https://api.billing.example/v1/customers/cus_1"}]},`, 1)
+	c, err := Parse([]byte(cfg), "/suite/vendor.json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"setup: seed: POST https://api.billing.example/v1/customers with acme",
+		"verify: sub: GET https://api.billing.example/v1/subscriptions/sub_1 with acme, read before and after the agent's work",
+		"cleanup: undo: DELETE https://api.billing.example/v1/customers/cus_1 with acme",
+	}
+	got := c.Steps["goal/portal"]
+	if len(got) != len(want) {
+		t.Fatalf("plan:\n%s", strings.Join(got, "\n"))
+	}
+	for i := range want {
+		if !strings.HasPrefix(got[i], want[i]) {
+			t.Errorf("line %d: %q, want it to start %q", i, got[i], want[i])
+		}
+	}
+	if !strings.HasSuffix(got[1], "read before and after the agent's work") {
+		t.Errorf("verify line %q", got[1])
+	}
+}

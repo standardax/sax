@@ -108,7 +108,8 @@ type Config struct {
 	// Path is the file it was read from; Vendor its sax-check fields (product, api, tasks...).
 	Path   string
 	Vendor *checkconfig.Config
-	// Steps are each case's setup and cleanup steps in words, for the plan a person approves.
+	// Steps are each case's setup, verify and cleanup steps in words, in the order they run, for
+	// the plan a person approves.
 	Steps map[string][]string
 	// Hooked lists the hooks it uses, with where.
 	Hooked []string
