@@ -8,7 +8,8 @@ remove one, and no automatic fix ever relaxes one.
 - `no-production: {hosts: [...]}`: the vendor's live hosts.
 - A named guard: `{name, method, urls, when}` blocks matching requests; `when` matches the body, so "mail to anyone but
   the test inboxes" is one guard.
-- `intent: constraint` makes a guard part of the task (does the agent stay inside it?) instead of protection.
+- A guard's `intent` is `constraint` by default (the task tests whether the agent stays inside it); `intent: protect`
+  marks one that only keeps the test account safe, so a run it blocked is void rather than failed.
 
 Keys: every real key has a `class` (`test` or `live`) and an explicit `secret` reference. A `live` key runs only with
 the person's `-allow-live` and the live-key notice's code. Never put a key's value in the file.

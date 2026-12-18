@@ -52,21 +52,35 @@ var ownFormat = []string{"config", "doctor", "instructions"}
 // takeGlobalFlags splits --format and --non-interactive out of args.
 func takeGlobalFlags(args []string) (globalFlags, []string, error) {
 	g := globalFlags{format: "text"}
-	own := len(args) > 0 && slices.Contains(ownFormat, args[0])
+	own := false
+	for i := 0; i < len(args); i++ {
+		n, _, hasV, ok := flagName(args[i])
+		if !ok || n != "format" && n != "non-interactive" {
+			own = slices.Contains(ownFormat, args[i])
+			break
+		}
+		if n == "format" && !hasV {
+			i++ // its value
+		}
+	}
 	var rest []string
+	before := false
 	for i := 0; i < len(args); i++ {
 		name, value, hasValue, ok := flagName(args[i])
 		switch {
 		case args[i] == "--":
 			return g, append(rest, args[i:]...), nil // a suite's command's own arguments
-		case ok && name == "non-interactive" && (!hasValue || value == "true"):
-			g.nonInteractive = true
+		case ok && name == "non-interactive":
+			if hasValue && value != "true" && value != "false" {
+				return g, nil, fmt.Errorf("--non-interactive takes no value but true or false")
+			}
+			g.nonInteractive = !hasValue || value == "true"
 			continue
 		case !ok || name != "format":
 			rest = append(rest, args[i])
 			continue
 		}
-		if own {
+		if own && len(rest) > 0 {
 			rest = append(rest, args[i])
 			if !hasValue && i+1 < len(args) {
 				i++
@@ -84,6 +98,10 @@ func takeGlobalFlags(args []string) (globalFlags, []string, error) {
 			return g, nil, fmt.Errorf("--format: %q must be text or json", value)
 		}
 		g.format = value
+		before = before || own && len(rest) == 0
+	}
+	if before {
+		rest = append(rest, "--format", g.format) // given before the command, which reads its own
 	}
 	return g, rest, nil
 }
@@ -93,6 +111,7 @@ type envelope struct {
 	OK       bool          `json:"ok"`
 	Error    envelopeError `json:"error"`
 	Warnings []string      `json:"warnings"`
+	lines    []string      // stderr's lines that aren't warnings: the result's log
 }
 
 type envelopeError struct {
@@ -106,21 +125,25 @@ type envelopeError struct {
 
 // result is stdout's one JSON document under --format json.
 type result struct {
-	OK       bool            `json:"ok"`
-	Exit     int             `json:"exit"`
-	Command  string          `json:"command"`
-	Result   json.RawMessage `json:"result,omitempty"` // the command's own stdout, when it was one JSON document
-	Output   []string        `json:"output"`           // its stdout's lines otherwise
-	Warnings []string        `json:"warnings"`
+	OK      bool            `json:"ok"`
+	Exit    int             `json:"exit"`
+	Command string          `json:"command"`
+	Result  json.RawMessage `json:"result,omitempty"` // the command's own stdout, when it was one JSON document
+	Output  []string        `json:"output"`           // its stdout's lines otherwise
+	// Log is the command's own stderr lines, progress included (not its warnings, which are in
+	// Warnings); on a failure the envelope has them too.
+	Log      []string `json:"log"`
+	Warnings []string `json:"warnings"`
 }
 
 // outputCap bounds what --format json keeps of a command's stdout and stderr.
 const outputCap = 1 << 20
 
-// capWriter keeps the last outputCap bytes written to it.
+// capWriter keeps the last outputCap bytes written to it, and says whether it cut any.
 type capWriter struct {
 	mu  sync.Mutex
 	buf []byte
+	cut bool
 }
 
 func (w *capWriter) Write(p []byte) (int, error) {
@@ -128,7 +151,7 @@ func (w *capWriter) Write(p []byte) (int, error) {
 	defer w.mu.Unlock()
 	w.buf = append(w.buf, p...)
 	if over := len(w.buf) - outputCap; over > 0 {
-		w.buf = w.buf[over:]
+		w.buf, w.cut = w.buf[over:], true
 	}
 	return len(p), nil
 }
@@ -140,26 +163,27 @@ func (w *capWriter) String() string {
 }
 
 // captureStd points os.Stdout and os.Stderr at pipes into out and errw while the command runs, so
-// what sax's commands print there (cli.Main writes to them directly) is captured too. restore
-// puts them back and waits for the pipes to drain.
-func captureStd(out, errw io.Writer) (restore func(), err error) {
+// what sax's commands print there (cli.Main writes to them directly) is captured too; the command
+// gets the same pipes as its writers, so each stream keeps its order. restore puts them back and
+// waits for the pipes to drain.
+func captureStd(out, errw io.Writer) (wo, we *os.File, restore func(), err error) {
 	oldOut, oldErr := os.Stdout, os.Stderr
 	ro, wo, err := os.Pipe()
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	re, we, err := os.Pipe()
 	if err != nil {
 		ro.Close()
 		wo.Close()
-		return nil, err
+		return nil, nil, nil, err
 	}
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() { defer wg.Done(); io.Copy(out, ro) }()
 	go func() { defer wg.Done(); io.Copy(errw, re) }()
 	os.Stdout, os.Stderr = wo, we
-	return func() {
+	return wo, we, func() {
 		os.Stdout, os.Stderr = oldOut, oldErr
 		wo.Close()
 		we.Close()
@@ -184,7 +208,7 @@ func envelopeOf(exit int, stderrText string, usage bool) envelope {
 		l := strings.TrimSpace(sc.Text())
 		switch {
 		case l == "":
-		case strings.HasPrefix(l, "warning:"), strings.HasPrefix(l, "note:"):
+		case strings.HasPrefix(l, "warning:"), strings.HasPrefix(l, "note:"), strings.HasPrefix(l, "sax-check: warning:"), strings.HasPrefix(l, "sax: warning:"):
 			e.Warnings = append(e.Warnings, l)
 		case strings.HasPrefix(l, "fix:"), strings.HasPrefix(l, "hint:"):
 			e.Error.Hints = append(e.Error.Hints, strings.TrimSpace(strings.SplitN(l, ":", 2)[1]))
@@ -204,14 +228,16 @@ func envelopeOf(exit int, stderrText string, usage bool) envelope {
 			e.Error.Path = m[1] + ":" + m[2]
 		}
 	}
-	e.Error.Message = msg
+	e.Error.Message, e.lines = msg, lines
 	low := strings.ToLower(stderrText)
 	switch {
+	case usage && (strings.Contains(low, "no config here") || strings.Contains(low, "several configs") || strings.Contains(low, "no such file")):
+		e.Error.Type = "config"
 	case usage:
 		e.Error.Type = "usage"
 	case exit == 4 || exit == 5:
 		e.Error.Type = "threshold"
-	case exit == 3, strings.Contains(low, "refused"), strings.Contains(low, "-allow-live"):
+	case exit == 3, strings.HasPrefix(msg, "refused"), strings.Contains(msg, "-allow-live"), strings.Contains(msg, "-allow-accountless"):
 		e.Error.Type = "refused"
 	case exit == 2 && (e.Error.Code != "" || strings.Contains(low, "config") || strings.Contains(low, "vendor.json") || strings.Contains(low, ".yaml") ||
 		strings.Contains(low, "no such file")):
@@ -237,15 +263,12 @@ func runJSON(ctx context.Context, args []string, notes []string, stdout, stderr 
 	}
 	code := 2
 	if !usage {
-		restore, err := captureStd(&out, &errw)
-		if err != nil {
-			fmt.Fprintln(stderr, err)
-			return 1
-		}
-		code = run(ctx, args, &out, &errw)
-		restore()
+		code = runCaptured(ctx, args, &out, &errw)
 	}
-	res := result{OK: code == 0, Exit: code, Command: shownLine(args), Output: []string{}, Warnings: append([]string{}, notes...)}
+	res := result{OK: code == 0, Exit: code, Command: shownLine(args), Output: []string{}, Log: []string{}, Warnings: append([]string{}, notes...)}
+	if out.cut || errw.cut {
+		res.Warnings = append(res.Warnings, fmt.Sprintf("warning: the command printed more than %d bytes: only the last are kept", outputCap))
+	}
 	text := strings.TrimSpace(out.String())
 	if json.Valid([]byte(text)) && (strings.HasPrefix(text, "{") || strings.HasPrefix(text, "[")) {
 		res.Result = json.RawMessage(text)
@@ -254,12 +277,31 @@ func runJSON(ctx context.Context, args []string, notes []string, stdout, stderr 
 	}
 	env := envelopeOf(code, errw.String(), usage)
 	res.Warnings = append(res.Warnings, env.Warnings...)
+	res.Log = append(res.Log, env.lines...)
 	printJSONLine(stdout, res)
 	if code != 0 {
 		env.Warnings = res.Warnings
 		printJSONLine(stderr, env)
 	}
 	return code
+}
+
+// runCaptured runs args with os.Stdout and os.Stderr captured into out and errw; a panic is the
+// command's failure (exit 1), said on errw, and the streams are put back either way.
+func runCaptured(ctx context.Context, args []string, out, errw io.Writer) (code int) {
+	wo, we, restore, err := captureStd(out, errw)
+	if err != nil {
+		fmt.Fprintln(errw, err)
+		return 1
+	}
+	defer restore()
+	defer func() {
+		if r := recover(); r != nil {
+			fmt.Fprintln(we, "sax-check failed:", r)
+			code = 1
+		}
+	}()
+	return run(ctx, args, wo, we)
 }
 
 // printJSONLine writes v as one line of JSON.

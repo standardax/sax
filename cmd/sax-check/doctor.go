@@ -48,8 +48,14 @@ var doctorDocker = func(ctx context.Context) error {
 var doctorResolve = func(ctx context.Context, ref string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	_, err := secrets.Default().Resolve(ctx, []string{ref})
-	return err
+	m, err := secrets.Default().Resolve(ctx, []string{ref})
+	if err != nil {
+		return err
+	}
+	if m[ref] == "" {
+		return errors.New("it resolves to nothing")
+	}
+	return nil
 }
 
 func runDoctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -87,22 +93,44 @@ func runDoctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		}
 		cfgDir = filepath.Dir(path)
 	}
-	hs := splitHarnesses(defaultHarnessList)
+	var hs []string
+	var skipped []Gate
 	if *harnesses != "" {
 		if err := checkHarnesses(*harnesses); err != nil {
 			fmt.Fprintln(stderr, err)
 			return 2
 		}
 		hs = splitHarnesses(*harnesses)
+	} else {
+		// As a run without -harness: each default agent whose key is set; the others are skipped.
+		sel, err := selectHarnesses(options{harness: defaultHarnessList, harnessKeys: map[string]string{}, models: map[string]string{}}, cfgDir, os.Getenv)
+		if err != nil {
+			skipped = append(skipped, Gate{Name: "harness keys", Status: "fail", Detail: err.Error()})
+		}
+		hs = sel.Harnesses
+		for _, sk := range sel.Skipped {
+			skipped = append(skipped, Gate{Name: "harness " + sk.Harness, Status: "warn", Detail: "skipped: " + sk.Why})
+		}
 	}
 	pillars := doctorPillars
 	if *forP != "" {
 		pillars = []string{*forP}
 	}
 	checks := doctorChecks(ctx, c, path, cfgDir, *saxDir, hs, *harnesses != "", pillars)
+	for _, g := range skipped {
+		d := doctorCheck{Pillars: pillars, Name: g.Name, Status: g.Status, Detail: g.Detail}
+		if g.Status == "fail" {
+			d.Fix = "export the key of at least one agent (ANTHROPIC_API_KEY, CODEX_API_KEY, GEMINI_API_KEY), or pass -harness"
+		}
+		checks = append(checks, d)
+	}
 	failed := slices.ContainsFunc(checks, func(d doctorCheck) bool { return d.Status == "fail" })
 	if *format == "json" {
-		printJSON(stdout, map[string]any{"ok": !failed, "for": pillars, "config": filepath.Base(path), "checks": checks})
+		shown := ""
+		if path != "" {
+			shown = filepath.Base(path)
+		}
+		printJSON(stdout, map[string]any{"ok": !failed, "for": pillars, "config": shown, "checks": checks})
 	} else {
 		for _, d := range checks {
 			mark := map[string]string{"pass": "ok  ", "warn": "warn", "fail": "FAIL"}[d.Status]
@@ -140,10 +168,15 @@ func doctorChecks(ctx context.Context, c *Config, path, cfgDir, saxDir string, h
 		}
 		out = append(out, d)
 	}
+	all := func(g Gate) {
+		for _, p := range pillars {
+			add(p, g)
+		}
+	}
 	if err := doctorDocker(ctx); err != nil {
-		add(pillars[0], Gate{Name: "docker", Status: "fail", Detail: "Docker's daemon doesn't answer: " + err.Error()})
+		all(Gate{Name: "docker", Status: "fail", Detail: "Docker's daemon doesn't answer: " + err.Error()})
 	} else {
-		add(pillars[0], Gate{Name: "docker", Status: "pass", Detail: "Docker's daemon answers"})
+		all(Gate{Name: "docker", Status: "pass", Detail: "Docker's daemon answers"})
 	}
 	tmp, err := os.MkdirTemp("", "sax-check-doctor-")
 	if err != nil {
@@ -161,18 +194,18 @@ func doctorChecks(ctx context.Context, c *Config, path, cfgDir, saxDir string, h
 	built := false
 	for _, p := range pillars {
 		o := gateOptions{harnesses: hs, suiteDir: cfgDir, docker: gateDocker, getenv: os.Getenv, explicit: explicit, mode: modeKeyless}
-		if !built {
-			o.proxy, built = proxy, true // once: every pillar's runs use the same proxy
-		}
 		switch p {
 		case "preference":
 			if c.Pick == nil {
-				add(p, Gate{Name: "pick study", Status: "warn", Detail: "the config has no pick study: preference run has nothing to run"})
+				add(p, Gate{Name: "pick study", Status: "fail", Detail: "the config has no pick study: preference run has nothing to run"})
 				continue
 			}
 			o.pick, o.noTasks, o.runners = true, true, c.Pick.RunnersOn(hs)
 		case "experience":
 			o.mode = modeKeyed
+		}
+		if !built {
+			o.proxy, built = proxy, true // once: every pillar's runs use the same proxy
 		}
 		for _, g := range envPrecheck(ctx, c, o) {
 			if p != "experience" && g.Name == "keyed secret" {
@@ -187,7 +220,7 @@ func doctorChecks(ctx context.Context, c *Config, path, cfgDir, saxDir string, h
 		}
 	}
 	if path == "" {
-		add(pillars[0], Gate{Name: "config", Status: "warn", Detail: "no config here: the checks that read one were skipped (pass -config)"})
+		all(Gate{Name: "config", Status: "warn", Detail: "no config here: the checks that read one were skipped (pass -config)"})
 	}
 	return out
 }
@@ -223,6 +256,8 @@ func fixFor(name string) string {
 		return "build the image: make -C <sax>/images proxy-base <harness>, or update sax.lock's pin"
 	case name == "proxy build":
 		return "pass -sax-dir <a sax checkout>, or use a release binary, which carries its proxy"
+	case name == "pick study":
+		return "add a pick study (pick, or preference in sax.yaml) with prompts and peers"
 	case name == "keyed secret", name == "key reference":
 		return "set the variable, or fix the reference (a variable name, op://, gcpsm:// or file://) in the config's secret"
 	case name == "docs hosts":

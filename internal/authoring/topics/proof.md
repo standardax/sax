@@ -13,5 +13,5 @@ There are no case kinds. What a case proves is decided by its facts and where th
 - **`criteria`**: a judge reads a structured evidence pack and must cite it. Use it only where no fact can say it,
   with a comment saying why. Its passes are reported apart: judge-only, or judge-dependent beside a fact.
 
-Every pass is reported by its basis: fact-proved, judge-dependent or judge-only. CI can gate on the fact-only rate
-(`--fail-on experience.fact_pass_rate:min=70%`). A case nothing proves is refused (`V-NO-PROOF`).
+Every pass is reported by its basis: fact-proved, judge-dependent or judge-only, and the fact-only rate (fact-proved
+passes of the graded attempts) is always in the summary. A case nothing proves is refused (`V-NO-PROOF`).

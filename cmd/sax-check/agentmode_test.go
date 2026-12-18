@@ -93,7 +93,8 @@ func TestFormatJSON(t *testing.T) {
 		wantResult bool
 	}{
 		{[]string{"help", "--format", "json"}, 0, "", false},
-		{[]string{"experience", "run", "-config", "nowhere.json", "--format=json"}, 2, "usage", false},
+		{[]string{"experience", "run", "-config", "nowhere.json", "--format=json"}, 2, "config", false},
+		{[]string{"experience", "--format=json"}, 2, "usage", false},
 		{[]string{"--format", "json", "-config", "nowhere.json"}, 2, "config", false},
 		{[]string{"live-notice", "-config", examplePath, "-json", "--format", "json"}, 0, "", true},
 	} {
@@ -177,4 +178,36 @@ func must[T any](v T, err error) T {
 		panic(err)
 	}
 	return v
+}
+
+// TestFormatJSONReview: --format given before a command that reads its own still reaches it; a
+// network "refused" isn't a consent refusal; a missing config is a config error; the doctor's
+// resolver fails a reference that resolves to nothing.
+func TestFormatJSONReview(t *testing.T) {
+	g, rest, err := takeGlobalFlags([]string{"--format", "json", "instructions", "proof"})
+	if err != nil || g.format != "json" || strings.Join(rest, " ") != "instructions proof --format json" {
+		t.Errorf("%v %v %v", g, rest, err)
+	}
+	var out, errb bytes.Buffer
+	if code := entry(context.Background(), []string{"--format", "json", "instructions", "proof"}, &out, &errb); code != 0 || !strings.HasPrefix(out.String(), "{") {
+		t.Errorf("instructions under --format json: %d %s", code, out.String())
+	}
+	if env := envelopeOf(1, "dial tcp 127.0.0.1:2375: connect: connection refused\n", false); env.Error.Type == "refused" {
+		t.Errorf("a network refusal typed %s", env.Error.Type)
+	}
+	if env := envelopeOf(3, "refused: the estimate, about $12.00, is over -max-usd $10.00; nothing was run.\n", false); env.Error.Type != "refused" {
+		t.Errorf("a cost refusal typed %s", env.Error.Type)
+	}
+	if env := envelopeOf(2, "no config here: write sax.yaml (or name one with -config)\n", true); env.Error.Type != "config" {
+		t.Errorf("no config typed %s", env.Error.Type)
+	}
+	if _, _, err := takeGlobalFlags([]string{"--non-interactive=false", "help"}); err != nil {
+		t.Error(err)
+	}
+	// A big output keeps its order and is said to be cut.
+	var big capWriter
+	big.Write(bytes.Repeat([]byte("x"), outputCap+10))
+	if !big.cut || len(big.String()) != outputCap {
+		t.Errorf("cap: %v %d", big.cut, len(big.String()))
+	}
 }

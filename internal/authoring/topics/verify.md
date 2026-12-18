@@ -5,7 +5,7 @@
 1. a `state` transition: the vendor's object changed as the task asks, read by sax before and after;
 2. `app_calls` correlated to the exercise (`sent:` matching `{{run.token}}`, or `phase: request:<id>`);
 3. `reads` / `calls` with content: `reads: 'GET /emails/{{setup.email_id}}'` and `body: {last_event: bounced}`;
-4. `app_state` under `exercise: run` (JSON, YAML, TOML and `.env` files);
+4. `app_state` under `exercise: run`: a file the app wrote, read after the exercise;
 5. `response` to an exercise request.
 
 Accept every documented way with `any:` (each branch must prove on its own). Record the way as a `metric`; never

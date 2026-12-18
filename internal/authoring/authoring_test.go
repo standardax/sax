@@ -3,6 +3,7 @@ package authoring
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -90,5 +91,26 @@ func TestTopics(t *testing.T) {
 	}
 	if !strings.Contains(idx, SchemaVersion) {
 		t.Error("the index names no schema version")
+	}
+}
+
+// TestTopicCodesExist: every finding code the topics name is one config check can report.
+func TestTopicCodesExist(t *testing.T) {
+	var src strings.Builder
+	files, _ := filepath.Glob(filepath.Join("..", "configv2", "*.go"))
+	for _, f := range files {
+		if !strings.HasSuffix(f, "_test.go") {
+			b, _ := os.ReadFile(f)
+			src.Write(b)
+		}
+	}
+	codeRE := regexp.MustCompile("`([VW]-[A-Z][A-Z0-9-]+)`")
+	for _, topic := range Topics {
+		text, _ := Text(topic)
+		for _, m := range codeRE.FindAllStringSubmatch(text, -1) {
+			if !strings.Contains(src.String(), `"`+m[1]+`"`) {
+				t.Errorf("%s names %s, which config check never reports", topic, m[1])
+			}
+		}
 	}
 }
