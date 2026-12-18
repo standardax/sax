@@ -385,7 +385,7 @@ needs its row in the table, by hand.
 
 - `internal/conffmt`: 1.2k lines; imports nothing from the module.
 
-- `internal/configv2`: 7.9k lines; imports mention.
+- `internal/configv2`: 7.9k lines; imports mention, pattern, secrets.
 
 - `internal/crawl`: 1.9k lines; imports detect, mcptool, netguard, probe, redact, secrets.
 
@@ -527,7 +527,7 @@ needs its row in the table, by hand.
 
 - `results`: 780 lines; imports proctrace, rec, runfiles, verdict.
 
-- `saxconfig`: ~10k lines; imports bundle, checkconfig, checks, configv2, detect, endpoint, netguard, preflight, proxy, query, rec, redact, runfiles, sax, saxhook, srcscan, verdict.
+- `saxconfig`: ~10k lines; imports bundle, checkconfig, checks, configv2, detect, endpoint, netguard, preflight, proxy, query, rec, redact, runfiles, sax, saxhook, secrets, srcscan, verdict.
 
 - `saxtest`: 340 lines; imports manifest, results, sax, saxhook, suite, verdict.
 

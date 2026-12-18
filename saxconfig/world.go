@@ -9,6 +9,7 @@ import (
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/checkconfig"
+	"github.com/standardax/sax/internal/secrets"
 )
 
 // ---- patterns ----
@@ -180,7 +181,7 @@ func (l *loader) readCredentials(n *node) {
 		}
 		for part := range c.Secrets {
 			if !checkconfig.IsEnvName(c.Secrets[part]) && !strings.Contains(c.Secrets[part], "://") {
-				l.bad(cn.at("secrets")+"/"+escapePointer(part), "%q: name a variable (UPPER_CASE) or a secret reference (op://, gcpsm://, file://), never a value", c.Secrets[part])
+				l.bad(cn.at("secrets")+"/"+escapePointer(part), "%s: name a variable (UPPER_CASE) or a secret reference (op://, gcpsm://, file://), never a value", secrets.Shown(c.Secrets[part]))
 			}
 		}
 		if rp := cn.get("require_prefix"); rp != nil {
@@ -633,10 +634,10 @@ func (l *loader) account(n *node) sax.Account {
 }
 
 // secretRefs refuses a secret given as a value: each must name a variable or a secret reference.
-func (l *loader) secretRefs(at string, secrets map[string]string) {
-	for part, ref := range secrets {
+func (l *loader) secretRefs(at string, refs map[string]string) {
+	for part, ref := range refs {
 		if !checkconfig.IsEnvName(ref) && !strings.Contains(ref, "://") {
-			l.bad(at+"/"+escapePointer(part), "%q: name a variable (UPPER_CASE) or a secret reference (op://, gcpsm://, file://), never a value", ref)
+			l.bad(at+"/"+escapePointer(part), "%s: name a variable (UPPER_CASE) or a secret reference (op://, gcpsm://, file://), never a value", secrets.Shown(ref))
 		}
 	}
 }
