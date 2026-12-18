@@ -394,6 +394,11 @@ Config and results:
   report               the run folder's report; report rebuild writes a check's report again
   judge | pin | accept | mcp-auth
   live-notice          the live-key notice for a command's credentials and cap
+  doctor               what a run needs, checked: Docker, images, keys (--for a pillar)
+  instructions         how to write a config (sax-check instructions <topic>)
+
+Every command takes --format json (stdout one JSON document, stderr one error envelope) and
+--non-interactive (also on under an agent with no terminal: a prompt is an error naming its flag).
 
 The full check (probe, keyless runs and the pick study; -keyed with the key):
   sax-check -config vendor.json [flags]   (sax-check -h lists its flags)`

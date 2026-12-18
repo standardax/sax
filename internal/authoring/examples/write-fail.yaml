@@ -1,0 +1,6 @@
+# fails: V-NO-PROOF (what the reply says never proves the email was sent)
+- id: use/send-welcome
+  docs: [https://acme-mail.example/docs/api-reference/emails/send-email]
+  task: Send our welcome email to delivered@test.acme-mail.example.
+  verify:
+    - reply_mentions: [sent]

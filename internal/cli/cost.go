@@ -105,8 +105,15 @@ func (c CostFlags) Capped(s *suite.Suite) *suite.Suite {
 	return &cp
 }
 
-// interactive says whether stdin and stderr are terminals: a person can answer.
-func interactive() bool { return Terminals(os.Stdin, os.Stderr) }
+// NonInteractiveEnv, set to 1, says no person can answer a prompt (sax-check's --non-interactive,
+// or an agent detected): every question is the refusal that names the flag answering it (-yes).
+const NonInteractiveEnv = "SAX_NON_INTERACTIVE"
+
+// interactive says whether stdin and stderr are terminals and no one said otherwise: a person can
+// answer.
+func interactive() bool {
+	return os.Getenv(NonInteractiveEnv) != "1" && Terminals(os.Stdin, os.Stderr)
+}
 
 // Terminals says whether in and out are Terminals: character devices, and in isn't /dev/null
 // (also a character device: a child process given none, such as sax-check's, would be asked and

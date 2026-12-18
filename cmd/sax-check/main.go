@@ -93,10 +93,31 @@ func main() {
 // entry is run with the old forms' note: an old documented form (modernize) says its new form
 // once on stderr, then runs as it always did.
 func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	g, args, err := takeGlobalFlags(args)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	if g.nonInteractive || agentDetected(os.Getenv, stderrIsTerminal()) {
+		setNonInteractive()
+	}
+	var notes []string
 	if now, ok := modernize(args, kindOfFile); ok {
-		fmt.Fprintln(stderr, deprecationNote(args, now))
+		notes = append(notes, deprecationNote(args, now))
+	}
+	if g.format == "json" && (len(args) == 0 || !slices.Contains(ownFormat, args[0])) {
+		return runJSON(ctx, args, notes, stdout, stderr)
+	}
+	for _, n := range notes {
+		fmt.Fprintln(stderr, n)
 	}
 	return run(ctx, args, stdout, stderr)
+}
+
+// stderrIsTerminal reports whether stderr is a terminal (a person watching).
+func stderrIsTerminal() bool {
+	fi, err := os.Stderr.Stat()
+	return err == nil && fi.Mode()&os.ModeCharDevice != 0
 }
 
 // runSuite is a child process: vendor.json's suite for mode, under sax.Main.
@@ -368,6 +389,8 @@ func commandOp(args []string, l lowering) (op, error) {
 			return op{Handler: "help"}, nil
 		case args[0] == "help" && len(args) == 2 && pillarUsage[args[1]] != "":
 			return op{"help", args[1:]}, nil
+		case args[0] == "doctor" || args[0] == "instructions":
+			return op{args[0], args[1:]}, nil
 		case isPillar(args[0]):
 			return l.lowerPillar(args)
 		case slices.Contains([]string{opSuite, opCrawl, opInventory, opLiveNotice, opConfig}, args[0]):
@@ -397,6 +420,10 @@ func runOp(ctx context.Context, o op, stdout, stderr io.Writer) int {
 		return runLiveNoticeCmd(o.Args, stdout, stderr)
 	case opConfig:
 		return runConfigCmd(o.Args, stdout, stderr)
+	case "doctor":
+		return runDoctorCmd(ctx, o.Args, stdout, stderr)
+	case "instructions":
+		return runInstructionsCmd(o.Args, stdout, stderr)
 	}
 	return runDefaultCheck(ctx, o.Args, stdout, stderr)
 }

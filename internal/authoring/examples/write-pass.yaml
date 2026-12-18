@@ -1,0 +1,11 @@
+# A write: proved by the vendor's answer to the agent's own request, with the content the task asks for.
+- id: use/send-welcome
+  docs: [https://acme-mail.example/docs/api-reference/emails/send-email]
+  task: Send our welcome email to delivered@test.acme-mail.example.
+  verify:
+    - calls: POST /emails
+      sent: {body: {to: {contains: delivered@test.acme-mail.example}}}
+      body: {id: {regex: '^[0-9a-f-]{36}$'}}
+      count: {exactly: 1}
+      id: sent
+    - reply_mentions: ['{{facts.sent.id}}']

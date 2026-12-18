@@ -1,0 +1,94 @@
+package authoring
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/standardax/sax/internal/configv2"
+)
+
+// load writes base and the example's cases into a folder and loads them as a v2 config.
+func load(t *testing.T, name string, extra map[string]string) configv2.Diagnostics {
+	t.Helper()
+	base, _ := Example("base")
+	ex, err := Example(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases strings.Builder
+	for _, l := range strings.Split(strings.TrimRight(ex, "\n"), "\n") {
+		cases.WriteString("  " + l + "\n")
+	}
+	dir := t.TempDir()
+	files := map[string]string{"sax.yaml": base + "cases:\n" + cases.String()}
+	for k, v := range extra {
+		files[k] = v
+	}
+	for p, body := range files {
+		full := filepath.Join(dir, filepath.FromSlash(p))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, ds := configv2.Load(filepath.Join(dir, "sax.yaml"))
+	return ds
+}
+
+// TestExamplesCheck: a passing example loads with no error but the engine's own refusals, and a
+// failing one is refused with the code it names.
+func TestExamplesCheck(t *testing.T) {
+	repo := map[string]string{"repo/taskly/package.json": `{"name": "taskly"}`}
+	for _, name := range Examples() {
+		ex, _ := Example(name)
+		ds := load(t, name, repo)
+		var codes []string
+		for _, d := range ds {
+			if d.Level == configv2.Error && d.Code != "V-NEEDS-ENGINE" {
+				codes = append(codes, d.Code)
+			}
+		}
+		switch want := FailsWith(ex); {
+		case want == "" && len(codes) > 0:
+			t.Errorf("%s should pass config check: %v", name, ds)
+		case want != "" && !slices.Contains(codes, want):
+			t.Errorf("%s should fail with %s: %v", name, want, ds)
+		}
+	}
+}
+
+// TestBuildExampleLoads: the build example the topic points to loads.
+func TestBuildExampleLoads(t *testing.T) {
+	_, ds := configv2.Load(filepath.Join("..", "..", "examples", "v2", "veridex", "sax.yaml"))
+	for _, d := range ds {
+		if d.Level == configv2.Error && d.Code != "V-NEEDS-ENGINE" {
+			t.Errorf("veridex: %v", d)
+		}
+	}
+}
+
+// TestTopics: every topic has its text, every example a topic names exists, and the index lists
+// them all.
+func TestTopics(t *testing.T) {
+	idx := Index()
+	for _, topic := range Topics {
+		s, err := Text(topic)
+		if err != nil || !strings.HasPrefix(s, "# ") || strings.Contains(s, "{{example") {
+			t.Errorf("%s: %v %.80q", topic, err, s)
+		}
+		if !strings.Contains(idx, topic) || Summary[topic] == "" {
+			t.Errorf("index misses %s", topic)
+		}
+	}
+	if _, err := Text("kinds"); err == nil {
+		t.Error("an unknown topic")
+	}
+	if !strings.Contains(idx, SchemaVersion) {
+		t.Error("the index names no schema version")
+	}
+}
