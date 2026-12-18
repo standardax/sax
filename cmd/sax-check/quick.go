@@ -163,6 +163,20 @@ func quickHarness(cfgDir, keyEnv string, getenv func(string) string) (string, er
 	return "", fmt.Errorf("--quick runs one agent, and %s have their keys set: pass -harness with one of them", strings.Join(set, ", "))
 }
 
+// quickMark marks a pending quick run's folder before run's first run (startQuick), or says why
+// it can't (ok false: nothing runs). Another command, -h and -estimate-only mark nothing.
+func quickMark(cmdName string, help bool, cmdArgs []string, stderr io.Writer) (done func(), ok bool) {
+	if cmdName != "run" || help || estimateFlag(cmdArgs) {
+		return func() {}, true
+	}
+	done, err := startQuick()
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return nil, false
+	}
+	return done, true
+}
+
 // pendingQuick is the marker of the quick run about to start, set by quickOp: written into its
 // folder just before the first run (startQuick), so a refused command leaves no marked folder,
 // and cleared when the command returns (entry).
