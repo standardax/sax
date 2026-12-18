@@ -23,8 +23,8 @@ func Check(b []byte) string {
 	if len(b) > MaxBytes {
 		return fmt.Sprintf("is over %d KiB", MaxBytes>>10)
 	}
-	if bytes.IndexByte(b, 0) >= 0 && !bytes.Contains(b, []byte("GIT binary patch")) {
-		return "holds a NUL byte outside a binary hunk"
+	if bytes.IndexByte(b, 0) >= 0 {
+		return "holds a NUL byte (git writes even a binary hunk as text)"
 	}
 	files := 0
 	sc := bufio.NewScanner(bytes.NewReader(b))
@@ -98,8 +98,8 @@ func Check(b []byte) string {
 			}
 		case strings.HasPrefix(line, "new file mode "), strings.HasPrefix(line, "new mode "),
 			strings.HasPrefix(line, "old mode "), strings.HasPrefix(line, "deleted file mode "):
-			if f := strings.Fields(line); f[len(f)-1] != "100644" && f[len(f)-1] != "100755" {
-				return "makes or changes something other than a plain file (mode " + f[len(f)-1] + "): a reference's patch changes plain files only"
+			if f := strings.Fields(line); len(f) < 3 || f[len(f)-1] != "100644" && f[len(f)-1] != "100755" {
+				return "makes or changes something other than a plain file (" + strings.TrimSpace(line) + "): a reference's patch changes plain files only"
 			}
 		case strings.HasPrefix(line, "index "):
 			if f := strings.Fields(line); len(f) == 3 && f[2] != "100644" && f[2] != "100755" {
@@ -120,7 +120,7 @@ func Check(b []byte) string {
 type File struct{ Path, Op string }
 
 // Files are the paths a patch Check accepts changes, in its order: a new file "create", a deleted one "delete", a
-// renamed one "delete" of its old path and "create" of its new, anything else "modify".
+// renamed one "delete" of its old path and "create" of its new, a copy "create" of its new, anything else "modify".
 func Files(b []byte) []File {
 	var out []File
 	var cur *File
@@ -143,6 +143,8 @@ func Files(b []byte) []File {
 			cur.Op = "create"
 		case strings.HasPrefix(line, "deleted file mode "):
 			cur.Op = "delete"
+		case strings.HasPrefix(line, "copy from "):
+			cur.Op = "create" // the copy's destination, the diff --git line's b/ path
 		case strings.HasPrefix(line, "rename from "):
 			out = append(out[:len(out)-1], File{Path: strings.TrimPrefix(line, "rename from "), Op: "delete"}, File{Path: cur.Path, Op: "create"})
 			cur = &out[len(out)-1]

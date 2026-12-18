@@ -24,6 +24,10 @@ diff --git a/old.txt b/new.txt
 similarity index 100%
 rename from old.txt
 rename to new.txt
+diff --git a/src/app.js b/src/copy.js
+similarity index 100%
+copy from src/app.js
+copy to src/copy.js
 diff --git a/gone.txt b/gone.txt
 deleted file mode 100644
 index 4444444..0000000
@@ -47,6 +51,8 @@ func TestCheckRefuses(t *testing.T) {
 		"symlink":    {"diff --git a/l b/l\nnew file mode 120000\n--- /dev/null\n+++ b/l\n@@ -0,0 +1 @@\n+/etc/passwd\n", "mode 120000"},
 		"submodule":  {"diff --git a/m b/m\nnew file mode 160000\n--- /dev/null\n+++ b/m\n", "mode 160000"},
 		"quoted":     {"diff --git \"a/\\056\\056/x\" \"b/\\056\\056/x\"\n", "quoted"},
+		"empty mode": {"diff --git a/x b/x\nnew file mode \n", "plain file"},
+		"nul":        {"diff --git a/x b/x\nGIT binary patch\n\x00\n", "NUL"},
 		"index mode": {"diff --git a/l b/l\nindex 1111111..2222222 120000\n--- a/l\n+++ b/l\n", "mode 120000"},
 		"plain diff": {"--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n", "outside a diff --git"},
 		"rename out": {"diff --git a/a b/b\nrename from a\nrename to ../b\n", ".."},
@@ -65,7 +71,7 @@ func TestCheckRefuses(t *testing.T) {
 
 func TestFiles(t *testing.T) {
 	got := Files([]byte(good))
-	want := []File{{"src/app.js", "modify"}, {"src/verify.js", "create"}, {"old.txt", "delete"}, {"new.txt", "create"}, {"gone.txt", "delete"}}
+	want := []File{{"src/app.js", "modify"}, {"src/verify.js", "create"}, {"old.txt", "delete"}, {"new.txt", "create"}, {"src/copy.js", "create"}, {"gone.txt", "delete"}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("Files = %v, want %v", got, want)
 	}
