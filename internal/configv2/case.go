@@ -68,18 +68,12 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 	if fu := c.Get("follow_up"); fu != nil && (ex != nil || build) {
 		e.d.errAt(fu, "V-FOLLOWUP-EXERCISE", "follow_up is for a second question, and this case has an exercise or a starter app", "try the work with exercise only")
 	}
-	if ex == nil && !build && c.Has("prepare") {
-		e.d.warnAt(c.Get("prepare"), "W-APP-NO-EXERCISE", "this case prepares a workspace and has no exercise: the agent's own calls will prove it",
-			"add exercise: run: so sax tries the app itself, or repo: for the starter app")
-	}
+	// A prepared workspace, or an env pointing at a local app, is an app the agent builds: only an
+	// exercise proves it, never the agent's own build-time calls. Reported once per case.
 	if ex == nil && !build {
-		for _, k := range c.Get("env").keysOrNil() {
-			v := text(c.Get("env").Get(k))
-			if k == "PORT" || strings.Contains(v, "localhost") || strings.Contains(v, "127.0.0.1") {
-				e.d.warnAt(c.Get("env").Get(k), "W-APP-NO-EXERCISE", fmt.Sprintf("env.%s points at an app, and the case has no exercise: the agent's own calls will prove it", k),
-					"add exercise: run: so sax tries the app itself")
-				break
-			}
+		if at, why := appWithoutExercise(c); at != nil {
+			e.d.errAt(at, "V-APP-NO-EXERCISE", why+", and the case has no exercise: the agent's own build-time calls would prove it",
+				"add exercise: run: so sax starts the app and tries it itself (with repo: for the starter app, if there is one)")
 		}
 	}
 
@@ -1114,4 +1108,20 @@ func (e *expander) expectErrors(ee *Node, cc *caseCtx) {
 	if len(errs.keys) > 0 {
 		cc.expect = newObj("errors", errs)
 	}
+}
+
+// appWithoutExercise is where a case without an exercise or a starter repo shows an app the agent
+// builds, and why: a prepare command, or an env value naming a port or a local address (any case:
+// localhost, 127.0.0.1, [::1], 0.0.0.0). Nil if neither.
+func appWithoutExercise(c *Node) (*Node, string) {
+	if c.Has("prepare") {
+		return c.Get("prepare"), "this case prepares a workspace"
+	}
+	for _, k := range c.Get("env").keysOrNil() {
+		v := strings.ToLower(text(c.Get("env").Get(k)))
+		if strings.EqualFold(k, "PORT") || strings.Contains(v, "localhost") || strings.Contains(v, "127.0.0.1") || strings.Contains(v, "[::1]") || strings.Contains(v, "0.0.0.0") {
+			return c.Get("env").Get(k), fmt.Sprintf("env.%s points at an app", k)
+		}
+	}
+	return nil, ""
 }

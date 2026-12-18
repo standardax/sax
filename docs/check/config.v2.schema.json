@@ -424,7 +424,7 @@
               ]
             }
           },
-          "description": "commands run before the first turn"
+          "description": "commands run before the first turn; a case with prepare needs an exercise"
         },
         "env": {
           "type": "object",
@@ -435,7 +435,7 @@
               "boolean"
             ]
           },
-          "description": "variables the agent and the exercised app see"
+          "description": "variables the agent and the exercised app see; PORT or a localhost value needs an exercise"
         },
         "setup_files": {
           "type": [

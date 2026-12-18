@@ -14,7 +14,8 @@ exercise:
     requests: [{id: signup, post: 'http://localhost:3000/signup', body: {email: 'a+{{run.token}}@example.com'}}]
 ```
 
-A setup folder holding an app (at any depth) needs an exercise too (`V-REPO-EXERCISE`).
+A setup folder holding an app (at any depth) needs an exercise too (`V-REPO-EXERCISE`), and so does a case that
+builds its app with `prepare` alone, or points `env` at a local app (`V-APP-NO-EXERCISE`).
 
 `repo/<name>/` and `setup_files` are plain folders inside the config's folder: a path that is absolute, climbs out
 with `..`, is the config's folder itself, names a file, or has a symbolic link on it is refused (`V-PATH`).

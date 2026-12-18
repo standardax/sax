@@ -164,7 +164,23 @@ func TestLints(t *testing.T) {
     verify:
       - calls: POST /emails
         body: {id: {regex: '^e'}}
-`, "W-APP-NO-EXERCISE", true},
+`, "V-APP-NO-EXERCISE", false},
+		{"local app in capitals without exercise", `  - id: a
+    docs: [https://acme-mail.example/d]
+    env: {APP_URL: 'http://LOCALHOST:3000'}
+    task: x
+    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}}
+`, "V-APP-NO-EXERCISE", false},
+		{"prepared workspace without exercise", `  - id: a
+    docs: [https://acme-mail.example/d]
+    prepare: [[git, clone, 'https://git.example/starter.git', app]]
+    task: x
+    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}}
+`, "V-APP-NO-EXERCISE", false},
 		{"uncorrelated app call", `  - id: a
     docs: [https://acme-mail.example/d]
     repo: taskly
@@ -797,5 +813,39 @@ func TestReplyMentionTerms(t *testing.T) {
 	_, ds = load(t, base+"cases:\n"+strings.Replace(good, "reply_mentions: [bounced]", "reply_mentions: ['-']", 1))
 	if !hasCode(ds, "V-FACT") {
 		t.Errorf("a separator-only term loaded: %v", ds)
+	}
+}
+
+// TestAppNoExerciseOnce: a case that both prepares a workspace and points env at a local app is
+// refused once, at prepare, and the fix names exercise: run.
+func TestAppNoExerciseOnce(t *testing.T) {
+	cfg := base + `cases:
+  - id: a
+    docs: [https://acme-mail.example/d]
+    prepare: [[npm, ci]]
+    env: {PORT: '3000', BASE_URL: 'http://localhost:3000'}
+    task: x
+    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}}
+`
+	exp, ds := load(t, cfg)
+	if exp != nil {
+		t.Fatalf("expanded: %v", ds)
+	}
+	n := 0
+	for _, d := range ds {
+		if d.Code == "V-APP-NO-EXERCISE" {
+			n++
+			if d.Level != Error || !strings.Contains(d.Path, "prepare") || !strings.Contains(d.Fix, "exercise: run:") {
+				t.Errorf("finding: %+v", d)
+			}
+		}
+		if d.Code == "W-APP-NO-EXERCISE" {
+			t.Errorf("old warning still reported: %v", d)
+		}
+	}
+	if n != 1 {
+		t.Errorf("V-APP-NO-EXERCISE reported %d times, want once:\n%v", n, ds)
 	}
 }

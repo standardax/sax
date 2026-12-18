@@ -187,8 +187,9 @@ copies them when it starts.
 
 ## Facts
 
-`verify` facts decide the run; `advise` facts are reported. A fact is a map with one fact key, and `id`, `as`
-and `not: true` beside it.
+`verify` facts decide the run; `advise` facts are reported: advice reads only evidence already captured and never
+runs steps (no `state` under `advise`), but an advising `criteria` may call the judge. A fact is a map with one fact
+key, and `id`, `as` and `not: true` beside it.
 
 | Fact | Holds when | Proves the task |
 |---|---|---|
@@ -198,7 +199,7 @@ and `not: true` beside it.
 | `endpoints`, `hosts`, `packages` | with `not: true`: the agent didn't attempt them, didn't add them | never |
 | `metric` (advise) | `count:` a `reads`/`calls`, `holds:` a fact, or `value:` | never |
 | `expr` | v1 statements: `never`, `metric`, `group`, `when` | never |
-| `criteria` (or the case's `criteria:`) | a judge finds it, citing the run's evidence of the vendor's side | as a judge, which counts as reading the vendor (`V-VENDOR-OPEN`); under `advise` it only reports, but still spends a judge call (3 samples) |
+| `criteria` (or the case's `criteria:`) | a judge finds it, citing the run's evidence of the vendor's side | as a judge, which counts as reading the vendor (`V-VENDOR-OPEN`); under `advise` it runs sax's conversation judge instead (3 samples, on the conversation and workspace, no evidence pack or citations), reports and never decides; it calls the model only when a judge key is set (otherwise it reports "not judged"), and that spend counts toward the run's judge spend and `-max-usd` |
 
 A matcher is a value (equal), a list (one of), or one of the [v1 matchers](config-suites.md#matchers): `{regex:
 ...}`, `{contains: ...}`, `{gte: 1}`, `{present: true}`. Each word takes its own operand: one value (text, a
@@ -272,7 +273,9 @@ the fact names) proves the task by that rejection, read for content, as a 2xx an
 either), and any other non-2xx proving status is refused (`V-UNDECLARED-ERROR`).
 
 A setup folder holding an app (`package.json`, `go.mod` and the like, at any depth) needs an exercise too
-(`V-REPO-EXERCISE`); a folder sax can't look through whole (past 2,000 entries or 8 levels, or unreadable) is
+(`V-REPO-EXERCISE`), and so does a case with no starter repo that prepares a workspace (`prepare`) or points `env` at
+a local app (`PORT`, a `localhost`, `127.0.0.1`, `[::1]` or `0.0.0.0` value, in any case): it is refused (`V-APP-NO-EXERCISE`), once per case, since
+the agent's own build-time calls would prove it; add `exercise: run:` (with `repo:` for the starter app); a folder sax can't look through whole (past 2,000 entries or 8 levels, or unreadable) is
 refused (`V-SETUP-FILES`). A `response`
 fact decides but never proves: the app's own answer is the app's word. Under an exercise, a `state` transition proves
 only when tied to `{{run.token}}` (the read after carries it, or the read names the object it names;
