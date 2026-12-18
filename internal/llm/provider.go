@@ -406,7 +406,7 @@ var retryWait, maxRetryWait = 2 * time.Second, 30 * time.Second
 // being made.
 func GradeWithRetry(ctx context.Context, k Key, what string, call func() (verdict.Sample, error, error)) verdict.Sample {
 	if why := k.refusal(); why != "" {
-		return verdict.Sample{Undecided: true, Reason: "not judged: the " + what + "'s key was refused earlier: " + why}
+		return verdict.Sample{Undecided: true, Reason: "not judged: the " + what + "'s key was refused earlier: " + why, Outage: true}
 	}
 	var last string
 	outage := false // the last attempt failed on the provider's side (Sample.Outage)
@@ -424,7 +424,9 @@ func GradeWithRetry(ctx context.Context, k Key, what string, call func() (verdic
 					k.refuse(callErr.Error())
 				}
 				if he.Status/100 == 4 && he.Status != 408 && he.Status != 429 {
-					return verdict.Sample{Undecided: true, Reason: last} // refused: the same call would be refused again
+					// Refused (a malformed or oversized request, a revoked or refused key, a retired
+					// model): the same call would be refused again, and the fault is sax's setup's.
+					return verdict.Sample{Undecided: true, Reason: last, Outage: true}
 				}
 			}
 			if attempt == 0 {
