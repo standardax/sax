@@ -150,7 +150,7 @@ flag after the first argument that isn't one is an argument, and a flag sax-chec
 ## discover brief
 
 `sax-check discover brief <domain|url> [-o brief.md] [-config file] [-openapi url|file] [-mcp url] [-docs url]...
-[-local] [-force]` reads a product the way an agent writing its config needs it, and writes `brief.md` and
+[-cli npm:<package>|image:<ref> -cli-bin <command>] [-local] [-force]` reads a product the way an agent writing its config needs it, and writes `brief.md` and
 `brief.json` (`schema_version: brief.v1`) beside it. It spends nothing: no model, no key, no judge.
 
 - **What it reads.** The static probe's results; the OpenAPI spec (`-openapi`, else the one the probe finds; a local
@@ -159,6 +159,11 @@ flag after the first argument that isn't one is an argument, and a flag sax-chec
   the docs roots, and up to 20 docs pages (the ones given, and those `llms.txt` lists on the product's own domains): titles, headings, the start of the text, the
   install commands they show, what they call deprecated. `-config` takes the home page, docs and domains from a
   `sax.yaml` or `vendor.json` (and from a `vendor.json` its `openapi` and `mcp`).
+- **A vendor CLI** (`-cli`, with its command as `-cli-bin`): its `--help` tree, read in containers, never on this
+  machine: an npm package is installed with `--ignore-scripts` in the agent images' pinned node image, and each
+  `--help` runs in a fresh container with no network, as nobody, read-only, breadth-first to depth 3, at most 80
+  commands, 10 seconds each. `update`, `upgrade`, `uninstall` and the like are never run. A CLI that needs its
+  install scripts: build an image with it and pass `image:<ref>`.
 - **What it writes.** sax's own guidance and a checklist of what the author must decide (the key and its class, live
   hosts, sensitive operations, every documented way, deprecated operations); **drafts**: candidate cases built from
   the API's structure only (methods, paths, enum values reduced to plain words), with draft wording, the facts that

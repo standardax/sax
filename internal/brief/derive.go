@@ -327,6 +327,9 @@ func decisions(b *Brief) []string {
 	if len(ways) > 1 {
 		d = append(d, "The docs show several ways to do the work ("+strings.Join(ways, ", ")+"): accept every documented way (any:, each branch proving), or prove by what changed (state).")
 	}
+	if b.CLI != nil && len(b.CLI.Commands) > 0 {
+		d = append(d, "The CLI is a way an agent may take: its requests are recorded (and seen by reads, calls and state) only when it honors HTTPS_PROXY and the system's certificate store; prove CLI work by what changed (state) when unsure.")
+	}
 	if b.MCP != nil {
 		d = append(d, "The MCP server's tools are for reading only: a v2 config can't give the agent an MCP server or check its tool calls yet, so prove such work by what changed (state), never by an any: branch about tools.")
 	}
