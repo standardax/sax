@@ -58,8 +58,8 @@ type Exercise struct {
 	// AppState are files in the agent's folder (relative paths) sax reads before the app starts and after the
 	// exercise's window closes (the app frozen), each recorded as the verify step "app_state:<path>": its read before
 	// and after, status 200 with the file's content as JSON (a JSON, YAML, TOML or .env file), 404 when it isn't
-	// there, 0 when it can't be read (a link, not a regular file, over 1 MiB, or not parsed). A Transition of that
-	// step compares them.
+	// there, 422 when the app's side left it unreadable (a link, not a regular file, over 1 MiB, or not parsed), 0
+	// when sax's own read failed. A Transition of that step compares them.
 	AppState []string
 }
 
