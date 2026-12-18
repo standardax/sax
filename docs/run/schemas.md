@@ -764,6 +764,7 @@ Classification is one pick run, saved as classification.json in its folder (the 
 | `spend_estimated`, omitempty | boolean | Estimated says a turn's cost was counted from what it streamed or at the run's cap, not reported (rec.Record.SpendEstimated): cost estimates skip the run. |
 | `tokens`, omitempty | object (`results.Tokens`) or null | a memory-baseline call's tokens |
 | `classified` | boolean | the classifier answered |
+| `followup_marked`, omitempty | boolean | FollowupMarked: a name only the follow-up gave is marked (NamedProduct.Followup), so the answer's own names are known; false in classifications from before the mark. |
 | `picked`, omitempty | string | the product picked, by its listed name; "" for none |
 | `picked_kind`, omitempty | string | product, sibling, peer, outside |
 | `picked_has_api`, omitempty | boolean or null | whether the pick has a public API, where the study lists it |
@@ -805,6 +806,7 @@ NamedProduct is a product the answer named (Classification.Named, NotProducts).
 | `name` | string | the product's name, as listed or as the answer gives it |
 | `kind` | string | product, sibling, peer, outside |
 | `role`, omitempty | string | Role is how the answer names it, in Classification.Named: "recommended" (the pick, and anything else it suggests using: a stack's other parts) or "compared" (weighed or rejected). "" in classifications from before roles: the pick counts as recommended, the rest as compared. |
+| `followup`, omitempty | boolean | Followup: only the follow-up turn's reply names it, not the answer (classifications from before it don't say). |
 
 ### `results.PickJudgment`
 
