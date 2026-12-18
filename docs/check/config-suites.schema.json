@@ -643,6 +643,9 @@
         "reference": {
           "type": "string"
         },
+        "retry": {
+          "$ref": "#/$defs/assertion"
+        },
         "skip": {
           "type": "string"
         },
@@ -1258,13 +1261,13 @@
     "exercise": {
       "additionalProperties": false,
       "properties": {
+        "prompt": {
+          "type": "string"
+        },
         "run": {
           "$ref": "#/$defs/exercise run"
         }
       },
-      "required": [
-        "run"
-      ],
       "type": "object"
     },
     "exercise ready": {

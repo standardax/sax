@@ -111,6 +111,11 @@ func proofHint(c Case, strongest string) string {
 			"answered requests to the vendor's API in a request's phase (a config's {\"graded_requests\": \"exercise\", \"phase\": " +
 			"\"request:<id>\"}, kept with \"to\" and \"ok\", read with \"with_resp\"), or a transition across the exercise"
 	}
+	if c.ExercisePrompt != nil && c.Exercise == nil {
+		h = "with an exercise prompt, the agent's own calls while it tries the work can't be told from a test it scripted, so only " +
+			"criteria (the evidence judge) proves the task, and without them its runs aren't graded: add Criteria (a config's \"criteria\"), " +
+			"or try the app with an Exercise (a config's exercise run)"
+	}
 	return fmt.Sprintf("%s (its strongest deciding check reads %s)", h, cmp.Or(strongest, runfiles.ReadsOther))
 }
 

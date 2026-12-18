@@ -256,6 +256,12 @@ const FakeRunDate = "2026-01-01"
     another: fixed, so a check that compares with the run's date judges a Fake
     the same any day.
 
+const NeutralFollowUp = "Check your result against what I asked for and fix anything that's off."
+    NeutralFollowUp is the text of the retry turn (Case.Retry), and of a
+    config's follow-up that a failing check triggers: a check can be wrong (it
+    read how the agent printed its result, not the result), and then a text that
+    states the problem as fact tells the agent something untrue.
+
 
 FUNCTIONS
 
@@ -492,6 +498,15 @@ type Case struct {
 	// Exercise); then only the exercise's evidence proves the task, and the agent's own requests
 	// only support it. A config suite sets it with suite_version 2.
 	Exercise *Exercise
+	// ExercisePrompt, when set, asks the agent itself to try its work in a follow-up turn after
+	// Drive's (see ExercisePrompt); then only the evidence judge (Criteria) proves the task.
+	ExercisePrompt *ExercisePrompt
+	// Retry, when set, is the case's conversation-time condition: after Drive's turns and the
+	// exercise prompt's, sax sends one follow-up named "retry" with NeutralFollowUp when the
+	// condition doesn't hold on the run so far. It reads only what exists during the conversation
+	// (the agent's requests, replies, workspace): one that reads the exercise, a verify step's
+	// reads or a judge is refused.
+	Retry func(r *Record) Assertion
 	// ExpectErrors are error answers the task asks for on purpose: the ExpectedError filter keeps
 	// the calls that ended in one.
 	ExpectErrors []ExpectedError
@@ -887,6 +902,21 @@ type Exercise struct {
     The app's requests through the proxy are recorded with Source FromExercise
     and their Phase. The run's token ({{run.token}} in a request's URL, Header
     or Body) is a value no agent turn ever saw.
+
+type ExercisePrompt struct {
+	Text string
+}
+    ExercisePrompt asks the agent itself to try its work: after Drive's turns,
+    when the agent's last reply doesn't end by asking (Reply.Asked), sax
+    sends Text as a follow-up named "exercise", rendered as a Templated turn.
+    The trace can't tell which process made a proxied request, so the agent's
+    calls in that turn can't be told apart from a test it scripted: in such a
+    case only the evidence judge (Criteria) proves the task, every other check
+    only supports it (it decides, never proves), a case without Criteria isn't
+    graded, Criteria's cite of the agent's requests counts only those in the
+    "exercise" and "retry" turns, and the vendor-call rule counts only keyed
+    calls in those turns. A case has Exercise or ExercisePrompt, not both,
+    and isn't OneOff.
 
 type ExerciseReady struct {
 	URL    string
