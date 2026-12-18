@@ -111,9 +111,23 @@ type importedJudgeSample struct {
 	Evidence  []string `json:"evidence,omitempty"`
 }
 
+// Recorded is how a format-2 sample came to be (spec §8.2): Provenance "reference" for a run of the case's reference
+// (experience record), the case and task version it ran, and the sax that recorded it. An import without it is a
+// recorded run of any other kind (samples import).
+type Recorded struct {
+	Provenance  string `json:"provenance"`
+	Case        string `json:"case"`
+	TaskVersion string `json:"task_version,omitempty"`
+	By          string `json:"by,omitempty"`
+}
+
+// ProvenanceReference is a sample recorded from the case's reference by experience record.
+const ProvenanceReference = "reference"
+
 // importedV2 is what format 2 adds to an import.
 type importedV2 struct {
 	Format   int                             `json:"format"`
+	Recorded *Recorded                       `json:"recorded,omitempty"`
 	RunToken string                          `json:"run_token,omitempty"`
 	Given    []string                        `json:"given,omitempty"`
 	Exercise *importedExercise               `json:"exercise,omitempty"`
@@ -287,10 +301,11 @@ func readBounded(path string, max int64) ([]byte, error) {
 
 // replayParts are a format-2 test record's settled state and recorded judgments.
 type replayParts struct {
-	format  int
-	settled string
-	judged  map[string]importedJudged // criteria's, by criteria
-	rubrics map[string]importedJudged // judged checks', by rubric
+	format   int
+	settled  string
+	recorded *Recorded                 // how the sample came to be; nil when it doesn't say
+	judged   map[string]importedJudged // criteria's, by criteria
+	rubrics  map[string]importedJudged // judged checks', by rubric
 }
 
 // readReplayHeader reads and removes a record file's format-2 parts ("format", "settled",
@@ -326,14 +341,22 @@ func (l *loader) readReplayHeader(n *node) replayParts {
 			l.bad(f.path, "format %d isn't a replay format this sax knows (1 or 2): import the run again with this sax", v)
 		}
 	}
-	settled, judged := take("settled"), take("judged")
+	settled, judged, recorded := take("settled"), take("judged"), take("recorded")
 	if p.format < replayV2 {
-		for _, x := range []*node{settled, judged} {
+		for _, x := range []*node{settled, judged, recorded} {
 			if x != nil {
-				l.bad(x.path, `"settled" and "judged" belong to a record file in format 2`)
+				l.bad(x.path, `"settled", "judged" and "recorded" belong to a record file in format 2`)
 			}
 		}
 		return p
+	}
+	if recorded != nil {
+		var r Recorded
+		if err := strictJSON(recorded.raw(), &r); err != nil || r.Provenance != ProvenanceReference || r.Case == "" {
+			l.bad(recorded.path, `recorded: want {"provenance": "reference", "case", "task_version", "by"}`)
+		} else {
+			p.recorded = &r
+		}
 	}
 	if settled == nil {
 		l.bad(n.path, `a record file in format 2 needs "settled": {"state"}, the state the live run settled`)
@@ -461,4 +484,18 @@ func headerOf(h map[string][]string, name string) string {
 		}
 	}
 	return ""
+}
+
+// SampleRecorded reads a record file's provenance and the state its live run settled: ok when it's in format 2 and
+// says how it was recorded.
+func SampleRecorded(b []byte) (Recorded, string, bool) {
+	var h struct {
+		Format   int             `json:"format"`
+		Recorded *Recorded       `json:"recorded"`
+		Settled  importedSettled `json:"settled"`
+	}
+	if json.Unmarshal(b, &h) != nil || h.Format != replayV2 || h.Recorded == nil || !slices.Contains(settledStates, h.Settled.State) {
+		return Recorded{}, "", false
+	}
+	return *h.Recorded, h.Settled.State, true
 }

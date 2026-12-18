@@ -475,7 +475,7 @@ func takesSuiteDir(cmd string) bool {
 // runs/.build module (holding go.mod for the proxy build). Commands like pin, accept, list,
 // manifest and judge use vendor.json's own folder so sax.lock updates persist beside vendor.json.
 func needsBuildModule(cmd string) bool {
-	return slices.Contains([]string{"run", "fix", "pick"}, cmd)
+	return slices.Contains([]string{"run", "fix", "pick", "record"}, cmd)
 }
 
 // checkFrozenVendor enforces the frozen-cases rule on vendor.json's folder and every task Repo
@@ -665,6 +665,16 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, l cmdLine
 	if l.known && l.err != nil {
 		return refuseUnparsed(l, stderr)
 	}
+	var rf *recordFlags
+	if l.name == "record" && !l.help {
+		var ok bool
+		if rf, ok = readRecordFlags(l, stderr); !ok {
+			return 2
+		}
+		if code := recordApproved(c, rf, stderr); code != 0 {
+			return code
+		}
+	}
 	cmdName := l.name
 	cfgDir := filepath.Dir(configPath)
 	help := l.help
@@ -750,12 +760,19 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, l cmdLine
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	if rf != nil {
+		return runRecord(ctx, c, cs, cfgDir, rf, stdout, stderr)
+	}
 	done, ok := quickMark(l, stderr)
 	if !ok {
 		return 1
 	}
 	defer done()
 	code = cli.Main(append(fwd, cmdArgs...), cs)
+	if asJSON, _, _ := l.boolean("json"); cmdName == "manifest" && !help && !asJSON && code == 0 && c.Expansion != nil {
+		// What a person who reviewed this manifest (and the plan) gives experience record to let it run live.
+		fmt.Fprintf(stdout, "\nApproval code for experience record, for this config, its folders and this sax: %s\n", ApprovalCode(c.Expansion))
+	}
 	if cmdName == "validate" && !help && !live && len(c.Findings) > 0 {
 		fmt.Fprintf(stdout, "%d findings in the files beside vendor.json (listed first)\n", len(c.Findings))
 		if code == 0 {
