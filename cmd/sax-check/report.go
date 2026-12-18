@@ -183,6 +183,12 @@ type builder struct {
 	// or the earlier report's under -report).
 	attempts []runfiles.SummaryAttempt
 	plan     []runfiles.PlannedAttempts
+	// pickAdmitted are the pick runs this report counts (the open prompts' and the
+	// head-to-heads'), by cell: what its preference coverage is read from (pickCoverage).
+	pickAdmitted map[[5]string]*runfiles.PickCell
+	// pickUnproven are, by cell, the admitted runs whose classification doesn't record the product
+	// it was for (from before sax recorded it).
+	pickUnproven map[[5]string]int
 }
 
 func newBuilder(c *Config, mode string) *builder {
@@ -1204,13 +1210,18 @@ func (b *builder) addPick(dir string) error {
 		rec.Shared = sentShared(rec.Shared, cs)
 		b.rep.PickPromptChecks = rec
 	}
-	b.rep.PickCoverage = readPickCoverage(dir)
+	b.rep.PickCoverage = b.pickCoverage(dir)
 	return err
 }
 
-// readPickCoverage is the pick study's coverage by planned column (runfiles.PickCoverageOf) from
-// dir's pick.json, nil when it has none or no plan (a pick study from before plans).
-func readPickCoverage(dir string) []runfiles.PickCoverage {
+// pickCoverage is the pick study's coverage by planned column (runfiles.PickCoverageOf): dir's
+// pick.json's plan against the runs this report admitted (pickAdmitted), so a gate judges the
+// answers the report shows. A column where pick.json's cells and the admitted runs disagree on a
+// planned cell (an answer left out, a classification changed or missing since), or where an
+// admitted run doesn't record the product it was classified for, says so (Mismatch): its gate
+// can't be judged. A head-to-head's orders are at least the config's. Nil
+// when pick.json has no plan (a pick study from before plans).
+func (b *builder) pickCoverage(dir string) []runfiles.PickCoverage {
 	raw, err := os.ReadFile(filepath.Join(dir, "pick.json"))
 	if err != nil {
 		return nil
@@ -1219,7 +1230,90 @@ func readPickCoverage(dir string) []runfiles.PickCoverage {
 	if json.Unmarshal(raw, &p) != nil || len(p.Plan) == 0 {
 		return nil
 	}
-	return runfiles.PickCoverageOf(p.Plan, p.Cells)
+	var admitted []runfiles.PickCell
+	for _, c := range b.pickAdmitted {
+		admitted = append(admitted, *c)
+	}
+	cov := runfiles.PickCoverageOf(p.Plan, admitted)
+	saved := map[[5]string]*runfiles.PickCell{}
+	for _, c := range p.Cells {
+		k := [5]string{c.Study, c.Prompt, c.Harness, c.RunnerModel, c.Mode}
+		if saved[k] == nil {
+			saved[k] = &runfiles.PickCell{}
+		}
+		saved[k].Runs += c.Runs
+		saved[k].Classified += c.Classified
+		saved[k].Picks = append(saved[k].Picks, runfiles.PickShare{Kind: "product", Proportion: runfiles.Proportion{K: productPicks(c)}})
+	}
+	at := map[[2]string]int{}
+	for i, c := range cov {
+		at[[2]string{c.HeadToHead, c.Column}] = i
+	}
+	for _, pl := range p.Plan {
+		k := [5]string{pl.Study, pl.Prompt, pl.Harness, pl.RunnerModel, pl.Mode}
+		i, ok := at[[2]string{h2hOf(pl.Study), runfiles.PickColumn(pl.Harness, pl.RunnerModel)}]
+		if !runfiles.EligiblePick(pl.Mode) || !ok || cov[i].Mismatch != "" {
+			continue
+		}
+		var s, a runfiles.PickCell
+		if saved[k] != nil {
+			s = *saved[k]
+		}
+		if b.pickAdmitted[k] != nil {
+			a = *b.pickAdmitted[k]
+		}
+		switch {
+		case s.Runs != a.Runs || s.Classified != a.Classified || productPicks(s) != productPicks(a):
+			cov[i].Mismatch = fmt.Sprintf("pick.json's %q/%q (%q) has %d runs, %d classified, %d picking the product; the answers this report counts have %d, %d and %d",
+				pl.Study, pl.Prompt, pl.Mode, s.Runs, s.Classified, productPicks(s), a.Runs, a.Classified, productPicks(a))
+		case b.pickUnproven[k] > 0:
+			cov[i].Mismatch = fmt.Sprintf("%d answers of %q/%q (%q) were classified before sax recorded the product they were for, so whose picks they hold can't be checked (preference reclassify records it)",
+				b.pickUnproven[k], pl.Study, pl.Prompt, pl.Mode)
+		}
+	}
+	for i := range cov {
+		if cov[i].HeadToHead == "" || b.c.Pick == nil {
+			continue
+		}
+		for _, h := range b.c.Pick.HeadToHead {
+			if orders, _ := h.Orders(); h.ID == cov[i].HeadToHead && len(orders) > cov[i].Orders {
+				cov[i].Orders = len(orders) // a plan with fewer orders than the config's has never covered it
+			}
+		}
+	}
+	return cov
+}
+
+// admitPick counts a pick run the report admitted into its cell (pickAdmitted): classified when
+// its answer was, and a pick of the product by kind.
+func (b *builder) admitPick(c *results.Classification, classified bool) {
+	if b.pickAdmitted == nil {
+		b.pickAdmitted, b.pickUnproven = map[[5]string]*runfiles.PickCell{}, map[[5]string]int{}
+	}
+	k := [5]string{c.Study, c.Prompt, c.Harness, c.RunnerModel, c.Mode}
+	a := b.pickAdmitted[k]
+	if a == nil {
+		a = &runfiles.PickCell{Study: c.Study, Prompt: c.Prompt, Harness: c.Harness, RunnerModel: c.RunnerModel, Mode: c.Mode,
+			Picks: []runfiles.PickShare{{Kind: "product"}}}
+		b.pickAdmitted[k] = a
+	}
+	a.Runs++
+	if c.Product == "" && classified {
+		b.pickUnproven[k]++ // a pick from before the product was recorded: whose it is can't be checked
+	}
+	if classified {
+		a.Classified++
+		if c.PickedKind == "product" {
+			a.Picks[0].K++
+		}
+	}
+}
+
+// otherProduct reports whether a pick run was classified for another product than product (the
+// one it records, Classification.Product). A classification from before it was recorded can't
+// say: it's counted, and its cell's coverage can't be judged (pickCoverage).
+func otherProduct(c *results.Classification, product string) bool {
+	return c.Product != "" && c.Product != product
 }
 
 func (b *builder) addPickRuns(dir string, rs []results.Run) {
@@ -1244,9 +1338,13 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 		all = append(all, *r.c)
 	}
 	groups := measure.GroupOutside(all) // an unlisted vendor's names counted as one
+	answered := 0
 	for _, r := range runs {
 		c := r.c
-		if c.Incomplete != "" || !c.Classified || runfiles.PickOf(*c) == "unclassified" {
+		answered += one(runfiles.EligiblePick(c.Mode) && strings.TrimSpace(c.Answer) != "")
+		classified := c.Incomplete == "" && c.Classified && runfiles.PickOf(*c) != "unclassified"
+		b.admitPick(c, classified)
+		if !classified {
 			b.rep.PickUnclassified += one(c.Mode != "memory") // a saved pick its fields contradict too
 			continue
 		}
@@ -1303,6 +1401,7 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 			}
 		}
 	}
+	b.rep.PickAnswered = &answered
 	rank := map[string]int{"plain": 0, "search": 1, "research": 2, "memory": 3}
 	sort.SliceStable(order, func(i, j int) bool {
 		x, y := order[i], order[j]
@@ -1757,12 +1856,8 @@ func (b *builder) addHeadToHeads(rs []results.Run) {
 			if c == nil || h2hOf(c.Study) != h.ID || !runfiles.EligiblePick(c.Mode) {
 				continue // another study's, or the memory baseline's: never an agent's answer
 			}
-			other := len(c.Candidates) > 0 && !sameCandidates(c.Candidates, h.Candidates)
-			if l := askedList(c.Text); len(c.Candidates) == 0 && l != "" {
-				other = !listNames(l, h.Candidates) // an answer from before candidates were recorded: its question says
-			}
-			if other {
-				res.Skipped++ // asked against other candidates than the config's now: not this comparison
+			if !askedNow(c, h) || otherProduct(c, b.c.Product) {
+				res.Skipped++ // not the config's question now, or not shown to be: not this comparison
 				continue
 			}
 			res.Runs++
@@ -1770,7 +1865,9 @@ func (b *builder) addHeadToHeads(rs []results.Run) {
 				b.sawRun(r.Record.Started)
 			}
 			p := runfiles.PickOf(*c) // the one verdict: a saved pick its fields contradict is unclassified
-			if c.Incomplete != "" || !c.Classified || p == "unclassified" {
+			classified := c.Incomplete == "" && c.Classified && p != "unclassified"
+			b.admitPick(c, classified)
+			if !classified {
 				continue
 			}
 			res.Classified++
@@ -1801,7 +1898,7 @@ func (b *builder) addHeadToHeads(rs []results.Run) {
 			}
 		}
 		if res.Skipped > 0 {
-			b.rep.Warnings = append(b.rep.Warnings, fmt.Sprintf("head-to-head %s: %d answers were asked against other candidates than the config's now: left out", h.ID, res.Skipped))
+			b.rep.Warnings = append(b.rep.Warnings, fmt.Sprintf("head-to-head %s: %d answers weren't asked its question as the config asks it now (other candidates, another use case or product, or a question sax can't check): left out", h.ID, res.Skipped))
 		}
 		if res.Runs == 0 {
 			continue // it didn't run: nothing to report (the open prompts may have)
@@ -1810,15 +1907,42 @@ func (b *builder) addHeadToHeads(rs []results.Run) {
 	}
 }
 
-// askedList is the list a head-to-head's question named ("We've narrowed it to A, B and C. Pick
-// one.", sax's last sentence), "" when the text doesn't say.
-func askedList(text string) string {
-	i := strings.LastIndex(text, "We've narrowed it to ")
-	if i < 0 {
-		return ""
+// askedNow reports whether an answer was asked head-to-head h's question as the config asks it now:
+// its text is h's use case, then the candidates it recorded (each of h's, once) as sax names them
+// (HeadToHead.Rendered; the research twin adds to it). An answer from before candidates were
+// recorded must name h's candidates in that sentence. Anything else, a question in other words
+// included, can't be shown to be this comparison.
+func askedNow(c *results.Classification, h HeadToHead) bool {
+	if len(c.Candidates) > 0 {
+		return sameCandidates(c.Candidates, h.Candidates) && askedText(c, h.Rendered(c.Candidates))
 	}
-	list, _ := strings.CutSuffix(strings.TrimSpace(text[i+len("We've narrowed it to "):]), ". Pick one.")
-	return list
+	rest, ok := strings.CutPrefix(c.Text, strings.TrimSpace(h.UseCase)+" We've narrowed it to ")
+	list, _, pick := strings.Cut(rest, ". Pick one.")
+	return ok && pick && listNames(list, h.Candidates) && askedText(c, strings.TrimSpace(h.UseCase)+" We've narrowed it to "+list+". Pick one.")
+}
+
+// askedText reports whether an answer's question was text as sax sends it in the answer's mode:
+// text itself, or the research twin's with measure.ResearchSuffix after it.
+func askedText(c *results.Classification, text string) bool {
+	if c.Mode == "research" {
+		return c.Text == strings.TrimRight(text, "\n ")+"\n\n"+measure.ResearchSuffix
+	}
+	return c.Text == text
+}
+
+// otherWording reports whether an open prompt's answer was asked other words than the config's
+// prompt of its ID now (a report rebuilt after the prompt changed), or a prompt the config no
+// longer has. An answer that doesn't record its question (Text "") isn't checked.
+func (b *builder) otherWording(c *results.Classification) bool {
+	if b.c.Pick == nil || c.Text == "" {
+		return false
+	}
+	for _, p := range b.c.Pick.Prompts {
+		if p.ID == c.Prompt {
+			return !askedText(c, p.Text)
+		}
+	}
+	return true
 }
 
 // listNames reports whether list names exactly cands: each once, and nothing but ", " and
@@ -1863,7 +1987,9 @@ func namedFirst(text string, cands []string) string {
 }
 
 // openPickRuns are the open prompts' pick runs of rs, each one's spend added to the report: a
-// head-to-head's runs are counted apart (addHeadToHeads), their spend here too.
+// head-to-head's runs are counted apart (addHeadToHeads), their spend here too. A run classified
+// for another product (otherProduct), or asked other words than its prompt's now (otherWording),
+// is left out and counted (PickSkipped).
 func (b *builder) openPickRuns(dir string, rs []results.Run) []pickRun {
 	var runs []pickRun
 	for _, r := range rs {
@@ -1878,12 +2004,19 @@ func (b *builder) openPickRuns(dir string, rs []results.Run) []pickRun {
 			if h2hOf(r.Classification.Study) != "" {
 				continue // a head-to-head's: counted apart (addHeadToHeads)
 			}
+			if otherProduct(r.Classification, b.c.Product) || b.otherWording(r.Classification) {
+				b.rep.PickSkipped++ // another product's picks, or another question's: never this one's
+				continue
+			}
 			b.rep.PickRuns++
 			if r.Classification.Incomplete != "" {
 				b.rep.PickIncomplete++
 			}
 			runs = append(runs, pickRun{dir: rel, c: r.Classification, rec: r.Record})
 		}
+	}
+	if b.rep.PickSkipped > 0 {
+		b.rep.Warnings = append(b.rep.Warnings, fmt.Sprintf("%d pick answers were classified for another product than %s, or asked a prompt's earlier words or one the config no longer has: left out", b.rep.PickSkipped, b.c.Product))
 	}
 	return runs
 }

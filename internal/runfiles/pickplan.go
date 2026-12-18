@@ -37,6 +37,11 @@ type PickCoverage struct {
 	// a classified answer; 0 for the open prompts.
 	Orders    int `json:"orders,omitempty"`
 	OrdersRun int `json:"orders_run,omitempty"`
+	// Mismatch says why a gate on this column can't be judged in a report: pick.json's cells and
+	// the classifications the report admitted disagree (runs, classified answers or the product's
+	// picks of a planned cell), or an admitted one doesn't record the product it was classified
+	// for. Empty when they agree, and in pick's own coverage.
+	Mismatch string `json:"mismatch,omitempty"`
 }
 
 // EligiblePick reports whether a pick cell's (or run's) answers count toward a share, its
