@@ -179,6 +179,9 @@ func init() {
 	saxhook.FollowUps = func(s any, byCase map[string][]srcscan.FollowUp) {
 		hookArg[*Suite](s, "FollowUps").followUps = byCase
 	}
+	saxhook.V2Identity = func(s any, ident func(caseID string) string) {
+		hookArg[*Suite](s, "V2Identity").v2Identity = ident
+	}
 	saxhook.ProofWarnings = func(s any) map[string]string {
 		su := hookArg[*Suite](s, "ProofWarnings")
 		su.proofWarned = true // the config warns at its cases' checks; validate doesn't again

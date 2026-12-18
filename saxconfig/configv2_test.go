@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/saxhook"
+	"github.com/standardax/sax/internal/suite"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -25,10 +26,12 @@ func TestV2AcmeMail(t *testing.T) {
 	if c.Expansion == nil {
 		t.Fatal("no expansion")
 	}
-	// The digest binds the document to the defaults' revision this package exports.
-	sum := sha256.Sum256(append(fmt.Appendf(nil, "defaults_rev %d\n", DefaultsRev), c.Expansion.Document...))
-	if DefaultsRev < 1 || c.Expansion.Digest != hex.EncodeToString(sum[:]) {
-		t.Errorf("digest %s isn't the document's under defaults_rev %d", c.Expansion.Digest, DefaultsRev)
+	// The digest binds the document to the defaults' revision this package exports and the sax
+	// that expanded it (the example copies no folder in).
+	head := fmt.Appendf(nil, "defaults_rev %d\nsax %q\ndocument %d\n", DefaultsRev, c.Expansion.SaxRev, len(c.Expansion.Document))
+	sum := sha256.Sum256(append(head, c.Expansion.Document...))
+	if DefaultsRev < 1 || c.Expansion.SaxRev == "" || len(c.Expansion.Assets) != 0 || c.Expansion.Digest != hex.EncodeToString(sum[:]) {
+		t.Errorf("digest %s isn't the document's under defaults_rev %d and sax %s", c.Expansion.Digest, DefaultsRev, c.Expansion.SaxRev)
 	}
 	for _, w := range c.Warnings {
 		t.Errorf("warning: %s: %s", w.Path, w.Message)
@@ -246,5 +249,71 @@ cases:
 		if !strings.Contains(doc, want) {
 			t.Errorf("the expansion has no %s", want)
 		}
+	}
+}
+
+// A v2 case's hash (sax.lock) covers the folders it copies in and the defaults it was expanded
+// with ("v2" in its basis): editing a file of its starting repo makes its acceptance stale.
+func TestV2CaseHashCoversItsFolders(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"sax.yaml": `version: 2
+product: Acme Mail
+domains: [acme-mail.example]
+docs: [https://acme-mail.example/docs]
+api: {base: 'https://api.acme-mail.example', key: K, secret: S, class: test}
+cases:
+  - id: a
+    docs: [https://acme-mail.example/d]
+    repo: app
+    prepare: [[npm, ci]]
+    task: x
+    exercise:
+      run:
+        start: [npm, start]
+        ready: {get: 'http://localhost:3000/health'}
+        requests: [{id: signup, post: 'http://localhost:3000/signup', body: {email: 'a+{{run.token}}@example.com'}}]
+    verify:
+      - app_calls: POST /emails
+        sent: {body: {to: {contains: '{{run.token}}'}}}
+        body: {id: {regex: '^e'}}
+`,
+		"repo/app/package.json":      "{}\n",
+		"repo/app/package-lock.json": "{}\n",
+		"repo/app/server.js":         "listen(3000)\n",
+	}
+	for name, body := range files {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hash := func() (string, string) {
+		t.Helper()
+		c, err := Open(filepath.Join(dir, "sax.yaml"), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, basis, err := saxhook.Suite(c.Suite).Engine.CaseHash(suite.CaseRef{ID: "a"}, dir, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h, basis
+	}
+	first, basis := hash()
+	if !strings.Contains(basis, "v2") {
+		t.Errorf("basis %q", basis)
+	}
+	if again, _ := hash(); again != first {
+		t.Error("the same config hashed twice differs")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "repo/app/server.js"), []byte("listen(3001)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := hash(); after == first {
+		t.Error("a change in the case's starting repo left its hash as it was")
 	}
 }

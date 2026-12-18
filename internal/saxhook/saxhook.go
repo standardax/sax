@@ -73,6 +73,9 @@ var (
 	// VerifySpecs gives the manifest a config suite's verify steps as written (canonical JSON), by
 	// case ID and step name: s is a *sax.Suite. A step's closure (Case.VerifyRun) can't be read.
 	VerifySpecs func(s any, byCase map[string]map[string]string)
+	// V2Identity gives a suite expanded from a v2 config (s, a *sax.Suite) what each case's hash
+	// adds (configv2.Expansion.CaseIdentity, by case ID): every case of such a suite hashes it.
+	V2Identity func(s any, ident func(caseID string) string)
 	// HoldsSecret reports whether v holds, or is part of, a real value the run knows (a
 	// credential's part, an issued part), for s a *sax.Setup; it never returns the values.
 	HoldsSecret func(s any, v string) bool

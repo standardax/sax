@@ -922,7 +922,13 @@ func caseHash(s *Suite, c Case, suiteDir string, src *srcscan.Pkg) (hash, basis 
 	for _, sk := range c.World.Skills {
 		dirs = append(dirs, sk.Dir)
 	}
-	return saxlock.CaseHash(saxlock.HashInput{Manifest: b, CaseID: c.ID, Src: src, SuiteDir: suiteDir, Dirs: dirs, Sources: c.Sources})
+	in := saxlock.HashInput{Manifest: b, CaseID: c.ID, Src: src, SuiteDir: suiteDir, Dirs: dirs, Sources: c.Sources}
+	if s.v2Identity != nil {
+		// A v2 config's case: the defaults it was expanded with and its folders' digests too.
+		// Every case of such a suite has one (configv2.Expansion.CaseIdentity).
+		in.V2 = s.v2Identity(c.ID)
+	}
+	return saxlock.CaseHash(in)
 }
 
 // acceptanceState is "" when an accepted run still stands for its case, else why not.

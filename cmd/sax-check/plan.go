@@ -45,18 +45,25 @@ func checkPlanFlags(o options, stderr io.Writer) int {
 
 // configIdentity is the identity of the config vendor.json describes, for a plan: its bytes and
 // sax.lock's beside it. sax-check suite sets it on the suites it builds (suite.Suite.ConfigID), so
-// a plan sees one config whichever command runs.
-func configIdentity(configPath string) (string, error) {
-	b, err := configv2.ReadFile(configPath)
-	if err != nil {
-		return "", err
-	}
-	// A v2 config's identity is its expansion's digest: its includes, the defaults it was
-	// expanded with and every case, not the root file's bytes alone.
-	if _, exp, _, err := configv2.Document(configPath, b); err != nil {
-		return "", err
-	} else if exp != nil {
+// a plan sees one config whichever command runs. exp is the expansion the command loaded (nil
+// for a v1 config): a v2 config's identity is its digest (its includes, the folders its cases
+// copy in, the defaults and the sax it was expanded with, every case), the very expansion the
+// command runs, never one read again.
+func configIdentity(configPath string, exp *configv2.Expansion) (string, error) {
+	var b []byte
+	if exp != nil {
 		b = []byte("config-v2 " + exp.Digest)
+	} else {
+		var err error
+		if b, err = configv2.ReadFile(configPath); err != nil {
+			return "", err
+		}
+		// A v2 config the caller didn't load: its expansion's digest all the same.
+		if _, x, _, err := configv2.Document(configPath, b); err != nil {
+			return "", err
+		} else if x != nil {
+			b = []byte("config-v2 " + x.Digest)
+		}
 	}
 	lock, err := os.ReadFile(filepath.Join(filepath.Dir(configPath), "sax.lock"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -99,7 +106,7 @@ func startCheckPlan(ctx context.Context, c *Config, o options, mode string, pick
 		fmt.Fprintf(stderr, "refused: under a plan, sax prices every model: %s has no price; which model to run is the person's to decide\n", strings.Join(append(unpriced, est.Flat...), ", "))
 		return nil, 2
 	}
-	cfg, err := configIdentity(o.config)
+	cfg, err := configIdentity(o.config, c.expansion)
 	if err != nil {
 		fmt.Fprintln(stderr, "-plan:", err)
 		return nil, 2

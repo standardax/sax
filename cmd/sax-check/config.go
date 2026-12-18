@@ -25,6 +25,9 @@ type Config struct {
 	guardsLeft error
 	// outcomes are the tasks' outcome checks, compiled, by task ID (outcome).
 	outcomes map[string]*saxconfig.TaskOutcome
+	// expansion is the v2 config this one was expanded from (nil for v1): the plan's identity
+	// is its digest, the one this config was built from (configIdentity), never a second read.
+	expansion *configv2.Expansion
 }
 
 // compileOutcomes compiles every task's outcome check (tasks[].outcome), its problems pointing
@@ -129,7 +132,8 @@ func LoadConfig(path string) (*Config, error) {
 		return nil, err
 	}
 	// A v2 config (sax.yaml) is read as its expansion, a v1 one as it is.
-	if b, _, _, err = configv2.Document(path, b); err != nil {
+	var exp *configv2.Expansion
+	if b, exp, _, err = configv2.Document(path, b); err != nil {
 		return nil, err
 	}
 	// A config suite's vendor.json holds cases and the rest beside sax-check's own fields:
@@ -142,7 +146,7 @@ func LoadConfig(path string) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	c := &Config{Config: *cc, guardsLeft: guardsLeft}
+	c := &Config{Config: *cc, guardsLeft: guardsLeft, expansion: exp}
 	if err := c.Validate(); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
