@@ -827,6 +827,11 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	done, ok := quickMark(cmdName, help, cmdArgs, stderr)
+	if !ok {
+		return 1
+	}
+	defer done()
 	code := cli.Main(append(fwd, cmdArgs...), cs)
 	if cmdName == "validate" && !help && !live && len(c.Findings) > 0 {
 		fmt.Fprintf(stdout, "%d findings in the files beside vendor.json (listed first)\n", len(c.Findings))

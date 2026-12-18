@@ -93,16 +93,22 @@ func main() {
 // entry is run with the old forms' note: an old documented form (modernize) says its new form
 // once on stderr, then runs as it always did.
 func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	defer func() { pendingQuick = nil }() // a quick run's marker is this command's alone
 	g, args, err := takeGlobalFlags(args)
 	if err == nil {
 		g.failOn, args, err = takeFailOn(args)
 	}
 	var notes []string
-	if now, ok := modernize(args, kindOfFile); ok && err == nil {
-		notes = append(notes, deprecationNote(args, now))
-	}
+	given := args
+	deprecated, isOld := modernize(args, kindOfFile)
 	if err == nil {
-		args, err = withQuick(args, g.quick, &notes)
+		args, err = withQuick(args, g.quick, &notes) // the quick plan first: said before anything runs
+	}
+	if isOld && err == nil {
+		notes = append(notes, deprecationNote(given, deprecated))
+	}
+	if err == nil && g.quick && len(g.failOn.thresholds) > 0 {
+		notes = append(notes, "warning: --fail-on judges a quick run: a sample of the cases, one run each")
 	}
 	if err == nil && len(g.failOn.thresholds) > 0 {
 		g.failOp, g.failDir, err = failOnTarget(args, g.failOn, stderr)
@@ -127,11 +133,12 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	for _, n := range notes {
 		fmt.Fprintln(stderr, n)
 	}
-	return g.failOn.apply(g.failOp, g.failDir, markQuick(run(ctx, args, stdout, stderr), stderr), stderr)
+	return g.failOn.apply(g.failOp, g.failDir, run(ctx, args, stdout, stderr), stderr)
 }
 
 // withQuick is args made quick (quickOp: as suite's own arguments, the plan a note) under --quick,
-// and refuses a report that mixes quick and full run folders either way.
+// and refuses, either way, a report that mixes quick and full run folders and a full run into a
+// quick run's folder.
 func withQuick(args []string, quick bool, notes *[]string) ([]string, error) {
 	o, err := commandOp(args, defaultLowering)
 	if err != nil {
@@ -139,6 +146,9 @@ func withQuick(args []string, quick bool, notes *[]string) ([]string, error) {
 			return args, err
 		}
 		return args, nil // the command says its own error
+	}
+	if err := quickRunGuard(o, quick); err != nil {
+		return args, err
 	}
 	if err := quickReportGuard(o, quick); err != nil || !quick || len(reportDirs(o)) > 0 {
 		return args, err
