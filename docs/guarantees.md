@@ -1893,10 +1893,10 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
   value or the prefix (`TestRequirePrefix`, `TestIssueKeepsRequirePrefixAndResetErrorRedacted`).
 
 Not covered: a step's request changes the vendor's state within its credential's scope, which is what it's for, so
-the person approving the manifest reviews the steps (`plan`); and a step's error, which names its method, host and
-templated path, reaches the run's record as Reset's error does. `run_objects` can't find an object no recorded
-response names (a create answering with no ID that the agent never listed), and its baseline is only as complete as
-the setup's listing (every page); `found_by` relies on `exclusive` to keep other runs off the account.
+the person approving the manifest reviews the steps, a version-2 case's verify reads among them (`plan`); and a
+step's error, which names its method, host and templated path, reaches the run's record as Reset's error does.
+`run_objects` can't find an object no recorded response names (a create answering with no ID that the agent never
+listed), and its baseline is only as complete as the setup's listing (every page); `found_by` relies on `exclusive` to keep other runs off the account.
 
 ## The static probe (sax-check)
 
