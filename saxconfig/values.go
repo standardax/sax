@@ -127,10 +127,7 @@ func (l *loader) value(n *node, c ctx) valB {
 		}
 		return func(e env) any { return e.r.RunID() }
 	case "run_token":
-		if !l.v2(v, `"run_token"`) || !l.isTrue(v) {
-			return nil
-		}
-		return func(e env) any { return e.r.RunToken() }
+		return l.runToken(v, c)
 	case "run_date":
 		days, ok := l.runDate(n)
 		if !ok {
@@ -261,6 +258,23 @@ func (l *loader) runDate(n *node) (int, bool) {
 		return 0, false
 	}
 	return days, true
+}
+
+// runToken reads {"run_token": true}: the run's token, made only for an app's exercise (exercise:
+// run), after the conversation, so never in a drive condition or a case without one.
+func (l *loader) runToken(v *node, c ctx) valB {
+	if !l.v2(v, `"run_token"`) || !l.isTrue(v) {
+		return nil
+	}
+	switch {
+	case c == ctxDrive:
+		l.bad(v.path, `"run_token": the run's token is made after the conversation, for the app's exercise: not in a drive condition`)
+		return nil
+	case l.exerciseIDs != nil && len(l.exerciseIDs) == 0:
+		l.bad(v.path, `"run_token": this case has no "exercise": {"run": ...}, so no run token is made`)
+		return nil
+	}
+	return func(e env) any { return e.r.RunToken() }
 }
 
 func (l *loader) valueList(n *node, c ctx) []valB {

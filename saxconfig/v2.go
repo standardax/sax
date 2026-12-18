@@ -108,9 +108,11 @@ func (l *loader) readCaseV2(n *node, c *sax.Case) {
 			}
 		case "verify":
 			before := len(l.problems)
-			l.readVerify(v, c.World, n.get("exercise") != nil)
+			// The run's token is made only for an app's exercise (exercise: run), never a prompt's.
+			runEx := n.get("exercise").get("run") != nil
+			l.readVerify(v, c.World, runEx)
 			if len(l.problems) == before {
-				c.VerifyRun = l.compileVerify(v, c.World, n.get("exercise") != nil)
+				c.VerifyRun = l.compileVerify(v, c.World, runEx)
 			}
 			l.verifyNames = map[string]bool{}
 			for _, s := range arrOf(v) {
@@ -121,7 +123,7 @@ func (l *loader) readCaseV2(n *node, c *sax.Case) {
 						l.verifySpecs[l.caseID] = map[string]string{}
 					}
 					l.verifySpecs[l.caseID][name] = canonJSON(s)
-					if u, _ := l.str(s.get("url")); tokenInPath(u) {
+					if u, _ := l.str(s.get("url")); runEx && tokenInPath(u) {
 						l.tokenSteps[l.caseID] = append(l.tokenSteps[l.caseID], name)
 					}
 				}

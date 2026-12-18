@@ -83,7 +83,13 @@ type TurnOption func(*turnConfig)
 type turnConfig struct {
 	name      string
 	templated bool
+	// sax says sax itself adds the turn (caseTurns: the exercise prompt's, the retry): only such a
+	// turn may take a name grading reads as the agent's try (promptTurn) in a prompt case.
+	sax bool
 }
+
+// saxTurn marks a turn as one sax adds after Drive's (turnConfig.sax).
+func saxTurn() TurnOption { return func(c *turnConfig) { c.sax = true } }
 
 // Named names a turn for Check (r.Turn("cancel")) and for its Reference script (cancel.sh).
 func Named(name string) TurnOption { return func(c *turnConfig) { c.name = name } }
@@ -250,6 +256,13 @@ func (s *Session) send(kind, text string, opts []TurnOption) Reply {
 	var c turnConfig
 	for _, o := range opts {
 		o(&c)
+	}
+	if !c.sax && promptTurn(c.name) && s.d.c != nil && s.d.c.ExercisePrompt != nil {
+		// Grading reads the agent's requests in these turns as its try: only sax's own may take them.
+		if s.d.started && !s.d.h.Incomplete() {
+			s.d.h.SetIncomplete(fmt.Sprintf("a Drive turn is named %q, the name sax gives the turn it adds after the drive's in a case with an exercise prompt: name it otherwise", c.name))
+		}
+		return Reply{}
 	}
 	if c.templated {
 		s.d.h.CheckLimit()

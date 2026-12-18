@@ -239,6 +239,12 @@ func printTrying(w io.Writer, c Case) {
 		}
 		fmt.Fprintln(w, line)
 	}
+	if c.ExercisePrompt != "" {
+		fmt.Fprintf(w, "\n  Exercise prompt (a turn after the drive's, on a last reply that doesn't ask): %q\n", c.ExercisePrompt)
+	}
+	if c.Retry != "" {
+		fmt.Fprintf(w, "\n  Retry (one turn, when this doesn't hold on the conversation): %s\n", c.Retry)
+	}
 	if len(c.ExpectErrors) > 0 {
 		fmt.Fprintln(w, "\n  Expected errors (the task asks for them on purpose):")
 	}
