@@ -126,6 +126,19 @@ func TestSetupFilesStayInside(t *testing.T) {
 		symlink(t, filepath.Join(out, "no-such-folder"), filepath.Join(dir, "setup"))
 		pathRefused(t, loadDir(dir), "leads outside the config's folder")
 	})
+	t.Run("relative symlink out to nothing", func(t *testing.T) {
+		dir := write(t, map[string]string{"sax.yaml": setupCase("setup")})
+		symlink(t, "../no-such-folder", filepath.Join(dir, "setup"))
+		pathRefused(t, loadDir(dir), "leads outside the config's folder")
+	})
+	t.Run("dangling symlink inside", func(t *testing.T) {
+		// A link to a folder inside that isn't there yet is a folder not there yet.
+		dir := write(t, map[string]string{"sax.yaml": setupCase("setup")})
+		symlink(t, "real", filepath.Join(dir, "setup"))
+		if ds := loadDir(dir); hasCode(ds, "V-PATH") {
+			t.Errorf("a dangling link inside: %v", ds)
+		}
+	})
 	t.Run("symlink inside", func(t *testing.T) {
 		// A link that stays inside is read like the folder it names.
 		dir := write(t, map[string]string{"sax.yaml": setupCase("setup"), "real/package.json": "{}"})

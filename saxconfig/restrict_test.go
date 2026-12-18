@@ -62,6 +62,18 @@ func TestPathSymlinkOut(t *testing.T) {
 	if _, err := Open(p, nil); err == nil || !strings.Contains(err.Error(), "/cases/0/world/repo") {
 		t.Errorf("a symlink out to nothing: %v", err)
 	}
+	// And when the link is relative.
+	dir = t.TempDir()
+	if err := os.Symlink("../no-such-folder", filepath.Join(dir, "repo")); err != nil {
+		t.Skip(err)
+	}
+	p = filepath.Join(dir, "vendor.json")
+	if err := os.WriteFile(p, withWorld(`{"repo": "repo"}`, ""), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(p, nil); err == nil || !strings.Contains(err.Error(), "/cases/0/world/repo") {
+		t.Errorf("a relative symlink out to nothing: %v", err)
+	}
 }
 
 // A git repository is cloned over https only, with no user or password in its URL.
