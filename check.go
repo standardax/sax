@@ -101,6 +101,10 @@ type Assertion struct {
 	judged bool       // Judge, or built from one (Not, Either, Both)
 	role   Role       // 0: the suite's Verdicts
 
+	// criteria: Criteria, or built from one (Not, Either, Both), whether or not it's evaluated
+	// (usesCriteria reads it, not the evaluation, which a short circuit or an untaken arm skips).
+	criteria bool
+
 	// reads is what the assertion reads, proves what its holding proves ("" for nothing): see
 	// reads.go. verdict.Assertion.Reads and Proves are made from them.
 	reads, proves string
@@ -464,6 +468,8 @@ func notA(a Assertion) Assertion {
 		delivJudged:  a.delivJudged,
 		needs:        a.needs,
 
+		criteria: a.criteria,
+
 		eval: func(r *Record) outcome {
 			// The inner assertion's failing answer is the opposite of this one's: a judge
 			// escalating on a failing answer (EscalateOnFail) must see that.
@@ -486,6 +492,11 @@ func descs(as []Assertion) []string {
 		out[i] = a.desc
 	}
 	return out
+}
+
+// anyCriteriaA reports whether any part is or holds Criteria.
+func anyCriteriaA(as []Assertion) bool {
+	return slices.ContainsFunc(as, func(a Assertion) bool { return a.criteria })
 }
 
 func anyJudgedA(as []Assertion) bool {
@@ -616,6 +627,8 @@ func eitherA(as []Assertion) Assertion {
 			}
 			return len(as) > 0
 		},
+		criteria: anyCriteriaA(as),
+
 		guards: guardsOfA(as),
 		basis:  basisOfA(as),
 
@@ -693,6 +706,8 @@ func bothA(as []Assertion) Assertion {
 		scoped: func(st *judgeState, stage func(string) bool) bool {
 			return slices.ContainsFunc(as, func(a Assertion) bool { return st.scopedProof(a, stage) })
 		},
+		criteria: anyCriteriaA(as),
+
 		guards: guardsOfA(as),
 		basis:  basisOfA(as),
 
@@ -1895,13 +1910,28 @@ func (st *judgeState) armDecides(id int) bool {
 	return false
 }
 
-// usesCriteria reports whether a case's Check (or its baselines) evaluates criteria (the evidence
-// judge) on the empty record.
+// usesCriteria reports whether a case's Check (or its baselines) has criteria (the evidence
+// judge) anywhere: in an assertion it makes or a condition it branches on, read from what judging
+// the empty record built (an arm not taken, or a part a composite's short circuit skipped,
+// included), or evaluated there.
 func usesCriteria(c Case, s *Suite) bool {
 	codeRole, judgeRole := s.roles()
 	rec := newFake(s.repoDir(c.World.Repo)).record()
-	judge(rec, c, s.baselineChecks(), codeRole, judgeRole)
-	return rec.criteriaSeen
+	st := judge(rec, c, s.baselineChecks(), codeRole, judgeRole)
+	if rec.criteriaSeen {
+		return true
+	}
+	for _, r := range st.results {
+		if r.a.criteria {
+			return true
+		}
+	}
+	for _, a := range st.arms {
+		if !a.def && a.cond.criteria {
+			return true
+		}
+	}
+	return false
 }
 
 // hasJudges reports whether a case's Check (or its baselines) makes judged assertions or branches

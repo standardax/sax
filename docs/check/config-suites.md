@@ -199,7 +199,8 @@ own metadata (the item's kind, whether it's `eligible`, a request's method, URL 
 blocked it, sax refused it, a recording replayed it or a CDN's edge answered it), and the run's text quoted apart
 (what was sent, what was answered, or the content), redacted, 2 KB each (an eligible answer, the vendor's, up to 16 KB
 while 40 KB of such marshaled bytes last; 8 KB for the agent's final reply and for the workspace's changes) and 80 KB
-in all as marshaled (what was cut is listed). With an exercise, the pack also gives the run's token and marks the
+in all as sent, after the whole pack's last redaction (what was cut is listed; a pack that can't fit isn't sent). An Ask
+turn's requests, reply and commands aren't in it, as grading leaves them out. With an exercise, the pack also gives the run's token and marks the
 app's calls that carry it, and the judge is told to check that a cited call follows from the exercise's input. The
 judge must be a generative one (anthropic, openai or gemini): a decision-only or escalating judge is refused before
 the run. Each of its 3 samples is a fresh conversation with only the evidence judge's own instructions and the pack;
@@ -210,10 +211,13 @@ vendor answered after the app was ready, in the case's scope (`ex:`), or a read 
 state changed (the run's token in its URL's path, or a read before, after the agent's processes stopped, answered
 differently) (`state:`), since the app's answers, its code and the agent's words are the agent's own; without one,
 the agent's request the vendor answered (`req:`) or a read that changed with the agent's answered write between (with
-an exercise prompt, only those in the `exercise` and `retry` turns).
+an exercise prompt, only those in the `exercise` and `retry` turns). In a `local` case with an exercise, the app's 2xx
+answer to what sax sent it (`exa:`) whose body holds the run's token is eligible too, as it proves the task.
 Items cut to fit are listed, and the judge is told to count them as missing. A record without the case's exercise
-isn't judged on it. A judge that couldn't be reached, or that refused the call (its key, the request, the model), voids the run; `judge -reuse-judged` never reuses criteria's
-earlier answers (it judges them again with the judge's key, else they aren't judged). The verdict says `judge_same_model` when the judge's
+isn't judged on it. A judge that couldn't be reached, or that refused the call (its key, the request, the model), voids the run when the
+samples that stand (their cites checked) are left without a majority for deciding criteria; an advising one's outage
+voids nothing. `judge -reuse-judged` never reuses criteria's earlier answers: it judges them again with the judge's key,
+and without one it refuses to judge the run. The verdict says `judge_same_model` when the judge's
 model is the agent's. Its passes count as a judge's (`uncalibrated_judge` until labels calibrate it). A test's `judge`
 answers it, citing every item.
 
