@@ -125,6 +125,17 @@ func (d *diags) errPos(p Pos, path, code, msg, fix string) {
 	d.add(Diagnostic{File: p.File, Line: p.Line, Col: p.Col, Code: code, Level: Error, Path: path, Message: msg, Fix: fix})
 }
 
+// errors counts the errors found so far, listed or not.
+func (d *diags) errors() int {
+	n := d.dropped
+	for _, x := range d.list {
+		if x.Level == Error {
+			n++
+		}
+	}
+	return n
+}
+
 // failed reports whether an error was found, listed or not.
 func (d *diags) failed() bool { return d.dropped > 0 || d.list.HasErrors() }
 

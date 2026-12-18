@@ -124,6 +124,7 @@ cases:
     verify:
       - calls: POST /emails
         body: {id: {regex: '^e'}}
+      - reply_mentions: [sent]
 `
 	if err := os.WriteFile(filepath.Join(dir, "sax.yaml"), []byte(cfg), 0o644); err != nil {
 		t.Fatal(err)

@@ -19,6 +19,7 @@ type allowEntry struct {
 	method string
 	hosts  []string
 	path   string
+	ep     endpoint
 	at     *Node
 }
 
@@ -183,7 +184,7 @@ func (e *expander) allowList(n *Node) {
 			e.d.errAt(it.Get("endpoint"), "V-GUARD", "an allow entry names one endpoint: no trailing /* and no templates", "")
 			continue
 		}
-		e.readOnly.allow = append(e.readOnly.allow, allowEntry{method: m, hosts: ep.hosts, path: ep.pattern(), at: it})
+		e.readOnly.allow = append(e.readOnly.allow, allowEntry{method: m, hosts: ep.hosts, path: ep.pattern(), ep: ep, at: it})
 	}
 }
 
@@ -240,16 +241,43 @@ func (e *expander) finishGuards() {
 	}
 }
 
-// allowed reports whether read-only lets a write through: an allow entry, or a POST to GraphQL.
-func (e *expander) allowedWrite(method, host, path string) bool {
+// allowedOn reports whether read-only lets every request to a fact's endpoint on host through: an
+// allow entry of its method covering it (endpointCoveredBy), or a POST to api.graphql. A * method
+// is never covered: it names writes no entry allows.
+func (e *expander) allowedOn(ep endpoint, host string) bool {
 	if e.readOnly != nil {
 		for _, a := range e.readOnly.allow {
-			if a.method == method && slices.Contains(a.hosts, host) && a.path == path {
+			if a.method == ep.method && slices.Contains(a.hosts, host) && endpointCoveredBy(ep, a.ep) {
 				return true
 			}
 		}
 	}
-	return method == "POST" && e.gql != "" && e.gql == host+path
+	return ep.method == "POST" && e.gql != "" && !ep.rest && e.gql == host+ep.pattern() &&
+		!slices.ContainsFunc(ep.segs, func(s seg) bool { return s.param != "" || s.tmpl != nil })
+}
+
+// allowedEP reports whether read-only lets a fact's endpoint through on every host it names.
+func (e *expander) allowedEP(ep endpoint) bool {
+	for _, h := range ep.hosts {
+		if !e.allowedOn(ep, h) {
+			return false
+		}
+	}
+	return len(ep.hosts) > 0
+}
+
+// blockedHost is the first host read-only guards on which it blocks a fact's write endpoint, ""
+// for none.
+func (e *expander) blockedHost(ep endpoint) string {
+	if !slices.Contains(writeMethods, ep.method) {
+		return "" // a * method holds on a read too
+	}
+	for _, h := range ep.hosts {
+		if slices.Contains(e.writeHosts(), h) && !e.allowedOn(ep, h) {
+			return h
+		}
+	}
+	return ""
 }
 
 // writeHosts are the hosts read-only guards: the API's and those of every key the agent may hold.
