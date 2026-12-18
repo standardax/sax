@@ -54,10 +54,12 @@ v1 loader's (with the v2 file, line and column, its `path` the pointer into the 
 names (`V-FOLDER`), sax-check's own fields (the pick study's starter folder among them: `V-CONFIG`, naming the file)
 and the config's tests (`V-TEST`), and `W-PREFERENCE-GUARDS`. `config expand` writes
 nothing on stderr when the config is clean, and its warnings there otherwise; with `--format json` it prints one
-object, `{document, warnings}` (with `-map`, the map's object gains `warnings`). A finding past the v2 reader
-(`V-CONFIG`, `V-TEST`, the v1 loader's) names the file, line and column the expansion's source map gives its
-pointer, and the pointer as its `path`. Every command that loads a v2 config (doctor, the full check, `preference
-run`, `discover`) prints its warnings on stderr, as `config check` lists them. `config flatten` loads the config as every command does first (its
+object, `{document, warnings}`, and nothing on stderr (with `-map`, the map's object gains `warnings`); the document
+in it is re-indented, so take the text output for its exact bytes (the digest's). A finding past the v2 reader
+(`V-CONFIG`, `V-TEST`, the v1 loader's) has a file for its `file` (where the expansion's source map places its
+pointer, else the root file; a v1 config's own file) and the pointer or field as its `path`. Every command that
+loads a v2 config (doctor, the full check, `preference run`, `discover`) prints its warnings on stderr, each a
+`warning:` line. `config flatten` loads the config as every command does first (its
 folders included), then the flattened file against the same folder, and writes only when the two expand, and
 digest, alike; it never writes over one of the config's files (by name, or a hard link to one) or a file it didn't
 write: the map records the flattened file's SHA-256 (`file_sha256`), and a flattened file is replaced only while it

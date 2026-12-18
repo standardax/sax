@@ -322,13 +322,19 @@ func TestDoctorJudgeKey(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "set-for-the-test")
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "sax.yaml"), []byte(fixBase+deciding), 0o644)
-	os.WriteFile(filepath.Join(dir, "sax.lock"), []byte(`{"judge": {"provider": "openai", "escalate": {"provider": "gemini-decisions"}}}`), 0o644)
+	os.WriteFile(filepath.Join(dir, "sax.lock"), []byte(`{"judge": {"provider": "openai", "model": "gpt-6", "escalate": {"provider": "gemini-decisions"}}}`), 0o644)
 	sc, err := saxconfig.Open(filepath.Join(dir, "sax.yaml"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	// An escalating judge can't grade criteria: the run refuses the case, so doctor fails.
 	g := judgeKeyGates(context.Background(), sc, dir)
-	if len(g) != 2 || g[0].Status != "pass" || !strings.Contains(g[0].Detail, "OPENAI_API_KEY") || g[1].Status != "fail" || !strings.Contains(g[1].Detail, "GEMINI_API_KEY") {
+	if len(g) != 3 || g[0].Name != "judge" || g[0].Status != "fail" || !strings.Contains(g[0].Detail, "escalat") || g[1].Status != "pass" || !strings.Contains(g[1].Detail, "OPENAI_API_KEY") ||
+		g[2].Status != "fail" || !strings.Contains(g[2].Detail, "GEMINI_API_KEY") {
+		t.Errorf("sax.lock's escalating judge: %+v", g)
+	}
+	os.WriteFile(filepath.Join(dir, "sax.lock"), []byte(`{"judge": {"provider": "openai", "model": "gpt-6"}}`), 0o644)
+	if g := judgeKeyGates(context.Background(), sc, dir); len(g) != 1 || g[0].Status != "pass" || !strings.Contains(g[0].Detail, "OPENAI_API_KEY") {
 		t.Errorf("sax.lock's judge: %+v", g)
 	}
 }
@@ -374,5 +380,11 @@ func TestDoctorJSONEnvelope(t *testing.T) {
 	if code != 1 || json.Unmarshal(errb.Bytes(), &env) != nil || env.Error.Type != "env" || !strings.HasPrefix(env.Error.Message, "docker: ") ||
 		len(env.Error.Hints) == 0 || !strings.Contains(env.Error.Hints[0], "start Docker") {
 		t.Errorf("exit %d: %q", code, errb.String())
+	}
+	// A check of the config's own is the config's fault.
+	e := envelope{}
+	withFailedCheck(&e, `{"checks": [{"name": "pick study", "status": "fail", "detail": "no pick study", "fix": "add one"}]}`)
+	if e.Error.Type != "config" || e.Error.Message != "pick study: no pick study" {
+		t.Errorf("%+v", e.Error)
 	}
 }

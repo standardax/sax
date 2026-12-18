@@ -330,6 +330,11 @@ func TestDownstreamStructured(t *testing.T) {
 			t.Errorf("unmapped: %+v", d)
 		}
 	}
+	// Several problems in one message: one code, never repeated in the message.
+	d = problemDiagnostic(saxconfigProblem("/pick/prompts/0/id", "V-CONFIG pick.prompts[0].id: want an ID\npick.repo: not a folder"), "V-CONFIG", configv2.Error, "/x/vendor.json", nil)
+	if d.Code != "V-CONFIG" || strings.HasPrefix(d.Message, "V-") || !strings.Contains(d.Message, "\npick.repo") {
+		t.Errorf("several problems: %+v", d)
+	}
 	if p := fieldPointer("pick.prompts[0].id: want an ID"); p != "/pick/prompts/0/id" {
 		t.Errorf("fieldPointer %q", p)
 	}

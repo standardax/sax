@@ -206,7 +206,7 @@ func configCheck(path, format string, stdout, stderr io.Writer) int {
 }
 
 // loadCodeRE is a v1 problem's own finding code at the start of its message.
-var loadCodeRE = regexp.MustCompile(`^([VW]-[A-Z][A-Z0-9-]+) (.*)$`)
+var loadCodeRE = regexp.MustCompile(`(?s)^([VW]-[A-Z][A-Z0-9-]+) (.*)$`)
 
 // checkDiagnostics are every finding config check reports for the config at path.
 func checkDiagnostics(path string) configv2.Diagnostics {

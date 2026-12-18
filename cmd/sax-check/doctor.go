@@ -360,15 +360,33 @@ func judgeKeyGates(ctx context.Context, sc *saxconfig.Config, dir string) []Gate
 		return nil
 	}
 	judged, deciding := false, false
+	var refs []suite.CaseRef
 	for _, cs := range s.Cases {
-		j, d := s.Engine.Judged(suite.CaseRef{ID: cs.ID}, dir)
+		ref := suite.CaseRef{ID: cs.ID}
+		j, d := s.Engine.Judged(ref, dir)
 		judged, deciding = judged || j, deciding || d
+		if j {
+			refs = append(refs, ref)
+		}
 	}
 	if !judged {
 		return nil
 	}
+	choice := cli.ResolveJudge(s, dir, cli.JudgeChoice{})
 	var out []Gate
-	for _, ref := range cli.ResolveJudge(s, dir, cli.JudgeChoice{}).KeyRefs() {
+	// The judge itself, as the run checks it before any session: criteria need one that can
+	// cite (not a decision-only judge, nor one escalating from a fast judge).
+	if judge, err := choice.Engine(""); err != nil {
+		out = append(out, Gate{Name: "judge", Status: "fail", Detail: err.Error()})
+	} else {
+		for _, ref := range refs {
+			if err := s.Engine.JudgeRefusal(ref, dir, judge); err != nil {
+				out = append(out, Gate{Name: "judge", Status: "fail", Detail: err.Error()})
+				break
+			}
+		}
+	}
+	for _, ref := range choice.KeyRefs() {
 		g := Gate{Name: "judge key", Status: "fail", Detail: "the judge's provider isn't one this sax runs, so no key for it can be checked"}
 		if ref != "" {
 			g = refGate(ctx, "judge key", ref)
@@ -400,6 +418,8 @@ func fixFor(name string) string {
 		return "pass -sax-dir <a sax checkout>, or use a release binary, which carries its proxy"
 	case name == "pick study":
 		return "add a pick study (pick, or preference in sax.yaml) with prompts and peers"
+	case name == "judge":
+		return "choose a judge that can cite for criteria (no escalation, not a decision-only provider) in sax.lock or the suite's judge"
 	case name == "judge key":
 		return "export the judge's key (its provider's variable), or pass -judge-key-env naming one you hold"
 	case name == "config suite":

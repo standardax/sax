@@ -414,6 +414,9 @@ func withFailedCheck(env *envelope, stdoutText string) {
 			continue
 		}
 		env.Error.Type, env.Error.Message = "env", c.Name+": "+c.Detail
+		if slices.Contains([]string{"config", "config suite", "pick study", "pick guards"}, c.Name) {
+			env.Error.Type = "config" // the config's own fault, not the environment's
+		}
 		if c.Fix != "" {
 			env.Error.Hints = append([]string{c.Fix}, env.Error.Hints...)
 		}
