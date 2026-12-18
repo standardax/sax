@@ -6,10 +6,12 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,7 +20,9 @@ import (
 	"time"
 
 	"github.com/standardax/sax/checkconfig"
+	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/secrets"
+	"github.com/standardax/sax/saxconfig"
 )
 
 // doctorPillars are doctor's --for values, in the order it checks them.
@@ -196,8 +200,16 @@ func doctorChecks(ctx context.Context, c *Config, path, cfgDir, saxDir string, h
 		o := gateOptions{harnesses: hs, suiteDir: cfgDir, docker: gateDocker, getenv: os.Getenv, explicit: explicit, mode: modeKeyless}
 		switch p {
 		case "preference":
+			if c.Pick == nil && picksOfFile(path) {
+				add(p, Gate{Name: "pick study", Status: "pass", Detail: "the config's own pick studies (picks) run in its cases' mode"})
+				continue
+			}
 			if c.Pick == nil {
 				add(p, Gate{Name: "pick study", Status: "fail", Detail: "the config has no pick study: preference run has nothing to run"})
+				continue
+			}
+			if c.guardsLeft != nil {
+				add(p, Gate{Name: "pick guards", Status: "fail", Detail: "preference run refuses this config: its guards are in the config-suite form, which the pick step doesn't apply"})
 				continue
 			}
 			o.pick, o.noTasks, o.runners = true, true, c.Pick.RunnersOn(hs)
@@ -217,6 +229,9 @@ func doctorChecks(ctx context.Context, c *Config, path, cfgDir, saxDir string, h
 			for _, g := range keyGates(ctx, c) {
 				add(p, g)
 			}
+			for _, g := range suiteKeyGates(ctx, path) {
+				add(p, g)
+			}
 		}
 	}
 	if path == "" {
@@ -232,11 +247,145 @@ func keyGates(ctx context.Context, c *Config) []Gate {
 	if cr == nil || cr.Secret == "" || checkconfig.IsEnvName(cr.Secret) {
 		return nil
 	}
-	shown := secrets.Shown(cr.Secret)
-	if err := doctorResolve(ctx, cr.Secret); err != nil {
-		return []Gate{{Name: "key reference", Status: "fail", Detail: shown + " doesn't resolve: " + firstLines(secrets.Plain(err).Error(), 2)}}
+	return []Gate{refGate(ctx, "key reference", cr.Secret)}
+}
+
+// refGate checks one key reference: a variable is set, any other reference resolves; the value is
+// never printed, and a resolver's failure is said as a category, never its text (which may hold
+// what it read).
+func refGate(ctx context.Context, name, ref string) Gate {
+	shown := secrets.Shown(ref)
+	if checkconfig.IsEnvName(ref) {
+		if os.Getenv(ref) == "" {
+			return Gate{Name: name, Status: "fail", Detail: shown + " isn't set"}
+		}
+		return Gate{Name: name, Status: "pass", Detail: shown + " is set (its value is never printed)"}
 	}
-	return []Gate{{Name: "key reference", Status: "pass", Detail: shown + " resolves (its value is never printed)"}}
+	if err := doctorResolve(ctx, ref); err != nil {
+		return Gate{Name: name, Status: "fail", Detail: shown + " doesn't resolve: " + resolveCategory(err)}
+	}
+	return Gate{Name: name, Status: "pass", Detail: shown + " resolves (its value is never printed)"}
+}
+
+// resolveCategory is a resolver's failure as one of a few fixed words.
+func resolveCategory(err error) string {
+	low := strings.ToLower(err.Error())
+	switch {
+	case errors.Is(err, context.DeadlineExceeded) || strings.Contains(low, "timeout") || strings.Contains(low, "timed out"):
+		return "the resolver timed out"
+	case strings.Contains(low, "not found") || strings.Contains(low, "no such") || strings.Contains(low, "doesn't exist"):
+		return "nothing is there"
+	case strings.Contains(low, "denied") || strings.Contains(low, "unauthor") || strings.Contains(low, "forbidden") || strings.Contains(low, "permission"):
+		return "access was refused"
+	case strings.Contains(low, "resolves to nothing"):
+		return "it resolves to nothing"
+	case strings.Contains(low, "not linked") || strings.Contains(low, "integration"):
+		return "this build can't read that kind of reference"
+	}
+	return "the resolver failed"
+}
+
+// suiteKeyGates are a config suite's key checks for experience (a v2 config, or a vendor.json
+// with cases): every part of every credential it declares (its API key and keys, read from the
+// document it loads to), and the judge's key when a case is judged. Nil for a vendor.json of tasks
+// or no config; a config that doesn't load is a failed check.
+func suiteKeyGates(ctx context.Context, path string) []Gate {
+	if path == "" {
+		return nil
+	}
+	if kind, err := kindOfFile(path); err != nil || kind != kindSuite {
+		return nil
+	}
+	sc, err := saxconfig.Open(path, nil)
+	if err != nil {
+		return []Gate{{Name: "config suite", Status: "fail", Detail: "the config doesn't load: " + firstLines(err.Error(), 2)}}
+	}
+	doc := []byte(nil)
+	if sc.Expansion != nil {
+		doc = sc.Expansion.Document
+	} else if doc, err = os.ReadFile(path); err != nil {
+		return []Gate{{Name: "config suite", Status: "fail", Detail: "the config can't be read"}}
+	}
+	refs, judgeKey := suiteKeyRefs(doc)
+	var out []Gate
+	for _, r := range refs {
+		out = append(out, refGate(ctx, "key "+r.name, r.ref))
+	}
+	if judgeKey != "" {
+		out = append(out, refGate(ctx, "judge key", judgeKey))
+	}
+	return out
+}
+
+// keyRef is a credential part's reference, by "credential/part".
+type keyRef struct{ name, ref string }
+
+// suiteKeyRefs are a config document's credential parts' references, in order, and its judge's
+// key variable when a case is judged (criteria, or a judged check), "" otherwise.
+func suiteKeyRefs(doc []byte) ([]keyRef, string) {
+	var d struct {
+		Credentials []struct {
+			Name    string            `json:"name"`
+			Secrets map[string]string `json:"secrets"`
+		} `json:"credentials"`
+		Judge *struct {
+			Provider string `json:"provider"`
+		} `json:"judge"`
+		Cases []json.RawMessage `json:"cases"`
+	}
+	if json.Unmarshal(doc, &d) != nil {
+		return nil, ""
+	}
+	var out []keyRef
+	seen := map[string]bool{}
+	for _, c := range d.Credentials {
+		for _, part := range slices.Sorted(maps.Keys(c.Secrets)) {
+			ref := c.Secrets[part]
+			if ref == "" || seen[ref] {
+				continue
+			}
+			seen[ref] = true
+			out = append(out, keyRef{c.Name + "/" + part, ref})
+		}
+	}
+	judged := false
+	for _, c := range d.Cases {
+		var v any
+		if json.Unmarshal(c, &v) == nil && judgedJSON(v) {
+			judged = true
+			break
+		}
+	}
+	if !judged {
+		return out, ""
+	}
+	prov := "anthropic"
+	if d.Judge != nil && d.Judge.Provider != "" {
+		prov = d.Judge.Provider
+	}
+	return out, llm.DefaultKeyEnv(prov)
+}
+
+// judgedJSON reports whether a case's JSON has a judge's part: criteria, or a judged check.
+func judgedJSON(v any) bool {
+	switch x := v.(type) {
+	case map[string]any:
+		for k, e := range x {
+			if (k == "criteria" || k == "judge" || k == "rubric") && e != nil && e != "" {
+				return true
+			}
+			if judgedJSON(e) {
+				return true
+			}
+		}
+	case []any:
+		for _, e := range x {
+			if judgedJSON(e) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // fixFor is the fix for a failed gate item, by its name.
@@ -258,7 +407,13 @@ func fixFor(name string) string {
 		return "pass -sax-dir <a sax checkout>, or use a release binary, which carries its proxy"
 	case name == "pick study":
 		return "add a pick study (pick, or preference in sax.yaml) with prompts and peers"
-	case name == "keyed secret", name == "key reference":
+	case name == "judge key":
+		return "export the judge's key (its provider's variable), or pass -judge-key-env naming one you hold"
+	case name == "config suite":
+		return "run sax-check config check to see why the config doesn't load"
+	case name == "pick guards":
+		return "keep the pick study in a config of its own, without those guards (its runs carry no key)"
+	case name == "keyed secret", name == "key reference", strings.HasPrefix(name, "key "):
 		return "set the variable, or fix the reference (a variable name, op://, gcpsm:// or file://) in the config's secret"
 	case name == "docs hosts":
 		return "narrow the guard that blocks the docs host, so agents can read the docs"

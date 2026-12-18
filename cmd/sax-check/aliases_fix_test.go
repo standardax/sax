@@ -1,0 +1,187 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"flag"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/standardax/sax/internal/cli"
+)
+
+// TestKeylessAlwaysInjected: discover keyless always gives run -keyless first, and refuses any
+// -keyless that doesn't read as true, wherever it stands (even as another flag's value).
+func TestKeylessAlwaysInjected(t *testing.T) {
+	for line, want := range map[string]string{
+		"discover keyless -config suite.json -run-dir -keyless": "suite -config suite.json -mode cases -- run -keyless -run-dir -keyless",
+		"discover keyless -config suite.json -keyless=1":        "suite -config suite.json -mode cases -- run -keyless -keyless=1",
+	} {
+		o, err := commandOp(strings.Fields(line), aliasLowering)
+		if err != nil || o.String() != want {
+			t.Errorf("%s: %q %v", line, o.String(), err)
+		}
+	}
+	for _, line := range []string{
+		"discover keyless -config suite.json -keyless=false",
+		"discover keyless -config suite.json -run-dir -keyless=0",
+		"discover keyless -config suite.json --keyless=F",
+		"discover keyless -config tasks.json -keyless=no",
+	} {
+		if _, err := commandOp(strings.Fields(line), aliasLowering); err == nil {
+			t.Errorf("%s: not refused", line)
+		}
+	}
+}
+
+// TestOwnFlagsRefused: report rebuild and preference reclassify set -report and -reclassify
+// themselves; a user's, in any spelling, is refused.
+func TestOwnFlagsRefused(t *testing.T) {
+	for _, line := range []string{
+		"report rebuild -config tasks.json -run-dir out -report=false",
+		"report rebuild -config tasks.json -run-dir out --report",
+		"preference reclassify -config tasks.json -run-dir out -reclassify=false",
+		"preference reclassify -config tasks.json -run-dir out --reclassify=0",
+	} {
+		if _, err := commandOp(strings.Fields(line), aliasLowering); err == nil || !strings.Contains(err.Error(), "itself") {
+			t.Errorf("%s: %v", line, err)
+		}
+	}
+}
+
+// TestPreferenceOwnPicks: preference run on a config suite whose pick studies are its own (picks,
+// no pick) runs them in the cases' mode; its old form says so.
+func TestPreferenceOwnPicks(t *testing.T) {
+	dir := t.TempDir()
+	own := filepath.Join(dir, "own.json")
+	os.WriteFile(own, []byte(`{"product":"Acme","cases":[],"picks":[{"id":"p"}]}`), 0o600)
+	both := filepath.Join(dir, "both.json")
+	os.WriteFile(both, []byte(`{"product":"Acme","cases":[],"picks":[{"id":"p"}],"pick":{"prompts":[]}}`), 0o600)
+	if !picksOfFile(own) || picksOfFile(both) || picksOfFile(filepath.Join(dir, "none.json")) {
+		t.Error("picksOfFile")
+	}
+	l := aliasLowering
+	l.hasPicks = picksOfFile
+	o, err := l.lowerPillar([]string{"preference", "run", "-config", own})
+	if err != nil || !slices.Contains(o.Args, modeCases) {
+		t.Errorf("own picks: %s %v", o, err)
+	}
+	o, err = l.lowerPillar([]string{"preference", "run", "-config", both})
+	if err != nil || !slices.Contains(o.Args, modePick) {
+		t.Errorf("pick: %s %v", o, err)
+	}
+	if now, ok := modernize([]string{"suite", "-mode", "cases", "-config", own, "--", "pick"}, func(string) (string, error) { return kindSuite, nil }); !ok || strings.Join(now[:2], " ") != "preference run" {
+		t.Errorf("old form: %v %v", now, ok)
+	}
+}
+
+// TestHelpWithoutConfig: a command's -h needs no config, and <pillar> -h lists its commands.
+func TestHelpWithoutConfig(t *testing.T) {
+	for _, line := range []string{"experience -h", "discover --help", "preference -help"} {
+		o, err := commandOp(strings.Fields(line), aliasLowering)
+		if err != nil || o.Handler != "help" {
+			t.Errorf("%s: %s %v", line, o, err)
+		}
+	}
+	for _, line := range []string{"experience run -h", "discover probe -h", "report rebuild -h", "preference run --help", "test -h", "report -h"} {
+		if _, err := commandOp(strings.Fields(line), aliasLowering); err != nil {
+			t.Errorf("%s: %v", line, err)
+		}
+	}
+	wd, _ := os.Getwd()
+	defer os.Chdir(wd)
+	os.Chdir(t.TempDir())
+	for _, line := range []string{"experience run -h", "experience -h", "test -h", "discover probe -h"} {
+		var out, errb bytes.Buffer
+		if code := entry(context.Background(), strings.Fields(line), &out, &errb); code != 0 {
+			t.Errorf("%s: exit %d %s", line, code, errb.String())
+		}
+	}
+}
+
+// TestNotesForTrueSpellings: -static-only=true and -report=true, and a suite form without "--",
+// get their notes too.
+func TestNotesForTrueSpellings(t *testing.T) {
+	for line, want := range map[string]string{
+		"-config tasks.json -static-only=true":      "discover probe -config tasks.json",
+		"-config tasks.json -report=1 -run-dir o":   "report rebuild -config tasks.json -run-dir o",
+		"suite -config tasks.json run -all":         "experience run -config tasks.json -all",
+		"suite -mode cases -config suite.json test": "test -config suite.json",
+	} {
+		now, ok := modernize(strings.Fields(line), aliasLowering.kindOf)
+		if !ok || strings.Join(now, " ") != want {
+			t.Errorf("%s: %v %v", line, now, ok)
+		}
+	}
+	if _, ok := modernize(strings.Fields("-config tasks.json -report=false"), aliasLowering.kindOf); ok {
+		t.Error("-report=false noted")
+	}
+}
+
+// TestShownLineRedacts: a key pasted where its variable belongs is never shown, in any spelling,
+// on either side of "--"; variable names and references are.
+func TestShownLineRedacts(t *testing.T) {
+	const key = "sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"
+	for _, args := range [][]string{
+		{"-config", "v.json", "-harness-key-env", key},
+		{"-config", "v.json", "-harness-key-env=codex=" + key},
+		{"-config", "v.json", "--harness-key-env", "claude-code=" + key + ",codex=CODEX_API_KEY"},
+		{"suite", "-config", "v.json", "--", "run", "-judge-key-env", key},
+		{"discover", "crawl", "-crawler-secret=" + key},
+		{"-config", "v.json", "-classifier-key-env", key + "=="},
+	} {
+		got := shownLine(args)
+		if strings.Contains(got, "AbCdEfGh") {
+			t.Errorf("%v: %s", args, got)
+		}
+	}
+	if got := shownLine([]string{"-harness-key-env", "codex=CODEX_API_KEY", "-judge-key-env", "op://vault/item/key", "-keyed", "-run-dir", "out"}); got != "sax-check -harness-key-env codex=CODEX_API_KEY -judge-key-env op://vault/item/key -keyed -run-dir out" {
+		t.Errorf("references: %s", got)
+	}
+}
+
+// TestNoFlagSharesAGlobalName: no command's flag has a global flag's name, so taking the global
+// flags out of a line never takes one of a command's.
+func TestNoFlagSharesAGlobalName(t *testing.T) {
+	globals := []string{"format", "non-interactive", "quick", "fail-on", "min-graded"}
+	fs, _ := checkFlagSet(&options{})
+	fs.VisitAll(func(f *flag.Flag) {
+		if slices.Contains(globals, f.Name) {
+			t.Errorf("the check's -%s is a global flag's name", f.Name)
+		}
+	})
+	for _, c := range cli.Commands() {
+		var out bytes.Buffer
+		old := os.Stderr
+		r, w, _ := os.Pipe()
+		os.Stderr = w
+		cli.Main([]string{c, "-h"}, nil)
+		w.Close()
+		os.Stderr = old
+		out.ReadFrom(r)
+		for _, g := range globals {
+			if strings.Contains(out.String(), "\n  -"+g+" ") || strings.Contains(out.String(), "\n  -"+g+"\n") {
+				t.Errorf("sax %s's -%s is a global flag's name", c, g)
+			}
+		}
+	}
+}
+
+// TestSuiteCanonical: the _suite child names a command by its canonical name before its gates
+// (stepGuardsLeft, suiteLive decide by run, fix and pick).
+func TestSuiteCanonical(t *testing.T) {
+	for in, want := range map[string]string{"experience -harness h": "run -harness h", "preference": "pick", "run": "run", "fix -case a": "fix -case a"} {
+		if got := strings.Join(canonicalCommand(strings.Fields(in)), " "); got != want {
+			t.Errorf("%s: %s", in, got)
+		}
+	}
+	c := &Config{guardsLeft: errTest}
+	if stepGuardsLeft(c, canonicalCommand([]string{"experience"})) == nil {
+		t.Error("experience passed the guards gate")
+	}
+}
+
+var errTest = os.ErrInvalid

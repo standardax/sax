@@ -20,6 +20,7 @@ import (
 
 	"github.com/standardax/sax/internal/authoring"
 	"github.com/standardax/sax/internal/cli"
+	"github.com/standardax/sax/internal/configv2"
 )
 
 // agentVars are the variables an agent's harness sets; any of them (or SAX_AGENT=1) with stderr
@@ -59,7 +60,7 @@ func takeGlobalFlags(args []string) (globalFlags, []string, error) {
 	own := false
 	for i := 0; i < len(args); i++ {
 		n, _, hasV, ok := flagName(args[i])
-		if !ok || n != "format" && n != "non-interactive" {
+		if !ok || n != "format" && n != "non-interactive" && n != "quick" {
 			own = slices.Contains(ownFormat, args[i])
 			break
 		}
@@ -143,8 +144,20 @@ type result struct {
 	Warnings []string `json:"warnings"`
 }
 
-// outputCap bounds what --format json keeps of a command's stdout and stderr.
-const outputCap = 1 << 20
+// outputCap bounds what --format json keeps of a command's stdout and stderr: the largest
+// expansion config expand prints (configv2.MaxExpansionBytes), and 1 MiB of room. A stdout cut
+// short is an error, never a result (cutResult).
+const outputCap = configv2.MaxExpansionBytes + 1<<20
+
+// cutResult is the failure of a command whose stdout outgrew outputCap: what's left isn't its
+// result. The command's own failure (its exit code) stands; a success becomes exit 1.
+func cutResult(code int, errw io.Writer) int {
+	fmt.Fprintf(errw, "the command printed more than %d bytes: its output was cut, so it isn't returned as a result\n", outputCap)
+	if code == 0 {
+		return 1
+	}
+	return code
+}
 
 // capWriter keeps the last outputCap bytes written to it, and says whether it cut any.
 type capWriter struct {
@@ -272,14 +285,19 @@ func runJSON(ctx context.Context, args []string, notes []string, g globalFlags, 
 	if !usage {
 		code = g.failOn.apply(g.failOp, g.failDir, runCaptured(ctx, args, &out, &errw), &errw)
 	}
+	if out.cut {
+		code = cutResult(code, &errw)
+	}
 	res := result{OK: code == 0, Exit: code, Command: shownLine(args), Output: []string{}, Log: []string{}, Warnings: append([]string{}, notes...)}
-	if out.cut || errw.cut {
-		res.Warnings = append(res.Warnings, fmt.Sprintf("warning: the command printed more than %d bytes: only the last are kept", outputCap))
+	if errw.cut {
+		res.Warnings = append(res.Warnings, fmt.Sprintf("warning: the command's log was longer than %d bytes: only its last are kept", outputCap))
 	}
 	text := strings.TrimSpace(out.String())
-	if json.Valid([]byte(text)) && (strings.HasPrefix(text, "{") || strings.HasPrefix(text, "[")) {
+	switch {
+	case out.cut:
+	case json.Valid([]byte(text)) && (strings.HasPrefix(text, "{") || strings.HasPrefix(text, "[")):
 		res.Result = json.RawMessage(text)
-	} else if text != "" {
+	case text != "":
 		res.Output = strings.Split(text, "\n")
 	}
 	env := envelopeOf(code, errw.String(), usage)
@@ -317,7 +335,14 @@ func runOwnJSON(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	var out, errw capWriter
 	code := runCaptured(ctx, args, &out, &errw)
 	text := strings.TrimSpace(out.String())
-	env := envelopeOf(code, errw.String(), code == 2 && text == "")
+	usage := code == 2 && text == "" // as the command printed it, before a cut clears it
+	if out.cut {
+		code, text = cutResult(code, &errw), ""
+	}
+	env := envelopeOf(code, errw.String(), usage)
+	if code != 0 {
+		withDiagnostics(&env, text)
+	}
 	if json.Valid([]byte(text)) && text != "" {
 		fmt.Fprintln(stdout, text)
 	} else {
@@ -334,6 +359,32 @@ func runOwnJSON(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		printJSONLine(stderr, env)
 	}
 	return code
+}
+
+// withDiagnostics types a failed config command's envelope from the diagnostics it printed as
+// JSON (stdout's {"diagnostics": [...]}): the first error's code, message, place and fix, never a
+// warning's; the envelope is left as it is without one.
+func withDiagnostics(env *envelope, stdoutText string) {
+	var out struct {
+		Diagnostics []configv2.Diagnostic `json:"diagnostics"`
+	}
+	if json.Unmarshal([]byte(stdoutText), &out) != nil {
+		return
+	}
+	for _, d := range out.Diagnostics {
+		if d.Level != configv2.Error {
+			continue
+		}
+		env.Error.Type, env.Error.Code, env.Error.Message = "config", d.Code, d.Message
+		env.Error.Path = d.File
+		if d.Line > 0 {
+			env.Error.Path = fmt.Sprintf("%s:%d", d.File, d.Line)
+		}
+		if d.Fix != "" {
+			env.Error.Hints = append([]string{d.Fix}, env.Error.Hints...)
+		}
+		return
+	}
 }
 
 // runJSONError is --format json's answer to a command line refused before anything ran.
