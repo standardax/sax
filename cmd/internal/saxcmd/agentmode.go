@@ -46,9 +46,9 @@ type globalFlags struct {
 	format         string // "text" or "json"
 	nonInteractive bool
 	quick          bool
-	failOn         failOn // --fail-on and --min-graded
-	failOp         op     // the operation --fail-on judges
-	failDir        string // and its run folder
+	failOn         failOn   // --fail-on and --min-graded
+	failOp         op       // the operation --fail-on judges
+	failDir        string   // and its run folder
 	shown          []string // the line as typed, for the JSON's command (nil: the arguments run)
 }
 
