@@ -645,6 +645,12 @@ func (r *Record) Holds(a Assertion) bool {
 	}
 	if a.judged {
 		r.heldJudged = true // the run needs the judge (hasDecidingJudges)
+		if a.criteria && r.stakes == (llm.Stakes{}) {
+			// What Go code does with criteria's answer is unknown, so it decides (the evidence
+			// judge's outage on it voids the run), as a branch's condition does.
+			r.stakes = llm.Stakes{Deciding: true}
+			defer func() { r.stakes = llm.Stakes{} }()
+		}
 	}
 	o := r.evalSafe(a)
 	switch {

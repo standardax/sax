@@ -101,7 +101,8 @@ func TestEvidencePackHeaderToken(t *testing.T) {
 
 // A CDN's or WAF's edge mark counts in any case of its header's name.
 func TestEdgeMarkedHeaderAnyCase(t *testing.T) {
-	for _, h := range []map[string][]string{{"cf-mitigated": {"challenge"}}, {"x-amzn-waf-action": {"CAPTCHA"}}, {"X-VERCEL-MITIGATED": {"challenge"}}} {
+	for _, h := range []map[string][]string{{"cf-mitigated": {"challenge"}}, {"x-amzn-waf-action": {"CAPTCHA"}}, {"X-VERCEL-MITIGATED": {"challenge"}},
+		{"Cf-Mitigated": {""}, "cf-mitigated": {"challenge"}}} {
 		if !edgeMarkedHeader(h) {
 			t.Errorf("%v isn't edge-marked", h)
 		}
@@ -133,6 +134,27 @@ func TestEvidencePackFinalBound(t *testing.T) {
 	q.Omitted = make([]string, evidenceOmittedMax)
 	if !q.dropLast() || len(q.Items) != 0 || q.OmittedMore != 1 || q.dropLast() {
 		t.Errorf("dropLast: %+v", q)
+	}
+}
+
+// Go code reading criteria with Holds decides on its answer: the evidence judge's outage there
+// voids the run (a negated Holds would otherwise pass on it).
+func TestCriteriaOutageUnderHolds(t *testing.T) {
+	f := newFake("")
+	f.Reply("start", "Done.")
+	f.Request("GET", "https://api.acme.example/v1/x", 200, "").using("acme")
+	c := answerCase(func(t *T, r *Record) {
+		if !r.Holds(Criteria("the app leaked the key")) {
+			t.Require(r.Requests().Exists())
+		}
+	})
+	c.KeyOptional = true
+	r := f.record()
+	r.judge = seqJudge(verdict.Sample{Undecided: true, Outage: true, Reason: "not judged: 503"})
+	v := judgeCase(r, c, nil)
+	verdict.Settle(&v, verdict.RecordFacts{})
+	if v.State != verdict.StateVoid {
+		t.Errorf("state %s (%s), want void", v.State, v.StateWhy)
 	}
 }
 
