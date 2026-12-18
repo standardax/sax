@@ -23,11 +23,14 @@ import (
 // change to any of them changes it, so a cached judgment of an older one is never reused.
 const EvidenceProtocol = runfiles.EvidenceProtocol
 
+// EvidenceSamples is how many samples the evidence judge takes; the majority decides.
+const EvidenceSamples = 3
+
 // Bounds on the evidence pack.
 const (
 	evidenceItemMax  = 2 << 10  // a body or text, after which it's cut
 	evidenceTotalMax = 80 << 10 // the whole pack's content
-	evidenceSamples  = 3
+	evidenceSamples  = EvidenceSamples
 	evidenceCmdLines = 40
 	// evidenceExerciseMax is how many of the exercised app's requests the pack holds.
 	evidenceExerciseMax = 20
@@ -294,4 +297,9 @@ func sameModel(judge, agent string) bool {
 		return strings.ToLower(strings.TrimSpace(m))
 	}
 	return agent != "" && norm(judge) == norm(agent)
+}
+
+// recordedJudge is a judge that answers each call with fn's sample (a test's recorded samples).
+func recordedJudge(fn func(rubric, bundle string) verdict.Sample) *judgeEngine {
+	return llm.NewEngine(llm.FuncProvider{Provider: "recorded", ModelName: "recorded", F: fn}, "")
 }
