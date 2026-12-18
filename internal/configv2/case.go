@@ -95,10 +95,6 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 		verify = append(verify, &fact{n: c, kind: "criteria", proves: true})
 	}
 	e.lintCase(c, cc, verify, cc.exercise != nil || cc.prompt != nil)
-	var retry any
-	if cc.retry != nil {
-		retry = e.retryCondition(cc.retry, verify)
-	}
 
 	// Guards this case adds.
 	for _, g := range itemsOf(c.Get("guards")) {
@@ -143,12 +139,7 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 	if cc.exercise != nil {
 		out.set("exercise", cc.exercise)
 	}
-	if cc.promptText != "" {
-		out.set("exercise", newObj("prompt", cc.promptText))
-	}
-	if retry != nil {
-		out.set("retry", retry)
-	}
+	e.promptAndRetry(out, cc, verify)
 	if cc.criteria != "" {
 		out.set("criteria", cc.criteria)
 	}
@@ -1170,6 +1161,18 @@ func (e *expander) caseFolders(c *Node, id string, out *obj) {
 				fmt.Sprintf("write %s: %s for %s/%s", k, FolderName(id), k, FolderName(id)))
 		} else {
 			out.set(k, k+"/"+name)
+		}
+	}
+}
+
+// promptAndRetry sets the case's exercise prompt and retry condition, when it has them.
+func (e *expander) promptAndRetry(out *obj, cc *caseCtx, verify []*fact) {
+	if cc.promptText != "" {
+		out.set("exercise", newObj("prompt", cc.promptText))
+	}
+	if cc.retry != nil {
+		if r := e.retryCondition(cc.retry, verify); r != nil {
+			out.set("retry", r)
 		}
 	}
 }
