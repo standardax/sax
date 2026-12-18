@@ -47,18 +47,15 @@ func (p *Proxy) exercisePhase() (string, bool) {
 		return "", false
 	}
 	s := &p.exercise
-	s.mu.Lock()
-	over, seen := s.over, s.seen
-	s.mu.Unlock()
-	if over {
-		return "", false
-	}
-	h, ok := readHostFileSeen(p.cfg.HostSpendFile, seen) // read unlocked: it may retry
+	// Held across the read, so reads and the state they leave go in order: an older read never
+	// overwrites a newer one's phase. Only connections accepted during the exercise read it per
+	// request (prepare checks that first).
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.over {
 		return "", false
 	}
+	h, ok := readHostFileSeen(p.cfg.HostSpendFile, s.seen)
 	if ok {
 		s.seen = s.seen || h != (HostSpend{})
 		if h.Exercise == "" && s.last != "" {
