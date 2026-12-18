@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,15 +34,18 @@ func (r *run) putSetupFiles(sb sandbox.Instance) error {
 	if !ok || !r.caps.RootExec {
 		return fmt.Errorf("World.SetupFiles: the %s sandbox backend can't run commands as root, which putting them in and taking them out needs", r.spec.Sandbox)
 	}
-	dir := filepath.Join(r.spec.SuiteDir, r.spec.SetupFiles)
-	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
-		return fmt.Errorf("World.SetupFiles: %s isn't a directory", r.spec.SetupFiles)
+	// Through an os.Root on the suite's folder, opened here, where the files are read: a symlink
+	// on the way to them, or one swapped in since the config was checked, can't lead outside it.
+	dir, err := openInSuite(r.spec.SuiteDir, r.spec.SetupFiles)
+	if err != nil {
+		return fmt.Errorf("World.SetupFiles: %w", err)
 	}
+	defer dir.Close()
 	// The archive is streamed into the container as it's written, never held whole in memory.
 	pr, pw := io.Pipe()
 	tarErr := make(chan error, 1)
 	go func() {
-		err := tarDir(dir, pw)
+		err := tarRoot(dir, pw)
 		pw.CloseWithError(err)
 		tarErr <- err
 	}()
@@ -84,43 +88,62 @@ func (r *run) removeSetupFiles(sb sandbox.Instance) error {
 	return nil
 }
 
-// tarDir writes a tar archive of dir's contents to w: directories and regular files. Symlinks are
-// left out, as -files leaves them: root extracts this under /setup, and a link there could lead
-// anywhere in the agent's container.
-func tarDir(dir string, w io.Writer) error {
+// tarRoot writes a tar archive of root's contents to w: directories and regular files. Symlinks
+// are left out, as -files leaves them: root extracts this under /setup, and a link there could
+// lead anywhere in the agent's container. Every read goes through root (a file swapped for a link
+// after the walk saw it can't lead outside root), and a file is described by what was opened (one
+// swapped for a FIFO or a device is refused).
+func tarRoot(root *os.Root, w io.Writer) error {
 	tw := tar.NewWriter(w)
-	err := filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
+	err := fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		rel, err := filepath.Rel(dir, p)
-		if err != nil || rel == "." {
+		if p == "." {
+			return nil
+		}
+		if !d.IsDir() && !d.Type().IsRegular() {
+			return nil // symlinks, sockets, devices, pipes
+		}
+		rel := filepath.FromSlash(p)
+		if d.IsDir() {
+			info, err := root.Lstat(rel)
+			if err != nil {
+				return err
+			}
+			if !info.IsDir() {
+				return fmt.Errorf("%s: no longer a directory", p)
+			}
+			h, err := tar.FileInfoHeader(info, "")
+			if err != nil {
+				return err
+			}
+			h.Name = p + "/"
+			h.Uid, h.Gid, h.Uname, h.Gname = 0, 0, "", ""
+			return tw.WriteHeader(h)
+		}
+		f, err := root.OpenFile(rel, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+		if err != nil {
 			return err
 		}
-		if !info.IsDir() && !info.Mode().IsRegular() {
-			return nil // symlinks, sockets, devices, pipes
+		defer f.Close()
+		info, err := f.Stat()
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("%s: %w", p, sandbox.ErrNotRegular)
 		}
 		h, err := tar.FileInfoHeader(info, "")
 		if err != nil {
 			return err
 		}
-		h.Name = filepath.ToSlash(rel)
-		if info.IsDir() {
-			h.Name += "/"
-		}
+		h.Name = p
 		h.Uid, h.Gid, h.Uname, h.Gname = 0, 0, "", ""
 		if err := tw.WriteHeader(h); err != nil {
 			return err
 		}
-		if !info.Mode().IsRegular() {
-			return nil
-		}
-		f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		_, err = io.Copy(tw, f)
+		_, err = io.CopyN(tw, f, h.Size)
 		return err
 	})
 	if err != nil {
