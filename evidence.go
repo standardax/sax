@@ -434,24 +434,11 @@ func (r *Record) evidencePack() (evidencePack, map[string]bool, map[string]bool)
 			}
 		}
 	}
-	for i, q := range rr.Requests {
-		// What grading reads of the agent's requests (Record.Requests): never an Ask turn's (asked
-		// after the task), the harness's, the prepare step's or a person's; nor sax's own, a
-		// grading command's or a verify read, should one be among them.
-		if q.Harness || q.Source == string(FromPrepare) || q.Source == string(personSource) || r.ask[q.Turn] ||
-			q.Source == string(FromGrade) || q.Source == string(FromVerify) {
-			continue
-		}
-		it := requestItem("req:"+strconv.Itoa(i), "the agent's request", q)
-		it.Source, it.Turn = q.Source, q.Turn
-		// Under an exercise prompt, only a request made while the agent tried its work: one in
-		// its first turn (a test it scripted while it built) never meets the floor.
-		it.Eligible = !r.exerciseCase && r.recAnswer(q, FromShell) && (!r.promptCase || promptTurn(q.Turn))
-		c := packCand{it, evidenceItemMax}
+	for _, c := range r.agentCands() {
 		switch {
-		case it.Eligible && len(eligFirst) < evidenceEligibleFirst:
+		case c.it.Eligible && len(eligFirst) < evidenceEligibleFirst:
 			eligFirst = append(eligFirst, c)
-		case it.Eligible:
+		case c.it.Eligible:
 			eligRest = append(eligRest, c)
 		default:
 			agentOther = append(agentOther, c)
@@ -493,6 +480,26 @@ func (r *Record) evidencePack() (evidencePack, map[string]bool, map[string]bool)
 		delete(eligible, id)
 	}
 	return p, ids, eligible
+}
+
+// agentCands are the agent's requests as items, in order: what grading reads of them
+// (Record.Requests), never an Ask turn's (asked after the task), the harness's, the prepare step's
+// or a person's; nor sax's own, a grading command's or a verify read, should one be among them.
+func (r *Record) agentCands() []packCand {
+	var out []packCand
+	for i, q := range r.r.Requests {
+		if q.Harness || q.Source == string(FromPrepare) || q.Source == string(personSource) || r.ask[q.Turn] ||
+			q.Source == string(FromGrade) || q.Source == string(FromVerify) {
+			continue
+		}
+		it := requestItem("req:"+strconv.Itoa(i), "the agent's request", q)
+		it.Source, it.Turn = q.Source, q.Turn
+		// Under an exercise prompt, only a request made while the agent tried its work: one in
+		// its first turn (a test it scripted while it built) never meets the floor.
+		it.Eligible = !r.exerciseCase && r.recAnswer(q, FromShell) && (!r.promptCase || promptTurn(q.Turn))
+		out = append(out, packCand{it, evidenceItemMax})
+	}
+	return out
 }
 
 // stateCands are the verify steps' reads as items, by step name.
