@@ -13,9 +13,10 @@ code you can't license that way, such as code copied from a project under an inc
 ## Set up
 
 - macOS or Linux: sax builds and runs only on them (it uses Unix-only system calls), not on Windows.
-- Go 1.27 or later. The module (`go.mod`) has two dependencies, the proxy's decoders for request bodies compressed
-  with `br` and `zstd` (`github.com/andybalholm/brotli`, `github.com/klauspost/compress`; Go has neither), and
-  takes no other without the maintainers' approval (`TestSaxDependencies`): the Modal backend's SDK lives in its own
+- Go 1.27 or later. The module (`go.mod`) has three dependencies, the proxy's decoders for request bodies compressed
+  with `br` and `zstd` (`github.com/andybalholm/brotli`, `github.com/klauspost/compress`; Go has neither) and the
+  YAML parser config v2 reads `sax.yaml` with (`gopkg.in/yaml.v3`, used only to build a node tree that
+  `internal/configv2` validates before any value is read), and takes no other without the maintainers' approval (`TestSaxDependencies`): the Modal backend's SDK lives in its own
   nested module, `backends/modal`. A build of the proxy from a checkout or a release carries them (sax-check's
   build module and the blind probe's vendor suite require them, with their `go.sum` lines: `saxmod.Checkout`). A
   change to them also needs their lines in `backends/modal/go.work.sum`, which a build through that workspace adds
