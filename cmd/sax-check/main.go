@@ -230,41 +230,55 @@ func stderrIsTerminal() bool {
 	return err == nil && fi.Mode()&os.ModeCharDevice != 0
 }
 
+// stepBuildDir is the argument that, right after a child's mode, names the folder its proxy is
+// built in (the module buildModule writes): the step's -suite-dir stays vendor.json's folder,
+// which its task and pick repos are relative to and the runner reads them from.
+const stepBuildDir = "-sax-check-build-dir"
+
 // runSuite is a child process: vendor.json's suite for mode, under sax.Main.
 func runSuite(configPath, mode string, args []string) {
+	os.Exit(suiteStep(configPath, mode, args, os.Stderr))
+}
+
+// suiteStep is runSuite's work: the exit code of the step args name.
+func suiteStep(configPath, mode string, args []string, stderr io.Writer) int {
+	if len(args) >= 2 && args[0] == stepBuildDir {
+		defer sandbox.BuildFrom(args[1])()
+		args = args[2:]
+	}
 	args = canonicalCommand(args)
 	c, err := LoadConfig(configPath)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(2)
+		fmt.Fprintln(stderr, err)
+		return 2
 	}
 	if err := stepGuardsLeft(c, args); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(2)
+		fmt.Fprintln(stderr, err)
+		return 2
 	}
 	c.DropExpired(time.Now())
 	suiteDir, opts, err := stepOptions(args)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(2)
+		fmt.Fprintln(stderr, err)
+		return 2
 	}
 	shas, set := os.LookupEnv(checkedTextsVar)
 	if err := checkedTextsHold(c, mode, shas, set); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(2)
+		fmt.Fprintln(stderr, err)
+		return 2
 	}
 	s := buildSuite(c, filepath.Dir(configPath), suiteDir, mode, opts...)
 	if len(args) > 0 && mode == modeKeyed {
 		// A step's -allow-live needs its notice's code too: sax-check passes it; nothing else should.
 		var code int
-		if args, code = suiteLive(s, args[0], args, true, os.Stderr); code != 0 {
-			os.Exit(code)
+		if args, code = suiteLive(s, args[0], args, true, stderr); code != 0 {
+			return code
 		}
 	}
 	os.Args = append([]string{"sax-check " + mode}, args...)
 	// sax.Main is cli.Main over the suite lowered: lowered here, so a keyed suite's runs also list
 	// the mcp server's tools (keyedlist.go).
-	os.Exit(cli.Main(os.Args[1:], withKeyedToolsList(c, mode, saxhook.Suite(s))))
+	return cli.Main(os.Args[1:], withKeyedToolsList(c, mode, saxhook.Suite(s)))
 }
 
 // canonicalCommand is a child's arguments with its command by its canonical name: experience and
@@ -1166,11 +1180,13 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, prep *pro
 			b.refused = true
 			return
 		}
-		full := append([]string{suiteArg, o.config, m}, args...)
+		// The step's suite is vendor.json's folder (its repos are relative to it); its proxy is
+		// built in the module runGate wrote (stepBuildDir), never in vendor.json's folder.
+		full := append([]string{suiteArg, o.config, m, stepBuildDir, buildDir}, args...)
 		// -yes: sax-check's own estimate passed its gate above, or -yes did; a step's own (priced
 		// otherwise) mustn't refuse a step that fits. The step stays capped at what's left
 		// (-max-usd, its suite's Budget: stepOptions).
-		full = append(full, "-suite-dir", buildDir, "-max-usd", strconv.FormatFloat(left, 'f', 2, 64), "-yes")
+		full = append(full, "-suite-dir", filepath.Dir(o.config), "-max-usd", strconv.FormatFloat(left, 'f', 2, 64), "-yes")
 		full = append(full, stepLiveNotice(c, o, m, left)...)
 		cmd := childCommand(ctx, exe, full...)
 		cmd.Stdout, cmd.Stderr = stderr, stderr
