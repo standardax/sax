@@ -864,6 +864,17 @@ type armInfo struct {
 	// so which requirements apply isn't known; the verdict adds an undecided assertion for it.
 	undecided, notJudged bool
 	j                    *llm.Judgment
+
+	// judged: a judge graded the condition on this record (it ran, or was needed and gave no
+	// verdict), so a judge chose whether the arm applies. A judged condition a code part decided
+	// first (Either's held code branch, Both's failed code part) isn't.
+	judged bool
+}
+
+// conditionJudged reports whether a judge graded cond's evaluation o: the condition is judged and
+// a judge ran (o.j) or was needed and gave no verdict (o.undecided).
+func conditionJudged(cond Assertion, o outcome) bool {
+	return cond.judged && (o.j != nil || o.undecided)
 }
 
 // undecidedIn records an undecided condition reached where its arm could apply.
@@ -986,7 +997,8 @@ func (t *T) branch(cond Assertion, body func(t *T)) {
 	held := o.ok && t.st.rec.lacks(cond.needs) == ""
 	id := len(t.st.arms)
 	t.st.arms = append(t.st.arms, armInfo{cond: cond, parents: append([]int(nil), t.arms...), sw: -1, held: held,
-		taken: t.applied && held, file: file, line: line, group: append([]string(nil), t.group...), baseline: t.baseline})
+		taken: t.applied && held, file: file, line: line, group: append([]string(nil), t.group...), baseline: t.baseline,
+		judged: conditionJudged(cond, o)})
 	t.st.arms[id].undecidedIn(t.applied, o)
 	sub := &T{st: t.st, group: t.group, arms: append(append([]int(nil), t.arms...), id), applied: t.applied && held, baseline: t.baseline}
 	if body != nil {
@@ -1030,7 +1042,8 @@ func (t *T) switchArms(arms []Arm) {
 		}
 		id := len(t.st.arms)
 		t.st.arms = append(t.st.arms, armInfo{cond: a.cond, def: a.def, parents: append([]int(nil), t.arms...), sw: swID,
-			held: held, taken: t.applied && taken, file: file, line: line, group: append([]string(nil), t.group...), baseline: t.baseline})
+			held: held, taken: t.applied && taken, file: file, line: line, group: append([]string(nil), t.group...), baseline: t.baseline,
+			judged: !a.def && conditionJudged(a.cond, o)})
 		if !a.def {
 			t.st.arms[id].undecidedIn(t.applied && reached, o)
 		}
@@ -1111,6 +1124,40 @@ func (t *T) note(format string, args ...any) {
 }
 
 // armConds lists the conditions an assertion sits under, outermost first.
+// armBasis is verdict.Assertion.BranchBasis for an assertion under arms: "" when it sits under
+// none, BranchJudged when a judge chose any of them (armJudged), else BranchCode.
+func (st *judgeState) armBasis(arms []int) string {
+	if len(arms) == 0 {
+		return ""
+	}
+	for _, id := range arms {
+		if st.armJudged(id) {
+			return verdict.BranchJudged
+		}
+	}
+	return verdict.BranchCode
+}
+
+// armJudged reports whether a judge chose whether arm id applies: a Branch's own condition was
+// judged; for a Switch's arm, its condition or any earlier arm's was (a judged When before it
+// decided whether the Switch reached it, taken or skipped; arms after the one taken, or after an
+// undecided one, aren't graded, so they never count).
+func (st *judgeState) armJudged(id int) bool {
+	a := st.arms[id]
+	if a.sw < 0 {
+		return a.judged
+	}
+	for _, other := range st.switches[a.sw].arms {
+		if st.arms[other].judged {
+			return true
+		}
+		if other == id {
+			break
+		}
+	}
+	return false
+}
+
 func (st *judgeState) armConds(arms []int) []string {
 	var out []string
 	for _, id := range arms {
@@ -1236,6 +1283,9 @@ func (st *judgeState) verdict(canDecide bool) verdict.Run {
 			}
 			va.Evidence = j.Evidence
 			va.Judge = &verdict.JudgeRun{Model: j.Model, Samples: j.Samples, Cached: j.Cached, Protocol: j.Protocol, PackSHA256: j.PackSHA256}
+		}
+		if va.Decides() {
+			va.BranchBasis = st.armBasis(r.arms)
 		}
 		run.Assertions = append(run.Assertions, va)
 	}
@@ -1368,6 +1418,8 @@ func (st *judgeState) undecidedConditions() (out []verdict.Assertion, fromBaseli
 		}
 		if !st.armDecides(id) {
 			va.Role = verdict.RoleAdvises
+		} else {
+			va.BranchBasis = st.armBasis(a.parents)
 		}
 		if a.notJudged {
 			va.Reason = "not judged: no judge was available, so which requirements apply isn't known"

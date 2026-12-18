@@ -10,6 +10,8 @@ const BasisUncalibratedJudge untyped string = "uncalibrated_judge"
 const BasisUnknown untyped string = "unknown"
 const BasisVendorResponse untyped string = "vendor_response"
 const BasisVerified untyped string = "verified_outcome"
+const BranchCode untyped string = "code"
+const BranchJudged untyped string = "judged"
 const BuildDir untyped string = ".build"
 const ClaimFile untyped string = ".sax-upload"
 const ClassificationFile untyped string = "classification.json"
@@ -108,6 +110,7 @@ type Assertion (not comparable) struct
 	Source string `json:"source,omitempty"`
 	Role string `json:"role,omitempty"`
 	RoleBy string `json:"role_by,omitempty"`
+	BranchBasis string `json:"branch_basis,omitempty"`
 	Undecided bool `json:"undecided,omitempty"`
 	NotJudged bool `json:"not_judged,omitempty"`
 	Reads string `json:"reads,omitempty"`

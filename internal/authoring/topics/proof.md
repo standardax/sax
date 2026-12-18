@@ -21,6 +21,7 @@ There are no case kinds. What a case proves is decided by its facts and where th
   spend counts toward the run's judge spend and `-max-usd`.
 
 Every pass in `report.json`'s summary has a basis: `fact`, `judge_dependent`, `judge_only`, `legacy` (a verdict from
-before sax recorded proof) or `unknown` (a deciding check under a branch or `when` arm, whose verdict doesn't record
-whether a judge chose the arm, or a proving kind of evidence sax can't place beside a fact). The fact-only rate (fact-proved passes of the graded attempts) is in that summary,
+before sax recorded proof) or `unknown` (a proving kind of evidence sax can't place beside a fact, or a deciding check
+under a branch or `when` arm in a verdict written before sax recorded whether a judge chose the arm). A deciding check
+under an arm a judge chose (a judged `when`) makes the pass judge-dependent; under arms code chose, it counts as a fact. The fact-only rate (fact-proved passes of the graded attempts) is in that summary,
 which the full check and `sax-check report` write. A case nothing proves is refused (`V-NO-PROOF`).

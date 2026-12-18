@@ -197,8 +197,12 @@ blended, computed from the report's own results and each attempt's settled state
 - **`pass_basis`** counts the passes by what decided them, never blended with `proof`: `fact` (a fact proved it and no
   judge decided), `judge_dependent` (a fact proved it and a deciding judge also passed), `judge_only` (only a judge
   proved it), and `legacy` or `unknown` for a verdict from before proof or a class this sax doesn't place (never
-  `fact`; a fact that held only under a `Branch` or `When` arm is `unknown` too, since a verdict doesn't record
-  whether a judge chose the arm). `judge_only_same_model` counts judge-only passes the evidence judge proved on the
+  `fact`). A deciding check under a `Branch` or `When` arm records who chose whether its arms apply
+  (`branch_basis`: `code`, or `judged` when a judge graded a condition of an arm it sits under, a Switch's earlier
+  arms included), taken or not: under arms code chose it counts as unbranched; under one a judge chose, the pass is
+  `judge_dependent` beside a fact (`judge_only` when a judge alone proved it), and a fact there proves as the judge
+  did (`uncalibrated_judge`); a verdict written before sax recorded it counts `unknown`, since a judge may have chosen
+  the arm. `judge_only_same_model` counts judge-only passes the evidence judge proved on the
   agent's own model; `judge_calibrated` the judged passes every one of whose deciding judges a person's labels
   calibrated.
 - **`pillars`** (version 2) are the same results by **Discovery** (`probe`: the hard checks' counts, and
