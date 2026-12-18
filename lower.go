@@ -29,6 +29,7 @@ import (
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runner"
 	"github.com/standardax/sax/internal/sandbox"
+	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/internal/saxlock"
 	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/internal/srcscan"
@@ -906,6 +907,12 @@ func unsupportedFindings(c Case) []string {
 // The case's half of sax.lock (internal/saxlock holds the file): a case's hash, whether an
 // accepted run still stands for it, sax accept's callbacks, and a run's options filled from the
 // lock.
+
+func init() {
+	saxhook.V2Identity = func(s any, ident func(caseID string) string) {
+		hookArg[*Suite](s, "V2Identity").v2Identity = ident
+	}
+}
 
 // caseHash hashes a case as sax collects it (saxlock.CaseHash): the manifest's view of it (fields,
 // assertions, Drive's turns on empty replies, Grade's commands; no file positions), its source
