@@ -905,7 +905,8 @@ func (e *proofEnv) validateJudged(r aRes, judges *judgeEngine) []string {
 				return nil, perr
 			}
 		}
-		if e.c.Exercise != nil && f.r.Exercise == nil {
+		criteria := r.a.reads == runfiles.ReadsJudgeEvidence
+		if criteria && e.c.Exercise != nil && f.r.Exercise == nil {
 			f.r.Exercise = new(rec.Exercise) // the case's exercise, which did nothing: criteria are judged on it
 		}
 		rec := f.record()
@@ -913,8 +914,10 @@ func (e *proofEnv) validateJudged(r aRes, judges *judgeEngine) []string {
 			rec.withProduct(e.p)
 		}
 		rec.judge = judges
-		rec.answerScope = answerScope(e.c.World)
-		rec.exerciseCase, rec.expectErrors = e.c.Exercise != nil, e.c.ExpectErrors
+		if criteria {
+			rec.answerScope = answerScope(e.c.World)
+			rec.exerciseCase, rec.expectErrors = e.c.Exercise != nil, e.c.ExpectErrors
+		}
 		return rec, nil
 	}
 	reason := func(o outcome) string {

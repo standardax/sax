@@ -60,7 +60,8 @@ func TestJudgeRunReusesJudgedAnswers(t *testing.T) {
 	}
 }
 
-// A rubric that itself starts with "not: " finds its own answer, not a Not's.
+// A rubric that itself starts with "not: " never takes a Not's answer (verdict.json can't tell
+// them apart): it's undecided.
 func TestJudgeRunReusesLiteralNotRubric(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "")
 	dir := t.TempDir()
@@ -73,7 +74,7 @@ func TestJudgeRunReusesLiteralNotRubric(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a := v.Assertions[0]; !a.Pass || a.Undecided {
+	if a := v.Assertions[0]; a.Pass || !a.Undecided {
 		t.Errorf("assertion %+v", a)
 	}
 }

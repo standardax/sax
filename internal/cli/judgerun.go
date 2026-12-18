@@ -286,7 +286,7 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 	// that fails (signed out, unreachable, an integration this build doesn't link, an unknown
 	// scheme) would leave verdict.json redacted of only the values that could be read, so the run
 	// isn't judged. Before the engine, too: a refused judge doesn't touch judgments.json.
-	keyRefs, evidence := judgeKeys(jc, dir, o.ReuseJudged)
+	keyRefs, evidence := judgeKeys(jc, dir, o.ReuseJudged, o.ReuseJudged && usesCriteria(s, suite.CaseRef{ID: caseID}, firstNonEmpty(o.SuiteDir, ".")))
 	red, secretVals, rerr := runner.SavedRedactor(ctx, ci.Credentials, ci.Person, dir, secrets.Default(), s.Formats, keyRefs...)
 	if rerr != nil {
 		return verdict.Run{}, nil, fmt.Errorf("%w: the run isn't judged, rather than its verdict.json redacted of only the values that could be read", rerr)
@@ -342,7 +342,7 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 	}
 	if o.ReuseJudged {
 		note := reusedJudgeNote
-		if evidence != nil && evidence.Usage().Since(before).Calls > 0 {
+		if evidence != nil && criteriaJudged(v) {
 			note = reusedEvidenceNote
 		}
 		v.Notes = append(v.Notes, note)
@@ -379,14 +379,33 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 	return v, &r, nil
 }
 
+// criteriaJudged reports whether v holds criteria the evidence judge graded.
+func criteriaJudged(v verdict.Run) bool {
+	for _, a := range v.Assertions {
+		if a.Applied && a.Reads == runfiles.ReadsJudgeEvidence && !a.NotJudged && a.Judge != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// usesCriteria reports whether a case has criteria (the evidence judge): a judge that can't
+// grade them is refused for it.
+func usesCriteria(s *suite.Suite, ref suite.CaseRef, suiteDir string) bool {
+	return s.Engine.JudgeRefusal(ref, suiteDir, llm.NewEngine(noEvidenceJudge{}, "")) != nil
+}
+
 // judgeKeys are the judge's key references a saved run's redaction reads, and, with
 // -reuse-judged, the judge that grades criteria again (nil without its key). Earlier answers are
 // reused, never an evidence judgment's (verdict.json doesn't bind one to the evidence it judged):
 // criteria are judged again when the judge's key is there, else they aren't judged, and only
 // then is its key read.
-func judgeKeys(jc JudgeChoice, dir string, reuse bool) ([]string, *llm.Engine) {
+func judgeKeys(jc JudgeChoice, dir string, reuse, criteria bool) ([]string, *llm.Engine) {
 	if !reuse {
 		return jc.KeyRefs(), nil
+	}
+	if !criteria {
+		return nil, nil // nothing is judged again: no key is read, judgments.json isn't touched
 	}
 	if ev, err := jc.Engine(dir); err == nil && !ev.NoKey && llm.CanJudgeEvidence(ev.Provider()) == nil {
 		return jc.KeyRefs(), ev
@@ -436,32 +455,24 @@ func reusedJudge(dir string) *llm.Engine {
 			if !a.Judged() || !a.Applied {
 				continue
 			}
+			// verdict.json doesn't say whether a Not made the description, so one starting with
+			// "not: " is read as a Not's: a rubric that itself starts with it finds no answer
+			// (undecided), never the inverse rubric's.
+			rubric, met := a.Description, a.Holds
+			if r, ok := strings.CutPrefix(rubric, "not: "); ok {
+				rubric, met = r, !a.Holds
+			}
+			if _, seen := answers[rubric]; seen {
+				continue
+			}
 			var ss []verdict.Sample
 			if a.Judge != nil {
 				ss = append(ss, a.Judge.Samples...) // the rubric's own answers, under a Not too
 			}
-			// The description is the rubric, or a Not's "not: <rubric>": the rubric asked is looked up
-			// as it is first, so a rubric that itself starts with "not: " finds its own answers.
-			keys := []struct {
-				rubric string
-				met    bool
-			}{{a.Description, a.Holds}}
-			if r, ok := strings.CutPrefix(a.Description, "not: "); ok {
-				keys = append(keys, struct {
-					rubric string
-					met    bool
-				}{r, !a.Holds})
+			if len(ss) == 0 {
+				ss = []verdict.Sample{{Pass: met, Undecided: a.Undecided, Reason: a.Reason, Evidence: a.Evidence}}
 			}
-			for _, k := range keys {
-				if _, seen := answers[k.rubric]; seen {
-					continue
-				}
-				kss := ss
-				if len(kss) == 0 {
-					kss = []verdict.Sample{{Pass: k.met, Undecided: a.Undecided, Reason: a.Reason, Evidence: a.Evidence}}
-				}
-				answers[k.rubric] = &answer{samples: kss, evidence: a.Reads == runfiles.ReadsJudgeEvidence}
-			}
+			answers[rubric] = &answer{samples: ss, evidence: a.Reads == runfiles.ReadsJudgeEvidence}
 		}
 	}
 	return llm.NewEngine(llm.FuncProvider{Provider: "reused", ModelName: "earlier verdict.json", F: func(rubric, _ string) verdict.Sample {

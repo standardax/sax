@@ -94,6 +94,14 @@ func TestCriteriaEligibleCites(t *testing.T) {
 			f.VerifyRead("sub", PhaseBefore, 99*time.Second+time.Millisecond, "https://api.acme.example/v1/s/1", 200, `{"status": "trial"}`)
 			f.VerifyRead("sub", PhaseAfter, 201*time.Second, "https://api.acme.example/v1/s/1", 200, `{"status": "active"}`)
 		}, "state:sub/after", true},
+		{"a read before the vendor refused", true, func(f *Fake) {
+			f.VerifyRead("sub", PhaseBefore, 99*time.Second+time.Millisecond, "https://api.acme.example/v1/s/1", 429, `{"error": "slow down"}`)
+			f.VerifyRead("sub", PhaseAfter, 201*time.Second, "https://api.acme.example/v1/s/1", 200, `{"status": "active"}`)
+		}, "state:sub/after", false},
+		{"a read after, the same JSON reordered", true, func(f *Fake) {
+			f.VerifyRead("sub", PhaseBefore, 99*time.Second+time.Millisecond, "https://api.acme.example/v1/s/1", 200, `{"a": 1, "status": "active"}`)
+			f.VerifyRead("sub", PhaseAfter, 201*time.Second, "https://api.acme.example/v1/s/1", 200, `{"status":"active","a":1}`)
+		}, "state:sub/after", false},
 		{"a read before outside the window", true, func(f *Fake) {
 			f.exercise()
 			f.VerifyRead("sub", PhaseBefore, 50*time.Second, "https://api.acme.example/v1/s/1", 200, `{"status": "trial"}`)
