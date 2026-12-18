@@ -134,3 +134,54 @@ func TestRenamedRecord(t *testing.T) {
 		t.Errorf("the record changed: %+v", r)
 	}
 }
+
+// A format-2 record file states what grading reads as the run recorded it: a missing status,
+// time or method is refused, never filled with a hand-written fixture's default, and its exercise
+// answers must be the case's declared requests, all of them when the exercise ran to the end.
+func TestFormat2Strict(t *testing.T) {
+	crit := "the app opened the billing portal for Pat"
+	good := sampleV2("pass", crit, "p")
+	for want, s := range map[string]string{
+		`needs "status"`: strings.Replace(good, `"url": "https://api.billing.example/v1/portal_sessions", "status": 200,`, `"url": "https://api.billing.example/v1/portal_sessions",`, 1),
+		`needs "ran"`:    strings.Replace(good, `"exercise": {"ran": true, `, `"exercise": {`, 1),
+		`needs "at"`:     strings.Replace(good, `"status": 302, "at": 160}`, `"status": 302}`, 1),
+		`needs "method"`: strings.Replace(good, `{"id": "portal", "method": "POST", `, `{"id": "portal", `, 1),
+		`isn't the case's exercise request "portal"`: strings.Replace(good, `{"id": "portal"`, `{"id": "other"`, 1),
+		`answered 0 of the case's 1`:                 strings.Replace(good, `"answers": [{"id": "portal", "method": "POST", "url": "http://localhost:3000/billing/portal", "status": 302, "at": 160}]`, `"answers": []`, 1),
+	} {
+		if s == good {
+			t.Fatalf("%s: the test didn't change the sample", want)
+		}
+		if _, err := replayDir(t, s); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", want, err)
+		}
+	}
+	// A run that failed part way answered the first requests only.
+	if _, err := replayDir(t, strings.Replace(strings.Replace(good, `"answers": [{"id": "portal", "method": "POST", "url": "http://localhost:3000/billing/portal", "status": 302, "at": 160}]`, `"answers": []`, 1),
+		`"ran": true, `, `"ran": true, "failed": "the app didn't answer", `, 1)); err != nil {
+		t.Errorf("a failed exercise's first answers: %v", err)
+	}
+}
+
+// Format 2 writes a request's time even when it's 0, so it isn't read back as missing.
+func TestImportWritesZeroTime(t *testing.T) {
+	c, err := Parse([]byte(strings.Replace(portalConfig, "TESTS", "[]", 1)), "/suite/vendor.json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := rec.Record{Case: "goal/portal", RunID: "r1", Given: []string{"acme"}, Turns: []rec.Turn{{Name: "start", Reply: "Done."}},
+		Requests: []rec.Request{{Event: rec.Event{Source: "shell"}, Method: "GET", URL: "https://api.billing.example/v1/x", Status: 200}}}
+	b, _ := json.Marshal(r)
+	dir := t.TempDir()
+	vb, _ := json.Marshal(verdict.Run{State: verdict.StateNotGraded})
+	if err := os.WriteFile(filepath.Join(dir, "verdict.json"), vb, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := ImportRecord(b, c, ImportOptions{RunDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), `"at": 0`) {
+		t.Errorf("import:\n%s", out)
+	}
+}

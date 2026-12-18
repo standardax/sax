@@ -79,7 +79,7 @@ type importedExerciseAnswer struct {
 type importedVerifyRead struct {
 	Phase       string            `json:"phase"`
 	At          float64           `json:"at"`
-	Method      string            `json:"method,omitempty"`
+	Method      string            `json:"method"`
 	URL         string            `json:"url"`
 	Status      int               `json:"status"`
 	Response    string            `json:"response,omitempty"`

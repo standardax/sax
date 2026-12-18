@@ -110,7 +110,7 @@ type importedReq struct {
 	// Format 2 only (empty in format 1): where it came from and when, the answer's headers that
 	// grading reads (an edge's marks among them), and whether sax fix replayed it.
 	Source      string            `json:"source,omitempty"`
-	At          float64           `json:"at,omitempty"`
+	At          *float64          `json:"at,omitempty"` // set (0 too) in format 2
 	RespHeaders map[string]string `json:"resp_headers,omitempty"`
 	Replay      string            `json:"replay,omitempty"`
 }
@@ -246,7 +246,7 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 	for i, q := range r.Requests {
 		if iq, ok := sc.request(q, ""); ok {
 			if v2 {
-				iq.Source, iq.At, iq.RespHeaders, iq.Replay = q.Source, q.At.Seconds(), sc.respHeadersOf(q.RespHeader, text), q.Replay
+				iq.Source, iq.At, iq.RespHeaders, iq.Replay = q.Source, ptrTo(q.At.Seconds()), sc.respHeadersOf(q.RespHeader, text), q.Replay
 			}
 			reqAt[i] = len(out.Requests)
 			out.Requests = append(out.Requests, scrubReq(iq))
@@ -432,6 +432,8 @@ func (c *Config) bindPacks(res []byte, caseID, wording string, judged []imported
 	}
 	return res, nil
 }
+
+func ptrTo[T any](v T) *T { return &v }
 
 // turnOf is an event's turn as a test record says it: none for the first.
 func turnOf(t string) string {

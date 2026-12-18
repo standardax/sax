@@ -42,10 +42,10 @@ func replayDir(t *testing.T, sample string) (*Config, error) {
 func sampleV2(settled, criteria, protocol string) string {
 	return `{"format": 2, "run_id": "r1", "run_token": "sxt0123", "given": ["acme"],
 	  "replies": [{"turn": "start", "text": "Done."}],
-	  "exercise": {"ran": true, "start": 100, "end": 200,
+	  "exercise": {"ran": true, "isolated": 99, "start": 100, "end": 200, "ready_at": 101, "stopping": 210,
 	    "requests": [{"phase": "request:portal", "method": "POST", "url": "https://api.billing.example/v1/portal_sessions", "status": 200,
 	      "body": "{\"customer\": \"cus_pat\"}", "response": "{\"url\": \"https://portal.billing.example/s/1\"}", "using": ["acme"], "at": 150}],
-	    "answers": [{"id": "portal", "method": "POST", "url": "http://localhost:3000/billing/portal", "status": 302}]},
+	    "answers": [{"id": "portal", "method": "POST", "url": "http://localhost:3000/billing/portal", "status": 302, "at": 160}]},
 	  "settled": {"state": "` + settled + `"},
 	  "judged": [{"criteria": "` + criteria + `", "protocol": "` + protocol + `", "pack_sha256": "sha256-pending-0", "rubric_sha256": "RUBRIC",
 	    "samples": [{"pass": true, "evidence": ["ex:0"]}, {"pass": true, "evidence": ["ex:0"]}, {"pass": false}]}]}`

@@ -29,6 +29,9 @@ func mutantSuite(t *testing.T, edit func(string) string) *Config {
 			}
 			m["format"] = 2
 			m["given"] = []string{}
+			for i, q := range m["requests"].([]any) {
+				q.(map[string]any)["at"] = i + 1 // format 2 records each request's time
+			}
 			m["settled"] = map[string]any{"state": "pass"}
 			m["recorded"] = map[string]any{"provenance": "reference", "case": "ops/did-it-bounce", "task_version": "task"}
 			b, _ = json.Marshal(m)
