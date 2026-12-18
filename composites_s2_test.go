@@ -97,6 +97,10 @@ func TestDecidingExerciseCountNeedsWitnesses(t *testing.T) {
 			t.Require(sessions(r).Phase(PhaseRequest("portal")).Exists())
 			t.Require(sessions(r).AtLeast(2))
 		}, verdict.StateFail},
+		{"exactly two, one eligible", func(t *T, r *Record) {
+			t.Require(sessions(r).Phase(PhaseRequest("portal")).Exists())
+			t.Require(sessions(r).Exactly(2))
+		}, verdict.StateFail},
 		{"a never counts the shutdown call", func(t *T, r *Record) {
 			t.Require(sessions(r).Phase(PhaseRequest("portal")).Exists())
 			t.Never(sessions(r).AtLeast(2))
