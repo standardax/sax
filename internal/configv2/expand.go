@@ -117,6 +117,7 @@ type expander struct {
 	d       *diags
 	smap    map[string]Pos
 	origins map[string]string
+	quoted  map[*Node]bool // scalars W-QUOTE has looked at
 
 	product string
 	domains []string // bare hosts
