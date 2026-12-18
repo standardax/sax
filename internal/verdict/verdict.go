@@ -281,9 +281,10 @@ type Sample struct {
 	Model      string   `json:"model,omitempty"`      // its model, "" for the default provider's
 	Confidence *float64 `json:"confidence,omitempty"` // a decision-only provider's confidence
 	Escalated  bool     `json:"escalated,omitempty"`  // a fallback's sample
-	// Outage marks an undecided sample the provider couldn't give: it couldn't be reached (a
-	// network error, a timeout, a 408, 429 or 5xx after its retry) or the call was canceled.
-	// Never set on a sample the provider answered, nor on a refused or missing key.
+	// Outage marks an undecided sample the provider couldn't give, sax's side's fault: it couldn't
+	// be reached (a network error, a timeout, a 408, 429 or 5xx after its retry), the call was
+	// canceled, or the provider refused it (a malformed or oversized request, a revoked or refused
+	// key, now or earlier, a retired model). Never set on an answer the model gave, readable or not.
 	Outage bool `json:"outage,omitempty"`
 }
 

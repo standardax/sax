@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -196,8 +197,9 @@ func TestRegisterTwicePanics(t *testing.T) {
 	Register(&Provider{Name: Anthropic})
 }
 
-// Outage marks only a sample the provider couldn't give (unreachable after its retry, or
-// canceled): never a refused key or request, nor an answer that couldn't be read.
+// Outage marks a sample the provider couldn't give, sax's side's fault: unreachable after its
+// retry, canceled, or refused (a bad or oversized request, a revoked key, a retired model, a key
+// refused earlier). Never an answer the model gave that couldn't be read.
 func TestGradeOutage(t *testing.T) {
 	old := retryWait
 	retryWait = time.Millisecond
@@ -210,8 +212,10 @@ func TestGradeOutage(t *testing.T) {
 		{"a 503", &HTTPError{Status: 503}, nil, true},
 		{"a 429", &HTTPError{Status: 429}, nil, true},
 		{"a network error", errors.New("connection reset"), nil, true},
-		{"a refused key", &HTTPError{Status: 401}, nil, false},
-		{"a bad request", &HTTPError{Status: 400}, nil, false},
+		{"a refused key", &HTTPError{Status: 401}, nil, true},
+		{"a forbidden key", &HTTPError{Status: 403}, nil, true},
+		{"a bad or oversized request", &HTTPError{Status: 400}, nil, true},
+		{"a retired model", &HTTPError{Status: 404}, nil, true},
 		{"an unreadable answer", nil, errors.New("not JSON"), false},
 	} {
 		s := GradeWithRetry(context.Background(), Key{}, "judge", func() (verdict.Sample, error, error) {
@@ -225,6 +229,13 @@ func TestGradeOutage(t *testing.T) {
 	cancel()
 	if s := GradeWithRetry(ctx, Key{}, "judge", nil); !s.Outage {
 		t.Errorf("canceled: %+v", s)
+	}
+	k := Key{refused: new(atomic.Pointer[string])}
+	GradeWithRetry(context.Background(), k, "judge", func() (verdict.Sample, error, error) {
+		return verdict.Sample{}, &HTTPError{Status: 401}, nil
+	})
+	if s := GradeWithRetry(context.Background(), k, "judge", nil); !s.Outage || !strings.Contains(s.Reason, "refused earlier") {
+		t.Errorf("a key refused earlier: %+v", s)
 	}
 }
 
