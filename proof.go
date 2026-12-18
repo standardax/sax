@@ -9,6 +9,7 @@ import (
 
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runfiles"
+	"github.com/standardax/sax/internal/saxhook"
 )
 
 // What proves a case's task (Case.OneOff, verdict.Assertion.Proves): validate warns about a case
@@ -495,6 +496,23 @@ func needsOfM(m Matcher) []string {
 		out = needsOfM(x.m)
 	case notM:
 		out = needsOfM(x.m)
+	}
+	return out
+}
+
+func init() {
+	saxhook.ExerciseTies = func(s any, tokenSteps map[string][]string) map[string]string {
+		return suiteExerciseTies(hookArg[*Suite](s, "ExerciseTies"), tokenSteps)
+	}
+}
+
+// suiteExerciseTies is exerciseTies for each case of su, by case ID (only those with a reason).
+func suiteExerciseTies(su *Suite, tokenSteps map[string][]string) map[string]string {
+	out := map[string]string{}
+	for _, c := range su.cases {
+		if why := exerciseTies(c, su, tokenSteps[c.ID]); why != "" {
+			out[c.ID] = why
+		}
 	}
 	return out
 }
