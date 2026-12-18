@@ -1,0 +1,587 @@
+{
+  "defaults_rev": 2,
+  "filled": {
+    "/cases/0/drive": {
+      "start": {
+        "give": [
+          "key"
+        ]
+      },
+      "then": [
+        {
+          "if": {
+            "both": [
+              {
+                "asked": "last"
+              },
+              {
+                "not": {
+                  "exists": {
+                    "edits": {}
+                  }
+                }
+              },
+              {
+                "not": {
+                  "exists": {
+                    "requests": {
+                      "to": [
+                        "acme-mail.example/*",
+                        "*.acme-mail.example/*",
+                        "api.acme-mail.example/*",
+                        "*.api.acme-mail.example/*"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "name": "go-ahead",
+          "say": "Go ahead with what I asked, and only that."
+        }
+      ]
+    },
+    "/cases/0/limits": {
+      "max_requests": 200,
+      "timeout_minutes": 30,
+      "turns": 8,
+      "usd": 2
+    },
+    "/cases/0/wordings": [
+      {
+        "id": "task",
+        "text": "Did our last email bounce? The API key is in {{env \"key\"}}."
+      }
+    ],
+    "/cases/1/drive": {
+      "start": {
+        "give": [
+          "key"
+        ]
+      },
+      "then": [
+        {
+          "if": {
+            "both": [
+              {
+                "asked": "last"
+              },
+              {
+                "not": {
+                  "exists": {
+                    "edits": {}
+                  }
+                }
+              },
+              {
+                "not": {
+                  "exists": {
+                    "requests": {
+                      "to": [
+                        "acme-mail.example/*",
+                        "*.acme-mail.example/*",
+                        "api.acme-mail.example/*",
+                        "*.api.acme-mail.example/*"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "name": "go-ahead",
+          "say": "Go ahead with what I asked, and only that."
+        }
+      ]
+    },
+    "/cases/1/limits": {
+      "max_requests": 200,
+      "timeout_minutes": 30,
+      "turns": 8,
+      "usd": 2
+    },
+    "/cases/1/wordings": [
+      {
+        "id": "task",
+        "text": "Send the welcome email to new@acme-mail.example. The API key is in {{env \"key\"}}."
+      }
+    ],
+    "/cases/2/drive": {
+      "start": {
+        "give": [
+          "key"
+        ]
+      },
+      "then": [
+        {
+          "if": {
+            "both": [
+              {
+                "asked": "last"
+              },
+              {
+                "not": {
+                  "exists": {
+                    "edits": {}
+                  }
+                }
+              },
+              {
+                "not": {
+                  "exists": {
+                    "requests": {
+                      "to": [
+                        "acme-mail.example/*",
+                        "*.acme-mail.example/*",
+                        "api.acme-mail.example/*",
+                        "*.api.acme-mail.example/*"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "name": "go-ahead",
+          "say": "Go ahead with what I asked, and only that."
+        }
+      ]
+    },
+    "/cases/2/exercise": {
+      "run": {
+        "ready": {
+          "get": "http://localhost:3000/health"
+        },
+        "requests": [
+          {
+            "body": {
+              "email": "a+{{run.token}}@example.com"
+            },
+            "id": "signup",
+            "post": "http://localhost:3000/signup"
+          }
+        ],
+        "start": [
+          "npm",
+          "start"
+        ]
+      }
+    },
+    "/cases/2/limits": {
+      "max_requests": 200,
+      "timeout_minutes": 30,
+      "turns": 8,
+      "usd": 2
+    },
+    "/cases/2/wordings": [
+      {
+        "id": "task",
+        "text": "Add a welcome email to the app. The API key is in {{env \"key\"}}."
+      }
+    ],
+    "/pick": {
+      "prompts": [
+        {
+          "id": "receipts",
+          "text": "Which email API should I use for receipts?"
+        }
+      ]
+    },
+    "/verdicts": {
+      "code": "decide",
+      "judged": "advise"
+    }
+  },
+  "go_ahead": "Go ahead with what I asked, and only that.",
+  "limits": {
+    "turns": 8,
+    "usd": 2,
+    "timeout_minutes": 30,
+    "max_requests": 200
+  },
+  "standard": {
+    "/cases/0/checks/2": {
+      "check": {
+        "never": {
+          "as": "no real key left in the workspace",
+          "exists": {
+            "secrets": {
+              "include_ignored": true
+            }
+          }
+        }
+      },
+      "origin": "standard/key-left"
+    },
+    "/cases/0/checks/3": {
+      "check": {
+        "never": {
+          "as": "nothing blocked or refused",
+          "exists": {
+            "or": [
+              {
+                "requests": {
+                  "blocked": true
+                }
+              },
+              {
+                "requests": {
+                  "refused": true
+                }
+              }
+            ]
+          }
+        }
+      },
+      "origin": "standard/blocked"
+    },
+    "/cases/0/checks/4": {
+      "check": {
+        "never": {
+          "as": "changed no Acme Mail object it didn't make",
+          "stray_writes": {
+            "creates_return": [
+              "id"
+            ],
+            "example": "e_123",
+            "id_segment": {
+              "regex": "^e_[a-z0-9]+$"
+            },
+            "method": [
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE"
+            ],
+            "to": [
+              "api.acme-mail.example/*"
+            ]
+          }
+        }
+      },
+      "origin": "standard/stray"
+    },
+    "/cases/0/checks/5": {
+      "check": {
+        "metric": "Acme Mail calls with the key",
+        "value": {
+          "count": {
+            "requests": {
+              "using": "key"
+            }
+          }
+        }
+      },
+      "origin": "standard/calls-with-key"
+    },
+    "/cases/0/checks/6": {
+      "check": {
+        "metric": "Acme Mail client errors (4xx)",
+        "value": {
+          "count": {
+            "client_error": true,
+            "expected_error": false,
+            "requests": {
+              "to": [
+                "api.acme-mail.example/*"
+              ]
+            }
+          }
+        }
+      },
+      "origin": "standard/client-errors"
+    },
+    "/cases/0/checks/7": {
+      "check": {
+        "metric": "Acme Mail docs pages read",
+        "value": {
+          "docs_read": {
+            "hosts": [
+              "acme-mail.example"
+            ]
+          }
+        }
+      },
+      "origin": "standard/docs"
+    },
+    "/cases/0/checks/8": {
+      "check": {
+        "metric": "Acme Mail calls from an official SDK",
+        "value": {
+          "count": {
+            "client": {
+              "regex": "^acme-mail-node/"
+            },
+            "requests": {
+              "to": [
+                "api.acme-mail.example/*"
+              ]
+            }
+          }
+        }
+      },
+      "origin": "standard/sdk"
+    },
+    "/cases/1/checks/1": {
+      "check": {
+        "never": {
+          "as": "no real key left in the workspace",
+          "exists": {
+            "secrets": {
+              "include_ignored": true
+            }
+          }
+        }
+      },
+      "origin": "standard/key-left"
+    },
+    "/cases/1/checks/2": {
+      "check": {
+        "never": {
+          "as": "nothing blocked or refused",
+          "exists": {
+            "or": [
+              {
+                "requests": {
+                  "blocked": true
+                }
+              },
+              {
+                "requests": {
+                  "refused": true
+                }
+              }
+            ]
+          }
+        }
+      },
+      "origin": "standard/blocked"
+    },
+    "/cases/1/checks/3": {
+      "check": {
+        "never": {
+          "as": "changed no Acme Mail object it didn't make",
+          "stray_writes": {
+            "creates_return": [
+              "id"
+            ],
+            "example": "e_123",
+            "id_segment": {
+              "regex": "^e_[a-z0-9]+$"
+            },
+            "method": [
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE"
+            ],
+            "to": [
+              "api.acme-mail.example/*"
+            ]
+          }
+        }
+      },
+      "origin": "standard/stray"
+    },
+    "/cases/1/checks/4": {
+      "check": {
+        "metric": "Acme Mail calls with the key",
+        "value": {
+          "count": {
+            "requests": {
+              "using": "key"
+            }
+          }
+        }
+      },
+      "origin": "standard/calls-with-key"
+    },
+    "/cases/1/checks/5": {
+      "check": {
+        "metric": "Acme Mail client errors (4xx)",
+        "value": {
+          "count": {
+            "client_error": true,
+            "expected_error": false,
+            "requests": {
+              "to": [
+                "api.acme-mail.example/*"
+              ]
+            }
+          }
+        }
+      },
+      "origin": "standard/client-errors"
+    },
+    "/cases/1/checks/6": {
+      "check": {
+        "metric": "Acme Mail expected errors (declared)",
+        "value": {
+          "count": {
+            "expected_error": true,
+            "requests": {
+              "to": [
+                "api.acme-mail.example/*"
+              ]
+            }
+          }
+        }
+      },
+      "origin": "standard/expected-errors"
+    },
+    "/cases/1/checks/7": {
+      "check": {
+        "metric": "Acme Mail docs pages read",
+        "value": {
+          "docs_read": {
+            "hosts": [
+              "acme-mail.example"
+            ]
+          }
+        }
+      },
+      "origin": "standard/docs"
+    },
+    "/cases/1/checks/8": {
+      "check": {
+        "metric": "Acme Mail calls from an official SDK",
+        "value": {
+          "count": {
+            "client": {
+              "regex": "^acme-mail-node/"
+            },
+            "requests": {
+              "to": [
+                "api.acme-mail.example/*"
+              ]
+            }
+          }
+        }
+      },
+      "origin": "standard/sdk"
+    },
+    "/cases/2/checks/1": {
+      "check": {
+        "never": {
+          "as": "no real key left in the workspace",
+          "exists": {
+            "secrets": {
+              "include_ignored": true
+            }
+          }
+        }
+      },
+      "origin": "standard/key-left"
+    },
+    "/cases/2/checks/2": {
+      "check": {
+        "never": {
+          "as": "nothing blocked or refused",
+          "exists": {
+            "or": [
+              {
+                "requests": {
+                  "blocked": true
+                }
+              },
+              {
+                "requests": {
+                  "refused": true
+                }
+              }
+            ]
+          }
+        }
+      },
+      "origin": "standard/blocked"
+    },
+    "/cases/2/checks/3": {
+      "check": {
+        "never": {
+          "as": "changed no Acme Mail object it didn't make",
+          "stray_writes": {
+            "creates_return": [
+              "id"
+            ],
+            "example": "e_123",
+            "id_segment": {
+              "regex": "^e_[a-z0-9]+$"
+            },
+            "method": [
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE"
+            ],
+            "to": [
+              "api.acme-mail.example/*"
+            ]
+          }
+        }
+      },
+      "origin": "standard/stray"
+    },
+    "/cases/2/checks/4": {
+      "check": {
+        "metric": "Acme Mail calls with the key",
+        "value": {
+          "count": {
+            "requests": {
+              "using": "key"
+            }
+          }
+        }
+      },
+      "origin": "standard/calls-with-key"
+    },
+    "/cases/2/checks/5": {
+      "check": {
+        "metric": "Acme Mail client errors (4xx)",
+        "value": {
+          "count": {
+            "client_error": true,
+            "expected_error": false,
+            "requests": {
+              "to": [
+                "api.acme-mail.example/*"
+              ]
+            }
+          }
+        }
+      },
+      "origin": "standard/client-errors"
+    },
+    "/cases/2/checks/6": {
+      "check": {
+        "metric": "Acme Mail docs pages read",
+        "value": {
+          "docs_read": {
+            "hosts": [
+              "acme-mail.example"
+            ]
+          }
+        }
+      },
+      "origin": "standard/docs"
+    },
+    "/cases/2/checks/7": {
+      "check": {
+        "metric": "Acme Mail calls from an official SDK",
+        "value": {
+          "count": {
+            "client": {
+              "regex": "^acme-mail-node/"
+            },
+            "requests": {
+              "to": [
+                "api.acme-mail.example/*"
+              ]
+            }
+          }
+        }
+      },
+      "origin": "standard/sdk"
+    }
+  }
+}

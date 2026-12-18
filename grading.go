@@ -41,12 +41,15 @@ func gradeFacts(r *Record, c Case, s *Suite, st *judgeState, v *verdict.Run) {
 		return
 	}
 	// A record without the exercise can't show the app using the key.
-	if !c.KeyOptional && !(c.Exercise != nil && rr.Exercise == nil) && !usedAKey(r, given, c.Exercise != nil) {
-		names := make([]string, len(given))
-		for i, g := range given {
-			names[i] = g.Name
+	if !c.KeyOptional && !(c.Exercise != nil && rr.Exercise == nil) {
+		if used, expectedOnly := usedAKey(r, given, c.Exercise != nil, provingWitnesses(v)); !used {
+			names := make([]string, len(given))
+			for i, g := range given {
+				names[i] = g.Name
+			}
+			v.NoKeyedCall = strings.Join(names, ", ")
+			v.NoKeyedCallExpected = expectedOnly
 		}
-		v.NoKeyedCall = strings.Join(names, ", ")
 	}
 	reply := r.FinalReply()
 	for _, g := range given {
@@ -96,8 +99,10 @@ func hasPlaceholder(rr *rec.Record, name string) bool {
 // turn, nor a grading command's) carried one of the credentials to its scope, got through sax,
 // and was answered. In a case with an exercise (exercised), only the exercised app's requests
 // count, outside its startup and shutdown: the agent's own calls while it built don't show the app
-// uses the key.
-func usedAKey(r *Record, given []Credential, exercised bool) bool {
+// uses the key. A call that ended in an error the case declares (Case.ExpectErrors) counts only
+// when it is the witness of a proving fact that held (witnesses, by refKey: a deliberate rejection
+// the task asks for); expectedOnly says such calls were the only keyed ones that were answered.
+func usedAKey(r *Record, given []Credential, exercised bool, witnesses map[string]bool) (used, expectedOnly bool) {
 	for _, cr := range given {
 		from := r.Requests()
 		if exercised {
@@ -109,11 +114,30 @@ func usedAKey(r *Record, given []Credential, exercised bool) bool {
 			edge := exercised && (q.Phase == rec.PhaseStartup || q.Phase == rec.PhaseShutdown || q.Phase == rec.PhaseUnknown)
 			return q.Source != FromPrepare && q.Source != FromGrade && q.Blocked == "" && q.Refused == "" && q.Status != 0 && !edge
 		})
-		if reqs.Len() > 0 {
-			return true
+		for i, q := range reqs.items {
+			if r.expectedError(q) && !witnesses[refKey(reqs.meta[i].ref)] {
+				expectedOnly = true
+				continue
+			}
+			return true, false
 		}
 	}
-	return false
+	return false, expectedOnly
+}
+
+// provingWitnesses are the witnesses of v's proving assertions that held and decided, by refKey:
+// the events that may prove the task.
+func provingWitnesses(v *verdict.Run) map[string]bool {
+	out := map[string]bool{}
+	for _, a := range v.Assertions {
+		if !a.Proves || !a.Applied || !a.Decides() || !a.Pass || a.Undecided {
+			continue
+		}
+		for _, w := range a.Witnesses {
+			out[refKey(w)] = true
+		}
+	}
+	return out
 }
 
 // faultsOf are the run's faults the record shows, each kind once with its evidence (design order:

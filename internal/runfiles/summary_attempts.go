@@ -90,7 +90,8 @@ func SummaryAttemptOf(task, harness, mode string, r *rec.Record, v *verdict.Run)
 		a.PassBasis, a.DecidingJudges, evidenceOnly = passBasisOf(*v)
 		a.JudgeSameModel = a.PassBasis == PassJudgeOnly && evidenceOnly && v.JudgeSameModel
 	case verdict.StateFail:
-		a.Unreached = v.NoKeyedCall != ""
+		// Calls that reached the API and met only a declared error did reach it.
+		a.Unreached = v.NoKeyedCall != "" && !v.NoKeyedCallExpected
 		a.AskedForKey = v.AskedForKey != ""
 	}
 	for _, f := range v.Faults {
