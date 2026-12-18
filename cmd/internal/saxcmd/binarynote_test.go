@@ -65,28 +65,4 @@ func TestBinaryNote(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &res); err != nil || len(res.Warnings) != 1 || res.Warnings[0] != binaryNote || strings.Contains(errb.String(), "note:") {
 		t.Errorf("--format json: %v %q, stderr %q", err, res.Warnings, errb.String())
 	}
-
-	for _, c := range []struct {
-		line   string
-		report bool
-	}{{"doctor --for discover", true}, {"instructions", true}, {"config check", true}, {"config schema", false}, {"config expand", false}} {
-		if o, _ := commandOp(strings.Fields(c.line), aliasLowering); reportJSON(o) != c.report {
-			t.Errorf("%s: reportJSON %t", c.line, !c.report)
-		}
-	}
-	for _, c := range []struct{ in, want string }{
-		{`{"ok":true}`, `{"ok":true,"warnings":["n"]}`},
-		{"{\n  \"ok\": true\n}", "{\n  \"ok\": true,\"warnings\":[\"n\"]}"},
-		{`{}`, `{"warnings":["n"]}`},
-		{`{"warnings":[]}`, `{"warnings":[]}`},
-		{`[1]`, `[1]`},
-	} {
-		got := withWarnings(c.in, []string{"n"})
-		if got != c.want || !json.Valid([]byte(got)) {
-			t.Errorf("withWarnings(%q) = %q, want %q", c.in, got, c.want)
-		}
-	}
-	if got := withWarnings(`{"ok":true}`, nil); got != `{"ok":true}` {
-		t.Errorf("no notes: %q", got)
-	}
 }

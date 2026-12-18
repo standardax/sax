@@ -65,13 +65,13 @@ func TestReleasePins(t *testing.T) {
 	}
 	seven := strings.Join(strings.Split(fourPins("v1.2.4", sumA), "\n")[:7], "\n") + "\n"
 	for name, c := range map[string]struct{ file, v, want string }{
-		"unpinned":        {file, "v1.2.4", "doesn't pin v1.2.4's sax-darwin-amd64, sax-darwin-arm64"},
-		"seven of eight":  {file + seven, "v1.2.4", "doesn't pin v1.2.4's sax-check-linux-arm64:"},
-		"an unknown name": {file + strings.ReplaceAll(fourPins("v1.2.4", sumA), " sax-check-", " sax-old-"), "v1.2.4", "malformed line"},
-		"not highest":     {file, "v1.2.2", "pins v1.2.3, above v1.2.2"},
-		"below min":       {"min v1.3.0\n" + fourPins("v1.2.3", sumA), "v1.2.3", "min is v1.3.0, above v1.2.3"},
-		"numeric order":   {fourPins("v1.10.0", sumA) + fourPins("v1.9.0", sumA), "v1.9.0", "pins v1.10.0, above v1.9.0"},
-		"malformed file":  {file + "junk\n", "v1.2.3", "malformed line"},
+		"unpinned":       {file, "v1.2.4", "doesn't pin v1.2.4's sax-darwin-amd64, sax-darwin-arm64"},
+		"seven of eight": {file + seven, "v1.2.4", "doesn't pin v1.2.4's sax-check-linux-arm64:"},
+		"an unknown name":  {file + strings.ReplaceAll(fourPins("v1.2.4", sumA), " sax-check-", " sax-old-"), "v1.2.4", "malformed line"},
+		"not highest":    {file, "v1.2.2", "pins v1.2.3, above v1.2.2"},
+		"below min":      {"min v1.3.0\n" + fourPins("v1.2.3", sumA), "v1.2.3", "min is v1.3.0, above v1.2.3"},
+		"numeric order":  {fourPins("v1.10.0", sumA) + fourPins("v1.9.0", sumA), "v1.9.0", "pins v1.10.0, above v1.9.0"},
+		"malformed file": {file + "junk\n", "v1.2.3", "malformed line"},
 	} {
 		if _, err := releasePins([]byte(c.file), c.v); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v", name, err)
