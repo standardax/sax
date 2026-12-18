@@ -44,7 +44,7 @@ Four modes, from free to paid. Run any one on its own. The [workflow guide](docs
 
 | Mode | Tool | Needs | Cost & speed | Who does what |
 |---|---|---|---|---|
-| **Probe** | `sax-check discover probe` (the pinned release: `-config F -static-only`) | Release binary | $0, seconds | Agent or human runs the free check |
+| **Probe** | `sax-check discover probe` (pinned release: `-static-only`) | Release binary | $0, seconds | Agent or human runs the free check |
 | **Measure** | `sax-check` (keyless + pick, or `-keyed`) | Docker, model keys (+ test key for `-keyed`) | Paid (the cap the human approves), minutes | Human approves the cap; agent summarizes findings |
 | **Fix and prove** | `sax-check experience fix` or Go `fix` | Docker, model keys, test key, clean `sax/`, candidate flag | Paid, paired A/B until settled | Agent edits real files; human approves the cap and ships |
 | **Repeat and guard** | Scheduled `sax-check` ([CI](examples/ci/README.md)), or Go `validate` + `run -changed` | Optional `sax.lock` (+ CI secrets for paid runs) | $0 probe and `validate`; capped paid runs | CI posts the report or PR checklist; human reviews |
@@ -121,7 +121,7 @@ export GEMINI_API_KEY=...
 
 ## Write your own suite
 
-Write cases as config first ([`sax.yaml`](docs/check/config-v2.md)): it reads the vendor's state, MCP, OAuth, inboxes, repos and browsers without Go (hosted takes fewer). Modal, page-import CI selection and custom extensions take a Go suite ([when to graduate](docs/README.md#when-to-graduate-from-config-to-a-go-suite), [docs/author](docs/author/README.md), [`examples/notes`](examples/notes/suite.go)). Try an offline Go suite now:
+Write cases as config first ([`sax.yaml`](docs/check/config-v2.md)): it reads the vendor's state, MCP, OAuth, inboxes, repos and browsers without Go (hosted takes fewer). Modal and custom extensions take Go ([when to graduate](docs/README.md#when-to-graduate-from-config-to-a-go-suite), [docs/author](docs/author/README.md), [`examples/notes`](examples/notes/suite.go)). Try an offline Go suite now:
 
 ```bash
 cd examples/notes && go run ./cmd/notes validate   # offline, free

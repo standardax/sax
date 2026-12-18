@@ -122,7 +122,7 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 | `-outcome-judge-provider`, `-outcome-judge-model`, `-outcome-judge-key-env` | [outcome judge](config.md#a-judged-outcome) |
 | `-max-usd`, `-yes`, `-estimate-only`, `-plan` | spend cap (default $10; 0: nothing paid), starting over the estimate, printing it offline, or [a plan's cap](spend.md#a-plans-cap) |
 | `-no-pick`, `-json`, `-v` | skip the pick study; print JSON; print each check's ID and every finding with its evidence (`report-v.txt` either way) |
-| `-report`, `-rejudge` | rewrite the report from `-run-dir`, offline (`report rebuild`); `-rejudge` first judges saved runs again with this version's checks ([rule hits](checks.md#run)) |
+| `-report`, `-rejudge` | rewrite `-run-dir`'s report offline (`report rebuild`); `-rejudge` first judges saved runs again with this version's checks ([rule hits](checks.md#run)) |
 | `-locks` | tasks' `exclusive` [locker](../extend/storage.md#a-lock-hook) |
 | `-sax-dir`, `-version` | a checkout's module folder, where a sax-check built from it builds the proxy; print the version and commit |
 | `-inventory` | a [site inventory](crawl.md#in-the-report) (default: `-run-dir`'s) |
