@@ -27,10 +27,12 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/checkconfig"
+	"github.com/standardax/sax/internal/configv2"
 	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/preflight"
 	"github.com/standardax/sax/internal/saxhook"
@@ -110,6 +112,8 @@ type Config struct {
 	// Findings are what validate fails on beyond loading: a grading folder or file that isn't
 	// there. Test, manifest and plan don't need them.
 	Findings Problems
+	// Expansion is the v2 config this one was expanded from, or nil for a v1 config.
+	Expansion *configv2.Expansion
 
 	tests      []testCase
 	guardTests []guardTest
@@ -137,7 +141,48 @@ func Open(path string, hooks Hooks) (*Config, error) {
 	if err != nil {
 		abs = path
 	}
-	return parseIn(b[:n], abs, hooks, filepath.Dir(abs))
+	// A v2 config (sax.yaml, or JSON with "version": 2) loads as its expansion; a v1 one as it is.
+	doc, exp, warns, err := configv2.Document(abs, b[:n])
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := parseIn(doc, abs, hooks, filepath.Dir(abs))
+	if exp == nil {
+		return cfg, err
+	}
+	if err != nil {
+		var ps Problems
+		if errors.As(err, &ps) {
+			return nil, inV2(ps, exp)
+		}
+		return nil, err
+	}
+	cfg.Expansion = exp
+	for _, w := range warns {
+		cfg.Warnings = append(cfg.Warnings, Problem{Path: w.File + ":" + strconv.Itoa(w.Line) + ":" + strconv.Itoa(w.Col), Message: w.Code + " " + w.Path + ": " + strings.TrimSuffix(w.Message, ".") + ". " + w.Fix})
+	}
+	cfg.Warnings = inV2(cfg.Warnings, exp)
+	cfg.Findings = inV2(cfg.Findings, exp)
+	return cfg, nil
+}
+
+// inV2 names each problem's place in the v2 config the expansion came from, beside its
+// pointer into the expansion.
+func inV2(ps Problems, exp *configv2.Expansion) Problems {
+	out := make(Problems, len(ps))
+	for i, p := range ps {
+		out[i] = p
+		if !strings.HasPrefix(p.Path, "/") && p.Path != "" {
+			continue
+		}
+		if w := exp.Where(p.Path); w != "" {
+			out[i].Path = w + " (expanded " + shown(p.Path) + ")"
+		}
+		if o := exp.Origin(p.Path); o != "" {
+			out[i].Message += " [" + o + "]"
+		}
+	}
+	return out
 }
 
 func readFull(f *os.File, b []byte) (int, error) {
@@ -153,8 +198,17 @@ func readFull(f *os.File, b []byte) (int, error) {
 }
 
 // Parse builds a config suite from its bytes; path names it in positions (and its folder is the
-// suite's directory).
-func Parse(b []byte, path string, hooks Hooks) (*Config, error) { return parseIn(b, path, hooks, "") }
+// suite's directory). A v2 config is loaded from its file, with its includes: Open it.
+func Parse(b []byte, path string, hooks Hooks) (*Config, error) {
+	v, v1, err := configv2.DetectVersion(path, b)
+	if err != nil {
+		return nil, Problems{{Path: "", Message: err.Error()}}
+	}
+	if v == 2 {
+		return nil, Problems{{Path: "", Message: "a v2 config is read from its folder, with its includes: open it with saxconfig.Open"}}
+	}
+	return parseIn(v1, path, hooks, "")
+}
 
 // parseIn is Parse; dir is the folder vendor.json is in, read for the folders it names ("": not read).
 func parseIn(b []byte, path string, hooks Hooks, dir string) (*Config, error) {

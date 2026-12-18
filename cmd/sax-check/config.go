@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"github.com/standardax/sax/internal/configv2"
 	"github.com/standardax/sax/saxconfig"
 	"net/url"
 	"os"
@@ -124,6 +125,10 @@ type (
 func LoadConfig(path string) (*Config, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
+		return nil, err
+	}
+	// A v2 config (sax.yaml) is read as its expansion, a v1 one as it is.
+	if b, _, _, err = configv2.Document(path, b); err != nil {
 		return nil, err
 	}
 	// A config suite's vendor.json holds cases and the rest beside sax-check's own fields:

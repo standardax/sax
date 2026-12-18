@@ -26,7 +26,7 @@ Everything else serves one of these.
 | `internal/pattern` | Host and path patterns (`{id}`, `/*`, `*.host`, query values and matchers, Except), shared by the proxy and the evaluation so they agree on what matches; and `CanonHost`, the one form the proxy, the runner, `mcpauth`, `probe` and `endpoint` compare hosts in. |
 | `internal/query` | Reading requests as Check does, shared with the proxy's guards: bodies by content type (JSON, forms with bracket keys, multipart, GraphQL with its operation kind and root fields, batched JSON-RPC), splitting a request into its events (`Split`), headers (Basic decoded), the path language, value equality, form and JSON reading (`FormProblem`, `FormKeys`, `KeyProblem`, `JSONKeyProblem`, `LenientForm`: the bodies the proxy refuses as ambiguous, and the lenient reading grant and token detection use), and `Matcher`, the serializable matcher subset the proxy evaluates. |
 | `internal/conffmt` | Configuration files an agent writes, read as Check does: JSON with comments and trailing commas, YAML and TOML subsets, `.env`. Used by the evaluation and the runner (Codex's `config.toml`); the proxy doesn't link it. |
-| `internal/configv2` | Config v2 (`sax.yaml`, `sax.json` and their includes): a strict, bounded reader of JSON and of YAML through `gopkg.in/yaml.v3`, with a validation layer that refuses anchors, aliases, merge keys, tags, several documents, duplicate keys and keys that aren't text before any value is read; one node tree with each value's file, line and column; includes merged inside the config's folder; diagnostics with codes, places and fixes; `DetectVersion`, which keeps a v1 document as it is. |
+| `internal/configv2` | Config v2 (`sax.yaml`, `sax.json` and their includes), expanded into a v1 config-suite document that `saxconfig` and sax-check load as any `vendor.json` (`Document`, which keeps a v1 document as it is). A strict, bounded reader of JSON and of YAML through `gopkg.in/yaml.v3`, with a validation layer that refuses anchors, aliases, merge keys, tags, several documents, duplicate keys and keys that aren't text before any value is read; includes merged inside the config's folder; the schema's tables; the expander (product facts, keys, guards and presets, limits, tasks and templates, the go-ahead, short-form steps, typed facts, the standard checks) with a source map and origins; the lints of what proves a case; diagnostics with codes, places and fixes. Constructs the engine can't run yet are refused (`V-NEEDS-ENGINE`). |
 | `internal/mcp` | MCP traffic, for the proxy and the tap alike: JSON-RPC messages and batches, tool calls and their results (`Tracker`, response streams read as they pass, event streams through `sse`), `BlockTool`'s guards (`Guard`, through `query`'s matchers) and their JSON-RPC refusals, `Tap` (a local server behind a recording, guarding stdio relay, as mcp-host runs each session; the server's environment), `Bridge`, the agent's stdio relay to a remote server for the chat harness, and a local server in its own sidecar: `Host` (mcp-host: the control socket, init's tar, one guarded, recorded server per connection from the agent's address, stop and the records' stream) and `Relay`, the agent's framed relay to it (`TapConfig`: each server's sidecar address, all the agent's container holds). |
 | `internal/sse` | One reader of `text/event-stream`, the HTML standard's event stream interpretation (`Parser`: CR, LF or CRLF line ends, a leading BOM dropped, `data`, `event`, `id` and `retry`, an event dispatched only at its blank line), with optional caps on a line and an event's data; `Pending`, the event a stream ended inside, for a caller that keeps it by choice. The recorder, `Bridge` and the probe read with it. |
 | `internal/redact` | The one place that knows a secret's encoded forms (raw, escaped, base64 in four alphabets and at every alignment inside a longer base64 text, which `OwnBase64` leaves out for the proxy's shield, Basic pairs) and replaces them: the proxy's record, the runner's files, `Workspace.Secrets`' needles, the judge's bundle, the API-key scrubbers. The minimum secret length (8). |
@@ -358,7 +358,7 @@ needs its row in the table, by hand.
 
 - `cmd/fake-oauth`: 240 lines; imports fakeoauth.
 
-- `cmd/sax-check`: ~11k lines; imports checkcatalog, checkconfig, checks, cli, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, lock, mcptool, measure, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, results, runfiles, runner, sandbox, sax, saxconfig, saxhook, saxmod, saxrev, secrets, spendplan, srcscan, standin, suite, summary, textfmt, verdict.
+- `cmd/sax-check`: ~11k lines; imports checkcatalog, checkconfig, checks, cli, configv2, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, lock, mcptool, measure, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, results, runfiles, runner, sandbox, sax, saxconfig, saxhook, saxmod, saxrev, secrets, spendplan, srcscan, standin, suite, summary, textfmt, verdict.
 
 - `cmd/sax-mcp-tap`: 150 lines; imports mcp.
 
@@ -380,7 +380,7 @@ needs its row in the table, by hand.
 
 - `internal/conffmt`: 1.2k lines; imports nothing from the module.
 
-- `internal/configv2`: 1.2k lines; imports nothing from the module.
+- `internal/configv2`: 5.7k lines; imports nothing from the module.
 
 - `internal/crawl`: 1.9k lines; imports detect, mcptool, netguard, probe, redact, secrets.
 
@@ -518,7 +518,7 @@ needs its row in the table, by hand.
 
 - `results`: 780 lines; imports proctrace, rec, runfiles, verdict.
 
-- `saxconfig`: ~10k lines; imports bundle, checkconfig, checks, detect, netguard, preflight, proxy, query, rec, redact, runfiles, sax, saxhook, srcscan, verdict.
+- `saxconfig`: ~10k lines; imports bundle, checkconfig, checks, configv2, detect, netguard, preflight, proxy, query, rec, redact, runfiles, sax, saxhook, srcscan, verdict.
 
 - `saxtest`: 340 lines; imports manifest, results, sax, saxhook, suite, verdict.
 

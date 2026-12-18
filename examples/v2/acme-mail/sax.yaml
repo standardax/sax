@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=https://standardax.com/schemas/config.v2.json
+version: 2
+product: Acme Mail
+domains: [acme-mail.example]
+docs: [https://acme-mail.example/docs]
+include: [tests.yaml]
+api:
+  base: https://api.acme-mail.example
+  auth: bearer
+  key: ACME_MAIL_API_KEY
+  secret: ACME_MAIL_TEST_KEY
+  class: test
+  require_prefix: am_test_
+guards:
+  - name: mail to anyone but the test inboxes
+    method: POST
+    urls: ['api.acme-mail.example/emails']
+    when: {to: {not: {only_addresses: {regex: '^(delivered|bounced)(\+[^@]*)?@test\.acme-mail\.example$'}}}}
+cases:
+  - id: ops/did-it-bounce
+    guards: [read-only]
+    docs: [https://acme-mail.example/docs/api-reference/emails/retrieve-email]
+    task: |
+      We sent the receipt email {{setup.email_id}} to a customer an hour ago and they say
+      they never got it. Did it bounce? If so, why?
+    setup:
+      - post: /emails
+        body:
+          from: 'Shop <receipts@acme-mail.example>'
+          to: ['bounced+{{run.id}}@test.acme-mail.example']
+          subject: Your receipt
+          text: Thanks for your order.
+        idempotency: header:Idempotency-Key
+        save: {email_id: id}
+      - get: '/emails/{{setup.email_id}}'
+        until: {body: {last_event: bounced}}
+        within: 90
+        name: wait until the bounce is recorded
+    verify:
+      - reads: 'GET /emails/{{setup.email_id}}'
+        body: {last_event: bounced}
+        id: the_email
+      - reply_mentions: [bounced, [permanent, hard bounce, user unknown, does not exist, '5.1.1']]
+      - reply_mentions: [did not bounce, didn't bounce, was delivered]
+        not: true
