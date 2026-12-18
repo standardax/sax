@@ -233,7 +233,7 @@ func includePath(rel string) (string, string) {
 		return "", "globs aren't expanded: list each file"
 	case strings.Contains(rel, `\`):
 		return "", `use / between folders`
-	case path.IsAbs(rel) || filepath.IsAbs(rel):
+	case path.IsAbs(rel) || filepath.IsAbs(rel) || filepath.VolumeName(rel) != "":
 		return "", "an absolute path: name it relative to the config's folder"
 	}
 	for _, seg := range strings.Split(rel, "/") {
