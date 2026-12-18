@@ -637,8 +637,8 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 	}
 	defer pr.settleOnPanic()
 	run := pr.meter(RunSuiteCase)
-	if o.Case != "" && sel.All() {
-		fmt.Fprintln(os.Stderr, "sax: -all selects every case: give -case or -all, not both")
+	if err := measure.CaseWithSelection(o.Case, sel); err != nil {
+		fmt.Fprintln(os.Stderr, "sax:", err)
 		return 2
 	}
 	plan.Nest = ExplicitN(fs)

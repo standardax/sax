@@ -105,8 +105,8 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		args, err = withQuick(args, g.quick, &notes)
 	}
 	if err == nil && len(g.failOn.thresholds) > 0 {
-		g.failSince = time.Now().Add(-time.Second) // a file's time may be rounded down
 		g.failOp, g.failDir, err = failOnTarget(args, g.failOn, stderr)
+		forgetReport(filepath.Join(g.failDir, "report.json")) // --fail-on judges only one this command writes
 	}
 	if err != nil {
 		if g.format == "json" {
@@ -127,7 +127,7 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	for _, n := range notes {
 		fmt.Fprintln(stderr, n)
 	}
-	return g.failOn.apply(g.failOp, g.failDir, g.failSince, markQuick(run(ctx, args, stdout, stderr), stderr), stderr)
+	return g.failOn.apply(g.failOp, g.failDir, markQuick(run(ctx, args, stdout, stderr), stderr), stderr)
 }
 
 // withQuick is args made quick (quickOp: as suite's own arguments, the plan a note) under --quick,
@@ -163,7 +163,7 @@ func failOnTarget(args []string, f failOn, stderr io.Writer) (op, string, error)
 	if o.Handler != opCheck && c != "run" && c != "pick" {
 		return o, "", errors.New("--fail-on goes with a run: the full check, discover probe, report rebuild, experience run or preference run")
 	}
-	if slices.ContainsFunc(o.Args, func(a string) bool { n, _, _, ok := flagName(a); return ok && n == "estimate-only" }) {
+	if p, _ := parsedCheck(o.Args); o.Handler == opCheck && p.estimateOnly || slices.ContainsFunc(o.Args, func(a string) bool { n, _, _, ok := flagName(a); return ok && n == "estimate-only" }) {
 		return o, "", errors.New("--fail-on judges a run's results: -estimate-only runs nothing")
 	}
 	if err := f.fits(o); err != nil {
@@ -173,10 +173,19 @@ func failOnTarget(args []string, f failOn, stderr io.Writer) (op, string, error)
 	if err != nil {
 		return o, "", err
 	}
-	if c != "" {
-		// A run's or a pick study's folder gathers every invocation's runs: --fail-on judges this one alone.
-		if ents, err := os.ReadDir(dir); err == nil && slices.ContainsFunc(ents, func(e os.DirEntry) bool { return e.Name() != quickFile }) {
-			return o, "", fmt.Errorf("--fail-on judges this run alone: %s already holds runs; give a new -run-dir", dir)
+	// A run folder gathers every invocation's runs, and a check's report counts them all: --fail-on
+	// judges this run alone, so its folder must be new or empty (a run's quick marker, or the
+	// inventory a crawl left for the check, aside). A report rebuild reads the folder as it is,
+	// and its gates need the plan the earlier report recorded.
+	if c != "" || !reportOp(o) {
+		allowed := []string{quickFile}
+		if c == "" {
+			allowed = []string{"inventory.json", "crawl.json"}
+		}
+		if ents, err := os.ReadDir(dir); err == nil && slices.ContainsFunc(ents, func(e os.DirEntry) bool { return !slices.Contains(allowed, e.Name()) }) {
+			return o, "", fmt.Errorf("--fail-on judges this run alone: %s already holds runs or a report; give a new -run-dir", dir)
+		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return o, "", fmt.Errorf("--fail-on: %v", err)
 		}
 	}
 	// A suite's undecided runs exit 4 under SAX_UNDECIDED_EXIT; here 4 is a broken threshold.
@@ -185,6 +194,16 @@ func failOnTarget(args []string, f failOn, stderr io.Writer) (op, string, error)
 		os.Unsetenv(cli.UndecidedExitEnv)
 	}
 	return o, dir, nil
+}
+
+// reportOp reports whether o is a check that only writes its report again: -report as the check
+// parses it (-report, --report, -report=true; never a flag's value).
+func reportOp(o op) bool {
+	if o.Handler != opCheck {
+		return false
+	}
+	p, _ := parsedCheck(o.Args)
+	return p.reportOnly
 }
 
 // stderrIsTerminal reports whether stderr is a terminal (a person watching).
@@ -306,10 +325,19 @@ func parseFlags(fs *flag.FlagSet, args []string, stdout, stderr io.Writer) (code
 	return 2, false
 }
 
-// parseOptions parses and validates sax-check's CLI flags before loading vendor.json.
-func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int, ok bool) {
+// checkFlagVals are the default check's flags that aren't options fields: what parseOptions
+// reads after parsing.
+type checkFlagVals struct {
+	keys, model *string
+	version     *bool
+	pf          cli.PlanFlags
+	cf          cli.ClassifierFlags
+}
+
+// checkFlagSet is the default check's flag set, its flags writing to o.
+func checkFlagSet(o *options) (*flag.FlagSet, *checkFlagVals) {
 	fs := flag.NewFlagSet("sax-check", flag.ContinueOnError)
-	fs.SetOutput(stderr)
+	v := &checkFlagVals{}
 	fs.StringVar(&o.config, "config", "", "vendor.json (docs/check/config.md)")
 	fs.StringVar(&o.runDir, "run-dir", "", "folder for the probe's evidence, the runs and the report (default sax-check-<product>-<date>)")
 	fs.StringVar(&o.inventory, "inventory", "", "a site inventory (sax-check crawl's inventory.json) crawled for vendor.json's scope: copied into -run-dir, read by the pick prompts' echo check and the report (default: -run-dir's own)")
@@ -327,24 +355,39 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 	fs.IntVar(&o.n, "n", 3, "runs of each task per agent")
 	fs.Float64Var(&o.maxUSD, "max-usd", 10, "refuse to start when the estimate is over this many US dollars (exit 3), and cap what each step spends at what's left; 0 runs nothing paid. It never counts calls made with a harness's key outside its CLI: set a spend limit with the provider")
 	fs.BoolVar(&o.yes, "yes", false, "start even when the estimate is over -max-usd (each step is still capped at -max-usd's remainder)")
-	var pf cli.PlanFlags
-	pf.Flags(fs)
+	v.pf.Flags(fs)
 	fs.BoolVar(&o.asJSON, "json", false, "print the report as JSON")
 	fs.BoolVar(&o.verbose, "v", false, "print each check's ID, every finding's text and its evidence (report-v.txt has it too)")
 	fs.BoolVar(&o.reportOnly, "report", false, "write the report again from -run-dir's probe.json and runs: no request, no run, no spend")
 	fs.BoolVar(&o.rejudge, "rejudge", false, "with -report, first judge every saved task run again with this sax-check's check pack (code, and a judged outcome's saved answers: free; a judged outcome whose evidence or criteria changed is graded again by its judge)")
 	fs.IntVar(&o.parallel, "parallel", 1, "runs at once (each is a sandbox: two containers)")
-	keys := fs.String("harness-key-env", "", "the harnesses' key variables, harness=VAR,... (default: each harness's own: ANTHROPIC_API_KEY, CODEX_API_KEY, GEMINI_API_KEY)")
-	model := fs.String("model", "", "the agents' model: one (with one -harness), or harness=model,... (default: sax.lock's, else each harness's own)")
+	v.keys = fs.String("harness-key-env", "", "the harnesses' key variables, harness=VAR,... (default: each harness's own: ANTHROPIC_API_KEY, CODEX_API_KEY, GEMINI_API_KEY)")
+	v.model = fs.String("model", "", "the agents' model: one (with one -harness), or harness=model,... (default: sax.lock's, else each harness's own)")
 	fs.StringVar(&o.judgeProvider, "outcome-judge-provider", "", "the judge of tasks' judged outcome checks (keyed and accountless runs; not the pick classifier): its provider (default: anthropic)")
 	fs.StringVar(&o.judgeModel, "outcome-judge-model", "", "the outcome judge's model (default: the provider's)")
 	fs.StringVar(&o.judgeKeyEnv, "outcome-judge-key-env", "", "the outcome judge's key: a variable or a secret reference (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)")
-	var cf cli.ClassifierFlags
-	cf.Register(fs, "the pick classifier's key variable (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)")
+	v.cf.Register(fs, "the pick classifier's key variable (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)")
 	fs.Var(&o.standards, "standards", "the outside standards whose published documents the probe also reads, comma-separated ("+knownStandards()+"), all or none (default: vendor.json's standards, else all; docs/check/standards.md)")
 	fs.StringVar(&o.saxDir, "sax-dir", "", "a sax checkout's module folder, for a sax-check built from it (its proxy is built from there)")
 	fs.StringVar(&o.locks, "locks", "", "where tasks' exclusive names are locked, for runs on several machines: "+lock.Usage())
-	version := fs.Bool("version", false, "print sax-check's version and the commit it was built from, and exit; it takes no other flag")
+	v.version = fs.Bool("version", false, "print sax-check's version and the commit it was built from, and exit; it takes no other flag")
+	return fs, v
+}
+
+// parsedCheck is the default check's flags as it parses them (no validation, nothing said): what
+// a gate reads before the check runs, so a flag's value is never taken for a flag. ok false when
+// they don't parse (the check refuses them itself).
+func parsedCheck(args []string) (o options, ok bool) {
+	fs, _ := checkFlagSet(&o)
+	fs.SetOutput(io.Discard)
+	return o, fs.Parse(args) == nil
+}
+
+// parseOptions parses and validates sax-check's CLI flags before loading vendor.json.
+func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int, ok bool) {
+	fs, v := checkFlagSet(&o)
+	fs.SetOutput(stderr)
+	keys, model, version, pf, cf := v.keys, v.model, v.version, &v.pf, &v.cf
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
 		return o, code, false
 	}
@@ -752,10 +795,12 @@ func (b *builder) exitCode() int {
 // writeReports writes report.json, report.txt and report-v.txt into the run folder and prints the
 // report (JSON, or text: -v's when asked); false when one couldn't be written (said on stderr).
 func writeReports(o options, rep *Report, stdout, stderr io.Writer) bool {
-	if err := writeJSON(filepath.Join(o.runDir, "report.json"), rep); err != nil {
+	path := filepath.Join(o.runDir, "report.json")
+	if err := writeJSON(path, rep); err != nil {
 		fmt.Fprintln(stderr, err)
 		return false
 	}
+	noteReportWritten(path) // what --fail-on reads (readMetrics)
 	for _, f := range []struct {
 		name    string
 		verbose bool

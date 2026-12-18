@@ -10,14 +10,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
+	"math/big"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
+	"sync"
 
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/runfiles"
@@ -28,8 +28,8 @@ import (
 const (
 	exitThreshold   = 4 // a threshold broke
 	exitNotEnough   = 5 // too little was graded to judge a threshold
-	defaultMinGrade = 80.0
-	minClassified   = 90.0 // preference's coverage gate, in percent
+	defaultMinGrade = "80"
+	minClassified   = 90 // preference's coverage gate: classified of the runs made, in percent
 )
 
 // failMetrics are the metrics --fail-on takes, and whether each is a rate (a percentage) or a count.
@@ -41,18 +41,25 @@ var failMetrics = map[string]bool{
 // h2hMetric is a head-to-head's win rate: its answers picking the product, of its classified ones.
 const h2hMetric = "preference.h2h_win_rate"
 
-// threshold is one --fail-on: a metric and its bound.
+// threshold is one --fail-on: a metric and its bound, an exact decimal (never a float: a bound
+// is compared without tolerance).
 type threshold struct {
 	raw    string
 	metric string
-	id     string  // a head-to-head's, for h2hMetric
-	max    bool    // max=, else min=
-	value  float64 // a percentage for a rate, a count otherwise
+	id     string   // a head-to-head's, for h2hMetric
+	max    bool     // max=, else min=
+	value  *big.Rat // a percentage for a rate, a whole count otherwise
 }
 
 var thresholdRE = regexp.MustCompile(`^([a-z0-9_.]+)(?::([a-z0-9-]+))?:(max|min)=([0-9]+(?:\.[0-9]+)?)(%?)$`)
 
-// parseThreshold reads metric:max=N% (or min=, or a count without %). Only these characters, so a
+// percentRE is --min-graded's value: a decimal percentage.
+var percentRE = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?)%$`)
+
+// hundred is 100 as a rational.
+var hundred = big.NewRat(100, 1)
+
+// parseThreshold reads metric:max=N% (or min=, or a whole count without %). Only these characters, so a
 // value never reaches a shell or a template.
 func parseThreshold(s string) (threshold, error) {
 	m := thresholdRE.FindStringSubmatch(s)
@@ -69,17 +76,37 @@ func parseThreshold(s string) (threshold, error) {
 	case name != h2hMetric && id != "":
 		return threshold{}, fmt.Errorf("--fail-on %s: %s takes no id", s, name)
 	}
-	v, _ := strconv.ParseFloat(num, 64)
+	v, ok := new(big.Rat).SetString(num)
 	switch {
+	case !ok:
+		return threshold{}, fmt.Errorf("--fail-on %s: %s isn't a number", s, num)
 	case rate && pct != "%":
 		return threshold{}, fmt.Errorf("--fail-on %s: %s is a rate: write it as a percentage (%s=%s%%)", s, name, bound, num)
 	case !rate && pct == "%":
 		return threshold{}, fmt.Errorf("--fail-on %s: %s is a count: write it without %%", s, name)
-	case rate && v > 100:
+	case !rate && !v.IsInt():
+		return threshold{}, fmt.Errorf("--fail-on %s: %s is a count: write a whole number", s, name)
+	case rate && v.Cmp(hundred) > 0:
 		return threshold{}, fmt.Errorf("--fail-on %s: a percentage is at most 100", s)
 	}
 	return threshold{raw: s, metric: name, id: id, max: bound == "max", value: v}, nil
 }
+
+// parsePercent reads --min-graded's N% as an exact decimal from 0 to 100.
+func parsePercent(s string) (*big.Rat, bool) {
+	m := percentRE.FindStringSubmatch(s)
+	if m == nil {
+		return nil, false
+	}
+	v, ok := new(big.Rat).SetString(m[1])
+	return v, ok && v.Cmp(hundred) <= 0
+}
+
+// pct is k of n as an exact percentage (n > 0).
+func pct(k, n int) *big.Rat { return new(big.Rat).SetFrac64(100*int64(k), int64(n)) }
+
+// atLeast reports whether k of n is at least p percent, exactly; never with n 0.
+func atLeast(k, n int, p *big.Rat) bool { return n > 0 && pct(k, n).Cmp(p) >= 0 }
 
 // metricNames are --fail-on's metrics, sorted.
 func metricNames() []string {
@@ -94,7 +121,14 @@ func metricNames() []string {
 // failOn is a command's --fail-on thresholds and coverage gate.
 type failOn struct {
 	thresholds []threshold
-	minGraded  float64 // percent
+	minGraded  *big.Rat // percent
+	minText    string   // as given, for messages
+}
+
+// newFailOn is a failOn with the default --min-graded.
+func newFailOn() failOn {
+	v, _ := parsePercent(defaultMinGrade + "%")
+	return failOn{minGraded: v, minText: defaultMinGrade}
 }
 
 // measured is one metric's value: k of n (a rate) or a count, and whether there was enough to
@@ -114,50 +148,91 @@ type metricSource struct {
 	pillars    *runfiles.SummaryPillars
 	experience *runfiles.SummaryExperience
 	byHarness  []runfiles.SucceededCell
-	planned    []string // the harnesses planned
-	pick       *runfiles.PickOutput
-	// pickHarnesses are the harnesses the open pick share counted (report.json's picked), which a
-	// head-to-head needs an answer from too.
-	pickHarnesses []string
+	planned    []string // the harnesses planned (experience)
+	// planWhy says why the experience plan isn't known (none recorded, or more attempts were made
+	// than planned), "" when it is.
+	planWhy string
+	// keylessPlanned are the keyless attempts report.json's plan has.
+	keylessPlanned int
+	pick           *runfiles.PickOutput
+	// pickCov is each planned pick column's coverage (runfiles.PickCoverageOf): nil when the pick
+	// study's plan isn't known.
+	pickCov []runfiles.PickCoverage
 }
 
-// fresh reads a file the command wrote: one older than the command's start is an earlier run's.
-func fresh(path string, since time.Time) ([]byte, error) {
-	fi, err := os.Stat(path)
+// reportsWritten are the report.json files this process wrote (writeReports), by absolute path:
+// --fail-on judges a check's report only when this command wrote it (failOnTarget forgets its
+// folder's before the command runs).
+var reportsWritten sync.Map
+
+// noteReportWritten records that this process wrote the report.json at path.
+func noteReportWritten(path string) {
+	if abs, err := filepath.Abs(path); err == nil {
+		reportsWritten.Store(abs, true)
+	}
+}
+
+// forgetReport forgets that this process wrote the report.json at path.
+func forgetReport(path string) {
+	if abs, err := filepath.Abs(path); err == nil {
+		reportsWritten.Delete(abs)
+	}
+}
+
+// reportWritten reports whether this process wrote the report.json at path.
+func reportWritten(path string) bool {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	_, ok := reportsWritten.Load(abs)
+	return ok
+}
+
+// readFile reads a file the command left in its run folder: a run's or a pick study's folder was
+// new or empty when the command started (failOnTarget), so what's in it is this command's.
+func readFile(path string) ([]byte, error) {
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("no %s: the command left nothing to measure", filepath.Base(path))
 	}
-	if fi.ModTime().Before(since) {
-		return nil, fmt.Errorf("%s is an earlier run's: this command didn't write it", filepath.Base(path))
-	}
-	return os.ReadFile(path)
+	return b, nil
 }
 
-// readMetrics reads what the finished operation o wrote in dir since it started: a check's
-// report.json, a run's attempts and selection.json, a pick study's pick.json.
-func readMetrics(o op, dir string, since time.Time) (metricSource, error) {
+// checkReport is the shape of report.json --fail-on reads.
+type checkReport struct {
+	Summary      *runfiles.Summary       `json:"summary"`
+	PickCoverage []runfiles.PickCoverage `json:"pick_coverage"`
+}
+
+// readMetrics reads what the finished operation o wrote in dir: a check's report.json (only one
+// this process wrote), a run's attempts and selection.json, a pick study's pick.json.
+func readMetrics(o op, dir string) (metricSource, error) {
 	var src metricSource
 	if o.Handler == opCheck {
-		b, err := fresh(filepath.Join(dir, "report.json"), since)
+		path := filepath.Join(dir, "report.json")
+		if !reportWritten(path) {
+			return src, errors.New("this command wrote no report.json: there's nothing of its own to measure")
+		}
+		b, err := readFile(path)
 		if err != nil {
 			return src, err
 		}
-		var r struct {
-			Summary *runfiles.Summary `json:"summary"`
-		}
+		var r checkReport
 		if err := json.Unmarshal(b, &r); err != nil || r.Summary == nil || r.Summary.Pillars == nil {
 			return src, errors.New("report.json has no pillars: it was written by a sax-check from before them (run report rebuild)")
 		}
 		src.pillars = r.Summary.Pillars
-		for _, h := range r.Summary.Picked.ByHarness {
-			src.pickHarnesses = append(src.pickHarnesses, h.Harness)
-		}
 		src.byHarness = r.Summary.Succeeded.ByHarness
+		src.pickCov = r.PickCoverage
 		for _, p := range r.Summary.Plan {
-			if p.Mode != modeKeyless && !slices.Contains(src.planned, p.Harness) {
+			if p.Mode == modeKeyless {
+				src.keylessPlanned += p.N
+			} else if !slices.Contains(src.planned, p.Harness) {
 				src.planned = append(src.planned, p.Harness)
 			}
 		}
+		src.planWhy = planUnknown(r.Summary.Succeeded, len(src.planned) > 0)
 		e := src.pillars.Experience
 		src.experience = &e
 		return src, nil
@@ -165,7 +240,7 @@ func readMetrics(o op, dir string, since time.Time) (metricSource, error) {
 	cmd := suiteCommand(o)
 	switch cmd {
 	case "pick":
-		b, err := fresh(filepath.Join(dir, "pick.json"), since)
+		b, err := readFile(filepath.Join(dir, "pick.json"))
 		if err != nil {
 			return src, err
 		}
@@ -174,14 +249,16 @@ func readMetrics(o op, dir string, since time.Time) (metricSource, error) {
 			return src, fmt.Errorf("pick.json: %w", err)
 		}
 		src.pick = &p
-		src.planned = pickColumns(o.Args[slices.Index(o.Args, "--")+2:])
+		if len(p.Plan) > 0 {
+			src.pickCov = runfiles.PickCoverageOf(p.Plan, p.Cells)
+		}
 		return src, nil
 	case "run":
 		runs, err := walkRuns(dir)
 		if err != nil {
 			return src, err
 		}
-		plan, harnesses, err := casesPlan(o, dir, since)
+		plan, harnesses, err := casesPlan(o, dir)
 		if err != nil {
 			return src, err
 		}
@@ -202,9 +279,25 @@ func readMetrics(o op, dir string, since time.Time) (metricSource, error) {
 		su := results.SummarizeAttempts(results.AttemptsInput{Attempts: as, Plan: plan})
 		e := runfiles.ExperienceOf(su)
 		src.experience, src.byHarness, src.planned = &e, su.ByHarness, harnesses
+		src.planWhy = planUnknown(su, true)
 		return src, nil
 	}
 	return src, fmt.Errorf("--fail-on reads a check's report.json, a run's verdicts or a pick study's pick.json: %s left none", o.Handler)
+}
+
+// planUnknown says why the experience plan isn't known: none recorded (a report rebuilt without
+// its earlier report.json), or more attempts made than planned (a coverage warning plan_unknown);
+// "" when it's known.
+func planUnknown(su runfiles.SummarySucceeded, recorded bool) string {
+	if !recorded {
+		return "the run's plan isn't recorded, so what was planned isn't known"
+	}
+	for _, w := range su.CoverageWarnings {
+		if w.Kind == runfiles.CoveragePlanUnknown {
+			return "more attempts were made than planned, so what was planned isn't known"
+		}
+	}
+	return ""
 }
 
 // keylessOp reports whether a suite operation runs keyless: -mode keyless, or run's -keyless.
@@ -216,22 +309,49 @@ func keylessOp(o op) bool {
 	return flagValue(o.Args[:i], "mode") == modeKeyless || boolFlag(o.Args[i+1:], "keyless")
 }
 
-// boolFlag reports whether args set the bool flag name (-name, --name, -name=true).
+// boolFlag reports whether args set the bool flag name as Go's flag package reads it (-name,
+// --name, -name=<a strconv.ParseBool value>); a value it can't parse sets nothing (the command
+// refuses it).
 func boolFlag(args []string, name string) bool {
 	set := false
 	for _, a := range args {
+		if a == "--" {
+			break
+		}
 		if n, v, hasV, ok := flagName(a); ok && n == name {
-			set = !hasV || v == "true"
+			if !hasV {
+				set = true
+			} else if b, err := strconv.ParseBool(v); err == nil {
+				set = b
+			}
 		}
 	}
 	return set
 }
 
+// intFlag is the int flag name's value as Go's flag package reads it (strconv.ParseInt, base 0),
+// and whether it was given; a value it can't parse is given with ok false.
+func intFlag(args []string, name string) (n int, given, ok bool) {
+	for i := 0; i < len(args); i++ {
+		f, v, hasV, isFlag := flagName(args[i])
+		if !isFlag || f != name {
+			continue
+		}
+		if !hasV && i+1 < len(args) {
+			i++
+			v = args[i]
+		}
+		x, err := strconv.ParseInt(v, 0, strconv.IntSize)
+		n, given, ok = int(x), true, err == nil
+	}
+	return n, given, ok
+}
+
 // opHarnesses are the harnesses a suite operation runs: -runners' (harness=model,...), else
 // -harness's, else sax's default.
 func opHarnesses(args []string) []string {
-	var hs []string
 	if r := flagValue(args, "runners"); r != "" {
+		var hs []string
 		for _, kv := range strings.Split(r, ",") {
 			h, _, _ := strings.Cut(strings.TrimSpace(kv), "=")
 			if h != "" && !slices.Contains(hs, h) {
@@ -246,28 +366,6 @@ func opHarnesses(args []string) []string {
 	return []string{harness.Default}
 }
 
-// pickColumns are a pick study's planned columns: each -runners pair (harness=model), else each
-// -harness, else sax's default.
-func pickColumns(args []string) []string {
-	if r := flagValue(args, "runners"); r != "" {
-		var out []string
-		for _, kv := range strings.Split(r, ",") {
-			if kv = strings.TrimSpace(kv); kv != "" && !slices.Contains(out, kv) {
-				out = append(out, kv)
-			}
-		}
-		return out
-	}
-	return opHarnesses(args)
-}
-
-// inColumn reports whether a pick cell is a planned column's: its harness, and with a pair's
-// model, that model.
-func inColumn(c runfiles.PickCell, col string) bool {
-	h, m, pair := strings.Cut(col, "=")
-	return c.Harness == h && (!pair || c.RunnerModel == m)
-}
-
 // suiteCommand is a suite operation's command ("run", "pick"), "" for another operation.
 func suiteCommand(o op) string {
 	if o.Handler != opSuite {
@@ -277,6 +375,14 @@ func suiteCommand(o op) string {
 		return o.Args[i+1]
 	}
 	return ""
+}
+
+// suiteArgs are a suite operation's command's own flags (after "-- <command>"), nil for another.
+func suiteArgs(o op) []string {
+	if i := slices.Index(o.Args, "--"); o.Handler == opSuite && i >= 0 && i+2 <= len(o.Args) {
+		return o.Args[i+2:]
+	}
+	return nil
 }
 
 // flagValue is the last value of -name in args (after "--" for a suite operation), "" when absent.
@@ -296,24 +402,41 @@ func flagValue(args []string, name string) string {
 	return v
 }
 
+// unmatchedID is a selection warning that an -id matched no case ("-id x matches no case").
+var unmatchedID = regexp.MustCompile(`^-id (.+) matches no case$`)
+
 // casesPlan is what a config suite's run planned: each case selection.json says was selected (or
-// refused, capped or interrupted before it ran), on each harness of -harness, -n times. A case the
-// config skips isn't planned.
-func casesPlan(o op, dir string, since time.Time) ([]results.PlannedAttempts, []string, error) {
-	i := slices.Index(o.Args, "--")
-	args := o.Args[i+2:]
+// refused, capped or interrupted before it ran), on each harness of -harness, -n times; or, for
+// one case (-case without -n: one run, no selection.json), that case once on each harness. A case
+// the config skips isn't planned; an -id that matched no case leaves the plan unknown.
+func casesPlan(o op, dir string) ([]results.PlannedAttempts, []string, error) {
+	args := suiteArgs(o)
 	hs := opHarnesses(args)
-	n := 1
-	if v, err := strconv.Atoi(flagValue(args, "n")); err == nil && v > 0 {
-		n = v
+	n, nGiven, nOK := intFlag(args, "n")
+	if !nGiven {
+		n = 1
+	} else if !nOK || n < 1 {
+		return nil, hs, errors.New("-n isn't a count of runs: what was planned isn't known")
 	}
-	b, err := fresh(filepath.Join(dir, runfiles.SelectionFileName), since)
+	if c := flagValue(args, "case"); c != "" && !nGiven {
+		var plan []results.PlannedAttempts
+		for _, h := range hs {
+			plan = append(plan, results.PlannedAttempts{Task: c, Harness: h, Mode: modeKeyed, N: 1})
+		}
+		return plan, hs, nil
+	}
+	b, err := readFile(filepath.Join(dir, runfiles.SelectionFileName))
 	if err != nil {
 		return nil, hs, err // without it, what was planned isn't known
 	}
 	var sel runfiles.SelectionFile
 	if json.Unmarshal(b, &sel) != nil || sel.Command != "run" {
 		return nil, hs, errors.New("selection.json isn't a run's: what was planned isn't known")
+	}
+	for _, w := range sel.Warnings {
+		if m := unmatchedID.FindStringSubmatch(w); m != nil {
+			return nil, hs, fmt.Errorf("-id %s matches no case: the run left out a case it was asked for", m[1])
+		}
 	}
 	cases := map[string]bool{}
 	var order []string
@@ -354,6 +477,10 @@ func (f failOn) measure(metric string, src metricSource) measured {
 			m.notKnown = "no attempt with a key was graded (keyless attempts can't pass)"
 			return m
 		}
+		if src.planWhy != "" {
+			m.notKnown = src.planWhy
+			return m
+		}
 		m.n = e.Graded
 		switch metric {
 		case "experience.fail_rate":
@@ -371,51 +498,98 @@ func (f failOn) measure(metric string, src metricSource) measured {
 		}
 		d := src.pillars.Discovery
 		if metric == "discover.blockers" {
-			m.count, m.enough = len(d.Probe.Blockers), d.Probe.Tested
-			m.why = "the probe didn't run"
+			p := d.Probe
+			m.count = len(p.Blockers)
+			graded := p.Passed + p.Failed
+			m.enough = p.Tested && atLeast(graded, p.Of, f.minGraded)
+			m.why = fmt.Sprintf("%d of the probe's %d hard checks graded (passed or failed), under --min-graded %s%%", graded, p.Of, f.minText)
+			if !p.Tested {
+				m.why = "the probe didn't run"
+			}
 			return m
 		}
 		if d.Keyless == nil {
 			m.notKnown = "no keyless runs"
 			return m
 		}
+		if src.keylessPlanned == 0 || d.Keyless.Attempted > src.keylessPlanned {
+			m.notKnown = "the keyless runs' plan isn't known"
+			return m
+		}
 		m.k, m.n = d.Keyless.ReachedFirstCall, d.Keyless.Graded
-		m.enough = d.Keyless.Planned > 0 && 100*float64(d.Keyless.Graded)/float64(d.Keyless.Planned) >= f.minGraded
-		m.why = fmt.Sprintf("%d of %d keyless runs graded, under --min-graded %g%%", d.Keyless.Graded, d.Keyless.Planned, f.minGraded)
+		m.enough = atLeast(d.Keyless.Graded, src.keylessPlanned, f.minGraded)
+		m.why = fmt.Sprintf("%d of %d keyless runs graded, under --min-graded %s%%", d.Keyless.Graded, src.keylessPlanned, f.minText)
 	case "preference":
-		var picked, classified, runs int
+		var picked, classified int
 		switch {
 		case src.pillars != nil:
 			p := src.pillars.Preference
-			picked, classified, runs = p.Picked, p.Classified, p.Runs
+			picked, classified = p.Picked, p.Classified
 		case src.pick != nil:
-			for _, h := range src.planned {
-				if !slices.ContainsFunc(src.pick.Cells, func(c runfiles.PickCell) bool { return inColumn(c, h) && c.Classified > 0 && h2hOf(c.Study) == "" }) {
-					m.notKnown = h + " has no classified pick answer"
-					return m
-				}
-			}
 			for _, c := range src.pick.Cells {
-				if c.Mode == "memory" || h2hOf(c.Study) != "" {
-					continue // the open prompts' share: never a head-to-head's
+				if !runfiles.EligiblePick(c.Mode) || h2hOf(c.Study) != "" {
+					continue // the open prompts' share: never a head-to-head's, never the memory baseline's
 				}
-				runs += c.Runs
 				classified += c.Classified
-				for _, p := range c.Picks {
-					if p.Kind == "product" {
-						picked += p.K
-					}
-				}
+				picked += productPicks(c)
 			}
 		default:
 			m.notKnown = "this command ran no pick study"
 			return m
 		}
 		m.k, m.n = picked, classified
-		m.enough = runs > 0 && 100*float64(classified)/float64(runs) >= minClassified
-		m.why = fmt.Sprintf("%d of %d pick answers classified, under %g%%", classified, runs, minClassified)
+		m.notKnown, m.enough, m.why = f.pickCovered(src.pickCov, "", "pick answers")
 	}
 	return m
+}
+
+// productPicks are a pick cell's classified answers that picked the product (by kind, never name).
+func productPicks(c runfiles.PickCell) int {
+	n := 0
+	for _, p := range c.Picks {
+		if p.Kind == "product" {
+			n += p.K
+		}
+	}
+	return n
+}
+
+// pickCovered is preference's coverage gate on the open prompts (h2h "") or one head-to-head,
+// over every planned column (the memory baseline left out): each column has a classified answer
+// (and, for a head-to-head, a run of every order it planned); classified answers are at least
+// minClassified% of the runs made and at least --min-graded of the runs planned. notKnown when
+// there's no plan to judge against.
+func (f failOn) pickCovered(cov []runfiles.PickCoverage, h2h, what string) (notKnown string, enough bool, why string) {
+	cov = runfiles.PickCoverageFor(cov, h2h)
+	if len(cov) == 0 {
+		if h2h != "" {
+			return "no head-to-head " + h2h + " was planned", false, ""
+		}
+		return "the pick study's plan isn't recorded (its pick.json has none), so what was planned isn't known", false, ""
+	}
+	to := ""
+	if h2h != "" {
+		to = " to " + h2h
+	}
+	var planned, runs, classified int
+	for _, c := range cov {
+		switch {
+		case c.Classified == 0:
+			return "", false, c.Column + " has no classified answer" + to
+		case c.OrdersRun < c.Orders:
+			return "", false, fmt.Sprintf("%s ran %d of %s's %d orders", c.Column, c.OrdersRun, h2h, c.Orders)
+		}
+		planned += c.Planned
+		runs += c.Runs
+		classified += c.Classified
+	}
+	switch {
+	case !atLeast(classified, runs, big.NewRat(minClassified, 1)):
+		return "", false, fmt.Sprintf("%d of %d %s classified, under %d%%", classified, runs, what, minClassified)
+	case !atLeast(classified, planned, f.minGraded):
+		return "", false, fmt.Sprintf("%d of %d planned %s classified, under --min-graded %s%%", classified, planned, what, f.minText)
+	}
+	return "", true, ""
 }
 
 // experienceCovered is the experience gate: graded of planned at least --min-graded, and every
@@ -424,8 +598,8 @@ func (f failOn) experienceCovered(e *runfiles.SummaryExperience, src metricSourc
 	if e.Planned == 0 {
 		return false, "nothing was planned"
 	}
-	if pct := 100 * float64(e.Graded) / float64(e.Planned); pct < f.minGraded {
-		return false, fmt.Sprintf("%d of %d planned attempts graded (%.0f%%), under --min-graded %g%%", e.Graded, e.Planned, pct, f.minGraded)
+	if !atLeast(e.Graded, e.Planned, f.minGraded) {
+		return false, fmt.Sprintf("%d of %d planned attempts graded (%.0f%%), under --min-graded %s%%", e.Graded, e.Planned, 100*float64(e.Graded)/float64(e.Planned), f.minText)
 	}
 	for _, h := range src.planned {
 		graded := 0
@@ -444,11 +618,11 @@ func (f failOn) experienceCovered(e *runfiles.SummaryExperience, src metricSourc
 // apply judges every threshold against what the command left in dir, a line each on w, and is
 // the exit code: code itself when the command failed (1-3), else 5 when one couldn't be judged,
 // else 4 when one broke, else 0.
-func (f failOn) apply(o op, dir string, since time.Time, code int, w io.Writer) int {
+func (f failOn) apply(o op, dir string, code int, w io.Writer) int {
 	if code != 0 || len(f.thresholds) == 0 {
 		return code
 	}
-	src, err := readMetrics(o, dir, since)
+	src, err := readMetrics(o, dir)
 	if err != nil {
 		fmt.Fprintln(w, "fail-on: not enough to judge:", err)
 		return exitNotEnough
@@ -459,7 +633,7 @@ func (f failOn) apply(o op, dir string, since time.Time, code int, w io.Writer) 
 		if t.metric == h2hMetric {
 			m = f.measureH2H(t.id, src)
 		}
-		var got float64
+		var got *big.Rat
 		var shown string
 		switch {
 		case m.notKnown != "":
@@ -475,15 +649,15 @@ func (f failOn) apply(o op, dir string, since time.Time, code int, w io.Writer) 
 			notEnough = true
 			continue
 		case m.rate:
-			got = 100 * float64(m.k) / float64(m.n)
-			shown = fmt.Sprintf("%.1f%% (%d of %d)", got, m.k, m.n)
+			got = pct(m.k, m.n)
+			shown = fmt.Sprintf("%.1f%% (%d of %d)", 100*float64(m.k)/float64(m.n), m.k, m.n)
 		default:
-			got = float64(m.count)
+			got = big.NewRat(int64(m.count), 1)
 			shown = strconv.Itoa(m.count)
 		}
-		held := got <= t.value+1e-9
+		held := got.Cmp(t.value) <= 0
 		if !t.max {
-			held = got >= t.value-1e-9
+			held = got.Cmp(t.value) >= 0
 		}
 		verdict := "held"
 		if !held {
@@ -502,7 +676,7 @@ func (f failOn) apply(o op, dir string, since time.Time, code int, w io.Writer) 
 
 // takeFailOn takes --fail-on (repeatable) and --min-graded out of args.
 func takeFailOn(args []string) (failOn, []string, error) {
-	f := failOn{minGraded: defaultMinGrade}
+	f := newFailOn()
 	var rest []string
 	minSet := false
 	for i := 0; i < len(args); i++ {
@@ -522,11 +696,11 @@ func takeFailOn(args []string) (failOn, []string, error) {
 			value = args[i]
 		}
 		if name == "min-graded" {
-			v, err := strconv.ParseFloat(strings.TrimSuffix(value, "%"), 64)
-			if err != nil || !strings.HasSuffix(value, "%") || v < 0 || v > 100 || math.IsNaN(v) || minSet {
+			v, ok := parsePercent(value)
+			if !ok || minSet {
 				return f, nil, fmt.Errorf("--min-graded: %q must be a percentage from 0%% to 100%%, given once", value)
 			}
-			f.minGraded, minSet = v, true
+			f.minGraded, f.minText, minSet = v, strings.TrimSuffix(value, "%"), true
 			continue
 		}
 		t, err := parseThreshold(value)
@@ -542,7 +716,8 @@ func takeFailOn(args []string) (failOn, []string, error) {
 }
 
 // fits refuses a metric the operation can't measure: a run's are experience's, a pick study's
-// preference's; a keyless run measures none (its reach is the full check's).
+// preference's; a keyless run measures none (its reach is the full check's); and a head-to-head's
+// win rate from a pick study that runs one order of it alone.
 func (f failOn) fits(o op) error {
 	for _, t := range f.thresholds {
 		pillar, _, _ := strings.Cut(t.metric, ".")
@@ -554,6 +729,8 @@ func (f failOn) fits(o op) error {
 			return fmt.Errorf("--fail-on %s: a run measures experience metrics only", t.raw)
 		case c == "pick" && pillar != "preference":
 			return fmt.Errorf("--fail-on %s: a pick study measures preference metrics only", t.raw)
+		case c == "pick" && t.metric == h2hMetric && h2hOf(flagValue(suiteArgs(o), "study")) != "":
+			return fmt.Errorf("--fail-on %s: -study %s runs one order of a head-to-head; its win rate needs every order: leave -study out", t.raw, flagValue(suiteArgs(o), "study"))
 		}
 	}
 	return nil
@@ -566,6 +743,10 @@ func failOnDir(o op) (string, error) {
 		args = args[i+1:]
 	}
 	dir := flagValue(args, "run-dir")
+	if o.Handler == opCheck {
+		p, _ := parsedCheck(o.Args) // as the check reads it: never another flag's value
+		dir = p.runDir
+	}
 	if dir == "" {
 		return "", errors.New("--fail-on needs -run-dir: the folder it reads the results from")
 	}
@@ -573,10 +754,10 @@ func failOnDir(o op) (string, error) {
 }
 
 // measureH2H is a head-to-head's win rate: from report.json's pillars, or pick.json's cells of its
-// orders' studies, with preference's coverage gate.
+// orders' studies (the memory baseline left out), with preference's coverage gate over every
+// planned column and order.
 func (f failOn) measureH2H(id string, src metricSource) measured {
 	m := measured{rate: true}
-	var runs int
 	switch {
 	case src.pillars != nil:
 		i := slices.IndexFunc(src.pillars.Preference.HeadToHead, func(h runfiles.SummaryHeadToHead) bool { return h.ID == id })
@@ -585,41 +766,19 @@ func (f failOn) measureH2H(id string, src metricSource) measured {
 			return m
 		}
 		h := src.pillars.Preference.HeadToHead[i]
-		m.k, m.n, runs = h.Picked, h.Classified, h.Runs
-		for _, ph := range src.pickHarnesses {
-			if !slices.Contains(h.Harnesses, ph) {
-				m.notKnown = ph + " has no classified answer to " + id
-				return m
-			}
-		}
+		m.k, m.n = h.Picked, h.Classified
 	case src.pick != nil:
 		for _, c := range src.pick.Cells {
-			if h2hOf(c.Study) != id || c.Mode == "memory" {
+			if h2hOf(c.Study) != id || !runfiles.EligiblePick(c.Mode) {
 				continue
 			}
-			runs += c.Runs
 			m.n += c.Classified
-			for _, p := range c.Picks {
-				if p.Kind == "product" {
-					m.k += p.K
-				}
-			}
-		}
-		for _, h := range src.planned {
-			if !slices.ContainsFunc(src.pick.Cells, func(c runfiles.PickCell) bool { return h2hOf(c.Study) == id && inColumn(c, h) && c.Classified > 0 }) {
-				m.notKnown = h + " has no classified answer to " + id
-				return m
-			}
+			m.k += productPicks(c)
 		}
 	default:
 		m.notKnown = "this command ran no pick study"
 		return m
 	}
-	if runs == 0 {
-		m.notKnown = "no head-to-head " + id + " ran"
-		return m
-	}
-	m.enough = 100*float64(m.n)/float64(runs) >= minClassified
-	m.why = fmt.Sprintf("%d of %d answers to %s classified, under %g%%", m.n, runs, id, minClassified)
+	m.notKnown, m.enough, m.why = f.pickCovered(src.pickCov, id, "answers to "+id)
 	return m
 }
