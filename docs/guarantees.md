@@ -2590,13 +2590,19 @@ and the agent's processes and secrets out of the app's reach; what the app does 
   hold and earlier reads' spend taken off), and each phase's spend is shared with the proxy's cap on the agent's side,
   never grading's own (`TestVerifySpendPostedBothPhases`, `TestHostSpendSidesApart`); a read refused at the cross-run
   budget stops the run (`TestVerifyRefusalAtTheBudget`); a read refused at the cap, one with no
-  answer or a 5xx, or a failed step is unavailable and voids the run, never the agent's failure (a record from before
+  answer, a 1xx or 5xx, a refusal of the credential or the rate (401, 403, 407, 408, 429), a CDN's edge's own answer,
+  or a failed step is unavailable and voids the run, never the agent's failure, each step's and phase's its own fault
+  (`TestVerifyReadRefusalsVoid`, `TestVerifyFaultsEveryStep`) (a record from before
   verify existed isn't graded on it); a step whose own condition (`expect`, a poll that ran out) refused the vendor's
   whole answer keeps that answer, with why. A step whose URL path names `{{run.token}}` reads only after the exercise,
   and only a 2xx read of the token's path proves without a read before (a token only in the query is read before
   too); the token is refused in setup and cleanup steps, in headers and bodies, and without an exercise. A polled read
-  after (`within`) keeps the vendor's last answer and how many times it asked: a poll that runs out fails the
-  transition, never voids it, while every process of the agent's user stays frozen; a read before is never polled. A
+  after (`within`) keeps the vendor's last answer in its window and how many times it asked: a poll that runs out fails
+  the transition, never voids it, while every process of the agent's user stays frozen; each attempt is bounded by
+  what's left of the window and an answer that comes after it is never taken; the poll's condition reads only a 2xx
+  answer, and an unavailable one stops the poll (`TestVerifyPollStopsOnUnavailable`, `TestVerifyPollWaitsPastA404`,
+  `TestVerifyPollLateAnswer`); a read before is never polled. A run that ends (canceled, a lost lease) stops the
+  verify steps' requests and waits (`TestVerifyStepsStopWithTheRun`). A
   hook that panics makes the run incomplete
   (`TestVerifyBeforeAtTheFirstTurn`, `TestVerifyReadUnavailableVoids`, `TestTransitionOfTheTokensObject`,
   `TestTokenObjectTransitionConfig`, `TestRunTokenStepRefusals`, `TestVerifyPanicIsIncomplete`, `TestVerifyStepPolls`).

@@ -1,6 +1,7 @@
 package sax
 
 import (
+	"context"
 	"fmt"
 	"github.com/standardax/sax/internal/appfile"
 	"maps"
@@ -717,6 +718,12 @@ func init() {
 			return h.RunToken()
 		}
 		return ""
+	}
+	saxhook.SetupContext = func(s any) context.Context {
+		if h, ok := hookArg[*Setup](s, "SetupContext").h.(interface{ Context() context.Context }); ok {
+			return h.Context()
+		}
+		return context.Background()
 	}
 	saxhook.TokenRecord = func(token string) any {
 		return &Record{r: &rec.Record{RunToken: token}}
