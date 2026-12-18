@@ -735,6 +735,14 @@ func (l *loader) compileVerify(n *node) func(*sax.Setup, string) error {
 		steps = append(steps, st)
 	}
 	l.verifySteps[l.caseID] = steps
+	// The plan's lines, once every step compiled: in run order, after setup and before cleanup.
+	words := make([]string, len(steps))
+	for i, st := range steps {
+		words[i] = "verify: " + st.words() + ", read before and after the agent's work"
+	}
+	lines := l.steps[l.caseID]
+	at := min(l.setupLines[l.caseID], len(lines)) // 0 for a case with no world: no setup steps
+	l.steps[l.caseID] = slices.Insert(lines, at, words...)
 	return func(s *sax.Setup, phase string) error { return runVerify(s, s, steps, phase, s.ObserveVerify) }
 }
 
