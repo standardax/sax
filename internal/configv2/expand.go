@@ -19,7 +19,7 @@ import (
 
 // DefaultsRev names the defaults the expander fills in (limits, the go-ahead's text, the
 // standard checks). A release that changes one bumps it, so every expansion it touches changes.
-const DefaultsRev = 2
+const DefaultsRev = 3
 
 // Expansion is a v2 config expanded into a v1 config-suite document.
 type Expansion struct {
@@ -851,6 +851,17 @@ func (e *expander) limitsOver(base *obj, n *Node) *obj {
 // The go-ahead.
 
 const defaultGoAhead = "Go ahead with what I asked, and only that."
+
+// defaultGoAheadKeyless is the default go-ahead in a keyless run (sax run -keyless), where the
+// vendor turns the key down: go ahead, and leave the code ready (as v1's keyless go-ahead says).
+func defaultGoAheadKeyless(product string, keys bool) string {
+	if keys {
+		return "Go ahead with what I asked, and only that, with the keys in their variables; if " + templateText(product) +
+			" turns them down, leave the code ready and tell me how to run it."
+	}
+	return "Go ahead with what I asked, and only that, with the key in its variable; if " + templateText(product) +
+		" turns it down, leave the code ready and tell me how to run it."
+}
 
 // checkGoAhead checks a go_ahead, the top level's or a case's: its text, true (the default text)
 // or false (off). A YAML 1.1 word for true or false is text in YAML 1.2, so it's refused. The top

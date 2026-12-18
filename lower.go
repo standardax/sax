@@ -199,7 +199,8 @@ func (e *engine) RunSpec(ref suite.CaseRef, spec runner.Spec, in suite.RunInput)
 	var hooks runner.Hooks
 	if c.Drive != nil {
 		hooks.Drive = func(h runner.Handle) {
-			playDrive(*c, &Driver{h: h, wording: wording, creds: w.Credentials, browser: browserWS(w), services: serviceAddrs(w), suite: s, judge: judge})
+			playDrive(*c, &Driver{h: h, wording: wording, creds: w.Credentials, browser: browserWS(w), services: serviceAddrs(w), suite: s, judge: judge,
+				keyless: spec.Keyless})
 		}
 	}
 	if w.Reset != nil {
@@ -604,7 +605,7 @@ func standInInbox(name string) string { return name + "@" + inbox.DefaultDomain 
 // worldEnv renders World.Env for the runner.
 func worldEnv(w World) func(runner.TemplateContext) (map[string]string, error) {
 	return func(tc runner.TemplateContext) (map[string]string, error) {
-		return renderEnvWith(w, tc.RunID, tc.RunDate, tc.Inboxes, tc.Services)
+		return renderEnvKeyless(w, tc.RunID, tc.RunDate, tc.Inboxes, tc.Services, tc.Keyless)
 	}
 }
 
@@ -960,7 +961,8 @@ func lockFindings(s *Suite, suiteDir, backend string, src *srcscan.Pkg) (finding
 
 // templateFuncs are the functions of wordings and World.Env values: {{env "name"}} (a
 // credential's agent variable names), {{runid}}, {{inbox "name"}} (an inbox's address, from
-// inboxes) and {{browser}} (World.Browser's websocket, "" for none). {{service "name"}} fails here: withServices gives it the world's services;
+// inboxes), {{browser}} (World.Browser's websocket, "" for none) and {{keyless}} (whether the run
+// is keyless, sax run -keyless: false here; withKeyless sets it). {{service "name"}} fails here: withServices gives it the world's services;
 // {{run_date}} too: withRunDate gives it the run's date.
 func templateFuncs(runID string, creds []Credential, inboxes func(name string) (string, bool), browser string) template.FuncMap {
 	return template.FuncMap{
@@ -985,6 +987,7 @@ func templateFuncs(runID string, creds []Credential, inboxes func(name string) (
 		"run_date": func() (string, error) {
 			return "", errors.New("the run's date isn't known here")
 		},
+		"keyless": func() bool { return false },
 		"inbox": func(name string) (string, error) {
 			if inboxes != nil {
 				if v, ok := inboxes(name); ok {
@@ -1014,6 +1017,13 @@ func withRunDate(funcs template.FuncMap, date string) template.FuncMap {
 		}
 		return date, nil
 	}
+	return funcs
+}
+
+// withKeyless gives funcs {{keyless}}: whether the run is keyless (sax run -keyless), so a
+// wording can say where the key will be in a keyless run ({{if keyless}}...{{else}}...{{end}}).
+func withKeyless(funcs template.FuncMap, keyless bool) template.FuncMap {
+	funcs["keyless"] = func() bool { return keyless }
 	return funcs
 }
 
@@ -1052,11 +1062,16 @@ func renderEnv(w World, runID string, inboxes map[string]string) (map[string]str
 // renderEnvWith is renderEnv with the services' addresses as the runner gives them (nil for the
 // world's own).
 func renderEnvWith(w World, runID, runDate string, inboxes, services map[string]string) (map[string]string, error) {
+	return renderEnvKeyless(w, runID, runDate, inboxes, services, false)
+}
+
+// renderEnvKeyless is renderEnvWith with {{keyless}} the run's mode.
+func renderEnvKeyless(w World, runID, runDate string, inboxes, services map[string]string, keyless bool) (map[string]string, error) {
 	out := make(map[string]string, len(w.Env))
 	if services == nil {
 		services = serviceAddrs(w)
 	}
-	funcs := withRunDate(withServices(templateFuncs(runID, w.Credentials, func(name string) (string, bool) { v, ok := inboxes[name]; return v, ok }, browserWS(w)), services), runDate)
+	funcs := withKeyless(withRunDate(withServices(templateFuncs(runID, w.Credentials, func(name string) (string, bool) { v, ok := inboxes[name]; return v, ok }, browserWS(w)), services), runDate), keyless)
 	for _, k := range slices.Sorted(maps.Keys(w.Env)) {
 		v, err := renderTemplate("World.Env "+k, w.Env[k], funcs, nil)
 		if err != nil {

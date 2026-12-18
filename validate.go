@@ -1491,7 +1491,8 @@ func (d *dryHandle) drive(s *Suite, c Case, now func() *Record) {
 	if len(c.Wordings) > 0 {
 		wording = c.Wordings[0]
 	}
-	playDrive(c, &Driver{h: d, wording: wording, creds: c.World.Credentials, browser: browserWS(c.World), services: serviceAddrs(c.World), suite: s, nowFn: now})
+	playDrive(c, &Driver{h: d, wording: wording, creds: c.World.Credentials, browser: browserWS(c.World), services: serviceAddrs(c.World), suite: s, nowFn: now,
+		keyless: d.rec.Keyless != nil})
 	if !d.started && d.rec.Incomplete == "" {
 		d.rec.Incomplete = "Drive never started the agent"
 	}
@@ -1538,7 +1539,7 @@ func scriptedDrive(s *Suite, c Case, reply func(f *Fake, kind, name, msg string)
 		setup(f)
 	}
 	d := newDryHandle(c, f.r.RunID, f.r.State)
-	d.rec.RunDate = f.r.RunDate
+	d.rec.RunDate, d.rec.Keyless = f.r.RunDate, f.r.Keyless // a keyless setup (Fake.Keyless) renders {{keyless}} true
 	d.onTurn = func(t *rec.Turn) {
 		f.cur = t.Name
 		f.mention(t.Name)

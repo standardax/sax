@@ -2453,6 +2453,10 @@ can still ask for a weak test where no lint catches it.
   (`TestSuiteVersionAlways`, `TestV2AcmeMail`).
 - A v2 run reads its folders from the config's own folder: a `-suite-dir` anywhere else is refused
   (`TestV2SuiteDir`).
+- A v2 case's key sentence and default go-ahead follow the run's mode: a keyless run (`-keyless`) gets where the key
+  will be and that a refusal is expected, a keyed run where it is, rendered by `{{keyless}}`, which the runner, the dry
+  drive and offline Exec set from the run; a follow-up's template is checked in both branches at load, and an
+  unrendered `{{if keyless}}` is never sent (`TestV2KeylessWording`, `TestWordingByMode`, `TestFollowUpKeylessBranches`).
 - `--fail-on` judges only what the command itself wrote into a new or empty `-run-dir`, compares thresholds exactly,
   and exits 5 when it can't judge (the command's own exit first, then 5, then 4): among them `discover.blockers` while
   a blocker check is undecided (inconclusive, timed out or not tested, listed in `report.json` as
