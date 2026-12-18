@@ -124,7 +124,7 @@ type (
 // LoadConfig reads and validates vendor.json (checkconfig.Decode and Validate), and its pick
 // study's starter folder (validatePickRepo).
 func LoadConfig(path string) (*Config, error) {
-	b, err := os.ReadFile(path)
+	b, err := configv2.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}

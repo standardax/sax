@@ -109,23 +109,23 @@ func (r *yamlReader) fail(n *yaml.Node, code, msg, fix string) {
 	r.d.errPos(r.pos(n), "", code, msg, fix)
 }
 
-// source is the text at n's position, to the end of its line.
-func (r *yamlReader) source(n *yaml.Node) string {
-	if n.Line < 1 || n.Line > len(r.ln.starts) {
-		return ""
+// source is the text at n's position, to the end of its line (yaml.v3 counts columns in
+// characters: the line's index finds the byte). It's the file's own bytes, never copied.
+func (r *yamlReader) source(n *yaml.Node) []byte {
+	off := r.ln.offset(n.Line, n.Column)
+	if off < 0 {
+		return nil
 	}
-	start := r.ln.starts[n.Line-1]
 	end := len(r.b)
 	if n.Line < len(r.ln.starts) {
 		end = r.ln.starts[n.Line]
 	}
-	line := string(r.b[start:end])
-	// yaml.v3 counts columns in characters.
-	for i := 1; i < n.Column && line != ""; i++ {
-		_, w := utf8.DecodeRuneInString(line)
-		line = line[w:]
-	}
-	return line
+	return r.b[off:end]
+}
+
+// startsWith reports whether the text at n's position starts with prefix.
+func (r *yamlReader) startsWith(n *yaml.Node, prefix string) bool {
+	return bytes.HasPrefix(r.source(n), []byte(prefix))
 }
 
 func (r *yamlReader) node(y *yaml.Node, depth int) *Node {
@@ -148,15 +148,15 @@ func (r *yamlReader) node(y *yaml.Node, depth int) *Node {
 	if y.Anchor != "" {
 		r.fail(y, "V-YAML-FEATURE", "anchors (&name) aren't allowed", "write the value out, or name shared steps in step_sets")
 	}
-	if y.Style&yaml.TaggedStyle != 0 || strings.HasPrefix(r.source(y), "!") {
+	if y.Style&yaml.TaggedStyle != 0 || r.startsWith(y, "!") {
 		r.fail(y, "V-YAML-FEATURE", "tags (!...) aren't allowed", "write the value as it is; quote it to make it text")
 	}
 	at := r.pos(y)
 	switch y.Kind {
 	case yaml.MappingNode:
-		if y.Style&yaml.FlowStyle != 0 && strings.HasPrefix(r.source(y), "{{") {
+		if y.Style&yaml.FlowStyle != 0 && r.startsWith(y, "{{") {
 			r.fail(y, "V-YAML-TEMPLATE", "a value starting with {{ must be quoted: YAML reads it as a map",
-				"write "+quoted(strings.TrimSpace(templateAt(r.source(y)))))
+				"write "+quoted(strings.TrimSpace(templateAt(string(r.source(y))))))
 			return nil
 		}
 		n := &Node{Kind: Map, Pos: at}
@@ -172,7 +172,7 @@ func (r *yamlReader) node(y *yaml.Node, depth int) *Node {
 			case k.Kind != yaml.ScalarNode:
 				r.fail(k, "V-YAML-FEATURE", "a key must be text, not a list or map", "")
 				continue
-			case k.Style&yaml.TaggedStyle != 0 || strings.HasPrefix(r.source(k), "!"):
+			case k.Style&yaml.TaggedStyle != 0 || r.startsWith(k, "!"):
 				r.fail(k, "V-YAML-FEATURE", "tags (!...) aren't allowed", "")
 				continue
 			case len(k.Value) > r.lim.maxScalar:

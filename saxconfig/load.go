@@ -23,7 +23,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -81,9 +80,6 @@ func Schema() []byte {
 	return b
 }
 
-// maxConfigBytes caps what Load reads.
-const maxConfigBytes = 4 << 20
-
 // Load reads the config suite at path and builds its suite, with hooks for the {"hook": ...} it
 // names (nil: none, and a hook is a problem). Relative paths in it (cases' repos, references,
 // grading folders) are relative to its folder, which is the suite's directory: run sax's commands
@@ -140,22 +136,17 @@ type Config struct {
 
 // Open is Load, keeping the config: its tests (RunTests) and steps in words.
 func Open(path string, hooks Hooks) (*Config, error) {
-	f, err := os.Open(path)
+	// A regular file only, read to at most its format's cap (4 MiB for JSON, 512 KiB for YAML).
+	b, err := configv2.ReadFile(path)
 	if err != nil {
 		return nil, err
-	}
-	defer f.Close()
-	b := make([]byte, maxConfigBytes+1)
-	n, _ := readFull(f, b)
-	if n > maxConfigBytes {
-		return nil, fmt.Errorf("%s: larger than %d MiB", path, maxConfigBytes>>20)
 	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		abs = path
 	}
 	// A v2 config (sax.yaml, or JSON with "version": 2) loads as its expansion; a v1 one as it is.
-	doc, exp, warns, err := configv2.Document(abs, b[:n])
+	doc, exp, warns, err := configv2.Document(abs, b)
 	if err != nil {
 		return nil, err
 	}
@@ -196,18 +187,6 @@ func inV2(ps Problems, exp *configv2.Expansion) Problems {
 		}
 	}
 	return out
-}
-
-func readFull(f *os.File, b []byte) (int, error) {
-	n := 0
-	for n < len(b) {
-		m, err := f.Read(b[n:])
-		n += m
-		if err != nil {
-			return n, err
-		}
-	}
-	return n, nil
 }
 
 // Parse builds a config suite from its bytes; path names it in positions (and its folder is the

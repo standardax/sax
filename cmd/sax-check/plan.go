@@ -47,7 +47,7 @@ func checkPlanFlags(o options, stderr io.Writer) int {
 // sax.lock's beside it. sax-check suite sets it on the suites it builds (suite.Suite.ConfigID), so
 // a plan sees one config whichever command runs.
 func configIdentity(configPath string) (string, error) {
-	b, err := os.ReadFile(configPath)
+	b, err := configv2.ReadFile(configPath)
 	if err != nil {
 		return "", err
 	}

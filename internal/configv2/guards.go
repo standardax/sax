@@ -121,7 +121,7 @@ func (e *expander) guard(g *Node, caseID string) {
 
 func (e *expander) addGuard(name string, at *Node, g *obj) {
 	if p, dup := e.guardIdx[name]; dup {
-		e.d.add(Diagnostic{File: at.Pos.File, Line: at.Pos.Line, Col: at.Pos.Col, Code: "V-DUPLICATE", Level: Error, Path: at.Path,
+		e.d.add(Diagnostic{File: at.Pos.File, Line: at.Pos.Line, Col: at.Pos.Col, Code: "V-DUPLICATE", Level: Error, Path: at.Path(),
 			Message: fmt.Sprintf("two guards are named %q", name), Fix: "give each guard its own name",
 			Related: []Related{{File: p.File, Line: p.Line, Note: "the other"}}})
 		return
