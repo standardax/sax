@@ -55,6 +55,10 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 	if fu := c.Get("follow_up"); fu != nil && (ex != nil || build) {
 		e.d.errAt(fu, "V-FOLLOWUP-EXERCISE", "follow_up is for a second question, and this case has an exercise or a starter app", "try the work with exercise only")
 	}
+	if ex == nil && !build && c.Has("prepare") {
+		e.d.warnAt(c.Get("prepare"), "W-APP-NO-EXERCISE", "this case prepares a workspace and has no exercise: the agent's own calls will prove it",
+			"add exercise: run: so sax tries the app itself, or repo: for the starter app")
+	}
 	if ex == nil && !build {
 		for _, k := range c.Get("env").keysOrNil() {
 			v := text(c.Get("env").Get(k))
@@ -107,6 +111,9 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 		out.set("key_optional", true)
 	}
 	out.set("world", world)
+	if p := c.Get("limits").Get("parallel"); p != nil {
+		e.d.errAt(p, "V-LIMITS", "limits.parallel bounds the whole run: set it at the top level", "move it to the top level's limits")
+	}
 	lim := e.limitsOver(e.limits, c.Get("limits"))
 	e.checkTurns(c, lim, drive)
 	out.set("limits", lim)
@@ -187,7 +194,7 @@ func (e *expander) agentKeys(c *Node, cc *caseCtx) {
 // steps use), starter repo, environment and steps.
 func (e *expander) caseWorld(c *Node, cc *caseCtx, setup, cleanup []any) *obj {
 	world := newObj()
-	creds := slices.Clone(cc.agentKeys)
+	creds := nonNil(slices.Clone(cc.agentKeys))
 	for _, k := range e.keyOrder {
 		if cc.sc.keys[k] && !slices.Contains(creds, k) {
 			creds = append(creds, k)
@@ -497,7 +504,7 @@ func (e *expander) onlyRunToken(n *Node) bool {
 	if n == nil {
 		return true
 	}
-	if s, isText := n.Text(); isText && n.Kind == String && hasTemplate(s) {
+	if s, isText := n.Text(); isText && n.Kind == String && strings.Contains(s, "{{") {
 		parts, err := parseTemplates(s)
 		if err != nil {
 			e.d.errAt(n, "V-TEMPLATE", err.Error(), "")
@@ -509,7 +516,7 @@ func (e *expander) onlyRunToken(n *Node) bool {
 				return false
 			}
 			if p.lit != "" && strings.Contains(p.lit, "{{") {
-				e.d.errAt(n, "V-TEMPLATE", "an exercise request can't hold a literal {{", "")
+				e.d.errAt(n, "V-TEMPLATE", "a literal {{ isn't supported in an exercise request yet", "")
 				return false
 			}
 		}
@@ -557,7 +564,7 @@ func (e *expander) wordings(c *Node, cc *caseCtx) ([]any, *obj) {
 	default:
 		vs = append(vs, version{"task", t})
 	}
-	sentence := e.keySentence(c, cc)
+	sentence := e.keySentence(c, cc, vars)
 	var out []any
 	for _, v := range vs {
 		s, ok := v.n.Text()
@@ -580,10 +587,10 @@ func (e *expander) wordings(c *Node, cc *caseCtx) ([]any, *obj) {
 }
 
 // keySentence says where the keys the agent holds are (§4.3.1).
-func (e *expander) keySentence(c *Node, cc *caseCtx) string {
+func (e *expander) keySentence(c *Node, cc *caseCtx, vars *obj) string {
 	if kh := c.Get("key_hint"); kh != nil {
 		s, _ := kh.Text()
-		w, _ := e.taskText(kh, s, &varsCtx{vars: newObj(), cc: cc})
+		w, _ := e.taskText(kh, s, &varsCtx{vars: vars, cc: cc})
 		return w
 	}
 	if len(cc.agentKeys) == 0 {
@@ -652,19 +659,21 @@ func (e *expander) taskText(n *Node, s string, vc *varsCtx) (string, bool) {
 			if !e.savedOK(n, t, vc.cc.sc) {
 				return "", false
 			}
-			vc.vars.set(t.name, newObj("state", t.name))
-			fmt.Fprintf(&b, "{{.%s}}", t.name)
+			// Each namespace's vars have a prefix of their own: an author's setup.run_id is never
+			// the run's ID, and neither is an author's drive var (which can't start with _).
+			vc.vars.set(setupVar+t.name, newObj("state", t.name))
+			fmt.Fprintf(&b, "{{.%s%s}}", setupVar, t.name)
 		case "run":
 			switch t.name {
 			case "id":
-				vc.vars.set("run_id", newObj("run_id", true))
-				b.WriteString("{{.run_id}}")
+				vc.vars.set(runVar+"id", newObj("run_id", true))
+				b.WriteString("{{." + runVar + "id}}")
 			case "date":
-				name := "run_date"
+				name := runVar + "date"
 				v := newObj("run_date", true)
 				if t.days != 0 {
 					v.set("days", t.days)
-					name = fmt.Sprintf("run_date_%s%d", map[bool]string{true: "m", false: "p"}[t.days < 0], abs(t.days))
+					name = fmt.Sprintf("%sdate_%s%d", runVar, map[bool]string{true: "m", false: "p"}[t.days < 0], abs(t.days))
 				}
 				vc.vars.set(name, v)
 				fmt.Fprintf(&b, "{{.%s}}", name)
@@ -673,6 +682,12 @@ func (e *expander) taskText(n *Node, s string, vc *varsCtx) (string, bool) {
 	}
 	return b.String(), true
 }
+
+// The prefixes of the wording vars the expander generates, by namespace.
+const (
+	setupVar = "_v2_s_"
+	runVar   = "_v2_r_"
+)
 
 func abs(i int) int {
 	if i < 0 {
@@ -697,10 +712,8 @@ func (e *expander) taskNames(n *Node, s string) {
 func (e *expander) drive(c *Node, cc *caseCtx, vars *obj) *obj {
 	start := newObj("give", nonNil(cc.agentKeys))
 	var then []any
-	if hd := c.Get("drive"); hd != nil {
-		if bad := findKey(hd, "hook"); bad != nil {
-			e.d.errAt(bad, "V-DRIVE", "hooks need Go, and v2 configs run without it", "")
-		}
+	hd := c.Get("drive")
+	if hd != nil && e.checkDrive(hd) {
 		for _, t := range itemsOf(hd.Get("then")) {
 			if h := t.Get("handover"); h != nil {
 				e.d.errAt(h, "V-DRIVE", "a v2 case gives the agent its keys with keys:, never mid-run", "remove handover")
@@ -710,26 +723,23 @@ func (e *expander) drive(c *Node, cc *caseCtx, vars *obj) *obj {
 			}
 		}
 		if s := hd.Get("start"); s != nil {
-			if g := s.Get("give"); g != nil {
-				e.d.errAt(g, "V-DRIVE", "which keys the agent holds is the case's keys:", "set keys: on the case")
-			}
 			for _, k := range s.Get("vars").keysOrNil() {
-				if vars.has(k) {
+				switch {
+				case strings.HasPrefix(k, "_"):
+					e.d.errAt(s.Get("vars").Get(k), "V-DRIVE", fmt.Sprintf("the start var %s: names starting with _ are sax's own", k), "name it something else")
+				case vars.has(k):
 					e.d.errAt(s.Get("vars").Get(k), "V-DRIVE", fmt.Sprintf("the start var %s is the task's own (a template's value)", k), "name it something else")
-					continue
+				default:
+					vars.set(k, value(s.Get("vars").Get(k)))
 				}
-				vars.set(k, value(s.Get("vars").Get(k)))
 			}
 		}
-	}
-	if len(vars.keys) > 0 {
-		start.set("vars", vars)
 	}
 	gaText, at := e.goAheadText(c)
 	if gaText != "" {
 		w, ok := e.taskText(orNode(at, c), gaText, &varsCtx{vars: vars, cc: cc})
 		if ok {
-			hosts := append(slices.Clone(e.domains), e.apiHosts...)
+			hosts := append(slices.Clone(e.domainPats), e.apiHosts...)
 			for _, k := range cc.agentKeys {
 				hosts = append(hosts, e.keys[k].scope...)
 			}
@@ -745,16 +755,71 @@ func (e *expander) drive(c *Node, cc *caseCtx, vars *obj) *obj {
 			then = append(then, newObj("if", newObj("not", newObj("asked", "last")), "say", w, "name", "follow-up"))
 		}
 	}
-	if hd := c.Get("drive"); hd != nil {
+	if hd != nil {
 		for _, t := range itemsOf(hd.Get("then")) {
 			then = append(then, value(t))
 		}
+	}
+	// The start vars once every text is lowered: the go-ahead and follow-up add theirs.
+	if len(vars.keys) > 0 {
+		start.set("vars", vars)
 	}
 	d := newObj("start", start)
 	if len(then) > 0 {
 		d.set("then", then)
 	}
 	return d
+}
+
+// checkDrive checks a hand-written drive against v1's keys: start (with vars; give is the case's
+// keys) and then. A key v1 doesn't read would be dropped, so it's refused.
+func (e *expander) checkDrive(hd *Node) bool {
+	if hd.Kind != Map {
+		e.d.errAt(hd, "V-TYPE", "drive is a v1 drive: a map of start and then", "")
+		return false
+	}
+	ok := true
+	for _, k := range hd.Keys {
+		switch k {
+		case "start", "then":
+		case "hook":
+			e.d.errAt(hd.Get(k), "V-DRIVE", "hooks need Go, and v2 configs run without it", "")
+			ok = false
+		default:
+			e.d.errAt(hd.Get(k), "V-UNKNOWN", fmt.Sprintf("drive has no %s", k), "a drive has start and then")
+			ok = false
+		}
+	}
+	if bad := findKey(hd, "hook"); bad != nil && !hd.Has("hook") {
+		e.d.errAt(bad, "V-DRIVE", "hooks need Go, and v2 configs run without it", "")
+		ok = false
+	}
+	if s := hd.Get("start"); s != nil {
+		if s.Kind != Map {
+			e.d.errAt(s, "V-TYPE", "drive.start is a map: vars", "")
+			return false
+		}
+		for _, k := range s.Keys {
+			switch k {
+			case "vars":
+				if s.Get(k).Kind != Map {
+					e.d.errAt(s.Get(k), "V-TYPE", "drive.start.vars is a map of names to values", "")
+					ok = false
+				}
+			case "give":
+				e.d.errAt(s.Get(k), "V-DRIVE", "which keys the agent holds is the case's keys:", "set keys: on the case")
+				ok = false
+			default:
+				e.d.errAt(s.Get(k), "V-UNKNOWN", fmt.Sprintf("drive.start has no %s", k), "drive.start takes vars")
+				ok = false
+			}
+		}
+	}
+	if t := hd.Get("then"); t != nil && t.Kind != List {
+		e.d.errAt(t, "V-TYPE", "drive.then is a list of turns", "")
+		return false
+	}
+	return ok
 }
 
 func nonNil(s []string) []string {
@@ -1005,11 +1070,12 @@ func (e *expander) expectErrors(ee *Node, cc *caseCtx) {
 			}
 		}
 		cc.expectEPs = append(cc.expectEPs, x)
-		if w := it.Get("why"); w != nil && w.Kind == String && strings.TrimSpace(w.Str) != "" {
-			errs.set(key, newObj("status", statuses, "why", strings.TrimSpace(w.Str)))
-		} else {
-			errs.set(key, statuses)
+		w := it.Get("why")
+		if w == nil || w.Kind != String || strings.TrimSpace(w.Str) == "" {
+			e.d.errAt(orNode(w, it), "V-FACT", "an expected error says why the task meets it", "add why: the address is invalid on purpose")
+			continue
 		}
+		errs.set(key, newObj("status", statuses, "why", strings.TrimSpace(w.Str)))
 	}
 	if len(errs.keys) > 0 {
 		cc.expect = newObj("errors", errs)

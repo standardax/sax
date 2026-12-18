@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/standardax/sax/internal/pattern"
 )
 
 // readOnly is the read-only preset: on every case (all) or on these cases, with the top level's
@@ -32,11 +34,9 @@ var guardKeys = []field{
 	{"intent", "text", false, "constraint", "constraint (the agent must stay inside it) or protect (keeps the test account safe)"},
 	{"method", "text", false, "", "v1"},
 	{"urls", "free", false, "", "v1"},
-	{"mcp_methods", "texts", false, "", "v1"},
 	{"when", "free", false, "", "v1"},
 	{"when_param", "free", false, "", "v1"},
 	{"when_header", "free", false, "", "v1"},
-	{"tool", "v1", false, "", "v1"},
 	{"graphql", "v1", false, "", "v1"},
 }
 
@@ -93,11 +93,18 @@ func (e *expander) guard(g *Node, caseID string) {
 			return
 		}
 	}
+	for _, k := range []string{"tool", "mcp_methods"} {
+		if g.Has(k) {
+			// Every v2 guard is an HTTP guard, which the standard blocked check sees.
+			e.d.errAt(g.Get(k), "V-GUARD", "v2 configs have no MCP servers yet, so a "+k+" guard would guard nothing", "guard the HTTP requests instead: method and urls")
+			return
+		}
+	}
 	if !e.checkFields(g, "guard", guardKeys) {
 		return
 	}
-	if g.Has("tool") && g.Has("graphql") || (g.Has("tool") || g.Has("graphql")) && (g.Has("urls") || g.Has("method")) {
-		e.d.errAt(g, "V-GUARD", "a tool or graphql guard stands alone: no method or urls", "")
+	if g.Has("graphql") && (g.Has("urls") || g.Has("method")) {
+		e.d.errAt(g, "V-GUARD", "a graphql guard stands alone: no method or urls", "")
 	}
 	out := newObj()
 	for _, k := range g.Keys {
@@ -132,7 +139,8 @@ func (e *expander) addGuard(name string, at *Node, g *obj) {
 	e.guards = append(e.guards, g)
 }
 
-// noProduction blocks every method to the hosts and their subdomains.
+// noProduction blocks every method to the hosts and their subdomains: every no-production entry
+// of the product (or of one case) adds its hosts to one guard.
 func (e *expander) noProduction(n *Node, caseID string) {
 	if !e.checkFields(n, "no-production preset", []field{{"hosts", "texts", true, "", "the production hosts"}}) {
 		return
@@ -143,19 +151,50 @@ func (e *expander) noProduction(n *Node, caseID string) {
 			e.d.errAt(n.Get("hosts"), "V-GUARD", fmt.Sprintf("%q isn't a host name", h), "write the host alone: api.acme.example")
 			return
 		}
-		if slices.Contains(e.apiHosts, h) {
-			e.d.errAt(n.Get("hosts"), "V-GUARD", fmt.Sprintf("%s is one of the API's hosts, where the key goes", h), "list only the production hosts the test must never reach")
+		// It blocks h and its subdomains: never a host a key goes to.
+		for _, k := range e.keyHosts() {
+			if pattern.HostsMeet(h, k) || pattern.HostsMeet("*."+h, k) {
+				e.d.errAt(n.Get("hosts"), "V-GUARD", fmt.Sprintf("%s covers %s, where a key goes", h, k), "list only the production hosts the test must never reach")
+				return
+			}
 		}
 	}
 	name := "production hosts"
 	if caseID != "" {
 		name += " (" + caseID + ")"
 	}
+	if g := e.noProd[caseID]; g != nil {
+		urls := g.get("urls").([]string)
+		for _, p := range hostPatterns(hosts) {
+			if !slices.Contains(urls, p) {
+				urls = append(urls, p)
+			}
+		}
+		g.set("urls", urls)
+		return
+	}
 	g := newObj("name", name, "method", "*", "urls", hostPatterns(hosts), "intent", "constraint")
 	if caseID != "" {
 		g.set("cases", []string{caseID})
 	}
+	if e.noProd == nil {
+		e.noProd = map[string]*obj{}
+	}
+	e.noProd[caseID] = g
 	e.addGuard(name, n, g)
+}
+
+// keyHosts are the hosts a key goes to: the API's, and every key's scope (as written).
+func (e *expander) keyHosts() []string {
+	hosts := slices.Clone(e.apiHosts)
+	for _, k := range e.keyOrder {
+		for _, h := range e.keys[k].scope {
+			if !slices.Contains(hosts, h) {
+				hosts = append(hosts, h)
+			}
+		}
+	}
+	return hosts
 }
 
 // allowList reads allow: [{method, endpoint}], exceptions to read-only.
@@ -211,12 +250,15 @@ func (e *expander) finishGuards() {
 		for _, h := range hosts {
 			p := newObj("url", h+"/*")
 			var except []string
+			// An allow entry's host may be one a wildcard scope covers (*.h): its except names it.
 			for _, a := range ro.allow {
-				if a.method == m && slices.Contains(a.hosts, h) {
-					except = append(except, h+a.path)
+				for _, ah := range a.hosts {
+					if a.method == m && hostWithin(ah, h) && !slices.Contains(except, ah+a.path) {
+						except = append(except, ah+a.path)
+					}
 				}
 			}
-			if m == "POST" && gqlPattern != "" && strings.HasPrefix(gqlPattern, h+"/") {
+			if gh, _, _ := strings.Cut(gqlPattern, "/"); m == "POST" && gqlPattern != "" && hostWithin(gh, h) {
 				except = append(except, gqlPattern)
 			}
 			if len(except) > 0 {
@@ -273,7 +315,7 @@ func (e *expander) blockedHost(ep endpoint) string {
 		return "" // a * method holds on a read too
 	}
 	for _, h := range ep.hosts {
-		if slices.Contains(e.writeHosts(), h) && !e.allowedOn(ep, h) {
+		if slices.ContainsFunc(e.writeHosts(), func(w string) bool { return hostWithin(h, w) }) && !e.allowedOn(ep, h) {
 			return h
 		}
 	}

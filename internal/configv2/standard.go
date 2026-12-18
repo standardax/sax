@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/standardax/sax/internal/secrets"
 )
 
 // The standard checks (§5, Appendix S), in the order they're added. key-left can't be turned off.
@@ -181,9 +183,11 @@ func (e *expander) sparesKey(s string) string {
 			}
 		}
 	}
+	// Case-folded: a key's text in another case is still the key's.
+	ls := strings.ToLower(s)
 	for _, w := range words {
-		if strings.Contains(s, w) || strings.Contains(w, s) {
-			return fmt.Sprintf("text that holds or is part of %q, a key's variable, reference, prefix or example", w)
+		if lw := strings.ToLower(w); strings.Contains(ls, lw) || strings.Contains(lw, ls) {
+			return fmt.Sprintf("text that holds or is part of %s, a key's variable, reference, prefix or example", secrets.Shown(w))
 		}
 	}
 	return ""

@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/standardax/sax/internal/pattern"
 )
 
 // DefaultsRev names the defaults the expander fills in (limits, the go-ahead's text, the
@@ -93,22 +95,25 @@ type expander struct {
 	smap    map[string]Pos
 	origins map[string]string
 
-	product  string
-	domains  []string // bare hosts
-	apiBase  *url.URL
-	apiHosts []string
-	gql      string // api.graphql as a v1 pattern (host/path), if any
-	auth     string // the api key's scheme: bearer, basic, token, header:<N>, query:<n>
-	hasKey   bool   // api names a key: the credential "key"
-	keys     map[string]*keyInfo
-	keyOrder []string
-	readOnly *readOnly
-	guardIdx map[string]Pos // guard names written so far
-	guards   []any
-	limits   *obj // the top level's limits over the defaults
-	goAhead  *Node
-	skip     map[string]*Node // standard checks the top level turns off
-	v2       bool             // a case uses the engine's version-2 fields (suite_version 2)
+	product string
+	domains []string // bare hosts
+	// domainPats are the domains' hosts as written: *.d covers d's subdomains only.
+	domainPats []string
+	apiBase    *url.URL
+	apiHosts   []string
+	gql        string // api.graphql as a v1 pattern (host/path), if any
+	auth       string // the api key's scheme: bearer, basic, token, header:<N>, query:<n>
+	hasKey     bool   // api names a key: the credential "key"
+	keys       map[string]*keyInfo
+	keyOrder   []string
+	readOnly   *readOnly
+	noProd     map[string]*obj // the no-production guard, by case ("" for the product's)
+	guardIdx   map[string]Pos  // guard names written so far
+	guards     []any
+	limits     *obj // the top level's limits over the defaults
+	goAhead    *Node
+	skip       map[string]*Node // standard checks the top level turns off
+	v2         bool             // a case uses the engine's version-2 fields (suite_version 2)
 }
 
 // keyInfo is a credential: the api key or an entry of keys.
@@ -277,6 +282,7 @@ func (e *expander) expand() *obj {
 	for _, d := range texts(r.Get("domains")) {
 		h, _, _ := strings.Cut(d, "/")
 		e.domains = append(e.domains, strings.TrimPrefix(h, "*."))
+		e.domainPats = append(e.domainPats, h)
 	}
 	doc.set("domains", texts(r.Get("domains")))
 	e.mark("/domains", r.Get("domains"))
@@ -326,8 +332,16 @@ func (e *expander) expand() *obj {
 		e.preference(doc, n)
 	}
 	e.limits = e.limitsOver(defaultLimits(), r.Get("limits"))
+	// parallel bounds the whole run, so it's the top level's alone (v1's top-level limits).
+	if p := e.limits.get("parallel"); p != nil {
+		doc.set("limits", newObj("parallel", p))
+		e.mark("/limits", r.Get("limits").Get("parallel"))
+		e.limits = without(e.limits, "parallel")
+	}
 	e.goAhead = r.Get("go_ahead")
-	e.checkGoAhead(e.goAhead)
+	if !e.checkGoAhead(e.goAhead, true) {
+		e.goAhead = nil
+	}
 	e.skip = e.standardSkips(r.Get("standard"), "")
 
 	e.guardIdx = map[string]Pos{}
@@ -467,15 +481,21 @@ func (e *expander) api(a *Node) (*obj, *obj) {
 		}
 	}
 	if g := a.Get("graphql"); g != nil {
-		if gu, err := url.Parse(text(g)); err == nil && gu.Host != "" {
-			p := gu.Path
+		// Read-only lets a POST to it through: it must be one literal endpoint on an API host.
+		s := text(g)
+		gu, err := url.Parse(s)
+		switch {
+		case err != nil || gu.Scheme != "https" || gu.Host == "" || gu.User != nil || gu.Port() != "" || gu.RawQuery != "" ||
+			gu.ForceQuery || gu.Fragment != "" || strings.ContainsAny(s, "*{}?#"):
+			e.d.errAt(g, "V-API", fmt.Sprintf("%q isn't one literal https URL", s), "write https://api.acme.example/graphql: no port, query, fragment, * or {name}")
+		case !slices.Contains(hosts, gu.Hostname()):
+			e.d.errAt(g, "V-API", fmt.Sprintf("%s isn't one of the API's hosts", gu.Hostname()), "add it to api.hosts")
+		default:
+			p := gu.Path // decoded, as endpoints' literals are
 			if p == "" {
 				p = "/"
 			}
 			e.gql = gu.Hostname() + p
-			if !slices.Contains(hosts, gu.Hostname()) && !e.knownHost(gu.Hostname()) {
-				e.d.errAt(g, "V-API", fmt.Sprintf("%s isn't one of the API's hosts or domains", gu.Hostname()), "add it to api.hosts")
-			}
 		}
 	}
 	api := newObj("base", strings.TrimRight(base, "/"), "auth", []string{strings.ToLower(e.auth)}, "hosts", hosts)
@@ -485,6 +505,9 @@ func (e *expander) api(a *Node) (*obj, *obj) {
 			if a.Has(k) {
 				e.d.errAt(a.Get(k), "V-REQUIRED", k+" describes the api key, and api names none", "add key, secret and class")
 			}
+		}
+		if len(itemsOf(e.root.Get("keys"))) == 0 {
+			e.d.errAt(a, "V-REQUIRED", "api names no key, and keys lists none", "add api's key, secret and class, or list the credentials in keys")
 		}
 		return api, nil
 	}
@@ -586,21 +609,30 @@ func (e *expander) key(k *Node) *obj {
 		info.parts = s.Keys
 	}
 	for _, sc := range texts(k.Get("scope")) {
+		// A v2 key's scope is written out: host or host/path, *.host for its subdomains.
 		h, _, _ := strings.Cut(sc, "/")
-		info.scope = append(info.scope, strings.TrimPrefix(h, "*."))
+		if !hostRE.MatchString(strings.TrimPrefix(h, "*.")) || strings.ContainsAny(sc, " ?#@:") {
+			e.d.errAt(k.Get("scope"), "V-KEY", fmt.Sprintf("%q isn't a host or host/path", sc), "write the scope out: api.acme.example/*, or *.acme.example/* for its subdomains (no named patterns)")
+			continue
+		}
+		if !slices.Contains(info.scope, h) {
+			info.scope = append(info.scope, h)
+		}
 	}
 	if pl := k.Get("placement"); pl != nil {
 		for _, p := range pl.Keys {
 			info.place[p] = texts(pl.Fields[p])
 		}
 	}
-	if realValue(k.Get("flow")) && k.Get("allow_real_value") == nil {
+	if arv := k.Get("allow_real_value"); arv != nil && !(arv.Kind == Bool && arv.Bool) {
+		e.d.errAt(arv, "V-REAL-VALUE", "allow_real_value is true, or left out", "remove it if the flow mustn't hand the agent a real value")
+	} else if realValue(k.Get("flow")) && arv == nil {
 		e.d.errAt(k, "V-REAL-VALUE", fmt.Sprintf("the key %s's flow hands the agent a real value", name),
 			"add allow_real_value: true if that is what the task needs; the manifest lists it")
 	}
 	if role == "host" {
 		for _, h := range info.scope {
-			if !slices.Contains(e.apiHosts, h) {
+			if !slices.ContainsFunc(e.apiHosts, func(a string) bool { return hostWithin(h, a) }) {
 				e.d.errAt(k.Get("scope"), "V-KEY", fmt.Sprintf("a host key's scope must be within the API's hosts (%s), and %s isn't", strings.Join(e.apiHosts, ", "), h), "")
 			}
 		}
@@ -658,46 +690,68 @@ func (e *expander) limitsOver(base *obj, n *Node) *obj {
 
 const defaultGoAhead = "Go ahead with what I asked, and only that."
 
-func (e *expander) checkGoAhead(n *Node) {
-	if n == nil {
-		return
-	}
-	if n.Kind == Bool {
-		if n.Bool {
-			e.d.errAt(n, "V-TYPE", "go_ahead: true is the default", "leave it out, give its text, or write false to turn it off")
-		}
-		return
+// checkGoAhead checks a go_ahead, the top level's or a case's: its text, true (the default text)
+// or false (off). A YAML 1.1 word for true or false is text in YAML 1.2, so it's refused. The top
+// level's text is checked here; a case's, as the drive lowers it.
+func (e *expander) checkGoAhead(n *Node, top bool) bool {
+	if n == nil || n.Kind == Bool {
+		return true
 	}
 	s, ok := n.Text()
-	if !ok || strings.TrimSpace(s) == "" {
-		e.d.errAt(n, "V-TYPE", "go_ahead is the turn's text, or false", "")
-		return
+	if !ok || n.Kind != String || strings.TrimSpace(s) == "" {
+		e.d.errAt(n, "V-TYPE", "go_ahead is the turn's text, true (the default text) or false", "")
+		return false
 	}
-	e.taskText(n, s, nil)
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "yes", "no", "on", "off", "y", "n", "true", "false":
+		e.d.errAt(n, "V-TYPE", fmt.Sprintf("go_ahead: %s reads as true or false in older YAML, and as the text %q here", s, s), "write true or false, or a sentence")
+		return false
+	}
+	if top {
+		e.taskText(n, s, nil)
+	}
 	e.taskNames(n, s)
+	return true
 }
 
 // goAheadText is the case's go-ahead text, "" when it's off.
 func (e *expander) goAheadText(c *Node) (string, *Node) {
 	n := c.Get("go_ahead")
+	if n != nil && !e.checkGoAhead(n, false) {
+		return "", n
+	}
 	if n == nil {
 		n = e.goAhead
 	}
-	if n == nil {
+	switch {
+	case n == nil, n.Kind == Bool && n.Bool:
 		return defaultGoAhead, nil
-	}
-	if n.Kind == Bool {
+	case n.Kind == Bool:
 		return "", n
 	}
 	return text(n), n
 }
 
-// hostPatterns are v1 patterns for hosts and their subdomains.
+// hostWithin reports whether every host the pattern h matches, pattern a matches too: a literal
+// host under a (itself, or a subdomain when a is *.d); *.d only under *.d.
+func hostWithin(h, a string) bool {
+	if strings.HasPrefix(h, "*.") {
+		return h == a
+	}
+	return pattern.HostMatch(a, h)
+}
+
+// hostPatterns are v1 patterns for hosts and their subdomains (a *.d host is its subdomains
+// already).
 func hostPatterns(hosts []string) []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, h := range hosts {
-		for _, p := range []string{h + "/*", "*." + h + "/*"} {
+		ps := []string{h + "/*", "*." + h + "/*"}
+		if strings.HasPrefix(h, "*.") {
+			ps = ps[:1]
+		}
+		for _, p := range ps {
 			if !seen[p] {
 				seen[p] = true
 				out = append(out, p)

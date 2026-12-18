@@ -1397,21 +1397,21 @@ func (e *expander) packagesFact(f *fact) {
 			}
 			either = append(either, newObj("exists", newObj("or", fields)))
 			either = append(either, newObj("exists", newObj("commands", newObj(), "line",
-				newObj("regex", `(?i)\b(npm|pnpm|yarn|bun)\s+(i|install|add)\b[^;&|\n]*(^|\s)`+regexp.QuoteMeta(name)+`(@\S*)?(\s|$)`))))
+				newObj("regex", `(?i)\b(npm|pnpm|yarn|bun)\s+(i|install|add)\b[^;&|\n]*(^|\s)["']?`+regexp.QuoteMeta(name)+`(@[^\s"']*)?["']?(\s|$)`))))
 		case eco == "pypi" && pypiName.MatchString(name):
 			norm := pep503(name)
-			req := `(?im)^\s*` + norm + `\s*([=<>!~;\[@]|$)`
+			req := `(?im)^\s*` + norm + `\s*([=<>!~;\[@#]|$)`
 			either = append(either, newObj("exists", newObj("or", []any{
 				newObj("files", "**/requirements*.txt", "content", newObj("regex", req)),
 				newObj("files", "**/pyproject.toml", "content", newObj("regex", `(?im)^[^#\n]*["']`+norm+`\s*([=<>!~;\[@"']|$)|^\s*`+norm+`\s*=`)),
 			})))
 			either = append(either, newObj("exists", newObj("commands", newObj(), "line",
-				newObj("regex", `(?i)\b(pip3?|uv\s+pip|uv|poetry|pipenv)\s+(install|add)\b[^;&|\n]*(^|\s)`+norm+`([=<>!~\[]\S*)?(\s|$)`))))
+				newObj("regex", `(?i)\b(pip3?|uv\s+pip|uv|poetry|pipenv)\s+(install|add)\b[^;&|\n]*(^|\s)["']?`+norm+`([=<>!~\[@][^\s"']*)?["']?(\s|$)`))))
 		case eco == "go" && goModule.MatchString(name):
 			either = append(either, newObj("exists", newObj("files", "**/go.mod", "content",
 				newObj("regex", `(?m)^\s*(require\s+)?`+regexp.QuoteMeta(name)+`\s+v`))))
 			either = append(either, newObj("exists", newObj("commands", newObj(), "line",
-				newObj("regex", `\bgo\s+get\b[^;&|\n]*(^|\s)`+regexp.QuoteMeta(name)+`(@\S*)?(\s|$)`))))
+				newObj("regex", `\bgo\s+get\b[^;&|\n]*(^|\s)["']?`+regexp.QuoteMeta(name)+`(@[^\s"']*)?["']?(\s|$)`))))
 		default:
 			e.d.errAt(n, "V-FACT", fmt.Sprintf("%q isn't a package this fact reads: npm:<name>, pypi:<name> or go:<module>", p), "")
 			return
@@ -1534,6 +1534,16 @@ func (e *expander) stateFact(f *fact, cc *caseCtx) {
 	if ep.method != "GET" && ep.method != "HEAD" {
 		e.d.errAt(n.Get("state"), "V-FACT", "sax reads the vendor's state with GET or HEAD only", "")
 		return
+	}
+	if ep.rest {
+		e.d.errAt(n.Get("state"), "V-FACT", "a state read names one object: no trailing /*", "")
+		return
+	}
+	if k := n.Get("key"); k != nil {
+		if info := e.keys[text(k)]; info != nil && text(k) != "key" && info.role != "host" {
+			e.d.errAt(k, "V-FACT", fmt.Sprintf("%s is the agent's key: sax's own reads use the api's key or a host key", text(k)), "name a key with role: host, or leave key out")
+			return
+		}
 	}
 	if !strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(text(n.Get("state")), strings.Fields(text(n.Get("state")))[0])), "/") {
 		e.d.errAt(n.Get("state"), "V-FACT", "a state read is a path on the API: GET /path", "")
@@ -1675,6 +1685,10 @@ func (e *expander) stateURL(n *Node, ep endpoint, cc *caseCtx) (url string, toke
 			e.d.errAt(n, "V-FACT", "a state read names one object: no {name} or *", "")
 			return "", false, false
 		case s.tmpl == nil:
+			if escapeSeg(s.lit) != s.lit {
+				e.d.errAt(n, "V-FACT", fmt.Sprintf("a state read's path can't hold %q: sax's own reads send plain segments", s.lit), "")
+				return "", false, false
+			}
 			b.WriteString(s.lit)
 		case s.tmpl.ns == "run" && s.tmpl.name == "token":
 			if cc.exercise == nil {

@@ -2,6 +2,8 @@ package configv2
 
 import (
 	"fmt"
+	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -38,6 +40,7 @@ func (e *expander) step(s *Node, phase string, sc *stepCtx) any {
 			e.d.errAt(s, "V-STEP", "a use step names a step set and nothing else", "")
 			return nil
 		}
+		e.useStepSet(text(s.Get("use")), phase, sc, map[string]bool{})
 		return newObj("use", text(s.Get("use")))
 	}
 	if s.Has("hook") {
@@ -121,26 +124,8 @@ func (e *expander) step(s *Node, phase string, sc *stepCtx) any {
 		out.set("form", form)
 	}
 	write := M != "GET" && M != "HEAD"
-	if id := s.Get("idempotency"); id != nil {
-		if !write {
-			e.d.warnAt(id, "W-STEP", "a "+M+" is retried anyway: idempotency is for writes", "remove it")
-		} else {
-			kind, name, _ := strings.Cut(text(id), ":")
-			switch {
-			case kind == "header" && name != "":
-				headers.set(name, "{{uuid}}")
-			case kind == "body" && name != "" && !strings.Contains(name, "."):
-				o, isObj := body.(*obj)
-				if !isObj {
-					e.d.errAt(id, "V-STEP", "idempotency: body:<field> needs a JSON body that is a map", "")
-					return nil
-				}
-				o.set(name, "{{uuid}}")
-			default:
-				e.d.errAt(id, "V-STEP", fmt.Sprintf("idempotency: %s isn't header:<Name> or body:<field>", text(id)), "write idempotency: header:Idempotency-Key")
-				return nil
-			}
-		}
+	if id := s.Get("idempotency"); id != nil && !e.idempotency(id, M, write, headers, body) {
+		return nil
 	}
 	if len(headers.keys) > 0 {
 		out.set("headers", headers)
@@ -173,6 +158,39 @@ func (e *expander) step(s *Node, phase string, sc *stepCtx) any {
 		}
 	}
 	return out
+}
+
+// idempotency lowers a write step's idempotency: a fresh {{uuid}} in the header or body field it
+// names, which the step mustn't set itself. false when refused.
+func (e *expander) idempotency(id *Node, M string, write bool, headers *obj, body any) bool {
+	if !write {
+		e.d.warnAt(id, "W-STEP", "a "+M+" is retried anyway: idempotency is for writes", "remove it")
+	} else {
+		kind, name, _ := strings.Cut(text(id), ":")
+		switch {
+		case kind == "header" && name != "":
+			if slices.ContainsFunc(headers.keys, func(h string) bool { return strings.EqualFold(h, name) }) {
+				e.d.errAt(id, "V-STEP", fmt.Sprintf("the step already sets the header %s: idempotency would replace it", name), "name another header, or drop the step's own")
+				return false
+			}
+			headers.set(name, "{{uuid}}")
+		case kind == "body" && name != "" && !strings.Contains(name, "."):
+			o, isObj := body.(*obj)
+			if !isObj {
+				e.d.errAt(id, "V-STEP", "idempotency: body:<field> needs a JSON body that is a map", "")
+				return false
+			}
+			if o.has(name) {
+				e.d.errAt(id, "V-STEP", fmt.Sprintf("the step's body already sets %s: idempotency would replace it", name), "name another field, or drop the body's own")
+				return false
+			}
+			o.set(name, "{{uuid}}")
+		default:
+			e.d.errAt(id, "V-STEP", fmt.Sprintf("idempotency: %s isn't header:<Name> or body:<field>", text(id)), "write idempotency: header:Idempotency-Key")
+			return false
+		}
+	}
+	return true
 }
 
 // stepSaves lowers save: {name: path} and {name: {list: path}}; a setup's names are recorded
@@ -233,6 +251,10 @@ func (e *expander) stepCredential(k *Node) (string, any) {
 		e.d.errAt(k, "V-STEP", "an exercise key is never used by sax's own steps", "")
 		return "", nil
 	}
+	at := k
+	if at == nil {
+		at = e.root.Get("api")
+	}
 	if name == "key" {
 		switch {
 		case e.auth == "bearer":
@@ -247,47 +269,110 @@ func (e *expander) stepCredential(k *Node) (string, any) {
 		e.d.errAt(e.root.Get("api").Get("auth"), "V-STEP", "a step can't send a key in the query", "write the step in v1 form in a step set")
 		return "", nil
 	}
-	// A named key: its first part, where its placement puts it.
-	for _, part := range info.parts {
-		for _, p := range info.place[part] {
-			switch {
-			case p == "header:Authorization":
-				return name, newObj("bearer", part)
-			case strings.HasPrefix(p, "header:"):
-				return name, newObj("header", newObj("name", strings.TrimPrefix(p, "header:"), "part", part))
-			case p == "basic:user":
-				a := newObj("user", part)
-				return name, newObj("basic", a)
+	// A named key of one part, placed one way a short step can send it. Anything else (several
+	// parts, an Authorization header of another scheme, the query or the body) is ambiguous here.
+	longForm := "write the step in v1 form in a step set (step_sets), and use it"
+	if len(info.parts) != 1 || len(info.place[info.parts[0]]) != 1 {
+		e.d.errAt(at, "V-STEP", fmt.Sprintf("the key %s has several parts or placements: a short step can't tell how to send it", name), longForm)
+		return "", nil
+	}
+	part := info.parts[0]
+	p := info.place[part][0]
+	switch {
+	case p == "header:Authorization":
+		// agent_template says how the agent writes the part (by its variable): another scheme
+		// than Bearer means a step mustn't send it as a bearer token.
+		tm := info.at.Get("agent_template")
+		for _, v := range tm.keysOrNil() {
+			if t := text(tm.Get(v)); partRE(part).MatchString(t) && !strings.HasPrefix(t, "Bearer ") {
+				e.d.errAt(at, "V-STEP", fmt.Sprintf("the key %s goes in Authorization as %q, not as a bearer token", name, t), longForm)
+				return "", nil
+			}
+		}
+		return name, newObj("bearer", part)
+	case strings.HasPrefix(p, "header:"):
+		return name, newObj("header", newObj("name", strings.TrimPrefix(p, "header:"), "part", part))
+	case p == "basic:user":
+		return name, newObj("basic", newObj("user", part))
+	}
+	e.d.errAt(at, "V-STEP", fmt.Sprintf("the key %s goes in %s, which a short step doesn't send", name, p), longForm)
+	return "", nil
+}
+
+// partRE matches a v1 agent template's use of a part: {{.part}}.
+func partRE(part string) *regexp.Regexp {
+	return regexp.MustCompile(`\{\{\s*\.` + regexp.QuoteMeta(part) + `\s*\}\}`)
+}
+
+// useStepSet records what a step set a short step uses contributes: its saved values (in setup)
+// and its credentials, through the sets it uses in turn (each once).
+func (e *expander) useStepSet(name, phase string, sc *stepCtx, seen map[string]bool) {
+	if seen[name] {
+		return
+	}
+	seen[name] = true
+	for _, st := range itemsOf(e.root.Get("step_sets").Get(name)) {
+		if u := st.Get("use"); u != nil {
+			e.useStepSet(text(u), phase, sc, seen)
+			continue
+		}
+		if c := text(st.Get("credential")); c != "" {
+			if _, ok := e.keys[c]; ok {
+				sc.keys[c] = true
+			}
+		}
+		if phase != "setup" {
+			continue
+		}
+		for _, sv := range itemsOf(st.Get("save")) {
+			for _, into := range []string{"state", "state_list"} {
+				if k := text(sv.Get(into)); k != "" {
+					if _, dup := sc.saved[k]; !dup {
+						sc.order = append(sc.order, k)
+					}
+					sc.saved[k] = into
+				}
 			}
 		}
 	}
-	return name, nil
 }
 
 // stepURL is a step's URL: a path joined to api.base's origin, or an https URL, with templates
 // filling whole segments.
 func (e *expander) stepURL(n *Node, s string, sc *stepCtx) (string, bool) {
-	var origin, path string
+	if strings.Contains(s, "{{{{") {
+		e.d.errAt(n, "V-TEMPLATE", "a literal {{ isn't supported in a step yet", "")
+		return "", false
+	}
+	if strings.Contains(s, "#") {
+		e.d.errAt(n, "V-STEP", fmt.Sprintf("%q: a step's URL has no fragment (#): it's never sent", s), "")
+		return "", false
+	}
+	var u url.URL
+	var path string
 	switch {
 	case strings.HasPrefix(s, "/"):
 		if e.apiBase == nil {
 			e.d.errAt(n, "V-STEP", "a path needs api.base", "write the https URL")
 			return "", false
 		}
-		origin, path = e.apiBase.Scheme+"://"+e.apiBase.Host, s
+		u.Scheme, u.Host, path = e.apiBase.Scheme, e.apiBase.Host, s
 	case strings.HasPrefix(s, "https://"):
-		rest := strings.TrimPrefix(s, "https://")
-		host, p, _ := strings.Cut(rest, "/")
-		if hasTemplate(host) {
-			e.d.errAt(n, "V-STEP", "no template in a step's host", "")
+		pu, err := url.Parse(s)
+		if err != nil || pu.Host == "" || pu.User != nil || pu.Port() != "" || pu.Fragment != "" || hasTemplate(pu.Host) {
+			e.d.errAt(n, "V-STEP", fmt.Sprintf("%q isn't an https URL a step can send to (no template in its host, no user, port or fragment)", s), "")
 			return "", false
 		}
-		origin, path = "https://"+host, "/"+p
+		u.Scheme, u.Host = "https", pu.Host
+		path = strings.TrimPrefix(s, "https://"+pu.Host)
 	default:
 		e.d.errAt(n, "V-STEP", fmt.Sprintf("%q isn't a path (/emails) or an https URL", s), "")
 		return "", false
 	}
 	pathOnly, query, hasQ := strings.Cut(path, "?")
+	if !strings.HasPrefix(pathOnly, "/") {
+		pathOnly = "/" + pathOnly
+	}
 	var b strings.Builder
 	for i, segText := range strings.Split(pathOnly, "/") {
 		if i > 0 {
@@ -312,14 +397,17 @@ func (e *expander) stepURL(n *Node, s string, sc *stepCtx) (string, bool) {
 		}
 		b.WriteString(v)
 	}
+	// The path as written (templates as v1 writes them), then the query: never a / after it.
+	u.Opaque = "//" + u.Host + b.String()
 	if hasQ {
-		if hasTemplate(query) {
+		if strings.Contains(query, "{{") {
 			e.d.errAt(n, "V-TEMPLATE", "no template in a step's query", "")
 			return "", false
 		}
-		b.WriteString("?" + query)
+		u.RawQuery = query
+		u.ForceQuery = query == ""
 	}
-	return origin + b.String(), true
+	return u.String(), true
 }
 
 // stepTemplate is a template as v1 steps write it.
@@ -367,7 +455,7 @@ func (e *expander) stepText(n *Node, s string, c tctx, sc *stepCtx, header bool)
 	for _, p := range parts {
 		if p.t == nil {
 			if strings.Contains(p.lit, "{{") {
-				e.d.errAt(n, "V-TEMPLATE", "a step can't hold a literal {{", "")
+				e.d.errAt(n, "V-TEMPLATE", "a literal {{ isn't supported in a step yet", "")
 				return "", false
 			}
 			b.WriteString(p.lit)
@@ -410,8 +498,8 @@ func (e *expander) stepJSON(n *Node, sc *stepCtx) (any, bool) {
 		}
 		return l, true
 	case String:
-		if hasTemplate(n.Str) {
-			return e.stepText(n, n.Str, inStepBody, sc, false)
+		if strings.Contains(n.Str, "{{") {
+			return e.stepText(n, n.Str, inStepBody, sc, false) // refuses a literal {{
 		}
 		return n.Str, true
 	}
