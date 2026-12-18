@@ -1149,8 +1149,7 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 			return outcome{undecided: true, why: undecided}
 		}
 		held := func(o outcome, idx []int) outcome {
-			o = enoughWitnesses(answeredOutcome(r, items, proves, o, idx), kind, n, len(idx))
-			return exerciseCountHolds(r, items.spec, o, kind, n, len(idx))
+			return exerciseCountHolds(r, items.spec, enoughWitnesses(answeredOutcome(r, items, proves, o, idx), kind, n, len(idx)), kind, n, len(idx))
 		}
 		c := len(items.items)
 		all := make([]int, c)
