@@ -620,11 +620,15 @@ func takeFailOn(args []string) (failOn, []string, error) {
 	vals := forwardedValues(args) // a forwarded flag's value is never --fail-on
 	for i := 0; i < len(args); i++ {
 		name, value, hasValue, ok := flagName(args[i])
+		if vals[i] {
+			rest = append(rest, args[i])
+			continue
+		}
 		if args[i] == "--" {
 			rest = append(rest, args[i:]...) // a suite's command's own arguments
 			break
 		}
-		if vals[i] || !ok || name != "fail-on" && name != "min-graded" {
+		if !ok || name != "fail-on" && name != "min-graded" {
 			rest = append(rest, args[i])
 			continue
 		}

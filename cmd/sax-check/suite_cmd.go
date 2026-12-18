@@ -530,7 +530,7 @@ func suiteBudgetOption(l cmdLine) ([]sax.Option, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, planned, _ := l.single("plan"); !present && planned {
+	if plan, planned, _ := l.single("plan"); !present && planned && plan != "" { // -plan= is no plan
 		return nil, nil // the plan caps the command: what's left of it
 	}
 	if !present {
@@ -664,21 +664,9 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, l cmdLine
 	cmdName := l.name
 	cfgDir := filepath.Dir(configPath)
 	help := l.help
-	requireSamples, _, err := l.boolean("require-samples")
-	if err != nil {
-		fmt.Fprintln(stderr, "-require-samples goes with validate, once")
-		return 2
-	}
-	l = parseCommand(cmdName, l.without("require-samples")) // sax-check's own: the command never sees it
-	live, _, err := l.boolean("live")
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 2
-	}
-	live = live && cmdName == "validate"
-	if requireSamples && live {
-		fmt.Fprintln(stderr, "-require-samples checks the recorded samples offline: run it apart from validate -live")
-		return 2
+	l, requireSamples, live, code := casesValidateFlags(l, stderr)
+	if code != 0 {
+		return code
 	}
 	if f.inventory != "" && cmdName != "pick" {
 		fmt.Fprintln(stderr, "-inventory goes with the pick command")
@@ -763,7 +751,7 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, l cmdLine
 		return 1
 	}
 	defer done()
-	code := cli.Main(append(fwd, cmdArgs...), cs)
+	code = cli.Main(append(fwd, cmdArgs...), cs)
 	if cmdName == "validate" && !help && !live && len(c.Findings) > 0 {
 		fmt.Fprintf(stdout, "%d findings in the files beside vendor.json (listed first)\n", len(c.Findings))
 		if code == 0 {
@@ -777,6 +765,28 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, l cmdLine
 		}
 	}
 	return code
+}
+
+// casesValidateFlags takes validate's -require-samples (sax-check's own: the command never sees
+// it) out of l, and reads -live: validate -live with -require-samples is refused (exit 2).
+func casesValidateFlags(l cmdLine, stderr io.Writer) (cmdLine, bool, bool, int) {
+	requireSamples, _, err := l.boolean("require-samples")
+	if err != nil {
+		fmt.Fprintln(stderr, "-require-samples goes with validate, once")
+		return l, false, false, 2
+	}
+	l = parseCommand(l.name, l.without("require-samples"))
+	live, _, err := l.boolean("live")
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return l, false, false, 2
+	}
+	live = live && l.name == "validate"
+	if requireSamples && live {
+		fmt.Fprintln(stderr, "-require-samples checks the recorded samples offline: run it apart from validate -live")
+		return l, false, false, 2
+	}
+	return l, requireSamples, live, 0
 }
 
 // casesForward is the command and the -suite-dir a config suite's command gets: its folder, unless

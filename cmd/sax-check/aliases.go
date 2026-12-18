@@ -156,7 +156,7 @@ func lineFlagSet(cmd string) *flag.FlagSet {
 // value (a command sax-check doesn't parse: anywhere).
 func (p pillarArgs) help() bool {
 	if p.fs == nil {
-		return slices.ContainsFunc(p.rest, func(a string) bool { return slices.Contains([]string{"-h", "-help", "--help", "--h"}, a) })
+		return helpToken(p.rest)
 	}
 	return parseWith(p.fs, p.rest, p.fs.Name() == "mcp-auth").help
 }

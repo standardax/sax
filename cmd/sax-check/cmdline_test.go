@@ -173,3 +173,20 @@ func TestWrapperReadsTheParse(t *testing.T) {
 		t.Errorf("a pasted key starting with -: %s", line)
 	}
 }
+
+// TestLineEdges: -plan= is no plan (the default cap stands); a refused line names its real
+// reason, never sax-check's own flags; --fail-on after a flag's "--" value is still taken.
+func TestLineEdges(t *testing.T) {
+	if opts, err := suiteBudgetOption(parseCommand("run", []string{"-plan="})); err != nil || len(opts) != 1 {
+		t.Errorf("-plan=: %d options, %v (the default cap)", len(opts), err)
+	}
+	var errb bytes.Buffer
+	l := parseCommand("run", []string{"-allow-live", "-live-notice", "C", "-bogus"})
+	if code := refuseUnparsed(l, &errb); code != 2 || strings.Contains(errb.String(), "not defined: -live-notice") || !strings.Contains(errb.String(), "-bogus") {
+		t.Errorf("refused: %d %s", code, errb.String())
+	}
+	f, _, err := takeFailOn([]string{"-config", "v.json", "-run-dir", "--", "--fail-on", "experience.pass_rate:min=80%"})
+	if err != nil || len(f.thresholds) != 1 {
+		t.Errorf("-run-dir -- --fail-on: %v %v", f.thresholds, err)
+	}
+}

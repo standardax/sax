@@ -86,9 +86,9 @@ func parseCommand(cmd string, args []string) cmdLine {
 	return l
 }
 
-// helpToken is help for a command sax-check doesn't parse: its first argument asks for it.
+// helpToken is help for a command sax-check doesn't parse: any of its arguments asks for it.
 func helpToken(args []string) bool {
-	return len(args) > 0 && slices.Contains([]string{"-h", "-help", "--help", "--h"}, args[0])
+	return slices.ContainsFunc(args, func(a string) bool { return slices.Contains([]string{"-h", "-help", "--help", "--h"}, a) })
 }
 
 // isBoolFlag reports whether f takes no separate value, as Go's flag package decides.
@@ -289,7 +289,7 @@ func suiteLineOf(o op) suiteLine {
 // refuseUnparsed refuses a command line its command won't parse, before anything runs, as the
 // command says it: the flag package's reason and the command's flags (exit 2).
 func refuseUnparsed(l cmdLine, stderr io.Writer) int {
-	if fs, ok := cli.CommandFlagSet(l.name); ok {
+	if fs, ok := commandFlagSet(l.name); ok {
 		var b bytes.Buffer
 		fs.SetOutput(&b)
 		if err := fs.Parse(l.args); err != nil && !errors.Is(err, flag.ErrHelp) {
