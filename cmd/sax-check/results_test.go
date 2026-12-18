@@ -111,7 +111,7 @@ func pgReport(t *testing.T, packs map[string][]Pack) *Report {
 			b.runs = append(b.runs, r)
 			b.nByH[h]++
 			// v0.2.11 grades no keyless attempt.
-			b.attempts = append(b.attempts, runfiles.SummaryAttempt{Task: "scrape", Harness: h, Mode: modeKeyless, State: results.StateNotGraded, Reached: reachedAPI(r)})
+			b.attempts = append(b.attempts, runfiles.SummaryAttempt{Task: "scrape", Harness: h, Mode: modeKeyless, State: results.StateNotGraded, Measured: true, Reached: reachedAPI(r)})
 		}
 		b.plan = append(b.plan, runfiles.PlannedAttempts{Task: "scrape", Harness: h, Mode: modeKeyless, N: 2})
 		b.rep.Runs = append(b.rep.Runs, RunCount{Task: "scrape", Harness: h, Runs: len(packs[h])})

@@ -150,12 +150,14 @@ type SummaryProbe struct {
 	Hygiene      []string `json:"hygiene,omitempty"`
 }
 
-// SummaryKeyless are the keyless runs: of the planned, the ones made, the graded (complete, not
-// void), and of those the ones whose agent reached the API with its call.
+// SummaryKeyless are the keyless runs: of the planned, the ones made, the graded (complete and
+// read by sax-check), the incomplete and void ones, and of the graded the ones whose agent reached
+// the API with its call. Attempted is Graded, Incomplete and Void.
 type SummaryKeyless struct {
 	Planned          int      `json:"planned"`
 	Attempted        int      `json:"attempted"`
 	Graded           int      `json:"graded"`
+	Incomplete       int      `json:"incomplete"`
 	ReachedFirstCall int      `json:"reached_first_call"`
 	Void             int      `json:"void"`
 	NotRun           int      `json:"not_run"`

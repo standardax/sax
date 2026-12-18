@@ -1214,6 +1214,7 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 	type cell struct{ prompt, harness, runner, mode, web string }
 	type agg struct {
 		n, product, named            int
+		namedUnknown                 bool
 		picks, recommended, compared map[string]int
 		runs                         []measure.EvidenceRun
 	}
@@ -1229,6 +1230,7 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 	for _, r := range runs {
 		c := r.c
 		if c.Incomplete != "" || !c.Classified {
+			b.rep.PickUnclassified += one(c.Mode != "memory")
 			continue
 		}
 		nByH[c.Harness]++
@@ -1251,7 +1253,7 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 		a.runs = append(a.runs, measure.EvidenceRun{Classification: c, Record: r.rec, Dir: r.dir})
 		countPick(a.picks, a.recommended, a.compared, c, groups, b.c.Product)
 		a.product += one(c.PickedKind == "product")
-		a.named += one(answerNamesProduct(c))
+		a.named, a.namedUnknown = a.named+one(answerNamesProduct(c)), a.namedUnknown || !c.FollowupMarked && c.Followup != ""
 		tr := taskRun{dir: r.dir, harness: c.Harness, task: "pick/" + c.Prompt}
 		if pages := vendorPagesOpened(r.rec, b.c.Domains); len(pages) > 0 {
 			b.pickRead[c.Harness]++
@@ -1308,7 +1310,7 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 			mode = "plain, search on" // the harness can't turn its own search off: not the search mode
 		}
 		facts := &PickFacts{Prompt: k.prompt, Harness: k.harness, RunnerModel: k.runner, Mode: k.mode, WebSearch: k.web, Classified: a.n,
-			Picked: picked, Named: a.named, Recommended: recommended, Compared: compared}
+			Picked: picked, Named: known(a.named, !a.namedUnknown), Recommended: recommended, Compared: compared}
 		evidence := b.pickEvidence(facts, a.runs)
 		if s := facts.Searched; s != nil {
 			mode += fmt.Sprintf(", searched %d/%d", s.K, s.N) // whether the agent searched, 0 too
@@ -1710,4 +1712,12 @@ func one(b bool) int {
 // product, recommended or compared.
 func answerNamesProduct(c *results.Classification) bool {
 	return slices.ContainsFunc(c.Named, func(n runfiles.NamedProduct) bool { return n.Kind == "product" && !n.Followup })
+}
+
+// known is &n when ok, else nil.
+func known(n int, ok bool) *int {
+	if !ok {
+		return nil
+	}
+	return &n
 }

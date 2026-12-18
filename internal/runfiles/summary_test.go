@@ -208,6 +208,7 @@ func TestPassBasis(t *testing.T) {
 		}
 		return a
 	}
+	armed := func(a verdict.Assertion) verdict.Assertion { a.Branch = []string{"when the account is new"}; return a }
 	advisory := held("judge", true, false)
 	advisory.Role = verdict.RoleAdvises
 	notApplied := held("judge_evidence", true, true)
@@ -230,9 +231,11 @@ func TestPassBasis(t *testing.T) {
 		{"the agent's reply", v(held("reply", false, true)), PassUnknown},
 		{"a class this sax doesn't know", v(held("from_the_future", false, true)), PassUnknown},
 		{"no proof named", v(held("activity", false, false)), PassLegacy},
+		{"a fact under a branch arm", v(armed(held("vendor_state", false, true))), PassUnknown},
+		{"a fact under an arm beside one that isn't", v(armed(held("vendor_state", false, true)), held("answer", false, true)), PassFact},
 		{"before proof", verdict.Run{SchemaVersion: 4}, PassLegacy},
 	} {
-		if got, _ := passBasisOf(c.v); got != c.want {
+		if got, _, _ := passBasisOf(c.v); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}
@@ -246,6 +249,23 @@ func TestPassBasis(t *testing.T) {
 	}
 	same := SummaryAttemptOf("t", "h", "keyed", &rec.Record{}, &verdict.Run{SchemaVersion: 5, State: verdict.StatePass, JudgeSameModel: true,
 		Assertions: []verdict.Assertion{held("judge_evidence", true, true)}})
+	// The same-model mark is the evidence judge's: an outcome judge's pass doesn't carry it.
+	if other := SummaryAttemptOf("t", "h", "keyed", &rec.Record{}, &verdict.Run{SchemaVersion: 5, State: verdict.StatePass, JudgeSameModel: true,
+		Assertions: []verdict.Assertion{held("judge", true, true)}}); other.JudgeSameModel {
+		t.Errorf("an outcome judge's pass marked same-model")
+	}
+	// Two deciding judges, one calibrated: not calibrated.
+	two := SummaryAttemptOf("t", "h", "keyed", &rec.Record{}, &verdict.Run{SchemaVersion: 5, State: verdict.StatePass,
+		Assertions: []verdict.Assertion{held("answer", false, true), held("reply", true, false), func() verdict.Assertion {
+			a := held("judge_evidence", true, true)
+			a.Description = "another rubric"
+			return a
+		}()}})
+	twos := []SummaryAttempt{two}
+	CalibrateAttempts(twos, []JudgeCalibration{{Task: "t", Criteria: "it worked", Model: "m", Calibrated: true}})
+	if twos[0].JudgeCalibrated {
+		t.Errorf("one of two judges calibrated: %+v", twos[0])
+	}
 	pass := func(b string) SummaryAttempt {
 		a := att("t", "h", "keyed", verdict.StatePass)
 		a.PassBasis = b

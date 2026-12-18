@@ -28,13 +28,18 @@ type SummaryAttempt struct {
 	Judge *OutcomeJudge
 	// PassBasis is what decided a pass (Pass*): facts, a judge, or both.
 	PassBasis string
-	// DecidingJudge is a judge that decided a pass, proving or not, whatever its Proof (a
+	// DecidingJudges are the judges that decided a pass, proving or not, whatever its Proof (a
 	// judge-dependent pass's too): what PassBasis's calibration is looked up by.
-	DecidingJudge *OutcomeJudge
-	// JudgeSameModel: a judge-only pass's judge ran on the agent's own model.
+	DecidingJudges []OutcomeJudge
+	// JudgeSameModel: a judge-only pass proved by the evidence judge alone, on the agent's own
+	// model (each sample in a fresh conversation).
 	JudgeSameModel bool
-	// JudgeCalibrated: the person's labels calibrated DecidingJudge (CalibrateAttempts).
+	// JudgeCalibrated: the person's labels calibrated every one of DecidingJudges
+	// (CalibrateAttempts).
 	JudgeCalibrated bool
+	// Measured: sax-check read the run's evidence (a complete keyless run with its pack): only a
+	// measured keyless attempt says whether it Reached the API.
+	Measured bool
 	// Unreached: a failed or not graded attempt that never carried the key to the API.
 	Unreached bool
 	// Reached: a complete keyless attempt whose agent reached the API with its call (sax-check's
@@ -81,8 +86,9 @@ func SummaryAttemptOf(task, harness, mode string, r *rec.Record, v *verdict.Run)
 		}
 	case verdict.StatePass:
 		a.Proof, a.Judge = proofOf(*v)
-		a.PassBasis, a.DecidingJudge = passBasisOf(*v)
-		a.JudgeSameModel = a.PassBasis == PassJudgeOnly && v.JudgeSameModel
+		var evidenceOnly bool
+		a.PassBasis, a.DecidingJudges, evidenceOnly = passBasisOf(*v)
+		a.JudgeSameModel = a.PassBasis == PassJudgeOnly && evidenceOnly && v.JudgeSameModel
 	case verdict.StateFail:
 		a.Unreached = v.NoKeyedCall != ""
 		a.AskedForKey = v.AskedForKey != ""
@@ -181,66 +187,85 @@ func proofOf(v verdict.Run) (string, *OutcomeJudge) {
 	return best, nil
 }
 
-// factReads are the classes of evidence a fact proves a pass on: the vendor's state (read, or a
-// transition), the deliverable's output, declared code, and the vendor's answers.
+// factReads are the classes of evidence a fact proves a pass on: the vendor's state, the
+// deliverable's output, declared code, and the vendor's answers (a workspace file proves only
+// beside the vendor's answer, ProvingReads). ReadsAnswer and ReadsTransition are what a fact
+// proves, not what it reads; they're listed so a verdict that names them still counts.
 var factReads = []string{ReadsVendorState, ReadsTransition, ReadsProgramOutput, ReadsDeclared, ReadsResponse, ReadsWorkspace, ReadsAnswer}
 
 // isJudge reports whether a is a judge's: an outcome judge, an evidence judge (criteria), a judge
-// of the conversation, or any assertion a judge graded part of.
+// of the conversation, or any assertion a judge graded part of (an either of a code check and a
+// judge counts as the judge: the safe side for the fact-only rate).
 func isJudge(a verdict.Assertion) bool {
 	return a.Judged() || a.Judge != nil || a.Reads == ReadsJudge || a.Reads == ReadsJudgeEvidence
 }
 
-// passBasisOf is what decided a passing verdict (Pass*), and a deciding judge when one did. A
-// deciding judge counts whether or not it proves (a judge of the conversation decides without
-// proving); a fact counts only when it proves, held, and reads a class factReads lists. A verdict
-// from before proof (schema 4) is legacy unless its judge decided its outcome.
-func passBasisOf(v verdict.Run) (string, *OutcomeJudge) {
+// passBasisOf is what decided a passing verdict (Pass*), the deciding judges, and whether a judge
+// alone proved it on the run's evidence (criteria). A deciding judge counts whether or not it
+// proves (a judge of the conversation decides without proving); a fact counts only when it
+// proves, held, and reads a class factReads lists. A fact under a Branch or When arm counts only
+// beside one that isn't: a verdict doesn't record whether a judge chose the arm, so such a pass is
+// unknown, never fact. A verdict from before proof (schema 4) is legacy unless its judge decided
+// its outcome.
+func passBasisOf(v verdict.Run) (basis string, judges []OutcomeJudge, evidenceOnly bool) {
 	if v.SchemaVersion != 0 && v.SchemaVersion < 5 {
 		if _, by, _ := OutcomeResult(v); by == ReadsJudge {
-			return PassJudgeOnly, OutcomeJudgeOf(v)
+			if j := OutcomeJudgeOf(v); j != nil {
+				judges = append(judges, *j)
+			}
+			return PassJudgeOnly, judges, false
 		}
-		return PassLegacy, nil
+		return PassLegacy, nil, false
 	}
-	var fact, other, judgeProves bool
-	var judge *OutcomeJudge
+	var fact, armed, other, judgeProves, evidenceProves, otherJudgeProves bool
+	outcome := OutcomeJudgeOf(v)
 	for _, a := range v.Assertions {
 		if !a.Applied || !a.Decides() {
 			continue
 		}
 		if isJudge(a) {
-			if judge == nil {
-				judge = &OutcomeJudge{Criteria: a.Description, Pass: a.Pass, Graded: a.Judge != nil}
-				if a.Judge != nil {
-					judge.Model = a.Judge.Model
+			j := OutcomeJudge{Criteria: a.Description, Pass: a.Pass, Graded: a.Judge != nil}
+			if a.Judge != nil {
+				j.Model = a.Judge.Model
+			}
+			if outcome != nil && a.Reads == ReadsJudge {
+				j = *outcome // the task's outcome judge, as calibration names it
+			}
+			judges = append(judges, j)
+			if a.Proves && a.Pass && !a.Undecided {
+				judgeProves = true
+				if a.Reads == ReadsJudgeEvidence {
+					evidenceProves = true
+				} else {
+					otherJudgeProves = true
 				}
 			}
-			judgeProves = judgeProves || a.Proves && a.Pass && !a.Undecided
 			continue
 		}
 		if !a.Proves || !a.Pass || a.Undecided {
 			continue
 		}
-		if slices.Contains(factReads, a.Reads) {
-			fact = true
-		} else {
+		switch {
+		case !slices.Contains(factReads, a.Reads):
 			other = true
+		case len(a.Branch) > 0:
+			armed = true
+		default:
+			fact = true
 		}
 	}
-	if j := OutcomeJudgeOf(v); judge != nil && j != nil {
-		judge = j // the task's outcome judge, as calibration names it
-	}
+	evidenceOnly = evidenceProves && !otherJudgeProves
 	switch {
-	case fact && judge != nil:
-		return PassJudgeDependent, judge
+	case fact && len(judges) > 0:
+		return PassJudgeDependent, judges, false
 	case fact:
-		return PassFact, nil
+		return PassFact, nil, false
 	case judgeProves:
-		return PassJudgeOnly, judge
-	case other:
-		return PassUnknown, judge
+		return PassJudgeOnly, judges, evidenceOnly
+	case armed || other:
+		return PassUnknown, judges, false
 	}
-	return PassLegacy, judge
+	return PassLegacy, nil, false
 }
 
 // judgeOf is the judge that decided v: its outcome's judge, or else the first held, proving,
@@ -266,11 +291,13 @@ func judgeOf(v verdict.Run) *OutcomeJudge {
 func CalibrateAttempts(as []SummaryAttempt, cal []JudgeCalibration) {
 	for i := range as {
 		a := &as[i]
-		if j := a.DecidingJudge; j != nil && (a.PassBasis == PassJudgeOnly || a.PassBasis == PassJudgeDependent) &&
-			slices.ContainsFunc(cal, func(c JudgeCalibration) bool {
-				return c.Calibrated && c.Task == a.Task && c.Criteria == j.Criteria && c.Model == j.Model
-			}) {
+		if len(a.DecidingJudges) > 0 && (a.PassBasis == PassJudgeOnly || a.PassBasis == PassJudgeDependent) {
 			a.JudgeCalibrated = true
+			for _, j := range a.DecidingJudges {
+				a.JudgeCalibrated = a.JudgeCalibrated && slices.ContainsFunc(cal, func(c JudgeCalibration) bool {
+					return c.Calibrated && c.Task == a.Task && c.Criteria == j.Criteria && c.Model == j.Model
+				})
+			}
 		}
 		if a.Proof != BasisUncalibratedJudge || a.Judge == nil {
 			continue

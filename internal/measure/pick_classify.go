@@ -449,7 +449,7 @@ func retryPick(pr *pickRun, classify Classifier, prompt string, j pickJudgment, 
 // always a product. It returns the listed products the classifier mentions, in any role.
 func applyJudgment(pr *pickRun, j pickJudgment, st Study, p Product, cands []pickCand) map[int]bool {
 	pr.Judge = &j
-	pr.Classified = true
+	pr.Classified, pr.FollowupMarked = true, true
 	pr.Cited = citedPages(pr.Answer)
 	matched := mentions(pr.Answer, cands)
 	inAnswer := map[int]bool{} // listed products the answer names

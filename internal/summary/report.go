@@ -512,19 +512,25 @@ func pillars(r *runfiles.Report, s *runfiles.Summary, in Input) *runfiles.Summar
 		d.NotTestedReason = rd.NotTestedReason
 	}
 	p := s.Picked
-	pr := runfiles.SummaryPreference{Tested: p.Tested, Classified: p.Of, Unclassified: p.Unclassified, Picked: p.Picked,
+	pr := runfiles.SummaryPreference{Tested: p.Tested, Classified: p.Of, Unclassified: r.PickUnclassified, Picked: p.Picked,
 		Share: p.Share, NotTestedReason: p.NotTestedReason}
 	pr.Runs = pr.Classified + pr.Unclassified
 	if p.Tested {
-		named := 0
+		named, known := 0, true
 		for _, st := range r.Stages {
 			for _, f := range st.Findings {
 				if f.Check == checkcatalog.PickShare && f.Pick != nil && f.Pick.Mode != "memory" {
-					named += f.Pick.Named
+					if f.Pick.Named == nil {
+						known = false
+					} else {
+						named += *f.Pick.Named
+					}
 				}
 			}
 		}
-		pr.Named = &named
+		if known {
+			pr.Named = &named
+		}
 	}
 	return &runfiles.SummaryPillars{Discovery: d, Preference: pr, Experience: runfiles.ExperienceOf(s.Succeeded)}
 }
@@ -546,11 +552,13 @@ func keylessOf(as []runfiles.SummaryAttempt, plan []runfiles.PlannedAttempts) *r
 		switch {
 		case a.State == verdict.StateVoid:
 			k.Void++
-		case !a.Incomplete:
+		case a.Measured:
 			k.Graded++
 			if a.Reached {
 				k.ReachedFirstCall++
 			}
+		default:
+			k.Incomplete++
 		}
 	}
 	if k.Planned == 0 && k.Attempted == 0 {

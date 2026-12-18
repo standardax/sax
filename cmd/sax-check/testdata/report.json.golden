@@ -121,6 +121,7 @@
           "planned": 4,
           "attempted": 4,
           "graded": 4,
+          "incomplete": 0,
           "reached_first_call": 4,
           "void": 0,
           "not_run": 0,

@@ -97,13 +97,16 @@ type Classification struct {
 	Unpriced      bool    `json:"unpriced,omitempty"`       // the agent's cost is unknown (no price for the model, or a turn that didn't report it)
 	// Estimated says a turn's cost was counted from what it streamed or at the run's cap, not
 	// reported (rec.Record.SpendEstimated): cost estimates skip the run.
-	Estimated  bool           `json:"spend_estimated,omitempty"`
-	Tokens     *Tokens        `json:"tokens,omitempty"`         // a memory-baseline call's tokens
-	Classified bool           `json:"classified"`               // the classifier answered
-	Picked     string         `json:"picked,omitempty"`         // the product picked, by its listed name; "" for none
-	PickedKind string         `json:"picked_kind,omitempty"`    // product, sibling, peer, outside
-	PickedAPI  *bool          `json:"picked_has_api,omitempty"` // whether the pick has a public API, where the study lists it
-	Named      []NamedProduct `json:"named,omitempty"`          // the products the answer names, by listed name
+	Estimated  bool    `json:"spend_estimated,omitempty"`
+	Tokens     *Tokens `json:"tokens,omitempty"` // a memory-baseline call's tokens
+	Classified bool    `json:"classified"`       // the classifier answered
+	// FollowupMarked: a name only the follow-up gave is marked (NamedProduct.Followup), so the
+	// answer's own names are known; false in classifications from before the mark.
+	FollowupMarked bool           `json:"followup_marked,omitempty"`
+	Picked         string         `json:"picked,omitempty"`         // the product picked, by its listed name; "" for none
+	PickedKind     string         `json:"picked_kind,omitempty"`    // product, sibling, peer, outside
+	PickedAPI      *bool          `json:"picked_has_api,omitempty"` // whether the pick has a public API, where the study lists it
+	Named          []NamedProduct `json:"named,omitempty"`          // the products the answer names, by listed name
 	// NotProducts are names the classifier calls a library, benchmark, publication or directory
 	// (Kind is that type): never a pick or a named product. NotProductPick is the pick it gave
 	// when that was one of them; the run counts as picking nothing.

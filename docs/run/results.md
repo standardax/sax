@@ -197,17 +197,20 @@ blended, computed from the report's own results and each attempt's settled state
 - **`pass_basis`** counts the passes by what decided them, never blended with `proof`: `fact` (a fact proved it and no
   judge decided), `judge_dependent` (a fact proved it and a deciding judge also passed), `judge_only` (only a judge
   proved it), and `legacy` or `unknown` for a verdict from before proof or a class this sax doesn't place (never
-  `fact`). `judge_only_same_model` counts judge-only passes whose judge ran on the agent's own model;
-  `judge_calibrated` the judged passes whose judge a person's labels calibrated.
+  `fact`; a fact that held only under a `Branch` or `When` arm is `unknown` too, since a verdict doesn't record
+  whether a judge chose the arm). `judge_only_same_model` counts judge-only passes the evidence judge proved on the
+  agent's own model; `judge_calibrated` the judged passes every one of whose deciding judges a person's labels
+  calibrated.
 - **`pillars`** (version 2) are the same results by **Discovery** (`probe`: the hard checks' counts; `keyless`: runs
-  planned, made, graded (complete and not void) and `reached_first_call`, from the API's answer, with `reach_rate`),
+  planned, made, graded (complete and read by sax-check), `incomplete`, `void` and `reached_first_call`, from the
+  API's answer, with `reach_rate`),
   **Preference** (pick `runs`, `classified`, `unclassified`, `picked`, `share` over classified answers, and `named`:
   classified answers whose own answer, not its follow-up, named the product; context, never a pass) and
   **Experience** (`planned`, `attempted`, `graded`, `passed`, `passed_by_basis`, `failed`, `void`, `not_graded`,
   `not_run`, `unreached`, and `pass_rate`, `fact_pass_rate` and `fail_rate` over the graded attempts). The brief
   reads the same way: `Discovery: …`, `Preference: …`, `Experience: 9 of 12 planned attempts did the task (75%): 6
-  fact-proved, 1 judge-dependent, 2 judge-only; 1 void, 0 not graded.` Classifications made before `named` existed
-  count a name only their follow-up gave.
+  fact-proved, 1 judge-dependent, 2 judge-only; 1 void, 0 not graded.` `named` is left out when a classification
+  with a follow-up was made before follow-up names were marked (`followup_marked`).
 - **`readiness`**: the probe's hard checks of the site, docs, API and MCP server: `passed`, `failed`, `inconclusive`,
   `timed_out` (cut by the probe's deadline) and `not_tested` of `of`, with the failed ones split into `blockers` and
   `hygiene` (`error_format`, `honest_404`). Agent runs never count here.

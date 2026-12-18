@@ -162,6 +162,9 @@ func discoveryLines(line func(string, ...any), s *runfiles.Summary) {
 	}
 	k := s.Pillars.Discovery.Keyless
 	l := fmt.Sprintf("  Keyless: %d of %d graded runs reached a first call", k.ReachedFirstCall, k.Graded)
+	if k.Incomplete > 0 {
+		l += fmt.Sprintf("; %d incomplete", k.Incomplete)
+	}
 	if k.Void > 0 {
 		l += fmt.Sprintf("; %d void", k.Void)
 	}
@@ -179,8 +182,12 @@ func preferenceLines(line func(string, ...any), s *runfiles.Summary, product str
 		line("Preference: not measured (%s).", p.NotTestedReason)
 		return
 	}
+	runs := p.Of + p.Unclassified
+	if s.Pillars != nil {
+		runs = s.Pillars.Preference.Runs
+	}
 	l := fmt.Sprintf("Preference: agents picked %s in %d of %d classified answers (%s; %d of %d answers classified)",
-		product, p.Picked, p.Of, pct(p.Share), p.Of, p.Of+p.Unclassified)
+		product, p.Picked, p.Of, pct(p.Share), p.Of, runs)
 	if s.Pillars != nil && s.Pillars.Preference.Named != nil {
 		l += fmt.Sprintf("; named in %d of %d", *s.Pillars.Preference.Named, p.Of)
 	}
@@ -233,7 +240,7 @@ func basesWords(su runfiles.SummarySucceeded) string {
 			parts = append(parts, fmt.Sprintf("%d judged before sax required proof", n))
 		}
 		if n := pb[runfiles.PassUnknown]; n > 0 {
-			parts = append(parts, fmt.Sprintf("%d on evidence this sax doesn't recognize", n))
+			parts = append(parts, fmt.Sprintf("%d whose basis sax can't place", n))
 		}
 		out = ": " + strings.Join(parts, ", ")
 		if su.JudgeCalibrated > 0 {

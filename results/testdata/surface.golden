@@ -217,6 +217,7 @@ type Classification (not comparable) struct
 	Estimated bool `json:"spend_estimated,omitempty"`
 	Tokens *Tokens `json:"tokens,omitempty"`
 	Classified bool `json:"classified"`
+	FollowupMarked bool `json:"followup_marked,omitempty"`
 	Picked string `json:"picked,omitempty"`
 	PickedKind string `json:"picked_kind,omitempty"`
 	PickedAPI *bool `json:"picked_has_api,omitempty"`
@@ -665,7 +666,7 @@ type PickFacts (not comparable) struct
 	WebSearch string `json:"web_search,omitempty"`
 	Classified int `json:"classified"`
 	Picked []PickCount `json:"picked"`
-	Named int `json:"named"`
+	Named *int `json:"named,omitempty"`
 	Recommended []PickCount `json:"recommended,omitempty"`
 	Compared []PickCount `json:"compared,omitempty"`
 	Searched *PickRatio `json:"searched,omitempty"`
@@ -926,6 +927,7 @@ type Report (not comparable) struct
 	Calibration []JudgeCalibration `json:"calibration,omitempty"`
 	PickRuns int `json:"pick_runs,omitempty"`
 	PickIncomplete int `json:"pick_incomplete,omitempty"`
+	PickUnclassified int `json:"pick_unclassified,omitempty"`
 	PickPromptChecks *PickPromptChecks `json:"pick_prompt_checks,omitempty"`
 	Inventory *InventoryBlock `json:"inventory,omitempty"`
 	Probe int `json:"probe_requests"`
@@ -1178,6 +1180,7 @@ type SummaryKeyless (comparable) struct
 	Planned int `json:"planned"`
 	Attempted int `json:"attempted"`
 	Graded int `json:"graded"`
+	Incomplete int `json:"incomplete"`
 	ReachedFirstCall int `json:"reached_first_call"`
 	Void int `json:"void"`
 	NotRun int `json:"not_run"`
