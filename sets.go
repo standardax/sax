@@ -497,6 +497,32 @@ func enoughWitnesses(o outcome, kind string, n, matched int) outcome {
 	return o
 }
 
+// exerciseCountHolds is o, a count of kind over the answered requests of the exercise alone
+// (spec), holding only on enough witnesses where it decides and may prove (Record.provingStakes):
+// a request the app made at startup, at shutdown, outside a request's phase, or with an answer
+// that isn't the vendor's never counts toward a deciding minimum, whatever else proves the task.
+// A Never, a Not and advice count every request, so a forbidden one is never hidden.
+func exerciseCountHolds(r *Record, spec *setSpec, o outcome, kind string, n, matched int) outcome {
+	if !o.ok || r == nil || !r.provingStakes() || spec == nil || !spec.exerciseOnly || !spec.answered() {
+		return o
+	}
+	need := 1
+	switch kind {
+	case "exactly":
+		need = matched
+	case "atleast":
+		need = n
+	case "morethan", "rate":
+		need = n + 1
+	}
+	if kind == "exactly" && matched != n || len(o.witnesses) >= need {
+		return o
+	}
+	return outcome{why: fmt.Sprintf("only %d of the exercise's requests it counts may witness the task, and the count needs %d: "+
+		"the others were made at startup or shutdown, outside a request's phase, or answered by something other than the vendor", len(o.witnesses), need),
+		matched: o.matched}
+}
+
 // exerciseAnswerOutcome is o, a count of exercise answers at idx that holds, proving
 // runfiles.ReadsExerciseAnswer only on the answers that may (Record.exerciseAnswerWitness), each a
 // witness; else the response's class.
@@ -1123,7 +1149,8 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 			return outcome{undecided: true, why: undecided}
 		}
 		held := func(o outcome, idx []int) outcome {
-			return enoughWitnesses(answeredOutcome(r, items, proves, o, idx), kind, n, len(idx))
+			o = enoughWitnesses(answeredOutcome(r, items, proves, o, idx), kind, n, len(idx))
+			return exerciseCountHolds(r, items.spec, o, kind, n, len(idx))
 		}
 		c := len(items.items)
 		all := make([]int, c)

@@ -36,6 +36,14 @@ func gradeFacts(r *Record, c Case, s *Suite, st *judgeState, v *verdict.Run) {
 	r.delivMu.Unlock()
 	exerciseFacts(r, c, st, v)
 	judgeFacts(r, v)
+	// A fault that voids the run where nothing failed (verdict.VoidsAlone) marks it Incomplete too:
+	// a reader that settles the verdict without knowing the rule (an older sax) lets a fault void
+	// only a failure, and would settle such a run pass; Incomplete makes it not graded there.
+	for _, f := range v.Faults {
+		if f.Effect == verdict.FaultVoid && verdict.VoidsAlone(f.Subkind) && v.Incomplete == "" {
+			v.Incomplete = f.Note
+		}
+	}
 	given := givenCredentials(rr, c)
 	if v.Keyless || len(given) == 0 {
 		return

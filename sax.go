@@ -427,6 +427,12 @@ type Case struct {
 	// a status alone never does. It needs an Exercise, and isn't OneOff.
 	Local bool
 
+	// V2 says the case is a config's of suite version 2 (saxconfig sets it): an Either whose code
+	// branch held with what can't prove the task grades its judged branch, which may (a suite
+	// version 1 case short-circuits on the code branch, as it always has). It never enters a
+	// case's hash.
+	V2 bool
+
 	// Reference is a directory of turn scripts; see "Reference scripts".
 	Reference string
 
