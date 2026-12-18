@@ -110,7 +110,7 @@ var (
 	fence     = regexp.MustCompile("(?ms)^```.*?^```")
 	qualified = regexp.MustCompile(`\b(sax|saxtest|checks|results|checkconfig|scan|saxconfig)\.([A-Z][A-Za-z0-9]*)`)
 	mdMethod  = regexp.MustCompile(`([A-Za-z0-9_)\]]*)\.([A-Z][A-Za-z0-9]*)\(`)
-	runCmd    = regexp.MustCompile("go run ./cmd/\\S+ ([a-z]+(?:-[a-z]+)*)")
+	runCmd    = regexp.MustCompile("go run ./cmd/\\S+ ([a-z]+(?:-[a-z]+)*)(?: ([a-z]+(?:-[a-z]+)*))?")
 	wordRE    = regexp.MustCompile(`\S+`)
 )
 
@@ -242,6 +242,10 @@ func TestDocs(t *testing.T) {
 		for _, m := range runCmd.FindAllStringSubmatch(text, -1) {
 			if !commands[m[1]] {
 				t.Errorf("%s runs the command %q, which sax.Main doesn't have", name, m[1])
+			} else if m[1] == "test" && m[2] != "" {
+				if _, _, err := cli.ResolveCommand([]string{m[1], m[2]}); err != nil {
+					t.Errorf("%s runs %q: %v", name, m[0], err)
+				}
 			}
 		}
 		budget := 0

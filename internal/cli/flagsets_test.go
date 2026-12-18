@@ -8,7 +8,7 @@ import (
 
 // TestCommandFlagSet: every command's flag set is readable without running it, by its name, and
 // is the one the command parses (a flag it takes, its arity); run's and pick's are named by the
-// words a suite's binary takes them as (test, test pick), and test or a pillar name has none.
+// names (run, pick: sax's own callers read them), and test or a pillar name has none.
 func TestCommandFlagSet(t *testing.T) {
 	for _, name := range Commands() {
 		fs, ok := CommandFlagSet(name)
@@ -29,9 +29,9 @@ func TestCommandFlagSet(t *testing.T) {
 			t.Errorf("CommandFlagSet(%q): has one", name)
 		}
 	}
-	for name, words := range map[string]string{"run": "test", "pick": "test pick", "fix": "fix"} {
-		if fs, _ := CommandFlagSet(name); fs.Name() != words {
-			t.Errorf("CommandFlagSet(%q) is named %q, want %q", name, fs.Name(), words)
+	for _, name := range []string{"run", "pick", "fix"} {
+		if fs, _ := CommandFlagSet(name); fs.Name() != name {
+			t.Errorf("CommandFlagSet(%q) is named %q", name, fs.Name())
 		}
 	}
 	isBool := func(fs *flag.FlagSet, name string) (bool, bool) {

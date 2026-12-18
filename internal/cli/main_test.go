@@ -203,8 +203,14 @@ func TestTestCommands(t *testing.T) {
 func TestMainTakesNames(t *testing.T) {
 	s := &suite.Suite{Cases: []suite.CaseInfo{{CaseMeta: measure.CaseMeta{ID: "a/x", LimitUSD: 1}}}}
 	for _, args := range [][]string{{"test", "-all", "-estimate-only"}, {"test", "pick", "-estimate-only"}} {
-		if code, _, stderr := captured(t, func() int { return Main(args, s) }); code != 2 || !strings.Contains(stderr, "unknown command test") {
+		if code, _, stderr := captured(t, func() int { return Main(args, s) }); code != 2 || !strings.Contains(stderr, "unknown command test") || strings.Contains(stderr, "test|") {
 			t.Errorf("Main %v: exit %d; stderr %q", args, code, stderr)
+		}
+	}
+	// Its -h and run's and pick's name them as Main takes them (sax-check's own help reads these).
+	for args, want := range map[string]string{"-h": "usage: <suite> run|pick|", "run -h": "Usage of run:\n", "pick -h": "Usage of pick:\n"} {
+		if _, stdout, _ := captured(t, func() int { return Main(strings.Fields(args), s) }); !strings.HasPrefix(stdout, want) {
+			t.Errorf("Main %s: %.40q", args, stdout)
 		}
 	}
 }

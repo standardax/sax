@@ -225,7 +225,7 @@ func TestSuiteStepNoNote(t *testing.T) {
 		os.Stderr = old
 		var out bytes.Buffer
 		out.ReadFrom(r)
-		if strings.Contains(out.String()+errb.String(), "note:") {
+		if code != 0 || strings.Contains(out.String()+errb.String(), "note:") {
 			t.Errorf("%v (exit %d) printed a note: %s%s", args, code, errb.String(), out.String())
 		}
 	}

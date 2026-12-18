@@ -48,7 +48,7 @@ func render(root, self string) ([]Doc, error) {
 // renderFlags runs each of Main's commands with -h in a child process, in an empty folder, and
 // writes what it prints.
 func renderFlags(root, self string) ([]byte, error) {
-	// Each command as a suite's binary takes it (cli.CommandWords: run is test), in that order.
+	// Each command as a suite's binary takes it (cli.CommandWords: run is test), sorted by those words.
 	var cmds []string
 	for _, c := range cli.Commands() {
 		cmds = append(cmds, cli.CommandWords(c))

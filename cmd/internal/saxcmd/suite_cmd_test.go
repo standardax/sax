@@ -174,10 +174,11 @@ func TestSuiteCommandFlagsAndDispatch(t *testing.T) {
 		{"suite", "-config", examplePath, "-mode", "keyless", "--", "fix", "-case", "use/extract-invoice"},
 		{"suite", "-config", examplePath, "-mode", "keyless", "--", "run", "-keyless=false"},
 		{"suite", "-config", examplePath, "-mode", "keyed", "--", "run", "-keyless"},
-		// A Go suite's aliases are their commands here too, under every guard.
-		{"suite", "-config", examplePath, "-mode", "keyless", "--", "experience", "-keyless=false"},
-		{"suite", "-config", examplePath, "-mode", "keyed", "--", "experience", "-keyless"},
-		{"suite", "-config", examplePath, "-mode", "keyed", "--", "experience", "-max-usd", "0", "-max-usd", "5"},
+		// A Go suite's binary's words (test, test pick) and the removed pillar names are no
+		// command here: refused, never run past the guards under another name.
+		{"suite", "-config", examplePath, "-mode", "keyed", "--", "test", "-all", "-max-usd", "5"},
+		{"suite", "-config", examplePath, "-mode", "pick", "--", "test", "pick", "-max-usd", "5"},
+		{"suite", "-config", examplePath, "-mode", "keyed", "--", "experience", "-all"},
 		{"suite", "-config", examplePath, "-mode", "keyed", "--", "run", "-max-usd", "0", "-max-usd", "5"},
 		{"suite", "-config", examplePath, "-mode", "keyed", "--", "fix", "-base", "main", "-base", "HEAD"},
 		{"suite", "-config", examplePath, "-mode", "keyed", "--", "list", "-suite-dir", "/a", "-suite-dir", "/b"},

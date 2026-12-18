@@ -28,7 +28,7 @@ func CommandFlagSet(name string) (*flag.FlagSet, bool) {
 	if !ok {
 		return nil, false
 	}
-	fs := flag.NewFlagSet(CommandWords(name), flag.ContinueOnError)
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	reg(fs)
 	return fs, true
 }

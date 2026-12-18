@@ -14,7 +14,7 @@
 // (go run ./cmd/<suite> test -case use/quote -run-dir out, or a built binary), waits for it, and
 // reads the folder:
 //
-//	cmd := exec.Command("./acme", "run", "-case", "use/quote", "-n", "3", "-run-dir", dir)
+//	cmd := exec.Command("./acme", "test", "-case", "use/quote", "-n", "3", "-run-dir", dir)
 //	err := cmd.Run() // exit 1: a run couldn't be made; 3: a spend cap stopped runs; failed runs are results
 //	sel, _ := results.LoadSelection(dir)
 //	runs, _ := results.Walk(dir)
