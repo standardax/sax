@@ -6,7 +6,7 @@ How Standard AX's tools fit together, which command to run for each goal, and ho
 
 Standard AX has one measurement engine behind three entry points:
 
-1. **`sax-check`** reads a `vendor.json` file, runs the static probe and check pack, and writes a report by **Discovery** (Find, Sign up, Connect), **Preference** (Choose) and **Experience** (Run). No Go code required.
+1. **`sax-check`** reads a `vendor.json` file, runs the static probe and check pack, and writes a report by stage: **find** (Find), **pick** (Pick) and **use** (sign up, connect, the work). No Go code required.
 2. **`sax-check`'s Discover, Preference and Experience commands** run each part alone, and run a config's cases (`sax-check experience run`, `experience fix`, `report`, `pin`…; [commands](check/commands.md)) with no Go.
 3. **A Go suite (`package sax`)** replaces the config with a small Go module (`./cmd/<suite>`) when you need what config can't say: Modal sandboxes, PR-scoped CI, custom extensions, or code in a check ([authoring](author/README.md)).
 

@@ -244,10 +244,11 @@ blended, computed from the report's own results and each attempt's settled state
   `timed_out` (cut by the probe's deadline) and `not_tested` of `of`, with the failed ones split into `blockers` and
   `hygiene` (`error_format`, `honest_404`). Agent runs never count here.
 - **`stages`**: one fixed line per check stage (`Find`, `Choose`, `Sign up`, `Connect`, `Run`; report.txt heads them
-  `Find`, `Pick`, `Use: sign up`, `Use: connect` and `Use: the work`). **`issues`**: the failing and inconclusive
-  checks, at most 8, agents' first, then the probe's blockers, then not settled, then hygiene, each with its catalog sentence `why_it_matters`, the
-  harnesses it `affected` (runs that showed it), a one-line `detail` and its `likely_cause` by name. Gate checks and
-  facts are never issues. **`limits`**: what the run didn't measure, in plain words.
+  `Find`, `Pick`, `Use: sign up`, `Use: connect` and `Use: the work`, in that order, after the `Gate`).
+  **`issues`**: the failing and inconclusive checks, at most 8, agents' first, then the probe's blockers, then not
+  settled, then hygiene, each with its catalog sentence `why_it_matters`, the harnesses it `affected` (runs that
+  showed it), a one-line `detail` and its `likely_cause` by name. Gate checks and facts are never issues.
+  **`limits`**: what the run didn't measure, in plain words.
 - **`brief`**: all of it as fixed plain text, report.txt's first lines, and what a coding agent's skill reads. Every
   name or quote from a vendor, an agent or the classifier is made one line first; it carries no response body, flag,
   file name or check ID.
