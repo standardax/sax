@@ -626,12 +626,12 @@ func TestBuildModule(t *testing.T) {
 	if _, err := buildModule(context.Background(), dir, filepath.Join(dir, "nowhere"), dir); err == nil {
 		t.Error("a -sax-dir without sax's go.mod was accepted")
 	}
-	got, err := buildModule(context.Background(), dir, "../..", dir)
+	got, err := buildModule(context.Background(), dir, "../../..", dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(filepath.Join(got, "go.mod"))
-	abs, _ := filepath.Abs("../..")
+	abs, _ := filepath.Abs("../../..")
 	if !strings.Contains(string(b), "replace github.com/standardax/sax => "+strconv.Quote(abs)) {
 		t.Errorf("go.mod:\n%s", b)
 	}
@@ -652,7 +652,7 @@ func TestBuildModule(t *testing.T) {
 	cfgDir, runDir := t.TempDir(), t.TempDir()
 	lock := `{"judge":{"model":"m"}}`
 	os.WriteFile(filepath.Join(cfgDir, "sax.lock"), []byte(lock), 0o600)
-	got, err = buildModule(context.Background(), runDir, "../..", cfgDir)
+	got, err = buildModule(context.Background(), runDir, "../../..", cfgDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -660,7 +660,7 @@ func TestBuildModule(t *testing.T) {
 		t.Errorf("sax.lock in the build module: %q", b)
 	}
 	os.Remove(filepath.Join(cfgDir, "sax.lock"))
-	if got, err = buildModule(context.Background(), runDir, "../..", cfgDir); err != nil {
+	if got, err = buildModule(context.Background(), runDir, "../../..", cfgDir); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(got, "sax.lock")); err == nil {
@@ -1261,10 +1261,11 @@ func TestPackBlockedApartFromRefused(t *testing.T) {
 	}
 }
 
-// -version prints one line, sax-check's version and commit, and exits 0 with nothing else done;
-// with another flag or an argument it's a usage error, and -h lists it.
+// -version prints one line, the version (named as the command was run: sax here) and commit, and
+// exits 0 with nothing else done; with another flag or an argument it's a usage error, and -h
+// lists it.
 func TestVersionFlag(t *testing.T) {
-	line := regexp.MustCompile(`^sax-check \S+ \(commit ([0-9a-f]{12,40}(\+dirty)?|unknown)\)\n$`)
+	line := regexp.MustCompile(`^sax \S+ \(commit ([0-9a-f]{12,40}(\+dirty)?|unknown)\)\n$`)
 	example, err := filepath.Abs(filepath.Join("..", "..", "..", "examples", "check", "vendor.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -1318,7 +1319,7 @@ func TestBuildModuleRefusesPlants(t *testing.T) {
 	if err := os.Symlink(real, linked); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := buildModule(ctx, linked, "../..", cfgDir); err == nil || !strings.Contains(err.Error(), "symbolic link") {
+	if _, err := buildModule(ctx, linked, "../../..", cfgDir); err == nil || !strings.Contains(err.Error(), "symbolic link") {
 		t.Errorf("a linked run folder: %v", err)
 	}
 	if _, err := lockedDir(linked, cfgDir); err == nil {
@@ -1329,7 +1330,7 @@ func TestBuildModuleRefusesPlants(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(runDir, ".build")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := buildModule(ctx, runDir, "../..", cfgDir); err == nil || !strings.Contains(err.Error(), "isn't a folder sax made") {
+	if _, err := buildModule(ctx, runDir, "../../..", cfgDir); err == nil || !strings.Contains(err.Error(), "isn't a folder sax made") {
 		t.Errorf("a linked .build: %v", err)
 	}
 	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
@@ -1339,7 +1340,7 @@ func TestBuildModuleRefusesPlants(t *testing.T) {
 	runDir = t.TempDir()
 	os.MkdirAll(filepath.Join(runDir, ".build"), 0o700)
 	os.WriteFile(filepath.Join(runDir, ".build", "go.work"), []byte("go 1.27\nuse /elsewhere\n"), 0o600)
-	if _, err := buildModule(ctx, runDir, "../..", cfgDir); err == nil || !strings.Contains(err.Error(), "go.work") {
+	if _, err := buildModule(ctx, runDir, "../../..", cfgDir); err == nil || !strings.Contains(err.Error(), "go.work") {
 		t.Errorf("a planted go.work: %v", err)
 	}
 
@@ -1348,7 +1349,7 @@ func TestBuildModuleRefusesPlants(t *testing.T) {
 	os.MkdirAll(filepath.Join(runDir, ".build"), 0o700)
 	os.Symlink(victim, filepath.Join(runDir, ".build", "go.mod"))
 	os.Symlink(victim, filepath.Join(runDir, ".build", "sax.lock"))
-	got, err := buildModule(ctx, runDir, "../..", cfgDir)
+	got, err := buildModule(ctx, runDir, "../../..", cfgDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1365,7 +1366,7 @@ func TestBuildModuleRefusesPlants(t *testing.T) {
 	// (sandbox.BuildGo, GOWORK=off unless .build has its own) ignores it.
 	ws := t.TempDir()
 	os.WriteFile(filepath.Join(ws, "go.work"), []byte("go 1.27\n"), 0o600)
-	if _, err := buildModule(ctx, filepath.Join(ws, "runs"), "../..", cfgDir); err != nil {
+	if _, err := buildModule(ctx, filepath.Join(ws, "runs"), "../../..", cfgDir); err != nil {
 		t.Errorf("a go.work above the run folder: %v", err)
 	}
 

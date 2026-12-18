@@ -33,7 +33,7 @@ func TestDoctor(t *testing.T) {
 		t.Setenv(v, "")
 	}
 	var out, errb bytes.Buffer
-	code := run(context.Background(), []string{"doctor", "-config", examplePath, "-harness", "claude-code", "-sax-dir", "../.."}, &out, &errb)
+	code := run(context.Background(), []string{"doctor", "-config", examplePath, "-harness", "claude-code", "-sax-dir", "../../.."}, &out, &errb)
 	if code != 1 || !strings.Contains(out.String(), "FAIL docker:") || !strings.Contains(out.String(), "fix: start Docker") ||
 		!strings.Contains(out.String(), "FAIL harness key claude-code") || !strings.Contains(out.String(), "fix: export the variable") {
 		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
@@ -41,7 +41,7 @@ func TestDoctor(t *testing.T) {
 	stubGate(t, nil)
 	t.Setenv("ANTHROPIC_API_KEY", "set-for-the-test")
 	out.Reset()
-	code = run(context.Background(), []string{"doctor", "--for", "discover", "-config", examplePath, "-harness", "claude-code", "-sax-dir", "../..", "--format", "json"}, &out, &errb)
+	code = run(context.Background(), []string{"doctor", "--for", "discover", "-config", examplePath, "-harness", "claude-code", "-sax-dir", "../../..", "--format", "json"}, &out, &errb)
 	var got struct {
 		OK     bool          `json:"ok"`
 		Checks []doctorCheck `json:"checks"`
@@ -241,13 +241,13 @@ func TestDoctorConfigSuite(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "set-for-the-test")
 	t.Setenv("ACME_MAIL_TEST_KEY", "")
 	var out, errb bytes.Buffer
-	code := run(context.Background(), []string{"doctor", "--for", "experience", "-config", cfg, "-harness", "claude-code", "-sax-dir", "../.."}, &out, &errb)
+	code := run(context.Background(), []string{"doctor", "--for", "experience", "-config", cfg, "-harness", "claude-code", "-sax-dir", "../../.."}, &out, &errb)
 	if code != 1 || !strings.Contains(out.String(), "ACME_MAIL_TEST_KEY isn't set") {
 		t.Fatalf("unset suite key: exit %d\n%s%s", code, out.String(), errb.String())
 	}
 	t.Setenv("ACME_MAIL_TEST_KEY", "set-for-the-test")
 	out.Reset()
-	if code := run(context.Background(), []string{"doctor", "--for", "experience", "-config", cfg, "-harness", "claude-code", "-sax-dir", "../.."}, &out, &errb); strings.Contains(out.String(), "ACME_MAIL_TEST_KEY isn't set") {
+	if code := run(context.Background(), []string{"doctor", "--for", "experience", "-config", cfg, "-harness", "claude-code", "-sax-dir", "../../.."}, &out, &errb); strings.Contains(out.String(), "ACME_MAIL_TEST_KEY isn't set") {
 		t.Errorf("set suite key: exit %d\n%s", code, out.String())
 	}
 	doctorResolve = func(context.Context, string) error { return errors.New("item sk-SECRETVALUE not found in vault") }
@@ -271,7 +271,7 @@ func TestDoctorOwnPicks(t *testing.T) {
 		t.Fatal("the example config suite has no pick studies of its own")
 	}
 	var out, errb bytes.Buffer
-	code := run(context.Background(), []string{"doctor", "--for", "preference", "-config", own, "-harness", "claude-code", "-sax-dir", "../.."}, &out, &errb)
+	code := run(context.Background(), []string{"doctor", "--for", "preference", "-config", own, "-harness", "claude-code", "-sax-dir", "../../.."}, &out, &errb)
 	if code != 1 || !strings.Contains(out.String(), "ok   pick study") || !strings.Contains(out.String(), "FAIL harness key claude-code") {
 		t.Errorf("exit %d:\n%s%s", code, out.String(), errb.String())
 	}
@@ -286,7 +286,7 @@ func TestConfigWarningsSaid(t *testing.T) {
 	cfg := filepath.Join(dir, "sax.yaml")
 	os.WriteFile(cfg, []byte(fixBase+"cases:\n  - id: ops/x\n    guards: [read-only]\n    docs: [https://acme-mail.example/docs/emails]\n    task: Did it bounce?\n    standard: {skip: [stray]}\n    verify:\n      - reads: 'GET /emails/x'\n        body: {last_event: bounced}\n      - reply_mentions: [bounced]\n"), 0o644)
 	var out, errb bytes.Buffer
-	run(context.Background(), []string{"doctor", "--for", "discover", "-config", cfg, "-harness", "claude-code", "-sax-dir", "../.."}, &out, &errb)
+	run(context.Background(), []string{"doctor", "--for", "discover", "-config", cfg, "-harness", "claude-code", "-sax-dir", "../../.."}, &out, &errb)
 	if !strings.Contains(errb.String(), "warning: sax.yaml:16:23 W-STANDARD-OFF") {
 		t.Errorf("doctor: %q", errb.String())
 	}
@@ -384,7 +384,7 @@ func TestDoctorJSONEnvelope(t *testing.T) {
 	stubGate(t, errors.New("Cannot connect to the Docker daemon"))
 	t.Setenv("ANTHROPIC_API_KEY", "set-for-the-test")
 	var out, errb bytes.Buffer
-	code := entry(context.Background(), []string{"--format", "json", "doctor", "--for", "discover", "-config", examplePath, "-harness", "claude-code", "-sax-dir", "../.."}, &out, &errb)
+	code := entry(context.Background(), []string{"--format", "json", "doctor", "--for", "discover", "-config", examplePath, "-harness", "claude-code", "-sax-dir", "../../.."}, &out, &errb)
 	var env envelope
 	if code != 1 || json.Unmarshal(errb.Bytes(), &env) != nil || env.Error.Type != "env" || !strings.HasPrefix(env.Error.Message, "docker: ") ||
 		len(env.Error.Hints) == 0 || !strings.Contains(env.Error.Hints[0], "start Docker") {

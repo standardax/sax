@@ -179,7 +179,7 @@ func TestCheckoutBuildModule(t *testing.T) {
 	prev := releasedSax
 	t.Cleanup(func() { releasedSax = prev })
 	releasedSax = func() (string, string) { return "", "" }
-	checkout, err := filepath.Abs("../..")
+	checkout, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)
 	}
