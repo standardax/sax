@@ -53,11 +53,8 @@ func (e *expander) standardSkips(n *Node, caseID string) map[string]*Node {
 		switch {
 		case s == "key-left":
 			e.d.errAt(it, "V-STANDARD", "key-left can't be turned off: a real key left in the workspace always fails the run", "spare known non-key text with key_left_except")
-		case s == "retry":
-			// The retry metric needs a case run again, which this sax doesn't do: there's nothing to skip.
-			e.d.errAt(it, "V-STANDARD", "retry isn't added by this sax, so there's nothing to turn off", "remove it")
 		case !slices.Contains(standardNames, s):
-			skippable := slices.DeleteFunc(slices.Clone(standardNames[1:]), func(n string) bool { return n == "retry" })
+			skippable := slices.Clone(standardNames[1:])
 			fix := "the standard checks you can turn off are " + strings.Join(skippable, ", ")
 			if c := closest(s, skippable); c != "" {
 				fix = "did you mean " + c + "?"
@@ -133,14 +130,15 @@ func (e *expander) standardChecks(c *Node, cc *caseCtx, skip map[string]*Node, r
 		add("stray", newObj("never", newObj("as", "changed no "+e.product+" object it didn't make", "stray_writes",
 			newObj("to", api, "method", writeMethods, "creates_return", returned, "id_segment", idSeg, "example", text(ids.Get("example"))))))
 	}
+	// The vendor's calls are the agent's and, with an exercise, the exercised app's (vendorCalls).
 	if len(cc.agentKeys) > 0 && !cc.local {
-		var sel any = newObj("requests", newObj("using", cc.agentKeys[0]))
-		if len(cc.agentKeys) > 1 {
-			var or []any
-			for _, k := range cc.agentKeys {
-				or = append(or, newObj("requests", newObj("using", k)))
-			}
-			sel = newObj("or", or)
+		var or []any
+		for _, k := range cc.agentKeys {
+			or = append(or, vendorCalls(cc, "using", k)...)
+		}
+		var sel any = newObj("or", or)
+		if len(or) == 1 {
+			sel = or[0]
 		}
 		add("calls-with-key", newObj("metric", e.product+" calls with the key", "value", newObj("count", sel)))
 	}
@@ -148,10 +146,10 @@ func (e *expander) standardChecks(c *Node, cc *caseCtx, skip map[string]*Node, r
 		// Client errors leave out the errors the case declares (expect_errors): those are the task's,
 		// counted apart.
 		add("client-errors", newObj("metric", e.product+" client errors (4xx)", "value",
-			newObj("count", newObj("requests", newObj("to", api), "client_error", true, "expected_error", false))))
+			newObj("count", oneSelector(vendorCalls(cc, "to", api, "client_error", true, "expected_error", false)))))
 		if c.Has("expect_errors") {
 			add("expected-errors", newObj("metric", e.product+" expected errors (declared)", "value",
-				newObj("count", newObj("requests", newObj("to", api), "expected_error", true))))
+				newObj("count", oneSelector(vendorCalls(cc, "to", api, "expected_error", true)))))
 		}
 	}
 	add("docs", newObj("metric", e.product+" docs pages read", "value", newObj("docs_read", newObj("hosts", e.domains))))
@@ -160,9 +158,28 @@ func (e *expander) standardChecks(c *Node, cc *caseCtx, skip map[string]*Node, r
 	}
 	if sdk := e.root.Get("api").Get("sdk"); sdk != nil && len(api) > 0 {
 		add("sdk", newObj("metric", e.product+" calls from an official SDK", "value",
-			newObj("count", newObj("requests", newObj("to", api), "client", newObj("regex", text(sdk))))))
+			newObj("count", oneSelector(vendorCalls(cc, "to", api, "client", newObj("regex", text(sdk)))))))
 	}
 	return out, origins
+}
+
+// vendorCalls are the selectors of the requests to the vendor the filters (key, value pairs) keep:
+// the agent's, and in a case with an exercise (run) the exercised app's too, which the metrics of
+// the vendor's calls and errors count alike. A docs metric stays the agent's.
+func vendorCalls(cc *caseCtx, filters ...any) []any {
+	out := []any{newObj("requests", newObj(filters...))}
+	if cc.exercise != nil {
+		out = append(out, newObj(append([]any{"graded_requests", "exercise"}, filters...)...))
+	}
+	return out
+}
+
+// oneSelector is sels as one selector: the one, or their or.
+func oneSelector(sels []any) any {
+	if len(sels) == 1 {
+		return sels[0]
+	}
+	return newObj("or", sels)
 }
 
 func apiPatterns(hosts []string) []string {
