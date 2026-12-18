@@ -127,7 +127,7 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	for _, n := range notes {
 		fmt.Fprintln(stderr, n)
 	}
-	return g.failOn.apply(g.failOp, g.failDir, g.failSince, run(ctx, args, stdout, stderr), stderr)
+	return g.failOn.apply(g.failOp, g.failDir, g.failSince, markQuick(run(ctx, args, stdout, stderr), stderr), stderr)
 }
 
 // withQuick is args made quick (quickOp: as suite's own arguments, the plan a note) under --quick,

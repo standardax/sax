@@ -34,6 +34,11 @@ func TestQuickOp(t *testing.T) {
 	if strings.Count(got, "-id ") > 3 || strings.Contains(got, "claude-code") {
 		t.Errorf("%s", got)
 	}
+	if _, err := os.Stat(filepath.Join(dir, quickFile)); err == nil {
+		t.Error("marked before the run")
+	}
+	os.MkdirAll(dir, 0o700)
+	markQuick(0, &plan)
 	var m quickMarker
 	b, err := os.ReadFile(filepath.Join(dir, quickFile))
 	if err != nil || json.Unmarshal(b, &m) != nil || !m.Quick || m.Chosen != "first" || m.MaxUSD != "5" || !strings.Contains(plan.String(), "quick: codex") {

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/saxconfig"
 )
@@ -33,6 +34,7 @@ type quickMarker struct {
 	Cases   []string `json:"cases"`
 	Chosen  string   `json:"chosen"` // "tag" (the cases tagged quick) or "first" (the first three)
 	MaxUSD  string   `json:"max_usd"`
+	dir     string
 }
 
 // quickCases are a config suite's quick cases: those tagged quick, else the first three that
@@ -90,7 +92,7 @@ func quickOp(o op, w io.Writer) (op, error) {
 		args = dropFlag(args, "harness")
 	}
 	if h == "" {
-		h = "claude-code"
+		h = harness.Default
 	}
 	dir := flagValue(args, "run-dir")
 	if dir == "" {
@@ -121,14 +123,29 @@ func quickOp(o op, w io.Writer) (op, error) {
 	}
 	fmt.Fprintf(w, "quick: %s, one run of each of %s: %s; each case's first task version; capped at $%s; into %s\n",
 		h, why, strings.Join(cases, ", "), maxUSD, dir)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return o, err
-	}
-	b, _ := json.MarshalIndent(quickMarker{Quick: true, Harness: h, Cases: cases, Chosen: chosen, MaxUSD: maxUSD}, "", "  ")
-	if err := os.WriteFile(filepath.Join(dir, quickFile), append(b, '\n'), 0o600); err != nil {
-		return o, err
-	}
+	pendingQuick = &quickMarker{Quick: true, Harness: h, Cases: cases, Chosen: chosen, MaxUSD: maxUSD, dir: dir}
 	return op{opSuite, quick}, nil
+}
+
+// pendingQuick is the marker of the quick run about to start: written once it ran (markQuick), so
+// a refused command leaves no marked folder.
+var pendingQuick *quickMarker
+
+// markQuick writes the quick run's marker into its folder, when the run made one, and returns code.
+func markQuick(code int, w io.Writer) int {
+	m := pendingQuick
+	pendingQuick = nil
+	if m == nil {
+		return code
+	}
+	if _, err := os.Stat(m.dir); err != nil {
+		return code
+	}
+	b, _ := json.MarshalIndent(m, "", "  ")
+	if err := os.WriteFile(filepath.Join(m.dir, quickFile), append(b, '\n'), 0o600); err != nil {
+		fmt.Fprintln(w, "warning: couldn't mark the quick run's folder:", err)
+	}
+	return code
 }
 
 // dropFlag is args without -name and its value.
