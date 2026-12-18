@@ -37,13 +37,33 @@ func TestQuickOp(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, quickFile)); err == nil {
 		t.Error("marked before the run")
 	}
-	os.MkdirAll(dir, 0o700)
-	markQuick(0, &plan)
+	done, err := startQuick()
+	if err != nil {
+		t.Fatal(err)
+	}
 	var m quickMarker
 	b, err := os.ReadFile(filepath.Join(dir, quickFile))
 	if err != nil || json.Unmarshal(b, &m) != nil || !m.Quick || m.Chosen != "first" || m.MaxUSD != "5" || !strings.Contains(plan.String(), "quick: codex") {
 		t.Errorf("marker %s %v; plan %q", b, err, plan.String())
 	}
+	// No run started: the marker and the folder startQuick made are taken back out.
+	done()
+	if _, err := os.Stat(dir); err == nil {
+		t.Error("a quick run that never started left its folder")
+	}
+	// A run started: the folder stays marked.
+	done, _ = startQuick()
+	os.MkdirAll(filepath.Join(dir, "case"), 0o700)
+	done()
+	if _, err := os.Stat(filepath.Join(dir, quickFile)); err != nil {
+		t.Error("a started quick run lost its marker")
+	}
+	// A marker that can't be written refuses the run.
+	pendingQuick.dir = filepath.Join(dir, quickFile, "x")
+	if _, err := startQuick(); err == nil {
+		t.Error("an unwritable marker didn't refuse")
+	}
+	pendingQuick = nil
 	for _, extra := range [][]string{{"-all"}, {"-n", "3"}, {"-case", "x"}, {"-runners", "codex=m"}, {"-run-dir", dir}} {
 		o, _ := commandOp(append([]string{"experience", "run", "-config", suiteExample}, extra...), defaultLowering)
 		if _, err := quickOp(o, &plan); err == nil {
@@ -84,5 +104,85 @@ func TestQuickReportGuard(t *testing.T) {
 	var out, errb bytes.Buffer
 	if code := entry(context.Background(), []string{"suite", "-config", "x", "--", "report", quick}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "quick run") {
 		t.Errorf("entry: %d %s", code, errb.String())
+	}
+}
+
+// TestQuickHarness: without -harness, the one default harness whose key is set; several refused;
+// none, sax's default.
+func TestQuickHarness(t *testing.T) {
+	env := func(set ...string) func(string) string {
+		return func(k string) string {
+			for _, s := range set {
+				if s == k {
+					return "x"
+				}
+			}
+			return ""
+		}
+	}
+	cfg := t.TempDir()
+	if h, err := quickHarness(cfg, "", env("CODEX_API_KEY")); err != nil || h != "codex" {
+		t.Errorf("one key: %s %v", h, err)
+	}
+	if _, err := quickHarness(cfg, "", env("CODEX_API_KEY", "ANTHROPIC_API_KEY")); err == nil || !strings.Contains(err.Error(), "pass -harness") {
+		t.Errorf("two keys: %v", err)
+	}
+	if h, err := quickHarness(cfg, "", env()); err != nil || h == "" {
+		t.Errorf("no key: %s %v", h, err)
+	}
+}
+
+// TestQuickFolders: a full run never goes into (or above) a quick run's folder; a report never
+// reads a quick run's folder beside full runs, however -report is spelled; and a command's quick
+// marker never outlives it.
+func TestQuickFolders(t *testing.T) {
+	parent := t.TempDir()
+	quick := filepath.Join(parent, "sax-quick-1")
+	os.MkdirAll(filepath.Join(quick, "case"), 0o700)
+	os.WriteFile(filepath.Join(quick, quickFile), []byte(`{"quick":true}`), 0o600)
+	full := filepath.Join(parent, "full")
+	os.MkdirAll(full, 0o700)
+	for _, c := range []struct {
+		args []string
+		ok   bool
+	}{
+		{[]string{"experience", "run", "-config", suiteExample, "-all", "-run-dir", quick}, false},
+		{[]string{"experience", "run", "-config", suiteExample, "-all", "-run-dir", filepath.Join(quick, "case")}, false},
+		{[]string{"experience", "run", "-config", suiteExample, "-all", "-run-dir", parent}, false},
+		{[]string{"experience", "run", "-config", suiteExample, "-all", "-run-dir", full}, true},
+		{[]string{"-config", examplePath, "-run-dir", quick}, false},
+		{[]string{"-config", examplePath, "--report", "-run-dir", quick}, false},
+		{[]string{"-config", examplePath, "-report=true", "-run-dir", quick}, false},
+		{[]string{"-config", examplePath, "-report=true", "-run-dir", parent}, false},
+		{[]string{"-config", examplePath, "-report", "-run-dir", full}, true},
+	} {
+		var notes []string
+		if _, err := withQuick(c.args, false, &notes); (err == nil) != c.ok {
+			t.Errorf("%v: %v", c.args, err)
+		}
+	}
+	var out, errb bytes.Buffer
+	// A command refused after quickOp set the marker (-estimate-only with --fail-on) leaves none.
+	entry(context.Background(), []string{"--quick", "experience", "run", "-config", suiteExample, "-run-dir", filepath.Join(parent, "q2"), "-estimate-only",
+		"-harness", "codex", "--fail-on", "experience.pass_rate:min=1%"}, &out, &errb)
+	if pendingQuick != nil {
+		t.Error("pendingQuick outlived its command")
+	}
+	// A run's own files (a snapshot holding a quick.json) never make a folder a quick run's.
+	run := filepath.Join(full, "case", "claude-code", "0")
+	os.MkdirAll(filepath.Join(run, "snap", "work"), 0o700)
+	os.WriteFile(filepath.Join(run, "record.json"), []byte("{}"), 0o600)
+	os.WriteFile(filepath.Join(run, "snap", "work", quickFile), []byte("{}"), 0o600)
+	if quickBelow(full) {
+		t.Error("a snapshot's quick.json counted")
+	}
+	// --quick refuses -store; -harness-key-env chooses the harness.
+	o, _ := commandOp([]string{"experience", "run", "-config", suiteExample, "-store", "s3://x"}, defaultLowering)
+	var plan bytes.Buffer
+	if _, err := quickOp(o, &plan); err == nil {
+		t.Error("--quick with -store")
+	}
+	if h, err := quickHarness(t.TempDir(), "codex=MY_KEY", func(string) string { return "x" }); err != nil || h != "codex" {
+		t.Errorf("-harness-key-env: %s %v", h, err)
 	}
 }
