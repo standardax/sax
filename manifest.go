@@ -740,6 +740,15 @@ func trying(m *manifest.Case, s *Suite, c Case) {
 		}
 		m.Verify = append(m.Verify, v)
 	}
+	if c.ExercisePrompt != nil {
+		m.ExercisePrompt = c.ExercisePrompt.Text
+	}
+	if c.Retry != nil {
+		// What it reads, as its condition says on the empty record; why it can't drive a retry when
+		// it can't.
+		a, why := retryCondition(c, newFake("").record())
+		m.Retry = cmp.Or(why, a.desc)
+	}
 	for _, e := range c.ExpectErrors {
 		m.ExpectErrors = append(m.ExpectErrors, manifest.ExpectedError{Endpoint: e.Endpoint, Statuses: slices.Clone(e.Statuses), Why: e.Why})
 	}

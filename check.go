@@ -1606,7 +1606,7 @@ func judge(r *Record, c Case, bls []baseline, codeRole, judgeRole Role) *judgeSt
 	if r != nil {
 		r.answerScope = answerScope(c.World)
 		r.exerciseCase, r.expectErrors = c.Exercise != nil, c.ExpectErrors
-		r.promptCase, r.localCase = t.st.prompt, t.st.local
+		r.promptCase, r.localCase, r.retryCase = t.st.prompt, t.st.local, c.Retry != nil
 		r.oneOff = t.st.oneOff
 		r.gradesJudgedBranch = c.V2 || c.Exercise != nil || c.ExercisePrompt != nil
 	}

@@ -50,6 +50,9 @@ type Record struct {
 	// inCondition says a Branch's or Switch's condition is being judged (T.condition): it decides
 	// which requirements apply and never proves the task (provingStakes).
 	inCondition bool
+	// retryCase says the case being judged has a Retry (set by judge): only then is a turn named
+	// "retry" the agent's try under an exercise prompt (promptTurnOf).
+	retryCase bool
 	// localCase is the case's Local, with an exercise (set by judge): the app's answer to an
 	// exercise request, holding the run's token, may prove its task (ReadsExerciseAnswer).
 	localCase bool

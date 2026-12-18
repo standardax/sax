@@ -29,8 +29,15 @@ const (
 )
 
 // promptTurn reports whether turn is one in which the agent tries its work under an exercise
-// prompt: the exercise's or the retry's.
+// prompt: the exercise's or the retry's. A Drive turn never takes either name in a case with an
+// exercise prompt (Session.send refuses it), so only the turns sax added hold them.
 func promptTurn(turn string) bool { return turn == turnExercise || turn == turnRetry }
+
+// promptTurnOf reports whether turn is one in which the agent tried its work under case's exercise
+// prompt (promptTurn): the retry's only in a case with a retry (Record.retryCase).
+func (r *Record) promptTurnOf(turn string) bool {
+	return turn == turnExercise || turn == turnRetry && r != nil && r.retryCase
+}
 
 // playDrive plays c's Drive, then the turns sax adds after it (caseTurns).
 func playDrive(c Case, d *Driver) {
@@ -50,7 +57,7 @@ func caseTurns(c Case, d *Driver) {
 	live := func() bool { return d.started && !d.h.Incomplete() }
 	if p := c.ExercisePrompt; p != nil && live() {
 		if last := s.Last(); last.Happened() && !endsAsking(last.Text) {
-			s.Say(p.Text, Named(turnExercise), Templated())
+			s.Say(p.Text, Named(turnExercise), Templated(), saxTurn())
 		}
 	}
 	if c.Retry == nil || !live() {
@@ -63,7 +70,7 @@ func caseTurns(c Case, d *Driver) {
 		return
 	}
 	if !r.Holds(a) {
-		s.Say(NeutralFollowUp, Named(turnRetry))
+		s.Say(NeutralFollowUp, Named(turnRetry), saxTurn())
 	}
 }
 

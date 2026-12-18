@@ -122,7 +122,8 @@ func (e *engine) Refusals(ref suite.CaseRef, in suite.RefusalInput) error {
 	if missing := inboxRefusals(*c, in.Inbox, in.Backend); len(missing) > 0 {
 		return &measure.Refused{Err: fmt.Errorf("case %s: %s", c.ID, strings.Join(missing, "; "))}
 	}
-	if f := append(worldFindings(*c), promptFindings(*c)...); len(f) > 0 {
+	// worldFindings holds exerciseFindings, which holds promptFindings.
+	if f := append(worldFindings(*c), localFindings(*c)...); len(f) > 0 {
 		return errors.New(strings.Join(f, "; "))
 	}
 	return nil
@@ -755,6 +756,9 @@ func harnessUnsupported(c Case, name string) []string {
 	// nothing, and in chat Drive is the person (s.Say).
 	add(w.Person != nil, "World.Person")
 	add(c.Grade != nil, "Case.Grade")
+	// An app the agent builds needs its files and a shell to start it; an exercise prompt only asks
+	// the agent, which chat can.
+	add(c.Exercise != nil, "Case.Exercise")
 	return out
 }
 

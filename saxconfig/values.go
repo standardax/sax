@@ -130,6 +130,14 @@ func (l *loader) value(n *node, c ctx) valB {
 		if !l.v2(v, `"run_token"`) || !l.isTrue(v) {
 			return nil
 		}
+		switch {
+		case c == ctxDrive:
+			l.bad(v.path, `"run_token": the run's token is made after the conversation, for the app's exercise: not in a drive condition`)
+			return nil
+		case l.exerciseIDs != nil && len(l.exerciseIDs) == 0:
+			l.bad(v.path, `"run_token": this case has no "exercise": {"run": ...}, so no run token is made`)
+			return nil
+		}
 		return func(e env) any { return e.r.RunToken() }
 	case "run_date":
 		days, ok := l.runDate(n)

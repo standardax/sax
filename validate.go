@@ -934,6 +934,7 @@ func (e *proofEnv) validateJudged(r aRes, judges *judgeEngine) []string {
 			rec.promptCase = e.c.ExercisePrompt != nil && e.c.Exercise == nil
 			rec.localCase = e.c.Local && e.c.Exercise != nil
 			rec.gradesJudgedBranch = e.c.V2 || e.c.Exercise != nil || e.c.ExercisePrompt != nil
+			rec.retryCase = e.c.Retry != nil
 		}
 		return rec, nil
 	}

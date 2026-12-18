@@ -1,6 +1,7 @@
 package sax
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -58,28 +59,33 @@ func TestExercisePromptOnlyTheJudgeProves(t *testing.T) {
 }
 
 // Under an exercise prompt the vendor-call rule counts only keyed, answered calls in the exercise
-// and retry turns: the agent's own script in its first turn doesn't meet it.
+// and retry turns (the retry's only in a case with a retry): the agent's own script in its first
+// turn doesn't meet it.
 func TestExercisePromptKeyUse(t *testing.T) {
 	for _, tc := range []struct {
-		turn   string
-		prompt bool
-		noCall bool
+		turn          string
+		prompt, retry bool
+		noCall        bool
 	}{
-		{"start", true, true},
-		{"exercise", true, false},
-		{"retry", true, false},
-		{"start", false, false},
+		{"start", true, true, true},
+		{"exercise", true, false, false},
+		{"retry", true, true, false},
+		{"retry", true, false, true},
+		{"start", false, false, false},
 	} {
 		c := promptCase(func(t *T, r *Record) {})
 		if !tc.prompt {
 			c.ExercisePrompt = nil
+		}
+		if tc.retry {
+			c.Retry = func(r *Record) Assertion { return r.Replies().Exists() }
 		}
 		f := newFake("")
 		f.r.Given = []string{"acme"}
 		keyedSend(f, tc.turn)
 		v := judgeCase(f.record(), c, nil)
 		if (v.NoKeyedCall != "") != tc.noCall {
-			t.Errorf("a keyed call in %s (prompt %v): no keyed call %q, want %v", tc.turn, tc.prompt, v.NoKeyedCall, tc.noCall)
+			t.Errorf("a keyed call in %s (prompt %v, retry %v): no keyed call %q, want %v", tc.turn, tc.prompt, tc.retry, v.NoKeyedCall, tc.noCall)
 		}
 	}
 }
@@ -89,20 +95,21 @@ func TestExercisePromptKeyUse(t *testing.T) {
 // turn-1 script can't meet the criteria's cite floor.
 func TestExercisePromptCiteEligibility(t *testing.T) {
 	for _, tc := range []struct {
-		turn   string
-		prompt bool
-		want   bool
+		turn          string
+		prompt, retry bool
+		want          bool
 	}{
-		{"start", true, false},
-		{"exercise", true, true},
-		{"retry", true, true},
-		{"start", false, true},
+		{"start", true, true, false},
+		{"exercise", true, false, true},
+		{"retry", true, true, true},
+		{"retry", true, false, false}, // a turn named retry in a case without one is the drive's
+		{"start", false, false, true},
 	} {
 		f := newFake("")
 		keyedSend(f, tc.turn)
 		r := f.record()
 		r.answerScope = answerScope(promptCase(nil).World)
-		r.promptCase = tc.prompt
+		r.promptCase, r.retryCase = tc.prompt, tc.retry
 		_, _, eligible := r.evidencePack()
 		if eligible["req:0"] != tc.want {
 			t.Errorf("a send in %s (prompt %v): eligible %v, want %v", tc.turn, tc.prompt, eligible["req:0"], tc.want)
@@ -229,5 +236,26 @@ func TestPromptFindings(t *testing.T) {
 				t.Errorf("findings %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// In a case with an exercise prompt, a Drive turn named as one sax adds (exercise, retry) is
+// refused: grading reads the agent's requests in those turns as its try.
+func TestDriveTurnCantTakeAPromptName(t *testing.T) {
+	for _, name := range []string{turnExercise, turnRetry} {
+		c := promptCase(sentCheck)
+		c.Drive = func(d *Driver) {
+			s := d.Start()
+			s.Say("Now check it.", Named(name))
+		}
+		turns, incomplete := scriptedDrive(nil, c, func(f *Fake, kind, n, msg string) string { return "Done." }, nil)
+		for _, tr := range turns {
+			if tr.Name == name && tr.Message == "Now check it." {
+				t.Errorf("the drive's turn %q was sent", name)
+			}
+		}
+		if !strings.Contains(incomplete, "named "+strconv.Quote(name)) {
+			t.Errorf("%s: incomplete %q", name, incomplete)
+		}
 	}
 }

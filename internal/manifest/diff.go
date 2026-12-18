@@ -320,6 +320,31 @@ func diffCase(d *Diff, id string, o, c Case) {
 		cg = append(cg, g.Name+": "+g.Command)
 	}
 	listDiff(d, "grading command", id+": ", og, cg)
+	diffTrying(d, id, o, c)
+}
+
+// diffTrying adds what changed in how case c tries the work and reads the vendor: its exercise,
+// exercise prompt, retry, verify steps, expected errors and Local.
+func diffTrying(d *Diff, id string, o, c Case) {
+	if o.Local != c.Local {
+		d.add("~", "%s local: %v %s %v", id, o.Local, arrowText, c.Local)
+	}
+	if o.ExercisePrompt != c.ExercisePrompt {
+		d.add("~", "%s exercise prompt: %q %s %q", id, o.ExercisePrompt, arrowText, c.ExercisePrompt)
+	}
+	if o.Retry != c.Retry {
+		d.add("~", "%s retry: %q %s %q", id, o.Retry, arrowText, c.Retry)
+	}
+	for _, f := range []struct {
+		what     string
+		old, cur any
+	}{{"exercise", o.Exercise, c.Exercise}, {"verify steps", o.Verify, c.Verify}, {"expected errors", o.ExpectErrors, c.ExpectErrors}} {
+		ob, _ := json.Marshal(f.old)
+		cb, _ := json.Marshal(f.cur)
+		if string(ob) != string(cb) {
+			d.add("~", "%s %s: %s %s %s", id, f.what, ob, arrowText, cb)
+		}
+	}
 }
 
 // realNote says when the agent gets more than placeholders, and when a credential is Live.

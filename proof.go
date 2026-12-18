@@ -517,21 +517,53 @@ func formatKeeps(format string) map[int]bool {
 }
 
 // opTies reports whether o is a value tied to an input: the run's token, a Ref, a value read from
-// the record that's there, or a non-empty string or a number.
+// the record (on the empty record validate judges, where it isn't there yet: recordValue), or a
+// non-empty string or a number. A value that's there must be non-blank, whatever it was read from.
 func opTies(o operand) bool {
 	switch x := o.x.(type) {
 	case Val:
 		if isRunToken(o) {
 			return true
 		}
+		if !x.ok {
+			return x.org.recordValue()
+		}
+		if x.org == nil && x.reads != "" {
+			return false // an aggregate of what the record holds (a count, a sum): no input's value
+		}
 		s, isStr := x.v.(string)
-		return x.ok && (!isStr || strings.TrimSpace(s) != "")
+		return !isStr || strings.TrimSpace(s) != ""
 	case Ref:
 		return true
 	case string:
 		return strings.TrimSpace(x) != ""
 	case int, int64, float64, float32, int32, uint, uint64:
 		return true
+	}
+	return false
+}
+
+// recordValue reports whether a value from o is one of the record's own (a setup's state, a var,
+// an inbox's address, the run's id or token, a set's, a reply's or a file's value), or a Join or a
+// Format that writes one whole (origin.holdsToken's rule): what the exercise's input was built
+// from. An aggregate (a count, a sum) or a literal never is.
+func (o *origin) recordValue() bool {
+	if o == nil {
+		return false
+	}
+	switch o.kind {
+	case "state", "var", "inbox", "runid", "runtoken", "set", "reply", "file":
+		return true
+	case "join", "format":
+		var keeps map[int]bool
+		if o.kind == "format" {
+			keeps = formatKeeps(o.format)
+		}
+		for i, p := range o.parts {
+			if v, ok := p.(Val); ok && (o.kind == "join" || keeps[i]) && v.org.recordValue() {
+				return true
+			}
+		}
 	}
 	return false
 }

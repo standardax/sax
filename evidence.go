@@ -497,7 +497,7 @@ func (r *Record) agentCands() []packCand {
 		it.Source, it.Turn = q.Source, q.Turn
 		// Under an exercise prompt, only a request made while the agent tried its work: one in
 		// its first turn (a test it scripted while it built) never meets the floor.
-		it.Eligible = !r.exerciseCase && r.recAnswer(q, FromShell) && (!r.promptCase || promptTurn(q.Turn))
+		it.Eligible = !r.exerciseCase && r.recAnswer(q, FromShell) && (!r.promptCase || r.promptTurnOf(q.Turn))
 		out = append(out, packCand{it, evidenceItemMax})
 	}
 	return out
@@ -628,7 +628,7 @@ func (r *Record) stateEligible(reads []rec.Request, i int) bool {
 	}
 	from, to := b.At, a.At
 	return r.Requests().Where(func(q Request) bool {
-		return q.At > from && q.At < to && writeMethod(q) && r.answerOf(q) && (!r.promptCase || promptTurn(q.Turn))
+		return q.At > from && q.At < to && writeMethod(q) && r.answerOf(q) && (!r.promptCase || r.promptTurnOf(q.Turn))
 	}).Len() > 0
 }
 

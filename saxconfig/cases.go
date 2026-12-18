@@ -753,7 +753,9 @@ func (l *loader) caseTurns(n *node, c *sax.Case, ups []srcscan.FollowUp) []srcsc
 	}
 	reserved := map[string]bool{}
 	if c.ExercisePrompt != nil {
-		reserved["exercise"] = true
+		// Both names in every prompt case: grading counts the agent's requests in either as its try
+		// (sax.promptTurn), so a drive turn can't take one, retry or not.
+		reserved["exercise"], reserved["retry"] = true, true
 		declared := map[string]bool{}
 		if v := n.get("drive").get("start").get("vars"); v != nil && v.kind == 'o' {
 			for _, k := range v.keys {

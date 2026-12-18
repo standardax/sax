@@ -74,6 +74,10 @@ type Case struct {
 	Exercise     *Exercise       `json:"exercise,omitempty"`
 	Verify       []VerifyStep    `json:"verify,omitempty"`
 	ExpectErrors []ExpectedError `json:"expect_errors,omitempty"`
+	// ExercisePrompt is the text of the turn that asks the agent to try its work (sax.Case's), and
+	// Retry what the retry turn fires on when it doesn't hold; omitted when the case has none.
+	ExercisePrompt string `json:"exercise_prompt,omitempty"`
+	Retry          string `json:"retry,omitempty"`
 
 	CantShow []string `json:"cant_show"`
 

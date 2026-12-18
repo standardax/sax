@@ -1631,6 +1631,10 @@ func TestChatRefusals(t *testing.T) {
 		"World.Browser":    func(c *Case) { c.World.Browser = true },
 		"World.Services":   func(c *Case) { c.World.Services = []Service{{Name: "db"}} },
 		"Case.Grade":       func(c *Case) { c.Grade = func(*Grader) {} },
+		"Case.Exercise": func(c *Case) {
+			c.Exercise = &Exercise{Start: []string{"npm", "start"}, Ready: ExerciseReady{URL: "http://localhost:3000/"},
+				Requests: []ExerciseRequest{{ID: "go", Method: "GET", URL: "http://localhost:3000/"}}}
+		},
 	}
 	for what, set := range cases {
 		c := base()

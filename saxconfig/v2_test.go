@@ -50,6 +50,14 @@ func TestSuiteVersion(t *testing.T) {
 	}
 }
 
+// The run's token is made only for an app's exercise: a check of a case without one can't read it.
+func TestRunTokenNeedsAnExercise(t *testing.T) {
+	cfg := v2ConfigChecks("2", "", `[{"require": {"exists": {"requests": {"to": "@notes", "ok": true, "with_body": {"ref": {"eq": {"run_token": true}}}}, "with_resp": {"id": {"present": true}}}}}]`)
+	if _, err := Parse([]byte(cfg), "/suite/vendor.json", nil); err == nil || !strings.Contains(err.Error(), "no run token is made") {
+		t.Errorf("got %v", err)
+	}
+}
+
 // Well-formed version-2 keys load; criteria, which this build can't grade yet, is refused.
 func TestV2KeysLoad(t *testing.T) {
 	for _, keys := range []string{
@@ -74,6 +82,9 @@ func TestV2KeysValidatedThenRefused(t *testing.T) {
 		{"exercise prompt and run", `"exercise": {"prompt": "try it", "run": {}}`, `an exercise is "run" or "prompt", not both`},
 		{"an empty exercise prompt", `"exercise": {"prompt": " "}`, `prompt is empty`},
 		{"a judged retry", `"retry": {"judge": "it works"}`, `its condition can't be judged`},
+		{"the run's token in a retry", `"retry": {"exists": {"requests": {"with_body": {"ref": {"eq": {"run_token": true}}}}}}`, `not in a drive condition`},
+		{"the run's token in a prompt case's verify", `"exercise": {"prompt": "try it"}, "verify": [{"name": "sub", "credential": "acme", "url": "https://api.notes.example/v1/notes/{{run.token}}"}]`, `run.token`},
+		{"a drive turn named retry in a prompt case", `"exercise": {"prompt": "try it"}, "drive": {"then": [{"say": "check it", "name": "retry"}]}`, `the turn name "retry"`},
 		{"a retry reading the exercise", `"retry": {"exists": {"graded_requests": "exercise"}}`, `graded_requests`},
 		{"no start", `"exercise": {"run": {"ready": {"get": "http://localhost:3000/"}, "requests": [{"id": "a", "get": "http://localhost:3000/"}]}}`, `needs "start"`},
 		{"ready off localhost", `"exercise": {"run": {"start": ["x"], "ready": {"get": "https://api.notes.example/"}, "requests": [{"id": "a", "get": "http://localhost:3000/"}]}}`, `want an http URL on localhost`},
