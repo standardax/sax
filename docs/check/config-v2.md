@@ -350,7 +350,9 @@ After the agent's last turn sax stops its processes, starts the app with `start`
 carries it (`V-UNCORRELATED` otherwise), so a call the app made at startup, or the agent's own script, never proves.
 `response` checks the app's answer; `state: GET /path` with `before` and `after` reads the vendor around the work and
 proves a change across it (without an exercise, only after the agent's own write); `state: GET /orders/{{run.token}}`
-with only `after` reads the object the exercise made. `within: 30` polls the read after (every 2 seconds, up to 120)
+with only `after` (a `body` condition that says what the object holds: a status alone holds for a key the vendor
+doesn't have) reads the object the exercise made. A read that got no answer, a 5xx, a 401, 403, 407, 408 or 429, or a
+CDN's challenge shows no state and voids the run; `body` conditions hold only on a 2xx read. `within: 30` polls the read after (every 2 seconds, up to 120)
 until the vendor's state matches `after`'s body, for a change the vendor applies a moment later; a read before is
 never polled, and a poll that runs out keeps the vendor's last answer (the fact fails). `expect_errors` lists the error
 answers the task meets on purpose (each `{endpoint, status, why}`; `why` shows in `sax manifest`); a fact whose exact `http_status` is one of them (a 4xx, declared for every endpoint

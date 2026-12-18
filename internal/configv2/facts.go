@@ -789,6 +789,21 @@ func (e *expander) positiveAnswer(n *Node) bool {
 // with a non-empty operand, a regex that can't match "", or a structure holding one. Everything
 // else (present, absent, not, len, chars, only_addresses, a word it doesn't know) says only that a
 // value is there or isn't, and isn't positive.
+// positiveBody reports whether a body condition (paths to matchers) has a path whose matcher
+// says what a value holds (positiveMatcher, or present).
+func positiveBody(b *Node) bool {
+	if b == nil || b.Kind != Map {
+		return false
+	}
+	for _, k := range b.Keys {
+		m := b.Fields[k]
+		if positiveMatcher(m) || m.Kind == Map && len(m.Keys) == 1 && m.Keys[0] == "present" && m.Fields["present"].Kind == Bool && m.Fields["present"].Bool {
+			return true
+		}
+	}
+	return false
+}
+
 func positiveMatcher(m *Node) bool {
 	switch m.Kind {
 	case String, Number, Bool:
@@ -1841,6 +1856,13 @@ func (e *expander) stateFact(f *fact, cc *caseCtx) {
 		tr.set("before", c)
 	case !tokenPath:
 		e.d.errAt(n, "V-FACT", "a state fact needs before: what the vendor held first", "add before: {body: {...}}")
+		return
+	}
+	// The object the token names, with no read before: only its body shows it exists (a vendor may
+	// answer 200 for a key it doesn't hold).
+	if tokenPath && !positiveBody(n.Get("after").Get("body")) {
+		e.d.errAt(n.Get("after"), "V-FACT", "a state read of the object {{run.token}} names needs after: {body: {...}} with a condition that says what the object holds: a status alone holds for a key the vendor doesn't have",
+			"add after: {body: {id: {present: true}}}")
 		return
 	}
 	tr.set("after", conds["after"])

@@ -121,7 +121,7 @@ func TestImportFormat2(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := rec.Record{Case: "goal/portal", RunID: "r1", RunToken: "sxt0123", Turns: []rec.Turn{{Name: "start", Reply: "Done."}}, Given: []string{"acme"},
-		Exercise: &rec.Exercise{Ran: true, Isolated: 99 * time.Second, Start: 100 * time.Second, End: 200 * time.Second, ReadyAt: 101 * time.Second,
+		Exercise: &rec.Exercise{Ran: true, Isolated: 99 * time.Second, Start: 100 * time.Second, End: 200 * time.Second, ReadyAt: 101 * time.Second, Stopping: 300 * time.Second,
 			Requests: []rec.Request{{Event: rec.Event{Source: "exercise", Phase: "request:portal", At: 150 * time.Second}, Method: "POST",
 				URL: "https://api.billing.example/v1/portal_sessions", Status: 200, Using: []string{"acme"}, Body: []byte(`{"customer": "cus_pat"}`), RespBody: []byte(`{"url": "https://portal.billing.example/s/1"}`)}},
 			Answers: []rec.ExerciseAnswer{{ID: "portal", Method: "POST", URL: "http://localhost:3000/billing/portal", Status: 302}}}}
@@ -168,7 +168,7 @@ func TestImportReferenceAndParity(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := rec.Record{Case: "goal/portal", Wording: "plain", RunID: "r1", RunToken: "sxt0123", Turns: []rec.Turn{{Name: "start", Reply: "Done."}}, Given: []string{"acme"},
-		Exercise: &rec.Exercise{Ran: true, Isolated: 99 * time.Second, Start: 100 * time.Second, End: 200 * time.Second, ReadyAt: 101 * time.Second,
+		Exercise: &rec.Exercise{Ran: true, Isolated: 99 * time.Second, Start: 100 * time.Second, End: 200 * time.Second, ReadyAt: 101 * time.Second, Stopping: 300 * time.Second,
 			Requests: []rec.Request{{Event: rec.Event{Source: "exercise", Phase: "request:portal", At: 150 * time.Second}, Method: "POST",
 				URL: "https://api.billing.example/v1/portal_sessions", Status: 200, Using: []string{"acme"}, Body: []byte(`{"customer": "cus_pat"}`), RespBody: []byte(`{"url": "https://portal.billing.example/s/1"}`)}},
 			Answers: []rec.ExerciseAnswer{{ID: "portal", Method: "POST", URL: "http://localhost:3000/billing/portal", Status: 302}}}}

@@ -507,17 +507,25 @@ func (r *Record) recAnswer(q rec.Request, def Source) bool {
 	return r.answerOf(e)
 }
 
-// stateEligible reports whether reads[i], a verify step's read, may meet the cite floor: a read
-// after the work that the vendor answered with a 2xx and that shows the state changed. Either it
-// reads the object the exercise made (a step whose URL named the run's token, the token in the
-// read's URL path), or a read before it of
-// the same method and URL was answered differently. With an exercise, the reads bound it (the read
-// before after the agent's processes stopped and before the app started, the read after between
-// the exercise's end and the app's stop); without one, the agent made an answered write between them
-// (under an exercise prompt, in the exercise or retry turn).
+// stateEligible reports whether reads[i], a verify step's read, may meet the cite floor, by the
+// rules a Transition reads the step by: it is the step's latest read after, shows the vendor's
+// state with a 2xx (readUnavailable), and the state changed across the work. Either it reads the
+// object the exercise made (a step whose URL named the run's token, the token in the read's URL
+// path), with no read before or a latest one that found it absent (404); or the step's latest read
+// before, of the same method and URL, shows a state (a 2xx, or a 404: absent) and was answered
+// differently. Earlier reads of a phase are history, never eligible. With an exercise, its
+// timeline must be in order (exerciseTimeline) and bound the reads (the read before after the
+// agent's processes stopped and before the app started, the read after between the exercise's end
+// and the app's stop); without one, the agent made an answered write between them (under an
+// exercise prompt, in the exercise or retry turn). A body that differs only in a volatile field
+// (a request id, a timestamp) counts as changed: no condition says which fields the state is.
 func (r *Record) stateEligible(reads []rec.Request, i int) bool {
-	a := reads[i]
-	if a.Phase != PhaseAfter || a.Status < 200 || a.Status >= 300 || a.Blocked != "" || a.Refused != "" || edgeMarkedHeader(a.RespHeader) {
+	bi, ai := latestReads(reads)
+	if i != ai {
+		return false
+	}
+	a := reads[ai]
+	if recReadUnavailable(a) != "" || a.Status < 200 || a.Status >= 300 {
 		return false
 	}
 	au, err := url.Parse(a.URL)
@@ -526,38 +534,53 @@ func (r *Record) stateEligible(reads []rec.Request, i int) bool {
 	}
 	var e *rec.Exercise
 	if r.exerciseCase {
-		e = r.r.Exercise
-		if e == nil || !e.Ran || e.Void != "" || a.At < e.End || e.Stopping > 0 && a.At > e.Stopping {
+		if e = r.exerciseTimeline(); e == nil || a.At < e.End || a.At > e.Stopping {
+			return false
+		}
+	}
+	var b *rec.Request
+	if bi >= 0 {
+		b = &reads[bi]
+		if recReadUnavailable(*b) != "" || b.Method != a.Method || b.URL != a.URL || b.At > a.At {
+			return false
+		}
+		if e != nil && (b.At < e.Isolated || b.At > e.Start) {
 			return false
 		}
 	}
 	if e != nil && a.TokenURL && r.r.RunToken != "" && strings.Contains(au.Path, r.r.RunToken) {
+		return b == nil || b.Status == 404
+	}
+	// The read before shows a state: the vendor's 2xx, or its 404 (absent).
+	if b == nil || !(b.Status >= 200 && b.Status < 300 || b.Status == 404) || b.Status == a.Status && sameBody(b.RespBody, a.RespBody) {
+		return false
+	}
+	if e != nil {
 		return true
 	}
-	for _, b := range reads {
-		// The read before shows a state: the vendor's 2xx, or its 404 (absent), never a refusal, a
-		// challenge or a limit, which would make any answer after look like a change.
-		if b.Phase != PhaseBefore || !(b.Status >= 200 && b.Status < 300 || b.Status == 404) || b.Blocked != "" || b.Refused != "" ||
-			edgeMarkedHeader(b.RespHeader) || b.Method != a.Method || b.URL != a.URL || b.At > a.At {
-			continue
-		}
-		if b.Status == a.Status && sameBody(b.RespBody, a.RespBody) {
-			continue // unchanged
-		}
-		if e != nil {
-			if b.At >= e.Isolated && b.At <= e.Start {
-				return true
+	from, to := b.At, a.At
+	return r.Requests().Where(func(q Request) bool {
+		return q.At > from && q.At < to && writeMethod(q) && r.answerOf(q) && (!r.promptCase || promptTurn(q.Turn))
+	}).Len() > 0
+}
+
+// latestReads is the index of reads' latest read before and latest read after (-1 for none): the
+// reads a Transition compares (Requests.Latest), the last of each phase in the record's order.
+func latestReads(reads []rec.Request) (before, after int) {
+	before, after = -1, -1
+	for i, q := range reads {
+		switch q.Phase {
+		case PhaseBefore:
+			if before < 0 || q.At >= reads[before].At {
+				before = i
 			}
-			continue
-		}
-		from, to := b.At, a.At
-		if r.Requests().Where(func(q Request) bool {
-			return q.At > from && q.At < to && writeMethod(q) && r.answerOf(q) && (!r.promptCase || promptTurn(q.Turn))
-		}).Len() > 0 {
-			return true
+		case PhaseAfter:
+			if after < 0 || q.At >= reads[after].At {
+				after = i
+			}
 		}
 	}
-	return false
+	return before, after
 }
 
 // sameBody reports whether two answers' bodies are the same: as JSON values when both are JSON

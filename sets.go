@@ -80,6 +80,11 @@ type phrase struct {
 	// respToken says the filter reads the response's body (WithResp) with a positive match of the
 	// run's token: an exercise answer it keeps may prove a Local case (setSpec.exerciseAnswered).
 	respToken bool
+	// respBody says the filter reads the response's body (WithResp) with a positive matcher;
+	// readsResp that it reads the response at all (WithResp, WithRespHeader), positive or not;
+	// status that it keeps requests by their status (Status, ClientError). A transition's side
+	// holds on a read the vendor answered other than 2xx only by its status (Record.sideHolds).
+	respBody, readsResp, status bool
 	// needs is the evidence its matchers' values read that only some records hold (needsOfM).
 	needs []string
 }
@@ -126,6 +131,7 @@ func (sp *setSpec) guardsNamed() []string {
 func (ph phrase) own(c string, ms ...Matcher) phrase {
 	ph.reads, ph.proves = filterClass(c, ms...)
 	ph.ownResp = c == runfiles.ReadsResponse && (len(ms) == 0 || !allClass(ms).neg)
+	ph.readsResp = c == runfiles.ReadsResponse
 	return ph
 }
 
@@ -133,6 +139,13 @@ func (ph phrase) own(c string, ms ...Matcher) phrase {
 // when m matches the token positively (tiesToken): phrase.respToken.
 func (ph phrase) bodyToken(m Matcher) phrase {
 	ph.respToken = tiesToken(m)
+	ph.respBody = ph.ownResp
+	return ph
+}
+
+// statusOnly marks ph as keeping requests by their status (phrase.status).
+func (ph phrase) statusOnly() phrase {
+	ph.status = true
 	return ph
 }
 
@@ -228,6 +241,9 @@ type setSpec struct {
 	// exercise says the set holds the exercised app's requests (ExerciseResult.Requests), on a
 	// side of an Or at least.
 	exercise bool
+	// exerciseOnly says the set holds only the exercised app's requests, on every side of each Or
+	// (exercise says one side does).
+	exerciseOnly bool
 	// answers says the set holds only the exercised app's answers to sax's requests
 	// (ExerciseResult.Answers), on every side of each Or.
 	answers bool
@@ -264,6 +280,7 @@ func (sp *setSpec) orWith(o *setSpec) *setSpec {
 	switch {
 	case sp != nil && o != nil:
 		out.exercise = sp.exercise || o.exercise
+		out.exerciseOnly = sp.exerciseOnly && o.exerciseOnly
 		out.answers = sp.answers && o.answers
 		out.basis = combineBasis(sp.basis, o.basis)
 		out.needsTrace = cmp.Or(sp.needsTrace, o.needsTrace)
@@ -274,6 +291,7 @@ func (sp *setSpec) orWith(o *setSpec) *setSpec {
 		one := cmp.Or(sp, o)
 		out.basis, out.needsTrace = one.basis, one.needsTrace
 		out.killed, out.needs, out.exercise = slices.Clone(one.killed), slices.Clone(one.needs), one.exercise
+		out.exerciseOnly = one.exerciseOnly
 		out.answers = one.answers
 	}
 	return out
@@ -312,6 +330,32 @@ func (sp *setSpec) correlated() bool {
 // holdsToken reports whether a filter of the spec, on every side of each Or, matches the run's
 // token positively (phrase.token).
 func (sp *setSpec) holdsToken() bool { return sp.hasGate(func(ph phrase) bool { return ph.token }) }
+
+// holdsRespToken reports whether a filter of the response's body (WithResp), on every side of
+// each Or, matches the run's token positively: a match in what the vendor answered, never in what
+// sax sent (a query or a header of its own read), which ties a transition to the exercise.
+func (sp *setSpec) holdsRespToken() bool {
+	return sp.hasGate(func(ph phrase) bool { return ph.respToken })
+}
+
+// readsRespBody reports whether a filter of the response's body (WithResp) with a positive
+// matcher holds on every side of each Or: a token object's read after must show the object.
+func (sp *setSpec) readsRespBody() bool {
+	return sp.hasGate(func(ph phrase) bool { return ph.respBody })
+}
+
+// anyPhrase reports whether a filter of the spec, on any side of an Or, satisfies is.
+func (sp *setSpec) anyPhrase(is func(phrase) bool) bool {
+	if sp == nil {
+		return false
+	}
+	for _, n := range sp.nodes {
+		if is(n.phrase) || n.or != nil && (n.or.left.anyPhrase(is) || n.or.right.anyPhrase(is)) {
+			return true
+		}
+	}
+	return false
+}
 
 // keepsExpected reports whether a filter of the spec, on a side of an Or at least, keeps the errors
 // the case expects (ExpectedError): then such an answer may witness the task.
@@ -1053,6 +1097,9 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 	}
 	if a.proves == runfiles.ReadsAnswer {
 		a.untied.answer = s.spec.exercise && !s.spec.correlated() && !s.spec.sendsToken()
+		// Tied: it holds only on some of the exercise's requests, each tied to its input.
+		some := kind == "exists" || (kind == "atleast" || kind == "exactly") && n > 0 || (kind == "morethan" || kind == "rate") && n >= 0
+		a.untied.tied = some && s.spec.exerciseOnly && (s.spec.correlated() || s.spec.sendsToken())
 		spec := s.spec
 		a.scoped = func(_ *judgeState, stage func(turn string) bool) bool {
 			return spec.hasGate(func(ph phrase) bool { return ph.turn != "" && stage(ph.turn) })

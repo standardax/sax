@@ -304,10 +304,10 @@ func (r *Record) sentToken(q Request) bool {
 // ("request:<id>", id among the exercise's answers) or after the last (settle). The proxy stamps
 // the phase when the request arrives, so its time isn't compared with the host's.
 func (r *Record) exercisePhase(q Request) bool {
-	if r == nil || r.r == nil || r.r.Exercise == nil || !r.r.Exercise.Ran {
+	e := r.exerciseTimeline()
+	if e == nil {
 		return false
 	}
-	e := r.r.Exercise
 	if q.Phase == PhaseSettle {
 		return len(e.Answers) > 0
 	}
@@ -430,12 +430,88 @@ func (o *origin) holdsToken() bool {
 	if o.kind != "join" && o.kind != "format" {
 		return false
 	}
-	for _, p := range o.parts {
-		if v, ok := p.(Val); ok && v.org.holdsToken() {
+	// A Join writes every part whole; a Format only the args a plain %s or %v writes (formatKeeps):
+	// a precision, a width or precision read from an arg, or an arg no verb uses may drop the token.
+	var keeps map[int]bool
+	if o.kind == "format" {
+		keeps = formatKeeps(o.format)
+	}
+	for i, p := range o.parts {
+		if v, ok := p.(Val); ok && (o.kind == "join" || keeps[i]) && v.org.holdsToken() {
 			return true
 		}
 	}
 	return false
+}
+
+// formatKeeps is the args (by index) a fmt format writes whole: those a %s or %v verb with no
+// precision formats. A format with a * (a width or precision read from an arg) or that isn't
+// well formed keeps none, so a token passed to it never counts as held.
+func formatKeeps(format string) map[int]bool {
+	keeps := map[int]bool{}
+	arg := 0
+	// index reads an explicit argument index ("[n]") at format[i:], setting arg; ok false when it's malformed.
+	index := func(i int) (int, bool) {
+		if i >= len(format) || format[i] != '[' {
+			return i, true
+		}
+		end := strings.IndexByte(format[i:], ']')
+		if end < 0 {
+			return i, false
+		}
+		n, err := strconv.Atoi(format[i+1 : i+end])
+		if err != nil || n < 1 {
+			return i, false
+		}
+		arg = n - 1
+		return i + end + 1, true
+	}
+	for i := 0; i < len(format); i++ {
+		if format[i] != '%' {
+			continue
+		}
+		i++
+		if i < len(format) && format[i] == '%' {
+			continue
+		}
+		for i < len(format) && strings.IndexByte("+-# 0", format[i]) >= 0 {
+			i++
+		}
+		var ok bool
+		if i, ok = index(i); !ok {
+			return nil
+		}
+		for i < len(format) && format[i] >= '0' && format[i] <= '9' {
+			i++
+		}
+		precision := false
+		if i < len(format) && format[i] == '.' {
+			precision = true
+			i++
+			if i, ok = index(i); !ok {
+				return nil
+			}
+			for i < len(format) && format[i] >= '0' && format[i] <= '9' {
+				i++
+			}
+		}
+		if i < len(format) && format[i] == '*' {
+			return nil
+		}
+		if i, ok = index(i); !ok || i >= len(format) {
+			return nil
+		}
+		switch format[i] {
+		case '*':
+			return nil
+		case 's', 'v':
+			if !precision {
+				keeps[arg] = true
+			}
+		}
+		arg++
+	}
+	return keeps
 }
 
 // opTies reports whether o is a value tied to an input: the run's token, a Ref, a value read from

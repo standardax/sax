@@ -536,7 +536,8 @@ type Exercise struct {
 	End      time.Duration `json:"end"`   // when sax closed its window (after settle): nothing the app sends after it proves
 	// Stopping is when sax signaled the app to stop, after the verify reads after the exercise: a
 	// read after the exercise counts only when it lies between End and Stopping. 0 in a record
-	// from before it was kept.
+	// from before it was kept, whose exercise isn't graded: a run's times must be in order,
+	// 0 < Isolated <= Start <= ReadyAt <= End <= Stopping.
 	Stopping time.Duration `json:"stopping,omitempty"`
 	// ReadyAt is when the app first answered ready (0: it never did).
 	ReadyAt time.Duration `json:"ready_at,omitempty"`
