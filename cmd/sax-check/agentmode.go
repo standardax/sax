@@ -44,6 +44,9 @@ func agentDetected(getenv func(string) string, stderrTTY bool) bool {
 type globalFlags struct {
 	format         string // "text" or "json"
 	nonInteractive bool
+	failOn         failOn // --fail-on and --min-graded
+	failOp         op     // the operation --fail-on judges
+	failDir        string // and its run folder
 }
 
 // ownFormat are the commands that take --format themselves.
@@ -254,7 +257,7 @@ func envelopeOf(exit int, stderrText string, usage bool) envelope {
 
 // runJSON runs args with --format json: the command's output captured, then stdout one
 // document and, when it failed, stderr one envelope.
-func runJSON(ctx context.Context, args []string, notes []string, stdout, stderr io.Writer) int {
+func runJSON(ctx context.Context, args []string, notes []string, g globalFlags, stdout, stderr io.Writer) int {
 	var out, errw capWriter
 	usage := false
 	if _, err := commandOp(args, defaultLowering); err != nil {
@@ -263,7 +266,7 @@ func runJSON(ctx context.Context, args []string, notes []string, stdout, stderr 
 	}
 	code := 2
 	if !usage {
-		code = runCaptured(ctx, args, &out, &errw)
+		code = g.failOn.apply(g.failOp, g.failDir, runCaptured(ctx, args, &out, &errw), &errw)
 	}
 	res := result{OK: code == 0, Exit: code, Command: shownLine(args), Output: []string{}, Log: []string{}, Warnings: append([]string{}, notes...)}
 	if out.cut || errw.cut {
@@ -327,6 +330,14 @@ func runOwnJSON(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		printJSONLine(stderr, env)
 	}
 	return code
+}
+
+// runJSONError is --format json's answer to a command line refused before anything ran.
+func runJSONError(err error, stdout, stderr io.Writer) int {
+	env := envelopeOf(2, err.Error()+"\n", true)
+	printJSONLine(stdout, result{Exit: 2, Output: []string{}, Log: []string{}, Warnings: []string{}})
+	printJSONLine(stderr, env)
+	return 2
 }
 
 // printJSONLine writes v as one line of JSON.

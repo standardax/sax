@@ -45,6 +45,26 @@ nothing.
   format or any consent: `-allow-live`, `-live-notice`,
   `-allow-accountless` and `-max-usd` are the person's, under an agent too.
 
+## Thresholds for CI
+
+`--fail-on metric:max=N%` (or `min=`, or a count without `%`), repeatable, judges a run once it's finished, from what
+it left in `-run-dir` (required): a check's `report.json`, a config suite run's verdicts and `selection.json`, or a
+pick study's `pick.json`. Each threshold gets a `fail-on:` line on stderr.
+
+| Metric | Numerator / denominator |
+|---|---|
+| `experience.fail_rate` | failed / graded (passed and failed) |
+| `experience.pass_rate`, `experience.fact_pass_rate` | passes (fact-proved passes) / graded |
+| `discover.blockers` | the probe's failed blocker checks (a count) |
+| `discover.keyless_reach_rate` | keyless runs that reached a first call / keyless runs graded |
+| `preference.pick_share` | answers picking the product / classified answers (open prompts; the memory baseline left out) |
+
+A threshold is judged only with enough behind it: for experience, graded of planned at least `--min-graded` (80% by
+default) and every planned harness graded at least once; for preference, 90% of the pick runs classified. Exit 4: a
+threshold broke; 5: one couldn't be judged; the command's own 1, 2 or 3 wins over both, and 5 over 4
+([exit codes](spend.md#exit-codes)). `sax-check experience run -config sax.yaml -run-dir out -max-usd 5
+--fail-on experience.fact_pass_rate:min=70% --fail-on experience.fail_rate:max=20%`.
+
 ## Old command forms
 
 The old forms work for one minor release, each printing a one-line `note:` on stderr with its new form, and are

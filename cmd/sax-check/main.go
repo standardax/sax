@@ -94,7 +94,16 @@ func main() {
 // once on stderr, then runs as it always did.
 func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	g, args, err := takeGlobalFlags(args)
+	if err == nil {
+		g.failOn, args, err = takeFailOn(args)
+	}
+	if err == nil && len(g.failOn.thresholds) > 0 {
+		g.failOp, g.failDir, err = failOnTarget(args)
+	}
 	if err != nil {
+		if g.format == "json" {
+			return runJSONError(err, stdout, stderr)
+		}
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
@@ -106,7 +115,7 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		notes = append(notes, deprecationNote(args, now))
 	}
 	if g.format == "json" && (len(args) == 0 || !slices.Contains(ownFormat, args[0])) {
-		return runJSON(ctx, args, notes, stdout, stderr)
+		return runJSON(ctx, args, notes, g, stdout, stderr)
 	}
 	if g.format == "json" {
 		return runOwnJSON(ctx, args, stdout, stderr)
@@ -114,7 +123,26 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	for _, n := range notes {
 		fmt.Fprintln(stderr, n)
 	}
-	return run(ctx, args, stdout, stderr)
+	return g.failOn.apply(g.failOp, g.failDir, run(ctx, args, stdout, stderr), stderr)
+}
+
+// failOnTarget is the operation --fail-on judges and its run folder: a check (with its report),
+// a run of cases or tasks, or a pick study. Anything else is refused before it runs.
+func failOnTarget(args []string) (op, string, error) {
+	o, err := commandOp(args, defaultLowering)
+	if err != nil {
+		return o, "", err
+	}
+	if c := suiteCommand(o); o.Handler != opCheck && c != "run" && c != "pick" {
+		return o, "", errors.New("--fail-on goes with a run: the full check, discover probe, report rebuild, experience run, discover keyless or preference run")
+	}
+	dir, err := failOnDir(o)
+	if err != nil {
+		return o, "", err
+	}
+	// A suite's undecided runs exit 4 under SAX_UNDECIDED_EXIT; here 4 is a broken threshold.
+	os.Unsetenv(cli.UndecidedExitEnv)
+	return o, dir, nil
 }
 
 // stderrIsTerminal reports whether stderr is a terminal (a person watching).
