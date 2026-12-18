@@ -28,6 +28,7 @@ func mutantSuite(t *testing.T, edit func(string) string) *Config {
 				t.Fatal(err)
 			}
 			m["format"] = 2
+			m["given"] = []string{}
 			m["settled"] = map[string]any{"state": "pass"}
 			m["recorded"] = map[string]any{"provenance": "reference", "case": "ops/did-it-bounce", "task_version": "task"}
 			b, _ = json.Marshal(m)
@@ -119,7 +120,7 @@ func TestMutantsOfARetriedRead(t *testing.T) {
 // that doesn't read the run's token survives the token mutant.
 func TestMutantsOfAnExercise(t *testing.T) {
 	dir := t.TempDir()
-	sample := `{"format": 2, "run_id": "r1", "run_token": "sxt0123", "replies": [{"turn": "start", "text": "Done."}],
+	sample := `{"format": 2, "run_id": "r1", "run_token": "sxt0123", "given": ["acme"], "replies": [{"turn": "start", "text": "Done."}],
 	  "recorded": {"provenance": "reference", "case": "goal/portal", "task_version": "task"},
 	  "exercise": {"ran": true, "isolated": 99, "start": 100, "end": 200, "ready_at": 101, "stopping": 210,
 	    "requests": [{"phase": "request:portal", "method": "POST", "url": "https://api.billing.example/v1/portal_sessions", "status": 200,

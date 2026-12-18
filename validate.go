@@ -217,6 +217,16 @@ func (ce caseEngine) Judge(p, stub any) verdict.Run {
 	return v
 }
 
+func (ce caseEngine) JudgeSaved(rc *rec.Record, runDir string, stub any) verdict.Run {
+	r := newRecord(rc, runDir, nil)
+	if fn, ok := stub.(func(rubric, evidence string) verdict.Sample); ok && fn != nil {
+		r.judge = recordedJudge(fn)
+	}
+	v := judgeCase(r, ce.c, ce.s) // no Exec: offline, nothing runs
+	verdict.Settle(&v, runfiles.Facts(r.r))
+	return v
+}
+
 func (ce caseEngine) Drive(reply, setup any) ([]rec.Turn, string) {
 	var fn func(f *Fake, kind, name, msg string) string
 	if reply != nil {

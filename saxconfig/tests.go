@@ -113,18 +113,32 @@ func (c *Config) RunTests() []TestResult {
 	return out
 }
 
-// ProveWithPassingTests gives validate, as proof candidates, only the test records whose tests
-// pass (results from RunTests): a failing test's record shows nothing about the checks.
-func (c *Config) ProveWithPassingTests(results []TestResult) {
-	failed := map[string]bool{}
+// passedTests are the paths of the tests results show passing: each with a result and no
+// failure in any result of its path (one path given twice, passing and failing, didn't pass). A
+// test with no result (not run, or left out of results) didn't pass.
+func passedTests(results []TestResult) map[string]bool {
+	passed, failed := map[string]bool{}, map[string]bool{}
 	for _, r := range results {
 		if len(r.Failures) > 0 {
 			failed[r.Path] = true
+		} else {
+			passed[r.Path] = true
 		}
 	}
+	for p := range failed {
+		delete(passed, p)
+	}
+	return passed
+}
+
+// ProveWithPassingTests gives validate, as proof candidates, only the test records whose tests
+// pass (results from RunTests): a failing test's record shows nothing about the checks, and nor
+// does one results don't show passing.
+func (c *Config) ProveWithPassingTests(results []TestResult) {
+	passed := passedTests(results)
 	proofs := map[string][]any{}
 	for _, tc := range c.tests {
-		if !failed[tc.path] {
+		if passed[tc.path] {
 			proofs[tc.caseID] = append(proofs[tc.caseID], tc.proof)
 		}
 	}
@@ -132,16 +146,11 @@ func (c *Config) ProveWithPassingTests(results []TestResult) {
 }
 
 // Samples counts, per case, the recorded runs that ground it: tests whose record is a real run's
-// (record_file), expecting the case to pass, that pass (results from RunTests). A recorded run
+// (record_file), expecting the case to pass, that results (from RunTests) show passing. A recorded run
 // whose test fails, or one kept to show a failure, shows nothing about the checks meeting the
 // vendor's real responses. Every case that runs is a key, with 0 for none; a skipped one isn't.
 func (c *Config) Samples(results []TestResult) map[string]int {
-	failed := map[string]bool{}
-	for _, r := range results {
-		if len(r.Failures) > 0 {
-			failed[r.Path] = true
-		}
-	}
+	passed := passedTests(results)
 	out := map[string]int{}
 	for id, cs := range c.cases {
 		if cs.Skip == "" { // a skipped case never runs, so nothing grounds it
@@ -149,7 +158,7 @@ func (c *Config) Samples(results []TestResult) map[string]int {
 		}
 	}
 	for _, tc := range c.tests {
-		if _, counted := out[tc.caseID]; counted && tc.recorded && (tc.passed != nil && *tc.passed || tc.state == verdict.StatePass) && !failed[tc.path] {
+		if _, counted := out[tc.caseID]; counted && tc.recorded && (tc.passed != nil && *tc.passed || tc.state == verdict.StatePass) && passed[tc.path] {
 			out[tc.caseID]++
 		}
 	}
@@ -267,8 +276,11 @@ func (l *loader) readTests(n *node, cases map[string]sax.Case) []testCase {
 				l.bad(tn.at("judge"), "a test of a record file in format 2 replays the judgments the run recorded: leave out \"judge\"")
 			}
 			if cs := cases[tc.caseID]; l.version >= suiteV2 && recNode != nil && tc.replay.format != replayV2 &&
-				(cs.Exercise != nil || len(cs.Verify) > 0 || l.criteriaCases[tc.caseID]) {
-				l.bad(rf.path, "case %s has an exercise, verify steps or criteria, which a record file grades only in format 2 (with the live run's settled state and judgments): import the run again with this sax", tc.caseID)
+				(cs.Exercise != nil || cs.ExercisePrompt != nil || len(cs.Verify) > 0 || len(cs.ExpectErrors) > 0 || cs.Local || l.criteriaCases[tc.caseID]) {
+				l.bad(rf.path, "case %s has an exercise, an exercise prompt, verify steps, expected errors, local or criteria, which a record file grades only in format 2 (with the live run's settled state and judgments): import the run again with this sax", tc.caseID)
+			}
+			if tc.replay.format == replayV2 && recNode != nil {
+				l.givenOfCase(recNode, cases[tc.caseID])
 			}
 			tc.recorded = true
 			tc.file, _ = l.str(rf)
@@ -323,6 +335,26 @@ func (l *loader) readTests(n *node, cases map[string]sax.Case) []testCase {
 	return out
 }
 
+// givenOfCase checks a format-2 record's "given": present (an empty list says none: one that's
+// missing isn't evidence of none, and the key-use rule reads it), and naming only the case's own
+// credentials.
+func (l *loader) givenOfCase(rec *node, cs sax.Case) {
+	g := rec.get("given")
+	if g == nil {
+		l.bad(rec.path, `a record file in format 2 needs "given": the credentials the run was given ([] for none): import the run again with this sax`)
+		return
+	}
+	own := map[string]bool{}
+	for _, cr := range cs.World.Credentials {
+		own[cr.Name] = true
+	}
+	for _, name := range l.strs(g) {
+		if !own[name] {
+			l.bad(g.path, "case %s has no credential %q: the record's run was given a credential the case doesn't (another case's run?)", cs.ID, name)
+		}
+	}
+}
+
 // testRecord reads a test's record into the Fake calls that build it.
 func (l *loader) testRecord(n *node) []func(f *sax.Fake) {
 	if n == nil {
@@ -374,6 +406,16 @@ func (l *loader) testRecord(n *node) []func(f *sax.Fake) {
 		turn, text := optStr(x, "turn"), optStr(x, "text")
 		if turn == "" {
 			turn = "start"
+		}
+		ask := false
+		if k := x.get("kind"); k != nil && l.v2(k, `a test reply's "kind"`) {
+			kind, _ := l.str(k)
+			if ask = kind == "ask"; !ask {
+				l.bad(k.path, `a reply's "kind" is "ask" (an Ask turn's), or left out`)
+			}
+		}
+		if ask {
+			return func(f *sax.Fake) { f.Ask(turn, text) }
 		}
 		return func(f *sax.Fake) { f.Reply(turn, text) }
 	})

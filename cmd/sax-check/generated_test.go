@@ -29,7 +29,7 @@ func TestPrintGenerated(t *testing.T) {
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
 	}
-	m["format"], m["settled"] = 2, map[string]any{"state": "pass"}
+	m["format"], m["settled"], m["given"] = 2, map[string]any{"state": "pass"}, []string{}
 	m["recorded"] = map[string]any{"provenance": "reference", "case": "ops/did-it-bounce", "task_version": "task", "by": "test"}
 	b, _ = json.Marshal(m)
 	if err := os.WriteFile(p, b, 0o644); err != nil {

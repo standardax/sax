@@ -4,6 +4,7 @@
 package saxhook
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"time"
@@ -82,6 +83,9 @@ var (
 	// RunToken is the run's token ({{run.token}}) for s, a *sax.Setup: "" without one (before the
 	// exercise made it, or a handle that has none).
 	RunToken func(s any) string
+	// SetupContext is the context a verify step's requests and polls run under, for s a
+	// *sax.Setup: the run's (canceled with it); context.Background() without one.
+	SetupContext func(s any) context.Context
 	// TokenRecord is a *sax.Record holding only the run's token: what a verify step's poll
 	// condition may read of the record.
 	TokenRecord func(token string) any
@@ -140,6 +144,10 @@ var (
 	// used), each MCP server one authenticates, and the guards on every case that uses one. Sorted;
 	// nil when no case that runs uses a Live credential.
 	LiveFacts func(s any) []string
+
+	// EvidenceRubricSHA256 is the SHA-256 of the evidence judge's instructions and a rubric it was
+	// asked, as sent (what verdict.JudgeRun's RubricSHA256 binds): a format-2 import checks it.
+	EvidenceRubricSHA256 func(rubric string) string
 )
 
 // ToolCall is a tool call for CaseEngine.Blocks.

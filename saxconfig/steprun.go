@@ -55,7 +55,11 @@ type runState struct {
 	// observe, for verify steps, is told each answer a step's request got.
 	observe  func(u *url.URL, status int, header http.Header, body []byte)
 	header   http.Header // the last answer's headers (attempt)
+	body     []byte      // the last answer's body (attemptBy)
 	runToken string      // the run's token, for {{run.token}} in a verify step's URL
+	// ctx is the steps' context: the run's for verify steps (a canceled run, a lost lease, stops
+	// their requests and polls); setup and cleanup run detached.
+	ctx context.Context
 }
 
 // runVerify runs verify steps for phase, recording each one's last answer with its headers and
@@ -65,6 +69,9 @@ type runState struct {
 func runVerify(api setupAPI, s *sax.Setup, steps []*step, phase string, observe func(name string, q rec.Request)) error {
 	rs := newRunState(api, s, nil, false)
 	rs.phase = "verify " + phase
+	if s != nil && saxhook.SetupContext != nil {
+		rs.ctx = saxhook.SetupContext(s)
+	}
 	if s != nil && saxhook.RunToken != nil {
 		rs.runToken = saxhook.RunToken(s)
 	}
@@ -145,7 +152,7 @@ func runSteps(api setupAPI, s *sax.Setup, r *sax.Record, steps []*step, cleanup 
 // newRunState is the state steps run in: with a sax.Setup s, its clients and log; without one
 // (this package's tests), api's client.
 func newRunState(api setupAPI, s *sax.Setup, r *sax.Record, cleanup bool) *runState {
-	rs := &runState{api: api, rec: r, lists: map[string][]string{}, tokens: map[string]string{}, expires: map[string]time.Time{}, deadline: time.Now().Add(maxStepsRuntime),
+	rs := &runState{api: api, rec: r, ctx: context.Background(), lists: map[string][]string{}, tokens: map[string]string{}, expires: map[string]time.Time{}, deadline: time.Now().Add(maxStepsRuntime),
 		secret: func(string) bool { return false }, phase: "setup", note: func(saxhook.Step) {},
 		hide: func(string, string, string) error { return nil }, why: map[string]string{}}
 	if cleanup {
@@ -187,6 +194,9 @@ func (rs *runState) run(st *step) (err error) {
 	}()
 	if time.Now().After(rs.deadline) {
 		return fmt.Errorf("the steps ran past %s", maxStepsRuntime)
+	}
+	if err := rs.ctx.Err(); err != nil {
+		return fmt.Errorf("the run ended: %w", err)
 	}
 	if st.method == "" {
 		rs.uuid = newUUID()
@@ -449,16 +459,40 @@ func (rs *runState) send(st *step, item, bearer string) (any, error) {
 	}
 	what := st.method + " " + st.scheme + "://" + st.host + st.pathTmpl
 	start := time.Now()
+	// A verify step's poll: each attempt bounded by what's left of its window, an answer only
+	// taken while the window is open, and the last answer the vendor gave in it kept when the
+	// window closes on an attempt in flight (the poll ran out: a failing condition, not an
+	// unavailable read).
+	polling := rs.observe != nil && st.pollUntil != nil
+	window := start.Add(st.pollMax)
+	var last *polled
 	for {
 		var parsed any
 		var status int
 		for attempt := 1; ; attempt++ {
-			code, b, err := rs.attempt(cl, st, u, body, ctype, item, what, attempt, bearer)
+			var code int
+			var b []byte
+			var err error
+			if polling {
+				code, b, err = rs.attemptBy(window, cl, st, u, body, ctype, item, what, attempt, bearer)
+			} else {
+				code, b, err = rs.attempt(cl, st, u, body, ctype, item, what, attempt, bearer)
+			}
+			if polling && last != nil && !time.Now().Before(window) && rs.ctx.Err() == nil {
+				// The window closed on this attempt: the vendor's last answer in it stands.
+				rs.observe(u, last.code, last.header, last.body)
+				return last.ranOut(st, what)
+			}
 			if err != nil {
 				if rs.observe != nil {
 					rs.observe(u, 0, nil, nil) // no answer: an earlier attempt's isn't the state now
 				}
 				return nil, err
+			}
+			if polling && time.Now().After(window) {
+				// The first answer came after the window: none came in it.
+				rs.observe(u, 0, nil, nil)
+				return nil, fmt.Errorf("%s: no answer within the poll's %s", what, st.pollMax)
 			}
 			if rs.observe != nil {
 				rs.observe(u, code, rs.header, b)
@@ -477,6 +511,11 @@ func (rs *runState) send(st *step, item, bearer string) (any, error) {
 			if !statusOK(status, st.expect) {
 				return nil, fmt.Errorf("%s: status %d", what, status)
 			}
+			if polling && !pollAvailable(status) {
+				// Not the vendor's state (a 5xx, a refusal of the credential or the rate): the poll
+				// stops, and the read is unavailable.
+				return nil, fmt.Errorf("%s: status %d isn't the vendor's state", what, status)
+			}
 			dec := json.NewDecoder(bytes.NewReader(b))
 			dec.UseNumber() // IDs stay exact: no float conversion
 			if dec.Decode(&parsed) != nil {
@@ -484,7 +523,12 @@ func (rs *runState) send(st *step, item, bearer string) (any, error) {
 			}
 			break
 		}
-		if st.pollUntil == nil || st.pollUntil(env{r: rs.rec}).Match(parsed) {
+		if polling {
+			last = &polled{code: status, header: rs.header, body: rs.lastBody(), parsed: parsed}
+		}
+		// A poll's condition reads only a 2xx answer: another (a 404 before the object exists) is
+		// the state, but not the one awaited.
+		if st.pollUntil == nil || (!polling || status >= 200 && status < 300) && st.pollUntil(env{r: rs.rec}).Match(parsed) {
 			return parsed, nil
 		}
 		if time.Since(start)+st.pollEvery > st.pollMax {
@@ -499,10 +543,55 @@ func (rs *runState) send(st *step, item, bearer string) (any, error) {
 	}
 }
 
+// polled is a verify poll's last answer in its window.
+type polled struct {
+	code   int
+	header http.Header
+	body   []byte
+	parsed any
+}
+
+// ranOut is what a poll whose window closed returns: its last answer under on_timeout
+// "continue", else the condition's failure.
+func (p *polled) ranOut(st *step, what string) (any, error) {
+	if st.pollContinue {
+		return p.parsed, nil
+	}
+	return nil, fmt.Errorf("%s: the poll's condition didn't hold within %s", what, st.pollMax)
+}
+
+// pollAvailable reports whether a polled answer is the vendor's state: not a 5xx, and not a
+// refusal of the credential or the rate (401, 403, 407, 408, 429).
+func pollAvailable(status int) bool {
+	switch status {
+	case 401, 403, 407, 408, 429:
+		return false
+	}
+	return status >= 200 && status < 500
+}
+
+// lastBody is the body of the last answer attempt read (attemptBy keeps it).
+func (rs *runState) lastBody() []byte { return rs.body }
+
+// attemptBy is attempt bounded by by as well as the steps' deadline.
+func (rs *runState) attemptBy(by time.Time, cl *http.Client, st *step, u *url.URL, body []byte, ctype, item, what string, n int, bearer string) (int, []byte, error) {
+	if rs.deadline.Before(by) {
+		by = rs.deadline
+	}
+	code, b, err := rs.attemptUntil(by, cl, st, u, body, ctype, item, what, n, bearer)
+	rs.body = b
+	return code, b, err
+}
+
 // attempt sends the step's request once and reads its response whole (at most maxResponse).
 // Its errors say what failed, never what a URL, header or body held.
 func (rs *runState) attempt(cl *http.Client, st *step, u *url.URL, body []byte, ctype, item, what string, n int, bearer string) (int, []byte, error) {
-	ctx, cancel := context.WithDeadline(context.Background(), rs.deadline)
+	return rs.attemptUntil(rs.deadline, cl, st, u, body, ctype, item, what, n, bearer)
+}
+
+// attemptUntil is attempt bounded by until.
+func (rs *runState) attemptUntil(until time.Time, cl *http.Client, st *step, u *url.URL, body []byte, ctype, item, what string, n int, bearer string) (int, []byte, error) {
+	ctx, cancel := context.WithDeadline(rs.ctx, until)
 	defer cancel()
 	var rd io.Reader = http.NoBody
 	if body != nil {
@@ -581,13 +670,19 @@ func (rs *runState) attempt(cl *http.Client, st *step, u *url.URL, body []byte, 
 	return resp.StatusCode, b, nil
 }
 
-// sleep waits d, unless that would pass the steps' deadline.
+// sleep waits d, unless that would pass the steps' deadline or the steps' context ends first.
 func (rs *runState) sleep(d time.Duration) error {
 	if time.Now().Add(d).After(rs.deadline) {
 		return fmt.Errorf("the steps would run past %s", maxStepsRuntime)
 	}
-	time.Sleep(d)
-	return nil
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-rs.ctx.Done():
+		return fmt.Errorf("the run ended: %w", rs.ctx.Err())
+	}
 }
 
 func unescapePath(p string) string {
@@ -945,7 +1040,7 @@ func (rs *runState) token(cl *http.Client, st *step) (string, error) {
 		f.Set("audience", a.audience)
 	}
 	body := f.Encode()
-	ctx, cancel := context.WithDeadline(context.Background(), rs.deadline)
+	ctx, cancel := context.WithDeadline(rs.ctx, rs.deadline)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "POST", a.tokenURL, strings.NewReader(body))
 	if err != nil {

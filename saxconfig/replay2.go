@@ -15,7 +15,6 @@ import (
 	"io"
 	"maps"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -25,6 +24,7 @@ import (
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runfiles"
+	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -94,21 +94,31 @@ type importedSettled struct {
 }
 
 // importedJudged is one judged assertion's recorded samples: criteria's (the evidence judge's,
-// bound to the protocol and the pack it read: PackSHA256 is the hash of the pack the sample itself
-// makes), or a judged check's by its rubric.
+// bound to the protocol, the instructions and rubric it was asked (RubricSHA256, as the live run
+// recorded it) and the pack it read: PackSHA256 is the hash of the pack the sample itself makes),
+// or a judged check's by its rubric.
 type importedJudged struct {
-	Criteria   string                `json:"criteria,omitempty"`
-	Rubric     string                `json:"rubric,omitempty"`
-	Protocol   string                `json:"protocol,omitempty"`
-	PackSHA256 string                `json:"pack_sha256,omitempty"`
-	Samples    []importedJudgeSample `json:"samples"`
+	Criteria     string                `json:"criteria,omitempty"`
+	Rubric       string                `json:"rubric,omitempty"`
+	Protocol     string                `json:"protocol,omitempty"`
+	PackSHA256   string                `json:"pack_sha256,omitempty"`
+	RubricSHA256 string                `json:"rubric_sha256,omitempty"`
+	Samples      []importedJudgeSample `json:"samples"`
 }
 
+// importedJudgeSample is one recorded sample; Outage marks one the judge's provider couldn't give
+// (verdict.Sample.Outage), which voids a deciding judgment it leaves without a majority.
 type importedJudgeSample struct {
 	Pass      bool     `json:"pass"`
 	Undecided bool     `json:"undecided,omitempty"`
+	Outage    bool     `json:"outage,omitempty"`
 	Reason    string   `json:"reason,omitempty"`
 	Evidence  []string `json:"evidence,omitempty"`
+}
+
+// sample is s as the judge gave it.
+func (s importedJudgeSample) sample() verdict.Sample {
+	return verdict.Sample{Pass: s.Pass, Undecided: s.Undecided, Outage: s.Outage, Reason: s.Reason, Evidence: s.Evidence}
 }
 
 // Recorded is how a format-2 sample came to be (spec §8.2): Provenance "reference" for a run of the case's reference
@@ -126,10 +136,12 @@ const ProvenanceReference = "reference"
 
 // importedV2 is what format 2 adds to an import.
 type importedV2 struct {
-	Format   int                             `json:"format"`
-	Recorded *Recorded                       `json:"recorded,omitempty"`
-	RunToken string                          `json:"run_token,omitempty"`
-	Given    []string                        `json:"given,omitempty"`
+	Format   int       `json:"format"`
+	Recorded *Recorded `json:"recorded,omitempty"`
+	RunToken string    `json:"run_token,omitempty"`
+	// Given are the credentials the run was given, always written (an empty list says none: a
+	// list that's missing isn't evidence of none, so format 2 requires it).
+	Given    []string                        `json:"given"`
 	Exercise *importedExercise               `json:"exercise,omitempty"`
 	Verify   map[string][]importedVerifyRead `json:"verify,omitempty"`
 	Settled  *importedSettled                `json:"settled,omitempty"`
@@ -182,7 +194,7 @@ func importV2(r *rec.Record, runDir string, sc importScrub, text func(string) st
 			given[sc.renamed(n)] = true
 		}
 	}
-	out.Given = slices.Sorted(maps.Keys(given))
+	out.Given = append([]string{}, slices.Sorted(maps.Keys(given))...)
 	if e := r.Exercise; e != nil {
 		ie := &importedExercise{Ran: e.Ran, Failed: text(e.Failed), Void: text(e.Void), Isolated: e.Isolated.Seconds(), Start: e.Start.Seconds(),
 			End: e.End.Seconds(), ReadyAt: e.ReadyAt.Seconds(), Stopping: e.Stopping.Seconds()}
@@ -226,7 +238,7 @@ func importV2(r *rec.Record, runDir string, sc importScrub, text func(string) st
 	if runDir == "" {
 		return out, fmt.Errorf("format 2 keeps the run's settled state: import from the run's folder, beside its verdict.json")
 	}
-	b, err := readBounded(filepath.Join(runDir, "verdict.json"), maxVerdictFile)
+	b, err := readBounded(runDir, "verdict.json", maxVerdictFile)
 	if err != nil {
 		return out, fmt.Errorf("format 2 keeps the run's settled state, and the run's verdict.json couldn't be read (%v): judge the run (judge -run-dir), then import it", err)
 	}
@@ -238,26 +250,26 @@ func importV2(r *rec.Record, runDir string, sc importScrub, text func(string) st
 		return out, fmt.Errorf("the run's verdict.json has no settled state: judge it again with this sax first")
 	}
 	out.Settled = &importedSettled{State: v.State}
-	seen := map[string]bool{}
-	for _, a := range v.Assertions {
-		if !a.Judged() || a.Judge == nil || !a.Applied {
-			continue
-		}
-		evidence := a.Reads == runfiles.ReadsJudgeEvidence
-		key := map[bool]string{true: "criteria\x00", false: "rubric\x00"}[evidence] + a.Description
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		j := importedJudged{Rubric: a.Description}
-		if evidence {
-			// The protocol the live run judged under, from its own verdict (never looked up by
-			// criteria in judgments.json, where two judgings may share them); none is stale.
-			j = importedJudged{Criteria: a.Description, Protocol: a.Judge.Protocol, PackSHA256: pendingPack(len(out.Judged))}
-		} else if strings.HasPrefix(a.Description, "not: ") {
-			continue // a Not's samples are its rubric's, which verdict.json doesn't name apart: not replayed
-		}
-		for _, s := range a.Judge.Samples {
+	judged, err := importJudged(v, text, cites)
+	if err != nil {
+		return out, err
+	}
+	if err := sc.c.bindLive(sc.renamedRecord(r), runDir, v); err != nil {
+		return out, err
+	}
+	out.Judged = judged
+	return out, nil
+}
+
+// importJudged are the verdict's judgments as format 2 keeps them: the evidence judge's from its
+// judge_runs (one per criteria text, wherever the criteria stood: a composite, a Not, a branch's
+// condition), each with its cites as the import's pack names the items, and the judged checks'
+// by their rubric. A verdict with criteria judged but no judge_runs was judged by an older sax.
+func importJudged(v verdict.Run, text func(string) string, cites citeMap) ([]importedJudged, error) {
+	var out []importedJudged
+	samples := func(desc string, ss []verdict.Sample, evidence bool) ([]importedJudgeSample, error) {
+		var res []importedJudgeSample
+		for _, s := range ss {
 			var ev []string
 			for _, c := range s.Evidence {
 				// Every cite as recorded (a quote included, scrubbed): a pass live refused for its
@@ -267,20 +279,130 @@ func importV2(r *rec.Record, runDir string, sc importScrub, text func(string) st
 					m, kept = cites.remap(c)
 				}
 				if !kept && !s.Undecided {
-					return out, fmt.Errorf("the evidence judge's sample of %s cites %s, which the import drops (a request or command it doesn't keep): it can't be replayed", strconvQuote(a.Description), strconvQuote(c))
+					return nil, fmt.Errorf("the evidence judge's sample of %s cites %s, which the import drops (a request or command it doesn't keep): it can't be replayed", strconvQuote(desc), strconvQuote(c))
 				}
 				ev = append(ev, text(m))
 			}
-			j.Samples = append(j.Samples, importedJudgeSample{Pass: s.Pass, Undecided: s.Undecided, Reason: text(s.Reason), Evidence: ev})
+			res = append(res, importedJudgeSample{Pass: s.Pass, Undecided: s.Undecided, Outage: s.Outage, Reason: text(s.Reason), Evidence: ev})
 		}
-		out.Judged = append(out.Judged, j)
+		return res, nil
+	}
+	for _, e := range v.JudgeRuns {
+		ss, err := samples(e.Criteria, e.Samples, true)
+		if err != nil {
+			return nil, err
+		}
+		// The protocol and rubric the live run judged under, from its own verdict (never looked
+		// up in judgments.json, where two judgings may share them); ImportRecord checks them, and
+		// the pack, against the run's record.
+		out = append(out, importedJudged{Criteria: e.Criteria, Protocol: e.Protocol, RubricSHA256: e.RubricSHA256,
+			PackSHA256: pendingPack(len(out)), Samples: ss})
+	}
+	seen := map[string]bool{}
+	for _, a := range v.Assertions {
+		if !a.Judged() || a.Judge == nil || !a.Applied {
+			continue
+		}
+		if a.Reads == runfiles.ReadsJudgeEvidence || a.Judge.Protocol != "" {
+			if len(v.JudgeRuns) == 0 {
+				return nil, fmt.Errorf("the run's verdict.json has criteria judged by an older sax, which didn't keep each evidence judgment apart: judge the run again (judge -run-dir), then import it")
+			}
+			continue // the evidence judge's, from judge_runs
+		}
+		if seen[a.Description] || strings.HasPrefix(a.Description, "not: ") {
+			continue // a Not's samples are its rubric's, which verdict.json doesn't name apart: not replayed
+		}
+		seen[a.Description] = true
+		ss, err := samples(a.Description, a.Judge.Samples, false)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, importedJudged{Rubric: a.Description, Samples: ss})
 	}
 	return out, nil
 }
 
-// readBounded reads a regular file of at most max bytes.
-func readBounded(path string, max int64) ([]byte, error) {
-	f, err := os.Open(path)
+// bindLive checks that verdict v's evidence judgments were made on run r's own evidence: r is
+// judged again as the live run was (its folder's snapshots, the case's Check), the judges
+// answering with v's recorded samples so every criteria is reached as it was live, and each
+// judgment's pack and rubric, as sent, must have the SHA-256s v recorded, under this sax's
+// protocol. A verdict beside another run's record, or one from a sax whose pack or rubric differ,
+// is refused: judging the run again (judge -run-dir) records judgments of its own evidence.
+func (c *Config) bindLive(r *rec.Record, runDir string, v verdict.Run) error {
+	if len(v.JudgeRuns) == 0 {
+		return nil
+	}
+	if c == nil {
+		return errors.New("the run's criteria can't be bound to their evidence without the config")
+	}
+	cs, ok := c.cases[r.Case]
+	if !ok {
+		return fmt.Errorf("the run's case %q isn't in this config: its criteria can't be bound to their evidence", r.Case)
+	}
+	for _, e := range v.JudgeRuns {
+		if e.Protocol != runfiles.EvidenceProtocol {
+			return fmt.Errorf("criteria %s were judged under the evidence judge's protocol %q, and this sax's is %q: judge the run again with this sax (judge -run-dir), then import it", strconvQuote(e.Criteria), e.Protocol, runfiles.EvidenceProtocol)
+		}
+	}
+	type sent struct{ pack, rubric string }
+	live := map[string]sent{}
+	next := map[string]int{}
+	var mu sync.Mutex
+	answer := func(key string, ss []verdict.Sample) verdict.Sample {
+		if len(ss) == 0 {
+			return verdict.Sample{Undecided: true, Reason: "binding"}
+		}
+		s := ss[next[key]%len(ss)]
+		next[key]++
+		return s
+	}
+	runs := map[string][]verdict.Sample{}
+	for _, e := range v.JudgeRuns {
+		runs[e.Criteria] = e.Samples
+	}
+	rubrics := map[string][]verdict.Sample{}
+	for _, a := range v.Assertions {
+		if a.Judged() && a.Judge != nil && a.Judge.Protocol == "" && rubrics[a.Description] == nil {
+			rubrics[a.Description] = a.Judge.Samples
+		}
+	}
+	stub := func(rubric, evidence string) verdict.Sample {
+		mu.Lock()
+		defer mu.Unlock()
+		if crit, ok := runfiles.EvidenceCriteria(rubric); ok {
+			if _, seen := live[crit]; !seen {
+				ps, rs := sha256.Sum256([]byte(evidence)), saxhook.EvidenceRubricSHA256(rubric)
+				live[crit] = sent{hex.EncodeToString(ps[:]), rs}
+			}
+			return answer("criteria\x00"+crit, runs[crit])
+		}
+		return answer("rubric\x00"+rubric, rubrics[rubric])
+	}
+	saxhook.Case(cs, c.Suite).JudgeSaved(r, runDir, stub)
+	for _, e := range v.JudgeRuns {
+		got, ok := live[e.Criteria]
+		switch {
+		case !ok:
+			return fmt.Errorf("criteria %s aren't judged on the run's record now (the case changed?): it can't be imported", strconvQuote(e.Criteria))
+		case got.pack != e.PackSHA256:
+			return fmt.Errorf("the run's verdict.json judged %s on an evidence pack this run's record doesn't make (another run's verdict, or a record or sax that changed since): judge the run again (judge -run-dir), then import it", strconvQuote(e.Criteria))
+		case got.rubric != e.RubricSHA256:
+			return fmt.Errorf("the run's verdict.json judged %s under instructions or a rubric this sax doesn't give (the case's exercise or prompt changed, or sax did): judge the run again (judge -run-dir), then import it", strconvQuote(e.Criteria))
+		}
+	}
+	return nil
+}
+
+// readBounded reads name, a regular file of at most max bytes, inside dir: opened through a root
+// there (no symbolic link leads out of it) without waiting on a FIFO, its type checked on the
+// handle before a byte is read.
+func readBounded(dir, name string, max int64) ([]byte, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	f, err := root.OpenFile(name, os.O_RDONLY|oNonblock, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -436,7 +558,7 @@ func replayJudge(p replayParts, stale *[]string) func(rubric, evidence string) v
 	answer := func(key string, j importedJudged) verdict.Sample {
 		s := j.Samples[next[key]%len(j.Samples)]
 		next[key]++
-		return verdict.Sample{Pass: s.Pass, Undecided: s.Undecided, Reason: s.Reason, Evidence: s.Evidence}
+		return s.sample()
 	}
 	return func(rubric, evidence string) verdict.Sample {
 		mu.Lock()
@@ -460,6 +582,8 @@ func replayJudge(p replayParts, stale *[]string) func(rubric, evidence string) v
 			return staleWhy("the evidence judge's protocol changed since " + strconvQuote(crit) + " was recorded: record the run again, or judge it again")
 		case j.PackSHA256 != hex.EncodeToString(sum[:]):
 			return staleWhy("the evidence pack " + strconvQuote(crit) + " was judged on isn't the one this sample makes now (its record or this sax's pack changed): import the run again")
+		case j.RubricSHA256 != saxhook.EvidenceRubricSHA256(rubric):
+			return staleWhy("the evidence judge's instructions or rubric for " + strconvQuote(crit) + " changed since it was recorded (the case's exercise or prompt, or this sax's wording): record the run again, or judge it again")
 		case len(j.Samples) != sax.EvidenceSamples:
 			return staleWhy(fmt.Sprintf("%s was recorded with %d samples, and this sax takes %d: record the run again, or judge it again", strconvQuote(crit), len(j.Samples), sax.EvidenceSamples))
 		}
@@ -468,6 +592,41 @@ func replayJudge(p replayParts, stale *[]string) func(rubric, evidence string) v
 }
 
 func strconvQuote(s string) string { b, _ := json.Marshal(s); return string(b) }
+
+// renamedRecord is a copy of r with its credentials' names as the config calls them (what was
+// given, handed over, and what each request carried), as the import writes them: judged again
+// offline (bindLive), it reads as its import does. r isn't changed.
+func (sc importScrub) renamedRecord(r *rec.Record) *rec.Record {
+	out := *r
+	ren := func(ns []string) []string {
+		if ns == nil {
+			return nil
+		}
+		o := make([]string, len(ns))
+		for i, n := range ns {
+			o[i] = sc.renamed(n)
+		}
+		return o
+	}
+	reqs := func(qs []rec.Request) []rec.Request {
+		o := slices.Clone(qs)
+		for i := range o {
+			o[i].Using = ren(o[i].Using)
+		}
+		return o
+	}
+	out.Given, out.Requests = ren(r.Given), reqs(r.Requests)
+	out.Handovers = slices.Clone(r.Handovers)
+	for i := range out.Handovers {
+		out.Handovers[i].Credentials = ren(out.Handovers[i].Credentials)
+	}
+	if r.Exercise != nil {
+		e := *r.Exercise
+		e.Requests = reqs(e.Requests)
+		out.Exercise = &e
+	}
+	return &out
+}
 
 // renamed is a credential's name as the config calls it.
 func (sc importScrub) renamed(name string) string {

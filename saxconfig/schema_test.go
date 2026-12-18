@@ -175,7 +175,7 @@ var formTypes = map[string]map[string]string{
 	"test email":           {"inbox": "string", "from": "string", "subject": "string", "text": "string", "turn": "string"},
 	"test placeholder":     {"credential": "string", "part": "string", "value": "string"},
 	"test request":         {"method": "string", "url": "string", "status": "integer", "body": "string", "response": "string", "headers": "stringMap", "resp_headers": "stringMap", "turn": "string", "blocked_by": "string", "refused": "string", "graded": "string", "using": "strings", "source": "string", "at": "number", "replay": "string"},
-	"test reply":           {"turn": "string", "text": "string"},
+	"test reply":           {"turn": "string", "text": "string", "kind": "string"},
 	"test file":            {"path": "string", "content": "string"},
 	"test fetch":           {"url": "string", "status": "integer", "turn": "string"},
 	"test search":          {"query": "string", "results": "strings", "turn": "string"},

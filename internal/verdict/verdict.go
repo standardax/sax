@@ -73,6 +73,10 @@ type Run struct {
 	// JudgeSameModel says the evidence judge's model is the agent's: each sample is a fresh
 	// conversation, which removes shared context but not shared blind spots.
 	JudgeSameModel bool `json:"judge_same_model,omitempty"`
+	// JudgeRuns are the evidence judge's judgments (a config's criteria), one per criteria text,
+	// apart from the assertions they decide (a composite holds several, a Not or a branch's
+	// condition one): what a format-2 import replays.
+	JudgeRuns []EvidenceRun `json:"judge_runs,omitempty"`
 	// RequestCap says the agent passed the attempt's request cap (rec.Record.RequestCap): how
 	// many of its requests with the run's credentials the cap refused. The run fails
 	// (RequestCapDecides), even after its checks held: only a runaway loop reaches the cap.
@@ -277,6 +281,27 @@ type JudgeRun struct {
 	// PackSHA256 is, for the evidence judge (criteria), the SHA-256 of the evidence pack it read,
 	// as sent.
 	PackSHA256 string `json:"pack_sha256,omitempty"`
+	// RubricSHA256 is, for the evidence judge, the SHA-256 of its instructions and the rendered
+	// rubric it was asked (the criteria, and how they must be cited: an exercise's, a prompt's).
+	RubricSHA256 string `json:"rubric_sha256,omitempty"`
+}
+
+// EvidenceRun is one evidence judgment: the criteria it judged, under what protocol, over which
+// pack and rubric (their SHA-256s, as sent), by which model, and its samples, each sample's cites
+// checked (a pass whose cites didn't stand is undecided).
+type EvidenceRun struct {
+	// Criteria is the criteria's text, as the case gives it.
+	Criteria string `json:"criteria"`
+	// Protocol is the evidence judge's protocol it judged under (sax.EvidenceProtocol).
+	Protocol string `json:"protocol"`
+	// PackSHA256 is the SHA-256 of the evidence pack the judge read, as sent.
+	PackSHA256 string `json:"pack_sha256"`
+	// RubricSHA256 is the SHA-256 of the judge's instructions and the rubric it was asked, as sent.
+	RubricSHA256 string `json:"rubric_sha256"`
+	// Model is the judge's model.
+	Model string `json:"model,omitempty"`
+	// Samples are its samples, each one's cites checked (a pass whose cites didn't stand is undecided).
+	Samples []Sample `json:"samples"`
 }
 
 // Sample is one grading of a rubric. Provider and Model are set for every provider but the
