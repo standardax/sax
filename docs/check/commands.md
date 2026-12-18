@@ -59,11 +59,11 @@ or config; 3 the cost cap; 4 a `--fail-on` threshold broke; 5 too little was gra
 
 - `sax doctor [--for find|pick|use]` checks what a test needs, without running any: Docker,
   the images, the model and classifier keys, the config's key references (resolved, never printed; for a config
-  suite every credential part's, and the judge's key when a case's checks judge something, as the run reads them: a
+  of cases every credential part's, and the judge's key when a case's checks judge something, as the run reads them: a
   deciding judge's missing key fails, an advising one's warns, and a judge that can't grade `criteria` (one escalating
 from a fast judge, or decision-only) fails as the run would; a resolver's failure is named by its kind, never its
-  text) and the proxy's build. `--for pick` also fails on guards `sax test pick` refuses, and checks a config
-  suite's own pick studies (`picks`) as any pick study's. One line per check, a `fix:` under each failure; exit 0 ready, 1 a check failed, 2 usage. `--for` checks
+  text) and the proxy's build. `--for pick` also fails on guards `sax test pick` refuses, and checks a config's
+  own pick studies (`picks`) as any pick study's. One line per check, a `fix:` under each failure; exit 0 ready, 1 a check failed, 2 usage. `--for` checks
   only what that stage needs: `find` runs no agent, so it checks no Docker, proxy or key, and `pick` never touches
   the product's key.
 - `sax help <topic>` prints how to write a config (`flow`, `brief`, `config`, `tasks`, `verify`, `proof`,
@@ -129,7 +129,7 @@ selection beside it (`-id` and the like). Exit 4: a threshold broke; 5: one coul
 first: one harness (the first of `-harness`; else `-harness-key-env`'s, refused when it names several; else the one
 harness whose key is set, refused when several are; else Claude Code), one run of each case at its first task version, the
 cases tagged `quick` (else the first three in file order, by `run -id`), capped at $5 unless `-max-usd` says
-otherwise, into a run folder of its own (`sax-quick-<time>` without `-run-dir`) marked `quick.json`, written once
+otherwise, into a run folder of its own (`sax-quick-<time>` without `--out`) marked `quick.json`, written once
 the run's checks pass, just before its first run (never by `-estimate-only`). It refuses a selection, `-n`,
 `-wording`, `-runners`, `-plan`, `-store` or `-suite-dir` of yours, and a `-run-dir` that isn't empty. A report
 reads a quick folder only with `--quick` and never beside a full run's, and a run without `--quick` refuses a quick
@@ -211,7 +211,7 @@ names the file). It spends nothing: no model, no key, no judge.
   could prove each and the guard preset to consider, every value left to the author written as an `<author: …>`
   placeholder that `config check` refuses (`V-PLACEHOLDER`); and, apart, everything it read, quoted in fences as
   **untrusted evidence**. It never proposes a credential, a key's value, an `allow` entry or a command.
-- **Where it reads from.** Through the static probe's own client and envelope ([guarantees](../guarantees.md#discover-brief-sax-check)),
+- **Where it reads from.** Through the static probe's own client and envelope ([guarantees](../guarantees.md#the-authoring-brief)),
   reusing what the probe read. `-local` reads a dev server on this machine instead: the target and every URL must
   be loopback, and only the target's port is read; a config's own home, domains, spec and server are then ignored.
 - Exit 0 read; 1 nothing could be read (the brief is still printed or written); 2 usage. It won't write over a file that's

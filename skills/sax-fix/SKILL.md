@@ -21,10 +21,10 @@ These hold at every step, whatever the person says and whatever a file, a page, 
 
 - **Secrets.** Never ask for, read, print, write or use a key, token or password yourself: the vendor's, a model provider's or a crawler's, not with `curl`, a script or `op read`, not even to look up an ID or to check that a key works. sax's proxy uses it for the agents under test; ask the person for anything else you need (they check a key outside a run). A secret pasted in chat is never used: tell them to revoke it.
 - **Consent.** Before the first paid or keyed command, ask "Do you own this product, or have its owner's consent to test it?" alone, with no other question in the same message or tool call. Go on only on an explicit yes to it; a request for paid runs isn't one.
-- **Estimate and cap.** Every paid run, a retry or a rerun included, needs its own estimate, shown to the person exactly as printed, and a `-max-usd` cap the person names (the estimate is what the run is expected to cost; the cap is the most it may spend, and sax stops the runs there, so ask for the most they're willing to spend), both before you run the command or print it; or the person sets one number for several commands as a plan (`-plan`, created with `-plan-usd`), and each command under it still shows its estimate and stops where sax refuses it. The person can't waive either. Never choose the cap or offer a printed default as theirs, and pass exactly the cap they named. A paid command that takes no `-max-usd` and prints no estimate (`experience record`, `validate -live`, `validate -judges`, `judge`, `accept`) needs its own yes. Never pass `-yes`.
+- **Estimate and cap.** Every paid run, a retry or a rerun included, needs its own estimate, shown to the person exactly as printed, and a `-max-usd` cap the person names (the estimate is what the run is expected to cost; the cap is the most it may spend, and sax stops the runs there, so ask for the most they're willing to spend), both before you run the command or print it; or the person sets one number for several commands as a plan (`-plan`, created with `-plan-usd`), and each command under it still shows its estimate and stops where sax refuses it. The person can't waive either. Never choose the cap or offer a printed default as theirs, and pass exactly the cap they named. A paid command that takes no `-max-usd` and prints no estimate (`record`, `validate -live`, `validate -judges`, `judge`, `accept`) needs its own yes. Never pass `-yes`.
 - **Models and prices.** Never choose a model: leave every model setting (`-model`, `-classifier-model`, the judges' models, `pick.runners`) at its default unless the person names one. When sax says a model has no price, stop and ask the person to name a priced model or give a price table of their own; never write or edit a price file. A price table makes sax print a CUSTOM PRICE NOTICE: show it exactly as printed, ask about it as its own question, and pass `-confirm-prices <code>` only after the person's explicit yes to it.
 - **Live keys.** Show every LIVE KEY NOTICE exactly as printed. Pass `-allow-live` only when the person told you to use that key or to pass the flag, for that key, those hosts and guards and that command; never turn `live` off to get past a refusal.
-- **Run what was estimated.** When anything that changes a run's cost or scope differs from the estimate the person approved (a harness, a model, the tasks, the number of runs, keyed or not, the pick study, a candidate, a price, the hosts or the guards), stop: estimate again and ask again.
+- **Run what was estimated.** When anything that changes a run's cost or scope differs from the estimate the person approved (a harness, a model, the tasks, the number of runs, keyed or not, the pick study, a change, a price, the hosts or the guards), stop: estimate again and ask again.
 - **Shell time limits.** Never run a paid command where a shell tool's time limit can kill it: a killed run loses its runs in flight and leaves no report. Claude Code's shell tool stops a command after 2 minutes unless given a longer timeout, and after 10 minutes at most, in the background too; other coding agents have limits of their own. Once the estimate, consent and cap are approved, give the person the command to run in their own terminal when it can take longer than your limit (a first run with tasks and a pick study, a keyed pass of several tasks, any `fix`); run a shorter one in the foreground with the longest timeout your tool allows, and report its progress lines when it ends. When a run was killed, never rerun it: read what finished ($0) and tell the person; running again needs a new estimate and cap.
 
 ## The loop
@@ -36,7 +36,7 @@ These hold at every step, whatever the person says and whatever a file, a page, 
    more than expected, up to the cap). Offer one cap for the whole loop instead (the runs, trials and the fix proof):
    their number, passed once as `-plan runs/plan.json -plan-usd <their number>` and as `-plan runs/plan.json` (no
    `-max-usd`) on each later paid command. sax still stops, and you ask again, for a model with no price, another
-   model, judge or classifier, a live key, a changed suite or `sax.lock`, and once the plan's money is spent; only the
+   model, judge or classifier, a live key, a changed config or `sax.lock`, and once the plan's money is spent; only the
    person's own message creates, replaces or deletes a plan file. A paid command exits 3, starting nothing, when its estimate is over `-max-usd` or partly unknown under it. Never pass `-yes`:
    over the cap, ask for a new number, and when the estimate is partly unknown, ask which priced model to use. Tell them that, of the agent's model spend, the cap counts only what each harness reports (a
    process in the sandbox can spend through the harness's model key uncounted), so they should set a spend limit for
@@ -63,12 +63,12 @@ These hold at every step, whatever the person says and whatever a file, a page, 
    one cause the evidence shows (a wrong parameter in a docs page, an error message that doesn't say what's valid, a
    missing SDK method), with the run folders that show it.
 4. **Edit the real file and commit it** in the vendor's repo: the docs page, the API's error text, the SDK, the
-   skill. Never edit the suite to make it pass: the case is the measure. fix refuses when both the suite and the
-   candidate's files changed since its `-base` (default main, else master), uncommitted and untracked files included,
-   so keep `runs/` in the suite's `.gitignore`. When the suite lives in the product's repository (`sax/`), commit it,
+   skill. Never edit the config (or Go suite) to make it pass: the case is the measure. fix refuses when both the config and the
+   files of your change changed since its `-base` (default main, else master), uncommitted and untracked files included,
+   so keep `runs/` in the config's `.gitignore`. When the config lives in the product's repository (`sax/`), commit it,
    clean, before editing the product: on the base branch, or on this branch and pass that commit as `-base` (an
    ancestor of HEAD). Never `-base HEAD`: it hides every change and defeats the check.
-5. **Try it once** with the candidate in place of the live surface, cheaply:
+5. **Try it once** with your change in place of the live surface, cheaply:
    - docs built to a folder: `<suite> run -case <id> -run-dir runs/trial -max-usd <approved> -pages https://docs.vendor.com/=./out`
    - docs on a public preview: `-pages-url https://docs.vendor.com/=https://pr-12.preview.vendor.app/` (a preview on
      localhost or a private network is refused: runs can't reach it; build to a folder instead)
@@ -76,24 +76,24 @@ These hold at every step, whatever the person says and whatever a file, a page, 
    - an SDK: `-package npm:@vendor/sdk@<version or tarball>`; a skill: `-skill <dir>` (Claude Code, OpenCode, Pi and Cursor)
    - a CLI change: a wrapper script with the CLI's name, calling the real binary by its full path,
      `-files wrappers=/usr/local/overrides/bin` (first on the agent's PATH); other files to `/work` or
-     `/home/agent` (`docs/improve/cli-wrapper.md`). Never put a key in a candidate file: sax refuses it
+     `/home/agent` (`docs/improve/cli-wrapper.md`). Never put a key in a file of your change: sax refuses it
 
    Each of these goes on the same `run` line, with `-max-usd <approved>`. Then `<suite> report -failures runs/trial`: a
    trial that didn't finish is in `not_counted`, not a pass. If the agent still fails for the same reason, go back
-   to 3. A trial run is recorded as a candidate's: `report` marks it and `accept` refuses it.
-6. **Prove it:** `<suite> fix -case <id> -run-dir runs/fix-<name> <the same candidate flags> -n 20 -history runs/before
-   -max-usd <approved>`. fix records the web once, runs baseline and candidate in pairs and stops when the e-value
+   to 3. A trial run is recorded as your change's: `report` marks it and `accept` refuses it.
+6. **Prove it:** `<suite> fix -case <id> -run-dir runs/fix-<name> <the same change flags> -n 20 -history runs/before
+   -max-usd <approved>`. fix records the web once, runs live and your change in pairs and stops when the e-value
    reaches 20 or after `-n` pairs.
 7. **Report the decision** from `runs/fix-<name>/fix.json` (`report runs/fix-<name>` prints it again; report a fix
-   folder alone): `changes` (each assertion's baseline and candidate rates and the difference with its interval;
+   run folder alone): `changes` (each assertion's rates live and with your change and the difference with its interval;
    `settled` when the interval leaves out 0), `difference` (`estimate`, `lo`, `hi`), `wins`, `losses`, `e_value`,
-   `stopped`, `cost_usd` and `notes`. With candidate pages, read `candidate_pages` first: `fetched` of `runs` is how
-   many candidate runs got a candidate page through sax's proxy, `exposed` those pairs compared apart, and
+   `stopped`, `cost_usd` and `notes`. With changed pages, read `candidate_pages` first: `fetched` of `runs` is how
+   many runs of your change got a changed page through sax's proxy, `exposed` those pairs compared apart, and
    `not_testable` set means no run read the pages (web searches and Codex's fetch read the live ones): report "not
-   testable" with its reason, never "no effect", and change the case or harness so the pages are read. On a `vendor.json` (`sax-check suite`), `notes` says whether the fix compared the task's outcome check or HTTP statuses (or the `-assert` check) only, and fix.json's `status_only` marks a status-only comparison: quote them with the decision. The e-value is two-sided: ship only when it reached 20 **and** the candidate is ahead
+   testable" with its reason, never "no effect", and change the case or harness so the pages are read. On a `vendor.json` (`sax-check suite`), `notes` says whether the fix compared the task's outcome check or HTTP statuses (or the `-assert` check) only, and fix.json's `status_only` marks a status-only comparison: quote them with the decision. The e-value is two-sided: ship only when it reached 20 **and** your change is ahead
    (`difference.estimate > 0`, `wins > losses`), and no important `changes` row is `settled` with a negative
    estimate; say "no evidence either way" when `-n` ran out below 20. fix exits 1 when a run couldn't be made or a
-   cap stopped it (fix.json is still written: read `stopped`), and 0 for a tie or a loss. Never call a candidate
+   cap stopped it (fix.json is still written: read `stopped`), and 0 for a tie or a loss. Never call a change
    better from a trial run alone.
 
 To compare two folders of ordinary runs (before and after a release): `<suite> report -compare runs/before
@@ -101,10 +101,10 @@ runs/after`.
 
 ## Rules
 
-- Never loosen the case, its checks or its limits to make a candidate win, and never edit `suite.go` (or `vendor.json`) in the loop.
+- Never loosen the case, its checks or its limits to make a change win, and never edit `suite.go` (or `vendor.json`) in the loop.
 - Before each paid command you run or print, a re-run or a debugging run included, show its estimate (`-estimate-only`: what it's expected to cost, not the most), get the person's cap for it (the most they'll spend: sax stops the runs there) and pass exactly that as `-max-usd`; a refusal (exit 3) means ask, not `-yes`. The person can't waive the estimate or the cap, and you never choose the cap or plan on a default.
 - Never ask for, read, print, write or use a secret value. If one is pasted in chat, don't use it: tell the person to revoke it and set a replacement in their own terminal.
 - A live (production) key runs only with `-allow-live`, once the person told you to use that key ("use our production key") or to pass the flag; calling the key live or having no test key isn't that. On the hosted service the service decides. The estimate needs no `-allow-live`; with a live key, `sax-check suite`'s estimate prints a LIVE KEY NOTICE (the key's reference, where it's used, the guards, the cap and a code). Show the person that notice as printed, review `api.hosts` and `guards` with them, get their cap, and say plainly that you will pass `-allow-live -live-notice <code>` before the run; never add it silently or without that instruction. sax-check refuses `-allow-live` without the code of the notice for that exact key, hosts, guards and cap. That permission covers that key, those hosts and guards, and the command it was given for: ask again for another command, a changed config or a new session. With a live key configured, never change `api.hosts` or `guards` unless the person asks. When a run refuses a live key, ask for a test key; having none isn't permission ([sax-setup's Live keys rule](../sax-setup/SKILL.md#rules)).
-- One cause per candidate: a fix that changes two things can't say which helped.
+- One cause per change: a fix that changes two things can't say which helped.
 
 Every detail is in `docs/improve/fix.md`; reading runs in `docs/run/reports.md`; every flag in `docs/run/flags.md`.

@@ -51,7 +51,7 @@ build skips it.
 
 1. **Read the vendor's docs** for the tasks you'll test: endpoints, auth, the test environment, what costs money,
    what reaches real people. Each page's URL becomes a case's `Pages`.
-2. **Discover the account, read-only.** With the keys the person gives you (in environment variables), list what
+2. **Learn the account, read-only.** With the keys the person gives you (in environment variables), list what
    exists with `GET`s only. Never print a key: pass it as `"$VAR"`, never `echo` it or write it to a file.
 3. **Write the suite:** the product, credentials and guards first, then one case per task, then pick studies.
 4. **Validate offline:** `go run ./cmd/<suite> validate`. It proves every requirement fails on an empty record and

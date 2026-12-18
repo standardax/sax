@@ -1,8 +1,8 @@
 # Config v2: sax.yaml
 
 A v2 config is a file a coding agent writes by hand, in YAML or JSON. sax expands it into a
-[config suite](config-suites.md) and runs that: the same checks, guards and steps, without writing
-them out. `sax-check config expand` shows the expansion for review; nobody edits it.
+[config of cases](config-suites.md) (a v1 `vendor.json` with cases) and runs that: the same checks, guards and steps,
+without writing them out. `sax config expand` shows the expansion for review; nobody edits it.
 
 ```yaml
 version: 2
@@ -36,7 +36,7 @@ cases:
 ```
 
 A complete example with offline tests and a recorded run is [`examples/v2/acme-mail`](../../examples/v2/acme-mail).
-Every v2 config expands to a version-2 suite (`suite_version: 2`): its tests expect a settled state
+Every v2 config expands to a version-2 config of cases (`suite_version: 2`): its tests expect a settled state
 (`expect: {state: pass}`, `fail`, `not_graded` or `void`), never `passed`, so a run that wasn't graded never counts as a
 passing sample.
 [`examples/v2/veridex`](../../examples/v2/veridex) is a starter app's fuller config: an exercise, the app's calls, its
@@ -45,23 +45,23 @@ answer, a file the app writes (`app_state`) and criteria.
 ## Commands
 
 ```bash
-sax-check config check      # every problem, each with its file, line and the fix (--fix: make the mechanical ones)
-sax-check config expand     # the config suite it expands into (-map: where each part came from, the digest, the folders' digests)
-sax-check config flatten    # one file with the includes resolved (sax.flat.yaml), and its line map
-sax-check config pack       # each folder the cases copy in as an archive, and assets.json (what a hosted save lists)
-sax-check config schema     # the JSON Schema: point $schema or yaml-language-server at it
+sax config check      # every problem, each with its file, line and the fix (--fix: make the mechanical ones)
+sax config expand     # the config of cases it expands into (-map: where each part came from, the digest, the folders' digests)
+sax config flatten    # one file with the includes resolved (sax.flat.yaml), and its line map
+sax config pack       # each folder the cases copy in as an archive, and assets.json (what a hosted save lists)
+sax config schema     # the JSON Schema: point $schema or yaml-language-server at it
 ```
 
 `config check` reports what every loader finds, each finding with its own code: the v2 reader's and expander's, the
 v1 loader's (with the v2 file, line and column, its `path` the pointer into the expansion), the folders the config
-names (`V-FOLDER`), sax-check's own fields (the pick study's starter folder among them: `V-CONFIG`, naming the file)
+names (`V-FOLDER`), vendor.json's own fields (the pick study's starter folder among them: `V-CONFIG`, naming the file)
 and the config's tests (`V-TEST`), and `W-PREFERENCE-GUARDS`. `config expand` writes
 nothing on stderr when the config is clean, and its warnings there otherwise; with `--format json` it prints one
 object, `{document, warnings}`, and nothing on stderr (with `-map`, the map's object gains `warnings`); the document
 in it is re-indented, so take the text output for its exact bytes (the digest's). A finding past the v2 reader
 (`V-CONFIG`, `V-TEST`, the v1 loader's) has a file for its `file` (where the expansion's source map places its
 pointer, else the root file; a v1 config's own file) and the pointer or field as its `path`. Every command that
-loads a v2 config (doctor, the full check, `preference run`, `discover`) prints its warnings on stderr, each a
+loads a v2 config (`sax doctor`, `sax test`, `sax test find`, `sax test pick`) prints its warnings on stderr, each a
 `warning:` line. `config flatten` loads the config as every command does first (its
 folders included), then the flattened file against the same folder, and writes only when the two expand, and
 digest, alike; it never writes over one of the config's files (by name, or a hard link to one) or a file it didn't
@@ -70,9 +70,10 @@ matches, so an edited one (its header kept) is left alone. A flattened file over
 records it: its header alone is a file like any other. It stages both files, no more readable than the config's
 own files or the ones they replace, before renaming them in. `--format json` prints `{config, map, digest}`.
 
-Without `-config`, they use the one config file in the folder (`sax.yaml`, `sax.yml`, `sax.json` or
-`vendor.json`) and refuse when there are several. Every other command (`sax-check experience validate -config
-sax.yaml`, `test`, `experience manifest`, `experience plan`, `experience run`) reads a v2 config as its expansion.
+Without `--config`, they use the one config file in the folder (`sax.yaml`, `sax.yml`, `sax.json` or
+`vendor.json`) and refuse when there are several. Every other command (`sax validate --config
+sax.yaml`, `sax validate --examples`, `sax config manifest`, `sax config plan`, `sax test use`) reads a v2 config as its
+expansion.
 
 ## Fixes
 
@@ -133,7 +134,7 @@ acme-mail/
   setup/seed-users/            # files copied in before the run: setup_files: setup/seed-users (into the workspace; at /setup for a prepare when the case has one)
   grading/webhook/             # grading commands for an expr: grading: webhook
   reference/ops-did-it-bounce/ # how to do the case's task: reference: ops-did-it-bounce
-  samples/                     # recorded runs (written by experience record)
+  samples/                     # recorded runs (written by sax config record)
 ```
 
 A case's **reference** shows how its task can be done: `reference: <name>` names the folder `reference/<name>` (names,
@@ -151,7 +152,7 @@ loads. A reference's digest is in the plan's identity, not the case's: editing i
 stale. A reference holds plain files and folders only, and no archive. Folders are read through the config's
 folder only: a symbolic link on the way is refused (`V-PATH`).
 
-`sax-check config pack` packs each starter repo and reference into `<kind>-<name>.tar.gz` under `-o` (default
+`sax config pack` packs each starter repo and reference into `<kind>-<name>.tar.gz` under `-o` (default
 `sax-assets`; `-all` adds the setup and grading folders, which only a local run reads), and writes `assets.json`: each
 archive's `kind`, bare `name` and SHA-256, the list a hosted save's envelope carries. An archive holds plain files and folders only, no `.git`, no
 two paths that differ only in case, with modes made 0644 or 0755 and no owners or times, so the same folder always
@@ -162,16 +163,16 @@ archive's SHA-256 is what a hosted service binds; the expansion's own folder dig
 
 ## Recording references
 
-`sax-check experience record -approve <code> [-case <id>]...` grounds each case with a reference (by default, every
+`sax config record -approve <code> [-case <id>]...` grounds each case with a reference (by default, every
 one) in a recorded run:
 
-1. **Approve first.** It runs against the real product, so it runs only with the approval code `experience manifest`
+1. **Approve first.** It runs against the real product, so it runs only with the approval code `sax config manifest`
    prints under the manifest: the start of the identity a plan binds (the expansion's digest, which covers the
-   config, its folders, the defaults and this sax, and `sax.lock`). Review the manifest and `experience plan`, then
+   config, its folders, the defaults and this sax, and `sax.lock`). Review the manifest and `sax config plan`, then
    pass the code. Any change to the config, a folder or `sax.lock` changes it, and record checks it again before each
    run, since each run copies the folders when it starts. The code binds the run to what was shown; it can't tell
    who read it. A case with live credentials needs `-allow-live` and the live-key notice's code too
-   (`sax-check live-notice -mode cases -validate`), as `validate -live` does.
+   (`sax config live-notice -mode cases -validate`), as `sax validate --live` does.
 2. **The baseline:** the case's world and steps with no agent (the untouched starter). With an exercise, the app must
    start and answer `ready` (its requests may fail): otherwise `V-EXERCISE-BASELINE`, with the app's last lines. No
    proving fact may hold on it, or the fact doesn't test the work. A baseline that fails stops the case before its
@@ -188,7 +189,7 @@ one) in a recorded run:
    name sax didn't write is left alone. If the config stops loading because of it (a case renamed or removed),
    delete it and record again.
 
-`experience validate` then grades each recorded reference's **mutants**, built in memory and never stored: every
+`sax validate` then grades each recorded reference's **mutants**, built in memory and never stored: every
 event a fact matched removed; another run's token in place of the run's (no proving fact may hold); the exercise's
 requests made the agent's own (none may hold); each value a setup step saved that a fact's events hold, replaced; and
 each value a fact's matchers read (`sent` and answer fields), changed (a string replaced, a number one less and one
@@ -197,12 +198,12 @@ check what it says. A `not: true` fact's mutant would need an event made up, so 
 built, as is a fact on events a sample can't drop (a reply). Mutants show that facts check what they say, never that
 they say the right thing. Its **coverage** lists, per case, the task versions a recorded reference ran and the
 deciding facts none held ("unexercised"); an `any` fact counts as one (which branch held isn't recorded yet).
-`experience manifest` lists the generated tests and the coverage.
+`sax config manifest` lists the generated tests and the coverage.
 
 A case records under its first task version. Runs go in `-run-dir` (default `runs/record-<time>`); `-allow-live` lets
 a case with live credentials record; `-image`, `-sandbox`, `-judge-model` and `-judge-key-env` are as for a run.
 Judged checks and criteria spend their samples on each run, the baseline's too (criteria: 3 a run); record takes no
-spend cap of its own, as `validate -live` takes none.
+spend cap of its own, as `sax validate --live` takes none.
 
 ## The product
 
@@ -357,7 +358,7 @@ doesn't have) reads the object the exercise made. A read that got no answer, a 5
 CDN's challenge shows no state and voids the run; `body` conditions hold only on a 2xx read. `within: 30` polls the read after (every 2 seconds, up to 120)
 until the vendor's state matches `after`'s body, for a change the vendor applies a moment later; a read before is
 never polled, and a poll that runs out keeps the vendor's last answer (the fact fails). `expect_errors` lists the error
-answers the task meets on purpose (each `{endpoint, status, why}`; `why` shows in `sax manifest`); a fact whose exact `http_status` is one of them (a 4xx, declared for every endpoint
+answers the task meets on purpose (each `{endpoint, status, why}`; `why` shows in `sax config manifest`); a fact whose exact `http_status` is one of them (a 4xx, declared for every endpoint
 the fact names) proves the task by that rejection, read for content, as a 2xx answer does (`[200, 422]` accepts
 either), and any other non-2xx proving status is refused (`V-UNDECLARED-ERROR`).
 
@@ -403,8 +404,8 @@ other products, a Go suite's siblings, have no v2 key yet), the
 same fields, typed and checked as every v2 key is, then by pick's own checks, [head-to-heads](config.md#head-to-heads)
 included. `preference:`, its earlier name, is read as the same key and expands to the same document and digest; a
 config with both is refused (`V-PICK-TWICE`), and `config check --fix` leaves either as written. A config may hold
-only a pick study (no cases): `sax-check preference run` runs it. preference run refuses
-a config whose guards are in the config-suite form (conditions, named patterns, case scopes): `config check` warns
+only a pick study (no cases): `sax test pick` runs it. `sax test pick` refuses
+a config whose guards are in the cases' form (conditions, named patterns, case scopes): `config check` warns
 (`W-PREFERENCE-GUARDS`); keep the pick study in a config of its own.
 
 ```yaml

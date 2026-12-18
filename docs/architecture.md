@@ -10,7 +10,7 @@ repeats runs, aggregates reports, runs `fix` and pick studies. The command (`sax
 command's. The internal packages never import `sax`. Each harness is one package under `internal/harness/<name>`
 that registers its `Def` (defaults, key and hosts, traits, home and MCP configuration, sessions) in
 `internal/harness`'s registry; the runner names none of them. `internal/saxhook` holds two factories `sax` sets in
-its init, so `saxtest` (and the tests of `checks` and `sax-check`) reach its unexported evaluation without a public API.
+its init, so `saxtest` (and the tests of `checks` and `cmd/internal/saxcmd`) reach its unexported evaluation without a public API.
 Vendors a suite may not use are integrations it links by choice: 1Password (`op://`), Google Cloud (`gcpsm://`,
 `gs://` storage and leases), the jev judge and the Mailtrap inbox each register from an internal package when the
 suite blank-imports `integrations/<vendor>`; the core links none of them (`TestCoreLinksNoIntegration`), and a name an
@@ -27,13 +27,13 @@ unlinked one provides is refused with its import line.
 
 The `sax` command (`cmd/sax`, its code in `cmd/internal/saxcmd`; `cmd/sax-check` builds it under its old name for one
 release) is a thin command over both halves: it builds a suite from a `vendor.json`, runs it through `sax.Main`
-(as a child process for `sax-check`, and in-process for `sax-check suite`), adds the static probe (`internal/probe`,
+(as a child process for `sax test --full`, and in-process for the `suite` entry point the other commands lower to), adds the static probe (`internal/probe`,
 its own HTTP client with a read-only envelope, never given a credential; behind sign-in, the MCP tool checks read the
 `tools/list` pages sax listed itself in a keyed run, through the run's proxy, kept in its record) and reports by stage ([docs/check](check/README.md)). Its `vendor.json`, with its validation and the offline refusals, is the public package `checkconfig`, which
-reads no file, environment or clock and dials nothing, so another program can check a `vendor.json` as sax-check does.
-A `vendor.json` with its own cases is a config suite: the public package `saxconfig` builds it into a `*sax.Suite`
+reads no file, environment or clock and dials nothing, so another program can check a `vendor.json` as sax does.
+A `vendor.json` with its own cases is a config of cases (a config suite in the code): the public package `saxconfig` builds it into a `*sax.Suite`
 from sax's own values (filters, matchers, guards, `Driver`, `Setup`), with setup and cleanup steps run through a
-credential's `Setup.Client`; `sax-check experience run` on a config suite (`suite -mode cases` inside) loads it with no Go hooks ([config suites](check/config-suites.md)).
+credential's `Setup.Client`; `sax test use` on such a config (`suite -mode cases` inside) loads it with no Go hooks ([config suites](check/config-suites.md)).
 
 Read next, in [docs/internals](internals/README.md):
 

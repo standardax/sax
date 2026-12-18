@@ -77,7 +77,7 @@ On a pushed `backends/modal/v*` tag, `.github/workflows/release-guard.yml` runs 
 pins, `go.mod` requires sax vX.Y.Z (never the `v0.0.0` placeholder) and has no `replace`, `go.sum` holds sax vX.Y.Z's
 lines, nothing outside `backends/modal` changed since `vX.Y.Z`, and the module builds without the workspace from its
 `go.mod` and `go.sum` alone (what `go install …/backends/modal/cmd/…@vX.Y.Z` needs), and `cmd/sax-proxy` builds
-from a module requiring sax vX.Y.Z with the `go.sum` lines sax-check writes (what a `sax-check` installed from the
+from a module requiring sax vX.Y.Z with the `go.sum` lines sax writes (what a `sax` installed from the
 release builds before its agent runs). If it fails, delete the tag
 before anyone fetches it, fix, and tag again. In every pull request, `TestGoModRequiresAReleasedSax` checks the
 same of the committed `go.mod` and `go.sum`; until sax's first release `go.mod` requires `v0.0.0`, which CI allows

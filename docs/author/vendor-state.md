@@ -66,9 +66,9 @@ so the guard hides it.
   `/extract_runs/{id}` (and what's under them) with `InState`. Listing the workspace can then be allowed rather
   than blocked.
 
-## A config suite case of its own
+## A config case of its own
 
-The same first way in a config suite ([steps](../check/config-suites.md#setup-and-cleanup-steps)), so the wording
+The same first way in a config ([steps](../check/config-suites.md#setup-and-cleanup-steps)), so the wording
 stays what a person would ask and isolation is the config's job, not the prompt's ("name everything after a random
 suffix, delete what you made, don't touch anything else" is test mechanics, not a request):
 

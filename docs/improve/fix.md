@@ -2,10 +2,10 @@
 
 The recipes and the stopping rule are in [improve](README.md). This is every detail.
 
-`fix` runs one case against the live surface (the **baseline**) and against a **candidate**: pages served in place of
+`fix` runs one case against the **live** surface and against **your change**: pages served in place of
 live ones (`-pages <url-prefix>=<dir>`, repeatable), shims over an API's answers (`-shim <file>`, repeatable), package
 versions (`-package`, repeatable), agent skills (`-skill <dir>`, repeatable) and files placed in the agent's environment
-(`-files <host-path>=<dest>`, repeatable: a CLI wrapper, an `AGENTS.md`), in the candidate arm only. The agent's reads of the vendor's pages are recorded once and replayed identically to both arms. It's
+(`-files <host-path>=<dest>`, repeatable: a CLI wrapper, an `AGENTS.md`), in your change's arm only. The agent's reads of the vendor's pages are recorded once and replayed identically to both arms. It's
 `internal/measure`'s `Fix` with thin wiring in `internal/cli/fix.go`; the cassette and overlays are `internal/proxy`'s
 (`replay.go`), the shims its `shim.go`, reached through `runner.Spec.Replay` and the sandbox's proxy mounts.
 
@@ -13,7 +13,7 @@ versions (`-package`, repeatable), agent skills (`-skill <dir>`, repeatable) and
 
 **The cassette** (`-cassette`, default `<run-dir>/cassette`, 0700): a folder of files, one per recorded response,
 named by a hash of its key, mounted read-write into the proxy's container only (`/sax/mnt/cassette`); the agent never
-sees it. What's recorded: `GET` and `HEAD` requests to the **vendor's and the candidate's hosts** (the product's
+sees it. What's recorded: `GET` and `HEAD` requests to the **vendor's hosts and your change's** (the product's
 `Domains`, its docs root's host, and each `-pages` prefix's and `-pages-url` origin's host; a host covers its
 subdomains, a domain with a path only that path) that aren't harness traffic, are outside every credential's scope
 and token URL (whichever source may use it) and every keyless credential's, aren't to a local service (a loopback, private or link-local address, `localhost`, a single-label name,
@@ -53,7 +53,7 @@ when no `HEAD` was recorded. Redirects are recorded and replayed hop
 `-package npm:<name>@<version or tarball>` or `pip:<name>@<version or wheel or sdist>` (a scoped npm
 name keeps its `@`: `npm:@acme/sdk@6.1.0`). What follows the last `@` is a file when it holds a `/` or ends in
 `.tgz`, `.tar.gz`, `.whl`, `.zip` or `.tar.bz2` (it must exist), else a version or tag (letters, digits, `.`, `_`,
-`+`, `-`). In the candidate arm, after Prepare and before the start snapshot (so the change isn't the agent's), each is
+`+`, `-`). In your change's arm, after Prepare and before the start snapshot (so the change isn't the agent's), each is
 installed in order in the agent's working folder, as the agent's user: `npm install --no-audit --no-fund
 <name>@<version>` (saved to `package.json`, as a release would be) or `python3 -m pip install
 --disable-pip-version-check --no-input <name>==<version>` (the Python first on the agent's PATH); a file is copied
@@ -63,22 +63,22 @@ installed at the same version, and nothing else is reinstalled), then once more 
 adds (`TestPipArchiveReplacesSameVersionDocker`). Its requests are Prepare's. An install that fails fails the
 run (its output's last 2 KB, redacted, in the error), which stops fix; the run's notes list each package installed.
 This is for a fix that lives in the vendor's SDK itself (an error's wording, a default), which no shim reaches. An
-agent that installs the package again by name gets the registry's version, not the candidate's.
+agent that installs the package again by name gets the registry's version, not your change's.
 
 ## Skills
 
 `-skill <dir>`, a folder holding `SKILL.md`, named by the folder (lowercase letters, digits and `-`), is
-installed like a `World.Skills` skill in the candidate arm's `~/.claude/skills/<name>/`, which Claude Code, OpenCode, Pi and Cursor load (fix
+installed like a `World.Skills` skill in your change's arm's `~/.claude/skills/<name>/`, which Claude Code, OpenCode, Pi and Cursor load (fix
 refuses it on every other harness); a name `World.Skills` or another `-skill` already has is refused.
 
 ## Files
 
-`-files <host-path>=<dest>` places a folder's contents (or one file) at `dest` in the candidate arm's agent
+`-files <host-path>=<dest>` places a folder's contents (or one file) at `dest` in your change's arm's agent
 environment as it starts, before Prepare, so they're part of the starting workspace (`start/`), not the agent's edits.
 `dest` is under `/work`, `/home/agent` or `/usr/local/overrides/bin`. The last is for executables: root's, mode 0755,
 read-only to the agent, and first on its PATH (in login shells too, through `/etc/profile.d`; after sax's own
 `/opt/sax/bin` in a reference run and in grading, so sax's helpers can't be shadowed), so a wrapper there runs
-in place of the CLI of the same name. The PATH entry is there only when a candidate puts files there; with a custom
+in place of the CLI of the same name. The PATH entry is there only when your change puts files there; with a custom
 `-image` whose PATH isn't Debian's, set `World.Env`'s `PATH`, which the folder goes before. Refused before anything
 runs: any other destination, `..`, a symlink, FIFO, socket or device, a `.git` folder or file (or a destination
 inside one), a file over 32 MiB, two files
@@ -86,11 +86,11 @@ for one path, and a file holding a value shaped like a key; at the run, before t
 of the run's real values (any encoding the redactor knows) or of one of the product's `SecretFormats`, one replacing a
 file the harness's setup put in the home, and one landing on the run's own mounts. Files never reach the proxy's
 container. fix.json's manifest lists each file with its hash, and the frozen-cases rule counts the folder (a lone file's
-folder) as a candidate folder. A walkthrough with a CLI wrapper is in [a CLI wrapper as a candidate](cli-wrapper.md).
+folder) as your change's folder. A walkthrough with a CLI wrapper is in [a CLI wrapper as your change](cli-wrapper.md).
 
 ## Page overlays
 
-Under a prefix (the longest first, then shorter ones that also cover the path), the proxy serves the candidate's file in place of the live page,
+Under a prefix (the longest first, then shorter ones that also cover the path), the proxy serves your change's file in place of the live page,
 after guards and before the cassette: the path below the prefix, unescaped and cleaned, resolved inside the folder
 with `os.Root` (no `..`, absolute path or symlink leaves it); a path ending in `/`, or naming a folder, gets
 `index.html` or `index.md`. A path no covering overlay has a file for falls through to the cassette (the live page). The type is
@@ -160,15 +160,15 @@ record; the response gets the new status, body and headers, without `Content-Enc
 
 ## The run
 
-1. **Refusals:** no candidate (none of `-pages`, `-pages-url`, `-shim`, `-package`, `-skill`, `-files`); a `-files`
+1. **Refusals:** no change (none of `-pages`, `-pages-url`, `-shim`, `-package`, `-skill`, `-files`); a `-files`
    the section above refuses; a `-pages-url` preview
    on this machine or a private network (above); `-n` under 1; a `-package` or
    `-skill` that can't be installed (above); a `-run-dir` already holding `record`, `baseline`, `candidate` or
    `fix.json`; a shim `CheckShims` refuses; a prefix that isn't an http(s) URL; a missing folder; a sandbox backend
    without `ProxyMounts`; and the frozen-cases rule: git shows uncommitted (untracked included) or branch changes (since the
-   merge base with `-base`, default `main`, else `master`) in both the suite's folder and a candidate's folder (a
+   merge base with `-base`, default `main`, else `master`) in both the suite's folder and your change's folder (a
    `-pages` folder, a `-skill` folder, a `-files` folder, or the folder of a `-package` or `-files` file). When the suite's folder isn't in a git
-   repository (or, with the suite changed, a candidate's folder isn't), the check can't be made: fix says so before
+   repository (or, with the suite changed, your change's folder isn't), the check can't be made: fix says so before
    it starts (`note: the frozen-cases check was skipped: …`) and keeps it in fix.json's `notes`.
 2. **The estimate**, printed before anything runs: what a run is expected to cost (the median `CostUSD` of like runs
    of the case, harness and model under `-history`, else a typical run at the model's price, never above
@@ -178,50 +178,50 @@ record; the response gets the new status, body and headers, without `Content-Enc
    over `-max-usd` (or the suite's `Budget`, the lower), or unknown under it, fix stops here, exit 3, with nothing run and no
    folder claimed (with `-estimate-only`, exit 0), unless `-yes` (or a person answers yes on a terminal): [refused for cost](../run/running.md#refused-for-cost).
    `-max-usd` also stops the runs once they've spent it.
-3. **The recording pass:** one baseline run (`<run-dir>/record/0`), misses allowed, fills the cassette. A recording run
+3. **The recording pass:** one live run (`<run-dir>/record/0`), misses allowed, fills the cassette. A recording run
    that can't be made, or is incomplete (its cassette may lack what it didn't reach), stops fix with an error.
-4. **Pairs:** `baseline/<i>` then `candidate/<i>`, one run at a time under the scheduler's spend gate (the suite's
+4. **Pairs:** live (`baseline/<i>`) then your change (`candidate/<i>`), one run at a time under the scheduler's spend gate (the suite's
    `Budget`, each run's `Limits.USD`), the same wording for both runs of a pair (`-wording`, else rotated by `i`).
    Under a budget, a run is expected to cost the estimate until fix has made a complete, priced run, then the
-   average of those; a baseline starts only when what's left covers twice that (its candidate must follow), else fix
+   average of those; a live run starts only when what's left covers twice that (your change's run must follow), else fix
    stops (`a pair of runs (baseline and candidate) is expected to cost …`) rather than start a pair it would drop.
    A run a case limit stopped (`Stopped` "turn limit", "timeout" or "usd limit") counts as a failure, not an
-   incomplete run: the agent needed more than the case allows, which a candidate may change (an agent that stops to
+   incomplete run: the agent needed more than the case allows, which your change may change (an agent that stops to
    ask runs past a one-turn case). A run the spend limit stopped after every deciding requirement held keeps its
    verdict instead (`cut_after_pass`; [results](../run/results.md#a-runs-outcome-cost-and-stop)): a pass, or a
    failure when it broke a never check before the stop, so a pair whose arm passed before the stop counts that arm
    as a pass. A pair with another incomplete side (stopped by "suite budget" or "vendor budget", a run sax
    couldn't observe) or a failed-to-run side is dropped, both its runs left out of both arms' rates (so the arms compare the
-   same pairs, on the same wordings); an incomplete baseline's candidate isn't run (the pair is dropped whatever it
-   does); a run that can't be made stops fix, and so does a vendor spend ledger that can't be written (recorded in
-   `selection.json`'s stops, as a spend cap's). A baseline whose
-   candidate never ran (a stop between them) is listed as `unpaired` and left out of both arms' rates. Making
+   same pairs, on the same wordings); an incomplete live run's partner, your change's run, isn't run (the pair is dropped whatever it
+   would do); a run that can't be made stops fix, and so does a vendor spend ledger that can't be written (recorded in
+   `selection.json`'s stops, as a spend cap's). A live run whose
+   partner never ran (a stop between them) is listed as `unpaired` and left out of both arms' rates. Making
    `<run-dir>/record` claims the folder, so a second fix started on it at once is refused. After each pair,
-   the paired Beta-Binomial mixture e-value on discordant pairs, `E = 2^m / ((m+1) · C(m, W))` (W pairs only the
-   candidate passed, L only the baseline, m = W + L), decides: fix stops once E ≥ 20, or after `-n` pairs. Stopping at
+   the paired Beta-Binomial mixture e-value on discordant pairs, `E = 2^m / ((m+1) · C(m, W))` (W pairs only your
+   change passed, L only live, m = W + L), decides: fix stops once E ≥ 20, or after `-n` pairs. Stopping at
    E ≥ 20 keeps the false-positive rate at or under 5% however often it's checked (all wins stops at the 8th pair).
 5. **The report and `fix.json`** (0600; `report <fix-dir>` prints the report again, `-json` the file): both arms' pass rates over complete runs with Wilson 95% intervals (marked
-   descriptive when fix stopped early), the difference (candidate minus baseline) with a Newcombe-Wilson 95% interval,
+   descriptive when fix stopped early), the difference (your change minus live) with a Newcombe-Wilson 95% interval,
    the wins, losses, e-value and `p = min(1, 1/E)`, each assertion's rate and each metric by arm, every miss URL after
    the recording run, every pair's runs and outcome, the recording run's replay counts, the cost, and the manifest.
    The printed report starts with **What changed** (`changes` in `fix.json`, `measure.AssertionDelta`): Passed, then
-   each assertion whose rate moved, as `baseline k/n → candidate k/n` (the text prints no points or intervals;
+   each assertion whose rate moved, live then your change, as `baseline k/n → candidate k/n` (the text prints no points or intervals;
    `fix.json` keeps the difference and its Newcombe-Wilson interval; no direction word: fix's verdict is its paired
-   e-value, below), with a count of the unchanged; then a checklist like `report`'s (columns `Baseline` and
-   `Candidate`, the same sections, rows and short names), then the pairs' outcomes, the difference in passes
+   e-value, below), with a count of the unchanged; then a checklist like `report`'s (columns `Baseline`, live, and
+   `Candidate`, your change, the same sections, rows and short names), then the pairs' outcomes, the difference in passes
    (`Difference: Passed 2/10 → 9/10`), the e-value, the misses, and the `Cost:` and `Sample:` footer. The manifest holds
    the cassette's folder, each overlay and skill with every file's SHA-256 (`pages`, `skills`), every shim whole, and
    each package (`packages`: `manager`, `name`, `version` or `file`, and a file's `sha256`), and each preview
-   (`page_urls`). The candidate arm's records list the candidate inputs (`candidates`), so `accept` refuses them.
+   (`page_urls`). Your change's arm's records list its inputs (`candidates`), so `accept` refuses them.
 
-## Did the candidate pages reach the runs?
+## Did your change's pages reach the runs?
 
-The proxy serves candidate pages, so only a read that passes through it can see them: a fetch tool that runs in the
+The proxy serves your change's pages, so only a read that passes through it can see them: a fetch tool that runs in the
 sandbox (Claude Code's WebFetch), the browser, or a process (curl, a script). Every harness's web search, and Codex's
 fetch, run on the model provider's side and read the live pages. With `-pages` or `-pages-url`, fix.json's
-`candidate_pages` says, over the candidate runs of the counted pairs (`runs`), on the pages' `hosts`:
+`candidate_pages` says, over your change's runs of the counted pairs (`runs`), on the pages' `hosts`:
 
-- `fetched`: the runs that got a candidate page from the proxy (a request with `replay` `"overlay"`);
+- `fetched`: the runs that got one of your change's pages from the proxy (a request with `replay` `"overlay"`);
 - `exposed`: those runs' pairs compared apart (`pairs`, `baseline_passed`, `candidate_passed`, `wins`, `losses`), what
   the pages did where they were read. The report prints both (`Candidate pages (docs.acme.example) fetched through
   sax's proxy: 7 of 16 candidate runs on Codex`, `In those 7 pairs: Passed 2/7 → 4/7`);
@@ -229,15 +229,15 @@ fetch, run on the model provider's side and read the live pages. With `-pages` o
   `candidate.web_tools` (up to 5, `search "<query>"` or `fetch <url>`): a `site:` operator on a host or the domain
   it's under, a result on a host, a result labelled only with the hosts' domain (agy's), or a provider-side fetch on a
   host.
-- `not_testable`: set when no counted candidate run fetched a candidate page and the candidate is pages only (no
+- `not_testable`: set when no counted run of your change fetched one of its pages and the change is pages only (no
   `-shim`, `-package`, `-skill` or `-files`). The comparison then measured noise: the report says `Not testable:` with
   the reason under the pairs' line, and the e-value line says it isn't about the pages. fix still exits as before (a
-  result, not a failure). Beside other candidate inputs it's a `note` instead. To get a testable proof, make the
-  candidate pages reachable: a case or wording that leads the agent to the page, or a harness whose reads go through
+  result, not a failure). Beside other inputs of your change it's a `note` instead. To get a testable proof, make the
+  pages reachable: a case or wording that leads the agent to the page, or a harness whose reads go through
   the proxy.
 
-`report <fix-dir>` reads `candidate_pages` from a fix.json written before it was counted, from the candidate runs'
+`report <fix-dir>` reads `candidate_pages` from a fix.json written before it was counted, from your change's runs'
 records (`-json` still prints the file as written).
 
-Known limits: server-side web search doesn't pass through the proxy, so fix can't test the pick or the discovery of
-new pages; a page the candidate adds is reached only by a URL the agent already has.
+Known limits: server-side web search doesn't pass through the proxy, so fix can't test the pick or the finding of
+new pages; a page your change adds is reached only by a URL the agent already has.

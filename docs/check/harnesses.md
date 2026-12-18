@@ -1,8 +1,8 @@
 # Choosing harnesses
 
-Which agents `sax-check` runs, and what happens when a key is missing. [sax-check](README.md) has the rest of its flags.
+Which agents `sax` runs, and what happens when a key is missing. [sax](README.md) has the rest of its flags.
 
-- **Without `-harness`**, sax-check runs each default harness (`claude-code`, `codex`, `agy`) whose key variable is
+- **Without `-harness`**, sax runs each default harness (`claude-code`, `codex`, `agy`) whose key variable is
   set (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY`, or the one `-harness-key-env` names), and skips each
   other with one warning line: `skipping agy: GEMINI_API_KEY isn't set (pass -harness to choose harnesses)`. With
   none set it exits 1 before the probe, naming each variable. A default harness that `-harness-key-env` or `-model`
@@ -14,7 +14,7 @@ Which agents `sax-check` runs, and what happens when a key is missing. [sax-chec
   harness `-harness` doesn't list, or, without `-harness`, for one that isn't a default. Add the harness, or remove
   the entry. `vendor.json` and `sax.lock` hold no harness list and no key variable: only these flags choose them.
 - **A variable that merely exists in your shell isn't a key setting.** A `GEMINI_API_KEY` exported for other tools
-  never fails a run whose `-harness` leaves out agy; sax-check reads only the variables of the harnesses that run,
+  never fails a run whose `-harness` leaves out agy; sax reads only the variables of the harnesses that run,
   and only whether they're set, never their values.
 - Skipping `claude-code` doesn't move the pick study's classifier, which reads `ANTHROPIC_API_KEY` by default: pass
   `-classifier-provider`, `-classifier-model` and `-classifier-key-env`, or `-no-pick`.

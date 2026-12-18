@@ -3,8 +3,8 @@
 How `run` chooses cases, repeats them, spends and refuses. Every flag is in [flags](flags.md); results are read
 from [the run folder](results.md).
 
-`<suite> -version` prints the sax version and commit the suite was built with, and exits 0, as `sax-check -version`
-does for `sax-check`.
+`<suite> -version` prints the sax version and commit the suite was built with, and exits 0, as `sax -version`
+does for `sax`.
 
 ## Defaults and the cost estimate
 
@@ -54,15 +54,15 @@ flight can pass its share by its last turn, and its judging after it; with `-par
 commands, and refuses what the person must decide (a model with no price, a model, judge or classifier the plan
 wasn't approved for, a live key, a changed suite or price table): [a plan's cap](../check/spend.md#a-plans-cap).
 
-## A trial run with candidates
+## A trial run with your change
 
-`run -case <id>` takes `fix`'s candidate inputs (`-pages`, `-pages-url`, `-shim`, `-package`, `-skill`, `-files`; the shared
+`run -case <id>` takes `fix`'s change flags (`-pages`, `-pages-url`, `-shim`, `-package`, `-skill`, `-files`; the shared
 `candidateArgs`, checked against the case as `fix` checks them) for a cheap smoke test before a paid `fix`: one run
-(or `-n`) with the candidate alone, live, with no cassette. A selection with candidates is refused (they're tried on
+(or `-n`) with your change alone, live, with no cassette. A selection with a change is refused (they're tried on
 one case). The record lists each input (`candidates`: its flag, its value with paths made absolute, and the SHA-256
-of its file or folder), so the run isn't mistaken for one of the live surface: `report` marks such runs
+of its file or folder), so the run isn't mistaken for one of the live product: `report` marks such runs
 (`Candidates: 1 of 3 runs made with candidate inputs …`, `candidate_runs` in `-json`), `accept` refuses them, and a
-`fix`'s candidate arm records them too. `-pages-url <origin>=<preview>` fetches the agent's reads under the origin
+the arm of `fix` that runs your change records them too. `-pages-url <origin>=<preview>` fetches the agent's reads under the origin
 from a public preview at the same path ([fix in detail](../improve/fix.md#page-overlays)).
 
 `-judge-model`, `-image` and `-model` default to `sax.lock`'s (in `-suite-dir`), else the built-in defaults (the harnesses table in [harnesses](harnesses.md)).

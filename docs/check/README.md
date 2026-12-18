@@ -1,9 +1,9 @@
-# sax-check: the check pack from a vendor.json
+# sax test: the check pack from a vendor.json
 
-Read this to measure a product from `vendor.json` without writing Go: the free probe on any public site, agent runs on yours or with its owner's consent ([how `sax-check`'s commands and Go suites fit together](../README.md)). `sax-check` probes public surfaces, runs keyless or keyed tasks and pick studies, and reports every check by stage (**Find, Choose, Sign up, Connect, Run**) with quoted evidence and no scores.
+Read this to measure a product from `vendor.json` without writing Go: the free probe on any public site, agent runs on yours or with its owner's consent ([how it fits with Go suites](../README.md)). `sax test --full` probes public surfaces, runs keyless or keyed tasks and the pick study, and reports every check by stage (**Find**, **Pick**, **Use**) with quoted evidence, no scores.
 
 ```bash
-sh skills/sax-setup/install-sax-check.sh .       # in a checkout: the pinned release binary
+sh skills/sax-setup/install-sax-check.sh .       # pinned release: older forms (commands.md)
 ./.bin/sax-check -config vendor.json -static-only # free probe
 ./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd <approved>  # probe, keyless runs, pick
 ./.bin/sax-check -config vendor.json -keyed -run-dir runs/keyed -max-usd <approved>  # with credential.secret
@@ -17,16 +17,16 @@ For agent runs, build images (`make -C images proxy-base claude-code codex agy`)
 1. **The static probe** (`internal/probe`) runs first and reads the home, docs and pricing pages, robots.txt,
    `llms.txt`, an unknown path on each host, the API's answer without a key, the OpenAPI spec and the MCP server's
    handshake. It never sends a credential, never writes, reads one page a second per host, obeys robots.txt and saves
-   every request in `probe.json` ([guarantees](../guarantees.md#the-static-probe-sax-check)), even if a later step
+   every request in `probe.json` ([guarantees](../guarantees.md#the-static-probe)), even if a later step
    fails or refuses paid runs. Free and keyless.
 2. **env-precheck**, the gate, runs before any agent spends. It checks that each selected harness's key is set
    ([choosing harnesses](harnesses.md)) and its model priced, that the sandbox image has `python3`
    (with `requests`), `node`, `npm` and `curl`, that sax's proxy builds, that no guard blocks the docs, and that the
-   key's placeholder keeps its type prefix. A failure blocks every agent run and makes sax-check exit 1; the report
+   key's placeholder keeps its type prefix. A failure blocks every agent run and makes sax exit 1; the report
    says why. Models come from `-model`/`-classifier-model`, else `sax.lock` beside `vendor.json` (which also pins default
    images), else built-in defaults.
 3. **The estimate.** From what runs of the same kind already in `-run-dir` spent, else each run as a typical
-   run at its model's price (a task run never above its cap). Over `-max-usd` (default $10), sax-check exits 3
+   run at its model's price (a task run never above its cap). Over `-max-usd` (default $10), sax exits 3
    before any run unless `-yes` ([spend and exit codes](spend.md#the-estimate)).
 4. **The cap.** `-max-usd` is the ceiling, whatever the estimate: each step runs with what's left as its Budget, and
    a pick run's classifier is held out of it before the run starts ([the cap](spend.md#the-cap)). `-max-usd 0` runs
@@ -42,7 +42,7 @@ For agent runs, build images (`make -C images proxy-base claude-code codex agy`)
    `NO_COLOR` or `TERM=dumb` print `ok`, `!!`, `??`, `..`, `--` and `|` in place of ✅, ❌, `?`, `·`, `–` and `·` (the
    files keep them).
 
-sax-check's tasks are sax cases and its checks the [check pack](../author/checks.md#the-record), for any Go suite.
+Its tasks are cases; its checks, the [check pack](../author/checks.md#the-record).
 
 ## The report
 
@@ -59,7 +59,7 @@ Gate
   Environment ready for agent runs              gate    ✅ passed
     9 of 9 passed
 ...
-Connect
+Use: connect
   API accepts default HTTP clients              probe   ❌ failed
     https://api.crawlkit.example/v2/scrape refuses default HTTP clients' user agents: Python-urllib…
   Auth and payment errors say what's missing    both    ❌ 0/2               ❌ 0/2
@@ -84,7 +84,7 @@ Findings' statuses (`stages`, `-v`): [checks](checks.md#statuses).
 
 A keyed or accountless run passes when no real key is left in its workspace, the API answered at least one of its
 calls, and every API endpoint it called ended as expected: its last call a 2xx without a GraphQL error, or what the
-task's `expect` names ([`api-calls-succeed`](checks.md#run)). That's what "Passed" counts in each step's progress.
+task's `expect` names ([`api-calls-succeed`](checks.md#use-the-work)). That's what "Passed" counts in each step's progress.
 Without an [outcome check](config.md#outcome-checks) on the program's output, a 200 with the wrong content passes. Keyless,
 only the key's safety decides. For the vendor's state, MCP, OAuth or fixtures, write cases as [config](config-v2.md); Modal or custom extensions need Go
 ([when to graduate](../README.md#when-to-graduate-from-config-to-a-go-suite)).
@@ -101,8 +101,8 @@ measured: retries, re-uploads and multi-step flows are "Not tested" without `-ke
 
 ## Peers
 
-`-with-peers` reads each peer's public pages with the same probe (Find and Choose only). Their results are Facts,
-for comparison only, and their requests are kept in `peers.json`. sax-check never runs an agent against a peer's API. A peer whose terms bar benchmarking
+`-with-peers` reads each peer's public pages with the same probe (find and pick only). Their results are Facts,
+for comparison only, and their requests are kept in `peers.json`. sax never runs an agent against a peer's API. A peer whose terms bar benchmarking
 (`terms_bar_benchmarking`) is skipped with a warning unless you also pass `-allow-barred-peers`.
 
 ## Flags
@@ -110,8 +110,8 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 | Flag | Does |
 |---|---|
 | `-config` | vendor.json (required) |
-| `-run-dir` | where everything goes (default `sax-check-<product>-<time>`) |
-| `-static-only` | the probe only (`discover probe`) |
+| `--out` (`-run-dir`) | where everything goes (default `sax-check-<product>-<time>`) |
+| `-static-only` | the probe only (`test find`) |
 | `-keyed`, `-allow-live`, `-live-notice` | the real key (`credential.secret`); a `live` key's [permission and notice](config.md#the-key) |
 | `-allow-accountless` | run accountless tasks (they make real resources) |
 | `-with-peers`, `-allow-barred-peers`, `-probe-timeout` | probe peers; [deadline](spend.md#exit-codes) |
@@ -120,11 +120,11 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 | `-model`, `-classifier-provider`, `-classifier-model` | agents' model (one with one `-harness`, or `harness=model,...`), pick classifier provider (`anthropic`, `gemini`, `openai`) and model; each overrides `sax.lock` and the default |
 | `-harness-key-env`, `-classifier-key-env` | `harness=VAR,...` and the pick classifier's variable, when not the default ones |
 | `-outcome-judge-provider`, `-outcome-judge-model`, `-outcome-judge-key-env` | [outcome judge](config.md#a-judged-outcome) |
-| `-max-usd`, `-yes`, `-estimate-only`, `-plan` | spend cap (default $10; 0: nothing paid), starting over the estimate, printing it offline, or [a plan's cap](spend.md#a-plans-cap) |
+| `-max-usd`, `-yes`, `-estimate-only` (`--dry-run`), `-plan` | spend cap (default $10; 0: nothing paid), starting over the estimate, printing it offline, or [a plan's cap](spend.md#a-plans-cap) |
 | `-no-pick`, `-json`, `-v` | skip the pick study; print JSON; print each check's ID and every finding with its evidence (`report-v.txt` either way) |
-| `-report`, `-rejudge` | rewrite `-run-dir`'s report offline (`report rebuild`); `-rejudge` first judges saved runs again with this version's checks ([rule hits](checks.md#run)) |
+| `-report`, `-rejudge` | rewrite `-run-dir`'s report offline (`report --rebuild`); `-rejudge` first judges saved runs again with this version's checks ([rule hits](checks.md#use-the-work)) |
 | `-locks` | tasks' `exclusive` [locker](../extend/storage.md#a-lock-hook) |
-| `-sax-dir`, `-version` | a checkout's module folder, where a sax-check built from it builds the proxy; print the version and commit |
+| `-sax-dir`, `-version` | a checkout's module folder, where a sax built from it builds the proxy; print the version and commit |
 | `-inventory` | a [site inventory](crawl.md#in-the-report) (default: `-run-dir`'s) |
 
 Exit codes: 0 when the report is written; 2 for a bad config or flag; 3 for the estimate over

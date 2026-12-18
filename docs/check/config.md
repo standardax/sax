@@ -1,6 +1,6 @@
 # vendor.json
 
-`sax-check -config vendor.json` reads one JSON object. Unknown fields, and anything after the object, are refused, so
+sax reads `vendor.json` (`--config vendor.json`) as one JSON object. Unknown fields, and anything after the object, are refused, so
 a typo isn't silently ignored, and every problem is reported at once. Paths are relative to the file's folder. A
 runnable example with every section: [`examples/check/vendor.json`](../../examples/check/vendor.json), validated offline by
 `TestExampleConfigValidates`.
@@ -12,7 +12,7 @@ runnable example with every section: [`examples/check/vendor.json`](../../exampl
 | `product` | yes | its name, as agents would say it |
 | `vendor`, `aliases` | | the company's name when it differs; other names agents use |
 | `ambiguous` | | `true` when the product's name is an everyday word ("Render"): a pick prompt may use the word, and the pick study counts the product only beside a product cue, as it counts an ambiguous peer |
-| `domains` | yes | the vendor's own hosts (`"acme.example"`); reads on them and their subdomains count as the vendor's pages, and [`nonexistent-host`](checks.md#connect) looks under them: list every domain of yours agents might guess a host on |
+| `domains` | yes | the vendor's own hosts (`"acme.example"`); reads on them and their subdomains count as the vendor's pages, and [`nonexistent-host`](checks.md#use-connect) looks under them: list every domain of yours agents might guess a host on |
 | `home` | yes | the home page (https) |
 | `docs` | yes | the docs roots |
 | `pages` | | more docs pages for the probe to read (it also reads up to 5 links from each `llms.txt`, on any host: [`docs-redirects`](checks.md#find)) |
@@ -37,12 +37,12 @@ runnable example with every section: [`examples/check/vendor.json`](../../exampl
   its length and leaves at least 16 letters and digits past it (8 past a prefix of 8 characters or fewer); a keyed
   run's placeholder keeps the real key's length unless `example` is given. With neither,
   env-precheck warns: an SDK may complain about the placeholder rather than call your API.
-- `secret`: a reference to the real key (a variable name, `op://…`, `gcpsm://…`), read only with `-keyed`. sax-check links the 1Password and Google Cloud integrations, so both reference kinds work as they are.
+- `secret`: a reference to the real key (a variable name, `op://…`, `gcpsm://…`), read only with `-keyed`. sax links the 1Password and Google Cloud integrations, so both reference kinds work as they are.
 - `live`: calls with the real key spend money or touch real data. `-keyed` then needs `-allow-live`, the person's own permission to use a live key (a coding agent never adds it on its own initiative), and `-live-notice <code>`.
   The live-key notice states what the run would use: the key's reference (never its value), where the proxy sends it, the guards and the model spend cap (`-max-usd`; it doesn't cap what the key spends at the vendor), and a code for those facts.
-  `-keyed -estimate-only` prints it and needs neither flag; `sax-check live-notice -config vendor.json -max-usd <cap> [-json]` prints it too.
+  `--keyed --dry-run` prints it and needs neither flag; `sax config live-notice --config vendor.json --max-usd <cap> [-json]` prints it too.
   A command with `-allow-live` and no code, or another notice's code, exits 2 before anything runs and prints its own notice, so a person sees the notice in an earlier command's output before a live key is used:
-  a changed key, host, guard or cap is a new code. The code is no secret and authenticates nothing. `sax-check experience run`, `experience fix` and `experience validate -live` (on tasks or cases) check it the same way.
+  a changed key, host, guard or cap is a new code. The code is no secret and authenticates nothing. `sax test use`, `sax fix` and `sax validate --live` (on cases) check it the same way.
 - `placement`: where the proxy swaps the key's placeholder, and nowhere else ([placement](../author/credentials.md#placement-where-each-part-goes)):
   `["header:Authorization"]`, `["header:x-api-key"]`, `["basic:user"]`, `["query:api_key"]`, `["body:api_key"]`. Without it,
   what `api.auth` names (`bearer` or another scheme, such as `token`: `header:Authorization`; `basic`: either Basic component; `header:<name>`;
@@ -52,7 +52,7 @@ runnable example with every section: [`examples/check/vendor.json`](../../exampl
 
 ## The preflight
 
-Before any keyed attempt, `sax-check -keyed` checks the test account, so a key that's refused, an account with no
+Before any keyed attempt, `sax test --full --keyed` checks the account the key belongs to, so a key that's refused, an account with no
 credit or a missing permission isn't measured as the product's failure 60 times over. The check is one read-only
 request through sax's proxy, like an agent's: the key's placeholder goes in it where an agent's request would put
 it (`Authorization` with `api.auth`'s scheme, another header, a query parameter or HTTP Basic), the proxy swaps it
@@ -65,7 +65,7 @@ within the key's hosts, and the run folder's `preflight/` keeps the redacted rec
   working key from a refused one), and the runs go ahead unchecked.
 - **A setup failure** (the account's) or an **inconclusive** check (no answer, a 5xx or 429 twice, a bot wall, a guard
   or sax refusing the request) blocks the run: no agent runs, the pick study included, so nothing is spent on models;
-  sax-check exits 1 with the reason. A setup failure is never the vendor's failure ([failure classes](../run/failures.md)).
+  sax exits 1 with the reason. A setup failure is never the vendor's failure ([failure classes](../run/failures.md)).
 - **Declared checks** replace the default one: `credential.preflight`, at most 5.
 
 ```json
@@ -89,15 +89,15 @@ within the key's hosts, and the run folder's `preflight/` keeps the redacted rec
     or `contains`. A path with `*` or a selection reads every value there: `present` holds when one is,
     `absent` when none is, a comparison when any value meets it. A failed condition quotes the value only when it's a
     number, `true`, `false` or `null`.
-  - `"preflight": []` runs no check (the key isn't read). sax-check refuses a check off the key's hosts, one a guard
+  - `"preflight": []` runs no check (the key isn't read). sax refuses a check off the key's hosts, one a guard
     blocks, and any other method.
 - The result is `report.json`'s `preflight` (`result`: `pass`, `setup_failure`, `inconclusive` or `skipped`, a
   `message`, and each check's method, URL without its query, status and reason) and the run folder's
   `preflight.json`, which `-report` reads; the checklist shows it as `account-preflight`.
-- **`sax-check experience run` (or `fix`)** runs the declared checks once, before its first run, into
-  `-run-dir`'s `preflight.json` and `preflight/`: not under `-estimate-only`, and not the default check, which needs
-  the static probe `experience run` doesn't run (without a declaration it's skipped). A block exits 1 with no run started.
-  Config suites declare checks per credential ([config suites](config-suites.md#the-preflight)).
+- **`sax test use` (or `sax fix`)** runs the declared checks once, before its first run, into
+  the run folder's `preflight.json` and `preflight/`: not under `--dry-run`, and not the default check, which needs
+  the static probe `sax test use` doesn't run (without a declaration it's skipped). A block exits 1 with no run started.
+  A vendor.json with cases declares checks per credential ([cases in vendor.json](config-suites.md#the-preflight)).
 
 ## Secret formats
 
@@ -133,7 +133,7 @@ register the shape of any key an agent may type there. Agents always get the val
 **Unregistered secret-looking values.** A value that looks random in a secret slot of your API's response and matches
 no known format and no `not_secrets` entry is a warning, not a failure. sax redacts it at that slot only; anywhere else
 it appears (the agent's transcript and commands, files it wrote, binary ones included, a later request) it is stored
-as it is in the run folder, uploaded with `-store`, sent to the AI judge and may be quoted in the report's evidence. The run is judged and counted as any other. `sax run` prints,
+as it is in the run folder, uploaded with `-store`, sent to the AI judge and may be quoted in the report's evidence. The run is judged and counted as any other. sax prints,
 and `report.json` lists under `unregistered_secrets` (with how many runs saw it), one warning per value, never the
 value itself:
 
@@ -143,7 +143,7 @@ field `token` on api.example.test held an unregistered secret-looking value (193
 
 Register its shape in `secret_formats` and sax redacts it everywhere (a format scoped with `in` or `host` clears the
 warning but redacts only within its scope, so prefer an unscoped format when the shape has a fixed prefix); if it isn't a secret, add a `not_secrets` entry
-(its slot, or a pattern) and sax leaves it alone. Either clears the warning. A config suite's `validate` reads its
+(its slot, or a pattern) and sax leaves it alone. Either clears the warning. A config's `validate` reads its
 recorded samples' responses the same way and prints the same warning before any run. `samples import` refuses a
 record that lists one: register or mark it, then record again.
 
@@ -167,7 +167,7 @@ record that lists one: register or mark it, then record again.
 - Built-in formats whose prefix is a company's or product's name aren't in sax: register yours here. An optional
   rules pack of such formats could come later, outside this repository.
 
-sax-check warns when `credential.example` (or `key_prefix`) matches no built-in or registered format: keys of that
+sax warns when `credential.example` (or `key_prefix`) matches no built-in or registered format: keys of that
 shape the agent creates or reads aren't recognized wherever they turn up.
 
 ## What agents should and shouldn't send
@@ -206,7 +206,7 @@ shape the agent creates or reads aren't recognized wherever they turn up.
 
 - `id` names the task in the report: unique, lower case, letters, digits and `-`. `summary` describes it in a line
   (default: the prompt's first line).
-- Word `prompt` as a request for code ("Write a script that…") and leave the key out: sax-check adds where the key
+- Word `prompt` as a request for code ("Write a script that…") and leave the key out: sax adds where the key
   is, and how to finish ([the wording](#the-wording)). The prompt may name the run's date as `{{run_date}}` (UTC,
   `YYYY-MM-DD`: "the orders since {{run_date}}"), the date an outcome check reads
   ([the run's date](config-suites.md#the-runs-date)).
@@ -217,7 +217,7 @@ shape the agent creates or reads aren't recognized wherever they turn up.
   (the MCP tool checks), block its tool calls by JSON-RPC method instead of the whole host:
   `{"name": "MCP tool calls", "method": "*", "urls": ["mcp.acme.example/*"], "mcp_methods": ["tools/call"]}`. It
   lets `initialize` and `tools/list` through, blocks every `tools/call`, and blocks anything it can't read as one
-  JSON-RPC message (a batch, a body that isn't JSON-RPC); `method` must be `*`. `-keyed` and `-estimate-only` warn
+  JSON-RPC message (a batch, a body that isn't JSON-RPC); `method` must be `*`. `-keyed` and `--dry-run` warn
   when a guard would refuse sax's own `tools/list`: one blocking the `mcp` URL whole (`*` or `POST`), or `mcp_methods`
   listing `initialize`, `notifications/initialized` or `tools/list`.
 - `exclusive` names resources a task's runs share with other runs (`["free-database"]` for a free plan that allows
@@ -225,21 +225,21 @@ shape the agent creates or reads aren't recognized wherever they turn up.
   product's name before it, so another product's runs never wait on it). A run waiting for one holds its
   `-parallel` slot. Serializing doesn't free the slot: a task has no cleanup steps, so a run that left its database
   behind still blocks the next one. A task that needs its own objects made before it and removed after it is a
-  case with setup and cleanup steps ([per-run vendor state](../author/vendor-state.md#a-config-suite-case-of-its-own)),
+  case with setup and cleanup steps ([per-run vendor state](../author/vendor-state.md#a-config-case-of-its-own)),
   which also keeps such wording out of the prompt. Runs on other machines are held only with `-locks` naming a
   locker they share: `exec:///path/to/hook` (a command your service provides, [a lock hook](../extend/storage.md#a-lock-hook))
-  or `gs://bucket/prefix`; `sax-check experience run` takes `-locks` as sax's `run` does.
+  or `gs://bucket/prefix`; `sax test use` takes `-locks` as a Go suite's `test` does.
 - `limits.usd` caps each run (default 1.5), and the estimate never counts a run above it; `limits.turns` (default 2) and
   `limits.timeout_minutes` (default 12) cap each run's turns and time. `limits.parallel` lowers `-parallel` (never raises
   it) for an API that rate-limits one key tightly: a run the vendor answered 429 when the agent's own requests don't
   explain it is void (`setup/rate limit`, [run states](../run/results.md)), so set it when runs come out void that way. `limits.max_requests` (default 200, at most 100,000) caps an
   attempt's requests with the key: past it each is refused, and the attempt fails, which stops a runaway loop; raise
   it for a task that legitimately pages or polls more ([guards and spending](../author/guards-and-spending.md#limits-and-budgets)). When the agent's first reply ends by asking,
-  sax-check sends a go-ahead turn; with `limits.turns: 1` it doesn't, and the run is judged on its one turn.
+  sax sends a go-ahead turn; with `limits.turns: 1` it doesn't, and the run is judged on its one turn.
 
 ### The wording
 
-Each task's wording, what the agent gets as its first turn, is its `prompt` and then sentences sax-check adds for the
+Each task's wording, what the agent gets as its first turn, is its `prompt` and then sentences sax adds for the
 mode. Their defaults, with the key's variable (`credential.env`, here `ACME_API_KEY`) and the product's name filled in:
 
 | Mode | Part | Default |
@@ -281,9 +281,9 @@ Replace any of them for every task with a top-level `wording` block, or for one 
   its variable; if `<product>` refuses it, leave the code ready and tell me how to run it.", accountless "I don't have
   a `<product>` account to give you. Go ahead without one."
 
-`sax-check -config vendor.json -estimate-only` prints each task's wording, in each mode the command would run, as the
+`sax test --full --config vendor.json --dry-run` prints each task's wording, in each mode the command would run, as the
 agent gets it, then each added part with where it came from: `default`, or the field that set or emptied it
-(`tasks[0].closing`, `wording.keyless_hint`). `-json` has them as `prompts`. `sax-check experience manifest -config
+(`tasks[0].closing`, `wording.keyless_hint`). `-json` has them as `prompts`. `sax config manifest --config
 vendor.json` prints the same block for its mode before the manifest. They warn, and runs go ahead, when:
 
 - a wording no longer names the key's variable (an override dropped or replaced where the key is);
@@ -294,7 +294,7 @@ vendor.json` prints the same block for its mode before the manifest. They warn, 
 ### Expected API statuses
 
 In keyed and accountless runs, each endpoint of the API the agent called (an accountless task's: its `accountless.endpoints`' hosts) must end in a 2xx without a GraphQL error
-([`api-calls-succeed`](checks.md#run)): its last call decides, so a failure the agent then fixed doesn't count. A task with an [outcome check](#outcome-checks) decides on that instead. For a
+([`api-calls-succeed`](checks.md#use-the-work)): its last call decides, so a failure the agent then fixed doesn't count. A task with an [outcome check](#outcome-checks) decides on that instead. For a
 task whose right outcome isn't a success, `expect` says what is:
 
 ```json
@@ -310,11 +310,11 @@ task whose right outcome isn't a success, `expect` says what is:
   with an invalid parameter, a read of a job that doesn't exist, a call with a wrong key): a call ending in one counts
   as expected beside the endpoint's own statuses (`endpoints`, `status`, else any 2xx), once a call on the key's scope
   was served (a run whose every call ended in a declared error still fails), and neither
-  [`agent-404s`](checks.md#run) (for the API's 404s by that method and path) nor
-  [`keyed-execution-friction`](checks.md#run) counts it. `{"errors": {"GET /v1/jobs/{id}": [404], "GET /v1/balance": [401]}}`.
+  [`agent-404s`](checks.md#use-the-work) (for the API's 404s by that method and path) nor
+  [`keyed-execution-friction`](checks.md#use-the-work) counts it. `{"errors": {"GET /v1/jobs/{id}": [404], "GET /v1/balance": [401]}}`.
 - `repeats` lists endpoints (`METHOD /path`, the method `POST`, `PUT`, `PATCH` or `*`) the task asks the agent to
   send the same write to more than once, such as "store the same card twice and check it's deduplicated":
-  [`keyed-execution-friction`](checks.md#run) doesn't count it as a re-upload. It sets no status: an `expect` with only
+  [`keyed-execution-friction`](checks.md#use-the-work) doesn't count it as a re-upload. It sets no status: an `expect` with only
   `repeats` keeps "any 2xx".
 - A GraphQL error with no data fails whatever its status. Statuses are 100 to 599, and every list needs one.
 - Checking a delete needs no `expect`: a GET answered 404 or 410 on the exact URL the agent's own DELETE removed
@@ -383,17 +383,17 @@ deliverable in the prompt and in `deliverable`, so there's one program to read:
 - It decides keyed and accountless runs. Keyless runs (whose key may not work yet) keep the key's safety alone.
 - When it decides, the run passes on the program's answer, read from the last run you select: a program that failed
   and was fixed later in the session passes. The calls that failed along the way are
-  [`api-calls-succeed`](checks.md#run) Facts (friction), not failures. The run still needs at least one answer from
+  [`api-calls-succeed`](checks.md#use-the-work) Facts (friction), not failures. The run still needs at least one answer from
   the API, and no real key left in the workspace.
 - When none of its deciding checks applies to a run (a `when` arm not taken), the run fails: "the outcome check
   applied" doesn't hold.
 - Each run's verdict.json marks the outcome's assertions (group `outcome`) with what each read (`reads`:
   `program_output`, `judge`, `workspace`, `response`, `reply` or `other`), and report.json's `outcomes` gives each keyed and
-  accountless run's verdict and `decided_by` ([`task-outcome`](checks.md#run)). `program_output`, or a calibrated
+  accountless run's verdict and `decided_by` ([`task-outcome`](checks.md#use-the-work)). `program_output`, or a calibrated
   judge, counts as the outcome checked (`outcome_checked`); a task without `outcome` reads `decided_by: status`.
-- Under `sax-check experience fix`, the outcome decides by default (`-assert task-outcome`); `-assert` naming another
+- Under `sax fix`, the outcome decides by default (`-assert task-outcome`); `-assert` naming another
   check makes the outcome advise ([fix](fix.md)).
-- Reading the vendor's state back after the session needs a config suite's grading commands or a Go suite for now.
+- Reading the vendor's state back after the session needs a config's grading commands (cases) or a Go suite for now.
 
 #### Prove the outcome, not the print
 
@@ -401,7 +401,7 @@ An outcome check decides whether the agent did the task, so check what the task 
 agent printed it:
 
 - **Prefer the vendor's state.** A count, a created object or a cleanup is best read back from the vendor after the
-  session (a config suite's [`graded`](config-suites.md#grading-commands) command), never from a number the agent or its
+  session (a config's [`graded`](config-suites.md#grading-commands) command), never from a number the agent or its
   program wrote down: a program can report a count its lagging read got wrong.
 - **Then the vendor's answers to requests the task requires.** "Called the MCP server" is an answered MCP request,
   never a self-reported list in `result.json`:
@@ -416,7 +416,7 @@ agent printed it:
 - **Don't pin how it was run.** Don't require a particular command line, forbid words in one (a GET whose line
   mustn't contain POST fails an agent that sent everything in one command), or require data in one folder over a
   scratch one; select the deliverable's runs (`deliverable_last`) or the requests.
-- A config suite's case takes the same `outcome` ([outcome checks](config-suites.md#outcome-checks-and-the-deliverable-judge)).
+- A config's case takes the same `outcome` ([outcome checks](config-suites.md#outcome-checks-and-the-deliverable-judge)).
 
 #### A judged outcome
 
@@ -454,7 +454,7 @@ A task done without the API (a local dev server's test, a library that runs offl
 true`. The key is still in the environment, and the prompt says it's there if needed. A run that never calls the API
 isn't failed for it: there's no "the API answered" requirement, and the checks that read the agent's calls to the API
 don't apply. Its [outcome check](#outcome-checks), required with `key_optional`, decides the run alone. Calls it does
-make are read as in any keyed run. Under `sax-check experience fix -assert` with another check deciding, the outcome only
+make are read as in any keyed run. Under `sax fix -assert` with another check deciding, the outcome only
 advises, so the API must answer one of the agent's calls again.
 
 ```json
@@ -480,8 +480,8 @@ and past `max_per_run` (default 2) the proxy refuses with a 402.
 The pick study asks agents for a product in your category without naming yours, and counts which they pick, recommend
 and compare against `peers`. It's the only part of a run that shows agents choosing a competitor, or recommending an
 out-of-date setup of yours when asked to choose; the probe and the tasks show how agents use the product once chosen.
-A run with agents includes it whenever `pick` is set, unless `-no-pick` is passed. Without `pick`, the Choose stage's
-pick rows read Not configured.
+A run with agents includes it whenever `pick` is set, unless `-no-pick` is passed. Without `pick`, the Pick stage's
+rows read Not configured.
 
 ```json
 "pick": {"segment": "developers extracting data from documents", "prompts": [{"id": "invoice-extraction", "text": "… Which document extraction API should I use? Pick one."}], "current": ["Acme Extract v2"], "outdated": ["Acme Extract v1"], "modes": ["plain", "search"], "runs": 5},
@@ -504,7 +504,7 @@ pick rows read Not configured.
 - **Shared wording** is recorded, never refused: six words in a row, four of them not stop words, that a prompt
   shares with the title or excerpt of a home, case study, solution, comparison or pricing page in the run folder's
   `inventory.json` ([the crawl](crawl.md)). A buyer's natural wording may match the site's, and whether that yields
-  more picks is what the study measures. The echo check runs before anything does, `-estimate-only` included,
+  more picks is what the study measures. The echo check runs before anything does, `--dry-run` included,
   whenever the pick study would, and prints a note per prompt that shares a run (`note: pick.prompts <id> shares
   "<run>" with <url>`); without an inventory, with one that can't be read or was crawled for another scope than
   `vendor.json`'s now (left out of the report too), or without `-run-dir`, it doesn't, and the run warns.
@@ -525,14 +525,14 @@ pick rows read Not configured.
   gemini-4-neon-medium", `runner_model` in `report.json`'s `pick` and in `pick.json`), while each check's per-harness
   counts pool a harness's pairs. A pair runs when its harness is among the run's (`-harness`, else the defaults whose
   key is set); one on another harness is left out with a warning, and with none left the pick study doesn't run.
-  Its model is its pick runs', whatever `-model` or `sax.lock` say (they set the task runs', and sax-check warns when
+  Its model is its pick runs', whatever `-model` or `sax.lock` say (they set the task runs', and sax warns when
   `-model` names a harness with pairs); its image and key variable are its harness's, the key variable read for the
   pair's model (opencode's `openai/…` reads `OPENAI_API_KEY`). A pair is a harness sax runs and a model it runs
   (letters, digits and `. _ / @ -`; opencode's and pi's `provider/model`), listed once; env-precheck fails a model
   the price table lacks unless its harness reports its own cost (Claude Code). The estimate gives each pair a `pick`
   line ([spend](spend.md#the-estimate)). Without `runners`, each harness runs at its own pick model (agy's
   `gemini-4-hydrogen-medium`; `-model` or `sax.lock`'s when they name one).
-- Without `pick`, a run that spends (not `-static-only`) warns in the estimate and the report; `-no-pick` skips the
+- Without `pick`, a run that spends (not `sax test find`) warns in the estimate and the report; `-no-pick` skips the
   study on purpose, without the warning.
 - `repo` is an optional starter folder, relative to `vendor.json`'s folder (`/` between folders, no `..`, as for a task's `repo`): a
   category's typical project the agent works in. A file or folder in it that names the product (its name, vendor, an alias or a domain), or a `.git`, is
@@ -599,7 +599,7 @@ described the way a buyer would, and sax names the candidates, never the author:
 
 ## The site crawl
 
-`crawl` is the scope and caps of [`sax-check discover crawl`](crawl.md), all optional; it holds no crawler, key or price.
+`crawl` is the scope and caps of [`sax config crawl`](crawl.md), all optional; it holds no crawler, key or price.
 
 ```json
 "crawl": {"seeds": ["https://www.acme.example/customers"], "include_hosts": ["blog.acme.example"],
@@ -621,13 +621,13 @@ described the way a buyer would, and sax names the candidates, never the author:
 
 Package `checkconfig` is this file for Go programs, such as a service that edits it. `checkconfig.Decode` reads it
 from bytes, refusing unknown fields; `Validate` returns every problem as a `checkconfig.Problems`, each with the
-field at fault (`pick.prompts[2]`), a code and the message sax-check prints. It refuses every pick study the pick
+field at fault (`pick.prompts[2]`), a code and the message sax prints. It refuses every pick study the pick
 step would (two prompts with one ID, a blank prompt, an entry both `current` and `outdated`, a peer named as the
-product or as another peer…), so a refusal comes before any run spends; sax-check alone adds the checks that read
+product or as another peer…), so a refusal comes before any run spends; sax alone adds the checks that read
 files or crawl output (`pick.repo` and `tasks[].repo` as folders; the echo check, which records and never refuses) or depend on its flags and
-`sax.lock` (the classifier's provider, model and price). `Precheck` adds what sax-check refuses
+`sax.lock` (the classifier's provider, model and price). `Precheck` adds what sax refuses
 before a run without the network: a guard that blocks the docs or home page, a pick study's `search` mode on a
 harness with no web search of its own, entries expired by the day you pass (warnings), a key of unknown shape (a
 warning), and the notes on the tasks' wordings (`PromptWarnings`, warnings). `Prompt` and `Prompts` are each task's
-wording per mode as sax-check sends it, each part with where it came from ([the wording](#the-wording)). `Estimate` is sax-check's estimate ([spend](spend.md#the-estimate)) with a line per harness and one for the
+wording per mode as sax sends it, each part with where it came from ([the wording](#the-wording)). `Estimate` is sax's estimate ([spend](spend.md#the-estimate)) with a line per harness and one for the
 classifier. It reads no file, variable or clock, and dials nothing (`TestPackageDoesNoIO`).

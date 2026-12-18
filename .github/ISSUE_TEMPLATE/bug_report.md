@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: sax-check, a suite, a harness or a report didn't do what it should
+about: sax, a Go suite, a harness or a report didn't do what it should
 labels: bug
 ---
 
@@ -28,8 +28,8 @@ Use the made-up example vendors under examples/ where you can. -->
 **Logs**
 
 <!--
-The relevant lines of sax-check's output, report.json or the run's files.
-Never paste API keys, test keys, tokens, OAuth codes, secret references' values or real account IDs:
+The relevant lines of sax's output, report.json or the run's files.
+Never paste API keys, sandbox keys, tokens, OAuth codes, secret references' values or real account IDs:
 replace them with <redacted>. If the bug lets the agent see a real key or get past the proxy, don't file
 it here: report it privately (SECURITY.md).
 -->

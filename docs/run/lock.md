@@ -25,7 +25,7 @@
   provider drops the old provider's model; a provider without a default model needs `-judge-model`. `lockNotes` says
   when a run's judge provider, model or escalation differs.
 - **The pick classifier** (`"classifier": {"model", "provider"}`, both optional, the provider omitted for anthropic)
-  is written by hand: `pin` keeps it as it is and writes none. `pick`, `pick -reclassify` and sax-check use it when
+  is written by hand: `pin` keeps it as it is and writes none. `pick`, `pick -reclassify` and `sax test` use it when
   no `-classifier-*` flag chooses (its model only for its own provider), else `llm.DefaultClassifierModel`; the
   `judge` entry never chooses the classifier. `validate` reports an unknown provider, or one that only decides.
 - **`pin`** (`pinLock`) runs `docker run --rm --network none <image> <claude|codex|agy|opencode|pi|cursor-agent> --version` (the docker CLI gets a
@@ -33,7 +33,7 @@
   the first line of the output and the model (flag, else the lock's, else the built-in default; "" for Codex's
   own), and the judge model. A harness's model in the lock is its pick runs' too: a pinned agy runs its pick
   studies on the pinned model, not its cheaper pick default (`pick -model agy=gemini-4-hydrogen-medium` for that,
-  or a `-runners` pair, sax-check's `pick.runners`, which the lock's model never overrides). That `docker run` is local whatever the lock's sandbox: `pin` needs the docker CLI and
+  or a `-runners` pair, a config's `pick.runners`, which the lock's model never overrides). That `docker run` is local whatever the lock's sandbox: `pin` needs the docker CLI and
   a daemon (`DOCKER_HOST`), which pulls the image if it isn't there, even for a suite that runs only on Modal. It
   runs no image, and needs no Docker, for a harness whose version it's given (`-version <v>`, or
   `harness=version,...`, as the CLI prints it on one line; refused for chat, which has none) or whose image the lock
@@ -49,7 +49,7 @@
 - **`accept`** (`accept`) prints what changed since the last acceptance (`manifest -diff accepted`'s text; or
   that there's none to compare with), then records a reviewed run (its `record.json` must be the case's,
   complete, and its `verdict.json` passing; when it recorded `suite_rev.case_hash`, that must match the case's hash
-  now; and it must pass the case's current Check, judged again as `sax judge` does, with the same judge flags,
+  now; and it must pass the case's current Check, judged again as the suite's `judge` does, with the same judge flags,
   rewriting its `verdict.json`) as the case's accepted reference, and writes `sax.manifest.json`
   (JSON, 0644, committed; a value that looks like a key refuses the acceptance before either file is written,
   and a lock that can't be written puts the snapshot back):

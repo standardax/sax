@@ -1,9 +1,9 @@
 # Outside standards
 
-Read this when you want to know which published agent-readiness requirements sax-check's checks answer. Each check
+Read this when you want to know which published agent-readiness requirements sax's checks answer. Each check
 in the catalog (`internal/checkcatalog`) lists the requirements it answers as refs, and every row of `report.json`
 carries its check's refs (`"refs": [{"standard": "agentready", "id": "AR-FIND-01"}]`). One requirement can map to
-several checks, and one check to several requirements. sax-check runs its own checks; it doesn't run another
+several checks, and one check to several requirements. sax runs its own checks; it doesn't run another
 standard's scanner or import its results.
 
 ## Selecting standards
@@ -36,7 +36,7 @@ AgentReady's rows is shown.
 ## AgentReady
 
 [AgentReady](https://github.com/agentready-org/standard) spec 2.0.1 (November 2026): 24 requirements with stable
-`AR-*` IDs, in three groups (FIND, READ, ACT). sax-check answers 17 of them: 10 with its own checks, 7 with
+`AR-*` IDs, in three groups (FIND, READ, ACT). sax answers 17 of them: 10 with its own checks, 7 with
 published-standards checks.
 
 | ID | Level | sax checks | Covers |
@@ -61,7 +61,7 @@ published-standards checks.
 
 Not covered yet:
 
-| ID | What it asks | Level | Why sax-check doesn't answer it |
+| ID | What it asks | Level | Why sax doesn't answer it |
 |---|---|---|---|
 | `AR-FIND-02` | answers on one canonical first-party docs page | SHOULD | Needs a judgment of which page answers, per question. |
 | `AR-READ-05` | code snippets fenced and language-tagged | SHOULD | HTML has no fences, and a code block's language class is a site builder's convention: a missing one isn't evidence. |
@@ -83,7 +83,7 @@ the RFCs sax's own checks follow (robots.txt's RFC 9309, OAuth's RFC 9728, RFC 8
 |---|---|---|---|
 | `RFC9727` | SHOULD | `api-catalog` | Observed: whether `/.well-known/api-catalog` (on the main host or the API's, or where the home page advertises it) is an RFC 9264 linkset, and whether the home page advertises it. |
 
-AgentReady retired `AR-READ-10` (an `AGENTS.md` at the site root); sax-check doesn't check it.
+AgentReady retired `AR-READ-10` (an `AGENTS.md` at the site root); sax doesn't check it.
 
 The requirement IDs, and the requirements summarized above, are from the AgentReady standard
 (https://github.com/agentready-org/standard, `spec/spec.md` and `spec/practices.json`, version 2.0.1), whose data is

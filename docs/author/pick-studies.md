@@ -31,7 +31,7 @@ var Developers = sax.PickStudy{
 
 Pure data: real competitors with their domains and aliases (a peer's other brands are aliases: Pagecraft's "Bindery
 Print"; mark dashboard-only ones `NoPublicAPI`), prompts as different buyers would ask (in their own plain words, as
-neutrally as you can: `sax-check` records a prompt's wording shared with the vendor's site, never refuses it,
+neutrally as you can: `sax` records a prompt's wording shared with the vendor's site, never refuses it,
 [the echo check](../check/config.md#the-pick-study-and-peers)), the versions and setup
 paths that count as current, the old products and paths that count as outdated (`Outdated`: each recommendation of
 the product is classified current, outdated or unknown against both lists), and a spend cap. Every study also has a built-in "General LLM API" peer (an LLM
@@ -80,8 +80,8 @@ sax.lock's image, the built-ins, the key variable read for the pair's model), in
 `<prompt>/<harness>@<model>/<mode>/<i>/` (the model's `/` as `_`), and its runs and pick.json's cells name its model
 (`runner_model`), so two pairs of one harness are two cells, `-reclassify` keeps them apart, and the report heads
 each pair's column `<harness> (<model>)`. A pair's model is a name of letters, digits and `. _ / @ -`, one its
-harness runs (`measure.CheckRunner`); a pair given twice, or two sharing a folder, is refused. sax-check's
-`pick.runners` passes its pairs this way ([sax-check's pick study](../check/config.md#the-pick-study-and-peers)).
+harness runs (`measure.CheckRunner`); a pair given twice, or two sharing a folder, is refused. A config's
+`pick.runners` passes its pairs this way ([a config's pick study](../check/config.md#the-pick-study-and-peers)).
 
 - **Agent modes** run through the runner (`runCase` with a case the suite doesn't list: `pick/<study>/<prompt>/<mode>`)
   in the strict sandbox with no product credentials, one turn (two with `Followup`: the answer, then the turn

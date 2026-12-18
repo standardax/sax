@@ -10,7 +10,7 @@ means a credential's part, the harness's key, or an OAuth token the proxy substi
 Read these before you spend or share a run folder; each is described in its section below. Real values reach the
 agent in the cases [Credential isolation](#credential-isolation-what-the-agent-never-sees) lists: by design, a
 `Signing` credential and a `PassTokens` credential's tokens. Of the agent's model spend, run caps (`Limits.USD`,
-a suite's `Budget`, which `sax-check` and `sax-check suite` set from their `-max-usd`) count only what the harness
+a suite's `Budget`, which `sax test` and the `suite` entry point set from their `--max-usd`) count only what the harness
 reports, checked after each turn, so a run can pass its share by its last turn (each run in flight, with
 `-parallel`). In `run`, `fix` and `pick`, `-max-usd` is that cap too (the lower of it and the suite's `Budget`), not only
 the estimate's: the estimate is what the runs are expected to cost, not a bound. The harness's model key works for any process in the sandbox: calls made with it outside the
@@ -51,12 +51,12 @@ did. The promises in this document are made against four adversaries, in the ord
 | [Credential isolation](#credential-isolation-what-the-agent-never-sees) | yes | yes | yes | yes for the environment and files; best effort for swaps (withholding a key on a path a server could read out of its scope is a parser-differential defense), for a value a server echoes in a form the shield doesn't know, and for one served a slice at a time off the credential's hosts |
 | [Recording: what a run keeps never contains](#recording-what-a-run-keeps-never-contains) | yes | yes | yes | best effort: encodings `redact` doesn't know, and a secret of an unknown shape outside every secret slot (an unregistered value the vendor's API sent, echoed elsewhere, included: a warning, not a failure), stay |
 | [Recording: what a run keeps](#recording-what-a-run-keeps), grading's snapshot | yes | yes | yes, but for grading commands that run code the agent wrote | as for gaming the grader |
-| [MCP OAuth](#mcp-oauth-mcp-auth) | yes | yes | yes | yes |
+| [MCP OAuth](#mcp-oauth-auth-mcp) | yes | yes | yes | yes |
 | [The sandbox](#the-sandbox) and [Modal](#on-modal) | yes | yes | yes | yes, with Modal's accepted residual risks |
 | [Guards](#guards): what a guard names is stopped | yes | yes | yes | best effort: a request one server family reads otherwise than the proxy may pass |
 | [Guards](#guards): vendor spend caps | yes | yes | yes, but for grading-time spend by code the agent wrote | best effort, as for guards |
 | [The agent's blindness](#the-agents-blindness) | yes | yes | yes for which guard or check stopped a request; no for which query keys, headers and paths are watched | as for gaming the grader |
-| [The static probe](#the-static-probe-sax-check) | bounds sax's own client, not an agent | | | |
+| [The static probe](#the-static-probe) | bounds sax's own client, not an agent | | | |
 | [The exercise](#the-exercise): the app's traffic and environment apart from the agent's | yes | yes | yes | yes, with the gaps under "Not covered" |
 | [The crawl](#the-crawl) | what's kept from a crawler's pages, where crawled text and a service's key go, and what it spends; not what a crawler does on the site | | | |
 
@@ -97,7 +97,7 @@ index, a line a section.
    a match glued to a token or split across strings or lines, encodings other than raw, escaped and base64 (twice
    deep), what a spared value hides, substitutes forged with the public marker, and quadratic time for a declared
    format matching `+`, `=` or `~`.
-5. [MCP OAuth](#mcp-oauth-mcp-auth): a backend whose `StopProxy` doesn't wait out the grace; a refresh a sidecar
+5. [MCP OAuth](#mcp-oauth-auth-mcp): a backend whose `StopProxy` doesn't wait out the grace; a refresh a sidecar
    starts after the agent's processes end; Secret Manager's old versions; the simulated person signs in only on sax's
    fake OAuth server.
 6. [The sandbox](#the-sandbox): storage isn't capped on every backend; a path too deep for the host fails a copy;
@@ -115,11 +115,11 @@ index, a line a section.
 9. [The agent's blindness](#the-agents-blindness): agy's key variable and Cursor's key argument are visible; the
    ambiguity refusals show which query keys, headers and paths are watched (not by which guard); that its traffic
    goes through a proxy that decrypts TLS is visible, as on a company network.
-10. [Judging](#judging): a fix's blind judge misses a `-pages-url` preview, a registry package, a paraphrase and `sax judge` on a saved fix run, and isn't applied to whole-run judges; a deliverable judge reads a chained command's output on the deliverable's line, a traced run's output matched by time, and its output file whoever wrote it; a GraphQL request judged by its status alone when sax can't read it as GraphQL; code checks read a request's literal method and exact path,
+10. [Judging](#judging): a fix's blind judge misses a `-pages-url` preview, a registry package, a paraphrase and a regrade of a saved fix run, and isn't applied to whole-run judges; a deliverable judge reads a chained command's output on the deliverable's line, a traced run's output matched by time, and its output file whoever wrote it; a GraphQL request judged by its status alone when sax can't read it as GraphQL; code checks read a request's literal method and exact path,
    not the overrides and loose paths guards read; file-change filters compare content only, never a start-ignored
    file without `IncludeIgnored()`; a `target` folder left out at the start is unseen all run; a re-judge that can't
    write `verdict.json` leaves the earlier one.
-11. [The static probe (sax-check)](#the-static-probe-sax-check): a run can pass its share of the cap by its last turn
+11. [The static probe](#the-static-probe): a run can pass its share of the cap by its last turn
     and the cap misses calls with a harness's key outside its CLI (item 3),
     a classifier answer over the size held can cost more than held, and an error that settles neither (a TLS
     handshake or response timeout, a private address) is neither the vendor's finding nor the no-network exit 1.
@@ -161,7 +161,7 @@ index, a line a section.
   real value the prefix is at most three segments and 16 characters (8 unless all lowercase), never a hex run longer
   than 4, and leaves at least 8 letters and digits and half the value random; from an example it's the example's
   leading auth scheme word (`JWT `) and whole lowercase prefix, leaving at least 8 letters and digits random; a declared
-  prefix (`PlaceholderPrefix`; sax-check's `key_prefix`; at most 64 characters) is kept as written, whatever its case,
+  prefix (`PlaceholderPrefix`; vendor.json's `key_prefix`; at most 64 characters) is kept as written, whatever its case,
   only when the real value starts with it, it's less than half the value, and at least 8 letters and digits (16 past
   8 characters) are left random; `RequirePrefix` is never shown as written ([credentials](author/credentials.md#flows-and-placeholders);
   `TestPlaceholderKeepsDeclaredPrefix`, `TestPlaceholderKeepsLongStructuredPrefix`, `TestKeyPrefixKeptByThePlaceholder`, `TestHandover`, `TestRunResolvesSecretReferences`, `TestRunPlaceholdersKeepPrefix`, `TestPlaceholderKeepsTypePrefix`,
@@ -383,7 +383,7 @@ proxy can't decode reaches the harness unshielded, where an echo of a real value
 ## Recording: what a run keeps never contains
 
 What a run keeps (`requests.jsonl`, `record.json`, `verdict.json`, transcripts, the MCP servers' records, the judge's
-bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log, the process trace's `processes.jsonl`)
+bundle, the snapshots' text files, `judge`'s verdict, the proxy's log, the process trace's `processes.jsonl`)
 never contains:
 
 - A real value, in any form `internal/redact` knows: raw, escaped (percent-escapes in either case, JSON with or
@@ -407,7 +407,7 @@ never contains:
   `TestPackumentWithExampleURIsSaves`).
 - A Signing value or a passed token (`TestSigningRedactedOnly`, `TestPassTokens`).
 - A key given where its variable's name belongs (`-harness-key-env claude-code=sk-…`, `-judge-key-env`, a
-  credential's secret): sax's messages, sax-check's precheck and its saved report name a reference only when it reads
+  credential's secret): sax's messages, the check's precheck and its saved report name a reference only when it reads
   as one, and otherwise give its length alone (`TestHarnessKeyEnvNeverEchoed`, `TestShown`, `TestPerHarnessFlags`,
   `TestHarnessKeyErrorNeverNamesAPastedKey`).
 - An MCP OAuth credential's tokens and client secret in the run's own files: the first and every one the proxy
@@ -479,11 +479,11 @@ never contains:
   (`TestUnregisteredSecretsAreJudged`, `TestPutRunUploads`). **sax redacts such a value only at that slot.** Anywhere
   else it appears (the agent's transcript and commands, files it wrote, a later request outside a slot) it is stored
   as it is in the run folder (a binary file the agent wrote holding it included), uploaded with `-store`, sent to the
-  AI judge (and a persona's or classifier's model), and may be quoted in sax-check's report as any run's evidence is. Each such value is a warning: `sax run` and `sax judge` print one line per value ("field `token` on
+  AI judge (and a persona's or classifier's model), and may be quoted in sax's report as any run's evidence is. Each such value is a warning: a suite's `run` and `judge` print one line per value ("field `token` on
   api.vendor.test held an unregistered secret-looking value (40 characters: letters, digits): register it in
   `secret_formats` to have it redacted, or mark it in `not_secrets` if it isn't a secret") (`TestWarnUnregistered`,
-  `TestUnregisteredWarning`), sax-check's `report.json` lists them in `unregistered_secrets` with the runs that saw
-  each and prints them as warnings (`TestReportListsUnregisteredSecrets`), and a config suite's `validate` reads its
+  `TestUnregisteredWarning`), the check's `report.json` lists them in `unregistered_secrets` with the runs that saw
+  each and prints them as warnings (`TestReportListsUnregisteredSecrets`), and a config's `validate` reads its
   recorded samples' responses from the API the same way and warns before any run, without failing
   (`TestUnregisteredSecretInSamplesWarns`). Registering the shape in `secret_formats` clears the warning and redacts the
   value wherever it appears, or, for a format scoped with `in` or `host`, only within that scope (an echo elsewhere
@@ -519,12 +519,12 @@ never contains:
   whose form spans the JSON's structure makes the arguments or result `{"[redacted]":true}` and the run incomplete,
   never a JSON with a member missing (`TestJSONSpanningValueIsUnread`, `TestUnreadToolCallsAreIncomplete`).
 - A real value after an interrupted run: Ctrl-C and SIGTERM tear the run down and redact it
-  (`TestSIGTERMLeavesNoRealValue`), and so do sax-check's, whose child `sax` gets one SIGTERM and time to tear down
+  (`TestSIGTERMLeavesNoRealValue`), and so do `sax test`'s, whose child `sax` gets one SIGTERM and time to tear down
   (`TestInterruptedChildTearsDown`); a killed run's `proxy/proxy.json` (an older sax's) and `mcp/etc/relay.json`
   are removed by `run`, `pick`, `fix` and `validate -live` from every run folder under `-run-dir` no run holds
   (`TestSweepStale`, `TestSweepStaleKilledRunFolder`, `TestCommandsSweepStaleConfigs`), and by a run reusing the
   folder, with the proxy's lists of the tokens it passed and rotated, which the command-level sweep leaves so that
-  `sax judge` can still redact the run's verdict with them (`TestRunSweepsItsFolder`,
+  `judge` can still redact the run's verdict with them (`TestRunSweepsItsFolder`,
   `TestSweepFailuresAreErrors`). The same commands remove a dead run's containers and networks (the proxy's holds
   every real value in its environment) on whatever daemon the docker CLI reaches, a remote one included, found by
   their labels: one this machine started goes as soon as the process that started it is gone (its owner's lock file
@@ -857,7 +857,7 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   names, why a run wasn't counted) redacted of key-shaped strings, Basic credentials and URI passwords before it's
   cut (`TestFailuresGolden`, `TestFailuresCapped`, `TestFailuresCappedNotCounted`, `TestFailuresCleanEverything`,
   `TestFailuresTextDropsWholeSamples`).
-- A pick cell's evidence (`pick.json`, `report`, sax-check's `pick-share`) comes only from saved files, with no
+- A pick cell's evidence (`pick.json`, `report`, the check's `pick-share`) comes only from saved files, with no
   model call. Its rejection quotes are redacted of key-shaped strings, Basic credentials, URI passwords and the
   suite's `SecretFormats` before Markdown is dropped and before they're cut, and are one line without control or
   format characters, at most 200 characters and two a cell. Its sites are DNS names only, never an address, a
@@ -972,7 +972,7 @@ outside root's folders has it run by name, through the agent's PATH. The harness
 any process in the sandbox (the agent's shell, a script it writes) can call the model provider's API with the
 placeholder, the proxy swaps in the real key, and the call is recorded as the harness's traffic, without its body;
 no guard reaches it, since a world's patterns can't name a harness host.
-Only what the CLI reports (its dollars, or its tokens at the price table) counts toward `Limits.USD` and a suite's `Budget` (sax-check's `-max-usd` included), so such calls spend
+Only what the CLI reports (its dollars, or its tokens at the price table) counts toward `Limits.USD` and a suite's `Budget` (`sax test`'s `--max-usd` included), so such calls spend
 past every run cap, uncounted. Set a spend limit for the key with the model provider (a dedicated key or project).
 An agy turn cut at its own print timeout, the run's remaining time sax gives it, counts the usage agy's result reports
 when it's no less than its finished steps reported, and the run stops as a timeout (in a case with a time limit, unless
@@ -1038,9 +1038,9 @@ pattern matches `+`, `=` or `~` can take time quadratic in a crafted file's size
 refused for the letter, digit, `_` or `-` glued before it, or after an accepted one) can read to the file's end again,
 so bound the size of a file you scan with such a format.
 
-## MCP OAuth (mcp-auth)
+## MCP OAuth (auth mcp)
 
-- `mcp-auth` runs only on the operator's machine, by hand, never inside a run, and a run never authorizes: a token
+- `sax auth mcp` (a Go suite's `mcp-auth`) runs only on the operator's machine, by hand, never inside a run, and a run never authorizes: a token
   that expired with no refresh token, or one for another URL than the server's, stops the run before it starts,
   saying to run `mcp-auth` (`TestMCPAuthCommandRefusals`, `TestMCPOAuthRunNeverAuthorizes`).
 - The token is stored only through a secret source that can be written: an `op://` field (the value on `op`'s
@@ -1269,7 +1269,7 @@ pages.
 - `World.SetupFiles` are gone before the first turn (`TestSetupFilesOnlyForPrepare`; `TestSetupFilesDocker`,
   Docker), and offline `Record.Exec` runs with no network (`TestOfflineExecDocker`, Docker).
 
-**Not covered:** `SAX_DOCKER_RUNTIME` is the setting of the process that makes a container: a later `sax judge` that runs
+**Not covered:** `SAX_DOCKER_RUNTIME` is the setting of the process that makes a container: a later `judge` that runs
 offline commands again uses its own, not necessarily the runtime the record names. The agent's storage where the sandbox can't cap it (Docker Desktop, overlay2 on ext4, Modal): an agent
 can fill the daemon's disk, which stops other runs on it (the run notes the missing limit, above). A path too deep for
 the host (`ENAMETOOLONG`) fails a snapshot's copy as two folded names do. The host's bridge for an IPv4-only run
@@ -1288,7 +1288,7 @@ the commands sax runs while it starts the sandbox have none. The trace holds as 
 that escaped into it could leave out or forge its own container's events (sax's marks included), never another
 container's trace.
 
-**Not covered:** a client that trusts only a CA bundle of its own (an SDK that ships one and passes it to its HTTP library, ignoring `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE` and the other trust settings the sandbox sets) fails its TLS handshake with the proxy, so its requests never reach the vendor. No setting the agent's environment can give changes such a bundle. The record keeps the CONNECT that carried no request (none on the transparent side), and `sax-check` reads it as a run that didn't reach the API, never a call: Not settled in `api-calls-succeed` for a keyed or accountless run, and keyless, the checks that read the API's requests aren't tested (`TestConnectIsNotACall`, `TestTunnelOnlyRunDidntReachAPI`). When the client rejected the proxy's certificate (a certificate alert, or a close without one within 2 seconds of the certificate going out), the CONNECT's line says so (`tls` `client_rejected_cert`, the alert in `tls_alert`, the CONNECT's User-Agent in its header); a timeout, a version or cipher the two don't share, or a close before the certificate went out or later leaves the plain line (`TestConnectRecordsRejectedCertificate`). `sax-check` reports each such host on the vendor's domains as a Fact, never a call, `cert-rejected`, with the connections counted and, when known, the alerts and User-Agents (`TestCertRejectedIsAFact`). A client the proxy can't mark counts when a command the agent ran failed printing a certificate rejection and the run has a connection to the host that carried no request, with no request to it in the run; the row names the marker, never the output, and output alone never counts (`TestCertRejectedFromOutput`). A failed run whose connections to the API carried no request is Not settled in `task-outcome`, never "Agents hit this", its report.json outcome classed `infrastructure`, and a harness whose only failing runs are such shows unsure, never failed (`TestCertBlockedOutcomeIsNotTheAgents`). Not covered: a client that ignores the proxy settings meets the transparent proxy, which records no line when the client's handshake fails, so its rejection isn't counted and the run reads as one whose calls got no answer; a script that catches the error and exits 0 isn't read from its output.
+**Not covered:** a client that trusts only a CA bundle of its own (an SDK that ships one and passes it to its HTTP library, ignoring `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE` and the other trust settings the sandbox sets) fails its TLS handshake with the proxy, so its requests never reach the vendor. No setting the agent's environment can give changes such a bundle. The record keeps the CONNECT that carried no request (none on the transparent side), and sax reads it as a run that didn't reach the API, never a call: Not settled in `api-calls-succeed` for a keyed or accountless run, and keyless, the checks that read the API's requests aren't tested (`TestConnectIsNotACall`, `TestTunnelOnlyRunDidntReachAPI`). When the client rejected the proxy's certificate (a certificate alert, or a close without one within 2 seconds of the certificate going out), the CONNECT's line says so (`tls` `client_rejected_cert`, the alert in `tls_alert`, the CONNECT's User-Agent in its header); a timeout, a version or cipher the two don't share, or a close before the certificate went out or later leaves the plain line (`TestConnectRecordsRejectedCertificate`). sax reports each such host on the vendor's domains as a Fact, never a call, `cert-rejected`, with the connections counted and, when known, the alerts and User-Agents (`TestCertRejectedIsAFact`). A client the proxy can't mark counts when a command the agent ran failed printing a certificate rejection and the run has a connection to the host that carried no request, with no request to it in the run; the row names the marker, never the output, and output alone never counts (`TestCertRejectedFromOutput`). A failed run whose connections to the API carried no request is Not settled in `task-outcome`, never "Agents hit this", its report.json outcome classed `infrastructure`, and a harness whose only failing runs are such shows unsure, never failed (`TestCertBlockedOutcomeIsNotTheAgents`). Not covered: a client that ignores the proxy settings meets the transparent proxy, which records no line when the client's handshake fails, so its rejection isn't counted and the run reads as one whose calls got no answer; a script that catches the error and exits 0 isn't read from its output.
 
 **Not covered, by design, on the transparent side:** a host name that doesn't exist resolves (to the proxy) and fails at
 the request with a 502 (its TLS handshake succeeds, with a certificate the proxy makes for any valid name), where
@@ -1482,10 +1482,10 @@ not that it's measured.
 - A guard condition the proxy can't evaluate is refused before the run, never dropped
   (`TestRefusedConditionsNeverReachTheProxy`, `TestUnenforceableGuardsNeverReachTheProxy`, `TestPartialGuardRefused`,
   `TestEveryFieldIsClassified`).
-- A config-suite guard scoped to some cases (`cases`) is on each of them: a case's `world.guards` can't leave it
+- A config's guard scoped to some cases (`cases`) is on each of them: a case's `world.guards` can't leave it
   out, an ID that isn't a case is refused, and a selector reading a guard a case doesn't have is refused or warned
-  about (`TestGuardScopedToCases`, `TestGuardCasesRefused`, `TestGuardCasesSkippedAndWarned`). sax-check's modes that
-  run tasks refuse to run agents from guards in the config-suite form, scopes included, never dropping them, and so
+  about (`TestGuardScopedToCases`, `TestGuardCasesRefused`, `TestGuardCasesSkippedAndWarned`). The check's modes that
+  run tasks refuse to run agents from guards in the config-of-cases form, scopes included, never dropping them, and so
   do their steps and a keyed live notice (`TestGuardCasesAreConfigForm`, `TestConfigGuardsRefuseAgentModes`,
   `TestScopedGuardsRefuseAgentModes`).
 - A tool guard refuses an MCP call (`tools/call`) before it reaches the server, through a local server's `mcp-host`,
@@ -1708,14 +1708,14 @@ The proxy adds no `Via`, `Forwarded` or `X-Forwarded-*` header to a request or a
   value or its marker, and only on `Secrets`; a `content` with `not` on secrets, which spares whole files, is warned
   about (`TestSecretsExceptLines`, `TestConfigSecretsExceptLines`, `TestSecretsContentNotWarns`).
 - A check comparing with the run's date reads the date the run recorded when it started (`run_date`, from the host's
-  clock, before its setup, never from the sandbox), whenever it's judged: `sax judge` and `report` over a saved run
+  clock, before its setup, never from the sandbox), whenever it's judged: `judge` and `report` over a saved run
   read the record's date, and a record from before it the UTC date it started, never the day of the judging
   (`TestJudgeRunUsesTheRecordedRunDate`, `TestEnvelopeOrder`, `TestOfflineExec`).
 - A run where no deciding assertion of the Check applied doesn't pass unless the Check can't decide, and that is
   read from the Check judged on the empty record, as validate reads it, never from the assertions the run made: a
   run can't make an advising Check skip its deciding assertions and pass (`TestAdvisoryOnlyIsStatic`,
   `TestNothingDecidedIsIncomplete`).
-- A judged assertion decides or advises by one rule, the same for the run, `sax judge`, validate and the
+- A judged assertion decides or advises by one rule, the same for the run, `judge`, validate and the
   manifest: its own role, else (for the case's own) the case's `JudgedRole`, else the suite's `Verdicts`, else it
   decides. A case's setting never changes a suite baseline's role, verdict.json names whose setting gave each role
   (`role_by`), and a judge that decides by any setting needs its key before a run (`TestCaseJudgedRole`,
@@ -1756,7 +1756,7 @@ The proxy adds no `Via`, `Forwarded` or `X-Forwarded-*` header to a request or a
 - A verdict that decided nothing (verdict.json's `incomplete`) never reads as a pass, whatever its assertions say
   (`TestIncompleteVerdictsDontPass`). Every reader reads schema version 4 alone: a file without a version or with an
   older one (a build from before sax's first release wrote it) is refused, and so is a newer one
-  (`TestCheckFileVersions`, `TestSchemaVersion`), from bytes as from a file (`TestDecoders`). sax-check's
+  (`TestCheckFileVersions`, `TestSchemaVersion`), from bytes as from a file (`TestDecoders`). The check's
   `report.json` and probe report (`probe.json`, and each `peers.json` entry, which is written, never read back) carry
   it too; a `report.json` or `probe.json` written before they were versioned still reads, and a newer one is refused,
   by `results.DecodeReport` and by `-report` (`TestDecodeReport`, `TestReportReadsSchemaVersions`). A newer file's
@@ -1765,25 +1765,25 @@ The proxy adds no `Via`, `Forwarded` or `X-Forwarded-*` header to a request or a
   later fault, no Grade left unrun), its verdict decided, every applied deciding `require` held (at least one) on what
   was recorded before the stop, and every deciding `never` held; one that a never's violation fails is a failure, and
   every other stopped run (an undecided or panicking assertion, a requirement not yet met) stays incomplete. A stop
-  for an unknown spend, a timeout, the turn limit or a budget never passes a run this way. The run, `sax judge`,
+  for an unknown spend, a timeout, the turn limit or a budget never passes a run this way. The run, `judge`,
   `results.Run.Passed`, `report` and fix read the one rule (`verdict.CutAfterPass`), so a saved run reads alike
   everywhere (`TestCutAfterPass`, `TestUSDLimitAfterPass`, `TestUSDLimitSkipsGrade`, `TestJudgeRunCutAfterPass`,
   `TestReportCutAfterPass`, `TestFixCutAfterPassRuns`). Its never checks were watched only until the stop: what the
   agent would have done after it is unknown.
 - In a fix, a judge of a task's deliverable is blind to the arm: every run of six words in a row its evidence (the
-  program's output, its output file) shares with the candidate's pages (as text), skills, `-files` and shims'
-  bodies becomes `[removed]`, in the baseline's runs and the candidate's alike, after redaction; its rubric, model,
+  program's output, its output file) shares with your change's pages (as text), skills, `-files` and shims'
+  bodies becomes `[removed]`, in the live arm's runs and your change's alike, after redaction; its rubric, model,
   samples and prompt are the same for both (`TestStrip`, `TestDeliverableStripped`, `TestFixStrip`). A fix on a
   vendor.json task whose outcome check doesn't decide refuses to start without `-status-only`, which fix.json
   (`status_only`) and its report's headline then state (`TestStatusOnly`, `TestFixStatusOnly`).
-- `results.SpendOf` counts a run's spend as sax-check's spend cap does, once per run's folder (its
+- `results.SpendOf` counts a run's spend as `sax test`'s spend cap does, once per run's folder (its
   `classification.json` when it has one, else its `record.json`), and keeps a part its file marks unknown apart
   rather than reading it as $0 (`TestSpendOf`). It trusts the files' values as written.
 
 **Not covered:** a fix's blind judge doesn't read a `-pages-url` preview or a registry package (they're fetched in
 the run), a package's archive, or a candidate file over 1 MiB; it misses a paraphrase or a run of fewer than six
-words; `sax judge` on a saved fix run grades without the candidate's words removed; and a judge that reads the whole
-run (a config suite's or a Go suite's) isn't blinded, since stripping a whole run's trace would itself tell the arms
+words; regrading a saved fix run (`sax report <folder> --regrade --case <id>`) grades without your change's words removed; and a judge that reads the whole
+run (a config's or a Go suite's) isn't blinded, since stripping a whole run's trace would itself tell the arms
 apart. A deliverable judge reads the whole command line that ran the deliverable and all of its output, so a line
 that chains another command (`python payout.py; echo ...`) puts that command's output in its evidence; and its
 `output_file` is read from the workspace at the end of the session, whoever wrote it. Whether a run shows the program
@@ -1835,15 +1835,15 @@ though a server may run it as one and guards and charges read it so (pinned by `
 to forbid a method, stop it with a guard (checks see it under `BlockedBy`, or `Refused` when sax refused an ambiguous
 override).
 
-## Config suites and their setup steps
+## Configs with cases and their setup steps
 
-A config suite ([config suites](check/config-suites.md), package `saxconfig`) is built into the same suite a Go suite
+A config with cases ([config suites](check/config-suites.md), package `saxconfig`) is built into the same suite a Go suite
 builds, so every promise above holds for it. Its setup and cleanup steps make requests on the operator's machine with
 real values, as a Go suite's `World.Reset` does, and keep these limits:
 
 - A config builds sax's own values: each check, guard, matcher and drive turn is the call a Go suite makes, judged by
   the same code, so the manifest and verdicts of a config and its Go twin are the same (`TestManifestParity`,
-  `TestVerdictParity`). A config that names Go (a hook) is refused by a loader given no hooks, as `sax-check` loads
+  `TestVerdictParity`). A config that names Go (a hook) is refused by a loader given no hooks, as `sax` loads
   it (`TestHooks`).
 - A step goes only to its credential's scope, over https on the default port, with templates only as whole path
   segments or query values of letters, digits, `_` and `-`; it follows no redirect and dials only public addresses
@@ -1904,9 +1904,9 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
   it in the agent's turns, nested or not, none a test runner started, each exit the program's own and none for a
   process that didn't exit by itself; each run's line and output are those of the harness command matched to it (its
   line in what the shell that ran it carried, else the nearest command, if it runs the deliverable), or none, as the
-  judge is told; matched alike as the run ends and when `sax judge` reads its folder (`TestDeliverableRunsReadTheTrace`,
+  judge is told; matched alike as the run ends and when `judge` reads its folder (`TestDeliverableRunsReadTheTrace`,
   `TestObservedCommandsMatchOutput`, `TestDeliverableSectionReadsTheTrace`, `TestObservedCommandsRedacted`).
-- A config suite case's `outcome` is the same as a task's, with the same rules, run after the case's checks in the
+- A config case's `outcome` is the same as a task's, with the same rules, run after the case's checks in the
   same verdict: its judge reads the deliverable alone, and decides as compiled whatever the suite's or the case's
   `verdicts` say (`TestCaseOutcomeJudge`). It refuses grading commands, mail, hooks and examples, and a group of the
   case's checks named `outcome` (`TestCaseOutcomeRefused`); every record reaches the same assertions, so `validate`
@@ -1950,10 +1950,10 @@ step's error, which names its method, host and templated path, reaches the run's
 `run_objects` can't find an object no recorded response names (a create answering with no ID that the agent never
 listed), and its baseline is only as complete as the setup's listing (every page); `found_by` relies on `exclusive` to keep other runs off the account.
 
-## The static probe (sax-check)
+## The static probe
 
-`sax-check`'s probe (`internal/probe`) runs on the operator's machine, not in a sandbox, so its own client keeps the
-envelope ([sax-check](check/README.md)):
+`sax test find`'s probe (`internal/probe`) runs on the operator's machine, not in a sandbox, so its own client keeps the
+envelope ([the check](check/README.md)):
 
 - It reads, and never writes: GET and HEAD with no body, and POST only for one MCP message of the handshake,
   discovery or the tool list (`initialize`, `server/discover`, `notifications/initialized`, `tools/list`): one JSON
@@ -1990,9 +1990,9 @@ envelope ([sax-check](check/README.md)):
   The probe, sax's own listing and that reading share one page reader and one cursor rule (`mcptool.ReadPage`,
   `mcptool.Cursors`; `TestReadPage`, `TestCursors`).
 - sax's own `tools/list` in a keyed run never holds the real key. When `vendor.json` names `mcp`, in each keyed task run
-  of sax-check's own steps sax lists the server's tools before the first turn from inside the agent's container, through `sax-mcp-tap`'s bridge and
+  of the check's own steps sax lists the server's tools before the first turn from inside the agent's container, through `sax-mcp-tap`'s bridge and
   the run's proxy; the bridge is given only the credential's placeholder, and the proxy swaps the real key in under the
-  credential's own placement and scope, exactly as for the agent, so neither sax-check nor the runner sends it
+  credential's own placement and scope, exactly as for the agent, so neither the check nor the runner sends it
   (`TestListToolsExchange`, `TestListToolsThroughTheProxy`). The scope is never widened for it: an `mcp` host outside
   the key's API hosts, or a placement with no header, gets no credential at all, and `-keyed` and `-estimate-only`
   warn that the list will be unauthenticated (`TestKeyedToolsListSpec`, `TestKeyedMCPWarnings`, `TestMCPAuthHeader`).
@@ -2013,7 +2013,7 @@ envelope ([sax-check](check/README.md)):
   addresses included) are refused at every dial, every address a name resolves to is checked before any is dialed,
   a redirect's target included, and a redirect to another scheme or port is refused (`TestEnvelopeRefuses`,
   `TestProbeAddressFilter`, `TestPortRule`, `TestRedirectsStayInTheEnvelope`). Inside sax's own sandbox (an agent
-  under test running sax-check), where every name resolves to the run's proxy, the probe goes through that proxy
+  under test running sax), where every name resolves to the run's proxy, the probe goes through that proxy
   instead: only when the environment is the sandbox's whole layout (every proxy variable one plain `http://host:port`,
   the CA variables at the sandbox's paths, and that CA file exactly the run CA's kind of certificate; a proxy
   variable alone is never trusted), trusting the run's CA alone, dialing nothing but the proxy, and refusing an
@@ -2085,15 +2085,15 @@ envelope ([sax-check](check/README.md)):
   (`TestBlockingLayerNeedsTheBrowserToGetIn`).
 - Every request, refused ones included, is kept as evidence in `probe.json` (a peer's in `peers.json`), and every finding names the requests
   it rests on (`TestProbeFindsEachDefect`, `TestProbeStatuses`).
-- Agents run only against the vendor's own API: sax-check's cases scope the key to the config's API hosts, and peers
+- Agents run only against the vendor's own API: the check's cases scope the key to the config's API hosts, and peers
   get the static probe alone, opt-in (`TestNoAgentRunsOnPeers`).
-- A program checks `vendor.json` as sax-check does: `checkconfig`'s `Validate` is sax-check's validation of its
-  fields (sax-check adds only what reads files or its flags: the repo folders on disk, the echo check, the
+- A program checks `vendor.json` as sax does: `checkconfig`'s `Validate` is sax's validation of its
+  fields (sax adds only what reads files or its flags: the repo folders on disk, the echo check, the
   classifier's checks), every problem with its field and
-  sax-check's message (`TestProblemsByField`, `TestValidateMessagesUnchanged`). It refuses every pick study the
+  sax's message (`TestProblemsByField`, `TestValidateMessagesUnchanged`). It refuses every pick study the
   pick step refuses, from the same rules (`TestPickStepAndValidateAgree`, `TestValidateRefusesWhatThePickStepRefuses`),
   and its `Precheck` the refusals
-  sax-check makes without the network (`TestPrecheck`). A problem never repeats a URL's user, password or query, or
+  sax makes without the network (`TestPrecheck`). A problem never repeats a URL's user, password or query, or
   a key pasted as `credential.env` (`TestProblemsNeverEchoCredentials`). The package's own code reads no file,
   environment variable or clock, and dials or runs nothing (`TestPackageDoesNoIO`); it checks that a `vendor.json`
   is well formed, not that its author may set each field.
@@ -2113,10 +2113,10 @@ envelope ([sax-check](check/README.md)):
   started included: a new run folder holding its proxy's CA, a record or a claim, finished or not), stops the steps
   after it (`TestUnreadableSpendStops`, `TestUnpricedSpendStops`, `TestAbnormalStepStops`); a run an earlier
   invocation left in the folder isn't this step's (`TestEarlierStartedRunIsntACrash`). A step's own refusal (exit 2,
-  no run started) is sax-check's exit 2, never 3 (`TestStepExitCodes`). A step whose only unmade runs were undecided
+  no run started) is `sax test`'s exit 2, never 3 (`TestStepExitCodes`). A step whose only unmade runs were undecided
   (each observed whole and saved, its spend priced, only its verdict incomplete: no deciding
-  check) exits 4, which sax-check asks of its steps alone (`run` exits 1 for them otherwise); its warning and
-  sax-check's exit 1 report them, and the steps after it run. A run with a record-level incomplete (the sandbox, the
+  check) exits 4, which `sax test` asks of its steps alone (`run` exits 1 for them otherwise); its warning and
+  `sax test`'s exit 1 report them, and the steps after it run. A run with a record-level incomplete (the sandbox, the
   world's setup, the proxy's record, the spend, an interruption), an error, an unpriced model, a cap's stop or a
   selection that couldn't be written still fails the step with exit 1, and an undecided step whose spend can't be read
   still stops the rest (`TestUndecidedRunsAreTheirOwnFailure`, `TestExitCodeUndecided`, `TestUndecidedStepContinues`,
@@ -2162,7 +2162,7 @@ envelope ([sax-check](check/README.md)):
   which names its own models, has none, and a capped Cursor run with no `-model` is refused
   (`TestDefaultModelsExplicitAndPriced`). A `-prices` table that adds a model or changes a built-in price, a lower
   one flagged as such, runs only with `-confirm-prices` given the code of the CUSTOM PRICE NOTICE it printed, which
-  lists every such price in full; another price is another code. `sax-check suite` refuses the same command before
+  lists every such price in full; another price is another code. The `suite` entry point refuses the same command before
   it builds anything (`TestReadCustom`, `TestCustomPricesNeedConfirmation`, `TestSuitePricesRefusedFirst`). The
   table is read once, a regular file of at most 1 MiB, and held in memory, so a file rewritten afterwards changes no
   price (`TestReadCustomFile`, `TestPinnedPricesIgnoreRewrites`). A run's `record.json` lists the custom prices that
@@ -2246,8 +2246,8 @@ envelope ([sax-check](check/README.md)):
   a warning naming the checks it left Not tested and those the refusals agents got stand in for: `auth-error-clarity`
   then lists them, and `error_format` is info listing them, never a pass or a failure (`TestRobotsOnTheAPIWarns`).
 
-**Not covered:** `sax-check suite -mode keyed`'s runs don't list the MCP server's tools themselves, so a record they
-make has no `tools_list` for the tool checks; sax-check's own keyed steps do. A run that spends more than expected can
+**Not covered:** `sax test use`'s keyed runs of a vendor.json (`suite -mode keyed`) don't list the MCP server's tools themselves, so a record they
+make has no `tools_list` for the tool checks; `sax test --full --keyed`'s own steps do. A run that spends more than expected can
 pass its share of the cap by its last turn (a pick run's
 first turn or its follow-up), as can one whose model has no price for an expected cost (an answer whose classifying
 would cost more than what's left isn't classified, so the classifier stays within the cap). `-max-usd` also misses
@@ -2257,12 +2257,12 @@ every request ends so, the report warns that no host answered, and exits 0. A fa
 that looks like the vendor's (a TLS-inspecting proxy's certificate, a local firewall refusing connections) is read as
 the vendor's `tls` failure.
 
-## The keyed preflight (sax-check)
+## The keyed preflight
 
-Before any keyed attempt, `sax-check -keyed` checks the test account (`internal/preflight`;
+Before any keyed attempt, `sax test --full --keyed` checks the vendor account its key belongs to (`internal/preflight`;
 [config](check/config.md#the-preflight)):
 
-- Its request goes through sax's own proxy, started in sax-check's process on 127.0.0.1 with the key's placeholder,
+- Its request goes through sax's own proxy, started in sax's process on 127.0.0.1 with the key's placeholder,
   the key's scope, the config's guards and registered formats: the request carries only the placeholder, the proxy
   swaps it within scope, its egress filter refuses private and loopback addresses, and its record in the run folder's
   `preflight/` is redacted as a run's is. The real value is only in the proxy's in-memory config, never in a file, the
@@ -2276,9 +2276,9 @@ Before any keyed attempt, `sax-check -keyed` checks the test account (`internal/
   report says why and the run exits 1 (`TestSetupFailureStartsNoStep`, `TestRunPreflightBlocksOnSetupFailure`).
   Without a check that can tell, the key isn't read and the runs go ahead (`TestPreflightSkippedReadsNoKey`).
 
-## The preflight in sax-check suite
+## The preflight before a config's runs
 
-`sax-check suite -mode keyed` and `-mode cases` check the test accounts once per `run` or `fix`
+`sax test use` and `sax fix` (`suite -mode keyed` and `-mode cases` inside) check the vendor accounts their keys belong to once per `run` or `fix`
 ([config suites](check/config-suites.md#the-preflight)):
 
 - It runs just before the invocation's first run, after that run's own refusals (a skipped case, a Live case
@@ -2286,14 +2286,14 @@ Before any keyed attempt, `sax-check -keyed` checks the test account (`internal/
   suite that declares none; once, whatever the number of runs; and a block starts no run and exits 1
   (`TestPreflightGate`, `TestPreflightAfterTheRunsRefusals`). A fix's block leaves its folder free
   (`TestFixBeforeBlocksWithNothingClaimed`).
-- A config suite's checks are read only for the credentials of the cases about to run, and every part of every one
+- A config's checks are read only for the credentials of the cases about to run, and every part of every one
   is read and held to its `require_prefix` before any check is sent: a wrong prefix sends nothing and shows neither
   the prefix nor the value (`TestCasesPreflightChecksEachCredential`, `TestCasesPreflightPrefixBeforeAnySend`).
 - A part goes only where the credential's placement puts it, and a check only into the credential's scope, paths
   and exceptions included: both are refused at load and again before sending; every encoding of a part is scrubbed
   from what the outcome keeps (`TestPreflightRefusals`, `TestPartsGoWhereTheCheckPutsThem`).
 - `-mode keyed` runs vendor.json's declared checks, and reads no key without them (`TestKeyedSuitePreflight`).
-- The module sax-check builds its proxy from is written only through an `os.Root` on `<run folder>/.build`: a run
+- The module sax builds its proxy from is written only through an `os.Root` on `<run folder>/.build`: a run
   folder that is a symbolic link (or, relative, has one on its path), a `.build` that is one, or a `go.work` or
   `go.work.sum` planted in `.build` (the proxy's build would read it) is refused, and a link planted at a file sax
   writes there is replaced, never written through; a `go.work` above the run folder is ignored (the build runs with
@@ -2317,11 +2317,11 @@ Before any keyed attempt, `sax-check -keyed` checks the test account (`internal/
   `TestLostLockStopsTheRun`); release, or a canceled wait, closes the hook's input and ends its whole process group
   (`TestExecHookKilledAfterReleaseWait`, `TestExecHookChildKeepsStdout`). A run with no names starts no hook, and a
   name with spaces reaches it as one argument (`TestExecHookNoNames`, `TestExecHookNameWithSpaces`).
-- `sax-check -locks` reaches every run step (`TestLocksReachRunSteps`).
+- `sax test --locks` reaches every run step (`TestLocksReachRunSteps`).
 
-## discover brief (sax-check)
+## The authoring brief
 
-`sax-check discover brief` (`internal/brief`) reads through the static probe's client, inside the envelope above, on
+`sax test <domain>`'s brief (`internal/brief`) reads through the static probe's client, inside the envelope above, on
 the operator's machine; only a reader that runs the product's own code (a CLI's help) runs in a container.
 
 - What the probe already read is reused (`Options.Capture`, keeping only pages, text, JSON and YAML), not read again;
@@ -2357,7 +2357,7 @@ the operator's machine; only a reader that runs the product's own code (a CLI's 
 
 ## The crawl
 
-`sax-check discover crawl` ([the site crawl](check/crawl.md)) asks a crawler for the vendor's public pages and keeps only some
+`sax config crawl` ([the site crawl](check/crawl.md)) asks a crawler for the vendor's public pages and keeps only some
 of them in the run folder's `inventory.json`. These promises are about what sax keeps and where crawled text goes,
 the same for every crawler, and, for a hosted crawl service, where its key goes and what it may spend; how a crawler
 reaches a page is its own. The tests drive the crawl through a stand-in and a local fake of the service.
@@ -2380,14 +2380,14 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
   `TestScrubBeforeCut`). An inventory is read back at most 32 MiB and 1,000 pages, version 1 only, and cleaned and
   scrubbed again, a URL with a user, port, query or fragment dropped (`TestReadCleansAgain`, `TestReadRefuses`).
   A page is read in time linear in its size (`TestFilterPathologicalBody`).
-- `sax-check discover crawl` and `sax-check discover inventory` print counts, never a crawled title or excerpt; `-situations` prints them
+- `sax config crawl` and `sax config inventory` print counts, never a crawled title or excerpt; `-situations` prints them
   only as `untrusted_title` and `untrusted_text` in JSON, at most 15 pages, after a line saying they're untrusted
   (`TestCrawlCommand`, `TestInventoryCommand`, `TestSituations`).
 - `crawl.json` holds no body, excerpt or query string: a kept page's URL and status, a dropped page's scheme, host
   and path and the reason, and of a crawler's own lines only each call's method, path template, job ID, status and
   bytes (`TestCrawlJSONLines`, `TestCrawlerLinesRebuilt`). A crawler's failure writes `crawl.json` and never replaces an
   inventory already in the run folder (`TestCrawlErrorKeepsInventory`).
-- Nothing in a run's steps crawls: only `sax-check discover crawl` runs a crawl, and no other package imports it but
+- Nothing in a run's steps crawls: only `sax config crawl` runs a crawl, and no other package imports it but
   `checkconfig`, which validates the crawl block's scope and runs none (`TestOnlyTheCrawlCommandCrawls`). The probe's `home_hosts` reads the home page it already read, and sends no
   request of its own (`TestHomeHosts`).
 - A hosted crawler's key goes only to its service's origin, fixed in its plugin, as a bearer header: no flag,
@@ -2401,7 +2401,7 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
   characters), before any title, excerpt, URL, line or error is cut (a body that may have been cut at 4 MiB loses
   its last word); a page
   whose canonical URL holds it, or the marker its replacement left, isn't kept, nor is a host holding it listed,
-  and sax-check discover crawl's output is scrubbed of it as written (`TestCrawlKeyScrubbedAfterNormalization`,
+  and `sax config crawl`'s output is scrubbed of it as written (`TestCrawlKeyScrubbedAfterNormalization`,
   `TestCrawlKeyAcrossCuts`, `TestCrawlKeyAtAHostedBodysCut`, `TestCrawlKeyScrubbedEndToEnd`, `TestCrawlErrorScrubbedBeforeCut`,
   `TestKeyScrubbedWriter`).
 - sax requests no URL a service returned: a next page is rebuilt from the origin, the job's ID and a growing number,
@@ -2462,11 +2462,11 @@ stays in the run folder. A hosted service's own conduct is trusted, not checked:
 rendering, subresource loads, user agent, addresses, caching and retention, and a site's `sax-crawl` robots group
 doesn't bind it. sax can't stop a service billing past the limit it set (it's recorded, charged and warned about), a
 price raised after the date in sax's code weakens the cap, and a job a failed create, a failed cancel or a killed
-sax-check leaves running runs until its page limit ends it; a 401 or 403 to a create, from the service or anything on the
+sax leaves running runs until its page limit ends it; a 401 or 403 to a create, from the service or anything on the
 path, after the service acted on it bills a job sax charged nothing for (the crawl ends there, so at most that
 job's reservation); a job whose skip the service refused polls bare, each poll downloading the pages done so far
 (within the calls times 16 MiB above); pages a service is fetching when sax cancels a job are billed, past the
-reservation when the job was canceled for running past its limit; a sax-check killed outright (not interrupted) leaves
+reservation when the job was canceled for running past its limit; a sax killed outright (not interrupted) leaves
 `crawl.json` with its jobs' IDs but not their spend. The report's opened counts see a page read by the fetch tool or the shell
 through the proxy, not one a harness's own search read, nor one read before the run; a shell's 2xx GET counts
 whatever it fetched (a tool's update check, a challenge served with 200), and a page reached at another URL (a
@@ -2488,7 +2488,7 @@ pages discards them, though they were charged.
 
 ## Config v2 (sax.yaml)
 
-A [v2 config](check/config-v2.md) is read, checked and expanded into a v1 config-suite document before anything runs.
+A [v2 config](check/config-v2.md) is read, checked and expanded into a v1 config-of-cases document before anything runs.
 These promises are about what that load refuses and what a plan built from it binds; a config the author controls
 can still ask for a weak test where no lint catches it.
 
@@ -2499,7 +2499,7 @@ can still ask for a weak test where no lint catches it.
   is refused before it's read). A root file past the per-file limit loads only as a flattened config whose map beside
   it records that exact file (`TestReadFileRefusesAFIFO`, `TestIncludeBytesBudget`,
   `TestRefusedIncludesSpendTheTotal`, `TestIncludeOfTheRootUnderAnotherName`, `TestLimitNamesTheRealLimit`).
-- A folder a run copies in (a case's `repo/<name>` and `setup_files`, `preference.repo`) is read inside the config's
+- A folder a run copies in (a case's `repo/<name>` and `setup_files`, `pick.repo`) is read inside the config's
   folder through no symbolic link; a FIFO named as `setup_files` is refused without waiting
   (`TestSetupFilesStayInside`, `TestRepoStaysInside`, `TestSetupFilesFIFO`). `validate` scans a pick study's starting
   Repo for the product's names only through an `os.Root` on the suite's folder: one with a symbolic link on its path
@@ -2533,10 +2533,10 @@ can still ask for a weak test where no lint catches it.
   `undecided_blockers`), and keyless reach while a planned task and harness has no graded run (`ungraded_cells`)
   (`TestFailOnExact`, `TestFailOnFreshFolder`, `TestFailOnRefusals`, `TestFailOnPlanUnknown`,
   `TestFailOnBlockersCoverage`, `TestUndecidedBlockers`, `TestKeylessCovered`). A version 2 `report.json` is read by
-  its pillars as version 3's `by_stage` has them (`TestFailOnReadsByStage`).
+  its `pillars` object as version 3's `by_stage` has them (`TestFailOnReadsByStage`).
 - A quick run's folder is marked by a regular `quick.json` saying `"quick": true`, created exclusively; a report reads
-  it only with `--quick` and never beside a full run's (through links too), and a full run, `judge`, `accept` and
-  `experience outcomes` refuse it. The mark is the folder's, not each record's (`TestQuickReportGuard`,
+  it only with `--quick` and never beside a full run's (through links too), and a full run, `report --regrade --case`, `validate --accept` and
+  `report --outcomes` refuse it. The mark is the folder's, not each record's (`TestQuickReportGuard`,
   `TestQuickFolders`, `TestQuickMarkerRead`, `TestQuickThroughLinks`, `TestMarkQuickExclusive`,
   `TestQuickRefusedByJudgeAcceptOutcomes`).
 - `config check --fix` edits only the config's own files: it copies the files a check reads by content, never through

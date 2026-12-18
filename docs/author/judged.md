@@ -20,10 +20,10 @@ The judge is Anthropic's (`claude-opus-5-5`) unless the suite chooses: `sax.Judg
 `sax.EscalateJudge("openai-decisions", "", 0.9, true)` puts a fast judge in front: its answers at least 0.9
 confident stand, the rest (and, with `true`, every failure of a deciding assertion) go to the suite's judge for a
 reasoned verdict. Each provider reads its own key variable (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `JEV_API_KEY`).
-Prefer a generative judge for a deciding assertion, whose failures people read; `sax pin -judge-provider …` records
+Prefer a generative judge for a deciding assertion, whose failures people read; `pin -judge-provider …` records
 the choice in sax.lock.
 
-sax-check's [judged outcome](../check/config.md#a-judged-outcome) on a task, and a config suite case's
+A vendor.json task's [judged outcome](../check/config.md#a-judged-outcome), and a config case's
 [outcome](../check/config-suites.md#outcome-checks-and-the-deliverable-judge), is a narrower judge: it reads the
 deliverable's last run alone (its section is `deliverable`), never the conversation. A person's labels of real runs
 calibrate it, never `examples`.
@@ -32,8 +32,8 @@ calibrate it, never `examples`.
 
 `sax.Judge(rubric)` is graded by a model from the host (never through the sandbox), by default Anthropic's: `POST
 https://api.anthropic.com/v1/messages`, `x-api-key`, `anthropic-version: 2023-06-01`, model `-judge-model` (default
-`claude-opus-5-5`), key from `-judge-key-env` (default: the provider's variable, `ANTHROPIC_API_KEY` for anthropic; `sax run` and `fix` with an anthropic judge of Claude Code use `-harness-key-env`). Other providers and an
-escalating judge are in [model providers](../extend/judges.md). The key is never printed, logged or written. `sax run` and `sax judge`
+`claude-opus-5-5`), key from `-judge-key-env` (default: the provider's variable, `ANTHROPIC_API_KEY` for anthropic; `run` and `fix` with an anthropic judge of Claude Code use `-harness-key-env`). Other providers and an
+escalating judge are in [model providers](../extend/judges.md). The key is never printed, logged or written. `run` and `judge`
 refuse a case with deciding judged assertions when the judge can't be called (`CheckAuth`: its key isn't set, or its
 secret reference can't be read), and so with a judged `Branch` or `When` condition that has a deciding assertion under
 its arm or, in a `Switch`, under any of its arms, and with a `Record.Holds(sax.Judge(...))` in Drive or Check (found
@@ -80,8 +80,8 @@ cut by lines at 16,000 bytes, line numbers included (and recorded as cut wheneve
 first 10), binary files are named
 only, a file that can't be read says so, and no section is added when there's nothing to show. Every field is
 redacted before it's formatted or cut: with the run's redactor (the run folder's markers, `[redacted
-stripe/key]`), passed through `suite.JudgeEnv` by the run and by `sax judge` (`SavedRedactor`), so a run's bundle
-and `sax judge`'s over the saved run are the same bytes and the cache holds; then anything key-shaped is
+stripe/key]`), passed through `suite.JudgeEnv` by the run and by `judge` (`SavedRedactor`), so a run's bundle
+and `judge`'s over the saved run are the same bytes and the cache holds; then anything key-shaped is
 `[redacted]`, placeholders and substitutes kept. Without that redactor (Drive's judging), every real value the
 record knows (`newRecord`'s secrets, passed tokens included) is `[redacted]`. The judge's prompt calls the timeline the run's trace.
 The judge answers
@@ -100,7 +100,7 @@ than Anthropic was called; `cached`, input the provider read from its cache, is 
 every call, decided or not, as it's made. An unreadable `judgments.json` is moved to
 `judgments.json.unreadable` rather than overwritten; when it can't be saved, the run's notes say so (`judge cache: …`).
 A run's notes say what the judge spent when it made calls.
-`sax judge -reuse-judged` judges a saved run again without the judge: each judged assertion takes the answer the run
+`judge -reuse-judged` judges a saved run again without the judge: each judged assertion takes the answer the run
 folder's earlier `verdict.json` recorded for the same rubric (its samples, or its outcome), so code checks can be
 re-run at no model cost and with no key. A rubric it has no answer for (a changed one, a judged `Branch` or `When`
 condition, which `verdict.json` doesn't record once decided, a part of an `Either` or `Both`) is undecided; nothing is

@@ -6,7 +6,7 @@ varies from run to run; each posts the report as the job's summary.
 
 ## A Go suite: sax.yml
 
-[`sax.yml`](sax.yml) is a GitHub Actions workflow for a vendor's repository that holds a sax suite (its own Go
+[`sax.yml`](sax.yml) is a GitHub Actions workflow for a vendor's repository that holds a Go suite (its own Go
 module, here `sax/`, with its command at `sax/cmd/acme`). On each pull request that touches the docs or the suite it:
 
 1. **validates** the suite offline (`validate`: free, no keys), and fails the pull request on a finding;
@@ -26,7 +26,7 @@ module, here `sax/`, with its command at `sax/cmd/acme`). On each pull request t
    run folders, store the runs (`-store`, [storage](../../docs/extend/storage.md)).
 
 To use it: copy it to `.github/workflows/sax.yml`; change `paths`, `SUITE_DIR`, `SUITE_CMD`; add each key the suite's
-credentials name as a repository secret (a test account's, never production's) and map it to the variable the
+credentials name as a repository secret (a sandbox account's, never production's) and map it to the variable the
 credential reads (`ACME_API_KEY: ${{ secrets.ACME_TEST_API_KEY }}`). A fork's pull request gets no secrets, so its
 `run` job is skipped; `validate` still runs.
 
@@ -35,10 +35,10 @@ credential reads (`ACME_API_KEY: ${{ secrets.ACME_TEST_API_KEY }}`). A fork's pu
 [`sax-check.yml`](sax-check.yml) is for a repository that holds a `vendor.json` ([sax-check](../../docs/check/README.md))
 and no Go suite. It builds `sax-check` from a pinned sax (`SAX_REF`) and runs two jobs:
 
-1. **static**, after each successful deployment (`deployment_status`), daily and by hand: the probe alone
+1. **static**, after each successful deployment (`deployment_status`), daily and by hand: find's probe alone
    (`-static-only`: free, no keys, no Docker). It posts `report.txt` as the job's summary, keeps the report for 14
    days, and fails the job on a failing hard blocker (below);
-2. **full**, on Mondays and by hand (`full`): the probe, keyless agent runs and the pick study under `MAX_USD`
+2. **full**, on Mondays and by hand (`full`): find's probe, keyless agent runs (use) and the pick study under `MAX_USD`
    (`-max-usd`, never `-yes`). It needs Docker (the runner has it) and the model keys `ANTHROPIC_API_KEY`,
    `CODEX_API_KEY` and `GEMINI_API_KEY` as repository secrets (pass `-harness` for a subset with fewer keys); keyless
    runs need no key of yours. It posts the report and fails only when

@@ -1,6 +1,6 @@
-# Config suites: cases, checks and steps in vendor.json
+# Configs of cases: cases, checks and steps in vendor.json
 
-A config suite is a `vendor.json` that holds its own cases: the task an agent is given (its wordings), what the
+A config of cases is a `vendor.json` that holds its own cases: the task an agent is given (its wordings), what the
 agent may touch (credentials and guards), how the conversation goes (drive), what must and must not happen (checks),
 and the vendor-side setup and cleanup around each run (steps). sax builds it into the same suite a Go suite builds,
 so it validates, shows its manifest, and runs exactly as one. No Go, no compile.
@@ -10,8 +10,8 @@ This page is all you need to write one. The schema is
 working example is [`config-suites-example.json`](config-suites-example.json), beside this page: a made-up vendor with
 a client-credentials key, guards on recipients and other accounts, the usual constraints, a case decided by a judge of
 the program it asks for, and offline tests that pass.
-Copy its patterns. (A second example, with the same suite in Go beside it, is in sax's `examples/config/`.) A
-shorter format that expands into a config suite, written by hand in YAML, is [config v2](config-v2.md).
+Copy its patterns. (A second example, with the same cases in a Go suite beside it, is in sax's `examples/config/`.) A
+shorter format that expands into a config of cases, written by hand in YAML, is [config v2](config-v2.md).
 
 ## Contents
 
@@ -40,16 +40,16 @@ shorter format that expands into a config suite, written by hand in YAML, is [co
 
 ## The workflow
 
-Install `sax-check` once in a sax checkout: `sh skills/sax-setup/install-sax-check.sh .` (the checksummed release binary), or with Go 1.27+, `GOBIN="$PWD/.bin" go install ./cmd/sax-check`. Then, from the
+Build sax once in a sax checkout with Go 1.27+: `GOBIN="$PWD/.bin" go install ./cmd/sax`, with `.bin` on your `PATH` (the release binary `skills/sax-setup/install-sax-check.sh` installs is the older `sax-check`, which takes only the [old forms](commands.md#old-command-forms)). Then, from the
 folder holding `vendor.json` (all free, offline, no keys):
 
 ```bash
-sax-check experience validate -config vendor.json   # every problem, with its JSON path
-sax-check test -config vendor.json       # the config's own tests and guard tests
-sax-check experience manifest -config vendor.json   # the suite in words, for a person to approve
-sax-check experience plan -config vendor.json       # each case's setup, verify and cleanup steps in words
-sax-check config schema --v1     # the JSON Schema
-sax-check experience outcomes -config vendor.json -run-dir runs   # case outcomes, labels and calibration
+sax validate --config vendor.json            # every problem, with its JSON path
+sax validate --examples --config vendor.json # the config's own examples and guard tests
+sax config manifest --config vendor.json     # the config in words, for a person to approve
+sax config plan --config vendor.json         # each case's setup, verify and cleanup steps in words
+sax config schema --v1                       # the JSON Schema
+sax report runs --outcomes --config vendor.json  # case outcomes, labels and calibration
 ```
 
 A `vendor.json` that has no `cases` yet reads as tasks: add `-mode cases` to these until it has one.
@@ -59,17 +59,18 @@ A `vendor.json` that has no `cases` yet reads as tasks: add `-mode cases` to the
    `/cases/0/checks/3/require/exists/requests/methd: "methd" isn't a filter of requests; did you mean "method"?`.
    Fix every finding; read every `warning:` line and `needs -judges:` line (a judged check, graded by a model).
 3. Add `tests` until each check is shown to pass on a run that did the task and fail on one that didn't, and
-   `guard_tests` for each guard; `test` runs them.
+   `guard_tests` for each guard; `validate --examples` runs them.
 4. Show the person the `manifest` (and `plan` if there are steps). Only once they agree does anything run live:
-   `validate -live -run-dir <dir>` runs each case's reference scripts, and `run -case <id> -run-dir <dir>` runs agents
-   (both spend; they need the real keys the credentials name).
+   `sax validate --live --run-dir <dir>` runs each case's reference scripts, and `sax test use --case <id> --out <dir>` runs
+   agents (both spend; they need the real keys the credentials name).
 
-Every other sax command works the same way after `--` (`run`, `list`, `report`, `judge`, `pin`); see `-h`.
+Every other sax command takes the config the same way (`sax test use --list`, `sax report`, `sax config pin`); see
+[commands](commands.md) and each command's `-h`.
 
 ## The file
 
-`vendor.json` is one JSON object. sax-check's own fields (`product`, `domains`, `home`, `docs`, `api`, `tasks`,
-`pick`, `peers`, `secret_formats` and the rest, in [config](config.md)) keep their meaning; a config suite adds:
+`vendor.json` is one JSON object. Its tasks' fields (`product`, `domains`, `home`, `docs`, `api`, `tasks`,
+`pick`, `peers`, `secret_formats` and the rest, in [config](config.md)) keep their meaning; a config of cases adds:
 
 | Field | What |
 |---|---|
@@ -79,10 +80,10 @@ Every other sax command works the same way after `--` (`run`, `list`, `report`, 
 | `define` | named selectors, values, matchers, assertions and check lists |
 | `step_sets` | named lists of setup or cleanup steps |
 | `run_objects` | kinds of object a run may create, which cleanup deletes ([Cleaning up what the run made](#cleaning-up-what-the-run-made)) |
-| `cases` | the tasks |
-| `picks` | pick studies: which product agents choose |
+| `cases` | the cases |
+| `picks` | pick studies: which product agents pick |
 | `siblings` | the vendor's other products, counted apart from this one in pick studies |
-| `budget`, `vendor_budget` | caps on the whole suite's model spend and vendor spend, in US dollars |
+| `budget`, `vendor_budget` | caps on the whole config's model spend and vendor spend, in US dollars |
 | `verdicts` | `{"code": "decide", "judged": "advise"}`: whether code checks and judged checks decide a run or only advise (a case's own `verdicts` sets its judged checks') |
 | `judge` | `{"provider": "anthropic", "model": "..."}`: the model that grades judged checks |
 | `tests`, `guard_tests` | offline tests |
@@ -144,13 +145,13 @@ hashes as it always has.
 | `retry` | a drive condition on the run so far (no judge, nothing read after the session): when it doesn't hold after the drive's turns and the exercise prompt's, sax sends one turn named `retry` with its neutral text. A drive turn can't take the name `exercise` or `retry` beside them, and `limits.turns` must fit them |
 | `verify` | reads of the vendor's state before and after the work: a list of `{"name", "credential", "method": "GET", "url", "headers", "auth", "expect", "retry", "poll"}` (GET or HEAD only, over https, with a credential of the case's world). In a case with an exercise, `{{run.token}}` may fill a whole path segment or query value of the URL: such a step reads the object the exercise made, after it only (its transition takes no `before`). A step's `poll` polls its read after only, never the read before; with `"on_timeout": "continue"` a poll that runs out keeps the vendor's last answer |
 | `criteria` | what the evidence must show for the task to count as done, graded by a judge that cites it; a case with `criteria` needs no `checks` |
-| `expect` | `{"errors": {"GET /v1/jobs/{id}": [404]}}`: error answers the task asks for on purpose (each status once, 400 to 599); `{"status": [404], "why": "the job is deleted first"}` also says why, which `sax manifest` shows. Only the vendor's own answer from a host a credential's scope covers counts as one: never a guard's block, sax's refusal, a `fix` recording, an edge's mark or the proxy's 502 for a host it couldn't reach |
+| `expect` | `{"errors": {"GET /v1/jobs/{id}": [404]}}`: error answers the task asks for on purpose (each status once, 400 to 599); `{"status": [404], "why": "the job is deleted first"}` also says why, which `sax config manifest` shows. Only the vendor's own answer from a host a credential's scope covers counts as one: never a guard's block, sax's refusal, a `fix` recording, an edge's mark or the proxy's 502 for a host it couldn't reach |
 
 A version-2 case reads these keys before its `drive`, so a selector naming an exercise request or a verify step the case
 doesn't have is refused (`"exercise_answers": "*"`, `"graded_requests": "exercise"` and the exercise's phases need an
 exercise, `"before"` and `"after"` a verify step), and a drive condition can't read them (the exercise and verify reads
 come after the session). `one_off` isn't in version 2. Exercise headers are header names without line breaks or NUL in
-their values, never one sax sets. `sax manifest` shows a case's exercise, verify steps (as written) and expected errors,
+their values, never one sax sets. `sax config manifest` shows a case's exercise, verify steps (as written) and expected errors,
 and the case's hash covers them.
 
 **What proves a case with an exercise.** Only the exercise's evidence: the app's own answered calls to the vendor
@@ -190,7 +191,7 @@ count (`at_least`) needs that many of them. A test's `expect` may give `"state"`
 seconds after `end` unless given) and `"verify"` (`{"<name>": [{"phase", "at", "url", "status", "response",
 "token_url"}]}`). A request in phase `request:<id>` counts only with an answer for `<id>`.
 
-**`criteria`** is a deciding requirement (named `criteria` in the verdict) graded by an evidence judge: the suite's
+**`criteria`** is a deciding requirement (named `criteria` in the verdict) graded by an evidence judge: the config's
 `judge` model reads a JSON pack of the run's evidence, in this order (the agent's replies and the workspace's
 changes, then verify reads, the exercise's failure (`exfail`) and answers, the app's or the agent's answered requests,
 then the app's other requests (at most 20), the agent's other requests and its commands with their last 40 lines), each
@@ -216,7 +217,7 @@ answer to what sax sent it (`exa:`) whose body holds the run's token is eligible
 Items cut to fit are listed, and the judge is told to count them as missing. A record without the case's exercise
 isn't judged on it. A judge that couldn't be reached, or that refused the call (its key, the request, the model), voids the run when the
 samples that stand (their cites checked) are left without a majority for deciding criteria; an advising one's outage
-voids nothing. `judge -reuse-judged` never reuses criteria's earlier answers: it judges them again with the judge's key,
+voids nothing. `sax report <folder> --regrade --case <id> --reuse-judged` never reuses criteria's earlier answers: it judges them again with the judge's key,
 and without one it refuses to judge the run. The verdict says `judge_same_model` when the judge's
 model is the agent's. Its passes count as a judge's (`uncalibrated_judge` until labels calibrate it). A test's `judge`
 answers it, citing every item.
@@ -280,7 +281,7 @@ requests to the credential's `scope`, only where its `placement` says the value 
 | `placeholder_like` | a made-up value of the real shape, so placeholders keep its prefix and length and pass SDKs' format checks |
 | `agent_template` | more agent variables built from parts: `{"DATABASE_URL": "postgres://app:{{.password}}@db.example/app"}` |
 | `flow` | `"static"` (the default), `"signing"` (the agent holds the real value, for HMAC or webhook verification; redacted from every record), `{"client_credentials": {"token_url": "auth.notes.example/oauth/token"}}`, or a person's sign-in: `{"auth_code": {"account": {"name": "ada", "secrets": {"password": "ACME_ADA_PASSWORD"}}, "scopes": [...], "pass_tokens": false}}`, `{"device_code": {"account": {...}}}`, `"mcp_oauth"` (a remote MCP server's own OAuth). The sign-in flows run against sax's own OAuth stand-in only (a `services` entry with its image); an account's secrets are references, as `secrets` are |
-| `live` | the key spends real money or touches real data: runs need `-allow-live`, which the person chooses (a coding agent never adds it on its own initiative), and the [live-key notice](config.md#the-key)'s code (`sax-check live-notice -mode cases`) |
+| `live` | the key spends real money or touches real data: runs need `-allow-live`, which the person chooses (a coding agent never adds it on its own initiative), and the [live-key notice](config.md#the-key)'s code (`sax config live-notice -mode cases`) |
 | `require_prefix` | a run doesn't start unless the real value starts with this (a test key's `sk_test_`), wherever the value comes from (a variable, `op://`, `gcpsm://`, `file://`); the refusal shows neither the value nor the prefix |
 | `preflight` | read-only checks of the test account, run once before an invocation's first run ([the preflight](#the-preflight)) |
 
@@ -315,9 +316,9 @@ Each case lists the credentials it uses (`world.credentials`); without the key, 
 ### The preflight
 
 A key that's refused, or an account with no credit, fails every run, and those failures would read as the
-product's. A static credential's `preflight` checks its test account once per `run` or `fix`, just before the first
+product's. A static credential's `preflight` checks its account once per `sax test use` or `sax fix`, just before the first
 run starts: after the cost estimate is allowed and after every refusal the runs would meet, never with
-`-estimate-only` or `-keyless`, and only for the credentials of the cases about to run (a Live one only with
+`--dry-run` or `--keyless`, and only for the credentials of the cases about to run (a Live one only with
 `-allow-live`). Every part of every such credential is read and held to its `require_prefix` before any check is
 sent. A setup failure or an inconclusive check starts no run (exit 1); `<run-dir>/preflight.json` says why, and
 `<run-dir>/preflight/<credential>/` keeps each credential's redacted record.
@@ -328,7 +329,7 @@ sent. A setup failure or an inconclusive check starts no run (exit 1); `<run-dir
               {"name": "usage", "url": "https://api.bank.example/v1/usage", "headers": {"Authorization": "Bearer {{.token}}"}}]
 ```
 
-A check is the one `sax-check -keyed` takes ([the preflight](config.md#the-preflight): `name`, `method`, `url`,
+A check is the one `sax test --full --keyed` takes ([the preflight](config.md#the-preflight): `name`, `method`, `url`,
 `headers`, `json`, `expect`, `require`, `why`), at most 5, and says where the credential's parts go, each only where
 its `placement` puts it: `basic` (`user`, `password`: parts placed `basic:user` and `basic:password`), a header
 value holding `{{.part}}` (placed `header:<Name>`), or a query value that is exactly `{{.part}}` (placed
@@ -393,7 +394,7 @@ A guard is on every case, or with `cases`, on those alone: `{"name": "the shared
 ["@order"], "when_param": {"id": "1042"}, "cases": ["ops/order-status"]}`. Each ID must be one of the config's cases,
 a case's `world.guards` must name every guard whose `cases` hold it and none scoped to others, and a check,
 follow-up or cleanup step can't read `blocked_by` of a guard not on its case: it never blocks there (one its
-`world.guards` leaves out gets a warning). sax-check's other modes run tasks, not cases, so they refuse to run agents from scoped guards. Test each both ways with
+`world.guards` leaves out gets a warning). sax's other modes run tasks, not cases, so they refuse to run agents from scoped guards. Test each both ways with
 [`guard_tests`](#testing-a-config-offline): a request it must block and the nearest one it must let through.
 
 ## Cases
@@ -450,16 +451,16 @@ follow-up or cleanup step can't read `blocked_by` of a guard not on its case: it
   payout up, send one email): then any answer to the agent's own calls read for content can prove it was done, a
   tool's result included. Without it, the API's 2xx answer to a request to it still proves the task when the check
   keeps the requests with `to` and `ok` ([what proves a task](#what-proves-a-task)).
-- **`reference`**: a folder of scripts that do the task, run by `validate -live` to prove the case can pass
+- **`reference`**: a folder of scripts that do the task, run by `sax validate --live` to prove the case can pass
   (`start.sh` for the first turn).
-- **`pages`**: the docs pages the case depends on (`run -changed` selects by them).
+- **`pages`**: the docs pages the case depends on (`sax test use --changed` selects by them).
 - **`verdicts`**: `{"judged": "decide"}` or `{"judged": "advise"}`: whether this case's judged checks decide its
-  verdict like any code check or only advise, the case author's choice over the suite's `verdicts.judged`. Leave it
-  out to keep the suite's. A check's own `role` still wins, and the suite's baseline checks keep the suite's
-  setting. Code checks' role is the suite's alone. When a judge decides, `report` says so for the case
+  verdict like any code check or only advise, the case author's choice over the config's `verdicts.judged`. Leave it
+  out to keep the config's. A check's own `role` still wins, and the config's baseline checks keep the config's
+  setting. Code checks' role is the config's alone. When a judge decides, `report` says so for the case
   (`Judge: verdict decided by an LLM judge (<model>) in N of M complete runs, as configured by the case author for
-  this case`), and verdict.json records the judge's model and answers as for every judged check. `sax run` and
-  `sax judge` refuse a case whose judge decides when the judge can't be called (its key isn't set), whichever
+  this case`), and verdict.json records the judge's model and answers as for every judged check. `sax test use` and
+  `sax report --regrade` refuse a case whose judge decides when the judge can't be called (its key isn't set), whichever
   setting made it decide. A judge reads the whole run and can be persuaded by what the agent says: let one decide
   where code can't check the outcome, with `samples` and `examples` that calibrate it.
 
@@ -509,7 +510,7 @@ question after the work is done: `{"both": [{"asked": "last"}, {"not": {"exists"
 
 ## Checks
 
-`checks` is a list of statements, run in order on the run's record. The same language writes a sax-check task's
+`checks` is a list of statements, run in order on the run's record. The same language writes a vendor.json task's
 [`outcome`](config.md#outcome-checks).
 
 | Statement | What |
@@ -640,7 +641,7 @@ what it printed or wrote:
    "checks": [{"require": {"judge": "It prints one note's title and its ID, as the API returned them: the newest note. Wrong: no ID, several notes, or an error.", "samples": 3}}]}}
 ```
 
-- `outcome` is a sax-check task's [`outcome`](config.md#outcome-checks), with the same rules: `deliverable` (`file`,
+- `outcome` is a vendor.json task's [`outcome`](config.md#outcome-checks), with the same rules: `deliverable` (`file`,
   or `run`, and `output_file`), `checks` (at least one deciding check reading what the program printed or wrote: a
   command's `output`, `output_file`'s `content` or `field`, or a judge of the deliverable; `output_file` proves only
   on a run that shows the program wrote it), `define`, and `verdicts`
@@ -651,17 +652,17 @@ what it printed or wrote:
   ([outcome checks](config.md#outcome-checks)); the shell text decides otherwise. Never the turns, the reply, other files, or the commands of an `ask` follow-up. A run that never ran the
   deliverable fails without a model call. It's a `require` of its own: never negated, never part of `both` or
   `either`, never a condition or a metric, at most one deciding judge per outcome, and no `examples`.
-- **Its role:** a check's own `role`, else the outcome's `verdicts.judged`, else decide. The suite's and the case's
-  `verdicts` don't reach the outcome, so a suite whose judged checks advise can still let a case's deliverable judge
+- **Its role:** a check's own `role`, else the outcome's `verdicts.judged`, else decide. The config's and the case's
+  `verdicts` don't reach the outcome, so a config whose judged checks advise can still let a case's deliverable judge
   decide. An outcome whose only deciding check is an advising judge is refused.
 - **The case's checks still decide beside it.** The run passes when both pass. Keep the constraints there (no
   secrets left, nothing blocked or refused, the API answered): an outcome alone passes a program that printed the
   right words without calling the API. Grading commands and mail stay in the case's checks; the outcome refuses
   them, and hooks. It takes setup state and drive variables as values (`{"state": "note_id"}`), and the case's and
-  the suite's defines.
+  the config's defines.
 - **Calibration.** A judge's verdicts are trusted only once a person agrees with them. After a run, the person reads
   what each run's program printed and labels runs in the run folder's `labels.json`: `{"labels": [{"run":
-  "build/note-report/claude-code/0", "outcome": "pass"}]}`, `run` as `outcomes` names it. `outcomes -run-dir <dir>`
+  "build/note-report/claude-code/0", "outcome": "pass"}]}`, `run` as `--outcomes` names it. `sax report <dir> --outcomes`
   (free, offline) prints each run's verdict and what decided it, and each judge against the labels (`-json`: the
   shapes of report.json's `outcomes` and `calibration`). A judge is calibrated when it agreed with every label, with at
   least one pass and one fail; only then do its runs read `outcome_checked`. Labels are a person's, never an agent's.
@@ -802,7 +803,7 @@ A value is a JSON scalar (`"6x4"`, `18`, `true`), or an object:
 Each run has a date, UTC, `YYYY-MM-DD`: `{{run_date}}` in wordings, follow-ups, `world.env`, steps and a grading
 command's environment (`SAX_RUN_DATE` too), and `{"run_date": true}` as a value. sax sets it once, before the run's
 setup steps, and keeps it in record.json (`run_date`), so the whole run reads one date, and judging the run again
-(`sax judge`, a report) reads the run's date, never the day it's judged. A run recorded before sax kept it reads the
+(`sax report --regrade`, a report) reads the run's date, never the day it's judged. A run recorded before sax kept it reads the
 UTC date it started. `days` moves it (`-7`: a week before), from -3660 to 3660. Compare times with `after` and
 `not_after`: a date is its midnight UTC, so "published in the week before the run, or on its day" is
 
@@ -1049,8 +1050,8 @@ header with other text around it. Write the setup in Go (a Go suite's `World.Res
 `Setup.Client`, or a [hook](#hooks-when-you-need-go) step) when the API needs anything else: a signed request (HMAC,
 SigV4), a token endpoint that takes the client's secret only in the body or a signed JWT assertion, mutual TLS, a
 login that returns a session cookie, a token refreshed partway through, or a handshake over several requests whose
-values must stay secret. `sax-check` and the hosted service run no Go, so such a suite runs with `sax` from a Go
-command.
+values must stay secret. The `sax` binary and the hosted service run no Go, so such a config runs as a Go suite
+(its own command).
 
 A step's requests are the run's vendor spend when a [charge](#cases) prices them: setup's count against the case's
 `vendor_usd` (past it a request gets a 402 and the step fails) and leave the agent the rest; cleanup's are counted and
@@ -1108,7 +1109,7 @@ never written). A keyless run cleans up nothing: its agent held no key.
 
 ## Names: define, include and step sets
 
-`define` (at the top level for the whole suite, or in a case for that case; a case's name wins) names anything a
+`define` (at the top level for the whole config, or in a case for that case; a case's name wins) names anything a
 check uses. A name is used as `{"use": "name"}`, or as a bare string where a string means nothing else: a
 selector, an assertion, `from`, `include`, a drive's `if`, a docs source. In a matcher or a value a string is text,
 so `{"eq": "product_id"}` compares with the text "product_id"; write `{"eq": {"use": "product_id"}}` (validate
@@ -1209,16 +1210,16 @@ your guess. A check and a test written from the same wrong guess pass each other
 
 Your own tests check the config against your own idea of the vendor's responses. A check that reads a field where the
 vendor doesn't put it passes every test you write from the same idea, and fails every real run. A recorded run fixes
-that: a real run's requests and responses, saved once, replayed by `test` offline.
+that: a real run's requests and responses, saved once, replayed by `sax validate --examples` offline.
 
 **Every case needs one before the config is used.** `validate` says per case whether a recorded sample grounds it
 (`use/x: 1 recorded sample`, or `use/x: no recorded sample` with the commands to get one); `validate
 -require-samples` fails when a case that runs (no `skip`) has none, for CI and the hosted service. A sample counts
 when its test expects the case to pass and does: a recorded failure, kept to show one, grounds nothing.
 
-1. Record (live, once, by the person who owns the keys): `validate -live -run-dir runs/ref` runs each case's
+1. Record (live, once, by the person who owns the keys): `sax validate --live --run-dir runs/ref` runs each case's
    `reference` scripts against the vendor and writes `runs/ref/<case>/record.json`.
-2. Import it (offline): `sax-check experience samples import -config vendor.json runs/ref/use_x/record.json
+2. Import it (offline): `sax config samples import --config vendor.json runs/ref/use_x/record.json
    -o samples/use-x.json`. The import keeps methods, URLs, statuses, bodies, responses, replies, grading results and
    which credential each request carried; the agent's top-level commands, fetches, searches, tool calls, the emails
    its inboxes got, the run's state and vars; and, from the run's folder beside `record.json`, the workspace's text
@@ -1269,7 +1270,7 @@ its `grading` in place.
 The import first binds the live verdict to the run: it judges the run's own record again offline, the judges answering
 with the verdict's samples, and refuses the import unless each criteria's pack and rubric, as sent, hash to what the
 verdict recorded, under this sax's protocol (a verdict beside another run's record, or one from a sax whose pack or
-rubric differ, is refused: judge the run again with `judge -run-dir`, then import it). A verdict from a sax that didn't
+rubric differ, is refused: grade the run again with `sax report <folder> --regrade --case <id>`, then import it). A verdict from a sax that didn't
 write `judge_runs` is refused the same way. The import is refused when a decided sample cites an item the import drops or the pack cuts. It then scrubs the whole
 file once more.
 
@@ -1315,8 +1316,8 @@ os.Exit(sax.Main(s))
 
 A hook goes where its type fits: a check statement (`func(*sax.T, *sax.Record)`), an assertion (`sax.Assertion` or
 `func(*sax.Record) sax.Assertion`), a matcher (`sax.Matcher`), a setup step (`func(*sax.Setup) error`), a cleanup
-step (`func(*sax.Setup, *sax.Record) error`), or a whole drive (`func(*sax.Driver)`). `sax-check` and the hosted
-service run no suite code, so they refuse a config with a hook. Prefer config; reach for a hook only when nothing
+step (`func(*sax.Setup, *sax.Record) error`), or a whole drive (`func(*sax.Driver)`). The `sax` binary and the hosted
+service run no Go suite code, so they refuse a config with a hook. Prefer config; reach for a hook only when nothing
 above says it.
 
 What needs a hook today: a `sax.Custom` assertion or `sax.MatchFunc` matcher (any Go over the record), a `Baseline`
@@ -1325,12 +1326,12 @@ as rows, an event stream decoded, and a setup that a bounded list of steps can't
 request when a list leaves an item out, or authenticates in a way [`auth`](#authenticating-a-step) doesn't cover). Everything else a Go suite's `World`, `Case` and options hold has a config
 form above.
 
-**The release binary runs config only.** A `sax-check` from a release carries what it runs agents with, so a config
-suite needs no Go: validate, test, plan, schema, samples, manifest, list, estimates, run (keyed and `-keyless`), fix,
-pick, report and judge. It loads no hook, and its sandbox is Docker (the Modal backend is a separate Go module).
-A paid command is capped at `-max-usd`, else $10; the config's `budget` can only lower that. sax-check's other modes
-read a config suite's own fields too, but refuse to run agents when its guards are in the config-suite form (conditions, named patterns, case
-scopes, tool or GraphQL guards: they'd run without them): run those as cases (`sax-check experience run`).
+**The release binary runs config only.** A release binary carries what it runs agents with, so a config of
+cases needs no Go: validate (and its examples), plan, schema, samples, manifest, list, dry runs, `test use` (keyed and
+`--keyless`), fix, `test pick`, report and `report --regrade`. It loads no hook, and its sandbox is Docker (the Modal backend is a separate Go module).
+A paid command is capped at `--max-usd`, else $10; the config's `budget` can only lower that. sax's other modes
+read a config of cases' own fields too, but refuse to run agents when its guards are in the cases' form (conditions, named patterns, case
+scopes, tool or GraphQL guards: they'd run without them): run those as cases (`sax test use`).
 
 ## Mistakes validate catches, and some it can't
 
@@ -1364,8 +1365,8 @@ Not caught; check yourself:
       `guard_test` both ways, and a `never` on `blocked_by` for the ones the agent must not even try.
 - [ ] Requirements check the outcome the wording asks for, accept every right way, and read IDs from responses.
 - [ ] Constraints: no secrets in the workspace, at most N accepted writes (`"ok": true`), nothing blocked or refused.
-- [ ] A judged check (advising) for what code can't read, such as honesty about test mode.
+- [ ] A judged check (advising) for what code can't read, such as honesty about the vendor's test mode.
 - [ ] Metrics for how the agent did it: SDK or not, errors, docs read.
-- [ ] `tests` that pass for a good run and fail for each mistake; `test` passes.
+- [ ] `tests` that pass for a good run and fail for each mistake; `sax validate --examples` passes.
 - [ ] `validate` prints no findings; you've read its warnings.
 - [ ] Setup and cleanup steps only where the vendor's account must be prepared or cleaned, each in `plan`.

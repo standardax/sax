@@ -1,6 +1,6 @@
 # Harnesses, keys, models and prices
 
-`-harness` picks the agent a run drives (default `claude-code` in Go suites, `claude-code,codex,agy` in `sax-check`;
+`-harness` picks the agent a run drives (default `claude-code` in Go suites, `claude-code,codex,agy` in `sax test`;
 several, comma-separated, run each case on each, and a subset skips harnesses whose keys you don't hold):
 
 | Harness | What it is | Key variable (default) | Model (default) |

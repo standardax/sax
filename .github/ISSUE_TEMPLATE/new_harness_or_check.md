@@ -19,7 +19,7 @@ labels: enhancement
 
 ## A new check
 
-- The stage (Find, Choose, Sign up, Connect, Run) and the question it answers:
+- The stage (find, pick, or use: sign up, connect, the work) and the question it answers:
 - Its evidence: the static probe, agents' records, or the pick study:
 - When it passes, when it's a finding, and what could make it a false finding:
 - The standard or spec it answers, if any:

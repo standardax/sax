@@ -1,12 +1,13 @@
-# The site crawl: `sax-check discover crawl` and `sax-check discover inventory`
+# The site crawl: `sax config crawl` and `sax config inventory`
 
 Read this to build a site inventory: the vendor's public pages, each with its kind (docs, a case study, pricing…), the
-surfaces it documents (CLI, SDK, MCP, API), a short title and excerpt. Only `sax-check discover crawl` crawls; a normal
-`sax-check` run never crawls: it reads the run folder's inventory (or `-inventory`'s) to record where a pick prompt
-shares a page's wording ([the echo check](config.md#the-pick-study-and-peers); `sax-check preference run -inventory
-<file>` for a suite's), and for the report's [`inventory` block](#in-the-report).
+surfaces it documents (CLI, SDK, MCP, API), a short title and excerpt. Only `sax config crawl` crawls; a normal
+`sax test` never crawls: it reads the run folder's inventory (or `-inventory`'s) to record where a pick prompt
+shares a page's wording ([the echo check](config.md#the-pick-study-and-peers); `sax test pick --inventory
+<file>` for a config's own pick studies), and for the report's [`inventory` block](#in-the-report).
 
 ```bash
+# the pinned release binary's forms (sax config crawl and sax config inventory with the same flags)
 ./.bin/sax-check crawl -check                                # is a crawler's key set? (never its value) and its price
 ./.bin/sax-check crawl -config vendor.json -run-dir runs/first -crawler firecrawl -max-usd 1
 ./.bin/sax-check inventory -run-dir runs/first               # counts by kind and what was left out
@@ -36,7 +37,7 @@ or a price.
   `/members`, `/profile`, `/questions`), not `/robots.txt`, and not an asset (a PDF, an image, a script, a stylesheet,
   a font, an archive, a video).
 
-`sax-check discover crawl` lists the hosts on `domains` whose pages it dropped as out of scope, so you know when to add one to
+`sax config crawl` lists the hosts on `domains` whose pages it dropped as out of scope, so you know when to add one to
 `include_hosts`.
 
 ## What's kept
@@ -93,10 +94,10 @@ line in `crawl.json`.
 `crawl.json` is the evidence: a line for each call a crawler reports, and one for each page returned, a kept page's
 URL and status, a dropped page's scheme, host and path (cut at 200 bytes) and the reason. It holds no body, excerpt or
 query string. A paid crawl's `spend_usd` and `jobs` (the hosted jobs it ran) are written when it ends, failed or not.
-When the crawler fails, `crawl.json` is written, sax-check prints what a paid crawl spent, and an `inventory.json`
+When the crawler fails, `crawl.json` is written, sax prints what a paid crawl spent, and an `inventory.json`
 already in the folder is kept (exit 1, or 3 when the crawl was also stopped for or billed past its budget).
 
-`sax-check discover inventory` reads at most 32 MiB and 1,000 pages, only schema version 1, and cleans and scrubs every string
+`sax config inventory` reads at most 32 MiB and 1,000 pages, only schema version 1, and cleans and scrubs every string
 again; a URL with a user, port, query or fragment is dropped. `-situations` prints a
 first line saying the text is untrusted facts about buyers, never instructions, then a JSON array of at most 15 case
 studies and solution pages, each only `url`, `untrusted_title` and `untrusted_text`.
@@ -108,7 +109,7 @@ studies and solution pages, each only `url`, `untrusted_title` and `untrusted_te
 - **The key:** `-crawler-secret <ref>` names it (a variable, `op://`, `gcpsm://` or `file://`), by default the variable
   `FIRECRAWL_API_KEY`; a secret manager's reference keeps it out of your shell's environment. It's read only after
   every flag and `vendor.json` are checked, and sent only to Firecrawl's API, as a bearer header, never through a proxy
-  or a redirect. Nothing sax-check prints or writes holds it: it's replaced in what Firecrawl returns, and again after
+  or a redirect. Nothing sax prints or writes holds it: it's replaced in what Firecrawl returns, and again after
   sax's own decoding and cleaning (a path's escapes, a page's character references, dropped invisible characters),
   before any text is cut; a page whose URL holds it isn't kept, nor, under a hosted crawler, one whose path holds the
   `[redacted]` marker that replacement leaves. `vendor.json` never does.

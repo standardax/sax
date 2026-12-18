@@ -11,12 +11,12 @@ Reads run folders with no network (`loadRunsFrom`: a `Store`'s `RunFiles` finds 
 below a run folder is read, and a run that crashed or whose upload didn't finish isn't one ([storage](../extend/storage.md)). Case runs are grouped by `-group` (`case`, the default; `harness`, `model`, `wording`, or
 any case label as `key=value`, labels read from the suite) and harness.
 
-A fix's folder (holding `fix.json`) given alone prints fix's report, as `fix` printed it (`-json`: `fix.json` as it
-is): its arms are paired runs, never one set. A fix folder given with others, inside a folder given, or holding a
+A fix's run folder (holding `fix.json`) given alone prints fix's report, as `fix` printed it (`-json`: `fix.json` as it
+is): its arms are paired runs, never one set. A fix's run folder given with others, inside a folder given, or holding a
 fix's arms without `fix.json` (a fix running or stopped) is refused, naming what to run (`report <fix>`, `report
 <fix>/baseline`, `report -compare <fix>/baseline <fix>/candidate`); so are `-v` and another `-group` on one.
-`-failures`, `-runs` and `-compare` read a fix folder's runs. A sax-check folder (holding `probe.json`) gets a note on
-stderr pointing at `sax-check -report`; its runs are reported.
+`-failures`, `-runs` and `-compare` read a fix's runs. A check's run folder (holding `probe.json`) gets a note on
+stderr naming the command that prints its report; its runs are reported.
 
 ## The checklist
 
@@ -105,7 +105,7 @@ with many body conditions, an `Either` of two flows): name what passing means (`
 `Never`). Call it last: `Not`, `Either` and `Both` build a new, unnamed assertion. A name is presentation: it isn't
 part of the case's hash (`sax.lock`), though editing the source that holds it is.
 
-A block whose runs were made with candidate inputs (`run -pages …`, a `fix`'s candidate arm) says so under its
+A block whose runs were made with candidate inputs (`run -pages …`, the arm of a `fix` that runs your change) says so under its
 second line: `Candidates: 1 of 3 runs made with candidate inputs, not the live surface: -pages …`; `-json` has
 `candidate_runs` and `candidates` per group, and `-v` a line.
 
@@ -172,7 +172,7 @@ or intervals; `-json` has them. An assertion only one folder's runs made reads `
 counted. A model whose short name another model in the block shares is shown by its ID. Groups in one folder only
 are listed. `-json` prints the rows (`changes`, as `fix.json`'s, each assertion's with its `id`, its difference and
 interval; the direction is `same` where the text says `no change`) and `only_in_one`, a list of `{"group",
-"harness", "in"}` (`in` is `base` or `candidate`). The runs are independent: for a candidate's effect measured on
+"harness", "in"}` (`in` is `base` or `candidate`). The runs are independent: for a change's effect measured on
 paired runs with a stopping rule, use `fix`.
 
 ## -runs <file>

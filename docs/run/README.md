@@ -26,9 +26,9 @@ sax's internals ([internals](../internals/README.md)).
   failed requirements and checks, then each failing assertion with up to 5 sample runs: what it matched or the run's
   last failed requests and commands, a grading command's outcome, the judge's reason, the reply and the run's files,
   at most 32 KiB. [reports](reports.md#-failures).
-- **Try a candidate once before a paid `fix`:** `test -case use/quote -run-dir trial -pages https://docs.example.com/=out`
-  (or `-pages-url`, `-shim`, `-package`, `-skill`, `-files`, as `fix` takes them). The run is recorded as a candidate's:
-  `report` marks it and `accept` refuses it. [running cases](running.md#a-trial-run-with-candidates).
+- **Try your change once before a paid `fix`:** `test -case use/quote -run-dir trial -pages https://docs.example.com/=out`
+  (or `-pages-url`, `-shim`, `-package`, `-skill`, `-files`, as `fix` takes them). The run is recorded as your change's:
+  `report` marks it and `accept` refuses it. [running cases](running.md#a-trial-run-with-your-change).
 - **Compare two folders of runs:** `report -compare before after`: each assertion's passes in both (`k/n → k/n`) and
   whether it went up or down (`-json`: the difference and its 95% interval). [reports](reports.md#-compare-base-candidate).
 - **Read the results as a checklist:** `report out` (a column per harness, a row per assertion; `-v` the detail,
@@ -77,7 +77,7 @@ sax's internals ([internals](../internals/README.md)).
 
 ## Exit codes
 
-Every command of `sax.Main` (and `sax-check`, docs/check/README.md) exits:
+Every command of `sax.Main` (and `sax`, docs/check/README.md) exits:
 
 | Code | Means |
 |---|---|
