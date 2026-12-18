@@ -131,9 +131,10 @@ func picked(r *runfiles.Report) runfiles.SummaryPicked {
 			for _, pc := range c.Picked {
 				name := strings.ToLower(strings.TrimSpace(pc.Name))
 				switch {
-				case name == product:
+				case pc.Kind == "product", pc.Kind == "" && name == product:
+					// By kind; a report from before kinds by the product's name.
 					h.Picked += pc.K
-				case name == "none" || name == "":
+				case pc.Kind == "none", pc.Kind == "" && (name == "none" || name == ""):
 				default:
 					others[oneLine(pc.Name)] += pc.K
 				}

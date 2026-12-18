@@ -94,7 +94,10 @@ type Prompt struct {
 
 // Study is one pick study: the prompts asked, the peers, and its bounds.
 type Study struct {
-	ID, Segment    string
+	ID, Segment string
+	// Candidates are a head-to-head order's candidates as its question names them (each run's
+	// classification records them); nil for an open study.
+	Candidates     []string
 	Peers          []Peer
 	Prompts        []Prompt
 	Current        []string // versions or setup paths that count as current for the product
@@ -877,7 +880,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 				skip = true
 				return 0, ""
 			}
-			pr = pickRun{Dir: dir, Study: c.st.ID, Segment: c.st.Segment, Prompt: c.prompt.ID, Harness: c.harness, RunnerModel: c.runner, Mode: c.mode, Run: i, Started: time.Now().UTC(), SaxRev: saxrev.Rev()}
+			pr = pickRun{Dir: dir, Study: c.st.ID, Segment: c.st.Segment, Candidates: c.st.Candidates, Prompt: c.prompt.ID, Harness: c.harness, RunnerModel: c.runner, Mode: c.mode, Run: i, Started: time.Now().UTC(), SaxRev: saxrev.Rev()}
 			pr.Text = pickText(c)
 			held := capUSD // the run's share of the cap, its classifier's most included
 			if capSet {

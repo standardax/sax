@@ -55,6 +55,22 @@ func countsByName(m map[string]int) []PickCount {
 	return out
 }
 
+// picksByKind is a pick-share row's picks (keyed kind, NUL, name, as countPick counts them), most
+// first, then by name, each with its kind: the product is counted by kind, never by its name.
+func picksByKind(m map[string]int) []PickCount {
+	out := countsByName(m)
+	for i := range out {
+		out[i].Kind, out[i].Name, _ = strings.Cut(out[i].Name, "\x00")
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].K != out[j].K {
+			return out[i].K > out[j].K
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out
+}
+
 // pickWebSearch is a pick run's web search as recorded; a plain run of a harness that searched
 // before runs recorded it (Codex) counts as on, as the pick report reads it.
 func pickWebSearch(c *results.Classification) string {
@@ -1304,7 +1320,7 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 	})
 	for _, k := range order {
 		a := cells[k]
-		picked, recommended, compared := countsByName(a.picks), countsByName(a.recommended), countsByName(a.compared)
+		picked, recommended, compared := picksByKind(a.picks), countsByName(a.recommended), countsByName(a.compared)
 		top := picked[0]
 		mode := k.mode
 		if k.mode == "plain" && k.web == "on" {
@@ -1380,16 +1396,16 @@ func onModel(runner string) string {
 // pick); an unlisted vendor's names (groups) count once, recommended if any of them is.
 // The product's names (kind "product") count under product, its configured name, when given.
 func countPick(picks, recommended, compared map[string]int, c *results.Classification, groups measure.OutsideGroups, product string) {
-	pick := c.Picked
+	pick, kind := c.Picked, c.PickedKind
 	switch {
 	case pick == "":
-		pick = "none"
+		pick, kind = "none", "none"
 	case c.PickedKind == "outside":
 		pick = groups.Name(c.Study, pick)
 	case c.PickedKind == "product" && product != "":
 		pick = product
 	}
-	picks[pick]++
+	picks[kind+"\x00"+pick]++
 	rec := map[string]bool{}
 	var names []string
 	for _, n := range c.Named {
@@ -1558,7 +1574,7 @@ func (b *builder) ran() []string {
 			out = append(out, m+" tasks")
 		}
 	}
-	if b.rep.PickRuns > 0 {
+	if b.rep.PickRuns > 0 || len(b.rep.HeadToHeads) > 0 {
 		out = append(out, "pick")
 	}
 	return out
@@ -1740,6 +1756,10 @@ func (b *builder) addHeadToHeads(rs []results.Run) {
 			if c == nil || h2hOf(c.Study) != h.ID || !runfiles.EligiblePick(c.Mode) {
 				continue // another study's, or the memory baseline's: never an agent's answer
 			}
+			if len(c.Candidates) > 0 && !sameCandidates(c.Candidates, h.Candidates) {
+				res.Skipped++ // asked against other candidates than the config's now: not this comparison
+				continue
+			}
 			res.Runs++
 			if r.Record != nil {
 				b.sawRun(r.Record.Started)
@@ -1760,6 +1780,9 @@ func (b *builder) addHeadToHeads(rs []results.Run) {
 				res.Harnesses = append(res.Harnesses, c.Harness)
 			}
 			f := namedFirst(c.Text, h.Candidates)
+			if len(c.Candidates) > 0 {
+				f = c.Candidates[0] // the order asked, as the answer recorded it
+			}
 			first[f]++
 			g := c.Harness + "/" + c.RunnerModel + "/" + c.Mode
 			if groups[g] == nil {
@@ -1775,17 +1798,38 @@ func (b *builder) addHeadToHeads(rs []results.Run) {
 				res.Balanced = res.Balanced && g[cand] == g[h.Candidates[0]]
 			}
 		}
+		if res.Skipped > 0 {
+			b.rep.Warnings = append(b.rep.Warnings, fmt.Sprintf("head-to-head %s: %d answers were asked against other candidates than the config's now: left out", h.ID, res.Skipped))
+		}
+		if res.Runs == 0 {
+			continue // it didn't run: nothing to report (the open prompts may have)
+		}
 		b.rep.HeadToHeads = append(b.rep.HeadToHeads, res)
 	}
+}
+
+// sameCandidates reports whether an answer's recorded candidates are the head-to-head's now, in
+// any order.
+func sameCandidates(asked, now []string) bool {
+	if len(asked) != len(now) {
+		return false
+	}
+	for _, c := range asked {
+		if !slices.Contains(now, c) {
+			return false
+		}
+	}
+	return true
 }
 
 // namedFirst is the candidate a head-to-head's question named first ("We've narrowed it to A, B
 // and C."), the longest that fits; "" when the text doesn't say.
 func namedFirst(text string, cands []string) string {
-	_, list, ok := strings.Cut(text, "We've narrowed it to ")
-	if !ok {
+	i := strings.LastIndex(text, "We've narrowed it to ") // sax adds it last: a use case may say it too
+	if i < 0 {
 		return ""
 	}
+	list := text[i+len("We've narrowed it to "):]
 	best := ""
 	for _, c := range cands {
 		if strings.HasPrefix(list, c) && len(c) > len(best) {
