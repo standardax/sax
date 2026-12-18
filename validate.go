@@ -55,7 +55,6 @@ func init() {
 		return ce
 	}
 	saxhook.LiveFacts = func(s any) []string { return hookArg[*Suite](s, "LiveFacts").liveFacts() }
-	saxhook.EvidenceRubricSHA256 = evidenceRubricSHA256
 	saxhook.At = func(t any, where string) { hookArg[*T](t, "At").st.at = where }
 	saxhook.Reads = func(t any, reads string) { hookArg[*T](t, "Reads").st.reads = reads }
 	saxhook.JudgeDeliverable = func(rubric string, samples int, d bundle.Deliverable) any {

@@ -19,6 +19,7 @@ import (
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runfiles"
+	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -160,6 +161,8 @@ func (r *Record) criteriaOutcome(text string) outcome {
 	r.noteEvidenceRun(text, j)
 	return outcome{ok: j.Pass && !j.Undecided, undecided: j.Undecided, j: &j}
 }
+
+func init() { saxhook.EvidenceRubricSHA256 = evidenceRubricSHA256 }
 
 // evidenceRubricSHA256 is the SHA-256 of the evidence judge's instructions (its system prompt)
 // and rubric, as sent: what a recorded judgment is bound to, beside its pack (verdict.JudgeRun's
