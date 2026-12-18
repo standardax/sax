@@ -456,8 +456,10 @@ type Case struct {
 	// the calls that ended in one.
 	ExpectErrors []ExpectedError
 	// Verify names the case's verify steps, whose reads of the vendor's state (Record.VerifyReads)
-	// sax makes before and after the work.
-	Verify []string
+	// sax makes before and after the work, and VerifyRun makes them: phase is PhaseBefore or
+	// PhaseAfter, and each read is recorded with Setup.ObserveVerify. Never run in a keyless run.
+	Verify    []string
+	VerifyRun func(s *Setup, phase string) error
 
 	Drive func(d *Driver)
 	Grade func(g *Grader)

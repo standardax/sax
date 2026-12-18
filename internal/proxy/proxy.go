@@ -483,6 +483,13 @@ func (p *Proxy) prepare(r *http.Request, scheme, target, source string) *entry {
 		Using:   p.sec.using(e.requestHay()),
 	}
 	e.line.Request.Source = source
+	if source == "" && !harness && p.cfg.HostSpendFile != "" {
+		// After the agent's processes were stopped, the exercise's app is the only one left in the
+		// agent's container: the host's file says so, and in which phase (its time is the proxy's).
+		if h, ok := readHostFile(p.cfg.HostSpendFile); ok && h.Exercise != "" {
+			e.line.Request.Source, e.line.Request.Phase = ExerciseSource, h.Exercise
+		}
+	}
 	if tc != nil && tc.port != 0 && source == "" {
 		p.warnRestricted(host, e.line.Request.Using)
 	}

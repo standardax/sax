@@ -1824,11 +1824,9 @@ var fieldClass = map[string]func(c *Case){
 	"Case.Exclusive":   nil,
 	"Case.OneOff":      nil,
 	"Case.KeyOptional": nil,
-	// An exercise and verify steps are graded from a record that holds them, but this build
-	// doesn't run them yet.
-	"Case.Exercise": func(c *Case) {
-		c.Exercise = &Exercise{Start: []string{"npm", "start"}, Ready: ExerciseReady{URL: "http://localhost:3000/"}}
-	},
+	"Case.Exercise":    nil,
+	"Case.VerifyRun":   nil,
+	// Verify names without a VerifyRun to make the reads: refused.
 	"Case.Verify":       func(c *Case) { c.Verify = []string{"sub"} },
 	"Case.ExpectErrors": nil,
 	"Case.Drive":        nil,

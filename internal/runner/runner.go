@@ -5,7 +5,7 @@
 // A run, under one deferred teardown and the case's Exclusive locks:
 //
 //	credentials → sidecars (services, inboxes, the browser) and inboxes → Reset → session (Drive)
-//	→ collect (services' snapshots) → Grade → stop → post-session notes → Cleanup → services'
+//	→ collect (services' snapshots) → the exercise (exercise.go), with its verify reads → Grade → stop → post-session notes → Cleanup → services'
 //	logs → the process trace → Judge → snapshot redaction → redacted record.json and verdict.json → sidecars removed
 //	→ unlock
 //
@@ -111,6 +111,9 @@ type Spec struct {
 	// counted by the proxy from the session's start until grading's (proxy.Config.MaxRequests);
 	// recorded as rec.Record.RequestCap.
 	MaxRequests int
+	// Exercise, when set, is tried after the session (exercise.go): the app the agent left is
+	// started and sent what a user would, after every process of the agent's is stopped.
+	Exercise *ExerciseSpec
 	// VendorLeft, when VendorLeftSet, is what's left of the cross-run vendor budgets for this
 	// run (a case's CaseVendorUSD, the suite's VendorBudget, as measure's ledger counts them): a
 	// further cap on its vendor spend, and a refusal at it stops the run ("vendor budget").
@@ -202,6 +205,10 @@ type Hooks struct {
 	Drive   func(Handle)
 	Grade   func(GradeHandle)
 	Cleanup func(SetupHandle, *rec.Record) error
+	// Verify reads the vendor's state for the case's verify steps, phase "before" or "after"
+	// (around the session, or around the exercise), recording each read through the handle's
+	// Observe. Never run in a keyless run.
+	Verify func(h SetupHandle, phase string) error
 	// Judge judges the record after Cleanup, with the real values still in the snapshots. It
 	// returns no error: a judge that fails is an undecided verdict. An interrupted run isn't
 	// judged.
@@ -380,6 +387,12 @@ type run struct {
 
 	// exec, in tests, stands in for the sandbox's Exec in Grade.
 	exec func(ctx context.Context, argv []string, opt sandbox.ExecOptions) (sandbox.ExecResult, error)
+	// execRoot stands in for the sandbox's root exec in tests (the exercise's curl).
+	execRoot func(ctx context.Context, argv []string, opt sandbox.ExecOptions) (sandbox.ExecResult, error)
+	// exerciseLines are the proxy's lines read while the exercise settled (collectExercise).
+	exerciseLines []rec.Request
+	// exerciseLog is the app's log in the sandbox (startApp).
+	exerciseLog string
 	// isolation, in tests, stands in for the sandbox's grading snapshot and kill (gradesnap.go).
 	isolation *gradeIsolation
 	// gradeSnapped: the grading snapshot is made; gradeSnapErr: making it failed, so no grading
@@ -490,6 +503,9 @@ func newRun(ctx context.Context, spec Spec, hooks Hooks, h *harness) (*run, erro
 	}
 	r.rec.SuiteRev = spec.SuiteRev
 	r.rec.SaxRev = saxrev.Rev()
+	if spec.Exercise != nil {
+		r.rec.RunToken = newRunToken() // never in the agent's environment, prompt or files
+	}
 	r.rec.RequestCap = max(spec.MaxRequests, 0)
 	r.rec.Candidates = spec.Candidates
 	if err := r.keylessStart(); err != nil {
