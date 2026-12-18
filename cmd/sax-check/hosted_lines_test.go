@@ -115,11 +115,32 @@ func TestV2SuiteDir(t *testing.T) {
 	if code != 2 || !strings.Contains(errb.String(), "its own folder") {
 		t.Errorf("outside: %d %s", code, errb.String())
 	}
+	// A folder inside the config's is another folder: its repo and setup_files aren't the ones
+	// the expansion's digest covers.
+	errb.Reset()
+	sub := filepath.Join(filepath.Dir(cfg), "samples")
+	code = runCasesCmd(context.Background(), casesFlags{}, cfg, lineOf([]string{"run", "-all", "-estimate-only", "-suite-dir", sub}), &out, &errb)
+	if code != 2 || !strings.Contains(errb.String(), "its own folder") {
+		t.Errorf("inside: %d %s", code, errb.String())
+	}
+	// Every pillar: a preference run of a v2 config too.
+	c, err := LoadConfig(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := prepareSuiteCommand(c, modePick, parseCommand("pick", []string{"-suite-dir", sub}), filepath.Dir(cfg), &out); err == nil {
+		t.Error("a v2 preference run read another -suite-dir")
+	}
+	if _, err := prepareSuiteCommand(c, modePick, parseCommand("pick", []string{"-suite-dir", filepath.Dir(cfg)}), filepath.Dir(cfg), &out); err != nil {
+		t.Errorf("its own folder: %v", err)
+	}
 	base, out2 := t.TempDir(), t.TempDir()
 	os.MkdirAll(filepath.Join(base, "sub"), 0o700)
 	os.Symlink(out2, filepath.Join(base, "link"))
-	if !within(base, filepath.Join(base, "sub")) || within(base, filepath.Dir(base)) || within(base, filepath.Join(base, "link")) {
-		t.Error("within")
+	os.Symlink(base, filepath.Join(out2, "back"))
+	if !sameDir(base, base) || sameDir(base, filepath.Join(base, "sub")) || sameDir(base, filepath.Dir(base)) ||
+		sameDir(base, filepath.Join(base, "link")) || !sameDir(base, filepath.Join(out2, "back")) || sameDir(base, filepath.Join(base, "none")) {
+		t.Error("sameDir")
 	}
 	// A vendor.json of tasks run keyless always gets run's -keyless first, whatever its flags hold.
 	p, err := prepareSuiteCommand(&Config{}, modeKeyless, parseCommand("run", []string{"-run-dir", "-keyless"}), ".", &out)

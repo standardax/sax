@@ -385,7 +385,7 @@ needs its row in the table, by hand.
 
 - `internal/conffmt`: 1.2k lines; imports nothing from the module.
 
-- `internal/configv2`: 7.9k lines; imports mention, pattern, saxrev, secrets.
+- `internal/configv2`: 7.9k lines; imports mention, optin, pattern, saxrev, secrets.
 
 - `internal/crawl`: 1.9k lines; imports detect, mcptool, netguard, probe, redact, secrets.
 
@@ -519,7 +519,7 @@ needs its row in the table, by hand.
 
 - `internal/suite`: 230 lines; imports bundle, detect, llm, manifest, measure, pattern, rec, redact, runner, sandbox, srcscan, verdict.
 
-- `internal/summary`: 680 lines; imports checkcatalog, runfiles, verdict.
+- `internal/summary`: 920 lines; imports checkcatalog, runfiles, verdict.
 
 - `internal/textfmt`: 320 lines; imports nothing from the module.
 

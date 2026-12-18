@@ -113,8 +113,9 @@ isn't edited; a write that fails part way names the files it wrote.
 What an approved plan binds to is the expansion's digest: the defaults it was expanded with (`defaults_rev`), the sax
 that expanded it, the document, and a digest of each folder a run copies in (a case's `repo/<name>` and
 `setup_files`, `preference.repo`: every file's path, contents and whether it's executable, links as their text,
-`.git` left out). `config expand -map` shows them. A folder not there yet counts as absent; one over 100,000 entries
-or 1 GiB is named but not read (`W-ASSET-LARGE`). A command binds its plan to the expansion it loaded, never to a
+`.git` and `node_modules` included, as the run copies them; a `repo_git`'s URL and commit). `config expand -map` shows
+them. A folder not there yet counts as absent; one over 100,000 entries or 1 GiB is refused (`V-ASSET-LARGE`): keep
+installed dependencies and build output out of a starter repo. `repo_git.ref` is a full 40-hex commit. A command binds its plan to the expansion it loaded, never to a
 second read. A v2 case's hash in `sax.lock` covers its defaults and its folders' digests too (its basis says `v2`),
 so editing its starting repo makes its acceptance stale. The digests are the folders when the config loaded: the run
 copies them when it starts.
@@ -244,7 +245,8 @@ the fact names) proves the task by that rejection, read for content, as a 2xx an
 either), and any other non-2xx proving status is refused (`V-UNDECLARED-ERROR`).
 
 A setup folder holding an app (`package.json`, `go.mod` and the like, at any depth) needs an exercise too
-(`V-REPO-EXERCISE`); past 2,000 entries or 8 levels sax looks no further and warns (`W-SETUP-FILES`). A `response`
+(`V-REPO-EXERCISE`); a folder sax can't look through whole (past 2,000 entries or 8 levels, or unreadable) is
+refused (`V-SETUP-FILES`). A `response`
 fact decides but never proves: the app's own answer is the app's word. Under an exercise, a `state` transition proves
 only when tied to `{{run.token}}` (the read after carries it, or the read names the object it names;
 `V-UNCORRELATED` otherwise).
