@@ -1932,14 +1932,15 @@ func askedText(c *results.Classification, text string) bool {
 
 // otherWording reports whether an open prompt's answer was asked other words than the config's
 // prompt of its ID now (a report rebuilt after the prompt changed), or a prompt the config no
-// longer has. An answer that doesn't record its question (Text "") isn't checked.
+// longer has (or no prompt it can name). An answer that doesn't record its words (Text "") is
+// checked by its prompt's ID alone.
 func (b *builder) otherWording(c *results.Classification) bool {
-	if b.c.Pick == nil || c.Text == "" {
+	if b.c.Pick == nil {
 		return false
 	}
 	for _, p := range b.c.Pick.Prompts {
 		if p.ID == c.Prompt {
-			return !askedText(c, p.Text)
+			return c.Text != "" && !askedText(c, p.Text)
 		}
 	}
 	return true

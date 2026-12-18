@@ -99,6 +99,8 @@ func TestV2KeysValidatedThenRefused(t *testing.T) {
 		{"expect a query", `"expect": {"errors": {"GET /v1/notes?x=1": [404]}}`, `want "METHOD /path"`},
 		{"empty criteria", `"criteria": " "`, `criteria is empty`},
 		{"expect a success", `"expect": {"errors": {"GET /v1/notes/{id}": [200]}}`, `200 isn't an error status`},
+		{"expect a broken param", `"expect": {"errors": {"GET /v1/notes/{id": [404]}}`, `want "METHOD /path"`},
+		{"expect a mid-path star", `"expect": {"errors": {"GET /v1/*/notes": [404]}}`, `want "METHOD /path"`},
 		{"expect a bad endpoint", `"expect": {"errors": {"/v1/notes": [404]}}`, `want "METHOD /path"`},
 		{"expect nothing", `"expect": {}`, `expect needs "errors"`},
 	} {
