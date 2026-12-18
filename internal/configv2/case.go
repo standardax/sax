@@ -108,45 +108,7 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 		e.guard(g, id)
 	}
 
-	// The world.
-	world := newObj()
-	creds := slices.Clone(cc.agentKeys)
-	for _, k := range e.keyOrder {
-		if cc.sc.keys[k] && !slices.Contains(creds, k) {
-			creds = append(creds, k)
-		}
-	}
-	world.set("credentials", creds)
-	if r := c.Get("repo"); r != nil {
-		name := text(r)
-		if !repoNameRE.MatchString(name) {
-			e.d.errAt(r, "V-CASE", fmt.Sprintf("repo %q names a folder under repo/", name), "write repo: taskly for repo/taskly")
-		}
-		world.set("repo", "repo/"+name)
-	}
-	if r := c.Get("repo_git"); r != nil {
-		world.set("repo_git", value(r))
-	}
-	if p := c.Get("prepare"); p != nil {
-		world.set("prepare", value(p))
-	}
-	if env := c.Get("env"); env != nil {
-		for _, k := range env.Keys {
-			if hasTemplate(text(env.Get(k))) {
-				e.d.errAt(env.Get(k), "V-TEMPLATE", "env values are literal", "")
-			}
-		}
-		world.set("env", value(env))
-	}
-	if sf := c.Get("setup_files"); sf != nil {
-		world.set("setup_files", value(sf))
-	}
-	if len(setup) > 0 {
-		world.set("setup", setup)
-	}
-	if len(cleanup) > 0 {
-		world.set("cleanup", cleanup)
-	}
+	world := e.caseWorld(c, cc, setup, cleanup)
 
 	// Wordings, and the drive.
 	wordings, vars := e.wordings(c, cc)
@@ -200,6 +162,51 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 	}
 	out.set("checks", checks)
 	return out
+}
+
+// caseWorld is a case's v1 world: its credentials (the agent's keys, then the host keys its
+// steps use), starter repo, environment and steps.
+func (e *expander) caseWorld(c *Node, cc *caseCtx, setup, cleanup []any) *obj {
+	world := newObj()
+	creds := slices.Clone(cc.agentKeys)
+	for _, k := range e.keyOrder {
+		if cc.sc.keys[k] && !slices.Contains(creds, k) {
+			creds = append(creds, k)
+		}
+	}
+	world.set("credentials", creds)
+	if r := c.Get("repo"); r != nil {
+		name := text(r)
+		if !repoNameRE.MatchString(name) {
+			e.d.errAt(r, "V-CASE", fmt.Sprintf("repo %q names a folder under repo/", name), "write repo: taskly for repo/taskly")
+		}
+		world.set("repo", "repo/"+name)
+	}
+	if r := c.Get("repo_git"); r != nil {
+		world.set("repo_git", value(r))
+	}
+	if p := c.Get("prepare"); p != nil {
+		world.set("prepare", value(p))
+	}
+	if env := c.Get("env"); env != nil {
+		for _, k := range env.Keys {
+			if hasTemplate(text(env.Get(k))) {
+				e.d.errAt(env.Get(k), "V-TEMPLATE", "env values are literal", "")
+			}
+		}
+		world.set("env", value(env))
+	}
+	if sf := c.Get("setup_files"); sf != nil {
+		world.set("setup_files", value(sf))
+	}
+	if len(setup) > 0 {
+		world.set("setup", setup)
+	}
+	if len(cleanup) > 0 {
+		world.set("cleanup", cleanup)
+	}
+
+	return world
 }
 
 func factOrigin(f *fact) string {

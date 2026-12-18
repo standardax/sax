@@ -505,55 +505,13 @@ func metadataOnly(b *Node) bool {
 // requestSelector builds the selector a request fact reads: one per endpoint when they differ
 // in method or bind templates, joined with or.
 func (e *expander) requestSelector(n *Node, eps []endpoint, cc *caseCtx, agent bool) (any, bool) {
-	answer := newObj()
-	ok := true
-	if b := n.Get("body"); b != nil {
-		m, good := e.matcherMap(b, cc, inVerify)
-		ok = ok && good
-		answer.set("with_resp", m)
-	}
-	if it := n.Get("item"); it != nil {
-		at, has, good := e.item(it, cc)
-		ok = ok && good
-		if good {
-			wr, _ := answer.get("with_resp").(*obj)
-			if wr == nil {
-				wr = newObj()
-				answer.set("with_resp", wr)
-			}
-			m := newObj("has", newObj("fields", has))
-			if prev := wr.get(at); prev != nil {
-				m = newObj("all_of", []any{prev, m})
-			}
-			wr.set(at, m)
-		}
-	}
-	if h := n.Get("headers"); h != nil {
-		m, good := e.matcherMap(h, cc, inVerify)
-		ok = ok && good
-		answer.set("with_resp_header", m)
-	}
-	if st := n.Get("http_status"); st != nil {
-		m, good := e.matcher(st, cc, inVerify)
-		ok = ok && good
-		if only2xx(st) {
-			answer.set("ok", true)
-		}
-		answer.set("status", m)
-	} else if okn := n.Get("ok"); okn != nil {
-		if okn.Bool {
-			answer.set("ok", true)
-		}
-	} else {
-		answer.set("ok", true)
-	}
+	answer, ok := e.answerFilters(n, cc)
 	if !ok {
 		return nil, false
 	}
 	sent := newObj()
 	if s := n.Get("sent"); s != nil {
-		for k, to := range map[string]string{"body": "with_body", "query": "with_query", "headers": "with_header"} {
-			_ = to
+		for _, k := range []string{"body", "query", "headers"} {
 			if m := s.Get(k); m != nil {
 				mm, good := e.matcherMap(m, cc, inVerify)
 				if !good {
@@ -562,7 +520,6 @@ func (e *expander) requestSelector(n *Node, eps []endpoint, cc *caseCtx, agent b
 				sent.set(map[string]string{"body": "with_body", "query": "with_query", "headers": "with_header"}[k], mm)
 			}
 		}
-		sent = sortedObj(sent, []string{"with_body", "with_query", "with_header"})
 	}
 	if c := n.Get("client"); c != nil {
 		m, good := e.matcher(c, cc, inVerify)
@@ -673,6 +630,54 @@ func (e *expander) requestSelector(n *Node, eps []endpoint, cc *caseCtx, agent b
 		sel.set(k, answer.vals[k])
 	}
 	return sel, true
+}
+
+// answerFilters are a request fact's filters on the vendor's answer: body, item, headers, and
+// the status (2xx by default, and ok whenever only 2xx is accepted).
+func (e *expander) answerFilters(n *Node, cc *caseCtx) (*obj, bool) {
+	answer := newObj()
+	ok := true
+	if b := n.Get("body"); b != nil {
+		m, good := e.matcherMap(b, cc, inVerify)
+		ok = ok && good
+		answer.set("with_resp", m)
+	}
+	if it := n.Get("item"); it != nil {
+		at, has, good := e.item(it, cc)
+		ok = ok && good
+		if good {
+			wr, _ := answer.get("with_resp").(*obj)
+			if wr == nil {
+				wr = newObj()
+				answer.set("with_resp", wr)
+			}
+			m := newObj("has", newObj("fields", has))
+			if prev := wr.get(at); prev != nil {
+				m = newObj("all_of", []any{prev, m})
+			}
+			wr.set(at, m)
+		}
+	}
+	if h := n.Get("headers"); h != nil {
+		m, good := e.matcherMap(h, cc, inVerify)
+		ok = ok && good
+		answer.set("with_resp_header", m)
+	}
+	if st := n.Get("http_status"); st != nil {
+		m, good := e.matcher(st, cc, inVerify)
+		ok = ok && good
+		if only2xx(st) {
+			answer.set("ok", true)
+		}
+		answer.set("status", m)
+	} else if okn := n.Get("ok"); okn != nil {
+		if okn.Bool {
+			answer.set("ok", true)
+		}
+	} else {
+		answer.set("ok", true)
+	}
+	return answer, ok
 }
 
 // f2k is a request fact's fact key.

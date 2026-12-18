@@ -165,33 +165,7 @@ func (e *expander) step(s *Node, phase string, sc *stepCtx) any {
 		return nil
 	}
 	if sv := s.Get("save"); sv != nil {
-		var saves []any
-		for _, k := range sv.Keys {
-			if !nameRE.MatchString(k) {
-				e.d.errAt(sv.Fields[k], "V-STEP", fmt.Sprintf("%q can't name a saved value", k), "use lower-case letters, digits and _")
-				continue
-			}
-			v := sv.Fields[k]
-			kind, path := "state", ""
-			if v.Kind == Map && v.Has("list") && len(v.Keys) == 1 {
-				kind, path = "state_list", text(v.Get("list"))
-			} else if p, ok := v.Text(); ok && v.Kind == String {
-				path = p
-			} else {
-				e.d.errAt(v, "V-STEP", "save takes {name: path} or {name: {list: path}}", "")
-				continue
-			}
-			if _, dup := sc.saved[k]; dup {
-				e.d.errAt(v, "V-STEP", fmt.Sprintf("%s is saved twice", k), "give each saved value its own name")
-				continue
-			}
-			if phase == "setup" {
-				sc.saved[k] = kind
-				sc.order = append(sc.order, k)
-			}
-			saves = append(saves, newObj(kind, k, "path", path))
-		}
-		out.set("save", saves)
+		out.set("save", e.stepSaves(sv, phase, sc))
 	}
 	for _, k := range []string{"for_each", "where", "issue", "on_error"} {
 		if v := s.Get(k); v != nil {
@@ -199,6 +173,38 @@ func (e *expander) step(s *Node, phase string, sc *stepCtx) any {
 		}
 	}
 	return out
+}
+
+// stepSaves lowers save: {name: path} and {name: {list: path}}; a setup's names are recorded
+// for templates and the stray check.
+func (e *expander) stepSaves(sv *Node, phase string, sc *stepCtx) []any {
+	var saves []any
+	for _, k := range sv.Keys {
+		if !nameRE.MatchString(k) {
+			e.d.errAt(sv.Fields[k], "V-STEP", fmt.Sprintf("%q can't name a saved value", k), "use lower-case letters, digits and _")
+			continue
+		}
+		v := sv.Fields[k]
+		kind, path := "state", ""
+		if v.Kind == Map && v.Has("list") && len(v.Keys) == 1 {
+			kind, path = "state_list", text(v.Get("list"))
+		} else if p, ok := v.Text(); ok && v.Kind == String {
+			path = p
+		} else {
+			e.d.errAt(v, "V-STEP", "save takes {name: path} or {name: {list: path}}", "")
+			continue
+		}
+		if _, dup := sc.saved[k]; dup {
+			e.d.errAt(v, "V-STEP", fmt.Sprintf("%s is saved twice", k), "give each saved value its own name")
+			continue
+		}
+		if phase == "setup" {
+			sc.saved[k] = kind
+			sc.order = append(sc.order, k)
+		}
+		saves = append(saves, newObj(kind, k, "path", path))
+	}
+	return saves
 }
 
 func (n *Node) keysOrNil() []string {
