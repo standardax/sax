@@ -10,7 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/standardax/sax/checkconfig"
 	"github.com/standardax/sax/internal/cli"
+	"github.com/standardax/sax/saxconfig"
 )
 
 // hostedLines are the command lines hosted runs (HOSTED-CLI-CHANGES.md §1), with tasks.json a
@@ -121,5 +123,23 @@ func TestV2SuiteDir(t *testing.T) {
 	p, err := prepareSuiteCommand(&Config{}, modeKeyless, "run", []string{"-run-dir", "-keyless"}, ".", &out)
 	if fw := p.forwarded("."); err != nil || slices.Index(fw, "-keyless") > slices.Index(fw, "-run-dir") {
 		t.Errorf("keyless tasks: %v %v", p.forwarded("."), err)
+	}
+}
+
+// TestConfigParallel: a config suite's limits.parallel is run's -parallel when the command gives
+// none; an explicit -parallel (hosted's) stands; other commands get none.
+func TestConfigParallel(t *testing.T) {
+	c := &saxconfig.Config{Vendor: &checkconfig.Config{Limits: &checkconfig.LimitsConf{Parallel: 3}}}
+	if got := configParallel(c, "run", []string{"-all"}); strings.Join(got, " ") != "-parallel 3" {
+		t.Errorf("no -parallel: %v", got)
+	}
+	if got := configParallel(c, "run", []string{"-all", "-parallel", "2"}); got != nil {
+		t.Errorf("explicit -parallel: %v", got)
+	}
+	if got := configParallel(c, "validate", nil); got != nil {
+		t.Errorf("validate: %v", got)
+	}
+	if got := configParallel(&saxconfig.Config{Vendor: &checkconfig.Config{}}, "run", nil); got != nil {
+		t.Errorf("no limits: %v", got)
 	}
 }

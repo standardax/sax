@@ -781,6 +781,7 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	fwd = append(fwd, configParallel(c, cmdName, cmdArgs)...)
 	if err := capCases(c, cmdName, cmdArgs); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
@@ -868,6 +869,18 @@ func casesForward(c *saxconfig.Config, cmdName string, cmdArgs []string, cfgDir 
 		return nil, errors.New("-suite-dir: a v2 config's runs read its files from its own folder: leave -suite-dir out (or give that folder)")
 	}
 	return []string{cmdName}, nil
+}
+
+// configParallel is the -parallel a config's limits.parallel gives run when the command
+// gives none (an explicit -parallel stands as given); nothing otherwise.
+func configParallel(c *saxconfig.Config, cmdName string, cmdArgs []string) []string {
+	if cmdName != "run" || c.Vendor == nil || c.Vendor.Limits == nil || c.Vendor.Limits.Parallel <= 0 {
+		return nil
+	}
+	if _, given, _ := singleFlagValue(cmdArgs, "parallel"); given {
+		return nil
+	}
+	return []string{"-parallel", strconv.Itoa(c.Vendor.Limits.Parallel)}
 }
 
 // within reports whether dir is base or a folder inside it (both made absolute, links followed;
