@@ -56,31 +56,13 @@ func (l *StringList) Set(v string) error { *l = append(*l, v); return nil }
 // fixMain is `sax fix`: it returns the process's exit code.
 func fixMain(ctx context.Context, w io.Writer, s *suite.Suite, args []string) int {
 	fs := flag.NewFlagSet("fix", flag.ContinueOnError)
-	var a FixArgs
-	fs.StringVar(&a.O.Case, "case", "", "case ID")
-	fs.StringVar(&a.O.RunDir, "run-dir", "", "the case's fix folder (created): record/0, baseline/<i>, candidate/<i>, the cassette and fix.json")
-	a.Cand.Flags(fs, "in the candidate arm")
-	a.Cost.Flags(fs)
-	a.Plan.Flags(fs)
-	fs.IntVar(&a.N, "n", 20, "the most runs per arm")
-	fs.Var(&a.History, "history", "a folder of saved runs, for the cost estimate (repeatable)")
-	fs.BoolVar(&a.Strict, "strict-replay", false, "after the recording run, answer reads the cassette doesn't have with 504 rather than fetch them live")
-	fs.StringVar(&a.Cassette, "cassette", "", "the cassette's folder (default <run-dir>/cassette; another fix's to share its recording)")
-	fs.StringVar(&a.Base, "base", "", "the revision branch changes are counted from, for the refusal when both the suite and -pages changed (default main, else master)")
-	fs.StringVar(&a.O.Wording, "wording", "", "the wording every run uses (default: rotated by the pair's index)")
-	fs.StringVar(&a.O.Harness, "harness", harness.Default, "the agent: "+harness.AgentList())
-	fs.StringVar(&a.O.Model, "model", "", "the harness's model, bare or harness=model (default: sax.lock's, else the harness's)")
-	fs.StringVar(&a.O.Image, "image", "", "the agent image, bare or harness=image (default: sax.lock's, else the harness's built-in image)")
-	fs.StringVar(&a.O.HarnessKeyEnv, "harness-key-env", "", "variable holding the harness's API key, bare or harness=var (default: the harness's: "+keyEnvDefaults()+")")
-	fs.StringVar(&a.O.JudgeModel, "judge-model", "", "the judge's model (default: sax.lock's, else the provider's)")
-	fs.StringVar(&a.O.JudgeKeyEnv, "judge-key-env", "", "the judge's key: a variable or a secret reference")
-	jsel := judgeFlags(fs)
-	fs.StringVar(&a.O.SuiteDir, "suite-dir", ".", "the suite's package directory (paths in cases are relative to it)")
-	confirmPrices := pricesFlags(fs, &a.O.PricesFile, "a JSON price table laid over the built-in one, for harnesses that report tokens ("+strings.Join(tokenPricedTitles(), ", ")+") and the judge's model")
-	runFlags(fs, &a.O)
+	var f fixFlags
+	f.register(fs)
+	jsel, confirmPrices := f.jsel, f.confirmPrices
 	if code, ok := parseFlagsTo(fs, args, w, os.Stderr); !ok {
 		return code
 	}
+	a := f.a
 	if limitsRefused(s, a.Cost.EstimateOnly) {
 		return 2
 	}
