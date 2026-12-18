@@ -271,6 +271,8 @@ func TestMalformedTimelineNotGraded(t *testing.T) {
 		{"no isolation", func(e *rec.Exercise) { e.Isolated = 0 }, verdict.StateNotGraded},
 		{"isolated after the start", func(e *rec.Exercise) { e.Isolated = 150 * time.Second }, verdict.StateNotGraded},
 		{"ready after the end", func(e *rec.Exercise) { e.ReadyAt = 250 * time.Second }, verdict.StateNotGraded},
+		// The app never answered ready: the exercise failed (it never ran), and the run fails.
+		{"never ready", func(e *rec.Exercise) { e.ReadyAt, e.Ran, e.Failed = 0, false, "ready never answered" }, verdict.StateFail},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := tokenTransitionCase(active, canceled)
