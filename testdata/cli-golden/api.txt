@@ -231,6 +231,17 @@ const (
     status is kept as the server sent it: a GraphQL API may answer a missing key
     with 200 and an error.
 
+const (
+	PhaseStartup = rec.PhaseStartup
+	PhaseSettle  = rec.PhaseSettle
+	PhaseBefore  = rec.PhaseBefore
+	PhaseAfter   = rec.PhaseAfter
+)
+    The phases of an exercise's requests (Request.Phase): PhaseStartup before
+    the app answered ready, "request:<id>" while request <id> was the latest
+    the exercise sent (PhaseRequest), and PhaseSettle after the last one.
+    A verify read's phase is PhaseBefore or PhaseAfter.
+
 const FakeRunDate = "2026-01-01"
     FakeRunDate is a Fake's run date (Record.RunDate) until Fake.RunDate sets
     another: fixed, so a check that compares with the run's date judges a Fake
@@ -258,6 +269,10 @@ func Main(s *Suite) int
     Every command's flags are in docs/run/flags.md (generated from these
     flag sets); what they do is in docs/run/README.md, and fix's in
     docs/improve/README.md.
+
+func PhaseRequest(id string) string
+    PhaseRequest is the phase of the app's requests while the exercise's request
+    id was the latest it sent: "request:<id>".
 
 
 TYPES
@@ -450,6 +465,17 @@ type Case struct {
 	// Exclusive names resources runs of this case share (a team-wide contact list); runs of
 	// cases sharing any name never overlap.
 	Exclusive []string
+
+	// Exercise, when set, tries the work the way a user would after the agent's last turn (see
+	// Exercise); then only the exercise's evidence proves the task, and the agent's own requests
+	// only support it. A config suite sets it with suite_version 2.
+	Exercise *Exercise
+	// ExpectErrors are error answers the task asks for on purpose: the ExpectedError filter keeps
+	// the calls that ended in one.
+	ExpectErrors []ExpectedError
+	// Verify names the case's verify steps, whose reads of the vendor's state (Record.VerifyReads)
+	// sax makes before and after the work.
+	Verify []string
 
 	Drive func(d *Driver)
 	Grade func(g *Grader)
@@ -823,6 +849,71 @@ func (e ExecResult) Passed() Assertion
     never when its checks file was there but couldn't be read (its checks are
     unknown).
 
+type Exercise struct {
+	Start    []string
+	Ready    ExerciseReady
+	Requests []ExerciseRequest
+	Settle   ExerciseSettle
+}
+    Exercise tries the work the way a user would, after the agent's last turn:
+    sax stops every process of the agent's and checks none is left, starts
+    the app with Start in the workspace the agent left (as the agent's user,
+    with a minimal environment), waits for Ready to answer 2xx, sends each
+    request in Requests in turn, waits for the app to settle, and stops it.
+    The app's requests through the proxy are recorded with Source FromExercise
+    and their Phase. The run's token ({{run.token}} in a request's URL, Header
+    or Body) is a value no agent turn ever saw.
+
+type ExerciseReady struct {
+	URL    string
+	Within time.Duration
+}
+    ExerciseReady is the URL on localhost sax polls until it answers 2xx,
+    at most Within (default 60s).
+
+type ExerciseRequest struct {
+	ID, Method, URL string
+	Header          map[string]string
+	Body            []byte
+	Within          time.Duration // default 20s
+}
+    ExerciseRequest is one request the exercise sends the app: its ID names its
+    phase.
+
+type ExerciseResult struct {
+	// Ran says the exercise sent its first request; Failed says why the app failed it, and Void
+	// why sax's own side did (both "" when it didn't).
+	Ran          bool
+	Failed, Void string
+
+	// Has unexported fields.
+}
+    ExerciseResult is what the case's exercise did.
+
+func (e ExerciseResult) Answers() Requests
+    Answers is the app's answers to the exercise's requests, each as a request
+    sax made (its Phase the request's, "request:<id>"): what the app said back.
+
+func (e ExerciseResult) Recorded() bool
+    Recorded reports whether the record holds an exercise at all.
+
+func (e ExerciseResult) Requests() Requests
+    Requests is the app's requests through the proxy while the exercise ran
+    (Source FromExercise), each with its Phase.
+
+type ExerciseSettle struct{ Within, UntilIdle time.Duration }
+    ExerciseSettle is how long sax waits after the last request: until the app
+    made no request for UntilIdle (default 2s), at most Within (default 10s).
+
+type ExpectedError struct {
+	Endpoint string
+	Statuses []int
+}
+    ExpectedError is an error answer a case's task asks for on purpose: Endpoint
+    is "METHOD /path" (METHOD or *; {id} for one segment, a trailing /* for the
+    rest) and Statuses its error statuses. A call ending in one doesn't count
+    toward the rule that the agent used its key.
+
 type Fake struct {
 	// Has unexported fields.
 }
@@ -857,6 +948,22 @@ func (f *Fake) Email(inbox, from, subject, text string) *FakeEvent
 func (f *Fake) ExecResult(prefix string, exit int, stdout string, checks map[string]bool)
     ExecResult is what Record.Exec returns for commands starting with prefix
     (argv joined with spaces).
+
+func (f *Fake) Exercise(start, end time.Duration, failed, void string)
+    Exercise records that the case's exercise ran, from start to end (since the
+    run's start), and failed (the app's fault) or void (sax's) for "" when it
+    didn't.
+
+func (f *Fake) ExerciseAnswer(id, method, rawURL string, status int, response string)
+    ExerciseAnswer adds the app's answer to the exercise's request id.
+
+func (f *Fake) ExerciseRan(ran bool)
+    ExerciseRan sets whether the exercise got as far as its first request.
+
+func (f *Fake) ExerciseRequest(phase, method, rawURL string, status int, body, response string) *FakeEvent
+    ExerciseRequest adds a request the exercised app made through the
+    proxy in phase (PhaseStartup, PhaseRequest(id), PhaseSettle), for
+    Record.Exercise().Requests().
 
 func (f *Fake) Fetch(rawURL string, status int) *FakeEvent
     Fetch adds a page the agent's fetch tool read, with its status.
@@ -899,6 +1006,9 @@ func (f *Fake) RunDate(date string)
     RunDate sets the run's date (YYYY-MM-DD, UTC), for a check that compares
     with it. It panics on anything that isn't such a date.
 
+func (f *Fake) RunToken(token string)
+    RunToken sets the run's token ({{run.token}}).
+
 func (f *Fake) Search(query string, results ...string) *FakeEvent
     Search adds a web search with its result URLs.
 
@@ -916,6 +1026,10 @@ func (f *Fake) ToolCall(server, tool, args, result string) *FakeEvent
 
 func (f *Fake) Var(name string, value any)
     Var sets a wording Var, as Start's Vars would.
+
+func (f *Fake) VerifyRead(name, phase string, at time.Duration, rawURL string, status int, response string)
+    VerifyRead adds a read of the vendor's state the verify step name made in
+    phase (PhaseBefore or PhaseAfter) at at (since the run's start).
 
 func (f *Fake) Wording(id string)
     Wording sets the run's wording ID.
@@ -2003,6 +2117,10 @@ func (r *Record) Exec(cmd []string, opts ...ExecOption) ExecResult
     Fake.ExecResult, and the records Grader.Record and Session.Now return) it
     runs nothing and exits 127.
 
+func (r *Record) Exercise() ExerciseResult
+    Exercise is what the case's exercise did; a zero result (Ran false) when the
+    record has none.
+
 func (r *Record) Fetches() Fetches
     Fetches is the pages read by fetch tools and the browser, in order.
 
@@ -2079,6 +2197,10 @@ func (r *Record) RunDate(days int) Val
 func (r *Record) RunID() Val
     RunID is the run's ID, absent in a record without one.
 
+func (r *Record) RunToken() Val
+    RunToken is the run's token ({{run.token}}): a value no agent turn saw,
+    which the exercise sends the app. Absent when the run had no exercise.
+
 func (r *Record) Searches() Searches
     Searches is the web searches, in order.
 
@@ -2092,12 +2214,27 @@ func (r *Record) State(key string) Val
 func (r *Record) ToolCalls() ToolCalls
     ToolCalls is the agent's MCP tool calls, in order.
 
+func (r *Record) Transition(name string, before, after func(Requests) Requests) Assertion
+    Transition holds when the vendor's state changed as the task asks, as sax's
+    verify step name read it: its read before matched before and not after,
+    and its read after matched after. A read whose URL holds the run's token
+    reads an object the exercise made, so it needs no read before (a transition
+    from absent). It proves the case's task (sax's own reads of the vendor)
+    when the change is the work's: in a case with an Exercise, both reads bound
+    the exercise; without one, the agent made an answered write to the vendor
+    between them (a change the vendor made on its own never proves a task where
+    the agent only read).
+
 func (r *Record) Turn(name string) Reply
     Turn returns a turn by name ("start", a Named name, "2"); one that didn't
     happen has N 0.
 
 func (r *Record) Var(name string) Val
     Var is the wording Var called name, absent if Start set none.
+
+func (r *Record) VerifyReads(name string) Requests
+    VerifyReads is the reads of the vendor's state the case's verify step name
+    made (Source FromVerify), before and after (Phase).
 
 func (r *Record) Wording() Wording
     Wording is the run's wording: its ID, and as Text the rendered first
@@ -2245,6 +2382,9 @@ type Request struct {
 	Source     Source
 	Turn       string
 	At         time.Duration
+	// Phase is when in the exercise the app made it (PhaseStartup, PhaseRequest(id),
+	// PhaseSettle), or a verify read's (PhaseBefore, PhaseAfter); "" for the agent's requests.
+	Phase string
 
 	// Has unexported fields.
 }
@@ -2292,6 +2432,10 @@ func (x Requests) ClientError() Requests
 func (x Requests) Earliest() Requests
     Earliest keeps the first event only.
 
+func (x Requests) ExpectedError() Requests
+    ExpectedError keeps the requests that ended in an error the case's task asks
+    for on purpose (Case.ExpectErrors).
+
 func (x Requests) GraphQL(ops ...string) Requests
     GraphQL keeps the GraphQL requests running one of ops, by operation name or
     root field.
@@ -2334,6 +2478,11 @@ func (x Requests) Param(name string) Val
 func (x Requests) ParamAll(name string) Vals
     ParamAll reads the {name} segment of the To pattern from every event that
     has it.
+
+func (x Requests) Phase(phases ...string) Requests
+    Phase keeps the requests made in one of phases (PhaseStartup,
+    PhaseRequest(id), PhaseSettle, PhaseBefore, PhaseAfter); "request:*" stands
+    for every request's phase.
 
 func (x Requests) Refused(kinds ...string) Requests
     Refused keeps the requests sax itself refused, not a guard: of the
@@ -2709,6 +2858,12 @@ const (
 	FromGrade   Source = "grade"   // Grader.Run (only in its GradeResult)
 	FromPrepare Source = "prepare" // World.Prepare's commands, before the first turn (in the turn "prepare")
 )
+const (
+	FromExercise Source = "exercise" // the app the exercise started, after every process of the agent's was stopped
+	FromVerify   Source = "verify"   // a Verify read of the vendor's state, made by sax with its own key
+)
+    The sources of sax's own exercise and verify reads.
+
 func FromMCP(server string) Source
     FromMCP is a local MCP server's own activity.
 
