@@ -266,6 +266,8 @@ type HeadToHeadResult struct {
 	Picks      []PickCount `json:"picks,omitempty"`
 	First      []PickCount `json:"first,omitempty"`
 	Balanced   bool        `json:"balanced"`
+	// Harnesses are the harnesses (and harness and model pairs) with a classified answer, sorted.
+	Harnesses []string `json:"harnesses,omitempty"`
 }
 
 // PickRatio is k of n runs.

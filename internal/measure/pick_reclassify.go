@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/standardax/sax/internal/runfiles"
 	"io"
 	"io/fs"
 	"math"
@@ -192,7 +193,7 @@ func saveUsage(kept pickRun) error {
 	if err != nil {
 		return err
 	}
-	kept.SchemaVersion = verdict.SchemaVersion
+	kept.SchemaVersion, kept.Pick = verdict.SchemaVersion, runfiles.AnswerPick(kept)
 	if err := replaceJSON(filepath.Join(kept.Dir, "classification.json"), kept); err != nil {
 		return err
 	}
@@ -227,7 +228,7 @@ func saveReclassified(old, nr pickRun) error {
 	if err := os.WriteFile(filepath.Join(old.Dir, PrevClassificationFile), b, 0o600); err != nil {
 		return err
 	}
-	nr.SchemaVersion = verdict.SchemaVersion
+	nr.SchemaVersion, nr.Pick = verdict.SchemaVersion, runfiles.AnswerPick(nr)
 	if err := replaceJSON(cur, nr); err != nil {
 		return err
 	}

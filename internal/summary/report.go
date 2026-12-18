@@ -540,7 +540,7 @@ func pillars(r *runfiles.Report, s *runfiles.Summary, in Input) *runfiles.Summar
 			}
 		}
 		pr.HeadToHead = append(pr.HeadToHead, runfiles.SummaryHeadToHead{ID: h.ID, Against: against, Picked: h.Picked,
-			Classified: h.Classified, Runs: h.Runs, Share: ratio(h.Picked, h.Classified), Balanced: h.Balanced})
+			Classified: h.Classified, Runs: h.Runs, Share: ratio(h.Picked, h.Classified), Balanced: h.Balanced, Harnesses: h.Harnesses})
 	}
 	return &runfiles.SummaryPillars{Discovery: d, Preference: pr, Experience: runfiles.ExperienceOf(s.Succeeded)}
 }

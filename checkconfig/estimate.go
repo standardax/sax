@@ -448,12 +448,16 @@ func (c *Config) classifierRunUSD(prices map[string]price.Price, model string) f
 	if !ok {
 		return 0
 	}
-	t := 0.0
+	// The mean over the runs: each open prompt's max(runs, 5), each head-to-head's own runs.
+	t, n := 0.0, 0
+	per := max(c.Pick.Runs, 5)
 	for _, pr := range c.Pick.Prompts {
-		t += measure.ClassifierTypicalUSD(p, pr.Text, c.Pick.Followup)
+		t += float64(per) * measure.ClassifierTypicalUSD(p, pr.Text, c.Pick.Followup)
+		n += per
 	}
 	for _, h := range c.Pick.HeadToHead {
-		t += measure.ClassifierTypicalUSD(p, h.Rendered(h.Candidates), c.Pick.Followup)
+		t += float64(h.H2HRuns()) * measure.ClassifierTypicalUSD(p, h.Rendered(h.Candidates), c.Pick.Followup)
+		n += h.H2HRuns()
 	}
-	return t / float64(len(c.Pick.Prompts)+len(c.Pick.HeadToHead))
+	return t / float64(n)
 }

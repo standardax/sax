@@ -116,6 +116,9 @@ type metricSource struct {
 	byHarness  []runfiles.SucceededCell
 	planned    []string // the harnesses planned
 	pick       *runfiles.PickOutput
+	// pickHarnesses are the harnesses the open pick share counted (report.json's picked), which a
+	// head-to-head needs an answer from too.
+	pickHarnesses []string
 }
 
 // fresh reads a file the command wrote: one older than the command's start is an earlier run's.
@@ -146,6 +149,9 @@ func readMetrics(o op, dir string, since time.Time) (metricSource, error) {
 			return src, errors.New("report.json has no pillars: it was written by a sax-check from before them (run report rebuild)")
 		}
 		src.pillars = r.Summary.Pillars
+		for _, h := range r.Summary.Picked.ByHarness {
+			src.pickHarnesses = append(src.pickHarnesses, h.Harness)
+		}
 		src.byHarness = r.Summary.Succeeded.ByHarness
 		for _, p := range r.Summary.Plan {
 			if p.Mode != modeKeyless && !slices.Contains(src.planned, p.Harness) {
@@ -362,7 +368,7 @@ func (f failOn) measure(metric string, src metricSource) measured {
 			picked, classified, runs = p.Picked, p.Classified, p.Runs
 		case src.pick != nil:
 			for _, h := range src.planned {
-				if !slices.ContainsFunc(src.pick.Cells, func(c runfiles.PickCell) bool { return c.Harness == h && c.Classified > 0 }) {
+				if !slices.ContainsFunc(src.pick.Cells, func(c runfiles.PickCell) bool { return c.Harness == h && c.Classified > 0 && h2hOf(c.Study) == "" }) {
 					m.notKnown = h + " has no classified pick answer"
 					return m
 				}
@@ -558,6 +564,12 @@ func (f failOn) measureH2H(id string, src metricSource) measured {
 		}
 		h := src.pillars.Preference.HeadToHead[i]
 		m.k, m.n, runs = h.Picked, h.Classified, h.Runs
+		for _, ph := range src.pickHarnesses {
+			if !slices.Contains(h.Harnesses, ph) {
+				m.notKnown = ph + " has no classified answer to " + id
+				return m
+			}
+		}
 	case src.pick != nil:
 		for _, c := range src.pick.Cells {
 			if h2hOf(c.Study) != id || c.Mode == "memory" {

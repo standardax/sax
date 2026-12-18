@@ -103,9 +103,8 @@ type Classification struct {
 	// FollowupMarked: a name only the follow-up gave is marked (NamedProduct.Followup), so the
 	// answer's own names are known; false in classifications from before the mark.
 	FollowupMarked bool `json:"followup_marked,omitempty"`
-	// Pick is the answer's one pick, from the classifier (AnswerPick): "product", "peer:<name>",
-	// "other:<name>" or "none". Empty in classifications from before it, and for a run with no
-	// classified answer (AnswerPick says which).
+	// Pick is the run's one verdict (AnswerPick): "product", "peer:<name>", "sibling:<name>",
+	// "other:<name>", "none", "unclassified" or "no_answer". Empty in classifications from before it.
 	Pick       string         `json:"pick,omitempty"`
 	Picked     string         `json:"picked,omitempty"`         // the product picked, by its listed name; "" for none
 	PickedKind string         `json:"picked_kind,omitempty"`    // product, sibling, peer, outside
@@ -164,7 +163,8 @@ type NamedProduct struct {
 }
 
 // AnswerPick is a pick run's one verdict, from its classification: "product", "peer:<name>",
-// "other:<name>" (a sibling or a product the study doesn't list), "none" (no pick, or one the
+// "sibling:<name>" (another of the vendor's products), "other:<name>" (a product the study doesn't
+// list), "none" (no pick, or one the
 // classifier called a library or publication), "unclassified" (an answer the classifier didn't
 // classify) or "no_answer" (the agent gave none). Never a match of the answer's words.
 func AnswerPick(c Classification) string {
@@ -179,6 +179,8 @@ func AnswerPick(c Classification) string {
 		return "product"
 	case c.PickedKind == "peer":
 		return "peer:" + c.Picked
+	case c.PickedKind == "sibling":
+		return "sibling:" + c.Picked
 	}
 	return "other:" + c.Picked
 }

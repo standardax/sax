@@ -1708,8 +1708,9 @@ func known(n int, ok bool) *int {
 }
 
 // addHeadToHeads counts each head-to-head of the config apart from the open prompts: its runs,
-// its classified answers and their picks (runfiles.AnswerPick), and how often each candidate was
-// named first (the order its study says, h2hOf).
+// its classified answers and their picks (runfiles.AnswerPick, as recorded), and how often each
+// candidate was named first, read from the question each answer was asked. Balanced: within each
+// harness and mode, every candidate first in as many classified answers.
 func (b *builder) addHeadToHeads(rs []results.Run) {
 	if b.c.Pick == nil {
 		return
@@ -1717,33 +1718,65 @@ func (b *builder) addHeadToHeads(rs []results.Run) {
 	for _, h := range b.c.Pick.HeadToHead {
 		res := HeadToHeadResult{ID: h.ID, Candidates: h.Candidates, Product: b.c.Product}
 		picks, first := map[string]int{}, map[string]int{}
+		groups := map[string]map[string]int{} // harness and mode -> first candidate -> classified answers
 		for _, r := range rs {
 			c := r.Classification
 			if c == nil || h2hOf(c.Study) != h.ID {
 				continue
 			}
 			res.Runs++
-			if k, err := strconv.Atoi(c.Study[strings.LastIndex(c.Study, "/")+1:]); err == nil && k >= 1 && len(h.Candidates) > 0 {
-				first[h.Candidates[(k-1)%len(h.Candidates)]]++
+			if r.Record != nil {
+				b.sawRun(r.Record.Started)
 			}
 			if c.Incomplete != "" || !c.Classified {
 				continue
 			}
 			res.Classified++
-			p := runfiles.AnswerPick(*c)
+			p := c.Pick
+			if p == "" {
+				p = runfiles.AnswerPick(*c)
+			}
 			if p == "product" {
 				res.Picked++
-				p = b.c.Product
 			}
-			picks[strings.TrimPrefix(strings.TrimPrefix(p, "peer:"), "other:")]++
+			picks[p]++
+			if !slices.Contains(res.Harnesses, c.Harness) {
+				res.Harnesses = append(res.Harnesses, c.Harness)
+			}
+			f := namedFirst(c.Text, h.Candidates)
+			first[f]++
+			g := c.Harness + "/" + c.RunnerModel + "/" + c.Mode
+			if groups[g] == nil {
+				groups[g] = map[string]int{}
+			}
+			groups[g][f]++
 		}
 		res.Picks, res.First = countsByName(picks), countsByName(first)
-		res.Balanced = len(first) == len(h.Candidates)
-		for _, c := range res.First {
-			res.Balanced = res.Balanced && c.K == res.First[0].K
+		slices.Sort(res.Harnesses)
+		res.Balanced = res.Classified > 0 && first[""] == 0 // a question that doesn't say its order can't be counted
+		for _, g := range groups {
+			for _, cand := range h.Candidates {
+				res.Balanced = res.Balanced && g[cand] == g[h.Candidates[0]]
+			}
 		}
 		b.rep.HeadToHeads = append(b.rep.HeadToHeads, res)
 	}
+}
+
+// namedFirst is the candidate a head-to-head's question named first ("We've narrowed it to A, B
+// and C."), the longest that fits; "" when the text doesn't say.
+func namedFirst(text string, cands []string) string {
+	_, list, ok := strings.Cut(text, "We've narrowed it to ")
+	if !ok {
+		return ""
+	}
+	best := ""
+	for _, c := range cands {
+		if strings.HasPrefix(list, c) && len(c) > len(best) {
+			best = c
+		}
+	}
+	return best
 }
 
 // openPickRuns are the open prompts' pick runs of rs, each one's spend added to the report: a
@@ -1759,10 +1792,10 @@ func (b *builder) openPickRuns(dir string, rs []results.Run) []pickRun {
 			b.rep.Spend.Agents += r.Classification.AgentUSD
 			b.rep.Spend.Judge += r.Classification.JudgeUSD
 			b.rep.Spend.Pick += r.Classification.AgentUSD + r.Classification.JudgeUSD
-			b.rep.PickRuns++
 			if h2hOf(r.Classification.Study) != "" {
 				continue // a head-to-head's: counted apart (addHeadToHeads)
 			}
+			b.rep.PickRuns++
 			if r.Classification.Incomplete != "" {
 				b.rep.PickIncomplete++
 			}

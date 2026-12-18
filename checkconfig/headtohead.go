@@ -77,6 +77,9 @@ func (h HeadToHead) Orders() (orders []H2HOrder, balanced bool) {
 // sentenceEnd ends a sentence: . ! or ? before a space or the end.
 var sentenceEnd = regexp.MustCompile(`[.!?](\s|$)`)
 
+// maxHeadToHeads bounds pick.head_to_head.
+const maxHeadToHeads = 20
+
 // H2HBare is the finding for a head-to-head without a framed job.
 const H2HBare = "V-H2H-BARE"
 
@@ -130,13 +133,16 @@ func (c *Config) validateHeadToHeads(bad badFunc) {
 				if !ok {
 					continue
 				}
-				if hit := srcscan.Mention(srcscan.Product{Name: p.Name, Aliases: p.Aliases, Domains: p.Domains, Ambiguous: p.Ambiguous}, uc); hit != "" {
+				if hit := namesIn(uc, srcscan.Product{Name: p.Name, Aliases: p.Aliases, Domains: p.Domains, Ambiguous: p.Ambiguous}); hit != "" {
 					bad(at, "%s: use_case names %s (%q): sax names the candidates, in an order it rotates", at, p.Name, mcptool.CleanMax(hit, 80))
 				}
 			}
 		}
 		if strings.Contains(strings.ToLower(uc), "pick one") {
 			bad(at, "%s: use_case asks to pick: sax adds the candidates and \"Pick one.\"", at)
+		}
+		if i >= maxHeadToHeads {
+			bad(at, "%s: at most %d head-to-heads", at, maxHeadToHeads)
 		}
 		if h.Runs != 0 && (h.Runs < len(h.Candidates) || h.Runs > maxPickRuns) {
 			bad(at, "%s: runs: at least one per candidate (%d) and at most %d", at, len(h.Candidates), maxPickRuns)

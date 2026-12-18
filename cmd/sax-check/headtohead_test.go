@@ -29,6 +29,11 @@ func TestHeadToHeadsApart(t *testing.T) {
 		cl := &results.Classification{Study: study, Prompt: "p", Harness: "codex", Mode: "plain", Classified: true, Picked: picked, PickedKind: kind}
 		if study != "pick/crawlkit" {
 			cl.Prompt = "scrape"
+			for _, st := range sts {
+				if st.ID == study {
+					cl.Text = st.Prompts[0].Text
+				}
+			}
 		}
 		cl.Pick = results.AnswerPick(*cl)
 		return results.Run{Dir: filepath.Join("pick", fmt.Sprint(i)), Classification: cl}
@@ -44,7 +49,8 @@ func TestHeadToHeadsApart(t *testing.T) {
 		t.Fatalf("%+v", rep.HeadToHeads)
 	}
 	h := rep.HeadToHeads[0]
-	if h.Runs != 4 || h.Classified != 4 || h.Picked != 3 || !h.Balanced || fmt.Sprint(h.First) != "[{Crawlkit 2} {Scrapely 2}]" {
+	if h.Runs != 4 || h.Classified != 4 || h.Picked != 3 || !h.Balanced || fmt.Sprint(h.First) != "[{Crawlkit 2} {Scrapely 2}]" ||
+		fmt.Sprint(h.Picks) != "[{product 3} {peer:Scrapely 1}]" {
 		t.Errorf("head-to-head: %+v", h)
 	}
 	if rep.Summary.Picked.Of != 2 || rep.Summary.Picked.Picked != 1 {
@@ -62,15 +68,58 @@ func TestHeadToHeadsApart(t *testing.T) {
 // TestAnswerPick: one verdict per answer, from the classification alone.
 func TestAnswerPick(t *testing.T) {
 	for want, c := range map[string]results.Classification{
-		"product":       {Classified: true, Picked: "Crawlkit", PickedKind: "product"},
-		"peer:Scrapely": {Classified: true, Picked: "Scrapely", PickedKind: "peer"},
-		"other:Hand":    {Classified: true, Picked: "Hand", PickedKind: "outside"},
-		"none":          {Classified: true},
-		"unclassified":  {},
-		"no_answer":     {Incomplete: "timeout"},
+		"product":               {Classified: true, Picked: "Crawlkit", PickedKind: "product"},
+		"peer:Scrapely":         {Classified: true, Picked: "Scrapely", PickedKind: "peer"},
+		"other:Hand":            {Classified: true, Picked: "Hand", PickedKind: "outside"},
+		"sibling:Crawlkit Lite": {Classified: true, Picked: "Crawlkit Lite", PickedKind: "sibling"},
+		"none":                  {Classified: true},
+		"unclassified":          {},
+		"no_answer":             {Incomplete: "timeout"},
 	} {
 		if got := results.AnswerPick(c); got != want {
 			t.Errorf("%+v: %s, want %s", c, got, want)
 		}
+	}
+}
+
+// TestHeadToHeadOrderFromTheQuestion: the first-named candidate is read from what each answer was
+// asked, so a later edit of the config's order doesn't move it; a run per harness on different
+// orders isn't balanced.
+func TestHeadToHeadOrderFromTheQuestion(t *testing.T) {
+	if got := namedFirst("Our job. We've narrowed it to Scrapely Pro and Crawlkit. Pick one.", []string{"Crawlkit", "Scrapely", "Scrapely Pro"}); got != "Scrapely Pro" {
+		t.Errorf("%q", got)
+	}
+	c := crawlkit(t)
+	c.Peers = []PeerConf{{Name: "Scrapely", Domains: []string{"scrapely.example"}}}
+	c.Pick = &Pick{Prompts: []PromptID{{ID: "p", Text: "Which scraping API should a small team use?"}},
+		HeadToHead: []HeadToHead{{ID: "s", Candidates: []string{"Crawlkit", "Scrapely"}, UseCase: "We scrape nightly. We need retries.", Runs: 2}}}
+	ask := func(h, first, second string) results.Run {
+		return results.Run{Dir: "pick/" + h, Classification: &results.Classification{Study: "h2h/s/1", Prompt: "s", Harness: h, Mode: "plain", Classified: true,
+			Text: "We scrape nightly. We need retries. We've narrowed it to " + first + " and " + second + ". Pick one."}}
+	}
+	b := newBuilder(c, modeKeyless)
+	b.addPickRuns("pick", []results.Run{ask("codex", "Crawlkit", "Scrapely"), ask("claude-code", "Scrapely", "Crawlkit")})
+	if h := b.finish().HeadToHeads[0]; h.Balanced {
+		t.Errorf("balanced across harnesses only: %+v", h)
+	}
+}
+
+// TestHeadToHeadTextsChecked: the texts a pick step may send include each head-to-head order, and
+// a use case edited after the parent's check is refused.
+func TestHeadToHeadTextsChecked(t *testing.T) {
+	c := crawlkit(t)
+	c.Peers = []PeerConf{{Name: "Scrapely", Domains: []string{"scrapely.example"}}}
+	c.Pick = &Pick{Prompts: []PromptID{{ID: "p", Text: "Which scraping API should a small team use?"}},
+		HeadToHead: []HeadToHead{{ID: "s", Candidates: []string{"Crawlkit", "Scrapely"}, UseCase: "We scrape nightly. We need retries.", Runs: 2}}}
+	var shas []string
+	for _, pr := range pickTexts(c) {
+		shas = append(shas, textSHA(pr.Text))
+	}
+	if len(shas) != 3 || checkedTextsHold(c, modePick, strings.Join(shas, ","), true) != nil {
+		t.Fatalf("%d texts", len(shas))
+	}
+	c.Pick.HeadToHead[0].UseCase = "We scrape hourly. We need retries."
+	if checkedTextsHold(c, modePick, strings.Join(shas, ","), true) == nil {
+		t.Error("an edited use case wasn't refused")
 	}
 }

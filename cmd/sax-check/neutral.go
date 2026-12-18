@@ -200,7 +200,7 @@ func boundRun(run string) string {
 // nothing.
 func echoCheck(c *Config, inv *crawl.Inventory, why string) pickChecks {
 	rec := pickChecks{Checks: []string{"characters", "names"}}
-	for _, pr := range c.Pick.Prompts {
+	for _, pr := range pickTexts(c) {
 		rec.Prompts = append(rec.Prompts, checkedText{ID: pr.ID, SHA256: textSHA(pr.Text)})
 	}
 	if inv == nil {
@@ -216,7 +216,11 @@ func echoCheck(c *Config, inv *crawl.Inventory, why string) pickChecks {
 		rec.EchoSkipped = echoNoPages
 		return rec
 	}
-	for _, pr := range c.Pick.Prompts {
+	echoed := slices.Clone(c.Pick.Prompts)
+	for _, h := range c.Pick.HeadToHead {
+		echoed = append(echoed, PromptID{ID: h.ID, Text: h.UseCase}) // its words, not the candidates sax names
+	}
+	for _, pr := range echoed {
 		if run, url := promptEcho(pr.Text, inv); run != "" {
 			rec.Shared = append(rec.Shared, runfiles.SharedWording{Prompt: pr.ID,
 				Run: boundRun(run), URL: mcptool.CleanMax(url, sharedURLMax)})
@@ -356,10 +360,23 @@ func checkedTextsHold(c *Config, mode, shas string, set bool) error {
 		return nil
 	}
 	ok := strings.Split(shas, ",")
-	for _, pr := range c.Pick.Prompts {
+	for _, pr := range pickTexts(c) {
 		if !slices.Contains(ok, textSHA(pr.Text)) {
-			return fmt.Errorf("pick.prompts %s changed after sax-check checked it: run sax-check again", pr.ID)
+			return fmt.Errorf("pick prompt %s changed after sax-check checked it: run sax-check again", pr.ID)
 		}
 	}
 	return nil
+}
+
+// pickTexts are every text the pick study sends, by the prompt ID its runs record: the open
+// prompts, and each head-to-head as asked in each order.
+func pickTexts(c *Config) []PromptID {
+	out := slices.Clone(c.Pick.Prompts)
+	for _, h := range c.Pick.HeadToHead {
+		orders, _ := h.Orders()
+		for _, o := range orders {
+			out = append(out, PromptID{ID: h.ID, Text: h.Rendered(o.Order)})
+		}
+	}
+	return out
 }

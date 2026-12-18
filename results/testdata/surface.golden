@@ -509,6 +509,7 @@ type HeadToHeadResult (not comparable) struct
 	Picks []PickCount `json:"picks,omitempty"`
 	First []PickCount `json:"first,omitempty"`
 	Balanced bool `json:"balanced"`
+	Harnesses []string `json:"harnesses,omitempty"`
 type InventoryBlock (not comparable) struct
 	CrawledAt string `json:"crawled_at"`
 	Crawler string `json:"crawler"`
@@ -1191,6 +1192,7 @@ type SummaryHeadToHead (not comparable) struct
 	Runs int `json:"runs"`
 	Share *float64 `json:"share"`
 	Balanced bool `json:"balanced"`
+	Harnesses []string `json:"harnesses,omitempty"`
 type SummaryIssue (comparable) struct
 	Check string `json:"check"`
 	Name string `json:"name"`

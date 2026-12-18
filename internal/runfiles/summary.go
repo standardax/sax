@@ -193,6 +193,7 @@ type SummaryHeadToHead struct {
 	Runs       int      `json:"runs"`
 	Share      *float64 `json:"share"` // Picked / Classified; null when none was classified
 	Balanced   bool     `json:"balanced"`
+	Harnesses  []string `json:"harnesses,omitempty"` // with a classified answer
 }
 
 // SummaryExperience is the task and case attempts with a key (or a config suite's cases):

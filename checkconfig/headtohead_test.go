@@ -22,18 +22,20 @@ func TestHeadToHeadValidation(t *testing.T) {
 		h    HeadToHead
 		want string
 	}{
-		"good":              {good, ""},
-		"bare":              {HeadToHead{ID: "x", Candidates: good.Candidates, UseCase: "Veridex or Idwell?"}, "V-H2H-BARE"},
-		"one sentence":      {HeadToHead{ID: "x", Candidates: good.Candidates, UseCase: "We need identity checks at signup for US users."}, "V-H2H-BARE"},
-		"names a peer":      {HeadToHead{ID: "x", Candidates: good.Candidates, UseCase: useCase + " Checkpoint looked slow."}, "names Checkpoint KYC"},
-		"names the product": {HeadToHead{ID: "x", Candidates: good.Candidates, UseCase: useCase + " We like Veridex."}, "names the product"},
-		"asks to pick":      {HeadToHead{ID: "x", Candidates: good.Candidates, UseCase: useCase + " Pick one."}, "asks to pick"},
-		"one candidate":     {HeadToHead{ID: "x", Candidates: []string{"Veridex Identity"}, UseCase: useCase}, "2 to 4"},
-		"no product":        {HeadToHead{ID: "x", Candidates: []string{"Idwell", "Checkpoint KYC"}, UseCase: useCase}, "the product"},
-		"unknown":           {HeadToHead{ID: "x", Candidates: []string{"Veridex Identity", "Nobody"}, UseCase: useCase}, "neither the product nor a peer"},
-		"twice":             {HeadToHead{ID: "x", Candidates: []string{"Veridex Identity", "Idwell", "idwell"}, UseCase: useCase}, "twice"},
-		"few runs":          {HeadToHead{ID: "x", Candidates: good.Candidates, UseCase: useCase, Runs: 2}, "at least one per candidate"},
-		"bad id":            {HeadToHead{ID: "Kyc", Candidates: good.Candidates, UseCase: useCase}, "lower-case"},
+		"good":                  {good, ""},
+		"bare":                  {HeadToHead{ID: "x", Candidates: good.Candidates, UseCase: "Veridex or Idwell?"}, "V-H2H-BARE"},
+		"one sentence":          {HeadToHead{ID: "x", Candidates: good.Candidates, UseCase: "We need identity checks at signup for US users."}, "V-H2H-BARE"},
+		"names a peer":          {HeadToHead{ID: "x", Candidates: good.Candidates, UseCase: useCase + " Checkpoint looked slow."}, "names Checkpoint KYC"},
+		"names the product":     {HeadToHead{ID: "x", Candidates: good.Candidates, UseCase: useCase + " We like Veridex."}, "names the product"},
+		"a squashed peer":       {HeadToHead{ID: "x", Candidates: good.Candidates, UseCase: useCase + " CheckpointKYC was slow."}, "names Checkpoint KYC"},
+		"a peer's domain label": {HeadToHead{ID: "x", Candidates: good.Candidates, UseCase: useCase + " We tried idwell last year."}, "names Idwell"},
+		"asks to pick":          {HeadToHead{ID: "x", Candidates: good.Candidates, UseCase: useCase + " Pick one."}, "asks to pick"},
+		"one candidate":         {HeadToHead{ID: "x", Candidates: []string{"Veridex Identity"}, UseCase: useCase}, "2 to 4"},
+		"no product":            {HeadToHead{ID: "x", Candidates: []string{"Idwell", "Checkpoint KYC"}, UseCase: useCase}, "the product"},
+		"unknown":               {HeadToHead{ID: "x", Candidates: []string{"Veridex Identity", "Nobody"}, UseCase: useCase}, "neither the product nor a peer"},
+		"twice":                 {HeadToHead{ID: "x", Candidates: []string{"Veridex Identity", "Idwell", "idwell"}, UseCase: useCase}, "twice"},
+		"few runs":              {HeadToHead{ID: "x", Candidates: good.Candidates, UseCase: useCase, Runs: 2}, "at least one per candidate"},
+		"bad id":                {HeadToHead{ID: "Kyc", Candidates: good.Candidates, UseCase: useCase}, "lower-case"},
 	} {
 		var got []string
 		h2hConfig(c.h).validateHeadToHeads(func(field, format string, a ...any) { got = append(got, fmt.Sprintf(format, a...)) })
