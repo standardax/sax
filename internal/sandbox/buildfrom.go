@@ -33,3 +33,7 @@ func buildIn(dir string) string {
 	}
 	return dir
 }
+
+// BuildsIn is the folder a build named dir would happen in (BuildFrom's, if set), for tests of
+// the commands that set it.
+func BuildsIn(dir string) string { return buildIn(dir) }
