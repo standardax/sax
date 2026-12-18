@@ -375,9 +375,11 @@ only when tied to `{{run.token}}` (the read after carries it, or the read names 
 YAML, TOML or `.env`, at most 1 MiB, never through a symbolic link) twice: before the app starts, the agent's processes
 stopped, and after the exercise's window closes, the app frozen. It holds when the file doesn't match before (it isn't
 there, or doesn't hold the item) and does after. It proves only when what it matches names `{{run.token}}`, so only
-the exercise's own input can make it hold (`W-APP-STATE-UNTIED` otherwise: it decides but doesn't prove); a file that
-can't be read (a link on its path, not a regular file, too large, or a format sax can't read) shows no state. It needs
-`exercise: run`; a credentials file (`.env*`, `*.pem`, `id_*`, `.npmrc`) is refused, as is `not: true`. Databases
+the exercise's own input can make it hold (`W-APP-STATE-UNTIED` otherwise: it decides but doesn't prove). A file the
+app left unreadable (a link on its path, not a regular file, over 1 MiB, or a format sax can't read) fails the fact;
+sax's own failed read leaves the run not graded on it. It needs `exercise: run` and reads at most 16 files; a
+credentials file (`.env` and `*.env`, `*.pem`, `*.key`, `id_*`, `.npmrc`, `credentials*`, `secrets.*`) is refused, as
+is `not: true`, so `.env` itself is never read. The judge sees the file labeled as the app's, never as a proof cite. Databases
 (SQLite) aren't read.
 
 `exercise: {prompt: <text>}` asks the agent itself to try the work: after the go-ahead, on the next reply that

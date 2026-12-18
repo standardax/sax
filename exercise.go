@@ -2,6 +2,7 @@ package sax
 
 import (
 	"fmt"
+	"github.com/standardax/sax/internal/appfile"
 	"maps"
 	"regexp"
 	"slices"
@@ -729,6 +730,18 @@ func exerciseFindings(c Case) []string {
 	if len(x.Requests) == 0 || len(x.Requests) > maxExerciseRequests {
 		bad("Exercise.Requests: from 1 to %d requests", maxExerciseRequests)
 	}
+	if len(x.AppState) > appfile.MaxFiles {
+		bad("Exercise.AppState: at most %d files", appfile.MaxFiles)
+	}
+	seenFiles := map[string]bool{}
+	for _, p := range x.AppState {
+		if why := appfile.Check(p); why != "" {
+			bad("Exercise.AppState %q: %s", p, why)
+		} else if seenFiles[p] {
+			bad("Exercise.AppState %q is listed twice", p)
+		}
+		seenFiles[p] = true
+	}
 	ids := map[string]bool{}
 	for _, q := range x.Requests {
 		switch {
@@ -769,10 +782,19 @@ func verifyNameFindings(c Case, st *judgeState) []string {
 	var out []string
 	for _, r := range st.results {
 		for _, n := range r.a.needs {
-			if name, ok := strings.CutPrefix(n, "verify:"); ok && !slices.Contains(c.Verify, name) {
+			if name, ok := strings.CutPrefix(n, "verify:"); ok && !slices.Contains(c.Verify, name) && !appStateStep(c, name) {
 				out = append(out, fmt.Sprintf("%s: %sreads the verify step %q, which Case.Verify doesn't name: it would never apply", c.ID, where(r), name))
 			}
 		}
 	}
 	return uniq(out)
 }
+
+// appStateStep reports whether name is the verify step of one of case c's exercise's app_state files.
+func appStateStep(c Case, name string) bool {
+	p, ok := strings.CutPrefix(name, appStatePrefix)
+	return ok && c.Exercise != nil && slices.Contains(c.Exercise.AppState, p)
+}
+
+// appStatePrefix starts the verify step name of an app_state file's reads.
+const appStatePrefix = "app_state:"

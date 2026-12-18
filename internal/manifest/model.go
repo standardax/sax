@@ -136,6 +136,8 @@ type Exercise struct {
 	ReadyWithin string            `json:"ready_within"`
 	Requests    []ExerciseRequest `json:"requests"`
 	Settle      string            `json:"settle"` // "within W, until idle I"
+	// AppState are the app's files sax reads before the app starts and after the window closes.
+	AppState []string `json:"app_state,omitempty"`
 }
 
 // ExerciseRequest is one request an exercise sends the app.

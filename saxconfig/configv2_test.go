@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"github.com/standardax/sax/saxtest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -194,8 +195,11 @@ func TestV2VeridexRecorded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// validate takes it: the app_state step is the exercise's, which Case.Verify doesn't list.
+	c.ProveWithPassingTests(c.RunTests())
+	saxtest.ValidateAt(t, c.Suite, dir)
 	results := c.RunTests()
-	if len(results) != 5 {
+	if len(results) != 6 {
 		t.Errorf("%d tests", len(results))
 	}
 	for _, r := range results {
@@ -325,7 +329,7 @@ func TestV2ExercisePrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	results := c.RunTests()
-	if len(results) != 5 {
+	if len(results) != 6 {
 		t.Errorf("%d tests", len(results))
 	}
 	for _, r := range results {

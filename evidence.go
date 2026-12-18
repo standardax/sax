@@ -443,9 +443,14 @@ func (r *Record) stateCands() []packCand {
 			if i > 0 && slices.ContainsFunc(reads[:i], func(o rec.Request) bool { return o.Phase == q.Phase }) {
 				id += "/" + strconv.Itoa(i)
 			}
-			it := requestItem(id, "sax's read of the vendor's state", q)
+			what := "sax's read of the vendor's state"
+			if file, ok := strings.CutPrefix(name, appStatePrefix); ok {
+				// The app's own file: what the agent's app wrote, never the vendor's word, so it's never a proof cite.
+				what = "the app's file " + file + ", read by sax"
+			}
+			it := requestItem(id, what, q)
 			it.Source, it.Phase = string(FromVerify), q.Phase
-			it.Eligible = r.stateEligible(reads, i)
+			it.Eligible = !strings.HasPrefix(name, appStatePrefix) && r.stateEligible(reads, i)
 			out = append(out, packCand{it, evidenceItemMax})
 		}
 	}

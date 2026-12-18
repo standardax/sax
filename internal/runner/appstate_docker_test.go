@@ -15,7 +15,7 @@ import (
 )
 
 // The exercise reads each app_state file before the app starts and after the window closes: absent before (404),
-// the app's write after (200, the YAML as JSON, with the run's token), and a link on the path never followed (0).
+// the app's write after (200, the YAML as JSON, with the run's token), and a link on the path never followed (422: the fact fails).
 func TestAppStateDocker(t *testing.T) {
 	image := os.Getenv("SAX_TEST_IMAGE")
 	if image == "" {
@@ -51,7 +51,7 @@ func TestAppStateDocker(t *testing.T) {
 		t.Errorf("reads at %v and %v, outside [%v, %v] and [%v, %v]", reads[0].At, reads[1].At, e.Isolated, e.Start, e.End, e.Stopping)
 	}
 	linked := r.Verify["app_state:data/linked.json"]
-	if len(linked) != 2 || linked[1].Status != 0 || !strings.Contains(linked[1].Error, "symbolic link") {
+	if len(linked) != 2 || linked[1].Status != 422 || !strings.Contains(linked[1].Error, "symbolic link") {
 		t.Errorf("linked.json reads %+v", linked)
 	}
 }

@@ -2,7 +2,7 @@ package configv2
 
 import (
 	"fmt"
-	"github.com/standardax/sax/saxasset"
+	"github.com/standardax/sax/internal/appfile"
 	"math"
 	"regexp"
 	"slices"
@@ -2178,9 +2178,6 @@ func promptTurns(sel any) any {
 	}))
 }
 
-// credentialFileRE are names a file holding credentials has (.env*, *.pem, id_*, .npmrc): app_state never reads one.
-var credentialFileRE = regexp.MustCompile(`(?i)^(\.env.*|.*\.pem|id_.*|\.npmrc)$`)
-
 // appStateFact lowers app_state: a file in the app's folder (JSON, YAML, TOML or .env) that sax reads before the
 // exercise's app starts (snapshot A) and after the exercise's window closes, the app frozen (snapshot B), as the
 // verify step "app_state:<path>"; the fact is a transition of that step: A doesn't match (the file absent, or the
@@ -2193,11 +2190,8 @@ func (e *expander) appStateFact(f *fact, cc *caseCtx, advise bool) {
 	case f.not:
 		e.d.errAt(n.Get("not"), "V-FACT", "app_state with not: true isn't in this sax: it holds on any app that wrote nothing", "say what the file holds once the work is done")
 		return
-	case saxasset.CheckPath(p) != "" || strings.ContainsAny(p, "*?[{"):
-		e.d.errAt(n.Get("app_state"), "V-PATH", fmt.Sprintf("app_state %q: a file's path in the app's folder, relative, without .., .git or a pattern", p), "")
-		return
-	case credentialFileRE.MatchString(p[strings.LastIndex(p, "/")+1:]):
-		e.d.errAt(n.Get("app_state"), "V-FACT", fmt.Sprintf("app_state %q names a file that holds credentials: sax never reads one", p), "read the data file the app writes")
+	case appfile.Check(p) != "":
+		e.d.errAt(n.Get("app_state"), "V-PATH", fmt.Sprintf("app_state %q: %s", p, appfile.Check(p)), "name the data file the app writes, relative to its folder")
 		return
 	}
 	cond := newObj()
@@ -2236,6 +2230,10 @@ func (e *expander) appStateFact(f *fact, cc *caseCtx, advise bool) {
 	}
 	paths, _ := run.get("app_state").([]any)
 	if !slices.Contains(paths, any(p)) {
+		if len(paths) >= appfile.MaxFiles {
+			e.d.errAt(n.Get("app_state"), "V-LIMIT", fmt.Sprintf("a case's app_state facts read at most %d files", appfile.MaxFiles), "")
+			return
+		}
 		run.set("app_state", append(paths, p))
 	}
 	tr := newObj("read", "app_state:"+p, "before", newObj("status", newObj("one_of", []any{200, 404})), "after", newObj("ok", true, "with_resp", cond))

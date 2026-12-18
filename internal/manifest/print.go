@@ -225,6 +225,9 @@ func printTrying(w io.Writer, c Case) {
 			}
 			fmt.Fprintln(w, line)
 		}
+		if len(x.AppState) > 0 {
+			fmt.Fprintf(w, "    the app's files read before it starts and after the window closes: %s\n", strings.Join(x.AppState, ", "))
+		}
 	}
 	if len(c.Verify) > 0 {
 		fmt.Fprintln(w, "\n  Verify steps (sax's reads of the vendor's state, before and after):")

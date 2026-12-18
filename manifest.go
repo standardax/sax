@@ -726,7 +726,7 @@ func init() {
 func trying(m *manifest.Case, s *Suite, c Case) {
 	if x := exerciseSpec(c.Exercise); x != nil {
 		me := &manifest.Exercise{Start: x.Start, Ready: x.ReadyURL, ReadyWithin: x.ReadyWithin.String(),
-			Settle: "within " + x.SettleWithin.String() + ", until idle " + x.SettleIdle.String()}
+			Settle: "within " + x.SettleWithin.String() + ", until idle " + x.SettleIdle.String(), AppState: x.AppState}
 		for _, q := range x.Requests {
 			me.Requests = append(me.Requests, manifest.ExerciseRequest{ID: q.ID, Method: q.Method, URL: q.URL, Header: q.Header,
 				Body: string(q.Body), Within: q.Within.String()})

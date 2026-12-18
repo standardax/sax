@@ -616,7 +616,14 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   turn, the key rule reads only those turns, and without criteria the run isn't graded; a retry's condition can't read
   the exercise, a verify read or a judge (`TestExercisePromptOnlyTheJudgeProves`, `TestExercisePromptKeyUse`,
   `TestExercisePromptCiteEligibility`, `TestCaseTurns`, `TestPromptFindings`, `TestV2ExercisePrompt`). A Go suite's exercise, expected errors and verify
-  step names are validated as a config's are (`TestExerciseValidated`, `TestV2CaseRefusals`). An expected error is
+  step names are validated as a config's are (`TestExerciseValidated`, `TestV2CaseRefusals`). An exercise's
+  `AppState` files (a config's `app_state` facts) are read as the agent's user, never through a symbolic link, after
+  the agent's processes are stopped and before the app starts, and after the window closes with the app frozen; a file
+  the app's side made unreadable fails its fact, sax's own failed read leaves it not graded; such a read is never a
+  proof cite for the evidence judge, and an `app_state` fact proves only when it matches `{{run.token}}`
+  (`TestReadAppStateStatuses`, `TestAppStateDocker`, `TestV2VeridexRecorded`). **Not covered:** an app that writes
+  the token it was sent into the file without doing the work proves a lone `app_state` fact; pair it with the app's
+  call to the vendor. An expected error is
   only the vendor's own answer from a credential's scope, and a declared 4xx one read for content proves the task as a
   2xx answer does (`TestExpectedErrorFilter`, `TestExpectedErrorProves`, `TestExpectedErrorProofConfig`). In a
   `Local` case (the task doesn't need the vendor), the app's answer to an exercise request proves the task only when

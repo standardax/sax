@@ -8,7 +8,7 @@ package saxconfig
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/standardax/sax/saxasset"
+	"github.com/standardax/sax/internal/appfile"
 	"maps"
 	"regexp"
 	"slices"
@@ -208,14 +208,18 @@ func (l *loader) readExercise(n *node) {
 		}
 	}
 	if as := run.get("app_state"); as != nil {
-		if as.kind != 'a' || len(as.arr) == 0 || len(as.arr) > maxAppStateFiles {
-			l.bad(as.path, "app_state is a list of 1 to %d files in the app's folder", maxAppStateFiles)
+		if as.kind != 'a' || len(as.arr) == 0 || len(as.arr) > appfile.MaxFiles {
+			l.bad(as.path, "app_state is a list of 1 to %d files in the app's folder", appfile.MaxFiles)
 		} else {
+			seen := map[string]bool{}
 			for _, f := range as.arr {
 				if p, ok := l.str(f); ok {
-					if why := saxasset.CheckPath(p); why != "" || strings.ContainsAny(p, "*?[{") || appStateCredential(p) {
-						l.bad(f.path, "app_state %q: a data file's path in the app's folder, relative, without .., .git or a pattern, never a credentials file", p)
+					if why := appfile.Check(p); why != "" {
+						l.bad(f.path, "app_state %q: %s", p, why)
+					} else if seen[p] {
+						l.bad(f.path, "app_state %q is listed twice", p)
 					}
+					seen[p] = true
 				}
 			}
 		}
@@ -895,13 +899,4 @@ func packIDs(pack string) []string {
 		out = append(out, it.ID)
 	}
 	return out
-}
-
-// maxAppStateFiles bounds the files an exercise reads before and after.
-const maxAppStateFiles = 16
-
-// appStateCredential reports a file name credentials live in (.env*, *.pem, id_*, .npmrc): never read.
-func appStateCredential(p string) bool {
-	base := strings.ToLower(p[strings.LastIndex(p, "/")+1:])
-	return strings.HasPrefix(base, ".env") || strings.HasSuffix(base, ".pem") || strings.HasPrefix(base, "id_") || base == ".npmrc"
 }

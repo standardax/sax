@@ -29,6 +29,7 @@ Everything else serves one of these.
 | `internal/configv2` | Config v2 (`sax.yaml`, `sax.json` and their includes), expanded into a v1 config-suite document that `saxconfig` and sax-check load as any `vendor.json` (`Document`, which keeps a v1 document as it is). A strict, bounded reader of JSON and of YAML through `gopkg.in/yaml.v3`, with a validation layer that refuses anchors, aliases, merge keys, tags, several documents, duplicate keys and keys that aren't text before any value is read; includes merged inside the config's folder; the schema's tables; the expander (product facts, keys, guards and presets, limits, tasks and templates, the go-ahead, short-form steps, typed facts, the standard checks) with a source map and origins; the lints of what proves a case; diagnostics with codes, places and fixes. Constructs the engine can't run yet are refused (`V-NEEDS-ENGINE`). |
 | `internal/mcp` | MCP traffic, for the proxy and the tap alike: JSON-RPC messages and batches, tool calls and their results (`Tracker`, response streams read as they pass, event streams through `sse`), `BlockTool`'s guards (`Guard`, through `query`'s matchers) and their JSON-RPC refusals, `Tap` (a local server behind a recording, guarding stdio relay, as mcp-host runs each session; the server's environment), `Bridge`, the agent's stdio relay to a remote server for the chat harness, and a local server in its own sidecar: `Host` (mcp-host: the control socket, init's tar, one guarded, recorded server per connection from the agent's address, stop and the records' stream) and `Relay`, the agent's framed relay to it (`TapConfig`: each server's sidecar address, all the agent's container holds). |
 | `internal/sse` | One reader of `text/event-stream`, the HTML standard's event stream interpretation (`Parser`: CR, LF or CRLF line ends, a leading BOM dropped, `data`, `event`, `id` and `retry`, an event dispatched only at its blank line), with optional caps on a line and an event's data; `Pending`, the event a stream ended inside, for a caller that keeps it by choice. The recorder, `Bridge` and the probe read with it. |
+| `internal/appfile` | The rule for an exercise's app_state files (`Check`, `MaxFiles`): a relative path in the app's folder, no pattern, never a credentials file. The v2 expander, the v1 loader, a Go suite's validation and the runner check it. Imports `saxasset` for its path rule. |
 | `internal/refpatch` | A build case's reference, `app.patch`: `Check` (every path in its headers stays inside the starter repo: no `..`, `.git`, absolute path, symbolic link or submodule) and `Files` (what it creates, changes and deletes, the run's edits). Imports `saxasset` for its path rule. |
 | `internal/redact` | The one place that knows a secret's encoded forms (raw, escaped, base64 in four alphabets and at every alignment inside a longer base64 text, which `OwnBase64` leaves out for the proxy's shield, Basic pairs) and replaces them: the proxy's record, the runner's files, `Workspace.Secrets`' needles, the judge's bundle, the API-key scrubbers. The minimum secret length (8). |
 | `internal/detect` | Secret detection by known shape, which every redactor of the record uses: the `Detector` interface, `Set` (runs detectors in order and merges their spans: markers, kept values and `NotSecrets` spared, candidates known spans cover dropped, loud candidates reported as a `Finding`), the built-in formats (`formats.json`, ids by shape), registered formats (`Format`, `NotSecret`, with `in` and `host` scopes) and their validator (the token alphabet, a fixed prefix, a minimum length), the slot detector (`Slots`: the slot list in `formats.json`, structured positions, whole bodies and URLs; free text has none), the randomness test (`Random`), and `TrimCut` for a body cut short. Standard library only. |
@@ -355,7 +356,7 @@ needs its row in the table, by hand.
 
 <!-- generated: begin (go generate ./... writes this list; don't edit it) -->
 
-- `sax` (root): ~21k lines; imports bundle, cli, conffmt, detect, endpoint, gradetrust, harness, inbox, llm, manifest, mcp, measure, mention, netguard, pattern, proctrace, proxy, query, rec, redact, runfiles, runner, sandbox, saxhook, saxlock, secrets, srcscan, standin, suite, verdict.
+- `sax` (root): ~21k lines; imports appfile, bundle, cli, conffmt, detect, endpoint, gradetrust, harness, inbox, llm, manifest, mcp, measure, mention, netguard, pattern, proctrace, proxy, query, rec, redact, runfiles, runner, sandbox, saxhook, saxlock, secrets, srcscan, standin, suite, verdict.
 
 - `checkconfig`: 2.3k lines; imports checkcatalog, checks, crawl, detect, harness, harness/builtin, llm, mcptool, measure, pattern, price, proxy, results, secrets, srcscan, standin, textfmt.
 
@@ -377,6 +378,8 @@ needs its row in the table, by hand.
 
 - `integrations/onepassword`: 10 lines; imports secrets/onepassword.
 
+- `internal/appfile`: 30 lines; imports saxasset.
+
 - `internal/authoring`: 100 lines; imports nothing from the module.
 
 - `internal/bundle`: 3.1k lines; imports detect, llm, proctrace, rec, redact.
@@ -387,7 +390,7 @@ needs its row in the table, by hand.
 
 - `internal/conffmt`: 1.2k lines; imports nothing from the module.
 
-- `internal/configv2`: 7.9k lines; imports mention, optin, pattern, refpatch, saxasset, saxrev, secrets.
+- `internal/configv2`: 7.9k lines; imports appfile, mention, optin, pattern, refpatch, saxasset, saxrev, secrets.
 
 - `internal/crawl`: 1.9k lines; imports detect, mcptool, netguard, probe, redact, secrets.
 
@@ -489,7 +492,7 @@ needs its row in the table, by hand.
 
 - `internal/runfiles`: 3.6k lines; imports proctrace, rec, verdict.
 
-- `internal/runner`: ~11k lines; imports conffmt, detect, harness, harness/builtin, harness/common, inbox, llm, lock, mcp, mcpauth, mcptool, pattern, price, proctrace, proxy, rec, redact, refpatch, runfiles, sandbox, saxrev, secrets, standin, verdict.
+- `internal/runner`: ~11k lines; imports appfile, conffmt, detect, harness, harness/builtin, harness/common, inbox, llm, lock, mcp, mcpauth, mcptool, pattern, price, proctrace, proxy, rec, redact, refpatch, runfiles, sandbox, saxrev, secrets, standin, verdict.
 
 - `internal/sandbox`: 5.7k lines; imports hostnet, prebuilt, proctrace, proxyenv.
 
@@ -533,7 +536,7 @@ needs its row in the table, by hand.
 
 - `saxasset`: 510 lines; imports scan.
 
-- `saxconfig`: ~14k lines; imports bundle, checkconfig, checks, configv2, detect, endpoint, netguard, preflight, proxy, query, rec, redact, runfiles, sax, saxhook, saxrev, secrets, srcscan, verdict.
+- `saxconfig`: ~10k lines; imports appfile, bundle, checkconfig, checks, configv2, detect, endpoint, netguard, preflight, proxy, query, rec, redact, runfiles, sax, saxhook, saxrev, secrets, srcscan, verdict.
 
 - `saxtest`: 340 lines; imports manifest, results, sax, saxhook, suite, verdict.
 
