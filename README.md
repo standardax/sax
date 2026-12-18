@@ -44,9 +44,9 @@ Four modes, from free to paid. Run any one on its own. The [workflow guide](docs
 
 | Mode | Tool | Needs | Cost & speed | Who does what |
 |---|---|---|---|---|
-| **Probe** | `sax-check -static-only` | Release binary | $0, seconds | Agent or human runs the free check |
+| **Probe** | `sax-check discover probe` (pinned release: `-static-only`) | Release binary | $0, seconds | Agent or human runs the free check |
 | **Measure** | `sax-check` (keyless + pick, or `-keyed`) | Docker, model keys (+ test key for `-keyed`) | Paid (the cap the human approves), minutes | Human approves the cap; agent summarizes findings |
-| **Fix and prove** | `sax-check suite ... -- fix` or Go `fix` | Docker, model keys, test key, clean `sax/`, candidate flag | Paid, paired A/B until settled | Agent edits real files; human approves the cap and ships |
+| **Fix and prove** | `sax-check experience fix` or Go `fix` | Docker, model keys, test key, clean `sax/`, candidate flag | Paid, paired A/B until settled | Agent edits real files; human approves the cap and ships |
 | **Repeat and guard** | Scheduled `sax-check` ([CI](examples/ci/README.md)), or Go `validate` + `run -changed` | Optional `sax.lock` (+ CI secrets for paid runs) | $0 probe and `validate`; capped paid runs | CI posts the report or PR checklist; human reviews |
 
 ## Quick start
@@ -112,7 +112,7 @@ export GEMINI_API_KEY=...
 ./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd <approved>
 ```
 
-`sax-check` runs `env-precheck`, prints its cost estimate, and exits 3 over `-max-usd` (default $10). Runs are keyless by default. Add `"secret": "ACME_TEST_KEY"` to `credential` and pass `-keyed` to test past the first call (if `"live": true`, `-allow-live`, the person's own choice, with the code of the live-key notice sax-check prints), or use `sax-check suite` to prove fixes. Walkthrough, output files and exit codes: [docs/check](docs/check/README.md) ([config](docs/check/config.md) · [spend](docs/check/spend.md)).
+`sax-check` runs `env-precheck`, prints its cost estimate, and exits 3 over `-max-usd` (default $10). Runs are keyless by default. Add `"secret": "ACME_TEST_KEY"` to `credential` and pass `-keyed` to test past the first call (if `"live": true`, `-allow-live`, the person's own choice, with the code of the live-key notice sax-check prints), or use `sax-check experience fix` to prove fixes. Walkthrough, output files and exit codes: [docs/check](docs/check/README.md) ([config](docs/check/config.md) · [spend](docs/check/spend.md)).
 
 ## For coding agents
 
@@ -121,7 +121,7 @@ export GEMINI_API_KEY=...
 
 ## Write your own suite
 
-Graduate from `vendor.json` to a Go suite when you need vendor-state grading (`Grade` scripts), MCP tool calls (also [as a chat app](docs/run/harnesses.md#the-chat-harness)), OAuth, stateful fixtures (repos, inboxes, databases, browsers), Modal, or PR-scoped CI ([when to graduate](docs/README.md#when-to-graduate-from-vendorjson-to-a-go-suite), [docs/author](docs/author/README.md), [`examples/notes`](examples/notes/suite.go), [skills/sax-author](skills/sax-author/SKILL.md)). Try an offline suite now:
+Write cases as config first ([`sax.yaml`](docs/check/config-v2.md)): it reads the vendor's state, MCP, OAuth, inboxes, repos and browsers without Go (hosted takes fewer). Modal and custom extensions take Go ([when to graduate](docs/README.md#when-to-graduate-from-config-to-a-go-suite), [docs/author](docs/author/README.md), [`examples/notes`](examples/notes/suite.go)). Try an offline Go suite now:
 
 ```bash
 cd examples/notes && go run ./cmd/notes validate   # offline, free
