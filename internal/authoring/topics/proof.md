@@ -21,7 +21,7 @@ There are no case kinds. What a case proves is decided by its facts and where th
   carries the token, a `state` transition tied to the token (`V-UNCORRELATED` otherwise), or an `app_state` file the
   app changed during the exercise whose match names the token (`W-APP-STATE-UNTIED` otherwise: it decides but doesn't
   prove). `response` checks the app's answer but never proves, except in a `local` case, where a 2xx answer whose body
-  holds `{{run.token}}` (`body: {ref: '{{run.token}}'}`) proves it; `criteria` alone can't prove a local case. A starter app with no exercise
+  holds `{{run.token}}` (`body: {ref: '{{run.token}}'}`) proves it; in a local case `criteria` may cite that answer (`exa:`) too. A starter app with no exercise
   is refused (`V-REPO-EXERCISE`): add `exercise: run`. So is a case that prepares a workspace (`prepare`) or points
   `env` at a local app (`PORT`, `localhost`) with neither a starter repo nor an exercise (`V-APP-NO-EXERCISE`), and
   setup files sax can't look through whole (`V-SETUP-FILES`).

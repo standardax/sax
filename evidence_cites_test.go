@@ -164,7 +164,7 @@ func TestCriteriaEligibleCites(t *testing.T) {
 func TestCiteParsing(t *testing.T) {
 	ids, elig := map[string]bool{"ex:0": true, "exfail": true}, map[string]bool{"ex:0": true}
 	for cite, ok := range map[string]bool{"ex:0": true, "[ex:0]": true, " [ex:0] ": true, "[[ex:0]": false, "[ex:0": false, "ex:0]": false, "[[ex:0]]": false} {
-		if got := citesInvalid([]string{cite}, ids, elig, true) == ""; got != ok {
+		if got := citesInvalid([]string{cite}, ids, elig, true, false) == ""; got != ok {
 			t.Errorf("%q: stands %v, want %v", cite, got, ok)
 		}
 	}

@@ -108,7 +108,7 @@ func TestExercisePromptCiteEligibility(t *testing.T) {
 			t.Errorf("a send in %s (prompt %v): eligible %v, want %v", tc.turn, tc.prompt, eligible["req:0"], tc.want)
 		}
 	}
-	if !strings.Contains(evidenceRubric("x", false, true), "turn exercise or retry") {
+	if !strings.Contains(evidenceRubric("x", false, true, false), "turn exercise or retry") {
 		t.Error("the prompt case's rubric doesn't say which requests are eligible")
 	}
 }

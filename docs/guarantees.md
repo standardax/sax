@@ -641,8 +641,10 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   pack marks eligible (with an exercise, the app's call the vendor answered after it was ready, in scope, or a read
   that shows the state changed across the exercise; without one, the agent's answered request or a read that changed
   around its answered write; a quote, a startup, blocked, refused or failed call, a read before, the app's answer,
-  its code or the agent's words aren't); it isn't called on a record without the exercise, only a generative judge
-  may grade it, and only the provider's outage or refusal of the call (never a reason's words, never a model's unreadable answer) voids the run (`TestCriteriaCites`,
+  its code or the agent's words aren't, but in a `local` case the app's 2xx answer holding the run's token is; an Ask
+  turn's requests, reply and commands aren't in the pack, which stays within its bound as sent); it isn't called on a record without the exercise, only a generative judge
+  may grade it, and only the provider's outage or refusal of the call (never a reason's words, never a model's unreadable answer) voids the run, and only when it leaves deciding criteria without a majority once each sample's cites are checked (`TestCriteriaCites`,
+  `TestCriteriaOutageAfterCites`, `TestCriteriaAdvisingOutage`, `TestLocalCriteriaCitesTheAnswer`, `TestEvidencePackLeavesOutAskTurns`, `TestEvidencePackFinalBound`,
   `TestCriteriaChecksEverySample`, `TestCriteriaEligibleCites`, `TestCriteriaRefuseNonCitingJudge`,
   `TestCriteriaNeedsTheExercise`, `TestCriteriaJudgeOutage`, `TestJudgeRunNeverReusesCriteria`). sax killing a program a deciding check read is such a fault (`setup/process killed`) only when
   it stopped the agent's processes inside one of the agent's turns; its stop after the session and a stopped sandbox

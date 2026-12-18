@@ -3,6 +3,7 @@ package sax
 import (
 	"cmp"
 	"fmt"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -280,17 +281,31 @@ func (r *Record) witnessOf(q Request, correlated, expected bool) bool {
 // sentToken reports whether q carried the run's token in what it sent: its URL's path or query,
 // its body, or a header's value. An empty token never matches.
 func (r *Record) sentToken(q Request) bool {
-	if r == nil || r.r == nil || r.r.RunToken == "" {
+	if r == nil || r.r == nil {
 		return false
 	}
-	tok := r.r.RunToken
-	if q.URL != nil && (strings.Contains(q.URL.Path, tok) || strings.Contains(q.URL.EscapedPath(), tok) || strings.Contains(q.URL.RawQuery, tok)) {
+	return carriesToken(r.r.RunToken, q.URL, q.Body, q.Header)
+}
+
+// recSentToken is sentToken for a recorded request (the evidence pack's has_run_token): its URL
+// read as the record's requests are (convRequest).
+func recSentToken(tok string, q rec.Request) bool {
+	return carriesToken(tok, parseURL(q.URL), q.Body, q.Header)
+}
+
+// carriesToken is the one test of whether what a request sent carries the run's token tok: its
+// URL's path (raw or escaped) or query, its body, or a header's value. An empty token never matches.
+func carriesToken(tok string, u *url.URL, body []byte, header map[string][]string) bool {
+	if tok == "" {
+		return false
+	}
+	if u != nil && (strings.Contains(u.Path, tok) || strings.Contains(u.EscapedPath(), tok) || strings.Contains(u.RawQuery, tok)) {
 		return true
 	}
-	if strings.Contains(string(q.Body), tok) {
+	if strings.Contains(string(body), tok) {
 		return true
 	}
-	for _, vs := range q.Header {
+	for _, vs := range header {
 		for _, v := range vs {
 			if strings.Contains(v, tok) {
 				return true

@@ -80,26 +80,30 @@ func TestJudgeRunReusesLiteralNotRubric(t *testing.T) {
 }
 
 // -reuse-judged never reuses an evidence judgment (verdict.json doesn't bind it to its evidence):
-// without the judge's key, criteria aren't judged, and the run isn't void.
+// without a judge that can judge criteria again, the run isn't judged at all, rather than its
+// verdict rewritten with its criteria unjudged; and verdict.json is left as it was.
 func TestJudgeRunNeverReusesCriteria(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "")
 	dir := t.TempDir()
 	r := rec.Record{Case: "use/x", Turns: []rec.Turn{{Name: "start", N: 1, Kind: "start", Reply: "Order 7."}}}
 	writeJSON(t, filepath.Join(dir, "record.json"), r)
-	writeJSON(t, filepath.Join(dir, "verdict.json"), verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Description: "the order was placed", Applied: true,
+	writeJSON(t, filepath.Join(dir, "verdict.json"), verdict.Run{State: verdict.StatePass, Assertions: []verdict.Assertion{{Kind: "require", Description: "the order was placed", Applied: true,
 		Holds: true, Pass: true, Source: verdict.SourceJudged, Reads: "judge_evidence", Reason: "recorded reason", Evidence: []string{"req:0"},
 		Judge: &verdict.JudgeRun{Model: "m", Samples: []verdict.Sample{{Pass: true, Reason: "recorded", Evidence: []string{"req:0"}}}}}}})
-	c := sax.Case{ID: r.Case, Summary: "x", KeyOptional: true, Check: func(t *sax.T, _ *sax.Record) { t.Require(sax.Criteria("the order was placed")) }}
-	v, _, err := cli.JudgeRun(saxhook.Suite(sax.NewSuite(sax.Product{Name: "P"}, sax.Cases(c))), r.Case, dir, cli.JudgeOptions{ReuseJudged: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if a := v.Assertions[0]; a.Pass || !a.NotJudged {
-		t.Errorf("assertion %+v", a)
-	}
-	for _, f := range v.Faults {
-		if f.Subkind == verdict.SubJudge {
-			t.Errorf("a judge fault: %+v", f)
+	before, _ := os.ReadFile(filepath.Join(dir, "verdict.json"))
+	for name, check := range map[string]func(t *sax.T, _ *sax.Record){
+		"criteria": func(t *sax.T, _ *sax.Record) { t.Require(sax.Criteria("the order was placed")) },
+		"criteria in a Both": func(t *sax.T, r *sax.Record) {
+			t.Require(sax.Both(r.Requests().Exists(), sax.Criteria("the order was placed")))
+		},
+	} {
+		c := sax.Case{ID: r.Case, Summary: "x", KeyOptional: true, Check: check}
+		_, _, err := cli.JudgeRun(saxhook.Suite(sax.NewSuite(sax.Product{Name: "P"}, sax.Cases(c))), r.Case, dir, cli.JudgeOptions{ReuseJudged: true})
+		if err == nil || !strings.Contains(err.Error(), "-reuse-judged") {
+			t.Errorf("%s: err %v", name, err)
+		}
+		if after, _ := os.ReadFile(filepath.Join(dir, "verdict.json")); string(after) != string(before) {
+			t.Errorf("%s: verdict.json changed", name)
 		}
 	}
 }

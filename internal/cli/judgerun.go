@@ -286,7 +286,13 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 	// that fails (signed out, unreachable, an integration this build doesn't link, an unknown
 	// scheme) would leave verdict.json redacted of only the values that could be read, so the run
 	// isn't judged. Before the engine, too: a refused judge doesn't touch judgments.json.
-	keyRefs, evidence := judgeKeys(jc, dir, o.ReuseJudged, o.ReuseJudged && usesCriteria(s, suite.CaseRef{ID: caseID}, firstNonEmpty(o.SuiteDir, ".")))
+	criteria := o.ReuseJudged && usesCriteria(s, suite.CaseRef{ID: caseID}, firstNonEmpty(o.SuiteDir, "."))
+	keyRefs, evidence := judgeKeys(jc, dir, o.ReuseJudged, criteria)
+	if criteria && evidence == nil {
+		// Criteria are never reused (judgeKeys): without a judge that can grade them they'd go
+		// unjudged, and the run's verdict would be rewritten from what it settled to not graded.
+		return verdict.Run{}, nil, errors.New("-reuse-judged judges the case's criteria again, and no judge that can is available (its key, or a provider that judges evidence): give the judge's key, or judge without -reuse-judged")
+	}
 	red, secretVals, rerr := runner.SavedRedactor(ctx, ci.Credentials, ci.Person, dir, secrets.Default(), s.Formats, keyRefs...)
 	if rerr != nil {
 		return verdict.Run{}, nil, fmt.Errorf("%w: the run isn't judged, rather than its verdict.json redacted of only the values that could be read", rerr)

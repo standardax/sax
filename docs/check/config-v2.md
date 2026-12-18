@@ -368,8 +368,9 @@ fact decides but never proves (the app's own answer is the app's word), except i
 doesn't need the vendor): there a deciding `response` whose `body` requires `{{run.token}}`, with no `http_status` or
 a 2xx-only one, proves the task, since sax ran the app and nothing else knew the token. It holds only on a 2xx answer
 whose body holds the token; a status alone, a non-2xx status, a token only in what sax sent or in a header, and one
-under `advise` or `not`, never prove. `criteria` alone still can't prove a local case: the evidence judge may cite
-only the vendor's answers, which a local case doesn't have. Under an exercise, a `state` transition proves
+under `advise` or `not`, never prove. In a local case `criteria` may rest on the same answers: the evidence judge's
+pass may cite the app's 2xx answer to what sax sent (`exa:`) when its body holds the token, as well as the vendor's
+answers and sax's reads. Under an exercise, a `state` transition proves
 only when tied to `{{run.token}}` (the read after carries it, or the read names the object it names;
 `V-UNCORRELATED` otherwise).
 

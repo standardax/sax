@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"github.com/standardax/sax/internal/appfile"
 	"maps"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -804,7 +805,8 @@ func (l *loader) testRecordV2(n *node) []func(*sax.Fake) {
 	return out
 }
 
-// setHeaders sets each of m on *h, replacing a value of that name in any case.
+// setHeaders sets each of m on *h, replacing a value of that name in any case, under the name's
+// canonical form (as the proxy records it, and as grading reads it: http.Header's Get).
 func setHeaders(h *map[string][]string, m map[string]string) {
 	if len(m) == 0 {
 		return
@@ -818,7 +820,7 @@ func setHeaders(h *map[string][]string, m map[string]string) {
 				delete(*h, old)
 			}
 		}
-		(*h)[k] = []string{v}
+		(*h)[http.CanonicalHeaderKey(k)] = []string{v}
 	}
 }
 

@@ -504,7 +504,18 @@ func (r *Record) exerciseAnswerWitness(q Request, ref verdict.Event) bool {
 		return false
 	}
 	a := r.r.Exercise.Answers[ref.Index]
-	if a.Error != "" || a.Status < 200 || a.Status >= 300 || q.Status != a.Status {
+	return q.Status == a.Status && r.localAnswer(a)
+}
+
+// localAnswer reports whether a, an exercise answer of the record's, is one a Local case's task
+// may rest on (exerciseAnswerWitness, and the evidence pack's exa: items): the case is Local with
+// an exercise that ran with a run token and wasn't voided, and a was a 2xx with no error whose
+// body holds the run's token (case aside).
+func (r *Record) localAnswer(a rec.ExerciseAnswer) bool {
+	if r == nil || !r.localCase || !r.exerciseCase || r.r == nil || r.r.Exercise == nil || !r.r.Exercise.Ran || r.r.Exercise.Void != "" || r.r.RunToken == "" {
+		return false
+	}
+	if a.Error != "" || a.Status < 200 || a.Status >= 300 {
 		return false
 	}
 	return strings.Contains(strings.ToLower(string(a.RespBody)), strings.ToLower(r.r.RunToken))
