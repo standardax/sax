@@ -44,6 +44,7 @@ func agentDetected(getenv func(string) string, stderrTTY bool) bool {
 type globalFlags struct {
 	format         string // "text" or "json"
 	nonInteractive bool
+	quick          bool
 	failOn         failOn // --fail-on and --min-graded
 	failOp         op     // the operation --fail-on judges
 	failDir        string // and its run folder
@@ -73,6 +74,9 @@ func takeGlobalFlags(args []string) (globalFlags, []string, error) {
 		switch {
 		case args[i] == "--":
 			return g, append(rest, args[i:]...), nil // a suite's command's own arguments
+		case ok && name == "quick" && (!hasValue || value == "true"):
+			g.quick = true
+			continue
 		case ok && name == "non-interactive":
 			if hasValue && value != "true" && value != "false" {
 				return g, nil, fmt.Errorf("--non-interactive takes no value but true or false")

@@ -134,6 +134,8 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
 ```text
   -changed string
     	select cases whose pages or Sources changed between this base revision and the working tree
+  -id value
+    	select the case with this ID (repeatable; any matches)
   -label value
     	select cases with this label, k=v (repeatable: values of one key widen, different keys narrow)
   -page value
@@ -155,6 +157,8 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
     	select cases whose pages or Sources changed between this base revision and the working tree
   -diff string
     	print what changed since an accepted version: accepted (sax.manifest.json), a manifest -json file, or a git revision
+  -id value
+    	select the case with this ID (repeatable; any matches)
   -json
     	print JSON
   -label value
@@ -316,6 +320,8 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
     	variable holding the harness's API key (default: ANTHROPIC_API_KEY for claude-code, CODEX_API_KEY for codex, GEMINI_API_KEY for agy, the model's provider's for opencode and pi, CURSOR_API_KEY for cursor and the model's provider's for chat)
   -history value
     	a folder of saved runs, for the cost estimate (repeatable)
+  -id value
+    	select the case with this ID (repeatable; any matches)
   -image string
     	the agent image (default: sax.lock's, else the harness's built-in image)
   -inbox string

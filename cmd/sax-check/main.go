@@ -97,6 +97,13 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if err == nil {
 		g.failOn, args, err = takeFailOn(args)
 	}
+	var notes []string
+	if now, ok := modernize(args, kindOfFile); ok && err == nil {
+		notes = append(notes, deprecationNote(args, now))
+	}
+	if err == nil {
+		args, err = withQuick(args, g.quick, &notes)
+	}
 	if err == nil && len(g.failOn.thresholds) > 0 {
 		g.failOp, g.failDir, err = failOnTarget(args)
 	}
@@ -110,10 +117,6 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if g.nonInteractive || agentDetected(os.Getenv, stderrIsTerminal()) {
 		setNonInteractive()
 	}
-	var notes []string
-	if now, ok := modernize(args, kindOfFile); ok {
-		notes = append(notes, deprecationNote(args, now))
-	}
 	if g.format == "json" && (len(args) == 0 || !slices.Contains(ownFormat, args[0])) {
 		return runJSON(ctx, args, notes, g, stdout, stderr)
 	}
@@ -124,6 +127,28 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, n)
 	}
 	return g.failOn.apply(g.failOp, g.failDir, run(ctx, args, stdout, stderr), stderr)
+}
+
+// withQuick is args made quick (quickOp: as suite's own arguments, the plan a note) under --quick,
+// and refuses a report that mixes quick and full run folders either way.
+func withQuick(args []string, quick bool, notes *[]string) ([]string, error) {
+	o, err := commandOp(args, defaultLowering)
+	if err != nil {
+		if quick {
+			return args, err
+		}
+		return args, nil // the command says its own error
+	}
+	if err := quickReportGuard(o, quick); err != nil || !quick || len(reportDirs(o)) > 0 {
+		return args, err
+	}
+	var plan strings.Builder
+	qo, err := quickOp(o, &plan)
+	if err != nil {
+		return args, err
+	}
+	*notes = append(*notes, strings.TrimSpace(plan.String()))
+	return append([]string{"suite"}, qo.Args...), nil
 }
 
 // failOnTarget is the operation --fail-on judges and its run folder: a check (with its report),

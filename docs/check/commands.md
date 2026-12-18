@@ -65,6 +65,15 @@ threshold broke; 5: one couldn't be judged; the command's own 1, 2 or 3 wins ove
 ([exit codes](spend.md#exit-codes)). `sax-check experience run -config sax.yaml -run-dir out -max-usd 5
 --fail-on experience.fact_pass_rate:min=70% --fail-on experience.fail_rate:max=20%`.
 
+## A quick first run
+
+`sax-check experience run --quick -config sax.yaml` runs a small, fixed slice of a config suite and prints its plan
+first: one harness (the first of `-harness`, else Claude Code), one run of each case at its first task version, the
+cases tagged `quick` (else the first three in file order, by `run -id`), capped at $5 unless `-max-usd` says
+otherwise, into a run folder of its own (`sax-quick-<time>` without `-run-dir`) marked `quick.json`. It refuses a
+selection, `-n` or `-wording` of yours. A report reads a quick folder only with `--quick` and never beside a full
+run's. (The full check and the pick study have no quick form yet: pass `-n 1 -harness <one> -max-usd 5`.)
+
 ## Old command forms
 
 The old forms work for one minor release, each printing a one-line `note:` on stderr with its new form, and are
