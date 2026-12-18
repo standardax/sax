@@ -74,6 +74,7 @@ func (l *loader) recordFile(at *node) *node {
 		l.bad(at.path, "record_file %q: %v", rel, err)
 		return nil
 	}
+	l.lastRecord = b
 	// Problems inside it name the file and its own JSON Pointer.
 	prefixPaths(n, rel+"#")
 	if n.kind == 'o' {

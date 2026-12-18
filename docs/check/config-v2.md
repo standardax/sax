@@ -189,6 +189,17 @@ one) in a recorded run:
    name sax didn't write is left alone. If the config stops loading because of it (a case renamed or removed),
    delete it and record again.
 
+`experience validate` then grades each recorded reference's **mutants**, built in memory and never stored: every
+event a fact matched removed; another run's token in place of the run's (no proving fact may hold); the exercise's
+requests made the agent's own (none may hold); each value a setup step saved that a fact's events hold, replaced; and
+each value a fact's matchers read (`sent` and answer fields), changed (a string replaced, a number one less and one
+more, a boolean flipped) and removed. A fact a mutant leaves holding is a warning, `W-MUTANT-SURVIVED`: it may not
+check what it says. A `not: true` fact's mutant would need an event made up, so it's counted as one that couldn't be
+built, as is a fact on events a sample can't drop (a reply). Mutants show that facts check what they say, never that
+they say the right thing. Its **coverage** lists, per case, the task versions a recorded reference ran and the
+deciding facts none held ("unexercised"); an `any` fact counts as one (which branch held isn't recorded yet).
+`experience manifest` lists the generated tests and the coverage.
+
 A case records under its first task version. Runs go in `-run-dir` (default `runs/record-<time>`); `-allow-live` lets
 a case with live credentials record; `-image`, `-sandbox`, `-judge-model` and `-judge-key-env` are as for a run.
 Judged checks and criteria spend their samples on each run, the baseline's too (criteria: 3 a run); record takes no

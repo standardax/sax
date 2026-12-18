@@ -27,6 +27,9 @@ type testCase struct {
 	recorded           bool          // its record is a recorded run's (record_file)
 	replay             replayParts   // a format-2 record file's settled state and judgments
 	file               string        // its record_file, as the test names it
+	raw                []byte        // its record file's bytes (a recorded reference's mutants are made from them)
+	wording            string        // the wording it grades under ("" for the case's first)
+	harness            string        // the harness it grades as ("" for the default)
 }
 
 // TestResult is one test's outcome: Failures says what didn't match, empty when it passed.
@@ -256,7 +259,9 @@ func (l *loader) readTests(n *node, cases map[string]sax.Case) []testCase {
 			if recNode != nil {
 				l.bad(tn.path, `a test has "record" or "record_file", not both`)
 			}
+			l.lastRecord = nil
 			recNode = l.recordFile(rf)
+			tc.raw = l.lastRecord
 			tc.replay = l.readReplayHeader(recNode)
 			if tc.replay.format == replayV2 && tn.get("judge") != nil {
 				l.bad(tn.at("judge"), "a test of a record file in format 2 replays the judgments the run recorded: leave out \"judge\"")
@@ -269,6 +274,7 @@ func (l *loader) readTests(n *node, cases map[string]sax.Case) []testCase {
 			tc.file, _ = l.str(rf)
 		}
 		tc.reqs = recordedReqs(recNode)
+		tc.wording, tc.harness = wording, harness
 		build := l.testRecord(recNode)
 		if tn.get("record_file") != nil {
 			// A recorded run has no state of this config's: fill what its setup steps compute
