@@ -47,3 +47,29 @@ tests:
         - {method: POST, url: 'https://api.acme-mail.example/emails', status: 200, using: key,
            body: '{"to": ["delivered@test.acme-mail.example"]}', response: '{"id": "00000001-1111-4222-8333-000000000001"}'}
     expect: {state: not_graded}
+  - name: the order the exercise made is paid
+    case: build/checkout
+    wording: task
+    record:
+      run_token: tok0000000000001
+      exercise:
+        ran: true
+        answers:
+          - {id: signup, method: POST, url: 'http://localhost:3000/signup', status: 201, response: '{"ok": true}'}
+      verify:
+        order:
+          - {phase: after, at: 250, url: 'https://api.acme-mail.example/orders/tok0000000000001', status: 200, response: '{"status": "paid"}', token_url: true}
+    expect: {state: pass}
+  - name: the order isn't paid
+    case: build/checkout
+    wording: task
+    record:
+      run_token: tok0000000000001
+      exercise:
+        ran: true
+        answers:
+          - {id: signup, method: POST, url: 'http://localhost:3000/signup', status: 201, response: '{"ok": true}'}
+      verify:
+        order:
+          - {phase: after, at: 250, url: 'https://api.acme-mail.example/orders/tok0000000000001', status: 200, response: '{"status": "open"}', token_url: true}
+    expect: {state: fail}

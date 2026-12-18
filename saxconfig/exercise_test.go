@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/standardax/sax/internal/rec"
 )
 
 // portalConfig is a made-up billing vendor's build case: the starter app must open the billing
@@ -145,6 +147,10 @@ func TestVerifyStepsRead(t *testing.T) {
 			c.Close()
 			return
 		}
+		if r.URL.Path == "/strict" {
+			w.WriteHeader(404)
+			return
+		}
 		n++
 		if n == 1 {
 			w.WriteHeader(404)
@@ -156,30 +162,35 @@ func TestVerifyStepsRead(t *testing.T) {
 	cfg := strings.Replace(portalConfig, `"tests": TESTS`, `"tests": []`, 1)
 	cfg = strings.Replace(cfg, `"api.billing.example/*"`, `"`+strings.TrimPrefix(srv.URL, "http://")+`/*"`, 1)
 	cfg = strings.Replace(cfg, `"expect": {"errors"`, `"verify": [{"name": "sub", "credential": "acme", "url": "`+srv.URL+`/v1/subscriptions/sub_1",
-	  "headers": {"Authorization": "Bearer {{.key}}"}}, {"name": "gone", "credential": "acme", "url": "`+srv.URL+`/drop"}],
+	  "headers": {"Authorization": "Bearer {{.key}}"}}, {"name": "gone", "credential": "acme", "url": "`+srv.URL+`/drop"},
+	  {"name": "strict", "credential": "acme", "url": "`+srv.URL+`/strict", "expect": [200]}],
 	  "expect": {"errors"`, 1)
 	c, err := Parse([]byte(cfg), "/suite/vendor.json", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cs, _ := c.Case("goal/portal")
-	if cs.VerifyRun == nil || !slices.Equal(cs.Verify, []string{"sub", "gone"}) {
+	if cs.VerifyRun == nil || !slices.Equal(cs.Verify, []string{"sub", "gone", "strict"}) {
 		t.Fatalf("verify %v", cs.Verify)
 	}
 	type read struct {
 		name, phase string
 		status      int
 		body        string
+		failed      bool
+		ctype       string
 	}
 	var got []read
-	obs := func(name, phase, method, rawURL string, status int, _ map[string][]string, body []byte) {
-		got = append(got, read{name, phase, status, string(body)})
+	obs := func(name string, q rec.Request) {
+		got = append(got, read{name, q.Phase, q.Status, string(q.RespBody), q.Error != "", http.Header(q.RespHeader).Get("Content-Type")})
 	}
 	steps := c.verifySteps["goal/portal"]
 	_ = runVerify(newFakeSetup(), nil, steps, "before", obs)
 	_ = runVerify(newFakeSetup(), nil, steps, "after", obs)
-	if len(got) != 4 || got[0] != (read{"sub", "before", 404, ""}) || got[1].status != 0 || got[2].status != 200 ||
-		!strings.Contains(got[2].body, "canceled") || got[3].status != 0 {
+	// A step that got no answer is unavailable, with why; one whose expect refused the vendor's
+	// answer keeps it, with why; an answered one keeps its headers.
+	if len(got) != 6 || got[0].status != 404 || got[0].failed || got[1].status != 0 || !got[1].failed || got[2].status != 404 || !got[2].failed ||
+		got[3].status != 200 || !strings.Contains(got[3].body, "canceled") || got[3].ctype == "" || got[4].status != 0 || !got[4].failed {
 		t.Errorf("reads %+v", got)
 	}
 }
@@ -237,5 +248,60 @@ func TestVerifyStepsInThePlan(t *testing.T) {
 	}
 	if !strings.HasSuffix(got[1], "read before and after the agent's work") {
 		t.Errorf("verify line %q", got[1])
+	}
+}
+
+// A verify step whose URL names {{run.token}} in its path reads the object the exercise made: its
+// transition has no "before", and holds on the read after alone (recorded with token_url).
+func TestTokenObjectTransitionConfig(t *testing.T) {
+	cfg := strings.Replace(portalConfig, `"expect": {"errors"`, `"verify": [{"name": "order", "credential": "acme", "url": "https://api.billing.example/v1/orders/{{run.token}}"}],
+	  "expect": {"errors"`, 1)
+	i, j := strings.Index(cfg, `"define"`), strings.Index(cfg, `"tests"`)
+	cfg = cfg[:i] + `"checks": [{"require": {"transition": {"read": "order", "after": {"with_resp": {"status": "paid"}}}}}]}],
+  ` + cfg[j:]
+	answer := `{"id": "portal", "method": "POST", "url": "http://localhost:3000/billing/portal", "status": 302}`
+	read := func(tokenURL bool) string {
+		return `"verify": {"order": [{"phase": "after", "at": 250, "url": "https://api.billing.example/v1/orders/tok12345678", "response": "{\"status\": \"paid\"}", "token_url": ` +
+			map[bool]string{true: "true", false: "false"}[tokenURL] + `}]}`
+	}
+	tests := `[
+	  {"name": "the order the exercise made is paid", "case": "goal/portal", "expect": {"state": "pass"},
+	   "record": {"replies": [{"turn": "start", "text": "Done."}], "run_token": "tok12345678",
+	     "exercise": {"answers": [` + answer + `]}, ` + read(true) + `}},
+	  {"name": "a read not from the token's URL", "case": "goal/portal", "expect": {"state": "not_graded"},
+	   "record": {"replies": [{"turn": "start", "text": "Done."}], "run_token": "tok12345678",
+	     "exercise": {"answers": [` + answer + `]}, ` + read(false) + `}}
+	]`
+	c, err := Parse([]byte(strings.Replace(cfg, "TESTS", tests, 1)), "/suite/vendor.json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range c.RunTests() {
+		if len(r.Failures) > 0 {
+			t.Errorf("%s: %s", r.Name, strings.Join(r.Failures, "; "))
+		}
+	}
+	if st := c.verifySteps["goal/portal"]; len(st) != 1 || !st[0].tokenURL {
+		t.Errorf("the step isn't marked as the token's: %+v", st)
+	}
+}
+
+// The run's token goes only in a verify step's URL in a case with an exercise, and a token step's
+// transition takes no "before".
+func TestRunTokenStepRefusals(t *testing.T) {
+	exercise := `"exercise": {"run": {"start": ["x"], "ready": {"get": "http://localhost:3000/"}, "requests": [{"id": "a", "get": "http://localhost:3000/"}]}}`
+	for _, tc := range []struct{ name, v2, checks, want string }{
+		{"no exercise", `"verify": [{"name": "o", "credential": "acme", "url": "https://api.notes.example/v1/notes/{{run.token}}"}]`,
+			`[{"require": {"transition": {"read": "o", "after": {"status": 200}}}}]`, "only in a case with an exercise"},
+		{"a before for a token step", `"verify": [{"name": "o", "credential": "acme", "url": "https://api.notes.example/v1/notes/{{run.token}}"}], ` + exercise,
+			`[{"require": {"transition": {"read": "o", "before": {"status": 404}, "after": {"status": 200}}}}]`, "has no read before"},
+		{"in a header", `"verify": [{"name": "o", "credential": "acme", "url": "https://api.notes.example/v1/notes/1", "headers": {"X-T": "{{run.token}}"}}], ` + exercise,
+			`[{"require": {"transition": {"read": "o", "before": {"status": 404}, "after": {"status": 200}}}}]`, "{{run.token}}"},
+	} {
+		cfg := v2ConfigChecks("2", tc.v2, tc.checks)
+		_, err := Parse([]byte(cfg), "/suite/vendor.json", nil)
+		if got := problems(err); !strings.Contains(got, tc.want) {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }

@@ -292,9 +292,17 @@ type run struct {
 	// setupMeter and cleanupMeter count Reset's and Cleanup's requests through Setup.Client, and
 	// setupSpent is what Reset spent, off the cap the proxy enforces (hostspend.go).
 	setupMeter, cleanupMeter *proxy.Meter
-	setupSpent               proxy.Spend
-	hostFolded               proxy.Spend // what foldHostSpend has added so far
-	stepsMu                  sync.Mutex  // steps.jsonl's writes
+	// verifyMeter is the verify reads' meter while they run (verify.go), verifyMeters every one
+	// they had, and verifyPosted what the reads before the session spent, posted to the proxy.
+	verifyMeter      *proxy.Meter
+	verifyBlocked    int
+	verifyMeters     []*proxy.Meter
+	verifyPosted     proxy.Spend
+	verifyBeforeDone bool // the read before the session ran (handle.Start)
+	verifySkipped    bool // the read after the session didn't run (the run was canceled): Unobserved
+	setupSpent       proxy.Spend
+	hostFolded       proxy.Spend // what foldHostSpend has added so far
+	stepsMu          sync.Mutex  // steps.jsonl's writes
 
 	prices   map[string]price.Price
 	custom   *price.Custom // the -prices table read (nil for none): its lines for the run's models go in the record
@@ -662,7 +670,7 @@ func (r *run) save(runDir string, v verdict.Run) (Result, error) {
 		AddCustomPrices(r.rec, r.custom, r.priceModel(), r.rec.Harness.Model)
 	}
 	r.rec.IncompleteKind = r.incompleteKind()
-	r.rec.Unobserved = r.otherFault || r.gradeSkipped || r.exerciseSkipped
+	r.rec.Unobserved = r.otherFault || r.gradeSkipped || r.exerciseSkipped || r.verifySkipped
 	var rc *rec.Record // set only once saved and read back redacted
 	var errs []error
 	recordErr := WriteRedactedJSON(red, filepath.Join(runDir, "record.json"), r.rec, &rc)

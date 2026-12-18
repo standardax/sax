@@ -32,9 +32,6 @@ func (c *cleanupOnce) ignoringError() { _ = c.do() }
 // reset runs the case's Reset, and refuses a run interrupted before its session. Either way
 // Cleanup runs before the error returns (unless nothing was made: no Reset).
 func (r *run) reset(ctx context.Context, cleanup *cleanupOnce) error {
-	if r.hooks.Reset == nil && r.spec.Exercise == nil {
-		r.verify(PhaseBefore) // no Reset: the state before the session is read now
-	}
 	if r.hooks.Reset != nil {
 		if err := r.runReset(); err != nil {
 			r.rec.Incomplete = "reset failed: " + err.Error()
@@ -62,13 +59,7 @@ func (r *run) reset(ctx context.Context, cleanup *cleanupOnce) error {
 // up: a suite's bug isn't swallowed, TestCleanupAfterReset).
 func (r *run) runReset() error {
 	defer r.endSetup()
-	if err := r.hooks.Reset(setupHandle{r: r}); err != nil {
-		return err
-	}
-	if r.spec.Exercise == nil {
-		r.verify(PhaseBefore) // the vendor's state before the session (with an exercise: before it)
-	}
-	return nil
+	return r.hooks.Reset(setupHandle{r: r})
 }
 
 // redactedErr is err with its text redacted (a suite's own error may quote a response), keeping

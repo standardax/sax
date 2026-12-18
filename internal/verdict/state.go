@@ -48,7 +48,7 @@ const (
 	SubPlatform  = "platform"       // shown: a lookup failure or an upstream 502 on the product's, the API's or the harness's host
 	SubExercise  = "exercise"       // sax's own side (the sandbox, the proxy) failed the case's exercise
 	SubJudge     = "judge"          // the evidence judge couldn't be reached
-	SubVerify    = "verify"         // a verify read of the vendor's state: the starting state the case sets wasn't there
+	SubVerify    = "verify"         // a verify read of the vendor's state: sax got no answer it could use, or the starting state the case sets wasn't there
 )
 
 // VoidOrder ranks the void faults' subkinds for the primary one (PrimaryVoid); a subkind it

@@ -53,28 +53,53 @@ type runState struct {
 	expires   map[string]time.Time              // when each token expires (its expires_in, less a margin); zero for no expiry given
 	why       map[string]string                 // a run object's ID: why it counted as the run's (runobjects.go)
 	// observe, for verify steps, is told each answer a step's request got.
-	observe func(u *url.URL, status int, body []byte)
+	observe  func(u *url.URL, status int, header http.Header, body []byte)
+	header   http.Header // the last answer's headers (attempt)
+	runToken string      // the run's token, for {{run.token}} in a verify step's URL
 }
 
-// runVerify runs verify steps for phase, recording each one's last answer (or none: status 0)
-// with Setup.ObserveVerify; a step that fails is recorded unanswered, and the others still run.
-func runVerify(api setupAPI, s *sax.Setup, steps []*step, phase string, observe func(name, phase, method, rawURL string, status int, header map[string][]string, body []byte)) error {
+// runVerify runs verify steps for phase, recording each one's last answer with its headers and
+// method; a step that fails (its request, its expected status, its poll) is recorded unavailable
+// (status 0, with why), never as its last answer, and the others still run. A step whose URL
+// names the run's token reads only after the exercise: it has no read before.
+func runVerify(api setupAPI, s *sax.Setup, steps []*step, phase string, observe func(name string, q rec.Request)) error {
 	rs := newRunState(api, s, nil, false)
 	rs.phase = "verify " + phase
+	if s != nil && saxhook.RunToken != nil {
+		rs.runToken = saxhook.RunToken(s)
+	}
 	var errs []error
 	for _, st := range steps {
-		u, status, body := "", 0, []byte(nil)
-		rs.observe = func(at *url.URL, code int, b []byte) { u, status, body = at.String(), code, b }
+		if st.tokenPath && phase == rec.PhaseBefore {
+			continue
+		}
+		q := rec.Request{Event: rec.Event{Phase: phase}, Method: st.method, TokenURL: st.tokenURL}
+		rs.observe = func(at *url.URL, code int, h http.Header, b []byte) {
+			q.URL, q.Status, q.RespHeader, q.RespBody = at.String(), code, h, b
+		}
 		if err := rs.run(st); err != nil {
 			errs = append(errs, fmt.Errorf("verify %q: %w", st.name, err))
+			q.Error = err.Error()
+			if !answered(q.Status) {
+				// No whole answer of the vendor's (a transport error, a 5xx): unavailable. One the
+				// step's own condition refused (expect, a poll that ran out) is the vendor's state.
+				q.Status, q.RespHeader, q.RespBody = 0, nil, nil
+			}
 		}
-		if u == "" {
-			status, body = 0, nil
+		if q.URL == "" {
+			q.Status, q.RespHeader, q.RespBody = 0, nil, nil
+			if q.Error == "" {
+				q.Error = "no request was made"
+			}
 		}
-		observe(st.name, phase, st.method, u, status, nil, body)
+		observe(st.name, q)
 	}
 	return errors.Join(errs...)
 }
+
+// answered reports whether a verify read's status is a whole answer from the vendor: not none,
+// not a 5xx.
+func answered(status int) bool { return status != 0 && status < 500 }
 
 func runSteps(api setupAPI, s *sax.Setup, r *sax.Record, steps []*step, cleanup bool) error {
 	rs := newRunState(api, s, r, cleanup)
@@ -268,6 +293,8 @@ func (rs *runState) expand(t, item string, each map[string]any, esc func(string)
 			v = rs.api.RunID()
 		case x == "uuid":
 			v = rs.uuid
+		case x == "run.token":
+			v = rs.runToken
 		case x == "run_date":
 			v = rs.api.RunDate()
 		case stateRE.MatchString(x):
@@ -412,10 +439,13 @@ func (rs *runState) send(st *step, item, bearer string) (any, error) {
 		for attempt := 1; ; attempt++ {
 			code, b, err := rs.attempt(cl, st, u, body, ctype, item, what, attempt, bearer)
 			if err != nil {
+				if rs.observe != nil {
+					rs.observe(u, 0, nil, nil) // no answer: an earlier attempt's isn't the state now
+				}
 				return nil, err
 			}
 			if rs.observe != nil {
-				rs.observe(u, code, b)
+				rs.observe(u, code, rs.header, b)
 			}
 			status = code
 			if status == http.StatusUnauthorized && bearer != "" {
@@ -515,6 +545,7 @@ func (rs *runState) attempt(cl *http.Client, st *step, u *url.URL, body []byte, 
 		return 0, nil, fmt.Errorf("%s: %s", what, safeErr(err))
 	}
 	logged.Status = resp.StatusCode
+	rs.header = resp.Header.Clone()
 	defer resp.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
 	logged.Millis = time.Since(sent).Milliseconds()

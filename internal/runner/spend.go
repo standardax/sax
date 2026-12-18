@@ -20,6 +20,16 @@ const VendorBudgetStop = "vendor budget"
 // means no cap.
 func (r *run) vendorCap() float64 { return r.capAfter(r.setupSpent) }
 
+// hostSpent is what the host's own clients spent before grading: Reset's and the verify reads'.
+func (r *run) hostSpent() proxy.Spend {
+	sp := r.setupSpent
+	for _, m := range r.verifyMeters {
+		s := m.Spend()
+		sp.USD, sp.Uncounted = sp.USD+s.USD, sp.Uncounted+s.Uncounted
+	}
+	return sp
+}
+
 // runCap is the run's cap before Reset spent any of it: what Reset's own requests are charged
 // under (hostMeter).
 func (r *run) runCap() float64 { return r.capAfter(proxy.Spend{}) }
@@ -202,9 +212,11 @@ func (r *run) gradeMeter() *proxy.Meter {
 		return r.meter
 	}
 	own := r.gradeCap() > 0
-	c := r.vendorCap()
+	// The verify reads' spend so far is off it too: they spent under the same cap (verify.go).
+	spent := r.hostSpent()
+	c := r.capAfter(spent)
 	if own {
-		c = r.gradeCap()
+		c = r.gradeCapAfter(spent)
 	}
 	r.meter = proxy.NewMeter(r.spec.Charges, c)
 	if c > 0 {
@@ -213,8 +225,9 @@ func (r *run) gradeMeter() *proxy.Meter {
 				return fmt.Errorf("no sandbox shares the vendor cap with its proxy")
 			}
 			// The file keeps saying grading has begun (beginGrading): Grader.Client is grading's.
+			// What the verify reads before the session spent stays on the host's side of the cap.
 			return r.writeHostSpend(func(f *proxy.HostSpend) {
-				f.USD, f.Uncounted, f.Grading = h.USD, h.Uncounted, own || r.spec.MaxRequests > 0
+				f.USD, f.Uncounted, f.Grading = h.USD+r.verifyPosted.USD, h.Uncounted+r.verifyPosted.Uncounted, own || r.spec.MaxRequests > 0
 			})
 		}
 		read := r.proxySpend

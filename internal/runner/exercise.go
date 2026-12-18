@@ -759,34 +759,3 @@ func (r *run) collectExercise(e *rec.Exercise) {
 
 // SourceExercise is the source the proxy stamps on the exercised app's requests.
 const SourceExercise = "exercise"
-
-// Phases of a verify read (rec.Event.Phase).
-const (
-	PhaseBefore = rec.PhaseBefore
-	PhaseAfter  = rec.PhaseAfter
-)
-
-// verify runs the case's verify reads (Hooks.Verify) for phase, unless the run is keyless (no
-// real key is read) or has none. Its reads are recorded by the hook (setupHandle.Observe).
-func (r *run) verify(phase string) {
-	if r.hooks.Verify == nil || r.rec.Keyless != nil {
-		return
-	}
-	if err := r.hooks.Verify(setupHandle{r: r, cleanup: true}, phase); err != nil {
-		r.notes = append(r.notes, "verify "+phase+": "+r.redactedErr(err).Error())
-	}
-}
-
-// Observe records a verify read of the vendor's state (Source "verify", its phase), redacted.
-func (s setupHandle) Observe(name string, q rec.Request) {
-	r := s.r
-	q.Source, q.At = "verify", time.Since(r.rec.Started)
-	q.URL = r.redactor().String(q.URL)
-	q.RespBody = []byte(r.redactor().String(string(q.RespBody)))
-	q.RespHeader = r.redactHeaders(q.RespHeader)
-	q.Header = nil
-	if r.rec.Verify == nil {
-		r.rec.Verify = map[string][]rec.Request{}
-	}
-	r.rec.Verify[name] = append(r.rec.Verify[name], q)
-}

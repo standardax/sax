@@ -141,14 +141,15 @@ cases:
 
 // TestV2Exercise: a v2 build case with an exercise expands into the engine's version-2 fields,
 // and its tests settle as the format promises: the app's correlated call passes; the agent's own
-// call, or the app's at startup, fails; a record without the exercise isn't graded.
+// call, or the app's at startup, fails; a record without the exercise isn't graded; a state read of
+// the object {{run.token}} names holds on its read after alone.
 func TestV2Exercise(t *testing.T) {
 	c, err := Open("../internal/configv2/testdata/exercise/sax.yaml", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	results := c.RunTests()
-	if len(results) != 4 {
+	if len(results) != 6 {
 		t.Errorf("%d tests", len(results))
 	}
 	for _, r := range results {

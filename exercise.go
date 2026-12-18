@@ -13,6 +13,7 @@ import (
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/runner"
+	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -244,12 +245,13 @@ func (x Requests) ExpectedError() Requests {
 // made an answered write to the vendor between them (a change the vendor made on its own never
 // proves a task where the agent only read). Without an exercise, a read before that doesn't show
 // the starting state (or already shows the state after) is the setup's fault: the transition
-// fails and the run is void.
+// fails and the run is void. A nil before reads no state before: only such a read of the token's
+// object can then hold.
 func (r *Record) Transition(name string, before, after func(Requests) Requests) Assertion {
 	desc := "the vendor's state read by " + strconv.Quote(name) + " changed as the task asks"
 	inv := ""
-	if before == nil || after == nil || name == "" {
-		inv = "Transition needs a verify step's name and both conditions"
+	if after == nil || name == "" {
+		inv = "Transition needs a verify step's name and the condition after"
 	}
 	a := Assertion{desc: desc, invalid: inv, reads: runfiles.ReadsVendorState, proves: runfiles.ReadsTransition,
 		needs: []string{"verify:" + name},
@@ -280,6 +282,9 @@ func (r *Record) transition(name string, before, after func(Requests) Requests) 
 	b, a := reads.Phase(PhaseBefore), reads.Phase(PhaseAfter)
 	bq, hasBefore := b.Latest().First()
 	aq, hasAfter := a.Latest().First()
+	if before == nil {
+		hasBefore = false // no condition before: only a read of the token's object can prove (tokenObject)
+	}
 	step := strconv.Quote(name)
 	if !hasAfter {
 		return outcome{why: "the verify step " + step + " has no read after the work: sax didn't read the vendor's state"}
@@ -430,6 +435,7 @@ func exerciseFacts(r *Record, c Case, st *judgeState, v *verdict.Run) {
 	if why := r.lacks(needs); why != "" {
 		v.MissingEvidence = why
 	}
+	v.Faults = append(v.Faults, verifyFaults(r, c)...)
 	// Incomplete too, so a reader that settles the verdict without knowing MissingEvidence (an
 	// older sax) settles it not graded, never pass.
 	defer func() {
@@ -460,8 +466,54 @@ func exerciseFacts(r *Record, c Case, st *judgeState, v *verdict.Run) {
 	// rules as the agent's.
 }
 
+// verifyFaults are the faults of case c's verify reads on r: a step with reads whose latest read
+// in a phase is unavailable (no answer, or a 5xx; sax's cap refusing it) voids the run: sax
+// couldn't read the vendor, which is never the agent's failure. A record without a step's reads
+// (one from before verify existed) isn't graded on them instead (MissingEvidence).
+func verifyFaults(r *Record, c Case) []verdict.Fault {
+	if r == nil || r.r == nil {
+		return nil
+	}
+	var out []verdict.Fault
+	for _, name := range c.Verify {
+		latest := map[string]rec.Request{}
+		for _, q := range r.r.Verify[name] {
+			latest[q.Phase] = q
+		}
+		for _, ph := range []string{PhaseBefore, PhaseAfter} {
+			q, ok := latest[ph]
+			if !ok || q.Status != 0 && q.Status < 500 {
+				continue
+			}
+			f := verdict.Fault{Kind: verdict.FaultInfra, Subkind: verdict.SubVerify, Effect: verdict.FaultVoid,
+				Note: "sax couldn't read the vendor's state for the verify step " + strconv.Quote(name) + " (" + ph + ")"}
+			if q.Refused == rec.RefusedSpendCap {
+				f.Kind, f.Subkind, f.Note = verdict.FaultSetup, verdict.SubSpendCap, "the case's vendor spend cap refused the verify step "+strconv.Quote(name)+"'s read ("+ph+")"
+			}
+			return append(out, f)
+		}
+	}
+	return out
+}
+
 // RunToken sets the run's token ({{run.token}}).
 func (f *Fake) RunToken(token string) { f.r.RunToken = token }
+
+// The verify steps' hooks: the run's token for a step's URL, and a read with its error and token
+// mark (saxhook.RunToken, saxhook.ObserveVerify).
+func init() {
+	saxhook.RunToken = func(s any) string {
+		if h, ok := hookArg[*Setup](s, "RunToken").h.(interface{ RunToken() string }); ok {
+			return h.RunToken()
+		}
+		return ""
+	}
+	saxhook.ObserveVerify = func(s any, name string, q rec.Request) {
+		if o, ok := hookArg[*Setup](s, "ObserveVerify").h.(interface{ Observe(string, rec.Request) }); ok {
+			o.Observe(name, q)
+		}
+	}
+}
 
 // exerciseStopAfter is how long after the exercise's end the fake's app is signaled to stop
 // (rec.Exercise.Stopping): room for the verify reads after it.

@@ -2431,6 +2431,17 @@ and the agent's processes and secrets out of the app's reach; what the app does 
   (`TestExerciseVoids`, `TestExerciseProxyReadFails`, `TestExerciseFailures`, `TestUSDLimitSkipsExercise`).
 - Processes that start once the agent's were stopped are never the agent's in the process trace
   (`TestAgentProcessesBeforeIsolation`).
+- The verify reads, with or without an exercise: without one, the read before runs just before the first turn, once
+  Prepare and the session's start are done, so sax's own preparation is never read as the agent's change. Its reads go
+  on a meter of their own under what's left of the run's cap (the setup's, the proxy's and earlier reads' spend taken
+  off), and the read before the session's spend is shared with the proxy's cap; a read refused at the cap, one with no
+  answer or a 5xx, or a failed step is unavailable and voids the run, never the agent's failure (a record from before
+  verify existed isn't graded on it); a step whose own condition (`expect`, a poll that ran out) refused the vendor's
+  whole answer keeps that answer, with why. A step whose URL path names `{{run.token}}` reads only after the exercise,
+  and only a 2xx read of the token's path proves without a read before (a token only in the query is read before too); the token is refused in setup and cleanup steps, in
+  headers and bodies, and without an exercise. A hook that panics makes the run incomplete
+  (`TestVerifyBeforeAtTheFirstTurn`, `TestVerifyReadUnavailableVoids`, `TestTransitionOfTheTokensObject`,
+  `TestTokenObjectTransitionConfig`, `TestRunTokenStepRefusals`, `TestVerifyPanicIsIncomplete`).
 
 **Not covered:** the app is told apart by a phase marker and fresh connections, not a proxy identity of its own (so
 sidecars are refused beside it); every request the exercise sends shares one cookie jar, as one browser session; a
@@ -2440,5 +2451,6 @@ call still in flight when settle's idle time passes may be cut off (raise `until
 the app's requests were collected goes to grading's record; an app that fills the container's disk can make curl fail
 as sax's side (a void, not the app's failure); a refusal the proxy writes before reading a request (a CONNECT's, a
 transparent connection's) is the agent's line; a chatty app's processes count
-toward the process trace's bounds; and on Modal, the backend passes an exec's environment through its own command
+toward the process trace's bounds; with grading's own vendor cap, the spend of the verify read before the session
+comes off grading's allowance, not the agent's; and on Modal, the backend passes an exec's environment through its own command
 line inside the sandbox.

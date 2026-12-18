@@ -16,6 +16,7 @@ import (
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/internal/endpoint"
+	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/saxhook"
 )
 
@@ -98,9 +99,9 @@ func (l *loader) readCaseV2(n *node, c *sax.Case) {
 			}
 		case "verify":
 			before := len(l.problems)
-			l.readVerify(v)
+			l.readVerify(v, c.World, n.get("exercise") != nil)
 			if len(l.problems) == before {
-				c.VerifyRun = l.compileVerify(v)
+				c.VerifyRun = l.compileVerify(v, c.World, n.get("exercise") != nil)
 			}
 			l.verifyNames = map[string]bool{}
 			for _, s := range arrOf(v) {
@@ -289,7 +290,7 @@ func (l *loader) seconds(n *node, max float64) float64 {
 }
 
 // readVerify validates a case's verify steps: reads of the vendor's state, before and after.
-func (l *loader) readVerify(n *node) {
+func (l *loader) readVerify(n *node, w sax.World, exercise bool) {
 	if n.kind != 'a' || len(n.arr) == 0 {
 		l.bad(n.path, `want a list of verify steps, each {"name", "credential", "method": "GET", "url"}`)
 		return
@@ -324,7 +325,14 @@ func (l *loader) readVerify(n *node) {
 		} else if name, ok := l.str(c); ok {
 			if _, known := l.creds[name]; !known {
 				l.bad(c.path, "no credential %q", name)
+			} else if !slices.ContainsFunc(w.Credentials, func(x sax.Credential) bool { return x.Name == name }) {
+				l.bad(c.path, "credential %q isn't in this case's world", name)
+			} else if _, oauth := l.creds[name].Flow.(sax.MCPOAuth); oauth {
+				l.bad(c.path, "credential %q is an MCP OAuth token, which only the proxy holds: a verify step reads the vendor with a key the host may send", name)
 			}
+		}
+		if u, ok := l.str(s.get("url")); ok && runTokenRE.MatchString(u) && !exercise {
+			l.bad(s.at("url"), "the run's token ({{run.token}}) is made by the exercise: a verify step names it only in a case with an exercise")
 		}
 		for _, k := range []string{"auth", "retry", "poll"} {
 			if v := s.get(k); v != nil {
@@ -524,8 +532,18 @@ func (l *loader) transition(v *node, c ctx) assertB {
 		l.bad(v.at("read"), "no verify step %q in this case", name)
 		return nil
 	}
+	// A step whose URL names {{run.token}} in its path reads the object the exercise made: it has
+	// no read before, and needs no "before".
+	tokenStep := slices.Contains(l.tokenSteps[l.caseID], name)
+	if tokenStep && v.get("before") != nil {
+		l.bad(v.at("before"), "the verify step %q names the run's token in its URL: it reads the object the exercise made, so it has no read before", name)
+		return nil
+	}
 	side := func(k string) func(env) func(sax.Requests) sax.Requests {
 		n := v.get(k)
+		if k == "before" && tokenStep {
+			return nil
+		}
 		if n == nil || n.kind != 'o' || len(n.keys) == 0 {
 			l.bad(v.path, `transition needs %q: the filters its read %s the work must meet ({"with_resp": {"status": "active"}}, {"status": 404})`, k, k)
 			return nil
@@ -546,12 +564,15 @@ func (l *loader) transition(v *node, c ctx) assertB {
 		}
 	}
 	before, after := side("before"), side("after")
-	if before == nil || after == nil {
+	if before == nil && !tokenStep || after == nil {
 		return nil
 	}
-	if sameJSON(v.get("before"), v.get("after")) {
+	if !tokenStep && sameJSON(v.get("before"), v.get("after")) {
 		l.bad(v.path, "before and after are the same: a transition needs a state after that the state before doesn't meet")
 		return nil
+	}
+	if tokenStep {
+		return func(e env) sax.Assertion { return e.r.Transition(name, nil, after(e)) }
 	}
 	return func(e env) sax.Assertion { return e.r.Transition(name, before(e), after(e)) }
 }
@@ -783,12 +804,9 @@ var anyStatus = func() []int {
 // compileVerify compiles a case's valid verify steps into Case.VerifyRun: each read with the
 // steps' own client (the credential's real value, host-side, never through the proxy), recorded
 // whatever its status.
-func (l *loader) compileVerify(n *node) func(*sax.Setup, string) error {
-	var creds []sax.Credential
-	for _, name := range l.credOrd {
-		creds = append(creds, l.creds[name])
-	}
-	sr := newStepRunner(l, creds)
+func (l *loader) compileVerify(n *node, w sax.World, exercise bool) func(*sax.Setup, string) error {
+	sr := newStepRunner(l, w.Credentials) // the case's world's credentials only
+	sr.token = exercise
 	var steps []*step
 	for _, sn := range n.arr {
 		if sn.get("method") == nil { // GET by default
@@ -811,11 +829,16 @@ func (l *loader) compileVerify(n *node) func(*sax.Setup, string) error {
 	words := make([]string, len(steps))
 	for i, st := range steps {
 		words[i] = "verify: " + st.words() + ", read before and after the agent's work"
+		if st.tokenURL {
+			words[i] = "verify: " + st.words() + ", read after the exercise (its URL names the run's token)"
+		}
 	}
 	lines := l.steps[l.caseID]
 	at := min(l.setupLines[l.caseID], len(lines)) // 0 for a case with no world: no setup steps
 	l.steps[l.caseID] = slices.Insert(lines, at, words...)
-	return func(s *sax.Setup, phase string) error { return runVerify(s, s, steps, phase, s.ObserveVerify) }
+	return func(s *sax.Setup, phase string) error {
+		return runVerify(s, s, steps, phase, func(name string, q rec.Request) { saxhook.ObserveVerify(s, name, q) })
+	}
 }
 
 // packIDs are the ids of an evidence judge's pack's items.
