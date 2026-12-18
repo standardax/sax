@@ -240,6 +240,13 @@ func runSuite(configPath, mode string, args []string) {
 	os.Exit(suiteStep(configPath, mode, args, os.Stderr))
 }
 
+// stepHead is the start of a full check's step: the child, vendor.json, the mode, and the module
+// runGate wrote, where the step builds its proxy (stepBuildDir). The step's -suite-dir is
+// vendor.json's folder, never the module: its task and pick repos are relative to that folder.
+func stepHead(config, mode, buildDir string) []string {
+	return []string{suiteArg, config, mode, stepBuildDir, buildDir}
+}
+
 // suiteStep is runSuite's work: the exit code of the step args name.
 func suiteStep(configPath, mode string, args []string, stderr io.Writer) int {
 	if len(args) >= 2 && args[0] == stepBuildDir {
@@ -1180,9 +1187,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, prep *pro
 			b.refused = true
 			return
 		}
-		// The step's suite is vendor.json's folder (its repos are relative to it); its proxy is
-		// built in the module runGate wrote (stepBuildDir), never in vendor.json's folder.
-		full := append([]string{suiteArg, o.config, m, stepBuildDir, buildDir}, args...)
+		full := append(stepHead(o.config, m, buildDir), args...)
 		// -yes: sax-check's own estimate passed its gate above, or -yes did; a step's own (priced
 		// otherwise) mustn't refuse a step that fits. The step stays capped at what's left
 		// (-max-usd, its suite's Budget: stepOptions).
