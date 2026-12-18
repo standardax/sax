@@ -2,15 +2,16 @@
 
 Read this when you have a suite and want to run it, repeat it across harnesses, read what happened, or feed the
 results to another program. Every command is the suite's own: `go run ./cmd/<suite> <command>` (or a built binary),
-from the suite's directory or with `-suite-dir`.
+from the suite's directory or with `-suite-dir`. A suite at `evals/sax` builds `sax`, shadowing the CLI
+([adapting](../author/adapting.md#the-rules)).
 
 This section doesn't cover writing cases ([author](../author/README.md)), `fix` ([improve](../improve/README.md)) or
 sax's internals ([internals](../internals/README.md)).
 
 ## Recipes
 
-- **Run one case once:** `run -case use/quote -run-dir out`. The run's folder is `out` itself.
-- **Run the cases tagged `smoke`, on Codex, 5 times each:** `run -tag smoke -harness codex -n 5 -run-dir out`. Each
+- **Run one case once:** `test -case use/quote -run-dir out`. The run's folder is `out` itself.
+- **Run the cases tagged `smoke`, on Codex, 5 times each:** `test -tag smoke -harness codex -n 5 -run-dir out`. Each
   run lands in `out/<case ID with / as _>/codex/<i>`; a second invocation adds runs. Selection flags
   (`-label k=v`, `-tag`, `-page`, `-changed <base>`) and repeats are in [running cases](running.md).
 - **Run on several harnesses:** `-harness claude-code,codex,agy`; `-model`, `-image` and `-harness-key-env` then take
@@ -25,7 +26,7 @@ sax's internals ([internals](../internals/README.md)).
   failed requirements and checks, then each failing assertion with up to 5 sample runs: what it matched or the run's
   last failed requests and commands, a grading command's outcome, the judge's reason, the reply and the run's files,
   at most 32 KiB. [reports](reports.md#-failures).
-- **Try a candidate once before a paid `fix`:** `run -case use/quote -run-dir trial -pages https://docs.example.com/=out`
+- **Try a candidate once before a paid `fix`:** `test -case use/quote -run-dir trial -pages https://docs.example.com/=out`
   (or `-pages-url`, `-shim`, `-package`, `-skill`, `-files`, as `fix` takes them). The run is recorded as a candidate's:
   `report` marks it and `accept` refuses it. [running cases](running.md#a-trial-run-with-candidates).
 - **Compare two folders of runs:** `report -compare before after`: each assertion's passes in both (`k/n → k/n`) and

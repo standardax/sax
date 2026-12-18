@@ -171,9 +171,13 @@
       "type": "object",
       "description": "v1"
     },
-    "preference": {
-      "$ref": "#/$defs/preference",
+    "pick": {
+      "$ref": "#/$defs/pick",
       "description": "the pick study: which product agents pick (docs/check/config.md, \"The pick study and peers\")"
+    },
+    "preference": {
+      "$ref": "#/$defs/pick",
+      "description": "pick's earlier name, read as pick (a config with both is refused)"
     },
     "cases": {
       "type": "array",
@@ -215,6 +219,12 @@
     "docs"
   ],
   "additionalProperties": false,
+  "not": {
+    "required": [
+      "pick",
+      "preference"
+    ]
+  },
   "$defs": {
     "allow": {
       "type": "object",
@@ -782,9 +792,13 @@
           "type": "object",
           "description": "v1"
         },
-        "preference": {
-          "$ref": "#/$defs/preference",
+        "pick": {
+          "$ref": "#/$defs/pick",
           "description": "the pick study: which product agents pick (docs/check/config.md, \"The pick study and peers\")"
+        },
+        "preference": {
+          "$ref": "#/$defs/pick",
+          "description": "pick's earlier name, read as pick (a config with both is refused)"
         },
         "cases": {
           "type": "array",
@@ -1286,59 +1300,7 @@
       ],
       "additionalProperties": false
     },
-    "pick_prompt": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": [
-            "string",
-            "number",
-            "boolean"
-          ],
-          "description": "lower-case letters, digits and -"
-        },
-        "text": {
-          "type": [
-            "string",
-            "number",
-            "boolean"
-          ],
-          "description": "one buyer's question, never naming the product"
-        }
-      },
-      "required": [
-        "id",
-        "text"
-      ],
-      "additionalProperties": false
-    },
-    "pick_runner": {
-      "type": "object",
-      "properties": {
-        "harness": {
-          "type": [
-            "string",
-            "number",
-            "boolean"
-          ],
-          "description": "a harness sax runs"
-        },
-        "model": {
-          "type": [
-            "string",
-            "number",
-            "boolean"
-          ],
-          "description": "the model its pick runs use"
-        }
-      },
-      "required": [
-        "harness",
-        "model"
-      ],
-      "additionalProperties": false
-    },
-    "preference": {
+    "pick": {
       "type": "object",
       "properties": {
         "segment": {
@@ -1429,6 +1391,58 @@
       },
       "required": [
         "peers"
+      ],
+      "additionalProperties": false
+    },
+    "pick_prompt": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "lower-case letters, digits and -"
+        },
+        "text": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "one buyer's question, never naming the product"
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "pick_runner": {
+      "type": "object",
+      "properties": {
+        "harness": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "a harness sax runs"
+        },
+        "model": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "the model its pick runs use"
+        }
+      },
+      "required": [
+        "harness",
+        "model"
       ],
       "additionalProperties": false
     },

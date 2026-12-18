@@ -193,59 +193,6 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
     	how long to wait for the browser to come back (default 2m0s)
 ```
 
-## pick
-
-```text
-  -agent-resources value
-    	raise or lift the agent's container's limits: memory=16g,pids=8192,cpus=8,disk=64g, any of them, "none" for no limit (default: memory=8g,pids=4096,cpus=4,disk=32g, disk where the sandbox can cap it; a heavy build may need more)
-  -classifier-key-env string
-    	the classifier's key: a variable or a secret reference (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)
-  -classifier-model string
-    	the pick classifier's model (default: sax.lock's classifier model, else the provider's: claude-opus-5-5 for anthropic; never the judge's)
-  -classifier-provider string
-    	the pick classifier's model provider, one that writes text: anthropic, gemini, openai (default: sax.lock's classifier provider, else anthropic; never the judge's)
-  -confirm-prices value
-    	the code of the CUSTOM PRICE NOTICE this command printed for -prices, given only once the person running sax has confirmed those prices
-  -estimate-only
-    	print the estimate and exit without running anything
-  -harness string
-    	the agents, comma-separated: claude-code, codex, agy, opencode, pi, cursor or chat (default "claude-code")
-  -harness-key-env string
-    	the harness key variable, or harness=variable,... (also the memory baseline's key)
-  -history value
-    	a folder of saved pick runs, for the cost estimate (repeatable)
-  -image string
-    	the agent image, or harness=image,...
-  -max-usd value
-    	the most the runs may spend, in US dollars: they stop once they've spent it (each run after the turn that passes its share), and the command refuses to start when the estimate (what the runs are expected to cost) is over it, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no cap without one. It never counts calls made with a harness's key outside its CLI: set a spend limit with the provider
-  -mode string
-    	only these modes, comma-separated: plain, search, research, memory (default: every mode each study enables)
-  -model string
-    	the model, or harness=model,... (default: sax.lock's, else the harness's: agy's pick runs use gemini-4-hydrogen-medium)
-  -parallel int
-    	runs at once (default 1)
-  -plan string
-    	a plan file: one spend cap for several commands, set by the person (created with -plan-usd); the command is capped at what's left of it, and refused when the plan's config, price table, models, judge or classifier differ from this command's, or its money is spent
-  -plan-usd value
-    	with -plan, create the plan with this many US dollars: the person's number for every command under it
-  -prices value
-    	a JSON price table (USD per million tokens) laid over the built-in one, for Codex, agy, OpenCode, Pi, Cursor and chat runs, memory-baseline calls and the classifier
-  -reclassify
-    	classify -run-dir's saved answers again with the suite's current studies (no agent runs) and rewrite its pick.json
-  -run-dir string
-    	folder for the runs and pick.json
-  -runners string
-    	harness and model pairs, harness=model,..., in place of -harness and -model: each pair runs at its model, whatever sax.lock's, a harness with several models in cells of their own
-  -sandbox string
-    	the sandbox backend: docker (default: sax.lock's, else the suite's, else docker)
-  -study string
-    	only this pick study
-  -suite-dir string
-    	the suite's package directory (default ".")
-  -yes
-    	start even when the estimate is over -max-usd or partly unknown (never under -max-usd 0); the runs still stop at -max-usd
-```
-
 ## pin
 
 ```text
@@ -293,7 +240,7 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
   -v	print the checklist in detail: each assertion's kind, source and full description, assertions that never applied, each metric's mean, median and range, and each harness's cost and tokens
 ```
 
-## run
+## test
 
 ```text
   -agent-resources value
@@ -384,6 +331,59 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
     	select cases with this tag (repeatable; any matches)
   -wording string
     	wording ID (default: the first; rotated by run index when a case is run several times)
+  -yes
+    	start even when the estimate is over -max-usd or partly unknown (never under -max-usd 0); the runs still stop at -max-usd
+```
+
+## test pick
+
+```text
+  -agent-resources value
+    	raise or lift the agent's container's limits: memory=16g,pids=8192,cpus=8,disk=64g, any of them, "none" for no limit (default: memory=8g,pids=4096,cpus=4,disk=32g, disk where the sandbox can cap it; a heavy build may need more)
+  -classifier-key-env string
+    	the classifier's key: a variable or a secret reference (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)
+  -classifier-model string
+    	the pick classifier's model (default: sax.lock's classifier model, else the provider's: claude-opus-5-5 for anthropic; never the judge's)
+  -classifier-provider string
+    	the pick classifier's model provider, one that writes text: anthropic, gemini, openai (default: sax.lock's classifier provider, else anthropic; never the judge's)
+  -confirm-prices value
+    	the code of the CUSTOM PRICE NOTICE this command printed for -prices, given only once the person running sax has confirmed those prices
+  -estimate-only
+    	print the estimate and exit without running anything
+  -harness string
+    	the agents, comma-separated: claude-code, codex, agy, opencode, pi, cursor or chat (default "claude-code")
+  -harness-key-env string
+    	the harness key variable, or harness=variable,... (also the memory baseline's key)
+  -history value
+    	a folder of saved pick runs, for the cost estimate (repeatable)
+  -image string
+    	the agent image, or harness=image,...
+  -max-usd value
+    	the most the runs may spend, in US dollars: they stop once they've spent it (each run after the turn that passes its share), and the command refuses to start when the estimate (what the runs are expected to cost) is over it, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no cap without one. It never counts calls made with a harness's key outside its CLI: set a spend limit with the provider
+  -mode string
+    	only these modes, comma-separated: plain, search, research, memory (default: every mode each study enables)
+  -model string
+    	the model, or harness=model,... (default: sax.lock's, else the harness's: agy's pick runs use gemini-4-hydrogen-medium)
+  -parallel int
+    	runs at once (default 1)
+  -plan string
+    	a plan file: one spend cap for several commands, set by the person (created with -plan-usd); the command is capped at what's left of it, and refused when the plan's config, price table, models, judge or classifier differ from this command's, or its money is spent
+  -plan-usd value
+    	with -plan, create the plan with this many US dollars: the person's number for every command under it
+  -prices value
+    	a JSON price table (USD per million tokens) laid over the built-in one, for Codex, agy, OpenCode, Pi, Cursor and chat runs, memory-baseline calls and the classifier
+  -reclassify
+    	classify -run-dir's saved answers again with the suite's current studies (no agent runs) and rewrite its pick.json
+  -run-dir string
+    	folder for the runs and pick.json
+  -runners string
+    	harness and model pairs, harness=model,..., in place of -harness and -model: each pair runs at its model, whatever sax.lock's, a harness with several models in cells of their own
+  -sandbox string
+    	the sandbox backend: docker (default: sax.lock's, else the suite's, else docker)
+  -study string
+    	only this pick study
+  -suite-dir string
+    	the suite's package directory (default ".")
   -yes
     	start even when the estimate is over -max-usd or partly unknown (never under -max-usd 0); the runs still stop at -max-usd
 ```

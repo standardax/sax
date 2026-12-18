@@ -143,14 +143,14 @@ type goldenCmd struct {
 
 func g(suite, args string, files ...string) goldenCmd { return goldenCmd{suite, args, files} }
 
-var goldenCommands = []string{"list", "validate", "report", "pick", "judge", "run", "fix", "mcp-auth", "manifest", "pin", "accept"}
+var goldenCommands = []string{"list", "validate", "report", "test pick", "judge", "test", "fix", "mcp-auth", "manifest", "pin", "accept"}
 
 // goldenScenarios are the scenarios, each run in a fresh folder holding an empty suite folder
 // ($TMP/suite) and a candidate page ($TMP/pages/start.md).
 func goldenScenarios() map[string][]goldenCmd {
 	sc := map[string][]goldenCmd{}
 	var help []goldenCmd
-	help = append(help, g("golden", ""), g("golden", "-h"), g("golden", "nope"))
+	help = append(help, g("golden", ""), g("golden", "-h"), g("golden", "nope"), g("golden", "test nope"), g("golden", "experience"))
 	for _, c := range goldenCommands {
 		help = append(help, g("golden", c+" -h"))
 	}
@@ -174,15 +174,16 @@ func goldenScenarios() map[string][]goldenCmd {
 		g("golden", "manifest -v -suite-dir $TMP/suite"),
 		g("golden", "manifest -case golden/pass -suite-dir $TMP/suite"),
 		g("golden", "manifest -json -suite-dir $TMP/suite"),
-		g("golden", "run -case golden/pass -run-dir $TMP/runs/pass"+sd, "runs/pass/record.json", "runs/pass/verdict.json", "runs/pass/selection.json"),
-		g("golden", "run -case golden/fail -run-dir $TMP/runs/fail"+sd, "runs/fail/record.json", "runs/fail/verdict.json"),
-		g("golden", "run -case golden/nope -run-dir $TMP/runs/nope"+sd),
-		g("golden", "run -case golden/skipped -run-dir $TMP/runs/skipped"+sd),
-		g("golden", "run -case golden/pass -run-dir $TMP/runs/nokey -harness-key-env SAX_GOLDEN_UNSET_KEY"+sd), // refused before anything ran: exit 2
-		g("golden", "run -tag golden"+sd), // a selection needs a run folder: exit 2
-		g("golden", "run -tag golden -run-dir $TMP/sel"+sd, "sel/selection.json", "sel/golden_pass/verdict.json", "sel/golden_fail/verdict.json"),
-		g("golden", "run -tag golden -n 2 -harness claude-code,codex -run-dir $TMP/rep"+sd, "rep/selection.json", "rep/golden_pass/codex/1/verdict.json"),
-		g("golden", "run -case golden/pass -estimate-only -history $TMP/rep"+sd),
+		g("golden", "test -case golden/pass -run-dir $TMP/runs/pass"+sd, "runs/pass/record.json", "runs/pass/verdict.json", "runs/pass/selection.json"),
+		g("golden", "test -case golden/fail -run-dir $TMP/runs/fail"+sd, "runs/fail/record.json", "runs/fail/verdict.json"),
+		g("golden", "test -case golden/nope -run-dir $TMP/runs/nope"+sd),
+		g("golden", "run -case golden/nope -run-dir $TMP/runs/nope"+sd), // the earlier form: one note, then the same
+		g("golden", "test -case golden/skipped -run-dir $TMP/runs/skipped"+sd),
+		g("golden", "test -case golden/pass -run-dir $TMP/runs/nokey -harness-key-env SAX_GOLDEN_UNSET_KEY"+sd), // refused before anything ran: exit 2
+		g("golden", "test -tag golden"+sd), // a selection needs a run folder: exit 2
+		g("golden", "test -tag golden -run-dir $TMP/sel"+sd, "sel/selection.json", "sel/golden_pass/verdict.json", "sel/golden_fail/verdict.json"),
+		g("golden", "test -tag golden -n 2 -harness claude-code,codex -run-dir $TMP/rep"+sd, "rep/selection.json", "rep/golden_pass/codex/1/verdict.json"),
+		g("golden", "test -case golden/pass -estimate-only -history $TMP/rep"+sd),
 		g("golden", "report $TMP/runs/pass $TMP/runs/fail"),
 		g("golden", "report -v $TMP/rep"),
 		g("golden", "report -group nope $TMP/rep"), // not a label of the suite's: exit 2
@@ -204,16 +205,17 @@ func goldenScenarios() map[string][]goldenCmd {
 		g("golden", "validate -live -run-dir $TMP/live"+sd),
 		g("golden", "validate -live -calibrate -run-dir $TMP/cal"+sd, "suite/calibration.json"),
 		g("golden", "fix -case golden/pass -run-dir $TMP/fix -n 2 -pages https://docs.golden.example/=$TMP/pages"+sd, "fix/fix.json"),
-		g("golden", "run -case golden/pass -run-dir $TMP/cand -pages https://docs.golden.example/=$TMP/pages"+sd, "cand/record.json"),
+		g("golden", "test -case golden/pass -run-dir $TMP/cand -pages https://docs.golden.example/=$TMP/pages"+sd, "cand/record.json"),
 	}
 	sc["example-run"] = []goldenCmd{
-		g("notes", "run -case use/create-note -run-dir $TMP/notes -suite-dir examples/notes -judge-key-env SAX_GOLDEN_NO_KEY", "notes/record.json", "notes/verdict.json"),
+		g("notes", "test -case use/create-note -run-dir $TMP/notes -suite-dir examples/notes -judge-key-env SAX_GOLDEN_NO_KEY", "notes/record.json", "notes/verdict.json"),
 		g("notes", "validate -live -case use/create-note -run-dir $TMP/live -suite-dir examples/notes -judge-key-env SAX_GOLDEN_NO_KEY"),
 	}
 	sc["pick"] = []goldenCmd{
-		g("pick", "pick -run-dir $TMP/pick -suite-dir examples/pick -classifier-key-env SAX_GOLDEN_NO_KEY", "pick/pick.json"),
-		g("pick", "pick -reclassify -run-dir $TMP/pick -suite-dir examples/pick -classifier-key-env SAX_GOLDEN_NO_KEY", "pick/pick.json"),
-		g("pick", "pick -estimate-only -run-dir $TMP/pick2 -suite-dir examples/pick"),
+		g("pick", "test pick -run-dir $TMP/pick -suite-dir examples/pick -classifier-key-env SAX_GOLDEN_NO_KEY", "pick/pick.json"),
+		g("pick", "test pick -reclassify -run-dir $TMP/pick -suite-dir examples/pick -classifier-key-env SAX_GOLDEN_NO_KEY", "pick/pick.json"),
+		g("pick", "test pick -estimate-only -run-dir $TMP/pick2 -suite-dir examples/pick"),
+		g("pick", "pick -estimate-only -run-dir $TMP/pick2 -suite-dir examples/pick"), // the earlier form: one note, then the same
 	}
 	return sc
 }

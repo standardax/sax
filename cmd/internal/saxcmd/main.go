@@ -363,7 +363,11 @@ func suiteStep(configPath, mode string, args []string, stderr io.Writer) int {
 		defer sandbox.BuildFrom(args[1])()
 		args = args[2:]
 	}
-	args = canonicalCommand(args)
+	args, err := canonicalCommand(args)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
 	c, err := LoadConfig(configPath)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -411,14 +415,19 @@ func suiteStep(configPath, mode string, args []string, stderr io.Writer) int {
 	return cli.Main(os.Args[1:], withKeyedToolsList(c, mode, saxhook.Suite(s)))
 }
 
-// canonicalCommand is a child's arguments with its command by its canonical name: experience and
-// preference are run and pick, and every gate decides by the command's own name, as sax-check
-// suite's do.
-func canonicalCommand(args []string) []string {
+// canonicalCommand is a child's arguments with its command by its canonical name
+// (cli.ResolveCommand): test and test use are run, test pick is pick, and every gate decides by
+// the command's own name, as sax-check suite's do. The child runs cli.Main, never sax.Main, so
+// run and pick print no note.
+func canonicalCommand(args []string) ([]string, error) {
 	if len(args) == 0 {
-		return args
+		return args, nil
 	}
-	return append([]string{cli.CommandName(args[0])}, args[1:]...)
+	name, rest, err := cli.ResolveCommand(args)
+	if err != nil {
+		return nil, err
+	}
+	return append([]string{name}, rest...), nil
 }
 
 // stepGuardsLeft refuses a step that runs agents (run, fix, pick) when vendor.json's guards are in

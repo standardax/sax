@@ -175,7 +175,7 @@ func TestDocs(t *testing.T) {
 	}
 	commands := map[string]bool{}
 	for _, c := range cli.Commands() {
-		commands[c] = true
+		commands[strings.Fields(cli.CommandWords(c))[0]] = true // a suite's binary takes run as test
 	}
 	// Receivers in recipes that aren't sax's: the standard library's packages (every one, by its
 	// name), sax's own package names, and *testing.T's methods.

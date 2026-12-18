@@ -1,4 +1,4 @@
-=== notes: run -case use/create-note -run-dir $TMP/notes -suite-dir examples/notes -judge-key-env SAX_GOLDEN_NO_KEY
+=== notes: test -case use/create-note -run-dir $TMP/notes -suite-dir examples/notes -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout
 estimate: at most 1 runs (1 case × 1 harness × 1), about $0.13, priced from a typical run at the model's price; model: Claude Code claude-sonnet-5-5

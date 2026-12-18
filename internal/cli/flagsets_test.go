@@ -6,8 +6,9 @@ import (
 	"testing"
 )
 
-// TestCommandFlagSet: every command's flag set is readable without running it, by its name or
-// its alias, and is the one the command parses (a flag it takes, its arity).
+// TestCommandFlagSet: every command's flag set is readable without running it, by its name, and
+// is the one the command parses (a flag it takes, its arity); run's and pick's are named by the
+// words a suite's binary takes them as (test, test pick), and test or a pillar name has none.
 func TestCommandFlagSet(t *testing.T) {
 	for _, name := range Commands() {
 		fs, ok := CommandFlagSet(name)
@@ -23,10 +24,14 @@ func TestCommandFlagSet(t *testing.T) {
 	if _, ok := CommandFlagSet("nope"); ok {
 		t.Error("an unknown command has a flag set")
 	}
-	for alias, cmd := range map[string]string{"experience": "run", "preference": "pick"} {
-		fs, ok := CommandFlagSet(alias)
-		if !ok || fs.Name() != cmd {
-			t.Errorf("CommandFlagSet(%q) = %v, %v; want %s's", alias, fs, ok, cmd)
+	for _, name := range []string{"experience", "preference", "test"} {
+		if _, ok := CommandFlagSet(name); ok {
+			t.Errorf("CommandFlagSet(%q): has one", name)
+		}
+	}
+	for name, words := range map[string]string{"run": "test", "pick": "test pick", "fix": "fix"} {
+		if fs, _ := CommandFlagSet(name); fs.Name() != words {
+			t.Errorf("CommandFlagSet(%q) is named %q, want %q", name, fs.Name(), words)
 		}
 	}
 	isBool := func(fs *flag.FlagSet, name string) (bool, bool) {

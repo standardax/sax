@@ -85,7 +85,8 @@ var (
 		{"step_sets", "map:free", false, "", "named lists of long-form steps (v1)"},
 		{"run_objects", "v1s", false, "", "objects cleanup deletes (v1)"},
 		{"crawl", "v1", false, "", "v1"},
-		{"preference", "@preference", false, "", "the pick study: which product agents pick (docs/check/config.md, \"The pick study and peers\")"},
+		{"pick", "@pick", false, "", "the pick study: which product agents pick (docs/check/config.md, \"The pick study and peers\")"},
+		{"preference", "@pick", false, "", "pick's earlier name, read as pick (a config with both is refused)"},
 		{"cases", "[]@case", false, "", "the tasks"},
 		{"tests", "v1s", false, "", "offline tests, in v1 form"},
 		{"guard_tests", "v1s", false, "", "guard tests, in v1 form"},
@@ -104,7 +105,7 @@ var (
 		{"sdk", "text", false, "", "a regular expression for the SDK's User-Agent"},
 		{"graphql", "url", false, "", "the GraphQL endpoint, when there is one"},
 	}})
-	_ = def(object{Name: "preference", Fields: []field{
+	_ = def(object{Name: "pick", Fields: []field{
 		{"segment", "text", false, "", "who the prompts speak for"},
 		{"peers", "[]@peer", true, "", "the competitors the answers are counted against"},
 		{"prompts", "[]@pick_prompt", false, "", "open questions that never name the product (prompts, head_to_head or both)"},

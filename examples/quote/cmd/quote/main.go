@@ -1,4 +1,4 @@
-// Command quote runs the example suite: quote validate, quote manifest, quote run -case
+// Command quote runs the example suite: quote validate, quote manifest, quote test -case
 // use/order-booklets -run-dir <dir> (live: it needs INKWELL_TEST_KEY and a real API).
 package main
 

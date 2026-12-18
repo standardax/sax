@@ -5,13 +5,15 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"sort"
 	"strings"
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/internal/cli"
 )
 
-// childEnv names the command a child process runs sax.Main with, followed by -h.
+// childEnv names the command a child process runs sax.Main with (its words: test pick), followed
+// by -h.
 const childEnv = "SAX_GENDOCS_MAIN"
 
 func childCommand() string { return os.Getenv(childEnv) }
@@ -19,7 +21,7 @@ func childCommand() string { return os.Getenv(childEnv) }
 // runChild runs sax.Main with the command in childEnv and -h: Main prints the command's flags
 // and exits.
 func runChild() {
-	os.Args = []string{"sax", childCommand(), "-h"}
+	os.Args = append(append([]string{"sax"}, strings.Fields(childCommand())...), "-h")
 	os.Exit(sax.Main(sax.NewSuite(sax.Product{Name: "sax"})))
 }
 
@@ -46,7 +48,12 @@ func render(root, self string) ([]Doc, error) {
 // renderFlags runs each of Main's commands with -h in a child process, in an empty folder, and
 // writes what it prints.
 func renderFlags(root, self string) ([]byte, error) {
-	cmds := cli.Commands()
+	// Each command as a suite's binary takes it (cli.CommandWords: run is test), in that order.
+	var cmds []string
+	for _, c := range cli.Commands() {
+		cmds = append(cmds, cli.CommandWords(c))
+	}
+	sort.Strings(cmds)
 	dir, err := os.MkdirTemp("", "sax-gendocs-")
 	if err != nil {
 		return nil, err

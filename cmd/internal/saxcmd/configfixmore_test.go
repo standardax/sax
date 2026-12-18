@@ -85,6 +85,11 @@ func TestFixCopiesOnlyInputs(t *testing.T) {
 	if in := inputNames(t, work); in != "more.yaml repo/app seed/ starter samples/a.json" {
 		t.Errorf("inputs %q", in)
 	}
+	// pick:, the key's new name, names its repo the same way.
+	os.WriteFile(filepath.Join(work, "sax.yaml"), []byte(fixBase+"include: [more.yaml]\npick: {repo: starter}\ncases:\n  - {id: a, repo: app, setup_files: seed/}\n"), 0o644)
+	if in := inputNames(t, work); in != "more.yaml repo/app seed/ starter samples/a.json" {
+		t.Errorf("pick: inputs %q", in)
+	}
 	// A name config check refuses is never read or named: an include out of the folder, a repo
 	// name with a path in it, an absolute setup folder.
 	os.WriteFile(filepath.Join(work, "sax.yaml"), []byte(fixBase+"include: [../outside.yaml, /etc/x.yaml]\ncases:\n  - {id: a, repo: ../app, setup_files: /etc}\n"), 0o644)

@@ -32,7 +32,7 @@ type flagOcc struct {
 
 // cmdLine is a command's arguments read once with its flag set.
 type cmdLine struct {
-	name  string   // the command, by its canonical name (cli.CommandName)
+	name  string   // the command, by its canonical name (cli.ResolveCommand's: run, not test)
 	args  []string // the command's arguments, as given
 	flags []flagOcc
 	pos   []string // its positional arguments, as the command reads them
@@ -71,13 +71,14 @@ func commandFlagSet(cmd string) (*flag.FlagSet, bool) {
 		reg(fs)
 		return fs, true
 	}
-	wrapperFlags(fs, cli.CommandName(cmd))
+	wrapperFlags(fs, cmd)
 	return fs, true
 }
 
-// parseCommand reads cmd's arguments as its parse will (cmdLine).
+// parseCommand reads cmd's arguments as its parse will (cmdLine). cmd is the command's canonical
+// name (run, pick...).
 func parseCommand(cmd string, args []string) cmdLine {
-	name := cli.CommandName(cmd)
+	name := cmd
 	fs, ok := commandFlagSet(name)
 	if !ok {
 		return cmdLine{name: name, args: args, help: helpToken(args)}

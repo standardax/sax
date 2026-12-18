@@ -1,4 +1,4 @@
-=== pick: pick -run-dir $TMP/pick -suite-dir examples/pick -classifier-key-env SAX_GOLDEN_NO_KEY
+=== pick: test pick -run-dir $TMP/pick -suite-dir examples/pick -classifier-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout
 estimate, pick pick/developers: 18 to 30 runs, about $2.02 to $3.36 at a typical run of each mode (no runs of the study in the history); capped by its MaxUSD $25.00
@@ -901,7 +901,7 @@ spent $0.00; wrote $TMP/pick/pick.json
   ],
   "schema_version": 5
 }
-=== pick: pick -reclassify -run-dir $TMP/pick -suite-dir examples/pick -classifier-key-env SAX_GOLDEN_NO_KEY
+=== pick: test pick -reclassify -run-dir $TMP/pick -suite-dir examples/pick -classifier-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout
 reclassifying 18 saved answers under $TMP/pick: at most $7.69
@@ -1808,9 +1808,16 @@ spent $0.00; wrote $TMP/pick/pick.json
   ],
   "schema_version": 5
 }
+=== pick: test pick -estimate-only -run-dir $TMP/pick2 -suite-dir examples/pick
+--- exit 0
+--- stdout
+estimate, pick pick/developers: 18 to 30 runs, about $2.02 to $3.36 at a typical run of each mode (no runs of the study in the history); capped by its MaxUSD $25.00
+estimate only: nothing was run
+--- stderr
 === pick: pick -estimate-only -run-dir $TMP/pick2 -suite-dir examples/pick
 --- exit 0
 --- stdout
 estimate, pick pick/developers: 18 to 30 runs, about $2.02 to $3.36 at a typical run of each mode (no runs of the study in the history); capped by its MaxUSD $25.00
 estimate only: nothing was run
 --- stderr
+note: `<suite> pick` is now `<suite> test pick`; the old form is removed in the next minor release

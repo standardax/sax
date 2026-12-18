@@ -20,16 +20,15 @@ import (
 	"github.com/standardax/sax/internal/saxlock"
 )
 
-// CommandFlagSet is the flag set of Main's command name (an alias by its command: CommandName),
+// CommandFlagSet is the flag set of Main's command name (as Commands lists it: run, not test),
 // as the command defines it, with nothing run: ok false for a name that isn't a command. Its
 // values go nowhere a command reads; it's for reading a command line as the command will.
 func CommandFlagSet(name string) (*flag.FlagSet, bool) {
-	name = CommandName(name)
 	reg, ok := flagRegistrars[name]
 	if !ok {
 		return nil, false
 	}
-	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs := flag.NewFlagSet(CommandWords(name), flag.ContinueOnError)
 	reg(fs)
 	return fs, true
 }

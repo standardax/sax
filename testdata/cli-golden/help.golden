@@ -2,18 +2,30 @@
 --- exit 2
 --- stdout
 --- stderr
-usage: <suite> run|validate|list|judge|report|pick|fix|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; experience is run and preference is pick; <suite> -version prints sax's version)
+usage: <suite> test|test pick|fix|validate|list|judge|report|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; test runs cases, as test use does; <suite> -version prints sax's version)
 === golden: -h
 --- exit 0
 --- stdout
-usage: <suite> run|validate|list|judge|report|pick|fix|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; experience is run and preference is pick; <suite> -version prints sax's version)
+usage: <suite> test|test pick|fix|validate|list|judge|report|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; test runs cases, as test use does; <suite> -version prints sax's version)
 --- stderr
 === golden: nope
 --- exit 2
 --- stdout
 --- stderr
 unknown command nope
-usage: <suite> run|validate|list|judge|report|pick|fix|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; experience is run and preference is pick; <suite> -version prints sax's version)
+usage: <suite> test|test pick|fix|validate|list|judge|report|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; test runs cases, as test use does; <suite> -version prints sax's version)
+=== golden: test nope
+--- exit 2
+--- stdout
+--- stderr
+sax: test nope: test takes use or pick (test and test use run cases, test pick runs the pick studies)
+usage: <suite> test|test pick|fix|validate|list|judge|report|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; test runs cases, as test use does; <suite> -version prints sax's version)
+=== golden: experience
+--- exit 2
+--- stdout
+--- stderr
+unknown command experience
+usage: <suite> test|test pick|fix|validate|list|judge|report|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; test runs cases, as test use does; <suite> -version prints sax's version)
 === golden: list -h
 --- exit 0
 --- stdout
@@ -91,10 +103,10 @@ Usage of report:
     	the suite's package directory, where calibration.json is read from (sax validate -live -calibrate writes it) (default ".")
   -v	print the checklist in detail: each assertion's kind, source and full description, assertions that never applied, each metric's mean, median and range, and each harness's cost and tokens
 --- stderr
-=== golden: pick -h
+=== golden: test pick -h
 --- exit 0
 --- stdout
-Usage of pick:
+Usage of test pick:
   -agent-resources value
     	raise or lift the agent's container's limits: memory=16g,pids=8192,cpus=8,disk=64g, any of them, "none" for no limit (default: memory=8g,pids=4096,cpus=4,disk=32g, disk where the sandbox can cap it; a heavy build may need more)
   -classifier-key-env string
@@ -171,10 +183,10 @@ Usage of judge:
   -suite-dir string
     	the suite's package directory (for Grading and ReferenceLib) (default ".")
 --- stderr
-=== golden: run -h
+=== golden: test -h
 --- exit 0
 --- stdout
-Usage of run:
+Usage of test:
   -agent-resources value
     	raise or lift the agent's container's limits: memory=16g,pids=8192,cpus=8,disk=64g, any of them, "none" for no limit (default: memory=8g,pids=4096,cpus=4,disk=32g, disk where the sandbox can cap it; a heavy build may need more)
   -all

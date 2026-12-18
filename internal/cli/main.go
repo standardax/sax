@@ -62,18 +62,76 @@ var commands = []command{
 	{"accept", acceptMain},
 }
 
-// commandAliases are the pillar names of Main's commands (sax-check's Experience and Preference):
-// each runs its command, and none is listed by Commands.
-var commandAliases = map[string]string{"experience": "run", "preference": "pick"}
+// mainUsage is Main's usage line, as a suite's binary takes its commands (SuiteMain).
+const mainUsage = "usage: <suite> test|test pick|fix|validate|list|judge|report|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; test runs cases, as test use does; <suite> -version prints sax's version)"
 
-// CommandName is the command name stands for: run for experience, pick for preference, else
-// name itself. A caller that decides by a command's name (sax-check's guards and caps) decides by
+// ResolveCommand reads the command at the front of args, as Main does: test and test use are run,
+// test pick is pick, and any other word after test is refused; every other name is itself (run and
+// pick among them, their earlier forms). It returns the command's name (as Commands lists it) and
+// its own arguments. A caller that decides by a command's name (sax's guards and caps) decides by
 // this one.
-func CommandName(name string) string {
-	if n, ok := commandAliases[name]; ok {
-		return n
+func ResolveCommand(args []string) (name string, rest []string, err error) {
+	if len(args) == 0 {
+		return "", nil, nil
+	}
+	if args[0] != "test" {
+		return args[0], args[1:], nil
+	}
+	if len(args) > 1 && !strings.HasPrefix(args[1], "-") {
+		switch args[1] {
+		case "use":
+			return "run", args[2:], nil
+		case "pick":
+			return "pick", args[2:], nil
+		}
+		return "", nil, fmt.Errorf("test %s: test takes use or pick (test and test use run cases, test pick runs the pick studies)", args[1])
+	}
+	return "run", args[1:], nil
+}
+
+// CommandWords are the words that run command name (as Commands lists it): test for run, test
+// pick for pick, else name itself. Its -h's usage line names them.
+func CommandWords(name string) string {
+	switch name {
+	case "run":
+		return "test"
+	case "pick":
+		return "test pick"
 	}
 	return name
+}
+
+// SuiteMain is Main as a suite's own binary runs it (sax.Main): it resolves test, test use and
+// test pick (ResolveCommand), refusing another word after test (exit 2), and run and pick, test's
+// earlier forms, each print one note on stderr naming the new form first. sax's own calls go to
+// Main, which takes commands by their names (run, pick) and prints no note.
+func SuiteMain(args []string, s *suite.Suite) int {
+	name, rest, err := ResolveCommand(args)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "sax:", err)
+		fmt.Fprintln(os.Stderr, mainUsage)
+		return 2
+	}
+	if len(args) > 0 && (args[0] == "run" || args[0] == "pick") && !helpAsked(rest) {
+		fmt.Fprintf(os.Stderr, "note: `<suite> %s` is now `<suite> %s`; the old form is removed in the next minor release\n", args[0], CommandWords(args[0]))
+	}
+	if len(args) == 0 {
+		return Main(args, s)
+	}
+	return Main(append([]string{name}, rest...), s)
+}
+
+// helpAsked reports whether args ask for help where a flag goes, before "--".
+func helpAsked(args []string) bool {
+	for _, a := range args {
+		switch a {
+		case "--":
+			return false
+		case "-h", "-help", "--help":
+			return true
+		}
+	}
+	return false
 }
 
 // Commands are Main's commands' names, sorted: the generated flag reference runs each with -h.
@@ -86,8 +144,9 @@ func Commands() []string {
 	return out
 }
 
-// Main is sax.Main: it runs the command args name (os.Args[1:]) on the suite s and returns the
-// exit code (docs/run/README.md, "Exit codes"):
+// Main runs the command args name, by its name as Commands lists it (run, pick: sax's own calls;
+// a suite's binary goes through SuiteMain, which takes test and test pick), on the suite s and
+// returns the exit code (docs/run/README.md, "Exit codes"):
 //
 //   - 0: the command did its job. A failed run, a failed verdict, a run a case limit stopped: results.
 //   - 1: a run couldn't be made, saved or finished once runs had started, or a budget stopped
@@ -101,13 +160,12 @@ func Commands() []string {
 // binary was built with (saxrev.Version). Its context is cancelled on SIGINT and SIGTERM, so runs in
 // flight tear down.
 func Main(args []string, s *suite.Suite) int {
-	const usage = "usage: <suite> run|validate|list|judge|report|pick|fix|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; experience is run and preference is pick; <suite> -version prints sax's version)"
 	if len(args) < 1 {
-		fmt.Fprintln(os.Stderr, usage)
+		fmt.Fprintln(os.Stderr, mainUsage)
 		return 2
 	}
 	if slices.Contains([]string{"-h", "-help", "--help", "help"}, args[0]) {
-		fmt.Println(usage)
+		fmt.Println(mainUsage)
 		return 0
 	}
 	if slices.Contains([]string{"-version", "--version"}, args[0]) {
@@ -118,14 +176,13 @@ func Main(args []string, s *suite.Suite) int {
 		fmt.Println(saxrev.Version().Line("sax"))
 		return 0
 	}
-	name := CommandName(args[0])
 	for _, c := range commands {
-		if c.name == name {
+		if c.name == args[0] {
 			return runCommand(c, s, args[1:])
 		}
 	}
 	fmt.Fprintln(os.Stderr, "unknown command", args[0])
-	fmt.Fprintln(os.Stderr, usage)
+	fmt.Fprintln(os.Stderr, mainUsage)
 	return 2
 }
 
@@ -413,7 +470,7 @@ func reportMain(ctx context.Context, s *suite.Suite, args []string) int {
 
 // pickMain runs the pick studies.
 func pickMain(ctx context.Context, s *suite.Suite, args []string) int {
-	fs := flag.NewFlagSet("pick", flag.ContinueOnError)
+	fs := flag.NewFlagSet(CommandWords("pick"), flag.ContinueOnError)
 	var f pickFlags
 	f.register(fs)
 	modes, harnesses, model, runners, image, keyEnv := f.modes, f.harnesses, f.model, f.runners, f.image, f.keyEnv
@@ -546,7 +603,7 @@ func judgeMain(ctx context.Context, s *suite.Suite, args []string) int {
 
 // runMain runs one case, a selection, or repeats across harnesses, and judges each run.
 func runMain(ctx context.Context, s *suite.Suite, args []string) int {
-	fs := flag.NewFlagSet("run", flag.ContinueOnError)
+	fs := flag.NewFlagSet(CommandWords("run"), flag.ContinueOnError)
 	var f runCmdFlags
 	f.register(fs)
 	group, jsel, confirmPrices := f.group, f.jsel, f.confirmPrices

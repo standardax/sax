@@ -117,14 +117,94 @@ func TestMainVersion(t *testing.T) {
 	}
 }
 
-// TestCommandName: experience and preference are run and pick, and aren't listed as commands.
-func TestCommandName(t *testing.T) {
-	if CommandName("experience") != "run" || CommandName("preference") != "pick" || CommandName("validate") != "validate" {
-		t.Error("aliases")
+// TestResolveCommand: test and test use are run, test pick is pick, any other word after test is
+// refused, and run and pick are themselves; the pillar names (experience, preference) are no
+// commands, and Commands lists neither them nor test.
+func TestResolveCommand(t *testing.T) {
+	for in, want := range map[string]string{
+		"test": "run", "test -case a": "run -case a", "test use": "run", "test use -n 2": "run -n 2", "test -- use": "run -- use",
+		"test pick": "pick", "test pick -reclassify": "pick -reclassify", "run -case a": "run -case a", "pick": "pick",
+		"fix -case a": "fix -case a", "validate": "validate", "experience": "experience", "preference": "preference",
+	} {
+		name, rest, err := ResolveCommand(strings.Fields(in))
+		if got := strings.Join(append([]string{name}, rest...), " "); err != nil || got != want {
+			t.Errorf("%s: %q (%v), want %q", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"test usee", "test run", "test fix -case a", "test find"} {
+		if _, _, err := ResolveCommand(strings.Fields(in)); err == nil || !strings.Contains(err.Error(), "use or pick") {
+			t.Errorf("%s: %v", in, err)
+		}
 	}
 	for _, c := range Commands() {
-		if c == "experience" || c == "preference" {
+		if c == "experience" || c == "preference" || c == "test" {
 			t.Errorf("Commands lists %s", c)
+		}
+	}
+	if CommandWords("run") != "test" || CommandWords("pick") != "test pick" || CommandWords("fix") != "fix" {
+		t.Error("CommandWords")
+	}
+}
+
+// TestTestCommands: a suite's binary takes test, test use and test pick; a typo after test is
+// refused (exit 2) naming use and pick; experience and preference are unknown; run and pick still
+// work through SuiteMain, each with one note naming its new form, while Main (sax's own calls)
+// prints none; -h prints the new words.
+func TestTestCommands(t *testing.T) {
+	s := &suite.Suite{Cases: []suite.CaseInfo{{CaseMeta: measure.CaseMeta{ID: "a/x", LimitUSD: 1}}}}
+	const note = "note: `<suite> run` is now `<suite> test`; the old form is removed in the next minor release\n"
+	for _, args := range [][]string{{"test", "-all", "-estimate-only"}, {"test", "use", "-all", "-estimate-only"}} {
+		if code, _, stderr := captured(t, func() int { return SuiteMain(args, s) }); code != 0 || strings.Contains(stderr, "note:") {
+			t.Errorf("%v: exit %d; stderr %q", args, code, stderr)
+		}
+	}
+	code, _, stderr := captured(t, func() int { return SuiteMain([]string{"run", "-all", "-estimate-only"}, s) })
+	if code != 0 || strings.Count(stderr, "note:") != 1 || !strings.HasPrefix(stderr, note) {
+		t.Errorf("run: exit %d; stderr %q", code, stderr)
+	}
+	code, _, stderr = captured(t, func() int { return SuiteMain([]string{"pick", "-estimate-only"}, s) })
+	if !strings.HasPrefix(stderr, "note: `<suite> pick` is now `<suite> test pick`;") || strings.Count(stderr, "note:") != 1 {
+		t.Errorf("pick: exit %d; stderr %q", code, stderr)
+	}
+	code2, _, stderr2 := captured(t, func() int { return SuiteMain([]string{"test", "pick", "-estimate-only"}, s) })
+	if code2 != code || strings.Contains(stderr2, "note:") || stderr2 != strings.TrimPrefix(stderr, "note: `<suite> pick` is now `<suite> test pick`; the old form is removed in the next minor release\n") {
+		t.Errorf("test pick: exit %d (pick's %d); stderr %q", code2, code, stderr2)
+	}
+	for _, args := range [][]string{{"run", "-all", "-estimate-only"}, {"pick", "-estimate-only"}} {
+		if _, _, stderr := captured(t, func() int { return Main(args, s) }); strings.Contains(stderr, "note:") {
+			t.Errorf("Main %v printed a note: %q", args, stderr)
+		}
+	}
+	for _, args := range [][]string{{"test", "usee"}, {"test", "find", "-n", "1"}} {
+		code, stdout, stderr := captured(t, func() int { return SuiteMain(args, s) })
+		if code != 2 || stdout != "" || !strings.Contains(stderr, "test takes use or pick") || strings.Contains(stderr, "note:") {
+			t.Errorf("%v: exit %d; stdout %q; stderr %q", args, code, stdout, stderr)
+		}
+	}
+	for _, name := range []string{"experience", "preference"} {
+		if code, _, stderr := captured(t, func() int { return SuiteMain([]string{name}, s) }); code != 2 || !strings.Contains(stderr, "unknown command "+name) {
+			t.Errorf("%s: exit %d; stderr %q", name, code, stderr)
+		}
+	}
+	for args, want := range map[string]string{"test -h": "Usage of test:\n", "test use -h": "Usage of test:\n", "test pick -h": "Usage of test pick:\n", "run -h": "Usage of test:\n", "pick --help": "Usage of test pick:\n"} {
+		code, stdout, stderr := captured(t, func() int { return SuiteMain(strings.Fields(args), s) })
+		if code != 0 || !strings.HasPrefix(stdout, want) || stderr != "" {
+			t.Errorf("%s: exit %d; stdout %.40q; stderr %q", args, code, stdout, stderr)
+		}
+	}
+	if _, stdout, _ := captured(t, func() int { return SuiteMain([]string{"-h"}, s) }); !strings.Contains(stdout, "<suite> test|test pick|fix|") || strings.Contains(stdout, "experience") {
+		t.Errorf("-h: %q", stdout)
+	}
+}
+
+// TestMainTakesNames: Main, sax's own entry, takes commands by their names only: test is no
+// command there (a sax-check suite line's gates decide by run and pick, so test can't pass them
+// under another name), and run prints no note.
+func TestMainTakesNames(t *testing.T) {
+	s := &suite.Suite{Cases: []suite.CaseInfo{{CaseMeta: measure.CaseMeta{ID: "a/x", LimitUSD: 1}}}}
+	for _, args := range [][]string{{"test", "-all", "-estimate-only"}, {"test", "pick", "-estimate-only"}} {
+		if code, _, stderr := captured(t, func() int { return Main(args, s) }); code != 2 || !strings.Contains(stderr, "unknown command test") {
+			t.Errorf("Main %v: exit %d; stderr %q", args, code, stderr)
 		}
 	}
 }

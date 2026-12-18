@@ -1,4 +1,4 @@
-// Command notes runs the example suite: notes validate, notes manifest, notes run -case
+// Command notes runs the example suite: notes validate, notes manifest, notes test -case
 // use/create-note -run-dir <dir> (live: it needs ACME_NOTES_KEY and a real API).
 package main
 

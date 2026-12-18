@@ -87,7 +87,7 @@ with `SAX_MODAL_UNRELEASED=1` (drop it once the first release's second commit is
 ## Run
 
 ```
-go run ./cmd/notes run -suite-dir ../../examples/notes -case use/create-note -sandbox modal -harness codex -n 1 -run-dir runs/modal-first
+go run ./cmd/notes test -suite-dir ../../examples/notes -case use/create-note -sandbox modal -harness codex -n 1 -run-dir runs/modal-first
 ```
 
 `-harness codex` runs on a published image; the default harness, Claude Code, needs your own registry (step 3).
