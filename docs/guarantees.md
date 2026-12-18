@@ -493,6 +493,11 @@ never contains:
   (`TestUnregisteredSecretClearedByRegistering`). `samples import` still refuses a record that lists one, since a
   sample is committed beside vendor.json. Requests, the harness's traffic, other hosts, registered formats' matches,
   placeholders and values under the randomness test stay quiet: redacted as slots, never reported.
+- A format-2 sample replays only evidence judgments (criteria) made on its own run: `samples import` judges the run's
+  record again offline and refuses a verdict whose evidence judgments don't hash to the pack and rubric that record makes under
+  this sax's protocol (another run's verdict beside it, an older sax's), and a replayed criteria whose rubric changed
+  since is stale, never passed; the credentials given are always recorded, and a recorded judge outage replays as one
+  (`TestImportFormat2`, `TestReplayFormat2`, `TestFormat2NeedsGiven`, `TestImportKeepsOutage`, `TestJudgeRunsPerCriteria`).
 - The record stays true to what the agent did, whatever it sends as a secret: nothing the agent sends or gets is
   learned, so what redaction can hide from a check is a configured value, a substituted token, a string of a known
   shape (a built-in or registered format), a URI's password or a secret slot's value, and a command, path, host,

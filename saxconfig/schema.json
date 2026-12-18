@@ -6308,6 +6308,9 @@
     "test reply": {
       "additionalProperties": false,
       "properties": {
+        "kind": {
+          "type": "string"
+        },
         "text": {
           "type": "string"
         },

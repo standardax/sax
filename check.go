@@ -1338,7 +1338,7 @@ func (st *judgeState) verdict(canDecide bool) verdict.Run {
 				va.Reason = j.Reason
 			}
 			va.Evidence = j.Evidence
-			va.Judge = &verdict.JudgeRun{Model: j.Model, Samples: j.Samples, Cached: j.Cached, Protocol: j.Protocol, PackSHA256: j.PackSHA256}
+			va.Judge = &verdict.JudgeRun{Model: j.Model, Samples: j.Samples, Cached: j.Cached, Protocol: j.Protocol, PackSHA256: j.PackSHA256, RubricSHA256: j.RubricSHA256}
 		}
 		if va.Decides() {
 			va.BranchBasis = st.armBasis(r.arms)
@@ -1508,7 +1508,7 @@ func (st *judgeState) undecidedConditions() (out []verdict.Assertion, fromBaseli
 		}
 		if j := a.j; j != nil {
 			va.Evidence = j.Evidence
-			va.Judge = &verdict.JudgeRun{Model: j.Model, Samples: j.Samples, Cached: j.Cached, Protocol: j.Protocol, PackSHA256: j.PackSHA256}
+			va.Judge = &verdict.JudgeRun{Model: j.Model, Samples: j.Samples, Cached: j.Cached, Protocol: j.Protocol, PackSHA256: j.PackSHA256, RubricSHA256: j.RubricSHA256}
 		}
 		out = append(out, va)
 		fromBaseline = append(fromBaseline, a.baseline)

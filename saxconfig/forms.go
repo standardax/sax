@@ -91,7 +91,7 @@ var forms = map[string][]string{
 	"test secret":             {"credential", "path"},
 	"guard test":              {"name", "guard", "method", "url", "headers", "body", "state", "vars", "run_id", "blocks", "tool_call"},
 	"guard test tool call":    {"server", "tool", "args"},
-	"test reply":              {"turn", "text"},
+	"test reply":              {"turn", "text", "kind"},
 	"test file":               {"path", "content"},
 	"test fetch":              {"url", "status", "turn"},
 	"test search":             {"query", "results", "turn"},
