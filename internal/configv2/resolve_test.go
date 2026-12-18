@@ -81,9 +81,10 @@ func pathRefused(t *testing.T, ds Diagnostics, why string) {
 	}
 }
 
-// TestSetupFilesStayInside: setup_files names a folder inside the config's, read only through an
-// os.Root: an absolute path, a climb out with "..", the config's own folder, and a symbolic link
-// leading outside are refused (V-PATH) before anything there is listed.
+// TestSetupFilesStayInside: setup_files names a plain folder inside the config's, read only
+// through an os.Root: an absolute path, a climb out with "..", the config's own folder, a file,
+// and a symbolic link anywhere on the path (out or in, its target there or not) are refused
+// (V-PATH) before anything there is listed.
 func TestSetupFilesStayInside(t *testing.T) {
 	out := outsideApp(t)
 	rel, err := filepath.Rel(t.TempDir(), out)
@@ -110,42 +111,29 @@ func TestSetupFilesStayInside(t *testing.T) {
 	t.Run("symlink out", func(t *testing.T) {
 		dir := write(t, map[string]string{"sax.yaml": setupCase("setup")})
 		symlink(t, out, filepath.Join(dir, "setup"))
-		pathRefused(t, loadDir(dir), "leads outside the config's folder")
+		pathRefused(t, loadDir(dir), "setup is a symbolic link")
 	})
 	t.Run("symlink out, deeper", func(t *testing.T) {
 		dir := write(t, map[string]string{"sax.yaml": setupCase("files/setup")})
 		symlink(t, filepath.Dir(out), filepath.Join(dir, "files"))
-		ds := loadDir(dir)
-		if !hasCode(ds, "V-PATH") {
-			t.Errorf("a symlinked parent: %v", ds)
-		}
+		pathRefused(t, loadDir(dir), "files is a symbolic link")
 	})
 	t.Run("symlink out to nothing", func(t *testing.T) {
 		// Refused whether or not the target exists: the answer says nothing of the host.
 		dir := write(t, map[string]string{"sax.yaml": setupCase("setup")})
 		symlink(t, filepath.Join(out, "no-such-folder"), filepath.Join(dir, "setup"))
-		pathRefused(t, loadDir(dir), "leads outside the config's folder")
+		pathRefused(t, loadDir(dir), "setup is a symbolic link")
 	})
 	t.Run("relative symlink out to nothing", func(t *testing.T) {
 		dir := write(t, map[string]string{"sax.yaml": setupCase("setup")})
 		symlink(t, "../no-such-folder", filepath.Join(dir, "setup"))
-		pathRefused(t, loadDir(dir), "leads outside the config's folder")
-	})
-	t.Run("dangling symlink inside", func(t *testing.T) {
-		// A link to a folder inside that isn't there yet is a folder not there yet.
-		dir := write(t, map[string]string{"sax.yaml": setupCase("setup")})
-		symlink(t, "real", filepath.Join(dir, "setup"))
-		if ds := loadDir(dir); hasCode(ds, "V-PATH") {
-			t.Errorf("a dangling link inside: %v", ds)
-		}
+		pathRefused(t, loadDir(dir), "setup is a symbolic link")
 	})
 	t.Run("symlink inside", func(t *testing.T) {
-		// A link that stays inside is read like the folder it names.
+		// Refused too: the run copies setup files from a plain folder, never through a link.
 		dir := write(t, map[string]string{"sax.yaml": setupCase("setup"), "real/package.json": "{}"})
 		symlink(t, "real", filepath.Join(dir, "setup"))
-		if ds := loadDir(dir); hasCode(ds, "V-PATH") || !hasCode(ds, "V-REPO-EXERCISE") {
-			t.Errorf("a link inside: %v", ds)
-		}
+		pathRefused(t, loadDir(dir), "setup is a symbolic link")
 	})
 	t.Run("plain folder", func(t *testing.T) {
 		dir := write(t, map[string]string{"sax.yaml": setupCase("setup"), "setup/package.json": "{}"})
@@ -161,21 +149,28 @@ func TestSetupFilesStayInside(t *testing.T) {
 	t.Run("a file", func(t *testing.T) {
 		pathRefused(t, loadDir(write(t, map[string]string{"sax.yaml": setupCase("setup"), "setup": "x"})), "isn't a folder")
 	})
+	t.Run("under a file", func(t *testing.T) {
+		pathRefused(t, loadDir(write(t, map[string]string{"sax.yaml": setupCase("setup/x"), "setup": "x"})), "isn't a folder")
+	})
 }
 
 // TestRepoStaysInside: a case's repo/<name> is read only through an os.Root, with or without
-// prepare: a repo folder or repo/<name> that is a symbolic link leading outside is refused
-// (V-PATH), and its lockfile isn't read.
+// prepare: a repo folder or repo/<name> that is a symbolic link is refused (V-PATH), and its
+// lockfile isn't read.
 func TestRepoStaysInside(t *testing.T) {
 	out := outsideApp(t)
 	for _, prepared := range []bool{false, true} {
 		dir := write(t, map[string]string{"sax.yaml": repoCase("x", prepared)})
 		symlink(t, out, filepath.Join(dir, "repo", "x"))
-		pathRefused(t, loadDir(dir), "repo/x leads outside the config's folder")
+		pathRefused(t, loadDir(dir), "repo/x is a symbolic link")
 
 		dir = write(t, map[string]string{"sax.yaml": repoCase("x", prepared)})
 		symlink(t, out, filepath.Join(dir, "repo"))
-		pathRefused(t, loadDir(dir), "repo/x leads outside the config's folder")
+		pathRefused(t, loadDir(dir), ": repo is a symbolic link")
+
+		dir = write(t, map[string]string{"sax.yaml": repoCase("x", prepared), "real/package-lock.json": "{}"})
+		symlink(t, "../real", filepath.Join(dir, "repo", "x"))
+		pathRefused(t, loadDir(dir), "repo/x is a symbolic link")
 	}
 	// Inside, unprepared: the lockfile is read (V-PREPARE).
 	dir := write(t, map[string]string{"sax.yaml": repoCase("x", false), "repo/x/package-lock.json": "{}"})

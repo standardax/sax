@@ -256,11 +256,18 @@ func (l *loader) lintFolders(n *node) {
 	if l.dir == "" {
 		return
 	}
+	// Only through the root: a stat of the joined path would follow a symlink out of the folder
+	// and say whether something exists there. One that leads outside exists for none.
+	root, err := os.OpenRoot(l.dir)
+	if err != nil {
+		return
+	}
+	defer root.Close()
 	exists := func(rel string) (file, dir bool) {
 		if filepath.IsAbs(rel) || slices.Contains(strings.Split(filepath.ToSlash(rel), "/"), "..") {
 			return false, false
 		}
-		fi, err := os.Stat(filepath.Join(l.dir, filepath.FromSlash(rel)))
+		fi, err := root.Stat(filepath.FromSlash(rel))
 		return err == nil && !fi.IsDir(), err == nil && fi.IsDir()
 	}
 	if r := n.get("world"); r != nil && r.kind == 'o' {

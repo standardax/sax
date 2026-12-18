@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 )
 
 // The files that make a folder an app (§3): a case that copies one in is a build.
@@ -27,7 +28,7 @@ var lockfiles = []struct{ file, cmd string }{
 // resolve reads what the config names in its folder, never into the expansion: a starter
 // repo's lockfile (V-PREPARE) and the app manifests setup files carry (V-REPO-EXERCISE). It reads
 // only through an os.Root on the config's folder: a path that is absolute, climbs out with "..", or
-// leads outside through a symbolic link is refused (V-PATH), never read.
+// has a symbolic link on it is refused (V-PATH), never read.
 func resolve(src *Source) Diagnostics {
 	var d diags
 	var root *os.Root
@@ -53,6 +54,8 @@ func resolve(src *Source) Diagnostics {
 			if name, ok := r.Text(); ok && repoNameRE.MatchString(name) {
 				if rt := open(r); rt == nil {
 					return d.result()
+				} else if link := symlinkOn(rt, "repo/"+name); link != "" {
+					d.errAt(r, "V-PATH", fmt.Sprintf("repo/%s: %s is a symbolic link; a repo is read only through plain folders", name, link), "make "+link+" a plain folder inside the config's folder")
 				} else if sub, why := openRepo(rt, name); why != "" {
 					d.errAt(r, "V-PATH", fmt.Sprintf("repo/%s %s", name, why), "make repo/"+name+" a plain folder inside the config's folder")
 				} else if sub != nil {
@@ -84,6 +87,10 @@ func resolve(src *Source) Diagnostics {
 		rt := open(sf)
 		if rt == nil {
 			return d.result()
+		}
+		if link := symlinkOn(rt, clean); link != "" {
+			d.errAt(sf, "V-PATH", fmt.Sprintf("setup_files %q: %s is a symbolic link; setup files are read only through plain folders", rel, link), "make "+link+" a plain folder inside the config's folder")
+			continue
 		}
 		names, why := listFolder(rt, clean)
 		if why != "" {
@@ -131,6 +138,24 @@ func folderPath(rel string) (string, string) {
 	return clean, ""
 }
 
+// symlinkOn is the first part of the path clean, inside root, that is a symbolic link ("" for
+// none, or for a path not there). A link that stays inside isn't followed either: the run copies
+// setup files and repos from plain folders.
+func symlinkOn(root *os.Root, clean string) string {
+	segs := strings.Split(clean, "/")
+	for i := range segs {
+		p := strings.Join(segs[:i+1], "/")
+		fi, err := root.Lstat(filepath.FromSlash(p))
+		if err != nil {
+			return ""
+		}
+		if fi.Mode()&fs.ModeSymlink != 0 {
+			return p
+		}
+	}
+	return ""
+}
+
 // listFolder lists the folder clean names inside root, through one handle. A folder that isn't
 // there is no finding here (later checks say so); one that leads outside the root (a symbolic
 // link) or can't be read is: why says so.
@@ -168,8 +193,11 @@ func openRepo(root *os.Root, name string) (*os.Root, string) {
 // doesn't export its escape error, so every other failure (a symbolic link leading outside the
 // folder among them) is refused alike.
 func notInside(err error) string {
-	if errors.Is(err, fs.ErrNotExist) {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
 		return ""
+	case errors.Is(err, syscall.ENOTDIR):
+		return "isn't a folder"
 	}
 	return "leads outside the config's folder (a symbolic link) or can't be read"
 }

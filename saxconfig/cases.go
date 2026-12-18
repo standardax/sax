@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/standardax/sax"
@@ -712,9 +713,9 @@ func (l *loader) localPath(at, p string) {
 		return
 	}
 	defer root.Close()
-	if _, err := root.Stat(clean); errors.Is(err, fs.ErrNotExist) {
+	if _, err := root.Stat(clean); errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 		return // not there yet: validate's findings say so where it matters
 	} else if err != nil {
-		l.bad(at, "%q: a path inside the config's folder (it leads outside it, through a symlink)", p)
+		l.bad(at, "%q: a path inside the config's folder (it leads outside it, through a symlink, or can't be read)", p)
 	}
 }
