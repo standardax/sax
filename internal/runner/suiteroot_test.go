@@ -126,3 +126,35 @@ func TestSetupFilesArchiveFromRoot(t *testing.T) {
 		t.Error("a link out of the folder was opened")
 	}
 }
+
+// A suite's skill is read through the suite's folder too: a skill folder that is a symlink out of
+// it isn't installed.
+func TestSkillsStayInTheSuiteFolder(t *testing.T) {
+	suite, outside := suiteWithOutside(t)
+	if err := os.WriteFile(filepath.Join(outside, "deep", "SKILL.md"), []byte("---\nname: x\n---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "deep"), filepath.Join(suite, "skill")); err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	if err := installSkills([]Skill{{Name: "x", Dir: "skill"}}, suite, home); err == nil {
+		t.Fatal("a skill was installed from outside the suite's folder")
+	}
+	if _, err := os.Lstat(filepath.Join(home, ".claude", "skills", "x", "secret.txt")); err == nil {
+		t.Error("the host's file was copied")
+	}
+	// A skill inside the folder installs.
+	if err := os.MkdirAll(filepath.Join(suite, "good"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(suite, "good", "SKILL.md"), []byte("---\nname: y\n---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := installSkills([]Skill{{Name: "y", Dir: "good"}}, suite, home); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude", "skills", "y", "SKILL.md")); err != nil {
+		t.Error(err)
+	}
+}

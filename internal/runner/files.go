@@ -17,7 +17,9 @@ import (
 
 // copyDir copies a directory tree (files, directories and symlinks); dst is created. Anything
 // else (a FIFO, which would block the read, a Unix socket, which can't be opened, a device) is
-// skipped and counted. src is read through an os.Root (copyRoot).
+// skipped and counted. src is read through an os.Root (copyRoot). It's for folders the runner
+// made (a run's snapshots) or the operator gave as absolute paths; a folder a case names, relative
+// to the suite, is opened with openInSuite so it can't lead outside the suite's folder.
 func copyDir(src, dst string) (skipped int, err error) {
 	root, err := os.OpenRoot(src)
 	if err != nil {

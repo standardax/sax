@@ -1821,7 +1821,11 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
   `TestStepsRefusedAtRun`, `TestStepsReset`, `TestStepIssuesLargeValues`, `TestStepIssuedBytesBounded`).
 - Every folder a config names (a repo, setup files, references, grading, sources, skills, a pick's repo, the
   reference library) is inside its own folder: an absolute path, a `..` or a symlink out is refused at load
-  (`TestPathsStayInTheConfigFolder`, `TestPathSymlinkOut`). A cloned repository is https with no user or password
+  (`TestPathsStayInTheConfigFolder`, `TestPathSymlinkOut`). When a run copies the setup files, the starting repo and
+  the skills, it reads them through an `os.Root` on the suite's folder, so a symlink on the way to them, or one swapped
+  in after the config loaded, can't lead it outside that folder (`TestSuiteFilesStayInTheSuiteFolder`,
+  `TestSuiteFilesInsideSymlinkCopied`, `TestSetupFilesArchiveFromRoot`, `TestSkillsStayInTheSuiteFolder`). A hard link
+  to a file outside the folder isn't something a root can see: the folder's owner is trusted not to make one. A cloned repository is https with no user or password
   (`TestRepoGitHTTPSOnly`), and a remote MCP server https; a credential an MCP server takes reaches the agent only
   when the case names it (`TestMCPServers`).
 - `validate -require-samples` fails a case that runs with no recorded run passing it (`TestCasesRecordedSamples`).
