@@ -641,6 +641,9 @@ func declares(errs *obj, ep endpoint, status int) bool {
 	}
 	for _, key := range []string{ep.method + " " + ep.pattern(), "* " + ep.pattern()} {
 		list, _ := errs.get(key).([]any)
+		if o, isObj := errs.get(key).(*obj); isObj {
+			list, _ = o.get("status").([]any)
+		}
 		for _, s := range list {
 			if fmt.Sprint(s) == strconv.Itoa(status) {
 				return true

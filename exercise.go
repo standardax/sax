@@ -80,6 +80,7 @@ type ExerciseSettle struct{ Within, UntilIdle time.Duration }
 type ExpectedError struct {
 	Endpoint string
 	Statuses []int
+	Why      string // why the task meets it, for the manifest ("" for none)
 }
 
 // matches reports whether e expects status for a request q (its method and its path, as sent).

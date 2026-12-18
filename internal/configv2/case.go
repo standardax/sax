@@ -989,7 +989,11 @@ func (e *expander) expectErrors(ee *Node, cc *caseCtx) {
 			e.d.errAt(epn, "V-FACT", key+" is listed twice", "")
 			continue
 		}
-		errs.set(key, statuses)
+		if w := it.Get("why"); w != nil && w.Kind == String && strings.TrimSpace(w.Str) != "" {
+			errs.set(key, newObj("status", statuses, "why", strings.TrimSpace(w.Str)))
+		} else {
+			errs.set(key, statuses)
+		}
 	}
 	if len(errs.keys) > 0 {
 		cc.expect = newObj("errors", errs)
