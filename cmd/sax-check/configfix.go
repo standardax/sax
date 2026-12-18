@@ -527,6 +527,25 @@ func configFix(path string, dryRun bool, format string, stdout, stderr io.Writer
 			skipped = append(skipped, fmt.Sprintf("--fix stopped after %d fixes: run it again for the rest", maxFixRounds))
 		}
 	}
+	return finishFix(fixOutcome{path: path, dir: dir, dryRun: dryRun, format: format, made: made, skipped: skipped,
+		files: files, originals: originals, before: before}, stdout, stderr)
+
+}
+
+// fixOutcome is what --fix's rounds made, for finishFix.
+type fixOutcome struct {
+	path, dir, format string
+	dryRun            bool
+	made              []fixEdit
+	skipped           []string
+	files, originals  map[string][]byte
+	before            configv2.Diagnostics // config check's findings on the fixed copy
+}
+
+// finishFix prints --fix's edits and what it didn't fix, then writes the fixed files (or, with
+// --dry-run, config check's findings on the fixed copy), and is --fix's exit.
+func finishFix(o fixOutcome, stdout, stderr io.Writer) int {
+	path, dir, dryRun, format, made, skipped, files, originals, before := o.path, o.dir, o.dryRun, o.format, o.made, o.skipped, o.files, o.originals, o.before
 	// Under --format json, one object: the fixes, what wasn't fixed, whether anything was
 	// written, and config check's findings on the fixed config (the copy, or after writing, the
 	// config itself).
