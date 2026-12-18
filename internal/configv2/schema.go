@@ -191,7 +191,7 @@ var (
 		{"repo_git", "v1", false, "", "a starter app cloned from git (v1)"},
 		{"prepare", "argvs", false, "", "commands run before the first turn; a case with prepare needs an exercise"},
 		{"env", "map:text", false, "", "variables the agent and the exercised app see; PORT or a localhost value needs an exercise"},
-		{"setup_files", "text", false, "", "a folder whose files are copied in before the run"},
+		{"setup_files", "text", false, "", "a folder whose files are copied in before the run: into the workspace, or to /setup while the case's own prepare runs"},
 		{"grading", "text", false, "", "grading commands for an expr: a folder under grading/"},
 		{"reference", "text", false, "", "how to do the task: a folder under reference/ (start.sh, or app.patch with a repo)"},
 		{"setup", "[]!step", false, "", "requests sax makes before the run"},

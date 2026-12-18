@@ -244,6 +244,12 @@ func (e *expander) caseWorld(c *Node, cc *caseCtx, setup, cleanup []any) *obj {
 	}
 	if sf := c.Get("setup_files"); sf != nil {
 		world.set("setup_files", text(sf))
+		if !c.Has("prepare") && !c.Has("repo") && !c.Has("repo_git") {
+			// v1 puts setup files at /setup for Prepare alone; with no prepare of the author's, sax copies them
+			// into the workspace, as v2 documents. Files holding an app need an exercise (resolve's
+			// V-REPO-EXERCISE), so this can't bring back an app proved by its build-time calls.
+			world.set("prepare", []any{[]any{"cp", "-R", "/setup/.", "."}})
+		}
 	}
 	if len(setup) > 0 {
 		world.set("setup", setup)

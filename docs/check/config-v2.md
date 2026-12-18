@@ -130,7 +130,7 @@ copies them when it starts.
 acme-mail/
   sax.yaml
   repo/taskly/                 # a starter app: repo: taskly
-  setup/seed-users/            # files copied in before the run: setup_files: setup/seed-users
+  setup/seed-users/            # files copied into the workspace before the run: setup_files: setup/seed-users
   grading/webhook/             # grading commands for an expr: grading: webhook
   reference/ops-did-it-bounce/ # how to do the case's task: reference: ops-did-it-bounce
   samples/                     # recorded runs (written by experience record)

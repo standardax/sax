@@ -132,9 +132,18 @@ func settle(v *Run, rf RecordFacts, cut bool) (state, why string) {
 	if v.RequestCap != "" {
 		failed, failWhy = StateFail, "the agent made more requests with the run's credentials than the attempt's request cap allows ("+v.RequestCap+")"
 	}
+	notJudged := ""
 	for _, a := range v.Assertions {
 		if failed != "" {
 			break
+		}
+		if a.Applied && a.Decides() && a.Undecided && a.NotJudged {
+			// No judge was available (offline grading, a replay with no recorded answer): sax can't
+			// tell, which isn't a failure. A judge that answered undecided still fails the run.
+			if notJudged == "" {
+				notJudged = cmpName(a)
+			}
+			continue
 		}
 		if a.Applied && a.Decides() && (a.Undecided || !a.Pass) {
 			failed, failWhy = StateFail, "a deciding check failed: "+cmpName(a)
@@ -163,7 +172,10 @@ func settle(v *Run, rf RecordFacts, cut bool) (state, why string) {
 	if f, ok := PrimaryVoid(slices.DeleteFunc(slices.Clone(v.Faults), func(f Fault) bool { return !voidsAlone(f.Subkind) })); ok {
 		return StateVoid, "void (" + f.Kind + "/" + f.Subkind + "): " + f.Note
 	}
-	// 7. Nothing failed, but nothing proved the task was done.
+	// 7. Nothing failed, but nothing proved the task was done, or a deciding check wasn't judged.
+	if notJudged != "" {
+		return StateNotGraded, "a deciding check wasn't judged (no judge was available): " + notJudged
+	}
 	if v.Keyless {
 		return StateNotGraded, "a keyless run: not graded in this version (its metrics stand)"
 	}

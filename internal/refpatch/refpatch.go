@@ -143,8 +143,13 @@ func headerLines(b []byte, f func(line string) string) string {
 	sc := bufio.NewScanner(bytes.NewReader(b))
 	sc.Buffer(make([]byte, 64<<10), MaxBytes)
 	oldLeft, newLeft := 0, 0
+	inHunk := false // the line before was a hunk's: git writes "\ No newline at end of file" after a hunk's last line too
 	for sc.Scan() {
 		line := sc.Text()
+		if inHunk && oldLeft == 0 && newLeft == 0 && strings.HasPrefix(line, "\\") {
+			continue
+		}
+		inHunk = oldLeft > 0 || newLeft > 0
 		if oldLeft > 0 || newLeft > 0 {
 			switch {
 			case strings.HasPrefix(line, "\\"): // "\ No newline at end of file"

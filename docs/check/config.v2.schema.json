@@ -443,7 +443,7 @@
             "number",
             "boolean"
           ],
-          "description": "a folder whose files are copied in before the run"
+          "description": "a folder whose files are copied in before the run: into the workspace, or to /setup while the case's own prepare runs"
         },
         "grading": {
           "type": [
