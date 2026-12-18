@@ -7,6 +7,7 @@ package saxconfig
 
 import (
 	"fmt"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -101,7 +102,11 @@ func (l *loader) readCaseV2(n *node, c *sax.Case) {
 				}
 			}
 		case "verify":
+			before := len(l.problems)
 			l.readVerify(v)
+			if len(l.problems) == before {
+				c.VerifyRun = l.compileVerify(v)
+			}
 			l.verifyNames = map[string]bool{}
 			for _, s := range arrOf(v) {
 				if name, ok := l.str(s.get("name")); ok {
@@ -316,7 +321,7 @@ func (l *loader) readVerify(n *node) {
 		}
 		if u := s.get("url"); u == nil {
 			l.bad(s.path, `a verify step needs "url"`)
-		} else if us, ok := l.str(u); ok && !strings.HasPrefix(us, "https://") {
+		} else if us, ok := l.str(u); ok && !strings.HasPrefix(us, "https://") && !allowLoopback {
 			l.bad(u.path, "%q: a verify step reads the vendor over https", us)
 		}
 		if c := s.get("credential"); c == nil {
@@ -628,4 +633,43 @@ func (l *loader) gradedSelector(start string, v *node) *selector {
 		return &selector{kind: "requests", b: func(e env) any { return e.r.Exercise().Requests() }}
 	}
 	return &selector{kind: "requests", b: func(e env) any { return e.r.Graded(name).Requests() }}
+}
+
+// anyStatus is every HTTP status: a verify read records what the vendor answered, a 404 included.
+var anyStatus = func() []int {
+	var out []int
+	for s := 100; s < 600; s++ {
+		out = append(out, s)
+	}
+	return out
+}()
+
+// compileVerify compiles a case's valid verify steps into Case.VerifyRun: each read with the
+// steps' own client (the credential's real value, host-side, never through the proxy), recorded
+// whatever its status.
+func (l *loader) compileVerify(n *node) func(*sax.Setup, string) error {
+	var creds []sax.Credential
+	for _, name := range l.credOrd {
+		creds = append(creds, l.creds[name])
+	}
+	sr := newStepRunner(l, creds)
+	var steps []*step
+	for _, sn := range n.arr {
+		if sn.get("method") == nil { // GET by default
+			m := &node{path: sn.at("method"), kind: 's', str: "GET"}
+			sn = &node{path: sn.path, kind: 'o', keys: append(slices.Clone(sn.keys), "method"), obj: maps.Clone(sn.obj)}
+			sn.obj["method"] = m
+		}
+		st := sr.step(sn, true)
+		if st == nil {
+			return nil
+		}
+		if st.expect == nil {
+			st.expect = anyStatus
+		}
+		st.continueOnFail = true
+		steps = append(steps, st)
+	}
+	l.verifySteps[l.caseID] = steps
+	return func(s *sax.Setup, phase string) error { return runVerify(s, s, steps, phase, s.ObserveVerify) }
 }

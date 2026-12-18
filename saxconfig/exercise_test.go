@@ -1,6 +1,10 @@
 package saxconfig
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -127,5 +131,55 @@ func TestV2FormsRefused(t *testing.T) {
 		if got := problems(err); !strings.Contains(got, tc.want) {
 			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
 		}
+	}
+}
+
+// A verify step reads the vendor with its credential's client and records each answer, a 404
+// included, with its phase; a read that couldn't be made is recorded unanswered (status 0).
+func TestVerifyStepsRead(t *testing.T) {
+	withLoopback(t)
+	n := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/drop" {
+			c, _, _ := w.(http.Hijacker).Hijack()
+			c.Close()
+			return
+		}
+		n++
+		if n == 1 {
+			w.WriteHeader(404)
+			return
+		}
+		io.WriteString(w, `{"status": "canceled", "auth": "`+r.Header.Get("Authorization")+`"}`)
+	}))
+	defer srv.Close()
+	cfg := strings.Replace(portalConfig, `"tests": TESTS`, `"tests": []`, 1)
+	cfg = strings.Replace(cfg, `"api.billing.example/*"`, `"`+strings.TrimPrefix(srv.URL, "http://")+`/*"`, 1)
+	cfg = strings.Replace(cfg, `"expect": {"errors"`, `"verify": [{"name": "sub", "credential": "acme", "url": "`+srv.URL+`/v1/subscriptions/sub_1",
+	  "headers": {"Authorization": "Bearer {{.key}}"}}, {"name": "gone", "credential": "acme", "url": "`+srv.URL+`/drop"}],
+	  "expect": {"errors"`, 1)
+	c, err := Parse([]byte(cfg), "/suite/vendor.json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs, _ := c.Case("goal/portal")
+	if cs.VerifyRun == nil || !slices.Equal(cs.Verify, []string{"sub", "gone"}) {
+		t.Fatalf("verify %v", cs.Verify)
+	}
+	type read struct {
+		name, phase string
+		status      int
+		body        string
+	}
+	var got []read
+	obs := func(name, phase, method, rawURL string, status int, _ map[string][]string, body []byte) {
+		got = append(got, read{name, phase, status, string(body)})
+	}
+	steps := c.verifySteps["goal/portal"]
+	_ = runVerify(newFakeSetup(), nil, steps, "before", obs)
+	_ = runVerify(newFakeSetup(), nil, steps, "after", obs)
+	if len(got) != 4 || got[0] != (read{"sub", "before", 404, ""}) || got[1].status != 0 || got[2].status != 200 ||
+		!strings.Contains(got[2].body, "canceled") || got[3].status != 0 {
+		t.Errorf("reads %+v", got)
 	}
 }

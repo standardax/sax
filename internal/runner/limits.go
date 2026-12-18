@@ -95,6 +95,20 @@ func (r *run) session(parent context.Context) {
 	r.sessionEnd = time.Since(r.rec.Started)
 	ccancel()
 	r.ctx, r.collecting = parent, false
+	if r.spec.Exercise == nil && r.sess != nil {
+		r.verify(PhaseAfter) // the vendor's state after the session (with an exercise: after it)
+	}
+	if r.spec.Exercise != nil && r.sess != nil && r.rec.Incomplete == "" && !r.timedOut.Load() {
+		r.stopLeftovers("the exercise")
+		r.beginGrading()
+		if r.rec.Incomplete == "" {
+			r.exercise()
+		} else {
+			r.rec.Unobserved = true // the exercise didn't run
+		}
+	} else if r.spec.Exercise != nil && r.sess != nil {
+		r.rec.Unobserved = true // the exercise didn't run: part of the run sax didn't observe
+	}
 	if r.sess != nil && r.hooks.Grade != nil && r.rec.Incomplete == "" && !r.timedOut.Load() {
 		r.stopLeftovers("Grade")
 		r.beginGrading()

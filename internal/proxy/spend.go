@@ -84,6 +84,10 @@ type HostSpend struct {
 	// requests count from then on (Prepare's, the pre-flight's and sax's own tools listing, before
 	// it, don't).
 	Session bool `json:"session,omitempty"`
+	// Exercise is the case's exercise's phase while it runs ("startup", "request:<id>",
+	// "settle"; "" otherwise): every request from the agent's container is then the exercised
+	// app's, recorded with Source "exercise" and this phase.
+	Exercise string `json:"exercise,omitempty"`
 }
 
 // spender counts charges and holds the cap.

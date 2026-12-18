@@ -189,6 +189,10 @@ func (e *engine) RunSpec(ref suite.CaseRef, spec runner.Spec, in suite.RunInput)
 	if w.Reset != nil {
 		hooks.Reset = func(h runner.SetupHandle) error { return w.Reset(&Setup{h: h}) }
 	}
+	spec.Exercise = exerciseSpec(c.Exercise)
+	if c.VerifyRun != nil {
+		hooks.Verify = func(h runner.SetupHandle, phase string) error { return c.VerifyRun(&Setup{h: h}, phase) }
+	}
 	if c.Grade != nil {
 		hooks.Grade = func(h runner.GradeHandle) {
 			c.Grade(&Grader{h: h, record: func(rc *rec.Record) *Record {
@@ -679,6 +683,7 @@ func backendRefusals(c Case, b sandbox.Backend) []string {
 		"isolated sidecars and the agent's address: the server runs in a container of its own, out of the agent's reach (give it a URL, or run on docker)")
 	add(w.SetupFiles != "" && !caps.RootExec, "World.SetupFiles", "root exec: putting them in and taking them out runs as root")
 	add(c.Grade != nil && !caps.RootExec, "Grade", "root exec: grading commands run on a snapshot only root can lock away from the agent")
+	add(c.Exercise != nil && !caps.RootExec, "an exercise", "root exec: the exercise runs on a snapshot only root can lock away from the agent, and tries the app from out of its reach")
 	return out
 }
 
@@ -796,11 +801,13 @@ func unsupported(c Case) []string {
 			missing = append(missing, why)
 		}
 	}
-	if c.Exercise != nil {
-		missing = append(missing, "running an exercise")
+	if c.Exercise != nil && (len(w.Services) > 0 || w.Browser || w.Person != nil || slices.ContainsFunc(w.MCP, func(s MCPServer) bool { return s.URL == "" })) {
+		// While the exercise runs, the proxy reads every request without a source of its own as
+		// the app's: a sidecar's would be too.
+		missing = append(missing, "an exercise beside sidecars (services, local MCP servers, a browser, a person)")
 	}
-	if len(c.Verify) > 0 {
-		missing = append(missing, "verify steps")
+	if len(c.Verify) > 0 && c.VerifyRun == nil {
+		missing = append(missing, "verify steps without a VerifyRun")
 	}
 	return append(missing, patternsUnsupported(c)...)
 }
