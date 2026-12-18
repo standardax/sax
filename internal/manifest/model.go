@@ -156,6 +156,7 @@ type VerifyStep struct {
 type ExpectedError struct {
 	Endpoint string `json:"endpoint"`
 	Statuses []int  `json:"statuses"`
+	Why      string `json:"why,omitempty"`
 }
 
 // Turn is one of Drive's turns.

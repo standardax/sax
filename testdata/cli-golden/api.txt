@@ -932,6 +932,7 @@ type ExerciseSettle struct{ Within, UntilIdle time.Duration }
 type ExpectedError struct {
 	Endpoint string
 	Statuses []int
+	Why      string // why the task meets it, for the manifest ("" for none)
 }
     ExpectedError is an error answer a case's task asks for on purpose: Endpoint
     is "METHOD /path" (METHOD or *; {id} for one segment, a trailing /* for the

@@ -84,3 +84,22 @@ func withChecksIn(cfg, checks string) string {
 	return cfg[:i] + `"checks": ` + checks + `}],
   ` + cfg[j:]
 }
+
+// An expected error may say why the task meets it: {"status": [...], "why": "..."}, which the
+// case keeps for the manifest; other keys, and the object without status, are refused.
+func TestExpectedErrorWhy(t *testing.T) {
+	base := strings.Replace(withChecks(`[{"require": {"exists": {"replies": {}}}}]`, "[]"), `"GET /v1/customers/{id}": [404]`, "ERRS", 1)
+	c, err := Parse([]byte(strings.Replace(base, "ERRS", `"GET /v1/customers/{id}": {"status": [404], "why": "the customer is gone on purpose"}`, 1)), "/suite/vendor.json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs, _ := c.Case("goal/portal")
+	if len(cs.ExpectErrors) != 1 || cs.ExpectErrors[0].Why != "the customer is gone on purpose" || len(cs.ExpectErrors[0].Statuses) != 1 {
+		t.Errorf("expect errors %+v", cs.ExpectErrors)
+	}
+	for _, bad := range []string{`{"status": [404], "because": "x"}`, `{"why": "x"}`} {
+		if _, err := Parse([]byte(strings.Replace(base, "ERRS", `"GET /v1/customers/{id}": `+bad, 1)), "/suite/vendor.json", nil); err == nil {
+			t.Errorf("%s loaded", bad)
+		}
+	}
+}
