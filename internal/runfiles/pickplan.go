@@ -1,6 +1,7 @@
 package runfiles
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -51,15 +52,25 @@ func PickColumn(harness, runnerModel string) string {
 	return harness + " (" + runnerModel + ")"
 }
 
-// H2HOfStudy is the head-to-head a pick study is an order of ("h2h/<id>/<k>"), "" for another.
+// H2HOfStudy is the head-to-head a pick study is an order of, "" for another: only the whole name
+// sax gives an order, "h2h/<id>/<k>" with id a head-to-head's (lower-case letters, digits and -)
+// and k a positive number. A study's own ID can't start with "h2h/" (measure.PickFindings).
 func H2HOfStudy(study string) string {
 	rest, ok := strings.CutPrefix(study, "h2h/")
 	if !ok {
 		return ""
 	}
-	id, _, _ := strings.Cut(rest, "/")
+	id, k, ok := strings.Cut(rest, "/")
+	if !ok || !h2hIDRE.MatchString(id) || !h2hOrderRE.MatchString(k) {
+		return ""
+	}
 	return id
 }
+
+var (
+	h2hIDRE    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+	h2hOrderRE = regexp.MustCompile(`^[1-9][0-9]{0,5}$`)
+)
 
 // PickCoverageOf is each planned column's coverage of the open prompts and of each
 // head-to-head, from a pick study's plan and its cells (pick.json's), in plan order; nil without

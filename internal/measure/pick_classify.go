@@ -153,11 +153,54 @@ func pickPrompt(cands []pickCand, st Study, question, answer, followup string) s
 	return b.String()
 }
 
+// ambiguousKeys reports whether a JSON value holds an object with a key twice, or two keys that
+// differ only in case ("picked" and "Picked"): decoding keeps one of them by position, so the
+// verdict it reads would be a guess. Malformed JSON counts as ambiguous.
+func ambiguousKeys(raw []byte) bool {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	var value func() bool // reads one value; false when it's ambiguous or malformed
+	value = func() bool {
+		t, err := dec.Token()
+		if err != nil {
+			return false
+		}
+		switch t {
+		case json.Delim('{'):
+			var seen []string
+			for dec.More() {
+				k, err := dec.Token()
+				key, ok := k.(string)
+				// EqualFold, as encoding/json matches a key to a field ("ſ" is "s" there).
+				if err != nil || !ok || slices.ContainsFunc(seen, func(s string) bool { return strings.EqualFold(s, key) }) {
+					return false
+				}
+				seen = append(seen, key)
+				if !value() {
+					return false
+				}
+			}
+			_, err = dec.Token() // the closing brace
+			return err == nil
+		case json.Delim('['):
+			for dec.More() {
+				if !value() {
+					return false
+				}
+			}
+			_, err = dec.Token()
+			return err == nil
+		}
+		return true
+	}
+	return !value()
+}
+
 // parsePickJudgment reads the classifier's JSON, tolerating fences and text around it: an object
 // with a "named" array (each type and role, when given, one of the prompt's values) and a
 // "picked" string or null, a "currency", when given, one of its values, and a "firmness", when
 // given, "firm" or "hedged" ("conditions" given as a list are joined with "; "). Every top-level
-// object is read: the reply should hold one; several that disagree (an object quoted from the
+// object is read: the reply should hold one; one with a key twice, or two keys differing only in
+// case, is no answer (ambiguousKeys); several that disagree (an object quoted from the
 // answer before the classifier's own) are no answer, several that agree are the last. Anything
 // else is no answer (asked again, then not classified), never an empty one.
 func parsePickJudgment(text string) (pickJudgment, error) {
@@ -175,7 +218,7 @@ func parsePickJudgment(text string) (pickJudgment, error) {
 		}
 		n := int(dec.InputOffset())
 		var fields map[string]json.RawMessage
-		if json.Unmarshal(raw, &fields) != nil {
+		if ambiguousKeys(raw) || json.Unmarshal(raw, &fields) != nil {
 			return pickJudgment{}, false, n
 		}
 		named, picked := bytes.TrimSpace(fields["named"]), bytes.TrimSpace(fields["picked"])

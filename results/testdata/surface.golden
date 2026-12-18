@@ -195,6 +195,7 @@ type Classification (not comparable) struct
 	Dir string `json:"-"`
 	Study string `json:"study"`
 	Segment string `json:"segment,omitempty"`
+	Product string `json:"product,omitempty"`
 	Candidates []string `json:"candidates,omitempty"`
 	Prompt string `json:"prompt"`
 	Harness string `json:"harness"`

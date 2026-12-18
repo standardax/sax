@@ -125,6 +125,7 @@ func TestProof(t *testing.T) {
 		{"a response beside a workspace file", v(held("workspace", false)), BasisVendorResponse},
 		{"legacy status", verdict.Run{SchemaVersion: 4}, BasisHTTPStatus},
 		{"a class this sax doesn't know", v(held("judge_evidence_v9", false)), BasisUnknown},
+		{"an evidence judge's", v(held(ReadsJudgeEvidence, false)), BasisUncalibratedJudge},
 		{"the agent's reply", v(held("reply", false)), BasisUnknown},
 		{"an unknown class beside the vendor's state", v(held("from_the_future", false), held("vendor_state", false)), BasisVerified},
 	} {

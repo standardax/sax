@@ -601,7 +601,8 @@ func isWordEnd(w string, isWord func(rune) bool) bool {
 	return isWord(r)
 }
 
-// PickFindings are validate's findings for pick studies: the studies' IDs, then each study's
+// PickFindings are validate's findings for pick studies: the studies' IDs (never one starting
+// h2h/ but a head-to-head's), then each study's
 // StudyProblems, as "pick <id>: <text>".
 func PickFindings(product Product, studies []Study) []string {
 	var out []string
@@ -620,6 +621,9 @@ func PickFindings(product Product, studies []Study) []string {
 			id = "(no ID)"
 		} else if seen[id] {
 			out = append(out, "pick "+id+": two pick studies have this ID")
+		} else if strings.HasPrefix(id, "h2h/") && len(st.Candidates) == 0 {
+			// The prefix names a head-to-head's order (runfiles.H2HOfStudy): reports read it so.
+			out = append(out, "pick "+id+": an ID can't start with h2h/: sax names head-to-heads' studies so")
 		}
 		seen[id] = true
 		for _, p := range StudyProblems(product, st) {
