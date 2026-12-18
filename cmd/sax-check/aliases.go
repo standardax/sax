@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -101,7 +102,15 @@ var defaultLowering = lowering{
 // picksOfFile reports whether path is a v1 config suite with pick studies of its own ("picks")
 // and no vendor pick study ("pick"); false for anything else, or a file it can't read.
 func picksOfFile(path string) bool {
-	b, err := os.ReadFile(path)
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+		return false
+	}
+	b, err := io.ReadAll(io.LimitReader(f, 4<<20+1)) // a vendor.json's cap, read no further
 	if err != nil || len(b) > 4<<20 {
 		return false
 	}
