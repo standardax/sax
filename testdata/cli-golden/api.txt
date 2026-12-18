@@ -247,6 +247,10 @@ const EvidenceProtocol = runfiles.EvidenceProtocol
     instructions: a change to any of them changes it, so a cached judgment of an
     older one is never reused.
 
+const EvidenceSamples = 3
+    EvidenceSamples is how many samples the evidence judge takes; the majority
+    decides.
+
 const FakeRunDate = "2026-01-01"
     FakeRunDate is a Fake's run date (Record.RunDate) until Fake.RunDate sets
     another: fixed, so a check that compares with the run's date judges a Fake

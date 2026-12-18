@@ -24,6 +24,7 @@ type testCase struct {
 	fails, holds, not  []string
 	reqs               []recordedReq // its record's requests: for the scope check and hints
 	recorded           bool          // its record is a recorded run's (record_file)
+	replay             replayParts   // a format-2 record file's settled state and judgments
 	file               string        // its record_file, as the test names it
 }
 
@@ -53,7 +54,18 @@ func (c *Config) RunTests() []TestResult {
 				return pass, why
 			}
 		}
+		var stale []string
+		if tc.replay.judged != nil {
+			stub = replayJudge(tc.replay, &stale) // the recorded judgments, never a new model call
+		}
 		run := saxhook.Case(cs, c.Suite).Judge(tc.proof, stub) // judged and settled
+		for _, s := range stale {
+			res.Failures = append(res.Failures, "stale: "+s)
+		}
+		if tc.replay.settled != "" && run.State != tc.replay.settled {
+			res.Failures = append(res.Failures, fmt.Sprintf("parity: the live run settled %s, and graded from this sample it settles %s (%s): the sample doesn't grade as it was recorded",
+				tc.replay.settled, run.State, run.StateWhy))
+		}
 		failed := failures(run)
 		res.Failures = append(res.Failures, c.scopeFailures(tc.reqs)...)
 		if tc.passed != nil && run.Passed() != *tc.passed {
@@ -244,6 +256,10 @@ func (l *loader) readTests(n *node, cases map[string]sax.Case) []testCase {
 				l.bad(tn.path, `a test has "record" or "record_file", not both`)
 			}
 			recNode = l.recordFile(rf)
+			tc.replay = l.readReplayHeader(recNode)
+			if tc.replay.format == replayV2 && tn.get("judge") != nil {
+				l.bad(tn.at("judge"), "a test of a record file in format 2 replays the judgments the run recorded: leave out \"judge\"")
+			}
 			tc.recorded = true
 			tc.file, _ = l.str(rf)
 		}
