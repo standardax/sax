@@ -85,6 +85,9 @@ type phrase struct {
 const (
 	gateOK = "ok"
 	gateTo = "to"
+	// gateExpected (ExpectedError) stands for OK: an error the case declares, answered by the
+	// vendor, proves as a 2xx answer does.
+	gateExpected = "expected"
 )
 
 // gated is ph marked as one of an answered set's gates.
@@ -295,6 +298,20 @@ func (sp *setSpec) correlated() bool {
 // token positively (phrase.token).
 func (sp *setSpec) holdsToken() bool { return sp.hasGate(func(ph phrase) bool { return ph.token }) }
 
+// keepsExpected reports whether a filter of the spec, on a side of an Or at least, keeps the errors
+// the case expects (ExpectedError): then such an answer may witness the task.
+func (sp *setSpec) keepsExpected() bool {
+	if sp == nil {
+		return false
+	}
+	for _, n := range sp.nodes {
+		if n.gate == gateExpected || n.or != nil && (n.or.left.keepsExpected() || n.or.right.keepsExpected()) {
+			return true
+		}
+	}
+	return false
+}
+
 // sendsToken reports whether a filter of what the requests sent, on every side of each Or, matches
 // the run's token positively.
 func (sp *setSpec) sendsToken() bool {
@@ -390,8 +407,9 @@ func answeredOutcome[E any](r *Record, items Set[E], proves string, o outcome, i
 		r = items.rec
 	}
 	correlated := items.spec.correlated()
+	expected := items.spec.keepsExpected()
 	for _, i := range idx {
-		if q, ok := any(items.items[i]).(Request); ok && r.witnessOf(q, correlated) {
+		if q, ok := any(items.items[i]).(Request); ok && r.witnessOf(q, correlated, expected) {
 			o.held = runfiles.ReadsAnswer
 			o.witnesses = append(o.witnesses, items.meta[i].ref)
 		}
@@ -425,7 +443,7 @@ func (sp *setSpec) answered() bool {
 	if sp == nil || sp.kind != "requests" || !sp.agentRequests() {
 		return false
 	}
-	return sp.hasGate(func(ph phrase) bool { return ph.gate == gateOK }) && sp.hasGate(func(ph phrase) bool { return ph.gate == gateTo }) &&
+	return sp.hasGate(func(ph phrase) bool { return ph.gate == gateOK || ph.gate == gateExpected }) && sp.hasGate(func(ph phrase) bool { return ph.gate == gateTo }) &&
 		sp.hasGate(func(ph phrase) bool { return ph.ownResp })
 }
 

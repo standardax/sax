@@ -180,11 +180,13 @@ After the agent's last turn sax stops its processes, starts the app with `start`
 carries it (`V-UNCORRELATED` otherwise), so a call the app made at startup, or the agent's own script, never proves.
 `response` checks the app's answer; `state: GET /path` with `before` and `after` reads the vendor around the work and
 proves a change across it (without an exercise, only after the agent's own write). `expect_errors` lists the error
-answers the task meets on purpose. This sax grades recorded runs of such cases offline; running them live comes with
+answers the task meets on purpose; a fact whose exact `http_status` is one of them (a 4xx, declared for every endpoint
+the fact names) proves the task by that rejection, read for content, as a 2xx answer does (`[200, 422]` accepts
+either), and any other non-2xx proving status is refused (`V-UNDECLARED-ERROR`). This sax grades recorded runs of such cases offline; running them live comes with
 a later release.
 
 ## Not yet
 
 `exercise: prompt` (the agent trying it), `retry`, `app_state` facts, a polled `state` (`within`), a `state` read
-of the object `{{run.token}}` names, and proof from an error answer are read and checked, then refused
+of the object `{{run.token}}` names are read and checked, then refused
 (`V-NEEDS-ENGINE`) until sax's engine runs them.

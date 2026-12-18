@@ -175,7 +175,7 @@ Version 2 adds these to checks:
 | `{"exercise_answers": "<id>"}` (`"*"` for all) | the app's answers to the exercise's requests, as requests sax made to it |
 | `{"verify_reads": "<name>"}` | a verify step's reads, each with its `phase` |
 | filter `"phase"` | `startup`, `request:<id>` (the app's requests while that request was the latest sent), `request:*`, `settle`; `before` and `after` for verify reads |
-| filter `"expected_error": true` | calls that ended in an error the case's `expect.errors` declares |
+| filter `"expected_error": true` | calls that ended in an error the case's `expect.errors` declares. In place of `"ok": true`, with `to` and `with_resp`, a 4xx one proves the task as a 2xx answer does: a rejection the task asks for |
 | value `{"run_token": true}` | the run's token |
 | `{"transition": {"read": "<verify step>", "before": {filters}, "after": {filters}}}` | the read before met `before` and not `after`, and the read after met `after`, both from the same URL and answered by the vendor (no answer or a 5xx shows no state). With an exercise, a 2xx read after whose URL path holds the run's token (from a step whose URL names it) needs no read before. It proves the task when the change is the work's: the read before between the agent's isolation and the app's start and the read after between the exercise's end and the app's stop, or, without an exercise, with the agent's answered write between the two reads (a change the vendor made on its own never proves); without an exercise, a read before that doesn't show the starting state (or already shows the state after) voids the run as the setup's fault |
 
