@@ -74,14 +74,30 @@ func read(file string, d *diags) *Source {
 		d.errPos(Pos{File: file}, "", "V-READ", err.Error(), "")
 		return nil
 	}
-	src := &Source{Dir: filepath.Dir(abs), SetBy: map[string]string{}}
-	lim := &limits{nodes: MaxNodes, maxScalar: MaxScalarBytes, maxDepth: MaxDepth}
 	name := filepath.Base(abs)
-	b, rootInfo, err := readCapped(func() (*os.File, error) { return openNonblock(abs) }, name, MaxFileBytes)
+	// Read to the total's cap: a flattened config (one file of a config and its includes) may
+	// be that large; any other root file is held to MaxFileBytes once read.
+	b, rootInfo, err := readCapped(func() (*os.File, error) { return openNonblock(abs) }, name, MaxTotalBytes)
+	if err == nil && len(b) > MaxFileBytes && !IsFlat(b) {
+		err = fmt.Errorf("larger than %d KiB, the most a config file may be", MaxFileBytes>>10)
+	}
 	if err != nil {
+		if errors.Is(err, errOverCap) {
+			err = fmt.Errorf("larger than %d KiB, the most a config file may be", MaxFileBytes>>10)
+		}
 		d.errPos(Pos{File: name}, "", "V-READ", err.Error(), "")
 		return nil
 	}
+	return readFrom(filepath.Dir(abs), name, b, rootInfo, d)
+}
+
+// readFrom is read, with the root file's bytes already read: name in the folder dir. rootInfo
+// is the root file's, or nil for bytes that aren't a file in dir (a flattened config checked
+// before it's written).
+func readFrom(dir, name string, b []byte, rootInfo os.FileInfo, d *diags) *Source {
+	var err error
+	src := &Source{Dir: dir, SetBy: map[string]string{}}
+	lim := &limits{nodes: MaxNodes, maxScalar: MaxScalarBytes, maxDepth: MaxDepth}
 	root := parse(name, b, lim, d)
 	if root == nil {
 		return nil
@@ -110,7 +126,10 @@ func read(file string, d *diags) *Source {
 		seen := map[string]Pos{}
 		// Each file read, the root first, to refuse one listed under two spellings (another case
 		// of the root's name, on a folder that ignores case, is the root itself).
-		infos := []os.FileInfo{rootInfo}
+		var infos []os.FileInfo
+		if rootInfo != nil {
+			infos = append(infos, rootInfo)
+		}
 		tried := 1 // files tried, the root's included: every include tried counts, read or not
 		for _, it := range inc.Items {
 			rel, ok := it.Text()
@@ -165,7 +184,7 @@ func read(file string, d *diags) *Source {
 			}
 			if slices.ContainsFunc(infos, func(o os.FileInfo) bool { return os.SameFile(o, fi) }) {
 				msg := fmt.Sprintf("include %q is a file already listed, under another spelling", rel)
-				if os.SameFile(infos[0], fi) {
+				if rootInfo != nil && os.SameFile(rootInfo, fi) {
 					msg = fmt.Sprintf("include %q is the root file itself", rel)
 				}
 				d.errAt(it, "V-INCLUDE", msg, "list each file once")

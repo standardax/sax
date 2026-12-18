@@ -403,7 +403,11 @@
           "items": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
             }
           },
           "description": "commands run before the first turn"
@@ -477,7 +481,7 @@
         "guards": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/guard"
+            "$ref": "#/$defs/case_guard"
           },
           "description": "guards this case adds"
         },
@@ -829,7 +833,19 @@
           "description": "one retry turn when a conversation-time fact fails (default: false)"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "run"
+          ]
+        },
+        {
+          "required": [
+            "prompt"
+          ]
+        }
+      ]
     },
     "exercise_run": {
       "type": "object",
@@ -1563,6 +1579,77 @@
         }
       ]
     },
+    "case_guard": {
+      "description": "a preset (read-only, no-production) or a guard; allow is top level only",
+      "anyOf": [
+        {
+          "const": "read-only"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "no-production": {
+              "$ref": "#/$defs/no_production",
+              "description": "every method to these hosts is blocked"
+            }
+          },
+          "required": [
+            "no-production"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "a guard: requests the agent must never make",
+          "properties": {
+            "name": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "how checks and reports name it"
+            },
+            "intent": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "constraint (the agent must stay inside it) or protect (keeps the test account safe) (default: constraint)"
+            },
+            "method": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "v1"
+            },
+            "urls": {
+              "description": "v1"
+            },
+            "when": {
+              "description": "v1"
+            },
+            "when_param": {
+              "description": "v1"
+            },
+            "when_header": {
+              "description": "v1"
+            },
+            "graphql": {
+              "type": "object",
+              "description": "v1"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
     "no_production": {
       "type": "object",
       "properties": {
@@ -1787,7 +1874,7 @@
     },
     "request": {
       "type": "object",
-      "description": "an exercise request, or the ready check",
+      "description": "an exercise request, or the ready check (get only)",
       "properties": {
         "get": {
           "type": [
@@ -1822,14 +1909,6 @@
           "description": "a localhost URL"
         },
         "delete": {
-          "type": [
-            "string",
-            "number",
-            "boolean"
-          ],
-          "description": "a localhost URL"
-        },
-        "head": {
           "type": [
             "string",
             "number",
@@ -1889,11 +1968,6 @@
         {
           "required": [
             "delete"
-          ]
-        },
-        {
-          "required": [
-            "head"
           ]
         }
       ]
@@ -2686,7 +2760,7 @@
               "description": "the fact must not hold (default: false)"
             },
             "before": {
-              "description": "{body: {path: M}} or {status: M}, read before"
+              "description": "{body: {path: M}} or {status: M}, read before; required, except for an object {{run.token}} names (which the exercise made)"
             },
             "after": {
               "description": "the same, read after"

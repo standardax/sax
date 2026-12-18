@@ -3,9 +3,39 @@ package configv2
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 )
+
+// A flattened config's first line: flatPrefix, the root file's name, and flatMark.
+const (
+	flatPrefix = "# One file of "
+	flatMark   = "from sax-check config flatten"
+)
+
+// IsFlat reports whether b is a flattened config, by its first line: one file may hold a whole
+// config and its includes (up to MaxTotalBytes), and flatten overwrites only such a file.
+func IsFlat(b []byte) bool {
+	first, _, _ := bytes.Cut(b, []byte("\n"))
+	return bytes.HasPrefix(first, []byte(flatPrefix)) && bytes.Contains(first, []byte(flatMark))
+}
+
+// LoadFlat loads b, a flattened config named name, as though it were the root file in dir (the
+// config's own folder, whose repos and setup files it names): resolve and the folders' digests
+// read the real folder, so it expands, and digests, as the config does or not at all.
+func LoadFlat(dir, name string, b []byte) (*Expansion, Diagnostics) {
+	d := &diags{}
+	if len(b) > MaxTotalBytes {
+		d.errPos(Pos{File: name}, "", "V-LIMIT", fmt.Sprintf("the flattened config is over %d KiB", MaxTotalBytes>>10), "split the suite into two configs")
+		return nil, d.result()
+	}
+	src := readFrom(dir, name, b, nil, d)
+	if src == nil {
+		return nil, d.result()
+	}
+	return loadSource(src, d)
+}
 
 // Flatten writes a read config as one v2 YAML file, its includes merged (§2.2), and for each of
 // its lines (from 1) where the value on it was written: "file:line:col". Every scalar keeps how
@@ -22,7 +52,7 @@ func Flatten(src *Source) ([]byte, map[int]string) {
 		b.WriteString(s + "\n")
 		line++
 	}
-	emit("# One file of "+src.Files[0].Name+" and its includes, from sax-check config flatten: edit those, not this.", src.Root.Pos)
+	emit(flatPrefix+src.Files[0].Name+" and its includes, "+flatMark+": edit those, not this.", src.Root.Pos)
 	var write func(n *Node, indent string)
 	write = func(n *Node, indent string) {
 		switch n.Kind {

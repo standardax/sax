@@ -2,6 +2,7 @@ package configv2
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -54,8 +55,13 @@ func Load(path string) (*Expansion, Diagnostics) {
 	if src == nil {
 		return nil, d.result()
 	}
+	return loadSource(src, d)
+}
+
+// loadSource is Load past the read: the expansion, resolve's findings, the folders' digests.
+func loadSource(src *Source, d *diags) (*Expansion, Diagnostics) {
 	exp := expand(src, d)
-	for _, x := range resolve(src) {
+	for _, x := range append(resolve(src), resolvePreference(src)...) {
 		d.add(x)
 	}
 	if exp == nil || d.failed() {
@@ -321,6 +327,8 @@ func (e *expander) expand() *obj {
 			e.mark("/api", a)
 		}
 		if cred != nil {
+			// The API's key: a problem in its credential points at api.key.
+			e.mark(fmt.Sprintf("/credentials/%d", len(creds)), cmp.Or(a.Get("key"), a))
 			creds = append(creds, cred)
 		}
 	}
