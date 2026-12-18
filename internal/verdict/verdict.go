@@ -179,6 +179,9 @@ const (
 	SourceCode   = "code"   // built from the record
 	SourceJudged = "judged" // graded by a model (sax.Judge)
 
+	BranchCode   = "code"   // Assertion.BranchBasis: code alone chose whether its arms apply
+	BranchJudged = "judged" // a judge graded a condition that chose whether they apply
+
 	RoleDecides = "decides" // counts toward the run's verdict
 	RoleAdvises = "advises" // reported only
 
@@ -213,6 +216,12 @@ type Assertion struct {
 	// a run failure or an undecided condition, which decide whatever the settings; and in verdicts
 	// written before it.
 	RoleBy string `json:"role_by,omitempty"`
+	// BranchBasis, on a deciding assertion with a Branch, says who chose whether its arms apply:
+	// "judged" (BranchJudged) when a judge graded any of their conditions on this run (for a
+	// Switch's arm, its own or an earlier arm's), else "code" (BranchCode). Set whether or not
+	// the arms were taken. "" with a Branch means a verdict written before sax recorded it: a
+	// judge may have chosen the arm.
+	BranchBasis string `json:"branch_basis,omitempty"`
 
 	// Undecided: a judged assertion with no verdict (the judge couldn't be parsed or reached,
 	// samples split evenly, or no judge was available: NotJudged). Holds and Pass are false.
