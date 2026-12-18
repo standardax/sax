@@ -18,7 +18,7 @@ func exLine(r *run, at time.Duration, method, source, phase string) proxy.Line {
 }
 
 // The app is frozen, and the freeze checked, before the window closes: the shutdown phase is
-// written after it, never while the app still runs (U21).
+// written after it, never while the app still runs.
 func TestExerciseFreezesBeforeShutdown(t *testing.T) {
 	a := &fakeApp{readyAfter: 1, status: "200"}
 	r := a.runner()
@@ -33,7 +33,7 @@ func TestExerciseFreezesBeforeShutdown(t *testing.T) {
 }
 
 // A freeze that fails (a process of the agent's user still running after its rounds) voids the
-// exercise, and no read after is made (U21).
+// exercise, and no read after is made.
 func TestExerciseFreezeFailureVoids(t *testing.T) {
 	a := &fakeApp{readyAfter: 1, status: "200", freezeExit: 1}
 	r := a.runner()
@@ -47,7 +47,7 @@ func TestExerciseFreezeFailureVoids(t *testing.T) {
 }
 
 // An app that exits once it answered the requests failed the exercise, though every answer came
-// back (U40).
+// back.
 func TestExerciseAppExitAfterAnswering(t *testing.T) {
 	a := &fakeApp{readyAfter: 1, status: "200", diesLater: true}
 	r := a.runner()
@@ -60,7 +60,7 @@ func TestExerciseAppExitAfterAnswering(t *testing.T) {
 
 // A line of the app's the proxy writes while sax waits for it to go quiet is the exercise's; one
 // it writes after the exercise's lines were taken (during Grade, after the stop) goes with them
-// too, and voids the exercise: the never checks would otherwise miss it (U7).
+// too, and voids the exercise: the never checks would otherwise miss it.
 func TestExerciseLateLines(t *testing.T) {
 	a := &fakeApp{readyAfter: 1, status: "200"}
 	r := a.runner()
@@ -90,7 +90,7 @@ func TestExerciseLateLines(t *testing.T) {
 }
 
 // A grading command's read of the proxy's lines never takes the app's late line as grading's:
-// it goes with the exercise's, which is void (U7).
+// it goes with the exercise's, which is void.
 func TestExerciseLateLineDuringGrade(t *testing.T) {
 	r := &run{ctx: context.Background(), rec: &rec.Record{Started: time.Now()}, exerciseCollected: true}
 	r.rec.Exercise = &rec.Exercise{Ran: true}
@@ -106,7 +106,7 @@ func TestExerciseLateLineDuringGrade(t *testing.T) {
 
 // Between the app's start and its stop only the app is left in the agent's container: a line
 // the proxy didn't stamp (its file unread when the connection was accepted) voids the exercise.
-// The proxy's own CONNECT refusals, the harness's lines and lines outside the window don't (U22).
+// The proxy's own CONNECT refusals, the harness's lines and lines outside the window don't.
 func TestCollectExerciseUnstamped(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -132,7 +132,7 @@ func TestCollectExerciseUnstamped(t *testing.T) {
 }
 
 // curl's dump of a chunked answer with trailers: the headers are the final response's, after a
-// 1xx, never the trailers' block (U44).
+// 1xx, never the trailers' block.
 func TestParseHeadersTrailers(t *testing.T) {
 	dump := "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 302 Found\r\nLocation: https://portal.billing.example/login\r\n" +
 		"Transfer-Encoding: chunked\r\n\r\nX-Checksum: abc\r\n\r\n"
@@ -142,7 +142,7 @@ func TestParseHeadersTrailers(t *testing.T) {
 	}
 }
 
-// The app's part of the exercise is bounded whatever its declared waits add up to (U60).
+// The app's part of the exercise is bounded whatever its declared waits add up to.
 func TestExerciseRunBudgetBounded(t *testing.T) {
 	spec := exerciseSpecFor()
 	for i := 0; i < 20; i++ {
@@ -158,7 +158,7 @@ func TestExerciseRunBudgetBounded(t *testing.T) {
 }
 
 // The run's token is made only when the exercise begins, after the agent's processes were
-// stopped: never when the run is set up, where a Drive hook could read it (U54).
+// stopped: never when the run is set up, where a Drive hook could read it.
 func TestRunTokenNotBeforeTheExercise(t *testing.T) {
 	r, err := newRun(context.Background(), Spec{CaseID: "c", Harness: "claude-code", Exercise: exerciseSpecFor()}, Hooks{}, lookupHarness("claude-code"))
 	if err != nil {
