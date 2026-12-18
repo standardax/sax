@@ -94,19 +94,32 @@ func main() {
 // once on stderr, then runs as it always did.
 func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	g, args, err := takeGlobalFlags(args)
+	if err == nil {
+		g.failOn, args, err = takeFailOn(args)
+	}
+	var notes []string
+	if now, ok := modernize(args, kindOfFile); ok && err == nil {
+		notes = append(notes, deprecationNote(args, now))
+	}
+	if err == nil {
+		args, err = withQuick(args, g.quick, &notes)
+	}
+	if err == nil && len(g.failOn.thresholds) > 0 {
+		g.failSince = time.Now().Add(-time.Second) // a file's time may be rounded down
+		g.failOp, g.failDir, err = failOnTarget(args, g.failOn, stderr)
+	}
 	if err != nil {
+		if g.format == "json" {
+			return runJSONError(err, stdout, stderr)
+		}
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
 	if g.nonInteractive || agentDetected(os.Getenv, stderrIsTerminal()) {
 		setNonInteractive()
 	}
-	var notes []string
-	if now, ok := modernize(args, kindOfFile); ok {
-		notes = append(notes, deprecationNote(args, now))
-	}
 	if g.format == "json" && (len(args) == 0 || !slices.Contains(ownFormat, args[0])) {
-		return runJSON(ctx, args, notes, stdout, stderr)
+		return runJSON(ctx, args, notes, g, stdout, stderr)
 	}
 	if g.format == "json" {
 		return runOwnJSON(ctx, args, stdout, stderr)
@@ -114,7 +127,64 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	for _, n := range notes {
 		fmt.Fprintln(stderr, n)
 	}
-	return run(ctx, args, stdout, stderr)
+	return g.failOn.apply(g.failOp, g.failDir, g.failSince, markQuick(run(ctx, args, stdout, stderr), stderr), stderr)
+}
+
+// withQuick is args made quick (quickOp: as suite's own arguments, the plan a note) under --quick,
+// and refuses a report that mixes quick and full run folders either way.
+func withQuick(args []string, quick bool, notes *[]string) ([]string, error) {
+	o, err := commandOp(args, defaultLowering)
+	if err != nil {
+		if quick {
+			return args, err
+		}
+		return args, nil // the command says its own error
+	}
+	if err := quickReportGuard(o, quick); err != nil || !quick || len(reportDirs(o)) > 0 {
+		return args, err
+	}
+	var plan strings.Builder
+	qo, err := quickOp(o, &plan)
+	if err != nil {
+		return args, err
+	}
+	*notes = append(*notes, strings.TrimSpace(plan.String()))
+	return append([]string{"suite"}, qo.Args...), nil
+}
+
+// failOnTarget is the operation --fail-on judges and its run folder: a check (with its report),
+// a run of cases or tasks, or a pick study. Anything else is refused before it runs.
+func failOnTarget(args []string, f failOn, stderr io.Writer) (op, string, error) {
+	o, err := commandOp(args, defaultLowering)
+	if err != nil {
+		return o, "", err
+	}
+	c := suiteCommand(o)
+	if o.Handler != opCheck && c != "run" && c != "pick" {
+		return o, "", errors.New("--fail-on goes with a run: the full check, discover probe, report rebuild, experience run or preference run")
+	}
+	if slices.ContainsFunc(o.Args, func(a string) bool { n, _, _, ok := flagName(a); return ok && n == "estimate-only" }) {
+		return o, "", errors.New("--fail-on judges a run's results: -estimate-only runs nothing")
+	}
+	if err := f.fits(o); err != nil {
+		return o, "", err
+	}
+	dir, err := failOnDir(o)
+	if err != nil {
+		return o, "", err
+	}
+	if c != "" {
+		// A run's or a pick study's folder gathers every invocation's runs: --fail-on judges this one alone.
+		if ents, err := os.ReadDir(dir); err == nil && slices.ContainsFunc(ents, func(e os.DirEntry) bool { return e.Name() != quickFile }) {
+			return o, "", fmt.Errorf("--fail-on judges this run alone: %s already holds runs; give a new -run-dir", dir)
+		}
+	}
+	// A suite's undecided runs exit 4 under SAX_UNDECIDED_EXIT; here 4 is a broken threshold.
+	if os.Getenv(cli.UndecidedExitEnv) != "" {
+		fmt.Fprintf(stderr, "note: %s is ignored under --fail-on, where exit 4 is a broken threshold\n", cli.UndecidedExitEnv)
+		os.Unsetenv(cli.UndecidedExitEnv)
+	}
+	return o, dir, nil
 }
 
 // stderrIsTerminal reports whether stderr is a terminal (a person watching).

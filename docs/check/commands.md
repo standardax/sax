@@ -45,6 +45,40 @@ nothing.
   format or any consent: `-allow-live`, `-live-notice`,
   `-allow-accountless` and `-max-usd` are the person's, under an agent too.
 
+## Thresholds for CI
+
+`--fail-on metric:max=N%` (or `min=`, or a count without `%`), repeatable, judges a run once it's finished, from what
+it wrote in `-run-dir` (required) while it ran: the full check's (or `discover probe`'s, `report rebuild`'s)
+`report.json`; a config suite run's verdicts against what `selection.json`, `-harness` (or `-runners`) and `-n`
+planned; a pick study's `pick.json`. A file older than the command is an earlier run's and isn't read. A run or a pick
+study judges itself alone, so its `-run-dir` must be new or empty; a run measures `experience.*`, a pick study
+`preference.*`, and a keyless run of cases nothing (judge keyless reach on the full check). Not with
+`-estimate-only`. Each threshold gets a `fail-on:` line on stderr.
+
+| Metric | Numerator / denominator |
+|---|---|
+| `experience.fail_rate` | failed / graded (passed and failed) |
+| `experience.pass_rate`, `experience.fact_pass_rate` | passes (fact-proved passes) / graded |
+| `discover.blockers` | the probe's failed blocker checks (a count) |
+| `discover.keyless_reach_rate` | keyless runs that reached a first call / keyless runs graded |
+| `preference.pick_share` | answers picking the product / classified answers (open prompts; the memory baseline left out) |
+
+A threshold is judged only with enough behind it: for experience, graded of planned at least `--min-graded` (80% by
+default) and every planned harness graded at least once; for preference, 90% of the pick runs classified and every
+planned harness with a classified answer. Exit 4: a
+threshold broke; 5: one couldn't be judged; the command's own 1, 2 or 3 wins over both, and 5 over 4
+([exit codes](spend.md#exit-codes)). `sax-check experience run -config sax.yaml -run-dir out -max-usd 5
+--fail-on experience.fact_pass_rate:min=70% --fail-on experience.fail_rate:max=20%`.
+
+## A quick first run
+
+`sax-check experience run --quick -config sax.yaml` runs a small, fixed slice of a config suite and prints its plan
+first: one harness (the first of `-harness`, else Claude Code), one run of each case at its first task version, the
+cases tagged `quick` (else the first three in file order, by `run -id`), capped at $5 unless `-max-usd` says
+otherwise, into a run folder of its own (`sax-quick-<time>` without `-run-dir`) marked `quick.json`. It refuses a
+selection, `-n`, `-wording`, `-runners`, `-plan` or `-suite-dir` of yours, and a `-run-dir` that isn't empty. A report reads a quick folder only with `--quick` and never beside a full
+run's. (The full check and the pick study have no quick form yet: pass `-n 1 -harness <one> -max-usd 5`.)
+
 ## Old command forms
 
 The old forms work for one minor release, each printing a one-line `note:` on stderr with its new form, and are

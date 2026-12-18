@@ -23,6 +23,7 @@ import (
 // picks every case and stands alone.
 type Selection struct {
 	all     bool
+	ids     multiFlag // case IDs
 	labels  multiFlag // k=v
 	tags    multiFlag
 	pages   multiFlag
@@ -39,6 +40,7 @@ func (m *multiFlag) Set(v string) error { *m = append(*m, v); return nil }
 
 // Flags registers the selection's flags.
 func (sel *Selection) Flags(fs *flag.FlagSet) {
+	fs.Var(&sel.ids, "id", "select the case with this ID (repeatable; any matches)")
 	fs.Var(&sel.labels, "label", "select cases with this label, k=v (repeatable: values of one key widen, different keys narrow)")
 	fs.Var(&sel.tags, "tag", "select cases with this tag (repeatable; any matches)")
 	fs.Var(&sel.pages, "page", "select cases that depend on this docs page, a URL or a path under Product.Docs (repeatable; any matches)")
@@ -56,11 +58,11 @@ func (sel Selection) All() bool { return sel.all }
 
 // Empty says no selection was given.
 func (sel Selection) Empty() bool {
-	return !sel.all && len(sel.labels) == 0 && len(sel.tags) == 0 && len(sel.pages) == 0 && sel.changed == ""
+	return !sel.all && len(sel.ids) == 0 && len(sel.labels) == 0 && len(sel.tags) == 0 && len(sel.pages) == 0 && sel.changed == ""
 }
 
 // NoSelection is the refusal when neither -case nor a selection was given.
-const NoSelection = "give -case or a selection (-all, -label, -tag, -page, -changed)"
+const NoSelection = "give -case or a selection (-all, -id, -label, -tag, -page, -changed)"
 
 // Chosen is what a selection chose, as indexes into Suite.Cases in suite order: the cases that
 // run, those skipped (Case.Skip), and warnings (a -label, -tag or -page no case matches).
@@ -90,8 +92,8 @@ func (s Suite) Select(sel Selection) (run, skipped []int, err error) {
 // warning, not an error: the other values still select.
 func (s Suite) Choose(sel Selection) (Chosen, error) {
 	var ch Chosen
-	if sel.all && (len(sel.labels) > 0 || len(sel.tags) > 0 || len(sel.pages) > 0 || sel.changed != "" || sel.repo != "") {
-		return ch, errors.New("-all selects every case: give it without -label, -tag, -page, -changed or -repo")
+	if sel.all && (len(sel.ids) > 0 || len(sel.labels) > 0 || len(sel.tags) > 0 || len(sel.pages) > 0 || sel.changed != "" || sel.repo != "") {
+		return ch, errors.New("-all selects every case: give it without -id, -label, -tag, -page, -changed or -repo")
 	}
 	labels := map[string][]string{}
 	for _, kv := range sel.labels {
@@ -135,7 +137,7 @@ func (s Suite) Choose(sel Selection) (Chosen, error) {
 		}
 	}
 	for i, c := range s.Cases {
-		if !matchLabels(c, labels) || !matchTags(c, sel.tags) {
+		if !matchLabels(c, labels) || !matchTags(c, sel.tags) || len(sel.ids) > 0 && !slices.Contains(sel.ids, c.ID) {
 			continue
 		}
 		if pages != nil && !s.casePagesIn(c, pages) {
@@ -156,6 +158,11 @@ func (s Suite) Choose(sel Selection) (Chosen, error) {
 // unmatched lists the selection's -label, -tag and -page values no case of the suite has.
 func (s Suite) unmatched(sel Selection) []string {
 	var out []string
+	for _, id := range sel.ids {
+		if !slices.ContainsFunc(s.Cases, func(c CaseMeta) bool { return c.ID == id }) {
+			out = append(out, fmt.Sprintf("-id %s matches no case", id))
+		}
+	}
 	for _, kv := range sel.labels {
 		k, v, _ := strings.Cut(kv, "=")
 		found := false

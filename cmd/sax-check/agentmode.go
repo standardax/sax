@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/standardax/sax/internal/authoring"
 	"github.com/standardax/sax/internal/cli"
@@ -44,6 +45,11 @@ func agentDetected(getenv func(string) string, stderrTTY bool) bool {
 type globalFlags struct {
 	format         string // "text" or "json"
 	nonInteractive bool
+	quick          bool
+	failOn         failOn    // --fail-on and --min-graded
+	failOp         op        // the operation --fail-on judges
+	failDir        string    // and its run folder
+	failSince      time.Time // when the command started: what --fail-on reads must be newer
 }
 
 // ownFormat are the commands that take --format themselves.
@@ -70,6 +76,9 @@ func takeGlobalFlags(args []string) (globalFlags, []string, error) {
 		switch {
 		case args[i] == "--":
 			return g, append(rest, args[i:]...), nil // a suite's command's own arguments
+		case ok && name == "quick" && (!hasValue || value == "true" || value == "false"):
+			g.quick = !hasValue || value == "true"
+			continue
 		case ok && name == "non-interactive":
 			if hasValue && value != "true" && value != "false" {
 				return g, nil, fmt.Errorf("--non-interactive takes no value but true or false")
@@ -254,7 +263,7 @@ func envelopeOf(exit int, stderrText string, usage bool) envelope {
 
 // runJSON runs args with --format json: the command's output captured, then stdout one
 // document and, when it failed, stderr one envelope.
-func runJSON(ctx context.Context, args []string, notes []string, stdout, stderr io.Writer) int {
+func runJSON(ctx context.Context, args []string, notes []string, g globalFlags, stdout, stderr io.Writer) int {
 	var out, errw capWriter
 	usage := false
 	if _, err := commandOp(args, defaultLowering); err != nil {
@@ -263,7 +272,7 @@ func runJSON(ctx context.Context, args []string, notes []string, stdout, stderr 
 	}
 	code := 2
 	if !usage {
-		code = runCaptured(ctx, args, &out, &errw)
+		code = g.failOn.apply(g.failOp, g.failDir, g.failSince, markQuick(runCaptured(ctx, args, &out, &errw), &errw), &errw)
 	}
 	res := result{OK: code == 0, Exit: code, Command: shownLine(args), Output: []string{}, Log: []string{}, Warnings: append([]string{}, notes...)}
 	if out.cut || errw.cut {
@@ -327,6 +336,14 @@ func runOwnJSON(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		printJSONLine(stderr, env)
 	}
 	return code
+}
+
+// runJSONError is --format json's answer to a command line refused before anything ran.
+func runJSONError(err error, stdout, stderr io.Writer) int {
+	env := envelopeOf(2, err.Error()+"\n", true)
+	printJSONLine(stdout, result{Exit: 2, Output: []string{}, Log: []string{}, Warnings: []string{}})
+	printJSONLine(stderr, env)
+	return 2
 }
 
 // printJSONLine writes v as one line of JSON.

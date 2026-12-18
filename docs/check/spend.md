@@ -226,6 +226,10 @@ reason for a non-zero exit is in its warnings, at the top of the text report and
   - a run folder the report can't read (the runs it could read are reported), or what the runs spent can't be
     read, in which case no later step starts.
 
+With `--fail-on` (CI's thresholds, [commands](commands.md#thresholds-for-ci)), two more, only once the command
+itself ended 0 (a 1, 2 or 3 wins, as above): **5** too little was graded to judge a threshold, then **4** a threshold
+broke.
+
 A warning that isn't an exit code: when robots.txt on the API's host keeps the probe off the API's paths, the
 report names the checks the probe left Not tested because of it (`default-client-ua`, `error_format`…), and those the
 refusals agents got from the API stand in for (`auth-error-clarity`, and `error_format` as info), whose rows list
