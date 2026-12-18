@@ -20,6 +20,10 @@ func printGenerated(w io.Writer, c *saxconfig.Config, results []saxconfig.TestRe
 	}
 	fmt.Fprintln(w, "\nMutants of the recorded references (warnings):")
 	for _, r := range reps {
+		if r.Skipped {
+			fmt.Fprintf(w, "  %s: not mutated: the config's mutants reached their cap\n", r.Case)
+			continue
+		}
 		if r.Facts == 0 {
 			fmt.Fprintf(w, "  %s: no fact a mutant can aim at (no deciding, code-checked fact held)\n", r.Case)
 			continue

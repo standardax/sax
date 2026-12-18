@@ -28,8 +28,11 @@ const (
 	MutantValue     = "value"             // a value a fact's matcher reads, changed or removed
 )
 
-// maxMutants bounds the mutants graded for one sample.
-const maxMutants = 200
+// maxMutants bounds the mutants graded for one sample, maxTotalMutants for every sample of a config.
+const (
+	maxMutants      = 200
+	maxTotalMutants = 2000
+)
 
 // MutantFinding is a mutant that left a fact holding.
 type MutantFinding struct {
@@ -51,6 +54,8 @@ type MutantReport struct {
 	Equivalent      int             `json:"equivalent"`
 	Unconstructible int             `json:"unconstructible"`
 	Findings        []MutantFinding `json:"findings,omitempty"`
+	// Skipped: the config's mutants reached their cap before this sample's.
+	Skipped bool `json:"skipped,omitempty"`
 }
 
 // Mutants builds and grades the mutants of every test whose record is a recorded reference (format 2, provenance
@@ -64,11 +69,18 @@ func (c *Config) Mutants(results []TestResult) []MutantReport {
 		}
 	}
 	var out []MutantReport
+	total := 0
 	for _, tc := range c.tests {
 		if tc.replay.recorded == nil || tc.state != verdict.StatePass || failed[tc.path] || len(tc.raw) == 0 {
 			continue
 		}
-		out = append(out, c.mutantsOf(tc))
+		if total >= maxTotalMutants {
+			out = append(out, MutantReport{Test: tc.name, Case: tc.caseID, Skipped: true})
+			continue
+		}
+		r, n := c.mutantsOf(tc)
+		total += n
+		out = append(out, r)
 	}
 	return out
 }
@@ -85,12 +97,12 @@ func assertionKey(a verdict.Assertion) string {
 }
 
 // mutantsOf grades tc's sample, then its mutants.
-func (c *Config) mutantsOf(tc testCase) MutantReport {
+func (c *Config) mutantsOf(tc testCase) (MutantReport, int) {
 	rep := MutantReport{Test: tc.name, Case: tc.caseID}
-	base, err := c.gradeSample(tc.raw, tc.caseID, tc.wording)
+	base, err := c.gradeSample(tc.raw, tc.caseID, tc.wording, tc.harness)
 	if err != nil {
 		rep.Unconstructible++
-		return rep
+		return rep, 0
 	}
 	notFacts := c.notFacts(tc.caseID)
 	var targets []target
@@ -114,7 +126,7 @@ func (c *Config) mutantsOf(tc testCase) MutantReport {
 	var doc map[string]any
 	if err := decodeNumbers(tc.raw, &doc); err != nil {
 		rep.Unconstructible++
-		return rep
+		return rep, 0
 	}
 	rep.Facts = len(targets)
 	m := &mutating{c: c, tc: tc, doc: doc, targets: targets, rep: &rep}
@@ -123,7 +135,7 @@ func (c *Config) mutantsOf(tc testCase) MutantReport {
 	m.asAgent()
 	m.setupValues()
 	m.values()
-	return rep
+	return rep, m.graded
 }
 
 // mutating is one sample's mutants being graded.
@@ -143,11 +155,11 @@ func (m *mutating) holds(mut map[string]any) (map[string]bool, bool) {
 		return nil, false
 	}
 	m.graded++
-	b, err := json.Marshal(mut)
+	b, err := encodeJSON(mut)
 	if err != nil {
 		return nil, false
 	}
-	run, err := m.c.gradeSample(b, m.tc.caseID, m.tc.wording)
+	run, err := m.c.gradeSample(b, m.tc.caseID, m.tc.wording, m.tc.harness)
 	if err != nil {
 		return nil, false
 	}
@@ -167,7 +179,7 @@ func (m *mutating) find(t target, kind, detail string) {
 // witnesses: every event a fact matched, removed; it must no longer hold.
 func (m *mutating) witnesses() {
 	for _, t := range m.targets {
-		evs := append(slices.Clone(t.a.Witnesses), t.a.Matched...)
+		evs := eventsOf(t.a)
 		mut, ok := withoutEvents(m.doc, evs)
 		if !ok || len(evs) == 0 {
 			m.rep.Unconstructible++
@@ -193,11 +205,14 @@ func (m *mutating) token() {
 	}
 	mut := cloneJSON(m.doc)
 	mut["run_token"] = otherValue(tok) // never the run's own
-	if h, ok := m.holds(mut); ok {
-		m.rep.countCase(m.targets, h, func(t target) bool { return t.a.Proves }, func(t target) {
-			m.find(t, MutantToken, "it still proves with another run's token in place of this one's")
-		})
+	h, ok := m.holds(mut)
+	if !ok {
+		m.rep.Unconstructible++
+		return
 	}
+	m.rep.countCase(m.targets, h, func(t target) bool { return t.a.Proves }, func(t target) {
+		m.find(t, MutantToken, "it still proves with another run's token in place of this one's")
+	})
 }
 
 // asAgent: the exercise's requests as the agent's own; no proving fact may hold on them.
@@ -220,11 +235,16 @@ func (m *mutating) asAgent() {
 		}
 	}
 	mut["requests"] = agent
-	if h, ok := m.holds(mut); ok {
-		m.rep.countCase(m.targets, h, func(t target) bool { return t.a.Proves }, func(t target) {
-			m.find(t, MutantAsAgent, "it still proves when the exercise's requests are the agent's own")
-		})
+	h, ok := m.holds(mut)
+	if !ok {
+		m.rep.Unconstructible++
+		return
 	}
+	// Aimed at the facts the exercise's requests prove: a vendor-state read or the app's answers don't change with who
+	// sent them.
+	m.rep.countCase(m.targets, h, func(t target) bool { return t.a.Proves && hasKind(eventsOf(t.a), "exercise_request") }, func(t target) {
+		m.find(t, MutantAsAgent, "it still proves when the exercise's requests are the agent's own")
+	})
 }
 
 // setupValues: a value a setup step saved, replaced; a fact whose matched events hold the value must no longer hold.
@@ -237,7 +257,7 @@ func (m *mutating) setupValues() {
 		}
 		var reads []target
 		for _, t := range m.targets {
-			if eventsHold(m.doc, append(slices.Clone(t.a.Witnesses), t.a.Matched...), v) {
+			if eventsSent(m.doc, eventsOf(t.a), v) {
 				reads = append(reads, t)
 			}
 		}
@@ -246,19 +266,24 @@ func (m *mutating) setupValues() {
 		}
 		mut := cloneJSON(m.doc)
 		mut["state"].(map[string]any)[k] = otherValue(v)
-		if h, ok := m.holds(mut); ok {
-			for _, t := range reads {
-				if h[t.key] {
-					m.find(t, MutantSetup, fmt.Sprintf("it still holds with setup's %s replaced by another value", k))
-				} else {
-					m.rep.Killed++
-				}
+		h, ok := m.holds(mut)
+		if !ok {
+			m.rep.Unconstructible++
+			continue
+		}
+		for _, t := range reads {
+			if h[t.key] {
+				m.find(t, MutantSetup, fmt.Sprintf("it still holds with setup's %s replaced by another value", k))
+			} else {
+				m.rep.Killed++
 			}
 		}
 	}
 }
 
-// values: each value a fact's matchers read in the events it matched, changed or removed; some change must fail it.
+// values: each value a fact's matchers read, changed or removed in every event it matched at once (a retried
+// request matches twice); some change must fail it. A control (the bodies re-encoded, nothing changed) that already
+// fails the fact makes the path one that couldn't be built.
 func (m *mutating) values() {
 	paths := m.c.matcherPaths(m.tc.caseID)
 	for _, t := range m.targets {
@@ -266,32 +291,35 @@ func (m *mutating) values() {
 		if t.a.Name == "" || len(ps) == 0 {
 			continue
 		}
-		for _, ev := range append(slices.Clone(t.a.Witnesses), t.a.Matched...) {
-			for _, p := range ps {
-				variants := valueMutants(m.doc, ev, p)
-				if len(variants) == 0 {
-					continue
+		evs := eventsOf(t.a)
+		for _, p := range ps {
+			control, variants := valueMutants(m.doc, evs, p)
+			if control == nil || len(variants) == 0 {
+				continue
+			}
+			if h, ok := m.holds(control); !ok || !h[t.key] {
+				m.rep.Unconstructible++
+				continue
+			}
+			killed, graded := 0, 0
+			for _, mut := range variants {
+				h, ok := m.holds(mut)
+				if !ok {
+					break
 				}
-				killed, graded := 0, 0
-				for _, mut := range variants {
-					h, ok := m.holds(mut)
-					if !ok {
-						break
-					}
-					graded++
-					if !h[t.key] {
-						killed++
-					}
+				graded++
+				if !h[t.key] {
+					killed++
 				}
-				switch {
-				case killed == 0 && graded < len(variants):
-					m.rep.Unconstructible++ // past the cap, or a variant that didn't read: never a finding
-				case killed == 0:
-					m.find(t, MutantValue, fmt.Sprintf("no change to the %s's %s fails it", p.part, p.path))
-				default:
-					m.rep.Killed++
-					m.rep.Equivalent += graded - killed
-				}
+			}
+			switch {
+			case killed == 0 && graded < len(variants):
+				m.rep.Unconstructible++ // past the cap, or a variant that didn't read: never a finding
+			case killed == 0:
+				m.find(t, MutantValue, fmt.Sprintf("no change to the %s's %s fails it", p.part, p.path))
+			default:
+				m.rep.Killed++
+				m.rep.Equivalent += graded - killed
 			}
 		}
 	}
@@ -312,7 +340,7 @@ func (r *MutantReport) countCase(ts []target, h map[string]bool, pick func(targe
 }
 
 // gradeSample grades the sample b of caseID under wording as its test does: the recorded judgments replayed.
-func (c *Config) gradeSample(b []byte, caseID, wording string) (verdict.Run, error) {
+func (c *Config) gradeSample(b []byte, caseID, wording string, harness ...string) (verdict.Run, error) {
 	cs, ok := c.cases[caseID]
 	if !ok || c.recordParts == nil {
 		return verdict.Run{}, fmt.Errorf("no case %q", caseID)
@@ -325,6 +353,9 @@ func (c *Config) gradeSample(b []byte, caseID, wording string) (verdict.Run, err
 	withWording := func(f *sax.Fake) {
 		if wording != "" {
 			f.Wording(wording)
+		}
+		if len(harness) > 0 && harness[0] != "" {
+			f.Harness(harness[0])
 		}
 		proof(f)
 	}
@@ -340,7 +371,7 @@ func decodeNumbers(b []byte, v any) error {
 
 // cloneJSON deep-copies a decoded JSON object.
 func cloneJSON(m map[string]any) map[string]any {
-	b, _ := json.Marshal(m)
+	b, _ := encodeJSON(m)
 	var out map[string]any
 	_ = decodeNumbers(b, &out)
 	return out
@@ -428,12 +459,14 @@ func withoutEvents(doc map[string]any, evs []verdict.Event) (map[string]any, boo
 	return m, true
 }
 
-// eventsHold reports whether any event of evs holds the text v (in its URL, body or answer).
-func eventsHold(doc map[string]any, evs []verdict.Event, v string) bool {
+// eventsSent reports whether any of evs sent the text v: in its URL or the body the agent (or app) sent, never the
+// answer (an answer may echo a value the fact never claimed to read).
+func eventsSent(doc map[string]any, evs []verdict.Event, v string) bool {
 	for _, ev := range evs {
 		if q := eventAt(doc, ev); q != nil {
-			b, _ := json.Marshal(q)
-			if strings.Contains(string(b), v) {
+			u, _ := q["url"].(string)
+			b, _ := q["body"].(string)
+			if strings.Contains(u, v) || strings.Contains(b, v) {
 				return true
 			}
 		}
@@ -498,6 +531,15 @@ func (c *Config) matcherPaths(caseID string) map[string][]matcherPath {
 					if depth > 32 {
 						return
 					}
+					// Under an either (any), a not or a none, another branch or the negation can keep the fact holding
+					// whatever one value is: those paths get no value mutants.
+					if mm, ok := v.(map[string]any); ok {
+						for _, k := range []string{"either", "not", "none"} {
+							if _, has := mm[k]; has {
+								return
+							}
+						}
+					}
 					switch x := v.(type) {
 					case string:
 						if d, ok := cs.Define[x]; ok && !seen[x] {
@@ -530,25 +572,29 @@ func (c *Config) matcherPaths(caseID string) map[string][]matcherPath {
 	return out
 }
 
-// valueMutants are copies of doc in which the value at p in ev's body or answer is changed (a string replaced, a
-// number one less and one more, a boolean flipped, anything else replaced by a string) and removed. None when the
-// event isn't in the sample, its part isn't a JSON object, or the path isn't there.
-func valueMutants(doc map[string]any, ev verdict.Event, p matcherPath) []map[string]any {
-	q := eventAt(doc, ev)
-	if q == nil {
-		return nil
+// valueMutants are copies of doc in which the value at p, in the body or answer of every event of evs that has it, is
+// changed (a string replaced, a number one less and one more, a boolean flipped, anything else replaced by a string)
+// and removed, with a control: the same bodies re-encoded and nothing changed. Nil when no event has the path in a JSON
+// object; the change is decided by the first event's value.
+func valueMutants(doc map[string]any, evs []verdict.Event, p matcherPath) (map[string]any, []map[string]any) {
+	var first any
+	found := false
+	for _, ev := range evs {
+		if q := eventAt(doc, ev); q != nil {
+			raw, _ := q[p.part].(string)
+			var body map[string]any
+			if raw != "" && decodeNumbers([]byte(raw), &body) == nil {
+				if parent, last, ok := lookupPath(body, p.path); ok && !found {
+					first, found = parent[last], true
+				}
+			}
+		}
 	}
-	raw, _ := q[p.part].(string)
-	var body map[string]any
-	if raw == "" || decodeNumbers([]byte(raw), &body) != nil {
-		return nil
-	}
-	parent, last, ok := lookupPath(body, p.path)
-	if !ok {
-		return nil
+	if !found {
+		return nil, nil
 	}
 	var changes []any
-	switch v := parent[last].(type) {
+	switch v := first.(type) {
 	case string:
 		changes = []any{"sax-mutant"}
 	case json.Number:
@@ -561,26 +607,45 @@ func valueMutants(doc map[string]any, ev verdict.Event, p matcherPath) []map[str
 		changes = []any{"sax-mutant"}
 	}
 	changes = append(changes, deleted{})
+	apply := func(ch any) map[string]any {
+		m := cloneJSON(doc)
+		for _, ev := range evs {
+			mq := eventAt(m, ev)
+			if mq == nil {
+				continue
+			}
+			raw, _ := mq[p.part].(string)
+			var mb map[string]any
+			if raw == "" || decodeNumbers([]byte(raw), &mb) != nil {
+				continue
+			}
+			mp, ml, ok := lookupPath(mb, p.path)
+			if !ok {
+				continue
+			}
+			switch ch.(type) {
+			case nil:
+			case deleted:
+				delete(mp, ml)
+			default:
+				mp[ml] = ch
+			}
+			nb, err := encodeJSON(mb)
+			if err != nil {
+				return nil
+			}
+			mq[p.part] = string(nb)
+		}
+		return m
+	}
+	control := apply(nil)
 	var out []map[string]any
 	for _, ch := range changes {
-		m := cloneJSON(doc)
-		mq := eventAt(m, ev)
-		var mb map[string]any
-		_ = decodeNumbers([]byte(raw), &mb)
-		mp, ml, _ := lookupPath(mb, p.path)
-		if _, del := ch.(deleted); del {
-			delete(mp, ml)
-		} else {
-			mp[ml] = ch
+		if m := apply(ch); m != nil {
+			out = append(out, m)
 		}
-		nb, err := json.Marshal(mb)
-		if err != nil {
-			continue
-		}
-		mq[p.part] = string(nb)
-		out = append(out, m)
 	}
-	return out
+	return control, out
 }
 
 // deleted marks a value mutant that removes the value.
@@ -646,7 +711,7 @@ func (c *Config) Coverage(results []TestResult) []CaseCoverage {
 		if !slices.Contains(cc.Recorded, w) {
 			cc.Recorded = append(cc.Recorded, w)
 		}
-		run, err := c.gradeSample(tc.raw, tc.caseID, tc.wording)
+		run, err := c.gradeSample(tc.raw, tc.caseID, tc.wording, tc.harness)
 		if err != nil {
 			continue
 		}
@@ -729,4 +794,33 @@ func (c *Config) GeneratedTests() []GeneratedTest {
 		}
 	}
 	return out
+}
+
+// encodeJSON is v as JSON with <, > and & as they are (json.Marshal escapes them, which would change a body's text).
+func encodeJSON(v any) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
+}
+
+// eventsOf is a target's events, each once (a proving fact's witnesses are among its matched events).
+func eventsOf(a verdict.Assertion) []verdict.Event {
+	var out []verdict.Event
+	seen := map[verdict.Event]bool{}
+	for _, ev := range append(slices.Clone(a.Witnesses), a.Matched...) {
+		if !seen[ev] {
+			seen[ev] = true
+			out = append(out, ev)
+		}
+	}
+	return out
+}
+
+// hasKind reports whether any of evs is of kind.
+func hasKind(evs []verdict.Event, kind string) bool {
+	return slices.ContainsFunc(evs, func(e verdict.Event) bool { return e.Kind == kind })
 }

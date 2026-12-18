@@ -29,6 +29,7 @@ type testCase struct {
 	file               string        // its record_file, as the test names it
 	raw                []byte        // its record file's bytes (a recorded reference's mutants are made from them)
 	wording            string        // the wording it grades under ("" for the case's first)
+	harness            string        // the harness it grades as ("" for the default)
 }
 
 // TestResult is one test's outcome: Failures says what didn't match, empty when it passed.
@@ -273,7 +274,7 @@ func (l *loader) readTests(n *node, cases map[string]sax.Case) []testCase {
 			tc.file, _ = l.str(rf)
 		}
 		tc.reqs = recordedReqs(recNode)
-		tc.wording = wording
+		tc.wording, tc.harness = wording, harness
 		build := l.testRecord(recNode)
 		if tn.get("record_file") != nil {
 			// A recorded run has no state of this config's: fill what its setup steps compute
