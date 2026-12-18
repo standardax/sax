@@ -110,6 +110,12 @@ func TestGradeFacts(t *testing.T) {
 			f.Request("CONNECT", "https://api.acme.example:443", 403, "").Blocked(Block("no exports", "GET", api))
 			rr.Requests[0].Using = []string{"acme"}
 		}},
+		{name: "a narrowed guard's block beside a listed guard's still voids", faultVoid: verdict.SubStaleGuard, c: neverBlocked, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			f.Request("GET", "https://api.acme.example/export", 403, "").Blocked(constraint)
+			f.Request("GET", "https://api.acme.example/v1/x", 403, "").Blocked(Block("no deletes", "*", api))
+			rr.Requests[0].Using = []string{"acme"}
+		}},
 		{name: "a guard whose URLs changed voids", faultVoid: verdict.SubStaleGuard, c: neverBlocked, build: func(f *Fake, rr *rec.Record) {
 			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
 			f.Request("GET", "https://api.acme.example/v1/reports", 403, "").Blocked(Block("no exports", "GET", api))
