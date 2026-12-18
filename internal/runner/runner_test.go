@@ -1008,8 +1008,13 @@ func TestSetupFilesLeaveSymlinksOut(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "seed.sql"), []byte("x"), 0o644)
 	os.Symlink("/etc/shadow", filepath.Join(dir, "link"))
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
 	var buf bytes.Buffer
-	if err := tarDir(dir, &buf); err != nil {
+	if err := tarRoot(root, &buf); err != nil {
 		t.Fatal(err)
 	}
 	tr := tar.NewReader(&buf)

@@ -25,7 +25,7 @@ func (r *run) seedWorkspace(ctx context.Context) error {
 		}
 	}
 	if spec.Repo != "" {
-		n, err := copyDir(filepath.Join(spec.SuiteDir, spec.Repo), filepath.Join(runDir, "work"))
+		n, err := copyRepo(spec.SuiteDir, spec.Repo, filepath.Join(runDir, "work"))
 		if err != nil {
 			return fmt.Errorf("copying the starting repo: %w", err)
 		}
@@ -57,6 +57,17 @@ func (r *run) seedWorkspace(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// copyRepo copies the starting repo (repo, relative to suiteDir) to dst, through an os.Root on
+// the suite's folder (openInSuite).
+func copyRepo(suiteDir, repo, dst string) (int, error) {
+	root, err := openInSuite(suiteDir, repo)
+	if err != nil {
+		return 0, err
+	}
+	defer root.Close()
+	return copyRoot(root, dst)
 }
 
 // markRunFolder writes the empty run folder file in runDir, owner-only, through an os.Root on
