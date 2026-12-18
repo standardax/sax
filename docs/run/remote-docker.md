@@ -43,7 +43,7 @@ Two variables, for a local daemon as for a remote one:
 
 - **`SAX_DOCKER_RUNTIME`** names the runtime every container sax makes runs under (a name in the daemon's `runtimes`,
   such as `runsc` for gVisor): the proxy, the agent, each sidecar, an offline command, the kill helper, and the
-  image checks of `sax-check`'s precheck and `sax pin`. Each is created with `--runtime <name>`, and each the run keeps
+  image checks of `sax test`'s precheck and `sax config pin`. Each is created with `--runtime <name>`, and each the run keeps
   (all but the kill helper and the image checks, which run once with `--rm`) is read back before it runs anything; a
   daemon that doesn't list the runtime, or a container it put under another, stops the run. Unset,
   sax passes no `--runtime` and the daemon's default applies. Either way, `record.json`'s `sandbox_runtime` says

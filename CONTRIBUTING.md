@@ -17,7 +17,7 @@ code you can't license that way, such as code copied from a project under an inc
   with `br` and `zstd` (`github.com/andybalholm/brotli`, `github.com/klauspost/compress`; Go has neither) and the
   YAML parser config v2 reads `sax.yaml` with (`gopkg.in/yaml.v3`, used only to build a node tree that
   `internal/configv2` validates before any value is read), and takes no other without the maintainers' approval (`TestSaxDependencies`): the Modal backend's SDK lives in its own
-  nested module, `backends/modal`. A build of the proxy from a checkout or a release carries them (sax-check's
+  nested module, `backends/modal`. A build of the proxy from a checkout or a release carries them (sax's
   build module and the blind probe's vendor suite require them, with their `go.sum` lines: `saxmod.Checkout`). A
   change to them also needs their lines in `backends/modal/go.work.sum`, which a build through that workspace adds
   without failing: CI's "every module's sums are committed" step fails until they're committed.
@@ -111,7 +111,7 @@ A release is a tag on a commit of `main` whose CI (both jobs) passed, and which 
    `go run ./tools/release prepare vX.Y.Z`. It builds the eight binaries (`sax` and, for one release, `sax-check`, its old name, each for darwin and linux, amd64 and arm64) stamped `vX.Y.Z` and that commit (`sax-check -version` prints both; a build at the tag stamps the commit `SAX_REF` pins, the same one, and `BUILDINFO` names it as `source`), then, in a fresh
    worktree of the commit, adds their sums to `skills/sax-setup/release-sums` (`<tag> <sha256> <binary>`) and pins
    every `SAX_REF` of the CI example to the commit, and builds again there with fresh caches. Only when both builds
-   give the same sums (the build is reproducible, and neither file is in `sax-check`) does it write the two files
+   give the same sums (the build is reproducible, and neither file is in the binary) does it write the two files
    and commit them. Push that commit to main as it is, a fast-forward (`git push origin HEAD:main`; never squash or
    rebase it). If main moved first, start again on its new head.
 2. Tag sax `vX.Y.Z` on that commit and the Modal backend `backends/modal/vX.Y.Z` with `go run ./tools/release`, which

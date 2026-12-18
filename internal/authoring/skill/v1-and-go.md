@@ -7,7 +7,7 @@ Paths below are relative to it.
 [skills/README.md](../README.md#spend-and-secret-boundaries)), ask the consent question alone, with no other question in the same message or tool call:
 "Do you own this product, or have its owner's consent to test it?" Go on only on an explicit yes to it; a request to run the suite isn't one.
 
-**A v1 config suite.** Write the cases in `vendor.json` and run them with `sax-check suite -mode cases
+**A v1 config with cases.** Write the cases in `vendor.json` and run them with `sax-check suite -mode cases
 -config vendor.json -- validate` (then `test`, `manifest`): no Go, no compile. `docs/check/config-suites.md` is the
 whole guide and `docs/check/config-suites.schema.json` the schema; `examples/config/vendor.json` is a complete
 example. Write the suite in Go (below) only when the config guide's hooks section says you need code, or the person
@@ -60,9 +60,9 @@ Rules that matter most:
   `sax-ref mcp`. Then, with the person's consent and cap, `validate -live -calibrate`: every case must come out clean
   (no proving check held for the no-op agent; the reference passed with no fault of the test's). Fix the check or the
   setup a dirty case names before any agent runs.
-- Report a sax-check run from `report.json`'s `summary`: its `brief` keeps Discovery, Preference and Experience (passed of planned,
+- Report a sax-check run from `report.json`'s `summary`: its `brief` keeps find, pick and use (passed of planned,
   each pass by its basis: fact-proved, judge-dependent, judge-only) apart and lists what wasn't measured (`docs/run/results.md#the-summary`). Quote it;
-  never blend the three or call a run passed from `passed` or the checks alone. A config suite's runs have no
+  never blend the three or call a run passed from `passed` or the checks alone. A v1 config's case runs have no
   `report.json`: count states per harness as `results.SummarizeAttempts` does, planned attempts in the denominator.
 - Code decides; a judge (`sax.Judge`) advises, with `sax.Verdicts(sax.Decide, sax.Advise)`. Where a case's outcome
   can only be judged, its author may make that case's judge decide: `JudgedRole: sax.Decide` (config: the case's

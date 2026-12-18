@@ -1,13 +1,13 @@
-# sax-check: spend and exit codes
+# sax: spend and exit codes
 
-Read this when you set `-max-usd`, read sax-check's estimate, or script around its exit code. The flags are in
-[sax-check](README.md#flags).
+Read this when you set `-max-usd`, read sax's estimate, or script around its exit code. The flags are in
+[sax test](README.md#flags).
 
 ## The estimate
 
-sax-check prints an estimate before any agent runs, and exits 3 when it's over `-max-usd` (default $10) unless you
+sax prints an estimate before any agent runs, and exits 3 when it's over `-max-usd` (default $10) unless you
 pass `-yes`. It's what the runs are expected to cost, not a bound: `-max-usd` is the bound, the most they may spend
-([the cap](#the-cap)), so set it at what you're willing to spend, not at the estimate. Pass `-estimate-only`
+([the cap](#the-cap)), so set it at what you're willing to spend, not at the estimate. Pass `--dry-run` (`-estimate-only`)
 to validate `vendor.json` and print the estimate without creating `-run-dir`, probing the network or calling Docker
 (exits 0 whether the estimate fits `-max-usd` or not; `-json` prints structured totals, with `harnesses`,
 `task_cap_usd` (the task runs' worst case, each at `limits.usd`, for a service that reserves money before a run; a
@@ -49,7 +49,7 @@ is; pass `-harness claude-code,codex,agy` to estimate them all without keys.
   it searches), and a plain one $0.02; at Gemini 4 Neon's (input, cached input and output $3.00, $0.15 and $15.00
   per million tokens, $14 per 1,000 searches) about $0.12, $0.19 and $0.04 (or $0.06, $0.12 and $0.02 on Gemini 4
   Hydrogen, $1.50, $0.075 and $7.50), though agy's output counts its thinking, so its runs can cost more until
-  history exists; at Opus 5.5's, a search run is about $0.14 without a repository and $0.23 with one. `sax-check`
+  history exists; at Opus 5.5's, a search run is about $0.14 without a repository and $0.23 with one. sax
   runs three harnesses by default (`claude-code,codex,agy`), each whose key is set; pass `-harness` for a subset to
   spend less. An agent that writes code spends more (measured up to $0.26 a search run on Sonnet 5.5); the estimate
   learns that from the run folder's history.
@@ -57,9 +57,9 @@ is; pass `-harness claude-code,codex,agy` to estimate them all without keys.
   another mode's scaled from it by its typical run (about $0.23 a search run without a repository, $0.38 with one).
   The cap holds either way. A pick study without `modes` runs search, so its runs are search's (plain's on a
   harness with no web search of its own).
-- **The steps' own lines:** each step sax-check runs prints its own estimate too, an expected figure priced as sax's
+- **The steps' own lines:** each step sax runs prints its own estimate too, an expected figure priced as sax's
   `run` and `pick` price theirs (the step's folder's runs, else a typical run at the model's price,
-  [refused for cost](../run/running.md#refused-for-cost)), so it can differ from sax-check's by a few cents. sax-check
+  [refused for cost](../run/running.md#refused-for-cost)), so it can differ from sax's by a few cents. sax
   passes each step `-yes` once its own estimate fits `-max-usd` (or with `-yes`), so a step's own line never refuses
   it: what's left of `-max-usd` caps it, each run able to pass its share by its last turn ([the cap](#the-cap)).
 
@@ -79,9 +79,9 @@ without `web_search` keeps the built-in model's fee; a model the built-in table 
 entry gives one, and each harness's fallback below applies. Codex always searches with OpenAI's own web search tool, so a Codex model with no fee (`gpt-6-luna`, or one given
 in `-prices` without `web_search` or with `"web_search": 0`) is charged OpenAI's highest published fee, $25 per 1,000,
 and a typical search run on it is estimated with 3 such searches (a run's admission under a cap reads `-prices`;
-`sax-check`'s estimate reads the built-in table, so a model only `-prices` gives gets its flat figure). agy always
+sax's estimate reads the built-in table, so a model only `-prices` gives gets its flat figure). agy always
 searches with Google's grounding, so an agy model with no fee is charged Google's highest published Gemini API
-grounding fee, $35 per 1,000, in its runs and its admission under a cap (`sax-check`'s estimate reads the built-in
+grounding fee, $35 per 1,000, in its runs and its admission under a cap (sax's estimate reads the built-in
 table, where every Gemini model has a fee).
 
 OpenCode's and Cursor's searches run outside the model's provider, and both are charged at an estimate, so a cap
@@ -91,7 +91,7 @@ one, $15 for any other type, and $1 per 1,000 for each result above 10. The othe
 user's own key both are free, so OpenCode's searches record more than they cost. Cursor bills its web and X
 searches on the account's plan; each is charged at the model's `web_search`, else at the higher of OpenAI's and Google's
 published fees, $35 per 1,000, an explicit `"web_search": 0` included. A typical search run on Cursor is estimated with 3 such searches:
-$0.11 more when its model's price has no fee (a run's admission under a cap reads `-prices`; `sax-check`'s estimate
+$0.11 more when its model's price has no fee (a run's admission under a cap reads `-prices`; sax's estimate
 reads the built-in table, where Cursor's models usually aren't, and uses its flat figure). Runs recorded before sax charged the fee don't include it, so an estimate
 from their history expects less; the cap still counts each new run's fees.
 
@@ -133,7 +133,7 @@ are all charged the long rates once any of them was long. A typical task run, re
   not all be saved, or that ended abnormally (killed or crashed), whose runs in flight saved nothing. A step whose
   runs were all saved with their spend known, some of them incomplete only because their verdict couldn't be decided
   (no deciding check applied), doesn't stop the steps after it:
-  its incomplete runs are a warning and make sax-check exit 1. A run sax couldn't observe whole (the sandbox, the
+  its incomplete runs are a warning and make sax exit 1. A run sax couldn't observe whole (the sandbox, the
   world's setup, the proxy's record or the spend failed, or it was interrupted) still stops them. An unregistered
   secret-looking value the vendor's API sends is a warning in the report, never an incomplete run. Nor does a run that ended incomplete because a package registry didn't
   answer its pre-flight (an HTTP error through the proxy, a timeout, an empty or cut-short reply): its agent never
@@ -143,8 +143,8 @@ are all charged the long rates once any of them was long. A typical task run, re
   request) still stops them, as does any other fault in the same run. The proxy's own network being down looks like
   a registry that is down, and the count below stops it. Once 3 runs in a row, across steps, failed
   the pre-flight for their registry, the registries look down for every run, and no later step starts; a step with a
-  run past its pre-flight starts that count again (a run whose world checks no registry counts neither way). sax-check tells its steps to exit 4 for such runs
-  (`SAX_UNDECIDED_EXIT`, for sax-check's own use); `sax run` without it exits 1, as before. Nor does a run whose turn
+  run past its pre-flight starts that count again (a run whose world checks no registry counts neither way). sax tells its steps to exit 4 for such runs
+  (`SAX_UNDECIDED_EXIT`, for sax's own use); `sax run` without it exits 1, as before. Nor does a run whose turn
   the model provider refused for a rate limit, a quota or its capacity (a 429, `RESOURCE_EXHAUSTED`, `overloaded_error`
   in the harness's failed turn), when that was its only fault and its spend is known: the next harness uses another
   provider. Any other failed turn still stops them.
@@ -156,14 +156,14 @@ are all charged the long rates once any of them was long. A typical task run, re
   the proxy swaps in the real key, and that spend counts nowhere ([guarantees](../guarantees.md#recording-what-a-run-keeps),
   "Not covered"). Set a spend limit for each harness key with its model provider (a dedicated key or project).
 - A step skipped because `-max-usd` is spent, or stopped short by it (a run stopped at its share, a run not started),
-  is a warning, and sax-check exits 3. `-max-usd 0` runs nothing paid.
+  is a warning, and sax exits 3. `-max-usd 0` runs nothing paid.
 
 ## A plan's cap
 
 A person who wants one number for several commands (a first check, a keyed pass, a fix and its proof) sets it once
 as a plan: `-plan <file> -plan-usd <dollars>` on the first command creates the file (`sax/runs/plan.json`, kept out
-of git), and every later command passes `-plan <file>`, on `sax-check`, its Experience and Preference commands and a suite's `run`, `fix`
-and `pick` alike. Each command under it is capped at what's left of the plan (or its own `-max-usd`, the lower): its
+of git), and every later command passes `-plan <file>`, on `sax test`, `test use`, `test pick` and `fix` and a Go suite's commands
+alike. Each command under it is capped at what's left of the plan (or its own `-max-usd`, the lower): its
 estimate must fit, its runs stop there as under `-max-usd`, and what they spent is recorded in the file, which
 every command prints (`plan sax/runs/plan.json: $2.10 of $6.00 spent, $3.90 left`). Commands at once each hold their
 cap while they run, so together they never get more than the plan has; a command killed before it settled keeps
@@ -233,10 +233,10 @@ broke.
 A warning that isn't an exit code: when robots.txt on the API's host keeps the probe off the API's paths, the
 report names the checks the probe left Not tested because of it (`default-client-ua`, `error_format`…), and those the
 refusals agents got from the API stand in for (`auth-error-clarity`, and `error_format` as info), whose rows list
-them. Allow the `sax-check` token there, or read the rest as untested.
+them. Allow the `sax-check` user-agent token there, or read the rest as untested.
 
 ## Interrupting
 
-Ctrl-C (or SIGTERM) stops sax-check after the step in flight: that step's runs get SIGTERM and up to three minutes to
-tear down and redact, as an interrupted `sax run` does, and no later step starts. A second Ctrl-C ends sax-check at
+Ctrl-C (or SIGTERM) stops sax after the step in flight: that step's runs get SIGTERM and up to three minutes to
+tear down and redact, as an interrupted `sax run` does, and no later step starts. A second Ctrl-C ends sax at
 once; the step in flight still finishes its teardown.

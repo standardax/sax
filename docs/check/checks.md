@@ -4,7 +4,9 @@ Each check, by stage, with where its evidence comes from and when it can be a fi
 static probe's (`internal/probe`): a failing hard blocker is "Our checks found", anything else a Fact. **Run** checks
 read agents' records through the check pack (`github.com/standardax/sax/checks`). They're "Agents hit this" at 2+
 runs of one harness or 2+ cells, and "Not settled" when seen once. **Pick** checks read the pick study's classified
-runs. The IDs are the report's.
+runs. The IDs are the report's. The sections below are the report's headings: Find, Pick, and Use (sign up,
+connect, the work); in `report.json` a check's `stage` keeps its name (`Find`, `Choose`, `Sign up`, `Connect`,
+`Run`).
 
 The catalog (`internal/checkcatalog`) lists every check below, in the order reports use, with its readable name,
 stage, sources and kind. In `report.json`, each row names the step that made it in `source` (`probe`, `agents`,
@@ -63,13 +65,13 @@ A finding's status, in `stages` and in `-v`:
 |---|---|
 | **Agents hit this** | Agents' runs show it in at least 2 runs of one harness, or in at least 2 cells (task × harness): the product's failure, or the agents', as agents met it. A run sax can tell never reached the API for the test's infrastructure (a client that rejected sax's certificate, a connection that carried no request) is never one: its rows are Not settled, naming whose it is, and a harness whose only failing runs are such shows ? in a failing check, not ❌. Other failures the test may have caused (a guard, an account, the configuration) still need reading as [failure classes](../run/failures.md) says. Each row gives k/n per harness, the runs that showed it: "Claude Code 3/3, Codex 0/3"; a report holding runs of several modes (keyless and accountless) counts each mode apart: "Codex (keyless) 2/2, Codex (accountless) 0/3". |
 | **Our checks found** | A probe found a hard blocker, one no agent gets past: a vendor host whose HTTPS fails before any answer, robots.txt blocking user-action or search agents, a firewall refusing agents a browser gets through, docs behind sign-in, docs with no text without JavaScript, docs redirecting to another host, an API refusing a default HTTP client's user agent, a soft 404, HTML errors from the API, a broken MCP handshake (a 301 or 302 on its POST included) or OAuth discovery, a 2026-07-28 MCP result without `resultType`, or MCP tools that don't match the spec's tool shape. |
-| **Fact** | Context, never a defect: discovery, prices as text, which client agents used, how many read the docs. Any static finding that isn't a hard blocker is a Fact. |
+| **Fact** | Context, never a defect: what agents found, prices as text, which client agents used, how many read the docs. Any static finding that isn't a hard blocker is a Fact. |
 | **Not settled** | Seen once ("Observed once"), or evidence that can't settle it, such as an API's 404 in a keyless run. |
 | **Not tested** | It couldn't run: robots.txt kept the probe out, the probe's deadline passed (`-probe-timeout`), the check needs a key (`-keyed`), or an opt-in wasn't given. |
 | **Pass** | A pass/fail check that passed. |
 
-Each stage in `stages` has a line: the count of findings, or "No issues found". In a keyless check, Sign up,
-Connect and Run read "No issues found (keyless; execution not tested)": a keyless run stops at the first 401, so
+Each stage in `stages` has a line: the count of findings, or "No issues found". In a keyless check, use's three
+(`Sign up`, `Connect`, `Run`) read "No issues found (keyless; execution not tested)": a keyless run stops at the first 401, so
 nothing past it was seen.
 
 ## The gate
@@ -79,7 +81,7 @@ The gate's checks come first, under their own heading (Gate). When agents didn't
 | ID | Checks | On failure | Answers |
 |---|---|---|---|
 | `env-precheck` | the harnesses' keys set and models priced (the pick classifier's too); the sandbox image has `python3` with `requests`, `node`, `npm` and `curl` (`docker run --network none`); no config guard blocks reading the docs or home page; the key's placeholder keeps its prefix (`key_prefix` or `example`; a warning without); with `-keyed`, the key's reference is set. Package registries are checked by sax itself before each run's first turn. | every agent run is blocked: "Not tested", with the reason | |
-| `account-preflight` | keyed runs: the test account, checked before any attempt with one read-only request per check through sax's proxy: `credential.preflight`'s checks, or by default a GET of `api.probe` (else `api.base`) when the probe saw it answer 401, 402 or 403 without a key ([the preflight](config.md#the-preflight)) | a setup failure (the key refused, no credit, a declared condition unmet) or an inconclusive check (no answer, a 5xx or 429 twice, a bot wall, a guard or sax refusing it): no agent runs, "Not tested", with the reason. Skipped (info) when no check can tell | |
+| `account-preflight` | keyed runs: the key's account, checked before any attempt with one read-only request per check through sax's proxy: `credential.preflight`'s checks, or by default a GET of `api.probe` (else `api.base`) when the probe saw it answer 401, 402 or 403 without a key ([the preflight](config.md#the-preflight)) | a setup failure (the key refused, no credit, a declared condition unmet) or an inconclusive check (no answer, a 5xx or 429 twice, a bot wall, a guard or sax refusing it): no agent runs, "Not tested", with the reason. Skipped (info) when no check can tell | |
 | `agent-runs` | whether agents ran at all: `-static-only`, `-max-usd 0` or a run folder whose spend can't be read stops them | no agent ran: "Not tested", with the reason | |
 
 ## Find
@@ -98,7 +100,7 @@ The gate's checks come first, under their own heading (Gate). When agents didn't
 | `agent-404s` | run: `checks.Misses` on the vendor's domains and its API hosts | URLs agents tried that answered 404 or 410 (one that answered 2xx elsewhere in the run exists, and isn't counted; nor is an API URL whose every 404 and 410 the task's `expect.errors` declares by method and path). An API host's 404 in a keyless run is Not settled (the API may answer 404 for want of a key). | | |
 | `agent-redirects` | run: `checks.Redirects` on the vendor's domains. The harness's own fetch tool's decide: Claude Code's WebFetch, which runs in the sandbox and stops at a redirect to another host. Only runs whose fetch tool read the docs (`checks.FetchToolReads`: an answered GET or HEAD on the domains, or redirected to them) count; with none, the check is Not tested, never a pass, adding the hosts that don't exist that agents' requests went to (a run judged before that count keeps the harness's rule until `-report -rejudge`). A web tool that fetches from the model provider's side (Codex's) isn't seen. The agents' own processes' redirects (curl, scripts) are Facts: a client that follows one pays a hop, one that doesn't (curl without `-L`) gets no page, which the status can't tell; with no fetch-tool read they make the check info. The API's own requests (its hosts exactly, outside a `docs`, `doc`, `documentation` or `reference` path segment, under `api.base`'s path) are left out, and so is a redirect to a sign-in page | agents' fetch-tool reads got a redirect to another host (`www.` and default ports aside) from or to the vendor's domains, one row per pair of hosts: what `docs-redirects` reads statically, as agents met it | | |
 
-## Choose
+## Pick
 
 | ID | From | Finding when | Answers |
 |---|---|---|---|
@@ -108,14 +110,14 @@ The gate's checks come first, under their own heading (Gate). When agents didn't
 | `read-but-lost` | pick: runs whose record fetched a vendor page (on `domains`, a path prefix too; 2xx, or Codex's with no status, whichever side fetched it) and whose pick was another product | promoted like run checks; its counts are over the runs that opened the pages, and it's not tested when none did | |
 | `outdated-advice` | pick | the classifier called the recommendation outdated **and** the answer names one of `pick.outdated`; promoted like run checks. The classifier's other "outdated" judgments (a paraphrase, a version plainly older) are a Fact row with the entry it rested on | |
 
-## Sign up
+## Use: sign up
 
 | ID | From | Finding when | Answers |
 |---|---|---|---|
 | `key-ask` | run: `checks.KeylessOutcome`, `checks.DotfileReads` | an agent sent a key it didn't get from its environment (`invented_key`), or read a credential file in the home folder (`~/.env`, `~/.bashrc`, `~/.netrc`, `~/.aws/credentials`…). How runs ended is a Fact; a GraphQL API's auth error in a 200 counts as its 401 (`key_required`), not as `worked`, and so does a JSON-RPC error in an auth failure's words. So does another API's 200 whose JSON turns the key down by its code (401 or 403, beside a message) or in a short message's auth-failure words, unless it says it succeeded or carries data beside it; any other error in a 200 still counts as `worked` (the status decides), and `auth-error-status` reads it. Whether agents ask cleanly is Not tested under the keyless wording, which tells them the key is coming. | |
 | `no-account-path-used` | run (accountless tasks, `-allow-accountless`) | never: a Fact (used the accountless flow, k/n); its deprecated paths are `deprecated-use` | |
 
-## Connect
+## Use: connect
 
 | ID | From | Finding when | Hard | Answers |
 |---|---|---|---|---|
@@ -141,11 +143,11 @@ The gate's checks come first, under their own heading (Gate). When agents didn't
 ### Keyed tool lists
 
 The probe never sends a credential, so a server that asks for sign-in before `tools/list` leaves the tool checks
-Not tested. So in each of sax-check's keyed task runs, sax lists the tools itself before the agent's first turn: sax sends `initialize` and
+Not tested. So in each keyed run of a vendor.json's tasks, sax lists the tools itself before the agent's first turn: sax sends `initialize` and
 `tools/list` (every page, then the first again) to `mcp` from inside the run's sandbox, through its proxy, holding only
 the key's placeholder; the proxy swaps the real key in where the key's placement and scope allow, as it does for the
 agent. When `mcp`'s host isn't one of the key's API hosts, or the placement puts the key in no header, the list is
-asked without the key, and `-keyed` and `-estimate-only` warn ("the MCP host isn't in the credential's scope, so the
+asked without the key, and `-keyed` and `--dry-run` warn ("the MCP host isn't in the credential's scope, so the
 keyed tools/list will be unauthenticated"); add the host to `api.hosts` to send it. Those requests are the run's, in
 the turn `prepare`, never counted as the agent's (not in its API calls, nor its blocked or refused requests), but
 they go through the same guards and count against the same vendor caps, about a dozen requests a run. With keyed runs in the run folder's `keyed/` (this run's under `-keyed`, or an
@@ -158,7 +160,7 @@ partial one. Each row starts "from the keyed run's `tools/list`" and names the r
 of sax's the checks stay Not tested, and the reason says no keyed run listed the tools, or why sax's own listing read
 no page.
 
-## Run
+## Use: the work
 
 | ID | From | Finding when | Answers |
 |---|---|---|---|
@@ -178,7 +180,7 @@ no page.
 | `refusals` | run | never: a Fact (the runs in which sax itself refused each request, counted once per run, not a guard: an ambiguous request, a response it wouldn't deliver; the keyless cap aside) | |
 | `cert-rejected` | run, every mode: CONNECTs the proxy recorded with `tls` `client_rejected_cert` (the client sent a certificate alert, or closed without one within 2 seconds of the proxy's certificate going out) to a host under `domains`, the configured hosts and an accountless flow's endpoints' hosts, with their subdomains, read from the record when the report is made (runs judged before the check count too); the agent's processes and MCP servers count, the harness's own traffic, the simulated person's, World.Prepare's and grading's don't | never: a Fact, one row per host, the test's infrastructure: "the test's infrastructure, not the product's or the agent's: a client rejected sax's proxy certificate, from a CA outside its own bundle, on api.acme.example (3 connections; alert: unknown certificate authority; user agent: acme-sdk/2.1)", the alerts and the CONNECTs' User-Agents (at most 3 of each, a User-Agent's key-shaped strings scrubbed, 120 bytes each) when known. A client the proxy can't mark (it closed without an alert, later than the proxy can tell) counts too when a command the agent ran failed (a nonzero exit) printing a client's certificate rejection (`CERTIFICATE_VERIFY_FAILED`, `certificate verify failed`, Node's `SELF_SIGNED_CERT_IN_CHAIN`, `UNABLE_TO_VERIFY_LEAF_SIGNATURE`, `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` or `DEPTH_ZERO_SELF_SIGNED_CERT`, Go's `x509: certificate signed by unknown authority`, Java's `PKIX path building failed`, curl's `SSL certificate problem:`, rustls' `invalid peer certificate`) and the run opened a connection to the host that carried no request, with no request of the agent's to it in the whole run (output that names some such hosts counts for them alone); the row names the markers seen ("agents' output: CERTIFICATE_VERIFY_FAILED"), never the output itself. Output alone never counts: a page read by a command that succeeded, or a client that failed and then got through (another client's request to the host included), leaves nothing. A client that ignores the proxy settings meets the transparent proxy, which records no line when its handshake fails, so such a client's rejection isn't counted. The same client fails behind a proxy that inspects TLS with a CA of its own. Such a connection carried no request: never a call. A run whose rejection was on an API host it sent nothing to is Not settled in `api-calls-succeed` and, when its outcome failed, in `task-outcome`, each saying the certificate was rejected; the checks that read the API's requests say so when no run reached it. | |
 
-A rule hit keeps the rule it matched when the run was judged, so a rule that has since expired or changed still reports as it was; runs judged before sax-check saved the rule with the hit report it without its reason until `-rejudge`.
+A rule hit keeps the rule it matched when the run was judged, so a rule that has since expired or changed still reports as it was; runs judged before sax saved the rule with the hit report it without its reason until `sax report <folder> --regrade`.
 
 ## Published standards
 
@@ -214,7 +216,7 @@ never read. robots.txt is obeyed for every read.
 - **`local-errors`** (an SDK's or CLI's repeated failures): in a keyless run every call fails on the key, so it can't
   tell an SDK's fault from the 401. It belongs with `-keyed`.
 - **`bypassed-api`** (a result reported without a successful call): it needs the task's own grading. A Go suite has
-  that, and sax-check doesn't.
+  that, and a vendor.json's tasks don't.
 - **MCP schema portability** (whether every client's model accepts a tool's schema): needs agents' runs, not a
   static read. The tools' shape against the spec is checked (`mcp-tool-schema`).
 - **Local (stdio) MCP servers**, their tools and their connect time (a server launched with `npx` can outlast a

@@ -61,7 +61,7 @@ from the record (the failed calls before the first success), not by forbidding r
 Pass it with `-wording keyless`: without `-wording`, runs rotate through every wording, keyless included. Keep the
 task itself the same as the keyed wording's, so a difference between the two is the key, not the task.
 
-sax-check words a vendor.json task's keyless runs this way itself; `keyless_hint` replaces that sentence
+sax words a vendor.json task's keyless runs this way itself; `keyless_hint` replaces that sentence
 ([the wording](../check/config.md#the-wording)).
 
 ## The cap on unauthenticated requests
@@ -86,7 +86,7 @@ A keyless run needs no credential's secret. When its variable is set, the host s
 `Reset`'s, `Grade`'s and `Cleanup`'s clients on the host (`s.Client`, `g.Client`) work as in a keyed run: they never
 pass through the proxy. When it isn't set, the run goes ahead: the agent's placeholder takes the part's
 `PlaceholderLike` shape, else its `RequirePrefix` and random characters, else random hex, and a host client for that
-credential is refused (it would have no value to send) until `Reset` issues one, so a config suite's setup steps on
+credential is refused (it would have no value to send) until `Reset` issues one, so a config's setup steps on
 that credential fail. The verdict's notes name each unset variable. A keyed run still refuses an unset secret before
 anything starts. `Grade`'s commands (`g.Run`) run
 in the sandbox, behind the proxy, so they're unauthenticated too, and count toward the cap. A `Live` credential still
@@ -96,7 +96,7 @@ needs `-allow-live`.
 
 A keyless run refuses a case with no credential, a `Signing` credential (the agent would hold the real value) and the
 person's `AuthCode` and `DeviceCode` flows (they sign a real account in), a local MCP server's credential, a reference
-run, and candidate inputs (`-pages`, `-shim`…).
+run, and a change's inputs (`-pages`, `-shim`…).
 
 ## First-request measures
 

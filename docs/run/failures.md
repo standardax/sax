@@ -35,7 +35,7 @@ automatically:
   proxy couldn't swap a stand-in key, sax refused a response, the client rejected sax's certificate, sax killed
   the program a deciding check read while the agent's turn ran, a template didn't render ([the run's state](results.md#a-runs-outcome-cost-and-stop)). Faults that are often the agent's (a
   key placed where the credential doesn't declare it, a host outside the key's scope, an ambiguous request) are
-  shown beside the verdict and void nothing. `sax-check -keyed` now checks the test account before any attempt ([the preflight](../check/config.md#the-preflight)):
+  shown beside the verdict and void nothing. A keyed check (`sax test --full --keyed`) now checks the account its key belongs to before any attempt ([the preflight](../check/config.md#the-preflight)):
   a key it refuses or an account that can't pay blocks the run as a setup failure (`report.json`'s `preflight`), so
   those never reach the runs. What the preflight can't see, a reader still has to tell apart.
 

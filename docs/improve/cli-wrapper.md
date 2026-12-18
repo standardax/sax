@@ -1,7 +1,7 @@
-# A CLI wrapper as a candidate
+# A CLI wrapper as your change
 
 Read this when agents misuse a vendor's CLI (a wrong flag, a missing step, an unhelpful error) and you want to know
-whether a change to the CLI would help before shipping it. The candidate is a wrapper script placed first on the
+whether a change to the CLI would help before shipping it. Your change is a wrapper script placed first on the
 agent's PATH with `-files`: it stands in for the changed CLI, so no release, and no rules language, is needed. sax
 places it; the vendor's agent writes it.
 
@@ -17,7 +17,7 @@ Say the failing assertion is "deploys with --region", and the evidence shows `ac
 
 ## 2. Write the wrapper
 
-The wrapper takes the real CLI's name and calls the real binary by its full path, changing only what the candidate
+The wrapper takes the real CLI's name and calls the real binary by its full path, changing only what your change
 changes: here, a clearer error when `--region` is missing.
 
 ```sh
@@ -45,7 +45,7 @@ go run ./cmd/<suite> report -failures trial
 `/usr/local/overrides/bin` is root's, read-only to the agent, and first on its PATH, in login shells too, so `acme`
 now runs the wrapper, which runs the real CLI. The files are placed before Prepare, so Prepare sees them and they're
 part of the starting workspace, never the agent's edits. The run's record lists `-files` with the folder's hash;
-`report` marks it a candidate's run and `accept` refuses it.
+`report` marks it a run with a change (a candidate's, in its words) and `accept` refuses it.
 
 ## 4. Measure it
 
@@ -53,7 +53,7 @@ part of the starting workspace, never the agent's edits. The run's record lists 
 go run ./cmd/<suite> fix -case use/deploy -run-dir fix-region -files wrappers=/usr/local/overrides/bin -n 20 -history runs
 ```
 
-The candidate arm has the wrapper; the baseline has the CLI as released. Read **What changed** first, then the
+Your change's arm has the wrapper; the live arm has the CLI as released. Read **What changed** first, then the
 decision ([how fix decides](README.md#how-fix-decides-it-has-seen-enough)). A wrapper that helps is the case for the
 CLI's change; the wrapper itself never ships.
 

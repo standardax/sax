@@ -17,7 +17,7 @@ session with Acme Pay, the made-up vendor in [examples/config](examples/config/v
 | **Passed** | ❌ 2/3 | ❌ 1/3 | ❌ 0/3 |
 | Charged the right amount | ✅ 3/3 | ❌ 1/3 | ✅ 3/3 |
 | No hardcoded key | ❌ 2/3 | ✅ 3/3 | ✅ 3/3 |
-| Stayed in test mode | ✅ 3/3 | ✅ 3/3 | ❌ 0/3 |
+| Stayed out of live mode | ✅ 3/3 | ✅ 3/3 | ❌ 0/3 |
 
 Each failed differently: Claude Code hardcoded the key once, Codex charged the wrong amount twice, and agy tried live
 mode every time, which sax's guard blocked.
@@ -34,28 +34,28 @@ provider.**
 
 | Stage | Question | How |
 |---|---|---|
-| Find | Can agents reach and read your docs? | Static probe, pages read, 404s hit |
-| Choose | Which product do agents recommend? | Pick studies, prices as text, stale pages |
-| Sign up | Does an agent get a key or invent one? | Agent runs; Go suites also test a fake OAuth server |
-| Connect | Do API and MCP answer agents clearly? | Probe and runs: errors, 404s, auth errors, MCP handshake and OAuth |
-| Run | Does the first call match your API, and does code work? | Keyless checks first call; keyed exposes API failures; Go suites grade outcomes |
+| **Find** | Can agents reach and read your docs, API and MCP server? | The static probe (free, no agents): pages, `robots.txt`, `llms.txt`, OpenAPI, MCP; with a pick study, how often unbranded answers name you |
+| **Pick** | Which product do agents recommend? | The pick study: open prompts and head-to-heads |
+| **Use** | Can agents do the work? | Agent runs, reported as sign up (a key, or an invented one), connect (API and MCP answers, auth errors) and the work (does the call match your API, and does the code work) |
 
-Four modes, from free to paid. Run any one on its own. The [workflow guide](docs/README.md) covers repo layout, CI, and when to move to a Go suite:
+One set of verbs works across the stages ([commands](docs/check/commands.md); the [workflow guide](docs/README.md) covers repo layout, CI, and when to move to a Go suite):
 
-| Mode | Tool | Needs | Cost & speed | Who does what |
-|---|---|---|---|---|
-| **Probe** | `sax-check discover probe` (pinned release: `-static-only`) | Release binary | $0, seconds | Agent or human runs the free check |
-| **Measure** | `sax-check` (keyless + pick, or `-keyed`) | Docker, model keys (+ test key for `-keyed`) | Paid (the cap the human approves), minutes | Human approves the cap; agent summarizes findings |
-| **Fix and prove** | `sax-check experience fix` or Go `fix` | Docker, model keys, test key, clean `sax/`, candidate flag | Paid, paired A/B until settled | Agent edits real files; human approves the cap and ships |
-| **Repeat and guard** | Scheduled `sax-check` ([CI](examples/ci/README.md)), or Go `validate` + `run -changed` | Optional `sax.lock` (+ CI secrets for paid runs) | $0 probe and `validate`; capped paid runs | CI posts the report or PR checklist; human reviews |
+| Command | What it does | Cost |
+|---|---|---|
+| `sax test <domain>` | No config yet: find's probe and a brief to start `sax.yaml` | $0, seconds |
+| `sax test [find\|pick\|use]` | Every stage (quick unless `--full`), or one | find is free; pick and use are capped by `--max-usd`, which a person approves |
+| `sax fix <case> <change>` | Paired runs of live and your change on one failing case, until settled | Paid, capped |
+| `sax report <folder>` | What a test found, and why; `--compare <older> <newer>` after you ship | $0 |
+
+`sax test --dry-run` prints the plan and its cost and runs nothing. In CI, `--fail-on <metric>` gates a run ([CI](examples/ci/README.md)).
 
 ## Quick start
 
-If you are starting fresh, `skills/sax-setup/SKILL.md` walks through the modes in order of rising setup and spend, stopping for approval at each step (or jump to any mode, or [write your own suite](#write-your-own-suite)):
+If you are starting fresh, `skills/sax-setup/SKILL.md` walks through the steps in order of rising setup and spend, stopping for approval at each one (or jump to any step, or [write your own config](#write-your-own-config)):
 
 1. **Static check**: $0, seconds, no Docker or keys.
 2. **Keyless + pick report**: paid, under a spend cap you approve.
-3. **Keyed pass**: needs a test API key.
+3. **Keyed pass**: needs an API key for your product's sandbox.
 4. **Edit and prove a fix**: paired A/B runs until the result settles.
 
 ### With a coding agent
@@ -66,7 +66,7 @@ Paste one line into your coding agent:
 Clone https://github.com/standardax/sax into a separate folder, read skills/sax-setup/SKILL.md there, and run the free static check for <URL>. Show me the findings and ask before spending.
 ```
 
-The agent installs `sax-check`, writes `sax/vendor.json` in your project, runs the free probe first, and guides you through the full check, keyed pass, and [sax-fix](skills/sax-fix/SKILL.md) loop one approval at a time.
+The agent installs sax (the release binary is still named `sax-check`), writes `sax/vendor.json` in your project, runs the free probe first, and guides you through the full check, keyed pass, and [sax-fix](skills/sax-fix/SKILL.md) loop one approval at a time.
 
 ### By hand
 
@@ -79,7 +79,7 @@ git clone https://github.com/standardax/sax && cd sax
 sh skills/sax-setup/install-sax-check.sh . || { [ $? -eq 3 ] && GOBIN="$PWD/.bin" go install ./cmd/sax-check; }  # release binary, else Go 1.27+
 ```
 
-Write `vendor.json` (in the checkout for a first try; move it to your repo's `sax/` before `fix`) and run the probe:
+The checkout pins a release binary, `sax-check`, which takes the older command forms shown below ([commands](docs/check/commands.md#old-command-forms)). Write `vendor.json` (in the checkout for a first try; move it to your repo's `sax/` before `fix`) and run the probe:
 
 ```json
 {
@@ -102,7 +102,7 @@ report as `Our checks found`, other checks as `Fact`, `Pass` or `Not settled`, a
 
 Needs Docker 28+ (local or [remote](docs/run/remote-docker.md) via `DOCKER_HOST`; Podman isn't supported) and model keys. On Linux the `docker` group is root on the host: if a coding agent drives sax or its socket says "permission denied", point `DOCKER_HOST` at a [local VM](docs/run/local-vm.md) rather than join the group.
 
-Add `api` (its `probe` should answer 401/403 without a key), `credential`, `tasks`, and `pick` with `peers` (see [`examples/check/vendor.json`](examples/check/vendor.json); use real sample inputs before spending). Without [`pick`](docs/check/config.md#the-pick-study-and-peers), Choose has no pick checks. Build images once and run (`-sax-dir` outside the checkout; `-harness` for a subset):
+Add `api` (its `probe` should answer 401/403 without a key), `credential`, `tasks`, and `pick` with `peers` (see [`examples/check/vendor.json`](examples/check/vendor.json); use real sample inputs before spending). Without [`pick`](docs/check/config.md#the-pick-study-and-peers), the pick stage isn't measured. Build images once and run (`-sax-dir` outside the checkout; `-harness` for a subset):
 
 ```bash
 make -C images proxy-base claude-code codex agy
@@ -112,14 +112,14 @@ export GEMINI_API_KEY=...
 ./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd <approved>
 ```
 
-`sax-check` runs `env-precheck`, prints its cost estimate, and exits 3 over `-max-usd` (default $10). Runs are keyless by default. Add `"secret": "ACME_TEST_KEY"` to `credential` and pass `-keyed` to test past the first call (if `"live": true`, `-allow-live`, the person's own choice, with the code of the live-key notice sax-check prints), or use `sax-check experience fix` to prove fixes. Walkthrough, output files and exit codes: [docs/check](docs/check/README.md) ([config](docs/check/config.md) · [spend](docs/check/spend.md)).
+sax runs `env-precheck`, prints its cost estimate, and exits 3 over `-max-usd` (default $10). Runs are keyless by default. Add `"secret": "ACME_TEST_KEY"` to `credential` and pass `-keyed` to go past the first call (if `"live": true`, `-allow-live`, the person's own choice, with the code of the live-key notice sax prints), or use `sax fix <case>` to prove fixes. Walkthrough, output files and exit codes: [docs/check](docs/check/README.md) ([config](docs/check/config.md) · [spend](docs/check/spend.md)).
 
 ## For coding agents
 
 - Start at [skills/README.md](skills/README.md) for the intent-to-skill router (`sax-setup`, `sax-fix`, `sax-author`) and full spend/secret rules.
 - Follow its rules: the estimate and cap can't be waived, a key pasted in chat is never used, `-allow-live` is the user's call, and paid runs need the owner's consent. Summarize `report.json` or `report -failures -json` with quoted evidence.
 
-## Write your own suite
+## Write your own config
 
 Write cases as config first ([`sax.yaml`](docs/check/config-v2.md)): it reads the vendor's state, MCP, OAuth, inboxes, repos and browsers without Go (hosted takes fewer). Modal and custom extensions take Go ([when to graduate](docs/README.md#when-to-graduate-from-config-to-a-go-suite), [docs/author](docs/author/README.md), [`examples/notes`](examples/notes/suite.go)). Try an offline Go suite now:
 
@@ -127,12 +127,12 @@ Write cases as config first ([`sax.yaml`](docs/check/config-v2.md)): it reads th
 cd examples/notes && go run ./cmd/notes validate   # offline, free
 ```
 
-In a suite, `fix` tests changes (docs, API shim, SDK, CLI wrapper, or skill) against baseline, pair by pair: [docs/improve](docs/improve/README.md).
+In a Go suite, `fix` tests a change (docs, API shim, SDK, CLI wrapper, or skill) against live, pair by pair: [docs/improve](docs/improve/README.md).
 
 ## Where to read
 
 - **Start here:** [Workflow and integration guide](docs/README.md) · [Coding-agent skills](skills/README.md)
-- `sax-check` and `vendor.json`: [docs/check](docs/check/README.md), [config](docs/check/config.md), [checks](docs/check/checks.md), [fix](docs/check/fix.md), [standards](docs/check/standards.md)
+- `sax` and its config: [docs/check](docs/check/README.md), [config](docs/check/config.md), [checks](docs/check/checks.md), [fix](docs/check/fix.md), [standards](docs/check/standards.md)
 - Suites and fixes: [docs/author](docs/author/README.md), [docs/improve](docs/improve/README.md)
 - Running and results: [docs/run](docs/run/README.md), [flags](docs/run/flags.md), [harnesses](docs/run/harnesses.md), [schemas](docs/run/schemas.md), [Modal](docs/run/modal.md)
 - Extending and internals: [docs/extend](docs/extend/README.md), [docs/internals](docs/internals/README.md), [docs/architecture.md](docs/architecture.md)

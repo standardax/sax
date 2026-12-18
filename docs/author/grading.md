@@ -75,14 +75,14 @@ offline, add them to a fake record with `f.GradeRequest(name, method, url, statu
 
 ## Offline Exec
 
-`Record.Exec` in Check runs for real in `sax run` and `sax judge` (validation records and fakes still run nothing):
+`Record.Exec` in Check runs for real in `run` and `judge` (validation records and fakes still run nothing):
 a fresh container from the run's image (`rec.Record.Image`, the image `startSandbox` launched; `judge -image` overrides) with no network
 (`sandbox.RunOffline`), on a copy of the run's workspace and home snapshots in a temporary directory under the run
 folder (removed afterwards; the snapshots never change; they leave out dependency and cache folders such as
 `node_modules` unless the world sets `KeepDependencies`: [worlds](worlds.md#what-the-snapshots-leave-out)), the case's `Grading` at `/grading` and `ReferenceLib` at
 `/reference-lib` (read-only), `/tmp` writable, `sax-grade` at `/opt/sax/bin`, and the case's working directory.
 The environment, each layer over the one before: World.Env (rendered, below), the agent variables of `WithCredentials` credentials
-(placeholders, fresh ones with `FreshPlaceholders`; a Signing credential's real value, which `sax judge` reads from
+(placeholders, fresh ones with `FreshPlaceholders`; a Signing credential's real value, which `judge` reads from
 the environment by its Secrets and only when asked for), `Env`, then the runner's own: `SAX_RUN_ID`, `SAX_RUN_DATE` (the record's), `SAX_CASE`,
 `HOME=/home/agent`, `NODE_USE_ENV_PROXY` and `SAX_CHECKS=/opt/sax/out/checks.jsonl`, whose lines become the
 result's checks, and `PATH` (`Env`'s, else World.Env's, else the images' own) with `/opt/sax/bin` put first. World.Env

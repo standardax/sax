@@ -9,7 +9,7 @@ reference's syntax offline; a scheme an unlinked integration provides is refused
 
 1Password and Secret Manager are integrations: a suite that uses `op://` links
 `github.com/standardax/sax/integrations/onepassword`, and one that uses `gcpsm://`
-`github.com/standardax/sax/integrations/gcp`, each with a blank import in its `main` (`sax-check` links both).
+`github.com/standardax/sax/integrations/gcp`, each with a blank import in its `main` (`sax` links both).
 
 A credential's `Secrets` value, `-harness-key-env`, `-judge-key-env` and `-judge-escalate-key-env` are references:
 
@@ -45,6 +45,6 @@ a write needs `secretmanager.versions.add` (Secret Version Adder); `mcp-auth`'s 
 with `secretmanager.secrets.get` (Secret Manager Viewer) when it has it, and passes without it.
 
 Every read goes through it: `loadCredentials` (one batch per run, with the harness key), `SavedRedactor` (judge's
-redaction: `sax judge` refuses a run whose secrets can't all be read, rather than redact its verdict of fewer), `SavedCredEnv` (a Signing value for offline Exec) and every provider's key. Values read live in memory for the
+redaction: `judge` refuses a run whose secrets can't all be read, rather than redact its verdict of fewer), `SavedCredEnv` (a Signing value for offline Exec) and every provider's key. Values read live in memory for the
 invocation only: never written to disk by a read, never kept across runs, never printed; the environment is read afresh each time. `validate`
 checks each reference's syntax offline and never resolves one; the manifest shows references as they're written.

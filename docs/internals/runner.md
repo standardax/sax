@@ -95,7 +95,7 @@ last turn that started at or before it (`turnAt`, a binary search over the turns
 
 ## sax's own tools/list
 
-With `Spec.ListTools` set (sax-check's keyed runs when `vendor.json` names `mcp`), the runner lists a remote MCP
+With `Spec.ListTools` set (`sax test --full --keyed`'s runs when `vendor.json` names `mcp`), the runner lists a remote MCP
 server's tools itself before the first turn (`toolslist.go`): after the pre-flight, it runs `sax-mcp-tap`'s bridge
 (`sandbox.MCPTapPath --remote`, installed for it) in the agent's container, so every request goes through the run's
 proxy (its guards, its vendor caps, its record and its shield) as the agent's would. It sends `initialize` (the
@@ -104,7 +104,7 @@ newest handshake-era version), `notifications/initialized`, `tools/list` page by
 without control characters, never one sent twice), then the first page once more for the order check; every message
 is built by `json.Marshal`, and answers are matched by id. The pages it read, and why it stopped short, go in the
 record (`Record.ToolsList`), redacted as the proxy redacts a recorded answer (at the server's host, slots included)
-when kept, then by the record's save pass, and sax-check reads them there. The headers it gives the bridge are rendered by `mcpHeader`: the
+when kept, then by the record's save pass, and sax reads them there. The headers it gives the bridge are rendered by `mcpHeader`: the
 credential's **placeholder**, never its real value, which the proxy swaps in under the credential's own placement and
 scope. It runs only when that credential was given at Start (every declared credential is in the proxy's config, so
 `r.given` is the boundary), and never in a fix run's replay, a reference run or a keyless one. Anything that goes

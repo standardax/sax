@@ -31,8 +31,8 @@ latest to have it.
 - **The sandbox's egress**: any way for the agent to reach the network except through the proxy, to read the proxy's
   configuration or the host's files, or to escape its container; and anything in the agent's view that tells it it's
   being measured.
-- **sax-check's static probe**: a request that sends a credential, writes, or ignores robots.txt.
-- **sax-check's site crawl** (`sax-check discover crawl`, `internal/crawl`): a hosted crawler's key reaching anything sax-check
+- **sax's static probe**: a request that sends a credential, writes, or ignores robots.txt.
+- **sax's site crawl** (`sax config crawl`, `internal/crawl`): a hosted crawler's key reaching anything sax
   prints or writes, or sent anywhere but its service's origin; a hosted crawl reserving past `-max-usd`, or billed past
   it without that being recorded, charged and warned about; a crawled page kept, or its text written, outside the
   filter's rules.

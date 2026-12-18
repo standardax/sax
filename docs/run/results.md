@@ -71,7 +71,7 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
   pass rates (`results.Run.Passed`, `results.Run.Incomplete`). A run stopped before its requirements held stays
   incomplete, and so does every run a case with Grade commands had stopped (Grade doesn't run after a stop). Only
   `usd limit` works this way: a stop for an unknown spend, `timeout`, `turn limit`, `suite budget` and `vendor budget`
-  don't. `report` applies the rule to saved runs from their `record.json` and `verdict.json`, and `sax judge`
+  don't. `report` applies the rule to saved runs from their `record.json` and `verdict.json`, and `judge`
   rewrites `verdict.json` with it. `report` counts these runs per case (`cut_after_pass`, and `cut_after_pass_failed`
   for the ones that broke a never check), says so on the case's second line, and adds to each run's line what
   happened; `measure.PrintRun` prints `STOPPED (by the usd limit)` with it; `fix.json` marks the run and counts them
@@ -79,7 +79,7 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
 - **Cost:** `agent_usd` is the agent's model spend, `judge_usd` the judging's (priced by the judge's model;
   `judge_unpriced` names a judge model the price table lacks), `cost_usd` their sum, `vendor_usd` what it spent on
   the product through declared charges, and `grade_vendor_usd` grading's part of it when the case gives grading its own
-  allowance (`Limits.GradeVendorUSD`). `sax judge` over a saved run adds its usage to `judgments.json`, not to `record.json`; the new `verdict.json` keeps the earlier one's notes about the run (its turns' tokens, vendor spend, redaction), with the new judging's usage in place of the earlier judging's.
+  allowance (`Limits.GradeVendorUSD`). `judge` over a saved run adds its usage to `judgments.json`, not to `record.json`; the new `verdict.json` keeps the earlier one's notes about the run (its turns' tokens, vendor spend, redaction), with the new judging's usage in place of the earlier judging's.
 
 ## selection.json
 
@@ -113,7 +113,7 @@ earlier, different one is a warning. The format:
 
 **The run's date.** `record.json`'s `run_date` is the run's date, UTC, `YYYY-MM-DD`: set once, from the host's
 clock, before the run's setup (after any wait for an `Exclusive` lock), so `{{run_date}}`, `SAX_RUN_DATE` and
-`Record.RunDate` read one date for the whole run, and `sax judge` and `report` over a saved run read it, never the
+`Record.RunDate` read one date for the whole run, and `judge` and `report` over a saved run read it, never the
 day they run. A record from before it has none: they read the UTC date of its `started`.
 
 **The suite's revision.** Every run records the suite's revision in `record.json` as `suite_rev` (`rec.SuiteRev`):
@@ -157,8 +157,8 @@ secret formats, in every argv, path and working directory), and never an environ
 The trace is `complete` when every event arrived, none past its bounds (200,000 events, 32 MiB of text, an argv of
 1,024 entries, 64 KiB each, 256 KiB in all, 4 KiB per path), and it ended cleanly with the sandbox; `why` says why
 not. record.json's `process_trace` sums it up (`source`, `complete`, `why`, `processes`, `lost`), and says why a run
-whose backend traced has no file (its trace couldn't be read or written). `results.Load` and `sax judge` (and
-`-report -rejudge`, which runs it) read the file into `Record.Trace`; one that can't be read loads as an incomplete
+whose backend traced has no file (its trace couldn't be read or written). `results.Load` and `judge` (and
+`sax report <folder> --rebuild --regrade`, which runs it) read the file into `Record.Trace`; one that can't be read loads as an incomplete
 trace saying why. Untraced runs, and runs from before it, have neither.
 
 Grading reads it ([processes](../check/config-suites.md#processes)): an assertion that reads the agent's processes
@@ -173,7 +173,7 @@ Across many run folders, `agree` measures the parser against the kernel.
 
 ## The summary
 
-sax-check's `report.json` leads with `summary` (`results.Summary`, `version` 3): three numbers kept apart, never
+The `report.json` of `sax test` leads with `summary` (`results.Summary`, `version` 3): three numbers kept apart, never
 blended, computed from the report's own results and each attempt's settled state, never by a model.
 
 - **`picked`**: of the pick study's classified agent answers (`of`), how many picked the product (`picked`,
@@ -209,17 +209,17 @@ blended, computed from the report's own results and each attempt's settled state
   the arm. `judge_only_same_model` counts judge-only passes the evidence judge proved on the
   agent's own model; `judge_calibrated` the judged passes every one of whose deciding judges a person's labels
   calibrated.
-- **`pillars`** (version 2) are the same results by **Discovery** (`probe`: the hard checks' counts, and
+- **`pillars`** (version 2) are the same results under the v2 keys `discovery` (`probe`: the hard checks' counts, and
   `undecided_blockers`, the blocker checks that neither passed nor failed; `keyless`: runs planned, made, graded
-  (complete and read by sax-check), `incomplete`, `void` and `reached_first_call`, from the API's answer, with
+  (complete and read by sax), `incomplete`, `void` and `reached_first_call`, from the API's answer, with
   `reach_rate`, and `covered`, the graded runs of the planned cells, each task and harness counted up to its planned
   runs, and `ungraded_cells`, the planned ones with no graded run),
-  **Preference** (pick `runs`, `classified`, `unclassified`, `answered` (runs with an answer, classified or not),
+  `preference` (pick `runs`, `classified`, `unclassified`, `answered` (runs with an answer, classified or not),
   `picked`, `share` over classified answers, and `named`:
   classified answers whose own answer, not its follow-up, named the product; context, never a pass; `tested` when the
   open prompts or a head-to-head have a classified answer, so a head-to-head-only study is tested with `share` null)
   and
-  **Experience** (`planned`, `attempted`, `graded`, `passed`, `passed_by_basis`, `failed`, `void`, `not_graded`,
+  `experience` (`planned`, `attempted`, `graded`, `passed`, `passed_by_basis`, `failed`, `void`, `not_graded`,
   `not_run`, `unreached`, and `pass_rate`, `fact_pass_rate` and `fail_rate` over the graded attempts). `named` is left
   out when a classification with a follow-up was made before follow-up names were marked (`followup_marked`). Kept,
   unchanged, beside `by_stage` for readers of version 2.
@@ -253,8 +253,9 @@ blended, computed from the report's own results and each attempt's settled state
   name or quote from a vendor, an agent or the classifier is made one line first; it carries no response body, flag,
   file name or check ID.
 
-`results.SummarizeAttempts` computes the `succeeded` block for runs that write no `report.json` (a config suite's), from
-each attempt's run, task, harness and mode, and the plan; `results.ExperienceOf` turns it into the Experience pillar.
+`results.SummarizeAttempts` computes the `succeeded` block for runs that write no `report.json` (a config's cases), from
+each attempt's run, task, harness and mode, and the plan; `results.ExperienceOf` turns it into use's numbers (the v2
+`pillars.experience` object).
 
 ## Reading results (`github.com/standardax/sax/results`)
 
@@ -284,10 +285,10 @@ A program that holds a run folder's files as bytes (from a store, say) reads the
 `DecodePick`, `DecodeFix`, `DecodeVendorSpend` and `DecodeJudgments` what sax's own readers of those files refuse; a
 newer version is `ErrNewerSchema` (`errors.Is`). `CommittedRuns` and `StartedRuns` find the runs among a folder's
 paths as `Walk` does, `Skipped` is the stores' rule for a path relative to a run's folder (`BuildDir`, `.build/` at the
-top of sax-check's folder, is never part of a run), and `ReadRegular` reads a file as sax's readers do (`ReadRegularMax`, at most a size you set, for a file you don't trust). `SpendOf(run)`
+top of a check's run folder, is never part of a run), and `ReadRegular` reads a file as sax's readers do (`ReadRegularMax`, at most a size you set, for a file you don't trust). `SpendOf(run)`
 is a run's spend as the spend cap counts it, once per run's folder: the agent's part (`AgentUSD`) and the judge's or
 classifier's (`JudgeUSD`), each known or not, as the files say; it checks nothing, so a reader of files it doesn't
-trust checks them. sax-check's `report.json` is `results.Report` (`DecodeReport`): it carries `schema_version` too,
+trust checks them. The `report.json` of `sax test` is `results.Report` (`DecodeReport`): it carries `schema_version` too,
 and one from before it did still reads.
 verdict.json's `passed` is whether the run passed (complete, and every deciding assertion passed; left out where a
 verdict is written without its record), each assertion carries its `id` (the same in every run of the case) and

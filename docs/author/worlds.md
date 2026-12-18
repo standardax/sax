@@ -60,7 +60,7 @@ folders or runs the agent's code offline.
   Prepare's (`TestRegistryPreflightPasses`, `TestRegistryPreflightFailsAsEnvironment`). When the registry itself
   failed (an HTTP error through the proxy, a timeout, an empty or cut-short reply, with the proxy's record showing
   the request sent on) and nothing else in the run did,
-  the record says so (`incomplete_kind: "registry"`) and sax-check runs its later steps anyway; a failure that may be
+  the record says so (`incomplete_kind: "registry"`) and sax runs its later steps anyway; a failure that may be
   the sandbox's, the image's or the proxy's (curl couldn't run or reach the proxy, TLS with the proxy failed) isn't
   marked, and stops them ([spend](../check/spend.md)).
 - **Ports:** on Docker a client that ignores the proxy variables still reaches its host through the proxy (DNS

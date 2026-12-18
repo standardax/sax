@@ -215,7 +215,7 @@ Values carry where they came from, so assertions built from them describe themse
 whether it converted), `.Raw()` (as read, JSON-like) and `.Matches(m)` (m matches it now).
 
 Single values: `r.RunID()`, `r.RunDate(days)` (the run's date, UTC, `YYYY-MM-DD`, moved by `days`: fixed when the run
-started and kept in record.json, so `sax judge` reads the run's date, never today's; a date is its midnight, so "on
+started and kept in record.json, so `judge` reads the run's date, never today's; a date is its midnight, so "on
 or before the run's day" is `sax.NotAfter(r.RunDate(1))`; a Fake's is `sax.FakeRunDate` until `f.RunDate`), `r.State(key)` (from Reset), `r.Var(name)` (a wording Var), `r.Placeholder(cred,
 part)`, `r.Turn("name")` (a `Reply`: `.Happened()`, `.Asked()`: the reply ends asking something the person must answer to go on, a
 question, leave, a choice or what the agent needs; hedges and offers after a finished answer don't count, measured on

@@ -131,7 +131,7 @@ limit (so the agent doesn't tell its user the vendor's account ran out, and isn'
 `r.Requests().Blocked().Or(r.Requests().Refused())` for anything a guard or sax stopped; in a test, a fake
 request's `.OverCap()`). The run's notes give the spend, and record.json its
 `vendor_usd`; Grade's requests count too (its commands' and `g.Client`'s), and so do Reset's and Cleanup's through
-`Setup.Client` (a config suite's setup and cleanup steps included): Reset's are charged under the run's cap and what
+`Setup.Client` (a config's setup and cleanup steps included): Reset's are charged under the run's cap and what
 they spend comes off the cap the agent then has (a 402 past it fails Reset), while Cleanup's are counted but never
 refused, so an agent that spent the cap can't stop Cleanup undoing what the run made. A Reset that fails after
 spending still hands its spend (and Cleanup's) to the budgets across runs. A vendor that bills by what it did (pages
@@ -216,8 +216,8 @@ refused, since the spend is unknown. More than one of `per_item`, `per_body` and
   sandbox that calls the model provider with the harness's key (the agent's shell, a script it writes) spends
   uncounted ([guarantees](../guarantees.md#recording-what-a-run-keeps), "Not covered"). Set a spend limit for the key
   with the model provider (a dedicated key or project).
-- **`Limits.MaxRequests`** caps the agent's requests in a run that carry one of its credentials (0: none; sax-check
-  and config suites default to 200, `proxy.DefaultMaxRequests`, which `limits.max_requests` raises, at most 100,000).
+- **`Limits.MaxRequests`** caps the agent's requests in a run that carry one of its credentials (0: none; `sax test`
+  and configs default to 200, `proxy.DefaultMaxRequests`, which `limits.max_requests` raises, at most 100,000).
   The proxy counts those sent to a credential's scope, from the session's start until grading's (`proxy.HostSpend.Session` and `Grading`, which the
   runner writes: `beginSession`, `beginGrading`), so Prepare's, the pre-flight's, sax's own tools listing and Grade's
   commands never count; neither do the harness's model traffic, the simulated person's, the static probe's, keyless
@@ -254,7 +254,7 @@ refused, since the spend is unknown. More than one of `per_item`, `per_body` and
   reader (report, fix, repeats, selections, budgets) totals `agent_usd + judge_usd` rather than trusting `cost_usd`. `report` shows each group's
   total with the agent's and the judge's apart (`cost.agent_usd`, `cost.judge_usd`, `cost.judge_unpriced` in `-json`),
   `run -case` prints the run's split, and `fix` prints and keeps (`fix.json`'s `agent_usd`, `judge_usd`) both arms'.
-  `sax judge` over a saved run adds its usage to `judgments.json`, not to record.json.
+  `judge` over a saved run adds its usage to `judgments.json`, not to record.json.
 - **Vendor spend** is what a run spent on the product, counted from `Limits.Charges`: the proxy's count of the agent's
   requests, Prepare's and Grade's commands' (they go through the proxy), and reference scripts' (a reference run's
   requests are the agent's), plus `Grader.Client`'s, which the runner prices on the host as the proxy does
@@ -281,7 +281,7 @@ incomplete, never $0. `Limits.VendorUSD` caps one run.
   `vendor_usd` and `vendor_uncounted` (a ledger with a negative spend or count, or cases adding up to more than the
   total, is refused); once a case has uncounted responses its spend is unknown, so no run counting toward a vendor
   budget of its case (or the suite's) starts in that folder again ("can't be checked"); `run` with
-  repeats, a selection (each in its `-run-dir`) and `fix` (in its fix folder) read it before their first run and add
+  repeats, a selection (each in its `-run-dir`) and `fix` (in its run folder) read it before their first run and add
   each run as it ends: under a machine-wide lock on the file (`lock.Local`), reading it again first, so invocations
   sharing a folder on one machine count each other's runs (runs another invocation holds in flight aren't seen, and a
   run whose process dies abruptly, SIGKILL or a crash, before it's added is never counted; Ctrl-C still adds it). A

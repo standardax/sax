@@ -834,7 +834,7 @@ and recorded (its URL redacted, with its source). A CONNECT to an address, or to
 filter refuses, gets the same `502 Bad Gateway` there, so the answer can't tell a private name from a missing one
 (the record can: only the filter's is `refused`, and a failed lookup's line says why in `lookup`, `no such host` for a
 name that doesn't exist or has no address, `lookup failed` otherwise, as `upstreamError`'s line does for a name that
-didn't resolve at the dial; sax-check's `nonexistent-host` reads it); a host (or address) the harness uses or a guard names isn't looked up or checked there (its requests are guarded
+didn't resolve at the dial; the check's `nonexistent-host` reads it); a host (or address) the harness uses or a guard names isn't looked up or checked there (its requests are guarded
 or dialed inside the tunnel). Lookups (`lookup.go`) through the proxy's nameservers wait at most 1.5 seconds a query,
 so a try fails over between them, and a try that timed out or failed for the moment is made again, 3 tries of 3
 seconds within the CONNECT's 10 (a name that doesn't exist is answered at once; a canceled lookup isn't tried again);
