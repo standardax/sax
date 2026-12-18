@@ -150,8 +150,8 @@ flag after the first argument that isn't one is an argument, and a flag sax-chec
 ## discover brief
 
 `sax-check discover brief <domain|url> [-o brief.md] [-config file] [-openapi url|file] [-mcp url] [-docs url]...
-[-cli npm:<package>|image:<ref> -cli-bin <command>] [-local] [-force]` reads a product the way an agent writing its config needs it, and writes `brief.md` and
-`brief.json` (`schema_version: brief.v1`) beside it. It spends nothing: no model, no key, no judge.
+[-cli npm:<package>|image:<ref> -cli-bin <command>] [-local] [-force]` reads a product the way an agent writing its
+config needs it, and writes `brief.md` and `brief.json` (`schema_version: brief.v1`) beside it. It spends nothing: no model, no key, no judge.
 
 - **What it reads.** The static probe's results; the OpenAPI spec (`-openapi`, else the one the probe finds; a local
   file too): its servers, security schemes and operations, with request and answer fields and enums through local
