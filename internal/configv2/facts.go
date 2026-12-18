@@ -917,6 +917,29 @@ func metadataOnly(b *Node) bool {
 	return true
 }
 
+// maxRequestBranches bounds a request fact's selectors: its endpoint branches times the keys.
+const maxRequestBranches = 256
+
+func (e *expander) branchesBounded(n *Node, nb int) bool {
+	if nb > maxRequestBranches {
+		e.d.errAt(n, "V-LIMIT", fmt.Sprintf("this fact selects %d endpoint and key pairs: at most %d", nb, maxRequestBranches),
+			"name fewer endpoints (a {name} segment or a trailing /* covers many), or give the case fewer keys")
+		return false
+	}
+	return true
+}
+
+// reqOf is a request fact's endpoint as a requests selector's filters: its method (none for *)
+// and the patterns it goes to.
+func reqOf(ep endpoint, to []string) *obj {
+	r := newObj()
+	if ep.method != "*" {
+		r.set("method", ep.method)
+	}
+	r.set("to", to)
+	return r
+}
+
 // requestSelector builds the selector a request fact reads: one per endpoint when they differ
 // in method or bind templates, joined with or.
 func (e *expander) requestSelector(n *Node, eps []endpoint, cc *caseCtx, agent bool) (any, bool) {
@@ -1054,14 +1077,6 @@ func (e *expander) requestSelectorGated(n *Node, eps []endpoint, cc *caseCtx, ag
 			}
 		}
 	}
-	reqOf := func(ep endpoint, to []string) *obj {
-		r := newObj()
-		if ep.method != "*" {
-			r.set("method", ep.method)
-		}
-		r.set("to", to)
-		return r
-	}
 	if shared {
 		var to []string
 		for _, ep := range eps {
@@ -1088,6 +1103,10 @@ func (e *expander) requestSelectorGated(n *Node, eps []endpoint, cc *caseCtx, ag
 			}
 			branches = append(branches, b)
 		}
+	}
+	// Each branch is written once per key the agent holds: bound the product before building it.
+	if !e.branchesBounded(n, len(branches)*max(1, len(keys))) {
+		return nil, false
 	}
 	build := func(b branch, key string) *obj {
 		s := newObj("requests", b.req)

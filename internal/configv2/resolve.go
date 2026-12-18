@@ -3,6 +3,7 @@ package configv2
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -12,8 +13,14 @@ import (
 	"syscall"
 )
 
-// The files that make a folder an app (§3): a case that copies one in is a build.
-var appManifests = []string{"package.json", "pyproject.toml", "go.mod", "Gemfile", "composer.json"}
+// The files that make a folder an app (§3): a case that copies one in is a build. isManifest
+// also takes requirements*.txt and *.csproj.
+var appManifests = []string{"package.json", "pyproject.toml", "go.mod", "Gemfile", "composer.json", "Cargo.toml", "pom.xml", "Pipfile"}
+
+func isManifest(name string) bool {
+	matched, _ := filepath.Match("requirements*.txt", name)
+	return matched || slices.Contains(appManifests, name) || strings.HasSuffix(name, ".csproj")
+}
 
 // The lockfiles V-PREPARE knows, with the command that installs from each.
 var lockfiles = []struct{ file, cmd string }{
@@ -92,21 +99,23 @@ func resolve(src *Source) Diagnostics {
 			d.errAt(sf, "V-PATH", fmt.Sprintf("setup_files %q: %s is a symbolic link; setup files are read only through plain folders", rel, link), "make "+link+" a plain folder inside the config's folder")
 			continue
 		}
-		if _, why := listFolder(rt, clean); why != "" {
+		if why := checkFolder(rt, clean); why != "" {
 			d.errAt(sf, "V-PATH", fmt.Sprintf("setup_files %q %s", rel, why), "name a plain folder inside the config's folder")
 			continue
 		}
 		if c.Has("exercise") {
 			continue
 		}
-		name, partial := findManifest(rt, clean)
+		name, incomplete := findManifest(rt, clean)
 		switch {
 		case name != "":
 			d.errAt(sf, "V-REPO-EXERCISE", fmt.Sprintf("the setup files hold %s: an app, which only an exercise can prove", name),
 				"add exercise: run: (sax starts the app and tries it) or exercise: prompt: (judge-only)")
-		case partial:
-			d.warnAt(sf, "W-SETUP-FILES", fmt.Sprintf("setup_files %q holds more than %d entries or %d levels of folders: sax looked for an app in the first ones only", rel, maxSetupEntries, maxSetupDepth),
-				"keep the setup files small; an app among them needs an exercise")
+		case incomplete != "":
+			// Without an exercise, an app among the setup files would be proved by its build-time
+			// calls: the look for one must finish.
+			d.errAt(sf, "V-SETUP-FILES", fmt.Sprintf("setup_files %q %s: sax can't tell whether it holds an app, which only an exercise can prove", rel, incomplete),
+				"keep the setup files small and readable, or add an exercise")
 		}
 	}
 	return d.result()
@@ -119,38 +128,50 @@ const (
 )
 
 // findManifest is the first app manifest in the folder clean inside root, at any depth: its path
-// under the folder, "" for none, and whether the walk stopped short. It reads through root, never
-// follows a symbolic link, and stops after maxSetupEntries entries or below maxSetupDepth folders.
-func findManifest(root *os.Root, clean string) (string, bool) {
-	seen, partial := 0, false
+// under the folder ("" for none), and why the walk didn't finish ("" when it did): past
+// maxSetupEntries entries or below maxSetupDepth folders, or a folder it couldn't open or read.
+// It reads through root and never follows a symbolic link.
+func findManifest(root *os.Root, clean string) (string, string) {
+	seen, incomplete := 0, ""
+	stop := func(why string) {
+		if incomplete == "" {
+			incomplete = why
+		}
+	}
 	var walk func(dir string, depth int) string
 	walk = func(dir string, depth int) string {
-		f, err := root.Open(filepath.FromSlash(dir))
+		f, err := root.OpenFile(filepath.FromSlash(dir), os.O_RDONLY|oNonblock, 0)
+		if err != nil && dir == clean && errors.Is(err, fs.ErrNotExist) {
+			return "" // not there (yet): nothing to copy in, and other checks say so
+		}
 		if err != nil {
+			stop(fmt.Sprintf("has a folder sax can't open (%s)", dir))
 			return ""
 		}
 		entries, err := f.ReadDir(maxSetupEntries - seen + 1)
 		f.Close()
-		if err != nil && len(entries) == 0 {
-			return ""
+		if err != nil && !errors.Is(err, io.EOF) {
+			stop(fmt.Sprintf("has a folder sax can't read (%s)", dir))
+			if len(entries) == 0 {
+				return ""
+			}
 		}
 		var dirs []string
 		for _, en := range entries {
 			if seen++; seen > maxSetupEntries {
-				partial = true
+				stop(fmt.Sprintf("holds more than %d entries", maxSetupEntries))
 				return ""
 			}
 			name := en.Name()
 			if en.Type()&fs.ModeSymlink != 0 {
 				continue
 			}
-			matched, _ := filepath.Match("requirements*.txt", name)
-			if en.Type().IsRegular() && (slices.Contains(appManifests, name) || matched) {
+			if en.Type().IsRegular() && isManifest(name) {
 				return strings.TrimPrefix(path.Join(dir, name), clean+"/")
 			}
 			if en.IsDir() {
 				if depth >= maxSetupDepth {
-					partial = true
+					stop(fmt.Sprintf("has more than %d levels of folders", maxSetupDepth))
 					continue
 				}
 				dirs = append(dirs, path.Join(dir, name))
@@ -163,7 +184,7 @@ func findManifest(root *os.Root, clean string) (string, bool) {
 		}
 		return ""
 	}
-	return walk(clean, 1), partial
+	return walk(clean, 1), incomplete
 }
 
 // folderPath is rel cleaned, or why it can't name a folder inside the config's: it must be
@@ -210,27 +231,22 @@ func symlinkOn(root *os.Root, clean string) string {
 	return ""
 }
 
-// listFolder lists the folder clean names inside root, through one handle. A folder that isn't
-// there is no finding here (later checks say so); one that leads outside the root (a symbolic
-// link) or can't be read is: why says so.
-func listFolder(root *os.Root, clean string) ([]string, string) {
-	f, err := root.Open(filepath.FromSlash(clean))
+// checkFolder says why the folder clean names inside root can't be one a run copies in ("" when
+// it can, or when it isn't there: later checks say so). It opens it without waiting (a FIFO
+// named there never blocks), checks it is a folder, and reads one entry.
+func checkFolder(root *os.Root, clean string) string {
+	f, err := root.OpenFile(filepath.FromSlash(clean), os.O_RDONLY|oNonblock, 0)
 	if err != nil {
-		return nil, notInside(err)
+		return notInside(err)
 	}
 	defer f.Close()
 	if fi, err := f.Stat(); err != nil || !fi.IsDir() {
-		return nil, "isn't a folder"
+		return "isn't a folder"
 	}
-	entries, err := f.ReadDir(-1)
-	if err != nil {
-		return nil, "can't be read: " + err.Error()
+	if _, err := f.ReadDir(1); err != nil && !errors.Is(err, io.EOF) {
+		return "can't be read: " + err.Error()
 	}
-	names := make([]string, len(entries))
-	for i, en := range entries {
-		names[i] = en.Name()
-	}
-	return names, ""
+	return ""
 }
 
 // openRepo opens repo/<name> inside root as a root of its own: nil and no why when it isn't
