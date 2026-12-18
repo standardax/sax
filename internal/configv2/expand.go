@@ -71,6 +71,8 @@ func loadSource(src *Source, d *diags) (*Expansion, Diagnostics) {
 	}
 	// The folders a run copies in are part of what the config is: their digests are in the
 	// expansion's, so a plan approved for it doesn't stand for other files under the same names.
+	// The digests are the folders when the config loaded (hashAssets, TestAssetDigests): a run
+	// copies them when it starts, and nothing checks they didn't change in between.
 	exp.Assets, exp.CaseAssets = hashAssets(src, d)
 	if d.failed() {
 		return nil, d.result()
@@ -95,8 +97,10 @@ func expand(src *Source, d *diags) *Expansion {
 	if d.failed() {
 		return nil
 	}
-	// Written into a buffer capped at MaxExpansionBytes, a value at a time: an expansion past
-	// it stops there, never built whole.
+	// Written into a buffer capped at MaxExpansionBytes, a value at a time: the serialized
+	// expansion stops there (TestExpansionCappedWhileWritten). The objects it's written from are
+	// built first, bounded by the reader's limits and the lowering's own (maxRequestBranches,
+	// maxPaths).
 	w := &capWriter{max: MaxExpansionBytes}
 	if err := writeDocument(w, doc); errors.Is(err, errTooLarge) {
 		d.add(Diagnostic{File: src.Files[0].Name, Code: "V-LIMIT", Level: Error,

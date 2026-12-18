@@ -2,10 +2,13 @@
 
 `config check` is offline and free. Everything after it needs a person:
 
-- the plan and its cost: `sax-check experience run -estimate-only` prints it; a run over `-max-usd` (the config's
-  budget when it has one) exits 3 unless the person passes `-yes`. An agent never picks `-max-usd`.
+- the plan and its cost: `sax-check experience run -config sax.yaml -all -estimate-only` prints it (or `-case <id>`,
+  `-id <id>` for some cases); a run over `-max-usd` (the config's budget when it has one) exits 3 unless the person
+  passes `-yes`. An agent never picks `-max-usd`.
 - a `live` key: only with the person's `-allow-live` and the code of the live-key notice (`sax-check live-notice`).
-- accountless tasks (real resources on the vendor's hosts): `-allow-accountless`.
+- accountless tasks (real resources on the vendor's hosts): `sax-check experience run --accountless` runs them, the
+  person's choice of mode; the full check (`sax-check -config vendor.json -run-dir out`) runs them only with the
+  person's `-allow-accountless`.
 
 Run `sax-check doctor --for experience` first: it checks Docker, images, model keys and the config's key references
 without spending anything. sax-check prompts only on a terminal; under an agent, `--non-interactive` or

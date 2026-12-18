@@ -110,7 +110,7 @@ func resolve(src *Source) Diagnostics {
 		switch {
 		case name != "":
 			d.errAt(sf, "V-REPO-EXERCISE", fmt.Sprintf("the setup files hold %s: an app, which only an exercise can prove", name),
-				"add exercise: run: (sax starts the app and tries it) or exercise: prompt: (judge-only)")
+				"add exercise: run: (sax starts the app and tries it as a user would)")
 		case incomplete != "":
 			// Without an exercise, an app among the setup files would be proved by its build-time
 			// calls: the look for one must finish.

@@ -35,8 +35,8 @@ func GenSchema() []byte {
 		newObj("type", "array", "minItems", 1, "items", newObj("type", "object", "minProperties", 1, "maxProperties", 1,
 			"additionalProperties", newObj("type", "string"))),
 	}))
-	defs.set("go_ahead", newObj("description", "the go-ahead turn's text, or false to turn it off", "anyOf", []any{
-		newObj("type", "string", "minLength", 1), newObj("const", false),
+	defs.set("go_ahead", newObj("description", "the go-ahead turn's text, false to turn it off, or true for sax's own (a case's, over the top level's false)", "anyOf", []any{
+		newObj("type", "string", "pattern", "\\S", "not", newObj("pattern", "^([yY]([eE][sS])?|[nN][oO]?|[oO]([nN]|[fF][fF])|[tT][rR][uU][eE]|[fF][aA][lL][sS][eE])$")), newObj("type", "boolean"),
 	}))
 	defs.set("guard", newObj("description", "a preset (read-only, no-production) or a guard", "anyOf", []any{
 		newObj("const", "read-only"),
@@ -70,7 +70,23 @@ func GenSchema() []byte {
 		reqMethods = append(reqMethods, field{m, "text", false, "", "a localhost URL"})
 		reqNames = append(reqNames, m)
 	}
-	defs.set("request", withOneRequired(objectSchema("an exercise request, or the ready check (get only)", append(reqMethods, requestKeys...)), reqNames))
+	defs.set("request", withOneRequired(objectSchema("an exercise request", append(reqMethods, requestKeys...)), reqNames))
+	// The ready check: a literal get and how long to poll it, nothing more.
+	var readyKeys []field
+	for _, f := range requestKeys {
+		if f.Key == "within" {
+			readyKeys = append(readyKeys, f)
+		}
+	}
+	defs.set("ready", objectSchema("the ready check: a get sax polls until 2xx", append([]field{{"get", "text", true, "", "a localhost URL"}}, readyKeys...)))
+	// A head-to-head's use_case is required: the loader says so with its own code (V-H2H-BARE).
+	if h, ok := defs.get("head_to_head").(*obj); ok {
+		h.set("required", append(h.get("required").([]string), "use_case"))
+	}
+	// api's key, secret and class come together, or not at all.
+	if a, ok := defs.get("api").(*obj); ok {
+		a.set("dependentRequired", newObj("key", []string{"secret", "class"}, "secret", []string{"key", "class"}, "class", []string{"key", "secret"}))
+	}
 	// An exercise is run or prompt, one of them.
 	if ex, ok := defs.get("exercise").(*obj); ok {
 		ex.set("oneOf", []any{newObj("required", []string{"run"}), newObj("required", []string{"prompt"})})
@@ -85,10 +101,16 @@ func GenSchema() []byte {
 	defs.set("fact", newObj("description", "a fact: one fact key, with its keys", "oneOf", facts))
 	var counts []any
 	for _, k := range []string{"calls", "reads"} {
-		counts = append(counts, objectSchema("", append(append([]field{{k, "text|texts", true, "", factDesc[k]}}, requestFactKeys...), countKeys...)))
+		fs := []field{{k, "text|texts", true, "", factDesc[k]}}
+		for _, f := range requestFactKeys {
+			if f.Key != "count" && f.Key != "final" { // a metric counts every match (metricFact)
+				fs = append(fs, f)
+			}
+		}
+		counts = append(counts, objectSchema("", append(fs, countKeys...)))
 	}
 	defs.set("count_fact", newObj("description", "the requests a metric counts", "oneOf", counts))
-	defs.set("matcher", newObj("description", "a scalar (equal), a list (one of), or a map with one matcher: regex, contains, fold, prefix, suffix, present, absent, gte, lte, between, not, all_of, any_of, len, has, each..."))
+	defs.set("matcher", matcherSchema())
 
 	top := objectSchema(topObject.Desc, topObject.Fields)
 	top.get("properties").(*obj).set("version", newObj("const", 2, "description", "2: this format"))
@@ -107,6 +129,39 @@ func GenSchema() []byte {
 		panic(err)
 	}
 	return b.Bytes()
+}
+
+// matcherSchema is a matcher's schema, from the loader's own word list and operand rules
+// (matcherWords, matcherOperands): a value (equal), a list of values (one of), a map with one
+// matcher word and its operand, or near and amount with their companion.
+func matcherSchema() *obj {
+	scalar := newObj("type", []string{"string", "number", "boolean"})
+	values := newObj("type", "array", "minItems", 1, "items", scalar)
+	operand := map[string]*obj{
+		"m":     newObj("$ref", "#/$defs/matcher"),
+		"ms":    newObj("type", "array", "items", newObj("$ref", "#/$defs/matcher")),
+		"map":   newObj("type", "object", "additionalProperties", newObj("$ref", "#/$defs/matcher")),
+		"list":  values,
+		"pair":  newObj("type", "array", "minItems", 2, "maxItems", 2, "items", scalar),
+		"saved": newObj("type", "string", "minLength", 1),
+		"regex": newObj("type", "string", "not", newObj("pattern", "\\{\\{")),
+		"true":  newObj("const", true),
+		"value": scalar,
+	}
+	alts := []any{scalar, values}
+	for _, w := range matcherWords {
+		if w == "near" {
+			continue // only with within_seconds, below
+		}
+		alts = append(alts, newObj("type", "object", "properties", newObj(w, operand[matcherOperands[w]]),
+			"required", []string{w}, "additionalProperties", false))
+	}
+	alts = append(alts,
+		newObj("type", "object", "properties", newObj("near", scalar, "within_seconds", newObj("type", "number", "exclusiveMinimum", 0)),
+			"required", []string{"near", "within_seconds"}, "additionalProperties", false),
+		newObj("type", "object", "properties", newObj("amount", scalar, "tolerance", newObj("type", "number", "minimum", 0)),
+			"required", []string{"amount", "tolerance"}, "additionalProperties", false))
+	return newObj("description", "a value (equal), a list of values (one of), or a map with one matcher word and its operand", "anyOf", alts)
 }
 
 // factDesc says what each fact key reads.

@@ -60,7 +60,7 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 	switch {
 	case build && ex == nil:
 		e.d.errAt(c, "V-REPO-EXERCISE", "this case has a starter app but no exercise, so the agent's own build-time calls would prove it",
-			"add exercise: run: (sax starts the app and tries it) or exercise: prompt: (judge-only)")
+			"add exercise: run: (sax starts the app and tries it as a user would)")
 	case cc.local && ex == nil:
 		e.d.errAt(c.Get("local"), "V-LOCAL-EXERCISE", "a local case needs an exercise: without the vendor, only a controlled run proves it",
 			"add exercise: run: with {{run.token}} in its input")

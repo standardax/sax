@@ -15,4 +15,6 @@ Accept every documented way with `any:` (each branch must prove on its own; no `
 require it. Never pin a print format, a command line, or a route the docs don't require. Take each fact from a named,
 current docs page (`docs:`), and never guess a response field: record a reference run and read the sample.
 
-`not: true` facts, `expr` and metrics never prove. `reply_mentions: [a, [b, c]]` needs `a` and one of `b`, `c`.
+Never write the root path alone (`POST /`): it's refused, as sax would read it as every path. `not: true` on
+`reads`/`calls` forbids an answered request with the key, not an attempt (`endpoints` with `not: true` forbids any);
+in a case with an exercise it reads the app's requests too. `not: true` facts, `expr` and metrics never prove. `reply_mentions: [a, [b, c]]` needs `a` and one of `b`, `c`.
