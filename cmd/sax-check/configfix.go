@@ -11,6 +11,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -495,23 +496,53 @@ func configFix(path string, dryRun bool, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stderr, "%s changed while --fix ran: nothing written\n", name)
 				return 1
 			}
-			// Every file must take the write before any is written: never half the fixes.
-			f, err := os.OpenFile(filepath.Join(dir, filepath.FromSlash(name)), os.O_WRONLY, 0)
-			if err != nil {
-				fmt.Fprintf(stderr, "%s can't be written (%v): nothing written\n", name, err)
-				return 1
-			}
-			f.Close()
 		}
-		for _, name := range names {
-			if err := writeInside(dir, name, files[name]); err != nil {
-				fmt.Fprintln(stderr, err)
-				return 1
-			}
+		if err := writeAllInside(dir, names, files); err != nil {
+			fmt.Fprintln(stderr, err, "(nothing written)")
+			return 1
 		}
 		fmt.Fprintf(stdout, "made %d fixes; checking the config again\n", len(made))
 	}
 	return 0
+}
+
+// writeAllInside writes every file or none: each to a new file beside it first, then each moved
+// over its original (a link or a non-plain file is refused before anything moves).
+func writeAllInside(dir string, names []string, files map[string][]byte) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	var temps []string
+	defer func() {
+		for _, t := range temps {
+			_ = root.Remove(t)
+		}
+	}()
+	for _, name := range names {
+		fi, err := root.Lstat(name)
+		if err != nil || !fi.Mode().IsRegular() {
+			return fmt.Errorf("%s isn't a plain file", name)
+		}
+		tmp := name + ".sax-fix"
+		f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fi.Mode().Perm())
+		if err != nil {
+			return err
+		}
+		temps = append(temps, tmp)
+		_, werr := f.Write(files[name])
+		if cerr := f.Close(); werr != nil || cerr != nil {
+			return fmt.Errorf("writing %s: %v", tmp, errors.Join(werr, cerr))
+		}
+	}
+	for i, name := range names {
+		if err := root.Rename(temps[i], name); err != nil {
+			return err
+		}
+	}
+	temps = nil
+	return nil
 }
 
 // tryEdit writes an edit into the working copy and checks the config: the edit holds when its
