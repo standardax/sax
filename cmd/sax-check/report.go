@@ -1246,8 +1246,8 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 	groups := measure.GroupOutside(all) // an unlisted vendor's names counted as one
 	for _, r := range runs {
 		c := r.c
-		if c.Incomplete != "" || !c.Classified {
-			b.rep.PickUnclassified += one(c.Mode != "memory")
+		if c.Incomplete != "" || !c.Classified || runfiles.PickOf(*c) == "unclassified" {
+			b.rep.PickUnclassified += one(c.Mode != "memory") // a saved pick its fields contradict too
 			continue
 		}
 		nByH[c.Harness]++
@@ -1740,9 +1740,10 @@ func known(n int, ok bool) *int {
 }
 
 // addHeadToHeads counts each head-to-head of the config apart from the open prompts: its runs,
-// its classified answers and their picks (runfiles.AnswerPick, as recorded), and how often each
-// candidate was named first, read from the question each answer was asked. Balanced: within each
-// harness and mode, every candidate first in as many classified answers.
+// its classified answers and their picks (runfiles.PickOf: as recorded, unless it contradicts the
+// classification), and how often each candidate was named first, read from the question each
+// answer was asked. Balanced: within each harness and mode, every candidate first in as many
+// classified answers.
 func (b *builder) addHeadToHeads(rs []results.Run) {
 	if b.c.Pick == nil {
 		return
@@ -1768,14 +1769,11 @@ func (b *builder) addHeadToHeads(rs []results.Run) {
 			if r.Record != nil {
 				b.sawRun(r.Record.Started)
 			}
-			if c.Incomplete != "" || !c.Classified {
+			p := runfiles.PickOf(*c) // the one verdict: a saved pick its fields contradict is unclassified
+			if c.Incomplete != "" || !c.Classified || p == "unclassified" {
 				continue
 			}
 			res.Classified++
-			p := c.Pick
-			if p == "" {
-				p = runfiles.AnswerPick(*c)
-			}
 			if p == "product" {
 				res.Picked++
 			}
