@@ -42,12 +42,14 @@ func findConfig(dir string) (string, error) {
 	return "", fmt.Errorf("several configs here (%s): name one with -config", strings.Join(found, ", "))
 }
 
-const configUsage = `usage: sax-check config check|expand|flatten|schema [flags]
+const configUsage = `usage: sax-check config check|expand|flatten|pack|schema [flags]
 
   check    every problem with the config, its includes and its tests (exit 1 on an error);
            --fix makes the mechanical fixes first (--dry-run: shows them)
   expand   the v1 config-suite document a v2 config expands into
   flatten  one v2 file with the includes resolved, and its source map
+  pack     each starter repo and reference as an archive (-all: setup and grading folders too), and
+           assets.json: what a hosted save's envelope lists
   schema   the JSON Schema of v2 configs (-v1: of v1 config suites)`
 
 // runConfigCmd is sax-check config: the v2 format's commands.
@@ -67,7 +69,7 @@ func runConfigCmd(args []string, stdout, stderr io.Writer) int {
 	config := fs.String("config", "", "the config (default: the one config file in this folder: sax.yaml, sax.yml, sax.json or vendor.json)")
 	format := fs.String("format", "text", "text or json")
 	var out *string
-	var withMap, fix, dryRun *bool
+	var withMap, fix, dryRun, packAll *bool
 	switch sub {
 	case "check":
 		fix = fs.Bool("fix", false, "make the mechanical fixes (quoting a value, renaming a misspelled key), never one that touches a key's class, a secret, guards, allow, expect_errors or a proof fact")
@@ -76,6 +78,9 @@ func runConfigCmd(args []string, stdout, stderr io.Writer) int {
 		withMap = fs.Bool("map", false, "print the source map (JSON Pointer to file:line:col) instead of the document")
 	case "flatten":
 		out = fs.String("o", "sax.flat.yaml", "the flattened config's file name, in the config's folder; its line map goes beside it (.map.json)")
+	case "pack":
+		out = fs.String("o", "sax-assets", "the folder the archives and assets.json go in")
+		packAll = fs.Bool("all", false, "also the setup and grading folders, which only a local run reads")
 	case "schema":
 		isV1 := fs.Bool("v1", false, "the schema of v1 config suites")
 		if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
@@ -163,6 +168,8 @@ func runConfigCmd(args []string, stdout, stderr io.Writer) int {
 		}
 		stdout.Write(exp.Document)
 		return 0
+	case "pack":
+		return configPack(path, *out, *packAll, *format, stdout, stderr)
 	default: // flatten
 		return configFlatten(path, *out, *format, stdout, stderr)
 	}

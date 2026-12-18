@@ -1,0 +1,25 @@
+diff --git a/added.txt b/added.txt
+new file mode 100644
+index 0000000..893adcd
+--- /dev/null
++++ b/added.txt
+@@ -0,0 +1 @@
++patched
+diff --git a/app.js b/app.js
+index 1e2b4c6..2464fb4 100644
+--- a/app.js
++++ b/app.js
+@@ -1,5 +1,5 @@
+ const http = require("http");
+-const answer = "before";
++const answer = "after";
+ http.createServer((req, res) => {
+   if (req.url === "/health") { res.end("ok"); return; }
+   res.end(answer);
+diff --git a/package.json b/package.json
+index 61f42d0..41c243a 100644
+--- a/package.json
++++ b/package.json
+@@ -1 +1 @@
+-{"name":"x","version":"1.0.0"}
++{"name":"x","version":"1.0.1"}

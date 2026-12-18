@@ -29,6 +29,7 @@ Everything else serves one of these.
 | `internal/configv2` | Config v2 (`sax.yaml`, `sax.json` and their includes), expanded into a v1 config-suite document that `saxconfig` and sax-check load as any `vendor.json` (`Document`, which keeps a v1 document as it is). A strict, bounded reader of JSON and of YAML through `gopkg.in/yaml.v3`, with a validation layer that refuses anchors, aliases, merge keys, tags, several documents, duplicate keys and keys that aren't text before any value is read; includes merged inside the config's folder; the schema's tables; the expander (product facts, keys, guards and presets, limits, tasks and templates, the go-ahead, short-form steps, typed facts, the standard checks) with a source map and origins; the lints of what proves a case; diagnostics with codes, places and fixes. Constructs the engine can't run yet are refused (`V-NEEDS-ENGINE`). |
 | `internal/mcp` | MCP traffic, for the proxy and the tap alike: JSON-RPC messages and batches, tool calls and their results (`Tracker`, response streams read as they pass, event streams through `sse`), `BlockTool`'s guards (`Guard`, through `query`'s matchers) and their JSON-RPC refusals, `Tap` (a local server behind a recording, guarding stdio relay, as mcp-host runs each session; the server's environment), `Bridge`, the agent's stdio relay to a remote server for the chat harness, and a local server in its own sidecar: `Host` (mcp-host: the control socket, init's tar, one guarded, recorded server per connection from the agent's address, stop and the records' stream) and `Relay`, the agent's framed relay to it (`TapConfig`: each server's sidecar address, all the agent's container holds). |
 | `internal/sse` | One reader of `text/event-stream`, the HTML standard's event stream interpretation (`Parser`: CR, LF or CRLF line ends, a leading BOM dropped, `data`, `event`, `id` and `retry`, an event dispatched only at its blank line), with optional caps on a line and an event's data; `Pending`, the event a stream ended inside, for a caller that keeps it by choice. The recorder, `Bridge` and the probe read with it. |
+| `internal/refpatch` | A build case's reference, `app.patch`: `Check` (every path in its headers stays inside the starter repo: no `..`, `.git`, absolute path, symbolic link or submodule) and `Files` (what it creates, changes and deletes, the run's edits). Imports `saxasset` for its path rule. |
 | `internal/redact` | The one place that knows a secret's encoded forms (raw, escaped, base64 in four alphabets and at every alignment inside a longer base64 text, which `OwnBase64` leaves out for the proxy's shield, Basic pairs) and replaces them: the proxy's record, the runner's files, `Workspace.Secrets`' needles, the judge's bundle, the API-key scrubbers. The minimum secret length (8). |
 | `internal/detect` | Secret detection by known shape, which every redactor of the record uses: the `Detector` interface, `Set` (runs detectors in order and merges their spans: markers, kept values and `NotSecrets` spared, candidates known spans cover dropped, loud candidates reported as a `Finding`), the built-in formats (`formats.json`, ids by shape), registered formats (`Format`, `NotSecret`, with `in` and `host` scopes) and their validator (the token alphabet, a fixed prefix, a minimum length), the slot detector (`Slots`: the slot list in `formats.json`, structured positions, whole bodies and URLs; free text has none), the randomness test (`Random`), and `TrimCut` for a body cut short. Standard library only. |
 | `internal/standin` | The values the agent holds in place of real ones, one implementation with two prefix policies: a credential's placeholder (`Like`, `For`: the key's or a `PlaceholderLike` example's type prefix, no marker) and the substitute for a real OAuth token (`Token`: a stricter prefix, `SubMarker`, a JWT's header and claims kept). Never the real value, never containing it, at least half its letters and digits new. Used by the runner and the proxy. |
@@ -84,6 +85,7 @@ Everything else serves one of these.
 | `saxtest` | Running checks, validation, guards (`Blocks`, `BlocksCall`) and Drive (`Drive`) under `go test`, and the manifest a suite's golden test pins (`Manifest`). |
 | `results` | The run folder's files as public, read-only types (aliases of `rec`, `verdict` and `runfiles`', sax-check's `report.json` included), `Load`, `Walk` and `LoadSelection`, decoders from bytes (`DecodeRecord`, `DecodeReport`…, `ErrNewerSchema`), the run-folder rules (`CommittedRuns`, `Skipped`, `ReadRegular`) `SpendOf`, and `SummarizeAttempts` (the summary's Succeeded block for runs with no `report.json`): for a program that runs sax as a child process, or reads a stored run folder, and reads what it left. |
 | `scan` | Secrets of a known shape in a run folder's files, for a program that reads them as bytes (`New`, `Scanner.Scan`, `Scanner.Redact`, `Substitute`): `internal/detect`'s built-in and declared formats over each text raw, escaped (`redact.EachUnescaped`) and in its base64 runs decoded, twice deep; a `.json` file string by string with each string's path, a `.jsonl` file line by line; spared values in their escaped spellings; findings that name a file, line, path (only `rec`'s member names shown) or offset and a format, at most `MaxFindings` a file. Pure: bytes in, no network, environment, file or process (`TestScanIsPure`). |
+| `saxasset` | A folder a config names (a starter repo, a reference, setup files, grading commands) as a digest-bound archive (`Pack`, `Extract`, `Caps`, `CheckPath`, `NestedArchive`): a deterministic tar.gz of plain files and folders, modes normalized, no `.git`, no case-fold collisions, caps per kind checked while reading, every file scanned by `scan`. `sax-check config pack` writes them; a hosted service extracts and re-packs uploads with it. Imports `scan` alone. |
 | `checkconfig` | `vendor.json` for programs (docs/check/config.md): its types, `Decode` from bytes, `Validate` with a `Problem` per field (`Field`, `Code`, the message sax-check prints), and the pick prompts' character and name checks (`neutral.go`), the precheck's offline refusals (`Precheck`: a guard blocking the docs or home page, what a harness refuses, entries expired by a given day, a key of unknown shape). `Estimate`: the cold estimate (or from `HistoryOf` earlier runs), a line per harness with its provider and one for the classifier, given the harnesses, models, classifier and prices. No file, environment, clock, network or program of its own (`TestPackageDoesNoIO`); `cmd/sax-check` wraps its `Config`. |
 | `saxconfig` | A config suite (docs/check/config-suites.md): `Load`/`Open`/`Parse` build a `vendor.json`'s cases into a `*sax.Suite` with sax's own values (no second evaluator), every problem a JSON Pointer (`Problem`); `Hooks` for the Go a config names, refused when none are given; setup and cleanup steps (`steps.go`) run through a credential's `Setup.Client` within their bounds; `Config.RunTests` and `RunGuardTests` for a config's own tests; `Schema`, generated from the loader's tables (`TestSchema`). |
 | `checks` | The check pack: ready-made questions about a record that take judgment of their own, over its public events (`DocsRead`: pages opened on the docs hosts that sax's proxy saw, fetched, shell GETs answered with a page, installed SDK docs, each page once with every way read; `DocsFound`, `DocsSearches` and `SiteHosts`: what the agent's own web tools on the model provider's side found, kept apart; `DocsSeen`: search results shown; `UsedDocs`: doc-only facts in the agent's work, and whether cited pages were read; `FirstRequests` and the keyless measures; `Deprecated` and `Missing` over a vendor's `Rule`s; `Misses`, `Redirects`, `Installs`, `ManifestDeps`, `AuthAnswers`, `EdgeBlocks` (and `EdgeBlockOf`), `DotfileReads`, `KeyInFiles`, `ExecutionFriction`, `LastCalls` and `LastCallsConfirmingDeletes`; and the smaller readers `Text`, `Pattern`, `NoSuchHosts`, `AuthErrorBodies`, `FirstRequestOf`, `FirstRequestsTo`, `KeyEnvVars`, `KeylessOutcome`, `PlaceholderHosts`, `FetchToolReads`, `EmptyTunnels` and `EndpointMatches`). Kept out of `Record`. |
@@ -361,7 +363,7 @@ needs its row in the table, by hand.
 
 - `cmd/fake-oauth`: 240 lines; imports fakeoauth.
 
-- `cmd/sax-check`: ~15k lines; imports authoring, checkcatalog, checkconfig, checks, cli, configv2, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, lock, mcptool, measure, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, results, runfiles, runner, sandbox, sax, saxconfig, saxhook, saxmod, saxrev, secrets, spendplan, srcscan, standin, suite, summary, textfmt, verdict.
+- `cmd/sax-check`: ~15k lines; imports authoring, checkcatalog, checkconfig, checks, cli, configv2, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, lock, mcptool, measure, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, results, runfiles, runner, sandbox, sax, saxasset, saxconfig, saxhook, saxmod, saxrev, secrets, spendplan, srcscan, standin, suite, summary, textfmt, verdict.
 
 - `cmd/sax-mcp-tap`: 150 lines; imports mcp.
 
@@ -385,7 +387,7 @@ needs its row in the table, by hand.
 
 - `internal/conffmt`: 1.2k lines; imports nothing from the module.
 
-- `internal/configv2`: 7.9k lines; imports mention, optin, pattern, saxrev, secrets.
+- `internal/configv2`: 7.9k lines; imports mention, optin, pattern, refpatch, saxasset, saxrev, secrets.
 
 - `internal/crawl`: 1.9k lines; imports detect, mcptool, netguard, probe, redact, secrets.
 
@@ -481,11 +483,13 @@ needs its row in the table, by hand.
 
 - `internal/redact`: 1.2k lines; imports detect.
 
+- `internal/refpatch`: 260 lines; imports saxasset.
+
 - `internal/repocheck`: 0 lines; imports nothing from the module.
 
 - `internal/runfiles`: 2.7k lines; imports proctrace, rec, verdict.
 
-- `internal/runner`: ~11k lines; imports detect, harness, harness/builtin, harness/common, inbox, llm, lock, mcp, mcpauth, mcptool, pattern, price, proctrace, proxy, rec, redact, runfiles, sandbox, saxrev, secrets, standin, verdict.
+- `internal/runner`: ~11k lines; imports detect, harness, harness/builtin, harness/common, inbox, llm, lock, mcp, mcpauth, mcptool, pattern, price, proctrace, proxy, rec, redact, refpatch, runfiles, sandbox, saxrev, secrets, standin, verdict.
 
 - `internal/sandbox`: 5.7k lines; imports hostnet, prebuilt, proctrace, proxyenv.
 
@@ -526,6 +530,8 @@ needs its row in the table, by hand.
 - `internal/verdict`: 610 lines; imports nothing from the module.
 
 - `results`: 780 lines; imports proctrace, rec, runfiles, verdict.
+
+- `saxasset`: 510 lines; imports scan.
 
 - `saxconfig`: ~10k lines; imports bundle, checkconfig, checks, configv2, detect, endpoint, netguard, preflight, proxy, query, rec, redact, runfiles, sax, saxhook, secrets, srcscan, verdict.
 
