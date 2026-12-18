@@ -115,134 +115,164 @@ func (c *Config) mutantsOf(tc testCase) MutantReport {
 		rep.Unconstructible++
 		return rep
 	}
-	graded := 0
-	// holds grades a mutant and reports which targets still hold, by key; ok false past maxMutants or when the
-	// mutant doesn't read.
-	holds := func(m map[string]any) (map[string]bool, bool) {
-		if graded >= maxMutants {
-			return nil, false
-		}
-		graded++
-		b, err := json.Marshal(m)
-		if err != nil {
-			return nil, false
-		}
-		run, err := c.gradeSample(b, tc.caseID, tc.wording)
-		if err != nil {
-			return nil, false
-		}
-		out := map[string]bool{}
-		for _, a := range run.Assertions {
-			if a.Applied && a.Holds {
-				out[assertionKey(a)] = true
-			}
-		}
-		return out, true
-	}
-	find := func(t target, kind, detail string) {
-		rep.Findings = append(rep.Findings, MutantFinding{Case: tc.caseID, Fact: t.label, Kind: kind, Detail: detail})
-	}
+	m := &mutating{c: c, tc: tc, doc: doc, targets: targets, rep: &rep}
+	m.witnesses()
+	m.token()
+	m.asAgent()
+	m.setupValues()
+	m.values()
+	return rep
+}
 
-	// 1. Every event a fact matched, removed: it must no longer hold.
-	for _, t := range targets {
+// mutating is one sample's mutants being graded.
+type mutating struct {
+	c       *Config
+	tc      testCase
+	doc     map[string]any
+	targets []target
+	rep     *MutantReport
+	graded  int
+}
+
+// holds grades a mutant and reports which targets still hold, by key; ok false past maxMutants or when the mutant
+// doesn't read.
+func (m *mutating) holds(mut map[string]any) (map[string]bool, bool) {
+	if m.graded >= maxMutants {
+		return nil, false
+	}
+	m.graded++
+	b, err := json.Marshal(mut)
+	if err != nil {
+		return nil, false
+	}
+	run, err := m.c.gradeSample(b, m.tc.caseID, m.tc.wording)
+	if err != nil {
+		return nil, false
+	}
+	out := map[string]bool{}
+	for _, a := range run.Assertions {
+		if a.Applied && a.Holds {
+			out[assertionKey(a)] = true
+		}
+	}
+	return out, true
+}
+
+func (m *mutating) find(t target, kind, detail string) {
+	m.rep.Findings = append(m.rep.Findings, MutantFinding{Case: m.tc.caseID, Fact: t.label, Kind: kind, Detail: detail})
+}
+
+// witnesses: every event a fact matched, removed; it must no longer hold.
+func (m *mutating) witnesses() {
+	for _, t := range m.targets {
 		evs := append(slices.Clone(t.a.Witnesses), t.a.Matched...)
-		m, ok := withoutEvents(doc, evs)
+		mut, ok := withoutEvents(m.doc, evs)
 		if !ok || len(evs) == 0 {
-			rep.Unconstructible++
+			m.rep.Unconstructible++
 			continue
 		}
-		h, ok := holds(m)
+		h, ok := m.holds(mut)
 		switch {
 		case !ok:
-			rep.Unconstructible++
+			m.rep.Unconstructible++
 		case h[t.key]:
-			find(t, MutantWitnesses, "it still holds with every event it matched removed")
+			m.find(t, MutantWitnesses, "it still holds with every event it matched removed")
 		default:
-			rep.Killed++
+			m.rep.Killed++
 		}
 	}
+}
 
-	// 2. Another run's token: no proving fact may hold (the exercise's input no longer ties to what the app did).
-	if tok, _ := doc["run_token"].(string); tok != "" {
-		m := cloneJSON(doc)
-		m["run_token"] = "sxt" + strings.Repeat("0", 32)
-		if h, ok := holds(m); ok {
-			rep.countCase(targets, h, func(t target) bool { return t.a.Proves }, func(t target) {
-				find(t, MutantToken, "it still proves with another run's token in place of this one's")
-			})
+// token: another run's token; no proving fact may hold (the exercise's input no longer ties to what the app did).
+func (m *mutating) token() {
+	tok, _ := m.doc["run_token"].(string)
+	if tok == "" {
+		return
+	}
+	mut := cloneJSON(m.doc)
+	mut["run_token"] = "sxt" + strings.Repeat("0", 32)
+	if h, ok := m.holds(mut); ok {
+		m.rep.countCase(m.targets, h, func(t target) bool { return t.a.Proves }, func(t target) {
+			m.find(t, MutantToken, "it still proves with another run's token in place of this one's")
+		})
+	}
+}
+
+// asAgent: the exercise's requests as the agent's own; no proving fact may hold on them.
+func (m *mutating) asAgent() {
+	ex, _ := m.doc["exercise"].(map[string]any)
+	reqs, _ := ex["requests"].([]any)
+	if len(reqs) == 0 {
+		return
+	}
+	mut := cloneJSON(m.doc)
+	mex := mut["exercise"].(map[string]any)
+	moved := cloneJSON(map[string]any{"r": reqs})["r"].([]any)
+	delete(mex, "requests")
+	agent, _ := mut["requests"].([]any)
+	for _, q := range moved {
+		if qm, ok := q.(map[string]any); ok {
+			delete(qm, "phase")
+			qm["source"] = "shell"
+			agent = append(agent, qm)
 		}
 	}
+	mut["requests"] = agent
+	if h, ok := m.holds(mut); ok {
+		m.rep.countCase(m.targets, h, func(t target) bool { return t.a.Proves }, func(t target) {
+			m.find(t, MutantAsAgent, "it still proves when the exercise's requests are the agent's own")
+		})
+	}
+}
 
-	// 3. The exercise's requests as the agent's own: no proving fact may hold on them.
-	if ex, _ := doc["exercise"].(map[string]any); ex != nil {
-		if reqs, _ := ex["requests"].([]any); len(reqs) > 0 {
-			m := cloneJSON(doc)
-			mex := m["exercise"].(map[string]any)
-			moved := cloneJSON(map[string]any{"r": reqs})["r"].([]any)
-			delete(mex, "requests")
-			agent, _ := m["requests"].([]any)
-			for _, q := range moved {
-				if qm, ok := q.(map[string]any); ok {
-					delete(qm, "phase")
-					qm["source"] = "shell"
-					agent = append(agent, qm)
+// setupValues: a value a setup step saved, replaced; a fact whose matched events hold the value must no longer hold.
+func (m *mutating) setupValues() {
+	st, _ := m.doc["state"].(map[string]any)
+	for _, k := range sortedKeys(st) {
+		v, _ := st[k].(string)
+		if len(v) < 4 {
+			continue
+		}
+		var reads []target
+		for _, t := range m.targets {
+			if eventsHold(m.doc, append(slices.Clone(t.a.Witnesses), t.a.Matched...), v) {
+				reads = append(reads, t)
+			}
+		}
+		if len(reads) == 0 {
+			continue
+		}
+		mut := cloneJSON(m.doc)
+		mut["state"].(map[string]any)[k] = otherValue(v)
+		if h, ok := m.holds(mut); ok {
+			for _, t := range reads {
+				if h[t.key] {
+					m.find(t, MutantSetup, fmt.Sprintf("it still holds with setup's %s replaced by another value", k))
+				} else {
+					m.rep.Killed++
 				}
 			}
-			m["requests"] = agent
-			if h, ok := holds(m); ok {
-				rep.countCase(targets, h, func(t target) bool { return t.a.Proves }, func(t target) {
-					find(t, MutantAsAgent, "it still proves when the exercise's requests are the agent's own")
-				})
-			}
 		}
 	}
+}
 
-	// 4. A value a setup step saved, replaced: a fact whose matched events hold the value must no longer hold.
-	if st, _ := doc["state"].(map[string]any); len(st) > 0 {
-		for _, k := range sortedKeys(st) {
-			v, _ := st[k].(string)
-			if len(v) < 4 {
-				continue
-			}
-			var reads []target
-			for _, t := range targets {
-				if eventsHold(doc, append(slices.Clone(t.a.Witnesses), t.a.Matched...), v) {
-					reads = append(reads, t)
-				}
-			}
-			if len(reads) == 0 {
-				continue
-			}
-			m := cloneJSON(doc)
-			m["state"].(map[string]any)[k] = otherValue(v)
-			if h, ok := holds(m); ok {
-				for _, t := range reads {
-					if h[t.key] {
-						find(t, MutantSetup, fmt.Sprintf("it still holds with setup's %s replaced by another value", k))
-					} else {
-						rep.Killed++
-					}
-				}
-			}
-		}
-	}
-
-	// 5. Each value a fact's matchers read in the events it matched, changed or removed: some change must fail it.
-	paths := c.matcherPaths(tc.caseID)
-	for _, t := range targets {
+// values: each value a fact's matchers read in the events it matched, changed or removed; some change must fail it.
+func (m *mutating) values() {
+	paths := m.c.matcherPaths(m.tc.caseID)
+	for _, t := range m.targets {
 		ps := paths[t.a.Name]
 		if t.a.Name == "" || len(ps) == 0 {
 			continue
 		}
 		for _, ev := range append(slices.Clone(t.a.Witnesses), t.a.Matched...) {
 			for _, p := range ps {
-				variants := valueMutants(doc, ev, p)
+				variants := valueMutants(m.doc, ev, p)
 				if len(variants) == 0 {
 					continue
 				}
 				killed := 0
-				for _, m := range variants {
-					h, ok := holds(m)
+				for _, mut := range variants {
+					h, ok := m.holds(mut)
 					if !ok {
 						break
 					}
@@ -250,17 +280,15 @@ func (c *Config) mutantsOf(tc testCase) MutantReport {
 						killed++
 					}
 				}
-				switch {
-				case killed == 0:
-					find(t, MutantValue, fmt.Sprintf("no change to the %s's %s fails it", p.part, p.path))
-				default:
-					rep.Killed++
-					rep.Equivalent += len(variants) - killed
+				if killed == 0 {
+					m.find(t, MutantValue, fmt.Sprintf("no change to the %s's %s fails it", p.part, p.path))
+				} else {
+					m.rep.Killed++
+					m.rep.Equivalent += len(variants) - killed
 				}
 			}
 		}
 	}
-	return rep
 }
 
 // countCase checks a case-level mutant: every target picked that still holds is a finding, each other a kill.
