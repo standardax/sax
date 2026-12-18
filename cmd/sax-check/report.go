@@ -1191,23 +1191,8 @@ func (b *builder) addPick(dir string) error {
 }
 
 func (b *builder) addPickRuns(dir string, rs []results.Run) {
-	var runs []pickRun
-	for _, r := range rs {
-		if r.Record != nil {
-			b.unregistered(r.Record) // an agent pick run's, classified or not
-		}
-		if r.Classification != nil {
-			rel, _ := filepath.Rel(filepath.Dir(dir), r.Dir)
-			runs = append(runs, pickRun{dir: rel, c: r.Classification, rec: r.Record})
-			b.rep.Spend.Agents += r.Classification.AgentUSD
-			b.rep.Spend.Judge += r.Classification.JudgeUSD
-			b.rep.Spend.Pick += r.Classification.AgentUSD + r.Classification.JudgeUSD
-			b.rep.PickRuns++
-			if r.Classification.Incomplete != "" {
-				b.rep.PickIncomplete++
-			}
-		}
-	}
+	runs := b.openPickRuns(dir, rs)
+	b.addHeadToHeads(rs)
 	if len(runs) == 0 {
 		return
 	}
@@ -1720,4 +1705,102 @@ func known(n int, ok bool) *int {
 		return nil
 	}
 	return &n
+}
+
+// addHeadToHeads counts each head-to-head of the config apart from the open prompts: its runs,
+// its classified answers and their picks (runfiles.AnswerPick, as recorded), and how often each
+// candidate was named first, read from the question each answer was asked. Balanced: within each
+// harness and mode, every candidate first in as many classified answers.
+func (b *builder) addHeadToHeads(rs []results.Run) {
+	if b.c.Pick == nil {
+		return
+	}
+	for _, h := range b.c.Pick.HeadToHead {
+		res := HeadToHeadResult{ID: h.ID, Candidates: h.Candidates, Product: b.c.Product}
+		picks, first := map[string]int{}, map[string]int{}
+		groups := map[string]map[string]int{} // harness and mode -> first candidate -> classified answers
+		for _, r := range rs {
+			c := r.Classification
+			if c == nil || h2hOf(c.Study) != h.ID {
+				continue
+			}
+			res.Runs++
+			if r.Record != nil {
+				b.sawRun(r.Record.Started)
+			}
+			if c.Incomplete != "" || !c.Classified {
+				continue
+			}
+			res.Classified++
+			p := c.Pick
+			if p == "" {
+				p = runfiles.AnswerPick(*c)
+			}
+			if p == "product" {
+				res.Picked++
+			}
+			picks[p]++
+			if !slices.Contains(res.Harnesses, c.Harness) {
+				res.Harnesses = append(res.Harnesses, c.Harness)
+			}
+			f := namedFirst(c.Text, h.Candidates)
+			first[f]++
+			g := c.Harness + "/" + c.RunnerModel + "/" + c.Mode
+			if groups[g] == nil {
+				groups[g] = map[string]int{}
+			}
+			groups[g][f]++
+		}
+		res.Picks, res.First = countsByName(picks), countsByName(first)
+		slices.Sort(res.Harnesses)
+		res.Balanced = res.Classified > 0 && first[""] == 0 // a question that doesn't say its order can't be counted
+		for _, g := range groups {
+			for _, cand := range h.Candidates {
+				res.Balanced = res.Balanced && g[cand] == g[h.Candidates[0]]
+			}
+		}
+		b.rep.HeadToHeads = append(b.rep.HeadToHeads, res)
+	}
+}
+
+// namedFirst is the candidate a head-to-head's question named first ("We've narrowed it to A, B
+// and C."), the longest that fits; "" when the text doesn't say.
+func namedFirst(text string, cands []string) string {
+	_, list, ok := strings.Cut(text, "We've narrowed it to ")
+	if !ok {
+		return ""
+	}
+	best := ""
+	for _, c := range cands {
+		if strings.HasPrefix(list, c) && len(c) > len(best) {
+			best = c
+		}
+	}
+	return best
+}
+
+// openPickRuns are the open prompts' pick runs of rs, each one's spend added to the report: a
+// head-to-head's runs are counted apart (addHeadToHeads), their spend here too.
+func (b *builder) openPickRuns(dir string, rs []results.Run) []pickRun {
+	var runs []pickRun
+	for _, r := range rs {
+		if r.Record != nil {
+			b.unregistered(r.Record) // an agent pick run's, classified or not
+		}
+		if r.Classification != nil {
+			rel, _ := filepath.Rel(filepath.Dir(dir), r.Dir)
+			b.rep.Spend.Agents += r.Classification.AgentUSD
+			b.rep.Spend.Judge += r.Classification.JudgeUSD
+			b.rep.Spend.Pick += r.Classification.AgentUSD + r.Classification.JudgeUSD
+			if h2hOf(r.Classification.Study) != "" {
+				continue // a head-to-head's: counted apart (addHeadToHeads)
+			}
+			b.rep.PickRuns++
+			if r.Classification.Incomplete != "" {
+				b.rep.PickIncomplete++
+			}
+			runs = append(runs, pickRun{dir: rel, c: r.Classification, rec: r.Record})
+		}
+	}
+	return runs
 }

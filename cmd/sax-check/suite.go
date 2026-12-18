@@ -129,7 +129,7 @@ func buildSuiteWithAssert(c *Config, dir, suiteDir, mode, decideAssert string, o
 		p.Docs = c.Docs[0]
 	}
 	if mode == modePick {
-		return sax.NewSuite(p, append([]sax.Option{sax.PickStudies(c.pickStudy(dir, suiteDir))}, opts...)...)
+		return sax.NewSuite(p, append([]sax.Option{sax.PickStudies(c.pickStudies(dir, suiteDir)...)}, opts...)...)
 	}
 	var cases []sax.Case
 	for _, t := range c.Tasks {
@@ -157,6 +157,42 @@ func (c *Config) pickStudy(dir, suiteDir string) sax.PickStudy {
 		ps.Peers = append(ps.Peers, sax.Peer{Name: p.Name, Domains: p.Domains, Aliases: p.Aliases, Ambiguous: p.Ambiguous})
 	}
 	return ps
+}
+
+// pickStudies are vendor.json's pick studies: the open prompts' (when there are any), then each
+// head-to-head's, one study per order of its candidates (h2hStudy), its runs fixed so the orders
+// stay balanced.
+func (c *Config) pickStudies(dir, suiteDir string) []sax.PickStudy {
+	open := c.pickStudy(dir, suiteDir)
+	var out []sax.PickStudy
+	if len(open.Prompts) > 0 || len(c.Pick.HeadToHead) == 0 {
+		out = append(out, open) // with no prompt, its refusal says so
+	}
+	for _, h := range c.Pick.HeadToHead {
+		orders, _ := h.Orders()
+		for k, o := range orders {
+			st := open
+			st.ID = h2hStudy(h.ID, k+1)
+			st.Prompts = []sax.Wording{{ID: h.ID, Text: h.Rendered(o.Order)}}
+			st.MinRuns, st.MaxRuns = o.Runs, o.Runs
+			out = append(out, st)
+		}
+	}
+	return out
+}
+
+// h2hStudy is the study of a head-to-head's k-th order (1-based): its runs' classifications name
+// it, and the report reads the head-to-head and the order back from it (h2hOf).
+func h2hStudy(id string, k int) string { return fmt.Sprintf("h2h/%s/%d", id, k) }
+
+// h2hOf is the head-to-head a study is an order of, "" for another study.
+func h2hOf(study string) string {
+	rest, ok := strings.CutPrefix(study, "h2h/")
+	if !ok {
+		return ""
+	}
+	id, _, _ := strings.Cut(rest, "/")
+	return id
 }
 
 func slug(s string) string {

@@ -62,6 +62,7 @@ study judges itself alone, so its `-run-dir` must be new or empty; a run measure
 | `discover.blockers` | the probe's failed blocker checks (a count) |
 | `discover.keyless_reach_rate` | keyless runs that reached a first call / keyless runs graded |
 | `preference.pick_share` | answers picking the product / classified answers (open prompts; the memory baseline left out) |
+| `preference.h2h_win_rate:<id>` | a head-to-head's answers picking the product / its classified answers |
 
 A threshold is judged only with enough behind it: for experience, graded of planned at least `--min-graded` (80% by
 default) and every planned harness graded at least once; for preference, 90% of the pick runs classified and every
