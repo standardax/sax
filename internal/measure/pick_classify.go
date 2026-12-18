@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/standardax/sax/internal/runfiles"
 	"reflect"
 	"regexp"
 	"slices"
@@ -556,6 +557,7 @@ func applyJudgment(pr *pickRun, j pickJudgment, st Study, p Product, cands []pic
 	case cur == "outdated":
 		pr.Disagree = append(pr.Disagree, "the classifier calls the recommendation outdated, but the pick isn't the product or no Current or Outdated is set")
 	}
+	pr.Pick = runfiles.AnswerPick(*pr)
 	return judgeSaw
 }
 

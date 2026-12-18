@@ -446,6 +446,9 @@ type Pick struct {
 	// for this use (sax.PickStudy.Followup).
 	Followup bool `json:"followup,omitempty"`
 	Runs     int  `json:"runs,omitempty"` // per prompt, harness and mode; default 5
+	// HeadToHead are head-to-head questions: the product against named peers, in a framed use
+	// case (HeadToHead). Each is its own study, reported apart from the open prompts.
+	HeadToHead []HeadToHead `json:"head_to_head,omitempty"`
 	// Runners are the harness and model pairs the pick runs use, in place of each harness at its
 	// pick model: a harness may appear with several models, each its own cells. A pair runs when
 	// its harness is among the run's harnesses, at its model whatever -model or sax.lock say (they
@@ -585,6 +588,7 @@ func (c *Config) validatePick(bad badFunc) {
 		bad("pick.runs", "pick.runs: at most %d per cell", maxPickRuns)
 	}
 	c.validateRunners(bad)
+	c.validateHeadToHeads(bad)
 }
 
 // validateRunners is Validate's checks of pick.runners: each pair a harness sax runs as an agent

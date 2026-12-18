@@ -47,7 +47,7 @@ folder holding `vendor.json` (all free, offline, no keys):
 sax-check experience validate -config vendor.json   # every problem, with its JSON path
 sax-check test -config vendor.json       # the config's own tests and guard tests
 sax-check experience manifest -config vendor.json   # the suite in words, for a person to approve
-sax-check experience plan -config vendor.json       # each case's setup and cleanup steps in words
+sax-check experience plan -config vendor.json       # each case's setup, verify and cleanup steps in words
 sax-check config schema --v1     # the JSON Schema
 sax-check experience outcomes -config vendor.json -run-dir runs   # case outcomes, labels and calibration
 ```

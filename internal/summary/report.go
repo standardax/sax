@@ -532,6 +532,16 @@ func pillars(r *runfiles.Report, s *runfiles.Summary, in Input) *runfiles.Summar
 			pr.Named = &named
 		}
 	}
+	for _, h := range r.HeadToHeads {
+		var against []string
+		for _, c := range h.Candidates {
+			if c != h.Product {
+				against = append(against, oneLine(c))
+			}
+		}
+		pr.HeadToHead = append(pr.HeadToHead, runfiles.SummaryHeadToHead{ID: h.ID, Against: against, Picked: h.Picked,
+			Classified: h.Classified, Runs: h.Runs, Share: ratio(h.Picked, h.Classified), Balanced: h.Balanced, Harnesses: h.Harnesses})
+	}
 	return &runfiles.SummaryPillars{Discovery: d, Preference: pr, Experience: runfiles.ExperienceOf(s.Succeeded)}
 }
 

@@ -116,6 +116,7 @@ type (
 	Pick        = checkconfig.Pick
 	PickRunner  = checkconfig.PickRunner
 	PromptID    = checkconfig.PromptID
+	HeadToHead  = checkconfig.HeadToHead
 	PeerConf    = checkconfig.PeerConf
 	CrawlConf   = checkconfig.CrawlConf
 )

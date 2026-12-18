@@ -39,7 +39,13 @@ type (
 	SummaryPreference = runfiles.SummaryPreference
 	// SummaryExperience is the attempts with a key, every pass by its basis.
 	SummaryExperience = runfiles.SummaryExperience
+	// SummaryHeadToHead is one head-to-head question's picks, apart from the open prompts.
+	SummaryHeadToHead = runfiles.SummaryHeadToHead
 )
+
+// AnswerPick is a pick run's one verdict from its classification: "product", "peer:<name>",
+// "other:<name>", "none", "unclassified" or "no_answer" (runfiles.AnswerPick).
+func AnswerPick(c Classification) string { return runfiles.AnswerPick(c) }
 
 // ExperienceOf is the Experience pillar of a Succeeded block (SummarizeAttempts' for runs with
 // no report.json).

@@ -945,7 +945,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 			pr.CostUSD = pr.AgentUSD + pr.JudgeUSD
 			saveErr := os.MkdirAll(dir, 0o755)
 			if saveErr == nil {
-				pr.SchemaVersion = verdict.SchemaVersion
+				pr.SchemaVersion, pr.Pick = verdict.SchemaVersion, runfiles.AnswerPick(pr)
 				saveErr = writeJSON(filepath.Join(dir, "classification.json"), pr)
 			}
 			if saveErr == nil {

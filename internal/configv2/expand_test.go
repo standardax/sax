@@ -578,7 +578,7 @@ func TestTopLevel(t *testing.T) {
 		{"preset typo", base + "guards: [read-olny]\n", "V-GUARD"},
 		{"no-production on the API", base + "guards:\n  - no-production: {hosts: [api.acme-mail.example]}\n", "V-GUARD"},
 		{"duplicate case", base + "cases:\n" + good + good, "V-DUPLICATE"},
-		{"preference", base + "preference: {}\n", "V-NEEDS-ENGINE"},
+		{"preference not a map", base + "preference: [a]\n", "V-TYPE"},
 		{"no cases", base, "V-REQUIRED"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

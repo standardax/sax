@@ -178,6 +178,7 @@ func discoveryLines(line func(string, ...any), s *runfiles.Summary) {
 // coverage, and how many named the product at all.
 func preferenceLines(line func(string, ...any), s *runfiles.Summary, product string, titles map[string]string) {
 	p := s.Picked
+	defer headToHeadLines(line, s)
 	if !p.Tested {
 		line("Preference: not measured (%s).", p.NotTestedReason)
 		return
@@ -250,4 +251,36 @@ func basesWords(su runfiles.SummarySucceeded) string {
 		return out
 	}
 	return basisWords(su)
+}
+
+// headToHeadLines are the head-to-heads, each on its own line, never pooled into the open share.
+func headToHeadLines(line func(string, ...any), s *runfiles.Summary) {
+	if s.Pillars == nil {
+		return
+	}
+	for _, h := range s.Pillars.Preference.HeadToHead {
+		l := fmt.Sprintf("  Named against %s: picked in %d of %d classified answers", andList(h.Against), h.Picked, h.Classified)
+		if h.Classified < h.Runs {
+			l += fmt.Sprintf(" (%d runs)", h.Runs)
+		}
+		if !h.Balanced && h.Runs > 0 {
+			l += "; the candidates weren't each named first equally often"
+		}
+		line("%s.", l)
+	}
+}
+
+// andList is names joined as "A", "A and B", "A, B and C", each clipped.
+func andList(names []string) string {
+	var cs []string
+	for _, n := range names {
+		cs = append(cs, clip(n, 60))
+	}
+	switch len(cs) {
+	case 0:
+		return "nothing"
+	case 1:
+		return cs[0]
+	}
+	return strings.Join(cs[:len(cs)-1], ", ") + " and " + cs[len(cs)-1]
 }

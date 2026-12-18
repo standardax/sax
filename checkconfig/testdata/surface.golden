@@ -7,6 +7,7 @@ const CodeKeyShape untyped string = "key-shape"
 const CodePrompt untyped string = "prompt"
 const DefaultClosing untyped string = "Run the code and tell me the result."
 const FromDefault untyped string = "default"
+const H2HBare untyped string = "V-H2H-BARE"
 const LineClassifier untyped string = "classifier"
 const LineHarness untyped string = "harness"
 const LinePick untyped string = "pick"
@@ -158,6 +159,17 @@ type GuardConf (not comparable) struct
 	MCPMethods []string `json:"mcp_methods,omitempty"`
 	Intent string `json:"intent,omitempty"`
 	method (T) BlocksPages() bool
+type H2HOrder (not comparable) struct
+	Order []string
+	Runs int
+type HeadToHead (not comparable) struct
+	ID string `json:"id"`
+	Candidates []string `json:"candidates"`
+	UseCase string `json:"use_case"`
+	Runs int `json:"runs,omitempty"`
+	method (T) H2HRuns() int
+	method (T) Orders() ([]H2HOrder, bool)
+	method (T) Rendered([]string) string
 type History (not comparable) struct
 	unexported task
 	unexported pick
@@ -196,6 +208,7 @@ type Pick (not comparable) struct
 	Repo string `json:"repo,omitempty"`
 	Followup bool `json:"followup,omitempty"`
 	Runs int `json:"runs,omitempty"`
+	HeadToHead []HeadToHead `json:"head_to_head,omitempty"`
 	Runners []PickRunner `json:"runners,omitempty"`
 	method (*T) ModesOn(string) []string
 	method (*T) PickModes() []string

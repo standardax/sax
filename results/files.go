@@ -33,6 +33,8 @@ type (
 	Rejection = runfiles.Rejection
 	// PickCount is how many of a cell's answers picked, recommended or compared a product.
 	PickCount = runfiles.PickCount
+	// HeadToHeadResult is one head-to-head question's answers, apart from the open prompts.
+	HeadToHeadResult = runfiles.HeadToHeadResult
 	// RunCount is how many runs of a task each harness made (Report.Runs).
 	RunCount = runfiles.RunCount
 	// RunOutcome is one task run's verdict and what decided it (Report.Outcomes).

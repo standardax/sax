@@ -46,6 +46,9 @@ type Report struct {
 	// PickUnclassified counts the agent pick runs (the memory baseline left out) with no
 	// classified answer: incomplete, or the classifier didn't answer.
 	PickUnclassified int `json:"pick_unclassified,omitempty"`
+	// HeadToHeads are the pick study's head-to-heads, apart from its open prompts (whose counts
+	// leave them out).
+	HeadToHeads []HeadToHeadResult `json:"head_to_heads,omitempty"`
 	// PickPromptChecks are the neutrality checks run on the pick prompts before the pick study ran,
 	// and the wording they share with the vendor's site; nil when it didn't run, or in reports from
 	// before it.
@@ -248,6 +251,23 @@ type PickFacts struct {
 	// Conditional is the picks the answers attached conditions to, of the same runs as Hedged;
 	// nil when none records a firmness.
 	Conditional *PickRatio `json:"conditional,omitempty"`
+}
+
+// HeadToHeadResult is one head-to-head's answers: of its runs, the classified ones, how many
+// picked the product, every pick (AnswerPick's, most first), and how often each candidate was
+// named first. Balanced: each was first equally often.
+type HeadToHeadResult struct {
+	ID         string      `json:"id"`
+	Candidates []string    `json:"candidates"`
+	Product    string      `json:"product"`
+	Runs       int         `json:"runs"`
+	Classified int         `json:"classified"`
+	Picked     int         `json:"picked"`
+	Picks      []PickCount `json:"picks,omitempty"`
+	First      []PickCount `json:"first,omitempty"`
+	Balanced   bool        `json:"balanced"`
+	// Harnesses are the harnesses (and harness and model pairs) with a classified answer, sorted.
+	Harnesses []string `json:"harnesses,omitempty"`
 }
 
 // PickRatio is k of n runs.
