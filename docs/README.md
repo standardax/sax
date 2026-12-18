@@ -37,7 +37,7 @@ Install `sax-check` in a separate checkout of `github.com/standardax/sax`: `sh s
 
 ### Release binaries
 
-`go run ./tools/release binaries vX.Y.Z dist` builds `sax-check-<os>-<arch>` for darwin and linux, amd64 and arm64,
+`go run ./tools/release binaries vX.Y.Z dist` builds `sax-<os>-<arch>` (and `sax-check-<os>-<arch>`, its old name, for one release) for darwin and linux, amd64 and arm64,
 reproducibly. Each carries its Linux helpers (the proxy and the MCP tap), so it runs agents with no Go installed and
 needs no `-sax-dir`. It still needs Docker and the agent images: the Claude Code, agy and Cursor images aren't
 published, so build them from `images/`. The Modal backend (`-sandbox modal`) is a separate module and isn't in it.

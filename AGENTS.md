@@ -8,7 +8,7 @@ files before editing:
 - [CONTRIBUTING.md](CONTRIBUTING.md): setup, test commands, code rules, images, releases, and the writing rules for
   issues, pull requests and commit messages.
 - [docs/architecture.md](docs/architecture.md): the two-half split (`internal/runner` and package `sax`), package boundaries
-  and `cmd/sax-check`.
+  and the `sax` command (`cmd/sax`; its code is `cmd/internal/saxcmd`).
 - [docs/internals](docs/internals/README.md): package map, run flow, [rules the code keeps](docs/internals/rules.md)
   and [guarantees](docs/guarantees.md).
 

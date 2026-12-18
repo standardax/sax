@@ -20,7 +20,7 @@
 # The packages are made public in the organization's package settings once, by a person: this workflow never
 # changes visibility.
 #
-# The binaries job builds sax-check for darwin and linux, amd64 and arm64, carrying its Linux helpers so it runs agents
+# The binaries job builds sax (and sax-check, its old name) for darwin and linux, amd64 and arm64, carrying its Linux helpers so it runs agents
 # with no Go installed (tools/release binaries; internal/prebuilt), twice (the second from a fresh worktree) and fails
 # unless both builds give the same sums (the second with its own build and module caches; no cache is restored) and
 # they're the sums the tag's skills/sax-setup/release-sums pins (tools/release prepare): a second machine's check. It

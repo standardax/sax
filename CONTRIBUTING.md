@@ -108,22 +108,22 @@ A release is a tag on a commit of `main` whose CI (both jobs) passed, and which 
 `install-sax-check.sh` in a checkout of the tag installs that release:
 
 1. **The release's own commit.** On main's head, whose CI passed, with go.mod's `toolchain`:
-   `go run ./tools/release prepare vX.Y.Z`. It builds the four `sax-check` binaries stamped `vX.Y.Z` and that commit (`sax-check -version` prints both; a build at the tag stamps the commit `SAX_REF` pins, the same one, and `BUILDINFO` names it as `source`), then, in a fresh
+   `go run ./tools/release prepare vX.Y.Z`. It builds the eight binaries (`sax` and, for one release, `sax-check`, its old name, each for darwin and linux, amd64 and arm64) stamped `vX.Y.Z` and that commit (`sax-check -version` prints both; a build at the tag stamps the commit `SAX_REF` pins, the same one, and `BUILDINFO` names it as `source`), then, in a fresh
    worktree of the commit, adds their sums to `skills/sax-setup/release-sums` (`<tag> <sha256> <binary>`) and pins
    every `SAX_REF` of the CI example to the commit, and builds again there with fresh caches. Only when both builds
    give the same sums (the build is reproducible, and neither file is in `sax-check`) does it write the two files
    and commit them. Push that commit to main as it is, a fast-forward (`git push origin HEAD:main`; never squash or
    rebase it). If main moved first, start again on its new head.
 2. Tag sax `vX.Y.Z` on that commit and the Modal backend `backends/modal/vX.Y.Z` with `go run ./tools/release`, which
-   pushes nothing. `root` refuses a commit whose `release-sums` doesn't pin `vX.Y.Z`'s four binaries as the highest
+   pushes nothing. `root` refuses a commit whose `release-sums` doesn't pin `vX.Y.Z`'s eight binaries as the highest
    release (at or above its `min`), or whose files changed since the commit `SAX_REF` pins other than those two. It
    then makes the backend's second commit (its `go.mod` requiring sax `vX.Y.Z`): the procedure, and what
    `release-guard.yml` checks when the backend's tag is pushed, are in [running on Modal](docs/run/modal.md#releasing).
 3. **Publish the binaries** right after the tag. At the tag, `go run ./tools/release binaries vX.Y.Z dist -reproduce`
    builds them twice and refuses sums other than the ones the tag pins (`release-images` below does the same on CI).
-   Make the `vX.Y.Z` GitHub release with the four binaries and `SHA256SUMS` in one step. Until they're published,
+   Make the `vX.Y.Z` GitHub release with the eight binaries and `SHA256SUMS` in one step. Until they're published,
    `install-sax-check.sh` on main exits 3 (the download fails) and setup builds from source. Then, at the tag, `go run
-   ./tools/release published vX.Y.Z` downloads `SHA256SUMS` and all four binaries and checks each against its pin,
+   ./tools/release published vX.Y.Z` downloads `SHA256SUMS` and all eight binaries and checks each against its pin,
    and `sh skills/sax-setup/install-sax-check.sh .` in a fresh checkout of the tag prints `installed sax-check
    vX.Y.Z`. Never replace a pinned release's assets or move its tag: every install of it would then stop on a
    checksum mismatch. Raise `release-sums`' `min` when the skills come to need a newer release (`TestReleaseSums`

@@ -1,9 +1,9 @@
 package main
 
-// binaries builds sax-check for darwin and linux, amd64 and arm64, carrying its Linux helpers
-// (internal/prebuilt), so a machine with no Go toolchain runs agents: the helpers sax-proxy and
+// binaries builds sax (and sax-check, its old name, for one release) for darwin and linux, amd64
+// and arm64, carrying its Linux helpers (internal/prebuilt), so a machine with no Go toolchain runs agents: the helpers sax-proxy and
 // sax-mcp-tap for linux/amd64 and linux/arm64, gzipped deterministically into
-// internal/prebuilt/bin with their sums, then each sax-check with -tags saxprebuilt. Every build is
+// internal/prebuilt/bin with their sums, then each binary with -tags saxprebuilt. Every build is
 // reproducible: no cgo, no paths (-trimpath), no VCS stamp or build ID, GOFLAGS and the workspace
 // cleared, and the version and source commit stamped through saxrev.Stamp and saxrev.Commit (stampFor). With -reproduce, a second build from a
 // fresh worktree of HEAD must give the same sums. At a release's tag, the sums must be the ones its
@@ -228,7 +228,7 @@ func writeBuildInfo(out string, st stamp) error {
 	return os.WriteFile(filepath.Join(out, "BUILDINFO"), []byte(info), 0o644)
 }
 
-// buildAll builds the helpers and the four sax-checks from the module at root into out, and
+// buildAll builds the helpers and the eight binaries (sax and sax-check for each target) from the module at root into out, and
 // returns out's SHA256SUMS. The carried helpers are removed from root before and after.
 func buildAll(root, out string, st stamp, env []string) ([]byte, error) {
 	bin := filepath.Join(root, filepath.FromSlash(prebuiltBin))
@@ -276,17 +276,19 @@ func buildAll(root, out string, st stamp, env []string) ([]byte, error) {
 		return nil, err
 	}
 	outSums := map[string]string{}
-	for _, t := range targets {
-		file := "sax-check-" + t[0] + "-" + t[1]
-		p := filepath.Join(out, file)
-		if err := goBuild(root, t[0], t[1], p, "./cmd/sax-check", st, true, env); err != nil {
-			return nil, err
+	for _, n := range binaryNames {
+		for _, t := range targets {
+			file := n + "-" + t[0] + "-" + t[1]
+			p := filepath.Join(out, file)
+			if err := goBuild(root, t[0], t[1], p, "./cmd/"+n, st, true, env); err != nil {
+				return nil, err
+			}
+			b, err := os.ReadFile(p)
+			if err != nil {
+				return nil, err
+			}
+			outSums[file] = sha(b)
 		}
-		b, err := os.ReadFile(p)
-		if err != nil {
-			return nil, err
-		}
-		outSums[file] = sha(b)
 	}
 	sums := sumsFile(outSums)
 	return sums, os.WriteFile(filepath.Join(out, "SHA256SUMS"), sums, 0o644)

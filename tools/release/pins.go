@@ -27,7 +27,7 @@ const pinVersion = `v(?:0|[1-9][0-9]{0,7})\.(?:0|[1-9][0-9]{0,7})\.(?:0|[1-9][0-
 
 var (
 	pinVersionRE = regexp.MustCompile(`^` + pinVersion + `$`)
-	pinLineRE    = regexp.MustCompile(`^(` + pinVersion + `) ([0-9a-f]{64}) (sax-check-[a-z0-9]+-[a-z0-9]+)$`)
+	pinLineRE    = regexp.MustCompile(`^(` + pinVersion + `) ([0-9a-f]{64}) (sax(?:-check)?-[a-z0-9]+-[a-z0-9]+)$`)
 	minLineRE    = regexp.MustCompile(`^min (` + pinVersion + `)$`)
 	sha256RE     = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	// setRefRE is a SAX_REF line's key and its value, never reaching past the line.
@@ -35,11 +35,17 @@ var (
 	toolchainRE = regexp.MustCompile(`(?m)^toolchain\s+(go\S+)\s*$`)
 )
 
-// releaseBinaries are the binaries a release publishes and pins, one per target.
+// binaryNames are the names a release publishes the command under: sax, and sax-check, its old
+// name, for one release (cmd/sax-check).
+var binaryNames = []string{"sax", "sax-check"}
+
+// releaseBinaries are the binaries a release publishes and pins: each name, one per target.
 func releaseBinaries() []string {
 	var out []string
-	for _, t := range targets {
-		out = append(out, "sax-check-"+t[0]+"-"+t[1])
+	for _, n := range binaryNames {
+		for _, t := range targets {
+			out = append(out, n+"-"+t[0]+"-"+t[1])
+		}
 	}
 	return out
 }

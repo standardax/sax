@@ -15,7 +15,7 @@ var (
 	sumB = strings.Repeat("b", 64)
 )
 
-// fourPins are v's four release-sums lines, each binary pinned to sum.
+// fourPins are v's release-sums lines (eight: sax and sax-check for each target), each binary pinned to sum.
 func fourPins(v, sum string) string {
 	var b strings.Builder
 	for _, bin := range releaseBinaries() {
@@ -38,7 +38,7 @@ func fourSums(sum string) string {
 func TestParsePins(t *testing.T) {
 	file := "# comment\n\n  # indented\nmin v1.0.0\n" + fourPins("v1.2.2", sumB) + fourPins("v1.2.3", sumA)
 	pf, err := parsePins([]byte(file))
-	if err != nil || pf.min != "v1.0.0" || len(pf.tags["v1.2.3"]) != 4 || pf.tags["v1.2.2"]["sax-check-linux-arm64"] != sumB {
+	if err != nil || pf.min != "v1.0.0" || len(pf.tags["v1.2.3"]) != 8 || pf.tags["v1.2.2"]["sax-check-linux-arm64"] != sumB {
 		t.Fatalf("%+v, %v", pf, err)
 	}
 	for name, c := range map[string]struct{ file, want string }{
@@ -56,21 +56,22 @@ func TestParsePins(t *testing.T) {
 	}
 }
 
-// releasePins is what a checkout of v's commit would install: all four of v's binaries, v the
+// releasePins is what a checkout of v's commit would install: all eight of v's binaries, v the
 // highest pinned release (numerically), and v at or above min.
 func TestReleasePins(t *testing.T) {
 	file := "min v1.0.0\n" + fourPins("v1.2.2", sumB) + fourPins("v1.2.3", sumA)
 	if pins, err := releasePins([]byte(file), "v1.2.3"); err != nil || pins["sax-check-darwin-arm64"] != sumA {
 		t.Errorf("v1.2.3: %v, %v", pins, err)
 	}
-	three := strings.Join(strings.Split(fourPins("v1.2.4", sumA), "\n")[:3], "\n") + "\n"
+	seven := strings.Join(strings.Split(fourPins("v1.2.4", sumA), "\n")[:7], "\n") + "\n"
 	for name, c := range map[string]struct{ file, v, want string }{
-		"unpinned":       {file, "v1.2.4", "doesn't pin v1.2.4's sax-check-darwin-amd64, sax-check-darwin-arm64"},
-		"three of four":  {file + three, "v1.2.4", "doesn't pin v1.2.4's sax-check-linux-arm64:"},
-		"not highest":    {file, "v1.2.2", "pins v1.2.3, above v1.2.2"},
-		"below min":      {"min v1.3.0\n" + fourPins("v1.2.3", sumA), "v1.2.3", "min is v1.3.0, above v1.2.3"},
-		"numeric order":  {fourPins("v1.10.0", sumA) + fourPins("v1.9.0", sumA), "v1.9.0", "pins v1.10.0, above v1.9.0"},
-		"malformed file": {file + "junk\n", "v1.2.3", "malformed line"},
+		"unpinned":        {file, "v1.2.4", "doesn't pin v1.2.4's sax-darwin-amd64, sax-darwin-arm64"},
+		"seven of eight":  {file + seven, "v1.2.4", "doesn't pin v1.2.4's sax-check-linux-arm64:"},
+		"an unknown name": {file + strings.ReplaceAll(fourPins("v1.2.4", sumA), " sax-check-", " sax-old-"), "v1.2.4", "malformed line"},
+		"not highest":     {file, "v1.2.2", "pins v1.2.3, above v1.2.2"},
+		"below min":       {"min v1.3.0\n" + fourPins("v1.2.3", sumA), "v1.2.3", "min is v1.3.0, above v1.2.3"},
+		"numeric order":   {fourPins("v1.10.0", sumA) + fourPins("v1.9.0", sumA), "v1.9.0", "pins v1.10.0, above v1.9.0"},
+		"malformed file":  {file + "junk\n", "v1.2.3", "malformed line"},
 	} {
 		if _, err := releasePins([]byte(c.file), c.v); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v", name, err)
@@ -95,7 +96,7 @@ func TestRequirePins(t *testing.T) {
 	}
 }
 
-// samePins: a build's (or a published) SHA256SUMS must list the pinned sum for all four.
+// samePins: a build's (or a published) SHA256SUMS must list the pinned sum for every binary.
 func TestSamePins(t *testing.T) {
 	pins := map[string]string{}
 	for _, bin := range releaseBinaries() {

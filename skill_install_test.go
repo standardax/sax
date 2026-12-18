@@ -158,6 +158,9 @@ func TestInstallSaxCheck(t *testing.T) {
 		{"a malformed tag", pin + "v9.9 " + good + " " + asset + "\n", listed, true, 4},
 		{"a leading zero", pin + "v9.9.09 " + good + " " + asset + "\n", listed, true, 4},
 		{"no release-sums", "", listed, true, 3},
+		// A release pins sax-<os>-<arch> beside sax-check-<os>-<arch>: the script installs sax-check,
+		// whatever sax line a higher release has.
+		{"a sax line beside it", pin + "v9.9.10 " + bad + " sax-" + strings.TrimPrefix(asset, "sax-check-") + "\n", listed, true, 0},
 	}
 	for _, sh := range []string{"sh", "dash", "bash"} {
 		if _, err := exec.LookPath(sh); err != nil {
@@ -264,8 +267,9 @@ func must[T any](v T, err error) T {
 }
 
 // TestReleaseSums: every line of the setup skill's release-sums but comments, blanks and its
-// "min <vX.Y.Z>" is "<vX.Y.Z> <sha256> sax-check-<os>-<arch>", once per tag and binary, and every
-// tag pins all four binaries.
+// "min <vX.Y.Z>" is "<vX.Y.Z> <sha256> <name>-<os>-<arch>" (name sax or sax-check), once per tag and
+// binary, and every tag pins all four of each name it pins: four binaries (sax-check alone, a
+// release before sax) or eight.
 func TestReleaseSums(t *testing.T) {
 	file, err := os.Open("skills/sax-setup/release-sums")
 	if err != nil {
@@ -273,9 +277,9 @@ func TestReleaseSums(t *testing.T) {
 	}
 	defer file.Close()
 	part := `(?:0|[1-9][0-9]{0,7})`
-	line := regexp.MustCompile(`^(v` + part + `\.` + part + `\.` + part + `) [0-9a-f]{64} (sax-check-(?:darwin|linux)-(?:amd64|arm64))$`)
+	line := regexp.MustCompile(`^(v` + part + `\.` + part + `\.` + part + `) [0-9a-f]{64} ((sax|sax-check)-(?:darwin|linux)-(?:amd64|arm64))$`)
 	minLine := regexp.MustCompile(`^min v` + part + `\.` + part + `\.` + part + `$`)
-	seen, perTag, mins := map[string]bool{}, map[string]int{}, 0
+	seen, perTag, mins := map[string]bool{}, map[string]map[string]int{}, 0
 	sc := bufio.NewScanner(file)
 	for sc.Scan() {
 		l := sc.Text()
@@ -296,7 +300,10 @@ func TestReleaseSums(t *testing.T) {
 			t.Errorf("release-sums: %s pinned twice", key)
 		}
 		seen[key] = true
-		perTag[m[1]]++
+		if perTag[m[1]] == nil {
+			perTag[m[1]] = map[string]int{}
+		}
+		perTag[m[1]][m[3]]++
 	}
 	if err := sc.Err(); err != nil {
 		t.Fatal(err)
@@ -307,9 +314,14 @@ func TestReleaseSums(t *testing.T) {
 	if len(perTag) == 0 {
 		t.Fatal("release-sums pins no release")
 	}
-	for tag, n := range perTag {
-		if n != 4 {
-			t.Errorf("release-sums: %s pins %d binaries, want 4", tag, n)
+	for tag, names := range perTag {
+		for name, n := range names {
+			if n != 4 {
+				t.Errorf("release-sums: %s pins %d %s binaries, want 4", tag, n, name)
+			}
+		}
+		if names["sax-check"] == 0 {
+			t.Errorf("release-sums: %s pins no sax-check binaries, which install-sax-check.sh installs", tag)
 		}
 	}
 }
