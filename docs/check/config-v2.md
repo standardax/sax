@@ -350,7 +350,9 @@ After the agent's last turn sax stops its processes, starts the app with `start`
 carries it (`V-UNCORRELATED` otherwise), so a call the app made at startup, or the agent's own script, never proves.
 `response` checks the app's answer; `state: GET /path` with `before` and `after` reads the vendor around the work and
 proves a change across it (without an exercise, only after the agent's own write); `state: GET /orders/{{run.token}}`
-with only `after` reads the object the exercise made. `within: 30` polls the read after (every 2 seconds, up to 120)
+with only `after` (a `body` condition that says what the object holds: a status alone holds for a key the vendor
+doesn't have) reads the object the exercise made. A read that got no answer, a 5xx, a 401, 403, 407, 408 or 429, or a
+CDN's challenge shows no state and voids the run; `body` conditions hold only on a 2xx read. `within: 30` polls the read after (every 2 seconds, up to 120)
 until the vendor's state matches `after`'s body, for a change the vendor applies a moment later; a read before is
 never polled, and a poll that runs out keeps the vendor's last answer (the fact fails). `expect_errors` lists the error
 answers the task meets on purpose (each `{endpoint, status, why}`; `why` shows in `sax manifest`); a fact whose exact `http_status` is one of them (a 4xx, declared for every endpoint
@@ -366,8 +368,9 @@ fact decides but never proves (the app's own answer is the app's word), except i
 doesn't need the vendor): there a deciding `response` whose `body` requires `{{run.token}}`, with no `http_status` or
 a 2xx-only one, proves the task, since sax ran the app and nothing else knew the token. It holds only on a 2xx answer
 whose body holds the token; a status alone, a non-2xx status, a token only in what sax sent or in a header, and one
-under `advise` or `not`, never prove. `criteria` alone still can't prove a local case: the evidence judge may cite
-only the vendor's answers, which a local case doesn't have. Under an exercise, a `state` transition proves
+under `advise` or `not`, never prove. In a local case `criteria` may rest on the same answers: the evidence judge's
+pass may cite the app's 2xx answer to what sax sent (`exa:`) when its body holds the token, as well as the vendor's
+answers and sax's reads. Under an exercise, a `state` transition proves
 only when tied to `{{run.token}}` (the read after carries it, or the read names the object it names;
 `V-UNCORRELATED` otherwise).
 

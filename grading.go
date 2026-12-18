@@ -41,7 +41,8 @@ func gradeFacts(r *Record, c Case, s *Suite, st *judgeState, v *verdict.Run) {
 		return
 	}
 	// A record without the exercise can't show the app using the key.
-	if !c.KeyOptional && !(c.Exercise != nil && rr.Exercise == nil) {
+	// A Local case's work never reaches the vendor with the key (spec §4.9): no key rule.
+	if !c.KeyOptional && !c.Local && !(c.Exercise != nil && rr.Exercise == nil) {
 		if used, expectedOnly := usedAKey(r, given, c.Exercise != nil, r.promptCase, provingWitnesses(v)); !used {
 			names := make([]string, len(given))
 			for i, g := range given {

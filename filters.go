@@ -330,7 +330,7 @@ func synth2xx(s *synth, status *int) bool {
 
 // Status keeps the requests whose response status matches m.
 func (x Requests) Status(m Matcher) Requests {
-	return Requests{x.with(reqFilt(words(slotQual, "with status "+describeM(m), m),
+	return Requests{x.with(reqFilt(words(slotQual, "with status "+describeM(m), m).statusOnly(),
 		matchEval(m, func(e *Request, _ *evMeta) (any, bool) { return statusOf(e.Status), e.Status != 0 }),
 		func(s *synth, d *reqDraft) bool { return synthStatus(s, m, &d.status) }))}
 }
@@ -344,7 +344,7 @@ func (x Requests) OK() Requests {
 
 // ClientError keeps the requests that returned 4xx.
 func (x Requests) ClientError() Requests {
-	return Requests{x.with(reqFilt(words(slotQual, "returning 4xx"), predEval(func(e *Request, _ *evMeta) bool {
+	return Requests{x.with(reqFilt(words(slotQual, "returning 4xx").statusOnly(), predEval(func(e *Request, _ *evMeta) bool {
 		return e.Status >= 400 && e.Status < 500
 	}), func(s *synth, d *reqDraft) bool {
 		switch {

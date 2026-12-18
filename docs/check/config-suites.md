@@ -159,8 +159,9 @@ while one of the exercise's requests was the latest sent, or after the last (`se
 app's calls must tie them to the exercise's input: a concrete `"phase": "request:<id>"` with a condition on what they
 sent (`with_body`, `with_query`, `with_param`, or a header other than `Content-Type`, `Accept`, `User-Agent`,
 `Authorization` and `Content-Length`, matched by `eq`, a text matcher or `one_of` of a value), or the run's token in what
-they sent (`{"eq": {"run_token": true}}`); a transition's `after` must match the run's token, unless the verify step's
-URL names `{{run.token}}` in its path. A case whose deciding check could prove it otherwise is refused at load
+they sent (`{"eq": {"run_token": true}}`); a transition's `after` must match the run's token in the vendor's answer
+(`with_resp`; a `format` counts only where a plain `%s` or `%v` writes the token, and the read's answer must hold it), unless
+the verify step's URL names `{{run.token}}` in its path. A case whose deciding check could prove it otherwise is refused at load
 (`V-UNCORRELATED`). The agent's own requests, which may come from a script it ran while it built, can fail such a case
 but never pass it, and neither do a grading command's queries or `one_off`; `requests` under a `never` or a `not`, and
 `stray_writes`, read the app's calls too. The rule that the agent used its key reads the app's calls only. A record
@@ -179,7 +180,7 @@ Version 2 adds these to checks:
 | filter `"expected_error": true` | calls that ended in an error the case's `expect.errors` declares. In place of `"ok": true`, with `to` and `with_resp`, a 4xx one proves the task as a 2xx answer does: a rejection the task asks for |
 | filter `"expected_error": false` | calls that didn't end in a declared error: with `"client_error": true`, the client errors the task didn't ask for. Narrows a set; never proves |
 | value `{"run_token": true}` | the run's token |
-| `{"transition": {"read": "<verify step>", "before": {filters}, "after": {filters}}}` | the read before met `before` and not `after`, and the read after met `after`, both from the same URL and answered by the vendor (no answer or a 5xx shows no state). With an exercise, a 2xx read after whose URL path holds the run's token (from a step whose URL names it) needs no read before. It proves the task when the change is the work's: the read before between the agent's isolation and the app's start and the read after between the exercise's end and the app's stop, or, without an exercise, with the agent's answered write between the two reads (a change the vendor made on its own never proves); without an exercise, a read before that doesn't show the starting state (or already shows the state after) voids the run as the setup's fault |
+| `{"transition": {"read": "<verify step>", "before": {filters}, "after": {filters}}}` | the latest read before met `before` and not `after`, and the latest read after met `after`, both from the same URL and showing the vendor's state (no answer, a 5xx, a 401, 403, 407, 408 or 429, a CDN's challenge, sax's refusal or a recording's answer shows none). `before` and `after` take only `status`, `ok`, `client_error`, `with_resp` and `with_resp_header`: what the vendor answered, never what sax's own read sent. Conditions on the answer's body or headers hold only on a 2xx read; a read with another status meets a side only by its status (`{"status": 404}`). With an exercise, a 2xx read after whose URL path holds the run's token (from a step whose URL names it), with a `with_resp` condition it meets, needs no read before; a read before it, if made, must have found the object absent (404). It proves the task when the change is the work's: the read before between the agent's isolation and the app's start and the read after between the exercise's end and the app's stop, or, without an exercise, with the agent's answered write between the two reads (a change the vendor made on its own never proves); without an exercise, a read before that doesn't show the starting state (or already shows the state after) voids the run as the setup's fault |
 
 A proving assertion that held lists the events it held on that may prove the task in verdict.json's `witnesses`; a
 count (`at_least`) needs that many of them. A test's `expect` may give `"state"` (`pass`, `fail`, `not_graded` or
@@ -198,7 +199,8 @@ own metadata (the item's kind, whether it's `eligible`, a request's method, URL 
 blocked it, sax refused it, a recording replayed it or a CDN's edge answered it), and the run's text quoted apart
 (what was sent, what was answered, or the content), redacted, 2 KB each (an eligible answer, the vendor's, up to 16 KB
 while 40 KB of such marshaled bytes last; 8 KB for the agent's final reply and for the workspace's changes) and 80 KB
-in all as marshaled (what was cut is listed). With an exercise, the pack also gives the run's token and marks the
+in all as sent, after the whole pack's last redaction (what was cut is listed; a pack that can't fit isn't sent). An Ask
+turn's requests, reply and commands aren't in it, as grading leaves them out. With an exercise, the pack also gives the run's token and marks the
 app's calls that carry it, and the judge is told to check that a cited call follows from the exercise's input. The
 judge must be a generative one (anthropic, openai or gemini): a decision-only or escalating judge is refused before
 the run. Each of its 3 samples is a fresh conversation with only the evidence judge's own instructions and the pack;
@@ -209,10 +211,13 @@ vendor answered after the app was ready, in the case's scope (`ex:`), or a read 
 state changed (the run's token in its URL's path, or a read before, after the agent's processes stopped, answered
 differently) (`state:`), since the app's answers, its code and the agent's words are the agent's own; without one,
 the agent's request the vendor answered (`req:`) or a read that changed with the agent's answered write between (with
-an exercise prompt, only those in the `exercise` and `retry` turns).
+an exercise prompt, only those in the `exercise` and `retry` turns). In a `local` case with an exercise, the app's 2xx
+answer to what sax sent it (`exa:`) whose body holds the run's token is eligible too, as it proves the task.
 Items cut to fit are listed, and the judge is told to count them as missing. A record without the case's exercise
-isn't judged on it. A judge that couldn't be reached, or that refused the call (its key, the request, the model), voids the run; `judge -reuse-judged` never reuses criteria's
-earlier answers (it judges them again with the judge's key, else they aren't judged). The verdict says `judge_same_model` when the judge's
+isn't judged on it. A judge that couldn't be reached, or that refused the call (its key, the request, the model), voids the run when the
+samples that stand (their cites checked) are left without a majority for deciding criteria; an advising one's outage
+voids nothing. `judge -reuse-judged` never reuses criteria's earlier answers: it judges them again with the judge's key,
+and without one it refuses to judge the run. The verdict says `judge_same_model` when the judge's
 model is the agent's. Its passes count as a judge's (`uncalibrated_judge` until labels calibrate it). A test's `judge`
 answers it, citing every item.
 

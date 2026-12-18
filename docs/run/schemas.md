@@ -381,7 +381,7 @@ Exercise is what a case's exercise did: sax started the app the agent left after
 | `isolated`, omitempty | number (nanoseconds) | Start and End bound the exercise, since Record.Started: from just before the app started to the window's close (phase shutdown), before the verify read after it. Isolated is when every process of the agent's had been stopped, before the verify reads before the exercise. |
 | `start` | number (nanoseconds) | just before the app started |
 | `end` | number (nanoseconds) | when sax closed its window (after settle): nothing the app sends after it proves |
-| `stopping`, omitempty | number (nanoseconds) | Stopping is when sax signaled the app to stop, after the verify reads after the exercise: a read after the exercise counts only when it lies between End and Stopping. 0 in a record from before it was kept. |
+| `stopping`, omitempty | number (nanoseconds) | Stopping is when sax signaled the app to stop, after the verify reads after the exercise: a read after the exercise counts only when it lies between End and Stopping. 0 in a record from before it was kept, whose exercise isn't graded: a run's times must be in order, 0 < Isolated <= Start <= ReadyAt <= End <= Stopping. |
 | `ready_at`, omitempty | number (nanoseconds) | ReadyAt is when the app first answered ready (0: it never did). |
 | `answers`, omitempty | array of object (`results.ExerciseAnswer`) | Answers are the app's answers to the exercise's requests, in order. |
 | `requests`, omitempty | array of object (`results.Request`) | Requests are the app's requests through the proxy while it ran. |

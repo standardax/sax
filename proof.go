@@ -3,6 +3,8 @@ package sax
 import (
 	"cmp"
 	"fmt"
+	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -279,17 +281,31 @@ func (r *Record) witnessOf(q Request, correlated, expected bool) bool {
 // sentToken reports whether q carried the run's token in what it sent: its URL's path or query,
 // its body, or a header's value. An empty token never matches.
 func (r *Record) sentToken(q Request) bool {
-	if r == nil || r.r == nil || r.r.RunToken == "" {
+	if r == nil || r.r == nil {
 		return false
 	}
-	tok := r.r.RunToken
-	if q.URL != nil && (strings.Contains(q.URL.Path, tok) || strings.Contains(q.URL.EscapedPath(), tok) || strings.Contains(q.URL.RawQuery, tok)) {
+	return carriesToken(r.r.RunToken, q.URL, q.Body, q.Header)
+}
+
+// recSentToken is sentToken for a recorded request (the evidence pack's has_run_token): its URL
+// read as the record's requests are (convRequest).
+func recSentToken(tok string, q rec.Request) bool {
+	return carriesToken(tok, parseURL(q.URL), q.Body, q.Header)
+}
+
+// carriesToken is the one test of whether what a request sent carries the run's token tok: its
+// URL's path (raw or escaped) or query, its body, or a header's value. An empty token never matches.
+func carriesToken(tok string, u *url.URL, body []byte, header map[string][]string) bool {
+	if tok == "" {
+		return false
+	}
+	if u != nil && (strings.Contains(u.Path, tok) || strings.Contains(u.EscapedPath(), tok) || strings.Contains(u.RawQuery, tok)) {
 		return true
 	}
-	if strings.Contains(string(q.Body), tok) {
+	if strings.Contains(string(body), tok) {
 		return true
 	}
-	for _, vs := range q.Header {
+	for _, vs := range header {
 		for _, v := range vs {
 			if strings.Contains(v, tok) {
 				return true
@@ -304,10 +320,10 @@ func (r *Record) sentToken(q Request) bool {
 // ("request:<id>", id among the exercise's answers) or after the last (settle). The proxy stamps
 // the phase when the request arrives, so its time isn't compared with the host's.
 func (r *Record) exercisePhase(q Request) bool {
-	if r == nil || r.r == nil || r.r.Exercise == nil || !r.r.Exercise.Ran {
+	e := r.exerciseTimeline()
+	if e == nil {
 		return false
 	}
-	e := r.r.Exercise
 	if q.Phase == PhaseSettle {
 		return len(e.Answers) > 0
 	}
@@ -430,12 +446,43 @@ func (o *origin) holdsToken() bool {
 	if o.kind != "join" && o.kind != "format" {
 		return false
 	}
-	for _, p := range o.parts {
-		if v, ok := p.(Val); ok && v.org.holdsToken() {
+	// A Join writes every part whole; a Format only the args a plain %s or %v writes (formatKeeps):
+	// a precision, a width or precision read from an arg, or an arg no verb uses may drop the token.
+	var keeps map[int]bool
+	if o.kind == "format" {
+		keeps = formatKeeps(o.format)
+	}
+	for i, p := range o.parts {
+		if v, ok := p.(Val); ok && (o.kind == "join" || keeps[i]) && v.org.holdsToken() {
 			return true
 		}
 	}
 	return false
+}
+
+// fmtNoteRE is a note fmt writes in place of a verb it can't apply, or for an arg no verb used.
+var fmtNoteRE = regexp.MustCompile(`%!.?\([^)]*\)`)
+
+// formatKeeps is the args (by index) a fmt format writes whole: formatted by fmt itself, with a
+// marker for the arg and empty text for the others, the output holds the marker. A precision, an
+// arg no verb uses, a quoting or a numeric verb (%q, %x, %d) drops or changes it.
+func formatKeeps(format string) map[int]bool {
+	const marker = "sax\x1fformat\x1fmarker"
+	n := strings.Count(format, "%")
+	keeps := map[int]bool{}
+	for i := 0; i < n; i++ {
+		args := make([]any, n)
+		for j := range args {
+			args[j] = ""
+		}
+		args[i] = marker
+		// fmt's own notes on a bad verb or an extra arg (%!d(string=…), %!(EXTRA …)) quote the
+		// arg: they aren't the value's text.
+		if strings.Contains(fmtNoteRE.ReplaceAllString(fmt.Sprintf(format, args...), ""), marker) {
+			keeps[i] = true
+		}
+	}
+	return keeps
 }
 
 // opTies reports whether o is a value tied to an input: the run's token, a Ref, a value read from
