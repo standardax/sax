@@ -76,7 +76,7 @@ func quickOp(o op, w io.Writer) (op, error) {
 	i := slices.Index(o.Args, "--")
 	pre, args := o.Args[:i], o.Args[i+2:]
 	for _, a := range args {
-		if n, _, _, ok := flagName(a); ok && slices.Contains([]string{"case", "all", "id", "label", "tag", "page", "changed", "n", "wording"}, n) {
+		if n, _, _, ok := flagName(a); ok && slices.Contains([]string{"case", "all", "id", "label", "tag", "page", "changed", "n", "wording", "runners", "plan", "suite-dir"}, n) {
 			return o, fmt.Errorf("--quick chooses the cases, one run each and the first task version: leave out -%s", n)
 		}
 	}
@@ -95,6 +95,9 @@ func quickOp(o op, w io.Writer) (op, error) {
 	dir := flagValue(args, "run-dir")
 	if dir == "" {
 		dir = "sax-quick-" + time.Now().Format("20060102-150405")
+	}
+	if ents, err := os.ReadDir(dir); err == nil && len(ents) > 0 {
+		return o, fmt.Errorf("--quick runs into a folder of its own: %s isn't empty", dir)
 	}
 	maxUSD := flagValue(args, "max-usd")
 	if maxUSD == "" {
@@ -144,10 +147,22 @@ func dropFlag(args []string, name string) []string {
 	return out
 }
 
-// isQuick reports whether dir was made under --quick.
+// isQuick reports whether dir, or a folder above it, was made under --quick.
 func isQuick(dir string) bool {
-	_, err := os.Stat(filepath.Join(dir, quickFile))
-	return err == nil
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return false
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(abs, quickFile)); err == nil {
+			return true
+		}
+		up := filepath.Dir(abs)
+		if up == abs {
+			return false
+		}
+		abs = up
+	}
 }
 
 // reportDirs are the run folders a report operation reads: -run-dir, and a suite report's folders.
@@ -159,19 +174,16 @@ func reportDirs(o op) []string {
 		if i < 0 || i+1 >= len(args) || args[i+1] != "report" {
 			return nil
 		}
-		args = args[i+2:]
-		for j := 0; j < len(args); j++ {
-			if n, _, hasV, ok := flagName(args[j]); ok {
-				if n == "run-dir" && !hasV && j+1 < len(args) {
-					dirs = append(dirs, args[j+1])
-				}
-				if !hasV && j+1 < len(args) && !strings.HasPrefix(args[j+1], "-") && n != "json" && n != "v" {
-					j++
-				}
+		// Every argument that names a folder, a flag's value too: a report's flags differ, and
+		// counting one folder too many only refuses more.
+		for _, a := range args[i+2:] {
+			if _, v, hasV, ok := flagName(a); ok && hasV {
+				a = v
+			} else if ok {
 				continue
 			}
-			if fi, err := os.Stat(args[j]); err == nil && fi.IsDir() {
-				dirs = append(dirs, args[j])
+			if fi, err := os.Stat(a); err == nil && fi.IsDir() {
+				dirs = append(dirs, a)
 			}
 		}
 		return dirs

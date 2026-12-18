@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/standardax/sax/internal/runfiles"
 )
@@ -62,7 +63,7 @@ func TestFailOnApply(t *testing.T) {
 			f.thresholds = append(f.thresholds, th)
 		}
 		var w bytes.Buffer
-		return f.apply(o, dir, code, &w), w.String()
+		return f.apply(o, dir, time.Time{}, code, &w), w.String()
 	}
 	for _, c := range []struct {
 		code int
@@ -88,7 +89,7 @@ func TestFailOnApply(t *testing.T) {
 	th, _ := parseThreshold("experience.pass_rate:min=10%")
 	f.thresholds = []threshold{th}
 	var w bytes.Buffer
-	if got := f.apply(o, dir, 0, &w); got != 5 || !strings.Contains(w.String(), "under --min-graded 95%") {
+	if got := f.apply(o, dir, time.Time{}, 0, &w); got != 5 || !strings.Contains(w.String(), "under --min-graded 95%") {
 		t.Errorf("min-graded: %d %s", got, w.String())
 	}
 	// A planned harness with no graded attempt can't be judged.
@@ -96,7 +97,7 @@ func TestFailOnApply(t *testing.T) {
 	dir2 := pillarReport(t, pillars, cells, plan)
 	f.minGraded = 80
 	w.Reset()
-	if got := f.apply(op{Handler: opCheck, Args: []string{"-run-dir", dir2}}, dir2, 0, &w); got != 5 || !strings.Contains(w.String(), "codex has no graded attempt") {
+	if got := f.apply(op{Handler: opCheck, Args: []string{"-run-dir", dir2}}, dir2, time.Time{}, 0, &w); got != 5 || !strings.Contains(w.String(), "codex has no graded attempt") {
 		t.Errorf("harness gate: %d %s", got, w.String())
 	}
 }
@@ -106,8 +107,8 @@ func TestFailOnApply(t *testing.T) {
 func TestFailOnPick(t *testing.T) {
 	dir := t.TempDir()
 	p := runfiles.PickOutput{Cells: []runfiles.PickCell{
-		{Mode: "search", Runs: 10, Classified: 10, Picks: []runfiles.PickShare{{Name: "Acme", Kind: "product", Proportion: runfiles.Proportion{K: 4, N: 10}}}},
-		{Mode: "memory", Runs: 5, Classified: 5, Picks: []runfiles.PickShare{{Name: "Acme", Kind: "product", Proportion: runfiles.Proportion{K: 5, N: 5}}}},
+		{Harness: "claude-code", Mode: "search", Runs: 10, Classified: 10, Picks: []runfiles.PickShare{{Name: "Acme", Kind: "product", Proportion: runfiles.Proportion{K: 4, N: 10}}}},
+		{Harness: "claude-code", Mode: "memory", Runs: 5, Classified: 5, Picks: []runfiles.PickShare{{Name: "Acme", Kind: "product", Proportion: runfiles.Proportion{K: 5, N: 5}}}},
 	}}
 	b, _ := json.Marshal(p)
 	os.WriteFile(filepath.Join(dir, "pick.json"), b, 0o600)
@@ -115,7 +116,7 @@ func TestFailOnPick(t *testing.T) {
 	for s, want := range map[string]int{"preference.pick_share:min=40%": 0, "preference.pick_share:min=41%": 4} {
 		th, _ := parseThreshold(s)
 		var w bytes.Buffer
-		if got := (failOn{thresholds: []threshold{th}, minGraded: 80}).apply(o, dir, 0, &w); got != want {
+		if got := (failOn{thresholds: []threshold{th}, minGraded: 80}).apply(o, dir, time.Time{}, 0, &w); got != want {
 			t.Errorf("%s: %d %s", s, got, w.String())
 		}
 	}
@@ -131,6 +132,59 @@ func TestFailOnRefusals(t *testing.T) {
 		var out, errb bytes.Buffer
 		if code := entry(context.Background(), args, &out, &errb); code != 2 || !strings.Contains(errb.String(), "fail-on") {
 			t.Errorf("%v: exit %d %s", args, code, errb.String())
+		}
+	}
+}
+
+// TestFailOnFreshAndFits: a report older than the command is an earlier run's; a run measures
+// only experience, a pick study only preference, a keyless run of cases nothing; -estimate-only
+// and a run folder that already holds runs are refused.
+func TestFailOnFreshAndFits(t *testing.T) {
+	exp := runfiles.SummaryExperience{Tested: true, Planned: 1, Graded: 1, Passed: 1, PassedByBasis: map[string]int{"fact": 1}}
+	dir := pillarReport(t, runfiles.SummaryPillars{Experience: exp}, []runfiles.SucceededCell{{Harness: "h", Passed: 1}}, []runfiles.PlannedAttempts{{Task: "t", Harness: "h", Mode: "keyed", N: 1}})
+	th, _ := parseThreshold("experience.pass_rate:min=50%")
+	f := failOn{thresholds: []threshold{th}, minGraded: 80}
+	var w bytes.Buffer
+	if got := f.apply(op{Handler: opCheck}, dir, time.Now().Add(time.Hour), 0, &w); got != 5 || !strings.Contains(w.String(), "earlier run") {
+		t.Errorf("stale report: %d %s", got, w.String())
+	}
+	if got := f.apply(op{Handler: opCheck}, dir, time.Time{}, 0, &w); got != 0 {
+		t.Errorf("fresh report: %d", got)
+	}
+	// Keyless-only experience isn't judged.
+	ko := failOn{thresholds: []threshold{th}, minGraded: 80}
+	kdir := pillarReport(t, runfiles.SummaryPillars{Experience: runfiles.SummaryExperience{Planned: 4, NotGraded: 4}}, nil, nil)
+	if got := ko.apply(op{Handler: opCheck}, kdir, time.Time{}, 0, &w); got != 5 {
+		t.Errorf("keyless only: %d", got)
+	}
+	pick, _ := parseThreshold("preference.pick_share:min=10%")
+	blockers, _ := parseThreshold("discover.blockers:max=0")
+	run := op{opSuite, []string{"-config", "x", "-mode", "cases", "--", "run", "-all"}}
+	keyless := op{opSuite, []string{"-config", "x", "-mode", "cases", "--", "run", "-all", "--keyless"}}
+	pk := op{opSuite, []string{"-config", "x", "-mode", "pick", "--", "pick"}}
+	for _, c := range []struct {
+		o  op
+		t  threshold
+		ok bool
+	}{
+		{run, th, true}, {run, pick, false}, {keyless, th, false}, {pk, pick, true}, {pk, blockers, false}, {op{Handler: opCheck}, pick, true},
+	} {
+		if err := (failOn{thresholds: []threshold{c.t}}).fits(c.o); (err == nil) != c.ok {
+			t.Errorf("%v %s: %v", c.o, c.t.raw, err)
+		}
+	}
+	if !keylessOp(keyless) || !keylessOp(op{opSuite, []string{"-mode=keyless", "--", "run"}}) || keylessOp(run) {
+		t.Error("keyless detection")
+	}
+	used := t.TempDir()
+	os.WriteFile(filepath.Join(used, "x"), nil, 0o600)
+	for _, args := range [][]string{
+		{"-config", examplePath, "-estimate-only", "-run-dir", t.TempDir(), "--fail-on", "discover.blockers:max=0"},
+		{"experience", "run", "-config", suiteExample, "-all", "-run-dir", used, "--fail-on", "experience.pass_rate:min=50%"},
+	} {
+		var out, errb bytes.Buffer
+		if code := entry(context.Background(), args, &out, &errb); code != 2 {
+			t.Errorf("%v: %d %s", args, code, errb.String())
 		}
 	}
 }

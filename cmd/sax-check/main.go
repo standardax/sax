@@ -105,7 +105,8 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		args, err = withQuick(args, g.quick, &notes)
 	}
 	if err == nil && len(g.failOn.thresholds) > 0 {
-		g.failOp, g.failDir, err = failOnTarget(args)
+		g.failSince = time.Now().Add(-time.Second) // a file's time may be rounded down
+		g.failOp, g.failDir, err = failOnTarget(args, g.failOn, stderr)
 	}
 	if err != nil {
 		if g.format == "json" {
@@ -126,7 +127,7 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	for _, n := range notes {
 		fmt.Fprintln(stderr, n)
 	}
-	return g.failOn.apply(g.failOp, g.failDir, run(ctx, args, stdout, stderr), stderr)
+	return g.failOn.apply(g.failOp, g.failDir, g.failSince, run(ctx, args, stdout, stderr), stderr)
 }
 
 // withQuick is args made quick (quickOp: as suite's own arguments, the plan a note) under --quick,
@@ -153,20 +154,36 @@ func withQuick(args []string, quick bool, notes *[]string) ([]string, error) {
 
 // failOnTarget is the operation --fail-on judges and its run folder: a check (with its report),
 // a run of cases or tasks, or a pick study. Anything else is refused before it runs.
-func failOnTarget(args []string) (op, string, error) {
+func failOnTarget(args []string, f failOn, stderr io.Writer) (op, string, error) {
 	o, err := commandOp(args, defaultLowering)
 	if err != nil {
 		return o, "", err
 	}
-	if c := suiteCommand(o); o.Handler != opCheck && c != "run" && c != "pick" {
-		return o, "", errors.New("--fail-on goes with a run: the full check, discover probe, report rebuild, experience run, discover keyless or preference run")
+	c := suiteCommand(o)
+	if o.Handler != opCheck && c != "run" && c != "pick" {
+		return o, "", errors.New("--fail-on goes with a run: the full check, discover probe, report rebuild, experience run or preference run")
+	}
+	if slices.ContainsFunc(o.Args, func(a string) bool { n, _, _, ok := flagName(a); return ok && n == "estimate-only" }) {
+		return o, "", errors.New("--fail-on judges a run's results: -estimate-only runs nothing")
+	}
+	if err := f.fits(o); err != nil {
+		return o, "", err
 	}
 	dir, err := failOnDir(o)
 	if err != nil {
 		return o, "", err
 	}
+	if c != "" {
+		// A run's or a pick study's folder gathers every invocation's runs: --fail-on judges this one alone.
+		if ents, err := os.ReadDir(dir); err == nil && slices.ContainsFunc(ents, func(e os.DirEntry) bool { return e.Name() != quickFile }) {
+			return o, "", fmt.Errorf("--fail-on judges this run alone: %s already holds runs; give a new -run-dir", dir)
+		}
+	}
 	// A suite's undecided runs exit 4 under SAX_UNDECIDED_EXIT; here 4 is a broken threshold.
-	os.Unsetenv(cli.UndecidedExitEnv)
+	if os.Getenv(cli.UndecidedExitEnv) != "" {
+		fmt.Fprintf(stderr, "note: %s is ignored under --fail-on, where exit 4 is a broken threshold\n", cli.UndecidedExitEnv)
+		os.Unsetenv(cli.UndecidedExitEnv)
+	}
 	return o, dir, nil
 }
 

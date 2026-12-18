@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/standardax/sax/internal/authoring"
 	"github.com/standardax/sax/internal/cli"
@@ -45,9 +46,10 @@ type globalFlags struct {
 	format         string // "text" or "json"
 	nonInteractive bool
 	quick          bool
-	failOn         failOn // --fail-on and --min-graded
-	failOp         op     // the operation --fail-on judges
-	failDir        string // and its run folder
+	failOn         failOn    // --fail-on and --min-graded
+	failOp         op        // the operation --fail-on judges
+	failDir        string    // and its run folder
+	failSince      time.Time // when the command started: what --fail-on reads must be newer
 }
 
 // ownFormat are the commands that take --format themselves.
@@ -74,8 +76,8 @@ func takeGlobalFlags(args []string) (globalFlags, []string, error) {
 		switch {
 		case args[i] == "--":
 			return g, append(rest, args[i:]...), nil // a suite's command's own arguments
-		case ok && name == "quick" && (!hasValue || value == "true"):
-			g.quick = true
+		case ok && name == "quick" && (!hasValue || value == "true" || value == "false"):
+			g.quick = !hasValue || value == "true"
 			continue
 		case ok && name == "non-interactive":
 			if hasValue && value != "true" && value != "false" {
@@ -270,7 +272,7 @@ func runJSON(ctx context.Context, args []string, notes []string, g globalFlags, 
 	}
 	code := 2
 	if !usage {
-		code = g.failOn.apply(g.failOp, g.failDir, runCaptured(ctx, args, &out, &errw), &errw)
+		code = g.failOn.apply(g.failOp, g.failDir, g.failSince, runCaptured(ctx, args, &out, &errw), &errw)
 	}
 	res := result{OK: code == 0, Exit: code, Command: shownLine(args), Output: []string{}, Log: []string{}, Warnings: append([]string{}, notes...)}
 	if out.cut || errw.cut {
