@@ -215,6 +215,9 @@ type PickFacts struct {
 	WebSearch   string      `json:"web_search,omitempty"`
 	Classified  int         `json:"classified"`
 	Picked      []PickCount `json:"picked"`
+	// Named is the classified answers whose own answer named the product (recommended or
+	// compared; never a name only the follow-up gave): context beside Picked, never a pass.
+	Named       int         `json:"named"`
 	Recommended []PickCount `json:"recommended,omitempty"`
 	Compared    []PickCount `json:"compared,omitempty"`
 	// Searched is the runs that made a web search, of the runs with a record (the memory

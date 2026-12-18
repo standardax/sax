@@ -1213,7 +1213,7 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 	}
 	type cell struct{ prompt, harness, runner, mode, web string }
 	type agg struct {
-		n, product                   int
+		n, product, named            int
 		picks, recommended, compared map[string]int
 		runs                         []measure.EvidenceRun
 	}
@@ -1250,9 +1250,8 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 		a.n++
 		a.runs = append(a.runs, measure.EvidenceRun{Classification: c, Record: r.rec, Dir: r.dir})
 		countPick(a.picks, a.recommended, a.compared, c, groups, b.c.Product)
-		if c.PickedKind == "product" {
-			a.product++
-		}
+		a.product += one(c.PickedKind == "product")
+		a.named += one(answerNamesProduct(c))
 		tr := taskRun{dir: r.dir, harness: c.Harness, task: "pick/" + c.Prompt}
 		if pages := vendorPagesOpened(r.rec, b.c.Domains); len(pages) > 0 {
 			b.pickRead[c.Harness]++
@@ -1309,7 +1308,7 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 			mode = "plain, search on" // the harness can't turn its own search off: not the search mode
 		}
 		facts := &PickFacts{Prompt: k.prompt, Harness: k.harness, RunnerModel: k.runner, Mode: k.mode, WebSearch: k.web, Classified: a.n,
-			Picked: picked, Recommended: recommended, Compared: compared}
+			Picked: picked, Named: a.named, Recommended: recommended, Compared: compared}
 		evidence := b.pickEvidence(facts, a.runs)
 		if s := facts.Searched; s != nil {
 			mode += fmt.Sprintf(", searched %d/%d", s.K, s.N) // whether the agent searched, 0 too
@@ -1697,4 +1696,18 @@ func (b *builder) unregistered(r *saxrec.Record) {
 		}
 		b.rep.UnregisteredSecrets[i].Runs++
 	}
+}
+
+// one is 1 for true, 0 for false.
+func one(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// answerNamesProduct reports whether a classified pick answer itself (not its follow-up) names the
+// product, recommended or compared.
+func answerNamesProduct(c *results.Classification) bool {
+	return slices.ContainsFunc(c.Named, func(n runfiles.NamedProduct) bool { return n.Kind == "product" && !n.Followup })
 }

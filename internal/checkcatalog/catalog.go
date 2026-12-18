@@ -50,6 +50,30 @@ const (
 // Stages are the stages in report order: every Check's Stage is one of them.
 var Stages = []string{StageGate, StageFind, StageChoose, StageSignUp, StageConnect, StageRun}
 
+// The pillars the stages group into (the Gate is outside them).
+const (
+	PillarDiscovery  = "Discovery"
+	PillarPreference = "Preference"
+	PillarExperience = "Experience"
+)
+
+// StagesByPillar are the stages in a text report's order: the Gate first, then Discovery (Find,
+// Sign up, Connect), Preference (Choose) and Experience (Run). report.json keeps Stages' order.
+var StagesByPillar = []string{StageGate, StageFind, StageSignUp, StageConnect, StageChoose, StageRun}
+
+// PillarOf is a stage's pillar, "" for the Gate.
+func PillarOf(stage string) string {
+	switch stage {
+	case StageFind, StageSignUp, StageConnect:
+		return PillarDiscovery
+	case StageChoose:
+		return PillarPreference
+	case StageRun:
+		return PillarExperience
+	}
+	return ""
+}
+
 // AgentReady is the AgentReady.org standard's name in a Ref (spec 2.0.1, data under CC BY 4.0;
 // docs/check/standards.md).
 const AgentReady = "agentready"

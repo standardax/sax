@@ -151,6 +151,9 @@ type NamedProduct struct {
 	// rejected). "" in classifications from before roles: the pick counts as recommended, the
 	// rest as compared.
 	Role string `json:"role,omitempty"`
+	// Followup: only the follow-up turn's reply names it, not the answer (classifications from
+	// before it don't say).
+	Followup bool `json:"followup,omitempty"`
 }
 
 // PickOutput is pick.json.

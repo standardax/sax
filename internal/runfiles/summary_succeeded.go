@@ -1,6 +1,7 @@
 package runfiles
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -42,7 +43,7 @@ func SummarizeSucceeded(attempts []SummaryAttempt, plan []PlannedAttempts, title
 		}
 	}
 	var s SummarySucceeded
-	proof, procBasis := map[string]int{}, map[string]int{}
+	proof, procBasis, passBasis := map[string]int{}, map[string]int{}, map[string]int{}
 	for _, a := range attempts {
 		if !keep(a.Mode) {
 			continue
@@ -57,6 +58,13 @@ func SummarizeSucceeded(attempts []SummaryAttempt, plan []PlannedAttempts, title
 		case verdict.StatePass:
 			c.Passed++
 			proof[a.Proof]++
+			passBasis[cmp.Or(a.PassBasis, PassLegacy)]++
+			if a.JudgeSameModel {
+				s.JudgeOnlySameModel++
+			}
+			if a.JudgeCalibrated {
+				s.JudgeCalibrated++
+			}
 			if a.ProcessBasis != "" {
 				procBasis[a.ProcessBasis]++
 			}
@@ -124,6 +132,9 @@ func SummarizeSucceeded(attempts []SummaryAttempt, plan []PlannedAttempts, title
 	}
 	if len(procBasis) > 0 {
 		s.ProcessBasis = procBasis
+	}
+	if len(passBasis) > 0 {
+		s.PassBasis = passBasis
 	}
 	s.Tested = !keylessOnly && s.Of > 0
 	if graded := s.Passed + s.Failed; graded > 0 && !keylessOnly {

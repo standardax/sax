@@ -5,8 +5,8 @@ package runfiles
 // summary), never by a model (docs/run/results.md, "The summary").
 
 // SummaryVersion is the summary's shape version (Summary.Version): it goes up when a field
-// changes meaning.
-const SummaryVersion = 1
+// changes meaning or the summary gains a block. 2: Pillars, and Succeeded's PassBasis.
+const SummaryVersion = 2
 
 // Summary is report.json's summary: Picked, Succeeded and Readiness kept apart, never blended,
 // with a line per stage, the issues ranked by their evidence, what the run didn't measure, and a
@@ -16,8 +16,12 @@ type Summary struct {
 	Picked    SummaryPicked    `json:"picked"`
 	Succeeded SummarySucceeded `json:"succeeded"`
 	Readiness SummaryReadiness `json:"readiness"`
-	Stages    []SummaryStage   `json:"stages"`
-	Issues    []SummaryIssue   `json:"issues,omitempty"`
+	// Pillars are the same results by Discovery, Preference and Experience, with explicit counts
+	// and every pass by its basis (SummaryPillars). Picked, Succeeded and Readiness keep their
+	// meanings beside them.
+	Pillars *SummaryPillars `json:"pillars,omitempty"`
+	Stages  []SummaryStage  `json:"stages"`
+	Issues  []SummaryIssue  `json:"issues,omitempty"`
 	// Limits are what the run didn't measure, in plain words, one line each.
 	Limits []string `json:"limits,omitempty"`
 	// Brief is the summary as fixed plain text (lines joined by "\n"), rendered only from the
@@ -95,6 +99,148 @@ const (
 	BasisNotGraded = "not_graded"              // attempts were made and none could be graded
 )
 
+// The bases of a pass by what decided it (SummarySucceeded.PassBasis, SummaryAttempt.PassBasis):
+// facts and judges kept apart, so a fact-only rate is always available.
+const (
+	// PassFact: a fact proved it (the vendor's state or answer, the program's output, declared
+	// code, the exercise's evidence) and no judge decided anything.
+	PassFact = "fact"
+	// PassJudgeDependent: a fact proved it, and a deciding judge also had to pass.
+	PassJudgeDependent = "judge_dependent"
+	// PassJudgeOnly: only a judge proved it.
+	PassJudgeOnly = "judge_only"
+	// PassLegacy: a verdict judged before sax required proof, or one that names no proof.
+	PassLegacy = "legacy"
+	// PassUnknown: proved by a class of evidence this sax doesn't place (a newer sax's).
+	PassUnknown = "unknown"
+)
+
+// PassBases are the pass bases in report order.
+var PassBases = []string{PassFact, PassJudgeDependent, PassJudgeOnly, PassLegacy, PassUnknown}
+
+// SummaryPillars are a report's results by Discovery (can agents find the product and start),
+// Preference (do they pick it) and Experience (can they do the work). Each has explicit counts;
+// a pillar the run didn't measure has Tested false and a reason.
+type SummaryPillars struct {
+	Discovery  SummaryDiscovery  `json:"discovery"`
+	Preference SummaryPreference `json:"preference"`
+	Experience SummaryExperience `json:"experience"`
+}
+
+// SummaryDiscovery is the static probe's hard checks and the keyless runs.
+type SummaryDiscovery struct {
+	Tested bool `json:"tested"`
+	// Probe are the probe's hard checks (Readiness's counts).
+	Probe SummaryProbe `json:"probe"`
+	// Keyless are the keyless task runs; nil when none was planned or made.
+	Keyless         *SummaryKeyless `json:"keyless,omitempty"`
+	NotTestedReason string          `json:"not_tested_reason,omitempty"`
+}
+
+// SummaryProbe is the probe's hard checks: Passed of Of it could test.
+type SummaryProbe struct {
+	Tested       bool     `json:"tested"`
+	Of           int      `json:"of"`
+	Passed       int      `json:"passed"`
+	Failed       int      `json:"failed"`
+	Inconclusive int      `json:"inconclusive"`
+	TimedOut     int      `json:"timed_out"`
+	NotTested    int      `json:"not_tested"`
+	Blockers     []string `json:"blockers,omitempty"`
+	Hygiene      []string `json:"hygiene,omitempty"`
+}
+
+// SummaryKeyless are the keyless runs: of the planned, the ones made, the graded (complete, not
+// void), and of those the ones whose agent reached the API with its call.
+type SummaryKeyless struct {
+	Planned          int      `json:"planned"`
+	Attempted        int      `json:"attempted"`
+	Graded           int      `json:"graded"`
+	ReachedFirstCall int      `json:"reached_first_call"`
+	Void             int      `json:"void"`
+	NotRun           int      `json:"not_run"`
+	ReachRate        *float64 `json:"reach_rate"` // ReachedFirstCall / Graded; null when none was graded
+}
+
+// SummaryPreference is the pick study's open prompts: Picked of Classified answers, with the
+// answers that named the product at all beside it (context, never a pass).
+type SummaryPreference struct {
+	Tested bool `json:"tested"`
+	// Runs are the pick runs made (memory baseline left out); Classified the ones whose answer
+	// was classified; Unclassified the ones with no answer to classify.
+	Runs         int      `json:"runs"`
+	Classified   int      `json:"classified"`
+	Unclassified int      `json:"unclassified"`
+	Picked       int      `json:"picked"`
+	Share        *float64 `json:"share"` // Picked / Classified; null when none was classified
+	// Named is the classified answers whose own answer (not the follow-up) named the product,
+	// recommended or compared; nil when a cell's answers don't say (pick runs from before it).
+	Named           *int   `json:"named,omitempty"`
+	NotTestedReason string `json:"not_tested_reason,omitempty"`
+}
+
+// SummaryExperience is the task and case attempts with a key (or a config suite's cases):
+// each planned attempt passed, failed, void, not graded or not run, and the passes by basis.
+// Rates are over the graded attempts (passed and failed).
+type SummaryExperience struct {
+	Tested    bool `json:"tested"`
+	Planned   int  `json:"planned"`
+	Attempted int  `json:"attempted"`
+	Graded    int  `json:"graded"`
+	Passed    int  `json:"passed"`
+	// PassedByBasis counts every pass by its basis: fact, judge_dependent, judge_only, and
+	// legacy or unknown when there are any. The keys always add up to Passed.
+	PassedByBasis      map[string]int `json:"passed_by_basis"`
+	JudgeOnlySameModel int            `json:"judge_only_same_model"`
+	JudgeCalibrated    int            `json:"judge_calibrated"`
+	Failed             int            `json:"failed"`
+	Void               int            `json:"void"`
+	NotGraded          int            `json:"not_graded"`
+	NotRun             int            `json:"not_run"`
+	Unreached          int            `json:"unreached"`
+	PassRate           *float64       `json:"pass_rate"`      // Passed / Graded
+	FactPassRate       *float64       `json:"fact_pass_rate"` // fact passes / Graded
+	FailRate           *float64       `json:"fail_rate"`      // Failed / Graded
+	NotTestedReason    string         `json:"not_tested_reason,omitempty"`
+}
+
+// ExperienceOf is the Experience pillar of a Succeeded block: its counts, and its passes by
+// basis, for runs with or without a report.json (a config suite's, through SummarizeAttempts).
+func ExperienceOf(su SummarySucceeded) SummaryExperience {
+	e := SummaryExperience{Tested: su.Tested, Planned: su.Of, Passed: su.Passed, Failed: su.Failed, Void: su.Void,
+		NotGraded: su.NotGraded, NotRun: su.NotRun, JudgeOnlySameModel: su.JudgeOnlySameModel,
+		JudgeCalibrated: su.JudgeCalibrated, NotTestedReason: su.NotTestedReason, PassedByBasis: map[string]int{}}
+	e.Attempted = e.Planned - e.NotRun
+	e.Graded = e.Passed + e.Failed
+	for _, h := range su.ByHarness {
+		e.Unreached += h.Unreached
+	}
+	for _, b := range PassBases[:3] {
+		e.PassedByBasis[b] = su.PassBasis[b]
+	}
+	for _, b := range PassBases[3:] {
+		if n := su.PassBasis[b]; n > 0 {
+			e.PassedByBasis[b] = n
+		}
+	}
+	if !su.Tested {
+		return e
+	}
+	e.PassRate = rate(e.Passed, e.Graded)
+	e.FactPassRate = rate(su.PassBasis[PassFact], e.Graded)
+	e.FailRate = rate(e.Failed, e.Graded)
+	return e
+}
+
+// rate is k / n, nil when n is 0.
+func rate(k, n int) *float64 {
+	if n == 0 {
+		return nil
+	}
+	x := float64(k) / float64(n)
+	return &x
+}
+
 // SummarySucceeded is how many planned attempts did the task: Passed of Of planned (keyless
 // attempts left out when other modes ran), each planned attempt in exactly one of passed,
 // failed, not graded, void and not run.
@@ -113,6 +259,16 @@ type SummarySucceeded struct {
 	NotRun    int      `json:"not_run"`
 	// Proof counts the passes by what proved them (the Basis* values of passes).
 	Proof map[string]int `json:"proof,omitempty"`
+	// PassBasis counts the passes by what decided them (the Pass* values): a fact alone, a fact
+	// and a judge, a judge alone, or a basis sax can't place (legacy, unknown). Never blended
+	// with Proof, which keeps its meaning.
+	PassBasis map[string]int `json:"pass_basis,omitempty"`
+	// JudgeOnlySameModel counts the judge-only passes whose judge ran on the agent's own model
+	// (each sample in a fresh conversation).
+	JudgeOnlySameModel int `json:"judge_only_same_model,omitempty"`
+	// JudgeCalibrated counts the judge-only and judge-dependent passes whose deciding judge the
+	// person's labels calibrated.
+	JudgeCalibrated int `json:"judge_calibrated,omitempty"`
 	// ProcessBasis counts the passes whose deciding checks read the agent's processes (the
 	// deliverable's runs, a processes selector) by where they read them: "observed" (a complete
 	// process trace) or "inferred" (the harness's shell text). Passes that read none aren't counted.

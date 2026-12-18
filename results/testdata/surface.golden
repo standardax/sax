@@ -23,6 +23,11 @@ const OutcomeFail untyped string = "fail"
 const OutcomeNotApplied untyped string = "not_applied"
 const OutcomePass untyped string = "pass"
 const OutcomeUndecided untyped string = "undecided"
+const PassFact untyped string = "fact"
+const PassJudgeDependent untyped string = "judge_dependent"
+const PassJudgeOnly untyped string = "judge_only"
+const PassLegacy untyped string = "legacy"
+const PassUnknown untyped string = "unknown"
 const PickFile untyped string = "pick.json"
 const PreflightFile untyped string = "preflight.json"
 const PreflightInconclusive untyped string = "inconclusive"
@@ -72,6 +77,7 @@ func DecodeReport([]byte) (*Report, error)
 func DecodeSelection([]byte) (*Selection, error)
 func DecodeVendorSpend([]byte) (*VendorSpend, error)
 func DecodeVerdict([]byte) (*Verdict, error)
+func ExperienceOf(SummarySucceeded) SummaryExperience
 func Load(string) (Run, error)
 func LoadSelection(string) (*Selection, error)
 func OutcomeOf(Run) RunOutcome
@@ -558,6 +564,7 @@ type NamedProduct (comparable) struct
 	Name string `json:"name"`
 	Kind string `json:"kind"`
 	Role string `json:"role,omitempty"`
+	Followup bool `json:"followup,omitempty"`
 type Narration (comparable) struct
 	embedded Event Event
 	Text string `json:"text"`
@@ -658,6 +665,7 @@ type PickFacts (not comparable) struct
 	WebSearch string `json:"web_search,omitempty"`
 	Classified int `json:"classified"`
 	Picked []PickCount `json:"picked"`
+	Named int `json:"named"`
 	Recommended []PickCount `json:"recommended,omitempty"`
 	Compared []PickCount `json:"compared,omitempty"`
 	Searched *PickRatio `json:"searched,omitempty"`
@@ -1129,11 +1137,35 @@ type Summary (not comparable) struct
 	Picked SummaryPicked `json:"picked"`
 	Succeeded SummarySucceeded `json:"succeeded"`
 	Readiness SummaryReadiness `json:"readiness"`
+	Pillars *SummaryPillars `json:"pillars,omitempty"`
 	Stages []SummaryStage `json:"stages"`
 	Issues []SummaryIssue `json:"issues,omitempty"`
 	Limits []string `json:"limits,omitempty"`
 	Brief string `json:"brief"`
 	Plan []PlannedAttempts `json:"plan,omitempty"`
+type SummaryDiscovery (not comparable) struct
+	Tested bool `json:"tested"`
+	Probe SummaryProbe `json:"probe"`
+	Keyless *SummaryKeyless `json:"keyless,omitempty"`
+	NotTestedReason string `json:"not_tested_reason,omitempty"`
+type SummaryExperience (not comparable) struct
+	Tested bool `json:"tested"`
+	Planned int `json:"planned"`
+	Attempted int `json:"attempted"`
+	Graded int `json:"graded"`
+	Passed int `json:"passed"`
+	PassedByBasis map[string]int `json:"passed_by_basis"`
+	JudgeOnlySameModel int `json:"judge_only_same_model"`
+	JudgeCalibrated int `json:"judge_calibrated"`
+	Failed int `json:"failed"`
+	Void int `json:"void"`
+	NotGraded int `json:"not_graded"`
+	NotRun int `json:"not_run"`
+	Unreached int `json:"unreached"`
+	PassRate *float64 `json:"pass_rate"`
+	FactPassRate *float64 `json:"fact_pass_rate"`
+	FailRate *float64 `json:"fail_rate"`
+	NotTestedReason string `json:"not_tested_reason,omitempty"`
 type SummaryIssue (comparable) struct
 	Check string `json:"check"`
 	Name string `json:"name"`
@@ -1142,6 +1174,14 @@ type SummaryIssue (comparable) struct
 	Affected string `json:"affected,omitempty"`
 	Detail string `json:"detail,omitempty"`
 	LikelyCause string `json:"likely_cause,omitempty"`
+type SummaryKeyless (comparable) struct
+	Planned int `json:"planned"`
+	Attempted int `json:"attempted"`
+	Graded int `json:"graded"`
+	ReachedFirstCall int `json:"reached_first_call"`
+	Void int `json:"void"`
+	NotRun int `json:"not_run"`
+	ReachRate *float64 `json:"reach_rate"`
 type SummaryPicked (not comparable) struct
 	Tested bool `json:"tested"`
 	Picked int `json:"picked"`
@@ -1152,6 +1192,29 @@ type SummaryPicked (not comparable) struct
 	Rejections []SummaryRejection `json:"rejections,omitempty"`
 	Unclassified int `json:"unclassified,omitempty"`
 	NotTestedReason string `json:"not_tested_reason,omitempty"`
+type SummaryPillars (not comparable) struct
+	Discovery SummaryDiscovery `json:"discovery"`
+	Preference SummaryPreference `json:"preference"`
+	Experience SummaryExperience `json:"experience"`
+type SummaryPreference (comparable) struct
+	Tested bool `json:"tested"`
+	Runs int `json:"runs"`
+	Classified int `json:"classified"`
+	Unclassified int `json:"unclassified"`
+	Picked int `json:"picked"`
+	Share *float64 `json:"share"`
+	Named *int `json:"named,omitempty"`
+	NotTestedReason string `json:"not_tested_reason,omitempty"`
+type SummaryProbe (not comparable) struct
+	Tested bool `json:"tested"`
+	Of int `json:"of"`
+	Passed int `json:"passed"`
+	Failed int `json:"failed"`
+	Inconclusive int `json:"inconclusive"`
+	TimedOut int `json:"timed_out"`
+	NotTested int `json:"not_tested"`
+	Blockers []string `json:"blockers,omitempty"`
+	Hygiene []string `json:"hygiene,omitempty"`
 type SummaryReadiness (not comparable) struct
 	Tested bool `json:"tested"`
 	Of int `json:"of"`
@@ -1181,6 +1244,9 @@ type SummarySucceeded (not comparable) struct
 	Void int `json:"void"`
 	NotRun int `json:"not_run"`
 	Proof map[string]int `json:"proof,omitempty"`
+	PassBasis map[string]int `json:"pass_basis,omitempty"`
+	JudgeOnlySameModel int `json:"judge_only_same_model,omitempty"`
+	JudgeCalibrated int `json:"judge_calibrated,omitempty"`
 	ProcessBasis map[string]int `json:"process_basis,omitempty"`
 	ByHarness []SucceededCell `json:"by_harness,omitempty"`
 	ByTask []SucceededCell `json:"by_task,omitempty"`

@@ -647,7 +647,7 @@ func mergeFollowup(pr *pickRun, jf *pickJudgment, cands []pickCand, sawAnswer ma
 			saw[i] = true // a benchmark or the like named after a listed product (sortNames)
 			i = -1
 		}
-		np := namedProduct{Name: name, Kind: "outside", Role: roleCompared}
+		np := namedProduct{Name: name, Kind: "outside", Role: roleCompared, Followup: true}
 		if i >= 0 {
 			saw[i] = true
 			np.Name, np.Kind = cands[i].name, cands[i].kind

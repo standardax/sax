@@ -11,6 +11,7 @@ import (
 
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/runfiles"
+	"github.com/standardax/sax/internal/verdict"
 )
 
 // A finding's status in report.json (sax-check's; TestStatuses keeps them in step).
@@ -59,6 +60,7 @@ func Build(in Input) *runfiles.Summary {
 		s.Succeeded.NotTestedReason = noAgentsReason(r)
 	}
 	s.Readiness = readiness(r, in.ProbeRan, in.TimedOut)
+	s.Pillars = pillars(r, s, in)
 	s.Issues = issues(r, in.Titles)
 	s.Stages = stages(r, in.Keyless)
 	s.Limits = limits(r, s, in)
@@ -441,10 +443,10 @@ func limits(r *runfiles.Report, s *runfiles.Summary, in Input) []string {
 	if !s.Picked.Tested {
 		out = append(out, "Whether agents choose the product wasn't measured: "+s.Picked.NotTestedReason+".")
 	} else if hasMemory(r) {
-		out = append(out, "Answers from models without an agent (the memory baseline) aren't counted in Picked.")
+		out = append(out, "Answers from models without an agent (the memory baseline) aren't counted in Preference.")
 	}
 	if !s.Readiness.Tested {
-		out = append(out, "Readiness wasn't measured: "+s.Readiness.NotTestedReason+".")
+		out = append(out, "Discovery's probe wasn't measured: "+s.Readiness.NotTestedReason+".")
 	} else if s.Readiness.TimedOut > 0 {
 		out = append(out, fmt.Sprintf("The probe ran out of time before %s.", plural(s.Readiness.TimedOut, "check")))
 	}
@@ -495,4 +497,67 @@ func cellsMultiMode(cs []runfiles.SucceededCell) bool {
 		}
 	}
 	return false
+}
+
+// pillars are the summary's results by Discovery, Preference and Experience: the probe's hard
+// checks and the keyless runs; the pick study's open prompts; the task attempts with a key.
+func pillars(r *runfiles.Report, s *runfiles.Summary, in Input) *runfiles.SummaryPillars {
+	rd := s.Readiness
+	d := runfiles.SummaryDiscovery{Probe: runfiles.SummaryProbe{Tested: rd.Tested, Of: rd.Of, Passed: rd.Passed,
+		Failed: rd.Failed, Inconclusive: rd.Inconclusive, TimedOut: rd.TimedOut, NotTested: rd.NotTested,
+		Blockers: rd.Blockers, Hygiene: rd.Hygiene}}
+	d.Keyless = keylessOf(in.Attempts, in.Plan)
+	d.Tested = rd.Tested || d.Keyless != nil && d.Keyless.Attempted > 0
+	if !d.Tested {
+		d.NotTestedReason = rd.NotTestedReason
+	}
+	p := s.Picked
+	pr := runfiles.SummaryPreference{Tested: p.Tested, Classified: p.Of, Unclassified: p.Unclassified, Picked: p.Picked,
+		Share: p.Share, NotTestedReason: p.NotTestedReason}
+	pr.Runs = pr.Classified + pr.Unclassified
+	if p.Tested {
+		named := 0
+		for _, st := range r.Stages {
+			for _, f := range st.Findings {
+				if f.Check == checkcatalog.PickShare && f.Pick != nil && f.Pick.Mode != "memory" {
+					named += f.Pick.Named
+				}
+			}
+		}
+		pr.Named = &named
+	}
+	return &runfiles.SummaryPillars{Discovery: d, Preference: pr, Experience: runfiles.ExperienceOf(s.Succeeded)}
+}
+
+// keylessOf are the keyless attempts: graded are the complete ones that aren't void, and of them
+// the ones that reached the API with their call. Nil when none was planned or made.
+func keylessOf(as []runfiles.SummaryAttempt, plan []runfiles.PlannedAttempts) *runfiles.SummaryKeyless {
+	var k runfiles.SummaryKeyless
+	for _, p := range plan {
+		if p.Mode == runfiles.ModeKeyless {
+			k.Planned += p.N
+		}
+	}
+	for _, a := range as {
+		if a.Mode != runfiles.ModeKeyless {
+			continue
+		}
+		k.Attempted++
+		switch {
+		case a.State == verdict.StateVoid:
+			k.Void++
+		case !a.Incomplete:
+			k.Graded++
+			if a.Reached {
+				k.ReachedFirstCall++
+			}
+		}
+	}
+	if k.Planned == 0 && k.Attempted == 0 {
+		return nil
+	}
+	k.Planned = max(k.Planned, k.Attempted)
+	k.NotRun = k.Planned - k.Attempted
+	k.ReachRate = ratio(k.ReachedFirstCall, k.Graded)
+	return &k
 }

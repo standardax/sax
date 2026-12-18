@@ -74,6 +74,9 @@ func (b *builder) addAttempt(task, h, mode string, r results.Run, tr *taskRun) {
 	if tr != nil && mode != modeKeyless && (legacy || mode == modeAccountless) {
 		a.Unreached = !reachedAPI(*tr)
 	}
+	if tr != nil && mode == modeKeyless {
+		a.Reached = reachedAPI(*tr) // Discovery's keyless reach; Succeeded leaves keyless out
+	}
 	b.attempts = append(b.attempts, a)
 }
 

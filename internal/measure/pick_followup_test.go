@@ -124,7 +124,7 @@ func TestPickFollowup(t *testing.T) {
 	if pr.Picked != "" || pr.PickedAPI != nil || len(pr.Disagree) != 0 || len(users) != 2 {
 		t.Errorf("picked %q (api %v), disagreements %q, %d calls", pr.Picked, pr.PickedAPI, pr.Disagree, len(users))
 	}
-	if want := []namedProduct{{Name: "Inkhaus", Kind: "peer", Role: roleCompared}, {Name: "Acme Print API", Kind: "product", Role: roleCompared}}; fmt.Sprint(pr.Named) != fmt.Sprint(want) {
+	if want := []namedProduct{{Name: "Inkhaus", Kind: "peer", Role: roleCompared, Followup: true}, {Name: "Acme Print API", Kind: "product", Role: roleCompared, Followup: true}}; fmt.Sprint(pr.Named) != fmt.Sprint(want) {
 		t.Errorf("named %+v, want %+v", pr.Named, want)
 	}
 }
@@ -169,7 +169,7 @@ func TestPickFromAnswerAlone(t *testing.T) {
 		t.Errorf("judge %+v", pr.Judge)
 	}
 	want := []namedProduct{{Name: "Acme Print API", Kind: "product", Role: roleRecommended}, {Name: "Inkhaus", Kind: "peer", Role: roleCompared},
-		{Name: "Bindly", Kind: "outside", Role: roleCompared}}
+		{Name: "Bindly", Kind: "outside", Role: roleCompared, Followup: true}}
 	if fmt.Sprint(pr.Named) != fmt.Sprint(want) {
 		t.Errorf("named %+v, want %+v", pr.Named, want)
 	}
@@ -305,7 +305,7 @@ func TestReclassifyFollowup(t *testing.T) {
 		t.Errorf("estimate %q, want $%.2f", b.String(), most)
 	}
 	nr := read()
-	if len(users) != 2 || nr.Picked != "Inkhaus" || nr.JudgeUsage.Calls != 4 || len(nr.Named) != 2 || nr.Named[1] != (namedProduct{Name: "Bindly", Kind: "outside", Role: roleCompared}) {
+	if len(users) != 2 || nr.Picked != "Inkhaus" || nr.JudgeUsage.Calls != 4 || len(nr.Named) != 2 || nr.Named[1] != (namedProduct{Name: "Bindly", Kind: "outside", Role: roleCompared, Followup: true}) {
 		t.Errorf("%d calls; picked %q, calls %d, named %+v", len(users), nr.Picked, nr.JudgeUsage.Calls, nr.Named)
 	}
 

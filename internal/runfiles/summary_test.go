@@ -197,3 +197,66 @@ func TestEvidenceCriteria(t *testing.T) {
 		}
 	}
 }
+
+// TestPassBasis: a pass's basis is facts alone, a fact and a deciding judge, a judge alone, or
+// legacy and unknown, never a fact on a class sax can't place.
+func TestPassBasis(t *testing.T) {
+	held := func(reads string, judged, proves bool) verdict.Assertion {
+		a := verdict.Assertion{Description: "it worked", Applied: true, Pass: true, Proves: proves, Reads: reads}
+		if judged {
+			a.Source, a.Judge = verdict.SourceJudged, &verdict.JudgeRun{Model: "m"}
+		}
+		return a
+	}
+	advisory := held("judge", true, false)
+	advisory.Role = verdict.RoleAdvises
+	notApplied := held("judge_evidence", true, true)
+	notApplied.Applied = false
+	v := func(as ...verdict.Assertion) verdict.Run { return verdict.Run{SchemaVersion: 5, Assertions: as} }
+	for _, c := range []struct {
+		name string
+		v    verdict.Run
+		want string
+	}{
+		{"the vendor's state", v(held("vendor_state", false, true)), PassFact},
+		{"a state transition", v(held("state_transition", false, true)), PassFact},
+		{"an answered read", v(held("answer", false, true)), PassFact},
+		{"a fact beside an advisory judge", v(held("vendor_state", false, true), advisory), PassFact},
+		{"a fact beside a judge that didn't apply", v(held("answer", false, true), notApplied), PassFact},
+		{"a fact and a deciding judge of the conversation", v(held("answer", false, true), held("reply", true, false)), PassJudgeDependent},
+		{"a fact and an evidence judge", v(held("response", false, true), held("judge_evidence", true, true)), PassJudgeDependent},
+		{"an evidence judge alone", v(held("judge_evidence", true, true)), PassJudgeOnly},
+		{"a judged file", v(held("workspace", true, true)), PassJudgeOnly},
+		{"the agent's reply", v(held("reply", false, true)), PassUnknown},
+		{"a class this sax doesn't know", v(held("from_the_future", false, true)), PassUnknown},
+		{"no proof named", v(held("activity", false, false)), PassLegacy},
+		{"before proof", verdict.Run{SchemaVersion: 4}, PassLegacy},
+	} {
+		if got, _ := passBasisOf(c.v); got != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
+	}
+	// A judge-dependent pass's deciding judge is calibrated by its own criteria and model.
+	a := SummaryAttemptOf("t", "h", "keyed", &rec.Record{}, &verdict.Run{SchemaVersion: 5, State: verdict.StatePass,
+		Assertions: []verdict.Assertion{held("answer", false, true), held("reply", true, false)}})
+	as := []SummaryAttempt{a}
+	CalibrateAttempts(as, []JudgeCalibration{{Task: "t", Criteria: "it worked", Model: "m", Calibrated: true}})
+	if as[0].PassBasis != PassJudgeDependent || !as[0].JudgeCalibrated || as[0].Proof != BasisVendorResponse {
+		t.Errorf("calibrated judge-dependent: %+v", as[0])
+	}
+	same := SummaryAttemptOf("t", "h", "keyed", &rec.Record{}, &verdict.Run{SchemaVersion: 5, State: verdict.StatePass, JudgeSameModel: true,
+		Assertions: []verdict.Assertion{held("judge_evidence", true, true)}})
+	pass := func(b string) SummaryAttempt { a := att("t", "h", "keyed", verdict.StatePass); a.PassBasis = b; return a }
+	s := SummarizeSucceeded([]SummaryAttempt{pass(PassFact), pass(PassFact), same, pass(""), att("t", "h", "keyed", verdict.StateFail)}, nil, nil)
+	if s.PassBasis[PassFact] != 2 || s.PassBasis[PassJudgeOnly] != 1 || s.PassBasis[PassLegacy] != 1 || s.JudgeOnlySameModel != 1 {
+		t.Errorf("counts: %+v", s)
+	}
+	e := ExperienceOf(s)
+	if e.Graded != 5 || e.Passed != 4 || *e.FactPassRate != 0.4 || *e.PassRate != 0.8 || *e.FailRate != 0.2 || e.PassedByBasis[PassJudgeDependent] != 0 ||
+		e.PassedByBasis[PassLegacy] != 1 || len(e.PassedByBasis) != 4 {
+		t.Errorf("experience: %+v", e)
+	}
+	if e := ExperienceOf(SummarizeSucceeded(nil, nil, nil)); e.Tested || e.PassRate != nil || len(e.PassedByBasis) != 3 {
+		t.Errorf("untested: %+v", e)
+	}
+}

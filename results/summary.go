@@ -27,6 +27,31 @@ type (
 	SummaryStage = runfiles.SummaryStage
 	// SummaryIssue is one of the product's problems, ranked by its evidence.
 	SummaryIssue = runfiles.SummaryIssue
+	// SummaryPillars are the results by Discovery, Preference and Experience.
+	SummaryPillars = runfiles.SummaryPillars
+	// SummaryDiscovery is the probe's hard checks and the keyless runs.
+	SummaryDiscovery = runfiles.SummaryDiscovery
+	// SummaryProbe is the probe's hard checks.
+	SummaryProbe = runfiles.SummaryProbe
+	// SummaryKeyless are the keyless runs, and how many reached a first call.
+	SummaryKeyless = runfiles.SummaryKeyless
+	// SummaryPreference is the pick study's open prompts.
+	SummaryPreference = runfiles.SummaryPreference
+	// SummaryExperience is the attempts with a key, every pass by its basis.
+	SummaryExperience = runfiles.SummaryExperience
+)
+
+// ExperienceOf is the Experience pillar of a Succeeded block (SummarizeAttempts' for runs with
+// no report.json).
+func ExperienceOf(su SummarySucceeded) SummaryExperience { return runfiles.ExperienceOf(su) }
+
+// The bases of a pass by what decided it (SummarySucceeded.PassBasis, SummaryExperience.PassedByBasis).
+const (
+	PassFact           = runfiles.PassFact           // "fact"
+	PassJudgeDependent = runfiles.PassJudgeDependent // "judge_dependent"
+	PassJudgeOnly      = runfiles.PassJudgeOnly      // "judge_only"
+	PassLegacy         = runfiles.PassLegacy         // "legacy"
+	PassUnknown        = runfiles.PassUnknown        // "unknown"
 )
 
 // Attempt is one task attempt for SummarizeAttempts: its run and the task, harness and mode
