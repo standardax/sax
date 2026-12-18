@@ -383,7 +383,7 @@ needs its row in the table, by hand.
 
 - `internal/authoring`: 180 lines; imports nothing from the module.
 
-- `internal/brief`: 1.6k lines; imports mcptool, probe, sandbox.
+- `internal/brief`: 2.2k lines; imports mcptool, probe, sandbox.
 
 - `internal/bundle`: 3.1k lines; imports detect, llm, proctrace, rec, redact.
 
