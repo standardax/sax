@@ -215,6 +215,43 @@ func TestExpandQuietWhenClean(t *testing.T) {
 	}
 }
 
+// config expand --format json carries its warnings beside the document, on stdout, in one
+// object (a reader of stdout alone sees them); in text, the document is as it was.
+func TestExpandJSONWarnings(t *testing.T) {
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "sax.yaml")
+	os.WriteFile(cfg, []byte(fixBase+"cases:\n  - id: ops/x\n    guards: [read-only]\n    docs: [https://acme-mail.example/docs/emails]\n    task: Did it bounce?\n    standard: {skip: [stray]}\n    verify:\n      - reads: 'GET /emails/x'\n        body: {last_event: bounced}\n      - reply_mentions: [bounced]\n"), 0o644)
+	code, out, errs := runConfig(t, "expand", "-config", cfg, "--format", "json")
+	var res struct {
+		Document json.RawMessage       `json:"document"`
+		Warnings []configv2.Diagnostic `json:"warnings"`
+	}
+	if code != 0 || errs != "" || json.Unmarshal([]byte(out), &res) != nil || len(res.Warnings) != 1 || res.Warnings[0].Code != "W-STANDARD-OFF" || !json.Valid(res.Document) {
+		t.Errorf("json: %d %q %q", code, out, errs)
+	}
+	code, out, errs = runConfig(t, "expand", "-config", cfg, "-map", "--format", "json")
+	var m map[string]json.RawMessage
+	if code != 0 || json.Unmarshal([]byte(out), &m) != nil || m["warnings"] == nil || m["map"] == nil {
+		t.Errorf("map json: %d %q %q", code, out, errs)
+	}
+	code, out, errs = runConfig(t, "expand", "-config", cfg)
+	if code != 0 || !strings.Contains(errs, "W-STANDARD-OFF") || !json.Valid([]byte(out)) || strings.Contains(out, `"warnings"`) {
+		t.Errorf("text: %d %q %q", code, out, errs)
+	}
+}
+
+// config -h prints its usage and exits 0 whatever follows it (the global --format json among
+// them).
+func TestConfigHelpWithFlags(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := entry(t.Context(), []string{"--format", "json", "config", "-h"}, &out, &errb); code != 0 || !strings.Contains(out.String(), "usage: sax-check config") {
+		t.Errorf("%d %q %q", code, out.String(), errb.String())
+	}
+	if code, out, _ := runConfig(t, "--help", "--format", "json"); code != 0 || !strings.Contains(out, "usage: sax-check config") {
+		t.Errorf("%d %q", code, out)
+	}
+}
+
 func mustRead(t *testing.T, p string) string {
 	t.Helper()
 	b, err := os.ReadFile(p)
@@ -248,6 +285,17 @@ func TestCheckReportsPickRepo(t *testing.T) {
 	if code, out, _ := runConfig(t, "check", "-config", cfg); code != 1 || !strings.Contains(out, "pick.repo") || !strings.Contains(out, "names the product") {
 		t.Errorf("a starter folder naming the product: %d %s", code, out)
 	}
+	// Placed where the config wrote the starter folder, not at the root file's start.
+	_, out, _ := runConfig(t, "check", "-config", cfg, "--format", "json")
+	var res struct{ Diagnostics []configv2.Diagnostic }
+	json.Unmarshal([]byte(out), &res)
+	placed := false
+	for _, d := range res.Diagnostics {
+		placed = placed || d.Code == "V-CONFIG" && d.File == "sax.yaml" && d.Line > 1 && d.Path == "/pick/repo"
+	}
+	if !placed {
+		t.Errorf("the starter folder's finding has no place: %s", out)
+	}
 	os.RemoveAll(filepath.Join(dir, "starter"))
 	outside := t.TempDir()
 	os.WriteFile(filepath.Join(outside, "notes.md"), []byte("x"), 0o644)
@@ -260,12 +308,37 @@ func TestCheckReportsPickRepo(t *testing.T) {
 // A downstream problem in a v2 config has its file, line and column as fields, its own code, and
 // the expansion's pointer as its path.
 func TestDownstreamStructured(t *testing.T) {
-	d := problemDiagnostic(saxconfigProblem("cases/ops.yaml:12:7 (expanded /cases/0/checks/2)", "V-H2H-BARE the use case is bare"), "V-LOAD", configv2.Error, "sax.yaml")
+	d := problemDiagnostic(saxconfigProblem("cases/ops.yaml:12:7 (expanded /cases/0/checks/2)", "V-H2H-BARE the use case is bare"), "V-LOAD", configv2.Error, "sax.yaml", nil)
 	if d.File != "cases/ops.yaml" || d.Line != 12 || d.Col != 7 || d.Path != "/cases/0/checks/2" || d.Code != "V-H2H-BARE" || d.Message != "the use case is bare" {
 		t.Errorf("%+v", d)
 	}
-	d = problemDiagnostic(saxconfigProblem("", "something wrong"), "V-LOAD", configv2.Error, "/x/sax.yaml")
+	d = problemDiagnostic(saxconfigProblem("", "something wrong"), "V-LOAD", configv2.Error, "/x/sax.yaml", nil)
 	if d.File != "sax.yaml" || d.Code != "V-LOAD" {
 		t.Errorf("%+v", d)
+	}
+	// A pointer the loader didn't place (a test's failure) is placed through the source map,
+	// at the nearest pointer above it the v2 config wrote; the file is always a file, the
+	// pointer always the path.
+	exp := &configv2.Expansion{SourceMap: map[string]configv2.Pos{"/tests/2": {File: "tests.yaml", Line: 24, Col: 5}}}
+	d = problemDiagnostic(saxconfigProblem("/tests/2/expect", "the test fails"), "V-TEST", configv2.Error, "/x/sax.yaml", exp)
+	if d.File != "tests.yaml" || d.Line != 24 || d.Col != 5 || d.Path != "/tests/2/expect" || d.Code != "V-TEST" {
+		t.Errorf("mapped: %+v", d)
+	}
+	for _, e := range []*configv2.Expansion{exp, nil} {
+		d = problemDiagnostic(saxconfigProblem("/tests/9", "the test fails"), "V-TEST", configv2.Error, "/x/sax.yaml", e)
+		if d.File != "sax.yaml" || d.Line != 0 || d.Path != "/tests/9" {
+			t.Errorf("unmapped: %+v", d)
+		}
+	}
+	// Several problems in one message: one code, never repeated in the message.
+	d = problemDiagnostic(saxconfigProblem("/pick/prompts/0/id", "V-CONFIG pick.prompts[0].id: want an ID\npick.repo: not a folder"), "V-CONFIG", configv2.Error, "/x/vendor.json", nil)
+	if d.Code != "V-CONFIG" || strings.HasPrefix(d.Message, "V-") || !strings.Contains(d.Message, "\npick.repo") {
+		t.Errorf("several problems: %+v", d)
+	}
+	if p := fieldPointer("pick.prompts[0].id: want an ID"); p != "/pick/prompts/0/id" {
+		t.Errorf("fieldPointer %q", p)
+	}
+	if p := fieldPointer("the config isn't valid"); p != "" {
+		t.Errorf("fieldPointer %q", p)
 	}
 }

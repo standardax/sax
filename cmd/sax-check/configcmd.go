@@ -52,7 +52,8 @@ const configUsage = `usage: sax-check config check|expand|flatten|schema [flags]
 
 // runConfigCmd is sax-check config: the v2 format's commands.
 func runConfigCmd(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
+	// Help first, whatever follows it (sax-check --format json config -h passes the format on).
+	if len(args) > 0 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
 		fmt.Fprintln(stdout, configUsage)
 		return 0
 	}
@@ -128,8 +129,16 @@ func runConfigCmd(args []string, stdout, stderr io.Writer) int {
 		if exp == nil {
 			return code
 		}
-		if len(ds) > 0 {
-			printDiagnostics(ds, *format, stderr) // warnings; nothing at all when clean
+		// Under --format json, one object on stdout: the document (or the map) and the
+		// warnings beside it, which a reader of stdout alone would otherwise never see. In
+		// text, the document as it is, and the warnings on stderr (nothing when clean).
+		asJSON := *format == "json"
+		if len(ds) > 0 && !asJSON {
+			printDiagnostics(ds, *format, stderr)
+		}
+		warnings := ds
+		if warnings == nil {
+			warnings = configv2.Diagnostics{}
 		}
 		if *withMap {
 			m := map[string]string{}
@@ -140,8 +149,16 @@ func runConfigCmd(args []string, stdout, stderr io.Writer) int {
 			if assets == nil {
 				assets = []configv2.Asset{}
 			}
-			printJSON(stdout, map[string]any{"digest": exp.Digest, "defaults_rev": configv2.DefaultsRev, "sax_rev": exp.SaxRev,
-				"assets": assets, "map": m, "origins": exp.Origins})
+			out := map[string]any{"digest": exp.Digest, "defaults_rev": configv2.DefaultsRev, "sax_rev": exp.SaxRev,
+				"assets": assets, "map": m, "origins": exp.Origins}
+			if asJSON {
+				out["warnings"] = warnings
+			}
+			printJSON(stdout, out)
+			return 0
+		}
+		if asJSON {
+			printJSON(stdout, map[string]any{"document": json.RawMessage(exp.Document), "warnings": warnings})
 			return 0
 		}
 		stdout.Write(exp.Document)
@@ -189,7 +206,7 @@ func configCheck(path, format string, stdout, stderr io.Writer) int {
 }
 
 // loadCodeRE is a v1 problem's own finding code at the start of its message.
-var loadCodeRE = regexp.MustCompile(`^([VW]-[A-Z][A-Z0-9-]+) (.*)$`)
+var loadCodeRE = regexp.MustCompile(`(?s)^([VW]-[A-Z][A-Z0-9-]+) (.*)$`)
 
 // checkDiagnostics are every finding config check reports for the config at path.
 func checkDiagnostics(path string) configv2.Diagnostics {
@@ -215,9 +232,10 @@ func checkDiagnostics(path string) configv2.Diagnostics {
 // downstreamDiagnostics are what the loaders past the v2 reader find in the config at path (v
 // its version): the v1 loader's problems and warnings, the folders' findings, sax-check's own
 // fields (the pick study among them), and the config's tests. Each has its own code (a V- or
-// W- code at the start of its message, else V-LOAD, W-LOAD, V-FOLDER, V-CONFIG, V-TEST) and,
-// for a v2 config, the file, line and column it came from, with the expansion's pointer as
-// its path.
+// W- code at the start of its message, else V-LOAD, W-LOAD, V-FOLDER, V-CONFIG, V-TEST); its
+// file is always a file (the root's, or for a v2 config the file, line and column the
+// expansion's source map gives), and its path the logical place (the expansion's pointer, or
+// the field a loader named), never the other way round.
 func downstreamDiagnostics(path string, v int) configv2.Diagnostics {
 	var ds configv2.Diagnostics
 	c, err := saxconfig.Open(path, nil)
@@ -225,30 +243,32 @@ func downstreamDiagnostics(path string, v int) configv2.Diagnostics {
 		var ps saxconfig.Problems
 		if errors.As(err, &ps) {
 			for _, p := range ps {
-				ds = append(ds, problemDiagnostic(p, "V-LOAD", configv2.Error, path))
+				ds = append(ds, problemDiagnostic(p, "V-LOAD", configv2.Error, path, nil))
 			}
 		} else {
 			ds = append(ds, configv2.Diagnostic{File: filepath.Base(path), Code: "V-LOAD", Level: configv2.Error, Message: err.Error()})
 		}
 		return ds
 	}
+	exp := c.Expansion
 	for _, w := range c.Warnings {
 		if v == 2 && strings.HasPrefix(w.Message, "W-") && !strings.Contains(w.Path, "(expanded ") {
 			continue // the v2 finding, listed above
 		}
-		ds = append(ds, problemDiagnostic(w, "W-LOAD", configv2.Warning, path))
+		ds = append(ds, problemDiagnostic(w, "W-LOAD", configv2.Warning, path, exp))
 	}
 	for _, f := range c.Findings {
-		ds = append(ds, problemDiagnostic(f, "V-FOLDER", configv2.Error, path))
+		ds = append(ds, problemDiagnostic(f, "V-FOLDER", configv2.Error, path, exp))
 	}
-	// sax-check's own fields: the pick study's repo among them. Its problems are the config's.
+	// sax-check's own fields: the pick study's repo among them. Its problems are the config's,
+	// placed by the field the loader names ("pick.repo: ...").
 	if vc, err := LoadConfig(path); err != nil {
 		msg := strings.TrimPrefix(err.Error(), path+": ")
 		code := "V-CONFIG"
 		if m := loadCodeRE.FindStringSubmatch(msg); m != nil {
 			code, msg = m[1], m[2]
 		}
-		ds = append(ds, configv2.Diagnostic{File: filepath.Base(path), Code: code, Level: configv2.Error, Message: msg})
+		ds = append(ds, problemDiagnostic(saxconfig.Problem{Path: fieldPointer(msg), Message: code + " " + msg}, "V-CONFIG", configv2.Error, path, exp))
 	} else if vc.Pick != nil && vc.guardsLeft != nil {
 		ds = append(ds, configv2.Diagnostic{File: filepath.Base(path), Code: "W-PREFERENCE-GUARDS", Level: configv2.Warning,
 			Message: "preference run refuses this config: its guards are in the config-suite form, which sax-check's pick step doesn't apply",
@@ -257,7 +277,7 @@ func downstreamDiagnostics(path string, v int) configv2.Diagnostics {
 	for _, r := range append(c.RunTests(), c.RunGuardTests()...) {
 		if len(r.Failures) > 0 {
 			ds = append(ds, problemDiagnostic(saxconfig.Problem{Path: r.Path, Message: fmt.Sprintf("the test %q fails: %s", r.Name, strings.Join(r.Failures, "; "))},
-				"V-TEST", configv2.Error, path))
+				"V-TEST", configv2.Error, path, exp))
 		}
 	}
 	return ds
@@ -267,11 +287,26 @@ func downstreamDiagnostics(path string, v int) configv2.Diagnostics {
 // pointer)".
 var v2PlaceRE = regexp.MustCompile(`^(.+):(\d+):(\d+) \(expanded (.*)\)$`)
 
+// fieldRE is a field a loader's message starts with: "pick.prompts[0].id: ...".
+var fieldRE = regexp.MustCompile(`^([a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*|\[\d+\])*): `)
+
+// fieldPointer is the JSON Pointer of the field msg starts with (pick.prompts[0] is
+// /pick/prompts/0), "" when it starts with none.
+func fieldPointer(msg string) string {
+	m := fieldRE.FindStringSubmatch(msg)
+	if m == nil {
+		return ""
+	}
+	return "/" + strings.NewReplacer(".", "/", "[", "/", "]", "").Replace(m[1])
+}
+
 // problemDiagnostic is a downstream problem as a finding: its own code when its message starts
-// with one (else code), and its place structured (file, line, column, the expansion's pointer as
-// its path) when it's a v2 config's.
-func problemDiagnostic(p saxconfig.Problem, code string, level configv2.Level, path string) configv2.Diagnostic {
-	d := configv2.Diagnostic{File: p.Path, Code: code, Level: level, Message: p.Message}
+// with one (else code). Its file is a file: the one its v2 place names, else, for a pointer into
+// a v2 config's expansion (exp), the place the source map gives the pointer or the nearest
+// one above it, else the config's root file. Its path is the logical place (the pointer, or
+// whatever else the loader named).
+func problemDiagnostic(p saxconfig.Problem, code string, level configv2.Level, path string, exp *configv2.Expansion) configv2.Diagnostic {
+	d := configv2.Diagnostic{File: filepath.Base(path), Code: code, Level: level, Message: p.Message, Path: p.Path}
 	if m := loadCodeRE.FindStringSubmatch(p.Message); m != nil {
 		d.Code, d.Message = m[1], m[2] // a check's own code ("V-H2H-BARE pick.head_to_head[0]: ...")
 	}
@@ -279,10 +314,24 @@ func problemDiagnostic(p saxconfig.Problem, code string, level configv2.Level, p
 		d.File, d.Path = m[1], m[4]
 		d.Line, _ = strconv.Atoi(m[2])
 		d.Col, _ = strconv.Atoi(m[3])
-	} else if d.File == "" {
-		d.File = filepath.Base(path)
+	} else if pos, ok := placeOf(exp, p.Path); ok {
+		d.File, d.Line, d.Col = pos.File, pos.Line, pos.Col
 	}
 	return d
+}
+
+// placeOf is where the v2 config wrote the expansion's pointer ptr, or the nearest pointer above
+// it the source map holds; false for a v1 config (exp nil) or anything that isn't a pointer.
+func placeOf(exp *configv2.Expansion, ptr string) (configv2.Pos, bool) {
+	if exp == nil || !strings.HasPrefix(ptr, "/") {
+		return configv2.Pos{}, false
+	}
+	for p := ptr; p != ""; p = p[:strings.LastIndexByte(p, '/')] {
+		if pos, ok := exp.SourceMap[p]; ok && pos.File != "" {
+			return pos, true
+		}
+	}
+	return configv2.Pos{}, false
 }
 
 // printDiagnostics writes findings one a line, or as JSON; "no findings" when there are none.

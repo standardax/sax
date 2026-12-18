@@ -94,6 +94,7 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	c.sayConfigWarnings(stderr)
 	if c.guardsLeft != nil {
 		fmt.Fprintln(stderr, c.guardsLeft)
 		return 2

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/standardax/sax/internal/configv2"
 	"github.com/standardax/sax/saxconfig"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -28,6 +29,18 @@ type Config struct {
 	// expansion is the v2 config this one was expanded from (nil for v1): the plan's identity
 	// is its digest, the one this config was built from (configIdentity), never a second read.
 	expansion *configv2.Expansion
+	// v2Warnings are the v2 config's warnings (W-STANDARD-OFF, W-ASSET-LARGE...), for every
+	// command that loads it to say (sayConfigWarnings).
+	v2Warnings configv2.Diagnostics
+}
+
+// sayConfigWarnings writes a v2 config's warnings on w, one a line, each "warning: " and the
+// finding, as cases mode says them: a pillar that loads the config says what config check
+// would warn about.
+func (c *Config) sayConfigWarnings(w io.Writer) {
+	for _, d := range c.v2Warnings {
+		fmt.Fprintln(w, "warning:", d.String())
+	}
 }
 
 // compileOutcomes compiles every task's outcome check (tasks[].outcome), its problems pointing
@@ -133,7 +146,8 @@ func LoadConfig(path string) (*Config, error) {
 	}
 	// A v2 config (sax.yaml) is read as its expansion, a v1 one as it is.
 	var exp *configv2.Expansion
-	if b, exp, _, err = configv2.Document(path, b); err != nil {
+	var warns configv2.Diagnostics
+	if b, exp, warns, err = configv2.Document(path, b); err != nil {
 		return nil, err
 	}
 	// A config suite's vendor.json holds cases and the rest beside sax-check's own fields:
@@ -146,7 +160,7 @@ func LoadConfig(path string) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	c := &Config{Config: *cc, guardsLeft: guardsLeft, expansion: exp}
+	c := &Config{Config: *cc, guardsLeft: guardsLeft, expansion: exp, v2Warnings: warns}
 	if err := c.Validate(); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
