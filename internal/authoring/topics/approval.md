@@ -1,5 +1,16 @@
 # Approval and spend
 
+## Rules
+
+- Ask "Do you own this product, or have its owner's consent to test it?" alone, before the first paid or keyed
+  command, and go on only on an explicit yes.
+- Every paid run gets its estimate, shown as printed, and the person's own `-max-usd` cap. Never choose the cap,
+  never pass `-yes`.
+- `experience record`, `validate -live`, `validate -judges`, `judge` and `accept` take no `-max-usd`: each needs the
+  person's own yes.
+- A `live` key runs only with the person's `-allow-live` and the code of the live-key notice; never turn `live` off
+  to get past a refusal.
+
 `config check` is offline and free. Everything after it needs a person:
 
 - the plan and its cost: `sax-check experience run -config sax.yaml -all -estimate-only` prints it (or `-case <id>`,

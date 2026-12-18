@@ -1,5 +1,12 @@
 # Writing sax.yaml
 
+## Rules
+
+- Start with `version: 2`, the product and its `api`; then cases, facts, guards, references.
+- No anchors, aliases, merge keys or tags; quote any value that starts with `{{` or could read as a number or a
+  boolean.
+- `config check --fix` makes mechanical fixes only; it never touches guards, keys or facts.
+
 A config is one file you write by hand, in YAML or JSON, that `sax-check` reads as it is: no generator, no build
 step. `sax-check config expand` shows what it expands into, for review only.
 

@@ -1,5 +1,11 @@
 # Starter repos and files
 
+## Rules
+
+- A starter app is a folder, `repo/<name>/`, named by the case's `repo:`; it needs `prepare` (with its lockfile) and
+  an `exercise` (`V-REPO-EXERCISE`).
+- Nothing in a repo or a reference may hold a key or name the product's competitors.
+
 A build case names a starter app in the config's folder: `repo: taskly` is `repo/taskly/`. sax copies it into the
 agent's workspace, and, for the exercise, prepares and starts it itself:
 

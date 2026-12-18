@@ -1,5 +1,14 @@
 # Guards
 
+## Rules
+
+- A case that changes nothing says `guards: [read-only]`: no kind adds it for you. A case whose proof needs a write
+  that read-only blocks is refused (`V-READONLY-WRITE`).
+- Name the vendor's live hosts in `no-production: {hosts: [...]}` at the top.
+- Guards are declared once at the top and a case may only add to them. Never relax, narrow or remove a guard to get
+  past a refusal, and never add `allow` entries the person didn't ask for.
+- Every real key has a `class` (`test` or `live`) and a `secret` reference; never a key's value in the file.
+
 Guards block requests the test account must never see. Declare them once at the top; a case can add guards, never
 remove one, and no automatic fix ever relaxes one.
 

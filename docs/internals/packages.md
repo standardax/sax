@@ -380,7 +380,7 @@ needs its row in the table, by hand.
 
 - `internal/appfile`: 30 lines; imports saxasset.
 
-- `internal/authoring`: 100 lines; imports nothing from the module.
+- `internal/authoring`: 180 lines; imports nothing from the module.
 
 - `internal/bundle`: 3.1k lines; imports detect, llm, proctrace, rec, redact.
 

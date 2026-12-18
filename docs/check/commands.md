@@ -39,8 +39,11 @@ from a fast judge, or decision-only) fails as the run would; a resolver's failur
   text) and the proxy's build. `--for preference` also fails on guards `preference run` refuses, and checks a config
   suite's own pick studies (`picks`) as any pick study's. One line per check, a `fix:` under each failure; exit 0 ready, 1 a check failed, 2 usage. `--for` checks
   only what that pillar needs: `discover` and `preference` never touch the product's key.
-- `sax-check instructions [topic]` prints how to write a config (`config`, `proof`, `verify`, `guards`, `tasks`,
-  `assets`, `approval`, `examples`, `convert`), with a passing and a failing case of each shape.
+- `sax-check instructions [topic]` prints how to write a config (`flow`, `config`, `tasks`, `verify`, `proof`,
+  `exercise`, `guards`, `assets`, `approval`, `examples`, `convert`), with a passing and a failing case of each shape;
+  `instructions skill` prints the whole `sax-author` skill, which is generated from the same text
+  ([skills/sax-author/SKILL.md](../../skills/sax-author/SKILL.md)). `--format json` gives `schema_version`, `topic`,
+  `topics`, `summaries` and `text`.
 - `--format json` on any command (in `command` and in notes, a value given for a flag named `*key*` or `*secret*`
   is shown as written only when it's a reference, an environment variable's name or the like, and otherwise by its
   length): stdout is one JSON document (`ok`, `exit`, `command`, the command's own JSON as
