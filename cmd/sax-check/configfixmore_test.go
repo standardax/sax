@@ -211,6 +211,21 @@ func TestFixCopyByContent(t *testing.T) {
 	if fi, err := os.Lstat(filepath.Join(work, "samples", "a.json")); err != nil || !fi.Mode().IsRegular() || mustRead(t, filepath.Join(work, "samples", "a.json")) != "{}" {
 		t.Errorf("the record through its link: %v %v", fi, err)
 	}
+	// A record linked out of the folder (absolute or relative) isn't read: the copy goes
+	// through a root on the folder, which follows no link out of it.
+	secret := filepath.Join(t.TempDir(), "outside.json")
+	os.WriteFile(secret, []byte(`{"outside": true}`), 0o644)
+	os.Symlink(secret, filepath.Join(dir, "samples", "abs.json"))
+	rel, _ := filepath.Rel(filepath.Join(dir, "samples"), secret)
+	os.Symlink(rel, filepath.Join(dir, "samples", "rel.json"))
+	for _, name := range []string{"samples/abs.json", "samples/rel.json"} {
+		if err := cp.copy(mustRoot(t, dir), fixInput{name: name, follow: true}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Lstat(filepath.Join(work, filepath.FromSlash(name))); err == nil {
+			t.Errorf("%s: a record out of the folder was copied", name)
+		}
+	}
 	for _, name := range []string{"starter/.git/HEAD", "repo/app/index.js", "repo/app/.git/HEAD", "repo/app/node_modules/m"} {
 		if _, err := os.Stat(filepath.Join(work, filepath.FromSlash(name))); err != nil {
 			t.Errorf("%s not copied", name)
@@ -289,4 +304,14 @@ func TestFixJSON(t *testing.T) {
 			t.Errorf("dry %v: %d %v %q %q", dry, code, err, o.String(), e.String())
 		}
 	}
+}
+
+func mustRoot(t *testing.T, dir string) *os.Root {
+	t.Helper()
+	r, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { r.Close() })
+	return r
 }
