@@ -1191,26 +1191,7 @@ func (b *builder) addPick(dir string) error {
 }
 
 func (b *builder) addPickRuns(dir string, rs []results.Run) {
-	var runs []pickRun
-	for _, r := range rs {
-		if r.Record != nil {
-			b.unregistered(r.Record) // an agent pick run's, classified or not
-		}
-		if r.Classification != nil {
-			rel, _ := filepath.Rel(filepath.Dir(dir), r.Dir)
-			b.rep.Spend.Agents += r.Classification.AgentUSD
-			b.rep.Spend.Judge += r.Classification.JudgeUSD
-			b.rep.Spend.Pick += r.Classification.AgentUSD + r.Classification.JudgeUSD
-			b.rep.PickRuns++
-			if h2hOf(r.Classification.Study) != "" {
-				continue // a head-to-head's: counted apart (addHeadToHeads)
-			}
-			if r.Classification.Incomplete != "" {
-				b.rep.PickIncomplete++
-			}
-			runs = append(runs, pickRun{dir: rel, c: r.Classification, rec: r.Record})
-		}
-	}
+	runs := b.openPickRuns(dir, rs)
 	b.addHeadToHeads(rs)
 	if len(runs) == 0 {
 		return
@@ -1763,4 +1744,30 @@ func (b *builder) addHeadToHeads(rs []results.Run) {
 		}
 		b.rep.HeadToHeads = append(b.rep.HeadToHeads, res)
 	}
+}
+
+// openPickRuns are the open prompts' pick runs of rs, each one's spend added to the report: a
+// head-to-head's runs are counted apart (addHeadToHeads), their spend here too.
+func (b *builder) openPickRuns(dir string, rs []results.Run) []pickRun {
+	var runs []pickRun
+	for _, r := range rs {
+		if r.Record != nil {
+			b.unregistered(r.Record) // an agent pick run's, classified or not
+		}
+		if r.Classification != nil {
+			rel, _ := filepath.Rel(filepath.Dir(dir), r.Dir)
+			b.rep.Spend.Agents += r.Classification.AgentUSD
+			b.rep.Spend.Judge += r.Classification.JudgeUSD
+			b.rep.Spend.Pick += r.Classification.AgentUSD + r.Classification.JudgeUSD
+			b.rep.PickRuns++
+			if h2hOf(r.Classification.Study) != "" {
+				continue // a head-to-head's: counted apart (addHeadToHeads)
+			}
+			if r.Classification.Incomplete != "" {
+				b.rep.PickIncomplete++
+			}
+			runs = append(runs, pickRun{dir: rel, c: r.Classification, rec: r.Record})
+		}
+	}
+	return runs
 }
