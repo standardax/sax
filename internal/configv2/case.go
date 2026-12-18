@@ -605,6 +605,10 @@ func (e *expander) drive(c *Node, cc *caseCtx, vars *obj) *obj {
 				e.d.errAt(g, "V-DRIVE", "which keys the agent holds is the case's keys:", "set keys: on the case")
 			}
 			for _, k := range s.Get("vars").keysOrNil() {
+				if vars.has(k) {
+					e.d.errAt(s.Get("vars").Get(k), "V-DRIVE", fmt.Sprintf("the start var %s is the task's own (a template's value)", k), "name it something else")
+					continue
+				}
 				vars.set(k, value(s.Get("vars").Get(k)))
 			}
 		}

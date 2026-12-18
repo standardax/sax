@@ -240,11 +240,6 @@ func (e *expander) finishGuards() {
 	}
 }
 
-// readOnlyOn reports whether read-only applies to a case.
-func (e *expander) readOnlyOn(caseID string) bool {
-	return e.readOnly != nil && (e.readOnly.all || slices.Contains(e.readOnly.cases, caseID))
-}
-
 // allowed reports whether read-only lets a write through: an allow entry, or a POST to GraphQL.
 func (e *expander) allowedWrite(method, host, path string) bool {
 	if e.readOnly != nil {

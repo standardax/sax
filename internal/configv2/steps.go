@@ -194,7 +194,7 @@ func (e *expander) stepSaves(sv *Node, phase string, sc *stepCtx) []any {
 			e.d.errAt(v, "V-STEP", "save takes {name: path} or {name: {list: path}}", "")
 			continue
 		}
-		if _, dup := sc.saved[k]; dup {
+		if _, dup := sc.saved[k]; dup && phase == "setup" {
 			e.d.errAt(v, "V-STEP", fmt.Sprintf("%s is saved twice", k), "give each saved value its own name")
 			continue
 		}
