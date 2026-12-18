@@ -532,3 +532,39 @@ func TestNewRunTokenShape(t *testing.T) {
 		}
 	}
 }
+
+// A multiline value (a PEM key, kept or not) is one variable: its lines are never read as more
+// variables or handed to env -u (one starting with "-" would be an option), and the app starts
+// with the kept one's value whole.
+func TestAppScriptMultilineValues(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "app.log")
+	pem := "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----"
+	cmd := exec.Command("/bin/sh", "-c", appScript, "sh", log, "KEY PATH", "/usr/bin/printenv", "KEY")
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "KEY=" + pem, "DROPPED=" + pem + "\nNOT_A_VAR=1"}
+	out, err := cmd.Output()
+	if err != nil || strings.TrimSpace(string(out)) == "" {
+		t.Fatalf("no process ID: %v: %s", err, out)
+	}
+	var b []byte
+	for i := 0; i < 100; i++ {
+		if b, _ = os.ReadFile(log); bytes.Contains(b, []byte("END PRIVATE KEY")) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if strings.TrimRight(string(b), "\n") != pem {
+		t.Errorf("the app's KEY %q", b)
+	}
+}
+
+// The app's log is redacted whole, and a long line of a multiline real value on its own: a tail
+// that holds only part of a PEM key never keeps it.
+func TestSecretLinesRedacted(t *testing.T) {
+	pem := "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\nBKcwggSjAgEAAoIBAQC7\n-----END PRIVATE KEY-----"
+	s := secretStore{creds: map[string]*credRun{"sign": {c: CredentialSpec{Name: "sign"}, real: map[string]string{"key": pem}}}}
+	got := s.redactor().String("tail: BKcwggSjAgEAAoIBAQC7\n-----END PRIVATE KEY-----")
+	if strings.Contains(got, "BKcwggSjAgEAAoIBAQC7") {
+		t.Errorf("a line of the key survived: %q", got)
+	}
+}

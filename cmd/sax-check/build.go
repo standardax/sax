@@ -2,6 +2,8 @@ package main
 
 import (
 	"bufio"
+	"crypto/rand"
+	"encoding/hex"
 	"context"
 	"errors"
 	"fmt"
@@ -160,15 +162,30 @@ func noLinkedParts(dir string) error {
 	return nil
 }
 
-// writeIn writes b to name in root, owner-only, replacing whatever is there (a link planted at it
-// is removed, never followed).
+// writeIn writes b to name in root, owner-only: into a file created new (exclusively) beside it,
+// renamed over name, so whatever was at name (a link planted there, a hard link to a file
+// elsewhere, a file with a wider mode) is replaced, never written through.
 func writeIn(root *os.Root, name string, b []byte) error {
-	if fi, err := root.Lstat(name); err == nil && !fi.Mode().IsRegular() {
-		if err := root.Remove(name); err != nil {
-			return err
-		}
+	var rnd [8]byte
+	if _, err := rand.Read(rnd[:]); err != nil {
+		return err
 	}
-	return root.WriteFile(name, b, 0o600)
+	tmp := filepath.Join(filepath.Dir(name), "."+filepath.Base(name)+".tmp-"+hex.EncodeToString(rnd[:]))
+	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(b)
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr == nil {
+		werr = root.Rename(tmp, name)
+	}
+	if werr != nil {
+		_ = root.Remove(tmp)
+	}
+	return werr
 }
 
 // checkoutDir is the sax checkout a build from a checkout (or with -sax-dir) builds its proxy
