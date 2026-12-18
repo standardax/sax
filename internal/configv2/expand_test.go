@@ -297,14 +297,58 @@ func TestLints(t *testing.T) {
       - app_calls: POST /emails
         body: {id: {regex: '^e'}}
 `, "V-FACT", false},
-		{"exercise: prompt needs the engine", `  - id: a
+		{"a retry with nothing to decide it", `  - id: a
+    docs: [https://acme-mail.example/d]
+    repo: taskly
+    prepare: [[npm, ci]]
+    task: x
+    exercise: {prompt: Show me it works., retry: true}
+    criteria: It works.
+    verify:
+      - state: GET /contacts/c1
+        before: {body: {note: {absent: true}}}
+        after: {body: {note: {present: true}}}
+`, "V-RETRY-NOTHING", false},
+		{"a retry on a run's exercise with nothing to decide it", `  - id: a
+    docs: [https://acme-mail.example/d]
+    repo: taskly
+    prepare: [[npm, ci]]
+    task: x
+    exercise:
+      run:
+        start: [npm, start]
+        ready: {get: 'http://localhost:3000/health'}
+        requests: [{id: signup, post: 'http://localhost:3000/signup', body: {email: 'x+{{run.token}}@example.com'}}]
+      retry: true
+    verify:
+      - app_calls: POST /emails
+        sent: {body: {to: {contains: '{{run.token}}'}}}
+        body: {id: {regex: '^e'}}
+`, "V-RETRY-NOTHING", false},
+		{"an exercise prompt and retry past the turn limit", `  - id: a
+    docs: [https://acme-mail.example/d]
+    repo: taskly
+    prepare: [[npm, ci]]
+    task: x
+    limits: {turns: 3}
+    exercise: {prompt: Show me it works., retry: true}
+    criteria: It works.
+    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}}
+`, "V-LIMITS", false},
+		{"a drive turn named exercise", `  - id: a
     docs: [https://acme-mail.example/d]
     repo: taskly
     prepare: [[npm, ci]]
     task: x
     exercise: {prompt: Show me it works.}
     criteria: It works.
-`, "V-NEEDS-ENGINE", false},
+    drive: {then: [{if: {asked: last}, say: go, name: exercise}]}
+    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}}
+`, "V-DRIVE", false},
 		{"a polled state past 120 s", `  - id: a
     docs: [https://acme-mail.example/d]
     task: x
@@ -341,6 +385,16 @@ func TestLints(t *testing.T) {
       - state: GET /emails/{{run.token}}
         after: {body: {status: sent}}
 `, "V-FACT", false},
+		{"an exercise prompt without criteria proves nothing, and says so", `  - id: a
+    docs: [https://acme-mail.example/d]
+    repo: taskly
+    prepare: [[npm, ci]]
+    task: x
+    exercise: {prompt: Show me it works.}
+    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}}
+`, "W-PROMPT-NO-PROOF", true},
 		{"state under read-only", `  - id: a
     docs: [https://acme-mail.example/d]
     guards: [read-only]
@@ -733,6 +787,68 @@ func TestExerciseLowers(t *testing.T) {
 		`"GET /contacts/{id}": {`, `"why": "the contact doesn't exist until the app makes it"`, `"delivered+{{run.token}}@test.acme-mail.example"`} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("the expansion has no %s", want)
+		}
+	}
+}
+
+// TestExercisePromptLowers: exercise: prompt lowers to the engine's exercise prompt, with the
+// task's values; retry: true to the engine's retry condition, built from the conversation-time
+// facts only (the agent's calls, its reply), never the state or the criteria; under the prompt,
+// the agent's calls and app_calls (its calls in the exercise and retry turns) are supporting.
+func TestExercisePromptLowers(t *testing.T) {
+	exp, ds := load(t, base+`cases:
+  - id: build/welcome
+    docs: [https://acme-mail.example/d]
+    repo: taskly
+    prepare: [[npm, ci]]
+    task: Send new users a welcome email from the signup handler.
+    exercise:
+      prompt: Thanks. Start the app and sign up through it as stanley@example.com.
+      retry: true
+    criteria: The app sends the welcome email when a user signs up.
+    verify:
+      - app_calls: POST /emails
+        body: {id: {regex: '^[0-9a-f-]{36}$'}}
+      - reply_mentions: [welcome]
+      - state: GET /contacts/c1
+        before: {body: {note: {absent: true}}}
+        after: {body: {note: {present: true}}}
+`)
+	if exp == nil {
+		t.Fatal(ds)
+	}
+	for _, d := range ds {
+		if d.Level == Error || d.Code == "W-PROMPT-NO-PROOF" {
+			t.Errorf("unexpected: %v", d)
+		}
+	}
+	var doc struct {
+		Cases []struct {
+			Exercise map[string]any `json:"exercise"`
+			Retry    map[string]any `json:"retry"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(exp.Document, &doc); err != nil || len(doc.Cases) != 1 {
+		t.Fatal(err)
+	}
+	c := doc.Cases[0]
+	if c.Exercise["prompt"] != "Thanks. Start the app and sign up through it as stanley@example.com." || len(c.Exercise) != 1 {
+		t.Errorf("exercise: %v", c.Exercise)
+	}
+	retry, _ := json.Marshal(c.Retry)
+	for _, want := range []string{`"both"`, `"exists":"_v2_`, `welcome`} {
+		if !strings.Contains(string(retry), want) {
+			t.Errorf("the retry condition has no %s: %s", want, retry)
+		}
+	}
+	for _, want := range []string{`"in_turn": "exercise"`, `"in_turn": "retry"`} {
+		if !strings.Contains(string(exp.Document), want) {
+			t.Errorf("app_calls under the prompt isn't kept to its turns: no %s", want)
+		}
+	}
+	for _, not := range []string{`transition`, `criteria`, `judge`, `"as"`} {
+		if strings.Contains(string(retry), not) {
+			t.Errorf("the retry condition reads %s: %s", not, retry)
 		}
 	}
 }

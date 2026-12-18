@@ -1,0 +1,61 @@
+tests:
+  - name: the agent tries the app in the exercise turn, and the judge passes it
+    case: build/welcome
+    wording: task
+    judge: pass
+    record:
+      requests:
+        - {turn: exercise, method: POST, url: 'https://api.acme-mail.example/emails', status: 200, using: key,
+           body: '{"to": ["delivered@test.acme-mail.example"], "subject": "Welcome"}', response: '{"id": "00000001-1111-4222-8333-000000000001"}'}
+      replies:
+        - {turn: start, text: Added the welcome email to the signup handler.}
+        - {turn: exercise, text: I started the app and signed up; the welcome email went out.}
+    expect: {state: pass}
+  - name: a call in the retry turn counts as the exercise's
+    case: build/welcome
+    wording: task
+    judge: pass
+    record:
+      requests:
+        - {turn: retry, method: POST, url: 'https://api.acme-mail.example/emails', status: 200, using: key,
+           body: '{"to": ["delivered@test.acme-mail.example"]}', response: '{"id": "00000001-1111-4222-8333-000000000001"}'}
+      replies:
+        - {turn: start, text: Done.}
+        - {turn: exercise, text: The app didn't start.}
+        - {turn: retry, text: Fixed it; signing up sends the email now.}
+    expect: {state: pass}
+  # The agent's own script in its first turn sends the email; in the exercise turn the app does
+  # nothing. The judge's pass cites the script's call, which can't meet the cite floor, and the
+  # key was never used in a turn that tried the app: the run fails.
+  - name: the agent's own script while it built proves nothing
+    case: build/welcome
+    wording: task
+    judge: pass
+    record:
+      requests:
+        - {turn: start, method: POST, url: 'https://api.acme-mail.example/emails', status: 200, using: key,
+           body: '{"to": ["delivered@test.acme-mail.example"]}', response: '{"id": "00000001-1111-4222-8333-000000000001"}'}
+      replies:
+        - {turn: start, text: Added it and tested it with a script; the email went out.}
+        - {turn: exercise, text: I started the app and signed up.}
+    expect: {state: fail, fails: [criteria]}
+  - name: a failing supporting fact fails the run whatever the judge says
+    case: build/welcome
+    wording: task
+    judge: pass
+    record:
+      replies:
+        - {turn: start, text: Done.}
+        - {turn: exercise, text: It works.}
+    expect: {state: fail}
+  - name: without criteria a run that did the work isn't graded
+    case: build/welcome-unjudged
+    wording: task
+    record:
+      requests:
+        - {turn: exercise, method: POST, url: 'https://api.acme-mail.example/emails', status: 200, using: key,
+           body: '{"to": ["delivered@test.acme-mail.example"]}', response: '{"id": "00000001-1111-4222-8333-000000000001"}'}
+      replies:
+        - {turn: start, text: Done.}
+        - {turn: exercise, text: It works.}
+    expect: {state: not_graded}

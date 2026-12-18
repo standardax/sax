@@ -318,6 +318,15 @@ fact decides but never proves: the app's own answer is the app's word. Under an 
 only when tied to `{{run.token}}` (the read after carries it, or the read names the object it names;
 `V-UNCORRELATED` otherwise).
 
+`exercise: {prompt: <text>}` asks the agent itself to try the work: after the go-ahead, on the next reply that
+doesn't ask, it gets the text as a turn named `exercise`. Its calls then can't be told from a test it scripted, so
+only `criteria` prove such a case, citing its calls in the `exercise` or `retry` turn, and the key must be used in
+those turns; every other fact decides but never proves, `app_calls` reads the agent's calls in those turns, and
+without `criteria` its runs aren't graded (`W-PROMPT-NO-PROOF`). `retry: true` (on either exercise) sends "Check
+your result against what I asked for and fix anything that's off." once, as a turn named `retry`, when a verify
+fact on the conversation (the agent's calls, its reply) doesn't hold; a case with none can't retry
+(`V-RETRY-NOTHING`). `limits.turns` must fit the first turn, the go-ahead, the exercise and the retry.
+
 ## Preference
 
 `preference:` is the pick study: v1's [`pick`](config.md#the-pick-study-and-peers) with its `peers` inside (the vendor's
@@ -357,5 +366,5 @@ only.
 
 ## Not yet
 
-`exercise: prompt` (the agent trying it), an exercise's `retry`, `app_state` facts and a key with `role: exercise`
-are read and checked, then refused (`V-NEEDS-ENGINE`) until sax's engine runs them.
+`app_state` facts and a key with `role: exercise` are read and checked, then refused (`V-NEEDS-ENGINE`) until
+sax's engine runs them.

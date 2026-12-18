@@ -94,7 +94,11 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 		e.criteria(cr, cc)
 		verify = append(verify, &fact{n: c, kind: "criteria", proves: true})
 	}
-	e.lintCase(c, cc, verify, cc.exercise != nil)
+	e.lintCase(c, cc, verify, cc.exercise != nil || cc.prompt != nil)
+	var retry any
+	if cc.retry != nil {
+		retry = e.retryCondition(cc.retry, verify)
+	}
 
 	// Guards this case adds.
 	for _, g := range itemsOf(c.Get("guards")) {
@@ -125,7 +129,7 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 		e.d.errAt(p, "V-LIMITS", "limits.parallel bounds the whole run: set it at the top level", "move it to the top level's limits")
 	}
 	lim := e.limitsOver(e.limits, c.Get("limits"))
-	e.checkTurns(c, lim, drive)
+	e.checkTurns(c, cc, lim, drive)
 	out.set("limits", lim)
 	out.set("wordings", wordings)
 	out.set("drive", drive)
@@ -138,6 +142,12 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 	}
 	if cc.exercise != nil {
 		out.set("exercise", cc.exercise)
+	}
+	if cc.promptText != "" {
+		out.set("exercise", newObj("prompt", cc.promptText))
+	}
+	if retry != nil {
+		out.set("retry", retry)
 	}
 	if cc.criteria != "" {
 		out.set("criteria", cc.criteria)
@@ -391,8 +401,9 @@ func findKey(n *Node, k string) *Node {
 }
 
 // exercise lowers an exercise. A run is the engine's exercise phase, copied: start, ready,
-// requests (each with an id and {{run.token}} as the only template) and settle. A prompt (a
-// follow-up asking the agent to try it) needs proof rules the engine doesn't have yet.
+// requests (each with an id and {{run.token}} as the only template) and settle. A prompt is a
+// follow-up asking the agent to try it (the engine's exercise prompt), lowered with the drive.
+// retry: true, on either, asks for the engine's retry turn (retryCondition).
 func (e *expander) exercise(ex *Node, c *Node, cc *caseCtx) {
 	if !e.checkObject(ex, "exercise") {
 		return
@@ -406,13 +417,19 @@ func (e *expander) exercise(ex *Node, c *Node, cc *caseCtx) {
 		e.d.errAt(ex, "V-EXERCISE", "an exercise needs run: or prompt:", "")
 		return
 	}
+	if r := ex.Get("retry"); r != nil && r.Kind == Bool && r.Bool {
+		cc.retry = r
+	}
 	if prompt != nil {
 		if !c.Has("criteria") {
 			e.d.warnAt(prompt, "W-PROMPT-NO-PROOF", "exercise: prompt can't prove a build by facts, and this case has no criteria: its runs won't be graded",
 				"use exercise: run, or add criteria")
 		}
-		e.taskText(prompt, text(prompt), nil)
-		e.needsEngine(ex, "exercise: prompt", "the exercise turn's proof rules")
+		if strings.TrimSpace(text(prompt)) == "" {
+			e.d.errAt(prompt, "V-EXERCISE", "the exercise prompt is empty", "say what the agent should try: start the app and sign up through it")
+			return
+		}
+		cc.prompt = prompt // lowered with the drive, where the task's values are known
 		return
 	}
 	if !e.checkObject(run, "exercise_run") {
@@ -439,9 +456,6 @@ func (e *expander) exercise(ex *Node, c *Node, cc *caseCtx) {
 		out.set("settle", value(s))
 	}
 	cc.exercise = newObj("run", out)
-	if r := ex.Get("retry"); r != nil && r.Kind == Bool && r.Bool {
-		e.needsEngine(r, "retry with exercise: run", "the retry turn's conversation-time condition")
-	}
 }
 
 var exerciseIDRE = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,39}$`)
@@ -765,6 +779,11 @@ func (e *expander) drive(c *Node, cc *caseCtx, vars *obj) *obj {
 			then = append(then, newObj("if", newObj("both", cond), "say", w, "name", "go-ahead"))
 		}
 	}
+	if cc.prompt != nil {
+		if w, ok := e.taskText(cc.prompt, text(cc.prompt), &varsCtx{vars: vars, cc: cc}); ok {
+			cc.promptText = w
+		}
+	}
 	if fu := c.Get("follow_up"); fu != nil {
 		if w, ok := e.taskText(fu, text(fu), &varsCtx{vars: vars, cc: cc}); ok {
 			then = append(then, newObj("if", newObj("not", newObj("asked", "last")), "say", w, "name", "follow-up"))
@@ -852,10 +871,16 @@ func orNode(a, b *Node) *Node {
 }
 
 // checkTurns says when the turns limit can't fit the turns the case generates.
-func (e *expander) checkTurns(c *Node, lim *obj, drive *obj) {
+func (e *expander) checkTurns(c *Node, cc *caseCtx, lim *obj, drive *obj) {
 	need := 1
 	if th, ok := drive.get("then").([]any); ok {
 		need += len(th)
+	}
+	if cc.prompt != nil {
+		need++ // the exercise
+	}
+	if cc.retry != nil {
+		need++
 	}
 	turns, ok := lim.get("turns").(int)
 	if !ok {
@@ -872,7 +897,7 @@ func (e *expander) checkTurns(c *Node, lim *obj, drive *obj) {
 		if at == nil {
 			at = c
 		}
-		e.d.errAt(at, "V-LIMITS", fmt.Sprintf("limits.turns is %d, and the case's conversation can take %d turns (the task, then go-ahead and follow-up)", turns, need),
+		e.d.errAt(at, "V-LIMITS", fmt.Sprintf("limits.turns is %d, and the case's conversation can take %d turns (the task, then go-ahead, follow-up, exercise and retry)", turns, need),
 			fmt.Sprintf("set turns: %d or more, or go_ahead: false", need))
 	}
 }
@@ -889,9 +914,10 @@ func (e *expander) lintCase(c *Node, cc *caseCtx, verify []*fact, exercise bool)
 			top = append(top, f)
 		}
 	}
+	prompt := cc.prompt != nil
 	for _, a := range anys {
 		for i, b := range a.branch {
-			if !branchProves(b) {
+			if !prompt && !branchProves(b) {
 				br := a.n.Get("any").Items[i]
 				e.d.errAt(br, "V-ANY-WEAK", "this branch proves nothing, so the any proves nothing", "give each branch a proving fact: a reads or calls with a body match, or a state transition")
 			}
@@ -953,7 +979,9 @@ func (e *expander) lintCase(c *Node, cc *caseCtx, verify []*fact, exercise bool)
 			}
 		}
 	}
-	if len(weakSaid) == 0 && (len(verify) == 0 || !slices.ContainsFunc(ways, func(w way) bool { return len(w.proving) > 0 })) {
+	// Under exercise: prompt only the criteria prove; without them, W-PROMPT-NO-PROOF said the runs
+	// won't be graded.
+	if !prompt && len(weakSaid) == 0 && (len(verify) == 0 || !slices.ContainsFunc(ways, func(w way) bool { return len(w.proving) > 0 })) {
 		at := c.Get("verify")
 		if at == nil {
 			at = c
@@ -1144,4 +1172,68 @@ func (e *expander) caseFolders(c *Node, id string, out *obj) {
 			out.set(k, k+"/"+name)
 		}
 	}
+}
+
+// retryCondition is retry: true's conversation-time condition (§4.5.4): every deciding verify
+// fact that reads only what exists during the conversation (the agent's requests, replies and
+// packages; under exercise: prompt, app_calls too), each as it must hold. The engine sends the
+// retry turn when it doesn't hold. A case with no such fact can't retry (V-RETRY-NOTHING).
+func (e *expander) retryCondition(at *Node, verify []*fact) any {
+	var conds []any
+	for _, f := range verify {
+		if !conversationTime(f) || f.assert == nil {
+			continue
+		}
+		a := withoutLabels(f.assert)
+		if f.not {
+			a = newObj("not", a)
+		}
+		conds = append(conds, a)
+	}
+	switch len(conds) {
+	case 0:
+		e.d.errAt(at, "V-RETRY-NOTHING", "no verify fact reads what exists during the conversation, so nothing can decide a retry: the exercise, state and criteria are read after the last turn",
+			"add a fact on the agent's requests or reply (calls, reads, reply_mentions), or remove retry")
+		return nil
+	case 1:
+		return conds[0]
+	}
+	return newObj("both", conds)
+}
+
+// conversationTime reports whether fact f reads only what exists during the conversation: never
+// the exercise's evidence, a verify step's reads, a deliverable's run or a judge.
+func conversationTime(f *fact) bool {
+	switch f.kind {
+	case "reads", "calls", "reply_mentions", "endpoints", "hosts", "packages":
+		return true
+	case "app_calls":
+		return !f.exercise // under exercise: prompt, the agent's requests in the exercise and retry turns
+	case "any":
+		for _, b := range f.branch {
+			for _, bf := range b {
+				if !conversationTime(bf) {
+					return false
+				}
+			}
+		}
+		return len(f.branch) > 0
+	}
+	return false
+}
+
+// withoutLabels is assertion a without its report labels (as, role): a drive condition reports
+// nothing.
+func withoutLabels(a any) any {
+	o, ok := a.(*obj)
+	if !ok {
+		return a
+	}
+	out := newObj()
+	for _, k := range o.keys {
+		if k != "as" && k != "role" {
+			out.set(k, o.vals[k])
+		}
+	}
+	return out
 }

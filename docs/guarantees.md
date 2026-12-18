@@ -607,7 +607,11 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestExerciseRequestsInNevers`, `TestExerciseKeyRule`). sax's own side failing the exercise, a verify read or the
   evidence judge voids a run nothing failed; an app that failed the exercise, and a record without the case's evidence,
   are also written as a failed requirement and an incomplete verdict, so a reader that predates them never settles
-  pass (`TestSettleVoidsAlone`, `TestExerciseFactsForOlderReaders`). A Go suite's exercise, expected errors and verify
+  pass (`TestSettleVoidsAlone`, `TestExerciseFactsForOlderReaders`). Under an exercise prompt (the agent asked to try
+  its work) only the evidence judge proves the task, citing the agent's answered requests in the `exercise` or `retry`
+  turn, the key rule reads only those turns, and without criteria the run isn't graded; a retry's condition can't read
+  the exercise, a verify read or a judge (`TestExercisePromptOnlyTheJudgeProves`, `TestExercisePromptKeyUse`,
+  `TestExercisePromptCiteEligibility`, `TestCaseTurns`, `TestPromptFindings`, `TestV2ExercisePrompt`). A Go suite's exercise, expected errors and verify
   step names are validated as a config's are (`TestExerciseValidated`, `TestV2CaseRefusals`). An expected error is
   only the vendor's own answer from a credential's scope, and a declared 4xx one read for content proves the task as a
   2xx answer does (`TestExpectedErrorFilter`, `TestExpectedErrorProves`, `TestExpectedErrorProofConfig`). A config refuses a case whose deciding requirement could

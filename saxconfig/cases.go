@@ -134,6 +134,7 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 		creds := c.World.Credentials
 		c.Drive = func(d *sax.Driver) { d.Start(sax.Give(creds...)) }
 	}
+	ups = l.caseTurns(n, &c, ups)
 	if g := n.get("grade"); g != nil {
 		c.Grade = l.readGrade(g)
 	}
@@ -725,4 +726,59 @@ func (l *loader) localPath(at, p string) {
 	} else if err != nil {
 		l.bad(at, "%q: a path inside the config's folder (it leads outside it, through a symlink, or can't be read)", p)
 	}
+}
+
+// caseTurns reads the turns sax adds after a case's drive (sax.Case.ExercisePrompt, Retry): the
+// exercise prompt's text, checked as a follow-up's template, and the retry's condition, a drive
+// condition on the run so far that reads only what exists during the conversation. It refuses a
+// drive turn named as one of them, and a turn limit they can't fit, and returns ups with them added.
+func (l *loader) caseTurns(n *node, c *sax.Case, ups []srcscan.FollowUp) []srcscan.FollowUp {
+	rn := n.get("retry")
+	if rn != nil && !l.v2(rn, `a case's "retry"`) {
+		rn = nil
+	}
+	if c.ExercisePrompt == nil && rn == nil {
+		return ups
+	}
+	sent := 1 // the first turn
+	for _, u := range ups {
+		if u.Kind != "ask" { // an ask doesn't count toward the turn limit
+			sent++
+		}
+	}
+	reserved := map[string]bool{}
+	if c.ExercisePrompt != nil {
+		reserved["exercise"] = true
+		declared := map[string]bool{}
+		if v := n.get("drive").get("start").get("vars"); v != nil && v.kind == 'o' {
+			for _, k := range v.keys {
+				declared[k] = true
+			}
+		}
+		pn := n.get("exercise").get("prompt")
+		l.checkFollowUpTemplate(pn, c.ExercisePrompt.Text, declared, c.World)
+		ups = append(ups, srcscan.FollowUp{When: "the last reply doesn't end by asking", Kind: "say", Text: c.ExercisePrompt.Text,
+			Where: l.where(pn.path), Name: "exercise", Stage: true})
+		sent++
+	}
+	if rn != nil {
+		reserved["retry"] = true
+		if l.mentions(rn, []string{"judge", "criteria"}, map[string]bool{}) {
+			l.bad(rn.path, `a retry fires on what the conversation shows: its condition can't be judged`)
+		} else if cond := l.assertion(rn, ctxDrive); cond != nil {
+			c.Retry = func(r *sax.Record) sax.Assertion { return cond(env{r: r, last: r.FinalReply(), hasLast: true}) }
+			ups = append(ups, srcscan.FollowUp{When: "this doesn't hold: " + describe(cond), Kind: "say", Text: sax.NeutralFollowUp,
+				Where: l.where(rn.path), Name: "retry"})
+			sent++
+		}
+	}
+	for _, t := range arrOf(n.get("drive").get("then")) {
+		if nm, ok := l.str(t.get("name")); ok && reserved[nm] {
+			l.bad(t.at("name"), "the turn name %q is the one sax gives the turn it adds after the drive's", nm)
+		}
+	}
+	if c.Limits.Turns > 0 && c.Limits.Turns < sent {
+		l.bad(n.path, "limits.turns is %d, and the case's conversation can take %d turns (the first, the drive's follow-ups, the exercise prompt's and the retry)", c.Limits.Turns, sent)
+	}
+	return ups
 }

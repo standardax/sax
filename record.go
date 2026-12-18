@@ -39,6 +39,10 @@ type Record struct {
 	// exercise's evidence proves its task. expectErrors are its ExpectErrors.
 	exerciseCase bool
 	expectErrors []ExpectedError
+	// promptCase says the case being judged has an ExercisePrompt (set by judge): only the
+	// evidence judge proves its task, and its cites of the agent's requests count only in the
+	// exercise and retry turns.
+	promptCase bool
 	// oneOff is the case's OneOff outside an exercise (set by judge): any answer to the agent's
 	// calls proves its task.
 	oneOff bool

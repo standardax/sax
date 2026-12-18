@@ -669,6 +669,7 @@ func exerciseFindings(c Case) []string {
 		}
 	}
 	out = append(out, verifyNameFindings(c, judge(newFake("").record(), c, nil, 0, 0))...)
+	out = append(out, promptFindings(c)...)
 	x := c.Exercise
 	if x == nil {
 		return out

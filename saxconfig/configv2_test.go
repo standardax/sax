@@ -316,3 +316,24 @@ cases:
 		t.Error("a change in the case's starting repo left its hash as it was")
 	}
 }
+
+// TestV2ExercisePrompt: a v2 build case with exercise: prompt and retry expands into the engine's
+// exercise prompt and retry, and its recorded runs settle as the format promises: only the
+// criteria prove, citing the agent's calls in the exercise or retry turn; the agent's own script
+// in its first turn meets neither the cite floor nor the vendor-call rule; without criteria the
+// run isn't graded.
+func TestV2ExercisePrompt(t *testing.T) {
+	c, err := Open("../internal/configv2/testdata/exercise-prompt/sax.yaml", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := c.RunTests()
+	if len(results) != 5 {
+		t.Errorf("%d tests", len(results))
+	}
+	for _, r := range results {
+		if len(r.Failures) > 0 {
+			t.Errorf("%s: %s", r.Name, strings.Join(r.Failures, "; "))
+		}
+	}
+}

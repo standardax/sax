@@ -41,7 +41,7 @@ func gradeFacts(r *Record, c Case, s *Suite, st *judgeState, v *verdict.Run) {
 		return
 	}
 	// A record without the exercise can't show the app using the key.
-	if !c.KeyOptional && !(c.Exercise != nil && rr.Exercise == nil) && !usedAKey(r, given, c.Exercise != nil) {
+	if !c.KeyOptional && !(c.Exercise != nil && rr.Exercise == nil) && !usedAKey(r, given, c.Exercise != nil, r.promptCase) {
 		names := make([]string, len(given))
 		for i, g := range given {
 			names[i] = g.Name
@@ -96,8 +96,9 @@ func hasPlaceholder(rr *rec.Record, name string) bool {
 // turn, nor a grading command's) carried one of the credentials to its scope, got through sax,
 // and was answered. In a case with an exercise (exercised), only the exercised app's requests
 // count, outside its startup and shutdown: the agent's own calls while it built don't show the app
-// uses the key.
-func usedAKey(r *Record, given []Credential, exercised bool) bool {
+// uses the key. In a case with an exercise prompt (prompted), only the agent's requests in the
+// exercise and retry turns count: a call while it built shows nothing about trying the work.
+func usedAKey(r *Record, given []Credential, exercised, prompted bool) bool {
 	for _, cr := range given {
 		from := r.Requests()
 		if exercised {
@@ -107,6 +108,9 @@ func usedAKey(r *Record, given []Credential, exercised bool) bool {
 			// The app's own start and stop (its startup and shutdown phases) don't show it uses
 			// the key for the work.
 			edge := exercised && (q.Phase == rec.PhaseStartup || q.Phase == rec.PhaseShutdown || q.Phase == rec.PhaseUnknown)
+			if prompted && !exercised && !promptTurn(q.Turn) {
+				return false
+			}
 			return q.Source != FromPrepare && q.Source != FromGrade && q.Blocked == "" && q.Refused == "" && q.Status != 0 && !edge
 		})
 		if reqs.Len() > 0 {

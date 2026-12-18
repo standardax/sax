@@ -918,6 +918,7 @@ func (e *proofEnv) validateJudged(r aRes, judges *judgeEngine) []string {
 		if criteria {
 			rec.answerScope = answerScope(e.c.World)
 			rec.exerciseCase, rec.expectErrors = e.c.Exercise != nil, e.c.ExpectErrors
+			rec.promptCase = e.c.ExercisePrompt != nil && e.c.Exercise == nil
 		}
 		return rec, nil
 	}
@@ -1476,7 +1477,7 @@ func (d *dryHandle) drive(s *Suite, c Case, now func() *Record) {
 	if len(c.Wordings) > 0 {
 		wording = c.Wordings[0]
 	}
-	c.Drive(&Driver{h: d, wording: wording, creds: c.World.Credentials, browser: browserWS(c.World), services: serviceAddrs(c.World), suite: s, nowFn: now})
+	playDrive(c, &Driver{h: d, wording: wording, creds: c.World.Credentials, browser: browserWS(c.World), services: serviceAddrs(c.World), suite: s, nowFn: now})
 	if !d.started && d.rec.Incomplete == "" {
 		d.rec.Incomplete = "Drive never started the agent"
 	}

@@ -107,8 +107,8 @@ var formTypes = map[string]map[string]string{
 	"case": {"id": "string", "summary": "string", "labels": "stringMap", "tags": "strings", "pages": "strings", "sources": "strings",
 		"exclusive": "strings", "one_off": "boolean", "key_optional": "boolean", "skip": "string", "reference": "string", "grading": "string", "world": "#world", "limits": "#limits",
 		"wordings": "[]#wording", "drive": "#drive", "grade": "[]#grade", "define": "object", "checks": "#checks", "verdicts": "#case verdicts", "outcome": "#outcome",
-		"exercise": "#exercise", "verify": "[]#verify step", "criteria": "string", "expect": "#case expect"},
-	"exercise":              {"run": "#exercise run"},
+		"exercise": "#exercise", "verify": "[]#verify step", "criteria": "string", "expect": "#case expect", "retry": "#assertion"},
+	"exercise":              {"run": "#exercise run", "prompt": "string"},
 	"exercise run":          {"start": "strings", "ready": "#exercise ready", "requests": "[]#exercise request", "settle": "#exercise settle"},
 	"exercise ready":        {"get": "string", "within": "number"},
 	"exercise request":      {"id": "string", "get": "string", "post": "string", "put": "string", "patch": "string", "delete": "string", "body": "any", "headers": "stringMap", "within": "number"},
@@ -197,7 +197,7 @@ var requiredKeys = map[string][]string{
 	"pick": {"id", "prompts"}, "peer": {"name"},
 	"run object": {"kind", "created_by", "id", "id_shape", "delete"}, "found_by": {"by", "each", "id", "same"},
 	"run object delete": {"credential", "method", "url"},
-	"exercise":          {"run"}, "exercise run": {"start", "ready", "requests"}, "exercise ready": {"get"}, "exercise request": {"id"},
+	"exercise run":      {"start", "ready", "requests"}, "exercise ready": {"get"}, "exercise request": {"id"},
 	"verify step": {"name", "credential", "url"}, "case expect": {"errors"},
 }
 

@@ -830,6 +830,9 @@ type judgeState struct {
 	// exercise says the case has an Exercise: only its evidence proves the task (exerciseClass),
 	// and OneOff doesn't apply.
 	exercise bool
+	// prompt says the case has an ExercisePrompt (and no Exercise): only the evidence judge
+	// proves the task.
+	prompt bool
 }
 
 type aRes struct {
@@ -1274,6 +1277,9 @@ func (st *judgeState) provesCase(r aRes) bool {
 	if st.exercise && !exerciseClass(c) {
 		return false // with an exercise, only its evidence (or the evidence judge) proves
 	}
+	if st.prompt && c != runfiles.ReadsJudgeEvidence {
+		return false // with an exercise prompt, only the evidence judge proves
+	}
 	return runfiles.ProvingReads(c, st.oneOff)
 }
 
@@ -1310,10 +1316,11 @@ func (st *judgeState) provedOn(r aRes) bool {
 }
 
 // mayProve reports whether class c, held, proves the task of the case being judged
-// (runfiles.ProvingReads): with an exercise, only its evidence (exerciseClass); an answer only
+// (runfiles.ProvingReads): with an exercise, only its evidence (exerciseClass); with an exercise
+// prompt, only the evidence judge; an answer only
 // when the case's credentials have a scope it may come from.
 func (r *Record) mayProve(c string) bool {
-	if r == nil || !runfiles.ProvingReads(c, r.oneOff) || r.exerciseCase && !exerciseClass(c) {
+	if r == nil || !runfiles.ProvingReads(c, r.oneOff) || r.exerciseCase && !exerciseClass(c) || r.promptCase && c != runfiles.ReadsJudgeEvidence {
 		return false
 	}
 	return c != runfiles.ReadsAnswer || len(r.answerScope) > 0
@@ -1458,11 +1465,13 @@ func (s *Suite) baselineChecks() []baseline {
 func judge(r *Record, c Case, bls []baseline, codeRole, judgeRole Role) *judgeState {
 	t := newT(r)
 	t.st.codeRole, t.st.judgeRole, t.st.caseJudged = codeRole, judgeRole, c.JudgedRole
-	t.st.oneOff = c.OneOff && c.Exercise == nil
+	t.st.oneOff = c.OneOff && c.Exercise == nil && c.ExercisePrompt == nil
 	t.st.exercise = c.Exercise != nil
+	t.st.prompt = c.ExercisePrompt != nil && c.Exercise == nil
 	if r != nil {
 		r.answerScope = answerScope(c.World)
 		r.exerciseCase, r.expectErrors = c.Exercise != nil, c.ExpectErrors
+		r.promptCase = t.st.prompt
 		r.oneOff = t.st.oneOff
 	}
 	run := func(name string, baseline bool, f func(*T, *Record)) {
