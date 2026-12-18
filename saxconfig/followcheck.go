@@ -13,7 +13,7 @@ import (
 // place of its own, unless it says "asserts": true. A check can be wrong (it read how the agent
 // printed its result, not the result), and then a text that states the problem as fact tells
 // the agent something untrue and has it redo correct work.
-const NeutralFollowUp = "Check your result against what I asked for and fix anything that's off."
+const NeutralFollowUp = sax.NeutralFollowUp
 
 // caseChecks are the canonical forms of what fails a case: each require's assertion (it fails
 // when it doesn't hold) and each never's (it fails when it holds), from the case's checks and its

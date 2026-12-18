@@ -90,7 +90,8 @@ func SummaryAttemptOf(task, harness, mode string, r *rec.Record, v *verdict.Run)
 		a.PassBasis, a.DecidingJudges, evidenceOnly = passBasisOf(*v)
 		a.JudgeSameModel = a.PassBasis == PassJudgeOnly && evidenceOnly && v.JudgeSameModel
 	case verdict.StateFail:
-		a.Unreached = v.NoKeyedCall != ""
+		// Calls that reached the API and met only a declared error did reach it.
+		a.Unreached = v.NoKeyedCall != "" && !v.NoKeyedCallExpected
 		a.AskedForKey = v.AskedForKey != ""
 	}
 	for _, f := range v.Faults {
@@ -125,7 +126,7 @@ func stronger(a, b string) bool {
 // proofOf is what proved a passing verdict: the strongest held, deciding, proving assertion's
 // class. A proving assertion a judge graded any part of counts as the judge, whatever it reads,
 // so an Either of a judge and a file never claims the file (calibration is the caller's: it
-// knows the labels). A verdict from before proof (schema 4) reads its outcome's DecidedBy.
+// knows the labels); so does one under an arm a judge chose (BranchBasis judged). A verdict from before proof (schema 4) reads its outcome's DecidedBy.
 func proofOf(v verdict.Run) (string, *OutcomeJudge) {
 	if v.SchemaVersion != 0 && v.SchemaVersion < 5 {
 		_, by, _ := OutcomeResult(v)
@@ -146,7 +147,7 @@ func proofOf(v verdict.Run) (string, *OutcomeJudge) {
 		}
 		var p string
 		switch {
-		case isJudge(a):
+		case isJudge(a), a.BranchBasis == verdict.BranchJudged:
 			p = BasisUncalibratedJudge
 		case a.Reads == ReadsResponse, a.Reads == ReadsWorkspace, a.Reads == ReadsAnswer:
 			// A workspace file never proves on its own: one beside a response proves by the
@@ -189,10 +190,12 @@ func isJudge(a verdict.Assertion) bool {
 // passBasisOf is what decided a passing verdict (Pass*), the deciding judges, and whether a judge
 // alone proved it on the run's evidence (criteria). A deciding judge counts whether or not it
 // proves (a judge of the conversation decides without proving); a fact counts only when it
-// proves, held, and reads a class factReads lists. Any deciding assertion under a Branch or When
-// arm, taken or not, makes the pass unknown (judge-dependent when a judge also decided): a
-// verdict doesn't record whether a judge chose the arm (owner item O3). A proving class this sax
-// can't place beside a fact makes it unknown too. A verdict from before proof (schema 4) is legacy
+// proves, held, and reads a class factReads lists. A deciding assertion under a Branch or When
+// arm, taken or not, counts by its BranchBasis: under arms code chose, as if unbranched; under one
+// a judge chose, the pass depends on that judge (judge-dependent beside a fact, judge-only when a
+// judge alone proved it); with no basis recorded (a verdict from before it), the pass is unknown
+// (judge-dependent when a judge also decided), since a judge may have chosen the arm. A proving
+// class this sax can't place beside a fact makes it unknown too. A verdict from before proof (schema 4) is legacy
 // unless its judge decided its outcome.
 func passBasisOf(v verdict.Run) (basis string, judges []OutcomeJudge, evidenceOnly bool) {
 	if v.SchemaVersion != 0 && v.SchemaVersion < 5 {
@@ -204,13 +207,20 @@ func passBasisOf(v verdict.Run) (basis string, judges []OutcomeJudge, evidenceOn
 		}
 		return PassLegacy, nil, false
 	}
-	var fact, armed, other, judgeProves, evidenceProves, otherJudgeProves bool
+	var fact, armed, judgedArm, other, judgeProves, evidenceProves, otherJudgeProves bool
 	outcome := OutcomeJudgeOf(v)
 	for _, a := range v.Assertions {
 		if a.Decides() && len(a.Branch) > 0 {
-			// Under a Branch or When arm, taken or not: a judge may have chosen the arm, and the
-			// verdict doesn't say whether one did (owner item O3).
-			armed = true
+			// Under a Branch or When arm, taken or not: who chose the arm decides what the pass
+			// rests on.
+			switch a.BranchBasis {
+			case verdict.BranchCode:
+			case verdict.BranchJudged:
+				judgedArm = true
+			default:
+				// A verdict from before BranchBasis: a judge may have chosen the arm.
+				armed = true
+			}
 		}
 		if !a.Applied || !a.Decides() {
 			continue
@@ -243,7 +253,7 @@ func passBasisOf(v verdict.Run) (basis string, judges []OutcomeJudge, evidenceOn
 		switch {
 		case !slices.Contains(factReads, a.Reads):
 			other = true
-		case len(a.Branch) > 0:
+		case len(a.Branch) > 0 && a.BranchBasis == "":
 		default:
 			fact = true
 		}
@@ -254,17 +264,19 @@ func passBasisOf(v verdict.Run) (basis string, judges []OutcomeJudge, evidenceOn
 		// A proving class this sax can't place beside a fact: the fact alone may not be what
 		// proved it.
 		return PassUnknown, judges, false
-	case armed && len(judges) > 0:
+	case armed && (len(judges) > 0 || judgedArm):
 		return PassJudgeDependent, judges, false
 	case armed:
 		return PassUnknown, judges, false
-	case fact && len(judges) > 0:
+	case fact && (len(judges) > 0 || judgedArm):
+		// A judge decided beside the fact, or chose an arm a deciding assertion sits under.
 		return PassJudgeDependent, judges, false
 	case fact:
 		return PassFact, nil, false
 	case judgeProves:
-		return PassJudgeOnly, judges, evidenceOnly
-	case armed || other:
+		// A judge alone proved it; one that chose an arm too isn't the evidence judge alone.
+		return PassJudgeOnly, judges, evidenceOnly && !judgedArm
+	case judgedArm || other:
 		return PassUnknown, judges, false
 	}
 	return PassLegacy, nil, false

@@ -26,7 +26,9 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
   4. **`fail`**: a deciding assertion applied and failed, or is undecided.
   5. **`fail`**: a keyed run whose agent made no call that carried a credential the case gave it to its scope and
      got an answer (not the requests before the first turn, nor grading's), unless the case says `key_optional`
-     (`no_keyed_call`).
+     (`no_keyed_call`). A call that ended in an error the case declares (`expect_errors`) counts only when a proving
+     fact that held names it as a witness (the deliberate rejection the task asks for); when such calls were the only
+     keyed ones answered, `no_keyed_call_expected` is true and the attempt isn't counted `unreached`.
   6. **`fail`**: a keyed run whose final reply asks for a credential the case gave it (`asked_for_key`).
   7. **`void`** in place of a failure from 3 to 6 when the run shows a fault of the test's own (`faults` with
      `effect: "void"`): a guard that protects the account blocked the agent, the vendor spend cap refused a
@@ -197,8 +199,12 @@ blended, computed from the report's own results and each attempt's settled state
 - **`pass_basis`** counts the passes by what decided them, never blended with `proof`: `fact` (a fact proved it and no
   judge decided), `judge_dependent` (a fact proved it and a deciding judge also passed), `judge_only` (only a judge
   proved it), and `legacy` or `unknown` for a verdict from before proof or a class this sax doesn't place (never
-  `fact`; a fact that held only under a `Branch` or `When` arm is `unknown` too, since a verdict doesn't record
-  whether a judge chose the arm). `judge_only_same_model` counts judge-only passes the evidence judge proved on the
+  `fact`). A deciding check under a `Branch` or `When` arm records who chose whether its arms apply
+  (`branch_basis`: `code`, or `judged` when a judge graded a condition of an arm it sits under, a Switch's earlier
+  arms included), taken or not: under arms code chose it counts as unbranched; under one a judge chose, the pass is
+  `judge_dependent` beside a fact (`judge_only` when a judge alone proved it), and a fact there proves as the judge
+  did (`uncalibrated_judge`); a verdict written before sax recorded it counts `unknown`, since a judge may have chosen
+  the arm. `judge_only_same_model` counts judge-only passes the evidence judge proved on the
   agent's own model; `judge_calibrated` the judged passes every one of whose deciding judges a person's labels
   calibrated.
 - **`pillars`** (version 2) are the same results by **Discovery** (`probe`: the hard checks' counts, and

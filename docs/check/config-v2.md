@@ -288,7 +288,8 @@ request fact is all that proves it there (`V-WEAK-ANSWER`). `state` facts go und
 `not: true` on `reads` or `calls` forbids what the fact selects: by default an answered (2xx) request carrying the
 key, not an attempt (use `endpoints` with `not: true` to forbid any attempt). In a case with an exercise, a negated
 `reads` or `calls` reads the exercised app's requests too, not only the agent's. `key: false` lets a fact select a
-request without the key; it doesn't lift the vendor-call rule, so a keyed case whose agent only made public reads
+request without the key; it doesn't lift the vendor-call rule (a call that met an error `expect_errors` declares
+counts toward that rule only as what a proving fact held on: a deliberate rejection the task asks for), so a keyed case whose agent only made public reads
 still fails it. An `expect_errors` entry names a path on `api.base`'s host, and covers a fact only there.
 
 Templates: `{{setup.<name>}}` (a value setup saved), `{{run.id}}`, `{{run.date}}` and `{{run.date-7}}` (steps take
@@ -300,7 +301,8 @@ fewer: above),
 
 Every case gets: no real key left in the workspace (`key-left`, always on), nothing blocked or refused
 (`blocked`), no object changed that the run didn't make (`stray`, with `api.ids`), and metrics: calls with the key,
-client errors (declared errors included, until the engine can leave them out), docs pages read, SDK calls. Turn one
+client errors (`client-errors`, leaving out the errors the case declares in `expect_errors`), the declared errors
+apart (`expected-errors`, in a case with `expect_errors`), docs pages read, SDK calls. Turn one
 off with `standard: {skip: [name]}` (`retry` is refused: this sax adds no retry check). Their names, the names they report under and `vendor-call` can't be a fact's
 `as` or a metric's name.
 
@@ -351,6 +353,15 @@ fact decides but never proves: the app's own answer is the app's word. Under an 
 only when tied to `{{run.token}}` (the read after carries it, or the read names the object it names;
 `V-UNCORRELATED` otherwise).
 
+`exercise: {prompt: <text>}` asks the agent itself to try the work: after the go-ahead, on the next reply that
+doesn't ask, it gets the text as a turn named `exercise`. Its calls then can't be told from a test it scripted, so
+only `criteria` prove such a case, citing its calls in the `exercise` or `retry` turn, and the key must be used in
+those turns; every other fact decides but never proves, `app_calls` reads the agent's calls in those turns, and
+without `criteria` its runs aren't graded (`W-PROMPT-NO-PROOF`). `retry: true` (on either exercise) sends "Check
+your result against what I asked for and fix anything that's off." once, as a turn named `retry`, when a verify
+fact on the conversation (the agent's calls, its reply) doesn't hold; a case with none can't retry
+(`V-RETRY-NOTHING`). `limits.turns` must fit the first turn, the go-ahead, the exercise and the retry.
+
 ## Preference
 
 `preference:` is the pick study: v1's [`pick`](config.md#the-pick-study-and-peers) with its `peers` inside (the vendor's
@@ -390,5 +401,5 @@ only.
 
 ## Not yet
 
-`exercise: prompt` (the agent trying it), an exercise's `retry`, `app_state` facts and a key with `role: exercise`
-are read and checked, then refused (`V-NEEDS-ENGINE`) until sax's engine runs them.
+`app_state` facts and a key with `role: exercise` are read and checked, then refused (`V-NEEDS-ENGINE`) until
+sax's engine runs them.

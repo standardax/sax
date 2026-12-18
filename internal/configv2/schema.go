@@ -179,7 +179,7 @@ var (
 		{"model", "text", true, "", "the model"},
 	}})
 	_ = def(object{Name: "standard", Fields: []field{
-		{"skip", "texts", false, "", "standard checks to turn off: blocked, stray, calls-with-key, client-errors, docs, sdk"},
+		{"skip", "texts", false, "", "standard checks to turn off: blocked, stray, calls-with-key, client-errors, expected-errors, docs, sdk"},
 	}})
 	_ = def(object{Name: "case", Desc: "one task", Fields: []field{
 		{"id", "text", true, "", "path-like: ops/did-it-bounce"},

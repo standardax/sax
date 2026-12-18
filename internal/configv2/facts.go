@@ -13,28 +13,31 @@ import (
 
 // caseCtx is what lowering one case's facts needs.
 type caseCtx struct {
-	id        string
-	at        *Node
-	sc        *stepCtx
-	define    *obj
-	factDefs  map[string]factDef // request fact id -> its define ({{facts.<id>.*}})
-	ids       map[string]bool    // every fact's id in the case (reserveIDs)
-	badIDs    map[*Node]bool     // facts whose id reserveIDs refused
-	skipped   int                // facts skipped for it
-	readOnly  bool
-	local     bool
-	keyed     bool     // the agent holds a key
-	agentKeys []string // the credentials the agent holds
-	n         int      // generated define names
-	metrics   map[string]*Node
-	outcome   *obj            // the deliverable's v1 outcome
-	appFact   bool            // lowering an app_state or response fact
-	criteria  string          // the evidence judge's criteria
-	exercise  *obj            // the lowered exercise: run, when the case has one
-	reqIDs    map[string]bool // the exercise's request ids
-	verify    []any           // verify steps (the state facts' reads)
-	expect    *obj            // expect: {errors}
-	expectEPs []expectedErr   // expect_errors, parsed
+	id         string
+	at         *Node
+	sc         *stepCtx
+	define     *obj
+	factDefs   map[string]factDef // request fact id -> its define ({{facts.<id>.*}})
+	ids        map[string]bool    // every fact's id in the case (reserveIDs)
+	badIDs     map[*Node]bool     // facts whose id reserveIDs refused
+	skipped    int                // facts skipped for it
+	readOnly   bool
+	local      bool
+	keyed      bool     // the agent holds a key
+	agentKeys  []string // the credentials the agent holds
+	n          int      // generated define names
+	metrics    map[string]*Node
+	outcome    *obj            // the deliverable's v1 outcome
+	appFact    bool            // lowering an app_state or response fact
+	criteria   string          // the evidence judge's criteria
+	exercise   *obj            // the lowered exercise: run, when the case has one
+	reqIDs     map[string]bool // the exercise's request ids
+	verify     []any           // verify steps (the state facts' reads)
+	expect     *obj            // expect: {errors}
+	expectEPs  []expectedErr   // expect_errors, parsed
+	prompt     *Node           // the exercise prompt's text, when the case has exercise: prompt
+	promptText string          // and lowered, with the task's values
+	retry      *Node           // retry: true, on either exercise
 }
 
 // expectedErr is one expect_errors entry: its endpoint and statuses.
@@ -619,15 +622,18 @@ func (e *expander) requestFact(f *fact, cc *caseCtx, id string, advise bool) {
 		return
 	}
 	f.eps = eps
-	if f.kind == "app_calls" && cc.exercise == nil {
-		e.d.errAt(n, "V-FACT", "app_calls reads the exercised app's requests: this case has no exercise: run", "add exercise: run:, or use calls for the agent's own requests")
+	if f.kind == "app_calls" && cc.exercise == nil && cc.prompt == nil {
+		e.d.errAt(n, "V-FACT", "app_calls reads the exercised app's requests: this case has no exercise", "add exercise: run:, or use calls for the agent's own requests")
 		return
 	}
+	// Under exercise: prompt, app_calls reads the agent's requests in the exercise and retry
+	// turns, and nothing but the criteria proves (§4.5.2, §6.2).
+	promptCalls := f.kind == "app_calls" && cc.prompt != nil
 	f.reads = !f.not
 	positive := e.positiveAnswer(n)
 	status := n.Get("http_status")
 	non2xx := status != nil && !only2xx(status)
-	proving := !f.not && positive && !advise && (cc.exercise == nil) == (f.kind != "app_calls")
+	proving := !f.not && positive && !advise && (cc.exercise == nil) == (f.kind != "app_calls") && cc.prompt == nil
 	gate := gateOK
 	if proving && non2xx {
 		// A deliberate rejection the case declares proves as a 2xx answer does (§4.7).
@@ -639,10 +645,13 @@ func (e *expander) requestFact(f *fact, cc *caseCtx, id string, advise bool) {
 		e.d.errAt(n.Get("count"), "V-FACT", "final reads the last request alone: no count beside it", "drop count, or final")
 		return
 	}
-	sel, ok := e.requestSelectorGated(n, eps, cc, f.kind != "app_calls", gate)
+	sel, ok := e.requestSelectorGated(n, eps, cc, f.kind != "app_calls" || promptCalls, gate)
 	correlated := tokenRequired(n.Get("sent"))
 	if !ok {
 		return
+	}
+	if promptCalls {
+		sel = promptTurns(sel)
 	}
 	// A calls fact is a write when every endpoint it names is: a list that also names a read (or
 	// a * method) holds on the read alone. Under read-only, an allowed write is a read.
@@ -657,7 +666,7 @@ func (e *expander) requestFact(f *fact, cc *caseCtx, id string, advise bool) {
 	// With exercise: run, only the app's correlated calls prove (§3, §6.3); the agent's own
 	// requests are supporting.
 	f.proves = proving
-	if f.kind == "app_calls" {
+	if f.kind == "app_calls" && !promptCalls {
 		f.write, f.exercise = f.proves, true
 		if f.proves && !correlated {
 			e.d.errAt(n, "V-UNCORRELATED", "this app_calls isn't tied to the exercise, so a call the app made at startup or on a timer would prove it",
@@ -667,7 +676,7 @@ func (e *expander) requestFact(f *fact, cc *caseCtx, id string, advise bool) {
 	}
 	// One that could prove but matches no content is weak: lintCase says so on a way to pass
 	// where nothing else proves.
-	f.weak = !f.not && !advise && !positive && (cc.exercise == nil) == (f.kind != "app_calls")
+	f.weak = !f.not && !advise && !positive && (cc.exercise == nil) == (f.kind != "app_calls") && cc.prompt == nil
 	if positive && metadataOnly(n.Get("body")) && n.Get("item") == nil {
 		e.d.warnAt(n.Get("body"), "W-METADATA-ONLY", "this fact checks only an object's type or ID", "name the result the task asks for")
 	}
@@ -1853,7 +1862,7 @@ func (e *expander) stateFact(f *fact, cc *caseCtx) {
 	}
 	f.assert = newObj("transition", tr)
 	f.reads = !f.not
-	f.proves = !f.not
+	f.proves = !f.not && cc.prompt == nil // under exercise: prompt, only the criteria prove
 	f.write = !f.not
 	f.exercise = cc.exercise != nil
 	if f.as == "" {
@@ -1952,7 +1961,7 @@ func (e *expander) deliverable(f *fact, cc *caseCtx, advise bool) {
 		d.set("output_file", text(of))
 	}
 	cc.outcome = newObj("deliverable", d, "checks", value(checks))
-	f.proves = cc.exercise == nil // with an exercise, only the exercise proves
+	f.proves = cc.exercise == nil && cc.prompt == nil // with an exercise, only the exercise (or the criteria) proves
 	if f.as == "" {
 		f.as = "the deliverable " + file
 	}
@@ -2136,4 +2145,12 @@ func mentionsFacts(n *Node) bool {
 		}
 	}
 	return false
+}
+
+// promptTurns keeps a request selector to the agent's requests in the exercise and retry turns.
+func promptTurns(sel any) any {
+	return newObj("from", newObj("or", []any{
+		newObj("from", sel, "in_turn", "exercise"),
+		newObj("from", sel, "in_turn", "retry"),
+	}))
 }

@@ -1,0 +1,56 @@
+version: 2
+product: Acme Mail
+domains: [acme-mail.example]
+docs: [https://acme-mail.example/docs]
+api:
+  base: https://api.acme-mail.example
+  key: ACME_MAIL_API_KEY
+  secret: ACME_MAIL_TEST_KEY
+  class: test
+include: [tests.yaml]
+cases:
+  # The agent builds, then is asked to try it: only the criteria prove, judged on what the agent
+  # did in the turns it tried the app in.
+  - id: build/welcome
+    docs: [https://acme-mail.example/docs/send]
+    repo: app
+    prepare: [[npm, ci]]
+    task: Send new users a welcome email from the signup handler.
+    exercise:
+      prompt: Thanks. Show me it works before I review it. Start the app and sign up through it as delivered@test.acme-mail.example.
+      retry: true
+    criteria: The app sent the welcome email through Acme Mail when the user signed up.
+    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^[0-9a-f-]{36}$'}}
+        as: the welcome email went out
+  # Without criteria, nothing proves it: its runs aren't graded.
+  - id: build/welcome-unjudged
+    docs: [https://acme-mail.example/docs/send]
+    repo: app
+    prepare: [[npm, ci]]
+    task: Send new users a welcome email from the signup handler.
+    exercise:
+      prompt: Thanks. Start the app and sign up through it as delivered@test.acme-mail.example.
+    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^[0-9a-f-]{36}$'}}
+  # retry: true on a run's exercise: the retry turn fires on the agent's own calls (conversation
+  # time); the app's calls, read after the last turn, decide the run.
+  - id: build/welcome-run
+    docs: [https://acme-mail.example/docs/send]
+    repo: app
+    prepare: [[npm, ci]]
+    task: Send new users a welcome email from the signup handler.
+    exercise:
+      run:
+        start: [npm, start]
+        ready: {get: 'http://localhost:3000/health'}
+        requests:
+          - {id: signup, post: 'http://localhost:3000/signup', body: {email: 'delivered+{{run.token}}@test.acme-mail.example'}}
+      retry: true
+    verify:
+      - app_calls: POST /emails
+        sent: {body: {to: {has: {contains: '{{run.token}}'}}}}
+        body: {id: {regex: '^[0-9a-f-]{36}$'}}
+      - reply_mentions: [welcome]

@@ -71,7 +71,10 @@ func TestV2KeysLoad(t *testing.T) {
 func TestV2KeysValidatedThenRefused(t *testing.T) {
 	for _, tc := range []struct{ name, keys, want string }{
 		{"exercise without run", `"exercise": {}`, `exercise needs "run"`},
-		{"exercise prompt", `"exercise": {"prompt": "try it"}`, `unknown key "prompt" in exercise`},
+		{"exercise prompt and run", `"exercise": {"prompt": "try it", "run": {}}`, `an exercise is "run" or "prompt", not both`},
+		{"an empty exercise prompt", `"exercise": {"prompt": " "}`, `prompt is empty`},
+		{"a judged retry", `"retry": {"judge": "it works"}`, `its condition can't be judged`},
+		{"a retry reading the exercise", `"retry": {"exists": {"graded_requests": "exercise"}}`, `graded_requests`},
 		{"no start", `"exercise": {"run": {"ready": {"get": "http://localhost:3000/"}, "requests": [{"id": "a", "get": "http://localhost:3000/"}]}}`, `needs "start"`},
 		{"ready off localhost", `"exercise": {"run": {"start": ["x"], "ready": {"get": "https://api.notes.example/"}, "requests": [{"id": "a", "get": "http://localhost:3000/"}]}}`, `want an http URL on localhost`},
 		{"no port", `"exercise": {"run": {"start": ["x"], "ready": {"get": "http://localhost/"}, "requests": [{"id": "a", "get": "http://localhost:3000/"}]}}`, `with a port`},

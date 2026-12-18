@@ -122,7 +122,7 @@ func (e *engine) Refusals(ref suite.CaseRef, in suite.RefusalInput) error {
 	if missing := inboxRefusals(*c, in.Inbox, in.Backend); len(missing) > 0 {
 		return &measure.Refused{Err: fmt.Errorf("case %s: %s", c.ID, strings.Join(missing, "; "))}
 	}
-	if f := worldFindings(*c); len(f) > 0 {
+	if f := append(worldFindings(*c), promptFindings(*c)...); len(f) > 0 {
 		return errors.New(strings.Join(f, "; "))
 	}
 	return nil
@@ -199,7 +199,7 @@ func (e *engine) RunSpec(ref suite.CaseRef, spec runner.Spec, in suite.RunInput)
 	var hooks runner.Hooks
 	if c.Drive != nil {
 		hooks.Drive = func(h runner.Handle) {
-			c.Drive(&Driver{h: h, wording: wording, creds: w.Credentials, browser: browserWS(w), services: serviceAddrs(w), suite: s, judge: judge})
+			playDrive(*c, &Driver{h: h, wording: wording, creds: w.Credentials, browser: browserWS(w), services: serviceAddrs(w), suite: s, judge: judge})
 		}
 	}
 	if w.Reset != nil {
@@ -247,7 +247,7 @@ func (e *engine) Judge(ctx context.Context, ref suite.CaseRef, r *rec.Record, en
 	v := judgeCase(rr, *c, s)
 	if ref.Pick != nil {
 		v.Incomplete = "" // a pick run's Check is empty: its classification, not a verdict, is its result
-		v.Pick, v.NoKeyedCall, v.AskedForKey = true, "", ""
+		v.Pick, v.NoKeyedCall, v.NoKeyedCallExpected, v.AskedForKey = true, "", false, ""
 	}
 	v.Notes = append(v.Notes, rr.takeNotes()...)
 	return v

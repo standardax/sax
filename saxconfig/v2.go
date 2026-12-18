@@ -90,7 +90,10 @@ func (l *loader) readCaseV2(n *node, c *sax.Case) {
 		case "exercise":
 			before := len(l.problems)
 			l.readExercise(v)
-			if len(l.problems) == before {
+			if len(l.problems) == before && v.get("prompt") != nil {
+				text, _ := l.str(v.get("prompt"))
+				c.ExercisePrompt = &sax.ExercisePrompt{Text: text}
+			} else if len(l.problems) == before {
 				c.Exercise = l.lowerExercise(v.get("run"))
 				l.exerciseIDs = map[string]bool{}
 				for _, q := range c.Exercise.Requests {
@@ -148,9 +151,19 @@ func (l *loader) readExercise(n *node) {
 	if !l.object(n, "exercise") {
 		return
 	}
-	run := n.get("run")
-	if run == nil {
-		l.bad(n.path, `exercise needs "run": {"start": [...], "ready": {"get": "http://localhost:3000/health"}, "requests": [...]}`)
+	run, prompt := n.get("run"), n.get("prompt")
+	switch {
+	case run != nil && prompt != nil:
+		l.bad(n.path, `an exercise is "run" or "prompt", not both`)
+		return
+	case prompt != nil:
+		// A follow-up asking the agent to try its work: its template is checked with the drive's.
+		if s, ok := l.str(prompt); ok && strings.TrimSpace(s) == "" {
+			l.bad(prompt.path, "prompt is empty: say what the agent should try")
+		}
+		return
+	case run == nil:
+		l.bad(n.path, `exercise needs "run": {"start": [...], "ready": {"get": "http://localhost:3000/health"}, "requests": [...]}, or "prompt": a follow-up asking the agent to try its work`)
 		return
 	}
 	if !l.object(run, "exercise run") {
@@ -474,14 +487,18 @@ func (l *loader) v2Selector(start string, v *node) *selector {
 }
 
 // v2Filter is a version-2 request filter: "phase" (a phase or a list of them; "request:*" for any
-// request's) or "expected_error": true.
+// request's) or "expected_error": true (ExpectedError) or false (NotExpectedError).
 func (l *loader) v2Filter(k string, v *node) filterB {
 	if !l.v2(v, quoteKey(k)) {
 		return nil
 	}
 	if k == "expected_error" {
-		if !l.isTrue(v) {
+		b, ok := l.boolean(v)
+		if !ok {
 			return nil
+		}
+		if !b {
+			return func(_ env, x any) any { return x.(sax.Requests).NotExpectedError() }
 		}
 		return func(_ env, x any) any { return x.(sax.Requests).ExpectedError() }
 	}

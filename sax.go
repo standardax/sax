@@ -459,6 +459,15 @@ type Case struct {
 	// Exercise); then only the exercise's evidence proves the task, and the agent's own requests
 	// only support it. A config suite sets it with suite_version 2.
 	Exercise *Exercise
+	// ExercisePrompt, when set, asks the agent itself to try its work in a follow-up turn after
+	// Drive's (see ExercisePrompt); then only the evidence judge (Criteria) proves the task.
+	ExercisePrompt *ExercisePrompt
+	// Retry, when set, is the case's conversation-time condition: after Drive's turns and the
+	// exercise prompt's, sax sends one follow-up named "retry" with NeutralFollowUp when the
+	// condition doesn't hold on the run so far. It reads only what exists during the conversation
+	// (the agent's requests, replies, workspace): one that reads the exercise, a verify step's
+	// reads or a judge is refused.
+	Retry func(r *Record) Assertion
 	// ExpectErrors are error answers the task asks for on purpose: the ExpectedError filter keeps
 	// the calls that ended in one.
 	ExpectErrors []ExpectedError

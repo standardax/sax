@@ -604,10 +604,18 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   on them, through values and conditions too (`TestExerciseProof`, `TestExerciseCorrelation`,
   `TestExercisePhaseEligibility`, `TestWitnessCount`, `TestTransitionAcrossExercise`, `TestTransitionWindow`,
   `TestTransitionTokenObject`, `TestLegacyRecordUnderAnExercise`, `TestNeedsThroughValuesAndConditions`,
-  `TestExerciseRequestsInNevers`, `TestExerciseKeyRule`). sax's own side failing the exercise, a verify read or the
+  `TestExerciseRequestsInNevers`, `TestExerciseKeyRule`). The rule that the key was used, for the agent's calls and
+  the app's alike, ignores a call that ended in an error the case declares unless that call is the witness of a
+  proving fact that held (a deliberate rejection, through `Either` and `Both` too); a run whose only keyed calls met a
+  declared error reached the API and is never counted unreached (`TestKeyUseIgnoresExpectedErrors`,
+  `TestExerciseKeyUseIgnoresExpectedErrors`). sax's own side failing the exercise, a verify read or the
   evidence judge voids a run nothing failed; an app that failed the exercise, and a record without the case's evidence,
   are also written as a failed requirement and an incomplete verdict, so a reader that predates them never settles
-  pass (`TestSettleVoidsAlone`, `TestExerciseFactsForOlderReaders`). A Go suite's exercise, expected errors and verify
+  pass (`TestSettleVoidsAlone`, `TestExerciseFactsForOlderReaders`). Under an exercise prompt (the agent asked to try
+  its work) only the evidence judge proves the task, citing the agent's answered requests in the `exercise` or `retry`
+  turn, the key rule reads only those turns, and without criteria the run isn't graded; a retry's condition can't read
+  the exercise, a verify read or a judge (`TestExercisePromptOnlyTheJudgeProves`, `TestExercisePromptKeyUse`,
+  `TestExercisePromptCiteEligibility`, `TestCaseTurns`, `TestPromptFindings`, `TestV2ExercisePrompt`). A Go suite's exercise, expected errors and verify
   step names are validated as a config's are (`TestExerciseValidated`, `TestV2CaseRefusals`). An expected error is
   only the vendor's own answer from a credential's scope, and a declared 4xx one read for content proves the task as a
   2xx answer does (`TestExpectedErrorFilter`, `TestExpectedErrorProves`, `TestExpectedErrorProofConfig`). A config refuses a case whose deciding requirement could
@@ -1685,6 +1693,13 @@ The proxy adds no `Via`, `Forwarded` or `X-Forwarded-*` header to a request or a
   (`role_by`), and a judge that decides by any setting needs its key before a run (`TestCaseJudgedRole`,
   `TestCaseJudgedRoleNeedsTheJudge`, `TestValidateCaseJudgedRole`, `TestCaseVerdicts`). `report` says when a judge
   decided a case's runs and whose setting made it decide (`TestReportJudgeDecides`).
+- A deciding assertion under a `Branch` or `When` arm records, taken or not, whether a judge chose its arms
+  (`branch_basis`: `judged` when a judge graded the condition of any arm it sits under, or of an earlier `When` of
+  the same `Switch`; `code` otherwise, a judged part a code part decided first included). A pass resting on an arm a
+  judge chose is never `fact` (`judge_dependent` beside a fact, its proof the judge's), and one from a verdict
+  written before the field is `unknown` (`TestBranchBasis`, `TestPassBasis`). Not covered: a Check that branches in
+  its own Go code on `Record.Holds` of a judged assertion makes unbranched assertions, so their pass can count as
+  `fact`.
 - A panic never passes as a requirement. An assertion that panics while it's evaluated (a file the agent wrote can make a check
   panic) fails, under `Never` as under `Require`; a `Branch` or `When` condition that panics isn't taken and adds a
   failed requirement; a Check that panics outside an assertion records a failed requirement. Each decides whatever
