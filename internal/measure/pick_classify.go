@@ -166,14 +166,15 @@ func ambiguousKeys(raw []byte) bool {
 		}
 		switch t {
 		case json.Delim('{'):
-			seen := map[string]bool{}
+			var seen []string
 			for dec.More() {
 				k, err := dec.Token()
 				key, ok := k.(string)
-				if err != nil || !ok || seen[strings.ToLower(key)] {
+				// EqualFold, as encoding/json matches a key to a field ("ſ" is "s" there).
+				if err != nil || !ok || slices.ContainsFunc(seen, func(s string) bool { return strings.EqualFold(s, key) }) {
 					return false
 				}
-				seen[strings.ToLower(key)] = true
+				seen = append(seen, key)
 				if !value() {
 					return false
 				}

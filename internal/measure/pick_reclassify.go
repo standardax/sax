@@ -280,7 +280,8 @@ func readPickRuns(dir string) ([]pickRun, map[string]*pickWeb, error) {
 
 // keepStops carries each cell's Stopped from the folder's earlier pick.json, and returns its plan:
 // why its runs ended, and what they planned, are the runs', not the classifier's. Nil without an
-// earlier pick.json or a plan in it.
+// earlier pick.json or a plan in it, and when the folder holds runs its cells don't (another pick
+// run into the folder since, or before it): that plan isn't theirs.
 func keepStops(dir string, cells []pickCell) []runfiles.PickPlanned {
 	b, err := os.ReadFile(filepath.Join(dir, "pick.json"))
 	if errors.Is(err, fs.ErrNotExist) || err != nil {
@@ -290,18 +291,30 @@ func keepStops(dir string, cells []pickCell) []runfiles.PickPlanned {
 	if verdict.CheckFile("pick.json", b) != nil || json.Unmarshal(b, &prev) != nil {
 		return nil
 	}
-	stops := map[string]string{}
+	stops, runs := map[string]string{}, map[string]int{}
 	for _, c := range prev.Cells {
 		stops[cellKey(c.Study, c.Prompt, c.Harness, c.RunnerModel, c.Mode, c.WebSearch)] = c.Stopped
+		if c.Runs > 0 {
+			runs[cellKey(c.Study, c.Prompt, c.Harness, c.RunnerModel, c.Mode, c.WebSearch)] += c.Runs
+		}
 	}
+	plan := prev.Plan
 	for i := range cells {
 		c := &cells[i]
-		c.Stopped = stops[cellKey(c.Study, c.Prompt, c.Harness, c.RunnerModel, c.Mode, c.WebSearch)]
+		k := cellKey(c.Study, c.Prompt, c.Harness, c.RunnerModel, c.Mode, c.WebSearch)
+		if runs[k] != c.Runs {
+			plan = nil // runs the earlier pick.json doesn't count: its plan didn't make them all
+		}
+		delete(runs, k)
+		c.Stopped = stops[k]
 		if strings.HasPrefix(c.Stopped, notClassifiedCap) {
 			c.Stopped = "" // its answer is classified now: that stop no longer says why the cell ended
 		}
 	}
-	return prev.Plan
+	if len(runs) > 0 {
+		plan = nil // cells the earlier pick.json counts that the folder no longer holds
+	}
+	return plan
 }
 
 // keepClassification is old once a reclassification of it (nr) failed to reach the classifier: a

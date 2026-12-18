@@ -19,6 +19,7 @@ func TestParsePickJudgmentAmbiguousKeys(t *testing.T) {
 		`{"named": [], "picked": null, "picked": "Acme"}`,
 		`{"named": [], "picked": "Acme", "Picked": null}`,
 		`{"named": [{"name": "Acme", "role": "compared", "Role": "recommended"}], "picked": "Acme"}`,
+		`{"named": [], "picked": "Acme", "firmness": "firm", "firmneſſ": "hedged"}`,
 	} {
 		if j, err := parsePickJudgment(in); err == nil {
 			t.Errorf("%s parsed: %+v", in, j)
@@ -98,5 +99,38 @@ func TestReclassifyKeepsPlan(t *testing.T) {
 	raw, _ := os.ReadFile(filepath.Join(root, "pick.json"))
 	if err := json.Unmarshal(raw, &pj); err != nil || len(pj.Plan) != len(first.Plan) || pj.Plan[0] != first.Plan[0] {
 		t.Errorf("pick.json's plan after -reclassify %v: %+v, want %+v", err, pj.Plan, first.Plan)
+	}
+}
+
+// A folder holding runs the earlier pick.json doesn't count (another pick into it since) loses
+// its plan on -reclassify: that plan didn't make them, so it can't say they're covered.
+func TestReclassifyDropsAPlanOfOtherRuns(t *testing.T) {
+	st := Study{ID: "indie", Peers: acmePeers, MinRuns: 1, MaxRuns: 1, Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
+	agent := &fakePickAgent{calls: map[string]int{}, answer: func(id, text string, i int) string { return "Acme prints them." }}
+	root := t.TempDir()
+	cfg := PickConfig{RunDir: root, Harnesses: []string{"claude-code"}, Defaults: harnessDefaults, Product: acmeish,
+		Studies: []Study{st}, Parallel: 1, Classify: stubPickClassifier, Agent: agent.run}
+	for range 2 {
+		if _, err := RunPicks(context.Background(), &bytes.Buffer{}, cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg.Agent = nil
+	out, err := Reclassify(context.Background(), &bytes.Buffer{}, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Cells) != 1 || out.Cells[0].Runs != 2 || out.Plan != nil {
+		t.Errorf("cells %+v, plan %+v", out.Cells, out.Plan)
+	}
+}
+
+// A saved pick its classification's fields contradict isn't counted as a classified answer.
+func TestAggregateReadsOneVerdict(t *testing.T) {
+	r := pickRun{Study: "indie", Prompt: "p", Harness: "claude-code", Mode: modeSearch, Answer: "Use Acme.", Classified: true,
+		Picked: "Acme Print API", PickedKind: "product", Pick: "none"}
+	cells := aggregatePicksWith([]pickRun{r}, pickEvidenceIn{})
+	if len(cells) != 1 || cells[0].Classified != 0 || cells[0].NoAnswer != 1 {
+		t.Errorf("cells %+v", cells)
 	}
 }
