@@ -1320,9 +1320,24 @@ func (e *expander) stateFact(f *fact, cc *caseCtx) {
 		}
 		conds[k] = c
 	}
-	if n.Has("within") {
-		e.needsEngine(n.Get("within"), "a polled state read (within)", "polling verify reads")
-		return
+	// within: the read after polls (every 2 s, at most within seconds) until the vendor's state
+	// matches after, since the vendor may apply the change a moment later. Only after's body can
+	// be polled for, and never a {{facts}} value (none is known until grading).
+	var poll *obj
+	if w := n.Get("within"); w != nil {
+		secs, err := strconv.ParseFloat(text(w), 64)
+		switch {
+		case !w.Scalar() || err != nil || secs < 2 || secs > 120:
+			e.d.errAt(w, "V-FACT", "within is how many seconds sax polls the state after: 2 to 120", "")
+			return
+		case n.Get("after") == nil || n.Get("after").Get("body") == nil:
+			e.d.errAt(w, "V-FACT", "a polled state waits for after: {body: {...}}", "")
+			return
+		case mentionsFacts(n.Get("after")):
+			e.d.errAt(w, "V-FACT", "a polled state's after can't use {{facts}}: no fact is known while sax polls", "")
+			return
+		}
+		poll = newObj("until", newObj("fields", conds["after"].get("with_resp")), "every_seconds", 2, "max_seconds", secs, "on_timeout", "continue")
 	}
 	cred, auth := e.stepCredential(n.Get("key"))
 	if cred == "" {
@@ -1341,6 +1356,9 @@ func (e *expander) stateFact(f *fact, cc *caseCtx) {
 	step := newObj("name", name, "credential", cred, "method", ep.method, "url", url)
 	if auth != nil {
 		step.set("auth", auth)
+	}
+	if poll != nil {
+		step.set("poll", poll)
 	}
 	cc.verify = append(cc.verify, step)
 	e.v2 = true
@@ -1613,4 +1631,32 @@ func without(o *obj, k string) *obj {
 		}
 	}
 	return out
+}
+
+// mentionsFacts reports whether a text under n uses a {{facts...}} template.
+func mentionsFacts(n *Node) bool {
+	if n == nil {
+		return false
+	}
+	switch n.Kind {
+	case Map:
+		for _, k := range n.Keys {
+			if mentionsFacts(n.Fields[k]) {
+				return true
+			}
+		}
+	case List:
+		for _, it := range n.Items {
+			if mentionsFacts(it) {
+				return true
+			}
+		}
+	default:
+		for _, m := range tmplRE.FindAllString(text(n), -1) {
+			if t, err := parseTemplate(strings.TrimSpace(m[2 : len(m)-2])); err == nil && t.ns == "facts" {
+				return true
+			}
+		}
+	}
+	return false
 }

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/internal/verdict"
@@ -147,6 +148,9 @@ func TestV2Exercise(t *testing.T) {
 	c, err := Open("../internal/configv2/testdata/exercise/sax.yaml", nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if st := c.verifySteps["build/checkout"]; len(st) != 1 || st[0].pollUntil == nil || st[0].pollMax != 30*time.Second || !st[0].pollContinue {
+		t.Errorf("the polled state's step %+v", st)
 	}
 	results := c.RunTests()
 	if len(results) != 6 {

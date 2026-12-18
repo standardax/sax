@@ -289,6 +289,24 @@ func TestLints(t *testing.T) {
     exercise: {prompt: Show me it works.}
     criteria: It works.
 `, "V-NEEDS-ENGINE", false},
+		{"a polled state past 120 s", `  - id: a
+    docs: [https://acme-mail.example/d]
+    task: x
+    verify:
+      - state: GET /emails/x
+        before: {body: {status: queued}}
+        after: {body: {status: sent}}
+        within: 300
+`, "V-FACT", false},
+		{"a polled state on a status", `  - id: a
+    docs: [https://acme-mail.example/d]
+    task: x
+    verify:
+      - state: GET /emails/x
+        before: {status: 404}
+        after: {status: 200}
+        within: 30
+`, "V-FACT", false},
 		{"a token object's state with before", `  - id: a
     docs: [https://acme-mail.example/d]
     repo: taskly

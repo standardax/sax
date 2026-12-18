@@ -68,14 +68,27 @@ func runVerify(api setupAPI, s *sax.Setup, steps []*step, phase string, observe 
 	if s != nil && saxhook.RunToken != nil {
 		rs.runToken = saxhook.RunToken(s)
 	}
+	if s != nil && saxhook.TokenRecord != nil {
+		// A poll's condition may read the run's token: the only part of the record it can.
+		if r, ok := saxhook.TokenRecord(rs.runToken).(*sax.Record); ok {
+			rs.rec = r
+		}
+	}
 	var errs []error
 	for _, st := range steps {
 		if st.tokenPath && phase == rec.PhaseBefore {
 			continue
 		}
+		if st.pollUntil != nil && phase == rec.PhaseBefore {
+			// A read before is never polled: it reads the state as the work found it.
+			cp := *st
+			cp.pollUntil = nil
+			st = &cp
+		}
 		q := rec.Request{Event: rec.Event{Phase: phase}, Method: st.method, TokenURL: st.tokenURL}
 		rs.observe = func(at *url.URL, code int, h http.Header, b []byte) {
 			q.URL, q.Status, q.RespHeader, q.RespBody = at.String(), code, h, b
+			q.Polls++
 		}
 		if err := rs.run(st); err != nil {
 			errs = append(errs, fmt.Errorf("verify %q: %w", st.name, err))
@@ -85,6 +98,9 @@ func runVerify(api setupAPI, s *sax.Setup, steps []*step, phase string, observe 
 				// step's own condition refused (expect, a poll that ran out) is the vendor's state.
 				q.Status, q.RespHeader, q.RespBody = 0, nil, nil
 			}
+		}
+		if q.Polls == 1 || st.pollUntil == nil {
+			q.Polls = 0 // a read made once, or retried: not a poll
 		}
 		if q.URL == "" {
 			q.Status, q.RespHeader, q.RespBody = 0, nil, nil

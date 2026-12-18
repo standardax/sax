@@ -2438,10 +2438,13 @@ and the agent's processes and secrets out of the app's reach; what the app does 
   answer or a 5xx, or a failed step is unavailable and voids the run, never the agent's failure (a record from before
   verify existed isn't graded on it); a step whose own condition (`expect`, a poll that ran out) refused the vendor's
   whole answer keeps that answer, with why. A step whose URL path names `{{run.token}}` reads only after the exercise,
-  and only a 2xx read of the token's path proves without a read before (a token only in the query is read before too); the token is refused in setup and cleanup steps, in
-  headers and bodies, and without an exercise. A hook that panics makes the run incomplete
+  and only a 2xx read of the token's path proves without a read before (a token only in the query is read before
+  too); the token is refused in setup and cleanup steps, in headers and bodies, and without an exercise. A polled read
+  after (`within`) keeps the vendor's last answer and how many times it asked: a poll that runs out fails the
+  transition, never voids it, while every process of the agent's user stays frozen; a read before is never polled. A
+  hook that panics makes the run incomplete
   (`TestVerifyBeforeAtTheFirstTurn`, `TestVerifyReadUnavailableVoids`, `TestTransitionOfTheTokensObject`,
-  `TestTokenObjectTransitionConfig`, `TestRunTokenStepRefusals`, `TestVerifyPanicIsIncomplete`).
+  `TestTokenObjectTransitionConfig`, `TestRunTokenStepRefusals`, `TestVerifyPanicIsIncomplete`, `TestVerifyStepPolls`).
 
 **Not covered:** the app is told apart by a phase marker and fresh connections, not a proxy identity of its own (so
 sidecars are refused beside it); every request the exercise sends shares one cookie jar, as one browser session; a

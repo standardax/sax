@@ -79,6 +79,9 @@ var (
 	// RunToken is the run's token ({{run.token}}) for s, a *sax.Setup: "" without one (before the
 	// exercise made it, or a handle that has none).
 	RunToken func(s any) string
+	// TokenRecord is a *sax.Record holding only the run's token: what a verify step's poll
+	// condition may read of the record.
+	TokenRecord func(token string) any
 	// ObserveVerify records q, a verify read of the step name, for s a *sax.Setup: Setup.ObserveVerify
 	// with the read's error and whether its URL named the run's token.
 	ObserveVerify func(s any, name string, q rec.Request)

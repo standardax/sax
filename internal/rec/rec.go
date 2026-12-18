@@ -578,6 +578,9 @@ type Request struct {
 	// TokenURL says a verify read's URL was made from a step whose URL template named the run's
 	// token ({{run.token}}): the read names an object the exercise made.
 	TokenURL bool `json:"token_url,omitempty"`
+	// Polls is how many times a polled verify read asked the vendor, this its last answer (0: not
+	// polled, or asked once).
+	Polls int `json:"polls,omitempty"`
 	// Error is why a verify read got no answer sax could use (its step failed, a transport error,
 	// the run's cap): its Status is then 0. "" for every other request.
 	Error string `json:"error,omitempty"`

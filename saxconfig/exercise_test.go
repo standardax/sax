@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/standardax/sax/internal/rec"
@@ -303,5 +304,51 @@ func TestRunTokenStepRefusals(t *testing.T) {
 		if got := problems(err); !strings.Contains(got, tc.want) {
 			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
 		}
+	}
+}
+
+// A polled verify step's read after asks until its condition holds, keeping the last answer and
+// how many times it asked; when the condition never holds, its last answer is kept as the vendor's
+// (the transition fails, nothing is void); a read before is never polled.
+func TestVerifyStepPolls(t *testing.T) {
+	withLoopback(t)
+	var mu sync.Mutex
+	n, done := 0, 3
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		n++
+		status := "pending"
+		if n >= done {
+			status = "paid"
+		}
+		mu.Unlock()
+		io.WriteString(w, `{"status": "`+status+`"}`)
+	}))
+	defer srv.Close()
+	cfg := strings.Replace(portalConfig, `"tests": TESTS`, `"tests": []`, 1)
+	cfg = strings.Replace(cfg, `"api.billing.example/*"`, `"`+strings.TrimPrefix(srv.URL, "http://")+`/*"`, 1)
+	cfg = strings.Replace(cfg, `"expect": {"errors"`, `"verify": [{"name": "order", "credential": "acme", "url": "`+srv.URL+`/v1/orders/o1",
+	  "poll": {"until": {"fields": {"status": "paid"}}, "every_seconds": 1, "max_seconds": 3, "on_timeout": "continue"}}],
+	  "expect": {"errors"`, 1)
+	c, err := Parse([]byte(cfg), "/suite/vendor.json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps := c.verifySteps["goal/portal"]
+	var got []rec.Request
+	obs := func(name string, q rec.Request) { got = append(got, q) }
+	_ = runVerify(newFakeSetup(), nil, steps, "before", obs)
+	_ = runVerify(newFakeSetup(), nil, steps, "after", obs)
+	if len(got) != 2 || got[0].Polls != 0 || !strings.Contains(string(got[0].RespBody), "pending") ||
+		got[1].Polls != 2 || !strings.Contains(string(got[1].RespBody), "paid") || got[1].Error != "" {
+		t.Fatalf("reads %+v", got)
+	}
+	mu.Lock()
+	n, done = 0, 100 // never paid
+	mu.Unlock()
+	got = nil
+	_ = runVerify(newFakeSetup(), nil, steps, "after", obs)
+	if len(got) != 1 || got[0].Status != 200 || got[0].Error != "" || !strings.Contains(string(got[0].RespBody), "pending") || got[0].Polls < 2 {
+		t.Errorf("a poll that timed out: %+v", got)
 	}
 }
