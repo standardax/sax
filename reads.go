@@ -237,5 +237,8 @@ func (sp *setSpec) classes() (reads, proves string) {
 	if sp.answered() {
 		proves = stronger(proves, runfiles.ReadsAnswer) // never reads: verdict.Assertion.Reads stays the response's
 	}
+	if sp.exerciseAnswered() {
+		proves = stronger(proves, runfiles.ReadsExerciseAnswer)
+	}
 	return reads, proves
 }

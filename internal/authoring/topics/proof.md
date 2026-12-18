@@ -8,7 +8,8 @@ There are no case kinds. What a case proves is decided by its facts and where th
 - **`exercise: run`** (a case with a starter `repo`, or a `local` one): sax stops every agent process, starts the
   app itself and tries it with a per-run value the agent never saw (`{{run.token}}`). Only that exercise's evidence
   proves: `app_calls` whose sent request carries the token, or a `state` transition tied to the token
-  (`V-UNCORRELATED` otherwise). `response` checks the app's answer but never proves. A starter app with no exercise
+  (`V-UNCORRELATED` otherwise). `response` checks the app's answer but never proves, except in a `local` case, where a 2xx answer whose body
+  holds `{{run.token}}` (`body: {ref: '{{run.token}}'}`) proves it; `criteria` alone can't prove a local case. A starter app with no exercise
   is refused (`V-REPO-EXERCISE`): add `exercise: run`. So is a case that prepares a workspace (`prepare`) or points
   `env` at a local app (`PORT`, `localhost`) with neither a starter repo nor an exercise (`V-APP-NO-EXERCISE`), and
   setup files sax can't look through whole (`V-SETUP-FILES`).

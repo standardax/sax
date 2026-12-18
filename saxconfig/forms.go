@@ -28,7 +28,7 @@ var forms = map[string][]string{
 	"peer":                {"name", "domains", "aliases", "ambiguous", "no_public_api", "home", "docs", "terms_bar_benchmarking"},
 	"pick":                {"id", "segment", "peers", "prompts", "current", "outdated", "modes", "repo", "followup", "no_llm_peer", "min_runs", "max_runs", "max_usd"},
 	"wording":             {"id", "text"},
-	"case": {"id", "summary", "labels", "tags", "pages", "sources", "exclusive", "one_off", "key_optional", "skip", "reference", "grading",
+	"case": {"id", "summary", "labels", "tags", "pages", "sources", "exclusive", "one_off", "key_optional", "local", "skip", "reference", "grading",
 		"world", "limits", "wordings", "drive", "grade", "define", "checks", "verdicts", "outcome",
 		"exercise", "verify", "criteria", "expect", "retry"},
 	"exercise":         {"run", "prompt"},

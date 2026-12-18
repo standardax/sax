@@ -1,0 +1,31 @@
+tests:
+  - name: the preview echoes the reference
+    case: build/template-preview
+    wording: task
+    record:
+      run_token: tok0000000000007
+      exercise:
+        ran: true
+        answers:
+          - {id: preview, method: POST, url: 'http://localhost:3000/preview', status: 200, response: '{"ref": "tok0000000000007", "html": "<p>hi</p>"}'}
+    expect: {state: pass}
+  - name: a preview for another reference
+    case: build/template-preview
+    wording: task
+    record:
+      run_token: tok0000000000007
+      exercise:
+        ran: true
+        answers:
+          - {id: preview, method: POST, url: 'http://localhost:3000/preview', status: 200, response: '{"ref": "something-else"}'}
+    expect: {state: fail}
+  - name: an error page that echoes the reference
+    case: build/template-preview
+    wording: task
+    record:
+      run_token: tok0000000000007
+      exercise:
+        ran: true
+        answers:
+          - {id: preview, method: POST, url: 'http://localhost:3000/preview', status: 500, response: '{"ref": "tok0000000000007", "error": "boom"}'}
+    expect: {state: fail}

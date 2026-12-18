@@ -153,7 +153,9 @@ func proofOf(v verdict.Run) (string, *OutcomeJudge) {
 			// A workspace file never proves on its own: one beside a response proves by the
 			// vendor's answer (ReadsAnswer).
 			p = BasisVendorResponse
-		case a.Reads == ReadsVendorState, a.Reads == ReadsTransition, a.Reads == ReadsProgramOutput, a.Reads == ReadsDeclared:
+		case a.Reads == ReadsVendorState, a.Reads == ReadsTransition, a.Reads == ReadsProgramOutput, a.Reads == ReadsDeclared,
+			a.Reads == ReadsExerciseAnswer:
+			// The exercised app's answer holding the run's token: a controlled run's output.
 			p = BasisVerified
 		default:
 			// A class this sax doesn't count as proof of its own (one a newer sax wrote, the
@@ -178,7 +180,8 @@ func proofOf(v verdict.Run) (string, *OutcomeJudge) {
 // deliverable's output, declared code, and the vendor's answers (a workspace file proves only
 // beside the vendor's answer, ProvingReads). ReadsAnswer and ReadsTransition are what a fact
 // proves, not what it reads; they're listed so a verdict that names them still counts.
-var factReads = []string{ReadsVendorState, ReadsTransition, ReadsProgramOutput, ReadsDeclared, ReadsResponse, ReadsWorkspace, ReadsAnswer}
+var factReads = []string{ReadsVendorState, ReadsTransition, ReadsProgramOutput, ReadsDeclared, ReadsResponse, ReadsWorkspace, ReadsAnswer,
+	ReadsExerciseAnswer}
 
 // isJudge reports whether a is a judge's: an outcome judge, an evidence judge (criteria), a judge
 // of the conversation, or any assertion a judge graded part of (an either of a code check and a

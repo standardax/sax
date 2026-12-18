@@ -417,7 +417,7 @@ func (x Requests) WithBody(path string, m Matcher) Requests {
 
 // WithResp keeps the requests whose response body at path matches m.
 func (x Requests) WithResp(path string, m Matcher) Requests {
-	return Requests{x.with(reqFilt(words(slotQual, "with response"+pathText(path)+" "+describeM(m), m).own(runfiles.ReadsResponse, m),
+	return Requests{x.with(reqFilt(words(slotQual, "with response"+pathText(path)+" "+describeM(m), m).own(runfiles.ReadsResponse, m).bodyToken(m),
 		pathEval(path, m, func(_ *Record, e *Request, md *evMeta) (any, bool) { return rx(md).parsedResp(e) }),
 		func(s *synth, d *reqDraft) bool {
 			return s.exInto(m, func(v any) { d.resp, d.hasResp = setPath(d.resp, path, v), true })

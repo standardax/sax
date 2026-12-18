@@ -165,7 +165,7 @@ func (e ExerciseResult) Answers() Requests {
 	}
 	s := requestSet(qs, "exercise_answer", "", nil, e.rec)
 	s.spec.base = runfiles.ReadsResponse // sax's own request to the app: never an answer from the vendor
-	s.spec.needs = []string{"exercise"}
+	s.spec.needs, s.spec.answers = []string{"exercise"}, true
 	return Requests{s}
 }
 
@@ -396,10 +396,30 @@ func writeMethod(q Request) bool {
 // refsOf is the events of s, as a verdict cites them.
 func refsOf(s Requests) []verdict.Event { return s.allRefs() }
 
+// exerciseAnswerWitness reports whether q, the exercise answer ref names, may prove a Local
+// case's task: the case is Local with an exercise that ran with a run token, ref is an exercise
+// answer the record holds (never an agent's or the app's own request through an Or), its answer
+// was 2xx with no error, and its body holds the run's token (case aside).
+func (r *Record) exerciseAnswerWitness(q Request, ref verdict.Event) bool {
+	if r == nil || !r.localCase || !r.exerciseCase || r.r == nil || r.r.Exercise == nil || !r.r.Exercise.Ran || r.r.RunToken == "" {
+		return false
+	}
+	if ref.Kind != "exercise_answer" || ref.Index < 0 || ref.Index >= len(r.r.Exercise.Answers) {
+		return false
+	}
+	a := r.r.Exercise.Answers[ref.Index]
+	if a.Error != "" || a.Status < 200 || a.Status >= 300 || q.Status != a.Status {
+		return false
+	}
+	return strings.Contains(strings.ToLower(string(a.RespBody)), strings.ToLower(r.r.RunToken))
+}
+
 // exerciseClass reports whether proof class c may prove a case with an exercise: the exercised
-// app's answered call, a transition across the exercise, or the evidence judge.
-func exerciseClass(c string) bool {
-	return c == runfiles.ReadsAnswer || c == runfiles.ReadsTransition || c == runfiles.ReadsJudgeEvidence
+// app's answered call, a transition across the exercise, or the evidence judge; in a Local case
+// (local), the app's answer to an exercise request too (ReadsExerciseAnswer).
+func exerciseClass(c string, local bool) bool {
+	return c == runfiles.ReadsAnswer || c == runfiles.ReadsTransition || c == runfiles.ReadsJudgeEvidence ||
+		local && c == runfiles.ReadsExerciseAnswer
 }
 
 // lacks says what of needs (Assertion.needs) the record doesn't hold, "" when it holds all of it.

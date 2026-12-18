@@ -43,6 +43,9 @@ type Record struct {
 	// evidence judge proves its task, and its cites of the agent's requests count only in the
 	// exercise and retry turns.
 	promptCase bool
+	// localCase is the case's Local, with an exercise (set by judge): the app's answer to an
+	// exercise request, holding the run's token, may prove its task (ReadsExerciseAnswer).
+	localCase bool
 	// oneOff is the case's OneOff outside an exercise (set by judge): any answer to the agent's
 	// calls proves its task.
 	oneOff bool

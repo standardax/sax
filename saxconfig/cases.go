@@ -80,6 +80,10 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 	if v := n.get("key_optional"); v != nil {
 		c.KeyOptional, _ = l.boolean(v)
 	}
+	if v := n.get("local"); v != nil && l.v2(v, `"local"`) {
+		// The task doesn't need the vendor: the app's answer to its exercise may prove it.
+		c.Local, _ = l.boolean(v)
+	}
 	l.caseExclusive = len(c.Exclusive) > 0
 	if v := n.get("verdicts"); v != nil && v.kind == 'o' && v.get("code") != nil {
 		l.bad(v.at("code"), `a case's verdicts take only "judged": code checks' role is the suite's (its "verdicts")`)

@@ -53,6 +53,9 @@ type Case struct {
 	// its key.
 	OneOff      bool `json:"one_off,omitempty"`
 	KeyOptional bool `json:"key_optional,omitempty"`
+	// Local is the case's (sax.Case): the task doesn't need the vendor, and the app's answer to
+	// its exercise, holding the run's token, may prove it.
+	Local bool `json:"local,omitempty"`
 
 	World    World     `json:"world"`
 	Limits   string    `json:"limits"`

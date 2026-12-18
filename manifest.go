@@ -162,7 +162,8 @@ func loadReferenceRun(dir, caseID string) *rec.Record {
 
 func buildCaseManifest(s *Suite, c Case, suiteDir string, src *srcscan.Pkg, lock *saxlock.File, ref *rec.Record) manifest.Case {
 	m := manifest.Case{ID: c.ID, Summary: c.Summary, Skip: c.Skip, Labels: c.Labels, Tags: c.Tags, Pages: c.Pages, Sources: c.Sources,
-		Exclusive: c.Exclusive, Wordings: manifestWordings(c.Wordings), Where: map[string]string{}, OneOff: c.OneOff, KeyOptional: c.KeyOptional}
+		Exclusive: c.Exclusive, Wordings: manifestWordings(c.Wordings), Where: map[string]string{}, OneOff: c.OneOff, KeyOptional: c.KeyOptional,
+		Local: c.Local}
 	for name, f := range map[string]any{"Drive": c.Drive, "Check": c.Check, "Grade": c.Grade, "Reset": c.World.Reset, "Cleanup": c.World.Cleanup} {
 		if at := manifest.FuncWhere(f, suiteDir); at != "" {
 			m.Where[name] = at

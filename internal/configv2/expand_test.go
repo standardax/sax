@@ -965,3 +965,47 @@ func TestAppNoExerciseOnce(t *testing.T) {
 		t.Errorf("V-APP-NO-EXERCISE reported %d times, want once:\n%v", n, ds)
 	}
 }
+
+// TestLocalResponseProof: in a local case, a deciding response whose body requires the run's
+// token, with no status or a 2xx-only one, proves (it lowers with ok: true); a status alone, a
+// non-2xx status, a body without the token, or one under advise or not, doesn't (V-NO-PROOF).
+func TestLocalResponseProof(t *testing.T) {
+	head := `  - id: a
+    docs: [https://acme-mail.example/d]
+    local: true
+    task: x
+    exercise:
+      run:
+        start: [node, server.js]
+        ready: {get: 'http://localhost:3000/health'}
+        requests: [{id: preview, post: 'http://localhost:3000/preview', body: {ref: '{{run.token}}'}}]
+`
+	for _, c := range []struct {
+		name, facts string
+		proves      bool
+	}{
+		{"the token in the body", "    verify:\n      - {response: preview, body: {ref: '{{run.token}}'}}\n", true},
+		{"the token and a 2xx status", "    verify:\n      - {response: preview, http_status: {between: [200, 299]}, body: {ref: {contains: 'ref-{{run.token}}'}}}\n", true},
+		{"a status alone", "    verify:\n      - {response: preview, http_status: 200}\n", false},
+		{"a 404 with the token", "    verify:\n      - {response: preview, http_status: 404, body: {ref: '{{run.token}}'}}\n", false},
+		{"any status with the token", "    verify:\n      - {response: preview, http_status: [200, 500], body: {ref: '{{run.token}}'}}\n", false},
+		{"a body without the token", "    verify:\n      - {response: preview, body: {ok: true}}\n", false},
+		{"under not", "    verify:\n      - {response: preview, body: {ref: '{{run.token}}'}, not: true}\n", false},
+		{"under advise", "    verify:\n      - {response: preview, http_status: 200}\n    advise:\n      - {response: preview, body: {ref: '{{run.token}}'}}\n", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			exp, ds := load(t, base+"cases:\n"+head+c.facts)
+			if got := !hasCode(ds, "V-NO-PROOF"); got != c.proves {
+				t.Errorf("proves %v, want %v:\n%v", got, c.proves, ds)
+			}
+			if c.proves {
+				if exp == nil {
+					t.Fatalf("%v", ds)
+				}
+				if !strings.Contains(string(exp.Document), `"ok": true`) || !strings.Contains(string(exp.Document), `"local": true`) {
+					t.Errorf("document: %s", exp.Document)
+				}
+			}
+		})
+	}
+}

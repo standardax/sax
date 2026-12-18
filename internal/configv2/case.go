@@ -120,6 +120,9 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 	if cc.local {
 		out.set("key_optional", true)
 	}
+	if cc.local && cc.exercise != nil {
+		out.set("local", true) // the app's answer to the run's exercise may prove it
+	}
 	out.set("world", world)
 	if p := c.Get("limits").Get("parallel"); p != nil {
 		e.d.errAt(p, "V-LIMITS", "limits.parallel bounds the whole run: set it at the top level", "move it to the top level's limits")

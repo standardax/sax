@@ -436,6 +436,9 @@ follow-up or cleanup step can't read `blocked_by` of a guard not on its case: it
 - **`exclusive`**: names of resources runs share; runs of cases sharing one never overlap.
 - **`key_optional`**: `true` when the task doesn't need the key the case gives (a public page): a keyed run whose
   agent never called the product with it isn't failed for that.
+- **`local`** (version 2): `true` when the task doesn't need the vendor (the agent builds something that runs on its
+  own). It needs an `exercise`, and the app's 2xx answer holding the run's token proves the task
+  ([What proves a task](#what-proves-a-task)).
 - **`one_off`**: `true` when the task is one operation against the product whose result the agent reports (look a
   payout up, send one email): then any answer to the agent's own calls read for content can prove it was done, a
   tool's result included. Without it, the API's 2xx answer to a request to it still proves the task when the check
@@ -552,6 +555,7 @@ Every check records what it reads (`reads` in verdict.json), from how it's writt
 | `judge` | a judge of the deliverable | an outcome's `judge` | yes |
 | `workspace` | a file's content or field at the end, which the agent may have written itself | `files` with `content` or `field`, `{"file": ..., "get": ...}` | no |
 | `response` | the vendor's answer to the agent's own calls, read for content | `with_resp`, `resp`, `with_result`, `result` | yes for the API's 2xx answer (below); any of them with `"one_off": true` |
+| `exercise_answer` | the exercised app's 2xx answer to a request sax sent it, its body holding the run's token | `exercise_answers` with `"ok": true` and `with_resp` matching `{"run_token": true}`, in a `"local": true` case | yes, in a `local` case only (below) |
 | `reply` | the agent's replies, or a judge of the conversation | `replies`, `asked`, `asked_for`, a case's `judge` | no |
 | `activity` | that calls, commands, processes or edits happened, and their statuses | `requests` with `method`, `to`, `status`, `ok`; `commands` without `output`; `processes`, `exit` included; `edits` | no |
 | `other` | values setup set, the run's date, hooks | `state`, `in_state`, `run_date` | no |
@@ -573,6 +577,12 @@ Every check records what it reads (`reads` in verdict.json), from how it's writt
   turn would satisfy it as well as the app's. Add `"in_turn"` naming that follow-up (name it with `"name"`) to the requests the
   check reads, or an `or` of it and a named follow-up after it (a retry), never one before it (a go-ahead); `both` needs one part limited this way, `either` every branch.
   `one_off` cases aren't checked.
+- **A local case** (`"local": true`, version 2, with an exercise: the task doesn't need the vendor) is proved by the
+  app's answer to the exercise: a deciding `require` on `exercise_answers` kept with `"ok": true` whose `with_resp`
+  matches the run's token positively (`{"eq": {"run_token": true}}`, a text matcher or a join of it). On a run it holds
+  as proof only on an answer the exercise recorded, 2xx with no error, whose body holds the token; verdict.json then
+  says `"reads": "exercise_answer"`, and the pass counts as a fact. A status alone, a header, the token only in what
+  sax sent, or a case that isn't local never proves this way.
 - Each assertion's `proves` in verdict.json says whether it, holding, proves the case's task.
 - An assertion that reads the agent's processes (`processes`, the deliverable's runs) also records its `basis`:
   `observed` from a complete process trace, `inferred` from the harness's shell text. The run's `process_basis` is
