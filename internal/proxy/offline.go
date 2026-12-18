@@ -123,17 +123,25 @@ func ownConds(cs []Cond) []Cond {
 
 func ownMatcher(m query.Matcher) query.Matcher { return m.Clone() }
 
-// MayOverrideMethod reports whether a recorded request could have carried a method override the
-// proxy reads (overrideHeaders, overrideFields), so a guard may have read it under another method
-// than the one recorded: an override header by any spelling headerNamed folds, an override field in
-// its query, or any body at all (a recorded body is redacted and capped, so its fields can't be
-// read back as the proxy read them). Conservative: true whenever it can't rule one out.
-func MayOverrideMethod(h http.Header, rawQuery string, body []byte) bool {
+// MayMatchAnyMethod reports whether the proxy may have matched a recorded request's guards under
+// another method than the one recorded: it could carry a method override the proxy reads
+// (overrideHeaders, overrideFields), or a guard matched it whatever its method. That's an override
+// header by any spelling headerNamed folds, an override field in its query, any body at all (a
+// recorded body is redacted and capped, so its fields can't be read back as the proxy read them),
+// any header that says a body was sent (one the proxy couldn't decode is recorded empty, and then
+// matches any method: bodyMayCarryFields), or a WebSocket upgrade (refused by a body-reading guard's
+// path alone: wsRefusal). Conservative: true whenever it can't rule one out.
+func MayMatchAnyMethod(h http.Header, rawQuery string, body []byte) bool {
 	if len(body) > 0 {
 		return true
 	}
-	for _, name := range overrideHeaders {
+	for _, name := range append(slices.Clone(overrideHeaders), "Content-Type", "Content-Encoding", "Transfer-Encoding", "Upgrade") {
 		if len(headerValues(h, name)) > 0 {
+			return true
+		}
+	}
+	for _, v := range headerValues(h, "Content-Length") {
+		if strings.TrimSpace(v) != "0" {
 			return true
 		}
 	}

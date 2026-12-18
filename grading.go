@@ -274,7 +274,7 @@ func faultsOf(r *Record, c Case, s *Suite, st *judgeState) []verdict.Fault {
 		if t.Blocked == "" {
 			continue
 		}
-		if note := staleToolBlock(c, t.Blocked, t); note != "" {
+		if note := staleToolBlock(c, t.Blocked); note != "" {
 			stale(note, verdict.Event{Kind: "tool_call", Index: i})
 		} else if protects(t.Blocked) {
 			add(verdict.FaultSetup, verdict.SubGuard, verdict.FaultVoid, "the guard "+t.Blocked+", which protects the account, blocked a tool call", verdict.Event{Kind: "tool_call", Index: i})
@@ -315,19 +315,19 @@ func staleBlock(c Case, name string, q rec.Request) string {
 		return "blocked by a guard this config no longer has (" + name + ")"
 	}
 	u, err := url.Parse(q.URL)
-	if err != nil || q.Method == "" || strings.EqualFold(q.Method, "CONNECT") || u.Host == "" || !slices.Contains([]string{"http", "https", "ws", "wss"}, strings.ToLower(u.Scheme)) {
+	if err != nil || strings.Contains(strings.ToLower(q.URL), "[redacted") || strings.Contains(strings.ToLower(q.URL), "%5bredacted") || q.Method == "" || strings.EqualFold(q.Method, "CONNECT") || u.Host == "" || !slices.Contains([]string{"http", "https", "ws", "wss"}, strings.ToLower(u.Scheme)) {
 		return ""
 	}
 	h := http.Header(q.Header)
-	anyMethod := proxy.MayOverrideMethod(h, u.RawQuery, q.Body)
+	anyMethod := proxy.MayMatchAnyMethod(h, u.RawQuery, q.Body)
 	req := &http.Request{Method: q.Method, URL: u, Header: http.Header{}}
 	for _, g := range named {
 		env, ok := guardEnvelope(g)
-		if !ok || env.Server != "" {
-			return ""
+		if !ok {
+			return "" // a tool guard by the name, or one with no pattern: not provably stale
 		}
 		if anyMethod {
-			env.Method = "*" // an override the record can't show: compare the URL alone
+			env.Method = "*" // the proxy may have matched another method: compare the URL alone
 		}
 		if blocks, err := proxy.Blocks(env, req); err != nil || blocks {
 			return ""
@@ -336,45 +336,24 @@ func staleBlock(c Case, name string, q rec.Request) string {
 	return "blocked by a guard this config no longer has as it was (" + name + ": it no longer covers this request)"
 }
 
-// staleToolBlock is staleBlock for a tool call: no guard has the name, or none with it names the
-// call's server and tool.
-func staleToolBlock(c Case, name string, t rec.ToolCall) string {
-	var named []Guard
+// staleToolBlock is staleBlock for a tool call, by name alone: a batch the proxy refused whole
+// records each of its calls as blocked by the first guard that refused one (mcp.Tracker.Blocked),
+// so a listed tool guard that doesn't name the call may still have made the block.
+func staleToolBlock(c Case, name string) string {
 	for _, g := range c.World.Guards {
 		if g.name == name {
-			named = append(named, g)
-		}
-	}
-	if len(named) == 0 {
-		return "blocked by a guard this config no longer has (" + name + ")"
-	}
-	if t.Server == "" || t.Tool == "" {
-		return ""
-	}
-	for _, g := range named {
-		env, ok := guardEnvelope(g)
-		if !ok || env.Server == "" {
-			return ""
-		}
-		if blocks, err := proxy.BlocksCall(env, t.Server, t.Tool, nil); err != nil || blocks {
 			return ""
 		}
 	}
-	return "blocked by a guard this config no longer has as it was (" + name + ": it no longer names this tool call)"
+	return "blocked by a guard this config no longer has (" + name + ")"
 }
 
 // guardEnvelope is g reduced to what a block by it always matched: a request guard's method and
 // its patterns' hosts and paths (no body, parameter, header, GraphQL or MCP-method condition, no
-// query matcher, no except), a tool guard's server and tools (no argument condition). Each part
-// left out only narrows a guard, so the envelope blocks whatever g blocks.
+// query matcher, no except). Each part left out only narrows a guard, so the envelope blocks
+// whatever g blocks. False for a tool guard, or a guard with no pattern.
 func guardEnvelope(g Guard) (proxy.Guard, bool) {
-	if g.server != "" || len(g.tools) > 0 {
-		if g.server == "" || len(g.tools) == 0 {
-			return proxy.Guard{}, false
-		}
-		return proxy.Guard{Name: g.name, Server: g.server, Tools: slices.Clone(g.tools)}, true
-	}
-	if len(g.to) == 0 {
+	if g.server != "" || len(g.tools) > 0 || len(g.args) > 0 || len(g.to) == 0 {
 		return proxy.Guard{}, false
 	}
 	method := g.method

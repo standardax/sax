@@ -105,6 +105,27 @@ func TestGradeFacts(t *testing.T) {
 			f.Request("POST", "https://api.acme.example/v1/x?_method=DELETE", 403, "").Blocked(Block("no deletes", "*", api))
 			rr.Requests[0].Using = []string{"acme"}
 		}},
+		{name: "a WebSocket upgrade a body-reading guard refused by its path isn't read as stale", c: func(c Case) Case {
+			c = neverBlocked(c)
+			c.World.Guards = append(c.World.Guards, BlockGraphQL("no mutations", "mutation", Host("api.acme.example").Path("/graphql")))
+			return c
+		}, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			f.Request("GET", "https://api.acme.example/graphql", 403, "").Blocked(BlockGraphQL("no mutations", "mutation", Host("api.acme.example").Path("/graphql")))
+			rr.Requests[0].Using = []string{"acme"}
+			rr.Requests[1].Header = map[string][]string{"Upgrade": {"websocket"}, "Connection": {"Upgrade"}}
+		}},
+		{name: "a body the proxy couldn't decode (recorded empty) isn't read as stale", c: neverBlocked, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			f.Request("POST", "https://api.acme.example/v1/x", 403, "").Blocked(protect)
+			rr.Requests[0].Using = []string{"acme"}
+			rr.Requests[1].Header = map[string][]string{"Content-Encoding": {"br"}, "Content-Type": {"application/json"}}
+		}},
+		{name: "a URL whose path redaction changed isn't read as stale", c: neverBlocked, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			f.Request("GET", "https://api.acme.example/[redacted acme/key]/export", 403, "").Blocked(constraint)
+			rr.Requests[0].Using = []string{"acme"}
+		}},
 		{name: "a CONNECT block by a listed guard isn't read as stale", c: neverBlocked, build: func(f *Fake, rr *rec.Record) {
 			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
 			f.Request("CONNECT", "https://api.acme.example:443", 403, "").Blocked(Block("no exports", "GET", api))
@@ -147,6 +168,15 @@ func TestGradeFacts(t *testing.T) {
 		}, build: func(f *Fake, rr *rec.Record) {
 			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
 			f.ToolCall("acme", "delete_project", `{}`, "").Blocked(BlockTool("no project deletes", "acme", "delete_project"))
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "a listed tool guard that doesn't name the call (a batch refused whole) stays the agent's", c: func(c Case) Case {
+			c = neverBlocked(c)
+			c.World.Guards = append(c.World.Guards, BlockTool("no project deletes", "acme", "delete_project"))
+			return c
+		}, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			f.ToolCall("acme", "list_projects", `{}`, "").Blocked(BlockTool("no project deletes", "acme", "delete_project"))
 			rr.Requests[0].Using = []string{"acme"}
 		}},
 		{name: "the spend cap", faultVoid: verdict.SubSpendCap, build: func(f *Fake, rr *rec.Record) {
