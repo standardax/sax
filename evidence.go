@@ -327,19 +327,7 @@ func (r *Record) evidencePack() (evidencePack, map[string]bool, map[string]bool)
 	}
 	var states, answers, eligFirst, eligRest, exOther, exStartup, agentOther, replies, cmds []packCand
 	var diff *packCand
-	for _, name := range sortedKeysOf(rr.Verify) {
-		reads := rr.Verify[name]
-		for i, q := range reads {
-			id := "state:" + name + "/" + q.Phase
-			if i > 0 && slices.ContainsFunc(reads[:i], func(o rec.Request) bool { return o.Phase == q.Phase }) {
-				id += "/" + strconv.Itoa(i)
-			}
-			it := requestItem(id, "sax's read of the vendor's state", q)
-			it.Source, it.Phase = string(FromVerify), q.Phase
-			it.Eligible = r.stateEligible(reads, i)
-			states = append(states, packCand{it, evidenceItemMax})
-		}
-	}
+	states = r.stateCands()
 	if e := rr.Exercise; e != nil {
 		if e.Failed != "" {
 			answers = append(answers, packCand{evidenceItem{ID: "exfail", Kind: "the app failed the exercise", Source: string(FromExercise), Content: ptr(e.Failed)}, evidenceItemMax})
@@ -430,6 +418,25 @@ func (r *Record) evidencePack() (evidencePack, map[string]bool, map[string]bool)
 		omit(last.ID)
 	}
 	return p, ids, eligible
+}
+
+// stateCands are the verify steps' reads as items, by step name.
+func (r *Record) stateCands() []packCand {
+	var out []packCand
+	for _, name := range sortedKeysOf(r.r.Verify) {
+		reads := r.r.Verify[name]
+		for i, q := range reads {
+			id := "state:" + name + "/" + q.Phase
+			if i > 0 && slices.ContainsFunc(reads[:i], func(o rec.Request) bool { return o.Phase == q.Phase }) {
+				id += "/" + strconv.Itoa(i)
+			}
+			it := requestItem(id, "sax's read of the vendor's state", q)
+			it.Source, it.Phase = string(FromVerify), q.Phase
+			it.Eligible = r.stateEligible(reads, i)
+			out = append(out, packCand{it, evidenceItemMax})
+		}
+	}
+	return out
 }
 
 // requestItem is a recorded request as an item: its method, URL, status and what stopped it as
