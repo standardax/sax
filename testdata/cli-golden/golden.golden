@@ -410,7 +410,7 @@ More:   wording diffs, full texts & line numbers: manifest -v | JSON: manifest -
   ]
 }
 --- stderr
-=== golden: run -case golden/pass -run-dir $TMP/runs/pass -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
+=== golden: test -case golden/pass -run-dir $TMP/runs/pass -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout
 estimate: at most 1 runs (1 case × 1 harness × 1), about $0.13, priced from a typical run at the model's price; model: Claude Code claude-sonnet-5-5
@@ -547,7 +547,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
   "skipped": [],
   "stopped": []
 }
-=== golden: run -case golden/fail -run-dir $TMP/runs/fail -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
+=== golden: test -case golden/fail -run-dir $TMP/runs/fail -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout
 estimate: at most 1 runs (1 case × 1 harness × 1), about $0.13, priced from a typical run at the model's price; model: Claude Code claude-sonnet-5-5
@@ -626,28 +626,34 @@ FAILED  (0 requests, 0 commands, 0 edits)
   "state": "fail",
   "state_why": "a deciding check failed: a POST to api.golden.example/widgets, returning 2xx, happened"
 }
-=== golden: run -case golden/nope -run-dir $TMP/runs/nope -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
+=== golden: test -case golden/nope -run-dir $TMP/runs/nope -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 2
 --- stdout
 --- stderr
 sax: no case "golden/nope"
-=== golden: run -case golden/skipped -run-dir $TMP/runs/skipped -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
+=== golden: run -case golden/nope -run-dir $TMP/runs/nope -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
+--- exit 2
+--- stdout
+--- stderr
+note: `<suite> run` is now `<suite> test`; the old form is removed in the next minor release
+sax: no case "golden/nope"
+=== golden: test -case golden/skipped -run-dir $TMP/runs/skipped -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 2
 --- stdout
 --- stderr
 sax: case golden/skipped is skipped: kept for the golden test's list
-=== golden: run -case golden/pass -run-dir $TMP/runs/nokey -harness-key-env SAX_GOLDEN_UNSET_KEY -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
+=== golden: test -case golden/pass -run-dir $TMP/runs/nokey -harness-key-env SAX_GOLDEN_UNSET_KEY -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 2
 --- stdout
 estimate: at most 1 runs (1 case × 1 harness × 1), about $0.13, priced from a typical run at the model's price; model: Claude Code claude-sonnet-5-5
 --- stderr
 sax: the harness key SAX_GOLDEN_UNSET_KEY is not set
-=== golden: run -tag golden -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
+=== golden: test -tag golden -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 2
 --- stdout
 --- stderr
 sax: a run folder is required (-run-dir)
-=== golden: run -tag golden -run-dir $TMP/sel -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
+=== golden: test -tag golden -run-dir $TMP/sel -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout
 estimate: at most 2 runs (2 cases × 1 harness × 1), about $0.27, priced from a typical run at the model's price; model: Claude Code claude-sonnet-5-5
@@ -789,7 +795,7 @@ Total: 2 cases | 2 runs | 0/2 passed | $0.00
   "state": "fail",
   "state_why": "a deciding check failed: a POST to api.golden.example/widgets, returning 2xx, happened"
 }
-=== golden: run -tag golden -n 2 -harness claude-code,codex -run-dir $TMP/rep -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
+=== golden: test -tag golden -n 2 -harness claude-code,codex -run-dir $TMP/rep -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout
 estimate: at most 8 runs (2 cases × 2 harnesses × 2), about $1.07, priced from a typical run at the model's price; models: Claude Code claude-sonnet-5-5, Codex gpt-6.2-sol
@@ -911,7 +917,7 @@ Total: 2 cases | 8 runs | 0/8 passed | $0.00
   "state": "fail",
   "state_why": "the agent made no call with the key it was given (golden-api)"
 }
-=== golden: run -case golden/pass -estimate-only -history $TMP/rep -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
+=== golden: test -case golden/pass -estimate-only -history $TMP/rep -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout
 estimate: at most 1 runs (1 case × 1 harness × 1), about $0.13, priced from a typical run at the model's price; model: Claude Code claude-sonnet-5-5
@@ -2006,7 +2012,7 @@ Sample: 2 runs per arm (4 complete) | detail: report -runs
   "strict_replay": false,
   "wins": 0
 }
-=== golden: run -case golden/pass -run-dir $TMP/cand -pages https://docs.golden.example/=$TMP/pages -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
+=== golden: test -case golden/pass -run-dir $TMP/cand -pages https://docs.golden.example/=$TMP/pages -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout
 estimate: at most 1 runs (1 case × 1 harness × 1), about $0.13, priced from a typical run at the model's price; model: Claude Code claude-sonnet-5-5

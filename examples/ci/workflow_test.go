@@ -160,13 +160,13 @@ func TestWorkflowUsesRealFlags(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"run -changed", "run -max-usd", "run -run-dir", "report -json"} {
+	for _, want := range []string{"test -changed", "test -max-usd", "test -run-dir", "report -json"} {
 		if !used[want] {
 			t.Errorf("the workflow doesn't use %s", want)
 		}
 	}
-	if used["run -yes"] {
-		t.Error("run -yes starts past the spending cap")
+	if used["test -yes"] {
+		t.Error("test -yes starts past the spending cap")
 	}
 	if !strings.Contains(text, "GITHUB_STEP_SUMMARY") {
 		t.Error("the report isn't posted as the job's summary")

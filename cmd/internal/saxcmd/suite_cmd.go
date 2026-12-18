@@ -46,8 +46,8 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	}
 	configPath, mode, assertID, saxDir, inventory, statusOnly := own.config, own.mode, own.assert, own.saxDir, own.inventory, own.statusOnly
 	subArgs := fs.Args()
-	// The command's line, read once as its parse will: experience and preference by their
-	// commands' names (run and pick), and every guard and cap below decides from it.
+	// The command's line, read once as its parse will, by the command's name (run, pick...): every
+	// guard and cap below decides from it.
 	var line cmdLine
 	if len(subArgs) > 0 {
 		line = parseCommand(subArgs[0], subArgs[1:])

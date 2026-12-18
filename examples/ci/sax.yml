@@ -72,7 +72,7 @@ jobs:
           set +e
           # CHANGE: add -history <a folder of earlier runs> so cases without Limits.USD get an
           # estimate from like runs; an estimate that's partly unknown is refused under a cap.
-          go run "$SUITE_CMD" run -changed "origin/${{ github.base_ref }}" -n 2 \
+          go run "$SUITE_CMD" test -changed "origin/${{ github.base_ref }}" -n 2 \
             -run-dir "$RUNNER_TEMP/runs" -max-usd "$MAX_USD" 2> "$RUNNER_TEMP/run.err"
           code=$?
           cat "$RUNNER_TEMP/run.err" >&2

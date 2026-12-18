@@ -33,7 +33,7 @@ func TestParseCommandReadsAsTheCommand(t *testing.T) {
 			t.Errorf("run %s: not help", h)
 		}
 	}
-	l = parseCommand("experience", []string{"-estimate-only=false", "-run-dir", "out"})
+	l = parseCommand("run", []string{"-estimate-only=false", "-run-dir", "out"})
 	if l.name != "run" || l.on("estimate-only") || !l.given("estimate-only") {
 		t.Errorf("-estimate-only=false: name %q on %v", l.name, l.on("estimate-only"))
 	}
@@ -81,9 +81,13 @@ func TestParseSuite(t *testing.T) {
 			t.Errorf("%q: command %q pos %q", args, l.cmd.name, l.cmd.pos)
 		}
 	}
-	l := parseSuite([]string{"-config", "F", "-mode", "cases", "--", "experience", "-run-dir", "Q"})
+	l := parseSuite([]string{"-config", "F", "-mode", "cases", "--", "run", "-run-dir", "Q"})
 	if l.cmd.name != "run" || l.cmd.value("run-dir") != "Q" || l.own.value("mode") != "cases" {
-		t.Errorf("experience alias: %q %q", l.cmd.name, l.cmd.value("run-dir"))
+		t.Errorf("run: %q %q", l.cmd.name, l.cmd.value("run-dir"))
+	}
+	// The pillar aliases (experience, preference) never shipped and are gone: no command.
+	if l := parseSuite([]string{"-config", "F", "--", "experience", "-run-dir", "Q"}); l.cmd.name == "run" || l.cmd.known {
+		t.Errorf("experience: %+v", l.cmd)
 	}
 	if l := parseSuite([]string{"-config", "F", "-mode", "cases", "--", "test"}); l.cmd.name != "test" || l.cmd.known {
 		t.Errorf("test: %+v", l.cmd)
@@ -113,10 +117,10 @@ func TestWrapperReadsTheParse(t *testing.T) {
 	if err != nil || !g.quick {
 		t.Errorf("--quick in a flag's place: %v %v", g.quick, err)
 	}
-	// suite's command without "--", and the experience alias, are the command they run.
+	// suite's command, with or without "--", is the command it runs.
 	for _, args := range [][]string{
 		{"-config", "F", "-mode", "cases", "run", "-run-dir", "out"},
-		{"-config", "F", "-mode", "cases", "--", "experience", "-run-dir", "out"},
+		{"-config", "F", "-mode", "cases", "--", "run", "-run-dir", "out"},
 	} {
 		o := op{opSuite, args}
 		if suiteCommand(o) != "run" {
@@ -133,7 +137,7 @@ func TestWrapperReadsTheParse(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{"-config", "F", "-mode", "cases", "run", "-run-dir", qd},
-		{"-config", "F", "-mode", "cases", "--", "experience", "-run-dir", qd},
+		{"-config", "F", "-mode", "cases", "--", "run", "-run-dir", qd},
 	} {
 		if err := quickRunGuard(op{opSuite, args}, false); err == nil {
 			t.Errorf("%q: a full run into a quick folder", args)

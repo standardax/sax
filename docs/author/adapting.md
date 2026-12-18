@@ -32,7 +32,8 @@ rubrics' text and the run settings (harnesses, models, `samples`, MCP servers).
   builds the cases in a loop. When their repository has no `go.mod` at its root, add a `go.work` there (`use
   ./evals/sax`) so `go run ./evals/sax` works from the root, and pass `-suite-dir evals/sax` (it defaults to the
   current directory): a small `main` that adds it, and their flag names, before calling `sax.Main` keeps their
-  commands as they were. Keep the loader and the case construction in the package `-suite-dir` names:
+  commands as they were. A suite's binary takes its folder's name, so one at `evals/sax` builds a binary named `sax`
+  that shadows the `sax` CLI on PATH: run it with `go run ./evals/sax` or build it under another name. Keep the loader and the case construction in the package `-suite-dir` names:
   `validate`'s analyzer and `accept`'s hash read only that package's source. A case built in a loop has no
   literal of its own, so `accept` hashes the code that builds the suite's cases (basis `source(suite)`): any
   edit to the loader makes its acceptances stale.

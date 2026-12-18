@@ -284,7 +284,7 @@ func downstreamDiagnostics(path string, v int) configv2.Diagnostics {
 		ds = append(ds, problemDiagnostic(saxconfig.Problem{Path: fieldPointer(msg), Message: code + " " + msg}, "V-CONFIG", configv2.Error, path, exp))
 	} else if vc.Pick != nil && vc.guardsLeft != nil {
 		ds = append(ds, configv2.Diagnostic{File: filepath.Base(path), Code: "W-PREFERENCE-GUARDS", Level: configv2.Warning,
-			Message: "sax test pick refuses this config: its guards are in the config-suite form, which sax-check's pick step doesn't apply",
+			Message: "sax test pick refuses this config: its guards are in the config-suite form, which the pick study's runs don't apply",
 			Fix:     "keep the pick study in a config of its own, without those guards (its runs carry no key)"})
 	}
 	for _, r := range append(c.RunTests(), c.RunGuardTests()...) {

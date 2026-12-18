@@ -183,16 +183,55 @@ func TestNoFlagSharesAGlobalName(t *testing.T) {
 }
 
 // TestSuiteCanonical: the _suite child names a command by its canonical name before its gates
-// (stepGuardsLeft, suiteLive decide by run, fix and pick).
+// (stepGuardsLeft, suiteLive decide by run, fix and pick): test and test use are run, test pick is
+// pick, and another word after test is refused.
 func TestSuiteCanonical(t *testing.T) {
-	for in, want := range map[string]string{"experience -harness h": "run -harness h", "preference": "pick", "run": "run", "fix -case a": "fix -case a"} {
-		if got := strings.Join(canonicalCommand(strings.Fields(in)), " "); got != want {
-			t.Errorf("%s: %s", in, got)
+	for in, want := range map[string]string{"test -harness h": "run -harness h", "test use": "run", "test pick -n 2": "pick -n 2", "run": "run", "pick": "pick", "fix -case a": "fix -case a"} {
+		if got, err := canonicalCommand(strings.Fields(in)); err != nil || strings.Join(got, " ") != want {
+			t.Errorf("%s: %q (%v)", in, got, err)
 		}
 	}
+	if _, err := canonicalCommand([]string{"test", "usee"}); err == nil {
+		t.Error("test usee: no error")
+	}
 	c := &Config{guardsLeft: errTest}
-	if stepGuardsLeft(c, canonicalCommand([]string{"experience"})) == nil {
-		t.Error("experience passed the guards gate")
+	for _, args := range [][]string{{"test"}, {"test", "pick"}} {
+		if got, _ := canonicalCommand(args); stepGuardsLeft(c, got) == nil {
+			t.Errorf("%v passed the guards gate", args)
+		}
+	}
+}
+
+// TestSuiteStepNoNote: the _suite child runs sax.Main's commands through cli.Main, so run and pick
+// (the forms sax's own steps pass) print no note, nor do test and test pick; a word test doesn't
+// take is refused before anything runs.
+func TestSuiteStepNoNote(t *testing.T) {
+	oldArgs := os.Args // suiteStep sets them, as the child it stands for does
+	t.Cleanup(func() { os.Args = oldArgs })
+	for _, args := range [][]string{{"run", "-all", "-estimate-only"}, {"test", "-all", "-estimate-only"}, {"pick", "-estimate-only"}, {"test", "pick", "-estimate-only"}} {
+		mode := modeKeyless
+		if slices.Contains(args, "pick") {
+			mode = modePick
+		}
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := os.Stderr
+		os.Stderr = w
+		var errb bytes.Buffer
+		code := suiteStep(examplePath, mode, args, &errb)
+		w.Close()
+		os.Stderr = old
+		var out bytes.Buffer
+		out.ReadFrom(r)
+		if code != 0 || strings.Contains(out.String()+errb.String(), "note:") {
+			t.Errorf("%v (exit %d) printed a note: %s%s", args, code, errb.String(), out.String())
+		}
+	}
+	var errb bytes.Buffer
+	if code := suiteStep(examplePath, modeKeyless, []string{"test", "usee"}, &errb); code != 2 || !strings.Contains(errb.String(), "use or pick") {
+		t.Errorf("test usee: exit %d: %s", code, errb.String())
 	}
 }
 

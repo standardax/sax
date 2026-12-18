@@ -120,6 +120,8 @@ func GenSchema() []byte {
 	for _, k := range top.keys {
 		root.set(k, top.vals[k])
 	}
+	// pick: and preference: (its earlier name) are one key: a config has one of them (V-PICK-TWICE).
+	root.set("not", newObj("required", []string{"pick", "preference"}))
 	root.set("$defs", defs)
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)

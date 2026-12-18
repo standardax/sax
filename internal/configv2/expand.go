@@ -392,7 +392,10 @@ func (e *expander) expand() *obj {
 	if len(creds) > 0 {
 		doc.set("credentials", creds)
 	}
-	if n := r.Get("preference"); n != nil {
+	if p, old := r.Get("pick"), r.Get("preference"); p != nil && old != nil {
+		e.d.errAt(keyNode(r, "preference"), "V-PICK-TWICE", "the config has both pick: and preference:, the same key's earlier name",
+			"keep pick: and move what preference: holds into it")
+	} else if n := pickStudy(r); n != nil {
 		e.preference(doc, n)
 	}
 	e.limits = e.limitsOver(defaultLimits(), r.Get("limits"))
@@ -452,7 +455,7 @@ func (e *expander) expand() *obj {
 	}
 	if len(cases) > 0 {
 		doc.set("cases", cases)
-	} else if !r.Has("preference") {
+	} else if pickStudy(r) == nil {
 		e.d.errAt(r, "V-REQUIRED", "the config has no cases", "add cases: a list of tasks")
 	}
 	for _, k := range passLast {
@@ -474,20 +477,20 @@ func itemsOf(n *Node) []*Node {
 	return n.Items
 }
 
-// preference lowers preference: v1's pick study (pick), its peers apart (peers), every field
-// typed and checked by the tables (the preference object), then by the v1 loader as sax-check
-// checks a vendor.json's pick (docs/check/config.md, "The pick study and peers").
+// preference lowers the pick study (pick:, or preference:, its earlier name): v1's pick study
+// (pick), its peers apart (peers), every field typed and checked by the tables (the pick object),
+// then by the v1 loader as sax checks a vendor.json's pick (docs/check/config.md, "The pick study and peers").
 func (e *expander) preference(doc *obj, n *Node) {
 	if n.Kind != Map {
 		return // the top level's check said so
 	}
 	if len(itemsOf(n.Get("prompts"))) == 0 && len(itemsOf(n.Get("head_to_head"))) == 0 {
-		e.d.errAt(n, "V-REQUIRED", "a preference study asks open prompts, head-to-heads or both, and this one asks neither",
+		e.d.errAt(n, "V-REQUIRED", "a pick study asks open prompts, head-to-heads or both, and this one asks neither",
 			"add prompts: [{id, text}] or head_to_head: [...]")
 	}
 	pick := newObj()
 	for _, k := range n.Keys {
-		v := typed(n.Fields[k], fieldType("preference", k))
+		v := typed(n.Fields[k], fieldType("pick", k))
 		if k == "peers" {
 			doc.set("peers", v)
 			e.markTree("/peers", n.Fields[k])

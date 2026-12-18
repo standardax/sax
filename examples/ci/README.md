@@ -10,7 +10,7 @@ varies from run to run; each posts the report as the job's summary.
 module, here `sax/`, with its command at `sax/cmd/acme`). On each pull request that touches the docs or the suite it:
 
 1. **validates** the suite offline (`validate`: free, no keys), and fails the pull request on a finding;
-2. **runs the cases the change affects:** `run -changed origin/<base>` selects the cases whose `Pages` or `Sources`
+2. **runs the cases the change affects:** `test -changed origin/<base>` selects the cases whose `Pages` or `Sources`
    changed against the pull request's base branch, two runs each (`-n 2`);
 3. **caps the spend:** `-max-usd` refuses to start when the estimate is over it or partly unknown (exit 3, nothing run); the workflow
    turns an estimate over the cap into a warning, and a partly unknown one (a case without `Limits.USD` and no

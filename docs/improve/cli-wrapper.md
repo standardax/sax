@@ -8,7 +8,7 @@ places it; the vendor's agent writes it.
 ## 1. See what agents do wrong
 
 ```bash
-go run ./cmd/<suite> run -case use/deploy -n 3 -run-dir runs
+go run ./cmd/<suite> test -case use/deploy -n 3 -run-dir runs
 go run ./cmd/<suite> report -failures runs
 ```
 
@@ -38,7 +38,7 @@ or the measurement in it: the agent can read it.
 ## 3. Try it once
 
 ```bash
-go run ./cmd/<suite> run -case use/deploy -run-dir trial -files wrappers=/usr/local/overrides/bin
+go run ./cmd/<suite> test -case use/deploy -run-dir trial -files wrappers=/usr/local/overrides/bin
 go run ./cmd/<suite> report -failures trial
 ```
 

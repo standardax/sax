@@ -11,10 +11,10 @@
 // Run sax as a child process and read its results afterwards: sax.Main reads the process's
 // arguments, handles its signals and returns an exit code meant for os.Exit, so a program that
 // drives sax doesn't call it in its own; it runs the suite's command
-// (go run ./cmd/<suite> run -case use/quote -run-dir out, or a built binary), waits for it, and
+// (go run ./cmd/<suite> test -case use/quote -run-dir out, or a built binary), waits for it, and
 // reads the folder:
 //
-//	cmd := exec.Command("./acme", "run", "-case", "use/quote", "-n", "3", "-run-dir", dir)
+//	cmd := exec.Command("./acme", "test", "-case", "use/quote", "-n", "3", "-run-dir", dir)
 //	err := cmd.Run() // exit 1: a run couldn't be made; 3: a spend cap stopped runs; failed runs are results
 //	sel, _ := results.LoadSelection(dir)
 //	runs, _ := results.Walk(dir)

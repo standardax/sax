@@ -5,7 +5,7 @@ named, and whether the recommendation is current. Runnable: [`examples/pick`](..
 
 **To compare the product with named competitors:** declare a `sax.PickStudy` with its `Peers` (each a `sax.Peer`:
 `Name`, `Domains`, `Aliases`, `NoPublicAPI`), the buyers' `Prompts` and the caps, add it to the suite with
-`sax.PickStudies(...)`, then run `pick -run-dir out -harness claude-code,codex,agy` (`-study <id>` for one) and read
+`sax.PickStudies(...)`, then run `test pick -run-dir out -harness claude-code,codex,agy` (`-study <id>` for one) and read
 it with `report out`.
 
 **Modes.** `search`, which every study runs, is the prompt as written with the harness's own web search on: what a
@@ -38,7 +38,7 @@ the product is classified current, outdated or unknown against both lists), and 
 called directly, any model); set `NoLLMPeer` only when the peers are LLM APIs themselves. The vendor's own
 products and plans count as the product: set `sax.Product.Vendor` when the vendor's name isn't the product's
 ("Acme" for "Acme Print API"), and list in `Siblings` only the vendor's products to count apart. Add studies with
-`sax.PickStudies(...)` and run them with `pick -run-dir <dir> -harness claude-code,codex,agy`: search mode, the
+`sax.PickStudies(...)` and run them with `test pick -run-dir <dir> -harness claude-code,codex,agy`: search mode, the
 default, keeps each harness's own web search on.
 
 **A starter folder.** `Repo` (a folder relative to the suite's directory) puts the agent in a category's typical
@@ -293,7 +293,7 @@ harness runs (`measure.CheckRunner`); a pair given twice, or two sharing a folde
   ./internal/measure -args -regress-config … -regress-out …` classifies saved answers again with the current rules
   (a live classifier, capped by `-regress-cap`, default $3) and writes the new classifications and a comparison of
   old and new picks per cell under `-regress-out` only.
-- **Classifying again:** `sax pick -reclassify -run-dir <run-dir>` runs no agent: it classifies every saved answer in the
+- **Classifying again:** `<suite> test pick -reclassify -run-dir <run-dir>` runs no agent: it classifies every saved answer in the
   folder again (each `classification.json` whose study the suite still has; `-study` narrows it) with the suite's
   current studies and product (a `Current` or `Outdated` list added after the runs, a peer, a changed classifier),
   keeps each run's earlier classification as `classification.prev.json`, adds the new classifying spend to the run's

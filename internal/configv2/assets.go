@@ -19,7 +19,7 @@ import (
 )
 
 // Asset is what a v2 config names that a run copies in: a case's starting repo (repo/<name>),
-// its setup files, the pick study's starter folder (preference.repo), or a starting repo cloned
+// its setup files, the pick study's starter folder (pick.repo), or a starting repo cloned
 // from git (repo_git). A folder's digest covers every entry the runner copies (.git and
 // node_modules among them): its path, type, whether a file is executable, and contents (a link's
 // text, never followed), read through an os.Root on the config's folder. Other mode bits aren't
@@ -189,7 +189,8 @@ func hashAssets(src *Source, d *diags) (all []Asset, byCase map[string][]Asset) 
 			}
 		}
 	}
-	if n := src.Root.Get("preference").Get("repo"); n != nil {
+	// The kind keeps the key's earlier name: it's part of the expansion's digest.
+	if n := pickStudy(src.Root).Get("repo"); n != nil {
 		if rel, ok := n.Text(); ok {
 			if clean, why := folderPath(rel); why == "" {
 				digest(n, "preference_repo", clean)

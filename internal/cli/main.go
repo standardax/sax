@@ -62,18 +62,92 @@ var commands = []command{
 	{"accept", acceptMain},
 }
 
-// commandAliases are the pillar names of Main's commands (sax-check's Experience and Preference):
-// each runs its command, and none is listed by Commands.
-var commandAliases = map[string]string{"experience": "run", "preference": "pick"}
+// suiteUsage is the usage line of a suite's binary (SuiteMain); mainUsage is Main's, which takes
+// the commands by name.
+const (
+	suiteUsage = "usage: <suite> test|test pick|fix|validate|list|judge|report|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; test runs cases, as test use does; <suite> -version prints sax's version)"
+	mainUsage  = "usage: <suite> run|pick|fix|validate|list|judge|report|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; <suite> -version prints sax's version)"
+)
 
-// CommandName is the command name stands for: run for experience, pick for preference, else
-// name itself. A caller that decides by a command's name (sax-check's guards and caps) decides by
-// this one.
-func CommandName(name string) string {
-	if n, ok := commandAliases[name]; ok {
-		return n
+// suiteWordsKey marks a command's context as a suite's binary's (SuiteMain): run's and pick's -h
+// name them by the words it takes (CommandWords).
+type suiteWordsKey struct{}
+
+// flagSetName is command name's flag set's name: its words under SuiteMain, else name.
+func flagSetName(ctx context.Context, name string) string {
+	if on, _ := ctx.Value(suiteWordsKey{}).(bool); on {
+		return CommandWords(name)
 	}
 	return name
+}
+
+// ResolveCommand reads the command at the front of args, as Main does: test and test use are run,
+// test pick is pick, and any other word after test is refused; every other name is itself (run and
+// pick among them, their earlier forms). It returns the command's name (as Commands lists it) and
+// its own arguments. A caller that decides by a command's name (sax's guards and caps) decides by
+// this one.
+func ResolveCommand(args []string) (name string, rest []string, err error) {
+	if len(args) == 0 {
+		return "", nil, nil
+	}
+	if args[0] != "test" {
+		return args[0], args[1:], nil
+	}
+	if len(args) > 1 && !strings.HasPrefix(args[1], "-") {
+		switch args[1] {
+		case "use":
+			return "run", args[2:], nil
+		case "pick":
+			return "pick", args[2:], nil
+		}
+		return "", nil, fmt.Errorf("test %s: test takes use or pick (test and test use run cases, test pick runs the pick studies)", args[1])
+	}
+	return "run", args[1:], nil
+}
+
+// CommandWords are the words that run command name (as Commands lists it): test for run, test
+// pick for pick, else name itself. Its -h's usage line names them.
+func CommandWords(name string) string {
+	switch name {
+	case "run":
+		return "test"
+	case "pick":
+		return "test pick"
+	}
+	return name
+}
+
+// SuiteMain is Main as a suite's own binary runs it (sax.Main): it resolves test, test use and
+// test pick (ResolveCommand), refusing another word after test (exit 2), and run and pick, test's
+// earlier forms, each print one note on stderr naming the new form first. sax's own calls go to
+// Main, which takes commands by their names (run, pick) and prints no note.
+func SuiteMain(args []string, s *suite.Suite) int {
+	name, rest, err := ResolveCommand(args)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "sax:", err)
+		fmt.Fprintln(os.Stderr, suiteUsage)
+		return 2
+	}
+	if len(args) > 0 && (args[0] == "run" || args[0] == "pick") && !helpAsked(rest) {
+		fmt.Fprintf(os.Stderr, "note: `<suite> %s` is now `<suite> %s`; the old form is removed in the next minor release\n", args[0], CommandWords(args[0]))
+	}
+	if len(args) == 0 {
+		return mainOf(args, s, true)
+	}
+	return mainOf(append([]string{name}, rest...), s, true)
+}
+
+// helpAsked reports whether args ask for help where a flag goes, before "--".
+func helpAsked(args []string) bool {
+	for _, a := range args {
+		switch a {
+		case "--":
+			return false
+		case "-h", "-help", "--help":
+			return true
+		}
+	}
+	return false
 }
 
 // Commands are Main's commands' names, sorted: the generated flag reference runs each with -h.
@@ -86,8 +160,9 @@ func Commands() []string {
 	return out
 }
 
-// Main is sax.Main: it runs the command args name (os.Args[1:]) on the suite s and returns the
-// exit code (docs/run/README.md, "Exit codes"):
+// Main runs the command args name, by its name as Commands lists it (run, pick: sax's own calls;
+// a suite's binary goes through SuiteMain, which takes test and test pick), on the suite s and
+// returns the exit code (docs/run/README.md, "Exit codes"):
 //
 //   - 0: the command did its job. A failed run, a failed verdict, a run a case limit stopped: results.
 //   - 1: a run couldn't be made, saved or finished once runs had started, or a budget stopped
@@ -100,8 +175,15 @@ func Commands() []string {
 // -h prints to stdout and returns 0; so does -version, the sax version and commit the suite's
 // binary was built with (saxrev.Version). Its context is cancelled on SIGINT and SIGTERM, so runs in
 // flight tear down.
-func Main(args []string, s *suite.Suite) int {
-	const usage = "usage: <suite> run|validate|list|judge|report|pick|fix|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; experience is run and preference is pick; <suite> -version prints sax's version)"
+func Main(args []string, s *suite.Suite) int { return mainOf(args, s, false) }
+
+// mainOf is Main; suiteWords: as a suite's binary (SuiteMain) takes the commands, in its usage
+// line and run's and pick's -h.
+func mainOf(args []string, s *suite.Suite, suiteWords bool) int {
+	usage := mainUsage
+	if suiteWords {
+		usage = suiteUsage
+	}
 	if len(args) < 1 {
 		fmt.Fprintln(os.Stderr, usage)
 		return 2
@@ -118,10 +200,9 @@ func Main(args []string, s *suite.Suite) int {
 		fmt.Println(saxrev.Version().Line("sax"))
 		return 0
 	}
-	name := CommandName(args[0])
 	for _, c := range commands {
-		if c.name == name {
-			return runCommand(c, s, args[1:])
+		if c.name == args[0] {
+			return runCommandAs(c, s, args[1:], suiteWords)
 		}
 	}
 	fmt.Fprintln(os.Stderr, "unknown command", args[0])
@@ -131,14 +212,19 @@ func Main(args []string, s *suite.Suite) int {
 
 // runCommand runs c. A panic is a run that couldn't be made, said with its stack on stderr: exit
 // 1, where Go's own exit for one (2) would read as a usage error.
-func runCommand(c command, s *suite.Suite, args []string) (code int) {
+func runCommand(c command, s *suite.Suite, args []string) int {
+	return runCommandAs(c, s, args, false)
+}
+
+// runCommandAs is runCommand; suiteWords marks the context as SuiteMain's (flagSetName).
+func runCommandAs(c command, s *suite.Suite, args []string, suiteWords bool) (code int) {
 	defer func() {
 		if p := recover(); p != nil {
 			fmt.Fprintf(os.Stderr, "sax: %s panicked: %v\n%s", c.name, p, debug.Stack())
 			code = 1
 		}
 	}()
-	return c.run(Interruptible(), s, args)
+	return c.run(context.WithValue(Interruptible(), suiteWordsKey{}, suiteWords), s, args)
 }
 
 // limitsRefused refuses a command that can spend (run, fix, pick) when a suite's spend limit is
@@ -413,7 +499,7 @@ func reportMain(ctx context.Context, s *suite.Suite, args []string) int {
 
 // pickMain runs the pick studies.
 func pickMain(ctx context.Context, s *suite.Suite, args []string) int {
-	fs := flag.NewFlagSet("pick", flag.ContinueOnError)
+	fs := flag.NewFlagSet(flagSetName(ctx, "pick"), flag.ContinueOnError)
 	var f pickFlags
 	f.register(fs)
 	modes, harnesses, model, runners, image, keyEnv := f.modes, f.harnesses, f.model, f.runners, f.image, f.keyEnv
@@ -546,7 +632,7 @@ func judgeMain(ctx context.Context, s *suite.Suite, args []string) int {
 
 // runMain runs one case, a selection, or repeats across harnesses, and judges each run.
 func runMain(ctx context.Context, s *suite.Suite, args []string) int {
-	fs := flag.NewFlagSet("run", flag.ContinueOnError)
+	fs := flag.NewFlagSet(flagSetName(ctx, "run"), flag.ContinueOnError)
 	var f runCmdFlags
 	f.register(fs)
 	group, jsel, confirmPrices := f.group, f.jsel, f.confirmPrices

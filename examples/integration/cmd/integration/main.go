@@ -1,5 +1,5 @@
 // Command integration runs the example suite: integration validate, integration manifest,
-// integration run -case use/send-receipt -run-dir <dir> (live: it needs POSTCARD_TEST_KEY and a
+// integration test -case use/send-receipt -run-dir <dir> (live: it needs POSTCARD_TEST_KEY and a
 // real API).
 package main
 

@@ -75,3 +75,57 @@ func TestPreferencePromptsOrHeadToHead(t *testing.T) {
 		t.Errorf("neither: %v", ds)
 	}
 }
+
+// TestPickKey: pick: names the pick study and preference: is read as the same key, so a config
+// written either way expands to the same document and digest (its starter folder's included);
+// a config with both is refused (V-PICK-TWICE), and findings name the key as written.
+func TestPickKey(t *testing.T) {
+	head := "version: 2\nproduct: Veridex Identity\ndomains: [veridex.example]\ndocs: [https://docs.veridex.example]\n"
+	study := `  segment: developers verifying identity at signup
+  repo: starter
+  peers:
+    - {name: Idwell, domains: [idwell.example]}
+  prompts:
+    - {id: kyc, text: 'We add identity checks to signup, US only. Which API should we use?'}
+`
+	cases := "" // a config may hold only a pick study
+	load := func(key string) *Expansion {
+		t.Helper()
+		dir := write(t, map[string]string{"sax.yaml": head + key + ":\n" + study + cases, "starter/README.md": "start here\n"})
+		exp, ds := Load(filepath.Join(dir, "sax.yaml"))
+		if exp == nil || ds.HasErrors() {
+			t.Fatalf("%s: %v", key, ds)
+		}
+		return exp
+	}
+	pick, pref := load("pick"), load("preference")
+	if string(pick.Document) != string(pref.Document) || pick.Digest != pref.Digest || len(pick.Assets) != 1 || pick.Assets[0] != pref.Assets[0] {
+		t.Errorf("pick: and preference: expand differently:\n%s\n%s\n%v %v", pick.Document, pref.Document, pick.Assets, pref.Assets)
+	}
+	if pick.SourceMap["/pick/segment"] != pref.SourceMap["/pick/segment"] {
+		t.Errorf("source maps: %v %v", pick.SourceMap["/pick/segment"], pref.SourceMap["/pick/segment"])
+	}
+
+	both := head + "pick:\n" + study + "preference:\n" + study + cases
+	exp, ds := Load(filepath.Join(write(t, map[string]string{"sax.yaml": both, "starter/README.md": "x\n"}), "sax.yaml"))
+	if exp != nil || !hasCode(ds, "V-PICK-TWICE") {
+		t.Errorf("both keys: %v", ds)
+	}
+	for _, d := range ds {
+		if d.Code == "V-PICK-TWICE" && (d.Line != 12 || d.Path != "preference") {
+			t.Errorf("V-PICK-TWICE at %d %q", d.Line, d.Path)
+		}
+	}
+
+	for _, key := range []string{"pick", "preference"} {
+		bad := head + key + ":\n  repo: ../out\n  peers:\n    - {name: Idwell}\n" + cases
+		_, ds := Load(filepath.Join(write(t, map[string]string{"sax.yaml": bad}), "sax.yaml"))
+		if !hasCode(ds, "V-PATH") || !strings.Contains(ds.Error(), key+".repo") {
+			t.Errorf("%s.repo: %v", key, ds)
+		}
+		_, ds = Load(filepath.Join(write(t, map[string]string{"sax.yaml": head + key + ":\n  peers:\n    - {name: Idwell}\n"}), "sax.yaml"))
+		if !strings.Contains(ds.Error(), "a pick study asks") {
+			t.Errorf("%s with neither: %v", key, ds)
+		}
+	}
+}

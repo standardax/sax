@@ -116,7 +116,7 @@ isn't edited; a write that fails part way names the files it wrote.
 
 What an approved plan binds to is the expansion's digest: the defaults it was expanded with (`defaults_rev`), the sax
 that expanded it, the document, and a digest of each folder a run copies in (a case's `repo/<name>`,
-`reference/<name>`, `grading/<name>` and `setup_files`, `preference.repo`: every file's path, contents and whether it's executable, links as their text,
+`reference/<name>`, `grading/<name>` and `setup_files`, `pick.repo`: every file's path, contents and whether it's executable, links as their text,
 `.git` and `node_modules` included, as the run copies them; a `repo_git`'s URL and commit). `config expand -map` shows
 them. A folder not there yet counts as absent; one over 100,000 entries or 1 GiB is refused (`V-ASSET-LARGE`): keep
 installed dependencies and build output out of a starter repo. `repo_git.ref` is a full 40-hex commit. A command binds its plan to the expansion it loaded, never to a
@@ -396,12 +396,14 @@ your result against what I asked for and fix anything that's off." once, as a tu
 fact on the conversation (the agent's calls, its reply) doesn't hold; a case with none can't retry
 (`V-RETRY-NOTHING`). `limits.turns` must fit the first turn, the go-ahead, the exercise and the retry.
 
-## Preference
+## Pick
 
-`preference:` is the pick study: v1's [`pick`](config.md#the-pick-study-and-peers) with its `peers` inside (the vendor's
+`pick:` is the pick study: v1's [`pick`](config.md#the-pick-study-and-peers) with its `peers` inside (the vendor's
 other products, a Go suite's siblings, have no v2 key yet), the
 same fields, typed and checked as every v2 key is, then by pick's own checks, [head-to-heads](config.md#head-to-heads)
-included. A config may hold only a preference (no cases): `sax-check preference run` runs it. preference run refuses
+included. `preference:`, its earlier name, is read as the same key and expands to the same document and digest; a
+config with both is refused (`V-PICK-TWICE`), and `config check --fix` leaves either as written. A config may hold
+only a pick study (no cases): `sax-check preference run` runs it. preference run refuses
 a config whose guards are in the config-suite form (conditions, named patterns, case scopes): `config check` warns
 (`W-PREFERENCE-GUARDS`); keep the pick study in a config of its own.
 
@@ -410,7 +412,7 @@ version: 2
 product: Veridex Identity
 domains: [veridex.example]
 docs: [https://docs.veridex.example]
-preference:
+pick:
   segment: developers verifying identity at signup
   peers:
     - {name: Idwell, domains: [idwell.example]}

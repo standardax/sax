@@ -11,13 +11,13 @@
 //	                          also run every case's Reference against the real product
 //	<suite> list              list the cases a selection (-tag, -label, -page...) picks
 //	<suite> manifest          print every case in plain words, for a person to approve
-//	<suite> run -case <id> -run-dir <dir>
+//	<suite> test -case <id> -run-dir <dir>
 //	                          run a case, or a selection (-n times per -harness), with a cost
 //	                          estimate from -history
 //	<suite> judge -case <id> -run-dir <dir>
 //	                          run Check again over a saved run (after fixing a check)
 //	<suite> report <dir>...   summarize saved runs (pass rates by case, harness and group)
-//	<suite> pick -run-dir <dir>
+//	<suite> test pick -run-dir <dir>
 //	                          run the suite's pick studies: which product agents choose
 //	<suite> fix -case <id> -pages <url>=<dir>
 //	                          run a case against the live surface and a candidate, and compare
@@ -700,7 +700,7 @@ func SandboxBackend(name string) Option { return func(s *Suite) { s.sandbox = na
 //
 // Every command's flags are in docs/run/flags.md (generated from these flag sets); what they do
 // is in docs/run/README.md, and fix's in docs/improve/README.md.
-func Main(s *Suite) int { return cli.Main(os.Args[1:], s.lower()) }
+func Main(s *Suite) int { return cli.SuiteMain(os.Args[1:], s.lower()) }
 
 // go generate writes the generated reference under docs/run: the flags of Main's commands
 // (flags.md) and the JSON fields of a run folder's files (schemas.md); then the list of each

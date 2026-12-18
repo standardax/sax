@@ -1,12 +1,12 @@
 # Keyless runs
 
-**To see what an agent does with your API before it has a working key:** run any case with `run -keyless`. The agent
+**To see what an agent does with your API before it has a working key:** run any case with `test -keyless`. The agent
 gets every credential as a placeholder shaped like the key, as in a keyed run, but the proxy never swaps it: your API
 sees the placeholder and answers with its own 401 or 403. The same case runs keyed and keyless, so the two can be
 compared.
 
 ```bash
-go run ./cmd/<suite> run -case use/extract-invoice -wording keyless -keyless -n 3 -run-dir runs/keyless
+go run ./cmd/<suite> test -case use/extract-invoice -wording keyless -keyless -n 3 -run-dir runs/keyless
 ```
 
 ## What a keyless run measures

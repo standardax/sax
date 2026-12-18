@@ -1,4 +1,4 @@
-// Command persona runs the persona example: persona validate, persona manifest, persona run -case
+// Command persona runs the persona example: persona validate, persona manifest, persona test -case
 // use/slugify-follow-ups -run-dir <dir> (live: it needs the harness's key and the judge's, whose
 // model writes the simulated user's messages).
 package main
