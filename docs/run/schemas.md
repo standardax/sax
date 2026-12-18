@@ -634,6 +634,8 @@ JudgeRun is how a judged assertion was graded: the model and every sample.
 | `model` | string | the judge's model |
 | `samples` | array of object (`results.Sample`) | each grading, in order |
 | `cached`, omitempty | boolean | every sample came from the run folder's judgments.json |
+| `protocol`, omitempty | string | Protocol is, for the evidence judge (criteria), the protocol it judged under: what a replayed sample's samples are bound to. |
+| `pack_sha256`, omitempty | string | PackSHA256 is, for the evidence judge (criteria), the SHA-256 of the evidence pack it read, as sent. |
 
 ### `results.DeliverableRuns`
 

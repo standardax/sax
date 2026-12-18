@@ -533,6 +533,8 @@ type JudgeRun (not comparable) struct
 	Model string `json:"model"`
 	Samples []Sample `json:"samples"`
 	Cached bool `json:"cached,omitempty"`
+	Protocol string `json:"protocol,omitempty"`
+	PackSHA256 string `json:"pack_sha256,omitempty"`
 type JudgeUsage (not comparable) struct
 	Calls int `json:"calls"`
 	InputTokens int `json:"input"`
