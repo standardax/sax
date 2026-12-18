@@ -275,7 +275,7 @@ func (r *Record) Transition(name string, before, after func(Requests) Requests) 
 		inv = "Transition needs a verify step's name and the condition after"
 	}
 	a := Assertion{desc: desc, invalid: inv, reads: runfiles.ReadsVendorState, proves: runfiles.ReadsTransition,
-		needs: []string{"verify:" + name},
+		needs: appendNew([]string{"verify:" + name}, sideNeeds(r, name, before, after)...),
 		eval:  func(rr *Record) outcome { return rr.transition(name, before, after) }}
 	// A nil before reads the token's object (tokenObject), tied to the exercise by its URL's path;
 	// else after conditions must match the token in the vendor's answer.
@@ -286,6 +286,23 @@ func (r *Record) Transition(name string, before, after func(Requests) Requests) 
 		}
 	}
 	return a
+}
+
+// sideNeeds is the evidence a transition's before and after conditions read that only some
+// records hold (a value from another verify step, the exercise's): read from what they build on
+// the step's reads; none when building them panics.
+func sideNeeds(r *Record, name string, sides ...func(Requests) Requests) (out []string) {
+	defer func() {
+		if recover() != nil {
+			out = nil
+		}
+	}()
+	for _, side := range sides {
+		if side != nil {
+			out = appendNew(out, side(Requests{requestSet(nil, "verify_read", name, nil, r)}).spec.needsOf()...)
+		}
+	}
+	return out
 }
 
 // afterHoldsToken reports whether a transition's after conditions match the run's token in the
@@ -571,6 +588,9 @@ func exerciseFacts(r *Record, c Case, st *judgeState, v *verdict.Run) {
 	if why := r.lacks(needs); why != "" {
 		v.MissingEvidence = why
 	}
+	if v.MissingEvidence == "" && st != nil {
+		v.MissingEvidence = st.lackedDeciding(r)
+	}
 	v.Faults = append(v.Faults, verifyFaults(r, c)...)
 	// Incomplete too, so a reader that settles the verdict without knowing MissingEvidence (an
 	// older sax) settles it not graded, never pass.
@@ -607,6 +627,51 @@ func exerciseFacts(r *Record, c Case, st *judgeState, v *verdict.Run) {
 	// rules as the agent's.
 }
 
+// lackedDeciding says why a deciding requirement or never, or a Branch's or Switch's condition
+// over deciding checks, didn't apply for want of evidence the record doesn't hold (Record.lacks:
+// the exercise, a verify step's reads), where its arm applied; "" when none. The run isn't graded
+// on what it couldn't see, whatever the case declares (a Go Check may read r.Exercise() in a case
+// without one).
+func (st *judgeState) lackedDeciding(r *Record) string {
+	for _, x := range st.results {
+		if x.applied && !x.baseline && st.roleOf(x.a, x.baseline) != Advise {
+			if why := r.lacks(x.a.needs); why != "" {
+				return why
+			}
+		}
+	}
+	for id, arm := range st.arms {
+		if arm.def || arm.baseline || !st.armReached(id) || !st.armDecides(id) {
+			continue
+		}
+		if why := r.lacks(arm.cond.needs); why != "" {
+			return why
+		}
+	}
+	return ""
+}
+
+// armReached reports whether arm id could be taken: every arm it sits under was, and no arm
+// before it in its Switch was.
+func (st *judgeState) armReached(id int) bool {
+	for _, p := range st.arms[id].parents {
+		if !st.arms[p].taken {
+			return false
+		}
+	}
+	if sw := st.arms[id].sw; sw >= 0 {
+		for _, other := range st.switches[sw].arms {
+			if other == id {
+				break
+			}
+			if st.arms[other].taken {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // verifyFaults are the faults of case c's verify reads on r: a step with reads whose latest read
 // in a phase shows no state (readUnavailable: no answer, a 5xx, a refusal, a timeout or a limit, a
 // challenge, a replay; sax's cap refusing it) voids the run: sax couldn't read the vendor, which
@@ -632,7 +697,8 @@ func verifyFaults(r *Record, c Case) []verdict.Fault {
 			f := verdict.Fault{Kind: verdict.FaultInfra, Subkind: verdict.SubVerify, Effect: verdict.FaultVoid,
 				Note: "sax couldn't read the vendor's state for the verify step " + strconv.Quote(name) + " (" + ph + ")"}
 			if q.Refused == rec.RefusedSpendCap {
-				f.Kind, f.Subkind, f.Note = verdict.FaultSetup, verdict.SubSpendCap, "the case's vendor spend cap refused the verify step "+strconv.Quote(name)+"'s read ("+ph+")"
+				// Still the verify read's (SubVerify): it voids the run alone, never not graded.
+				f.Kind, f.Note = verdict.FaultSetup, "the case's vendor spend cap refused the verify step "+strconv.Quote(name)+"'s read ("+ph+")"
 			}
 			out = append(out, f)
 		}

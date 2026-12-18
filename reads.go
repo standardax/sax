@@ -167,9 +167,10 @@ func (o *origin) classes() (reads, proves string) {
 	switch o.kind {
 	case "set":
 		r, p := o.set.classes()
-		if p == runfiles.ReadsAnswer {
-			// A value read from an answered set proves only the response: only a count of the
-			// set's own events checks them against the vendor's API (Record.answerOf).
+		if p == runfiles.ReadsAnswer || p == runfiles.ReadsExerciseAnswer {
+			// A value read from an answered set (or a Local case's exercise answers) proves only
+			// the response: only a count of the set's own events checks them as witnesses
+			// (Record.answerOf, Record.exerciseAnswerWitness).
 			p = runfiles.ReadsResponse
 		}
 		c := readerClass(o.reader)
