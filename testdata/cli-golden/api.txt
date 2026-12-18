@@ -933,8 +933,9 @@ type ExpectedError struct {
 }
     ExpectedError is an error answer a case's task asks for on purpose: Endpoint
     is "METHOD /path" (METHOD or *; {id} for one segment, a trailing /* for the
-    rest) and Statuses its error statuses. A call ending in one doesn't count
-    toward the rule that the agent used its key.
+    rest) and Statuses its error statuses. Requests().ExpectedError() keeps the
+    calls that ended in one. Such a call, answered, counts toward the rule that
+    the agent used its key, as any answered call does.
 
 type Fake struct {
 	// Has unexported fields.
@@ -972,9 +973,11 @@ func (f *Fake) ExecResult(prefix string, exit int, stdout string, checks map[str
     (argv joined with spaces).
 
 func (f *Fake) Exercise(start, end time.Duration, failed, void string)
-    Exercise records that the case's exercise ran, from start to end (since the
-    run's start), and failed (the app's fault) or void (sax's) for "" when it
-    didn't.
+    Exercise records that the case's exercise ran, from start to end (since
+    the run's start), and failed (the app's fault) or void (sax's) for "" when
+    it didn't: it ran (Ran) only when neither. The agent was isolated a second
+    before start, the app answered ready a second after it, and was signaled to
+    stop 200s after end (ExerciseStopping sets it).
 
 func (f *Fake) ExerciseAnswer(id, method, rawURL string, status int, response string)
     ExerciseAnswer adds the app's answer to the exercise's request id.
@@ -986,6 +989,10 @@ func (f *Fake) ExerciseRequest(phase, method, rawURL string, status int, body, r
     ExerciseRequest adds a request the exercised app made through the
     proxy in phase (PhaseStartup, PhaseRequest(id), PhaseSettle), for
     Record.Exercise().Requests().
+
+func (f *Fake) ExerciseStopping(at time.Duration)
+    ExerciseStopping sets when sax signaled the exercised app to stop (since the
+    run's start): a verify read after the exercise counts only before it.
 
 func (f *Fake) Fetch(rawURL string, status int) *FakeEvent
     Fetch adds a page the agent's fetch tool read, with its status.
@@ -1052,6 +1059,10 @@ func (f *Fake) Var(name string, value any)
 func (f *Fake) VerifyRead(name, phase string, at time.Duration, rawURL string, status int, response string)
     VerifyRead adds a read of the vendor's state the verify step name made in
     phase (PhaseBefore or PhaseAfter) at at (since the run's start).
+
+func (f *Fake) VerifyTokenURL(name string)
+    VerifyTokenURL marks the verify step name's reads as made from a URL
+    template that named the run's token ({{run.token}}).
 
 func (f *Fake) Wording(id string)
     Wording sets the run's wording ID.
@@ -2120,6 +2131,15 @@ type Record struct {
 }
     Record is a session's record.
 
+func (r *Record) AllRequests() Requests
+    AllRequests is the agent's requests and, in a case with an Exercise,
+    the exercised app's after them (Source FromExercise, each with its Phase):
+    for a Never, or a guard's check, that must see what the app did too. It
+    reads no evidence only some records hold, so a record without the exercise
+    is checked on the agent's requests alone. The app's requests in it prove the
+    task only as they do in Exercise().Requests(): a requirement that proves
+    should read those.
+
 func (r *Record) Commands() Commands
     Commands is the processes started in the sandbox, in order.
 
@@ -2205,7 +2225,8 @@ func (r *Record) Replies() Replies
     Replies is the agent's replies, one per turn, Ask turns excluded.
 
 func (r *Record) Requests() Requests
-    Requests is the agent's HTTP requests through the proxy, in order.
+    Requests is the agent's HTTP requests through the proxy, in order (a
+    baseline's: AllRequests).
 
 func (r *Record) RunDate(days int) Val
     RunDate is the run's date, UTC, as YYYY-MM-DD, moved by days (0 for the
@@ -2239,13 +2260,21 @@ func (r *Record) ToolCalls() ToolCalls
 func (r *Record) Transition(name string, before, after func(Requests) Requests) Assertion
     Transition holds when the vendor's state changed as the task asks, as sax's
     verify step name read it: its read before matched before and not after,
-    and its read after matched after. A read whose URL holds the run's token
-    reads an object the exercise made, so it needs no read before (a transition
-    from absent). It proves the case's task (sax's own reads of the vendor)
-    when the change is the work's: in a case with an Exercise, both reads bound
-    the exercise; without one, the agent made an answered write to the vendor
-    between them (a change the vendor made on its own never proves a task where
-    the agent only read).
+    and its read after matched after, both from the same method and URL and
+    answered by the vendor (a read with no answer, status 0, or a 5xx shows
+    no state). In a case with an Exercise, a read after whose URL path holds
+    the run's token (from a step whose URL named {{run.token}}) and that the
+    vendor answered 2xx names an object the exercise made, so it needs no read
+    before (a transition from absent); a token only in the URL's query (which
+    an endpoint may ignore) needs the read before, or after conditions that
+    match the token. It proves the case's task (sax's own reads of the vendor)
+    when the change is the work's: in a case with an Exercise, the read before
+    lies between the agent's isolation and the app's start and the read after
+    between the exercise's end and the app's stop; without one, the agent made
+    an answered write to the vendor between them (a change the vendor made on
+    its own never proves a task where the agent only read). Without an exercise,
+    a read before that doesn't show the starting state (or already shows the
+    state after) is the setup's fault: the transition fails and the run is void.
 
 func (r *Record) Turn(name string) Reply
     Turn returns a turn by name ("start", a Named name, "2"); one that didn't
@@ -2504,7 +2533,9 @@ func (x Requests) ParamAll(name string) Vals
 func (x Requests) Phase(phases ...string) Requests
     Phase keeps the requests made in one of phases (PhaseStartup,
     PhaseRequest(id), PhaseSettle, PhaseBefore, PhaseAfter); "request:*" stands
-    for every request's phase.
+    for every request's phase. The app's requests after the exercise's last
+    request (PhaseSettle) belong to that request too: PhaseRequest of the last
+    id sent, and "request:*", keep them.
 
 func (x Requests) Refused(kinds ...string) Requests
     Refused keeps the requests sax itself refused, not a guard: of the

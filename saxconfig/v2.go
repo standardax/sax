@@ -111,6 +111,9 @@ func (l *loader) readCaseV2(n *node, c *sax.Case) {
 				if name, ok := l.str(s.get("name")); ok {
 					c.Verify = append(c.Verify, name)
 					l.verifyNames[name] = true
+					if u, _ := l.str(s.get("url")); tokenInPath(u) {
+						l.tokenSteps[l.caseID] = append(l.tokenSteps[l.caseID], name)
+					}
 				}
 			}
 		case "criteria":
@@ -277,6 +280,13 @@ var httpMethods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPT
 
 // runTokenRE is the run token's template: {{run.token}}, spaces inside the braces allowed.
 var runTokenRE = regexp.MustCompile(`\{\{\s*run\.token\s*\}\}`)
+
+// tokenInPath reports whether the URL template u names {{run.token}} in its path (before any query).
+func tokenInPath(u string) bool {
+	p, _, _ := strings.Cut(u, "?")
+	p, _, _ = strings.Cut(p, "#")
+	return runTokenRE.MatchString(p)
+}
 
 // seconds reads an optional duration in seconds, more than 0 and at most max; 0 when absent or wrong.
 func (l *loader) seconds(n *node, max float64) float64 {
@@ -554,7 +564,14 @@ func (l *loader) testRecordV2(n *node) []func(*sax.Fake) {
 		if r := e.get("ran"); r != nil {
 			ran, _ = l.boolean(r)
 		}
-		out = append(out, func(f *sax.Fake) { f.Exercise(start, end, failed, void); f.ExerciseRan(ran) })
+		stopping, hasStopping := l.secondsOf(e.get("stopping"), 0), e.get("stopping") != nil
+		out = append(out, func(f *sax.Fake) {
+			f.Exercise(start, end, failed, void)
+			f.ExerciseRan(ran)
+			if hasStopping {
+				f.ExerciseStopping(stopping)
+			}
+		})
 		for _, q := range arrOf(e.get("requests")) {
 			if !l.object(q, "test exercise request") {
 				continue
@@ -604,8 +621,17 @@ func (l *loader) testRecordV2(n *node) []func(*sax.Fake) {
 				if r.get("at") == nil && phase == "after" {
 					at = 300 * time.Second
 				}
+				tokenURL := false
+				if t := r.get("token_url"); t != nil {
+					tokenURL, _ = l.boolean(t)
+				}
 				name := name
-				out = append(out, func(f *sax.Fake) { f.VerifyRead(name, phase, at, u, status, resp) })
+				out = append(out, func(f *sax.Fake) {
+					f.VerifyRead(name, phase, at, u, status, resp)
+					if tokenURL {
+						f.VerifyTokenURL(name)
+					}
+				})
 			}
 		}
 	}

@@ -100,10 +100,10 @@ var forms = map[string][]string{
 	"test tool call":          {"server", "tool", "args", "result", "turn"},
 	"test edit":               {"path", "content", "turn"},
 	"test expect":             {"passed", "fails", "holds", "not_holds", "state"},
-	"test exercise":           {"ran", "failed", "void", "start", "end", "requests", "answers"},
+	"test exercise":           {"ran", "failed", "void", "start", "end", "stopping", "requests", "answers"},
 	"test exercise request":   {"phase", "method", "url", "status", "body", "response", "using", "at"},
 	"test exercise answer":    {"id", "method", "url", "status", "response"},
-	"test verify read":        {"phase", "at", "url", "status", "response"},
+	"test verify read":        {"phase", "at", "url", "status", "response", "token_url"},
 }
 
 // strayWrites is P1's stray_writes: checks.StrayWrites.

@@ -474,6 +474,9 @@ type Request struct {
 	// saxconfig's run_objects through saxhook.RequestPos.
 	pos      [2]int
 	replayed bool
+	// tokenURL says a verify read's URL came from a step whose URL template named the run's token
+	// (rec.Request.TokenURL).
+	tokenURL bool
 }
 
 // The kinds of Request.Lookup: why the proxy couldn't look a request's host up. The agent got

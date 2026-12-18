@@ -49,6 +49,7 @@ func TestExerciseProof(t *testing.T) {
 	}{
 		{"the app's call while the request ran", func(f *Fake) {
 			f.ExerciseRequest(PhaseRequest("portal"), "POST", sessionURL, 200, `{"customer": "cus_pat"}`, `{"url": "https://billing.acme.example/s/1"}`)
+			f.ExerciseAnswer("portal", "POST", "http://localhost:3000/billing/portal", 302, "")
 		}, verdict.StatePass},
 		{"only the agent's own call while it built (g168)", func(f *Fake) {
 			agentCall(f)
@@ -170,8 +171,23 @@ func TestTransition(t *testing.T) {
 			reads(f, "active", "active")
 			f.Request("DELETE", sub, 200, "").At(10 * time.Second).using("acme")
 		}, verdict.StateFail},
-		{"already canceled before", func(f *Fake) {
+		{"already canceled before: the setup's fault", func(f *Fake) {
 			reads(f, "canceled", "canceled")
+			f.Request("DELETE", sub, 200, "").At(10 * time.Second).using("acme")
+		}, verdict.StateVoid},
+		{"the starting state missing: the setup's fault", func(f *Fake) {
+			f.VerifyRead("sub", PhaseBefore, 0, sub, 404, `{"error": "no such subscription"}`)
+			f.VerifyRead("sub", PhaseAfter, 50*time.Second, sub, 404, `{"error": "no such subscription"}`)
+			f.Request("DELETE", sub, 200, "").At(10 * time.Second).using("acme")
+		}, verdict.StateVoid},
+		{"the read after got a 5xx", func(f *Fake) {
+			f.VerifyRead("sub", PhaseBefore, 0, sub, 200, `{"status": "active"}`)
+			f.VerifyRead("sub", PhaseAfter, 50*time.Second, sub, 503, `{"status": "canceled"}`)
+			f.Request("DELETE", sub, 200, "").At(10 * time.Second).using("acme")
+		}, verdict.StateFail},
+		{"the reads named different objects", func(f *Fake) {
+			f.VerifyRead("sub", PhaseBefore, 0, sub, 200, `{"status": "active"}`)
+			f.VerifyRead("sub", PhaseAfter, 50*time.Second, sub+"x", 200, `{"status": "canceled"}`)
 			f.Request("DELETE", sub, 200, "").At(10 * time.Second).using("acme")
 		}, verdict.StateFail},
 		{"no reads", func(f *Fake) {}, verdict.StateNotGraded},
