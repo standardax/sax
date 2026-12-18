@@ -1002,6 +1002,7 @@ func (e *expander) mention(n *Node, cc *caseCtx) (any, bool) {
 		if !ok {
 			return nil, false
 		}
+		e.v2 = true // the mention matcher is the engine's version-2 matcher
 		return newObj("mention", v), true
 	}
 	p, ok := mention.Pattern(strings.ReplaceAll(s, "{{{{", "{{"))
