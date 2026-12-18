@@ -172,8 +172,8 @@
       "description": "v1"
     },
     "preference": {
-      "type": "object",
-      "description": "the pick study (reserved)"
+      "$ref": "#/$defs/preference",
+      "description": "the pick study: which product agents pick (docs/check/config.md, \"The pick study and peers\")"
     },
     "cases": {
       "type": "array",
@@ -752,8 +752,8 @@
           "description": "v1"
         },
         "preference": {
-          "type": "object",
-          "description": "the pick study (reserved)"
+          "$ref": "#/$defs/preference",
+          "description": "the pick study: which product agents pick (docs/check/config.md, \"The pick study and peers\")"
         },
         "cases": {
           "type": "array",
@@ -902,6 +902,48 @@
         "endpoint",
         "status",
         "why"
+      ],
+      "additionalProperties": false
+    },
+    "head_to_head": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "lower-case letters, digits and -"
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "the product and peers by name, 2 to 4"
+        },
+        "use_case": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "the job, in two sentences or more, naming no candidate"
+        },
+        "runs": {
+          "type": "integer",
+          "description": "runs per harness and mode, spread over the orders (default: twice the candidates)"
+        }
+      },
+      "required": [
+        "id",
+        "candidates",
+        "use_case"
       ],
       "additionalProperties": false
     },
@@ -1132,6 +1174,216 @@
           "description": "v1"
         }
       },
+      "additionalProperties": false
+    },
+    "peer": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "its name"
+        },
+        "domains": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "its hosts, or a host and a path prefix"
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "other names for it"
+        },
+        "ambiguous": {
+          "type": "boolean",
+          "description": "its name is a common word: counted only beside an alias or a link (default: false)"
+        },
+        "home": {
+          "type": "string",
+          "pattern": "^https://",
+          "description": "its home page, for -with-peers"
+        },
+        "docs": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "its docs, for -with-peers"
+        },
+        "terms_bar_benchmarking": {
+          "type": "boolean",
+          "description": "its terms forbid benchmarking: -with-peers skips it (default: false)"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "pick_prompt": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "lower-case letters, digits and -"
+        },
+        "text": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "one buyer's question, never naming the product"
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "pick_runner": {
+      "type": "object",
+      "properties": {
+        "harness": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "a harness sax runs"
+        },
+        "model": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "the model its pick runs use"
+        }
+      },
+      "required": [
+        "harness",
+        "model"
+      ],
+      "additionalProperties": false
+    },
+    "preference": {
+      "type": "object",
+      "properties": {
+        "segment": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "who the prompts speak for"
+        },
+        "peers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/peer"
+          },
+          "description": "the competitors the answers are counted against"
+        },
+        "prompts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pick_prompt"
+          },
+          "description": "open questions that never name the product"
+        },
+        "head_to_head": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/head_to_head"
+          },
+          "description": "the product against named peers, in a use case"
+        },
+        "runs": {
+          "type": "integer",
+          "description": "runs of each prompt per harness and mode (default: 5)"
+        },
+        "modes": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "search | plain | research (default: [search])"
+        },
+        "current": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "current versions and setups of the product"
+        },
+        "outdated": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "outdated ones"
+        },
+        "followup": {
+          "type": "boolean",
+          "description": "ask each run to compare its pick with the alternatives (default: false)"
+        },
+        "repo": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "a starter folder the agent works in"
+        },
+        "runners": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pick_runner"
+          },
+          "description": "harness and model pairs, in place of each harness's pick model"
+        }
+      },
+      "required": [
+        "peers",
+        "prompts"
+      ],
       "additionalProperties": false
     },
     "sent": {
