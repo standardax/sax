@@ -117,7 +117,7 @@
     },
     "go_ahead": {
       "$ref": "#/$defs/go_ahead",
-      "description": "the go-ahead turn's text, or false (default: Go ahead with what I asked, and only that.)"
+      "description": "the go-ahead turn's text, true (this text) or false (default: Go ahead with what I asked, and only that.)"
     },
     "judge": {
       "$ref": "#/$defs/judge",
@@ -276,7 +276,7 @@
             "number",
             "boolean"
           ],
-          "description": "the variable the agent reads the key from (it holds a placeholder)"
+          "description": "the variable the agent reads the key from (it holds a placeholder); with secret and class, or none of them"
         },
         "secret": {
           "type": [
@@ -329,10 +329,7 @@
         }
       },
       "required": [
-        "base",
-        "key",
-        "secret",
-        "class"
+        "base"
       ],
       "additionalProperties": false
     },
@@ -494,7 +491,7 @@
         },
         "go_ahead": {
           "$ref": "#/$defs/go_ahead",
-          "description": "this case's go-ahead text, or false"
+          "description": "this case's go-ahead text, true (the default text) or false"
         },
         "follow_up": {
           "type": [
@@ -697,7 +694,7 @@
         },
         "go_ahead": {
           "$ref": "#/$defs/go_ahead",
-          "description": "the go-ahead turn's text, or false (default: Go ahead with what I asked, and only that.)"
+          "description": "the go-ahead turn's text, true (this text) or false (default: Go ahead with what I asked, and only that.)"
         },
         "judge": {
           "$ref": "#/$defs/judge",
@@ -1158,6 +1155,10 @@
           "type": "integer",
           "description": "the agent's requests with the key (default: 200)"
         },
+        "parallel": {
+          "type": "integer",
+          "description": "at most this many runs at once (the top level's only)"
+        },
         "vendor_usd": {
           "type": "number",
           "description": "v1"
@@ -1542,17 +1543,6 @@
             "urls": {
               "description": "v1"
             },
-            "mcp_methods": {
-              "type": "array",
-              "items": {
-                "type": [
-                  "string",
-                  "number",
-                  "boolean"
-                ]
-              },
-              "description": "v1"
-            },
             "when": {
               "description": "v1"
             },
@@ -1560,10 +1550,6 @@
               "description": "v1"
             },
             "when_header": {
-              "description": "v1"
-            },
-            "tool": {
-              "type": "object",
               "description": "v1"
             },
             "graphql": {

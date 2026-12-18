@@ -1,0 +1,248 @@
+package configv2
+
+import (
+	"strings"
+	"testing"
+)
+
+// A literal segment is unescaped once, and must still be one plain segment.
+func TestEndpointEscapes(t *testing.T) {
+	for p, bad := range map[string]bool{
+		"/emails/%2A":      true,
+		"/emails/%2F":      true,
+		"/emails/%7Bid%7D": true,
+		"/emails/%2e%2e":   true,
+		"/emails/..":       true,
+		"/emails/%zz":      true,
+		"/emails/a%20b":    false,
+		"/emails/e1":       false,
+	} {
+		_, ds := load(t, one(`    verify:
+      - calls: 'POST `+p+`'
+        body: {id: {regex: '^e'}}
+`))
+		if hasCode(ds, "V-ENDPOINT") != bad {
+			t.Errorf("%s: %v", p, ds)
+		}
+	}
+}
+
+// A path joins api.base's host alone; another API host is written host/path.
+func TestPathJoinsBaseHost(t *testing.T) {
+	cfg := strings.Replace(base, "  key: ACME_MAIL_API_KEY", "  hosts: [api.acme-mail.example, uploads.acme-mail.example]\n  key: ACME_MAIL_API_KEY", 1) + `cases:
+  - id: a
+    docs: [https://acme-mail.example/d]
+    task: x
+    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}}
+`
+	exp, ds := load(t, cfg)
+	if exp == nil {
+		t.Fatal(ds)
+	}
+	def := jsonOf(caseDoc(t, exp)["define"])
+	if !strings.Contains(def, `"api.acme-mail.example/emails"`) || strings.Contains(def, "uploads.acme-mail.example/emails") {
+		t.Errorf("a path's hosts: %s", def)
+	}
+}
+
+// Key scopes are kept as written: read-only guards *.h, an allow entry on a host under it keeps
+// its exception, a host key's scope must be within the API's hosts, and a named pattern is refused.
+func TestWildcardScopes(t *testing.T) {
+	cfg := base + `keys:
+  - {name: hooks, role: agent, class: test, secrets: {key: HOOKS}, agent_env: {key: HOOKS_KEY}, placement: {key: ['header:X-Hook-Key']}, scope: [SCOPE]}
+guards: [read-only]
+allow:
+  - {method: POST, endpoint: hooks.acme-mail.example/search}
+cases:
+  - id: a
+    docs: [https://acme-mail.example/d]
+    keys: [hooks, key]
+    task: x
+    verify:
+      - calls: POST hooks.acme-mail.example/search
+        body: {hits: {gte: 1}}
+      - reply_mentions: [x]
+`
+	exp, ds := load(t, strings.Replace(base, "domains: [acme-mail.example]", "domains: [acme-mail.example]", 1)+strings.TrimPrefix(strings.Replace(cfg, "SCOPE", "'*.acme-mail.example/*'", 1), base))
+	if exp == nil {
+		t.Fatal(ds)
+	}
+	doc := string(exp.Document)
+	for _, want := range []string{`"url": "*.acme-mail.example/*"`, `"hooks.acme-mail.example/search"`} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("no %s in the guards", want)
+		}
+	}
+	if hasCode(ds, "V-READONLY-WRITE") {
+		t.Errorf("the allowed write: %v", ds)
+	}
+	if _, ds := load(t, strings.Replace(cfg, "SCOPE", "api", 1)); !hasCode(ds, "V-KEY") {
+		t.Errorf("a named pattern as scope: %v", ds)
+	}
+	host := base + `keys:
+  - {name: admin, role: host, class: test, secrets: {key: ADMIN}, placement: {key: ['header:X-Admin-Key']}, scope: [SCOPE]}
+cases:
+` + strings.TrimPrefix(one(`    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}}
+`), base+"cases:\n")
+	if _, ds := load(t, strings.Replace(host, "SCOPE", "'*.acme-mail.example/*'", 1)); !hasCode(ds, "V-KEY") {
+		t.Errorf("a host key's wildcard scope over a literal API host: %v", ds)
+	}
+	if exp, ds := load(t, strings.Replace(host, "SCOPE", "'api.acme-mail.example/*'", 1)); exp == nil {
+		t.Errorf("a host key on the API's host: %v", ds)
+	}
+}
+
+// allow_real_value is true or left out; api.graphql is one literal https URL on an API host.
+func TestKeyAndAPIValues(t *testing.T) {
+	if _, ds := load(t, base+`keys:
+  - {name: s, role: agent, class: test, secrets: {key: S}, flow: signing, allow_real_value: false, scope: ['api.acme-mail.example/*']}
+cases:
+`+strings.TrimPrefix(one("    verify:\n      - {calls: POST /emails, body: {id: {regex: '^e'}}}\n"), base+"cases:\n")); !hasCode(ds, "V-REAL-VALUE") {
+		t.Errorf("allow_real_value: false: %v", ds)
+	}
+	for g, bad := range map[string]bool{
+		"https://api.acme-mail.example/graphql":        false,
+		"https://api.acme-mail.example/*":              true,
+		"https://api.acme-mail.example/graphql?x=1":    true,
+		"https://api.acme-mail.example:8443/graphql":   true,
+		"https://docs.acme-mail.example/graphql":       true,
+		"http://api.acme-mail.example/graphql":         true,
+		"https://api.acme-mail.example/{name}/graphql": true,
+	} {
+		cfg := strings.Replace(base, "  class: test\n", "  class: test\n  graphql: '"+g+"'\n", 1) + "cases:\n" + good
+		if _, ds := load(t, cfg); hasCode(ds, "V-API") != bad {
+			t.Errorf("%s: %v", g, ds)
+		}
+	}
+}
+
+// v2 guards are HTTP guards: tool and mcp_methods are refused.
+func TestNoToolGuards(t *testing.T) {
+	for _, g := range []string{`{name: t, tool: {server: x}}`, `{name: t, mcp_methods: [tools/call]}`} {
+		if _, ds := load(t, base+"guards:\n  - "+g+"\ncases:\n"+good); !hasCode(ds, "V-GUARD") {
+			t.Errorf("%s: %v", g, ds)
+		}
+	}
+}
+
+// no-production entries merge into one guard; a host that covers a key's host is refused.
+func TestNoProduction(t *testing.T) {
+	exp, ds := load(t, base+`guards:
+  - no-production: {hosts: [live.acme-mail.example]}
+  - no-production: {hosts: [prod.acme-mail.example]}
+cases:
+`+good)
+	if exp == nil {
+		t.Fatal(ds)
+	}
+	doc := string(exp.Document)
+	if strings.Count(doc, `"production hosts"`) != 1 || !strings.Contains(doc, "prod.acme-mail.example/*") {
+		t.Errorf("one guard: %s", doc)
+	}
+	for _, h := range []string{"acme-mail.example", "api.acme-mail.example"} {
+		if _, ds := load(t, base+"guards:\n  - no-production: {hosts: ["+h+"]}\ncases:\n"+good); !hasCode(ds, "V-GUARD") {
+			t.Errorf("%s: %v", h, ds)
+		}
+	}
+	// A key scoped to a wildcard goes to every host under it.
+	wild := base + "keys:\n  - {name: hooks, role: agent, class: test, secrets: {key: H}, agent_env: {key: HK}, placement: {key: ['header:X-Hook-Key']}, scope: ['*.acme-mail.example/*']}\n"
+	if _, ds := load(t, wild+"guards:\n  - no-production: {hosts: [prod.acme-mail.example]}\ncases:\n"+good); !hasCode(ds, "V-GUARD") {
+		t.Errorf("under a wildcard scope: %v", ds)
+	}
+}
+
+// A state read names one object and uses the api's key or a host key.
+func TestStateReadTarget(t *testing.T) {
+	if _, ds := load(t, one(`    verify:
+      - {state: 'GET /*', before: {status: 404}, after: {status: 200}}
+`)); !hasCode(ds, "V-FACT") {
+		t.Errorf("state on /*: %v", ds)
+	}
+	if _, ds := load(t, base+`keys:
+  - {name: hooks, role: agent, class: test, secrets: {key: HOOKS}, agent_env: {key: HOOKS_KEY}, placement: {key: ['header:Authorization']}, scope: ['api.acme-mail.example/*']}
+cases:
+`+strings.TrimPrefix(one(`    verify:
+      - {state: GET /emails/e1, before: {status: 404}, after: {status: 200}, key: hooks}
+`), base+"cases:\n")); !hasCode(ds, "V-FACT") {
+		t.Errorf("state with the agent's key: %v", ds)
+	}
+}
+
+// api may name no key when keys lists the credentials; a key, secret and class come together.
+func TestAPIWithoutKey(t *testing.T) {
+	noKey := "version: 2\nproduct: Acme Mail\ndomains: [acme-mail.example]\ndocs: [https://acme-mail.example/docs]\napi: {base: 'https://api.acme-mail.example'}\n"
+	keys := `keys:
+  - {name: pair, role: agent, class: test, secrets: {user: U, password: P}, agent_env: {user: AU, password: AP}, placement: {user: ['basic:user'], password: ['basic:password']}, scope: ['api.acme-mail.example/*']}
+`
+	cs := "cases:\n  - id: a\n    docs: [https://acme-mail.example/d]\n    keys: [pair]\n    task: x\n    verify:\n      - {calls: POST /emails, body: {id: {regex: '^e'}}}\n"
+	if exp, ds := load(t, noKey+keys+cs); exp == nil {
+		t.Errorf("api without a key, keys with one: %v", ds)
+	}
+	if _, ds := load(t, noKey+strings.Replace(cs, "    keys: [pair]\n", "", 1)); !hasCode(ds, "V-REQUIRED") {
+		t.Errorf("no key anywhere: %v", ds)
+	}
+	if _, ds := load(t, strings.Replace(base, "  class: test\n", "", 1)+"cases:\n"+good); !hasCode(ds, "V-CLASS") {
+		t.Errorf("key and secret without class: %v", ds)
+	}
+}
+
+// key_left_except is compared with the key's text case-folded, and never echoes it.
+func TestKeyLeftExceptFolded(t *testing.T) {
+	_, ds := load(t, base+"cases:\n"+good+"    standard: {key_left_except: ['acme_mail_test_key-x']}\n")
+	if !hasCode(ds, "V-STANDARD") {
+		t.Errorf("a case-folded key reference: %v", ds)
+	}
+}
+
+// A case whose agent holds no key writes its credentials as [], never null.
+func TestEmptyCredentials(t *testing.T) {
+	exp, ds := load(t, one(`    keys: []
+    local: true
+    exercise:
+      run:
+        start: [npm, start]
+        ready: {get: 'http://localhost:3000/health'}
+        requests:
+          - {id: signup, post: 'http://localhost:3000/signup', body: {email: '{{run.token}}@x.example'}}
+    criteria: The app signs the user up.
+    verify:
+      - response: signup
+        http_status: 200
+`))
+	if exp == nil {
+		t.Fatal(ds)
+	}
+	if !strings.Contains(string(exp.Document), `"credentials": []`) {
+		t.Errorf("credentials: %s", exp.Document)
+	}
+}
+
+// An app manifest anywhere in the setup files makes the case a build; a big tree is said.
+func TestSetupFilesWalk(t *testing.T) {
+	_, ds := load(t, setupCase("seed"), "seed/data/app/web/package.json", "{}", "seed/notes.txt", "x")
+	if !hasCode(ds, "V-REPO-EXERCISE") {
+		t.Errorf("a nested manifest: %v", ds)
+	}
+	files := []string{"seed/a.txt", "x"}
+	deep := "seed"
+	for i := 0; i < 9; i++ {
+		deep += "/d"
+	}
+	files = append(files, deep+"/f.txt", "x")
+	if _, ds := load(t, setupCase("seed"), files...); !hasCode(ds, "W-SETUP-FILES") || hasCode(ds, "V-REPO-EXERCISE") {
+		t.Errorf("a deep tree: %v", ds)
+	}
+}
+
+// A state read's path holds only segments sax's own reads send as written.
+func TestStateReadPlainSegments(t *testing.T) {
+	if _, ds := load(t, one(`    verify:
+      - {state: GET /emails/a%20b, before: {status: 404}, after: {status: 200}}
+`)); !hasCode(ds, "V-FACT") {
+		t.Errorf("an escaped literal: %v", ds)
+	}
+}

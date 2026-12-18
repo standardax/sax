@@ -205,3 +205,46 @@ func TestV2VeridexRecorded(t *testing.T) {
 		}
 	}
 }
+
+// TestV2GuardsAndVarsLoad: what the expander writes for wildcard scopes with an allowed write, a
+// step URL with a query, namespaced wording vars and the top level's parallel loads as v1.
+func TestV2GuardsAndVarsLoad(t *testing.T) {
+	dir := t.TempDir()
+	cfg := `version: 2
+product: Acme Mail
+domains: [acme-mail.example]
+docs: [https://acme-mail.example/docs]
+api: {base: 'https://api.acme-mail.example', key: K, secret: S, class: test}
+keys:
+  - {name: hooks, role: agent, class: test, secrets: {key: HOOKS}, agent_env: {key: HOOKS_KEY}, placement: {key: ['header:X-Hook-Key']}, scope: ['*.acme-mail.example/*']}
+guards: [read-only]
+allow: [{method: POST, endpoint: hooks.acme-mail.example/search}]
+limits: {parallel: 2}
+cases:
+  - id: a
+    docs: [https://acme-mail.example/d]
+    keys: [hooks, key]
+    task: Which hooks fire for {{setup.first}} in run {{run.id}}?
+    follow_up: And for {{setup.run_id}}?
+    setup:
+      - {get: 'https://api.acme-mail.example?limit=1', save: {first: data.0.id, run_id: data.0.id}}
+    verify:
+      - calls: POST hooks.acme-mail.example/search
+        body: {hits: {gte: 1}}
+      - reply_mentions: [fires]
+`
+	if err := os.WriteFile(filepath.Join(dir, "sax.yaml"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Open(filepath.Join(dir, "sax.yaml"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := string(c.Expansion.Document)
+	for _, want := range []string{`"*.acme-mail.example/*"`, `"hooks.acme-mail.example/search"`, `"https://api.acme-mail.example/?limit=1"`,
+		`{{._v2_s_first}}`, `{{._v2_r_id}}`, `{{._v2_s_run_id}}`} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("the expansion has no %s", want)
+		}
+	}
+}
