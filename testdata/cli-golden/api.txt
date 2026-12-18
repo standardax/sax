@@ -15,13 +15,13 @@ each command's -h lists its flags:
                               also run every case's Reference against the real product
     <suite> list              list the cases a selection (-tag, -label, -page...) picks
     <suite> manifest          print every case in plain words, for a person to approve
-    <suite> run -case <id> -run-dir <dir>
+    <suite> test -case <id> -run-dir <dir>
                               run a case, or a selection (-n times per -harness), with a cost
                               estimate from -history
     <suite> judge -case <id> -run-dir <dir>
                               run Check again over a saved run (after fixing a check)
     <suite> report <dir>...   summarize saved runs (pass rates by case, harness and group)
-    <suite> pick -run-dir <dir>
+    <suite> test pick -run-dir <dir>
                               run the suite's pick studies: which product agents choose
     <suite> fix -case <id> -pages <url>=<dir>
                               run a case against the live surface and a candidate, and compare
