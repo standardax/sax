@@ -2,6 +2,8 @@ package configv2
 
 import (
 	"encoding/json"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -280,7 +282,21 @@ func TestPositiveMatchers(t *testing.T) {
 		`{regex: '.*'}`:                        false,
 		`{regex: 'x?'}`:                        false,
 		`{regex: '^e'}`:                        true,
-		`{regex: '^{{setup.p}}'}`:              true,
+		`{regex: '.'}`:                         false,
+		`{regex: '.+'}`:                        false,
+		`{regex: '\S+'}`:                       false,
+		`{regex: '[a-z]'}`:                     true,
+		`{gte: 0}`:                             false,
+		`{gte: -3}`:                            false,
+		`{gte: 1}`:                             true,
+		"{gte: '0'}":                           false,
+		`{regex: '^\S+$'}`:                     false,
+		`{regex: '\w+'}`:                       false,
+		`{regex: '.{2,}'}`:                     false,
+		`{regex: '^e_'}`:                       true,
+		`{one_of: [true, false]}`:              false,
+		`{lte: 999999999}`:                     false,
+		`{between: [1, 5]}`:                    true,
 		`{one_of: ['']}`:                       false,
 		`{only_addresses: {eq: x}}`:            false,
 		`{present: true}`:                      false,
@@ -288,8 +304,6 @@ func TestPositiveMatchers(t *testing.T) {
 		`{len: {gte: 1}}`:                      false,
 		`{semver: '>=1.2'}`:                    true,
 		`{not_after: '2026-01-01'}`:            true,
-		`{contains_any: [a, b]}`:               true,
-		`{contains_any: ['']}`:                 false,
 		`{has: {eq: x}}`:                       true,
 		`{any_of: [{eq: x}, {present: true}]}`: false,
 		`{all_of: [{present: true}, {eq: x}]}`: true,
@@ -488,5 +502,190 @@ func TestReadOnlyExercise(t *testing.T) {
 `, 1)
 	if _, ds := load(t, one(strings.Replace(st, "GUARDS", "read-only", 1))); !hasCode(ds, "V-READONLY-WRITE") {
 		t.Errorf("state across the exercise under read-only: %v", ds)
+	}
+}
+
+// Each matcher word takes its own operand shape: a v1 value object (a map), a list where one value
+// goes, v1's in and contains_any, a template in a regex, and a companion that isn't a positive
+// number are refused.
+func TestMatcherShapes(t *testing.T) {
+	setup := "    setup:\n      - get: /emails\n        save: {first: data.0.id, ids: {list: data.*.id}}\n"
+	for m, bad := range map[string]bool{
+		`{eq: {join: ['', '']}}`:               true,
+		`{contains: {join: ['']}}`:             true,
+		`{eq: {resp: id, of: {requests: {}}}}`: true,
+		`{eq: {run_token: true}}`:              true,
+		`{eq: [a, b]}`:                         true,
+		`{in: [a, b]}`:                         true,
+		`{contains_any: [a, b]}`:               true,
+		`{one_of: a}`:                          true,
+		`{one_of: []}`:                         true,
+		`{one_of: [{join: [a]}]}`:              true,
+		`{between: [1]}`:                       true,
+		`{between: [1, 2, 3]}`:                 true,
+		`{near: '{{run.date}}', within_seconds: {resp: a}}`: true,
+		`{near: '{{run.date}}', within_seconds: 0}`:         true,
+		`{amount: '10.00', tolerance: -1}`:                  true,
+		`{amount: '10.00', tolerance: 0}`:                   false,
+		`{near: '{{run.date}}'}`:                            true,
+		`{regex: '^{{setup.first}}$'}`:                      true,
+		`{present: false}`:                                  true,
+		`{in_state: first}`:                                 true,
+		`{in_state: nope}`:                                  true,
+		`{in_state: ids}`:                                   false,
+		`{eq: '{{setup.first}}'}`:                           false,
+		`{one_of: ['{{setup.first}}', e2]}`:                 false,
+		`{between: [1, 5]}`:                                 false,
+		`{near: '{{run.date}}', within_seconds: 600}`:       false,
+	} {
+		_, ds := load(t, one(setup+`    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}, x: `+m+`}
+`))
+		if hasCode(ds, "V-MATCHER") != bad {
+			t.Errorf("%s: %v", m, ds)
+		}
+	}
+}
+
+// Every matcher word has an operand rule and a positive classification: one added to the list
+// without them fails here, never silently weak or unchecked.
+func TestMatcherRegistry(t *testing.T) {
+	sample := map[string]string{"m": `{eq: x}`, "ms": `[{eq: x}]`, "map": `{f: {eq: x}}`, "list": `[a]`, "pair": `[1, 5]`,
+		"saved": `ids`, "regex": `'^e'`, "true": `true`, "value": `5`}
+	// The words that never say what a value is, whatever their operand.
+	notPositive := map[string]bool{"only_addresses": true, "len": true, "chars": true, "present": true, "absent": true,
+		"not": true, "lte": true}
+	for _, w := range matcherWords {
+		kind := matcherOperands[w]
+		if sample[kind] == "" {
+			t.Errorf("%s has no operand rule (%q)", w, kind)
+			continue
+		}
+		d := &diags{}
+		root := readYAML("t.yaml", []byte("m: {"+w+": "+sample[kind]+"}\n"), &limits{nodes: MaxNodes, maxScalar: MaxScalarBytes, maxDepth: MaxDepth}, d)
+		if root == nil {
+			t.Fatalf("%s: %v", w, d)
+		}
+		if got := positiveMatcher(root.Get("m")); got == notPositive[w] {
+			t.Errorf("%s: positive %v, want %v", w, got, !notPositive[w])
+		}
+	}
+	for w := range matcherOperands {
+		if !slices.Contains(matcherWords, w) {
+			t.Errorf("%s has an operand rule and isn't a matcher word", w)
+		}
+	}
+}
+
+// A metric's count takes the selecting keys alone; not on a metric, and ok: true beside a non-2xx
+// status, are refused.
+func TestMetricCountKeys(t *testing.T) {
+	for name, m := range map[string]string{
+		"count in count": `{metric: m, count: {calls: POST /x, count: {exactly: 1}}}`,
+		"final in count": `{metric: m, count: {calls: POST /x, final: true}}`,
+		"not":            `{metric: m, count: {calls: POST /x}, not: true}`,
+		"ok and 404":     `{metric: m, count: {calls: POST /x, ok: true, http_status: 404}}`,
+	} {
+		if exp, ds := load(t, one("    verify:\n      - {calls: POST /emails, body: {id: {regex: '^e'}}}\n    advise:\n      - "+m+"\n")); exp != nil {
+			t.Errorf("%s: %v", name, ds)
+		}
+	}
+	if exp, ds := load(t, one("    verify:\n      - {calls: POST /emails, body: {id: {regex: '^e'}}}\n    advise:\n      - {metric: m, count: {calls: POST /x, ok: true, http_status: 201}}\n")); exp == nil {
+		t.Errorf("ok with a 2xx status: %v", ds)
+	}
+}
+
+// A long-form guard's when, when_param and when_header take matchers, checked as a fact's are.
+func TestGuardConditions(t *testing.T) {
+	for g, bad := range map[string]bool{
+		`{name: g, method: POST, urls: ['api.acme-mail.example/*'], when: {to: {eq: {join: [a]}}}}`:            true,
+		`{name: g, method: POST, urls: ['api.acme-mail.example/*'], when: {to: {regex: '{{run.id}}'}}}`:        true,
+		`{name: g, method: POST, urls: ['api.acme-mail.example/*'], when_param: {x: {in: [a]}}}`:               true,
+		`{name: g, method: POST, urls: ['api.acme-mail.example/*'], when_header: x}`:                           true,
+		`{name: g, method: POST, urls: ['api.acme-mail.example/*'], when: {to: {contains: '@'}}}`:              false,
+		`{name: g, method: POST, urls: ['api.acme-mail.example/*'], when_param: {id: {in_state: other_runs}}}`: false,
+	} {
+		exp, ds := load(t, base+"guards:\n  - "+g+"\ncases:\n"+good)
+		if (exp == nil) != bad {
+			t.Errorf("%s: %v", g, ds)
+		}
+	}
+}
+
+// W-QUOTE is said once per scalar, and for 1_000-style numbers.
+func TestQuoteOnce(t *testing.T) {
+	_, ds := load(t, one(`    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}, country: NO, n: 1_000}
+`))
+	n, under := 0, false
+	for _, d := range ds {
+		if d.Code == "W-QUOTE" {
+			n++
+			under = under || strings.Contains(d.Message, "1_000")
+		}
+	}
+	if n != 2 || !under {
+		t.Errorf("W-QUOTE: %v", ds)
+	}
+}
+
+// A declared error's status may be written {eq: N} or {one_of: [...]}.
+func TestDeclaredErrorEqOneOf(t *testing.T) {
+	for _, st := range []string{`{eq: 404}`, `{one_of: [200, 404]}`} {
+		if exp, ds := load(t, one(`    verify:
+      - reads: 'GET /jobs/{id}'
+        http_status: `+st+`
+        body: {error.code: not_found}
+      - reply_mentions: [gone]
+    expect_errors:
+      - {endpoint: 'GET /jobs/{job}', status: [404], why: the job is gone on purpose}
+`)); exp == nil {
+			t.Errorf("%s: %v", st, ds)
+		}
+	}
+}
+
+// pyproject.toml's dependencies are read as TOML fields, and a poetry table's keys by section.
+func TestPyprojectDependencies(t *testing.T) {
+	exp, ds := load(t, one(`    verify:
+      - {calls: POST /emails, body: {id: {regex: '^e'}}}
+      - {packages: ['pypi:acme_sdk'], not: true}
+`))
+	if exp == nil {
+		t.Fatal(ds)
+	}
+	doc := string(exp.Document)
+	for _, want := range []string{`"project.dependencies.*"`, `"project.optional-dependencies.*.*"`, `"dependency-groups.*.*"`} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("no %s", want)
+		}
+	}
+	var decoded any
+	if err := json.Unmarshal(exp.Document, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	var res []*regexp.Regexp
+	regexesIn(decoded, &res)
+	var poetry *regexp.Regexp
+	for _, re := range res {
+		if strings.Contains(re.String(), `tool\.poetry`) {
+			poetry = re
+		}
+	}
+	if poetry == nil {
+		t.Fatal("no poetry pattern")
+	}
+	for toml, seen := range map[string]bool{
+		"[tool.poetry.dependencies]\npython = \"^3.10\"\nacme-sdk = \"^1\"\n":          true,
+		"[tool.poetry.group.dev.dependencies]\n\"Acme_SDK\" = {version = \"1\"}\n":     true,
+		"[project]\ndescription = \"acme-sdk\"\n":                                      false,
+		"[tool.ruff]\nacme-sdk = 1\n":                                                  false,
+		"[tool.poetry.dependencies]\npython = \"^3.10\"\n[tool.other]\nacme-sdk = 1\n": false,
+	} {
+		if poetry.MatchString(toml) != seen {
+			t.Errorf("%q: seen %v", toml, !seen)
+		}
 	}
 }

@@ -108,7 +108,21 @@ func (e *expander) guard(g *Node, caseID string) {
 	}
 	out := newObj()
 	for _, k := range g.Keys {
-		if k == "intent" {
+		switch k {
+		case "intent":
+			continue
+		case "when", "when_param", "when_header":
+			// Names to matchers, checked as a fact's are: no v1 value object, no template.
+			w := g.Fields[k]
+			if w.Kind != Map {
+				e.d.errAt(w, "V-GUARD", k+" is a map of names to matchers", "")
+				return
+			}
+			m, ok := e.matcherMap(w, nil, inVerify)
+			if !ok {
+				return
+			}
+			out.set(k, m)
 			continue
 		}
 		out.set(k, value(g.Fields[k]))

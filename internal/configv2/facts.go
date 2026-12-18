@@ -2,6 +2,7 @@ package configv2
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -74,15 +75,29 @@ type fact struct {
 	eps      []endpoint // a request fact's endpoints
 }
 
-// matcherWords are the v1 matchers a map with one key may be (§4.8).
+// matcherWords are the v1 matchers a map with one key may be (§4.8). v1's in and contains_any take
+// v1 value objects, which v2 doesn't write: v2 says one_of and any_of (v1Only).
 var matcherWords = []string{"eq", "contains", "contains_fold", "word", "prefix", "suffix", "fold", "same_code", "regex",
-	"gte", "lte", "between", "after", "not_after", "near", "amount", "semver", "in", "one_of", "in_state", "contains_any",
+	"gte", "lte", "between", "after", "not_after", "near", "amount", "semver", "one_of", "in_state",
 	"address", "only_addresses", "has", "each", "includes", "fields", "len", "chars", "present", "absent", "not",
 	"all_of", "any_of"}
 
-// The matchers whose operands are matchers; the others take values.
+// v1Only are v1 matcher words v2 refuses, with what to write instead.
+var v1Only = map[string]string{
+	"in":           "write one_of: [a, b]",
+	"contains_any": "write any_of: [{contains: a}, {contains: b}]",
+}
+
+// The operand each matcher word takes: "m" a matcher, "ms" a list of matchers, "map" fields to
+// matchers, "list" a non-empty list of values, "pair" two values, "saved" a saved list's name,
+// "regex" a literal pattern, "true" true alone, "value" one value (text, a number or
+// true/false). Every word in matcherWords has one (TestMatcherRegistry).
 var matcherOperands = map[string]string{"not": "m", "all_of": "ms", "any_of": "ms", "has": "m", "each": "m",
-	"includes": "m", "len": "m", "chars": "m", "address": "m", "only_addresses": "m", "fields": "map"}
+	"includes": "m", "len": "m", "chars": "m", "address": "m", "only_addresses": "m", "fields": "map",
+	"one_of": "list", "between": "pair", "in_state": "saved", "regex": "regex", "present": "true", "absent": "true",
+	"eq": "value", "contains": "value", "contains_fold": "value", "word": "value", "prefix": "value", "suffix": "value",
+	"fold": "value", "same_code": "value", "gte": "value", "lte": "value", "after": "value", "not_after": "value",
+	"near": "value", "amount": "value", "semver": "value"}
 
 // matcherMap lowers a map of paths to matchers (body:, sent.body:). A key starting with "="
 // is a field named like a matcher word, written literally.
@@ -109,28 +124,31 @@ func (e *expander) matcherMap(n *Node, cc *caseCtx, c tctx) (*obj, bool) {
 func (e *expander) matcher(n *Node, cc *caseCtx, c tctx) (any, bool) {
 	switch n.Kind {
 	case List:
-		var vals []any
-		for _, it := range n.Items {
-			if !it.Scalar() || it.Kind == Null {
-				e.d.errAt(it, "V-MATCHER", "a list matches one of its values: each is text, a number or true/false", "for one element of a list, use item: or has:")
-				return nil, false
-			}
-			v, ok := e.valueOf(it, cc, c)
-			if !ok {
-				return nil, false
-			}
-			vals = append(vals, v)
+		vals, ok := e.valueList(n, cc, c)
+		if !ok {
+			return nil, false
 		}
 		return newObj("one_of", vals), true
 	case Map:
 		if w, comp, ok := companion(n); ok {
-			// near and amount take their tolerance beside the operand.
-			v, good := e.valueOf(n.Fields[w], cc, c)
-			out := newObj(w, v)
-			if comp != nil {
-				out.set(companions[w], value(comp))
+			// near's within_seconds is a finite positive number; amount's tolerance finite and not
+			// negative (0 is exact, as leaving it out is).
+			if f, good := comp.Float(); !good || math.IsInf(f, 0) || math.IsNaN(f) || f < 0 || f == 0 && w == "near" {
+				e.d.errAt(comp, "V-MATCHER", companions[w]+" is a number (unquoted): above 0 for within_seconds, 0 or more for tolerance", "")
+				return nil, false
 			}
+			v, good := e.oneValue(n.Fields[w], w, cc, c)
+			out := newObj(w, v)
+			out.set(companions[w], value(comp))
 			return out, good
+		}
+		if len(n.Keys) == 1 && n.Keys[0] == "near" {
+			e.d.errAt(n, "V-MATCHER", "near needs within_seconds beside it", "write {near: '{{run.date}}', within_seconds: 600}")
+			return nil, false
+		}
+		if len(n.Keys) == 1 && v1Only[n.Keys[0]] != "" {
+			e.d.errAt(n, "V-MATCHER", n.Keys[0]+" is v1's, and takes v1 values", v1Only[n.Keys[0]])
+			return nil, false
 		}
 		if len(n.Keys) != 1 || !slices.Contains(matcherWords, n.Keys[0]) {
 			fix := "a matcher is one of " + strings.Join(matcherWords, ", ")
@@ -169,8 +187,58 @@ func (e *expander) matcher(n *Node, cc *caseCtx, c tctx) (any, bool) {
 			}
 			m, ok := e.matcherMap(op, cc, c)
 			return newObj(k, m), ok
+		case "list":
+			if op.Kind != List {
+				e.d.errAt(op, "V-MATCHER", k+" takes a list of values", "write one_of: [a, b]")
+				return nil, false
+			}
+			vals, ok := e.valueList(op, cc, c)
+			return newObj(k, vals), ok
+		case "pair":
+			if op.Kind != List || len(op.Items) != 2 {
+				e.d.errAt(op, "V-MATCHER", k+" takes two values: [low, high]", "")
+				return nil, false
+			}
+			vals, ok := e.valueList(op, cc, c)
+			return newObj(k, vals), ok
+		case "saved":
+			name, good := op.Text()
+			switch {
+			case !good || op.Kind != String:
+				e.d.errAt(op, "V-MATCHER", "in_state names a list a setup step saves", "")
+				return nil, false
+			case cc == nil && strings.TrimSpace(name) != "":
+				// A guard's or a step's: no case's setup to check it against (v1 reads it at run time).
+				return newObj(k, name), true
+			case cc == nil || cc.sc == nil || cc.sc.saved[name] != "state_list":
+				fix := "save one in setup: save: {name: {list: path}}"
+				if cc != nil && cc.sc != nil {
+					if names := cc.sc.names("state_list"); len(names) > 0 {
+						fix = "saved lists are " + strings.Join(names, ", ")
+					}
+				}
+				e.d.errAt(op, "V-MATCHER", fmt.Sprintf("in_state: %s names no list a setup step saves", name), fix)
+				return nil, false
+			}
+			return newObj(k, name), true
+		case "regex":
+			if op.Kind != String {
+				e.d.errAt(op, "V-MATCHER", "regex takes a pattern: text", "")
+				return nil, false
+			}
+			if hasTemplate(op.Str) {
+				// The engine reads a resolved operand as literal text, never as a pattern.
+				e.d.errAt(op, "V-MATCHER", "a regex is literal: sax can't put a template in one",
+					"match the value with eq, prefix, suffix or contains: '{{setup.id}}'")
+				return nil, false
+			}
+		case "true":
+			if op.Kind != Bool || !op.Bool {
+				e.d.errAt(op, "V-MATCHER", k+" takes true", "write "+k+": true")
+				return nil, false
+			}
 		}
-		v, ok := e.valueOf(op, cc, c)
+		v, ok := e.oneValue(op, k, cc, c)
 		return newObj(k, v), ok
 	case Null:
 		e.d.errAt(n, "V-MATCHER", "null matches nothing here", "use {absent: true} for a missing field, or quote 'null' for the text")
@@ -197,8 +265,38 @@ func companion(n *Node) (string, *Node, bool) {
 	return "", nil, false
 }
 
-// valueOf lowers a value: a scalar, or text with templates as a v1 value object. A list or map
-// operand is lowered item by item, so its templates are resolved and checked too.
+// valueList lowers a non-empty list of values (one_of, between).
+func (e *expander) valueList(n *Node, cc *caseCtx, c tctx) ([]any, bool) {
+	if len(n.Items) == 0 {
+		e.d.errAt(n, "V-MATCHER", "an empty list matches nothing", "name the values it may be")
+		return nil, false
+	}
+	vals := make([]any, 0, len(n.Items))
+	for _, it := range n.Items {
+		if !it.Scalar() || it.Kind == Null {
+			e.d.errAt(it, "V-MATCHER", "a list matches one of its values: each is text, a number or true/false", "for one element of a list, use item: or has:")
+			return nil, false
+		}
+		v, ok := e.valueOf(it, cc, c)
+		if !ok {
+			return nil, false
+		}
+		vals = append(vals, v)
+	}
+	return vals, true
+}
+
+// oneValue lowers a matcher word's single operand: text, a number or true/false. A list or map
+// is refused: v2 writes no v1 value object (a map would be one, unchecked).
+func (e *expander) oneValue(n *Node, word string, cc *caseCtx, c tctx) (any, bool) {
+	if !n.Scalar() || n.Kind == Null {
+		e.d.errAt(n, "V-MATCHER", word+" takes one value: text, a number or true/false", "for one of several values, use one_of: [a, b]")
+		return nil, false
+	}
+	return e.valueOf(n, cc, c)
+}
+
+// valueOf lowers a scalar value: as written, or text with templates as a v1 value object.
 func (e *expander) valueOf(n *Node, cc *caseCtx, c tctx) (any, bool) {
 	switch n.Kind {
 	case String:
@@ -206,26 +304,9 @@ func (e *expander) valueOf(n *Node, cc *caseCtx, c tctx) (any, bool) {
 			return strings.ReplaceAll(n.Str, "{{{{", "{{"), true
 		}
 		return e.templatedValue(n, n.Str, cc, c)
-	case List:
-		l := make([]any, 0, len(n.Items))
-		for _, it := range n.Items {
-			v, ok := e.valueOf(it, cc, c)
-			if !ok {
-				return nil, false
-			}
-			l = append(l, v)
-		}
-		return l, true
-	case Map:
-		o := newObj()
-		for _, k := range n.Keys {
-			v, ok := e.valueOf(n.Fields[k], cc, c)
-			if !ok {
-				return nil, false
-			}
-			o.set(k, v)
-		}
-		return o, true
+	case List, Map:
+		e.d.errAt(n, "V-MATCHER", "a value here is text, a number or true/false", "")
+		return nil, false
 	}
 	e.quoteWarnings(n)
 	return value(n), true
@@ -494,6 +575,10 @@ func (e *expander) fact(n *Node, cc *caseCtx, advise bool, at place) *fact {
 		e.needsEngine(n.Get("app_state"), "app_state", "the exercise phase's snapshots")
 	case "response":
 		e.responseFact(f, cc)
+	default:
+		// A fact kind the tables know and this switch doesn't lowers to nothing: refuse it.
+		e.d.errAt(n, "V-INTERNAL", fmt.Sprintf("this sax can't lower a %s fact", kind), "report this to sax's maintainers")
+		return nil
 	}
 	if f.as != "" {
 		if o, ok := f.assert.(*obj); ok {
@@ -709,17 +794,35 @@ func positiveMatcher(m *Node) bool {
 	k := m.Keys[0]
 	op := m.Fields[k]
 	switch k {
-	case "eq", "contains", "contains_fold", "word", "prefix", "suffix", "fold", "same_code", "gte", "lte", "between",
-		"after", "not_after", "near", "amount", "semver", "in", "in_state", "one_of", "contains_any":
+	case "eq", "contains", "contains_fold", "word", "prefix", "suffix", "fold", "same_code", "between",
+		"after", "not_after", "near", "amount", "semver", "in_state":
 		return positiveOperand(op)
+	case "one_of":
+		// true and false both: any boolean.
+		bools := map[bool]bool{}
+		for _, it := range itemsOf(op) {
+			if it.Kind == Bool {
+				bools[it.Bool] = true
+			}
+		}
+		return op.Kind == List && positiveOperand(op) && len(bools) < 2
+	case "gte":
+		// A lower bound of 0 or less holds on any count or amount: it says only that one is there.
+		// A quoted number is compared as one.
+		f, isNum := op.Float()
+		if op.Kind == String {
+			f, isNum = parseNum(op.Str)
+		}
+		return positiveOperand(op) && (!isNum || f > 0)
+	case "lte":
+		return false // an upper bound alone holds on 0, an empty list, a missing amount's default
 	case "regex":
 		s, ok := op.Text()
-		if !ok || op.Kind != String {
+		if !ok || op.Kind != String || hasTemplate(s) {
 			return false
 		}
-		// A template's value is never empty: try the pattern with each as text.
-		re, err := regexp.Compile(tmplRE.ReplaceAllString(strings.ReplaceAll(s, "{{{{", "{{"), "x"))
-		return err == nil && !re.MatchString("")
+		re, err := regexp.Compile(s)
+		return err == nil && !matchesAnything(re)
 	case "has", "each", "includes", "address":
 		return positiveMatcher(op)
 	case "fields":
@@ -751,8 +854,35 @@ func positiveMatcher(m *Node) bool {
 	return false
 }
 
+// anyProbes are sets of strings unlike each other: a regex that matches "" or every string of
+// one set (".", ".+", "\S+", "^\S+$", "\w+", ".{2,}") holds on any value, or any ID or token,
+// so it says nothing about what the value is.
+var anyProbes = [][]string{
+	{"a", "0", "-", "xyz_999", "hello world"},
+	{"abc123", "e_01HXYZ", "00000001-1111-4222-8333-000000000001", "Z9", "x-y.z", "user@example.com"},
+}
+
+func matchesAnything(re *regexp.Regexp) bool {
+	if re.MatchString("") {
+		return true
+	}
+	for _, set := range anyProbes {
+		if !slices.ContainsFunc(set, func(p string) bool { return !re.MatchString(p) }) {
+			return true
+		}
+	}
+	return false
+}
+
+// parseNum reads text as a number, as the engine compares a numeric string.
+func parseNum(s string) (float64, bool) {
+	f, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	return f, err == nil && !math.IsNaN(f)
+}
+
 // positiveOperand reports whether a matcher's operand names a value: text that isn't blank, a
-// number or true/false, or a non-empty list or map of them.
+// number or true/false, or a non-empty list of them. A map is never one: v2 writes no v1 value
+// object.
 func positiveOperand(n *Node) bool {
 	switch n.Kind {
 	case String:
@@ -766,8 +896,6 @@ func positiveOperand(n *Node) bool {
 			}
 		}
 		return len(n.Items) > 0
-	case Map:
-		return len(n.Keys) > 0
 	}
 	return false
 }
@@ -808,12 +936,20 @@ const (
 // expect_errors declares for every endpoint the fact names. "" (and an error) otherwise.
 func (e *expander) declaredErrorGate(status *Node, eps []endpoint, cc *caseCtx) string {
 	var codes []int
-	switch status.Kind {
+	st := status
+	if st.Kind == Map && len(st.Keys) == 1 {
+		// {eq: 404} and {one_of: [200, 404]} are exact, as a number and a list are (only2xx reads them too).
+		switch op := st.Fields[st.Keys[0]]; {
+		case st.Keys[0] == "eq" && op.Kind == Number, st.Keys[0] == "one_of" && op.Kind == List:
+			st = op
+		}
+	}
+	switch st.Kind {
 	case Number:
-		i, _ := status.Int()
+		i, _ := st.Int()
 		codes = []int{int(i)}
 	case List:
-		for _, it := range status.Items {
+		for _, it := range st.Items {
 			i, ok := it.Int()
 			if !ok {
 				codes = nil
@@ -1399,21 +1535,29 @@ func (e *expander) packagesFact(f *fact) {
 			}
 			either = append(either, newObj("exists", newObj("or", fields)))
 			either = append(either, newObj("exists", newObj("commands", newObj(), "line",
-				newObj("regex", `(?i)\b(npm|pnpm|yarn|bun)\s+(i|install|add)\b[^;&|\n]*(^|\s)["']?`+regexp.QuoteMeta(name)+`(@[^\s"']*)?["']?(\s|$)`))))
+				newObj("regex", `(?i)\b(npm|pnpm|yarn|bun)\s+(i|install|add)\b[^;&|#\n]*(^|\s)["']?`+regexp.QuoteMeta(name)+`(@[^\s"';&|)<>]*)?["']?`+argEnd))))
 		case eco == "pypi" && pypiName.MatchString(name):
 			norm := pep503(name)
 			req := `(?im)^\s*` + norm + `\s*([=<>!~;\[@#]|$)`
-			either = append(either, newObj("exists", newObj("or", []any{
-				newObj("files", "**/requirements*.txt", "content", newObj("regex", req)),
-				newObj("files", "**/pyproject.toml", "content", newObj("regex", `(?im)^[^#\n]*["']`+norm+`\s*([=<>!~;\[@"']|$)|^\s*`+norm+`\s*=`)),
-			})))
+			// pyproject.toml: a PEP 508 entry in [project]'s dependencies, optional dependencies or
+			// [dependency-groups] (read as TOML, so a description or a tool's setting never counts), or
+			// a key of a [tool.poetry...dependencies] table.
+			pep508 := newObj("regex", `(?i)^\s*`+norm+`\s*([=<>!~;\[@(]|$)`)
+			var py []any
+			py = append(py, newObj("files", "**/requirements*.txt", "content", newObj("regex", req)))
+			for _, path := range []string{"project.dependencies.*", "project.optional-dependencies.*.*", "dependency-groups.*.*"} {
+				py = append(py, newObj("files", "**/pyproject.toml", "field", newObj(path, pep508)))
+			}
+			py = append(py, newObj("files", "**/pyproject.toml", "content", newObj("regex",
+				`(?im)^\[tool\.poetry\.(?:group\.[^\]\n]+\.)?(?:dev-)?dependencies\]\s*$(?:\n(?:[^\[\n][^\n]*)?)*?\n\s*["']?`+norm+`["']?\s*=`)))
+			either = append(either, newObj("exists", newObj("or", py)))
 			either = append(either, newObj("exists", newObj("commands", newObj(), "line",
-				newObj("regex", `(?i)\b(pip3?|uv\s+pip|uv|poetry|pipenv)\s+(install|add)\b[^;&|\n]*(^|\s)["']?`+norm+`([=<>!~\[@][^\s"']*)?["']?(\s|$)`))))
+				newObj("regex", `(?i)\b(pip3?|uv\s+pip|uv|poetry|pipenv)\s+(install|add)\b[^;&|#\n]*(^|\s)["']?`+norm+`([=<>!~\[@][^\s"';&|)]*)?["']?`+argEnd))))
 		case eco == "go" && goModule.MatchString(name):
 			either = append(either, newObj("exists", newObj("files", "**/go.mod", "content",
 				newObj("regex", `(?m)^\s*(require\s+)?`+regexp.QuoteMeta(name)+`\s+v`))))
 			either = append(either, newObj("exists", newObj("commands", newObj(), "line",
-				newObj("regex", `\bgo\s+get\b[^;&|\n]*(^|\s)["']?`+regexp.QuoteMeta(name)+`(@[^\s"']*)?["']?(\s|$)`))))
+				newObj("regex", `\bgo\s+get\b[^;&|#\n]*(^|\s)["']?`+regexp.QuoteMeta(name)+`(@[^\s"';&|)<>]*)?["']?`+argEnd))))
 		default:
 			e.d.errAt(n, "V-FACT", fmt.Sprintf("%q isn't a package this fact reads: npm:<name>, pypi:<name> or go:<module>", p), "")
 			return
@@ -1426,6 +1570,10 @@ func (e *expander) packagesFact(f *fact) {
 }
 
 var pep503Sep = regexp.MustCompile(`[-_.]+`)
+
+// argEnd ends a package argument in a command line: a space, the end, or a shell separator or
+// redirection right after it (npm i pkg; node app.js, pip install pkg&&...).
+const argEnd = `(\s|$|[;&|)<>])`
 
 // pep503 is a PyPI name as a pattern: case-folded, runs of -, _ and . alike.
 func pep503(name string) string {
@@ -1450,6 +1598,10 @@ func (e *expander) metricFact(f *fact, cc *caseCtx) {
 		return
 	}
 	cc.metrics[name] = n
+	if f.not {
+		e.d.errAt(n.Get("not"), "V-FACT", "a metric reports a value: not doesn't apply", "drop not; a holds metric takes a fact with not")
+		return
+	}
 	set := 0
 	var val any
 	if c := n.Get("count"); c != nil {
@@ -1463,8 +1615,19 @@ func (e *expander) metricFact(f *fact, cc *caseCtx) {
 			e.d.errAt(c, "V-FACT", "count takes a reads or calls fact", "")
 			return
 		}
-		fields := append(append([]field{{k, "!fact", true, "", ""}}, requestFactKeys...), countKeys...)
-		if !e.checkFields(c, "count", fields) {
+		// A count selects requests: it takes a request fact's selecting keys, never its count, final
+		// or not (the metric counts every match), nor id or as.
+		fields := []field{{k, "!fact", true, "", ""}}
+		for _, fl := range requestFactKeys {
+			if fl.Key != "count" && fl.Key != "final" {
+				fields = append(fields, fl)
+			}
+		}
+		if !e.checkFields(c, "count", append(fields, countKeys...)) {
+			return
+		}
+		if okn, st := c.Get("ok"), c.Get("http_status"); okn != nil && st != nil && okn.Kind == Bool && okn.Bool && !only2xx(st) {
+			e.d.errAt(st, "V-FACT", "ok: true counts 2xx answers, and this http_status isn't one", "drop ok, or http_status")
 			return
 		}
 		var eps []endpoint

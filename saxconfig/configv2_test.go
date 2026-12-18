@@ -88,8 +88,7 @@ api: {base: 'https://api.acme-mail.example', key: K, secret: S, class: test}
 guards:
   - name: odd
     method: POST
-    urls: ['api.acme-mail.example/emails']
-    when: {to: {judge: nope}}
+    urls: ['@nope']
 cases:
   - id: a
     docs: [https://acme-mail.example/d]
