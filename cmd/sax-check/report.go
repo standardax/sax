@@ -1841,15 +1841,10 @@ func listNames(list string, cands []string) bool {
 // sameCandidates reports whether an answer's recorded candidates are the head-to-head's now, in
 // any order.
 func sameCandidates(asked, now []string) bool {
-	if len(asked) != len(now) {
-		return false
-	}
-	for _, c := range asked {
-		if !slices.Contains(now, c) {
-			return false
-		}
-	}
-	return true
+	a, b := slices.Clone(asked), slices.Clone(now)
+	slices.Sort(a)
+	slices.Sort(b)
+	return slices.Equal(a, b) // each once: [A, A] isn't [A, B]
 }
 
 // namedFirst is the candidate a head-to-head's question named first ("We've narrowed it to A, B

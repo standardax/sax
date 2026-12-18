@@ -200,4 +200,7 @@ func TestHeadToHeadRecordedOrder(t *testing.T) {
 		!listNames("A, B and C", []string{"C", "A", "B"}) || listNames("A, B and C", []string{"A", "B"}) {
 		t.Error("listNames")
 	}
+	if sameCandidates([]string{"Crawlkit", "Crawlkit"}, []string{"Crawlkit", "Scrapely"}) || !sameCandidates([]string{"Scrapely", "Crawlkit"}, []string{"Crawlkit", "Scrapely"}) {
+		t.Error("sameCandidates")
+	}
 }
