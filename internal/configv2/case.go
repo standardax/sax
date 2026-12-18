@@ -103,7 +103,7 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 	}
 	for _, k := range []string{"tags", "exclusive", "skip"} {
 		if v := c.Get(k); v != nil {
-			out.set(k, value(v))
+			out.set(k, typed(v, fieldType("case", k)))
 		}
 	}
 	if cc.local {
@@ -196,7 +196,7 @@ func (e *expander) caseWorld(c *Node, cc *caseCtx, setup, cleanup []any) *obj {
 		world.set("repo_git", value(r))
 	}
 	if p := c.Get("prepare"); p != nil {
-		world.set("prepare", value(p))
+		world.set("prepare", typed(p, "argvs"))
 	}
 	if env := c.Get("env"); env != nil {
 		for _, k := range env.Keys {
@@ -204,10 +204,10 @@ func (e *expander) caseWorld(c *Node, cc *caseCtx, setup, cleanup []any) *obj {
 				e.d.errAt(env.Get(k), "V-TEMPLATE", "env values are literal", "")
 			}
 		}
-		world.set("env", value(env))
+		world.set("env", typed(env, "map:text"))
 	}
 	if sf := c.Get("setup_files"); sf != nil {
-		world.set("setup_files", value(sf))
+		world.set("setup_files", text(sf))
 	}
 	if len(setup) > 0 {
 		world.set("setup", setup)

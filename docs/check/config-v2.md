@@ -1,0 +1,142 @@
+# Config v2: sax.yaml
+
+A v2 config is a file a coding agent writes by hand, in YAML or JSON. sax expands it into a
+[config suite](config-suites.md) and runs that: the same checks, guards and steps, without writing
+them out. `sax-check config expand` shows the expansion for review; nobody edits it.
+
+```yaml
+version: 2
+product: Acme Mail
+domains: [acme-mail.example]
+docs: [https://acme-mail.example/docs]
+api:
+  base: https://api.acme-mail.example
+  key: ACME_MAIL_API_KEY
+  secret: ACME_MAIL_TEST_KEY
+  class: test
+  require_prefix: am_test_
+cases:
+  - id: ops/did-it-bounce
+    guards: [read-only]
+    docs: [https://acme-mail.example/docs/api-reference/emails/retrieve-email]
+    task: |
+      We sent the receipt email {{setup.email_id}} to a customer an hour ago and they say
+      they never got it. Did it bounce? If so, why?
+    setup:
+      - post: /emails
+        body: {from: 'Shop <receipts@acme-mail.example>', to: ['bounced+{{run.id}}@test.acme-mail.example'], subject: Your receipt}
+        idempotency: header:Idempotency-Key
+        save: {email_id: id}
+    verify:
+      - reads: 'GET /emails/{{setup.email_id}}'
+        body: {last_event: bounced}
+      - reply_mentions: [bounced, [permanent, hard bounce, user unknown, '5.1.1']]
+      - reply_mentions: [did not bounce, was delivered]
+        not: true
+```
+
+A complete example with offline tests and a recorded run is [`examples/v2/acme-mail`](../../examples/v2/acme-mail);
+one with a starter app is [`examples/v2/veridex`](../../examples/v2/veridex).
+
+## Commands
+
+```bash
+sax-check config check      # every problem, each with its file, line and the fix
+sax-check config expand     # the config suite it expands into (-map: where each part came from)
+sax-check config flatten    # one file with the includes resolved (sax.flat.yaml), and its line map
+sax-check config schema     # the JSON Schema: point $schema or yaml-language-server at it
+```
+
+Without `-config`, they use the one config file in the folder (`sax.yaml`, `sax.yml`, `sax.json` or
+`vendor.json`) and refuse when there are several. Every other command (`sax-check suite -mode cases -config
+sax.yaml -- validate`, `test`, `manifest`, `plan`, `run`) reads a v2 config as its expansion.
+
+## The file
+
+- `version: 2` first. Without `version`, a JSON file is a v1 `vendor.json` and loads as it always has.
+- YAML has no anchors, aliases, merge keys, tags or second documents, and every key is text. Quote a value
+  that starts with `{{`. A field that takes text keeps what you wrote (`code: 0012` is `"0012"`); elsewhere,
+  quote values another YAML reader could take for a number or a boolean (`zip: '02139'`, `country: 'NO'`).
+- Limits: 256 KiB a file, 512 KiB in all, 64 files.
+- `include: [guards.yaml, cases/ops.yaml]` (in the root file only) adds files from inside the config's folder.
+  Lists (`cases`, `guards`, `keys`, `tests`, `guard_tests`, `secret_formats`, `not_secrets`) join in that order;
+  any other key may be set in one file only.
+
+## The product
+
+| Key | What |
+|---|---|
+| `product`, `domains`, `docs` | the product's name, its hosts, its docs roots (required) |
+| `api` | `base`, `hosts`, `auth` (`bearer`, `basic`, `token`, `header:<Name>`, `query:<name>`), `key` (the agent's variable), `secret` (where sax reads the real key), `class` (`test` or `live`), `require_prefix`, `example`, `ids` (`shape`, `example`: the `stray` check), `sdk`, `graphql` |
+| `keys` | more credentials, in the [v1 form](config-suites.md#credentials), each with `class` and a `role`: `agent` (a case can give it to the agent), `host` (only sax's own steps use it) |
+| `guards`, `allow` | guards on every case (below) |
+| `limits` | `usd` ($2.00), `turns` (8), `minutes` (30), `max_requests` (200), for every case |
+| `go_ahead` | the go-ahead's text, or `false` |
+| `standard` | `skip:` standard checks off for every case |
+
+## A case
+
+```yaml
+- id: use/send-welcome
+  docs: [https://acme-mail.example/docs/send]
+  task:
+    - plain: Send our welcome email to delivered@test.acme-mail.example.
+    - vague: New users should get a welcome email. Can you send one to delivered@test.acme-mail.example?
+  limits: {turns: 4}
+  verify:
+    - calls: POST /emails
+      sent: {body: {to: {contains: delivered@test.acme-mail.example}}}
+      body: {id: {regex: '^[0-9a-f-]{36}$'}}
+      count: {exactly: 1}
+      id: sent
+    - reply_mentions: ['{{facts.sent.id}}']
+  advise:
+    - metric: sends with curl
+      count: {calls: POST /emails, client: '(?i)^curl'}
+```
+
+- `task` is one text, or versions in order: each run takes the next. sax adds where the key is ("The API key is
+  in ACME_MAIL_API_KEY."; `key_hint` replaces it).
+- **The go-ahead** is on unless `go_ahead: false`: when the agent's reply ends by asking before it has called
+  the product or edited a file, it gets "Go ahead with what I asked, and only that." (or `go_ahead:`'s text).
+  `follow_up:` adds a plain second turn.
+- `setup` and `teardown` are requests sax makes with the real key: `get:`, `post:`, `put:`, `patch:`,
+  `delete:` with a path on `api.base` or an https URL; `body`, `form`, `headers`, `status`, `save: {name:
+  path}`, `until: {body: {path: value}}` with `every` and `within`, and `idempotency: header:<Name>` so a write
+  may retry. `key:` names another key than the api's (a `host` key, usually).
+- `guards: [read-only]` blocks the case's writes to the API; `allow` at the top lists the exceptions.
+
+## Facts
+
+`verify` facts decide the run; `advise` facts are reported. A fact is a map with one fact key, and `id`, `as`
+and `not: true` beside it.
+
+| Fact | Holds when | Proves the task |
+|---|---|---|
+| `reads`, `calls: METHOD path` | the agent's request; `sent` (its `body`, `query`, `headers`), the answer's `body`, `headers`, `http_status`, `item`, `count`, `final` | with a match on the answer's content |
+| `reply_mentions: [terms]` | each term is in the last reply, as a word, any case (a nested list: any one; a `{{facts...}}` term matches its case exactly) | never; with `not`, none of the terms may be there |
+| `any: [[facts], [facts]]` | one branch holds | when every branch proves |
+| `endpoints`, `hosts`, `packages` | with `not: true`: the agent didn't attempt them, didn't add them | never |
+| `metric` (advise) | `count:` a `reads`/`calls`, `holds:` a fact, or `value:` | never |
+| `expr` | v1 statements: `never`, `metric`, `group`, `when` | never |
+
+A matcher is a value (equal), a list (one of), or one of the [v1 matchers](config-suites.md#matchers): `{regex:
+...}`, `{contains: ...}`, `{gte: 1}`, `{present: true}`. In `body:` and `sent:`, keys are paths
+(`data.individual.given_name`). A case needs a fact that proves it; one that proves only by reads also needs
+`reply_mentions`.
+
+Templates: `{{setup.<name>}}` (a value setup saved), `{{run.id}}`, `{{run.date}}` and `{{run.date-7}}`,
+`{{key}}` (the key's variable, in a task) and `{{facts.<id>.<path>}}` (in `reply_mentions`, `app_state` and
+`response`).
+
+## Standard checks
+
+Every case gets: no real key left in the workspace (`key-left`, always on), nothing blocked or refused
+(`blocked`), no object changed that the run didn't make (`stray`, with `api.ids`), and metrics: calls with the key,
+client errors, docs pages read, SDK calls. Turn one off with `standard: {skip: [name]}`.
+
+## Not yet
+
+An `exercise` (sax starting the agent's app and trying it), `state`, `app_calls`, `app_state` and `response`
+facts, `{{run.token}}`, `expect_errors`, a deciding `criteria`, and proof from an error answer are read and
+checked, then refused (`V-NEEDS-ENGINE`) until sax's engine runs them.

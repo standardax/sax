@@ -22,6 +22,7 @@ type caseCtx struct {
 	n         int      // generated define names
 	metrics   map[string]*Node
 	outcome   *obj // the deliverable's v1 outcome
+	appFact   bool // lowering an app_state or response fact
 }
 
 type factDef struct {
@@ -288,6 +289,8 @@ func (e *expander) fact(n *Node, cc *caseCtx, advise, inAny bool) *fact {
 			return nil
 		}
 	}
+	cc.appFact = kind == "app_state" || kind == "response"
+	defer func() { cc.appFact = false }()
 	switch kind {
 	case "reads", "calls":
 		e.requestFact(f, cc, id, advise)
@@ -328,8 +331,20 @@ func (e *expander) fact(n *Node, cc *caseCtx, advise, inAny bool) *fact {
 		e.requestFact(f, cc, id, advise) // checked; the expansion is refused below
 		e.needsEngine(n.Get("app_calls"), "app_calls", "the exercise phase")
 	case "app_state":
+		if it := n.Get("item"); it != nil {
+			e.item(it, cc)
+		}
+		if fl := n.Get("field"); fl != nil {
+			e.matcherMap(fl, cc, inApp)
+		}
 		e.needsEngine(n.Get("app_state"), "app_state", "the exercise phase's snapshots")
 	case "response":
+		if b := n.Get("body"); b != nil {
+			e.matcherMap(b, cc, inApp)
+		}
+		if st := n.Get("http_status"); st != nil {
+			e.matcher(st, cc, inApp)
+		}
 		e.needsEngine(n.Get("response"), "response", "the exercise phase")
 	}
 	if f.as != "" {
@@ -367,7 +382,13 @@ func (e *expander) requestFact(f *fact, cc *caseCtx, id string, advise bool) {
 		return
 	}
 	sel, ok := e.requestSelector(n, eps, cc, f.kind != "app_calls")
-	if !ok || f.kind == "app_calls" {
+	if f.kind == "app_calls" {
+		if id != "" {
+			cc.factDefs[id] = factDef{name: "_v2_" + id, at: n}
+		}
+		return
+	}
+	if !ok {
 		return
 	}
 	for _, ep := range eps {
@@ -719,7 +740,11 @@ func (e *expander) item(n *Node, cc *caseCtx) (string, *obj, bool) {
 	if !e.checkFields(n, "item", []field{{"at", "text", true, "", "the list's path"}, {"has", "matchers", true, "", "what one element holds"}}) {
 		return "", nil, false
 	}
-	m, ok := e.matcherMap(n.Get("has"), cc, inVerify)
+	c := inVerify
+	if cc.appFact {
+		c = inApp
+	}
+	m, ok := e.matcherMap(n.Get("has"), cc, c)
 	return text(n.Get("at")), m, ok
 }
 
