@@ -121,12 +121,8 @@ func writeReport(out io.Writer, r *Report, plain, verbose bool) error {
 	for _, s := range r.Stages {
 		flat = append(flat, s.Findings...)
 	}
-	for _, st := range checkcatalog.StagesByPillar {
-		heading := st
-		if p := checkcatalog.PillarOf(st); p != "" {
-			heading = p + ": " + st
-		}
-		fmt.Fprintf(w, "\n%s\n", heading)
+	for _, st := range checkcatalog.Stages {
+		fmt.Fprintf(w, "\n%s\n", checkcatalog.StageHeading(st))
 		for _, c := range r.Checks {
 			if c.Stage != st || c.Standard {
 				continue

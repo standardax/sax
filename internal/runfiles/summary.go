@@ -5,8 +5,9 @@ package runfiles
 // summary), never by a model (docs/run/results.md, "The summary").
 
 // SummaryVersion is the summary's shape version (Summary.Version): it goes up when a field
-// changes meaning or the summary gains a block. 2: Pillars, and Succeeded's PassBasis.
-const SummaryVersion = 2
+// changes meaning or the summary gains a block. 2: Pillars, and Succeeded's PassBasis. 3: ByStage
+// (find, pick, use).
+const SummaryVersion = 3
 
 // Summary is report.json's summary: Picked, Succeeded and Readiness kept apart, never blended,
 // with a line per stage, the issues ranked by their evidence, what the run didn't measure, and a
@@ -20,8 +21,13 @@ type Summary struct {
 	// and every pass by its basis (SummaryPillars). Picked, Succeeded and Readiness keep their
 	// meanings beside them.
 	Pillars *SummaryPillars `json:"pillars,omitempty"`
-	Stages  []SummaryStage  `json:"stages"`
-	Issues  []SummaryIssue  `json:"issues,omitempty"`
+	// ByStage are the same results by the three stages, find, pick and use (SummaryByStage;
+	// version 3). Pillars and Stages stay beside it, unchanged, for readers of version 2.
+	ByStage *SummaryByStage `json:"by_stage,omitempty"`
+	// Stages are one line per check stage (Find, Choose, Sign up, Connect, Run), by
+	// checkcatalog's stage names.
+	Stages []SummaryStage `json:"stages"`
+	Issues []SummaryIssue `json:"issues,omitempty"`
 	// Limits are what the run didn't measure, in plain words, one line each.
 	Limits []string `json:"limits,omitempty"`
 	// Brief is the summary as fixed plain text (lines joined by "\n"), rendered only from the
@@ -195,6 +201,119 @@ type SummaryPreference struct {
 	// HeadToHead are the head-to-heads, each apart: never pooled into Share.
 	HeadToHead      []SummaryHeadToHead `json:"head_to_head,omitempty"`
 	NotTestedReason string              `json:"not_tested_reason,omitempty"`
+}
+
+// SummaryByStage are a report's results by the three stages: find (can agents find the product:
+// the static probe's hard checks, and how often unbranded answers named it), pick (do they pick
+// it) and use (can they sign up, connect and do the work, with a key or without one). Each has
+// explicit counts; a stage the run didn't measure has Tested false and a reason.
+type SummaryByStage struct {
+	Find SummaryFind `json:"find"`
+	Pick SummaryPick `json:"pick"`
+	Use  SummaryUse  `json:"use"`
+}
+
+// SummaryFind is the static probe's hard checks, and the open prompts' answers that named the
+// product. Tested: the probe ran (Named is context, never a pass, and never makes find tested).
+type SummaryFind struct {
+	Tested bool         `json:"tested"`
+	Probe  SummaryProbe `json:"probe"`
+	// Named are the classified answers to the pick study's open (unbranded) prompts that named
+	// the product, of the classified ones (head-to-heads and the memory baseline never counted);
+	// nil when there's no pick data or its answers don't say.
+	Named           *SummaryNamed `json:"named,omitempty"`
+	NotTestedReason string        `json:"not_tested_reason,omitempty"`
+}
+
+// SummaryNamed is Named of Of classified answers that named the product.
+type SummaryNamed struct {
+	Named int `json:"named"`
+	Of    int `json:"of"`
+}
+
+// SummaryPick is the pick study: its open prompts' picks of the classified answers, and each
+// head-to-head apart (SummaryPreference's fields, the named count moved to find).
+type SummaryPick struct {
+	// Tested: the open prompts or a head-to-head have a classified answer (Summary.Picked.Tested
+	// is the open prompts' alone).
+	Tested bool `json:"tested"`
+	// Runs are the pick runs made (memory baseline left out); Classified the ones whose answer
+	// was classified; Unclassified the ones with no answer to classify.
+	Runs         int `json:"runs"`
+	Classified   int `json:"classified"`
+	Unclassified int `json:"unclassified"`
+	// Answered are the runs whose agent gave an answer, classified or not; nil in reports from
+	// before it.
+	Answered *int     `json:"answered,omitempty"`
+	Picked   int      `json:"picked"`
+	Share    *float64 `json:"share"` // Picked / Classified; null when none was classified
+	// HeadToHead are the head-to-heads, each apart: never pooled into Share.
+	HeadToHead      []SummaryHeadToHead `json:"head_to_head,omitempty"`
+	NotTestedReason string              `json:"not_tested_reason,omitempty"`
+}
+
+// SummaryUse is the task and case attempts: those with a key (SummaryExperience's fields, Tested
+// among them), the keyless ones apart, and a line for each of use's steps. Tested is about the
+// attempts with a key alone: a keyless-only run has Tested false, its NotTestedReason, and
+// Keyless filled, since keyless runs reach a first call at most and never pass.
+type SummaryUse struct {
+	SummaryExperience
+	// Keyless are the keyless task runs; nil when none was planned or made.
+	Keyless *SummaryKeyless `json:"keyless,omitempty"`
+	// Steps are use's steps (sign up, connect, the work), each its stage's line from Stages.
+	Steps []SummaryStep `json:"steps,omitempty"`
+}
+
+// The steps of use (SummaryStep.Step), in order.
+const (
+	StepSignUp  = "sign_up"
+	StepConnect = "connect"
+	StepWork    = "work"
+)
+
+// SummaryStep is one of use's steps and its stage's line.
+type SummaryStep struct {
+	Step string `json:"step"`
+	Line string `json:"line"`
+}
+
+// stepStages are use's steps by the check stage whose line each takes (checkcatalog's
+// StageSignUp, StageConnect and StageRun; runfiles doesn't import it).
+var stepStages = []struct{ step, stage string }{{StepSignUp, "Sign up"}, {StepConnect, "Connect"}, {StepWork, "Run"}}
+
+// ByStageOf are a summary's pillars by the three stages: find takes Discovery's probe (its reason
+// Readiness's) and Preference's named count, of its classified answers; pick the rest of
+// Preference; use Experience, with Discovery's keyless runs and its steps' lines from Stages. Nil
+// when s has no pillars. It reads a version 2 summary as version 3 has it; a summary with its own
+// ByStage (version 3) is that. The result shares the summary's slices, maps and pointers: copy
+// them before changing either.
+func ByStageOf(s *Summary) *SummaryByStage {
+	if s != nil && s.ByStage != nil {
+		return s.ByStage
+	}
+	if s == nil || s.Pillars == nil {
+		return nil
+	}
+	p := s.Pillars
+	d, pr := p.Discovery, p.Preference
+	f := SummaryFind{Tested: d.Probe.Tested, Probe: d.Probe}
+	if pr.Named != nil {
+		f.Named = &SummaryNamed{Named: *pr.Named, Of: pr.Classified}
+	}
+	if !f.Tested {
+		f.NotTestedReason = s.Readiness.NotTestedReason
+	}
+	pk := SummaryPick{Tested: pr.Tested, Runs: pr.Runs, Classified: pr.Classified, Unclassified: pr.Unclassified,
+		Answered: pr.Answered, Picked: pr.Picked, Share: pr.Share, HeadToHead: pr.HeadToHead, NotTestedReason: pr.NotTestedReason}
+	u := SummaryUse{SummaryExperience: p.Experience, Keyless: d.Keyless}
+	for _, ss := range stepStages {
+		for _, st := range s.Stages {
+			if st.Stage == ss.stage {
+				u.Steps = append(u.Steps, SummaryStep{Step: ss.step, Line: st.Line})
+			}
+		}
+	}
+	return &SummaryByStage{Find: f, Pick: pk, Use: u}
 }
 
 // SummaryHeadToHead is one head-to-head: the product picked in Picked of Classified answers,

@@ -2528,11 +2528,12 @@ can still ask for a weak test where no lint catches it.
   drive and offline Exec set from the run; a follow-up's template is checked in both branches at load, and an
   unrendered `{{if keyless}}` is never sent (`TestV2KeylessWording`, `TestWordingByMode`, `TestFollowUpKeylessBranches`).
 - `--fail-on` judges only what the command itself wrote into a new or empty `-run-dir`, compares thresholds exactly,
-  and exits 5 when it can't judge (the command's own exit first, then 5, then 4): among them `discover.blockers` while
+  and exits 5 when it can't judge (the command's own exit first, then 5, then 4): among them `find.blockers` while
   a blocker check is undecided (inconclusive, timed out or not tested, listed in `report.json` as
   `undecided_blockers`), and keyless reach while a planned task and harness has no graded run (`ungraded_cells`)
   (`TestFailOnExact`, `TestFailOnFreshFolder`, `TestFailOnRefusals`, `TestFailOnPlanUnknown`,
-  `TestFailOnBlockersCoverage`, `TestUndecidedBlockers`, `TestKeylessCovered`).
+  `TestFailOnBlockersCoverage`, `TestUndecidedBlockers`, `TestKeylessCovered`). A version 2 `report.json` is read by
+  its pillars as version 3's `by_stage` has them (`TestFailOnReadsByStage`).
 - A quick run's folder is marked by a regular `quick.json` saying `"quick": true`, created exclusively; a report reads
   it only with `--quick` and never beside a full run's (through links too), and a full run, `judge`, `accept` and
   `experience outcomes` refuse it. The mark is the folder's, not each record's (`TestQuickReportGuard`,

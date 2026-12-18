@@ -464,6 +464,48 @@ func TestLikelyCause(t *testing.T) {
 	}
 }
 
+// TestSummaryV3KeepsV2: report.json's summary version 3 adds by_stage; every block a version 2
+// reader reads (picked, succeeded, readiness, pillars, the 5-stage array, issues, plan) is
+// byte-for-byte the version 2 golden's (testdata/summary-v2.golden.json, the summary before
+// version 3); only the version, the brief's and limits' words and by_stage differ.
+func TestSummaryV3KeepsV2(t *testing.T) {
+	rep := pgReport(t, pgPacks())
+	b, err := json.Marshal(rep.Summary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, want map[string]json.RawMessage
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	old, err := os.ReadFile(filepath.Join("testdata", "summary-v2.golden.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(old, &want); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"picked", "succeeded", "readiness", "pillars", "stages", "issues", "plan"} {
+		var g, w bytes.Buffer
+		if err := json.Compact(&g, got[k]); err != nil {
+			t.Fatalf("%s: %v", k, err)
+		}
+		if err := json.Compact(&w, want[k]); err != nil {
+			t.Fatalf("%s: %v", k, err)
+		}
+		if g.String() != w.String() {
+			t.Errorf("%s changed:\n got %s\nwant %s", k, g.String(), w.String())
+		}
+	}
+	if string(got["version"]) != "3" || string(want["version"]) != "2" || got["by_stage"] == nil || want["by_stage"] != nil {
+		t.Errorf("version %s (was %s), by_stage %s", got["version"], want["version"], got["by_stage"])
+	}
+	var bs runfiles.SummaryByStage
+	if err := json.Unmarshal(got["by_stage"], &bs); err != nil || bs.Use.Keyless == nil || len(bs.Use.Steps) != 3 || bs.Find.Named != nil {
+		t.Errorf("by_stage: %v %+v", err, bs)
+	}
+}
+
 // The text report and report.json, against their goldens: the default view, plain ASCII, -v and
 // the JSON (its Stages as before, with checks and harnesses beside them).
 func TestReportGoldens(t *testing.T) {

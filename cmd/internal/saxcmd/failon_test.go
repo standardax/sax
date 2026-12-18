@@ -16,13 +16,13 @@ import (
 
 func TestParseThreshold(t *testing.T) {
 	for in, ok := range map[string]bool{
-		"experience.fail_rate:max=20%": true, "experience.fact_pass_rate:min=70%": true, "discover.blockers:max=0": true,
-		"preference.pick_share:min=40.5%": true, "discover.keyless_reach_rate:min=50%": true,
-		"experience.fail_rate:max=20": false, "discover.blockers:max=0%": false, "experience.pass_rate:min=120%": false,
-		"experience.pass_rate:above=5%": false, "nope:max=1": false, "experience.fail_rate:max=$(rm)": false,
-		"preference.h2h_win_rate:kyc:min=50%": true, "preference.h2h_win_rate:min=50%": false, "preference.pick_share:kyc:min=5%": false,
-		"discover.blockers:max=0.5": false, "discover.blockers:max=1.0": true, "experience.pass_rate:min=100.0000000001%": false,
-		"discover.blockers:max=99999999999999999999999999": true,
+		"use.fail_rate:max=20%": true, "use.fact_pass_rate:min=70%": true, "find.blockers:max=0": true,
+		"pick.share:min=40.5%": true, "use.keyless_reach_rate:min=50%": true,
+		"use.fail_rate:max=20": false, "find.blockers:max=0%": false, "use.pass_rate:min=120%": false,
+		"use.pass_rate:above=5%": false, "nope:max=1": false, "use.fail_rate:max=$(rm)": false,
+		"pick.h2h_win_rate:kyc:min=50%": true, "pick.h2h_win_rate:min=50%": false, "pick.share:kyc:min=5%": false,
+		"find.blockers:max=0.5": false, "find.blockers:max=1.0": true, "use.pass_rate:min=100.0000000001%": false,
+		"find.blockers:max=99999999999999999999999999": true,
 	} {
 		if _, err := parseThreshold(in); (err == nil) != ok {
 			t.Errorf("%s: %v", in, err)
@@ -31,12 +31,12 @@ func TestParseThreshold(t *testing.T) {
 	if _, _, err := takeFailOn([]string{"--min-graded", "50%"}); err == nil {
 		t.Error("--min-graded alone")
 	}
-	f, rest, err := takeFailOn([]string{"-config", "x", "--fail-on", "experience.fail_rate:max=20%", "--fail-on=discover.blockers:max=0", "--min-graded=60%", "--", "--fail-on", "y"})
+	f, rest, err := takeFailOn([]string{"-config", "x", "--fail-on", "use.fail_rate:max=20%", "--fail-on=find.blockers:max=0", "--min-graded=60%", "--", "--fail-on", "y"})
 	if err != nil || len(f.thresholds) != 2 || f.minGraded.Cmp(big.NewRat(60, 1)) != 0 || strings.Join(rest, " ") != "-config x -- --fail-on y" {
 		t.Errorf("%+v %v %v", f, rest, err)
 	}
 	for _, bad := range []string{"60", "-1%", "100.5%", "1e2%", "NaN%", "0x10%"} {
-		if _, _, err := takeFailOn([]string{"--fail-on", "discover.blockers:max=0", "--min-graded", bad}); err == nil {
+		if _, _, err := takeFailOn([]string{"--fail-on", "find.blockers:max=0", "--min-graded", bad}); err == nil {
 			t.Errorf("--min-graded %s accepted", bad)
 		}
 	}
@@ -49,12 +49,12 @@ func TestFailOnExact(t *testing.T) {
 		k, n int
 		held bool
 	}{
-		{"experience.pass_rate:min=0.0000000001%", 0, 10, false},
-		{"experience.pass_rate:min=0%", 0, 10, true},
-		{"experience.pass_rate:min=66.6666666667%", 2, 3, false},
-		{"experience.pass_rate:min=66.6666666666%", 2, 3, true},
-		{"experience.fail_rate:max=33.3333333333%", 1, 3, false},
-		{"experience.fail_rate:max=33.3333333334%", 1, 3, true},
+		{"use.pass_rate:min=0.0000000001%", 0, 10, false},
+		{"use.pass_rate:min=0%", 0, 10, true},
+		{"use.pass_rate:min=66.6666666667%", 2, 3, false},
+		{"use.pass_rate:min=66.6666666666%", 2, 3, true},
+		{"use.fail_rate:max=33.3333333333%", 1, 3, false},
+		{"use.fail_rate:max=33.3333333334%", 1, 3, true},
 	} {
 		th, err := parseThreshold(c.th)
 		if err != nil {
@@ -127,16 +127,16 @@ func TestFailOnApply(t *testing.T) {
 		ts   []string
 		want int
 	}{
-		{0, []string{"experience.fact_pass_rate:min=50%"}, 0},                        // 5 of 9: 55.6%
-		{0, []string{"experience.fact_pass_rate:min=60%"}, 4},                        // broke
-		{0, []string{"experience.fail_rate:max=30%"}, 4},                             // 3 of 9: 33.3%
-		{0, []string{"experience.pass_rate:min=66%"}, 0},                             // 66.7%
-		{0, []string{"discover.blockers:max=0"}, 4},                                  // one blocker
-		{0, []string{"discover.blockers:max=1"}, 0},                                  // at the bound
-		{0, []string{"preference.pick_share:min=10%"}, 5},                            // no pick study: not enough
-		{0, []string{"discover.blockers:max=0", "preference.pick_share:min=10%"}, 5}, // 5 before 4
-		{3, []string{"discover.blockers:max=0"}, 3},                                  // the command's own exit wins
-		{1, []string{"experience.fail_rate:max=90%"}, 1},
+		{0, []string{"use.fact_pass_rate:min=50%"}, 0},                // 5 of 9: 55.6%
+		{0, []string{"use.fact_pass_rate:min=60%"}, 4},                // broke
+		{0, []string{"use.fail_rate:max=30%"}, 4},                     // 3 of 9: 33.3%
+		{0, []string{"use.pass_rate:min=66%"}, 0},                     // 66.7%
+		{0, []string{"find.blockers:max=0"}, 4},                       // one blocker
+		{0, []string{"find.blockers:max=1"}, 0},                       // at the bound
+		{0, []string{"pick.share:min=10%"}, 5},                        // no pick study: not enough
+		{0, []string{"find.blockers:max=0", "pick.share:min=10%"}, 5}, // 5 before 4
+		{3, []string{"find.blockers:max=0"}, 3},                       // the command's own exit wins
+		{1, []string{"use.fail_rate:max=90%"}, 1},
 	} {
 		if got, out := judge(c.code, c.ts...); got != c.want {
 			t.Errorf("%v (exit %d): %d, want %d\n%s", c.ts, c.code, got, c.want, out)
@@ -144,14 +144,14 @@ func TestFailOnApply(t *testing.T) {
 	}
 	// Under --min-graded: 9 of 10 graded passes 80%, not 95%.
 	var w bytes.Buffer
-	if got := gate(t, "95", "experience.pass_rate:min=10%").apply(o, dir, 0, &w); got != 5 || !strings.Contains(w.String(), "under --min-graded 95%") {
+	if got := gate(t, "95", "use.pass_rate:min=10%").apply(o, dir, 0, &w); got != 5 || !strings.Contains(w.String(), "under --min-graded 95%") {
 		t.Errorf("min-graded: %d %s", got, w.String())
 	}
 	// A planned harness with no graded attempt can't be judged.
 	plan2 := append(append([]runfiles.PlannedAttempts{}, plan...), runfiles.PlannedAttempts{Task: "t", Harness: "codex", Mode: "keyed", N: 0})
 	dir2 := pillarReport(t, pillars, cells, plan2)
 	w.Reset()
-	if got := gate(t, "80", "experience.pass_rate:min=10%").apply(op{Handler: opCheck, Args: []string{"-run-dir", dir2}}, dir2, 0, &w); got != 5 || !strings.Contains(w.String(), "codex has no graded attempt") {
+	if got := gate(t, "80", "use.pass_rate:min=10%").apply(op{Handler: opCheck, Args: []string{"-run-dir", dir2}}, dir2, 0, &w); got != 5 || !strings.Contains(w.String(), "codex has no graded attempt") {
 		t.Errorf("harness gate: %d %s", got, w.String())
 	}
 }
@@ -170,10 +170,10 @@ func TestFailOnPlanUnknown(t *testing.T) {
 		th   string
 		want string
 	}{
-		"no plan":      {runfiles.SummarySucceeded{ByHarness: cells}, nil, "experience.pass_rate:min=50%", "plan isn't recorded"},
-		"plan unknown": {runfiles.SummarySucceeded{ByHarness: cells, CoverageWarnings: []runfiles.CoverageWarning{{Harness: "h", Mode: "keyed", Kind: runfiles.CoveragePlanUnknown}}}, []runfiles.PlannedAttempts{{Task: "t", Harness: "h", Mode: "keyed", N: 1}}, "experience.pass_rate:min=50%", "more attempts were made than planned"},
-		"keyless":      {runfiles.SummarySucceeded{ByHarness: cells}, []runfiles.PlannedAttempts{{Task: "t", Harness: "h", Mode: "keyed", N: 1}}, "discover.keyless_reach_rate:min=50%", "keyless runs' plan isn't known"},
-		"keyless more": {runfiles.SummarySucceeded{ByHarness: cells}, []runfiles.PlannedAttempts{{Task: "t", Harness: "h", Mode: "keyless", N: 2}}, "discover.keyless_reach_rate:min=50%", "keyless runs' plan isn't known"},
+		"no plan":      {runfiles.SummarySucceeded{ByHarness: cells}, nil, "use.pass_rate:min=50%", "plan isn't recorded"},
+		"plan unknown": {runfiles.SummarySucceeded{ByHarness: cells, CoverageWarnings: []runfiles.CoverageWarning{{Harness: "h", Mode: "keyed", Kind: runfiles.CoveragePlanUnknown}}}, []runfiles.PlannedAttempts{{Task: "t", Harness: "h", Mode: "keyed", N: 1}}, "use.pass_rate:min=50%", "more attempts were made than planned"},
+		"keyless":      {runfiles.SummarySucceeded{ByHarness: cells}, []runfiles.PlannedAttempts{{Task: "t", Harness: "h", Mode: "keyed", N: 1}}, "use.keyless_reach_rate:min=50%", "keyless runs' plan isn't known"},
+		"keyless more": {runfiles.SummarySucceeded{ByHarness: cells}, []runfiles.PlannedAttempts{{Task: "t", Harness: "h", Mode: "keyless", N: 2}}, "use.keyless_reach_rate:min=50%", "keyless runs' plan isn't known"},
 	} {
 		dir := t.TempDir()
 		noteReportWritten(writeReportJSON(t, dir, pillars, c.su, c.plan, nil))
@@ -186,7 +186,7 @@ func TestFailOnPlanUnknown(t *testing.T) {
 	dir := t.TempDir()
 	noteReportWritten(writeReportJSON(t, dir, pillars, runfiles.SummarySucceeded{ByHarness: cells}, []runfiles.PlannedAttempts{{Task: "t", Harness: "h", Mode: "keyless", N: 4}}, nil))
 	var w bytes.Buffer
-	if got := gate(t, "", "discover.keyless_reach_rate:min=50%").apply(op{Handler: opCheck}, dir, 0, &w); got != 0 {
+	if got := gate(t, "", "use.keyless_reach_rate:min=50%").apply(op{Handler: opCheck}, dir, 0, &w); got != 0 {
 		t.Errorf("keyless with its plan: %d %s", got, w.String())
 	}
 	// Four graded runs, all of one planned task: the other task's two planned runs are missing,
@@ -199,7 +199,7 @@ func TestFailOnPlanUnknown(t *testing.T) {
 	noteReportWritten(writeReportJSON(t, dir, p2, runfiles.SummarySucceeded{ByHarness: cells}, []runfiles.PlannedAttempts{
 		{Task: "a", Harness: "h", Mode: "keyless", N: 2}, {Task: "b", Harness: "h", Mode: "keyless", N: 2}}, nil))
 	w.Reset()
-	if got := gate(t, "", "discover.keyless_reach_rate:min=50%").apply(op{Handler: opCheck}, dir, 0, &w); got != 5 || !strings.Contains(w.String(), "2 of 4 planned keyless runs") {
+	if got := gate(t, "", "use.keyless_reach_rate:min=50%").apply(op{Handler: opCheck}, dir, 0, &w); got != 5 || !strings.Contains(w.String(), "2 of 4 planned keyless runs") {
 		t.Errorf("one task's extra runs covered another's: %d %s", got, w.String())
 	}
 	// Coverage over --min-graded, but one planned cell has no graded run at all.
@@ -211,12 +211,12 @@ func TestFailOnPlanUnknown(t *testing.T) {
 	noteReportWritten(writeReportJSON(t, dir, p3, runfiles.SummarySucceeded{ByHarness: cells}, []runfiles.PlannedAttempts{
 		{Task: "a", Harness: "h", Mode: "keyless", N: 9}, {Task: "b", Harness: "h", Mode: "keyless", N: 1}}, nil))
 	w.Reset()
-	if got := gate(t, "", "discover.keyless_reach_rate:min=50%").apply(op{Handler: opCheck}, dir, 0, &w); got != 5 || !strings.Contains(w.String(), "1 planned task and harness cells have no graded") {
+	if got := gate(t, "", "use.keyless_reach_rate:min=50%").apply(op{Handler: opCheck}, dir, 0, &w); got != 5 || !strings.Contains(w.String(), "1 planned task and harness cells have no graded") {
 		t.Errorf("a planned cell with no graded run: %d %s", got, w.String())
 	}
 }
 
-// TestFailOnBlockersCoverage: discover.blockers needs the probe's hard checks graded over
+// TestFailOnBlockersCoverage: find.blockers needs the probe's hard checks graded over
 // --min-graded: inconclusive, timed-out and untested ones count against it.
 func TestFailOnBlockersCoverage(t *testing.T) {
 	for _, c := range []struct {
@@ -234,7 +234,7 @@ func TestFailOnBlockersCoverage(t *testing.T) {
 	} {
 		dir := pillarReport(t, runfiles.SummaryPillars{Discovery: runfiles.SummaryDiscovery{Probe: c.probe}}, nil, nil)
 		var w bytes.Buffer
-		if got := gate(t, "", "discover.blockers:max=0").apply(op{Handler: opCheck}, dir, 0, &w); got != c.want {
+		if got := gate(t, "", "find.blockers:max=0").apply(op{Handler: opCheck}, dir, 0, &w); got != c.want {
 			t.Errorf("%+v: %d, want %d: %s", c.probe, got, c.want, w.String())
 		}
 	}
@@ -268,7 +268,7 @@ func TestFailOnPick(t *testing.T) {
 		{Study: "s", Prompt: "p", Harness: "claude-code", Mode: "memory", Runs: 5, Classified: 5, Picks: product(5, 5)},
 	}
 	dir, o := pickFolder(t, plan, cells)
-	for s, want := range map[string]int{"preference.pick_share:min=40%": 0, "preference.pick_share:min=41%": 4} {
+	for s, want := range map[string]int{"pick.share:min=40%": 0, "pick.share:min=41%": 4} {
 		var w bytes.Buffer
 		if got := gate(t, "80", s).apply(o, dir, 0, &w); got != want {
 			t.Errorf("%s: %d %s", s, got, w.String())
@@ -296,7 +296,7 @@ func TestFailOnPick(t *testing.T) {
 	} {
 		dir, o := pickFolder(t, c.plan, c.cells)
 		var w bytes.Buffer
-		if got := gate(t, "", "preference.pick_share:min=10%").apply(o, dir, 0, &w); got != 5 || !strings.Contains(w.String(), c.want) {
+		if got := gate(t, "", "pick.share:min=10%").apply(o, dir, 0, &w); got != 5 || !strings.Contains(w.String(), c.want) {
 			t.Errorf("%s: %d %s", name, got, w.String())
 		}
 	}
@@ -314,12 +314,12 @@ func TestFailOnPickReport(t *testing.T) {
 		th   string
 		want int
 	}{
-		"held":          {good, "preference.pick_share:min=50%", 0},
-		"no coverage":   {nil, "preference.pick_share:min=10%", 5},
-		"column empty":  {append(good[:1:1], runfiles.PickCoverage{Column: "codex", Planned: 10}), "preference.pick_share:min=10%", 5},
-		"h2h held":      {good, "preference.h2h_win_rate:kyc:min=75%", 0},
-		"h2h one order": {append(good[:2:2], runfiles.PickCoverage{HeadToHead: "kyc", Column: "claude-code", Planned: 4, Runs: 2, Classified: 2, Covered: 2, Picked: 2, Orders: 2, OrdersRun: 1}), "preference.h2h_win_rate:kyc:min=10%", 5},
-		"h2h unplanned": {good[:2], "preference.h2h_win_rate:kyc:min=10%", 5},
+		"held":          {good, "pick.share:min=50%", 0},
+		"no coverage":   {nil, "pick.share:min=10%", 5},
+		"column empty":  {append(good[:1:1], runfiles.PickCoverage{Column: "codex", Planned: 10}), "pick.share:min=10%", 5},
+		"h2h held":      {good, "pick.h2h_win_rate:kyc:min=75%", 0},
+		"h2h one order": {append(good[:2:2], runfiles.PickCoverage{HeadToHead: "kyc", Column: "claude-code", Planned: 4, Runs: 2, Classified: 2, Covered: 2, Picked: 2, Orders: 2, OrdersRun: 1}), "pick.h2h_win_rate:kyc:min=10%", 5},
+		"h2h unplanned": {good[:2], "pick.h2h_win_rate:kyc:min=10%", 5},
 	} {
 		dir := pillarReport(t, pillars, nil, nil, c.cov...)
 		var w bytes.Buffer
@@ -332,14 +332,20 @@ func TestFailOnPickReport(t *testing.T) {
 // TestFailOnRefusals: --fail-on needs -run-dir and a command that runs something.
 func TestFailOnRefusals(t *testing.T) {
 	for _, args := range [][]string{
-		{"-config", examplePath, "--fail-on", "discover.blockers:max=0"},
-		{"config", "check", "--fail-on", "discover.blockers:max=0", "-run-dir", "x"},
-		{"-config", examplePath, "-run-dir", "x", "--fail-on", "discover.blockers:max=0%"},
+		{"-config", examplePath, "--fail-on", "find.blockers:max=0"},
+		{"config", "check", "--fail-on", "find.blockers:max=0", "-run-dir", "x"},
+		{"-config", examplePath, "-run-dir", "x", "--fail-on", "find.blockers:max=0%"},
 	} {
 		var out, errb bytes.Buffer
 		if code := entry(context.Background(), args, &out, &errb); code != 2 || !strings.Contains(errb.String(), "fail-on") {
 			t.Errorf("%v: exit %d %s", args, code, errb.String())
 		}
+	}
+	// A pillar name (never released) is refused before anything runs, naming its new metric.
+	var out, errb bytes.Buffer
+	if code := entry(context.Background(), []string{"-config", examplePath, "-run-dir", t.TempDir(), "--fail-on", "discover.blockers:max=0"}, &out, &errb); code != 2 ||
+		!strings.Contains(errb.String(), "discover.blockers is now find.blockers") {
+		t.Errorf("old name: exit %d %s", code, errb.String())
 	}
 }
 
@@ -353,7 +359,7 @@ func TestFailOnFreshFolder(t *testing.T) {
 	os.WriteFile(filepath.Join(crawled, "inventory.json"), []byte("{}"), 0o600)
 	named := filepath.Join(t.TempDir(), "-report")
 	os.MkdirAll(filepath.Join(named, "keyed"), 0o700)
-	f := gate(t, "", "discover.blockers:max=0")
+	f := gate(t, "", "find.blockers:max=0")
 	for _, c := range []struct {
 		args []string
 		ok   bool
@@ -376,30 +382,32 @@ func TestFailOnFreshFolder(t *testing.T) {
 	exp := runfiles.SummaryExperience{Tested: true, Planned: 1, Graded: 1, Passed: 1, PassedByBasis: map[string]int{"fact": 1}}
 	dir := pillarReport(t, runfiles.SummaryPillars{Experience: exp}, []runfiles.SucceededCell{{Harness: "h", Passed: 1}}, []runfiles.PlannedAttempts{{Task: "t", Harness: "h", Mode: "keyed", N: 1}})
 	var w bytes.Buffer
-	if got := gate(t, "", "experience.pass_rate:min=50%").apply(op{Handler: opCheck}, dir, 0, &w); got != 0 {
+	if got := gate(t, "", "use.pass_rate:min=50%").apply(op{Handler: opCheck}, dir, 0, &w); got != 0 {
 		t.Errorf("its own report: %d %s", got, w.String())
 	}
 	forgetReport(filepath.Join(dir, "report.json"))
 	w.Reset()
-	if got := gate(t, "", "experience.pass_rate:min=50%").apply(op{Handler: opCheck}, dir, 0, &w); got != 5 || !strings.Contains(w.String(), "wrote no report.json") {
+	if got := gate(t, "", "use.pass_rate:min=50%").apply(op{Handler: opCheck}, dir, 0, &w); got != 5 || !strings.Contains(w.String(), "wrote no report.json") {
 		t.Errorf("another's report: %d %s", got, w.String())
 	}
 }
 
-// TestFailOnFits: a run measures only experience, a pick study only preference, a keyless run of
-// cases nothing, a head-to-head's rate never one order of it; -estimate-only and a run folder that
+// TestFailOnFits: a run measures only use's metrics with a key (keyless reach is the full
+// check's), a pick study only pick's, a keyless run of cases nothing, a head-to-head's rate never
+// one order of it; -estimate-only and a run folder that
 // already holds runs are refused.
 func TestFailOnFits(t *testing.T) {
-	th := gate(t, "", "experience.pass_rate:min=50%").thresholds[0]
+	th := gate(t, "", "use.pass_rate:min=50%").thresholds[0]
 	// Keyless-only experience isn't judged.
 	kdir := pillarReport(t, runfiles.SummaryPillars{Experience: runfiles.SummaryExperience{Planned: 4, NotGraded: 4}}, nil, nil)
 	var w bytes.Buffer
 	if got := (failOn{thresholds: []threshold{th}, minGraded: newFailOn().minGraded}).apply(op{Handler: opCheck}, kdir, 0, &w); got != 5 {
 		t.Errorf("keyless only: %d", got)
 	}
-	pick := gate(t, "", "preference.pick_share:min=10%").thresholds[0]
-	blockers := gate(t, "", "discover.blockers:max=0").thresholds[0]
-	h2h := gate(t, "", "preference.h2h_win_rate:kyc:min=10%").thresholds[0]
+	pick := gate(t, "", "pick.share:min=10%").thresholds[0]
+	blockers := gate(t, "", "find.blockers:max=0").thresholds[0]
+	h2h := gate(t, "", "pick.h2h_win_rate:kyc:min=10%").thresholds[0]
+	reach := gate(t, "", "use.keyless_reach_rate:min=10%").thresholds[0]
 	run := op{opSuite, []string{"-config", "x", "-mode", "cases", "--", "run", "-all"}}
 	keyless := op{opSuite, []string{"-config", "x", "-mode", "cases", "--", "run", "-all", "--keyless"}}
 	keyless1 := op{opSuite, []string{"-config", "x", "-mode", "cases", "--", "run", "-all", "-keyless=1"}}
@@ -412,6 +420,7 @@ func TestFailOnFits(t *testing.T) {
 	}{
 		{run, th, true}, {run, pick, false}, {keyless, th, false}, {keyless1, th, false}, {pk, pick, true}, {pk, blockers, false},
 		{op{Handler: opCheck}, pick, true}, {pk, h2h, true}, {pkOrder, h2h, false}, {pkOrder, pick, true},
+		{run, reach, false}, {keyless, reach, false}, {pk, reach, false}, {op{Handler: opCheck}, reach, true}, {run, blockers, false},
 	} {
 		if err := (failOn{thresholds: []threshold{c.t}}).fits(c.o); (err == nil) != c.ok {
 			t.Errorf("%v %s: %v", c.o, c.t.raw, err)
@@ -421,12 +430,15 @@ func TestFailOnFits(t *testing.T) {
 		keylessOp(op{opSuite, []string{"-mode", "cases", "--", "run", "-keyless=F"}}) {
 		t.Error("keyless detection")
 	}
+	if err := (failOn{thresholds: []threshold{reach}}).fits(run); err == nil || !strings.Contains(err.Error(), "full check only") {
+		t.Errorf("keyless reach on a run: %v", err)
+	}
 	used := t.TempDir()
 	os.WriteFile(filepath.Join(used, "x"), nil, 0o600)
 	for _, args := range [][]string{
-		{"-config", examplePath, "-estimate-only", "-run-dir", t.TempDir(), "--fail-on", "discover.blockers:max=0"},
-		{"-config", examplePath, "-estimate-only=1", "-run-dir", t.TempDir(), "--fail-on", "discover.blockers:max=0"},
-		{"experience", "run", "-config", suiteExample, "-all", "-run-dir", used, "--fail-on", "experience.pass_rate:min=50%"},
+		{"-config", examplePath, "-estimate-only", "-run-dir", t.TempDir(), "--fail-on", "find.blockers:max=0"},
+		{"-config", examplePath, "-estimate-only=1", "-run-dir", t.TempDir(), "--fail-on", "find.blockers:max=0"},
+		{"experience", "run", "-config", suiteExample, "-all", "-run-dir", used, "--fail-on", "use.pass_rate:min=50%"},
 	} {
 		var out, errb bytes.Buffer
 		if code := entry(context.Background(), args, &out, &errb); code != 2 {
@@ -483,10 +495,10 @@ func TestFailOnHeadToHead(t *testing.T) {
 	}
 	dir, o := pickFolder(t, plan, cells)
 	for s, want := range map[string]int{
-		"preference.h2h_win_rate:kyc:min=66%":   0, // 4 of 6: the memory baseline left out
-		"preference.h2h_win_rate:kyc:min=67%":   4,
-		"preference.h2h_win_rate:other:min=10%": 5,
-		"preference.pick_share:max=20%":         0, // 2 of 10: the head-to-heads left out
+		"pick.h2h_win_rate:kyc:min=66%":   0, // 4 of 6: the memory baseline left out
+		"pick.h2h_win_rate:kyc:min=67%":   4,
+		"pick.h2h_win_rate:other:min=10%": 5,
+		"pick.share:max=20%":              0, // 2 of 10: the head-to-heads left out
 	} {
 		var w bytes.Buffer
 		if got := gate(t, "80", s).apply(o, dir, 0, &w); got != want {
@@ -498,20 +510,20 @@ func TestFailOnHeadToHead(t *testing.T) {
 	short := runfiles.PickCell{Study: "h2h/kyc/2", Prompt: "kyc", Harness: "claude-code", Mode: "search", Runs: 2}
 	dir, o = pickFolder(t, plan, []runfiles.PickCell{cells[0], long, short})
 	var lw bytes.Buffer
-	if got := gate(t, "", "preference.h2h_win_rate:kyc:min=10%").apply(o, dir, 0, &lw); got != 5 {
+	if got := gate(t, "", "pick.h2h_win_rate:kyc:min=10%").apply(o, dir, 0, &lw); got != 5 {
 		t.Errorf("masked order: %d %s", got, lw.String())
 	}
 	// One prompt run past its minimum never covers another that didn't run.
 	two := append(append([]runfiles.PickPlanned{}, plan[0]), runfiles.PickPlanned{Study: "pick/x", Prompt: "q", Harness: "claude-code", Mode: "search", MinRuns: 10})
 	dir, o = pickFolder(t, two, []runfiles.PickCell{{Study: "pick/x", Prompt: "p", Harness: "claude-code", Mode: "search", Runs: 20, Classified: 20, Picks: product(2, 20)}})
 	lw.Reset()
-	if got := gate(t, "", "preference.pick_share:min=1%").apply(o, dir, 0, &lw); got != 5 || !strings.Contains(lw.String(), "10 of 20 planned") {
+	if got := gate(t, "", "pick.share:min=1%").apply(o, dir, 0, &lw); got != 5 || !strings.Contains(lw.String(), "10 of 20 planned") {
 		t.Errorf("masked prompt: %d %s", got, lw.String())
 	}
 	// One order that never ran leaves the head-to-head unjudged.
 	dir, o = pickFolder(t, plan, []runfiles.PickCell{cells[0], cells[1]})
 	var w bytes.Buffer
-	if got := gate(t, "", "preference.h2h_win_rate:kyc:min=10%").apply(o, dir, 0, &w); got != 5 || !strings.Contains(w.String(), "ran 1 of kyc's 2 orders") {
+	if got := gate(t, "", "pick.h2h_win_rate:kyc:min=10%").apply(o, dir, 0, &w); got != 5 || !strings.Contains(w.String(), "ran 1 of kyc's 2 orders") {
 		t.Errorf("one order: %d %s", got, w.String())
 	}
 }
@@ -522,5 +534,82 @@ func TestPickColumnLabel(t *testing.T) {
 		if got, want := runfiles.PickColumn(c[0], c[1]), measure.RunnerLabel(c[0], c[1]); got != want {
 			t.Errorf("%q, want %q", got, want)
 		}
+	}
+}
+
+// TestFailOnStageMetrics: every metric is named by its stage; pick.pick_share is pick.share; the
+// pillar names (never released) are refused, each naming its new metric.
+func TestFailOnStageMetrics(t *testing.T) {
+	for _, in := range []string{"use.fail_rate:max=20%", "use.pass_rate:min=50%", "use.fact_pass_rate:min=50%",
+		"use.keyless_reach_rate:min=50%", "find.blockers:max=0", "pick.share:min=10%", "pick.h2h_win_rate:kyc:min=10%"} {
+		th, err := parseThreshold(in)
+		if err != nil {
+			t.Errorf("%s: %v", in, err)
+			continue
+		}
+		if name, _, _ := strings.Cut(in, ":"); th.metric != name {
+			t.Errorf("%s: metric %s", in, th.metric)
+		}
+	}
+	if got := strings.Join(metricNames(), ","); got != "find.blockers,pick.h2h_win_rate,pick.share,use.fact_pass_rate,use.fail_rate,use.keyless_reach_rate,use.pass_rate" {
+		t.Errorf("metrics: %s", got)
+	}
+	th, err := parseThreshold("pick.pick_share:min=10%")
+	if err != nil || th.metric != metricPickShare || th.raw != "pick.pick_share:min=10%" {
+		t.Errorf("alias: %+v %v", th, err)
+	}
+	if _, err := parseThreshold("pick.pick_share:kyc:min=10%"); err == nil {
+		t.Error("alias with an id")
+	}
+	for old, now := range map[string]string{
+		"experience.fail_rate:max=20%": "use.fail_rate", "experience.pass_rate:min=5%": "use.pass_rate",
+		"experience.fact_pass_rate:min=5%": "use.fact_pass_rate", "discover.keyless_reach_rate:min=5%": "use.keyless_reach_rate",
+		"discover.blockers:max=0": "find.blockers", "preference.pick_share:min=5%": "pick.share",
+		"preference.h2h_win_rate:kyc:min=5%": "pick.h2h_win_rate",
+	} {
+		_, err := parseThreshold(old)
+		if err == nil || !strings.Contains(err.Error(), "is now "+now) {
+			t.Errorf("%s: %v", old, err)
+		}
+	}
+	// The alias measures the same metric: a pick study's report, judged under either name.
+	good := []runfiles.PickCoverage{{Column: "codex", Planned: 10, Runs: 10, Classified: 10, Covered: 10, Picked: 5}}
+	dir := pillarReport(t, runfiles.SummaryPillars{Preference: runfiles.SummaryPreference{Tested: true, Runs: 10, Classified: 10, Picked: 5}}, nil, nil, good...)
+	for _, name := range []string{"pick.share", "pick.pick_share"} {
+		var w bytes.Buffer
+		if got := gate(t, "", name+":min=50%").apply(op{Handler: opCheck}, dir, 0, &w); got != 0 || !strings.Contains(w.String(), "pick.share is 50.0% (5 of 10): held") {
+			t.Errorf("%s: %d %s", name, got, w.String())
+		}
+	}
+}
+
+// TestFailOnReadsByStage: a version 3 report.json is read by its by_stage block (never its
+// pillars beside it); a version 2 one by its pillars, as version 3 has them.
+func TestFailOnReadsByStage(t *testing.T) {
+	dir := t.TempDir()
+	v2 := runfiles.SummaryPillars{Discovery: runfiles.SummaryDiscovery{Probe: runfiles.SummaryProbe{Tested: true, Of: 2, Passed: 2}}}
+	v3 := runfiles.SummaryByStage{Find: runfiles.SummaryFind{Tested: true, Probe: runfiles.SummaryProbe{Tested: true, Of: 2, Passed: 1, Failed: 1, Blockers: []string{"x"}}}}
+	b, _ := json.Marshal(map[string]any{"summary": runfiles.Summary{Version: 3, Pillars: &v2, ByStage: &v3}})
+	path := filepath.Join(dir, "report.json")
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	noteReportWritten(path)
+	var w bytes.Buffer
+	if got := gate(t, "", "find.blockers:max=0").apply(op{Handler: opCheck}, dir, 0, &w); got != 4 || !strings.Contains(w.String(), "find.blockers is 1: broke") {
+		t.Errorf("version 3: %d %s", got, w.String())
+	}
+	// by_stage alone (no pillars) reads too.
+	b, _ = json.Marshal(map[string]any{"summary": runfiles.Summary{Version: 3, ByStage: &v3}})
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w.Reset()
+	if got := gate(t, "", "find.blockers:max=0").apply(op{Handler: opCheck}, dir, 0, &w); got != 4 {
+		t.Errorf("by_stage alone: %d %s", got, w.String())
+	}
+	w.Reset()
+	if got := gate(t, "", "find.blockers:max=0").apply(op{Handler: opCheck}, pillarReport(t, v2, nil, nil), 0, &w); got != 0 {
+		t.Errorf("version 2: %d %s", got, w.String())
 	}
 }

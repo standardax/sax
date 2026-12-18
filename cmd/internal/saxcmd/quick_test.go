@@ -165,7 +165,7 @@ func TestQuickFolders(t *testing.T) {
 	var out, errb bytes.Buffer
 	// A command refused after quickOp set the marker (-estimate-only with --fail-on) leaves none.
 	entry(context.Background(), []string{"--quick", "experience", "run", "-config", suiteExample, "-run-dir", filepath.Join(parent, "q2"), "-estimate-only",
-		"-harness", "codex", "--fail-on", "experience.pass_rate:min=1%"}, &out, &errb)
+		"-harness", "codex", "--fail-on", "use.pass_rate:min=1%"}, &out, &errb)
 	if pendingQuick != nil {
 		t.Error("pendingQuick outlived its command")
 	}

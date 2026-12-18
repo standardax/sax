@@ -151,7 +151,7 @@ func TestWrapperReadsTheParse(t *testing.T) {
 	}
 	// -estimate-only=false is a run --fail-on judges.
 	failOnOK := newFailOn()
-	failOnOK.thresholds = []threshold{{raw: "experience.pass_rate:min=80%", metric: "experience.pass_rate"}}
+	failOnOK.thresholds = []threshold{{raw: "use.pass_rate:min=80%", metric: "use.pass_rate"}}
 	var errb bytes.Buffer
 	o := op{opSuite, []string{"-config", "F", "-mode", "cases", "--", "run", "-estimate-only=false", "-run-dir", filepath.Join(t.TempDir(), "new")}}
 	if _, _, err := failOnTarget(o, nil, failOnOK, &errb); err != nil {
@@ -185,7 +185,7 @@ func TestLineEdges(t *testing.T) {
 	if code := refuseUnparsed(l, &errb); code != 2 || strings.Contains(errb.String(), "not defined: -live-notice") || !strings.Contains(errb.String(), "-bogus") {
 		t.Errorf("refused: %d %s", code, errb.String())
 	}
-	f, _, err := takeFailOn([]string{"-config", "v.json", "-run-dir", "--", "--fail-on", "experience.pass_rate:min=80%"})
+	f, _, err := takeFailOn([]string{"-config", "v.json", "-run-dir", "--", "--fail-on", "use.pass_rate:min=80%"})
 	if err != nil || len(f.thresholds) != 1 {
 		t.Errorf("-run-dir -- --fail-on: %v %v", f.thresholds, err)
 	}

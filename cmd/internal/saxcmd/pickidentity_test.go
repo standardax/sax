@@ -132,7 +132,10 @@ func TestHeadToHeadOnlyPreference(t *testing.T) {
 	if !rep.Summary.Pillars.Preference.Tested || rep.Summary.Pillars.Preference.NotTestedReason != "" || rep.Summary.Picked.Tested {
 		t.Errorf("preference %+v, open %+v", rep.Summary.Pillars.Preference, rep.Summary.Picked)
 	}
-	if strings.Contains(rep.Summary.Brief, "Preference: not measured") || !strings.Contains(rep.Summary.Brief, "Preference: head-to-heads only") ||
+	if bs := rep.Summary.ByStage; bs == nil || !bs.Pick.Tested || bs.Pick.NotTestedReason != "" || len(bs.Pick.HeadToHead) != 1 || bs.Find.Named != nil {
+		t.Errorf("by_stage: %+v", bs)
+	}
+	if strings.Contains(rep.Summary.Brief, "Pick: not measured") || !strings.Contains(rep.Summary.Brief, "Pick: head-to-heads only") ||
 		!strings.Contains(rep.Summary.Brief, "Named against Scrapely: picked in 2 of 2") {
 		t.Errorf("brief:\n%s", rep.Summary.Brief)
 	}
@@ -183,14 +186,14 @@ func TestRebuiltPickCoverage(t *testing.T) {
 	if len(agree) != 2 || agree[0].Mismatch != "" || agree[0].Covered != 2 || agree[0].Picked != 1 {
 		t.Fatalf("agreeing coverage: %+v", agree)
 	}
-	if got, w := judge(agree, "preference.pick_share:min=50%"); got != 0 {
+	if got, w := judge(agree, "pick.share:min=50%"); got != 0 {
 		t.Errorf("agreeing gate: %d %s", got, w)
 	}
 	// The plan holds one order; the config has two: the head-to-head isn't covered.
 	if agree[1].Orders != 2 || agree[1].OrdersRun != 1 {
 		t.Errorf("orders: %+v", agree[1])
 	}
-	if got, w := judge(agree, "preference.h2h_win_rate:s:min=50%"); got != 5 || !strings.Contains(w, "ran 1 of s's 2 orders") {
+	if got, w := judge(agree, "pick.h2h_win_rate:s:min=50%"); got != 5 || !strings.Contains(w, "ran 1 of s's 2 orders") {
 		t.Errorf("one order of two: %d %s", got, w)
 	}
 	// pick.json still says 2 of 2 classified with a product pick; the losing answer is all that's left.
@@ -198,7 +201,7 @@ func TestRebuiltPickCoverage(t *testing.T) {
 	if stale[0].Mismatch == "" {
 		t.Fatalf("stale pick.json: %+v", stale)
 	}
-	if got, w := judge(stale, "preference.pick_share:max=90%"); got != 5 || !strings.Contains(w, "disagree") {
+	if got, w := judge(stale, "pick.share:max=90%"); got != 5 || !strings.Contains(w, "disagree") {
 		t.Errorf("stale gate: %d %s", got, w)
 	}
 	// Answers from before the product was recorded: whose picks they hold can't be checked.

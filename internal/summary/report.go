@@ -63,6 +63,7 @@ func Build(in Input) *runfiles.Summary {
 	s.Pillars = pillars(r, s, in)
 	s.Issues = issues(r, in.Titles)
 	s.Stages = stages(r, in.Keyless)
+	s.ByStage = runfiles.ByStageOf(s) // s has no ByStage yet: made from its pillars
 	s.Limits = limits(r, s, in)
 	s.Brief = Brief(r.Product, s, in.Titles)
 	return s
@@ -447,10 +448,10 @@ func limits(r *runfiles.Report, s *runfiles.Summary, in Input) []string {
 	case !s.Picked.Tested:
 		out = append(out, "Whether agents choose the product wasn't measured: "+s.Picked.NotTestedReason+".")
 	case hasMemory(r):
-		out = append(out, "Answers from models without an agent (the memory baseline) aren't counted in Preference.")
+		out = append(out, "Answers from models without an agent (the memory baseline) aren't counted in Pick.")
 	}
 	if !s.Readiness.Tested {
-		out = append(out, "Discovery's probe wasn't measured: "+s.Readiness.NotTestedReason+".")
+		out = append(out, "Find's probe wasn't measured: "+s.Readiness.NotTestedReason+".")
 	} else if s.Readiness.TimedOut > 0 {
 		out = append(out, fmt.Sprintf("The probe ran out of time before %s.", plural(s.Readiness.TimedOut, "check")))
 	}
