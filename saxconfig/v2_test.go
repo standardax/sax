@@ -58,6 +58,7 @@ func TestV2KeysLoad(t *testing.T) {
 		  "settle": {"within": 10, "until_idle": 2}}}`,
 		`"verify": [{"name": "sub", "credential": "acme", "method": "GET", "url": "https://api.notes.example/v1/notes/1"}]`,
 		`"expect": {"errors": {"GET /v1/notes/{id}": [404]}}`,
+		`"criteria": "the note holds Pat's name"`,
 	} {
 		if _, err := Parse([]byte(v2Config("2", keys)), "/suite/vendor.json", nil); err != nil {
 			t.Errorf("%s: %v", keys, err)
@@ -96,7 +97,6 @@ func TestV2KeysValidatedThenRefused(t *testing.T) {
 		{"a verify with an unknown auth key", `"verify": [{"name": "sub", "credential": "acme", "url": "https://api.notes.example/v1/notes/1", "auth": {"zzz": 1}}]`, `unknown key "zzz" in auth`},
 		{"expect an unknown method", `"expect": {"errors": {"FOO /v1/notes": [404]}}`, `want "METHOD /path"`},
 		{"expect a query", `"expect": {"errors": {"GET /v1/notes?x=1": [404]}}`, `want "METHOD /path"`},
-		{"criteria, not yet", `"criteria": "the note holds Pat's name"`, `this sax can't grade criteria (the evidence judge) yet`},
 		{"empty criteria", `"criteria": " "`, `criteria is empty`},
 		{"expect a success", `"expect": {"errors": {"GET /v1/notes/{id}": [200]}}`, `200 isn't an error status`},
 		{"expect a bad endpoint", `"expect": {"errors": {"/v1/notes": [404]}}`, `want "METHOD /path"`},

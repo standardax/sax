@@ -44,7 +44,14 @@ func (c *Config) RunTests() []TestResult {
 		var stub any
 		if tc.judge != "" {
 			pass := tc.judge == "pass"
-			stub = func(string, string) (bool, string) { return pass, "the test's judge: " + tc.judge }
+			stub = func(rubric, evidence string) (bool, string) {
+				why := "the test's judge: " + tc.judge
+				if pass && strings.HasPrefix(rubric, sax.EvidenceProtocol) {
+					// The evidence judge's pass must cite the pack: the test's cites every item.
+					why += "; cites " + strings.Join(packIDs(evidence), " ")
+				}
+				return pass, why
+			}
 		}
 		run := saxhook.Case(cs, c.Suite).Judge(tc.proof, stub) // judged and settled
 		failed := failures(run)

@@ -1634,7 +1634,11 @@ type judgeEngine = llm.Engine
 func stubJudge(f func(rubric, bundle string) (bool, string)) *judgeEngine {
 	return llm.NewEngine(llm.FuncProvider{Provider: "stub", ModelName: "stub", F: func(rubric, bundle string) verdict.Sample {
 		pass, reason := f(rubric, bundle)
-		return verdict.Sample{Pass: pass, Reason: reason}
+		s := verdict.Sample{Pass: pass, Reason: reason}
+		if _, cites, ok := strings.Cut(reason, "; cites "); ok {
+			s.Evidence = strings.Fields(cites) // a stub's evidence list, for the evidence judge
+		}
+		return s
 	}}, "")
 }
 

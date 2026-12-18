@@ -537,6 +537,7 @@ Run is one judged record.
 | `asked_for_key`, omitempty | string | AskedForKey names the credential the agent's final reply asked for though the case gave it. |
 | `exercise_failed`, omitempty | string | ExerciseFailed says why the app the agent built failed the case's exercise (it didn't start, never answered ready, or a request timed out): the run fails. |
 | `missing_evidence`, omitempty | string | MissingEvidence says what the case grades that the record doesn't hold ("the case needs an exercise this record doesn't have"): the checks that read it didn't apply, so a run nothing else failed isn't graded. |
+| `judge_same_model`, omitempty | boolean | JudgeSameModel says the evidence judge's model is the agent's: each sample is a fresh conversation, which removes shared context but not shared blind spots. |
 | `request_cap`, omitempty | string | RequestCap says the agent passed the attempt's request cap (rec.Record.RequestCap): how many of its requests with the run's credentials the cap refused. The run fails (RequestCapDecides), even after its checks held: only a runaway loop reaches the cap. |
 | `pick`, omitempty | boolean | Pick marks a pick run: it has no verdict of its own (StateNoVerdict). |
 | `keyless`, omitempty | boolean | Keyless marks a keyless run (sax run -keyless): not graded in this version. |

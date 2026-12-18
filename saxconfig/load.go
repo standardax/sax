@@ -278,6 +278,8 @@ type loader struct {
 	// verifyNames and exerciseIDs are the verify steps' names and the exercise's request IDs of
 	// the case being read (nil outside a version-2 case that has them).
 	verifyNames, exerciseIDs map[string]bool
+	// criteria is the case being read's criteria ("" for none): its Check requires it.
+	criteria string
 	// verifySteps are each case's compiled verify steps (for tests).
 	verifySteps map[string][]*step
 	// version is the config's suite_version (readSuiteVersion): 1 unless it says 2.

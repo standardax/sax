@@ -65,6 +65,9 @@ type Run struct {
 	// exercise this record doesn't have"): the checks that read it didn't apply, so a run nothing
 	// else failed isn't graded.
 	MissingEvidence string `json:"missing_evidence,omitempty"`
+	// JudgeSameModel says the evidence judge's model is the agent's: each sample is a fresh
+	// conversation, which removes shared context but not shared blind spots.
+	JudgeSameModel bool `json:"judge_same_model,omitempty"`
 	// RequestCap says the agent passed the attempt's request cap (rec.Record.RequestCap): how
 	// many of its requests with the run's credentials the cap refused. The run fails
 	// (RequestCapDecides), even after its checks held: only a runaway loop reaches the cap.

@@ -593,7 +593,10 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   was used reads the app's calls only, and a record without the exercise or a verify step's reads isn't graded on them
   (`TestExerciseProof`, `TestWitnessCount`, `TestTransitionAcrossExercise`, `TestLegacyRecordUnderAnExercise`,
   `TestExerciseKeyRule`). Without one, a transition proves only with the agent's answered write between its reads, and
-  a verify read alone never proves (`TestTransition`, `TestVerifyReadAloneProvesNothing`). sax killing a program a deciding check read is such a fault (`setup/process killed`) only when
+  a verify read alone never proves (`TestTransition`, `TestVerifyReadAloneProvesNothing`). The evidence judge (a config's
+  `criteria`) passes only on cites that are exactly IDs of items its pack has, with one of the vendor's side (with an
+  exercise, the app's answered call or sax's read; a quote, the app's answer, its code or the agent's words aren't); it isn't called on a record without the exercise, and an unreachable judge voids the run
+  (`TestCriteriaCites`, `TestCriteriaNeedsTheExercise`, `TestCriteriaJudgeOutage`). sax killing a program a deciding check read is such a fault (`setup/process killed`) only when
   it stopped the agent's processes inside one of the agent's turns; its stop after the session and a stopped sandbox
   never are (`TestProcessKilledFault`). Every writer and `results.Run` settle the state by the same rule, and settling again gives
   the same state (`TestSettleRules`).

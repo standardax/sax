@@ -1284,6 +1284,7 @@ type Verdict (not comparable) struct
 	AskedForKey string `json:"asked_for_key,omitempty"`
 	ExerciseFailed string `json:"exercise_failed,omitempty"`
 	MissingEvidence string `json:"missing_evidence,omitempty"`
+	JudgeSameModel bool `json:"judge_same_model,omitempty"`
 	RequestCap string `json:"request_cap,omitempty"`
 	Pick bool `json:"pick,omitempty"`
 	Keyless bool `json:"keyless,omitempty"`

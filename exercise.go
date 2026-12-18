@@ -318,7 +318,7 @@ func exerciseClass(c string) bool {
 func (r *Record) lacks(needs []string) string {
 	for _, n := range needs {
 		switch name, verify := strings.CutPrefix(n, "verify:"); {
-		case n == "exercise" && (r == nil || r.r == nil || r.r.Exercise == nil):
+		case (n == "exercise" || n == needExerciseIfCase && r != nil && r.exerciseCase) && (r == nil || r.r == nil || r.r.Exercise == nil):
 			return "the case needs an exercise this record doesn't have"
 		case verify && !r.verifyRead(name):
 			return "the case needs the verify step " + strconv.Quote(name) + "'s reads before and after, which this record doesn't have"

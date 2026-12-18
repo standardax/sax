@@ -44,9 +44,16 @@ const (
 	ReadsTransition = "state_transition"
 	// ReadsJudgeEvidence is a judge of the run's evidence, citing it (a config's criteria).
 	ReadsJudgeEvidence = "judge_evidence"
-	ReadsReply         = "reply"    // the agent's replies, or a judge of the conversation
-	ReadsActivity      = "activity" // that calls, commands, edits or emails happened, or their statuses
-	ReadsOther         = "other"    // anything else (values setup set, the run's date, custom code)
+	// EvidenceProtocol names the evidence judge's pack, citation rules and instructions; its
+	// rubric starts with it (sax.EvidenceProtocol).
+	EvidenceProtocol = "sax-evidence-judge/1"
+	// EvidenceCriteriaOpen and EvidenceCriteriaClose bound the criteria in an evidence judge's
+	// rubric (EvidenceCriteria).
+	EvidenceCriteriaOpen  = "Decide whether the run meets these criteria:\n\n<criteria>\n"
+	EvidenceCriteriaClose = "\n</criteria>\n\n"
+	ReadsReply            = "reply"    // the agent's replies, or a judge of the conversation
+	ReadsActivity         = "activity" // that calls, commands, edits or emails happened, or their statuses
+	ReadsOther            = "other"    // anything else (values setup set, the run's date, custom code)
 )
 
 // readsRank orders the classes: a higher one is stronger evidence of the outcome.
@@ -278,4 +285,21 @@ func Calibrate(outcomes []RunOutcome, labels map[string]string) []JudgeCalibrati
 		}
 	}
 	return out
+}
+
+// EvidenceCriteria is the criteria an evidence judge's rubric grades, false for another rubric
+// (one of another protocol's included).
+func EvidenceCriteria(rubric string) (string, bool) {
+	if !strings.HasPrefix(rubric, EvidenceProtocol+"\n") {
+		return "", false
+	}
+	_, rest, ok := strings.Cut(rubric, EvidenceCriteriaOpen)
+	if !ok {
+		return "", false
+	}
+	i := strings.LastIndex(rest, EvidenceCriteriaClose)
+	if i < 0 {
+		return "", false
+	}
+	return rest[:i], true
 }

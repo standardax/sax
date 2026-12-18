@@ -6,6 +6,7 @@ package saxconfig
 // reads a field it predates as if it weren't there.
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"net/url"
@@ -28,9 +29,7 @@ const (
 
 // notYet are the version-2 case keys this build validates but can't grade yet: a config that
 // uses one is refused, never run or graded as if the key weren't there.
-var notYet = map[string]string{
-	"criteria": "criteria (the evidence judge)",
-}
+var notYet = map[string]string{}
 
 // exerciseGrade is the name graded_requests gives the exercised app's requests in version 2: a
 // grading command can't take it there.
@@ -77,7 +76,7 @@ func (l *loader) v2(n *node, what string) bool {
 // under "suite_version": 2, and refuses any this build can't grade yet. It sets the loader's
 // verifyNames and exerciseIDs for the case's checks.
 func (l *loader) readCaseV2(n *node, c *sax.Case) {
-	l.verifyNames, l.exerciseIDs = nil, nil
+	l.verifyNames, l.exerciseIDs, l.criteria = nil, nil, ""
 	if l.version >= suiteV2 {
 		for _, g := range arrOf(n.get("grade")) {
 			if name, _ := l.str(g.get("name")); name == exerciseGrade {
@@ -117,6 +116,8 @@ func (l *loader) readCaseV2(n *node, c *sax.Case) {
 		case "criteria":
 			if s, ok := l.str(v); ok && strings.TrimSpace(s) == "" {
 				l.bad(v.path, "criteria is empty: say what the evidence must show for the task to count as done")
+			} else if ok {
+				l.criteria = s
 			}
 		case "expect":
 			c.ExpectErrors = l.readCaseExpect(v)
@@ -672,4 +673,19 @@ func (l *loader) compileVerify(n *node) func(*sax.Setup, string) error {
 	}
 	l.verifySteps[l.caseID] = steps
 	return func(s *sax.Setup, phase string) error { return runVerify(s, s, steps, phase, s.ObserveVerify) }
+}
+
+// packIDs are the ids of an evidence judge's pack's items.
+func packIDs(pack string) []string {
+	var p struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}
+	_ = json.Unmarshal([]byte(pack), &p)
+	var out []string
+	for _, it := range p.Items {
+		out = append(out, it.ID)
+	}
+	return out
 }

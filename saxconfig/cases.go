@@ -129,7 +129,7 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 		c.Grade = l.readGrade(g)
 	}
 	l.readCaseV2(n, &c)
-	defer func() { l.verifyNames, l.exerciseIDs = nil, nil }()
+	defer func() { l.verifyNames, l.exerciseIDs, l.criteria = nil, nil, "" }()
 	l.lintFolders(n)
 	var outcome *TaskOutcome
 	if on := n.get("outcome"); on != nil {
@@ -141,10 +141,14 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 		if outcome != nil {
 			l.noOutcomeGroup(ck)
 		}
+		criteria := l.criteria
 		c.Check = func(t *sax.T, r *sax.Record) {
 			runAll(t, env{r: r}, body)
 			if outcome != nil {
 				outcome.Check(t, r, false)
+			}
+			if criteria != "" {
+				t.Require(sax.Criteria(criteria).As("criteria"))
 			}
 		}
 	} else {

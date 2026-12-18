@@ -183,3 +183,17 @@ func TestSucceededProcessBasis(t *testing.T) {
 		t.Errorf("attempt %+v", a)
 	}
 }
+
+// An evidence judge's rubric names its criteria exactly; another protocol's or another judge's
+// rubric names none.
+func TestEvidenceCriteria(t *testing.T) {
+	r := EvidenceProtocol + "\n\nintro " + EvidenceCriteriaOpen + "the app opened the portal" + EvidenceCriteriaClose + "In \"evidence\"..."
+	if c, ok := EvidenceCriteria(r); !ok || c != "the app opened the portal" {
+		t.Errorf("%q %v", c, ok)
+	}
+	for _, r := range []string{"sax-evidence-judge/0\n\n" + EvidenceCriteriaOpen + "x" + EvidenceCriteriaClose, "a v1 rubric"} {
+		if _, ok := EvidenceCriteria(r); ok {
+			t.Errorf("%q read as an evidence judge's", r)
+		}
+	}
+}

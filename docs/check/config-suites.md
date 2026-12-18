@@ -167,7 +167,22 @@ count (`at_least`) needs that many of them. A test's `expect` may give `"state"`
 `void`), compared with the settled verdict, and a test record may hold `"run_token"`, `"exercise"` (`{"ran", "failed",
 "void", "start", "end", "requests": [{"phase", "method", "url", "status", "body", "response", "using", "at"}],
 "answers": [{"id", "method", "url", "status", "response"}]}`) and `"verify"` (`{"<name>": [{"phase", "at", "url",
-"status", "response"}]}`). This version of sax refuses `criteria`.
+"status", "response"}]}`).
+
+**`criteria`** is a deciding requirement (named `criteria` in the verdict) graded by an evidence judge: the suite's
+`judge` model reads a JSON pack of the run's evidence, task-relevant first (verify reads, the exercise's answers and
+at most 20 of the app's requests, the agent's requests, its replies, its commands with their last 40 lines, the
+workspace's changes), each item with an ID (`exa:portal`, `ex:3`, `state:sub/after`, `req:12`, `turn:start`, `cmd:5`,
+`diff:workspace`) and its content quoted, redacted, 2 KB each and 80 KB in all (what was cut is listed). Each of its 3
+samples is a fresh conversation with only the judge's instructions and the pack; the majority decides, and a tie is
+undecided, which fails the run. A pass stands only when every item of its evidence list is an item's ID, and one
+shows the vendor's side: with an exercise, an exercised app's call the vendor answered (`ex:`) or sax's read of the
+vendor (`state:`), since the app's answers, its code and the agent's words are the agent's own; without one, the
+agent's request (`req:`) or sax's read. Otherwise it's undecided. Items cut to fit are listed, and the judge is told
+to count them as missing. A record without the case's exercise isn't
+judged on it. A judge that couldn't be reached voids the run. The verdict says `judge_same_model` when the judge's
+model is the agent's. Its passes count as a judge's (`uncalibrated_judge` until labels calibrate it). A test's `judge`
+answers it, citing every item.
 
 **How an exercise runs.** After the agent's last turn, sax stops every process of the agent's and checks none is left
 (as before grading commands), reads each verify step's state, and starts `start` in the workspace as the agent's user,

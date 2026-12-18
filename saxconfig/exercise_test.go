@@ -183,3 +183,27 @@ func TestVerifyStepsRead(t *testing.T) {
 		t.Errorf("reads %+v", got)
 	}
 }
+
+// Criteria is a deciding requirement graded by the evidence judge; a test's judge answers it,
+// citing the pack.
+func TestCriteriaConfig(t *testing.T) {
+	cfg := strings.Replace(portalConfig, `"checks": [`, `"criteria": "the app opened the billing portal for Pat", "checks": [`, 1)
+	appCall := `{"phase": "request:portal", "method": "POST", "url": "https://api.billing.example/v1/portal_sessions", "status": 200,
+	  "body": "{\"customer\": \"cus_pat\"}", "response": "{\"url\": \"https://portal.billing.example/s/1\"}", "using": ["acme"]}`
+	answer := `{"id": "portal", "method": "POST", "url": "http://localhost:3000/billing/portal", "status": 302}`
+	rec := `{"replies": [{"turn": "start", "text": "Done."}], "exercise": {"requests": [` + appCall + `], "answers": [` + answer + `]}}`
+	tests := `[
+	  {"name": "judged met", "case": "goal/portal", "judge": "pass", "expect": {"state": "pass"}, "record": ` + rec + `},
+	  {"name": "judged not met", "case": "goal/portal", "judge": "fail", "expect": {"state": "fail", "fails": ["criteria"]}, "record": ` + rec + `},
+	  {"name": "not judged", "case": "goal/portal", "expect": {"state": "fail"}, "record": ` + rec + `}
+	]`
+	c, err := Parse([]byte(strings.Replace(cfg, "TESTS", tests, 1)), "/suite/vendor.json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range c.RunTests() {
+		if len(r.Failures) > 0 {
+			t.Errorf("%s: %s", r.Name, strings.Join(r.Failures, "; "))
+		}
+	}
+}
