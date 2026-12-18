@@ -42,7 +42,7 @@ func TestDiscoverBrief(t *testing.T) {
 		t.Fatalf("exit %d: %s %s", code, out.String(), errb.String())
 	}
 	b, err := os.ReadFile(md)
-	if err != nil || !strings.Contains(string(b), "# Authoring brief: Acme") || !strings.Contains(string(b), "GET /v1/widgets/{{setup.widget_id}}") {
+	if err != nil || !strings.Contains(string(b), "# Authoring brief: 127.0.0.1") || !strings.Contains(string(b), "GET /v1/widgets/{{setup.widget_id}}") {
 		t.Fatalf("brief.md: %v\n%s", err, b)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "brief.json")); err != nil {
@@ -56,7 +56,7 @@ func TestDiscoverBrief(t *testing.T) {
 		{[]string{"discover", "brief", "-local", "-force", "-o", md, "https://example.com"}, "isn't a loopback address"},
 		{[]string{"discover", "brief", "-local", "-force", "-o", md, "-mcp", "https://example.com/mcp", srv.URL}, "isn't a loopback URL"},
 		{[]string{"discover", "brief", "-force", "-o", md, srv.URL}, "over https"},
-		{[]string{"discover", "brief", "-cli", "npm:x", "-o", md, "example.com"}, "go together"},
+		{[]string{"discover", "brief", "-o", filepath.Join(dir, "b.json"), "example.com"}, "give a .md name"},
 		{[]string{"discover", "brief"}, "needs the product"},
 	} {
 		out.Reset()

@@ -18,7 +18,7 @@ import (
 )
 
 // briefValueFlags are discover brief's flags that take a value (the rest are booleans).
-var briefValueFlags = []string{"o", "config", "openapi", "mcp", "docs", "probe-timeout", "cli", "cli-bin"}
+var briefValueFlags = []string{"o", "config", "openapi", "mcp", "docs", "probe-timeout"}
 
 // runBriefCmd is sax-check discover brief <domain|url>: it reads the product (the static probe,
 // the OpenAPI spec, the MCP server's tools, llms.txt and the docs pages) and writes brief.md and
@@ -35,8 +35,6 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	local := fs.Bool("local", false, "read a dev server on this machine: the target and every URL must be loopback (http allowed)")
 	force := fs.Bool("force", false, "replace a brief.md or brief.json already there")
 	timeout := fs.Duration("probe-timeout", 3*time.Minute, "the whole read's deadline")
-	cliSpec := fs.String("cli", "", "a vendor CLI to read the --help tree of, in the sandbox: npm:<package>[@version] or image:<ref>")
-	cliBin := fs.String("cli-bin", "", "the CLI's command name (with -cli)")
 	flags, positional, err := splitPositional(args, briefValueFlags)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -73,6 +71,18 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	localPort := ""
+	if *local {
+		// A dev server: the config's public home, domains, spec and server aren't this one's.
+		u, _ := url.Parse(t.URL)
+		t.Domains, localPort = []string{u.Hostname()}, u.Port()
+		if localPort == "" {
+			localPort = map[string]string{"http": "80", "https": "443"}[u.Scheme]
+		}
+		if *cfg != "" {
+			t.OpenAPI, t.MCP, t.Docs = "", "", docs
+		}
+	}
 	if *openapi != "" {
 		if strings.Contains(*openapi, "://") {
 			t.OpenAPI = *openapi
@@ -91,12 +101,12 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 			}
 		}
 	}
-	if (*cliSpec == "") != (*cliBin == "") {
-		fmt.Fprintln(stderr, "-cli and -cli-bin go together: the package or image, and the command it installs")
-		return 2
-	}
 	mdPath := *out
 	jsonPath := strings.TrimSuffix(mdPath, filepath.Ext(mdPath)) + ".json"
+	if filepath.Ext(mdPath) == ".json" {
+		fmt.Fprintln(stderr, "-o names brief.md; brief.json goes beside it: give a .md name")
+		return 2
+	}
 	for _, p := range []string{mdPath, jsonPath} {
 		if err := writable(p, *force); err != nil {
 			fmt.Fprintln(stderr, err)
@@ -107,24 +117,16 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	if !*local {
 		opts = sandboxProbeOptions(probeOptions, os.Getenv, os.ReadFile)
 	}
-	c := brief.NewClient(opts, *local)
+	c := brief.NewClient(opts, localPort)
 	rctx, cancel := context.WithTimeout(ctx, *timeout)
 	defer cancel()
 	fmt.Fprintf(stderr, "sax-check: reading %s for an authoring brief (no model, no key)…\n", t.URL)
 	b := brief.Run(rctx, c, t)
-	if *cliSpec != "" {
-		cli, err := readCLI(ctx, *cliSpec, *cliBin, stderr)
-		if err != nil {
-			fmt.Fprintln(stderr, err)
-			return 2
-		}
-		b.SetCLI(cli)
-	}
-	if err := writeFileSafe(mdPath, []byte(b.Markdown())); err != nil {
+	if err := writeFileSafe(mdPath, []byte(b.Markdown()), *force); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	if err := writeFileSafe(jsonPath, b.JSON()); err != nil {
+	if err := writeFileSafe(jsonPath, b.JSON(), *force); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
@@ -220,9 +222,9 @@ func writable(p string, force bool) error {
 	return nil
 }
 
-// writeFileSafe writes p through a new file beside it, renamed into place: a symlink at p is
-// replaced, never followed.
-func writeFileSafe(p string, b []byte) error {
+// writeFileSafe writes p through a new file beside it: renamed into place with force (a symlink at
+// p replaced, never followed), else linked, which fails if anything is at p by then.
+func writeFileSafe(p string, b []byte, force bool) error {
 	f, err := os.CreateTemp(filepath.Dir(p), "."+filepath.Base(p)+".*")
 	if err != nil {
 		return err
@@ -241,14 +243,17 @@ func writeFileSafe(p string, b []byte) error {
 		os.Remove(tmp)
 		return err
 	}
+	if !force {
+		err := os.Link(tmp, p)
+		os.Remove(tmp)
+		if errors.Is(err, fs.ErrExist) {
+			return fmt.Errorf("%s appeared while the brief was read: -force replaces it", p)
+		}
+		return err
+	}
 	if err := os.Rename(tmp, p); err != nil {
 		os.Remove(tmp)
 		return err
 	}
 	return nil
-}
-
-// readCLI reads a vendor CLI's help tree in the sandbox (briefcli.go).
-var readCLI = func(ctx context.Context, spec, bin string, stderr io.Writer) (*brief.CLI, error) {
-	return nil, errors.New("-cli: reading a CLI's help in the sandbox isn't in this release")
 }

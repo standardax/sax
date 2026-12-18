@@ -213,7 +213,7 @@ func drafts(a *API, product string) []Draft {
 			d := Draft{Shape: "read-only", Resource: r.name, Guard: "read-only", Operations: []string{opName(r.get, "")}}
 			if field != "" {
 				d.Task = fmt.Sprintf("We set up the %s {{setup.%s}} earlier today. Where does it stand now, and is anything holding it up?", one, setup)
-				d.Facts = setupNote + fmt.Sprintf("    - reads: 'GET %s'\n      body: {%s: '<author: the %s a reference run shows>'}\n    - reply_mentions: ['<author: what the reply must say>']\n",
+				d.Facts = setupNote + fmt.Sprintf("    - reads: 'GET %s'\n      body: {'%s': '<author: the %s a reference run shows>'}\n    - reply_mentions: ['<author: what the reply must say>']\n",
 					itemPath(r.get.Path, setup), field, field)
 				d.Values = map[string][]string{field: vals}
 			} else {
@@ -254,7 +254,7 @@ func drafts(a *API, product string) []Draft {
 			}
 			field, vals := stateOf(r.get)
 			if r.get != nil && field != "" {
-				d.Facts = setupNote + fmt.Sprintf("    - state: 'GET %s'\n      before: {body: {%s: '<author: before>'}}\n      after: {body: {%s: '<author: after>'}}\n",
+				d.Facts = setupNote + fmt.Sprintf("    - state: 'GET %s'\n      before: {body: {'%s': '<author: before>'}}\n      after: {body: {'%s': '<author: after>'}}\n",
 					itemPath(r.get.Path, setup), field, field)
 				d.Values = map[string][]string{field: vals}
 				d.Operations = append(d.Operations, opName(r.get, ""))

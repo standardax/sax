@@ -53,6 +53,11 @@ func TestLoopbackOnly(t *testing.T) {
 	if len(seen) < 5 { // robots.txt reads go through Do too
 		t.Errorf("Capture saw %d requests, want at least 5: %v", len(seen), seen)
 	}
+	// LoopbackPort: the dev server's port only.
+	pinned := New(Options{PerHost: time.Millisecond, LoopbackOnly: true, LoopbackPort: "1"})
+	if r := pinned.Do(ctx, Request{URL: srv.URL + "/", NoRobots: true}); r.OK() || !strings.Contains(r.Error, "isn't the dev server's") {
+		t.Errorf("another port: %+v", r.Exchange)
+	}
 	// Without LoopbackOnly (and AllowLoopback), the probe stays HTTPS and port 443 only.
 	plain := New(Options{})
 	if r := plain.Do(ctx, Request{URL: srv.URL + "/"}); r.Refused == "" {

@@ -156,7 +156,7 @@ flag after the first argument that isn't one is an argument, and a flag sax-chec
 - **What it reads.** The static probe's results; the OpenAPI spec (`-openapi`, else the one the probe finds; a local
   file too): its servers, security schemes and operations, with request and answer fields and enums through local
   `$ref`s; the MCP server's tools (`-mcp`, as a client without a key lists them); `llms.txt` at the site's root and
-  the docs roots, and up to 20 docs pages on the product's own domains: titles, headings, the start of the text, the
+  the docs roots, and up to 20 docs pages (the ones given, and those `llms.txt` lists on the product's own domains): titles, headings, the start of the text, the
   install commands they show, what they call deprecated. `-config` takes the home page, docs and domains from a
   `sax.yaml` or `vendor.json` (and from a `vendor.json` its `openapi` and `mcp`).
 - **What it writes.** sax's own guidance and a checklist of what the author must decide (the key and its class, live
@@ -167,7 +167,7 @@ flag after the first argument that isn't one is an argument, and a flag sax-chec
   **untrusted evidence**. It never proposes a credential, a key's value, an `allow` entry or a command.
 - **Where it reads from.** Through the static probe's own client and envelope ([guarantees](../guarantees.md#discover-brief-sax-check)),
   reusing what the probe read. `-local` reads a dev server on this machine instead: the target and every URL must
-  be loopback.
+  be loopback, and only the target's port is read; a config's own home, domains, spec and server are then ignored.
 - Exit 0 written; 1 nothing could be read (the brief is still written); 2 usage. It won't write over a file that's
   there without `-force`.
 

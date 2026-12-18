@@ -130,14 +130,18 @@ func readDocs(ctx context.Context, c *Client, t Target, domains []string, notes 
 			llms = append(llms, f)
 		}
 	}
-	queue = append(append([]string{t.URL}, t.Docs...), queue...)
+	given := append([]string{t.URL}, t.Docs...) // the person's own: read wherever they are
+	queue = append(append([]string{}, given...), queue...)
 	pages := []Page{}
 	seen := map[string]bool{}
-	for _, u := range queue {
+	for i, u := range queue {
 		if len(pages) >= MaxPages || ctx.Err() != nil {
 			break
 		}
-		if seen[u] || !ownHost(u, domains) || strings.HasSuffix(u, ".txt") || strings.HasSuffix(u, ".json") ||
+		if !c.local && strings.HasPrefix(u, "http://") {
+			u = "https://" + strings.TrimPrefix(u, "http://") // as an agent's fetch tool reads it
+		}
+		if seen[u] || (i >= len(given) && !ownHost(u, domains)) || strings.HasSuffix(u, ".txt") || strings.HasSuffix(u, ".json") ||
 			strings.HasSuffix(u, ".yaml") || strings.HasSuffix(u, ".yml") {
 			continue
 		}

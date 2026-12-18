@@ -7,8 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"net"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -18,6 +21,10 @@ import (
 	"github.com/standardax/sax/internal/probe"
 )
 
+// hostRE is a DNS name: what a host from the product may be before the brief names it outside the
+// evidence (anything else, a name carrying words, is left out).
+var hostRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
+
 // SpecMaxBytes is the most of a spec read (the probe's own cap for one).
 const SpecMaxBytes = 16 << 20
 
@@ -25,6 +32,11 @@ const SpecMaxBytes = 16 << 20
 const (
 	maxNodes    = 500000
 	maxRefDepth = 8
+	// propsSteps bounds the schemas one operation's fields are read from (allOf fan-out).
+	propsSteps = 2000
+	// yamlMaxBytes is the most YAML decoded: yaml.v3 builds its whole tree before the node budget
+	// can refuse it.
+	yamlMaxBytes = 4 << 20
 )
 
 // API is what the OpenAPI spec says.
@@ -152,6 +164,9 @@ func decode(raw []byte) (any, error) {
 		}
 		return v, nil
 	}
+	if len(t) > yamlMaxBytes {
+		return nil, fmt.Errorf("a YAML spec over %d MiB isn't read (a JSON one may be up to %d MiB)", yamlMaxBytes>>20, SpecMaxBytes>>20)
+	}
 	var n yaml.Node
 	if err := yaml.NewDecoder(bytes.NewReader(t)).Decode(&n); err != nil {
 		return nil, err
@@ -223,7 +238,9 @@ func parseAPI(doc any, src string) *API {
 	}
 	for _, s := range api.Servers {
 		if u, err := url.Parse(s); err == nil && u.Hostname() != "" {
-			api.Hosts = addOnce(api.Hosts, strings.ToLower(u.Hostname()))
+			if h := strings.ToLower(u.Hostname()); hostRE.MatchString(h) || net.ParseIP(h) != nil {
+				api.Hosts = addOnce(api.Hosts, h)
+			}
 		}
 	}
 	schemes := map[string]any{}
@@ -353,17 +370,30 @@ func firstSchema(m map[string]any) any {
 // enums of those that have one.
 func props(root, schema any, enums map[string][]string) ([]string, bool) {
 	var out []string
-	var walk func(s any, depth int)
-	walk = func(s any, depth int) {
+	steps := propsSteps
+	var walk func(s any, depth int, path map[string]bool)
+	walk = func(s any, depth int, path map[string]bool) {
+		if steps--; steps < 0 || depth > maxRefDepth {
+			return
+		}
+		if sm, ok := s.(map[string]any); ok {
+			if ref := str(sm["$ref"]); ref != "" {
+				if path[ref] {
+					return // a schema that holds itself
+				}
+				path = maps.Clone(path)
+				path[ref] = true
+			}
+		}
 		m, _ := resolve(root, s, 0).(map[string]any)
-		if m == nil || depth > maxRefDepth {
+		if m == nil {
 			return
 		}
 		for _, sub := range list(m["allOf"]) {
-			walk(sub, depth+1)
+			walk(sub, depth+1, path)
 		}
 		if items := m["items"]; items != nil && m["properties"] == nil {
-			walk(items, depth+1)
+			walk(items, depth+1, path)
 		}
 		ps, _ := m["properties"].(map[string]any)
 		for _, k := range sortedKeys(ps) {
@@ -376,7 +406,7 @@ func props(root, schema any, enums map[string][]string) ([]string, bool) {
 			}
 		}
 	}
-	walk(schema, 0)
+	walk(schema, 0, map[string]bool{})
 	if len(out) > 40 {
 		return out[:40], true
 	}
@@ -464,7 +494,11 @@ func pathWord(p string) string {
 			break
 		}
 	}
-	return b.String()
+	out := b.String()
+	for strings.Contains(out, "{{") || strings.Contains(out, "}}") { // never a template in a draft's fact
+		out = strings.ReplaceAll(strings.ReplaceAll(out, "{{", "{"), "}}", "}")
+	}
+	return out
 }
 
 // isParam reports whether a path segment is a {parameter}.

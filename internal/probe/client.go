@@ -62,6 +62,9 @@ type Options struct {
 	// or a link off the machine is never followed), plain HTTP and any port are allowed, and
 	// AllowLoopback's public addresses are not. Never set with Proxy.
 	LoopbackOnly bool
+	// LoopbackPort, with LoopbackOnly, is the one port it may dial (the dev server's), so a redirect
+	// or a link can't reach another service on the machine.
+	LoopbackPort string
 	// Capture, when set, is called with every request and what came back (refused ones too), so a
 	// reader can use what the probe read without reading it again (sax-check discover brief).
 	Capture func(Request, *Response)
@@ -186,6 +189,9 @@ func New(o Options) *Client {
 			host, port, err := net.SplitHostPort(addr)
 			if err != nil {
 				return nil, err
+			}
+			if c.o.LoopbackOnly && c.o.LoopbackPort != "" && port != c.o.LoopbackPort {
+				return nil, fmt.Errorf("port %s isn't the dev server's (%s)", port, c.o.LoopbackPort)
 			}
 			ips, err := c.resolve(ctx, host)
 			if err != nil {

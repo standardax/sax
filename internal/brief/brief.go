@@ -157,6 +157,9 @@ func (c *capture) keep(q probe.Request, r *probe.Response) {
 	}
 	switch q.Method {
 	case "", "GET":
+		if !readable(r.Header["content-type"]) {
+			return
+		}
 		u := r.URL
 		if r.FinalURL != "" {
 			u = r.FinalURL
@@ -176,6 +179,21 @@ func (c *capture) keep(q probe.Request, r *probe.Response) {
 	}
 }
 
+// readable reports whether a content type is one a reader reads (pages, text, JSON, YAML): only
+// those bodies are kept.
+func readable(ct string) bool {
+	ct = strings.ToLower(ct)
+	if ct == "" {
+		return true
+	}
+	for _, t := range []string{"html", "text/", "json", "yaml", "yml"} {
+		if strings.Contains(ct, t) {
+			return true
+		}
+	}
+	return false
+}
+
 func (c *capture) get(u string) *probe.Response {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -185,18 +203,21 @@ func (c *capture) get(u string) *probe.Response {
 // Client is the probe client a brief reads through, and its capture.
 type Client struct {
 	*probe.Client
-	cap *capture
+	cap   *capture
+	local bool
 }
 
-// NewClient is a probe client in the static probe's envelope (o), whose every answer the brief
-// keeps. local reads a dev server on this machine only (probe.Options.LoopbackOnly).
-func NewClient(o probe.Options, local bool) *Client {
+// NewClient is a probe client in the static probe's envelope (o), whose answers the brief keeps.
+// A non-empty localPort reads a dev server on this machine only, on that port
+// (probe.Options.LoopbackOnly).
+func NewClient(o probe.Options, localPort string) *Client {
 	c := newCapture()
 	o.Capture = c.keep
+	local := localPort != ""
 	if local {
-		o.LoopbackOnly, o.Proxy, o.AllowLoopback = true, nil, false
+		o.LoopbackOnly, o.LoopbackPort, o.Proxy, o.AllowLoopback = true, localPort, nil, false
 	}
-	return &Client{Client: probe.New(o), cap: c}
+	return &Client{Client: probe.New(o), cap: c, local: local}
 }
 
 // Run reads t and returns its brief. ctx bounds the whole read.
@@ -216,7 +237,7 @@ func Run(ctx context.Context, c *Client, t Target) *Brief {
 	b.API = readAPI(ctx, c, t, rep, &b.Notes)
 	b.MCP = readMCP(c, t)
 	b.LLMS, b.Pages = readDocs(ctx, c, t, domains, &b.Notes)
-	b.Product = productName(t, b.API, domains)
+	b.Product = productName(t, domains)
 	b.Found = Found{Pages: len(b.Pages), LLMS: len(b.LLMS) > 0}
 	if b.API != nil {
 		b.Found.Operations = len(b.API.Operations)
@@ -239,13 +260,13 @@ func (b *Brief) SetCLI(cli *CLI) {
 	derive(b)
 }
 
-func productName(t Target, api *API, domains []string) string {
+// productName is the name the brief and its drafts use: the config's (the person's own), else the
+// domain; never the spec's title, which the product writes (it's quoted in the evidence only).
+func productName(t Target, domains []string) string {
 	switch {
 	case t.Product != "":
 		return t.Product
-	case api != nil && api.Title != "":
-		return strings.TrimSuffix(strings.TrimSuffix(api.Title, " API"), " api")
-	case len(domains) > 0:
+	case len(domains) > 0 && hostRE.MatchString(domains[0]):
 		return domains[0]
 	}
 	return "the product"
