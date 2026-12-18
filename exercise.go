@@ -456,13 +456,8 @@ func exerciseFacts(r *Record, c Case, st *judgeState, v *verdict.Run) {
 			Name: "the app failed the exercise: " + e.Failed, Group: []string{runFailureGroup}, Applied: true, Role: verdict.RoleDecides,
 			Source: verdict.SourceCode, Reads: runfiles.ReadsActivity, Reason: e.Failed})
 	}
-	for i, q := range e.Requests {
-		if q.Refused != "" {
-			v.Faults = append(v.Faults, verdict.Fault{Kind: verdict.FaultSetup, Subkind: verdict.SubSax, Effect: verdict.FaultVoid,
-				Evidence: []verdict.Event{{Kind: "exercise_request", Index: i}}, Note: "sax refused a request the exercised app made (" + q.Refused + ")"})
-			break
-		}
-	}
+	// The app's requests' faults (sax's refusals, guards, stand-ins) are faultsOf's, by the same
+	// rules as the agent's.
 }
 
 // RunToken sets the run's token ({{run.token}}).

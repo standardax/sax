@@ -244,10 +244,14 @@ func (sp *spending) charge(r guardReq, source string) (settle settleFunc, ok boo
 
 // readHostFile reads HostSpendFile: nothing spent when there's none. The host replaces it with
 // docker cp, which can be caught half-written, so an unreadable one is read again before false.
-func readHostFile(file string) (HostSpend, bool) {
+func readHostFile(file string) (HostSpend, bool) { return readHostFileSeen(file, false) }
+
+// readHostFileSeen is readHostFile, but for a file read before (seen): one missing now is being
+// replaced, not absent, so it's read again before false, as an unreadable one is.
+func readHostFileSeen(file string, seen bool) (HostSpend, bool) {
 	for i := 0; ; i++ {
 		b, err := os.ReadFile(file)
-		if errors.Is(err, fs.ErrNotExist) {
+		if errors.Is(err, fs.ErrNotExist) && !seen {
 			return HostSpend{}, true
 		}
 		var h HostSpend

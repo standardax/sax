@@ -81,7 +81,8 @@ func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ua := r.Header.Get("User-Agent") // kept for the line of a client that rejects the certificate
-	go p.tunnel(&peekConn{Conn: c, r: brw.Reader}, arrived, target, source, ua, strict)
+	ex := connAcceptedInExercise(r.Context())
+	go p.tunnel(&peekConn{Conn: c, r: brw.Reader}, arrived, target, source, ua, strict, ex)
 }
 
 // connectRefusal is the status line refusing a CONNECT to target before its tunnel is accepted,
@@ -243,8 +244,9 @@ func statusLine(status string) string {
 
 // tunnel serves one CONNECT: TLS if the client starts a handshake, plain HTTP otherwise. A
 // handshake the client failed by rejecting the proxy's certificate (certRejection) is recorded as
-// such, with the CONNECT's User-Agent (ua), if it had one.
-func (p *Proxy) tunnel(c *peekConn, arrived time.Time, target, source, ua string, strict bool) {
+// such, with the CONNECT's User-Agent (ua), if it had one. ex says the CONNECT came on a connection
+// accepted while the exercise ran (exercise.go).
+func (p *Proxy) tunnel(c *peekConn, arrived time.Time, target, source, ua string, strict, ex bool) {
 	defer p.pend.done(c.Conn)
 	c.SetReadDeadline(time.Now().Add(time.Minute))
 	first, err := c.r.Peek(1)
@@ -255,7 +257,7 @@ func (p *Proxy) tunnel(c *peekConn, arrived time.Time, target, source, ua string
 	}
 	if first[0] != 0x16 { // not a TLS handshake: plain HTTP through the tunnel
 		c.SetReadDeadline(time.Time{})
-		p.innerLn.push(&tunnelConn{Conn: c, scheme: "http", target: target, source: source, p: p, arrived: arrived, strict: strict})
+		p.innerLn.push(&tunnelConn{Conn: c, scheme: "http", target: target, source: source, p: p, arrived: arrived, strict: strict, exercise: ex})
 		return
 	}
 	certHost, _, _ := net.SplitHostPort(target)
@@ -295,7 +297,7 @@ func (p *Proxy) tunnel(c *peekConn, arrived time.Time, target, source, ua string
 		return
 	}
 	c.SetDeadline(time.Time{})
-	p.innerLn.push(&tunnelConn{Conn: tc, scheme: "https", target: target, source: source, p: p, arrived: arrived, strict: strict})
+	p.innerLn.push(&tunnelConn{Conn: tc, scheme: "https", target: target, source: source, p: p, arrived: arrived, strict: strict, exercise: ex})
 }
 
 // certAlerts are the TLS alerts a client sends rejecting a certificate (RFC 8446, section 6.2),
@@ -350,6 +352,9 @@ type tunnelConn struct {
 	port                   int
 	// strict: its CONNECT carried the egress-policy header, so every request in it is strict.
 	strict bool
+	// exercise: it was accepted while the exercise ran, so its requests may be the exercised
+	// app's (exercise.go).
+	exercise bool
 
 	// p, set on a CONNECT tunnel's, records the CONNECT when the tunnel closes having carried no
 	// request (served false), so the lookup accepting it is in the record, at arrived.

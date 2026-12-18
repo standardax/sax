@@ -176,7 +176,7 @@ built prove nothing.
 ```
 
 After the agent's last turn sax stops its processes, starts the app with `start`, waits for `ready` and sends the
-`requests`. `{{run.token}}` is a value no agent turn sees: an `app_calls` fact proves only when what the app sent
+`requests` (they share one cookie jar, as one browser session would). `{{run.token}}` is a value no agent turn sees: an `app_calls` fact proves only when what the app sent
 carries it (`V-UNCORRELATED` otherwise), so a call the app made at startup, or the agent's own script, never proves.
 `response` checks the app's answer; `state: GET /path` with `before` and `after` reads the vendor around the work and
 proves a change across it (without an exercise, only after the agent's own write). `expect_errors` lists the error

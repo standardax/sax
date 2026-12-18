@@ -458,6 +458,7 @@ func (r *run) proxyConfig(tc TemplateContext) ([]byte, []proxy.Guard, error) {
 		// Grader.Client's spend, under the same cap (gradeMeter); when the session and grading
 		// begin, for the request cap (beginSession, beginGrading).
 		cfg.HostSpendFile = sandbox.HostSpendFile
+		cfg.HasExercise = r.spec.Exercise != nil // the exercise's phases (setExercisePhase)
 	}
 	if r.store.harness != nil && !r.h.ToolsOnly { // a tools-only harness's key stays on the host
 		if err := add(r.store.harness); err != nil {

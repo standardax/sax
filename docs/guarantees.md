@@ -57,6 +57,7 @@ did. The promises in this document are made against four adversaries, in the ord
 | [Guards](#guards): vendor spend caps | yes | yes | yes, but for grading-time spend by code the agent wrote | best effort, as for guards |
 | [The agent's blindness](#the-agents-blindness) | yes | yes | yes for which guard or check stopped a request; no for which query keys, headers and paths are watched | as for gaming the grader |
 | [The static probe](#the-static-probe-sax-check) | bounds sax's own client, not an agent | | | |
+| [The exercise](#the-exercise): the app's traffic and environment apart from the agent's | yes | yes | yes | yes, with the gaps under "Not covered" |
 | [The crawl](#the-crawl) | what's kept from a crawler's pages, where crawled text and a service's key go, and what it spends; not what a crawler does on the site | | | |
 
 **Parser-differential hardening is frozen.** No new server-family modeling goes into the proxy's request readers. A
@@ -130,6 +131,10 @@ index, a line a section.
     a failed create or cancel, a job made despite a 401 or 403 at its create, pages fetched after a cancel, bare polls
     after a refused skip, a key in the environment, a TLS-inspecting proxy, and a hosted crawl's byte cap spent before
     the filter.
+13. [The exercise](#the-exercise): the app told apart by a phase marker and fresh connections, not an identity of its
+    own; one cookie jar; Go-suite transitions across it are temporal; grading's snapshot predates it; an in-flight call
+    cut at settle or logged late; a disk-filling app voids; refusals before a request is read; the app's processes
+    count toward the trace's bounds; Modal's exec environment.
 
 **Release bar.** A public release ships only when all of these hold:
 
@@ -2388,3 +2393,52 @@ form no step decodes) isn't caught. A hosted crawl downloads up to its calls tim
 collecting a job's pages at `max_mb` of bodies before the filter, so large pages the filter drops can crowd out later
 ones it would keep, and the inventory's `bytes` counts the bodies collected; and a failed read of a finished job's
 pages discards them, though they were charged.
+
+## The exercise
+
+A case's exercise (`Exercise`; [trying the work](check/config-v2.md#trying-the-work-exercise)) starts the app the agent built after its last turn
+and sends it requests, as a user would. These promises are about keeping the app's traffic apart from the agent's,
+and the agent's processes and secrets out of the app's reach; what the app does with what it's given is the app's.
+
+- Before the app starts, every process of the agent's is stopped and checked gone, its IPC removed and grading's
+  snapshot made; the run's token (`{{run.token}}`) is made only then, so no agent turn or process sees it. A backend
+  without root exec, a sidecar beside the exercise (services, local MCP servers, a browser, a person), or a URL that
+  isn't plain http to localhost or 127.0.0.1 at a port voids the run; nothing is started
+  (`TestExerciseRuns`, `TestExerciseVoids`, `TestExerciseNeedsRoot`, `TestExerciseDocker`).
+- The app runs as the agent's user, in the agent's folder, with only its own environment: `PATH`, `HOME`, World.Env,
+  the proxy's settings, the agent variables of the credentials the agent was given or handed over (placeholders; a
+  signing credential's real value) and the provider's SMTP server. Every other variable of the container is unset, and
+  no value is on any command line, on the host or in the container (`TestExerciseNoValueOnArgv`, `TestExerciseDocker`).
+- The proxy stamps a request as the app's (source `exercise`) only when it comes from the agent's container on a
+  connection accepted while the host's file named an exercise phase, with the phase read when the request arrives,
+  before its body. A request on a connection opened earlier (a kept-alive tunnel, a plain HTTP connection, a CONNECT
+  sent on one, a transparent connection) stays the agent's; a phase the proxy can't read once the exercise began is
+  `unknown`, which voids the exercise (`TestExerciseOnlyNewConnections`, `TestExerciseConnectionsBeforeIt`,
+  `TestExerciseKeepAliveFollowsPhase`, `TestExercisePhaseAtArrival`, `TestExerciseUnreadableFile`,
+  `TestCollectExerciseUnknownPhase`).
+- The window closes before the app is stopped: phase `shutdown` (never proof), then every process of the agent's
+  user is frozen (SIGSTOP), so nothing the app queued changes the vendor before the read after; then the vendor's
+  state is read after it, then the app is let go and signaled (SIGTERM to its process group, SIGKILL after a grace, then every process of the agent's
+  user, checked gone, also when its process ID never came back). What its shutdown sends is stamped `shutdown`
+  (`TestExerciseTimeline`, `TestExerciseStartFailedStillKills`, `TestExerciseDocker`). A failed write of the shutdown
+  phase or of its clear makes the run incomplete (`TestExercisePhaseWritesFail`).
+- Grading hasn't begun while the app runs: its requests count against the agent's request cap and vendor cap, a
+  request past the cap fails the run as the agent's would, and the fault rules read the app's requests as the agent's
+  (`TestExerciseTimeline`, `TestExerciseRequestFaults`, `TestHostSpendWritesKeepFields`).
+- sax's own side failing (curl or kill that can't run, the proxy's lines that can't be read, a run canceled
+  mid-exercise) voids the run, never fails the app; the app's own failures (no ready, an exit, a timeout, an answer
+  over 1 MiB or headers over 16 KiB) fail it, and an exercise that didn't run leaves the record unobserved
+  (`TestExerciseVoids`, `TestExerciseProxyReadFails`, `TestExerciseFailures`, `TestUSDLimitSkipsExercise`).
+- Processes that start once the agent's were stopped are never the agent's in the process trace
+  (`TestAgentProcessesBeforeIsolation`).
+
+**Not covered:** the app is told apart by a phase marker and fresh connections, not a proxy identity of its own (so
+sidecars are refused beside it); every request the exercise sends shares one cookie jar, as one browser session; a
+transition read across the exercise in a Go suite is temporal, so a late effect of the agent's build may land in the
+window; grading commands read the snapshot made before the exercise, not what the app changed; a slow legitimate
+call still in flight when settle's idle time passes may be cut off (raise `until_idle`), and one the proxy logs after
+the app's requests were collected goes to grading's record; an app that fills the container's disk can make curl fail
+as sax's side (a void, not the app's failure); a refusal the proxy writes before reading a request (a CONNECT's, a
+transparent connection's) is the agent's line; a chatty app's processes count
+toward the process trace's bounds; and on Modal, the backend passes an exec's environment through its own command
+line inside the sandbox.

@@ -376,7 +376,7 @@ Exercise is what a case's exercise did: sax started the app the agent left after
 | `failed`, omitempty | string | Failed says why the app failed the exercise ("the app didn't start", "ready never answered", "the request signup timed out"), "" when it didn't; Void says why sax's own side failed it (the sandbox or the proxy), which makes the run void. |
 | `void`, omitempty | string | why sax's own side failed the exercise (the run is void) |
 | `log`, omitempty | array of string | Log is the last lines the app printed, redacted. |
-| `isolated`, omitempty | number (nanoseconds) | Start and End bound the exercise, since Record.Started: from just before the app started to its stop. Isolated is when every process of the agent's had been stopped, before the verify reads before the exercise. |
+| `isolated`, omitempty | number (nanoseconds) | Start and End bound the exercise, since Record.Started: from just before the app started to the window's close (phase shutdown), before the verify read after it. Isolated is when every process of the agent's had been stopped, before the verify reads before the exercise. |
 | `start` | number (nanoseconds) | just before the app started |
 | `end` | number (nanoseconds) | when sax closed its window (after settle): nothing the app sends after it proves |
 | `stopping`, omitempty | number (nanoseconds) | Stopping is when sax signaled the app to stop, after the verify reads after the exercise: a read after the exercise counts only when it lies between End and Stopping. 0 in a record from before it was kept. |

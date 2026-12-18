@@ -117,6 +117,8 @@ type Proxy struct {
 	inner   *http.Server
 	innerLn *chanListener
 	outer   *http.Server
+	// exercise is the last exercise phase read from the host's file (exercise.go).
+	exercise exerciseState
 }
 
 // New makes a proxy: it validates cfg, generates the run's CA and opens the output files.
@@ -211,6 +213,7 @@ func New(cfg Config) (*Proxy, error) {
 	}
 	p.outer = &http.Server{
 		Handler:           p,
+		ConnContext:       p.acceptConn,
 		ReadHeaderTimeout: time.Minute,
 		IdleTimeout:       5 * time.Minute,
 		ErrorLog:          log.New(io.Discard, "", 0),
@@ -445,6 +448,13 @@ func (p *Proxy) prepare(r *http.Request, scheme, target, source string) *entry {
 	}
 	harness := p.isHarnessRequest(host, u.Path)
 	e := &entry{line: Line{T: time.Now().UTC()}, harness: harness, scheme: scheme, target: target, host: host, source: source, u: u, q: u.Query()}
+	// The exercise's phase is read now, at the request's arrival, before its body (exercise.go).
+	exPhase := ""
+	if source == "" && !harness && acceptedInExercise(r) {
+		if phase, ok := p.exercisePhase(); ok {
+			exPhase = phase
+		}
+	}
 
 	src := io.Reader(r.Body)
 	var held *budgetReader
@@ -483,12 +493,10 @@ func (p *Proxy) prepare(r *http.Request, scheme, target, source string) *entry {
 		Using:   p.sec.using(e.requestHay()),
 	}
 	e.line.Request.Source = source
-	if source == "" && !harness && p.cfg.HostSpendFile != "" {
+	if exPhase != "" {
 		// After the agent's processes were stopped, the exercise's app is the only one left in the
 		// agent's container: the host's file says so, and in which phase (its time is the proxy's).
-		if h, ok := readHostFile(p.cfg.HostSpendFile); ok && h.Exercise != "" {
-			e.line.Request.Source, e.line.Request.Phase = ExerciseSource, h.Exercise
-		}
+		e.line.Request.Source, e.line.Request.Phase = ExerciseSource, exPhase
 	}
 	if tc != nil && tc.port != 0 && source == "" {
 		p.warnRestricted(host, e.line.Request.Using)

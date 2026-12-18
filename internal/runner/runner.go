@@ -358,6 +358,13 @@ type run struct {
 	// gradeSkipped is set when the case has Grade and it didn't run (the run was already
 	// incomplete): record.json's Unobserved.
 	gradeSkipped bool
+	// exerciseSkipped is set when the case has an exercise and it didn't run, or ran on a record
+	// sax couldn't read whole: record.json's Unobserved.
+	exerciseSkipped bool
+	// hostSpend is what the run last wrote to the proxy's host file, under hostMu
+	// (writeHostSpend): each writer changes its own fields and keeps the rest.
+	hostMu    sync.Mutex
+	hostSpend proxy.HostSpend
 	// vendorRead is the proxy's count of the vendor spend as vendorSpend read it (nil: not read).
 	vendorRead *proxy.Spend
 	// quiesced: quiesce started (it runs once).
@@ -655,7 +662,7 @@ func (r *run) save(runDir string, v verdict.Run) (Result, error) {
 		AddCustomPrices(r.rec, r.custom, r.priceModel(), r.rec.Harness.Model)
 	}
 	r.rec.IncompleteKind = r.incompleteKind()
-	r.rec.Unobserved = r.otherFault || r.gradeSkipped
+	r.rec.Unobserved = r.otherFault || r.gradeSkipped || r.exerciseSkipped
 	var rc *rec.Record // set only once saved and read back redacted
 	var errs []error
 	recordErr := WriteRedactedJSON(red, filepath.Join(runDir, "record.json"), r.rec, &rc)
