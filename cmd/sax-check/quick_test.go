@@ -121,13 +121,13 @@ func TestQuickHarness(t *testing.T) {
 		}
 	}
 	cfg := t.TempDir()
-	if h, err := quickHarness(cfg, env("CODEX_API_KEY")); err != nil || h != "codex" {
+	if h, err := quickHarness(cfg, "", env("CODEX_API_KEY")); err != nil || h != "codex" {
 		t.Errorf("one key: %s %v", h, err)
 	}
-	if _, err := quickHarness(cfg, env("CODEX_API_KEY", "ANTHROPIC_API_KEY")); err == nil || !strings.Contains(err.Error(), "pass -harness") {
+	if _, err := quickHarness(cfg, "", env("CODEX_API_KEY", "ANTHROPIC_API_KEY")); err == nil || !strings.Contains(err.Error(), "pass -harness") {
 		t.Errorf("two keys: %v", err)
 	}
-	if h, err := quickHarness(cfg, env()); err != nil || h == "" {
+	if h, err := quickHarness(cfg, "", env()); err != nil || h == "" {
 		t.Errorf("no key: %s %v", h, err)
 	}
 }
@@ -162,9 +162,27 @@ func TestQuickFolders(t *testing.T) {
 		}
 	}
 	var out, errb bytes.Buffer
-	pendingQuick = &quickMarker{dir: filepath.Join(parent, "stale")}
-	entry(context.Background(), []string{"--quick", "experience", "run", "-config", suiteExample, "-all"}, &out, &errb)
+	// A command refused after quickOp set the marker (-estimate-only with --fail-on) leaves none.
+	entry(context.Background(), []string{"--quick", "experience", "run", "-config", suiteExample, "-run-dir", filepath.Join(parent, "q2"), "-estimate-only",
+		"-harness", "codex", "--fail-on", "experience.pass_rate:min=1%"}, &out, &errb)
 	if pendingQuick != nil {
 		t.Error("pendingQuick outlived its command")
+	}
+	// A run's own files (a snapshot holding a quick.json) never make a folder a quick run's.
+	run := filepath.Join(full, "case", "claude-code", "0")
+	os.MkdirAll(filepath.Join(run, "snap", "work"), 0o700)
+	os.WriteFile(filepath.Join(run, "record.json"), []byte("{}"), 0o600)
+	os.WriteFile(filepath.Join(run, "snap", "work", quickFile), []byte("{}"), 0o600)
+	if quickBelow(full) {
+		t.Error("a snapshot's quick.json counted")
+	}
+	// --quick refuses -store; -harness-key-env chooses the harness.
+	o, _ := commandOp([]string{"experience", "run", "-config", suiteExample, "-store", "s3://x"}, defaultLowering)
+	var plan bytes.Buffer
+	if _, err := quickOp(o, &plan); err == nil {
+		t.Error("--quick with -store")
+	}
+	if h, err := quickHarness(t.TempDir(), "codex=MY_KEY", func(string) string { return "x" }); err != nil || h != "codex" {
+		t.Errorf("-harness-key-env: %s %v", h, err)
 	}
 }

@@ -79,7 +79,7 @@ func quickOp(o op, w io.Writer) (op, error) {
 	i := slices.Index(o.Args, "--")
 	pre, args := o.Args[:i], o.Args[i+2:]
 	for _, a := range args {
-		if n, _, _, ok := flagName(a); ok && slices.Contains([]string{"case", "all", "id", "label", "tag", "page", "changed", "n", "wording", "runners", "plan", "suite-dir"}, n) {
+		if n, _, _, ok := flagName(a); ok && slices.Contains([]string{"case", "all", "id", "label", "tag", "page", "changed", "n", "wording", "runners", "plan", "suite-dir", "store"}, n) {
 			return o, fmt.Errorf("--quick chooses the cases, one run each and the first task version: leave out -%s", n)
 		}
 	}
@@ -93,7 +93,7 @@ func quickOp(o op, w io.Writer) (op, error) {
 		args = dropFlag(args, "harness")
 	}
 	if h == "" {
-		if h, err = quickHarness(filepath.Dir(flagValue(pre, "config")), os.Getenv); err != nil {
+		if h, err = quickHarness(filepath.Dir(flagValue(pre, "config")), flagValue(args, "harness-key-env"), os.Getenv); err != nil {
 			return o, err
 		}
 	}
@@ -139,7 +139,14 @@ func quickOp(o op, w io.Writer) (op, error) {
 // quickHarness is --quick's harness without -harness: the one default harness whose key is set
 // (its variable, as sax.lock in the config's folder names it); sax's default when none is (its
 // run then says the key is missing). Several set is refused: which one is the person's choice.
-func quickHarness(cfgDir string, getenv func(string) string) (string, error) {
+func quickHarness(cfgDir, keyEnv string, getenv func(string) string) (string, error) {
+	if keyEnv != "" {
+		// -harness-key-env chose the key: its harness (harness=VAR), else sax's default's.
+		if h, _, ok := strings.Cut(strings.Split(keyEnv, ",")[0], "="); ok && strings.TrimSpace(h) != "" {
+			return strings.TrimSpace(h), nil
+		}
+		return harness.Default, nil
+	}
 	lock := readLock(cfgDir)
 	var set []string
 	for _, h := range defaultHarnesses {
@@ -238,12 +245,17 @@ func quickAbove(dir string) bool {
 // a report reading dir would read that quick run's runs too. Symbolic links aren't followed, as
 // the run readers don't.
 func quickBelow(dir string) bool {
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real // a -run-dir given as a link is read where it points, as the runs are
+	}
 	found := false
 	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		switch {
-		case err != nil:
+		case err != nil || !d.IsDir():
 			return nil
-		case d.IsDir() && p != dir:
+		case p != dir && skipBelowRun(p, d.Name()):
+			return filepath.SkipDir // a run's own folder: the agent's files, never a run folder's marker
+		case p != dir:
 			if _, err := os.Lstat(filepath.Join(p, quickFile)); err == nil {
 				found = true
 				return filepath.SkipAll
@@ -252,6 +264,17 @@ func quickBelow(dir string) bool {
 		return nil
 	})
 	return found
+}
+
+// skipBelowRun reports whether quickBelow leaves folder p out: a run's folder (it holds
+// record.json; inside are the agent's files, which may hold anything), or a snapshot's or
+// sandbox's folder by its name.
+func skipBelowRun(p, name string) bool {
+	if slices.Contains([]string{"snap", "start", "work", "home", "bin", "node_modules", ".git"}, name) || strings.HasPrefix(name, ".exec-") {
+		return true
+	}
+	_, err := os.Lstat(filepath.Join(p, "record.json"))
+	return err == nil
 }
 
 // quickRunGuard refuses a run without --quick into a quick run's folder (or one above or below
@@ -266,7 +289,7 @@ func quickRunGuard(o op, quick bool) error {
 	case o.Handler == opCheck && !reportOp(o):
 		p, _ := parsedCheck(o.Args)
 		dir = p.runDir
-	case c == "run" || c == "fix" || c == "pick":
+	case c == "run" || c == "fix" || c == "pick" || c == "validate" && boolFlag(suiteArgs(o), "live"):
 		dir = flagValue(suiteArgs(o), "run-dir")
 	}
 	if dir == "" {
