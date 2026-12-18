@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -50,6 +51,7 @@ func TestConfigFix(t *testing.T) {
           to: ['bounced+{{run.id}}@test.acme-mail.example']
           subject: {{run.id}}   # the run's own subject
           zip: 02139
+          flag: on
         save: {email_id: id}
     verify:
       - reads: 'GET /emails/{{setup.email_id}}'
@@ -59,16 +61,16 @@ func TestConfigFix(t *testing.T) {
 	dir, out, code := fixConfig(t, cases, false)
 	b, _ := os.ReadFile(filepath.Join(dir, "sax.yaml"))
 	got := string(b)
-	for _, want := range []string{"    docs: [https://", "          subject: '{{run.id}}'   # the run's own subject\n", "          zip: '02139'\n"} {
+	for _, want := range []string{"    docs: [https://", "          subject: '{{run.id}}'   # the run's own subject\n", "          zip: 02139\n", "          flag: 'on'\n"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q:\n%s\n%s", want, got, out)
 		}
 	}
-	if code != 0 || !strings.Contains(out, "made 3 fixes") || !strings.Contains(out, "no findings") {
+	if code != 0 || !strings.Contains(out, "made 3 fixes") || !strings.Contains(out, "quoting a number changes what sax reads") {
 		t.Errorf("exit %d:\n%s", code, out)
 	}
 	// Everything else is byte for byte what it was.
-	want := strings.NewReplacer("    doc: [", "    docs: [", "subject: {{run.id}}", "subject: '{{run.id}}'", "zip: 02139", "zip: '02139'").Replace(fixBase + cases)
+	want := strings.NewReplacer("    doc: [", "    docs: [", "subject: {{run.id}}", "subject: '{{run.id}}'", "flag: on", "flag: 'on'").Replace(fixBase + cases)
 	if got != want {
 		t.Errorf("more changed than the fixes:\n%s", got)
 	}
@@ -101,7 +103,7 @@ cases:
 	}
 	body = strings.Replace(body, "{{setup.inbox}}", "'x'", 1)
 	dir, out, _ = fixConfig(t, body, false)
-	if b, _ := os.ReadFile(filepath.Join(dir, "sax.yaml")); string(b) != fixBase+body || !strings.Contains(out, "renaming verfiy to verify touches a key no fix may") {
+	if b, _ := os.ReadFile(filepath.Join(dir, "sax.yaml")); string(b) != fixBase+body || !strings.Contains(out, "renaming verfiy to verify there could change what the config allows or proves") {
 		t.Errorf("verfiy renamed:\n%s\n%s", b, out)
 	}
 	body = `cases:
@@ -125,14 +127,46 @@ cases:
 	}
 }
 
-// TestFixForbidden: the keys no fix may touch, by path.
-func TestFixForbidden(t *testing.T) {
-	for path, want := range map[string]bool{
-		"cases[0].verify[1].body.zip": true, "api.class": true, "keys[0].secret": true, "guards[2].when.to": true,
-		"cases[0].setup[0].body.zip": false, "cases[3].task": false, "cases[0].expect_errors": true,
+// TestFixPlaces: the allowlist by parsed path, and edits a list of forbidden keys alone would let through.
+func TestFixPlaces(t *testing.T) {
+	for _, c := range []struct {
+		path []string
+		ok   bool
+	}{
+		{[]string{"cases", "*", "task"}, true}, {[]string{"cases", "*", "setup", "*", "body", "to", "*"}, true},
+		{[]string{"cases", "*", "verify", "*", "body", "x"}, false}, {[]string{"guards", "*", "when", "to"}, false},
+		{[]string{"cases", "*", "setup", "*", "until", "body", "x"}, false}, {[]string{"api", "class"}, false},
 	} {
-		if got := forbidden(pathKeys(path)...); got != want {
-			t.Errorf("%s: %v", path, got)
+		got := slices.ContainsFunc(fixContexts, func(p []string) bool { return matchPath(p, c.path) })
+		if got != c.ok {
+			t.Errorf("%v: %v", c.path, got)
 		}
+	}
+	for name, body := range map[string]string{
+		// A rename that would make a case list live.
+		"case to cases": "case:\n  - id: x\n    guards: [read-only]\n    task: t\n",
+		// A setup step's key, renamed to the live one.
+		"kye to key": "keys:\n  - {name: prod, class: live, secret: PROD_KEY, key: PROD, role: host}\ncases:\n  - id: x\n    guards: [read-only]\n    docs: [https://acme-mail.example/docs]\n    task: t\n    setup:\n      - delete: /emails/all\n        kye: prod\n    verify:\n      - reads: 'GET /emails/x'\n        body: {last_event: bounced}\n      - reply_mentions: [bounced]\n",
+		// A template inside a guard under a quoted key.
+		"quoted guards key": "\"guards\":\n  - name: g\n    method: POST\n    urls: ['api.acme-mail.example/emails']\n    when:\n      to:\n        regex: {{setup.x}}\n",
+		// A number in a matcher.
+		"number in until": "cases:\n  - id: x\n    guards: [read-only]\n    docs: [https://acme-mail.example/docs]\n    task: t\n    setup:\n      - get: /emails/x\n        until: {body: {code: 0550}}\n    verify:\n      - reads: 'GET /emails/x'\n        body: {last_event: bounced}\n      - reply_mentions: [bounced]\n",
+	} {
+		dir, out, _ := fixConfig(t, body, false)
+		if b, _ := os.ReadFile(filepath.Join(dir, "sax.yaml")); string(b) != fixBase+body {
+			t.Errorf("%s: changed:\n%s\n%s", name, b, out)
+		}
+	}
+	// A character column past a multibyte rune lands on the right byte.
+	body := "cases:\n  - id: x\n    guards: [read-only]\n    docs: [https://acme-mail.example/docs]\n    task: t\n    setup:\n      - post: /emails\n        body: {subject: héllo wörld, flag: on}\n    verify:\n      - reads: 'GET /emails/x'\n        body: {last_event: bounced}\n      - reply_mentions: [bounced]\n"
+	dir, out, _ := fixConfig(t, body, false)
+	if b, _ := os.ReadFile(filepath.Join(dir, "sax.yaml")); !strings.Contains(string(b), "{subject: héllo wörld, flag: 'on'}") {
+		t.Errorf("unicode:\n%s\n%s", b, out)
+	}
+	// CR line ends are refused.
+	crlf := strings.ReplaceAll(body, "\n", "\r\n")
+	dir, _, _ = fixConfig(t, crlf, false)
+	if b, _ := os.ReadFile(filepath.Join(dir, "sax.yaml")); string(b) != fixBase+crlf {
+		t.Errorf("CRLF changed")
 	}
 }

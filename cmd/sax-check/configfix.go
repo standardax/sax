@@ -1,13 +1,16 @@
 package main
 
 // config check --fix: the mechanical fixes config check can make by itself, each an edit of the
-// source bytes at a finding's place, never a rewrite of the file: quoting a value that starts with
-// {{ (V-YAML-TEMPLATE), quoting a scalar other YAML readers would retype (W-QUOTE), and renaming a
-// misspelled key to the one it's closest to (V-UNKNOWN). None ever touches a key's class, local,
-// a secret, guards, allow, expect_errors or a proof fact: a fix there could add authority or
-// weaken a proof, so it stays the author's (docs/check/config-v2.md, "Fixes").
+// source bytes at a finding's place, never a rewrite of the file. A fix is made only in the
+// places an allowlist names: text a case's task or summary holds, a setup or teardown step's body,
+// and renames to a handful of text keys (fixContexts, renameTargets). Its place is the parsed
+// file's own key path of the edited node, never a guess, and every key under a renamed one is
+// checked too. Anything that could add authority or change a proof (a key's class, live, a secret,
+// guards, allow, expect_errors, the exercise, criteria, a fact) is outside the allowlist and is
+// listed for the author (docs/check/config-v2.md, "Fixes").
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -15,25 +18,44 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/standardax/sax/internal/configv2"
 )
 
-// fixForbidden are the keys under which (or to which) no mechanical fix is made.
-var fixForbidden = []string{"class", "local", "secret", "guards", "guard_tests", "allow", "expect_errors", "keys", "live",
+// fixContexts are the key paths a quoting fix may edit: "*" is any list item or key, "**" any
+// depth. A setup or teardown step's body is text the vendor gets; a case's task, its versions,
+// summary and follow-up are text the agent gets.
+var fixContexts = [][]string{
+	{"cases", "*", "task"}, {"cases", "*", "task", "*"}, {"cases", "*", "task", "*", "*"}, {"cases", "*", "summary"},
+	{"cases", "*", "follow_up"}, {"cases", "*", "setup", "*", "body", "**"}, {"cases", "*", "teardown", "*", "body", "**"},
+}
+
+// renameTargets are the keys a rename may make, by where the key sits: text the agent or a
+// report reads, never a key that adds authority or decides anything.
+var renameTargets = map[string][]string{
+	"":        {"product"},
+	"cases.*": {"task", "summary", "docs", "tags"},
+}
+
+// fixForbidden are keys that may never sit under a renamed key.
+var fixForbidden = []string{"class", "local", "secret", "guards", "guard_tests", "allow", "expect_errors", "keys", "key", "live",
 	"verify", "advise", "criteria", "exercise", "reads", "calls", "app_calls", "state", "app_state", "response",
-	"reply_mentions", "any", "not", "standard", "go_ahead"}
+	"reply_mentions", "any", "not", "standard", "go_ahead", "include", "api", "patterns", "not_secrets", "secret_formats"}
 
 // fixableCodes are the findings --fix knows how to make.
 var fixableCodes = []string{"V-YAML-TEMPLATE", "W-QUOTE", "V-UNKNOWN"}
 
-// maxFixRounds bounds --fix's rounds: a template the decoder stops at is one finding a round.
+// maxFixRounds bounds --fix's rounds: one fix a round, the findings read again after each.
 const maxFixRounds = 50
 
 // fixEdit is one edit: a span of a line of a file replaced.
 type fixEdit struct {
 	file       string // as the finding names it, relative to the config's folder
 	line       int    // 1-based
+	col        int    // 1-based, in characters, as the finding and the parser count
 	start, end int    // byte offsets in the line
 	old, new   string
 	code, why  string
@@ -41,48 +63,17 @@ type fixEdit struct {
 	before, after string
 }
 
-// pathKeys are a finding's path's keys: "cases[2].verify[0].body.zip" is cases, verify, body, zip.
-func pathKeys(path string) []string {
-	var out []string
-	for _, part := range strings.Split(path, ".") {
-		if i := strings.IndexByte(part, '['); i >= 0 {
-			part = part[:i]
+// byteOffset is the byte offset of 1-based character column col on line, -1 past its end.
+func byteOffset(line string, col int) int {
+	off := 0
+	for c := 1; c < col; c++ {
+		if off >= len(line) {
+			return -1
 		}
-		if part != "" {
-			out = append(out, part)
-		}
+		_, n := utf8.DecodeRuneInString(line[off:])
+		off += n
 	}
-	return out
-}
-
-// forbidden reports whether any key is one no fix may touch.
-func forbidden(keys ...string) bool {
-	return slices.ContainsFunc(keys, func(k string) bool { return slices.Contains(fixForbidden, k) })
-}
-
-var keyLineRE = regexp.MustCompile(`^(\s*)(?:-\s+)*([A-Za-z0-9_.-]+)\s*:`)
-
-// ancestorKeys are the block keys above line i (0-based) at col (1-based), nearest first: for a
-// finding the decoder stopped at, which has no path.
-func ancestorKeys(lines []string, i, col int) []string {
-	var out []string
-	indent := col - 1
-	if m := keyLineRE.FindStringSubmatch(lines[i]); m != nil {
-		out = append(out, m[2])
-		indent = len(m[1])
-	}
-	for j := i - 1; j >= 0 && indent > 0; j-- {
-		m := keyLineRE.FindStringSubmatch(lines[j])
-		if m == nil {
-			continue
-		}
-		keyCol := strings.Index(lines[j], m[2])
-		if keyCol < indent {
-			out = append(out, m[2])
-			indent = keyCol
-		}
-	}
-	return out
+	return off
 }
 
 // scalarEnd is where a plain scalar starting at start ends on line: at a comment, or, inside a
@@ -111,50 +102,40 @@ func trimEnd(line string, i int) int {
 	return i
 }
 
-// inFlow reports whether col (0-based) on line sits inside a [ or { the line opens.
-func inFlow(line string, col int) bool {
-	depth := 0
-	for _, c := range line[:col] {
-		switch c {
-		case '[', '{':
-			depth++
-		case ']', '}':
-			depth--
-		}
-	}
-	return depth > 0
-}
-
 // singleQuoted is s as a YAML single-quoted scalar.
 func singleQuoted(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
-var didYouMeanRE = regexp.MustCompile(`^did you mean ([A-Za-z0-9_.-]+)\?$`)
+var didYouMeanRE = regexp.MustCompile(`^did you mean ([A-Za-z0-9_]+)\?$`)
 
-// editFor is the edit that makes a finding's fix, or why it can't be made mechanically.
+// wQuoteSafe reports whether a W-QUOTE finding is about a value sax already reads as text (a YAML
+// 1.1 boolean or .inf): quoting it changes nothing sax reads. A number another reader would
+// retype stays the author's: quoting it would change what sax sends.
+func wQuoteSafe(msg string) bool {
+	return strings.Contains(msg, "is a boolean to YAML 1.1 readers") || strings.Contains(msg, "is a number to other YAML readers")
+}
+
+// editFor is the edit that would make a finding's fix (its place still to be checked against the
+// allowlist once parsed), or why none can be made.
 func editFor(d configv2.Diagnostic, lines []string) (fixEdit, string) {
 	if d.Line < 1 || d.Line > len(lines) || d.Col < 1 {
 		return fixEdit{}, "no place to edit"
 	}
 	line := lines[d.Line-1]
-	col := d.Col - 1
-	if col >= len(line) {
+	start := byteOffset(line, d.Col)
+	if start < 0 || start >= len(line) {
 		return fixEdit{}, "no place to edit"
 	}
-	keys := pathKeys(d.Path)
-	if d.Path == "" {
-		keys = ancestorKeys(lines, d.Line-1, d.Col)
-	}
-	e := fixEdit{file: d.File, line: d.Line, code: d.Code}
+	e := fixEdit{file: d.File, line: d.Line, col: d.Col, start: start, code: d.Code}
 	switch d.Code {
 	case "V-YAML-TEMPLATE", "W-QUOTE":
-		if forbidden(keys...) {
-			return fixEdit{}, "it's under " + strings.Join(keys, " > ") + ": quote it yourself, if that's what you mean"
+		if d.Code == "W-QUOTE" && !wQuoteSafe(d.Message) {
+			return fixEdit{}, "quoting a number changes what sax reads: quote it yourself if you mean text"
 		}
-		if c := line[col]; c == '\'' || c == '"' {
+		if c := line[start]; c == '\'' || c == '"' {
 			return fixEdit{}, "already quoted"
 		}
-		e.start, e.end = col, scalarEnd(line, col, inFlow(line, col))
-		e.old = line[e.start:e.end]
+		e.end = scalarEnd(line, start, strings.ContainsAny(line[:start], "[{"))
+		e.old = line[start:e.end]
 		if e.old == "" || d.Code == "V-YAML-TEMPLATE" && !strings.HasPrefix(e.old, "{{") {
 			return fixEdit{}, "no value at its place"
 		}
@@ -164,17 +145,13 @@ func editFor(d configv2.Diagnostic, lines []string) (fixEdit, string) {
 		if m == nil {
 			return fixEdit{}, "no single close key"
 		}
-		e.start, e.end = col, col
+		e.end = start
 		for e.end < len(line) && line[e.end] != ':' && line[e.end] != ' ' && line[e.end] != '\t' {
 			e.end++
 		}
-		e.old, e.new = line[e.start:e.end], m[1]
-		rest := strings.TrimLeft(line[e.end:], " \t")
-		if e.old == "" || !strings.HasPrefix(rest, ":") || strings.ContainsAny(e.old, `'"{}[],`) {
+		e.old, e.new = line[start:e.end], m[1]
+		if e.old == "" || !strings.HasPrefix(strings.TrimLeft(line[e.end:], " \t"), ":") || strings.ContainsAny(e.old, `'"{}[],`) {
 			return fixEdit{}, "no plain key at its place"
-		}
-		if forbidden(append(keys, e.old, e.new)...) {
-			return fixEdit{}, "renaming " + e.old + " to " + m[1] + " touches a key no fix may: rename it yourself"
 		}
 		e.why = "renamed"
 	default:
@@ -183,9 +160,124 @@ func editFor(d configv2.Diagnostic, lines []string) (fixEdit, string) {
 	return e, ""
 }
 
-// configFix is config check --fix: rounds of findings and their edits until nothing fixable is
-// left, each round's edits checked by loading the config again (a fix must remove its finding and
-// add none). --dry-run prints the edits as a diff and writes nothing.
+// yamlPath finds the node at line and col in doc (a value for a quote, a mapping key for a
+// rename) and is its key path, list items as "*"; under is the node a rename's key holds. ok is
+// false when no node starts there.
+func yamlPath(doc *yaml.Node, line, col int, key bool) (path []string, under *yaml.Node, ok bool) {
+	var walk func(n *yaml.Node, at []string) bool
+	walk = func(n *yaml.Node, at []string) bool {
+		switch n.Kind {
+		case yaml.DocumentNode:
+			for _, c := range n.Content {
+				if walk(c, at) {
+					return true
+				}
+			}
+		case yaml.SequenceNode:
+			item := append(slices.Clone(at), "*")
+			for _, c := range n.Content {
+				if !key && c.Line == line && c.Column == col {
+					path, under, ok = item, c, true
+					return true
+				}
+				if walk(c, item) {
+					return true
+				}
+			}
+		case yaml.MappingNode:
+			for i := 0; i+1 < len(n.Content); i += 2 {
+				k, v := n.Content[i], n.Content[i+1]
+				here := append(slices.Clone(at), k.Value)
+				if key && k.Line == line && k.Column == col {
+					path, under, ok = at, v, true
+					return true
+				}
+				if !key && v.Line == line && v.Column == col {
+					path, under, ok = here, v, true
+					return true
+				}
+				if walk(v, here) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	walk(doc, nil)
+	return path, under, ok
+}
+
+// matchPath reports whether path matches a pattern of fixContexts.
+func matchPath(pattern, path []string) bool {
+	for i, p := range pattern {
+		if p == "**" {
+			return len(path) >= i
+		}
+		if i >= len(path) || p != "*" && p != path[i] {
+			return false
+		}
+	}
+	return len(path) == len(pattern)
+}
+
+// keysUnder are every mapping key in n's subtree.
+func keysUnder(n *yaml.Node) []string {
+	var out []string
+	var walk func(*yaml.Node)
+	walk = func(n *yaml.Node) {
+		if n.Kind == yaml.MappingNode {
+			for i := 0; i+1 < len(n.Content); i += 2 {
+				out = append(out, n.Content[i].Value)
+			}
+		}
+		for _, c := range n.Content {
+			walk(c)
+		}
+	}
+	walk(n)
+	return out
+}
+
+// placeAllowed checks an edit's place in the edited file b: the quoted value's own key path in
+// fixContexts, or the renamed key's place and target in renameTargets with nothing forbidden
+// under it. It's why not, or "".
+func placeAllowed(e fixEdit, b []byte) string {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(b, &doc); err != nil {
+		return "the file doesn't parse after the edit"
+	}
+	if e.code == "V-UNKNOWN" {
+		path, under, ok := yamlPath(&doc, e.line, e.col, true)
+		if !ok {
+			return "no key at its place"
+		}
+		where := strings.Join(path, ".")
+		if len(path) == 2 && path[0] == "cases" {
+			where = "cases.*"
+		}
+		if !slices.Contains(renameTargets[where], e.new) {
+			return "renaming " + e.old + " to " + e.new + " there could change what the config allows or proves: rename it yourself"
+		}
+		if slices.ContainsFunc(keysUnder(under), func(k string) bool { return slices.Contains(fixForbidden, k) }) {
+			return "what " + e.old + " holds has a key no fix may touch: rename it yourself"
+		}
+		return ""
+	}
+	path, _, ok := yamlPath(&doc, e.line, e.col, false)
+	if !ok {
+		return "no value at its place once quoted"
+	}
+	for _, p := range fixContexts {
+		if matchPath(p, path) {
+			return ""
+		}
+	}
+	return "it's at " + strings.Join(path, " > ") + ", where quoting could change what the config allows or proves: quote it yourself"
+}
+
+// configFix is config check --fix: one fix a round, each checked against the allowlist in the
+// parsed file and by checking the config again (it must remove its finding and add no error),
+// until nothing fixable is left. --dry-run prints the edits as a diff and writes nothing.
 func configFix(path string, dryRun bool, stdout, stderr io.Writer) int {
 	if b, err := os.ReadFile(path); err != nil {
 		fmt.Fprintln(stderr, err)
@@ -198,12 +290,6 @@ func configFix(path string, dryRun bool, stdout, stderr io.Writer) int {
 	files := map[string][]byte{} // what the fixes changed, by name in dir
 	var made []fixEdit
 	var skipped []string
-	read := func(name string) ([]byte, error) {
-		if b, ok := files[name]; ok {
-			return b, nil
-		}
-		return os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
-	}
 	work, err := os.MkdirTemp("", "sax-check-fix-")
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -214,53 +300,54 @@ func configFix(path string, dryRun bool, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	load := func() configv2.Diagnostics {
-		_, ds := configv2.Load(filepath.Join(work, filepath.Base(path)))
-		return ds
-	}
+	read := func(name string) ([]byte, error) { return os.ReadFile(filepath.Join(work, filepath.FromSlash(name))) }
+	check := func() configv2.Diagnostics { return checkDiagnostics(filepath.Join(work, filepath.Base(path))) }
 	tried := map[string]bool{}
-	before := load()
+	before := check()
 	for round := 0; round < maxFixRounds; round++ {
-		var edits []fixEdit
+		progressed := false
 		for _, d := range before {
-			key := fmt.Sprintf("%s:%d:%d:%s", d.File, d.Line, d.Col, d.Code)
+			key := fmt.Sprintf("%s:%d:%d:%s:%s", d.File, d.Line, d.Col, d.Code, d.Path)
 			if !slices.Contains(fixableCodes, d.Code) || tried[key] {
 				continue
 			}
 			tried[key] = true
+			where := fmt.Sprintf("%s:%d:%d %s", d.File, d.Line, d.Col, d.Code)
 			b, err := read(d.File)
 			if err != nil {
-				skipped = append(skipped, fmt.Sprintf("%s: %v", d.String(), err))
+				skipped = append(skipped, where+" not fixed: "+err.Error())
 				continue
 			}
-			e, why := editFor(d, strings.Split(string(b), "\n"))
-			if why != "" {
-				skipped = append(skipped, fmt.Sprintf("%s:%d:%d %s not fixed: %s", d.File, d.Line, d.Col, d.Code, why))
+			if bytes.ContainsRune(b, '\r') {
+				skipped = append(skipped, where+" not fixed: the file has CR line ends")
 				continue
 			}
-			edits = append(edits, e)
-		}
-		if len(edits) == 0 {
-			break
-		}
-		for _, e := range edits {
-			b, _ := read(e.file)
 			lines := strings.Split(string(b), "\n")
-			l := lines[e.line-1]
-			if e.end > len(l) || l[e.start:e.end] != e.old {
-				continue // two edits on one line: the next round makes the other
+			e, why := editFor(d, lines)
+			if why != "" {
+				skipped = append(skipped, where+" not fixed: "+why)
+				continue
 			}
-			lines[e.line-1] = l[:e.start] + e.new + l[e.end:]
-			e.before, e.after = l, lines[e.line-1]
+			e.before = lines[e.line-1]
+			lines[e.line-1] = e.before[:e.start] + e.new + e.before[e.end:]
+			e.after = lines[e.line-1]
 			nb := []byte(strings.Join(lines, "\n"))
-			after, ok := checkFix(work, path, e, nb, before, load)
+			if why := placeAllowed(e, nb); why != "" {
+				skipped = append(skipped, where+" not fixed: "+why)
+				continue
+			}
+			after, ok := tryEdit(work, e, nb, b, before, check)
 			if !ok {
-				skipped = append(skipped, fmt.Sprintf("%s:%d:%d %s not fixed: the edit didn't remove the finding, or added another", e.file, e.line, e.start+1, e.code))
-				restoreWork(work, e.file, b)
+				skipped = append(skipped, where+" not fixed: the edit didn't remove the finding, or added a problem")
 				continue
 			}
 			files[e.file], before = nb, after
 			made = append(made, e)
+			progressed = true
+			break // the findings' places moved: read them again
+		}
+		if !progressed {
+			break
 		}
 	}
 	for _, e := range made {
@@ -269,56 +356,64 @@ func configFix(path string, dryRun bool, stdout, stderr io.Writer) int {
 	for _, s := range skipped {
 		fmt.Fprintln(stdout, s)
 	}
-	if len(made) == 0 {
+	switch {
+	case len(made) == 0:
 		fmt.Fprintln(stdout, "no mechanical fixes")
-	}
-	if !dryRun {
-		for _, name := range sortedKeys(files) {
+	case dryRun:
+		fmt.Fprintf(stdout, "--dry-run: %d fixes, nothing written\n", len(made))
+	default:
+		names := make([]string, 0, len(files))
+		for n := range files {
+			names = append(names, n)
+		}
+		slices.Sort(names)
+		for _, name := range names {
 			if err := writeInside(dir, name, files[name]); err != nil {
 				fmt.Fprintln(stderr, err)
 				return 1
 			}
 		}
-		if len(made) > 0 {
-			fmt.Fprintf(stdout, "made %d fixes; run config check again\n", len(made))
-		}
-	} else if len(made) > 0 {
-		fmt.Fprintf(stdout, "--dry-run: %d fixes, nothing written\n", len(made))
+		fmt.Fprintf(stdout, "made %d fixes; checking the config again\n", len(made))
 	}
 	return 0
 }
 
-// checkFix writes an edit into the working copy and loads it: the edit holds when its finding is
-// gone and nothing new is an error, except where the fix lets the reader see more: past a
-// template the decoder stopped at (the rest of the file is read for the first time), or under a
-// key a rename made known.
-func checkFix(work, path string, e fixEdit, b []byte, before configv2.Diagnostics, load func() configv2.Diagnostics) (configv2.Diagnostics, bool) {
-	if err := os.WriteFile(filepath.Join(work, filepath.FromSlash(e.file)), b, 0o600); err != nil {
+// tryEdit writes an edit into the working copy and checks the config: the edit holds when its
+// finding is gone and no error appeared, except, past a template the decoder stopped at, the
+// errors of the rest of the file it now reads for the first time (never a YAML error, nor a
+// template at or before the edit). A refused edit is undone.
+func tryEdit(work string, e fixEdit, nb, old []byte, before configv2.Diagnostics, check func() configv2.Diagnostics) (configv2.Diagnostics, bool) {
+	file := filepath.Join(work, filepath.FromSlash(e.file))
+	if err := os.WriteFile(file, nb, 0o600); err != nil {
 		return nil, false
 	}
-	after := load()
+	after := check()
 	seen := map[string]int{}
 	for _, d := range before {
 		seen[d.Code+"\x00"+d.Path+"\x00"+d.Message]++
 	}
 	firstRead := e.code == "V-YAML-TEMPLATE" && decoderStopped(before)
+	ok := true
 	for _, d := range after {
-		if d.File == e.file && d.Line == e.line && d.Col == e.start+1 && d.Code == e.code {
-			return after, false // its finding is still there
-		}
 		k := d.Code + "\x00" + d.Path + "\x00" + d.Message
-		if seen[k] > 0 {
-			seen[k]--
-			continue
-		}
 		switch {
-		case firstRead, d.Level == configv2.Warning:
-		case e.code == "V-UNKNOWN" && slices.Contains(pathKeys(d.Path), e.new):
-		default:
-			return after, false
+		case d.File == e.file && d.Line == e.line && d.Code == e.code && d.Col == e.col:
+			ok = false // its finding is still there
+		case seen[k] > 0:
+			seen[k]--
+		case d.Level == configv2.Warning:
+		case d.Code == "V-YAML":
+			ok = false
+		case d.Code == "V-YAML-TEMPLATE" && d.File == e.file && d.Line <= e.line:
+			ok = false
+		case !firstRead:
+			ok = false
 		}
 	}
-	return after, true
+	if !ok {
+		_ = os.WriteFile(file, old, 0o600)
+	}
+	return after, ok
 }
 
 // decoderStopped reports whether the findings are the decoder's alone (nothing past it was read).
@@ -328,11 +423,8 @@ func decoderStopped(ds configv2.Diagnostics) bool {
 	})
 }
 
-func restoreWork(work, name string, b []byte) {
-	_ = os.WriteFile(filepath.Join(work, filepath.FromSlash(name)), b, 0o600)
-}
-
-// copyConfigDir copies the config's folder's YAML and JSON files (where includes live) into work.
+// copyConfigDir copies the config's folder into work: what config check reads (its files up to
+// 4 MiB), never a link, a hidden folder, node_modules or a run folder.
 func copyConfigDir(dir, work string) error {
 	return filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -348,10 +440,8 @@ func copyConfigDir(dir, work string) error {
 		if !d.Type().IsRegular() {
 			return nil
 		}
-		switch strings.ToLower(filepath.Ext(p)) {
-		case ".yaml", ".yml", ".json":
-		default:
-			return nil
+		if fi, err := d.Info(); err != nil || fi.Size() > 4<<20 {
+			return err
 		}
 		b, err := os.ReadFile(p)
 		if err != nil {
@@ -359,13 +449,4 @@ func copyConfigDir(dir, work string) error {
 		}
 		return os.WriteFile(filepath.Join(work, rel), b, 0o600)
 	})
-}
-
-func sortedKeys(m map[string][]byte) []string {
-	var out []string
-	for k := range m {
-		out = append(out, k)
-	}
-	slices.Sort(out)
-	return out
 }

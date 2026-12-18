@@ -163,23 +163,34 @@ func expandOrSay(path, format string, stdout, stderr io.Writer) (*configv2.Expan
 // configCheck is config check: the v2 config's own findings, then what the v1 loader and the
 // config's tests find in its expansion. A v1 config gets the second part only.
 func configCheck(path, format string, stdout, stderr io.Writer) int {
-	b, err := os.ReadFile(path)
-	if err != nil {
+	if _, err := os.Stat(path); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	ds := checkDiagnostics(path)
+	printDiagnostics(ds, format, stdout)
+	if ds.HasErrors() {
+		return 1
+	}
+	return 0
+}
+
+// checkDiagnostics are every finding config check reports for the config at path.
+func checkDiagnostics(path string) configv2.Diagnostics {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return configv2.Diagnostics{{File: filepath.Base(path), Code: "V-LOAD", Level: configv2.Error, Message: err.Error()}}
+	}
 	v, _, err := configv2.DetectVersion(path, b)
 	if err != nil {
-		printDiagnostics(configv2.Diagnostics{{File: filepath.Base(path), Code: "V-VERSION", Level: configv2.Error, Message: err.Error()}}, format, stdout)
-		return 1
+		return configv2.Diagnostics{{File: filepath.Base(path), Code: "V-VERSION", Level: configv2.Error, Message: err.Error()}}
 	}
 	var ds configv2.Diagnostics
 	if v == 2 {
 		exp, found := configv2.Load(path)
 		ds = found
 		if exp == nil {
-			printDiagnostics(ds, format, stdout)
-			return 1
+			return ds
 		}
 	}
 	c, err := saxconfig.Open(path, nil)
@@ -192,8 +203,7 @@ func configCheck(path, format string, stdout, stderr io.Writer) int {
 		} else {
 			ds = append(ds, configv2.Diagnostic{File: filepath.Base(path), Code: "V-LOAD", Level: configv2.Error, Message: err.Error()})
 		}
-		printDiagnostics(ds, format, stdout)
-		return 1
+		return ds
 	}
 	for _, w := range c.Warnings {
 		if v == 2 && strings.HasPrefix(w.Message, "W-") {
@@ -210,11 +220,7 @@ func configCheck(path, format string, stdout, stderr io.Writer) int {
 				Message: fmt.Sprintf("the test %q fails: %s", r.Name, strings.Join(r.Failures, "; "))})
 		}
 	}
-	printDiagnostics(ds, format, stdout)
-	if ds.HasErrors() {
-		return 1
-	}
-	return 0
+	return ds
 }
 
 // printDiagnostics writes findings one a line, or as JSON; "no findings" when there are none.
