@@ -7,10 +7,10 @@ sh skills/sax-setup/install-sax-check.sh .       # in a checkout: the pinned rel
 ./.bin/sax-check -config vendor.json -static-only # free probe
 ./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd <approved>  # probe, keyless runs, pick
 ./.bin/sax-check -config vendor.json -keyed -run-dir runs/keyed -max-usd <approved>  # with credential.secret
-./.bin/sax-check suite -config vendor.json -mode keyed -- fix ...    # prove fixes (docs/check/fix.md)
+./.bin/sax-check experience fix -config vendor.json ...    # prove fixes (docs/check/fix.md)
 ```
 
-For agent runs, build images (`make -C images proxy-base claude-code codex agy`), export model keys (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY`; see [choosing harnesses](harnesses.md) when you hold fewer), and pass `-sax-dir <sax>` when running outside the checkout ([release binaries](../README.md#release-binaries) don't). On Linux, if a coding agent drives sax or the Docker socket says "permission denied", point `DOCKER_HOST` at a [local VM](../run/local-vm.md) rather than join the `docker` group, or at [remote Docker](../run/remote-docker.md); Podman isn't supported. Config schema: [config](config.md) ([`examples/check/vendor.json`](../../examples/check/vendor.json)). Check rules: [checks](checks.md). AgentReady coverage: [standards](standards.md). Fixes: [fix](fix.md). Crawl: [crawl](crawl.md).
+For agent runs, build images (`make -C images proxy-base claude-code codex agy`), export model keys (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY`; see [choosing harnesses](harnesses.md) when you hold fewer), and pass `-sax-dir <sax>` when running outside the checkout ([release binaries](../README.md#release-binaries) don't). On Linux, if a coding agent drives sax or the Docker socket says "permission denied", point `DOCKER_HOST` at a [local VM](../run/local-vm.md) rather than join the `docker` group, or at [remote Docker](../run/remote-docker.md); Podman isn't supported. Config schema: [config](config.md) ([`examples/check/vendor.json`](../../examples/check/vendor.json)). Check rules: [checks](checks.md). AgentReady coverage: [standards](standards.md). Fixes: [fix](fix.md). Crawl: [crawl](crawl.md). Commands: [commands](commands.md).
 
 ## What it does, in order
 

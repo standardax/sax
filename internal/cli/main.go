@@ -63,6 +63,10 @@ var commands = []command{
 	{"accept", acceptMain},
 }
 
+// commandAliases are the pillar names of Main's commands (sax-check's Experience and Preference):
+// each runs its command, and none is listed by Commands.
+var commandAliases = map[string]string{"experience": "run", "preference": "pick"}
+
 // Commands are Main's commands' names, sorted: the generated flag reference runs each with -h.
 func Commands() []string {
 	var out []string
@@ -88,7 +92,7 @@ func Commands() []string {
 // binary was built with (saxrev.Version). Its context is cancelled on SIGINT and SIGTERM, so runs in
 // flight tear down.
 func Main(args []string, s *suite.Suite) int {
-	const usage = "usage: <suite> run|validate|list|judge|report|pick|fix|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; <suite> -version prints sax's version)"
+	const usage = "usage: <suite> run|validate|list|judge|report|pick|fix|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; experience is run and preference is pick; <suite> -version prints sax's version)"
 	if len(args) < 1 {
 		fmt.Fprintln(os.Stderr, usage)
 		return 2
@@ -105,8 +109,12 @@ func Main(args []string, s *suite.Suite) int {
 		fmt.Println(saxrev.Version().Line("sax"))
 		return 0
 	}
+	name := args[0]
+	if n, ok := commandAliases[name]; ok {
+		name = n
+	}
 	for _, c := range commands {
-		if c.name == args[0] {
+		if c.name == name {
 			return runCommand(c, s, args[1:])
 		}
 	}
