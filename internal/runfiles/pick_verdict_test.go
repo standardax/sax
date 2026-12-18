@@ -58,6 +58,8 @@ func TestH2HOfStudyWholeName(t *testing.T) {
 		"pick/acme":          "",
 		"h2h//1":             "",
 		"h2h/books-2-ways/3": "books-2-ways",
+		"h2h/books/1\n":      "",
+		"h2h/books\n/1":      "",
 	} {
 		if got := H2HOfStudy(study); got != want {
 			t.Errorf("%s: %q, want %q", study, got, want)
