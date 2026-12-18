@@ -18,7 +18,7 @@ import (
 )
 
 // briefValueFlags are discover brief's flags that take a value (the rest are booleans).
-var briefValueFlags = []string{"o", "config", "openapi", "mcp", "docs", "probe-timeout"}
+var briefValueFlags = []string{"o", "config", "openapi", "mcp", "docs", "probe-timeout", "cli", "cli-bin"}
 
 // runBriefCmd is sax-check discover brief <domain|url>: it reads the product (the static probe,
 // the OpenAPI spec, the MCP server's tools, llms.txt and the docs pages) and writes brief.md and
@@ -35,6 +35,8 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	local := fs.Bool("local", false, "read a dev server on this machine: the target and every URL must be loopback (http allowed)")
 	force := fs.Bool("force", false, "replace a brief.md or brief.json already there")
 	timeout := fs.Duration("probe-timeout", 3*time.Minute, "the whole read's deadline")
+	cliSpec := fs.String("cli", "", "a vendor CLI to read the --help tree of, in containers with no network: npm:<package>[@version] or image:<ref>")
+	cliBin := fs.String("cli-bin", "", "the CLI's command name (with -cli)")
 	flags, positional, err := splitPositional(args, briefValueFlags)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -101,6 +103,16 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 			}
 		}
 	}
+	if (*cliSpec == "") != (*cliBin == "") {
+		fmt.Fprintln(stderr, "-cli and -cli-bin go together: the package or image, and the command it installs")
+		return 2
+	}
+	if *cliSpec != "" {
+		if err := brief.CheckCLISpec(*cliSpec, *cliBin); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+	}
 	mdPath := *out
 	jsonPath := strings.TrimSuffix(mdPath, filepath.Ext(mdPath)) + ".json"
 	if filepath.Ext(mdPath) == ".json" {
@@ -122,6 +134,14 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	defer cancel()
 	fmt.Fprintf(stderr, "sax-check: reading %s for an authoring brief (no model, no key)…\n", t.URL)
 	b := brief.Run(rctx, c, t)
+	if *cliSpec != "" {
+		cli, err := readCLI(ctx, *cliSpec, *cliBin, stderr)
+		if err != nil { // the brief is still written, saying why the CLI wasn't read
+			fmt.Fprintln(stderr, err)
+			cli = &brief.CLI{Spec: *cliSpec, Bin: *cliBin, Commands: []brief.Command{}, Skipped: []string{}, Notes: []string{err.Error()}}
+		}
+		b.SetCLI(cli)
+	}
 	if err := writeFileSafe(mdPath, []byte(b.Markdown()), *force); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -257,4 +277,18 @@ func writeFileSafe(p string, b []byte, force bool) error {
 		return err
 	}
 	return nil
+}
+
+// readCLI reads a vendor CLI's --help tree in the sandbox, never on the host (tests replace it).
+var readCLI = func(ctx context.Context, spec, bin string, stderr io.Writer) (*brief.CLI, error) {
+	fmt.Fprintf(stderr, "sax-check: reading %s's help in the sandbox (%s)…\n", bin, spec)
+	d, err := brief.NewDockerCLI(ctx, spec, bin)
+	if err != nil {
+		return nil, err
+	}
+	cli := brief.WalkCLI(ctx, d, spec, bin) // its own bounds: 5 minutes, 80 commands, 10 seconds each
+	if err := d.Close(); err != nil {
+		fmt.Fprintln(stderr, "warning:", err)
+	}
+	return cli, nil
 }

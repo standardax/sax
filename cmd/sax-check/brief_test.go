@@ -57,6 +57,7 @@ func TestDiscoverBrief(t *testing.T) {
 		{[]string{"discover", "brief", "-local", "-force", "-o", md, "-mcp", "https://example.com/mcp", srv.URL}, "isn't a loopback URL"},
 		{[]string{"discover", "brief", "-force", "-o", md, srv.URL}, "over https"},
 		{[]string{"discover", "brief", "-o", filepath.Join(dir, "b.json"), "example.com"}, "give a .md name"},
+		{[]string{"discover", "brief", "-cli", "npm:x", "-o", md, "example.com"}, "go together"},
 		{[]string{"discover", "brief"}, "needs the product"},
 	} {
 		out.Reset()
