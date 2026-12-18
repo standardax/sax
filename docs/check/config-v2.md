@@ -167,26 +167,32 @@ archive's SHA-256 is what a hosted service binds; the expansion's own folder dig
 one) in a recorded run:
 
 1. **Approve first.** It runs against the real product, so it runs only with the approval code `experience manifest`
-   prints under the manifest: the start of the expansion's digest (the config, its folders, the defaults and this
-   sax). Review the manifest and `experience plan`, then pass the code; any change to the config, a folder or sax
-   changes it.
+   prints under the manifest: the start of the identity a plan binds (the expansion's digest, which covers the
+   config, its folders, the defaults and this sax, and `sax.lock`). Review the manifest and `experience plan`, then
+   pass the code. Any change to the config, a folder or `sax.lock` changes it, and record checks it again before each
+   run, since each run copies the folders when it starts. The code binds the run to what was shown; it can't tell
+   who read it. A case with live credentials needs `-allow-live` and the live-key notice's code too
+   (`sax-check live-notice -mode cases -validate`), as `validate -live` does.
 2. **The baseline:** the case's world and steps with no agent (the untouched starter). With an exercise, the app must
    start and answer `ready` (its requests may fail): otherwise `V-EXERCISE-BASELINE`, with the app's last lines. No
    proving fact may hold on it, or the fact doesn't test the work. A baseline that fails stops the case before its
    reference runs.
-3. **The reference**, in the agent's place: it must settle `pass`, every deciding fact holding, with no fault of the
-   test's.
+3. **The reference**, in the agent's place: it must settle `pass`, every deciding fact holding, observed to its end,
+   with no fault of the test's. On the baseline, a proving fact that couldn't be decided (a judge failed) refuses the
+   case too: its baseline isn't known.
 4. The reference's run is imported as a sample in replay format 2 (`recorded: {provenance: reference, case,
    task_version, by}`), graded offline with its recorded judgments, and written to `samples/<folder>.json` only when
-   it settles as the live run did. The folder name is the case ID with `/` as `-`, cut to 54 characters, then `-` and
+   it settles as the live run did and its requests stay in their credentials' scopes, as its test will check. The folder name is the case ID with `/` as `-`, cut to 54 characters, then `-` and
    the first 8 hex digits of the ID's SHA-256.
 5. `samples/recorded.yaml` is written again: a test of each reference sample of a case the config still has, expecting
    the state it settled. Add it to the config's `include` once; the command says so when it's missing. A file of that
-   name sax didn't write is left alone.
+   name sax didn't write is left alone. If the config stops loading because of it (a case renamed or removed),
+   delete it and record again.
 
 A case records under its first task version. Runs go in `-run-dir` (default `runs/record-<time>`); `-allow-live` lets
 a case with live credentials record; `-image`, `-sandbox`, `-judge-model` and `-judge-key-env` are as for a run.
-Judged checks and criteria spend their samples on each run (criteria: 3).
+Judged checks and criteria spend their samples on each run, the baseline's too (criteria: 3 a run); record takes no
+spend cap of its own, as `validate -live` takes none.
 
 ## The product
 

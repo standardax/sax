@@ -304,6 +304,7 @@ type replayParts struct {
 	format   int
 	settled  string
 	recorded *Recorded                 // how the sample came to be; nil when it doesn't say
+	reqs     []recordedReq             // the file's requests (recordProofParts): for the scope check
 	judged   map[string]importedJudged // criteria's, by criteria
 	rubrics  map[string]importedJudged // judged checks', by rubric
 }

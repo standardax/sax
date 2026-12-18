@@ -665,9 +665,9 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, l cmdLine
 	if l.known && l.err != nil {
 		return refuseUnparsed(l, stderr)
 	}
-	rf, rcode := recordGate(c, l, stderr)
+	rf, rcode := recordGate(c, l, stdout, stderr)
 	if rcode != 0 {
-		return rcode
+		return max(rcode, 0) // -1: help printed
 	}
 	cmdName := l.name
 	cfgDir := filepath.Dir(configPath)
@@ -763,9 +763,7 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, l cmdLine
 	}
 	defer done()
 	code = cli.Main(append(fwd, cmdArgs...), cs)
-	if cmdName == "manifest" && !help && code == 0 {
-		printApproval(c, l, stdout)
-	}
+	afterManifest(c, l, cmdName == "manifest" && !help && code == 0, stdout)
 	if cmdName == "validate" && !help && !live && len(c.Findings) > 0 {
 		fmt.Fprintf(stdout, "%d findings in the files beside vendor.json (listed first)\n", len(c.Findings))
 		if code == 0 {

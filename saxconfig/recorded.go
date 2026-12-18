@@ -105,6 +105,7 @@ func (l *loader) recordProofParts(b []byte, caseID string) (sax.Proof, replayPar
 		n.keys = slices.DeleteFunc(n.keys, func(k string) bool { return k == "$comment" })
 	}
 	parts := l.readReplayHeader(n)
+	parts.reqs = recordedReqs(n)
 	build := append(l.computedState(caseID, n), l.testRecord(n)...)
 	if len(l.problems) > before {
 		ps := l.problems[before:]

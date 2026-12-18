@@ -745,6 +745,9 @@ func (c *Config) SampleParity(b []byte, caseID, wording string) (string, []strin
 	if parts.format != replayV2 || parts.settled == "" {
 		return "", nil, fmt.Errorf("the sample isn't in format 2 with the live run's settled state")
 	}
+	if parts.recorded != nil && parts.recorded.Case != caseID {
+		return "", nil, fmt.Errorf("the sample is a run of case %s, not %s", parts.recorded.Case, caseID)
+	}
 	var stale []string
 	withWording := func(f *sax.Fake) {
 		if wording != "" {
@@ -757,6 +760,7 @@ func (c *Config) SampleParity(b []byte, caseID, wording string) (string, []strin
 	for _, s := range stale {
 		failures = append(failures, "stale: "+s)
 	}
+	failures = append(failures, c.scopeFailures(parts.reqs)...) // as its test checks it
 	if run.State != parts.settled {
 		failures = append(failures, fmt.Sprintf("parity: the live run settled %s, and graded from the sample it settles %s (%s)", parts.settled, run.State, run.StateWhy))
 	}

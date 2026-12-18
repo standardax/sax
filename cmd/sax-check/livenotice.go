@@ -150,11 +150,11 @@ func suiteLive(s *sax.Suite, l cmdLine, refuse bool, stderr io.Writer) ([]string
 				return args, 2
 			}
 		}
-	case cmdName == "validate" && live:
+	case cmdName == "validate" && live, cmdName == "record": // a reference in the agent's place: validate -live's notice
 	default:
 		return args, 0 // uses no key: -allow-live means nothing to it
 	}
-	n, ok := liveNoticeOf(s, maxUSD, cmdName != "validate")
+	n, ok := liveNoticeOf(s, maxUSD, cmdName != "validate" && cmdName != "record")
 	estimate := l.on("estimate-only") || l.help
 	if code := checkLive(n, ok, allow, given, refuse && cmdName != "validate", estimate, stderr); code != 0 {
 		return args, code
