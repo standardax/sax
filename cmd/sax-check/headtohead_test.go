@@ -2,10 +2,13 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/standardax/sax/internal/configv2"
 	"github.com/standardax/sax/results"
 )
 
@@ -121,5 +124,40 @@ func TestHeadToHeadTextsChecked(t *testing.T) {
 	c.Pick.HeadToHead[0].UseCase = "We scrape hourly. We need retries."
 	if checkedTextsHold(c, modePick, strings.Join(shas, ","), true) == nil {
 		t.Error("an edited use case wasn't refused")
+	}
+}
+
+// TestPreferenceConfigCheck: a v2 preference is checked as v1's pick, and a bare head-to-head is
+// reported by its own code.
+func TestPreferenceConfigCheck(t *testing.T) {
+	dir := t.TempDir()
+	body := "version: 2\nproduct: Veridex Identity\ndomains: [veridex.example]\ndocs: [https://docs.veridex.example]\npreference:\n" +
+		"  peers: [{name: Idwell, domains: [idwell.example]}]\n  prompts: [{id: kyc, text: 'We add identity checks to signup. Which API should we use?'}]\n" +
+		"  head_to_head: [{id: h, candidates: [Veridex Identity, Idwell], use_case: 'Veridex or Idwell?'}]\n"
+	if err := os.WriteFile(filepath.Join(dir, "sax.yaml"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ds := checkDiagnostics(filepath.Join(dir, "sax.yaml"))
+	if !slices.ContainsFunc(ds, func(d configv2.Diagnostic) bool { return d.Code == "V-H2H-BARE" }) {
+		t.Errorf("%v", ds)
+	}
+}
+
+// TestPreferenceGuardsWarn: config check says when preference run would refuse the config for its
+// guards' form, and not otherwise.
+func TestPreferenceGuardsWarn(t *testing.T) {
+	head := "version: 2\nproduct: Veridex Identity\ndomains: [veridex.example]\ndocs: [https://docs.veridex.example]\n" +
+		"api: {base: 'https://api.veridex.example', key: VERIDEX_API_KEY, secret: VERIDEX_TEST_KEY, class: test}\n"
+	pref := "preference:\n  peers: [{name: Idwell, domains: [idwell.example]}]\n  prompts: [{id: kyc, text: 'We add identity checks to signup, US only. Which API should we use?'}]\n"
+	for guards, want := range map[string]bool{
+		"guards:\n  - no-production: {hosts: [live.veridex.example]}\n":                                               false,
+		"guards:\n  - {name: g, method: DELETE, urls: [api.veridex.example/users/*], when_param: {live: \"true\"}}\n": true,
+	} {
+		dir := t.TempDir()
+		os.WriteFile(filepath.Join(dir, "sax.yaml"), []byte(head+guards+pref), 0o600)
+		ds := checkDiagnostics(filepath.Join(dir, "sax.yaml"))
+		if got := slices.ContainsFunc(ds, func(d configv2.Diagnostic) bool { return d.Code == "W-PREFERENCE-GUARDS" }); got != want {
+			t.Errorf("%q: %v (%v)", guards, got, ds)
+		}
 	}
 }

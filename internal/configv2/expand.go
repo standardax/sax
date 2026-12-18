@@ -307,7 +307,7 @@ func (e *expander) expand() *obj {
 		doc.set("credentials", creds)
 	}
 	if n := r.Get("preference"); n != nil {
-		e.needsEngine(n, "preference", "the pick study in v2 form")
+		e.preference(doc, n)
 	}
 	e.limits = e.limitsOver(defaultLimits(), r.Get("limits"))
 	e.goAhead = r.Get("go_ahead")
@@ -362,6 +362,46 @@ func itemsOf(n *Node) []*Node {
 		return nil
 	}
 	return n.Items
+}
+
+// preference lowers preference: v1's pick study (pick), its peers apart (peers), every field
+// typed and checked by the tables (the preference object), then by the v1 loader as sax-check
+// checks a vendor.json's pick (docs/check/config.md, "The pick study and peers").
+func (e *expander) preference(doc *obj, n *Node) {
+	if n.Kind != Map {
+		return // the top level's check said so
+	}
+	pick := newObj()
+	for _, k := range n.Keys {
+		v := typed(n.Fields[k], fieldType("preference", k))
+		if k == "peers" {
+			doc.set("peers", v)
+			e.markTree("/peers", n.Fields[k])
+			continue
+		}
+		pick.set(k, v)
+		e.markTree("/pick/"+k, n.Fields[k])
+	}
+	doc.set("pick", pick)
+	e.mark("/pick", n)
+}
+
+// markTree records that ptr and everything below it came from n and its parts.
+func (e *expander) markTree(ptr string, n *Node) {
+	if n == nil {
+		return
+	}
+	e.mark(ptr, n)
+	switch n.Kind {
+	case Map:
+		for _, k := range n.Keys {
+			e.markTree(ptr+"/"+k, n.Fields[k])
+		}
+	case List:
+		for i, it := range n.Items {
+			e.markTree(fmt.Sprintf("%s/%d", ptr, i), it)
+		}
+	}
 }
 
 // needsEngine refuses a construct this sax can't run yet: it needs the engine's support for the
