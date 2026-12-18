@@ -9,7 +9,7 @@
   "date": "2026-12-07",
   "run_dir": "/runs/crawlkit/sax-check",
   "summary": {
-    "version": 2,
+    "version": 3,
     "picked": {
       "tested": false,
       "picked": 0,
@@ -169,6 +169,90 @@
         "not_tested_reason": "the agents ran without a key"
       }
     },
+    "by_stage": {
+      "find": {
+        "tested": true,
+        "probe": {
+          "tested": true,
+          "of": 9,
+          "passed": 2,
+          "failed": 2,
+          "inconclusive": 1,
+          "timed_out": 0,
+          "not_tested": 4,
+          "blockers": [
+            "default-client-ua"
+          ],
+          "hygiene": [
+            "honest_404"
+          ],
+          "undecided_blockers": [
+            "tls",
+            "robots_purpose",
+            "blocking_layer",
+            "docs-sign-in",
+            "docs-redirects"
+          ]
+        }
+      },
+      "pick": {
+        "tested": false,
+        "runs": 0,
+        "classified": 0,
+        "unclassified": 0,
+        "picked": 0,
+        "share": null,
+        "not_tested_reason": "no pick study is configured"
+      },
+      "use": {
+        "tested": false,
+        "planned": 0,
+        "attempted": 0,
+        "graded": 0,
+        "passed": 0,
+        "passed_by_basis": {
+          "fact": 0,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "judge_only_same_model": 0,
+        "judge_calibrated": 0,
+        "failed": 0,
+        "void": 0,
+        "not_graded": 0,
+        "not_run": 0,
+        "unreached": 0,
+        "pass_rate": null,
+        "fact_pass_rate": null,
+        "fail_rate": null,
+        "not_tested_reason": "the agents ran without a key",
+        "keyless": {
+          "planned": 4,
+          "attempted": 4,
+          "graded": 4,
+          "incomplete": 0,
+          "reached_first_call": 4,
+          "void": 0,
+          "not_run": 0,
+          "reach_rate": 1,
+          "covered": 4
+        },
+        "steps": [
+          {
+            "step": "sign_up",
+            "line": "no issues found (keyless: nothing past the first call ran)"
+          },
+          {
+            "step": "connect",
+            "line": "1 issue agents hit; 2 problems the probe found (keyless: nothing past the first call ran)"
+          },
+          {
+            "step": "work",
+            "line": "no issues found (keyless: nothing past the first call ran)"
+          }
+        ]
+      }
+    },
     "stages": [
       {
         "stage": "Find",
@@ -227,7 +311,7 @@
       "Agents ran without a key, so whether they could finish the task wasn't measured.",
       "Whether agents choose the product wasn't measured: no pick study is configured."
     ],
-    "brief": "Crawlkit: what this run found\nDiscovery: 2 of 9 probe checks passed. Blockers: API accepts default HTTP clients. Hygiene: Unknown paths answer 404. 1 inconclusive.\n  Keyless: 4 of 4 graded runs reached a first call.\nPreference: not measured (no pick study is configured).\nExperience: not measured (the agents ran without a key).\nTop issues:\n  1. Auth and payment errors say what's missing (agents hit it: Claude Code 2/2, Codex 2/2). Auth errors that say what's missing let agents fix their request instead of guessing. Likely cause: API accepts default HTTP clients.\n  2. API accepts default HTTP clients (the probe found it). Agents call APIs with default HTTP clients; refusing them blocks agents before they start.\n  3. robots.txt lets search and user agents in (not settled). Agents that respect robots.txt never read pages it shuts them out of.\n  4. Unknown paths answer 404 (minor, found by the probe). Unknown paths that answer success hide agents' mistakes from them.\nNot measured or limited:\n  - Agents ran without a key, so whether they could finish the task wasn't measured.\n  - Whether agents choose the product wasn't measured: no pick study is configured.",
+    "brief": "Crawlkit: what this run found\nFind: 2 of 9 probe checks passed. Blockers: API accepts default HTTP clients. Hygiene: Unknown paths answer 404. 1 inconclusive.\nPick: not measured (no pick study is configured).\nUse: not measured (the agents ran without a key).\n  Keyless: 4 of 4 graded runs reached a first call.\nTop issues:\n  1. Auth and payment errors say what's missing (agents hit it: Claude Code 2/2, Codex 2/2). Auth errors that say what's missing let agents fix their request instead of guessing. Likely cause: API accepts default HTTP clients.\n  2. API accepts default HTTP clients (the probe found it). Agents call APIs with default HTTP clients; refusing them blocks agents before they start.\n  3. robots.txt lets search and user agents in (not settled). Agents that respect robots.txt never read pages it shuts them out of.\n  4. Unknown paths answer 404 (minor, found by the probe). Unknown paths that answer success hide agents' mistakes from them.\nNot measured or limited:\n  - Agents ran without a key, so whether they could finish the task wasn't measured.\n  - Whether agents choose the product wasn't measured: no pick study is configured.",
     "plan": [
       {
         "task": "scrape",

@@ -173,7 +173,7 @@ Across many run folders, `agree` measures the parser against the kernel.
 
 ## The summary
 
-sax-check's `report.json` leads with `summary` (`results.Summary`, `version` 2): three numbers kept apart, never
+sax-check's `report.json` leads with `summary` (`results.Summary`, `version` 3): three numbers kept apart, never
 blended, computed from the report's own results and each attempt's settled state, never by a model.
 
 - **`picked`**: of the pick study's classified agent answers (`of`), how many picked the product (`picked`,
@@ -220,15 +220,32 @@ blended, computed from the report's own results and each attempt's settled state
   open prompts or a head-to-head have a classified answer, so a head-to-head-only study is tested with `share` null)
   and
   **Experience** (`planned`, `attempted`, `graded`, `passed`, `passed_by_basis`, `failed`, `void`, `not_graded`,
-  `not_run`, `unreached`, and `pass_rate`, `fact_pass_rate` and `fail_rate` over the graded attempts). The brief
-  reads the same way: `Discovery: …`, `Preference: …`, `Experience: 9 of 12 planned attempts did the task (75%): 6
-  fact-proved, 1 judge-dependent, 2 judge-only; 1 void, 0 not graded.` `named` is left out when a classification
-  with a follow-up was made before follow-up names were marked (`followup_marked`).
+  `not_run`, `unreached`, and `pass_rate`, `fact_pass_rate` and `fail_rate` over the graded attempts). `named` is left
+  out when a classification with a follow-up was made before follow-up names were marked (`followup_marked`). Kept,
+  unchanged, beside `by_stage` for readers of version 2.
+- **`by_stage`** (version 3) are the same results by the three stages, **find**, **pick** and **use**:
+  - `find`: `tested` (the probe ran), `probe` (the pillars' `discovery.probe`), `named` (`{"named": N, "of": M}`: of
+    the classified answers to the pick study's open, unbranded prompts, how many named the product; head-to-heads and
+    the memory baseline never count; context, never a pass; present only when a pick study's answers say) and
+    `not_tested_reason`.
+  - `pick`: the pillars' `preference` without `named`: `runs`, `classified`, `unclassified`, `answered`, `picked`,
+    `share`, `head_to_head`, `tested` and `not_tested_reason`.
+  - `use`: the pillars' `experience` (the attempts with a key), plus `keyless` (the keyless runs, as the pillars'
+    `discovery.keyless`) and `steps`, one per step of use, `[{"step": "sign_up"|"connect"|"work", "line": …}]`, each
+    the line of its stage in `stages` (Sign up, Connect, Run). `tested` is about the attempts with a key alone: a
+    keyless-only run has `tested: false`, its `not_tested_reason` ("the agents ran without a key") and `keyless`
+    filled, since keyless runs reach a first call at most and never pass.
+
+  The brief reads the same way: `Find: 7 of 9 probe checks passed. … Named in 4 of 10 unbranded answers.`,
+  `Pick: …`, `Use: 9 of 12 planned attempts did the task (75%): 6 fact-proved, 1 judge-dependent, 2 judge-only; 1
+  void, 0 not graded.`, with `  Keyless: …` under use. `results.ByStageOf` reads a version 2 summary's pillars as
+  `by_stage`.
 - **`readiness`**: the probe's hard checks of the site, docs, API and MCP server: `passed`, `failed`, `inconclusive`,
   `timed_out` (cut by the probe's deadline) and `not_tested` of `of`, with the failed ones split into `blockers` and
   `hygiene` (`error_format`, `honest_404`). Agent runs never count here.
-- **`stages`**: one fixed line per stage. **`issues`**: the failing and inconclusive checks, at most 8, agents' first,
-  then the probe's blockers, then not settled, then hygiene, each with its catalog sentence `why_it_matters`, the
+- **`stages`**: one fixed line per check stage (`Find`, `Choose`, `Sign up`, `Connect`, `Run`; report.txt heads them
+  `Find`, `Pick`, `Use: sign up`, `Use: connect` and `Use: the work`). **`issues`**: the failing and inconclusive
+  checks, at most 8, agents' first, then the probe's blockers, then not settled, then hygiene, each with its catalog sentence `why_it_matters`, the
   harnesses it `affected` (runs that showed it), a one-line `detail` and its `likely_cause` by name. Gate checks and
   facts are never issues. **`limits`**: what the run didn't measure, in plain words.
 - **`brief`**: all of it as fixed plain text, report.txt's first lines, and what a coding agent's skill reads. Every

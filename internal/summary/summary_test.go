@@ -141,7 +141,7 @@ func TestBriefIsSafe(t *testing.T) {
 			t.Errorf("brief carries %q:\n%s", bad, s.Brief)
 		}
 	}
-	if !strings.Contains(s.Brief, "Experience: 1 of 3 planned attempts did the task (33%): 0 fact-proved, 0 judge-dependent, 1 judge-only; 0 void, 0 not graded.") {
+	if !strings.Contains(s.Brief, "Use: 1 of 3 planned attempts did the task (33%): 0 fact-proved, 0 judge-dependent, 1 judge-only; 0 void, 0 not graded.") {
 		t.Errorf("brief:\n%s", s.Brief)
 	}
 	if len(s.Stages) != 5 || s.Version != runfiles.SummaryVersion {
@@ -172,5 +172,91 @@ func TestPickedByKind(t *testing.T) {
 		}}}}
 	if p := picked(r); p.Picked != 3 || p.Of != 10 {
 		t.Errorf("%+v", p)
+	}
+}
+
+// TestByStage: version 3's by_stage beside the pillars. Find has the probe and, only with pick
+// data whose answers say, the unbranded answers that named the product; pick leaves named out;
+// use has the attempts with a key, the keyless runs and a line per step from the 5-stage lines.
+// The brief reads the same way.
+func TestByStage(t *testing.T) {
+	named := 4
+	row := pickRow("codex", "plain", 10, runfiles.PickCount{Name: "Acme", K: 3, Kind: "product"})
+	row.Pick.Named = &named
+	memory := pickRow("codex", "memory", 10, runfiles.PickCount{Name: "Acme", K: 10, Kind: "product"})
+	memory.Pick.Named = &named
+	r := &runfiles.Report{Product: "Acme",
+		Checks: []runfiles.CheckResult{{Check: checkcatalog.PickShare, Result: "info", Stage: checkcatalog.StageChoose},
+			{Check: checkcatalog.TLS, Result: "pass", Stage: checkcatalog.StageFind},
+			{Check: checkcatalog.DefaultClientUA, Result: "fail", Stage: checkcatalog.StageConnect}},
+		Stages:      []runfiles.Stage{{Name: "Choose", Findings: []runfiles.Finding{row, memory}}},
+		HeadToHeads: []runfiles.HeadToHeadResult{{ID: "h", Product: "Acme", Candidates: []string{"Acme", "Rival"}, Picked: 2, Classified: 4, Runs: 4, Balanced: true}}}
+	keyed := att("t", "codex", "keyed", verdict.StatePass)
+	keyed.Proof, keyed.PassBasis = runfiles.BasisVerified, runfiles.PassFact
+	keyless := att("t", "codex", "keyless", verdict.StateFail)
+	keyless.Measured, keyless.Reached = true, true
+	in := Input{Report: r, Attempts: []runfiles.SummaryAttempt{keyed, keyless},
+		Plan: []runfiles.PlannedAttempts{plan("t", "codex", "keyed", 1), plan("t", "codex", "keyless", 1)}, ProbeRan: true}
+	s := Build(in)
+	bs := s.ByStage
+	if s.Version != 3 || bs == nil || s.Pillars == nil || len(s.Stages) != 5 {
+		t.Fatalf("version %d by_stage %v pillars %v stages %d", s.Version, bs, s.Pillars, len(s.Stages))
+	}
+	if !bs.Find.Tested || bs.Find.Probe.Of != s.Pillars.Discovery.Probe.Of || bs.Find.Named == nil || *bs.Find.Named != (runfiles.SummaryNamed{Named: 4, Of: 10}) {
+		t.Errorf("find: %+v named %v", bs.Find, bs.Find.Named)
+	}
+	if !bs.Pick.Tested || bs.Pick.Picked != 3 || bs.Pick.Classified != 10 || len(bs.Pick.HeadToHead) != 1 {
+		t.Errorf("pick: %+v", bs.Pick)
+	}
+	if !bs.Use.Tested || bs.Use.Passed != 1 || bs.Use.Keyless == nil || bs.Use.Keyless.ReachedFirstCall != 1 || bs.Use.Keyless != s.Pillars.Discovery.Keyless {
+		t.Errorf("use: %+v keyless %+v", bs.Use, bs.Use.Keyless)
+	}
+	var steps []string
+	for _, st := range bs.Use.Steps {
+		steps = append(steps, st.Step+"="+st.Line)
+	}
+	want := "sign_up=not tested,connect=1 problem the probe found,work=not tested"
+	if strings.Join(steps, ",") != want {
+		t.Errorf("steps: %s", strings.Join(steps, ","))
+	}
+	for _, l := range []string{"Find: 1 of 2 probe checks passed. Blockers: API accepts default HTTP clients. Named in 4 of 10 unbranded answers.",
+		"Pick: agents picked Acme in 3 of 10 classified answers (30%; 10 of 10 answers classified).",
+		"Use: 1 of 1 planned attempts did the task (100%): 1 fact-proved, 0 judge-dependent, 0 judge-only; 0 void, 0 not graded.",
+		"  Keyless: 1 of 1 graded runs reached a first call."} {
+		if !strings.Contains(s.Brief, l+"\n") {
+			t.Errorf("brief lacks %q:\n%s", l, s.Brief)
+		}
+	}
+	if strings.Contains(s.Brief, "Discovery") || strings.Contains(s.Brief, "Preference") || strings.Contains(s.Brief, "Experience") {
+		t.Errorf("brief names a pillar:\n%s", s.Brief)
+	}
+	if strings.Index(s.Brief, "Keyless:") < strings.Index(s.Brief, "Use:") {
+		t.Errorf("keyless isn't under use:\n%s", s.Brief)
+	}
+
+	// No pick data: find has no named count, and neither line names one.
+	r.Checks[0] = runfiles.CheckResult{Check: checkcatalog.PickShare, Result: "not_configured", Stage: checkcatalog.StageChoose}
+	r.Stages, r.HeadToHeads = nil, nil
+	s = Build(in)
+	if s.ByStage.Find.Named != nil || s.ByStage.Pick.Tested || strings.Contains(s.Brief, "Named in") || strings.Contains(s.Brief, "named in") {
+		t.Errorf("no pick data: %+v\n%s", s.ByStage.Find, s.Brief)
+	}
+	// Answers that don't say (from before named was counted): no named count.
+	old := pickRow("codex", "plain", 10, runfiles.PickCount{Name: "Acme", K: 3, Kind: "product"})
+	r.Checks[0].Result = "info"
+	r.Stages = []runfiles.Stage{{Name: "Choose", Findings: []runfiles.Finding{old}}}
+	if s = Build(in); s.ByStage.Find.Named != nil || !s.ByStage.Pick.Tested {
+		t.Errorf("unknown named: %+v", s.ByStage)
+	}
+
+	// Keyless only: use isn't tested (no attempt with a key), its reason says so, and its keyless
+	// runs are there.
+	in = Input{Report: r, Attempts: []runfiles.SummaryAttempt{keyless}, Plan: []runfiles.PlannedAttempts{plan("t", "codex", "keyless", 1)}, Keyless: true}
+	s = Build(in)
+	if u := s.ByStage.Use; u.Tested || u.NotTestedReason == "" || u.Keyless == nil || u.Keyless.Graded != 1 {
+		t.Errorf("keyless only: %+v", u)
+	}
+	if s.ByStage.Find.Tested || s.ByStage.Find.NotTestedReason == "" {
+		t.Errorf("no probe: %+v", s.ByStage.Find)
 	}
 }

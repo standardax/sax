@@ -41,7 +41,30 @@ type (
 	SummaryExperience = runfiles.SummaryExperience
 	// SummaryHeadToHead is one head-to-head question's picks, apart from the open prompts.
 	SummaryHeadToHead = runfiles.SummaryHeadToHead
+	// SummaryByStage are the results by the three stages, find, pick and use (version 3).
+	SummaryByStage = runfiles.SummaryByStage
+	// SummaryFind is the probe's hard checks and how often unbranded answers named the product.
+	SummaryFind = runfiles.SummaryFind
+	// SummaryNamed is how many classified answers named the product, of the classified ones.
+	SummaryNamed = runfiles.SummaryNamed
+	// SummaryPick is the pick study's open prompts and head-to-heads.
+	SummaryPick = runfiles.SummaryPick
+	// SummaryUse is the attempts with a key, the keyless runs and a line per step.
+	SummaryUse = runfiles.SummaryUse
+	// SummaryStep is one of use's steps (sign up, connect, the work) and its line.
+	SummaryStep = runfiles.SummaryStep
 )
+
+// The steps of use (SummaryStep.Step), in order.
+const (
+	StepSignUp  = runfiles.StepSignUp  // "sign_up"
+	StepConnect = runfiles.StepConnect // "connect"
+	StepWork    = runfiles.StepWork    // "work"
+)
+
+// ByStageOf is a summary's results by stage: its by_stage block as version 3 writes it, made
+// from the pillars (nil without them), so a version 2 summary reads as version 3.
+func ByStageOf(s *Summary) *SummaryByStage { return runfiles.ByStageOf(s) }
 
 // AnswerPick is a pick run's one verdict from its classification: "product", "peer:<name>",
 // "other:<name>", "none", "unclassified" or "no_answer" (runfiles.AnswerPick).

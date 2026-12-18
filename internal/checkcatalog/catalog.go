@@ -50,28 +50,21 @@ const (
 // Stages are the stages in report order: every Check's Stage is one of them.
 var Stages = []string{StageGate, StageFind, StageChoose, StageSignUp, StageConnect, StageRun}
 
-// The pillars the stages group into (the Gate is outside them).
-const (
-	PillarDiscovery  = "Discovery"
-	PillarPreference = "Preference"
-	PillarExperience = "Experience"
-)
-
-// StagesByPillar are the stages in a text report's order: the Gate first, then Discovery (Find,
-// Sign up, Connect), Preference (Choose) and Experience (Run). report.json keeps Stages' order.
-var StagesByPillar = []string{StageGate, StageFind, StageSignUp, StageConnect, StageChoose, StageRun}
-
-// PillarOf is a stage's pillar, "" for the Gate.
-func PillarOf(stage string) string {
+// StageHeading is a stage's heading in a text report, by the three stages it groups into: find
+// (Find), pick (Choose) and use (Sign up, Connect, Run); the Gate is outside them. report.json
+// keeps the stage names.
+func StageHeading(stage string) string {
 	switch stage {
-	case StageFind, StageSignUp, StageConnect:
-		return PillarDiscovery
 	case StageChoose:
-		return PillarPreference
+		return "Pick"
+	case StageSignUp:
+		return "Use: sign up"
+	case StageConnect:
+		return "Use: connect"
 	case StageRun:
-		return PillarExperience
+		return "Use: the work"
 	}
-	return ""
+	return stage
 }
 
 // AgentReady is the AgentReady.org standard's name in a Ref (spec 2.0.1, data under CC BY 4.0;

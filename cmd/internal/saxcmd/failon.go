@@ -29,17 +29,38 @@ const (
 	exitThreshold   = 4 // a threshold broke
 	exitNotEnough   = 5 // too little was graded to judge a threshold
 	defaultMinGrade = "80"
-	minClassified   = 90 // preference's coverage gate: classified of the runs made, in percent
+	minClassified   = 90 // pick's coverage gate: classified of the runs made, in percent
+)
+
+// The metrics --fail-on takes, by stage (find, pick, use).
+const (
+	metricFailRate     = "use.fail_rate"
+	metricPassRate     = "use.pass_rate"
+	metricFactPassRate = "use.fact_pass_rate"
+	metricKeylessReach = "use.keyless_reach_rate"
+	metricBlockers     = "find.blockers"
+	metricPickShare    = "pick.share"
+	// h2hMetric is a head-to-head's win rate: its answers picking the product, of its classified ones.
+	h2hMetric = "pick.h2h_win_rate"
 )
 
 // failMetrics are the metrics --fail-on takes, and whether each is a rate (a percentage) or a count.
 var failMetrics = map[string]bool{
-	"experience.fail_rate": true, "experience.pass_rate": true, "experience.fact_pass_rate": true,
-	"discover.blockers": false, "discover.keyless_reach_rate": true, "preference.pick_share": true, h2hMetric: true,
+	metricFailRate: true, metricPassRate: true, metricFactPassRate: true, metricKeylessReach: true,
+	metricBlockers: false, metricPickShare: true, h2hMetric: true,
 }
 
-// h2hMetric is a head-to-head's win rate: its answers picking the product, of its classified ones.
-const h2hMetric = "preference.h2h_win_rate"
+// metricAliases are other names a metric is taken by, each the same metric.
+var metricAliases = map[string]string{"pick.pick_share": metricPickShare}
+
+// removedMetrics are the pillar names of the metrics (never released), each refused with the
+// metric that replaced it.
+var removedMetrics = map[string]string{
+	"experience.fail_rate": metricFailRate, "experience.pass_rate": metricPassRate,
+	"experience.fact_pass_rate": metricFactPassRate, "discover.keyless_reach_rate": metricKeylessReach,
+	"discover.blockers": metricBlockers, "preference.pick_share": metricPickShare,
+	"preference.h2h_win_rate": h2hMetric,
+}
 
 // threshold is one --fail-on: a metric and its bound, an exact decimal (never a float: a bound
 // is compared without tolerance).
@@ -67,6 +88,12 @@ func parseThreshold(s string) (threshold, error) {
 		return threshold{}, fmt.Errorf("--fail-on %q: write metric:max=N%% or metric:min=N%% (a count without %%); metrics: %s", s, strings.Join(metricNames(), ", "))
 	}
 	name, id, bound, num, pct := m[1], m[2], m[3], m[4], m[5]
+	if n, ok := removedMetrics[name]; ok {
+		return threshold{}, fmt.Errorf("--fail-on: %s is now %s", name, n)
+	}
+	if n, ok := metricAliases[name]; ok {
+		name = n
+	}
 	rate, ok := failMetrics[name]
 	switch {
 	case !ok:
@@ -142,10 +169,11 @@ type measured struct {
 	notKnown string // why the run folder can't say
 }
 
-// metricSource is what the metrics are read from: report.json's pillars, or a config suite's
-// run folder (its attempts and plan), or a pick run's pick.json.
+// metricSource is what the metrics are read from: report.json's results by stage (version 3's
+// by_stage, or version 2's pillars read as it), or a config suite's run folder (its attempts and
+// plan), or a pick run's pick.json.
 type metricSource struct {
-	pillars    *runfiles.SummaryPillars
+	stages     *runfiles.SummaryByStage
 	experience *runfiles.SummaryExperience
 	byHarness  []runfiles.SucceededCell
 	planned    []string // the harnesses planned (experience)
@@ -219,10 +247,15 @@ func readMetrics(o op, dir string) (metricSource, error) {
 			return src, err
 		}
 		var r checkReport
-		if err := json.Unmarshal(b, &r); err != nil || r.Summary == nil || r.Summary.Pillars == nil {
+		if err := json.Unmarshal(b, &r); err == nil && r.Summary != nil {
+			src.stages = r.Summary.ByStage
+			if src.stages == nil {
+				src.stages = runfiles.ByStageOf(r.Summary) // version 2: its pillars
+			}
+		}
+		if src.stages == nil {
 			return src, errors.New("report.json has no pillars: it was written by a sax-check from before them (run report rebuild)")
 		}
-		src.pillars = r.Summary.Pillars
 		src.byHarness = r.Summary.Succeeded.ByHarness
 		src.pickCov = r.PickCoverage
 		for _, p := range r.Summary.Plan {
@@ -233,7 +266,7 @@ func readMetrics(o op, dir string) (metricSource, error) {
 			}
 		}
 		src.planWhy = planUnknown(r.Summary.Succeeded, len(src.planned) > 0)
-		e := src.pillars.Experience
+		e := src.stages.Use.SummaryExperience
 		src.experience = &e
 		return src, nil
 	}
@@ -262,7 +295,7 @@ func readMetrics(o op, dir string) (metricSource, error) {
 		if err != nil {
 			return src, err
 		}
-		mode := modeKeyed // keyless attempts can't pass: the experience metrics leave them out
+		mode := modeKeyed // keyless attempts can't pass: use's metrics leave them out
 		if keylessOp(o) {
 			mode = modeKeyless
 		}
@@ -405,9 +438,8 @@ func casesPlan(o op, dir string) ([]results.PlannedAttempts, []string, error) {
 // measure is one metric's value from src, with the coverage gate applied.
 func (f failOn) measure(metric string, src metricSource) measured {
 	m := measured{rate: failMetrics[metric]}
-	pillar, _, _ := strings.Cut(metric, ".")
-	switch pillar {
-	case "experience":
+	switch metric {
+	case metricFailRate, metricPassRate, metricFactPassRate:
 		e := src.experience
 		if e == nil || !e.Tested {
 			m.notKnown = "no attempt with a key was graded (keyless attempts can't pass)"
@@ -419,57 +451,59 @@ func (f failOn) measure(metric string, src metricSource) measured {
 		}
 		m.n = e.Graded
 		switch metric {
-		case "experience.fail_rate":
+		case metricFailRate:
 			m.k = e.Failed
-		case "experience.pass_rate":
+		case metricPassRate:
 			m.k = e.Passed
 		default:
 			m.k = e.PassedByBasis[runfiles.PassFact]
 		}
 		m.enough, m.why = f.experienceCovered(e, src)
-	case "discover":
-		if src.pillars == nil {
-			m.notKnown = "discover metrics need a check's report.json (sax-check -config F, or discover probe)"
+	case metricBlockers:
+		if src.stages == nil {
+			m.notKnown = metric + " needs a check's report.json (sax-check -config F, or discover probe)"
 			return m
 		}
-		d := src.pillars.Discovery
-		if metric == "discover.blockers" {
-			p := d.Probe
-			m.count = len(p.Blockers)
-			graded := p.Passed + p.Failed
-			m.enough = p.Tested && atLeast(graded, p.Of, f.minGraded)
-			m.why = fmt.Sprintf("%d of the probe's %d hard checks graded (passed or failed), under --min-graded %s%%", graded, p.Of, f.minText)
-			switch {
-			case !p.Tested:
-				m.why = "the probe didn't run"
-			case m.enough && len(p.UndecidedBlockers) > 0:
-				// A blocker-class check that neither passed nor failed may be a blocker.
-				m.enough = false
-				m.why = "blocker-class checks undecided (inconclusive, timed out or not tested): " + strings.Join(p.UndecidedBlockers, ", ")
-			}
+		p := src.stages.Find.Probe
+		m.count = len(p.Blockers)
+		graded := p.Passed + p.Failed
+		m.enough = p.Tested && atLeast(graded, p.Of, f.minGraded)
+		m.why = fmt.Sprintf("%d of the probe's %d hard checks graded (passed or failed), under --min-graded %s%%", graded, p.Of, f.minText)
+		switch {
+		case !p.Tested:
+			m.why = "the probe didn't run"
+		case m.enough && len(p.UndecidedBlockers) > 0:
+			// A blocker-class check that neither passed nor failed may be a blocker.
+			m.enough = false
+			m.why = "blocker-class checks undecided (inconclusive, timed out or not tested): " + strings.Join(p.UndecidedBlockers, ", ")
+		}
+	case metricKeylessReach:
+		if src.stages == nil {
+			m.notKnown = metric + " needs a check's report.json (sax-check -config F)"
 			return m
 		}
-		if d.Keyless == nil {
+		k := src.stages.Use.Keyless
+		if k == nil {
 			m.notKnown = "no keyless runs"
 			return m
 		}
-		if src.keylessPlanned == 0 || d.Keyless.Attempted > src.keylessPlanned || d.Keyless.Covered == nil {
+		if src.keylessPlanned == 0 || k.Attempted > src.keylessPlanned || k.Covered == nil {
 			m.notKnown = "the keyless runs' plan isn't known"
 			return m
 		}
 		// Coverage per planned task and harness: each cell counted up to its planned runs.
-		covered := *d.Keyless.Covered
-		m.k, m.n = d.Keyless.ReachedFirstCall, d.Keyless.Graded
-		m.enough = atLeast(covered, src.keylessPlanned, f.minGraded) && d.Keyless.UngradedCells == 0
+		covered := *k.Covered
+		m.k, m.n = k.ReachedFirstCall, k.Graded
+		m.enough = atLeast(covered, src.keylessPlanned, f.minGraded) && k.UngradedCells == 0
 		m.why = fmt.Sprintf("%d of %d planned keyless runs graded (each task and harness counted up to its planned runs), under --min-graded %s%%", covered, src.keylessPlanned, f.minText)
-		if d.Keyless.UngradedCells > 0 {
-			m.why = fmt.Sprintf("%d planned task and harness cells have no graded keyless run", d.Keyless.UngradedCells)
+		if k.UngradedCells > 0 {
+			m.why = fmt.Sprintf("%d planned task and harness cells have no graded keyless run", k.UngradedCells)
 		}
-	case "preference":
+	case metricPickShare:
 		var picked, classified int
 		switch {
-		case src.pillars != nil:
-			p := src.pillars.Preference
+		case src.stages != nil:
+			p := src.stages.Pick
 			picked, classified = p.Picked, p.Classified
 		case src.pick != nil:
 			for _, c := range src.pick.Cells {
@@ -501,7 +535,7 @@ func productPicks(c runfiles.PickCell) int {
 	return n
 }
 
-// pickCovered is preference's coverage gate on the open prompts (h2h "") or one head-to-head,
+// pickCovered is pick's coverage gate on the open prompts (h2h "") or one head-to-head,
 // over every planned column (the memory baseline left out): each column has a classified answer
 // (and, for a head-to-head, a run of every order it planned); classified answers are at least
 // minClassified% of the runs made and at least --min-graded of the runs planned. notKnown when
@@ -550,8 +584,8 @@ func (f failOn) pickCovered(cov []runfiles.PickCoverage, h2h, what string) (notK
 	return "", true, ""
 }
 
-// experienceCovered is the experience gate: graded of planned at least --min-graded, and every
-// planned harness graded at least once.
+// experienceCovered is use's gate on the attempts with a key: graded of planned at least
+// --min-graded, and every planned harness graded at least once.
 func (f failOn) experienceCovered(e *runfiles.SummaryExperience, src metricSource) (bool, string) {
 	if e.Planned == 0 {
 		return false, "nothing was planned"
@@ -679,20 +713,23 @@ func takeFailOn(args []string) (failOn, []string, error) {
 	return f, rest, nil
 }
 
-// fits refuses a metric the operation can't measure: a run's are experience's, a pick study's
-// preference's; a keyless run measures none (its reach is the full check's); and a head-to-head's
-// win rate from a pick study that runs one order of it alone.
+// fits refuses a metric the operation can't measure: a run's are use's with a key, a pick
+// study's pick's; a keyless run measures none, and keyless reach is the full check's alone (a
+// run would spend, then have nothing to judge it on); and a head-to-head's win rate from a pick
+// study that runs one order of it alone.
 func (f failOn) fits(o op) error {
 	for _, t := range f.thresholds {
-		pillar, _, _ := strings.Cut(t.metric, ".")
+		stage, _, _ := strings.Cut(t.metric, ".")
 		switch c := suiteCommand(o); {
 		case o.Handler == opCheck:
 		case c == "run" && keylessOp(o):
-			return fmt.Errorf("--fail-on %s: a keyless run of cases has no metric of its own; judge keyless reach on the full check (sax-check -config F --fail-on discover.keyless_reach_rate:...)", t.raw)
-		case c == "run" && pillar != "experience":
-			return fmt.Errorf("--fail-on %s: a run measures experience metrics only", t.raw)
-		case c == "pick" && pillar != "preference":
-			return fmt.Errorf("--fail-on %s: a pick study measures preference metrics only", t.raw)
+			return fmt.Errorf("--fail-on %s: a keyless run of cases has no metric of its own; judge keyless reach on the full check (sax-check -config F --fail-on %s:...)", t.raw, metricKeylessReach)
+		case c == "run" && t.metric == metricKeylessReach:
+			return fmt.Errorf("--fail-on %s: keyless reach is judged on the full check only (sax-check -config F --fail-on %s:...)", t.raw, metricKeylessReach)
+		case c == "run" && stage != "use":
+			return fmt.Errorf("--fail-on %s: a run measures use metrics only", t.raw)
+		case c == "pick" && stage != "pick":
+			return fmt.Errorf("--fail-on %s: a pick study measures pick metrics only", t.raw)
 		case c == "pick" && t.metric == h2hMetric && h2hOf(suiteLineOf(o).cmd.value("study")) != "":
 			return fmt.Errorf("--fail-on %s: -study %s runs one order of a head-to-head; its win rate needs every order: leave -study out", t.raw, suiteLineOf(o).cmd.value("study"))
 		}
@@ -713,19 +750,19 @@ func failOnDir(o op) (string, error) {
 	return dir, nil
 }
 
-// measureH2H is a head-to-head's win rate: from report.json's pillars, or pick.json's cells of its
-// orders' studies (the memory baseline left out), with preference's coverage gate over every
+// measureH2H is a head-to-head's win rate: from report.json's pick results, or pick.json's cells of its
+// orders' studies (the memory baseline left out), with pick's coverage gate over every
 // planned column and order.
 func (f failOn) measureH2H(id string, src metricSource) measured {
 	m := measured{rate: true}
 	switch {
-	case src.pillars != nil:
-		i := slices.IndexFunc(src.pillars.Preference.HeadToHead, func(h runfiles.SummaryHeadToHead) bool { return h.ID == id })
+	case src.stages != nil:
+		i := slices.IndexFunc(src.stages.Pick.HeadToHead, func(h runfiles.SummaryHeadToHead) bool { return h.ID == id })
 		if i < 0 {
 			m.notKnown = "no head-to-head " + id + " ran"
 			return m
 		}
-		h := src.pillars.Preference.HeadToHead[i]
+		h := src.stages.Pick.HeadToHead[i]
 		m.k, m.n = h.Picked, h.Classified
 	case src.pick != nil:
 		for _, c := range src.pick.Cells {

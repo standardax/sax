@@ -21,9 +21,9 @@ func Brief(product string, s *runfiles.Summary, titles map[string]string) string
 	product = clip(product, 80)
 	line("%s: what this run found", product)
 
-	discoveryLines(line, s)
-	preferenceLines(line, s, product, titles)
-	experienceLines(line, s, titles)
+	findLines(line, s)
+	pickLines(line, s, product, titles)
+	useLines(line, s, titles)
 
 	if len(s.Issues) > 0 {
 		line("Top issues:")
@@ -136,11 +136,13 @@ func evidenceWords(e string) string {
 	return e
 }
 
-// discoveryLines are the probe's hard checks and, when they ran, the keyless runs.
-func discoveryLines(line func(string, ...any), s *runfiles.Summary) {
+// findLines are the probe's hard checks and, when the pick study's answers say, how many of the
+// unbranded answers named the product.
+func findLines(line func(string, ...any), s *runfiles.Summary) {
 	rd := s.Readiness
+	var l string
 	if rd.Tested {
-		l := fmt.Sprintf("Discovery: %d of %d probe checks passed", rd.Passed, rd.Of)
+		l = fmt.Sprintf("Find: %d of %d probe checks passed", rd.Passed, rd.Of)
 		if len(rd.Blockers) > 0 {
 			l += ". Blockers: " + checkNames(rd.Blockers)
 		}
@@ -153,52 +155,39 @@ func discoveryLines(line func(string, ...any), s *runfiles.Summary) {
 		if rd.TimedOut > 0 {
 			l += fmt.Sprintf(". %d cut by the probe's time limit", rd.TimedOut)
 		}
-		line("%s.", l)
 	} else {
-		line("Discovery: the probe didn't run (%s).", rd.NotTestedReason)
+		l = fmt.Sprintf("Find: the probe didn't run (%s)", rd.NotTestedReason)
 	}
-	if s.Pillars == nil || s.Pillars.Discovery.Keyless == nil {
-		return
-	}
-	k := s.Pillars.Discovery.Keyless
-	l := fmt.Sprintf("  Keyless: %d of %d graded runs reached a first call", k.ReachedFirstCall, k.Graded)
-	if k.Incomplete > 0 {
-		l += fmt.Sprintf("; %d incomplete", k.Incomplete)
-	}
-	if k.Void > 0 {
-		l += fmt.Sprintf("; %d void", k.Void)
-	}
-	if k.NotRun > 0 {
-		l += fmt.Sprintf("; %d never ran", k.NotRun)
+	if s.ByStage != nil && s.ByStage.Find.Named != nil {
+		n := s.ByStage.Find.Named
+		l += fmt.Sprintf(". Named in %d of %d unbranded answers", n.Named, n.Of)
 	}
 	line("%s.", l)
 }
 
-// preferenceLines are the pick study's open prompts: picks of the classified answers, with
-// coverage (and the runs answered, when some weren't), and how many named the product at all;
-// then the head-to-heads, which measure Preference on their own when the open prompts didn't.
-func preferenceLines(line func(string, ...any), s *runfiles.Summary, product string, titles map[string]string) {
+// pickLines are the pick study's open prompts: picks of the classified answers, with coverage
+// (and the runs answered, when some weren't); then the head-to-heads, which measure pick on
+// their own when the open prompts didn't.
+func pickLines(line func(string, ...any), s *runfiles.Summary, product string, titles map[string]string) {
 	p := s.Picked
 	defer headToHeadLines(line, s)
+	pk := s.ByStage
 	if !p.Tested {
-		if s.Pillars != nil && s.Pillars.Preference.Tested {
-			line("Preference: head-to-heads only; the open prompts weren't measured (%s).", p.NotTestedReason)
+		if pk != nil && pk.Pick.Tested {
+			line("Pick: head-to-heads only; the open prompts weren't measured (%s).", p.NotTestedReason)
 			return
 		}
-		line("Preference: not measured (%s).", p.NotTestedReason)
+		line("Pick: not measured (%s).", p.NotTestedReason)
 		return
 	}
 	runs := p.Of + p.Unclassified
-	if s.Pillars != nil {
-		runs = s.Pillars.Preference.Runs
+	if pk != nil {
+		runs = pk.Pick.Runs
 	}
-	l := fmt.Sprintf("Preference: agents picked %s in %d of %d classified answers (%s; %d of %d answers classified)",
+	l := fmt.Sprintf("Pick: agents picked %s in %d of %d classified answers (%s; %d of %d answers classified)",
 		product, p.Picked, p.Of, pct(p.Share), p.Of, runs)
-	if s.Pillars != nil && s.Pillars.Preference.Answered != nil && *s.Pillars.Preference.Answered != runs {
-		l += fmt.Sprintf("; %d of %d runs answered", *s.Pillars.Preference.Answered, runs)
-	}
-	if s.Pillars != nil && s.Pillars.Preference.Named != nil {
-		l += fmt.Sprintf("; named in %d of %d", *s.Pillars.Preference.Named, p.Of)
+	if pk != nil && pk.Pick.Answered != nil && *pk.Pick.Answered != runs {
+		l += fmt.Sprintf("; %d of %d runs answered", *pk.Pick.Answered, runs)
 	}
 	line("%s.", l)
 	var hs []string
@@ -215,15 +204,16 @@ func preferenceLines(line func(string, ...any), s *runfiles.Summary, product str
 	}
 }
 
-// experienceLines are the attempts with a key: passes of the planned, by basis, then each
-// harness's.
-func experienceLines(line func(string, ...any), s *runfiles.Summary, titles map[string]string) {
+// useLines are the attempts with a key: passes of the planned, by basis, then each harness's;
+// then, when they ran, the keyless runs.
+func useLines(line func(string, ...any), s *runfiles.Summary, titles map[string]string) {
+	defer keylessLine(line, s)
 	su := s.Succeeded
 	if !su.Tested {
-		line("Experience: not measured (%s).", su.NotTestedReason)
+		line("Use: not measured (%s).", su.NotTestedReason)
 		return
 	}
-	line("Experience: %d of %d planned attempts did the task (%s)%s.", su.Passed, su.Of, pct(su.Rate), basesWords(su))
+	line("Use: %d of %d planned attempts did the task (%s)%s.", su.Passed, su.Of, pct(su.Rate), basesWords(su))
 	if n := su.ProcessBasis[verdict.BasisInferred]; n > 0 {
 		line("  Deliverable runs inferred from shell text in %d of %d passes.", n, su.Passed)
 	}
@@ -231,6 +221,25 @@ func experienceLines(line func(string, ...any), s *runfiles.Summary, titles map[
 	for _, h := range su.ByHarness {
 		line("  %s: %s.", runfiles.HarnessText(titles, h.Harness, shownMode(h.Mode, multi)), cellWords(h))
 	}
+}
+
+// keylessLine is the keyless runs: how many of the graded reached a first call.
+func keylessLine(line func(string, ...any), s *runfiles.Summary) {
+	if s.ByStage == nil || s.ByStage.Use.Keyless == nil {
+		return
+	}
+	k := s.ByStage.Use.Keyless
+	l := fmt.Sprintf("  Keyless: %d of %d graded runs reached a first call", k.ReachedFirstCall, k.Graded)
+	if k.Incomplete > 0 {
+		l += fmt.Sprintf("; %d incomplete", k.Incomplete)
+	}
+	if k.Void > 0 {
+		l += fmt.Sprintf("; %d void", k.Void)
+	}
+	if k.NotRun > 0 {
+		l += fmt.Sprintf("; %d never ran", k.NotRun)
+	}
+	line("%s.", l)
 }
 
 // basesWords are the passes by basis and where the other attempts went: ": 6 fact-proved, 1
@@ -263,10 +272,10 @@ func basesWords(su runfiles.SummarySucceeded) string {
 
 // headToHeadLines are the head-to-heads, each on its own line, never pooled into the open share.
 func headToHeadLines(line func(string, ...any), s *runfiles.Summary) {
-	if s.Pillars == nil {
+	if s.ByStage == nil {
 		return
 	}
-	for _, h := range s.Pillars.Preference.HeadToHead {
+	for _, h := range s.ByStage.Pick.HeadToHead {
 		l := fmt.Sprintf("  Named against %s: picked in %d of %d classified answers", andList(h.Against), h.Picked, h.Classified)
 		if h.Classified < h.Runs {
 			l += fmt.Sprintf(" (%d runs)", h.Runs)
