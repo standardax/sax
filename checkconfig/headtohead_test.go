@@ -1,7 +1,9 @@
 package checkconfig
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -36,9 +38,17 @@ func TestHeadToHeadValidation(t *testing.T) {
 		"twice":                 {HeadToHead{ID: "x", Candidates: []string{"Veridex Identity", "Idwell", "idwell"}, UseCase: useCase}, "twice"},
 		"few runs":              {HeadToHead{ID: "x", Candidates: good.Candidates, UseCase: useCase, Runs: 2}, "at least one per candidate"},
 		"bad id":                {HeadToHead{ID: "Kyc", Candidates: good.Candidates, UseCase: useCase}, "lower-case"},
+		"no use case":           {HeadToHead{ID: "x", Candidates: good.Candidates}, "V-H2H-BARE"},
+		"bare and few runs":     {HeadToHead{ID: "x", Candidates: good.Candidates, Runs: 2}, "at least one per candidate"},
+		"two bare sentences":    {HeadToHead{ID: "x", Candidates: good.Candidates, UseCase: "Which? Why?"}, "V-H2H-BARE"},
+		"an abbreviation":       {HeadToHead{ID: "x", Candidates: good.Candidates, UseCase: "We use e.g. Node for signup checks?"}, "V-H2H-BARE"},
+		"dotted words":          {HeadToHead{ID: "x", Candidates: good.Candidates, UseCase: "Our Node.js v2.0 app calls api.acme.example today. We need checks for US consumers."}, ""},
+		"a prompt's id":         {HeadToHead{ID: "p", Candidates: good.Candidates, UseCase: useCase}, "share one set of ids"},
 	} {
 		var got []string
-		h2hConfig(c.h).validateHeadToHeads(func(field, format string, a ...any) { got = append(got, fmt.Sprintf(format, a...)) })
+		cfg := h2hConfig(c.h)
+		cfg.Pick.Prompts = []PromptID{{ID: "p", Text: "Which identity API?"}}
+		cfg.validateHeadToHeads(func(field, format string, a ...any) { got = append(got, fmt.Sprintf(format, a...)) })
 		switch all := strings.Join(got, "; "); {
 		case c.want == "" && len(got) > 0:
 			t.Errorf("%s: %s", name, all)
@@ -77,5 +87,20 @@ func TestHeadToHeadEstimate(t *testing.T) {
 	c := h2hConfig(HeadToHead{ID: "k", Candidates: []string{"Veridex Identity", "Idwell"}, UseCase: useCase, Runs: 4})
 	if c.h2hRuns() != 4 {
 		t.Errorf("%d", c.h2hRuns())
+	}
+}
+
+// TestHeadToHeadProblems: V-H2H-BARE is the problem's own code; a study of head-to-heads alone,
+// no open prompt, is valid.
+func TestHeadToHeadProblems(t *testing.T) {
+	c := h2hConfig(HeadToHead{ID: "x", Candidates: []string{"Veridex Identity", "Idwell"}})
+	err := c.Validate()
+	var ps Problems
+	if !errors.As(err, &ps) || !slices.ContainsFunc(ps, func(p Problem) bool { return p.Code == H2HBare }) {
+		t.Errorf("%v", err)
+	}
+	c = h2hConfig(HeadToHead{ID: "x", Candidates: []string{"Veridex Identity", "Idwell"}, UseCase: useCase})
+	if err := c.Validate(); err != nil && strings.Contains(err.Error(), "no prompts") {
+		t.Errorf("head-to-heads alone: %v", err)
 	}
 }

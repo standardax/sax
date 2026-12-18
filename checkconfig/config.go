@@ -548,6 +548,9 @@ func (c *Config) validatePick(bad badFunc) {
 		return
 	}
 	for _, sp := range measure.StudyProblems(c.pickProduct(), c.pickStudy()) {
+		if sp.Part == measure.PartPrompts && sp.Index < 0 && len(p.Prompts) == 0 && len(p.HeadToHead) > 0 {
+			continue // a study of head-to-heads alone: each is validated on its own
+		}
 		if field := studyField(sp); field != "" {
 			bad(field, "%s: %s", field, mcptool.CleanMax(sp.Text, 300)) // its quotes of the config cut short
 		}
@@ -770,8 +773,8 @@ type Problem struct {
 	// "tasks[0].expect.status", "domains" (a list whose message quotes the bad element); "" for
 	// none in particular.
 	Field string `json:"field"`
-	// Code is the kind of problem: CodeInvalid for every problem Validate finds, else one of the
-	// precheck's codes.
+	// Code is the kind of problem: CodeInvalid for every problem Validate finds (H2HBare for a
+	// head-to-head without a framed job), else one of the precheck's codes.
 	Code string `json:"code"`
 	// Message is the problem as sax-check prints it, its field first.
 	Message string `json:"message"`
@@ -813,7 +816,11 @@ type badFunc func(field, format string, a ...any)
 func (c *Config) Validate() error {
 	var ps Problems
 	bad := func(field, format string, a ...any) {
-		ps = append(ps, Problem{Field: field, Code: CodeInvalid, Message: fmt.Sprintf(format, a...)})
+		msg, code := fmt.Sprintf(format, a...), CodeInvalid
+		if strings.HasPrefix(msg, H2HBare+" ") {
+			code = H2HBare // its own code, as config check reports it
+		}
+		ps = append(ps, Problem{Field: field, Code: code, Message: msg})
 	}
 	c.validate(bad)
 	c.validateWording(bad)

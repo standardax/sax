@@ -195,6 +195,7 @@ type Classification (not comparable) struct
 	Dir string `json:"-"`
 	Study string `json:"study"`
 	Segment string `json:"segment,omitempty"`
+	Candidates []string `json:"candidates,omitempty"`
 	Prompt string `json:"prompt"`
 	Harness string `json:"harness"`
 	Model string `json:"model,omitempty"`
@@ -510,6 +511,7 @@ type HeadToHeadResult (not comparable) struct
 	First []PickCount `json:"first,omitempty"`
 	Balanced bool `json:"balanced"`
 	Harnesses []string `json:"harnesses,omitempty"`
+	Skipped int `json:"skipped,omitempty"`
 type InventoryBlock (not comparable) struct
 	CrawledAt string `json:"crawled_at"`
 	Crawler string `json:"crawler"`
@@ -668,6 +670,7 @@ type PickCell (not comparable) struct
 type PickCount (comparable) struct
 	Name string `json:"name"`
 	K int `json:"k"`
+	Kind string `json:"kind,omitempty"`
 type PickCoverage (comparable) struct
 	HeadToHead string `json:"head_to_head,omitempty"`
 	Column string `json:"column"`

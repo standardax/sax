@@ -570,6 +570,11 @@ type PickStudy struct {
 	Peers   []Peer
 	Prompts []Wording
 
+	// Candidates are a head-to-head order's candidates, in the order its question names them
+	// (sax-check's head-to-heads): each answer's classification.json records them, so a report
+	// reads the order asked from the answer, never from the config as it is now. Nil otherwise.
+	Candidates []string
+
 	// Current lists the versions or setup paths a recommendation should name ("Ormkit ORM 7",
 	// "ormkit-client generator"), matched as case-insensitive phrases in the recommendation. A
 	// recommendation naming a version or setup path not in Current is flagged as outdated, unless

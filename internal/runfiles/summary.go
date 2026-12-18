@@ -224,6 +224,15 @@ type SummaryExperience struct {
 // ExperienceOf is the Experience pillar of a Succeeded block: its counts, and its passes by
 // basis, for runs with or without a report.json (a config suite's, through SummarizeAttempts).
 func ExperienceOf(su SummarySucceeded) SummaryExperience {
+	if !su.Tested {
+		// Untested (keyless attempts only, or none): no counts, so a keyless run is never
+		// counted again here beside Discovery's.
+		e := SummaryExperience{NotTestedReason: su.NotTestedReason, PassedByBasis: map[string]int{}}
+		for _, b := range PassBases[:3] {
+			e.PassedByBasis[b] = 0
+		}
+		return e
+	}
 	e := SummaryExperience{Tested: su.Tested, Planned: su.Of, Passed: su.Passed, Failed: su.Failed, Void: su.Void,
 		NotGraded: su.NotGraded, NotRun: su.NotRun, JudgeOnlySameModel: su.JudgeOnlySameModel,
 		JudgeCalibrated: su.JudgeCalibrated, NotTestedReason: su.NotTestedReason, PassedByBasis: map[string]int{}}
@@ -239,9 +248,6 @@ func ExperienceOf(su SummarySucceeded) SummaryExperience {
 		if n := su.PassBasis[b]; n > 0 {
 			e.PassedByBasis[b] = n
 		}
-	}
-	if !su.Tested {
-		return e
 	}
 	e.PassRate = rate(e.Passed, e.Graded)
 	e.FactPassRate = rate(su.PassBasis[PassFact], e.Graded)

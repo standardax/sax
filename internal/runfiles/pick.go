@@ -57,9 +57,12 @@ type Classification struct {
 	Dir           string `json:"-"`
 	Study         string `json:"study"`             // the study's name
 	Segment       string `json:"segment,omitempty"` // the study's segment, if it has segments
-	Prompt        string `json:"prompt"`            // the prompt's ID
-	Harness       string `json:"harness"`           // the harness that answered
-	Model         string `json:"model,omitempty"`   // its model
+	// Candidates are a head-to-head's candidates in the order its question named them; absent
+	// for an open prompt, and in classifications from before they were recorded.
+	Candidates []string `json:"candidates,omitempty"`
+	Prompt     string   `json:"prompt"`          // the prompt's ID
+	Harness    string   `json:"harness"`         // the harness that answered
+	Model      string   `json:"model,omitempty"` // its model
 	// RunnerModel is the model of the harness and model pair the run was made for (sax pick
 	// -runners, vendor.json's pick.runners): two pairs of one harness are two cells. "" for a run
 	// made for a harness alone.
