@@ -103,3 +103,41 @@ func TestExpectedErrorWhy(t *testing.T) {
 		}
 	}
 }
+
+// "expected_error": false keeps the requests that didn't end in a declared error: a never over
+// client errors leaves the declared one apart. It's version 2 only, as true is.
+func TestNotExpectedErrorConfig(t *testing.T) {
+	cfg := strings.Replace(portalConfig, `"exercise": {"run": {"start": ["npm", "start"], "ready": {"get": "http://localhost:3000/health"},
+      "requests": [{"id": "portal", "post": "http://localhost:3000/billing/portal", "headers": {"X-User": "pat@example.com"},
+        "body": {"note": "{{run.token}}"}}]}},`, "", 1)
+	cfg = withChecksIn(cfg, `[{"require": {"exists": {"requests": {"method": "GET", "to": "@api", "expected_error": true, "with_resp": {"error.code": "missing"}}}, "as": "met the declared rejection"}},
+	  {"never": {"exists": {"requests": {"to": "@api", "client_error": true, "expected_error": false}}, "as": "an undeclared client error"}},
+	  {"metric": "undeclared client errors", "value": {"count": {"requests": {"to": "@api", "client_error": true, "expected_error": false}}}}]`)
+	call := func(status int) string {
+		return `{"method": "GET", "url": "https://api.billing.example/v1/customers/cus_x", "status": ` + itoa(status) + `, "turn": "start",
+		  "response": "{\"error\": {\"code\": \"missing\"}}", "using": ["acme"]}`
+	}
+	tests := `[
+	  {"name": "a declared 404", "case": "goal/portal", "expect": {"state": "pass"},
+	   "record": {"replies": [{"turn": "start", "text": "No such customer."}], "requests": [` + call(404) + `]}},
+	  {"name": "an undeclared 400", "case": "goal/portal", "expect": {"state": "fail", "fails": ["met the declared rejection", "an undeclared client error"]},
+	   "record": {"replies": [{"turn": "start", "text": "No such customer."}], "requests": [` + call(400) + `]}}
+	]`
+	c, err := Parse([]byte(strings.Replace(cfg, "TESTS", tests, 1)), "/suite/vendor.json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range c.RunTests() {
+		if len(r.Failures) > 0 {
+			t.Errorf("%s: %s", r.Name, strings.Join(r.Failures, "; "))
+		}
+	}
+	v1 := strings.Replace(strings.Replace(cfg, "TESTS", "[]", 1), `"suite_version": 2,`, "", 1)
+	if _, err := Parse([]byte(v1), "/suite/vendor.json", nil); err == nil || !strings.Contains(err.Error(), "suite_version") {
+		t.Errorf("expected_error: false in a v1 config: %v", err)
+	}
+	notBool := strings.Replace(strings.Replace(cfg, "TESTS", "[]", 1), `"expected_error": false}}, "as"`, `"expected_error": "no"}}, "as"`, 1)
+	if _, err := Parse([]byte(notBool), "/suite/vendor.json", nil); err == nil {
+		t.Errorf("expected_error: \"no\" loaded")
+	}
+}

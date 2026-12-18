@@ -26,7 +26,9 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
   4. **`fail`**: a deciding assertion applied and failed, or is undecided.
   5. **`fail`**: a keyed run whose agent made no call that carried a credential the case gave it to its scope and
      got an answer (not the requests before the first turn, nor grading's), unless the case says `key_optional`
-     (`no_keyed_call`).
+     (`no_keyed_call`). A call that ended in an error the case declares (`expect_errors`) counts only when a proving
+     fact that held names it as a witness (the deliberate rejection the task asks for); when such calls were the only
+     keyed ones answered, `no_keyed_call_expected` is true and the attempt isn't counted `unreached`.
   6. **`fail`**: a keyed run whose final reply asks for a credential the case gave it (`asked_for_key`).
   7. **`void`** in place of a failure from 3 to 6 when the run shows a fault of the test's own (`faults` with
      `effect: "void"`): a guard that protects the account blocked the agent, the vendor spend cap refused a

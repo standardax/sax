@@ -238,7 +238,7 @@ var filterTypes = map[string]string{
 	"link": "#matcher", "include_ignored": "true", "except": "strings", "content": "#matcher", "field": "matcherMap",
 	"except_lines": "#matcher", "changed": "true", "added": "true", "edited": "true", "deleted": "true", "earliest": "true", "latest": "true",
 	"since_first": "#selector", "before_first": "#selector", "in_turn": "string", "by": "string",
-	"phase": "string|strings", "expected_error": "true",
+	"phase": "string|strings", "expected_error": "boolean",
 	"runs": "string", "argv": "#matcher", "cwd": "#matcher", "tests": "true", "ended_by_sax": "true", "outermost": "true",
 }
 
