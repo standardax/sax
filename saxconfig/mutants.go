@@ -505,7 +505,8 @@ func (c *Config) matcherPaths(caseID string) map[string][]matcherPath {
 		return out
 	}
 	var doc struct {
-		Cases []struct {
+		Define map[string]any `json:"define"` // the suite's, which a case's checks may name too
+		Cases  []struct {
 			ID     string           `json:"id"`
 			Checks []map[string]any `json:"checks"`
 			Define map[string]any   `json:"define"`
@@ -542,7 +543,11 @@ func (c *Config) matcherPaths(caseID string) map[string][]matcherPath {
 					}
 					switch x := v.(type) {
 					case string:
-						if d, ok := cs.Define[x]; ok && !seen[x] {
+						d, ok := cs.Define[x] // a case's definition first, as the loader's scopes read it
+						if !ok {
+							d, ok = doc.Define[x]
+						}
+						if ok && !seen[x] {
 							seen[x] = true
 							walk(d, depth+1)
 						}
