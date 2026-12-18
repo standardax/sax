@@ -1,6 +1,7 @@
 package configv2
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -221,7 +222,8 @@ func TestEmptyCredentials(t *testing.T) {
 	}
 }
 
-// An app manifest anywhere in the setup files makes the case a build; a big tree is said.
+// An app manifest anywhere in the setup files makes the case a build; a tree too big to look
+// through is refused, as is one with a manifest the list names by suffix.
 func TestSetupFilesWalk(t *testing.T) {
 	_, ds := load(t, setupCase("seed"), "seed/data/app/web/package.json", "{}", "seed/notes.txt", "x")
 	if !hasCode(ds, "V-REPO-EXERCISE") {
@@ -233,8 +235,13 @@ func TestSetupFilesWalk(t *testing.T) {
 		deep += "/d"
 	}
 	files = append(files, deep+"/f.txt", "x")
-	if _, ds := load(t, setupCase("seed"), files...); !hasCode(ds, "W-SETUP-FILES") || hasCode(ds, "V-REPO-EXERCISE") {
+	if _, ds := load(t, setupCase("seed"), files...); !hasCode(ds, "V-SETUP-FILES") || hasCode(ds, "V-REPO-EXERCISE") {
 		t.Errorf("a deep tree: %v", ds)
+	}
+	for _, m := range []string{"Cargo.toml", "pom.xml", "Pipfile", "api/Acme.Api.csproj"} {
+		if _, ds := load(t, setupCase("seed"), "seed/x/"+m, "x"); !hasCode(ds, "V-REPO-EXERCISE") {
+			t.Errorf("%s: %v", m, ds)
+		}
 	}
 }
 
@@ -386,5 +393,54 @@ func TestReadOnlyAlternatives(t *testing.T) {
       - reply_mentions: [x]
 `)); !hasCode(ds, "V-READONLY-WRITE") {
 		t.Errorf("only blocked writes: %v", ds)
+	}
+}
+
+// A named pattern is written out: one naming another (@name) is refused, as v1 expands each
+// reference in full.
+func TestPatternRefs(t *testing.T) {
+	if exp, ds := load(t, base+"patterns:\n  a: 'api.acme-mail.example/*'\ncases:\n"+good); exp == nil {
+		t.Errorf("a written-out pattern: %v", ds)
+	}
+	for _, p := range []string{"['@a', '@a']", "'@a'", "[{url: '@a'}]", "[['@a', '@a']]"} {
+		if _, ds := load(t, base+"patterns:\n  a: 'api.acme-mail.example/*'\n  b: "+p+"\ncases:\n"+good); !hasCode(ds, "V-PATTERN") {
+			t.Errorf("%s: %v", p, ds)
+		}
+	}
+}
+
+// A request fact's endpoints times the agent's keys are bounded before its selectors are built.
+func TestRequestBranchesBounded(t *testing.T) {
+	var eps []string
+	for i := range 300 {
+		m := "GET"
+		if i%2 == 1 {
+			m = "POST"
+		}
+		eps = append(eps, fmt.Sprintf("'%s /e%d'", m, i))
+	}
+	if _, ds := load(t, one("    verify:\n      - calls: ["+strings.Join(eps, ", ")+"]\n        body: {id: {regex: '^e'}}\n")); !hasCode(ds, "V-LIMIT") {
+		t.Errorf("300 endpoint branches: %v", ds)
+	}
+}
+
+// Where sax reads a secret is a variable's name or a reference: a pasted value is refused, and
+// never shown.
+func TestSecretRefs(t *testing.T) {
+	const pasted = "sk_test_51Habcdefghijklmnop"
+	for name, cfg := range map[string]string{
+		"api.secret":  strings.Replace(base, "ACME_MAIL_TEST_KEY", pasted, 1) + "cases:\n" + good,
+		"key secrets": base + "keys:\n  - {name: s, role: host, class: test, secrets: {key: '" + pasted + "'}, placement: {key: ['header:X-K']}, scope: ['api.acme-mail.example/*']}\ncases:\n" + good,
+	} {
+		exp, ds := load(t, cfg)
+		if exp != nil || !hasCode(ds, "V-SECRET") || strings.Contains(ds.Error(), pasted) {
+			t.Errorf("%s: %v", name, ds)
+		}
+	}
+	if _, ds := load(t, strings.Replace(base, "ACME_MAIL_TEST_KEY", "'awssm://acme/key'", 1)+"cases:\n"+good); hasCode(ds, "V-SECRET") {
+		t.Errorf("a reference to a manager sax names: %v", ds)
+	}
+	if exp, ds := load(t, strings.Replace(base, "ACME_MAIL_TEST_KEY", "'op://vault/acme/key'", 1)+"cases:\n"+good); exp == nil {
+		t.Errorf("an op:// reference: %v", ds)
 	}
 }

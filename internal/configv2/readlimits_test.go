@@ -1,6 +1,7 @@
 package configv2
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -191,5 +192,49 @@ func TestLoweringStopsAtTheCap(t *testing.T) {
 	}
 	if d := time.Since(start); d > 5*time.Second {
 		t.Errorf("refused in %s", d)
+	}
+}
+
+// A refused include's bytes count toward the total: files over the per-file cap can't each be
+// read in full without spending it, and a file already read under another name isn't read again.
+func TestRefusedIncludesSpendTheTotal(t *testing.T) {
+	over := "# " + strings.Repeat("x", MaxFileBytes+10) + "\n"
+	dir := write(t, map[string]string{"sax.yaml": "version: 2\nproduct: x\ninclude: [a.yaml, b.yaml, c.yaml]\n", "a.yaml": over, "b.yaml": over, "c.yaml": over})
+	_, ds := Read(filepath.Join(dir, "sax.yaml"))
+	if !strings.Contains(ds.Error(), "over 512 KiB") {
+		t.Errorf("three oversized includes: %v", ds)
+	}
+}
+
+// V-READ names the limit a file is held to: a flattened file's is the total's. A file past the
+// per-file limit loads only as a flattened config whose map beside it records it exactly.
+func TestLimitNamesTheRealLimit(t *testing.T) {
+	header := flatPrefix + "sax.yaml and its includes, " + flatMark + ": edit those, not this.\n"
+	flat := header + "version: 2\n# " + strings.Repeat("x", MaxTotalBytes+10) + "\n"
+	dir := write(t, map[string]string{"flat.yaml": flat, "big.yaml": "version: 2\n# " + strings.Repeat("x", MaxTotalBytes+10) + "\n"})
+	if _, ds := Read(filepath.Join(dir, "flat.yaml")); !strings.Contains(ds.Error(), fmt.Sprintf("larger than %d KiB", MaxTotalBytes>>10)) {
+		t.Errorf("a flattened file over the total: %v", ds)
+	}
+	if _, ds := Read(filepath.Join(dir, "big.yaml")); !strings.Contains(ds.Error(), fmt.Sprintf("larger than %d KiB", MaxFileBytes>>10)) {
+		t.Errorf("a plain file over the total: %v", ds)
+	}
+	// Between the limits: the header alone isn't enough; the map recording the file is.
+	mid := header + "version: 2\n# " + strings.Repeat("x", MaxFileBytes+10) + "\n"
+	m, _ := json.Marshal(FlatMap{File: "mid.yaml", Digest: "d", FileSHA256: FlatFileDigest([]byte(mid)), Lines: map[int]string{1: "sax.yaml:1:1"}})
+	dir = write(t, map[string]string{"mid.yaml": mid})
+	if _, ds := Read(filepath.Join(dir, "mid.yaml")); !strings.Contains(ds.Error(), fmt.Sprintf("larger than %d KiB", MaxFileBytes>>10)) {
+		t.Errorf("a header with no map: %v", ds)
+	}
+	if err := os.WriteFile(filepath.Join(dir, FlatMapName("mid.yaml")), m, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ds := Read(filepath.Join(dir, "mid.yaml")); strings.Contains(ds.Error(), "larger than") {
+		t.Errorf("a flattened file with its map: %v", ds)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "mid.yaml"), []byte(mid+"# edited\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ds := Read(filepath.Join(dir, "mid.yaml")); !strings.Contains(ds.Error(), fmt.Sprintf("larger than %d KiB", MaxFileBytes>>10)) {
+		t.Errorf("an edited flattened file: %v", ds)
 	}
 }

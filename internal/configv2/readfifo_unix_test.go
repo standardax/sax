@@ -3,6 +3,7 @@
 package configv2
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -30,5 +31,26 @@ func TestReadFileRefusesAFIFO(t *testing.T) {
 	}
 	if _, ds := Read(fifo); !strings.Contains(ds.Error(), "isn't a file") {
 		t.Errorf("Read of a FIFO: %v", ds)
+	}
+}
+
+// A FIFO named as setup_files is refused without waiting for a writer.
+func TestSetupFilesFIFO(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "sax.yaml"), []byte(setupCase("seed")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(filepath.Join(dir, "seed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan Diagnostics, 1)
+	go func() { _, ds := Load(filepath.Join(dir, "sax.yaml")); done <- ds }()
+	select {
+	case ds := <-done:
+		if !hasCode(ds, "V-PATH") {
+			t.Errorf("a FIFO as setup files: %v", ds)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("loading a config whose setup files are a FIFO blocked")
 	}
 }

@@ -7,40 +7,90 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/url"
 	"os"
+	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 )
 
-// Asset is a folder a v2 config names that a run copies in: a case's starting repo
-// (repo/<name>), its setup files, or the pick study's starter folder (preference.repo). Its
-// digest covers every entry's path, type, whether a file is executable, and contents (a link's
-// text, never followed), read through an os.Root on the config's folder; .git is left out, as
-// the case hash leaves it out. Other mode bits aren't covered: a checkout's umask sets them, and
-// the run's copy doesn't keep them. The digest is the folder when the config loaded: a run
-// copies the folder when it starts.
+// Asset is what a v2 config names that a run copies in: a case's starting repo (repo/<name>),
+// its setup files, the pick study's starter folder (preference.repo), or a starting repo cloned
+// from git (repo_git). A folder's digest covers every entry the runner copies (.git and
+// node_modules among them): its path, type, whether a file is executable, and contents (a link's
+// text, never followed), read through an os.Root on the config's folder. Other mode bits aren't
+// covered: a checkout's umask sets them, and the run's copy doesn't keep them. The digest is the
+// folder when the config loaded: a run copies the folder when it starts, and nothing checks the
+// folder didn't change in between. A repo_git's name is its URL (and folder), its digest the
+// commit it checks out.
 type Asset struct {
-	Kind   string `json:"kind"` // "repo", "setup_files" or "preference_repo"
-	Name   string `json:"name"` // its path in the config's folder, with '/'
+	Kind   string `json:"kind"` // "repo", "setup_files", "preference_repo" or "repo_git"
+	Name   string `json:"name"` // its path in the config's folder, with '/'; a repo_git's URL
 	SHA256 string `json:"sha256"`
 }
 
 // absentAsset is the digest of a folder that isn't there (yet): other checks say so, and the
-// identity changes when it appears. largeAsset is a folder past the caps: its contents aren't
-// in the identity (W-ASSET-LARGE says so), its name is.
-const (
-	absentAsset = "absent"
-	largeAsset  = "uncovered: over the caps"
-)
+// identity changes when it appears.
+const absentAsset = "absent"
 
 // What an asset's digest reads, at most (variables for the tests).
 var (
 	maxAssetEntries       = 100_000
 	maxAssetBytes   int64 = 1 << 30
 )
+
+// repoGit is a case's repo_git, checked as the runner checks it before cloning.
+type repoGit struct{ url, ref, folder string }
+
+var fullCommitRE = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+// repoGitOf reads repo_git: {url, ref, folder}, with an https URL carrying no user or password
+// (never starting "-" or "ext::"), ref a full lower-case commit SHA, and folder (optional) a
+// relative path inside the repository.
+func repoGitOf(n *Node) (repoGit, bool) {
+	if n == nil || n.Kind != Map {
+		return repoGit{}, false
+	}
+	for _, k := range n.Keys {
+		if k != "url" && k != "ref" && k != "folder" {
+			return repoGit{}, false
+		}
+	}
+	var g repoGit
+	var ok bool
+	if g.url, ok = n.Get("url").Text(); !ok || n.Get("url").Kind != String {
+		return repoGit{}, false
+	}
+	if g.ref, ok = n.Get("ref").Text(); !ok || n.Get("ref").Kind != String || !fullCommitRE.MatchString(g.ref) {
+		return repoGit{}, false
+	}
+	// No query or fragment either: the URL is the asset's name, which plans and -map show.
+	u, err := url.Parse(g.url)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Host == "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" ||
+		strings.HasPrefix(g.url, "-") || strings.HasPrefix(strings.ToLower(g.url), "ext::") {
+		return repoGit{}, false
+	}
+	if f := n.Get("folder"); f != nil {
+		if g.folder, ok = f.Text(); !ok || f.Kind != String {
+			return repoGit{}, false
+		}
+		if g.folder != "" { // "" is the repository's root, as the runner reads it
+			c := path.Clean(filepath.ToSlash(g.folder))
+			if path.IsAbs(c) || c == ".." || strings.HasPrefix(c, "../") {
+				return repoGit{}, false
+			}
+			if c == "." {
+				c = ""
+			}
+			g.folder = c
+		}
+	}
+	return g, true
+}
 
 // hashAssets digests every folder the config's cases name, once each, and says which each case
 // uses. Paths resolve refuses (V-PATH) are left out: the config doesn't load.
@@ -61,7 +111,9 @@ func hashAssets(src *Source, d *diags) (all []Asset, byCase map[string][]Asset) 
 		if root == nil {
 			r, err := os.OpenRoot(src.Dir)
 			if err != nil {
-				return Asset{}, false // resolve says so
+				// Never left out of the identity: the load fails.
+				d.errAt(at, "V-READ", fmt.Sprintf("the config's folder can't be opened to hash %s: %v", name, err), "")
+				return Asset{}, false
 			}
 			root = r
 		}
@@ -77,9 +129,10 @@ func hashAssets(src *Source, d *diags) (all []Asset, byCase map[string][]Asset) 
 				"make it a plain folder inside the config's folder")
 			return Asset{}, false
 		case strings.HasPrefix(why, "over "):
-			a.SHA256 = largeAsset
-			d.warnAt(at, "W-ASSET-LARGE", fmt.Sprintf("%s is %s: its files aren't in the identity a plan binds to, only its name", name, why),
-				"keep what the run doesn't need (dependencies, build output) out of the folder")
+			// A plan binds the folder's contents: one sax can't hash isn't bound, so it's refused.
+			d.errAt(at, "V-ASSET-LARGE", fmt.Sprintf("%s is %s: sax hashes everything a run copies in, and this is too much", name, why),
+				"keep what the run doesn't need out of the folder: installed dependencies (node_modules), build output, a large .git history (a starter repo can be a fresh git init)")
+			return Asset{}, false
 		case why != "":
 			d.errAt(at, "V-READ", fmt.Sprintf("%s can't be read to hash it: %s", name, why), "")
 			return Asset{}, false
@@ -97,6 +150,19 @@ func hashAssets(src *Source, d *diags) (all []Asset, byCase map[string][]Asset) 
 				if a, ok := digest(r, "repo", "repo/"+name); ok {
 					byCase[id] = append(byCase[id], a)
 				}
+			}
+		}
+		if g := c.Get("repo_git"); g != nil {
+			if rg, ok := repoGitOf(g); ok {
+				a := Asset{Kind: "repo_git", Name: rg.url, SHA256: rg.ref}
+				if rg.folder != "" {
+					a.Name += "#" + rg.folder
+				}
+				if _, dup := seen[a.Kind+" "+a.Name+" "+a.SHA256]; !dup {
+					seen[a.Kind+" "+a.Name+" "+a.SHA256] = a
+					all = append(all, a)
+				}
+				byCase[id] = append(byCase[id], a)
 			}
 		}
 		if sf := c.Get("setup_files"); sf != nil {
@@ -153,9 +219,6 @@ func hashFolder(root *os.Root, name string) (string, string) {
 		rel := filepath.FromSlash(p)
 		switch t := de.Type(); {
 		case de.IsDir():
-			if de.Name() == ".git" {
-				return fs.SkipDir
-			}
 			fmt.Fprintf(h, "dir %s\n", strconv.Quote(p))
 		case t&fs.ModeSymlink != 0:
 			link, err := sub.Readlink(rel)

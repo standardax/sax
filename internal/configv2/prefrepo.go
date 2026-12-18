@@ -34,7 +34,7 @@ func resolvePreference(src *Source) Diagnostics {
 			"make "+link+" a plain folder inside the config's folder")
 		return d.result()
 	}
-	if _, why := listFolder(root, clean); why != "" {
+	if why := checkFolder(root, clean); why != "" {
 		d.errAt(n, "V-PATH", fmt.Sprintf("preference.repo %q %s", rel, why), "name a plain folder inside the config's folder")
 	}
 	return d.result()

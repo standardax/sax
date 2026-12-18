@@ -385,7 +385,7 @@ needs its row in the table, by hand.
 
 - `internal/conffmt`: 1.2k lines; imports nothing from the module.
 
-- `internal/configv2`: 7.9k lines; imports mention, pattern, saxrev, secrets.
+- `internal/configv2`: 7.9k lines; imports mention, optin, pattern, saxrev, secrets.
 
 - `internal/crawl`: 1.9k lines; imports detect, mcptool, netguard, probe, redact, secrets.
 

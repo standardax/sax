@@ -77,14 +77,19 @@ func read(file string, d *diags) *Source {
 	name := filepath.Base(abs)
 	// Read to the total's cap: a flattened config (one file of a config and its includes) may
 	// be that large; any other root file is held to MaxFileBytes once read.
-	b, rootInfo, err := readCapped(func() (*os.File, error) { return openNonblock(abs) }, name, MaxTotalBytes)
-	if err == nil && len(b) > MaxFileBytes && !IsFlat(b) {
-		err = fmt.Errorf("larger than %d KiB, the most a config file may be", MaxFileBytes>>10)
+	b, rootInfo, _, err := readCapped(func() (*os.File, error) { return openNonblock(abs) }, name, MaxTotalBytes, nil)
+	if (err == nil || errors.Is(err, errOverCap)) && len(b) > MaxFileBytes {
+		// The limit the file is held to: a flattened config's is the total's, when its map beside it
+		// records this very file (the header alone is a claim anyone can copy).
+		limit := MaxFileBytes
+		if IsFlat(b) && (len(b) > MaxTotalBytes || flatPairOnDisk(filepath.Dir(abs), name, b)) {
+			limit = MaxTotalBytes
+		}
+		if len(b) > limit {
+			err = fmt.Errorf("larger than %d KiB, the most a config file may be", limit>>10)
+		}
 	}
 	if err != nil {
-		if errors.Is(err, errOverCap) {
-			err = fmt.Errorf("larger than %d KiB, the most a config file may be", MaxFileBytes>>10)
-		}
 		d.errPos(Pos{File: name}, "", "V-READ", err.Error(), "")
 		return nil
 	}
@@ -170,28 +175,44 @@ func readFrom(dir, name string, b []byte, rootInfo os.FileInfo, d *diags) *Sourc
 			}
 			// Read at most what's left of the total: a file past it stops the read before it's
 			// read whole.
+			// A file already read (another spelling, a hard link) is refused from the opened file's
+			// identity, before its contents are read. Every byte read counts toward the total, a
+			// refused file's too.
 			left := MaxTotalBytes - total
-			ib, fi, err := readCapped(func() (*os.File, error) {
+			var dupOf os.FileInfo
+			ib, fi, nread, err := readCapped(func() (*os.File, error) {
 				return dirRoot.OpenFile(filepath.FromSlash(clean), os.O_RDONLY|oNonblock, 0)
-			}, clean, min(MaxFileBytes, left))
-			if err != nil {
-				if errors.Is(err, errOverCap) && left < MaxFileBytes {
-					d.errAt(it, "V-LIMIT", fmt.Sprintf("the config and its includes are over %d KiB", MaxTotalBytes>>10), "")
-					return nil
+			}, clean, min(MaxFileBytes, left), func(fi os.FileInfo) bool {
+				i := slices.IndexFunc(infos, func(o os.FileInfo) bool { return os.SameFile(o, fi) })
+				if i >= 0 {
+					dupOf = infos[i]
 				}
-				d.errAt(it, "V-INCLUDE", fmt.Sprintf("include %q: %v", rel, err), "")
-				continue
-			}
-			if slices.ContainsFunc(infos, func(o os.FileInfo) bool { return os.SameFile(o, fi) }) {
+				return i >= 0
+			})
+			total += nread
+			switch {
+			case errors.Is(err, errDuplicate):
 				msg := fmt.Sprintf("include %q is a file already listed, under another spelling", rel)
-				if rootInfo != nil && os.SameFile(rootInfo, fi) {
+				if rootInfo != nil && os.SameFile(rootInfo, dupOf) {
 					msg = fmt.Sprintf("include %q is the root file itself", rel)
 				}
 				d.errAt(it, "V-INCLUDE", msg, "list each file once")
 				continue
+			case errors.Is(err, errOverCap) && left < MaxFileBytes:
+				d.errAt(it, "V-LIMIT", fmt.Sprintf("the config and its includes are over %d KiB", MaxTotalBytes>>10), "")
+				return nil
+			case errors.Is(err, errOverCap):
+				d.errAt(it, "V-INCLUDE", fmt.Sprintf("include %q: larger than %d KiB, the most a config file may be", rel, MaxFileBytes>>10), "")
+				continue
+			case err != nil:
+				d.errAt(it, "V-INCLUDE", fmt.Sprintf("include %q: %v", rel, err), "")
+				continue
+			}
+			if total > MaxTotalBytes {
+				d.errAt(it, "V-LIMIT", fmt.Sprintf("the config and its includes are over %d KiB", MaxTotalBytes>>10), "")
+				return nil
 			}
 			infos = append(infos, fi)
-			total += len(ib)
 			n := parse(clean, ib, lim, d)
 			if n == nil {
 				continue
@@ -307,8 +328,30 @@ func noSymlinks(root *os.Root, clean string) string {
 	return ""
 }
 
-// errOverCap is a file larger than the cap it was read under.
-var errOverCap = errors.New("over the cap")
+// maxFlatMapBytes bounds the read of a flattened config's map (a line's origin per line).
+const maxFlatMapBytes = 16 << 20
+
+// flatPairOnDisk reports whether the map flatten writes beside the flattened file name in dir
+// records b exactly (FlatPair). The map is read as any file the config names: inside dir, a
+// regular file, without waiting, and bounded.
+func flatPairOnDisk(dir, name string, b []byte) bool {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	m, _, _, err := readCapped(func() (*os.File, error) {
+		return root.OpenFile(FlatMapName(name), os.O_RDONLY|oNonblock, 0)
+	}, FlatMapName(name), maxFlatMapBytes, nil)
+	return err == nil && FlatPair(name, b, m)
+}
+
+// errOverCap is a file larger than the cap it was read under; errDuplicate a file readCapped's
+// dup said was already read.
+var (
+	errOverCap   = errors.New("over the cap")
+	errDuplicate = errors.New("already read")
+)
 
 // openNonblock opens a file to read without blocking on a FIFO (oNonblock): whatever it is,
 // the reader checks it's a regular file once open.
@@ -316,33 +359,34 @@ func openNonblock(name string) (*os.File, error) {
 	return os.OpenFile(name, os.O_RDONLY|oNonblock, 0)
 }
 
-// readCapped opens and reads a regular file, refusing one over limit bytes (MaxFileBytes, or
-// less when the total's nearly spent): it's never read past limit+1. It returns the file's
-// FileInfo, from the file it read.
-func readCapped(open func() (*os.File, error), name string, limit int) ([]byte, os.FileInfo, error) {
+// readCapped opens and reads a regular file, refusing one over limit bytes: it's never read past
+// limit+1. It returns the bytes read (on errOverCap, the limit+1 read), the file's FileInfo from
+// the file it read, and how many bytes it read. dup, when set, is asked about the opened file
+// before any byte is read: true refuses it (errDuplicate).
+func readCapped(open func() (*os.File, error), name string, limit int, dup func(os.FileInfo) bool) ([]byte, os.FileInfo, int, error) {
 	f, err := open()
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, nil, errors.New("no such file")
+			return nil, nil, 0, errors.New("no such file")
 		}
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
 	defer f.Close()
 	fi, err := f.Stat()
 	if err != nil || !fi.Mode().IsRegular() {
-		return nil, nil, fmt.Errorf("%s isn't a file", name)
+		return nil, nil, 0, fmt.Errorf("%s isn't a file", name)
+	}
+	if dup != nil && dup(fi) {
+		return nil, fi, 0, errDuplicate
 	}
 	b, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, len(b), err
 	}
 	if len(b) > limit {
-		if limit < MaxFileBytes {
-			return nil, nil, errOverCap
-		}
-		return nil, nil, fmt.Errorf("larger than %d KiB, the most a config file may be", MaxFileBytes>>10)
+		return b, fi, len(b), errOverCap
 	}
-	return b, fi, nil
+	return b, fi, len(b), nil
 }
 
 // Before its version is known, a config file is read up to the most either format may be: a
