@@ -247,7 +247,13 @@ func (e *expander) matcher(n *Node, cc *caseCtx, c tctx) (any, bool) {
 		e.d.errAt(n, "V-MATCHER", "null matches nothing here", "use {absent: true} for a missing field, or quote 'null' for the text")
 		return nil, false
 	}
-	return e.valueOf(n, cc, c)
+	v, ok := e.valueOf(n, cc, c)
+	if _, templated := v.(*obj); templated {
+		// A template's value ({"run_token": true}, a join) is a map in v1, where a map is a
+		// matcher: say it's equal to it.
+		return newObj("eq", v), ok
+	}
+	return v, ok
 }
 
 // companions are the keys near and amount take beside their operand (v1's).
@@ -581,7 +587,7 @@ func (e *expander) fact(n *Node, cc *caseCtx, advise bool, at place) *fact {
 		}
 		e.needsEngine(n.Get("app_state"), "app_state", "the exercise phase's snapshots")
 	case "response":
-		e.responseFact(f, cc)
+		e.responseFact(f, cc, advise)
 	default:
 		// A fact kind the tables know and this switch doesn't lowers to nothing: refuse it.
 		e.d.errAt(n, "V-INTERNAL", fmt.Sprintf("this sax can't lower a %s fact", kind), "report this to sax's maintainers")
@@ -1969,7 +1975,7 @@ func (e *expander) deliverable(f *fact, cc *caseCtx, advise bool) {
 
 // responseFact lowers response: an exercise request's answer, which supports (decides, never
 // proves: the app's own answer is the app's word).
-func (e *expander) responseFact(f *fact, cc *caseCtx) {
+func (e *expander) responseFact(f *fact, cc *caseCtx, advise bool) {
 	n := f.n
 	id := text(n.Get("response"))
 	if cc.exercise == nil {
@@ -1981,14 +1987,22 @@ func (e *expander) responseFact(f *fact, cc *caseCtx) {
 		return
 	}
 	sel := newObj("exercise_answers", id)
-	if b := n.Get("body"); b != nil {
+	b, st := n.Get("body"), n.Get("http_status")
+	// In a local case, the app's 2xx answer whose body holds the run's token proves the task
+	// (§4.6.7): sax controlled the run, and nothing else could know the token. A status alone, a
+	// non-2xx answer, or a body without the token never proves.
+	if cc.local && !f.not && !advise && b != nil && bodyHoldsToken(b) && (st == nil || only2xx(st)) {
+		sel.set("ok", true)
+		f.proves = true
+	}
+	if b != nil {
 		m, ok := e.matcherMap(b, cc, inApp)
 		if !ok {
 			return
 		}
 		sel.set("with_resp", m)
 	}
-	if st := n.Get("http_status"); st != nil {
+	if st != nil {
 		m, ok := e.matcher(st, cc, inApp)
 		if !ok {
 			return
@@ -1999,6 +2013,20 @@ func (e *expander) responseFact(f *fact, cc *caseCtx) {
 	if f.as == "" {
 		f.as = "the app answered the exercise's " + id
 	}
+}
+
+// bodyHoldsToken reports whether a response's body condition (a map of paths to matchers) can
+// only hold on an answer whose body carries {{run.token}}: one of its matchers requires it.
+func bodyHoldsToken(body *Node) bool {
+	if body == nil || body.Kind != Map {
+		return false
+	}
+	for _, p := range body.Keys {
+		if matcherRequiresToken(body.Fields[p]) {
+			return true
+		}
+	}
+	return false
 }
 
 // tokenRequired reports whether a sent condition (a map of body, query and headers, each a map

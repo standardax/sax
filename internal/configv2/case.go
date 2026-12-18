@@ -119,6 +119,7 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 	}
 	if cc.local {
 		out.set("key_optional", true)
+		out.set("local", true)
 	}
 	out.set("world", world)
 	if p := c.Get("limits").Get("parallel"); p != nil {

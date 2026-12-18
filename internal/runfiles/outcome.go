@@ -42,6 +42,11 @@ const (
 	// ReadsTransition is never what an assertion reads either: the vendor's state, read by sax
 	// before and after, changed as the task asks, and the change is the work's (sax.Transition).
 	ReadsTransition = "state_transition"
+	// ReadsExerciseAnswer is what an assertion proves, and, once it held, what its verdict says
+	// it read: the exercised app's 2xx answer to a request sax sent it, read for content that
+	// holds the run's token, in a case that doesn't need the vendor (Case.Local). It proves only
+	// in such a case (sax.Record's eligibility), never elsewhere.
+	ReadsExerciseAnswer = "exercise_answer"
 	// ReadsJudgeEvidence is a judge of the run's evidence, citing it (a config's criteria).
 	ReadsJudgeEvidence = "judge_evidence"
 	// EvidenceProtocol names the evidence judge's pack, citation rules and instructions; its
@@ -58,7 +63,8 @@ const (
 
 // readsRank orders the classes: a higher one is stronger evidence of the outcome.
 var readsRank = map[string]int{"": 0, ReadsOther: 1, ReadsActivity: 2, ReadsReply: 3, ReadsResponse: 4, ReadsDeclared: 5,
-	ReadsWorkspace: 6, ReadsAnswer: 7, ReadsJudgeEvidence: 8, ReadsJudge: 9, ReadsProgramOutput: 10, ReadsVendorState: 11, ReadsTransition: 12}
+	ReadsWorkspace: 6, ReadsAnswer: 7, ReadsExerciseAnswer: 8, ReadsJudgeEvidence: 9, ReadsJudge: 10, ReadsProgramOutput: 11,
+	ReadsVendorState: 12, ReadsTransition: 13}
 
 // StrongerReads reports whether class a is stronger evidence of the outcome than b.
 func StrongerReads(a, b string) bool { return readsRank[a] > readsRank[b] }
@@ -73,6 +79,9 @@ func StrongerReads(a, b string) bool { return readsRank[a] > readsRank[b] }
 func ProvingReads(c string, oneOff bool) bool {
 	switch c {
 	case ReadsVendorState, ReadsProgramOutput, ReadsJudge, ReadsDeclared, ReadsAnswer, ReadsTransition, ReadsJudgeEvidence:
+		return true
+	case ReadsExerciseAnswer:
+		// The case's eligibility (a Local case with an exercise) is the engine's to check.
 		return true
 	case ReadsResponse:
 		return oneOff

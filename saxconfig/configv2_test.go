@@ -337,3 +337,35 @@ func TestV2ExercisePrompt(t *testing.T) {
 		}
 	}
 }
+
+// TestV2Local: a local case's response holding the run's token proves it (the app's answer, in a
+// run sax controlled): the recorded answer passes, one for another reference or a 500 echoing
+// the token fails, and the passing verdict's proof is the exercise answer, a fact.
+func TestV2Local(t *testing.T) {
+	c, err := Open("../internal/configv2/testdata/local/sax.yaml", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs := c.cases["build/template-preview"]
+	if !cs.Local || cs.Exercise == nil {
+		t.Fatalf("lowered case: local %v, exercise %v", cs.Local, cs.Exercise != nil)
+	}
+	results := c.RunTests()
+	if len(results) != 3 {
+		t.Errorf("%d tests", len(results))
+	}
+	for _, r := range results {
+		if len(r.Failures) > 0 {
+			t.Errorf("%s: %s", r.Name, strings.Join(r.Failures, "; "))
+		}
+	}
+	for _, tc := range c.tests {
+		if tc.state != "pass" {
+			continue
+		}
+		run := saxhook.Case(cs, c.Suite).Judge(tc.proof, nil)
+		if len(run.Assertions) == 0 || !run.Assertions[0].Proves || run.Assertions[0].Reads != "exercise_answer" {
+			t.Errorf("%s: %+v", tc.name, run.Assertions)
+		}
+	}
+}

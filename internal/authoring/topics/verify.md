@@ -10,7 +10,8 @@ samples, only when a judge key is set; its spend counts toward `-max-usd`). Pref
 3. `reads` / `calls` with content: `reads: 'GET /emails/{{setup.email_id}}'` and `body: {last_event: bounced}`;
    each way a case can pass needs one that matches content (`V-WEAK-ANSWER`).
 
-`response` to an exercise request checks the app's answer but never proves.
+`response` to an exercise request checks the app's answer but never proves, except in a `local: true` case: there a
+`response` whose `body` requires `{{run.token}}` (no `http_status`, or a 2xx one) proves it.
 
 Accept every documented way with `any:` (each branch must prove on its own; no `any`, `metric`, `expr`,
 `deliverable` or deciding `criteria` inside one). Record the way as a `metric`; never

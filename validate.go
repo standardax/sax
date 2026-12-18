@@ -703,6 +703,12 @@ func checkReaches(st *judgeState) bool {
 // judged reports judged assertions or conditions whose role needs the suite's Verdicts: the case's
 // own when it sets no JudgedRole, and its baselines'.
 func validateCase(c Case, s *Suite, judges *judgeEngine) (out, needs, warns []string, judged bool) {
+	if c.Local && c.Exercise == nil {
+		out = append(out, fmt.Sprintf("%s: Local needs an Exercise: without the vendor, only the app's answer to a run sax controls proves the task", c.ID))
+	}
+	if c.Local && c.OneOff {
+		out = append(out, fmt.Sprintf("%s: Local and OneOff: a local case proves by its exercise, never by the agent's own calls; drop OneOff", c.ID))
+	}
 	e := &proofEnv{c: c, repo: s.repoDir(c.World.Repo), bls: s.baselineChecks(), p: &s.product}
 	base := e.judgeFake(newFake(e.repo))
 	e.sig = signature(base)
@@ -919,6 +925,7 @@ func (e *proofEnv) validateJudged(r aRes, judges *judgeEngine) []string {
 			rec.answerScope = answerScope(e.c.World)
 			rec.exerciseCase, rec.expectErrors = e.c.Exercise != nil, e.c.ExpectErrors
 			rec.promptCase = e.c.ExercisePrompt != nil && e.c.Exercise == nil
+			rec.localCase = e.c.Local && e.c.Exercise != nil
 		}
 		return rec, nil
 	}

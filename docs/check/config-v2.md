@@ -349,7 +349,12 @@ A setup folder holding an app (`package.json`, `go.mod` and the like, at any dep
 a local app (`PORT`, a `localhost`, `127.0.0.1`, `[::1]` or `0.0.0.0` value, in any case): it is refused (`V-APP-NO-EXERCISE`), once per case, since
 the agent's own build-time calls would prove it; add `exercise: run:` (with `repo:` for the starter app); a folder sax can't look through whole (past 2,000 entries or 8 levels, or unreadable) is
 refused (`V-SETUP-FILES`). A `response`
-fact decides but never proves: the app's own answer is the app's word. Under an exercise, a `state` transition proves
+fact decides but never proves (the app's own answer is the app's word), except in a `local: true` case (the task
+doesn't need the vendor): there a deciding `response` whose `body` requires `{{run.token}}`, with no `http_status` or
+a 2xx-only one, proves the task, since sax ran the app and nothing else knew the token. It holds only on a 2xx answer
+whose body holds the token; a status alone, a non-2xx status, a token only in what sax sent or in a header, and one
+under `advise` or `not`, never prove. `criteria` alone still can't prove a local case: the evidence judge may cite
+only the vendor's answers, which a local case doesn't have. Under an exercise, a `state` transition proves
 only when tied to `{{run.token}}` (the read after carries it, or the read names the object it names;
 `V-UNCORRELATED` otherwise).
 

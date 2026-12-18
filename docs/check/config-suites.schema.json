@@ -628,6 +628,9 @@
         "limits": {
           "$ref": "#/$defs/limits"
         },
+        "local": {
+          "type": "boolean"
+        },
         "one_off": {
           "type": "boolean"
         },

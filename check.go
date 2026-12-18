@@ -155,7 +155,7 @@ func untiedOfEither(as []Assertion) untied {
 // untiedOfBoth is a Both's: its parts', unless one part proves an exercise case tied to it.
 func untiedOfBoth(as []Assertion) untied {
 	for _, a := range as {
-		if exerciseClass(a.proves) && a.untied.none() {
+		if exerciseClass(a.proves, false) && a.untied.none() {
 			return untied{}
 		}
 	}
@@ -828,8 +828,9 @@ type judgeState struct {
 	// oneOff is the case's OneOff: any answer to the agent's calls proves its task.
 	oneOff bool
 	// exercise says the case has an Exercise: only its evidence proves the task (exerciseClass),
-	// and OneOff doesn't apply.
-	exercise bool
+	// and OneOff doesn't apply. local says the case is Local too: the app's answer to an exercise
+	// request may prove it.
+	exercise, local bool
 	// prompt says the case has an ExercisePrompt (and no Exercise): only the evidence judge
 	// proves the task.
 	prompt bool
@@ -1246,6 +1247,9 @@ func (st *judgeState) verdict(canDecide bool) verdict.Run {
 		}
 		if va.Proves && holds {
 			va.Witnesses = r.out.witnesses
+			if r.out.dyn && r.out.held == runfiles.ReadsExerciseAnswer {
+				va.Reads = runfiles.ReadsExerciseAnswer // the app's answer, holding the run's token, proved it
+			}
 		}
 		if r.a.judged {
 			va.Source = verdict.SourceJudged
@@ -1324,8 +1328,8 @@ func (st *judgeState) provesCase(r aRes) bool {
 	if c == runfiles.ReadsAnswer && (st.rec == nil || len(st.rec.answerScope) == 0) {
 		return false // no credential scope: no answer can come from the vendor's API
 	}
-	if st.exercise && !exerciseClass(c) {
-		return false // with an exercise, only its evidence (or the evidence judge) proves
+	if st.exercise && !exerciseClass(c, st.local) || c == runfiles.ReadsExerciseAnswer && !st.local {
+		return false // with an exercise, only its evidence (or the evidence judge) proves; the app's answer only in a local case
 	}
 	if st.prompt && c != runfiles.ReadsJudgeEvidence {
 		return false // with an exercise prompt, only the evidence judge proves
@@ -1362,7 +1366,7 @@ func (st *judgeState) provedOn(r aRes) bool {
 	if r.out.dyn {
 		return st.rec.mayProve(r.out.held)
 	}
-	return c != runfiles.ReadsAnswer && c != runfiles.ReadsTransition
+	return c != runfiles.ReadsAnswer && c != runfiles.ReadsTransition && c != runfiles.ReadsExerciseAnswer
 }
 
 // mayProve reports whether class c, held, proves the task of the case being judged
@@ -1370,7 +1374,8 @@ func (st *judgeState) provedOn(r aRes) bool {
 // prompt, only the evidence judge; an answer only
 // when the case's credentials have a scope it may come from.
 func (r *Record) mayProve(c string) bool {
-	if r == nil || !runfiles.ProvingReads(c, r.oneOff) || r.exerciseCase && !exerciseClass(c) || r.promptCase && c != runfiles.ReadsJudgeEvidence {
+	if r == nil || !runfiles.ProvingReads(c, r.oneOff) || r.exerciseCase && !exerciseClass(c, r.localCase) ||
+		c == runfiles.ReadsExerciseAnswer && !(r.exerciseCase && r.localCase) || r.promptCase && c != runfiles.ReadsJudgeEvidence {
 		return false
 	}
 	return c != runfiles.ReadsAnswer || len(r.answerScope) > 0
@@ -1520,10 +1525,11 @@ func judge(r *Record, c Case, bls []baseline, codeRole, judgeRole Role) *judgeSt
 	t.st.oneOff = c.OneOff && c.Exercise == nil && c.ExercisePrompt == nil
 	t.st.exercise = c.Exercise != nil
 	t.st.prompt = c.ExercisePrompt != nil && c.Exercise == nil
+	t.st.local = c.Local && c.Exercise != nil
 	if r != nil {
 		r.answerScope = answerScope(c.World)
 		r.exerciseCase, r.expectErrors = c.Exercise != nil, c.ExpectErrors
-		r.promptCase = t.st.prompt
+		r.promptCase, r.localCase = t.st.prompt, t.st.local
 		r.oneOff = t.st.oneOff
 	}
 	run := func(name string, baseline bool, f func(*T, *Record)) {

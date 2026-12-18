@@ -618,7 +618,13 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestExercisePromptCiteEligibility`, `TestCaseTurns`, `TestPromptFindings`, `TestV2ExercisePrompt`). A Go suite's exercise, expected errors and verify
   step names are validated as a config's are (`TestExerciseValidated`, `TestV2CaseRefusals`). An expected error is
   only the vendor's own answer from a credential's scope, and a declared 4xx one read for content proves the task as a
-  2xx answer does (`TestExpectedErrorFilter`, `TestExpectedErrorProves`, `TestExpectedErrorProofConfig`). A config refuses a case whose deciding requirement could
+  2xx answer does (`TestExpectedErrorFilter`, `TestExpectedErrorProves`, `TestExpectedErrorProofConfig`). In a
+  `Local` case (the task doesn't need the vendor), the app's answer to an exercise request proves the task only when
+  the check keeps the answers with `OK` and reads their body for the run's token (`WithResp`, a positive match of it),
+  and on a run only on an answer the exercise recorded, 2xx with no error, whose body holds the token; never a status
+  alone, a header, the token only in what sax sent, an `Or` with other requests, a count past the token-bearing
+  answers, or a case that isn't `Local`, statically or on a run (`TestLocalResponseProves`,
+  `TestLocalResponseProvesStatically`, `TestLocalNeedsExercise`, `TestV2Local`, `TestLocalResponseProof`). A config refuses a case whose deciding requirement could
   prove it by the app's requests or a transition untied to the exercise's input (`TestExerciseProofTies`). An `Either`
   whose holding branch can't prove the task grades its judged branch, and proves only on what held
   (`TestCompositeProofHeld`). Without an exercise, a transition proves only with the agent's answered write between its

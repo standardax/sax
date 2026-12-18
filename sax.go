@@ -420,6 +420,13 @@ type Case struct {
 	// run whose agent never called the product with them isn't failed for it.
 	KeyOptional bool
 
+	// Local says the task doesn't need the vendor: the agent builds something that runs on its
+	// own (a CLI, a local service), and the case's Exercise tries it. Then the app's 2xx answer to
+	// an exercise request proves the task when the check keeps the answers with OK and reads
+	// their body for the run's token (Exercise().Answers().OK().WithResp(path, Eq(r.RunToken())));
+	// a status alone never does. It needs an Exercise, and isn't OneOff.
+	Local bool
+
 	// Reference is a directory of turn scripts; see "Reference scripts".
 	Reference string
 

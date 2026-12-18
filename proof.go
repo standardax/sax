@@ -375,11 +375,19 @@ func sentTie(m Matcher) bool {
 }
 
 // tiesToken reports whether m positively matches the run's token ({"run_token": true}): Eq or a
-// text matcher of it, or a combination that holds one on every alternative.
+// text matcher of it, OneOf values that each hold it, or a combination that holds one on every
+// alternative.
 func tiesToken(m Matcher) bool {
 	switch x := m.(type) {
 	case eqM:
 		return isRunToken(x.o)
+	case oneOfM:
+		for _, o := range x.os {
+			if !isRunToken(o) {
+				return false
+			}
+		}
+		return len(x.os) > 0
 	case textM:
 		return isRunToken(x.o)
 	case allM:

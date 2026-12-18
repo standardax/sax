@@ -105,7 +105,7 @@ var formTypes = map[string]map[string]string{
 	"pick":                {"id": "string", "segment": "string", "peers": "[]#peer", "prompts": "[]#wording", "current": "strings", "outdated": "strings", "modes": "strings", "repo": "string", "followup": "boolean", "no_llm_peer": "boolean", "min_runs": "integer", "max_runs": "integer", "max_usd": "number"},
 	"wording":             {"id": "string", "text": "string"},
 	"case": {"id": "string", "summary": "string", "labels": "stringMap", "tags": "strings", "pages": "strings", "sources": "strings",
-		"exclusive": "strings", "one_off": "boolean", "key_optional": "boolean", "skip": "string", "reference": "string", "grading": "string", "world": "#world", "limits": "#limits",
+		"exclusive": "strings", "one_off": "boolean", "key_optional": "boolean", "local": "boolean", "skip": "string", "reference": "string", "grading": "string", "world": "#world", "limits": "#limits",
 		"wordings": "[]#wording", "drive": "#drive", "grade": "[]#grade", "define": "object", "checks": "#checks", "verdicts": "#case verdicts", "outcome": "#outcome",
 		"exercise": "#exercise", "verify": "[]#verify step", "criteria": "string", "expect": "#case expect", "retry": "#assertion"},
 	"exercise":              {"run": "#exercise run", "prompt": "string"},

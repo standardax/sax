@@ -239,7 +239,9 @@ type Assertion struct {
 	// outcome's run shows it wrote), "judge" (a judge of the deliverable), "workspace" (a file's
 	// content or field the agent may have written itself), "declared"
 	// (code its author declared proves the outcome), "response" (the vendor's answers to the
-	// agent's calls), "reply" (the agent's replies, or a judge of the conversation), "activity"
+	// agent's calls), "exercise_answer" (in a Local case, the exercised app's 2xx answer holding
+	// the run's token, on a proving assertion that held on one), "reply" (the agent's replies, or
+	// a judge of the conversation), "activity"
 	// (that calls, commands or edits happened, or their statuses) or "other". "" in verdicts
 	// written before every assertion carried it (only a task outcome's did).
 	Reads string `json:"reads,omitempty"`

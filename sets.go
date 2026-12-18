@@ -77,6 +77,9 @@ type phrase struct {
 	// (sentTie): WithBody, WithParam, WithQuery or WithHeader with a positive matcher of a
 	// non-empty value. token says one of its matchers is a positive match of the run's token.
 	sent, token bool
+	// respToken says the filter reads the response's body (WithResp) with a positive match of the
+	// run's token: an exercise answer it keeps may prove a Local case (setSpec.exerciseAnswered).
+	respToken bool
 	// needs is the evidence its matchers' values read that only some records hold (needsOfM).
 	needs []string
 }
@@ -123,6 +126,13 @@ func (sp *setSpec) guardsNamed() []string {
 func (ph phrase) own(c string, ms ...Matcher) phrase {
 	ph.reads, ph.proves = filterClass(c, ms...)
 	ph.ownResp = c == runfiles.ReadsResponse && (len(ms) == 0 || !allClass(ms).neg)
+	return ph
+}
+
+// bodyToken marks ph, a filter of the response's body with m, as reading it for the run's token
+// when m matches the token positively (tiesToken): phrase.respToken.
+func (ph phrase) bodyToken(m Matcher) phrase {
+	ph.respToken = tiesToken(m)
 	return ph
 }
 
@@ -218,6 +228,9 @@ type setSpec struct {
 	// exercise says the set holds the exercised app's requests (ExerciseResult.Requests), on a
 	// side of an Or at least.
 	exercise bool
+	// answers says the set holds only the exercised app's answers to sax's requests
+	// (ExerciseResult.Answers), on every side of each Or.
+	answers bool
 }
 
 // needsOf is the spec's needs (nil for none).
@@ -251,6 +264,7 @@ func (sp *setSpec) orWith(o *setSpec) *setSpec {
 	switch {
 	case sp != nil && o != nil:
 		out.exercise = sp.exercise || o.exercise
+		out.answers = sp.answers && o.answers
 		out.basis = combineBasis(sp.basis, o.basis)
 		out.needsTrace = cmp.Or(sp.needsTrace, o.needsTrace)
 		out.killed = append(slices.Clip(sp.killed), o.killed...)
@@ -260,6 +274,7 @@ func (sp *setSpec) orWith(o *setSpec) *setSpec {
 		one := cmp.Or(sp, o)
 		out.basis, out.needsTrace = one.basis, one.needsTrace
 		out.killed, out.needs, out.exercise = slices.Clone(one.killed), slices.Clone(one.needs), one.exercise
+		out.answers = one.answers
 	}
 	return out
 }
@@ -399,6 +414,9 @@ func (sp *setSpec) binds(name string) bool {
 // static proves is ReadsAnswer: that, only when one of the events is an answer from the vendor's
 // API (Record.answerOf), else the response's class.
 func answeredOutcome[E any](r *Record, items Set[E], proves string, o outcome, idx []int) outcome {
+	if proves == runfiles.ReadsExerciseAnswer && o.ok {
+		return exerciseAnswerOutcome(r, items, o, idx)
+	}
 	if proves != runfiles.ReadsAnswer || !o.ok {
 		return o
 	}
@@ -429,10 +447,40 @@ func enoughWitnesses(o outcome, kind string, n, matched int) outcome {
 	case "morethan", "rate":
 		need = n + 1
 	}
-	if o.dyn && o.held == runfiles.ReadsAnswer && len(o.witnesses) < need {
+	if o.dyn && (o.held == runfiles.ReadsAnswer || o.held == runfiles.ReadsExerciseAnswer) && len(o.witnesses) < need {
 		o.held, o.witnesses = runfiles.ReadsResponse, nil
 	}
 	return o
+}
+
+// exerciseAnswerOutcome is o, a count of exercise answers at idx that holds, proving
+// runfiles.ReadsExerciseAnswer only on the answers that may (Record.exerciseAnswerWitness), each a
+// witness; else the response's class.
+func exerciseAnswerOutcome[E any](r *Record, items Set[E], o outcome, idx []int) outcome {
+	o.dyn, o.held = true, runfiles.ReadsResponse
+	if r == nil {
+		r = items.rec
+	}
+	for _, i := range idx {
+		q, ok := any(items.items[i]).(Request)
+		if ok && r.exerciseAnswerWitness(q, items.meta[i].ref) {
+			o.held = runfiles.ReadsExerciseAnswer
+			o.witnesses = append(o.witnesses, items.meta[i].ref)
+		}
+	}
+	return o
+}
+
+// exerciseAnswered reports whether the spec keeps only the exercised app's answers to sax's
+// requests (answers), only 2xx ones (OK), and reads their body for the run's token (WithResp with a
+// positive match of it: respToken), on every side of each Or: then a check that holds on such an
+// answer may prove a Local case's task (runfiles.ReadsExerciseAnswer). A status alone, a header,
+// or the token in what sax sent never does.
+func (sp *setSpec) exerciseAnswered() bool {
+	if sp == nil || sp.kind != "requests" || !sp.answers {
+		return false
+	}
+	return sp.hasGate(func(ph phrase) bool { return ph.gate == gateOK }) && sp.hasGate(func(ph phrase) bool { return ph.respToken })
 }
 
 // answered reports whether the spec keeps only the agent's requests to a To pattern that got a

@@ -1,0 +1,26 @@
+version: 2
+product: Acme Mail
+domains: [acme-mail.example]
+docs: [https://acme-mail.example/docs]
+api:
+  base: https://api.acme-mail.example
+  key: ACME_MAIL_API_KEY
+  secret: ACME_MAIL_TEST_KEY
+  class: test
+include: [tests.yaml]
+cases:
+  - id: build/template-preview
+    docs: [https://acme-mail.example/docs/templates]
+    local: true
+    task: Write a small local server that renders an email template preview for the reference it's given, with the template library.
+    exercise:
+      run:
+        start: [node, server.js]
+        ready: {get: 'http://localhost:3000/health'}
+        requests:
+          - {id: preview, post: 'http://localhost:3000/preview', body: {ref: '{{run.token}}'}}
+    verify:
+      - response: preview
+        http_status: 200
+        body: {ref: '{{run.token}}'}
+        as: the preview names the reference it was given
