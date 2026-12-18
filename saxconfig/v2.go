@@ -582,6 +582,21 @@ func (l *loader) testRecordV2(n *node) []func(*sax.Fake) {
 		tok, _ := l.str(v)
 		out = append(out, func(f *sax.Fake) { f.RunToken(tok) })
 	}
+	if v := n.get("given"); l.v2(v, `a test record's "given"`) {
+		given := l.strs(v)
+		for _, name := range given {
+			if _, ok := l.creds[name]; !ok {
+				l.bad(v.path, "no credential %q", name)
+			}
+		}
+		out = append(out, func(f *sax.Fake) { saxhook.FakeRec(f).Given = given })
+	}
+	optSecs := func(x *node, k string) (time.Duration, bool) {
+		if v := x.get(k); v != nil {
+			return l.secondsOf(v, 0), true
+		}
+		return 0, false
+	}
 	optStr := func(x *node, k string) string { s, _ := l.str(x.get(k)); return s }
 	optInt := func(x *node, k string, def int) int {
 		if v := x.get(k); v != nil {
@@ -598,11 +613,20 @@ func (l *loader) testRecordV2(n *node) []func(*sax.Fake) {
 			ran, _ = l.boolean(r)
 		}
 		stopping, hasStopping := l.secondsOf(e.get("stopping"), 0), e.get("stopping") != nil
+		isolated, hasIso := optSecs(e, "isolated")
+		ready, hasReady := optSecs(e, "ready_at")
 		out = append(out, func(f *sax.Fake) {
 			f.Exercise(start, end, failed, void)
 			f.ExerciseRan(ran)
 			if hasStopping {
 				f.ExerciseStopping(stopping)
+			}
+			ex := saxhook.FakeRec(f).Exercise
+			if hasIso { // as recorded, never the fake's default
+				ex.Isolated = isolated
+			}
+			if hasReady {
+				ex.ReadyAt = ready
 			}
 		})
 		for _, q := range arrOf(e.get("requests")) {
@@ -617,6 +641,8 @@ func (l *loader) testRecordV2(n *node) []func(*sax.Fake) {
 			status, body, resp := optInt(q, "status", 200), optStr(q, "body"), optStr(q, "response")
 			using := l.strs(q.get("using"))
 			at, hasAt := l.secondsOf(q.get("at"), 0), q.get("at") != nil
+			headers, respHeaders := l.strMap(q.get("headers")), l.strMap(q.get("resp_headers"))
+			blocked, refused, replay := optStr(q, "blocked_by"), optStr(q, "refused"), optStr(q, "replay")
 			out = append(out, func(f *sax.Fake) {
 				ev := f.ExerciseRequest(phase, method, u, status, body, resp)
 				if hasAt {
@@ -625,6 +651,11 @@ func (l *loader) testRecordV2(n *node) []func(*sax.Fake) {
 				if len(using) > 0 {
 					saxhook.FakeUsing(ev, using...)
 				}
+				reqs := saxhook.FakeRec(f).Exercise.Requests
+				q := &reqs[len(reqs)-1]
+				setHeaders(&q.Header, headers)
+				setHeaders(&q.RespHeader, respHeaders)
+				q.Blocked, q.Refused, q.Replay = blocked, refused, replay
 			})
 		}
 		for _, a := range arrOf(e.get("answers")) {
@@ -632,7 +663,21 @@ func (l *loader) testRecordV2(n *node) []func(*sax.Fake) {
 				continue
 			}
 			id, method, u, status, resp := optStr(a, "id"), cmpOr(optStr(a, "method"), "GET"), optStr(a, "url"), optInt(a, "status", 200), optStr(a, "response")
-			out = append(out, func(f *sax.Fake) { f.ExerciseAnswer(id, method, u, status, resp) })
+			body, errText, respHeaders := optStr(a, "body"), optStr(a, "error"), l.strMap(a.get("resp_headers"))
+			at, hasAt := optSecs(a, "at")
+			out = append(out, func(f *sax.Fake) {
+				f.ExerciseAnswer(id, method, u, status, resp)
+				as := saxhook.FakeRec(f).Exercise.Answers
+				x := &as[len(as)-1]
+				if body != "" {
+					x.Body = []byte(body)
+				}
+				x.Error = errText
+				setHeaders(&x.RespHeader, respHeaders)
+				if hasAt {
+					x.At = at
+				}
+			})
 		}
 	}
 	if vr := n.get("verify"); l.v2(vr, `a test record's "verify"`) {
@@ -658,17 +703,44 @@ func (l *loader) testRecordV2(n *node) []func(*sax.Fake) {
 				if t := r.get("token_url"); t != nil {
 					tokenURL, _ = l.boolean(t)
 				}
+				method, respHeaders := optStr(r, "method"), l.strMap(r.get("resp_headers"))
+				blocked, refused := optStr(r, "blocked_by"), optStr(r, "refused")
 				name := name
 				out = append(out, func(f *sax.Fake) {
 					f.VerifyRead(name, phase, at, u, status, resp)
 					if tokenURL {
 						f.VerifyTokenURL(name)
 					}
+					reads := saxhook.FakeRec(f).Verify[name]
+					q := &reads[len(reads)-1]
+					if method != "" {
+						q.Method = method // as sax read it (a POST query), never only GET
+					}
+					setHeaders(&q.RespHeader, respHeaders)
+					q.Blocked, q.Refused = blocked, refused
 				})
 			}
 		}
 	}
 	return out
+}
+
+// setHeaders sets each of m on *h, replacing a value of that name in any case.
+func setHeaders(h *map[string][]string, m map[string]string) {
+	if len(m) == 0 {
+		return
+	}
+	if *h == nil {
+		*h = map[string][]string{}
+	}
+	for k, v := range m {
+		for old := range *h {
+			if strings.EqualFold(old, k) {
+				delete(*h, old)
+			}
+		}
+		(*h)[k] = []string{v}
+	}
 }
 
 func cmpOr(a, b string) string {

@@ -153,6 +153,12 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 			}
 		}
 		criteria := l.criteria
+		if criteria != "" {
+			if l.criteriaCases == nil {
+				l.criteriaCases = map[string]bool{}
+			}
+			l.criteriaCases[c.ID] = true
+		}
 		c.Check = func(t *sax.T, r *sax.Record) {
 			runAll(t, env{r: r}, body)
 			if outcome != nil {

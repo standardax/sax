@@ -85,6 +85,32 @@ func (l *loader) recordFile(at *node) *node {
 	return n
 }
 
+// recordProof is a record file's content b as a test of caseID builds it (readTests): its record,
+// with what the case's setup computes. An error when it doesn't read.
+func (l *loader) recordProof(b []byte, caseID string) (sax.Proof, error) {
+	n, err := parseTree(b)
+	if err != nil {
+		return nil, err
+	}
+	before := len(l.problems)
+	if n.kind == 'o' {
+		delete(n.obj, "$comment")
+		n.keys = slices.DeleteFunc(n.keys, func(k string) bool { return k == "$comment" })
+	}
+	l.readReplayHeader(n)
+	build := append(l.computedState(caseID, n), l.testRecord(n)...)
+	if len(l.problems) > before {
+		ps := l.problems[before:]
+		l.problems = l.problems[:before]
+		return nil, fmt.Errorf("the import doesn't read as a test record: %v", ps)
+	}
+	return func(f *sax.Fake) {
+		for _, x := range build {
+			x(f)
+		}
+	}, nil
+}
+
 func prefixPaths(n *node, pre string) {
 	n.path = pre + n.path
 	for _, c := range n.obj {
@@ -105,13 +131,22 @@ type recordedReq struct {
 	respHeaders map[string]string // the sample's resp_headers
 }
 
-// recordedReqs reads a test record's requests for the checks below (nothing else reads them).
+// recordedReqs reads a test record's requests for the checks below (nothing else reads them):
+// the agent's, and the exercised app's (a format-2 sample's "exercise").
 func recordedReqs(n *node) []recordedReq {
-	var out []recordedReq
 	if n == nil || n.kind != 'o' {
 		return nil
 	}
-	reqs := n.get("requests")
+	out := recordedReqList(n.get("requests"))
+	if e := n.get("exercise"); e != nil && e.kind == 'o' {
+		out = append(out, recordedReqList(e.get("requests"))...)
+	}
+	return out
+}
+
+// recordedReqList reads one list of a test record's requests.
+func recordedReqList(reqs *node) []recordedReq {
+	var out []recordedReq
 	if reqs == nil || reqs.kind != 'a' {
 		return nil
 	}

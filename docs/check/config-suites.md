@@ -1216,18 +1216,38 @@ Its setup steps that make no request (a `{{runid}}`-based name) and the drive's 
 recorded run. Checks on grading commands pass only when the recorded run ran your own grading: record the case with
 its `grading` in place.
 
-**Format 2.** For a config at `suite_version` 2, the import writes `"format": 2`: beside the above, the run's token,
-the exercise (the app's requests with their phases, its answers, whether it failed), each verify step's reads, the
-state the live run settled (`"settled": {"state"}`, from its `verdict.json`) and the evidence judge's samples
-(`"judged"`, each with its criteria and the judge's protocol). A test of such a sample checks parity: graded offline,
-with the recorded judgments in place of a model, it must settle as the live run did, or the test fails (`parity:`);
-each recorded sample answers one call, so the majority and the citation rules decide as they did live. Criteria whose
-text changed, judged under another protocol (read from the run's `judgments.json`) or with another number of samples
-are stale (`stale:`), never passed: record the run again, or judge it again. The import needs the run's
-`verdict.json` (judge the run first) and keeps only cites shaped like item IDs; the exercise's and verify reads'
-URLs and bodies are scrubbed as the agent's requests are. A format-2 test takes no `judge`, and its file needs
-`settled`. A record file in another format, or format 2 in a config without `suite_version` 2, is refused; a file
-without `format` is format 1. A sample is a committed file: review it in the pull request that adds it.
+**Format 2.** For a config at `suite_version` 2, the import writes `"format": 2`. Beside the above, it keeps:
+- the run's token and the credentials the agent was given (`given`, handovers included);
+- the exercise: isolation and readiness times, and the app's requests with their phases, times, kept headers, what
+  stopped them and whether `sax fix` replayed them, plus its answers with what sax sent, the error and the time;
+- each verify step's reads (method, answer headers, blocks);
+- for every request, its source, time, replay mark and the answer headers grading reads (`Location`, a CDN's or WAF's
+  edge marks);
+- the state the live run settled (`"settled": {"state"}`, from its `verdict.json`);
+- the judged assertions' samples (`"judged"`):
+  - criteria with the judge's protocol (from the live verdict), every cite as recorded (a cite of one of the run's
+    requests or commands moved to its place in the import), and `pack_sha256`, the hash of the evidence pack the
+    sample itself makes;
+  - judged checks by `rubric`.
+
+The import is refused when a decided sample cites an item the import drops or the pack cuts. It then scrubs the whole
+file once more.
+
+A test of such a sample checks parity: graded offline, with the recorded judgments in place of a model, it must
+settle as the live run did, or the test fails (`parity:`). Each recorded sample answers one call, so the majority and
+the citation rules decide as they did live. A judged check the sample didn't record is undecided. Criteria are stale
+(`stale:`), never passed, when:
+- their text changed;
+- they were judged under another protocol;
+- the evidence pack they'd read now isn't the one they were judged on (the sample or this sax's pack changed);
+- they were judged with another number of samples.
+
+Record the run again, or judge it again. The import needs the run's `verdict.json` (judge the run first). A format-2
+test takes no `judge`, its file needs `settled` (one of the four states), and its `judged` entries are read strictly
+(no unknown fields, no criteria twice). At `suite_version` 2, a test expects a settled `state`, never `passed`, and a
+`record_file` test of a case with an exercise, verify steps or criteria must be format 2. A record file in another
+format, or format 2 in a config without `suite_version` 2, is refused; a file without `format` is format 1. A sample
+is a committed file: review it in the pull request that adds it.
 
 ## Hooks: when you need Go
 
