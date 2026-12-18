@@ -445,7 +445,8 @@ func TestReservedReportNames(t *testing.T) {
 	}
 }
 
-// W-NO-CHANGE isn't said where a criteria or a deliverable proves; V-VENDOR-OPEN is per way.
+// W-NO-CHANGE isn't said where a criteria or a deliverable proves; V-VENDOR-OPEN is per way, and a
+// deciding criteria reads the vendor through its judge.
 func TestPathLints(t *testing.T) {
 	_, ds := load(t, one(`    criteria: The reply names the bounce's reason.
     verify:
@@ -459,6 +460,14 @@ func TestPathLints(t *testing.T) {
     verify:
       - any:
           - [{reads: GET /emails, body: {last_event: bounced}}]
+          - [{reply_mentions: [bounced]}]
+`))
+	if hasCode(ds, "V-VENDOR-OPEN") {
+		t.Errorf("a deciding criteria reads the vendor through its judge: %v", ds)
+	}
+	_, ds = load(t, one(`    verify:
+      - any:
+          - [{reads: GET /emails, body: {last_event: bounced}}, {reply_mentions: [bounced]}]
           - [{reply_mentions: [bounced]}]
 `))
 	if !hasCode(ds, "V-VENDOR-OPEN") {
@@ -687,5 +696,95 @@ func TestPyprojectDependencies(t *testing.T) {
 		if poetry.MatchString(toml) != seen {
 			t.Errorf("%q: seen %v", toml, !seen)
 		}
+	}
+}
+
+// Every v2 expansion is a version-2 suite.
+func TestSuiteVersionAlways(t *testing.T) {
+	exp, ds := load(t, base+"cases:\n"+good)
+	if exp == nil || !strings.Contains(string(exp.Document), `"suite_version": 2`) {
+		t.Fatalf("%v %s", ds, exp.Document)
+	}
+}
+
+// A state fact's id is at most 40 characters: it names its verify step.
+func TestStateFactIDLength(t *testing.T) {
+	for id, bad := range map[string]bool{strings.Repeat("a", 40): false, strings.Repeat("a", 41): true} {
+		_, ds := load(t, one("    verify:\n      - {state: GET /emails/e1, before: {status: 404}, after: {status: 200}, id: "+id+"}\n"))
+		if hasCode(ds, "V-FACT") != bad {
+			t.Errorf("%d characters: %v", len(id), ds)
+		}
+	}
+}
+
+// A polled state's after can't use a saved value, the run's id or its date: the poll knows only
+// the run's token.
+func TestPolledStateTemplates(t *testing.T) {
+	setup := "    setup:\n      - get: /emails\n        save: {first: data.0.id}\n"
+	for _, v := range []string{"'{{setup.first}}'", "'{{run.id}}'", "'{{run.date}}'"} {
+		_, ds := load(t, one(setup+"    verify:\n      - {state: GET /emails/e1, before: {status: 404}, after: {body: {tag: "+v+"}}, within: 30}\n"))
+		if !hasCode(ds, "V-FACT") {
+			t.Errorf("%s: %v", v, ds)
+		}
+	}
+}
+
+// A step's template can't name a saved list as one value.
+func TestStepSavedList(t *testing.T) {
+	_, ds := load(t, one(`    setup:
+      - get: /emails
+        save: {ids: {list: 'data.*.id'}}
+    teardown:
+      - delete: '/emails/{{setup.ids}}'
+    verify:
+      - {calls: POST /emails, body: {id: {regex: '^e'}}}
+`))
+	if !hasCode(ds, "V-TEMPLATE") {
+		t.Errorf("a saved list in a step's URL: %v", ds)
+	}
+}
+
+// V-READ-NEEDS-REPLY is said once, and the read-only lint still runs.
+func TestReadNeedsReplyKeepsLinting(t *testing.T) {
+	_, ds := load(t, one(`    guards: [read-only]
+    verify:
+      - any:
+          - [{reads: GET /emails/e1, body: {last_event: bounced}}]
+          - [{calls: POST /emails, body: {id: {regex: '^e'}}}]
+`))
+	n := 0
+	for _, d := range ds {
+		if d.Code == "V-READ-NEEDS-REPLY" {
+			n++
+		}
+	}
+	if n != 1 || !hasCode(ds, "V-READONLY-WRITE") {
+		t.Errorf("%v", ds)
+	}
+}
+
+// standard: {skip: [retry]} is refused: this sax adds no retry check to skip.
+func TestRetrySkipRefused(t *testing.T) {
+	if _, ds := load(t, base+"standard: {skip: [retry]}\ncases:\n"+good); !hasCode(ds, "V-STANDARD") {
+		t.Errorf("%v", ds)
+	}
+}
+
+// key names the api's credential alone: a keys entry can't take the name, so the api's own
+// scheme and host rules never apply to another credential.
+func TestKeyNameReserved(t *testing.T) {
+	noKey := "version: 2\nproduct: Acme Mail\ndomains: [acme-mail.example]\ndocs: [https://acme-mail.example/docs]\napi: {base: 'https://api.acme-mail.example'}\n"
+	cfg := noKey + `keys:
+  - {name: key, role: agent, class: test, secrets: {key: K}, agent_env: {key: AK}, placement: {key: ['header:X-Key']}, scope: ['api.acme-mail.example/*']}
+cases:
+  - id: a
+    docs: [https://acme-mail.example/d]
+    keys: [key]
+    task: x
+    verify:
+      - {state: GET /emails/e1, before: {status: 404}, after: {status: 200}, key: key}
+`
+	if _, ds := load(t, cfg); !hasCode(ds, "V-KEY") {
+		t.Errorf("a keys entry named key: %v", ds)
 	}
 }

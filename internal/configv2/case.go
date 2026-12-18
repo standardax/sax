@@ -442,7 +442,6 @@ func (e *expander) exercise(ex *Node, c *Node, cc *caseCtx) {
 		out.set("settle", value(s))
 	}
 	cc.exercise = newObj("run", out)
-	e.v2 = true
 	if r := ex.Get("retry"); r != nil && r.Kind == Bool && r.Bool {
 		e.needsEngine(r, "retry with exercise: run", "the retry turn's conversation-time condition")
 	}
@@ -937,7 +936,9 @@ func (e *expander) lintCase(c *Node, cc *caseCtx, verify []*fact, exercise bool)
 			if (f.kind == "reply_mentions" || f.kind == "criteria") && !f.not {
 				w.reply = true
 			}
-			w.reads = w.reads || f.reads
+			// A deciding criteria reads the vendor through its judge: its pass must cite the
+			// vendor's evidence (§6.4).
+			w.reads = w.reads || f.reads || f.proves && f.kind == "criteria"
 		}
 	}
 	// A request fact that matches no content proves nothing: say so where it was the way's only
@@ -974,7 +975,7 @@ func (e *expander) lintCase(c *Node, cc *caseCtx, verify []*fact, exercise bool)
 		e.d.errAt(c, "V-VENDOR-OPEN", fmt.Sprintf("this case never reads %s: %s", e.product, what),
 			fmt.Sprintf("add a vendor fact (reads, calls, state) on every way, or local: true if the task runs without %s", e.product))
 	}
-	warned := false
+	warned, replyNeeded := false, false
 	for _, w := range ways {
 		if len(w.proving) == 0 || exercise {
 			continue // with an exercise, its evidence is the change
@@ -989,9 +990,13 @@ func (e *expander) lintCase(c *Node, cc *caseCtx, verify []*fact, exercise bool)
 			}
 		}
 		if allReads && !w.reply {
-			e.d.errAt(c, "V-READ-NEEDS-REPLY", "this case proves only by reads: the read shows the agent looked, and nothing checks what it said",
-				"add what the reply must say (reply_mentions)")
-			return
+			// Once a case, and the other lints still run.
+			if !replyNeeded {
+				replyNeeded = true
+				e.d.errAt(c, "V-READ-NEEDS-REPLY", "this case proves only by reads: the read shows the agent looked, and nothing checks what it said",
+					"add what the reply must say (reply_mentions)")
+			}
+			continue
 		}
 		if !change && !cc.readOnly && !w.judged && !warned {
 			warned = true
@@ -1108,6 +1113,5 @@ func (e *expander) expectErrors(ee *Node, cc *caseCtx) {
 	}
 	if len(errs.keys) > 0 {
 		cc.expect = newObj("errors", errs)
-		e.v2 = true
 	}
 }

@@ -52,9 +52,13 @@ func (e *expander) standardSkips(n *Node, caseID string) map[string]*Node {
 		switch {
 		case s == "key-left":
 			e.d.errAt(it, "V-STANDARD", "key-left can't be turned off: a real key left in the workspace always fails the run", "spare known non-key text with key_left_except")
+		case s == "retry":
+			// The retry metric needs a case run again, which this sax doesn't do: there's nothing to skip.
+			e.d.errAt(it, "V-STANDARD", "retry isn't added by this sax, so there's nothing to turn off", "remove it")
 		case !slices.Contains(standardNames, s):
-			fix := "the standard checks are " + strings.Join(standardNames[1:], ", ")
-			if c := closest(s, standardNames); c != "" {
+			skippable := slices.DeleteFunc(slices.Clone(standardNames[1:]), func(n string) bool { return n == "retry" })
+			fix := "the standard checks you can turn off are " + strings.Join(skippable, ", ")
+			if c := closest(s, skippable); c != "" {
 				fix = "did you mean " + c + "?"
 			}
 			e.d.errAt(it, "V-STANDARD", fmt.Sprintf("%q isn't a standard check", s), fix)
