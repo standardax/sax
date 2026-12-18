@@ -21,61 +21,9 @@ func Brief(product string, s *runfiles.Summary, titles map[string]string) string
 	product = clip(product, 80)
 	line("%s: what this run found", product)
 
-	p := s.Picked
-	if p.Tested {
-		var hs []string
-		for _, h := range p.ByHarness {
-			hs = append(hs, fmt.Sprintf("%s %d of %d", runfiles.HarnessText(titles, h.Harness, ""), h.Picked, h.Of))
-		}
-		line("Picked: agents picked %s in %d of %d answers (%s): %s.", product, p.Picked, p.Of, pct(p.Share), strings.Join(hs, ", "))
-		if len(p.TopCompetitors) > 0 {
-			var cs []string
-			for _, c := range p.TopCompetitors {
-				cs = append(cs, fmt.Sprintf("%s (%d)", clip(c.Name, 60), c.K))
-			}
-			line("  Picked instead: %s.", strings.Join(cs, ", "))
-		}
-		if p.Unclassified > 0 {
-			line("  %s had no answer to classify.", plural(p.Unclassified, "pick run"))
-		}
-	} else {
-		line("Picked: not measured (%s).", p.NotTestedReason)
-	}
-
-	su := s.Succeeded
-	switch {
-	case !su.Tested:
-		line("Succeeded: not measured (%s).", su.NotTestedReason)
-	default:
-		line("Succeeded: %d of %d planned attempts (%s) did the task%s.", su.Passed, su.Of, pct(su.Rate), basisWords(su))
-		if n := su.ProcessBasis[verdict.BasisInferred]; n > 0 {
-			line("  Deliverable runs inferred from shell text in %d of %d passes.", n, su.Passed)
-		}
-		multi := cellsMultiMode(su.ByHarness)
-		for _, h := range su.ByHarness {
-			line("  %s: %s.", runfiles.HarnessText(titles, h.Harness, shownMode(h.Mode, multi)), cellWords(h))
-		}
-	}
-
-	rd := s.Readiness
-	if rd.Tested {
-		l := fmt.Sprintf("Readiness (site, docs, API and MCP probes): %d of %d passed", rd.Passed, rd.Of)
-		if len(rd.Blockers) > 0 {
-			l += ". Blockers: " + checkNames(rd.Blockers)
-		}
-		if len(rd.Hygiene) > 0 {
-			l += ". Hygiene: " + checkNames(rd.Hygiene)
-		}
-		if rd.Inconclusive > 0 {
-			l += fmt.Sprintf(". %d inconclusive", rd.Inconclusive)
-		}
-		if rd.TimedOut > 0 {
-			l += fmt.Sprintf(". %d cut by the probe's time limit", rd.TimedOut)
-		}
-		line("%s.", l)
-	} else {
-		line("Readiness: not measured (%s).", rd.NotTestedReason)
-	}
+	discoveryLines(line, s)
+	preferenceLines(line, s, product, titles)
+	experienceLines(line, s, titles)
 
 	if len(s.Issues) > 0 {
 		line("Top issues:")
@@ -186,4 +134,120 @@ func evidenceWords(e string) string {
 		return "minor, found by the probe"
 	}
 	return e
+}
+
+// discoveryLines are the probe's hard checks and, when they ran, the keyless runs.
+func discoveryLines(line func(string, ...any), s *runfiles.Summary) {
+	rd := s.Readiness
+	if rd.Tested {
+		l := fmt.Sprintf("Discovery: %d of %d probe checks passed", rd.Passed, rd.Of)
+		if len(rd.Blockers) > 0 {
+			l += ". Blockers: " + checkNames(rd.Blockers)
+		}
+		if len(rd.Hygiene) > 0 {
+			l += ". Hygiene: " + checkNames(rd.Hygiene)
+		}
+		if rd.Inconclusive > 0 {
+			l += fmt.Sprintf(". %d inconclusive", rd.Inconclusive)
+		}
+		if rd.TimedOut > 0 {
+			l += fmt.Sprintf(". %d cut by the probe's time limit", rd.TimedOut)
+		}
+		line("%s.", l)
+	} else {
+		line("Discovery: the probe didn't run (%s).", rd.NotTestedReason)
+	}
+	if s.Pillars == nil || s.Pillars.Discovery.Keyless == nil {
+		return
+	}
+	k := s.Pillars.Discovery.Keyless
+	l := fmt.Sprintf("  Keyless: %d of %d graded runs reached a first call", k.ReachedFirstCall, k.Graded)
+	if k.Incomplete > 0 {
+		l += fmt.Sprintf("; %d incomplete", k.Incomplete)
+	}
+	if k.Void > 0 {
+		l += fmt.Sprintf("; %d void", k.Void)
+	}
+	if k.NotRun > 0 {
+		l += fmt.Sprintf("; %d never ran", k.NotRun)
+	}
+	line("%s.", l)
+}
+
+// preferenceLines are the pick study's open prompts: picks of the classified answers, with
+// coverage, and how many named the product at all.
+func preferenceLines(line func(string, ...any), s *runfiles.Summary, product string, titles map[string]string) {
+	p := s.Picked
+	if !p.Tested {
+		line("Preference: not measured (%s).", p.NotTestedReason)
+		return
+	}
+	runs := p.Of + p.Unclassified
+	if s.Pillars != nil {
+		runs = s.Pillars.Preference.Runs
+	}
+	l := fmt.Sprintf("Preference: agents picked %s in %d of %d classified answers (%s; %d of %d answers classified)",
+		product, p.Picked, p.Of, pct(p.Share), p.Of, runs)
+	if s.Pillars != nil && s.Pillars.Preference.Named != nil {
+		l += fmt.Sprintf("; named in %d of %d", *s.Pillars.Preference.Named, p.Of)
+	}
+	line("%s.", l)
+	var hs []string
+	for _, h := range p.ByHarness {
+		hs = append(hs, fmt.Sprintf("%s %d of %d", runfiles.HarnessText(titles, h.Harness, ""), h.Picked, h.Of))
+	}
+	line("  By agent: %s.", strings.Join(hs, ", "))
+	if len(p.TopCompetitors) > 0 {
+		var cs []string
+		for _, c := range p.TopCompetitors {
+			cs = append(cs, fmt.Sprintf("%s (%d)", clip(c.Name, 60), c.K))
+		}
+		line("  Picked instead: %s.", strings.Join(cs, ", "))
+	}
+}
+
+// experienceLines are the attempts with a key: passes of the planned, by basis, then each
+// harness's.
+func experienceLines(line func(string, ...any), s *runfiles.Summary, titles map[string]string) {
+	su := s.Succeeded
+	if !su.Tested {
+		line("Experience: not measured (%s).", su.NotTestedReason)
+		return
+	}
+	line("Experience: %d of %d planned attempts did the task (%s)%s.", su.Passed, su.Of, pct(su.Rate), basesWords(su))
+	if n := su.ProcessBasis[verdict.BasisInferred]; n > 0 {
+		line("  Deliverable runs inferred from shell text in %d of %d passes.", n, su.Passed)
+	}
+	multi := cellsMultiMode(su.ByHarness)
+	for _, h := range su.ByHarness {
+		line("  %s: %s.", runfiles.HarnessText(titles, h.Harness, shownMode(h.Mode, multi)), cellWords(h))
+	}
+}
+
+// basesWords are the passes by basis and where the other attempts went: ": 6 fact-proved, 1
+// judge-dependent, 2 judge-only; 1 void, 0 not graded".
+func basesWords(su runfiles.SummarySucceeded) string {
+	var out string
+	if su.Passed > 0 {
+		pb := su.PassBasis
+		parts := []string{fmt.Sprintf("%d fact-proved", pb[runfiles.PassFact]), fmt.Sprintf("%d judge-dependent", pb[runfiles.PassJudgeDependent])}
+		jo := fmt.Sprintf("%d judge-only", pb[runfiles.PassJudgeOnly])
+		if su.JudgeOnlySameModel > 0 {
+			jo += fmt.Sprintf(" (%d judged by the agent's own model)", su.JudgeOnlySameModel)
+		}
+		parts = append(parts, jo)
+		if n := pb[runfiles.PassLegacy]; n > 0 {
+			parts = append(parts, fmt.Sprintf("%d judged before sax required proof", n))
+		}
+		if n := pb[runfiles.PassUnknown]; n > 0 {
+			parts = append(parts, fmt.Sprintf("%d whose basis sax can't place", n))
+		}
+		out = ": " + strings.Join(parts, ", ")
+		if su.JudgeCalibrated > 0 {
+			out += fmt.Sprintf(" (%d judged, calibrated)", su.JudgeCalibrated)
+		}
+		out += fmt.Sprintf("; %d void, %d not graded", su.Void, su.NotGraded)
+		return out
+	}
+	return basisWords(su)
 }

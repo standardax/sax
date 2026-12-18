@@ -449,7 +449,7 @@ func retryPick(pr *pickRun, classify Classifier, prompt string, j pickJudgment, 
 // always a product. It returns the listed products the classifier mentions, in any role.
 func applyJudgment(pr *pickRun, j pickJudgment, st Study, p Product, cands []pickCand) map[int]bool {
 	pr.Judge = &j
-	pr.Classified = true
+	pr.Classified, pr.FollowupMarked = true, true
 	pr.Cited = citedPages(pr.Answer)
 	matched := mentions(pr.Answer, cands)
 	inAnswer := map[int]bool{} // listed products the answer names
@@ -647,7 +647,7 @@ func mergeFollowup(pr *pickRun, jf *pickJudgment, cands []pickCand, sawAnswer ma
 			saw[i] = true // a benchmark or the like named after a listed product (sortNames)
 			i = -1
 		}
-		np := namedProduct{Name: name, Kind: "outside", Role: roleCompared}
+		np := namedProduct{Name: name, Kind: "outside", Role: roleCompared, Followup: true}
 		if i >= 0 {
 			saw[i] = true
 			np.Name, np.Kind = cands[i].name, cands[i].kind

@@ -125,7 +125,7 @@ func TestBriefIsSafe(t *testing.T) {
 		{Check: checkcatalog.AgentRuns, Result: "not_run", Reason: "-static-only"},
 	}, Stages: []runfiles.Stage{{Findings: []runfiles.Finding{pickRow("codex", "plain", 4, runfiles.PickCount{Name: "Evil\n- forged line", K: 4})}}}}
 	pass := att("t", "codex", "keyed", verdict.StatePass)
-	pass.Proof = runfiles.BasisUncalibratedJudge
+	pass.Proof, pass.PassBasis = runfiles.BasisUncalibratedJudge, runfiles.PassJudgeOnly
 	s := Build(Input{Report: r, Attempts: []runfiles.SummaryAttempt{pass}, Plan: []runfiles.PlannedAttempts{plan("t", "codex", "keyed", 3)}, ProbeRan: true})
 	lines := strings.Split(s.Brief, "\n")
 	if lines[0] != "Acme Succeeded: 100 of 100: what this run found" {
@@ -141,7 +141,7 @@ func TestBriefIsSafe(t *testing.T) {
 			t.Errorf("brief carries %q:\n%s", bad, s.Brief)
 		}
 	}
-	if !strings.Contains(s.Brief, "Succeeded: 1 of 3 planned attempts (33%) did the task, some judged by a model") {
+	if !strings.Contains(s.Brief, "Experience: 1 of 3 planned attempts did the task (33%): 0 fact-proved, 0 judge-dependent, 1 judge-only; 0 void, 0 not graded.") {
 		t.Errorf("brief:\n%s", s.Brief)
 	}
 	if len(s.Stages) != 5 || s.Version != runfiles.SummaryVersion {

@@ -82,8 +82,8 @@ Rules that matter most:
   `sax-ref mcp`. Then, with the person's consent and cap, `validate -live -calibrate`: every case must come out clean
   (no proving check held for the no-op agent; the reference passed with no fault of the test's). Fix the check or the
   setup a dirty case names before any agent runs.
-- Report a sax-check run from `report.json`'s `summary`: its `brief` keeps Picked, Succeeded (passed of planned,
-  with its `basis`) and Readiness apart and lists what wasn't measured (`docs/run/results.md#the-summary`). Quote it;
+- Report a sax-check run from `report.json`'s `summary`: its `brief` keeps Discovery, Preference and Experience (passed of planned,
+  each pass by its basis: fact-proved, judge-dependent, judge-only) apart and lists what wasn't measured (`docs/run/results.md#the-summary`). Quote it;
   never blend the three or call a run passed from `passed` or the checks alone. A config suite's runs have no
   `report.json`: count states per harness as `results.SummarizeAttempts` does, planned attempts in the denominator.
 - Code decides; a judge (`sax.Judge`) advises, with `sax.Verdicts(sax.Decide, sax.Advise)`. Where a case's outcome

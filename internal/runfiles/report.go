@@ -43,6 +43,9 @@ type Report struct {
 	// with no answer to classify: apart from Runs, which are task runs.
 	PickRuns       int `json:"pick_runs,omitempty"`
 	PickIncomplete int `json:"pick_incomplete,omitempty"`
+	// PickUnclassified counts the agent pick runs (the memory baseline left out) with no
+	// classified answer: incomplete, or the classifier didn't answer.
+	PickUnclassified int `json:"pick_unclassified,omitempty"`
 	// PickPromptChecks are the neutrality checks run on the pick prompts before the pick study ran,
 	// and the wording they share with the vendor's site; nil when it didn't run, or in reports from
 	// before it.
@@ -215,6 +218,10 @@ type PickFacts struct {
 	WebSearch   string      `json:"web_search,omitempty"`
 	Classified  int         `json:"classified"`
 	Picked      []PickCount `json:"picked"`
+	// Named is the classified answers whose own answer named the product (recommended or
+	// compared; never a name only the follow-up gave): context beside Picked, never a pass. Nil
+	// when an answer with a follow-up was classified before follow-up names were marked.
+	Named       *int        `json:"named,omitempty"`
 	Recommended []PickCount `json:"recommended,omitempty"`
 	Compared    []PickCount `json:"compared,omitempty"`
 	// Searched is the runs that made a web search, of the runs with a record (the memory
