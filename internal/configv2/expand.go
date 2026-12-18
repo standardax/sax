@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -35,49 +36,60 @@ type Expansion struct {
 // Load reads the v2 config at path and expands it. The diagnostics are every finding; the
 // Expansion is nil when one is an error.
 func Load(path string) (*Expansion, Diagnostics) {
-	src, ds := Read(path)
+	// One cap on findings for the whole load: the reader's, the expander's and resolve's.
+	d := &diags{}
+	src := read(path, d)
 	if src == nil {
-		return nil, ds
+		return nil, d.result()
 	}
-	exp, eds := Expand(src)
-	ds = append(ds, eds...)
-	ds = append(ds, resolve(src)...)
-	if ds.HasErrors() {
-		return nil, ds
+	exp := expand(src, d)
+	for _, x := range resolve(src) {
+		d.add(x)
 	}
-	return exp, ds
+	if exp == nil || d.failed() {
+		return nil, d.result()
+	}
+	return exp, d.result()
 }
 
 // Expand lowers a read config into its v1 document. It reads no folder: what it writes is a
 // function of the tree and this sax alone.
 func Expand(src *Source) (*Expansion, Diagnostics) {
-	e := &expander{src: src, root: src.Root, smap: map[string]Pos{}, origins: map[string]string{}}
+	d := &diags{}
+	exp := expand(src, d)
+	return exp, d.result()
+}
+
+// expand is Expand, adding its findings to d; nil when the expansion failed (or d already holds
+// an error).
+func expand(src *Source, d *diags) *Expansion {
+	e := &expander{src: src, root: src.Root, smap: map[string]Pos{}, origins: map[string]string{}, d: d}
 	doc := e.expand()
-	ds := e.d.result()
-	if ds.HasErrors() {
-		return nil, ds
+	if d.failed() {
+		return nil
 	}
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(doc); err != nil {
-		return nil, append(ds, Diagnostic{Code: "V-EXPAND", Level: Error, Message: err.Error()})
-	}
-	if b.Len() > MaxExpansionBytes {
-		return nil, append(ds, Diagnostic{File: src.Files[0].Name, Code: "V-LIMIT", Level: Error,
-			Message: fmt.Sprintf("the expansion is %d KiB, over the %d MiB a config may be", b.Len()>>10, MaxExpansionBytes>>20),
+	// Written into a buffer capped at MaxExpansionBytes, a value at a time: an expansion past
+	// it stops there, never built whole.
+	w := &capWriter{max: MaxExpansionBytes}
+	if err := writeDocument(w, doc); errors.Is(err, errTooLarge) {
+		d.add(Diagnostic{File: src.Files[0].Name, Code: "V-LIMIT", Level: Error,
+			Message: fmt.Sprintf("the expansion is over the %d MiB a config may be", MaxExpansionBytes>>20),
 			Fix:     "split the suite into two configs"})
+		return nil
+	} else if err != nil {
+		d.add(Diagnostic{Code: "V-EXPAND", Level: Error, Message: err.Error()})
+		return nil
 	}
-	sum := sha256.Sum256(append(fmt.Appendf(nil, "defaults_rev %d\n", DefaultsRev), b.Bytes()...))
-	return &Expansion{Document: b.Bytes(), SourceMap: e.smap, Origins: e.origins, Digest: hex.EncodeToString(sum[:]), Source: src}, ds
+	b := w.buf.Bytes()
+	sum := sha256.Sum256(append(fmt.Appendf(nil, "defaults_rev %d\n", DefaultsRev), b...))
+	return &Expansion{Document: b, SourceMap: e.smap, Origins: e.origins, Digest: hex.EncodeToString(sum[:]), Source: src}
 }
 
 // expander is one expansion: the tree, what it has written, and the findings.
 type expander struct {
 	src     *Source
 	root    *Node
-	d       diags
+	d       *diags
 	smap    map[string]Pos
 	origins map[string]string
 
@@ -322,12 +334,20 @@ func (e *expander) expand() *obj {
 	e.topGuards(r.Get("guards"), r.Get("allow"))
 
 	var cases []any
+	spent := 0 // the lowered cases' bytes, as the document writes them
 	ids := map[string]*Node{}
+	// Every case expands to far more than MaxExpansionBytes/MaxCases bytes, so a config with
+	// more could never fit: it's refused before any is lowered, never built whole first.
+	if cs := itemsOf(r.Get("cases")); len(cs) > MaxCases {
+		e.d.errAt(r.Get("cases"), "V-LIMIT", fmt.Sprintf("%d cases, more than the %d a config's expansion can hold", len(cs), MaxCases),
+			"split the suite into two configs")
+		return nil
+	}
 	for _, c := range itemsOf(r.Get("cases")) {
 		if id := c.Get("id"); id != nil {
 			s := text(id)
 			if p, dup := ids[s]; dup {
-				e.d.add(Diagnostic{File: id.Pos.File, Line: id.Pos.Line, Col: id.Pos.Col, Code: "V-DUPLICATE", Level: Error, Path: id.Path,
+				e.d.add(Diagnostic{File: id.Pos.File, Line: id.Pos.Line, Col: id.Pos.Col, Code: "V-DUPLICATE", Level: Error, Path: id.Path(),
 					Message: fmt.Sprintf("the case ID %q is used twice", s), Fix: "give each case its own ID",
 					Related: []Related{{File: p.Pos.File, Line: p.Pos.Line, Note: "first used here"}}})
 				continue
@@ -338,6 +358,14 @@ func (e *expander) expand() *obj {
 		if cv := e.caseOf(c, ptr); cv != nil {
 			e.mark(ptr, c)
 			cases = append(cases, cv)
+			// Each case's bytes count as it's lowered: once they pass what an expansion may be,
+			// the rest aren't lowered (what's held stays near the cap, never every case's copy
+			// of a long go-ahead).
+			if spent += writtenSize(cv, MaxExpansionBytes-spent+1); spent > MaxExpansionBytes {
+				e.d.errAt(r.Get("cases"), "V-LIMIT", fmt.Sprintf("the expansion is over the %d MiB a config may be (by case %s)", MaxExpansionBytes>>20, ptr),
+					"split the suite into two configs")
+				return nil
+			}
 		}
 	}
 	e.finishGuards()
@@ -522,7 +550,7 @@ func (e *expander) key(k *Node) *obj {
 		return nil
 	}
 	if p, dup := e.keys[name]; dup {
-		e.d.add(Diagnostic{File: k.Pos.File, Line: k.Pos.Line, Col: k.Pos.Col, Code: "V-DUPLICATE", Level: Error, Path: k.Path,
+		e.d.add(Diagnostic{File: k.Pos.File, Line: k.Pos.Line, Col: k.Pos.Col, Code: "V-DUPLICATE", Level: Error, Path: k.Path(),
 			Message: fmt.Sprintf("the key %q is declared twice", name), Fix: "name each key once (the api's key is named key)",
 			Related: []Related{{File: p.at.Pos.File, Line: p.at.Pos.Line, Note: "first declared here"}}})
 		return nil

@@ -86,7 +86,7 @@ func TestYAMLScalars(t *testing.T) {
 	if p := r.Get("c").Pos; p.Line != 4 || p.Col != 4 || p.File != "sax.yaml" {
 		t.Errorf("c at %v", p)
 	}
-	if got := r.Get("j").Path; got != "j" {
+	if got := r.Get("j").Path(); got != "j" {
 		t.Errorf("path %q", got)
 	}
 }
@@ -152,7 +152,7 @@ func TestJSONStrict(t *testing.T) {
 		t.Errorf("key at %v", p)
 	}
 	n := src.Root.Get("n")
-	if n.Items[1].Pos.Col != 12 || n.Items[1].Get("a").Kind != Null || n.Items[1].Get("a").Path != "n[1].a" {
+	if n.Items[1].Pos.Col != 12 || n.Items[1].Get("a").Kind != Null || n.Items[1].Get("a").Path() != "n[1].a" {
 		t.Errorf("n: %+v", n.Items[1])
 	}
 	if _, ok := src.Root.Get("version").Text(); ok {
@@ -211,7 +211,7 @@ func TestIncludes(t *testing.T) {
 	if strings.Join(ids, ",") != "a,b,c" {
 		t.Errorf("cases %v", ids)
 	}
-	if g := src.Root.Get("guards"); len(g.Items) != 2 || g.Items[1].Pos.File != "cases/ops.yaml" || g.Items[1].Path != "guards[1]" {
+	if g := src.Root.Get("guards"); len(g.Items) != 2 || g.Items[1].Pos.File != "cases/ops.yaml" || g.Items[1].Path() != "guards[1]" {
 		t.Errorf("guards %+v", g.Items)
 	}
 	if src.Root.Has("include") || len(src.Files) != 3 || src.SetBy["patterns"] != "guards.yaml" {

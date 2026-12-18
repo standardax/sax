@@ -69,8 +69,6 @@ func (p Pos) String() string { return fmt.Sprintf("%s:%d:%d", p.File, p.Line, p.
 type Node struct {
 	Kind Kind
 	Pos  Pos
-	// Path is the value's place in the merged config, as diagnostics show it: cases[2].verify[0].
-	Path string
 
 	Keys   []string         // a map's keys, in the order written
 	Fields map[string]*Node // a map's values, by key
@@ -81,6 +79,36 @@ type Node struct {
 	Bool  bool
 	Raw   string // a scalar's source text
 	Plain bool   // a YAML scalar written without quotes
+
+	// The value's place in the merged config: its parent, and its key there or its index.
+	// Path is worked out from them only when asked for, so a deep tree of long keys costs nothing
+	// until a diagnostic names one place in it.
+	parent *Node
+	key    string
+	index  int
+	keyed  bool
+}
+
+// Path is the value's place in the merged config, as diagnostics show it: cases[2].verify[0].
+// The root's is "".
+func (n *Node) Path() string {
+	if n == nil || n.parent == nil && !n.keyed {
+		return ""
+	}
+	var up string
+	if n.parent != nil {
+		up = n.parent.Path()
+	}
+	if n.keyed {
+		return joinKey(up, n.key)
+	}
+	return fmt.Sprintf("%s[%d]", up, n.index)
+}
+
+// keyNode is a stand-in for map n's key k, at the key's position: a diagnostic about the key
+// itself names it there, under its path.
+func keyNode(n *Node, k string) *Node {
+	return &Node{Pos: n.KeyPos[k], parent: n, key: k, keyed: true}
 }
 
 // Get is a map's value at key, or nil.
@@ -173,17 +201,24 @@ func (n *Node) Int() (int64, bool) {
 	return i, err == nil
 }
 
-// setPaths names every node's place under path.
-func setPaths(n *Node, path string) {
-	n.Path = path
+// setPaths records every node's place under n, the root of the merged config, for Path.
+func setPaths(n *Node) {
+	n.parent, n.keyed = nil, false
+	link(n)
+}
+
+func link(n *Node) {
 	switch n.Kind {
 	case Map:
 		for _, k := range n.Keys {
-			setPaths(n.Fields[k], joinKey(path, k))
+			c := n.Fields[k]
+			c.parent, c.key, c.keyed = n, k, true
+			link(c)
 		}
 	case List:
 		for i, it := range n.Items {
-			setPaths(it, fmt.Sprintf("%s[%d]", path, i))
+			it.parent, it.index, it.keyed = n, i, false
+			link(it)
 		}
 	}
 }
