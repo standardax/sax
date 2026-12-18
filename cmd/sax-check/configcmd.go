@@ -38,7 +38,8 @@ func findConfig(dir string) (string, error) {
 
 const configUsage = `usage: sax-check config check|expand|flatten|schema [flags]
 
-  check    every problem with the config, its includes and its tests (exit 1 on an error)
+  check    every problem with the config, its includes and its tests (exit 1 on an error);
+           --fix makes the mechanical fixes first (--dry-run: shows them)
   expand   the v1 config-suite document a v2 config expands into
   flatten  one v2 file with the includes resolved, and its source map
   schema   the JSON Schema of v2 configs (-v1: of v1 config suites)`
@@ -59,9 +60,11 @@ func runConfigCmd(args []string, stdout, stderr io.Writer) int {
 	config := fs.String("config", "", "the config (default: the one config file in this folder: sax.yaml, sax.yml, sax.json or vendor.json)")
 	format := fs.String("format", "text", "text or json")
 	var out *string
-	var withMap *bool
+	var withMap, fix, dryRun *bool
 	switch sub {
 	case "check":
+		fix = fs.Bool("fix", false, "make the mechanical fixes (quoting a value, renaming a misspelled key), never one that touches a key's class, a secret, guards, allow, expect_errors or a proof fact")
+		dryRun = fs.Bool("dry-run", false, "with --fix, print the fixes as a diff and write nothing")
 	case "expand":
 		withMap = fs.Bool("map", false, "print the source map (JSON Pointer to file:line:col) instead of the document")
 	case "flatten":
@@ -104,6 +107,15 @@ func runConfigCmd(args []string, stdout, stderr io.Writer) int {
 	}
 	switch sub {
 	case "check":
+		if *dryRun && !*fix {
+			fmt.Fprintln(stderr, "--dry-run goes with --fix")
+			return 2
+		}
+		if *fix {
+			if code := configFix(path, *dryRun, stdout, stderr); code != 0 || *dryRun {
+				return code
+			}
+		}
 		return configCheck(path, *format, stdout, stderr)
 	case "expand":
 		exp, ds, code := expandOrSay(path, *format, stdout, stderr)

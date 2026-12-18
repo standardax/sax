@@ -41,7 +41,7 @@ one with a starter app is [`examples/v2/veridex`](../../examples/v2/veridex).
 ## Commands
 
 ```bash
-sax-check config check      # every problem, each with its file, line and the fix
+sax-check config check      # every problem, each with its file, line and the fix (--fix: make the mechanical ones)
 sax-check config expand     # the config suite it expands into (-map: where each part came from)
 sax-check config flatten    # one file with the includes resolved (sax.flat.yaml), and its line map
 sax-check config schema     # the JSON Schema: point $schema or yaml-language-server at it
@@ -50,6 +50,17 @@ sax-check config schema     # the JSON Schema: point $schema or yaml-language-se
 Without `-config`, they use the one config file in the folder (`sax.yaml`, `sax.yml`, `sax.json` or
 `vendor.json`) and refuse when there are several. Every other command (`sax-check suite -mode cases -config
 sax.yaml -- validate`, `test`, `manifest`, `plan`, `run`) reads a v2 config as its expansion.
+
+## Fixes
+
+`config check --fix` makes the fixes that can't change what a config allows or proves, each an edit of the place
+its finding names, the rest of the file byte for byte as it was: quoting a value that starts with `{{`
+(`V-YAML-TEMPLATE`), quoting a value other YAML readers would retype (`W-QUOTE`), and renaming a misspelled key to
+the one it's closest to (`V-UNKNOWN`'s "did you mean"). It never edits under, or renames to, `class`, `live`,
+`local`, `secret`, `keys`, `guards`, `allow`, `expect_errors`, `exercise`, `criteria` or any fact in `verify` or
+`advise` (quoting a matcher's value changes what it matches): those it lists for you to fix. Each edit is checked by
+loading the config again: it must remove its finding and add no error. `--dry-run` prints the edits as a diff and
+writes nothing. Then `config check` runs as usual.
 
 ## The file
 
