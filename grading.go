@@ -35,6 +35,7 @@ func gradeFacts(r *Record, c Case, s *Suite, st *judgeState, v *verdict.Run) {
 	}
 	r.delivMu.Unlock()
 	exerciseFacts(r, c, v)
+	judgeFacts(r, v)
 	given := givenCredentials(rr, c)
 	if v.Keyless || len(given) == 0 {
 		return

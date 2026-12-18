@@ -131,6 +131,10 @@ func (r *Bundle) WorkspaceDiff(limit int) string {
 	return workspaceDiff(&Bundle{r: r.r, red: r.red, secrets: r.secrets, formats: r.formats, ws: r.ws}, limit)
 }
 
+// Redact is s with the run's values and anything key-shaped redacted, as the bundle's own text is
+// (the evidence judge's pack).
+func (r *Bundle) Redact(s string) string { return r.backstop(r.redactText(s)) }
+
 // Indent is s as the bundle shows what the run produced (indent), for sax's tests.
 func Indent(s string) string { return indent(s) }
 

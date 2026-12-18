@@ -38,6 +38,10 @@ type Record struct {
 	// exercise's evidence proves its task. expectErrors are its ExpectErrors.
 	exerciseCase bool
 	expectErrors []ExpectedError
+	// criteriaRan says the evidence judge graded on this record, and judgeOutage why it couldn't
+	// be reached ("" when it could): judgeFacts.
+	criteriaRan bool
+	judgeOutage string
 
 	once  sync.Once
 	reqs  Set[Request]

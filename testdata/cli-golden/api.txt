@@ -242,6 +242,11 @@ const (
     the exercise sent (PhaseRequest), and PhaseSettle after the last one.
     A verify read's phase is PhaseBefore or PhaseAfter.
 
+const EvidenceProtocol = runfiles.EvidenceProtocol
+    EvidenceProtocol names the pack's layout, the citation rules and the judge's
+    instructions: a change to any of them changes it, so a cached judgment of an
+    older one is never reused.
+
 const FakeRunDate = "2026-01-01"
     FakeRunDate is a Fake's run date (Record.RunDate) until Fake.RunDate sets
     another: fixed, so a check that compares with the run's date judges a Fake
@@ -304,6 +309,17 @@ type Assertion struct {
 
 func Both(as ...Assertion) Assertion
     Both holds when all of as do.
+
+func Criteria(text string) Assertion
+    Criteria is a deciding requirement graded by the evidence judge: a model
+    reads the run's evidence (the exercise first, when the case has one,
+    then verify reads, the agent's requests, its replies, its commands and the
+    workspace's changes) and must cite it. A pass stands only when every cite
+    names an item of the pack, at least one isn't the agent's own words (turn:),
+    and, with an exercise, one is the exercise's (ex:, exa:, diff:), or without
+    one, the vendor's side (req:, state:). It takes 3 samples, the majority's; a
+    tie is undecided, which fails the run. A record without the case's exercise
+    isn't judged on it.
 
 func Custom(label string, f func(r *Record) bool) Assertion
     Custom is an assertion from a function of the record, evaluated on every

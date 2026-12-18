@@ -47,10 +47,11 @@ const (
 	SubRefusal   = "agent refusal"  // shown: sax refused what the agent sent (an ambiguous request, an address, the keyless cap)
 	SubPlatform  = "platform"       // shown: a lookup failure or an upstream 502 on the product's, the API's or the harness's host
 	SubExercise  = "exercise"       // sax's own side (the sandbox, the proxy) failed the case's exercise
+	SubJudge     = "judge"          // the evidence judge couldn't be reached
 )
 
 // voidOrder ranks the void faults' subkinds for the primary one.
-var voidOrder = []string{SubProvider, SubRegistry, SubRecord, SubExercise, SubConfig, SubSandbox, SubKilled, SubStandIn, SubGuard, SubSax, SubSpendCap, SubRateLimit, SubReplay, SubModelCap}
+var voidOrder = []string{SubProvider, SubRegistry, SubRecord, SubExercise, SubJudge, SubConfig, SubSandbox, SubKilled, SubStandIn, SubGuard, SubSax, SubSpendCap, SubRateLimit, SubReplay, SubModelCap}
 
 // Fault is one thing that went wrong in a run that isn't the product's or, for a shown one, not
 // necessarily the agent's.

@@ -382,8 +382,9 @@ const reusedJudgeNote = "judge: judged assertions took the answers of the earlie
 // caches nothing and calls no model.
 func reusedJudge(dir string) *llm.Engine {
 	type answer struct {
-		samples []verdict.Sample
-		next    int
+		samples  []verdict.Sample
+		next     int
+		evidence bool // an evidence judge's (a config's criteria)
 	}
 	answers := map[string]*answer{}
 	var mu sync.Mutex // the engine may grade samples at once
@@ -407,13 +408,19 @@ func reusedJudge(dir string) *llm.Engine {
 			if len(ss) == 0 {
 				ss = []verdict.Sample{{Pass: met, Undecided: a.Undecided, Reason: a.Reason, Evidence: a.Evidence}}
 			}
-			answers[rubric] = &answer{samples: ss}
+			answers[rubric] = &answer{samples: ss, evidence: a.Reads == runfiles.ReadsJudgeEvidence}
 		}
 	}
 	return llm.NewEngine(llm.FuncProvider{Provider: "reused", ModelName: "earlier verdict.json", F: func(rubric, _ string) verdict.Sample {
 		mu.Lock()
 		defer mu.Unlock()
 		a, ok := answers[rubric]
+		if crit, isEvidence := runfiles.EvidenceCriteria(rubric); isEvidence {
+			// An evidence judge's rubric holds its criteria (the assertion's description), under the
+			// protocol it was graded with: an answer of an older protocol's isn't this one's.
+			a, ok = answers[crit]
+			ok = ok && a.evidence
+		}
 		if !ok {
 			return verdict.Sample{Undecided: true, Reason: "no recorded answer for this rubric in the earlier verdict.json"}
 		}
