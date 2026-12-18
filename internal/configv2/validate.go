@@ -184,9 +184,13 @@ func (e *expander) quoteWarnings(n *Node) {
 			e.quoteWarnings(it)
 		}
 	default:
-		if !n.Plain {
+		if !n.Plain || e.quoted[n] {
 			return
 		}
+		if e.quoted == nil {
+			e.quoted = map[*Node]bool{}
+		}
+		e.quoted[n] = true // once per scalar, however many paths reach it
 		why := ""
 		switch {
 		case n.Kind == Number && n.Raw != n.Str && !jsonNumberRE.MatchString(strings.TrimPrefix(n.Raw, "+")):
@@ -195,6 +199,8 @@ func (e *expander) quoteWarnings(n *Node) {
 			why = fmt.Sprintf("%s is a boolean to YAML 1.1 readers", n.Raw)
 		case n.Kind == String && (n.Raw == ".inf" || n.Raw == "-.inf" || n.Raw == ".nan" || n.Raw == ".NaN"):
 			why = fmt.Sprintf("%s is a number to other YAML readers", n.Raw)
+		case n.Kind == String && strings.Contains(n.Raw, "_") && underscoreNum.MatchString(n.Raw):
+			why = fmt.Sprintf("%s is a number to YAML 1.1 readers", n.Raw)
 		}
 		if why != "" {
 			e.d.warnAt(n, "W-QUOTE", why, fmt.Sprintf("quote it if you mean text: '%s'", n.Raw))
@@ -203,6 +209,9 @@ func (e *expander) quoteWarnings(n *Node) {
 }
 
 var yaml11Bool = regexp.MustCompile(`^(?i:y|n|yes|no|on|off)$`)
+
+// underscoreNum is a number with _ between digits, as YAML 1.1 readers take 1_000.
+var underscoreNum = regexp.MustCompile(`^[-+]?[0-9][0-9_]*(\.[0-9_]*)?$`)
 
 // closest is the key nearest k by edit distance, if near enough to be a typo.
 func closest(k string, keys []string) string {

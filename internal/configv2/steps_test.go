@@ -203,7 +203,7 @@ func TestPackagePatterns(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc := fmt.Sprint(decoded)
-	for _, want := range []string{`["']?left-pad(@[^\s"']*)?["']?`, `[=<>!~;\[@#]`, `["']?example\.com/acme/sdk`} {
+	for _, want := range []string{`["']?left-pad(@[^\s"';&|)<>]*)?["']?`, `[=<>!~;\[@#]`, `["']?example\.com/acme/sdk`} {
 
 		if !strings.Contains(doc, want) {
 			t.Errorf("no %s", want)
@@ -252,12 +252,19 @@ func TestPackageInstallsSeen(t *testing.T) {
 		`uv pip install "acme_sdk@https://x.example/a.whl"`,
 		"acme-sdk  # pinned for the demo",
 		`go get "example.com/acme/sdk@v1.2.0"`,
+		`npm install --no-save left-pad; node app.js`,
+		`npm i left-pad&&node app.js`,
+		`(npm i "left-pad")`,
+		`pip install acme-sdk||true`,
+		`pip install "acme_sdk";python app.py`,
+		`pip install acme-sdk>/dev/null`,
+		`go get example.com/acme/sdk@v1.2.0;go run .`,
 	} {
 		if !slices.ContainsFunc(res, func(re *regexp.Regexp) bool { return re.MatchString(line) }) {
 			t.Errorf("not seen: %s", line)
 		}
 	}
-	for _, line := range []string{`npm install left-padding`, `pip install acme-sdk-extra`} {
+	for _, line := range []string{`npm install left-padding`, `pip install acme-sdk-extra`, `npm install foo # left-pad`, `go get example.com/acme/sdk/v2`} {
 		if slices.ContainsFunc(res, func(re *regexp.Regexp) bool { return re.MatchString(line) && !strings.Contains(re.String(), "^e") }) {
 			t.Errorf("seen: %s", line)
 		}
