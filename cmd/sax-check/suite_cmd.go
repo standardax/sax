@@ -60,6 +60,14 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		stdout.Write(saxconfig.Schema())
 		return 0
 	}
+	if configPath == "" && len(subArgs) > 0 && helpAsked(subArgs[1:]) {
+		// A command's help needs no config: its flags are the same for every suite.
+		if subArgs[0] == "test" {
+			fmt.Fprintln(stdout, "usage: sax-check test [-config F] [-sax-dir dir]: the config's own tests and guard tests, offline")
+			return 0
+		}
+		return cli.Main([]string{subArgs[0], "-h"}, saxhook.Suite(&sax.Suite{}))
+	}
 	if configPath == "" || len(subArgs) == 0 {
 		fmt.Fprintln(stderr, "usage: sax-check suite -config vendor.json [-mode keyed] [-assert id] [-sax-dir dir] [-inventory file] -- <sax command> [args...]")
 		return 2
@@ -769,11 +777,16 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 		}
 	}
 	fwd := []string{cmdName}
-	if _, has, err := singleFlagValue(cmdArgs, "suite-dir"); err != nil {
+	if dir, has, err := singleFlagValue(cmdArgs, "suite-dir"); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
 	} else if takesSuiteDir(cmdName) && !has {
 		fwd = append(fwd, "-suite-dir", cfgDir)
+	} else if has && c.Expansion != nil && !within(cfgDir, dir) {
+		// A v2 config's files (repo, setup_files) were confined to its own folder when it loaded:
+		// a run must read them from there, never from another folder.
+		fmt.Fprintln(stderr, "-suite-dir: a v2 config's runs read its files from its own folder: leave -suite-dir out (or give that folder)")
+		return 2
 	}
 	if err := capCases(c, cmdName, cmdArgs); err != nil {
 		fmt.Fprintln(stderr, err)
@@ -846,6 +859,17 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 		}
 	}
 	return code
+}
+
+// within reports whether dir is base or a folder inside it (lexically, both made absolute).
+func within(base, dir string) bool {
+	b, err1 := filepath.Abs(base)
+	d, err2 := filepath.Abs(dir)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	rel, err := filepath.Rel(b, d)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // runConfigTests runs a config's tests and guard tests, a line each: exit 1 when one fails.

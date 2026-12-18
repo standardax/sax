@@ -180,7 +180,6 @@ unchanged: sax-check config schema -v1
 not translated: sax-check -config tasks.json -static-only -report
 not translated: sax-check suite -mode keyless -config tasks.json -- pick
 not translated: sax-check suite -mode pick -config tasks.json -- run
-not translated: sax-check suite -config tasks.json run
 not translated: sax-check suite -mode cases -- run
 not translated: sax-check suite -mode keyless -config tasks.json -assert x -- run
 not translated: sax-check -config tasks.json -config other.json -static-only

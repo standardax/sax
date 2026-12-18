@@ -222,3 +222,51 @@ func TestOwnFormatJSONErrors(t *testing.T) {
 		t.Errorf("exit %d: %q / %q", code, out.String(), errb.String())
 	}
 }
+
+// TestDoctorConfigSuite: doctor checks a config suite's own credentials (a v2 config's API key)
+// and says a resolver's failure as a category, never its text.
+func TestDoctorConfigSuite(t *testing.T) {
+	stubGate(t, nil)
+	cfg := filepath.Join("..", "..", "examples", "v2", "acme-mail", "sax.yaml")
+	t.Setenv("ANTHROPIC_API_KEY", "set-for-the-test")
+	t.Setenv("ACME_MAIL_TEST_KEY", "")
+	var out, errb bytes.Buffer
+	code := run(context.Background(), []string{"doctor", "--for", "experience", "-config", cfg, "-harness", "claude-code", "-sax-dir", "../.."}, &out, &errb)
+	if code != 1 || !strings.Contains(out.String(), "ACME_MAIL_TEST_KEY isn't set") {
+		t.Fatalf("unset suite key: exit %d\n%s%s", code, out.String(), errb.String())
+	}
+	t.Setenv("ACME_MAIL_TEST_KEY", "set-for-the-test")
+	out.Reset()
+	if code := run(context.Background(), []string{"doctor", "--for", "experience", "-config", cfg, "-harness", "claude-code", "-sax-dir", "../.."}, &out, &errb); strings.Contains(out.String(), "ACME_MAIL_TEST_KEY isn't set") {
+		t.Errorf("set suite key: exit %d\n%s", code, out.String())
+	}
+	doctorResolve = func(context.Context, string) error { return errors.New("item sk-SECRETVALUE not found in vault") }
+	g := refGate(context.Background(), "key k/key", "op://vault/item/field")
+	if g.Status != "fail" || strings.Contains(g.Detail, "SECRETVALUE") || !strings.Contains(g.Detail, "nothing is there") {
+		t.Errorf("resolver failure: %+v", g)
+	}
+	refs, judge := suiteKeyRefs([]byte(`{"credentials":[{"name":"api","secrets":{"key":"A_KEY"}}],"cases":[{"id":"a","criteria":"it worked"}]}`))
+	if len(refs) != 1 || refs[0].ref != "A_KEY" || judge != "ANTHROPIC_API_KEY" {
+		t.Errorf("refs %+v judge %q", refs, judge)
+	}
+	if _, judge := suiteKeyRefs([]byte(`{"cases":[{"id":"a"}]}`)); judge != "" {
+		t.Errorf("unjudged suite needs %q", judge)
+	}
+}
+
+// TestJSONEnvelopeFixes: a cut stdout is never a result; a config command's envelope takes its
+// first error diagnostic, never a warning's.
+func TestJSONEnvelopeFixes(t *testing.T) {
+	var errw bytes.Buffer
+	if code := cutResult(0, &errw); code != 1 || !strings.Contains(errw.String(), "cut") {
+		t.Errorf("cut: %d %s", code, errw.String())
+	}
+	if code := cutResult(3, &errw); code != 3 {
+		t.Errorf("cut keeps the command's failure: %d", code)
+	}
+	env := envelopeOf(2, "something failed\n", false)
+	withDiagnostics(&env, `{"diagnostics":[{"file":"sax.yaml","line":3,"code":"W-NO-CHANGE","level":"warning","message":"w"},{"file":"sax.yaml","line":7,"code":"V-NO-PROOF","level":"error","message":"nothing proves it","fix":"add a fact"}],"errors":true}`)
+	if env.Error.Code != "V-NO-PROOF" || env.Error.Path != "sax.yaml:7" || env.Error.Type != "config" || env.Error.Hints[0] != "add a fact" {
+		t.Errorf("%+v", env.Error)
+	}
+}
