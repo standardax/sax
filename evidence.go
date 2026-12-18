@@ -35,11 +35,17 @@ const EvidenceSamples = 3
 
 // Bounds on the evidence pack.
 const (
-	evidenceItemMax  = 2 << 10  // a body, an answer or a text, after which it's cut
-	evidenceDiffMax  = 8 << 10  // the workspace's changes
-	evidenceTotalMax = 80 << 10 // the whole pack, as marshaled
-	evidenceSamples  = EvidenceSamples
-	evidenceCmdLines = 40
+	evidenceItemMax = 2 << 10 // a body, an answer or a text, after which it's cut
+	// evidenceAnswerMax is how much of an eligible request's answer (the vendor's, which a pass must cite) the pack
+	// keeps, while evidenceAnswerBudget lasts: a vendor's answer often holds what the criteria ask about past its
+	// first 2 KB (an evaluation's reason codes, a search's later results). The budget leaves the rest of
+	// evidenceTotalMax for the replies, the workspace's changes and the rest.
+	evidenceAnswerMax    = 16 << 10
+	evidenceAnswerBudget = 40 << 10
+	evidenceDiffMax      = 8 << 10  // the workspace's changes
+	evidenceTotalMax     = 80 << 10 // the whole pack, as marshaled
+	evidenceSamples      = EvidenceSamples
+	evidenceCmdLines     = 40
 	// evidenceExerciseMax is how many of the exercised app's requests that can't meet the cite
 	// floor (not eligible) the pack holds; evidenceEligibleFirst how many eligible ones (the app's
 	// answered calls, or the agent's without an exercise) come before the agent's replies and the
@@ -294,6 +300,7 @@ func (r *Record) evidencePack() (evidencePack, map[string]bool, map[string]bool)
 		p.RunToken = rr.RunToken
 	}
 	ids, eligible, omitted := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	answerBudget := evidenceAnswerBudget
 	head, _ := json.Marshal(p)
 	total := len(head) + 64 // the items' and omitted's brackets, and omitted_more
 	omit := func(id string) {
@@ -322,7 +329,13 @@ func (r *Record) evidencePack() (evidencePack, map[string]bool, map[string]bool)
 			*s = cutText(red.Redact(*s), evidenceItemMax)
 		}
 		redStr(it.Sent, c.limit)
-		redStr(it.Answer, c.limit)
+		if it.Eligible && it.Answer != nil && answerBudget > 0 {
+			lim := min(evidenceAnswerMax, answerBudget)
+			redStr(it.Answer, max(lim, c.limit))
+			answerBudget -= len(*it.Answer)
+		} else {
+			redStr(it.Answer, c.limit)
+		}
 		redStr(it.Content, c.limit)
 		b, _ := json.Marshal(it)
 		if total+len(b)+1 > evidenceTotalMax {
