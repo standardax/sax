@@ -9,8 +9,28 @@ import (
 // The standard checks (§5, Appendix S), in the order they're added. key-left can't be turned off.
 var standardNames = []string{"key-left", "blocked", "stray", "calls-with-key", "client-errors", "docs", "retry", "sdk"}
 
-// reservedNames are names an author's metric or check can't take.
-var reservedNames = standardNames
+// reservedName reports whether an author's report name (a fact's as, a metric's name, an expr
+// statement's as or metric) is one sax's own checks take: a standard check, the vendor-call rule,
+// or the name a standard check reports under.
+func (e *expander) reservedName(s string) bool {
+	s = strings.TrimSpace(s)
+	if slices.Contains(standardNames, s) || s == "vendor-call" {
+		return true
+	}
+	for _, as := range e.standardReportNames() {
+		if strings.EqualFold(s, as) {
+			return true
+		}
+	}
+	return false
+}
+
+// standardReportNames are the names the standard checks report under (standardChecks).
+func (e *expander) standardReportNames() []string {
+	p := e.product
+	return []string{"no real key left in the workspace", "nothing blocked or refused", "changed no " + p + " object it didn't make",
+		p + " calls with the key", p + " client errors (4xx)", p + " docs pages read", "needed the retry", p + " calls from an official SDK"}
+}
 
 // standardSkips reads a standard: {skip: [...]} map.
 func (e *expander) standardSkips(n *Node, caseID string) map[string]*Node {
