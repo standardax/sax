@@ -30,7 +30,7 @@ func suiteWithOutside(t *testing.T) (suite, outside string) {
 
 // The setup files and the starting repo are read only inside the suite's folder: the folder
 // itself, or a folder on the way to it, being a symlink out of the suite is refused, whatever
-// the config's check saw before (A32).
+// the config's check saw before.
 func TestSuiteFilesStayInTheSuiteFolder(t *testing.T) {
 	suite, outside := suiteWithOutside(t)
 	// The folder named is a symlink out; so is a folder on the way to another.
