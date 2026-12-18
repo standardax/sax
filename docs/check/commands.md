@@ -5,7 +5,8 @@ forms. Every command here runs the same code its old form ran: the new forms are
 
 The commands come in three families, each run on its own: **Discover** (can agents find the product and start
 without a key), **Preference** (do they pick it), **Experience** (can they do the work). `sax-check help` lists them;
-`sax-check <command> -h` lists a command's flags.
+`sax-check <command> -h` lists a command's flags and `sax-check <pillar> -h` its commands (exit 0), neither needing a
+config.
 
 | Command | Runs | Spends |
 |---|---|---|
@@ -29,16 +30,22 @@ nothing.
 ## For agents and CI
 
 - `sax-check doctor [--for discover|preference|experience]` checks what runs need, without running any: Docker,
-  the images, the model and classifier keys, the config's key references (resolved, never printed) and the proxy's
-  build. One line per check, a `fix:` under each failure; exit 0 ready, 1 a check failed, 2 usage. `--for` checks
+  the images, the model and classifier keys, the config's key references (resolved, never printed; for a config
+  suite every credential part's, and the judge's key when a case is judged; a resolver's failure is named by its
+  kind, never its text) and the proxy's build. `--for preference` also fails on guards `preference run` refuses. One line per check, a `fix:` under each failure; exit 0 ready, 1 a check failed, 2 usage. `--for` checks
   only what that pillar needs: `discover` and `preference` never touch the product's key.
 - `sax-check instructions [topic]` prints how to write a config (`config`, `proof`, `verify`, `guards`, `tasks`,
   `assets`, `approval`, `examples`, `convert`), with a passing and a failing case of each shape.
-- `--format json` on any command: stdout is one JSON document (`ok`, `exit`, `command`, the command's own JSON as
+- `--format json` on any command (in `command` and in notes, a value given for a flag named `*key*` or `*secret*`
+  is shown as written only when it's a reference, an environment variable's name or the like, and otherwise by its
+  length): stdout is one JSON document (`ok`, `exit`, `command`, the command's own JSON as
   `result` or its lines as `output`, its stderr's other lines as `log`, `warnings`), and on a failure stderr is one
   envelope:
   `{"ok": false, "error": {"type": "config|usage|env|refused|run|threshold", "code", "message", "path", "hints", "exit"}, "warnings": [...]}`.
-  An old form's note is a `warnings` entry. `config`, `doctor` and `instructions` write their own JSON.
+  An old form's note is a `warnings` entry. `config`, `doctor` and `instructions` write their own JSON; a `config`
+  command's envelope takes its first error finding (code, message, place, fix). A command whose stdout is cut at the
+  capture's cap (the largest expansion plus 1 MiB) is never a result: an error, exit 1 when the command itself
+  succeeded.
 - `--non-interactive` turns every prompt into an error naming the flag that answers it (the spend question:
   `-yes`). It's on by itself when `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT`, `GEMINI_CLI` or `SAX_AGENT=1` is set
   and stderr isn't a terminal, and under `--format json`, where nothing is asked either. It never changes the output's
@@ -47,11 +54,12 @@ nothing.
 
 ## Thresholds for CI
 
-`--fail-on metric:max=N%` (or `min=`, or a count without `%`), repeatable, judges a run once it's finished, from what
-it wrote in `-run-dir` (required) while it ran: the full check's (or `discover probe`'s, `report rebuild`'s)
-`report.json`; a config suite run's verdicts against what `selection.json`, `-harness` (or `-runners`) and `-n`
-planned; a pick study's `pick.json`. A file older than the command is an earlier run's and isn't read. A run or a pick
-study judges itself alone, so its `-run-dir` must be new or empty; a run measures `experience.*`, a pick study
+`--fail-on metric:max=N%` (or `min=`, or a count without `%`; thresholds compared exactly, counts whole), repeatable,
+judges a run once it's finished, from what it wrote in `-run-dir` (required) while it ran: the full check's (or
+`discover probe`'s, `report rebuild`'s) `report.json`, which the command itself must have written; a config suite
+run's verdicts against what `selection.json`, `-harness` (or `-runners`) and `-n` planned; a pick study's `pick.json`
+(its `plan`, and `report.json`'s `pick_coverage`). A file from an earlier run isn't read. The full check, a run and a
+pick study judge themselves alone, so their `-run-dir` must be new or empty; a run measures `experience.*`, a pick study
 `preference.*`, and a keyless run of cases nothing (judge keyless reach on the full check). Not with
 `-estimate-only`. Each threshold gets a `fail-on:` line on stderr.
 
@@ -59,14 +67,17 @@ study judges itself alone, so its `-run-dir` must be new or empty; a run measure
 |---|---|
 | `experience.fail_rate` | failed / graded (passed and failed) |
 | `experience.pass_rate`, `experience.fact_pass_rate` | passes (fact-proved passes) / graded |
-| `discover.blockers` | the probe's failed blocker checks (a count) |
+| `discover.blockers` | the probe's failed blocker checks (a count), judged only when graded (passed or failed) hard checks are at least `--min-graded` of the probe's hard checks |
 | `discover.keyless_reach_rate` | keyless runs that reached a first call / keyless runs graded |
 | `preference.pick_share` | answers picking the product / classified answers (open prompts; the memory baseline left out) |
 | `preference.h2h_win_rate:<id>` | a head-to-head's answers picking the product / its classified answers |
 
 A threshold is judged only with enough behind it: for experience, graded of planned at least `--min-graded` (80% by
-default) and every planned harness graded at least once; for preference, 90% of the pick runs classified and every
-planned harness with a classified answer. Exit 4: a
+default) and every planned harness graded at least once; for preference, 90% of the pick runs made classified, at
+least `--min-graded` of the planned runs classified (each planned column, and each order of a head-to-head, counted
+up to its planned runs), and every planned column (harness or runner, the memory baseline left out) with a classified
+answer; `h2h_win_rate` needs every order of its head-to-head planned and run. A gate whose plan is unknown can't be
+judged. `-case` refuses a selection beside it (`-id` and the like). Exit 4: a
 threshold broke; 5: one couldn't be judged; the command's own 1, 2 or 3 wins over both, and 5 over 4
 ([exit codes](spend.md#exit-codes)). `sax-check experience run -config sax.yaml -run-dir out -max-usd 5
 --fail-on experience.fact_pass_rate:min=70% --fail-on experience.fail_rate:max=20%`.
@@ -74,11 +85,14 @@ threshold broke; 5: one couldn't be judged; the command's own 1, 2 or 3 wins ove
 ## A quick first run
 
 `sax-check experience run --quick -config sax.yaml` runs a small, fixed slice of a config suite and prints its plan
-first: one harness (the first of `-harness`, else Claude Code), one run of each case at its first task version, the
+first: one harness (the first of `-harness`; else the one harness whose key is set, refused when several are; else
+Claude Code), one run of each case at its first task version, the
 cases tagged `quick` (else the first three in file order, by `run -id`), capped at $5 unless `-max-usd` says
-otherwise, into a run folder of its own (`sax-quick-<time>` without `-run-dir`) marked `quick.json`. It refuses a
-selection, `-n`, `-wording`, `-runners`, `-plan` or `-suite-dir` of yours, and a `-run-dir` that isn't empty. A report reads a quick folder only with `--quick` and never beside a full
-run's. (The full check and the pick study have no quick form yet: pass `-n 1 -harness <one> -max-usd 5`.)
+otherwise, into a run folder of its own (`sax-quick-<time>` without `-run-dir`) marked `quick.json`, written once
+the run's checks pass, just before its first run (never by `-estimate-only`). It refuses a selection, `-n`,
+`-wording`, `-runners`, `-plan`, `-store` or `-suite-dir` of yours, and a `-run-dir` that isn't empty. A report
+reads a quick folder only with `--quick` and never beside a full run's, and a run without `--quick` refuses a quick
+folder, one inside it, or one holding one. `--quick --fail-on` warns that it gates a sample. (The full check and the pick study have no quick form yet: pass `-n 1 -harness <one> -max-usd 5`.)
 
 ## Old command forms
 
@@ -102,7 +116,11 @@ removed in the release after.
 | `sax-check suite -mode cases -- schema` | `sax-check config schema --v1` |
 
 Unchanged: `sax-check -config F` with any of its flags (`-keyed`, `-no-pick`, `-estimate-only`…), and
-`sax-check live-notice`. Flags before `--` (`-assert`, `-status-only`, `-sax-dir`, `-inventory`) carry over; a
+`sax-check live-notice`. `-static-only=true`, `-report=true` and a suite form without `--` get their notes too.
+`preference run` on a config suite whose pick studies are its own (`picks`, no `pick`) runs them in the cases' mode.
+`discover keyless` always runs with `-keyless`, and refuses any other `-keyless` value; `report rebuild` and
+`preference reclassify` refuse a `-report` or `-reclassify` of yours. A v2 config refuses a `-suite-dir` of yours
+outside its own folder. Flags before `--` (`-assert`, `-status-only`, `-sax-dir`, `-inventory`) carry over; a
 `-mode` the file doesn't decide is written out (`experience run -mode keyed` runs a config suite's own tasks with the
 key). `report`, `judge`, `pin`, `accept` and `mcp-auth` take any `-mode` (`keyless` and `pick` too). A Go suite's command
 also takes `experience` for `run` and `preference` for `pick`. The new forms take no `--`; a pillar flag's value that

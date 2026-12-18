@@ -71,7 +71,7 @@ func runConfigCmd(args []string, stdout, stderr io.Writer) int {
 	switch sub {
 	case "check":
 		fix = fs.Bool("fix", false, "make the mechanical fixes (quoting a value, renaming a misspelled key), never one that touches a key's class, a secret, guards, allow, expect_errors or a proof fact")
-		dryRun = fs.Bool("dry-run", false, "with --fix, print the fixes as a diff and write nothing")
+		dryRun = fs.Bool("dry-run", false, "with --fix, print the fixes and config check's findings on the fixed config, write nothing, and exit as config check would")
 	case "expand":
 		withMap = fs.Bool("map", false, "print the source map (JSON Pointer to file:line:col) instead of the document")
 	case "flatten":

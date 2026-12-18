@@ -19,9 +19,13 @@ The same, failing:
 
 {{example write-fail}}
 
-A build with a starter app (passes): `examples/v2/veridex/sax.yaml` in sax's repository: an exercise that signs a
-user up with `{{run.token}}`, `app_calls` tied to it, `app_state` and `criteria`.
+A build with a starter app (passes):
+
+{{example build-pass}}
 
 The same, failing:
 
 {{example build-fail}}
+
+A fuller build, for later: `examples/v2/veridex/sax.yaml` in sax's repository adds `app_state`, which this sax
+refuses (`V-NEEDS-ENGINE`) until the engine reads the exercise's snapshots.
