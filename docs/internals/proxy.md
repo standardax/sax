@@ -308,8 +308,12 @@ The proxy writes, in `out_dir`:
   runner reads it after each turn (for the vendor budget, below) and once Grade is done, and notes the spend.
 
 One cap, two sides: `"host_spend_file"` (`/sax/host-spend.json`, beside out_dir, out of the agent's reach) is where the
-host writes what `Grader.Client`'s `proxy.Meter` has spent and holds, and how many of its responses it couldn't
-count (`{"usd", "uncounted"}`). Under a cap each side, before it charges or admits a response-priced request, posts its
+host writes what its own clients under the agent's cap (the verify reads, every phase's, and `Grader.Client`'s
+`proxy.Meter` when grading has no cap of its own) have spent and hold, and how many of their responses they couldn't
+count (`{"usd", "uncounted"}`); with grading's own cap the meter's go in `{"grade_usd", "grade_uncounted"}`. One
+reader serves the exercise's phase, the request cap and the spend: until the file was first seen there's none
+(nothing spent), and once it was, one found missing (docker cp replacing it) is read again and then fails closed,
+never read as nothing spent (`TestHostFileMissingFailsClosed`). Under a cap each side, before it charges or admits a response-priced request, posts its
 own spend and reservation and then reads the other's (the proxy that file, the meter `spend.json`), and charges only
 while both together stay under the cap; a side it can't read, a post that fails, or a side with uncounted responses
 refuses the charge. Of two charges racing for the last of the cap at least one sees the other, so the cap holds across
@@ -322,8 +326,8 @@ host file until it says `"grading": true`, which the runner writes once Grade be
 from then on every charge from the agent's container is grading's (latched), while a sidecar's (`browser`, `mcp:*`,
 `person`) stays the agent's (`TestGradeSwitchKeepsSidecarsOnTheAgentsCap`). Before that, a host file that can't be
 read refuses the charge.
-Grading's count shares its cap with the meter as above; the agent's has no other side. An uncounted response closes
-only its own count (`TestGradeVendorCapApart`, `TestGradeVendorCapSharedWithMeter`, `TestGradeVendorCapUncountedApart`,
+Grading's count shares its cap with the meter (`grade_usd`) as above, the agent's with the verify reads (`usd`),
+so neither cap counts the other's spend (`TestHostSpendSidesApart`). An uncounted response closes only its own count (`TestGradeVendorCapApart`, `TestGradeVendorCapSharedWithMeter`, `TestGradeVendorCapUncountedApart`,
 `TestGradeVendorCapHostFile`).
 
 Swapping (`place.go`): on requests whose host, path and query match a credential's `scope` or its `token_url`, each

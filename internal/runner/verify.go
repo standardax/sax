@@ -15,8 +15,8 @@ import (
 // with one, around the exercise (exercise.go). Their requests go through the credential's swap on
 // a meter of their own, under what's left of the run's cap when they start: the setup's spend, the
 // proxy's so far and the earlier reads' (a read refused at the cap is unavailable, never the
-// vendor's 402). What the read before the session spent is posted to the proxy's host file, so the
-// agent's cap counts it too. A read that panics makes the run incomplete.
+// vendor's 402). What each phase's reads spent is posted to the proxy's host file, so the agent's
+// cap (and grading's requests under it) count it too. A read that panics makes the run incomplete.
 
 // Phases of a verify read (rec.Event.Phase).
 const (
@@ -53,9 +53,10 @@ func (r *run) newVerifyMeter() *proxy.Meter {
 	capped := r.spec.VendorUSD > 0 || r.spec.VendorLeftSet
 	if capped && r.sb != nil {
 		if s, err := r.proxySpend(); err == nil {
-			spent.USD, spent.Uncounted = spent.USD+s.USD, spent.Uncounted+s.Uncounted
+			// What the proxy's requests in flight hold counts as spent: one may still settle.
+			spent.USD, spent.Uncounted = spent.USD+s.USD+s.ReservedUSD, spent.Uncounted+s.Uncounted
 			if s.Grade != nil {
-				spent.USD, spent.Uncounted = spent.USD+s.Grade.USD, spent.Uncounted+s.Grade.Uncounted
+				spent.USD, spent.Uncounted = spent.USD+s.Grade.USD+s.Grade.ReservedUSD, spent.Uncounted+s.Grade.Uncounted
 			}
 		} else if r.collected || r.sess != nil {
 			spent.Uncounted++ // the proxy ran and its count can't be read: closed
@@ -68,8 +69,9 @@ func (r *run) newVerifyMeter() *proxy.Meter {
 	return proxy.NewMeter(r.spec.Charges, c)
 }
 
-// endVerify closes the phase's meter and keeps its spend; the read before the session's is posted
-// to the proxy's host file (with the other writers' fields kept).
+// endVerify closes the phase's meter and keeps its spend, which is posted to the proxy's host file
+// (with the other writers' fields kept), whichever phase: the agent's cap, and grading's requests
+// under it, count it.
 func (r *run) endVerify(phase string) {
 	m := r.verifyMeter
 	r.verifyMeter = nil
@@ -79,7 +81,7 @@ func (r *run) endVerify(phase string) {
 	m.Close()
 	r.verifyMeters = append(r.verifyMeters, m)
 	s := m.Spend()
-	if phase != PhaseBefore || r.sb == nil || s.USD <= 0 && s.Uncounted == 0 {
+	if r.sb == nil || s.USD <= 0 && s.Uncounted == 0 {
 		return
 	}
 	r.verifyPosted.USD += s.USD

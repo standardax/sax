@@ -81,7 +81,7 @@ func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ua := r.Header.Get("User-Agent") // kept for the line of a client that rejects the certificate
-	ex := connAcceptedInExercise(r.Context())
+	ex := connAcceptMark(r.Context())
 	go p.tunnel(&peekConn{Conn: c, r: brw.Reader}, arrived, target, source, ua, strict, ex)
 }
 
@@ -244,9 +244,9 @@ func statusLine(status string) string {
 
 // tunnel serves one CONNECT: TLS if the client starts a handshake, plain HTTP otherwise. A
 // handshake the client failed by rejecting the proxy's certificate (certRejection) is recorded as
-// such, with the CONNECT's User-Agent (ua), if it had one. ex says the CONNECT came on a connection
-// accepted while the exercise ran (exercise.go).
-func (p *Proxy) tunnel(c *peekConn, arrived time.Time, target, source, ua string, strict, ex bool) {
+// such, with the CONNECT's User-Agent (ua), if it had one. ex is the mark of the connection the
+// CONNECT came on (exercise.go).
+func (p *Proxy) tunnel(c *peekConn, arrived time.Time, target, source, ua string, strict bool, ex acceptMark) {
 	defer p.pend.done(c.Conn)
 	c.SetReadDeadline(time.Now().Add(time.Minute))
 	first, err := c.r.Peek(1)
@@ -352,9 +352,9 @@ type tunnelConn struct {
 	port                   int
 	// strict: its CONNECT carried the egress-policy header, so every request in it is strict.
 	strict bool
-	// exercise: it was accepted while the exercise ran, so its requests may be the exercised
-	// app's (exercise.go).
-	exercise bool
+	// exercise: what its acceptance (its CONNECT's connection's) said of the exercise, so its
+	// requests may be the exercised app's (exercise.go).
+	exercise acceptMark
 
 	// p, set on a CONNECT tunnel's, records the CONNECT when the tunnel closes having carried no
 	// request (served false), so the lookup accepting it is in the record, at arrived.

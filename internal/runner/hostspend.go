@@ -79,16 +79,19 @@ func (r *run) endSetup() {
 func (r *run) foldHostSpend() {
 	r.mu.Lock()
 	s, c := r.setupMeter.Spend(), r.cleanupMeter.Spend()
+	var vb int                         // the verify reads refused at the run's cap
 	for _, m := range r.verifyMeters { // the verify reads' spend counts as Cleanup's does
 		v := m.Spend()
 		c.USD, c.Charged, c.Uncounted, c.Blocked = c.USD+v.USD, c.Charged+v.Charged, c.Uncounted+v.Uncounted, c.Blocked+v.Blocked
+		vb += v.Blocked
 	}
-	prev := r.hostFolded
+	prev, prevVerify := r.hostFolded, r.verifyFoldedBlocked
 	now := proxy.Spend{USD: s.USD + c.USD, Charged: s.Charged + c.Charged, Uncounted: s.Uncounted + c.Uncounted, Blocked: s.Blocked + c.Blocked}
-	r.hostFolded = now
+	r.hostFolded, r.verifyFoldedBlocked = now, vb
 	r.mu.Unlock()
 	usd, n := now.USD-prev.USD, now.Charged-prev.Charged
 	unc, blocked := now.Uncounted-prev.Uncounted, now.Blocked-prev.Blocked
+	verifyBlocked := vb - prevVerify
 	if usd <= 1e-12 && n == 0 && unc == 0 && blocked == 0 {
 		return
 	}
@@ -99,15 +102,19 @@ func (r *run) foldHostSpend() {
 	if prev.Charged > 0 || prev.USD > 0 {
 		note = fmt.Sprintf("vendor spend: setup and cleanup requests: $%.4f more over %d requests, counted after Cleanup", usd, n)
 	}
-	if blocked > 0 {
-		note += fmt.Sprintf("; %d of Reset's refused at the run's cap", blocked)
+	if reset := blocked - verifyBlocked; reset > 0 {
+		note += fmt.Sprintf("; %d of Reset's refused at the run's cap", reset)
+	}
+	if verifyBlocked > 0 {
+		note += fmt.Sprintf("; %d of the verify reads refused at the run's cap", verifyBlocked)
 	}
 	if unc > 0 {
 		note += fmt.Sprintf("; %d responses priced by their content couldn't be counted", unc)
 	}
 	r.notes = append(r.notes, note)
-	// Reset refused at the budgets across runs, with nothing of the agent's refused to say so.
-	if s.Blocked > 0 && r.budgetBinds() && r.rec.Stopped == "" {
+	// Reset or a verify read refused at the budgets across runs, with nothing of the agent's
+	// refused to say so.
+	if (s.Blocked > 0 || vb > 0) && r.budgetBinds() && r.rec.Stopped == "" {
 		r.stopVendor(r.rec.VendorUSD)
 	}
 }
