@@ -1,0 +1,86 @@
+package saxconfig
+
+import (
+	"strings"
+	"testing"
+)
+
+// v2Config is base with suite_version top (none when 0) and the case's extra keys.
+func v2Config(version string, caseKeys string) string {
+	cfg := strings.Replace(base, "CHECKS", `[{"require": {"exists": {"requests": {"to": "@notes", "ok": true}, "with_resp": {"id": {"present": true}}}}}]`, 1)
+	if version != "" {
+		cfg = strings.Replace(cfg, `"product":`, `"suite_version": `+version+`, "product":`, 1)
+	}
+	if caseKeys != "" {
+		cfg = strings.Replace(cfg, `"id": "use/note",`, `"id": "use/note", `+caseKeys+`,`, 1)
+	}
+	return cfg
+}
+
+// A config without suite_version, or with 1, is version 1 and loads as always; another version is
+// refused, and so is a version-2 key in a config that doesn't declare version 2.
+func TestSuiteVersion(t *testing.T) {
+	const exercise = `"exercise": {"run": {"start": ["npm", "start"], "ready": {"get": "http://localhost:3000/health"},
+	  "requests": [{"id": "signup", "post": "http://localhost:3000/signup", "body": {"email": "pat+{{run.token}}@example.com"}}]}}`
+	for _, tc := range []struct{ name, version, keys, want string }{
+		{"none", "", "", ""},
+		{"one", "1", "", ""},
+		{"two, nothing new", "2", "", ""},
+		{"three", "3", "", "suite_version 3 isn't one this sax knows (1 or 2)"},
+		{"text", `"2"`, "", "/suite_version"},
+		{"exercise in v1", "", exercise, `/cases/0/exercise: a case's "exercise" needs "suite_version": 2`},
+		{"exercise in an explicit v1", "1", exercise, `a case's "exercise" needs "suite_version": 2`},
+		{"criteria in v1", "", `"criteria": "the app signed Pat up"`, `a case's "criteria" needs "suite_version": 2`},
+		{"verify in v1", "", `"verify": [{"name": "sub", "credential": "acme", "url": "https://api.notes.example/v1/notes/1"}]`, `a case's "verify" needs "suite_version": 2`},
+		{"expect in v1", "", `"expect": {"errors": {"GET /v1/notes/{id}": [404]}}`, `a case's "expect" needs "suite_version": 2`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Parse([]byte(v2Config(tc.version, tc.keys)), "/suite/vendor.json", nil)
+			if got := problems(err); tc.want == "" && got != "" || tc.want != "" && !strings.Contains(got, tc.want) {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// A version-2 case key is validated for its shape, then, while this build can't grade it,
+// refused: never run or graded as if it weren't there.
+func TestV2KeysValidatedThenRefused(t *testing.T) {
+	for _, tc := range []struct{ name, keys, want string }{
+		{"a good exercise, not yet", `"exercise": {"run": {"start": ["npm", "start"], "ready": {"get": "http://localhost:3000/health", "within": 60},
+		  "requests": [{"id": "signup", "post": "http://localhost:3000/signup?ref={{run.token}}", "body": {"email": "pat+{{run.token}}@example.com"}, "within": 20}],
+		  "settle": {"within": 10, "until_idle": 2}}}`, `/cases/0/exercise: this sax can't grade trying the work with an exercise yet`},
+		{"exercise without run", `"exercise": {}`, `exercise needs "run"`},
+		{"exercise prompt", `"exercise": {"prompt": "try it"}`, `unknown key "prompt" in exercise`},
+		{"no start", `"exercise": {"run": {"ready": {"get": "http://localhost:3000/"}, "requests": [{"id": "a", "get": "http://localhost:3000/"}]}}`, `needs "start"`},
+		{"ready off localhost", `"exercise": {"run": {"start": ["x"], "ready": {"get": "https://api.notes.example/"}, "requests": [{"id": "a", "get": "http://localhost:3000/"}]}}`, `want an http URL on localhost`},
+		{"no port", `"exercise": {"run": {"start": ["x"], "ready": {"get": "http://localhost/"}, "requests": [{"id": "a", "get": "http://localhost:3000/"}]}}`, `with a port`},
+		{"no requests", `"exercise": {"run": {"start": ["x"], "ready": {"get": "http://localhost:3000/"}}}`, `needs "requests"`},
+		{"two methods", `"exercise": {"run": {"start": ["x"], "ready": {"get": "http://localhost:3000/"}, "requests": [{"id": "a", "get": "http://localhost:3000/", "post": "http://localhost:3000/"}]}}`, `names one method`},
+		{"no method", `"exercise": {"run": {"start": ["x"], "ready": {"get": "http://localhost:3000/"}, "requests": [{"id": "a"}]}}`, `needs its method and URL`},
+		{"bad id", `"exercise": {"run": {"start": ["x"], "ready": {"get": "http://localhost:3000/"}, "requests": [{"id": "Sign Up", "get": "http://localhost:3000/"}]}}`, `id "Sign Up"`},
+		{"id twice", `"exercise": {"run": {"start": ["x"], "ready": {"get": "http://localhost:3000/"}, "requests": [{"id": "a", "get": "http://localhost:3000/"}, {"id": "a", "get": "http://localhost:3000/"}]}}`, `used twice`},
+		{"get with a body", `"exercise": {"run": {"start": ["x"], "ready": {"get": "http://localhost:3000/"}, "requests": [{"id": "a", "get": "http://localhost:3000/", "body": {}}]}}`, `a GET request has no body`},
+		{"host header", `"exercise": {"run": {"start": ["x"], "ready": {"get": "http://localhost:3000/"}, "requests": [{"id": "a", "get": "http://localhost:3000/", "headers": {"Host": "x"}}]}}`, `Host is set by sax`},
+		{"long wait", `"exercise": {"run": {"start": ["x"], "ready": {"get": "http://localhost:3000/", "within": 6000}, "requests": [{"id": "a", "get": "http://localhost:3000/"}]}}`, `at most 600`},
+		{"idle past within", `"exercise": {"run": {"start": ["x"], "ready": {"get": "http://localhost:3000/"}, "requests": [{"id": "a", "get": "http://localhost:3000/"}], "settle": {"within": 2, "until_idle": 5}}}`, `longer than within`},
+		{"a good verify, not yet", `"verify": [{"name": "sub", "credential": "acme", "method": "GET", "url": "https://api.notes.example/v1/notes/1"}]`, `this sax can't grade verify steps yet`},
+		{"a verify that writes", `"verify": [{"name": "sub", "credential": "acme", "method": "POST", "url": "https://api.notes.example/v1/notes"}]`, `GET or HEAD, not "POST"`},
+		{"a verify without a credential", `"verify": [{"name": "sub", "url": "https://api.notes.example/v1/notes/1"}]`, `needs "credential"`},
+		{"a verify that saves", `"verify": [{"name": "sub", "credential": "acme", "url": "https://api.notes.example/v1/notes/1", "save": [{"state": "x", "path": "id"}]}]`, `unknown key "save" in verify step`},
+		{"verify names twice", `"verify": [{"name": "a", "credential": "acme", "url": "https://x.example/"}, {"name": "a", "credential": "acme", "url": "https://x.example/"}]`, `used twice`},
+		{"criteria, not yet", `"criteria": "the note holds Pat's name"`, `this sax can't grade criteria (the evidence judge) yet`},
+		{"empty criteria", `"criteria": " "`, `criteria is empty`},
+		{"expect errors, not yet", `"expect": {"errors": {"GET /v1/notes/{id}": [404]}}`, `this sax can't grade a case's expected errors yet`},
+		{"expect a success", `"expect": {"errors": {"GET /v1/notes/{id}": [200]}}`, `200 isn't an error status`},
+		{"expect a bad endpoint", `"expect": {"errors": {"/v1/notes": [404]}}`, `want "METHOD /path"`},
+		{"expect nothing", `"expect": {}`, `expect needs "errors"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Parse([]byte(v2Config("2", tc.keys)), "/suite/vendor.json", nil)
+			if got := problems(err); !strings.Contains(got, tc.want) {
+				t.Errorf("got %q\nwant %q", got, tc.want)
+			}
+		})
+	}
+}
