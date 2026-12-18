@@ -352,6 +352,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			return runInventoryCmd(args[1:], stdout, stderr)
 		case "live-notice":
 			return runLiveNoticeCmd(args[1:], stdout, stderr)
+		case "config":
+			return runConfigCmd(args[1:], stdout, stderr)
 		}
 	}
 	o, code, ok := parseOptions(args, stdout, stderr)

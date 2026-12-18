@@ -330,6 +330,17 @@ func TestLints(t *testing.T) {
       - calls: POST /emails
         body: {id: {regex: '^e'}}
 `, "V-STEP", false},
+		{"an app_state value is checked before the engine refuses it", `  - id: a
+    docs: [https://acme-mail.example/d]
+    repo: taskly
+    prepare: [[npm, ci]]
+    task: x
+    exercise: {prompt: Try it.}
+    criteria: It works.
+    verify:
+      - app_state: data/users.json
+        item: {at: users, has: {email: '{{nosuch.thing}}'}}
+`, "V-TEMPLATE", false},
 		{"handover of a host key", `  - id: a
     docs: [https://acme-mail.example/d]
     task: x

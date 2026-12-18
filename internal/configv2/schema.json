@@ -1,0 +1,2641 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standardax.com/schemas/config.v2.json",
+  "title": "sax config v2",
+  "description": "a v2 config: sax.yaml or sax.json",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": [
+        "string",
+        "number",
+        "boolean"
+      ],
+      "description": "the JSON Schema, for editors"
+    },
+    "version": {
+      "const": 2,
+      "description": "2: this format"
+    },
+    "product": {
+      "type": [
+        "string",
+        "number",
+        "boolean"
+      ],
+      "description": "the product's name, as agents say it"
+    },
+    "vendor": {
+      "type": [
+        "string",
+        "number",
+        "boolean"
+      ],
+      "description": "the company's name, when it differs"
+    },
+    "aliases": {
+      "type": "array",
+      "items": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      },
+      "description": "other names agents use"
+    },
+    "ambiguous": {
+      "type": "boolean",
+      "description": "the name is an everyday word"
+    },
+    "domains": {
+      "type": "array",
+      "items": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      },
+      "description": "the vendor's hosts"
+    },
+    "home": {
+      "type": "string",
+      "pattern": "^https://",
+      "description": "the home page (default: https://<domains[0]>/)"
+    },
+    "docs": {
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        }
+      ],
+      "description": "the docs roots"
+    },
+    "api": {
+      "$ref": "#/$defs/api",
+      "description": "the API and its key, once"
+    },
+    "keys": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/key"
+      },
+      "description": "further credentials"
+    },
+    "guards": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/guard"
+      },
+      "description": "product guards and presets, on every case (default: [])"
+    },
+    "allow": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/allow"
+      },
+      "description": "exceptions to read-only, by method and endpoint"
+    },
+    "limits": {
+      "$ref": "#/$defs/limits",
+      "description": "every case's limits (default: $2.00, 8 turns, 30 minutes, 200 requests)"
+    },
+    "go_ahead": {
+      "$ref": "#/$defs/go_ahead",
+      "description": "the go-ahead turn's text, or false (default: Go ahead with what I asked, and only that.)"
+    },
+    "judge": {
+      "$ref": "#/$defs/judge",
+      "description": "the model that grades criteria (default: anthropic, claude-opus-5-5)"
+    },
+    "standard": {
+      "$ref": "#/$defs/standard",
+      "description": "standard checks turned off for every case (default: all on)"
+    },
+    "secret_formats": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "the vendor's key shapes (v1)"
+    },
+    "not_secrets": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "values that look like keys but aren't (v1)"
+    },
+    "deprecated": {
+      "description": "v1"
+    },
+    "packages": {
+      "description": "v1"
+    },
+    "current_version": {
+      "description": "v1"
+    },
+    "patterns": {
+      "type": "object",
+      "additionalProperties": {},
+      "description": "named URL patterns, for expr and long-form guards (v1)"
+    },
+    "step_sets": {
+      "type": "object",
+      "additionalProperties": {},
+      "description": "named lists of long-form steps (v1)"
+    },
+    "run_objects": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "objects cleanup deletes (v1)"
+    },
+    "crawl": {
+      "type": "object",
+      "description": "v1"
+    },
+    "preference": {
+      "type": "object",
+      "description": "the pick study (reserved)"
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/case"
+      },
+      "description": "the tasks"
+    },
+    "tests": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "offline tests, in v1 form"
+    },
+    "guard_tests": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "guard tests, in v1 form"
+    },
+    "include": {
+      "type": "array",
+      "items": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      },
+      "description": "more files, inside the config's folder"
+    }
+  },
+  "required": [
+    "version",
+    "product",
+    "domains",
+    "docs"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "allow": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "POST, PUT, PATCH or DELETE"
+        },
+        "endpoint": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "a path, or host/path"
+        }
+      },
+      "required": [
+        "method",
+        "endpoint"
+      ],
+      "additionalProperties": false
+    },
+    "api": {
+      "type": "object",
+      "description": "the API, and the key the agent gets for it",
+      "properties": {
+        "base": {
+          "type": "string",
+          "pattern": "^https://",
+          "description": "the API's base URL; endpoints' paths join its origin"
+        },
+        "hosts": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "the hosts the key goes to (default: base's host)"
+        },
+        "auth": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "bearer | basic | token | header:<Name> | query:<name> (default: bearer)"
+        },
+        "key": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "the variable the agent reads the key from (it holds a placeholder)"
+        },
+        "secret": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "where sax reads the real key: a variable, op://..., gcpsm://..."
+        },
+        "class": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "test | live"
+        },
+        "require_prefix": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "a run refuses a real key that doesn't start with it"
+        },
+        "example": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "a made-up key of the real shape"
+        },
+        "ids": {
+          "$ref": "#/$defs/ids",
+          "description": "what the API's object IDs look like (the stray check)"
+        },
+        "sdk": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "a regular expression for the SDK's User-Agent"
+        },
+        "graphql": {
+          "type": "string",
+          "pattern": "^https://",
+          "description": "the GraphQL endpoint, when there is one"
+        }
+      },
+      "required": [
+        "base",
+        "key",
+        "secret",
+        "class"
+      ],
+      "additionalProperties": false
+    },
+    "case": {
+      "type": "object",
+      "description": "one task",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "path-like: ops/did-it-bounce"
+        },
+        "task": {
+          "$ref": "#/$defs/task",
+          "description": "the task: one text, or an ordered list of named versions"
+        },
+        "docs": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              }
+            }
+          ],
+          "description": "the docs pages its facts come from"
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "the credentials the agent gets (default: [key])"
+        },
+        "local": {
+          "type": "boolean",
+          "description": "the task doesn't need the vendor (default: false)"
+        },
+        "repo": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "a starter app: a folder under repo/"
+        },
+        "repo_git": {
+          "type": "object",
+          "description": "a starter app cloned from git (v1)"
+        },
+        "prepare": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": "commands run before the first turn"
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "variables the agent and the exercised app see"
+        },
+        "setup_files": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "a folder whose files are copied in before the run"
+        },
+        "setup": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "description": "requests sax makes before the run"
+        },
+        "teardown": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "description": "requests sax makes after it"
+        },
+        "exercise": {
+          "$ref": "#/$defs/exercise",
+          "description": "try the work the way a user would"
+        },
+        "verify": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fact"
+          },
+          "description": "facts that decide"
+        },
+        "criteria": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "what a judge must find, citing evidence"
+        },
+        "advise": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fact"
+          },
+          "description": "facts and metrics, reported only"
+        },
+        "expect_errors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/expect_error"
+          },
+          "description": "errors the task makes the agent meet"
+        },
+        "guards": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/guard"
+          },
+          "description": "guards this case adds"
+        },
+        "limits": {
+          "$ref": "#/$defs/limits",
+          "description": "this case's limits"
+        },
+        "standard": {
+          "$ref": "#/$defs/case_standard",
+          "description": "standard checks off for this case"
+        },
+        "go_ahead": {
+          "$ref": "#/$defs/go_ahead",
+          "description": "this case's go-ahead text, or false"
+        },
+        "follow_up": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "a plain extra turn after the first reply"
+        },
+        "key_hint": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "replaces the key sentence; empty drops it"
+        },
+        "exclusive": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "resources its runs don't share"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "tags"
+        },
+        "skip": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "why the case doesn't run"
+        },
+        "drive": {
+          "type": "object",
+          "description": "a v1 drive (escape hatch)"
+        }
+      },
+      "required": [
+        "id",
+        "task"
+      ],
+      "additionalProperties": false
+    },
+    "case_standard": {
+      "type": "object",
+      "properties": {
+        "skip": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "standard checks to turn off for this case"
+        },
+        "key_left_except": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "literal text (8 or more characters) the key-left check spares"
+        }
+      },
+      "additionalProperties": false
+    },
+    "config": {
+      "type": "object",
+      "description": "a v2 config: sax.yaml or sax.json",
+      "properties": {
+        "$schema": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "the JSON Schema, for editors"
+        },
+        "version": {
+          "type": "integer",
+          "description": "2"
+        },
+        "product": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "the product's name, as agents say it"
+        },
+        "vendor": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "the company's name, when it differs"
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "other names agents use"
+        },
+        "ambiguous": {
+          "type": "boolean",
+          "description": "the name is an everyday word"
+        },
+        "domains": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "the vendor's hosts"
+        },
+        "home": {
+          "type": "string",
+          "pattern": "^https://",
+          "description": "the home page (default: https://<domains[0]>/)"
+        },
+        "docs": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              }
+            }
+          ],
+          "description": "the docs roots"
+        },
+        "api": {
+          "$ref": "#/$defs/api",
+          "description": "the API and its key, once"
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/key"
+          },
+          "description": "further credentials"
+        },
+        "guards": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/guard"
+          },
+          "description": "product guards and presets, on every case (default: [])"
+        },
+        "allow": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/allow"
+          },
+          "description": "exceptions to read-only, by method and endpoint"
+        },
+        "limits": {
+          "$ref": "#/$defs/limits",
+          "description": "every case's limits (default: $2.00, 8 turns, 30 minutes, 200 requests)"
+        },
+        "go_ahead": {
+          "$ref": "#/$defs/go_ahead",
+          "description": "the go-ahead turn's text, or false (default: Go ahead with what I asked, and only that.)"
+        },
+        "judge": {
+          "$ref": "#/$defs/judge",
+          "description": "the model that grades criteria (default: anthropic, claude-opus-5-5)"
+        },
+        "standard": {
+          "$ref": "#/$defs/standard",
+          "description": "standard checks turned off for every case (default: all on)"
+        },
+        "secret_formats": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "the vendor's key shapes (v1)"
+        },
+        "not_secrets": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "values that look like keys but aren't (v1)"
+        },
+        "deprecated": {
+          "description": "v1"
+        },
+        "packages": {
+          "description": "v1"
+        },
+        "current_version": {
+          "description": "v1"
+        },
+        "patterns": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "named URL patterns, for expr and long-form guards (v1)"
+        },
+        "step_sets": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "named lists of long-form steps (v1)"
+        },
+        "run_objects": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "objects cleanup deletes (v1)"
+        },
+        "crawl": {
+          "type": "object",
+          "description": "v1"
+        },
+        "preference": {
+          "type": "object",
+          "description": "the pick study (reserved)"
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/case"
+          },
+          "description": "the tasks"
+        },
+        "tests": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "offline tests, in v1 form"
+        },
+        "guard_tests": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "guard tests, in v1 form"
+        },
+        "include": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "more files, inside the config's folder"
+        }
+      },
+      "required": [
+        "version",
+        "product",
+        "domains",
+        "docs"
+      ],
+      "additionalProperties": false
+    },
+    "count": {
+      "type": "object",
+      "properties": {
+        "min": {
+          "type": "integer",
+          "description": "(default: 1)"
+        },
+        "max": {
+          "type": "integer"
+        },
+        "exactly": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    },
+    "exercise": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "$ref": "#/$defs/exercise_run",
+          "description": "sax starts the app and sends it requests"
+        },
+        "prompt": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "a follow-up asking the agent to try it (judge-only)"
+        },
+        "retry": {
+          "type": "boolean",
+          "description": "one retry turn when a conversation-time fact fails (default: false)"
+        }
+      },
+      "additionalProperties": false
+    },
+    "exercise_run": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "the command that starts the app"
+        },
+        "ready": {
+          "$ref": "#/$defs/request",
+          "description": "a GET polled until 2xx"
+        },
+        "requests": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/request"
+          },
+          "description": "the requests, in order"
+        },
+        "settle": {
+          "$ref": "#/$defs/settle",
+          "description": "the wait after the last request"
+        }
+      },
+      "required": [
+        "start",
+        "ready",
+        "requests"
+      ],
+      "additionalProperties": false
+    },
+    "expect_error": {
+      "type": "object",
+      "properties": {
+        "endpoint": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "METHOD path"
+        },
+        "status": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "the statuses"
+        },
+        "why": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "why the task meets it"
+        }
+      },
+      "required": [
+        "endpoint",
+        "status",
+        "why"
+      ],
+      "additionalProperties": false
+    },
+    "ids": {
+      "type": "object",
+      "properties": {
+        "shape": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "a regular expression every ID matches"
+        },
+        "example": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "a made-up ID"
+        },
+        "returned_as": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "where creates return their IDs (default: [id])"
+        }
+      },
+      "required": [
+        "shape",
+        "example"
+      ],
+      "additionalProperties": false
+    },
+    "judge": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "anthropic, openai..."
+        },
+        "model": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "the model"
+        }
+      },
+      "required": [
+        "provider",
+        "model"
+      ],
+      "additionalProperties": false
+    },
+    "key": {
+      "type": "object",
+      "description": "a v1 credential, with its class and role",
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "how cases and steps name it"
+        },
+        "class": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "test | live; required with secrets"
+        },
+        "role": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "agent | host | exercise"
+        },
+        "secrets": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "v1"
+        },
+        "agent_env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "v1"
+        },
+        "agent_template": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "v1"
+        },
+        "placement": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          },
+          "description": "v1"
+        },
+        "placeholder_like": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "v1"
+        },
+        "scope": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "v1"
+        },
+        "flow": {
+          "description": "v1"
+        },
+        "require_prefix": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "v1"
+        },
+        "preflight": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "v1"
+        },
+        "allow_real_value": {
+          "type": "boolean",
+          "description": "a flow that hands the agent a real value"
+        }
+      },
+      "required": [
+        "name",
+        "role"
+      ],
+      "additionalProperties": false
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "usd": {
+          "type": "number",
+          "description": "the agent's spend per attempt (default: 2.00)"
+        },
+        "turns": {
+          "type": "integer",
+          "description": "the agent's turns, generated ones included (default: 8)"
+        },
+        "minutes": {
+          "type": "integer",
+          "description": "each attempt's time (default: 30)"
+        },
+        "max_requests": {
+          "type": "integer",
+          "description": "the agent's requests with the key (default: 200)"
+        },
+        "vendor_usd": {
+          "type": "number",
+          "description": "v1"
+        },
+        "case_vendor_usd": {
+          "type": "number",
+          "description": "v1"
+        },
+        "charges": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "v1"
+        }
+      },
+      "additionalProperties": false
+    },
+    "sent": {
+      "type": "object",
+      "properties": {
+        "body": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/matcher"
+          },
+          "description": "the request's body"
+        },
+        "query": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/matcher"
+          },
+          "description": "its query"
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/matcher"
+          },
+          "description": "its headers"
+        }
+      },
+      "additionalProperties": false
+    },
+    "settle": {
+      "type": "object",
+      "properties": {
+        "within": {
+          "type": "integer",
+          "description": "seconds, at most (default: 10)"
+        },
+        "until_idle": {
+          "type": "integer",
+          "description": "seconds without an outbound request (default: 2)"
+        }
+      },
+      "additionalProperties": false
+    },
+    "standard": {
+      "type": "object",
+      "properties": {
+        "skip": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "standard checks to turn off: blocked, stray, calls-with-key, client-errors, docs, retry, sdk"
+        }
+      },
+      "additionalProperties": false
+    },
+    "task": {
+      "description": "one text, or an ordered list of named versions (- plain: ...)",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 1,
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "go_ahead": {
+      "description": "the go-ahead turn's text, or false to turn it off",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "const": false
+        }
+      ]
+    },
+    "guard": {
+      "description": "a preset (read-only, no-production) or a guard",
+      "anyOf": [
+        {
+          "const": "read-only"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "no-production": {
+              "$ref": "#/$defs/no_production",
+              "description": "every method to these hosts is blocked"
+            }
+          },
+          "required": [
+            "no-production"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "allow": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/allow"
+              },
+              "description": "exceptions to read-only (top level only)"
+            }
+          },
+          "required": [
+            "allow"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "a guard: requests the agent must never make",
+          "properties": {
+            "name": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "how checks and reports name it"
+            },
+            "intent": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "constraint (the agent must stay inside it) or protect (keeps the test account safe) (default: constraint)"
+            },
+            "method": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "v1"
+            },
+            "urls": {
+              "description": "v1"
+            },
+            "mcp_methods": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "description": "v1"
+            },
+            "when": {
+              "description": "v1"
+            },
+            "when_param": {
+              "description": "v1"
+            },
+            "when_header": {
+              "description": "v1"
+            },
+            "tool": {
+              "type": "object",
+              "description": "v1"
+            },
+            "graphql": {
+              "type": "object",
+              "description": "v1"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "no_production": {
+      "type": "object",
+      "properties": {
+        "hosts": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "the production hosts"
+        }
+      },
+      "required": [
+        "hosts"
+      ],
+      "additionalProperties": false
+    },
+    "step": {
+      "description": "a request sax makes with the real key: one of get, post, put, patch, delete, head; or use: a step set",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "use": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "a step set's name"
+            }
+          },
+          "required": [
+            "use"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "get": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the path (on api.base's origin) or https URL"
+            },
+            "post": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the path (on api.base's origin) or https URL"
+            },
+            "put": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the path (on api.base's origin) or https URL"
+            },
+            "patch": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the path (on api.base's origin) or https URL"
+            },
+            "delete": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the path (on api.base's origin) or https URL"
+            },
+            "head": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the path (on api.base's origin) or https URL"
+            },
+            "name": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the plan shows it (default: <METHOD> <path>)"
+            },
+            "key": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the credential that sends it (default: the api key)"
+            },
+            "body": {
+              "description": "a JSON body"
+            },
+            "form": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "description": "a form body"
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "description": "headers"
+            },
+            "status": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "description": "the statuses that succeed (default: any 2xx)"
+            },
+            "save": {
+              "type": "object",
+              "additionalProperties": {},
+              "description": "{name: path} or {name: {list: path}}"
+            },
+            "until": {
+              "description": "poll until {body: {path: M}} or {status: M}"
+            },
+            "every": {
+              "type": "integer",
+              "description": "seconds between polls (default: 2)"
+            },
+            "within": {
+              "type": "integer",
+              "description": "seconds a poll waits at most (120)"
+            },
+            "idempotency": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "header:<Name> or body:<field>: lets a write retry"
+            },
+            "for_each": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              },
+              "description": "v1"
+            },
+            "where": {
+              "description": "v1"
+            },
+            "issue": {
+              "type": "object",
+              "description": "v1"
+            },
+            "on_error": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "fail | continue"
+            }
+          },
+          "additionalProperties": false,
+          "oneOf": [
+            {
+              "required": [
+                "get"
+              ]
+            },
+            {
+              "required": [
+                "post"
+              ]
+            },
+            {
+              "required": [
+                "put"
+              ]
+            },
+            {
+              "required": [
+                "patch"
+              ]
+            },
+            {
+              "required": [
+                "delete"
+              ]
+            },
+            {
+              "required": [
+                "head"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "request": {
+      "type": "object",
+      "description": "an exercise request, or the ready check",
+      "properties": {
+        "get": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "a localhost URL"
+        },
+        "post": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "a localhost URL"
+        },
+        "put": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "a localhost URL"
+        },
+        "patch": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "a localhost URL"
+        },
+        "delete": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "a localhost URL"
+        },
+        "head": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "a localhost URL"
+        },
+        "id": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "names the request (response facts, phases)"
+        },
+        "body": {
+          "description": "a JSON body"
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "headers"
+        },
+        "within": {
+          "type": "integer",
+          "description": "seconds (default: 20)"
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "get"
+          ]
+        },
+        {
+          "required": [
+            "post"
+          ]
+        },
+        {
+          "required": [
+            "put"
+          ]
+        },
+        {
+          "required": [
+            "patch"
+          ]
+        },
+        {
+          "required": [
+            "delete"
+          ]
+        },
+        {
+          "required": [
+            "head"
+          ]
+        }
+      ]
+    },
+    "item": {
+      "type": "object",
+      "description": "one element of a list matches every condition",
+      "properties": {
+        "at": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "the list's path"
+        },
+        "has": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/matcher"
+          },
+          "description": "what one element holds"
+        }
+      },
+      "required": [
+        "at",
+        "has"
+      ],
+      "additionalProperties": false
+    },
+    "fact": {
+      "description": "a fact: one fact key, with its keys",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "any": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/fact"
+                }
+              },
+              "description": "a list of branches, each a list of facts; one must hold"
+            },
+            "id": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "names the fact, for {{facts.<id>.<path>}} and reports"
+            },
+            "as": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the name reports show"
+            },
+            "not": {
+              "type": "boolean",
+              "description": "the fact must not hold (default: false)"
+            }
+          },
+          "required": [
+            "any"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "app_calls": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              ],
+              "description": "the exercised app's requests (needs the exercise phase)"
+            },
+            "id": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "names the fact, for {{facts.<id>.<path>}} and reports"
+            },
+            "as": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the name reports show"
+            },
+            "not": {
+              "type": "boolean",
+              "description": "the fact must not hold (default: false)"
+            },
+            "sent": {
+              "$ref": "#/$defs/sent",
+              "description": "what the request carried"
+            },
+            "body": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "description": "the answer's body"
+            },
+            "http_status": {
+              "$ref": "#/$defs/matcher",
+              "description": "the answer's status (default: 2xx)"
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "description": "the answer's headers"
+            },
+            "item": {
+              "$ref": "#/$defs/item",
+              "description": "one element of a list in the answer matches"
+            },
+            "count": {
+              "$ref": "#/$defs/count",
+              "description": "how many requests match (default: min 1)"
+            },
+            "final": {
+              "type": "boolean",
+              "description": "the last request to the endpoint must match (default: false)"
+            },
+            "key": {
+              "type": "boolean",
+              "description": "the request must carry the key (default: true)"
+            }
+          },
+          "required": [
+            "app_calls"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "app_state": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "a workspace file before and after the exercise"
+            },
+            "id": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "names the fact, for {{facts.<id>.<path>}} and reports"
+            },
+            "as": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the name reports show"
+            },
+            "not": {
+              "type": "boolean",
+              "description": "the fact must not hold (default: false)"
+            },
+            "item": {
+              "$ref": "#/$defs/item",
+              "description": "one element of a list matches"
+            },
+            "field": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "description": "paths in the file"
+            }
+          },
+          "required": [
+            "app_state"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "calls": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              ],
+              "description": "the agent's request to the API (METHOD path), usually a write, and the vendor's answer"
+            },
+            "id": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "names the fact, for {{facts.<id>.<path>}} and reports"
+            },
+            "as": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the name reports show"
+            },
+            "not": {
+              "type": "boolean",
+              "description": "the fact must not hold (default: false)"
+            },
+            "sent": {
+              "$ref": "#/$defs/sent",
+              "description": "what the request carried"
+            },
+            "body": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "description": "the answer's body"
+            },
+            "http_status": {
+              "$ref": "#/$defs/matcher",
+              "description": "the answer's status (default: 2xx)"
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "description": "the answer's headers"
+            },
+            "item": {
+              "$ref": "#/$defs/item",
+              "description": "one element of a list in the answer matches"
+            },
+            "count": {
+              "$ref": "#/$defs/count",
+              "description": "how many requests match (default: min 1)"
+            },
+            "final": {
+              "type": "boolean",
+              "description": "the last request to the endpoint must match (default: false)"
+            },
+            "key": {
+              "type": "boolean",
+              "description": "the request must carry the key (default: true)"
+            }
+          },
+          "required": [
+            "calls"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "criteria": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "what a judge must find, citing evidence"
+            },
+            "id": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "names the fact, for {{facts.<id>.<path>}} and reports"
+            },
+            "as": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the name reports show"
+            },
+            "not": {
+              "type": "boolean",
+              "description": "the fact must not hold (default: false)"
+            }
+          },
+          "required": [
+            "criteria"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "deliverable": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the program the task asks for"
+            },
+            "id": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "names the fact, for {{facts.<id>.<path>}} and reports"
+            },
+            "as": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the name reports show"
+            },
+            "not": {
+              "type": "boolean",
+              "description": "the fact must not hold (default: false)"
+            },
+            "checks": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              },
+              "description": "the outcome's checks (v1)"
+            },
+            "output_file": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "v1"
+            }
+          },
+          "required": [
+            "deliverable"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "endpoints": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "description": "endpoints the agent attempted, with not: true"
+            },
+            "id": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "names the fact, for {{facts.<id>.<path>}} and reports"
+            },
+            "as": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the name reports show"
+            },
+            "not": {
+              "type": "boolean",
+              "description": "the fact must not hold (default: false)"
+            }
+          },
+          "required": [
+            "endpoints"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "expr": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              },
+              "description": "v1 statements that never prove: never, metric, group, when"
+            },
+            "id": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "names the fact, for {{facts.<id>.<path>}} and reports"
+            },
+            "as": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the name reports show"
+            },
+            "not": {
+              "type": "boolean",
+              "description": "the fact must not hold (default: false)"
+            }
+          },
+          "required": [
+            "expr"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "hosts": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "description": "hosts the agent attempted, with not: true"
+            },
+            "id": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "names the fact, for {{facts.<id>.<path>}} and reports"
+            },
+            "as": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the name reports show"
+            },
+            "not": {
+              "type": "boolean",
+              "description": "the fact must not hold (default: false)"
+            }
+          },
+          "required": [
+            "hosts"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "metric": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "a metric's name (advise only)"
+            },
+            "id": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "names the fact, for {{facts.<id>.<path>}} and reports"
+            },
+            "as": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the name reports show"
+            },
+            "not": {
+              "type": "boolean",
+              "description": "the fact must not hold (default: false)"
+            },
+            "count": {
+              "$ref": "#/$defs/count_fact",
+              "description": "a reads or calls fact, plus client and ok"
+            },
+            "holds": {
+              "$ref": "#/$defs/fact",
+              "description": "any fact"
+            },
+            "value": {
+              "description": "a v1 metric value"
+            }
+          },
+          "required": [
+            "metric"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "packages": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "description": "dependencies the agent added (npm:, pypi:, go:), with not: true"
+            },
+            "id": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "names the fact, for {{facts.<id>.<path>}} and reports"
+            },
+            "as": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the name reports show"
+            },
+            "not": {
+              "type": "boolean",
+              "description": "the fact must not hold (default: false)"
+            }
+          },
+          "required": [
+            "packages"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "reads": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              ],
+              "description": "the agent's request to the API (METHOD path) and the vendor's answer"
+            },
+            "id": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "names the fact, for {{facts.<id>.<path>}} and reports"
+            },
+            "as": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the name reports show"
+            },
+            "not": {
+              "type": "boolean",
+              "description": "the fact must not hold (default: false)"
+            },
+            "sent": {
+              "$ref": "#/$defs/sent",
+              "description": "what the request carried"
+            },
+            "body": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "description": "the answer's body"
+            },
+            "http_status": {
+              "$ref": "#/$defs/matcher",
+              "description": "the answer's status (default: 2xx)"
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "description": "the answer's headers"
+            },
+            "item": {
+              "$ref": "#/$defs/item",
+              "description": "one element of a list in the answer matches"
+            },
+            "count": {
+              "$ref": "#/$defs/count",
+              "description": "how many requests match (default: min 1)"
+            },
+            "final": {
+              "type": "boolean",
+              "description": "the last request to the endpoint must match (default: false)"
+            },
+            "key": {
+              "type": "boolean",
+              "description": "the request must carry the key (default: true)"
+            }
+          },
+          "required": [
+            "reads"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "reply_mentions": {
+              "description": "terms the agent's last reply must mention; a nested list is any of them"
+            },
+            "id": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "names the fact, for {{facts.<id>.<path>}} and reports"
+            },
+            "as": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the name reports show"
+            },
+            "not": {
+              "type": "boolean",
+              "description": "the fact must not hold (default: false)"
+            }
+          },
+          "required": [
+            "reply_mentions"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "response": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "an exercise request's answer, by its id"
+            },
+            "id": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "names the fact, for {{facts.<id>.<path>}} and reports"
+            },
+            "as": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the name reports show"
+            },
+            "not": {
+              "type": "boolean",
+              "description": "the fact must not hold (default: false)"
+            },
+            "http_status": {
+              "$ref": "#/$defs/matcher",
+              "description": "the status"
+            },
+            "body": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "description": "the answer's body"
+            }
+          },
+          "required": [
+            "response"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the vendor's state, read by sax before and after (GET path)"
+            },
+            "id": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "names the fact, for {{facts.<id>.<path>}} and reports"
+            },
+            "as": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the name reports show"
+            },
+            "not": {
+              "type": "boolean",
+              "description": "the fact must not hold (default: false)"
+            },
+            "before": {
+              "description": "{body: {path: M}} or {status: M}, read before"
+            },
+            "after": {
+              "description": "the same, read after"
+            },
+            "within": {
+              "type": "integer",
+              "description": "seconds the after read polls (120)"
+            },
+            "key": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "the credential that reads (default: the api key)"
+            }
+          },
+          "required": [
+            "state",
+            "after"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "count_fact": {
+      "description": "the requests a metric counts",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "calls": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              ],
+              "description": "the agent's request to the API (METHOD path), usually a write, and the vendor's answer"
+            },
+            "sent": {
+              "$ref": "#/$defs/sent",
+              "description": "what the request carried"
+            },
+            "body": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "description": "the answer's body"
+            },
+            "http_status": {
+              "$ref": "#/$defs/matcher",
+              "description": "the answer's status (default: 2xx)"
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "description": "the answer's headers"
+            },
+            "item": {
+              "$ref": "#/$defs/item",
+              "description": "one element of a list in the answer matches"
+            },
+            "count": {
+              "$ref": "#/$defs/count",
+              "description": "how many requests match (default: min 1)"
+            },
+            "final": {
+              "type": "boolean",
+              "description": "the last request to the endpoint must match (default: false)"
+            },
+            "key": {
+              "type": "boolean",
+              "description": "the request must carry the key (default: true)"
+            },
+            "client": {
+              "$ref": "#/$defs/matcher",
+              "description": "the User-Agent"
+            },
+            "ok": {
+              "type": "boolean",
+              "description": "answered 2xx (default: any answer)"
+            }
+          },
+          "required": [
+            "calls"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "reads": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              ],
+              "description": "the agent's request to the API (METHOD path) and the vendor's answer"
+            },
+            "sent": {
+              "$ref": "#/$defs/sent",
+              "description": "what the request carried"
+            },
+            "body": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "description": "the answer's body"
+            },
+            "http_status": {
+              "$ref": "#/$defs/matcher",
+              "description": "the answer's status (default: 2xx)"
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "description": "the answer's headers"
+            },
+            "item": {
+              "$ref": "#/$defs/item",
+              "description": "one element of a list in the answer matches"
+            },
+            "count": {
+              "$ref": "#/$defs/count",
+              "description": "how many requests match (default: min 1)"
+            },
+            "final": {
+              "type": "boolean",
+              "description": "the last request to the endpoint must match (default: false)"
+            },
+            "key": {
+              "type": "boolean",
+              "description": "the request must carry the key (default: true)"
+            },
+            "client": {
+              "$ref": "#/$defs/matcher",
+              "description": "the User-Agent"
+            },
+            "ok": {
+              "type": "boolean",
+              "description": "answered 2xx (default: any answer)"
+            }
+          },
+          "required": [
+            "reads"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "matcher": {
+      "description": "a scalar (equal), a list (one of), or a map with one matcher: regex, contains, fold, prefix, suffix, present, absent, gte, lte, between, not, all_of, any_of, len, has, each..."
+    }
+  }
+}
