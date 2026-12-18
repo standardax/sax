@@ -65,37 +65,37 @@ from a fast judge, or decision-only) fails as the run would; a resolver's failur
 ## Thresholds for CI
 
 `--fail-on metric:max=N%` (or `min=`, or a count without `%`; thresholds compared exactly, counts whole), repeatable,
-judges a run once it's finished, from what it wrote in `-run-dir` (required) while it ran: the full check's (or
-`discover probe`'s, `report rebuild`'s) `report.json`, which the command itself must have written; a config suite
-run's verdicts against what `selection.json`, `-harness` and `-n` planned (`-runners` is the pick study's); a pick study's `pick.json`
-(its `plan`, and `report.json`'s `pick_coverage`). A file from an earlier run isn't read. The full check, a run and a
-pick study judge themselves alone, so their `-run-dir` must be new or empty; a run measures `use.*` but keyless reach, a
-pick study `pick.*`, and a keyless run of cases nothing (keyless reach is judged on the full check only). Not with
-`-estimate-only`. Each threshold gets a `fail-on:` line on stderr.
+judges a run once it's finished, from what it wrote in its run folder (`--out`, required) while it ran: the
+`report.json` of `sax test --full` (or `sax test find --out <dir>`, `sax report <folder> --rebuild`), which the
+command itself must have written; a `sax test use` run's verdicts against what `selection.json`, `-harness` and `-n`
+planned (`-runners` is `sax test pick`'s); a `sax test pick` study's `pick.json` (its `plan`, and `report.json`'s
+`pick_coverage`). A file from an earlier run isn't read. `sax test --full`, `sax test use` and `sax test pick` judge
+themselves alone, so their run folder must be new or empty; `sax test use` measures `use.*` but keyless reach,
+`sax test pick` `pick.*`, and a keyless run of cases nothing (keyless reach is judged on `sax test --full` only). Not
+with `--dry-run`. Each threshold gets a `fail-on:` line on stderr.
 
 | Metric | Numerator / denominator |
 |---|---|
 | `use.fail_rate` | failed / graded (passed and failed) |
 | `use.pass_rate`, `use.fact_pass_rate` | passes (fact-proved passes) / graded |
 | `find.blockers` | the probe's failed blocker checks (a count), judged only when graded (passed or failed) hard checks are at least `--min-graded` of the probe's hard checks and no blocker check is undecided (inconclusive, timed out or not tested) |
-| `use.keyless_reach_rate` (the full check only) | keyless runs that reached a first call / keyless runs graded, judged when the planned runs graded (each task and harness counted up to its planned runs) are at least `--min-graded` of those planned and every planned task and harness has one |
+| `use.keyless_reach_rate` (`sax test --full` only) | keyless runs that reached a first call / keyless runs graded, judged when the planned runs graded (each task and harness counted up to its planned runs) are at least `--min-graded` of those planned and every planned task and harness has one |
 | `pick.share` (also `pick.pick_share`) | answers picking the product / classified answers (open prompts; the memory baseline left out) |
 | `pick.h2h_win_rate:<id>` | a head-to-head's answers picking the product / its classified answers |
 
 Metrics are named by stage (find, pick, use); `report.json` is read by its `summary.by_stage` (a version 2 report's
 `pillars` read the same way). A threshold is judged only with enough behind it: for use, graded of planned at least
 `--min-graded` (80% by default) and every planned harness graded at least once; for pick, 90% of the pick runs made
-classified, at
-least `--min-graded` of the planned runs classified (each planned column, and each order of a head-to-head, counted
-up to its planned runs), and every planned column (harness or runner, the memory baseline left out) with a classified
-answer; `h2h_win_rate` needs every order of its head-to-head planned and run (as many as the config has now). A gate whose plan is unknown can't be
-judged. A report's pick gates count the answers the report itself counts (each classified for the config's
-product; a head-to-head's asked its question as the config asks it now) against `pick.json`'s plan: where `pick.json`'s
-cells disagree with them, or an answer was classified before sax recorded its product (`preference reclassify`
-records it), the gate can't be judged. `-case` refuses a selection beside it (`-id` and the like). Exit 4: a
-threshold broke; 5: one couldn't be judged; the command's own 1, 2 or 3 wins over both, and 5 over 4
-([exit codes](spend.md#exit-codes)). `sax-check experience run -config sax.yaml -run-dir out -max-usd 5
---fail-on use.fact_pass_rate:min=70% --fail-on use.fail_rate:max=20%`.
+classified, at least `--min-graded` of the planned runs classified (each planned column, and each order of a
+head-to-head, counted up to its planned runs), and every planned column (harness or runner, the memory baseline left
+out) with a classified answer; `h2h_win_rate` needs every order of its head-to-head planned and run (as many as the
+config has now). A gate whose plan is unknown can't be judged. A report's pick gates count the answers the report
+itself counts (each classified for the config's product; a head-to-head's asked its question as the config asks it
+now) against `pick.json`'s plan: where `pick.json`'s cells disagree with them, or an answer was classified before sax
+recorded its product (`sax report <folder> --regrade` records it), the gate can't be judged. `-case` refuses a
+selection beside it (`-id` and the like). Exit 4: a threshold broke; 5: one couldn't be judged; the command's own 1,
+2 or 3 wins over both, and 5 over 4 ([exit codes](spend.md#exit-codes)).
+`sax test use --config sax.yaml --out out --max-usd 5 --fail-on use.fact_pass_rate:min=70% --fail-on use.fail_rate:max=20%`.
 
 ## A quick first run
 

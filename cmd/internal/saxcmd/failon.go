@@ -723,9 +723,9 @@ func (f failOn) fits(o op) error {
 		switch c := suiteCommand(o); {
 		case o.Handler == opCheck:
 		case c == "run" && keylessOp(o):
-			return fmt.Errorf("--fail-on %s: a keyless run of cases has no metric of its own; judge keyless reach on the full check (sax-check -config F --fail-on %s:...)", t.raw, metricKeylessReach)
+			return fmt.Errorf("--fail-on %s: a keyless run of cases has no metric of its own; judge keyless reach on the full check (sax test --full --fail-on %s:...)", t.raw, metricKeylessReach)
 		case c == "run" && t.metric == metricKeylessReach:
-			return fmt.Errorf("--fail-on %s: keyless reach is judged on the full check only (sax-check -config F --fail-on %s:...)", t.raw, metricKeylessReach)
+			return fmt.Errorf("--fail-on %s: keyless reach is judged on the full check only (sax test --full --fail-on %s:...)", t.raw, metricKeylessReach)
 		case c == "run" && stage != "use":
 			return fmt.Errorf("--fail-on %s: a run measures use metrics only", t.raw)
 		case c == "pick" && stage != "pick":
