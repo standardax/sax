@@ -29,31 +29,32 @@ const (
 	FaultSetup = "setup" // the test's own setup: a guard, a spend cap, a stand-in key, sax, the sandbox, a kill, the config
 	FaultAgent = "shown" // shown faults: often the agent's, sometimes ours
 
-	SubProvider  = "provider"       // the model provider refused a turn (a 429 or 529)
-	SubRegistry  = "registry"       // a package registry didn't answer the pre-flight
-	SubRecord    = "record"         // the record didn't capture the run (a timeout, a turn limit, a budget, unobserved)
-	SubConfig    = "config"         // a turn carried sax's own template action unrendered, or a template didn't render
-	SubSandbox   = "sandbox"        // the agent's client rejected sax's certificate and never reached the API
-	SubKilled    = "process killed" // sax killed the program a deciding check read while a turn ran
-	SubStandIn   = "stand-in key"   // the proxy couldn't swap the key's placeholder where it was declared
-	SubGuard     = "guard"          // a guard that protects the account blocked the agent
-	SubSax       = "sax"            // sax refused to deliver a response or a request it couldn't read
-	SubSpendCap  = "spend cap"      // the case's vendor spend cap refused a request
-	SubModelCap  = "model cap"      // the case's spend limit stopped the agent before anything proved the task
-	SubRateLimit = "rate limit"     // the vendor rate-limited the agent when the agent's own requests don't explain it
-	SubReplay    = "stale replay"   // sax fix's cassette answered a URL the agent polled with a frozen copy
-	SubPlacement = "key placement"  // shown: a placeholder somewhere the credential doesn't declare
-	SubOffScope  = "off-scope host" // shown: the key sent to a host of the product's outside its scope
-	SubRefusal   = "agent refusal"  // shown: sax refused what the agent sent (an ambiguous request, an address, the keyless cap)
-	SubPlatform  = "platform"       // shown: a lookup failure or an upstream 502 on the product's, the API's or the harness's host
-	SubExercise  = "exercise"       // sax's own side (the sandbox, the proxy) failed the case's exercise
-	SubJudge     = "judge"          // the evidence judge couldn't be reached
-	SubVerify    = "verify"         // a verify read of the vendor's state: sax got no answer it could use, or the starting state the case sets wasn't there
+	SubProvider   = "provider"       // the model provider refused a turn (a 429 or 529)
+	SubRegistry   = "registry"       // a package registry didn't answer the pre-flight
+	SubRecord     = "record"         // the record didn't capture the run (a timeout, a turn limit, a budget, unobserved)
+	SubConfig     = "config"         // a turn carried sax's own template action unrendered, or a template didn't render
+	SubSandbox    = "sandbox"        // the agent's client rejected sax's certificate and never reached the API
+	SubKilled     = "process killed" // sax killed the program a deciding check read while a turn ran
+	SubStandIn    = "stand-in key"   // the proxy couldn't swap the key's placeholder where it was declared
+	SubGuard      = "guard"          // a guard that protects the account blocked the agent
+	SubStaleGuard = "stale guard"    // an old record's block by a guard the grading config no longer has, or no longer covers the request with
+	SubSax        = "sax"            // sax refused to deliver a response or a request it couldn't read
+	SubSpendCap   = "spend cap"      // the case's vendor spend cap refused a request
+	SubModelCap   = "model cap"      // the case's spend limit stopped the agent before anything proved the task
+	SubRateLimit  = "rate limit"     // the vendor rate-limited the agent when the agent's own requests don't explain it
+	SubReplay     = "stale replay"   // sax fix's cassette answered a URL the agent polled with a frozen copy
+	SubPlacement  = "key placement"  // shown: a placeholder somewhere the credential doesn't declare
+	SubOffScope   = "off-scope host" // shown: the key sent to a host of the product's outside its scope
+	SubRefusal    = "agent refusal"  // shown: sax refused what the agent sent (an ambiguous request, an address, the keyless cap)
+	SubPlatform   = "platform"       // shown: a lookup failure or an upstream 502 on the product's, the API's or the harness's host
+	SubExercise   = "exercise"       // sax's own side (the sandbox, the proxy) failed the case's exercise
+	SubJudge      = "judge"          // the evidence judge couldn't be reached
+	SubVerify     = "verify"         // a verify read of the vendor's state: sax got no answer it could use, or the starting state the case sets wasn't there
 )
 
 // VoidOrder ranks the void faults' subkinds for the primary one (PrimaryVoid); a subkind it
 // doesn't name ranks last.
-var VoidOrder = []string{SubProvider, SubRegistry, SubRecord, SubExercise, SubJudge, SubVerify, SubConfig, SubSandbox, SubKilled, SubStandIn, SubGuard, SubSax, SubSpendCap, SubRateLimit, SubReplay, SubModelCap}
+var VoidOrder = []string{SubProvider, SubRegistry, SubRecord, SubExercise, SubJudge, SubVerify, SubConfig, SubSandbox, SubKilled, SubStandIn, SubGuard, SubStaleGuard, SubSax, SubSpendCap, SubRateLimit, SubReplay, SubModelCap}
 
 // Fault is one thing that went wrong in a run that isn't the product's or, for a shown one, not
 // necessarily the agent's.

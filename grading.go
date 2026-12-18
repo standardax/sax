@@ -2,11 +2,13 @@ package sax
 
 import (
 	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 
 	"github.com/standardax/sax/internal/bundle"
+	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/proctrace"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
@@ -184,7 +186,10 @@ func faultsOf(r *Record, c Case, s *Suite, st *judgeState) []verdict.Fault {
 				return !g.constraint
 			}
 		}
-		return true // a guard the case doesn't list (sax-check's own): protects the account
+		return true // unreachable for a name the case doesn't list (staleBlock takes those first)
+	}
+	stale := func(note string, ev verdict.Event) {
+		add(verdict.FaultSetup, verdict.SubStaleGuard, verdict.FaultVoid, note, ev)
 	}
 	hosts := productHosts(c, s)
 	reached := apiReached(rr, hosts)
@@ -221,7 +226,13 @@ func faultsOf(r *Record, c Case, s *Suite, st *judgeState) []verdict.Fault {
 		if u != nil {
 			host = u.Hostname()
 		}
+		staleNote := ""
+		if q.Blocked != "" {
+			staleNote = staleBlock(c, q.Blocked, q)
+		}
 		switch {
+		case staleNote != "":
+			stale(staleNote, ev)
 		case q.Blocked != "" && protects(q.Blocked):
 			add(verdict.FaultSetup, verdict.SubGuard, verdict.FaultVoid, "the guard "+q.Blocked+", which protects the account, blocked the agent", ev)
 		case q.Refused == rec.RefusedSpendCap:
@@ -260,7 +271,12 @@ func faultsOf(r *Record, c Case, s *Suite, st *judgeState) []verdict.Fault {
 		add(verdict.FaultSetup, verdict.SubReplay, verdict.FaultVoid, "sax fix's cassette answered a URL the agent polled with its first answer again", ev)
 	}
 	for i, t := range rr.ToolCalls {
-		if t.Blocked != "" && protects(t.Blocked) {
+		if t.Blocked == "" {
+			continue
+		}
+		if note := staleToolBlock(c, t.Blocked); note != "" {
+			stale(note, verdict.Event{Kind: "tool_call", Index: i})
+		} else if protects(t.Blocked) {
 			add(verdict.FaultSetup, verdict.SubGuard, verdict.FaultVoid, "the guard "+t.Blocked+", which protects the account, blocked a tool call", verdict.Event{Kind: "tool_call", Index: i})
 		}
 	}
@@ -269,12 +285,92 @@ func faultsOf(r *Record, c Case, s *Suite, st *judgeState) []verdict.Fault {
 	}
 	for name, g := range rr.Graded {
 		for i, q := range g.Requests {
-			if q.Blocked != "" && protects(q.Blocked) {
+			if q.Blocked == "" {
+				continue
+			}
+			if note := staleBlock(c, q.Blocked, q); note != "" {
+				stale(note, verdict.Event{Kind: "grade_request", Index: i, Of: name})
+			} else if protects(q.Blocked) {
 				add(verdict.FaultSetup, verdict.SubGuard, verdict.FaultVoid, "the guard "+q.Blocked+" blocked the grading command "+name, verdict.Event{Kind: "grade_request", Index: i, Of: name})
 			}
 		}
 	}
 	return out
+}
+
+// staleBlock says why a record's block of q by the guard name can't have come from the case's
+// guards (World.Guards, what the proxy enforces in a run): no guard has that name, or none with it
+// covers q even reduced to its envelope (guardEnvelope). Only an old record graded with a newer
+// config shows one: a block a run's own guards made always has a listed guard whose envelope covers
+// it. "" when the block isn't provably stale (a tool guard by the name, a request the envelope can't
+// be read on): then the guard's own rule stands.
+func staleBlock(c Case, name string, q rec.Request) string {
+	var named []Guard
+	for _, g := range c.World.Guards {
+		if g.name == name {
+			named = append(named, g)
+		}
+	}
+	if len(named) == 0 {
+		return "blocked by a guard this config no longer has (" + name + ")"
+	}
+	u, err := url.Parse(q.URL)
+	if err != nil || strings.Contains(strings.ToLower(q.URL), "[redacted") || strings.Contains(strings.ToLower(q.URL), "%5bredacted") || q.Method == "" || strings.EqualFold(q.Method, "CONNECT") || u.Host == "" || !slices.Contains([]string{"http", "https", "ws", "wss"}, strings.ToLower(u.Scheme)) {
+		return ""
+	}
+	h := http.Header(q.Header)
+	// The method is compared only on a GET or HEAD the record shows plainly: a body a record lost
+	// (an HTTP/2 body with no length header, trimmed to nothing) could have carried an override field.
+	anyMethod := !strings.EqualFold(q.Method, "GET") && !strings.EqualFold(q.Method, "HEAD") || proxy.MayMatchAnyMethod(h, u.RawQuery, q.Body)
+	req := &http.Request{Method: q.Method, URL: u, Header: http.Header{}}
+	for _, g := range named {
+		env, ok := guardEnvelope(g)
+		if !ok {
+			return "" // a tool guard by the name, or one with no pattern: not provably stale
+		}
+		if anyMethod {
+			env.Method = "*" // the proxy may have matched another method: compare the URL alone
+		}
+		if blocks, err := proxy.Blocks(env, req); err != nil || blocks {
+			return ""
+		}
+	}
+	return "blocked by a guard this config no longer has as it was (" + name + ": it no longer covers this request)"
+}
+
+// staleToolBlock is staleBlock for a tool call, by name alone: a batch the proxy refused whole
+// records each of its calls as blocked by the first guard that refused one (mcp.Tracker.Blocked),
+// so a listed tool guard that doesn't name the call may still have made the block.
+func staleToolBlock(c Case, name string) string {
+	for _, g := range c.World.Guards {
+		if g.name == name {
+			return ""
+		}
+	}
+	return "blocked by a guard this config no longer has (" + name + ")"
+}
+
+// guardEnvelope is g reduced to what a block by it always matched: a request guard's method and
+// its patterns' hosts and paths (no body, parameter, header, GraphQL or MCP-method condition, no
+// query matcher, no except). Each part left out only narrows a guard, so the envelope blocks
+// whatever g blocks. False for a tool guard, or a guard with no pattern.
+func guardEnvelope(g Guard) (proxy.Guard, bool) {
+	if g.server != "" || len(g.tools) > 0 || len(g.args) > 0 || len(g.to) == 0 {
+		return proxy.Guard{}, false
+	}
+	method := g.method
+	if g.mcpMethods != nil {
+		method = "*"
+	}
+	env := proxy.Guard{Name: g.name, Method: method}
+	for _, p := range g.to {
+		path := p.path
+		if path == "" {
+			path = "/*"
+		}
+		env.To = append(env.To, pattern.Spec{Host: p.host, Path: path})
+	}
+	return env, true
 }
 
 // guardsNamedByNevers are the guards a deciding never of the case's own names ("*": any guard):

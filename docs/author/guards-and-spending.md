@@ -17,7 +17,8 @@ A guard protects the test account by default: when it blocked the agent in a run
 counted as the test's fault and left out of the product's pass rate ([the run's state](../run/results.md#a-runs-outcome-cost-and-stop)).
 Mark a guard the case tests the agent against with `.Constraint()` (config: `"intent": "constraint"`): then a block
 is the agent's, and the failure stands. A guard a deciding `Never` names (`BlockedBy(g)`, or `Blocked()` for any)
-is a constraint whatever its intent. Calibration's reference runs behind the same guards, so a guard on the
+is a constraint whatever its intent. Judging an old record again with a newer config, a block by a guard the config
+no longer has, or no longer has in a form that covers the request, voids the run instead (`setup/stale guard`). Calibration's reference runs behind the same guards, so a guard on the
 documented path shows up there before agents meet it.
 
 Narrow a guard with conditions, all of which must hold, read from what the agent sent (placeholders, not real
