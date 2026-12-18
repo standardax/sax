@@ -1869,8 +1869,7 @@ func (e *expander) stateFact(f *fact, cc *caseCtx) {
 	case !tokenPath:
 		e.d.errAt(n, "V-FACT", "a state fact needs before: what the vendor held first", "add before: {body: {...}}")
 		return
-	}
-	if tokenPath && !e.tokenObjectAfter(n.Get("after")) {
+	case !e.tokenObjectAfter(n.Get("after")): // the token's object, with no read before
 		return
 	}
 	tr.set("after", conds["after"])

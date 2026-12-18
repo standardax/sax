@@ -1104,8 +1104,7 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 		a.proves = "" // none of them, or any number: it holds with nothing there
 	}
 	if a.proves == runfiles.ReadsAnswer {
-		a.untied.answer = s.spec.exercise && !s.spec.correlated() && !s.spec.sendsToken()
-		a.untied.tied = tiedCount(s.spec, kind, n)
+		a.untied.answer, a.untied.tied = s.spec.exercise && !s.spec.correlated() && !s.spec.sendsToken(), tiedCount(s.spec, kind, n)
 		spec := s.spec
 		a.scoped = func(_ *judgeState, stage func(turn string) bool) bool {
 			return spec.hasGate(func(ph phrase) bool { return ph.turn != "" && stage(ph.turn) })
