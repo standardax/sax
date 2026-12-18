@@ -100,6 +100,8 @@ func quickOp(o op, w io.Writer) (op, error) {
 	}
 	if ents, err := os.ReadDir(dir); err == nil && len(ents) > 0 {
 		return o, fmt.Errorf("--quick runs into a folder of its own: %s isn't empty", dir)
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return o, fmt.Errorf("--quick runs into a folder of its own: %v", err)
 	}
 	maxUSD := flagValue(args, "max-usd")
 	if maxUSD == "" {
