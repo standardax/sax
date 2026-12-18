@@ -297,6 +297,12 @@ func suiteStep(configPath, mode string, args []string, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	if id, set := os.LookupEnv(identityVar); set {
+		if err := identityHolds(c, configPath, id); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+	}
 	c.DropExpired(time.Now())
 	var line cmdLine
 	if len(args) > 0 {
@@ -399,6 +405,9 @@ type options struct {
 	pickChecks                                  *pickChecks      // the pick prompts' neutrality checks, when the pick study may run
 	inventory                                   string           // -inventory
 	inv                                         *crawl.Inventory // -inventory, read
+	// identity is a v2 config's identity (configIdentity) as loaded, before anything is
+	// estimated or approved: each step checks it (identityVar). "" for a v1 config.
+	identity string
 }
 
 // parseFlags parses sax-check's flags: ok, or the exit code: 0 after -h, the flags printed to
@@ -647,6 +656,9 @@ func runDefaultCheck(ctx context.Context, args []string, stdout, stderr io.Write
 		return code
 	}
 	c, err := LoadConfig(o.config)
+	if err == nil && c.expansion != nil {
+		o.identity, err = configIdentity(o.config, c.expansion)
+	}
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
@@ -949,7 +961,7 @@ func rejudge(ctx context.Context, c *Config, o options, stderr io.Writer) error 
 			args := append([]string{suiteArg, o.config, m, "judge", "-case", r.Record.Case, "-run-dir", r.Dir, "-suite-dir", buildDir}, judgeArgs(o, m)...)
 			cmd := childCommand(ctx, exe, args...)
 			cmd.Stdout, cmd.Stderr = io.Discard, stderr
-			cmd.Env = childEnv(c)
+			cmd.Env = append(childEnv(c), identityEnv(o)...)
 			if err := cmd.Run(); err != nil {
 				return fmt.Errorf("judging %s again: %w", r.Dir, err)
 			}
@@ -1241,7 +1253,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, prep *pro
 		full = append(full, stepLiveNotice(c, o, m, left)...)
 		cmd := childCommand(ctx, exe, full...)
 		cmd.Stdout, cmd.Stderr = stderr, stderr
-		cmd.Env = append(childEnv(c), checkedTextsEnv(o, m)...)
+		cmd.Env = append(append(childEnv(c), checkedTextsEnv(o, m)...), identityEnv(o)...)
 		err := cmd.Run()
 		rs, werr := walkRuns(o.runDir)
 		started, lerr := startedRuns(o.runDir) // a run listing that fails: whether it started one is unknown

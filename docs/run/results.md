@@ -201,9 +201,11 @@ blended, computed from the report's own results and each attempt's settled state
   whether a judge chose the arm). `judge_only_same_model` counts judge-only passes the evidence judge proved on the
   agent's own model; `judge_calibrated` the judged passes every one of whose deciding judges a person's labels
   calibrated.
-- **`pillars`** (version 2) are the same results by **Discovery** (`probe`: the hard checks' counts; `keyless`: runs
-  planned, made, graded (complete and read by sax-check), `incomplete`, `void` and `reached_first_call`, from the
-  API's answer, with `reach_rate`),
+- **`pillars`** (version 2) are the same results by **Discovery** (`probe`: the hard checks' counts, and
+  `undecided_blockers`, the blocker checks that neither passed nor failed; `keyless`: runs planned, made, graded
+  (complete and read by sax-check), `incomplete`, `void` and `reached_first_call`, from the API's answer, with
+  `reach_rate`, and `covered`, the graded runs of the planned cells, each task and harness counted up to its planned
+  runs, and `ungraded_cells`, the planned ones with no graded run),
   **Preference** (pick `runs`, `classified`, `unclassified`, `answered` (runs with an answer, classified or not),
   `picked`, `share` over classified answers, and `named`:
   classified answers whose own answer, not its follow-up, named the product; context, never a pass; `tested` when the
