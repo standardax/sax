@@ -152,7 +152,7 @@ func (d *diags) result() Diagnostics {
 func at(n *Node, code string, lvl Level, msg, fix string) Diagnostic {
 	d := Diagnostic{Code: code, Level: lvl, Message: msg, Fix: fix}
 	if n != nil {
-		d.File, d.Line, d.Col, d.Path = n.Pos.File, n.Pos.Line, n.Pos.Col, n.Path
+		d.File, d.Line, d.Col, d.Path = n.Pos.File, n.Pos.Line, n.Pos.Col, n.Path()
 	}
 	return d
 }

@@ -75,7 +75,7 @@ func inlineScalar(n *Node) (string, bool) {
 
 // safePlain reports whether text written plain in a block reads back as itself.
 func safePlain(s string) bool {
-	return s != "" && !strings.ContainsAny(s, "\n\t") && strings.TrimSpace(s) == s &&
+	return s != "" && !strings.ContainsAny(s, "\n\r\t") && strings.TrimSpace(s) == s &&
 		!strings.Contains(s, ": ") && !strings.Contains(s, " #") && !strings.HasSuffix(s, ":") &&
 		!strings.ContainsAny(s[:1], "!&*{}[],#|>'\"%@`") && s != "-" && s != "?" && s != ":" &&
 		!strings.HasPrefix(s, "- ") && !strings.HasPrefix(s, "? ") && !strings.HasPrefix(s, ": ")

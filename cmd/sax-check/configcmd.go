@@ -141,7 +141,7 @@ func runConfigCmd(args []string, stdout, stderr io.Writer) int {
 
 // expandOrSay loads a v2 config, saying why when it isn't one or doesn't expand.
 func expandOrSay(path, format string, stdout, stderr io.Writer) (*configv2.Expansion, configv2.Diagnostics, int) {
-	b, err := os.ReadFile(path)
+	b, err := configv2.ReadFile(path)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return nil, nil, 2
@@ -181,7 +181,7 @@ var loadCodeRE = regexp.MustCompile(`^(V-[A-Z][A-Z0-9-]+) (.*)$`)
 
 // checkDiagnostics are every finding config check reports for the config at path.
 func checkDiagnostics(path string) configv2.Diagnostics {
-	b, err := os.ReadFile(path)
+	b, err := configv2.ReadFile(path)
 	if err != nil {
 		return configv2.Diagnostics{{File: filepath.Base(path), Code: "V-LOAD", Level: configv2.Error, Message: err.Error()}}
 	}

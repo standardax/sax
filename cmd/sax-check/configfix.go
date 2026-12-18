@@ -396,7 +396,7 @@ func sameElsewhere(e fixEdit, old []byte, after *yaml.Node) string {
 // parsed file and by checking the config again (it must remove its finding and add no error),
 // until nothing fixable is left. --dry-run prints the edits as a diff and writes nothing.
 func configFix(path string, dryRun bool, stdout, stderr io.Writer) int {
-	if b, err := os.ReadFile(path); err != nil {
+	if b, err := configv2.ReadFile(path); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
 	} else if v, _, err := configv2.DetectVersion(path, b); err == nil && v < 2 {

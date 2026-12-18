@@ -53,7 +53,7 @@ const (
 // kindOfFile reads path's kind. A file that can't be read or parsed is an error the operation
 // would say anyway; it's said here, before anything runs.
 func kindOfFile(path string) (string, error) {
-	b, err := os.ReadFile(path)
+	b, err := configv2.ReadFile(path)
 	if err != nil {
 		return "", err
 	}

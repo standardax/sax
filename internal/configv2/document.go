@@ -2,7 +2,6 @@ package configv2
 
 import (
 	"fmt"
-	"os"
 	"sort"
 	"strings"
 )
@@ -28,7 +27,7 @@ func Document(path string, b []byte) (doc []byte, exp *Expansion, warnings Diagn
 
 // ReadDocument is Document for the file at path.
 func ReadDocument(path string) ([]byte, *Expansion, Diagnostics, error) {
-	b, err := os.ReadFile(path)
+	b, err := ReadFile(path)
 	if err != nil {
 		return nil, nil, nil, err
 	}

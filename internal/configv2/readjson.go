@@ -7,27 +7,100 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"unicode/utf8"
 )
 
-// lines finds a byte offset's line and column.
+// lines finds a byte offset's line and column, the column in characters (as yaml.v3 counts
+// them). Each line's character offsets are indexed once, the first time a position on it is
+// asked for, and only for a line that isn't all ASCII: a long line is never scanned per node.
 type lines struct {
 	file   string
-	starts []int // each line's first byte
+	b      []byte
+	starts []int  // each line's first byte
+	ascii  []bool // each line holds only ASCII bytes
+	runes  map[int][]int
 }
 
 func newLines(file string, b []byte) *lines {
-	l := &lines{file: file, starts: []int{0}}
+	l := &lines{file: file, b: b, starts: []int{0}, ascii: []bool{true}}
 	for i, c := range b {
-		if c == '\n' {
+		switch {
+		case c == '\n':
 			l.starts = append(l.starts, i+1)
+			l.ascii = append(l.ascii, true)
+		case c >= utf8.RuneSelf:
+			l.ascii[len(l.ascii)-1] = false
 		}
 	}
 	return l
 }
 
+// line is the line (from 0) holding byte off.
+func (l *lines) line(off int) int {
+	return sort.Search(len(l.starts), func(i int) bool { return l.starts[i] > off }) - 1
+}
+
+// end is the byte after line i's last (its newline, or the end of the file).
+func (l *lines) end(i int) int {
+	if i+1 < len(l.starts) {
+		return l.starts[i+1] - 1
+	}
+	return len(l.b)
+}
+
+// runeStarts is line i's index: the byte offset, from the line's start, of each character.
+func (l *lines) runeStarts(i int) []int {
+	if idx, ok := l.runes[i]; ok {
+		return idx
+	}
+	line := l.b[l.starts[i]:l.end(i)]
+	idx := make([]int, 0, utf8.RuneCount(line))
+	for off := 0; off < len(line); {
+		idx = append(idx, off)
+		_, w := utf8.DecodeRune(line[off:])
+		off += w
+	}
+	if l.runes == nil {
+		l.runes = map[int][]int{}
+	}
+	l.runes[i] = idx
+	return idx
+}
+
+// pos is byte off's place: its line, and its column in characters, both from 1.
 func (l *lines) pos(off int) Pos {
-	i := sort.Search(len(l.starts), func(i int) bool { return l.starts[i] > off }) - 1
-	return Pos{File: l.file, Line: i + 1, Col: off - l.starts[i] + 1}
+	if off < 0 {
+		off = 0
+	}
+	i := l.line(off)
+	col := off - l.starts[i]
+	if !l.ascii[i] {
+		col = sort.SearchInts(l.runeStarts(i), col)
+	}
+	return Pos{File: l.file, Line: i + 1, Col: col + 1}
+}
+
+// offset is the byte offset of line's col-th character (both from 1), or -1 when there's none.
+func (l *lines) offset(line, col int) int {
+	if line < 1 || line > len(l.starts) || col < 1 {
+		return -1
+	}
+	i := line - 1
+	c := col - 1
+	if l.ascii[i] {
+		if l.starts[i]+c > l.end(i) {
+			return -1
+		}
+		return l.starts[i] + c
+	}
+	idx := l.runeStarts(i)
+	switch {
+	case c < len(idx):
+		return l.starts[i] + idx[c]
+	case c == len(idx):
+		return l.end(i)
+	}
+	return -1
 }
 
 // limits bound what one load reads.

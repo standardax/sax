@@ -24,6 +24,11 @@ const (
 	MaxScalarBytes    = 64 << 10
 	MaxNodes          = 100_000
 	MaxExpansionBytes = 4 << 20
+	// MaxCases is the most cases a config may hold: a case's expansion is always over 1 KiB
+	// (the smallest, with every standard check that can be turned off turned off, is over 2
+	// KiB), so more than MaxExpansionBytes/1 KiB could never fit in an expansion. Past it the
+	// config is refused before any case is lowered.
+	MaxCases = MaxExpansionBytes / 1024
 )
 
 // File is one file of a config: the root or an include.
@@ -58,39 +63,40 @@ var (
 // Read reads the v2 config at path and its includes, and merges them. A problem stops the read
 // where it is: the diagnostics say what, and the Source is nil when one is an error.
 func Read(file string) (*Source, Diagnostics) {
-	var d diags
+	d := &diags{}
+	return read(file, d), d.result()
+}
+
+// read is Read, adding its findings to d (which a whole load shares, so its cap is the load's).
+func read(file string, d *diags) *Source {
 	abs, err := filepath.Abs(file)
 	if err != nil {
 		d.errPos(Pos{File: file}, "", "V-READ", err.Error(), "")
-		return nil, d.result()
+		return nil
 	}
 	src := &Source{Dir: filepath.Dir(abs), SetBy: map[string]string{}}
 	lim := &limits{nodes: MaxNodes, maxScalar: MaxScalarBytes, maxDepth: MaxDepth}
 	name := filepath.Base(abs)
-	if fi, err := os.Stat(abs); err == nil && !fi.Mode().IsRegular() {
-		d.errPos(Pos{File: name}, "", "V-READ", name+" isn't a file", "")
-		return nil, d.result()
-	}
-	b, err := readCapped(func() (*os.File, error) { return os.Open(abs) }, name)
+	b, rootInfo, err := readCapped(func() (*os.File, error) { return openNonblock(abs) }, name, MaxFileBytes)
 	if err != nil {
 		d.errPos(Pos{File: name}, "", "V-READ", err.Error(), "")
-		return nil, d.result()
+		return nil
 	}
-	root := parse(name, b, lim, &d)
+	root := parse(name, b, lim, d)
 	if root == nil {
-		return nil, d.result()
+		return nil
 	}
 	if root.Kind != Map {
 		d.errAt(root, "V-TYPE", "a config is a map of keys, not "+root.Kind.String(), "start it with version: 2")
-		return nil, d.result()
+		return nil
 	}
 	if v := root.Get("version"); v == nil {
 		d.errPos(Pos{File: name, Line: 1, Col: 1}, "version", "V-VERSION", "a v2 config starts with version: 2", "add version: 2 as its first line")
-		return nil, d.result()
+		return nil
 	} else if s, ok := versionOf(v); s != 2 || !ok {
 		d.errAt(v, "V-VERSION", fmt.Sprintf("version: %s isn't a config version this file can be", v.Raw),
 			"use version: 2 here; a v1 config is JSON with no version")
-		return nil, d.result()
+		return nil
 	}
 	src.Files = append(src.Files, &File{Name: name, Bytes: b, Root: root})
 	total := len(b)
@@ -98,11 +104,14 @@ func Read(file string) (*Source, Diagnostics) {
 	if inc := root.Get("include"); inc != nil {
 		if inc.Kind != List {
 			d.errAt(inc, "V-TYPE", "include is a list of file names, not "+inc.Kind.String(), "write include: [cases/ops.yaml]")
-			return nil, d.result()
+			return nil
 		}
 		var dirRoot *os.Root
 		seen := map[string]Pos{}
-		var infos []os.FileInfo // each included file, to refuse one listed under two spellings
+		// Each file read, the root first, to refuse one listed under two spellings (another case
+		// of the root's name, on a folder that ignores case, is the root itself).
+		infos := []os.FileInfo{rootInfo}
+		tried := 1 // files tried, the root's included: every include tried counts, read or not
 		for _, it := range inc.Items {
 			rel, ok := it.Text()
 			if !ok {
@@ -125,14 +134,14 @@ func Read(file string) (*Source, Diagnostics) {
 				continue
 			}
 			seen[clean] = it.Pos
-			if len(src.Files) > MaxFiles-1 {
+			if tried++; tried > MaxFiles {
 				d.errAt(it, "V-LIMIT", fmt.Sprintf("more than %d files in the config and its includes", MaxFiles), "merge some of them")
-				return nil, d.result()
+				return nil
 			}
 			if dirRoot == nil {
 				if dirRoot, err = os.OpenRoot(src.Dir); err != nil {
 					d.errAt(it, "V-READ", err.Error(), "")
-					return nil, d.result()
+					return nil
 				}
 				defer dirRoot.Close()
 			}
@@ -140,23 +149,31 @@ func Read(file string) (*Source, Diagnostics) {
 				d.errAt(it, "V-INCLUDE", fmt.Sprintf("include %q: %s", rel, why), "")
 				continue
 			}
-			if fi, err := dirRoot.Stat(filepath.FromSlash(clean)); err == nil {
-				if slices.ContainsFunc(infos, func(o os.FileInfo) bool { return os.SameFile(o, fi) }) {
-					d.errAt(it, "V-INCLUDE", fmt.Sprintf("include %q is a file already listed, under another spelling", rel), "list each file once")
-					continue
-				}
-				infos = append(infos, fi)
-			}
-			ib, err := readCapped(func() (*os.File, error) { return dirRoot.Open(filepath.FromSlash(clean)) }, clean)
+			// Read at most what's left of the total: a file past it stops the read before it's
+			// read whole.
+			left := MaxTotalBytes - total
+			ib, fi, err := readCapped(func() (*os.File, error) {
+				return dirRoot.OpenFile(filepath.FromSlash(clean), os.O_RDONLY|oNonblock, 0)
+			}, clean, min(MaxFileBytes, left))
 			if err != nil {
+				if errors.Is(err, errOverCap) && left < MaxFileBytes {
+					d.errAt(it, "V-LIMIT", fmt.Sprintf("the config and its includes are over %d KiB", MaxTotalBytes>>10), "")
+					return nil
+				}
 				d.errAt(it, "V-INCLUDE", fmt.Sprintf("include %q: %v", rel, err), "")
 				continue
 			}
-			if total += len(ib); total > MaxTotalBytes {
-				d.errAt(it, "V-LIMIT", fmt.Sprintf("the config and its includes are over %d KiB", MaxTotalBytes>>10), "")
-				return nil, d.result()
+			if slices.ContainsFunc(infos, func(o os.FileInfo) bool { return os.SameFile(o, fi) }) {
+				msg := fmt.Sprintf("include %q is a file already listed, under another spelling", rel)
+				if os.SameFile(infos[0], fi) {
+					msg = fmt.Sprintf("include %q is the root file itself", rel)
+				}
+				d.errAt(it, "V-INCLUDE", msg, "list each file once")
+				continue
 			}
-			n := parse(clean, ib, lim, &d)
+			infos = append(infos, fi)
+			total += len(ib)
+			n := parse(clean, ib, lim, d)
 			if n == nil {
 				continue
 			}
@@ -173,14 +190,14 @@ func Read(file string) (*Source, Diagnostics) {
 		}
 	}
 	if d.failed() {
-		return nil, d.result()
+		return nil
 	}
-	src.Root = merge(src, &d)
+	src.Root = merge(src, d)
 	if d.failed() {
-		return nil, d.result()
+		return nil
 	}
-	setPaths(src.Root, "")
-	return src, d.result()
+	setPaths(src.Root)
+	return src
 }
 
 // parse reads one file by its name: YAML for .yaml and .yml, else JSON.
@@ -271,25 +288,77 @@ func noSymlinks(root *os.Root, clean string) string {
 	return ""
 }
 
-// readCapped opens and reads a file, refusing one over MaxFileBytes.
-func readCapped(open func() (*os.File, error), name string) ([]byte, error) {
+// errOverCap is a file larger than the cap it was read under.
+var errOverCap = errors.New("over the cap")
+
+// openNonblock opens a file to read without blocking on a FIFO (oNonblock): whatever it is,
+// the reader checks it's a regular file once open.
+func openNonblock(name string) (*os.File, error) {
+	return os.OpenFile(name, os.O_RDONLY|oNonblock, 0)
+}
+
+// readCapped opens and reads a regular file, refusing one over limit bytes (MaxFileBytes, or
+// less when the total's nearly spent): it's never read past limit+1. It returns the file's
+// FileInfo, from the file it read.
+func readCapped(open func() (*os.File, error), name string, limit int) ([]byte, os.FileInfo, error) {
 	f, err := open()
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, errors.New("no such file")
+			return nil, nil, errors.New("no such file")
 		}
-		return nil, err
+		return nil, nil, err
 	}
 	defer f.Close()
-	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s isn't a file", name)
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() {
+		return nil, nil, fmt.Errorf("%s isn't a file", name)
 	}
-	b, err := io.ReadAll(io.LimitReader(f, MaxFileBytes+1))
+	b, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(b) > limit {
+		if limit < MaxFileBytes {
+			return nil, nil, errOverCap
+		}
+		return nil, nil, fmt.Errorf("larger than %d KiB, the most a config file may be", MaxFileBytes>>10)
+	}
+	return b, fi, nil
+}
+
+// Before its version is known, a config file is read up to the most either format may be: a
+// v1 vendor.json (JSON) to 4 MiB, a YAML file (only ever v2) to the most a whole v2 config may
+// be, includes and all. v2's own limits (MaxFileBytes a file) apply once it's read as v2.
+const (
+	maxJSONBeforeDetect = 4 << 20
+	maxYAMLBeforeDetect = MaxTotalBytes
+)
+
+// ReadFile reads the config file at path before its version is known: a regular file only (a
+// FIFO or a device is refused, never waited on), and never more than its format's most (4 MiB
+// for JSON, 512 KiB for YAML) plus one byte.
+func ReadFile(path string) ([]byte, error) {
+	limit, what := maxJSONBeforeDetect, "4 MiB"
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".yaml", ".yml":
+		limit, what = maxYAMLBeforeDetect, fmt.Sprintf("%d KiB", maxYAMLBeforeDetect>>10)
+	}
+	f, err := openNonblock(path)
 	if err != nil {
 		return nil, err
 	}
-	if len(b) > MaxFileBytes {
-		return nil, fmt.Errorf("larger than %d KiB, the most a config file may be", MaxFileBytes>>10)
+	defer f.Close()
+	if fi, err := f.Stat(); err != nil {
+		return nil, err
+	} else if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: not a regular file", path)
+	}
+	b, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > limit {
+		return nil, fmt.Errorf("%s: larger than %s", path, what)
 	}
 	return b, nil
 }

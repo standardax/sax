@@ -33,7 +33,7 @@ func (e *expander) checkFields(n *Node, what string, fields []field) bool {
 	for _, k := range n.Keys {
 		f, ok := byKey[k]
 		if !ok {
-			kn := &Node{Pos: n.KeyPos[k], Path: joinKey(n.Path, k)}
+			kn := keyNode(n, k)
 			fix := ""
 			if s := closest(k, keys); s != "" {
 				fix = fmt.Sprintf("did you mean %s?", s)
@@ -49,7 +49,7 @@ func (e *expander) checkFields(n *Node, what string, fields []field) bool {
 	for _, f := range fields {
 		if f.Req && !n.Has(f.Key) {
 			ok = false
-			e.d.add(Diagnostic{File: n.Pos.File, Line: n.Pos.Line, Col: n.Pos.Col, Code: "V-REQUIRED", Level: Error, Path: n.Path,
+			e.d.add(Diagnostic{File: n.Pos.File, Line: n.Pos.Line, Col: n.Pos.Col, Code: "V-REQUIRED", Level: Error, Path: n.Path(),
 				Message: fmt.Sprintf("%s needs %s", article(what), f.Key), Fix: fixFor(f)})
 		}
 	}
