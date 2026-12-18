@@ -26,9 +26,9 @@ const (
 	burstRequests = 10
 )
 
-// rateLimitFault is the void fault for the first of the agent's requests to the product's hosts that the vendor
-// refused with a 429 the agent didn't cause alone (agentBurst), none in a keyless run, where every answer is the
-// vendor's to a key it doesn't know.
+// rateLimitFault is the void fault for the first 429 on each of the product's hosts that the agent didn't cause alone
+// (agentBurst), judging only a host's first 429 (a later one may be the same throttle the agent's own burst set off,
+// after a backoff past the window); none in a keyless run, where every answer is the vendor's to a key it doesn't know.
 func rateLimitFault(rr *rec.Record, hosts []string) (verdict.Fault, bool) {
 	if rr.Keyless != nil {
 		return verdict.Fault{}, false
@@ -91,18 +91,21 @@ func requestStream(rr *rec.Record) []streamReq {
 	return out
 }
 
-// agentBurst counts the run's own requests to host (requestStream: the agent's and the exercised app's) in the window
-// before the 429 at index i, the 429 included, and reports whether they explain it: burstRequests within
-// burstWindow, or as many as a limit the answer names (rateLimitOf) within its window (burstWindow when it names
-// none).
+// agentBurst counts the run's own requests to host (requestStream: the agent's and the exercised app's) that reached
+// the vendor in the window before the 429 at index i, the 429 included, and reports whether they explain it:
+// burstRequests within burstWindow, or more than a limit the answer states (rateLimitsOf) within that limit's window.
+// Under a limit of L the run's own L-th request is let through, so the refusal is its alone only when it had already
+// sent L before it.
 func agentBurst(stream []streamReq, i int, host string) (n int, alone bool) {
 	at := stream[i].q.At
 	count := func(w time.Duration) int {
 		c := 0
 		for j, sq := range stream {
 			q := sq.q
-			// Sent before it, or at the same instant and recorded no later: never a request after the 429.
-			if d := at - q.At; (d > 0 || d == 0 && j <= i) && d <= w && rateLimitHost(q, []string{host}) == host {
+			// Sent before it, or at the same instant and recorded no later: never a request after the 429. A request
+			// the vendor never saw (its host didn't resolve, no answer, sax fix's cassette answered it) isn't counted.
+			if d := at - q.At; (d > 0 || d == 0 && j <= i) && d <= w && rateLimitHost(q, []string{host}) == host &&
+				(j == i || q.Lookup == "" && q.Status != 0 && q.Replay != "hit") {
 				c++
 			}
 		}
@@ -112,47 +115,83 @@ func agentBurst(stream []streamReq, i int, host string) (n int, alone bool) {
 	if n >= burstRequests {
 		return n, true
 	}
-	// A limit with no window may be per second or per minute: the agent's when it sent as many in either.
-	if limit, w, named := rateLimitOf(stream[i].q.RespHeader); limit > 0 && (count(w) >= limit || !named && count(time.Minute) >= limit) {
-		return n, true
+	for _, l := range rateLimitsOf(stream[i].q.RespHeader) {
+		if count(l.window) > l.limit {
+			return n, true
+		}
 	}
 	return n, false
 }
 
-// limitHeaders are the headers that name a rate limit's size, the first number in their value.
+// A stated rate limit: at most limit requests in window.
+type statedLimit struct {
+	limit  int
+	window time.Duration
+}
+
+// unnamedWindow is the window of a limit whose answer doesn't name one: the longest common one, a minute, so that a
+// per-minute limit the agent overran alone isn't blamed on other traffic.
+const unnamedWindow = time.Minute
+
+// limitHeaders are the headers that name a rate limit's size, the first number in their value; each may carry a
+// suffix (limitSuffixes) naming its window, as in X-RateLimit-Limit-Minute.
 var limitHeaders = []string{"RateLimit-Limit", "X-RateLimit-Limit", "X-Rate-Limit-Limit"}
+
+// limitSuffixes are the suffixes of limitHeaders read, with the window each names (0: none named). Others (-Month,
+// -Year, -Tokens) are ignored: an account's quota, or not a count of requests.
+var limitSuffixes = map[string]time.Duration{
+	"": 0, "-second": time.Second, "-minute": time.Minute, "-hour": time.Hour, "-day": 24 * time.Hour,
+	"-window": 0, "-requests": 0,
+}
 
 var (
 	firstNumberRE = regexp.MustCompile(`\d+`)
 	windowParamRE = regexp.MustCompile(`(?i)\bw=(\d+)`)
 )
 
-// rateLimitOf is the limit a 429's headers name and its window: RateLimit-Policy's or RateLimit-Limit's `w=` seconds
-// when given (named), else burstWindow. 0 when no header names one.
-func rateLimitOf(h map[string][]string) (limit int, w time.Duration, named bool) {
-	get := func(k string) string {
-		for name, vs := range h {
-			if strings.EqualFold(name, k) && len(vs) > 0 {
-				return vs[0]
-			}
+// maxWindowSeconds bounds a `w=` window (a year), so a huge one can't overflow a Duration.
+const maxWindowSeconds = 366 * 24 * 3600
+
+// rateLimitsOf is every limit a 429's headers state, each above 0, with its window: the header's suffix's, or for
+// RateLimit-Limit the `w=` seconds of RateLimit-Policy or RateLimit-Limit itself, else unnamedWindow.
+func rateLimitsOf(h map[string][]string) []statedLimit {
+	var policyW time.Duration
+	for name, vs := range h {
+		if !strings.EqualFold(name, "RateLimit-Policy") && !strings.EqualFold(name, "RateLimit-Limit") {
+			continue
 		}
-		return ""
-	}
-	for _, k := range limitHeaders {
-		if m := firstNumberRE.FindString(get(k)); m != "" {
-			limit, _ = strconv.Atoi(m)
-			break
-		}
-	}
-	w = burstWindow
-	for _, k := range []string{"RateLimit-Policy", "RateLimit-Limit"} {
-		if m := windowParamRE.FindStringSubmatch(get(k)); m != nil {
-			if s, err := strconv.Atoi(m[1]); err == nil && s > 0 {
-				return limit, time.Duration(s) * time.Second, true
+		for _, v := range vs {
+			if m := windowParamRE.FindStringSubmatch(v); m != nil {
+				if s, err := strconv.Atoi(m[1]); err == nil && s > 0 && s <= maxWindowSeconds && policyW == 0 {
+					policyW = time.Duration(s) * time.Second
+				}
 			}
 		}
 	}
-	return limit, w, false
+	var out []statedLimit
+	for name, vs := range h {
+		for _, base := range limitHeaders {
+			if len(name) < len(base) || !strings.EqualFold(name[:len(base)], base) {
+				continue
+			}
+			w, ok := limitSuffixes[strings.ToLower(name[len(base):])]
+			if !ok {
+				continue
+			}
+			if w == 0 && len(name) == len(base) && strings.EqualFold(base, "RateLimit-Limit") {
+				w = policyW
+			}
+			if w == 0 {
+				w = unnamedWindow
+			}
+			for _, v := range vs {
+				if n, err := strconv.Atoi(firstNumberRE.FindString(v)); err == nil && n > 0 {
+					out = append(out, statedLimit{limit: n, window: w})
+				}
+			}
+		}
+	}
+	return out
 }
 
 // edgeMarks are the headers a CDN or WAF sets on a request it challenged or blocked itself.

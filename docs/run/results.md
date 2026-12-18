@@ -34,8 +34,8 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
   7. **`void`** in place of a failure from 3 to 6 when the run shows a fault of the test's own (`faults` with
      `effect: "void"`): a guard that protects the account blocked the agent, the vendor spend cap refused a
      request, the vendor answered the agent 429 when the agent's own requests to that host don't explain it (fewer than 10
-     in the 10 seconds up to it, and fewer than a limit the answer names in its window: other attempts on the same key, setup
-     or earlier runs used the limit up; `setup/rate limit`; never in a keyless run, nor for an edge's bot wall), the proxy couldn't swap a stand-in key where it was declared, sax refused a response it couldn't
+     in the 10 seconds up to it, and before it fewer than a limit the answer states in its window, such as `X-RateLimit-Limit-Second` or
+     `X-RateLimit-Limit-Window`, a minute when it names none: other attempts on the same key, setup or earlier runs used the limit up; `setup/rate limit`; never in a keyless run, nor for an edge's bot wall), the proxy couldn't swap a stand-in key where it was declared, sax refused a response it couldn't
      read, the agent's client rejected sax's certificate and never reached the API, sax killed the program a
      deciding check read (the deliverable's last run, or a process a `processes` check with `exit` read) while the
      agent's turn ran (`setup/process killed`), a turn carried a template action unrendered, `fix`'s cassette answered

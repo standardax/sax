@@ -236,14 +236,99 @@ func TestGradeFacts(t *testing.T) {
 			}
 			rr.Requests[0].Using = []string{"acme"}
 		}},
-		{name: "as many requests as the answer's limit are the agent's", build: func(f *Fake, rr *rec.Record) {
+		{name: "fewer requests before it than the answer's limit void", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
+			f.Request("GET", "https://api.acme.example/v1/x", 429, "").RespHeader("X-RateLimit-Limit", "2")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "as many requests before it as the answer's limit are the agent's", build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
 			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
 			f.Request("GET", "https://api.acme.example/v1/x", 429, "").RespHeader("X-RateLimit-Limit", "2")
 			rr.Requests[0].Using = []string{"acme"}
 		}},
 		{name: "a limit with its own window", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
 			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(time.Second)
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(2 * time.Second)
 			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(9*time.Second).RespHeader("RateLimit-Policy", `2;w=5`).RespHeader("RateLimit-Limit", "2")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "a limit with its own window the agent used up", build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(5 * time.Second)
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(6 * time.Second)
+			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(9*time.Second).RespHeader("RateLimit-Policy", `2;w=5`).RespHeader("RateLimit-Limit", "2")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "a policy's window isn't another header's", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(time.Second)
+			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(2*time.Hour).RespHeader("RateLimit-Policy", `500;w=86400`).RespHeader("X-RateLimit-Limit", "1")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		// A sandbox with a 1-per-window limit: the agent sent two requests 0.45 s apart, one after the other.
+		{name: "two requests 0.45 s apart under a 1-per-window limit are the agent's", build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://api.acme.example/v1/evaluate", 200, "").At(10*time.Second).
+				RespHeader("X-Ratelimit-Limit-Day", "500").RespHeader("X-Ratelimit-Limit-Window", "1").
+				RespHeader("X-Ratelimit-Remaining-Day", "497").RespHeader("X-Ratelimit-Remaining-Window", "0")
+			oneWindow429(f, 10*time.Second+450*time.Millisecond)
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "a lone request refused under a 1-per-window limit voids", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+			oneWindow429(f, 10*time.Second)
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "a 1-per-window refusal over a minute after the agent's last request voids", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://api.acme.example/v1/evaluate", 200, "").At(10 * time.Second)
+			oneWindow429(f, 75*time.Second)
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "setup's request before a 1-per-window refusal isn't the agent's", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://api.acme.example/v1/seed", 200, "").At(10 * time.Second).By(FromPrepare)
+			oneWindow429(f, 10*time.Second+450*time.Millisecond)
+			rr.Requests[1].Using = []string{"acme"}
+		}},
+		{name: "a request to another host before a 1-per-window refusal isn't counted", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://other.acme.example/v1/evaluate", 200, "").At(10 * time.Second)
+			oneWindow429(f, 10*time.Second+450*time.Millisecond)
+			rr.Requests[1].Using = []string{"acme"}
+		}},
+		{name: "a request the vendor never answered before a 1-per-window refusal isn't counted", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://api.acme.example/v1/evaluate", 0, "").At(10 * time.Second)
+			oneWindow429(f, 10*time.Second+450*time.Millisecond)
+			rr.Requests[1].Using = []string{"acme"}
+		}},
+		{name: "a limit of 0 states nothing", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://api.acme.example/v1/evaluate", 429, "").RespHeader("X-RateLimit-Limit-Window", "0").RespHeader("X-RateLimit-Limit", "0")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "a monthly quota and the remaining count aren't a pacing limit", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://api.acme.example/v1/evaluate", 200, "").At(10 * time.Second)
+			f.Request("POST", "https://api.acme.example/v1/evaluate", 429, "").At(10*time.Second+450*time.Millisecond).
+				RespHeader("X-RateLimit-Limit-Month", "1").RespHeader("X-RateLimit-Remaining-Window", "0")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "a daily limit far from used voids", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://api.acme.example/v1/evaluate", 200, "").At(10 * time.Second)
+			f.Request("POST", "https://api.acme.example/v1/evaluate", 429, "").At(10*time.Second+450*time.Millisecond).RespHeader("X-RateLimit-Limit-Day", "500")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "a per-second limit the agent overran is the agent's", build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(10 * time.Second)
+			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(10*time.Second+500*time.Millisecond).
+				RespHeader("X-RateLimit-Limit-Second", "1").RespHeader("X-RateLimit-Limit-Day", "500")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "a per-second limit with the agent's last request 5 s before voids", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(10 * time.Second)
+			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(15*time.Second).
+				RespHeader("X-RateLimit-Limit-Second", "1").RespHeader("X-RateLimit-Limit-Day", "500")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "the agent's burst's later 429 after a backoff isn't voided", build: func(f *Fake, rr *rec.Record) {
+			for i := range 10 {
+				f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(time.Duration(i) * 200 * time.Millisecond)
+			}
+			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(2 * time.Second)
+			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(15 * time.Second)
 			rr.Requests[0].Using = []string{"acme"}
 		}},
 		{name: "an edge's bot wall isn't the test's load", build: func(f *Fake, rr *rec.Record) {
@@ -275,7 +360,14 @@ func TestGradeFacts(t *testing.T) {
 				rr.Requests[i].Using = []string{"acme"}
 			}
 		}},
+		{name: "a limit with no window: void when the agent sent fewer in a minute", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(5 * time.Second)
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(30 * time.Second)
+			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(55*time.Second).RespHeader("X-RateLimit-Limit", "3")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
 		{name: "a limit with no window: the agent's when it sent as many in a minute", build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(2 * time.Second)
 			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(5 * time.Second)
 			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(30 * time.Second)
 			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(55*time.Second).RespHeader("X-RateLimit-Limit", "3")
@@ -390,4 +482,13 @@ func TestStaleGuardBlockVoidsRegrade(t *testing.T) {
 	if verdict.Settle(&v, verdict.RecordFacts{}); v.State != verdict.StateFail || len(v.Faults) != 0 {
 		t.Errorf("guard kept: state %s, faults %+v", v.State, v.Faults)
 	}
+}
+
+// oneWindow429 adds a 429 at t from a sandbox with a 1-per-window limit and a 500-a-day quota, its headers as such a
+// sandbox sends them.
+func oneWindow429(f *Fake, t time.Duration) {
+	f.Request("POST", "https://api.acme.example/v1/evaluate", 429, `{"message":"Per Window Rate limit exceeded"}`).At(t).
+		RespHeader("Content-Type", "application/json; charset=utf-8").
+		RespHeader("X-Ratelimit-Limit-Day", "500").RespHeader("X-Ratelimit-Limit-Window", "1").
+		RespHeader("X-Ratelimit-Remaining-Window", "0").RespHeader("X-Retry-After", "1")
 }
