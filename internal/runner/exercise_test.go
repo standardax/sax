@@ -25,9 +25,12 @@ import (
 // fakeApp scripts the sandbox for an exercise: how the app answers ready and requests, and
 // whether it stays up. It records every command, with whose user ran it.
 type fakeApp struct {
-	readyAfter int    // ready answers 2xx from this poll on (0: never)
-	readyExit  int    // the ready check's curl exit status (with readyAfter 0)
-	dies       bool   // the app's process group is gone
+	readyAfter int  // ready answers 2xx from this poll on (0: never)
+	readyExit  int  // the ready check's curl exit status (with readyAfter 0)
+	dies       bool // the app's process group is gone
+	diesLater  bool // the app's process group is gone once it answered ready
+	freezeExit int  // the freeze's exit status
+	order      []string
 	killExit   int    // the liveness check's exit status (126, 127: kill couldn't run)
 	noPID      bool   // the start prints no process ID
 	curlExit   int    // the request's curl exit status
@@ -49,6 +52,9 @@ type exSandbox struct {
 	failPhase *string // a write of this phase fails
 	failRead  bool
 	lines     []proxy.Line
+	order     *[]string // each phase written, in turn with the app's commands
+	onRead    func(int) // called on each read of the proxy's lines, with how many came before
+	reads     int
 }
 
 func (s *exSandbox) WriteHostSpend(_ context.Context, b []byte) error {
@@ -62,6 +68,9 @@ func (s *exSandbox) WriteHostSpend(_ context.Context, b []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.writes = append(s.writes, h)
+	if s.order != nil {
+		*s.order = append(*s.order, "phase:"+h.Exercise)
+	}
 	return nil
 }
 
@@ -72,6 +81,10 @@ func (s *exSandbox) ReadProxyFile(_ context.Context, name string) ([]byte, error
 	if s.failRead {
 		return nil, errors.New("docker cp failed")
 	}
+	if s.onRead != nil {
+		s.onRead(s.reads)
+	}
+	s.reads++
 	var b bytes.Buffer
 	for _, l := range s.lines {
 		j, _ := json.Marshal(l)
@@ -113,7 +126,13 @@ func (a *fakeApp) runner() *run {
 			return sandbox.ExecResult{Stdout: []byte("4242\n")}, nil
 		case argv[0] == "/bin/sh" && strings.Contains(argv[2], "kill -s TERM"):
 			a.termed = true
+		case argv[0] == "/bin/sh" && argv[2] == freezeScript:
+			a.order = append(a.order, "freeze")
+			return sandbox.ExecResult{ExitCode: a.freezeExit}, nil
 		case argv[0] == "/bin/sh" && strings.Contains(argv[2], "kill -s 0"):
+			if a.diesLater && a.readyAfter > 0 && a.polls >= a.readyAfter {
+				return sandbox.ExecResult{ExitCode: 1}, nil
+			}
 			if a.termed {
 				return sandbox.ExecResult{ExitCode: 1}, nil
 			}
@@ -413,7 +432,7 @@ func TestCollectExercise(t *testing.T) {
 		{Event: rec.Event{Source: SourceExercise, Phase: "request:portal", At: 3 * time.Second, Turn: "start"}, URL: "https://api.billing.example/v1/portal_sessions"},
 		{Event: rec.Event{Source: "shell", At: 2 * time.Second}, URL: "https://api.billing.example/v1/late"},
 	}
-	e := &rec.Exercise{}
+	e := &rec.Exercise{Start: 2500 * time.Millisecond, Stopping: 10 * time.Second}
 	r.collectExercise(e)
 	if len(e.Requests) != 1 || e.Requests[0].Turn != "" || len(r.rec.Requests) != 1 || r.rec.Requests[0].URL != "https://api.billing.example/v1/late" || e.Void != "" {
 		t.Errorf("exercise %+v, session %+v", e.Requests, r.rec.Requests)
