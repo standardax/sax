@@ -94,6 +94,10 @@ type HostSpend struct {
 	// "settle"; "" otherwise): every request from the agent's container is then the exercised
 	// app's, recorded with Source "exercise" and this phase.
 	Exercise string `json:"exercise,omitempty"`
+	// RunToken is the run's token ({{run.token}}), from the exercise's start: a value sax made, never
+	// a secret, so a vendor's echo of it (in a field named token or key) isn't redacted as an
+	// unrecognized one, and the record keeps it for the checks that read it.
+	RunToken string `json:"run_token,omitempty"`
 }
 
 // spender counts charges and holds the cap.

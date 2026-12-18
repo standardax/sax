@@ -29,6 +29,9 @@ type Driver struct {
 	judge    *judgeEngine // the run's, for a judged assertion Drive branches on
 	// nowFn, when set (saxtest.Drive), is the record so far in place of the handle's.
 	nowFn func() *Record
+	// c is the case being driven (playDrive): the record so far reads the agent's requests with
+	// its answer scope and expected errors, as grading does (caseContext).
+	c *Case
 	// keyless says the run is keyless (sax run -keyless): the wording's {{keyless}}.
 	keyless bool
 	// vars are Start's Vars, for Templated turns; started is whether Start played its turn.
@@ -205,13 +208,23 @@ func (d *Driver) Note(format string, args ...any) {
 // now is the record so far, for Session.Now.
 func (d *Driver) now() *Record {
 	if d.nowFn != nil {
-		return d.nowFn()
+		return caseContext(d.nowFn(), d.c)
 	}
 	rr := driveRecord(d.h.Now(), d.h.RunDir(), d.h.Secrets(), d.suite, d.judge)
 	rr.ctx = d.h.Ctx()
 	rr.sync = d.h.SyncLive
 	rr.noteTo = d.h.Note
-	return rr
+	return caseContext(rr, d.c)
+}
+
+// caseContext is r with what grading reads of case c set on it: its credentials' answer scope and
+// its expected errors, so a condition the drive reads (a retry's, a follow-up's) keeps the
+// requests grading would (ExpectedError, NotExpectedError, OK answers). r unchanged for no case.
+func caseContext(r *Record, c *Case) *Record {
+	if r != nil && c != nil {
+		r.answerScope, r.expectErrors = answerScope(c.World), c.ExpectErrors
+	}
+	return r
 }
 
 // The Session.

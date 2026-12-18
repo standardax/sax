@@ -763,9 +763,9 @@ func TestReadNeedsReplyKeepsLinting(t *testing.T) {
 	}
 }
 
-// standard: {skip: [retry]} is refused: this sax adds no retry check to skip.
-func TestRetrySkipRefused(t *testing.T) {
-	if _, ds := load(t, base+"standard: {skip: [retry]}\ncases:\n"+good); !hasCode(ds, "V-STANDARD") {
+// standard: {skip: [retry]} turns the retry metric off, as any standard check's skip does.
+func TestRetrySkipAllowed(t *testing.T) {
+	if _, ds := load(t, base+"standard: {skip: [retry]}\ncases:\n"+good); hasCode(ds, "V-STANDARD") {
 		t.Errorf("%v", ds)
 	}
 }
@@ -786,5 +786,65 @@ cases:
 `
 	if _, ds := load(t, cfg); !hasCode(ds, "V-KEY") {
 		t.Errorf("a keys entry named key: %v", ds)
+	}
+}
+
+// The standard metrics of the vendor's calls and errors count the exercised app's requests too,
+// in a case with an exercise; the docs metric stays the agent's. A case with retry adds the retry
+// metric.
+func TestStandardMetricsCountTheApp(t *testing.T) {
+	exp, ds := load(t, base+`cases:
+  - id: a
+    docs: [https://acme-mail.example/d]
+    repo: taskly
+    prepare: [[npm, ci]]
+    task: x
+    exercise:
+      run:
+        start: [npm, start]
+        ready: {get: 'http://localhost:3000/health'}
+        requests: [{id: signup, post: 'http://localhost:3000/signup', body: {email: 'x+{{run.token}}@example.com'}}]
+    verify:
+      - app_calls: POST /emails
+        sent: {body: {to: {contains: '{{run.token}}'}}}
+        body: {id: {regex: '^e'}}
+`)
+	if ds.HasErrors() {
+		t.Fatalf("%v", ds)
+	}
+	doc := jsonOf(caseDoc(t, exp))
+	for _, m := range []string{"calls with the key", "client errors (4xx)"} {
+		i := strings.Index(doc, m)
+		if i < 0 {
+			t.Fatalf("no metric %q in %s", m, doc)
+		}
+		end := strings.Index(doc[i:], `"metric"`)
+		if end < 0 {
+			end = len(doc) - i
+		}
+		if !strings.Contains(doc[i:i+end], `"graded_requests":"exercise"`) {
+			t.Errorf("the metric %q doesn't count the app's requests: %s", m, doc[i:i+end])
+		}
+	}
+	if i := strings.Index(doc, "docs pages read"); i < 0 || strings.Contains(doc[i:], `"docs_read":{"graded_requests"`) {
+		t.Errorf("the docs metric: %s", doc)
+	}
+	retry, ds := load(t, base+`cases:
+  - id: a
+    docs: [https://acme-mail.example/d]
+    repo: taskly
+    prepare: [[npm, ci]]
+    task: x
+    exercise: {prompt: Show me it works., retry: true}
+    criteria: It works.
+    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}}
+`)
+	if ds.HasErrors() {
+		t.Fatalf("%v", ds)
+	}
+	if doc := jsonOf(caseDoc(t, retry)); !strings.Contains(doc, "needed the retry") {
+		t.Errorf("no retry metric: %s", doc)
 	}
 }

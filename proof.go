@@ -226,10 +226,11 @@ func answerScope(w World) []Pattern {
 func (r *Record) answerOf(q Request) bool { return r.answerOfStatus(q, false) }
 
 // answerOfStatus is answerOf, with a 4xx answer the case expects (Record.expectedError) standing
-// for a 2xx one when expected is set.
+// for a 2xx one when expected is set; never a 401, 403, 407 or 429 (a refusal or a limit, which
+// no task's answer is, whatever the case declares).
 func (r *Record) answerOfStatus(q Request, expected bool) bool {
 	ok2xx := q.Status >= 200 && q.Status < 300
-	declared := expected && q.Status >= 400 && q.Status < 500 && r.expectedError(q)
+	declared := expected && q.Status >= 400 && q.Status < 500 && !refusalStatus(q.Status) && r.expectedError(q)
 	if r == nil || q.URL == nil || (q.URL.Scheme != "https" && q.URL.Scheme != "http") || !ok2xx && !declared || q.Blocked != "" || q.Refused != "" || q.replayed {
 		return false
 	}
@@ -253,6 +254,36 @@ func (r *Record) answerOfStatus(q Request, expected bool) bool {
 		}
 	}
 	return false
+}
+
+// refusalStatus reports whether status is a refusal or a limit (401, 403, 407, 429): never an
+// answer that proves a task, declared or not.
+func refusalStatus(status int) bool {
+	return status == 401 || status == 403 || status == 407 || status == 429
+}
+
+// vendorAnswered reports whether q got the vendor's own answer: the proxy sent it (no guard's
+// block, no refusal of sax's, a host it could look up, not its own 502), and no recording, shim
+// or CDN's edge answered in the vendor's place. A status alone never says so.
+func vendorAnswered(q Request) bool {
+	return q.Status != 0 && q.Blocked == "" && q.Refused == "" && q.Lookup == "" && !q.replayed && !edgeMarked(q) &&
+		!(q.Status == 502 && string(q.RespBody) == rec.BadGatewayBody)
+}
+
+// keyedCall reports whether q, a request with a given credential, shows the key reached the
+// vendor for the work: the agent's own call (never World.Prepare's, a grading command's, the
+// harness's fetch tool's, a verify read's or a person's) the vendor answered (vendorAnswered),
+// whatever its status; with an exercise, the exercised app's call in a request's phase or after
+// the last (exercisePhase), never at its start or stop.
+func (r *Record) keyedCall(q Request, exercised bool) bool {
+	switch q.Source {
+	case FromPrepare, FromGrade, FromHarness, FromVerify, personSource:
+		return false
+	}
+	if !vendorAnswered(q) {
+		return false
+	}
+	return !exercised || q.Source == FromExercise && r.exercisePhase(q)
 }
 
 // edgeMarked reports whether a CDN's or WAF's edge marked q's answer as its own (a challenge).

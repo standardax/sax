@@ -42,6 +42,8 @@ type exerciseState struct {
 	// over: a read found no phase after one had named one: the exercise is over, and nothing is
 	// stamped again (nor the file read for it).
 	over bool
+	// token is the run's token the host's file named, which the record keeps (secrets.keep).
+	token string
 }
 
 // exercisePhase reads the exercise's phase from the host's file: "" and false when there's no
@@ -68,6 +70,11 @@ func (p *Proxy) exerciseRead() (phase string, ok, failed bool) {
 		return "", false, false
 	}
 	h, ok := p.host.read()
+	if ok && h.RunToken != "" && h.RunToken != s.token {
+		// Before the request is answered, so a vendor's echo of it in this exchange is kept too.
+		s.token = h.RunToken
+		p.sec.keep(h.RunToken)
+	}
 	if ok {
 		if h.Exercise == "" && s.last != "" {
 			s.over = true

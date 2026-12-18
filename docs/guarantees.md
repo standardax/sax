@@ -469,7 +469,9 @@ never contains:
   the server's WebSocket messages) from a host the world names (a credential's scope or token URL, a keyless
   credential's, a charge's, a remote MCP server's; never a guard's, never the harness's), a slot's value that looks
   random (16 bytes or more, a letter and a digit or 24 bytes, 3 bits of entropy a byte, no masking run) and matches
-  no known format and no not_secrets entry is redacted at that slot as `[redacted unrecognized/<name>]` and listed in
+  no known format and no not_secrets entry, and isn't the run's token (a value sax made and sent the exercised app,
+  which the record keeps wherever the vendor echoes it: `TestExerciseRunTokenIsNoSecret`), is redacted at that slot
+  as `[redacted unrecognized/<name>]` and listed in
   `record.json`'s `unrecognized_secrets` by its place, length and character classes, never a byte of it
   (`TestLoudFindingNamesItsSlot`, `TestLoudBoundary`, `TestLoudWebSocketFrames`, `TestAPIHost`,
   `TestUnrecognizedSecretsReachTheRecord`). It is a fact, not a failure: the run is judged (the AI judge included),

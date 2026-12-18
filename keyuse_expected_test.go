@@ -3,6 +3,7 @@ package sax
 import (
 	"testing"
 
+	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/verdict"
 )
@@ -110,5 +111,60 @@ func TestExerciseKeyUseIgnoresExpectedErrors(t *testing.T) {
 				t.Errorf("no keyed call %q, expected only %v; want no call %v: %+v", v.NoKeyedCall, v.NoKeyedCallExpected, tc.noCall, v.Assertions)
 			}
 		})
+	}
+}
+
+// Only a call the vendor answered shows the key reached it: the proxy's own 502 (a failed lookup
+// or dial), a guard's or sax's refusal, a recording's answer or a CDN's challenge never meets the
+// key rule; and a declared 401, 403, 407 or 429 never proves the task.
+func TestKeyUseNeedsTheVendorsAnswer(t *testing.T) {
+	things := "https://api.acme.example/v1/things"
+	for _, tc := range []struct {
+		name   string
+		build  func(f *Fake)
+		noCall bool
+	}{
+		{"the vendor answered", func(f *Fake) { f.Request("GET", things, 500, "").using("acme") }, false},
+		{"the proxy's 502", func(f *Fake) {
+			f.Request("GET", things, 502, "").Response(rec.BadGatewayBody).using("acme")
+		}, true},
+		{"a failed lookup", func(f *Fake) {
+			f.Request("GET", things, 502, "").using("acme")
+			f.r.Requests[len(f.r.Requests)-1].Lookup = LookupNoSuchHost
+		}, true},
+		{"a recording's answer", func(f *Fake) {
+			f.Request("GET", things, 200, "").using("acme")
+			f.r.Requests[len(f.r.Requests)-1].Replay = "hit"
+		}, true},
+		{"a CDN's challenge", func(f *Fake) {
+			f.Request("GET", things, 403, "").using("acme")
+			f.r.Requests[len(f.r.Requests)-1].RespHeader = map[string][]string{"Cf-Mitigated": {"challenge"}}
+		}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := answerCase(func(t *T, r *Record) { t.Require(r.Replies().Exists()) })
+			c.KeyOptional = false
+			f := newFake("")
+			f.Reply("start", "Done.")
+			f.r.Given = []string{"acme"}
+			tc.build(f)
+			v, _ := stateOf(t, f, c)
+			if (v.NoKeyedCall != "") != tc.noCall {
+				t.Errorf("no keyed call %q, want one missing: %v", v.NoKeyedCall, tc.noCall)
+			}
+		})
+	}
+	for _, status := range []int{401, 403, 407, 429, 409} {
+		c := answerCase(func(t *T, r *Record) {
+			t.Require(r.Requests().Method("POST").To(Host("api.acme.example").Any()).ExpectedError().WithResp("error", Present()).Exists())
+		})
+		c.ExpectErrors = []ExpectedError{{Endpoint: "POST /v1/things", Statuses: []int{status}}}
+		f := newFake("")
+		f.Reply("start", "Done.")
+		f.Request("POST", things, status, "").Response(`{"error": "no"}`).using("acme")
+		v, proves := stateOf(t, f, c)
+		if want := status == 409; (v.State == verdict.StatePass) != want {
+			t.Errorf("a declared %d: state %s (%s), proves %v; want a pass: %v", status, v.State, v.StateWhy, proves, want)
+		}
 	}
 }
