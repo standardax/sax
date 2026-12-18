@@ -341,6 +341,12 @@ func TestFailOnRefusals(t *testing.T) {
 			t.Errorf("%v: exit %d %s", args, code, errb.String())
 		}
 	}
+	// A pillar name (never released) is refused before anything runs, naming its new metric.
+	var out, errb bytes.Buffer
+	if code := entry(context.Background(), []string{"-config", examplePath, "-run-dir", t.TempDir(), "--fail-on", "discover.blockers:max=0"}, &out, &errb); code != 2 ||
+		!strings.Contains(errb.String(), "discover.blockers is now find.blockers") {
+		t.Errorf("old name: exit %d %s", code, errb.String())
+	}
 }
 
 // TestFailOnFreshFolder: a full check under --fail-on needs a new or empty run folder (a crawl's
