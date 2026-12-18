@@ -66,6 +66,7 @@ const (
 	BasisUncalibratedJudge = runfiles.BasisUncalibratedJudge // "uncalibrated_judge"
 	BasisHTTPStatus        = runfiles.BasisHTTPStatus        // "http_status_only"
 	BasisLegacyUnproven    = runfiles.BasisLegacyUnproven    // "legacy_unproven"
+	BasisUnknown           = runfiles.BasisUnknown           // "unknown"
 	BasisKeyless           = runfiles.BasisKeyless           // "keyless_first_call_only"
 	BasisNotRun            = runfiles.BasisNotRun            // "not_run"
 	BasisNoPass            = runfiles.BasisNoPass            // "no_pass"

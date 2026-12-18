@@ -2,6 +2,7 @@ package saxconfig
 
 import (
 	"encoding/json"
+	"slices"
 	"sort"
 	"strings"
 
@@ -138,10 +139,10 @@ func (l *loader) unref(n *node) *node {
 }
 
 // checkFailed reports whether follow-up condition cond holds exactly when one of the case's checks
-// fails: the not of a require's assertion (or what a require's not negates), or a never's
-// assertion itself; or a both with such a
-// part and none about the agent asking or judged (a go-ahead answering a question isn't a claim
-// that a check failed).
+// fails: the not of a require's assertion (or what a require's not negates), the not of a both
+// of requires' assertions, or a never's assertion itself; an either of such conditions; or a both
+// with such a part and none about the agent asking or judged (a go-ahead answering a question
+// isn't a claim that a check failed).
 func (l *loader) checkFailed(cond *node, cc caseChecks) bool {
 	cond = l.unref(cond)
 	if cond == nil {
@@ -154,7 +155,22 @@ func (l *loader) checkFailed(cond *node, cc caseChecks) bool {
 	if cond.kind != 'o' {
 		return false
 	}
-	if x := cond.get("not"); x != nil && onlyKey(cond, "not") && cc.requires[l.canon(x, 0)] {
+	if x := cond.get("not"); x != nil && onlyKey(cond, "not") {
+		if cc.requires[l.canon(x, 0)] {
+			return true
+		}
+		// The not of several requires at once ({"not": {"both": [R1, R2]}}): it holds when any
+		// of them fails.
+		if x = l.unref(x); x != nil && x.kind == 'o' && onlyKey(x, "both") {
+			if parts := x.get("both"); parts != nil && parts.kind == 'a' && len(parts.arr) > 0 &&
+				!slices.ContainsFunc(parts.arr, func(p *node) bool { return !cc.requires[l.canon(p, 0)] }) {
+				return true
+			}
+		}
+	}
+	// An either whose every branch is a check failing ({"either": [{"not": R1}, {"not": R2}]}).
+	if parts := cond.get("either"); parts != nil && parts.kind == 'a' && len(parts.arr) > 0 && onlyKey(cond, "either") &&
+		!slices.ContainsFunc(parts.arr, func(p *node) bool { return !l.checkFailed(p, cc) }) {
 		return true
 	}
 	if parts := cond.get("both"); parts != nil && parts.kind == 'a' {
@@ -196,6 +212,10 @@ func (l *loader) neutralFollowUp(tn *node, kind string, handover bool, cc caseCh
 	case failed && handover:
 		l.warn(tn.path, "this follow-up runs when a check fails and hands credentials over, so it keeps its text: "+
 			"make sure the text doesn't state the problem as fact, since the check can be wrong")
+	case failed && strings.TrimSpace(*text) == NeutralFollowUp:
+		// The author already wrote the neutral text: nothing changes, so nothing to warn about.
+		*neutral, *text = true, NeutralFollowUp
+		return "neutral: it runs when a check fails, and the check can be wrong"
 	case failed:
 		*neutral, *text = true, NeutralFollowUp
 		l.warn(tn.path, "this follow-up runs when one of the case's checks fails, so it sends %q instead of its text "+

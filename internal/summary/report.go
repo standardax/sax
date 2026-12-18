@@ -420,6 +420,9 @@ func limits(r *runfiles.Report, s *runfiles.Summary, in Input) []string {
 	if su.Proof[runfiles.BasisHTTPStatus]+su.Proof[runfiles.BasisLegacyUnproven] > 0 {
 		out = append(out, "Some passes were judged before sax required proof that the task was done.")
 	}
+	if su.Proof[runfiles.BasisUnknown] > 0 {
+		out = append(out, "Some passes rest on evidence this version of sax doesn't recognize, so they aren't counted as verified.")
+	}
 	if su.NotGraded > 0 && su.Basis != runfiles.BasisKeyless {
 		out = append(out, fmt.Sprintf("%s couldn't be graded: nothing in them proved or disproved the task.", plural(su.NotGraded, "attempt")))
 	}

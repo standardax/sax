@@ -85,6 +85,9 @@ const (
 	// BasisLegacyUnproven: a verdict judged before sax asked for proof passed on the API's
 	// answers, the agent's reply or other evidence.
 	BasisLegacyUnproven = "legacy_unproven"
+	// BasisUnknown: a pass proved by a class of evidence this sax doesn't know (a verdict written
+	// by a newer sax, or a class a reader hasn't learned): counted, never as verified.
+	BasisUnknown = "unknown"
 
 	BasisKeyless   = "keyless_first_call_only" // keyless attempts only: not graded
 	BasisNotRun    = "not_run"                 // no attempt was made
