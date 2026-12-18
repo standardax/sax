@@ -1,6 +1,7 @@
 package sax
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -336,5 +337,70 @@ func TestExerciseRequestsInNevers(t *testing.T) {
 	legacy.Request("DELETE", "https://api.acme.example/v1/customers/cus_other", 200, "")
 	if v, _ := stateOf(t, legacy, portalCase(true, never)); v.State != verdict.StateFail {
 		t.Errorf("a record without the exercise: state %s (%s), want fail", v.State, v.StateWhy)
+	}
+}
+
+// A Go suite's exercise, expected errors and verify step names are validated as a config's are.
+func TestExerciseValidated(t *testing.T) {
+	c := portalCase(true, func(t *T, r *Record) {
+		t.Require(r.Transition("sub",
+			func(x Requests) Requests { return x.WithResp("status", Eq("active")) },
+			func(x Requests) Requests { return x.WithResp("status", Eq("canceled")) }))
+	})
+	c.Exercise.Ready.URL = "https://example.com/health"
+	c.Exercise.Requests = append(c.Exercise.Requests, ExerciseRequest{ID: "portal", Method: "GET", URL: "http://localhost:3000/x",
+		Body: []byte("{}"), Header: map[string]string{"X-A": "1\r\nX-B: 2", "Host": "x"}})
+	c.ExpectErrors = []ExpectedError{{Endpoint: "GET /v1/x?y", Statuses: []int{404}}, {Endpoint: "GET /v1/x", Statuses: []int{404, 404}}}
+	f := strings.Join(validateSuite(NewSuite(Product{}, Cases(c))), "\n")
+	for _, want := range []string{"Exercise.Ready.URL", `id "portal" is used twice`, "has no body here", "line break", "set by sax",
+		`"GET /v1/x?y"`, "given twice", `verify step "sub", which Case.Verify doesn't name`} {
+		if !strings.Contains(f, want) {
+			t.Errorf("findings lack %q:\n%s", want, f)
+		}
+	}
+}
+
+// A verdict whose app failed the exercise, or whose record lacks the case's evidence, settles
+// fail or not graded by a reader that knows neither field.
+func TestExerciseFactsForOlderReaders(t *testing.T) {
+	f := newFake("")
+	f.Reply("start", "Done.")
+	f.ExerciseRequest(PhaseRequest("portal"), "POST", sessionURL, 200, `{"customer": "cus_pat"}`, `{"url": "https://billing.acme.example/s/1"}`)
+	f.ExerciseAnswer("portal", "POST", "http://localhost:3000/billing/portal", 302, "")
+	f.Exercise(100*time.Second, 200*time.Second, "the request portal timed out", "")
+	f.ExerciseRan(true)
+	v := judgeCase(f.record(), portalCase(true, portalCheck), nil)
+	old := v
+	old.ExerciseFailed, old.MissingEvidence = "", ""
+	verdict.Settle(&old, verdict.RecordFacts{})
+	if old.State != verdict.StateFail {
+		t.Errorf("the app failed the exercise, read without it: %s (%s)", old.State, old.StateWhy)
+	}
+	legacy := newFake("")
+	legacy.Reply("start", "Done.")
+	v = judgeCase(legacy.record(), portalCase(true, func(t *T, r *Record) {
+		portalCheck(t, r)
+		t.Require(r.Replies().Exists().ProvesOutcome())
+	}), nil)
+	old = v
+	old.ExerciseFailed, old.MissingEvidence = "", ""
+	verdict.Settle(&old, verdict.RecordFacts{})
+	if old.State == verdict.StatePass {
+		t.Errorf("a record without the exercise, read without MissingEvidence: %s (%s)", old.State, old.StateWhy)
+	}
+}
+
+// A case's manifest shows its exercise, verify steps and expected errors.
+func TestManifestShowsTheExercise(t *testing.T) {
+	c := portalCase(true, portalCheck)
+	c.Verify = []string{"sub"}
+	c.ExpectErrors = []ExpectedError{{Endpoint: "GET /v1/x/{id}", Statuses: []int{404}}}
+	m := buildCaseManifest(NewSuite(Product{}, Cases(c)), c, ".", nil, nil, nil)
+	if m.Exercise == nil || len(m.Exercise.Requests) != 1 || m.Exercise.Requests[0].ID != "portal" || len(m.Verify) != 1 || len(m.ExpectErrors) != 1 {
+		t.Errorf("manifest: %+v %+v %+v", m.Exercise, m.Verify, m.ExpectErrors)
+	}
+	plain := buildCaseManifest(NewSuite(Product{}, Cases(answerCase(bounceCheck))), answerCase(bounceCheck), ".", nil, nil, nil)
+	if plain.Exercise != nil || plain.Verify != nil || plain.ExpectErrors != nil {
+		t.Errorf("a case without them: %+v", plain)
 	}
 }

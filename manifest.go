@@ -19,6 +19,7 @@ import (
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runner"
+	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/internal/saxlock"
 	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/internal/srcscan"
@@ -182,6 +183,7 @@ func buildCaseManifest(s *Suite, c Case, suiteDir string, src *srcscan.Pkg, lock
 		m.GuardSpecs = append(m.GuardSpecs, guardSpecOf(g))
 	}
 	m.LimitSpec = limitSpecOf(c.Limits)
+	trying(&m, s, c)
 
 	switch {
 	case c.Reference != "":
@@ -710,4 +712,34 @@ func limitSpecOf(l Limits) *manifest.LimitSpec {
 		s.Charges = strings.Split(charges, "; ")
 	}
 	return s
+}
+
+func init() {
+	saxhook.VerifySpecs = func(s any, byCase map[string]map[string]string) {
+		hookArg[*Suite](s, "VerifySpecs").verifySpecs = byCase
+	}
+}
+
+// trying sets m's Exercise, Verify and ExpectErrors from case c (nothing for a case without
+// them, so a case's hash is as before).
+func trying(m *manifest.Case, s *Suite, c Case) {
+	if x := exerciseSpec(c.Exercise); x != nil {
+		me := &manifest.Exercise{Start: x.Start, Ready: x.ReadyURL, ReadyWithin: x.ReadyWithin.String(),
+			Settle: "within " + x.SettleWithin.String() + ", until idle " + x.SettleIdle.String()}
+		for _, q := range x.Requests {
+			me.Requests = append(me.Requests, manifest.ExerciseRequest{ID: q.ID, Method: q.Method, URL: q.URL, Header: q.Header,
+				Body: string(q.Body), Within: q.Within.String()})
+		}
+		m.Exercise = me
+	}
+	for _, name := range c.Verify {
+		v := manifest.VerifyStep{Name: name}
+		if s != nil {
+			v.Spec = s.verifySpecs[c.ID][name]
+		}
+		m.Verify = append(m.Verify, v)
+	}
+	for _, e := range c.ExpectErrors {
+		m.ExpectErrors = append(m.ExpectErrors, manifest.ExpectedError{Endpoint: e.Endpoint, Statuses: slices.Clone(e.Statuses)})
+	}
 }

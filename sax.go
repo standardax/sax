@@ -225,6 +225,9 @@ type Suite struct {
 	// followUps are a config suite's Drive follow-ups by case ID (saxhook.FollowUps), worded from
 	// the config: the manifest's, in place of reading them from Go source.
 	followUps map[string][]srcscan.FollowUp
+	// verifySpecs are a config suite's verify steps as written, by case ID and step name
+	// (saxhook.VerifySpecs), for the manifest and the case's hash.
+	verifySpecs map[string]map[string]string
 	// proofWarned says a config's loader already warned about cases nothing proves
 	// (saxhook.ProofWarnings), so validate doesn't again.
 	proofWarned bool

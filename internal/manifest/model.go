@@ -66,6 +66,11 @@ type Case struct {
 	Turns     []Turn  `json:"turns"`
 	DriveNote string  `json:"drive_note,omitempty"`
 	Grade     []Grade `json:"grade,omitempty"`
+	// Exercise, Verify and ExpectErrors are the case's trying of the work, its reads of the
+	// vendor's state and the error answers it asks for (sax.Case); omitted when it has none.
+	Exercise     *Exercise       `json:"exercise,omitempty"`
+	Verify       []VerifyStep    `json:"verify,omitempty"`
+	ExpectErrors []ExpectedError `json:"expect_errors,omitempty"`
 
 	CantShow []string `json:"cant_show"`
 
@@ -118,6 +123,39 @@ type Assertion struct {
 	Branch []string `json:"branch,omitempty"`
 	Custom bool     `json:"custom,omitempty"`
 	Where  string   `json:"where,omitempty"`
+}
+
+// Exercise is a case's exercise: the app's start command, its ready URL and the requests sax sends
+// it, waits as Go durations.
+type Exercise struct {
+	Start       []string          `json:"start"`
+	Ready       string            `json:"ready"`
+	ReadyWithin string            `json:"ready_within"`
+	Requests    []ExerciseRequest `json:"requests"`
+	Settle      string            `json:"settle"` // "within W, until idle I"
+}
+
+// ExerciseRequest is one request an exercise sends the app.
+type ExerciseRequest struct {
+	ID     string            `json:"id"`
+	Method string            `json:"method"`
+	URL    string            `json:"url"`
+	Header map[string]string `json:"header,omitempty"`
+	Body   string            `json:"body,omitempty"`
+	Within string            `json:"within"`
+}
+
+// VerifyStep is a verify step a case reads the vendor's state with: its name, and, from a config,
+// the step as written (its URL, credential, method, headers and the rest).
+type VerifyStep struct {
+	Name string `json:"name"`
+	Spec string `json:"spec,omitempty"`
+}
+
+// ExpectedError is an error answer a case asks for on purpose.
+type ExpectedError struct {
+	Endpoint string `json:"endpoint"`
+	Statuses []int  `json:"statuses"`
 }
 
 // Turn is one of Drive's turns.

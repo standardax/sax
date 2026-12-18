@@ -231,8 +231,7 @@ func (r *Record) answerOf(q Request) bool {
 	if r.exerciseCase != (q.Source == FromExercise) || q.Source == FromExercise && !r.exercisePhase(q) {
 		return false
 	}
-	h := q.RespHeader
-	if strings.Contains(strings.ToLower(h.Get("Cf-Mitigated")), "challenge") || h.Get("X-Vercel-Mitigated") != "" || h.Get("X-Amzn-Waf-Action") != "" {
+	if edgeMarked(q) {
 		return false
 	}
 	for _, p := range r.answerScope {
@@ -241,6 +240,12 @@ func (r *Record) answerOf(q Request) bool {
 		}
 	}
 	return false
+}
+
+// edgeMarked reports whether a CDN's or WAF's edge marked q's answer as its own (a challenge).
+func edgeMarked(q Request) bool {
+	h := q.RespHeader
+	return strings.Contains(strings.ToLower(h.Get("Cf-Mitigated")), "challenge") || h.Get("X-Vercel-Mitigated") != "" || h.Get("X-Amzn-Waf-Action") != ""
 }
 
 // ---- correlation: an exercise request tied to the exercise's input ----

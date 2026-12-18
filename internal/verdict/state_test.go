@@ -72,8 +72,39 @@ func TestSettleRules(t *testing.T) {
 // The primary void fault is the first in the design's order: the record's, then the config's,
 // the sandbox's, a stand-in key's, a guard's.
 func TestPrimaryVoid(t *testing.T) {
-	f, ok := primaryVoid([]Fault{{Subkind: SubGuard, Effect: FaultVoid}, {Subkind: SubStandIn, Effect: FaultVoid}, {Subkind: SubOffScope, Effect: FaultShown}})
+	f, ok := PrimaryVoid([]Fault{{Subkind: SubGuard, Effect: FaultVoid}, {Subkind: SubStandIn, Effect: FaultVoid}, {Subkind: SubOffScope, Effect: FaultShown}})
 	if !ok || f.Subkind != SubStandIn {
 		t.Errorf("primary %+v", f)
+	}
+}
+
+// Nothing failed: a void of sax's own side of the exercise, a verify read or the evidence judge
+// voids the run, where a guard's or a stand-in key's voids only a failure. The app failing the
+// exercise is named before the agent's unused key. A subkind VoidOrder doesn't name ranks last.
+func TestSettleVoidsAlone(t *testing.T) {
+	held := []Assertion{{Kind: "require", Applied: true, Holds: true, Pass: true, Proves: true}}
+	for _, tc := range []struct {
+		name string
+		v    Run
+		want string
+	}{
+		{"the exercise void", Run{Assertions: held, MissingEvidence: "sax couldn't run the exercise",
+			Faults: []Fault{{Kind: FaultInfra, Subkind: SubExercise, Effect: FaultVoid, Note: "the proxy died"}}}, StateVoid},
+		{"a verify read void", Run{Assertions: held, Faults: []Fault{{Kind: FaultInfra, Subkind: SubVerify, Effect: FaultVoid, Note: "no answer"}}}, StateVoid},
+		{"a guard's void", Run{Assertions: held, Faults: []Fault{{Kind: FaultSetup, Subkind: SubGuard, Effect: FaultVoid, Note: "blocked"}}}, StatePass},
+	} {
+		v := tc.v
+		Settle(&v, RecordFacts{})
+		if v.State != tc.want {
+			t.Errorf("%s: %s (%s), want %s", tc.name, v.State, v.StateWhy, tc.want)
+		}
+	}
+	v := Run{Assertions: held, ExerciseFailed: "the app didn't start", NoKeyedCall: "acme"}
+	Settle(&v, RecordFacts{})
+	if !strings.Contains(v.StateWhy, "the app failed the exercise") {
+		t.Errorf("why %q", v.StateWhy)
+	}
+	if f, _ := PrimaryVoid([]Fault{{Subkind: "from a newer sax", Effect: FaultVoid}, {Subkind: SubGuard, Effect: FaultVoid}}); f.Subkind != SubGuard {
+		t.Errorf("an unknown subkind ranked first: %+v", f)
 	}
 }

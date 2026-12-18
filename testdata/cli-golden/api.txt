@@ -2132,7 +2132,7 @@ type Record struct {
     Record is a session's record.
 
 func (r *Record) AllRequests() Requests
-    AllRequests is the agent's requests and, in a case with an Exercise,
+    AllRequests is the agent's requests and, in a record with an Exercise,
     the exercised app's after them (Source FromExercise, each with its Phase):
     for a Never, or a guard's check, that must see what the app did too. It
     reads no evidence only some records hold, so a record without the exercise

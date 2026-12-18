@@ -397,3 +397,28 @@ func TestRunObjectsFoundByGroups(t *testing.T) {
 		t.Error("found_by applies to a case that isn't exclusive")
 	}
 }
+
+// The exercised app's creates are the run's objects too: cleanup deletes what the app made, after
+// the agent's own.
+func TestRunObjectsTheAppMade(t *testing.T) {
+	withLoopback(t)
+	api := &notesAPI{}
+	srv := httptest.NewServer(api)
+	defer srv.Close()
+	host := strings.TrimPrefix(srv.URL, "http://")
+	c, err := Parse([]byte(notesConfig(srv.URL, "", "", "")), "/suite/vendor.json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := "https://" + host + "/v1/notes"
+	rec := recordOf(t, c, func(f *sax.Fake) {
+		f.Request("POST", u, 201, `{"title": "a"}`).Response(`{"id": "note_A1"}`)
+		f.ExerciseRequest(sax.PhaseRequest("save"), "POST", u, 201, `{"title": "b"}`, `{"id": "note_APP1"}`)
+	})
+	if err := runSteps(newFakeSetup(), nil, rec, c.cleanupOf(t, "use/x"), true); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(api.deleted, []string{"note_A1", "note_APP1"}) {
+		t.Errorf("deleted %v", api.deleted)
+	}
+}

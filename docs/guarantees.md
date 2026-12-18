@@ -599,7 +599,12 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   on them, through values and conditions too (`TestExerciseProof`, `TestExerciseCorrelation`,
   `TestExercisePhaseEligibility`, `TestWitnessCount`, `TestTransitionAcrossExercise`, `TestTransitionWindow`,
   `TestTransitionTokenObject`, `TestLegacyRecordUnderAnExercise`, `TestNeedsThroughValuesAndConditions`,
-  `TestExerciseRequestsInNevers`, `TestExerciseKeyRule`). A config refuses a case whose deciding requirement could
+  `TestExerciseRequestsInNevers`, `TestExerciseKeyRule`). sax's own side failing the exercise, a verify read or the
+  evidence judge voids a run nothing failed; an app that failed the exercise, and a record without the case's evidence,
+  are also written as a failed requirement and an incomplete verdict, so a reader that predates them never settles
+  pass (`TestSettleVoidsAlone`, `TestExerciseFactsForOlderReaders`). A Go suite's exercise, expected errors and verify
+  step names are validated as a config's are (`TestExerciseValidated`, `TestV2CaseRefusals`). An expected error is
+  only the vendor's own answer from a credential's scope (`TestExpectedErrorFilter`). A config refuses a case whose deciding requirement could
   prove it by the app's requests or a transition untied to the exercise's input (`TestExerciseProofTies`). An `Either`
   whose holding branch can't prove the task grades its judged branch, and proves only on what held
   (`TestCompositeProofHeld`). Without an exercise, a transition proves only with the agent's answered write between its

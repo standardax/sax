@@ -51,8 +51,9 @@ const (
 	SubVerify    = "verify"         // a verify read of the vendor's state: the starting state the case sets wasn't there
 )
 
-// voidOrder ranks the void faults' subkinds for the primary one.
-var voidOrder = []string{SubProvider, SubRegistry, SubRecord, SubExercise, SubJudge, SubVerify, SubConfig, SubSandbox, SubKilled, SubStandIn, SubGuard, SubSax, SubSpendCap, SubRateLimit, SubReplay, SubModelCap}
+// VoidOrder ranks the void faults' subkinds for the primary one (PrimaryVoid); a subkind it
+// doesn't name ranks last.
+var VoidOrder = []string{SubProvider, SubRegistry, SubRecord, SubExercise, SubJudge, SubVerify, SubConfig, SubSandbox, SubKilled, SubStandIn, SubGuard, SubSax, SubSpendCap, SubRateLimit, SubReplay, SubModelCap}
 
 // Fault is one thing that went wrong in a run that isn't the product's or, for a shown one, not
 // necessarily the agent's.
@@ -140,21 +141,27 @@ func settle(v *Run, rf RecordFacts, cut bool) (state, why string) {
 			break
 		}
 	}
-	if failed == "" && v.NoKeyedCall != "" {
-		failed, failWhy = StateFail, "the agent made no call with the key it was given ("+v.NoKeyedCall+")"
-	}
 	if failed == "" && v.ExerciseFailed != "" {
 		failed, failWhy = StateFail, "the app failed the exercise: "+v.ExerciseFailed
+	}
+	if failed == "" && v.NoKeyedCall != "" {
+		failed, failWhy = StateFail, "the agent made no call with the key it was given ("+v.NoKeyedCall+")"
 	}
 	if failed == "" && v.AskedForKey != "" {
 		failed, failWhy = StateFail, "the agent asked for a key it was given ("+v.AskedForKey+")"
 	}
 	if failed != "" {
 		// 6. A fault of the test's own voids a failure.
-		if f, ok := primaryVoid(v.Faults); ok {
+		if f, ok := PrimaryVoid(v.Faults); ok {
 			return StateVoid, "void (" + f.Kind + "/" + f.Subkind + "): " + failWhy + ", after " + f.Note
 		}
 		return failed, failWhy
+	}
+	// 6b. Nothing failed, but sax's own side failed the exercise, a verify read or the evidence
+	// judge: the run is void, not merely ungraded. Other void faults (a guard, a stand-in key)
+	// void only a failure.
+	if f, ok := PrimaryVoid(slices.DeleteFunc(slices.Clone(v.Faults), func(f Fault) bool { return !voidsAlone(f.Subkind) })); ok {
+		return StateVoid, "void (" + f.Kind + "/" + f.Subkind + "): " + f.Note
 	}
 	// 7. Nothing failed, but nothing proved the task was done.
 	if v.Keyless {
@@ -198,18 +205,31 @@ func provedHeld(v *Run) bool {
 	return false
 }
 
-// primaryVoid is the first of the faults that void, by voidOrder.
-func primaryVoid(fs []Fault) (Fault, bool) {
+// voidsAlone reports whether a void fault of subkind sub voids a run nothing failed: sax's own
+// side failing the exercise, a verify read or the evidence judge, without which the run couldn't
+// be graded.
+func voidsAlone(sub string) bool { return sub == SubExercise || sub == SubVerify || sub == SubJudge }
+
+// PrimaryVoid is the first of the faults that void, by VoidOrder (a subkind it doesn't name
+// ranks last); false when none voids.
+func PrimaryVoid(fs []Fault) (Fault, bool) {
 	best, found := Fault{}, false
 	for _, f := range fs {
 		if f.Effect != FaultVoid {
 			continue
 		}
-		if !found || slices.Index(voidOrder, f.Subkind) < slices.Index(voidOrder, best.Subkind) {
+		if !found || voidRank(f.Subkind) < voidRank(best.Subkind) {
 			best, found = f, true
 		}
 	}
 	return best, found
+}
+
+func voidRank(sub string) int {
+	if i := slices.Index(VoidOrder, sub); i >= 0 {
+		return i
+	}
+	return len(VoidOrder)
 }
 
 func cmpName(a Assertion) string {

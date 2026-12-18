@@ -180,6 +180,10 @@ func (l *loader) selector(n *node, c ctx) *selector {
 		d := *l.oc.deliv
 		base = &selector{kind: "commands", b: func(e env) any { return saxhook.DeliverableRuns(e.r, d).(sax.Commands) }}
 	case "graded_requests", "exercise_answers", "verify_reads":
+		if name, _ := l.str(v); c == ctxDrive && (start != "graded_requests" || name == exerciseGrade && l.version >= suiteV2) {
+			l.bad(v.path, "%s reads what sax does after the session (the exercise, verify reads): not in a drive condition", quoteKey(start))
+			return nil
+		}
 		if base = l.gradedSelector(start, v); base == nil {
 			return nil
 		}
@@ -403,6 +407,10 @@ func (l *loader) filter(kind, k string, v *node, c ctx) filterB {
 			}
 			return func(_ env, x any) any { return x.(sax.Requests).BlockedBy(g) }
 		case "phase", "expected_error":
+			if c == ctxDrive && k == "phase" {
+				l.bad(v.path, `"phase" reads what sax does after the session (the exercise, verify reads): not in a drive condition`)
+				return nil
+			}
 			return l.v2Filter(k, v)
 		}
 	case "tool_calls":
