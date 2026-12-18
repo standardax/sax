@@ -355,11 +355,48 @@ func (r *Record) exercisePhase(q Request) bool {
 	if e == nil {
 		return false
 	}
+	n := r.declaredAnswers()
 	if q.Phase == PhaseSettle {
-		return len(e.Answers) > 0
+		return n > 0
 	}
 	id, ok := strings.CutPrefix(q.Phase, rec.PhaseRequestPrefix)
-	return ok && id != "" && slices.ContainsFunc(e.Answers, func(a rec.ExerciseAnswer) bool { return a.ID == id })
+	return ok && id != "" && slices.ContainsFunc(e.Answers[:n], func(a rec.ExerciseAnswer) bool { return a.ID == id })
+}
+
+// declaredAnswers is how many of the record's exercise answers, from the first, are the case's
+// declared requests in order: each the declared request at its place (its ID, its method, and its
+// URL with the run's token in place, its query aside). An answer past them isn't the exercise's,
+// so neither it nor the app's requests in its phase witness anything. All of them when the record
+// is judged outside a case (no declaration to check).
+func (r *Record) declaredAnswers() int {
+	if r == nil || r.r == nil || r.r.Exercise == nil {
+		return 0
+	}
+	as := r.r.Exercise.Answers
+	if r.exerciseDecl == nil {
+		return len(as)
+	}
+	decl := r.exerciseDecl.Requests
+	for i, a := range as {
+		if i >= len(decl) || a.ID != decl[i].ID || !strings.EqualFold(a.Method, cmp.Or(decl[i].Method, "GET")) ||
+			urlBase(a.URL) != urlBase(runTokenTmpl.ReplaceAllLiteralString(decl[i].URL, r.r.RunToken)) {
+			return i
+		}
+	}
+	return len(as)
+}
+
+// runTokenTmpl is {{run.token}} in a declared request, as the runner fills it.
+var runTokenTmpl = regexp.MustCompile(`\{\{\s*run\.token\s*\}\}`)
+
+// urlBase is a URL's scheme, host and path, its query and fragment aside ("" when it doesn't parse).
+func urlBase(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	u.RawQuery, u.Fragment, u.RawFragment, u.User = "", "", "", nil
+	return u.String()
 }
 
 // genericHeaders are request headers that never tie a request to the exercise's input: any client

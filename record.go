@@ -53,6 +53,10 @@ type Record struct {
 	// retryCase says the case being judged has a Retry (set by judge): only then is a turn named
 	// "retry" the agent's try under an exercise prompt (promptTurnOf).
 	retryCase bool
+	// exerciseDecl is the case's exercise (set by judge): the record's answers count only as far as
+	// they are its declared requests, in order (declaredAnswers). nil: not checked (a record judged
+	// outside a case).
+	exerciseDecl *Exercise
 	// localCase is the case's Local, with an exercise (set by judge): the app's answer to an
 	// exercise request, holding the run's token, may prove its task (ReadsExerciseAnswer).
 	localCase bool

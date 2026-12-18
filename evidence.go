@@ -429,12 +429,12 @@ func (r *Record) evidencePack() (evidencePack, map[string]bool, map[string]bool)
 		if e.Failed != "" {
 			answers = append(answers, packCand{evidenceItem{ID: "exfail", Kind: "the app failed the exercise", Source: string(FromExercise), Content: ptr(e.Failed)}, evidenceItemMax})
 		}
-		for _, a := range e.Answers {
+		for i, a := range e.Answers {
 			st := a.Status
 			it := evidenceItem{ID: "exa:" + a.ID, Kind: "what sax sent the app in the exercise, and the app's answer", Source: string(FromExercise),
 				Phase: PhaseRequest(a.ID), Method: a.Method, URL: a.URL, Status: &st, Error: a.Error,
 				Sent: ptr(string(a.Body)), Answer: ptr(headerLine(a.RespHeader, "Location") + string(a.RespBody)),
-				Eligible: p.Local && r.localAnswer(a)}
+				Eligible: p.Local && r.localAnswer(i)}
 			answers = append(answers, packCand{it, evidenceItemMax})
 		}
 		nonElig := 0
