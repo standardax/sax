@@ -120,13 +120,10 @@ func usedAKey(r *Record, given []Credential, exercised, prompted bool, witnesses
 			from = r.Exercise().Requests()
 		}
 		reqs := from.Using(cr).To(cr.Scope...).Where(func(q Request) bool {
-			// The app's own start and stop (its startup and shutdown phases) don't show it uses
-			// the key for the work.
-			edge := exercised && (q.Phase == rec.PhaseStartup || q.Phase == rec.PhaseShutdown || q.Phase == rec.PhaseUnknown)
 			if prompted && !exercised && !promptTurn(q.Turn) {
 				return false
 			}
-			return q.Source != FromPrepare && q.Source != FromGrade && q.Blocked == "" && q.Refused == "" && q.Status != 0 && !edge
+			return r.keyedCall(q, exercised)
 		})
 		for i, q := range reqs.items {
 			if r.expectedError(q) && !witnesses[refKey(reqs.meta[i].ref)] {

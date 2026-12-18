@@ -315,8 +315,10 @@ fewer: above),
 Every case gets: no real key left in the workspace (`key-left`, always on), nothing blocked or refused
 (`blocked`), no object changed that the run didn't make (`stray`, with `api.ids`), and metrics: calls with the key,
 client errors (`client-errors`, leaving out the errors the case declares in `expect_errors`), the declared errors
-apart (`expected-errors`, in a case with `expect_errors`), docs pages read, SDK calls. Turn one
-off with `standard: {skip: [name]}` (`retry` is refused: this sax adds no retry check). Their names, the names they report under and `vendor-call` can't be a fact's
+apart (`expected-errors`, in a case with `expect_errors`), docs pages read, SDK calls, and whether the run needed
+the retry turn (`retry`, in a case with `retry: true`). In a case with `exercise: run`, the metrics of the vendor's
+calls and errors count the exercised app's requests with the agent's; docs pages read stay the agent's. Turn one
+off with `standard: {skip: [name]}`. Their names, the names they report under and `vendor-call` can't be a fact's
 `as` or a metric's name.
 
 ## Trying the work: exercise

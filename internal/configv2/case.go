@@ -174,7 +174,7 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 			add(st, factOrigin(f), f.n)
 		}
 	}
-	std, origins := e.standardChecks(c, cc, e.standardSkips(c.Get("standard"), id), false)
+	std, origins := e.standardChecks(c, cc, e.standardSkips(c.Get("standard"), id), cc.retry != nil)
 	for i, st := range std {
 		add(st, origins[i], nil)
 	}

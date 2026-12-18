@@ -84,8 +84,11 @@ type ExerciseSettle struct{ Within, UntilIdle time.Duration }
 
 // ExpectedError is an error answer a case's task asks for on purpose: Endpoint is "METHOD /path"
 // (METHOD or *; {id} for one segment, a trailing /* for the rest) and Statuses its error statuses.
-// Requests().ExpectedError() keeps the calls that ended in one. Such a call, answered, counts
-// toward the rule that the agent used its key, as any answered call does.
+// Requests().ExpectedError() keeps the calls that ended in one. A declared 4xx, other than a 401,
+// 403, 407 or 429 (a refusal or a limit), may prove the task as a 2xx answer does, read with To
+// and WithResp; a declared 5xx never proves. Such a call counts toward the rule that the agent
+// used its key only as the witness of a proving check that held: an incidental declared error
+// never shows the key was used.
 type ExpectedError struct {
 	Endpoint string
 	Statuses []int
@@ -106,8 +109,7 @@ func (e ExpectedError) matches(q Request) bool {
 // refusal, a fix recording or shim, an edge's mark, or the proxy's own 502 for a host it couldn't
 // reach.
 func (r *Record) expectedError(q Request) bool {
-	if r == nil || q.URL == nil || q.Blocked != "" || q.Refused != "" || q.replayed || q.Lookup != "" || edgeMarked(q) ||
-		q.Status == 502 && string(q.RespBody) == rec.BadGatewayBody {
+	if r == nil || q.URL == nil || !vendorAnswered(q) {
 		return false
 	}
 	if !slices.ContainsFunc(r.expectErrors, func(e ExpectedError) bool { return e.matches(q) }) {
@@ -231,7 +233,7 @@ func phaseIn(phase string, phases []string, last string) bool {
 // ExpectedError keeps the requests that ended in an error the case's task asks for on purpose
 // (Case.ExpectErrors): the vendor's own 4xx or 5xx answer from a credential's scope. In place of
 // OK, with To and a read of the answer (WithResp), a 4xx one proves the task as a 2xx answer does:
-// a deliberate rejection the task asks for.
+// a deliberate rejection the task asks for (never a 401, 403, 407 or 429, a refusal or a limit).
 func (x Requests) ExpectedError() Requests {
 	return Requests{x.with(reqFilt(words(slotQual, "ending in an error the task asks for").gated(gateExpected),
 		predEval(func(e *Request, _ *evMeta) bool { return x.rec.expectedError(*e) }),

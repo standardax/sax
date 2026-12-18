@@ -159,6 +159,40 @@ func TestCaseTurns(t *testing.T) {
 	}
 }
 
+// A retry condition reads the agent's requests as grading does: an error the case expects, which
+// the agent met on purpose, keeps the retry from firing.
+func TestRetryReadsExpectedErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		cond func(r *Record) Assertion
+		want []string
+	}{
+		{"the expected error happened", func(r *Record) Assertion { return r.Requests().ExpectedError().Exists() }, []string{"start", "exercise"}},
+		{"nothing but it", func(r *Record) Assertion { return r.Requests().NotExpectedError().Exists().Not() }, []string{"start", "exercise"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := promptCase(sentCheck)
+			c.ExpectErrors = []ExpectedError{{Endpoint: "POST /emails", Statuses: []int{422}}}
+			c.Drive = func(d *Driver) { d.Start() }
+			c.Retry = tc.cond
+			turns, incomplete := scriptedDrive(nil, c, func(f *Fake, kind, name, msg string) string {
+				if name == turnExercise {
+					f.Request("POST", "api.acme.example/emails", 422, `{"to": "not-an-address"}`).Response(`{"error": "invalid to"}`).Turn(name)
+					f.r.Requests[len(f.r.Requests)-1].Using = []string{"acme"}
+				}
+				return "Done."
+			}, nil)
+			var got []string
+			for _, tr := range turns {
+				got = append(got, tr.Name)
+			}
+			if strings.Join(got, ",") != strings.Join(tc.want, ",") {
+				t.Errorf("turns %v, want %v (%s)", got, tc.want, incomplete)
+			}
+		})
+	}
+}
+
 // A retry condition that reads what exists only after the last turn, or a judge, is refused; an
 // exercise prompt beside an Exercise, OneOff or an empty text, and a turn limit that can't fit
 // the added turns, too.
