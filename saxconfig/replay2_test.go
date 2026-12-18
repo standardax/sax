@@ -335,7 +335,7 @@ func TestFormat2Fidelity(t *testing.T) {
 		Verify: map[string][]rec.Request{"sub": {{Event: rec.Event{Phase: "after", At: 201 * time.Second}, Method: "POST", URL: "https://api.billing.example/v1/q", Status: 200, Blocked: "g", TokenURL: true}}}}
 	b, _ := json.Marshal(r)
 	dir := t.TempDir()
-	vb, _ := json.Marshal(verdict.Run{State: verdict.StateNotGraded}) // as the record grades: the import checks parity
+	vb, _ := json.Marshal(verdict.Run{State: verdict.StateFail}) // as the record grades (the replayed call proves nothing): the import checks parity
 	if err := os.WriteFile(filepath.Join(dir, "verdict.json"), vb, 0o644); err != nil {
 		t.Fatal(err)
 	}
