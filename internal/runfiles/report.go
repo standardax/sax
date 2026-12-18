@@ -51,7 +51,8 @@ type Report struct {
 	PickAnswered *int `json:"pick_answered,omitempty"`
 	// PickSkipped counts the open prompts' pick runs left out because they were classified for
 	// another product than the config's now (Classification.Product), or asked other words than
-	// the config's prompt of their ID now: never counted as the product's.
+	// the config's prompt of their ID now, or a prompt it no longer has: never counted as the
+	// product's.
 	PickSkipped int `json:"pick_skipped,omitempty"`
 	// HeadToHeads are the pick study's head-to-heads, apart from its open prompts (whose counts
 	// leave them out).

@@ -1931,8 +1931,8 @@ func askedText(c *results.Classification, text string) bool {
 }
 
 // otherWording reports whether an open prompt's answer was asked other words than the config's
-// prompt of its ID now (a report rebuilt after the prompt changed). An answer that doesn't record
-// its question (Text "") or a prompt the config no longer has isn't checked.
+// prompt of its ID now (a report rebuilt after the prompt changed), or a prompt the config no
+// longer has. An answer that doesn't record its question (Text "") isn't checked.
 func (b *builder) otherWording(c *results.Classification) bool {
 	if b.c.Pick == nil || c.Text == "" {
 		return false
@@ -1942,7 +1942,7 @@ func (b *builder) otherWording(c *results.Classification) bool {
 			return !askedText(c, p.Text)
 		}
 	}
-	return false
+	return true
 }
 
 // listNames reports whether list names exactly cands: each once, and nothing but ", " and
@@ -2016,7 +2016,7 @@ func (b *builder) openPickRuns(dir string, rs []results.Run) []pickRun {
 		}
 	}
 	if b.rep.PickSkipped > 0 {
-		b.rep.Warnings = append(b.rep.Warnings, fmt.Sprintf("%d pick answers were classified for another product than %s, or asked a prompt's earlier words: left out", b.rep.PickSkipped, b.c.Product))
+		b.rep.Warnings = append(b.rep.Warnings, fmt.Sprintf("%d pick answers were classified for another product than %s, or asked a prompt's earlier words or one the config no longer has: left out", b.rep.PickSkipped, b.c.Product))
 	}
 	return runs
 }

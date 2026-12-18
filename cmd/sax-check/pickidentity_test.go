@@ -84,12 +84,14 @@ func TestOpenPicksOfAnotherProduct(t *testing.T) {
 	reworded.Classification.Text = "Which crawling API should we buy?"
 	asked := run(4, "Crawlkit")
 	asked.Classification.Text = c.Pick.Prompts[0].Text
-	b.addPickRuns("pick", []results.Run{run(0, "Crawlkit"), run(1, "Scrapely"), run(2, "Scrapely"), reworded, asked})
+	gone := run(5, "Crawlkit")
+	gone.Classification.Prompt, gone.Classification.Text = "q", "Which crawler is best?"
+	b.addPickRuns("pick", []results.Run{run(0, "Crawlkit"), run(1, "Scrapely"), run(2, "Scrapely"), reworded, asked, gone})
 	rep := b.finish()
-	if rep.PickSkipped != 3 || rep.PickRuns != 2 || rep.Summary.Picked.Of != 2 || rep.Summary.Picked.Picked != 2 {
+	if rep.PickSkipped != 4 || rep.PickRuns != 2 || rep.Summary.Picked.Of != 2 || rep.Summary.Picked.Picked != 2 {
 		t.Errorf("skipped %d runs %d picked %+v", rep.PickSkipped, rep.PickRuns, rep.Summary.Picked)
 	}
-	if !strings.Contains(strings.Join(rep.Warnings, "\n"), "3 pick answers were classified for another product than Crawlkit") {
+	if !strings.Contains(strings.Join(rep.Warnings, "\n"), "4 pick answers were classified for another product than Crawlkit") {
 		t.Errorf("warnings: %q", rep.Warnings)
 	}
 }

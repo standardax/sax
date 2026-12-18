@@ -592,7 +592,8 @@ described the way a buyer would, and sax names the candidates, never the author:
   `pillars.preference.head_to_head`, and a brief line ("Named against Idwell and Checkpoint KYC: picked in 5 of 6
   classified answers"). An answer counts only when its question was the config's now (the use case and candidates as
   sax names them) and it was classified for the config's product; the rest are left out and counted (`skipped`), as are
-  open-prompt answers classified for another product (`pick_skipped`). A head-to-head with a classified answer
+  open-prompt answers classified for another product, or asked a prompt's earlier words or a prompt the config no
+  longer has (`pick_skipped`). A head-to-head with a classified answer
   measures Preference (`pillars.preference.tested`) though the open prompts didn't. Head-to-heads go beside the open prompts, which a pick study still needs. The estimate counts
   their runs.
 
