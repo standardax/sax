@@ -364,29 +364,48 @@ func itemsOf(n *Node) []*Node {
 	return n.Items
 }
 
-// needsEngine refuses a construct this sax can't run yet: it needs the engine's support for the
-// exercise phase, verify steps or the evidence judge. The construct is read and checked first.
-// preference lowers preference: v1's pick study (pick), its peers apart (peers), every other
-// field as v1's pick has it; the v1 loader checks them (docs/check/config.md, "The pick study and
-// peers").
+// preference lowers preference: v1's pick study (pick), its peers apart (peers), every field
+// typed and checked by the tables (the preference object), then by the v1 loader as sax-check
+// checks a vendor.json's pick (docs/check/config.md, "The pick study and peers").
 func (e *expander) preference(doc *obj, n *Node) {
 	if n.Kind != Map {
-		e.d.errAt(n, "V-TYPE", "preference is a map: segment, prompts, peers, head_to_head…", "write it as v1's pick, with its peers inside")
-		return
+		return // the top level's check said so
 	}
 	pick := newObj()
 	for _, k := range n.Keys {
+		v := typed(n.Fields[k], fieldType("preference", k))
 		if k == "peers" {
-			doc.set("peers", typed(n.Fields[k], "free"))
-			e.mark("/peers", n.Fields[k])
+			doc.set("peers", v)
+			e.markTree("/peers", n.Fields[k])
 			continue
 		}
-		pick.set(k, typed(n.Fields[k], "free"))
+		pick.set(k, v)
+		e.markTree("/pick/"+k, n.Fields[k])
 	}
 	doc.set("pick", pick)
 	e.mark("/pick", n)
 }
 
+// markTree records that ptr and everything below it came from n and its parts.
+func (e *expander) markTree(ptr string, n *Node) {
+	if n == nil {
+		return
+	}
+	e.mark(ptr, n)
+	switch n.Kind {
+	case Map:
+		for _, k := range n.Keys {
+			e.markTree(ptr+"/"+k, n.Fields[k])
+		}
+	case List:
+		for i, it := range n.Items {
+			e.markTree(fmt.Sprintf("%s/%d", ptr, i), it)
+		}
+	}
+}
+
+// needsEngine refuses a construct this sax can't run yet: it needs the engine's support for the
+// exercise phase, verify steps or the evidence judge. The construct is read and checked first.
 func (e *expander) needsEngine(n *Node, what, why string) {
 	e.d.errAt(n, "V-NEEDS-ENGINE", fmt.Sprintf("this sax can't run %s yet: it needs %s, which its engine doesn't have", what, why),
 		"use a sax release whose engine supports it, or leave it out")

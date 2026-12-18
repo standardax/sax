@@ -142,3 +142,22 @@ func TestPreferenceConfigCheck(t *testing.T) {
 		t.Errorf("%v", ds)
 	}
 }
+
+// TestPreferenceGuardsWarn: config check says when preference run would refuse the config for its
+// guards' form, and not otherwise.
+func TestPreferenceGuardsWarn(t *testing.T) {
+	head := "version: 2\nproduct: Veridex Identity\ndomains: [veridex.example]\ndocs: [https://docs.veridex.example]\n" +
+		"api: {base: 'https://api.veridex.example', key: VERIDEX_API_KEY, secret: VERIDEX_TEST_KEY, class: test}\n"
+	pref := "preference:\n  peers: [{name: Idwell, domains: [idwell.example]}]\n  prompts: [{id: kyc, text: 'We add identity checks to signup, US only. Which API should we use?'}]\n"
+	for guards, want := range map[string]bool{
+		"guards:\n  - no-production: {hosts: [live.veridex.example]}\n":                                               false,
+		"guards:\n  - {name: g, method: DELETE, urls: [api.veridex.example/users/*], when_param: {live: \"true\"}}\n": true,
+	} {
+		dir := t.TempDir()
+		os.WriteFile(filepath.Join(dir, "sax.yaml"), []byte(head+guards+pref), 0o600)
+		ds := checkDiagnostics(filepath.Join(dir, "sax.yaml"))
+		if got := slices.ContainsFunc(ds, func(d configv2.Diagnostic) bool { return d.Code == "W-PREFERENCE-GUARDS" }); got != want {
+			t.Errorf("%q: %v (%v)", guards, got, ds)
+		}
+	}
+}

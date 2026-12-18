@@ -177,7 +177,7 @@ func configCheck(path, format string, stdout, stderr io.Writer) int {
 }
 
 // loadCodeRE is a v1 problem's own finding code at the start of its message.
-var loadCodeRE = regexp.MustCompile(`^([VW]-[A-Z][A-Z0-9-]+) (.*)$`)
+var loadCodeRE = regexp.MustCompile(`^(V-[A-Z][A-Z0-9-]+) (.*)$`)
 
 // checkDiagnostics are every finding config check reports for the config at path.
 func checkDiagnostics(path string) configv2.Diagnostics {
@@ -221,6 +221,11 @@ func checkDiagnostics(path string) configv2.Diagnostics {
 	}
 	for _, f := range c.Findings {
 		ds = append(ds, configv2.Diagnostic{File: f.Path, Code: "V-FOLDER", Level: configv2.Error, Message: f.Message})
+	}
+	if vc, err := LoadConfig(path); err == nil && vc.Pick != nil && vc.guardsLeft != nil {
+		ds = append(ds, configv2.Diagnostic{File: filepath.Base(path), Code: "W-PREFERENCE-GUARDS", Level: configv2.Warning,
+			Message: "preference run refuses this config: its guards are in the config-suite form, which sax-check's pick step doesn't apply",
+			Fix:     "keep the pick study in a config of its own, without those guards (its runs carry no key)"})
 	}
 	for _, r := range append(c.RunTests(), c.RunGuardTests()...) {
 		if len(r.Failures) > 0 {

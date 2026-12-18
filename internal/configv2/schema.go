@@ -85,7 +85,7 @@ var (
 		{"step_sets", "map:free", false, "", "named lists of long-form steps (v1)"},
 		{"run_objects", "v1s", false, "", "objects cleanup deletes (v1)"},
 		{"crawl", "v1", false, "", "v1"},
-		{"preference", "v1", false, "", "the pick study: v1's pick (segment, prompts, head_to_head, runs, modes, current, outdated, followup, runners), with its peers inside"},
+		{"preference", "@preference", false, "", "the pick study: which product agents pick (docs/check/config.md, \"The pick study and peers\")"},
 		{"cases", "[]@case", false, "", "the tasks"},
 		{"tests", "v1s", false, "", "offline tests, in v1 form"},
 		{"guard_tests", "v1s", false, "", "guard tests, in v1 form"},
@@ -103,6 +103,42 @@ var (
 		{"ids", "@ids", false, "", "what the API's object IDs look like (the stray check)"},
 		{"sdk", "text", false, "", "a regular expression for the SDK's User-Agent"},
 		{"graphql", "url", false, "", "the GraphQL endpoint, when there is one"},
+	}})
+	_ = def(object{Name: "preference", Fields: []field{
+		{"segment", "text", false, "", "who the prompts speak for"},
+		{"peers", "[]@peer", true, "", "the competitors the answers are counted against"},
+		{"prompts", "[]@pick_prompt", true, "", "open questions that never name the product"},
+		{"head_to_head", "[]@head_to_head", false, "", "the product against named peers, in a use case"},
+		{"runs", "int", false, "5", "runs of each prompt per harness and mode"},
+		{"modes", "texts", false, "[search]", "search | plain | research"},
+		{"current", "texts", false, "", "current versions and setups of the product"},
+		{"outdated", "texts", false, "", "outdated ones"},
+		{"followup", "bool", false, "false", "ask each run to compare its pick with the alternatives"},
+		{"repo", "text", false, "", "a starter folder the agent works in"},
+		{"runners", "[]@pick_runner", false, "", "harness and model pairs, in place of each harness's pick model"},
+	}})
+	_ = def(object{Name: "peer", Fields: []field{
+		{"name", "text", true, "", "its name"},
+		{"domains", "texts", false, "", "its hosts, or a host and a path prefix"},
+		{"aliases", "texts", false, "", "other names for it"},
+		{"ambiguous", "bool", false, "false", "its name is a common word: counted only beside an alias or a link"},
+		{"home", "url", false, "", "its home page, for -with-peers"},
+		{"docs", "texts", false, "", "its docs, for -with-peers"},
+		{"terms_bar_benchmarking", "bool", false, "false", "its terms forbid benchmarking: -with-peers skips it"},
+	}})
+	_ = def(object{Name: "pick_prompt", Fields: []field{
+		{"id", "text", true, "", "lower-case letters, digits and -"},
+		{"text", "text", true, "", "one buyer's question, never naming the product"},
+	}})
+	_ = def(object{Name: "head_to_head", Fields: []field{
+		{"id", "text", true, "", "lower-case letters, digits and -"},
+		{"candidates", "texts", true, "", "the product and peers by name, 2 to 4"},
+		{"use_case", "text", true, "", "the job, in two sentences or more, naming no candidate"},
+		{"runs", "int", false, "twice the candidates", "runs per harness and mode, spread over the orders"},
+	}})
+	_ = def(object{Name: "pick_runner", Fields: []field{
+		{"harness", "text", true, "", "a harness sax runs"},
+		{"model", "text", true, "", "the model its pick runs use"},
 	}})
 	_ = def(object{Name: "ids", Fields: []field{
 		{"shape", "text", true, "", "a regular expression every ID matches"},

@@ -188,8 +188,10 @@ a later release.
 ## Preference
 
 `preference:` is the pick study: v1's [`pick`](config.md#the-pick-study-and-peers) with its `peers` inside, the
-same fields and the same checks, [head-to-heads](config.md#head-to-heads) included. A config may hold only a
-preference (no cases): `sax-check preference run` runs it.
+same fields, typed and checked as every v2 key is, then by pick's own checks, [head-to-heads](config.md#head-to-heads)
+included. A config may hold only a preference (no cases): `sax-check preference run` runs it. preference run refuses
+a config whose guards are in the config-suite form (conditions, named patterns, case scopes): `config check` warns
+(`W-PREFERENCE-GUARDS`); keep the pick study in a config of its own.
 
 ```yaml
 version: 2

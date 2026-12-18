@@ -3,6 +3,7 @@ package configv2
 import (
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -35,5 +36,29 @@ preference:
 	}
 	if doc.Pick["segment"] == nil || doc.Pick["head_to_head"] == nil || doc.Pick["peers"] != nil || len(doc.Peers) != 1 || doc.Peers[0]["name"] != "Idwell" {
 		t.Errorf("%s", exp.Document)
+	}
+}
+
+// TestPreferenceChecked: a preference's keys are the tables' (a typo is V-UNKNOWN at its line,
+// a number where text goes is text), and its findings point at their own lines.
+func TestPreferenceChecked(t *testing.T) {
+	head := "version: 2\nproduct: Veridex Identity\ndomains: [veridex.example]\ndocs: [https://docs.veridex.example]\n"
+	dir := write(t, map[string]string{"sax.yaml": head + "preference:\n  segmnt: x\n  peers:\n    - {name: 2048, domains: [idwell.example]}\n  prompts:\n    - {id: kyc, text: 'Which API should we use?'}\n"})
+	exp, ds := Load(filepath.Join(dir, "sax.yaml"))
+	var unknown bool
+	for _, d := range ds {
+		unknown = unknown || d.Code == "V-UNKNOWN" && d.Line == 6
+	}
+	if !unknown {
+		t.Errorf("a typo: %v", ds)
+	}
+	_ = exp
+	dir = write(t, map[string]string{"sax.yaml": head + "preference:\n  peers:\n    - {name: 2048, domains: [idwell.example]}\n  prompts:\n    - {id: kyc, text: 'Which API should we use?'}\n"})
+	exp, ds = Load(filepath.Join(dir, "sax.yaml"))
+	if exp == nil || ds.HasErrors() || !strings.Contains(string(exp.Document), `"name": "2048"`) {
+		t.Fatalf("%v %s", ds, exp.Document)
+	}
+	if p := exp.SourceMap["/pick/prompts/0"]; p.Line != 9 {
+		t.Errorf("/pick/prompts/0 at %v", p)
 	}
 }
