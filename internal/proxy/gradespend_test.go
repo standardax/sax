@@ -91,8 +91,9 @@ func TestGradeVendorCapApart(t *testing.T) {
 // The other way: grading's spend never counts against the agent's cap. Grading spends first
 // here (as a stand-in for any order), and the agent's whole $0.80 is still there.
 func TestGradeSpendLeavesTheAgentsCap(t *testing.T) {
-	sp := newSpending(Config{OutDir: t.TempDir(), VendorUSD: 0.8, GradeVendorUSD: 0.4, HostSpendFile: filepath.Join(t.TempDir(), "h.json"),
-		Charges: []Charge{{Method: "POST", To: spec("api.mail.test", "/send"), USD: 0.4}}})
+	cfg := Config{OutDir: t.TempDir(), VendorUSD: 0.8, GradeVendorUSD: 0.4, HostSpendFile: filepath.Join(t.TempDir(), "h.json"),
+		Charges: []Charge{{Method: "POST", To: spec("api.mail.test", "/send"), USD: 0.4}}}
+	sp := newSpending(cfg, &hostReader{file: cfg.HostSpendFile})
 	if !sp.grade.reserve(0.4) {
 		t.Fatal("grading's first")
 	}
@@ -131,7 +132,8 @@ func TestGradeVendorCapSharedWithMeter(t *testing.T) {
 		}
 		return *s.Grade, nil
 	}, func(h HostSpend) error {
-		h.Grading = true
+		// As the runner posts it: Grader.Client's spend on grading's side (GradeUSD).
+		h = HostSpend{GradeUSD: h.USD, GradeUncounted: h.Uncounted, Grading: true}
 		b, _ := json.Marshal(h)
 		return os.WriteFile(hostFile, b, 0o600)
 	})
@@ -190,7 +192,7 @@ func TestGradeVendorCapHostFile(t *testing.T) {
 	if got := e.send("/send"); got != 402 {
 		t.Errorf("a negative uncounted count let a charge through: %d", got)
 	}
-	writeHost(t, hostFile, HostSpend{Uncounted: 1, Grading: true})
+	writeHost(t, hostFile, HostSpend{GradeUncounted: 1, Grading: true})
 	if got := e.send("/send"); got != 402 {
 		t.Errorf("the host's unknown spend let grading's charge through: %d", got)
 	}

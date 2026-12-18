@@ -302,7 +302,9 @@ type run struct {
 	verifySkipped    bool // the read after the session didn't run (the run was canceled): Unobserved
 	setupSpent       proxy.Spend
 	hostFolded       proxy.Spend // what foldHostSpend has added so far
-	stepsMu          sync.Mutex  // steps.jsonl's writes
+	// verifyFoldedBlocked is how many verify reads foldHostSpend counted refused so far.
+	verifyFoldedBlocked int
+	stepsMu             sync.Mutex // steps.jsonl's writes
 
 	prices   map[string]price.Price
 	custom   *price.Custom // the -prices table read (nil for none): its lines for the run's models go in the record

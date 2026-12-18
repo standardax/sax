@@ -119,6 +119,8 @@ type Proxy struct {
 	outer   *http.Server
 	// exercise is the last exercise phase read from the host's file (exercise.go).
 	exercise exerciseState
+	// host reads the host's file (HostSpendFile) for the exercise, the request cap and the spend.
+	host *hostReader
 }
 
 // New makes a proxy: it validates cfg, generates the run's CA and opens the output files.
@@ -143,12 +145,14 @@ func New(cfg Config) (*Proxy, error) {
 		r.close()
 		return nil, err
 	}
+	host := &hostReader{file: cfg.HostSpendFile}
 	p := &Proxy{
 		cfg:   cfg,
 		ca:    ca,
 		sec:   newSecrets(cfg.Credentials, cfg.Redact...).withPlaceholders(cfg.Keyless).withFormats(cfg.Formats),
 		rec:   r,
-		spend: newSpending(cfg),
+		host:  host,
+		spend: newSpending(cfg, host),
 		fix:   newFixer(cfg.Replay),
 
 		provider: pr,
@@ -375,6 +379,12 @@ func (p *Proxy) handle(w http.ResponseWriter, r *http.Request, scheme, target, s
 	e := p.prepare(r, scheme, target, source)
 	defer p.finish(e)
 	defer p.releaseHead(e)
+	if e.line.Request.Source == ExerciseSource {
+		// One exchange per connection of the app's: a request it queued behind this one
+		// (pipelined, or in the socket's buffer) before the phase moved on would be read, and
+		// stamped, in the later phase (exercise.go).
+		w.Header().Set("Connection", "close")
+	}
 	if !p.admit(w, r, e) || !p.reserveSpend(w, r, e) {
 		return
 	}
@@ -450,10 +460,8 @@ func (p *Proxy) prepare(r *http.Request, scheme, target, source string) *entry {
 	e := &entry{line: Line{T: time.Now().UTC()}, harness: harness, scheme: scheme, target: target, host: host, source: source, u: u, q: u.Query()}
 	// The exercise's phase is read now, at the request's arrival, before its body (exercise.go).
 	exPhase := ""
-	if source == "" && !harness && acceptedInExercise(r) {
-		if phase, ok := p.exercisePhase(); ok {
-			exPhase = phase
-		}
+	if source == "" && !harness {
+		exPhase = p.requestPhase(acceptedMark(r))
 	}
 
 	src := io.Reader(r.Body)

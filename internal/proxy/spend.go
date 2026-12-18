@@ -74,8 +74,14 @@ type Spend struct {
 // is then unknown, so under the cap the proxy refuses every later charge, as the host's Meter does
 // on the proxy's own Uncounted).
 type HostSpend struct {
+	// USD and Uncounted are the host's spend under the agent's cap (the verify reads', and with
+	// one cap for both Grader.Client's): the proxy's agent count reads them.
 	USD       float64 `json:"usd"`
 	Uncounted int     `json:"uncounted,omitempty"`
+	// GradeUSD and GradeUncounted, with Config.GradeVendorUSD, are Grader.Client's under grading's
+	// own cap: the proxy's grading count reads them, never the agent's spend.
+	GradeUSD       float64 `json:"grade_usd,omitempty"`
+	GradeUncounted int     `json:"grade_uncounted,omitempty"`
 	// Grading says grading has begun: with Config.GradeVendorUSD, the proxy's later charges are
 	// grading's, under its own cap, and the agent's container's requests no longer count against
 	// Config.MaxRequests. Only the host writes the file, out of the agent's reach.
@@ -145,10 +151,10 @@ func (s *spender) releaseSlot() {
 // grading's from then on (latched); a sidecar's (the browser's, a local MCP server's, the
 // person's: they outlive the agent's processes) stay the agent's throughout.
 type spending struct {
-	agent    *spender
-	grade    *spender // nil: one cap for both
-	hostFile string
-	grading  atomic.Bool
+	agent   *spender
+	grade   *spender // nil: one cap for both
+	host    *hostReader
+	grading atomic.Bool
 }
 
 // spendFile writes spend.json from the agent's and grading's counts; each spender puts its own,
@@ -181,7 +187,7 @@ func (f *spendFile) put(grading bool, sp Spend) bool {
 	return writeAtomic(filepath.Join(f.dir, SpendFile), b, 0o600) == nil
 }
 
-func newSpending(cfg Config) *spending {
+func newSpending(cfg Config, host *hostReader) *spending {
 	if len(cfg.Charges) == 0 {
 		return nil
 	}
@@ -189,20 +195,22 @@ func newSpending(cfg Config) *spending {
 	if cfg.OutDir != "" {
 		file = &spendFile{dir: cfg.OutDir}
 	}
-	sp := &spending{hostFile: cfg.HostSpendFile}
+	sp := &spending{host: host}
 	newOne := func(capUSD float64, grading bool) *spender {
 		return &spender{charges: cfg.Charges, cap: capUSD, spend: Spend{CapUSD: capUSD}, file: file, grading: grading,
 			maxBody: cfg.MaxBody, oneAtATime: make(chan struct{}, 1)}
 	}
-	hostPeer := func() (float64, bool) { return readHostSpend(cfg.HostSpendFile) }
 	sp.agent = newOne(cfg.VendorUSD, false)
+	if cfg.HostSpendFile != "" {
+		// The agent's cap is shared with the host's clients under it (the verify reads, and
+		// Grader.Client's when grading has no cap of its own).
+		sp.agent.peer = host.readSpend
+	}
 	if cfg.GradeVendorUSD > 0 {
-		// Grading's cap is shared with the host's Meter, the agent's with nobody.
+		// Grading's own cap is shared with Grader.Client's meter alone.
 		sp.grade = newOne(cfg.GradeVendorUSD, true)
-		sp.grade.peer = hostPeer
+		sp.grade.peer = host.readGradeSpend
 		sp.grade.write() // its count is in spend.json from the start
-	} else if cfg.HostSpendFile != "" {
-		sp.agent.peer = hostPeer
 	}
 	sp.agent.write() // nothing spent yet; New has made OutDir
 	return sp
@@ -227,7 +235,7 @@ func (sp *spending) charge(r guardReq, source string) (settle settleFunc, ok boo
 		return sp.agent.chargeCands(cands) // a sidecar's: never grading's
 	}
 	if !sp.grading.Load() {
-		h, ok := readHostFile(sp.hostFile)
+		h, ok := sp.host.read()
 		if !ok {
 			sp.agent.refuse()
 			return nil, false
@@ -242,37 +250,70 @@ func (sp *spending) charge(r guardReq, source string) (settle settleFunc, ok boo
 	return sp.agent.chargeCands(cands)
 }
 
-// readHostFile reads HostSpendFile: nothing spent when there's none. The host replaces it with
-// docker cp, which can be caught half-written, so an unreadable one is read again before false.
-func readHostFile(file string) (HostSpend, bool) { return readHostFileSeen(file, false) }
+// hostReader reads HostSpendFile for every reader in the proxy (the exercise's phase, the request
+// cap, the spend), with one latch: until the file was first seen there's none (nothing spent, no
+// session, no phase); once it was, one missing is being replaced (docker cp) and is read again,
+// and a read that still fails is a failure, never an empty file. The host's writes only ever add
+// to what it says, so a reader never sees it go back.
+type hostReader struct {
+	file string
+	// mu is held across a read and the latch it sets, so no reader finds the file missing as never
+	// written while another has already seen it.
+	mu   sync.Mutex
+	seen bool
+}
 
-// readHostFileSeen is readHostFile, but for a file read before (seen): one missing now is being
-// replaced, not absent, so it's read again before false, as an unreadable one is.
-func readHostFileSeen(file string, seen bool) (HostSpend, bool) {
+// read reads the host's file: false when it couldn't be read.
+func (h *hostReader) read() (HostSpend, bool) {
+	if h == nil || h.file == "" {
+		return HostSpend{}, true
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	hs, existed, ok := readHostFileAt(h.file, h.seen)
+	h.seen = h.seen || existed
+	return hs, ok
+}
+
+// readHostFileAt reads file: nothing when there's none and it wasn't seen before; read again
+// before false when it can't be read (caught half-written), or is missing after it was seen.
+// existed says a read found it.
+func readHostFileAt(file string, seen bool) (h HostSpend, existed, ok bool) {
 	for i := 0; ; i++ {
 		b, err := os.ReadFile(file)
-		if errors.Is(err, fs.ErrNotExist) && !seen {
-			return HostSpend{}, true
+		if errors.Is(err, fs.ErrNotExist) && !seen && !existed {
+			return HostSpend{}, false, true
 		}
-		var h HostSpend
-		if err == nil && json.Unmarshal(b, &h) == nil && h.USD >= 0 && !math.IsInf(h.USD, 0) && h.Uncounted >= 0 {
-			return h, true
+		existed = existed || err == nil
+		h = HostSpend{}
+		if err == nil && json.Unmarshal(b, &h) == nil && h.USD >= 0 && !math.IsInf(h.USD, 0) && h.Uncounted >= 0 &&
+			h.GradeUSD >= 0 && !math.IsInf(h.GradeUSD, 0) && h.GradeUncounted >= 0 {
+			return h, true, true
 		}
 		if i == 4 {
-			return HostSpend{}, false
+			return HostSpend{}, existed, false
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
 }
 
-// readHostSpend reads what the host has spent: false when that can't be read, or is unknown
-// (an uncounted response of the host's), which refuses.
-func readHostSpend(file string) (float64, bool) {
-	h, ok := readHostFile(file)
+// readSpend reads what the host has spent under the agent's cap: false when that can't be read,
+// or is unknown (an uncounted response of the host's), which refuses.
+func (h *hostReader) readSpend() (float64, bool) {
+	hs, ok := h.read()
 	if !ok {
 		return 0, false
 	}
-	return h.USD, h.Uncounted == 0
+	return hs.USD, hs.Uncounted == 0
+}
+
+// readGradeSpend is readSpend under grading's own cap.
+func (h *hostReader) readGradeSpend() (float64, bool) {
+	hs, ok := h.read()
+	if !ok {
+		return 0, false
+	}
+	return hs.GradeUSD, hs.GradeUncounted == 0
 }
 
 // validateCharges checks the charges.
