@@ -742,7 +742,7 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, l cmdLine
 		for _, f := range c.Findings {
 			fmt.Fprintf(stdout, "%s: %s\n", f.Path, f.Message)
 		}
-		unsampled = printSamples(stdout, c.Samples(results))
+		unsampled = printSamples(stdout, c.Samples(results), c.Expansion != nil)
 	}
 	cs := saxhook.Suite(c.Suite)
 	cs.Preflight = casesPreflight(cs, cfgDir, saxhook.ConfigPreflight(c), stderr) // once per run or fix, before its first run
@@ -915,9 +915,18 @@ func sameCommit(dir, a, b string) bool {
 	return x != "" && x == y
 }
 
+// passExpect is the expect a test of a good recorded run writes: a version-2 suite (every v2
+// config) expects its settled state, a v1 one that it passed.
+func passExpect(v2 bool) string {
+	if v2 {
+		return `"expect": {"state": "pass"}`
+	}
+	return `"expect": {"passed": true}`
+}
+
 // printSamples says, per case, whether a recorded run grounds it (saxconfig.Config.Samples), and
-// how to get one; it returns how many cases have none.
-func printSamples(w io.Writer, byCase map[string]int) int {
+// how to get one; it returns how many cases have none. v2 says the config is a v2 one.
+func printSamples(w io.Writer, byCase map[string]int, v2 bool) int {
 	none := 0
 	for _, id := range slices.Sorted(maps.Keys(byCase)) {
 		switch n := byCase[id]; n {
@@ -925,7 +934,7 @@ func printSamples(w io.Writer, byCase map[string]int) int {
 			none++
 			fmt.Fprintf(w, "%s: no recorded sample: its checks have met only hand-written records. Record a good run "+
 				"(validate -live -case %s -run-dir runs/ref), import it (samples import runs/ref/<case>/record.json -o "+
-				"samples/<case>.json) and add a test with that record_file and \"expect\": {\"passed\": true}\n", id, id)
+				"samples/<case>.json) and add a test with that record_file and %s\n", id, id, passExpect(v2))
 		case 1:
 			fmt.Fprintf(w, "%s: 1 recorded sample\n", id)
 		default:
@@ -1028,7 +1037,7 @@ func runSamplesCmd(c *saxconfig.Config, args []string, stdout, stderr io.Writer)
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "wrote %s: add a test with \"record_file\": %q and \"expect\": {\"passed\": true}\n", out, out)
+	fmt.Fprintf(stdout, "wrote %s: add a test with \"record_file\": %q and %s\n", out, out, passExpect(c.Expansion != nil))
 	return 0
 }
 

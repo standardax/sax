@@ -372,7 +372,7 @@ func (e *expander) templatedValue(n *Node, s string, cc *caseCtx, c tctx) (any, 
 
 func (e *expander) savedOK(n *Node, t *tmpl, sc *stepCtx) bool {
 	if _, ok := sc.saved[t.name]; !ok {
-		e.d.errAt(n, "V-TEMPLATE", fmt.Sprintf("%s names a value no setup step saves", t.src), savedNames(sc))
+		e.d.errAt(n, "V-TEMPLATE", fmt.Sprintf("%s names a value no earlier setup step saves", t.src), savedNames(sc))
 		return false
 	}
 	if sc.saved[t.name] == "state_list" {
@@ -413,6 +413,10 @@ func (e *expander) factChecked(n *Node, cc *caseCtx, advise bool, at place) *fac
 	return f
 }
 
+// maxFactID is the longest a state fact's id may be: it names the fact's verify step, which the
+// engine takes up to 40 characters.
+const maxFactID = 40
+
 // reserveIDs reserves every fact's id in a case before any is lowered: verify, advise, each any's
 // branches and each metric's holds. Two facts with one id, an id outside the grammar, or one the
 // expander uses itself are errors.
@@ -425,8 +429,8 @@ func (e *expander) reserveIDs(c *Node, cc *caseCtx) {
 		if in := n.Get("id"); in != nil {
 			id := text(in)
 			switch {
-			case !nameRE.MatchString(id):
-				e.d.errAt(in, "V-FACT", fmt.Sprintf("%q can't be a fact's id", id), "use lower-case letters, digits and _, starting with a letter")
+			case !nameRE.MatchString(id) || n.Has("state") && len(id) > maxFactID:
+				e.d.errAt(in, "V-FACT", fmt.Sprintf("%q can't be a fact's id", id), fmt.Sprintf("use lower-case letters, digits and _, starting with a letter, at most %d", maxFactID))
 				cc.badIDs[n] = true
 			case id == "last_reply":
 				e.d.errAt(in, "V-FACT", "last_reply is sax's own name", "name the fact something else")
@@ -1406,7 +1410,6 @@ func (e *expander) mention(n *Node, cc *caseCtx) (any, bool) {
 		if !ok {
 			return nil, false
 		}
-		e.v2 = true // the mention matcher is the engine's version-2 matcher
 		return newObj("mention", v), true
 	}
 	p, ok := mention.Pattern(strings.ReplaceAll(s, "{{{{", "{{"))
@@ -1724,7 +1727,7 @@ func (e *expander) stateFact(f *fact, cc *caseCtx) {
 		return
 	}
 	if k := n.Get("key"); k != nil {
-		if info := e.keys[text(k)]; info != nil && text(k) != "key" && info.role != "host" {
+		if info := e.keys[text(k)]; info != nil && !info.fromAPI && info.role != "host" {
 			e.d.errAt(k, "V-FACT", fmt.Sprintf("%s is the agent's key: sax's own reads use the api's key or a host key", text(k)), "name a key with role: host, or leave key out")
 			return
 		}
@@ -1779,6 +1782,12 @@ func (e *expander) stateFact(f *fact, cc *caseCtx) {
 		case mentionsFacts(n.Get("after")):
 			e.d.errAt(w, "V-FACT", "a polled state's after can't use {{facts}}: no fact is known while sax polls", "")
 			return
+		case mentionsNS(n.Get("after"), "setup", "run"):
+			// The engine polls with the run's token alone: a saved value, the run's id or date
+			// would never match.
+			e.d.errAt(w, "V-FACT", "a polled state's after can use {{run.token}} alone: the poll doesn't know saved values, the run's id or date",
+				"drop within, or match after without {{setup.*}}, {{run.id}} and {{run.date}}")
+			return
 		}
 		poll = newObj("until", newObj("fields", conds["after"].get("with_resp")), "every_seconds", 2, "max_seconds", secs, "on_timeout", "continue")
 	}
@@ -1807,7 +1816,6 @@ func (e *expander) stateFact(f *fact, cc *caseCtx) {
 		step.set("poll", poll)
 	}
 	cc.verify = append(cc.verify, step)
-	e.v2 = true
 	tr := newObj("read", name)
 	if conds["after"] == nil {
 		e.d.errAt(n, "V-FACT", "a state fact needs after: what the vendor holds once the work is done", "add after: {body: {...}}")
@@ -2069,7 +2077,6 @@ func (e *expander) criteria(n *Node, cc *caseCtx) {
 		return
 	}
 	cc.criteria = s
-	e.v2 = true
 }
 
 // without is o without key k.
@@ -2081,6 +2088,26 @@ func without(o *obj, k string) *obj {
 		}
 	}
 	return out
+}
+
+// mentionsNS reports whether text under n holds a template of one of the namespaces, other than
+// {{run.token}}.
+func mentionsNS(n *Node, nss ...string) bool {
+	if n == nil {
+		return false
+	}
+	switch n.Kind {
+	case Map:
+		return slices.ContainsFunc(n.Keys, func(k string) bool { return mentionsNS(n.Fields[k], nss...) })
+	case List:
+		return slices.ContainsFunc(n.Items, func(it *Node) bool { return mentionsNS(it, nss...) })
+	}
+	for _, m := range tmplRE.FindAllString(text(n), -1) {
+		if t, err := parseTemplate(strings.TrimSpace(m[2 : len(m)-2])); err == nil && slices.Contains(nss, t.ns) && !(t.ns == "run" && t.name == "token") {
+			return true
+		}
+	}
+	return false
 }
 
 // mentionsFacts reports whether a text under n uses a {{facts...}} template.

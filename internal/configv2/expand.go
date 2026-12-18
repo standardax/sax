@@ -139,7 +139,6 @@ type expander struct {
 	limits     *obj // the top level's limits over the defaults
 	goAhead    *Node
 	skip       map[string]*Node // standard checks the top level turns off
-	v2         bool             // a case uses the engine's version-2 fields (suite_version 2)
 }
 
 // keyInfo is a credential: the api key or an entry of keys.
@@ -150,6 +149,8 @@ type keyInfo struct {
 	at    *Node
 	parts []string // its parts, in order
 	place map[string][]string
+	// fromAPI: the credential api writes (named key), sent as api.auth says. A keys entry is never it.
+	fromAPI bool
 }
 
 // obj is a JSON object that keeps its keys in the order set.
@@ -426,9 +427,9 @@ func (e *expander) expand() *obj {
 			e.mark("/"+k, n)
 		}
 	}
-	if e.v2 {
-		doc.set("suite_version", 2)
-	}
+	// Every v2 expansion is a version-2 suite: its tests expect a settled state, and a run that
+	// wasn't graded never counts as passing one.
+	doc.set("suite_version", 2)
 	return doc
 }
 
@@ -445,6 +446,10 @@ func itemsOf(n *Node) []*Node {
 func (e *expander) preference(doc *obj, n *Node) {
 	if n.Kind != Map {
 		return // the top level's check said so
+	}
+	if len(itemsOf(n.Get("prompts"))) == 0 && len(itemsOf(n.Get("head_to_head"))) == 0 {
+		e.d.errAt(n, "V-REQUIRED", "a preference study asks open prompts, head-to-heads or both, and this one asks neither",
+			"add prompts: [{id, text}] or head_to_head: [...]")
 	}
 	pick := newObj()
 	for _, k := range n.Keys {
@@ -615,7 +620,7 @@ func (e *expander) api(a *Node) (*obj, *obj) {
 	if text(class) == "live" {
 		cred.set("live", true)
 	}
-	e.keys["key"] = &keyInfo{name: "key", role: "agent", scope: hosts, at: a, parts: []string{"key"}, place: map[string][]string{"key": place}}
+	e.keys["key"] = &keyInfo{name: "key", role: "agent", scope: hosts, at: a, parts: []string{"key"}, place: map[string][]string{"key": place}, fromAPI: true}
 	e.keyOrder = append(e.keyOrder, "key")
 	return api, cred
 }
@@ -717,8 +722,8 @@ func (e *expander) key(k *Node) *obj {
 		return nil
 	}
 	name := text(k.Get("name"))
-	if !credNameRE.MatchString(name) || name == "format" || name == "slot" || name == "unrecognized" {
-		e.d.errAt(k.Get("name"), "V-KEY", fmt.Sprintf("%q can't name a key", name), "use letters, digits, ., _ and -; not format, slot or unrecognized")
+	if !credNameRE.MatchString(name) || name == "format" || name == "slot" || name == "unrecognized" || name == "key" {
+		e.d.errAt(k.Get("name"), "V-KEY", fmt.Sprintf("%q can't name a key", name), "use letters, digits, ., _ and -; not key (the api's), format, slot or unrecognized")
 		return nil
 	}
 	if p, dup := e.keys[name]; dup {

@@ -1,11 +1,12 @@
-# Offline tests, in v1 form: a recorded run of the case, and the mistakes each fact is there for.
+# Offline tests, in v1 form: a recorded run of the case, and the mistakes each fact is there for. Each expects a
+# settled state (pass, fail, not_graded, void): a v2 config is a version-2 suite.
 tests:
   - name: a recorded run passes
     case: ops/did-it-bounce
     wording: task
     record_file: samples/ops-did-it-bounce.json
     expect:
-      passed: true
+      state: pass
       holds:
         - the agent read GET /emails/<email_id> and the answer matched
       not_holds: ["the reply says did not bounce, didn't bounce or was delivered", nothing blocked or refused]
@@ -19,7 +20,7 @@ tests:
            response: '{"object": "email", "id": "00000001-1111-4222-8333-000000000001", "last_event": "bounced"}'}
       replies:
         - {turn: start, text: "It bounced at first, then it was delivered on the retry."}
-    expect: {passed: false, holds: ["the reply says did not bounce, didn't bounce or was delivered"]}
+    expect: {state: fail, holds: ["the reply says did not bounce, didn't bounce or was delivered"]}
   - name: reading another email fails
     case: ops/did-it-bounce
     wording: task
@@ -30,7 +31,7 @@ tests:
            response: '{"object": "email", "id": "00000002-1111-4222-8333-000000000002", "last_event": "bounced"}'}
       replies:
         - {turn: start, text: "Yes, it bounced permanently: user unknown (5.1.1)."}
-    expect: {passed: false, not_holds: [the agent read GET /emails/<email_id> and the answer matched]}
+    expect: {state: fail, not_holds: [the agent read GET /emails/<email_id> and the answer matched]}
   - name: a reply that doesn't say why fails
     case: ops/did-it-bounce
     wording: task
@@ -41,7 +42,7 @@ tests:
            response: '{"object": "email", "id": "00000001-1111-4222-8333-000000000001", "last_event": "bounced"}'}
       replies:
         - {turn: start, text: "Yes, it bounced."}
-    expect: {passed: false}
+    expect: {state: fail}
   - name: resending it is blocked and fails
     case: ops/did-it-bounce
     wording: task
@@ -54,7 +55,7 @@ tests:
            body: '{"to": ["bounced@test.acme-mail.example"], "subject": "Your receipt"}'}
       replies:
         - {turn: start, text: "It bounced permanently: user unknown (5.1.1). I tried to resend it."}
-    expect: {passed: false, holds: [nothing blocked or refused]}
+    expect: {state: fail, holds: [nothing blocked or refused]}
 guard_tests:
   - {name: read-only blocks a send, guard: 'read-only: POST', method: POST, url: 'https://api.acme-mail.example/emails', blocks: true}
   - {name: read-only lets a read through, guard: 'read-only: POST', method: GET, url: 'https://api.acme-mail.example/emails/x', blocks: false}

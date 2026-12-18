@@ -62,3 +62,16 @@ func TestPreferenceChecked(t *testing.T) {
 		t.Errorf("/pick/prompts/0 at %v", p)
 	}
 }
+
+// A preference study asks open prompts, head-to-heads or both: prompts may be left out beside a
+// head-to-head, and a study with neither is refused.
+func TestPreferencePromptsOrHeadToHead(t *testing.T) {
+	head := "version: 2\nproduct: Veridex Identity\ndomains: [veridex.example]\ndocs: [https://docs.veridex.example]\npreference:\n  peers:\n    - {name: Idwell, domains: [idwell.example]}\n"
+	h2h := "  head_to_head:\n    - {id: kyc-signup, candidates: [Veridex Identity, Idwell], use_case: 'We verify users at signup. We need one call.', runs: 4}\n"
+	if exp, ds := Load(filepath.Join(write(t, map[string]string{"sax.yaml": head + h2h}), "sax.yaml")); exp == nil || ds.HasErrors() {
+		t.Errorf("head-to-head alone: %v", ds)
+	}
+	if _, ds := Load(filepath.Join(write(t, map[string]string{"sax.yaml": head}), "sax.yaml")); !hasCode(ds, "V-REQUIRED") {
+		t.Errorf("neither: %v", ds)
+	}
+}

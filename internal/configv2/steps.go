@@ -255,7 +255,7 @@ func (e *expander) stepCredential(k *Node) (string, any) {
 	if at == nil {
 		at = e.root.Get("api")
 	}
-	if name == "key" {
+	if info.fromAPI {
 		switch {
 		case e.auth == "bearer":
 			return name, newObj("bearer", "key")
@@ -418,8 +418,7 @@ func (e *expander) stepTemplate(n *Node, t *tmpl, c tctx, sc *stepCtx) (string, 
 	}
 	switch {
 	case t.ns == "setup":
-		if _, ok := sc.saved[t.name]; !ok {
-			e.d.errAt(n, "V-TEMPLATE", fmt.Sprintf("%s names a value no earlier setup step saves", t.src), savedNames(sc))
+		if !e.savedOK(n, t, sc) { // saved, and one value (a saved list isn't)
 			return "", false
 		}
 		return fmt.Sprintf(`{{state %q}}`, t.name), true
