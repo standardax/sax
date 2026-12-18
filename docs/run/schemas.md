@@ -659,6 +659,7 @@ Sample is one grading of a rubric. Provider and Model are set for every provider
 | `model`, omitempty | string | its model, "" for the default provider's |
 | `confidence`, omitempty | number or null | a decision-only provider's confidence |
 | `escalated`, omitempty | boolean | a fallback's sample |
+| `outage`, omitempty | boolean | Outage marks an undecided sample the provider couldn't give: it couldn't be reached (a network error, a timeout, a 408, 429 or 5xx after its retry) or the call was canceled. Never set on a sample the provider answered, nor on a refused or missing key. |
 
 ## selection.json
 
@@ -901,6 +902,7 @@ Sample is one grading of a rubric. Provider and Model are set for every provider
 | `model`, omitempty | string | its model, "" for the default provider's |
 | `confidence`, omitempty | number or null | a decision-only provider's confidence |
 | `escalated`, omitempty | boolean | a fallback's sample |
+| `outage`, omitempty | boolean | Outage marks an undecided sample the provider couldn't give: it couldn't be reached (a network error, a timeout, a 408, 429 or 5xx after its retry) or the call was canceled. Never set on a sample the provider answered, nor on a refused or missing key. |
 
 ## pick.json
 

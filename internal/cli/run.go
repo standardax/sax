@@ -210,11 +210,8 @@ func runCase(ctx context.Context, s *suite.Suite, ref suite.CaseRef, o RunOption
 		return verdict.Run{}, nil, err
 	}
 	judgeStart := judge.Usage()
-	judged, deciding := s.Engine.Judged(ref, o.SuiteDir)
-	if deciding && judge.NoKey {
-		return verdict.Run{}, nil, judgeKeyError(id, judge.AuthError())
-	}
-	if err := s.Engine.JudgeRefusal(ref, o.SuiteDir, judge); err != nil {
+	judged, err := judgeReady(s, ref, o.SuiteDir, id, judge)
+	if err != nil {
 		return verdict.Run{}, nil, err
 	}
 	if !o.BudgetSet && s.Budget > 0 {

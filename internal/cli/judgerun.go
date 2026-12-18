@@ -286,17 +286,7 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 	// that fails (signed out, unreachable, an integration this build doesn't link, an unknown
 	// scheme) would leave verdict.json redacted of only the values that could be read, so the run
 	// isn't judged. Before the engine, too: a refused judge doesn't touch judgments.json.
-	keyRefs := jc.KeyRefs()
-	var evidence *llm.Engine // -reuse-judged: the judge that grades criteria again, nil without its key
-	if o.ReuseJudged {
-		// Earlier answers are reused, never an evidence judgment's (verdict.json doesn't bind one to
-		// the evidence it judged): criteria are judged again when the judge's key is there, else
-		// they aren't judged. Only then is its key read.
-		keyRefs = nil
-		if ev, err := jc.Engine(dir); err == nil && !ev.NoKey && llm.CanJudgeEvidence(ev.Provider()) == nil {
-			evidence, keyRefs = ev, jc.KeyRefs()
-		}
-	}
+	keyRefs, evidence := judgeKeys(jc, dir, o.ReuseJudged)
 	red, secretVals, rerr := runner.SavedRedactor(ctx, ci.Credentials, ci.Person, dir, secrets.Default(), s.Formats, keyRefs...)
 	if rerr != nil {
 		return verdict.Run{}, nil, fmt.Errorf("%w: the run isn't judged, rather than its verdict.json redacted of only the values that could be read", rerr)
@@ -316,13 +306,8 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 		suiteDir = "."
 	}
 	ref := suite.CaseRef{ID: caseID}
-	if _, deciding := s.Engine.Judged(ref, suiteDir); deciding && eng.NoKey {
-		return verdict.Run{}, nil, judgeKeyError(caseID, eng.AuthError())
-	}
-	if evidence != nil || !o.ReuseJudged {
-		if err := s.Engine.JudgeRefusal(ref, suiteDir, eng); err != nil {
-			return verdict.Run{}, nil, err
-		}
+	if _, err := judgeReady(s, ref, suiteDir, caseID, eng); err != nil && (evidence != nil || !o.ReuseJudged || eng.NoKey) {
+		return verdict.Run{}, nil, err
 	}
 	image := o.Image
 	if image == "" {
@@ -392,6 +377,21 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 		}
 	}
 	return v, &r, nil
+}
+
+// judgeKeys are the judge's key references a saved run's redaction reads, and, with
+// -reuse-judged, the judge that grades criteria again (nil without its key). Earlier answers are
+// reused, never an evidence judgment's (verdict.json doesn't bind one to the evidence it judged):
+// criteria are judged again when the judge's key is there, else they aren't judged, and only
+// then is its key read.
+func judgeKeys(jc JudgeChoice, dir string, reuse bool) ([]string, *llm.Engine) {
+	if !reuse {
+		return jc.KeyRefs(), nil
+	}
+	if ev, err := jc.Engine(dir); err == nil && !ev.NoKey && llm.CanJudgeEvidence(ev.Provider()) == nil {
+		return jc.KeyRefs(), ev
+	}
+	return nil, nil
 }
 
 // reusedJudgeNote is the note a verdict judged with -reuse-judged carries; reusedEvidenceNote
