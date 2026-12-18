@@ -267,44 +267,7 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 		}
 		return op{opCheck, append([]string{"-config", cfg, "-static-only"}, p.rest...)}, nil
 	case "discover keyless":
-		// A config suite's cases run keyless with run's -keyless; a vendor.json's tasks in
-		// sax-check's keyless mode. -mode keyless runs a config suite's own tasks keyless.
-		p, err := takePillarFlags(rest, []string{"config", "sax-dir", "mode"})
-		if err != nil {
-			return op{}, err
-		}
-		cfg, err := l.config(p)
-		if err != nil {
-			return op{}, err
-		}
-		kind, err := l.kind(cfg)
-		if err != nil {
-			return op{}, err
-		}
-		mode, set := p.flags["mode"]
-		switch {
-		case set && mode != modeKeyless && mode != modeCases:
-			return op{}, fmt.Errorf("discover keyless -mode: %q must be keyless (a vendor.json's tasks) or cases (a config suite's cases)", mode)
-		case !set && kind == kindSuite:
-			mode = modeCases
-		case !set:
-			mode = modeKeyless
-		}
-		// Any -keyless token that doesn't read as true is refused, wherever it stands (even as
-		// another flag's value), and run's own -keyless always goes first: no later token can
-		// turn it off.
-		for _, a := range p.rest {
-			if n, v, hasV, ok := flagName(a); ok && n == "keyless" && hasV {
-				if b, err := strconv.ParseBool(v); err != nil || !b {
-					return op{}, errors.New("discover keyless runs without the key: it takes no -keyless=" + v)
-				}
-			}
-		}
-		if mode == modeCases {
-			p.rest = append([]string{"-keyless"}, p.rest...)
-		}
-		p.flags["config"], p.flags["mode"] = cfg, mode
-		return suiteOp(p.flags, "run", p.rest), nil
+		return l.lowerKeyless(rest)
 	case "discover crawl":
 		return op{opCrawl, rest}, nil
 	case "discover inventory":
@@ -391,6 +354,50 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 		return op{}, fmt.Errorf("%s %s isn't a command: %s", word, sub, pillarUsage[word])
 	}
 	return op{}, fmt.Errorf("%s isn't a command; sax-check help lists them", word)
+}
+
+// lowerKeyless is discover keyless's operation: a config suite's cases run with run's -keyless,
+// a vendor.json's tasks in sax-check's keyless mode; -mode keyless runs a config suite's own tasks
+// keyless.
+func (l lowering) lowerKeyless(rest []string) (op, error) {
+	// A config suite's cases run keyless with run's -keyless; a vendor.json's tasks in
+	// sax-check's keyless mode. -mode keyless runs a config suite's own tasks keyless.
+	p, err := takePillarFlags(rest, []string{"config", "sax-dir", "mode"})
+	if err != nil {
+		return op{}, err
+	}
+	cfg, err := l.config(p)
+	if err != nil {
+		return op{}, err
+	}
+	kind, err := l.kind(cfg)
+	if err != nil {
+		return op{}, err
+	}
+	mode, set := p.flags["mode"]
+	switch {
+	case set && mode != modeKeyless && mode != modeCases:
+		return op{}, fmt.Errorf("discover keyless -mode: %q must be keyless (a vendor.json's tasks) or cases (a config suite's cases)", mode)
+	case !set && kind == kindSuite:
+		mode = modeCases
+	case !set:
+		mode = modeKeyless
+	}
+	// Any -keyless token that doesn't read as true is refused, wherever it stands (even as
+	// another flag's value), and run's own -keyless always goes first: no later token can
+	// turn it off.
+	for _, a := range p.rest {
+		if n, v, hasV, ok := flagName(a); ok && n == "keyless" && hasV {
+			if b, err := strconv.ParseBool(v); err != nil || !b {
+				return op{}, errors.New("discover keyless runs without the key: it takes no -keyless=" + v)
+			}
+		}
+	}
+	if mode == modeCases {
+		p.rest = append([]string{"-keyless"}, p.rest...)
+	}
+	p.flags["config"], p.flags["mode"] = cfg, mode
+	return suiteOp(p.flags, "run", p.rest), nil
 }
 
 // refuseOwn refuses a flag the command form sets itself (report rebuild's -report, preference

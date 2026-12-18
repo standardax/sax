@@ -776,16 +776,9 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 			return 2
 		}
 	}
-	fwd := []string{cmdName}
-	if dir, has, err := singleFlagValue(cmdArgs, "suite-dir"); err != nil {
+	fwd, err := casesForward(c, cmdName, cmdArgs, cfgDir)
+	if err != nil {
 		fmt.Fprintln(stderr, err)
-		return 2
-	} else if takesSuiteDir(cmdName) && !has {
-		fwd = append(fwd, "-suite-dir", cfgDir)
-	} else if has && c.Expansion != nil && !within(cfgDir, dir) {
-		// A v2 config's files (repo, setup_files) were confined to its own folder when it loaded:
-		// a run must read them from there, never from another folder.
-		fmt.Fprintln(stderr, "-suite-dir: a v2 config's runs read its files from its own folder: leave -suite-dir out (or give that folder)")
 		return 2
 	}
 	if err := capCases(c, cmdName, cmdArgs); err != nil {
@@ -859,6 +852,22 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 		}
 	}
 	return code
+}
+
+// casesForward is the command and the -suite-dir a config suite's command gets: its folder, unless
+// the command was given one; a v2 config refuses one outside its folder (its files, repo and
+// setup_files, were confined to it when it loaded: a run must read them from there).
+func casesForward(c *saxconfig.Config, cmdName string, cmdArgs []string, cfgDir string) ([]string, error) {
+	dir, has, err := singleFlagValue(cmdArgs, "suite-dir")
+	switch {
+	case err != nil:
+		return nil, err
+	case takesSuiteDir(cmdName) && !has:
+		return []string{cmdName, "-suite-dir", cfgDir}, nil
+	case has && c.Expansion != nil && !within(cfgDir, dir):
+		return nil, errors.New("-suite-dir: a v2 config's runs read its files from its own folder: leave -suite-dir out (or give that folder)")
+	}
+	return []string{cmdName}, nil
 }
 
 // within reports whether dir is base or a folder inside it (both made absolute, links followed;
