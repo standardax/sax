@@ -483,7 +483,7 @@ needs its row in the table, by hand.
 
 - `internal/redact`: 1.2k lines; imports detect.
 
-- `internal/refpatch`: 150 lines; imports saxasset.
+- `internal/refpatch`: 260 lines; imports saxasset.
 
 - `internal/repocheck`: 0 lines; imports nothing from the module.
 
