@@ -2,15 +2,21 @@ package main
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/standardax/sax/internal/configv2"
 	"github.com/standardax/sax/saxconfig"
@@ -113,7 +119,7 @@ func runConfigCmd(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		if *fix {
-			if code := configFix(path, *dryRun, stdout, stderr); code != 0 || *dryRun {
+			if code := configFix(path, *dryRun, *format, stdout, stderr); code != 0 || *dryRun || *format == "json" {
 				return code
 			}
 		}
@@ -123,7 +129,9 @@ func runConfigCmd(args []string, stdout, stderr io.Writer) int {
 		if exp == nil {
 			return code
 		}
-		printDiagnostics(ds, *format, stderr)
+		if len(ds) > 0 {
+			printDiagnostics(ds, *format, stderr) // warnings; nothing at all when clean
+		}
 		if *withMap {
 			m := map[string]string{}
 			for _, p := range exp.Pointers() {
@@ -182,7 +190,7 @@ func configCheck(path, format string, stdout, stderr io.Writer) int {
 }
 
 // loadCodeRE is a v1 problem's own finding code at the start of its message.
-var loadCodeRE = regexp.MustCompile(`^(V-[A-Z][A-Z0-9-]+) (.*)$`)
+var loadCodeRE = regexp.MustCompile(`^([VW]-[A-Z][A-Z0-9-]+) (.*)$`)
 
 // checkDiagnostics are every finding config check reports for the config at path.
 func checkDiagnostics(path string) configv2.Diagnostics {
@@ -202,16 +210,23 @@ func checkDiagnostics(path string) configv2.Diagnostics {
 			return ds
 		}
 	}
+	return append(ds, downstreamDiagnostics(path, v)...)
+}
+
+// downstreamDiagnostics are what the loaders past the v2 reader find in the config at path (v
+// its version): the v1 loader's problems and warnings, the folders' findings, sax-check's own
+// fields (the pick study among them), and the config's tests. Each has its own code (a V- or
+// W- code at the start of its message, else V-LOAD, W-LOAD, V-FOLDER, V-CONFIG, V-TEST) and,
+// for a v2 config, the file, line and column it came from, with the expansion's pointer as
+// its path.
+func downstreamDiagnostics(path string, v int) configv2.Diagnostics {
+	var ds configv2.Diagnostics
 	c, err := saxconfig.Open(path, nil)
 	if err != nil {
 		var ps saxconfig.Problems
 		if errors.As(err, &ps) {
 			for _, p := range ps {
-				code, msg := "V-LOAD", p.Message
-				if m := loadCodeRE.FindStringSubmatch(msg); m != nil {
-					code, msg = m[1], m[2] // a v1 check's own code ("V-H2H-BARE pick.head_to_head[0]: ...")
-				}
-				ds = append(ds, configv2.Diagnostic{File: p.Path, Code: code, Level: configv2.Error, Message: msg})
+				ds = append(ds, problemDiagnostic(p, "V-LOAD", configv2.Error, path))
 			}
 		} else {
 			ds = append(ds, configv2.Diagnostic{File: filepath.Base(path), Code: "V-LOAD", Level: configv2.Error, Message: err.Error()})
@@ -219,26 +234,56 @@ func checkDiagnostics(path string) configv2.Diagnostics {
 		return ds
 	}
 	for _, w := range c.Warnings {
-		if v == 2 && strings.HasPrefix(w.Message, "W-") {
+		if v == 2 && strings.HasPrefix(w.Message, "W-") && !strings.Contains(w.Path, "(expanded ") {
 			continue // the v2 finding, listed above
 		}
-		ds = append(ds, configv2.Diagnostic{File: w.Path, Code: "W-LOAD", Level: configv2.Warning, Message: w.Message})
+		ds = append(ds, problemDiagnostic(w, "W-LOAD", configv2.Warning, path))
 	}
 	for _, f := range c.Findings {
-		ds = append(ds, configv2.Diagnostic{File: f.Path, Code: "V-FOLDER", Level: configv2.Error, Message: f.Message})
+		ds = append(ds, problemDiagnostic(f, "V-FOLDER", configv2.Error, path))
 	}
-	if vc, err := LoadConfig(path); err == nil && vc.Pick != nil && vc.guardsLeft != nil {
+	// sax-check's own fields: the pick study's repo among them. Its problems are the config's.
+	if vc, err := LoadConfig(path); err != nil {
+		msg := strings.TrimPrefix(err.Error(), path+": ")
+		code := "V-CONFIG"
+		if m := loadCodeRE.FindStringSubmatch(msg); m != nil {
+			code, msg = m[1], m[2]
+		}
+		ds = append(ds, configv2.Diagnostic{File: filepath.Base(path), Code: code, Level: configv2.Error, Message: msg})
+	} else if vc.Pick != nil && vc.guardsLeft != nil {
 		ds = append(ds, configv2.Diagnostic{File: filepath.Base(path), Code: "W-PREFERENCE-GUARDS", Level: configv2.Warning,
 			Message: "preference run refuses this config: its guards are in the config-suite form, which sax-check's pick step doesn't apply",
 			Fix:     "keep the pick study in a config of its own, without those guards (its runs carry no key)"})
 	}
 	for _, r := range append(c.RunTests(), c.RunGuardTests()...) {
 		if len(r.Failures) > 0 {
-			ds = append(ds, configv2.Diagnostic{File: r.Path, Code: "V-TEST", Level: configv2.Error,
-				Message: fmt.Sprintf("the test %q fails: %s", r.Name, strings.Join(r.Failures, "; "))})
+			ds = append(ds, problemDiagnostic(saxconfig.Problem{Path: r.Path, Message: fmt.Sprintf("the test %q fails: %s", r.Name, strings.Join(r.Failures, "; "))},
+				"V-TEST", configv2.Error, path))
 		}
 	}
 	return ds
+}
+
+// v2PlaceRE is a problem's place in a v2 config (saxconfig's inV2): "file:line:col (expanded
+// pointer)".
+var v2PlaceRE = regexp.MustCompile(`^(.+):(\d+):(\d+) \(expanded (.*)\)$`)
+
+// problemDiagnostic is a downstream problem as a finding: its own code when its message starts
+// with one (else code), and its place structured (file, line, column, the expansion's pointer as
+// its path) when it's a v2 config's.
+func problemDiagnostic(p saxconfig.Problem, code string, level configv2.Level, path string) configv2.Diagnostic {
+	d := configv2.Diagnostic{File: p.Path, Code: code, Level: level, Message: p.Message}
+	if m := loadCodeRE.FindStringSubmatch(p.Message); m != nil {
+		d.Code, d.Message = m[1], m[2] // a check's own code ("V-H2H-BARE pick.head_to_head[0]: ...")
+	}
+	if m := v2PlaceRE.FindStringSubmatch(p.Path); m != nil {
+		d.File, d.Path = m[1], m[4]
+		d.Line, _ = strconv.Atoi(m[2])
+		d.Col, _ = strconv.Atoi(m[3])
+	} else if d.File == "" {
+		d.File = filepath.Base(path)
+	}
+	return d
 }
 
 // printDiagnostics writes findings one a line, or as JSON; "no findings" when there are none.
@@ -269,49 +314,45 @@ func printJSON(w io.Writer, v any) {
 }
 
 // configFlatten writes the v2 config with its includes merged, as one YAML file beside it, and a
-// map from each of its lines to where the line's value was written. It writes only when the
-// file expands exactly as the config does, and never over a config, an include or a link.
+// map from each of its lines to where the line's value was written. The config is loaded first
+// as any command loads it (its folders resolved and digested, the v1 loader's check too), and
+// the flattened file is loaded against the same folder: it's written only when it expands, and
+// digests, exactly as the config does. It never writes over a file of the config, a link, or a
+// file flatten didn't write; both files are staged, then renamed into place.
 func configFlatten(path, out, format string, stdout, stderr io.Writer) int {
-	src, ds := configv2.Read(path)
-	if src == nil {
-		printDiagnostics(ds, format, stdout)
-		return 1
-	}
-	exp, ds := configv2.Expand(src)
+	exp, ds := configv2.Load(path)
 	if exp == nil {
 		printDiagnostics(ds, format, stdout)
 		return 1
 	}
+	if down := downstreamDiagnostics(path, 2); down.HasErrors() {
+		printDiagnostics(append(ds, down...), format, stdout)
+		return 1
+	}
+	src := exp.Source
 	if strings.ContainsAny(out, `/\`) || out == "" || out == "." || out == ".." || !strings.HasSuffix(out, ".yaml") {
 		fmt.Fprintln(stderr, "-o: a .yaml file name in the config's folder (sax.flat.yaml)")
 		return 2
 	}
-	for _, f := range src.Files {
-		if strings.EqualFold(f.Name, out) {
-			fmt.Fprintf(stderr, "-o: %s is the config's own file\n", out)
-			return 2
+	mapName := strings.TrimSuffix(out, ".yaml") + ".map.json"
+	for _, name := range []string{out, mapName} {
+		for _, f := range src.Files {
+			if strings.EqualFold(f.Name, name) {
+				fmt.Fprintf(stderr, "-o: %s is one of the config's own files\n", name)
+				return 2
+			}
 		}
-	}
-	for _, n := range configNames {
-		if strings.EqualFold(n, out) {
-			fmt.Fprintf(stderr, "-o: %s is a config's name: flattened, it would be found in its place\n", out)
-			return 2
+		for _, n := range configNames {
+			if strings.EqualFold(n, name) {
+				fmt.Fprintf(stderr, "-o: %s is a config's name: flattened, it would be found in its place\n", name)
+				return 2
+			}
 		}
 	}
 	doc, lines := configv2.Flatten(src)
-	// The flattened file must read and expand as the config does.
-	tmp, err := os.MkdirTemp("", "sax-flatten-")
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
-	defer os.RemoveAll(tmp)
-	if err := os.WriteFile(filepath.Join(tmp, out), doc, 0o644); err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
-	flat, fds := configv2.Load(filepath.Join(tmp, out))
-	if flat == nil || !bytes.Equal(flat.Document, exp.Document) {
+	// The flattened file must load, against the config's own folder, as the config does.
+	flat, fds := configv2.LoadFlat(src.Dir, out, doc)
+	if flat == nil || !bytes.Equal(flat.Document, exp.Document) || flat.Digest != exp.Digest {
 		fmt.Fprintln(stderr, "the flattened file doesn't expand as the config does; nothing was written")
 		for _, d := range fds {
 			fmt.Fprintln(stderr, d.String())
@@ -322,37 +363,112 @@ func configFlatten(path, out, format string, stdout, stderr io.Writer) int {
 	enc := json.NewEncoder(&m)
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(map[string]any{"file": out, "digest": exp.Digest, "lines": lines})
-	mapName := strings.TrimSuffix(out, ".yaml") + ".map.json"
-	// The map first: it's generated, so a failure after it loses nothing of the author's.
-	if err := writeInside(src.Dir, mapName, m.Bytes()); err != nil {
+	if err := writeFlat(src, out, doc, mapName, m.Bytes()); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	if err := writeInside(src.Dir, out, doc); err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
+	yamlPath, mapPath := filepath.Join(src.Dir, out), filepath.Join(src.Dir, mapName)
+	if format == "json" {
+		printJSON(stdout, map[string]any{"config": yamlPath, "map": mapPath, "digest": exp.Digest})
+		return 0
 	}
-	fmt.Fprintf(stdout, "wrote %s and %s\n", filepath.Join(src.Dir, out), filepath.Join(src.Dir, mapName))
+	fmt.Fprintf(stdout, "wrote %s and %s\n", yamlPath, mapPath)
 	return 0
 }
 
-// writeInside writes a file in dir, refusing a name that is a link, through a root at dir.
-func writeInside(dir, name string, b []byte) error {
-	root, err := os.OpenRoot(dir)
+// writeFlat writes the flattened config and its map in the config's folder, through a root on
+// it: each target that exists must be a plain file flatten wrote (its first line, or the map's
+// keys) and not one of the config's files under another name; both are written to new files,
+// synced and closed, before either is renamed into place, the map first. A target is never
+// opened for writing, so a hard link to it elsewhere is never written through.
+func writeFlat(src *configv2.Source, out string, doc []byte, mapName string, mapDoc []byte) (err error) {
+	root, err := os.OpenRoot(src.Dir)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	if fi, err := root.Lstat(name); err == nil && !fi.Mode().IsRegular() {
-		return fmt.Errorf("%s isn't a plain file: not writing over it", name)
+	var sources []os.FileInfo
+	for _, f := range src.Files {
+		if fi, err := root.Stat(filepath.FromSlash(f.Name)); err == nil {
+			sources = append(sources, fi)
+		}
 	}
-	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	for _, t := range []struct {
+		name string
+		ours func([]byte) bool
+	}{{out, configv2.IsFlat}, {mapName, func(b []byte) bool { return flatMapFor(b, out) }}} {
+		fi, err := root.Lstat(t.name)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		if !fi.Mode().IsRegular() {
+			return fmt.Errorf("%s isn't a plain file: not writing over it (nothing written)", t.name)
+		}
+		if slices.ContainsFunc(sources, func(s os.FileInfo) bool { return os.SameFile(s, fi) }) {
+			return fmt.Errorf("%s is one of the config's own files: not writing over it (nothing written)", t.name)
+		}
+		b, err := readHead(root, t.name, 8<<20)
+		if err != nil || !t.ours(b) {
+			return fmt.Errorf("%s is there and config flatten didn't write it: move it, or name another file with -o (nothing written)", t.name)
+		}
+	}
+	tag := randomTag()
+	temps := map[string]string{out: "." + out + ".sax-flatten-" + tag, mapName: "." + mapName + ".sax-flatten-" + tag}
+	defer func() {
+		for _, t := range temps {
+			_ = root.Remove(t)
+		}
+	}()
+	for name, b := range map[string][]byte{out: doc, mapName: mapDoc} {
+		f, err := root.OpenFile(temps[name], os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if err != nil {
+			return fmt.Errorf("staging %s: %w (nothing written)", name, err)
+		}
+		_, werr := f.Write(b)
+		serr := f.Sync()
+		if cerr := f.Close(); werr != nil || serr != nil || cerr != nil {
+			return fmt.Errorf("staging %s: %w (nothing written)", name, errors.Join(werr, serr, cerr))
+		}
+	}
+	if err := root.Rename(temps[mapName], mapName); err != nil {
+		return fmt.Errorf("writing %s: %w (nothing written)", mapName, err)
+	}
+	delete(temps, mapName)
+	if err := root.Rename(temps[out], out); err != nil {
+		return fmt.Errorf("wrote %s, but not %s: %w; the map no longer matches it: run config flatten again", mapName, out, err)
+	}
+	delete(temps, out)
+	return nil
+}
+
+// flatMapFor reports whether b is the map config flatten wrote for the file out.
+func flatMapFor(b []byte, out string) bool {
+	var m struct {
+		File   string          `json:"file"`
+		Digest string          `json:"digest"`
+		Lines  json.RawMessage `json:"lines"`
+	}
+	return json.Unmarshal(b, &m) == nil && m.File == out && m.Digest != "" && len(m.Lines) > 0
+}
+
+// readHead reads at most limit bytes of the plain file name inside root.
+func readHead(root *os.Root, name string, limit int64) ([]byte, error) {
+	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if _, err := f.Write(b); err != nil {
-		f.Close()
-		return err
+	defer f.Close()
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s isn't a plain file", name)
 	}
-	return f.Close()
+	return io.ReadAll(io.LimitReader(f, limit))
+}
+
+// randomTag is a short random name part for a staged file.
+func randomTag() string {
+	var b [6]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
 }

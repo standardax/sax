@@ -165,11 +165,34 @@ func (c *Config) validatePickRepo(dir string) error {
 	if c.Pick == nil || c.Pick.Repo == "" {
 		return nil
 	}
-	path := filepath.Join(dir, c.Pick.Repo)
-	if fi, err := os.Stat(path); err != nil || !fi.IsDir() {
+	// Only through a root on vendor.json's folder, and only through plain folders: a symbolic
+	// link on the way would lead the scan (and the run's copy) outside it.
+	rel := filepath.Clean(filepath.FromSlash(c.Pick.Repo))
+	if filepath.IsAbs(rel) || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("pick.repo: %s isn't a folder inside the config's folder", c.Pick.Repo)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return fmt.Errorf("pick.repo: the config's folder: %w", err)
+	}
+	defer root.Close()
+	segs := strings.Split(filepath.ToSlash(rel), "/")
+	for i := range segs {
+		at := strings.Join(segs[:i+1], "/")
+		fi, err := root.Lstat(filepath.FromSlash(at))
+		switch {
+		case err == nil && fi.Mode()&os.ModeSymlink != 0:
+			return fmt.Errorf("pick.repo: %s is a symbolic link; the starter folder is read only through plain folders", at)
+		case err != nil || !fi.IsDir():
+			return fmt.Errorf("pick.repo: %s isn't a folder", c.Pick.Repo)
+		}
+	}
+	sub, err := root.OpenRoot(rel)
+	if err != nil {
 		return fmt.Errorf("pick.repo: %s isn't a folder", c.Pick.Repo)
 	}
-	leaks := srcscan.RepoLeaks(path, srcscan.Product{Name: c.Product, Vendor: c.Vendor, Aliases: c.Aliases, Domains: c.Domains, Ambiguous: c.Ambiguous})
+	defer sub.Close()
+	leaks := srcscan.RepoLeaksIn(sub, srcscan.Product{Name: c.Product, Vendor: c.Vendor, Aliases: c.Aliases, Domains: c.Domains, Ambiguous: c.Ambiguous})
 	if len(leaks) > 0 {
 		return fmt.Errorf("pick.repo: the starter folder would tell the agent what's measured: %s", strings.Join(leaks, "; "))
 	}

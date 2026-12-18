@@ -2,7 +2,7 @@ package main
 
 // config check --fix: the mechanical fixes config check can make by itself, each an edit of the
 // source bytes at a finding's place, never a rewrite of the file. A fix is made only in the
-// places an allowlist names: text a case's task or summary holds, a setup or teardown step's body,
+// places an allowlist names: text a case's task holds, a setup or teardown step's body,
 // and renames to a handful of text keys (fixContexts, renameTargets). Its place is the parsed
 // file's own key path of the edited node, never a guess, and every key under a renamed one is
 // checked too. Anything that could add authority or change a proof (a key's class, live, a secret,
@@ -14,11 +14,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
@@ -27,10 +30,10 @@ import (
 )
 
 // fixContexts are the key paths a quoting fix may edit: "*" is any list item or key, "**" any
-// depth. A setup or teardown step's body is text the vendor gets; a case's task, its versions,
-// summary and follow-up are text the agent gets.
+// depth. A setup or teardown step's body is text the vendor gets; a case's task, its versions
+// and follow-up are text the agent gets.
 var fixContexts = [][]string{
-	{"cases", "*", "task"}, {"cases", "*", "task", "*"}, {"cases", "*", "task", "*", "*"}, {"cases", "*", "summary"},
+	{"cases", "*", "task"}, {"cases", "*", "task", "*"}, {"cases", "*", "task", "*", "*"},
 	{"cases", "*", "follow_up"}, {"cases", "*", "setup", "*", "body", "**"}, {"cases", "*", "teardown", "*", "body", "**"},
 }
 
@@ -38,7 +41,7 @@ var fixContexts = [][]string{
 // report reads, never a key that adds authority or decides anything.
 var renameTargets = map[string][]string{
 	"":        {"product"},
-	"cases.*": {"task", "summary", "docs"},
+	"cases.*": {"task", "docs"},
 }
 
 // fixForbidden are keys that may never sit under a renamed key.
@@ -373,10 +376,7 @@ func sameElsewhere(e fixEdit, old []byte, after *yaml.Node) string {
 		if e.code != "V-YAML-TEMPLATE" {
 			return "the file doesn't parse"
 		}
-		if i := strings.LastIndex(e.old, "}}"); i < 0 || strings.ContainsAny(e.old[i+2:], ",[]{}#") || strings.Contains(e.old[i+2:], ": ") {
-			return "the value holds more than text after the template: quote it yourself"
-		}
-		return ""
+		return fallbackSafe(e)
 	}
 	if e.code == "V-UNKNOWN" {
 		at, ok := pathAt(&before, e.line, e.col, true)
@@ -392,10 +392,54 @@ func sameElsewhere(e fixEdit, old []byte, after *yaml.Node) string {
 	return ""
 }
 
+// tokenRE is one whole template token, {{...}} with no brace inside.
+var tokenRE = regexp.MustCompile(`\{\{[^{}]+\}\}`)
+
+// fallbackSafe says why a quoting edit can't be made in a file the decoder couldn't read before
+// it, "" when it can: with no tree to compare, the quoted text must be one plain scalar, never
+// structure YAML would read. It's refused inside a flow collection ([ or { open before it on
+// its line), and when any text outside its template tokens (before, between or after them)
+// holds , [ ] { } # or ": ", which YAML would read as structure the quote would swallow.
+func fallbackSafe(e fixEdit) string {
+	if inFlow(e.before[:e.start]) {
+		return "the value is inside a flow collection ([...] or {...}): quote it yourself"
+	}
+	rest := tokenRE.ReplaceAllString(e.old, "")
+	if strings.ContainsAny(rest, ",[]{}#") || strings.Contains(rest, ": ") || strings.HasSuffix(rest, ":") {
+		return "the value holds more than text beside its templates: quote it yourself"
+	}
+	return ""
+}
+
+// inFlow reports whether a flow collection is open at the end of s (a line's text before a
+// value): a [ or { outside quotes not closed before it.
+func inFlow(s string) bool {
+	depth := 0
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '\'' || c == '"':
+			quote = c
+		case c == '#' && (i == 0 || s[i-1] == ' ' || s[i-1] == '\t'):
+			return depth > 0
+		case c == '[' || c == '{':
+			depth++
+		case (c == ']' || c == '}') && depth > 0:
+			depth--
+		}
+	}
+	return depth > 0
+}
+
 // configFix is config check --fix: one fix a round, each checked against the allowlist in the
 // parsed file and by checking the config again (it must remove its finding and add no error),
 // until nothing fixable is left. --dry-run prints the edits as a diff and writes nothing.
-func configFix(path string, dryRun bool, stdout, stderr io.Writer) int {
+func configFix(path string, dryRun bool, format string, stdout, stderr io.Writer) int {
 	if b, err := configv2.ReadFile(path); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
@@ -414,12 +458,21 @@ func configFix(path string, dryRun bool, stdout, stderr io.Writer) int {
 		return 1
 	}
 	defer os.RemoveAll(work)
-	if err := copyConfigDir(dir, work); err != nil {
+	// Only what config check reads is copied: the config's files and the folders and files it
+	// names, as the copy names them after each fix (a fix can make a file readable that names
+	// more).
+	cp := &inputCopy{from: dir, to: work, root: filepath.Base(path), done: map[string]bool{}}
+	if err := cp.sync(); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
 	read := func(name string) ([]byte, error) { return os.ReadFile(filepath.Join(work, filepath.FromSlash(name))) }
-	check := func() configv2.Diagnostics { return checkDiagnostics(filepath.Join(work, filepath.Base(path))) }
+	check := func() configv2.Diagnostics {
+		if err := cp.sync(); err != nil {
+			return configv2.Diagnostics{{File: filepath.Base(path), Code: "V-LOAD", Level: configv2.Error, Message: err.Error()}}
+		}
+		return checkDiagnostics(filepath.Join(work, filepath.Base(path)))
+	}
 	tried := map[string]bool{}
 	before := check()
 	for round := 0; round < maxFixRounds; round++ {
@@ -474,17 +527,85 @@ func configFix(path string, dryRun bool, stdout, stderr io.Writer) int {
 			skipped = append(skipped, fmt.Sprintf("--fix stopped after %d fixes: run it again for the rest", maxFixRounds))
 		}
 	}
-	for _, e := range made {
-		fmt.Fprintf(stdout, "--- %s\n+++ %s\n@@ -%d +%d @@ %s: %s %s\n-%s\n+%s\n", e.file, e.file, e.line, e.line, e.code, e.why, e.old, e.before, e.after)
+	return finishFix(fixOutcome{path: path, dir: dir, dryRun: dryRun, format: format, made: made, skipped: skipped,
+		files: files, originals: originals, before: before}, stdout, stderr)
+
+}
+
+// fixOutcome is what --fix's rounds made, for finishFix.
+type fixOutcome struct {
+	path, dir, format string
+	dryRun            bool
+	made              []fixEdit
+	skipped           []string
+	files, originals  map[string][]byte
+	before            configv2.Diagnostics // config check's findings on the fixed copy
+}
+
+// finishFix prints --fix's edits and what it didn't fix, then writes the fixed files (or, with
+// --dry-run, config check's findings on the fixed copy), and is --fix's exit.
+func finishFix(o fixOutcome, stdout, stderr io.Writer) int {
+	path, dir, dryRun, format, made, skipped, files, originals, before := o.path, o.dir, o.dryRun, o.format, o.made, o.skipped, o.files, o.originals, o.before
+	// Under --format json, one object: the fixes, what wasn't fixed, whether anything was
+	// written, and config check's findings on the fixed config (the copy, or after writing, the
+	// config itself).
+	type fixJSON struct {
+		File   string `json:"file"`
+		Line   int    `json:"line"`
+		Code   string `json:"code"`
+		Fix    string `json:"fix"`
+		Before string `json:"before"`
+		After  string `json:"after"`
 	}
-	for _, s := range skipped {
-		fmt.Fprintln(stdout, s)
+	asJSON := format == "json"
+	report := func(written bool, ds configv2.Diagnostics) {
+		fixes := []fixJSON{}
+		for _, e := range made {
+			fixes = append(fixes, fixJSON{e.file, e.line, e.code, e.why, preview(e.before, e.start, e.end), preview(e.after, e.start, e.start+len(e.new))})
+		}
+		if ds == nil {
+			ds = configv2.Diagnostics{}
+		}
+		printJSON(stdout, map[string]any{"fixes": fixes, "not_fixed": append([]string{}, skipped...), "written": written,
+			"diagnostics": ds, "errors": ds.HasErrors()})
+	}
+	if !asJSON {
+		for _, e := range made {
+			fmt.Fprintf(stdout, "--- %s\n+++ %s\n@@ -%d +%d @@ %s: %s\n-%s\n+%s\n", e.file, e.file, e.line, e.line, e.code, e.why,
+				preview(e.before, e.start, e.end), preview(e.after, e.start, e.start+len(e.new)))
+		}
+		for _, s := range skipped {
+			fmt.Fprintln(stdout, s)
+		}
 	}
 	switch {
-	case len(made) == 0:
-		fmt.Fprintln(stdout, "no mechanical fixes")
 	case dryRun:
-		fmt.Fprintf(stdout, "--dry-run: %d fixes, nothing written\n", len(made))
+		// What config check would say of the fixed config, and its exit: a preview that leaves
+		// errors fails as the check would.
+		if asJSON {
+			report(false, before)
+		} else {
+			if len(made) == 0 {
+				fmt.Fprintln(stdout, "no mechanical fixes")
+			} else {
+				fmt.Fprintf(stdout, "--dry-run: %d fixes, nothing written; config check on the fixed config:\n", len(made))
+			}
+			printDiagnostics(before, format, stdout)
+		}
+		if before.HasErrors() {
+			return 1
+		}
+		return 0
+	case len(made) == 0:
+		if asJSON {
+			ds := checkDiagnostics(path)
+			report(false, ds)
+			if ds.HasErrors() {
+				return 1
+			}
+			return 0
+		}
+		fmt.Fprintln(stdout, "no mechanical fixes")
 	default:
 		names := make([]string, 0, len(files))
 		for n := range files {
@@ -497,52 +618,94 @@ func configFix(path string, dryRun bool, stdout, stderr io.Writer) int {
 				return 1
 			}
 		}
-		if err := writeAllInside(dir, names, files); err != nil {
-			fmt.Fprintln(stderr, err, "(nothing written)")
+		if written, err := writeAllInside(dir, names, files, originals); err != nil {
+			if len(written) == 0 {
+				fmt.Fprintln(stderr, err, "(nothing written)")
+			} else {
+				fmt.Fprintf(stderr, "%v: %s written with its fixes, the rest not: check them and run --fix again\n", err, strings.Join(written, ", "))
+			}
 			return 1
+		}
+		if asJSON {
+			ds := checkDiagnostics(path)
+			report(true, ds)
+			if ds.HasErrors() {
+				return 1
+			}
+			return 0
 		}
 		fmt.Fprintf(stdout, "made %d fixes; checking the config again\n", len(made))
 	}
 	return 0
 }
 
-// writeAllInside writes every file or none: each to a new file beside it first, then each moved
-// over its original (a link or a non-plain file is refused before anything moves).
-func writeAllInside(dir string, names []string, files map[string][]byte) error {
+// writeAllInside writes the fixed files: each to a new file beside it first (synced and closed),
+// then, each original checked again just before, each moved over its original (a link or a
+// non-plain file is refused before anything moves). It returns the files it moved: when a move
+// fails part way, those are written and the rest aren't, and the error says so.
+func writeAllInside(dir string, names []string, files, originals map[string][]byte) (written []string, err error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer root.Close()
 	var temps []string
 	defer func() {
 		for _, t := range temps {
-			_ = root.Remove(t)
+			if t != "" {
+				_ = root.Remove(t)
+			}
 		}
 	}()
 	for _, name := range names {
 		fi, err := root.Lstat(name)
 		if err != nil || !fi.Mode().IsRegular() {
-			return fmt.Errorf("%s isn't a plain file", name)
+			return nil, fmt.Errorf("%s isn't a plain file", name)
 		}
 		tmp := name + ".sax-fix"
 		f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fi.Mode().Perm())
 		if err != nil {
-			return err
+			return nil, err
 		}
 		temps = append(temps, tmp)
 		_, werr := f.Write(files[name])
-		if cerr := f.Close(); werr != nil || cerr != nil {
-			return fmt.Errorf("writing %s: %v", tmp, errors.Join(werr, cerr))
+		serr := f.Sync()
+		if cerr := f.Close(); werr != nil || serr != nil || cerr != nil {
+			return nil, fmt.Errorf("writing %s: %v", tmp, errors.Join(werr, serr, cerr))
 		}
 	}
 	for i, name := range names {
-		if err := root.Rename(temps[i], name); err != nil {
-			return err
+		if now, err := readHead(root, name, int64(len(originals[name]))+1); err != nil || !bytes.Equal(now, originals[name]) {
+			return written, fmt.Errorf("%s changed while --fix ran", name)
 		}
+		if err := root.Rename(temps[i], name); err != nil {
+			return written, err
+		}
+		temps[i] = "" // moved: nothing to remove
+		written = append(written, name)
 	}
-	temps = nil
-	return nil
+	return written, nil
+}
+
+// preview is a diff line of a fix: the edited span with a little of the line around it, never
+// the whole line (a long flow line may hold other values the fix doesn't touch).
+func preview(line string, start, end int) string {
+	const around = 40
+	from, to := max(0, start-around), min(len(line), end+around)
+	for from > 0 && !utf8.RuneStart(line[from]) {
+		from--
+	}
+	for to < len(line) && !utf8.RuneStart(line[to]) {
+		to++
+	}
+	out := line[from:to]
+	if from > 0 {
+		out = "…" + out
+	}
+	if to < len(line) {
+		out += "…"
+	}
+	return out
 }
 
 // tryEdit writes an edit into the working copy and checks the config: the edit holds when its
@@ -590,32 +753,285 @@ func decoderStopped(ds configv2.Diagnostics) bool {
 	})
 }
 
-// copyConfigDir copies the config's folder into work: what config check reads (its files up to
-// 4 MiB), never a link, a hidden folder, node_modules or a run folder.
-func copyConfigDir(dir, work string) error {
-	return filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, _ := filepath.Rel(dir, p)
-		if d.IsDir() {
-			if rel != "." && (d.Name() == ".git" || d.Name() == "node_modules") {
-				return filepath.SkipDir
+// The most --fix copies of a config's folder to check its edits on: past it, it refuses.
+const (
+	maxFixCopyEntries = 20_000
+	maxFixCopyBytes   = 256 << 20
+)
+
+// inputCopy copies, from the config's folder into the working copy, what config check reads: the
+// root file, its includes, each case's repo/<name> and setup_files folder, preference.repo, and
+// each test's record_file, as the working copy names them (sync, again after each fix). It reads
+// only through a root on the folder and writes only through a root on the copy. A link is copied
+// as a link (config check refuses one where the folder's would be refused), and what a link
+// inside the folder leads to is copied too, so whatever reads through it in the folder reads the
+// same in the copy.
+type inputCopy struct {
+	from, to, root string
+	done           map[string]bool
+	entries        int
+	bytes          int64
+	dst            *os.Root
+}
+
+// sync copies what the working copy names that isn't copied yet, until nothing new is named.
+func (c *inputCopy) sync() error {
+	src, err := os.OpenRoot(c.from)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	if c.dst, err = os.OpenRoot(c.to); err != nil {
+		return err
+	}
+	defer func() { c.dst.Close(); c.dst = nil }()
+	for {
+		// The root first; what it and its includes name once they're in the copy.
+		names := append([]string{c.root}, fixInputs(c.to, c.root)...)
+		progressed := false
+		for _, n := range names {
+			if c.done[path.Clean(n)] {
+				continue
 			}
-			return os.MkdirAll(filepath.Join(work, rel), 0o700)
+			progressed = true
+			if err := c.copy(src, n); err != nil {
+				return err
+			}
 		}
-		if !d.Type().IsRegular() {
+		if !progressed {
 			return nil
 		}
-		if fi, err := d.Info(); err != nil {
-			return err
-		} else if fi.Size() > 4<<20 {
-			return fmt.Errorf("%s is over 4 MiB: --fix checks its edits on a copy of the config's folder", rel)
+	}
+}
+
+// copy copies one named file or folder (relative, with /) from src into the working copy: one
+// that isn't there, or leads outside src, is left out (config check says so in the copy too).
+func (c *inputCopy) copy(src *os.Root, name string) error {
+	clean := path.Clean(name)
+	if c.done[clean] {
+		return nil
+	}
+	c.done[clean] = true
+	if clean == "." || path.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, "../") {
+		return nil
+	}
+	// The folders on the way: plain ones are made; a link is copied as a link.
+	segs := strings.Split(clean, "/")
+	for i := range segs {
+		at := strings.Join(segs[:i+1], "/")
+		fi, err := src.Lstat(filepath.FromSlash(at))
+		if err != nil {
+			return nil
 		}
-		b, err := os.ReadFile(p)
+		if fi.Mode()&fs.ModeSymlink != 0 {
+			if err := c.link(src, at); err != nil {
+				return err
+			}
+			if i < len(segs)-1 {
+				// Read on through the link, as the folder's readers do: its target's part.
+				return c.copyThrough(src, at, strings.Join(segs[i+1:], "/"))
+			}
+			return nil
+		}
+		if i < len(segs)-1 {
+			if !fi.IsDir() {
+				return nil
+			}
+			if err := c.dst.MkdirAll(filepath.FromSlash(at), 0o700); err != nil {
+				return err
+			}
+		}
+	}
+	fi, err := src.Lstat(filepath.FromSlash(clean))
+	if err != nil {
+		return nil
+	}
+	if !fi.IsDir() {
+		return c.file(src, clean)
+	}
+	sub, err := src.OpenRoot(filepath.FromSlash(clean))
+	if err != nil {
+		return nil
+	}
+	defer sub.Close()
+	// A starter repo's dependencies and history are nothing config check reads (and often most
+	// of it); a pick study's starter folder is scanned whole, so it's copied whole.
+	skipDeps := strings.HasPrefix(clean, "repo/")
+	return fs.WalkDir(sub.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		return os.WriteFile(filepath.Join(work, rel), b, 0o600)
+		at := clean
+		if p != "." {
+			at = clean + "/" + p
+		}
+		switch t := d.Type(); {
+		case t&fs.ModeSymlink != 0:
+			return c.link(src, at)
+		case d.IsDir():
+			if skipDeps && p != "." && (d.Name() == ".git" || d.Name() == "node_modules") {
+				return fs.SkipDir
+			}
+			if err := c.count(0); err != nil {
+				return err
+			}
+			return c.dst.MkdirAll(filepath.FromSlash(at), 0o700)
+		case t.IsRegular():
+			return c.file(src, at)
+		}
+		return nil
 	})
+}
+
+// copyThrough copies rest under the link at, as reached through it: what the link leads to
+// inside the folder.
+func (c *inputCopy) copyThrough(src *os.Root, at, rest string) error {
+	if t, ok := c.linkTarget(src, at); ok {
+		return c.copy(src, path.Join(t, rest))
+	}
+	return nil
+}
+
+func (c *inputCopy) count(n int64) error {
+	c.entries++
+	c.bytes += n
+	if c.entries > maxFixCopyEntries || c.bytes > maxFixCopyBytes {
+		return fmt.Errorf("the config's files and folders are over %d files or %d MiB: --fix checks its edits on a copy of them", maxFixCopyEntries, maxFixCopyBytes>>20)
+	}
+	return nil
+}
+
+func (c *inputCopy) file(src *os.Root, name string) error {
+	f, err := src.OpenFile(filepath.FromSlash(name), os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() {
+		return nil
+	}
+	if err := c.count(fi.Size()); err != nil {
+		return err
+	}
+	if dir := path.Dir(name); dir != "." {
+		if err := c.dst.MkdirAll(filepath.FromSlash(dir), 0o700); err != nil {
+			return err
+		}
+	}
+	out, err := c.dst.OpenFile(filepath.FromSlash(name), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, fi.Mode().Perm()&0o700|0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, io.LimitReader(f, fi.Size()))
+	return errors.Join(err, out.Close())
+}
+
+// linkTarget is where the link at leads, relative to the folder, when that's inside it.
+func (c *inputCopy) linkTarget(src *os.Root, at string) (string, bool) {
+	target, err := src.Readlink(filepath.FromSlash(at))
+	if err != nil || filepath.IsAbs(target) {
+		return "", false
+	}
+	t := path.Clean(path.Join(path.Dir(at), filepath.ToSlash(target)))
+	if t == "." || t == ".." || strings.HasPrefix(t, "../") {
+		return "", false
+	}
+	return t, true
+}
+
+// link copies the link at as a link, and what it leads to inside the folder.
+func (c *inputCopy) link(src *os.Root, name string) error {
+	target, err := src.Readlink(filepath.FromSlash(name))
+	if err != nil {
+		return nil
+	}
+	if err := c.count(0); err != nil {
+		return err
+	}
+	if dir := path.Dir(name); dir != "." {
+		if err := c.dst.MkdirAll(filepath.FromSlash(dir), 0o700); err != nil {
+			return err
+		}
+	}
+	if _, err := c.dst.Lstat(filepath.FromSlash(name)); err != nil {
+		if err := c.dst.Symlink(target, filepath.FromSlash(name)); err != nil {
+			return err
+		}
+	}
+	if t, ok := c.linkTarget(src, name); ok {
+		return c.copy(src, t)
+	}
+	return nil
+}
+
+// fixInputs are what config check reads beside the root file, as the working copy's files name
+// them: the includes, each case's repo/<name> and setup_files, preference.repo (or pick.repo),
+// and each test's and guard test's record_file. A file YAML can't read names nothing yet.
+func fixInputs(dir, rootName string) []string {
+	var out []string
+	parse := func(name string) *yaml.Node {
+		b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+		if err != nil {
+			return nil
+		}
+		var doc yaml.Node
+		if yaml.Unmarshal(b, &doc) != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+			return nil
+		}
+		return doc.Content[0]
+	}
+	get := func(m *yaml.Node, key string) *yaml.Node {
+		if m == nil || m.Kind != yaml.MappingNode {
+			return nil
+		}
+		for i := 0; i+1 < len(m.Content); i += 2 {
+			if m.Content[i].Value == key {
+				return m.Content[i+1]
+			}
+		}
+		return nil
+	}
+	items := func(n *yaml.Node) []*yaml.Node {
+		if n == nil || n.Kind != yaml.SequenceNode {
+			return nil
+		}
+		return n.Content
+	}
+	text := func(n *yaml.Node) string {
+		if n == nil || n.Kind != yaml.ScalarNode {
+			return ""
+		}
+		return n.Value
+	}
+	files := []*yaml.Node{parse(rootName)}
+	for _, inc := range items(get(files[0], "include")) {
+		if t := text(inc); t != "" {
+			out = append(out, t)
+			files = append(files, parse(t))
+		}
+	}
+	for _, f := range files {
+		for _, c := range items(get(f, "cases")) {
+			if r := text(get(c, "repo")); r != "" {
+				out = append(out, "repo/"+r)
+			}
+			if sf := text(get(c, "setup_files")); sf != "" {
+				out = append(out, sf)
+			}
+		}
+		for _, k := range []string{"preference", "pick"} {
+			if r := text(get(get(f, k), "repo")); r != "" {
+				out = append(out, r)
+			}
+		}
+		for _, k := range []string{"tests", "guard_tests"} {
+			for _, t := range items(get(f, k)) {
+				if r := text(get(t, "record_file")); r != "" {
+					out = append(out, r)
+				}
+			}
+		}
+	}
+	return out
 }

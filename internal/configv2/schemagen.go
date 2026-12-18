@@ -44,6 +44,12 @@ func GenSchema() []byte {
 		objectSchema("", []field{{"allow", "[]@allow", true, "", "exceptions to read-only (top level only)"}}),
 		objectSchema("a guard: requests the agent must never make", guardKeys),
 	}))
+	// A case's guards: as the top level's, without allow (the loader refuses it in a case).
+	defs.set("case_guard", newObj("description", "a preset (read-only, no-production) or a guard; allow is top level only", "anyOf", []any{
+		newObj("const", "read-only"),
+		objectSchema("", []field{{"no-production", "@no_production", true, "", "every method to these hosts is blocked"}}),
+		objectSchema("a guard: requests the agent must never make", guardKeys),
+	}))
 	defs.set("no_production", objectSchema("", []field{{"hosts", "texts", true, "", "the production hosts"}}))
 	var methodProps []field
 	for _, m := range shortMethods {
@@ -54,11 +60,21 @@ func GenSchema() []byte {
 			objectSchema("", []field{{"use", "text", true, "", "a step set's name"}}),
 			withOneRequired(objectSchema("", append(slices.Clone(methodProps), stepKeys...)), shortMethods),
 		}))
+	// An exercise request takes every short method but head (the loader refuses it).
 	var reqMethods []field
+	var reqNames []string
 	for _, m := range shortMethods {
+		if m == "head" {
+			continue
+		}
 		reqMethods = append(reqMethods, field{m, "text", false, "", "a localhost URL"})
+		reqNames = append(reqNames, m)
 	}
-	defs.set("request", withOneRequired(objectSchema("an exercise request, or the ready check", append(reqMethods, requestKeys...)), shortMethods))
+	defs.set("request", withOneRequired(objectSchema("an exercise request, or the ready check (get only)", append(reqMethods, requestKeys...)), reqNames))
+	// An exercise is run or prompt, one of them.
+	if ex, ok := defs.get("exercise").(*obj); ok {
+		ex.set("oneOf", []any{newObj("required", []string{"run"}), newObj("required", []string{"prompt"})})
+	}
 	defs.set("item", objectSchema("one element of a list matches every condition", []field{
 		{"at", "text", true, "", "the list's path"}, {"has", "matchers", true, "", "what one element holds"}}))
 	var facts []any
@@ -172,7 +188,9 @@ func withOneRequired(o *obj, keys []string) *obj {
 func typeSchema(t string) *obj {
 	switch {
 	case t == "text":
-		// YAML readers type a plain 0012 or true; the loader keeps such a value's text.
+		// YAML readers type a plain 0012 or true; the loader keeps such a value's text (with
+		// W-QUOTE where another reader would read it otherwise). A JSON number or boolean isn't
+		// text to the loader: the schema can't tell a YAML file from a JSON one, so it allows them.
 		return newObj("type", []string{"string", "number", "boolean"})
 	case t == "url":
 		return newObj("type", "string", "pattern", "^https://")
@@ -193,7 +211,7 @@ func typeSchema(t string) *obj {
 	case t == "text|texts":
 		return newObj("anyOf", []any{typeSchema("text"), newObj("type", "array", "items", typeSchema("text"))})
 	case t == "argvs":
-		return newObj("type", "array", "items", newObj("type", "array", "items", newObj("type", "string")))
+		return newObj("type", "array", "items", newObj("type", "array", "items", typeSchema("text")))
 	case t == "v1":
 		return newObj("type", "object")
 	case t == "v1s":

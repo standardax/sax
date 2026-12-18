@@ -1,0 +1,209 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/standardax/sax/internal/configv2"
+	"github.com/standardax/sax/saxconfig"
+)
+
+func saxconfigProblem(path, msg string) saxconfig.Problem {
+	return saxconfig.Problem{Path: path, Message: msg}
+}
+
+// acmeCopy copies the acme-mail example into a new folder.
+func acmeCopy(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, f := range []string{"sax.yaml", "tests.yaml", "samples/ops-did-it-bounce.json"} {
+		b, err := os.ReadFile(filepath.Join("../../examples/v2/acme-mail", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, f)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, f), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func runConfig(t *testing.T, args ...string) (int, string, string) {
+	t.Helper()
+	var out, errb bytes.Buffer
+	code := run(t.Context(), append([]string{"config"}, args...), &out, &errb)
+	return code, out.String(), errb.String()
+}
+
+// Flatten never writes over one of the config's files (the map's name too), a file it didn't
+// write, or a file of the config under another name (a hard link), and never writes through an
+// existing file: it stages both files and renames them in. Its own earlier output it replaces.
+func TestFlattenTargets(t *testing.T) {
+	dir := acmeCopy(t)
+	cfg := filepath.Join(dir, "sax.yaml")
+	// The map's name is an include: refused, nothing written.
+	inc := strings.Replace(mustRead(t, cfg), "include: [tests.yaml]", "include: [tests.yaml, out.map.json]", 1)
+	if inc == mustRead(t, cfg) {
+		t.Fatal("the example has no include line to extend")
+	}
+	os.WriteFile(filepath.Join(dir, "out.map.json"), []byte(`{"tests": []}`), 0o644)
+	os.WriteFile(cfg, []byte(inc), 0o644)
+	if code, _, errs := runConfig(t, "flatten", "-config", cfg, "-o", "out.yaml"); code != 2 || !strings.Contains(errs, "one of the config's own files") {
+		t.Errorf("map over an include: %d %s", code, errs)
+	}
+	if b := mustRead(t, filepath.Join(dir, "out.map.json")); b != `{"tests": []}` {
+		t.Error("the include was written over")
+	}
+
+	dir = acmeCopy(t)
+	cfg = filepath.Join(dir, "sax.yaml")
+	// A file flatten didn't write is never replaced.
+	os.WriteFile(filepath.Join(dir, "sax.flat.yaml"), []byte("notes: mine\n"), 0o644)
+	if code, _, errs := runConfig(t, "flatten", "-config", cfg); code != 1 || !strings.Contains(errs, "didn't write it") {
+		t.Errorf("over another file: %d %s", code, errs)
+	}
+	if mustRead(t, filepath.Join(dir, "sax.flat.yaml")) != "notes: mine\n" {
+		t.Error("another file was written over")
+	}
+	os.Remove(filepath.Join(dir, "sax.flat.yaml"))
+	// A hard link to an include under the output's name is one of the config's files.
+	if err := os.Link(filepath.Join(dir, "tests.yaml"), filepath.Join(dir, "sax.flat.yaml")); err == nil {
+		if code, _, errs := runConfig(t, "flatten", "-config", cfg); code != 1 || !strings.Contains(errs, "one of the config's own files") {
+			t.Errorf("over a hard link to an include: %d %s", code, errs)
+		}
+		os.Remove(filepath.Join(dir, "sax.flat.yaml"))
+	}
+	// Its own output, hard-linked from outside: replaced by a rename, the outside file kept.
+	code, out, errs := runConfig(t, "flatten", "-config", cfg, "-format", "json")
+	var res map[string]string
+	if code != 0 || json.Unmarshal([]byte(out), &res) != nil || res["config"] != filepath.Join(dir, "sax.flat.yaml") || res["map"] == "" || res["digest"] == "" {
+		t.Fatalf("flatten json: %d %q %s", code, out, errs)
+	}
+	outside := filepath.Join(t.TempDir(), "kept.yaml")
+	if err := os.Link(filepath.Join(dir, "sax.flat.yaml"), outside); err == nil {
+		before := mustRead(t, outside)
+		os.WriteFile(cfg, []byte(strings.Replace(mustRead(t, cfg), "product: Acme Mail", "product: Acme Mail  # renamed", 1)), 0o644)
+		if code, _, errs := runConfig(t, "flatten", "-config", cfg); code != 0 {
+			t.Fatalf("flatten again: %d %s", code, errs)
+		}
+		if mustRead(t, outside) != before {
+			t.Error("flatten wrote through a hard link")
+		}
+	}
+	for _, e := range mustList(t, dir) {
+		if strings.Contains(e, ".sax-flatten-") {
+			t.Errorf("a staged file was left: %s", e)
+		}
+	}
+}
+
+// A config of 256 to 512 KiB across its files flattens into one file that reads back: a
+// flattened file may be as large as a whole config.
+func TestFlattenLargeConfig(t *testing.T) {
+	dir := acmeCopy(t)
+	cfg := filepath.Join(dir, "sax.yaml")
+	// not_secrets concatenate across files: 4 long ones in the root, 2 in the include.
+	long := func(c string, n int) string {
+		var b strings.Builder
+		b.WriteString("not_secrets:\n")
+		for i := range n {
+			b.WriteString("  - {pattern: '" + strings.Repeat(c, 50<<10) + string(rune('a'+i)) + "'}\n")
+		}
+		return b.String()
+	}
+	os.WriteFile(cfg, []byte(mustRead(t, cfg)+long("p", 4)), 0o644)
+	os.WriteFile(filepath.Join(dir, "tests.yaml"), []byte(mustRead(t, filepath.Join(dir, "tests.yaml"))+long("q", 2)), 0o644)
+	if code, out, errs := runConfig(t, "flatten", "-config", cfg); code != 0 {
+		t.Fatalf("flatten: %d %s %s", code, out, errs)
+	}
+	if fi, err := os.Stat(filepath.Join(dir, "sax.flat.yaml")); err != nil || fi.Size() <= 256<<10 {
+		t.Fatalf("the flattened file: %v %v", fi, err)
+	}
+	if code, out, _ := runConfig(t, "check", "-config", filepath.Join(dir, "sax.flat.yaml")); code != 0 {
+		t.Errorf("the flattened file: %d %.500s", code, out)
+	}
+}
+
+// A config whose folders don't resolve (a repo reached through a link) isn't flattened: flatten
+// loads the config against its own folder first.
+func TestFlattenResolvesFirst(t *testing.T) {
+	dir := acmeCopy(t)
+	cfg := filepath.Join(dir, "sax.yaml")
+	os.WriteFile(cfg, []byte(strings.Replace(mustRead(t, cfg), "product: Acme Mail", "product: Acme Mail\npreference:\n  repo: starter\n  peers:\n    - {name: Postbox, domains: [postbox.example]}\n  prompts:\n    - {id: receipts, text: 'Which email API should I use for receipts?'}", 1)), 0o644)
+	os.Symlink(t.TempDir(), filepath.Join(dir, "starter"))
+	if code, out, _ := runConfig(t, "flatten", "-config", cfg); code != 1 || !strings.Contains(out, "V-PATH") {
+		t.Errorf("flatten with a linked repo: %d %s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "sax.flat.yaml")); err == nil {
+		t.Error("written")
+	}
+}
+
+// config expand writes nothing on stderr when the config is clean.
+func TestExpandQuietWhenClean(t *testing.T) {
+	if code, _, errs := runConfig(t, "expand", "-config", "../../examples/v2/acme-mail/sax.yaml"); code != 0 || errs != "" {
+		t.Errorf("%d %q", code, errs)
+	}
+}
+
+func mustRead(t *testing.T, p string) string {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func mustList(t *testing.T, dir string) []string {
+	t.Helper()
+	es, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, e := range es {
+		out = append(out, e.Name())
+	}
+	return out
+}
+
+// config check reports what sax-check's own loader refuses (a pick study's starter folder that
+// names the product), and a starter folder reached through a link (V-PATH).
+func TestCheckReportsPickRepo(t *testing.T) {
+	dir := acmeCopy(t)
+	cfg := filepath.Join(dir, "sax.yaml")
+	os.WriteFile(cfg, []byte(strings.Replace(mustRead(t, cfg), "product: Acme Mail", "product: Acme Mail\npreference:\n  repo: starter\n  peers:\n    - {name: Postbox, domains: [postbox.example]}\n  prompts:\n    - {id: receipts, text: 'Which email API should I use for receipts?'}", 1)), 0o644)
+	os.MkdirAll(filepath.Join(dir, "starter"), 0o755)
+	os.WriteFile(filepath.Join(dir, "starter", "README.md"), []byte("We send receipts with Acme Mail.\n"), 0o644)
+	if code, out, _ := runConfig(t, "check", "-config", cfg); code != 1 || !strings.Contains(out, "pick.repo") || !strings.Contains(out, "names the product") {
+		t.Errorf("a starter folder naming the product: %d %s", code, out)
+	}
+	os.RemoveAll(filepath.Join(dir, "starter"))
+	outside := t.TempDir()
+	os.WriteFile(filepath.Join(outside, "notes.md"), []byte("x"), 0o644)
+	os.Symlink(outside, filepath.Join(dir, "starter"))
+	if code, out, _ := runConfig(t, "check", "-config", cfg); code != 1 || !strings.Contains(out, "V-PATH") {
+		t.Errorf("a linked starter folder: %d %s", code, out)
+	}
+}
+
+// A downstream problem in a v2 config has its file, line and column as fields, its own code, and
+// the expansion's pointer as its path.
+func TestDownstreamStructured(t *testing.T) {
+	d := problemDiagnostic(saxconfigProblem("cases/ops.yaml:12:7 (expanded /cases/0/checks/2)", "V-H2H-BARE the use case is bare"), "V-LOAD", configv2.Error, "sax.yaml")
+	if d.File != "cases/ops.yaml" || d.Line != 12 || d.Col != 7 || d.Path != "/cases/0/checks/2" || d.Code != "V-H2H-BARE" || d.Message != "the use case is bare" {
+		t.Errorf("%+v", d)
+	}
+	d = problemDiagnostic(saxconfigProblem("", "something wrong"), "V-LOAD", configv2.Error, "/x/sax.yaml")
+	if d.File != "sax.yaml" || d.Code != "V-LOAD" {
+		t.Errorf("%+v", d)
+	}
+}

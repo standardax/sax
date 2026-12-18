@@ -199,7 +199,7 @@ var (
 		{"criteria", "text", false, "", "what a judge must find, citing evidence"},
 		{"advise", "[]!fact", false, "", "facts and metrics, reported only"},
 		{"expect_errors", "[]@expect_error", false, "", "errors the task makes the agent meet"},
-		{"guards", "[]!guard", false, "", "guards this case adds"},
+		{"guards", "[]!case_guard", false, "", "guards this case adds"},
 		{"limits", "@limits", false, "", "this case's limits"},
 		{"standard", "@case_standard", false, "", "standard checks off for this case"},
 		{"go_ahead", "!go_ahead", false, "", "this case's go-ahead text, true (the default text) or false"},
@@ -273,7 +273,7 @@ var factKinds = map[string][]field{
 	"app_calls":      requestFactKeys,
 	"reply_mentions": nil,
 	"state": {
-		{"before", "free", false, "", "{body: {path: M}} or {status: M}, read before"},
+		{"before", "free", false, "", "{body: {path: M}} or {status: M}, read before; required, except for an object {{run.token}} names (which the exercise made)"},
 		{"after", "free", true, "", "the same, read after"},
 		{"within", "int", false, "", "seconds the after read polls (120)"},
 		{"key", "text", false, "the api key", "the credential that reads"},
