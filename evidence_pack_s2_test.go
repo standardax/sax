@@ -252,7 +252,7 @@ func TestJudgeRunsPerCriteria(t *testing.T) {
 func TestRubricHashFollowsTheMode(t *testing.T) {
 	seen := map[string]bool{}
 	for _, m := range [][3]bool{{false, false, false}, {true, false, false}, {false, true, false}, {true, false, true}} {
-		seen[EvidenceRubricSHA256(evidenceRubric("x", m[0], m[1], m[2]))] = true
+		seen[evidenceRubricSHA256(evidenceRubric("x", m[0], m[1], m[2]))] = true
 	}
 	if len(seen) != 4 {
 		t.Errorf("%d distinct hashes", len(seen))

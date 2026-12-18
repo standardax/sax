@@ -156,15 +156,15 @@ func (r *Record) criteriaOutcome(text string) outcome {
 		r.judgeOutage = why
 	}
 	sum := sha256.Sum256(b)
-	j.Protocol, j.PackSHA256, j.RubricSHA256 = EvidenceProtocol, hex.EncodeToString(sum[:]), EvidenceRubricSHA256(rubric)
+	j.Protocol, j.PackSHA256, j.RubricSHA256 = EvidenceProtocol, hex.EncodeToString(sum[:]), evidenceRubricSHA256(rubric)
 	r.noteEvidenceRun(text, j)
 	return outcome{ok: j.Pass && !j.Undecided, undecided: j.Undecided, j: &j}
 }
 
-// EvidenceRubricSHA256 is the SHA-256 of the evidence judge's instructions (its system prompt)
+// evidenceRubricSHA256 is the SHA-256 of the evidence judge's instructions (its system prompt)
 // and rubric, as sent: what a recorded judgment is bound to, beside its pack (verdict.JudgeRun's
 // RubricSHA256).
-func EvidenceRubricSHA256(rubric string) string {
+func evidenceRubricSHA256(rubric string) string {
 	sum := sha256.Sum256([]byte(evidenceSystem + "\x00" + rubric))
 	return hex.EncodeToString(sum[:])
 }

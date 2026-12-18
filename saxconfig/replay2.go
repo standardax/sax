@@ -371,7 +371,7 @@ func (c *Config) bindLive(r *rec.Record, runDir string, v verdict.Run) error {
 		defer mu.Unlock()
 		if crit, ok := runfiles.EvidenceCriteria(rubric); ok {
 			if _, seen := live[crit]; !seen {
-				ps, rs := sha256.Sum256([]byte(evidence)), sax.EvidenceRubricSHA256(rubric)
+				ps, rs := sha256.Sum256([]byte(evidence)), saxhook.EvidenceRubricSHA256(rubric)
 				live[crit] = sent{hex.EncodeToString(ps[:]), rs}
 			}
 			return answer("criteria\x00"+crit, runs[crit])
@@ -582,7 +582,7 @@ func replayJudge(p replayParts, stale *[]string) func(rubric, evidence string) v
 			return staleWhy("the evidence judge's protocol changed since " + strconvQuote(crit) + " was recorded: record the run again, or judge it again")
 		case j.PackSHA256 != hex.EncodeToString(sum[:]):
 			return staleWhy("the evidence pack " + strconvQuote(crit) + " was judged on isn't the one this sample makes now (its record or this sax's pack changed): import the run again")
-		case j.RubricSHA256 != sax.EvidenceRubricSHA256(rubric):
+		case j.RubricSHA256 != saxhook.EvidenceRubricSHA256(rubric):
 			return staleWhy("the evidence judge's instructions or rubric for " + strconvQuote(crit) + " changed since it was recorded (the case's exercise or prompt, or this sax's wording): record the run again, or judge it again")
 		case len(j.Samples) != sax.EvidenceSamples:
 			return staleWhy(fmt.Sprintf("%s was recorded with %d samples, and this sax takes %d: record the run again, or judge it again", strconvQuote(crit), len(j.Samples), sax.EvidenceSamples))

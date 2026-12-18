@@ -62,7 +62,7 @@ func portalRubric(t *testing.T, c *Config, sample string) string {
 	got := ""
 	saxhook.Case(c.cases["goal/portal"], c.Suite).Judge(proof, func(rubric, _ string) verdict.Sample {
 		if _, ok := runfiles.EvidenceCriteria(rubric); ok {
-			got = sax.EvidenceRubricSHA256(rubric)
+			got = saxhook.EvidenceRubricSHA256(rubric)
 		}
 		return verdict.Sample{Undecided: true}
 	})
@@ -213,7 +213,7 @@ func livePack(t *testing.T, c *Config, r rec.Record, dir string) (pack, rubric s
 	saxhook.Case(c.cases[r.Case], c.Suite).JudgeSaved(&r, dir, func(rb, evidence string) verdict.Sample {
 		if _, ok := runfiles.EvidenceCriteria(rb); ok {
 			sum := sha256.Sum256([]byte(evidence))
-			pack, rubric = hex.EncodeToString(sum[:]), sax.EvidenceRubricSHA256(rb)
+			pack, rubric = hex.EncodeToString(sum[:]), saxhook.EvidenceRubricSHA256(rb)
 		}
 		return verdict.Sample{Undecided: true}
 	})

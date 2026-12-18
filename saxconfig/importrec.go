@@ -382,7 +382,7 @@ func (c *Config) bindPacks(res []byte, caseID, wording string, judged []imported
 		mu.Lock()
 		defer mu.Unlock()
 		if crit, ok := runfiles.EvidenceCriteria(rubric); ok {
-			packs[crit], asked[crit] = evidence, sax.EvidenceRubricSHA256(rubric)
+			packs[crit], asked[crit] = evidence, saxhook.EvidenceRubricSHA256(rubric)
 		} else if j, ok := rubrics[rubric]; ok {
 			s := j.Samples[next[rubric]%len(j.Samples)]
 			next[rubric]++
