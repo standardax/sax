@@ -3,6 +3,7 @@ package sax
 import (
 	"cmp"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -444,72 +445,27 @@ func (o *origin) holdsToken() bool {
 	return false
 }
 
-// formatKeeps is the args (by index) a fmt format writes whole: those a %s or %v verb with no
-// precision formats. A format with a * (a width or precision read from an arg) or that isn't
-// well formed keeps none, so a token passed to it never counts as held.
+// fmtNoteRE is a note fmt writes in place of a verb it can't apply, or for an arg no verb used.
+var fmtNoteRE = regexp.MustCompile(`%!.?\([^)]*\)`)
+
+// formatKeeps is the args (by index) a fmt format writes whole: formatted by fmt itself, with a
+// marker for the arg and empty text for the others, the output holds the marker. A precision, an
+// arg no verb uses, a quoting or a numeric verb (%q, %x, %d) drops or changes it.
 func formatKeeps(format string) map[int]bool {
+	const marker = "sax\x1fformat\x1fmarker"
+	n := strings.Count(format, "%")
 	keeps := map[int]bool{}
-	arg := 0
-	// index reads an explicit argument index ("[n]") at format[i:], setting arg; ok false when it's malformed.
-	index := func(i int) (int, bool) {
-		if i >= len(format) || format[i] != '[' {
-			return i, true
+	for i := 0; i < n; i++ {
+		args := make([]any, n)
+		for j := range args {
+			args[j] = ""
 		}
-		end := strings.IndexByte(format[i:], ']')
-		if end < 0 {
-			return i, false
+		args[i] = marker
+		// fmt's own notes on a bad verb or an extra arg (%!d(string=…), %!(EXTRA …)) quote the
+		// arg: they aren't the value's text.
+		if strings.Contains(fmtNoteRE.ReplaceAllString(fmt.Sprintf(format, args...), ""), marker) {
+			keeps[i] = true
 		}
-		n, err := strconv.Atoi(format[i+1 : i+end])
-		if err != nil || n < 1 {
-			return i, false
-		}
-		arg = n - 1
-		return i + end + 1, true
-	}
-	for i := 0; i < len(format); i++ {
-		if format[i] != '%' {
-			continue
-		}
-		i++
-		if i < len(format) && format[i] == '%' {
-			continue
-		}
-		for i < len(format) && strings.IndexByte("+-# 0", format[i]) >= 0 {
-			i++
-		}
-		var ok bool
-		if i, ok = index(i); !ok {
-			return nil
-		}
-		for i < len(format) && format[i] >= '0' && format[i] <= '9' {
-			i++
-		}
-		precision := false
-		if i < len(format) && format[i] == '.' {
-			precision = true
-			i++
-			if i, ok = index(i); !ok {
-				return nil
-			}
-			for i < len(format) && format[i] >= '0' && format[i] <= '9' {
-				i++
-			}
-		}
-		if i < len(format) && format[i] == '*' {
-			return nil
-		}
-		if i, ok = index(i); !ok || i >= len(format) {
-			return nil
-		}
-		switch format[i] {
-		case '*':
-			return nil
-		case 's', 'v':
-			if !precision {
-				keeps[arg] = true
-			}
-		}
-		arg++
 	}
 	return keeps
 }

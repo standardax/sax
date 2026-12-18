@@ -32,6 +32,9 @@ func TestFormatKeepsTheToken(t *testing.T) {
 		{"%[1]s", 1, true},
 		{"%[1]s %[1].0s", 1, true},
 		{"%[x]s", 1, false},
+		{"%q", 1, false},
+		{"%x", 1, false},
+		{"%s%d", 1, true},
 	} {
 		args := []any{(&Record{}).RunToken()}
 		for len(args) < tc.args {
@@ -229,6 +232,9 @@ func TestTokenObjectRules(t *testing.T) {
 		{"absent before", paid, 404, 99500 * time.Millisecond, true, ""},
 		{"absent before, read while the agent ran", paid, 404, 50 * time.Second, false, ""},
 		{"a status alone after", ok, 0, 0, false, ""},
+		{"an absent field alone after", func(r *Record) func(Requests) Requests {
+			return func(x Requests) Requests { return x.WithResp("error", Absent()) }
+		}, 0, 0, false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := tokenTransitionCase(nil, tc.after)
