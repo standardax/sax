@@ -335,10 +335,11 @@ func runOwnJSON(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	var out, errw capWriter
 	code := runCaptured(ctx, args, &out, &errw)
 	text := strings.TrimSpace(out.String())
+	usage := code == 2 && text == "" // as the command printed it, before a cut clears it
 	if out.cut {
 		code, text = cutResult(code, &errw), ""
 	}
-	env := envelopeOf(code, errw.String(), code == 2 && text == "")
+	env := envelopeOf(code, errw.String(), usage)
 	if code != 0 {
 		withDiagnostics(&env, text)
 	}

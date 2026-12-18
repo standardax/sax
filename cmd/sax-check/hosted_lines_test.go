@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -110,7 +111,15 @@ func TestV2SuiteDir(t *testing.T) {
 	if code != 2 || !strings.Contains(errb.String(), "its own folder") {
 		t.Errorf("outside: %d %s", code, errb.String())
 	}
-	if !within(filepath.Dir(cfg), filepath.Join(filepath.Dir(cfg), "sub")) || within(filepath.Dir(cfg), filepath.Dir(filepath.Dir(cfg))) {
+	base, out2 := t.TempDir(), t.TempDir()
+	os.MkdirAll(filepath.Join(base, "sub"), 0o700)
+	os.Symlink(out2, filepath.Join(base, "link"))
+	if !within(base, filepath.Join(base, "sub")) || within(base, filepath.Dir(base)) || within(base, filepath.Join(base, "link")) {
 		t.Error("within")
+	}
+	// A vendor.json of tasks run keyless always gets run's -keyless first, whatever its flags hold.
+	p, err := prepareSuiteCommand(&Config{}, modeKeyless, "run", []string{"-run-dir", "-keyless"}, ".", &out)
+	if fw := p.forwarded("."); err != nil || slices.Index(fw, "-keyless") > slices.Index(fw, "-run-dir") {
+		t.Errorf("keyless tasks: %v %v", p.forwarded("."), err)
 	}
 }

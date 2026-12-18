@@ -332,9 +332,9 @@ func prepareSuiteCommand(c *Config, mode, cmdName string, cmdArgs []string, cfgD
 		if keylessSet && !keylessVal {
 			return p, fmt.Errorf("-mode keyless cannot be combined with -keyless=false")
 		}
-		if !keylessSet {
-			p.injectKeyless = true
-		}
+		// Always, ahead of the command's own flags: a -keyless found among them may be another
+		// flag's value (-run-dir -keyless), which run's parse wouldn't take as the flag.
+		p.injectKeyless = true
 	case mode != modeKeyless && keylessSet && keylessVal:
 		return p, fmt.Errorf("-keyless can only be used with -mode keyless")
 	}
@@ -861,11 +861,21 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 	return code
 }
 
-// within reports whether dir is base or a folder inside it (lexically, both made absolute).
+// within reports whether dir is base or a folder inside it (both made absolute, links followed;
+// a dir that doesn't exist isn't).
 func within(base, dir string) bool {
 	b, err1 := filepath.Abs(base)
 	d, err2 := filepath.Abs(dir)
 	if err1 != nil || err2 != nil {
+		return false
+	}
+	// Where they are, links followed: a link inside base to elsewhere isn't inside it.
+	if r, err := filepath.EvalSymlinks(b); err == nil {
+		b = r
+	}
+	if r, err := filepath.EvalSymlinks(d); err == nil {
+		d = r
+	} else {
 		return false
 	}
 	rel, err := filepath.Rel(b, d)

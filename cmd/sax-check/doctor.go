@@ -200,6 +200,10 @@ func doctorChecks(ctx context.Context, c *Config, path, cfgDir, saxDir string, h
 		o := gateOptions{harnesses: hs, suiteDir: cfgDir, docker: gateDocker, getenv: os.Getenv, explicit: explicit, mode: modeKeyless}
 		switch p {
 		case "preference":
+			if c.Pick == nil && picksOfFile(path) {
+				add(p, Gate{Name: "pick study", Status: "pass", Detail: "the config's own pick studies (picks) run in its cases' mode"})
+				continue
+			}
 			if c.Pick == nil {
 				add(p, Gate{Name: "pick study", Status: "fail", Detail: "the config has no pick study: preference run has nothing to run"})
 				continue
