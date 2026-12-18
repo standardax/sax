@@ -747,6 +747,7 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, l cmdLine
 			fmt.Fprintf(stdout, "%s: %s\n", f.Path, f.Message)
 		}
 		unsampled = printSamples(stdout, c.Samples(results), c.Expansion != nil)
+		printGenerated(stdout, c, results)
 	}
 	cs := saxhook.Suite(c.Suite)
 	cs.Preflight = casesPreflight(cs, cfgDir, saxhook.ConfigPreflight(c), stderr) // once per run or fix, before its first run

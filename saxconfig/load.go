@@ -269,6 +269,8 @@ type loader struct {
 	// driveVars are each case's drive start vars, for recorded runs' tests.
 	driveVars map[string]map[string]driveVar
 	dir       string // the folder vendor.json is in, when opened from a file
+	// lastRecord is the bytes of the record file recordFile read last (a test keeps them for its mutants).
+	lastRecord []byte
 	// testProofs are the config's tests' records by name, and exampleRefs the names a judge's
 	// examples give, checked once the tests are read.
 	testProofs  map[string]sax.Proof

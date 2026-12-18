@@ -476,5 +476,6 @@ func afterManifest(c *saxconfig.Config, l cmdLine, printed bool, stdout io.Write
 	if asJSON, _, _ := l.boolean("json"); !printed || asJSON || c.Expansion == nil {
 		return
 	}
+	printManifestGenerated(c, stdout)
 	fmt.Fprintf(stdout, "\nApproval code for experience record, for this config, its folders and this sax: %s\n", ApprovalCode(c))
 }
