@@ -63,7 +63,7 @@ func Build(in Input) *runfiles.Summary {
 	s.Pillars = pillars(r, s, in)
 	s.Issues = issues(r, in.Titles)
 	s.Stages = stages(r, in.Keyless)
-	s.ByStage = runfiles.ByStageOf(s)
+	s.ByStage = runfiles.ByStageOf(s) // s has no ByStage yet: made from its pillars
 	s.Limits = limits(r, s, in)
 	s.Brief = Brief(r.Product, s, in.Titles)
 	return s

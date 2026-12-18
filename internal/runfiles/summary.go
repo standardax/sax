@@ -284,9 +284,13 @@ var stepStages = []struct{ step, stage string }{{StepSignUp, "Sign up"}, {StepCo
 // ByStageOf are a summary's pillars by the three stages: find takes Discovery's probe (its reason
 // Readiness's) and Preference's named count, of its classified answers; pick the rest of
 // Preference; use Experience, with Discovery's keyless runs and its steps' lines from Stages. Nil
-// when s has no pillars. It reads a version 2 summary as version 3 has it. The result shares the
-// pillars' slices, maps and pointers: copy them before changing either.
+// when s has no pillars. It reads a version 2 summary as version 3 has it; a summary with its own
+// ByStage (version 3) is that. The result shares the summary's slices, maps and pointers: copy
+// them before changing either.
 func ByStageOf(s *Summary) *SummaryByStage {
+	if s != nil && s.ByStage != nil {
+		return s.ByStage
+	}
 	if s == nil || s.Pillars == nil {
 		return nil
 	}

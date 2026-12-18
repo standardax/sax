@@ -62,8 +62,8 @@ const (
 	StepWork    = runfiles.StepWork    // "work"
 )
 
-// ByStageOf is a summary's results by stage: its by_stage block as version 3 writes it, made
-// from the pillars (nil without them), so a version 2 summary reads as version 3.
+// ByStageOf is a summary's results by stage: its by_stage block (version 3), else one made from
+// its pillars as version 3 writes it (nil without them), so a version 2 summary reads as version 3.
 func ByStageOf(s *Summary) *SummaryByStage { return runfiles.ByStageOf(s) }
 
 // AnswerPick is a pick run's one verdict from its classification: "product", "peer:<name>",

@@ -599,6 +599,15 @@ func TestFailOnReadsByStage(t *testing.T) {
 	if got := gate(t, "", "find.blockers:max=0").apply(op{Handler: opCheck}, dir, 0, &w); got != 4 || !strings.Contains(w.String(), "find.blockers is 1: broke") {
 		t.Errorf("version 3: %d %s", got, w.String())
 	}
+	// by_stage alone (no pillars) reads too.
+	b, _ = json.Marshal(map[string]any{"summary": runfiles.Summary{Version: 3, ByStage: &v3}})
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w.Reset()
+	if got := gate(t, "", "find.blockers:max=0").apply(op{Handler: opCheck}, dir, 0, &w); got != 4 {
+		t.Errorf("by_stage alone: %d %s", got, w.String())
+	}
 	w.Reset()
 	if got := gate(t, "", "find.blockers:max=0").apply(op{Handler: opCheck}, pillarReport(t, v2, nil, nil), 0, &w); got != 0 {
 		t.Errorf("version 2: %d %s", got, w.String())

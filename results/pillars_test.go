@@ -64,6 +64,9 @@ func TestByStageOfVersion2(t *testing.T) {
 	if _, ok := m["use"]["keyless"]; !ok || m["use"]["passed"] != 3.0 {
 		t.Errorf("use's keys: %s", b)
 	}
+	if v3 := (results.Summary{Version: 3, ByStage: &results.SummaryByStage{}}); results.ByStageOf(&v3) != v3.ByStage {
+		t.Error("version 3: not its own by_stage")
+	}
 	if results.ByStageOf(&results.Summary{Version: 1}) != nil {
 		t.Error("version 1 has no pillars")
 	}

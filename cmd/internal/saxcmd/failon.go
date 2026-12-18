@@ -247,11 +247,8 @@ func readMetrics(o op, dir string) (metricSource, error) {
 			return src, err
 		}
 		var r checkReport
-		if err := json.Unmarshal(b, &r); err == nil && r.Summary != nil {
-			src.stages = r.Summary.ByStage
-			if src.stages == nil {
-				src.stages = runfiles.ByStageOf(r.Summary) // version 2: its pillars
-			}
+		if err := json.Unmarshal(b, &r); err == nil {
+			src.stages = runfiles.ByStageOf(r.Summary) // version 3's by_stage, or version 2's pillars
 		}
 		if src.stages == nil {
 			return src, errors.New("report.json has no pillars: it was written by a sax-check from before them (run report rebuild)")
