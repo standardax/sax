@@ -1,6 +1,9 @@
 package saxconfig
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,6 +23,11 @@ func TestV2AcmeMail(t *testing.T) {
 	}
 	if c.Expansion == nil {
 		t.Fatal("no expansion")
+	}
+	// The digest binds the document to the defaults' revision this package exports.
+	sum := sha256.Sum256(append(fmt.Appendf(nil, "defaults_rev %d\n", DefaultsRev), c.Expansion.Document...))
+	if DefaultsRev < 1 || c.Expansion.Digest != hex.EncodeToString(sum[:]) {
+		t.Errorf("digest %s isn't the document's under defaults_rev %d", c.Expansion.Digest, DefaultsRev)
 	}
 	for _, w := range c.Warnings {
 		t.Errorf("warning: %s: %s", w.Path, w.Message)
