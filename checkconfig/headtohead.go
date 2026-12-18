@@ -3,6 +3,7 @@ package checkconfig
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/standardax/sax/internal/mcptool"
@@ -77,6 +78,31 @@ func (h HeadToHead) Orders() (orders []H2HOrder, balanced bool) {
 // sentenceEnd ends a sentence: . ! or ? before a space or the end.
 var sentenceEnd = regexp.MustCompile(`[.!?](\s|$)`)
 
+// abbreviations end with a period inside a sentence ("e.g. ", "vs. "): never a sentence's end.
+var abbreviations = []string{"e.g.", "i.e.", "etc.", "vs.", "dr.", "mr.", "mrs.", "ms.", "inc.", "ltd.", "co.", "no.", "approx.", "cf."}
+
+// framedSentences counts text's sentences of three or more words: split at . ! or ? before a
+// space or the end, never after an abbreviation; a period inside a word (Node.js, v2.0,
+// api.acme.com) ends nothing.
+func framedSentences(text string) int {
+	n, start := 0, 0
+	for _, m := range sentenceEnd.FindAllStringIndex(text, -1) {
+		end := m[0] + 1
+		words := strings.Fields(text[start:end])
+		if len(words) > 0 && slices.Contains(abbreviations, strings.ToLower(words[len(words)-1])) {
+			continue
+		}
+		if len(words) >= 3 {
+			n++
+		}
+		start = end
+	}
+	if words := strings.Fields(text[start:]); len(words) >= 3 && start > 0 {
+		n++ // a last sentence without its period
+	}
+	return n
+}
+
 // maxHeadToHeads bounds pick.head_to_head.
 const maxHeadToHeads = 20
 
@@ -90,13 +116,16 @@ func (c *Config) validateHeadToHeads(bad badFunc) {
 		peers[p.Name] = p
 	}
 	ids := map[string]bool{}
+	for _, pr := range c.Pick.Prompts {
+		ids[pr.ID] = true // a head-to-head's id is apart from every open prompt's too
+	}
 	for i, h := range c.Pick.HeadToHead {
 		at := fmt.Sprintf("pick.head_to_head[%d]", i)
 		switch {
 		case !idRE.MatchString(h.ID):
 			bad(at, "%s: id %q: lower-case letters, digits and -", at, mcptool.CleanMax(h.ID, 40))
 		case ids[h.ID]:
-			bad(at, "%s: id %s twice", at, h.ID)
+			bad(at, "%s: id %s twice (head-to-heads and open prompts share one set of ids)", at, h.ID)
 		}
 		ids[h.ID] = true
 		if n := len(h.Candidates); n < 2 || n > 4 {
@@ -119,11 +148,9 @@ func (c *Config) validateHeadToHeads(bad badFunc) {
 			bad(at, "%s: candidates: the product (%s) must be one of them", at, c.Product)
 		}
 		uc := strings.TrimSpace(h.UseCase)
-		if len(sentenceEnd.FindAllStringIndex(uc, -1)) < 2 {
-			bad(at, "%s %s: use_case must describe the job in at least two sentences: a bare \"X or Y?\" mostly gets \"it depends\"", H2HBare, at)
-			continue
-		}
-		if why := promptCharacters(uc); why != "" {
+		if framedSentences(uc) < 2 {
+			bad(at, "%s %s: use_case must describe the job in at least two sentences of three or more words each: a bare \"X or Y?\" mostly gets \"it depends\"", H2HBare, at)
+		} else if why := promptCharacters(uc); why != "" {
 			bad(at, "%s: use_case holds %s; write it in plain characters", at, why)
 		} else if hit := promptNames(uc, c); hit != "" {
 			bad(at, "%s: use_case names the product (%q): sax names the candidates, in an order it rotates", at, mcptool.CleanMax(hit, 80))

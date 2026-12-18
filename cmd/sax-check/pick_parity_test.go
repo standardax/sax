@@ -132,7 +132,7 @@ func TestPickShareRecommended(t *testing.T) {
 		t.Errorf("search row %q, want %q", rows[1].Text, want)
 	}
 	p := rows[1].Pick
-	if p == nil || p.Mode != "search" || p.WebSearch != "on" || p.Classified != 3 || p.Picked[0] != (PickCount{Name: "none", K: 3}) ||
+	if p == nil || p.Mode != "search" || p.WebSearch != "on" || p.Classified != 3 || p.Picked[0] != (PickCount{Name: "none", K: 3, Kind: "none"}) ||
 		len(p.Recommended) != 2 || p.Compared[0] != (PickCount{Name: "Crawlkit", K: 3}) {
 		t.Errorf("pick facts %+v", p)
 	}
@@ -376,7 +376,7 @@ func TestPickShareOutsideGroups(t *testing.T) {
 	b := newBuilder(c, modeKeyless)
 	b.addPickRuns("pick", rs)
 	rows := findings(b.finish(), "pick-share")
-	if len(rows) != 1 || rows[0].Pick.Picked[0] != (PickCount{Name: "Northwind", K: 2}) || rows[0].Pick.Recommended[0] != (PickCount{Name: "Northwind", K: 2}) {
+	if len(rows) != 1 || rows[0].Pick.Picked[0] != (PickCount{Name: "Northwind", K: 2, Kind: "outside"}) || rows[0].Pick.Recommended[0] != (PickCount{Name: "Northwind", K: 2}) {
 		t.Errorf("rows %+v", rows)
 	}
 }

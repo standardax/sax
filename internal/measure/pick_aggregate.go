@@ -139,10 +139,12 @@ func (a *cellAcc) add(r pickRun, outside OutsideGroups) (product string) {
 	if kind == "outside" {
 		name = groupOf(outside, r.Study, name, a.pickVariants)
 	}
-	ps := a.picks[name]
+	// Keyed by kind and name: a product is counted by its kind, never by a name another pick
+	// (an outside product named "(none)", say) might share.
+	ps := a.picks[kind+"\x00"+name]
 	if ps == nil {
 		ps = &pickShare{Name: name, Kind: kind, NoPublicAPI: r.PickedAPI != nil && !*r.PickedAPI}
-		a.picks[name] = ps
+		a.picks[kind+"\x00"+name] = ps
 	}
 	ps.K++
 	if r.PickedAPI != nil && !*r.PickedAPI {
@@ -393,7 +395,10 @@ func shares(m map[string]*pickShare, n int) []pickShare {
 		if out[i].K != out[j].K {
 			return out[i].K > out[j].K
 		}
-		return out[i].Name < out[j].Name
+		if out[i].Name != out[j].Name {
+			return out[i].Name < out[j].Name
+		}
+		return out[i].Kind < out[j].Kind // one name, two kinds: a fixed order
 	})
 	return out
 }

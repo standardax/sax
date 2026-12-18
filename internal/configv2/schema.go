@@ -133,7 +133,7 @@ var (
 	_ = def(object{Name: "head_to_head", Fields: []field{
 		{"id", "text", true, "", "lower-case letters, digits and -"},
 		{"candidates", "texts", true, "", "the product and peers by name, 2 to 4"},
-		{"use_case", "text", true, "", "the job, in two sentences or more, naming no candidate"},
+		{"use_case", "text", false, "", "required: the job, in two sentences or more, naming no candidate (missing: V-H2H-BARE)"},
 		{"runs", "int", false, "twice the candidates", "runs per harness and mode, spread over the orders"},
 	}})
 	_ = def(object{Name: "pick_runner", Fields: []field{

@@ -203,7 +203,7 @@ func saveUsage(kept pickRun) error {
 // reclassified is old with its classification cleared: what the run was and what it spent stay
 // (its classifier usage a copy, which classifying adds to without changing old's).
 func reclassified(old pickRun) pickRun {
-	return pickRun{Dir: old.Dir, Study: old.Study, Segment: old.Segment, Prompt: old.Prompt, Harness: old.Harness,
+	return pickRun{Dir: old.Dir, Study: old.Study, Segment: old.Segment, Candidates: old.Candidates, Prompt: old.Prompt, Harness: old.Harness,
 		Model: old.Model, RunnerModel: old.RunnerModel, Mode: old.Mode, Run: old.Run, Started: old.Started, SaxRev: old.SaxRev, WebSearch: old.WebSearch, Text: old.Text, Answer: old.Answer, Followup: old.Followup, FollowupUSD: old.FollowupUSD,
 		Skills: old.Skills, AgentUSD: old.AgentUSD, Unpriced: old.Unpriced,
 		Tokens: old.Tokens, JudgeUsage: old.JudgeUsage.Clone()}

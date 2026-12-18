@@ -139,8 +139,8 @@
       },
       "experience": {
         "tested": false,
-        "planned": 4,
-        "attempted": 4,
+        "planned": 0,
+        "attempted": 0,
         "graded": 0,
         "passed": 0,
         "passed_by_basis": {
@@ -152,7 +152,7 @@
         "judge_calibrated": 0,
         "failed": 0,
         "void": 0,
-        "not_graded": 4,
+        "not_graded": 0,
         "not_run": 0,
         "unreached": 0,
         "pass_rate": null,
