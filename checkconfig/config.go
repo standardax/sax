@@ -773,8 +773,8 @@ type Problem struct {
 	// "tasks[0].expect.status", "domains" (a list whose message quotes the bad element); "" for
 	// none in particular.
 	Field string `json:"field"`
-	// Code is the kind of problem: CodeInvalid for every problem Validate finds, else one of the
-	// precheck's codes.
+	// Code is the kind of problem: CodeInvalid for every problem Validate finds (H2HBare for a
+	// head-to-head without a framed job), else one of the precheck's codes.
 	Code string `json:"code"`
 	// Message is the problem as sax-check prints it, its field first.
 	Message string `json:"message"`

@@ -239,6 +239,7 @@ func TestPassBasis(t *testing.T) {
 			return a
 		}()), PassUnknown},
 		{"a fact under an arm beside a deciding judge", v(armed(held("vendor_state", false, true)), held("reply", true, false)), PassJudgeDependent},
+		{"a fact beside a judge under an arm not taken", v(held("answer", false, true), func() verdict.Assertion { a := armed(held("judge_evidence", true, true)); a.Applied = false; return a }()), PassUnknown},
 		{"a fact beside a class this sax doesn't know", v(held("answer", false, true), held("from_the_future", false, true)), PassUnknown},
 		{"an advisory check under an arm", v(held("answer", false, true), func() verdict.Assertion {
 			a := armed(held("vendor_state", false, true))
@@ -310,5 +311,14 @@ func TestPassBasis(t *testing.T) {
 	o1.Group, o2.Group, o2.Description = []string{OutcomeGroup}, []string{OutcomeGroup}, "another outcome rubric"
 	if _, js, _ := passBasisOf(v(o1, o2)); len(js) != 2 || js[0].Criteria == js[1].Criteria {
 		t.Errorf("two outcome judges: %+v", js)
+	}
+	// Proof's calibration is the proving judge's own: a calibrated outcome judge beside an
+	// evidence judge that proved never vouches for it.
+	ev := held("judge_evidence", true, true)
+	ev.Description = "the evidence rubric"
+	out := held("judge", true, false)
+	out.Group, out.Description = []string{OutcomeGroup}, "the outcome rubric"
+	if j := judgeOf(v(ev, out)); j == nil || j.Criteria != "the evidence rubric" {
+		t.Errorf("proving judge: %+v", j)
 	}
 }

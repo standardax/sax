@@ -207,7 +207,7 @@ func passBasisOf(v verdict.Run) (basis string, judges []OutcomeJudge, evidenceOn
 	var fact, armed, other, judgeProves, evidenceProves, otherJudgeProves bool
 	outcome := OutcomeJudgeOf(v)
 	for _, a := range v.Assertions {
-		if a.Decides() && len(a.Branch) > 0 && !isJudge(a) {
+		if a.Decides() && len(a.Branch) > 0 {
 			// Under a Branch or When arm, taken or not: a judge may have chosen the arm, and the
 			// verdict doesn't say whether one did (owner item O3).
 			armed = true
@@ -273,19 +273,28 @@ func passBasisOf(v verdict.Run) (basis string, judges []OutcomeJudge, evidenceOn
 // judgeOf is the judge that decided v: its outcome's judge, or else the first held, proving,
 // judged assertion's (criteria and model), for calibration.
 func judgeOf(v verdict.Run) *OutcomeJudge {
-	if j := OutcomeJudgeOf(v); j != nil {
-		return j
-	}
+	// The judges that proved it, each by its own criteria and model: calibration vouches for the
+	// one that proved, never another (an outcome judge beside an evidence judge). Two different
+	// ones: none (no single calibration covers both).
+	var found *OutcomeJudge
+	outcome := OutcomeJudgeOf(v)
 	for _, a := range v.Assertions {
-		if a.Proves && a.Applied && a.Pass && a.Judged() {
-			j := &OutcomeJudge{Criteria: a.Description, Pass: true, Graded: a.Judge != nil}
-			if a.Judge != nil {
-				j.Model = a.Judge.Model
-			}
-			return j
+		if !a.Proves || !a.Applied || !a.Pass || a.Undecided || !a.Decides() || !(a.Judged() || a.Judge != nil || a.Reads == ReadsJudge) {
+			continue
 		}
+		j := &OutcomeJudge{Criteria: a.Description, Pass: true, Graded: a.Judge != nil}
+		if a.Judge != nil {
+			j.Model = a.Judge.Model
+		}
+		if outcome != nil && outcome.Criteria == a.Description {
+			j = outcome
+		}
+		if found != nil && (found.Criteria != j.Criteria || found.Model != j.Model) {
+			return nil
+		}
+		found = j
 	}
-	return nil
+	return found
 }
 
 // CalibrateAttempts turns each pass a judge proved into a verified one when the person's labels

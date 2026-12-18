@@ -1756,7 +1756,11 @@ func (b *builder) addHeadToHeads(rs []results.Run) {
 			if c == nil || h2hOf(c.Study) != h.ID || !runfiles.EligiblePick(c.Mode) {
 				continue // another study's, or the memory baseline's: never an agent's answer
 			}
-			if len(c.Candidates) > 0 && !sameCandidates(c.Candidates, h.Candidates) {
+			other := len(c.Candidates) > 0 && !sameCandidates(c.Candidates, h.Candidates)
+			if l := askedList(c.Text); len(c.Candidates) == 0 && l != "" {
+				other = !listNames(l, h.Candidates) // an answer from before candidates were recorded: its question says
+			}
+			if other {
 				res.Skipped++ // asked against other candidates than the config's now: not this comparison
 				continue
 			}
@@ -1806,6 +1810,32 @@ func (b *builder) addHeadToHeads(rs []results.Run) {
 		}
 		b.rep.HeadToHeads = append(b.rep.HeadToHeads, res)
 	}
+}
+
+// askedList is the list a head-to-head's question named ("We've narrowed it to A, B and C. Pick
+// one.", sax's last sentence), "" when the text doesn't say.
+func askedList(text string) string {
+	i := strings.LastIndex(text, "We've narrowed it to ")
+	if i < 0 {
+		return ""
+	}
+	list, _ := strings.CutSuffix(strings.TrimSpace(text[i+len("We've narrowed it to "):]), ". Pick one.")
+	return list
+}
+
+// listNames reports whether list names exactly cands: each once, and nothing but ", " and
+// " and " between them (a name may hold " and" itself: they're taken out longest first).
+func listNames(list string, cands []string) bool {
+	byLen := slices.Clone(cands)
+	slices.SortFunc(byLen, func(a, b string) int { return len(b) - len(a) })
+	for _, c := range byLen {
+		if strings.Count(list, c) < 1 {
+			return false
+		}
+		list = strings.Replace(list, c, "\x00", 1)
+	}
+	rest := strings.NewReplacer("\x00", "", ", ", "", " and ", "", ",", "").Replace(list)
+	return strings.TrimSpace(rest) == ""
 }
 
 // sameCandidates reports whether an answer's recorded candidates are the head-to-head's now, in

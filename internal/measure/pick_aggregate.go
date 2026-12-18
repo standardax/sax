@@ -395,7 +395,10 @@ func shares(m map[string]*pickShare, n int) []pickShare {
 		if out[i].K != out[j].K {
 			return out[i].K > out[j].K
 		}
-		return out[i].Name < out[j].Name
+		if out[i].Name != out[j].Name {
+			return out[i].Name < out[j].Name
+		}
+		return out[i].Kind < out[j].Kind // one name, two kinds: a fixed order
 	})
 	return out
 }

@@ -196,4 +196,8 @@ func TestHeadToHeadRecordedOrder(t *testing.T) {
 	if got := namedFirst("We've narrowed it to a REST API. We've narrowed it to Scrapely and Crawlkit. Pick one.", []string{"Crawlkit", "Scrapely"}); got != "Scrapely" {
 		t.Errorf("namedFirst: %q", got)
 	}
+	if !listNames("Scrapely and Smith and Co", []string{"Smith and Co", "Scrapely"}) || listNames("Scrapely and Fetchly", []string{"Crawlkit", "Scrapely"}) ||
+		!listNames("A, B and C", []string{"C", "A", "B"}) || listNames("A, B and C", []string{"A", "B"}) {
+		t.Error("listNames")
+	}
 }
