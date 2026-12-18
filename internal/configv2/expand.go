@@ -96,6 +96,7 @@ type expander struct {
 	limits   *obj // the top level's limits over the defaults
 	goAhead  *Node
 	skip     map[string]*Node // standard checks the top level turns off
+	v2       bool             // a case uses the engine's version-2 fields (suite_version 2)
 }
 
 // keyInfo is a credential: the api key or an entry of keys.
@@ -349,6 +350,9 @@ func (e *expander) expand() *obj {
 			doc.set(k, value(n))
 			e.mark("/"+k, n)
 		}
+	}
+	if e.v2 {
+		doc.set("suite_version", 2)
 	}
 	return doc
 }

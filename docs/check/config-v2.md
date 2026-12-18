@@ -119,6 +119,7 @@ and `not: true` beside it.
 | `endpoints`, `hosts`, `packages` | with `not: true`: the agent didn't attempt them, didn't add them | never |
 | `metric` (advise) | `count:` a `reads`/`calls`, `holds:` a fact, or `value:` | never |
 | `expr` | v1 statements: `never`, `metric`, `group`, `when` | never |
+| `criteria` (or the case's `criteria:`) | a judge finds it, citing the run's evidence of the vendor's side | as a judge (under `advise`, it only reports) |
 
 A matcher is a value (equal), a list (one of), or one of the [v1 matchers](config-suites.md#matchers): `{regex:
 ...}`, `{contains: ...}`, `{gte: 1}`, `{present: true}`. In `body:` and `sent:`, keys are paths
@@ -135,8 +136,41 @@ Every case gets: no real key left in the workspace (`key-left`, always on), noth
 (`blocked`), no object changed that the run didn't make (`stray`, with `api.ids`), and metrics: calls with the key,
 client errors, docs pages read, SDK calls. Turn one off with `standard: {skip: [name]}`.
 
+## Trying the work: exercise
+
+A case with a starter app (`repo`) is a build, and only trying the app proves it: the agent's own calls while it
+built prove nothing.
+
+```yaml
+- id: build/welcome
+  docs: [https://acme-mail.example/docs/send]
+  repo: app
+  prepare: [[npm, ci]]
+  task: Send new users a welcome email from the signup handler.
+  exercise:
+    run:
+      start: [npm, start]
+      ready: {get: 'http://localhost:3000/health', within: 60}
+      requests:
+        - {id: signup, post: 'http://localhost:3000/signup', body: {email: 'delivered+{{run.token}}@test.acme-mail.example'}}
+  verify:
+    - app_calls: POST /emails
+      sent: {body: {to: {has: {contains: '{{run.token}}'}}}}
+      body: {id: {regex: '^[0-9a-f-]{36}$'}}
+    - response: signup
+      http_status: {between: [200, 299]}
+```
+
+After the agent's last turn sax stops its processes, starts the app with `start`, waits for `ready` and sends the
+`requests`. `{{run.token}}` is a value no agent turn sees: an `app_calls` fact proves only when what the app sent
+carries it (`V-UNCORRELATED` otherwise), so a call the app made at startup, or the agent's own script, never proves.
+`response` checks the app's answer; `state: GET /path` with `before` and `after` reads the vendor around the work and
+proves a change across it (without an exercise, only after the agent's own write). `expect_errors` lists the error
+answers the task meets on purpose. This sax grades recorded runs of such cases offline; running them live comes with
+a later release.
+
 ## Not yet
 
-An `exercise` (sax starting the agent's app and trying it), `state`, `app_calls`, `app_state` and `response`
-facts, `{{run.token}}`, `expect_errors`, a deciding `criteria`, and proof from an error answer are read and
-checked, then refused (`V-NEEDS-ENGINE`) until sax's engine runs them.
+`exercise: prompt` (the agent trying it), `retry`, `app_state` facts, a polled `state` (`within`), a `state` read
+of the object `{{run.token}}` names, and proof from an error answer are read and checked, then refused
+(`V-NEEDS-ENGINE`) until sax's engine runs them.

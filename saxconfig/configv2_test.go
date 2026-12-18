@@ -130,3 +130,64 @@ cases:
 		}
 	}
 }
+
+// TestV2Exercise: a v2 build case with an exercise expands into the engine's version-2 fields,
+// and its tests settle as the format promises: the app's correlated call passes; the agent's own
+// call, or the app's at startup, fails; a record without the exercise isn't graded.
+func TestV2Exercise(t *testing.T) {
+	c, err := Open("../internal/configv2/testdata/exercise/sax.yaml", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := c.RunTests()
+	if len(results) != 4 {
+		t.Errorf("%d tests", len(results))
+	}
+	for _, r := range results {
+		if len(r.Failures) > 0 {
+			t.Errorf("%s: %s", r.Name, strings.Join(r.Failures, "; "))
+		}
+	}
+}
+
+// TestV2VeridexRecorded: the format's build example, without its app_state fact (the engine
+// doesn't snapshot the workspace yet), loads, expands and grades recorded runs: the app's
+// correlated call with the judge's pass passes; the agent's own call, or the app's at startup
+// without the run's token, fails.
+func TestV2VeridexRecorded(t *testing.T) {
+	src := "../examples/v2/veridex"
+	dir := t.TempDir()
+	b, err := os.ReadFile(filepath.Join(src, "sax.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := string(b)
+	appState := "      - app_state: data/users.json\n        item: {at: users, has: {email: 'stanley+{{run.token}}@example.com', veridex_decision: '{{facts.eval.decision}}'}}\n        as: the app recorded Veridex's decision on the user\n"
+	if !strings.Contains(cfg, appState) {
+		t.Fatal("the example's app_state fact moved")
+	}
+	cfg = strings.Replace(cfg, appState, "", 1)
+	cfg = strings.Replace(cfg, "version: 2\n", "version: 2\ninclude: [tests.yaml]\n", 1)
+	tests, err := os.ReadFile("../internal/configv2/testdata/veridex-recorded/tests.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string][]byte{"sax.yaml": []byte(cfg), "tests.yaml": tests} {
+		if err := os.WriteFile(filepath.Join(dir, name), body, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, err := Open(filepath.Join(dir, "sax.yaml"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := c.RunTests()
+	if len(results) != 3 {
+		t.Errorf("%d tests", len(results))
+	}
+	for _, r := range results {
+		if len(r.Failures) > 0 {
+			t.Errorf("%s: %s", r.Name, strings.Join(r.Failures, "; "))
+		}
+	}
+}

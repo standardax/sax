@@ -165,7 +165,7 @@ func TestLints(t *testing.T) {
       - calls: POST /emails
         body: {id: {regex: '^e'}}
 `, "W-APP-NO-EXERCISE", true},
-		{"exercise needs the engine", `  - id: a
+		{"uncorrelated app call", `  - id: a
     docs: [https://acme-mail.example/d]
     repo: taskly
     prepare: [[npm, ci]]
@@ -174,12 +174,131 @@ func TestLints(t *testing.T) {
       run:
         start: [npm, start]
         ready: {get: 'http://localhost:3000/health'}
-        requests: [{post: 'http://localhost:3000/signup', body: {email: 'a+{{run.token}}@example.com'}}]
+        requests: [{id: signup, post: 'http://localhost:3000/signup', body: {email: 'a+{{run.token}}@example.com'}}]
     verify:
       - app_calls: POST /emails
+        body: {id: {regex: '^e'}}
+`, "V-UNCORRELATED", false},
+		{"a token under not isn't correlation", `  - id: a
+    docs: [https://acme-mail.example/d]
+    repo: taskly
+    prepare: [[npm, ci]]
+    task: x
+    exercise:
+      run:
+        start: [npm, start]
+        ready: {get: 'http://localhost:3000/health'}
+        requests: [{id: signup, post: 'http://localhost:3000/signup', body: {email: 'a+{{run.token}}@example.com'}}]
+    verify:
+      - app_calls: POST /emails
+        sent: {body: {to: {not: {contains: '{{run.token}}'}}}}
+        body: {id: {regex: '^e'}}
+`, "V-UNCORRELATED", false},
+		{"only_addresses isn't correlation", `  - id: a
+    docs: [https://acme-mail.example/d]
+    repo: taskly
+    prepare: [[npm, ci]]
+    task: x
+    exercise:
+      run:
+        start: [npm, start]
+        ready: {get: 'http://localhost:3000/health'}
+        requests: [{id: signup, post: 'http://localhost:3000/signup', body: {email: 'a+{{run.token}}@example.com'}}]
+    verify:
+      - app_calls: POST /emails
+        sent: {body: {to: {only_addresses: {contains: '{{run.token}}'}}}}
+        body: {id: {regex: '^e'}}
+`, "V-UNCORRELATED", false},
+		{"a state the vendor reaches on its own", `  - id: a
+    docs: [https://acme-mail.example/d]
+    repo: taskly
+    prepare: [[npm, ci]]
+    task: x
+    exercise:
+      run:
+        start: [npm, start]
+        ready: {get: 'http://localhost:3000/health'}
+        requests: [{id: signup, post: 'http://localhost:3000/signup', body: {email: 'a+{{run.token}}@example.com'}}]
+    verify:
+      - state: GET /contacts/c1
+        before: {body: {subscribed: false}}
+        after: {body: {subscribed: true}}
+`, "V-UNCORRELATED", false},
+		{"a deliverable doesn't prove an exercise case", `  - id: a
+    docs: [https://acme-mail.example/d]
+    repo: taskly
+    prepare: [[npm, ci]]
+    task: x
+    exercise:
+      run:
+        start: [npm, start]
+        ready: {get: 'http://localhost:3000/health'}
+        requests: [{id: signup, post: 'http://localhost:3000/signup'}]
+    verify:
+      - deliverable: report.py
+        checks: [{require: {judge: It prints a number.}}]
+`, "V-NO-PROOF", false},
+		{"the agent's calls don't prove an exercise case", `  - id: a
+    docs: [https://acme-mail.example/d]
+    repo: taskly
+    prepare: [[npm, ci]]
+    task: x
+    exercise:
+      run:
+        start: [npm, start]
+        ready: {get: 'http://localhost:3000/health'}
+        requests: [{id: signup, post: 'http://localhost:3000/signup'}]
+    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}}
+`, "V-NO-PROOF", false},
+		{"an exercise request without an id", `  - id: a
+    docs: [https://acme-mail.example/d]
+    repo: taskly
+    prepare: [[npm, ci]]
+    task: x
+    exercise:
+      run:
+        start: [npm, start]
+        ready: {get: 'http://localhost:3000/health'}
+        requests: [{post: 'http://localhost:3000/signup'}]
+    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}}
+`, "V-EXERCISE", false},
+		{"a token outside an exercise", `  - id: a
+    docs: [https://acme-mail.example/d]
+    task: x
+    verify:
+      - calls: POST /emails
         sent: {body: {to: {contains: '{{run.token}}'}}}
         body: {id: {regex: '^e'}}
+`, "V-TEMPLATE", false},
+		{"app_calls without an exercise", `  - id: a
+    docs: [https://acme-mail.example/d]
+    task: x
+    verify:
+      - app_calls: POST /emails
+        body: {id: {regex: '^e'}}
+`, "V-FACT", false},
+		{"exercise: prompt needs the engine", `  - id: a
+    docs: [https://acme-mail.example/d]
+    repo: taskly
+    prepare: [[npm, ci]]
+    task: x
+    exercise: {prompt: Show me it works.}
+    criteria: It works.
 `, "V-NEEDS-ENGINE", false},
+		{"state under read-only", `  - id: a
+    docs: [https://acme-mail.example/d]
+    guards: [read-only]
+    task: x
+    verify:
+      - state: GET /emails/x
+        before: {body: {status: queued}}
+        after: {body: {status: canceled}}
+      - reply_mentions: [canceled]
+`, "V-READONLY-WRITE", false},
 		{"follow-up with an exercise", `  - id: a
     docs: [https://acme-mail.example/d]
     repo: taskly
@@ -189,22 +308,6 @@ func TestLints(t *testing.T) {
     exercise: {prompt: Try it.}
     criteria: It works.
 `, "V-FOLLOWUP-EXERCISE", false},
-		{"deciding criteria", `  - id: a
-    docs: [https://acme-mail.example/d]
-    task: x
-    criteria: It's right.
-    verify:
-      - calls: POST /emails
-        body: {id: {regex: '^e'}}
-`, "V-NEEDS-ENGINE", false},
-		{"state", `  - id: a
-    docs: [https://acme-mail.example/d]
-    task: x
-    verify:
-      - state: GET /emails/x
-        before: {body: {status: queued}}
-        after: {body: {status: canceled}}
-`, "V-NEEDS-ENGINE", false},
 		{"non-2xx proof", `  - id: a
     docs: [https://acme-mail.example/d]
     task: x
@@ -518,5 +621,81 @@ func TestDeliverable(t *testing.T) {
 	}
 	if !strings.Contains(string(exp.Document), `"outcome": {`) || !strings.Contains(string(exp.Document), `"file": "report.py"`) {
 		t.Errorf("no outcome:\n%s", exp.Document)
+	}
+}
+
+// TestExerciseLowers: an exercise run, an app_calls tied to the run's token, a response and a
+// state transition lower to the engine's version-2 fields.
+func TestExerciseLowers(t *testing.T) {
+	exp, ds := load(t, base+`cases:
+  - id: build/welcome
+    docs: [https://acme-mail.example/d]
+    repo: taskly
+    prepare: [[npm, ci]]
+    task: Send new users a welcome email from the signup handler.
+    exercise:
+      run:
+        start: [npm, start]
+        ready: {get: 'http://localhost:3000/health', within: 60}
+        requests:
+          - {id: signup, post: 'http://localhost:3000/signup', body: {email: 'delivered+{{run.token}}@test.acme-mail.example'}}
+    verify:
+      - app_calls: POST /emails
+        sent: {body: {to: {contains: '{{run.token}}'}}}
+        body: {id: {regex: '^[0-9a-f-]{36}$'}}
+        id: sent
+      - response: signup
+        http_status: {between: [200, 299]}
+      - state: GET /contacts/c1
+        before: {body: {note: {absent: true}}}
+        after: {body: {note: {contains: '{{run.token}}'}}}
+    expect_errors:
+      - {endpoint: 'GET /contacts/{id}', status: [404], why: the contact doesn't exist until the app makes it}
+`)
+	if exp == nil {
+		t.Fatal(ds)
+	}
+	doc := string(exp.Document)
+	for _, want := range []string{`"suite_version": 2`, `"exercise": {`, `"graded_requests": "exercise"`, `"run_token": true`,
+		`"exercise_answers": "signup"`, `"transition": {`, `"url": "https://api.acme-mail.example/contacts/c1"`,
+		`"GET /contacts/{id}": [`, `"delivered+{{run.token}}@test.acme-mail.example"`} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("the expansion has no %s", want)
+		}
+	}
+}
+
+// TestCriteria: a deciding criteria is the case's evidence judge (suite_version 2); under advise,
+// an advising v1 judge.
+func TestCriteria(t *testing.T) {
+	exp, ds := load(t, base+`cases:
+  - id: a
+    docs: [https://acme-mail.example/d]
+    guards: [read-only]
+    task: Did our last email bounce, and why?
+    criteria: The reply says why it bounced, as the vendor recorded it.
+    verify:
+      - reads: GET /emails/{id}
+        body: {last_event: bounced}
+`)
+	if exp == nil {
+		t.Fatal(ds)
+	}
+	for _, want := range []string{`"criteria": "The reply says why`, `"suite_version": 2`} {
+		if !strings.Contains(string(exp.Document), want) {
+			t.Errorf("no %s", want)
+		}
+	}
+	if _, ds := load(t, base+`cases:
+  - id: a
+    docs: [https://acme-mail.example/d]
+    task: x
+    criteria: one
+    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}}
+      - criteria: two
+`); !hasCode(ds, "V-FACT") {
+		t.Errorf("two criteria: %v", ds)
 	}
 }

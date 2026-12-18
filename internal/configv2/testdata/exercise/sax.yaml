@@ -1,0 +1,48 @@
+version: 2
+product: Acme Mail
+domains: [acme-mail.example]
+docs: [https://acme-mail.example/docs]
+api:
+  base: https://api.acme-mail.example
+  key: ACME_MAIL_API_KEY
+  secret: ACME_MAIL_TEST_KEY
+  class: test
+include: [tests.yaml]
+cases:
+  - id: build/welcome
+    docs: [https://acme-mail.example/docs/send]
+    repo: app
+    prepare: [[npm, ci]]
+    task: Send new users a welcome email from the signup handler.
+    exercise:
+      run:
+        start: [npm, start]
+        ready: {get: 'http://localhost:3000/health', within: 60}
+        requests:
+          - {id: signup, post: 'http://localhost:3000/signup', body: {email: 'delivered+{{run.token}}@test.acme-mail.example'}}
+    verify:
+      - app_calls: POST /emails
+        sent: {body: {to: {has: {contains: '{{run.token}}'}}}}
+        body: {id: {regex: '^[0-9a-f-]{36}$'}}
+        as: the app sent the welcome email
+      - response: signup
+        http_status: {between: [200, 299]}
+        as: the signup succeeded
+  - id: build/subscribe
+    docs: [https://acme-mail.example/docs/contacts]
+    repo: app
+    prepare: [[npm, ci]]
+    task: Add new users to our newsletter contacts from the signup handler.
+    exercise:
+      run:
+        start: [npm, start]
+        ready: {get: 'http://localhost:3000/health'}
+        requests:
+          - {id: signup, post: 'http://localhost:3000/signup', body: {email: 'delivered+{{run.token}}@test.acme-mail.example'}}
+    verify:
+      - state: GET /audiences/newsletter/contacts
+        before: {body: {data.0.email: {absent: true}}}
+        after: {body: {data.0.email: {contains: '{{run.token}}'}}}
+        id: contacts
+    expect_errors:
+      - {endpoint: 'GET /contacts/{id}', status: [404], why: the contact doesn't exist until the app makes it}
