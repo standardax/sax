@@ -138,7 +138,7 @@ func takePillarFlags(args, own []string) (pillarArgs, error) {
 			p.flags[name] = "true"
 		case hasValue:
 			p.flags[name] = value
-		case i+1 < len(args):
+		case i+1 < len(args) && !strings.HasPrefix(args[i+1], "-"):
 			i++
 			p.flags[name] = args[i]
 		default:
