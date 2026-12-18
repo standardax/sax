@@ -98,8 +98,8 @@ func Load(path string, hooks Hooks) (*sax.Suite, error) {
 
 // DefaultsRev is the revision of the defaults a version-2 config's expansion fills in (limits,
 // the go-ahead's text and the like). Expansion.Digest, what an approved plan binds to, covers it:
-// a new revision changes every v2 config's digest. A config's own text and DefaultsRev together
-// name the document it expands to.
+// a new revision changes every v2 config's digest. Record it beside an expansion to name the
+// defaults it was expanded with.
 const DefaultsRev = configv2.DefaultsRev
 
 // Config is a loaded config suite: the suite, and what the config holds beyond it.
