@@ -223,11 +223,20 @@ func (m textM) Match(v any) bool {
 	case "word":
 		return containsWord(got, want)
 	case "mention":
-		return mention.Match(got, want)
+		// A number past float64's exact integers (a large identifier) was read rounded: its text
+		// isn't the vendor's, so it mentions nothing (never the neighbor it rounded to).
+		return !inexactNumber(w) && mention.Match(got, want)
 	case "samecode":
 		return codeOf(got) == codeOf(want) && codeOf(want) != ""
 	}
 	return query.MatchText(m.kind, got, want) // the proxy's five
+}
+
+// inexactNumber reports whether v is a number float64 can't hold exactly as the integer it was
+// written as: 2^53 or more in size, where adjacent integers round to one value.
+func inexactNumber(v any) bool {
+	f, ok := norm(v).(float64)
+	return ok && math.Abs(f) >= 1<<53
 }
 
 func containsWord(s, w string) bool {
