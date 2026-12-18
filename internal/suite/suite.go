@@ -235,6 +235,10 @@ type CaseEngine interface {
 	// func(*sax.Fake)) builds; stub, if not nil, is a func(rubric, evidence string) (bool, string)
 	// that grades judged assertions.
 	Judge(proof, stub any) verdict.Run
+	// JudgeSaved runs the case's Check and baselines against a saved run's record r, with its
+	// folder runDir's workspace snapshots, offline (no Exec), its judged assertions graded by stub,
+	// a func(rubric, evidence string) verdict.Sample, one call a sample.
+	JudgeSaved(r *rec.Record, runDir string, stub any) verdict.Run
 	// Drive plays the case's Drive with each turn's reply from reply, a func(f *sax.Fake, kind,
 	// name, msg string) string; setup, if not nil, is an sax.Proof that builds the record before
 	// Drive starts. It returns the turns sent and why the run would be incomplete.

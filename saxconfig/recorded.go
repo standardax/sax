@@ -49,7 +49,7 @@ func (l *loader) recordFile(at *node) *node {
 		return nil
 	}
 	defer root.Close()
-	f, err := root.Open(clean)
+	f, err := root.OpenFile(clean, os.O_RDONLY|oNonblock, 0) // a FIFO doesn't block the open
 	if err != nil {
 		l.bad(at.path, "record_file %q: no such file inside the config's folder", rel)
 		return nil

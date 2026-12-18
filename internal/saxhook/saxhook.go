@@ -140,6 +140,10 @@ var (
 	// used), each MCP server one authenticates, and the guards on every case that uses one. Sorted;
 	// nil when no case that runs uses a Live credential.
 	LiveFacts func(s any) []string
+
+	// EvidenceRubricSHA256 is the SHA-256 of the evidence judge's instructions and a rubric it was
+	// asked, as sent (what verdict.JudgeRun's RubricSHA256 binds): a format-2 import checks it.
+	EvidenceRubricSHA256 func(rubric string) string
 )
 
 // ToolCall is a tool call for CaseEngine.Blocks.

@@ -301,6 +301,13 @@ type Event (comparable) struct
 	Turn string `json:"turn"`
 	At time.Duration `json:"at"`
 	Phase string `json:"phase,omitempty"`
+type EvidenceRun (not comparable) struct
+	Criteria string `json:"criteria"`
+	Protocol string `json:"protocol"`
+	PackSHA256 string `json:"pack_sha256"`
+	RubricSHA256 string `json:"rubric_sha256"`
+	Model string `json:"model,omitempty"`
+	Samples []Sample `json:"samples"`
 type Exercise (not comparable) struct
 	Ran bool `json:"ran"`
 	Failed string `json:"failed,omitempty"`
@@ -541,6 +548,7 @@ type JudgeRun (not comparable) struct
 	Cached bool `json:"cached,omitempty"`
 	Protocol string `json:"protocol,omitempty"`
 	PackSHA256 string `json:"pack_sha256,omitempty"`
+	RubricSHA256 string `json:"rubric_sha256,omitempty"`
 type JudgeUsage (not comparable) struct
 	Calls int `json:"calls"`
 	InputTokens int `json:"input"`
@@ -1419,6 +1427,7 @@ type Verdict (not comparable) struct
 	ExerciseFailed string `json:"exercise_failed,omitempty"`
 	MissingEvidence string `json:"missing_evidence,omitempty"`
 	JudgeSameModel bool `json:"judge_same_model,omitempty"`
+	JudgeRuns []EvidenceRun `json:"judge_runs,omitempty"`
 	RequestCap string `json:"request_cap,omitempty"`
 	Pick bool `json:"pick,omitempty"`
 	Keyless bool `json:"keyless,omitempty"`

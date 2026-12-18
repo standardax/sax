@@ -35,8 +35,8 @@ type Judgment struct {
 	Model         string
 	Samples       []verdict.Sample
 	Cached        bool
-	// Protocol and PackSHA256 are set by the caller that judged a pack (verdict.JudgeRun's).
-	Protocol, PackSHA256 string
+	// Protocol, PackSHA256 and RubricSHA256 are set by the caller that judged a pack (verdict.JudgeRun's).
+	Protocol, PackSHA256, RubricSHA256 string
 }
 
 // Engine grades rubrics: samples, majority and the run folder's cache.

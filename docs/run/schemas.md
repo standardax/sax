@@ -543,6 +543,7 @@ Run is one judged record.
 | `exercise_failed`, omitempty | string | ExerciseFailed says why the app the agent built failed the case's exercise (it didn't start, never answered ready, or a request timed out): the run fails. |
 | `missing_evidence`, omitempty | string | MissingEvidence says what the case grades that the record doesn't hold ("the case needs an exercise this record doesn't have"): the checks that read it didn't apply, so a run nothing else failed isn't graded. |
 | `judge_same_model`, omitempty | boolean | JudgeSameModel says the evidence judge's model is the agent's: each sample is a fresh conversation, which removes shared context but not shared blind spots. |
+| `judge_runs`, omitempty | array of object (`results.EvidenceRun`) | JudgeRuns are the evidence judge's judgments (a config's criteria), one per criteria text, apart from the assertions they decide (a composite holds several, a Not or a branch's condition one): what a format-2 import replays. |
 | `request_cap`, omitempty | string | RequestCap says the agent passed the attempt's request cap (rec.Record.RequestCap): how many of its requests with the run's credentials the cap refused. The run fails (RequestCapDecides), even after its checks held: only a runaway loop reaches the cap. |
 | `pick`, omitempty | boolean | Pick marks a pick run: it has no verdict of its own (StateNoVerdict). |
 | `keyless`, omitempty | boolean | Keyless marks a keyless run (sax run -keyless): not graded in this version. |
@@ -606,6 +607,19 @@ Fault is one thing that went wrong in a run that isn't the product's or, for a s
 | `note`, omitempty | string | in words |
 | `record`, omitempty | boolean | Record marks a fault Settle read from the record's incompleteness, which it replaces each time it settles; the others are the judge's. |
 
+### `results.EvidenceRun`
+
+EvidenceRun is one evidence judgment: the criteria it judged, under what protocol, over which pack and rubric (their SHA-256s, as sent), by which model, and its samples, each sample's cites checked (a pass whose cites didn't stand is undecided).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `criteria` | string | Criteria is the criteria's text, as the case gives it. |
+| `protocol` | string | Protocol is the evidence judge's protocol it judged under (sax.EvidenceProtocol). |
+| `pack_sha256` | string | PackSHA256 is the SHA-256 of the evidence pack the judge read, as sent. |
+| `rubric_sha256` | string | RubricSHA256 is the SHA-256 of the judge's instructions and the rubric it was asked, as sent. |
+| `model`, omitempty | string | Model is the judge's model. |
+| `samples` | array of object (`results.Sample`) | Samples are its samples, each one's cites checked (a pass whose cites didn't stand is undecided). |
+
 ### `results.ProcessCompare`
 
 ProcessCompare is the deliverable's runs as the process trace saw them and as the harness's shell text reads (Run.Process), so the parser can be measured against the trace.
@@ -640,15 +654,7 @@ JudgeRun is how a judged assertion was graded: the model and every sample.
 | `cached`, omitempty | boolean | every sample came from the run folder's judgments.json |
 | `protocol`, omitempty | string | Protocol is, for the evidence judge (criteria), the protocol it judged under: what a replayed sample's samples are bound to. |
 | `pack_sha256`, omitempty | string | PackSHA256 is, for the evidence judge (criteria), the SHA-256 of the evidence pack it read, as sent. |
-
-### `results.DeliverableRuns`
-
-DeliverableRuns are the deliverable's runs by one reading: how many, and the last one's exit as a shell reports it (128 plus the signal that ended it), nil when none ran or its exit wasn't seen.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| `runs` | number | how many runs |
-| `last_exit`, omitempty | number or null | the last one's exit |
+| `rubric_sha256`, omitempty | string | RubricSHA256 is, for the evidence judge, the SHA-256 of its instructions and the rendered rubric it was asked (the criteria, and how they must be cited: an exercise's, a prompt's). |
 
 ### `results.Sample`
 
@@ -666,6 +672,15 @@ Sample is one grading of a rubric. Provider and Model are set for every provider
 | `confidence`, omitempty | number or null | a decision-only provider's confidence |
 | `escalated`, omitempty | boolean | a fallback's sample |
 | `outage`, omitempty | boolean | Outage marks an undecided sample the provider couldn't give, sax's side's fault: it couldn't be reached (a network error, a timeout, a 408, 429 or 5xx after its retry), the call was canceled, or the provider refused it (a malformed or oversized request, a revoked or refused key, now or earlier, a retired model). Never set on an answer the model gave, readable or not. |
+
+### `results.DeliverableRuns`
+
+DeliverableRuns are the deliverable's runs by one reading: how many, and the last one's exit as a shell reports it (128 plus the signal that ended it), nil when none ran or its exit wasn't seen.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `runs` | number | how many runs |
+| `last_exit`, omitempty | number or null | the last one's exit |
 
 ## selection.json
 
