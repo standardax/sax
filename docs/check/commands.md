@@ -160,9 +160,10 @@ config needs it, and writes `brief.md` and `brief.json` (`schema_version: brief.
   install commands they show, what they call deprecated. `-config` takes the home page, docs and domains from a
   `sax.yaml` or `vendor.json` (and from a `vendor.json` its `openapi` and `mcp`).
 - **A vendor CLI** (`-cli`, with its command as `-cli-bin`): its `--help` tree, read in containers, never on this
-  machine: an npm package is installed with `--ignore-scripts` in the agent images' pinned node image, and each
+  machine: an npm package is installed in the agent images' pinned node image, on Docker's default network, by npm
+  alone (`--ignore-scripts`), and only when every package it pulls in is a tarball from registry.npmjs.org; each
   `--help` runs in a fresh container with no network, as nobody, read-only, breadth-first to depth 3, at most 80
-  commands, 10 seconds each. `update`, `upgrade`, `uninstall` and the like are never run. A CLI that needs its
+  commands, 10 seconds each. When the CLI can't be read, the brief is still written and says why. `update`, `upgrade`, `uninstall` and the like are never run. A CLI that needs its
   install scripts: build an image with it and pass `image:<ref>`.
 - **What it writes.** sax's own guidance and a checklist of what the author must decide (the key and its class, live
   hosts, sensitive operations, every documented way, deprecated operations); **drafts**: candidate cases built from

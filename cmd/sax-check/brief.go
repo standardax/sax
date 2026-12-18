@@ -107,6 +107,12 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		fmt.Fprintln(stderr, "-cli and -cli-bin go together: the package or image, and the command it installs")
 		return 2
 	}
+	if *cliSpec != "" {
+		if err := brief.CheckCLISpec(*cliSpec, *cliBin); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+	}
 	mdPath := *out
 	jsonPath := strings.TrimSuffix(mdPath, filepath.Ext(mdPath)) + ".json"
 	if filepath.Ext(mdPath) == ".json" {
@@ -130,9 +136,9 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	b := brief.Run(rctx, c, t)
 	if *cliSpec != "" {
 		cli, err := readCLI(ctx, *cliSpec, *cliBin, stderr)
-		if err != nil {
+		if err != nil { // the brief is still written, saying why the CLI wasn't read
 			fmt.Fprintln(stderr, err)
-			return 2
+			cli = &brief.CLI{Spec: *cliSpec, Bin: *cliBin, Commands: []brief.Command{}, Skipped: []string{}, Notes: []string{err.Error()}}
 		}
 		b.SetCLI(cli)
 	}
@@ -280,6 +286,9 @@ var readCLI = func(ctx context.Context, spec, bin string, stderr io.Writer) (*br
 	if err != nil {
 		return nil, err
 	}
-	defer d.Close()
-	return brief.WalkCLI(ctx, d, spec, bin), nil
+	cli := brief.WalkCLI(ctx, d, spec, bin) // its own bounds: 5 minutes, 80 commands, 10 seconds each
+	if err := d.Close(); err != nil {
+		fmt.Fprintln(stderr, "warning:", err)
+	}
+	return cli, nil
 }

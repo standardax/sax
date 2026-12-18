@@ -201,14 +201,14 @@ func pullImage(ctx context.Context, image string) error {
 	return nil
 }
 
-// pullEnv is the docker CLI's environment for a pull: where the daemon and the CLI's config are,
-// what a registry's credential helper reads to find its own (gcloud's), and, only for an ssh://
-// DOCKER_HOST, the SSH agent it authenticates through; nothing else.
 // DockerEnv is the environment a docker command gets from sax: the variables Docker itself needs
 // (where the daemon is, its config and credentials helpers), never the rest of sax's (no model or
 // vendor key reaches a docker command line or a registry's credential helper by accident).
 func DockerEnv() []string { return pullEnv() }
 
+// pullEnv is the docker CLI's environment for a pull: where the daemon and the CLI's config are,
+// what a registry's credential helper reads to find its own (gcloud's), and, only for an ssh://
+// DOCKER_HOST, the SSH agent it authenticates through; nothing else.
 func pullEnv() []string {
 	var env []string
 	for _, k := range []string{"PATH", "HOME", "TMPDIR", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "DOCKER_HOST", "DOCKER_CONFIG", "DOCKER_CONTEXT",

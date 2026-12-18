@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 var helps = map[string]struct {
@@ -57,6 +60,31 @@ Commands:
 
 Options:
   --help  Show help`, []string{"serve", "build"}},
+	"gh": {`USAGE
+  gh <command> <subcommand> [flags]
+
+CORE COMMANDS
+  auth:          Authenticate gh and git with GitHub
+  browse:        Open the repository in the browser
+
+GITHUB ACTIONS COMMANDS
+  run:           View details about workflow runs
+
+FLAGS
+  --help      Show help for command`, []string{"auth", "browse", "run"}},
+	"wrapped": {`Commands:
+  deploy   Deploy the app to the
+           production cluster
+  logs     Show logs`, []string{"deploy", "logs"}},
+	"docker": {`Common Commands:
+  run         Create and run a new container
+  exec        Execute a command
+
+Management Commands:
+  builder     Manage builds`, []string{"run", "exec", "builder"}},
+	"kubectl": {`Basic Commands (Beginner):
+  create          Create a resource
+  expose          Expose a resource`, []string{"create", "expose"}},
 	"hostile": {"Commands:\n  --eval   run code\n  $(rm)    x\n  ok-cmd   fine\n  \x1b[1mbold\x1b[0m  styled\n", []string{"ok-cmd"}},
 }
 
@@ -151,9 +179,88 @@ func TestNodeImagePinned(t *testing.T) {
 
 // TestDockerCLISpecs: what -cli and -cli-bin refuse before Docker is asked anything.
 func TestDockerCLISpecs(t *testing.T) {
-	for _, c := range [][2]string{{"npm:--eval", "acme"}, {"npm:a b", "acme"}, {"pip:acme", "acme"}, {"image:-x", "acme"}, {"npm:acme", "../x"}, {"npm:acme", "-h"}} {
-		if _, err := NewDockerCLI(context.Background(), c[0], c[1]); err == nil {
-			t.Errorf("%v accepted", c)
+	for _, c := range [][3]string{{"npm:--eval", "acme", "isn't an npm package"}, {"npm:a b", "acme", "isn't an npm package"},
+		{"npm:git+https://x/y", "acme", "isn't an npm package"}, {"pip:acme", "acme", "npm:<package> or image:<ref>"},
+		{"image:-x", "acme", "isn't an image reference"}, {"npm:acme", "../x", "a command name"}, {"npm:acme", "-h", "a command name"}} {
+		if err := CheckCLISpec(c[0], c[1]); err == nil || !strings.Contains(err.Error(), c[2]) {
+			t.Errorf("%v: %v", c, err)
 		}
 	}
+	if err := CheckCLISpec("npm:@acme/cli@1.2.3", "acme"); err != nil {
+		t.Error(err)
+	}
+}
+
+// TestRegistryOnly: an npm CLI installs only when every package in its resolved tree is a registry
+// tarball.
+func TestRegistryOnly(t *testing.T) {
+	lock := func(resolved string) []byte {
+		return []byte(`{"packages": {"": {}, "node_modules/acme": {"resolved": "https://registry.npmjs.org/acme/-/acme-1.0.0.tgz"}, "node_modules/dep": {"resolved": "` + resolved + `"}}}`)
+	}
+	if err := registryOnly(lock("https://registry.npmjs.org/dep/-/dep-2.0.0.tgz")); err != nil {
+		t.Error(err)
+	}
+	for _, bad := range []string{"http://172.17.0.1/x.tgz", "https://169.254.169.254/x.tgz", "git+ssh://git@github.com/a/b.git", "file:../x", "", "https://registry.npmjs.org.evil.test/x.tgz"} {
+		if err := registryOnly(lock(bad)); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	if err := registryOnly([]byte(`{"packages": {"node_modules/l": {"link": true, "resolved": "https://registry.npmjs.org/l/-/l.tgz"}}}`)); err == nil {
+		t.Error("a link accepted")
+	}
+}
+
+// TestDockerHelpExits: docker's own failures are errors, never the CLI's help; a CLI's own non-zero
+// exit is its help; a timeout removes the container by name; Close removes every labeled container,
+// then the volume.
+func TestDockerHelpExits(t *testing.T) {
+	var calls []string
+	code := 0
+	d := &DockerCLI{image: "img", entry: "acme", volume: "sax-brief-cli-x", id: "x", run: func(ctx context.Context, args ...string) ([]byte, error) {
+		calls = append(calls, strings.Join(args, " "))
+		switch args[0] {
+		case "run":
+			if code == -1 {
+				<-ctx.Done()
+				return nil, ctx.Err()
+			}
+			if code != 0 {
+				return []byte("docker: Error response from daemon"), exitErr(code)
+			}
+			return []byte("Commands:\n  a  A\n"), nil
+		case "ps":
+			return []byte("c1\nc2\n"), nil
+		}
+		return nil, nil
+	}}
+	for _, c := range []int{125, 126, 127} {
+		code = c
+		if _, _, err := d.Help(context.Background(), []string{"--help"}); err == nil {
+			t.Errorf("exit %d read as help", c)
+		}
+	}
+	code = 2
+	if out, exit, err := d.Help(context.Background(), []string{"--help"}); err != nil || exit != 2 || len(out) == 0 {
+		t.Errorf("a CLI's own exit: %q %d %v", out, exit, err)
+	}
+	code = -1
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+	defer cancel()
+	if _, _, err := d.Help(ctx, []string{"--help"}); err == nil || !strings.HasPrefix(calls[len(calls)-1], "rm -f sax-brief-help-x-") {
+		t.Errorf("a timeout: %v, last call %q", err, calls[len(calls)-1])
+	}
+	calls = nil
+	if err := d.Close(); err != nil || strings.Join(calls, ";") != "ps -aq --filter label=sax-brief=x;rm -f c1;rm -f c2;volume rm -f sax-brief-cli-x" {
+		t.Errorf("Close: %v %v", err, calls)
+	}
+	for _, c := range calls {
+		if strings.Contains(c, "--network") {
+			t.Errorf("%s", c)
+		}
+	}
+}
+
+// exitErr is a real *exec.ExitError with code.
+func exitErr(code int) error {
+	return exec.Command("sh", "-c", "exit "+strconv.Itoa(code)).Run()
 }

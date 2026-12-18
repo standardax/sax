@@ -105,7 +105,7 @@ func cleanHelp(b []byte) string {
 
 var (
 	ansiRE      = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07`)
-	cmdHeaderRE = regexp.MustCompile(`(?i)^\s*(available\s+|sub|core\s+|additional\s+|other\s+|management\s+)?(sub)?commands\s*:?\s*$`)
+	cmdHeaderRE = regexp.MustCompile(`(?i)^[A-Za-z][A-Za-z ]{0,40}commands?(\s*\([^)]*\))?\s*:?\s*$|^commands?\s*:?\s*$`) // never indented
 	entryRE     = regexp.MustCompile(`^\s{1,12}([A-Za-z0-9][A-Za-z0-9_.:-]*)((?:\s*[,|]\s*[A-Za-z0-9][A-Za-z0-9_-]*)*)(?:\s|$)`)
 )
 
@@ -114,10 +114,11 @@ var (
 // "Commands:" with the program's name first). Only names tokenRE allows are kept.
 func ParseSubcommands(help, bin string) []string {
 	var out []string
-	in := false
+	in, indent := false, -1
 	for _, l := range strings.Split(help, "\n") {
+		l = strings.ReplaceAll(l, "\t", "    ")
 		if cmdHeaderRE.MatchString(l) {
-			in = true
+			in, indent = true, -1
 			continue
 		}
 		if !in {
@@ -130,11 +131,18 @@ func ParseSubcommands(help, bin string) []string {
 			in = false
 			continue
 		}
-		m := entryRE.FindStringSubmatch(strings.ReplaceAll(l, "\t", "    "))
+		lead := len(l) - len(strings.TrimLeft(l, " "))
+		if indent < 0 {
+			indent = lead // the section's entries all stand at its first entry's indent
+		}
+		if lead != indent {
+			continue // a wrapped description
+		}
+		m := entryRE.FindStringSubmatch(l)
 		if m == nil {
 			continue
 		}
-		name := m[1]
+		name := strings.TrimSuffix(m[1], ":")                              // gh: "auth:  Authenticate"
 		if name == bin || strings.HasSuffix(name, ".js") || name == "$0" { // yargs: "<prog> <cmd>"
 			f := strings.Fields(strings.TrimSpace(l))
 			if len(f) < 2 {

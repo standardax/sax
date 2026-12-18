@@ -28,8 +28,14 @@ RUN printf '#!/bin/sh\ncase "$1" in\n --help) printf "Commands:\\n  net  show th
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer d.Close()
 	cli := WalkCLI(ctx, d, "image:"+img, "acme")
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// Nothing left: not the hanging command's container either.
+	if out, _ := exec.CommandContext(ctx, "docker", "ps", "-aq", "--filter", "label="+cliLabel+"="+d.id).Output(); strings.TrimSpace(string(out)) != "" {
+		t.Errorf("containers left: %s", out)
+	}
 	var net string
 	for _, c := range cli.Commands {
 		if len(c.Path) == 1 && c.Path[0] == "net" {
