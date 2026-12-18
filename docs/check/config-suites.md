@@ -188,17 +188,27 @@ seconds after `end` unless given) and `"verify"` (`{"<name>": [{"phase", "at", "
 "token_url"}]}`). A request in phase `request:<id>` counts only with an answer for `<id>`.
 
 **`criteria`** is a deciding requirement (named `criteria` in the verdict) graded by an evidence judge: the suite's
-`judge` model reads a JSON pack of the run's evidence, task-relevant first (verify reads, the exercise's answers and
-at most 20 of the app's requests, the agent's requests, its replies, its commands with their last 40 lines, the
-workspace's changes), each item with an ID (`exa:portal`, `ex:3`, `state:sub/after`, `req:12`, `turn:start`, `cmd:5`,
-`diff:workspace`) and its content quoted, redacted, 2 KB each and 80 KB in all (what was cut is listed). Each of its 3
-samples is a fresh conversation with only the judge's instructions and the pack; the majority decides, and a tie is
-undecided, which fails the run. A pass stands only when every item of its evidence list is an item's ID, and one
-shows the vendor's side: with an exercise, an exercised app's call the vendor answered (`ex:`) or sax's read of the
-vendor (`state:`), since the app's answers, its code and the agent's words are the agent's own; without one, the
-agent's request (`req:`) or sax's read. Otherwise it's undecided. Items cut to fit are listed, and the judge is told
-to count them as missing. A record without the case's exercise isn't
-judged on it. A judge that couldn't be reached voids the run. The verdict says `judge_same_model` when the judge's
+`judge` model reads a JSON pack of the run's evidence, task-relevant first (verify reads, the exercise's failure
+(`exfail`) and answers, the app's or the agent's answered requests, the agent's replies, the workspace's changes, then
+the app's other requests (at most 20), the agent's other requests and its commands with their last 40 lines), each
+item with an ID (`exa:portal`, `ex:3`, `state:sub/after`, `req:12`, `turn:start`, `cmd:5`, `diff:workspace`), sax's
+own metadata (the item's kind, whether it's `eligible`, a request's method, URL and status, and whether a guard
+blocked it, sax refused it, a recording replayed it or a CDN's edge answered it), and the run's text quoted apart
+(what was sent, what was answered, or the content), redacted, 2 KB each (8 KB for the workspace's changes) and 80 KB
+in all as marshaled (what was cut is listed). With an exercise, the pack also gives the run's token and marks the
+app's calls that carry it, and the judge is told to check that a cited call follows from the exercise's input. The
+judge must be a generative one (anthropic, openai or gemini): a decision-only or escalating judge is refused before
+the run. Each of its 3 samples is a fresh conversation with only the evidence judge's own instructions and the pack;
+each sample's cites are checked first (a pass whose cites don't stand is undecided), then the majority decides, and a
+tie is undecided, which fails the run. A pass's cites stand only when every item of its evidence list is an item's
+ID (exactly, or in one pair of brackets), and one is marked eligible: with an exercise, an exercised app's call the
+vendor answered after the app was ready, in the case's scope (`ex:`), or a read after the exercise that shows the
+state changed (the run's token in its URL's path, or a read before, after the agent's processes stopped, answered
+differently) (`state:`), since the app's answers, its code and the agent's words are the agent's own; without one,
+the agent's request the vendor answered (`req:`) or a read that changed with the agent's answered write between.
+Items cut to fit are listed, and the judge is told to count them as missing. A record without the case's exercise
+isn't judged on it. A judge that couldn't be reached voids the run; `judge -reuse-judged` never reuses criteria's
+earlier answers (it judges them again with the judge's key, else they aren't judged). The verdict says `judge_same_model` when the judge's
 model is the agent's. Its passes count as a judge's (`uncalibrated_judge` until labels calibrate it). A test's `judge`
 answers it, citing every item.
 

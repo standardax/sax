@@ -46,7 +46,7 @@ const (
 	ReadsJudgeEvidence = "judge_evidence"
 	// EvidenceProtocol names the evidence judge's pack, citation rules and instructions; its
 	// rubric starts with it (sax.EvidenceProtocol).
-	EvidenceProtocol = "sax-evidence-judge/1"
+	EvidenceProtocol = "sax-evidence-judge/2"
 	// EvidenceCriteriaOpen and EvidenceCriteriaClose bound the criteria in an evidence judge's
 	// rubric (EvidenceCriteria).
 	EvidenceCriteriaOpen  = "Decide whether the run meets these criteria:\n\n<criteria>\n"

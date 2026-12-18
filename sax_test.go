@@ -2028,8 +2028,6 @@ func TestExampleFixShims(t *testing.T) {
 	}
 }
 
-func ptr[T any](v T) *T { return &v }
-
 // staticResolver answers every name with addrs.
 func staticResolver(addrs ...string) func(context.Context, string) ([]net.IPAddr, error) {
 	return func(context.Context, string) ([]net.IPAddr, error) {
