@@ -18,6 +18,15 @@ var reservedTurns = []string{"go-ahead", "exercise", "retry", "follow-up"}
 const maxPaths = 256
 
 // caseOf lowers one case.
+// markDefines maps a case's generated selectors to where they came from: a problem in one points
+// at its fact when it has an id, else at the facts the case lists.
+func (e *expander) markDefines(c *Node, cc *caseCtx, ptr string) {
+	e.mark(ptr+"/define", cmp.Or(c.Get("verify"), c.Get("advise")))
+	for _, fd := range cc.factDefs {
+		e.mark(ptr+"/define/"+pointerKey(fd.name), fd.at)
+	}
+}
+
 // pointerKey is k as one JSON Pointer segment.
 func pointerKey(k string) string { return strings.NewReplacer("~", "~0", "/", "~1").Replace(k) }
 
@@ -125,12 +134,7 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 	out.set("drive", drive)
 	if len(cc.define.keys) > 0 {
 		out.set("define", cc.define)
-		// The generated selectors come from the case's facts: a problem in one points at its
-		// fact when it has an id, else at the facts the case lists.
-		e.mark(ptr+"/define", cmp.Or(c.Get("verify"), c.Get("advise")))
-		for _, fd := range cc.factDefs {
-			e.mark(ptr+"/define/"+pointerKey(fd.name), fd.at)
-		}
+		e.markDefines(c, cc, ptr)
 	}
 	if cc.outcome != nil {
 		out.set("outcome", cc.outcome)
