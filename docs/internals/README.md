@@ -24,7 +24,7 @@ interface ([extend](../extend/README.md)), though an adapter's author should rea
 - **Add a sax-check check:** give it an ID constant and a `Check` in `internal/checkcatalog`'s `All` (its stage's
   group, in report order; its name, sources, kind and the standards' requirements it answers); write what finds it:
   a probe check in `internal/probe` (inside the probe's envelope, GET, HEAD and the MCP handshake, never a credential:
-  `TestEnvelopeRefuses`), a reading of the task runs in `cmd/sax-check`'s check pack (`Pack`, then its rows in
+  `TestEnvelopeRefuses`), a reading of the task runs in `cmd/internal/saxcmd`'s check pack (`Pack`, then its rows in
   `results.go`), or of the pick study's; name it only by the constant; and add its row to its stage's table in
   [docs/check/checks.md](../check/checks.md). The tests keep the four in step: `TestEveryCheckComplete`,
   `TestChecksDocMatchesCatalog`, `TestCheckIDsAreCatalogConstants`, and `TestEveryReportedCheckIsCataloged`, whose

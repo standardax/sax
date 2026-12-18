@@ -3,7 +3,7 @@ package saxconfig
 // A credential's preflight: the read-only checks of its test account sax-check suite -mode cases
 // runs once before an invocation's first run (docs/check/config-suites.md, "The preflight"). This
 // file reads them and refuses, at load, what could put a real value anywhere the proxy wouldn't
-// swap it; cmd/sax-check runs them (internal/preflight).
+// swap it; cmd/internal/saxcmd runs them (internal/preflight).
 
 import (
 	"bytes"
@@ -57,7 +57,7 @@ type preflightConf struct {
 	Why     string                      `json:"why"`
 }
 
-// readPreflight reads credential c's preflight (n), the checks cmd/sax-check runs.
+// readPreflight reads credential c's preflight (n), the checks cmd/internal/saxcmd runs.
 func (l *loader) readPreflight(n *node, c sax.Credential) []preflight.Check {
 	if n.kind != 'a' {
 		l.bad(n.path, "preflight: want a list of checks")

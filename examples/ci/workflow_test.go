@@ -191,10 +191,10 @@ func TestWorkflowDownloadsSaxBeforeListingIt(t *testing.T) {
 	}
 }
 
-// checkFlags are sax-check's flags, read from where cmd/sax-check defines them.
+// checkFlags are sax-check's flags, read from where cmd/internal/saxcmd defines them.
 func checkFlags(t *testing.T) map[string]bool {
 	t.Helper()
-	b, err := os.ReadFile("../../cmd/sax-check/main.go")
+	b, err := os.ReadFile("../../cmd/internal/saxcmd/main.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +315,7 @@ func TestCheckWorkflowGate(t *testing.T) {
 		}
 		t.Skip("no jq to run the workflow's gate")
 	}
-	golden, err := os.ReadFile("../../cmd/sax-check/testdata/report.json.golden")
+	golden, err := os.ReadFile("../../cmd/internal/saxcmd/testdata/report.json.golden")
 	if err != nil {
 		t.Fatal(err)
 	}

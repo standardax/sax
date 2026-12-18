@@ -25,7 +25,8 @@ unlinked one provides is refused with its import line.
                     report / fix / pick (internal/measure), validate (synthesized records)
 ```
 
-`cmd/sax-check` is a thin command over both halves: it builds a suite from a `vendor.json`, runs it through `sax.Main`
+The `sax` command (`cmd/sax`, its code in `cmd/internal/saxcmd`; `cmd/sax-check` builds it under its old name for one
+release) is a thin command over both halves: it builds a suite from a `vendor.json`, runs it through `sax.Main`
 (as a child process for `sax-check`, and in-process for `sax-check suite`), adds the static probe (`internal/probe`,
 its own HTTP client with a read-only envelope, never given a credential; behind sign-in, the MCP tool checks read the
 `tools/list` pages sax listed itself in a keyed run, through the run's proxy, kept in its record) and reports by stage ([docs/check](check/README.md)). Its `vendor.json`, with its validation and the offline refusals, is the public package `checkconfig`, which
