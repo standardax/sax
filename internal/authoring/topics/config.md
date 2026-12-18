@@ -9,7 +9,8 @@ step. `sax-check config expand` shows what it expands into, for review only.
 3. Give each case facts that prove the job was done (`instructions verify`, `instructions proof`).
 4. Add guards for anything the account must never do (`instructions guards`).
 5. Run `sax-check config check` until it prints no errors. It's offline and free: every finding names its file, line,
-   code and the fix.
+   code and the fix. `config check --fix --dry-run` shows the mechanical fixes it can make (quoting a template in a
+   task, renaming a misspelled `docs`); it never touches guards, keys or facts.
 6. A person approves the plan and the spend (`instructions approval`); then `sax-check experience run`.
 
 Rules of the file: no anchors, aliases, merge keys or tags; quote any value that starts with `{{`; quote values
