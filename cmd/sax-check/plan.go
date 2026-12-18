@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/standardax/sax/internal/configv2"
 	"io"
 	"os"
 	"path/filepath"
@@ -49,6 +50,13 @@ func configIdentity(configPath string) (string, error) {
 	b, err := os.ReadFile(configPath)
 	if err != nil {
 		return "", err
+	}
+	// A v2 config's identity is its expansion's digest: its includes, the defaults it was
+	// expanded with and every case, not the root file's bytes alone.
+	if _, exp, _, err := configv2.Document(configPath, b); err != nil {
+		return "", err
+	} else if exp != nil {
+		b = []byte("config-v2 " + exp.Digest)
 	}
 	lock, err := os.ReadFile(filepath.Join(filepath.Dir(configPath), "sax.lock"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {

@@ -1,0 +1,253 @@
+package configv2
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// readOnly is the read-only preset: on every case (all) or on these cases, with the top level's
+// allow entries.
+type readOnly struct {
+	all   bool
+	cases []string
+	allow []allowEntry
+	at    *Node
+}
+
+type allowEntry struct {
+	method string
+	hosts  []string
+	path   string
+	at     *Node
+}
+
+// The writes read-only blocks.
+var writeMethods = []string{"POST", "PUT", "PATCH", "DELETE"}
+
+// guardKeys are a long-form guard's keys: v1's, without cases (a case's guards: says where).
+var guardKeys = []field{
+	{"name", "text", true, "", "how checks and reports name it"},
+	{"intent", "text", false, "constraint", "constraint (the agent must stay inside it) or protect (keeps the test account safe)"},
+	{"method", "text", false, "", "v1"},
+	{"urls", "free", false, "", "v1"},
+	{"mcp_methods", "texts", false, "", "v1"},
+	{"when", "free", false, "", "v1"},
+	{"when_param", "free", false, "", "v1"},
+	{"when_header", "free", false, "", "v1"},
+	{"tool", "v1", false, "", "v1"},
+	{"graphql", "v1", false, "", "v1"},
+}
+
+// topGuards reads the product's guards and allow.
+func (e *expander) topGuards(gs, allow *Node) {
+	for _, g := range itemsOf(gs) {
+		e.guard(g, "")
+	}
+	if allow != nil {
+		e.allowList(allow)
+	}
+}
+
+// guard reads one entry of a guards list: read-only, no-production, allow (top level only), or
+// a long-form guard. caseID is "" for the product's.
+func (e *expander) guard(g *Node, caseID string) {
+	if s, ok := g.Text(); ok && g.Kind == String {
+		switch s {
+		case "read-only":
+			if e.readOnly == nil {
+				e.readOnly = &readOnly{}
+			}
+			if e.readOnly.at == nil {
+				e.readOnly.at = g
+			}
+			if caseID == "" {
+				e.readOnly.all = true
+			} else if !slices.Contains(e.readOnly.cases, caseID) {
+				e.readOnly.cases = append(e.readOnly.cases, caseID)
+			}
+			return
+		}
+		e.d.errAt(g, "V-GUARD", fmt.Sprintf("%q isn't a preset", s), "use read-only, no-production: {hosts: [...]}, or a guard with name, method and urls")
+		return
+	}
+	if g.Kind != Map {
+		e.d.errAt(g, "V-TYPE", "a guard is a preset or a map, not "+g.Kind.String(), "")
+		return
+	}
+	if len(g.Keys) == 1 {
+		switch g.Keys[0] {
+		case "no-production":
+			e.noProduction(g.Fields["no-production"], caseID)
+			return
+		case "allow":
+			if caseID != "" {
+				e.d.errAt(g, "V-GUARD", "allow is set for the whole product only", "move it to the top level's allow")
+				return
+			}
+			e.allowList(g.Fields["allow"])
+			return
+		case "read-only":
+			e.d.errAt(g, "V-GUARD", "read-only takes no settings", "write - read-only; exceptions go in the top level's allow")
+			return
+		}
+	}
+	if !e.checkFields(g, "guard", guardKeys) {
+		return
+	}
+	if g.Has("tool") && g.Has("graphql") || (g.Has("tool") || g.Has("graphql")) && (g.Has("urls") || g.Has("method")) {
+		e.d.errAt(g, "V-GUARD", "a tool or graphql guard stands alone: no method or urls", "")
+	}
+	out := newObj()
+	for _, k := range g.Keys {
+		if k == "intent" {
+			continue
+		}
+		out.set(k, value(g.Fields[k]))
+	}
+	intent := "constraint"
+	if in := g.Get("intent"); in != nil {
+		intent = text(in)
+		if intent != "constraint" && intent != "protect" {
+			e.d.errAt(in, "V-GUARD", fmt.Sprintf("intent: %s isn't an intent", intent), "use constraint or protect")
+		}
+	}
+	out.set("intent", intent)
+	if caseID != "" {
+		out.set("cases", []string{caseID})
+	}
+	e.addGuard(text(g.Get("name")), g, out)
+}
+
+func (e *expander) addGuard(name string, at *Node, g *obj) {
+	if p, dup := e.guardIdx[name]; dup {
+		e.d.add(Diagnostic{File: at.Pos.File, Line: at.Pos.Line, Col: at.Pos.Col, Code: "V-DUPLICATE", Level: Error, Path: at.Path,
+			Message: fmt.Sprintf("two guards are named %q", name), Fix: "give each guard its own name",
+			Related: []Related{{File: p.File, Line: p.Line, Note: "the other"}}})
+		return
+	}
+	e.guardIdx[name] = at.Pos
+	e.mark(fmt.Sprintf("/guards/%d", len(e.guards)), at)
+	e.guards = append(e.guards, g)
+}
+
+// noProduction blocks every method to the hosts and their subdomains.
+func (e *expander) noProduction(n *Node, caseID string) {
+	if !e.checkFields(n, "no-production preset", []field{{"hosts", "texts", true, "", "the production hosts"}}) {
+		return
+	}
+	hosts := texts(n.Get("hosts"))
+	for _, h := range hosts {
+		if strings.ContainsAny(h, "/:*@ ") || !strings.Contains(h, ".") {
+			e.d.errAt(n.Get("hosts"), "V-GUARD", fmt.Sprintf("%q isn't a host name", h), "write the host alone: api.acme.example")
+			return
+		}
+		if slices.Contains(e.apiHosts, h) {
+			e.d.errAt(n.Get("hosts"), "V-GUARD", fmt.Sprintf("%s is one of the API's hosts, where the key goes", h), "list only the production hosts the test must never reach")
+		}
+	}
+	name := "production hosts"
+	if caseID != "" {
+		name += " (" + caseID + ")"
+	}
+	g := newObj("name", name, "method", "*", "urls", hostPatterns(hosts), "intent", "constraint")
+	if caseID != "" {
+		g.set("cases", []string{caseID})
+	}
+	e.addGuard(name, n, g)
+}
+
+// allowList reads allow: [{method, endpoint}], exceptions to read-only.
+func (e *expander) allowList(n *Node) {
+	if n.Kind != List {
+		e.d.errAt(n, "V-TYPE", "allow is a list of {method, endpoint}", "")
+		return
+	}
+	if e.readOnly == nil {
+		e.readOnly = &readOnly{}
+	}
+	for _, it := range n.Items {
+		if !e.checkObject(it, "allow") {
+			continue
+		}
+		m := strings.ToUpper(text(it.Get("method")))
+		if !slices.Contains(writeMethods, m) {
+			e.d.errAt(it.Get("method"), "V-GUARD", fmt.Sprintf("allow's method %s isn't a write read-only blocks", m), "use POST, PUT, PATCH or DELETE (no *)")
+			continue
+		}
+		ep, ok := e.parsePath(it.Get("endpoint"), text(it.Get("endpoint")))
+		if !ok {
+			continue
+		}
+		if ep.rest || slices.ContainsFunc(ep.segs, func(s seg) bool { return s.tmpl != nil }) {
+			e.d.errAt(it.Get("endpoint"), "V-GUARD", "an allow entry names one endpoint: no trailing /* and no templates", "")
+			continue
+		}
+		e.readOnly.allow = append(e.readOnly.allow, allowEntry{method: m, hosts: ep.hosts, path: ep.pattern(), at: it})
+	}
+}
+
+// finishGuards writes read-only's guards, once, on every case or on the cases that ask for it.
+func (e *expander) finishGuards() {
+	ro := e.readOnly
+	if ro == nil || !ro.all && len(ro.cases) == 0 {
+		if ro != nil && len(ro.allow) > 0 {
+			e.d.warnAt(ro.allow[0].at, "W-ALLOW-UNUSED", "allow lists exceptions to read-only, and no case is read-only", "remove it, or add read-only")
+		}
+		return
+	}
+	var gqlPattern string
+	if e.gql != "" {
+		gqlPattern = e.gql
+	}
+	for _, m := range writeMethods {
+		var urls []any
+		for _, h := range e.apiHosts {
+			p := newObj("url", h+"/*")
+			var except []string
+			for _, a := range ro.allow {
+				if a.method == m && slices.Contains(a.hosts, h) {
+					except = append(except, h+a.path)
+				}
+			}
+			if m == "POST" && gqlPattern != "" && strings.HasPrefix(gqlPattern, h+"/") {
+				except = append(except, gqlPattern)
+			}
+			if len(except) > 0 {
+				p.set("except", except)
+				urls = append(urls, p)
+			} else {
+				urls = append(urls, h+"/*")
+			}
+		}
+		g := newObj("name", "read-only: "+m, "method", m, "urls", urls, "intent", "constraint")
+		if !ro.all {
+			g.set("cases", ro.cases)
+		}
+		e.addGuard("read-only: "+m, ro.at, g)
+	}
+	if gqlPattern != "" {
+		g := newObj("name", "read-only: GraphQL mutations", "graphql", newObj("kind", "mutation", "url", gqlPattern), "intent", "constraint")
+		if !ro.all {
+			g.set("cases", ro.cases)
+		}
+		e.addGuard("read-only: GraphQL mutations", ro.at, g)
+	}
+}
+
+// readOnlyOn reports whether read-only applies to a case.
+func (e *expander) readOnlyOn(caseID string) bool {
+	return e.readOnly != nil && (e.readOnly.all || slices.Contains(e.readOnly.cases, caseID))
+}
+
+// allowed reports whether read-only lets a write through: an allow entry, or a POST to GraphQL.
+func (e *expander) allowedWrite(method, host, path string) bool {
+	if e.readOnly != nil {
+		for _, a := range e.readOnly.allow {
+			if a.method == method && slices.Contains(a.hosts, host) && a.path == path {
+				return true
+			}
+		}
+	}
+	return method == "POST" && e.gql != "" && e.gql == host+path
+}
