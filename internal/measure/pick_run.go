@@ -590,6 +590,14 @@ func cappedCells(cells []*pickCellRun, capsOnly bool) error {
 	return nil
 }
 
+// fullPlan is pick.json's plan of cells, with every order of a head-to-head the run has one of
+// (-study picks one order): coverage asks for all of them, so one order alone never reads as the
+// whole comparison.
+func (o PickConfig) fullPlan(runDir string, studies []Study, cells []*pickCellRun) []runfiles.PickPlanned {
+	agent, mem, _ := pickCells(runDir, rotationSiblings(o.Studies, studies), o.columns(), o.Modes, o.WebSearch)
+	return pickPlan(slices.Concat(cells, agent, mem))
+}
+
 // rotationSiblings are the head-to-head orders of all that run doesn't hold, of a head-to-head it
 // holds an order of (runfiles.H2HOfStudy), in all's order.
 func rotationSiblings(all, run []Study) []Study {
@@ -1012,10 +1020,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 		return out, err
 	}
 	defer release()
-	// The plan holds every order of a head-to-head the run has one of (-study picks one order):
-	// coverage asks for all of them, so one order alone never reads as the whole comparison.
-	siblingAgent, siblingMem, _ := pickCells(runDir, rotationSiblings(o.Studies, studies), o.columns(), o.Modes, o.WebSearch)
-	out.Plan = pickPlan(slices.Concat(agentCells, memCells, siblingAgent, siblingMem))
+	out.Plan = o.fullPlan(runDir, studies, slices.Concat(agentCells, memCells))
 	// The classifier's key is read only once the estimate is allowed: -estimate-only needs none.
 	if o.Classify == nil {
 		tm, err := llm.NewText(llm.Config{Provider: o.ClassifierProvider, Model: o.ClassifierModel, KeyRef: o.ClassifierKeyEnv})
