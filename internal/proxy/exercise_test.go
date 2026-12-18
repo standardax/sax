@@ -293,3 +293,31 @@ func TestExerciseRefusalStamped(t *testing.T) {
 		t.Errorf("line %+v", q)
 	}
 }
+
+// The run's token, named by the host's file from the exercise's start, is never a secret: a
+// vendor's echo of it in a field named like one is kept in the record and not reported as an
+// unrecognized secret; a random value beside it still is.
+func TestExerciseRunTokenIsNoSecret(t *testing.T) {
+	host := filepath.Join(t.TempDir(), "host-spend.json")
+	tok, other := "sxtk3j9x2m7q1z8w", fakeKey("", 24)
+	reply := func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"token":"`+tok+`","api_key":"`+other+`"}`)
+	}
+	cfg := viaJSON(t, Config{Credentials: []Credential{placedCred("header:Authorization")}, HostSpendFile: host, HasExercise: true})
+	e := newEnv(t, cfg, map[string]http.HandlerFunc{"api.vendor.test": reply})
+	b, _ := json.Marshal(HostSpend{Exercise: "startup", RunToken: tok})
+	if err := os.WriteFile(host, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.client.CloseIdleConnections()
+	e.get("https://api.vendor.test/v1/items", "Authorization", "Bearer "+phKey)
+	l := e.lines(1)[0]
+	if !strings.Contains(string(l.Request.RespBody), `"token":"`+tok+`"`) || strings.Contains(string(l.Request.RespBody), other) {
+		t.Errorf("response body %s", l.Request.RespBody)
+	}
+	if len(l.Unrecognized) != 1 || l.Unrecognized[0].Name != "api_key" {
+		t.Errorf("unrecognized %+v", l.Unrecognized)
+	}
+}

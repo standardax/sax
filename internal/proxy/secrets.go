@@ -39,6 +39,21 @@ type secrets struct {
 	fallbacks int
 	// recSub is each substitute's record spelling (rebuild).
 	recSub map[string]string
+	// spared are values sax made that are never secrets (the run's token): kept as they are in a
+	// secret slot, never reported as unrecognized (keep).
+	spared []string
+}
+
+// keep spares v, a value sax made (the run's token), from the record's slot redaction: a vendor's
+// echo of it in a field named like a secret stays, and isn't reported as an unrecognized secret.
+func (s *secrets) keep(v string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if v == "" || slices.Contains(s.spared, v) {
+		return
+	}
+	s.spared = append(s.spared, v)
+	s.rebuild()
 }
 
 type cred struct {
@@ -147,7 +162,7 @@ func (s *secrets) placementsLocked() []string {
 // fakesLocked are the placeholders, substitutes and redactedLabel values, which the record keeps;
 // callers hold mu.
 func (s *secrets) fakesLocked() []string {
-	out := append([]string(nil), s.placeholders...)
+	out := append(append([]string(nil), s.placeholders...), s.spared...)
 	for _, c := range s.creds {
 		for _, name := range slices.Sorted(maps.Keys(c.Parts)) {
 			if ph := c.Parts[name].Placeholder; ph != "" {
