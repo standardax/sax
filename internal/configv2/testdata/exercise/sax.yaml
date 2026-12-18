@@ -46,3 +46,18 @@ cases:
         id: contacts
     expect_errors:
       - {endpoint: 'GET /contacts/{id}', status: [404], why: the contact doesn't exist until the app makes it}
+  - id: build/checkout
+    docs: [https://acme-mail.example/docs/orders]
+    repo: app
+    prepare: [[npm, ci]]
+    task: Charge new users for their first order from the signup handler.
+    exercise:
+      run:
+        start: [npm, start]
+        ready: {get: 'http://localhost:3000/health'}
+        requests:
+          - {id: signup, post: 'http://localhost:3000/signup', body: {order: '{{run.token}}'}}
+    verify:
+      - state: GET /orders/{{run.token}}
+        after: {body: {status: paid}}
+        id: order

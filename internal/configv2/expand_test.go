@@ -289,6 +289,24 @@ func TestLints(t *testing.T) {
     exercise: {prompt: Show me it works.}
     criteria: It works.
 `, "V-NEEDS-ENGINE", false},
+		{"a token object's state with before", `  - id: a
+    docs: [https://acme-mail.example/d]
+    repo: taskly
+    prepare: [[npm, ci]]
+    task: x
+    exercise: {run: {start: [npm, start], ready: {get: 'http://localhost:3000/'}, requests: [{id: go, get: 'http://localhost:3000/'}]}}
+    verify:
+      - state: GET /emails/{{run.token}}
+        before: {body: {status: queued}}
+        after: {body: {status: sent}}
+`, "V-FACT", false},
+		{"a token object's state without an exercise", `  - id: a
+    docs: [https://acme-mail.example/d]
+    task: x
+    verify:
+      - state: GET /emails/{{run.token}}
+        after: {body: {status: sent}}
+`, "V-FACT", false},
 		{"state under read-only", `  - id: a
     docs: [https://acme-mail.example/d]
     guards: [read-only]

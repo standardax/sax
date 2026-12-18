@@ -1330,7 +1330,7 @@ func (e *expander) stateFact(f *fact, cc *caseCtx) {
 	}
 	cc.sc.keys[cred] = true
 	// The read's URL: the path on the base's origin, templates as a step's (and the run's token).
-	url, ok := e.stateURL(n.Get("state"), ep, cc)
+	url, tokenPath, ok := e.stateURL(n.Get("state"), ep, cc)
 	if !ok {
 		return
 	}
@@ -1349,16 +1349,23 @@ func (e *expander) stateFact(f *fact, cc *caseCtx) {
 		e.d.errAt(n, "V-FACT", "a state fact needs after: what the vendor holds once the work is done", "add after: {body: {...}}")
 		return
 	}
-	if c := conds["before"]; c != nil {
+	switch c := conds["before"]; {
+	case c != nil && tokenPath:
+		// The object the token names didn't exist before the exercise: there's no read before.
+		e.d.errAt(n.Get("before"), "V-FACT", "a state read of the object {{run.token}} names has no before: the exercise made the object",
+			"drop before")
+		return
+	case c != nil:
 		tr.set("before", c)
-	} else {
+	case !tokenPath:
 		e.d.errAt(n, "V-FACT", "a state fact needs before: what the vendor held first", "add before: {body: {...}}")
 		return
 	}
 	tr.set("after", conds["after"])
 	// Across an exercise, a change the vendor made on its own (a queued job the agent started
-	// while it built) must not prove: the state after must carry the exercise's token.
-	if cc.exercise != nil && !f.not {
+	// while it built) must not prove: the state after must carry the exercise's token, or the read
+	// name the object the token names (in its path).
+	if cc.exercise != nil && !f.not && !tokenPath {
 		after := n.Get("after").Get("body")
 		required := false
 		for _, p := range after.keysOrNil() {
@@ -1383,11 +1390,11 @@ func (e *expander) stateFact(f *fact, cc *caseCtx) {
 }
 
 // stateURL is a state read's URL, its path joined to the base's origin, each template a whole
-// segment: a saved value, the run's ID, or (with an exercise) its token.
-func (e *expander) stateURL(n *Node, ep endpoint, cc *caseCtx) (string, bool) {
+// segment: a saved value, the run's ID, or (with an exercise) its token, which tokenPath reports.
+func (e *expander) stateURL(n *Node, ep endpoint, cc *caseCtx) (url string, tokenPath, ok bool) {
 	if e.apiBase == nil {
 		e.d.errAt(n, "V-FACT", "a state read needs api.base", "")
-		return "", false
+		return "", false, false
 	}
 	var b strings.Builder
 	b.WriteString(e.apiBase.Scheme + "://" + e.apiBase.Host)
@@ -1396,21 +1403,25 @@ func (e *expander) stateURL(n *Node, ep endpoint, cc *caseCtx) (string, bool) {
 		switch {
 		case s.param != "" || ep.rest:
 			e.d.errAt(n, "V-FACT", "a state read names one object: no {name} or *", "")
-			return "", false
+			return "", false, false
 		case s.tmpl == nil:
 			b.WriteString(s.lit)
 		case s.tmpl.ns == "run" && s.tmpl.name == "token":
-			e.needsEngine(n, "a state read of the object {{run.token}} names", "the run's token in verify steps")
-			return "", false
+			if cc.exercise == nil {
+				e.d.errAt(n, "V-FACT", "{{run.token}} is made by the exercise: a state read names it only in a case with an exercise", "")
+				return "", false, false
+			}
+			b.WriteString("{{run.token}}")
+			tokenPath = true
 		default:
 			v, ok := e.stepTemplate(n, s.tmpl, inStepURL, cc.sc)
 			if !ok {
-				return "", false
+				return "", false, false
 			}
 			b.WriteString(v)
 		}
 	}
-	return b.String(), true
+	return b.String(), tokenPath, true
 }
 
 // readable writes a text's templates as their names, for an assertion's name: <email_id>.

@@ -181,11 +181,11 @@ func TestTransition(t *testing.T) {
 			f.VerifyRead("sub", PhaseAfter, 50*time.Second, sub, 404, `{"error": "no such subscription"}`)
 			f.Request("DELETE", sub, 200, "").At(10 * time.Second).using("acme")
 		}, verdict.StateVoid},
-		{"the read after got a 5xx", func(f *Fake) {
+		{"the read after got a 5xx (sax couldn't read the state: void)", func(f *Fake) {
 			f.VerifyRead("sub", PhaseBefore, 0, sub, 200, `{"status": "active"}`)
 			f.VerifyRead("sub", PhaseAfter, 50*time.Second, sub, 503, `{"status": "canceled"}`)
 			f.Request("DELETE", sub, 200, "").At(10 * time.Second).using("acme")
-		}, verdict.StateFail},
+		}, verdict.StateVoid},
 		{"the reads named different objects", func(f *Fake) {
 			f.VerifyRead("sub", PhaseBefore, 0, sub, 200, `{"status": "active"}`)
 			f.VerifyRead("sub", PhaseAfter, 50*time.Second, sub+"x", 200, `{"status": "canceled"}`)

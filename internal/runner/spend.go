@@ -213,8 +213,9 @@ func (r *run) gradeMeter() *proxy.Meter {
 				return fmt.Errorf("no sandbox shares the vendor cap with its proxy")
 			}
 			// The file keeps saying grading has begun (beginGrading): Grader.Client is grading's.
+			// What the verify reads before the session spent stays on the host's side of the cap.
 			return r.writeHostSpend(func(f *proxy.HostSpend) {
-				f.USD, f.Uncounted, f.Grading = h.USD, h.Uncounted, own || r.spec.MaxRequests > 0
+				f.USD, f.Uncounted, f.Grading = h.USD+r.verifyPosted.USD, h.Uncounted+r.verifyPosted.Uncounted, own || r.spec.MaxRequests > 0
 			})
 		}
 		read := r.proxySpend

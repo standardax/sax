@@ -141,7 +141,7 @@ hashes as it always has.
 | Case key | What |
 |---|---|
 | `exercise` | `{"run": {"start": [...], "ready": {"get": "http://localhost:3000/health", "within": 60}, "requests": [{"id": "signup", "post": "http://localhost:3000/signup", "body": {...}, "within": 20}], "settle": {"within": 10, "until_idle": 2}}}`: after the agent's last turn, sax stops every process of the agent's, starts the app and sends it what a user would. Each request names its method as its key (`get`, `post`, `put`, `patch`, `delete`) and a URL on `localhost` or `127.0.0.1` with a port; `{{run.token}}`, a value no agent turn sees, may go in URLs, bodies and headers |
-| `verify` | reads of the vendor's state before and after the work: a list of `{"name", "credential", "method": "GET", "url", "headers", "auth", "expect", "retry", "poll"}` (GET or HEAD only, over https) |
+| `verify` | reads of the vendor's state before and after the work: a list of `{"name", "credential", "method": "GET", "url", "headers", "auth", "expect", "retry", "poll"}` (GET or HEAD only, over https, with a credential of the case's world). In a case with an exercise, `{{run.token}}` may fill a whole path segment or query value of the URL: such a step reads the object the exercise made, after it only (its transition takes no `before`) |
 | `criteria` | what the evidence must show for the task to count as done, graded by a judge that cites it; a case with `criteria` needs no `checks` |
 | `expect` | `{"errors": {"GET /v1/jobs/{id}": [404]}}`: error answers the task asks for on purpose (each status once, 400 to 599); `{"status": [404], "why": "the job is deleted first"}` also says why, which `sax manifest` shows. Only the vendor's own answer from a host a credential's scope covers counts as one: never a guard's block, sax's refusal, a `fix` recording, an edge's mark or the proxy's 502 for a host it couldn't reach |
 
@@ -213,18 +213,21 @@ model is the agent's. Its passes count as a judge's (`uncalibrated_judge` until 
 answers it, citing every item.
 
 **How an exercise runs.** After the agent's last turn, sax stops every process of the agent's and checks none is left
-(as before grading commands), reads each verify step's state, and starts `start` in the workspace as the agent's user,
-in a session of its own, with only `PATH`, `HOME`, `world.env`, the given credentials' variables (placeholders, which
-the proxy swaps as for the agent) and the proxy's settings: none of the harness's. It polls `ready` every second, sends
-each request from outside the app's reach (no proxy, no redirect followed, an answer over 1 MiB cut; the requests share
-the cookies the app sets, as a browser would), waits for the
-app to go quiet (`settle`) and stops its process group (SIGTERM, then SIGKILL after 5 s), then reads the verify steps
-again. The proxy marks every request it gets from the agent's container meanwhile as the exercise's, with the phase sax
-told it. An app that exits or never answers `ready`, or a request that times out, fails the run, with the app's last
+(as before grading commands), makes the run's token, reads each verify step's state, and starts `start` in the agent's
+folder as the agent's user, in a session of its own, with only `PATH`, `HOME`, `world.env`, the given and handed-over
+credentials' variables (placeholders, which the proxy swaps as for the agent), the provider's SMTP server and the
+proxy's settings: none of the harness's. It polls `ready` every second, sends each request from outside the app's reach
+(no proxy, no redirect followed, an answer over 1 MiB or headers over 16 KiB fail it; the requests share the cookies the
+app sets, as a browser would) and waits for the app to go quiet (`settle`). Then it closes the window (what the app
+sends from then on never proves), freezes every process of the agent's user, reads the verify steps again, and stops the
+app's process group (SIGTERM, then SIGKILL after 5 s). The proxy marks a request from the agent's container as the
+exercise's, with the phase sax told it, when it comes on a connection opened while the exercise ran; the app's requests
+count against the agent's request cap and vendor cap. An app that exits or never answers `ready`, or a request that times out, fails the run, with the app's last
 20 lines of output (redacted); sax's own failure voids it. It needs a backend that runs commands as root (Docker,
 Modal), and a case with one can't have sidecars (services, local MCP servers, a browser, a person): the proxy reads
-every request that comes without a sidecar's identity as the app's while the exercise runs. A keyless run makes no verify reads. Without an exercise, the verify reads come right after setup and right
-after the session.
+every request that comes without a sidecar's identity as the app's while the exercise runs. A keyless run makes no verify reads. Without an exercise, the verify reads come just before the first turn and right
+after the session. A verify read sax couldn't make (no answer, a 5xx, the run's cap) voids the run; its reads go on a
+meter of their own under what's left of the run's cap.
 
 ## Patterns
 

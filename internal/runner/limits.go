@@ -96,7 +96,11 @@ func (r *run) session(parent context.Context) {
 	ccancel()
 	r.ctx, r.collecting = parent, false
 	if r.spec.Exercise == nil && r.sess != nil {
-		r.verify(PhaseAfter) // the vendor's state after the session (with an exercise: after it)
+		if parent.Err() == nil {
+			r.verify(PhaseAfter) // the vendor's state after the session (with an exercise: after it)
+		} else if r.hooks.Verify != nil {
+			r.verifySkipped = true // canceled (Ctrl-C, a lost lock): the vendor isn't read again
+		}
 	}
 	if r.spec.Exercise != nil && r.sess != nil && r.rec.Incomplete == "" && !r.timedOut.Load() {
 		// Grading hasn't begun: the app counts as the agent, under its request cap and vendor cap.

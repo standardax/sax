@@ -79,6 +79,10 @@ func (r *run) endSetup() {
 func (r *run) foldHostSpend() {
 	r.mu.Lock()
 	s, c := r.setupMeter.Spend(), r.cleanupMeter.Spend()
+	for _, m := range r.verifyMeters { // the verify reads' spend counts as Cleanup's does
+		v := m.Spend()
+		c.USD, c.Charged, c.Uncounted, c.Blocked = c.USD+v.USD, c.Charged+v.Charged, c.Uncounted+v.Uncounted, c.Blocked+v.Blocked
+	}
 	prev := r.hostFolded
 	now := proxy.Spend{USD: s.USD + c.USD, Charged: s.Charged + c.Charged, Uncounted: s.Uncounted + c.Uncounted, Blocked: s.Blocked + c.Blocked}
 	r.hostFolded = now
@@ -90,7 +94,7 @@ func (r *run) foldHostSpend() {
 	}
 	r.rec.VendorUSD += usd
 	r.rec.VendorUncounted += unc
-	note := fmt.Sprintf("vendor spend: setup and cleanup requests: $%.4f over %d requests (Reset's $%.4f, Cleanup's $%.4f)",
+	note := fmt.Sprintf("vendor spend: setup and cleanup requests: $%.4f over %d requests (Reset's $%.4f, Cleanup's and the verify reads' $%.4f)",
 		usd, n, s.USD, c.USD)
 	if prev.Charged > 0 || prev.USD > 0 {
 		note = fmt.Sprintf("vendor spend: setup and cleanup requests: $%.4f more over %d requests, counted after Cleanup", usd, n)
@@ -124,7 +128,9 @@ func (r *run) failedRecord() *rec.Record {
 
 // NoteStep writes e, redacted, as a line of the run folder's StepsFile (0600).
 func (s setupHandle) NoteStep(e StepEntry) {
-	if s.cleanup {
+	if s.verify != "" {
+		e.Phase = "verify " + s.verify
+	} else if s.cleanup {
 		e.Phase = "cleanup"
 	} else {
 		e.Phase = "setup"

@@ -76,6 +76,12 @@ var (
 	// HoldsSecret reports whether v holds, or is part of, a real value the run knows (a
 	// credential's part, an issued part), for s a *sax.Setup; it never returns the values.
 	HoldsSecret func(s any, v string) bool
+	// RunToken is the run's token ({{run.token}}) for s, a *sax.Setup: "" without one (before the
+	// exercise made it, or a handle that has none).
+	RunToken func(s any) string
+	// ObserveVerify records q, a verify read of the step name, for s a *sax.Setup: Setup.ObserveVerify
+	// with the read's error and whether its URL named the run's token.
+	ObserveVerify func(s any, name string, q rec.Request)
 	// EmptyRecord is a record with nothing in it (a *sax.Record), for wording a config's
 	// assertions as the manifest does, from what they describe.
 	EmptyRecord func() any

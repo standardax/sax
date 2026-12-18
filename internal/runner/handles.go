@@ -139,6 +139,12 @@ func (h handle) Start(prompt string, vars map[string]any, given []string) rec.Tu
 		r.markIncomplete(err.Error())
 		return rec.Turn{}
 	}
+	if r.spec.Exercise == nil && !r.verifyBeforeDone {
+		// The vendor's state before the session, once Prepare and the session's start are done:
+		// sax's own preparation isn't read as the agent's change (with an exercise: before it).
+		r.verifyBeforeDone = true
+		r.verify(PhaseBefore)
+	}
 	return r.turn("start", "start", prompt)
 }
 
@@ -204,6 +210,9 @@ func (h handle) InboxMessages(name string) ([]rec.Email, error) { return h.r.inb
 type setupHandle struct {
 	r       *run
 	cleanup bool
+	// verify is a verify read's phase ("before", "after"): its requests go on the verify meter
+	// (verify.go) and its log lines say "verify before" or "verify after".
+	verify string
 }
 
 func (s setupHandle) RunID() string           { return s.r.rec.RunID }
@@ -271,6 +280,9 @@ func (g gradeHandle) Run(name string, spec ExecSpec) {
 }
 func (g gradeHandle) Client(cred string) (http.RoundTripper, error) { return g.r.gradeClient(cred) }
 func (s setupHandle) Client(cred string) (http.RoundTripper, error) {
+	if s.verify != "" {
+		return s.r.verifyClient(cred)
+	}
 	return s.r.hostClient(cred, s.cleanup)
 }
 

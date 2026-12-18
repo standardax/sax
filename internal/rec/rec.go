@@ -578,6 +578,9 @@ type Request struct {
 	// TokenURL says a verify read's URL was made from a step whose URL template named the run's
 	// token ({{run.token}}): the read names an object the exercise made.
 	TokenURL bool `json:"token_url,omitempty"`
+	// Error is why a verify read got no answer sax could use (its step failed, a transport error,
+	// the run's cap): its Status is then 0. "" for every other request.
+	Error string `json:"error,omitempty"`
 	// Unswapped are the placeholders and substitutes of credentials in scope that went out as the
 	// agent sent them on a request the proxy swaps on (the agent's, over HTTPS or to this machine
 	// and the run's services): placed nowhere it declared (Credential.Placement), or not

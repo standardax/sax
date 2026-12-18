@@ -110,6 +110,9 @@ type step struct {
 	issue          *stepIssue
 	auth           *stepAuth
 	continueOnFail bool
+	// tokenURL: a verify step whose URL names the run's token ({{run.token}}), in a case with an
+	// exercise: it reads the object the exercise made, so it has no read before.
+	tokenURL bool
 }
 
 // stepAuth is how a step authenticates (its "auth"): one of the common schemes, each sending the
@@ -126,6 +129,9 @@ type stepRunner struct {
 	l     *loader
 	creds map[string]sax.Credential
 	lists map[string]bool // lists saved by the steps read so far
+	// token allows {{run.token}} in a step's URL (a verify step of a case with an exercise);
+	// inURL is set while the URL's templates are checked.
+	token, inURL bool
 }
 
 func newStepRunner(l *loader, creds []sax.Credential) *stepRunner {
@@ -353,7 +359,7 @@ func (sr *stepRunner) request(n *node, st *step) {
 			st.query = append(st.query, [2]string{k, v})
 		}
 	}
-	sr.checkTemplates(n.at("url"), raw, false)
+	st.tokenURL = sr.checkURLTemplates(n.at("url"), raw)
 	// A template fills a whole path segment or a whole query value, never part of one, so a
 	// value can't join a segment to something the author didn't write.
 	for _, seg := range strings.Split(p, "/") {
@@ -656,6 +662,15 @@ func exactURL(p sax.Pattern) string {
 	return "https://" + s
 }
 
+// checkURLTemplates is checkTemplates for a step's URL, where {{run.token}} may go when the step
+// allows it (sr.token); it reports whether the URL names it.
+func (sr *stepRunner) checkURLTemplates(path, raw string) bool {
+	sr.inURL = true
+	defer func() { sr.inURL = false }()
+	sr.checkTemplates(path, raw, false)
+	return sr.token && runTokenRE.MatchString(raw)
+}
+
 // checkTemplates refuses templates other than {{runid}}, {{run_date}}, {{uuid}}, {{state "k"}}, {{item}},
 // {{item.f}}, and, in headers only, {{.part}} naming a part of the step's credential.
 func (sr *stepRunner) checkTemplates(path, s string, header bool) {
@@ -663,6 +678,9 @@ func (sr *stepRunner) checkTemplates(path, s string, header bool) {
 		x := m[1]
 		switch {
 		case x == "runid", x == "run_date", x == "uuid", stateRE.MatchString(x), itemRE.MatchString(x) && strings.HasPrefix(x, "item"):
+		case x == "run.token" && sr.token && sr.inURL:
+		case x == "run.token":
+			sr.l.bad(path, "%s: the run's token goes only in a verify step's URL, in a case with an exercise", m[0])
 		case partRE.MatchString(x):
 			if !header {
 				sr.l.bad(path, "%s: a credential's value goes only in headers ({{.part}}), where the client swaps it in on the credential's scope", m[0])
