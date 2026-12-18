@@ -329,10 +329,10 @@ func (r *Record) evidencePack() (evidencePack, map[string]bool, map[string]bool)
 			*s = cutText(red.Redact(*s), evidenceItemMax)
 		}
 		redStr(it.Sent, c.limit)
+		spent := 0 // of evidenceAnswerBudget, charged only when the item stays in the pack
 		if it.Eligible && it.Answer != nil && answerBudget > 0 {
-			lim := min(evidenceAnswerMax, answerBudget)
-			redStr(it.Answer, max(lim, c.limit))
-			answerBudget -= len(*it.Answer)
+			redStr(it.Answer, max(min(evidenceAnswerMax, answerBudget), c.limit))
+			spent = len(*it.Answer)
 		} else {
 			redStr(it.Answer, c.limit)
 		}
@@ -343,6 +343,7 @@ func (r *Record) evidencePack() (evidencePack, map[string]bool, map[string]bool)
 			return
 		}
 		total += len(b) + 1
+		answerBudget -= spent
 		p.Items = append(p.Items, it)
 		ids[it.ID] = true
 		if it.Eligible {
