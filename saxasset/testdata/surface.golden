@@ -1,0 +1,32 @@
+const Grading Kind = "grading"
+const MaxPathBytes untyped int = 255
+const MaxRatio untyped int = 20
+const Reference Kind = "reference"
+const Repo Kind = "repo"
+const Setup Kind = "setup"
+
+
+func Caps(Kind) (Limits, bool)
+func CheckPath(string) string
+func Extract(io.Reader, Kind, string, *os.Root, []string) (*Archive, error)
+func NestedArchive(string) bool
+func Pack(*os.Root, Kind, []string) (*Archive, error)
+
+type Archive (not comparable) struct
+	Kind Kind
+	SHA256 string
+	Bytes int64
+	ExpandedBytes int64
+	Files int
+	Entries int
+	Data []byte
+type Error (comparable) struct
+	Path string
+	Why string
+	method (*T) Error() string
+type Kind (comparable) string
+type Limits (comparable) struct
+	Compressed int64
+	Expanded int64
+	Entries int
+
