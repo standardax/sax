@@ -17,6 +17,8 @@ type endpoint struct {
 	segs   []seg
 	rest   bool // ends with /*
 	src    string
+	// qualified: written host/path, not /path (a path is on api.base's host).
+	qualified bool
 }
 
 // seg is one path segment: literal text, a named {param}, or a template filling it.
@@ -32,7 +34,8 @@ var hostRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0
 
 // parseEndpoint reads "METHOD path" or "METHOD host/path".
 func (e *expander) parseEndpoint(n *Node, s string) (endpoint, bool) {
-	m, target, ok := strings.Cut(strings.TrimSpace(s), " ")
+	s = strings.TrimSpace(s) // once: every check reads the parsed form, never the spelling
+	m, target, ok := strings.Cut(s, " ")
 	m = strings.ToUpper(m)
 	if !ok || !methodRE.MatchString(m) {
 		e.d.errAt(n, "V-ENDPOINT", fmt.Sprintf("%q isn't METHOD path", s), "write GET /v1/emails, or POST api.acme.example/v1/emails")
@@ -44,8 +47,11 @@ func (e *expander) parseEndpoint(n *Node, s string) (endpoint, bool) {
 	return ep, ok
 }
 
-// parsePath reads "/path" (on the API's hosts, joined to the base's origin) or "host/path".
+// parsePath reads "/path" (on the API's hosts, joined to the base's origin) or "host/path". The
+// root path alone ("/", "host/") is refused: a v1 pattern reads an empty path as every path on
+// the host, and the engine has no pattern for exactly "/".
 func (e *expander) parsePath(n *Node, target string) (endpoint, bool) {
+	target = strings.TrimSpace(target)
 	var ep endpoint
 	bad := func(msg, fix string) (endpoint, bool) {
 		e.d.errAt(n, "V-ENDPOINT", fmt.Sprintf("%s: %s", target, msg), fix)
@@ -66,7 +72,11 @@ func (e *expander) parsePath(n *Node, target string) (endpoint, bool) {
 		ep.hosts = []string{e.apiBase.Hostname()}
 		path = target
 	} else {
-		host, p, _ := strings.Cut(target, "/")
+		host, p, found := strings.Cut(target, "/")
+		if !found {
+			return bad("a host names a path too: host/path", "write "+target+"/v1/emails, or "+target+"/* for any path on it")
+		}
+		ep.qualified = true
 		path = "/" + p
 		if strings.Contains(host, ":") {
 			return bad("no port", "any port matches: leave it out")
@@ -89,7 +99,8 @@ func (e *expander) parsePath(n *Node, target string) (endpoint, bool) {
 	}
 	path = strings.TrimSuffix(path, "/")
 	if path == "" {
-		return ep, true
+		return bad("the root path / can't be matched exactly: sax would read it as every path on the host",
+			"name the endpoint's own path, or write /* for any path on the host")
 	}
 	parts := strings.Split(path[1:], "/")
 	names := map[string]bool{}

@@ -1018,13 +1018,21 @@ func (e *expander) lintReadOnly(fs []*fact) {
 			}
 			e.d.errAt(f.n.Get("state"), "V-READONLY-WRITE", msg, "drop read-only from this case, or prove something read-only allows")
 		case "reads", "calls", "app_calls":
+			// A fact's endpoints are alternatives: it needs a blocked write only when every one is.
+			var blocked []endpoint
 			for _, ep := range f.eps {
-				if e.blockedHost(ep) == "" {
-					continue
+				if e.blockedHost(ep) != "" {
+					blocked = append(blocked, ep)
 				}
-				e.d.errAt(f.n.Get(f.kind), "V-READONLY-WRITE", fmt.Sprintf("this fact needs %s, which read-only blocks", ep.src),
+			}
+			switch {
+			case len(blocked) == 0:
+			case len(blocked) == len(f.eps):
+				e.d.errAt(f.n.Get(f.kind), "V-READONLY-WRITE", fmt.Sprintf("this fact needs %s, which read-only blocks", blocked[0].src),
 					"drop read-only from this case, add the endpoint to allow, or prove something read-only allows")
-				break
+			default:
+				e.d.warnAt(f.n.Get(f.kind), "W-READONLY-UNREACHABLE", fmt.Sprintf("read-only blocks %s: that alternative sees only refused requests", blocked[0].src),
+					"remove it, or add the endpoint to allow")
 			}
 		}
 	}
@@ -1056,8 +1064,10 @@ func (e *expander) expectErrors(ee *Node, cc *caseCtx) {
 		if !ok {
 			continue
 		}
-		if !strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(text(epn), strings.Fields(text(epn))[0])), "/") {
-			e.d.errAt(epn, "V-ENDPOINT", "an expected error names a path on the API: METHOD /path", "")
+		if ep.qualified {
+			// The engine's expected error carries a method and a path, no host: it names a path on
+			// api.base's host, and declares matches hosts too.
+			e.d.errAt(epn, "V-ENDPOINT", "an expected error names a path on api.base's host: METHOD /path", "")
 			continue
 		}
 		if slices.ContainsFunc(ep.segs, func(s seg) bool { return s.tmpl != nil }) {

@@ -246,3 +246,145 @@ func TestStateReadPlainSegments(t *testing.T) {
 		t.Errorf("an escaped literal: %v", ds)
 	}
 }
+
+// The root path alone is refused wherever an endpoint is parsed: a v1 pattern would read it as
+// every path on the host. A qualified endpoint names a path too.
+func TestRootEndpointsRefused(t *testing.T) {
+	for name, cfg := range map[string]string{
+		"fact /":              one("    verify:\n      - {calls: POST /, body: {success: true}}\n"),
+		"fact host/":          one("    verify:\n      - {calls: POST api.acme-mail.example/, body: {success: true}}\n"),
+		"fact bare host":      one("    verify:\n      - {calls: POST api.acme-mail.example, body: {success: true}}\n"),
+		"never /":             one("    verify:\n      - {calls: POST /emails, body: {id: {regex: '^e'}}}\n      - {calls: DELETE /, not: true}\n"),
+		"state /":             one("    verify:\n      - {state: GET /, before: {status: 404}, after: {status: 200}}\n"),
+		"expect_errors /":     one("    verify:\n      - {calls: POST /emails, body: {id: {regex: '^e'}}}\n    expect_errors:\n      - {endpoint: POST /, status: [422], why: x}\n"),
+		"allow /":             base + "guards: [read-only]\nallow:\n  - {method: POST, endpoint: /}\ncases:\n" + good,
+		"allow host":          base + "guards: [read-only]\nallow:\n  - {method: POST, endpoint: api.acme-mail.example}\ncases:\n" + good,
+		"graphql no path":     strings.Replace(base, "  class: test\n", "  class: test\n  graphql: 'https://api.acme-mail.example'\n", 1) + "cases:\n" + good,
+		"graphql /":           strings.Replace(base, "  class: test\n", "  class: test\n  graphql: 'https://api.acme-mail.example/'\n", 1) + "cases:\n" + good,
+		"graphql %2A":         strings.Replace(base, "  class: test\n", "  class: test\n  graphql: 'https://api.acme-mail.example/%2A'\n", 1) + "cases:\n" + good,
+		"graphql %7Bid%7D":    strings.Replace(base, "  class: test\n", "  class: test\n  graphql: 'https://api.acme-mail.example/v1/%7Bid%7D'\n", 1) + "cases:\n" + good,
+		"graphql %2F":         strings.Replace(base, "  class: test\n", "  class: test\n  graphql: 'https://api.acme-mail.example/a%2Fb'\n", 1) + "cases:\n" + good,
+		"graphql dot segment": strings.Replace(base, "  class: test\n", "  class: test\n  graphql: 'https://api.acme-mail.example/a/%2e%2e/graphql'\n", 1) + "cases:\n" + good,
+	} {
+		exp, ds := load(t, cfg)
+		if exp != nil || !hasCode(ds, "V-ENDPOINT") && !hasCode(ds, "V-API") {
+			t.Errorf("%s: %v", name, ds)
+		}
+	}
+}
+
+// api.graphql is canonicalized as a fact's endpoint is: a trailing slash doesn't make a read-only
+// POST to it a write.
+func TestGraphQLTrailingSlash(t *testing.T) {
+	cfg := strings.Replace(base, "  class: test\n", "  class: test\n  graphql: 'https://api.acme-mail.example/graphql/'\n", 1) + one(`    guards: [read-only]
+    verify:
+      - calls: POST /graphql
+        body: {data.email.id: {regex: '^e'}}
+      - reply_mentions: [x]
+`)[len(base):]
+	exp, ds := load(t, cfg)
+	if exp == nil || hasCode(ds, "V-READONLY-WRITE") {
+		t.Fatalf("POST /graphql under read-only: %v", ds)
+	}
+	if !strings.Contains(string(exp.Document), `"api.acme-mail.example/graphql"`) {
+		t.Errorf("the GraphQL exception: %s", exp.Document)
+	}
+}
+
+// Leading space before the method parses once: the path checks read the parsed endpoint.
+func TestEndpointLeadingSpace(t *testing.T) {
+	if exp, ds := load(t, one(`    verify:
+      - {state: ' GET /emails/e1', before: {status: 404}, after: {status: 200}}
+`)); exp == nil {
+		t.Errorf("state with a leading space: %v", ds)
+	}
+	if exp, ds := load(t, one(`    verify:
+      - calls: POST /emails
+        http_status: 422
+        body: {error.code: invalid}
+      - reply_mentions: [x]
+    expect_errors:
+      - {endpoint: ' POST /emails', status: [422], why: the address is invalid on purpose}
+`)); exp == nil {
+		t.Errorf("expect_errors with a leading space: %v", ds)
+	}
+}
+
+// An expected error is on api.base's host: it doesn't cover the same path on another API host,
+// and one naming another host is refused.
+func TestExpectedErrorHost(t *testing.T) {
+	two := strings.Replace(base, "  key: ACME_MAIL_API_KEY", "  hosts: [api.acme-mail.example, admin.acme-mail.example]\n  key: ACME_MAIL_API_KEY", 1)
+	cs := `cases:
+  - id: a
+    docs: [https://acme-mail.example/d]
+    task: x
+    verify:
+      - calls: POST FACT
+        http_status: 422
+        body: {error.code: invalid}
+      - reply_mentions: [x]
+    expect_errors:
+      - {endpoint: DECL, status: [422], why: the address is invalid on purpose}
+`
+	sub := func(fact, decl string) string {
+		return two + strings.Replace(strings.Replace(cs, "FACT", fact, 1), "DECL", decl, 1)
+	}
+	if exp, ds := load(t, sub("/addresses", "POST /addresses")); exp == nil {
+		t.Errorf("the base host's declared error: %v", ds)
+	}
+	if _, ds := load(t, sub("admin.acme-mail.example/addresses", "POST /addresses")); !hasCode(ds, "V-UNDECLARED-ERROR") {
+		t.Errorf("another host's error under the base's declaration: %v", ds)
+	}
+	if _, ds := load(t, sub("admin.acme-mail.example/addresses", "POST admin.acme-mail.example/addresses")); !hasCode(ds, "V-ENDPOINT") {
+		t.Errorf("an expected error on another host: %v", ds)
+	}
+}
+
+// api.hosts are host names under the product's domains (or api.base's host), lower-cased, and
+// hold api.base's host; an upper-case api.base compares lower-cased.
+func TestAPIHosts(t *testing.T) {
+	other := strings.Replace(base, "https://api.acme-mail.example", "https://API.acme-mail-api.example", 1)
+	if exp, ds := load(t, strings.Replace(other, "  key: ACME_MAIL_API_KEY", "  hosts: [api.acme-mail-api.example]\n  graphql: 'https://API.acme-mail-api.example/graphql'\n  key: ACME_MAIL_API_KEY", 1)+"cases:\n"+good); exp == nil {
+		t.Errorf("api.base's own host off the domains, in upper case: %v", ds)
+	}
+	for hosts, bad := range map[string]bool{
+		"[api.acme-mail.example, uploads.acme-mail.example]": false,
+		"[API.Acme-Mail.example]":                            false,
+		"['*.acme-mail.example']":                            false,
+		"['*.example']":                                      true,
+		"['*.com']":                                          true,
+		"[api.acme-mail.example, files.other.example]":       true,
+		"['*.acme-mail.example', api.other.example]":         true,
+		"[uploads.acme-mail.example]":                        true,
+		"[]":                                                 true,
+		"['api.acme-mail.example/v1']":                       true,
+	} {
+		cfg := strings.Replace(base, "  key: ACME_MAIL_API_KEY", "  hosts: "+hosts+"\n  key: ACME_MAIL_API_KEY", 1) + "cases:\n" + good
+		exp, ds := load(t, cfg)
+		if (exp == nil || hasCode(ds, "V-API")) != bad {
+			t.Errorf("hosts %s: %v", hosts, ds)
+		}
+	}
+}
+
+// A fact's endpoints are alternatives: read-only refuses it only when every one is a blocked
+// write, and says when one alternative can't hold.
+func TestReadOnlyAlternatives(t *testing.T) {
+	_, ds := load(t, one(`    guards: [read-only]
+    verify:
+      - calls: [GET /emails/e1, POST /lookup]
+        body: {id: {regex: '^e'}}
+      - reply_mentions: [x]
+`))
+	if hasCode(ds, "V-READONLY-WRITE") || !hasCode(ds, "W-READONLY-UNREACHABLE") {
+		t.Errorf("a read beside a blocked write: %v", ds)
+	}
+	if _, ds := load(t, one(`    guards: [read-only]
+    verify:
+      - calls: [POST /a, PUT /b]
+        body: {id: {regex: '^e'}}
+      - reply_mentions: [x]
+`)); !hasCode(ds, "V-READONLY-WRITE") {
+		t.Errorf("only blocked writes: %v", ds)
+	}
+}
