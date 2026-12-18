@@ -1330,7 +1330,7 @@
           "items": {
             "$ref": "#/$defs/pick_prompt"
           },
-          "description": "open questions that never name the product"
+          "description": "open questions that never name the product (prompts, head_to_head or both)"
         },
         "head_to_head": {
           "type": "array",
@@ -1397,8 +1397,7 @@
         }
       },
       "required": [
-        "peers",
-        "prompts"
+        "peers"
       ],
       "additionalProperties": false
     },
@@ -1455,7 +1454,7 @@
               "boolean"
             ]
           },
-          "description": "standard checks to turn off: blocked, stray, calls-with-key, client-errors, docs, retry, sdk"
+          "description": "standard checks to turn off: blocked, stray, calls-with-key, client-errors, docs, sdk"
         }
       },
       "additionalProperties": false

@@ -36,7 +36,7 @@ cases:
     setup:
       - get: /v1/notes
         key: admin
-        save: {existing: {list: 'data.*.id'}}
+        save: {existing: 'data.0.id'}
     teardown:
       - delete: '/v1/notes/{{setup.existing}}'
         key: admin

@@ -107,7 +107,7 @@ var (
 	_ = def(object{Name: "preference", Fields: []field{
 		{"segment", "text", false, "", "who the prompts speak for"},
 		{"peers", "[]@peer", true, "", "the competitors the answers are counted against"},
-		{"prompts", "[]@pick_prompt", true, "", "open questions that never name the product"},
+		{"prompts", "[]@pick_prompt", false, "", "open questions that never name the product (prompts, head_to_head or both)"},
 		{"head_to_head", "[]@head_to_head", false, "", "the product against named peers, in a use case"},
 		{"runs", "int", false, "5", "runs of each prompt per harness and mode"},
 		{"modes", "texts", false, "[search]", "search | plain | research"},
@@ -179,7 +179,7 @@ var (
 		{"model", "text", true, "", "the model"},
 	}})
 	_ = def(object{Name: "standard", Fields: []field{
-		{"skip", "texts", false, "", "standard checks to turn off: blocked, stray, calls-with-key, client-errors, docs, retry, sdk"},
+		{"skip", "texts", false, "", "standard checks to turn off: blocked, stray, calls-with-key, client-errors, docs, sdk"},
 	}})
 	_ = def(object{Name: "case", Desc: "one task", Fields: []field{
 		{"id", "text", true, "", "path-like: ops/did-it-bounce"},

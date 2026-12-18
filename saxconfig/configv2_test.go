@@ -52,10 +52,10 @@ func TestV2AcmeMail(t *testing.T) {
 		run := saxhook.Case(c.cases[tc.caseID], c.Suite).Judge(tc.proof, nil)
 		verdict.Settle(&run, verdict.RecordFacts{})
 		want := verdict.StateFail
-		if *tc.passed {
+		if tc.state == "pass" {
 			want = verdict.StatePass
 		}
-		if run.State != want {
+		if tc.state == "" || run.State != want {
 			t.Errorf("%s: settled %s (%s), want %s", tc.name, run.State, run.StateWhy, want)
 		}
 	}
