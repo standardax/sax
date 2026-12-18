@@ -149,6 +149,10 @@ func TestFixPlaces(t *testing.T) {
 		"kye to key": "keys:\n  - {name: prod, class: live, secret: PROD_KEY, key: PROD, role: host}\ncases:\n  - id: x\n    guards: [read-only]\n    docs: [https://acme-mail.example/docs]\n    task: t\n    setup:\n      - delete: /emails/all\n        kye: prod\n    verify:\n      - reads: 'GET /emails/x'\n        body: {last_event: bounced}\n      - reply_mentions: [bounced]\n",
 		// A template inside a guard under a quoted key.
 		"quoted guards key": "\"guards\":\n  - name: g\n    method: POST\n    urls: ['api.acme-mail.example/emails']\n    when:\n      to:\n        regex: {{setup.x}}\n",
+		// A quote on a flow map's continuation line that would swallow the case's guards.
+		"flow continuation": "cases:\n  - {id: ops/a, docs: [https://acme-mail.example/docs/emails],\n     verify: [{reads: 'GET /emails/x', body: {last_event: bounced}}, {reply_mentions: [bounced]}],\n     task: on, guards: [read-only]\n    }\n",
+		// A template YAML would read as a key.
+		"template as a key": "cases:\n  - id: x\n    guards: [read-only]\n    docs: [https://acme-mail.example/docs]\n    task: t\n    setup:\n      - post: /emails\n        body:\n          to: ['x@test.acme-mail.example']\n          meta:\n            - {{run.id}} role: admin\n    verify:\n      - reads: 'GET /emails/x'\n        body: {last_event: bounced}\n      - reply_mentions: [bounced]\n",
 		// A number in a matcher.
 		"number in until": "cases:\n  - id: x\n    guards: [read-only]\n    docs: [https://acme-mail.example/docs]\n    task: t\n    setup:\n      - get: /emails/x\n        until: {body: {code: 0550}}\n    verify:\n      - reads: 'GET /emails/x'\n        body: {last_event: bounced}\n      - reply_mentions: [bounced]\n",
 	} {

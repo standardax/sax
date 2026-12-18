@@ -37,7 +37,7 @@ var fixContexts = [][]string{
 // report reads, never a key that adds authority or decides anything.
 var renameTargets = map[string][]string{
 	"":        {"product"},
-	"cases.*": {"task", "summary", "docs", "tags"},
+	"cases.*": {"task", "summary", "docs"},
 }
 
 // fixForbidden are keys that may never sit under a renamed key.
@@ -241,10 +241,13 @@ func keysUnder(n *yaml.Node) []string {
 // placeAllowed checks an edit's place in the edited file b: the quoted value's own key path in
 // fixContexts, or the renamed key's place and target in renameTargets with nothing forbidden
 // under it. It's why not, or "".
-func placeAllowed(e fixEdit, b []byte) string {
+func placeAllowed(e fixEdit, old, b []byte) string {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(b, &doc); err != nil {
 		return "the file doesn't parse after the edit"
+	}
+	if why := sameElsewhere(e, old, &doc); why != "" {
+		return why
 	}
 	if e.code == "V-UNKNOWN" {
 		path, under, ok := yamlPath(&doc, e.line, e.col, true)
@@ -263,9 +266,9 @@ func placeAllowed(e fixEdit, b []byte) string {
 		}
 		return ""
 	}
-	path, _, ok := yamlPath(&doc, e.line, e.col, false)
-	if !ok {
-		return "no value at its place once quoted"
+	path, n, ok := yamlPath(&doc, e.line, e.col, false)
+	if !ok || n.Kind != yaml.ScalarNode || n.Value != e.old {
+		return "the quoted value isn't the value at its place"
 	}
 	for _, p := range fixContexts {
 		if matchPath(p, path) {
@@ -273,6 +276,119 @@ func placeAllowed(e fixEdit, b []byte) string {
 		}
 	}
 	return "it's at " + strings.Join(path, " > ") + ", where quoting could change what the config allows or proves: quote it yourself"
+}
+
+// flatYAML is n's tree as lines "path kind value", in order, keys and scalars by their text; skip
+// leaves out the subtree at one path (the edited node), rename puts a key's new name in place of
+// its old one in the mapping at renameAt.
+func flatYAML(n *yaml.Node, skip string, rename [2]string, renameAt string) []string {
+	var out []string
+	var walk func(n *yaml.Node, at string)
+	walk = func(n *yaml.Node, at string) {
+		if skip != "" && at == skip {
+			return
+		}
+		switch n.Kind {
+		case yaml.DocumentNode:
+			for _, c := range n.Content {
+				walk(c, at)
+			}
+		case yaml.SequenceNode:
+			out = append(out, at+"\tseq")
+			for i, c := range n.Content {
+				walk(c, fmt.Sprintf("%s[%d]", at, i))
+			}
+		case yaml.MappingNode:
+			out = append(out, at+"\tmap")
+			for i := 0; i+1 < len(n.Content); i += 2 {
+				k := n.Content[i].Value
+				if at == renameAt && k == rename[0] {
+					k = rename[1]
+				}
+				walk(n.Content[i+1], at+"."+k)
+			}
+		default:
+			out = append(out, at+"\tscalar\t"+n.Tag+"\t"+n.Value)
+		}
+	}
+	walk(n, "")
+	return out
+}
+
+// pathAt is the dotted path (with list indexes) of the node at line and col: a value, or with
+// key, the mapping a key at that place belongs to.
+func pathAt(doc *yaml.Node, line, col int, key bool) (string, bool) {
+	found, ok := "", false
+	var walk func(n *yaml.Node, at string) bool
+	walk = func(n *yaml.Node, at string) bool {
+		switch n.Kind {
+		case yaml.DocumentNode:
+			for _, c := range n.Content {
+				if walk(c, at) {
+					return true
+				}
+			}
+		case yaml.SequenceNode:
+			for i, c := range n.Content {
+				p := fmt.Sprintf("%s[%d]", at, i)
+				if !key && c.Line == line && c.Column == col {
+					found, ok = p, true
+					return true
+				}
+				if walk(c, p) {
+					return true
+				}
+			}
+		case yaml.MappingNode:
+			for i := 0; i+1 < len(n.Content); i += 2 {
+				k, v := n.Content[i], n.Content[i+1]
+				p := at + "." + k.Value
+				if key && k.Line == line && k.Column == col {
+					found, ok = at, true
+					return true
+				}
+				if !key && v.Line == line && v.Column == col {
+					found, ok = p, true
+					return true
+				}
+				if walk(v, p) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	walk(doc, "")
+	return found, ok
+}
+
+// sameElsewhere checks that an edit changed only its own node: the file before and after, read as
+// YAML trees, are the same everywhere but the quoted value (or, for a rename, but the key's name).
+// A file the decoder couldn't read before (a template it stopped at) has no tree to compare: then
+// the quoted text may hold nothing YAML would have read as structure after the template.
+func sameElsewhere(e fixEdit, old []byte, after *yaml.Node) string {
+	var before yaml.Node
+	if err := yaml.Unmarshal(old, &before); err != nil {
+		if e.code != "V-YAML-TEMPLATE" {
+			return "the file doesn't parse"
+		}
+		if i := strings.LastIndex(e.old, "}}"); i < 0 || strings.ContainsAny(e.old[i+2:], ",[]{}#") || strings.Contains(e.old[i+2:], ": ") {
+			return "the value holds more than text after the template: quote it yourself"
+		}
+		return ""
+	}
+	if e.code == "V-UNKNOWN" {
+		at, ok := pathAt(&before, e.line, e.col, true)
+		if !ok || !slices.Equal(flatYAML(&before, "", [2]string{e.old, e.new}, at), flatYAML(after, "", [2]string{}, "\x00")) {
+			return "the rename changes more than the key's name"
+		}
+		return ""
+	}
+	at, ok := pathAt(after, e.line, e.col, false)
+	if !ok || !slices.Equal(flatYAML(&before, at, [2]string{}, "\x00"), flatYAML(after, at, [2]string{}, "\x00")) {
+		return "quoting it changes more than the value: quote it yourself"
+	}
+	return ""
 }
 
 // configFix is config check --fix: one fix a round, each checked against the allowlist in the
@@ -287,7 +403,8 @@ func configFix(path string, dryRun bool, stdout, stderr io.Writer) int {
 		return 2
 	}
 	dir := filepath.Dir(path)
-	files := map[string][]byte{} // what the fixes changed, by name in dir
+	files := map[string][]byte{}     // what the fixes changed, by name in dir
+	originals := map[string][]byte{} // what those files held when --fix read them
 	var made []fixEdit
 	var skipped []string
 	work, err := os.MkdirTemp("", "sax-check-fix-")
@@ -332,7 +449,7 @@ func configFix(path string, dryRun bool, stdout, stderr io.Writer) int {
 			lines[e.line-1] = e.before[:e.start] + e.new + e.before[e.end:]
 			e.after = lines[e.line-1]
 			nb := []byte(strings.Join(lines, "\n"))
-			if why := placeAllowed(e, nb); why != "" {
+			if why := placeAllowed(e, b, nb); why != "" {
 				skipped = append(skipped, where+" not fixed: "+why)
 				continue
 			}
@@ -341,6 +458,9 @@ func configFix(path string, dryRun bool, stdout, stderr io.Writer) int {
 				skipped = append(skipped, where+" not fixed: the edit didn't remove the finding, or added a problem")
 				continue
 			}
+			if _, seen := originals[e.file]; !seen {
+				originals[e.file] = b
+			}
 			files[e.file], before = nb, after
 			made = append(made, e)
 			progressed = true
@@ -348,6 +468,9 @@ func configFix(path string, dryRun bool, stdout, stderr io.Writer) int {
 		}
 		if !progressed {
 			break
+		}
+		if round == maxFixRounds-1 {
+			skipped = append(skipped, fmt.Sprintf("--fix stopped after %d fixes: run it again for the rest", maxFixRounds))
 		}
 	}
 	for _, e := range made {
@@ -367,6 +490,19 @@ func configFix(path string, dryRun bool, stdout, stderr io.Writer) int {
 			names = append(names, n)
 		}
 		slices.Sort(names)
+		for _, name := range names {
+			if now, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name))); err != nil || !bytes.Equal(now, originals[name]) {
+				fmt.Fprintf(stderr, "%s changed while --fix ran: nothing written\n", name)
+				return 1
+			}
+			// Every file must take the write before any is written: never half the fixes.
+			f, err := os.OpenFile(filepath.Join(dir, filepath.FromSlash(name)), os.O_WRONLY, 0)
+			if err != nil {
+				fmt.Fprintf(stderr, "%s can't be written (%v): nothing written\n", name, err)
+				return 1
+			}
+			f.Close()
+		}
 		for _, name := range names {
 			if err := writeInside(dir, name, files[name]); err != nil {
 				fmt.Fprintln(stderr, err)
@@ -401,7 +537,7 @@ func tryEdit(work string, e fixEdit, nb, old []byte, before configv2.Diagnostics
 			ok = false // its finding is still there
 		case seen[k] > 0:
 			seen[k]--
-		case d.Level == configv2.Warning:
+		case d.Level == configv2.Warning && firstRead:
 		case d.Code == "V-YAML":
 			ok = false
 		case d.Code == "V-YAML-TEMPLATE" && d.File == e.file && d.Line <= e.line:
@@ -432,7 +568,7 @@ func copyConfigDir(dir, work string) error {
 		}
 		rel, _ := filepath.Rel(dir, p)
 		if d.IsDir() {
-			if rel != "." && (strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules" || d.Name() == "runs") {
+			if rel != "." && (d.Name() == ".git" || d.Name() == "node_modules") {
 				return filepath.SkipDir
 			}
 			return os.MkdirAll(filepath.Join(work, rel), 0o700)
@@ -440,8 +576,10 @@ func copyConfigDir(dir, work string) error {
 		if !d.Type().IsRegular() {
 			return nil
 		}
-		if fi, err := d.Info(); err != nil || fi.Size() > 4<<20 {
+		if fi, err := d.Info(); err != nil {
 			return err
+		} else if fi.Size() > 4<<20 {
+			return fmt.Errorf("%s is over 4 MiB: --fix checks its edits on a copy of the config's folder", rel)
 		}
 		b, err := os.ReadFile(p)
 		if err != nil {

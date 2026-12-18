@@ -58,10 +58,11 @@ finding names, the rest of the file byte for byte as it was, and only in places 
 (and its versions), `summary` and `follow_up`, and a setup or teardown step's `body`. There it quotes a value that
 starts with `{{` (`V-YAML-TEMPLATE`) and a value YAML 1.1 readers take for a boolean (`W-QUOTE`: `on`, `no`); a number
 another reader would retype is left to you, since quoting it changes what sax sends. It renames a misspelled key to
-config check's suggestion only to `product`, or in a case to `task`, `summary`, `docs` or `tags`, and only when nothing
+config check's suggestion only to `product`, or in a case to `task`, `summary` or `docs`, and only when nothing
 under it is a key that matters (a guard, a key, a fact). Everything else (guards, keys, `class`, `live`, `local`,
 `allow`, `expect_errors`, the exercise, `criteria`, facts, matchers) it lists for you. Each edit's place is read from
-the parsed file, and the edit is checked by checking the config again: it must remove its finding and add no error.
+the parsed file; the file read as YAML must be the same everywhere else after the edit, and the config checked again
+must have lost the finding and gained nothing.
 `--dry-run` prints the edits as a diff and writes nothing. A file with CR line ends isn't edited.
 
 ## The file
