@@ -88,14 +88,16 @@ threshold broke; 5: one couldn't be judged; the command's own 1, 2 or 3 wins ove
 ## A quick first run
 
 `sax-check experience run --quick -config sax.yaml` runs a small, fixed slice of a config suite and prints its plan
-first: one harness (the first of `-harness`; else the one harness whose key is set, refused when several are; else
-Claude Code), one run of each case at its first task version, the
+first: one harness (the first of `-harness`; else `-harness-key-env`'s, refused when it names several; else the one
+harness whose key is set, refused when several are; else Claude Code), one run of each case at its first task version, the
 cases tagged `quick` (else the first three in file order, by `run -id`), capped at $5 unless `-max-usd` says
 otherwise, into a run folder of its own (`sax-quick-<time>` without `-run-dir`) marked `quick.json`, written once
 the run's checks pass, just before its first run (never by `-estimate-only`). It refuses a selection, `-n`,
 `-wording`, `-runners`, `-plan`, `-store` or `-suite-dir` of yours, and a `-run-dir` that isn't empty. A report
 reads a quick folder only with `--quick` and never beside a full run's, and a run without `--quick` refuses a quick
-folder, one inside it, or one holding one. `--quick --fail-on` warns that it gates a sample. (The full check and the pick study have no quick form yet: pass `-n 1 -harness <one> -max-usd 5`.)
+folder, one inside it, or one holding one (through links too). `judge`, `accept` and `experience outcomes` refuse a
+quick folder. Only a regular `quick.json` saying `"quick": true` marks a folder: it's created exclusively, never through
+a link, in a folder still empty. `--quick --fail-on` warns that it gates a sample. (The full check and the pick study have no quick form yet: pass `-n 1 -harness <one> -max-usd 5`.)
 
 ## Old command forms
 
