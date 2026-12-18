@@ -5,8 +5,17 @@ import (
 	"strings"
 )
 
-// SkillTopics are the topics whose rules the skill carries, in its order.
-var SkillTopics = []string{"flow", "config", "tasks", "verify", "proof", "exercise", "guards", "assets", "approval"}
+// SkillTopics are the topics whose rules the skill carries: every topic with a Rules section, in
+// Topics' order, so one list drives both the index and the skill.
+func SkillTopics() []string {
+	var out []string
+	for _, t := range Topics {
+		if r, err := Rules(t); err == nil && r != "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
 
 // SkillPath is where the generated skill lives in sax's repository.
 const SkillPath = "skills/sax-author/SKILL.md"
@@ -51,13 +60,10 @@ func Skill() (string, error) {
 		return "", err
 	}
 	var rules strings.Builder
-	for i, t := range SkillTopics {
+	for i, t := range SkillTopics() {
 		r, err := Rules(t)
 		if err != nil {
 			return "", err
-		}
-		if r == "" {
-			return "", fmt.Errorf("topic %s has no rules", t)
 		}
 		if i > 0 {
 			rules.WriteString("\n\n")
