@@ -441,9 +441,12 @@ func limits(r *runfiles.Report, s *runfiles.Summary, in Input) []string {
 	if shown > 0 {
 		out = append(out, fmt.Sprintf("In %s the key went to a host or place the test config doesn't declare; check the config.", plural(shown, "attempt")))
 	}
-	if !s.Picked.Tested {
+	switch {
+	case !s.Picked.Tested && h2hMeasured(r):
+		out = append(out, "Only head-to-heads measured whether agents choose the product; the open prompts weren't: "+s.Picked.NotTestedReason+".")
+	case !s.Picked.Tested:
 		out = append(out, "Whether agents choose the product wasn't measured: "+s.Picked.NotTestedReason+".")
-	} else if hasMemory(r) {
+	case hasMemory(r):
 		out = append(out, "Answers from models without an agent (the memory baseline) aren't counted in Preference.")
 	}
 	if !s.Readiness.Tested {
@@ -452,6 +455,11 @@ func limits(r *runfiles.Report, s *runfiles.Summary, in Input) []string {
 		out = append(out, fmt.Sprintf("The probe ran out of time before %s.", plural(s.Readiness.TimedOut, "check")))
 	}
 	return out
+}
+
+// h2hMeasured reports whether a head-to-head has a classified answer.
+func h2hMeasured(r *runfiles.Report) bool {
+	return slices.ContainsFunc(r.HeadToHeads, func(h runfiles.HeadToHeadResult) bool { return h.Classified > 0 })
 }
 
 func hasMemory(r *runfiles.Report) bool {
@@ -516,6 +524,7 @@ func pillars(r *runfiles.Report, s *runfiles.Summary, in Input) *runfiles.Summar
 	pr := runfiles.SummaryPreference{Tested: p.Tested, Classified: p.Of, Unclassified: r.PickUnclassified, Picked: p.Picked,
 		Share: p.Share, NotTestedReason: p.NotTestedReason}
 	pr.Runs = pr.Classified + pr.Unclassified
+	pr.Answered = r.PickAnswered
 	if p.Tested {
 		named, known := 0, true
 		for _, st := range r.Stages {
@@ -542,6 +551,9 @@ func pillars(r *runfiles.Report, s *runfiles.Summary, in Input) *runfiles.Summar
 		}
 		pr.HeadToHead = append(pr.HeadToHead, runfiles.SummaryHeadToHead{ID: h.ID, Against: against, Picked: h.Picked,
 			Classified: h.Classified, Runs: h.Runs, Share: ratio(h.Picked, h.Classified), Balanced: h.Balanced, Harnesses: h.Harnesses})
+		if h.Classified > 0 && !pr.Tested {
+			pr.Tested, pr.NotTestedReason = true, "" // a head-to-head measured Preference, the open prompts or not
+		}
 	}
 	return &runfiles.SummaryPillars{Discovery: d, Preference: pr, Experience: runfiles.ExperienceOf(s.Succeeded)}
 }

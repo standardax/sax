@@ -175,11 +175,16 @@ func discoveryLines(line func(string, ...any), s *runfiles.Summary) {
 }
 
 // preferenceLines are the pick study's open prompts: picks of the classified answers, with
-// coverage, and how many named the product at all.
+// coverage (and the runs answered, when some weren't), and how many named the product at all;
+// then the head-to-heads, which measure Preference on their own when the open prompts didn't.
 func preferenceLines(line func(string, ...any), s *runfiles.Summary, product string, titles map[string]string) {
 	p := s.Picked
 	defer headToHeadLines(line, s)
 	if !p.Tested {
+		if s.Pillars != nil && s.Pillars.Preference.Tested {
+			line("Preference: head-to-heads only; the open prompts weren't measured (%s).", p.NotTestedReason)
+			return
+		}
 		line("Preference: not measured (%s).", p.NotTestedReason)
 		return
 	}
@@ -189,6 +194,9 @@ func preferenceLines(line func(string, ...any), s *runfiles.Summary, product str
 	}
 	l := fmt.Sprintf("Preference: agents picked %s in %d of %d classified answers (%s; %d of %d answers classified)",
 		product, p.Picked, p.Of, pct(p.Share), p.Of, runs)
+	if s.Pillars != nil && s.Pillars.Preference.Answered != nil && *s.Pillars.Preference.Answered != runs {
+		l += fmt.Sprintf("; %d of %d runs answered", *s.Pillars.Preference.Answered, runs)
+	}
 	if s.Pillars != nil && s.Pillars.Preference.Named != nil {
 		l += fmt.Sprintf("; named in %d of %d", *s.Pillars.Preference.Named, p.Of)
 	}

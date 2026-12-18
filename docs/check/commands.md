@@ -76,8 +76,11 @@ A threshold is judged only with enough behind it: for experience, graded of plan
 default) and every planned harness graded at least once; for preference, 90% of the pick runs made classified, at
 least `--min-graded` of the planned runs classified (each planned column, and each order of a head-to-head, counted
 up to its planned runs), and every planned column (harness or runner, the memory baseline left out) with a classified
-answer; `h2h_win_rate` needs every order of its head-to-head planned and run. A gate whose plan is unknown can't be
-judged. `-case` refuses a selection beside it (`-id` and the like). Exit 4: a
+answer; `h2h_win_rate` needs every order of its head-to-head planned and run (as many as the config has now). A gate whose plan is unknown can't be
+judged. A report's preference gates count the answers the report itself counts (each classified for the config's
+product; a head-to-head's asked its question as the config asks it now) against `pick.json`'s plan: where `pick.json`'s
+cells disagree with them, or an answer was classified before sax recorded its product (`preference reclassify`
+records it), the gate can't be judged. `-case` refuses a selection beside it (`-id` and the like). Exit 4: a
 threshold broke; 5: one couldn't be judged; the command's own 1, 2 or 3 wins over both, and 5 over 4
 ([exit codes](spend.md#exit-codes)). `sax-check experience run -config sax.yaml -run-dir out -max-usd 5
 --fail-on experience.fact_pass_rate:min=70% --fail-on experience.fail_rate:max=20%`.

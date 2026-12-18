@@ -167,14 +167,19 @@ type SummaryKeyless struct {
 // SummaryPreference is the pick study's open prompts: Picked of Classified answers, with the
 // answers that named the product at all beside it (context, never a pass).
 type SummaryPreference struct {
+	// Tested: the open prompts or a head-to-head have a classified answer (Summary.Picked.Tested
+	// is the open prompts' alone).
 	Tested bool `json:"tested"`
 	// Runs are the pick runs made (memory baseline left out); Classified the ones whose answer
 	// was classified; Unclassified the ones with no answer to classify.
-	Runs         int      `json:"runs"`
-	Classified   int      `json:"classified"`
-	Unclassified int      `json:"unclassified"`
-	Picked       int      `json:"picked"`
-	Share        *float64 `json:"share"` // Picked / Classified; null when none was classified
+	Runs         int `json:"runs"`
+	Classified   int `json:"classified"`
+	Unclassified int `json:"unclassified"`
+	// Answered are the runs whose agent gave an answer, classified or not; nil in reports from
+	// before it.
+	Answered *int     `json:"answered,omitempty"`
+	Picked   int      `json:"picked"`
+	Share    *float64 `json:"share"` // Picked / Classified; null when none was classified
 	// Named is the classified answers whose own answer (not the follow-up) named the product,
 	// recommended or compared; nil when a cell's answers don't say (pick runs from before it).
 	Named *int `json:"named,omitempty"`

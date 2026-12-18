@@ -46,12 +46,20 @@ type Report struct {
 	// PickUnclassified counts the agent pick runs (the memory baseline left out) with no
 	// classified answer: incomplete, or the classifier didn't answer.
 	PickUnclassified int `json:"pick_unclassified,omitempty"`
+	// PickAnswered counts the agent pick runs of the open prompts (the memory baseline left out)
+	// whose agent gave an answer, classified or not; nil in reports from before it.
+	PickAnswered *int `json:"pick_answered,omitempty"`
+	// PickSkipped counts the open prompts' pick runs left out because they were classified for
+	// another product than the config's now (Classification.Product, or the product its pick
+	// names): never counted as the product's.
+	PickSkipped int `json:"pick_skipped,omitempty"`
 	// HeadToHeads are the pick study's head-to-heads, apart from its open prompts (whose counts
 	// leave them out).
 	HeadToHeads []HeadToHeadResult `json:"head_to_heads,omitempty"`
 	// PickCoverage is each planned pick column's planned, made and classified agent runs, of the
-	// open prompts and of each head-to-head (PickCoverageOf, from the pick study's pick.json); nil
-	// when the pick study left no plan (it didn't run, or ran before plans were recorded).
+	// open prompts and of each head-to-head (PickCoverageOf, from the pick study's pick.json's plan
+	// and the classifications this report admitted); nil when the pick study left no plan (it
+	// didn't run, or ran before plans were recorded).
 	PickCoverage []PickCoverage `json:"pick_coverage,omitempty"`
 	// PickPromptChecks are the neutrality checks run on the pick prompts before the pick study ran,
 	// and the wording they share with the vendor's site; nil when it didn't run, or in reports from
@@ -272,8 +280,10 @@ type HeadToHeadResult struct {
 	Balanced   bool        `json:"balanced"`
 	// Harnesses are the harnesses (and harness and model pairs) with a classified answer, sorted.
 	Harnesses []string `json:"harnesses,omitempty"`
-	// Skipped are the answers asked against other candidates than the config's now (a report
-	// rebuilt after the head-to-head changed): left out of every count.
+	// Skipped are the answers not asked the config's question now (a report rebuilt after the
+	// head-to-head changed): other candidates, another use case, wording that isn't sax's (an
+	// answer whose question can't be checked), or classified for another product. Left out of
+	// every count.
 	Skipped int `json:"skipped,omitempty"`
 }
 

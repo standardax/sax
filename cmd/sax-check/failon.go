@@ -495,14 +495,24 @@ func productPicks(c runfiles.PickCell) int {
 // over every planned column (the memory baseline left out): each column has a classified answer
 // (and, for a head-to-head, a run of every order it planned); classified answers are at least
 // minClassified% of the runs made and at least --min-graded of the runs planned. notKnown when
-// there's no plan to judge against.
+// there's no plan to judge against, or when a column's pick.json and the answers a rebuilt
+// report counts disagree (PickCoverage.Mismatch).
 func (f failOn) pickCovered(cov []runfiles.PickCoverage, h2h, what string) (notKnown string, enough bool, why string) {
+	all := cov
 	cov = runfiles.PickCoverageFor(cov, h2h)
 	if len(cov) == 0 {
-		if h2h != "" {
+		switch {
+		case h2h != "":
 			return "no head-to-head " + h2h + " was planned", false, ""
+		case len(all) > 0:
+			return "the pick study planned no open prompt", false, ""
 		}
 		return "the pick study's plan isn't recorded (its pick.json has none), so what was planned isn't known", false, ""
+	}
+	for _, c := range cov {
+		if c.Mismatch != "" {
+			return c.Column + ": pick.json and the answers the report counts disagree: " + c.Mismatch, false, ""
+		}
 	}
 	to := ""
 	if h2h != "" {
