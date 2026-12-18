@@ -147,6 +147,10 @@ func TestVerifyStepsRead(t *testing.T) {
 			c.Close()
 			return
 		}
+		if r.URL.Path == "/strict" {
+			w.WriteHeader(404)
+			return
+		}
 		n++
 		if n == 1 {
 			w.WriteHeader(404)
@@ -158,14 +162,15 @@ func TestVerifyStepsRead(t *testing.T) {
 	cfg := strings.Replace(portalConfig, `"tests": TESTS`, `"tests": []`, 1)
 	cfg = strings.Replace(cfg, `"api.billing.example/*"`, `"`+strings.TrimPrefix(srv.URL, "http://")+`/*"`, 1)
 	cfg = strings.Replace(cfg, `"expect": {"errors"`, `"verify": [{"name": "sub", "credential": "acme", "url": "`+srv.URL+`/v1/subscriptions/sub_1",
-	  "headers": {"Authorization": "Bearer {{.key}}"}}, {"name": "gone", "credential": "acme", "url": "`+srv.URL+`/drop"}],
+	  "headers": {"Authorization": "Bearer {{.key}}"}}, {"name": "gone", "credential": "acme", "url": "`+srv.URL+`/drop"},
+	  {"name": "strict", "credential": "acme", "url": "`+srv.URL+`/strict", "expect": [200]}],
 	  "expect": {"errors"`, 1)
 	c, err := Parse([]byte(cfg), "/suite/vendor.json", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cs, _ := c.Case("goal/portal")
-	if cs.VerifyRun == nil || !slices.Equal(cs.Verify, []string{"sub", "gone"}) {
+	if cs.VerifyRun == nil || !slices.Equal(cs.Verify, []string{"sub", "gone", "strict"}) {
 		t.Fatalf("verify %v", cs.Verify)
 	}
 	type read struct {
@@ -182,9 +187,10 @@ func TestVerifyStepsRead(t *testing.T) {
 	steps := c.verifySteps["goal/portal"]
 	_ = runVerify(newFakeSetup(), nil, steps, "before", obs)
 	_ = runVerify(newFakeSetup(), nil, steps, "after", obs)
-	// A step that failed (no answer) is unavailable, with why; an answered one keeps its headers.
-	if len(got) != 4 || got[0].status != 404 || got[0].failed || got[1].status != 0 || !got[1].failed || got[2].status != 200 ||
-		!strings.Contains(got[2].body, "canceled") || got[2].ctype == "" || got[3].status != 0 || !got[3].failed {
+	// A step that got no answer is unavailable, with why; one whose expect refused the vendor's
+	// answer keeps it, with why; an answered one keeps its headers.
+	if len(got) != 6 || got[0].status != 404 || got[0].failed || got[1].status != 0 || !got[1].failed || got[2].status != 404 || !got[2].failed ||
+		got[3].status != 200 || !strings.Contains(got[3].body, "canceled") || got[3].ctype == "" || got[4].status != 0 || !got[4].failed {
 		t.Errorf("reads %+v", got)
 	}
 }

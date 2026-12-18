@@ -49,11 +49,7 @@ func (r *run) newVerifyMeter() *proxy.Meter {
 	if len(r.spec.Charges) == 0 {
 		return nil
 	}
-	spent := r.setupSpent
-	for _, m := range r.verifyMeters {
-		s := m.Spend()
-		spent.USD, spent.Uncounted = spent.USD+s.USD, spent.Uncounted+s.Uncounted
-	}
+	spent := r.hostSpent()
 	capped := r.spec.VendorUSD > 0 || r.spec.VendorLeftSet
 	if capped && r.sb != nil {
 		if s, err := r.proxySpend(); err == nil {
@@ -125,6 +121,7 @@ func (s setupHandle) Observe(name string, q rec.Request) {
 	q.Error = r.redactor().String(q.Error)
 	q.RespBody = []byte(r.redactor().String(string(q.RespBody)))
 	q.RespHeader = r.redactHeaders(q.RespHeader)
+	delete(q.RespHeader, "Set-Cookie") // a session the host's key opened: never in the record
 	q.Header = nil
 	if r.rec.Verify == nil {
 		r.rec.Verify = map[string][]rec.Request{}

@@ -144,6 +144,9 @@ func (h handle) Start(prompt string, vars map[string]any, given []string) rec.Tu
 		// sax's own preparation isn't read as the agent's change (with an exercise: before it).
 		r.verifyBeforeDone = true
 		r.verify(PhaseBefore)
+		if r.rec.Incomplete != "" {
+			return rec.Turn{} // the run can't be judged: the agent's session isn't spent on it
+		}
 	}
 	return r.turn("start", "start", prompt)
 }

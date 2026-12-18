@@ -107,3 +107,30 @@ func TestVerifyStepPhase(t *testing.T) {
 		t.Errorf("steps %s (%v)", b, err)
 	}
 }
+
+// What the verify reads spent is off grading's share of the run's cap too: the run's spend never
+// passes the cap however its host-side clients split it.
+func TestVerifySpendLeavesLessForGrading(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, `{}`) }))
+	defer srv.Close()
+	spec := setupSpendSpec(t, srv) // one cap of $0.50, $0.20 a send
+	base := &hostFileInstance{}
+	spec.Launcher = starting(func(l Launch) (Started, error) {
+		return Started{Session: spendSess{inst: &base.spendInstance, turn: func(*proxy.Spend) {}}, Instance: base}, nil
+	})
+	var graded []int
+	hooks := Hooks{Drive: startOnly, Judge: passIfReplies,
+		Verify: func(h SetupHandle, phase string) error {
+			if phase == PhaseAfter {
+				hostSends(t, h, srv, 2) // $0.40
+			}
+			return nil
+		},
+		Grade: func(h GradeHandle) { graded = clientSends(t, h, srv, 1) }}
+	if _, err := Run(context.Background(), spec, hooks); err != nil {
+		t.Fatal(err)
+	}
+	if codesString(graded) != "402" {
+		t.Errorf("grading's send past what the verify reads left: %v", graded)
+	}
+}

@@ -2436,8 +2436,9 @@ and the agent's processes and secrets out of the app's reach; what the app does 
   on a meter of their own under what's left of the run's cap (the setup's, the proxy's and earlier reads' spend taken
   off), and the read before the session's spend is shared with the proxy's cap; a read refused at the cap, one with no
   answer or a 5xx, or a failed step is unavailable and voids the run, never the agent's failure (a record from before
-  verify existed isn't graded on it). A step whose URL names `{{run.token}}` reads only after the exercise, and only a
-  2xx read of the token's path proves without a read before; the token is refused in setup and cleanup steps, in
+  verify existed isn't graded on it); a step whose own condition (`expect`, a poll that ran out) refused the vendor's
+  whole answer keeps that answer, with why. A step whose URL path names `{{run.token}}` reads only after the exercise,
+  and only a 2xx read of the token's path proves without a read before (a token only in the query is read before too); the token is refused in setup and cleanup steps, in
   headers and bodies, and without an exercise. A hook that panics makes the run incomplete
   (`TestVerifyBeforeAtTheFirstTurn`, `TestVerifyReadUnavailableVoids`, `TestTransitionOfTheTokensObject`,
   `TestTokenObjectTransitionConfig`, `TestRunTokenStepRefusals`, `TestVerifyPanicIsIncomplete`).

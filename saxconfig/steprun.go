@@ -70,7 +70,7 @@ func runVerify(api setupAPI, s *sax.Setup, steps []*step, phase string, observe 
 	}
 	var errs []error
 	for _, st := range steps {
-		if st.tokenURL && phase == rec.PhaseBefore {
+		if st.tokenPath && phase == rec.PhaseBefore {
 			continue
 		}
 		q := rec.Request{Event: rec.Event{Phase: phase}, Method: st.method, TokenURL: st.tokenURL}
@@ -79,7 +79,12 @@ func runVerify(api setupAPI, s *sax.Setup, steps []*step, phase string, observe 
 		}
 		if err := rs.run(st); err != nil {
 			errs = append(errs, fmt.Errorf("verify %q: %w", st.name, err))
-			q.Status, q.RespHeader, q.RespBody, q.Error = 0, nil, nil, err.Error()
+			q.Error = err.Error()
+			if !answered(q.Status) {
+				// No whole answer of the vendor's (a transport error, a 5xx): unavailable. One the
+				// step's own condition refused (expect, a poll that ran out) is the vendor's state.
+				q.Status, q.RespHeader, q.RespBody = 0, nil, nil
+			}
 		}
 		if q.URL == "" {
 			q.Status, q.RespHeader, q.RespBody = 0, nil, nil
@@ -91,6 +96,10 @@ func runVerify(api setupAPI, s *sax.Setup, steps []*step, phase string, observe 
 	}
 	return errors.Join(errs...)
 }
+
+// answered reports whether a verify read's status is a whole answer from the vendor: not none,
+// not a 5xx.
+func answered(status int) bool { return status != 0 && status < 500 }
 
 func runSteps(api setupAPI, s *sax.Setup, r *sax.Record, steps []*step, cleanup bool) error {
 	rs := newRunState(api, s, r, cleanup)
@@ -430,6 +439,9 @@ func (rs *runState) send(st *step, item, bearer string) (any, error) {
 		for attempt := 1; ; attempt++ {
 			code, b, err := rs.attempt(cl, st, u, body, ctype, item, what, attempt, bearer)
 			if err != nil {
+				if rs.observe != nil {
+					rs.observe(u, 0, nil, nil) // no answer: an earlier attempt's isn't the state now
+				}
 				return nil, err
 			}
 			if rs.observe != nil {

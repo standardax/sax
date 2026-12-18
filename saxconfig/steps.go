@@ -111,8 +111,9 @@ type step struct {
 	auth           *stepAuth
 	continueOnFail bool
 	// tokenURL: a verify step whose URL names the run's token ({{run.token}}), in a case with an
-	// exercise: it reads the object the exercise made, so it has no read before.
-	tokenURL bool
+	// exercise; tokenPath: in its path, so it reads the object the exercise made and has no read
+	// before (a token only in the query is read before too).
+	tokenURL, tokenPath bool
 }
 
 // stepAuth is how a step authenticates (its "auth"): one of the common schemes, each sending the
@@ -360,6 +361,7 @@ func (sr *stepRunner) request(n *node, st *step) {
 		}
 	}
 	st.tokenURL = sr.checkURLTemplates(n.at("url"), raw)
+	st.tokenPath = st.tokenURL && tokenInPath(raw)
 	// A template fills a whole path segment or a whole query value, never part of one, so a
 	// value can't join a segment to something the author didn't write.
 	for _, seg := range strings.Split(p, "/") {
