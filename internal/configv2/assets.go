@@ -16,22 +16,30 @@ import (
 )
 
 // Asset is a folder a v2 config names that a run copies in: a case's starting repo
-// (repo/<name>) or its setup files. Its digest covers every entry's path, type, mode and
-// contents (a link's text, never followed), read through an os.Root on the config's folder.
+// (repo/<name>), its setup files, or the pick study's starter folder (preference.repo). Its
+// digest covers every entry's path, type, whether a file is executable, and contents (a link's
+// text, never followed), read through an os.Root on the config's folder; .git is left out, as
+// the case hash leaves it out. Other mode bits aren't covered: a checkout's umask sets them, and
+// the run's copy doesn't keep them. The digest is the folder when the config loaded: a run
+// copies the folder when it starts.
 type Asset struct {
-	Kind   string `json:"kind"` // "repo" or "setup_files"
+	Kind   string `json:"kind"` // "repo", "setup_files" or "preference_repo"
 	Name   string `json:"name"` // its path in the config's folder, with '/'
 	SHA256 string `json:"sha256"`
 }
 
 // absentAsset is the digest of a folder that isn't there (yet): other checks say so, and the
-// identity changes when it appears.
-const absentAsset = "absent"
-
-// What an asset's digest reads, at most: more is refused (V-LIMIT), never hashed in part.
+// identity changes when it appears. largeAsset is a folder past the caps: its contents aren't
+// in the identity (W-ASSET-LARGE says so), its name is.
 const (
-	maxAssetEntries = 20_000
-	maxAssetBytes   = 1 << 30
+	absentAsset = "absent"
+	largeAsset  = "uncovered: over the caps"
+)
+
+// What an asset's digest reads, at most (variables for the tests).
+var (
+	maxAssetEntries       = 100_000
+	maxAssetBytes   int64 = 1 << 30
 )
 
 // hashAssets digests every folder the config's cases name, once each, and says which each case
@@ -63,10 +71,15 @@ func hashAssets(src *Source, d *diags) (all []Asset, byCase map[string][]Asset) 
 		case why == absentAsset:
 			a.SHA256 = absentAsset
 		case why == "a symbolic link":
-			return Asset{}, false // resolve refuses it (V-PATH), or says it isn't a folder
-		case strings.HasPrefix(why, "over "):
-			d.errAt(at, "V-LIMIT", fmt.Sprintf("%s is %s: sax hashes what a run copies in, to bind a plan to it", name, why), "keep large files out of the folder")
+			// resolve refuses it (V-PATH), or says it isn't a folder; one that became a link
+			// since is refused here, never left out of the identity.
+			d.errAt(at, "V-PATH", fmt.Sprintf("%s is a symbolic link or not a folder: a folder a run copies in is a plain folder", name),
+				"make it a plain folder inside the config's folder")
 			return Asset{}, false
+		case strings.HasPrefix(why, "over "):
+			a.SHA256 = largeAsset
+			d.warnAt(at, "W-ASSET-LARGE", fmt.Sprintf("%s is %s: its files aren't in the identity a plan binds to, only its name", name, why),
+				"keep what the run doesn't need (dependencies, build output) out of the folder")
 		case why != "":
 			d.errAt(at, "V-READ", fmt.Sprintf("%s can't be read to hash it: %s", name, why), "")
 			return Asset{}, false
@@ -93,6 +106,13 @@ func hashAssets(src *Source, d *diags) (all []Asset, byCase map[string][]Asset) 
 						byCase[id] = append(byCase[id], a)
 					}
 				}
+			}
+		}
+	}
+	if n := src.Root.Get("preference").Get("repo"); n != nil {
+		if rel, ok := n.Text(); ok {
+			if clean, why := folderPath(rel); why == "" {
+				digest(n, "preference_repo", clean)
 			}
 		}
 	}
@@ -133,11 +153,10 @@ func hashFolder(root *os.Root, name string) (string, string) {
 		rel := filepath.FromSlash(p)
 		switch t := de.Type(); {
 		case de.IsDir():
-			fi, err := sub.Lstat(rel)
-			if err != nil {
-				return err
+			if de.Name() == ".git" {
+				return fs.SkipDir
 			}
-			fmt.Fprintf(h, "dir %s %o\n", strconv.Quote(p), fi.Mode().Perm())
+			fmt.Fprintf(h, "dir %s\n", strconv.Quote(p))
 		case t&fs.ModeSymlink != 0:
 			link, err := sub.Readlink(rel)
 			if err != nil {
@@ -160,7 +179,7 @@ func hashFolder(root *os.Root, name string) (string, string) {
 			if total += fi.Size(); total > maxAssetBytes {
 				return fmt.Errorf("over %d MiB", maxAssetBytes>>20)
 			}
-			fmt.Fprintf(h, "file %s %o %d\n", strconv.Quote(p), fi.Mode().Perm(), fi.Size())
+			fmt.Fprintf(h, "file %s %t %d\n", strconv.Quote(p), fi.Mode().Perm()&0o100 != 0, fi.Size())
 			if n, err := io.CopyN(h, f, fi.Size()); err != nil || n != fi.Size() {
 				return fmt.Errorf("%s changed while it was read", p)
 			}

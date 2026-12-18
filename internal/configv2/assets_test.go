@@ -55,7 +55,7 @@ func TestAssetDigests(t *testing.T) {
 	}
 	for _, change := range []func(){
 		func() { os.WriteFile(filepath.Join(dir, "repo/app/lib/util.js"), []byte("y\n"), 0o644) },
-		func() { os.Chmod(filepath.Join(dir, "repo/app/server.js"), 0o755) },
+		func() { os.Chmod(filepath.Join(dir, "repo/app/server.js"), 0o755) }, // made executable
 		func() { os.WriteFile(filepath.Join(dir, "setup/more.sql"), []byte("insert 2;\n"), 0o644) },
 		func() { os.Symlink("server.js", filepath.Join(dir, "repo/app/main.js")) },
 	} {
@@ -82,18 +82,50 @@ func TestAssetDigests(t *testing.T) {
 	}
 }
 
-// A folder over the caps is refused, never hashed in part.
+// A folder over the caps is named in the identity, its files not, and a warning says so; the
+// config still loads.
 func TestAssetCaps(t *testing.T) {
+	defer func(n int) { maxAssetEntries = n }(maxAssetEntries)
+	maxAssetEntries = 50
 	files := map[string]string{"sax.yaml": base + "cases:\n" + assetCase, "repo/app/package-lock.json": "{}\n"}
-	dir := write(t, files)
-	big := filepath.Join(dir, "setup")
-	os.MkdirAll(big, 0o755)
-	for i := range maxAssetEntries + 1 {
-		if err := os.WriteFile(filepath.Join(big, fmt.Sprintf("f%05d", i)), nil, 0o644); err != nil {
-			t.Fatal(err)
-		}
+	for i := range 60 {
+		files[fmt.Sprintf("setup/f%02d", i)] = "x"
 	}
-	if exp, ds := Load(filepath.Join(dir, "sax.yaml")); exp != nil || !strings.Contains(ds.Error(), "V-LIMIT") {
-		t.Errorf("%.300v", ds)
+	exp, ds := Load(filepath.Join(write(t, files), "sax.yaml"))
+	if exp == nil || !hasCode(ds, "W-ASSET-LARGE") || exp.Assets[1].SHA256 != largeAsset {
+		t.Fatalf("%+v %v", exp, ds)
+	}
+}
+
+// Only whether a file is executable is in a folder's digest: the other mode bits differ by the
+// checkout's umask, and the run's copy doesn't keep them. .git is left out.
+func TestAssetModes(t *testing.T) {
+	dir := write(t, map[string]string{"sax.yaml": base + "cases:\n" + assetCase, "repo/app/package-lock.json": "{}\n", "setup/seed.sql": "x\n"})
+	path := filepath.Join(dir, "sax.yaml")
+	first, _ := Load(path)
+	os.Chmod(filepath.Join(dir, "setup/seed.sql"), 0o664)
+	os.Chmod(filepath.Join(dir, "setup"), 0o775)
+	os.MkdirAll(filepath.Join(dir, "repo/app/.git"), 0o755)
+	os.WriteFile(filepath.Join(dir, "repo/app/.git/HEAD"), []byte("ref: x\n"), 0o644)
+	if again, _ := Load(path); again.Digest != first.Digest {
+		t.Error("a group-write bit or .git changed the digest")
+	}
+	os.Chmod(filepath.Join(dir, "setup/seed.sql"), 0o764)
+	if again, _ := Load(path); again.Digest == first.Digest {
+		t.Error("making a file executable left the digest as it was")
+	}
+}
+
+// The pick study's starter folder is in the identity too.
+func TestAssetPreferenceRepo(t *testing.T) {
+	cfg := base + "preference:\n  repo: starter\n  peers:\n    - {name: Postbox, domains: [postbox.example]}\n  prompts:\n    - {id: receipts, text: 'Which email API should I use?'}\ncases:\n" + good
+	dir := write(t, map[string]string{"sax.yaml": cfg, "starter/README.md": "a\n"})
+	first, ds := Load(filepath.Join(dir, "sax.yaml"))
+	if first == nil || len(first.Assets) != 1 || first.Assets[0].Kind != "preference_repo" {
+		t.Fatalf("%+v %v", first, ds)
+	}
+	os.WriteFile(filepath.Join(dir, "starter/README.md"), []byte("b\n"), 0o644)
+	if again, _ := Load(filepath.Join(dir, "sax.yaml")); again.Digest == first.Digest {
+		t.Error("the starter folder's change left the digest as it was")
 	}
 }

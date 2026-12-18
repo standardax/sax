@@ -11,9 +11,10 @@ import (
 	"testing"
 )
 
-// defaultsCases are the reference cases whose standard checks the defaults golden holds: a read
-// and a write with the key, under an api with IDs and an SDK, so every standard check the
-// defaults fill in is there (retry aside: an exercise's retry needs the engine yet).
+// defaultsCases are the reference cases whose standard checks and filled-in defaults the golden
+// holds: a read and a write with the key, under an api with IDs and an SDK, and a build case with
+// an exercise, beside a pick study, so every standard check the defaults fill in is there (retry
+// aside: an exercise's retry needs the engine yet).
 const defaultsCases = `  ids: {shape: '^e_[a-z0-9]+$', example: e_123}
   sdk: '^acme-mail-node/'
 cases:
@@ -32,6 +33,25 @@ cases:
       - calls: POST /emails
         http_status: 200
         body: {id: {regex: '^e_'}}
+  - id: build/app
+    docs: [https://acme-mail.example/docs/emails]
+    repo: app
+    prepare: [[npm, ci]]
+    task: Add a welcome email to the app.
+    exercise:
+      run:
+        start: [npm, start]
+        ready: {get: 'http://localhost:3000/health'}
+        requests: [{id: signup, post: 'http://localhost:3000/signup', body: {email: 'a+{{run.token}}@example.com'}}]
+    verify:
+      - app_calls: POST /emails
+        sent: {body: {to: {contains: '{{run.token}}'}}}
+        body: {id: {regex: '^e_'}}
+preference:
+  peers:
+    - {name: Postbox, domains: [postbox.example]}
+  prompts:
+    - {id: receipts, text: 'Which email API should I use for receipts?'}
 `
 
 // TestDefaultsGolden: what the expander fills in (the limits, the go-ahead's text, the standard
@@ -59,11 +79,28 @@ func TestDefaultsGolden(t *testing.T) {
 	for _, p := range ptrs {
 		standard[p] = map[string]any{"origin": exp.Origins[p], "check": atPointer(t, doc, p)}
 	}
+	// And what the document holds that the reference config doesn't say: the verdict roles, the
+	// pick study's defaults, each case's limits, turns and exercise.
+	filled := map[string]any{}
+	top := doc.(map[string]any)
+	for _, k := range []string{"verdicts", "judge", "pick", "limits"} {
+		if v, ok := top[k]; ok {
+			filled["/"+k] = v
+		}
+	}
+	for i, c := range top["cases"].([]any) {
+		for _, k := range []string{"limits", "drive", "wordings", "exercise"} {
+			if v, ok := c.(map[string]any)[k]; ok {
+				filled[fmt.Sprintf("/cases/%d/%s", i, k)] = v
+			}
+		}
+	}
 	got, err := json.MarshalIndent(map[string]any{
 		"defaults_rev": DefaultsRev,
 		"limits":       defaultLimits(),
 		"go_ahead":     defaultGoAhead,
 		"standard":     standard,
+		"filled":       filled,
 	}, "", "  ")
 	if err != nil {
 		t.Fatal(err)
