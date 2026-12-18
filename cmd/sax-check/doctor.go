@@ -20,8 +20,11 @@ import (
 	"time"
 
 	"github.com/standardax/sax/checkconfig"
-	"github.com/standardax/sax/internal/llm"
+	"github.com/standardax/sax/internal/cli"
+	"github.com/standardax/sax/internal/configv2"
+	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/internal/secrets"
+	"github.com/standardax/sax/internal/suite"
 	"github.com/standardax/sax/saxconfig"
 )
 
@@ -95,6 +98,7 @@ func runDoctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) 
 			fmt.Fprintln(stderr, err)
 			return 2
 		}
+		c.sayConfigWarnings(stderr)
 		cfgDir = filepath.Dir(path)
 	}
 	var hs []string
@@ -200,19 +204,21 @@ func doctorChecks(ctx context.Context, c *Config, path, cfgDir, saxDir string, h
 		o := gateOptions{harnesses: hs, suiteDir: cfgDir, docker: gateDocker, getenv: os.Getenv, explicit: explicit, mode: modeKeyless}
 		switch p {
 		case "preference":
-			if c.Pick == nil && picksOfFile(path) {
+			switch {
+			case c.Pick == nil && picksOfFile(path):
+				// The config suite's own pick studies: found, and their runs need the same
+				// sandbox, keys and classifier as any pick study's, checked below.
 				add(p, Gate{Name: "pick study", Status: "pass", Detail: "the config's own pick studies (picks) run in its cases' mode"})
-				continue
-			}
-			if c.Pick == nil {
+				o.pick = true
+			case c.Pick == nil:
 				add(p, Gate{Name: "pick study", Status: "fail", Detail: "the config has no pick study: preference run has nothing to run"})
 				continue
-			}
-			if c.guardsLeft != nil {
+			case c.guardsLeft != nil:
 				add(p, Gate{Name: "pick guards", Status: "fail", Detail: "preference run refuses this config: its guards are in the config-suite form, which the pick step doesn't apply"})
 				continue
+			default:
+				o.pick, o.noTasks, o.runners = true, true, c.Pick.RunnersOn(hs)
 			}
-			o.pick, o.noTasks, o.runners = true, true, c.Pick.RunnersOn(hs)
 		case "experience":
 			o.mode = modeKeyed
 		}
@@ -287,8 +293,8 @@ func resolveCategory(err error) string {
 
 // suiteKeyGates are a config suite's key checks for experience (a v2 config, or a vendor.json
 // with cases): every part of every credential it declares (its API key and keys, read from the
-// document it loads to), and the judge's key when a case is judged. Nil for a vendor.json of tasks
-// or no config; a config that doesn't load is a failed check.
+// document it loads to), and the judge's keys when a case is judged. Nil for a vendor.json of
+// tasks or no config; a config that doesn't load is a failed check.
 func suiteKeyGates(ctx context.Context, path string) []Gate {
 	if path == "" {
 		return nil
@@ -303,38 +309,29 @@ func suiteKeyGates(ctx context.Context, path string) []Gate {
 	doc := []byte(nil)
 	if sc.Expansion != nil {
 		doc = sc.Expansion.Document
-	} else if doc, err = os.ReadFile(path); err != nil {
+	} else if doc, err = configv2.ReadFile(path); err != nil {
 		return []Gate{{Name: "config suite", Status: "fail", Detail: "the config can't be read"}}
 	}
-	refs, judgeKey := suiteKeyRefs(doc)
 	var out []Gate
-	for _, r := range refs {
+	for _, r := range suiteKeyRefs(doc) {
 		out = append(out, refGate(ctx, "key "+r.name, r.ref))
 	}
-	if judgeKey != "" {
-		out = append(out, refGate(ctx, "judge key", judgeKey))
-	}
-	return out
+	return append(out, judgeKeyGates(ctx, sc, filepath.Dir(path))...)
 }
 
 // keyRef is a credential part's reference, by "credential/part".
 type keyRef struct{ name, ref string }
 
-// suiteKeyRefs are a config document's credential parts' references, in order, and its judge's
-// key variable when a case is judged (criteria, or a judged check), "" otherwise.
-func suiteKeyRefs(doc []byte) ([]keyRef, string) {
+// suiteKeyRefs are a config document's credential parts' references, in order.
+func suiteKeyRefs(doc []byte) []keyRef {
 	var d struct {
 		Credentials []struct {
 			Name    string            `json:"name"`
 			Secrets map[string]string `json:"secrets"`
 		} `json:"credentials"`
-		Judge *struct {
-			Provider string `json:"provider"`
-		} `json:"judge"`
-		Cases []json.RawMessage `json:"cases"`
 	}
 	if json.Unmarshal(doc, &d) != nil {
-		return nil, ""
+		return nil
 	}
 	var out []keyRef
 	seen := map[string]bool{}
@@ -348,44 +345,37 @@ func suiteKeyRefs(doc []byte) ([]keyRef, string) {
 			out = append(out, keyRef{c.Name + "/" + part, ref})
 		}
 	}
-	judged := false
-	for _, c := range d.Cases {
-		var v any
-		if json.Unmarshal(c, &v) == nil && judgedJSON(v) {
-			judged = true
-			break
-		}
-	}
-	if !judged {
-		return out, ""
-	}
-	prov := "anthropic"
-	if d.Judge != nil && d.Judge.Provider != "" {
-		prov = d.Judge.Provider
-	}
-	return out, llm.DefaultKeyEnv(prov)
+	return out
 }
 
-// judgedJSON reports whether a case's JSON has a judge's part: criteria, or a judged check.
-func judgedJSON(v any) bool {
-	switch x := v.(type) {
-	case map[string]any:
-		for k, e := range x {
-			if (k == "criteria" || k == "judge" || k == "rubric") && e != nil && e != "" {
-				return true
-			}
-			if judgedJSON(e) {
-				return true
-			}
-		}
-	case []any:
-		for _, e := range x {
-			if judgedJSON(e) {
-				return true
-			}
-		}
+// judgeKeyGates are the judge's key checks of a loaded config suite (dir its folder): none when
+// no case judges anything, as the run's own check reads its cases (Engine.Judged), never a field
+// that happens to be named like a judge's. The keys are the ones a run chooses without flags
+// (sax.lock's judge, else the suite's, else the default: cli.ResolveJudge), its fast judge's
+// too. A missing key fails when a judged check decides (the run refuses the case without it),
+// and only warns when every judged check advises.
+func judgeKeyGates(ctx context.Context, sc *saxconfig.Config, dir string) []Gate {
+	s := saxhook.Suite(sc.Suite)
+	if s == nil || s.Engine == nil {
+		return nil
 	}
-	return false
+	judged, deciding := false, false
+	for _, cs := range s.Cases {
+		j, d := s.Engine.Judged(suite.CaseRef{ID: cs.ID}, dir)
+		judged, deciding = judged || j, deciding || d
+	}
+	if !judged {
+		return nil
+	}
+	var out []Gate
+	for _, ref := range cli.ResolveJudge(s, dir, cli.JudgeChoice{}).KeyRefs() {
+		g := refGate(ctx, "judge key", ref)
+		if g.Status == "fail" && !deciding {
+			g.Status, g.Detail = "warn", g.Detail+": the judged checks only advise, so they would go unjudged"
+		}
+		out = append(out, g)
+	}
+	return out
 }
 
 // fixFor is the fix for a failed gate item, by its name.

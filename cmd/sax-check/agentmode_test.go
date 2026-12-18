@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/standardax/sax/internal/cli"
+	"github.com/standardax/sax/saxconfig"
 )
 
 // stubGate makes doctor's outside checks answer without Docker or a build.
@@ -245,12 +246,76 @@ func TestDoctorConfigSuite(t *testing.T) {
 	if g.Status != "fail" || strings.Contains(g.Detail, "SECRETVALUE") || !strings.Contains(g.Detail, "nothing is there") {
 		t.Errorf("resolver failure: %+v", g)
 	}
-	refs, judge := suiteKeyRefs([]byte(`{"credentials":[{"name":"api","secrets":{"key":"A_KEY"}}],"cases":[{"id":"a","criteria":"it worked"}]}`))
-	if len(refs) != 1 || refs[0].ref != "A_KEY" || judge != "ANTHROPIC_API_KEY" {
-		t.Errorf("refs %+v judge %q", refs, judge)
+	if refs := suiteKeyRefs([]byte(`{"credentials":[{"name":"api","secrets":{"key":"A_KEY"}}],"cases":[{"id":"a","criteria":"it worked"}]}`)); len(refs) != 1 || refs[0].ref != "A_KEY" {
+		t.Errorf("refs %+v", refs)
 	}
-	if _, judge := suiteKeyRefs([]byte(`{"cases":[{"id":"a"}]}`)); judge != "" {
-		t.Errorf("unjudged suite needs %q", judge)
+}
+
+// TestDoctorOwnPicks: doctor --for preference on a config suite with pick studies of its own
+// runs the same environment checks as any pick study (the harness's key among them), never
+// stopping at finding the studies.
+func TestDoctorOwnPicks(t *testing.T) {
+	stubGate(t, nil)
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	own := filepath.Join("..", "..", "examples", "config", "vendor.json")
+	if !picksOfFile(own) {
+		t.Fatal("the example config suite has no pick studies of its own")
+	}
+	var out, errb bytes.Buffer
+	code := run(context.Background(), []string{"doctor", "--for", "preference", "-config", own, "-harness", "claude-code", "-sax-dir", "../.."}, &out, &errb)
+	if code != 1 || !strings.Contains(out.String(), "ok   pick study") || !strings.Contains(out.String(), "FAIL harness key claude-code") {
+		t.Errorf("exit %d:\n%s%s", code, out.String(), errb.String())
+	}
+}
+
+// TestConfigWarningsSaid: a command that loads a v2 config says its warnings on stderr (doctor,
+// and every pillar through LoadConfig), as cases mode does.
+func TestConfigWarningsSaid(t *testing.T) {
+	stubGate(t, nil)
+	t.Setenv("ANTHROPIC_API_KEY", "set-for-the-test")
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "sax.yaml")
+	os.WriteFile(cfg, []byte(fixBase+"cases:\n  - id: ops/x\n    guards: [read-only]\n    docs: [https://acme-mail.example/docs/emails]\n    task: Did it bounce?\n    standard: {skip: [stray]}\n    verify:\n      - reads: 'GET /emails/x'\n        body: {last_event: bounced}\n      - reply_mentions: [bounced]\n"), 0o644)
+	var out, errb bytes.Buffer
+	run(context.Background(), []string{"doctor", "--for", "discover", "-config", cfg, "-harness", "claude-code", "-sax-dir", "../.."}, &out, &errb)
+	if !strings.Contains(errb.String(), "warning: sax.yaml:16:23 W-STANDARD-OFF") {
+		t.Errorf("doctor: %q", errb.String())
+	}
+	c, err := LoadConfig(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var w bytes.Buffer
+	c.sayConfigWarnings(&w)
+	if !strings.HasPrefix(w.String(), "warning: sax.yaml:16:23 W-STANDARD-OFF") {
+		t.Errorf("LoadConfig keeps them: %q", w.String())
+	}
+}
+
+// TestDoctorJudgeKey: doctor asks for the judge's key only when a case's checks judge something,
+// as the run reads them: a vendor body field named judge or criteria is a fact, never a judge.
+// A deciding judge's missing key fails; an advising one's only warns.
+func TestDoctorJudgeKey(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	gates := func(cases string) []Gate {
+		t.Helper()
+		dir := t.TempDir()
+		os.WriteFile(filepath.Join(dir, "sax.yaml"), []byte(fixBase+cases), 0o644)
+		sc, err := saxconfig.Open(filepath.Join(dir, "sax.yaml"), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return judgeKeyGates(context.Background(), sc, dir)
+	}
+	head := "cases:\n  - id: ops/x\n    guards: [read-only]\n    docs: [https://acme-mail.example/docs/emails]\n    task: Did it bounce?\n    verify:\n      - reads: 'GET /emails/x'\n        body: {last_event: bounced, judge: smith, criteria: active}\n      - reply_mentions: [bounced]\n"
+	if g := gates(head); len(g) != 0 {
+		t.Errorf("fields named like a judge: %+v", g)
+	}
+	if g := gates(head + "    advise:\n      - criteria: The reply says when it bounced.\n"); len(g) != 1 || g[0].Status != "warn" || !strings.Contains(g[0].Detail, "ANTHROPIC_API_KEY") {
+		t.Errorf("an advising judge: %+v", g)
+	}
+	if g := gates(strings.Replace(head, "      - reply_mentions: [bounced]\n", "      - criteria: The reply says when it bounced.\n", 1)); len(g) != 1 || g[0].Status != "fail" {
+		t.Errorf("a deciding judge: %+v", g)
 	}
 }
 
@@ -268,5 +333,32 @@ func TestJSONEnvelopeFixes(t *testing.T) {
 	withDiagnostics(&env, `{"diagnostics":[{"file":"sax.yaml","line":3,"code":"W-NO-CHANGE","level":"warning","message":"w"},{"file":"sax.yaml","line":7,"code":"V-NO-PROOF","level":"error","message":"nothing proves it","fix":"add a fact"}],"errors":true}`)
 	if env.Error.Code != "V-NO-PROOF" || env.Error.Path != "sax.yaml:7" || env.Error.Type != "config" || env.Error.Hints[0] != "add a fact" {
 		t.Errorf("%+v", env.Error)
+	}
+	// Any command's stderr: a warning's code is never the error's, nor its message.
+	env = envelopeOf(1, "sax.yaml:3:5 W-STANDARD-OFF cases[0]: a standard check is off\nthe run failed: no harness answered\n", false)
+	if env.Error.Code != "" || env.Error.Message != "the run failed: no harness answered" {
+		t.Errorf("a warning's code: %+v", env.Error)
+	}
+	env = envelopeOf(1, "the run failed\nsax.yaml:3:5 W-STANDARD-OFF cases[0]: a standard check is off\n", false)
+	if env.Error.Code != "" || env.Error.Message != "the run failed" {
+		t.Errorf("a warning last: %+v", env.Error)
+	}
+	env = envelopeOf(2, "sax.yaml:3:5 W-QUOTE a\nsax.yaml:9:1 V-ENDPOINT cases[0].verify[0]: refused\n", false)
+	if env.Error.Code != "V-ENDPOINT" || !strings.Contains(env.Error.Message, "V-ENDPOINT") {
+		t.Errorf("an error after a warning: %+v", env.Error)
+	}
+}
+
+// TestDoctorJSONEnvelope: a failed doctor's envelope says its first failed check and that
+// check's fix, never an empty message.
+func TestDoctorJSONEnvelope(t *testing.T) {
+	stubGate(t, errors.New("Cannot connect to the Docker daemon"))
+	t.Setenv("ANTHROPIC_API_KEY", "set-for-the-test")
+	var out, errb bytes.Buffer
+	code := entry(context.Background(), []string{"--format", "json", "doctor", "--for", "discover", "-config", examplePath, "-harness", "claude-code", "-sax-dir", "../.."}, &out, &errb)
+	var env envelope
+	if code != 1 || json.Unmarshal(errb.Bytes(), &env) != nil || env.Error.Type != "env" || !strings.HasPrefix(env.Error.Message, "docker: ") ||
+		len(env.Error.Hints) == 0 || !strings.Contains(env.Error.Hints[0], "start Docker") {
+		t.Errorf("exit %d: %q", code, errb.String())
 	}
 }

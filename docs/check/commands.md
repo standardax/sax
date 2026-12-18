@@ -31,8 +31,10 @@ nothing.
 
 - `sax-check doctor [--for discover|preference|experience]` checks what runs need, without running any: Docker,
   the images, the model and classifier keys, the config's key references (resolved, never printed; for a config
-  suite every credential part's, and the judge's key when a case is judged; a resolver's failure is named by its
-  kind, never its text) and the proxy's build. `--for preference` also fails on guards `preference run` refuses. One line per check, a `fix:` under each failure; exit 0 ready, 1 a check failed, 2 usage. `--for` checks
+  suite every credential part's, and the judge's key when a case's checks judge something, as the run reads them: a
+  deciding judge's missing key fails, an advising one's warns; a resolver's failure is named by its kind, never its
+  text) and the proxy's build. `--for preference` also fails on guards `preference run` refuses, and checks a config
+  suite's own pick studies (`picks`) as any pick study's. One line per check, a `fix:` under each failure; exit 0 ready, 1 a check failed, 2 usage. `--for` checks
   only what that pillar needs: `discover` and `preference` never touch the product's key.
 - `sax-check instructions [topic]` prints how to write a config (`config`, `proof`, `verify`, `guards`, `tasks`,
   `assets`, `approval`, `examples`, `convert`), with a passing and a failing case of each shape.
@@ -43,7 +45,8 @@ nothing.
   envelope:
   `{"ok": false, "error": {"type": "config|usage|env|refused|run|threshold", "code", "message", "path", "hints", "exit"}, "warnings": [...]}`.
   An old form's note is a `warnings` entry. `config`, `doctor` and `instructions` write their own JSON; a `config`
-  command's envelope takes its first error finding (code, message, place, fix). A command whose stdout is cut at the
+  command's envelope takes its first error finding (code, message, place, fix), `doctor`'s its first failed check
+  (name and detail, its fix the first hint). An envelope's `code` is always an error's (`V-`), never a warning's. A command whose stdout is cut at the
   capture's cap (the largest expansion plus 1 MiB) is never a result: an error, exit 1 when the command itself
   succeeded.
 - `--non-interactive` turns every prompt into an error naming the flag that answers it (the spend question:

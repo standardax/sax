@@ -53,7 +53,11 @@ sax-check config schema     # the JSON Schema: point $schema or yaml-language-se
 v1 loader's (with the v2 file, line and column, its `path` the pointer into the expansion), the folders the config
 names (`V-FOLDER`), sax-check's own fields (the pick study's starter folder among them: `V-CONFIG`, naming the file)
 and the config's tests (`V-TEST`), and `W-PREFERENCE-GUARDS`. `config expand` writes
-nothing on stderr when the config is clean. `config flatten` loads the config as every command does first (its
+nothing on stderr when the config is clean, and its warnings there otherwise; with `--format json` it prints one
+object, `{document, warnings}` (with `-map`, the map's object gains `warnings`). A finding past the v2 reader
+(`V-CONFIG`, `V-TEST`, the v1 loader's) names the file, line and column the expansion's source map gives its
+pointer, and the pointer as its `path`. Every command that loads a v2 config (doctor, the full check, `preference
+run`, `discover`) prints its warnings on stderr, as `config check` lists them. `config flatten` loads the config as every command does first (its
 folders included), then the flattened file against the same folder, and writes only when the two expand, and
 digest, alike; it never writes over one of the config's files (by name, or a hard link to one) or a file it didn't
 write: the map records the flattened file's SHA-256 (`file_sha256`), and a flattened file is replaced only while it

@@ -218,8 +218,10 @@ func captureStd(out, errw io.Writer) (wo, we *os.File, restore func(), err error
 }
 
 var (
-	codeRE = regexp.MustCompile(`\b([VW]-[A-Z][A-Z0-9-]+)\b`)
-	pathRE = regexp.MustCompile(`^([^\s:]+\.(?:yaml|yml|json)):(\d+)(?::\d+)?`)
+	// errCodeRE is an error's finding code, warnCodeRE a warning's.
+	errCodeRE  = regexp.MustCompile(`\b(V-[A-Z][A-Z0-9-]+)\b`)
+	warnCodeRE = regexp.MustCompile(`\bW-[A-Z][A-Z0-9-]+\b`)
+	pathRE     = regexp.MustCompile(`^([^\s:]+\.(?:yaml|yml|json)):(\d+)(?::\d+)?`)
 )
 
 // envelopeOf types a failed command's stderr: the exit code first, then what the text says.
@@ -240,12 +242,16 @@ func envelopeOf(exit int, stderrText string, usage bool) envelope {
 			lines = append(lines, l)
 		}
 	}
+	// The message is the first line with an error's code (V-), else the last line that isn't a
+	// warning's (W-): a warning's code is never the error's.
 	msg := ""
-	if len(lines) > 0 {
-		msg = lines[len(lines)-1]
+	for i := len(lines) - 1; i >= 0 && msg == ""; i-- {
+		if !warnCodeRE.MatchString(lines[i]) || errCodeRE.MatchString(lines[i]) {
+			msg = lines[i]
+		}
 	}
 	for _, l := range lines {
-		if m := codeRE.FindStringSubmatch(l); m != nil && e.Error.Code == "" {
+		if m := errCodeRE.FindStringSubmatch(l); m != nil && e.Error.Code == "" {
 			e.Error.Code, msg = m[1], l
 		}
 		if m := pathRE.FindStringSubmatch(l); m != nil && e.Error.Path == "" {
@@ -347,6 +353,7 @@ func runOwnJSON(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	env := envelopeOf(code, errw.String(), usage)
 	if code != 0 {
 		withDiagnostics(&env, text)
+		withFailedCheck(&env, text)
 	}
 	if json.Valid([]byte(text)) && text != "" {
 		fmt.Fprintln(stdout, text)
@@ -387,6 +394,28 @@ func withDiagnostics(env *envelope, stdoutText string) {
 		}
 		if d.Fix != "" {
 			env.Error.Hints = append([]string{d.Fix}, env.Error.Hints...)
+		}
+		return
+	}
+}
+
+// withFailedCheck types a failed doctor's envelope from the checks it printed as JSON (stdout's
+// {"checks": [...]}): the first failed check's name and detail as the message, its fix as the
+// first hint. The envelope is left as it is without one.
+func withFailedCheck(env *envelope, stdoutText string) {
+	var out struct {
+		Checks []doctorCheck `json:"checks"`
+	}
+	if json.Unmarshal([]byte(stdoutText), &out) != nil {
+		return
+	}
+	for _, c := range out.Checks {
+		if c.Status != "fail" {
+			continue
+		}
+		env.Error.Type, env.Error.Message = "env", c.Name+": "+c.Detail
+		if c.Fix != "" {
+			env.Error.Hints = append([]string{c.Fix}, env.Error.Hints...)
 		}
 		return
 	}

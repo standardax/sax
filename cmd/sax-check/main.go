@@ -651,6 +651,7 @@ func runDefaultCheck(ctx context.Context, args []string, stdout, stderr io.Write
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	c.sayConfigWarnings(stderr)
 	now := time.Now()
 	warns := append(append(c.DropExpired(now), c.KeyShapeWarnings()...), c.outcomeWarnings()...)
 	if code := refuseBeforeProbe(c, o, stderr); code != 0 {

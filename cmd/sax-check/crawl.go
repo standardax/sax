@@ -116,6 +116,7 @@ func runCrawlCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	c.sayConfigWarnings(stderr)
 	now := time.Now()
 	o, warns, err := c.crawlOptions(f.name, now)
 	if err != nil {
