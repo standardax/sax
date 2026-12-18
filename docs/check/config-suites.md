@@ -197,7 +197,7 @@ item with an ID (`exa:portal`, `ex:3`, `state:sub/after`, `req:12`, `turn:start`
 own metadata (the item's kind, whether it's `eligible`, a request's method, URL and status, and whether a guard
 blocked it, sax refused it, a recording replayed it or a CDN's edge answered it), and the run's text quoted apart
 (what was sent, what was answered, or the content), redacted, 2 KB each (an eligible call's answer, the vendor's, up
-to 16 KB while 40 KB of such answers last; 8 KB for the workspace's changes) and 80 KB in all as marshaled (what was cut is listed). With an exercise, the pack also gives the run's token and marks the
+to 16 KB while 40 KB of such answers last; 8 KB for the agent's final reply and for the workspace's changes, which come before the vendor's answers) and 80 KB in all as marshaled (what was cut is listed). With an exercise, the pack also gives the run's token and marks the
 app's calls that carry it, and the judge is told to check that a cited call follows from the exercise's input. The
 judge must be a generative one (anthropic, openai or gemini): a decision-only or escalating judge is refused before
 the run. Each of its 3 samples is a fresh conversation with only the evidence judge's own instructions and the pack;

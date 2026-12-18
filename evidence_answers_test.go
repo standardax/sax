@@ -10,7 +10,7 @@ import (
 )
 
 // The vendor's answers a pass must cite keep up to evidenceAnswerMax in the pack the judge reads (what the criteria
-// ask about is often past the first 2 KB), within evidenceAnswerBudget; other text stays cut at evidenceItemMax.
+// ask about is often past the first 2 KB), within evidenceAnswerBudget, and the final reply up to evidenceReplyMax.
 func TestEvidencePackKeepsVendorAnswers(t *testing.T) {
 	f := newFake("")
 	f.Reply("start", strings.Repeat("r", 5000))
@@ -42,13 +42,34 @@ func TestEvidencePackKeepsVendorAnswers(t *testing.T) {
 				cut++
 			}
 		case it.ID == "turn:start":
-			if len(*it.Content) > evidenceItemMax+64 {
-				t.Errorf("the reply kept %d bytes", len(*it.Content))
+			if n := len(*it.Content); n < 5000 || n > evidenceReplyMax+64 {
+				t.Errorf("the final reply kept %d bytes, want all 5000", n)
 			}
 		}
 	}
 	// 40 KB of budget holds four 9 KB answers whole
 	if kept != 4 || cut != 0 {
 		t.Fatalf("answers kept whole %d, cut %d; want 4, 0", kept, cut)
+	}
+}
+
+// Ten large vendor answers can't push the final reply out of the pack: the replies and the workspace's changes come
+// first, and the answers past the budget fall back to the usual cap.
+func TestEvidencePackAnswersLeaveTheReply(t *testing.T) {
+	f := newFake("")
+	f.Reply("start", "Done: "+strings.Repeat("r", 3000))
+	big := `{"url": "https://billing.acme.example/s/2", "results": "` + strings.Repeat("<a>", 5000) + `"}`
+	for range 10 {
+		f.ExerciseRequest(PhaseRequest("portal"), "POST", sessionURL, 200, `{"customer": "cus_pat"}`, big)
+	}
+	f.ExerciseAnswer("portal", "POST", "http://localhost:3000/billing/portal", 302, "")
+	r := f.record()
+	r.exerciseCase = true
+	p, ids, _ := r.evidencePack()
+	if !ids["turn:start"] {
+		t.Fatalf("the reply was omitted: %v", p.Omitted)
+	}
+	if b, _ := json.Marshal(p); len(b) > evidenceTotalMax {
+		t.Fatalf("pack %d bytes, past %d", len(b), evidenceTotalMax)
 	}
 }

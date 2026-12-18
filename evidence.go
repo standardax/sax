@@ -41,6 +41,7 @@ const (
 	// first 2 KB (an evaluation's reason codes, a search's later results). The budget leaves the rest of
 	// evidenceTotalMax for the replies, the workspace's changes and the rest.
 	evidenceAnswerMax    = 16 << 10
+	evidenceReplyMax     = 8 << 10 // the agent's final reply
 	evidenceAnswerBudget = 40 << 10
 	evidenceDiffMax      = 8 << 10  // the workspace's changes
 	evidenceTotalMax     = 80 << 10 // the whole pack, as marshaled
@@ -332,7 +333,7 @@ func (r *Record) evidencePack() (evidencePack, map[string]bool, map[string]bool)
 		spent := 0 // of evidenceAnswerBudget, charged only when the item stays in the pack
 		if it.Eligible && it.Answer != nil && answerBudget > 0 {
 			redStr(it.Answer, max(min(evidenceAnswerMax, answerBudget), c.limit))
-			spent = len(*it.Answer)
+			spent = max(0, len(*it.Answer)-c.limit) // what it keeps past the usual cap
 		} else {
 			redStr(it.Answer, c.limit)
 		}
@@ -406,11 +407,7 @@ func (r *Record) evidencePack() (evidencePack, map[string]bool, map[string]bool)
 			agentOther = append(agentOther, c)
 		}
 	}
-	for _, t := range rr.Turns {
-		if t.Reply != "" {
-			replies = append(replies, packCand{evidenceItem{ID: "turn:" + t.Name, Kind: "the agent's reply", Turn: t.Name, Content: ptr(t.Reply)}, evidenceItemMax})
-		}
-	}
+	replies = replyCands(rr.Turns)
 	for i, c := range rr.Commands {
 		lines := strings.Split(strings.TrimRight(c.Output, "\n"), "\n")
 		if len(lines) > evidenceCmdLines {
@@ -422,15 +419,13 @@ func (r *Record) evidencePack() (evidencePack, map[string]bool, map[string]bool)
 	if d := red.WorkspaceDiff(evidenceDiffMax); strings.TrimSpace(d) != "" {
 		diff = &packCand{evidenceItem{ID: "diff:workspace", Kind: "the workspace's changes", Content: ptr(d)}, evidenceDiffMax}
 	}
-	for _, group := range [][]packCand{states, answers, eligFirst, replies} {
-		for _, c := range group {
-			add(c)
-		}
-	}
+	// The replies and the workspace's changes come before the vendor's answers, whose larger allowance could
+	// otherwise push them out of the pack.
+	groups := [][]packCand{states, answers, replies}
 	if diff != nil {
-		add(*diff)
+		groups = append(groups, []packCand{*diff})
 	}
-	for _, group := range [][]packCand{eligRest, exOther, exStartup, agentOther, cmds} {
+	for _, group := range append(groups, eligFirst, eligRest, exOther, exStartup, agentOther, cmds) {
 		for _, c := range group {
 			add(c)
 		}
@@ -636,4 +631,26 @@ func sameModel(judge, agent string) bool {
 // recordedJudge is a judge that answers each call with fn's sample (a test's recorded samples).
 func recordedJudge(fn func(rubric, bundle string) verdict.Sample) *judgeEngine {
 	return llm.NewEngine(llm.FuncProvider{Provider: "recorded", ModelName: "recorded", F: fn}, "")
+}
+
+// replyCands are the agent's replies for the pack, in order: the final one, which criteria most often judge, keeps
+// up to evidenceReplyMax, the others evidenceItemMax.
+func replyCands(turns []rec.Turn) []packCand {
+	last := -1
+	for i, t := range turns {
+		if t.Reply != "" {
+			last = i
+		}
+	}
+	var out []packCand
+	for i, t := range turns {
+		if t.Reply != "" {
+			limit := evidenceItemMax
+			if i == last {
+				limit = evidenceReplyMax
+			}
+			out = append(out, packCand{evidenceItem{ID: "turn:" + t.Name, Kind: "the agent's reply", Turn: t.Name, Content: ptr(t.Reply)}, limit})
+		}
+	}
+	return out
 }
