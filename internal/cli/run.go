@@ -214,6 +214,9 @@ func runCase(ctx context.Context, s *suite.Suite, ref suite.CaseRef, o RunOption
 	if deciding && judge.NoKey {
 		return verdict.Run{}, nil, judgeKeyError(id, judge.AuthError())
 	}
+	if err := s.Engine.JudgeRefusal(ref, o.SuiteDir, judge); err != nil {
+		return verdict.Run{}, nil, err
+	}
 	if !o.BudgetSet && s.Budget > 0 {
 		o.BudgetLeft, o.BudgetSet = s.Budget, true
 	}

@@ -123,11 +123,16 @@ func asciiEqualFold(a, b string) bool {
 func (a *anthropicJudge) Name() string { return Anthropic }
 
 func (a *anthropicJudge) Grade(ctx context.Context, rubric, bundle string) verdict.Sample {
+	return a.GradeSystem(ctx, judgeSystem, rubric, bundle)
+}
+
+// GradeSystem is Grade under another system prompt (SystemGrader).
+func (a *anthropicJudge) GradeSystem(ctx context.Context, system, rubric, bundle string) verdict.Sample {
 	if a.key.Check() != nil {
 		return verdict.Sample{Undecided: true, Reason: a.key.NotSet("judge")}
 	}
 	return GradeWithRetry(ctx, a.key, "judge", func() (verdict.Sample, error, error) {
-		text, tok, stop, err := messages(ctx, a.client, a.endpoint, a.key.value, a.model, judgeSystem, judgePrompt(rubric, bundle), judgeMaxTokens)
+		text, tok, stop, err := messages(ctx, a.client, a.endpoint, a.key.value, a.model, system, judgePrompt(rubric, bundle), judgeMaxTokens)
 		if err != nil {
 			return verdict.Sample{}, ScrubErr(err, a.key.value), nil
 		}

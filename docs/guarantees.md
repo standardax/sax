@@ -610,9 +610,14 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   (`TestCompositeProofHeld`). Without an exercise, a transition proves only with the agent's answered write between its
   reads (a witness), a read before that doesn't show the starting state voids the run as the setup's fault, and a
   verify read alone never proves (`TestTransition`, `TestTransitionWriteWitness`, `TestVerifyReadAloneProvesNothing`). The evidence judge (a config's
-  `criteria`) passes only on cites that are exactly IDs of items its pack has, with one of the vendor's side (with an
-  exercise, the app's answered call or sax's read; a quote, the app's answer, its code or the agent's words aren't); it isn't called on a record without the exercise, and an unreachable judge voids the run
-  (`TestCriteriaCites`, `TestCriteriaNeedsTheExercise`, `TestCriteriaJudgeOutage`). sax killing a program a deciding check read is such a fault (`setup/process killed`) only when
+  `criteria`) passes only on a majority of samples whose own cites are exactly IDs of items its pack has, with one the
+  pack marks eligible (with an exercise, the app's call the vendor answered after it was ready, in scope, or a read
+  that shows the state changed across the exercise; without one, the agent's answered request or a read that changed
+  around its answered write; a quote, a startup, blocked, refused or failed call, a read before, the app's answer,
+  its code or the agent's words aren't); it isn't called on a record without the exercise, only a generative judge
+  may grade it, and only the provider's outage (never a reason's words) voids the run (`TestCriteriaCites`,
+  `TestCriteriaChecksEverySample`, `TestCriteriaEligibleCites`, `TestCriteriaRefuseNonCitingJudge`,
+  `TestCriteriaNeedsTheExercise`, `TestCriteriaJudgeOutage`, `TestJudgeRunNeverReusesCriteria`). sax killing a program a deciding check read is such a fault (`setup/process killed`) only when
   it stopped the agent's processes inside one of the agent's turns; its stop after the session and a stopped sandbox
   never are (`TestProcessKilledFault`). Every writer and `results.Run` settle the state by the same rule, and settling again gives
   the same state (`TestSettleRules`).

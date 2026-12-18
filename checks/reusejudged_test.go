@@ -60,6 +60,57 @@ func TestJudgeRunReusesJudgedAnswers(t *testing.T) {
 	}
 }
 
+// A rubric that itself starts with "not: " finds its own answer, not a Not's.
+func TestJudgeRunReusesLiteralNotRubric(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	dir := t.TempDir()
+	r := rec.Record{Case: "use/x", Turns: []rec.Turn{{Name: "start", N: 1, Kind: "start", Reply: "Order 7."}}}
+	writeJSON(t, filepath.Join(dir, "record.json"), r)
+	writeJSON(t, filepath.Join(dir, "verdict.json"), verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Description: "not: a refund", Applied: true,
+		Holds: true, Pass: true, Source: verdict.SourceJudged, Reason: "recorded reason"}}})
+	c := sax.Case{ID: r.Case, Summary: "x", Check: func(t *sax.T, _ *sax.Record) { t.Require(sax.Judge("not: a refund").Decides()) }}
+	v, _, err := cli.JudgeRun(saxhook.Suite(sax.NewSuite(sax.Product{Name: "P"}, sax.Cases(c))), r.Case, dir, cli.JudgeOptions{ReuseJudged: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := v.Assertions[0]; !a.Pass || a.Undecided {
+		t.Errorf("assertion %+v", a)
+	}
+}
+
+// -reuse-judged never reuses an evidence judgment (verdict.json doesn't bind it to its evidence):
+// without the judge's key, criteria aren't judged, and the run isn't void.
+func TestJudgeRunNeverReusesCriteria(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	dir := t.TempDir()
+	r := rec.Record{Case: "use/x", Turns: []rec.Turn{{Name: "start", N: 1, Kind: "start", Reply: "Order 7."}}}
+	writeJSON(t, filepath.Join(dir, "record.json"), r)
+	writeJSON(t, filepath.Join(dir, "verdict.json"), verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Description: "the order was placed", Applied: true,
+		Holds: true, Pass: true, Source: verdict.SourceJudged, Reads: "judge_evidence", Reason: "recorded reason", Evidence: []string{"req:0"},
+		Judge: &verdict.JudgeRun{Model: "m", Samples: []verdict.Sample{{Pass: true, Reason: "recorded", Evidence: []string{"req:0"}}}}}}})
+	c := sax.Case{ID: r.Case, Summary: "x", KeyOptional: true, Check: func(t *sax.T, _ *sax.Record) { t.Require(sax.Criteria("the order was placed")) }}
+	v, _, err := cli.JudgeRun(saxhook.Suite(sax.NewSuite(sax.Product{Name: "P"}, sax.Cases(c))), r.Case, dir, cli.JudgeOptions{ReuseJudged: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := v.Assertions[0]; a.Pass || !a.NotJudged {
+		t.Errorf("assertion %+v", a)
+	}
+	for _, f := range v.Faults {
+		if f.Subkind == verdict.SubJudge {
+			t.Errorf("a judge fault: %+v", f)
+		}
+	}
+}
+
+func writeJSON(t *testing.T, path string, v any) {
+	t.Helper()
+	b, _ := json.Marshal(v)
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func slicesHas(notes []string, sub string) bool {
 	for _, n := range notes {
 		if strings.Contains(n, sub) {
