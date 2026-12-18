@@ -2278,6 +2278,8 @@ func (r *Record) Transition(name string, before, after func(Requests) Requests) 
     its own never proves a task where the agent only read). Without an exercise,
     a read before that doesn't show the starting state (or already shows the
     state after) is the setup's fault: the transition fails and the run is void.
+    A nil before reads no state before: only such a read of the token's object
+    can then hold.
 
 func (r *Record) Turn(name string) Reply
     Turn returns a turn by name ("start", a Named name, "2"); one that didn't
