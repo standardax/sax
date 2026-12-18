@@ -233,10 +233,18 @@ func TestPassBasis(t *testing.T) {
 		{"no proof named", v(held("activity", false, false)), PassLegacy},
 		{"a fact under a branch arm", v(armed(held("vendor_state", false, true))), PassUnknown},
 		{"a fact under an arm beside one that isn't", v(armed(held("vendor_state", false, true)), held("answer", false, true)), PassUnknown},
-		{"a fact beside an arm not taken", v(held("answer", false, true), func() verdict.Assertion { a := armed(held("vendor_state", false, true)); a.Applied, a.Pass = false, false; return a }()), PassUnknown},
+		{"a fact beside an arm not taken", v(held("answer", false, true), func() verdict.Assertion {
+			a := armed(held("vendor_state", false, true))
+			a.Applied, a.Pass = false, false
+			return a
+		}()), PassUnknown},
 		{"a fact under an arm beside a deciding judge", v(armed(held("vendor_state", false, true)), held("reply", true, false)), PassJudgeDependent},
 		{"a fact beside a class this sax doesn't know", v(held("answer", false, true), held("from_the_future", false, true)), PassUnknown},
-		{"an advisory check under an arm", v(held("answer", false, true), func() verdict.Assertion { a := armed(held("vendor_state", false, true)); a.Role = verdict.RoleAdvises; return a }()), PassFact},
+		{"an advisory check under an arm", v(held("answer", false, true), func() verdict.Assertion {
+			a := armed(held("vendor_state", false, true))
+			a.Role = verdict.RoleAdvises
+			return a
+		}()), PassFact},
 		{"before proof", verdict.Run{SchemaVersion: 4}, PassLegacy},
 	} {
 		if got, _, _ := passBasisOf(c.v); got != c.want {
