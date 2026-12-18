@@ -66,6 +66,7 @@ func TestWriteRecordedTests(t *testing.T) {
 	}
 	write(configv2.FolderName("ops/did-it-bounce")+".json", `{"format": 2, "settled": {"state": "pass"}, "recorded": {"provenance": "reference", "case": "ops/did-it-bounce", "task_version": "task"}}`)
 	write(configv2.FolderName("ops/gone")+".json", `{"format": 2, "settled": {"state": "pass"}, "recorded": {"provenance": "reference", "case": "ops/gone"}}`)
+	write(configv2.FolderName("ops/did-it-bounce")+"-x.json", `{"format": 2, "settled": {"state": "pass"}, "recorded": {"provenance": "reference", "case": "ops/did-it-bounce"}}`)
 	write("renamed.json", `{"format": 2, "settled": {"state": "pass"}, "recorded": {"provenance": "reference", "case": "ops/did-it-bounce"}}`)
 	n, err := writeRecordedTests(c, dir, &bytes.Buffer{})
 	if err != nil || n != 1 {

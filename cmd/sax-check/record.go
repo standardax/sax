@@ -379,6 +379,9 @@ func writeRecordedTests(c *saxconfig.Config, cfgDir string, stderr io.Writer) (i
 		return 0, err
 	}
 	defer root.Close()
+	if fi, err := root.Lstat(filepath.FromSlash(recordedTests)); err == nil && !fi.Mode().IsRegular() {
+		return 0, errors.New("it isn't a regular file (a link is never written through)")
+	}
 	if b, err := readHead(root, filepath.FromSlash(recordedTests), int64(len(recordedHeader))); err == nil && string(b) != recordedHeader {
 		return 0, errors.New("it isn't the generated file (its first lines aren't sax's): move it, and record again")
 	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -418,6 +421,12 @@ func writeRecordedTests(c *saxconfig.Config, cfgDir string, stderr io.Writer) (i
 		}
 		if _, has := c.Case(r.Case); !has {
 			continue // a case the config no longer has: its sample stays, untested, until it's removed
+		}
+		// A sample that no longer reads as this case's test record would stop the config loading: it gets no test, and
+		// a warning. One that reads but grades otherwise keeps its test, which then fails: that's how a stale sample shows.
+		if _, _, err := c.SampleParity(raw, r.Case, r.TaskVersion); err != nil {
+			fmt.Fprintf(stderr, "experience record: samples/%s doesn't read as a test of %s with this config (%v): it gets no test; record the case again\n", name, r.Case, err)
+			continue
 		}
 		fmt.Fprintf(&b, "  - name: %s\n    case: %s\n", yamlQuote("recorded reference: "+r.Case), yamlQuote(r.Case))
 		if r.TaskVersion != "" {
