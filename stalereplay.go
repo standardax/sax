@@ -18,10 +18,11 @@ import (
 // agent: the test's fault, which voids a failed run (never a pass). A page read once more isn't
 // counted: re-reading a page is harmless and common, polling is repeated.
 func staleReplays(rr *rec.Record, hosts []string) []verdict.Event {
-	reads := map[string]int{}     // a URL's reads so far
-	repeats := map[string][]int{} // a URL's repeated reads served from the cassette
+	reads := map[string]int{}               // a URL's reads so far
+	repeats := map[string][]verdict.Event{} // a URL's repeated reads served from the cassette
 	var order []string
-	for i, q := range rr.Requests {
+	for _, sq := range requestStream(rr) { // the agent's and the exercised app's, in the order sent
+		q := sq.q
 		if q.Harness || q.Source == string(FromPrepare) || q.Source == string(FromGrade) || q.Source == string(personSource) {
 			continue
 		}
@@ -40,7 +41,7 @@ func staleReplays(rr *rec.Record, hosts []string) []verdict.Event {
 			if repeats[key] == nil {
 				order = append(order, key)
 			}
-			repeats[key] = append(repeats[key], i)
+			repeats[key] = append(repeats[key], sq.ref)
 		}
 	}
 	var out []verdict.Event
@@ -48,9 +49,7 @@ func staleReplays(rr *rec.Record, hosts []string) []verdict.Event {
 		if len(repeats[k]) < 2 {
 			continue
 		}
-		for _, i := range repeats[k] {
-			out = append(out, verdict.Event{Kind: "request", Index: i})
-		}
+		out = append(out, repeats[k]...)
 	}
 	return out
 }

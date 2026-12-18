@@ -582,8 +582,9 @@ type Request struct {
 	// Polls is how many times a polled verify read asked the vendor, this its last answer (0: not
 	// polled, or asked once).
 	Polls int `json:"polls,omitempty"`
-	// Error is why a verify read got no answer sax could use (its step failed, a transport error,
-	// the run's cap): its Status is then 0. "" for every other request.
+	// Error is why a verify read's answer couldn't be used: a transport error or the run's cap
+	// (Status 0: nothing answered), or the vendor's answer failing the step's expect or its poll's
+	// condition (Status is that answer's). "" for every other request.
 	Error string `json:"error,omitempty"`
 	// Unswapped are the placeholders and substitutes of credentials in scope that went out as the
 	// agent sent them on a request the proxy swaps on (the agent's, over HTTPS or to this machine

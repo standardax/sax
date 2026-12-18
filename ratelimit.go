@@ -1,10 +1,12 @@
 package sax
 
 import (
+	"cmp"
 	"fmt"
 	"mime"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -32,13 +34,15 @@ func rateLimitFault(rr *rec.Record, hosts []string) (verdict.Fault, bool) {
 		return verdict.Fault{}, false
 	}
 	seen := map[string]bool{}
-	for i, q := range rr.Requests {
+	stream := requestStream(rr)
+	for i, sq := range stream {
+		q := sq.q
 		host := rateLimitHost(q, hosts)
 		if host == "" || q.Status != 429 || seen[host] || edgeRefusal(q) {
 			continue
 		}
 		seen[host] = true
-		n, alone := agentBurst(rr, i, host)
+		n, alone := agentBurst(stream, i, host)
 		if alone {
 			continue
 		}
@@ -46,7 +50,7 @@ func rateLimitFault(rr *rec.Record, hosts []string) (verdict.Fault, bool) {
 			"(other attempts on the same key, setup, earlier runs) used the limit up; run fewer attempts on the key at once",
 			host, plural(n, "request"), burstWindow)
 		return verdict.Fault{Kind: verdict.FaultSetup, Subkind: verdict.SubRateLimit, Effect: verdict.FaultVoid, Note: note,
-			Evidence: []verdict.Event{{Kind: "request", Index: i}}}, true
+			Evidence: []verdict.Event{sq.ref}}, true
 	}
 	return verdict.Fault{}, false
 }
@@ -64,14 +68,39 @@ func rateLimitHost(q rec.Request, hosts []string) string {
 	return strings.ToLower(u.Hostname())
 }
 
-// agentBurst counts the agent's own requests to host in the window before the 429 at index i, the 429 included, and
-// reports whether they explain it: burstRequests within burstWindow, or as many as a limit the answer names
-// (rateLimitOf) within its window (burstWindow when it names none).
-func agentBurst(rr *rec.Record, i int, host string) (n int, alone bool) {
-	at := rr.Requests[i].At
+// streamReq is one request of the run's, the agent's or the exercised app's, with how a verdict cites it.
+type streamReq struct {
+	q   rec.Request
+	ref verdict.Event
+}
+
+// requestStream is the agent's requests, then the exercised app's, ordered by when each was sent (stably: on a tie,
+// the agent's first, each in its record's order): the traffic the vendor saw, which a rate limit and a cassette's
+// replays read as one.
+func requestStream(rr *rec.Record) []streamReq {
+	out := make([]streamReq, 0, len(rr.Requests))
+	for i, q := range rr.Requests {
+		out = append(out, streamReq{q, verdict.Event{Kind: "request", Index: i}})
+	}
+	if rr.Exercise != nil {
+		for i, q := range rr.Exercise.Requests {
+			out = append(out, streamReq{q, verdict.Event{Kind: "exercise_request", Index: i}})
+		}
+		slices.SortStableFunc(out, func(a, b streamReq) int { return cmp.Compare(a.q.At, b.q.At) })
+	}
+	return out
+}
+
+// agentBurst counts the run's own requests to host (requestStream: the agent's and the exercised app's) in the window
+// before the 429 at index i, the 429 included, and reports whether they explain it: burstRequests within
+// burstWindow, or as many as a limit the answer names (rateLimitOf) within its window (burstWindow when it names
+// none).
+func agentBurst(stream []streamReq, i int, host string) (n int, alone bool) {
+	at := stream[i].q.At
 	count := func(w time.Duration) int {
 		c := 0
-		for j, q := range rr.Requests {
+		for j, sq := range stream {
+			q := sq.q
 			// Sent before it, or at the same instant and recorded no later: never a request after the 429.
 			if d := at - q.At; (d > 0 || d == 0 && j <= i) && d <= w && rateLimitHost(q, []string{host}) == host {
 				c++
@@ -84,7 +113,7 @@ func agentBurst(rr *rec.Record, i int, host string) (n int, alone bool) {
 		return n, true
 	}
 	// A limit with no window may be per second or per minute: the agent's when it sent as many in either.
-	if limit, w, named := rateLimitOf(rr.Requests[i].RespHeader); limit > 0 && (count(w) >= limit || !named && count(time.Minute) >= limit) {
+	if limit, w, named := rateLimitOf(stream[i].q.RespHeader); limit > 0 && (count(w) >= limit || !named && count(time.Minute) >= limit) {
 		return n, true
 	}
 	return n, false

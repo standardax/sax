@@ -34,6 +34,7 @@ func promptTurn(turn string) bool { return turn == turnExercise || turn == turnR
 
 // playDrive plays c's Drive, then the turns sax adds after it (caseTurns).
 func playDrive(c Case, d *Driver) {
+	d.c = &c
 	c.Drive(d)
 	caseTurns(c, d)
 }
