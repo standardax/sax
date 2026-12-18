@@ -59,12 +59,21 @@ func Check(b []byte) string {
 		}
 		return ""
 	}
-	inGit := false
+	inGit, changes := false, true
 	why := headerLines(b, func(line string) string {
 		switch {
+		case strings.HasPrefix(line, "@@ "), strings.HasPrefix(line, "GIT binary patch"), strings.HasPrefix(line, "rename from "),
+			strings.HasPrefix(line, "copy from "), strings.HasPrefix(line, "new file mode "), strings.HasPrefix(line, "deleted file mode "),
+			strings.HasPrefix(line, "new mode "):
+			changes = true
+		}
+		switch {
 		case strings.HasPrefix(line, "diff --git "):
+			if !changes {
+				return "has a file section that changes nothing"
+			}
 			files++
-			inGit = true
+			inGit, changes = true, false
 			rest := strings.TrimPrefix(line, "diff --git ")
 			if strings.Contains(rest, `"`) {
 				return "names a quoted path (one with unusual characters): name plain paths"
@@ -97,6 +106,7 @@ func Check(b []byte) string {
 			if f := strings.Fields(line); len(f) == 3 && f[2] != "100644" && f[2] != "100755" {
 				return "changes something other than a plain file (mode " + f[2] + "): a reference's patch changes plain files only"
 			}
+		case strings.HasPrefix(line, "@@ "):
 		case !inGit:
 			// Text before the first diff --git (a commit message from git format-patch) is git apply's to skip.
 		case line == "":
@@ -116,6 +126,9 @@ func Check(b []byte) string {
 	if why != "" {
 		return why
 	}
+	if !changes {
+		return "has a file section that changes nothing"
+	}
 	if files == 0 {
 		return "has no diff --git header: write it with git diff against the starter repo"
 	}
@@ -125,7 +138,7 @@ func Check(b []byte) string {
 // headerLines calls f with each line of the patch that isn't inside a hunk, as git apply reads them: after an
 // "@@ -a,b +c,d @@" line, the hunk's lines (b old and d new, context counting as both) are skipped, so a removed line
 // starting "-- " or an added one starting "++ " is never read as a file header. It says why it couldn't read the
-// patch: a hunk header that doesn't parse, or a hunk cut short.
+// patch: a hunk header that doesn't parse, or a hunk cut short. A hunk's "@@" line is passed to f too.
 func headerLines(b []byte, f func(line string) string) string {
 	sc := bufio.NewScanner(bytes.NewReader(b))
 	sc.Buffer(make([]byte, 64<<10), MaxBytes)
@@ -154,6 +167,9 @@ func headerLines(b []byte, f func(line string) string) string {
 			var ok bool
 			if oldLeft, newLeft, ok = hunkCounts(line); !ok {
 				return fmt.Sprintf("has a hunk header it can't read: %q", line)
+			}
+			if why := f(line); why != "" {
+				return why
 			}
 			continue
 		}

@@ -89,6 +89,8 @@ func TestCheckReadsHunksAsGitDoes(t *testing.T) {
 		"unknown":       {"diff --git a/x b/x\nmystery header\n--- a/x\n+++ b/x\n", "doesn't write between files"},
 		"long hunk":     {"diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n-b\n+c\n", "longer than its header"},
 		"short hunk":    {"diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@\n-a\n", "ends inside a hunk"},
+		"nothing":       {"diff --git a/x b/x\n", "changes nothing"},
+		"one empty":     {"diff --git a/x b/x\ndiff --git a/y b/y\n--- a/y\n+++ b/y\n@@ -1 +1 @@\n-a\n+b\n", "changes nothing"},
 		"bad hunk head": {"diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ nonsense\n", "hunk header"},
 	} {
 		if why := Check([]byte(c.patch)); !strings.Contains(why, c.want) {
