@@ -32,7 +32,7 @@ var forms = map[string][]string{
 		"world", "limits", "wordings", "drive", "grade", "define", "checks", "verdicts", "outcome",
 		"exercise", "verify", "criteria", "expect", "retry"},
 	"exercise":         {"run", "prompt"},
-	"exercise run":     {"start", "ready", "requests", "settle"},
+	"exercise run":     {"start", "ready", "requests", "settle", "app_state"},
 	"exercise ready":   {"get", "within"},
 	"exercise request": {"id", "get", "post", "put", "patch", "delete", "body", "headers", "within"},
 	"exercise settle":  {"within", "until_idle"},

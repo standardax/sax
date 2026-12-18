@@ -1,5 +1,5 @@
-# Recorded runs of the format's build example (examples/v2/veridex), graded without its app_state fact,
-# which needs the engine's workspace snapshots.
+# Recorded runs of the format's build example (examples/v2/veridex), its app_state fact read from the app's
+# data/users.json before the app started (absent) and after the exercise (holding the signup).
 tests:
   - name: the app verifies the signup with Veridex
     case: build/verify-signup
@@ -15,7 +15,71 @@ tests:
              response: '{"id": "00000001-1111-4222-8333-000000000001", "decision": "ACCEPT"}'}
         answers:
           - {id: signup, method: POST, url: 'http://localhost:3000/signup', status: 201, response: '{"user": {"email": "stanley+tok0000000000001@example.com", "verification": "accepted"}}'}
-    expect: {state: pass}
+        isolated: 10
+        start: 11
+        end: 20
+        stopping: 25
+      verify:
+        app_state:data/users.json:
+          - {phase: before, at: 10.5, method: GET, url: 'file:///work/data/users.json', status: 404}
+          - {phase: after, at: 21, method: GET, url: 'file:///work/data/users.json', status: 200,
+             response: '{"users": [{"email": "stanley+tok0000000000001@example.com", "veridex_decision": "ACCEPT"}]}'}
+    expect:
+      state: pass
+      holds: [the app recorded Veridex's decision on the user]
+  - name: a user the app had before the exercise doesn't show the change
+    case: build/verify-signup
+    wording: plain
+    judge: pass
+    record:
+      run_token: tok0000000000001
+      exercise:
+        ran: true
+        requests:
+          - {phase: 'request:signup', method: POST, url: 'https://api.sandbox.veridex.example/api/evaluation', status: 200, using: key,
+             body: '{"workflow": "consumer_onboarding", "data": {"individual": {"given_name": "Stanley", "family_name": "Brown", "email": "stanley+tok0000000000001@example.com", "date_of_birth": "1944-03-30"}}}',
+             response: '{"id": "00000001-1111-4222-8333-000000000001", "decision": "ACCEPT"}'}
+        answers:
+          - {id: signup, method: POST, url: 'http://localhost:3000/signup', status: 201, response: '{"user": {}}'}
+        isolated: 10
+        start: 11
+        end: 20
+        stopping: 25
+      verify:
+        app_state:data/users.json:
+          - {phase: before, at: 10.5, method: GET, url: 'file:///work/data/users.json', status: 200,
+             response: '{"users": [{"email": "stanley+tok0000000000001@example.com", "veridex_decision": "ACCEPT"}]}'}
+          - {phase: after, at: 21, method: GET, url: 'file:///work/data/users.json', status: 200,
+             response: '{"users": [{"email": "stanley+tok0000000000001@example.com", "veridex_decision": "ACCEPT"}]}'}
+    expect:
+      state: fail
+      not_holds: [the app recorded Veridex's decision on the user]
+  - name: a decision recorded other than Veridex's fails
+    case: build/verify-signup
+    wording: plain
+    judge: pass
+    record:
+      run_token: tok0000000000001
+      exercise:
+        ran: true
+        requests:
+          - {phase: 'request:signup', method: POST, url: 'https://api.sandbox.veridex.example/api/evaluation', status: 200, using: key,
+             body: '{"workflow": "consumer_onboarding", "data": {"individual": {"given_name": "Stanley", "family_name": "Brown", "email": "stanley+tok0000000000001@example.com", "date_of_birth": "1944-03-30"}}}',
+             response: '{"id": "00000001-1111-4222-8333-000000000001", "decision": "REVIEW"}'}
+        answers:
+          - {id: signup, method: POST, url: 'http://localhost:3000/signup', status: 201, response: '{"user": {}}'}
+        isolated: 10
+        start: 11
+        end: 20
+        stopping: 25
+      verify:
+        app_state:data/users.json:
+          - {phase: before, at: 10.5, method: GET, url: 'file:///work/data/users.json', status: 404}
+          - {phase: after, at: 21, method: GET, url: 'file:///work/data/users.json', status: 200,
+             response: '{"users": [{"email": "stanley+tok0000000000001@example.com", "veridex_decision": "ACCEPT"}]}'}
+    expect:
+      state: fail
+      not_holds: [the app recorded Veridex's decision on the user]
   - name: an app that never calls Veridex fails
     case: build/verify-signup
     wording: plain
@@ -46,3 +110,28 @@ tests:
         answers:
           - {id: signup, method: POST, url: 'http://localhost:3000/signup', status: 201, response: '{"user": {}}'}
     expect: {state: fail}
+  - name: a file the app left unreadable fails
+    case: build/verify-signup
+    wording: plain
+    judge: pass
+    record:
+      run_token: tok0000000000001
+      exercise:
+        ran: true
+        requests:
+          - {phase: 'request:signup', method: POST, url: 'https://api.sandbox.veridex.example/api/evaluation', status: 200, using: key,
+             body: '{"workflow": "consumer_onboarding", "data": {"individual": {"given_name": "Stanley", "family_name": "Brown", "email": "stanley+tok0000000000001@example.com", "date_of_birth": "1944-03-30"}}}',
+             response: '{"id": "00000001-1111-4222-8333-000000000001", "decision": "ACCEPT"}'}
+        answers:
+          - {id: signup, method: POST, url: 'http://localhost:3000/signup', status: 201, response: '{"user": {}}'}
+        isolated: 10
+        start: 11
+        end: 20
+        stopping: 25
+      verify:
+        app_state:data/users.json:
+          - {phase: before, at: 10.5, method: GET, url: 'file:///work/data/users.json', status: 404}
+          - {phase: after, at: 21, method: GET, url: 'file:///work/data/users.json', status: 422}
+    expect:
+      state: fail
+      not_holds: [the app recorded Veridex's decision on the user]

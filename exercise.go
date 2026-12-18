@@ -2,6 +2,7 @@ package sax
 
 import (
 	"fmt"
+	"github.com/standardax/sax/internal/appfile"
 	"maps"
 	"regexp"
 	"slices"
@@ -54,6 +55,12 @@ type Exercise struct {
 	Ready    ExerciseReady
 	Requests []ExerciseRequest
 	Settle   ExerciseSettle
+	// AppState are files in the agent's folder (relative paths) sax reads before the app starts and after the
+	// exercise's window closes (the app frozen), each recorded as the verify step "app_state:<path>": its read before
+	// and after, status 200 with the file's content as JSON (a JSON, YAML, TOML or .env file), 404 when it isn't
+	// there, 422 when the app's side left it unreadable (a link, not a regular file, over 1 MiB, or not parsed), 0
+	// when sax's own read failed. A Transition of that step compares them.
+	AppState []string
 }
 
 // ExerciseReady is the URL on localhost sax polls until it answers 2xx, at most Within (default 60s).
@@ -658,7 +665,7 @@ func exerciseSpec(e *Exercise) *runner.ExerciseSpec {
 		return def
 	}
 	out := &runner.ExerciseSpec{Start: slices.Clone(e.Start), ReadyURL: e.Ready.URL, ReadyWithin: or(e.Ready.Within, 60*time.Second),
-		SettleWithin: or(e.Settle.Within, 10*time.Second), SettleIdle: or(e.Settle.UntilIdle, 2*time.Second)}
+		SettleWithin: or(e.Settle.Within, 10*time.Second), SettleIdle: or(e.Settle.UntilIdle, 2*time.Second), AppState: slices.Clone(e.AppState)}
 	for _, q := range e.Requests {
 		out.Requests = append(out.Requests, runner.ExerciseRequest{ID: q.ID, Method: q.Method, URL: q.URL, Header: q.Header, Body: slices.Clone(q.Body),
 			Within: or(q.Within, 20*time.Second)})
@@ -723,6 +730,18 @@ func exerciseFindings(c Case) []string {
 	if len(x.Requests) == 0 || len(x.Requests) > maxExerciseRequests {
 		bad("Exercise.Requests: from 1 to %d requests", maxExerciseRequests)
 	}
+	if len(x.AppState) > appfile.MaxFiles {
+		bad("Exercise.AppState: at most %d files", appfile.MaxFiles)
+	}
+	seenFiles := map[string]bool{}
+	for _, p := range x.AppState {
+		if why := appfile.Check(p); why != "" {
+			bad("Exercise.AppState %q: %s", p, why)
+		} else if seenFiles[p] {
+			bad("Exercise.AppState %q is listed twice", p)
+		}
+		seenFiles[p] = true
+	}
 	ids := map[string]bool{}
 	for _, q := range x.Requests {
 		switch {
@@ -763,10 +782,19 @@ func verifyNameFindings(c Case, st *judgeState) []string {
 	var out []string
 	for _, r := range st.results {
 		for _, n := range r.a.needs {
-			if name, ok := strings.CutPrefix(n, "verify:"); ok && !slices.Contains(c.Verify, name) {
+			if name, ok := strings.CutPrefix(n, "verify:"); ok && !slices.Contains(c.Verify, name) && !appStateStep(c, name) {
 				out = append(out, fmt.Sprintf("%s: %sreads the verify step %q, which Case.Verify doesn't name: it would never apply", c.ID, where(r), name))
 			}
 		}
 	}
 	return uniq(out)
 }
+
+// appStateStep reports whether name is the verify step of one of case c's exercise's app_state files.
+func appStateStep(c Case, name string) bool {
+	p, ok := strings.CutPrefix(name, appStatePrefix)
+	return ok && c.Exercise != nil && slices.Contains(c.Exercise.AppState, p)
+}
+
+// appStatePrefix starts the verify step name of an app_state file's reads.
+const appStatePrefix = "app_state:"

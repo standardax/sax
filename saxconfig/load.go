@@ -280,6 +280,8 @@ type loader struct {
 	// verifyNames and exerciseIDs are the verify steps' names and the exercise's request IDs of
 	// the case being read (nil outside a version-2 case that has them).
 	verifyNames, exerciseIDs map[string]bool
+	// appStateNames are the verify step names of the exercise's app_state files ("app_state:<path>").
+	appStateNames map[string]bool
 	// criteria is the case being read's criteria ("" for none): its Check requires it.
 	criteria string
 	// verifySteps are each case's compiled verify steps (for tests).

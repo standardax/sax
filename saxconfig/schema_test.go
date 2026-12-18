@@ -109,7 +109,7 @@ var formTypes = map[string]map[string]string{
 		"wordings": "[]#wording", "drive": "#drive", "grade": "[]#grade", "define": "object", "checks": "#checks", "verdicts": "#case verdicts", "outcome": "#outcome",
 		"exercise": "#exercise", "verify": "[]#verify step", "criteria": "string", "expect": "#case expect", "retry": "#assertion"},
 	"exercise":              {"run": "#exercise run", "prompt": "string"},
-	"exercise run":          {"start": "strings", "ready": "#exercise ready", "requests": "[]#exercise request", "settle": "#exercise settle"},
+	"exercise run":          {"start": "strings", "ready": "#exercise ready", "requests": "[]#exercise request", "settle": "#exercise settle", "app_state": "strings"},
 	"exercise ready":        {"get": "string", "within": "number"},
 	"exercise request":      {"id": "string", "get": "string", "post": "string", "put": "string", "patch": "string", "delete": "string", "body": "any", "headers": "stringMap", "within": "number"},
 	"exercise settle":       {"within": "number", "until_idle": "number"},
