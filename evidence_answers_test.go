@@ -2,8 +2,10 @@ package sax
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/verdict"
@@ -53,8 +55,8 @@ func TestEvidencePackKeepsVendorAnswers(t *testing.T) {
 	}
 }
 
-// Ten large vendor answers can't push the final reply out of the pack: the replies and the workspace's changes come
-// first, and the answers past the budget fall back to the usual cap.
+// Ten large vendor answers (HTML, which marshals to several times its size) can't push the final reply out of the
+// pack, and an answer that doesn't fit at the larger allowance falls back to the usual cap instead of being dropped.
 func TestEvidencePackAnswersLeaveTheReply(t *testing.T) {
 	f := newFake("")
 	f.Reply("start", "Done: "+strings.Repeat("r", 3000))
@@ -65,11 +67,37 @@ func TestEvidencePackAnswersLeaveTheReply(t *testing.T) {
 	f.ExerciseAnswer("portal", "POST", "http://localhost:3000/billing/portal", 302, "")
 	r := f.record()
 	r.exerciseCase = true
-	p, ids, _ := r.evidencePack()
+	r.answerScope = answerScope(portalCase(true, nil).World)
+	p, ids, eligible := r.evidencePack()
 	if !ids["turn:start"] {
 		t.Fatalf("the reply was omitted: %v", p.Omitted)
 	}
+	// HTML marshals to six times its size: at the usual 2 KB cap, eight of the ten fit beside the reply (main keeps
+	// nine without the reply's first place); none is lost to the larger allowance.
+	if len(eligible) < 8 {
+		t.Fatalf("eligible vendor answers kept: %d of 10 (omitted %v)", len(eligible), p.Omitted)
+	}
 	if b, _ := json.Marshal(p); len(b) > evidenceTotalMax {
 		t.Fatalf("pack %d bytes, past %d", len(b), evidenceTotalMax)
+	}
+}
+
+// sax's own reads of the vendor are eligible too: large ones can't push the replies out either.
+func TestEvidencePackStatesLeaveTheReplies(t *testing.T) {
+	f := newFake("")
+	for i := range 4 {
+		f.Reply(fmt.Sprintf("t%d", i), strings.Repeat("r", 3000))
+	}
+	for i := range 4 {
+		u := fmt.Sprintf("https://api.acme.example/v1/s/%d", i)
+		f.VerifyRead(fmt.Sprintf("s%d", i), PhaseBefore, time.Second, u, 404, `{}`)
+		f.VerifyRead(fmt.Sprintf("s%d", i), PhaseAfter, 99*time.Second, u, 200, `{"status": "active", "x": "`+strings.Repeat("y", 15000)+`"}`)
+	}
+	r := f.record()
+	p, ids, _ := r.evidencePack()
+	for i := range 4 {
+		if !ids[fmt.Sprintf("turn:t%d", i)] {
+			t.Fatalf("turn:t%d omitted: %v", i, p.Omitted)
+		}
 	}
 }

@@ -104,7 +104,7 @@ func TestEvidencePack(t *testing.T) {
 	r := f.record()
 	r.exerciseCase = true
 	p, ids, _ := r.evidencePack()
-	if !p.Exercise || p.Items[0].ID != "state:sub/before" || !ids["ex:0"] || !ids["req:0"] || !ids["turn:start"] {
+	if !p.Exercise || !ids["state:sub/before"] || !ids["ex:0"] || !ids["req:0"] || !ids["turn:start"] {
 		t.Fatalf("pack %+v", p.Items)
 	}
 	for _, it := range p.Items {
