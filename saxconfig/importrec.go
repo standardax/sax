@@ -228,11 +228,23 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 			}
 		}
 	}
+	var doc any = out
+	if c != nil && c.version >= suiteV2 {
+		// Format 2: what a version-2 case grades, and the live run's settled state.
+		v2, err := importV2(&r, o.RunDir, sc, text)
+		if err != nil {
+			return nil, err
+		}
+		doc = struct {
+			imported
+			importedV2
+		}{out, v2}
+	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(out); err != nil {
+	if err := enc.Encode(doc); err != nil {
 		return nil, err
 	}
 	res := buf.Bytes()

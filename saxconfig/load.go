@@ -115,6 +115,7 @@ type Config struct {
 	// Expansion is the v2 config this one was expanded from, or nil for a v1 config.
 	Expansion *configv2.Expansion
 
+	version    int // the config's suite_version
 	tests      []testCase
 	guardTests []guardTest
 	compiled   map[string][2][]*step
@@ -482,7 +483,7 @@ func (l *loader) load() *Config {
 		l.warnings = append(l.warnings, o.Warnings...)
 	}
 	l.readShared()
-	cfg := &Config{Path: l.path, Vendor: vc, cases: map[string]sax.Case{}, stubbed: map[string]bool{}}
+	cfg := &Config{Path: l.path, Vendor: vc, cases: map[string]sax.Case{}, stubbed: map[string]bool{}, version: l.version}
 	cases, followUps := l.readCases(cfg)
 	l.checkGuardCases(cfg)
 	opts := l.suiteOptions(vc)

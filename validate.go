@@ -206,6 +206,9 @@ func (ce caseEngine) Judge(p, stub any) verdict.Run {
 	r := f.record()
 	if fn, ok := stub.(func(rubric, evidence string) (bool, string)); ok && fn != nil {
 		r.judge = stubJudge(fn)
+	} else if fn, ok := stub.(func(rubric, evidence string) verdict.Sample); ok && fn != nil {
+		// Recorded samples, one a call: the engine's own majority and checks decide.
+		r.judge = recordedJudge(fn)
 	}
 	v := judgeCase(r, ce.c, ce.s)
 	verdict.Settle(&v, runfiles.Facts(r.r))

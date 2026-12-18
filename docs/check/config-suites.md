@@ -1188,6 +1188,19 @@ Its setup steps that make no request (a `{{runid}}`-based name) and the drive's 
 recorded run. Checks on grading commands pass only when the recorded run ran your own grading: record the case with
 its `grading` in place.
 
+**Format 2.** For a config at `suite_version` 2, the import writes `"format": 2`: beside the above, the run's token,
+the exercise (the app's requests with their phases, its answers, whether it failed), each verify step's reads, the
+state the live run settled (`"settled": {"state"}`, from its `verdict.json`) and the evidence judge's samples
+(`"judged"`, each with its criteria and the judge's protocol). A test of such a sample checks parity: graded offline,
+with the recorded judgments in place of a model, it must settle as the live run did, or the test fails (`parity:`);
+each recorded sample answers one call, so the majority and the citation rules decide as they did live. Criteria whose
+text changed, judged under another protocol (read from the run's `judgments.json`) or with another number of samples
+are stale (`stale:`), never passed: record the run again, or judge it again. The import needs the run's
+`verdict.json` (judge the run first) and keeps only cites shaped like item IDs; the exercise's and verify reads'
+URLs and bodies are scrubbed as the agent's requests are. A format-2 test takes no `judge`, and its file needs
+`settled`. A record file in another format, or format 2 in a config without `suite_version` 2, is refused; a file
+without `format` is format 1. A sample is a committed file: review it in the pull request that adds it.
+
 ## Hooks: when you need Go
 
 Some checks need code: parsing a reply's table, decoding a stream. Write `{"hook": "name"}` there, and load the
