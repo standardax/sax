@@ -270,7 +270,7 @@ func runJSON(ctx context.Context, args []string, notes []string, g globalFlags, 
 	}
 	code := 2
 	if !usage {
-		code = g.failOn.apply(g.failOp, g.failDir, markQuick(runCaptured(ctx, args, &out, &errw), &errw), &errw)
+		code = g.failOn.apply(g.failOp, g.failDir, runCaptured(ctx, args, &out, &errw), &errw)
 	}
 	res := result{OK: code == 0, Exit: code, Command: shownLine(args), Output: []string{}, Log: []string{}, Warnings: append([]string{}, notes...)}
 	if out.cut || errw.cut {

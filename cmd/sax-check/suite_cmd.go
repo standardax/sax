@@ -827,6 +827,15 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	if cmdName == "run" && !help && !estimateFlag(cmdArgs) {
+		// --quick's folder is marked before its first run, or nothing runs.
+		done, err := startQuick()
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		defer done()
+	}
 	code := cli.Main(append(fwd, cmdArgs...), cs)
 	if cmdName == "validate" && !help && !live && len(c.Findings) > 0 {
 		fmt.Fprintf(stdout, "%d findings in the files beside vendor.json (listed first)\n", len(c.Findings))

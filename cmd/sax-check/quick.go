@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -92,16 +93,22 @@ func quickOp(o op, w io.Writer) (op, error) {
 		args = dropFlag(args, "harness")
 	}
 	if h == "" {
-		h = harness.Default
+		if h, err = quickHarness(filepath.Dir(flagValue(pre, "config")), os.Getenv); err != nil {
+			return o, err
+		}
 	}
 	dir := flagValue(args, "run-dir")
 	if dir == "" {
 		dir = "sax-quick-" + time.Now().Format("20060102-150405")
 	}
-	if ents, err := os.ReadDir(dir); err == nil && len(ents) > 0 {
+	ents, err := os.ReadDir(dir)
+	switch {
+	case err == nil && len(ents) > 0:
 		return o, fmt.Errorf("--quick runs into a folder of its own: %s isn't empty", dir)
-	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+	case err != nil && !errors.Is(err, os.ErrNotExist):
 		return o, fmt.Errorf("--quick runs into a folder of its own: %v", err)
+	case quickAbove(dir):
+		return o, fmt.Errorf("--quick runs into a folder of its own: %s is inside another quick run's folder", dir)
 	}
 	maxUSD := flagValue(args, "max-usd")
 	if maxUSD == "" {
@@ -129,25 +136,60 @@ func quickOp(o op, w io.Writer) (op, error) {
 	return op{opSuite, quick}, nil
 }
 
-// pendingQuick is the marker of the quick run about to start: written once it ran (markQuick), so
-// a refused command leaves no marked folder.
+// quickHarness is --quick's harness without -harness: the one default harness whose key is set
+// (its variable, as sax.lock in the config's folder names it); sax's default when none is (its
+// run then says the key is missing). Several set is refused: which one is the person's choice.
+func quickHarness(cfgDir string, getenv func(string) string) (string, error) {
+	lock := readLock(cfgDir)
+	var set []string
+	for _, h := range defaultHarnesses {
+		if getenv(harnessKeyEnv(h, nil, nil, lock)) != "" {
+			set = append(set, h)
+		}
+	}
+	switch len(set) {
+	case 0:
+		return harness.Default, nil
+	case 1:
+		return set[0], nil
+	}
+	return "", fmt.Errorf("--quick runs one agent, and %s have their keys set: pass -harness with one of them", strings.Join(set, ", "))
+}
+
+// pendingQuick is the marker of the quick run about to start, set by quickOp: written into its
+// folder just before the first run (startQuick), so a refused command leaves no marked folder,
+// and cleared when the command returns (entry).
 var pendingQuick *quickMarker
 
-// markQuick writes the quick run's marker into its folder, when the run made one, and returns code.
-func markQuick(code int, w io.Writer) int {
+// startQuick marks the pending quick run's folder before its first run starts (runCasesCmd, once
+// every check of the command passed; never for -estimate-only, which runs nothing): the folder is
+// made, and quick.json written into it, or the run is refused. done, after the command, takes the
+// marker back out when no run started (the folder holds nothing else), and the folder with it when
+// startQuick made it. Without a pending quick run both do nothing.
+func startQuick() (done func(), err error) {
 	m := pendingQuick
-	pendingQuick = nil
 	if m == nil {
-		return code
+		return func() {}, nil
 	}
-	if _, err := os.Stat(m.dir); err != nil {
-		return code
+	_, statErr := os.Stat(m.dir)
+	made := errors.Is(statErr, os.ErrNotExist)
+	if err := os.MkdirAll(m.dir, 0o700); err != nil {
+		return nil, fmt.Errorf("refused: --quick couldn't make its run folder: %v", err)
 	}
 	b, _ := json.MarshalIndent(m, "", "  ")
 	if err := os.WriteFile(filepath.Join(m.dir, quickFile), append(b, '\n'), 0o600); err != nil {
-		fmt.Fprintln(w, "warning: couldn't mark the quick run's folder:", err)
+		return nil, fmt.Errorf("refused: --quick couldn't mark its run folder (a quick run's results must never read as a full run's): %v", err)
 	}
-	return code
+	return func() {
+		ents, err := os.ReadDir(m.dir)
+		if err != nil || len(ents) != 1 || ents[0].Name() != quickFile {
+			return // a run started: the folder stays marked
+		}
+		os.Remove(filepath.Join(m.dir, quickFile))
+		if made {
+			os.Remove(m.dir)
+		}
+	}, nil
 }
 
 // dropFlag is args without -name and its value.
@@ -168,20 +210,72 @@ func dropFlag(args []string, name string) []string {
 
 // isQuick reports whether dir, or a folder above it, was made under --quick.
 func isQuick(dir string) bool {
+	if _, err := os.Stat(filepath.Join(dir, quickFile)); err == nil {
+		return true
+	}
+	return quickAbove(dir)
+}
+
+// quickAbove reports whether a folder above dir was made under --quick.
+func quickAbove(dir string) bool {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return false
 	}
 	for {
-		if _, err := os.Stat(filepath.Join(abs, quickFile)); err == nil {
-			return true
-		}
 		up := filepath.Dir(abs)
 		if up == abs {
 			return false
 		}
 		abs = up
+		if _, err := os.Stat(filepath.Join(abs, quickFile)); err == nil {
+			return true
+		}
 	}
+}
+
+// quickBelow reports whether a folder under dir (dir itself left out) was made under --quick:
+// a report reading dir would read that quick run's runs too. Symbolic links aren't followed, as
+// the run readers don't.
+func quickBelow(dir string) bool {
+	found := false
+	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return nil
+		case d.IsDir() && p != dir:
+			if _, err := os.Lstat(filepath.Join(p, quickFile)); err == nil {
+				found = true
+				return filepath.SkipAll
+			}
+		}
+		return nil
+	})
+	return found
+}
+
+// quickRunGuard refuses a run without --quick into a quick run's folder (or one above or below
+// it): its runs would be counted with the quick run's. A run under --quick has its own empty
+// folder (quickOp).
+func quickRunGuard(o op, quick bool) error {
+	if quick {
+		return nil
+	}
+	var dir string
+	switch c := suiteCommand(o); {
+	case o.Handler == opCheck && !reportOp(o):
+		p, _ := parsedCheck(o.Args)
+		dir = p.runDir
+	case c == "run" || c == "fix" || c == "pick":
+		dir = flagValue(suiteArgs(o), "run-dir")
+	}
+	if dir == "" {
+		return nil
+	}
+	if isQuick(dir) || quickBelow(dir) {
+		return fmt.Errorf("refused: %s holds a quick run's folder: a full run goes into a folder of its own", dir)
+	}
+	return nil
 }
 
 // reportDirs are the run folders a report operation reads: -run-dir, and a suite report's folders.
@@ -207,9 +301,9 @@ func reportDirs(o op) []string {
 		}
 		return dirs
 	}
-	if o.Handler == opCheck && slices.Contains(args, "-report") {
-		if d := flagValue(args, "run-dir"); d != "" {
-			dirs = append(dirs, d)
+	if reportOp(o) {
+		if p, _ := parsedCheck(args); p.runDir != "" {
+			dirs = append(dirs, p.runDir)
 		}
 	}
 	return dirs
@@ -224,6 +318,9 @@ func quickReportGuard(o op, quick bool) error {
 	}
 	n := 0
 	for _, d := range dirs {
+		if !isQuick(d) && quickBelow(d) {
+			return fmt.Errorf("refused: %s holds a quick run's folder beside full runs: report the quick folder on its own, with --quick", d)
+		}
 		if isQuick(d) {
 			n++
 		}
