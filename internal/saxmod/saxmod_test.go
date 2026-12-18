@@ -11,15 +11,16 @@ import (
 )
 
 // TestSaxDependencies: sax's go.mod requires only the dependencies the owner approved (the
-// proxy's brotli and zstd decoders); Released and sax-check's checkout builds carry them.
+// proxy's brotli and zstd decoders, and the YAML parser under config v2's validation layer);
+// Released and sax-check's checkout builds carry them.
 func TestSaxDependencies(t *testing.T) {
 	b, err := os.ReadFile("../../go.mod")
 	if err != nil {
 		t.Fatal(err)
 	}
-	approved := map[string]bool{"github.com/andybalholm/brotli": true, "github.com/klauspost/compress": true}
+	approved := map[string]bool{"github.com/andybalholm/brotli": true, "github.com/klauspost/compress": true, "gopkg.in/yaml.v3": true}
 	// Requires must read every requirement sax's go.mod has: what it misses, a build module lacks.
-	if n := strings.Count(string(b), "github.com/"); len(Requires(b)) != len(approved) || n != len(approved)+1 {
+	if n := strings.Count(string(b), "github.com/") + strings.Count(string(b), "gopkg.in/"); len(Requires(b)) != len(approved) || n != len(approved)+1 {
 		t.Errorf("Requires read %q from a go.mod naming %d modules", Requires(b), n)
 	}
 	for _, r := range Requires(b) {
