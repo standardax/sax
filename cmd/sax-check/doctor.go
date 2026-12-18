@@ -369,7 +369,10 @@ func judgeKeyGates(ctx context.Context, sc *saxconfig.Config, dir string) []Gate
 	}
 	var out []Gate
 	for _, ref := range cli.ResolveJudge(s, dir, cli.JudgeChoice{}).KeyRefs() {
-		g := refGate(ctx, "judge key", ref)
+		g := Gate{Name: "judge key", Status: "fail", Detail: "the judge's provider isn't one this sax runs, so no key for it can be checked"}
+		if ref != "" {
+			g = refGate(ctx, "judge key", ref)
+		}
 		if g.Status == "fail" && !deciding {
 			g.Status, g.Detail = "warn", g.Detail+": the judged checks only advise, so they would go unjudged"
 		}

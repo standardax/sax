@@ -314,8 +314,22 @@ func TestDoctorJudgeKey(t *testing.T) {
 	if g := gates(head + "    advise:\n      - criteria: The reply says when it bounced.\n"); len(g) != 1 || g[0].Status != "warn" || !strings.Contains(g[0].Detail, "ANTHROPIC_API_KEY") {
 		t.Errorf("an advising judge: %+v", g)
 	}
-	if g := gates(strings.Replace(head, "      - reply_mentions: [bounced]\n", "      - criteria: The reply says when it bounced.\n", 1)); len(g) != 1 || g[0].Status != "fail" {
+	deciding := strings.Replace(head, "      - reply_mentions: [bounced]\n", "      - criteria: The reply says when it bounced.\n", 1)
+	if g := gates(deciding); len(g) != 1 || g[0].Status != "fail" {
 		t.Errorf("a deciding judge: %+v", g)
+	}
+	// The judge sax.lock chooses, its fast judge's key too.
+	t.Setenv("OPENAI_API_KEY", "set-for-the-test")
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "sax.yaml"), []byte(fixBase+deciding), 0o644)
+	os.WriteFile(filepath.Join(dir, "sax.lock"), []byte(`{"judge": {"provider": "openai", "escalate": {"provider": "gemini-decisions"}}}`), 0o644)
+	sc, err := saxconfig.Open(filepath.Join(dir, "sax.yaml"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := judgeKeyGates(context.Background(), sc, dir)
+	if len(g) != 2 || g[0].Status != "pass" || !strings.Contains(g[0].Detail, "OPENAI_API_KEY") || g[1].Status != "fail" || !strings.Contains(g[1].Detail, "GEMINI_API_KEY") {
+		t.Errorf("sax.lock's judge: %+v", g)
 	}
 }
 
