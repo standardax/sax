@@ -83,6 +83,7 @@ Every other sax command works the same way after `--` (`run`, `list`, `report`, 
 | `verdicts` | `{"code": "decide", "judged": "advise"}`: whether code checks and judged checks decide a run or only advise (a case's own `verdicts` sets its judged checks') |
 | `judge` | `{"provider": "anthropic", "model": "..."}`: the model that grades judged checks |
 | `tests`, `guard_tests` | offline tests |
+| `suite_version` | `2` to use the newer fields below ([Suite version 2](#suite-version-2)); leave it out, or `1`, for everything else |
 | `$schema`, `$comment` | for editors and people; ignored |
 
 A skeleton:
@@ -126,6 +127,22 @@ Unknown keys are refused everywhere, so a typo is an error, never a silently ign
 ([`earliest` and `latest`](#selectors)).
 
 Relative paths (`repo`, `reference`, `grading`, `setup_files`) are relative to the folder holding `vendor.json`.
+
+### Suite version 2
+
+A config that says `"suite_version": 2` at its top may give a case these keys; one that doesn't is refused if a case
+has one, and a `suite_version` other than 1 or 2 is refused, so no sax grades a field it doesn't know as if it weren't
+there (an older sax refuses `suite_version` itself as an unknown key). Without `suite_version`, a config loads and
+hashes as it always has.
+
+| Case key | What |
+|---|---|
+| `exercise` | `{"run": {"start": [...], "ready": {"get": "http://localhost:3000/health", "within": 60}, "requests": [{"id": "signup", "post": "http://localhost:3000/signup", "body": {...}, "within": 20}], "settle": {"within": 10, "until_idle": 2}}}`: after the agent's last turn, sax starts the app and sends it what a user would. Each request names its method as its key (`get`, `post`, `put`, `patch`, `delete`) and a URL on `localhost` or `127.0.0.1` with a port; `{{run.token}}`, a value no agent turn sees, may go in URLs, bodies and headers |
+| `verify` | reads of the vendor's state before and after: a list of `{"name", "credential", "method": "GET", "url", "headers", "auth", "expect", "retry", "poll"}` (GET or HEAD only) |
+| `criteria` | what the evidence must show for the task to count as done, graded by a judge that cites it |
+| `expect` | `{"errors": {"GET /v1/jobs/{id}": [404]}}`: error answers the task asks for on purpose |
+
+This version of sax checks their shape and refuses each of them: a config that uses one needs a sax that grades it.
 
 ## Patterns
 

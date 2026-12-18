@@ -219,6 +219,8 @@ type loader struct {
 	exampleRefs []exampleRef
 	// oc is set while a task's outcome compiles (CompileOutcome): what its assertions read.
 	oc *outcomeCompile
+	// version is the config's suite_version (readSuiteVersion): 1 unless it says 2.
+	version int
 	// sawRef is set when an id_segment being compiled reads the run (run_id, state, var, inbox,
 	// in_state): those values are empty when its example is checked.
 	sawRef bool
@@ -397,6 +399,7 @@ func (l *loader) load() *Config {
 	if !l.object(l.root, "config") {
 		return nil
 	}
+	l.readSuiteVersion()
 	vc, domains := l.readVendor()
 	if vc == nil {
 		return nil

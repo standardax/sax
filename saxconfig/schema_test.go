@@ -39,6 +39,8 @@ func ty(t string) map[string]any {
 		return map[string]any{"type": "object", "additionalProperties": ty("string")}
 	case "stringsMap":
 		return map[string]any{"type": "object", "additionalProperties": ty("strings")}
+	case "integersMap":
+		return map[string]any{"type": "object", "additionalProperties": ty("integers")}
 	case "commands":
 		return map[string]any{"type": "array", "items": ty("strings")}
 	case "any":
@@ -80,7 +82,8 @@ var formTypes = map[string]map[string]string{
 		"crawl": "object", "wording": "object", "guards": "[]#guard", "patterns": "#patternsTable", "credentials": "[]#credential",
 		"define": "object", "step_sets": "#stepSets", "cases": "[]#case", "picks": "[]#pick", "siblings": "[]#peer",
 		"budget": "number", "vendor_budget": "number", "verdicts": "#verdicts", "judge": "#judge", "tests": "[]#test",
-		"guard_tests": "[]#guard test", "sandbox": "string", "inbox_provider": "string", "reference_lib": "string", "run_objects": "[]#run object"},
+		"guard_tests": "[]#guard test", "sandbox": "string", "inbox_provider": "string", "reference_lib": "string", "run_objects": "[]#run object",
+		"suite_version": "integer"},
 	"pattern":             {"url": "string", "query": "matcherMap", "except": "#patterns"},
 	"credential":          {"name": "string", "secrets": "stringMap", "agent_env": "stringMap", "agent_template": "stringMap", "placement": "stringsMap", "placeholder_like": "stringMap", "scope": "#patterns", "flow": "#flowAny", "live": "boolean", "require_prefix": "stringMap", "preflight": "[]#preflight check"},
 	"preflight check":     {"name": "string", "method": "string", "url": "string", "headers": "stringMap", "basic": "#preflight basic", "json": "any", "expect": "integers", "require": "[]#preflight condition", "why": "string"},
@@ -99,7 +102,15 @@ var formTypes = map[string]map[string]string{
 	"wording":             {"id": "string", "text": "string"},
 	"case": {"id": "string", "summary": "string", "labels": "stringMap", "tags": "strings", "pages": "strings", "sources": "strings",
 		"exclusive": "strings", "one_off": "boolean", "key_optional": "boolean", "skip": "string", "reference": "string", "grading": "string", "world": "#world", "limits": "#limits",
-		"wordings": "[]#wording", "drive": "#drive", "grade": "[]#grade", "define": "object", "checks": "#checks", "verdicts": "#case verdicts", "outcome": "#outcome"},
+		"wordings": "[]#wording", "drive": "#drive", "grade": "[]#grade", "define": "object", "checks": "#checks", "verdicts": "#case verdicts", "outcome": "#outcome",
+		"exercise": "#exercise", "verify": "[]#verify step", "criteria": "string", "expect": "#case expect"},
+	"exercise":         {"run": "#exercise run"},
+	"exercise run":     {"start": "strings", "ready": "#exercise ready", "requests": "[]#exercise request", "settle": "#exercise settle"},
+	"exercise ready":   {"get": "string", "within": "number"},
+	"exercise request": {"id": "string", "get": "string", "post": "string", "put": "string", "patch": "string", "delete": "string", "body": "any", "headers": "stringMap", "within": "number"},
+	"exercise settle":  {"within": "number", "until_idle": "number"},
+	"verify step":      {"name": "string", "credential": "string", "method": "string", "url": "string", "headers": "stringMap", "auth": "#auth", "expect": "integers", "retry": "#retry", "poll": "#poll"},
+	"case expect":      {"errors": "integersMap"},
 	"world": {"repo": "string", "env": "stringMap", "prepare": "commands", "setup_files": "string", "keep_dependencies": "boolean",
 		"registries": "strings", "inboxes": "strings", "credentials": "strings", "guards": "strings", "setup": "#steps", "cleanup": "#steps", "run_objects": "strings",
 		"mcp": "[]#mcp server", "skills": "[]#skill", "repo_git": "#repo_git", "services": "[]#service", "ports": "integers", "browser": "boolean", "person": "#person"},
@@ -176,6 +187,8 @@ var requiredKeys = map[string][]string{
 	"pick": {"id", "prompts"}, "peer": {"name"},
 	"run object": {"kind", "created_by", "id", "id_shape", "delete"}, "found_by": {"by", "each", "id", "same"},
 	"run object delete": {"credential", "method", "url"},
+	"exercise":          {"run"}, "exercise run": {"start", "ready", "requests"}, "exercise ready": {"get"}, "exercise request": {"id"},
+	"verify step": {"name", "credential", "url"}, "case expect": {"errors"},
 }
 
 // kindTypes are the types of each kind's own value and its params.
