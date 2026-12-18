@@ -167,7 +167,8 @@ func TestVerdictReadErrorNamed(t *testing.T) {
 // describeEvent, or is listed here as shown only as "see record.json": a new kind can't be left
 // out of report -failures unnoticed (docs/internals/evaluation.md, "Adding an event kind").
 func TestFailuresReportKnowsEveryKind(t *testing.T) {
-	recordOnly := map[string]bool{"skill": true, "read": true, "email": true, "grade_request": true}
+	recordOnly := map[string]bool{"skill": true, "read": true, "email": true, "grade_request": true,
+		"exercise_request": true, "exercise_answer": true, "verify_read": true}
 	vb, err := os.ReadFile("../verdict/verdict.go")
 	if err != nil {
 		t.Fatal(err)

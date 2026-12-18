@@ -113,6 +113,17 @@ type Record struct {
 
 	Graded map[string]GradeResult `json:"graded,omitempty"` // Grade's commands' outcomes, by name
 
+	// RunToken is a value made for this run that no agent turn ever saw ({{run.token}}): the
+	// exercise sends it to the app, so a request or object holding it is tied to the exercise.
+	// Empty for a run with no exercise.
+	RunToken string `json:"run_token,omitempty"`
+	// Exercise is what the case's exercise did after the agent's last turn: nil for a case
+	// without one, or a record from before it.
+	Exercise *Exercise `json:"exercise,omitempty"`
+	// Verify are the case's verify reads of the vendor's state, by step name, each read before
+	// and after (Request.Phase "before" or "after", Source "verify"): nil when none ran.
+	Verify map[string][]Request `json:"verify,omitempty"`
+
 	// Given are the credentials Drive's Start gave the agent (Give), by name; nil in a record from
 	// before it was kept. Handovers holds those given later.
 	Given []string `json:"given,omitempty"`
@@ -474,9 +485,65 @@ func (u Usage) Add(v Usage) Usage {
 
 // Event fields every event has.
 type Event struct {
-	Source string        `json:"source"` // "harness", "shell", "mcp:<server>", "grade"
+	Source string        `json:"source"` // "harness", "shell", "mcp:<server>", "grade", "exercise", "verify"
 	Turn   string        `json:"turn"`   // the turn's name
 	At     time.Duration `json:"at"`     // since Record.Started
+	// Phase is when in the exercise a request was made (PhaseStartup, "request:<id>",
+	// PhaseSettle), or a verify read's ("before", "after"); "" for every other event.
+	Phase string `json:"phase,omitempty"`
+}
+
+// The phases of an exercise's requests (Event.Phase); a request made while the exercise's
+// request <id> was the latest sent is "request:<id>".
+const (
+	PhaseStartup = "startup" // before the app answered ready: never proves
+	PhaseSettle  = "settle"  // after the last request was answered
+	// PhaseRequestPrefix starts a request's phase: "request:signup".
+	PhaseRequestPrefix = "request:"
+	PhaseBefore        = "before" // a verify read before the agent's work (or the exercise)
+	PhaseAfter         = "after"  // a verify read after it
+)
+
+// Exercise is what a case's exercise did: sax started the app the agent left after stopping
+// every process of the agent's, waited for it to answer, sent it each request, and recorded
+// the app's own requests through the proxy (Source "exercise", with their Phase).
+type Exercise struct {
+	// Ran says the exercise got as far as sending its first request.
+	Ran bool `json:"ran"`
+	// Failed says why the app failed the exercise ("the app didn't start", "ready never
+	// answered", "the request signup timed out"), "" when it didn't; Void says why sax's own side
+	// failed it (the sandbox or the proxy), which makes the run void.
+	Failed string `json:"failed,omitempty"`
+	Void   string `json:"void,omitempty"` // why sax's own side failed the exercise (the run is void)
+	// Log is the last lines the app printed, redacted.
+	Log []string `json:"log,omitempty"`
+	// Start and End bound the exercise, since Record.Started: from just before the app started
+	// to its stop.
+	// Isolated is when every process of the agent's had been stopped, before the verify reads
+	// before the exercise.
+	Isolated time.Duration `json:"isolated,omitempty"`
+	Start    time.Duration `json:"start"` // just before the app started
+	End      time.Duration `json:"end"`   // when it was stopped
+	// ReadyAt is when the app first answered ready (0: it never did).
+	ReadyAt time.Duration `json:"ready_at,omitempty"`
+	// Answers are the app's answers to the exercise's requests, in order.
+	Answers []ExerciseAnswer `json:"answers,omitempty"`
+	// Requests are the app's requests through the proxy while it ran.
+	Requests []Request `json:"requests,omitempty"`
+}
+
+// ExerciseAnswer is one exercise request and the app's answer.
+type ExerciseAnswer struct {
+	ID         string              `json:"id"`                    // the exercise request's id
+	Method     string              `json:"method"`                // the method sax sent
+	URL        string              `json:"url"`                   // the URL on localhost sax sent it to
+	Body       []byte              `json:"body,omitempty"`        // what sax sent, redacted
+	Status     int                 `json:"status"`                // 0: no answer
+	RespHeader map[string][]string `json:"resp_header,omitempty"` // redacted
+	RespBody   []byte              `json:"resp_body,omitempty"`   // redacted, capped at 1 MiB
+	Error      string              `json:"error,omitempty"`       // why there was no answer
+	At         time.Duration       `json:"at"`                    // when it was sent, since Record.Started
+	Millis     int64               `json:"millis"`                // how long the app took to answer
 }
 
 // Request is one HTTP request through the proxy and its response. Bodies are capped at 1 MB;

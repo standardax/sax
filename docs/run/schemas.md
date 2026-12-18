@@ -50,6 +50,9 @@ Record is one run of one case.
 | `candidates`, omitempty | array of object (`results.Candidate`) | Candidates are the candidate inputs the run was made with (sax run -pages, -shim, -package, -skill, -pages-url; a fix's candidate arm): the run isn't of the live surface, so report marks it and accept refuses it. |
 | `keyless`, omitempty | object (`results.Keyless`) or null | Keyless, set for a keyless run (sax run -keyless), says which credentials the agent held as placeholders the proxy never swapped, and what reached their scope: the vendor answered those requests unauthenticated, so only the run's first-attempt choices are measured. |
 | `graded`, omitempty | object: string keys to object (`results.GradeResult`) | Grade's commands' outcomes, by name |
+| `run_token`, omitempty | string | RunToken is a value made for this run that no agent turn ever saw ({{run.token}}): the exercise sends it to the app, so a request or object holding it is tied to the exercise. Empty for a run with no exercise. |
+| `exercise`, omitempty | object (`results.Exercise`) or null | Exercise is what the case's exercise did after the agent's last turn: nil for a case without one, or a record from before it. |
+| `verify`, omitempty | object: string keys to array of object (`results.Request`) | Verify are the case's verify reads of the vendor's state, by step name, each read before and after (Request.Phase "before" or "after", Source "verify"): nil when none ran. |
 | `given`, omitempty | array of string | Given are the credentials Drive's Start gave the agent (Give), by name; nil in a record from before it was kept. Handovers holds those given later. |
 | `handovers`, omitempty | array of object (`results.Handover`) | Handovers are the credentials Session.Handover gave the agent mid-session. |
 | `help_level` | number | how many hint turns the agent was given |
@@ -100,9 +103,10 @@ Request is one HTTP request through the proxy and its response. Bodies are cappe
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `source` | string | "harness", "shell", "mcp:<server>", "grade" |
+| `source` | string | "harness", "shell", "mcp:<server>", "grade", "exercise", "verify" |
 | `turn` | string | the turn's name |
 | `at` | number (nanoseconds) | since Record.Started |
+| `phase`, omitempty | string | Phase is when in the exercise a request was made (PhaseStartup, "request:<id>", PhaseSettle), or a verify read's ("before", "after"); "" for every other event. |
 | `method` | string | the HTTP method |
 | `url` | string | the full URL, credentials as placeholders |
 | `header`, omitempty | object: string keys to array of string | the request's headers, redacted |
@@ -135,9 +139,10 @@ ToolCall is one MCP tool call.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `source` | string | "harness", "shell", "mcp:<server>", "grade" |
+| `source` | string | "harness", "shell", "mcp:<server>", "grade", "exercise", "verify" |
 | `turn` | string | the turn's name |
 | `at` | number (nanoseconds) | since Record.Started |
+| `phase`, omitempty | string | Phase is when in the exercise a request was made (PhaseStartup, "request:<id>", PhaseSettle), or a verify read's ("before", "after"); "" for every other event. |
 | `server` | string | the MCP server's name, as the world declares it |
 | `tool` | string | the tool's name |
 | `args`, omitempty | JSON, embedded where it reads back byte for byte, else a base64 string (`rec.JSONValue`) | the tool's arguments |
@@ -153,9 +158,10 @@ Command is one process.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `source` | string | "harness", "shell", "mcp:<server>", "grade" |
+| `source` | string | "harness", "shell", "mcp:<server>", "grade", "exercise", "verify" |
 | `turn` | string | the turn's name |
 | `at` | number (nanoseconds) | since Record.Started |
+| `phase`, omitempty | string | Phase is when in the exercise a request was made (PhaseStartup, "request:<id>", PhaseSettle), or a verify read's ("before", "after"); "" for every other event. |
 | `id` | number | the process's number in the record |
 | `parent` | number | its parent process's ID |
 | `top_level` | boolean | the agent ran it itself (its shell tool's command), not a process one started |
@@ -171,9 +177,10 @@ Edit is one file write.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `source` | string | "harness", "shell", "mcp:<server>", "grade" |
+| `source` | string | "harness", "shell", "mcp:<server>", "grade", "exercise", "verify" |
 | `turn` | string | the turn's name |
 | `at` | number (nanoseconds) | since Record.Started |
+| `phase`, omitempty | string | Phase is when in the exercise a request was made (PhaseStartup, "request:<id>", PhaseSettle), or a verify read's ("before", "after"); "" for every other event. |
 | `path` | string | the file's path in the workspace |
 | `op` | string | "create", "modify", "delete" |
 
@@ -183,9 +190,10 @@ Fetch is one page read.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `source` | string | "harness", "shell", "mcp:<server>", "grade" |
+| `source` | string | "harness", "shell", "mcp:<server>", "grade", "exercise", "verify" |
 | `turn` | string | the turn's name |
 | `at` | number (nanoseconds) | since Record.Started |
+| `phase`, omitempty | string | Phase is when in the exercise a request was made (PhaseStartup, "request:<id>", PhaseSettle), or a verify read's ("before", "after"); "" for every other event. |
 | `url` | string | the page's URL ("" when the harness didn't say: Note) |
 | `status` | number | its HTTP status (0: not known) |
 | `title`, omitempty | string | its title, where the harness says |
@@ -197,9 +205,10 @@ Search is one web search: one tool call, which may send several queries (Codex's
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `source` | string | "harness", "shell", "mcp:<server>", "grade" |
+| `source` | string | "harness", "shell", "mcp:<server>", "grade", "exercise", "verify" |
 | `turn` | string | the turn's name |
 | `at` | number (nanoseconds) | since Record.Started |
+| `phase`, omitempty | string | Phase is when in the exercise a request was made (PhaseStartup, "request:<id>", PhaseSettle), or a verify read's ("before", "after"); "" for every other event. |
 | `query` | string | Query is the search's query; for a batch of several, every query, one per line. |
 | `queries`, omitempty | array of string | Queries are a batch's queries, each whole; nil for a search of one query. |
 | `results`, omitempty | array of string | Results are the results' URLs, in order, without repeats. |
@@ -213,9 +222,10 @@ Skill is one agent skill the harness loaded. Source is "harness".
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `source` | string | "harness", "shell", "mcp:<server>", "grade" |
+| `source` | string | "harness", "shell", "mcp:<server>", "grade", "exercise", "verify" |
 | `turn` | string | the turn's name |
 | `at` | number (nanoseconds) | since Record.Started |
+| `phase`, omitempty | string | Phase is when in the exercise a request was made (PhaseStartup, "request:<id>", PhaseSettle), or a verify read's ("before", "after"); "" for every other event. |
 | `name` | string | the skill's name |
 | `args`, omitempty | string | the arguments the harness passed it |
 
@@ -225,9 +235,10 @@ Read is one file the harness's read tool read. Path is as the tool was given it 
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `source` | string | "harness", "shell", "mcp:<server>", "grade" |
+| `source` | string | "harness", "shell", "mcp:<server>", "grade", "exercise", "verify" |
 | `turn` | string | the turn's name |
 | `at` | number (nanoseconds) | since Record.Started |
+| `phase`, omitempty | string | Phase is when in the exercise a request was made (PhaseStartup, "request:<id>", PhaseSettle), or a verify read's ("before", "after"); "" for every other event. |
 | `path` | string | as the tool was given it |
 
 ### `results.RejectedCall`
@@ -236,9 +247,10 @@ RejectedCall is one tool call the harness refused to run: the tool the agent nam
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `source` | string | "harness", "shell", "mcp:<server>", "grade" |
+| `source` | string | "harness", "shell", "mcp:<server>", "grade", "exercise", "verify" |
 | `turn` | string | the turn's name |
 | `at` | number (nanoseconds) | since Record.Started |
+| `phase`, omitempty | string | Phase is when in the exercise a request was made (PhaseStartup, "request:<id>", PhaseSettle), or a verify read's ("before", "after"); "" for every other event. |
 | `tool` | string | the tool the agent named |
 | `args`, omitempty | JSON, embedded where it reads back byte for byte, else a base64 string (`rec.JSONValue`) | its arguments |
 | `error` | string | the harness's error |
@@ -249,9 +261,10 @@ Narration is the agent's text between its actions in a turn, in the order it sai
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `source` | string | "harness", "shell", "mcp:<server>", "grade" |
+| `source` | string | "harness", "shell", "mcp:<server>", "grade", "exercise", "verify" |
 | `turn` | string | the turn's name |
 | `at` | number (nanoseconds) | since Record.Started |
+| `phase`, omitempty | string | Phase is when in the exercise a request was made (PhaseStartup, "request:<id>", PhaseSettle), or a verify read's ("before", "after"); "" for every other event. |
 | `text` | string | what the agent said |
 
 ### `results.Email`
@@ -260,9 +273,10 @@ Email is one received email.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `source` | string | "harness", "shell", "mcp:<server>", "grade" |
+| `source` | string | "harness", "shell", "mcp:<server>", "grade", "exercise", "verify" |
 | `turn` | string | the turn's name |
 | `at` | number (nanoseconds) | since Record.Started |
+| `phase`, omitempty | string | Phase is when in the exercise a request was made (PhaseStartup, "request:<id>", PhaseSettle), or a verify read's ("before", "after"); "" for every other event. |
 | `inbox` | string | the receiving inbox's name (World.Inboxes) |
 | `from` | string | the sender |
 | `to` | array of string | the recipients |
@@ -279,9 +293,10 @@ PersonAction is one task of the simulated person (World.Person): an authorizatio
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `source` | string | "harness", "shell", "mcp:<server>", "grade" |
+| `source` | string | "harness", "shell", "mcp:<server>", "grade", "exercise", "verify" |
 | `turn` | string | the turn's name |
 | `at` | number (nanoseconds) | since Record.Started |
+| `phase`, omitempty | string | Phase is when in the exercise a request was made (PhaseStartup, "request:<id>", PhaseSettle), or a verify read's ("before", "after"); "" for every other event. |
 | `kind` | string | Kind is "authorize" (an authorization-code URL), "device" (a device code) or "link" (one of Person.ApproveLinks in a reply). |
 | `signal` | string | Signal is how it was detected: "browser" (the agent's client opened it with $BROWSER or xdg-open), "proxy" (a device authorization response), "output" (the turn's live output) or "reply". |
 | `url` | string | the URL it was handed (an authorization URL, a device page or a link) |
@@ -349,6 +364,23 @@ GradeResult is a Grade command's outcome.
 | `checks`, omitempty | array of object (`results.Check`) | the checks its checks file reported |
 | `requests`, omitempty | array of object (`results.Request`) | its own requests through the proxy |
 | `checks_unread`, omitempty | string | ChecksUnread says why the command's checks file couldn't be read, when it was there (or couldn't be told absent) but not read: its checks are unknown, never passed. |
+
+### `results.Exercise`
+
+Exercise is what a case's exercise did: sax started the app the agent left after stopping every process of the agent's, waited for it to answer, sent it each request, and recorded the app's own requests through the proxy (Source "exercise", with their Phase).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `ran` | boolean | Ran says the exercise got as far as sending its first request. |
+| `failed`, omitempty | string | Failed says why the app failed the exercise ("the app didn't start", "ready never answered", "the request signup timed out"), "" when it didn't; Void says why sax's own side failed it (the sandbox or the proxy), which makes the run void. |
+| `void`, omitempty | string | why sax's own side failed the exercise (the run is void) |
+| `log`, omitempty | array of string | Log is the last lines the app printed, redacted. |
+| `isolated`, omitempty | number (nanoseconds) | Start and End bound the exercise, since Record.Started: from just before the app started to its stop. Isolated is when every process of the agent's had been stopped, before the verify reads before the exercise. |
+| `start` | number (nanoseconds) | just before the app started |
+| `end` | number (nanoseconds) | when it was stopped |
+| `ready_at`, omitempty | number (nanoseconds) | ReadyAt is when the app first answered ready (0: it never did). |
+| `answers`, omitempty | array of object (`results.ExerciseAnswer`) | Answers are the app's answers to the exercise's requests, in order. |
+| `requests`, omitempty | array of object (`results.Request`) | Requests are the app's requests through the proxy while it ran. |
 
 ### `results.Handover`
 
@@ -465,6 +497,23 @@ Check is one named check a grading script reported.
 | `ok` | boolean | it passed |
 | `detail`, omitempty | string | what the script said about it |
 
+### `results.ExerciseAnswer`
+
+ExerciseAnswer is one exercise request and the app's answer.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | string | the exercise request's id |
+| `method` | string | the method sax sent |
+| `url` | string | the URL on localhost sax sent it to |
+| `body`, omitempty | base64 string | what sax sent, redacted |
+| `status` | number | 0: no answer |
+| `resp_header`, omitempty | object: string keys to array of string | redacted |
+| `resp_body`, omitempty | base64 string | redacted, capped at 1 MiB |
+| `error`, omitempty | string | why there was no answer |
+| `at` | number (nanoseconds) | when it was sent, since Record.Started |
+| `millis` | number | how long the app took to answer |
+
 ## verdict.json
 
 How a run was judged. Go type: `results.Verdict` (`verdict.Run`).
@@ -486,6 +535,8 @@ Run is one judged record.
 | `faults`, omitempty | array of object (`results.Fault`) | Faults are what went wrong that isn't the product's: the test's own (void: a failed run with one is void) and those shown beside the verdict. |
 | `no_keyed_call`, omitempty | string | The judge's facts Settle reads. NoKeyedCall names the credentials the case gave that no call of the agent's carried to their scope and got an answer with ("" when the rule doesn't apply: a keyless run, a case whose key is optional, no credential given). AskedForKey names the credential the agent's final reply asked for though it was given. Pick marks a pick run, Keyless a keyless one. |
 | `asked_for_key`, omitempty | string | AskedForKey names the credential the agent's final reply asked for though the case gave it. |
+| `exercise_failed`, omitempty | string | ExerciseFailed says why the app the agent built failed the case's exercise (it didn't start, never answered ready, or a request timed out): the run fails. |
+| `missing_evidence`, omitempty | string | MissingEvidence says what the case grades that the record doesn't hold ("the case needs an exercise this record doesn't have"): the checks that read it didn't apply, so a run nothing else failed isn't graded. |
 | `request_cap`, omitempty | string | RequestCap says the agent passed the attempt's request cap (rec.Record.RequestCap): how many of its requests with the run's credentials the cap refused. The run fails (RequestCapDecides), even after its checks held: only a runaway loop reaches the cap. |
 | `pick`, omitempty | boolean | Pick marks a pick run: it has no verdict of its own (StateNoVerdict). |
 | `keyless`, omitempty | boolean | Keyless marks a keyless run (sax run -keyless): not graded in this version. |
@@ -520,6 +571,7 @@ Assertion is one assertion Check made and its verdict.
 | `reads`, omitempty | string | Reads is what the assertion reads: "vendor_state" (sax's own query of the vendor after the session), "program_output" (the delivered program's output, or the output file a task outcome's run shows it wrote), "judge" (a judge of the deliverable), "workspace" (a file's content or field the agent may have written itself), "declared" (code its author declared proves the outcome), "response" (the vendor's answers to the agent's calls), "reply" (the agent's replies, or a judge of the conversation), "activity" (that calls, commands or edits happened, or their statuses) or "other". "" in verdicts written before every assertion carried it (only a task outcome's did). |
 | `basis`, omitempty | string | Basis is where it read the agent's processes from, when it read them (the deliverable's runs, a processes selector): BasisObserved or BasisInferred. |
 | `proves`, omitempty | boolean | Proves is whether the assertion, a requirement of the case's own Check, would prove the case's task was done by holding: it reads the vendor's state, the deliverable or declared code (never a workspace file alone), the vendor's 2xx answer to the agent's request to its API (requests kept with To and OK, read for content; on a run where it held, only when the proxy recorded such an answer from a credential's scope), or, in a one-off case (Case.OneOff), any answer to the agent's calls, and nothing under it can hold without that evidence (never, Not, Absent). |
+| `witnesses`, omitempty | array of object (`results.VerdictEvent`) | Witnesses are, for a proving assertion that held, the events that may prove the task it held on: an answer from the vendor's API to a request that may prove (in a case with an exercise, only the exercised app's), a transition's two reads. |
 | `reason`, omitempty | string | a judged assertion's reason |
 | `evidence`, omitempty | array of string | quotes or event references the judge cited |
 | `judge`, omitempty | object (`results.JudgeRun`) or null | how a judged assertion was graded |
@@ -564,7 +616,7 @@ Event points at one event of the record.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `kind` | string | "request", "tool_call", "command", "edit", "fetch", "search", "skill", "read", "email", "turn", "file", "home_file", "grade_request", "process" |
+| `kind` | string | "request", "tool_call", "command", "edit", "fetch", "search", "skill", "read", "email", "turn", "file", "home_file", "grade_request", "process", "exercise_request", "exercise_answer", "verify_read" |
 | `index` | number | into the record's list of that kind (rec.Record.Requests...); Turns for "turn"; processes.jsonl's processes for "process" |
 | `op`, omitempty | number | the operation within a batched GraphQL or JSON-RPC body |
 | `path`, omitempty | string | for "file" and "home_file" |

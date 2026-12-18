@@ -34,6 +34,10 @@ type Record struct {
 	// answerScope is the case's answerScope, set by judge: where an answer that proves its task
 	// may come from (Record.answerOf).
 	answerScope []Pattern
+	// exerciseCase says the case being judged has an Exercise (set by judge): then only the
+	// exercise's evidence proves its task. expectErrors are its ExpectErrors.
+	exerciseCase bool
+	expectErrors []ExpectedError
 
 	once  sync.Once
 	reqs  Set[Request]
@@ -227,6 +231,7 @@ func convRequest(q rec.Request, def Source) ([]Request, []*reqX) {
 		Source:     srcOf(q.Source, def),
 		Turn:       q.Turn,
 		At:         q.At,
+		Phase:      q.Phase,
 		unswapped:  q.Unswapped,
 	}
 	for _, f := range q.Frames {

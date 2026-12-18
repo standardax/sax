@@ -34,6 +34,7 @@ type env struct {
 	hasLast bool
 	driver  *sax.Driver // a drive's start vars read state from it
 	outcome *outcomeRun // a task outcome's checks running (TaskOutcome.Check)
+	x       any         // the set a transition's side filters (loader.transition)
 }
 
 type (
@@ -351,6 +352,7 @@ var assertKinds = map[string][]string{
 	"graded": {"check", "passed"},
 	"use":    nil, "hook": nil,
 	"stray_writes": nil,
+	"transition":   nil,
 }
 
 func (l *loader) assertion(n *node, c ctx) assertB {
@@ -597,6 +599,8 @@ func (l *loader) assertionKind(n *node, k string, c ctx) assertB {
 			}
 			return e.r.Turn(turn).AskedFor(cr)
 		}
+	case "transition":
+		return l.transition(v, c)
 	case "graded":
 		name, _ := l.str(v)
 		chk, passed := n.get("check"), n.get("passed")

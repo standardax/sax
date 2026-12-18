@@ -58,6 +58,13 @@ type Run struct {
 	NoKeyedCall string `json:"no_keyed_call,omitempty"`
 	// AskedForKey names the credential the agent's final reply asked for though the case gave it.
 	AskedForKey string `json:"asked_for_key,omitempty"`
+	// ExerciseFailed says why the app the agent built failed the case's exercise (it didn't
+	// start, never answered ready, or a request timed out): the run fails.
+	ExerciseFailed string `json:"exercise_failed,omitempty"`
+	// MissingEvidence says what the case grades that the record doesn't hold ("the case needs an
+	// exercise this record doesn't have"): the checks that read it didn't apply, so a run nothing
+	// else failed isn't graded.
+	MissingEvidence string `json:"missing_evidence,omitempty"`
 	// RequestCap says the agent passed the attempt's request cap (rec.Record.RequestCap): how
 	// many of its requests with the run's credentials the cap refused. The run fails
 	// (RequestCapDecides), even after its checks held: only a runaway loop reaches the cap.
@@ -230,6 +237,10 @@ type Assertion struct {
 	// (Case.OneOff), any answer to the agent's calls, and nothing under it can hold without that
 	// evidence (never, Not, Absent).
 	Proves bool `json:"proves,omitempty"`
+	// Witnesses are, for a proving assertion that held, the events that may prove the task it
+	// held on: an answer from the vendor's API to a request that may prove (in a case with an
+	// exercise, only the exercised app's), a transition's two reads.
+	Witnesses []Event `json:"witnesses,omitempty"`
 
 	Reason   string    `json:"reason,omitempty"`   // a judged assertion's reason
 	Evidence []string  `json:"evidence,omitempty"` // quotes or event references the judge cited
@@ -265,7 +276,7 @@ type Sample struct {
 
 // Event points at one event of the record.
 type Event struct {
-	Kind  string `json:"kind"`           // "request", "tool_call", "command", "edit", "fetch", "search", "skill", "read", "email", "turn", "file", "home_file", "grade_request", "process"
+	Kind  string `json:"kind"`           // "request", "tool_call", "command", "edit", "fetch", "search", "skill", "read", "email", "turn", "file", "home_file", "grade_request", "process", "exercise_request", "exercise_answer", "verify_read"
 	Index int    `json:"index"`          // into the record's list of that kind (rec.Record.Requests...); Turns for "turn"; processes.jsonl's processes for "process"
 	Op    int    `json:"op,omitempty"`   // the operation within a batched GraphQL or JSON-RPC body
 	Path  string `json:"path,omitempty"` // for "file" and "home_file"
@@ -289,7 +300,7 @@ func (a Assertion) Judged() bool { return a.Source == SourceJudged }
 // request cap (RequestCap), and every applied, deciding assertion passed. An undecided deciding
 // assertion makes the run not pass; advising assertions never affect it.
 func (r Run) Passed() bool {
-	if r.Incomplete != "" || r.RequestCap != "" {
+	if r.Incomplete != "" || r.RequestCap != "" || r.ExerciseFailed != "" || r.MissingEvidence != "" {
 		return false
 	}
 	for _, a := range r.Assertions {

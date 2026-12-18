@@ -1824,9 +1824,16 @@ var fieldClass = map[string]func(c *Case){
 	"Case.Exclusive":   nil,
 	"Case.OneOff":      nil,
 	"Case.KeyOptional": nil,
-	"Case.Drive":       nil,
-	"Case.Grade":       nil,
-	"Case.Check":       nil,
+	// An exercise and verify steps are graded from a record that holds them, but this build
+	// doesn't run them yet.
+	"Case.Exercise": func(c *Case) {
+		c.Exercise = &Exercise{Start: []string{"npm", "start"}, Ready: ExerciseReady{URL: "http://localhost:3000/"}}
+	},
+	"Case.Verify":       func(c *Case) { c.Verify = []string{"sub"} },
+	"Case.ExpectErrors": nil,
+	"Case.Drive":        nil,
+	"Case.Grade":        nil,
+	"Case.Check":        nil,
 }
 
 func testGuard() Guard { return Block("prod", "*", Host("api.example.com").Any()) }

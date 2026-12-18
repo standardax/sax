@@ -179,6 +179,17 @@ type setSpec struct {
 	// have no exit of their own, so a failing check over them may be sax's doing (faultsOf's
 	// process killed).
 	killed []int
+	// needs is the evidence the set reads that only some records hold (Assertion.needs): the
+	// exercise's, a verify step's.
+	needs []string
+}
+
+// needsOf is the spec's needs (nil for none).
+func (sp *setSpec) needsOf() []string {
+	if sp == nil {
+		return nil
+	}
+	return sp.needs
 }
 
 func (sp *setSpec) add(n node) *setSpec {
@@ -202,6 +213,7 @@ func (sp *setSpec) orWith(o *setSpec) *setSpec {
 		out.basis = combineBasis(sp.basis, o.basis)
 		out.needsTrace = cmp.Or(sp.needsTrace, o.needsTrace)
 		out.killed = append(slices.Clip(sp.killed), o.killed...)
+		out.needs = append(slices.Clip(sp.needs), o.needs...)
 	}
 	return out
 }
@@ -297,8 +309,26 @@ func answeredOutcome[E any](r *Record, items Set[E], proves string, o outcome, i
 	for _, i := range idx {
 		if q, ok := any(items.items[i]).(Request); ok && r.answerOf(q) {
 			o.held = runfiles.ReadsAnswer
-			break
+			o.witnesses = append(o.witnesses, items.meta[i].ref)
 		}
+	}
+	return o
+}
+
+// enoughWitnesses is o, a count of kind (n its count, of matched events) that held, proving an
+// answer only on enough witnesses that may prove it, never on ineligible matches beside one.
+func enoughWitnesses(o outcome, kind string, n, matched int) outcome {
+	need := 1
+	switch kind {
+	case "exactly":
+		need = matched
+	case "atleast":
+		need = n
+	case "morethan", "rate":
+		need = n + 1
+	}
+	if o.dyn && o.held == runfiles.ReadsAnswer && len(o.witnesses) < need {
+		o.held, o.witnesses = runfiles.ReadsResponse, nil
 	}
 	return o
 }
@@ -664,6 +694,10 @@ func sourceDesc(src Source) string {
 		return "processes the agent started"
 	case FromGrade:
 		return "grading"
+	case FromExercise:
+		return "the app sax exercised"
+	case FromVerify:
+		return "sax's verify reads"
 	}
 	if strings.HasPrefix(string(src), "mcp:") {
 		return "the MCP server " + strconv.Quote(strings.TrimPrefix(string(src), "mcp:"))
@@ -863,7 +897,7 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 			undecided = "undecided: " + s.spec.needsTrace + " reads what only a complete process trace holds, and this run has none"
 		}
 	}
-	a.guards = s.spec.guardsNamed()
+	a.guards, a.needs = s.spec.guardsNamed(), s.spec.needsOf()
 	if n <= 0 && (kind == "exactly" || kind == "atleast") {
 		a.proves = "" // none of them, or any number: it holds with nothing there
 	}
@@ -885,7 +919,9 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 		if undecided != "" {
 			return outcome{undecided: true, why: undecided}
 		}
-		held := func(o outcome, idx []int) outcome { return answeredOutcome(r, items, proves, o, idx) }
+		held := func(o outcome, idx []int) outcome {
+			return enoughWitnesses(answeredOutcome(r, items, proves, o, idx), kind, n, len(idx))
+		}
 		c := len(items.items)
 		all := make([]int, c)
 		for i := range all {

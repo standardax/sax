@@ -111,6 +111,15 @@ func (f *Fake) clone() *Fake {
 		g.Requests = slices.Clone(g.Requests)
 		r.Graded[name] = g
 	}
+	if r.Exercise != nil {
+		e := *r.Exercise
+		e.Requests, e.Answers, e.Log = slices.Clone(e.Requests), slices.Clone(e.Answers), slices.Clone(e.Log)
+		r.Exercise = &e
+	}
+	r.Verify = maps.Clone(r.Verify)
+	for name, qs := range r.Verify {
+		r.Verify[name] = slices.Clone(qs)
+	}
 	r.Handovers = slices.Clone(r.Handovers)
 	r.Given = slices.Clone(r.Given)
 	r.Omitted, r.Candidates = slices.Clone(r.Omitted), slices.Clone(r.Candidates)
@@ -482,6 +491,8 @@ func (e *FakeEvent) req() *rec.Request {
 	case "grade_request":
 		// The map holds the result by value; its Requests share the backing array.
 		return &e.f.r.Graded[e.grade].Requests[e.i]
+	case "exercise_request":
+		return &e.f.r.Exercise.Requests[e.i]
 	}
 	return nil
 }
@@ -489,7 +500,7 @@ func (e *FakeEvent) req() *rec.Request {
 func (e *FakeEvent) ev() *rec.Event {
 	r := &e.f.r
 	switch e.kind {
-	case "request", "grade_request":
+	case "request", "grade_request", "exercise_request":
 		return &e.req().Event
 	case "tool_call":
 		return &r.ToolCalls[e.i].Event
@@ -527,7 +538,7 @@ func addHeader(h *map[string][]string, k, v string) {
 func (e *FakeEvent) Header(k, v string) *FakeEvent {
 	r := &e.f.r
 	switch e.kind {
-	case "request", "grade_request":
+	case "request", "grade_request", "exercise_request":
 		addHeader(&e.req().Header, k, v)
 	case "email":
 		addHeader(&r.Emails[e.i].Header, k, v)
@@ -547,7 +558,7 @@ func (e *FakeEvent) RespHeader(k, v string) *FakeEvent {
 func (e *FakeEvent) Response(body string) *FakeEvent {
 	r := &e.f.r
 	switch e.kind {
-	case "request", "grade_request":
+	case "request", "grade_request", "exercise_request":
 		q := e.req()
 		q.RespBody = []byte(body)
 		if ct := sniffType(body); ct != "" {
@@ -589,7 +600,7 @@ func (e *FakeEvent) By(s Source) *FakeEvent {
 func (e *FakeEvent) Blocked(g Guard) *FakeEvent {
 	r := &e.f.r
 	switch e.kind {
-	case "request", "grade_request":
+	case "request", "grade_request", "exercise_request":
 		q := e.req()
 		q.Blocked = g.name
 		proxyAnswer(q, http.StatusForbidden, rec.ForbiddenBody)
@@ -640,7 +651,7 @@ func toolText(s string) json.RawMessage {
 func (e *FakeEvent) Refused(kind string) *FakeEvent {
 	r := &e.f.r
 	switch e.kind {
-	case "request", "grade_request":
+	case "request", "grade_request", "exercise_request":
 		if kind == rec.RefusedSpendCap {
 			return e.OverCap()
 		}

@@ -17,7 +17,7 @@ var valueKinds = map[string][]string{
 	"arg": {"of"}, "result": {"of"},
 	"resp_all": {"of"}, "body_all": {"of"}, "param_all": {"of"}, "header_all": {"of"}, "resp_header_all": {"of"},
 	"gql_var_all": {"of"}, "arg_all": {"of"}, "result_all": {"of"},
-	"run_id": nil, "run_date": {"days"}, "state": nil, "inbox": nil, "placeholder": nil,
+	"run_id": nil, "run_date": {"days"}, "state": nil, "inbox": nil, "placeholder": nil, "run_token": nil,
 	"sum": nil, "min": nil, "max": nil, "count_of": nil, "distinct": nil,
 	"join": nil, "format": {"args"}, "file": {"get"}, "use": nil,
 }
@@ -126,6 +126,11 @@ func (l *loader) value(n *node, c ctx) valB {
 			return nil
 		}
 		return func(e env) any { return e.r.RunID() }
+	case "run_token":
+		if !l.v2(v, `"run_token"`) || !l.isTrue(v) {
+			return nil
+		}
+		return func(e env) any { return e.r.RunToken() }
 	case "run_date":
 		days, ok := l.runDate(n)
 		if !ok {

@@ -137,12 +137,38 @@ hashes as it always has.
 
 | Case key | What |
 |---|---|
-| `exercise` | `{"run": {"start": [...], "ready": {"get": "http://localhost:3000/health", "within": 60}, "requests": [{"id": "signup", "post": "http://localhost:3000/signup", "body": {...}, "within": 20}], "settle": {"within": 10, "until_idle": 2}}}`: after the agent's last turn, sax starts the app and sends it what a user would. Each request names its method as its key (`get`, `post`, `put`, `patch`, `delete`) and a URL on `localhost` or `127.0.0.1` with a port; `{{run.token}}`, a value no agent turn sees, may go in URLs, bodies and headers |
-| `verify` | reads of the vendor's state before and after: a list of `{"name", "credential", "method": "GET", "url", "headers", "auth", "expect", "retry", "poll"}` (GET or HEAD only) |
+| `exercise` | `{"run": {"start": [...], "ready": {"get": "http://localhost:3000/health", "within": 60}, "requests": [{"id": "signup", "post": "http://localhost:3000/signup", "body": {...}, "within": 20}], "settle": {"within": 10, "until_idle": 2}}}`: after the agent's last turn, sax stops every process of the agent's, starts the app and sends it what a user would. Each request names its method as its key (`get`, `post`, `put`, `patch`, `delete`) and a URL on `localhost` or `127.0.0.1` with a port; `{{run.token}}`, a value no agent turn sees, may go in URLs, bodies and headers |
+| `verify` | reads of the vendor's state before and after the work: a list of `{"name", "credential", "method": "GET", "url", "headers", "auth", "expect", "retry", "poll"}` (GET or HEAD only, over https) |
 | `criteria` | what the evidence must show for the task to count as done, graded by a judge that cites it |
 | `expect` | `{"errors": {"GET /v1/jobs/{id}": [404]}}`: error answers the task asks for on purpose |
 
-This version of sax checks their shape and refuses each of them: a config that uses one needs a sax that grades it.
+**What proves a case with an exercise.** Only the exercise's evidence: the app's own answered calls to the vendor
+after it answered `ready` (never in the `startup` phase), and a `transition` across the exercise. The agent's own
+requests, which may come from a script it ran while it built, can fail such a case but never pass it, and neither do a
+grading command's queries or `one_off`. The rule that the agent used its key reads the app's calls only. A record
+without an exercise (one made before the case had it) judged by such a case isn't graded on what it couldn't see: the
+checks that read the exercise don't apply, and the run is not graded unless another deciding check fails it. An app
+that didn't start, never answered `ready` or let a request time out fails the run.
+
+Version 2 adds these to checks:
+
+| Form | What |
+|---|---|
+| `{"graded_requests": "exercise", ...filters}` | the exercised app's requests through the proxy (a grading command can't be named `exercise` here) |
+| `{"exercise_answers": "<id>"}` (`"*"` for all) | the app's answers to the exercise's requests, as requests sax made to it |
+| `{"verify_reads": "<name>"}` | a verify step's reads, each with its `phase` |
+| filter `"phase"` | `startup`, `request:<id>` (the app's requests while that request was the latest sent), `request:*`, `settle`; `before` and `after` for verify reads |
+| filter `"expected_error": true` | calls that ended in an error the case's `expect.errors` declares |
+| value `{"run_token": true}` | the run's token |
+| `{"transition": {"read": "<verify step>", "before": {filters}, "after": {filters}}}` | the read before met `before` and not `after`, and the read after met `after` (a read after whose URL holds the run's token needs no read before). It proves the task when the change is the work's: across the exercise, or, without one, with the agent's answered write between the two reads (a change the vendor made on its own never proves) |
+
+A proving assertion that held lists the events it held on that may prove the task in verdict.json's `witnesses`; a
+count (`at_least`) needs that many of them. A test's `expect` may give `"state"` (`pass`, `fail`, `not_graded` or
+`void`), compared with the settled verdict, and a test record may hold `"run_token"`, `"exercise"` (`{"ran", "failed",
+"void", "start", "end", "requests": [{"phase", "method", "url", "status", "body", "response", "using", "at"}],
+"answers": [{"id", "method", "url", "status", "response"}]}`) and `"verify"` (`{"<name>": [{"phase", "at", "url",
+"status", "response"}]}`). This version of sax grades records with exercises and verify reads, but doesn't run them
+yet (a run of such a case is refused), and refuses `criteria`.
 
 ## Patterns
 

@@ -7,7 +7,12 @@ import (
 
 // v2Config is base with suite_version top (none when 0) and the case's extra keys.
 func v2Config(version string, caseKeys string) string {
-	cfg := strings.Replace(base, "CHECKS", `[{"require": {"exists": {"requests": {"to": "@notes", "ok": true}, "with_resp": {"id": {"present": true}}}}}]`, 1)
+	return v2ConfigChecks(version, caseKeys, `[{"require": {"exists": {"requests": {"to": "@notes", "ok": true}, "with_resp": {"id": {"present": true}}}}}]`)
+}
+
+// v2ConfigChecks is v2Config with the case's checks.
+func v2ConfigChecks(version, caseKeys, checks string) string {
+	cfg := strings.Replace(base, "CHECKS", checks, 1)
 	if version != "" {
 		cfg = strings.Replace(cfg, `"product":`, `"suite_version": `+version+`, "product":`, 1)
 	}
@@ -45,13 +50,25 @@ func TestSuiteVersion(t *testing.T) {
 	}
 }
 
-// A version-2 case key is validated for its shape, then, while this build can't grade it,
+// Well-formed version-2 keys load; criteria, which this build can't grade yet, is refused.
+func TestV2KeysLoad(t *testing.T) {
+	for _, keys := range []string{
+		`"exercise": {"run": {"start": ["npm", "start"], "ready": {"get": "http://localhost:3000/health", "within": 60},
+		  "requests": [{"id": "signup", "post": "http://localhost:3000/signup?ref={{run.token}}", "body": {"email": "pat+{{run.token}}@example.com"}, "within": 20}],
+		  "settle": {"within": 10, "until_idle": 2}}}`,
+		`"verify": [{"name": "sub", "credential": "acme", "method": "GET", "url": "https://api.notes.example/v1/notes/1"}]`,
+		`"expect": {"errors": {"GET /v1/notes/{id}": [404]}}`,
+	} {
+		if _, err := Parse([]byte(v2Config("2", keys)), "/suite/vendor.json", nil); err != nil {
+			t.Errorf("%s: %v", keys, err)
+		}
+	}
+}
+
+// A version-2 case key is validated for its shape; criteria, while this build can't grade it, is
 // refused: never run or graded as if it weren't there.
 func TestV2KeysValidatedThenRefused(t *testing.T) {
 	for _, tc := range []struct{ name, keys, want string }{
-		{"a good exercise, not yet", `"exercise": {"run": {"start": ["npm", "start"], "ready": {"get": "http://localhost:3000/health", "within": 60},
-		  "requests": [{"id": "signup", "post": "http://localhost:3000/signup?ref={{run.token}}", "body": {"email": "pat+{{run.token}}@example.com"}, "within": 20}],
-		  "settle": {"within": 10, "until_idle": 2}}}`, `/cases/0/exercise: this sax can't grade trying the work with an exercise yet`},
 		{"exercise without run", `"exercise": {}`, `exercise needs "run"`},
 		{"exercise prompt", `"exercise": {"prompt": "try it"}`, `unknown key "prompt" in exercise`},
 		{"no start", `"exercise": {"run": {"ready": {"get": "http://localhost:3000/"}, "requests": [{"id": "a", "get": "http://localhost:3000/"}]}}`, `needs "start"`},
@@ -66,7 +83,6 @@ func TestV2KeysValidatedThenRefused(t *testing.T) {
 		{"host header", `"exercise": {"run": {"start": ["x"], "ready": {"get": "http://localhost:3000/"}, "requests": [{"id": "a", "get": "http://localhost:3000/", "headers": {"Host": "x"}}]}}`, `Host is set by sax`},
 		{"long wait", `"exercise": {"run": {"start": ["x"], "ready": {"get": "http://localhost:3000/", "within": 6000}, "requests": [{"id": "a", "get": "http://localhost:3000/"}]}}`, `at most 600`},
 		{"idle past within", `"exercise": {"run": {"start": ["x"], "ready": {"get": "http://localhost:3000/"}, "requests": [{"id": "a", "get": "http://localhost:3000/"}], "settle": {"within": 2, "until_idle": 5}}}`, `longer than within`},
-		{"a good verify, not yet", `"verify": [{"name": "sub", "credential": "acme", "method": "GET", "url": "https://api.notes.example/v1/notes/1"}]`, `this sax can't grade verify steps yet`},
 		{"a verify that writes", `"verify": [{"name": "sub", "credential": "acme", "method": "POST", "url": "https://api.notes.example/v1/notes"}]`, `GET or HEAD, not "POST"`},
 		{"a verify without a credential", `"verify": [{"name": "sub", "url": "https://api.notes.example/v1/notes/1"}]`, `needs "credential"`},
 		{"a verify that saves", `"verify": [{"name": "sub", "credential": "acme", "url": "https://api.notes.example/v1/notes/1", "save": [{"state": "x", "path": "id"}]}]`, `unknown key "save" in verify step`},
@@ -82,7 +98,6 @@ func TestV2KeysValidatedThenRefused(t *testing.T) {
 		{"expect a query", `"expect": {"errors": {"GET /v1/notes?x=1": [404]}}`, `want "METHOD /path"`},
 		{"criteria, not yet", `"criteria": "the note holds Pat's name"`, `this sax can't grade criteria (the evidence judge) yet`},
 		{"empty criteria", `"criteria": " "`, `criteria is empty`},
-		{"expect errors, not yet", `"expect": {"errors": {"GET /v1/notes/{id}": [404]}}`, `this sax can't grade a case's expected errors yet`},
 		{"expect a success", `"expect": {"errors": {"GET /v1/notes/{id}": [200]}}`, `200 isn't an error status`},
 		{"expect a bad endpoint", `"expect": {"errors": {"/v1/notes": [404]}}`, `want "METHOD /path"`},
 		{"expect nothing", `"expect": {}`, `expect needs "errors"`},

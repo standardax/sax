@@ -38,6 +38,7 @@ var forms = map[string][]string{
 	"exercise settle":  {"within", "until_idle"},
 	"verify step":      {"name", "credential", "method", "url", "headers", "auth", "expect", "retry", "poll"},
 	"case expect":      {"errors"},
+	"transition":       {"read", "before", "after"},
 	"world": {"repo", "env", "prepare", "setup_files", "keep_dependencies", "registries", "inboxes", "credentials",
 		"guards", "setup", "cleanup", "run_objects", "mcp", "skills", "repo_git", "services", "ports", "browser", "person"},
 	"mcp server":       {"name", "url", "cmd", "credential", "header", "env"},
@@ -83,7 +84,7 @@ var forms = map[string][]string{
 	"save":                    {"state", "list", "state_list", "path", "value", "first", "type"},
 	"issue":                   {"credential", "each", "parts", "required"},
 	"test":                    {"name", "case", "wording", "harness", "record", "record_file", "judge", "expect"},
-	"test record":             {"requests", "replies", "files", "fetches", "searches", "commands", "graded", "state", "vars", "tool_calls", "edits", "secrets", "run_id", "run_date", "placeholders", "start_files", "emails"},
+	"test record":             {"requests", "replies", "files", "fetches", "searches", "commands", "graded", "state", "vars", "tool_calls", "edits", "secrets", "run_id", "run_date", "placeholders", "start_files", "emails", "run_token", "exercise", "verify"},
 	"test email":              {"inbox", "from", "subject", "text", "turn"},
 	"test placeholder":        {"credential", "part", "value"},
 	"test request":            {"method", "url", "status", "body", "response", "headers", "resp_headers", "turn", "blocked_by", "refused", "graded", "using"},
@@ -98,7 +99,11 @@ var forms = map[string][]string{
 	"test graded":             {"name", "exit", "checks"},
 	"test tool call":          {"server", "tool", "args", "result", "turn"},
 	"test edit":               {"path", "content", "turn"},
-	"test expect":             {"passed", "fails", "holds", "not_holds"},
+	"test expect":             {"passed", "fails", "holds", "not_holds", "state"},
+	"test exercise":           {"ran", "failed", "void", "start", "end", "requests", "answers"},
+	"test exercise request":   {"phase", "method", "url", "status", "body", "response", "using", "at"},
+	"test exercise answer":    {"id", "method", "url", "status", "response"},
+	"test verify read":        {"phase", "at", "url", "status", "response"},
 }
 
 // strayWrites is P1's stray_writes: checks.StrayWrites.
