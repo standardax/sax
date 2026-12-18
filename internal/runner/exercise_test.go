@@ -452,10 +452,11 @@ func TestCollectExerciseUnknownPhase(t *testing.T) {
 }
 
 // Each writer of the host file changes its own fields and keeps the others': the exercise's phase
-// doesn't clear what the host's meter posted, nor grading's start the session's mark.
+// doesn't clear what the host's meter posted, nor grading's start the session's mark; the exercise's
+// phase carries the run's token, which the proxy keeps out of its secret redaction.
 func TestHostSpendWritesKeepFields(t *testing.T) {
 	sb := &exSandbox{}
-	r := &run{ctx: context.Background(), rec: &rec.Record{}, sb: sb}
+	r := &run{ctx: context.Background(), rec: &rec.Record{RunToken: "sxt0000000000042"}, sb: sb}
 	r.spec.MaxRequests = 3
 	if err := r.writeHostSpend(func(h *proxy.HostSpend) { h.USD, h.Uncounted = 1.5, 1 }); err != nil {
 		t.Fatal(err)
@@ -465,7 +466,7 @@ func TestHostSpendWritesKeepFields(t *testing.T) {
 	}
 	r.beginGrading()
 	last := sb.writes[len(sb.writes)-1]
-	if last.USD != 1.5 || last.Uncounted != 1 || !last.Session || !last.Grading || last.Exercise != rec.PhaseStartup {
+	if last.USD != 1.5 || last.Uncounted != 1 || !last.Session || !last.Grading || last.Exercise != rec.PhaseStartup || last.RunToken != "sxt0000000000042" {
 		t.Errorf("host file %+v", last)
 	}
 }

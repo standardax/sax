@@ -183,6 +183,7 @@ func (r *run) setExercisePhase(phase string) error {
 	return r.writeHostSpend(func(h *proxy.HostSpend) {
 		h.Exercise = phase
 		h.Session = h.Session || r.spec.MaxRequests > 0
+		h.RunToken = r.rec.RunToken // the proxy keeps a vendor's echo of it (HostSpend.RunToken)
 	})
 }
 
