@@ -519,7 +519,7 @@ needs its row in the table, by hand.
 
 - `internal/suite`: 230 lines; imports bundle, detect, llm, manifest, measure, pattern, rec, redact, runner, sandbox, srcscan, verdict.
 
-- `internal/summary`: 680 lines; imports checkcatalog, runfiles, verdict.
+- `internal/summary`: 920 lines; imports checkcatalog, runfiles, verdict.
 
 - `internal/textfmt`: 320 lines; imports nothing from the module.
 

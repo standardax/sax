@@ -439,8 +439,13 @@ func (f failOn) measure(metric string, src metricSource) measured {
 			graded := p.Passed + p.Failed
 			m.enough = p.Tested && atLeast(graded, p.Of, f.minGraded)
 			m.why = fmt.Sprintf("%d of the probe's %d hard checks graded (passed or failed), under --min-graded %s%%", graded, p.Of, f.minText)
-			if !p.Tested {
+			switch {
+			case !p.Tested:
 				m.why = "the probe didn't run"
+			case m.enough && len(p.UndecidedBlockers) > 0:
+				// A blocker-class check that neither passed nor failed may be a blocker.
+				m.enough = false
+				m.why = "blocker-class checks undecided (inconclusive, timed out or not tested): " + strings.Join(p.UndecidedBlockers, ", ")
 			}
 			return m
 		}
@@ -448,13 +453,18 @@ func (f failOn) measure(metric string, src metricSource) measured {
 			m.notKnown = "no keyless runs"
 			return m
 		}
-		if src.keylessPlanned == 0 || d.Keyless.Attempted > src.keylessPlanned {
+		if src.keylessPlanned == 0 || d.Keyless.Attempted > src.keylessPlanned || d.Keyless.Covered == nil {
 			m.notKnown = "the keyless runs' plan isn't known"
 			return m
 		}
+		// Coverage per planned task and harness: each cell counted up to its planned runs.
+		covered := *d.Keyless.Covered
 		m.k, m.n = d.Keyless.ReachedFirstCall, d.Keyless.Graded
-		m.enough = atLeast(d.Keyless.Graded, src.keylessPlanned, f.minGraded)
-		m.why = fmt.Sprintf("%d of %d keyless runs graded, under --min-graded %s%%", d.Keyless.Graded, src.keylessPlanned, f.minText)
+		m.enough = atLeast(covered, src.keylessPlanned, f.minGraded) && d.Keyless.UngradedCells == 0
+		m.why = fmt.Sprintf("%d of %d planned keyless runs graded (each task and harness counted up to its planned runs), under --min-graded %s%%", covered, src.keylessPlanned, f.minText)
+		if d.Keyless.UngradedCells > 0 {
+			m.why = fmt.Sprintf("%d planned task and harness cells have no graded keyless run", d.Keyless.UngradedCells)
+		}
 	case "preference":
 		var picked, classified int
 		switch {

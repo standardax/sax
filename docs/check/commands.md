@@ -67,8 +67,8 @@ pick study judge themselves alone, so their `-run-dir` must be new or empty; a r
 |---|---|
 | `experience.fail_rate` | failed / graded (passed and failed) |
 | `experience.pass_rate`, `experience.fact_pass_rate` | passes (fact-proved passes) / graded |
-| `discover.blockers` | the probe's failed blocker checks (a count), judged only when graded (passed or failed) hard checks are at least `--min-graded` of the probe's hard checks |
-| `discover.keyless_reach_rate` | keyless runs that reached a first call / keyless runs graded |
+| `discover.blockers` | the probe's failed blocker checks (a count), judged only when graded (passed or failed) hard checks are at least `--min-graded` of the probe's hard checks and no blocker check is undecided (inconclusive, timed out or not tested) |
+| `discover.keyless_reach_rate` | keyless runs that reached a first call / keyless runs graded, judged when the planned runs graded (each task and harness counted up to its planned runs) are at least `--min-graded` of those planned and every planned task and harness has one |
 | `preference.pick_share` | answers picking the product / classified answers (open prompts; the memory baseline left out) |
 | `preference.h2h_win_rate:<id>` | a head-to-head's answers picking the product / its classified answers |
 
@@ -123,7 +123,7 @@ Unchanged: `sax-check -config F` with any of its flags (`-keyed`, `-no-pick`, `-
 `preference run` on a config suite whose pick studies are its own (`picks`, no `pick`) runs them in the cases' mode.
 `discover keyless` always runs with `-keyless`, and refuses any other `-keyless` value; `report rebuild` and
 `preference reclassify` refuse a `-report` or `-reclassify` of yours. A v2 config refuses a `-suite-dir` of yours
-outside its own folder. Flags before `--` (`-assert`, `-status-only`, `-sax-dir`, `-inventory`) carry over; a
+other than its own folder, in every pillar. Flags before `--` (`-assert`, `-status-only`, `-sax-dir`, `-inventory`) carry over; a
 `-mode` the file doesn't decide is written out (`experience run -mode keyed` runs a config suite's own tasks with the
 key). `report`, `judge`, `pin`, `accept` and `mcp-auth` take any `-mode` (`keyless` and `pick` too). A Go suite's command
 also takes `experience` for `run` and `preference` for `pick`. The new forms take no `--`; a pillar flag's value that

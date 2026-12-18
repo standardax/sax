@@ -148,6 +148,9 @@ type SummaryProbe struct {
 	NotTested    int      `json:"not_tested"`
 	Blockers     []string `json:"blockers,omitempty"`
 	Hygiene      []string `json:"hygiene,omitempty"`
+	// UndecidedBlockers are the blocker-class checks (Blockers' kind) that neither passed nor
+	// failed: inconclusive, timed out or not tested. Any of them may be a blocker.
+	UndecidedBlockers []string `json:"undecided_blockers,omitempty"`
 }
 
 // SummaryKeyless are the keyless runs: of the planned, the ones made, the graded (complete and
@@ -162,6 +165,12 @@ type SummaryKeyless struct {
 	Void             int      `json:"void"`
 	NotRun           int      `json:"not_run"`
 	ReachRate        *float64 `json:"reach_rate"` // ReachedFirstCall / Graded; null when none was graded
+	// Covered are the graded runs of the planned task and harness cells, each cell counted up to
+	// its planned runs: extra runs of one task never stand for another's missing ones. Nil when
+	// no keyless run was planned.
+	Covered *int `json:"covered,omitempty"`
+	// UngradedCells are the planned task and harness cells with no graded run at all.
+	UngradedCells int `json:"ungraded_cells,omitempty"`
 }
 
 // SummaryPreference is the pick study's open prompts: Picked of Classified answers, with the

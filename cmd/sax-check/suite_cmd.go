@@ -360,6 +360,9 @@ func prepareSuiteCommand(c *Config, mode string, l cmdLine, cfgDir string, stder
 	if err != nil {
 		return p, err
 	}
+	if hasDir && c.expansion != nil && !sameDir(cfgDir, explicitDir) {
+		return p, errV2SuiteDir
+	}
 	if !takesSuiteDir(cmdName) {
 		return p, nil
 	}
@@ -790,7 +793,7 @@ func casesValidateFlags(l cmdLine, stderr io.Writer) (cmdLine, bool, bool, int) 
 }
 
 // casesForward is the command and the -suite-dir a config suite's command gets: its folder, unless
-// the command was given one; a v2 config refuses one outside its folder (its files, repo and
+// the command was given one; a v2 config refuses any but its own folder (its files, repo and
 // setup_files, were confined to it when it loaded: a run must read them from there).
 func casesForward(c *saxconfig.Config, l cmdLine, cfgDir string) ([]string, error) {
 	cmdName := l.name
@@ -800,8 +803,8 @@ func casesForward(c *saxconfig.Config, l cmdLine, cfgDir string) ([]string, erro
 		return nil, err
 	case takesSuiteDir(cmdName) && !has:
 		return []string{cmdName, "-suite-dir", cfgDir}, nil
-	case has && c.Expansion != nil && !within(cfgDir, dir):
-		return nil, errors.New("-suite-dir: a v2 config's runs read its files from its own folder: leave -suite-dir out (or give that folder)")
+	case has && c.Expansion != nil && !sameDir(cfgDir, dir):
+		return nil, errV2SuiteDir
 	}
 	return []string{cmdName}, nil
 }
@@ -818,25 +821,27 @@ func configParallel(c *saxconfig.Config, l cmdLine) []string {
 	return []string{"-parallel", strconv.Itoa(c.Vendor.Limits.Parallel)}
 }
 
-// within reports whether dir is base or a folder inside it (both made absolute, links followed;
-// a dir that doesn't exist isn't).
-func within(base, dir string) bool {
+// errV2SuiteDir refuses a v2 config's -suite-dir that isn't its own folder: its expansion's
+// digest covers the files, repos and setup_files in that folder, and a run reads them (and
+// sax.lock) from its -suite-dir.
+var errV2SuiteDir = errors.New("-suite-dir: a v2 config's runs read its files from its own folder: leave -suite-dir out (or give that folder)")
+
+// sameDir reports whether dir is base itself (both made absolute, links followed; a dir that
+// doesn't exist isn't): a folder inside base isn't.
+func sameDir(base, dir string) bool {
 	b, err1 := filepath.Abs(base)
 	d, err2 := filepath.Abs(dir)
 	if err1 != nil || err2 != nil {
 		return false
 	}
-	// Where they are, links followed: a link inside base to elsewhere isn't inside it.
 	if r, err := filepath.EvalSymlinks(b); err == nil {
 		b = r
 	}
-	if r, err := filepath.EvalSymlinks(d); err == nil {
-		d = r
-	} else {
+	r, err := filepath.EvalSymlinks(d)
+	if err != nil {
 		return false
 	}
-	rel, err := filepath.Rel(b, d)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	return b == r
 }
 
 // runConfigTests runs a config's tests and guard tests, a line each: exit 1 when one fails.
