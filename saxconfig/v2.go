@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/standardax/sax/checks"
@@ -33,6 +35,9 @@ var notYet = map[string]string{
 func (l *loader) readSuiteVersion() {
 	l.version = suiteV1
 	n := l.root.get("suite_version")
+	if n != nil {
+		l.version = 0 // until it reads as 1 or 2: a wrong one is reported once, not at every key
+	}
 	if n == nil {
 		return
 	}
@@ -52,6 +57,9 @@ func (l *loader) readSuiteVersion() {
 func (l *loader) v2(n *node, what string) bool {
 	if n == nil {
 		return false
+	}
+	if l.version == 0 {
+		return false // suite_version itself is wrong, and said so
 	}
 	if l.version < suiteV2 {
 		l.bad(n.path, `%s needs "suite_version": 2 at the top of the config (a sax that predates it refuses it, never ignores it)`, what)
@@ -115,7 +123,9 @@ func (l *loader) readExercise(n *node) {
 	}
 	if s := run.get("start"); s == nil {
 		l.bad(run.path, `exercise.run needs "start": the command that starts the app, as a list ("npm", "start")`)
-	} else if argv := l.strs(s); len(argv) == 0 {
+	} else if s.kind != 'a' {
+		l.bad(s.path, `start is a list, the program and its arguments: ["npm", "start"]`)
+	} else if argv := l.strs(s); len(argv) == 0 || argv[0] == "" {
 		l.bad(s.path, "start is empty: give the command that starts the app")
 	}
 	if r := run.get("ready"); r == nil {
@@ -157,10 +167,11 @@ func (l *loader) readExerciseRequest(q *node, ids map[string]bool) {
 	if !l.object(q, "exercise request") {
 		return
 	}
-	id, _ := l.str(q.get("id"))
+	id, isStr := l.str(q.get("id"))
 	switch {
 	case q.get("id") == nil:
 		l.bad(q.path, `an exercise request needs "id" (its phase is "request:<id>")`)
+	case !isStr:
 	case !exerciseIDRE.MatchString(id):
 		l.bad(q.at("id"), "id %q: lowercase letters, digits, - and _, starting with a letter, at most 40", id)
 	case ids[id]:
@@ -188,31 +199,47 @@ func (l *loader) readExerciseRequest(q *node, ids map[string]bool) {
 	if b := q.get("body"); b != nil && (method == "get" || method == "delete") {
 		l.bad(b.path, "a %s request has no body here", strings.ToUpper(method))
 	}
-	if h := q.get("headers"); h != nil {
-		for k := range l.strMap(h) {
-			switch strings.ToLower(k) {
-			case "host", "content-length", "transfer-encoding", "connection", "proxy-authorization":
-				l.bad(h.at(k), "%s is set by sax, not the exercise", k)
-			}
+	l.ownHeaders(q.get("headers"), "the exercise")
+	l.seconds(q.get("within"), maxExerciseRequest)
+}
+
+// ownHeaders refuses, in headers h, those sax sets itself (who names the step).
+func (l *loader) ownHeaders(h *node, who string) {
+	if h == nil {
+		return
+	}
+	l.strMap(h)
+	if h.kind != 'o' {
+		return
+	}
+	for _, k := range h.keys {
+		switch strings.ToLower(k) {
+		case "host", "content-length", "transfer-encoding", "connection", "proxy-authorization":
+			l.bad(h.at(k), "%s is set by sax, not %s", k, who)
 		}
 	}
-	l.seconds(q.get("within"), maxExerciseRequest)
 }
 
 // localURL checks u is an http URL on localhost or 127.0.0.1, with a port, where the exercise
 // reaches the app; templates ({{run.token}}) may sit in its path and query when tmpl is set.
 func (l *loader) localURL(path, u string, tmpl bool) {
+	plain := u
 	if tmpl {
-		u = runTokenRE.ReplaceAllString(u, "token")
+		plain = runTokenRE.ReplaceAllString(u, "token")
 	}
-	p, err := url.Parse(u)
-	if err != nil || p.Scheme != "http" || (p.Hostname() != "localhost" && p.Hostname() != "127.0.0.1") || p.Port() == "" || p.User != nil {
+	if strings.Contains(plain, "{{") {
+		l.bad(path, "%q: the only template here is {{run.token}}", u)
+		return
+	}
+	p, err := url.Parse(plain)
+	port, perr := strconv.Atoi(p.Port())
+	if err != nil || p.Scheme != "http" || (p.Hostname() != "localhost" && p.Hostname() != "127.0.0.1") || perr != nil || port < 1 || port > 65535 || p.User != nil {
 		l.bad(path, "%q: want an http URL on localhost or 127.0.0.1 with a port (http://localhost:3000/...): the exercise reaches only the app in the sandbox", u)
 	}
 }
 
-// upperRE is an HTTP method's name.
-var upperRE = regexp.MustCompile(`^[A-Z]+$`)
+// httpMethods are the methods an expected error's endpoint may name (or *).
+var httpMethods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 
 // runTokenRE is the run token's template: {{run.token}}, spaces inside the braces allowed.
 var runTokenRE = regexp.MustCompile(`\{\{\s*run\.token\s*\}\}`)
@@ -259,12 +286,24 @@ func (l *loader) readVerify(n *node) {
 				l.bad(m.path, "a verify step reads: GET or HEAD, not %q", mv)
 			}
 		}
-		if s.get("url") == nil {
+		if u := s.get("url"); u == nil {
 			l.bad(s.path, `a verify step needs "url"`)
+		} else if us, ok := l.str(u); ok && !strings.HasPrefix(us, "https://") {
+			l.bad(u.path, "%q: a verify step reads the vendor over https", us)
 		}
-		if s.get("credential") == nil {
+		if c := s.get("credential"); c == nil {
 			l.bad(s.path, `a verify step needs "credential": the key sax reads the vendor with`)
+		} else if name, ok := l.str(c); ok {
+			if _, known := l.creds[name]; !known {
+				l.bad(c.path, "no credential %q", name)
+			}
 		}
+		for _, k := range []string{"auth", "retry", "poll"} {
+			if v := s.get(k); v != nil {
+				l.object(v, k)
+			}
+		}
+		l.ownHeaders(s.get("headers"), "a verify step")
 	}
 }
 
@@ -285,7 +324,7 @@ func (l *loader) readCaseExpect(n *node) {
 	}
 	for _, k := range e.keys {
 		m, p, ok := strings.Cut(k, " ")
-		if k != strings.TrimSpace(k) || !ok || !(m == "*" || upperRE.MatchString(m)) || !strings.HasPrefix(p, "/") ||
+		if k != strings.TrimSpace(k) || !ok || !(m == "*" || slices.Contains(httpMethods, m)) || !strings.HasPrefix(p, "/") || strings.Contains(p, "?") ||
 			(checks.Rule{Endpoint: k}).Validate() != nil {
 			l.bad(e.at(k), `%q: want "METHOD /path" (METHOD or *; {id} for one segment, a trailing /* for the rest)`, k)
 		}
