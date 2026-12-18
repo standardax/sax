@@ -444,7 +444,7 @@ func (r *Record) stateCands() []packCand {
 func requestItem(id, who string, q rec.Request) evidenceItem {
 	st := q.Status
 	it := evidenceItem{ID: id, Method: q.Method, URL: q.URL, Status: &st, Blocked: q.Blocked, Refused: q.Refused,
-		Replayed: q.Replay != "" && q.Replay != "miss", EdgeBlocked: edgeMarked(q.RespHeader),
+		Replayed: q.Replay != "" && q.Replay != "miss", EdgeBlocked: edgeMarkedHeader(q.RespHeader),
 		Sent: ptr(string(q.Body)), Answer: ptr(string(q.RespBody))}
 	switch {
 	case q.Blocked != "":
@@ -463,18 +463,9 @@ func requestItem(id, who string, q rec.Request) evidenceItem {
 	return it
 }
 
-// edgeMarked reports whether a CDN's or WAF's edge marked the answer as its own (answerOf's rule).
-func edgeMarked(h map[string][]string) bool {
-	hh := http.Header(h)
-	get := func(k string) string {
-		for name, vs := range hh {
-			if strings.EqualFold(name, k) && len(vs) > 0 {
-				return vs[0]
-			}
-		}
-		return ""
-	}
-	return strings.Contains(strings.ToLower(get("Cf-Mitigated")), "challenge") || get("X-Vercel-Mitigated") != "" || get("X-Amzn-Waf-Action") != ""
+// edgeMarkedHeader reports whether a CDN's or WAF's edge marked the answer as its own (answerOf's rule).
+func edgeMarkedHeader(h map[string][]string) bool {
+	return edgeMarked(Request{RespHeader: http.Header(h)})
 }
 
 // recAnswer reports whether the recorded request q is an answer from the vendor's API that may
@@ -491,13 +482,14 @@ func (r *Record) recAnswer(q rec.Request, def Source) bool {
 
 // stateEligible reports whether reads[i], a verify step's read, may meet the cite floor: a read
 // after the work that the vendor answered with a 2xx and that shows the state changed. Either it
-// reads the object the exercise made (the run's token in its URL's path), or a read before it of
+// reads the object the exercise made (a step whose URL named the run's token, the token in the
+// read's URL path), or a read before it of
 // the same method and URL was answered differently. With an exercise, the reads bound it (the read
-// before after the agent's processes stopped and before the app started, the read after once it
-// was stopped); without one, the agent made an answered write between them.
+// before after the agent's processes stopped and before the app started, the read after between
+// the exercise's end and the app's stop); without one, the agent made an answered write between them.
 func (r *Record) stateEligible(reads []rec.Request, i int) bool {
 	a := reads[i]
-	if a.Phase != PhaseAfter || a.Status < 200 || a.Status >= 300 || a.Blocked != "" || a.Refused != "" || edgeMarked(a.RespHeader) {
+	if a.Phase != PhaseAfter || a.Status < 200 || a.Status >= 300 || a.Blocked != "" || a.Refused != "" || edgeMarkedHeader(a.RespHeader) {
 		return false
 	}
 	au, err := url.Parse(a.URL)
@@ -507,18 +499,18 @@ func (r *Record) stateEligible(reads []rec.Request, i int) bool {
 	var e *rec.Exercise
 	if r.exerciseCase {
 		e = r.r.Exercise
-		if e == nil || !e.Ran || e.Void != "" || a.At < e.End {
+		if e == nil || !e.Ran || e.Void != "" || a.At < e.End || e.Stopping > 0 && a.At > e.Stopping {
 			return false
 		}
 	}
-	if e != nil && r.r.RunToken != "" && strings.Contains(au.Path, r.r.RunToken) {
+	if e != nil && a.TokenURL && r.r.RunToken != "" && strings.Contains(au.Path, r.r.RunToken) {
 		return true
 	}
 	for _, b := range reads {
 		// The read before shows a state: the vendor's 2xx, or its 404 (absent), never a refusal, a
 		// challenge or a limit, which would make any answer after look like a change.
 		if b.Phase != PhaseBefore || !(b.Status >= 200 && b.Status < 300 || b.Status == 404) || b.Blocked != "" || b.Refused != "" ||
-			edgeMarked(b.RespHeader) || b.Method != a.Method || b.URL != a.URL || b.At > a.At {
+			edgeMarkedHeader(b.RespHeader) || b.Method != a.Method || b.URL != a.URL || b.At > a.At {
 			continue
 		}
 		if b.Status == a.Status && sameBody(b.RespBody, a.RespBody) {

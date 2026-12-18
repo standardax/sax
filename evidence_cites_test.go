@@ -62,6 +62,7 @@ func TestCriteriaEligibleCites(t *testing.T) {
 	ex := func(phase string, status int, u string) build {
 		return func(f *Fake) {
 			f.ExerciseRequest(phase, "POST", u, status, `{"customer": "cus_pat"}`, `{"url": "https://billing.acme.example/s/2"}`)
+			f.ExerciseAnswer("portal", "POST", "http://localhost:3000/billing/portal", 302, "")
 		}
 	}
 	for _, tc := range []struct {
@@ -111,7 +112,17 @@ func TestCriteriaEligibleCites(t *testing.T) {
 			f.RunToken("sxt0123456789abcdef0123456789abcdef")
 			f.exercise()
 			f.VerifyRead("sub", PhaseAfter, 201*time.Second, "https://api.acme.example/v1/s/sxt0123456789abcdef0123456789abcdef", 200, `{}`)
+			f.r.Verify["sub"][0].TokenURL = true
 		}, "state:sub/after", true},
+		{"the token in the path of a step that didn't name it", true, func(f *Fake) {
+			f.RunToken("sxt0123456789abcdef0123456789abcdef")
+			f.VerifyRead("sub", PhaseAfter, 201*time.Second, "https://api.acme.example/v1/s/sxt0123456789abcdef0123456789abcdef", 200, `{}`)
+		}, "state:sub/after", false},
+		{"a read after the app's stop", true, func(f *Fake) {
+			f.r.Exercise.Stopping = 210 * time.Second
+			f.VerifyRead("sub", PhaseBefore, 99*time.Second+time.Millisecond, "https://api.acme.example/v1/s/1", 200, `{"status": "trial"}`)
+			f.VerifyRead("sub", PhaseAfter, 220*time.Second, "https://api.acme.example/v1/s/1", 200, `{"status": "active"}`)
+		}, "state:sub/after", false},
 		{"the token only in the query", true, func(f *Fake) {
 			f.RunToken("sxt0123456789abcdef0123456789abcdef")
 			f.exercise()
@@ -176,6 +187,7 @@ func TestEvidencePackBounds(t *testing.T) {
 		f.ExerciseRequest(PhaseStartup, "GET", "https://api.acme.example/v1/ping", 200, "", strings.Repeat(`"\u0001"`, 600))
 	}
 	f.ExerciseRequest(PhaseRequest("portal"), "POST", sessionURL, 200, `{"customer": "cus_pat"}`, `{"url": "u"}`)
+	f.ExerciseAnswer("portal", "POST", "http://localhost:3000/billing/portal", 302, "")
 	for i := 0; i < 300; i++ {
 		f.Request("GET", "https://api.acme.example/v1/x", 404, strings.Repeat("<>&", 900))
 	}
