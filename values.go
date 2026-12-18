@@ -68,6 +68,7 @@ func absentVal(desc string, o *origin) Val {
 // from is v read from what vs read (an aggregate of them).
 func (v Val) from(vs Vals) Val {
 	v.reads, v.proves = vs.reads, vs.proves
+	v.needs = vs.org.needs()
 	return v
 }
 
@@ -477,6 +478,7 @@ func (v Vals) Has(m Matcher) Assertion {
 		proves:  proves,
 		custom:  isCustomM(m),
 		invalid: cmp.Or(invalidOf(m), v.org.invalid()),
+		needs:   appendNew(v.org.needs(), needsOfM(m)...),
 		eval: func(r *Record) outcome {
 			bm := bindM(m, r)
 			for _, x := range v.vs {
@@ -509,6 +511,7 @@ func (v Vals) Each(m Matcher) Assertion {
 		proves:  proves,
 		custom:  isCustomM(m),
 		invalid: cmp.Or(invalidOf(m), v.org.invalid()),
+		needs:   appendNew(v.org.needs(), needsOfM(m)...),
 		eval: func(r *Record) outcome {
 			if len(v.vs) == 0 {
 				return outcome{}
@@ -542,14 +545,17 @@ func (v Vals) Covers(want ...any) Assertion {
 	}
 	desc := v.Describe() + " include " + joinOr(ds, "and")
 	reads, proves := v.reads, v.proves
+	needs := v.org.needs()
 	for _, w := range want {
 		r, p := classOfOp(operandOf(w))
 		reads, proves = stronger(reads, r), stronger(proves, p)
+		needs = appendNew(needs, needsOfOp(operandOf(w))...)
 	}
 	return Assertion{
 		desc:   desc,
 		reads:  reads,
 		proves: proves,
+		needs:  needs,
 		eval: func(r *Record) outcome {
 			for _, w := range want {
 				wv, ok := operandOf(w).bind(r).value()

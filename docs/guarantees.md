@@ -2545,7 +2545,10 @@ and the agent's processes and secrets out of the app's reach; what the app does 
 - The app runs as the agent's user, in the agent's folder, with only its own environment: `PATH`, `HOME`, World.Env,
   the proxy's settings, the agent variables of the credentials the agent was given or handed over (placeholders; a
   signing credential's real value) and the provider's SMTP server. Every other variable of the container is unset, and
-  no value is on any command line, on the host or in the container (`TestExerciseNoValueOnArgv`, `TestExerciseDocker`).
+  no value is on any command line, on the host or in the container; a multiline value (a PEM key) is one variable, never
+  read as more (`TestExerciseNoValueOnArgv`, `TestAppScriptMultilineValues`, `TestExerciseDocker`). The app's log is
+  redacted whole before it's split, and each long line of a multiline real value is redacted on its own, so a tail cut
+  inside a key keeps none of it (`TestSecretLinesRedacted`).
 - The proxy stamps a request as the app's (source `exercise`) only when it comes from the agent's container on a
   connection accepted while the host's file named an exercise phase, with the phase read when the request arrives,
   before its body. A request on a connection opened earlier (a kept-alive tunnel, a plain HTTP connection, a CONNECT

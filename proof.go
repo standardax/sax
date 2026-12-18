@@ -505,8 +505,14 @@ func opTies(o operand) bool {
 	return false
 }
 
-// needsOfOp is the evidence the operand o was read from that only some records hold.
-func needsOfOp(o operand) []string { return o.org().needs() }
+// needsOfOp is the evidence the operand o was read from that only some records hold: its
+// origin's, and an aggregate's (Val.needs).
+func needsOfOp(o operand) []string {
+	if v, ok := o.x.(Val); ok {
+		return appendNew(v.org.needs(), v.needs...)
+	}
+	return o.org().needs()
+}
 
 // needs is the evidence a value from o reads that only some records hold: its set's, or its
 // parts' for a Join or a Format.
@@ -515,12 +521,15 @@ func (o *origin) needs() []string {
 		return nil
 	}
 	var out []string
-	if o.kind == "set" {
+	switch o.kind {
+	case "set":
 		out = appendNew(out, o.set.needsOf()...)
+	case "runtoken":
+		out = append(out, "exercise") // made only when the exercise runs
 	}
 	for _, p := range o.parts {
 		if v, ok := p.(Val); ok {
-			out = appendNew(out, v.org.needs()...)
+			out = appendNew(out, needsOfOp(operand{x: v})...)
 		}
 	}
 	return out

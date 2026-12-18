@@ -43,6 +43,13 @@ type Record struct {
 	// evidence judge proves its task, and its cites of the agent's requests count only in the
 	// exercise and retry turns.
 	promptCase bool
+	// gradesJudgedBranch says an Either whose code branch held with what can't prove the task
+	// grades its judged branch, which may (set by judge): a suite version 2 case's (Case.V2), or
+	// one with an exercise or an exercise prompt. Elsewhere it short-circuits, as it always has.
+	gradesJudgedBranch bool
+	// inCondition says a Branch's or Switch's condition is being judged (T.condition): it decides
+	// which requirements apply and never proves the task (provingStakes).
+	inCondition bool
 	// localCase is the case's Local, with an exercise (set by judge): the app's answer to an
 	// exercise request, holding the run's token, may prove its task (ReadsExerciseAnswer).
 	localCase bool
