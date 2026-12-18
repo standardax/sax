@@ -242,10 +242,19 @@ func (r *Record) evidenceJSON() ([]byte, map[string]bool, map[string]bool, error
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	// Every field was redacted as it was added; this pass catches what only the whole shows.
+	// Every field was redacted as it was added; this pass catches what only the whole shows. What
+	// the judge reads is the redacted pack, so its ids and eligible items are read back from it.
 	if s := r.bundler().Redact(string(b)); s != string(b) {
-		if !json.Valid([]byte(s)) {
+		var back evidencePack
+		if err := json.Unmarshal([]byte(s), &back); err != nil {
 			return nil, nil, nil, errors.New("the evidence pack couldn't be redacted whole, so it isn't sent")
+		}
+		ids, eligible = map[string]bool{}, map[string]bool{}
+		for _, it := range back.Items {
+			ids[it.ID] = true
+			if it.Eligible {
+				eligible[it.ID] = true
+			}
 		}
 		b = []byte(s)
 	}
