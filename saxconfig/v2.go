@@ -12,8 +12,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/standardax/sax"
 	"github.com/standardax/sax/checks"
+	"github.com/standardax/sax/internal/saxhook"
 )
 
 // The suite versions this sax reads.
@@ -25,11 +28,12 @@ const (
 // notYet are the version-2 case keys this build validates but can't grade yet: a config that
 // uses one is refused, never run or graded as if the key weren't there.
 var notYet = map[string]string{
-	"exercise": "trying the work with an exercise",
-	"verify":   "verify steps",
 	"criteria": "criteria (the evidence judge)",
-	"expect":   "a case's expected errors",
 }
+
+// exerciseGrade is the name graded_requests gives the exercised app's requests in version 2: a
+// grading command can't take it there.
+const exerciseGrade = "exercise"
 
 // readSuiteVersion reads the config's "suite_version": 1 when it has none.
 func (l *loader) readSuiteVersion() {
@@ -68,9 +72,18 @@ func (l *loader) v2(n *node, what string) bool {
 	return true
 }
 
-// readCaseV2 validates a case's version-2 keys (exercise, verify, criteria, expect), each only
-// under "suite_version": 2, and refuses any this build can't grade yet.
-func (l *loader) readCaseV2(n *node) {
+// readCaseV2 reads a case's version-2 keys (exercise, verify, criteria, expect) into c, each only
+// under "suite_version": 2, and refuses any this build can't grade yet. It sets the loader's
+// verifyNames and exerciseIDs for the case's checks.
+func (l *loader) readCaseV2(n *node, c *sax.Case) {
+	l.verifyNames, l.exerciseIDs = nil, nil
+	if l.version >= suiteV2 {
+		for _, g := range arrOf(n.get("grade")) {
+			if name, _ := l.str(g.get("name")); name == exerciseGrade {
+				l.bad(g.at("name"), "a grading command can't be named %q in version 2: graded_requests %q reads the exercised app's requests", exerciseGrade, exerciseGrade)
+			}
+		}
+	}
 	for _, k := range []string{"exercise", "verify", "criteria", "expect"} {
 		v := n.get(k)
 		if !l.v2(v, fmt.Sprintf("a case's %q", k)) {
@@ -78,15 +91,30 @@ func (l *loader) readCaseV2(n *node) {
 		}
 		switch k {
 		case "exercise":
+			before := len(l.problems)
 			l.readExercise(v)
+			if len(l.problems) == before {
+				c.Exercise = l.lowerExercise(v.get("run"))
+				l.exerciseIDs = map[string]bool{}
+				for _, q := range c.Exercise.Requests {
+					l.exerciseIDs[q.ID] = true
+				}
+			}
 		case "verify":
 			l.readVerify(v)
+			l.verifyNames = map[string]bool{}
+			for _, s := range arrOf(v) {
+				if name, ok := l.str(s.get("name")); ok {
+					c.Verify = append(c.Verify, name)
+					l.verifyNames[name] = true
+				}
+			}
 		case "criteria":
 			if s, ok := l.str(v); ok && strings.TrimSpace(s) == "" {
 				l.bad(v.path, "criteria is empty: say what the evidence must show for the task to count as done")
 			}
 		case "expect":
-			l.readCaseExpect(v)
+			c.ExpectErrors = l.readCaseExpect(v)
 		}
 		if what, ok := notYet[k]; ok {
 			l.bad(v.path, "this sax can't grade %s yet: a config that uses %q needs a newer sax", what, k)
@@ -309,19 +337,20 @@ func (l *loader) readVerify(n *node) {
 
 // readCaseExpect validates a case's expect: {"errors": {"METHOD /path": [statuses]}}, the error
 // answers the task asks for on purpose.
-func (l *loader) readCaseExpect(n *node) {
+func (l *loader) readCaseExpect(n *node) []sax.ExpectedError {
 	if !l.object(n, "case expect") {
-		return
+		return nil
 	}
 	e := n.get("errors")
 	if e == nil {
 		l.bad(n.path, `expect needs "errors": {"GET /v1/jobs/{id}": [404]}`)
-		return
+		return nil
 	}
 	if e.kind != 'o' || len(e.keys) == 0 {
 		l.bad(e.path, `want an object of endpoints and the error statuses the task asks for: {"GET /v1/jobs/{id}": [404]}`)
-		return
+		return nil
 	}
+	var out []sax.ExpectedError
 	for _, k := range e.keys {
 		m, p, ok := strings.Cut(k, " ")
 		if k != strings.TrimSpace(k) || !ok || !(m == "*" || slices.Contains(httpMethods, m)) || !strings.HasPrefix(p, "/") || strings.Contains(p, "?") ||
@@ -333,10 +362,270 @@ func (l *loader) readCaseExpect(n *node) {
 			l.bad(v.path, "want a list of statuses, at least one")
 			continue
 		}
+		x := sax.ExpectedError{Endpoint: k}
 		for _, s := range v.arr {
 			if c, ok := l.integer(s); ok && (c < 400 || c > 599) {
 				l.bad(s.path, "%d isn't an error status (400 to 599)", c)
+			} else if ok {
+				x.Statuses = append(x.Statuses, c)
+			}
+		}
+		out = append(out, x)
+	}
+	return out
+}
+
+// arrOf is n's elements when it's a list, else none.
+func arrOf(n *node) []*node {
+	if n == nil || n.kind != 'a' {
+		return nil
+	}
+	return n.arr
+}
+
+// secondsOf is n's seconds as a duration, def when n is absent.
+func (l *loader) secondsOf(n *node, def time.Duration) time.Duration {
+	if n == nil {
+		return def
+	}
+	v, _ := l.num(n)
+	return time.Duration(v * float64(time.Second))
+}
+
+// lowerExercise is a valid exercise run's plain data (sax.Exercise), its waits defaulted.
+func (l *loader) lowerExercise(run *node) *sax.Exercise {
+	ready := run.get("ready")
+	u, _ := l.str(ready.get("get"))
+	x := &sax.Exercise{Start: l.strs(run.get("start")), Ready: sax.ExerciseReady{URL: u, Within: l.secondsOf(ready.get("within"), 60*time.Second)}}
+	for _, q := range run.get("requests").arr {
+		r := sax.ExerciseRequest{Header: l.strMap(q.get("headers")), Within: l.secondsOf(q.get("within"), 20*time.Second)}
+		r.ID, _ = l.str(q.get("id"))
+		for _, m := range exerciseMethods {
+			if v := q.get(m); v != nil {
+				r.Method = strings.ToUpper(m)
+				r.URL, _ = l.str(v)
+			}
+		}
+		if b := q.get("body"); b != nil {
+			r.Body = b.raw()
+		}
+		x.Requests = append(x.Requests, r)
+	}
+	s := run.get("settle")
+	x.Settle = sax.ExerciseSettle{Within: l.secondsOf(s.get("within"), 10*time.Second), UntilIdle: l.secondsOf(s.get("until_idle"), 2*time.Second)}
+	return x
+}
+
+// v2Selector is the base of a version-2 selector: {"exercise_answers": "<id>" or "*"} (the app's
+// answers to the exercise's requests) or {"verify_reads": "<name>"} (a verify step's reads).
+func (l *loader) v2Selector(start string, v *node) *selector {
+	if !l.v2(v, quoteKey(start)) {
+		return nil
+	}
+	name, ok := l.str(v)
+	if !ok {
+		return nil
+	}
+	if start == "verify_reads" {
+		if l.verifyNames != nil && !l.verifyNames[name] {
+			l.bad(v.path, "no verify step %q in this case", name)
+			return nil
+		}
+		return &selector{kind: "requests", b: func(e env) any { return e.r.VerifyReads(name) }}
+	}
+	if name == "*" {
+		return &selector{kind: "requests", b: func(e env) any { return e.r.Exercise().Answers() }}
+	}
+	if l.exerciseIDs != nil && !l.exerciseIDs[name] {
+		l.bad(v.path, "no exercise request %q in this case", name)
+		return nil
+	}
+	return &selector{kind: "requests", b: func(e env) any { return e.r.Exercise().Answers().Phase(sax.PhaseRequest(name)) }}
+}
+
+// v2Filter is a version-2 request filter: "phase" (a phase or a list of them; "request:*" for any
+// request's) or "expected_error": true.
+func (l *loader) v2Filter(k string, v *node) filterB {
+	if !l.v2(v, quoteKey(k)) {
+		return nil
+	}
+	if k == "expected_error" {
+		if !l.isTrue(v) {
+			return nil
+		}
+		return func(_ env, x any) any { return x.(sax.Requests).ExpectedError() }
+	}
+	phases := l.strs(v)
+	for i, p := range phases {
+		id, req := strings.CutPrefix(p, "request:")
+		switch {
+		case p == "startup", p == "settle", p == "before", p == "after", p == "request:*":
+		case req && l.exerciseIDs != nil && !l.exerciseIDs[id]:
+			l.bad(v.path, "phase %q: no exercise request %q in this case", p, id)
+		case req:
+		default:
+			at := v.path
+			if v.kind == 'a' {
+				at = v.arr[i].path
+			}
+			l.bad(at, `phase %q: want "startup", "request:<id>", "request:*", "settle", "before" or "after"`, p)
+		}
+	}
+	if len(phases) == 0 {
+		return nil
+	}
+	return func(_ env, x any) any { return x.(sax.Requests).Phase(phases...) }
+}
+
+// transition reads {"transition": {"read": "<verify step>", "before": {filters}, "after": {filters}}}:
+// the vendor's state, read by the verify step, changed from what before keeps to what after keeps.
+func (l *loader) transition(v *node, c ctx) assertB {
+	if !l.v2(v, `"transition"`) || !l.object(v, "transition") {
+		return nil
+	}
+	name, _ := l.str(v.get("read"))
+	if v.get("read") == nil {
+		l.bad(v.path, `transition needs "read": the verify step whose reads it compares`)
+		return nil
+	}
+	if l.verifyNames != nil && !l.verifyNames[name] {
+		l.bad(v.at("read"), "no verify step %q in this case", name)
+		return nil
+	}
+	side := func(k string) func(env) func(sax.Requests) sax.Requests {
+		n := v.get(k)
+		if n == nil || n.kind != 'o' || len(n.keys) == 0 {
+			l.bad(v.path, `transition needs %q: the filters its read %s the work must meet ({"with_resp": {"status": "active"}}, {"status": 404})`, k, k)
+			return nil
+		}
+		for _, f := range n.keys {
+			if f == "phase" || contains(commonFiltersOf("requests"), f) {
+				l.bad(n.at(f), "%q: a transition compares one read before and one after", f)
+				return nil
+			}
+		}
+		base := &selector{kind: "requests", b: func(e env) any { return e.x }}
+		s := l.applyFilters(base, n, n.keys, c)
+		if s == nil {
+			return nil
+		}
+		return func(e env) func(sax.Requests) sax.Requests {
+			return func(x sax.Requests) sax.Requests { ee := e; ee.x = x; return s.b(ee).(sax.Requests) }
+		}
+	}
+	before, after := side("before"), side("after")
+	if before == nil || after == nil {
+		return nil
+	}
+	if l.canon(v.get("before"), 0) == l.canon(v.get("after"), 0) {
+		l.bad(v.path, "before and after are the same: a transition needs a state after that the state before doesn't meet")
+		return nil
+	}
+	return func(e env) sax.Assertion { return e.r.Transition(name, before(e), after(e)) }
+}
+
+// testRecordV2 reads a test record's version-2 parts: "run_token", "exercise" (what the exercise
+// did: its requests through the proxy, by phase, and the app's answers) and "verify" (each verify
+// step's reads, before and after).
+func (l *loader) testRecordV2(n *node) []func(*sax.Fake) {
+	var out []func(*sax.Fake)
+	if v := n.get("run_token"); l.v2(v, `a test record's "run_token"`) {
+		tok, _ := l.str(v)
+		out = append(out, func(f *sax.Fake) { f.RunToken(tok) })
+	}
+	optStr := func(x *node, k string) string { s, _ := l.str(x.get(k)); return s }
+	optInt := func(x *node, k string, def int) int {
+		if v := x.get(k); v != nil {
+			i, _ := l.integer(v)
+			return i
+		}
+		return def
+	}
+	if e := n.get("exercise"); l.v2(e, `a test record's "exercise"`) && l.object(e, "test exercise") {
+		start, end := l.secondsOf(e.get("start"), 100*time.Second), l.secondsOf(e.get("end"), 200*time.Second)
+		failed, void := optStr(e, "failed"), optStr(e, "void")
+		ran := true
+		if r := e.get("ran"); r != nil {
+			ran, _ = l.boolean(r)
+		}
+		out = append(out, func(f *sax.Fake) { f.Exercise(start, end, failed, void); f.ExerciseRan(ran) })
+		for _, q := range arrOf(e.get("requests")) {
+			if !l.object(q, "test exercise request") {
+				continue
+			}
+			phase, method, u := optStr(q, "phase"), cmpOr(optStr(q, "method"), "GET"), optStr(q, "url")
+			if phase == "" || u == "" {
+				l.bad(q.path, `an exercise request in a test record needs "phase" and "url"`)
+				continue
+			}
+			status, body, resp := optInt(q, "status", 200), optStr(q, "body"), optStr(q, "response")
+			using := l.strs(q.get("using"))
+			at, hasAt := l.secondsOf(q.get("at"), 0), q.get("at") != nil
+			out = append(out, func(f *sax.Fake) {
+				ev := f.ExerciseRequest(phase, method, u, status, body, resp)
+				if hasAt {
+					ev.At(at)
+				}
+				if len(using) > 0 {
+					saxhook.FakeUsing(ev, using...)
+				}
+			})
+		}
+		for _, a := range arrOf(e.get("answers")) {
+			if !l.object(a, "test exercise answer") {
+				continue
+			}
+			id, method, u, status, resp := optStr(a, "id"), cmpOr(optStr(a, "method"), "GET"), optStr(a, "url"), optInt(a, "status", 200), optStr(a, "response")
+			out = append(out, func(f *sax.Fake) { f.ExerciseAnswer(id, method, u, status, resp) })
+		}
+	}
+	if vr := n.get("verify"); l.v2(vr, `a test record's "verify"`) {
+		if vr.kind != 'o' {
+			l.bad(vr.path, `want {"<verify step>": [reads]}, not %s`, vr.what())
+			return out
+		}
+		for _, name := range vr.keys {
+			for _, r := range arrOf(vr.obj[name]) {
+				if !l.object(r, "test verify read") {
+					continue
+				}
+				phase, u, status, resp := optStr(r, "phase"), optStr(r, "url"), optInt(r, "status", 200), optStr(r, "response")
+				if phase != "before" && phase != "after" {
+					l.bad(r.path, `a verify read's "phase" is "before" or "after"`)
+					continue
+				}
+				at := l.secondsOf(r.get("at"), 0)
+				if r.get("at") == nil && phase == "after" {
+					at = 300 * time.Second
+				}
+				name := name
+				out = append(out, func(f *sax.Fake) { f.VerifyRead(name, phase, at, u, status, resp) })
 			}
 		}
 	}
+	return out
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+// gradedSelector is the base of a selector of requests sax itself made or recorded after the
+// session: a grading command's ({"graded_requests": "<name>"}; in version 2, "exercise" is the
+// exercised app's), the exercise's answers, a verify step's reads.
+func (l *loader) gradedSelector(start string, v *node) *selector {
+	if start != "graded_requests" {
+		return l.v2Selector(start, v)
+	}
+	name, ok := l.str(v)
+	if !ok {
+		return nil
+	}
+	if name == exerciseGrade && l.version >= suiteV2 {
+		return &selector{kind: "requests", b: func(e env) any { return e.r.Exercise().Requests() }}
+	}
+	return &selector{kind: "requests", b: func(e env) any { return e.r.Graded(name).Requests() }}
 }

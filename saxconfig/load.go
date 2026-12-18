@@ -273,6 +273,9 @@ type loader struct {
 	exampleRefs []exampleRef
 	// oc is set while a task's outcome compiles (CompileOutcome): what its assertions read.
 	oc *outcomeCompile
+	// verifyNames and exerciseIDs are the verify steps' names and the exercise's request IDs of
+	// the case being read (nil outside a version-2 case that has them).
+	verifyNames, exerciseIDs map[string]bool
 	// version is the config's suite_version (readSuiteVersion): 1 unless it says 2.
 	version int
 	// sawRef is set when an id_segment being compiled reads the run (run_id, state, var, inbox,

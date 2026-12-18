@@ -38,15 +38,20 @@ const (
 	// ReadsAnswer is never what an assertion reads, only what it proves: a response read for
 	// content from requests kept to the vendor's API (To) and to its 2xx answers (OK), which,
 	// held on an answer the proxy recorded from a credential's scope, proves a case's task.
-	ReadsAnswer   = "answer"
-	ReadsReply    = "reply"    // the agent's replies, or a judge of the conversation
-	ReadsActivity = "activity" // that calls, commands, edits or emails happened, or their statuses
-	ReadsOther    = "other"    // anything else (values setup set, the run's date, custom code)
+	ReadsAnswer = "answer"
+	// ReadsTransition is never what an assertion reads either: the vendor's state, read by sax
+	// before and after, changed as the task asks, and the change is the work's (sax.Transition).
+	ReadsTransition = "state_transition"
+	// ReadsJudgeEvidence is a judge of the run's evidence, citing it (a config's criteria).
+	ReadsJudgeEvidence = "judge_evidence"
+	ReadsReply         = "reply"    // the agent's replies, or a judge of the conversation
+	ReadsActivity      = "activity" // that calls, commands, edits or emails happened, or their statuses
+	ReadsOther         = "other"    // anything else (values setup set, the run's date, custom code)
 )
 
 // readsRank orders the classes: a higher one is stronger evidence of the outcome.
 var readsRank = map[string]int{"": 0, ReadsOther: 1, ReadsActivity: 2, ReadsReply: 3, ReadsResponse: 4, ReadsDeclared: 5,
-	ReadsWorkspace: 6, ReadsAnswer: 7, ReadsJudge: 8, ReadsProgramOutput: 9, ReadsVendorState: 10}
+	ReadsWorkspace: 6, ReadsAnswer: 7, ReadsJudgeEvidence: 8, ReadsJudge: 9, ReadsProgramOutput: 10, ReadsVendorState: 11, ReadsTransition: 12}
 
 // StrongerReads reports whether class a is stronger evidence of the outcome than b.
 func StrongerReads(a, b string) bool { return readsRank[a] > readsRank[b] }
@@ -60,7 +65,7 @@ func StrongerReads(a, b string) bool { return readsRank[a] > readsRank[b] }
 // the program wrote it.
 func ProvingReads(c string, oneOff bool) bool {
 	switch c {
-	case ReadsVendorState, ReadsProgramOutput, ReadsJudge, ReadsDeclared, ReadsAnswer:
+	case ReadsVendorState, ReadsProgramOutput, ReadsJudge, ReadsDeclared, ReadsAnswer, ReadsTransition, ReadsJudgeEvidence:
 		return true
 	case ReadsResponse:
 		return oneOff

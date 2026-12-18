@@ -104,6 +104,11 @@ func proofHint(c Case, strongest string) string {
 		"to its API (requests kept with To and OK, a config's \"to\" and \"ok\", read with WithResp or \"with_resp\", " +
 		"to a host a credential's scope covers)" + resp + "; the agent's reply alone or a workspace file the agent may have written never proves it. " +
 		"Checks that only find nothing wrong (Never, \"no real key left\", \"every call ended as expected\") can't pass a case on their own"
+	if c.Exercise != nil {
+		h = "with an exercise, only its evidence proves the task: add a deciding requirement that reads the exercised app's " +
+			"answered requests to the vendor's API in a request's phase (a config's {\"graded_requests\": \"exercise\", \"phase\": " +
+			"\"request:<id>\"}, kept with \"to\" and \"ok\", read with \"with_resp\"), or a transition across the exercise"
+	}
 	return fmt.Sprintf("%s (its strongest deciding check reads %s)", h, cmp.Or(strongest, runfiles.ReadsOther))
 }
 
@@ -214,7 +219,12 @@ func (r *Record) answerOf(q Request) bool {
 		return false
 	}
 	switch q.Source {
-	case FromPrepare, FromGrade, FromHarness, personSource:
+	case FromPrepare, FromGrade, FromHarness, FromVerify, personSource:
+		return false
+	}
+	// With an exercise, only the exercised app's requests after it answered ready prove: the
+	// agent's own may come from a script it ran while it built. Without one, the agent's do.
+	if r.exerciseCase != (q.Source == FromExercise) || q.Source == FromExercise && (q.Phase == "" || q.Phase == PhaseStartup) {
 		return false
 	}
 	h := q.RespHeader

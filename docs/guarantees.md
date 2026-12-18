@@ -586,7 +586,14 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   a case with no credential scope gets the warning (`TestAnsweredReadProves`, `TestReadOnlyCaseGradesOnTheAnswer`,
   `TestEitherAnswerAndAStrongerProof`, `TestAnsweredReadProvesACase`). A config case with a follow-up that has the
   agent try the app warns when some path proves only by such an answer to requests no follow-up turn limits
-  (`TestStageWarning`, `TestScopedProof`). sax killing a program a deciding check read is such a fault (`setup/process killed`) only when
+  (`TestStageWarning`, `TestScopedProof`). In a case with an exercise only its evidence proves the task: the exercised
+  app's answered requests after it answered ready (never the agent's own, never in `startup`), with a count needing
+  that many of them, or a transition between a verify read made after the agent's processes were stopped and one after
+  the exercise; a grading command's queries, the deliverable, declared code and `one_off` don't, the rule that the key
+  was used reads the app's calls only, and a record without the exercise or a verify step's reads isn't graded on them
+  (`TestExerciseProof`, `TestWitnessCount`, `TestTransitionAcrossExercise`, `TestLegacyRecordUnderAnExercise`,
+  `TestExerciseKeyRule`). Without one, a transition proves only with the agent's answered write between its reads, and
+  a verify read alone never proves (`TestTransition`, `TestVerifyReadAloneProvesNothing`). sax killing a program a deciding check read is such a fault (`setup/process killed`) only when
   it stopped the agent's processes inside one of the agent's turns; its stop after the session and a stopped sandbox
   never are (`TestProcessKilledFault`). Every writer and `results.Run` settle the state by the same rule, and settling again gives
   the same state (`TestSettleRules`).

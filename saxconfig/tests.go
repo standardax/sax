@@ -20,6 +20,7 @@ type testCase struct {
 	proof              sax.Proof
 	judge              string // "pass", "fail" or "": not judged
 	passed             *bool
+	state              string // the settled state it expects (version 2), "" for none
 	fails, holds, not  []string
 	reqs               []recordedReq // its record's requests: for the scope check and hints
 	recorded           bool          // its record is a recorded run's (record_file)
@@ -45,11 +46,18 @@ func (c *Config) RunTests() []TestResult {
 			pass := tc.judge == "pass"
 			stub = func(string, string) (bool, string) { return pass, "the test's judge: " + tc.judge }
 		}
-		run := saxhook.Case(cs, c.Suite).Judge(tc.proof, stub)
+		run := saxhook.Case(cs, c.Suite).Judge(tc.proof, stub) // judged and settled
 		failed := failures(run)
 		res.Failures = append(res.Failures, c.scopeFailures(tc.reqs)...)
 		if tc.passed != nil && run.Passed() != *tc.passed {
 			msg := fmt.Sprintf("want passed %v, got %v", *tc.passed, run.Passed())
+			if len(failed) > 0 {
+				msg += "; failed: " + strings.Join(failed, "; ")
+			}
+			res.Failures = append(res.Failures, msg)
+		}
+		if tc.state != "" && run.State != tc.state {
+			msg := fmt.Sprintf("want state %s, got %s (%s)", tc.state, run.State, run.StateWhy)
 			if len(failed) > 0 {
 				msg += "; failed: " + strings.Join(failed, "; ")
 			}
@@ -118,7 +126,7 @@ func (c *Config) Samples(results []TestResult) map[string]int {
 		}
 	}
 	for _, tc := range c.tests {
-		if _, counted := out[tc.caseID]; counted && tc.recorded && tc.passed != nil && *tc.passed && !failed[tc.path] {
+		if _, counted := out[tc.caseID]; counted && tc.recorded && (tc.passed != nil && *tc.passed || tc.state == verdict.StatePass) && !failed[tc.path] {
 			out[tc.caseID]++
 		}
 	}
@@ -255,11 +263,19 @@ func (l *loader) readTests(n *node, cases map[string]sax.Case) []testCase {
 				b, _ := l.boolean(p)
 				tc.passed = &b
 			}
+			if st := e.get("state"); l.v2(st, `a test's expect "state"`) {
+				tc.state, _ = l.str(st)
+				switch tc.state {
+				case verdict.StatePass, verdict.StateFail, verdict.StateNotGraded, verdict.StateVoid:
+				default:
+					l.bad(st.path, `state: want "pass", "fail", "not_graded" or "void"`)
+				}
+			}
 			tc.fails = l.strs(e.get("fails"))
 			tc.holds = l.strs(e.get("holds"))
 			tc.not = l.strs(e.get("not_holds"))
-			if tc.passed == nil && len(tc.fails)+len(tc.holds)+len(tc.not) == 0 {
-				l.bad(e.path, `expect says nothing: give "passed", "fails", "holds" or "not_holds"`)
+			if tc.passed == nil && tc.state == "" && len(tc.fails)+len(tc.holds)+len(tc.not) == 0 {
+				l.bad(e.path, `expect says nothing: give "passed", "state", "fails", "holds" or "not_holds"`)
 			}
 		} else if e == nil {
 			l.bad(tn.path, `a test needs "expect": {"passed": ..., "fails": [...], "holds": [...]}`)
@@ -362,6 +378,7 @@ func (l *loader) testRecord(n *node) []func(f *sax.Fake) {
 		return func(f *sax.Fake) { f.Graded(name, exit, checks) }
 	})
 	out = append(out, l.testRecordStand(n, each)...)
+	out = append(out, l.testRecordV2(n)...)
 	each("secrets", "test secret", func(x *node) func(*sax.Fake) {
 		name, p := optStr(x, "credential"), optStr(x, "path")
 		cr, ok := l.creds[name]

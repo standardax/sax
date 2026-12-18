@@ -462,6 +462,9 @@ type Request struct {
 	Source     Source
 	Turn       string
 	At         time.Duration
+	// Phase is when in the exercise the app made it (PhaseStartup, PhaseRequest(id),
+	// PhaseSettle), or a verify read's (PhaseBefore, PhaseAfter); "" for the agent's requests.
+	Phase string
 
 	// unswapped are the placeholders the proxy left as sent on this request (rec.Request.Unswapped),
 	// for sax-check through saxhook.Unswapped.

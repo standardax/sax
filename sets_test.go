@@ -34,7 +34,7 @@ func TestSetsAreUniform(t *testing.T) {
 	for _, s := range sets {
 		names = append(names, s.Name())
 	}
-	if got, want := strings.Join(names, " "), "Commands Edits Emails Fetches Processes Reads Replies Requests Searches SkillLoads ToolCalls"; got != want {
+	if got, want := strings.Join(names, " "), "Commands Edits Emails Fetches Processes Reads Replies Requests Searches SkillLoads ToolCalls Requests"; got != want {
 		t.Fatalf("Record's event sets are %s, want %s (add a new set here)", got, want)
 	}
 	moment, reply := reflect.TypeFor[Moment](), reflect.TypeFor[Reply]()

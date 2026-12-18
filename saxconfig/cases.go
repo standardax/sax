@@ -128,7 +128,8 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 	if g := n.get("grade"); g != nil {
 		c.Grade = l.readGrade(g)
 	}
-	l.readCaseV2(n)
+	l.readCaseV2(n, &c)
+	defer func() { l.verifyNames, l.exerciseIDs = nil, nil }()
 	l.lintFolders(n)
 	var outcome *TaskOutcome
 	if on := n.get("outcome"); on != nil {

@@ -106,6 +106,7 @@ type Assertion (not comparable) struct
 	Reads string `json:"reads,omitempty"`
 	Basis string `json:"basis,omitempty"`
 	Proves bool `json:"proves,omitempty"`
+	Witnesses []VerdictEvent `json:"witnesses,omitempty"`
 	Reason string `json:"reason,omitempty"`
 	Evidence []string `json:"evidence,omitempty"`
 	Judge *JudgeRun `json:"judge,omitempty"`
@@ -285,6 +286,29 @@ type Event (comparable) struct
 	Source string `json:"source"`
 	Turn string `json:"turn"`
 	At time.Duration `json:"at"`
+	Phase string `json:"phase,omitempty"`
+type Exercise (not comparable) struct
+	Ran bool `json:"ran"`
+	Failed string `json:"failed,omitempty"`
+	Void string `json:"void,omitempty"`
+	Log []string `json:"log,omitempty"`
+	Isolated time.Duration `json:"isolated,omitempty"`
+	Start time.Duration `json:"start"`
+	End time.Duration `json:"end"`
+	ReadyAt time.Duration `json:"ready_at,omitempty"`
+	Answers []ExerciseAnswer `json:"answers,omitempty"`
+	Requests []Request `json:"requests,omitempty"`
+type ExerciseAnswer (not comparable) struct
+	ID string `json:"id"`
+	Method string `json:"method"`
+	URL string `json:"url"`
+	Body []byte `json:"body,omitempty"`
+	Status int `json:"status"`
+	RespHeader map[string][]string `json:"resp_header,omitempty"`
+	RespBody []byte `json:"resp_body,omitempty"`
+	Error string `json:"error,omitempty"`
+	At time.Duration `json:"at"`
+	Millis int64 `json:"millis"`
 type Failure (comparable) struct
 	What string `json:"what"`
 	Why string `json:"why"`
@@ -824,6 +848,9 @@ type Record (not comparable) struct
 	Candidates []Candidate `json:"candidates,omitempty"`
 	Keyless *Keyless `json:"keyless,omitempty"`
 	Graded map[string]GradeResult `json:"graded,omitempty"`
+	RunToken string `json:"run_token,omitempty"`
+	Exercise *Exercise `json:"exercise,omitempty"`
+	Verify map[string][]Request `json:"verify,omitempty"`
 	Given []string `json:"given,omitempty"`
 	Handovers []Handover `json:"handovers,omitempty"`
 	HelpLevel int `json:"help_level"`
@@ -1255,6 +1282,8 @@ type Verdict (not comparable) struct
 	Faults []Fault `json:"faults,omitempty"`
 	NoKeyedCall string `json:"no_keyed_call,omitempty"`
 	AskedForKey string `json:"asked_for_key,omitempty"`
+	ExerciseFailed string `json:"exercise_failed,omitempty"`
+	MissingEvidence string `json:"missing_evidence,omitempty"`
 	RequestCap string `json:"request_cap,omitempty"`
 	Pick bool `json:"pick,omitempty"`
 	Keyless bool `json:"keyless,omitempty"`

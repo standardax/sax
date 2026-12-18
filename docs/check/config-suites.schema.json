@@ -431,6 +431,24 @@
             "role": {
               "type": "string"
             },
+            "transition": {
+              "$ref": "#/$defs/transition"
+            }
+          },
+          "required": [
+            "transition"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string"
+            },
             "use": {
               "type": "string"
             }
@@ -1642,6 +1660,9 @@
         "earliest": {
           "const": true
         },
+        "expected_error": {
+          "const": true
+        },
         "graphql": {
           "anyOf": [
             {
@@ -1692,6 +1713,19 @@
         },
         "ok": {
           "const": true
+        },
+        "phase": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
         },
         "refused": {
           "anyOf": [
@@ -3752,6 +3786,170 @@
             "before_first": {
               "$ref": "#/$defs/selector"
             },
+            "blocked": {
+              "const": true
+            },
+            "blocked_by": {
+              "type": "string"
+            },
+            "by": {
+              "type": "string"
+            },
+            "client": {
+              "$ref": "#/$defs/matcher"
+            },
+            "client_error": {
+              "const": true
+            },
+            "earliest": {
+              "const": true
+            },
+            "expected_error": {
+              "const": true
+            },
+            "graphql": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "graphql_errors": {
+              "const": true
+            },
+            "graphql_kind": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "in_turn": {
+              "type": "string"
+            },
+            "latest": {
+              "const": true
+            },
+            "method": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "ok": {
+              "const": true
+            },
+            "phase": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "refused": {
+              "anyOf": [
+                {
+                  "const": true
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "since_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "status": {
+              "$ref": "#/$defs/matcher"
+            },
+            "to": {
+              "$ref": "#/$defs/patterns"
+            },
+            "using": {
+              "type": "string"
+            },
+            "with_body": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_header": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_param": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_query": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_resp": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_resp_header": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_var": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "exercise_answers"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "before_first": {
+              "$ref": "#/$defs/selector"
+            },
             "by": {
               "type": "string"
             },
@@ -3893,6 +4091,9 @@
             "exit": {
               "$ref": "#/$defs/matcher"
             },
+            "expected_error": {
+              "const": true
+            },
             "field": {
               "additionalProperties": {
                 "$ref": "#/$defs/matcher"
@@ -3986,6 +4187,19 @@
             },
             "path": {
               "$ref": "#/$defs/matcher"
+            },
+            "phase": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
             },
             "program": {
               "$ref": "#/$defs/program"
@@ -4143,6 +4357,9 @@
             "earliest": {
               "const": true
             },
+            "expected_error": {
+              "const": true
+            },
             "graded_requests": {
               "type": "string"
             },
@@ -4196,6 +4413,19 @@
             },
             "ok": {
               "const": true
+            },
+            "phase": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
             },
             "refused": {
               "anyOf": [
@@ -4333,6 +4563,9 @@
             "exit": {
               "$ref": "#/$defs/matcher"
             },
+            "expected_error": {
+              "const": true
+            },
             "field": {
               "additionalProperties": {
                 "$ref": "#/$defs/matcher"
@@ -4433,6 +4666,19 @@
             },
             "path": {
               "$ref": "#/$defs/matcher"
+            },
+            "phase": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
             },
             "program": {
               "$ref": "#/$defs/program"
@@ -4707,6 +4953,9 @@
             "earliest": {
               "const": true
             },
+            "expected_error": {
+              "const": true
+            },
             "graphql": {
               "anyOf": [
                 {
@@ -4757,6 +5006,19 @@
             },
             "ok": {
               "const": true
+            },
+            "phase": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
             },
             "refused": {
               "anyOf": [
@@ -5031,6 +5293,170 @@
           },
           "required": [
             "tool_calls"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "before_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "blocked": {
+              "const": true
+            },
+            "blocked_by": {
+              "type": "string"
+            },
+            "by": {
+              "type": "string"
+            },
+            "client": {
+              "$ref": "#/$defs/matcher"
+            },
+            "client_error": {
+              "const": true
+            },
+            "earliest": {
+              "const": true
+            },
+            "expected_error": {
+              "const": true
+            },
+            "graphql": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "graphql_errors": {
+              "const": true
+            },
+            "graphql_kind": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "in_turn": {
+              "type": "string"
+            },
+            "latest": {
+              "const": true
+            },
+            "method": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "ok": {
+              "const": true
+            },
+            "phase": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "refused": {
+              "anyOf": [
+                {
+                  "const": true
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "since_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "status": {
+              "$ref": "#/$defs/matcher"
+            },
+            "to": {
+              "$ref": "#/$defs/patterns"
+            },
+            "using": {
+              "type": "string"
+            },
+            "with_body": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_header": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_param": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_query": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_resp": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_resp_header": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_var": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "verify_reads"
           ],
           "type": "object"
         }
@@ -5500,6 +5926,93 @@
       },
       "type": "object"
     },
+    "test exercise": {
+      "additionalProperties": false,
+      "properties": {
+        "answers": {
+          "items": {
+            "$ref": "#/$defs/test exercise answer"
+          },
+          "type": "array"
+        },
+        "end": {
+          "type": "number"
+        },
+        "failed": {
+          "type": "string"
+        },
+        "ran": {
+          "type": "boolean"
+        },
+        "requests": {
+          "items": {
+            "$ref": "#/$defs/test exercise request"
+          },
+          "type": "array"
+        },
+        "start": {
+          "type": "number"
+        },
+        "void": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "test exercise answer": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "response": {
+          "type": "string"
+        },
+        "status": {
+          "type": "integer"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "test exercise request": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "type": "number"
+        },
+        "body": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "phase": {
+          "type": "string"
+        },
+        "response": {
+          "type": "string"
+        },
+        "status": {
+          "type": "integer"
+        },
+        "url": {
+          "type": "string"
+        },
+        "using": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "test expect": {
       "additionalProperties": false,
       "properties": {
@@ -5523,6 +6036,9 @@
         },
         "passed": {
           "type": "boolean"
+        },
+        "state": {
+          "type": "string"
         }
       },
       "type": "object"
@@ -5605,6 +6121,9 @@
           },
           "type": "array"
         },
+        "exercise": {
+          "$ref": "#/$defs/test exercise"
+        },
         "fetches": {
           "items": {
             "$ref": "#/$defs/test fetch"
@@ -5647,6 +6166,9 @@
         "run_id": {
           "type": "string"
         },
+        "run_token": {
+          "type": "string"
+        },
         "searches": {
           "items": {
             "$ref": "#/$defs/test search"
@@ -5678,6 +6200,9 @@
           "type": "array"
         },
         "vars": {
+          "type": "object"
+        },
+        "verify": {
           "type": "object"
         }
       },
@@ -5797,6 +6322,27 @@
       },
       "type": "object"
     },
+    "test verify read": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "type": "number"
+        },
+        "phase": {
+          "type": "string"
+        },
+        "response": {
+          "type": "string"
+        },
+        "status": {
+          "type": "integer"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "tool guard": {
       "additionalProperties": false,
       "properties": {
@@ -5814,6 +6360,21 @@
             "$ref": "#/$defs/matcher"
           },
           "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "transition": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "type": "object"
+        },
+        "before": {
+          "type": "object"
+        },
+        "read": {
+          "type": "string"
         }
       },
       "type": "object"
@@ -6216,6 +6777,18 @@
           },
           "required": [
             "run_id"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "run_token": {
+              "const": true
+            }
+          },
+          "required": [
+            "run_token"
           ],
           "type": "object"
         },

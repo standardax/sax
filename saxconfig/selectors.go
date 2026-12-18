@@ -12,13 +12,14 @@ var selectorKinds = map[string]bool{
 	"requests": true, "graded_requests": true, "tool_calls": true, "commands": true, "edits": true,
 	"fetches": true, "searches": true, "skills": true, "reads": true, "replies": true, "emails": true,
 	"files": true, "secrets": true, "from": true, "or": true, "deliverable": true, "processes": true,
+	"exercise_answers": true, "verify_reads": true,
 }
 
 // kindOf is the set kind a selector key starts: graded_requests are requests. Secrets are files
 // with one more filter, except_lines (isFiles).
 func kindOf(k string) string {
 	switch k {
-	case "graded_requests":
+	case "graded_requests", "exercise_answers", "verify_reads":
 		return "requests"
 	case "deliverable":
 		return "commands"
@@ -30,7 +31,7 @@ func kindOf(k string) string {
 var filters = map[string][]string{
 	"requests": {"method", "to", "status", "ok", "client_error", "with_param", "with_body", "with_resp", "with_header",
 		"with_resp_header", "with_query", "with_var", "graphql", "graphql_kind", "graphql_errors", "client", "using",
-		"blocked", "refused", "blocked_by"},
+		"blocked", "refused", "blocked_by", "phase", "expected_error"},
 	"tool_calls": {"server", "tool", "ok", "unanswered", "errors", "with_arg", "with_result", "refused", "blocked_by"},
 	"commands":   {"line", "program", "output", "exit", "top_level", "sets_env"},
 	"processes":  {"runs", "program", "argv", "cwd", "exit", "tests", "ended_by_sax", "outermost"},
@@ -178,12 +179,10 @@ func (l *loader) selector(n *node, c ctx) *selector {
 		}
 		d := *l.oc.deliv
 		base = &selector{kind: "commands", b: func(e env) any { return saxhook.DeliverableRuns(e.r, d).(sax.Commands) }}
-	case "graded_requests":
-		name, ok := l.str(v)
-		if !ok {
+	case "graded_requests", "exercise_answers", "verify_reads":
+		if base = l.gradedSelector(start, v); base == nil {
 			return nil
 		}
-		base = &selector{kind: "requests", b: func(e env) any { return e.r.Graded(name).Requests() }}
 	case "emails":
 		inbox, ok := l.str(v)
 		if !ok {
@@ -400,6 +399,8 @@ func (l *loader) filter(kind, k string, v *node, c ctx) filterB {
 				return nil
 			}
 			return func(_ env, x any) any { return x.(sax.Requests).BlockedBy(g) }
+		case "phase", "expected_error":
+			return l.v2Filter(k, v)
 		}
 	case "tool_calls":
 		switch k {

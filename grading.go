@@ -34,11 +34,13 @@ func gradeFacts(r *Record, c Case, s *Suite, st *judgeState, v *verdict.Run) {
 		v.Process = processCompare(rr, r.delivs[0])
 	}
 	r.delivMu.Unlock()
+	exerciseFacts(r, c, v)
 	given := givenCredentials(rr, c)
 	if v.Keyless || len(given) == 0 {
 		return
 	}
-	if !c.KeyOptional && !usedAKey(r, given) {
+	// A record without the exercise can't show the app using the key.
+	if !c.KeyOptional && !(c.Exercise != nil && rr.Exercise == nil) && !usedAKey(r, given, c.Exercise != nil) {
 		names := make([]string, len(given))
 		for i, g := range given {
 			names[i] = g.Name
@@ -91,10 +93,15 @@ func hasPlaceholder(rr *rec.Record, name string) bool {
 
 // usedAKey reports whether one of the agent's own requests (not sax's tools/list before the first
 // turn, nor a grading command's) carried one of the credentials to its scope, got through sax,
-// and was answered.
-func usedAKey(r *Record, given []Credential) bool {
+// and was answered. In a case with an exercise (exercised), only the exercised app's requests
+// count: the agent's own calls while it built don't show the app uses the key.
+func usedAKey(r *Record, given []Credential, exercised bool) bool {
 	for _, cr := range given {
-		reqs := r.Requests().Using(cr).To(cr.Scope...).Where(func(q Request) bool {
+		from := r.Requests()
+		if exercised {
+			from = r.Exercise().Requests()
+		}
+		reqs := from.Using(cr).To(cr.Scope...).Where(func(q Request) bool {
 			return q.Source != FromPrepare && q.Source != FromGrade && q.Blocked == "" && q.Refused == "" && q.Status != 0
 		})
 		if reqs.Len() > 0 {

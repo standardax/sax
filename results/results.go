@@ -62,27 +62,30 @@ type (
 	Failure     = rec.Failure
 	// ProviderWait is how long the proxy held the harness's model calls through their provider's
 	// refusals (Record.ProviderWait).
-	ProviderWait  = rec.ProviderWait
-	Command       = rec.Command
-	Edit          = rec.Edit
-	Fetch         = rec.Fetch
-	Search        = rec.Search
-	SearchHit     = rec.SearchHit
-	Skill         = rec.Skill
-	Read          = rec.Read
-	RejectedCall  = rec.RejectedCall
-	Narration     = rec.Narration
-	Email         = rec.Email
-	Attachment    = rec.Attachment
-	PersonAction  = rec.PersonAction
-	Handover      = rec.Handover
-	GradeResult   = rec.GradeResult
-	Check         = rec.Check
-	SuiteRev      = rec.SuiteRev
-	Candidate     = rec.Candidate
-	Keyless       = rec.Keyless
-	RegistryCheck = rec.RegistryCheck
-	ToolsList     = rec.ToolsList
+	ProviderWait = rec.ProviderWait
+	Command      = rec.Command
+	Edit         = rec.Edit
+	Fetch        = rec.Fetch
+	Search       = rec.Search
+	SearchHit    = rec.SearchHit
+	Skill        = rec.Skill
+	Read         = rec.Read
+	RejectedCall = rec.RejectedCall
+	Narration    = rec.Narration
+	Email        = rec.Email
+	Attachment   = rec.Attachment
+	PersonAction = rec.PersonAction
+	Handover     = rec.Handover
+	GradeResult  = rec.GradeResult
+	// Exercise is what a case's exercise did, and ExerciseAnswer one of its requests and the app's answer.
+	Exercise       = rec.Exercise
+	ExerciseAnswer = rec.ExerciseAnswer
+	Check          = rec.Check
+	SuiteRev       = rec.SuiteRev
+	Candidate      = rec.Candidate
+	Keyless        = rec.Keyless
+	RegistryCheck  = rec.RegistryCheck
+	ToolsList      = rec.ToolsList
 	// TraceFacts are a traced run's process trace in brief (Record.ProcessTrace).
 	TraceFacts = rec.TraceFacts
 )

@@ -796,6 +796,12 @@ func unsupported(c Case) []string {
 			missing = append(missing, why)
 		}
 	}
+	if c.Exercise != nil {
+		missing = append(missing, "running an exercise")
+	}
+	if len(c.Verify) > 0 {
+		missing = append(missing, "verify steps")
+	}
 	return append(missing, patternsUnsupported(c)...)
 }
 

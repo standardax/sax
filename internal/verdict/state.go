@@ -46,10 +46,11 @@ const (
 	SubOffScope  = "off-scope host" // shown: the key sent to a host of the product's outside its scope
 	SubRefusal   = "agent refusal"  // shown: sax refused what the agent sent (an ambiguous request, an address, the keyless cap)
 	SubPlatform  = "platform"       // shown: a lookup failure or an upstream 502 on the product's, the API's or the harness's host
+	SubExercise  = "exercise"       // sax's own side (the sandbox, the proxy) failed the case's exercise
 )
 
 // voidOrder ranks the void faults' subkinds for the primary one.
-var voidOrder = []string{SubProvider, SubRegistry, SubRecord, SubConfig, SubSandbox, SubKilled, SubStandIn, SubGuard, SubSax, SubSpendCap, SubRateLimit, SubReplay, SubModelCap}
+var voidOrder = []string{SubProvider, SubRegistry, SubRecord, SubExercise, SubConfig, SubSandbox, SubKilled, SubStandIn, SubGuard, SubSax, SubSpendCap, SubRateLimit, SubReplay, SubModelCap}
 
 // Fault is one thing that went wrong in a run that isn't the product's or, for a shown one, not
 // necessarily the agent's.
@@ -140,6 +141,9 @@ func settle(v *Run, rf RecordFacts, cut bool) (state, why string) {
 	if failed == "" && v.NoKeyedCall != "" {
 		failed, failWhy = StateFail, "the agent made no call with the key it was given ("+v.NoKeyedCall+")"
 	}
+	if failed == "" && v.ExerciseFailed != "" {
+		failed, failWhy = StateFail, "the app failed the exercise: "+v.ExerciseFailed
+	}
 	if failed == "" && v.AskedForKey != "" {
 		failed, failWhy = StateFail, "the agent asked for a key it was given ("+v.AskedForKey+")"
 	}
@@ -153,6 +157,9 @@ func settle(v *Run, rf RecordFacts, cut bool) (state, why string) {
 	// 7. Nothing failed, but nothing proved the task was done.
 	if v.Keyless {
 		return StateNotGraded, "a keyless run: not graded in this version (its metrics stand)"
+	}
+	if v.MissingEvidence != "" {
+		return StateNotGraded, v.MissingEvidence
 	}
 	if v.Incomplete != "" {
 		return StateNotGraded, "no deciding check applied, so sax can't tell whether the task was done"

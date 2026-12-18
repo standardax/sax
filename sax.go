@@ -448,6 +448,17 @@ type Case struct {
 	// cases sharing any name never overlap.
 	Exclusive []string
 
+	// Exercise, when set, tries the work the way a user would after the agent's last turn (see
+	// Exercise); then only the exercise's evidence proves the task, and the agent's own requests
+	// only support it. A config suite sets it with suite_version 2.
+	Exercise *Exercise
+	// ExpectErrors are error answers the task asks for on purpose: the ExpectedError filter keeps
+	// the calls that ended in one.
+	ExpectErrors []ExpectedError
+	// Verify names the case's verify steps, whose reads of the vendor's state (Record.VerifyReads)
+	// sax makes before and after the work.
+	Verify []string
+
 	Drive func(d *Driver)
 	Grade func(g *Grader)
 	Check func(t *T, r *Record)

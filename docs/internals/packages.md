@@ -468,7 +468,7 @@ needs its row in the table, by hand.
 
 - `internal/query`: 2.9k lines; imports nothing from the module.
 
-- `internal/rec`: 920 lines; imports proctrace.
+- `internal/rec`: 1.3k lines; imports proctrace.
 
 - `internal/redact`: 1.2k lines; imports detect.
 

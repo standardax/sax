@@ -119,6 +119,10 @@ type Assertion struct {
 	basisByTrace bool
 	// killed are the processes sax ended that it read (setSpec.killed).
 	killed []int
+	// needs is the evidence it reads that only some records hold: "exercise" (the case's
+	// exercise) and "verify:<name>" (a verify step's reads). On a record without it the
+	// assertion doesn't apply (the run isn't graded on what it couldn't see), never fails.
+	needs []string
 	// delivJudged are the deliverables whose last run it judges (a deliverable's judge, Not, Either
 	// and Both of one): faultsOf reads whether sax ended it.
 	delivJudged []bundle.Deliverable
@@ -360,6 +364,10 @@ type outcome struct {
 	// Either its holding branches' weakest. judgeState.provedOn reads it.
 	dyn  bool
 	held string
+	// witnesses are the events a proving assertion held on that may prove the task (an answer
+	// from the vendor's API to an eligible request, the two reads of a transition): verdict.json's
+	// Assertion.Witnesses.
+	witnesses []verdict.Event
 }
 
 // heldOf is what a proved on the record, given its outcome o: o's held when set, else a's
@@ -398,6 +406,7 @@ func notA(a Assertion) Assertion {
 		basisByTrace: a.basisByTrace,
 		killed:       a.killed,
 		delivJudged:  a.delivJudged,
+		needs:        a.needs,
 
 		eval: func(r *Record) outcome {
 			// The inner assertion's failing answer is the opposite of this one's: a judge
@@ -441,6 +450,19 @@ func undecidedOf(out *outcome, o outcome) {
 	if o.j != nil && out.j == nil {
 		out.j = o.j
 	}
+}
+
+// needsOfA are the parts' needs together.
+func needsOfA(as []Assertion) []string {
+	var out []string
+	for _, a := range as {
+		for _, n := range a.needs {
+			if !slices.Contains(out, n) {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
 }
 
 // killedOfA are the parts' killed together.
@@ -543,6 +565,7 @@ func eitherA(as []Assertion) Assertion {
 		basisByTrace: slices.ContainsFunc(as, func(a Assertion) bool { return a.basisByTrace }),
 		killed:       killedOfA(as),
 		delivJudged:  delivJudgedOfA(as),
+		needs:        needsOfA(as),
 		eval: func(r *Record) outcome {
 			// Unjudged branches first: once one holds, judged ones aren't graded (or paid for).
 			var out outcome
@@ -561,6 +584,7 @@ func eitherA(as []Assertion) Assertion {
 						out.dyn = true // held: its holding branches' weakest
 						out.ok = true
 						out.matched = append(out.matched, o.matched...)
+						out.witnesses = append(out.witnesses, o.witnesses...)
 					}
 					undecidedOf(&out, o)
 				}
@@ -569,7 +593,7 @@ func eitherA(as []Assertion) Assertion {
 				out.undecided, out.notJudged = false, false
 			}
 			if !out.ok {
-				out.dyn, out.held = false, ""
+				out.dyn, out.held, out.witnesses = false, "", nil
 			}
 			return out
 		},
@@ -604,6 +628,7 @@ func bothA(as []Assertion) Assertion {
 		basisByTrace: slices.ContainsFunc(as, func(a Assertion) bool { return a.basisByTrace }),
 		killed:       killedOfA(as),
 		delivJudged:  delivJudgedOfA(as),
+		needs:        needsOfA(as),
 		eval: func(r *Record) outcome {
 			out := outcome{ok: len(as) > 0}
 			var pending outcome
@@ -619,6 +644,7 @@ func bothA(as []Assertion) Assertion {
 				out.held = stronger(out.held, heldOf(a, o))
 				out.dyn = true // held: its parts' strongest
 				out.matched = append(out.matched, o.matched...)
+				out.witnesses = append(out.witnesses, o.witnesses...)
 				if out.j == nil {
 					out.j = o.j
 				}
@@ -743,6 +769,9 @@ type judgeState struct {
 	reads string
 	// oneOff is the case's OneOff: any answer to the agent's calls proves its task.
 	oneOff bool
+	// exercise says the case has an Exercise: only its evidence proves the task (exerciseClass),
+	// and OneOff doesn't apply.
+	exercise bool
 }
 
 type aRes struct {
@@ -1068,6 +1097,9 @@ func (st *judgeState) verdict(canDecide bool) verdict.Run {
 	var fromBaseline []bool // parallel to run.Assertions
 	for _, r := range st.results {
 		fromBaseline = append(fromBaseline, r.baseline)
+		if st.rec.lacks(r.a.needs) != "" {
+			r.applied = false // it reads evidence this record doesn't hold: not graded on it
+		}
 		holds := r.out.ok
 		pass := holds
 		if r.kind == "never" {
@@ -1097,6 +1129,9 @@ func (st *judgeState) verdict(canDecide bool) verdict.Run {
 			Reads:       cmp.Or(r.reads, r.a.reads, runfiles.ReadsOther),
 			Proves:      st.provesCase(r) && (!holds || st.provedOn(r)),
 			Basis:       r.a.basisOn(st.rec),
+		}
+		if va.Proves && holds {
+			va.Witnesses = r.out.witnesses
 		}
 		if r.a.judged {
 			va.Source = verdict.SourceJudged
@@ -1172,6 +1207,9 @@ func (st *judgeState) provesCase(r aRes) bool {
 	if c == runfiles.ReadsAnswer && (st.rec == nil || len(st.rec.answerScope) == 0) {
 		return false // no credential scope: no answer can come from the vendor's API
 	}
+	if st.exercise && !exerciseClass(c) {
+		return false // with an exercise, only its evidence (or the evidence judge) proves
+	}
 	return runfiles.ProvingReads(c, st.oneOff)
 }
 
@@ -1193,10 +1231,10 @@ func (st *judgeState) provedOn(r aRes) bool {
 	if !st.provesCase(r) {
 		return false
 	}
-	if st.provingClass(r) != runfiles.ReadsAnswer {
+	if c := st.provingClass(r); c != runfiles.ReadsAnswer && c != runfiles.ReadsTransition {
 		return true
 	}
-	return r.out.dyn && runfiles.ProvingReads(r.out.held, st.oneOff)
+	return r.out.dyn && runfiles.ProvingReads(r.out.held, st.oneOff) && (!st.exercise || exerciseClass(r.out.held))
 }
 
 // undecidedConditions are an assertion for each Branch or When condition that was reached and
@@ -1316,9 +1354,11 @@ func (s *Suite) baselineChecks() []baseline {
 func judge(r *Record, c Case, bls []baseline, codeRole, judgeRole Role) *judgeState {
 	t := newT(r)
 	t.st.codeRole, t.st.judgeRole, t.st.caseJudged = codeRole, judgeRole, c.JudgedRole
-	t.st.oneOff = c.OneOff
+	t.st.oneOff = c.OneOff && c.Exercise == nil
+	t.st.exercise = c.Exercise != nil
 	if r != nil {
 		r.answerScope = answerScope(c.World)
+		r.exerciseCase, r.expectErrors = c.Exercise != nil, c.ExpectErrors
 	}
 	run := func(name string, baseline bool, f func(*T, *Record)) {
 		defer func() {
