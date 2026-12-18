@@ -92,24 +92,78 @@ func resolve(src *Source) Diagnostics {
 			d.errAt(sf, "V-PATH", fmt.Sprintf("setup_files %q: %s is a symbolic link; setup files are read only through plain folders", rel, link), "make "+link+" a plain folder inside the config's folder")
 			continue
 		}
-		names, why := listFolder(rt, clean)
-		if why != "" {
+		if _, why := listFolder(rt, clean); why != "" {
 			d.errAt(sf, "V-PATH", fmt.Sprintf("setup_files %q %s", rel, why), "name a plain folder inside the config's folder")
 			continue
 		}
 		if c.Has("exercise") {
 			continue
 		}
-		for _, name := range names {
-			matched, _ := filepath.Match("requirements*.txt", name)
-			if slices.Contains(appManifests, name) || matched {
-				d.errAt(sf, "V-REPO-EXERCISE", fmt.Sprintf("the setup files hold %s: an app, which only an exercise can prove", name),
-					"add exercise: run: (sax starts the app and tries it) or exercise: prompt: (judge-only)")
-				break
-			}
+		name, partial := findManifest(rt, clean)
+		switch {
+		case name != "":
+			d.errAt(sf, "V-REPO-EXERCISE", fmt.Sprintf("the setup files hold %s: an app, which only an exercise can prove", name),
+				"add exercise: run: (sax starts the app and tries it) or exercise: prompt: (judge-only)")
+		case partial:
+			d.warnAt(sf, "W-SETUP-FILES", fmt.Sprintf("setup_files %q holds more than %d entries or %d levels of folders: sax looked for an app in the first ones only", rel, maxSetupEntries, maxSetupDepth),
+				"keep the setup files small; an app among them needs an exercise")
 		}
 	}
 	return d.result()
+}
+
+// The bounds of findManifest's walk.
+const (
+	maxSetupEntries = 2000
+	maxSetupDepth   = 8
+)
+
+// findManifest is the first app manifest in the folder clean inside root, at any depth: its path
+// under the folder, "" for none, and whether the walk stopped short. It reads through root, never
+// follows a symbolic link, and stops after maxSetupEntries entries or below maxSetupDepth folders.
+func findManifest(root *os.Root, clean string) (string, bool) {
+	seen, partial := 0, false
+	var walk func(dir string, depth int) string
+	walk = func(dir string, depth int) string {
+		f, err := root.Open(filepath.FromSlash(dir))
+		if err != nil {
+			return ""
+		}
+		entries, err := f.ReadDir(maxSetupEntries - seen + 1)
+		f.Close()
+		if err != nil && len(entries) == 0 {
+			return ""
+		}
+		var dirs []string
+		for _, en := range entries {
+			if seen++; seen > maxSetupEntries {
+				partial = true
+				return ""
+			}
+			name := en.Name()
+			if en.Type()&fs.ModeSymlink != 0 {
+				continue
+			}
+			matched, _ := filepath.Match("requirements*.txt", name)
+			if en.Type().IsRegular() && (slices.Contains(appManifests, name) || matched) {
+				return strings.TrimPrefix(path.Join(dir, name), clean+"/")
+			}
+			if en.IsDir() {
+				if depth >= maxSetupDepth {
+					partial = true
+					continue
+				}
+				dirs = append(dirs, path.Join(dir, name))
+			}
+		}
+		for _, sub := range dirs {
+			if m := walk(sub, depth+1); m != "" {
+				return m
+			}
+		}
+		return ""
+	}
+	return walk(clean, 1), partial
 }
 
 // folderPath is rel cleaned, or why it can't name a folder inside the config's: it must be

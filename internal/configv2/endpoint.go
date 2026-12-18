@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/standardax/sax/internal/pattern"
 )
 
 // endpoint is a fact's or guard's "METHOD path" (§4.6.1).
@@ -57,10 +59,11 @@ func (e *expander) parsePath(n *Node, target string) (endpoint, bool) {
 	}
 	var path string
 	if strings.HasPrefix(target, "/") {
-		if len(e.apiHosts) == 0 {
+		if e.apiBase == nil {
 			return bad("a path needs api.base, and there is none", "write host/path")
 		}
-		ep.hosts = e.apiHosts
+		// A path joins api.base's origin: its host alone. Another API host is written host/path.
+		ep.hosts = []string{e.apiBase.Hostname()}
 		path = target
 	} else {
 		host, p, _ := strings.Cut(target, "/")
@@ -117,22 +120,28 @@ func (e *expander) parsePath(n *Node, target string) (endpoint, bool) {
 		case strings.ContainsAny(p, "{}"):
 			return bad(fmt.Sprintf("%s: a template or {name} fills a whole segment", p), "")
 		default:
-			if u, err := url.PathUnescape(p); err == nil {
-				p = u
+			// A literal is unescaped once; what it decodes to must still be one plain segment.
+			u, err := url.PathUnescape(p)
+			switch {
+			case err != nil:
+				return bad(fmt.Sprintf("%s holds a malformed %%-escape", p), "write %XX with two hex digits, or the character itself")
+			case strings.ContainsAny(u, "/*{}?#") || u == "." || u == "..":
+				return bad(fmt.Sprintf("%s decodes to %q, which can't be one plain segment", p, u), "use {name} for any one segment, or a trailing /* for the rest")
 			}
-			ep.segs = append(ep.segs, seg{lit: p})
+			ep.segs = append(ep.segs, seg{lit: u})
 		}
 	}
 	return ep, true
 }
 
-// knownHost reports whether a host is the API's, the product's, or under one of its domains.
+// knownHost reports whether a host is the API's, the product's, or under one of its domains (a
+// domain written *.d covers d's subdomains, not d).
 func (e *expander) knownHost(h string) bool {
 	if slices.Contains(e.apiHosts, h) {
 		return true
 	}
-	for _, d := range e.domains {
-		if h == d || strings.HasSuffix(h, "."+d) {
+	for _, d := range e.domainPats {
+		if pattern.HostMatch(d, h) || !strings.HasPrefix(d, "*.") && strings.HasSuffix(h, "."+d) {
 			return true
 		}
 	}
@@ -199,3 +208,6 @@ func endpointCoveredBy(f, r endpoint) bool {
 	}
 	return true
 }
+
+// escapeSeg is a literal segment as a URL writes it.
+func escapeSeg(s string) string { return url.PathEscape(s) }
