@@ -46,6 +46,7 @@ type MutantFinding struct {
 type MutantReport struct {
 	Test            string          `json:"test"`
 	Case            string          `json:"case"`
+	Facts           int             `json:"facts"` // the facts its mutants aimed at
 	Killed          int             `json:"killed"`
 	Equivalent      int             `json:"equivalent"`
 	Unconstructible int             `json:"unconstructible"`
@@ -115,6 +116,7 @@ func (c *Config) mutantsOf(tc testCase) MutantReport {
 		rep.Unconstructible++
 		return rep
 	}
+	rep.Facts = len(targets)
 	m := &mutating{c: c, tc: tc, doc: doc, targets: targets, rep: &rep}
 	m.witnesses()
 	m.token()
@@ -190,7 +192,7 @@ func (m *mutating) token() {
 		return
 	}
 	mut := cloneJSON(m.doc)
-	mut["run_token"] = "sxt" + strings.Repeat("0", 32)
+	mut["run_token"] = otherValue(tok) // never the run's own
 	if h, ok := m.holds(mut); ok {
 		m.rep.countCase(m.targets, h, func(t target) bool { return t.a.Proves }, func(t target) {
 			m.find(t, MutantToken, "it still proves with another run's token in place of this one's")
@@ -270,21 +272,25 @@ func (m *mutating) values() {
 				if len(variants) == 0 {
 					continue
 				}
-				killed := 0
+				killed, graded := 0, 0
 				for _, mut := range variants {
 					h, ok := m.holds(mut)
 					if !ok {
 						break
 					}
+					graded++
 					if !h[t.key] {
 						killed++
 					}
 				}
-				if killed == 0 {
+				switch {
+				case killed == 0 && graded < len(variants):
+					m.rep.Unconstructible++ // past the cap, or a variant that didn't read: never a finding
+				case killed == 0:
 					m.find(t, MutantValue, fmt.Sprintf("no change to the %s's %s fails it", p.part, p.path))
-				} else {
+				default:
 					m.rep.Killed++
-					m.rep.Equivalent += len(variants) - killed
+					m.rep.Equivalent += graded - killed
 				}
 			}
 		}
