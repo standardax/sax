@@ -1,15 +1,17 @@
 package runner
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"net/http"
 	"net/textproto"
+	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -23,21 +25,24 @@ import (
 
 // The exercise: after the agent's last turn, sax tries the work the way a user would. Every
 // process of the agent's is stopped and checked gone (the same isolation grading commands get),
-// the app is started as the agent's user with a minimal environment, sax waits for it to answer
-// ready, sends it each request, waits for it to settle and stops it. The proxy stamps every
-// request it gets from the agent's container meanwhile with Source "exercise" and the phase sax
-// wrote to the host's file (proxy.HostSpend.Exercise), on its own clock: nothing the agent started
-// is left to make one.
+// the run's token is made, the app is started as the agent's user with a minimal environment,
+// sax waits for it to answer ready, sends it each request and waits for it to settle. Then the
+// window closes (phase shutdown), the vendor's state is read after it, and the app is stopped.
+// The proxy stamps every request it gets meanwhile from the agent's container, on a connection
+// opened since the exercise began, with Source "exercise" and the phase sax wrote to the host's
+// file (proxy.HostSpend.Exercise), read when the request arrives, on its own clock: nothing the
+// agent started is left to make one. Grading hasn't begun: the app's requests count as the
+// agent's, against its request cap and its vendor cap. Every request the exercise sends shares
+// one cookie jar, as one browser session would.
 
 // ExerciseSpec is a case's exercise as plain data (sax's Exercise).
 type ExerciseSpec struct {
-	Start         []string
-	ReadyURL      string
-	ReadyWithin   time.Duration
-	Requests      []ExerciseRequest
-	SettleWithin  time.Duration
-	SettleIdle    time.Duration
-	RunTokenInURL bool // a verify read names the token's object (no read before is needed)
+	Start        []string
+	ReadyURL     string
+	ReadyWithin  time.Duration
+	Requests     []ExerciseRequest
+	SettleWithin time.Duration
+	SettleIdle   time.Duration
 }
 
 // ExerciseRequest is one request the exercise sends the app. {{run.token}} in its URL, Header and
@@ -57,8 +62,25 @@ const (
 	exerciseMaxHeader = 16 << 10
 	exerciseStopGrace = 5 * time.Second
 	exercisePoll      = time.Second
+	exerciseReadyPoll = 2 * time.Second // each ready check's own limit
+	exerciseSlack     = 30 * time.Second
+	exerciseTeardown  = 3 * time.Minute // stopping the app, its log and the proxy's last lines
+	exerciseFileRead  = 30 * time.Second
 	exerciseCurl      = "/usr/bin/curl"
 )
+
+// exerciseBudget is the most an exercise can take: ready, every request's wait (and the exec's
+// own margin), settle, and a margin; 0 without one.
+func exerciseBudget(spec *ExerciseSpec) time.Duration {
+	if spec == nil {
+		return 0
+	}
+	d := spec.ReadyWithin + spec.SettleWithin + exerciseSlack + exerciseTeardown
+	for _, q := range spec.Requests {
+		d += q.Within + 10*time.Second
+	}
+	return d
+}
 
 // runTokenTmpl is the run token's template, spaces inside the braces allowed.
 var runTokenTmpl = regexp.MustCompile(`\{\{\s*run\.token\s*\}\}`)
@@ -75,16 +97,23 @@ func (r *run) withToken(s string) string {
 	return runTokenTmpl.ReplaceAllLiteralString(s, r.rec.RunToken)
 }
 
-// exerciseVoid ends the exercise as sax's own failure: the run is void, not the app's.
+// exerciseVoid ends the exercise as sax's own failure: the run is void, not the app's. The first
+// reason is kept.
 func (r *run) exerciseVoid(e *rec.Exercise, format string, args ...any) {
-	e.Void = r.redactor().String(fmt.Sprintf(format, args...))
-	r.notes = append(r.notes, "exercise: "+e.Void)
+	why := r.redactor().String(fmt.Sprintf(format, args...))
+	if e.Void == "" {
+		e.Void = why
+	}
+	r.notes = append(r.notes, "exercise: "+why)
 }
+
+// execFn runs a command in the agent's environment.
+type execFn = func(ctx context.Context, argv []string, opt sandbox.ExecOptions) (sandbox.ExecResult, error)
 
 // exerciseExecs are the exercise's two ways to run a command in the agent's environment: as the
 // agent's user (the app, its signals) and as root (curl, out of the app's reach). A backend
 // without root exec can't run an exercise (refused before the run).
-func (r *run) exerciseExecs() (agent, root func(ctx context.Context, argv []string, opt sandbox.ExecOptions) (sandbox.ExecResult, error), err error) {
+func (r *run) exerciseExecs() (agent, root execFn, err error) {
 	if r.exec != nil {
 		agent = r.exec
 	} else if r.sb != nil {
@@ -102,64 +131,116 @@ func (r *run) exerciseExecs() (agent, root func(ctx context.Context, argv []stri
 }
 
 // setExercisePhase tells the proxy the exercise's phase ("" when it's over): every request from
-// the agent's container it gets from now on is the exercise's, in that phase.
+// the agent's container on a connection opened since the exercise began is the exercise's, in the
+// phase the proxy reads at its arrival. The rest of the host file is kept (writeHostSpend); the
+// session's mark stays set under a request cap, so the app's requests count as the agent's.
 func (r *run) setExercisePhase(phase string) error {
 	if r.sb == nil {
 		return nil
 	}
-	h := proxy.HostSpend{Exercise: phase, Grading: r.gradeCap() > 0 || r.spec.MaxRequests > 0}
-	b, _ := json.Marshal(h)
-	ctx, cancel := context.WithTimeout(r.detached(), time.Minute)
-	defer cancel()
-	return r.sb.WriteHostSpend(ctx, b)
+	return r.writeHostSpend(func(h *proxy.HostSpend) {
+		h.Exercise = phase
+		h.Session = h.Session || r.spec.MaxRequests > 0
+	})
+}
+
+// exerciseURL checks an exercise's URL: plain http to the agent's own container (localhost or
+// 127.0.0.1) at an explicit port, with no user. curl is held to http too (--proto).
+func exerciseURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("the URL %q doesn't parse", raw)
+	}
+	port, perr := strconv.Atoi(u.Port())
+	switch {
+	case u.Scheme != "http":
+		return fmt.Errorf("the URL %q isn't http", raw)
+	case u.User != nil:
+		return fmt.Errorf("the URL %q has a user", raw)
+	case u.Hostname() != "localhost" && u.Hostname() != "127.0.0.1":
+		return fmt.Errorf("the URL %q isn't on localhost or 127.0.0.1", raw)
+	case perr != nil || port < 1 || port > 65535:
+		return fmt.Errorf("the URL %q has no port from 1 to 65535", raw)
+	}
+	return nil
+}
+
+// exerciseSidecars says why the run can't hold an exercise beside its sidecars ("" when it can):
+// while the exercise runs, the proxy reads every request without a source of its own as the
+// app's, so a sidecar's would be too.
+func (r *run) exerciseSidecars() string {
+	if len(r.spec.Services) > 0 || r.spec.Browser || r.spec.Person != nil || slices.ContainsFunc(r.spec.MCP, MCPServerSpec.Local) {
+		return "an exercise can't run beside sidecars (services, local MCP servers, a browser, a person)"
+	}
+	return ""
 }
 
 // exercise runs the case's exercise (Spec.Exercise) and records it in rec.Exercise, with the
-// verify reads before and after it.
+// verify reads before and after it. Its timeline: isolation (Isolated), the run's token, the read
+// before, the app's start (Start), ready (ReadyAt), the requests, settle; then the window closes
+// (phase shutdown, End), the read after, the app is signaled to stop (Stopping), stopped, the
+// proxy's last lines collected and the phase cleared.
 func (r *run) exercise() {
 	spec := r.spec.Exercise
 	e := &rec.Exercise{Start: time.Since(r.rec.Started)}
 	r.rec.Exercise = e
+	fail := func(format string, args ...any) {
+		e.End = time.Since(r.rec.Started)
+		r.exerciseVoid(e, format, args...)
+	}
+	if why := r.exerciseSidecars(); why != "" {
+		fail("%s", why)
+		return
+	}
+	if err := exerciseURL(spec.ReadyURL); err != nil {
+		fail("the ready check: %v", err)
+		return
+	}
 	agent, root, err := r.exerciseExecs()
 	if err != nil {
-		e.End = time.Since(r.rec.Started)
-		r.exerciseVoid(e, "%v", err)
+		fail("%v", err)
 		return
 	}
 	// Isolation: every process of the agent's stopped and checked gone, its IPC removed, and the
 	// grading snapshot made (grading commands later run on it, not on what the app changed).
 	if err := r.beforeGradeCommand(); err != nil {
-		e.End = time.Since(r.rec.Started)
-		r.exerciseVoid(e, "the agent's processes couldn't be stopped and set apart: %v", err)
+		fail("the agent's processes couldn't be stopped and set apart: %v", err)
 		return
 	}
 	e.Isolated = time.Since(r.rec.Started)
-	// What reached the proxy before this is the session's.
-	if harness, other, err := r.newRequests(); err == nil {
-		r.addRequests(append(harness, other...))
+	// Made now: nothing of the agent's is left running to read it.
+	r.rec.RunToken = newRunToken()
+	for _, q := range spec.Requests {
+		if err := exerciseURL(r.withToken(q.URL)); err != nil {
+			fail("the request %s: %v", q.ID, err)
+			return
+		}
 	}
+	// What reached the proxy before this is the session's.
+	harness, other, err := r.newRequests()
+	if err != nil {
+		fail("the proxy's requests couldn't be read before it: %v", err)
+		r.exerciseSkipped = true
+		return
+	}
+	r.addRequests(append(harness, other...))
 	r.verify(PhaseBefore)
 	e.Start = time.Since(r.rec.Started)
 	if err := r.setExercisePhase(rec.PhaseStartup); err != nil {
-		e.End = time.Since(r.rec.Started)
-		r.exerciseVoid(e, "the proxy couldn't be told the exercise began: %v", err)
+		fail("the proxy couldn't be told the exercise began: %v", err)
 		return
 	}
-	defer func() {
-		if err := r.setExercisePhase(""); err != nil {
-			r.notes = append(r.notes, "exercise: the proxy couldn't be told the exercise ended: "+err.Error())
-		}
-		r.collectExercise(e)
-		e.End = time.Since(r.rec.Started) // before the read after, which must come after it
-		r.verify(PhaseAfter)
-	}()
-	ctx := r.detached()
-	pgid, err := r.startApp(ctx, agent, spec)
+	// The run's context, bounded by the exercise's budget: a canceled run (or a lost lease)
+	// stops it. The teardown has its own bound, detached from both.
+	ctx, cancel := context.WithTimeout(r.runCtx(), exerciseBudget(spec))
+	defer cancel()
+	pgid := 0
+	defer func() { r.endExercise(e, agent, root, pgid) }()
+	pgid, err = r.startApp(ctx, agent, spec)
 	if err != nil {
 		r.exerciseVoid(e, "the app couldn't be started: %v", err)
 		return
 	}
-	defer r.stopApp(ctx, agent, pgid, e)
 	if !r.awaitReady(ctx, agent, root, spec, pgid, e) {
 		return
 	}
@@ -173,16 +254,20 @@ func (r *run) exercise() {
 		r.exerciseVoid(e, "sax couldn't make a folder for the app's answers")
 		return
 	}
-	defer root(ctx, []string{"/bin/rm", "-rf", "--", dir}, sys)
+	defer func() {
+		rctx, rcancel := context.WithTimeout(r.detached(), time.Minute)
+		defer rcancel()
+		_, _ = root(rctx, []string{"/bin/rm", "-rf", "--", dir}, sys)
+	}()
 	for i, q := range spec.Requests {
 		if err := r.setExercisePhase(rec.PhaseRequestPrefix + q.ID); err != nil {
 			r.exerciseVoid(e, "the proxy couldn't be told the request %s began: %v", q.ID, err)
 			return
 		}
-		a, failed := r.sendExercise(ctx, root, q, dir, i)
+		a, failed, void := r.sendExercise(ctx, root, q, dir, i)
 		e.Answers = append(e.Answers, a)
-		if a.Status == 0 && failed == "" {
-			r.exerciseVoid(e, "the request %s couldn't be sent: %s", q.ID, a.Error)
+		if void != "" {
+			r.exerciseVoid(e, "the request %s: %s", q.ID, void)
 			return
 		}
 		if failed != "" {
@@ -194,13 +279,47 @@ func (r *run) exercise() {
 		r.exerciseVoid(e, "the proxy couldn't be told the requests were sent: %v", err)
 		return
 	}
-	r.settle(spec, e)
+	r.settle(ctx, spec, e)
 }
 
-// exerciseEnv is the app's environment: PATH and HOME, World.Env, the given credentials' agent
-// variables (placeholders, which the proxy swaps as for the agent), and the sandbox's proxy and
+// runCtx is the run's context (canceled when the run is: Ctrl-C, a lost lease).
+func (r *run) runCtx() context.Context {
+	if r.ctx == nil {
+		return context.Background()
+	}
+	return r.ctx
+}
+
+// endExercise closes the exercise's window and stops the app: phase shutdown (never proves), End,
+// the verify read after (only for an exercise that ran and isn't void), Stopping just before the
+// app is signaled, the stop, the proxy's last lines, and the phase cleared. A failed write of
+// either phase marks the run incomplete: the proxy may still stamp later requests as the
+// exercise's.
+func (r *run) endExercise(e *rec.Exercise, agent, root execFn, pgid int) {
+	if err := r.setExercisePhase(rec.PhaseShutdown); err != nil {
+		r.exerciseVoid(e, "the proxy couldn't be told the exercise was ending: %v", err)
+		r.markIncomplete("the proxy couldn't be told the exercise was ending: " + r.redactedErr(err).Error())
+	}
+	e.End = time.Since(r.rec.Started)
+	if e.Ran && e.Void == "" {
+		r.verify(PhaseAfter)
+	}
+	ctx, cancel := context.WithTimeout(r.detached(), exerciseTeardown)
+	defer cancel()
+	e.Stopping = time.Since(r.rec.Started)
+	r.stopApp(ctx, agent, root, pgid, e)
+	r.collectExercise(e)
+	if err := r.setExercisePhase(""); err != nil {
+		r.exerciseVoid(e, "the proxy couldn't be told the exercise ended: %v", err)
+		r.markIncomplete("the proxy couldn't be told the exercise ended: " + r.redactedErr(err).Error())
+	}
+}
+
+// exerciseEnv is the app's environment: PATH and HOME, World.Env, the agent variables of the
+// credentials it was given or handed over (placeholders, which the proxy swaps as for the agent;
+// a Signing credential's real values), the provider's SMTP server, and the sandbox's proxy and
 // trust settings. Nothing of the harness's: its key, state or variables.
-func (r *run) exerciseEnv(ctx context.Context, agent func(context.Context, []string, sandbox.ExecOptions) (sandbox.ExecResult, error)) (map[string]string, error) {
+func (r *run) exerciseEnv(ctx context.Context, agent execFn) (map[string]string, error) {
 	env := map[string]string{}
 	// The proxy's address is the container's own: read it, and set the proxy's variables from it.
 	res, err := agent(ctx, []string{"/usr/bin/printenv", "HTTPS_PROXY"}, sandbox.ExecOptions{Dir: "/"})
@@ -215,29 +334,43 @@ func (r *run) exerciseEnv(ctx context.Context, agent func(context.Context, []str
 		return nil, err
 	}
 	maps.Copy(env, wenv)
-	for _, name := range sortedKeys(r.given) {
+	names := map[string]bool{}
+	maps.Copy(names, r.given)
+	maps.Copy(names, r.handedOver)
+	for _, name := range sortedKeys(names) {
 		vars, err := r.credEnv(name, false)
 		if err != nil {
 			return nil, err
 		}
 		maps.Copy(env, vars)
 	}
-	env["PATH"] = cmpOr(r.agentPath, "/usr/local/bin:/usr/bin:/bin")
-	env["HOME"] = cmpOr(env["HOME"], "/home/agent")
+	r.smtpEnv(env)
+	env["PATH"] = cmp.Or(r.agentPath, "/usr/local/bin:/usr/bin:/bin")
+	env["HOME"] = cmp.Or(env["HOME"], "/home/agent")
 	return env, nil
 }
 
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
-}
+// appScript starts the app: $1 is its log, $2 the names of the variables it keeps (space
+// separated), the rest its command. The values reach the shell through the exec's environment,
+// never an argument: it unsets every variable not named, and starts the command in the
+// background, printing its process ID.
+const appScript = `set -f
+log=$1; keep=" $2 "; shift 2
+nl='
+'
+IFS=$nl
+for kv in $(/usr/bin/env); do
+	k=${kv%%=*}
+	case $k in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+	case $keep in *" $k "*) ;; *) command unset "$k" 2>/dev/null ;; esac
+done
+unset IFS
+"$@" >"$log" 2>&1 </dev/null & echo $!`
 
-// startApp starts the app in the workspace, as the agent's user, in a session of its own (its
-// process group is pgid), with only exerciseEnv's environment; its output goes to the log. The
-// command and every value are arguments, never shell text.
-func (r *run) startApp(ctx context.Context, agent func(context.Context, []string, sandbox.ExecOptions) (sandbox.ExecResult, error), spec *ExerciseSpec) (int, error) {
+// startApp starts the app in the agent's folder, as the agent's user, in a session of its own
+// (its process group is pgid), with only exerciseEnv's environment; its output goes to the log.
+// The command is arguments, never shell text, and no value is on any command line.
+func (r *run) startApp(ctx context.Context, agent execFn, spec *ExerciseSpec) (int, error) {
 	env, err := r.exerciseEnv(ctx, agent)
 	if err != nil {
 		return 0, err
@@ -245,18 +378,15 @@ func (r *run) startApp(ctx context.Context, agent func(context.Context, []string
 	// The log goes in a folder made now, after every process of the agent's was stopped: nothing
 	// it left (a FIFO, a link) is in the way.
 	mk, err := agent(ctx, []string{"/bin/mktemp", "-d", "/tmp/sax-app-XXXXXXXXXXXX"}, sandbox.ExecOptions{Dir: "/", Env: sandbox.SystemEnv()})
-	r.exerciseLog = strings.TrimSpace(string(mk.Stdout)) + "/" + exerciseLogName
-	if err != nil || !appLogRE.MatchString(r.exerciseLog) {
+	log := strings.TrimSpace(string(mk.Stdout)) + "/" + exerciseLogName
+	if err != nil || !appLogRE.MatchString(log) {
 		return 0, fmt.Errorf("no folder for the app's log")
 	}
-	argv := []string{"/bin/sh", "-c", `log=$1; shift; "$@" >"$log" 2>&1 </dev/null & echo $!`, "sh", r.exerciseLog, "/usr/bin/env", "-i"}
-	for _, k := range sortedKeys(env) {
-		argv = append(argv, k+"="+env[k])
-	}
-	argv = append(append(argv, "/usr/bin/setsid"), spec.Start...)
+	r.exerciseLog = log
+	argv := append([]string{"/bin/sh", "-c", appScript, "sh", log, strings.Join(sortedKeys(env), " "), "/usr/bin/setsid"}, spec.Start...)
 	sctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	res, err := agent(sctx, argv, sandbox.ExecOptions{Dir: containerWorkDir})
+	res, err := agent(sctx, argv, sandbox.ExecOptions{Dir: AgentDir(r.spec.RepoGit), Env: env})
 	if err != nil {
 		return 0, err
 	}
@@ -267,48 +397,83 @@ func (r *run) startApp(ctx context.Context, agent func(context.Context, []string
 	return pid, nil
 }
 
-// appLogRE is the app's log's path (startApp).
-var appLogRE = regexp.MustCompile(`^/tmp/sax-app-[A-Za-z0-9]{12}/app\.log$`)
+// appLogRE is the app's log's path (startApp), and appDirRE its folder.
+var (
+	appLogRE = regexp.MustCompile(`^/tmp/sax-app-[A-Za-z0-9]{12}/app\.log$`)
+	appDirRE = regexp.MustCompile(`^/tmp/sax-app-[A-Za-z0-9]{12}$`)
+)
 
-// containerWorkDir is the workspace in the agent's container.
-const containerWorkDir = "/work"
-
-// alive reports whether a process of the app's group pgid is left.
-func alive(ctx context.Context, agent func(context.Context, []string, sandbox.ExecOptions) (sandbox.ExecResult, error), pgid int) bool {
+// alive reports whether a process of the app's group pgid is left; an error when sax couldn't
+// tell (the exec failed, or kill couldn't run).
+func alive(ctx context.Context, agent execFn, pgid int) (bool, error) {
 	res, err := agent(ctx, []string{"/bin/sh", "-c", `kill -s 0 -- "$1"`, "sh", "-" + strconv.Itoa(pgid)}, sandbox.ExecOptions{Dir: "/", Env: sandbox.SystemEnv()})
-	return err == nil && res.ExitCode == 0
+	if err != nil {
+		return false, err
+	}
+	if res.ExitCode == 126 || res.ExitCode == 127 {
+		return false, fmt.Errorf("kill couldn't run (exit %d)", res.ExitCode)
+	}
+	return res.ExitCode == 0, nil
 }
 
-// awaitReady polls the ready URL until it answers 2xx, at most the spec's ReadyWithin; false (with
-// the exercise failed, or void) when it doesn't.
-func (r *run) awaitReady(ctx context.Context, agent, root func(context.Context, []string, sandbox.ExecOptions) (sandbox.ExecResult, error), spec *ExerciseSpec, pgid int, e *rec.Exercise) bool {
+// curlInfra reports whether curl's exit status is sax's own side failing (bad usage, a write or
+// read of its files, memory, curl not runnable), not the app's.
+func curlInfra(code int) bool {
+	switch code {
+	case 2, 23, 26, 27, 126, 127:
+		return true
+	}
+	return false
+}
+
+// awaitReady polls the ready URL until it answers 2xx (curl succeeding), at most the spec's
+// ReadyWithin, each poll bounded by what's left of it; false (with the exercise failed, or void)
+// when it doesn't. The ready URL isn't templated.
+func (r *run) awaitReady(ctx context.Context, agent, root execFn, spec *ExerciseSpec, pgid int, e *rec.Exercise) bool {
 	deadline := time.Now().Add(spec.ReadyWithin)
+	sys := sandbox.ExecOptions{Dir: "/", Env: sandbox.SystemEnv()}
 	for {
-		argv := []string{exerciseCurl, "-q", "-g", "-sS", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "2", "--noproxy", "*", "--", r.withToken(spec.ReadyURL)}
-		cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		res, err := root(cctx, argv, sandbox.ExecOptions{Dir: "/", Env: sandbox.SystemEnv()})
+		left := time.Until(deadline)
+		if left <= 0 {
+			e.Failed = fmt.Sprintf("the app didn't answer ready within %s", spec.ReadyWithin)
+			return false
+		}
+		poll := min(exerciseReadyPoll, left)
+		argv := []string{exerciseCurl, "-q", "-g", "-sS", "--proto", "=http", "-o", "/dev/null", "-w", "%{http_code}",
+			"--max-time", strconv.FormatFloat(poll.Seconds(), 'f', 3, 64), "--noproxy", "*", "--", spec.ReadyURL}
+		cctx, cancel := context.WithTimeout(ctx, poll+10*time.Second)
+		res, err := root(cctx, argv, sys)
 		cancel()
+		if ctx.Err() != nil {
+			r.exerciseVoid(e, "the run ended while the app started")
+			return false
+		}
 		if err != nil {
 			r.exerciseVoid(e, "the ready check couldn't run: %v", err)
 			return false
 		}
-		if code, _ := strconv.Atoi(strings.TrimSpace(string(res.Stdout))); code >= 200 && code < 300 {
+		if curlInfra(res.ExitCode) {
+			r.exerciseVoid(e, "the ready check couldn't run (curl exit %d)", res.ExitCode)
+			return false
+		}
+		if code, _ := strconv.Atoi(strings.TrimSpace(string(res.Stdout))); res.ExitCode == 0 && code >= 200 && code < 300 {
 			e.ReadyAt = time.Since(r.rec.Started)
 			return true
 		}
-		if !alive(ctx, agent, pgid) {
-			e.Failed = "the app exited before it answered ready"
+		up, err := alive(ctx, agent, pgid)
+		if err != nil {
+			r.exerciseVoid(e, "sax couldn't tell whether the app was running: %v", err)
 			return false
 		}
-		if time.Now().After(deadline) {
-			e.Failed = fmt.Sprintf("the app didn't answer ready within %s", spec.ReadyWithin)
+		if !up {
+			e.Failed = "the app exited before it answered ready"
 			return false
 		}
 		select {
 		case <-ctx.Done():
 			r.exerciseVoid(e, "the run ended while the app started")
 			return false
-		case <-time.After(exercisePoll):
+		case <-time.After(min(exercisePoll, max(time.Until(deadline), 0))):
 		}
 	}
 }
@@ -316,21 +481,24 @@ func (r *run) awaitReady(ctx context.Context, agent, root func(context.Context, 
 // curlTempRE is what mktemp -d gives back for the exercise's answer files.
 var curlTempRE = regexp.MustCompile(`^/tmp/sax-ex-[A-Za-z0-9]{12}$`)
 
-// sendExercise sends request q to the app (as root, from the sandbox's network, no proxy, no
-// redirect followed) and reads its answer; failed says why the app failed it ("" when it answered).
-func (r *run) sendExercise(ctx context.Context, root func(context.Context, []string, sandbox.ExecOptions) (sandbox.ExecResult, error), q ExerciseRequest, dir string, i int) (rec.ExerciseAnswer, string) {
-	a := rec.ExerciseAnswer{ID: q.ID, Method: q.Method, URL: r.withToken(q.URL), At: time.Since(r.rec.Started)}
+// sendExercise sends request q to the app (as root, from the sandbox's network, no proxy, http
+// only, no redirect followed) and reads its answer: failed says why the app failed it, void why
+// sax's own side couldn't send or read it ("" for each when it answered).
+func (r *run) sendExercise(ctx context.Context, root execFn, q ExerciseRequest, dir string, i int) (a rec.ExerciseAnswer, failed, void string) {
+	a = rec.ExerciseAnswer{ID: q.ID, Method: q.Method, URL: r.withToken(q.URL), At: time.Since(r.rec.Started)}
 	body := []byte(r.withToken(string(q.Body)))
 	a.Body = []byte(r.redactor().String(string(body)))
-	sys := sandbox.ExecOptions{Dir: "/", Env: sandbox.SystemEnv()}
 	head, out, jar := fmt.Sprintf("%s/head-%d", dir, i), fmt.Sprintf("%s/body-%d", dir, i), dir+"/cookies"
-	argv := []string{exerciseCurl, "-q", "-g", "-sS", "--noproxy", "*", "-X", q.Method, "--max-time", strconv.FormatFloat(q.Within.Seconds(), 'f', 3, 64),
+	argv := []string{exerciseCurl, "-q", "-g", "-sS", "--proto", "=http", "--compressed", "--noproxy", "*", "-X", q.Method,
+		"--max-time", strconv.FormatFloat(q.Within.Seconds(), 'f', 3, 64),
 		"--max-filesize", strconv.Itoa(exerciseMaxBody), "-b", jar, "-c", jar, "-D", head, "-o", out, "-w", "%{http_code}"}
+	typed := false
 	for _, k := range sortedKeys(q.Header) {
 		argv = append(argv, "-H", k+": "+r.withToken(q.Header[k]))
+		typed = typed || strings.EqualFold(k, "Content-Type")
 	}
 	if len(body) > 0 {
-		if _, set := q.Header["Content-Type"]; !set {
+		if !typed {
 			argv = append(argv, "-H", "Content-Type: application/json")
 		}
 		argv = append(argv, "--data-binary", "@-")
@@ -343,31 +511,62 @@ func (r *run) sendExercise(ctx context.Context, root func(context.Context, []str
 	a.Millis = time.Since(start).Milliseconds()
 	if err != nil {
 		a.Error = "sax couldn't send it: " + err.Error()
-		return a, ""
+		return a, "", a.Error
 	}
-	switch res.ExitCode {
-	case 0:
-	case 28:
+	switch code := res.ExitCode; {
+	case code == 0:
+	case curlInfra(code):
+		a.Error = fmt.Sprintf("curl exit %d", code)
+		return a, "", "sax couldn't send it (" + a.Error + ")"
+	case code == 28:
 		a.Error = "it timed out"
-		return a, fmt.Sprintf("the request %s timed out after %s", q.ID, q.Within)
-	case 7:
+		return a, fmt.Sprintf("the request %s timed out after %s", q.ID, q.Within), ""
+	case code == 7:
 		a.Error = "the app refused the connection"
-		return a, fmt.Sprintf("the app refused the connection for the request %s", q.ID)
-	case 63:
+		return a, fmt.Sprintf("the app refused the connection for the request %s", q.ID), ""
+	case code == 63:
 		a.Error = "the answer was over 1 MiB"
-		return a, fmt.Sprintf("the app's answer to the request %s was over 1 MiB", q.ID)
+		return a, fmt.Sprintf("the app's answer to the request %s was over 1 MiB", q.ID), ""
 	default:
-		a.Error = fmt.Sprintf("curl exit %d", res.ExitCode)
-		return a, fmt.Sprintf("the app didn't answer the request %s (curl exit %d)", q.ID, res.ExitCode)
+		a.Error = fmt.Sprintf("curl exit %d", code)
+		return a, fmt.Sprintf("the app didn't answer the request %s (curl exit %d)", q.ID, code), ""
 	}
 	a.Status, _ = strconv.Atoi(strings.TrimSpace(string(res.Stdout)))
-	if hb, err := root(ctx, []string{"/usr/bin/head", "-c", strconv.Itoa(exerciseMaxHeader), "--", head}, sys); err == nil {
-		a.RespHeader = r.redactHeaders(parseHeaders(hb.Stdout))
+	// The answer's files, each read one byte past its bound (so an answer over it is seen,
+	// whatever curl let through: a chunked or compressed one), in a bounded time.
+	hb, herr := readBounded(ctx, root, head, exerciseMaxHeader+1)
+	bb, berr := readBounded(ctx, root, out, exerciseMaxBody+1)
+	if err := cmp.Or(herr, berr); err != nil {
+		a.Error = "sax couldn't read the answer: " + err.Error()
+		return a, "", a.Error
 	}
-	if bb, err := root(ctx, []string{"/usr/bin/head", "-c", strconv.Itoa(exerciseMaxBody), "--", out}, sys); err == nil {
-		a.RespBody = []byte(r.redactor().String(string(bb.Stdout)))
+	switch {
+	case len(hb) > exerciseMaxHeader:
+		a.Error = "the answer's headers were over 16 KiB"
+		return a, fmt.Sprintf("the app's answer to the request %s had headers over 16 KiB", q.ID), ""
+	case len(bb) > exerciseMaxBody:
+		a.Error = "the answer was over 1 MiB"
+		return a, fmt.Sprintf("the app's answer to the request %s was over 1 MiB", q.ID), ""
 	}
-	return a, ""
+	a.RespHeader = r.redactHeaders(parseHeaders(hb))
+	a.RespBody = []byte(r.redactor().String(string(bb)))
+	return a, "", ""
+}
+
+// readBounded reads at most n bytes of file, as root, in a bounded time; a missing file is empty
+// (an answer with no body).
+func readBounded(ctx context.Context, root execFn, file string, n int) ([]byte, error) {
+	rctx, cancel := context.WithTimeout(ctx, exerciseFileRead)
+	defer cancel()
+	res, err := root(rctx, []string{"/bin/sh", "-c", `[ ! -e "$2" ] || /usr/bin/head -c "$1" -- "$2"`, "sh", strconv.Itoa(n), file},
+		sandbox.ExecOptions{Dir: "/", Env: sandbox.SystemEnv()})
+	if err != nil {
+		return nil, err
+	}
+	if res.ExitCode != 0 {
+		return nil, fmt.Errorf("exit %d", res.ExitCode)
+	}
+	return res.Stdout, nil
 }
 
 // parseHeaders reads curl's dumped headers: the last response's (after any 1xx).
@@ -403,14 +602,21 @@ func (r *run) redactHeaders(h map[string][]string) map[string][]string {
 }
 
 // settle waits, after the last request, until the app made no request for SettleIdle, at most
-// SettleWithin.
-func (r *run) settle(spec *ExerciseSpec, e *rec.Exercise) {
+// SettleWithin; a proxy read that fails voids the exercise (what the app did isn't all known).
+func (r *run) settle(ctx context.Context, spec *ExerciseSpec, e *rec.Exercise) {
 	deadline := time.Now().Add(spec.SettleWithin)
 	quiet := time.Now()
 	for time.Now().Before(deadline) {
-		time.Sleep(min(exercisePoll/2, time.Until(deadline)))
+		select {
+		case <-ctx.Done():
+			r.exerciseVoid(e, "the run ended while the app settled")
+			return
+		case <-time.After(min(exercisePoll/2, time.Until(deadline))):
+		}
 		harness, other, err := r.newRequests()
 		if err != nil {
+			r.exerciseVoid(e, "the proxy's requests couldn't be read while the app settled: %v", err)
+			r.exerciseSkipped = true
 			return
 		}
 		r.addRequests(harness)
@@ -425,15 +631,33 @@ func (r *run) settle(spec *ExerciseSpec, e *rec.Exercise) {
 }
 
 // stopApp stops the app: SIGTERM to its process group, SIGKILL after a grace, then every process
-// of the agent's user, checked gone. The log's last lines are kept, redacted.
-func (r *run) stopApp(ctx context.Context, agent func(context.Context, []string, sandbox.ExecOptions) (sandbox.ExecResult, error), pgid int, e *rec.Exercise) {
+// of the agent's user, checked gone (also when the app's process ID never came back). Then the
+// log's last lines are kept, redacted, and the app's folder removed.
+func (r *run) stopApp(ctx context.Context, agent, root execFn, pgid int, e *rec.Exercise) {
 	sys := sandbox.ExecOptions{Dir: "/", Env: sandbox.SystemEnv()}
-	group := "-" + strconv.Itoa(pgid)
-	_, _ = agent(ctx, []string{"/bin/sh", "-c", `kill -s TERM -- "$1"`, "sh", group}, sys)
-	for end := time.Now().Add(exerciseStopGrace); time.Now().Before(end) && alive(ctx, agent, pgid); {
-		time.Sleep(250 * time.Millisecond)
+	if pgid > 1 {
+		group := "-" + strconv.Itoa(pgid)
+		_, _ = agent(ctx, []string{"/bin/sh", "-c", `kill -s TERM -- "$1"`, "sh", group}, sys)
+		for end := time.Now().Add(exerciseStopGrace); time.Now().Before(end); {
+			if up, err := alive(ctx, agent, pgid); err != nil || !up {
+				break
+			}
+			time.Sleep(250 * time.Millisecond)
+		}
+		_, _ = agent(ctx, []string{"/bin/sh", "-c", `kill -s KILL -- "$1"`, "sh", group}, sys)
 	}
-	_, _ = agent(ctx, []string{"/bin/sh", "-c", `kill -s KILL -- "$1"`, "sh", group}, sys)
+	kctx, kcancel := context.WithTimeout(ctx, gradeKillTimeout)
+	iso, err := r.gradeIsolation()
+	if err == nil {
+		err = iso.kill(kctx)
+	}
+	kcancel()
+	if err != nil {
+		r.exerciseVoid(e, "the app's processes couldn't be stopped: %v", err)
+	}
+	if r.exerciseLog == "" {
+		return
+	}
 	// The app may have replaced its log: read it only as a regular file, a bounded tail, in a bounded time.
 	lctx, lcancel := context.WithTimeout(ctx, 30*time.Second)
 	res, err := agent(lctx, []string{"/bin/sh", "-c", `[ -f "$1" ] && [ ! -L "$1" ] && /usr/bin/timeout 10 /usr/bin/tail -c 8192 -- "$1"`, "sh", r.exerciseLog}, sys)
@@ -443,19 +667,16 @@ func (r *run) stopApp(ctx context.Context, agent func(context.Context, []string,
 		if len(lines) > exerciseLogLines {
 			lines = lines[len(lines)-exerciseLogLines:]
 		}
-		res.Stdout = []byte(strings.Join(lines, "\n"))
-		for _, line := range strings.Split(strings.TrimRight(string(res.Stdout), "\n"), "\n") {
+		for _, line := range lines {
 			if line != "" {
 				e.Log = append(e.Log, r.redactor().String(line))
 			}
 		}
 	}
-	kctx, cancel := context.WithTimeout(ctx, gradeKillTimeout)
-	defer cancel()
-	if iso, err := r.gradeIsolation(); err == nil {
-		if err := iso.kill(kctx); err != nil && e.Void == "" {
-			r.exerciseVoid(e, "the app's processes couldn't be stopped: %v", err)
-		}
+	if dir := path.Dir(r.exerciseLog); appDirRE.MatchString(dir) {
+		rctx, rcancel := context.WithTimeout(ctx, time.Minute)
+		_, _ = root(rctx, []string{"/bin/rm", "-rf", "--", dir}, sys)
+		rcancel()
 	}
 	if e.Failed != "" && len(e.Log) > 0 {
 		e.Failed += ": " + strings.Join(e.Log, " | ")
@@ -463,10 +684,15 @@ func (r *run) stopApp(ctx context.Context, agent func(context.Context, []string,
 }
 
 // collectExercise takes the proxy's lines since the exercise began: those it stamped as the
-// exercise's are the app's (rec.Exercise.Requests); the harness's and anything else (a request
-// already in flight when the agent was stopped, a sidecar's) are the session's.
+// exercise's are the app's (rec.Exercise.Requests); the harness's and anything else (a request on
+// a connection the agent opened before, a sidecar's) are the session's. A failed read, or a
+// request whose phase the proxy couldn't read, voids the exercise.
 func (r *run) collectExercise(e *rec.Exercise) {
-	harness, other, _ := r.newRequests()
+	harness, other, err := r.newRequests()
+	if err != nil {
+		r.exerciseVoid(e, "the proxy's requests couldn't be read after it: %v", err)
+		r.exerciseSkipped = true
+	}
 	r.addRequests(harness)
 	lines := append(r.exerciseLines, other...)
 	r.exerciseLines = nil
@@ -480,7 +706,10 @@ func (r *run) collectExercise(e *rec.Exercise) {
 		}
 	}
 	r.addRequests(rest)
-	slices.SortStableFunc(e.Requests, func(a, b rec.Request) int { return int(a.At - b.At) })
+	slices.SortStableFunc(e.Requests, func(a, b rec.Request) int { return cmp.Compare(a.At, b.At) })
+	if slices.ContainsFunc(e.Requests, func(q rec.Request) bool { return q.Phase == rec.PhaseUnknown }) {
+		r.exerciseVoid(e, "the proxy couldn't read the exercise's phase for a request the app made")
+	}
 }
 
 // SourceExercise is the source the proxy stamps on the exercised app's requests.

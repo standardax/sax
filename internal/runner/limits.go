@@ -21,13 +21,13 @@ const collectTimeout = 20 * time.Minute
 const teardownMargin = 2 * time.Hour
 
 // containerDeadline is when the run's containers are certainly a dead run's: its time limit,
-// collect and teardownMargin from now (zero for a run with no time limit). Another machine's
+// collect, the exercise's budget (exerciseBudget) and teardownMargin from now (zero for a run with no time limit). Another machine's
 // sweep removes them only after it (sandbox.SweepContainers).
 func (r *run) containerDeadline() time.Time {
 	if r.spec.Timeout <= 0 {
 		return time.Time{}
 	}
-	return time.Now().Add(r.spec.Timeout + maxProviderExtension + collectTimeout + teardownMargin)
+	return time.Now().Add(r.spec.Timeout + maxProviderExtension + collectTimeout + exerciseBudget(r.spec.Exercise) + teardownMargin)
 }
 
 // session runs Drive, collects the record and runs Grade. Drive and Grade together run within
@@ -99,15 +99,15 @@ func (r *run) session(parent context.Context) {
 		r.verify(PhaseAfter) // the vendor's state after the session (with an exercise: after it)
 	}
 	if r.spec.Exercise != nil && r.sess != nil && r.rec.Incomplete == "" && !r.timedOut.Load() {
+		// Grading hasn't begun: the app counts as the agent, under its request cap and vendor cap.
 		r.stopLeftovers("the exercise")
-		r.beginGrading()
 		if r.rec.Incomplete == "" {
 			r.exercise()
 		} else {
-			r.rec.Unobserved = true // the exercise didn't run
+			r.exerciseSkipped = true // the exercise didn't run
 		}
 	} else if r.spec.Exercise != nil && r.sess != nil {
-		r.rec.Unobserved = true // the exercise didn't run: part of the run sax didn't observe
+		r.exerciseSkipped = true // the exercise didn't run: part of the run sax didn't observe
 	}
 	if r.sess != nil && r.hooks.Grade != nil && r.rec.Incomplete == "" && !r.timedOut.Load() {
 		r.stopLeftovers("Grade")

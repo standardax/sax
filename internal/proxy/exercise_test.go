@@ -1,17 +1,22 @@
 package proxy
 
 import (
+	"bufio"
+	"bytes"
 	"encoding/json"
+	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 )
 
-// While the host's file names an exercise phase, the agent's container's requests are the
-// exercised app's: recorded with Source "exercise" and that phase, on the proxy's clock. Before
-// and after, they're the agent's as ever.
-func TestExerciseStamped(t *testing.T) {
+// exerciseEnv is a proxy with an exercise (Config.HasExercise) and the host's file it reads.
+func exerciseEnv(t *testing.T, has bool) (*testEnv, func(HostSpend), string) {
 	host := filepath.Join(t.TempDir(), "host-spend.json")
 	write := func(h HostSpend) {
 		b, _ := json.Marshal(h)
@@ -19,21 +24,201 @@ func TestExerciseStamped(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	cfg := viaJSON(t, Config{Credentials: []Credential{placedCred("header:Authorization")}, HostSpendFile: host})
-	e := newEnv(t, cfg, map[string]http.HandlerFunc{"api.vendor.test": echo})
-	get := func() { e.get("https://api.vendor.test/v1/items", "Authorization", "Bearer "+phKey) }
+	cfg := viaJSON(t, Config{Credentials: []Credential{placedCred("header:Authorization")}, HostSpendFile: host, HasExercise: has})
+	return newEnv(t, cfg, map[string]http.HandlerFunc{"api.vendor.test": echo}), write, host
+}
+
+func stamps(t *testing.T, ls []Line, want [][2]string) {
+	t.Helper()
+	for i, l := range ls {
+		if got := [2]string{l.Request.Source, l.Request.Phase}; i < len(want) && got != want[i] {
+			t.Errorf("line %d: source and phase %q, want %q", i, got, want[i])
+		}
+	}
+}
+
+// While the host's file names an exercise phase, the agent's container's requests on connections
+// opened since are the exercised app's: recorded with Source "exercise" and that phase, on the
+// proxy's clock. Before and after, they're the agent's as ever.
+func TestExerciseStamped(t *testing.T) {
+	e, write, _ := exerciseEnv(t, true)
+	get := func() {
+		e.client.CloseIdleConnections() // each its own connection, as the app's would be
+		e.get("https://api.vendor.test/v1/items", "Authorization", "Bearer "+phKey)
+	}
 	get()
 	write(HostSpend{Exercise: "startup"})
 	get()
-	write(HostSpend{Exercise: "request:portal", Grading: true})
+	write(HostSpend{Exercise: "request:portal", Session: true})
 	get()
 	write(HostSpend{Grading: true})
 	get()
-	ls := e.lines(4)
-	want := [][2]string{{"", ""}, {ExerciseSource, "startup"}, {ExerciseSource, "request:portal"}, {"", ""}}
-	for i, l := range ls {
-		if got := [2]string{l.Request.Source, l.Request.Phase}; got != want[i] {
-			t.Errorf("line %d: source and phase %q, want %q", i, got, want[i])
+	stamps(t, e.lines(4), [][2]string{{"", ""}, {ExerciseSource, "startup"}, {ExerciseSource, "request:portal"}, {"", ""}})
+}
+
+// A request sent on a connection the agent opened before the exercise began (a kept-alive tunnel)
+// is the agent's, whatever the file says when it arrives: only connections accepted during the
+// exercise carry the app's requests.
+func TestExerciseOnlyNewConnections(t *testing.T) {
+	e, write, _ := exerciseEnv(t, true)
+	get := func() { e.get("https://api.vendor.test/v1/items", "Authorization", "Bearer "+phKey) }
+	get() // opens the tunnel, kept alive
+	write(HostSpend{Exercise: "request:portal"})
+	get() // the same tunnel: the agent's
+	e.client.CloseIdleConnections()
+	get() // a new one: the app's
+	stamps(t, e.lines(3), [][2]string{{"", ""}, {"", ""}, {ExerciseSource, "request:portal"}})
+}
+
+// Without an exercise in the case, the file's phase stamps nothing.
+func TestExerciseNeedsTheCase(t *testing.T) {
+	e, write, _ := exerciseEnv(t, false)
+	write(HostSpend{Exercise: "request:portal"})
+	e.get("https://api.vendor.test/v1/items", "Authorization", "Bearer "+phKey)
+	stamps(t, e.lines(1), [][2]string{{"", ""}})
+}
+
+// A file that can't be read, or is missing, once a phase was read stamps the request PhaseUnknown
+// (never an earlier, possibly ended, phase); before any phase was read, the agent's as before.
+func TestExerciseUnreadableFile(t *testing.T) {
+	e, write, host := exerciseEnv(t, true)
+	get := func() {
+		e.client.CloseIdleConnections()
+		e.get("https://api.vendor.test/v1/items", "Authorization", "Bearer "+phKey)
+	}
+	if err := os.WriteFile(host, []byte("{half"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	get()
+	write(HostSpend{Exercise: "settle"})
+	get()
+	if err := os.WriteFile(host, []byte("{half"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	get()
+	write(HostSpend{Exercise: "settle"})
+	if err := os.Remove(host); err != nil { // docker cp between removing and replacing it
+		t.Fatal(err)
+	}
+	get()
+	stamps(t, e.lines(4), [][2]string{{"", ""}, {ExerciseSource, "settle"}, {ExerciseSource, PhaseUnknown}, {ExerciseSource, PhaseUnknown}})
+}
+
+// The phase is read when the request arrives, before its body: a body still streaming when the
+// phase changes doesn't move the request into the next phase.
+func TestExercisePhaseAtArrival(t *testing.T) {
+	e, write, _ := exerciseEnv(t, true)
+	write(HostSpend{Exercise: "request:portal"})
+	pr, pw := io.Pipe()
+	req, _ := http.NewRequest("POST", "https://api.vendor.test/v1/items", pr)
+	req.Header.Set("Authorization", "Bearer "+phKey)
+	req.ContentLength = 4
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		resp, err := e.client.Do(req)
+		if err == nil {
+			io.Copy(io.Discard, resp.Body)
+			resp.Body.Close()
+		}
+	}()
+	_, _ = pw.Write([]byte("ab"))
+	time.Sleep(300 * time.Millisecond) // the head is in: the proxy reads the body
+	write(HostSpend{Exercise: "settle"})
+	_, _ = io.Copy(pw, bytes.NewReader([]byte("cd")))
+	pw.Close()
+	<-done
+	stamps(t, e.lines(1), [][2]string{{ExerciseSource, "request:portal"}})
+}
+
+// A connection accepted while the exercise ran keeps carrying the app's requests as the phase
+// moves on: each is stamped with the phase at its arrival.
+func TestExerciseKeepAliveFollowsPhase(t *testing.T) {
+	e, write, _ := exerciseEnv(t, true)
+	get := func() { e.get("https://api.vendor.test/v1/items", "Authorization", "Bearer "+phKey) }
+	write(HostSpend{Exercise: "startup"})
+	e.client.CloseIdleConnections()
+	get()
+	write(HostSpend{Exercise: "request:portal"})
+	get() // the same connection, accepted in startup
+	write(HostSpend{})
+	get() // the exercise is over: never stamped again
+	stamps(t, e.lines(3), [][2]string{{ExerciseSource, "startup"}, {ExerciseSource, "request:portal"}, {"", ""}})
+}
+
+// rawExchange writes raw on c and reads one response.
+func rawExchange(t *testing.T, br *bufio.Reader, c net.Conn, raw string) {
+	t.Helper()
+	c.SetDeadline(time.Now().Add(10 * time.Second))
+	if _, err := io.WriteString(c, raw); err != nil {
+		t.Fatal(err)
+	}
+	var req *http.Request
+	if strings.HasPrefix(raw, "CONNECT ") {
+		req = &http.Request{Method: "CONNECT"} // no body follows its 200
+	}
+	resp, err := http.ReadResponse(br, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req == nil {
+		io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+	}
+}
+
+// On the explicit proxy, a connection opened before the exercise stays the agent's: its later
+// plain HTTP requests, and a CONNECT it sends once the phase is set (and the request inside the
+// tunnel), aren't stamped; a connection opened after is. The transparent side likewise.
+func TestExerciseConnectionsBeforeIt(t *testing.T) {
+	host := filepath.Join(t.TempDir(), "host-spend.json")
+	write := func(h HostSpend) {
+		b, _ := json.Marshal(h)
+		if err := os.WriteFile(host, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e := newSideEnv(t, Config{HostSpendFile: host, HasExercise: true}, echoAuth)
+	hostHdr := "api.vendor.test:" + strconv.Itoa(e.plainPort)
+	ipHost := "127.0.0.1:" + strconv.Itoa(e.plainPort) // no lookup for the CONNECT
+	get := "GET http://" + hostHdr + "/v1/me HTTP/1.1\r\nHost: " + hostHdr + "\r\n\r\n"
+
+	old, err := net.Dial("tcp", e.explicit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.Close()
+	oldR := bufio.NewReader(old)
+	side, err := net.Dial("tcp", e.addr(e.plainPort))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer side.Close()
+	sideR := bufio.NewReader(side)
+	rawExchange(t, oldR, old, get)
+	time.Sleep(100 * time.Millisecond) // the transparent connection is accepted before the phase is set
+	write(HostSpend{Exercise: "request:portal"})
+	rawExchange(t, oldR, old, get)                                                       // line 2: the agent's
+	rawExchange(t, sideR, side, "GET /v1/me HTTP/1.1\r\nHost: "+hostHdr+"\r\n\r\n")      // line 3: the agent's
+	rawExchange(t, oldR, old, "CONNECT "+ipHost+" HTTP/1.1\r\nHost: "+ipHost+"\r\n\r\n") // the tunnel: the agent's
+	rawExchange(t, oldR, old, "GET /v1/me HTTP/1.1\r\nHost: "+hostHdr+"\r\n\r\n")        // line 4: inside it
+	if _, body, err := e.explicitDo(get); err != nil {                                   // line 5: a new connection, the app's
+		t.Fatal(err, body)
+	}
+	ls := e.lines(5)
+	var got [][2]string
+	for _, l := range ls {
+		if l.Request.Method != "CONNECT" {
+			got = append(got, [2]string{l.Request.Source, l.Request.Phase})
+		}
+	}
+	want := [][2]string{{"", ""}, {"", ""}, {"", ""}, {"", ""}, {ExerciseSource, "request:portal"}}
+	if len(got) != len(want) {
+		t.Fatalf("lines %q, want %q", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("line %d: %q, want %q (all %q)", i, got[i], want[i], got)
 		}
 	}
 }

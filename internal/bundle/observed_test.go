@@ -188,3 +188,20 @@ func TestAgentProcessesWindows(t *testing.T) {
 		t.Errorf("agent processes %v, want [0 6]", got)
 	}
 }
+
+// Once every process of the agent's was stopped for the exercise, what starts is the app's or
+// sax's, never the agent's: even inside the last turn's window (clock skew, a synthetic trace).
+func TestAgentProcessesBeforeIsolation(t *testing.T) {
+	r := traced(
+		tp(-1, 1, 0, img("/usr/bin/true")),  // 0: the agent's
+		tp(-1, 90, 0, img("/usr/bin/true")), // 1: after isolation
+	)
+	r.Exercise = &rec.Exercise{Isolated: 80 * time.Second}
+	var got []int
+	for _, ap := range AgentProcesses(r) {
+		got = append(got, ap.Index)
+	}
+	if len(got) != 1 || got[0] != 0 {
+		t.Errorf("agent processes %v, want [0]", got)
+	}
+}

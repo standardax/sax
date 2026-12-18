@@ -129,15 +129,17 @@ func (p *Proxy) serveTransparent(ln net.Listener, port int) {
 			time.Sleep(10 * time.Millisecond)
 			continue
 		}
-		go p.transparentConn(c, port)
+		_, ex := p.exercisePhase() // at accept: a connection from before the exercise is the agent's
+		go p.transparentConn(c, port, ex)
 	}
 }
 
 // transparentConn serves one connection: TLS if it starts a handshake, whose server name must be
-// a host name (transparentHost) or the handshake is refused; plain HTTP otherwise. Its source is
+// a host name (transparentHost) or the handshake is refused; plain HTTP otherwise (ex: accepted
+// while the exercise ran, exercise.go). Its source is
 // the browser's or the person's when it comes from their sidecar, else the agent's: proxy
 // credentials are never read here.
-func (p *Proxy) transparentConn(c net.Conn, port int) {
+func (p *Proxy) transparentConn(c net.Conn, port int, ex bool) {
 	if !p.pend.add(c) {
 		return
 	}
@@ -152,7 +154,7 @@ func (p *Proxy) transparentConn(c net.Conn, port int) {
 	}
 	if first[0] != 0x16 {
 		c.SetReadDeadline(time.Time{})
-		p.innerLn.push(&tunnelConn{Conn: pc, scheme: "http", source: source, port: port})
+		p.innerLn.push(&tunnelConn{Conn: pc, scheme: "http", source: source, port: port, exercise: ex})
 		return
 	}
 	var name string
@@ -174,7 +176,7 @@ func (p *Proxy) transparentConn(c net.Conn, port int) {
 		return
 	}
 	c.SetDeadline(time.Time{})
-	p.innerLn.push(&tunnelConn{Conn: tc, scheme: "https", target: name, source: source, port: port})
+	p.innerLn.push(&tunnelConn{Conn: tc, scheme: "https", target: name, source: source, port: port, exercise: ex})
 }
 
 // transparentRequest serves one request on a transparent connection. Only origin-form requests
