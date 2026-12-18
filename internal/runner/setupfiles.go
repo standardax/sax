@@ -52,7 +52,7 @@ func (r *run) putSetupFiles(sb sandbox.Instance) error {
 	// Root's commands by absolute path, PATH fixed (ExecRoot sets SystemEnv too): World.Env's PATH
 	// may name a folder Prepare's packages or -files fill.
 	script := "set -e; /bin/rm -rf " + SetupDir + "; /bin/mkdir -m 0755 " + SetupDir + "; /bin/tar -x -f - -C " + SetupDir +
-		" --no-same-owner --no-same-permissions; /bin/chmod -R a+rX,go-w " + SetupDir
+		" --no-same-owner --no-same-permissions; /bin/chmod -R u+rwX,go+rX,go-w " + SetupDir
 	res, err := root.ExecRoot(r.ctx, []string{"/bin/sh", "-c", script}, sandbox.ExecOptions{StdinStream: pr, Env: sandbox.SystemEnv()})
 	_ = pr.CloseWithError(io.ErrClosedPipe) // a command that stopped reading early unblocks the writer
 	if terr := <-tarErr; terr != nil && !errors.Is(terr, io.ErrClosedPipe) && err == nil {

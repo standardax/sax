@@ -67,6 +67,7 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 		e.d.errAt(c.Get("local"), "V-LOCAL-EXERCISE", "a local case needs an exercise: without the vendor, only a controlled run proves it",
 			"add exercise: run: with {{run.token}} in its input")
 	}
+	e.setupFilesNeedPrepare(c, build)
 	if fu := c.Get("follow_up"); fu != nil && (ex != nil || build) {
 		e.d.errAt(fu, "V-FOLLOWUP-EXERCISE", "follow_up is for a second question, and this case has an exercise or a starter app", "try the work with exercise only")
 	}
@@ -244,6 +245,13 @@ func (e *expander) caseWorld(c *Node, cc *caseCtx, setup, cleanup []any) *obj {
 	}
 	if sf := c.Get("setup_files"); sf != nil {
 		world.set("setup_files", text(sf))
+		if !c.Has("prepare") && !c.Has("repo") && !c.Has("repo_git") {
+			// v1 puts setup files at /setup for Prepare alone; with no prepare of the author's, sax copies them
+			// into the workspace, as v2 documents. Files holding an app manifest need an exercise (resolve's
+			// V-REPO-EXERCISE); an app without one can't be told from documents, as an app built from an
+			// empty folder can't (SPEC-v3 §3).
+			world.set("prepare", []any{[]any{"/bin/cp", "-R", "/setup/.", "."}})
+		}
 	}
 	if len(setup) > 0 {
 		world.set("setup", setup)
@@ -1271,4 +1279,13 @@ func withoutLabels(a any) any {
 		}
 	}
 	return out
+}
+
+// setupFilesNeedPrepare refuses setup files on a case with a starter repo and no prepare: there they're at /setup
+// only while the case's own prepare runs, so nothing would bring them into the run.
+func (e *expander) setupFilesNeedPrepare(c *Node, build bool) {
+	if sf := c.Get("setup_files"); sf != nil && build && !c.Has("prepare") {
+		e.d.errAt(sf, "V-SETUP-FILES", "a case with a starter repo gets its setup files at /setup only while its prepare runs, and this case has no prepare",
+			"add a prepare that copies what the run needs from /setup, or put the files in the repo")
+	}
 }

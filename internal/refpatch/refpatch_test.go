@@ -106,3 +106,30 @@ func TestFiles(t *testing.T) {
 		t.Fatalf("Files = %v, want %v", got, want)
 	}
 }
+
+// git writes "\ No newline at end of file" after the last line of a file that doesn't end with one, on either side;
+// a patch made with git diff is accepted with it. The marker anywhere else is still not a header git writes.
+func TestCheckNoNewlineMarker(t *testing.T) {
+	for name, patch := range map[string]string{
+		"new side":    "diff --git a/p.json b/p.json\nindex 1111111..2222222 100644\n--- a/p.json\n+++ b/p.json\n@@ -1,2 +1,2 @@\n {\n-  \"a\": 1\n+  \"a\": 2\n\\ No newline at end of file\n",
+		"both sides":  "diff --git a/p.json b/p.json\nindex 1111111..2222222 100644\n--- a/p.json\n+++ b/p.json\n@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+b\n\\ No newline at end of file\n",
+		"then a file": "diff --git a/x b/x\nnew file mode 100644\n--- /dev/null\n+++ b/x\n@@ -0,0 +1 @@\n+x\n\\ No newline at end of file\ndiff --git a/y b/y\n--- a/y\n+++ b/y\n@@ -1 +1 @@\n-a\n+b\n",
+	} {
+		if why := Check([]byte(patch)); why != "" {
+			t.Errorf("%s: Check = %q, want it accepted", name, why)
+		}
+	}
+	for name, patch := range map[string]string{
+		"before a hunk":  "diff --git a/x b/x\n\\ No newline at end of file\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n",
+		"after the @@":   "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n\\ No newline at end of file\n-a\n+b\n",
+		"twice in a row": "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n\\ No newline at end of file\n\\ No newline at end of file\n",
+	} {
+		if why := Check([]byte(patch)); !strings.Contains(why, "follows no hunk line") {
+			t.Errorf("%s: Check = %q, want it refused", name, why)
+		}
+	}
+	del := "diff --git a/x b/x\ndeleted file mode 100644\nindex 1111111..0000000\n--- a/x\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n\\ No newline at end of file\n"
+	if why := Check([]byte(del)); why != "" {
+		t.Errorf("a deleted file without a final newline: Check = %q, want it accepted", why)
+	}
+}

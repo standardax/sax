@@ -443,7 +443,7 @@
             "number",
             "boolean"
           ],
-          "description": "a folder whose files are copied in before the run"
+          "description": "a folder whose files are copied in before the run: into the workspace, or, in a case with a prepare (one with a repo needs it), to /setup while the prepare runs"
         },
         "grading": {
           "type": [
