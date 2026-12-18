@@ -77,7 +77,7 @@ Exit codes: 0 done (findings are results, not failures); 1 a run or env step fai
   sax validate --examples       the config's own examples: fake records that must grade as it says
   sax validate --autofix        fix what config check can fix (--dry-run shows it)
   sax validate --accept <dir>   accept a reviewed run: writes sax.lock
-  sax validate -h lists every flag.`,
+  sax validate --config <file> -h lists every flag.`,
 	"doctor": `sax doctor [--for find|pick|use] [--config F] [--harness h,...] [--format json]
 
   Checks what a test needs, without running one: Docker, the images, the keys (never printed), the
@@ -85,12 +85,5 @@ Exit codes: 0 done (findings are results, not failures); 1 a run or env step fai
 	"auth": `sax auth mcp -out <ref> <url>
 
   Signs in to an OAuth MCP server once and saves its token where <ref> says (a variable, op:// or gcpsm://).`,
-	"config": `sax config <command>
-
-  check | expand | flatten | pack | schema    offline config tools (sax validate runs the checks)
-  manifest | plan | samples | record          what a person approves, each case's steps, imported samples,
-                                              recorded references (record spends: it asks first)
-  pin                                         lock images, models and the judge in sax.lock
-  crawl | inventory                           crawl the product's pages once; read the saved inventory
-  live-notice                                 the live-key notice for a command's credentials and cap`,
+	"config": configUsage,
 }

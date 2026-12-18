@@ -244,10 +244,10 @@ func TestExpandJSONWarnings(t *testing.T) {
 // them).
 func TestConfigHelpWithFlags(t *testing.T) {
 	var out, errb bytes.Buffer
-	if code := entry(t.Context(), []string{"--format", "json", "config", "-h"}, &out, &errb); code != 0 || !strings.Contains(out.String(), "usage: sax-check config") {
+	if code := entry(t.Context(), []string{"--format", "json", "config", "-h"}, &out, &errb); code != 0 || !strings.Contains(out.String(), "usage: sax config") {
 		t.Errorf("%d %q %q", code, out.String(), errb.String())
 	}
-	if code, out, _ := runConfig(t, "--help", "--format", "json"); code != 0 || !strings.Contains(out, "usage: sax-check config") {
+	if code, out, _ := runConfig(t, "--help", "--format", "json"); code != 0 || !strings.Contains(out, "usage: sax config") {
 		t.Errorf("%d %q", code, out)
 	}
 }

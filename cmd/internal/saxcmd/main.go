@@ -130,6 +130,9 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = terr
 	}
 	notes := append([]string{}, t.notes...)
+	if verb && err == nil {
+		g.shown = withoutGlobals(typed) // a new form's JSON names it as typed, never its internal form
+	}
 	given := args
 	var deprecated []string
 	isOld := false
@@ -176,7 +179,7 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runJSON(ctx, args, o, oerr, notes, g, stdout, stderr)
 	}
 	if g.format == "json" {
-		return runOwnJSON(ctx, args, notes, stdout, stderr)
+		return runOwnJSON(ctx, args, g.shown, notes, stdout, stderr)
 	}
 	for _, n := range notes {
 		fmt.Fprintln(stderr, n)
@@ -185,7 +188,9 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if t.find != nil {
 		// A config's bare sax test: find's free probe, printed, before use runs.
 		fo, ferr := lowerOp(append([]string{printWord}, t.find...), low)
-		findCode = runLowered(ctx, fo, ferr, stdout, stderr)
+		if findCode = runLowered(ctx, fo, ferr, stdout, stderr); findCode == 2 {
+			return 2 // find refused the config: use would too
+		}
 	}
 	return worstExit(findCode, g.failOn.apply(g.failOp, g.failDir, runLowered(ctx, o, oerr, stdout, stderr), stderr))
 }
@@ -1993,4 +1998,17 @@ func writeJSON(path string, v any) error {
 		return err
 	}
 	return os.WriteFile(path, append(b, '\n'), 0o600)
+}
+
+// withoutGlobals is args with the global flags taken out (as takeGlobalFlags and takeFailOn take
+// them), or args itself when they can't be.
+func withoutGlobals(args []string) []string {
+	_, rest, err := takeGlobalFlags(args)
+	if err == nil {
+		_, rest, err = takeFailOn(rest)
+	}
+	if err != nil {
+		return args
+	}
+	return rest
 }

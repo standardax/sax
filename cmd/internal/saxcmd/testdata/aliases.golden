@@ -192,6 +192,7 @@ op:  config schema --v1
 
 unchanged: sax-check config check -config suite.json
 unchanged: sax-check config schema -v1
+not translated: sax-check -config suite.json
 not translated: sax-check -config tasks.json -static-only -report
 not translated: sax-check suite -mode keyless -config tasks.json -- pick
 not translated: sax-check suite -mode pick -config tasks.json -- run

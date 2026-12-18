@@ -540,7 +540,12 @@ func modernize(args []string, kindOf func(string) (string, error)) ([]string, bo
 	case cfg == "" || static && report:
 		return nil, false
 	case !static && !report:
-		return args, true // the default check: sax test --full, the same flags
+		// The default check: sax test --full, the same flags, on a vendor.json of tasks (on a
+		// config, sax test --full runs its cases: no new form runs the check there).
+		if k, err := kindOf(cfg); err != nil || k != kindTasks {
+			return nil, false
+		}
+		return args, true
 	case static:
 		return append([]string{"discover", "probe", "-config", cfg}, rest...), true
 	}

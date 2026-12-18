@@ -49,6 +49,7 @@ type globalFlags struct {
 	failOn         failOn // --fail-on and --min-graded
 	failOp         op     // the operation --fail-on judges
 	failDir        string // and its run folder
+	shown          []string // the line as typed, for the JSON's command (nil: the arguments run)
 }
 
 // ownFormat are the commands that take --format themselves.
@@ -298,7 +299,7 @@ func runJSON(ctx context.Context, args []string, o op, oerr error, notes []strin
 	if out.cut {
 		code = cutResult(code, &errw)
 	}
-	res := result{OK: code == 0, Exit: code, Command: shownLine(args), Output: []string{}, Log: []string{}, Warnings: append([]string{}, notes...)}
+	res := result{OK: code == 0, Exit: code, Command: shownLine(cmpLine(g.shown, args)), Output: []string{}, Log: []string{}, Warnings: append([]string{}, notes...)}
 	if errw.cut {
 		res.Warnings = append(res.Warnings, fmt.Sprintf("warning: the command's log was longer than %d bytes: only its last are kept", outputCap))
 	}
@@ -341,7 +342,7 @@ func runCaptured(ctx context.Context, o op, out, errw io.Writer) (code int) {
 
 // runOwnJSON runs a command that writes its own JSON (config, doctor, instructions): its stdout as
 // it is, or, when it wrote none, a result; and on a failure stderr's text as one envelope.
-func runOwnJSON(ctx context.Context, args []string, notes []string, stdout, stderr io.Writer) int {
+func runOwnJSON(ctx context.Context, args, shown []string, notes []string, stdout, stderr io.Writer) int {
 	var out, errw capWriter
 	o, _ := lowerOp(args, defaultLowering) // config, doctor and instructions: their own entry points
 	code := runCaptured(ctx, o, &out, &errw)
@@ -359,7 +360,7 @@ func runOwnJSON(ctx context.Context, args []string, notes []string, stdout, stde
 	if json.Valid([]byte(text)) && text != "" {
 		fmt.Fprintln(stdout, text)
 	} else {
-		res := result{OK: code == 0, Exit: code, Command: shownLine(args), Output: []string{}, Log: env.lines, Warnings: env.Warnings}
+		res := result{OK: code == 0, Exit: code, Command: shownLine(cmpLine(shown, args)), Output: []string{}, Log: env.lines, Warnings: env.Warnings}
 		if text != "" {
 			res.Output = strings.Split(text, "\n")
 		}
@@ -488,4 +489,12 @@ func runInstructionsCmd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "\n(describes %s; sax help lists the topics)\n", authoring.SchemaVersion)
 	}
 	return 0
+}
+
+// cmpLine is the line as typed when there is one, else the arguments run.
+func cmpLine(shown, args []string) []string {
+	if shown != nil {
+		return shown
+	}
+	return args
 }

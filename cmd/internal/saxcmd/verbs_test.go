@@ -142,7 +142,7 @@ func TestFolderKind(t *testing.T) {
 func TestVerbHelp(t *testing.T) {
 	for _, v := range []string{"test", "fix", "report", "validate", "doctor", "auth", "config"} {
 		u := verbUsage[v]
-		if !strings.HasPrefix(u, "sax "+v) || strings.Contains(u, "sax-check") {
+		if !strings.HasPrefix(u, "sax "+v) && !strings.HasPrefix(u, "usage: sax "+v) || strings.Contains(u, "sax-check") {
 			t.Errorf("%s's help: %q", v, u)
 		}
 		for _, w := range []string{"discover", "preference", "experience", "pillar"} {
@@ -156,5 +156,17 @@ func TestVerbHelp(t *testing.T) {
 	}
 	if n := strings.Count(commandTree, "\n") + 1; n > 26 {
 		t.Errorf("sax help is %d lines", n)
+	}
+}
+
+// A new form's JSON names it as typed, never its internal form.
+func TestJSONCommandAsTyped(t *testing.T) {
+	f := verbFiles(t)
+	stubOps(t)
+	var out, errb bytes.Buffer
+	entry(context.Background(), []string{"test", "use", "--list", "-config", f["suite.json"], "--format", "json"}, &out, &errb)
+	var res result
+	if err := json.Unmarshal(out.Bytes(), &res); err != nil || !strings.HasPrefix(res.Command, "sax test use --list -config suite.json") {
+		t.Errorf("%v %q", err, res.Command)
 	}
 }

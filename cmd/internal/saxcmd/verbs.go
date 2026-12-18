@@ -7,12 +7,15 @@ package saxcmd
 // passes through it unchanged.
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -68,10 +71,16 @@ type verbArgs struct {
 }
 
 // splitVerb splits args. own and ownBools are the verb's own flags; cmd is the command its rest
-// goes to (lineFlagSet), so a value of one of its flags is never taken for a positional argument.
+// goes to (lineFlagSet; several, comma-separated, when it isn't known yet: a flag valued in any of
+// them takes its value), so a value of one of its flags is never taken for a positional argument.
 func splitVerb(args, own, ownBools []string, cmd string) (verbArgs, error) {
 	v := verbArgs{own: map[string]string{}}
-	fs := lineFlagSet(cmd)
+	var sets []*flag.FlagSet
+	for _, c := range strings.Split(cmd, ",") {
+		if fs := lineFlagSet(c); fs != nil {
+			sets = append(sets, fs)
+		}
+	}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "--" {
@@ -105,8 +114,8 @@ func splitVerb(args, own, ownBools []string, cmd string) (verbArgs, error) {
 		default:
 			v.rest = append(v.rest, a)
 			valued := slices.Contains(globalValued, name) || slices.Contains(pillarValued, name) ||
-				cmd == "check" && slices.Contains(briefValueFlags, name) // test <domain>'s reader
-			if fs != nil {
+				strings.HasPrefix(cmd, "check") && slices.Contains(briefValueFlags, name) // test <domain>'s reader
+			for _, fs := range sets {
 				if f := fs.Lookup(name); f != nil && !isBoolFlag(f) {
 					valued = true
 				}
@@ -199,7 +208,7 @@ func (l lowering) translate(args []string) (translation, error) {
 		return translation{args: append([]string{"mcp-auth"}, rest[1:]...)}, nil
 	case "config":
 		if len(rest) == 0 {
-			return translation{args: args}, nil
+			return translation{args: args}, nil // config's own usage, as config -h prints it
 		}
 		switch sub := rest[0]; sub {
 		case "manifest", "plan", "samples", "record":
@@ -243,6 +252,9 @@ func stageOf(arg string) (stage, domain string, err error) {
 		return arg, "", nil
 	}
 	low := strings.ToLower(arg)
+	if strings.Contains(arg, "://") {
+		return "", arg, nil
+	}
 	if st, err := os.Stat(arg); err == nil && !st.IsDir() || strings.HasSuffix(low, ".yaml") || strings.HasSuffix(low, ".yml") || strings.HasSuffix(low, ".json") {
 		return "", "", fmt.Errorf("%s is a config file: pass it as --config %s", arg, arg)
 	}
@@ -263,13 +275,26 @@ func (l lowering) translateTest(rest []string) (translation, error) {
 	if len(rest) > 0 && helpToken(rest[:1]) {
 		return translation{args: []string{"help", "test"}}, nil
 	}
-	// The command the flags go to: the stage's, read once to find the positional argument.
+	// The command the flags go to: read first with every stage's flags to find the positional
+	// argument, then with its own (bare test: the config's kind decides).
+	first, err := splitVerb(rest, testValued, testBools, "check,run,pick")
+	if err != nil {
+		return translation{}, err
+	}
 	cmd := "check"
-	for _, a := range rest {
-		if slices.Contains(stages, a) {
-			cmd = map[string]string{"find": "check", "pick": "pick", "use": "run"}[a]
-			break
+	if len(first.pos) > 0 {
+		cmd = map[string]string{"find": "check", "pick": "pick", "use": "run"}[first.pos[0]]
+	} else {
+		cfg := argValue(first.rest, "config")
+		if cfg == "" && !helpToken(first.rest) {
+			cfg, _ = l.find()
 		}
+		if k, err := l.kind(cfg); err == nil && k == kindSuite && cfg != "" {
+			cmd = "run" // a config's bare test: find, then use's run
+		}
+	}
+	if cmd == "" {
+		cmd = "check" // not a stage: a domain, or an argument the parse refuses below
 	}
 	v, err := splitVerb(rest, testValued, testBools, cmd)
 	if err != nil {
@@ -340,7 +365,7 @@ func (l lowering) translateUse(v verbArgs, noDir bool) (translation, error) {
 	case v.on("no-account"):
 		words = []string{"experience", "run", "--accountless"}
 	}
-	dir, err := l.runDirOf(v, "use", noDir || v.given("quick"))
+	dir, err := l.runDirOf(v, "use", noDir || quickOn(v.rest))
 	if err != nil {
 		return translation{}, err
 	}
@@ -352,8 +377,8 @@ var quickRefuses = []string{"n", "case", "id", "all", "harness", "tag", "label"}
 
 // translateAll is bare sax test: every stage the config's form runs in one go. A vendor.json of
 // tasks: the full check (the probe, keyless runs of the tasks and the pick study), quick unless
-// --full. A config suite: find's free probe, printed, then use's cases (--quick unless --full);
-// its pick study runs on its own (sax test pick).
+// --full. A config: find's free probe, printed, then use's cases (--quick unless --full; --full
+// runs every case unless a selection is given); its pick study runs on its own (sax test pick).
 func (l lowering) translateAll(v verbArgs, noDir bool) (translation, error) {
 	if err := v.refuseOn("test", "list", "keyless", "no-account"); err != nil {
 		return translation{}, err
@@ -381,22 +406,24 @@ func (l lowering) translateAll(v verbArgs, noDir bool) (translation, error) {
 			}
 		}
 	}
+	h, err := l.quickAgent(cfg, argValue(p.rest, "harness-key-env"))
+	if err != nil && !full {
+		return translation{}, err
+	}
 	if kind == kindSuite {
 		use := append([]string{"experience", "run", "-config", cfg}, p.rest...)
 		t := translation{notes: []string{"note: the pick study runs on its own: sax test pick"}}
-		if !full {
-			use = append(use, "--quick", "-harness", l.firstHarness(cfg))
-		} else {
-			dir, err := l.runDirOf(v, "use", noDir)
-			if err != nil {
-				return translation{}, err
-			}
-			use = append(use, dir...)
+		dir, err := l.runDirOf(v, "use", noDir || !full)
+		if err != nil {
+			return translation{}, err
 		}
-		if out, ok := v.own["out"]; ok && !full {
-			use = append(use, "-run-dir", out)
+		switch {
+		case !full:
+			use = append(use, "--quick", "-harness", h) // --out, if given, is dir
+		case !slices.ContainsFunc(selectionFlags, v.given):
+			use = append(use, "-all") // every case: the run takes a selection
 		}
-		t.args = use
+		t.args = append(use, dir...)
 		if !noDir {
 			t.find = []string{"discover", "probe", "-config", cfg}
 		}
@@ -410,13 +437,37 @@ func (l lowering) translateAll(v verbArgs, noDir bool) (translation, error) {
 	if full {
 		return translation{args: args}, nil
 	}
-	h := l.firstHarness(cfg)
 	args = append(args, "-no-pick", "-n", "1", "-harness", h)
 	if !v.given("max-usd") {
 		args = append(args, "-max-usd", quickMaxUSD)
 	}
-	note := fmt.Sprintf("quick test: the probe, then one keyless run of each task with %s, capped at $%s; the pick study is skipped (sax test pick runs it); --full runs everything", shownName(h), cmpOr(argValue(args, "max-usd"), quickMaxUSD))
+	runs := "one keyless run of each task"
+	if v.given("keyed") {
+		runs = "one run of each task with the key"
+	}
+	note := fmt.Sprintf("quick test: the probe, then %s with %s, capped at $%s; the pick study is skipped (sax test pick runs it); --full runs everything", runs, shownName(h), cmpOr(argValue(args, "max-usd"), quickMaxUSD))
 	return translation{args: args, notes: []string{note}}, nil
+}
+
+// selectionFlags are run's selection flags: with none, a config's full test runs every case.
+var selectionFlags = []string{"case", "all", "id", "tag", "group", "changed", "label", "page"}
+
+// quickAgent is the quick test's one agent: -harness-key-env's when it names one (as --quick
+// reads it), else the first of sax's default harnesses whose key is set, else the default.
+// Never refused for several keys set: the note says which it chose.
+func (l lowering) quickAgent(cfg, keyEnv string) (string, error) {
+	if keyEnv != "" {
+		return quickHarness(filepath.Dir(cfg), keyEnv, l.env())
+	}
+	return l.firstHarness(cfg), nil
+}
+
+// env is the lowering's environment.
+func (l lowering) env() func(string) string {
+	if l.getenv != nil {
+		return l.getenv
+	}
+	return os.Getenv
 }
 
 // cmpOr is a, else b.
@@ -445,10 +496,7 @@ func argValue(args []string, name string) string {
 // firstHarness is the quick test's one agent: the first of sax's default harnesses whose key is
 // set, else the default. Never refused for several keys: it says which it chose.
 func (l lowering) firstHarness(cfg string) string {
-	getenv := os.Getenv
-	if l.getenv != nil {
-		getenv = l.getenv
-	}
+	getenv := l.env()
 	lock := readLock(filepath.Dir(cfg))
 	for _, h := range defaultHarnesses {
 		if getenv(harnessKeyEnv(h, nil, nil, lock)) != "" {
@@ -751,5 +799,24 @@ func runFindPrinted(ctx context.Context, args []string, stdout, stderr io.Writer
 		return 1
 	}
 	defer os.RemoveAll(tmp)
-	return runDefaultCheck(ctx, append(slices.Clone(args), "-run-dir", filepath.Join(tmp, "find")), stdout, stderr)
+	dir := filepath.Join(tmp, "find")
+	var out bytes.Buffer
+	code := runDefaultCheck(ctx, append(slices.Clone(args), "-run-dir", dir), &out, stderr)
+	// The report names no folder: none is kept (the text's "run dir: …", the JSON's run_dir).
+	text := regexp.MustCompile(`[ \t]*[·|][ \t]*run dir:\s*`+regexp.QuoteMeta(dir)).ReplaceAllString(out.String(), "")
+	text = strings.ReplaceAll(text, strconv.Quote(dir), `""`)
+	io.WriteString(stdout, text)
+	return code
+}
+
+// quickOn reports whether args hold --quick reading as true (--quick, --quick=true).
+func quickOn(args []string) bool {
+	on := false
+	for _, a := range args {
+		if n, v, hasV, ok := flagName(a); ok && n == "quick" {
+			b, err := strconv.ParseBool(cmpOr(v, "true"))
+			on = (!hasV || err == nil) && (!hasV || b)
+		}
+	}
+	return on
 }
