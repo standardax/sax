@@ -64,6 +64,7 @@ var ErrNoRun error
 var ErrNotRegular error
 var ErrTooLarge error
 
+func AnswerPick(Classification) string
 func AssertionID(Assertion) string
 func AssertionOutcome(Assertion) string
 func Calibrate([]RunOutcome, map[string]string) []JudgeCalibration
@@ -218,6 +219,7 @@ type Classification (not comparable) struct
 	Tokens *Tokens `json:"tokens,omitempty"`
 	Classified bool `json:"classified"`
 	FollowupMarked bool `json:"followup_marked,omitempty"`
+	Pick string `json:"pick,omitempty"`
 	Picked string `json:"picked,omitempty"`
 	PickedKind string `json:"picked_kind,omitempty"`
 	PickedAPI *bool `json:"picked_has_api,omitempty"`
@@ -497,6 +499,16 @@ type HarnessSelection (not comparable) struct
 	Source string `json:"source"`
 	Harnesses []string `json:"harnesses"`
 	Skipped []SkippedHarness `json:"skipped,omitempty"`
+type HeadToHeadResult (not comparable) struct
+	ID string `json:"id"`
+	Candidates []string `json:"candidates"`
+	Product string `json:"product"`
+	Runs int `json:"runs"`
+	Classified int `json:"classified"`
+	Picked int `json:"picked"`
+	Picks []PickCount `json:"picks,omitempty"`
+	First []PickCount `json:"first,omitempty"`
+	Balanced bool `json:"balanced"`
 type InventoryBlock (not comparable) struct
 	CrawledAt string `json:"crawled_at"`
 	Crawler string `json:"crawler"`
@@ -929,6 +941,7 @@ type Report (not comparable) struct
 	PickRuns int `json:"pick_runs,omitempty"`
 	PickIncomplete int `json:"pick_incomplete,omitempty"`
 	PickUnclassified int `json:"pick_unclassified,omitempty"`
+	HeadToHeads []HeadToHeadResult `json:"head_to_heads,omitempty"`
 	PickPromptChecks *PickPromptChecks `json:"pick_prompt_checks,omitempty"`
 	Inventory *InventoryBlock `json:"inventory,omitempty"`
 	Probe int `json:"probe_requests"`
@@ -1170,6 +1183,14 @@ type SummaryExperience (not comparable) struct
 	FactPassRate *float64 `json:"fact_pass_rate"`
 	FailRate *float64 `json:"fail_rate"`
 	NotTestedReason string `json:"not_tested_reason,omitempty"`
+type SummaryHeadToHead (not comparable) struct
+	ID string `json:"id"`
+	Against []string `json:"against"`
+	Picked int `json:"picked"`
+	Classified int `json:"classified"`
+	Runs int `json:"runs"`
+	Share *float64 `json:"share"`
+	Balanced bool `json:"balanced"`
 type SummaryIssue (comparable) struct
 	Check string `json:"check"`
 	Name string `json:"name"`
@@ -1201,7 +1222,7 @@ type SummaryPillars (not comparable) struct
 	Discovery SummaryDiscovery `json:"discovery"`
 	Preference SummaryPreference `json:"preference"`
 	Experience SummaryExperience `json:"experience"`
-type SummaryPreference (comparable) struct
+type SummaryPreference (not comparable) struct
 	Tested bool `json:"tested"`
 	Runs int `json:"runs"`
 	Classified int `json:"classified"`
@@ -1209,6 +1230,7 @@ type SummaryPreference (comparable) struct
 	Picked int `json:"picked"`
 	Share *float64 `json:"share"`
 	Named *int `json:"named,omitempty"`
+	HeadToHead []SummaryHeadToHead `json:"head_to_head,omitempty"`
 	NotTestedReason string `json:"not_tested_reason,omitempty"`
 type SummaryProbe (not comparable) struct
 	Tested bool `json:"tested"`

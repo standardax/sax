@@ -563,6 +563,34 @@ pick rows read Not configured.
 - A peer whose name is a common word ("Tidy") sets `"ambiguous": true`: the pick study counts it only beside
   one of its `aliases` ("Tidy Docs") or a link to its `domains`, so it needs one of them.
 
+### Head-to-heads
+
+An open prompt never names your product. A head-to-head asks agents to choose between it and named peers, in a job
+described the way a buyer would, and sax names the candidates, never the author:
+
+```json
+"head_to_head": [{"id": "kyc-signup", "candidates": ["Veridex Identity", "Idwell", "Checkpoint KYC"],
+  "use_case": "We're adding identity verification to our Node signup flow. Our users are US consumers and we need a decision in one API call.",
+  "runs": 6}]
+```
+
+- `candidates` are the product and `peers` by their listed names, 2 to 4, the product among them, none twice.
+- `use_case` is held to the open prompts' rules for every candidate (no name, alias or domain of any of them), takes at
+  least two sentences, and doesn't ask to pick: a missing or one-sentence `use_case` is refused with `V-H2H-BARE` (a bare
+  "X or Y?" mostly gets "it depends"). sax asks `<use_case> We've narrowed it to A, B and C. Pick one.`
+- **Order.** The candidates are rotated so each is named first in turn, each order a study of its own
+  (`h2h/<id>/<k>` in `pick.json` and each classification) with its runs fixed: `runs` per harness and mode (default
+  twice the candidates) spread over the orders, each candidate first equally often when `runs` is a multiple of the
+  candidates; otherwise the report says the orders weren't balanced. The question as asked is kept with each answer.
+- **One verdict per answer.** The pick classifier decides every answer's pick (`pick` in its classification:
+  `product`, `peer:<name>`, `other:<name>` or `none`; `unclassified` when it couldn't, `no_answer` when the agent gave
+  none), never a match of the answer's words.
+- Reported apart from the open prompts, never pooled into their share: `report.json`'s `head_to_heads` (runs,
+  classified answers, picks of each candidate, how often each was named first, `balanced`), the summary's
+  `pillars.preference.head_to_head`, and a brief line ("Named against Idwell and Checkpoint KYC: picked in 5 of 6
+  classified answers"). Head-to-heads go beside the open prompts, which a pick study still needs. The estimate counts
+  their runs.
+
 ## The site crawl
 
 `crawl` is the scope and caps of [`sax-check discover crawl`](crawl.md), all optional; it holds no crawler, key or price.

@@ -1198,16 +1198,20 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 		}
 		if r.Classification != nil {
 			rel, _ := filepath.Rel(filepath.Dir(dir), r.Dir)
-			runs = append(runs, pickRun{dir: rel, c: r.Classification, rec: r.Record})
 			b.rep.Spend.Agents += r.Classification.AgentUSD
 			b.rep.Spend.Judge += r.Classification.JudgeUSD
 			b.rep.Spend.Pick += r.Classification.AgentUSD + r.Classification.JudgeUSD
 			b.rep.PickRuns++
+			if h2hOf(r.Classification.Study) != "" {
+				continue // a head-to-head's: counted apart (addHeadToHeads)
+			}
 			if r.Classification.Incomplete != "" {
 				b.rep.PickIncomplete++
 			}
+			runs = append(runs, pickRun{dir: rel, c: r.Classification, rec: r.Record})
 		}
 	}
+	b.addHeadToHeads(rs)
 	if len(runs) == 0 {
 		return
 	}
@@ -1720,4 +1724,43 @@ func known(n int, ok bool) *int {
 		return nil
 	}
 	return &n
+}
+
+// addHeadToHeads counts each head-to-head of the config apart from the open prompts: its runs,
+// its classified answers and their picks (runfiles.AnswerPick), and how often each candidate was
+// named first (the order its study says, h2hOf).
+func (b *builder) addHeadToHeads(rs []results.Run) {
+	if b.c.Pick == nil {
+		return
+	}
+	for _, h := range b.c.Pick.HeadToHead {
+		res := HeadToHeadResult{ID: h.ID, Candidates: h.Candidates, Product: b.c.Product}
+		picks, first := map[string]int{}, map[string]int{}
+		for _, r := range rs {
+			c := r.Classification
+			if c == nil || h2hOf(c.Study) != h.ID {
+				continue
+			}
+			res.Runs++
+			if k, err := strconv.Atoi(c.Study[strings.LastIndex(c.Study, "/")+1:]); err == nil && k >= 1 && len(h.Candidates) > 0 {
+				first[h.Candidates[(k-1)%len(h.Candidates)]]++
+			}
+			if c.Incomplete != "" || !c.Classified {
+				continue
+			}
+			res.Classified++
+			p := runfiles.AnswerPick(*c)
+			if p == "product" {
+				res.Picked++
+				p = b.c.Product
+			}
+			picks[strings.TrimPrefix(strings.TrimPrefix(p, "peer:"), "other:")]++
+		}
+		res.Picks, res.First = countsByName(picks), countsByName(first)
+		res.Balanced = len(first) == len(h.Candidates)
+		for _, c := range res.First {
+			res.Balanced = res.Balanced && c.K == res.First[0].K
+		}
+		b.rep.HeadToHeads = append(b.rep.HeadToHeads, res)
+	}
 }

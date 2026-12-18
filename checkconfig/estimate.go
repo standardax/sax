@@ -337,10 +337,10 @@ func (c *Config) Estimate(in EstimateInput) Estimate {
 			lines[i].USD += float64(runs) * per
 		}
 	}
-	if in.Pick && c.Pick != nil && len(c.Pick.Prompts) > 0 {
+	if in.Pick && c.Pick != nil && len(c.Pick.Prompts)+len(c.Pick.HeadToHead) > 0 {
 		classifyUSD := c.classifierRunUSD(prices, in.Classifier.Model)
 		e.pickRepo = c.Pick.Repo != ""
-		k := mulSat(len(c.Pick.Prompts), max(c.Pick.Runs, 5)) // runs per harness and mode
+		k := addSat(mulSat(len(c.Pick.Prompts), max(c.Pick.Runs, 5)), c.h2hRuns()) // runs per harness and mode
 		// pickRuns adds a pick column's runs to the estimate and to line l: harness hn at model.
 		pickRuns := func(l *EstimateLine, hn, model, flat string) {
 			p, priced := agentPrice(prices, hn, model)
@@ -441,7 +441,7 @@ func FlatPickRunUSD(mode string, repo bool) float64 {
 // mean length; with pick.followup, the follow-up's own call too), 0 without a pick study or a
 // price for its model (sax-check refuses that before the probe and in its precheck).
 func (c *Config) classifierRunUSD(prices map[string]price.Price, model string) float64 {
-	if c.Pick == nil || len(c.Pick.Prompts) == 0 || model == "" {
+	if c.Pick == nil || len(c.Pick.Prompts)+len(c.Pick.HeadToHead) == 0 || model == "" {
 		return 0
 	}
 	p, ok := prices[model]
@@ -452,5 +452,8 @@ func (c *Config) classifierRunUSD(prices map[string]price.Price, model string) f
 	for _, pr := range c.Pick.Prompts {
 		t += measure.ClassifierTypicalUSD(p, pr.Text, c.Pick.Followup)
 	}
-	return t / float64(len(c.Pick.Prompts))
+	for _, h := range c.Pick.HeadToHead {
+		t += measure.ClassifierTypicalUSD(p, h.Rendered(h.Candidates), c.Pick.Followup)
+	}
+	return t / float64(len(c.Pick.Prompts)+len(c.Pick.HeadToHead))
 }

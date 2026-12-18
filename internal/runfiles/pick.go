@@ -102,11 +102,15 @@ type Classification struct {
 	Classified bool    `json:"classified"`       // the classifier answered
 	// FollowupMarked: a name only the follow-up gave is marked (NamedProduct.Followup), so the
 	// answer's own names are known; false in classifications from before the mark.
-	FollowupMarked bool           `json:"followup_marked,omitempty"`
-	Picked         string         `json:"picked,omitempty"`         // the product picked, by its listed name; "" for none
-	PickedKind     string         `json:"picked_kind,omitempty"`    // product, sibling, peer, outside
-	PickedAPI      *bool          `json:"picked_has_api,omitempty"` // whether the pick has a public API, where the study lists it
-	Named          []NamedProduct `json:"named,omitempty"`          // the products the answer names, by listed name
+	FollowupMarked bool `json:"followup_marked,omitempty"`
+	// Pick is the answer's one pick, from the classifier (AnswerPick): "product", "peer:<name>",
+	// "other:<name>" or "none". Empty in classifications from before it, and for a run with no
+	// classified answer (AnswerPick says which).
+	Pick       string         `json:"pick,omitempty"`
+	Picked     string         `json:"picked,omitempty"`         // the product picked, by its listed name; "" for none
+	PickedKind string         `json:"picked_kind,omitempty"`    // product, sibling, peer, outside
+	PickedAPI  *bool          `json:"picked_has_api,omitempty"` // whether the pick has a public API, where the study lists it
+	Named      []NamedProduct `json:"named,omitempty"`          // the products the answer names, by listed name
 	// NotProducts are names the classifier calls a library, benchmark, publication or directory
 	// (Kind is that type): never a pick or a named product. NotProductPick is the pick it gave
 	// when that was one of them; the run counts as picking nothing.
@@ -157,6 +161,26 @@ type NamedProduct struct {
 	// Followup: only the follow-up turn's reply names it, not the answer (classifications from
 	// before it don't say).
 	Followup bool `json:"followup,omitempty"`
+}
+
+// AnswerPick is a pick run's one verdict, from its classification: "product", "peer:<name>",
+// "other:<name>" (a sibling or a product the study doesn't list), "none" (no pick, or one the
+// classifier called a library or publication), "unclassified" (an answer the classifier didn't
+// classify) or "no_answer" (the agent gave none). Never a match of the answer's words.
+func AnswerPick(c Classification) string {
+	switch {
+	case c.Incomplete != "":
+		return "no_answer"
+	case !c.Classified:
+		return "unclassified"
+	case c.Picked == "":
+		return "none"
+	case c.PickedKind == "product":
+		return "product"
+	case c.PickedKind == "peer":
+		return "peer:" + c.Picked
+	}
+	return "other:" + c.Picked
 }
 
 // PickOutput is pick.json.
