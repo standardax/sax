@@ -719,6 +719,7 @@ func (l *loader) testRecordV2(n *node) []func(*sax.Fake) {
 		return def
 	}
 	if e := n.get("exercise"); l.v2(e, `a test record's "exercise"`) && l.object(e, "test exercise") {
+		l.need(e, "test exercise", "ran", "isolated", "start", "end", "ready_at", "stopping")
 		start, end := l.secondsOf(e.get("start"), 100*time.Second), l.secondsOf(e.get("end"), 200*time.Second)
 		failed, void := optStr(e, "failed"), optStr(e, "void")
 		ran := true
@@ -746,6 +747,7 @@ func (l *loader) testRecordV2(n *node) []func(*sax.Fake) {
 			if !l.object(q, "test exercise request") {
 				continue
 			}
+			l.need(q, "test exercise request", "phase", "method", "url", "status", "at")
 			phase, method, u := optStr(q, "phase"), cmpOr(optStr(q, "method"), "GET"), optStr(q, "url")
 			if phase == "" || u == "" {
 				l.bad(q.path, `an exercise request in a test record needs "phase" and "url"`)
@@ -755,7 +757,7 @@ func (l *loader) testRecordV2(n *node) []func(*sax.Fake) {
 			using := l.strs(q.get("using"))
 			at, hasAt := l.secondsOf(q.get("at"), 0), q.get("at") != nil
 			headers, respHeaders := l.strMap(q.get("headers")), l.strMap(q.get("resp_headers"))
-			blocked, refused, replay := optStr(q, "blocked_by"), optStr(q, "refused"), optStr(q, "replay")
+			blocked, refused, replay, lookup := optStr(q, "blocked_by"), optStr(q, "refused"), optStr(q, "replay"), optStr(q, "lookup")
 			out = append(out, func(f *sax.Fake) {
 				ev := f.ExerciseRequest(phase, method, u, status, body, resp)
 				if hasAt {
@@ -768,13 +770,14 @@ func (l *loader) testRecordV2(n *node) []func(*sax.Fake) {
 				q := &reqs[len(reqs)-1]
 				setHeaders(&q.Header, headers)
 				setHeaders(&q.RespHeader, respHeaders)
-				q.Blocked, q.Refused, q.Replay = blocked, refused, replay
+				q.Blocked, q.Refused, q.Replay, q.Lookup = blocked, refused, replay, lookup
 			})
 		}
 		for _, a := range arrOf(e.get("answers")) {
 			if !l.object(a, "test exercise answer") {
 				continue
 			}
+			l.need(a, "test exercise answer", "id", "method", "url", "status", "at")
 			id, method, u, status, resp := optStr(a, "id"), cmpOr(optStr(a, "method"), "GET"), optStr(a, "url"), optInt(a, "status", 200), optStr(a, "response")
 			body, errText, respHeaders := optStr(a, "body"), optStr(a, "error"), l.strMap(a.get("resp_headers"))
 			at, hasAt := optSecs(a, "at")
@@ -793,6 +796,21 @@ func (l *loader) testRecordV2(n *node) []func(*sax.Fake) {
 			})
 		}
 	}
+	out = append(out, l.testVerifyReads(n)...)
+	return out
+}
+
+// testVerifyReads reads a test record's "verify": each verify step's reads, before and after.
+func (l *loader) testVerifyReads(n *node) []func(*sax.Fake) {
+	var out []func(*sax.Fake)
+	optStr := func(x *node, k string) string { s, _ := l.str(x.get(k)); return s }
+	optInt := func(x *node, k string, def int) int {
+		if v := x.get(k); v != nil {
+			i, _ := l.integer(v)
+			return i
+		}
+		return def
+	}
 	if vr := n.get("verify"); l.v2(vr, `a test record's "verify"`) {
 		if vr.kind != 'o' {
 			l.bad(vr.path, `want {"<verify step>": [reads]}, not %s`, vr.what())
@@ -803,6 +821,7 @@ func (l *loader) testRecordV2(n *node) []func(*sax.Fake) {
 				if !l.object(r, "test verify read") {
 					continue
 				}
+				l.need(r, "test verify read", "phase", "at", "method", "url", "status")
 				phase, u, status, resp := optStr(r, "phase"), optStr(r, "url"), optInt(r, "status", 200), optStr(r, "response")
 				if phase != "before" && phase != "after" {
 					l.bad(r.path, `a verify read's "phase" is "before" or "after"`)

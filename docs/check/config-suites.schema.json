@@ -6068,6 +6068,9 @@
           },
           "type": "object"
         },
+        "lookup": {
+          "type": "string"
+        },
         "method": {
           "type": "string"
         },
@@ -6340,6 +6343,9 @@
             "type": "string"
           },
           "type": "object"
+        },
+        "lookup": {
+          "type": "string"
         },
         "method": {
           "type": "string"

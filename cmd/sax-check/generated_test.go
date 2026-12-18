@@ -30,6 +30,9 @@ func TestPrintGenerated(t *testing.T) {
 		t.Fatal(err)
 	}
 	m["format"], m["settled"], m["given"] = 2, map[string]any{"state": "pass"}, []string{}
+	for i, q := range m["requests"].([]any) {
+		q.(map[string]any)["at"] = i + 1 // format 2 records each request's time
+	}
 	m["recorded"] = map[string]any{"provenance": "reference", "case": "ops/did-it-bounce", "task_version": "task", "by": "test"}
 	b, _ = json.Marshal(m)
 	if err := os.WriteFile(p, b, 0o644); err != nil {

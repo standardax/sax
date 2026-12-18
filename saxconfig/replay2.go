@@ -62,6 +62,7 @@ type importedExerciseReq struct {
 	Replay      string            `json:"replay,omitempty"`
 	Using       []string          `json:"using,omitempty"`
 	At          float64           `json:"at"`
+	Lookup      string            `json:"lookup,omitempty"`
 }
 
 type importedExerciseAnswer struct {
@@ -79,7 +80,7 @@ type importedExerciseAnswer struct {
 type importedVerifyRead struct {
 	Phase       string            `json:"phase"`
 	At          float64           `json:"at"`
-	Method      string            `json:"method,omitempty"`
+	Method      string            `json:"method"`
 	URL         string            `json:"url"`
 	Status      int               `json:"status"`
 	Response    string            `json:"response,omitempty"`
@@ -201,15 +202,8 @@ func importV2(r *rec.Record, runDir string, sc importScrub, text func(string) st
 		for _, q := range e.Requests {
 			iq := importedExerciseReq{Phase: q.Phase, Method: q.Method, URL: text(sc.url(q.URL)), Status: q.Status, At: q.At.Seconds(),
 				Body: text(sc.body(q.Body, headerOf(q.Header, "Content-Type"))), Response: text(sc.body(q.RespBody, headerOf(q.RespHeader, "Content-Type"))),
-				RespHeaders: sc.respHeadersOf(q.RespHeader, text), BlockedBy: text(q.Blocked), Refused: text(q.Refused), Replay: q.Replay}
-			for _, h := range keptHeaders {
-				if v := headerOf(q.Header, h); v != "" {
-					if iq.Headers == nil {
-						iq.Headers = map[string]string{}
-					}
-					iq.Headers[h] = text(v)
-				}
-			}
+				RespHeaders: sc.respHeadersOf(q.RespHeader, text), BlockedBy: text(q.Blocked), Refused: text(q.Refused), Replay: q.Replay,
+				Headers: sc.headersOf(q.Header), Lookup: q.Lookup}
 			for _, u := range q.Using {
 				iq.Using = append(iq.Using, sc.renamed(u))
 			}

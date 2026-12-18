@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -45,6 +46,8 @@ var keptRespHeaders = []string{"Content-Type", "Location", "Cf-Mitigated", "X-Ve
 // respHeadersOf are h's kept answer headers (keptRespHeaders), each value through text; a
 // Location is scrubbed as a URL is (sc.url), its fragment dropped (an OAuth redirect's code,
 // state or token).
+// Another answer header is kept when it carries the run's token, never a credential's, a cookie's
+// or the connection's (several values joined as HTTP joins them, a URL scrubbed).
 func (sc importScrub) respHeadersOf(h map[string][]string, text func(string) string) map[string]string {
 	var out map[string]string
 	for _, k := range keptRespHeaders {
@@ -61,6 +64,16 @@ func (sc importScrub) respHeadersOf(h map[string][]string, text func(string) str
 			}
 			out[k] = text(v)
 		}
+	}
+	for k, vs := range h {
+		name := http.CanonicalHeaderKey(k)
+		if len(vs) == 0 || slices.Contains(keptRespHeaders, name) || sc.secretHeader(name) || !sc.carriesToken(vs) {
+			continue
+		}
+		if out == nil {
+			out = map[string]string{}
+		}
+		out[name] = text(sc.headerValue(strings.Join(vs, ", ")))
 	}
 	return out
 }
@@ -110,9 +123,11 @@ type importedReq struct {
 	// Format 2 only (empty in format 1): where it came from and when, the answer's headers that
 	// grading reads (an edge's marks among them), and whether sax fix replayed it.
 	Source      string            `json:"source,omitempty"`
-	At          float64           `json:"at,omitempty"`
+	At          *float64          `json:"at,omitempty"` // set (0 too) in format 2
 	RespHeaders map[string]string `json:"resp_headers,omitempty"`
 	Replay      string            `json:"replay,omitempty"`
+	// Lookup is why the proxy couldn't look the host up (rec.Request.Lookup; format 2).
+	Lookup string `json:"lookup,omitempty"`
 }
 
 type importedReply struct {
@@ -227,7 +242,7 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 		// A sample is committed beside vendor.json: an echo of such a value outside its slot would go with it.
 		return nil, errors.New("the record lists unregistered secret-looking values (its run's warnings): register each in secret_formats, or mark it in not_secrets if it isn't a secret, then record the run again")
 	}
-	sc := importScrub{c: c, rename: rename}
+	sc := importScrub{c: c, rename: rename, v2: c != nil && c.version >= suiteV2}
 	expect := `{"passed": true}` // a version-2 suite's test expects the settled state
 	if c != nil && c.version >= suiteV2 {
 		expect = `{"state": "pass"}`
@@ -235,6 +250,7 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 	out := imported{RunID: r.RunID, RunDate: r.RunDay(),
 		Comment: fmt.Sprintf("Recorded run %s of case %s (wording %q), imported by sax-check samples import. Use it as a test: {\"case\": %q, \"wording\": ..., \"record_file\": ..., \"expect\": %s}.", r.RunID, r.Case, r.Wording, r.Case, expect)}
 	text := textScrub(&r, c)
+	sc.text, sc.token = text, r.RunToken
 	scrubReq := func(iq importedReq) importedReq {
 		iq.URL, iq.Body, iq.Response = text(iq.URL), text(iq.Body), text(iq.Response)
 		return iq
@@ -246,7 +262,7 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 	for i, q := range r.Requests {
 		if iq, ok := sc.request(q, ""); ok {
 			if v2 {
-				iq.Source, iq.At, iq.RespHeaders, iq.Replay = q.Source, q.At.Seconds(), sc.respHeadersOf(q.RespHeader, text), q.Replay
+				iq.Source, iq.At, iq.RespHeaders, iq.Replay = q.Source, ptrTo(q.At.Seconds()), sc.respHeadersOf(q.RespHeader, text), q.Replay
 			}
 			reqAt[i] = len(out.Requests)
 			out.Requests = append(out.Requests, scrubReq(iq))
@@ -337,6 +353,14 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 		var err error
 		if res, err = c.bindPacks(res, r.Case, r.Wording, judged); err != nil {
 			return nil, err
+		}
+		// What the import drops or scrubs must not change what the run settled: graded offline, as
+		// its test will be, the sample settles as the live run did, or it isn't written.
+		if _, failures, err := c.SampleParity(res, r.Case, r.Wording); err != nil || len(failures) > 0 {
+			if err != nil {
+				failures = append(failures, err.Error())
+			}
+			return nil, fmt.Errorf("the import doesn't grade as the live run did (what it keeps of the run isn't enough): %s", strings.Join(failures, "; "))
 		}
 	}
 	if len(res) > maxRecordFile {
@@ -432,6 +456,8 @@ func (c *Config) bindPacks(res []byte, caseID, wording string, judged []imported
 	}
 	return res, nil
 }
+
+func ptrTo[T any](v T) *T { return &v }
 
 // turnOf is an event's turn as a test record says it: none for the first.
 func turnOf(t string) string {
@@ -642,6 +668,13 @@ func snapshotFiles(runDir, rel string, budget *int) (map[string]string, error) {
 type importScrub struct {
 	c      *Config
 	rename map[string]string
+	// v2: format 2, which keeps every header and text body grading may read (headersOf, body),
+	// each scrubbed (text, which the import sets).
+	v2   bool
+	text func(string) string
+	// token is the run's token: format 2 keeps a header or a text body beyond the usual ones only
+	// when it carries it (the exercise's correlation), so what it keeps is what ties to the run.
+	token string
 }
 
 func (s importScrub) request(q rec.Request, graded string) (importedReq, bool) {
@@ -666,43 +699,16 @@ func (s importScrub) request(q rec.Request, graded string) (importedReq, bool) {
 	if iq.Turn == "start" || graded != "" {
 		iq.Turn = ""
 	}
-	// Authorization keeps its scheme, so a check that the agent sent a Bearer token still reads.
-	for k, vs := range q.Header {
-		if strings.EqualFold(k, "Authorization") && len(vs) > 0 {
-			scheme, _, _ := strings.Cut(vs[0], " ")
-			if iq.Headers == nil {
-				iq.Headers = map[string]string{}
-			}
-			iq.Headers["Authorization"] = "<redacted>"
-			for _, sc := range schemes {
-				if strings.EqualFold(scheme, sc) && scheme != vs[0] {
-					iq.Headers["Authorization"] = sc + " <redacted>"
-				}
-			}
-		}
-	}
-	for _, h := range keptHeaders {
-		for k, vs := range q.Header {
-			if strings.EqualFold(k, h) && len(vs) > 0 {
-				if iq.Headers == nil {
-					iq.Headers = map[string]string{}
-				}
-				iq.Headers[h] = vs[0]
-			}
-		}
-	}
+	iq.Headers = s.headersOf(q.Header)
 	ct := ""
 	if iq.Headers != nil {
 		ct = iq.Headers["Content-Type"]
 	}
 	iq.Body = s.body(q.Body, ct)
-	respType := ""
-	for k, vs := range q.RespHeader {
-		if strings.EqualFold(k, "Content-Type") && len(vs) > 0 {
-			respType = vs[0]
-		}
+	iq.Response = s.body(q.RespBody, headerOf(q.RespHeader, "Content-Type"))
+	if s.v2 {
+		iq.Lookup = q.Lookup
 	}
-	iq.Response = s.body(q.RespBody, respType)
 	for _, n := range q.Using {
 		if to, ok := s.rename[n]; ok {
 			n = to
@@ -710,6 +716,106 @@ func (s importScrub) request(q rec.Request, graded string) (importedReq, bool) {
 		iq.Using = append(iq.Using, n)
 	}
 	return iq, true
+}
+
+// headersOf are a request's headers as an import keeps them. Authorization keeps its scheme, so a
+// check that the agent sent a Bearer token still reads. Format 1 keeps only Content-Type, Accept and
+// User-Agent besides; format 2 also keeps one that carries the run's token (the exercise's
+// correlation), through text and with a URL in it scrubbed as a request's is, but never one whose
+// name says it's a credential or a cookie, one a credential's placement names, or the connection's
+// own; several values are joined as HTTP joins them. Anything else a check reads of a header that
+// isn't kept, the import's own replay finds (it doesn't settle as the live run did) and refuses.
+func (s importScrub) headersOf(h map[string][]string) map[string]string {
+	var out map[string]string
+	set := func(k, v string) {
+		if out == nil {
+			out = map[string]string{}
+		}
+		out[k] = v
+	}
+	for k, vs := range h {
+		if !strings.EqualFold(k, "Authorization") || len(vs) == 0 {
+			continue
+		}
+		scheme, _, _ := strings.Cut(vs[0], " ")
+		set("Authorization", "<redacted>")
+		for _, sc := range schemes {
+			if strings.EqualFold(scheme, sc) && scheme != vs[0] {
+				set("Authorization", sc+" <redacted>")
+			}
+		}
+	}
+	for k, vs := range h {
+		name := http.CanonicalHeaderKey(k)
+		if len(vs) == 0 || name == "Authorization" {
+			continue
+		}
+		switch {
+		case slices.Contains(keptHeaders, name):
+			v := vs[0]
+			if s.v2 {
+				v = s.scrub(strings.Join(vs, ", "))
+			}
+			set(name, v)
+		case s.v2 && !s.secretHeader(name) && s.carriesToken(vs):
+			set(name, s.headerValue(strings.Join(vs, ", ")))
+		}
+	}
+	return out
+}
+
+// connHeaders are the connection's own headers, never a request's evidence.
+var connHeaders = []string{"Connection", "Content-Length", "Host", "Keep-Alive", "Proxy-Connection", "Te", "Trailer", "Transfer-Encoding",
+	"Upgrade", "Accept-Encoding", "Content-Encoding"}
+
+// secretHeader is whether an import drops header name (canonical) whatever its value: its name
+// says it's a credential or a cookie, a credential's placement names it, or it's the connection's.
+func (s importScrub) secretHeader(name string) bool {
+	return isSecretKey(name) || s.placed("header:"+name) || s.placedHeader(name) || slices.Contains(connHeaders, name) ||
+		strings.HasPrefix(name, "Proxy-")
+}
+
+// placedHeader is whether a credential's placement names header name in any case.
+func (s importScrub) placedHeader(name string) bool {
+	if s.c == nil {
+		return false
+	}
+	for _, cr := range s.c.creds {
+		for _, pls := range cr.Placement {
+			for _, p := range pls {
+				if h, ok := strings.CutPrefix(p, "header:"); ok && strings.EqualFold(h, name) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// carriesToken is whether any of vs holds the run's token.
+func (s importScrub) carriesToken(vs []string) bool {
+	return s.token != "" && slices.ContainsFunc(vs, func(v string) bool { return strings.Contains(v, s.token) })
+}
+
+// headerValue is a kept header's value: an absolute URL scrubbed as a request's is (no user info,
+// no credential-named query parameter, no fragment), then through text.
+func (s importScrub) headerValue(v string) string {
+	if u, err := url.Parse(v); err == nil && u.IsAbs() && u.Host != "" {
+		v = s.url(v)
+		if u2, err := url.Parse(v); err == nil {
+			u2.Fragment, u2.RawFragment = "", ""
+			v = u2.String()
+		}
+	}
+	return s.scrub(v)
+}
+
+// scrub is v through the import's text scrub (text), as is.
+func (s importScrub) scrub(v string) string {
+	if s.text == nil {
+		return v
+	}
+	return s.text(v)
 }
 
 // placed is whether a credential's placement names this place (body:client_secret, query:key).
@@ -778,6 +884,12 @@ func (s importScrub) body(b []byte, contentType string) string {
 			}
 			return vs.Encode()
 		}
+	}
+	// Format 2 keeps a plain text body that holds the run's token (a local app's answer), through
+	// the import's text scrub; any other, a form-looking one that didn't parse, or one with a NUL, still goes.
+	if s.v2 && s.token != "" && strings.Contains(string(b), s.token) && !looksLikeForm(text) && bytes.IndexByte(b, 0) < 0 &&
+		(contentType == "" || strings.HasPrefix(strings.ToLower(contentType), "text/")) {
+		return s.scrub(string(b))
 	}
 	return ""
 }

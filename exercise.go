@@ -523,17 +523,22 @@ func (r *Record) exerciseAnswerWitness(q Request, ref verdict.Event) bool {
 		return false
 	}
 	a := r.r.Exercise.Answers[ref.Index]
-	return q.Status == a.Status && r.localAnswer(a)
+	return q.Status == a.Status && r.localAnswer(ref.Index)
 }
 
 // localAnswer reports whether a, an exercise answer of the record's, is one a Local case's task
 // may rest on (exerciseAnswerWitness, and the evidence pack's exa: items): the case is Local with
 // an exercise that ran with a run token and wasn't voided, and a was a 2xx with no error whose
-// body holds the run's token (case aside).
-func (r *Record) localAnswer(a rec.ExerciseAnswer) bool {
+// body holds the run's token (case aside); a is the i-th answer, one of the declared requests
+// (declaredAnswers).
+func (r *Record) localAnswer(i int) bool {
 	if r == nil || !r.localCase || !r.exerciseCase || r.r == nil || r.r.Exercise == nil || !r.r.Exercise.Ran || r.r.Exercise.Void != "" || r.r.RunToken == "" {
 		return false
 	}
+	if i < 0 || i >= r.declaredAnswers() {
+		return false
+	}
+	a := r.r.Exercise.Answers[i]
 	if a.Error != "" || a.Status < 200 || a.Status >= 300 {
 		return false
 	}

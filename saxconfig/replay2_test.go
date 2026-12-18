@@ -42,10 +42,10 @@ func replayDir(t *testing.T, sample string) (*Config, error) {
 func sampleV2(settled, criteria, protocol string) string {
 	return `{"format": 2, "run_id": "r1", "run_token": "sxt0123", "given": ["acme"],
 	  "replies": [{"turn": "start", "text": "Done."}],
-	  "exercise": {"ran": true, "start": 100, "end": 200,
+	  "exercise": {"ran": true, "isolated": 99, "start": 100, "end": 200, "ready_at": 101, "stopping": 210,
 	    "requests": [{"phase": "request:portal", "method": "POST", "url": "https://api.billing.example/v1/portal_sessions", "status": 200,
 	      "body": "{\"customer\": \"cus_pat\"}", "response": "{\"url\": \"https://portal.billing.example/s/1\"}", "using": ["acme"], "at": 150}],
-	    "answers": [{"id": "portal", "method": "POST", "url": "http://localhost:3000/billing/portal", "status": 302}]},
+	    "answers": [{"id": "portal", "method": "POST", "url": "http://localhost:3000/billing/portal", "status": 302, "at": 160}]},
 	  "settled": {"state": "` + settled + `"},
 	  "judged": [{"criteria": "` + criteria + `", "protocol": "` + protocol + `", "pack_sha256": "sha256-pending-0", "rubric_sha256": "RUBRIC",
 	    "samples": [{"pass": true, "evidence": ["ex:0"]}, {"pass": true, "evidence": ["ex:0"]}, {"pass": false}]}]}`
@@ -335,7 +335,7 @@ func TestFormat2Fidelity(t *testing.T) {
 		Verify: map[string][]rec.Request{"sub": {{Event: rec.Event{Phase: "after", At: 201 * time.Second}, Method: "POST", URL: "https://api.billing.example/v1/q", Status: 200, Blocked: "g", TokenURL: true}}}}
 	b, _ := json.Marshal(r)
 	dir := t.TempDir()
-	vb, _ := json.Marshal(verdict.Run{State: verdict.StateFail})
+	vb, _ := json.Marshal(verdict.Run{State: verdict.StateFail}) // as the record grades (the replayed call proves nothing): the import checks parity
 	if err := os.WriteFile(filepath.Join(dir, "verdict.json"), vb, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -355,15 +355,9 @@ func TestFormat2Fidelity(t *testing.T) {
 	if strings.Count(s, `"method": "POST"`) < 3 {
 		t.Errorf("the verify read's method wasn't kept:\n%s", s)
 	}
-	if c2, err := replayDir(t, s); err != nil {
-		t.Fatal(err)
-	} else {
-		for _, res := range c2.RunTests() {
-			for _, f := range res.Failures {
-				if strings.Contains(f, "parity") {
-					t.Errorf("a replayed call proved offline: %s", f)
-				}
-			}
-		}
+	// Replayed, the same evidence grades the same (the import itself refuses otherwise): the
+	// replayed call doesn't prove offline.
+	if _, failures, err := c.SampleParity(out, "goal/portal", ""); err != nil || len(failures) > 0 {
+		t.Errorf("a replayed call proved offline: %v %v", failures, err)
 	}
 }

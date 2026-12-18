@@ -6,6 +6,7 @@ package saxconfig
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -287,7 +288,12 @@ func (l *loader) readTests(n *node, cases map[string]sax.Case) []testCase {
 		}
 		tc.reqs = recordedReqs(recNode)
 		tc.wording, tc.harness = wording, harness
+		l.strictRec = tc.replay.format == replayV2
 		build := l.testRecord(recNode)
+		if l.strictRec && recNode != nil {
+			l.declaredAnswers(recNode, cases[tc.caseID])
+		}
+		l.strictRec = false
 		if tn.get("record_file") != nil {
 			// A recorded run has no state of this config's: fill what its setup steps compute
 			// without a request ({{runid}}-based names), as a run's setup would.
@@ -333,6 +339,70 @@ func (l *loader) readTests(n *node, cases map[string]sax.Case) []testCase {
 		out = append(out, tc)
 	}
 	return out
+}
+
+// need reports, for a format-2 record file (strictRec), each of keys x lacks: a recorded run's
+// evidence states them, and a default would make up what it didn't record.
+func (l *loader) need(x *node, form string, keys ...string) {
+	if !l.strictRec || x == nil {
+		return
+	}
+	for _, k := range keys {
+		if x.get(k) == nil {
+			l.bad(x.path, "a %s in a record file in format 2 needs %q, as the run recorded it: import the run again with this sax", form, k)
+		}
+	}
+}
+
+// declaredAnswers checks a format-2 record's exercise answers against the case's declared
+// requests: each the declared request at its place (its ID, method, and URL with the run's token
+// in place, its query aside), none twice; all of them when the exercise ran and neither failed
+// nor was void, else the first ones (it stopped part way).
+func (l *loader) declaredAnswers(rec *node, cs sax.Case) {
+	e := rec.get("exercise")
+	if e == nil || e.kind != 'o' {
+		return
+	}
+	if cs.Exercise == nil {
+		l.bad(e.path, "case %s has no exercise: the record's run is another case's", cs.ID)
+		return
+	}
+	tok, _ := l.str(rec.get("run_token"))
+	str := func(x *node, k string) string { s, _ := l.str(x.get(k)); return s }
+	answers := arrOf(e.get("answers"))
+	decl := cs.Exercise.Requests
+	for i, a := range answers {
+		if a.kind != 'o' {
+			continue
+		}
+		if i >= len(decl) {
+			l.bad(a.path, "case %s declares %d exercise requests, and the record answers more", cs.ID, len(decl))
+			return
+		}
+		d := decl[i]
+		want := urlBaseOf(runTokenRE.ReplaceAllLiteralString(d.URL, tok))
+		if str(a, "id") != d.ID || !strings.EqualFold(str(a, "method"), cmpOr(d.Method, "GET")) || urlBaseOf(str(a, "url")) != want {
+			l.bad(a.path, "the record's answer %d isn't the case's exercise request %q (%s %s) at its place: the record's run is another case's, or the case changed since it was recorded", i, d.ID, cmpOr(d.Method, "GET"), d.URL)
+			return
+		}
+	}
+	ran := true
+	if r := e.get("ran"); r != nil {
+		ran, _ = l.boolean(r)
+	}
+	if ran && str(e, "failed") == "" && str(e, "void") == "" && len(answers) != len(decl) {
+		l.bad(e.path, "the record's exercise ran to the end and answered %d of the case's %d requests", len(answers), len(decl))
+	}
+}
+
+// urlBaseOf is a URL's scheme, host and path, its query, fragment and user info aside.
+func urlBaseOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	u.RawQuery, u.Fragment, u.RawFragment, u.User = "", "", "", nil
+	return u.String()
 }
 
 // givenOfCase checks a format-2 record's "given": present (an empty list says none: one that's
@@ -529,6 +599,10 @@ func (l *loader) testRequest(x *node) func(*sax.Fake) {
 		return def
 	}
 	method, u, body, resp, turn, graded := optStr("method"), optStr("url"), optStr("body"), optStr("response"), optStr("turn"), optStr("graded")
+	l.need(x, "test request", "method", "url", "status")
+	if graded == "" {
+		l.need(x, "test request", "at") // the run's own requests carry their time; a grading command's don't
+	}
 	status := optInt("status", 200)
 	headers, respHeaders := l.strMap(x.get("headers")), l.strMap(x.get("resp_headers"))
 	var g sax.Guard
@@ -538,16 +612,18 @@ func (l *loader) testRequest(x *node) func(*sax.Fake) {
 	}
 	refused := optStr("refused")
 	// Format 2's (version 2): where the request came from and when, and whether sax fix replayed it.
-	var source, replay string
+	var source, replay, lookup string
 	var at time.Duration
 	hasAt := false
-	for _, k := range []string{"source", "at", "replay"} {
+	for _, k := range []string{"source", "at", "replay", "lookup"} {
 		if v := x.get(k); v != nil && l.v2(v, `a test request's "`+k+`"`) {
 			switch k {
 			case "source":
 				source = optStr(k)
 			case "replay":
 				replay = optStr(k)
+			case "lookup":
+				lookup = optStr(k)
 			default:
 				at, hasAt = l.secondsOf(v, 0), true
 			}
@@ -593,14 +669,14 @@ func (l *loader) testRequest(x *node) func(*sax.Fake) {
 		if hasAt {
 			e.At(at)
 		}
-		if source != "" || replay != "" {
+		if source != "" || replay != "" || lookup != "" {
 			if graded == "" {
 				reqs := saxhook.FakeRec(f).Requests
 				q := &reqs[len(reqs)-1]
 				if source != "" {
 					q.Source = source
 				}
-				q.Replay = replay
+				q.Replay, q.Lookup = replay, lookup
 			}
 		}
 	}
