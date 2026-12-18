@@ -449,14 +449,14 @@ func (r *Record) Requests() Requests {
 	return Requests{r.reqs}
 }
 
-// AllRequests is the agent's requests and, in a case with an Exercise, the exercised app's after
+// AllRequests is the agent's requests and, in a record with an Exercise, the exercised app's after
 // them (Source FromExercise, each with its Phase): for a Never, or a guard's check, that must see
 // what the app did too. It reads no evidence only some records hold, so a record without the
 // exercise is checked on the agent's requests alone. The app's requests in it prove the task
 // only as they do in Exercise().Requests(): a requirement that proves should read those.
 func (r *Record) AllRequests() Requests {
 	r.build()
-	if !r.exerciseCase || r.r == nil || r.r.Exercise == nil || len(r.r.Exercise.Requests) == 0 {
+	if r.r == nil || r.r.Exercise == nil || len(r.r.Exercise.Requests) == 0 {
 		return Requests{r.reqs}
 	}
 	r.exOnce.Do(func() {
@@ -465,11 +465,7 @@ func (r *Record) AllRequests() Requests {
 		sp.exercise = true
 		s.spec = &sp
 		s.items, s.meta = slices.Clip(r.reqs.items), slices.Clip(r.reqs.meta)
-		ex := requestSet(r.r.Exercise.Requests, "exercise_request", "", nil, r)
-		for i := range ex.items {
-			// After every request of the agent's (run objects order requests by where they are).
-			ex.items[i].pos[0] += len(r.r.Requests)
-		}
+		ex := r.Exercise().Requests().Set
 		s.items, s.meta = append(s.items, ex.items...), append(s.meta, ex.meta...)
 		r.withExercise = s
 	})

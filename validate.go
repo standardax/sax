@@ -431,6 +431,7 @@ func worldFindings(c Case) []string {
 	out = append(out, placementFindings(c)...)
 	out = append(out, guardHeaderFindings(c)...)
 	out = append(out, personFindings(c)...)
+	out = append(out, exerciseFindings(c)...)
 	// Secret references are checked offline, never resolved; a scheme this build refuses is
 	// unsupported's.
 	for _, cr := range worldCredentials(w) {

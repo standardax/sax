@@ -604,6 +604,10 @@ func (l *loader) assertionKind(n *node, k string, c ctx) assertB {
 			return e.r.Turn(turn).AskedFor(cr)
 		}
 	case "transition":
+		if c == ctxDrive {
+			l.bad(v.path, `"transition" reads what sax does after the session (verify reads): not in a drive condition`)
+			return nil
+		}
 		return l.transition(v, c)
 	case "graded":
 		name, _ := l.str(v)

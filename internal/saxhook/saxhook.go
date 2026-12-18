@@ -70,6 +70,9 @@ var (
 	// FollowUps gives the manifest a config suite's Drive follow-ups for each case ID, in words:
 	// s is a *sax.Suite. A config suite has no Go source to read them from.
 	FollowUps func(s any, byCase map[string][]srcscan.FollowUp)
+	// VerifySpecs gives the manifest a config suite's verify steps as written (canonical JSON), by
+	// case ID and step name: s is a *sax.Suite. A step's closure (Case.VerifyRun) can't be read.
+	VerifySpecs func(s any, byCase map[string]map[string]string)
 	// HoldsSecret reports whether v holds, or is part of, a real value the run knows (a
 	// credential's part, an issued part), for s a *sax.Setup; it never returns the values.
 	HoldsSecret func(s any, v string) bool

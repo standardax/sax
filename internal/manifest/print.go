@@ -170,6 +170,8 @@ func printCase(w io.Writer, c Case, ascii bool) {
 		fmt.Fprintln(w, line)
 	}
 
+	printTrying(w, c)
+
 	fmt.Fprintln(w, "\n  What this can't show:")
 	for _, s := range c.CantShow {
 		fmt.Fprintf(w, "    - %s\n", s)
@@ -209,4 +211,35 @@ func printPickManifest(w io.Writer, p Pick) {
 	}
 	fmt.Fprintf(w, "  runs: %s\n", p.Runs)
 	fmt.Fprintf(w, "  spend cap: %s\n", p.Cap)
+}
+
+// printTrying prints a case's exercise, verify steps and expected errors, when it has them.
+func printTrying(w io.Writer, c Case) {
+	if x := c.Exercise; x != nil {
+		fmt.Fprintf(w, "\n  Exercise (after the session, the agent's processes stopped): start %s; ready %s (within %s); settle %s\n",
+			strings.Join(x.Start, " "), x.Ready, x.ReadyWithin, x.Settle)
+		for _, q := range x.Requests {
+			line := fmt.Sprintf("    %s: %s %s (within %s)", q.ID, q.Method, q.URL, q.Within)
+			if q.Body != "" {
+				line += " body " + q.Body
+			}
+			fmt.Fprintln(w, line)
+		}
+	}
+	if len(c.Verify) > 0 {
+		fmt.Fprintln(w, "\n  Verify steps (sax's reads of the vendor's state, before and after):")
+	}
+	for _, v := range c.Verify {
+		line := "    " + v.Name
+		if v.Spec != "" {
+			line += ": " + v.Spec
+		}
+		fmt.Fprintln(w, line)
+	}
+	if len(c.ExpectErrors) > 0 {
+		fmt.Fprintln(w, "\n  Expected errors (the task asks for them on purpose):")
+	}
+	for _, e := range c.ExpectErrors {
+		fmt.Fprintf(w, "    %s: %v\n", e.Endpoint, e.Statuses)
+	}
 }

@@ -405,7 +405,7 @@ func (rs *runState) objectItems(st *step, src *objectSource) []string {
 	}
 	k := src.k
 	var all []reqAt
-	for _, q := range rs.rec.Requests().All() {
+	for _, q := range rs.rec.AllRequests().All() {
 		i, op, _ := saxhook.RequestPos(q)
 		all = append(all, reqAt{q, [2]int{i, op}})
 	}
@@ -454,7 +454,7 @@ func (rs *runState) objectItems(st *step, src *objectSource) []string {
 	var pend []pending
 	var creates []reqAt
 	if k.createdBy != nil {
-		creates = live(k.createdBy.b(env{r: rs.rec}).(sax.Requests))
+		creates = live(k.createdBy.b(env{r: rs.rec, allReqs: true}).(sax.Requests))
 	}
 	for _, c := range creates {
 		got, _ := query.Get(decodeJSON(c.q.RespBody), k.idPath)
@@ -555,7 +555,7 @@ func (rs *runState) foundIDs(k *runObjectKind, pend []pending, have, baseline ma
 		g.creates++
 	}
 	candSeen := map[string]bool{}
-	for _, lq := range live(k.found.sel.b(env{r: rs.rec}).(sax.Requests)) {
+	for _, lq := range live(k.found.sel.b(env{r: rs.rec, allReqs: true}).(sax.Requests)) {
 		elems, _ := query.Get(decodeJSON(lq.q.RespBody), k.found.each)
 		for _, el := range elems {
 			m, _ := el.(map[string]any)

@@ -282,6 +282,8 @@ type loader struct {
 	// criteria is the case being read's criteria ("" for none): its Check requires it.
 	criteria string
 	// verifySteps are each case's compiled verify steps (for tests).
+	// verifySpecs are, by case ID and step name, each verify step as written (canonical JSON).
+	verifySpecs map[string]map[string]string
 	// tokenSteps are, by case ID, the verify steps whose URL names {{run.token}} in its path.
 	tokenSteps  map[string][]string
 	verifySteps map[string][]*step
@@ -299,7 +301,7 @@ func newLoader(root *node, path string, hooks Hooks) *loader {
 	return &loader{root: root, path: path, hooks: hooks, patterns: map[string][]sax.Pattern{},
 		creds: map[string]sax.Credential{}, guards: map[string]sax.Guard{}, guardCases: map[string][]string{}, guardCasesAt: map[string]string{},
 		preflights:  map[string][]preflight.Check{},
-		verifySteps: map[string][]*step{}, tokenSteps: map[string][]string{}, suiteDef: map[string]*node{}, stepSets: map[string]*node{}, runObjs: map[string]*runObjectKind{}, guardInfo: map[string]guardInfo{}, steps: map[string][]string{}, compiled: map[string][2][]*step{}}
+		verifySteps: map[string][]*step{}, tokenSteps: map[string][]string{}, verifySpecs: map[string]map[string]string{}, suiteDef: map[string]*node{}, stepSets: map[string]*node{}, runObjs: map[string]*runObjectKind{}, guardInfo: map[string]guardInfo{}, steps: map[string][]string{}, compiled: map[string][2][]*step{}}
 }
 
 func (l *loader) bad(path, format string, a ...any) {
@@ -510,6 +512,7 @@ func (l *loader) load() *Config {
 	}
 	s := sax.NewSuite(l.product(vc, domains), opts...)
 	saxhook.FollowUps(s, followUps)
+	saxhook.VerifySpecs(s, l.verifySpecs)
 	proofs := map[string][]any{}
 	for _, tc := range cfg.tests {
 		proofs[tc.caseID] = append(proofs[tc.caseID], tc.proof)

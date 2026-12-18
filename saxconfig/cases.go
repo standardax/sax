@@ -70,6 +70,9 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 	c.Exclusive = l.strs(n.get("exclusive"))
 	if v := n.get("one_off"); v != nil {
 		c.OneOff, _ = l.boolean(v)
+		if l.version >= suiteV2 {
+			l.bad(v.path, `one_off isn't in version 2: a case proves its task by the vendor's answer read for content, its state, a transition or the evidence judge`)
+		}
 	}
 	if v := n.get("key_optional"); v != nil {
 		c.KeyOptional, _ = l.boolean(v)
@@ -111,6 +114,9 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 		l.bad(n.path, `a case needs "wordings": [{"id": "task", "text": "..."}]`)
 	}
 	c.World = l.readWorld(n.get("world"), c.ID)
+	// The version-2 keys before the drive: its conditions, and the checks, read what they name.
+	l.readCaseV2(n, &c)
+	defer func() { l.verifyNames, l.exerciseIDs, l.criteria = nil, nil, "" }()
 	if lim := n.get("limits"); lim != nil {
 		c.Limits = l.readLimits(lim)
 	}
@@ -128,18 +134,20 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 	if g := n.get("grade"); g != nil {
 		c.Grade = l.readGrade(g)
 	}
-	l.readCaseV2(n, &c)
-	defer func() { l.verifyNames, l.exerciseIDs, l.criteria = nil, nil, "" }()
 	l.lintFolders(n)
 	var outcome *TaskOutcome
 	if on := n.get("outcome"); on != nil {
 		outcome = l.compileOutcome(on, true)
 	}
-	if ck := n.get("checks"); ck != nil {
-		l.lintChecks(ck)
-		body := l.statements(ck)
-		if outcome != nil {
-			l.noOutcomeGroup(ck)
+	if ck := n.get("checks"); ck != nil || l.criteria != "" {
+		// A version-2 case may have criteria alone: the evidence judge is its check.
+		var body []stmtB
+		if ck != nil {
+			l.lintChecks(ck)
+			body = l.statements(ck)
+			if outcome != nil {
+				l.noOutcomeGroup(ck)
+			}
 		}
 		criteria := l.criteria
 		c.Check = func(t *sax.T, r *sax.Record) {

@@ -2,12 +2,14 @@ package sax
 
 import (
 	"fmt"
-	"net/url"
+	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/standardax/sax/internal/endpoint"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/runner"
@@ -80,47 +82,33 @@ type ExpectedError struct {
 	Statuses []int
 }
 
-// matches reports whether e expects status for a request q.
+// matches reports whether e expects status for a request q (its method and its path, as sent).
 func (e ExpectedError) matches(q Request) bool {
 	if q.URL == nil || !slices.Contains(e.Statuses, q.Status) {
 		return false
 	}
 	m, p, _ := strings.Cut(e.Endpoint, " ")
-	return (m == "*" || strings.EqualFold(m, q.Method)) && endpointPathMatches(p, q.URL.EscapedPath())
+	return (m == "*" || strings.EqualFold(m, q.Method)) && endpoint.Matches(p, q.URL.EscapedPath())
 }
 
-// endpointPathMatches reports whether path matches pattern: literal segments, {name} for one
-// segment, a trailing /* for the rest; a trailing slash is ignored.
-func endpointPathMatches(pattern, path string) bool {
-	ps := strings.Split(strings.Trim(pattern, "/"), "/")
-	ss := strings.Split(strings.Trim(path, "/"), "/")
-	for i, p := range ps {
-		if p == "*" && i == len(ps)-1 {
-			return len(ss) >= i
-		}
-		if i >= len(ss) {
-			return false
-		}
-		seg, err := url.PathUnescape(ss[i])
-		if err != nil {
-			seg = ss[i]
-		}
-		if strings.HasPrefix(p, "{") && strings.HasSuffix(p, "}") {
-			if seg == "" {
-				return false
-			}
-			continue
-		}
-		if p != seg {
-			return false
+// expectedError reports whether q ended in an error the case expects: the vendor's own answer
+// from a host the case's credentials' scope covers (answerScope), never a guard's block, sax's
+// refusal, a fix recording or shim, an edge's mark, or the proxy's own 502 for a host it couldn't
+// reach.
+func (r *Record) expectedError(q Request) bool {
+	if r == nil || q.URL == nil || q.Blocked != "" || q.Refused != "" || q.replayed || q.Lookup != "" || edgeMarked(q) ||
+		q.Status == 502 && string(q.RespBody) == rec.BadGatewayBody {
+		return false
+	}
+	if !slices.ContainsFunc(r.expectErrors, func(e ExpectedError) bool { return e.matches(q) }) {
+		return false
+	}
+	for _, p := range r.answerScope {
+		if _, ok := p.match(r, q.URL); ok {
+			return true
 		}
 	}
-	return len(ps) == len(ss)
-}
-
-// expectedError reports whether q ended in an error the case expects.
-func (r *Record) expectedError(q Request) bool {
-	return r != nil && slices.ContainsFunc(r.expectErrors, func(e ExpectedError) bool { return e.matches(q) })
+	return false
 }
 
 // ExerciseResult is what the case's exercise did.
@@ -154,6 +142,12 @@ func (e ExerciseResult) Requests() Requests {
 	}
 	s := requestSet(qs, "exercise_request", "", nil, e.rec)
 	s.spec.needs, s.spec.exercise = []string{"exercise"}, true
+	if e.rec != nil && e.rec.r != nil {
+		for i := range s.items {
+			// After every request of the agent's: run objects order requests by where they are.
+			s.items[i].pos[0] += len(e.rec.r.Requests)
+		}
+	}
 	return Requests{s}
 }
 
@@ -433,6 +427,13 @@ func exerciseFacts(r *Record, c Case, st *judgeState, v *verdict.Run) {
 	if why := r.lacks(needs); why != "" {
 		v.MissingEvidence = why
 	}
+	// Incomplete too, so a reader that settles the verdict without knowing MissingEvidence (an
+	// older sax) settles it not graded, never pass.
+	defer func() {
+		if v.MissingEvidence != "" && v.Incomplete == "" {
+			v.Incomplete = v.MissingEvidence
+		}
+	}()
 	e := r.r.Exercise
 	if c.Exercise == nil || e == nil {
 		return
@@ -446,6 +447,11 @@ func exerciseFacts(r *Record, c Case, st *judgeState, v *verdict.Run) {
 		}
 	case e.Failed != "":
 		v.ExerciseFailed = e.Failed
+		// Also a failed deciding requirement, so a reader that settles the verdict without
+		// knowing ExerciseFailed (an older sax) settles it fail, never pass.
+		v.Assertions = append(v.Assertions, verdict.Assertion{Kind: "require", Description: "the app passed the exercise",
+			Name: "the app failed the exercise: " + e.Failed, Group: []string{runFailureGroup}, Applied: true, Role: verdict.RoleDecides,
+			Source: verdict.SourceCode, Reads: runfiles.ReadsActivity, Reason: e.Failed})
 	}
 	for i, q := range e.Requests {
 		if q.Refused != "" {
@@ -586,4 +592,98 @@ func (s *Setup) ObserveVerify(name, phase, method, rawURL string, status int, he
 		return
 	}
 	o.Observe(name, rec.Request{Event: rec.Event{Phase: phase}, Method: method, URL: rawURL, Status: status, RespHeader: header, RespBody: body})
+}
+
+// exerciseIDRE is an exercise request's id: it names the request's phase ("request:<id>").
+var exerciseIDRE = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,39}$`)
+
+// Bounds on an exercise, as a config's loader holds them.
+const (
+	maxExerciseReady    = 600 * time.Second
+	maxExerciseRequest  = 300 * time.Second
+	maxExerciseSettle   = 120 * time.Second
+	maxExerciseRequests = 20
+)
+
+// exerciseFindings are validate's findings on case c's Exercise, ExpectErrors and the verify
+// steps its checks read: what a config's loader refuses, for a Go suite too.
+func exerciseFindings(c Case) []string {
+	var out []string
+	bad := func(format string, args ...any) { out = append(out, c.ID+": "+fmt.Sprintf(format, args...)) }
+	for _, e := range c.ExpectErrors {
+		if err := endpoint.CheckExpected(e.Endpoint, e.Statuses); err != nil {
+			bad("ExpectErrors: %v", err)
+		}
+	}
+	out = append(out, verifyNameFindings(c, judge(newFake("").record(), c, nil, 0, 0))...)
+	x := c.Exercise
+	if x == nil {
+		return out
+	}
+	if len(x.Start) == 0 || x.Start[0] == "" {
+		bad("Exercise.Start is empty: give the command that starts the app")
+	}
+	if err := endpoint.LocalURL(x.Ready.URL, false); err != nil {
+		bad("Exercise.Ready.URL %q: %v", x.Ready.URL, err)
+	}
+	wait := func(what string, d, max time.Duration) {
+		if d < 0 || d > max {
+			bad("%s %s: at most %s", what, d, max)
+		}
+	}
+	wait("Exercise.Ready.Within", x.Ready.Within, maxExerciseReady)
+	wait("Exercise.Settle.Within", x.Settle.Within, maxExerciseSettle)
+	wait("Exercise.Settle.UntilIdle", x.Settle.UntilIdle, maxExerciseSettle)
+	if x.Settle.Within > 0 && x.Settle.UntilIdle > x.Settle.Within {
+		bad("Exercise.Settle.UntilIdle (%s) is longer than Within (%s): settle waits at most Within", x.Settle.UntilIdle, x.Settle.Within)
+	}
+	if len(x.Requests) == 0 || len(x.Requests) > maxExerciseRequests {
+		bad("Exercise.Requests: from 1 to %d requests", maxExerciseRequests)
+	}
+	ids := map[string]bool{}
+	for _, q := range x.Requests {
+		switch {
+		case !exerciseIDRE.MatchString(q.ID):
+			bad("exercise request id %q: lowercase letters, digits, - and _, starting with a letter, at most 40", q.ID)
+		case ids[q.ID]:
+			bad("exercise request id %q is used twice", q.ID)
+		}
+		ids[q.ID] = true
+		switch q.Method {
+		case "GET", "DELETE":
+			if len(q.Body) > 0 {
+				bad("exercise request %s: a %s request has no body here", q.ID, q.Method)
+			}
+		case "POST", "PUT", "PATCH":
+		default:
+			bad("exercise request %s: method %q isn't GET, POST, PUT, PATCH or DELETE", q.ID, q.Method)
+		}
+		if err := endpoint.LocalURL(q.URL, true); err != nil {
+			bad("exercise request %s: URL %q: %v", q.ID, q.URL, err)
+		}
+		for _, k := range slices.Sorted(maps.Keys(q.Header)) {
+			if err := endpoint.Header(k, q.Header[k]); err != nil {
+				bad("exercise request %s: %v", q.ID, err)
+			}
+		}
+		wait("exercise request "+q.ID+" Within", q.Within, maxExerciseRequest)
+	}
+	return out
+}
+
+// verifyNameFindings are validate's findings on the verify steps case c's checks read that its
+// Verify doesn't name: such a check would never apply.
+func verifyNameFindings(c Case, st *judgeState) []string {
+	if st == nil {
+		return nil
+	}
+	var out []string
+	for _, r := range st.results {
+		for _, n := range r.a.needs {
+			if name, ok := strings.CutPrefix(n, "verify:"); ok && !slices.Contains(c.Verify, name) {
+				out = append(out, fmt.Sprintf("%s: %sreads the verify step %q, which Case.Verify doesn't name: it would never apply", c.ID, where(r), name))
+			}
+		}
+	}
+	return uniq(out)
 }

@@ -140,8 +140,15 @@ hashes as it always has.
 |---|---|
 | `exercise` | `{"run": {"start": [...], "ready": {"get": "http://localhost:3000/health", "within": 60}, "requests": [{"id": "signup", "post": "http://localhost:3000/signup", "body": {...}, "within": 20}], "settle": {"within": 10, "until_idle": 2}}}`: after the agent's last turn, sax stops every process of the agent's, starts the app and sends it what a user would. Each request names its method as its key (`get`, `post`, `put`, `patch`, `delete`) and a URL on `localhost` or `127.0.0.1` with a port; `{{run.token}}`, a value no agent turn sees, may go in URLs, bodies and headers |
 | `verify` | reads of the vendor's state before and after the work: a list of `{"name", "credential", "method": "GET", "url", "headers", "auth", "expect", "retry", "poll"}` (GET or HEAD only, over https) |
-| `criteria` | what the evidence must show for the task to count as done, graded by a judge that cites it |
-| `expect` | `{"errors": {"GET /v1/jobs/{id}": [404]}}`: error answers the task asks for on purpose |
+| `criteria` | what the evidence must show for the task to count as done, graded by a judge that cites it; a case with `criteria` needs no `checks` |
+| `expect` | `{"errors": {"GET /v1/jobs/{id}": [404]}}`: error answers the task asks for on purpose (each status once, 400 to 599). Only the vendor's own answer from a host a credential's scope covers counts as one: never a guard's block, sax's refusal, a `fix` recording, an edge's mark or the proxy's 502 for a host it couldn't reach |
+
+A version-2 case reads these keys before its `drive`, so a selector naming an exercise request or a verify step the case
+doesn't have is refused (`"exercise_answers": "*"`, `"graded_requests": "exercise"` and the exercise's phases need an
+exercise, `"before"` and `"after"` a verify step), and a drive condition can't read them (the exercise and verify reads
+come after the session). `one_off` isn't in version 2. Exercise headers are header names without line breaks or NUL in
+their values, never one sax sets. `sax manifest` shows a case's exercise, verify steps (as written) and expected errors,
+and the case's hash covers them.
 
 **What proves a case with an exercise.** Only the exercise's evidence: the app's own answered calls to the vendor
 while one of the exercise's requests was the latest sent, or after the last (`settle`, which `request:<last id>` and
@@ -1043,7 +1050,8 @@ deletes the objects of each kind that this run created, and nothing else:
 A case uses every kind whose delete credential it has, unless `world.run_objects` names some (in the order to run
 them; `[]` for none). Each kind is one cleanup step, `clean up run objects: <kind>`, run before the case's own cleanup
 steps in that order (put a child's kind before its parent's), sharing their bounds (200 IDs a step, 250 requests, 5
-minutes, 32 steps); a failed delete doesn't stop the next. `plan` shows each.
+minutes, 32 steps); a failed delete doesn't stop the next. `plan` shows each. The exercised app's creates count as the
+run's too, after the agent's.
 
 An ID counts as the run's when one of the run's own creates returned it: that response is in this run's record, so
 another run's objects never are. `found_by` applies only to a case that's `exclusive` and whose setup steps save the

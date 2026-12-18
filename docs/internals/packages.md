@@ -39,6 +39,7 @@ Everything else serves one of these.
 | `internal/secrets/gcpsm` | The Google Secret Manager source (`gcpsm://`, read and added through the REST API with Application Default Credentials), registered by `integrations/gcp`. |
 | `internal/secrets/onepassword` | The 1Password source (`op://`, read with `op inject`, written with `op item edit`), registered by `integrations/onepassword`. |
 | `internal/mcpauth` | OAuth to real MCP servers: `Authorize` (the host flow `mcp-auth` runs: discovery, registration or a client ID metadata document, PKCE, the one loopback callback, state and iss checks), the stored `Bundle`, and `Exchange`/`Refresh` at the pinned token endpoint (the proxy's refresh). |
+| `internal/endpoint` | Endpoint patterns (`METHOD /path`, `{param}`, a trailing `/*`) matched against request paths as sent, and the exercise fields package sax and the config loader both validate: expected errors, local URLs the exercise reaches, the headers a step or an exercise sets. Standard library only. |
 | `internal/fakeoauth` | sax's fake OAuth 2.1 server, run as `cmd/fake-oauth` and in-process by tests: authorization code with PKCE and RFC 9207's `iss`, dynamic client registration, client ID metadata documents, device code, refresh with rotation, grants issued ahead of time, sign-in with TOTP, consent, sign-up with an emailed link, a protected API and MCP endpoint; `Approve`, a test's browser. |
 | `internal/store` | Run storage: `Store` (`PutRun`, `List`, `RunFiles`, `ReadFile`, `FetchRun`, `PutFile`), local (the default) and the schemes integrations register (`Register`), and what a run never uploads. |
 | `internal/store/gcs` | Run storage in a Cloud Storage bucket (`gs://bucket/prefix`), registered by `integrations/gcp`; an upload's claim is its commit point. |
@@ -351,7 +352,7 @@ needs its row in the table, by hand.
 
 <!-- generated: begin (go generate ./... writes this list; don't edit it) -->
 
-- `sax` (root): ~16k lines; imports bundle, cli, conffmt, detect, gradetrust, harness, inbox, llm, manifest, mcp, measure, netguard, pattern, proctrace, proxy, query, rec, redact, runfiles, runner, sandbox, saxhook, saxlock, secrets, srcscan, standin, suite, verdict.
+- `sax` (root): ~16k lines; imports bundle, cli, conffmt, detect, endpoint, gradetrust, harness, inbox, llm, manifest, mcp, measure, netguard, pattern, proctrace, proxy, query, rec, redact, runfiles, runner, sandbox, saxhook, saxlock, secrets, srcscan, standin, suite, verdict.
 
 - `checkconfig`: 2.3k lines; imports checkcatalog, checks, crawl, detect, harness, harness/builtin, llm, mcptool, measure, pattern, price, proxy, results, secrets, srcscan, standin, textfmt.
 
@@ -390,6 +391,8 @@ needs its row in the table, by hand.
 - `internal/crawl/firecrawl`: 440 lines; imports crawl, mcptool.
 
 - `internal/detect`: 1.8k lines; imports nothing from the module.
+
+- `internal/endpoint`: 120 lines; imports nothing from the module.
 
 - `internal/fakeoauth`: 1.4k lines; imports netguard.
 
@@ -521,7 +524,7 @@ needs its row in the table, by hand.
 
 - `results`: 780 lines; imports proctrace, rec, runfiles, verdict.
 
-- `saxconfig`: ~10k lines; imports bundle, checkconfig, checks, configv2, detect, netguard, preflight, proxy, query, rec, redact, runfiles, sax, saxhook, srcscan, verdict.
+- `saxconfig`: ~10k lines; imports bundle, checkconfig, checks, configv2, detect, endpoint, netguard, preflight, proxy, query, rec, redact, runfiles, sax, saxhook, srcscan, verdict.
 
 - `saxtest`: 340 lines; imports manifest, results, sax, saxhook, suite, verdict.
 

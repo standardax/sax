@@ -9,15 +9,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"net/url"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/standardax/sax"
-	"github.com/standardax/sax/checks"
+	"github.com/standardax/sax/internal/endpoint"
 	"github.com/standardax/sax/internal/saxhook"
 )
 
@@ -26,10 +24,6 @@ const (
 	suiteV1 = 1
 	suiteV2 = 2
 )
-
-// notYet are the version-2 case keys this build validates but can't grade yet: a config that
-// uses one is refused, never run or graded as if the key weren't there.
-var notYet = map[string]string{}
 
 // exerciseGrade is the name graded_requests gives the exercised app's requests in version 2: a
 // grading command can't take it there.
@@ -73,11 +67,13 @@ func (l *loader) v2(n *node, what string) bool {
 }
 
 // readCaseV2 reads a case's version-2 keys (exercise, verify, criteria, expect) into c, each only
-// under "suite_version": 2, and refuses any this build can't grade yet. It sets the loader's
-// verifyNames and exerciseIDs for the case's checks.
+// under "suite_version": 2. It sets the loader's verifyNames and exerciseIDs for the case's checks.
 func (l *loader) readCaseV2(n *node, c *sax.Case) {
 	l.verifyNames, l.exerciseIDs, l.criteria = nil, nil, ""
 	if l.version >= suiteV2 {
+		// Empty, not nil: a selector naming an exercise request or a verify step the case
+		// doesn't have is refused even when it has none.
+		l.verifyNames, l.exerciseIDs = map[string]bool{}, map[string]bool{}
 		for _, g := range arrOf(n.get("grade")) {
 			if name, _ := l.str(g.get("name")); name == exerciseGrade {
 				l.bad(g.at("name"), "a grading command can't be named %q in version 2: graded_requests %q reads the exercised app's requests", exerciseGrade, exerciseGrade)
@@ -111,6 +107,10 @@ func (l *loader) readCaseV2(n *node, c *sax.Case) {
 				if name, ok := l.str(s.get("name")); ok {
 					c.Verify = append(c.Verify, name)
 					l.verifyNames[name] = true
+					if l.verifySpecs[l.caseID] == nil {
+						l.verifySpecs[l.caseID] = map[string]string{}
+					}
+					l.verifySpecs[l.caseID][name] = canonJSON(s)
 					if u, _ := l.str(s.get("url")); tokenInPath(u) {
 						l.tokenSteps[l.caseID] = append(l.tokenSteps[l.caseID], name)
 					}
@@ -124,9 +124,6 @@ func (l *loader) readCaseV2(n *node, c *sax.Case) {
 			}
 		case "expect":
 			c.ExpectErrors = l.readCaseExpect(v)
-		}
-		if what, ok := notYet[k]; ok {
-			l.bad(v.path, "this sax can't grade %s yet: a config that uses %q needs a newer sax", what, k)
 		}
 	}
 }
@@ -250,9 +247,9 @@ func (l *loader) ownHeaders(h *node, who string) {
 		return
 	}
 	for _, k := range h.keys {
-		switch strings.ToLower(k) {
-		case "host", "content-length", "transfer-encoding", "connection", "proxy-authorization":
-			l.bad(h.at(k), "%s is set by sax, not %s", k, who)
+		v, _ := l.str(h.obj[k])
+		if err := endpoint.Header(k, v); err != nil {
+			l.bad(h.at(k), "%v, not by %s", err, who)
 		}
 	}
 }
@@ -260,26 +257,13 @@ func (l *loader) ownHeaders(h *node, who string) {
 // localURL checks u is an http URL on localhost or 127.0.0.1, with a port, where the exercise
 // reaches the app; templates ({{run.token}}) may sit in its path and query when tmpl is set.
 func (l *loader) localURL(path, u string, tmpl bool) {
-	plain := u
-	if tmpl {
-		plain = runTokenRE.ReplaceAllString(u, "token")
-	}
-	if strings.Contains(plain, "{{") {
-		l.bad(path, "%q: the only template here is {{run.token}}", u)
-		return
-	}
-	p, err := url.Parse(plain)
-	port, perr := strconv.Atoi(p.Port())
-	if err != nil || p.Scheme != "http" || (p.Hostname() != "localhost" && p.Hostname() != "127.0.0.1") || perr != nil || port < 1 || port > 65535 || p.User != nil {
-		l.bad(path, "%q: want an http URL on localhost or 127.0.0.1 with a port (http://localhost:3000/...): the exercise reaches only the app in the sandbox", u)
+	if err := endpoint.LocalURL(u, tmpl); err != nil {
+		l.bad(path, "%q: %v", u, err)
 	}
 }
 
-// httpMethods are the methods an expected error's endpoint may name (or *).
-var httpMethods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
-
 // runTokenRE is the run token's template: {{run.token}}, spaces inside the braces allowed.
-var runTokenRE = regexp.MustCompile(`\{\{\s*run\.token\s*\}\}`)
+var runTokenRE = endpoint.RunTokenRE
 
 // tokenInPath reports whether the URL template u names {{run.token}} in its path (before any query).
 func tokenInPath(u string) bool {
@@ -368,10 +352,8 @@ func (l *loader) readCaseExpect(n *node) []sax.ExpectedError {
 	}
 	var out []sax.ExpectedError
 	for _, k := range e.keys {
-		m, p, ok := strings.Cut(k, " ")
-		if k != strings.TrimSpace(k) || !ok || !(m == "*" || slices.Contains(httpMethods, m)) || !strings.HasPrefix(p, "/") || strings.Contains(p, "?") ||
-			(checks.Rule{Endpoint: k}).Validate() != nil {
-			l.bad(e.at(k), `%q: want "METHOD /path" (METHOD or *; {id} for one segment, a trailing /* for the rest)`, k)
+		if err := endpoint.CheckExpected(k, []int{400}); err != nil {
+			l.bad(e.at(k), "%v", err)
 		}
 		v := e.obj[k]
 		if v.kind != 'a' || len(v.arr) == 0 {
@@ -380,9 +362,14 @@ func (l *loader) readCaseExpect(n *node) []sax.ExpectedError {
 		}
 		x := sax.ExpectedError{Endpoint: k}
 		for _, s := range v.arr {
-			if c, ok := l.integer(s); ok && (c < 400 || c > 599) {
+			c, ok := l.integer(s)
+			switch {
+			case !ok:
+			case c < 400 || c > 599:
 				l.bad(s.path, "%d isn't an error status (400 to 599)", c)
-			} else if ok {
+			case slices.Contains(x.Statuses, c):
+				l.bad(s.path, "status %d is given twice", c)
+			default:
 				x.Statuses = append(x.Statuses, c)
 			}
 		}
@@ -450,6 +437,10 @@ func (l *loader) v2Selector(start string, v *node) *selector {
 		return &selector{kind: "requests", b: func(e env) any { return e.r.VerifyReads(name) }}
 	}
 	if name == "*" {
+		if l.exerciseIDs != nil && len(l.exerciseIDs) == 0 {
+			l.bad(v.path, "this case has no exercise")
+			return nil
+		}
 		return &selector{kind: "requests", b: func(e env) any { return e.r.Exercise().Answers() }}
 	}
 	if l.exerciseIDs != nil && !l.exerciseIDs[name] {
@@ -472,9 +463,19 @@ func (l *loader) v2Filter(k string, v *node) filterB {
 		return func(_ env, x any) any { return x.(sax.Requests).ExpectedError() }
 	}
 	phases := l.strs(v)
+	if v.kind == 'a' && len(v.arr) == 0 {
+		l.bad(v.path, `phase is an empty list: name one or more phases`)
+		return nil
+	}
+	noExercise := l.exerciseIDs != nil && len(l.exerciseIDs) == 0
+	noVerify := l.verifyNames != nil && len(l.verifyNames) == 0
 	for i, p := range phases {
 		id, req := strings.CutPrefix(p, "request:")
 		switch {
+		case (p == "startup" || p == "settle" || req) && noExercise:
+			l.bad(v.path, "phase %q: this case has no exercise", p)
+		case (p == "before" || p == "after") && noVerify:
+			l.bad(v.path, "phase %q: this case has no verify steps", p)
 		case p == "startup", p == "settle", p == "before", p == "after", p == "request:*":
 		case req && l.exerciseIDs != nil && !l.exerciseIDs[id]:
 			l.bad(v.path, "phase %q: no exercise request %q in this case", p, id)
@@ -533,11 +534,28 @@ func (l *loader) transition(v *node, c ctx) assertB {
 	if before == nil || after == nil {
 		return nil
 	}
-	if l.canon(v.get("before"), 0) == l.canon(v.get("after"), 0) {
+	if sameJSON(v.get("before"), v.get("after")) {
 		l.bad(v.path, "before and after are the same: a transition needs a state after that the state before doesn't meet")
 		return nil
 	}
 	return func(e env) sax.Assertion { return e.r.Transition(name, before(e), after(e)) }
+}
+
+// sameJSON reports whether a and b hold the same JSON value, every field kept (key order aside).
+func sameJSON(a, b *node) bool {
+	x, y := canonJSON(a), canonJSON(b)
+	return x != "" && x == y
+}
+
+// canonJSON is n's JSON value with its objects' keys sorted, every field kept; "" when it isn't
+// valid JSON.
+func canonJSON(n *node) string {
+	var x any
+	if n == nil || json.Unmarshal(n.raw(), &x) != nil {
+		return ""
+	}
+	b, _ := json.Marshal(x)
+	return string(b)
 }
 
 // testRecordV2 reads a test record's version-2 parts: "run_token", "exercise" (what the exercise
@@ -657,6 +675,10 @@ func (l *loader) gradedSelector(start string, v *node) *selector {
 		return nil
 	}
 	if name == exerciseGrade && l.version >= suiteV2 {
+		if l.exerciseIDs != nil && len(l.exerciseIDs) == 0 {
+			l.bad(v.path, `graded_requests %q reads the exercised app's requests: this case has no exercise`, exerciseGrade)
+			return nil
+		}
 		return &selector{kind: "requests", b: func(e env) any { return e.r.Exercise().Requests() }}
 	}
 	return &selector{kind: "requests", b: func(e env) any { return e.r.Graded(name).Requests() }}

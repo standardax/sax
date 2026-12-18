@@ -101,26 +101,12 @@ func SummaryAttemptOf(task, harness, mode string, r *rec.Record, v *verdict.Run)
 	return a
 }
 
-// voidOrder ranks void subkinds for the primary fault, as verdict.Settle does.
-var voidOrder = []string{verdict.SubProvider, verdict.SubRegistry, verdict.SubRecord, verdict.SubConfig,
-	verdict.SubSandbox, verdict.SubKilled, verdict.SubStandIn, verdict.SubGuard, verdict.SubSax, verdict.SubSpendCap, verdict.SubRateLimit, verdict.SubReplay, verdict.SubModelCap}
-
+// primaryVoid is the primary void fault's kind and subkind, as verdict.Settle picks it.
 func primaryVoid(fs []verdict.Fault) string {
-	best := -1
-	var out string
-	for _, f := range fs {
-		if f.Effect != verdict.FaultVoid {
-			continue
-		}
-		i := slices.Index(voidOrder, f.Subkind)
-		if i < 0 {
-			i = len(voidOrder)
-		}
-		if best < 0 || i < best {
-			best, out = i, f.Kind+"/"+f.Subkind
-		}
+	if f, ok := verdict.PrimaryVoid(fs); ok {
+		return f.Kind + "/" + f.Subkind
 	}
-	return out
+	return ""
 }
 
 // proofStrength orders the bases of a pass, strongest first.

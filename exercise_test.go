@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -210,8 +211,11 @@ func TestExpectedErrorFilter(t *testing.T) {
 	f.Request("GET", "https://api.acme.example/v1/jobs/j_1", 404, "")
 	f.Request("GET", "https://api.acme.example/v1/jobs/j_1/logs", 404, "")
 	f.Request("POST", "https://api.acme.example/v1/jobs", 404, "")
+	f.Request("GET", "https://elsewhere.example/v1/jobs/j_1", 404, "")
+	f.r.Requests = append(f.r.Requests, rec.Request{Method: "GET", URL: "https://api.acme.example/v1/jobs/j_2", Status: 404, Blocked: "read-only"})
 	r := f.record()
 	r.expectErrors = []ExpectedError{{Endpoint: "GET /v1/jobs/{id}", Statuses: []int{404}}}
+	r.answerScope = []Pattern{Host("api.acme.example").Any()}
 	if n := r.Requests().ExpectedError().Len(); n != 1 {
 		t.Errorf("expected errors: %d, want 1", n)
 	}
