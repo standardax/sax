@@ -1,4 +1,4 @@
-# The sums of each release's sax-check binaries, as its SHA256SUMS lists them, one line per binary:
+# The sums of each release's binaries (sax and sax-check; install-sax-check.sh installs sax-check), as its SHA256SUMS lists them, one line per binary:
 # "<tag> <sha256> <binary>", and "min <tag>", the oldest release these skills work with.
 # install-sax-check.sh installs the highest pinned release: the release's SHA256SUMS must list the
 # pinned sum, and the binary must match it. A release's lines are in its own tagged commit, added by

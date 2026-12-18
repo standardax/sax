@@ -67,7 +67,7 @@ func TestReleasePins(t *testing.T) {
 	for name, c := range map[string]struct{ file, v, want string }{
 		"unpinned":       {file, "v1.2.4", "doesn't pin v1.2.4's sax-darwin-amd64, sax-darwin-arm64"},
 		"seven of eight": {file + seven, "v1.2.4", "doesn't pin v1.2.4's sax-check-linux-arm64:"},
-		"old name only":  {file + strings.ReplaceAll(fourPins("v1.2.4", sumA), " sax-check-", " sax-old-"), "v1.2.4", "malformed line"},
+		"an unknown name":  {file + strings.ReplaceAll(fourPins("v1.2.4", sumA), " sax-check-", " sax-old-"), "v1.2.4", "malformed line"},
 		"not highest":    {file, "v1.2.2", "pins v1.2.3, above v1.2.2"},
 		"below min":      {"min v1.3.0\n" + fourPins("v1.2.3", sumA), "v1.2.3", "min is v1.3.0, above v1.2.3"},
 		"numeric order":  {fourPins("v1.10.0", sumA) + fourPins("v1.9.0", sumA), "v1.9.0", "pins v1.10.0, above v1.9.0"},
@@ -96,7 +96,7 @@ func TestRequirePins(t *testing.T) {
 	}
 }
 
-// samePins: a build's (or a published) SHA256SUMS must list the pinned sum for all four.
+// samePins: a build's (or a published) SHA256SUMS must list the pinned sum for every binary.
 func TestSamePins(t *testing.T) {
 	pins := map[string]string{}
 	for _, bin := range releaseBinaries() {

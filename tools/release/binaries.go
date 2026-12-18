@@ -1,9 +1,9 @@
 package main
 
-// binaries builds sax (and sax-check, its old name, for one release) for darwin and linux, amd64 and arm64, carrying its Linux helpers
-// (internal/prebuilt), so a machine with no Go toolchain runs agents: the helpers sax-proxy and
+// binaries builds sax (and sax-check, its old name, for one release) for darwin and linux, amd64
+// and arm64, carrying its Linux helpers (internal/prebuilt), so a machine with no Go toolchain runs agents: the helpers sax-proxy and
 // sax-mcp-tap for linux/amd64 and linux/arm64, gzipped deterministically into
-// internal/prebuilt/bin with their sums, then each sax-check with -tags saxprebuilt. Every build is
+// internal/prebuilt/bin with their sums, then each binary with -tags saxprebuilt. Every build is
 // reproducible: no cgo, no paths (-trimpath), no VCS stamp or build ID, GOFLAGS and the workspace
 // cleared, and the version and source commit stamped through saxrev.Stamp and saxrev.Commit (stampFor). With -reproduce, a second build from a
 // fresh worktree of HEAD must give the same sums. At a release's tag, the sums must be the ones its

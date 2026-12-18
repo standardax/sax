@@ -769,8 +769,7 @@ func noBinaryNote(args []string) bool {
 	if len(args) == 0 {
 		return true
 	}
-	switch args[0] {
-	case "help", "-h", "-help", "--help", "-version", "--version":
+	if n, _, _, ok := flagName(args[0]); ok && n == "version" || args[0] == "help" {
 		return true
 	}
 	return slices.ContainsFunc(args, func(a string) bool { return a == "-h" || a == "-help" || a == "--help" })
