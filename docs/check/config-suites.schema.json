@@ -565,6 +565,9 @@
         "checks": {
           "$ref": "#/$defs/checks"
         },
+        "criteria": {
+          "type": "string"
+        },
         "define": {
           "type": "object"
         },
@@ -576,6 +579,12 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "exercise": {
+          "$ref": "#/$defs/exercise"
+        },
+        "expect": {
+          "$ref": "#/$defs/case expect"
         },
         "grade": {
           "items": {
@@ -637,6 +646,12 @@
         "verdicts": {
           "$ref": "#/$defs/case verdicts"
         },
+        "verify": {
+          "items": {
+            "$ref": "#/$defs/verify step"
+          },
+          "type": "array"
+        },
         "wordings": {
           "items": {
             "$ref": "#/$defs/wording"
@@ -651,6 +666,24 @@
         "id",
         "wordings",
         "checks"
+      ],
+      "type": "object"
+    },
+    "case expect": {
+      "additionalProperties": false,
+      "properties": {
+        "errors": {
+          "additionalProperties": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "errors"
       ],
       "type": "object"
     },
@@ -913,6 +946,9 @@
         "step_sets": {
           "$ref": "#/$defs/stepSets"
         },
+        "suite_version": {
+          "type": "integer"
+        },
         "tasks": {
           "items": {
             "type": "object"
@@ -1174,6 +1210,111 @@
           "type": "string"
         },
         "threshold": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "exercise": {
+      "additionalProperties": false,
+      "properties": {
+        "run": {
+          "$ref": "#/$defs/exercise run"
+        }
+      },
+      "required": [
+        "run"
+      ],
+      "type": "object"
+    },
+    "exercise ready": {
+      "additionalProperties": false,
+      "properties": {
+        "get": {
+          "type": "string"
+        },
+        "within": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "get"
+      ],
+      "type": "object"
+    },
+    "exercise request": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {},
+        "delete": {
+          "type": "string"
+        },
+        "get": {
+          "type": "string"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "id": {
+          "type": "string"
+        },
+        "patch": {
+          "type": "string"
+        },
+        "post": {
+          "type": "string"
+        },
+        "put": {
+          "type": "string"
+        },
+        "within": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "exercise run": {
+      "additionalProperties": false,
+      "properties": {
+        "ready": {
+          "$ref": "#/$defs/exercise ready"
+        },
+        "requests": {
+          "items": {
+            "$ref": "#/$defs/exercise request"
+          },
+          "type": "array"
+        },
+        "settle": {
+          "$ref": "#/$defs/exercise settle"
+        },
+        "start": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "start",
+        "ready",
+        "requests"
+      ],
+      "type": "object"
+    },
+    "exercise settle": {
+      "additionalProperties": false,
+      "properties": {
+        "until_idle": {
+          "type": "number"
+        },
+        "within": {
           "type": "number"
         }
       },
@@ -6138,6 +6279,50 @@
           "type": "string"
         }
       },
+      "type": "object"
+    },
+    "verify step": {
+      "additionalProperties": false,
+      "properties": {
+        "auth": {
+          "$ref": "#/$defs/auth"
+        },
+        "credential": {
+          "type": "string"
+        },
+        "expect": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "method": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "poll": {
+          "$ref": "#/$defs/poll"
+        },
+        "retry": {
+          "$ref": "#/$defs/retry"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "credential",
+        "url"
+      ],
       "type": "object"
     },
     "wording": {
