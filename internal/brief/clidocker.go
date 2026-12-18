@@ -23,9 +23,13 @@ const NodeImage = "node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f
 // npmRegistry is the one host an npm CLI's packages may come from.
 const npmRegistry = "registry.npmjs.org"
 
-// cliLabel marks every container and volume the CLI reader makes, by run: Close removes them all,
-// and a later run can find a crashed one's.
-const cliLabel = "sax-brief"
+// cliLabel marks every container and volume the CLI reader makes, by run: Close removes them all.
+// cliUntil holds when (Unix seconds) a run is over at the latest: a later run removes what an
+// interrupted one left past then (sweep).
+const (
+	cliLabel = "sax-brief"
+	cliUntil = "sax-brief.until"
+)
 
 var (
 	npmSpecRE = regexp.MustCompile(`^(@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*(@[A-Za-z0-9._^~<>=-]{1,64})?$`)
@@ -45,6 +49,35 @@ type DockerCLI struct {
 	runtime              []string
 	run                  func(ctx context.Context, args ...string) ([]byte, error)
 	id                   string
+	until                int64
+}
+
+// labels are the run's labels, as docker's flags.
+func (d *DockerCLI) labels() []string {
+	return []string{"--label", cliLabel + "=" + d.id, "--label", fmt.Sprintf("%s=%d", cliUntil, d.until)}
+}
+
+// sweep removes what an earlier, interrupted run left: its containers and volumes past their
+// "until" (a run that's still going is never touched).
+func (d *DockerCLI) sweep(ctx context.Context) {
+	now := time.Now().Unix()
+	past := func(s string) bool {
+		var u int64
+		_, err := fmt.Sscan(s, &u)
+		return err == nil && u > 0 && u < now
+	}
+	out, _ := d.run(ctx, "ps", "-a", "--filter", "label="+cliLabel, "--format", `{{.ID}} {{.Label "`+cliUntil+`"}}`)
+	for _, l := range strings.Split(string(out), "\n") {
+		if f := strings.Fields(l); len(f) == 2 && past(f[1]) {
+			_, _ = d.run(ctx, "rm", "-f", f[0])
+		}
+	}
+	out, _ = d.run(ctx, "volume", "ls", "--filter", "label="+cliLabel, "--format", `{{.Name}} {{.Label "`+cliUntil+`"}}`)
+	for _, l := range strings.Split(string(out), "\n") {
+		if f := strings.Fields(l); len(f) == 2 && past(f[1]) {
+			_, _ = d.run(ctx, "volume", "rm", f[0])
+		}
+	}
 }
 
 // checkCLISpec refuses a spec or a command name before Docker is asked anything.
@@ -85,7 +118,8 @@ func NewDockerCLI(ctx context.Context, spec, bin string) (*DockerCLI, error) {
 	}
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
-	d := &DockerCLI{runtime: rt, run: dockerRun, id: hex.EncodeToString(b)}
+	d := &DockerCLI{runtime: rt, run: dockerRun, id: hex.EncodeToString(b), until: time.Now().Add(30 * time.Minute).Unix()}
+	d.sweep(ctx)
 	if kind == "image" {
 		d.image, d.entry = ref, bin
 		return d, d.pull(ctx)
@@ -103,11 +137,11 @@ func NewDockerCLI(ctx context.Context, spec, bin string) (*DockerCLI, error) {
 
 // install resolves, checks and installs ref into the volume.
 func (d *DockerCLI) install(ctx context.Context, ref string) error {
-	if _, err := d.run(ctx, "volume", "create", "--label", cliLabel+"="+d.id, d.volume); err != nil {
+	if _, err := d.run(ctx, append(append([]string{"volume", "create"}, d.labels()...), d.volume)...); err != nil {
 		return err
 	}
 	npm := func(name string, network bool, args ...string) ([]byte, error) {
-		a := append([]string{"run", "--rm", "--name", name, "--label", cliLabel + "=" + d.id}, d.runtime...)
+		a := append(append([]string{"run", "--rm", "--name", name}, d.labels()...), d.runtime...)
 		if !network {
 			a = append(a, "--network", "none")
 		}
@@ -129,7 +163,7 @@ func (d *DockerCLI) install(ctx context.Context, ref string) error {
 		return fmt.Errorf("resolving %s in the sandbox: %v: %s", ref, err, clip(cleanHelp(out), 400))
 	}
 	// 2. Every package from the registry, as a tarball.
-	cat := append([]string{"run", "--rm", "--name", "sax-brief-read-" + d.id, "--label", cliLabel + "=" + d.id}, d.runtime...)
+	cat := append(append([]string{"run", "--rm", "--name", "sax-brief-read-" + d.id}, d.labels()...), d.runtime...)
 	cat = append(cat, "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only",
 		"--user", "65534:65534", "-v", d.volume+":/cli:ro", "--entrypoint", "cat", d.image, "/cli/package-lock.json")
 	b, err := d.run(ctx, cat...)
@@ -189,7 +223,7 @@ func (d *DockerCLI) pull(ctx context.Context) error {
 // CLI's help.
 func (d *DockerCLI) Help(ctx context.Context, args []string) ([]byte, int, error) {
 	name := fmt.Sprintf("sax-brief-help-%s-%d", d.id, time.Now().UnixNano())
-	a := append([]string{"run", "--rm", "-i=false", "--name", name, "--label", cliLabel + "=" + d.id}, d.runtime...)
+	a := append(append([]string{"run", "--rm", "-i=false", "--name", name}, d.labels()...), d.runtime...)
 	a = append(a, "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--user", "65534:65534",
 		"--pids-limit", "128", "--memory", "512m", "--cpus", "1", "--read-only", "--tmpfs", "/tmp:rw,size=64m",
 		"-e", "HOME=/tmp", "-e", "CI=1", "-e", "NO_COLOR=1", "-e", "TERM=dumb", "-e", "NO_UPDATE_NOTIFIER=1", "-e", "DO_NOT_TRACK=1")

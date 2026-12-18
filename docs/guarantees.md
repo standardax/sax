@@ -2332,7 +2332,8 @@ the operator's machine; only a reader that runs the product's own code (a CLI's 
   container with `--network none`, the volume read-only, a read-only root and a 64 MiB tmpfs, as uid 65534, every
   capability dropped, no-new-privileges, pids, memory and CPU capped, stdin closed, and is removed from the host after
   10 seconds; Docker's own failures (exit 125-127) are errors, never help text; every container and the volume carry
-  the run's label and are removed at the end, whatever stopped the walk (`TestDockerHelpExits`, `TestDockerCLIWalk`).
+  the run's label and are removed at the end, whatever stopped the walk, and a later run removes what an interrupted
+  one left once its deadline passed (`TestDockerHelpExits`, `TestDockerCLIWalk`, `TestSweep`).
   The walk is bounded (depth 3, 80 commands, 5 minutes), never runs `update`, `upgrade`, `uninstall` or the like, and a
   subcommand read from help text runs only if it's a plain word (never a flag), as an argument, never through a
   shell. Docker commands get only Docker's own environment (`sandbox.DockerEnv`) (`TestWalkCLI`, `TestDockerCLISpecs`).

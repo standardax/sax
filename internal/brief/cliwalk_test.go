@@ -3,6 +3,7 @@ package brief
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -263,4 +264,24 @@ func TestDockerHelpExits(t *testing.T) {
 // exitErr is a real *exec.ExitError with code.
 func exitErr(code int) error {
 	return exec.Command("sh", "-c", "exit "+strconv.Itoa(code)).Run()
+}
+
+// TestSweep: a run removes what an interrupted one left past its "until", never a live run's.
+func TestSweep(t *testing.T) {
+	var removed []string
+	past, future := time.Now().Add(-time.Minute).Unix(), time.Now().Add(time.Hour).Unix()
+	d := &DockerCLI{run: func(_ context.Context, args ...string) ([]byte, error) {
+		switch {
+		case args[0] == "ps":
+			return []byte(fmt.Sprintf("old %d\nlive %d\nnolabel \n", past, future)), nil
+		case args[0] == "volume" && args[1] == "ls":
+			return []byte(fmt.Sprintf("sax-brief-cli-old %d\nsax-brief-cli-live %d\n", past, future)), nil
+		}
+		removed = append(removed, strings.Join(args, " "))
+		return nil, nil
+	}}
+	d.sweep(context.Background())
+	if strings.Join(removed, ";") != "rm -f old;volume rm sax-brief-cli-old" {
+		t.Errorf("removed %v", removed)
+	}
 }
