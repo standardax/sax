@@ -71,15 +71,19 @@ func letterRuns(text string) []string {
 // unless ambiguous, a word that is one of those one-word names with its inner punctuation removed
 // ("Ac-me"), for names of at least 3 letters and digits. Words are never joined across spaces.
 func promptNames(text string, c *Config) string {
+	return namesIn(text, srcscan.Product{Name: c.Product, Vendor: c.Vendor, Aliases: c.Aliases, Domains: c.Domains, Ambiguous: c.Ambiguous})
+}
+
+// namesIn is what in text names p, by promptNames' rules: a peer's names are held to the same.
+func namesIn(text string, p srcscan.Product) string {
 	// White space of any kind and length reads as one space, so "Atlas  Pay" is "Atlas Pay".
 	text = strings.Join(strings.Fields(text), " ")
-	p := srcscan.Product{Name: c.Product, Vendor: c.Vendor, Aliases: c.Aliases, Domains: c.Domains, Ambiguous: c.Ambiguous}
 	if hit := srcscan.Mention(p, text); hit != "" {
 		return hit
 	}
-	names := append([]string{c.Product, c.Vendor}, c.Aliases...)
-	if !c.Ambiguous {
-		labels := domainLabels(c.Domains)
+	names := append([]string{p.Name, p.Vendor}, p.Aliases...)
+	if !p.Ambiguous {
+		labels := domainLabels(p.Domains)
 		if hit := srcscan.Mention(srcscan.Product{Aliases: labels}, text); hit != "" {
 			return hit
 		}
@@ -88,7 +92,7 @@ func promptNames(text string, c *Config) string {
 	// A name of at least 3 letters and digits, spelled with punctuation or without its spaces
 	// ("Ac-me", "Atlas-Pay", "AtlasPay"): folded, but as written under ambiguous.
 	key := lettersAndDigits
-	if c.Ambiguous {
+	if p.Ambiguous {
 		key = keepCase
 	}
 	var bare []string
