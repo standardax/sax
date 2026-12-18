@@ -590,6 +590,25 @@ func cappedCells(cells []*pickCellRun, capsOnly bool) error {
 	return nil
 }
 
+// rotationSiblings are the head-to-head orders of all that run doesn't hold, of a head-to-head it
+// holds an order of (runfiles.H2HOfStudy), in all's order.
+func rotationSiblings(all, run []Study) []Study {
+	ids, ran := map[string]bool{}, map[string]bool{}
+	for _, st := range run {
+		ran[st.ID] = true
+		if id := runfiles.H2HOfStudy(st.ID); id != "" && len(st.Candidates) > 0 {
+			ids[id] = true
+		}
+	}
+	var out []Study
+	for _, st := range all {
+		if !ran[st.ID] && len(st.Candidates) > 0 && ids[runfiles.H2HOfStudy(st.ID)] {
+			out = append(out, st)
+		}
+	}
+	return out
+}
+
 // pickPlan is pick.json's plan: every cell to run, in order, with the runs it makes at least.
 func pickPlan(cells []*pickCellRun) []runfiles.PickPlanned {
 	var out []runfiles.PickPlanned
@@ -880,7 +899,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 				skip = true
 				return 0, ""
 			}
-			pr = pickRun{Dir: dir, Study: c.st.ID, Segment: c.st.Segment, Candidates: c.st.Candidates, Prompt: c.prompt.ID, Harness: c.harness, RunnerModel: c.runner, Mode: c.mode, Run: i, Started: time.Now().UTC(), SaxRev: saxrev.Rev()}
+			pr = pickRun{Dir: dir, Study: c.st.ID, Segment: c.st.Segment, Product: o.Product.Name, Candidates: c.st.Candidates, Prompt: c.prompt.ID, Harness: c.harness, RunnerModel: c.runner, Mode: c.mode, Run: i, Started: time.Now().UTC(), SaxRev: saxrev.Rev()}
 			pr.Text = pickText(c)
 			held := capUSD // the run's share of the cap, its classifier's most included
 			if capSet {
@@ -993,7 +1012,10 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 		return out, err
 	}
 	defer release()
-	out.Plan = pickPlan(append(append([]*pickCellRun{}, agentCells...), memCells...))
+	// The plan holds every order of a head-to-head the run has one of (-study picks one order):
+	// coverage asks for all of them, so one order alone never reads as the whole comparison.
+	siblingAgent, siblingMem, _ := pickCells(runDir, rotationSiblings(o.Studies, studies), o.columns(), o.Modes, o.WebSearch)
+	out.Plan = pickPlan(slices.Concat(agentCells, memCells, siblingAgent, siblingMem))
 	// The classifier's key is read only once the estimate is allowed: -estimate-only needs none.
 	if o.Classify == nil {
 		tm, err := llm.NewText(llm.Config{Provider: o.ClassifierProvider, Model: o.ClassifierModel, KeyRef: o.ClassifierKeyEnv})

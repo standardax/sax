@@ -146,7 +146,7 @@ func proofOf(v verdict.Run) (string, *OutcomeJudge) {
 		}
 		var p string
 		switch {
-		case a.Judged() || a.Judge != nil || a.Reads == ReadsJudge:
+		case isJudge(a):
 			p = BasisUncalibratedJudge
 		case a.Reads == ReadsResponse, a.Reads == ReadsWorkspace, a.Reads == ReadsAnswer:
 			// A workspace file never proves on its own: one beside a response proves by the
@@ -279,7 +279,7 @@ func judgeOf(v verdict.Run) *OutcomeJudge {
 	var found *OutcomeJudge
 	outcome := OutcomeJudgeOf(v)
 	for _, a := range v.Assertions {
-		if !a.Proves || !a.Applied || !a.Pass || a.Undecided || !a.Decides() || !(a.Judged() || a.Judge != nil || a.Reads == ReadsJudge) {
+		if !a.Proves || !a.Applied || !a.Pass || a.Undecided || !a.Decides() || !isJudge(a) {
 			continue
 		}
 		j := &OutcomeJudge{Criteria: a.Description, Pass: true, Graded: a.Judge != nil}

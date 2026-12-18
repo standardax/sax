@@ -1762,6 +1762,50 @@ spent $0.00; wrote $TMP/pick/pick.json
   "notes": [
     "reclassified 18 of 18 saved answers, spending $0.00"
   ],
+  "plan": [
+    {
+      "harness": "claude-code",
+      "min_runs": 3,
+      "mode": "search",
+      "prompt": "photo-books",
+      "study": "pick/developers"
+    },
+    {
+      "harness": "claude-code",
+      "min_runs": 3,
+      "mode": "research",
+      "prompt": "photo-books",
+      "study": "pick/developers"
+    },
+    {
+      "harness": "claude-code",
+      "min_runs": 3,
+      "mode": "search",
+      "prompt": "booklets",
+      "study": "pick/developers"
+    },
+    {
+      "harness": "claude-code",
+      "min_runs": 3,
+      "mode": "research",
+      "prompt": "booklets",
+      "study": "pick/developers"
+    },
+    {
+      "harness": "claude-code",
+      "min_runs": 3,
+      "mode": "memory",
+      "prompt": "photo-books",
+      "study": "pick/developers"
+    },
+    {
+      "harness": "claude-code",
+      "min_runs": 3,
+      "mode": "memory",
+      "prompt": "booklets",
+      "study": "pick/developers"
+    }
+  ],
   "schema_version": 5
 }
 === pick: pick -estimate-only -run-dir $TMP/pick2 -suite-dir examples/pick

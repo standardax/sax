@@ -579,12 +579,14 @@ described the way a buyer would, and sax names the candidates, never the author:
   least two sentences, and doesn't ask to pick: a missing or one-sentence `use_case` is refused with `V-H2H-BARE` (a bare
   "X or Y?" mostly gets "it depends"). sax asks `<use_case> We've narrowed it to A, B and C. Pick one.`
 - **Order.** The candidates are rotated so each is named first in turn, each order a study of its own
-  (`h2h/<id>/<k>` in `pick.json` and each classification) with its runs fixed: `runs` per harness and mode (default
+  (`h2h/<id>/<k>` in `pick.json` and each classification; no other study's ID may start with `h2h/`) with its runs fixed: `runs` per harness and mode (default
   twice the candidates) spread over the orders, each candidate first equally often when `runs` is a multiple of the
   candidates; otherwise the report says the orders weren't balanced. The question as asked is kept with each answer.
 - **One verdict per answer.** The pick classifier decides every answer's pick (`pick` in its classification:
-  `product`, `peer:<name>`, `other:<name>` or `none`; `unclassified` when it couldn't, `no_answer` when the agent gave
-  none), never a match of the answer's words.
+  `product`, `peer:<name>`, `other:<name>` or `none`; `unclassified` when it couldn't or didn't (an answer a spend cap
+  left unclassified too), `no_answer` only when the agent gave none), never a match of the answer's words. A run of one
+  order (`-study h2h/<id>/<k>`) plans every order in `pick.json`, so coverage asks for all of them;
+  `pick -reclassify` keeps that plan.
 - Reported apart from the open prompts, never pooled into their share: `report.json`'s `head_to_heads` (runs,
   classified answers, picks of each candidate, how often each was named first, `balanced`), the summary's
   `pillars.preference.head_to_head`, and a brief line ("Named against Idwell and Checkpoint KYC: picked in 5 of 6
