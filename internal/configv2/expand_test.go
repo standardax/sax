@@ -747,3 +747,19 @@ func TestDeclaredErrorProof(t *testing.T) {
 		}
 	}
 }
+
+// A reply term read from the run ({{facts}}) lowers to the engine's mention matcher (case-folded,
+// separators alike, as a literal term's regex); a literal term of only separators is refused.
+func TestReplyMentionTerms(t *testing.T) {
+	exp, ds := Load(filepath.Join("testdata", "kitchen", "sax.yaml"))
+	if exp == nil {
+		t.Fatalf("%v", ds)
+	}
+	if !strings.Contains(string(exp.Document), `"mention":`) {
+		t.Errorf("a templated reply term isn't lowered to mention:\n%s", exp.Document)
+	}
+	_, ds = load(t, base+"cases:\n"+strings.Replace(good, "reply_mentions: [bounced]", "reply_mentions: ['-']", 1))
+	if !hasCode(ds, "V-FACT") {
+		t.Errorf("a separator-only term loaded: %v", ds)
+	}
+}

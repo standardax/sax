@@ -16,6 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/standardax/sax/internal/mention"
 	"github.com/standardax/sax/internal/query"
 )
 
@@ -154,7 +155,7 @@ func (m eqM) synthExample(s *synth) (any, bool) { return s.exampleOperand(m.o) }
 // ---- text matchers ----
 
 type textM struct {
-	kind string // contains, contains_fold, word, prefix, suffix, fold, samecode
+	kind string // contains, contains_fold, word, prefix, suffix, fold, samecode, mention
 	o    operand
 }
 
@@ -180,16 +181,26 @@ func Fold(v any) Matcher { return textM{"fold", operandOf(v)} }
 func SameCode(v any) Matcher { return textM{"samecode", operandOf(v)} }
 
 func (m textM) invalid() string {
-	if m.kind != "word" && m.kind != "samecode" {
+	if m.kind != "word" && m.kind != "samecode" && m.kind != "mention" {
 		return ""
 	}
 	if v, ok := literalOf(m.o); ok {
 		if t, ok := textOf(v); ok && strings.TrimSpace(t) == "" {
-			return fmt.Sprintf("%s of empty text matches nothing", map[string]string{"word": "Word", "samecode": "SameCode"}[m.kind])
+			return fmt.Sprintf("%s of empty text matches nothing", map[string]string{"word": "Word", "samecode": "SameCode", "mention": "mention"}[m.kind])
+		}
+		if t, ok := textOf(v); ok && m.kind == "mention" {
+			if _, ok := mention.Pattern(t); !ok {
+				return "mention of only spaces, - and _ matches nothing"
+			}
 		}
 	}
 	return ""
 }
+
+// mentionOf matches text that mentions v's text (internal/mention: case-folded, on letter and digit
+// word boundaries, separator runs alike); a value with nothing to match matches nothing. A config's
+// reply term read from the run (saxhook.Mention), not public API.
+func mentionOf(v any) Matcher { return textM{"mention", operandOf(v)} }
 
 func (m textM) Match(v any) bool {
 	w, ok := m.o.value()
@@ -207,6 +218,8 @@ func (m textM) Match(v any) bool {
 	switch m.kind {
 	case "word":
 		return containsWord(got, want)
+	case "mention":
+		return mention.Match(got, want)
 	case "samecode":
 		return codeOf(got) == codeOf(want) && codeOf(want) != ""
 	}
@@ -265,6 +278,8 @@ func (m textM) Describe() string {
 		return "containing " + d + " (ignoring case)"
 	case "word":
 		return "containing the word " + d
+	case "mention":
+		return "mentioning " + d + " (ignoring case and separators)"
 	case "prefix":
 		return "starting with " + d
 	case "suffix":
@@ -283,6 +298,9 @@ func (m textM) example(w any, ok bool) (any, bool) {
 	}
 	t, ok := textOf(w)
 	if !ok || (t == "" && m.kind == "word") {
+		return nil, false
+	}
+	if _, ok := mention.Pattern(t); !ok && m.kind == "mention" {
 		return nil, false
 	}
 	switch m.kind {

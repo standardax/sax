@@ -326,7 +326,7 @@ var matcherKinds = map[string][]string{
 	"only_addresses": nil, "present": nil, "absent": nil, "has": nil, "each": nil, "includes": nil, "fields": nil,
 	"len": nil, "chars": nil, "gte": nil, "lte": nil, "between": nil, "after": nil, "not_after": nil,
 	"near": {"within_seconds"}, "semver": nil, "amount": {"tolerance"}, "not": nil, "all_of": nil, "any_of": nil,
-	"use": nil, "hook": nil, "contains_any": nil,
+	"use": nil, "hook": nil, "contains_any": nil, "mention": nil,
 }
 
 // matcher compiles a matcher: a JSON scalar is eq.
@@ -399,6 +399,11 @@ func (l *loader) matcher(n *node, c ctx) matchB {
 		return operand(sax.ContainsFold)
 	case "word":
 		return operand(sax.Word)
+	case "mention":
+		if !l.v2(v, `the "mention" matcher`) {
+			return nil
+		}
+		return operand(func(x any) sax.Matcher { return saxhook.Mention(x).(sax.Matcher) })
 	case "prefix":
 		return operand(sax.Prefix)
 	case "suffix":

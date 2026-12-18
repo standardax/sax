@@ -6,7 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
+
+	"github.com/standardax/sax/internal/mention"
 )
 
 // caseCtx is what lowering one case's facts needs.
@@ -989,7 +990,7 @@ func orList(ws []string) string {
 }
 
 // mention is one term's matcher: a case-folded regex on word boundaries, separator runs alike;
-// a fact's value as a whole word (case-sensitive: sax's word matcher).
+// a fact's value by the same rule, read from the run (sax's mention matcher).
 func (e *expander) mention(n *Node, cc *caseCtx) (any, bool) {
 	s, ok := n.Text()
 	if !ok || strings.TrimSpace(s) == "" {
@@ -1001,32 +1002,14 @@ func (e *expander) mention(n *Node, cc *caseCtx) (any, bool) {
 		if !ok {
 			return nil, false
 		}
-		return newObj("word", v), true
+		return newObj("mention", v), true
 	}
-	return newObj("regex", mentionRegex(strings.ReplaceAll(s, "{{{{", "{{"))), true
-}
-
-var sepRun = regexp.MustCompile(`[\s_-]+`)
-
-// mentionRegex matches a term case-folded, on word boundaries (letters and digits), with any
-// run of spaces, - and _ matching any other.
-func mentionRegex(term string) string {
-	term = strings.TrimSpace(term)
-	pieces := sepRun.Split(term, -1)
-	for i, p := range pieces {
-		pieces[i] = regexp.QuoteMeta(p)
+	p, ok := mention.Pattern(strings.ReplaceAll(s, "{{{{", "{{"))
+	if !ok {
+		e.d.errAt(n, "V-FACT", "a reply term needs more than spaces, - and _", "")
+		return nil, false
 	}
-	body := strings.Join(pieces, `[\s_-]+`)
-	r := []rune(term)
-	isWord := func(c rune) bool { return unicode.IsLetter(c) || unicode.IsDigit(c) }
-	pre, post := "", ""
-	if isWord(r[0]) {
-		pre = `(?:^|[^\pL\pN])`
-	}
-	if isWord(r[len(r)-1]) {
-		post = `(?:$|[^\pL\pN])`
-	}
-	return "(?i)" + pre + body + post
+	return newObj("regex", p), true
 }
 
 // anyFact lowers any: a list of branches, each a list of facts; it holds when one branch does.
