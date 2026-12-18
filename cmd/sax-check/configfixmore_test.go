@@ -44,7 +44,7 @@ func TestFixFallbackRefusesStructure(t *testing.T) {
 		{"    task: ", "{{setup.x}} key: value", false},
 		{"    task: '[' ", "{{setup.x}}", true},
 	} {
-		e := fixEdit{before: c.before + c.old, start: len(c.before), old: c.old}
+		e := fixEdit{before: c.before + c.old, start: len(c.before), old: c.old, flow: flowAt([]string{c.before + c.old}, 0, len(c.before))}
 		if got := fallbackSafe(e) == ""; got != c.ok {
 			t.Errorf("%q after %q: %v", c.old, c.before, got)
 		}
@@ -82,38 +82,84 @@ func TestFixCopiesOnlyInputs(t *testing.T) {
 	// What the copy names: includes, repos, setup files, the pick study's repo, test records.
 	os.WriteFile(filepath.Join(work, "sax.yaml"), []byte(fixBase+"include: [more.yaml]\npreference: {repo: starter}\ncases:\n  - {id: a, repo: app, setup_files: seed/}\n"), 0o644)
 	os.WriteFile(filepath.Join(work, "more.yaml"), []byte("tests:\n  - {record_file: samples/a.json}\n"), 0o644)
-	if in := strings.Join(fixInputs(work, "sax.yaml"), " "); in != "more.yaml repo/app seed/ starter samples/a.json" {
+	if in := inputNames(t, work); in != "more.yaml repo/app seed/ starter samples/a.json" {
+		t.Errorf("inputs %q", in)
+	}
+	// A name config check refuses is never read or named: an include out of the folder, a repo
+	// name with a path in it, an absolute setup folder.
+	os.WriteFile(filepath.Join(work, "sax.yaml"), []byte(fixBase+"include: [../outside.yaml, /etc/x.yaml]\ncases:\n  - {id: a, repo: ../app, setup_files: /etc}\n"), 0o644)
+	if in := inputNames(t, work); in != "" {
 		t.Errorf("inputs %q", in)
 	}
 }
 
-// A fix's preview shows the edit and a little around it, never the whole line.
-func TestFixPreviewBounded(t *testing.T) {
-	line := "  - {id: a, task: " + strings.Repeat("x", 30) + " {{setup.x}} " + strings.Repeat("y", 30) + ", secret_ref: VERY_LONG_REFERENCE_NAME_" + strings.Repeat("z", 80) + "}"
-	start := strings.Index(line, "{{setup.x}}")
-	p := preview(line, start, start+len("{{setup.x}}"))
-	if strings.Contains(p, "zzzzzzzzzz") || !strings.Contains(p, "{{setup.x}}") || !strings.HasSuffix(p, "…") {
-		t.Errorf("%q", p)
+// inputNames are fixInputs of the copy work's sax.yaml, by name.
+func inputNames(t *testing.T, work string) string {
+	t.Helper()
+	root, err := os.OpenRoot(work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	var names []string
+	for _, in := range fixInputs(root, "sax.yaml") {
+		names = append(names, in.name)
+	}
+	return strings.Join(names, " ")
+}
+
+// A fix's preview shows the edited value alone, by its place, never what's beside it on its
+// line (a token in the same flow map), in text and in JSON.
+func TestFixPreviewOnlyTheValue(t *testing.T) {
+	body := "cases:\n  - id: x\n    guards: [read-only]\n    docs: [https://acme-mail.example/docs]\n    task: t\n    setup:\n      - post: /emails\n        body: {flag: on, token: tok_NEIGHBOR_VALUE}\n    verify:\n      - reads: 'GET /emails/x'\n        body: {last_event: bounced}\n      - reply_mentions: [bounced]\n"
+	_, out, code := fixConfig(t, body, true)
+	if code != 0 || strings.Contains(out, "NEIGHBOR") || !strings.Contains(out, "sax.yaml:18:22 W-QUOTE: quoted\n-on\n+'on'\n") {
+		t.Errorf("text: %d\n%s", code, out)
+	}
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "sax.yaml"), []byte(fixBase+body), 0o644)
+	var o, e strings.Builder
+	runConfigCmd([]string{"check", "-config", filepath.Join(dir, "sax.yaml"), "--fix", "--dry-run", "--format", "json"}, &o, &e)
+	var res struct {
+		Fixes []struct {
+			Line, Col     int
+			Before, After string
+		} `json:"fixes"`
+	}
+	if err := json.Unmarshal([]byte(o.String()), &res); err != nil || strings.Contains(o.String(), "NEIGHBOR") || len(res.Fixes) != 1 ||
+		res.Fixes[0].Before != "on" || res.Fixes[0].After != "'on'" || res.Fixes[0].Line != 18 || res.Fixes[0].Col != 22 {
+		t.Errorf("json: %v %s", err, o.String())
 	}
 }
 
-// When a move fails part way, the files moved are reported as written, the rest not.
-func TestFixWritesReportPartial(t *testing.T) {
+// Every original is checked before anything is written: one that changed since --fix read it
+// leaves every file as it was, and no staged file behind.
+func TestFixWritesNothingWhenChanged(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "a.yaml"), []byte("a: 1\n"), 0o644)
 	os.WriteFile(filepath.Join(dir, "b.yaml"), []byte("b: 1\n"), 0o644)
 	files := map[string][]byte{"a.yaml": []byte("a: 2\n"), "b.yaml": []byte("b: 2\n")}
-	// b.yaml changed since --fix read it: a.yaml is moved, b.yaml isn't.
+	// b.yaml changed since --fix read it.
 	originals := map[string][]byte{"a.yaml": []byte("a: 1\n"), "b.yaml": []byte("b: 0\n")}
 	written, err := writeAllInside(dir, []string{"a.yaml", "b.yaml"}, files, originals)
-	if err == nil || strings.Join(written, ",") != "a.yaml" {
+	if err == nil || len(written) != 0 || !strings.Contains(err.Error(), "b.yaml changed while --fix ran") {
 		t.Fatalf("%v %v", written, err)
 	}
-	if mustRead(t, filepath.Join(dir, "a.yaml")) != "a: 2\n" || mustRead(t, filepath.Join(dir, "b.yaml")) != "b: 1\n" {
-		t.Error("what was written isn't what was reported")
+	if mustRead(t, filepath.Join(dir, "a.yaml")) != "a: 1\n" || mustRead(t, filepath.Join(dir, "b.yaml")) != "b: 1\n" {
+		t.Error("a file was written")
+	}
+	// An original replaced by a link: not a plain file, nothing written.
+	os.Remove(filepath.Join(dir, "b.yaml"))
+	os.Symlink("a.yaml", filepath.Join(dir, "b.yaml"))
+	if written, err := writeAllInside(dir, []string{"a.yaml", "b.yaml"}, files, map[string][]byte{"a.yaml": []byte("a: 1\n"), "b.yaml": []byte("a: 1\n")}); err == nil || len(written) != 0 {
+		t.Errorf("through a link: %v %v", written, err)
+	}
+	files = map[string][]byte{"a.yaml": []byte("a: 2\n")}
+	if written, err := writeAllInside(dir, []string{"a.yaml"}, files, map[string][]byte{"a.yaml": []byte("a: 1\n")}); err != nil || len(written) != 1 || mustRead(t, filepath.Join(dir, "a.yaml")) != "a: 2\n" {
+		t.Errorf("a plain write: %v %v", written, err)
 	}
 	for _, e := range mustList(t, dir) {
-		if strings.HasSuffix(e, ".sax-fix") {
+		if strings.Contains(e, ".sax-fix") {
 			t.Errorf("a staged file was left: %s", e)
 		}
 	}
@@ -137,10 +183,11 @@ func fixConfigIn(t *testing.T, dir string, dry bool) (string, string, int) {
 	return dir, o.String() + e.String(), code
 }
 
-// A link inside the folder is copied as a link with what it leads to, so a record read through it
-// reads the same in the copy; a pick study's starter folder is copied whole (.git included: the
-// check refuses one there), a starter repo's .git and node_modules aren't.
-func TestFixCopyLinksAndStarters(t *testing.T) {
+// The copy holds plain files and folders only: a record read through a link inside the folder
+// is copied as the file it leads to; every folder config check reads is copied whole (a
+// starter repo's .git and node_modules too: its digest and checks read them); a link anywhere
+// else, or a config that is itself a link, refuses --fix, and nothing is written through it.
+func TestFixCopyByContent(t *testing.T) {
 	dir := t.TempDir()
 	for name, body := range map[string]string{
 		"sax.yaml":                fixBase + "preference: {repo: starter}\ntests:\n  - {record_file: samples/a.json}\ncases:\n  - {id: a, repo: app}\n",
@@ -161,15 +208,61 @@ func TestFixCopyLinksAndStarters(t *testing.T) {
 	if err := cp.sync(); err != nil {
 		t.Fatal(err)
 	}
-	if b, err := os.ReadFile(filepath.Join(work, "samples", "a.json")); err != nil || string(b) != "{}" {
-		t.Errorf("the record through its link: %q %v", b, err)
+	if fi, err := os.Lstat(filepath.Join(work, "samples", "a.json")); err != nil || !fi.Mode().IsRegular() || mustRead(t, filepath.Join(work, "samples", "a.json")) != "{}" {
+		t.Errorf("the record through its link: %v %v", fi, err)
 	}
-	if fi, err := os.Lstat(filepath.Join(work, "samples", "a.json")); err != nil || fi.Mode()&os.ModeSymlink == 0 {
-		t.Error("the link wasn't copied as a link")
+	for _, name := range []string{"starter/.git/HEAD", "repo/app/index.js", "repo/app/.git/HEAD", "repo/app/node_modules/m"} {
+		if _, err := os.Stat(filepath.Join(work, filepath.FromSlash(name))); err != nil {
+			t.Errorf("%s not copied", name)
+		}
 	}
-	for name, want := range map[string]bool{"starter/.git/HEAD": true, "repo/app/index.js": true, "repo/app/.git/HEAD": false, "repo/app/node_modules/m": false} {
-		if _, err := os.Stat(filepath.Join(work, filepath.FromSlash(name))); (err == nil) != want {
-			t.Errorf("%s copied: %v", name, err == nil)
+	// A link inside a starter repo refuses --fix.
+	os.Symlink("index.js", filepath.Join(dir, "repo", "app", "main.js"))
+	cp = &inputCopy{from: dir, to: t.TempDir(), root: "sax.yaml", done: map[string]bool{}}
+	if err := cp.sync(); err == nil || !strings.Contains(err.Error(), "repo/app/main.js is a symbolic link") {
+		t.Errorf("a link in a repo: %v", err)
+	}
+	// A config that is a link to a file elsewhere: refused before anything is copied or written.
+	outside := filepath.Join(t.TempDir(), "real.yaml")
+	body := "cases:\n  - id: ops/x\n    guards: [read-only]\n    docs: [https://acme-mail.example/docs/emails]\n    task: {{setup.x}} went out\n    verify:\n      - reads: 'GET /emails/x'\n        body: {last_event: bounced}\n      - reply_mentions: [bounced]\n"
+	os.WriteFile(outside, []byte(fixBase+body), 0o644)
+	linked := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(linked, "sax.yaml")); err != nil {
+		t.Skip(err)
+	}
+	for _, dry := range []bool{true, false} {
+		if _, out, code := fixConfigIn(t, linked, dry); code != 2 || !strings.Contains(out, "refused: --fix edits a plain file") {
+			t.Errorf("dry %v: %d %s", dry, code, out)
+		}
+		if mustRead(t, outside) != fixBase+body {
+			t.Fatalf("dry %v: the linked file was edited", dry)
+		}
+	}
+}
+
+// A flow collection opened on an earlier line counts; brackets in comments, quoted scalars
+// (with their escapes) and block scalars don't; a quote inside a plain scalar isn't one.
+func TestFlowAt(t *testing.T) {
+	for _, c := range []struct {
+		text string
+		want bool
+	}{
+		{"cases: [\n  {id: a,\n   task: X", true},
+		{"cases:\n  - {id: a}\n  - task: X", false},
+		{"a: \"[\\\" {\"\nb: X", false},
+		{"a: '[ '' {'\nb: X", false},
+		{"a: it's [\nb: X", true},
+		{"a: don't\nb: [x,\n  X", true},
+		{"a: 1 # [ {\nb: X", false},
+		{"a: |\n  [ text {\n  'q\nb: X", false},
+		{"- task: >-\n    {[\n  id: [a,\n   X", true},
+		{"- |\n  ['\n- X", false},
+		{"a: {b: \"x\",\n  c: 'y'}\nd: X", false},
+	} {
+		lines := strings.Split(c.text, "\n")
+		last := lines[len(lines)-1]
+		if got := flowAt(lines, len(lines)-1, strings.Index(last, "X")); got != c.want {
+			t.Errorf("%q: %v", c.text, got)
 		}
 	}
 }

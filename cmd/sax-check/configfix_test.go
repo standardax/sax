@@ -122,7 +122,7 @@ cases:
 	}
 	body = "cases:\n  - id: ops/x\n    guards: [read-only]\n    doc: [https://acme-mail.example/docs/emails]\n    task: Did it bounce?\n    verify:\n      - reads: 'GET /emails/x'\n        body: {last_event: bounced}\n      - reply_mentions: [bounced]\n"
 	dir, out, _ = fixConfig(t, body, true)
-	if b, _ := os.ReadFile(filepath.Join(dir, "sax.yaml")); string(b) != fixBase+body || !strings.Contains(out, "-    doc: [") || !strings.Contains(out, "nothing written") {
+	if b, _ := os.ReadFile(filepath.Join(dir, "sax.yaml")); string(b) != fixBase+body || !strings.Contains(out, "sax.yaml:14:5 V-UNKNOWN: renamed\n-doc\n+docs\n") || !strings.Contains(out, "nothing written") {
 		t.Errorf("--dry-run:\n%s\n%s", b, out)
 	}
 }
@@ -149,8 +149,6 @@ func TestFixPlaces(t *testing.T) {
 		"kye to key": "keys:\n  - {name: prod, class: live, secret: PROD_KEY, key: PROD, role: host}\ncases:\n  - id: x\n    guards: [read-only]\n    docs: [https://acme-mail.example/docs]\n    task: t\n    setup:\n      - delete: /emails/all\n        kye: prod\n    verify:\n      - reads: 'GET /emails/x'\n        body: {last_event: bounced}\n      - reply_mentions: [bounced]\n",
 		// A template inside a guard under a quoted key.
 		"quoted guards key": "\"guards\":\n  - name: g\n    method: POST\n    urls: ['api.acme-mail.example/emails']\n    when:\n      to:\n        regex: {{setup.x}}\n",
-		// A quote on a flow map's continuation line that would swallow the case's guards.
-		"flow continuation": "cases:\n  - {id: ops/a, docs: [https://acme-mail.example/docs/emails],\n     verify: [{reads: 'GET /emails/x', body: {last_event: bounced}}, {reply_mentions: [bounced]}],\n     task: on, guards: [read-only]\n    }\n",
 		// A template YAML would read as a key.
 		"template as a key": "cases:\n  - id: x\n    guards: [read-only]\n    docs: [https://acme-mail.example/docs]\n    task: t\n    setup:\n      - post: /emails\n        body:\n          to: ['x@test.acme-mail.example']\n          meta:\n            - {{run.id}} role: admin\n    verify:\n      - reads: 'GET /emails/x'\n        body: {last_event: bounced}\n      - reply_mentions: [bounced]\n",
 		// A number in a matcher.
@@ -160,6 +158,12 @@ func TestFixPlaces(t *testing.T) {
 		if b, _ := os.ReadFile(filepath.Join(dir, "sax.yaml")); string(b) != fixBase+body {
 			t.Errorf("%s: changed:\n%s\n%s", name, b, out)
 		}
+	}
+	// On a flow map's continuation line, the quote takes the value alone, never the case's
+	// guards after it: the map is open from an earlier line.
+	flow := "cases:\n  - {id: ops/a, docs: [https://acme-mail.example/docs/emails],\n     verify: [{reads: 'GET /emails/x', body: {last_event: bounced}}, {reply_mentions: [bounced]}],\n     task: on, guards: [read-only]\n    }\n"
+	if dir, out, _ := fixConfig(t, flow, false); mustRead(t, filepath.Join(dir, "sax.yaml")) != fixBase+strings.Replace(flow, "task: on,", "task: 'on',", 1) {
+		t.Errorf("flow continuation:\n%s", out)
 	}
 	// A character column past a multibyte rune lands on the right byte.
 	body := "cases:\n  - id: x\n    guards: [read-only]\n    docs: [https://acme-mail.example/docs]\n    task: t\n    setup:\n      - post: /emails\n        body: {subject: héllo wörld, flag: on}\n    verify:\n      - reads: 'GET /emails/x'\n        body: {last_event: bounced}\n      - reply_mentions: [bounced]\n"

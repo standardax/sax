@@ -2,8 +2,11 @@ package configv2
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -14,11 +17,45 @@ const (
 	flatMark   = "from sax-check config flatten"
 )
 
-// IsFlat reports whether b is a flattened config, by its first line: one file may hold a whole
-// config and its includes (up to MaxTotalBytes), and flatten overwrites only such a file.
+// flatHeaderRE is a flattened config's whole first line, as Flatten writes it.
+var flatHeaderRE = regexp.MustCompile(`^` + regexp.QuoteMeta(flatPrefix) + `[^\n]+ and its includes, ` + regexp.QuoteMeta(flatMark) + `: edit those, not this\.$`)
+
+// IsFlat reports whether b's first line is the header Flatten writes, exactly. The header alone
+// is a claim anyone can copy: what a flattened file may do beyond an ordinary one (be larger, be
+// written over by flatten) also needs its map (FlatPair).
 func IsFlat(b []byte) bool {
 	first, _, _ := bytes.Cut(b, []byte("\n"))
-	return bytes.HasPrefix(first, []byte(flatPrefix)) && bytes.Contains(first, []byte(flatMark))
+	return flatHeaderRE.Match(first)
+}
+
+// FlatMapName is the name of the map config flatten writes beside the flattened file name
+// (sax.flat.yaml: sax.flat.map.json).
+func FlatMapName(name string) string { return strings.TrimSuffix(name, ".yaml") + ".map.json" }
+
+// FlatFileDigest is what a flattened file's map records of the file: "sha256:" and the hex
+// SHA-256 of its bytes.
+func FlatFileDigest(b []byte) string {
+	sum := sha256.Sum256(b)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// FlatMap is the map config flatten writes beside a flattened file: the file's name, the
+// expansion's digest, the file's own digest (FlatFileDigest), and where each of its lines came
+// from.
+type FlatMap struct {
+	File       string         `json:"file"`
+	Digest     string         `json:"digest"`
+	FileSHA256 string         `json:"file_sha256"`
+	Lines      map[int]string `json:"lines"`
+}
+
+// FlatPair reports whether flat, the file named name, and mapDoc, its map, are a pair flatten
+// wrote and nobody changed since: flat starts with the header (IsFlat), and the map names the
+// file and records flat's exact digest, the expansion's digest and the lines.
+func FlatPair(name string, flat, mapDoc []byte) bool {
+	var m FlatMap
+	return IsFlat(flat) && json.Unmarshal(mapDoc, &m) == nil && m.File == name && m.Digest != "" &&
+		m.Lines != nil && m.FileSHA256 == FlatFileDigest(flat)
 }
 
 // LoadFlat loads b, a flattened config named name, as though it were the root file in dir (the
