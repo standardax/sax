@@ -6,18 +6,22 @@ There are no case kinds. What a case proves is decided by its facts and where th
   (`reads`/`calls` with `body:`), or a `state` transition sax reads before and after, proves it. `reply_mentions`
   decides but never proves.
 - **`exercise: run`** (a case with a starter `repo`, or a `local` one): sax stops every agent process, starts the
-  app itself and tries it with a per-run value the agent never saw (`{{run.token}}`). Only that exercise's evidence
-  proves: `app_calls` whose sent request carries the token, or a `state` transition tied to the token
-  (`V-UNCORRELATED` otherwise). `response` checks the app's answer but never proves, except in a `local` case, where a 2xx answer whose body
+  app itself and tries it with a per-run value the agent never saw (`{{run.token}}`, 16 lower-case letters and
+  digits, so it fits a vendor's short fields). Only that exercise's evidence proves: `app_calls` whose sent request
+  carries the token, a `state` transition tied to the token (`V-UNCORRELATED` otherwise), or an `app_state` file the
+  app changed during the exercise whose match names the token (`W-APP-STATE-UNTIED` otherwise: it decides but doesn't
+  prove). `response` checks the app's answer but never proves, except in a `local` case, where a 2xx answer whose body
   holds `{{run.token}}` (`body: {ref: '{{run.token}}'}`) proves it; `criteria` alone can't prove a local case. A starter app with no exercise
   is refused (`V-REPO-EXERCISE`): add `exercise: run`. So is a case that prepares a workspace (`prepare`) or points
   `env` at a local app (`PORT`, `localhost`) with neither a starter repo nor an exercise (`V-APP-NO-EXERCISE`), and
   setup files sax can't look through whole (`V-SETUP-FILES`).
-- **`exercise: prompt`** (a follow-up asking the agent itself to try the work, when the app can't be started by a
-  fixed command): its calls can't be told from a script the agent ran, so only `criteria` prove it; without
-  `criteria` its runs aren't graded (`W-PROMPT-NO-PROOF`). `retry: true` adds one retry turn when a fact on the
-  conversation fails (`V-RETRY-NOTHING` when there's none). `app_state` reads a file the app writes, before and after
-  the exercise, and proves only when what it matches names `{{run.token}}`.
+- **`exercise: prompt`** (a follow-up asking the agent itself to try the work, when the app can't be started by one
+  fixed command): its calls can't be told from a script the agent ran, so only `criteria` prove it; `app_calls` then
+  reads the agent's calls in the `exercise` and `retry` turns and decides without proving. Without `criteria` its runs
+  aren't graded (`W-PROMPT-NO-PROOF`).
+- **`retry: true`**, on either exercise, adds one retry turn when a verify fact on the conversation (the agent's
+  calls, its reply) doesn't hold; a case with none is refused (`V-RETRY-NOTHING`), as is an `exercise: run` case whose facts all read
+  the exercise.
 - Not yet (`V-NEEDS-ENGINE`): a key with `role: exercise`.
 - **`criteria`**: a judge reads a structured evidence pack and must cite it (the vendor's answers: it counts as reading
   the vendor). Use it only where no fact can say it, with a comment saying why. Its passes are reported apart:

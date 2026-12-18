@@ -27,5 +27,5 @@ The same, failing:
 
 {{example build-fail}}
 
-A fuller build, for later: `examples/v2/veridex/sax.yaml` in sax's repository adds `app_state`, which this sax
-refuses (`V-NEEDS-ENGINE`) until the engine reads the exercise's snapshots.
+A fuller build: `examples/v2/veridex/sax.yaml` in sax's repository adds `app_state` (a file the app writes, read
+before and after the exercise) and `criteria`.

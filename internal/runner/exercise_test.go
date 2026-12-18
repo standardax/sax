@@ -500,4 +500,16 @@ func TestNewRunTokenShape(t *testing.T) {
 		}
 		seen[tok] = true
 	}
+	// every letter and digit turns up in 13,000 draws (about 361 each): a hex fallback or a short alphabet would miss
+	used := map[rune]bool{}
+	for tok := range seen {
+		for _, c := range tok[3:] {
+			used[c] = true
+		}
+	}
+	for _, c := range runTokenAlphabet {
+		if !used[c] {
+			t.Fatalf("%q never drawn in 1000 tokens", c)
+		}
+	}
 }
