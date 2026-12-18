@@ -116,3 +116,15 @@ func TestMainVersion(t *testing.T) {
 		t.Errorf("pin -version -h: exit %d; stdout %q", code, stdout)
 	}
 }
+
+// TestCommandName: experience and preference are run and pick, and aren't listed as commands.
+func TestCommandName(t *testing.T) {
+	if CommandName("experience") != "run" || CommandName("preference") != "pick" || CommandName("validate") != "validate" {
+		t.Error("aliases")
+	}
+	for _, c := range Commands() {
+		if c == "experience" || c == "preference" {
+			t.Errorf("Commands lists %s", c)
+		}
+	}
+}

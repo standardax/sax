@@ -87,7 +87,16 @@ func main() {
 		<-ctx.Done()
 		stop()
 	}()
-	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(entry(ctx, os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// entry is run with the old forms' note: an old documented form (modernize) says its new form
+// once on stderr, then runs as it always did.
+func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if now, ok := modernize(args, kindOfFile); ok {
+		fmt.Fprintln(stderr, deprecationNote(args, now))
+	}
+	return run(ctx, args, stdout, stderr)
 }
 
 // runSuite is a child process: vendor.json's suite for mode, under sax.Main.
@@ -282,7 +291,7 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 	}
 	o.classifierProvider, o.classifierModel, o.classifierKeyEnv = cf.Provider, cf.Model, cf.KeyEnv
 	if o.config == "" || fs.NArg() > 0 {
-		fmt.Fprintln(stderr, "usage: sax-check -config vendor.json [flags]; -h lists them")
+		fmt.Fprintln(stderr, "usage: sax-check -config vendor.json [flags]; -h lists them; sax-check help lists the commands")
 		return o, 2, false
 	}
 	if code := checkFlags(&o, stderr); code != 0 {
@@ -342,20 +351,58 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	o, err := commandOp(args, defaultLowering)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	return runOp(ctx, o, stdout, stderr)
+}
+
+// commandOp is a command line's operation: a pillar command's lowering, else the entry point its
+// first word names, else the default check.
+func commandOp(args []string, l lowering) (op, error) {
 	if len(args) > 0 {
-		switch args[0] {
-		case "suite":
-			return runSuiteCmd(ctx, args[1:], stdout, stderr)
-		case "crawl":
-			return runCrawlCmd(ctx, args[1:], stdout, stderr)
-		case "inventory":
-			return runInventoryCmd(args[1:], stdout, stderr)
-		case "live-notice":
-			return runLiveNoticeCmd(args[1:], stdout, stderr)
-		case "config":
-			return runConfigCmd(args[1:], stdout, stderr)
+		switch {
+		case args[0] == "help" && len(args) == 1:
+			return op{Handler: "help"}, nil
+		case args[0] == "help" && len(args) == 2 && pillarUsage[args[1]] != "":
+			return op{"help", args[1:]}, nil
+		case isPillar(args[0]):
+			return l.lowerPillar(args)
+		case slices.Contains([]string{opSuite, opCrawl, opInventory, opLiveNotice, opConfig}, args[0]):
+			return op{args[0], args[1:]}, nil
 		}
 	}
+	return op{opCheck, args}, nil
+}
+
+// runOp runs an operation.
+func runOp(ctx context.Context, o op, stdout, stderr io.Writer) int {
+	switch o.Handler {
+	case "help":
+		if len(o.Args) == 1 {
+			fmt.Fprintf(stdout, "sax-check %s: %s (sax-check %s <command> -h lists a command's flags)\n", o.Args[0], pillarUsage[o.Args[0]], o.Args[0])
+			return 0
+		}
+		fmt.Fprintln(stdout, commandTree)
+		return 0
+	case opSuite:
+		return runSuiteCmd(ctx, o.Args, stdout, stderr)
+	case opCrawl:
+		return runCrawlCmd(ctx, o.Args, stdout, stderr)
+	case opInventory:
+		return runInventoryCmd(o.Args, stdout, stderr)
+	case opLiveNotice:
+		return runLiveNoticeCmd(o.Args, stdout, stderr)
+	case opConfig:
+		return runConfigCmd(o.Args, stdout, stderr)
+	}
+	return runDefaultCheck(ctx, o.Args, stdout, stderr)
+}
+
+// runDefaultCheck is the default check: the probe, the agent runs and the pick study, and the report.
+func runDefaultCheck(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	o, code, ok := parseOptions(args, stdout, stderr)
 	if !ok {
 		return code

@@ -51,6 +51,11 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		return code
 	}
 	subArgs := fs.Args()
+	if len(subArgs) > 0 {
+		// experience and preference are run and pick: every guard and cap below decides by the
+		// command's own name.
+		subArgs = append([]string{cli.CommandName(subArgs[0])}, subArgs[1:]...)
+	}
 	if mode == modeCases && len(subArgs) == 1 && subArgs[0] == "schema" {
 		stdout.Write(saxconfig.Schema())
 		return 0

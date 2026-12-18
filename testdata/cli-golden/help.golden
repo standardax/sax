@@ -2,18 +2,18 @@
 --- exit 2
 --- stdout
 --- stderr
-usage: <suite> run|validate|list|judge|report|pick|fix|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; <suite> -version prints sax's version)
+usage: <suite> run|validate|list|judge|report|pick|fix|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; experience is run and preference is pick; <suite> -version prints sax's version)
 === golden: -h
 --- exit 0
 --- stdout
-usage: <suite> run|validate|list|judge|report|pick|fix|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; <suite> -version prints sax's version)
+usage: <suite> run|validate|list|judge|report|pick|fix|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; experience is run and preference is pick; <suite> -version prints sax's version)
 --- stderr
 === golden: nope
 --- exit 2
 --- stdout
 --- stderr
 unknown command nope
-usage: <suite> run|validate|list|judge|report|pick|fix|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; <suite> -version prints sax's version)
+usage: <suite> run|validate|list|judge|report|pick|fix|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags; experience is run and preference is pick; <suite> -version prints sax's version)
 === golden: list -h
 --- exit 0
 --- stdout

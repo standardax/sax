@@ -1,0 +1,54 @@
+# sax-check's commands
+
+Read this to pick the `sax-check` command for what you want to measure, or to move a script off the old command
+forms. Every command here runs the same code its old form ran: the new forms are names, not new behavior.
+
+The commands come in three families, each run on its own: **Discover** (can agents find the product and start
+without a key), **Preference** (do they pick it), **Experience** (can they do the work). `sax-check help` lists them;
+`sax-check <command> -h` lists a command's flags.
+
+| Command | Runs | Spends |
+|---|---|---|
+| `discover probe` | the static probe below, alone | nothing |
+| `discover keyless` | the tasks (or a config suite's cases) without a key | models |
+| `discover crawl`, `discover inventory` | a [crawl](crawl.md) and its saved inventory | crawl credits |
+| `preference run`, `preference reclassify` | the pick study; classifying its saved answers again | models |
+| `experience run [--accountless]` | a config suite's cases, or a vendor.json's tasks with the key | models, the product |
+| `experience fix`, `validate`, `manifest`, `plan`, `list`, `outcomes`, `samples import` | [config suites](config-suites.md)' commands | as each says |
+| `config check`, `expand`, `flatten`, `schema` | offline [config tools](config-v2.md) | nothing |
+| `test` | the config's own tests | nothing |
+| `report`, `report rebuild` | the run folder's report; writing a check's report again (`-rejudge`) | `-rejudge` only |
+| `judge`, `pin`, `accept`, `mcp-auth`, `live-notice` | as in [config suites](config-suites.md) | as each says |
+| `-config vendor.json [flags]` | the full check, below: probe, keyless runs, pick study (`-keyed`: with the key) | the estimate |
+
+The pillar commands take `-config` (default: the one config in the folder), `-sax-dir`, and their command's own flags
+directly, with no `--`. A config suite (a `sax.yaml`, or a vendor.json with `cases`) runs its cases; a vendor.json of
+tasks runs its tasks; `-mode keyed|cases|accountless` says otherwise. Bare `sax-check` still prints usage and spends
+nothing.
+
+## Old command forms
+
+The old forms work for one minor release, each printing a one-line `note:` on stderr with its new form, and are
+removed in the release after.
+
+| Old form | New form |
+|---|---|
+| `sax-check -config F -static-only` | `sax-check discover probe -config F` |
+| `sax-check -config F -report -run-dir D [-rejudge]` | `sax-check report rebuild -config F -run-dir D [-rejudge]` |
+| `sax-check crawl …`, `inventory …` | `sax-check discover crawl …`, `discover inventory …` |
+| `sax-check suite -mode keyless -config F -- run …` | `sax-check discover keyless -config F …` |
+| `sax-check suite [-mode keyed] -config F -- run …` | `sax-check experience run -config F …` |
+| `sax-check suite -mode accountless -config F -- run …` | `sax-check experience run --accountless -config F …` |
+| `sax-check suite -mode cases -config F -- run …` | `sax-check experience run -config F …` |
+| `sax-check suite -mode pick -config F -- pick …` | `sax-check preference run -config F …` |
+| `sax-check suite -mode keyed\|cases -config F -- fix\|validate\|manifest\|plan\|list\|outcomes\|samples …` | `sax-check experience fix\|validate\|… -config F …` |
+| `sax-check suite -mode cases -config F -- test` | `sax-check test -config F` |
+| `sax-check suite [-mode M] -config F -- report\|judge\|pin\|accept\|mcp-auth …` | `sax-check report\|judge\|… -config F …` |
+| `sax-check suite -mode cases -- schema` | `sax-check config schema --v1` |
+
+Unchanged: `sax-check -config F` with any of its flags (`-keyed`, `-no-pick`, `-estimate-only`…), and
+`sax-check live-notice`. Flags before `--` (`-assert`, `-status-only`, `-sax-dir`, `-inventory`) carry over; a
+`-mode` the file doesn't decide is written out (`experience run -mode keyed` runs a config suite's own tasks with the
+key). `report`, `judge`, `pin`, `accept` and `mcp-auth` take any `-mode` (`keyless` and `pick` too). A Go suite's command
+also takes `experience` for `run` and `preference` for `pick`. The new forms take no `--`; a pillar flag's value that
+starts with `-` is written `-config=-odd.json`.
