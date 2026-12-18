@@ -278,8 +278,8 @@ func TestFailOnPick(t *testing.T) {
 func TestFailOnPickReport(t *testing.T) {
 	pillars := runfiles.SummaryPillars{Preference: runfiles.SummaryPreference{Tested: true, Runs: 20, Classified: 20, Picked: 10,
 		HeadToHead: []runfiles.SummaryHeadToHead{{ID: "kyc", Picked: 3, Classified: 4, Runs: 4}}}}
-	good := []runfiles.PickCoverage{{Column: "claude-code", Planned: 10, Runs: 10, Classified: 10}, {Column: "codex", Planned: 10, Runs: 10, Classified: 10},
-		{HeadToHead: "kyc", Column: "claude-code", Planned: 4, Runs: 4, Classified: 4, Orders: 2, OrdersRun: 2}}
+	good := []runfiles.PickCoverage{{Column: "claude-code", Planned: 10, Runs: 10, Classified: 10, Covered: 10, Picked: 5}, {Column: "codex", Planned: 10, Runs: 10, Classified: 10, Covered: 10, Picked: 5},
+		{HeadToHead: "kyc", Column: "claude-code", Planned: 4, Runs: 4, Classified: 4, Covered: 4, Picked: 3, Orders: 2, OrdersRun: 2}}
 	for name, c := range map[string]struct {
 		cov  []runfiles.PickCoverage
 		th   string
@@ -289,7 +289,7 @@ func TestFailOnPickReport(t *testing.T) {
 		"no coverage":   {nil, "preference.pick_share:min=10%", 5},
 		"column empty":  {append(good[:1:1], runfiles.PickCoverage{Column: "codex", Planned: 10}), "preference.pick_share:min=10%", 5},
 		"h2h held":      {good, "preference.h2h_win_rate:kyc:min=75%", 0},
-		"h2h one order": {append(good[:2:2], runfiles.PickCoverage{HeadToHead: "kyc", Column: "claude-code", Planned: 4, Runs: 2, Classified: 2, Orders: 2, OrdersRun: 1}), "preference.h2h_win_rate:kyc:min=10%", 5},
+		"h2h one order": {append(good[:2:2], runfiles.PickCoverage{HeadToHead: "kyc", Column: "claude-code", Planned: 4, Runs: 2, Classified: 2, Covered: 2, Picked: 2, Orders: 2, OrdersRun: 1}), "preference.h2h_win_rate:kyc:min=10%", 5},
 		"h2h unplanned": {good[:2], "preference.h2h_win_rate:kyc:min=10%", 5},
 	} {
 		dir := pillarReport(t, pillars, nil, nil, c.cov...)
@@ -462,6 +462,21 @@ func TestFailOnHeadToHead(t *testing.T) {
 		if got := gate(t, "80", s).apply(o, dir, 0, &w); got != want {
 			t.Errorf("%s: %d %s", s, got, w.String())
 		}
+	}
+	// One order that ran past its minimum never covers another with no classified answer.
+	long := runfiles.PickCell{Study: "h2h/kyc/1", Prompt: "kyc", Harness: "claude-code", Mode: "search", Runs: 20, Classified: 20, Picks: product(20, 20)}
+	short := runfiles.PickCell{Study: "h2h/kyc/2", Prompt: "kyc", Harness: "claude-code", Mode: "search", Runs: 2}
+	dir, o = pickFolder(t, plan, []runfiles.PickCell{cells[0], long, short})
+	var lw bytes.Buffer
+	if got := gate(t, "", "preference.h2h_win_rate:kyc:min=10%").apply(o, dir, 0, &lw); got != 5 {
+		t.Errorf("masked order: %d %s", got, lw.String())
+	}
+	// One prompt run past its minimum never covers another that didn't run.
+	two := append(append([]runfiles.PickPlanned{}, plan[0]), runfiles.PickPlanned{Study: "pick/x", Prompt: "q", Harness: "claude-code", Mode: "search", MinRuns: 10})
+	dir, o = pickFolder(t, two, []runfiles.PickCell{{Study: "pick/x", Prompt: "p", Harness: "claude-code", Mode: "search", Runs: 20, Classified: 20, Picks: product(2, 20)}})
+	lw.Reset()
+	if got := gate(t, "", "preference.pick_share:min=1%").apply(o, dir, 0, &lw); got != 5 || !strings.Contains(lw.String(), "10 of 20 planned") {
+		t.Errorf("masked prompt: %d %s", got, lw.String())
 	}
 	// One order that never ran leaves the head-to-head unjudged.
 	dir, o = pickFolder(t, plan, []runfiles.PickCell{cells[0], cells[1]})

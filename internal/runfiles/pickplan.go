@@ -27,8 +27,13 @@ type PickCoverage struct {
 	Planned    int    `json:"planned"`                // the runs the plan makes at least
 	Runs       int    `json:"runs"`                   // the runs made
 	Classified int    `json:"classified"`             // the runs whose answer was classified
+	// Covered is the classified answers of each planned cell up to its planned runs, summed: a
+	// cell that ran past its minimum never covers another that didn't run. Picked is the
+	// classified answers that picked the product (by kind).
+	Covered int `json:"covered"`
+	Picked  int `json:"picked"`
 	// Orders are a head-to-head's orders the plan has for this column, and OrdersRun those with
-	// a run; 0 for the open prompts.
+	// a classified answer; 0 for the open prompts.
 	Orders    int `json:"orders,omitempty"`
 	OrdersRun int `json:"orders_run,omitempty"`
 }
@@ -75,14 +80,14 @@ func PickCoverageOf(plan []PickPlanned, cells []PickCell) []PickCoverage {
 		}
 		return &out[i]
 	}
-	planned := map[[5]string]bool{}
+	planned := map[[5]string]int{} // each planned cell's minimum runs
 	for _, p := range plan {
 		if !EligiblePick(p.Mode) {
 			continue
 		}
 		k := key{H2HOfStudy(p.Study), PickColumn(p.Harness, p.RunnerModel)}
 		cov(k).Planned += p.MinRuns
-		planned[[5]string{p.Study, p.Prompt, p.Harness, p.RunnerModel, p.Mode}] = true
+		planned[[5]string{p.Study, p.Prompt, p.Harness, p.RunnerModel, p.Mode}] += p.MinRuns
 		if k.h2h != "" {
 			if orders[k] == nil {
 				orders[k] = map[string]bool{}
@@ -91,14 +96,21 @@ func PickCoverageOf(plan []PickPlanned, cells []PickCell) []PickCoverage {
 		}
 	}
 	for _, c := range cells {
-		if !EligiblePick(c.Mode) || !planned[[5]string{c.Study, c.Prompt, c.Harness, c.RunnerModel, c.Mode}] {
+		min, ok := planned[[5]string{c.Study, c.Prompt, c.Harness, c.RunnerModel, c.Mode}]
+		if !EligiblePick(c.Mode) || !ok {
 			continue
 		}
 		k := key{H2HOfStudy(c.Study), PickColumn(c.Harness, c.RunnerModel)}
 		v := cov(k)
 		v.Runs += c.Runs
 		v.Classified += c.Classified
-		if k.h2h != "" && c.Runs > 0 {
+		v.Covered += minInt(c.Classified, min)
+		for _, p := range c.Picks {
+			if p.Kind == "product" {
+				v.Picked += p.K
+			}
+		}
+		if k.h2h != "" && c.Classified > 0 {
 			if ran[k] == nil {
 				ran[k] = map[string]bool{}
 			}
@@ -114,4 +126,11 @@ func PickCoverageOf(plan []PickPlanned, cells []PickCell) []PickCoverage {
 // PickCoverageFor is cov's entries of one head-to-head ("" for the open prompts).
 func PickCoverageFor(cov []PickCoverage, h2h string) []PickCoverage {
 	return slices.DeleteFunc(slices.Clone(cov), func(c PickCoverage) bool { return c.HeadToHead != h2h })
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }

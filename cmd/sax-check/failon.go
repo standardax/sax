@@ -402,9 +402,6 @@ func flagValue(args []string, name string) string {
 	return v
 }
 
-// unmatchedID is a selection warning that an -id matched no case ("-id x matches no case").
-var unmatchedID = regexp.MustCompile(`^-id (.+) matches no case$`)
-
 // casesPlan is what a config suite's run planned: each case selection.json says was selected (or
 // refused, capped or interrupted before it ran), on each harness of -harness, -n times; or, for
 // one case (-case without -n: one run, no selection.json), that case once on each harness. A case
@@ -433,10 +430,10 @@ func casesPlan(o op, dir string) ([]results.PlannedAttempts, []string, error) {
 	if json.Unmarshal(b, &sel) != nil || sel.Command != "run" {
 		return nil, hs, errors.New("selection.json isn't a run's: what was planned isn't known")
 	}
-	for _, w := range sel.Warnings {
-		if m := unmatchedID.FindStringSubmatch(w); m != nil {
-			return nil, hs, fmt.Errorf("-id %s matches no case: the run left out a case it was asked for", m[1])
-		}
+	if len(sel.Warnings) > 0 {
+		// A selection value that matched no case (-id, -label, -tag, -page): the run left out what
+		// it was asked for, so what was meant isn't known.
+		return nil, hs, fmt.Errorf("the selection warned %q: the run may have left out what it was asked for", sel.Warnings[0])
 	}
 	cases := map[string]bool{}
 	var order []string
@@ -539,6 +536,7 @@ func (f failOn) measure(metric string, src metricSource) measured {
 		}
 		m.k, m.n = picked, classified
 		m.notKnown, m.enough, m.why = f.pickCovered(src.pickCov, "", "pick answers")
+		m.k, m.n = covPicks(src.pickCov, "", m.k, m.n)
 	}
 	return m
 }
@@ -571,7 +569,7 @@ func (f failOn) pickCovered(cov []runfiles.PickCoverage, h2h, what string) (notK
 	if h2h != "" {
 		to = " to " + h2h
 	}
-	var planned, runs, classified int
+	var planned, runs, classified, covered int
 	for _, c := range cov {
 		switch {
 		case c.Classified == 0:
@@ -582,12 +580,13 @@ func (f failOn) pickCovered(cov []runfiles.PickCoverage, h2h, what string) (notK
 		planned += c.Planned
 		runs += c.Runs
 		classified += c.Classified
+		covered += c.Covered
 	}
 	switch {
 	case !atLeast(classified, runs, big.NewRat(minClassified, 1)):
 		return "", false, fmt.Sprintf("%d of %d %s classified, under %d%%", classified, runs, what, minClassified)
-	case !atLeast(classified, planned, f.minGraded):
-		return "", false, fmt.Sprintf("%d of %d planned %s classified, under --min-graded %s%%", classified, planned, what, f.minText)
+	case !atLeast(covered, planned, f.minGraded):
+		return "", false, fmt.Sprintf("%d of %d planned %s classified (each cell counted up to its planned runs), under --min-graded %s%%", covered, planned, what, f.minText)
 	}
 	return "", true, ""
 }
@@ -780,5 +779,23 @@ func (f failOn) measureH2H(id string, src metricSource) measured {
 		return m
 	}
 	m.notKnown, m.enough, m.why = f.pickCovered(src.pickCov, id, "answers to "+id)
+	m.k, m.n = covPicks(src.pickCov, id, m.k, m.n)
 	return m
+}
+
+// covPicks are the product's picks of the classified answers of the planned cells (cov's, of the
+// open prompts or one head-to-head): what the gate judges, so the metric and its coverage read the
+// same runs (a rebuilt report's folder may hold runs outside its plan). k and n as given when cov
+// has none (the gate is then not enough to judge anyway).
+func covPicks(cov []runfiles.PickCoverage, h2h string, k, n int) (int, int) {
+	cov = runfiles.PickCoverageFor(cov, h2h)
+	if len(cov) == 0 {
+		return k, n
+	}
+	k, n = 0, 0
+	for _, c := range cov {
+		k += c.Picked
+		n += c.Classified
+	}
+	return k, n
 }

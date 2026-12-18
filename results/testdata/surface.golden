@@ -674,6 +674,8 @@ type PickCoverage (comparable) struct
 	Planned int `json:"planned"`
 	Runs int `json:"runs"`
 	Classified int `json:"classified"`
+	Covered int `json:"covered"`
+	Picked int `json:"picked"`
 	Orders int `json:"orders,omitempty"`
 	OrdersRun int `json:"orders_run,omitempty"`
 type PickEvidence (not comparable) struct
