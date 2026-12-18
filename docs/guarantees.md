@@ -2422,8 +2422,9 @@ can still ask for a weak test where no lint catches it.
 - What a case must prove is checked at load, before any spend: a case nothing proves, a proving request fact that
   matches no content of the answer, a matcher whose operand isn't the word's (a map, a template in a regex, v1's
   `in`), a root endpoint, an expected error off `api.base`'s host and a fact whose every endpoint is a write read-only
-  blocks are refused
-  (`TestLints`, `TestPositiveMatchers`, `TestMatcherShapes`, `TestMatcherRegistry`, `TestRootEndpointsRefused`,
+  blocks are refused, and so is a case that prepares a workspace or points `env` at a local app with neither a
+  starter repo nor an exercise, since the agent's own build-time calls would prove it (`V-APP-NO-EXERCISE`)
+  (`TestLints`, `TestAppNoExerciseOnce`, `TestPositiveMatchers`, `TestMatcherShapes`, `TestMatcherRegistry`, `TestRootEndpointsRefused`,
   `TestExpectedErrorHost`, `TestReadOnlyAlternatives`).
 - Where sax reads a secret is a variable's name or a reference: a pasted value is refused before an expansion is
   returned, and never shown (`TestSecretRefs`).

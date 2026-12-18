@@ -1,6 +1,8 @@
 # verify and advise: facts
 
-`verify` facts decide the case; `advise` facts are reported only. Prefer, in order:
+`verify` facts decide the case; `advise` facts are reported only. Advice reads only evidence already captured and
+never runs steps (no `state` under `advise`); an advising `criteria` may call the judge (sax's conversation judge, 3
+samples, only when a judge key is set; its spend counts toward `-max-usd`). Prefer, in order:
 
 1. a `state` transition: the vendor's object changed as the task asks, read by sax before and after (`verify`
    only, never with `not: true`);
