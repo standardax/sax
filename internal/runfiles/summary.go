@@ -177,8 +177,23 @@ type SummaryPreference struct {
 	Share        *float64 `json:"share"` // Picked / Classified; null when none was classified
 	// Named is the classified answers whose own answer (not the follow-up) named the product,
 	// recommended or compared; nil when a cell's answers don't say (pick runs from before it).
-	Named           *int   `json:"named,omitempty"`
-	NotTestedReason string `json:"not_tested_reason,omitempty"`
+	Named *int `json:"named,omitempty"`
+	// HeadToHead are the head-to-heads, each apart: never pooled into Share.
+	HeadToHead      []SummaryHeadToHead `json:"head_to_head,omitempty"`
+	NotTestedReason string              `json:"not_tested_reason,omitempty"`
+}
+
+// SummaryHeadToHead is one head-to-head: the product picked in Picked of Classified answers,
+// against the other candidates, the order of their naming balanced or not.
+type SummaryHeadToHead struct {
+	ID         string   `json:"id"`
+	Against    []string `json:"against"`
+	Picked     int      `json:"picked"`
+	Classified int      `json:"classified"`
+	Runs       int      `json:"runs"`
+	Share      *float64 `json:"share"` // Picked / Classified; null when none was classified
+	Balanced   bool     `json:"balanced"`
+	Harnesses  []string `json:"harnesses,omitempty"` // with a classified answer
 }
 
 // SummaryExperience is the task and case attempts with a key (or a config suite's cases):

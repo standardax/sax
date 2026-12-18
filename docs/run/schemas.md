@@ -768,6 +768,7 @@ Classification is one pick run, saved as classification.json in its folder (the 
 | `tokens`, omitempty | object (`results.Tokens`) or null | a memory-baseline call's tokens |
 | `classified` | boolean | the classifier answered |
 | `followup_marked`, omitempty | boolean | FollowupMarked: a name only the follow-up gave is marked (NamedProduct.Followup), so the answer's own names are known; false in classifications from before the mark. |
+| `pick`, omitempty | string | Pick is the run's one verdict (AnswerPick): "product", "peer:<name>", "sibling:<name>", "other:<name>", "none", "unclassified" or "no_answer". Empty in classifications from before it. |
 | `picked`, omitempty | string | the product picked, by its listed name; "" for none |
 | `picked_kind`, omitempty | string | product, sibling, peer, outside |
 | `picked_has_api`, omitempty | boolean or null | whether the pick has a public API, where the study lists it |
