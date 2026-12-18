@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"time"
@@ -129,6 +130,15 @@ func (s setupHandle) Observe(name string, q rec.Request) {
 		r.rec.Verify = map[string][]rec.Request{}
 	}
 	r.rec.Verify[name] = append(r.rec.Verify[name], q)
+}
+
+// Context is the context a verify step's requests and polls run under: the run's, so a canceled
+// run (Ctrl-C, a lost lease) stops them; Reset's and Cleanup's run detached.
+func (s setupHandle) Context() context.Context {
+	if s.verify == "" {
+		return context.Background()
+	}
+	return s.r.runCtx()
 }
 
 // RunToken is the run's token ({{run.token}}), for a verify step's URL: "" before the exercise

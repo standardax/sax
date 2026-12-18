@@ -4,6 +4,7 @@
 package saxhook
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"time"
@@ -82,6 +83,9 @@ var (
 	// RunToken is the run's token ({{run.token}}) for s, a *sax.Setup: "" without one (before the
 	// exercise made it, or a handle that has none).
 	RunToken func(s any) string
+	// SetupContext is the context a verify step's requests and polls run under, for s a
+	// *sax.Setup: the run's (canceled with it); context.Background() without one.
+	SetupContext func(s any) context.Context
 	// TokenRecord is a *sax.Record holding only the run's token: what a verify step's poll
 	// condition may read of the record.
 	TokenRecord func(token string) any
