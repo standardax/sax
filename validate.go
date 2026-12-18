@@ -138,7 +138,6 @@ func init() {
 	}
 	saxhook.FakeUsing = func(e any, names ...string) { hookArg[*FakeEvent](e, "FakeUsing").using(names...) }
 	saxhook.FakeRec = func(f any) *rec.Record { return &hookArg[*Fake](f, "FakeRec").r }
-	saxhook.Mention = func(v any) any { return mentionOf(v) }
 	saxhook.CaseProofs = func(s any, byCase map[string][]any) {
 		su := hookArg[*Suite](s, "CaseProofs")
 		su.caseProofs = map[string][]Proof{}

@@ -18,6 +18,7 @@ import (
 
 	"github.com/standardax/sax/internal/mention"
 	"github.com/standardax/sax/internal/query"
+	"github.com/standardax/sax/internal/saxhook"
 )
 
 // Matchers in this package implement these too.
@@ -202,6 +203,8 @@ func (m textM) invalid() string {
 // word boundaries, separator runs alike); a value with nothing to match matches nothing. A config's
 // reply term read from the run (saxhook.Mention), not public API.
 func mentionOf(v any) Matcher { return textM{"mention", operandOf(v)} }
+
+func init() { saxhook.Mention = func(v any) any { return mentionOf(v) } }
 
 func (m textM) Match(v any) bool {
 	w, ok := m.o.value()
