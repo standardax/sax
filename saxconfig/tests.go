@@ -612,16 +612,18 @@ func (l *loader) testRequest(x *node) func(*sax.Fake) {
 	}
 	refused := optStr("refused")
 	// Format 2's (version 2): where the request came from and when, and whether sax fix replayed it.
-	var source, replay string
+	var source, replay, lookup string
 	var at time.Duration
 	hasAt := false
-	for _, k := range []string{"source", "at", "replay"} {
+	for _, k := range []string{"source", "at", "replay", "lookup"} {
 		if v := x.get(k); v != nil && l.v2(v, `a test request's "`+k+`"`) {
 			switch k {
 			case "source":
 				source = optStr(k)
 			case "replay":
 				replay = optStr(k)
+			case "lookup":
+				lookup = optStr(k)
 			default:
 				at, hasAt = l.secondsOf(v, 0), true
 			}
@@ -667,14 +669,14 @@ func (l *loader) testRequest(x *node) func(*sax.Fake) {
 		if hasAt {
 			e.At(at)
 		}
-		if source != "" || replay != "" {
+		if source != "" || replay != "" || lookup != "" {
 			if graded == "" {
 				reqs := saxhook.FakeRec(f).Requests
 				q := &reqs[len(reqs)-1]
 				if source != "" {
 					q.Source = source
 				}
-				q.Replay = replay
+				q.Replay, q.Lookup = replay, lookup
 			}
 		}
 	}

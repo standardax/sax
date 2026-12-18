@@ -726,7 +726,7 @@ func (l *loader) testRecordV2(n *node) []func(*sax.Fake) {
 			using := l.strs(q.get("using"))
 			at, hasAt := l.secondsOf(q.get("at"), 0), q.get("at") != nil
 			headers, respHeaders := l.strMap(q.get("headers")), l.strMap(q.get("resp_headers"))
-			blocked, refused, replay := optStr(q, "blocked_by"), optStr(q, "refused"), optStr(q, "replay")
+			blocked, refused, replay, lookup := optStr(q, "blocked_by"), optStr(q, "refused"), optStr(q, "replay"), optStr(q, "lookup")
 			out = append(out, func(f *sax.Fake) {
 				ev := f.ExerciseRequest(phase, method, u, status, body, resp)
 				if hasAt {
@@ -739,7 +739,7 @@ func (l *loader) testRecordV2(n *node) []func(*sax.Fake) {
 				q := &reqs[len(reqs)-1]
 				setHeaders(&q.Header, headers)
 				setHeaders(&q.RespHeader, respHeaders)
-				q.Blocked, q.Refused, q.Replay = blocked, refused, replay
+				q.Blocked, q.Refused, q.Replay, q.Lookup = blocked, refused, replay, lookup
 			})
 		}
 		for _, a := range arrOf(e.get("answers")) {

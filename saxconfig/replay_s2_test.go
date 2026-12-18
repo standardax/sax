@@ -185,3 +185,54 @@ func TestImportWritesZeroTime(t *testing.T) {
 		t.Errorf("import:\n%s", out)
 	}
 }
+
+// Format 2 keeps what grading may read of a request and its answer: a header carrying the run's
+// token, the Authorization scheme, a vendor's own answer header, several values joined, a plain
+// text answer, and why a lookup failed; never a header named like a credential or a cookie, or
+// the connection's own. An import that doesn't grade as the live run did isn't written.
+func TestImportKeepsWhatGradingReads(t *testing.T) {
+	c, err := Parse([]byte(strings.Replace(portalConfig, "TESTS", "[]", 1)), "/suite/vendor.json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok := "sxt0123456789abc"
+	r := rec.Record{Case: "goal/portal", RunID: "r1", RunToken: tok, Given: []string{"acme"}, Turns: []rec.Turn{{Name: "start", Reply: "Done."}},
+		Requests: []rec.Request{{Event: rec.Event{Source: "shell", At: time.Second}, Method: "GET", URL: "https://nowhere.example/x", Lookup: "no_such_host",
+			Header: map[string][]string{"X-Trace": {"a", "b"}, "Cookie": {"sid=1"}}}},
+		Exercise: &rec.Exercise{Ran: true, Isolated: 99 * time.Second, Start: 100 * time.Second, End: 200 * time.Second, ReadyAt: 101 * time.Second, Stopping: 210 * time.Second,
+			Requests: []rec.Request{{Event: rec.Event{Source: "exercise", Phase: "request:portal", At: 150 * time.Second}, Method: "POST",
+				URL: "https://api.billing.example/v1/portal_sessions", Status: 200, Using: []string{"acme"},
+				Header:     map[string][]string{"Authorization": {"Bearer zz"}, "Idempotency-Key": {tok}, "X-Api-Key": {"k"}, "Content-Length": {"2"}},
+				RespHeader: map[string][]string{"X-Vendor-Note": {"made"}, "Set-Cookie": {"s=1"}, "Content-Type": {"text/plain"}},
+				Body:       []byte(`{"customer": "cus_pat"}`), RespBody: []byte("made " + tok)}},
+			Answers: []rec.ExerciseAnswer{{ID: "portal", Method: "POST", URL: "http://localhost:3000/billing/portal", Status: 302, At: 160 * time.Second}}}}
+	b, _ := json.Marshal(r)
+	dir := t.TempDir()
+	settle := func(state string) {
+		vb, _ := json.Marshal(verdict.Run{State: state})
+		if err := os.WriteFile(filepath.Join(dir, "verdict.json"), vb, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	settle(verdict.StateFail) // as it grades: its answer isn't the portal's
+	out, err := ImportRecord(b, c, ImportOptions{RunDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	for _, want := range []string{`"Idempotency-Key": "` + tok + `"`, `"Authorization": "Bearer <redacted>"`, `"X-Vendor-Note": "made"`, `"X-Trace": "a, b"`,
+		`"response": "made ` + tok + `"`, `"lookup": "no_such_host"`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("import lacks %s", want)
+		}
+	}
+	for _, not := range []string{"X-Api-Key", "Cookie", "Set-Cookie", "Content-Length", "sid=1", "zz"} {
+		if strings.Contains(s, not) {
+			t.Errorf("import keeps %s", not)
+		}
+	}
+	settle(verdict.StatePass)
+	if _, err := ImportRecord(b, c, ImportOptions{RunDir: dir}); err == nil || !strings.Contains(err.Error(), "doesn't grade as the live run did") {
+		t.Errorf("a run the import grades otherwise: %v", err)
+	}
+}

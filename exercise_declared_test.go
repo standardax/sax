@@ -16,7 +16,9 @@ func TestExerciseAnswersMustBeDeclared(t *testing.T) {
 		f.Reply("start", "Done.")
 		f.ExerciseRequest(PhaseRequest(id), "POST", sessionURL, 200, `{"customer": "cus_pat"}`, `{"url": "https://billing.acme.example/s/2"}`)
 		f.ExerciseAnswer(id, method, url, 302, "")
-		v, _ := stateOf(t, f, portalCase(true, func(t *T, r *Record) { t.Require(portalSessions(r.Exercise().Requests().Phase(PhaseRequest(id))).Exists()) }))
+		v, _ := stateOf(t, f, portalCase(true, func(t *T, r *Record) {
+			t.Require(portalSessions(r.Exercise().Requests().Phase(PhaseRequest(id))).Exists())
+		}))
 		return v.State + " (" + v.StateWhy + ")"
 	}
 	if got := run("portal", "POST", "http://localhost:3000/billing/portal"); !strings.HasPrefix(got, verdict.StatePass+" ") {

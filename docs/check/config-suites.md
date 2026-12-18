@@ -1246,8 +1246,13 @@ its `grading` in place.
 - the run's token and the credentials the agent was given (`given`, handovers included; always written, `[]` for none,
   and a format-2 file without it, or naming a credential the case doesn't have, is refused);
 - an Ask turn's reply marked `"kind": "ask"`, which grading leaves out on replay as it did live;
-- the exercise: isolation and readiness times, and the app's requests with their phases, times, kept headers, what
-  stopped them and whether `sax fix` replayed them, plus its answers with what sax sent, the error and the time;
+- the exercise: isolation and readiness times, and the app's requests with their phases, times, headers, what
+  stopped them, why a lookup failed and whether `sax fix` replayed them, plus its answers with what sax sent, the
+  error and the time;
+- every header of a request and its answer that grading may read (one carrying the run's token, a vendor's own), the
+  `Authorization` scheme, several values joined as HTTP joins them, each scrubbed as the texts are; never one whose
+  name says it's a credential or a cookie, one a credential's `placement` names, or the connection's own;
+- a plain text body or answer (a local app's), scrubbed as the texts are;
 - each verify step's reads (method, answer headers, blocks);
 - for every request, its source, time, replay mark and the answer headers grading reads (`Location`, a CDN's or WAF's
   edge marks);
@@ -1276,6 +1281,13 @@ the citation rules decide as they did live. A judged check the sample didn't rec
   prompt added or removed, a local case, this sax's wording);
 - the evidence pack they'd read now isn't the one they were judged on (the sample or this sax's pack changed);
 - they were judged with another number of samples.
+
+A format-2 record file is read strictly: what grading reads of a request, an exercise, its answers and a verify read
+(statuses, methods, times, whether the exercise ran) must be there as recorded, never filled with a hand-written
+record's defaults, and its exercise answers must be the case's declared requests in order (their IDs, methods and URLs,
+the run's token in place), all of them when the exercise ran to the end. Grading itself counts an exercise answer,
+and the app's requests in its phase, only as the declared request at its place. The import grades its own result
+offline, as its test will, and isn't written unless it settles as the live run did.
 
 Record the run again, or judge it again. The import needs the run's `verdict.json` (judge the run first), read inside the run's folder only, never through a
 link out of it or from a pipe. A format-2
