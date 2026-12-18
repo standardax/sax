@@ -514,7 +514,7 @@ func pillars(r *runfiles.Report, s *runfiles.Summary, in Input) *runfiles.Summar
 	rd := s.Readiness
 	d := runfiles.SummaryDiscovery{Probe: runfiles.SummaryProbe{Tested: rd.Tested, Of: rd.Of, Passed: rd.Passed,
 		Failed: rd.Failed, Inconclusive: rd.Inconclusive, TimedOut: rd.TimedOut, NotTested: rd.NotTested,
-		Blockers: rd.Blockers, Hygiene: rd.Hygiene}}
+		Blockers: rd.Blockers, Hygiene: rd.Hygiene, UndecidedBlockers: undecidedBlockers(r)}}
 	d.Keyless = keylessOf(in.Attempts, in.Plan)
 	d.Tested = rd.Tested || d.Keyless != nil && d.Keyless.Attempted > 0
 	if !d.Tested {
@@ -558,13 +558,34 @@ func pillars(r *runfiles.Report, s *runfiles.Summary, in Input) *runfiles.Summar
 	return &runfiles.SummaryPillars{Discovery: d, Preference: pr, Experience: runfiles.ExperienceOf(s.Succeeded)}
 }
 
+// undecidedBlockers are the probe's blocker-class hard checks (readiness's, hygiene aside) that
+// neither passed nor failed: inconclusive, timed out or not tested (one with nothing to test,
+// not configured, aside).
+func undecidedBlockers(r *runfiles.Report) []string {
+	var out []string
+	for _, c := range r.Checks {
+		if c.Standard || !readinessCheck(c.Check) || slices.Contains(hygiene, c.Check) {
+			continue
+		}
+		switch c.Result {
+		case resultPass, resultFail, resultNotConfigured:
+		default:
+			out = append(out, c.Check)
+		}
+	}
+	return out
+}
+
 // keylessOf are the keyless attempts: graded are the complete ones that aren't void, and of them
 // the ones that reached the API with their call. Nil when none was planned or made.
 func keylessOf(as []runfiles.SummaryAttempt, plan []runfiles.PlannedAttempts) *runfiles.SummaryKeyless {
 	var k runfiles.SummaryKeyless
+	type cell struct{ task, harness string }
+	planned, graded := map[cell]int{}, map[cell]int{}
 	for _, p := range plan {
 		if p.Mode == runfiles.ModeKeyless {
 			k.Planned += p.N
+			planned[cell{p.Task, p.Harness}] += p.N
 		}
 	}
 	for _, a := range as {
@@ -577,6 +598,7 @@ func keylessOf(as []runfiles.SummaryAttempt, plan []runfiles.PlannedAttempts) *r
 			k.Void++
 		case a.Measured:
 			k.Graded++
+			graded[cell{a.Task, a.Harness}]++
 			if a.Reached {
 				k.ReachedFirstCall++
 			}
@@ -586,6 +608,16 @@ func keylessOf(as []runfiles.SummaryAttempt, plan []runfiles.PlannedAttempts) *r
 	}
 	if k.Planned == 0 && k.Attempted == 0 {
 		return nil
+	}
+	if len(planned) > 0 {
+		covered := 0
+		for c, n := range planned {
+			covered += min(graded[c], n)
+			if graded[c] == 0 {
+				k.UngradedCells++
+			}
+		}
+		k.Covered = &covered
 	}
 	k.Planned = max(k.Planned, k.Attempted)
 	k.NotRun = k.Planned - k.Attempted

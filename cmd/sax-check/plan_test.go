@@ -85,3 +85,61 @@ func TestCheckPlan(t *testing.T) {
 		}
 	}
 }
+
+// TestStepChecksIdentity: a full check's step refuses a v2 config that changed after its parent
+// estimated and approved it (here, its sax.lock), before it runs anything; the same config runs.
+func TestStepChecksIdentity(t *testing.T) {
+	src := filepath.Join("..", "..", "examples", "v2", "acme-mail")
+	dir := t.TempDir()
+	for _, f := range []string{"sax.yaml", "tests.yaml"} {
+		b, err := os.ReadFile(filepath.Join(src, f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, f), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(dir, "sax.yaml")
+	c, err := LoadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := configIdentity(path, c.expansion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env := identityEnv(options{identity: id}); len(env) != 1 || env[0] != identityVar+"="+id {
+		t.Fatalf("a v2 config's steps get no identity: %v", env)
+	}
+	if err := identityHolds(c, path, id); err != nil {
+		t.Errorf("the same config: %v", err)
+	}
+	t.Setenv(identityVar, id)
+	var errb bytes.Buffer
+	if code := suiteStep(path, modeKeyless, []string{"list"}, &errb); code != 0 {
+		t.Errorf("the approved config's step: exit %d: %s", code, errb.String())
+	}
+	if err := os.WriteFile(filepath.Join(dir, "sax.lock"), []byte(`{"harnesses": {}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	errb.Reset()
+	if code := suiteStep(path, modeKeyless, []string{"list"}, &errb); code != 2 || !strings.Contains(errb.String(), "changed after") {
+		t.Errorf("a changed config's step: exit %d: %s", code, errb.String())
+	}
+	// A v1 config's step gets an empty identity: it must still be v1 (a v2 one there is refused),
+	// and an identity inherited from an outer step never reaches it.
+	if env := identityEnv(options{}); len(env) != 1 || env[0] != identityVar+"=" {
+		t.Errorf("a v1 config's steps: %v", env)
+	}
+	v1, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := identityHolds(v1, examplePath, ""); err != nil {
+		t.Errorf("a v1 config's step: %v", err)
+	}
+	if err := identityHolds(c, path, ""); err == nil {
+		t.Error("a v2 config where the parent loaded a v1 one ran")
+	}
+}

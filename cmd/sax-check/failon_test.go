@@ -161,7 +161,8 @@ func TestFailOnApply(t *testing.T) {
 func TestFailOnPlanUnknown(t *testing.T) {
 	exp := runfiles.SummaryExperience{Tested: true, Planned: 1, Graded: 1, Passed: 1, PassedByBasis: map[string]int{"fact": 1}}
 	cells := []runfiles.SucceededCell{{Harness: "h", Mode: "keyed", Passed: 1}}
-	keyless := &runfiles.SummaryKeyless{Planned: 4, Attempted: 4, Graded: 4, ReachedFirstCall: 4}
+	four := 4
+	keyless := &runfiles.SummaryKeyless{Planned: 4, Attempted: 4, Graded: 4, ReachedFirstCall: 4, Covered: &four}
 	pillars := runfiles.SummaryPillars{Experience: exp, Discovery: runfiles.SummaryDiscovery{Keyless: keyless}}
 	for name, c := range map[string]struct {
 		su   runfiles.SummarySucceeded
@@ -188,6 +189,31 @@ func TestFailOnPlanUnknown(t *testing.T) {
 	if got := gate(t, "", "discover.keyless_reach_rate:min=50%").apply(op{Handler: opCheck}, dir, 0, &w); got != 0 {
 		t.Errorf("keyless with its plan: %d %s", got, w.String())
 	}
+	// Four graded runs, all of one planned task: the other task's two planned runs are missing,
+	// so 2 of 4 planned are covered, under --min-graded 80%.
+	two := 2
+	k2 := *keyless
+	k2.Covered = &two
+	p2 := runfiles.SummaryPillars{Experience: exp, Discovery: runfiles.SummaryDiscovery{Keyless: &k2}}
+	dir = t.TempDir()
+	noteReportWritten(writeReportJSON(t, dir, p2, runfiles.SummarySucceeded{ByHarness: cells}, []runfiles.PlannedAttempts{
+		{Task: "a", Harness: "h", Mode: "keyless", N: 2}, {Task: "b", Harness: "h", Mode: "keyless", N: 2}}, nil))
+	w.Reset()
+	if got := gate(t, "", "discover.keyless_reach_rate:min=50%").apply(op{Handler: opCheck}, dir, 0, &w); got != 5 || !strings.Contains(w.String(), "2 of 4 planned keyless runs") {
+		t.Errorf("one task's extra runs covered another's: %d %s", got, w.String())
+	}
+	// Coverage over --min-graded, but one planned cell has no graded run at all.
+	nine := 9
+	k3 := *keyless
+	k3.Planned, k3.Covered, k3.UngradedCells = 10, &nine, 1
+	p3 := runfiles.SummaryPillars{Experience: exp, Discovery: runfiles.SummaryDiscovery{Keyless: &k3}}
+	dir = t.TempDir()
+	noteReportWritten(writeReportJSON(t, dir, p3, runfiles.SummarySucceeded{ByHarness: cells}, []runfiles.PlannedAttempts{
+		{Task: "a", Harness: "h", Mode: "keyless", N: 9}, {Task: "b", Harness: "h", Mode: "keyless", N: 1}}, nil))
+	w.Reset()
+	if got := gate(t, "", "discover.keyless_reach_rate:min=50%").apply(op{Handler: opCheck}, dir, 0, &w); got != 5 || !strings.Contains(w.String(), "1 planned task and harness cells have no graded") {
+		t.Errorf("a planned cell with no graded run: %d %s", got, w.String())
+	}
 }
 
 // TestFailOnBlockersCoverage: discover.blockers needs the probe's hard checks graded over
@@ -202,6 +228,9 @@ func TestFailOnBlockersCoverage(t *testing.T) {
 		{runfiles.SummaryProbe{Tested: true, Of: 10, Passed: 2, TimedOut: 8}, 5},
 		{runfiles.SummaryProbe{Tested: true, Of: 0}, 5},
 		{runfiles.SummaryProbe{Of: 10, Passed: 10}, 5},
+		// An undecided blocker-class check may be a blocker: not enough to judge max=0.
+		{runfiles.SummaryProbe{Tested: true, Of: 10, Passed: 9, Inconclusive: 1, UndecidedBlockers: []string{"tls"}}, 5},
+		{runfiles.SummaryProbe{Tested: true, Of: 10, Passed: 9, TimedOut: 1, UndecidedBlockers: []string{"tls"}}, 5},
 	} {
 		dir := pillarReport(t, runfiles.SummaryPillars{Discovery: runfiles.SummaryDiscovery{Probe: c.probe}}, nil, nil)
 		var w bytes.Buffer

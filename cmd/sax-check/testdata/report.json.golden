@@ -115,6 +115,13 @@
           ],
           "hygiene": [
             "honest_404"
+          ],
+          "undecided_blockers": [
+            "tls",
+            "robots_purpose",
+            "blocking_layer",
+            "docs-sign-in",
+            "docs-redirects"
           ]
         },
         "keyless": {
@@ -125,7 +132,8 @@
           "reached_first_call": 4,
           "void": 0,
           "not_run": 0,
-          "reach_rate": 1
+          "reach_rate": 1,
+          "covered": 4
         }
       },
       "preference": {

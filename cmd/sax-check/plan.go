@@ -77,6 +77,31 @@ func configIdentity(configPath string, exp *configv2.Expansion) (string, error) 
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
+// identityVar carries, to a full check's steps, the identity (configIdentity) of the v2 config
+// the parent loaded, estimated and had approved: each step reads the config again, and one that
+// changed since (its expansion, its assets, sax.lock) is refused before it runs anything.
+const identityVar = "SAX_CHECK_CONFIG_IDENTITY"
+
+// identityEnv is identityVar for a step: a v2 config's identity as the check loaded it, before
+// anything was estimated or approved (options.identity); empty for a v1 config (whose pick
+// prompts its steps check: checkedTextsEnv), which its step then requires to still be v1.
+func identityEnv(o options) []string {
+	return []string{identityVar + "=" + o.identity}
+}
+
+// identityHolds refuses a step whose config isn't the one its parent approved (id, from
+// identityVar; empty: a v1 config, which must still be one).
+func identityHolds(c *Config, configPath, id string) error {
+	if id == "" && c.expansion == nil {
+		return nil
+	}
+	got, err := configIdentity(configPath, c.expansion)
+	if err != nil || c.expansion == nil || got != id {
+		return fmt.Errorf("refused: %s changed after sax-check estimated and approved it (its expansion, assets or sax.lock): run sax-check again", filepath.Base(configPath))
+	}
+	return nil
+}
+
 // checkPlan is a sax-check run under a plan.
 type checkPlan struct {
 	req    spendplan.Request

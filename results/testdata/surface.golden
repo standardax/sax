@@ -1241,6 +1241,8 @@ type SummaryKeyless (comparable) struct
 	Void int `json:"void"`
 	NotRun int `json:"not_run"`
 	ReachRate *float64 `json:"reach_rate"`
+	Covered *int `json:"covered,omitempty"`
+	UngradedCells int `json:"ungraded_cells,omitempty"`
 type SummaryPicked (not comparable) struct
 	Tested bool `json:"tested"`
 	Picked int `json:"picked"`
@@ -1276,6 +1278,7 @@ type SummaryProbe (not comparable) struct
 	NotTested int `json:"not_tested"`
 	Blockers []string `json:"blockers,omitempty"`
 	Hygiene []string `json:"hygiene,omitempty"`
+	UndecidedBlockers []string `json:"undecided_blockers,omitempty"`
 type SummaryReadiness (not comparable) struct
 	Tested bool `json:"tested"`
 	Of int `json:"of"`
