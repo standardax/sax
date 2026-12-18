@@ -131,8 +131,9 @@ func TestExercisePhaseAtArrival(t *testing.T) {
 	stamps(t, e.lines(1), [][2]string{{ExerciseSource, "request:portal"}})
 }
 
-// A connection accepted while the exercise ran keeps carrying the app's requests as the phase
-// moves on: each is stamped with the phase at its arrival.
+// The app's requests as the phase moves on are each stamped with the phase at their arrival: the
+// proxy closes each of the app's connections after its exchange, so a client that would keep one
+// alive opens a new one, accepted in the later phase.
 func TestExerciseKeepAliveFollowsPhase(t *testing.T) {
 	e, write, _ := exerciseEnv(t, true)
 	get := func() { e.get("https://api.vendor.test/v1/items", "Authorization", "Bearer "+phKey) }
@@ -242,4 +243,53 @@ func TestExerciseOverStaysOver(t *testing.T) {
 	write(HostSpend{Exercise: "settle"})
 	get()
 	stamps(t, e.lines(4), [][2]string{{ExerciseSource, "settle"}, {"", ""}, {"", ""}, {"", ""}})
+}
+
+// A connection accepted while the host's file couldn't be read is uncertain for good: its
+// requests while an exercise runs are stamped PhaseUnknown (which voids the exercise), never the
+// agent's nor an ordinary phase, before or after a phase was first read.
+func TestExerciseUncertainAcceptance(t *testing.T) {
+	for _, before := range []bool{true, false} {
+		e, write, host := exerciseEnv(t, true)
+		if !before {
+			write(HostSpend{Exercise: "startup"})
+			e.client.CloseIdleConnections()
+			e.get("https://api.vendor.test/v1/items", "Authorization", "Bearer "+phKey)
+		}
+		if err := os.WriteFile(host, []byte("{half"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		c, err := net.Dial("tcp", e.proxy.Host)
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(100 * time.Millisecond) // accepted while the file is unreadable
+		write(HostSpend{Exercise: "request:portal"})
+		br := bufio.NewReader(c)
+		rawExchange(t, br, c, "GET http://api.vendor.test/v1/items HTTP/1.1\r\nHost: api.vendor.test\r\n\r\n")
+		c.Close()
+		ls := e.lines(map[bool]int{true: 1, false: 2}[before])
+		last := ls[len(ls)-1]
+		if last.Request.Source != ExerciseSource || last.Request.Phase != PhaseUnknown {
+			t.Errorf("before a phase %v: line %+v", before, last.Request)
+		}
+	}
+}
+
+// A transparent connection's request the proxy refuses is still stamped as the app's when the
+// connection was accepted during the exercise.
+func TestExerciseRefusalStamped(t *testing.T) {
+	host := filepath.Join(t.TempDir(), "host-spend.json")
+	b, _ := json.Marshal(HostSpend{Exercise: "request:portal"})
+	if err := os.WriteFile(host, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e := newSideEnv(t, Config{HostSpendFile: host, HasExercise: true}, echoAuth)
+	if _, _, err := e.plainDo(e.plainPort, "GET /v1/me HTTP/1.1\r\nHost: [::1]\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	ls := e.lines(1)
+	if q := ls[0].Request; q.Status != http.StatusBadRequest || q.Source != ExerciseSource || q.Phase != "request:portal" {
+		t.Errorf("line %+v", q)
+	}
 }

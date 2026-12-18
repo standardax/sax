@@ -46,7 +46,7 @@ func (p *Proxy) overRequestCap(source string) bool {
 		if c.grading {
 			return false
 		}
-		if h, ok := readHostFile(p.cfg.HostSpendFile); ok {
+		if h, ok := p.host.read(); ok {
 			if h.Grading {
 				c.grading = true
 				return false

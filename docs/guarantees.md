@@ -2546,7 +2546,12 @@ and the agent's processes and secrets out of the app's reach; what the app does 
   connection accepted while the host's file named an exercise phase, with the phase read when the request arrives,
   before its body. A request on a connection opened earlier (a kept-alive tunnel, a plain HTTP connection, a CONNECT
   sent on one, a transparent connection) stays the agent's; a phase the proxy can't read once the exercise began is
-  `unknown`, which voids the exercise (`TestExerciseOnlyNewConnections`, `TestExerciseConnectionsBeforeIt`,
+  `unknown`, which voids the exercise, and so is every request on a connection accepted while the host's file couldn't
+  be read, whatever later reads say (`TestExerciseUncertainAcceptance`). Each connection of the app's carries one
+  exchange (the proxy answers `Connection: close`): a request it pipelined or queued behind another before the phase
+  moved on is never read, and stamped, in the later phase (`TestExercisePipelinedExplicit`,
+  `TestExercisePipelinedTunnel`, `TestExercisePipelinedTransparent`). A transparent request the proxy refuses is still
+  stamped as the app's (`TestExerciseRefusalStamped`) (`TestExerciseOnlyNewConnections`, `TestExerciseConnectionsBeforeIt`,
   `TestExerciseKeepAliveFollowsPhase`, `TestExercisePhaseAtArrival`, `TestExerciseUnreadableFile`,
   `TestCollectExerciseUnknownPhase`). Once the agent's processes are stopped only the app is left in its container: a
   line from there between the app's start and its stop that the proxy didn't stamp voids the exercise (the proxy's own
@@ -2576,8 +2581,10 @@ and the agent's processes and secrets out of the app's reach; what the app does 
   (`TestAgentProcessesBeforeIsolation`).
 - The verify reads, with or without an exercise: without one, the read before runs just before the first turn, once
   Prepare and the session's start are done, so sax's own preparation is never read as the agent's change. Its reads go
-  on a meter of their own under what's left of the run's cap (the setup's, the proxy's and earlier reads' spend taken
-  off), and the read before the session's spend is shared with the proxy's cap; a read refused at the cap, one with no
+  on a meter of their own under what's left of the run's cap (the setup's, the proxy's, what its requests in flight
+  hold and earlier reads' spend taken off), and each phase's spend is shared with the proxy's cap on the agent's side,
+  never grading's own (`TestVerifySpendPostedBothPhases`, `TestHostSpendSidesApart`); a read refused at the cross-run
+  budget stops the run (`TestVerifyRefusalAtTheBudget`); a read refused at the cap, one with no
   answer or a 5xx, or a failed step is unavailable and voids the run, never the agent's failure (a record from before
   verify existed isn't graded on it); a step whose own condition (`expect`, a poll that ran out) refused the vendor's
   whole answer keeps that answer, with why. A step whose URL path names `{{run.token}}` reads only after the exercise,
@@ -2595,8 +2602,7 @@ transition read across the exercise in a Go suite is temporal, so a late effect 
 window; grading commands read the snapshot made before the exercise, not what the app changed; a slow legitimate
 call still in flight when settle's idle time passes may be cut off (raise `until_idle`), and one the proxy logs after
 the app's requests were collected voids the run; an app that fills the container's disk can make curl fail
-as sax's side (a void, not the app's failure); a refusal the proxy writes before reading a request (a CONNECT's, a
-transparent connection's) is the agent's line; a chatty app's processes count
-toward the process trace's bounds; with grading's own vendor cap, the spend of the verify read before the session
-comes off grading's allowance, not the agent's; and on Modal, the backend passes an exec's environment through its own command
+as sax's side (a void, not the app's failure); a refusal the proxy writes before reading a request (a CONNECT's) is
+the agent's line; a chatty app's processes count
+toward the process trace's bounds; and on Modal, the backend passes an exec's environment through its own command
 line inside the sandbox.

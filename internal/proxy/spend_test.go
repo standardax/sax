@@ -22,7 +22,9 @@ import (
 )
 
 // newSpender is the proxy's one spender, without GradeVendorUSD.
-func newSpender(cfg Config) *spender { return newSpending(cfg).agent }
+func newSpender(cfg Config) *spender {
+	return newSpending(cfg, &hostReader{file: cfg.HostSpendFile}).agent
+}
 
 func readSpend(t *testing.T, dir string) Spend {
 	t.Helper()
@@ -460,14 +462,18 @@ func TestSharedVendorCap(t *testing.T) {
 		t.Errorf("meter %+v, posted %d", s, posted)
 	}
 
-	// A host file that can't be read refuses the proxy's charges; one that's gone is nothing spent.
+	// A host file that can't be read refuses the proxy's charges, and so does one gone after it was
+	// seen (being replaced); one never written is nothing spent.
 	os.WriteFile(hostFile, []byte(`{"usd":`), 0o600)
 	sp := newSpender(Config{VendorUSD: 10, HostSpendFile: hostFile, Charges: cfg.Charges})
 	if sp.reserve(0.4) {
 		t.Error("an unreadable host spend was taken as none")
 	}
 	os.Remove(hostFile)
-	if !sp.reserve(0.4) {
+	if sp.reserve(0.4) {
+		t.Error("a host file gone after it was seen was taken as nothing spent")
+	}
+	if fresh := newSpender(Config{VendorUSD: 10, HostSpendFile: hostFile, Charges: cfg.Charges}); !fresh.reserve(0.4) {
 		t.Error("no host spend refused a charge")
 	}
 	// A proxy spend that can't be read (or is uncounted), or a post that fails, refuses the host's.
