@@ -3285,6 +3285,8 @@ type Wording struct {
         {{browser}}              World.Browser's Playwright websocket (ws://browser:…)
         {{runid}}                this run's ID
         {{run_date}}             the run's date, UTC, YYYY-MM-DD (Record.RunDate)
+        {{keyless}}              whether the run is keyless (sax run -keyless):
+                                 {{if keyless}}The key will be in …{{else}}The key is in …{{end}}
 
     Text with no actions is used as is. A different task (another book) is a
     different case, built in a loop when cases share a shape.

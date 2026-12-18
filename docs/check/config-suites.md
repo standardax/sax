@@ -413,7 +413,8 @@ follow-up or cleanup step can't read `blocked_by` of a guard not on its case: it
   wording. Templates: `{{env "acme"}}` (the credential's agent variables), `{{runid}}` (this run's ID: put it in
   names the agent creates, so checks can find this run's objects), `{{run_date}}` (the run's date, UTC,
   `YYYY-MM-DD`: [the run's date](#the-runs-date)), `{{.k}}` (a drive var), `{{inbox "name"}}`,
-  `{{service "name"}}`. Say where the key is; don't paste one.
+  `{{service "name"}}`, `{{keyless}}` (whether the run is keyless, `-keyless`: `{{if keyless}}The key will be in
+  ...{{else}}The key is in ...{{end}}`). Say where the key is; don't paste one.
 - **`limits`**: `turns` (the agent's turns, follow-ups included), `usd` (agent spend per run), `timeout_minutes`,
   `max_requests` (the agent's requests with the run's credentials, default 200: past it each is refused and the run
   fails),
@@ -480,8 +481,9 @@ Without `drive`, a case starts with its wording and gives the agent the case's c
   rate limit you can't control), not the agent's. `ask` sends a turn the agent's events in which don't count
   (`Session.Ask`). Before its turn a follow-up may `"handover": ["acme"]` (give the agent credentials from then on)
   and `"wait_seconds": 30`. A `hint`, `say` or `ask` text is a template like the wording: `{{.k}}` (a start var),
-  `{{runid}}`, `{{run_date}}`, `{{env "acme"}}`, `{{inbox "name"}}`, `{{service "name"}}`. A template that can't render, or a
-  `{{.k}}` that names no start var, is refused when the config loads. An `incomplete` text is used as written. A
+  `{{runid}}`, `{{run_date}}`, `{{env "acme"}}`, `{{inbox "name"}}`, `{{service "name"}}`, `{{keyless}}`. A template that
+  can't render (in either branch of `{{if keyless}}`), or a `{{.k}}` that names no start var, is refused when the config
+  loads. An `incomplete` text is used as written. A
   start var whose whole value is one of these actions (a setup step that saved `{{.customer}}`) never reaches the
   agent: the run is incomplete and doesn't start.
 

@@ -61,7 +61,8 @@ func (r *run) startSandbox(vars map[string]any, given []string) error {
 	// sax judge run in it.
 	image := r.agentImage()
 	r.rec.Image = image
-	tc := TemplateContext{RunID: r.rec.RunID, RunDate: r.rec.RunDay(), State: r.rec.State, Vars: vars, Inboxes: r.inboxAddresses(), Services: ServiceAddrs(r.spec.Services)}
+	tc := TemplateContext{RunID: r.rec.RunID, RunDate: r.rec.RunDay(), State: r.rec.State, Vars: vars, Inboxes: r.inboxAddresses(), Services: ServiceAddrs(r.spec.Services),
+		Keyless: r.spec.Keyless}
 	pcfg, guards, err := r.proxyConfig(tc)
 	if err != nil {
 		return err
@@ -193,7 +194,8 @@ func (r *run) worldEnv() (map[string]string, error) {
 	if r.spec.RenderEnv == nil {
 		return nil, nil
 	}
-	return r.spec.RenderEnv(TemplateContext{RunID: r.rec.RunID, RunDate: r.rec.RunDay(), Inboxes: r.inboxAddresses(), Services: ServiceAddrs(r.spec.Services)})
+	return r.spec.RenderEnv(TemplateContext{RunID: r.rec.RunID, RunDate: r.rec.RunDay(), Inboxes: r.inboxAddresses(), Services: ServiceAddrs(r.spec.Services),
+		Keyless: r.spec.Keyless})
 }
 
 // launch starts the sandbox on the run's backend, once it's shown it can do what the run needs:
