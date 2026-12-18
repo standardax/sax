@@ -1178,8 +1178,8 @@ func TestHelpAndUsage(t *testing.T) {
 	}
 	out.Reset()
 	errb.Reset()
-	if code := run(context.Background(), nil, &out, &errb); code != 2 || !strings.Contains(errb.String(), "usage: sax-check -config") {
-		t.Errorf("no -config: exit %d; stderr %q", code, errb.String())
+	if code := run(context.Background(), nil, &out, &errb); code != 2 || !strings.HasPrefix(errb.String(), commandTree) || out.Len() != 0 {
+		t.Errorf("bare: exit %d; stderr %q", code, errb.String())
 	}
 }
 

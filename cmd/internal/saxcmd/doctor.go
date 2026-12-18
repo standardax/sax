@@ -34,10 +34,10 @@ var doctorStages = []string{"find", "pick", "use"}
 // doctorCheck is one of doctor's lines: a gate item and the fix for a failure.
 type doctorCheck struct {
 	Stages []string `json:"stages"`
-	Name    string   `json:"name"`
-	Status  string   `json:"status"` // pass, warn or fail
-	Detail  string   `json:"detail"`
-	Fix     string   `json:"fix,omitempty"`
+	Name   string   `json:"name"`
+	Status string   `json:"status"` // pass, warn or fail
+	Detail string   `json:"detail"`
+	Fix    string   `json:"fix,omitempty"`
 }
 
 // doctorDocker checks that Docker's daemon answers (tests replace it).

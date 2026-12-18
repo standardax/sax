@@ -13,7 +13,7 @@ import (
 var oldFormRE = regexp.MustCompile("sax-check\"? suite\\b|sax-check\"? -static-only|sax-check\"? (crawl|inventory)\\b|sax-check\"? -config .*(-static-only|-report)\\b")
 
 // newFormRE are the new forms, which a pinned release from before them refuses.
-var newFormRE = regexp.MustCompile(`\.bin/sax-check"? (discover|preference|experience|test|doctor|instructions|report rebuild)\b`)
+var newFormRE = regexp.MustCompile(`\.bin/sax-check"? (discover|preference|experience|test|fix|validate|auth|help|doctor|instructions|report rebuild|report [^-])\b`)
 
 // oldFormsAllowed are the files that may name an old form: the old forms' own table, and the docs
 // of how sax-check works inside, where suite is still the entry point the new forms lower to.
