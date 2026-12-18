@@ -108,6 +108,9 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if g.format == "json" && (len(args) == 0 || !slices.Contains(ownFormat, args[0])) {
 		return runJSON(ctx, args, notes, stdout, stderr)
 	}
+	if g.format == "json" {
+		return runOwnJSON(ctx, args, stdout, stderr)
+	}
 	for _, n := range notes {
 		fmt.Fprintln(stderr, n)
 	}

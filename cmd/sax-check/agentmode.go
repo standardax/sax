@@ -304,6 +304,31 @@ func runCaptured(ctx context.Context, args []string, out, errw io.Writer) (code 
 	return run(ctx, args, wo, we)
 }
 
+// runOwnJSON runs a command that writes its own JSON (config, doctor, instructions): its stdout as
+// it is, or, when it wrote none, a result; and on a failure stderr's text as one envelope.
+func runOwnJSON(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	var out, errw capWriter
+	code := runCaptured(ctx, args, &out, &errw)
+	text := strings.TrimSpace(out.String())
+	env := envelopeOf(code, errw.String(), code == 2 && text == "")
+	if json.Valid([]byte(text)) && text != "" {
+		fmt.Fprintln(stdout, text)
+	} else {
+		res := result{OK: code == 0, Exit: code, Command: shownLine(args), Output: []string{}, Log: env.lines, Warnings: env.Warnings}
+		if text != "" {
+			res.Output = strings.Split(text, "\n")
+		}
+		if res.Log == nil {
+			res.Log = []string{}
+		}
+		printJSONLine(stdout, res)
+	}
+	if code != 0 {
+		printJSONLine(stderr, env)
+	}
+	return code
+}
+
 // printJSONLine writes v as one line of JSON.
 func printJSONLine(w io.Writer, v any) {
 	var b bytes.Buffer

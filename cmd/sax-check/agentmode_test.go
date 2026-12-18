@@ -211,3 +211,14 @@ func TestFormatJSONReview(t *testing.T) {
 		t.Errorf("cap: %v %d", big.cut, len(big.String()))
 	}
 }
+
+// TestOwnFormatJSONErrors: a command that writes its own JSON still fails as one envelope.
+func TestOwnFormatJSONErrors(t *testing.T) {
+	var out, errb bytes.Buffer
+	code := entry(context.Background(), []string{"--format", "json", "instructions", "kinds"}, &out, &errb)
+	var res result
+	var env envelope
+	if code != 2 || json.Unmarshal(out.Bytes(), &res) != nil || json.Unmarshal(errb.Bytes(), &env) != nil || env.Error.Type != "usage" || !strings.Contains(env.Error.Message, "kinds") {
+		t.Errorf("exit %d: %q / %q", code, out.String(), errb.String())
+	}
+}
