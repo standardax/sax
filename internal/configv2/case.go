@@ -68,15 +68,16 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 	setup := e.steps(c.Get("setup"), "setup", cc.sc)
 	cleanup := e.steps(c.Get("teardown"), "teardown", cc.sc)
 
+	// The errors the task asks for, before the facts: a fact proving by one reads them.
+	if ee := c.Get("expect_errors"); ee != nil {
+		e.expectErrors(ee, cc)
+	}
 	// Facts.
 	verify := e.facts(c.Get("verify"), cc, false)
 	advise := e.facts(c.Get("advise"), cc, true)
 	if cr := c.Get("criteria"); cr != nil {
 		e.criteria(cr, cc)
 		verify = append(verify, &fact{n: c, kind: "criteria", proves: true})
-	}
-	if ee := c.Get("expect_errors"); ee != nil {
-		e.expectErrors(ee, cc)
 	}
 	e.lintCase(c, cc, verify, cc.exercise != nil)
 
