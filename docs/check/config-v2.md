@@ -41,7 +41,7 @@ one with a starter app is [`examples/v2/veridex`](../../examples/v2/veridex).
 ## Commands
 
 ```bash
-sax-check config check      # every problem, each with its file, line and the fix
+sax-check config check      # every problem, each with its file, line and the fix (--fix: make the mechanical ones)
 sax-check config expand     # the config suite it expands into (-map: where each part came from)
 sax-check config flatten    # one file with the includes resolved (sax.flat.yaml), and its line map
 sax-check config schema     # the JSON Schema: point $schema or yaml-language-server at it
@@ -50,6 +50,20 @@ sax-check config schema     # the JSON Schema: point $schema or yaml-language-se
 Without `-config`, they use the one config file in the folder (`sax.yaml`, `sax.yml`, `sax.json` or
 `vendor.json`) and refuse when there are several. Every other command (`sax-check suite -mode cases -config
 sax.yaml -- validate`, `test`, `manifest`, `plan`, `run`) reads a v2 config as its expansion.
+
+## Fixes
+
+`config check --fix` makes the fixes that can't change what a config allows or proves, each an edit of the place its
+finding names, the rest of the file byte for byte as it was, and only in places it knows are text: a case's `task`
+(and its versions), `summary` and `follow_up`, and a setup or teardown step's `body`. There it quotes a value that
+starts with `{{` (`V-YAML-TEMPLATE`) and a value YAML 1.1 readers take for a boolean (`W-QUOTE`: `on`, `no`); a number
+another reader would retype is left to you, since quoting it changes what sax sends. It renames a misspelled key to
+config check's suggestion only to `product`, or in a case to `task`, `summary` or `docs`, and only when nothing
+under it is a key that matters (a guard, a key, a fact). Everything else (guards, keys, `class`, `live`, `local`,
+`allow`, `expect_errors`, the exercise, `criteria`, facts, matchers) it lists for you. Each edit's place is read from
+the parsed file; the file read as YAML must be the same everywhere else after the edit, and the config checked again
+must have lost the finding and gained nothing.
+`--dry-run` prints the edits as a diff and writes nothing. A file with CR line ends isn't edited.
 
 ## The file
 

@@ -38,7 +38,8 @@ func findConfig(dir string) (string, error) {
 
 const configUsage = `usage: sax-check config check|expand|flatten|schema [flags]
 
-  check    every problem with the config, its includes and its tests (exit 1 on an error)
+  check    every problem with the config, its includes and its tests (exit 1 on an error);
+           --fix makes the mechanical fixes first (--dry-run: shows them)
   expand   the v1 config-suite document a v2 config expands into
   flatten  one v2 file with the includes resolved, and its source map
   schema   the JSON Schema of v2 configs (-v1: of v1 config suites)`
@@ -59,9 +60,11 @@ func runConfigCmd(args []string, stdout, stderr io.Writer) int {
 	config := fs.String("config", "", "the config (default: the one config file in this folder: sax.yaml, sax.yml, sax.json or vendor.json)")
 	format := fs.String("format", "text", "text or json")
 	var out *string
-	var withMap *bool
+	var withMap, fix, dryRun *bool
 	switch sub {
 	case "check":
+		fix = fs.Bool("fix", false, "make the mechanical fixes (quoting a value, renaming a misspelled key), never one that touches a key's class, a secret, guards, allow, expect_errors or a proof fact")
+		dryRun = fs.Bool("dry-run", false, "with --fix, print the fixes as a diff and write nothing")
 	case "expand":
 		withMap = fs.Bool("map", false, "print the source map (JSON Pointer to file:line:col) instead of the document")
 	case "flatten":
@@ -104,6 +107,15 @@ func runConfigCmd(args []string, stdout, stderr io.Writer) int {
 	}
 	switch sub {
 	case "check":
+		if *dryRun && !*fix {
+			fmt.Fprintln(stderr, "--dry-run goes with --fix")
+			return 2
+		}
+		if *fix {
+			if code := configFix(path, *dryRun, stdout, stderr); code != 0 || *dryRun {
+				return code
+			}
+		}
 		return configCheck(path, *format, stdout, stderr)
 	case "expand":
 		exp, ds, code := expandOrSay(path, *format, stdout, stderr)
@@ -151,23 +163,34 @@ func expandOrSay(path, format string, stdout, stderr io.Writer) (*configv2.Expan
 // configCheck is config check: the v2 config's own findings, then what the v1 loader and the
 // config's tests find in its expansion. A v1 config gets the second part only.
 func configCheck(path, format string, stdout, stderr io.Writer) int {
-	b, err := os.ReadFile(path)
-	if err != nil {
+	if _, err := os.Stat(path); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	ds := checkDiagnostics(path)
+	printDiagnostics(ds, format, stdout)
+	if ds.HasErrors() {
+		return 1
+	}
+	return 0
+}
+
+// checkDiagnostics are every finding config check reports for the config at path.
+func checkDiagnostics(path string) configv2.Diagnostics {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return configv2.Diagnostics{{File: filepath.Base(path), Code: "V-LOAD", Level: configv2.Error, Message: err.Error()}}
+	}
 	v, _, err := configv2.DetectVersion(path, b)
 	if err != nil {
-		printDiagnostics(configv2.Diagnostics{{File: filepath.Base(path), Code: "V-VERSION", Level: configv2.Error, Message: err.Error()}}, format, stdout)
-		return 1
+		return configv2.Diagnostics{{File: filepath.Base(path), Code: "V-VERSION", Level: configv2.Error, Message: err.Error()}}
 	}
 	var ds configv2.Diagnostics
 	if v == 2 {
 		exp, found := configv2.Load(path)
 		ds = found
 		if exp == nil {
-			printDiagnostics(ds, format, stdout)
-			return 1
+			return ds
 		}
 	}
 	c, err := saxconfig.Open(path, nil)
@@ -180,8 +203,7 @@ func configCheck(path, format string, stdout, stderr io.Writer) int {
 		} else {
 			ds = append(ds, configv2.Diagnostic{File: filepath.Base(path), Code: "V-LOAD", Level: configv2.Error, Message: err.Error()})
 		}
-		printDiagnostics(ds, format, stdout)
-		return 1
+		return ds
 	}
 	for _, w := range c.Warnings {
 		if v == 2 && strings.HasPrefix(w.Message, "W-") {
@@ -198,11 +220,7 @@ func configCheck(path, format string, stdout, stderr io.Writer) int {
 				Message: fmt.Sprintf("the test %q fails: %s", r.Name, strings.Join(r.Failures, "; "))})
 		}
 	}
-	printDiagnostics(ds, format, stdout)
-	if ds.HasErrors() {
-		return 1
-	}
-	return 0
+	return ds
 }
 
 // printDiagnostics writes findings one a line, or as JSON; "no findings" when there are none.
