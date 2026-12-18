@@ -2,8 +2,6 @@ package configv2
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/standardax/sax/internal/pattern"
+	"github.com/standardax/sax/internal/saxrev"
 )
 
 // DefaultsRev names the defaults the expander fills in (limits, the go-ahead's text, the
@@ -29,8 +28,19 @@ type Expansion struct {
 	// Origins names, for each statement the expander generated, what generated it:
 	// "standard/<name>" or "v2/<fact>".
 	Origins map[string]string
-	// Digest is the SHA-256 of Document and DefaultsRev, hex: what an approved plan binds to.
+	// Digest is what an approved plan binds to, hex: the SHA-256 of DefaultsRev, SaxRev, Assets
+	// and Document (digestOf). Expand alone, which reads no folder, has no Assets in it; Load's
+	// does.
 	Digest string
+	// SaxRev is the sax that expanded it (saxrev.Rev): a release can change what a config means.
+	SaxRev string
+	// Assets are the folders the cases copy in (a repo, setup files), each with its digest:
+	// Load reads them through an os.Root on the config's folder. They're the expansion's, never
+	// the v1 document's.
+	Assets []Asset
+	// CaseAssets are the Assets each case copies in, by case ID: a v2 case's hash covers them
+	// (CaseIdentity).
+	CaseAssets map[string][]Asset
 	// Source is the config as read.
 	Source *Source
 }
@@ -51,6 +61,13 @@ func Load(path string) (*Expansion, Diagnostics) {
 	if exp == nil || d.failed() {
 		return nil, d.result()
 	}
+	// The folders a run copies in are part of what the config is: their digests are in the
+	// expansion's, so a plan approved for it doesn't stand for other files under the same names.
+	exp.Assets, exp.CaseAssets = hashAssets(src, d)
+	if d.failed() {
+		return nil, d.result()
+	}
+	exp.Digest = digestOf(exp.Document, exp.Assets, exp.SaxRev)
 	return exp, d.result()
 }
 
@@ -83,8 +100,8 @@ func expand(src *Source, d *diags) *Expansion {
 		return nil
 	}
 	b := w.buf.Bytes()
-	sum := sha256.Sum256(append(fmt.Appendf(nil, "defaults_rev %d\n", DefaultsRev), b...))
-	return &Expansion{Document: b, SourceMap: e.smap, Origins: e.origins, Digest: hex.EncodeToString(sum[:]), Source: src}
+	rev := saxrev.Rev()
+	return &Expansion{Document: b, SourceMap: e.smap, Origins: e.origins, Digest: digestOf(b, nil, rev), SaxRev: rev, Source: src}
 }
 
 // expander is one expansion: the tree, what it has written, and the findings.

@@ -152,7 +152,7 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	if mode == modeKeyed {
 		s.Preflight = keyedSuitePreflight(c, stderr) // once per run or fix, before its first run
 	}
-	if s.ConfigID, err = configIdentity(configPath); err != nil {
+	if s.ConfigID, err = configIdentity(configPath, c.expansion); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
@@ -830,7 +830,7 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 	}
 	cs := saxhook.Suite(c.Suite)
 	cs.Preflight = casesPreflight(cs, cfgDir, saxhook.ConfigPreflight(c), stderr) // once per run or fix, before its first run
-	if cs.ConfigID, err = configIdentity(configPath); err != nil {
+	if cs.ConfigID, err = configIdentity(configPath, c.Expansion); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}

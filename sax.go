@@ -234,6 +234,10 @@ type Suite struct {
 	// caseProofs are a config suite's test records by case ID (saxhook.CaseProofs): validate's
 	// candidate proofs, where a Go suite's assertions have ProvedBy.
 	caseProofs map[string][]Proof
+	// v2Identity is, for a suite expanded from a v2 config (saxhook.V2Identity), what each
+	// case's hash adds, by case ID: the defaults it was expanded with and its folders' digests.
+	// nil for any other suite.
+	v2Identity func(caseID string) string
 
 	// dir is the suite's directory (-suite-dir) once a command has read it: a relative World.Repo
 	// is read from it, as a run reads it ("": the working directory).

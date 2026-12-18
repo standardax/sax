@@ -129,7 +129,12 @@ func runConfigCmd(args []string, stdout, stderr io.Writer) int {
 			for _, p := range exp.Pointers() {
 				m[p] = exp.SourceMap[p].String()
 			}
-			printJSON(stdout, map[string]any{"digest": exp.Digest, "defaults_rev": configv2.DefaultsRev, "map": m, "origins": exp.Origins})
+			assets := exp.Assets
+			if assets == nil {
+				assets = []configv2.Asset{}
+			}
+			printJSON(stdout, map[string]any{"digest": exp.Digest, "defaults_rev": configv2.DefaultsRev, "sax_rev": exp.SaxRev,
+				"assets": assets, "map": m, "origins": exp.Origins})
 			return 0
 		}
 		stdout.Write(exp.Document)

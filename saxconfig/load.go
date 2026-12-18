@@ -162,6 +162,9 @@ func Open(path string, hooks Hooks) (*Config, error) {
 		return nil, err
 	}
 	cfg.Expansion = exp
+	// Each case's hash (sax.lock) covers the defaults it was expanded with and its folders'
+	// digests, beyond the v1 case it expands to.
+	saxhook.V2Identity(cfg.Suite, exp.CaseIdentity)
 	for _, w := range warns {
 		cfg.Warnings = append(cfg.Warnings, Problem{Path: w.File + ":" + strconv.Itoa(w.Line) + ":" + strconv.Itoa(w.Col), Message: w.Code + " " + w.Path + ": " + strings.TrimSuffix(w.Message, ".") + ". " + w.Fix})
 	}

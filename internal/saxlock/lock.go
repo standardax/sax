@@ -429,6 +429,10 @@ type HashInput struct {
 	// Dirs are the case's Repo, Grading, SetupFiles and skill directories ("" ones are skipped),
 	// and Sources its Case.Sources, relative to SuiteDir.
 	Dirs, Sources []string
+	// V2 is what a case from a v2 config's expansion adds (configv2.Expansion.CaseIdentity: the
+	// defaults it was expanded with, the digests of the folders it copies in); "" for any other
+	// case, whose hash is as it always was.
+	V2 string
 }
 
 // caseHashVersion is CaseHash's own version, hashed first: a change to what the hash covers or
@@ -505,6 +509,10 @@ func CaseHash(in HashInput) (hash, basis string, err error) {
 			}
 		}
 		parts = append(parts, "sources")
+	}
+	if in.V2 != "" {
+		fmt.Fprintf(h, "v2\n%d\n%s", len(in.V2), in.V2)
+		parts = append(parts, "v2")
 	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil)), strings.Join(parts, "+"), nil
 }

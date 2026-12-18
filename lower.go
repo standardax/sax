@@ -29,6 +29,7 @@ import (
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runner"
 	"github.com/standardax/sax/internal/sandbox"
+	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/internal/saxlock"
 	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/internal/srcscan"
@@ -907,6 +908,12 @@ func unsupportedFindings(c Case) []string {
 // accepted run still stands for it, sax accept's callbacks, and a run's options filled from the
 // lock.
 
+func init() {
+	saxhook.V2Identity = func(s any, ident func(caseID string) string) {
+		hookArg[*Suite](s, "V2Identity").v2Identity = ident
+	}
+}
+
 // caseHash hashes a case as sax collects it (saxlock.CaseHash): the manifest's view of it (fields,
 // assertions, Drive's turns on empty replies, Grade's commands; no file positions), its source
 // when src is the suite's, and the files of its Repo, Grading, SetupFiles and skill directories,
@@ -922,7 +929,13 @@ func caseHash(s *Suite, c Case, suiteDir string, src *srcscan.Pkg) (hash, basis 
 	for _, sk := range c.World.Skills {
 		dirs = append(dirs, sk.Dir)
 	}
-	return saxlock.CaseHash(saxlock.HashInput{Manifest: b, CaseID: c.ID, Src: src, SuiteDir: suiteDir, Dirs: dirs, Sources: c.Sources})
+	in := saxlock.HashInput{Manifest: b, CaseID: c.ID, Src: src, SuiteDir: suiteDir, Dirs: dirs, Sources: c.Sources}
+	if s.v2Identity != nil {
+		// A v2 config's case: the defaults it was expanded with and its folders' digests too.
+		// Every case of such a suite has one (configv2.Expansion.CaseIdentity).
+		in.V2 = s.v2Identity(c.ID)
+	}
+	return saxlock.CaseHash(in)
 }
 
 // acceptanceState is "" when an accepted run still stands for its case, else why not.
