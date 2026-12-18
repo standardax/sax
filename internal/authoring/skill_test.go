@@ -60,12 +60,18 @@ func TestSkillHardRules(t *testing.T) {
 	}
 }
 
-// TestSkillTopicsHaveRules: every topic the skill carries has rules, and every rule is a bullet.
+// TestSkillTopicsHaveRules: every topic the skill carries has rules, and every line of them is a
+// bullet or a bullet's continuation (two spaces), so nothing else slips into the skill.
 func TestSkillTopicsHaveRules(t *testing.T) {
 	for _, topic := range SkillTopics {
 		r, err := Rules(topic)
 		if err != nil || r == "" || !strings.HasPrefix(r, "- ") {
 			t.Errorf("%s: rules %q %v", topic, r, err)
+		}
+		for _, l := range strings.Split(r, "\n") {
+			if l != "" && !strings.HasPrefix(l, "- ") && !strings.HasPrefix(l, "  ") {
+				t.Errorf("%s: a rules line that isn't a bullet: %q", topic, l)
+			}
 		}
 	}
 }

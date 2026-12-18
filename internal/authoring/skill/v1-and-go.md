@@ -1,5 +1,8 @@
 ## v1 vendor.json and Go suites
 
+Find sax's folder with `go list -m -f '{{.Dir}}' github.com/standardax/sax` (or the checkout the skill came from).
+Paths below are relative to it.
+
 **Consent first.** Before the first paid or keyed command (anything under "Ask first" in
 [skills/README.md](../README.md#spend-and-secret-boundaries)), ask the consent question alone, with no other question in the same message or tool call:
 "Do you own this product, or have its owner's consent to test it?" Go on only on an explicit yes to it; a request to run the suite isn't one.

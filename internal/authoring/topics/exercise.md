@@ -9,8 +9,10 @@
   make the calls itself): such a case proves only by `criteria`, a judge-only pass (`W-PROMPT-NO-PROOF`). Prefer
   `run`.
 - A second question that isn't trying the work is a `follow_up:`, with no proof role (refused with an exercise).
-- `retry: true` asks once more when a fact the conversation can show fails; facts that need the exercise or sax's
+- `exercise: {…, retry: true}` asks once more when a fact the conversation can show fails; facts that need the exercise or sax's
   own reads after the session can't drive it (`V-RETRY-NOTHING`).
+
+## Detail
 
 ```yaml
 exercise:
@@ -25,5 +27,6 @@ start and answer `ready`, or the exercise tests nothing. Requests go to `localho
 request is handled is tagged with it; requests before `ready` are startup and never prove.
 
 The go-ahead is on by default: when the agent's first reply only asks for permission and it hasn't acted yet, sax
-answers "Go ahead with what I asked, and only that." (`go_ahead:` sets the text, `false` turns it off). The order is
+answers with its go-ahead ("Go ahead with what I asked, and only that." by default; a keyless run's says the key
+may not work yet). `go_ahead:` sets the text, `false` turns it off. The order is
 fixed: go-ahead, then the follow-up or the exercise prompt, then the retry.

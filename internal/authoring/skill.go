@@ -11,8 +11,8 @@ var SkillTopics = []string{"flow", "config", "tasks", "verify", "proof", "exerci
 // SkillPath is where the generated skill lives in sax's repository.
 const SkillPath = "skills/sax-author/SKILL.md"
 
-// Rules is a topic's "## Rules" section: its bullets, without the heading ("" without one). It runs
-// from the heading to the first line that is neither blank, a bullet nor a bullet's continuation.
+// Rules is a topic's "## Rules" section: its bullets, without the heading ("" without one), up to
+// the next heading.
 func Rules(topic string) (string, error) {
 	text, err := Text(topic)
 	if err != nil {
@@ -22,14 +22,10 @@ func Rules(topic string) (string, error) {
 	if !ok {
 		return "", nil
 	}
-	var out []string
-	for _, l := range strings.Split(after, "\n") {
-		if l != "" && !strings.HasPrefix(l, "- ") && !strings.HasPrefix(l, "  ") {
-			break
-		}
-		out = append(out, l)
+	if i := strings.Index(after, "\n#"); i >= 0 {
+		after = after[:i]
 	}
-	return strings.TrimSpace(strings.Join(out, "\n")), nil
+	return strings.TrimSpace(after), nil
 }
 
 // title is a topic's first heading's text.

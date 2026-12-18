@@ -9,6 +9,8 @@
   past a refusal, and never add `allow` entries the person didn't ask for.
 - Every real key has a `class` (`test` or `live`) and a `secret` reference; never a key's value in the file.
 
+## Detail
+
 Guards block requests the test account must never see. Declare them once at the top; a case can add guards, never
 remove one, and no automatic fix ever relaxes one.
 

@@ -6,6 +6,8 @@
   an `exercise` (`V-REPO-EXERCISE`).
 - Nothing in a repo or a reference may hold a key or name the product's competitors.
 
+## Detail
+
 A build case names a starter app in the config's folder: `repo: taskly` is `repo/taskly/`. sax copies it into the
 agent's workspace, and, for the exercise, prepares and starts it itself:
 

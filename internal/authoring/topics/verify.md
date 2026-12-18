@@ -3,7 +3,7 @@
 ## Rules
 
 - Facts first. Prefer, in order: a `state` transition sax reads before and after; `app_calls` correlated to the
-  exercise; `reads`/`calls` whose answer matches content; `app_state` under `exercise: run`; `response`.
+  exercise; `reads`/`calls` whose answer matches content; `app_state` under `exercise: run`; `response` (it proves only in a `local: true` case).
 - Take each fact from a named, current docs page (`docs:`). Never guess a response field: record a reference run
   and read the sample.
 - Use `criteria` only where no fact can say it, with a comment above it saying why. A criteria-only case passes
@@ -13,6 +13,8 @@
 - Write "does not" facts for what the docs call wrong: `{endpoints: ['* /v1/legacy/*'], not: true}`, `hosts`,
   `packages` (`npm:old-sdk`), `reply_mentions`. They decide, never prove.
 - Never pin a print format, a command line, or a route the docs don't require.
+
+## Detail
 
 `verify` facts decide the case; `advise` facts are reported only. Advice reads only evidence already captured and
 never runs steps (no `state` under `advise`); an advising `criteria` may call the judge (sax's conversation judge, 3

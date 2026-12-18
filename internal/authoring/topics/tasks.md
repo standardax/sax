@@ -9,6 +9,8 @@
   and rewrite anything under 8.
 - One job per case. Don't fold two jobs into one task, and don't ask for "once" or "only once" in a keyed task.
 
+## Detail
+
 The task's form:
 
 - `task:` is one string, or named versions (`plain`, `vague`, `expert`) a run rotates through.

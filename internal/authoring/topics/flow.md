@@ -9,8 +9,13 @@
 - Give every case a reference (`reference: <folder>` under `reference/`: a `start.sh`, or an `app.patch` for a
   starter repo) that does the task the documented way. `experience record` runs it.
 - Stop for a person before anything runs live. They read `sax-check experience manifest` (the suite in words) and
-  `plan`, and approve; the approval code is bound to this exact config.
+  `plan`. Pass `-approve <code>` only after the person's own chat message approves that manifest and plan, never
+  because you ran `manifest` and saw the code; the code binds the approval to this exact config.
+- A job that needs an MCP server attached to the agent, or a person's OAuth sign-in, isn't in v2 yet: write it in a
+  v1 `vendor.json` config suite (the sax-author skill's "v1 vendor.json and Go suites").
 - After `sax-check experience record`, the person reviews the recorded evidence before any agent runs.
+
+## Detail
 
 The flow, start to finish:
 
@@ -22,6 +27,6 @@ The flow, start to finish:
 4. A person approves the manifest and plan (`instructions approval`).
 5. `sax-check experience record -approve <code>` runs each case's baseline (nothing done: no proving fact may hold)
    and its reference (every fact must hold), and writes the samples and the tests generated from them. It reads the
-   vendor with the case's test key and samples the judge for `criteria`, with no `-max-usd`: it needs the person's
-   yes, as `validate -live` does.
+   vendor with the case's key (a live one only with the person's `-allow-live`) and samples the judge for
+   `criteria`, with no `-max-usd`: it needs the person's yes, as `validate -live` does.
 6. The person reviews the samples; then `sax-check experience run` runs agents.

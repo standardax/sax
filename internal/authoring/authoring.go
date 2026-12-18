@@ -40,7 +40,7 @@ var exampleRE = regexp.MustCompile(`\{\{example ([a-z-]+)\}\}`)
 // Text is a topic's text, its examples written in.
 func Text(topic string) (string, error) {
 	if !slices.Contains(Topics, topic) {
-		return "", fmt.Errorf("no topic %q: the topics are %s", topic, strings.Join(Topics, ", "))
+		return "", fmt.Errorf("no topic %q: the topics are %s; or skill, the whole skill", topic, strings.Join(Topics, ", "))
 	}
 	b, err := files.ReadFile("topics/" + topic + ".md")
 	if err != nil {
