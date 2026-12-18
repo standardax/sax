@@ -25,8 +25,9 @@ import (
 // The exercise: after the agent's last turn, sax tries the work the way a user would. Every
 // process of the agent's is stopped and checked gone (the same isolation grading commands get),
 // the run's token is made, the app is started as the agent's user with a minimal environment,
-// sax waits for it to answer ready, sends it each request and waits for it to settle. Then the
-// window closes (phase shutdown), the vendor's state is read after it, and the app is stopped.
+// sax waits for it to answer ready, sends it each request and waits for it to settle, checking it
+// is still running. Then the app is frozen, the window closes (phase shutdown), the vendor's state
+// is read after it, the app is stopped, and sax waits for the proxy's last lines of it.
 // The proxy stamps every request it gets meanwhile from the agent's container, on a connection
 // opened since the exercise began, with Source "exercise" and the phase sax wrote to the host's
 // file (proxy.HostSpend.Exercise), read when the request arrives, on its own clock: nothing the
@@ -69,19 +70,40 @@ const (
 	exerciseTeardown  = 5 * time.Minute // the read after (polled at most 2 minutes), stopping the app, its log and the proxy's last lines
 	exerciseFileRead  = 30 * time.Second
 	exerciseCurl      = "/usr/bin/curl"
+	// exerciseMaxRun bounds the app's part of the exercise (ready, the requests, settle) whatever
+	// its declared waits add up to: past it the exercise is void, and the run's lock is never
+	// held for hours by an app that hangs.
+	exerciseMaxRun = 30 * time.Minute
+	// exerciseQuietMax bounds the wait, once the app is stopped, for the proxy to write the
+	// lines of requests still in flight (exerciseQuiet without a new one).
+	exerciseQuietMax = 30 * time.Second
+	// exerciseStopTimeout bounds stopping the app, its log and its folder: its own allowance,
+	// apart from the read after's.
+	exerciseStopTimeout = 5 * time.Minute
 )
 
+// exerciseQuiet is how long the proxy must write no new line of the app's before the exercise's
+// lines are taken (a variable for tests).
+var exerciseQuiet = 2 * time.Second
+
 // exerciseBudget is the most an exercise can take: ready, every request's wait (and the exec's
-// own margin), settle, and a margin; 0 without one.
+// own margin), settle and a margin, at most exerciseMaxRun; then the teardown (the read after, the
+// stop, the proxy's last lines); 0 without one.
 func exerciseBudget(spec *ExerciseSpec) time.Duration {
 	if spec == nil {
 		return 0
 	}
-	d := spec.ReadyWithin + spec.SettleWithin + exerciseSlack + exerciseTeardown
+	return exerciseRunBudget(spec) + exerciseTeardown + exerciseStopTimeout + exerciseQuietMax
+}
+
+// exerciseRunBudget is the app's part of the exercise: ready, the requests and settle, with a
+// margin, at most exerciseMaxRun.
+func exerciseRunBudget(spec *ExerciseSpec) time.Duration {
+	d := spec.ReadyWithin + spec.SettleWithin + exerciseSlack
 	for _, q := range spec.Requests {
 		d += q.Within + 10*time.Second
 	}
-	return d
+	return min(d, exerciseMaxRun)
 }
 
 // runTokenTmpl is the run token's template, spaces inside the braces allowed.
@@ -197,9 +219,9 @@ func (r *run) exerciseSidecars() string {
 
 // exercise runs the case's exercise (Spec.Exercise) and records it in rec.Exercise, with the
 // verify reads before and after it. Its timeline: isolation (Isolated), the run's token, the read
-// before, the app's start (Start), ready (ReadyAt), the requests, settle; then the window closes
-// (phase shutdown, End), the read after, the app is signaled to stop (Stopping), stopped, the
-// proxy's last lines collected and the phase cleared.
+// before, the app's start (Start), ready (ReadyAt), the requests, settle; then the app is frozen,
+// the window closes (phase shutdown, End), the read after, the app is signaled to stop (Stopping),
+// stopped, the proxy's last lines awaited and collected, and the phase cleared.
 func (r *run) exercise() {
 	spec := r.spec.Exercise
 	e := &rec.Exercise{Start: time.Since(r.rec.Started)}
@@ -257,7 +279,7 @@ func (r *run) exercise() {
 	}
 	// The run's context, bounded by the exercise's budget: a canceled run (or a lost lease)
 	// stops it. The teardown has its own bound, detached from both.
-	ctx, cancel := context.WithTimeout(r.runCtx(), exerciseBudget(spec))
+	ctx, cancel := context.WithTimeout(r.runCtx(), exerciseRunBudget(spec))
 	pgid := 0
 	func() {
 		defer func() {
@@ -314,12 +336,37 @@ func (r *run) runApp(ctx context.Context, agent, root execFn, spec *ExerciseSpec
 			return pgid
 		}
 	}
+	if !r.appUp(ctx, agent, pgid, e, "after it answered the last request") {
+		return pgid
+	}
 	if err := r.setExercisePhase(rec.PhaseSettle); err != nil {
 		r.exerciseVoid(e, "the proxy couldn't be told the requests were sent: %v", err)
 		return pgid
 	}
 	r.settle(ctx, spec, e)
+	if e.Void == "" {
+		r.appUp(ctx, agent, pgid, e, "while it settled")
+	}
 	return pgid
+}
+
+// appUp checks the app's process group is still running: an app that exited (when) failed the
+// exercise, and one sax couldn't check voids it; false either way.
+func (r *run) appUp(ctx context.Context, agent execFn, pgid int, e *rec.Exercise, when string) bool {
+	up, err := alive(ctx, agent, pgid)
+	if err != nil {
+		if ctx.Err() != nil {
+			r.exerciseVoid(e, "the run ended while the app ran")
+		} else {
+			r.exerciseVoid(e, "sax couldn't tell whether the app was running: %v", err)
+		}
+		return false
+	}
+	if !up {
+		e.Failed = "the app exited " + when
+		return false
+	}
+	return true
 }
 
 // runCtx is the run's context (canceled when the run is: Ctrl-C, a lost lease).
@@ -330,28 +377,37 @@ func (r *run) runCtx() context.Context {
 	return r.ctx
 }
 
-// endExercise closes the exercise's window and stops the app: phase shutdown (never proves), End,
-// every process of the agent's user frozen, the verify read after (only for an exercise that ran
-// and isn't void), Stopping just before the app is signaled, the stop, the proxy's last lines, and the phase cleared. A failed write of
+// endExercise closes the exercise's window and stops the app: every process of the agent's user
+// frozen (checked), phase shutdown (never proves), End, the verify read after (only for an exercise
+// that ran and isn't void, on a run not canceled), Stopping just before the app is signaled, the
+// stop, the proxy's last lines, and the phase cleared. A failed write of
 // either phase marks the run incomplete: the proxy may still stamp later requests as the
 // exercise's.
 func (r *run) endExercise(e *rec.Exercise, agent, root execFn, pgid int) {
+	ctx, cancel := context.WithTimeout(r.detached(), exerciseTeardown)
+	defer cancel()
+	// Every process of the agent's user is frozen (SIGSTOP), and checked stopped, before the
+	// window closes: nothing the app does lands between the close and the read after, nor in the
+	// shutdown phase while it still runs.
+	frozen := r.freezeApp(ctx, agent, e)
 	if err := r.setExercisePhase(rec.PhaseShutdown); err != nil {
 		r.exerciseVoid(e, "the proxy couldn't be told the exercise was ending: %v", err)
 		r.markIncomplete("the proxy couldn't be told the exercise was ending: " + r.redactedErr(err).Error())
 	}
 	e.End = time.Since(r.rec.Started)
-	ctx, cancel := context.WithTimeout(r.detached(), exerciseTeardown)
-	defer cancel()
-	// Every process of the agent's user is frozen (SIGSTOP) before the read after: nothing the app
-	// queued can change the vendor between the window's close and that read.
-	frozen := r.freezeApp(ctx, agent, e)
-	if e.Ran && e.Void == "" && frozen {
+	if e.Ran && e.Void == "" && frozen && r.runCtx().Err() == nil {
 		r.verify(PhaseAfter)
 		r.readAppState(ctx, agent, PhaseAfter) // snapshot B: the app frozen, before it's stopped
+	} else if e.Ran && e.Void == "" && frozen && r.hooks.Verify != nil {
+		r.verifySkipped = true // canceled (Ctrl-C, a lost lock): the vendor isn't read again
 	}
 	e.Stopping = time.Since(r.rec.Started)
-	r.stopApp(ctx, agent, root, pgid, e)
+	// Stopping has its own allowance: a read after that took the teardown's never leaves the app
+	// running.
+	sctx, scancel := context.WithTimeout(r.detached(), exerciseStopTimeout)
+	defer scancel()
+	r.stopApp(sctx, agent, root, pgid, e)
+	r.awaitQuiet(e)
 	r.collectExercise(e)
 	if err := r.setExercisePhase(""); err != nil {
 		r.exerciseVoid(e, "the proxy couldn't be told the exercise ended: %v", err)
@@ -619,12 +675,13 @@ func readBounded(ctx context.Context, root execFn, file string, n int) ([]byte, 
 	return res.Stdout, nil
 }
 
-// parseHeaders reads curl's dumped headers: the last response's (after any 1xx).
+// parseHeaders reads curl's dumped headers: the last response's (after any 1xx), the last block
+// that starts with a status line; a block after it (a chunked answer's trailers) isn't one.
 func parseHeaders(b []byte) map[string][]string {
 	blocks := strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n\n")
 	last := ""
 	for _, bl := range blocks {
-		if strings.TrimSpace(bl) != "" {
+		if bl = strings.TrimLeft(bl, "\n"); strings.HasPrefix(bl, "HTTP/") {
 			last = bl
 		}
 	}
@@ -685,14 +742,50 @@ func (r *run) settle(ctx context.Context, spec *ExerciseSpec, e *rec.Exercise) {
 func (r *run) freezeApp(ctx context.Context, agent execFn, e *rec.Exercise) bool {
 	fctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	// kill -1 signals every process the user may signal but the shell itself.
-	res, err := agent(fctx, []string{"/bin/sh", "-c", `kill -s STOP -1 2>/dev/null; :`}, sandbox.ExecOptions{Dir: "/", Env: sandbox.SystemEnv()})
+	res, err := agent(fctx, []string{"/bin/sh", "-c", freezeScript}, sandbox.ExecOptions{Dir: "/", Env: sandbox.SystemEnv()})
 	if err != nil || res.ExitCode != 0 {
-		r.exerciseVoid(e, "the app couldn't be frozen before the read after it (exit %d, %v)", res.ExitCode, err)
+		why := strings.TrimSpace(string(res.Stderr))
+		if err != nil {
+			why = err.Error()
+		}
+		r.exerciseVoid(e, "the app couldn't be frozen before the read after it (exit %d: %s)", res.ExitCode, why)
 		return false
 	}
 	return true
 }
+
+// freezeScript, run as the agent's user, stops (SIGSTOP) every process that user may signal but
+// itself (kill -1), then checks every task of the user's (its own uid, read from /proc) is stopped
+// or gone, until one scan finds none running; it fails when some still run after its rounds. An
+// app that already exited leaves nothing to stop: that isn't a failure (the exercise checks its
+// liveness itself). Shell builtins only, but /bin/sleep between rounds (done before each scan).
+const freezeScript = `self=$$ me=
+while read -r k v rest; do case $k in Uid:) me=$v ;; esac; done </proc/$$/status
+if [ -z "$me" ] || [ "$me" = 0 ]; then echo "the freeze can't read its own uid, or runs as root" >&2; exit 4; fi
+scan() {
+	n=0 left=
+	for d in /proc/[0-9]*; do
+		if [ "${d#/proc/}" = "$self" ]; then continue; fi
+		for t in "$d"/task/[0-9]*; do
+			uids= state= name=
+			while read -r k v rest; do
+				case $k in Name:) name=$v ;; State:) state=$v ;; Uid:) uids=" $v $rest " ;; esac
+			done 2>/dev/null <"$t/status" || continue
+			case $uids in *" $me "*) ;; *) continue ;; esac
+			case $state in T|t|Z|X) ;; *) n=$((n + 1)) left="$left ${t#/proc/}:$name:$state:$uids"; break ;; esac
+		done
+	done
+}
+i=0
+while [ $i -lt 20 ]; do
+	kill -STOP -1 2>/dev/null
+	scan
+	if [ $n = 0 ]; then exit 0; fi
+	/bin/sleep 0.1
+	i=$((i + 1))
+done
+echo "$n of the agent's user's processes are still running:$left" >&2
+exit 1`
 
 // stopApp stops the app: SIGTERM to its process group (every process of the agent's user let go
 // of its freeze, SIGCONT, so its shutdown runs), SIGKILL after a grace, then every process
@@ -702,7 +795,7 @@ func (r *run) stopApp(ctx context.Context, agent, root execFn, pgid int, e *rec.
 	sys := sandbox.ExecOptions{Dir: "/", Env: sandbox.SystemEnv()}
 	if pgid > 1 {
 		group := "-" + strconv.Itoa(pgid)
-		_, _ = agent(ctx, []string{"/bin/sh", "-c", `kill -s TERM -- "$1"; kill -s CONT -1 2>/dev/null; :`, "sh", group}, sys)
+		_, _ = agent(ctx, []string{"/bin/sh", "-c", `kill -s TERM -- "$1"; kill -CONT -1 2>/dev/null; :`, "sh", group}, sys)
 		for end := time.Now().Add(exerciseStopGrace); time.Now().Before(end); {
 			if up, err := alive(ctx, agent, pgid); err != nil || !up {
 				break
@@ -764,11 +857,16 @@ func (r *run) collectExercise(e *rec.Exercise) {
 	lines := append(r.exerciseLines, other...)
 	r.exerciseLines = nil
 	var rest []rec.Request
+	unstamped := 0
 	for _, q := range lines {
-		if q.Source == SourceExercise {
+		switch {
+		case q.Source == SourceExercise:
 			q.Turn = ""
 			e.Requests = append(e.Requests, q)
-		} else {
+		default:
+			if unstampedInWindow(e, q) {
+				unstamped++
+			}
 			rest = append(rest, q)
 		}
 	}
@@ -777,6 +875,74 @@ func (r *run) collectExercise(e *rec.Exercise) {
 	if slices.ContainsFunc(e.Requests, func(q rec.Request) bool { return q.Phase == rec.PhaseUnknown }) {
 		r.exerciseVoid(e, "the proxy couldn't read the exercise's phase for a request the app made")
 	}
+	if unstamped > 0 {
+		r.exerciseVoid(e, "%d request(s) from the agent's container reached the proxy during the exercise without its mark", unstamped)
+	}
+	r.exerciseCollected = true
+}
+
+// unstampedInWindow reports whether q, a line the proxy didn't stamp as the exercise's, came
+// from the agent's container between the app's start and its stop: once every process of the
+// agent's was stopped, only the app is left there, so such a line means the proxy couldn't tell
+// it was the app's (a failed read of its file when the connection was accepted). The harness's
+// own traffic, and the proxy's own refusal of a CONNECT (a lookup that failed, a refused address,
+// a tunnel closed idle, written before any request in it), aren't.
+func unstampedInWindow(e *rec.Exercise, q rec.Request) bool {
+	if q.Harness || q.Source != "shell" || q.Method == "CONNECT" {
+		return false
+	}
+	return q.At >= e.Start && (e.Stopping == 0 || q.At <= e.Stopping)
+}
+
+// awaitQuiet, once the app is stopped, waits for the proxy to write the lines of requests still
+// in flight: until no new line of the app's (stamped as the exercise's) came for exerciseQuiet,
+// at most exerciseQuietMax. The lines read go with the exercise's (collectExercise); one written
+// later still voids it (lateExercise).
+func (r *run) awaitQuiet(e *rec.Exercise) {
+	deadline := time.Now().Add(exerciseQuietMax)
+	quiet := time.Now()
+	for time.Since(quiet) < exerciseQuiet && time.Now().Before(deadline) {
+		time.Sleep(min(exerciseQuiet/4, time.Until(deadline)))
+		harness, other, err := r.newRequests()
+		if err != nil {
+			return // collectExercise reads again, and voids on a failure
+		}
+		r.addRequests(harness)
+		if slices.ContainsFunc(other, func(q rec.Request) bool { return q.Source == SourceExercise }) {
+			quiet = time.Now()
+		}
+		r.exerciseLines = append(r.exerciseLines, other...)
+	}
+	if time.Since(quiet) < exerciseQuiet {
+		r.exerciseVoid(e, "the app's requests were still reaching the proxy %s after it was stopped", exerciseQuietMax)
+	}
+}
+
+// lateExercise takes, from lines the proxy wrote after the exercise's were collected (during
+// grading, after the sandbox stopped), those it stamped as the app's: they go with the
+// exercise's requests, and the exercise is void, since its record was judged complete without
+// them (a forbidden call among them would escape the never checks). The rest are returned.
+func (r *run) lateExercise(qs []rec.Request) []rec.Request {
+	e := r.rec.Exercise
+	if e == nil || !r.exerciseCollected {
+		return qs
+	}
+	var rest []rec.Request
+	late := 0
+	for _, q := range qs {
+		if q.Source != SourceExercise {
+			rest = append(rest, q)
+			continue
+		}
+		q.Turn = ""
+		e.Requests = append(e.Requests, q)
+		late++
+	}
+	if late > 0 {
+		slices.SortStableFunc(e.Requests, func(a, b rec.Request) int { return cmp.Compare(a.At, b.At) })
+		r.exerciseVoid(e, "%d of the app's requests reached the proxy's record after the exercise's were collected", late)
+	}
+	return rest
 }
 
 // SourceExercise is the source the proxy stamps on the exercised app's requests.

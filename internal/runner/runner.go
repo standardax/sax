@@ -369,6 +369,9 @@ type run struct {
 	// exerciseSkipped is set when the case has an exercise and it didn't run, or ran on a record
 	// sax couldn't read whole: record.json's Unobserved.
 	exerciseSkipped bool
+	// exerciseCollected is set once the exercise's lines were taken (collectExercise): a line the
+	// proxy stamped as the app's after that voids it (lateExercise).
+	exerciseCollected bool
 	// hostSpend is what the run last wrote to the proxy's host file, under hostMu
 	// (writeHostSpend): each writer changes its own fields and keeps the rest.
 	hostMu    sync.Mutex
@@ -518,9 +521,6 @@ func newRun(ctx context.Context, spec Spec, hooks Hooks, h *harness) (*run, erro
 	}
 	r.rec.SuiteRev = spec.SuiteRev
 	r.rec.SaxRev = saxrev.Rev()
-	if spec.Exercise != nil {
-		r.rec.RunToken = newRunToken() // never in the agent's environment, prompt or files
-	}
 	r.rec.RequestCap = max(spec.MaxRequests, 0)
 	r.rec.Candidates = spec.Candidates
 	if err := r.keylessStart(); err != nil {

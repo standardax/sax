@@ -725,6 +725,7 @@ func (r *run) lateRequests() {
 	}
 	harness, other, _ := r.newRequests() // the session is graded: a failed read is only noted
 	r.addRequests(harness)
+	other = r.lateExercise(other)
 	if len(other) > 0 {
 		r.notes = append(r.notes, fmt.Sprintf("%d request(s) reached the proxy after the session's were recorded: they're in proxy/out/requests.jsonl, not the record", len(other)))
 	}
