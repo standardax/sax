@@ -56,7 +56,9 @@ and the config's tests (`V-TEST`), and `W-PREFERENCE-GUARDS`. `config expand` wr
 nothing on stderr when the config is clean. `config flatten` loads the config as every command does first (its
 folders included), then the flattened file against the same folder, and writes only when the two expand, and
 digest, alike; it never writes over one of the config's files (by name, or a hard link to one) or a file it didn't
-write, and stages both files before renaming them in. `--format json` prints `{config, map, digest}`.
+write: the map records the flattened file's SHA-256 (`file_sha256`), and a flattened file is replaced only while it
+matches, so an edited one (its header kept) is left alone. It stages both files, no more readable than the config's
+own files or the ones they replace, before renaming them in. `--format json` prints `{config, map, digest}`.
 
 Without `-config`, they use the one config file in the folder (`sax.yaml`, `sax.yml`, `sax.json` or
 `vendor.json`) and refuse when there are several. Every other command (`sax-check experience validate -config
@@ -74,11 +76,17 @@ under it is a key that matters (a guard, a key, a fact). Everything else (guards
 `allow`, `expect_errors`, the exercise, `criteria`, facts, matchers) it lists for you. Each edit's place is read from
 the parsed file; the file read as YAML must be the same everywhere else after the edit, and the config checked again
 must have lost the finding and gained nothing. In a file YAML couldn't read before the edit (a `{{` it stopped at),
-a quote is refused inside a flow collection (`[...]`, `{...}`) and whenever the text beside its templates holds
-`, [ ] { } #` or `: `, or ends in `:`. Edits are checked on a copy of what config check reads (the config's files, the folders and
-records it names), never of the whole folder.
+a quote is refused inside a flow collection (`[...]`, `{...}`, open at its place from the file's first line) and
+whenever the text beside its templates holds `, [ ] { } #` or `: `, or ends in `:`. Edits are checked on a copy of
+what config check reads (the config's files, the folders whole and the records it names), never of the whole
+folder, made by content (two names of one file stay one): a record read through a link inside the folder is copied as
+its file, and any other link (a starter repo's included), anything but a plain file or folder, anything it can't
+read, more than 100,000 entries or 1 GiB, or a config that is itself a link, refuses `--fix`. Every read and
+write goes through a root on the folder or the copy, never through a link or a FIFO, and the fixed files are staged
+under random names and renamed in once every original is checked unchanged.
 `--dry-run` prints the edits and config check's findings on the fixed config, writes nothing, and exits as config
-check would (1 when an error is left). A diff line shows the edit and a little around it, never the whole line.
+check would (1 when an error is left). An edit shows as its place (`file:line:col`), the old value and the new one,
+never the rest of its line.
 `--format json` prints one object (`fixes`, `not_fixed`, `written`, `diagnostics`, `errors`). A file with CR line ends
 isn't edited; a write that fails part way names the files it wrote.
 

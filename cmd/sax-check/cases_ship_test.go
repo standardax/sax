@@ -321,4 +321,42 @@ func TestSamplesWriteInsideTheFolder(t *testing.T) {
 	if code, out := casesRun(t, cfg, "samples", "import", rec, "-o", "samples/x.json"); code != 0 {
 		t.Errorf("-o samples/x.json: exit %d\n%s", code, out)
 	}
+	// Never over the config itself, or a hard link to it under another name.
+	before := mustRead(t, cfg)
+	if code, out := casesRun(t, cfg, "samples", "import", rec, "-o", filepath.Base(cfg)); code != 2 || !strings.Contains(out, "one of the config's own files") {
+		t.Errorf("-o the config: exit %d\n%s", code, out)
+	}
+	if err := os.Link(cfg, filepath.Join(dir, "samples", "linked.json")); err == nil {
+		if code, out := casesRun(t, cfg, "samples", "import", rec, "-o", "samples/linked.json"); code != 2 {
+			t.Errorf("-o a hard link to the config: exit %d\n%s", code, out)
+		}
+	}
+	if mustRead(t, cfg) != before {
+		t.Fatal("the config was written over")
+	}
+	// A sample already there is replaced, never written through: a hard link to it elsewhere
+	// keeps what it held.
+	outside := filepath.Join(t.TempDir(), "kept.json")
+	if err := os.Link(filepath.Join(dir, "samples", "x.json"), outside); err == nil {
+		kept := mustRead(t, outside)
+		rec2 := filepath.Join(t.TempDir(), "record.json")
+		os.WriteFile(rec2, []byte(`{"case": "use/note", "run_id": "r2", "turns": [{"name": "start", "reply": "another reply"}]}`), 0o644)
+		code, out := casesRun(t, cfg, "samples", "import", rec2, "-o", "samples/x.json")
+		if code != 0 || mustRead(t, outside) != kept || mustRead(t, filepath.Join(dir, "samples", "x.json")) == kept {
+			t.Errorf("over a hard-linked sample: exit %d\n%s", code, out)
+		}
+	}
+	// A private sample stays private when it's replaced.
+	os.Chmod(filepath.Join(dir, "samples", "x.json"), 0o600)
+	if code, out := casesRun(t, cfg, "samples", "import", rec, "-o", "samples/x.json"); code != 0 {
+		t.Errorf("over a private sample: exit %d\n%s", code, out)
+	}
+	if fi, err := os.Stat(filepath.Join(dir, "samples", "x.json")); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("the private sample's mode: %v %v", fi.Mode(), err)
+	}
+	for _, e := range mustList(t, filepath.Join(dir, "samples")) {
+		if strings.Contains(e, ".sax-sample-") {
+			t.Errorf("a staged file was left: %s", e)
+		}
+	}
 }

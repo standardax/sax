@@ -1006,16 +1006,64 @@ func runSamplesCmd(c *saxconfig.Config, args []string, stdout, stderr io.Writer)
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	if fi, err := root.Lstat(rel); err == nil && !fi.Mode().IsRegular() {
-		fmt.Fprintf(stderr, "-o %s: not a regular file (a symlink is refused)\n", out)
-		return 2
+	perm := os.FileMode(0o644)
+	if fi, err := root.Lstat(rel); err == nil {
+		perm &= fi.Mode().Perm() | 0o600 // no more readable than the sample it replaces
+		if !fi.Mode().IsRegular() {
+			fmt.Fprintf(stderr, "-o %s: not a regular file (a symlink is refused)\n", out)
+			return 2
+		}
+		if configFileAt(c, root, fi) {
+			fmt.Fprintf(stderr, "-o %s: one of the config's own files (the config or an include): name a sample file\n", out)
+			return 2
+		}
 	}
-	if err := root.WriteFile(rel, res, 0o644); err != nil {
+	if err := stageInto(root, rel, res, perm); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
 	fmt.Fprintf(stdout, "wrote %s: add a test with \"record_file\": %q and \"expect\": {\"passed\": true}\n", out, out)
 	return 0
+}
+
+// configFileAt reports whether fi, a file in the config's folder (root), is one of the config's
+// own files, by identity (a hard link under another name too): the config, or a v2 config's
+// include.
+func configFileAt(c *saxconfig.Config, root *os.Root, fi os.FileInfo) bool {
+	if own, err := os.Stat(c.Path); err == nil && os.SameFile(own, fi) {
+		return true
+	}
+	if c.Expansion == nil || c.Expansion.Source == nil {
+		return false
+	}
+	for _, f := range c.Expansion.Source.Files {
+		if own, err := root.Stat(filepath.FromSlash(f.Name)); err == nil && os.SameFile(own, fi) {
+			return true
+		}
+	}
+	return false
+}
+
+// stageInto writes b as the file rel inside root: to a new file of a random name beside it
+// first (synced and closed), then renamed over rel, so a file already there is replaced, never
+// written through (another hard link to it keeps what it held).
+func stageInto(root *os.Root, rel string, b []byte, perm os.FileMode) error {
+	tmp := filepath.Join(filepath.Dir(rel), "."+filepath.Base(rel)+".sax-sample-"+randomTag())
+	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|oNoFollow, perm)
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(b)
+	serr := f.Sync()
+	if err := errors.Join(werr, serr, f.Close()); err != nil {
+		_ = root.Remove(tmp)
+		return err
+	}
+	if err := root.Rename(tmp, rel); err != nil {
+		_ = root.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 // suitePlanRefused refuses, before anything else runs or prints a live-key notice, a sax command

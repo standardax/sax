@@ -1206,7 +1206,8 @@ when its test expects the case to pass and does: a recorded failure, kept to sho
    `-credential recorded=mine` renames a credential; `-redact <regexp>` (repeatable) replaces values public by
    design but shaped like keys (a publishable key), so secret scanners stay quiet, and fails when it matches
    nothing. Placeholders and values of known secret formats are replaced everywhere; credential-named files
-   (`.env`, `.npmrc`, keys) are never kept. `-o` writes inside the config's folder only.
+   (`.env`, `.npmrc`, keys) are never kept. `-o` writes inside the config's folder only, never over the config or
+   an include (a hard link to one too), and replaces a file already there by a rename, never writing through it.
 3. Test with it: `{"name": "a real run passes", "case": "use/x", "wording": "precise", "record_file":
    "samples/use-x.json", "expect": {"passed": true}}`.
 

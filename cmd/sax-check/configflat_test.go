@@ -104,6 +104,68 @@ func TestFlattenTargets(t *testing.T) {
 	}
 }
 
+// Flatten writes over its own earlier output only while the file is what it wrote: the map
+// records the file's digest, so an edited flattened file (its header kept), a copied header,
+// or a file whose map is gone is never replaced. A private config's output stays private.
+func TestFlattenOwnOutputOnly(t *testing.T) {
+	dir := acmeCopy(t)
+	cfg := filepath.Join(dir, "sax.yaml")
+	flat, flatMap := filepath.Join(dir, "sax.flat.yaml"), filepath.Join(dir, "sax.flat.map.json")
+	if code, _, errs := runConfig(t, "flatten", "-config", cfg); code != 0 {
+		t.Fatalf("flatten: %d %s", code, errs)
+	}
+	if !configv2.FlatPair("sax.flat.yaml", []byte(mustRead(t, flat)), []byte(mustRead(t, flatMap))) {
+		t.Fatal("flatten's own pair doesn't check")
+	}
+	if code, _, errs := runConfig(t, "flatten", "-config", cfg); code != 0 {
+		t.Fatalf("flatten over its own output: %d %s", code, errs)
+	}
+	edited := mustRead(t, flat) + "# my notes\n"
+	os.WriteFile(flat, []byte(edited), 0o644)
+	if code, _, errs := runConfig(t, "flatten", "-config", cfg); code != 1 || !strings.Contains(errs, "changed since") || mustRead(t, flat) != edited {
+		t.Errorf("over an edited flattened file: %d %s", code, errs)
+	}
+	os.Remove(flatMap)
+	if code, _, errs := runConfig(t, "flatten", "-config", cfg); code != 1 || mustRead(t, flat) != edited {
+		t.Errorf("without its map: %d %s", code, errs)
+	}
+	// A copied header on a file of one's own.
+	header, _, _ := strings.Cut(edited, "\n")
+	mine := header + "\nnotes: mine\n"
+	os.WriteFile(flat, []byte(mine), 0o644)
+	os.WriteFile(flatMap, []byte(`{"file": "sax.flat.yaml", "digest": "x", "lines": {}}`), 0o644)
+	if code, _, errs := runConfig(t, "flatten", "-config", cfg); code != 1 || mustRead(t, flat) != mine {
+		t.Errorf("over a copied header: %d %s", code, errs)
+	}
+	// 0600 sources give 0600 outputs, whatever the umask.
+	dir = acmeCopy(t)
+	cfg = filepath.Join(dir, "sax.yaml")
+	os.Chmod(cfg, 0o600)
+	if code, _, errs := runConfig(t, "flatten", "-config", cfg); code != 0 {
+		t.Fatalf("flatten: %d %s", code, errs)
+	}
+	for _, name := range []string{"sax.flat.yaml", "sax.flat.map.json"} {
+		if fi, err := os.Stat(filepath.Join(dir, name)); err != nil || fi.Mode().Perm() != 0o600 {
+			t.Errorf("%s: %v %v", name, fi.Mode(), err)
+		}
+	}
+}
+
+// A flattened file's header is the exact line flatten writes, never a line that merely holds
+// its words.
+func TestIsFlatExact(t *testing.T) {
+	for b, want := range map[string]bool{
+		"# One file of sax.yaml and its includes, from sax-check config flatten: edit those, not this.\nx: 1\n": true,
+		"# One file of sax.yaml and its includes, from sax-check config flatten: edit those, not this. extra\n": false,
+		"# One file of my notes, from sax-check config flatten\n":                                               false,
+		"x: 1 # One file of sax.yaml and its includes, from sax-check config flatten: edit those, not this.\n":  false,
+	} {
+		if configv2.IsFlat([]byte(b)) != want {
+			t.Errorf("%q: %v", b, !want)
+		}
+	}
+}
+
 // A config of 256 to 512 KiB across its files flattens into one file that reads back: a
 // flattened file may be as large as a whole config.
 func TestFlattenLargeConfig(t *testing.T) {
