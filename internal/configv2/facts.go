@@ -2,6 +2,7 @@ package configv2
 
 import (
 	"fmt"
+	"github.com/standardax/sax/saxasset"
 	"math"
 	"regexp"
 	"slices"
@@ -579,13 +580,7 @@ func (e *expander) fact(n *Node, cc *caseCtx, advise bool, at place) *fact {
 	case "app_calls":
 		e.requestFact(f, cc, id, advise)
 	case "app_state":
-		if it := n.Get("item"); it != nil {
-			e.item(it, cc)
-		}
-		if fl := n.Get("field"); fl != nil {
-			e.matcherMap(fl, cc, inApp)
-		}
-		e.needsEngine(n.Get("app_state"), "app_state", "the exercise phase's snapshots")
+		e.appStateFact(f, cc, advise)
 	case "response":
 		e.responseFact(f, cc, advise)
 	default:
@@ -2181,4 +2176,85 @@ func promptTurns(sel any) any {
 		newObj("from", sel, "in_turn", "exercise"),
 		newObj("from", sel, "in_turn", "retry"),
 	}))
+}
+
+// credentialFileRE are names a file holding credentials has (.env*, *.pem, id_*, .npmrc): app_state never reads one.
+var credentialFileRE = regexp.MustCompile(`(?i)^(\.env.*|.*\.pem|id_.*|\.npmrc)$`)
+
+// appStateFact lowers app_state: a file in the app's folder (JSON, YAML, TOML or .env) that sax reads before the
+// exercise's app starts (snapshot A) and after the exercise's window closes, the app frozen (snapshot B), as the
+// verify step "app_state:<path>"; the fact is a transition of that step: A doesn't match (the file absent, or the
+// condition false) and B does. It proves only when the condition names {{run.token}} (the change is the exercise's
+// own input), and needs exercise: run.
+func (e *expander) appStateFact(f *fact, cc *caseCtx, advise bool) {
+	n := f.n
+	p := text(n.Get("app_state"))
+	switch {
+	case f.not:
+		e.d.errAt(n.Get("not"), "V-FACT", "app_state with not: true isn't in this sax: it holds on any app that wrote nothing", "say what the file holds once the work is done")
+		return
+	case saxasset.CheckPath(p) != "" || strings.ContainsAny(p, "*?[{"):
+		e.d.errAt(n.Get("app_state"), "V-PATH", fmt.Sprintf("app_state %q: a file's path in the app's folder, relative, without .., .git or a pattern", p), "")
+		return
+	case credentialFileRE.MatchString(p[strings.LastIndex(p, "/")+1:]):
+		e.d.errAt(n.Get("app_state"), "V-FACT", fmt.Sprintf("app_state %q names a file that holds credentials: sax never reads one", p), "read the data file the app writes")
+		return
+	}
+	cond := newObj()
+	if fl := n.Get("field"); fl != nil {
+		m, ok := e.matcherMap(fl, cc, inVerify)
+		if !ok {
+			return
+		}
+		for _, k := range m.keys {
+			cond.set(k, m.get(k))
+		}
+	}
+	if it := n.Get("item"); it != nil {
+		at, has, ok := e.item(it, cc)
+		if !ok {
+			return
+		}
+		m := newObj("has", newObj("fields", has))
+		if prev := cond.get(at); prev != nil {
+			m = newObj("all_of", []any{prev, m})
+		}
+		cond.set(at, m)
+	}
+	if len(cond.keys) == 0 {
+		e.d.errAt(n, "V-FACT", "app_state needs what the file holds: item: {at, has} or field: {path: matcher}", "")
+		return
+	}
+	if cc.exercise == nil {
+		e.d.errAt(n, "V-FACT", "app_state reads the app's files before and after the exercise: the case needs exercise: run", "add exercise: run:")
+		return
+	}
+	// The exercise reads the file at both snapshots.
+	run, _ := cc.exercise.get("run").(*obj)
+	if run == nil {
+		return
+	}
+	paths, _ := run.get("app_state").([]any)
+	if !slices.Contains(paths, any(p)) {
+		run.set("app_state", append(paths, p))
+	}
+	tr := newObj("read", "app_state:"+p, "before", newObj("status", newObj("one_of", []any{200, 404})), "after", newObj("ok", true, "with_resp", cond))
+	f.assert = newObj("transition", tr)
+	f.reads = true
+	tied := false
+	for _, src := range []*Node{n.Get("field"), n.Get("item").Get("has")} {
+		for _, k := range src.keysOrNil() {
+			tied = tied || matcherRequiresToken(src.Fields[k])
+		}
+	}
+	f.proves = !advise && tied && cc.prompt == nil
+	f.write = true // a change the app made
+	f.exercise = true
+	if !advise && !tied {
+		e.d.warnAt(n, "W-APP-STATE-UNTIED", "this app_state fact doesn't name {{run.token}}, so it supports the verdict but doesn't prove the work",
+			"match the exercise's own input: has: {email: 'stanley+{{run.token}}@example.com'}")
+	}
+	if f.as == "" {
+		f.as = "the app's " + p + " holds what the task asks"
+	}
 }

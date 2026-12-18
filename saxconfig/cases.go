@@ -123,7 +123,7 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 	c.World = l.readWorld(n.get("world"), c.ID)
 	// The version-2 keys before the drive: its conditions, and the checks, read what they name.
 	l.readCaseV2(n, &c)
-	defer func() { l.verifyNames, l.exerciseIDs, l.criteria = nil, nil, "" }()
+	defer func() { l.verifyNames, l.exerciseIDs, l.appStateNames, l.criteria = nil, nil, nil, "" }()
 	if lim := n.get("limits"); lim != nil {
 		c.Limits = l.readLimits(lim)
 	}

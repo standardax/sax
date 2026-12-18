@@ -215,8 +215,14 @@ func importV2(r *rec.Record, runDir string, sc importScrub, text func(string) st
 			out.Verify = map[string][]importedVerifyRead{}
 		}
 		for _, q := range qs {
+			resp := sc.body(q.RespBody, headerOf(q.RespHeader, "Content-Type"))
+			if strings.HasPrefix(name, "app_state:") {
+				// An app's own file, read by sax: its fields (a "token" among them) are the app's data, kept as read;
+				// the run redacted its secrets, and the text scrub drops any still there.
+				resp = string(q.RespBody)
+			}
 			out.Verify[name] = append(out.Verify[name], importedVerifyRead{Phase: q.Phase, At: q.At.Seconds(), Method: q.Method, URL: text(sc.url(q.URL)), Status: q.Status,
-				Response: text(sc.body(q.RespBody, headerOf(q.RespHeader, "Content-Type"))), RespHeaders: sc.respHeadersOf(q.RespHeader, text),
+				Response: text(resp), RespHeaders: sc.respHeadersOf(q.RespHeader, text),
 				BlockedBy: text(q.Blocked), Refused: text(q.Refused), TokenURL: q.TokenURL})
 		}
 	}

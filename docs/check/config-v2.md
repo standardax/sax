@@ -39,9 +39,8 @@ A complete example with offline tests and a recorded run is [`examples/v2/acme-m
 Every v2 config expands to a version-2 suite (`suite_version: 2`): its tests expect a settled state
 (`expect: {state: pass}`, `fail`, `not_graded` or `void`), never `passed`, so a run that wasn't graded never counts as a
 passing sample.
-[`examples/v2/veridex`](../../examples/v2/veridex) is a starter app's fuller config for a later release: it uses
-`app_state`, which this sax refuses ([Not yet](#not-yet)); `sax-check instructions examples` has a build case this sax
-accepts.
+[`examples/v2/veridex`](../../examples/v2/veridex) is a starter app's fuller config: an exercise, the app's calls, its
+answer, a file the app writes (`app_state`) and criteria.
 
 ## Commands
 
@@ -372,6 +371,15 @@ only the vendor's answers, which a local case doesn't have. Under an exercise, a
 only when tied to `{{run.token}}` (the read after carries it, or the read names the object it names;
 `V-UNCORRELATED` otherwise).
 
+`app_state: data/users.json` with `item: {at, has}` or `field: {path: matcher}` reads a file the app writes (JSON,
+YAML, TOML or `.env`, at most 1 MiB, never through a symbolic link) twice: before the app starts, the agent's processes
+stopped, and after the exercise's window closes, the app frozen. It holds when the file doesn't match before (it isn't
+there, or doesn't hold the item) and does after. It proves only when what it matches names `{{run.token}}`, so only
+the exercise's own input can make it hold (`W-APP-STATE-UNTIED` otherwise: it decides but doesn't prove); a file that
+can't be read (a link on its path, not a regular file, too large, or a format sax can't read) shows no state. It needs
+`exercise: run`; a credentials file (`.env*`, `*.pem`, `id_*`, `.npmrc`) is refused, as is `not: true`. Databases
+(SQLite) aren't read.
+
 `exercise: {prompt: <text>}` asks the agent itself to try the work: after the go-ahead, on the next reply that
 doesn't ask, it gets the text as a turn named `exercise`. Its calls then can't be told from a test it scripted, so
 only `criteria` prove such a case, citing its calls in the `exercise` or `retry` turn, and the key must be used in
@@ -420,5 +428,5 @@ only.
 
 ## Not yet
 
-`app_state` facts and a key with `role: exercise` are read and checked, then refused (`V-NEEDS-ENGINE`) until
-sax's engine runs them.
+A key with `role: exercise` is read and checked, then refused (`V-NEEDS-ENGINE`) until sax's engine runs it.
+`app_state` with `not: true`, on a credentials file, or on a database isn't read.

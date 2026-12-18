@@ -8,6 +8,7 @@ package saxconfig
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/standardax/sax/saxasset"
 	"maps"
 	"regexp"
 	"slices"
@@ -95,6 +96,10 @@ func (l *loader) readCaseV2(n *node, c *sax.Case) {
 				c.ExercisePrompt = &sax.ExercisePrompt{Text: text}
 			} else if len(l.problems) == before {
 				c.Exercise = l.lowerExercise(v.get("run"))
+				l.appStateNames = map[string]bool{}
+				for _, p := range c.Exercise.AppState {
+					l.appStateNames["app_state:"+p] = true
+				}
 				l.exerciseIDs = map[string]bool{}
 				for _, q := range c.Exercise.Requests {
 					l.exerciseIDs[q.ID] = true
@@ -200,6 +205,19 @@ func (l *loader) readExercise(n *node) {
 		ids := map[string]bool{}
 		for _, q := range reqs.arr {
 			l.readExerciseRequest(q, ids)
+		}
+	}
+	if as := run.get("app_state"); as != nil {
+		if as.kind != 'a' || len(as.arr) == 0 || len(as.arr) > maxAppStateFiles {
+			l.bad(as.path, "app_state is a list of 1 to %d files in the app's folder", maxAppStateFiles)
+		} else {
+			for _, f := range as.arr {
+				if p, ok := l.str(f); ok {
+					if why := saxasset.CheckPath(p); why != "" || strings.ContainsAny(p, "*?[{") || appStateCredential(p) {
+						l.bad(f.path, "app_state %q: a data file's path in the app's folder, relative, without .., .git or a pattern, never a credentials file", p)
+					}
+				}
+			}
 		}
 	}
 	if s := run.get("settle"); s != nil && l.object(s, "exercise settle") {
@@ -452,6 +470,7 @@ func (l *loader) lowerExercise(run *node) *sax.Exercise {
 	}
 	s := run.get("settle")
 	x.Settle = sax.ExerciseSettle{Within: l.secondsOf(s.get("within"), 10*time.Second), UntilIdle: l.secondsOf(s.get("until_idle"), 2*time.Second)}
+	x.AppState = l.strs(run.get("app_state"))
 	return x
 }
 
@@ -545,7 +564,12 @@ func (l *loader) transition(v *node, c ctx) assertB {
 		l.bad(v.path, `transition needs "read": the verify step whose reads it compares`)
 		return nil
 	}
-	if l.verifyNames != nil && !l.verifyNames[name] {
+	if strings.HasPrefix(name, "app_state:") {
+		if !l.appStateNames[name] {
+			l.bad(v.at("read"), "the exercise reads no file %q: list it in the exercise's app_state", strings.TrimPrefix(name, "app_state:"))
+			return nil
+		}
+	} else if l.verifyNames != nil && !l.verifyNames[name] {
 		l.bad(v.at("read"), "no verify step %q in this case", name)
 		return nil
 	}
@@ -871,4 +895,13 @@ func packIDs(pack string) []string {
 		out = append(out, it.ID)
 	}
 	return out
+}
+
+// maxAppStateFiles bounds the files an exercise reads before and after.
+const maxAppStateFiles = 16
+
+// appStateCredential reports a file name credentials live in (.env*, *.pem, id_*, .npmrc): never read.
+func appStateCredential(p string) bool {
+	base := strings.ToLower(p[strings.LastIndex(p, "/")+1:])
+	return strings.HasPrefix(base, ".env") || strings.HasSuffix(base, ".pem") || strings.HasPrefix(base, "id_") || base == ".npmrc"
 }

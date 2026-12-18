@@ -168,10 +168,10 @@ func TestV2Exercise(t *testing.T) {
 	}
 }
 
-// TestV2VeridexRecorded: the format's build example, without its app_state fact (the engine
-// doesn't snapshot the workspace yet), loads, expands and grades recorded runs: the app's
-// correlated call with the judge's pass passes; the agent's own call, or the app's at startup
-// without the run's token, fails.
+// TestV2VeridexRecorded: the format's build example, its app_state fact included, loads, expands and grades
+// recorded runs: the app's correlated call with the judge's pass, and the signup in data/users.json after the exercise
+// and not before, passes; the agent's own call, the app's at startup without the run's token, a user the file held
+// before the exercise, or a decision other than Veridex's, fails.
 func TestV2VeridexRecorded(t *testing.T) {
 	src := "../examples/v2/veridex"
 	dir := t.TempDir()
@@ -180,11 +180,6 @@ func TestV2VeridexRecorded(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := string(b)
-	appState := "      - app_state: data/users.json\n        item: {at: users, has: {email: 'stanley+{{run.token}}@example.com', veridex_decision: '{{facts.eval.decision}}'}}\n        as: the app recorded Veridex's decision on the user\n"
-	if !strings.Contains(cfg, appState) {
-		t.Fatal("the example's app_state fact moved")
-	}
-	cfg = strings.Replace(cfg, appState, "", 1)
 	cfg = strings.Replace(cfg, "version: 2\n", "version: 2\ninclude: [tests.yaml]\n", 1)
 	tests, err := os.ReadFile("../internal/configv2/testdata/veridex-recorded/tests.yaml")
 	if err != nil {
@@ -200,7 +195,7 @@ func TestV2VeridexRecorded(t *testing.T) {
 		t.Fatal(err)
 	}
 	results := c.RunTests()
-	if len(results) != 3 {
+	if len(results) != 5 {
 		t.Errorf("%d tests", len(results))
 	}
 	for _, r := range results {

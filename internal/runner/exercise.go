@@ -43,6 +43,9 @@ type ExerciseSpec struct {
 	Requests     []ExerciseRequest
 	SettleWithin time.Duration
 	SettleIdle   time.Duration
+	// AppState are files in the agent's folder sax reads before the app starts and after the window closes
+	// (readAppState), as the verify steps "app_state:<path>".
+	AppState []string
 }
 
 // ExerciseRequest is one request the exercise sends the app. {{run.token}} in its URL, Header and
@@ -225,6 +228,7 @@ func (r *run) exercise() {
 	}
 	r.addRequests(append(harness, other...))
 	r.verify(PhaseBefore)
+	r.readAppState(r.runCtx(), agent, PhaseBefore) // snapshot A: the agent stopped, the app not yet started
 	e.Start = time.Since(r.rec.Started)
 	if err := r.setExercisePhase(rec.PhaseStartup); err != nil {
 		fail("the proxy couldn't be told the exercise began: %v", err)
@@ -327,6 +331,7 @@ func (r *run) endExercise(e *rec.Exercise, agent, root execFn, pgid int) {
 	frozen := r.freezeApp(ctx, agent, e)
 	if e.Ran && e.Void == "" && frozen {
 		r.verify(PhaseAfter)
+		r.readAppState(ctx, agent, PhaseAfter) // snapshot B: the app frozen, before it's stopped
 	}
 	e.Stopping = time.Since(r.rec.Started)
 	r.stopApp(ctx, agent, root, pgid, e)

@@ -489,7 +489,7 @@ needs its row in the table, by hand.
 
 - `internal/runfiles`: 3.6k lines; imports proctrace, rec, verdict.
 
-- `internal/runner`: ~11k lines; imports detect, harness, harness/builtin, harness/common, inbox, llm, lock, mcp, mcpauth, mcptool, pattern, price, proctrace, proxy, rec, redact, refpatch, runfiles, sandbox, saxrev, secrets, standin, verdict.
+- `internal/runner`: ~11k lines; imports conffmt, detect, harness, harness/builtin, harness/common, inbox, llm, lock, mcp, mcpauth, mcptool, pattern, price, proctrace, proxy, rec, redact, refpatch, runfiles, sandbox, saxrev, secrets, standin, verdict.
 
 - `internal/sandbox`: 5.7k lines; imports hostnet, prebuilt, proctrace, proxyenv.
 

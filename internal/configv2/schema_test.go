@@ -124,18 +124,9 @@ func TestExamples(t *testing.T) {
 	if exp == nil || ds.HasErrors() {
 		t.Errorf("acme-mail: %v", ds)
 	}
-	_, ds = Load("../../examples/v2/veridex/sax.yaml")
-	var engine []string
-	for _, d := range ds {
-		switch {
-		case d.Code == "V-NEEDS-ENGINE":
-			engine = append(engine, d.Path)
-		case d.Level == Error:
-			t.Errorf("veridex: %s", d)
-		}
-	}
-	if len(engine) == 0 {
-		t.Error("veridex expanded: its exercise needs the engine")
+	// The veridex example, app_state among its facts, loads now that the engine reads the app's files.
+	if exp, ds := Load("../../examples/v2/veridex/sax.yaml"); exp == nil || ds.HasErrors() {
+		t.Errorf("veridex: %v", ds)
 	}
 }
 

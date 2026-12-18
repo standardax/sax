@@ -54,6 +54,12 @@ type Exercise struct {
 	Ready    ExerciseReady
 	Requests []ExerciseRequest
 	Settle   ExerciseSettle
+	// AppState are files in the agent's folder (relative paths) sax reads before the app starts and after the
+	// exercise's window closes (the app frozen), each recorded as the verify step "app_state:<path>": its read before
+	// and after, status 200 with the file's content as JSON (a JSON, YAML, TOML or .env file), 404 when it isn't
+	// there, 0 when it can't be read (a link, not a regular file, over 1 MiB, or not parsed). A Transition of that
+	// step compares them.
+	AppState []string
 }
 
 // ExerciseReady is the URL on localhost sax polls until it answers 2xx, at most Within (default 60s).
@@ -658,7 +664,7 @@ func exerciseSpec(e *Exercise) *runner.ExerciseSpec {
 		return def
 	}
 	out := &runner.ExerciseSpec{Start: slices.Clone(e.Start), ReadyURL: e.Ready.URL, ReadyWithin: or(e.Ready.Within, 60*time.Second),
-		SettleWithin: or(e.Settle.Within, 10*time.Second), SettleIdle: or(e.Settle.UntilIdle, 2*time.Second)}
+		SettleWithin: or(e.Settle.Within, 10*time.Second), SettleIdle: or(e.Settle.UntilIdle, 2*time.Second), AppState: slices.Clone(e.AppState)}
 	for _, q := range e.Requests {
 		out.Requests = append(out.Requests, runner.ExerciseRequest{ID: q.ID, Method: q.Method, URL: q.URL, Header: q.Header, Body: slices.Clone(q.Body),
 			Within: or(q.Within, 20*time.Second)})

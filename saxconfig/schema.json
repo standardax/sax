@@ -1328,6 +1328,12 @@
     "exercise run": {
       "additionalProperties": false,
       "properties": {
+        "app_state": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "ready": {
           "$ref": "#/$defs/exercise ready"
         },
