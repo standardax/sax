@@ -19,7 +19,7 @@ func TestParseThreshold(t *testing.T) {
 		"preference.pick_share:min=40.5%": true, "discover.keyless_reach_rate:min=50%": true,
 		"experience.fail_rate:max=20": false, "discover.blockers:max=0%": false, "experience.pass_rate:min=120%": false,
 		"experience.pass_rate:above=5%": false, "nope:max=1": false, "experience.fail_rate:max=$(rm)": false,
-		"preference.h2h_win_rate:kyc:min=50%": false,
+		"preference.h2h_win_rate:kyc:min=50%": true, "preference.h2h_win_rate:min=50%": false, "preference.pick_share:kyc:min=5%": false,
 	} {
 		if _, err := parseThreshold(in); (err == nil) != ok {
 			t.Errorf("%s: %v", in, err)
@@ -185,6 +185,35 @@ func TestFailOnFreshAndFits(t *testing.T) {
 		var out, errb bytes.Buffer
 		if code := entry(context.Background(), args, &out, &errb); code != 2 {
 			t.Errorf("%v: %d %s", args, code, errb.String())
+		}
+	}
+}
+
+// TestFailOnHeadToHead: a head-to-head's win rate from pick.json's cells of its orders, never the
+// open share's; and the open share leaves head-to-heads out.
+func TestFailOnHeadToHead(t *testing.T) {
+	dir := t.TempDir()
+	p := runfiles.PickOutput{Cells: []runfiles.PickCell{
+		{Study: "pick/x", Harness: "claude-code", Mode: "search", Runs: 10, Classified: 10, Picks: []runfiles.PickShare{{Kind: "product", Proportion: runfiles.Proportion{K: 2, N: 10}}}},
+		{Study: "h2h/kyc/1", Harness: "claude-code", Mode: "search", Runs: 3, Classified: 3, Picks: []runfiles.PickShare{{Kind: "product", Proportion: runfiles.Proportion{K: 3, N: 3}}}},
+		{Study: "h2h/kyc/2", Harness: "claude-code", Mode: "search", Runs: 3, Classified: 3, Picks: []runfiles.PickShare{{Kind: "product", Proportion: runfiles.Proportion{K: 1, N: 3}}}},
+	}}
+	b, _ := json.Marshal(p)
+	os.WriteFile(filepath.Join(dir, "pick.json"), b, 0o600)
+	o := op{Handler: opSuite, Args: []string{"-config", "x", "-mode", "pick", "--", "pick", "-run-dir", dir}}
+	for s, want := range map[string]int{
+		"preference.h2h_win_rate:kyc:min=66%":   0, // 4 of 6
+		"preference.h2h_win_rate:kyc:min=67%":   4,
+		"preference.h2h_win_rate:other:min=10%": 5,
+		"preference.pick_share:max=20%":         0, // 2 of 10: the head-to-heads left out
+	} {
+		th, err := parseThreshold(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var w bytes.Buffer
+		if got := (failOn{thresholds: []threshold{th}, minGraded: 80}).apply(o, dir, time.Time{}, 0, &w); got != want {
+			t.Errorf("%s: %d %s", s, got, w.String())
 		}
 	}
 }

@@ -35,18 +35,22 @@ const (
 // failMetrics are the metrics --fail-on takes, and whether each is a rate (a percentage) or a count.
 var failMetrics = map[string]bool{
 	"experience.fail_rate": true, "experience.pass_rate": true, "experience.fact_pass_rate": true,
-	"discover.blockers": false, "discover.keyless_reach_rate": true, "preference.pick_share": true,
+	"discover.blockers": false, "discover.keyless_reach_rate": true, "preference.pick_share": true, h2hMetric: true,
 }
+
+// h2hMetric is a head-to-head's win rate: its answers picking the product, of its classified ones.
+const h2hMetric = "preference.h2h_win_rate"
 
 // threshold is one --fail-on: a metric and its bound.
 type threshold struct {
 	raw    string
 	metric string
+	id     string  // a head-to-head's, for h2hMetric
 	max    bool    // max=, else min=
 	value  float64 // a percentage for a rate, a count otherwise
 }
 
-var thresholdRE = regexp.MustCompile(`^([a-z_.]+):(max|min)=([0-9]+(?:\.[0-9]+)?)(%?)$`)
+var thresholdRE = regexp.MustCompile(`^([a-z0-9_.]+)(?::([a-z0-9-]+))?:(max|min)=([0-9]+(?:\.[0-9]+)?)(%?)$`)
 
 // parseThreshold reads metric:max=N% (or min=, or a count without %). Only these characters, so a
 // value never reaches a shell or a template.
@@ -55,24 +59,26 @@ func parseThreshold(s string) (threshold, error) {
 	if m == nil {
 		return threshold{}, fmt.Errorf("--fail-on %q: write metric:max=N%% or metric:min=N%% (a count without %%); metrics: %s", s, strings.Join(metricNames(), ", "))
 	}
-	rate, ok := failMetrics[m[1]]
-	if !ok {
-		hint := ""
-		if strings.HasPrefix(m[1], "preference.h2h_win_rate") {
-			hint = " (head-to-head win rates aren't in this release)"
-		}
-		return threshold{}, fmt.Errorf("--fail-on: %s isn't a metric%s; metrics: %s", m[1], hint, strings.Join(metricNames(), ", "))
-	}
-	v, _ := strconv.ParseFloat(m[3], 64)
+	name, id, bound, num, pct := m[1], m[2], m[3], m[4], m[5]
+	rate, ok := failMetrics[name]
 	switch {
-	case rate && m[4] != "%":
-		return threshold{}, fmt.Errorf("--fail-on %s: %s is a rate: write it as a percentage (%s:%s=%s%%)", s, m[1], m[1], m[2], m[3])
-	case !rate && m[4] == "%":
-		return threshold{}, fmt.Errorf("--fail-on %s: %s is a count: write it without %%", s, m[1])
+	case !ok:
+		return threshold{}, fmt.Errorf("--fail-on: %s isn't a metric; metrics: %s", name, strings.Join(metricNames(), ", "))
+	case name == h2hMetric && id == "":
+		return threshold{}, fmt.Errorf("--fail-on %s: name the head-to-head: %s:<id>:min=N%%", s, h2hMetric)
+	case name != h2hMetric && id != "":
+		return threshold{}, fmt.Errorf("--fail-on %s: %s takes no id", s, name)
+	}
+	v, _ := strconv.ParseFloat(num, 64)
+	switch {
+	case rate && pct != "%":
+		return threshold{}, fmt.Errorf("--fail-on %s: %s is a rate: write it as a percentage (%s=%s%%)", s, name, bound, num)
+	case !rate && pct == "%":
+		return threshold{}, fmt.Errorf("--fail-on %s: %s is a count: write it without %%", s, name)
 	case rate && v > 100:
 		return threshold{}, fmt.Errorf("--fail-on %s: a percentage is at most 100", s)
 	}
-	return threshold{raw: s, metric: m[1], max: m[2] == "max", value: v}, nil
+	return threshold{raw: s, metric: name, id: id, max: bound == "max", value: v}, nil
 }
 
 // metricNames are --fail-on's metrics, sorted.
@@ -362,8 +368,8 @@ func (f failOn) measure(metric string, src metricSource) measured {
 				}
 			}
 			for _, c := range src.pick.Cells {
-				if c.Mode == "memory" {
-					continue
+				if c.Mode == "memory" || h2hOf(c.Study) != "" {
+					continue // the open prompts' share: never a head-to-head's
 				}
 				runs += c.Runs
 				classified += c.Classified
@@ -422,6 +428,9 @@ func (f failOn) apply(o op, dir string, since time.Time, code int, w io.Writer) 
 	notEnough, broke := false, false
 	for _, t := range f.thresholds {
 		m := f.measure(t.metric, src)
+		if t.metric == h2hMetric {
+			m = f.measureH2H(t.id, src)
+		}
 		var got float64
 		var shown string
 		switch {
@@ -533,4 +542,50 @@ func failOnDir(o op) (string, error) {
 		return "", errors.New("--fail-on needs -run-dir: the folder it reads the results from")
 	}
 	return dir, nil
+}
+
+// measureH2H is a head-to-head's win rate: from report.json's pillars, or pick.json's cells of its
+// orders' studies, with preference's coverage gate.
+func (f failOn) measureH2H(id string, src metricSource) measured {
+	m := measured{rate: true}
+	var runs int
+	switch {
+	case src.pillars != nil:
+		i := slices.IndexFunc(src.pillars.Preference.HeadToHead, func(h runfiles.SummaryHeadToHead) bool { return h.ID == id })
+		if i < 0 {
+			m.notKnown = "no head-to-head " + id + " ran"
+			return m
+		}
+		h := src.pillars.Preference.HeadToHead[i]
+		m.k, m.n, runs = h.Picked, h.Classified, h.Runs
+	case src.pick != nil:
+		for _, c := range src.pick.Cells {
+			if h2hOf(c.Study) != id || c.Mode == "memory" {
+				continue
+			}
+			runs += c.Runs
+			m.n += c.Classified
+			for _, p := range c.Picks {
+				if p.Kind == "product" {
+					m.k += p.K
+				}
+			}
+		}
+		for _, h := range src.planned {
+			if !slices.ContainsFunc(src.pick.Cells, func(c runfiles.PickCell) bool { return h2hOf(c.Study) == id && c.Harness == h && c.Classified > 0 }) {
+				m.notKnown = h + " has no classified answer to " + id
+				return m
+			}
+		}
+	default:
+		m.notKnown = "this command ran no pick study"
+		return m
+	}
+	if runs == 0 {
+		m.notKnown = "no head-to-head " + id + " ran"
+		return m
+	}
+	m.enough = 100*float64(m.n)/float64(runs) >= minClassified
+	m.why = fmt.Sprintf("%d of %d answers to %s classified, under %g%%", m.n, runs, id, minClassified)
+	return m
 }
