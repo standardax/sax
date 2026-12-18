@@ -161,6 +161,33 @@ others 5 MiB, 20 MiB and 500), and every file is scanned for secrets with no exe
 that looks like a key is refused: use a placeholder that doesn't). The
 archive's SHA-256 is what a hosted service binds; the expansion's own folder digest (above) stays what a plan binds.
 
+## Recording references
+
+`sax-check experience record -approve <code> [-case <id>]...` grounds each case with a reference (by default, every
+one) in a recorded run:
+
+1. **Approve first.** It runs against the real product, so it runs only with the approval code `experience manifest`
+   prints under the manifest: the start of the expansion's digest (the config, its folders, the defaults and this
+   sax). Review the manifest and `experience plan`, then pass the code; any change to the config, a folder or sax
+   changes it.
+2. **The baseline:** the case's world and steps with no agent (the untouched starter). With an exercise, the app must
+   start and answer `ready` (its requests may fail): otherwise `V-EXERCISE-BASELINE`, with the app's last lines. No
+   proving fact may hold on it, or the fact doesn't test the work. A baseline that fails stops the case before its
+   reference runs.
+3. **The reference**, in the agent's place: it must settle `pass`, every deciding fact holding, with no fault of the
+   test's.
+4. The reference's run is imported as a sample in replay format 2 (`recorded: {provenance: reference, case,
+   task_version, by}`), graded offline with its recorded judgments, and written to `samples/<folder>.json` only when
+   it settles as the live run did. The folder name is the case ID with `/` as `-`, cut to 54 characters, then `-` and
+   the first 8 hex digits of the ID's SHA-256.
+5. `samples/recorded.yaml` is written again: a test of each reference sample of a case the config still has, expecting
+   the state it settled. Add it to the config's `include` once; the command says so when it's missing. A file of that
+   name sax didn't write is left alone.
+
+A case records under its first task version. Runs go in `-run-dir` (default `runs/record-<time>`); `-allow-live` lets
+a case with live credentials record; `-image`, `-sandbox`, `-judge-model` and `-judge-key-env` are as for a run.
+Judged checks and criteria spend their samples on each run (criteria: 3).
+
 ## The product
 
 | Key | What |

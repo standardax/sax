@@ -16,7 +16,8 @@ config.
 | `preference run`, `preference reclassify` | the pick study; classifying its saved answers again | models |
 | `experience run [--accountless]` | a config suite's cases, or a vendor.json's tasks with the key | models, the product |
 | `experience fix`, `validate`, `manifest`, `plan`, `list`, `outcomes`, `samples import` | [config suites](config-suites.md)' commands | as each says |
-| `config check`, `expand`, `flatten`, `schema` | offline [config tools](config-v2.md) | nothing |
+| `experience record -approve <code>` | a v2 config's [baselines and references](config-v2.md#recording-references), recorded as samples | the product, judges |
+| `config check`, `expand`, `flatten`, `pack`, `schema` | offline [config tools](config-v2.md) | nothing |
 | `test` | the config's own tests | nothing |
 | `report`, `report rebuild` | the run folder's report; writing a check's report again (`-rejudge`) | `-rejudge` only |
 | `judge`, `pin`, `accept`, `mcp-auth`, `live-notice` | as in [config suites](config-suites.md) | as each says |

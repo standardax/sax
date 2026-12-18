@@ -398,3 +398,25 @@ const maxSampleRead = 4 << 20
 
 // yamlQuote is s as a single-quoted YAML scalar.
 func yamlQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+
+// recordGate reads experience record's flags and refuses it unapproved (recordApproved), before anything is built:
+// nil flags for any other command.
+func recordGate(c *saxconfig.Config, l cmdLine, stderr io.Writer) (*recordFlags, int) {
+	if l.name != "record" || l.help {
+		return nil, 0
+	}
+	rf, ok := readRecordFlags(l, stderr)
+	if !ok {
+		return nil, 2
+	}
+	return rf, recordApproved(c, rf, stderr)
+}
+
+// printApproval follows a v2 config's manifest (not its JSON) with its approval code: what a person who reviewed the
+// manifest and the plan gives experience record to let it run live.
+func printApproval(c *saxconfig.Config, l cmdLine, stdout io.Writer) {
+	if asJSON, _, _ := l.boolean("json"); asJSON || c.Expansion == nil {
+		return
+	}
+	fmt.Fprintf(stdout, "\nApproval code for experience record, for this config, its folders and this sax: %s\n", ApprovalCode(c.Expansion))
+}

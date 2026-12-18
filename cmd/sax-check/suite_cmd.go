@@ -665,15 +665,9 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, l cmdLine
 	if l.known && l.err != nil {
 		return refuseUnparsed(l, stderr)
 	}
-	var rf *recordFlags
-	if l.name == "record" && !l.help {
-		var ok bool
-		if rf, ok = readRecordFlags(l, stderr); !ok {
-			return 2
-		}
-		if code := recordApproved(c, rf, stderr); code != 0 {
-			return code
-		}
+	rf, rcode := recordGate(c, l, stderr)
+	if rcode != 0 {
+		return rcode
 	}
 	cmdName := l.name
 	cfgDir := filepath.Dir(configPath)
@@ -769,9 +763,8 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, l cmdLine
 	}
 	defer done()
 	code = cli.Main(append(fwd, cmdArgs...), cs)
-	if asJSON, _, _ := l.boolean("json"); cmdName == "manifest" && !help && !asJSON && code == 0 && c.Expansion != nil {
-		// What a person who reviewed this manifest (and the plan) gives experience record to let it run live.
-		fmt.Fprintf(stdout, "\nApproval code for experience record, for this config, its folders and this sax: %s\n", ApprovalCode(c.Expansion))
+	if cmdName == "manifest" && !help && code == 0 {
+		printApproval(c, l, stdout)
 	}
 	if cmdName == "validate" && !help && !live && len(c.Findings) > 0 {
 		fmt.Fprintf(stdout, "%d findings in the files beside vendor.json (listed first)\n", len(c.Findings))
