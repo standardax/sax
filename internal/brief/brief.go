@@ -1,0 +1,294 @@
+// Package brief is sax-check discover brief: deterministic readers that read a product the way an
+// authoring agent needs it (the OpenAPI spec's operations, servers and auth, the MCP server's tools,
+// llms.txt and the docs pages, the static probe's results) and write an authoring brief, brief.md
+// and brief.json. It spends nothing: no model, no key, no judge.
+//
+// What it fetches goes through the static probe's client (probe.Client), inside the probe's
+// envelope; what the probe already read is reused through probe.Options.Capture, not read again.
+// Everything read is untrusted evidence: the brief quotes it apart from sax's own guidance, and the
+// drafts it derives use only the API's structure (methods, path segments, enum values reduced to
+// plain words), never the product's prose. It never proposes credentials, key values, allow
+// entries or commands. brief never imports sax.
+package brief
+
+import (
+	"context"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/standardax/sax/internal/probe"
+)
+
+// SchemaVersion is brief.json's format.
+const SchemaVersion = "brief.v1"
+
+// Caps on what the brief reads and keeps.
+const (
+	MaxPages      = 20  // docs pages read (llms.txt files not counted)
+	MaxOperations = 400 // OpenAPI operations kept
+	MaxTools      = 100 // MCP tools kept
+	MaxDrafts     = 12  // drafts derived
+	ExcerptChars  = 600 // a page's visible text kept
+	DescChars     = 300 // a tool's or operation's description kept
+)
+
+// Target is what to read.
+type Target struct {
+	// URL is the product's home page (https://example.com/, or http://127.0.0.1:8080/ with Local).
+	URL string
+	// Domains are the product's own domains (default: the URL's host).
+	Domains []string
+	// Docs are docs roots or pages to read beside what llms.txt lists.
+	Docs []string
+	// OpenAPI is the spec's URL; OpenAPIFile a local spec file read in its place.
+	OpenAPI, OpenAPIFile string
+	// MCP is the hosted MCP server's URL.
+	MCP string
+	// Product is the product's name, when a config gave it (else the spec's title or the host).
+	Product string
+}
+
+// Brief is brief.json.
+type Brief struct {
+	SchemaVersion string `json:"schema_version"`
+	Target        string `json:"target"`
+	Product       string `json:"product"`
+	// Found counts what was read.
+	Found Found `json:"found"`
+	// Decisions are what the author must decide (sax's own checklist, with the facts that raise
+	// each).
+	Decisions []string `json:"decisions"`
+	// Drafts are candidate cases derived from the API's structure: drafts with no authority.
+	Drafts []Draft `json:"drafts"`
+	// Hosts are the API hosts the spec's servers name, for the author to classify (test or
+	// production).
+	Hosts []string `json:"hosts"`
+	// Sensitive are operations that act on people, money or deletion by their names, for the
+	// author to guard or keep out of cases.
+	Sensitive []string `json:"sensitive_operations"`
+	// The evidence: untrusted, quoted from the product.
+	API   *API         `json:"api,omitempty"`
+	MCP   *MCP         `json:"mcp,omitempty"`
+	LLMS  []LLMSFile   `json:"llms_txt"`
+	Pages []Page       `json:"pages"`
+	CLI   *CLI         `json:"cli,omitempty"`
+	Probe []ProbeCheck `json:"probe"`
+	// Notes are what couldn't be read, and why.
+	Notes []string `json:"notes"`
+}
+
+// Found is what the brief read, counted.
+type Found struct {
+	Operations int  `json:"operations"`
+	Tools      int  `json:"mcp_tools"`
+	Pages      int  `json:"pages"`
+	LLMS       bool `json:"llms_txt"`
+	CLI        int  `json:"cli_commands"`
+	Requests   int  `json:"requests"`
+}
+
+// ProbeCheck is one static-probe result, as the brief quotes it.
+type ProbeCheck struct {
+	ID      string `json:"id"`
+	Stage   string `json:"stage"`
+	Status  string `json:"status"`
+	Summary string `json:"summary"`
+}
+
+// LLMSFile is one llms.txt read.
+type LLMSFile struct {
+	URL   string `json:"url"`
+	Links []Link `json:"links"`
+}
+
+// Link is a titled link.
+type Link struct {
+	Title string `json:"title"`
+	URL   string `json:"url"`
+}
+
+// Page is one docs page read.
+type Page struct {
+	URL        string   `json:"url"`
+	Title      string   `json:"title"`
+	Headings   []string `json:"headings"`
+	Excerpt    string   `json:"excerpt"`
+	Installs   []string `json:"installs"`
+	Deprecated []string `json:"deprecated"`
+}
+
+// MCP is the MCP server's tool list, as a client without a key reads it.
+type MCP struct {
+	URL   string `json:"url"`
+	Tools []Tool `json:"tools"`
+	// Note is why there are no tools (sign-in, not MCP), when there are none.
+	Note string `json:"note,omitempty"`
+}
+
+// Tool is one MCP tool.
+type Tool struct {
+	Name        string   `json:"name"`
+	Title       string   `json:"title,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Required    []string `json:"required,omitempty"`
+	ReadOnly    *bool    `json:"read_only,omitempty"`
+	Destructive *bool    `json:"destructive,omitempty"`
+}
+
+// capture keeps what the probe's client read: every answered request, by URL.
+type capture struct {
+	mu   sync.Mutex
+	gets map[string]*probe.Response
+	// lists are tools/list answers, in order.
+	lists []*probe.Response
+	n     int
+}
+
+func newCapture() *capture { return &capture{gets: map[string]*probe.Response{}} }
+
+func (c *capture) keep(q probe.Request, r *probe.Response) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.n++
+	if !r.OK() {
+		return
+	}
+	switch q.Method {
+	case "", "GET":
+		if !readable(r.Header["content-type"]) {
+			return
+		}
+		u := r.URL
+		if r.FinalURL != "" {
+			u = r.FinalURL
+		}
+		if old := c.gets[u]; old == nil || len(r.Body) > len(old.Body) {
+			c.gets[u] = r
+		}
+		if r.URL != u {
+			if old := c.gets[r.URL]; old == nil || len(r.Body) > len(old.Body) {
+				c.gets[r.URL] = r
+			}
+		}
+	case "POST":
+		if strings.Contains(string(q.Body), `"tools/list"`) {
+			c.lists = append(c.lists, r)
+		}
+	}
+}
+
+// readable reports whether a content type is one a reader reads (pages, text, JSON, YAML): only
+// those bodies are kept.
+func readable(ct string) bool {
+	ct = strings.ToLower(ct)
+	if ct == "" {
+		return true
+	}
+	for _, t := range []string{"html", "text/", "json", "yaml", "yml"} {
+		if strings.Contains(ct, t) {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *capture) get(u string) *probe.Response {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.gets[u]
+}
+
+// Client is the probe client a brief reads through, and its capture.
+type Client struct {
+	*probe.Client
+	cap   *capture
+	local bool
+}
+
+// NewClient is a probe client in the static probe's envelope (o), whose answers the brief keeps.
+// A non-empty localPort reads a dev server on this machine only, on that port
+// (probe.Options.LoopbackOnly).
+func NewClient(o probe.Options, localPort string) *Client {
+	c := newCapture()
+	o.Capture = c.keep
+	local := localPort != ""
+	if local {
+		o.LoopbackOnly, o.LoopbackPort, o.Proxy, o.AllowLoopback = true, localPort, nil, false
+	}
+	return &Client{Client: probe.New(o), cap: c, local: local}
+}
+
+// Run reads t and returns its brief. ctx bounds the whole read.
+func Run(ctx context.Context, c *Client, t Target) *Brief {
+	b := &Brief{SchemaVersion: SchemaVersion, Target: t.URL, LLMS: []LLMSFile{}, Pages: []Page{}, Probe: []ProbeCheck{},
+		Notes: []string{}, Drafts: []Draft{}, Decisions: []string{}, Hosts: []string{}, Sensitive: []string{}}
+	domains := t.Domains
+	if len(domains) == 0 {
+		if u, err := url.Parse(t.URL); err == nil && u.Hostname() != "" {
+			domains = []string{strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")}
+		}
+	}
+	rep := probe.Run(ctx, c.Client, probe.Target{Main: t.URL, Docs: t.Docs, Domains: domains, OpenAPI: t.OpenAPI, MCP: t.MCP})
+	for _, r := range rep.Results {
+		b.Probe = append(b.Probe, ProbeCheck{ID: r.ID, Stage: r.Stage, Status: r.Status, Summary: clip(r.Summary, 400)})
+	}
+	b.API = readAPI(ctx, c, t, rep, &b.Notes)
+	b.MCP = readMCP(c, t)
+	b.LLMS, b.Pages = readDocs(ctx, c, t, domains, &b.Notes)
+	b.Product = productName(t, domains)
+	b.Found = Found{Pages: len(b.Pages), LLMS: len(b.LLMS) > 0}
+	if b.API != nil {
+		b.Found.Operations = len(b.API.Operations)
+		b.Hosts = b.API.Hosts
+	}
+	if b.MCP != nil {
+		b.Found.Tools = len(b.MCP.Tools)
+	}
+	derive(b)
+	b.Found.Requests = len(c.Exchanges())
+	return b
+}
+
+// SetCLI adds a CLI's help tree read in the sandbox (cli.go) and derives again.
+func (b *Brief) SetCLI(cli *CLI) {
+	b.CLI = cli
+	if cli != nil {
+		b.Found.CLI = len(cli.Commands)
+	}
+	derive(b)
+}
+
+// productName is the name the brief and its drafts use: the config's (the person's own), else the
+// domain; never the spec's title, which the product writes (it's quoted in the evidence only).
+func productName(t Target, domains []string) string {
+	switch {
+	case t.Product != "":
+		return t.Product
+	case len(domains) > 0 && hostRE.MatchString(domains[0]):
+		return domains[0]
+	}
+	return "the product"
+}
+
+// clip cuts s to n runes, on a space where it can, with an ellipsis.
+func clip(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	cut := string(r[:n])
+	if i := strings.LastIndex(cut, " "); i > n/2 {
+		cut = cut[:i]
+	}
+	return cut + "…"
+}
+
+func addOnce(list []string, s string) []string {
+	if s == "" || slices.Contains(list, s) {
+		return list
+	}
+	return append(list, s)
+}

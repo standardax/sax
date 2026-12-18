@@ -57,6 +57,17 @@ type Options struct {
 	// AllowLoopback lets the client reach loopback addresses over plain HTTP: for tests against
 	// a local fake site only. sax-check never sets it.
 	AllowLoopback bool
+	// LoopbackOnly reads a dev server on this machine (sax-check discover brief -local): every
+	// address a host resolves to must be loopback, any other is refused at the dial (so a redirect
+	// or a link off the machine is never followed), plain HTTP and any port are allowed, and
+	// AllowLoopback's public addresses are not. Never set with Proxy.
+	LoopbackOnly bool
+	// LoopbackPort, with LoopbackOnly, is the one port it may dial (the dev server's), so a redirect
+	// or a link can't reach another service on the machine.
+	LoopbackPort string
+	// Capture, when set, is called with every request and what came back (refused ones too), so a
+	// reader can use what the probe read without reading it again (sax-check discover brief).
+	Capture func(Request, *Response)
 	// Proxy, set only inside sax's own sandbox (DetectSandboxProxy), sends every request through
 	// the run's proxy, which dials only public addresses for them (the egress-policy header),
 	// instead of dialing directly.
@@ -179,6 +190,9 @@ func New(o Options) *Client {
 			if err != nil {
 				return nil, err
 			}
+			if c.o.LoopbackOnly && c.o.LoopbackPort != "" && port != c.o.LoopbackPort {
+				return nil, fmt.Errorf("port %s isn't the dev server's (%s)", port, c.o.LoopbackPort)
+			}
 			ips, err := c.resolve(ctx, host)
 			if err != nil {
 				return nil, err
@@ -235,6 +249,9 @@ func (c *Client) Exchanges() []Exchange {
 // allowedAddr reports whether the envelope may dial ip: public unicast only, by the same filter as
 // the proxy's upstream dials (netguard.Public); loopback too under AllowLoopback.
 func (c *Client) allowedAddr(ip netip.Addr) bool {
+	if c.o.LoopbackOnly {
+		return ip.Zone() == "" && ip.Unmap().IsLoopback()
+	}
 	if ip.Zone() == "" && ip.Unmap().IsLoopback() {
 		return c.o.AllowLoopback
 	}
@@ -411,7 +428,7 @@ func (c *Client) envelope(q Request) error {
 	}
 	switch {
 	case u.Scheme == "https":
-	case u.Scheme == "http" && c.o.AllowLoopback:
+	case u.Scheme == "http" && (c.o.AllowLoopback || c.o.LoopbackOnly):
 	default:
 		return fmt.Errorf("%s: HTTPS only", q.URL)
 	}
@@ -421,15 +438,24 @@ func (c *Client) envelope(q Request) error {
 		return fmt.Errorf("%s: %s isn't a public address", q.URL, ip)
 	}
 	// HTTPS's own port only: a public reader has no business on a host's SSH or admin port.
-	if p := u.Port(); p != "" && p != "443" && !c.o.AllowLoopback {
+	if p := u.Port(); p != "" && p != "443" && !c.o.AllowLoopback && !c.o.LoopbackOnly {
 		return fmt.Errorf("%s: port %s isn't allowed, HTTPS's port 443 only", q.URL, p)
 	}
 	return nil
 }
 
 // Do sends q within the envelope and returns what came back. A request the envelope refuses, or
-// one that got no answer, is still kept as evidence, with Refused or Error set.
+// one that got no answer, is still kept as evidence, with Refused or Error set. Options.Capture
+// sees each.
 func (c *Client) Do(ctx context.Context, q Request) *Response {
+	r := c.do(ctx, q)
+	if c.o.Capture != nil {
+		c.o.Capture(q, r)
+	}
+	return r
+}
+
+func (c *Client) do(ctx context.Context, q Request) *Response {
 	if q.Method == "" {
 		q.Method = "GET"
 	}

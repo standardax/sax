@@ -31,6 +31,7 @@ const (
 	opInventory  = "inventory"   // sax-check inventory
 	opLiveNotice = "live-notice" // sax-check live-notice
 	opConfig     = "config"      // sax-check config
+	opBrief      = "brief"       // sax-check discover brief
 )
 
 // op is what a command line does: the entry point and the arguments it gets.
@@ -308,7 +309,7 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 	case "discover inventory":
 		return op{opInventory, rest}, nil
 	case "discover brief":
-		return op{}, errNotBuilt("discover brief (the authoring brief) isn't in this release: write the config from the product's docs and sax-check instructions")
+		return op{opBrief, rest}, nil
 	case "preference run", "preference reclassify":
 		p, err := takePillarFlags(rest, []string{"config", "sax-dir", "inventory"}, "pick")
 		if err != nil {
@@ -489,6 +490,7 @@ Discover: can agents find and start using the product?
   discover keyless     agents run the tasks without a key: how far they get
   discover crawl       crawl the product's pages into inventory.json (crawl credits)
   discover inventory   read a saved inventory
+  discover brief       read the product for an authoring brief: brief.md and brief.json (free)
 
 Preference: do agents pick it?
   preference run         the pick study: open prompts and head-to-heads
