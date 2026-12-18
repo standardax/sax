@@ -63,6 +63,17 @@ func TestPreferenceOwnPicks(t *testing.T) {
 	if !picksOfFile(own) || picksOfFile(both) || picksOfFile(filepath.Join(dir, "none.json")) {
 		t.Error("picksOfFile")
 	}
+	// An empty list, however it's spaced, is no pick study; a null pick is none.
+	for body, want := range map[string]bool{
+		`{"product":"Acme","cases":[],"picks":[ ]}`:                      false,
+		`{"product":"Acme","cases":[],"picks":null}`:                     false,
+		`{"product":"Acme","cases":[],"picks":[{"id":"p"}],"pick":null}`: true,
+	} {
+		os.WriteFile(filepath.Join(dir, "v.json"), []byte(body), 0o600)
+		if picksOfFile(filepath.Join(dir, "v.json")) != want {
+			t.Errorf("%s: %v", body, !want)
+		}
+	}
 	l := aliasLowering
 	l.hasPicks = picksOfFile
 	o, err := l.lowerPillar([]string{"preference", "run", "-config", own})
