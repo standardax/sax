@@ -119,7 +119,17 @@ func TestCheckNoNewlineMarker(t *testing.T) {
 			t.Errorf("%s: Check = %q, want it accepted", name, why)
 		}
 	}
-	if why := Check([]byte("diff --git a/x b/x\n\\ No newline at end of file\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n")); !strings.Contains(why, "doesn't write between files") {
-		t.Errorf("a marker outside a hunk: Check = %q, want it refused", why)
+	for name, patch := range map[string]string{
+		"before a hunk":  "diff --git a/x b/x\n\\ No newline at end of file\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n",
+		"after the @@":   "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n\\ No newline at end of file\n-a\n+b\n",
+		"twice in a row": "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n\\ No newline at end of file\n\\ No newline at end of file\n",
+	} {
+		if why := Check([]byte(patch)); !strings.Contains(why, "follows no hunk line") {
+			t.Errorf("%s: Check = %q, want it refused", name, why)
+		}
+	}
+	del := "diff --git a/x b/x\ndeleted file mode 100644\nindex 1111111..0000000\n--- a/x\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n\\ No newline at end of file\n"
+	if why := Check([]byte(del)); why != "" {
+		t.Errorf("a deleted file without a final newline: Check = %q, want it accepted", why)
 	}
 }

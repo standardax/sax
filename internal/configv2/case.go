@@ -67,6 +67,11 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 		e.d.errAt(c.Get("local"), "V-LOCAL-EXERCISE", "a local case needs an exercise: without the vendor, only a controlled run proves it",
 			"add exercise: run: with {{run.token}} in its input")
 	}
+	if sf := c.Get("setup_files"); sf != nil && build && !c.Has("prepare") {
+		// With a starter repo, setup files are at /setup only while the case's own prepare runs.
+		e.d.errAt(sf, "V-SETUP-FILES", "a case with a starter repo gets its setup files at /setup only while its prepare runs, and this case has no prepare",
+			"add a prepare that copies what the run needs from /setup, or put the files in the repo")
+	}
 	if fu := c.Get("follow_up"); fu != nil && (ex != nil || build) {
 		e.d.errAt(fu, "V-FOLLOWUP-EXERCISE", "follow_up is for a second question, and this case has an exercise or a starter app", "try the work with exercise only")
 	}
@@ -248,7 +253,7 @@ func (e *expander) caseWorld(c *Node, cc *caseCtx, setup, cleanup []any) *obj {
 			// v1 puts setup files at /setup for Prepare alone; with no prepare of the author's, sax copies them
 			// into the workspace, as v2 documents. Files holding an app need an exercise (resolve's
 			// V-REPO-EXERCISE), so this can't bring back an app proved by its build-time calls.
-			world.set("prepare", []any{[]any{"cp", "-R", "/setup/.", "."}})
+			world.set("prepare", []any{[]any{"/bin/cp", "-R", "/setup/.", "."}})
 		}
 	}
 	if len(setup) > 0 {

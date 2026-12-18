@@ -143,16 +143,21 @@ func headerLines(b []byte, f func(line string) string) string {
 	sc := bufio.NewScanner(bytes.NewReader(b))
 	sc.Buffer(make([]byte, 64<<10), MaxBytes)
 	oldLeft, newLeft := 0, 0
-	inHunk := false // the line before was a hunk's: git writes "\ No newline at end of file" after a hunk's last line too
+	// afterLine: the line before was a hunk's content line, the only place git writes "\ No newline at end of file"
+	// (also after a hunk's last line); once per line, never right after the "@@" header.
+	afterLine := false
 	for sc.Scan() {
 		line := sc.Text()
-		if inHunk && oldLeft == 0 && newLeft == 0 && strings.HasPrefix(line, "\\") {
+		if strings.HasPrefix(line, "\\") {
+			if !afterLine {
+				return "has a \"\\ No newline\" line that follows no hunk line"
+			}
+			afterLine = false
 			continue
 		}
-		inHunk = oldLeft > 0 || newLeft > 0
+		afterLine = false
 		if oldLeft > 0 || newLeft > 0 {
 			switch {
-			case strings.HasPrefix(line, "\\"): // "\ No newline at end of file"
 			case strings.HasPrefix(line, " ") || line == "":
 				oldLeft--
 				newLeft--
@@ -163,6 +168,7 @@ func headerLines(b []byte, f func(line string) string) string {
 			default:
 				return "has a hunk cut short (a line that isn't context, an addition or a removal)"
 			}
+			afterLine = true
 			if oldLeft < 0 || newLeft < 0 {
 				return "has a hunk longer than its header says"
 			}
