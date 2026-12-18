@@ -491,8 +491,9 @@ func (e *expander) api(a *Node) (*obj, *obj) {
 	if err != nil || u.Host == "" {
 		return nil, nil
 	}
+	u.Host = strings.ToLower(u.Host) // hosts compare lower-cased, as api.hosts and endpoints write them
 	e.apiBase = u
-	hosts := texts(a.Get("hosts"))
+	hosts := e.apiHostList(a.Get("hosts"), u.Hostname())
 	if hosts == nil {
 		hosts = []string{u.Hostname()}
 	}
@@ -506,21 +507,31 @@ func (e *expander) api(a *Node) (*obj, *obj) {
 		}
 	}
 	if g := a.Get("graphql"); g != nil {
-		// Read-only lets a POST to it through: it must be one literal endpoint on an API host.
+		// Read-only lets a POST to it through: it must be one literal endpoint on an API host,
+		// parsed as a fact's endpoint is (decoded segments checked, a trailing slash dropped).
 		s := text(g)
 		gu, err := url.Parse(s)
+		host := ""
+		if err == nil {
+			host = strings.ToLower(gu.Hostname())
+		}
 		switch {
 		case err != nil || gu.Scheme != "https" || gu.Host == "" || gu.User != nil || gu.Port() != "" || gu.RawQuery != "" ||
-			gu.ForceQuery || gu.Fragment != "" || strings.ContainsAny(s, "*{}?#"):
+			gu.ForceQuery || gu.Fragment != "" || gu.Opaque != "" || strings.ContainsAny(s, "*{}?#"):
 			e.d.errAt(g, "V-API", fmt.Sprintf("%q isn't one literal https URL", s), "write https://api.acme.example/graphql: no port, query, fragment, * or {name}")
-		case !slices.Contains(hosts, gu.Hostname()):
-			e.d.errAt(g, "V-API", fmt.Sprintf("%s isn't one of the API's hosts", gu.Hostname()), "add it to api.hosts")
+		case !slices.ContainsFunc(hosts, func(h string) bool { return hostWithin(host, h) }):
+			e.d.errAt(g, "V-API", fmt.Sprintf("%s isn't one of the API's hosts", host), "add it to api.hosts")
+		case strings.Trim(gu.EscapedPath(), "/") == "":
+			e.d.errAt(g, "V-API", fmt.Sprintf("%q names no path: read-only would let every POST to the host through", s), "write the endpoint's path: https://api.acme.example/graphql")
 		default:
-			p := gu.Path // decoded, as endpoints' literals are
-			if p == "" {
-				p = "/"
+			ep, ok := e.parsePath(g, host+gu.EscapedPath())
+			switch {
+			case !ok:
+			case ep.rest || slices.ContainsFunc(ep.segs, func(s seg) bool { return s.lit == "" }):
+				e.d.errAt(g, "V-API", fmt.Sprintf("%q isn't one literal endpoint", s), "write https://api.acme.example/graphql")
+			default:
+				e.gql = host + ep.pattern()
 			}
-			e.gql = gu.Hostname() + p
 		}
 	}
 	api := newObj("base", strings.TrimRight(base, "/"), "auth", []string{strings.ToLower(e.auth)}, "hosts", hosts)
@@ -570,6 +581,54 @@ func (e *expander) api(a *Node) (*obj, *obj) {
 	e.keys["key"] = &keyInfo{name: "key", role: "agent", scope: hosts, at: a, parts: []string{"key"}, place: map[string][]string{"key": place}}
 	e.keyOrder = append(e.keyOrder, "key")
 	return api, cred
+}
+
+// apiHostList reads api.hosts: host names or *.host, lower-cased, each api.base's host or the
+// product's domain or under one, and covering api.base's host. nil when it is left out (api.base's host alone).
+func (e *expander) apiHostList(n *Node, baseHost string) []string {
+	if n == nil {
+		return nil
+	}
+	hs := texts(n)
+	if len(hs) == 0 {
+		e.d.errAt(n, "V-API", "api.hosts lists the API's hosts, and it is empty", "leave it out for api.base's host alone")
+		return nil
+	}
+	var out []string
+	for _, h := range hs {
+		h = strings.ToLower(strings.TrimSpace(h))
+		switch {
+		case !hostRE.MatchString(strings.TrimPrefix(h, "*.")):
+			e.d.errAt(n, "V-API", fmt.Sprintf("%q in api.hosts isn't a host name", h), "write api.acme.example, or *.acme.example for its subdomains")
+			continue
+		case h != baseHost && !e.underDomains(h):
+			e.d.errAt(n, "V-API", fmt.Sprintf("%s in api.hosts isn't api.base's host, one of the product's domains or under one", h), "add its domain to domains, or fix the host")
+			continue
+		}
+		if !slices.Contains(out, h) {
+			out = append(out, h)
+		}
+	}
+	if baseHost != "" && !slices.ContainsFunc(out, func(h string) bool { return hostWithin(baseHost, h) }) {
+		e.d.errAt(n, "V-API", fmt.Sprintf("api.hosts leaves out api.base's host %s", baseHost), "add "+baseHost+" to api.hosts")
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// underDomains reports whether a host (or *.host) is one of the product's domains or under one:
+// a domain d covers d and its subdomains, *.d its subdomains alone.
+func (e *expander) underDomains(h string) bool {
+	x, wild := strings.CutPrefix(h, "*.")
+	for _, d := range e.domainPats {
+		dd, dwild := strings.CutPrefix(strings.ToLower(d), "*.")
+		if strings.HasSuffix(x, "."+dd) || x == dd && (!dwild || wild) {
+			return true
+		}
+	}
+	return false
 }
 
 // placement is where one key goes for a scheme, as sax-check's api.auth places it.

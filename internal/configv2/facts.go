@@ -857,10 +857,12 @@ func (e *expander) declaredErrorGate(status *Node, eps []endpoint, cc *caseCtx) 
 }
 
 // declares reports whether the case's expect_errors declare status for endpoint ep: an entry
-// whose method covers ep's (its own, or *) and whose path covers ep's, segment by segment.
+// whose method covers ep's (its own, or *), whose hosts hold every one ep names (an entry is on
+// api.base's host), and whose path covers ep's, segment by segment.
 func declares(errs []expectedErr, ep endpoint, status int) bool {
 	for _, x := range errs {
-		if (x.ep.method == ep.method || x.ep.method == "*") && endpointCoveredBy(ep, x.ep) && slices.Contains(x.statuses, status) {
+		onHosts := len(ep.hosts) > 0 && !slices.ContainsFunc(ep.hosts, func(h string) bool { return !slices.Contains(x.ep.hosts, h) })
+		if (x.ep.method == ep.method || x.ep.method == "*") && onHosts && endpointCoveredBy(ep, x.ep) && slices.Contains(x.statuses, status) {
 			return true
 		}
 	}
@@ -1545,7 +1547,7 @@ func (e *expander) stateFact(f *fact, cc *caseCtx) {
 			return
 		}
 	}
-	if !strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(text(n.Get("state")), strings.Fields(text(n.Get("state")))[0])), "/") {
+	if ep.qualified {
 		e.d.errAt(n.Get("state"), "V-FACT", "a state read is a path on the API: GET /path", "")
 		return
 	}
