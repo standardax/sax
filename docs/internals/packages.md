@@ -536,7 +536,7 @@ needs its row in the table, by hand.
 
 - `saxasset`: 510 lines; imports scan.
 
-- `saxconfig`: ~10k lines; imports appfile, bundle, checkconfig, checks, configv2, detect, endpoint, netguard, preflight, proxy, query, rec, redact, runfiles, sax, saxhook, saxrev, secrets, srcscan, verdict.
+- `saxconfig`: ~14k lines; imports appfile, bundle, checkconfig, checks, configv2, detect, endpoint, netguard, preflight, proxy, query, rec, redact, runfiles, sax, saxhook, saxrev, secrets, srcscan, verdict.
 
 - `saxtest`: 340 lines; imports manifest, results, sax, saxhook, suite, verdict.
 

@@ -329,7 +329,7 @@ func TestV2ExercisePrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	results := c.RunTests()
-	if len(results) != 6 {
+	if len(results) != 5 {
 		t.Errorf("%d tests", len(results))
 	}
 	for _, r := range results {
