@@ -260,8 +260,8 @@ var factKinds = map[string][]field{
 	"criteria":  nil,
 	"expr":      nil,
 	"metric": {
-		{"count", "!fact_body", false, "", "a request fact, plus client and ok"},
-		{"holds", "!fact_body", false, "", "any fact"},
+		{"count", "!count_fact", false, "", "a reads or calls fact, plus client and ok"},
+		{"holds", "!fact", false, "", "any fact"},
 		{"value", "free", false, "", "a v1 metric value"},
 	},
 }

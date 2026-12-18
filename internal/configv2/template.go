@@ -18,10 +18,11 @@ const (
 	inExercise             // an exercise request's body
 	inReply                // a reply_mentions item
 	inEndpoint             // a fact's endpoint path segment
+	inApp                  // an app_state or response value: a verify value, or a fact's value
 )
 
 func (c tctx) String() string {
-	return [...]string{"a task", "a step's URL", "a step's body or headers", "a verify value", "an exercise request", "reply_mentions", "an endpoint"}[c]
+	return [...]string{"a task", "a step's URL", "a step's body or headers", "a verify value", "an exercise request", "reply_mentions", "an endpoint", "an app_state or response value"}[c]
 }
 
 // tmpl is one {{...}} in a text: its namespace and name, and for run.date its days.
@@ -104,7 +105,10 @@ func parseTemplate(in string) (*tmpl, error) {
 		case dateRE.MatchString(rest):
 			t := &tmpl{ns: "run", name: "date"}
 			if len(rest) > 4 {
-				t.days, _ = strconv.Atoi(rest[4:])
+				var err error
+				if t.days, err = strconv.Atoi(rest[4:]); err != nil {
+					return nil, fmt.Errorf("{{%s}}: days from -3660 to 3660", in)
+				}
 			}
 			if t.days < -3660 || t.days > 3660 {
 				return nil, fmt.Errorf("{{%s}}: days from -3660 to 3660", in)
@@ -135,12 +139,13 @@ func (t *tmpl) allowed(c tctx) string {
 		case "id":
 			ok = c != inReply
 		case "date":
-			ok = c == inTask || c == inStepBody || c == inVerify || c == inExercise
+			ok = c == inTask || c == inStepBody || c == inVerify || c == inExercise || c == inApp
 		case "token":
-			ok = c == inVerify || c == inExercise
+			ok = c == inVerify || c == inExercise || c == inApp
 		}
 	case "facts":
-		ok = c == inReply
+		// §6.3: an app's recorded state or answer may be held to what the vendor answered.
+		ok = c == inReply || c == inApp
 	}
 	if ok {
 		return ""
@@ -152,7 +157,7 @@ func (t *tmpl) allowed(c tctx) string {
 	case t.ns == "key":
 		why += ": it names the key's variable, for the task's words"
 	case t.ns == "facts":
-		why += ": a fact's value is read only by reply_mentions"
+		why += ": a fact's value is read only by reply_mentions, app_state and response"
 	}
 	return why
 }

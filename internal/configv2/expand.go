@@ -189,6 +189,18 @@ func value(n *Node) any {
 	return nil
 }
 
+// typed is a node as plain JSON, with each YAML scalar in a field the tables type as text
+// written as that text, as the readers read it (aliases: [2048] is ["2048"]).
+func typed(n *Node, t string) any { return value(retype(n, t)) }
+
+// fieldType is an object's field's type in the tables, "free" when it has none.
+func fieldType(object, key string) string {
+	if f, ok := objects[object].field(key); ok {
+		return f.Type
+	}
+	return "free"
+}
+
 // text is a field's text, "" when absent or not text (checkObject reported it).
 func text(n *Node) string {
 	s, _ := n.Text()
@@ -241,7 +253,7 @@ func (e *expander) expand() *obj {
 	e.mark("/product", r.Get("product"))
 	for _, k := range passTop[:3] {
 		if n := r.Get(k); n != nil {
-			doc.set(k, value(n))
+			doc.set(k, typed(n, fieldType("config", k)))
 			e.mark("/"+k, n)
 		}
 	}
@@ -286,7 +298,7 @@ func (e *expander) expand() *obj {
 	}
 	for _, k := range passTop[3:11] {
 		if n := r.Get(k); n != nil {
-			doc.set(k, value(n))
+			doc.set(k, typed(n, fieldType("config", k)))
 			e.mark("/"+k, n)
 		}
 	}
@@ -483,7 +495,7 @@ func (e *expander) key(k *Node) *obj {
 		case "class", "role", "allow_real_value":
 			continue
 		}
-		c.set(f, value(k.Fields[f]))
+		c.set(f, typed(k.Fields[f], fieldType("key", f)))
 	}
 	if s := k.Get("secrets"); s != nil {
 		cl := k.Get("class")

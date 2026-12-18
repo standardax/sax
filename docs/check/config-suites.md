@@ -10,7 +10,8 @@ This page is all you need to write one. The schema is
 working example is [`config-suites-example.json`](config-suites-example.json), beside this page: a made-up vendor with
 a client-credentials key, guards on recipients and other accounts, the usual constraints, a case decided by a judge of
 the program it asks for, and offline tests that pass.
-Copy its patterns. (A second example, with the same suite in Go beside it, is in sax's `examples/config/`.)
+Copy its patterns. (A second example, with the same suite in Go beside it, is in sax's `examples/config/`.) A
+shorter format that expands into a config suite, written by hand in YAML, is [config v2](config-v2.md).
 
 ## Contents
 

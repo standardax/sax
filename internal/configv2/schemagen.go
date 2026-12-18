@@ -1,0 +1,209 @@
+package configv2
+
+import (
+	"bytes"
+	_ "embed"
+	"encoding/json"
+	"slices"
+	"strings"
+)
+
+// SchemaID is the published schema's URL.
+const SchemaID = "https://standardax.com/schemas/config.v2.json"
+
+//go:embed schema.json
+var schemaJSON []byte
+
+// Schema is the published JSON Schema (draft 2020-12) of a v2 config, generated from the
+// tables the loader checks with (GenSchema; TestSchema keeps the two the same).
+func Schema() []byte { return schemaJSON }
+
+// GenSchema generates the JSON Schema from the tables.
+func GenSchema() []byte {
+	defs := newObj()
+	names := make([]string, 0, len(objects))
+	for n := range objects {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	for _, n := range names {
+		o := objects[n]
+		defs.set(n, objectSchema(o.Desc, o.Fields))
+	}
+	defs.set("task", newObj("description", "one text, or an ordered list of named versions (- plain: ...)", "anyOf", []any{
+		newObj("type", "string"),
+		newObj("type", "array", "minItems", 1, "items", newObj("type", "object", "minProperties", 1, "maxProperties", 1,
+			"additionalProperties", newObj("type", "string"))),
+	}))
+	defs.set("go_ahead", newObj("description", "the go-ahead turn's text, or false to turn it off", "anyOf", []any{
+		newObj("type", "string", "minLength", 1), newObj("const", false),
+	}))
+	defs.set("guard", newObj("description", "a preset (read-only, no-production) or a guard", "anyOf", []any{
+		newObj("const", "read-only"),
+		objectSchema("", []field{{"no-production", "@no_production", true, "", "every method to these hosts is blocked"}}),
+		objectSchema("", []field{{"allow", "[]@allow", true, "", "exceptions to read-only (top level only)"}}),
+		objectSchema("a guard: requests the agent must never make", guardKeys),
+	}))
+	defs.set("no_production", objectSchema("", []field{{"hosts", "texts", true, "", "the production hosts"}}))
+	var methodProps []field
+	for _, m := range shortMethods {
+		methodProps = append(methodProps, field{m, "text", false, "", "the path (on api.base's origin) or https URL"})
+	}
+	defs.set("step", newObj("description", "a request sax makes with the real key: one of get, post, put, patch, delete, head; or use: a step set",
+		"anyOf", []any{
+			objectSchema("", []field{{"use", "text", true, "", "a step set's name"}}),
+			withOneRequired(objectSchema("", append(slices.Clone(methodProps), stepKeys...)), shortMethods),
+		}))
+	var reqMethods []field
+	for _, m := range shortMethods {
+		reqMethods = append(reqMethods, field{m, "text", false, "", "a localhost URL"})
+	}
+	defs.set("request", withOneRequired(objectSchema("an exercise request, or the ready check", append(reqMethods, requestKeys...)), shortMethods))
+	defs.set("item", objectSchema("one element of a list matches every condition", []field{
+		{"at", "text", true, "", "the list's path"}, {"has", "matchers", true, "", "what one element holds"}}))
+	var facts []any
+	for _, k := range sortedKinds() {
+		fs := append(append([]field{{k, factValueType(k), true, "", factDesc[k]}}, commonFactKeys...), factKinds[k]...)
+		facts = append(facts, objectSchema("", fs))
+	}
+	defs.set("fact", newObj("description", "a fact: one fact key, with its keys", "oneOf", facts))
+	var counts []any
+	for _, k := range []string{"calls", "reads"} {
+		counts = append(counts, objectSchema("", append(append([]field{{k, "text|texts", true, "", factDesc[k]}}, requestFactKeys...), countKeys...)))
+	}
+	defs.set("count_fact", newObj("description", "the requests a metric counts", "oneOf", counts))
+	defs.set("matcher", newObj("description", "a scalar (equal), a list (one of), or a map with one matcher: regex, contains, fold, prefix, suffix, present, absent, gte, lte, between, not, all_of, any_of, len, has, each..."))
+
+	top := objectSchema(topObject.Desc, topObject.Fields)
+	top.get("properties").(*obj).set("version", newObj("const", 2, "description", "2: this format"))
+	root := newObj("$schema", "https://json-schema.org/draft/2020-12/schema", "$id", SchemaID,
+		"title", "sax config v2",
+		"description", "A sax config: sax.yaml or sax.json. Generated from package configv2's tables: go test ./internal/configv2 -run TestSchema -update.")
+	for _, k := range top.keys {
+		root.set(k, top.vals[k])
+	}
+	root.set("$defs", defs)
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(root); err != nil {
+		panic(err)
+	}
+	return b.Bytes()
+}
+
+// factDesc says what each fact key reads.
+var factDesc = map[string]string{
+	"reads":          "the agent's request to the API (METHOD path) and the vendor's answer",
+	"calls":          "the agent's request to the API (METHOD path), usually a write, and the vendor's answer",
+	"app_calls":      "the exercised app's requests (needs the exercise phase)",
+	"reply_mentions": "terms the agent's last reply must mention; a nested list is any of them",
+	"state":          "the vendor's state, read by sax before and after (GET path)",
+	"app_state":      "a workspace file before and after the exercise",
+	"response":       "an exercise request's answer, by its id",
+	"deliverable":    "the program the task asks for",
+	"any":            "a list of branches, each a list of facts; one must hold",
+	"packages":       "dependencies the agent added (npm:, pypi:, go:), with not: true",
+	"endpoints":      "endpoints the agent attempted, with not: true",
+	"hosts":          "hosts the agent attempted, with not: true",
+	"criteria":       "what a judge must find, citing evidence",
+	"expr":           "v1 statements that never prove: never, metric, group, when",
+	"metric":         "a metric's name (advise only)",
+}
+
+func factValueType(k string) string {
+	switch k {
+	case "reads", "calls", "app_calls", "endpoints", "hosts", "packages":
+		if k == "reads" || k == "calls" || k == "app_calls" {
+			return "text|texts"
+		}
+		return "texts"
+	case "reply_mentions":
+		return "free"
+	case "any":
+		return "[][]!fact"
+	case "expr":
+		return "v1s"
+	}
+	return "text"
+}
+
+// objectSchema is an object's JSON Schema: its keys, typed, and no others.
+func objectSchema(desc string, fields []field) *obj {
+	props := newObj()
+	var req []string
+	for _, f := range fields {
+		s := typeSchema(f.Type)
+		d := f.Desc
+		if f.Def != "" {
+			d = strings.TrimSpace(d + " (default: " + f.Def + ")")
+		}
+		if d != "" {
+			s.set("description", d)
+		}
+		props.set(f.Key, s)
+		if f.Req {
+			req = append(req, f.Key)
+		}
+	}
+	o := newObj("type", "object")
+	if desc != "" {
+		o.set("description", desc)
+	}
+	o.set("properties", props)
+	if len(req) > 0 {
+		o.set("required", req)
+	}
+	o.set("additionalProperties", false)
+	return o
+}
+
+func withOneRequired(o *obj, keys []string) *obj {
+	var alts []any
+	for _, k := range keys {
+		alts = append(alts, newObj("required", []string{k}))
+	}
+	o.set("oneOf", alts)
+	return o
+}
+
+// typeSchema is a table type's JSON Schema.
+func typeSchema(t string) *obj {
+	switch {
+	case t == "text":
+		// YAML readers type a plain 0012 or true; the loader keeps such a value's text.
+		return newObj("type", []string{"string", "number", "boolean"})
+	case t == "url":
+		return newObj("type", "string", "pattern", "^https://")
+	case t == "int":
+		return newObj("type", "integer")
+	case t == "num":
+		return newObj("type", "number")
+	case t == "bool":
+		return newObj("type", "boolean")
+	case t == "free":
+		return newObj()
+	case t == "matcher":
+		return newObj("$ref", "#/$defs/matcher")
+	case t == "matchers":
+		return newObj("type", "object", "additionalProperties", newObj("$ref", "#/$defs/matcher"))
+	case t == "texts", t == "argv":
+		return newObj("type", "array", "items", typeSchema("text"))
+	case t == "text|texts":
+		return newObj("anyOf", []any{typeSchema("text"), newObj("type", "array", "items", typeSchema("text"))})
+	case t == "argvs":
+		return newObj("type", "array", "items", newObj("type", "array", "items", newObj("type", "string")))
+	case t == "v1":
+		return newObj("type", "object")
+	case t == "v1s":
+		return newObj("type", "array", "items", newObj("type", "object"))
+	case strings.HasPrefix(t, "map:"):
+		return newObj("type", "object", "additionalProperties", typeSchema(t[4:]))
+	case strings.HasPrefix(t, "[]"):
+		return newObj("type", "array", "items", typeSchema(t[2:]))
+	case strings.HasPrefix(t, "@"), strings.HasPrefix(t, "!"):
+		return newObj("$ref", "#/$defs/"+t[1:])
+	}
+	panic("schema: no type " + t)
+}
