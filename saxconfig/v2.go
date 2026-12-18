@@ -68,7 +68,6 @@ func (l *loader) readCaseV2(n *node) {
 		if !l.v2(v, fmt.Sprintf("a case's %q", k)) {
 			continue
 		}
-		before := len(l.problems)
 		switch k {
 		case "exercise":
 			l.readExercise(v)
@@ -81,7 +80,7 @@ func (l *loader) readCaseV2(n *node) {
 		case "expect":
 			l.readCaseExpect(v)
 		}
-		if what, ok := notYet[k]; ok && len(l.problems) == before {
+		if what, ok := notYet[k]; ok {
 			l.bad(v.path, "this sax can't grade %s yet: a config that uses %q needs a newer sax", what, k)
 		}
 	}
