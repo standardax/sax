@@ -222,3 +222,24 @@ func TestExerciseConnectionsBeforeIt(t *testing.T) {
 		}
 	}
 }
+
+// Once the exercise is over (a read finds no phase after one named one), nothing is stamped again,
+// not even PhaseUnknown on a file caught mid-write by grading's own writes.
+func TestExerciseOverStaysOver(t *testing.T) {
+	e, write, host := exerciseEnv(t, true)
+	get := func() {
+		e.client.CloseIdleConnections()
+		e.get("https://api.vendor.test/v1/items", "Authorization", "Bearer "+phKey)
+	}
+	write(HostSpend{Exercise: "settle"})
+	get()
+	write(HostSpend{Grading: true})
+	get()
+	if err := os.WriteFile(host, []byte("{half"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	get()
+	write(HostSpend{Exercise: "settle"})
+	get()
+	stamps(t, e.lines(4), [][2]string{{ExerciseSource, "settle"}, {"", ""}, {"", ""}, {"", ""}})
+}

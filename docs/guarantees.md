@@ -133,7 +133,8 @@ index, a line a section.
     the filter.
 13. [The exercise](#the-exercise): the app told apart by a phase marker and fresh connections, not an identity of its
     own; one cookie jar; Go-suite transitions across it are temporal; grading's snapshot predates it; an in-flight call
-    cut at settle; the app's processes count toward the trace's bounds; Modal's exec environment.
+    cut at settle or logged late; a disk-filling app voids; refusals before a request is read; the app's processes
+    count toward the trace's bounds; Modal's exec environment.
 
 **Release bar.** A public release ships only when all of these hold:
 
@@ -2415,8 +2416,9 @@ and the agent's processes and secrets out of the app's reach; what the app does 
   `unknown`, which voids the exercise (`TestExerciseOnlyNewConnections`, `TestExerciseConnectionsBeforeIt`,
   `TestExerciseKeepAliveFollowsPhase`, `TestExercisePhaseAtArrival`, `TestExerciseUnreadableFile`,
   `TestCollectExerciseUnknownPhase`).
-- The window closes before the app is stopped: phase `shutdown` (never proof), then the vendor's state is read after
-  it, then the app is signaled (SIGTERM to its process group, SIGKILL after a grace, then every process of the agent's
+- The window closes before the app is stopped: phase `shutdown` (never proof), then every process of the agent's
+  user is frozen (SIGSTOP), so nothing the app queued changes the vendor before the read after; then the vendor's
+  state is read after it, then the app is let go and signaled (SIGTERM to its process group, SIGKILL after a grace, then every process of the agent's
   user, checked gone, also when its process ID never came back). What its shutdown sends is stamped `shutdown`
   (`TestExerciseTimeline`, `TestExerciseStartFailedStillKills`, `TestExerciseDocker`). A failed write of the shutdown
   phase or of its clear makes the run incomplete (`TestExercisePhaseWritesFail`).
@@ -2434,6 +2436,9 @@ and the agent's processes and secrets out of the app's reach; what the app does 
 sidecars are refused beside it); every request the exercise sends shares one cookie jar, as one browser session; a
 transition read across the exercise in a Go suite is temporal, so a late effect of the agent's build may land in the
 window; grading commands read the snapshot made before the exercise, not what the app changed; a slow legitimate
-call still in flight when settle's idle time passes may be cut off (raise `until_idle`); a chatty app's processes count
+call still in flight when settle's idle time passes may be cut off (raise `until_idle`), and one the proxy logs after
+the app's requests were collected goes to grading's record; an app that fills the container's disk can make curl fail
+as sax's side (a void, not the app's failure); a refusal the proxy writes before reading a request (a CONNECT's, a
+transparent connection's) is the agent's line; a chatty app's processes count
 toward the process trace's bounds; and on Modal, the backend passes an exec's environment through its own command
 line inside the sandbox.

@@ -450,8 +450,8 @@ func (p *Proxy) prepare(r *http.Request, scheme, target, source string) *entry {
 	e := &entry{line: Line{T: time.Now().UTC()}, harness: harness, scheme: scheme, target: target, host: host, source: source, u: u, q: u.Query()}
 	// The exercise's phase is read now, at the request's arrival, before its body (exercise.go).
 	exPhase := ""
-	if source == "" && !harness {
-		if phase, ok := p.exercisePhase(); ok && acceptedInExercise(r) {
+	if source == "" && !harness && acceptedInExercise(r) {
+		if phase, ok := p.exercisePhase(); ok {
 			exPhase = phase
 		}
 	}

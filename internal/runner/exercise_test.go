@@ -6,6 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -444,5 +447,39 @@ func TestHostSpendWritesKeepFields(t *testing.T) {
 	last := sb.writes[len(sb.writes)-1]
 	if last.USD != 1.5 || last.Uncounted != 1 || !last.Session || !last.Grading || last.Exercise != rec.PhaseStartup {
 		t.Errorf("host file %+v", last)
+	}
+}
+
+// appScript, run by the system's shell, starts the command with only the variables named: every
+// other one (a name the shell can't unset, one named as the script's own variables) is gone, and
+// the kept ones keep their values.
+func TestAppScriptKeepsOnlyNamed(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "app.log")
+	cmd := exec.Command("/bin/sh", "-c", appScript, "sh", log, "KEEP_ME PATH log", "/usr/bin/env")
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "KEEP_ME=kept value", "DROP_ME=secret_DROP", "log=kept-log", "keep=x",
+		"__sax_keep=x", "BASH_FUNC_x%%=() { :; }", "BAD-NAME=v"}
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	var b []byte
+	for i := 0; i < 100; i++ {
+		if b, _ = os.ReadFile(log); bytes.Contains(b, []byte("KEEP_ME")) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	var names []string
+	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		k, v, _ := strings.Cut(line, "=")
+		names = append(names, k)
+		if k == "KEEP_ME" && v != "kept value" || k == "log" && v != "kept-log" {
+			t.Errorf("%s=%q", k, v)
+		}
+	}
+	slices.Sort(names)
+	if strings.Join(names, " ") != "KEEP_ME PATH log" {
+		t.Errorf("the app's variables %q", names)
 	}
 }

@@ -228,21 +228,39 @@ func (r *run) exercise() {
 	e.Start = time.Since(r.rec.Started)
 	if err := r.setExercisePhase(rec.PhaseStartup); err != nil {
 		fail("the proxy couldn't be told the exercise began: %v", err)
+		// The write may have landed though it failed: clear it, or nothing later is sure to.
+		if err := r.setExercisePhase(""); err != nil {
+			r.markIncomplete("the proxy couldn't be told the exercise ended: " + r.redactedErr(err).Error())
+		}
 		return
 	}
 	// The run's context, bounded by the exercise's budget: a canceled run (or a lost lease)
 	// stops it. The teardown has its own bound, detached from both.
 	ctx, cancel := context.WithTimeout(r.runCtx(), exerciseBudget(spec))
-	defer cancel()
 	pgid := 0
-	defer func() { r.endExercise(e, agent, root, pgid) }()
-	pgid, err = r.startApp(ctx, agent, spec)
+	func() {
+		defer func() {
+			if p := recover(); p != nil {
+				r.exerciseVoid(e, "the exercise stopped on an error of sax's: %v", p)
+			}
+		}()
+		pgid = r.runApp(ctx, agent, root, spec, e)
+	}()
+	cancel()
+	r.endExercise(e, agent, root, pgid)
+}
+
+// runApp starts the app, waits for ready, sends the requests and waits for it to settle; it
+// returns the app's process group (0 when none came back), which endExercise stops whatever
+// happened here.
+func (r *run) runApp(ctx context.Context, agent, root execFn, spec *ExerciseSpec, e *rec.Exercise) (pgid int) {
+	pgid, err := r.startApp(ctx, agent, spec)
 	if err != nil {
 		r.exerciseVoid(e, "the app couldn't be started: %v", err)
-		return
+		return pgid
 	}
 	if !r.awaitReady(ctx, agent, root, spec, pgid, e) {
-		return
+		return pgid
 	}
 	e.Ran = true
 	// A folder only root can read, for the answers and the cookies the app sets (the requests
@@ -252,7 +270,7 @@ func (r *run) exercise() {
 	dir := strings.TrimSpace(string(mk.Stdout))
 	if err != nil || !curlTempRE.MatchString(dir) {
 		r.exerciseVoid(e, "sax couldn't make a folder for the app's answers")
-		return
+		return pgid
 	}
 	defer func() {
 		rctx, rcancel := context.WithTimeout(r.detached(), time.Minute)
@@ -262,24 +280,25 @@ func (r *run) exercise() {
 	for i, q := range spec.Requests {
 		if err := r.setExercisePhase(rec.PhaseRequestPrefix + q.ID); err != nil {
 			r.exerciseVoid(e, "the proxy couldn't be told the request %s began: %v", q.ID, err)
-			return
+			return pgid
 		}
 		a, failed, void := r.sendExercise(ctx, root, q, dir, i)
 		e.Answers = append(e.Answers, a)
 		if void != "" {
 			r.exerciseVoid(e, "the request %s: %s", q.ID, void)
-			return
+			return pgid
 		}
 		if failed != "" {
 			e.Failed = failed
-			return
+			return pgid
 		}
 	}
 	if err := r.setExercisePhase(rec.PhaseSettle); err != nil {
 		r.exerciseVoid(e, "the proxy couldn't be told the requests were sent: %v", err)
-		return
+		return pgid
 	}
 	r.settle(ctx, spec, e)
+	return pgid
 }
 
 // runCtx is the run's context (canceled when the run is: Ctrl-C, a lost lease).
@@ -291,8 +310,8 @@ func (r *run) runCtx() context.Context {
 }
 
 // endExercise closes the exercise's window and stops the app: phase shutdown (never proves), End,
-// the verify read after (only for an exercise that ran and isn't void), Stopping just before the
-// app is signaled, the stop, the proxy's last lines, and the phase cleared. A failed write of
+// every process of the agent's user frozen, the verify read after (only for an exercise that ran
+// and isn't void), Stopping just before the app is signaled, the stop, the proxy's last lines, and the phase cleared. A failed write of
 // either phase marks the run incomplete: the proxy may still stamp later requests as the
 // exercise's.
 func (r *run) endExercise(e *rec.Exercise, agent, root execFn, pgid int) {
@@ -301,11 +320,14 @@ func (r *run) endExercise(e *rec.Exercise, agent, root execFn, pgid int) {
 		r.markIncomplete("the proxy couldn't be told the exercise was ending: " + r.redactedErr(err).Error())
 	}
 	e.End = time.Since(r.rec.Started)
-	if e.Ran && e.Void == "" {
-		r.verify(PhaseAfter)
-	}
 	ctx, cancel := context.WithTimeout(r.detached(), exerciseTeardown)
 	defer cancel()
+	// Every process of the agent's user is frozen (SIGSTOP) before the read after: nothing the app
+	// queued can change the vendor between the window's close and that read.
+	frozen := r.freezeApp(ctx, agent, e)
+	if e.Ran && e.Void == "" && frozen {
+		r.verify(PhaseAfter)
+	}
 	e.Stopping = time.Since(r.rec.Started)
 	r.stopApp(ctx, agent, root, pgid, e)
 	r.collectExercise(e)
@@ -352,20 +374,21 @@ func (r *run) exerciseEnv(ctx context.Context, agent execFn) (map[string]string,
 
 // appScript starts the app: $1 is its log, $2 the names of the variables it keeps (space
 // separated), the rest its command. The values reach the shell through the exec's environment,
-// never an argument: it unsets every variable not named, and starts the command in the
-// background, printing its process ID.
+// never an argument: every other variable's name goes to env -u, so the app starts with only those
+// named (env failing to list them exits 125, and no process ID is printed). Its own variables are
+// the positional parameters and __sax_ names, which no app variable may have.
 const appScript = `set -f
-log=$1; keep=" $2 "; shift 2
-nl='
+__sax_vars=$(/usr/bin/env) || exit 125
+__sax_log=$1; __sax_keep=" $2 "; shift 2
+IFS='
 '
-IFS=$nl
-for kv in $(/usr/bin/env); do
-	k=${kv%%=*}
-	case $k in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
-	case $keep in *" $k "*) ;; *) command unset "$k" 2>/dev/null ;; esac
+for __sax_kv in $__sax_vars; do
+	__sax_k=${__sax_kv%%=*}
+	case $__sax_k in ''|*=*) continue ;; esac
+	case $__sax_keep in *" $__sax_k "*) ;; *) set -- -u "$__sax_k" "$@" ;; esac
 done
 unset IFS
-"$@" >"$log" 2>&1 </dev/null & echo $!`
+/usr/bin/env "$@" >"$__sax_log" 2>&1 </dev/null & echo $!`
 
 // startApp starts the app in the agent's folder, as the agent's user, in a session of its own
 // (its process group is pgid), with only exerciseEnv's environment; its output goes to the log.
@@ -374,6 +397,11 @@ func (r *run) startApp(ctx context.Context, agent execFn, spec *ExerciseSpec) (i
 	env, err := r.exerciseEnv(ctx, agent)
 	if err != nil {
 		return 0, err
+	}
+	for k := range env {
+		if strings.HasPrefix(k, "__sax_") || strings.ContainsAny(k, " \t\n=") {
+			return 0, fmt.Errorf("the app's variable %q can't be given", k)
+		}
 	}
 	// The log goes in a folder made now, after every process of the agent's was stopped: nothing
 	// it left (a FIFO, a link) is in the way.
@@ -630,14 +658,29 @@ func (r *run) settle(ctx context.Context, spec *ExerciseSpec, e *rec.Exercise) {
 	}
 }
 
-// stopApp stops the app: SIGTERM to its process group, SIGKILL after a grace, then every process
+// freezeApp stops (SIGSTOP) every process of the agent's user, the app's and any it set apart
+// from its group; false, with the exercise void, when that couldn't be done.
+func (r *run) freezeApp(ctx context.Context, agent execFn, e *rec.Exercise) bool {
+	fctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	// kill -1 signals every process the user may signal but the shell itself.
+	res, err := agent(fctx, []string{"/bin/sh", "-c", `kill -s STOP -1 2>/dev/null; :`}, sandbox.ExecOptions{Dir: "/", Env: sandbox.SystemEnv()})
+	if err != nil || res.ExitCode != 0 {
+		r.exerciseVoid(e, "the app couldn't be frozen before the read after it (exit %d, %v)", res.ExitCode, err)
+		return false
+	}
+	return true
+}
+
+// stopApp stops the app: SIGTERM to its process group (every process of the agent's user let go
+// of its freeze, SIGCONT, so its shutdown runs), SIGKILL after a grace, then every process
 // of the agent's user, checked gone (also when the app's process ID never came back). Then the
 // log's last lines are kept, redacted, and the app's folder removed.
 func (r *run) stopApp(ctx context.Context, agent, root execFn, pgid int, e *rec.Exercise) {
 	sys := sandbox.ExecOptions{Dir: "/", Env: sandbox.SystemEnv()}
 	if pgid > 1 {
 		group := "-" + strconv.Itoa(pgid)
-		_, _ = agent(ctx, []string{"/bin/sh", "-c", `kill -s TERM -- "$1"`, "sh", group}, sys)
+		_, _ = agent(ctx, []string{"/bin/sh", "-c", `kill -s TERM -- "$1"; kill -s CONT -1 2>/dev/null; :`, "sh", group}, sys)
 		for end := time.Now().Add(exerciseStopGrace); time.Now().Before(end); {
 			if up, err := alive(ctx, agent, pgid); err != nil || !up {
 				break

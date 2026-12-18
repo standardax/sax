@@ -34,21 +34,37 @@ type exerciseState struct {
 	mu   sync.Mutex
 	last string
 	seen bool // the file was read: one missing since is being replaced (docker cp), not absent
+	// over: a read found no phase after one had named one: the exercise is over, and nothing is
+	// stamped again (nor the file read for it).
+	over bool
 }
 
 // exercisePhase reads the exercise's phase from the host's file: "" and false when there's no
-// exercise running (or the case has none), PhaseUnknown and true when the file couldn't be read
-// once a phase had been.
+// exercise running (or the case has none, or it's over), PhaseUnknown and true when the file
+// couldn't be read once a phase had been.
 func (p *Proxy) exercisePhase() (string, bool) {
 	if !p.cfg.HasExercise || p.cfg.HostSpendFile == "" {
 		return "", false
 	}
 	s := &p.exercise
 	s.mu.Lock()
+	over, seen := s.over, s.seen
+	s.mu.Unlock()
+	if over {
+		return "", false
+	}
+	h, ok := readHostFileSeen(p.cfg.HostSpendFile, seen) // read unlocked: it may retry
+	s.mu.Lock()
 	defer s.mu.Unlock()
-	h, ok := readHostFileSeen(p.cfg.HostSpendFile, s.seen)
+	if s.over {
+		return "", false
+	}
 	if ok {
-		s.last, s.seen = h.Exercise, s.seen || h != (HostSpend{})
+		s.seen = s.seen || h != (HostSpend{})
+		if h.Exercise == "" && s.last != "" {
+			s.over = true
+		}
+		s.last = h.Exercise
 		return h.Exercise, h.Exercise != ""
 	}
 	if s.last != "" {
