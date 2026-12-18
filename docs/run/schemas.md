@@ -748,6 +748,7 @@ Classification is one pick run, saved as classification.json in its folder (the 
 | `schema_version`, omitempty | number | SchemaVersion is the run folder's schema version the file was written in (results.SchemaVersion); a file without one isn't read. |
 | `study` | string | the study's name |
 | `segment`, omitempty | string | the study's segment, if it has segments |
+| `product`, omitempty | string | Product is the product the run was classified for, by its listed name: a pick of kind "product" is a pick of it. Empty in classifications from before it was recorded. |
 | `candidates`, omitempty | array of string | Candidates are a head-to-head's candidates in the order its question named them; absent for an open prompt, and in classifications from before they were recorded. |
 | `prompt` | string | the prompt's ID |
 | `harness` | string | the harness that answered |
@@ -923,7 +924,7 @@ PickOutput is pick.json.
 | `cost_usd` | number | what the pick runs and their classifying spent |
 | `classifier_model`, omitempty | string | ClassifierModel is the classifier's model this pick or -reclassify classified with (each classification.json names its own); empty in files from before it was recorded. |
 | `notes`, omitempty | array of string | what pick noted: unknown spend, refused memory-baseline calls |
-| `plan`, omitempty | array of object (`results.PickPlanned`) | Plan is every cell the run planned before it started, with the runs each makes at least: cells with no run are in it too. Nil in files from before it, and from -reclassify. |
+| `plan`, omitempty | array of object (`results.PickPlanned`) | Plan is every cell the run planned before it started, with the runs each makes at least: cells with no run are in it too, and every order of a head-to-head it ran one of (-study). -reclassify keeps the earlier pick.json's. Nil in files from before it (and from a -reclassify of one, or before -reclassify kept it). |
 
 ### `results.PickCell`
 

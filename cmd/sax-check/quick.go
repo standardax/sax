@@ -70,34 +70,38 @@ func quickCases(configPath string) (cases []string, chosen string, err error) {
 // marked in its run folder. Anything else is refused: --quick chooses what runs, so a selection,
 // -n or several runs of the full check are the author's.
 func quickOp(o op, w io.Writer) (op, error) {
-	if i := slices.Index(o.Args, "--"); o.Handler != opSuite || i < 0 {
+	l := suiteLineOf(o)
+	if o.Handler != opSuite || l.cmd.name != "run" || l.own.value("mode") != modeCases {
 		return o, errors.New("--quick goes with experience run on a config suite's cases")
 	}
-	if suiteCommand(o) != "run" || flagValue(o.Args[:slices.Index(o.Args, "--")], "mode") != modeCases {
-		return o, errors.New("--quick goes with experience run on a config suite's cases")
+	if l.cmd.err != nil {
+		return o, l.cmd.err
 	}
-	i := slices.Index(o.Args, "--")
-	pre, args := o.Args[:i], o.Args[i+2:]
-	for _, a := range args {
-		if n, _, _, ok := flagName(a); ok && slices.Contains([]string{"case", "all", "id", "label", "tag", "page", "changed", "n", "wording", "runners", "plan", "suite-dir", "store"}, n) {
+	// suite's own flags, as given, before its command (and its "--")
+	pre := o.Args[:len(o.Args)-len(l.own.pos)]
+	if l.own.ended {
+		pre = pre[:len(pre)-1]
+	}
+	for _, n := range []string{"case", "all", "id", "label", "tag", "page", "changed", "n", "wording", "runners", "plan", "suite-dir", "store"} {
+		if l.cmd.given(n) {
 			return o, fmt.Errorf("--quick chooses the cases, one run each and the first task version: leave out -%s", n)
 		}
 	}
-	cases, chosen, err := quickCases(flagValue(pre, "config"))
+	cfg := l.own.value("config")
+	cases, chosen, err := quickCases(cfg)
 	if err != nil {
 		return o, err
 	}
-	h := flagValue(args, "harness")
+	h := l.cmd.value("harness")
 	if hs := splitHarnesses(h); h != "" && len(hs) > 1 {
 		h = hs[0]
-		args = dropFlag(args, "harness")
 	}
 	if h == "" {
-		if h, err = quickHarness(filepath.Dir(flagValue(pre, "config")), flagValue(args, "harness-key-env"), os.Getenv); err != nil {
+		if h, err = quickHarness(filepath.Dir(cfg), l.cmd.value("harness-key-env"), os.Getenv); err != nil {
 			return o, err
 		}
 	}
-	dir := flagValue(args, "run-dir")
+	dir := l.cmd.value("run-dir")
 	if dir == "" {
 		dir = "sax-quick-" + time.Now().Format("20060102-150405")
 	}
@@ -110,11 +114,11 @@ func quickOp(o op, w io.Writer) (op, error) {
 	case quickAbove(dir):
 		return o, fmt.Errorf("--quick runs into a folder of its own: %s is inside another quick run's folder", dir)
 	}
-	maxUSD := flagValue(args, "max-usd")
+	maxUSD := l.cmd.value("max-usd")
 	if maxUSD == "" {
 		maxUSD = quickMaxUSD
 	}
-	args = dropFlag(dropFlag(dropFlag(args, "harness"), "run-dir"), "max-usd")
+	args := l.cmd.without("harness", "run-dir", "max-usd")
 	var sel []string
 	if chosen == "tag" {
 		sel = []string{"-tag", "quick"}
@@ -165,8 +169,8 @@ func quickHarness(cfgDir, keyEnv string, getenv func(string) string) (string, er
 
 // quickMark marks a pending quick run's folder before run's first run (startQuick), or says why
 // it can't (ok false: nothing runs). Another command, -h and -estimate-only mark nothing.
-func quickMark(cmdName string, help bool, cmdArgs []string, stderr io.Writer) (done func(), ok bool) {
-	if cmdName != "run" || help || estimateFlag(cmdArgs) {
+func quickMark(l cmdLine, stderr io.Writer) (done func(), ok bool) {
+	if l.name != "run" || l.help || l.on("estimate-only") {
 		return func() {}, true
 	}
 	done, err := startQuick()
@@ -211,22 +215,6 @@ func startQuick() (done func(), err error) {
 			os.Remove(m.dir)
 		}
 	}, nil
-}
-
-// dropFlag is args without -name and its value.
-func dropFlag(args []string, name string) []string {
-	var out []string
-	for i := 0; i < len(args); i++ {
-		n, _, hasV, ok := flagName(args[i])
-		if ok && n == name {
-			if !hasV && i+1 < len(args) {
-				i++
-			}
-			continue
-		}
-		out = append(out, args[i])
-	}
-	return out
 }
 
 // isQuick reports whether dir, or a folder above it, was made under --quick.
@@ -299,12 +287,13 @@ func quickRunGuard(o op, quick bool) error {
 		return nil
 	}
 	var dir string
-	switch c := suiteCommand(o); {
+	l := suiteLineOf(o)
+	switch c := l.cmd.name; {
 	case o.Handler == opCheck && !reportOp(o):
 		p, _ := parsedCheck(o.Args)
 		dir = p.runDir
-	case c == "run" || c == "fix" || c == "pick" || c == "validate" && boolFlag(suiteArgs(o), "live"):
-		dir = flagValue(suiteArgs(o), "run-dir")
+	case c == "run" || c == "fix" || c == "pick" || c == "validate" && l.cmd.on("live"):
+		dir = l.cmd.value("run-dir")
 	}
 	if dir == "" {
 		return nil
@@ -320,18 +309,13 @@ func reportDirs(o op) []string {
 	var dirs []string
 	args := o.Args
 	if o.Handler == opSuite {
-		i := slices.Index(args, "--")
-		if i < 0 || i+1 >= len(args) || args[i+1] != "report" {
+		l := suiteLineOf(o).cmd
+		if l.name != "report" {
 			return nil
 		}
-		// Every argument that names a folder, a flag's value too: a report's flags differ, and
-		// counting one folder too many only refuses more.
-		for _, a := range args[i+2:] {
-			if _, v, hasV, ok := flagName(a); ok && hasV {
-				a = v
-			} else if ok {
-				continue
-			}
+		// The folders report reads: its positional arguments as its parse reads them, never a
+		// flag's value; a local folder can hold a quick marker (a store's names can't).
+		for _, a := range l.pos {
 			if fi, err := os.Stat(a); err == nil && fi.IsDir() {
 				dirs = append(dirs, a)
 			}

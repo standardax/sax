@@ -74,7 +74,7 @@ func TestCasesDefaultBudget(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := capCases(c, cmd, args); err != nil {
+		if err := capCases(c, parseCommand(cmd, args)); err != nil {
 			t.Fatal(err)
 		}
 		return saxhook.Suite(c.Suite).Budget
@@ -219,7 +219,7 @@ func TestCasesConfigBudgetOnlyLowers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := capCases(c, "run", nil); err != nil {
+	if err := capCases(c, parseCommand("run", nil)); err != nil {
 		t.Fatal(err)
 	}
 	if got := saxhook.Suite(c.Suite).Budget; got != suiteDefaultBudgetUSD {
@@ -246,7 +246,7 @@ func TestCasesFixBaseResolved(t *testing.T) {
 
 // -estimate-only=false is a real run: the proxy is still built away from the config's folder.
 func TestCasesEstimateFlagValue(t *testing.T) {
-	if estimateFlag([]string{"-estimate-only=false"}) || !estimateFlag([]string{"-estimate-only"}) {
+	if parseCommand("run", []string{"-estimate-only=false"}).on("estimate-only") || !parseCommand("run", []string{"-estimate-only"}).on("estimate-only") {
 		t.Error("estimateOnly reads the flag's presence, not its value")
 	}
 }

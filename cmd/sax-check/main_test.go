@@ -832,7 +832,7 @@ func TestStepManifestHelper(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, opts, err := stepOptions([]string{"pick", "-max-usd", "2.50", "-suite-dir", "."})
+	_, opts, err := stepOptions(lineOf([]string{"pick", "-max-usd", "2.50", "-suite-dir", "."}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -858,7 +858,7 @@ func TestStepBudget(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{"0", "-1", "NaN", "+Inf", "x"} {
-		if _, _, err := stepOptions([]string{"run", "-max-usd", bad}); err == nil {
+		if _, _, err := stepOptions(lineOf([]string{"run", "-max-usd", bad})); err == nil {
 			t.Errorf("-max-usd %s accepted", bad)
 		}
 	}

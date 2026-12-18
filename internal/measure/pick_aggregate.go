@@ -124,8 +124,8 @@ func (a *cellAcc) add(r pickRun, outside OutsideGroups) (product string) {
 		a.models[r.Model] = true
 		pc.Models = append(pc.Models, r.Model)
 	}
-	if !r.Classified {
-		pc.NoAnswer++
+	if !r.Classified || r.Incomplete != "" || runfiles.PickOf(r) == "unclassified" {
+		pc.NoAnswer++ // a saved pick its fields contradict isn't a classified answer either
 		return ""
 	}
 	pc.Classified++

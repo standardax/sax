@@ -204,3 +204,27 @@ func TestHeadToHeadRecordedOrder(t *testing.T) {
 		t.Error("sameCandidates")
 	}
 }
+
+// TestPickOfOnRead: a saved pick its classification's fields contradict is unclassified, in the
+// open prompts and in a head-to-head alike.
+func TestPickOfOnRead(t *testing.T) {
+	c := crawlkit(t)
+	c.Peers = []PeerConf{{Name: "Scrapely", Domains: []string{"scrapely.example"}}}
+	c.Pick = &Pick{Prompts: []PromptID{{ID: "p", Text: "Which scraping API should a small team use?"}},
+		HeadToHead: []HeadToHead{{ID: "s", Candidates: []string{"Crawlkit", "Scrapely"}, UseCase: "We scrape nightly. We need retries.", Runs: 2}}}
+	stale := func(i int, study string) results.Run {
+		cl := &results.Classification{Study: study, Prompt: "p", Harness: "codex", Mode: "plain", Classified: true, Answer: "Use Crawlkit.",
+			Picked: "Crawlkit", PickedKind: "product", Pick: "none",
+			Text: "We scrape nightly. We need retries. We've narrowed it to Crawlkit and Scrapely. Pick one."}
+		return results.Run{Dir: filepath.Join("pick", fmt.Sprint(i)), Classification: cl}
+	}
+	b := newBuilder(c, modeKeyless)
+	b.addPickRuns("pick", []results.Run{stale(0, "pick/crawlkit"), stale(1, "h2h/s/1")})
+	rep := b.finish()
+	if rep.PickUnclassified != 1 || rep.Summary.Picked.Picked != 0 {
+		t.Errorf("open: unclassified %d, %+v", rep.PickUnclassified, rep.Summary.Picked)
+	}
+	if len(rep.HeadToHeads) != 1 || rep.HeadToHeads[0].Classified != 0 || rep.HeadToHeads[0].Picked != 0 {
+		t.Errorf("head-to-head: %+v", rep.HeadToHeads)
+	}
+}

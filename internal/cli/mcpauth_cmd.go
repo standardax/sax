@@ -36,12 +36,9 @@ type McpAuthDeps struct {
 func McpAuthMain(ctx context.Context, w, ew io.Writer, args []string, d McpAuthDeps) int {
 	fs := flag.NewFlagSet("mcp-auth", flag.ContinueOnError)
 	fs.SetOutput(ew)
-	out := fs.String("out", "", "where to store the token (required): op://vault/item/field, gcpsm://project/name, or a file outside every git repository (an absolute path or file:///path, written 0600)")
-	scope := fs.String("scope", "", "the OAuth scope to ask for (default: the scopes the server's metadata lists)")
-	clientID := fs.String("client-id", "", "a client the server knows: its ID, or the https URL of a client ID metadata document you host (redirect_uris http://127.0.0.1/callback); default: register one (dynamic client registration)")
-	secretRef := fs.String("client-secret-env", "", "with -client-id, the registered client's secret: a variable or a secret reference, never the value")
-	noBrowser := fs.Bool("no-browser", false, "print the authorization URL without opening the browser")
-	timeout := fs.Duration("timeout", mcpauth.DefaultTimeout, "how long to wait for the browser to come back")
+	var f mcpAuthFlags
+	f.register(fs)
+	out, scope, clientID, secretRef, noBrowser, timeout := f.out, f.scope, f.clientID, f.secretRef, f.noBrowser, f.timeout
 	if code, ok := parseFlagsTo(fs, args, w, ew); !ok {
 		return code // 0 after -h (to w), 2 for a flag it doesn't take (why, to ew)
 	}

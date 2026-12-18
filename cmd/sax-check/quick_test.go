@@ -157,7 +157,8 @@ func TestQuickFolders(t *testing.T) {
 		{[]string{"-config", examplePath, "-report", "-run-dir", full}, true},
 	} {
 		var notes []string
-		if _, err := withQuick(c.args, false, &notes); (err == nil) != c.ok {
+		o, oerr := commandOp(c.args, defaultLowering)
+		if _, err := withQuick(o, oerr, false, &notes); (err == nil) != c.ok {
 			t.Errorf("%v: %v", c.args, err)
 		}
 	}

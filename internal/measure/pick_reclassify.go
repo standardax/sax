@@ -30,8 +30,8 @@ const PrevClassificationFile = "classification.prev.json"
 
 // Reclassify classifies again every answer saved under o.RunDir (each classification.json whose
 // study the suite still has, o.Study's alone when given) with the suite's current studies and
-// product, and rewrites pick.json from every run in the folder. A run's earlier classification
-// is kept beside it (PrevClassificationFile); its classifying spend adds to what the run already
+// product, and rewrites pick.json from every run in the folder, keeping its plan. A run's
+// earlier classification is kept beside it (PrevClassificationFile); its classifying spend adds to what the run already
 // spent (judge_usd, and its record.json's). Runs with no answer are left as they are. The
 // estimate (two classifier calls a run at most, four with a follow-up) is checked against o.Cost first, and the suite's
 // Budget bounds the calls made.
@@ -130,6 +130,7 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 			break
 		}
 		nr := reclassified(old)
+		nr.Product = o.Product.Name     // classified for the suite's product now
 		before := nr.JudgeUsage.Clone() // classifyAnswer adds to nr's ByModel in place
 		callErr := o.classify(&nr, studies[old.Study])
 		delta := nr.JudgeUsage.Since(before)
@@ -167,7 +168,7 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 		}
 	}
 	out.Cells = aggregatePicksWith(runs, o.evidenceIn(webs))
-	keepStops(o.RunDir, out.Cells)
+	out.Plan = keepStops(o.RunDir, out.Cells)
 	out.SpentUSD = spent
 	out.Notes = reclassifyNotes(done, len(todo), spent, unpriced, stopped)
 	out.ClassifierModel = o.ClassifierModel
@@ -277,28 +278,43 @@ func readPickRuns(dir string) ([]pickRun, map[string]*pickWeb, error) {
 	return out, webs, nil
 }
 
-// keepStops carries each cell's Stopped from the folder's earlier pick.json: why its runs ended
-// is the runs', not the classifier's.
-func keepStops(dir string, cells []pickCell) {
+// keepStops carries each cell's Stopped from the folder's earlier pick.json, and returns its plan:
+// why its runs ended, and what they planned, are the runs', not the classifier's. Nil without an
+// earlier pick.json or a plan in it, and when the folder holds runs its cells don't (another pick
+// run into the folder since, or before it): that plan isn't theirs.
+func keepStops(dir string, cells []pickCell) []runfiles.PickPlanned {
 	b, err := os.ReadFile(filepath.Join(dir, "pick.json"))
 	if errors.Is(err, fs.ErrNotExist) || err != nil {
-		return
+		return nil
 	}
 	var prev PickOutput
 	if verdict.CheckFile("pick.json", b) != nil || json.Unmarshal(b, &prev) != nil {
-		return
+		return nil
 	}
-	stops := map[string]string{}
+	stops, runs := map[string]string{}, map[string]int{}
 	for _, c := range prev.Cells {
 		stops[cellKey(c.Study, c.Prompt, c.Harness, c.RunnerModel, c.Mode, c.WebSearch)] = c.Stopped
+		if c.Runs > 0 {
+			runs[cellKey(c.Study, c.Prompt, c.Harness, c.RunnerModel, c.Mode, c.WebSearch)] += c.Runs
+		}
 	}
+	plan := prev.Plan
 	for i := range cells {
 		c := &cells[i]
-		c.Stopped = stops[cellKey(c.Study, c.Prompt, c.Harness, c.RunnerModel, c.Mode, c.WebSearch)]
+		k := cellKey(c.Study, c.Prompt, c.Harness, c.RunnerModel, c.Mode, c.WebSearch)
+		if runs[k] != c.Runs {
+			plan = nil // runs the earlier pick.json doesn't count: its plan didn't make them all
+		}
+		delete(runs, k)
+		c.Stopped = stops[k]
 		if strings.HasPrefix(c.Stopped, notClassifiedCap) {
 			c.Stopped = "" // its answer is classified now: that stop no longer says why the cell ended
 		}
 	}
+	if len(runs) > 0 {
+		plan = nil // cells the earlier pick.json counts that the folder no longer holds
+	}
+	return plan
 }
 
 // keepClassification is old once a reclassification of it (nr) failed to reach the classifier: a

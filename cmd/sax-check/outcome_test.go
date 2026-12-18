@@ -319,17 +319,18 @@ func TestStatusOnly(t *testing.T) {
 		{"no outcome, flag", "fix", checkcatalog.APICallsSucceed, statusCase, true, 0, ""},
 		{"no case", "fix", checkcatalog.APICallsSucceed, nil, false, 0, ""},
 		{"help", "fix", checkcatalog.APICallsSucceed, append([]string{"-h"}, statusCase...), false, 0, ""},
+		{"-h as -history's folder", "fix", checkcatalog.TaskOutcome, append(slices.Clone(statusCase), "-history", "-h"), false, 2, "would compare api-calls-succeed only"},
 		{"run, flag", "run", checkcatalog.TaskOutcome, outcomeCase, true, 2, "goes with fix"},
 	} {
 		var errb strings.Builder
-		if code := c.checkStatusOnly(modeKeyed, x.cmd, x.args, x.decide, x.flag, &errb); code != x.code || !strings.Contains(errb.String(), x.want) {
+		if code := c.checkStatusOnly(modeKeyed, parseCommand(x.cmd, x.args), x.decide, x.flag, &errb); code != x.code || !strings.Contains(errb.String(), x.want) {
 			t.Errorf("%s: exit %d: %s", x.name, code, errb.String())
 		}
 	}
-	if n := c.fixNote(modeKeyed, checkcatalog.TaskOutcome, fixTask(c, statusCase)); n != statusOnlyNote(checkcatalog.APICallsSucceed) {
+	if n := c.fixNote(modeKeyed, checkcatalog.TaskOutcome, fixTask(c, parseCommand("fix", statusCase))); n != statusOnlyNote(checkcatalog.APICallsSucceed) {
 		t.Errorf("a task without an outcome, alone: %q", n)
 	}
-	if n := c.fixNote(modeKeyed, checkcatalog.TaskOutcome, fixTask(c, outcomeCase)); strings.Contains(n, "crawl-docs") {
+	if n := c.fixNote(modeKeyed, checkcatalog.TaskOutcome, fixTask(c, parseCommand("fix", outcomeCase))); strings.Contains(n, "crawl-docs") {
 		t.Errorf("the other task named: %q", n)
 	}
 	var errb bytes.Buffer

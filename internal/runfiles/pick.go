@@ -2,6 +2,7 @@ package runfiles
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -57,6 +58,9 @@ type Classification struct {
 	Dir           string `json:"-"`
 	Study         string `json:"study"`             // the study's name
 	Segment       string `json:"segment,omitempty"` // the study's segment, if it has segments
+	// Product is the product the run was classified for, by its listed name: a pick of kind
+	// "product" is a pick of it. Empty in classifications from before it was recorded.
+	Product string `json:"product,omitempty"`
 	// Candidates are a head-to-head's candidates in the order its question named them; absent
 	// for an open prompt, and in classifications from before they were recorded.
 	Candidates []string `json:"candidates,omitempty"`
@@ -169,12 +173,13 @@ type NamedProduct struct {
 // "sibling:<name>" (another of the vendor's products), "other:<name>" (a product the study doesn't
 // list), "none" (no pick, or one the
 // classifier called a library or publication), "unclassified" (an answer the classifier didn't
-// classify) or "no_answer" (the agent gave none). Never a match of the answer's words.
+// classify: Incomplete says why when it wasn't tried, a spend cap say) or "no_answer" (the agent
+// gave none). Never a match of the answer's words.
 func AnswerPick(c Classification) string {
 	switch {
-	case c.Incomplete != "":
+	case c.Incomplete != "" && strings.TrimSpace(c.Answer) == "":
 		return "no_answer"
-	case !c.Classified:
+	case c.Incomplete != "" || !c.Classified:
 		return "unclassified"
 	case c.Picked == "":
 		return "none"
@@ -186,6 +191,19 @@ func AnswerPick(c Classification) string {
 		return "sibling:" + c.Picked
 	}
 	return "other:" + c.Picked
+}
+
+// PickOf is the run's one verdict as a reader takes it: AnswerPick of its fields, which the saved
+// Pick must agree with. A classification whose Pick says otherwise (a stale picked_kind beside
+// "none", say) is "unclassified": neither of its two answers is taken. A Pick of "no_answer" where
+// the fields give "unclassified" is the earlier rule's for an answer that wasn't classified, and
+// reads as "unclassified".
+func PickOf(c Classification) string {
+	p := AnswerPick(c)
+	if c.Pick == "" || c.Pick == p || c.Pick == "no_answer" && p == "unclassified" {
+		return p
+	}
+	return "unclassified"
 }
 
 // PickOutput is pick.json.
@@ -200,7 +218,9 @@ type PickOutput struct {
 	ClassifierModel string   `json:"classifier_model,omitempty"`
 	Notes           []string `json:"notes,omitempty"` // what pick noted: unknown spend, refused memory-baseline calls
 	// Plan is every cell the run planned before it started, with the runs each makes at least:
-	// cells with no run are in it too. Nil in files from before it, and from -reclassify.
+	// cells with no run are in it too, and every order of a head-to-head it ran one of (-study).
+	// -reclassify keeps the earlier pick.json's. Nil in files from before it (and from a
+	// -reclassify of one, or before -reclassify kept it).
 	Plan []PickPlanned `json:"plan,omitempty"`
 }
 

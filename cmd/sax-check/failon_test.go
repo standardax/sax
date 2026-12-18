@@ -338,7 +338,8 @@ func TestFailOnFreshFolder(t *testing.T) {
 		{[]string{"-config", examplePath, "-run-dir", named}, false}, // the folder's name isn't -report
 	} {
 		var errb bytes.Buffer
-		if _, _, err := failOnTarget(c.args, f, &errb); (err == nil) != c.ok {
+		o, oerr := commandOp(c.args, defaultLowering)
+		if _, _, err := failOnTarget(o, oerr, f, &errb); (err == nil) != c.ok {
 			t.Errorf("%v: %v", c.args, err)
 		}
 	}

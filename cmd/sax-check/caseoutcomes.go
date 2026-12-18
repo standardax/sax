@@ -24,14 +24,26 @@ type caseOutcomes struct {
 	Warnings   []string `json:"warnings,omitempty"`
 }
 
+// outcomesFlags are the outcomes command's flags.
+type outcomesFlags struct {
+	runDir *string
+	asJSON *bool
+}
+
+func (f *outcomesFlags) register(fs *flag.FlagSet) {
+	f.runDir = fs.String("run-dir", "", "the run folder whose case runs to read (required)")
+	f.asJSON = fs.Bool("json", false, "print JSON: outcomes, calibration, incomplete and warnings")
+}
+
 // runOutcomesCmd is the config's outcomes command: it reads a run folder's case runs (their
 // verdict.json) and its labels.json, and prints each case outcome's runs and each judge's
 // calibration. Free and offline: no model call, nothing written.
 func runOutcomesCmd(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("outcomes", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	runDir := fs.String("run-dir", "", "the run folder whose case runs to read (required)")
-	asJSON := fs.Bool("json", false, "print JSON: outcomes, calibration, incomplete and warnings")
+	var f outcomesFlags
+	f.register(fs)
+	runDir, asJSON := f.runDir, f.asJSON
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
 		return code
 	}
