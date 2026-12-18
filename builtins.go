@@ -57,7 +57,8 @@ func StrayWrites(w StrayWrite) Assertion {
 			}
 			return out
 		}
-		writes := r.Requests().Method(methods...).To(w.To...).OK().All()
+		// The agent's writes and, in a case with an exercise, the app's (creates included).
+		writes := r.AllRequests().Method(methods...).To(w.To...).OK().All()
 		own := map[string]bool{}
 		for _, q := range writes {
 			var v map[string]any

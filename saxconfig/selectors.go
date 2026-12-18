@@ -238,6 +238,9 @@ func startSet(kind string) func(e env) any {
 	return func(e env) any {
 		switch kind {
 		case "requests":
+			if e.allReqs {
+				return e.r.AllRequests()
+			}
 			return e.r.Requests()
 		case "tool_calls":
 			return e.r.ToolCalls()

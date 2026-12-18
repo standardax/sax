@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/query"
+	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/verdict"
 )
@@ -70,6 +71,14 @@ type phrase struct {
 	// turn is the turn an In filter keeps the events of: a check proved only by the API's answer
 	// is limited to the app's turn when it's a stage follow-up's (scopedProof).
 	turn string
+	// phases are the phases a Phase filter keeps (setSpec.correlated).
+	phases []string
+	// sent says the filter keeps requests by what they sent that the exercise's input ties them to
+	// (sentTie): WithBody, WithParam, WithQuery or WithHeader with a positive matcher of a
+	// non-empty value. token says one of its matchers is a positive match of the run's token.
+	sent, token bool
+	// needs is the evidence its matchers' values read that only some records hold (needsOfM).
+	needs []string
 }
 
 // The gates of an answered requests set (setSpec.answered).
@@ -139,7 +148,28 @@ func noneGiven(n int, call, what string) string {
 func words(slot int, text string, ms ...Matcher) phrase {
 	ph := phrase{text: text, slot: slot, custom: anyCustom(ms), invalid: anyInvalid(ms)}
 	ph.reads, ph.proves = filterClass("", ms...)
+	for _, m := range ms {
+		ph.token = ph.token || tiesToken(m)
+		ph.needs = appendNew(ph.needs, needsOfM(m)...)
+	}
 	return ph
+}
+
+// sending is ph keeping requests by what they sent with m: a tie to the exercise's input when m
+// is a positive match of a non-empty value (sentTie).
+func (ph phrase) sending(m Matcher) phrase {
+	ph.sent = sentTie(m)
+	return ph
+}
+
+// appendNew appends to out each of xs it doesn't hold yet.
+func appendNew(out []string, xs ...string) []string {
+	for _, x := range xs {
+		if !slices.Contains(out, x) {
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 // node is one entry of a set's spec: a filter (its words and how to synthesize it), or an Or of
@@ -182,6 +212,9 @@ type setSpec struct {
 	// needs is the evidence the set reads that only some records hold (Assertion.needs): the
 	// exercise's, a verify step's.
 	needs []string
+	// exercise says the set holds the exercised app's requests (ExerciseResult.Requests), on a
+	// side of an Or at least.
+	exercise bool
 }
 
 // needsOf is the spec's needs (nil for none).
@@ -198,6 +231,9 @@ func (sp *setSpec) add(n node) *setSpec {
 	}
 	cp := *sp
 	cp.nodes = append(append([]node(nil), sp.nodes...), n)
+	if len(n.needs) > 0 {
+		cp.needs = appendNew(slices.Clip(sp.needs), n.needs...)
+	}
 	return &cp
 }
 
@@ -209,13 +245,60 @@ func (sp *setSpec) orWith(o *setSpec) *setSpec {
 	}
 	out.nodes = []node{{phrase: phrase{slot: slotOr}, or: &orNode{left: sp, right: o}}}
 	out.noStart = sp.startless() || o.startless()
-	if sp != nil && o != nil {
+	switch {
+	case sp != nil && o != nil:
+		out.exercise = sp.exercise || o.exercise
 		out.basis = combineBasis(sp.basis, o.basis)
 		out.needsTrace = cmp.Or(sp.needsTrace, o.needsTrace)
 		out.killed = append(slices.Clip(sp.killed), o.killed...)
-		out.needs = append(slices.Clip(sp.needs), o.needs...)
+		out.needs = appendNew(slices.Clone(sp.needs), o.needs...)
+	case sp != nil || o != nil:
+		// One side is empty (a zero set): the other's evidence is the Or's.
+		one := cmp.Or(sp, o)
+		out.basis, out.needsTrace = one.basis, one.needsTrace
+		out.killed, out.needs, out.exercise = slices.Clone(one.killed), slices.Clone(one.needs), one.exercise
 	}
 	return out
+}
+
+// correlated reports whether every request the spec keeps is tied to the exercise's input by
+// what it was built from, on every side of each Or: a Phase filter whose phases are all concrete
+// requests' ("request:<id>", never "request:*", startup or settle alone) and a positive filter of
+// what the request sent (phrase.sent). An exercise request the spec keeps then proves the task
+// as a correlated witness (Record.witnessOf) without carrying the run's token.
+func (sp *setSpec) correlated() bool {
+	if sp == nil {
+		return false
+	}
+	alts := sp.alternatives()
+	for _, path := range alts {
+		phased, sent := false, false
+		for _, n := range path {
+			if len(n.phases) > 0 {
+				phased = true
+				for _, p := range n.phases {
+					if id, ok := strings.CutPrefix(p, rec.PhaseRequestPrefix); !ok || id == "" || id == "*" {
+						return false
+					}
+				}
+			}
+			sent = sent || n.sent
+		}
+		if !phased || !sent {
+			return false
+		}
+	}
+	return len(alts) > 0
+}
+
+// holdsToken reports whether a filter of the spec, on every side of each Or, matches the run's
+// token positively (phrase.token).
+func (sp *setSpec) holdsToken() bool { return sp.hasGate(func(ph phrase) bool { return ph.token }) }
+
+// sendsToken reports whether a filter of what the requests sent, on every side of each Or, matches
+// the run's token positively.
+func (sp *setSpec) sendsToken() bool {
+	return sp.hasGate(func(ph phrase) bool { return ph.sent && ph.token })
 }
 
 func (sp *setSpec) custom() bool {
@@ -306,8 +389,9 @@ func answeredOutcome[E any](r *Record, items Set[E], proves string, o outcome, i
 	if r == nil {
 		r = items.rec
 	}
+	correlated := items.spec.correlated()
 	for _, i := range idx {
-		if q, ok := any(items.items[i]).(Request); ok && r.answerOf(q) {
+		if q, ok := any(items.items[i]).(Request); ok && r.witnessOf(q, correlated) {
 			o.held = runfiles.ReadsAnswer
 			o.witnesses = append(o.witnesses, items.meta[i].ref)
 		}
@@ -902,6 +986,7 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 		a.proves = "" // none of them, or any number: it holds with nothing there
 	}
 	if a.proves == runfiles.ReadsAnswer {
+		a.untied.answer = s.spec.exercise && !s.spec.correlated() && !s.spec.sendsToken()
 		spec := s.spec
 		a.scoped = func(_ *judgeState, stage func(turn string) bool) bool {
 			return spec.hasGate(func(ph phrase) bool { return ph.turn != "" && stage(ph.turn) })

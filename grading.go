@@ -34,7 +34,7 @@ func gradeFacts(r *Record, c Case, s *Suite, st *judgeState, v *verdict.Run) {
 		v.Process = processCompare(rr, r.delivs[0])
 	}
 	r.delivMu.Unlock()
-	exerciseFacts(r, c, v)
+	exerciseFacts(r, c, st, v)
 	judgeFacts(r, v)
 	given := givenCredentials(rr, c)
 	if v.Keyless || len(given) == 0 {

@@ -1,6 +1,7 @@
 package sax
 
 import (
+	"fmt"
 	"net/url"
 	"slices"
 	"strconv"
@@ -72,7 +73,8 @@ type ExerciseSettle struct{ Within, UntilIdle time.Duration }
 
 // ExpectedError is an error answer a case's task asks for on purpose: Endpoint is "METHOD /path"
 // (METHOD or *; {id} for one segment, a trailing /* for the rest) and Statuses its error statuses.
-// A call ending in one doesn't count toward the rule that the agent used its key.
+// Requests().ExpectedError() keeps the calls that ended in one. Such a call, answered, counts
+// toward the rule that the agent used its key, as any answered call does.
 type ExpectedError struct {
 	Endpoint string
 	Statuses []int
@@ -151,7 +153,7 @@ func (e ExerciseResult) Requests() Requests {
 		qs = e.ex.Requests
 	}
 	s := requestSet(qs, "exercise_request", "", nil, e.rec)
-	s.spec.needs = []string{"exercise"}
+	s.spec.needs, s.spec.exercise = []string{"exercise"}, true
 	return Requests{s}
 }
 
@@ -187,19 +189,35 @@ func (r *Record) VerifyReads(name string) Requests {
 }
 
 // Phase keeps the requests made in one of phases (PhaseStartup, PhaseRequest(id), PhaseSettle,
-// PhaseBefore, PhaseAfter); "request:*" stands for every request's phase.
+// PhaseBefore, PhaseAfter); "request:*" stands for every request's phase. The app's requests
+// after the exercise's last request (PhaseSettle) belong to that request too: PhaseRequest of the
+// last id sent, and "request:*", keep them.
 func (x Requests) Phase(phases ...string) Requests {
-	return Requests{x.with(reqFilt(words(slotQual, "in the "+joinOr(quoteAll(phases), "or")+" phase").orInvalid(noneGiven(len(phases), "Phase()", "phase")),
-		predEval(func(e *Request, _ *evMeta) bool { return phaseIn(e.Phase, phases) }),
+	ph := words(slotQual, "in the "+joinOr(quoteAll(phases), "or")+" phase").orInvalid(noneGiven(len(phases), "Phase()", "phase"))
+	ph.phases = slices.Clone(phases)
+	return Requests{x.with(reqFilt(ph,
+		func(r *Record) func(e *Request, _ *evMeta) bool {
+			last := ""
+			if r != nil && r.r != nil && r.r.Exercise != nil && len(r.r.Exercise.Answers) > 0 {
+				last = r.r.Exercise.Answers[len(r.r.Exercise.Answers)-1].ID
+			}
+			return func(e *Request, _ *evMeta) bool { return phaseIn(e.Phase, phases, last) }
+		},
 		func(s *synth, _ *reqDraft) bool {
 			return s.fail("a phase is sax's own: an exercise's or a verify read's")
 		}))}
 }
 
-// phaseIn reports whether phase is one of phases ("request:*": any request's phase).
-func phaseIn(phase string, phases []string) bool {
+// phaseIn reports whether phase is one of phases ("request:*": any request's phase); last is the
+// id of the exercise's last request sent, whose phase holds PhaseSettle too ("" for none).
+func phaseIn(phase string, phases []string, last string) bool {
 	for _, p := range phases {
-		if p == phase || p == rec.PhaseRequestPrefix+"*" && strings.HasPrefix(phase, rec.PhaseRequestPrefix) {
+		switch {
+		case p == phase:
+			return true
+		case p == rec.PhaseRequestPrefix+"*" && (strings.HasPrefix(phase, rec.PhaseRequestPrefix) || phase == PhaseSettle && last != ""):
+			return true
+		case phase == PhaseSettle && last != "" && p == PhaseRequest(last):
 			return true
 		}
 	}
@@ -217,79 +235,138 @@ func (x Requests) ExpectedError() Requests {
 }
 
 // Transition holds when the vendor's state changed as the task asks, as sax's verify step name read
-// it: its read before matched before and not after, and its read after matched after. A read
-// whose URL holds the run's token reads an object the exercise made, so it needs no read before
-// (a transition from absent). It proves the case's task (sax's own reads of the vendor) when the
-// change is the work's: in a case with an Exercise, both reads bound the exercise; without one,
-// the agent made an answered write to the vendor between them (a change the vendor made on its own
-// never proves a task where the agent only read).
+// it: its read before matched before and not after, and its read after matched after, both from
+// the same method and URL and answered by the vendor (a read with no answer, status 0, or a 5xx
+// shows no state). In a case with an Exercise, a read after whose URL path holds the run's token
+// (from a step whose URL named {{run.token}}) and that the vendor answered 2xx names an object the
+// exercise made, so it needs no read before (a transition from absent); a token only in the URL's
+// query (which an endpoint may ignore) needs the read before, or after conditions that match the
+// token. It proves the case's task (sax's own reads of the vendor) when the change is the work's:
+// in a case with an Exercise, the read before lies between the agent's isolation and the app's
+// start and the read after between the exercise's end and the app's stop; without one, the agent
+// made an answered write to the vendor between them (a change the vendor made on its own never
+// proves a task where the agent only read). Without an exercise, a read before that doesn't show
+// the starting state (or already shows the state after) is the setup's fault: the transition
+// fails and the run is void.
 func (r *Record) Transition(name string, before, after func(Requests) Requests) Assertion {
 	desc := "the vendor's state read by " + strconv.Quote(name) + " changed as the task asks"
 	inv := ""
 	if before == nil || after == nil || name == "" {
 		inv = "Transition needs a verify step's name and both conditions"
 	}
-	return Assertion{desc: desc, invalid: inv, reads: runfiles.ReadsVendorState, proves: runfiles.ReadsTransition,
+	a := Assertion{desc: desc, invalid: inv, reads: runfiles.ReadsVendorState, proves: runfiles.ReadsTransition,
 		needs: []string{"verify:" + name},
 		eval:  func(rr *Record) outcome { return rr.transition(name, before, after) }}
+	if inv == "" && !afterHoldsToken(r, name, after) {
+		a.untied.steps = []string{name}
+	}
+	return a
 }
+
+// afterHoldsToken reports whether a transition's after conditions match the run's token on every
+// side (setSpec.holdsToken), read from what they build on the step's reads; false when building
+// them panics.
+func afterHoldsToken(r *Record, name string, after func(Requests) Requests) (ok bool) {
+	defer func() {
+		if recover() != nil {
+			ok = false
+		}
+	}()
+	return after(Requests{requestSet(nil, "verify_read", name, nil, r)}).spec.holdsToken()
+}
+
+// unanswered reports whether a verify read q shows no state: no answer (status 0) or a 5xx.
+func unanswered(q Request) bool { return q.Status == 0 || q.Status >= 500 }
 
 func (r *Record) transition(name string, before, after func(Requests) Requests) outcome {
 	reads := r.VerifyReads(name)
 	b, a := reads.Phase(PhaseBefore), reads.Phase(PhaseAfter)
 	bq, hasBefore := b.Latest().First()
 	aq, hasAfter := a.Latest().First()
+	step := strconv.Quote(name)
 	if !hasAfter {
-		return outcome{why: "the verify step " + strconv.Quote(name) + " has no read after the work: sax didn't read the vendor's state"}
+		return outcome{why: "the verify step " + step + " has no read after the work: sax didn't read the vendor's state"}
 	}
-	// The object the exercise made: the token in the read's path (not its query, which an endpoint
-	// may ignore) or in what the vendor answered.
-	tokenObj := r.r != nil && r.r.RunToken != "" && aq.URL != nil &&
-		(strings.Contains(aq.URL.Path, r.r.RunToken) || strings.Contains(string(aq.RespBody), r.r.RunToken))
-	if !after(a.Latest()).Exists().eval(r).ok {
-		return outcome{why: "the read after doesn't show the change the task asks for", matched: refsOf(a.Latest())}
+	if unanswered(aq) {
+		return outcome{why: fmt.Sprintf("the verify step %s's read after got no answer from the vendor (status %d)", step, aq.Status), matched: refsOf(a.Latest())}
+	}
+	if hasBefore && unanswered(bq) {
+		return outcome{why: fmt.Sprintf("the verify step %s's read before got no answer from the vendor (status %d)", step, bq.Status), matched: refsOf(b.Latest())}
 	}
 	matched := refsOf(a.Latest())
-	if !tokenObj {
-		if !hasBefore {
-			return outcome{why: "the verify step " + strconv.Quote(name) + " has no read before the work, so no change can be seen"}
-		}
+	if hasBefore {
 		lb := b.Latest()
 		matched = append(refsOf(lb), matched...)
-		if !before(lb).Exists().eval(r).ok {
-			return outcome{why: "the read before doesn't show the starting state the task changes", matched: matched}
+		if bq.Method != aq.Method || bq.URL == nil || aq.URL == nil || bq.URL.String() != aq.URL.String() {
+			return outcome{why: "the verify step " + step + "'s reads before and after read different URLs", matched: matched}
 		}
-		if after(lb).Exists().eval(r).ok {
-			return outcome{why: "the state before already matched the state after: nothing changed", matched: matched}
+		// The starting state is checked first: without an exercise it's the setup's, and a
+		// wrong one voids the run whatever the read after shows.
+		bad := ""
+		switch {
+		case !before(lb).Exists().eval(r).ok:
+			bad = "the read before doesn't show the starting state the task changes"
+		case after(lb).Exists().eval(r).ok:
+			bad = "the state before already matched the state after: nothing changed"
+		}
+		if bad != "" {
+			o := outcome{why: bad, matched: matched}
+			if !r.exerciseCase {
+				o.setup = bad
+			}
+			return o
 		}
 	}
+	if !after(a.Latest()).Exists().eval(r).ok {
+		return outcome{why: "the read after doesn't show the change the task asks for", matched: matched}
+	}
+	if !hasBefore && !r.tokenObject(aq, after(a.Latest()).spec.holdsToken()) {
+		return outcome{why: "the verify step " + step + " has no read before the work, so no change can be seen", matched: matched}
+	}
 	o := outcome{ok: true, matched: matched, dyn: true, held: runfiles.ReadsActivity}
-	if r.transitionIsTheWork(bq.At, aq.At, tokenObj, hasBefore) {
-		o.held, o.witnesses = runfiles.ReadsTransition, matched
+	if writes, ok := r.transitionIsTheWork(bq.At, aq.At, hasBefore); ok {
+		o.held, o.witnesses = runfiles.ReadsTransition, slices.Concat(matched, writes)
 	}
 	return o
 }
 
+// tokenObject reports whether the read after aq names an object the exercise made, so needs no
+// read before: in a case with an exercise, a 2xx read from a step whose URL named the run's token,
+// the token in the URL's path, or only in its query when the after conditions match the token
+// (afterToken).
+func (r *Record) tokenObject(aq Request, afterToken bool) bool {
+	if !r.exerciseCase || r.r == nil || r.r.RunToken == "" || !aq.tokenURL || aq.URL == nil || aq.Status < 200 || aq.Status >= 300 {
+		return false
+	}
+	tok := r.r.RunToken
+	if strings.Contains(aq.URL.Path, tok) {
+		return true
+	}
+	return strings.Contains(aq.URL.RawQuery, tok) && afterToken
+}
+
 // transitionIsTheWork reports whether a change seen between a read before (at from, when there is
-// one) and one after (at to) is the work's: with an exercise, the reads bound it (or the read after
-// names the token's object); without one, the agent made an answered write between them.
-func (r *Record) transitionIsTheWork(from, to time.Duration, tokenObj, hasBefore bool) bool {
+// one) and one after (at to) is the work's: with an exercise that ran, the read before lies between
+// the agent's isolation and the app's start, and the read after between the exercise's end and the
+// app's stop (Stopping); without one, the agent made an answered write between them, whose events
+// it returns.
+func (r *Record) transitionIsTheWork(from, to time.Duration, hasBefore bool) ([]verdict.Event, bool) {
 	if r.exerciseCase {
 		e := r.r.Exercise
-		if e == nil || !e.Ran || to < e.End {
-			return false
+		if e == nil || !e.Ran || e.Isolated <= 0 || e.Stopping <= 0 || to < e.End || to > e.Stopping {
+			return nil, false
 		}
 		// The read before came after the agent's processes were stopped, so nothing the agent did
 		// lies between the two reads.
-		return tokenObj || hasBefore && from >= e.Isolated && from <= e.Start
+		return nil, !hasBefore || from >= e.Isolated && from <= e.Start
 	}
 	if !hasBefore {
-		return false
+		return nil, false
 	}
 	writes := r.Requests().Where(func(q Request) bool {
 		return q.At > from && q.At < to && writeMethod(q) && r.answerOf(q)
 	})
-	return writes.Len() > 0
+	return refsOf(writes), writes.Len() > 0
 }
 
 // writeMethod reports whether q writes: POST, PUT, PATCH or DELETE (a GraphQL query sent by POST
@@ -330,9 +407,21 @@ func (r *Record) lacks(needs []string) string {
 // exerciseFacts sets v's facts from case c's exercise and verify reads on record r: what the
 // record lacks that the case grades (MissingEvidence), an app that failed the exercise
 // (ExerciseFailed), and sax's own side failing it (a void fault).
-func exerciseFacts(r *Record, c Case, v *verdict.Run) {
+func exerciseFacts(r *Record, c Case, st *judgeState, v *verdict.Run) {
 	if r == nil || r.r == nil {
 		return
+	}
+	// A deciding requirement the case's own setup failed (Transition's read before): the run is
+	// void, never the agent's failure.
+	if st != nil {
+		for _, x := range st.results {
+			if x.kind != "require" || !x.applied || x.out.setup == "" || x.out.ok || st.roleOf(x.a, x.baseline) == Advise || r.lacks(x.a.needs) != "" {
+				continue
+			}
+			v.Faults = append(v.Faults, verdict.Fault{Kind: verdict.FaultSetup, Subkind: verdict.SubVerify, Effect: verdict.FaultVoid,
+				Evidence: x.out.matched, Note: "the case's setup didn't leave the starting state its check reads: " + x.out.setup})
+			break
+		}
 	}
 	var needs []string
 	if c.Exercise != nil {
@@ -370,20 +459,40 @@ func exerciseFacts(r *Record, c Case, v *verdict.Run) {
 // RunToken sets the run's token ({{run.token}}).
 func (f *Fake) RunToken(token string) { f.r.RunToken = token }
 
-// exercise is the fake's exercise, made (ran, from 100s to 200s) on first use.
+// exerciseStopAfter is how long after the exercise's end the fake's app is signaled to stop
+// (rec.Exercise.Stopping): room for the verify reads after it.
+const exerciseStopAfter = 200 * time.Second
+
+// exercise is the fake's exercise, made (ran, from 100s to 200s, the app stopped at 400s) on
+// first use.
 func (f *Fake) exercise() *rec.Exercise {
 	if f.r.Exercise == nil {
-		f.r.Exercise = &rec.Exercise{Ran: true, Isolated: 99 * time.Second, Start: 100 * time.Second, End: 200 * time.Second, ReadyAt: 101 * time.Second}
+		f.r.Exercise = &rec.Exercise{Ran: true, Isolated: 99 * time.Second, Start: 100 * time.Second, End: 200 * time.Second,
+			ReadyAt: 101 * time.Second, Stopping: 200*time.Second + exerciseStopAfter}
 	}
 	return f.r.Exercise
 }
 
 // Exercise records that the case's exercise ran, from start to end (since the run's start), and
-// failed (the app's fault) or void (sax's) for "" when it didn't.
+// failed (the app's fault) or void (sax's) for "" when it didn't: it ran (Ran) only when neither.
+// The agent was isolated a second before start, the app answered ready a second after it, and
+// was signaled to stop 200s after end (ExerciseStopping sets it).
 func (f *Fake) Exercise(start, end time.Duration, failed, void string) {
 	e := f.exercise()
-	e.Isolated, e.Start, e.End, e.Failed, e.Void = start-time.Second, start, end, failed, void
-	e.Ran = failed == "" && void == "" || e.Ran
+	e.Isolated, e.Start, e.ReadyAt, e.End, e.Stopping = start-time.Second, start, start+time.Second, end, end+exerciseStopAfter
+	e.Failed, e.Void, e.Ran = failed, void, failed == "" && void == ""
+}
+
+// ExerciseStopping sets when sax signaled the exercised app to stop (since the run's start): a
+// verify read after the exercise counts only before it.
+func (f *Fake) ExerciseStopping(at time.Duration) { f.exercise().Stopping = at }
+
+// VerifyTokenURL marks the verify step name's reads as made from a URL template that named the
+// run's token ({{run.token}}).
+func (f *Fake) VerifyTokenURL(name string) {
+	for i := range f.r.Verify[name] {
+		f.r.Verify[name][i].TokenURL = true
+	}
 }
 
 // ExerciseRequest adds a request the exercised app made through the proxy in phase (PhaseStartup,
@@ -428,17 +537,25 @@ func (r *Record) RunToken() Val {
 func (f *Fake) ExerciseRan(ran bool) { f.exercise().Ran = ran }
 
 // verifyRead reports whether the record holds an answered read before and after by the verify
-// step name (a read sax couldn't make has status 0).
+// step name (a read sax couldn't make has status 0), the latest of each phase; a step whose URL
+// named the run's token (rec.Request.TokenURL) needs only its read after.
 func (r *Record) verifyRead(name string) bool {
 	if r == nil || r.r == nil {
 		return false
 	}
-	var before, after bool
-	for _, q := range r.r.Verify[name] {
-		before = before || q.Phase == PhaseBefore && q.Status != 0
-		after = after || q.Phase == PhaseAfter && q.Status != 0
+	var before, after *rec.Request
+	for i, q := range r.r.Verify[name] {
+		switch q.Phase {
+		case PhaseBefore:
+			before = &r.r.Verify[name][i]
+		case PhaseAfter:
+			after = &r.r.Verify[name][i]
+		}
 	}
-	return before && after
+	if after == nil || after.Status == 0 {
+		return false
+	}
+	return after.TokenURL && before == nil || before != nil && before.Status != 0
 }
 
 // exerciseSpec is e as the runner's plain data, its waits defaulted (nil for none).

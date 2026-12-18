@@ -282,6 +282,8 @@ type loader struct {
 	// criteria is the case being read's criteria ("" for none): its Check requires it.
 	criteria string
 	// verifySteps are each case's compiled verify steps (for tests).
+	// tokenSteps are, by case ID, the verify steps whose URL names {{run.token}} in its path.
+	tokenSteps  map[string][]string
 	verifySteps map[string][]*step
 	// version is the config's suite_version (readSuiteVersion): 1 unless it says 2.
 	version int
@@ -297,7 +299,7 @@ func newLoader(root *node, path string, hooks Hooks) *loader {
 	return &loader{root: root, path: path, hooks: hooks, patterns: map[string][]sax.Pattern{},
 		creds: map[string]sax.Credential{}, guards: map[string]sax.Guard{}, guardCases: map[string][]string{}, guardCasesAt: map[string]string{},
 		preflights:  map[string][]preflight.Check{},
-		verifySteps: map[string][]*step{}, suiteDef: map[string]*node{}, stepSets: map[string]*node{}, runObjs: map[string]*runObjectKind{}, guardInfo: map[string]guardInfo{}, steps: map[string][]string{}, compiled: map[string][2][]*step{}}
+		verifySteps: map[string][]*step{}, tokenSteps: map[string][]string{}, suiteDef: map[string]*node{}, stepSets: map[string]*node{}, runObjs: map[string]*runObjectKind{}, guardInfo: map[string]guardInfo{}, steps: map[string][]string{}, compiled: map[string][2][]*step{}}
 }
 
 func (l *loader) bad(path, format string, a ...any) {
@@ -513,6 +515,18 @@ func (l *loader) load() *Config {
 		proofs[tc.caseID] = append(proofs[tc.caseID], tc.proof)
 	}
 	saxhook.CaseProofs(s, proofs)
+	// A case with an exercise whose proof isn't tied to the exercise's input is refused.
+	if untied := saxhook.ExerciseTies(s, l.tokenSteps); len(untied) > 0 {
+		if cn := l.root.get("cases"); cn != nil && cn.kind == 'a' {
+			for i, n := range cn.arr {
+				id, _ := l.str(n.get("id"))
+				if why, ok := untied[id]; ok {
+					l.bad(fmt.Sprintf("/cases/%d/checks", i), "%s", why)
+				}
+			}
+		}
+		return nil
+	}
 	// A case nothing proves is a warning at its checks: its runs are never graded pass.
 	if gaps := saxhook.ProofWarnings(s); len(gaps) > 0 {
 		if cn := l.root.get("cases"); cn != nil && cn.kind == 'a' {

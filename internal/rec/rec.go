@@ -523,7 +523,11 @@ type Exercise struct {
 	// before the exercise.
 	Isolated time.Duration `json:"isolated,omitempty"`
 	Start    time.Duration `json:"start"` // just before the app started
-	End      time.Duration `json:"end"`   // when it was stopped
+	End      time.Duration `json:"end"`   // when sax closed its window (after settle): nothing the app sends after it proves
+	// Stopping is when sax signaled the app to stop, after the verify reads after the exercise: a
+	// read after the exercise counts only when it lies between End and Stopping. 0 in a record
+	// from before it was kept.
+	Stopping time.Duration `json:"stopping,omitempty"`
 	// ReadyAt is when the app first answered ready (0: it never did).
 	ReadyAt time.Duration `json:"ready_at,omitempty"`
 	// Answers are the app's answers to the exercise's requests, in order.
@@ -561,6 +565,9 @@ type Request struct {
 	Refused    string              `json:"refused,omitempty"`         // why sax itself refused it, not a guard: a Refused* kind
 	Harness    bool                `json:"harness_traffic,omitempty"` // the harness's own API traffic (kept here, flagged; sax's Record.Requests() leaves it out)
 	Using      []string            `json:"using,omitempty"`           // credentials whose placeholders or substitutes it carried
+	// TokenURL says a verify read's URL was made from a step whose URL template named the run's
+	// token ({{run.token}}): the read names an object the exercise made.
+	TokenURL bool `json:"token_url,omitempty"`
 	// Unswapped are the placeholders and substitutes of credentials in scope that went out as the
 	// agent sent them on a request the proxy swaps on (the agent's, over HTTPS or to this machine
 	// and the run's services): placed nowhere it declared (Credential.Placement), or not

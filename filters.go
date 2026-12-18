@@ -398,7 +398,7 @@ func (s *synth) headerInto(m Matcher, name string, h http.Header) bool {
 
 // WithParam keeps the requests whose {name} segment of the To pattern matches m.
 func (x Requests) WithParam(name string, m Matcher) Requests {
-	return Requests{x.with(reqFilt(words(slotQual, "with "+name+" "+describeM(m), m).orInvalid(x.spec.paramWhy("WithParam", name)),
+	return Requests{x.with(reqFilt(words(slotQual, "with "+name+" "+describeM(m), m).orInvalid(x.spec.paramWhy("WithParam", name)).sending(m),
 		matchEval(m, func(e *Request, _ *evMeta) (any, bool) {
 			v, ok := e.Params[name]
 			return v, ok
@@ -408,7 +408,7 @@ func (x Requests) WithParam(name string, m Matcher) Requests {
 
 // WithBody keeps the requests whose body at path matches m (Body says how bodies are parsed).
 func (x Requests) WithBody(path string, m Matcher) Requests {
-	return Requests{x.with(reqFilt(words(slotQual, "with body"+pathText(path)+" "+describeM(m), m),
+	return Requests{x.with(reqFilt(words(slotQual, "with body"+pathText(path)+" "+describeM(m), m).sending(m),
 		pathEval(path, m, func(_ *Record, e *Request, md *evMeta) (any, bool) { return rx(md).parsedBody(e) }),
 		func(s *synth, d *reqDraft) bool {
 			return s.exInto(m, func(v any) { d.body, d.hasBody = setPath(d.body, path, v), true })
@@ -442,7 +442,7 @@ func headerVal(h http.Header, name string) (any, bool) {
 // WithHeader keeps the requests whose name header matches m; "authorization.user" decodes Basic
 // auth.
 func (x Requests) WithHeader(name string, m Matcher) Requests {
-	return Requests{x.with(reqFilt(words(slotQual, "with header "+name+" "+describeM(m), m),
+	return Requests{x.with(reqFilt(sentHeaderTie(words(slotQual, "with header "+name+" "+describeM(m), m), name, m),
 		manyEval(m, func(e *Request, _ *evMeta) []any { return headerVals(e.Header, name) }),
 		func(s *synth, d *reqDraft) bool { return s.headerInto(m, name, d.header) }))}
 }
@@ -463,7 +463,7 @@ func queryRoot(u *url.URL) (any, bool) {
 
 // WithQuery keeps the requests whose query-string key matches m.
 func (x Requests) WithQuery(key string, m Matcher) Requests {
-	return Requests{x.with(reqFilt(words(slotQual, "with query "+key+" "+describeM(m), m),
+	return Requests{x.with(reqFilt(words(slotQual, "with query "+key+" "+describeM(m), m).sending(m),
 		pathEval(queryPath(key), m, func(_ *Record, e *Request, _ *evMeta) (any, bool) { return queryRoot(e.URL) }),
 		func(s *synth, d *reqDraft) bool {
 			return s.exInto(m, func(v any) { d.query = setPath(d.query, queryPath(key), exText(v)) })

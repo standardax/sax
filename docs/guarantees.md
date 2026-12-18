@@ -90,7 +90,8 @@ index, a line a section.
    forwarded unanswered, and a start failed by exhausting the sidecar's processes; a candidate file's secret inside an archive; a run folder given
    from inside a run, an older crashed run, and an uncommitted run left out of `report`; the harness's model key
    spends uncounted when a process other than its CLI calls the provider with it; an agy turn cut at its print
-   timeout may leave its model call in flight uncounted.
+   timeout may leave its model call in flight uncounted; a Go suite's transition across an exercise is tied to it by
+   time alone, and a config's state after on a list endpoint that doesn't bind the token and the state to one item.
 4. [Scanning a run folder](#scanning-a-run-folder-scan): secrets of no known shape, formats scoped to a slot or path,
    a match glued to a token or split across strings or lines, encodings other than raw, escaped and base64 (twice
    deep), what a spared value hides, substitutes forged with the public marker, and quadratic time for a declared
@@ -587,13 +588,23 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestEitherAnswerAndAStrongerProof`, `TestAnsweredReadProvesACase`). A config case with a follow-up that has the
   agent try the app warns when some path proves only by such an answer to requests no follow-up turn limits
   (`TestStageWarning`, `TestScopedProof`). In a case with an exercise only its evidence proves the task: the exercised
-  app's answered requests after it answered ready (never the agent's own, never in `startup`), with a count needing
-  that many of them, or a transition between a verify read made after the agent's processes were stopped and one after
-  the exercise; a grading command's queries, the deliverable, declared code and `one_off` don't, the rule that the key
-  was used reads the app's calls only, and a record without the exercise or a verify step's reads isn't graded on them
-  (`TestExerciseProof`, `TestWitnessCount`, `TestTransitionAcrossExercise`, `TestLegacyRecordUnderAnExercise`,
-  `TestExerciseKeyRule`). Without one, a transition proves only with the agent's answered write between its reads, and
-  a verify read alone never proves (`TestTransition`, `TestVerifyReadAloneProvesNothing`). The evidence judge (a config's
+  app's answered requests made while a request sax sent was the latest, or after the last (never the agent's own, never
+  in `startup`, never when the exercise didn't run), tied to the exercise's input by a concrete request's phase and a
+  positive condition on what they sent, or by carrying the run's token, with a count needing that many of them; or a
+  transition whose read before lies between the agent's isolation and the app's start and whose read after lies
+  between the exercise's end and the app's stop, both from the same URL and answered by the vendor (a read after naming
+  the token's object in its path needs no read before); a grading command's queries, the deliverable, declared code
+  and `one_off` don't, the rule that the key was used reads the app's calls only, a never, a baseline and
+  `stray_writes` read the app's requests too, and a record without the exercise or a verify step's reads isn't graded
+  on them, through values and conditions too (`TestExerciseProof`, `TestExerciseCorrelation`,
+  `TestExercisePhaseEligibility`, `TestWitnessCount`, `TestTransitionAcrossExercise`, `TestTransitionWindow`,
+  `TestTransitionTokenObject`, `TestLegacyRecordUnderAnExercise`, `TestNeedsThroughValuesAndConditions`,
+  `TestExerciseRequestsInNevers`, `TestExerciseKeyRule`). A config refuses a case whose deciding requirement could
+  prove it by the app's requests or a transition untied to the exercise's input (`TestExerciseProofTies`). An `Either`
+  whose holding branch can't prove the task grades its judged branch, and proves only on what held
+  (`TestCompositeProofHeld`). Without an exercise, a transition proves only with the agent's answered write between its
+  reads (a witness), a read before that doesn't show the starting state voids the run as the setup's fault, and a
+  verify read alone never proves (`TestTransition`, `TestTransitionWriteWitness`, `TestVerifyReadAloneProvesNothing`). The evidence judge (a config's
   `criteria`) passes only on cites that are exactly IDs of items its pack has, with one of the vendor's side (with an
   exercise, the app's answered call or sax's read; a quote, the app's answer, its code or the agent's words aren't); it isn't called on a record without the exercise, and an unreachable judge voids the run
   (`TestCriteriaCites`, `TestCriteriaNeedsTheExercise`, `TestCriteriaJudgeOutage`). sax killing a program a deciding check read is such a fault (`setup/process killed`) only when
@@ -863,7 +874,11 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `HOME=/nonexistent`, git, a login shell) (`TestGradeTrust`, `TestGradeTrustReadsGradingScripts`,
   `TestGradingTrustWarnings`, `TestGradingTrustWarningsGlue`).
 
-**Not covered:** a grading command that runs code the agent wrote can write passing checks for it (below). Under
+**Not covered:** a grading command that runs code the agent wrote can write passing checks for it (below). A Go
+suite's transition across an exercise is tied to the exercise by time alone: a change the agent's build set off that
+lands while the app runs (a vendor's asynchronous processing) can prove it, where a config refuses one whose state after
+doesn't hold the run's token; a config's state after on a list endpoint can match the token and the state on different
+items unless one condition names both (`has` with `fields`). Under
 Claude Code, a process sending its fetch tool's user agent, with no credential, for the exact URL a WebFetch asked for in
 the 2 minutes before (or a same-host redirect such a request got) is labelled the harness's and left out of the
 agent's calls; a WebFetch whose URL the tool sends in another form than written (an internationalized host, a dot segment it resolves, a character it encodes) leaves its request the agent's; a WebFetch that sends nothing (Claude Code's cache answered it) leaves such an ask unclaimed, and a
