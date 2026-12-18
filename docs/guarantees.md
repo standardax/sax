@@ -2548,20 +2548,30 @@ and the agent's processes and secrets out of the app's reach; what the app does 
   sent on one, a transparent connection) stays the agent's; a phase the proxy can't read once the exercise began is
   `unknown`, which voids the exercise (`TestExerciseOnlyNewConnections`, `TestExerciseConnectionsBeforeIt`,
   `TestExerciseKeepAliveFollowsPhase`, `TestExercisePhaseAtArrival`, `TestExerciseUnreadableFile`,
-  `TestCollectExerciseUnknownPhase`).
-- The window closes before the app is stopped: phase `shutdown` (never proof), then every process of the agent's
-  user is frozen (SIGSTOP), so nothing the app queued changes the vendor before the read after; then the vendor's
-  state is read after it, then the app is let go and signaled (SIGTERM to its process group, SIGKILL after a grace, then every process of the agent's
-  user, checked gone, also when its process ID never came back). What its shutdown sends is stamped `shutdown`
-  (`TestExerciseTimeline`, `TestExerciseStartFailedStillKills`, `TestExerciseDocker`). A failed write of the shutdown
-  phase or of its clear makes the run incomplete (`TestExercisePhaseWritesFail`).
+  `TestCollectExerciseUnknownPhase`). Once the agent's processes are stopped only the app is left in its container: a
+  line from there between the app's start and its stop that the proxy didn't stamp voids the exercise (the proxy's own
+  refusal of a CONNECT aside) (`TestCollectExerciseUnstamped`).
+- The window closes before the app is stopped: every process of the agent's user is frozen (SIGSTOP) and checked
+  stopped (a freeze that can't be checked voids the exercise), then phase `shutdown` (never proof), so nothing the app
+  queued changes the vendor before the read after; then the vendor's state is read after it, then the app is let go
+  and signaled (SIGTERM to its process group, SIGKILL after a grace, then every process of the agent's user, checked
+  gone, also when its process ID never came back), with an allowance of its own. What its shutdown sends is stamped
+  `shutdown` (`TestExerciseTimeline`, `TestExerciseFreezesBeforeShutdown`, `TestExerciseFreezeFailureVoids`,
+  `TestExerciseStartFailedStillKills`, `TestExerciseDocker`). A failed write of the shutdown phase or of its clear
+  makes the run incomplete (`TestExercisePhaseWritesFail`).
+- Once the app is stopped, sax waits until the proxy wrote no new line of the app's for 2 seconds (at most 30) before
+  taking the exercise's lines; a line of the app's the proxy writes later (during grading, after the sandbox stops)
+  goes with the exercise's requests and voids it, so a late forbidden call never escapes the never checks
+  (`TestExerciseLateLines`, `TestExerciseLateLineDuringGrade`).
 - Grading hasn't begun while the app runs: its requests count against the agent's request cap and vendor cap, a
   request past the cap fails the run as the agent's would, and the fault rules read the app's requests as the agent's
   (`TestExerciseTimeline`, `TestExerciseRequestFaults`, `TestHostSpendWritesKeepFields`).
 - sax's own side failing (curl or kill that can't run, the proxy's lines that can't be read, a run canceled
-  mid-exercise) voids the run, never fails the app; the app's own failures (no ready, an exit, a timeout, an answer
-  over 1 MiB or headers over 16 KiB) fail it, and an exercise that didn't run leaves the record unobserved
-  (`TestExerciseVoids`, `TestExerciseProxyReadFails`, `TestExerciseFailures`, `TestUSDLimitSkipsExercise`).
+  mid-exercise, the app's part passing 30 minutes) voids the run, never fails the app; the app's own failures (no
+  ready, an exit, before or after it answered, a timeout, an answer over 1 MiB or headers over 16 KiB) fail it, and an
+  exercise that didn't run leaves the record unobserved (`TestExerciseVoids`, `TestExerciseProxyReadFails`,
+  `TestExerciseFailures`, `TestExerciseAppExitAfterAnswering`, `TestExerciseRunBudgetBounded`,
+  `TestUSDLimitSkipsExercise`).
 - Processes that start once the agent's were stopped are never the agent's in the process trace
   (`TestAgentProcessesBeforeIsolation`).
 - The verify reads, with or without an exercise: without one, the read before runs just before the first turn, once
@@ -2584,7 +2594,7 @@ sidecars are refused beside it); every request the exercise sends shares one coo
 transition read across the exercise in a Go suite is temporal, so a late effect of the agent's build may land in the
 window; grading commands read the snapshot made before the exercise, not what the app changed; a slow legitimate
 call still in flight when settle's idle time passes may be cut off (raise `until_idle`), and one the proxy logs after
-the app's requests were collected goes to grading's record; an app that fills the container's disk can make curl fail
+the app's requests were collected voids the run; an app that fills the container's disk can make curl fail
 as sax's side (a void, not the app's failure); a refusal the proxy writes before reading a request (a CONNECT's, a
 transparent connection's) is the agent's line; a chatty app's processes count
 toward the process trace's bounds; with grading's own vendor cap, the spend of the verify read before the session

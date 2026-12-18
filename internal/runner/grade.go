@@ -65,6 +65,7 @@ func (r *run) gradeRun(name string, s ExecSpec) {
 	// started), not the session's: those go with it.
 	harness, other, err := r.newRequests()
 	r.gradeReadFailed(err)
+	other = r.lateExercise(other)
 	if prev, ok := r.rec.Graded[r.lastGraded]; ok && r.lastGraded != "" {
 		for _, q := range other {
 			q.Source = "grade"
@@ -109,6 +110,7 @@ func (r *run) gradeRun(name string, s ExecSpec) {
 	harness, own, err := r.newRequests()
 	r.gradeReadFailed(err)
 	r.addRequests(harness)
+	own = r.lateExercise(own)
 	for _, q := range own {
 		q.Source = "grade"
 		gr.Requests = append(gr.Requests, q)
