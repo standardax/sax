@@ -300,6 +300,7 @@ var voidKinds = map[string]string{
 	"setup/process killed": "the test killed the program a check read while the agent's turn ran",
 	"setup/stand-in key":   "the test's stand-in key couldn't be swapped",
 	"setup/guard":          "a guard protecting the test account blocked the agent",
+	"setup/stale guard":    "an older test's guard, one the config no longer has, blocked the agent",
 	"setup/sax":            "the test couldn't read a request or response",
 	"setup/spend cap":      "the test's vendor spend cap refused a request",
 	"setup/rate limit":     "the vendor rate-limited the test's own traffic on the key",
