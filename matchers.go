@@ -181,18 +181,19 @@ func Fold(v any) Matcher { return textM{"fold", operandOf(v)} }
 func SameCode(v any) Matcher { return textM{"samecode", operandOf(v)} }
 
 func (m textM) invalid() string {
-	if m.kind != "word" && m.kind != "samecode" && m.kind != "mention" {
+	v, ok := literalOf(m.o)
+	if !ok {
 		return ""
 	}
-	if v, ok := literalOf(m.o); ok {
-		if t, ok := textOf(v); ok && strings.TrimSpace(t) == "" {
-			return fmt.Sprintf("%s of empty text matches nothing", map[string]string{"word": "Word", "samecode": "SameCode", "mention": "mention"}[m.kind])
+	t, ok := textOf(v)
+	switch {
+	case !ok:
+	case m.kind == "mention":
+		if _, ok := mention.Pattern(t); !ok {
+			return "mention of empty text, or only spaces, - and _, matches nothing"
 		}
-		if t, ok := textOf(v); ok && m.kind == "mention" {
-			if _, ok := mention.Pattern(t); !ok {
-				return "mention of only spaces, - and _ matches nothing"
-			}
-		}
+	case (m.kind == "word" || m.kind == "samecode") && strings.TrimSpace(t) == "":
+		return fmt.Sprintf("%s of empty text matches nothing", map[string]string{"word": "Word", "samecode": "SameCode"}[m.kind])
 	}
 	return ""
 }
