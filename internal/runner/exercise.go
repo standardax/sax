@@ -763,28 +763,28 @@ const freezeScript = `self=$$ me=
 while read -r k v rest; do case $k in Uid:) me=$v ;; esac; done </proc/$$/status
 if [ -z "$me" ] || [ "$me" = 0 ]; then echo "the freeze can't read its own uid, or runs as root" >&2; exit 4; fi
 scan() {
-	n=0
+	n=0 left=
 	for d in /proc/[0-9]*; do
 		if [ "${d#/proc/}" = "$self" ]; then continue; fi
 		for t in "$d"/task/[0-9]*; do
-			uids= state=
+			uids= state= name=
 			while read -r k v rest; do
-				case $k in State:) state=$v ;; Uid:) uids=" $v $rest " ;; esac
+				case $k in Name:) name=$v ;; State:) state=$v ;; Uid:) uids=" $v $rest " ;; esac
 			done 2>/dev/null <"$t/status" || continue
 			case $uids in *" $me "*) ;; *) continue ;; esac
-			case $state in T|t|Z|X) ;; *) n=$((n + 1)); break ;; esac
+			case $state in T|t|Z|X) ;; *) n=$((n + 1)) left="$left ${t#/proc/}:$name:$state:$uids"; break ;; esac
 		done
 	done
 }
 i=0
 while [ $i -lt 20 ]; do
-	kill -s STOP -1 2>/dev/null
+	kill -STOP -1 2>/dev/null
 	scan
 	if [ $n = 0 ]; then exit 0; fi
 	/bin/sleep 0.1
 	i=$((i + 1))
 done
-echo "$n of the agent's user's processes are still running" >&2
+echo "$n of the agent's user's processes are still running:$left" >&2
 exit 1`
 
 // stopApp stops the app: SIGTERM to its process group (every process of the agent's user let go
@@ -795,7 +795,7 @@ func (r *run) stopApp(ctx context.Context, agent, root execFn, pgid int, e *rec.
 	sys := sandbox.ExecOptions{Dir: "/", Env: sandbox.SystemEnv()}
 	if pgid > 1 {
 		group := "-" + strconv.Itoa(pgid)
-		_, _ = agent(ctx, []string{"/bin/sh", "-c", `kill -s TERM -- "$1"; kill -s CONT -1 2>/dev/null; :`, "sh", group}, sys)
+		_, _ = agent(ctx, []string{"/bin/sh", "-c", `kill -s TERM -- "$1"; kill -CONT -1 2>/dev/null; :`, "sh", group}, sys)
 		for end := time.Now().Add(exerciseStopGrace); time.Now().Before(end); {
 			if up, err := alive(ctx, agent, pgid); err != nil || !up {
 				break
