@@ -246,7 +246,11 @@ func TestPassBasis(t *testing.T) {
 	}
 	same := SummaryAttemptOf("t", "h", "keyed", &rec.Record{}, &verdict.Run{SchemaVersion: 5, State: verdict.StatePass, JudgeSameModel: true,
 		Assertions: []verdict.Assertion{held("judge_evidence", true, true)}})
-	pass := func(b string) SummaryAttempt { a := att("t", "h", "keyed", verdict.StatePass); a.PassBasis = b; return a }
+	pass := func(b string) SummaryAttempt {
+		a := att("t", "h", "keyed", verdict.StatePass)
+		a.PassBasis = b
+		return a
+	}
 	s := SummarizeSucceeded([]SummaryAttempt{pass(PassFact), pass(PassFact), same, pass(""), att("t", "h", "keyed", verdict.StateFail)}, nil, nil)
 	if s.PassBasis[PassFact] != 2 || s.PassBasis[PassJudgeOnly] != 1 || s.PassBasis[PassLegacy] != 1 || s.JudgeOnlySameModel != 1 {
 		t.Errorf("counts: %+v", s)
