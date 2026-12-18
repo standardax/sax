@@ -1685,6 +1685,13 @@ The proxy adds no `Via`, `Forwarded` or `X-Forwarded-*` header to a request or a
   (`role_by`), and a judge that decides by any setting needs its key before a run (`TestCaseJudgedRole`,
   `TestCaseJudgedRoleNeedsTheJudge`, `TestValidateCaseJudgedRole`, `TestCaseVerdicts`). `report` says when a judge
   decided a case's runs and whose setting made it decide (`TestReportJudgeDecides`).
+- A deciding assertion under a `Branch` or `When` arm records, taken or not, whether a judge chose its arms
+  (`branch_basis`: `judged` when a judge graded the condition of any arm it sits under, or of an earlier `When` of
+  the same `Switch`; `code` otherwise, a judged part a code part decided first included). A pass resting on an arm a
+  judge chose is never `fact` (`judge_dependent` beside a fact, its proof the judge's), and one from a verdict
+  written before the field is `unknown` (`TestBranchBasis`, `TestPassBasis`). Not covered: a Check that branches in
+  its own Go code on `Record.Holds` of a judged assertion makes unbranched assertions, so their pass can count as
+  `fact`.
 - A panic never passes as a requirement. An assertion that panics while it's evaluated (a file the agent wrote can make a check
   panic) fails, under `Never` as under `Require`; a `Branch` or `When` condition that panics isn't taken and adds a
   failed requirement; a Check that panics outside an assertion records a failed requirement. Each decides whatever

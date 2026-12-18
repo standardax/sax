@@ -154,12 +154,15 @@ const (
 	OutcomeNotApplied = verdict.OutcomeNotApplied // "not_applied"
 )
 
-// Sources and roles of an assertion (Assertion.Source, Assertion.Role).
+// Sources and roles of an assertion (Assertion.Source, Assertion.Role), and who chose its arms
+// (Assertion.BranchBasis).
 const (
 	SourceCode   = verdict.SourceCode   // "code": built from the record
 	SourceJudged = verdict.SourceJudged // "judged": graded by a model
 	RoleDecides  = verdict.RoleDecides  // "decides": counts toward the run's verdict
 	RoleAdvises  = verdict.RoleAdvises  // "advises": reported only
+	BranchCode   = verdict.BranchCode   // "code": code alone chose whether its arms apply
+	BranchJudged = verdict.BranchJudged // "judged": a judge graded a condition that chose
 )
 
 // AssertionID is a short ID for a, the same in every run of the case (Assertion.ID).

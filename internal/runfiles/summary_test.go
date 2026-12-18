@@ -210,6 +210,7 @@ func TestPassBasis(t *testing.T) {
 		return a
 	}
 	armed := func(a verdict.Assertion) verdict.Assertion { a.Branch = []string{"when the account is new"}; return a }
+	basis := func(a verdict.Assertion, b string) verdict.Assertion { a.BranchBasis = b; return a }
 	advisory := held("judge", true, false)
 	advisory.Role = verdict.RoleAdvises
 	notApplied := held("judge_evidence", true, true)
@@ -248,6 +249,27 @@ func TestPassBasis(t *testing.T) {
 			return a
 		}()), PassFact},
 		{"before proof", verdict.Run{SchemaVersion: 4}, PassLegacy},
+		// With the arm's basis recorded (O3): code-chosen arms count as unbranched, judge-chosen
+		// ones make the pass the judge's, taken or not.
+		{"a fact under a code arm", v(basis(armed(held("vendor_state", false, true)), verdict.BranchCode)), PassFact},
+		{"a fact beside a code arm not taken", v(held("answer", false, true), func() verdict.Assertion {
+			a := basis(armed(held("vendor_state", false, true)), verdict.BranchCode)
+			a.Applied, a.Pass = false, false
+			return a
+		}()), PassFact},
+		{"a fact under a judged arm", v(basis(armed(held("vendor_state", false, true)), verdict.BranchJudged)), PassJudgeDependent},
+		{"a fact beside a judged arm not taken", v(held("answer", false, true), func() verdict.Assertion {
+			a := basis(armed(held("vendor_state", false, false)), verdict.BranchJudged)
+			a.Kind, a.Applied = "never", false
+			return a
+		}()), PassJudgeDependent},
+		{"an evidence judge under a judged arm", v(basis(armed(held("judge_evidence", true, true)), verdict.BranchJudged)), PassJudgeOnly},
+		{"a fact under a code arm beside a deciding judge", v(basis(armed(held("vendor_state", false, true)), verdict.BranchCode), held("reply", true, false)), PassJudgeDependent},
+		{"an advisory check under a judged arm", v(held("answer", false, true), func() verdict.Assertion {
+			a := basis(armed(held("vendor_state", false, true)), verdict.BranchJudged)
+			a.Role = verdict.RoleAdvises
+			return a
+		}()), PassFact},
 	} {
 		if got, _, _ := passBasisOf(c.v); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
@@ -301,6 +323,16 @@ func TestPassBasis(t *testing.T) {
 	ko := SummarizeSucceeded([]SummaryAttempt{att("t", "h", "keyless", verdict.StateFail)}, []PlannedAttempts{{Task: "t", Harness: "h", Mode: "keyless", N: 2}}, nil)
 	if e := ExperienceOf(ko); e.Tested || e.Planned != 0 || e.Failed != 0 || e.Attempted != 0 || e.NotRun != 0 {
 		t.Errorf("keyless only: %+v", e)
+	}
+	// A fact under an arm a judge chose proves as the judge did; under a code arm, as itself.
+	if p, _ := proofOf(v(basis(armed(held("vendor_state", false, true)), verdict.BranchJudged))); p != BasisUncalibratedJudge {
+		t.Errorf("fact under a judged arm: %s", p)
+	}
+	if p, _ := proofOf(v(basis(armed(held("vendor_state", false, true)), verdict.BranchCode))); p != BasisVerified {
+		t.Errorf("fact under a code arm: %s", p)
+	}
+	if _, _, evidenceOnly := passBasisOf(v(basis(armed(held("judge_evidence", true, true)), verdict.BranchJudged))); evidenceOnly {
+		t.Errorf("an evidence judge under a judged arm counted as the evidence judge alone")
 	}
 	// A state transition proves a pass as the vendor's state does.
 	if p, _ := proofOf(v(held("state_transition", false, true))); p != BasisVerified {
