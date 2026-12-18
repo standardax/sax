@@ -122,3 +122,40 @@ func ownConds(cs []Cond) []Cond {
 }
 
 func ownMatcher(m query.Matcher) query.Matcher { return m.Clone() }
+
+// MayOverrideMethod reports whether a recorded request could have carried a method override the
+// proxy reads (overrideHeaders, overrideFields), so a guard may have read it under another method
+// than the one recorded: an override header by any spelling headerNamed folds, an override field in
+// its query, or any body at all (a recorded body is redacted and capped, so its fields can't be
+// read back as the proxy read them). Conservative: true whenever it can't rule one out.
+func MayOverrideMethod(h http.Header, rawQuery string, body []byte) bool {
+	if len(body) > 0 {
+		return true
+	}
+	for _, name := range overrideHeaders {
+		if len(headerValues(h, name)) > 0 {
+			return true
+		}
+	}
+	q, err := url.ParseQuery(rawQuery)
+	if err != nil {
+		return true
+	}
+	for k := range q {
+		if isOverrideField(k) || overrideFieldVariant(k) {
+			return true
+		}
+	}
+	return false
+}
+
+// overrideFieldVariant is a key an override field folds to (case, "_" for "-"): the proxy refuses
+// those, but a record from another build may hold one.
+func overrideFieldVariant(k string) bool {
+	for _, f := range overrideFields {
+		if headerNamed(k, f) {
+			return true
+		}
+	}
+	return false
+}

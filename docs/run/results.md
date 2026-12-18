@@ -40,7 +40,7 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
      deciding check read (the deliverable's last run, or a process a `processes` check with `exit` read) while the
      agent's turn ran (`setup/process killed`), a turn carried a template action unrendered, `fix`'s cassette answered
      a URL off the product's hosts and docs root that the agent read again at least twice more with its first answer
-     (`setup/stale replay`: a request catcher it polled, in a record made before repeated reads were live). A fault never turns a pass or a not graded run void. World.Prepare's requests (sax's own MCP `tools/list` among them) show only the test's own faults, never a shown one, and never the rate limit. Shown faults (`effect: "shown"`: a key
+     (`setup/stale replay`: a request catcher it polled, in a record made before repeated reads were live). A block by a guard the grading config doesn't have, or whose method and URLs (its conditions aside) no longer cover the request, is the old test's too (`setup/stale guard`: a record judged again with a newer config); a run's own guards never make one. A fault never turns a pass or a not graded run void. World.Prepare's requests (sax's own MCP `tools/list` among them) show only the test's own faults, never a shown one, and never the rate limit. Shown faults (`effect: "shown"`: a key
      placed where the credential doesn't declare it, a host of the product's outside the key's scope that answered (a guess answered 404 or 410, or no answer, isn't one), a request
      sax refused as ambiguous, a lookup failure or upstream 502) are reported and change nothing.
   8. **`not_graded`**: a keyless run, a run whose deciding check no judge graded (offline grading without a judge's
