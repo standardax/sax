@@ -127,6 +127,7 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		return 1
 	}
 	if err := writeFileSafe(jsonPath, b.JSON(), *force); err != nil {
+		os.Remove(mdPath) // never half a brief: a run without -force would refuse the next try
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
