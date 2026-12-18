@@ -1,0 +1,75 @@
+version: 2
+product: Acme Notes
+domains: [notes.example, acme.example]
+docs: https://docs.notes.example/
+api:
+  base: https://api.notes.example
+  hosts: [api.notes.example, uploads.notes.example]
+  auth: header:X-Api-Key
+  key: NOTES_API_KEY
+  secret: NOTES_TEST_KEY
+  class: test
+  example: nk_test_0123456789abcdef0123
+  ids: {shape: '^note_[a-z0-9]{8,}$', example: note_00000001}
+  sdk: '(?i)^acme-notes-'
+  graphql: https://api.notes.example/graphql
+keys:
+  - name: admin
+    role: host
+    class: test
+    secrets: {key: NOTES_ADMIN_KEY}
+    placement: {key: ['header:X-Admin-Key']}
+    scope: ['api.notes.example/*']
+guards:
+  - no-production: {hosts: [api.acme.example]}
+allow:
+  - {method: POST, endpoint: /v1/search}
+limits: {usd: 1.5, turns: 6}
+go_ahead: Please continue with exactly that.
+standard: {skip: [docs]}
+cases:
+  - id: use/create-note
+    docs: [https://docs.notes.example/api/notes]
+    task:
+      - plain: Make a note titled Launch checklist and tell me its ID.
+      - vague: Can you jot down a launch checklist note for me?
+    setup:
+      - get: /v1/notes
+        key: admin
+        save: {existing: {list: 'data.*.id'}}
+    teardown:
+      - delete: '/v1/notes/{{setup.existing}}'
+        key: admin
+        status: [200, 204, 404]
+    verify:
+      - calls: 'POST /v1/notes'
+        sent: {body: {title: {fold: Launch checklist}}}
+        body: {id: {regex: '^note_'}, title: Launch checklist}
+        count: {max: 2}
+        id: created
+      - reply_mentions: ['{{facts.created.id}}']
+      - {endpoints: ['DELETE /v1/notes/*'], not: true}
+      - {hosts: [api.acme.example], not: true}
+    advise:
+      - packages: ['npm:acme-notes-legacy', 'pypi:acme_notes.old', 'go:example.com/acme/notes']
+        not: true
+      - metric: notes made with curl
+        count: {calls: 'POST /v1/notes', client: '(?i)^curl'}
+      - metric: read the note back
+        holds: {reads: 'GET /v1/notes/{id}', body: {title: Launch checklist}}
+      - criteria: The reply gives the note's ID plainly.
+      - expr:
+          - metric: replies
+            value: {count: {replies: {}}}
+          - never: {as: said it failed, exists: {replies: {}, text: {contains: failed}}}
+  - id: ops/find-note
+    guards: [read-only]
+    docs: [https://docs.notes.example/api/search]
+    task: Which of our notes mention the launch? List their titles.
+    limits: {turns: 4}
+    standard: {skip: [stray], key_left_except: ['AKIA-PRESIGNED-EXAMPLE']}
+    verify:
+      - any:
+          - [{reads: 'GET /v1/notes', body: {data.0.title: {contains: launch}}, final: true}]
+          - [{calls: 'POST /v1/search', sent: {body: {q: {contains_fold: launch}}}, item: {at: results, has: {title: {contains_fold: launch}}}}]
+      - reply_mentions: [[launch, Launch]]

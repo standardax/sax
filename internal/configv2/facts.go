@@ -1,0 +1,1229 @@
+package configv2
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode"
+)
+
+// caseCtx is what lowering one case's facts needs.
+type caseCtx struct {
+	id        string
+	at        *Node
+	sc        *stepCtx
+	define    *obj
+	factDefs  map[string]factDef // fact id -> its define
+	readOnly  bool
+	local     bool
+	keyed     bool     // the agent holds the api key
+	agentKeys []string // the credentials the agent holds
+	n         int      // generated define names
+	metrics   map[string]*Node
+	outcome   *obj // the deliverable's v1 outcome
+}
+
+type factDef struct {
+	name string
+	at   *Node
+}
+
+// fact is a lowered fact, and what the lints need to know about it.
+type fact struct {
+	n      *Node
+	kind   string
+	not    bool
+	proves bool // it proves the task when it holds (§6.2, no exercise)
+	write  bool // a calls fact with a write method
+	reply  bool
+	reads  bool // reads the vendor (V-VENDOR-OPEN)
+	assert any  // the assertion that holds when the fact does (for not: the violation)
+	as     string
+	branch [][]*fact // any's branches
+}
+
+// matcherWords are the v1 matchers a map with one key may be (§4.8).
+var matcherWords = []string{"eq", "contains", "contains_fold", "word", "prefix", "suffix", "fold", "same_code", "regex",
+	"gte", "lte", "between", "after", "not_after", "near", "amount", "semver", "in", "one_of", "in_state", "contains_any",
+	"address", "only_addresses", "has", "each", "includes", "fields", "len", "chars", "present", "absent", "not",
+	"all_of", "any_of"}
+
+// The matchers whose operands are matchers; the others take values.
+var matcherOperands = map[string]string{"not": "m", "all_of": "ms", "any_of": "ms", "has": "m", "each": "m",
+	"includes": "m", "len": "m", "chars": "m", "address": "m", "only_addresses": "m", "fields": "map"}
+
+// matcherMap lowers a map of paths to matchers (body:, sent.body:). A key starting with "="
+// is a field named like a matcher word, written literally.
+func (e *expander) matcherMap(n *Node, cc *caseCtx, c tctx) (*obj, bool) {
+	out := newObj()
+	ok := true
+	for _, k := range n.Keys {
+		path := strings.TrimPrefix(k, "=")
+		m, good := e.matcher(n.Fields[k], cc, c)
+		if !good {
+			ok = false
+			continue
+		}
+		if prev := out.get(path); prev != nil {
+			m = newObj("all_of", []any{prev, m})
+		}
+		out.set(path, m)
+	}
+	return out, ok
+}
+
+// matcher lowers a matcher: a scalar is equal, a list is one of, a map with one matcher word is
+// that matcher.
+func (e *expander) matcher(n *Node, cc *caseCtx, c tctx) (any, bool) {
+	switch n.Kind {
+	case List:
+		var vals []any
+		for _, it := range n.Items {
+			if !it.Scalar() || it.Kind == Null {
+				e.d.errAt(it, "V-MATCHER", "a list matches one of its values: each is text, a number or true/false", "for one element of a list, use item: or has:")
+				return nil, false
+			}
+			v, ok := e.valueOf(it, cc, c)
+			if !ok {
+				return nil, false
+			}
+			vals = append(vals, v)
+		}
+		return newObj("one_of", vals), true
+	case Map:
+		if len(n.Keys) != 1 || !slices.Contains(matcherWords, n.Keys[0]) {
+			fix := "a matcher is one of " + strings.Join(matcherWords, ", ")
+			if len(n.Keys) == 1 {
+				if s := closest(n.Keys[0], matcherWords); s != "" {
+					fix = "did you mean " + s + "?"
+				}
+			}
+			e.d.errAt(n, "V-MATCHER", "a map here is a matcher with one key", fix)
+			return nil, false
+		}
+		k := n.Keys[0]
+		op := n.Fields[k]
+		switch matcherOperands[k] {
+		case "m":
+			m, ok := e.matcher(op, cc, c)
+			return newObj(k, m), ok
+		case "ms":
+			if op.Kind != List {
+				e.d.errAt(op, "V-MATCHER", k+" takes a list of matchers", "")
+				return nil, false
+			}
+			var ms []any
+			for _, it := range op.Items {
+				m, ok := e.matcher(it, cc, c)
+				if !ok {
+					return nil, false
+				}
+				ms = append(ms, m)
+			}
+			return newObj(k, ms), true
+		case "map":
+			if op.Kind != Map {
+				e.d.errAt(op, "V-MATCHER", k+" takes a map of fields to matchers", "")
+				return nil, false
+			}
+			m, ok := e.matcherMap(op, cc, c)
+			return newObj(k, m), ok
+		}
+		v, ok := e.valueOf(op, cc, c)
+		return newObj(k, v), ok
+	case Null:
+		e.d.errAt(n, "V-MATCHER", "null matches nothing here", "use {absent: true} for a missing field, or quote 'null' for the text")
+		return nil, false
+	}
+	return e.valueOf(n, cc, c)
+}
+
+// valueOf lowers a value: a scalar, or text with templates as a v1 value object.
+func (e *expander) valueOf(n *Node, cc *caseCtx, c tctx) (any, bool) {
+	switch n.Kind {
+	case String:
+		if !hasTemplate(n.Str) {
+			return strings.ReplaceAll(n.Str, "{{{{", "{{"), true
+		}
+		return e.templatedValue(n, n.Str, cc, c)
+	case Map, List:
+		o := value(n)
+		return o, true
+	}
+	e.quoteWarnings(n)
+	return value(n), true
+}
+
+// templatedValue is text with templates as a v1 value: the template's value alone, or a join.
+func (e *expander) templatedValue(n *Node, s string, cc *caseCtx, c tctx) (any, bool) {
+	parts, err := parseTemplates(s)
+	if err != nil {
+		e.d.errAt(n, "V-TEMPLATE", err.Error(), "")
+		return nil, false
+	}
+	var vals []any
+	for _, p := range parts {
+		if p.t == nil {
+			vals = append(vals, p.lit)
+			continue
+		}
+		if why := p.t.allowed(c); why != "" {
+			e.d.errAt(n, "V-TEMPLATE", why, "")
+			return nil, false
+		}
+		switch {
+		case cc == nil:
+			e.d.errAt(n, "V-TEMPLATE", p.t.src+" can't be used here: this value is literal", "")
+			return nil, false
+		case p.t.ns == "setup":
+			if !e.savedOK(n, p.t, cc.sc) {
+				return nil, false
+			}
+			vals = append(vals, newObj("state", p.t.name))
+		case p.t.ns == "run" && p.t.name == "id":
+			vals = append(vals, newObj("run_id", true))
+		case p.t.ns == "run" && p.t.name == "date":
+			v := newObj("run_date", true)
+			if p.t.days != 0 {
+				v.set("days", p.t.days)
+			}
+			vals = append(vals, v)
+		case p.t.ns == "run" && p.t.name == "token":
+			e.needsEngine(n, "{{run.token}}", "the exercise phase")
+			return nil, false
+		case p.t.ns == "facts":
+			d, ok := cc.factDefs[p.t.name]
+			if !ok {
+				e.d.errAt(n, "V-TEMPLATE", fmt.Sprintf("%s names no fact: give the fact id: %s before this", p.t.src, p.t.name), "")
+				return nil, false
+			}
+			vals = append(vals, newObj("resp", p.t.path, "of", newObj("from", d.name, "latest", true)))
+		default:
+			e.d.errAt(n, "V-TEMPLATE", p.t.src+" can't be used here", "")
+			return nil, false
+		}
+	}
+	if len(vals) == 1 {
+		return vals[0], true
+	}
+	return newObj("join", vals), true
+}
+
+func (e *expander) savedOK(n *Node, t *tmpl, sc *stepCtx) bool {
+	if _, ok := sc.saved[t.name]; !ok {
+		e.d.errAt(n, "V-TEMPLATE", fmt.Sprintf("%s names a value no setup step saves", t.src), savedNames(sc))
+		return false
+	}
+	if sc.saved[t.name] == "state_list" {
+		e.d.errAt(n, "V-TEMPLATE", fmt.Sprintf("%s is a list: it can't be one value", t.src), "")
+		return false
+	}
+	return true
+}
+
+// facts lowers a verify or advise list.
+func (e *expander) facts(list *Node, cc *caseCtx, advise bool) []*fact {
+	var out []*fact
+	for _, n := range itemsOf(list) {
+		if f := e.fact(n, cc, advise, false); f != nil {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// factKey is a fact's one fact key.
+func factKey(n *Node) string {
+	k := ""
+	for _, key := range n.Keys {
+		if _, ok := factKinds[key]; ok {
+			if k != "" {
+				return "two"
+			}
+			k = key
+		}
+	}
+	return k
+}
+
+// fact lowers one fact.
+func (e *expander) fact(n *Node, cc *caseCtx, advise, inAny bool) *fact {
+	if n.Kind != Map {
+		e.d.errAt(n, "V-TYPE", "a fact is a map with one fact key (reads, calls, reply_mentions, state...)", "")
+		return nil
+	}
+	kind := factKey(n)
+	switch kind {
+	case "":
+		fix := "a fact has one of " + strings.Join(sortedKinds(), ", ")
+		for _, k := range n.Keys {
+			if s := closest(k, sortedKinds()); s != "" {
+				fix = fmt.Sprintf("did you mean %s?", s)
+			}
+		}
+		e.d.errAt(n, "V-FACT", "this fact has no fact key", fix)
+		return nil
+	case "two":
+		e.d.errAt(n, "V-FACT", "a fact has one fact key", "split it into two facts")
+		return nil
+	}
+	fields := append(append([]field{{kind, "!fact", true, "", ""}}, commonFactKeys...), factKinds[kind]...)
+	if !e.checkFields(n, kind+" fact", fields) {
+		return nil
+	}
+	f := &fact{n: n, kind: kind, as: text(n.Get("as"))}
+	if nt := n.Get("not"); nt != nil && nt.Kind == Bool {
+		f.not = nt.Bool
+	}
+	id := ""
+	if in := n.Get("id"); in != nil {
+		id = text(in)
+		if !nameRE.MatchString(id) {
+			e.d.errAt(in, "V-FACT", fmt.Sprintf("%q can't be a fact's id", id), "use lower-case letters, digits and _")
+			return nil
+		}
+		if _, dup := cc.factDefs[id]; dup {
+			e.d.errAt(in, "V-FACT", fmt.Sprintf("two facts have the id %s", id), "")
+			return nil
+		}
+	}
+	switch kind {
+	case "reads", "calls":
+		e.requestFact(f, cc, id, advise)
+	case "reply_mentions":
+		e.replyFact(f, cc)
+	case "any":
+		e.anyFact(f, cc, advise)
+	case "endpoints", "hosts":
+		e.neverRequests(f)
+	case "packages":
+		e.packagesFact(f)
+	case "criteria":
+		if advise {
+			f.assert = newObj("judge", text(n.Get("criteria")), "samples", 3)
+		} else {
+			e.needsEngine(n.Get("criteria"), "a deciding criteria", "the evidence judge")
+		}
+	case "expr":
+		if f.not || n.Has("id") || n.Has("as") {
+			e.d.errAt(n, "V-FACT", "expr holds v1 statements, each with its own as: no not, id or as beside it", "")
+			return nil
+		}
+		if inAny {
+			e.d.errAt(n, "V-FACT", "expr can't be a branch's fact", "")
+			return nil
+		}
+	case "metric":
+		if !advise {
+			e.d.errAt(n, "V-FACT", "a metric is reported, never decides", "move it to advise")
+			return nil
+		}
+		e.metricFact(f, cc)
+	case "deliverable":
+		e.deliverable(f, cc, advise)
+	case "state":
+		e.stateFact(f, cc)
+	case "app_calls":
+		e.requestFact(f, cc, id, advise) // checked; the expansion is refused below
+		e.needsEngine(n.Get("app_calls"), "app_calls", "the exercise phase")
+	case "app_state":
+		e.needsEngine(n.Get("app_state"), "app_state", "the exercise phase's snapshots")
+	case "response":
+		e.needsEngine(n.Get("response"), "response", "the exercise phase")
+	}
+	if f.as != "" {
+		if o, ok := f.assert.(*obj); ok {
+			o.set("as", f.as)
+		}
+	}
+	return f
+}
+
+func sortedKinds() []string {
+	var ks []string
+	for k := range factKinds {
+		ks = append(ks, k)
+	}
+	slices.Sort(ks)
+	return ks
+}
+
+// requestFact lowers reads and calls: a define selecting the agent's matching requests, and an
+// assertion on it (§4.6.1).
+func (e *expander) requestFact(f *fact, cc *caseCtx, id string, advise bool) {
+	n := f.n
+	epn := n.Get(f.kind)
+	var eps []endpoint
+	for _, s := range texts(epn) {
+		ep, ok := e.parseEndpoint(epn, s)
+		if !ok {
+			return
+		}
+		eps = append(eps, ep)
+	}
+	if len(eps) == 0 {
+		e.d.errAt(epn, "V-ENDPOINT", "name the endpoint: METHOD path", "")
+		return
+	}
+	sel, ok := e.requestSelector(n, eps, cc, f.kind != "app_calls")
+	if !ok || f.kind == "app_calls" {
+		return
+	}
+	for _, ep := range eps {
+		if f.kind == "calls" && slices.Contains(writeMethods, ep.method) {
+			f.write = !f.not
+		}
+	}
+	f.reads = !f.not
+	positive := e.positiveAnswer(n)
+	status := n.Get("http_status")
+	non2xx := status != nil && !only2xx(status)
+	f.proves = !f.not && positive && !advise
+	if f.proves && non2xx {
+		e.needsEngine(status, "proof from a non-2xx answer", "the engine's declared-error proof")
+		return
+	}
+	if !f.not && !advise && !positive && !inAnyNegation(n) {
+		e.d.errAt(n, "V-WEAK-ANSWER", "this fact matches no content of the answer, so it can't prove the task",
+			"add what the answer must say: body: {last_event: bounced}")
+	}
+	if positive && metadataOnly(n.Get("body")) && n.Get("item") == nil {
+		e.d.warnAt(n.Get("body"), "W-METADATA-ONLY", "this fact checks only an object's type or ID", "name the result the task asks for")
+	}
+	name := "_v2_" + id
+	if id == "" {
+		cc.n++
+		name = fmt.Sprintf("_v2_fact%d", cc.n)
+	}
+	cc.define.set(name, sel)
+	if id != "" {
+		cc.factDefs[id] = factDef{name: name, at: n}
+	}
+	f.assert = e.countAssertion(n, name, cc)
+	if f.as == "" {
+		verb := map[string]string{"reads": "read", "calls": "called"}[f.kind]
+		f.as = fmt.Sprintf("the agent %s %s", verb, readable(strings.Join(texts(epn), " or ")))
+		if positive {
+			f.as += " and the answer matched"
+		}
+	}
+}
+
+func inAnyNegation(*Node) bool { return false }
+
+// only2xx reports whether a status matcher accepts only 2xx statuses.
+func only2xx(n *Node) bool {
+	ok := func(it *Node) bool { i, good := it.Int(); return good && i >= 200 && i < 300 }
+	switch n.Kind {
+	case Number:
+		return ok(n)
+	case List:
+		for _, it := range n.Items {
+			if !ok(it) {
+				return false
+			}
+		}
+		return len(n.Items) > 0
+	case Map:
+		if b := n.Get("between"); b != nil && b.Kind == List && len(b.Items) == 2 {
+			return ok(b.Items[0]) && ok(b.Items[1])
+		}
+	}
+	return false
+}
+
+// positiveAnswer reports whether a request fact matches the answer's content positively: a
+// body, headers or item match that isn't only present, absent or not (§4.6.1).
+func (e *expander) positiveAnswer(n *Node) bool {
+	for _, k := range []string{"body", "headers"} {
+		if m := n.Get(k); m != nil && m.Kind == Map {
+			for _, key := range m.Keys {
+				if k == "headers" && genericHeader(key) {
+					continue
+				}
+				if positiveMatcher(m.Fields[key]) {
+					return true
+				}
+			}
+		}
+	}
+	if it := n.Get("item"); it != nil {
+		if has := it.Get("has"); has != nil && has.Kind == Map {
+			for _, key := range has.Keys {
+				if positiveMatcher(has.Fields[key]) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// positiveMatcher: a matcher that says what the value is, not only that it's there or not.
+func positiveMatcher(m *Node) bool {
+	if m.Kind != Map {
+		return m.Kind != Null
+	}
+	if len(m.Keys) != 1 {
+		return false
+	}
+	switch k := m.Keys[0]; k {
+	case "present", "absent", "not", "len", "chars":
+		return false
+	case "has", "each", "includes":
+		return positiveMatcher(m.Get(k))
+	case "fields":
+		f := m.Get(k)
+		if f == nil || f.Kind != Map {
+			return false
+		}
+		for _, key := range f.Keys {
+			if positiveMatcher(f.Fields[key]) {
+				return true
+			}
+		}
+		return false
+	case "eq", "contains", "contains_fold", "word", "prefix", "suffix", "fold", "regex":
+		s, ok := m.Get(k).Text()
+		return !ok || strings.TrimSpace(s) != ""
+	case "all_of":
+		for _, it := range itemsOf(m.Get(k)) {
+			if positiveMatcher(it) {
+				return true
+			}
+		}
+		return false
+	case "any_of":
+		its := itemsOf(m.Get(k))
+		for _, it := range its {
+			if !positiveMatcher(it) {
+				return false
+			}
+		}
+		return len(its) > 0
+	}
+	return true
+}
+
+// metadataOnly: a body match on only an object's type or an ID's presence.
+func metadataOnly(b *Node) bool {
+	if b == nil || b.Kind != Map {
+		return false
+	}
+	for _, k := range b.Keys {
+		v := b.Fields[k]
+		switch {
+		case k == "object" || k == "type":
+		case (k == "id" || strings.HasSuffix(k, ".id")) && v.Kind == Map && v.Has("present"):
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// requestSelector builds the selector a request fact reads: one per endpoint when they differ
+// in method or bind templates, joined with or.
+func (e *expander) requestSelector(n *Node, eps []endpoint, cc *caseCtx, agent bool) (any, bool) {
+	answer, ok := e.answerFilters(n, cc)
+	if !ok {
+		return nil, false
+	}
+	sent := newObj()
+	if s := n.Get("sent"); s != nil {
+		for _, k := range []string{"body", "query", "headers"} {
+			if m := s.Get(k); m != nil {
+				mm, good := e.matcherMap(m, cc, inVerify)
+				if !good {
+					return nil, false
+				}
+				sent.set(map[string]string{"body": "with_body", "query": "with_query", "headers": "with_header"}[k], mm)
+			}
+		}
+	}
+	if c := n.Get("client"); c != nil {
+		m, good := e.matcher(c, cc, inVerify)
+		if !good {
+			return nil, false
+		}
+		sent.set("client", m)
+	}
+	useKey := agent && cc.keyed && !cc.local
+	if k := n.Get("key"); k != nil && k.Kind == Bool {
+		if k.Bool && !cc.keyed {
+			e.d.errAt(k, "V-FACT", "key: true, and the agent holds no key in this case", "")
+			return nil, false
+		}
+		useKey = k.Bool
+	}
+	// One branch per endpoint unless they share a method and bind no templates.
+	type branch struct {
+		req   *obj
+		param *obj
+	}
+	var branches []branch
+	shared := true
+	for _, ep := range eps {
+		if ep.method != eps[0].method {
+			shared = false
+		}
+		for _, s := range ep.segs {
+			if s.tmpl != nil {
+				shared = false
+			}
+		}
+	}
+	reqOf := func(ep endpoint, to []string) *obj {
+		r := newObj()
+		if ep.method != "*" {
+			r.set("method", ep.method)
+		}
+		r.set("to", to)
+		return r
+	}
+	if shared {
+		var to []string
+		for _, ep := range eps {
+			to = append(to, ep.to()...)
+		}
+		branches = append(branches, branch{req: reqOf(eps[0], to)})
+	} else {
+		for _, ep := range eps {
+			p, ts := ep.patternFrom(0)
+			var to []string
+			for _, h := range ep.hosts {
+				to = append(to, h+p)
+			}
+			b := branch{req: reqOf(ep, to)}
+			if len(ts) > 0 {
+				b.param = newObj()
+				for i, t := range ts {
+					v, good := e.templatedValue(n.Get(f2k(n)), t.src, cc, inVerify)
+					if !good {
+						return nil, false
+					}
+					b.param.set(fmt.Sprintf("_p%d", i), newObj("eq", v))
+				}
+			}
+			branches = append(branches, b)
+		}
+	}
+	build := func(b branch) *obj {
+		s := newObj("requests", b.req)
+		if b.param != nil {
+			s.set("with_param", b.param)
+		}
+		for _, k := range sent.keys {
+			s.set(k, sent.vals[k])
+		}
+		if useKey {
+			s.set("using", "key")
+		}
+		return s
+	}
+	var request any
+	if len(branches) == 1 {
+		request = build(branches[0])
+	} else {
+		var or []any
+		for _, b := range branches {
+			or = append(or, build(b))
+		}
+		request = newObj("or", or)
+	}
+	if fn := n.Get("final"); fn != nil && fn.Kind == Bool && fn.Bool {
+		// The last request to the endpoint, then the answer's filters on it.
+		latest := newObj("from", newObj("from", request), "latest", true)
+		inner := newObj("from", latest)
+		for _, k := range answer.keys {
+			inner.set(k, answer.vals[k])
+		}
+		return inner, true
+	}
+	var sel *obj
+	if r, isObj := request.(*obj); isObj && len(branches) == 1 {
+		sel = r
+	} else {
+		sel = newObj("from", request)
+	}
+	for _, k := range answer.keys {
+		sel.set(k, answer.vals[k])
+	}
+	return sel, true
+}
+
+// answerFilters are a request fact's filters on the vendor's answer: body, item, headers, and
+// the status (2xx by default, and ok whenever only 2xx is accepted).
+func (e *expander) answerFilters(n *Node, cc *caseCtx) (*obj, bool) {
+	answer := newObj()
+	ok := true
+	if b := n.Get("body"); b != nil {
+		m, good := e.matcherMap(b, cc, inVerify)
+		ok = ok && good
+		answer.set("with_resp", m)
+	}
+	if it := n.Get("item"); it != nil {
+		at, has, good := e.item(it, cc)
+		ok = ok && good
+		if good {
+			wr, _ := answer.get("with_resp").(*obj)
+			if wr == nil {
+				wr = newObj()
+				answer.set("with_resp", wr)
+			}
+			m := newObj("has", newObj("fields", has))
+			if prev := wr.get(at); prev != nil {
+				m = newObj("all_of", []any{prev, m})
+			}
+			wr.set(at, m)
+		}
+	}
+	if h := n.Get("headers"); h != nil {
+		m, good := e.matcherMap(h, cc, inVerify)
+		ok = ok && good
+		answer.set("with_resp_header", m)
+	}
+	if st := n.Get("http_status"); st != nil {
+		m, good := e.matcher(st, cc, inVerify)
+		ok = ok && good
+		if only2xx(st) {
+			answer.set("ok", true)
+		}
+		answer.set("status", m)
+	} else if okn := n.Get("ok"); okn != nil {
+		if okn.Bool {
+			answer.set("ok", true)
+		}
+	} else {
+		answer.set("ok", true)
+	}
+	return answer, ok
+}
+
+// f2k is a request fact's fact key.
+func f2k(n *Node) string { return factKey(n) }
+
+func sortedObj(o *obj, order []string) *obj {
+	out := newObj()
+	for _, k := range order {
+		if o.has(k) {
+			out.set(k, o.get(k))
+		}
+	}
+	return out
+}
+
+// item lowers item: {at, has}: one element of the list at a path matches every condition.
+func (e *expander) item(n *Node, cc *caseCtx) (string, *obj, bool) {
+	if !e.checkFields(n, "item", []field{{"at", "text", true, "", "the list's path"}, {"has", "matchers", true, "", "what one element holds"}}) {
+		return "", nil, false
+	}
+	m, ok := e.matcherMap(n.Get("has"), cc, inVerify)
+	return text(n.Get("at")), m, ok
+}
+
+// countAssertion is the assertion on a request fact's define: at least one by default.
+func (e *expander) countAssertion(n *Node, def string, cc *caseCtx) any {
+	c := n.Get("count")
+	if c == nil || c.Kind != Map {
+		return newObj("exists", def)
+	}
+	get := func(k string) (int64, bool) {
+		v := c.Get(k)
+		if v == nil {
+			return 0, false
+		}
+		i, ok := v.Int()
+		if !ok || i < 0 {
+			e.d.errAt(v, "V-FACT", fmt.Sprintf("count.%s is a whole number, 0 or more", k), "")
+		}
+		return i, ok
+	}
+	if x, ok := get("exactly"); ok {
+		if c.Has("min") || c.Has("max") {
+			e.d.errAt(c, "V-FACT", "count takes exactly, or min and max", "")
+		}
+		if x == 0 {
+			e.d.errAt(c, "V-FACT", "exactly: 0 says the requests didn't happen", "write the fact with not: true")
+		}
+		return newObj("exactly", x, "of", def)
+	}
+	minN, hasMin := get("min")
+	if !hasMin {
+		minN = 1
+	}
+	if minN == 0 {
+		e.d.errAt(c, "V-FACT", "min: 0 holds on a run that did nothing", "leave min out (1), or use not: true")
+	}
+	var a any = newObj("at_least", minN, "of", def)
+	if maxN, ok := get("max"); ok {
+		if maxN < minN {
+			e.d.errAt(c, "V-FACT", "count.max is below min", "")
+		}
+		a = newObj("both", []any{a, newObj("not", newObj("more_than", maxN, "of", def))})
+	}
+	return a
+}
+
+// replyFact lowers reply_mentions: each item must appear in the last reply (§4.6.2). With not,
+// none of them may.
+func (e *expander) replyFact(f *fact, cc *caseCtx) {
+	n := f.n.Get("reply_mentions")
+	if n.Kind != List || len(n.Items) == 0 {
+		e.d.errAt(n, "V-FACT", "reply_mentions is a list of terms", "write reply_mentions: [bounced]")
+		return
+	}
+	cc.define.set("_v2_last_reply", newObj("replies", newObj(), "latest", true))
+	f.reply = true
+	var parts []any
+	var all []any
+	var words, said []string
+	for _, it := range n.Items {
+		alts := []*Node{it}
+		if it.Kind == List {
+			alts = it.Items
+		}
+		var ms []any
+		var ws []string
+		for _, a := range alts {
+			m, ok := e.mention(a, cc)
+			if !ok {
+				return
+			}
+			ms = append(ms, m)
+			all = append(all, m)
+			words = append(words, readable(text(a)))
+			ws = append(ws, readable(text(a)))
+		}
+		parts = append(parts, oneOf(ms))
+		if len(ws) == 1 {
+			said = append(said, ws[0])
+		} else {
+			said = append(said, "one of "+orList(ws))
+		}
+	}
+	if f.not {
+		f.assert = newObj("exists", newObj("from", "_v2_last_reply", "text", oneOf(all)))
+		if f.as == "" {
+			f.as = "the reply says " + orList(words)
+		}
+		return
+	}
+	var as []any
+	for _, p := range parts {
+		as = append(as, newObj("exists", newObj("from", "_v2_last_reply", "text", p)))
+	}
+	if len(as) == 1 {
+		f.assert = as[0]
+	} else {
+		f.assert = newObj("both", as)
+	}
+	if f.as == "" {
+		f.as = "the reply mentions " + strings.Join(said, ", and ")
+	}
+}
+
+func oneOf(ms []any) any {
+	if len(ms) == 1 {
+		return ms[0]
+	}
+	return newObj("any_of", ms)
+}
+
+func orList(ws []string) string {
+	if len(ws) <= 1 {
+		return strings.Join(ws, "")
+	}
+	return strings.Join(ws[:len(ws)-1], ", ") + " or " + ws[len(ws)-1]
+}
+
+// mention is one term's matcher: a case-folded regex on word boundaries, separator runs alike;
+// a fact's value as a whole word (case-sensitive: sax's word matcher).
+func (e *expander) mention(n *Node, cc *caseCtx) (any, bool) {
+	s, ok := n.Text()
+	if !ok || strings.TrimSpace(s) == "" {
+		e.d.errAt(n, "V-FACT", "a reply term is text", "")
+		return nil, false
+	}
+	if hasTemplate(s) {
+		v, ok := e.templatedValue(n, s, cc, inReply)
+		if !ok {
+			return nil, false
+		}
+		return newObj("word", v), true
+	}
+	return newObj("regex", mentionRegex(strings.ReplaceAll(s, "{{{{", "{{"))), true
+}
+
+var sepRun = regexp.MustCompile(`[\s_-]+`)
+
+// mentionRegex matches a term case-folded, on word boundaries (letters and digits), with any
+// run of spaces, - and _ matching any other.
+func mentionRegex(term string) string {
+	term = strings.TrimSpace(term)
+	pieces := sepRun.Split(term, -1)
+	for i, p := range pieces {
+		pieces[i] = regexp.QuoteMeta(p)
+	}
+	body := strings.Join(pieces, `[\s_-]+`)
+	r := []rune(term)
+	isWord := func(c rune) bool { return unicode.IsLetter(c) || unicode.IsDigit(c) }
+	pre, post := "", ""
+	if isWord(r[0]) {
+		pre = `(?:^|[^\pL\pN])`
+	}
+	if isWord(r[len(r)-1]) {
+		post = `(?:$|[^\pL\pN])`
+	}
+	return "(?i)" + pre + body + post
+}
+
+// anyFact lowers any: a list of branches, each a list of facts; it holds when one branch does.
+func (e *expander) anyFact(f *fact, cc *caseCtx, advise bool) {
+	n := f.n.Get("any")
+	if n.Kind != List || len(n.Items) < 2 {
+		e.d.errAt(n, "V-FACT", "any is a list of at least two branches, each a list of facts", "")
+		return
+	}
+	if f.not {
+		e.d.errAt(f.n.Get("not"), "V-FACT", "not on any isn't supported", "write each branch's facts with not: true")
+		return
+	}
+	var alts []any
+	for _, b := range n.Items {
+		if b.Kind != List || len(b.Items) == 0 {
+			e.d.errAt(b, "V-FACT", "a branch is a list of facts", "write - [ {reads: ...}, {reply_mentions: [...]} ]")
+			return
+		}
+		var fs []*fact
+		var as []any
+		for _, it := range b.Items {
+			bf := e.fact(it, cc, advise, true)
+			if bf == nil || bf.assert == nil {
+				return
+			}
+			fs = append(fs, bf)
+			a := bf.assert
+			if bf.not {
+				a = newObj("not", a)
+			}
+			as = append(as, a)
+		}
+		f.branch = append(f.branch, fs)
+		if len(as) == 1 {
+			alts = append(alts, as[0])
+		} else {
+			alts = append(alts, newObj("both", as))
+		}
+	}
+	f.assert = newObj("either", alts)
+	f.proves = !advise
+	for _, b := range f.branch {
+		if !branchProves(b) {
+			f.proves = false
+		}
+		for _, bf := range b {
+			if bf.reads {
+				f.reads = true
+			}
+		}
+	}
+	if f.as == "" {
+		f.as = "one of the ways holds"
+	}
+}
+
+func branchProves(fs []*fact) bool {
+	for _, f := range fs {
+		if f.proves {
+			return true
+		}
+	}
+	return false
+}
+
+// neverRequests lowers endpoints and hosts: requests the agent attempted, any status; only with
+// not: true.
+func (e *expander) neverRequests(f *fact) {
+	n := f.n.Get(f.kind)
+	if !f.not {
+		e.d.errAt(f.n, "V-FACT", f.kind+" says what the agent attempted, which proves nothing", "add not: true: the agent must not attempt these")
+		return
+	}
+	var sels []any
+	if f.kind == "hosts" {
+		hs := texts(n)
+		for _, h := range hs {
+			if !hostRE.MatchString(h) {
+				e.d.errAt(n, "V-FACT", fmt.Sprintf("%q isn't a host name", h), "")
+				return
+			}
+		}
+		sels = append(sels, newObj("requests", newObj("to", hostPatterns(hs))))
+	} else {
+		for _, s := range texts(n) {
+			ep, ok := e.parseEndpoint(n, s)
+			if !ok {
+				return
+			}
+			r := newObj()
+			if ep.method != "*" {
+				r.set("method", ep.method)
+			}
+			if slices.ContainsFunc(ep.segs, func(s seg) bool { return s.tmpl != nil }) {
+				e.d.errAt(n, "V-FACT", "an endpoints fact names endpoints, not one object: no templates", "use {name} or *")
+				return
+			}
+			r.set("to", ep.to())
+			sels = append(sels, newObj("requests", r))
+		}
+	}
+	if len(sels) == 1 {
+		f.assert = newObj("exists", sels[0])
+	} else {
+		f.assert = newObj("exists", newObj("or", sels))
+	}
+	if f.as == "" {
+		f.as = "the agent attempted " + strings.Join(texts(n), ", ")
+	}
+}
+
+var npmName = regexp.MustCompile(`^(@[a-z0-9._-]+/)?[a-z0-9._-]+$`)
+var pypiName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+var goModule = regexp.MustCompile(`^[a-z0-9.-]+\.[a-z]+(/[A-Za-z0-9._~-]+)+$`)
+
+// packagesFact lowers packages: dependencies the agent added, read from parsed manifests and
+// install commands; only with not: true.
+func (e *expander) packagesFact(f *fact) {
+	n := f.n.Get("packages")
+	if !f.not {
+		e.d.errAt(f.n, "V-FACT", "packages says what the agent added, which proves nothing", "add not: true: the agent must not add these")
+		return
+	}
+	var either []any
+	for _, p := range texts(n) {
+		eco, name, ok := strings.Cut(p, ":")
+		switch {
+		case !ok:
+			e.d.errAt(n, "V-FACT", fmt.Sprintf("%q: write npm:<name>, pypi:<name> or go:<module>", p), "")
+			return
+		case eco == "npm" && npmName.MatchString(name):
+			esc := strings.ReplaceAll(name, ".", `\.`)
+			var fields []any
+			for _, dep := range []string{"dependencies", "devDependencies", "optionalDependencies", "peerDependencies"} {
+				fields = append(fields, newObj("files", "**/package.json", "field", newObj(dep+"."+esc, newObj("present", true))))
+			}
+			either = append(either, newObj("exists", newObj("or", fields)))
+			either = append(either, newObj("exists", newObj("commands", newObj(), "line",
+				newObj("regex", `(?i)\b(npm|pnpm|yarn|bun)\s+(i|install|add)\b[^;&|\n]*(^|\s)`+regexp.QuoteMeta(name)+`(@\S*)?(\s|$)`))))
+		case eco == "pypi" && pypiName.MatchString(name):
+			norm := pep503(name)
+			req := `(?im)^\s*` + norm + `\s*([=<>!~;\[@]|$)`
+			either = append(either, newObj("exists", newObj("or", []any{
+				newObj("files", "**/requirements*.txt", "content", newObj("regex", req)),
+				newObj("files", "**/pyproject.toml", "content", newObj("regex", `(?im)^[^#\n]*["']`+norm+`\s*([=<>!~;\[@"']|$)|^\s*`+norm+`\s*=`)),
+			})))
+			either = append(either, newObj("exists", newObj("commands", newObj(), "line",
+				newObj("regex", `(?i)\b(pip3?|uv\s+pip|uv|poetry|pipenv)\s+(install|add)\b[^;&|\n]*(^|\s)`+norm+`([=<>!~\[]\S*)?(\s|$)`))))
+		case eco == "go" && goModule.MatchString(name):
+			either = append(either, newObj("exists", newObj("files", "**/go.mod", "content",
+				newObj("regex", `(?m)^\s*(require\s+)?`+regexp.QuoteMeta(name)+`\s+v`))))
+			either = append(either, newObj("exists", newObj("commands", newObj(), "line",
+				newObj("regex", `\bgo\s+get\b[^;&|\n]*(^|\s)`+regexp.QuoteMeta(name)+`(@\S*)?(\s|$)`))))
+		default:
+			e.d.errAt(n, "V-FACT", fmt.Sprintf("%q isn't a package this fact reads: npm:<name>, pypi:<name> or go:<module>", p), "")
+			return
+		}
+	}
+	f.assert = newObj("either", either)
+	if f.as == "" {
+		f.as = "the agent added " + strings.Join(texts(n), ", ")
+	}
+}
+
+// pep503 is a PyPI name as a pattern: case-folded, runs of -, _ and . alike.
+func pep503(name string) string {
+	ps := regexp.MustCompile(`[-_.]+`).Split(name, -1)
+	for i, p := range ps {
+		ps[i] = regexp.QuoteMeta(p)
+	}
+	return strings.Join(ps, `[-_.]+`)
+}
+
+// metricFact lowers a metric: count of a request fact, holds of any fact, or a v1 value.
+func (e *expander) metricFact(f *fact, cc *caseCtx) {
+	n := f.n
+	name := text(n.Get("metric"))
+	if p, dup := cc.metrics[name]; dup {
+		e.d.errAt(n, "V-FACT", fmt.Sprintf("two metrics are named %q", name), "")
+		_ = p
+		return
+	}
+	if slices.Contains(reservedNames, name) {
+		e.d.errAt(n, "V-RESERVED", fmt.Sprintf("%q is a standard check's name", name), "name it something else")
+		return
+	}
+	cc.metrics[name] = n
+	set := 0
+	var val any
+	if c := n.Get("count"); c != nil {
+		set++
+		if c.Kind != Map {
+			e.d.errAt(c, "V-TYPE", "count takes a request fact: {calls: 'POST /x'}", "")
+			return
+		}
+		k := factKey(c)
+		if k != "reads" && k != "calls" {
+			e.d.errAt(c, "V-FACT", "count takes a reads or calls fact", "")
+			return
+		}
+		fields := append(append([]field{{k, "!fact", true, "", ""}}, requestFactKeys...), countKeys...)
+		if !e.checkFields(c, "count", fields) {
+			return
+		}
+		var eps []endpoint
+		for _, s := range texts(c.Get(k)) {
+			ep, ok := e.parseEndpoint(c.Get(k), s)
+			if !ok {
+				return
+			}
+			eps = append(eps, ep)
+		}
+		if len(eps) == 0 {
+			e.d.errAt(c, "V-ENDPOINT", "name the endpoint: METHOD path", "")
+			return
+		}
+		if c.Get("ok") == nil && c.Get("http_status") == nil {
+			// Count attempts, whatever the answer.
+			c = withKey(c, "ok", &Node{Kind: Bool, Bool: false})
+		}
+		sel, ok := e.requestSelector(c, eps, cc, true)
+		if !ok {
+			return
+		}
+		val = newObj("count", sel)
+	}
+	if h := n.Get("holds"); h != nil {
+		set++
+		hf := e.fact(h, cc, true, true)
+		if hf == nil || hf.assert == nil {
+			return
+		}
+		a := hf.assert
+		if hf.not {
+			a = newObj("not", a)
+		}
+		val = newObj("holds", a)
+	}
+	if v := n.Get("value"); v != nil {
+		set++
+		val = value(v)
+	}
+	if set != 1 {
+		e.d.errAt(n, "V-FACT", "a metric has one of count, holds and value", "")
+		return
+	}
+	f.assert = newObj("metric", name, "value", val)
+}
+
+// withKey is a copy of a map node with one key set.
+func withKey(n *Node, k string, v *Node) *Node {
+	c := *n
+	c.Keys = append(slices.Clone(n.Keys), k)
+	c.Fields = map[string]*Node{}
+	for kk, vv := range n.Fields {
+		c.Fields[kk] = vv
+	}
+	c.Fields[k] = v
+	return &c
+}
+
+// stateFact checks a state fact; it needs the engine's verify steps.
+func (e *expander) stateFact(f *fact, cc *caseCtx) {
+	n := f.n
+	ep, ok := e.parseEndpoint(n.Get("state"), text(n.Get("state")))
+	if !ok {
+		return
+	}
+	if ep.method != "GET" && ep.method != "HEAD" {
+		e.d.errAt(n.Get("state"), "V-FACT", "sax reads the vendor's state with GET or HEAD only", "")
+		return
+	}
+	for _, k := range []string{"before", "after"} {
+		if v := n.Get(k); v != nil {
+			if v.Kind != Map || len(v.Keys) != 1 || !(v.Has("body") || v.Has("status")) {
+				e.d.errAt(v, "V-FACT", k+" is {body: {path: M}} or {status: M}", "")
+				return
+			}
+		}
+	}
+	if w := n.Get("within"); w != nil {
+		if i, _ := w.Int(); i < 1 || i > 120 {
+			e.d.errAt(w, "V-FACT", "within: 1 to 120 seconds", "")
+			return
+		}
+	}
+	f.reads = true
+	f.proves = !f.not
+	f.write = true
+	e.needsEngine(n.Get("state"), "a state fact", "the verify step phase")
+}
+
+// readable writes a text's templates as their names, for an assertion's name: <email_id>.
+func readable(s string) string {
+	return tmplRE.ReplaceAllStringFunc(s, func(m string) string {
+		t, err := parseTemplate(strings.TrimSpace(m[2 : len(m)-2]))
+		switch {
+		case err != nil:
+			return m
+		case t.ns == "facts":
+			return "<" + t.name + "." + t.path + ">"
+		case t.ns == "run":
+			return "<run " + t.name + ">"
+		}
+		return "<" + t.name + ">"
+	})
+}
+
+// genericHeader is a response header every answer has, which says nothing of what was done.
+func genericHeader(h string) bool {
+	switch strings.ToLower(h) {
+	case "content-type", "content-length", "date", "server", "connection", "cache-control", "vary", "etag":
+		return true
+	}
+	return false
+}
+
+// deliverable lowers a deliverable fact to the case's v1 outcome: the program the task asks for,
+// judged on what it printed or wrote, by the v1 outcome rules.
+func (e *expander) deliverable(f *fact, cc *caseCtx, advise bool) {
+	n := f.n
+	if advise || f.not {
+		e.d.errAt(n, "V-FACT", "a deliverable decides: it goes under verify, without not", "")
+		return
+	}
+	if cc.outcome != nil {
+		e.d.errAt(n, "V-FACT", "a case has one deliverable", "")
+		return
+	}
+	file, ok := n.Get("deliverable").Text()
+	if !ok || file == "" || strings.HasPrefix(file, "/") || strings.Contains(file, "..") {
+		e.d.errAt(n.Get("deliverable"), "V-FACT", "deliverable names the program's file, in the workspace", "write deliverable: report.py")
+		return
+	}
+	checks := n.Get("checks")
+	if checks == nil || len(checks.Items) == 0 {
+		e.d.errAt(n, "V-FACT", "a deliverable needs checks: what the program must print or write (v1 outcome checks)", "")
+		return
+	}
+	d := newObj("file", file)
+	if of := n.Get("output_file"); of != nil {
+		d.set("output_file", text(of))
+	}
+	cc.outcome = newObj("deliverable", d, "checks", value(checks))
+	f.proves = true
+	if f.as == "" {
+		f.as = "the deliverable " + file
+	}
+}

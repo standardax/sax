@@ -401,9 +401,10 @@ func TestExamplesValidate(t *testing.T) {
 	}
 	n := 0
 	for _, d := range dirs {
-		// ci is a workflow and check a vendor.json, not suites: their own tests check them
-		// (check's in cmd/sax-check, TestExampleConfigValidates).
-		if !d.IsDir() || d.Name() == "ci" || d.Name() == "check" {
+		// ci is a workflow, check a vendor.json and v2 configs (sax.yaml), not suites: their own
+		// tests check them (check's in cmd/sax-check, TestExampleConfigValidates; v2's in
+		// internal/configv2 and saxconfig, TestV2AcmeMail).
+		if !d.IsDir() || d.Name() == "ci" || d.Name() == "check" || d.Name() == "v2" {
 			continue
 		}
 		n++

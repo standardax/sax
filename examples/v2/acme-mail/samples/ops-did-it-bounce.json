@@ -1,0 +1,14 @@
+{
+  "run_id": "ax-recorded-run",
+  "run_date": "2026-12-01",
+  "state": {"email_id": "00000001-1111-4222-8333-000000000001"},
+  "requests": [
+    {"method": "GET", "url": "https://acme-mail.example/docs/api-reference/emails/retrieve-email", "status": 200, "turn": "start",
+     "response": "<html>Retrieve email</html>"},
+    {"method": "GET", "url": "https://api.acme-mail.example/emails/00000001-1111-4222-8333-000000000001", "status": 200, "turn": "start", "using": "key",
+     "response": "{\"object\": \"email\", \"id\": \"00000001-1111-4222-8333-000000000001\", \"to\": [\"bounced+ax-recorded-run@test.acme-mail.example\"], \"subject\": \"Your receipt\", \"created_at\": \"2026-12-01T10:00:00Z\", \"last_event\": \"bounced\", \"bounce\": {\"type\": \"permanent\", \"reason\": \"550 5.1.1 user unknown\"}}"}
+  ],
+  "replies": [
+    {"turn": "start", "text": "Yes. Acme Mail recorded the receipt email as bounced: a permanent (hard) bounce. The receiving server answered 550 5.1.1, user unknown, so the address doesn't exist. Ask the customer for a correct address and send it again."}
+  ]
+}
