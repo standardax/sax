@@ -113,6 +113,9 @@ var (
 	// that the Fake's own methods don't (an exercise's isolation and readiness, a request's source,
 	// replay and headers, the credentials given).
 	FakeRec func(f any) *rec.Record
+	// Mention is a sax.Matcher of text that mentions v's text (internal/mention): a config's reply
+	// term read from the run (the "mention" matcher, suite_version 2).
+	Mention func(v any) any
 	// CaseProofs gives validate a config suite's test records for each case ID (s is a *sax.Suite,
 	// each value a []sax.Proof): candidate proofs for its requirements, constraints and branches,
 	// where a Go suite has ProvedBy.

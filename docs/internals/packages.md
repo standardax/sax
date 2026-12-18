@@ -34,6 +34,7 @@ Everything else serves one of these.
 | `internal/standin` | The values the agent holds in place of real ones, one implementation with two prefix policies: a credential's placeholder (`Like`, `For`: the key's or a `PlaceholderLike` example's type prefix, no marker) and the substitute for a real OAuth token (`Token`: a stricter prefix, `SubMarker`, a JWT's header and claims kept). Never the real value, never containing it, at least half its letters and digits new. Used by the runner and the proxy. |
 | `internal/llm` | The model side: `JudgeProvider`, `TextModel` and `ToolModel` (the chat harness's tool use: Anthropic, OpenAI Responses, Gemini), a registry of adapters (Anthropic, the default; OpenAI Responses; OpenAI Decisions; Gemini; and what integrations register, as jev), the `Escalating` judge, the engine (samples, majority, the run folder's `judgments.json`, keyed by provider and model), reading a judge's reply, scrubbing keys from errors, and reading usage. |
 | `internal/llm/jev` | TypeSafe's decision-only judge (`-judge-provider jev`), registered by `integrations/jev`. |
+| `internal/mention` | How a reply mentions a term: case-folded, on letter and digit word boundaries, any run of spaces, `-` and `_` alike; a term of only separators matches nothing. The one rule for a version-2 config's literal reply terms (`internal/configv2`) and sax's `mention` matcher. |
 | `internal/optin` | The integrations a suite links by choice (`integrations/<name>`): `Error`, a name an unlinked integration provides (`gcpsm://`, `jev`, `mailtrap`) refused with the import line that links it, and `Usage`, a flag's help naming what's linked and what each unlinked integration adds. |
 | `internal/secrets` | Secret references and their sources: the environment (the default), the schemes integrations register (`RegisterScheme`: 1Password, Secret Manager), files (`file://`: 0600, outside git); writing back through the sources that can be written (`Writer`: `mcp-auth`'s token, a rotated refresh token); a per-invocation cache; offline syntax checks; AWS, Azure and Vault refused by name. |
 | `internal/secrets/gcpsm` | The Google Secret Manager source (`gcpsm://`, read and added through the REST API with Application Default Credentials), registered by `integrations/gcp`. |
@@ -352,7 +353,7 @@ needs its row in the table, by hand.
 
 <!-- generated: begin (go generate ./... writes this list; don't edit it) -->
 
-- `sax` (root): ~21k lines; imports bundle, cli, conffmt, detect, endpoint, gradetrust, harness, inbox, llm, manifest, mcp, measure, netguard, pattern, proctrace, proxy, query, rec, redact, runfiles, runner, sandbox, saxhook, saxlock, secrets, srcscan, standin, suite, verdict.
+- `sax` (root): ~21k lines; imports bundle, cli, conffmt, detect, endpoint, gradetrust, harness, inbox, llm, manifest, mcp, measure, mention, netguard, pattern, proctrace, proxy, query, rec, redact, runfiles, runner, sandbox, saxhook, saxlock, secrets, srcscan, standin, suite, verdict.
 
 - `checkconfig`: 2.3k lines; imports checkcatalog, checks, crawl, detect, harness, harness/builtin, llm, mcptool, measure, pattern, price, proxy, results, secrets, srcscan, standin, textfmt.
 
@@ -384,7 +385,7 @@ needs its row in the table, by hand.
 
 - `internal/conffmt`: 1.2k lines; imports nothing from the module.
 
-- `internal/configv2`: 5.7k lines; imports nothing from the module.
+- `internal/configv2`: 5.7k lines; imports mention.
 
 - `internal/crawl`: 1.9k lines; imports detect, mcptool, netguard, probe, redact, secrets.
 
@@ -451,6 +452,8 @@ needs its row in the table, by hand.
 - `internal/mcptool`: 730 lines; imports nothing from the module.
 
 - `internal/measure`: ~13k lines; imports detect, harness, llm, lock, price, proctrace, rec, redact, runfiles, saxrev, store, textfmt, verdict.
+
+- `internal/mention`: 50 lines; imports nothing from the module.
 
 - `internal/netguard`: 70 lines; imports nothing from the module.
 

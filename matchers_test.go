@@ -515,3 +515,25 @@ func TestGuardHidesOtherRunsObjects(t *testing.T) {
 		t.Fatalf("upstream saw %v, hidden %d, verdict %+v", upstream, hidden, v)
 	}
 }
+
+// mention (a config's reply term read from the run) matches case-folded on word boundaries,
+// separators alike; an empty or separator-only value matches nothing, and is invalid as a literal.
+func TestMentionMatcher(t *testing.T) {
+	m := mentionOf("ORD-42")
+	for text, want := range map[string]bool{"your order ord 42 shipped": true, "ord_42": true, "xord-42": false, "": false} {
+		if got := m.Match(text); got != want {
+			t.Errorf("%q: %v, want %v", text, got, want)
+		}
+	}
+	for _, v := range []string{"", "  ", "-", "_ -"} {
+		if mentionOf(v).Match("any reply with a space") {
+			t.Errorf("%q matched", v)
+		}
+		if mentionOf(v).(textM).invalid() == "" {
+			t.Errorf("%q isn't invalid", v)
+		}
+	}
+	if mentionOf(42).Match("order 42") != true {
+		t.Error("a number's text isn't mentioned")
+	}
+}

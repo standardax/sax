@@ -172,7 +172,7 @@ func (l *loader) lintChecks(checks *node) {
 }
 
 // textMatchers are the matchers that read text, and match nothing on an object or a list.
-var textMatchers = []string{"eq", "contains", "contains_fold", "word", "prefix", "suffix", "fold", "same_code", "regex", "contains_any"}
+var textMatchers = []string{"eq", "contains", "contains_fold", "word", "prefix", "suffix", "fold", "same_code", "regex", "contains_any", "mention"}
 
 // lintWholeBody warns about a text matcher on a whole body (path ""): a JSON body is an object.
 func (l *loader) lintWholeBody(k string, v *node) {

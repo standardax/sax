@@ -2687,6 +2687,18 @@
         {
           "additionalProperties": false,
           "properties": {
+            "mention": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "mention"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
             "near": {
               "$ref": "#/$defs/value"
             },

@@ -211,7 +211,7 @@ var kindTypes = map[string]map[string]string{
 		"judge": "string", "samples": "integer", "examples": "#judge examples", "wording_is": "strings", "harness_is": "strings", "asked": "string",
 		"asked_for": "string", "turn": "string", "graded": "string", "check": "string", "passed": "true", "use": "string",
 		"hook": "string", "stray_writes": "#stray_writes", "transition": "#transition", "as": "string", "role": "string"},
-	"matcher": {"eq": "#value", "contains": "#value", "contains_fold": "#value", "word": "#value", "prefix": "#value",
+	"matcher": {"eq": "#value", "contains": "#value", "contains_fold": "#value", "word": "#value", "mention": "#value", "prefix": "#value",
 		"suffix": "#value", "fold": "#value", "same_code": "#value", "regex": "#value", "in": "#value", "one_of": "values",
 		"in_state": "string", "address": "#matcher", "only_addresses": "#matcher", "present": "true", "absent": "true",
 		"has": "#matcher", "each": "#matcher", "includes": "#matcher", "fields": "matcherMap", "len": "#matcher",
