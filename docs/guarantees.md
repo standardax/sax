@@ -2271,6 +2271,15 @@ Before any keyed attempt, `sax-check -keyed` checks the test account (`internal/
   and exceptions included: both are refused at load and again before sending; every encoding of a part is scrubbed
   from what the outcome keeps (`TestPreflightRefusals`, `TestPartsGoWhereTheCheckPutsThem`).
 - `-mode keyed` runs vendor.json's declared checks, and reads no key without them (`TestKeyedSuitePreflight`).
+- The module sax-check builds its proxy from is written only through an `os.Root` on `<run folder>/.build`: a run
+  folder that is a symbolic link (or, relative, has one on its path), a `.build` that is one, or a `go.work` or
+  `go.work.sum` planted in `.build` (the proxy's build would read it) is refused, and a link planted at a file sax
+  writes there is replaced, never written through; a `go.work` above the run folder is ignored (the build runs with
+  `GOWORK=off`) (`TestBuildModuleRefusesPlants`).
+- A vendor.json run keeps `-suite-dir`'s v1 meaning (the v2 rule that a config's runs read its own folder doesn't
+  apply): one that holds vendor.json's folder runs, its tasks' repos copied in; one that doesn't hold a task's or the
+  pick study's repo is refused before anything runs, since a run copies a repo only from inside its suite's folder
+  (`TestSuiteRunExplicitSuiteDirV1`).
 
 ## Exclusive's locks
 
@@ -2434,7 +2443,10 @@ can still ask for a weak test where no lint catches it.
   `TestRefusedIncludesSpendTheTotal`, `TestIncludeOfTheRootUnderAnotherName`, `TestLimitNamesTheRealLimit`).
 - A folder a run copies in (a case's `repo/<name>` and `setup_files`, `preference.repo`) is read inside the config's
   folder through no symbolic link; a FIFO named as `setup_files` is refused without waiting
-  (`TestSetupFilesStayInside`, `TestRepoStaysInside`, `TestSetupFilesFIFO`).
+  (`TestSetupFilesStayInside`, `TestRepoStaysInside`, `TestSetupFilesFIFO`). `validate` scans a pick study's starting
+  Repo for the product's names only through an `os.Root` on the suite's folder: one with a symbolic link on its path
+  or one that climbs out with `..` isn't read through, and validate warns that it wasn't scanned
+  (`TestPickRepoReadThroughRoot`).
 - Every entry the runner copies from those folders (`.git` and `node_modules` included), and a `repo_git`'s URL and
   commit, are in the expansion's digest and the v2 case's identity; a folder too large to hash is refused, never
   bound by its name alone (`TestAssetDigests`, `TestAssetModes`, `TestAssetCaps`, `TestAssetRepoGit`,

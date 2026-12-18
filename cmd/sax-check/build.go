@@ -22,27 +22,36 @@ const saxModule = saxmod.Module
 // it with the checkout, found from saxDir, or else upward from the working directory. A sax.lock
 // in lockDir (vendor.json's folder) is copied in, so the runs, which take the module as their
 // suite's directory, use the models, images and judge it pins, as env-precheck checked them.
+//
+// Everything is written through an os.Root on <runDir>/.build (openBuildDir): a run folder that is
+// a symbolic link, a .build that is one, or a go.work planted there (which the proxy's build would
+// read) is refused, and a link planted at a file the module writes is replaced, never followed.
 func buildModule(ctx context.Context, runDir, saxDir, lockDir string) (string, error) {
-	dir, err := lockedDir(runDir, lockDir)
+	sub, dir, err := openBuildDir(runDir)
 	if err != nil {
+		return "", err
+	}
+	defer sub.Close()
+	if err := copyLockInto(lockDir, sub); err != nil {
 		return "", err
 	}
 	if prebuilt.Available() {
 		// A release binary carries its proxy (internal/prebuilt): nothing is built, so no module
 		// and no Go toolchain. An earlier invocation's module files are removed.
 		for _, f := range []string{"go.mod", "go.sum", "build.go"} {
-			if err := os.Remove(filepath.Join(dir, f)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			if err := sub.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return "", err
 			}
 		}
 		return dir, nil
 	}
-	version, sum := releasedSax()
+	var mod, sum []byte
+	version, wantSum := releasedSax()
 	switch {
 	case version != "" && saxDir == "":
 		// A released sax: go.mod requires it and go.sum holds its lines, as the build (GOFLAGS
 		// cleared, so -mod=readonly) needs.
-		if err := saxmod.Released(ctx, dir, version, sum, nil); err != nil {
+		if mod, sum, err = saxmod.ReleasedFiles(ctx, version, wantSum, nil); err != nil {
 			return "", fmt.Errorf("building sax-check's proxy from sax %s: %w (or pass -sax-dir <a checkout of sax %s>)", version, err, version)
 		}
 	default:
@@ -50,35 +59,116 @@ func buildModule(ctx context.Context, runDir, saxDir, lockDir string) (string, e
 		if err != nil {
 			return "", err
 		}
-		mod, sum, err := saxmod.Checkout("sax-check-build", abs)
-		if err != nil {
+		if mod, sum, err = saxmod.Checkout("sax-check-build", abs); err != nil {
 			return "", err
 		}
-		if err := os.WriteFile(filepath.Join(dir, "go.mod"), mod, 0o600); err != nil {
+	}
+	if err := writeIn(sub, "go.mod", mod); err != nil {
+		return "", err
+	}
+	if sum == nil {
+		if err := sub.Remove("go.sum"); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return "", err
 		}
-		if sum == nil {
-			if err := os.Remove(filepath.Join(dir, "go.sum")); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return "", err
-			}
-		} else if err := os.WriteFile(filepath.Join(dir, "go.sum"), sum, 0o600); err != nil {
-			return "", err
-		}
+	} else if err := writeIn(sub, "go.sum", sum); err != nil {
+		return "", err
 	}
 	// The build imports sax's command, which go build needs a package of the module to find.
 	src := "package build\n\nimport _ \"" + saxModule + "\"\n"
-	return dir, os.WriteFile(filepath.Join(dir, "build.go"), []byte(src), 0o600)
+	return dir, writeIn(sub, "build.go", []byte(src))
 }
 
 // lockedDir is the suite folder a step reads sax.lock from: <runDir>/.build, with lockDir's
-// sax.lock copied in (or an earlier copy removed when lockDir has none). Judging a saved run needs
-// only that; buildModule adds the module the proxy is built from.
+// sax.lock copied in (or an earlier copy removed when lockDir has none), through an os.Root on it
+// (openBuildDir). Judging a saved run needs only that; buildModule adds the module the proxy is
+// built from.
 func lockedDir(runDir, lockDir string) (string, error) {
-	dir := filepath.Join(runDir, ".build")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	sub, dir, err := openBuildDir(runDir)
+	if err != nil {
 		return "", err
 	}
-	return dir, copyLock(lockDir, dir)
+	defer sub.Close()
+	return dir, copyLockInto(lockDir, sub)
+}
+
+// openBuildDir opens <runDir>/.build, made owner-only if it isn't there, as an os.Root, and its
+// path. It refuses a run folder that is a symbolic link (a relative one's every part under the
+// working directory too; links above an absolute one, a system's /tmp, are the system's), a
+// .build that is a link or no folder, and a go.work or go.work.sum in .build: the proxy's build
+// there would read it (sandbox.BuildGo uses a module's own go.work), and sax never writes one.
+func openBuildDir(runDir string) (*os.Root, string, error) {
+	clean := filepath.Clean(runDir)
+	if err := noLinkedParts(clean); err != nil { // before anything is made through a link
+		return nil, "", err
+	}
+	if err := os.MkdirAll(clean, 0o700); err != nil {
+		return nil, "", err
+	}
+	if err := noLinkedParts(clean); err != nil {
+		return nil, "", err
+	}
+	root, err := os.OpenRoot(clean)
+	if err != nil {
+		return nil, "", err
+	}
+	defer root.Close()
+	switch fi, err := root.Lstat(".build"); {
+	case errors.Is(err, os.ErrNotExist):
+		if err := root.Mkdir(".build", 0o700); err != nil && !errors.Is(err, os.ErrExist) {
+			return nil, "", err
+		}
+	case err != nil:
+		return nil, "", err
+	case fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir():
+		return nil, "", fmt.Errorf("%s isn't a folder sax made (a symbolic link or a file): remove it, and sax makes it again", filepath.Join(clean, ".build"))
+	}
+	sub, err := root.OpenRoot(".build")
+	if err != nil {
+		return nil, "", err
+	}
+	for _, f := range []string{"go.work", "go.work.sum"} {
+		if _, err := sub.Lstat(f); err == nil {
+			sub.Close()
+			return nil, "", fmt.Errorf("%s holds a %s, which sax never writes and the proxy's build would read: remove it", filepath.Join(clean, ".build"), f)
+		}
+	}
+	return sub, filepath.Join(clean, ".build"), nil
+}
+
+// noLinkedParts refuses dir when it is a symbolic link, or, relative, when any part of it is (a
+// part not there yet is none).
+func noLinkedParts(dir string) error {
+	parts := []string{dir}
+	if !filepath.IsAbs(dir) {
+		parts = parts[:0]
+		for p := dir; p != "." && p != string(filepath.Separator) && p != ""; p = filepath.Dir(p) {
+			parts = append(parts, p)
+		}
+	}
+	for _, p := range parts {
+		fi, err := os.Lstat(p)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if fi.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("the run folder %s is, or lies under, a symbolic link (%s): give the folder itself", dir, p)
+		}
+	}
+	return nil
+}
+
+// writeIn writes b to name in root, owner-only, replacing whatever is there (a link planted at it
+// is removed, never followed).
+func writeIn(root *os.Root, name string, b []byte) error {
+	if fi, err := root.Lstat(name); err == nil && !fi.Mode().IsRegular() {
+		if err := root.Remove(name); err != nil {
+			return err
+		}
+	}
+	return root.WriteFile(name, b, 0o600)
 }
 
 // checkoutDir is the sax checkout a build from a checkout (or with -sax-dir) builds its proxy
@@ -137,13 +227,12 @@ func releasedFrom(bi *debug.BuildInfo) (version, sum string) {
 	return bi.Main.Version, bi.Main.Sum
 }
 
-// copyLock copies from's sax.lock into to, or removes one an earlier invocation copied there
+// copyLockInto copies from's sax.lock into to, or removes one an earlier invocation copied there
 // when from has none.
-func copyLock(from, to string) error {
-	dst := filepath.Join(to, "sax.lock")
+func copyLockInto(from string, to *os.Root) error {
 	b, err := os.ReadFile(filepath.Join(from, "sax.lock"))
 	if errors.Is(err, os.ErrNotExist) {
-		if err := os.Remove(dst); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := to.Remove("sax.lock"); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 		return nil
@@ -151,7 +240,7 @@ func copyLock(from, to string) error {
 	if err != nil {
 		return fmt.Errorf("reading sax.lock: %w", err)
 	}
-	return os.WriteFile(dst, b, 0o600)
+	return writeIn(to, "sax.lock", b)
 }
 
 // findModule is the nearest folder at or above dir holding sax's go.mod, or "".

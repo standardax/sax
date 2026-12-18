@@ -233,10 +233,16 @@ func TestSuiteCommandFlagsAndDispatch(t *testing.T) {
 			t.Errorf("fix %v plan should build nothing: %+v err=%v", args, pEst, err)
 		}
 	}
-	customSuite := t.TempDir()
+	// An explicit -suite-dir that holds the config's folder (its task repos with it) stands; one
+	// apart from a task's repo is refused before anything runs (8a).
+	customSuite := filepath.Dir(cfgDir)
 	pExplicit, err := prepareSuiteCommand(c, modeKeyed, parseCommand("run", []string{"-suite-dir", customSuite}), cfgDir, io.Discard)
 	if err != nil || pExplicit.needBuild || pExplicit.injectSuiteDir || pExplicit.suiteDir != customSuite {
 		t.Errorf("explicit -suite-dir plan: %+v err=%v", pExplicit, err)
+	}
+	if _, err := prepareSuiteCommand(c, modeKeyed, parseCommand("run", []string{"-suite-dir", t.TempDir()}), cfgDir, io.Discard); err == nil ||
+		!strings.Contains(err.Error(), "isn't inside") {
+		t.Errorf("a -suite-dir apart from the task's repo: %v", err)
 	}
 
 	// withStandInEnv restores both a set variable and a previously unset variable.

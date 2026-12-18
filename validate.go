@@ -1148,7 +1148,8 @@ func sourceFindings(s *Suite, suiteDir string) []string {
 }
 
 // pickLeakWarnings are validate's warnings for pick studies whose prompts or starter Repo name
-// the product (srcscan.PickLeaks, srcscan.RepoLeaks).
+// the product (srcscan.PickLeaks, srcscan.RepoLeaksIn), the Repo read only through an os.Root on
+// the suite's folder (openPickRepo), and a Repo it can't read that way.
 func pickLeakWarnings(s *Suite, suiteDir string) []string {
 	if s == nil {
 		return nil
@@ -1163,13 +1164,49 @@ func pickLeakWarnings(s *Suite, suiteDir string) []string {
 			ss.Prompts = append(ss.Prompts, srcscan.Prompt{ID: w.ID, Text: w.Text})
 		}
 		studies = append(studies, ss)
-		if dir := pickRepoDir(st, suiteDir); dir != "" {
-			for _, l := range srcscan.RepoLeaks(dir, sp) {
-				repos = append(repos, fmt.Sprintf("pick %s: the starting Repo's %s", st.ID, l))
-			}
+		if pickRepoDir(st, suiteDir) == "" {
+			continue // pickRepoFindings says so
 		}
+		root, err := openPickRepo(st, suiteDir)
+		if err != nil {
+			// Never a silent skip: the folder is there, but sax reads it only inside the suite's
+			// folder through no link, so its files weren't scanned.
+			repos = append(repos, fmt.Sprintf("pick %s: the starting Repo %q wasn't scanned for the product's names: %v", st.ID, st.Repo, err))
+			continue
+		}
+		for _, l := range srcscan.RepoLeaksIn(root, sp) {
+			repos = append(repos, fmt.Sprintf("pick %s: the starting Repo's %s", st.ID, l))
+		}
+		root.Close()
 	}
 	return append(srcscan.PickLeaks(sp, studies), repos...)
+}
+
+// openPickRepo opens a pick study's Repo as an os.Root inside suiteDir, the folder it's relative
+// to: never an absolute path, one that climbs out with "..", or one with a symbolic link on it
+// (each part is checked); links inside the Repo stay inside it (os.Root).
+func openPickRepo(st PickStudy, suiteDir string) (*os.Root, error) {
+	clean := filepath.Clean(filepath.FromSlash(st.Repo))
+	if filepath.IsAbs(clean) || clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+		return nil, fmt.Errorf("%q isn't a folder inside the suite's folder", st.Repo)
+	}
+	suite, err := os.OpenRoot(cmp.Or(suiteDir, "."))
+	if err != nil {
+		return nil, err
+	}
+	defer suite.Close()
+	part := ""
+	for _, seg := range strings.Split(clean, string(filepath.Separator)) {
+		part = filepath.Join(part, seg)
+		fi, err := suite.Lstat(part)
+		if err != nil {
+			return nil, err
+		}
+		if fi.Mode()&os.ModeSymlink != 0 {
+			return nil, fmt.Errorf("%s is a symbolic link", filepath.ToSlash(part))
+		}
+	}
+	return suite.OpenRoot(clean)
 }
 
 // pickRepoDir is a pick study's Repo as a folder to read, "" when it has none or it isn't a
