@@ -295,6 +295,7 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 		}
 		if o.Reference {
 			x.Recorded = &Recorded{Provenance: ProvenanceReference, Case: r.Case, TaskVersion: r.Wording, By: saxrev.Rev()}
+			out.Comment = fmt.Sprintf("Run %s of case %s's reference (wording %q), recorded by sax-check experience record; samples/recorded.yaml holds its test.", r.RunID, r.Case, r.Wording)
 		}
 		judged = x.Judged
 		doc = struct {
