@@ -391,7 +391,8 @@ func strictJSON(b []byte, v any) error {
 // items), or recorded with another number of samples are stale (stale names each once):
 // undecided, and the test fails. A judged check's rubric not recorded (an advising one, or one
 // the live run didn't reach) is undecided: parity fails the test if that changes the state. Safe
-// for the engine's concurrent calls.
+// for the engine's concurrent calls (stale grows under its lock; the caller reads it once judging
+// has returned).
 func replayJudge(p replayParts, stale *[]string) func(rubric, evidence string) verdict.Sample {
 	var mu sync.Mutex
 	next := map[string]int{}
