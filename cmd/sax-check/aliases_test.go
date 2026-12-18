@@ -71,6 +71,9 @@ var documentedOldForms = []string{
 	"suite -mode cases -config suite.json -- pin -harness claude-code",
 	"suite -config tasks.json -- accept -run-dir out",
 	"suite -config tasks.json -- mcp-auth -server docs",
+	"suite -mode pick -config tasks.json -- report -run-dir out",
+	"suite -mode keyless -config tasks.json -- judge -case signup -run-dir out/signup",
+	"suite -mode cases --config=suite.json -- run -case signup",
 	"suite -mode cases -- schema",
 }
 
@@ -94,6 +97,8 @@ var untranslatedForms = []string{
 	"suite -config tasks.json run",
 	"suite -mode cases -- run",
 	"suite -mode keyless -config tasks.json -assert x -- run",
+	"-config tasks.json -config other.json -static-only",
+	"-config tasks.json -static-only -keyed",
 }
 
 // canonical is an operation with its order-free parts in one order: suite's own flags in
@@ -292,6 +297,8 @@ func TestNewOnlyForms(t *testing.T) {
 		"judge -config suite.json -mode keyed -case a":          "suite -config suite.json -mode keyed -- judge -case a",
 		"discover inventory -inventory inv.json":                "inventory -inventory inv.json",
 		"help":                                                  "help ",
+		"help experience":                                       "help experience",
+		"report -config tasks.json -mode pick -run-dir out":     "suite -config tasks.json -mode pick -- report -run-dir out",
 	} {
 		o, err := commandOp(strings.Fields(line), aliasLowering)
 		if err != nil || o.String() != want {
@@ -310,7 +317,7 @@ func TestDeprecationNote(t *testing.T) {
 	}
 	var out, errb bytes.Buffer
 	entry(context.Background(), []string{"suite", "-mode", "cases", "--", "schema"}, &out, &errb)
-	if got := errb.String(); strings.Count(got, "note:") != 1 || !strings.Contains(got, `is now "sax-check config schema --v1"`) || strings.Contains(out.String(), "note:") {
+	if got := errb.String(); strings.Count(got, "note:") != 1 || !strings.Contains(got, "is now `sax-check config schema --v1`") || strings.Contains(out.String(), "note:") {
 		t.Errorf("old form: stderr %q", got)
 	}
 	errb.Reset()
@@ -329,5 +336,14 @@ func TestKindOfFile(t *testing.T) {
 	k, err := kindOfFile(filepath.Join("..", "..", "docs", "check", "config-suites-example.json"))
 	if err != nil || k != kindSuite {
 		t.Errorf("config-suites-example.json: %q, %v", k, err)
+	}
+}
+
+// TestShownLine: the note names a config by its base name in every spelling, and quotes an
+// argument with a space.
+func TestShownLine(t *testing.T) {
+	got := shownLine([]string{"suite", "-config", "/a/b/vendor.json", "--config=/c/d/sax.yaml", "--", "run", "-label", "a b"})
+	if want := `sax-check suite -config vendor.json --config=sax.yaml -- run -label "a b"`; got != want {
+		t.Errorf("got %s, want %s", got, want)
 	}
 }

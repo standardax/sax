@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/standardax/sax/internal/configv2"
@@ -142,7 +143,7 @@ func takePillarFlags(args, own []string) (pillarArgs, error) {
 			i++
 			p.flags[name] = args[i]
 		default:
-			return p, fmt.Errorf("-%s needs a value", name)
+			return p, fmt.Errorf("-%s needs a value (write -%s=value for one starting with -)", name, name)
 		}
 	}
 	return p, nil
@@ -210,7 +211,7 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 			return op{}, err
 		}
 		for _, a := range p.rest {
-			if n, _, _, ok := flagName(a); ok && slices.Contains([]string{"keyed", "static-only", "report", "allow-accountless", "allow-live"}, n) {
+			if n, _, _, ok := flagName(a); ok && slices.Contains(probeRefuses, n) {
 				return op{}, fmt.Errorf("discover probe takes no -%s: it reads the public surfaces only", n)
 			}
 		}
@@ -239,7 +240,16 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 		case !set:
 			mode = modeKeyless
 		}
-		if mode == modeCases && !slices.ContainsFunc(p.rest, func(a string) bool { n, _, _, ok := flagName(a); return ok && n == "keyless" }) {
+		hasKeyless := false
+		for _, a := range p.rest {
+			if n, v, hasV, ok := flagName(a); ok && n == "keyless" {
+				if hasV && v != "true" {
+					return op{}, errors.New("discover keyless runs without the key: it takes no -keyless=" + v)
+				}
+				hasKeyless = true
+			}
+		}
+		if mode == modeCases && !hasKeyless {
 			p.rest = append([]string{"-keyless"}, p.rest...)
 		}
 		p.flags["config"], p.flags["mode"] = cfg, mode
@@ -307,6 +317,9 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 			return op{}, err
 		}
 		mode, err := pillarMode(p.flags, kind)
+		if err != nil && word != "experience" && (p.flags["mode"] == modeKeyless || p.flags["mode"] == modePick) {
+			mode, err = p.flags["mode"], nil // report, judge, pin, accept and mcp-auth work in every mode
+		}
 		if err != nil {
 			return op{}, err
 		}
@@ -319,6 +332,9 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 	}
 	return op{}, fmt.Errorf("%s isn't a command; sax-check help lists them", word)
 }
+
+// probeRefuses are the default check's flags discover probe refuses: it reads public surfaces only.
+var probeRefuses = []string{"keyed", "static-only", "report", "allow-accountless", "allow-live", "rejudge"}
 
 // pillarMode is an experience or support command's mode: -mode, or --accountless, else the
 // file's (a config suite's cases, a vendor.json's tasks keyed).
@@ -421,6 +437,11 @@ func modernize(args []string, kindOf func(string) (string, error)) ([]string, bo
 			rest = append(rest, args[i])
 		}
 	}
+	for _, a := range rest {
+		if n, _, _, ok := flagName(a); ok && (n == "config" || static && slices.Contains(probeRefuses, n)) {
+			return nil, false // a second -config, or a flag discover probe refuses: no single new form
+		}
+	}
 	switch {
 	case cfg == "" || static == report:
 		return nil, false
@@ -494,7 +515,7 @@ func modernizeSuite(args []string, kindOf func(string) (string, error)) ([]strin
 	switch {
 	case slices.Contains(experienceCommands, cmd) && (mode == modeKeyed || mode == modeCases || mode == modeAccountless):
 		words = []string{"experience", cmd}
-	case slices.Contains(supportCommands, cmd) && mode != modePick && mode != modeKeyless:
+	case slices.Contains(supportCommands, cmd):
 		words = []string{cmd}
 	default:
 		return nil, false
@@ -517,7 +538,7 @@ func modernizeSuite(args []string, kindOf func(string) (string, error)) ([]strin
 
 // deprecationNote is the one stderr line an old form prints.
 func deprecationNote(old, now []string) string {
-	return fmt.Sprintf("note: %q is now %q; the old form is removed in the next minor release", shownLine(old), shownLine(now))
+	return fmt.Sprintf("note: `%s` is now `%s`; the old form is removed in the next minor release", shownLine(old), shownLine(now))
 }
 
 // shownLine is a command line for a note: "sax-check" and its arguments, a config's path as its
@@ -525,8 +546,14 @@ func deprecationNote(old, now []string) string {
 func shownLine(args []string) string {
 	out := []string{"sax-check"}
 	for i, a := range args {
-		if i > 0 && (args[i-1] == "-config" || args[i-1] == "--config") {
+		switch n, v, hasV, ok := flagName(a); {
+		case i > 0 && (args[i-1] == "-config" || args[i-1] == "--config"):
 			a = filepath.Base(a)
+		case ok && n == "config" && hasV:
+			a = strings.SplitN(a, "=", 2)[0] + "=" + filepath.Base(v)
+		}
+		if strings.ContainsAny(a, " \t\"'") {
+			a = strconv.Quote(a)
 		}
 		out = append(out, a)
 	}

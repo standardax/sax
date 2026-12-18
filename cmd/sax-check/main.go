@@ -366,6 +366,8 @@ func commandOp(args []string, l lowering) (op, error) {
 		switch {
 		case args[0] == "help" && len(args) == 1:
 			return op{Handler: "help"}, nil
+		case args[0] == "help" && len(args) == 2 && pillarUsage[args[1]] != "":
+			return op{"help", args[1:]}, nil
 		case isPillar(args[0]):
 			return l.lowerPillar(args)
 		case slices.Contains([]string{opSuite, opCrawl, opInventory, opLiveNotice, opConfig}, args[0]):
@@ -379,6 +381,10 @@ func commandOp(args []string, l lowering) (op, error) {
 func runOp(ctx context.Context, o op, stdout, stderr io.Writer) int {
 	switch o.Handler {
 	case "help":
+		if len(o.Args) == 1 {
+			fmt.Fprintf(stdout, "sax-check %s: %s (sax-check %s <command> -h lists a command's flags)\n", o.Args[0], pillarUsage[o.Args[0]], o.Args[0])
+			return 0
+		}
 		fmt.Fprintln(stdout, commandTree)
 		return 0
 	case opSuite:

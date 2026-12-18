@@ -49,4 +49,6 @@ removed in the release after.
 Unchanged: `sax-check -config F` with any of its flags (`-keyed`, `-no-pick`, `-estimate-only`…), and
 `sax-check live-notice`. Flags before `--` (`-assert`, `-status-only`, `-sax-dir`, `-inventory`) carry over; a
 `-mode` the file doesn't decide is written out (`experience run -mode keyed` runs a config suite's own tasks with the
-key). A Go suite's command also takes `experience` for `run` and `preference` for `pick`.
+key). `report`, `judge`, `pin`, `accept` and `mcp-auth` take any `-mode` (`keyless` and `pick` too). A Go suite's command
+also takes `experience` for `run` and `preference` for `pick`. The new forms take no `--`; a pillar flag's value that
+starts with `-` is written `-config=-odd.json`.

@@ -67,6 +67,16 @@ var commands = []command{
 // each runs its command, and none is listed by Commands.
 var commandAliases = map[string]string{"experience": "run", "preference": "pick"}
 
+// CommandName is the command name stands for: run for experience, pick for preference, else
+// name itself. A caller that decides by a command's name (sax-check's guards and caps) decides by
+// this one.
+func CommandName(name string) string {
+	if n, ok := commandAliases[name]; ok {
+		return n
+	}
+	return name
+}
+
 // Commands are Main's commands' names, sorted: the generated flag reference runs each with -h.
 func Commands() []string {
 	var out []string
@@ -109,10 +119,7 @@ func Main(args []string, s *suite.Suite) int {
 		fmt.Println(saxrev.Version().Line("sax"))
 		return 0
 	}
-	name := args[0]
-	if n, ok := commandAliases[name]; ok {
-		name = n
-	}
+	name := CommandName(args[0])
 	for _, c := range commands {
 		if c.name == name {
 			return runCommand(c, s, args[1:])

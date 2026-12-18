@@ -154,6 +154,18 @@ old: sax-check suite -config tasks.json -- mcp-auth -server docs
 new: sax-check mcp-auth -config tasks.json -server docs
 op:  suite -config tasks.json -mode keyed -- mcp-auth -server docs
 
+old: sax-check suite -mode pick -config tasks.json -- report -run-dir out
+new: sax-check report -config tasks.json -mode pick -run-dir out
+op:  suite -config tasks.json -mode pick -- report -run-dir out
+
+old: sax-check suite -mode keyless -config tasks.json -- judge -case signup -run-dir out/signup
+new: sax-check judge -config tasks.json -mode keyless -case signup -run-dir out/signup
+op:  suite -config tasks.json -mode keyless -- judge -case signup -run-dir out/signup
+
+old: sax-check suite -mode cases --config=suite.json -- run -case signup
+new: sax-check experience run -config suite.json -case signup
+op:  suite -config suite.json -mode cases -- run -case signup
+
 old: sax-check suite -mode cases -- schema
 new: sax-check config schema --v1
 op:  config schema --v1
@@ -171,3 +183,5 @@ not translated: sax-check suite -mode pick -config tasks.json -- run
 not translated: sax-check suite -config tasks.json run
 not translated: sax-check suite -mode cases -- run
 not translated: sax-check suite -mode keyless -config tasks.json -assert x -- run
+not translated: sax-check -config tasks.json -config other.json -static-only
+not translated: sax-check -config tasks.json -static-only -keyed
