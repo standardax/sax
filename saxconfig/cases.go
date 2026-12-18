@@ -1,7 +1,9 @@
 package saxconfig
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -700,15 +702,19 @@ func (l *loader) localPath(at, p string) {
 	if l.dir == "" {
 		return
 	}
-	if _, err := os.Lstat(filepath.Join(l.dir, clean)); err != nil {
-		return // not there yet: validate's findings say so where it matters
-	}
+	// Only through the root: a stat of the joined path would follow a symlink out of the folder
+	// and say whether something exists there.
 	root, err := os.OpenRoot(l.dir)
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	} else if err != nil {
+		l.bad(at, "%q: the config's folder can't be read: %v", p, err)
 		return
 	}
 	defer root.Close()
-	if _, err := root.Stat(clean); err != nil {
+	if _, err := root.Stat(clean); errors.Is(err, fs.ErrNotExist) {
+		return // not there yet: validate's findings say so where it matters
+	} else if err != nil {
 		l.bad(at, "%q: a path inside the config's folder (it leads outside it, through a symlink)", p)
 	}
 }
