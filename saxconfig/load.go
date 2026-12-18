@@ -270,10 +270,13 @@ type loader struct {
 	caseExclusive bool
 	hooked        []string
 	steps         map[string][]string
-	compiled      map[string][2][]*step // each case's setup and cleanup steps
-	sc            *scope                // the defines of the case being read
-	warnings      Problems              // what validate warns about
-	findings      Problems              // what validate fails on, beyond loading
+	// setupLines is how many of a case's plan lines (steps) are its setup steps': its verify
+	// reads go after them, before its cleanup.
+	setupLines map[string]int
+	compiled   map[string][2][]*step // each case's setup and cleanup steps
+	sc         *scope                // the defines of the case being read
+	warnings   Problems              // what validate warns about
+	findings   Problems              // what validate fails on, beyond loading
 	// driveVars are each case's drive start vars, for recorded runs' tests.
 	driveVars map[string]map[string]driveVar
 	dir       string // the folder vendor.json is in, when opened from a file
@@ -308,7 +311,7 @@ func newLoader(root *node, path string, hooks Hooks) *loader {
 	return &loader{root: root, path: path, hooks: hooks, patterns: map[string][]sax.Pattern{},
 		creds: map[string]sax.Credential{}, guards: map[string]sax.Guard{}, guardCases: map[string][]string{}, guardCasesAt: map[string]string{},
 		preflights:  map[string][]preflight.Check{},
-		verifySteps: map[string][]*step{}, tokenSteps: map[string][]string{}, verifySpecs: map[string]map[string]string{}, suiteDef: map[string]*node{}, stepSets: map[string]*node{}, runObjs: map[string]*runObjectKind{}, guardInfo: map[string]guardInfo{}, steps: map[string][]string{}, compiled: map[string][2][]*step{}}
+		verifySteps: map[string][]*step{}, tokenSteps: map[string][]string{}, verifySpecs: map[string]map[string]string{}, suiteDef: map[string]*node{}, stepSets: map[string]*node{}, runObjs: map[string]*runObjectKind{}, guardInfo: map[string]guardInfo{}, steps: map[string][]string{}, setupLines: map[string]int{}, compiled: map[string][2][]*step{}}
 }
 
 func (l *loader) bad(path, format string, a ...any) {

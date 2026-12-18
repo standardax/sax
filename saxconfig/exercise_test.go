@@ -209,20 +209,20 @@ func TestCriteriaConfig(t *testing.T) {
 }
 
 // The plan a person approves shows a case's verify reads, in run order: after its setup, before
-// its cleanup, each with the key it reads with.
+// its cleanup, each with the key it reads with; a setup step's own name can't move them.
 func TestVerifyStepsInThePlan(t *testing.T) {
 	cfg := strings.Replace(portalConfig, `"tests": TESTS`, `"tests": []`, 1)
 	cfg = strings.Replace(cfg, `"expect": {"errors"`, `"verify": [{"name": "sub", "credential": "acme", "url": "https://api.billing.example/v1/subscriptions/sub_1"}],
 	  "expect": {"errors"`, 1)
 	cfg = strings.Replace(cfg, `{"id": "goal/portal",`, `{"id": "goal/portal",
-	  "world": {"setup": [{"name": "seed", "credential": "acme", "method": "POST", "url": "https://api.billing.example/v1/customers"}],
+	  "world": {"setup": [{"name": "cleanup: seed", "credential": "acme", "method": "POST", "url": "https://api.billing.example/v1/customers"}],
 	    "cleanup": [{"name": "undo", "credential": "acme", "method": "DELETE", "url": "https://api.billing.example/v1/customers/cus_1"}]},`, 1)
 	c, err := Parse([]byte(cfg), "/suite/vendor.json", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
-		"setup: seed: POST https://api.billing.example/v1/customers with acme",
+		"setup: cleanup: seed: POST https://api.billing.example/v1/customers with acme",
 		"verify: sub: GET https://api.billing.example/v1/subscriptions/sub_1 with acme, read before and after the agent's work",
 		"cleanup: undo: DELETE https://api.billing.example/v1/customers/cus_1 with acme",
 	}

@@ -294,6 +294,7 @@ func (l *loader) readWorld(n *node, caseID string) sax.World {
 	for _, x := range words {
 		l.steps[caseID] = append(l.steps[caseID], "setup: "+x)
 	}
+	l.setupLines[caseID] = len(l.steps[caseID])
 	for _, x := range cwords {
 		l.steps[caseID] = append(l.steps[caseID], "cleanup: "+x)
 	}

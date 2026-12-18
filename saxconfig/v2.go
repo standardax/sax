@@ -726,10 +726,7 @@ func (l *loader) compileVerify(n *node) func(*sax.Setup, string) error {
 		words[i] = "verify: " + st.words() + ", read before and after the agent's work"
 	}
 	lines := l.steps[l.caseID]
-	at := slices.IndexFunc(lines, func(x string) bool { return strings.HasPrefix(x, "cleanup: ") })
-	if at < 0 {
-		at = len(lines)
-	}
+	at := min(l.setupLines[l.caseID], len(lines)) // 0 for a case with no world: no setup steps
 	l.steps[l.caseID] = slices.Insert(lines, at, words...)
 	return func(s *sax.Setup, phase string) error { return runVerify(s, s, steps, phase, s.ObserveVerify) }
 }
