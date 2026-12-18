@@ -49,6 +49,10 @@ type Report struct {
 	// HeadToHeads are the pick study's head-to-heads, apart from its open prompts (whose counts
 	// leave them out).
 	HeadToHeads []HeadToHeadResult `json:"head_to_heads,omitempty"`
+	// PickCoverage is each planned pick column's planned, made and classified agent runs, of the
+	// open prompts and of each head-to-head (PickCoverageOf, from the pick study's pick.json); nil
+	// when the pick study left no plan (it didn't run, or ran before plans were recorded).
+	PickCoverage []PickCoverage `json:"pick_coverage,omitempty"`
 	// PickPromptChecks are the neutrality checks run on the pick prompts before the pick study ran,
 	// and the wording they share with the vendor's site; nil when it didn't run, or in reports from
 	// before it.

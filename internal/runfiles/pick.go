@@ -196,6 +196,9 @@ type PickOutput struct {
 	// classification.json names its own); empty in files from before it was recorded.
 	ClassifierModel string   `json:"classifier_model,omitempty"`
 	Notes           []string `json:"notes,omitempty"` // what pick noted: unknown spend, refused memory-baseline calls
+	// Plan is every cell the run planned before it started, with the runs each makes at least:
+	// cells with no run are in it too. Nil in files from before it, and from -reclassify.
+	Plan []PickPlanned `json:"plan,omitempty"`
 }
 
 // PickCell aggregates the runs of one study, prompt, harness and mode.

@@ -587,6 +587,16 @@ func cappedCells(cells []*pickCellRun, capsOnly bool) error {
 	return nil
 }
 
+// pickPlan is pick.json's plan: every cell to run, in order, with the runs it makes at least.
+func pickPlan(cells []*pickCellRun) []runfiles.PickPlanned {
+	var out []runfiles.PickPlanned
+	for _, c := range cells {
+		min, _ := c.bounds()
+		out = append(out, runfiles.PickPlanned{Study: c.st.ID, Prompt: c.prompt.ID, Harness: c.harness, RunnerModel: c.runner, Mode: c.mode, MinRuns: min})
+	}
+	return out
+}
+
 // writePickFile writes runDir's pick.json, making the folder: a cap can stop every cell before
 // its first run, which would have made it.
 func writePickFile(runDir string, out PickResult) error {
@@ -980,6 +990,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 		return out, err
 	}
 	defer release()
+	out.Plan = pickPlan(append(append([]*pickCellRun{}, agentCells...), memCells...))
 	// The classifier's key is read only once the estimate is allowed: -estimate-only needs none.
 	if o.Classify == nil {
 		tm, err := llm.NewText(llm.Config{Provider: o.ClassifierProvider, Model: o.ClassifierModel, KeyRef: o.ClassifierKeyEnv})

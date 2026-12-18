@@ -45,7 +45,7 @@ var longFuncs = map[string]struct {
 	reason string
 }{
 	"internal/sandbox/sandboxtest/sandboxtest.go:Run":  {435, "the conformance suite: one subtest per guarantee, in order on one sandbox"},
-	"internal/measure/pick_run.go:RunPicks":            {295, "the pick study's loop over cases, harnesses and rounds"},
+	"internal/measure/pick_run.go:RunPicks":            {296, "the pick study's loop over cases, harnesses and rounds, and its plan recorded in pick.json"},
 	"internal/sandbox/sandbox.go:Start":                {250, "the Docker sandbox's start, each step ordered against the agent seeing anything"},
 	"internal/measure/fix.go:Fix":                      {240, "sax fix's loop over arms and rounds, its Before hook, and the candidate pages' reach"},
 	"cmd/sax-check/main.go:agentRuns":                  {165, "sax-check's steps: the gate, the estimate, a plan's hold, each step capped at what's left, and what stops the rest"},
