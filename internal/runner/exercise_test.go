@@ -207,10 +207,10 @@ func TestExerciseRuns(t *testing.T) {
 	}) {
 		t.Errorf("the app's group wasn't killed: %q", a.agent)
 	}
-	if !slices.ContainsFunc(a.root, func(argv []string) bool {
+	if !slices.ContainsFunc(a.agent, func(argv []string) bool {
 		return argv[0] == "/bin/rm" && argv[len(argv)-1] == "/tmp/sax-app-Ab3dEf6hIj9k"
 	}) {
-		t.Errorf("the app's folder wasn't removed: %q", a.root)
+		t.Errorf("the app's folder wasn't removed: %q", a.agent)
 	}
 	for _, l := range e.Log {
 		if strings.Contains(l, "real_FAKE") {

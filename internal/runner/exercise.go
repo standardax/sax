@@ -696,7 +696,9 @@ func (r *run) stopApp(ctx context.Context, agent, root execFn, pgid int, e *rec.
 	}
 	kcancel()
 	if err != nil {
+		// Grade must not run beside what's left of the app.
 		r.exerciseVoid(e, "the app's processes couldn't be stopped: %v", err)
+		r.markIncomplete("the exercised app's processes couldn't be stopped: " + r.redactedErr(err).Error())
 	}
 	if r.exerciseLog == "" {
 		return
@@ -718,7 +720,7 @@ func (r *run) stopApp(ctx context.Context, agent, root execFn, pgid int, e *rec.
 	}
 	if dir := path.Dir(r.exerciseLog); appDirRE.MatchString(dir) {
 		rctx, rcancel := context.WithTimeout(ctx, time.Minute)
-		_, _ = root(rctx, []string{"/bin/rm", "-rf", "--", dir}, sys)
+		_, _ = agent(rctx, []string{"/bin/rm", "-rf", "--", dir}, sys) // as the app's user: only what it may remove
 		rcancel()
 	}
 	if e.Failed != "" && len(e.Log) > 0 {
