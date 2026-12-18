@@ -291,7 +291,7 @@ var voidKinds = map[string]string{
 	"infra/provider":       "the model provider refused turns",
 	"infra/registry":       "a package registry didn't answer",
 	"infra/record":         "the run wasn't fully recorded",
-	"infra/exercise":       "the test's sandbox or proxy couldn't run the exercise that tries the app",
+	"infra/exercise":       "the test couldn't try the agent's app: its own side failed",
 	"infra/judge":          "the evidence judge couldn't be reached",
 	"setup/verify":         "the case's setup didn't leave the starting state its check reads",
 	"setup/config":         "the test's config was at fault",
