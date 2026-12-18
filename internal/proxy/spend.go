@@ -257,7 +257,10 @@ func (sp *spending) charge(r guardReq, source string) (settle settleFunc, ok boo
 // to what it says, so a reader never sees it go back.
 type hostReader struct {
 	file string
-	seen atomic.Bool
+	// mu is held across a read and the latch it sets, so no reader finds the file missing as never
+	// written while another has already seen it.
+	mu   sync.Mutex
+	seen bool
 }
 
 // read reads the host's file: false when it couldn't be read.
@@ -265,10 +268,10 @@ func (h *hostReader) read() (HostSpend, bool) {
 	if h == nil || h.file == "" {
 		return HostSpend{}, true
 	}
-	hs, existed, ok := readHostFileAt(h.file, h.seen.Load())
-	if existed {
-		h.seen.Store(true)
-	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	hs, existed, ok := readHostFileAt(h.file, h.seen)
+	h.seen = h.seen || existed
 	return hs, ok
 }
 
