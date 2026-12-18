@@ -223,7 +223,12 @@ func (e *expander) caseWorld(c *Node, cc *caseCtx, setup, cleanup []any) *obj {
 		world.set("repo", "repo/"+name)
 	}
 	if r := c.Get("repo_git"); r != nil {
-		world.set("repo_git", value(r))
+		if _, ok := repoGitOf(r); !ok {
+			e.d.errAt(r, "V-CASE", "repo_git is {url, ref, folder}: an https URL with no user or password, a full 40-hex commit (lower case), and a folder inside the repository",
+				"write ref as the commit's full SHA: a branch or tag moves, and the plan binds the commit")
+		} else {
+			world.set("repo_git", value(r))
+		}
 	}
 	if p := c.Get("prepare"); p != nil {
 		world.set("prepare", typed(p, "argvs"))

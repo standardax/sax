@@ -11,8 +11,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/standardax/sax/internal/optin"
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/saxrev"
+	"github.com/standardax/sax/internal/secrets"
 )
 
 // DefaultsRev names the defaults the expander fills in (limits, the go-ahead's text, the
@@ -345,6 +347,7 @@ func (e *expander) expand() *obj {
 		doc.set("judge", newObj("provider", text(j.Get("provider")), "model", text(j.Get("model"))))
 		e.mark("/judge", j)
 	}
+	e.patternRefs(r.Get("patterns"))
 	for _, k := range passMid {
 		if n := r.Get(k); n != nil {
 			doc.set(k, typed(n, fieldType("config", k)))
@@ -476,6 +479,36 @@ func (e *expander) markTree(ptr string, n *Node) {
 	}
 }
 
+// patternRefs refuses a named pattern that names another (@name): v1 expands each reference in
+// full, so patterns of patterns grow exponentially past every limit the v2 reader keeps.
+func (e *expander) patternRefs(p *Node) {
+	if p == nil || p.Kind != Map {
+		return
+	}
+	for _, k := range p.Keys {
+		// Anywhere under it: a list, a list in a list, an object's url.
+		var walk func(n *Node)
+		walk = func(n *Node) {
+			switch n.Kind {
+			case List:
+				for _, it := range n.Items {
+					walk(it)
+				}
+			case Map:
+				for _, f := range n.Keys {
+					walk(n.Fields[f])
+				}
+			case String:
+				if s := strings.TrimSpace(n.Str); strings.HasPrefix(s, "@") {
+					e.d.errAt(n, "V-PATTERN", fmt.Sprintf("the pattern %s names another pattern (%s): a v2 pattern is written out", k, s),
+						"write the hosts and paths themselves")
+				}
+			}
+		}
+		walk(p.Fields[k])
+	}
+}
+
 // needsEngine refuses a construct this sax can't run yet: it needs the engine's support for the
 // exercise phase, verify steps or the evidence judge. The construct is read and checked first.
 func (e *expander) needsEngine(n *Node, what, why string) {
@@ -562,6 +595,9 @@ func (e *expander) api(a *Node) (*obj, *obj) {
 	if key == nil || secret == nil || class == nil {
 		return api, nil
 	}
+	if !e.secretRef(secret, "api.secret") {
+		return api, nil
+	}
 	e.hasKey = true
 	place := placement(e.auth)
 	scope := make([]string, len(hosts))
@@ -632,6 +668,34 @@ func (e *expander) underDomains(h string) bool {
 	return false
 }
 
+var envNameRE = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
+
+// secretRef checks where sax reads a secret: a variable's name, or a reference (op://, gcpsm://,
+// file://...) whose scheme sax knows. Anything else is most often the secret itself, pasted where
+// its reference belongs: it's refused before an expansion is returned, and never shown.
+func (e *expander) secretRef(n *Node, what string) bool {
+	s, ok := n.Text()
+	if ok && n.Kind == String && envNameRE.MatchString(s) {
+		return true
+	}
+	if ok && n.Kind == String && strings.Contains(s, "://") {
+		// A scheme sax knows: one this build reads, one an opt-in package reads, or one sax names
+		// and refuses (the load says so in its own words).
+		var optIn *optin.Error
+		var refused *secrets.RefusedError
+		if err := secrets.Check(s); err == nil || errors.As(err, &optIn) || errors.As(err, &refused) {
+			return true
+		}
+	}
+	shown := "this value"
+	if ok {
+		shown = secrets.Shown(s)
+	}
+	e.d.errAt(n, "V-SECRET", fmt.Sprintf("%s is %s: name a variable (UPPER_CASE) or a secret reference, never the value", what, shown),
+		"write the variable that holds it (ACME_TEST_KEY), or op://..., gcpsm://...")
+	return false
+}
+
 // placement is where one key goes for a scheme, as sax-check's api.auth places it.
 func placement(auth string) []string {
 	switch {
@@ -692,6 +756,9 @@ func (e *expander) key(k *Node) *obj {
 			e.d.errAt(cl, "V-CLASS", fmt.Sprintf("class: %s isn't test or live", text(cl)), "use test or live")
 		}
 		info.parts = s.Keys
+		for _, part := range s.Keys {
+			e.secretRef(s.Fields[part], fmt.Sprintf("the key %s's secret %s", name, part))
+		}
 	}
 	for _, sc := range texts(k.Get("scope")) {
 		// A v2 key's scope is written out: host or host/path, *.host for its subdomains.

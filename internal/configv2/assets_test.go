@@ -82,34 +82,43 @@ func TestAssetDigests(t *testing.T) {
 	}
 }
 
-// A folder over the caps is named in the identity, its files not, and a warning says so; the
-// config still loads.
+// A folder over the caps is refused: a plan binds what a run copies in, and sax can't hash it.
+// node_modules counts, as the runner copies it.
 func TestAssetCaps(t *testing.T) {
 	defer func(n int) { maxAssetEntries = n }(maxAssetEntries)
 	maxAssetEntries = 50
 	files := map[string]string{"sax.yaml": base + "cases:\n" + assetCase, "repo/app/package-lock.json": "{}\n"}
 	for i := range 60 {
-		files[fmt.Sprintf("setup/f%02d", i)] = "x"
+		files[fmt.Sprintf("repo/app/node_modules/f%02d", i)] = "x"
 	}
 	exp, ds := Load(filepath.Join(write(t, files), "sax.yaml"))
-	if exp == nil || !hasCode(ds, "W-ASSET-LARGE") || exp.Assets[1].SHA256 != largeAsset {
+	if exp != nil || !hasCode(ds, "V-ASSET-LARGE") {
 		t.Fatalf("%+v %v", exp, ds)
 	}
 }
 
 // Only whether a file is executable is in a folder's digest: the other mode bits differ by the
-// checkout's umask, and the run's copy doesn't keep them. .git is left out.
+// checkout's umask, and the run's copy doesn't keep them. .git is in it: the runner copies it.
 func TestAssetModes(t *testing.T) {
 	dir := write(t, map[string]string{"sax.yaml": base + "cases:\n" + assetCase, "repo/app/package-lock.json": "{}\n", "setup/seed.sql": "x\n"})
 	path := filepath.Join(dir, "sax.yaml")
 	first, _ := Load(path)
 	os.Chmod(filepath.Join(dir, "setup/seed.sql"), 0o664)
 	os.Chmod(filepath.Join(dir, "setup"), 0o775)
+	if again, _ := Load(path); again.Digest != first.Digest {
+		t.Error("a group-write bit changed the digest")
+	}
 	os.MkdirAll(filepath.Join(dir, "repo/app/.git"), 0o755)
 	os.WriteFile(filepath.Join(dir, "repo/app/.git/HEAD"), []byte("ref: x\n"), 0o644)
-	if again, _ := Load(path); again.Digest != first.Digest {
-		t.Error("a group-write bit or .git changed the digest")
+	withGit, _ := Load(path)
+	if withGit.Digest == first.Digest {
+		t.Error("a .git the runner copies left the digest as it was")
 	}
+	os.WriteFile(filepath.Join(dir, "repo/app/.git/HEAD"), []byte("ref: y\n"), 0o644)
+	if again, _ := Load(path); again.Digest == withGit.Digest {
+		t.Error("a change in .git left the digest as it was")
+	}
+	first = withGit
 	os.Chmod(filepath.Join(dir, "setup/seed.sql"), 0o764)
 	if again, _ := Load(path); again.Digest == first.Digest {
 		t.Error("making a file executable left the digest as it was")
@@ -127,5 +136,37 @@ func TestAssetPreferenceRepo(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "starter/README.md"), []byte("b\n"), 0o644)
 	if again, _ := Load(filepath.Join(dir, "sax.yaml")); again.Digest == first.Digest {
 		t.Error("the starter folder's change left the digest as it was")
+	}
+}
+
+// repo_git is checked as the runner checks it (a full commit, an https URL, a folder inside),
+// and is in the identity: another commit is another digest.
+func TestAssetRepoGit(t *testing.T) {
+	sha := strings.Repeat("a", 40)
+	rg := func(v string) string {
+		return base + "cases:\n" + strings.Replace(strings.Replace(assetCase, "    setup_files: setup/\n", "", 1), "    repo: app\n", "    repo_git: "+v+"\n", 1)
+	}
+	for v, bad := range map[string]bool{
+		"{url: 'https://git.example/acme/app', ref: " + sha + "}":                  false,
+		"{url: 'https://git.example/acme/app', ref: " + sha + ", folder: web}":     false,
+		"{url: 'https://git.example/acme/app', ref: main}":                         true,
+		"{url: 'https://git.example/acme/app', ref: " + strings.ToUpper(sha) + "}": true,
+		"{url: 'http://git.example/acme/app', ref: " + sha + "}":                   true,
+		"{url: 'https://u:p@git.example/acme/app', ref: " + sha + "}":              true,
+		"{url: 'https://git.example/acme/app', ref: " + sha + ", folder: ../x}":    true,
+		"{url: 'https://git.example/acme/app', ref: " + sha + ", branch: x}":       true,
+		"{url: 'https://git.example/acme/app', ref: " + sha + ", folder: ''}":      false,
+		"{url: 'https://git.example/acme/app?private_token=x', ref: " + sha + "}":  true,
+	} {
+		exp, ds := load(t, rg(v))
+		if (exp == nil) != bad {
+			t.Errorf("%s: %v", v, ds)
+		}
+	}
+	a, _ := load(t, rg("{url: 'https://git.example/acme/app', ref: "+sha+"}"))
+	b, _ := load(t, rg("{url: 'https://git.example/acme/app', ref: "+strings.Repeat("b", 40)+"}"))
+	if a == nil || b == nil || len(a.Assets) != 1 || a.Assets[0].Kind != "repo_git" || a.Assets[0].SHA256 != sha || a.Digest == b.Digest ||
+		a.CaseIdentity("ops/app") == b.CaseIdentity("ops/app") {
+		t.Errorf("repo_git's identity: %+v %+v", a, b)
 	}
 }
