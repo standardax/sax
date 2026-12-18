@@ -207,7 +207,7 @@ state changed (the run's token in its URL's path, or a read before, after the ag
 differently) (`state:`), since the app's answers, its code and the agent's words are the agent's own; without one,
 the agent's request the vendor answered (`req:`) or a read that changed with the agent's answered write between.
 Items cut to fit are listed, and the judge is told to count them as missing. A record without the case's exercise
-isn't judged on it. A judge that couldn't be reached voids the run; `judge -reuse-judged` never reuses criteria's
+isn't judged on it. A judge that couldn't be reached, or that refused the call (its key, the request, the model), voids the run; `judge -reuse-judged` never reuses criteria's
 earlier answers (it judges them again with the judge's key, else they aren't judged). The verdict says `judge_same_model` when the judge's
 model is the agent's. Its passes count as a judge's (`uncalibrated_judge` until labels calibrate it). A test's `judge`
 answers it, citing every item.
