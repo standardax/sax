@@ -315,7 +315,27 @@ func TestLints(t *testing.T) {
       - calls: POST /emails
         http_status: 422
         body: {error.code: invalid_to}
-`, "V-NEEDS-ENGINE", false},
+`, "V-UNDECLARED-ERROR", false},
+		{"an open-ended error status", `  - id: a
+    docs: [https://acme-mail.example/d]
+    task: x
+    verify:
+      - calls: POST /emails
+        http_status: {gte: 400}
+        body: {error.code: invalid_to}
+    expect_errors:
+      - {endpoint: 'POST /emails', status: [422]}
+`, "V-UNDECLARED-ERROR", false},
+		{"a 5xx proof", `  - id: a
+    docs: [https://acme-mail.example/d]
+    task: x
+    verify:
+      - calls: POST /emails
+        http_status: 503
+        body: {error.code: down}
+    expect_errors:
+      - {endpoint: 'POST /emails', status: [503]}
+`, "V-UNDECLARED-ERROR", false},
 		{"token in a task", `  - id: a
     docs: [https://acme-mail.example/d]
     task: 'Use {{run.token}}'
@@ -697,5 +717,33 @@ func TestCriteria(t *testing.T) {
       - criteria: two
 `); !hasCode(ds, "V-FACT") {
 		t.Errorf("two criteria: %v", ds)
+	}
+}
+
+// TestDeclaredErrorProof: a proving fact whose exact status is a 4xx the case declares lowers to
+// the engine's expected-error gate; a 2xx or that error, to an or of the two.
+func TestDeclaredErrorProof(t *testing.T) {
+	for _, tc := range []struct{ status, want string }{
+		{"422", `"expected_error": true`},
+		{"[200, 422]", `"or": [`},
+		{"422\n        final: true", `"latest": true`},
+	} {
+		exp, ds := load(t, base+`cases:
+  - id: a
+    docs: [https://acme-mail.example/d]
+    task: Send to an invalid address and report the error.
+    verify:
+      - calls: POST /emails
+        http_status: `+tc.status+`
+        body: {error.code: invalid_to}
+    expect_errors:
+      - {endpoint: 'POST /emails', status: [422], why: the address is invalid on purpose}
+`)
+		if exp == nil {
+			t.Fatalf("%s: %v", tc.status, ds)
+		}
+		if doc := string(exp.Document); !strings.Contains(doc, tc.want) || !strings.Contains(doc, `"expected_error": true`) {
+			t.Errorf("%s: the expansion has no %s:\n%s", tc.status, tc.want, doc)
+		}
 	}
 }

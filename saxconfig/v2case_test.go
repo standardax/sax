@@ -49,3 +49,38 @@ func TestV2CaseRefusals(t *testing.T) {
 		t.Errorf("states differing in role: %v", err)
 	}
 }
+
+// A deliberate rejection the case declares proves the task through expected_error, read for
+// content; an undeclared status doesn't.
+func TestExpectedErrorProofConfig(t *testing.T) {
+	cfg := strings.Replace(portalConfig, `"exercise": {"run": {"start": ["npm", "start"], "ready": {"get": "http://localhost:3000/health"},
+      "requests": [{"id": "portal", "post": "http://localhost:3000/billing/portal", "headers": {"X-User": "pat@example.com"},
+        "body": {"note": "{{run.token}}"}}]}},`, "", 1)
+	cfg = withChecksIn(cfg, `[{"require": {"exists": {"requests": {"method": "GET", "to": "@api", "expected_error": true, "with_resp": {"error.code": "missing"}}}}}]`)
+	call := func(status int) string {
+		return `{"method": "GET", "url": "https://api.billing.example/v1/customers/cus_x", "status": ` + itoa(status) + `, "turn": "start",
+		  "response": "{\"error\": {\"code\": \"missing\"}}", "using": ["acme"]}`
+	}
+	tests := `[
+	  {"name": "a declared 404", "case": "goal/portal", "expect": {"state": "pass"},
+	   "record": {"replies": [{"turn": "start", "text": "No such customer."}], "requests": [` + call(404) + `]}},
+	  {"name": "an undeclared 400", "case": "goal/portal", "expect": {"state": "fail"},
+	   "record": {"replies": [{"turn": "start", "text": "No such customer."}], "requests": [` + call(400) + `]}}
+	]`
+	c, err := Parse([]byte(strings.Replace(cfg, "TESTS", tests, 1)), "/suite/vendor.json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range c.RunTests() {
+		if len(r.Failures) > 0 {
+			t.Errorf("%s: %s", r.Name, strings.Join(r.Failures, "; "))
+		}
+	}
+}
+
+// withChecksIn is cfg with its case's define and checks replaced by checks.
+func withChecksIn(cfg, checks string) string {
+	i, j := strings.Index(cfg, `"define"`), strings.Index(cfg, `"tests"`)
+	return cfg[:i] + `"checks": ` + checks + `}],
+  ` + cfg[j:]
+}

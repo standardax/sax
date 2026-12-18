@@ -2484,8 +2484,11 @@ func (x Requests) Earliest() Requests
     Earliest keeps the first event only.
 
 func (x Requests) ExpectedError() Requests
-    ExpectedError keeps the requests that ended in an error the case's task asks
-    for on purpose (Case.ExpectErrors).
+    ExpectedError keeps the requests that ended in an error the case's task
+    asks for on purpose (Case.ExpectErrors): the vendor's own 4xx or 5xx answer
+    from a credential's scope. In place of OK, with To and a read of the answer
+    (WithResp), a 4xx one proves the task as a 2xx answer does: a deliberate
+    rejection the task asks for.
 
 func (x Requests) GraphQL(ops ...string) Requests
     GraphQL keeps the GraphQL requests running one of ops, by operation name or

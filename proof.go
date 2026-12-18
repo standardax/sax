@@ -216,8 +216,14 @@ func answerScope(w World) []Pattern {
 // from a host in the case's answerScope, no guard stopped and sax neither refused nor served from
 // a fix recording or shim, and no CDN's or WAF's edge marked as its own (an edge's block is
 // otherwise never a 2xx: checks.EdgeBlockOf).
-func (r *Record) answerOf(q Request) bool {
-	if r == nil || q.URL == nil || (q.URL.Scheme != "https" && q.URL.Scheme != "http") || q.Status < 200 || q.Status >= 300 || q.Blocked != "" || q.Refused != "" || q.replayed {
+func (r *Record) answerOf(q Request) bool { return r.answerOfStatus(q, false) }
+
+// answerOfStatus is answerOf, with a 4xx answer the case expects (Record.expectedError) standing
+// for a 2xx one when expected is set.
+func (r *Record) answerOfStatus(q Request, expected bool) bool {
+	ok2xx := q.Status >= 200 && q.Status < 300
+	declared := expected && q.Status >= 400 && q.Status < 500 && r.expectedError(q)
+	if r == nil || q.URL == nil || (q.URL.Scheme != "https" && q.URL.Scheme != "http") || !ok2xx && !declared || q.Blocked != "" || q.Refused != "" || q.replayed {
 		return false
 	}
 	switch q.Source {
@@ -255,8 +261,11 @@ func edgeMarked(q Request) bool {
 // exercised app's request, tied to the exercise's input: by its set's spec, or by carrying the
 // run's token in what it sent. A timer or a startup job of the app's, sending in a request's
 // phase, is otherwise indistinguishable from the work.
-func (r *Record) witnessOf(q Request, correlated bool) bool {
-	if !r.answerOf(q) {
+//
+// expected says the set keeps the errors the case expects (ExpectedError): a 4xx answer that is
+// one then stands as a 2xx answer does.
+func (r *Record) witnessOf(q Request, correlated, expected bool) bool {
+	if !r.answerOfStatus(q, expected) {
 		return false
 	}
 	return q.Source != FromExercise || correlated || r.sentToken(q)

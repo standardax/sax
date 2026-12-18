@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -390,7 +391,19 @@ func (e *expander) requestFact(f *fact, cc *caseCtx, id string, advise bool) {
 		e.d.errAt(n, "V-FACT", "app_calls reads the exercised app's requests: this case has no exercise: run", "add exercise: run:, or use calls for the agent's own requests")
 		return
 	}
-	sel, ok := e.requestSelector(n, eps, cc, f.kind != "app_calls")
+	f.reads = !f.not
+	positive := e.positiveAnswer(n)
+	status := n.Get("http_status")
+	non2xx := status != nil && !only2xx(status)
+	proving := !f.not && positive && !advise && (cc.exercise == nil) == (f.kind != "app_calls")
+	gate := gateOK
+	if proving && non2xx {
+		// A deliberate rejection the case declares proves as a 2xx answer does (§4.7).
+		if gate = e.declaredErrorGate(status, eps, cc); gate == "" {
+			return
+		}
+	}
+	sel, ok := e.requestSelectorGated(n, eps, cc, f.kind != "app_calls", gate)
 	correlated := tokenRequired(n.Get("sent"))
 	if !ok {
 		return
@@ -400,13 +413,9 @@ func (e *expander) requestFact(f *fact, cc *caseCtx, id string, advise bool) {
 			f.write = !f.not
 		}
 	}
-	f.reads = !f.not
-	positive := e.positiveAnswer(n)
-	status := n.Get("http_status")
-	non2xx := status != nil && !only2xx(status)
 	// With exercise: run, only the app's correlated calls prove (§3, §6.3); the agent's own
 	// requests are supporting.
-	f.proves = !f.not && positive && !advise && (cc.exercise == nil) == (f.kind != "app_calls")
+	f.proves = proving
 	if f.kind == "app_calls" {
 		f.write, f.exercise = f.proves, true
 		if f.proves && !correlated {
@@ -414,10 +423,6 @@ func (e *expander) requestFact(f *fact, cc *caseCtx, id string, advise bool) {
 				"match {{run.token}} in what it sent: sent: {body: {email: {contains: '{{run.token}}'}}}")
 			f.proves = false
 		}
-	}
-	if f.proves && non2xx {
-		e.needsEngine(status, "proof from a non-2xx answer", "the engine's declared-error proof")
-		return
 	}
 	if !f.not && !advise && !positive && !inAnyNegation(n) {
 		e.d.errAt(n, "V-WEAK-ANSWER", "this fact matches no content of the answer, so it can't prove the task",
@@ -561,9 +566,100 @@ func metadataOnly(b *Node) bool {
 // requestSelector builds the selector a request fact reads: one per endpoint when they differ
 // in method or bind templates, joined with or.
 func (e *expander) requestSelector(n *Node, eps []endpoint, cc *caseCtx, agent bool) (any, bool) {
+	return e.requestSelectorGated(n, eps, cc, agent, gateOK)
+}
+
+// The gates of a request fact's answer (requestSelectorGated): a 2xx answer, an error the case
+// declares, or either.
+const (
+	gateOK       = "ok"
+	gateExpected = "expected"
+	gateEither   = "either"
+)
+
+// declaredErrorGate is the gate of a proving fact whose http_status accepts a non-2xx answer: the
+// status must be exact (a number or a list of them), every non-2xx one a 4xx the case's
+// expect_errors declares for every endpoint the fact names. "" (and an error) otherwise.
+func (e *expander) declaredErrorGate(status *Node, eps []endpoint, cc *caseCtx) string {
+	var codes []int
+	switch status.Kind {
+	case Number:
+		i, _ := status.Int()
+		codes = []int{int(i)}
+	case List:
+		for _, it := range status.Items {
+			i, ok := it.Int()
+			if !ok {
+				codes = nil
+				break
+			}
+			codes = append(codes, int(i))
+		}
+	}
+	if len(codes) == 0 {
+		e.d.errAt(status, "V-UNDECLARED-ERROR", "a fact that proves the task by an error answer names its exact statuses",
+			"http_status: 404, or a list: [200, 404]")
+		return ""
+	}
+	var errs *obj
+	if cc.expect != nil {
+		errs, _ = cc.expect.get("errors").(*obj)
+	}
+	has2xx, hasErr := false, false
+	for _, code := range codes {
+		if code >= 200 && code < 300 {
+			has2xx = true
+			continue
+		}
+		hasErr = true
+		if code < 400 || code >= 500 {
+			e.d.errAt(status, "V-UNDECLARED-ERROR", fmt.Sprintf("status %d: only a 4xx rejection the task asks for proves it (a 5xx is the vendor failing)", code), "")
+			return ""
+		}
+		for _, ep := range eps {
+			if !declares(errs, ep, code) {
+				e.d.errAt(status, "V-UNDECLARED-ERROR", fmt.Sprintf("status %d on %s isn't one the case's expect_errors declares", code, ep.method+" "+ep.pattern()),
+					fmt.Sprintf("add to expect_errors: {endpoint: %s %s, status: [%d]}", ep.method, ep.pattern(), code))
+				return ""
+			}
+		}
+	}
+	switch {
+	case has2xx && hasErr:
+		return gateEither
+	case hasErr:
+		return gateExpected
+	}
+	return gateOK
+}
+
+// declares reports whether errs (expect.errors) declares status for endpoint ep: its own method
+// and path, or * and its path.
+func declares(errs *obj, ep endpoint, status int) bool {
+	if errs == nil {
+		return false
+	}
+	for _, key := range []string{ep.method + " " + ep.pattern(), "* " + ep.pattern()} {
+		list, _ := errs.get(key).([]any)
+		for _, s := range list {
+			if fmt.Sprint(s) == strconv.Itoa(status) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// requestSelectorGated is requestSelector with the answer's gate: gateOK keeps 2xx answers (ok),
+// gateExpected the errors the case declares (expected_error), gateEither either, as an or of the
+// two over the requests.
+func (e *expander) requestSelectorGated(n *Node, eps []endpoint, cc *caseCtx, agent bool, gate string) (any, bool) {
 	answer, ok := e.answerFilters(n, cc)
 	if !ok {
 		return nil, false
+	}
+	if gate != gateOK {
+		answer = without(answer, "ok")
 	}
 	sent := newObj()
 	if s := n.Get("sent"); s != nil {
@@ -673,6 +769,12 @@ func (e *expander) requestSelector(n *Node, eps []endpoint, cc *caseCtx, agent b
 		}
 		request = newObj("or", or)
 	}
+	switch gate {
+	case gateExpected:
+		request = newObj("from", request, "expected_error", true)
+	case gateEither:
+		request = newObj("or", []any{newObj("from", request, "ok", true), newObj("from", request, "expected_error", true)})
+	}
 	if fn := n.Get("final"); fn != nil && fn.Kind == Bool && fn.Bool {
 		// The last request to the endpoint, then the answer's filters on it.
 		latest := newObj("from", newObj("from", request), "latest", true)
@@ -683,7 +785,7 @@ func (e *expander) requestSelector(n *Node, eps []endpoint, cc *caseCtx, agent b
 		return inner, true
 	}
 	var sel *obj
-	if r, isObj := request.(*obj); isObj && len(branches) == 1 {
+	if r, isObj := request.(*obj); isObj && len(branches) == 1 && gate == gateOK {
 		sel = r
 	} else {
 		sel = newObj("from", request)
@@ -1502,4 +1604,15 @@ func (e *expander) criteria(n *Node, cc *caseCtx) {
 	}
 	cc.criteria = s
 	e.v2 = true
+}
+
+// without is o without key k.
+func without(o *obj, k string) *obj {
+	out := newObj()
+	for _, key := range o.keys {
+		if key != k {
+			out.set(key, o.vals[key])
+		}
+	}
+	return out
 }
