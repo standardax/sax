@@ -478,11 +478,12 @@ func anyJudgedA(as []Assertion) bool {
 	return false
 }
 
-// undecidedOf carries a part's undecided grading into a composite that has no verdict.
+// undecidedOf carries a part's undecided grading into a composite that has no verdict. The composite is "not
+// judged" only while every undecided part is: a judge's own undecided answer in any part keeps it undecided.
 func undecidedOf(out *outcome, o outcome) {
 	if o.undecided {
+		out.notJudged = o.notJudged && (!out.undecided || out.notJudged)
 		out.undecided = true
-		out.notJudged = out.notJudged || o.notJudged
 	}
 	if o.j != nil && out.j == nil {
 		out.j = o.j

@@ -207,7 +207,7 @@ func TestCriteriaConfig(t *testing.T) {
 	tests := `[
 	  {"name": "judged met", "case": "goal/portal", "judge": "pass", "expect": {"state": "pass"}, "record": ` + rec + `},
 	  {"name": "judged not met", "case": "goal/portal", "judge": "fail", "expect": {"state": "fail", "fails": ["criteria"]}, "record": ` + rec + `},
-	  {"name": "not judged", "case": "goal/portal", "expect": {"state": "fail"}, "record": ` + rec + `}
+	  {"name": "not judged", "case": "goal/portal", "expect": {"state": "not_graded"}, "record": ` + rec + `}
 	]`
 	c, err := Parse([]byte(strings.Replace(cfg, "TESTS", tests, 1)), "/suite/vendor.json", nil)
 	if err != nil {

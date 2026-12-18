@@ -23,7 +23,8 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
      (`infra/record`).
   3. **`fail`**: the proxy refused a request past the attempt's request cap (`request_cap`: `Limits.MaxRequests`,
      `limits.max_requests`), whatever the checks say: only a runaway loop reaches it.
-  4. **`fail`**: a deciding assertion applied and failed, or is undecided.
+  4. **`fail`**: a deciding assertion applied and failed, or a judge left it undecided (one no judge graded, with no
+     judge or no key for it, leaves the run `not_graded` instead, below, unless something else fails).
   5. **`fail`**: a keyed run whose agent made no call that carried a credential the case gave it to its scope and
      got an answer (not the requests before the first turn, nor grading's), unless the case says `key_optional`
      (`no_keyed_call`). A call that ended in an error the case declares (`expect_errors`) counts only when a proving
@@ -42,7 +43,8 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
      (`setup/stale replay`: a request catcher it polled, in a record made before repeated reads were live). A fault never turns a pass or a not graded run void. World.Prepare's requests (sax's own MCP `tools/list` among them) show only the test's own faults, never a shown one, and never the rate limit. Shown faults (`effect: "shown"`: a key
      placed where the credential doesn't declare it, a host of the product's outside the key's scope that answered (a guess answered 404 or 410, or no answer, isn't one), a request
      sax refused as ambiguous, a lookup failure or upstream 502) are reported and change nothing.
-  8. **`not_graded`**: a keyless run, and any run in which no deciding requirement that proves the task applied and
+  8. **`not_graded`**: a keyless run, a run whose deciding check no judge graded (offline grading without a judge's
+     key), and any run in which no deciding requirement that proves the task applied and
      held ([what proves a task](../check/config-suites.md#what-proves-a-task)), a verdict that decided nothing
      included.
   9. **`pass`** otherwise.

@@ -62,7 +62,7 @@ func TestReportJudgeDecides(t *testing.T) {
 	if other.JudgeDecides != nil || judgeLine([]groupReport{other}) != "" {
 		t.Fatalf("a case no judge decided: %+v", other.JudgeDecides)
 	}
-	want := "Judge: verdict decided by an LLM judge (claude-opus-5-5) in 2 of 4 complete runs, as configured by the case author for this case"
+	want := "Judge: verdict decided by an LLM judge (claude-opus-5-5) in 2 of 3 complete runs, as configured by the case author for this case"
 	if got := judgeLine([]groupReport{refund}); got != want {
 		t.Fatalf("line:\n got  %s\n want %s", got, want)
 	}
