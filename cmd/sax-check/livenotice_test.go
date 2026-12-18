@@ -152,7 +152,7 @@ func TestLiveStepChecksAgain(t *testing.T) {
 	left := noticeFor(t, cfg, 3.37)
 	args := []string{"run", "-allow-live", "-max-usd", "3.37", "-live-notice", left.Code, "-yes"}
 	var errb bytes.Buffer
-	out, code := suiteLive(stepSuite, "run", args, true, &errb)
+	out, code := suiteLive(stepSuite, lineOf(args), true, &errb)
 	if code != 0 || slices.Contains(out, "-live-notice") || slices.Contains(out, left.Code) {
 		t.Fatalf("its own code: exit %d %v: %s", code, out, errb.String())
 	}
@@ -163,7 +163,7 @@ func TestLiveStepChecksAgain(t *testing.T) {
 		{"run", "-max-usd", "3.37"},
 	} {
 		errb.Reset()
-		if _, code := suiteLive(stepSuite, "run", bad, true, &errb); code != 2 {
+		if _, code := suiteLive(stepSuite, lineOf(bad), true, &errb); code != 2 {
 			t.Errorf("%v: exit %d: %s", bad, code, errb.String())
 		}
 	}
@@ -176,7 +176,7 @@ func TestLiveStepChecksAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	errb.Reset()
-	if _, code := suiteLive(buildSuite(c2, filepath.Dir(changed), ".", modeKeyed), "run", args, true, &errb); code != 2 {
+	if _, code := suiteLive(buildSuite(c2, filepath.Dir(changed), ".", modeKeyed), lineOf(args), true, &errb); code != 2 {
 		t.Errorf("a changed config ran on the old code: %s", errb.String())
 	}
 }
@@ -195,19 +195,26 @@ func TestSuiteLive(t *testing.T) {
 	var errb bytes.Buffer
 	check := func(cmd string, args []string, refuse bool) int {
 		errb.Reset()
-		_, code := suiteLive(s, cmd, append([]string{cmd}, args...), refuse, &errb)
+		_, code := suiteLive(s, parseCommand(cmd, args), refuse, &errb)
 		return code
 	}
 	for _, args := range [][]string{
 		{"-case", "use/a", "-allow-live", "-estimate-only"},
 		{"-run-dir", "-estimate-only", "-allow-live"},
-		{"-case", "use/a", "x", "-allow-live", "-h"},
 		{"-allow-live=true", "--", "-live-notice", n.Code},
 		{"-live-notice", n.Code},
 	} {
 		if code := check("run", args, false); code != 2 {
 			t.Errorf("run %v: exit %d", args, code)
 		}
+	}
+	// After a positional argument run reads no flag: -allow-live and -h there are arguments, so
+	// the command runs without -allow-live (sax.Main refuses the live cases; a keyed run refuses).
+	if code := check("run", []string{"-case", "use/a", "x", "-allow-live", "-h"}, false); code != 0 {
+		t.Errorf("-allow-live after a positional argument: exit %d", code)
+	}
+	if code := check("run", []string{"-case", "use/a", "x", "-allow-live", "-h"}, true); code != 2 {
+		t.Errorf("a keyed run with -allow-live after a positional argument: exit %d", code)
 	}
 	if code := check("run", []string{"-allow-live", "-live-notice", n.Code}, true); code != 0 || !strings.Contains(errb.String(), "this command uses") {
 		t.Errorf("the default cap's code: exit %d: %s", code, errb.String())

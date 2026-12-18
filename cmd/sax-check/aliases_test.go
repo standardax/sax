@@ -110,7 +110,7 @@ func canonical(o op) op {
 		if i < 0 {
 			return o
 		}
-		p, err := takePillarFlags(o.Args[:i], suiteFlags)
+		p, err := takePillarFlags(o.Args[:i], suiteFlags, "")
 		if err != nil || len(p.rest) > 0 {
 			return o
 		}

@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -84,7 +86,7 @@ func TestHostedLines(t *testing.T) {
 				t.Errorf("%s: the check refuses it: %s", l.old, errb.String())
 			}
 		case opSuite:
-			cmd, args := suiteCommand(o), suiteArgs(o)
+			cmd, args := suiteCommand(o), suiteLineOf(o).cmd.args
 			for _, a := range args {
 				if n, _, _, ok := flagName(a); ok && !sax[cmd][n] && !takenBySuite[n] {
 					t.Errorf("%s: sax %s takes no -%s", l.old, cmd, n)
@@ -109,7 +111,7 @@ func TestHostedLines(t *testing.T) {
 func TestV2SuiteDir(t *testing.T) {
 	cfg, _ := filepath.Abs(filepath.Join("..", "..", "examples", "v2", "acme-mail", "sax.yaml"))
 	var out, errb bytes.Buffer
-	code := runCasesCmd(context.Background(), casesFlags{}, cfg, []string{"run", "-all", "-estimate-only", "-suite-dir", t.TempDir()}, &out, &errb)
+	code := runCasesCmd(context.Background(), casesFlags{}, cfg, lineOf([]string{"run", "-all", "-estimate-only", "-suite-dir", t.TempDir()}), &out, &errb)
 	if code != 2 || !strings.Contains(errb.String(), "its own folder") {
 		t.Errorf("outside: %d %s", code, errb.String())
 	}
@@ -120,7 +122,7 @@ func TestV2SuiteDir(t *testing.T) {
 		t.Error("within")
 	}
 	// A vendor.json of tasks run keyless always gets run's -keyless first, whatever its flags hold.
-	p, err := prepareSuiteCommand(&Config{}, modeKeyless, "run", []string{"-run-dir", "-keyless"}, ".", &out)
+	p, err := prepareSuiteCommand(&Config{}, modeKeyless, parseCommand("run", []string{"-run-dir", "-keyless"}), ".", &out)
 	if fw := p.forwarded("."); err != nil || slices.Index(fw, "-keyless") > slices.Index(fw, "-run-dir") {
 		t.Errorf("keyless tasks: %v %v", p.forwarded("."), err)
 	}
@@ -130,16 +132,118 @@ func TestV2SuiteDir(t *testing.T) {
 // none; an explicit -parallel (hosted's) stands; other commands get none.
 func TestConfigParallel(t *testing.T) {
 	c := &saxconfig.Config{Vendor: &checkconfig.Config{Limits: &checkconfig.LimitsConf{Parallel: 3}}}
-	if got := configParallel(c, "run", []string{"-all"}); strings.Join(got, " ") != "-parallel 3" {
+	if got := configParallel(c, parseCommand("run", []string{"-all"})); strings.Join(got, " ") != "-parallel 3" {
 		t.Errorf("no -parallel: %v", got)
 	}
-	if got := configParallel(c, "run", []string{"-all", "-parallel", "2"}); got != nil {
+	if got := configParallel(c, parseCommand("run", []string{"-all", "-parallel", "2"})); got != nil {
 		t.Errorf("explicit -parallel: %v", got)
 	}
-	if got := configParallel(c, "validate", nil); got != nil {
+	if got := configParallel(c, parseCommand("validate", nil)); got != nil {
 		t.Errorf("validate: %v", got)
 	}
-	if got := configParallel(&saxconfig.Config{Vendor: &checkconfig.Config{}}, "run", nil); got != nil {
+	if got := configParallel(&saxconfig.Config{Vendor: &checkconfig.Config{}}, parseCommand("run", nil)); got != nil {
 		t.Errorf("no limits: %v", got)
+	}
+}
+
+// TestHostedLinesThroughEntry: each line hosted runs goes through entry, as hosted calls it, to
+// the operation it always ran (a stand-in runs it): the command's own parse reads every flag with
+// the value hosted gave it; stdout is the command's alone; stderr has only note: lines (one for an
+// old form, none for a line that keeps its form or a new form); and the command's exit code (0,
+// 1, 2 or 3) is entry's, never 4 or 5 without --fail-on.
+func TestHostedLinesThroughEntry(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{"tasks.json": examplePath, "suite.json": filepath.Join("..", "..", "examples", "config", "vendor.json")}
+	paths := map[string]string{}
+	for name, src := range files {
+		b, err := os.ReadFile(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		paths[name] = filepath.Join(dir, name)
+		if err := os.WriteFile(paths[name], b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var ran []op
+	code := 0
+	old := execOp
+	defer func() { execOp = old }()
+	execOp = func(_ context.Context, o op, stdout, stderr io.Writer) int {
+		ran = append(ran, o)
+		fmt.Fprintln(stdout, "the command's own output")
+		return code
+	}
+	lines := func(l string) []string {
+		var out []string
+		for _, a := range strings.Fields(l) {
+			if p, ok := paths[a]; ok {
+				a = p
+			}
+			out = append(out, a)
+		}
+		return out
+	}
+	// Each flag hosted gives, as the command's parse reads it.
+	want := map[string]string{"run-dir": "out", "max-usd": "3", "harness": "claude-code", "model": "M", "n": "2",
+		"parallel": "2", "label": "axhub=run", "live-notice": "C", "judge-model": "M", "judge-key-env": "E", "case": "C", "base": "main"}
+	for _, l := range hostedLines {
+		for _, form := range []string{l.old, l.now} {
+			if form == "" {
+				continue
+			}
+			for _, code = range []int{0, 1, 2, 3} {
+				ran = nil
+				var out, errb bytes.Buffer
+				got := entry(context.Background(), lines(form), &out, &errb)
+				if got != code || len(ran) != 1 {
+					t.Fatalf("%s: exit %d (the command's %d), ran %d: %s", form, got, code, len(ran), errb.String())
+				}
+				if out.String() != "the command's own output\n" {
+					t.Errorf("%s: stdout %q", form, out.String())
+				}
+				notes := strings.Split(strings.TrimSpace(errb.String()), "\n")
+				oldForm := form == l.old && l.now != ""
+				switch {
+				case oldForm && (len(notes) != 1 || !strings.HasPrefix(notes[0], "note: ")):
+					t.Errorf("%s: stderr %q, want one note", form, errb.String())
+				case !oldForm && errb.Len() != 0:
+					t.Errorf("%s: stderr %q, want none", form, errb.String())
+				}
+			}
+			o := ran[0]
+			switch o.Handler {
+			case opCheck:
+				p, ok := parsedCheck(o.Args)
+				if !ok || p.runDir != "out" || p.maxUSD != 3 || p.n != 2 || p.parallel != 2 || !p.yes || p.saxDir != "D" {
+					t.Errorf("%s: the check reads %+v (ok %v)", form, p, ok)
+				}
+			case opSuite:
+				sl := suiteLineOf(o)
+				if sl.own.err != nil || sl.own.value("mode") != modeCases || sl.own.value("sax-dir") != "D" || sl.own.value("config") != paths["suite.json"] {
+					t.Errorf("%s: suite's flags read %+v", form, sl.own)
+				}
+				c := sl.cmd
+				if c.err != nil || c.help || len(c.pos) > 0 {
+					t.Errorf("%s: the command's parse: err %v help %v positional %q", form, c.err, c.help, c.pos)
+				}
+				for _, f := range c.flags {
+					if w, ok := want[f.name]; ok && f.value != w {
+						t.Errorf("%s: -%s reads %q, hosted gave %q", form, f.name, f.value, w)
+					}
+				}
+				for _, b := range []string{"require-samples", "keyless", "allow-live", "yes"} {
+					if strings.Contains(form, "-"+b+" ") && !c.on(b) {
+						t.Errorf("%s: -%s isn't on", form, b)
+					}
+				}
+			case opLiveNotice:
+				if !slices.Equal(o.Args, lines("-config tasks.json -mode keyed -max-usd 10 -json")) {
+					t.Errorf("%s: live-notice gets %q", form, o.Args)
+				}
+			default:
+				t.Errorf("%s: ran %s", form, o.Handler)
+			}
+		}
 	}
 }

@@ -37,30 +37,27 @@ const suiteDefaultBudgetUSD = 10
 //
 //	sax-check suite -config vendor.json [-mode keyed] [-assert id] [-sax-dir dir] [-inventory file] -- <cmd> [args...]
 func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	var configPath, mode, assertID, saxDir, inventory string
-	var statusOnly bool
+	var own suiteOwn
 	fs := flag.NewFlagSet("sax-check suite", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	fs.StringVar(&configPath, "config", "", "vendor.json (docs/check/config.md)")
-	fs.StringVar(&mode, "mode", modeKeyed, "suite mode: keyed (default), keyless, accountless or pick; cases runs vendor.json's own cases (docs/check/config-suites.md)")
-	fs.StringVar(&assertID, "assert", "", "with -mode keyed, the assertion that decides pass/fail (default api-calls-succeed); others advise")
-	fs.BoolVar(&statusOnly, "status-only", false, "with fix on a task its outcome check doesn't decide (none, or -assert names another check): compare statuses anyway, and say so in fix.json and its report")
-	fs.StringVar(&saxDir, "sax-dir", "", "a sax checkout's module folder, for a sax-check built from it")
-	fs.StringVar(&inventory, "inventory", "", "with -mode pick, an inventory.json (sax-check crawl's) to compare the pick prompts with: a note names each that shares six words in a row with the vendor's pages")
+	own.register(fs)
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
 		return code
 	}
+	configPath, mode, assertID, saxDir, inventory, statusOnly := own.config, own.mode, own.assert, own.saxDir, own.inventory, own.statusOnly
 	subArgs := fs.Args()
+	// The command's line, read once as its parse will: experience and preference by their
+	// commands' names (run and pick), and every guard and cap below decides from it.
+	var line cmdLine
 	if len(subArgs) > 0 {
-		// experience and preference are run and pick: every guard and cap below decides by the
-		// command's own name.
-		subArgs = append([]string{cli.CommandName(subArgs[0])}, subArgs[1:]...)
+		line = parseCommand(subArgs[0], subArgs[1:])
+		subArgs = append([]string{line.name}, subArgs[1:]...)
 	}
 	if mode == modeCases && len(subArgs) == 1 && subArgs[0] == "schema" {
 		stdout.Write(saxconfig.Schema())
 		return 0
 	}
-	if configPath == "" && len(subArgs) > 0 && helpAsked(subArgs[1:]) {
+	if configPath == "" && len(subArgs) > 0 && line.help {
 		// A command's help needs no config: its flags are the same for every suite.
 		if subArgs[0] == "test" {
 			fmt.Fprintln(stdout, "usage: sax-check test [-config F] [-sax-dir dir]: the config's own tests and guard tests, offline")
@@ -79,7 +76,10 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	if abs, err := filepath.Abs(configPath); err == nil {
 		configPath = abs
 	}
-	if code := suitePlanRefused(subArgs[1:], stderr); code != 0 {
+	if line.known && line.err != nil {
+		return refuseUnparsed(line, stderr)
+	}
+	if code := suitePlanRefused(line, stderr); code != 0 {
 		return code
 	}
 	if mode == modeCases {
@@ -87,7 +87,7 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 			fmt.Fprintln(stderr, "-assert and -status-only go with -mode keyed or accountless: a config's cases decide by their own checks")
 			return 2
 		}
-		return runCasesCmd(ctx, casesFlags{saxDir: saxDir, inventory: inventory}, configPath, subArgs, stdout, stderr)
+		return runCasesCmd(ctx, casesFlags{saxDir: saxDir, inventory: inventory}, configPath, line, stdout, stderr)
 	}
 	c, err := LoadConfig(configPath)
 	if err != nil {
@@ -101,7 +101,7 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	for _, w := range c.DropExpired(time.Now()) {
 		fmt.Fprintln(stderr, "warning:", w)
 	}
-	cmdName, cmdArgs, cfgDir := subArgs[0], subArgs[1:], filepath.Dir(configPath)
+	cmdName, cfgDir := line.name, filepath.Dir(configPath)
 	if code := suiteEcho(c, mode, cmdName, inventory, stderr); code != 0 {
 		return code
 	}
@@ -109,22 +109,22 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		return code
 	}
 	assertID = defaultAssert(c, mode, assertID)
-	if code := c.checkStatusOnly(mode, cmdName, cmdArgs, assertID, statusOnly, stderr); code != 0 {
+	if code := c.checkStatusOnly(mode, line, assertID, statusOnly, stderr); code != 0 {
 		return code
 	}
-	plan, err := prepareSuiteCommand(c, mode, cmdName, cmdArgs, cfgDir, stderr)
+	plan, err := prepareSuiteCommand(c, mode, line, cfgDir, stderr)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
-	if code := suitePrices(cmdName, plan.cmdArgs, stderr); code != 0 {
+	if code := suitePrices(line, stderr); code != 0 {
 		return code
 	}
 	if mode == modeKeyed {
 		// vendor.json's credential: every case uses it, so a live one runs only with -allow-live
 		// and the notice's code.
 		var code int
-		if plan.cmdArgs, code = suiteLive(keyedSuite(c, configPath), cmdName, plan.cmdArgs, true, stderr); code != 0 {
+		if plan.cmdArgs, code = suiteLive(keyedSuite(c, configPath), line, true, stderr); code != 0 {
 			return code
 		}
 	}
@@ -171,10 +171,10 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		return 2
 	}
 	if cmdName == "fix" {
-		s.FixNotes = append(s.FixNotes, c.fixNote(mode, assertID, fixTask(c, cmdArgs)))
+		s.FixNotes = append(s.FixNotes, c.fixNote(mode, assertID, fixTask(c, line)))
 		s.FixStatusOnly = statusOnly
 	}
-	if cmdName == "manifest" && mode != modePick && !helpAsked(cmdArgs) && !machineManifest(cmdArgs) {
+	if cmdName == "manifest" && mode != modePick && !line.help && !machineManifest(line) {
 		// The manifest shows each wording whole; this says which sentences are sax-check's own.
 		printPrompts(stdout, promptsIn(c, []string{mode}), c)
 		fmt.Fprintln(stdout)
@@ -182,18 +182,10 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	return cli.Main(forwarded, s)
 }
 
-// machineManifest is whether manifest's args ask for JSON or a diff, whose output is read as it is.
-func machineManifest(args []string) bool {
-	for _, a := range args {
-		if a == "--" {
-			break
-		}
-		name, _, _ := strings.Cut(strings.TrimLeft(a, "-"), "=")
-		if strings.HasPrefix(a, "-") && (name == "json" || name == "diff") {
-			return true
-		}
-	}
-	return false
+// machineManifest is whether manifest's line asks for JSON or a diff, whose output is read as it
+// is.
+func machineManifest(l cmdLine) bool {
+	return l.on("json") || l.given("diff")
 }
 
 // statusOnlyNote is what fix on vendor.json's tasks says about how its runs are decided: by the
@@ -241,8 +233,8 @@ func (c *Config) fixNote(mode, decide string, only *Task) string {
 
 // fixTask is the task fix's -case names (use/<id>), nil when it names none of c's (fix then says
 // so itself).
-func fixTask(c *Config, args []string) *Task {
-	id, ok, err := singleFlagValue(args, "case")
+func fixTask(c *Config, l cmdLine) *Task {
+	id, ok, err := l.single("case")
 	if !ok || err != nil {
 		return nil
 	}
@@ -258,16 +250,16 @@ func fixTask(c *Config, args []string) *Task {
 // check decides), and fix on a task its outcome check doesn't decide without it: a status-only
 // comparison is the person's choice, said in fix.json and its report. fix without its -case (or
 // with -h) is left to fix to answer.
-func (c *Config) checkStatusOnly(mode, cmdName string, args []string, decide string, statusOnly bool, stderr io.Writer) int {
-	if cmdName != "fix" {
+func (c *Config) checkStatusOnly(mode string, l cmdLine, decide string, statusOnly bool, stderr io.Writer) int {
+	if l.name != "fix" {
 		if statusOnly {
 			fmt.Fprintln(stderr, "-status-only goes with fix")
 			return 2
 		}
 		return 0
 	}
-	t := fixTask(c, args)
-	if t == nil || helpAsked(args) {
+	t := fixTask(c, l)
+	if t == nil || l.help {
 		return 0
 	}
 	id := "use/" + t.ID
@@ -330,14 +322,15 @@ func (p suitePlan) forwarded(suiteDir string) []string {
 // prepareSuiteCommand validates forwarded flags (rejecting duplicates and mode contradictions),
 // checks the frozen-cases rule for fix, and resolves the effective suite directory before any
 // .build directory is created.
-func prepareSuiteCommand(c *Config, mode, cmdName string, cmdArgs []string, cfgDir string, stderr io.Writer) (suitePlan, error) {
-	p := suitePlan{cmdName: cmdName, cmdArgs: cmdArgs, suiteDir: cfgDir}
-	opts, err := suiteBudgetOption(cmdName, cmdArgs)
+func prepareSuiteCommand(c *Config, mode string, l cmdLine, cfgDir string, stderr io.Writer) (suitePlan, error) {
+	cmdName := l.name
+	p := suitePlan{cmdName: cmdName, cmdArgs: l.args, suiteDir: cfgDir}
+	opts, err := suiteBudgetOption(l)
 	if err != nil {
 		return p, err
 	}
 	p.opts = opts
-	keylessVal, keylessSet, err := singleBoolFlag(cmdArgs, "keyless")
+	keylessVal, keylessSet, err := l.boolean("keyless")
 	if err != nil {
 		return p, err
 	}
@@ -346,13 +339,12 @@ func prepareSuiteCommand(c *Config, mode, cmdName string, cmdArgs []string, cfgD
 		if keylessSet && !keylessVal {
 			return p, fmt.Errorf("-mode keyless cannot be combined with -keyless=false")
 		}
-		// Always, ahead of the command's own flags: a -keyless found among them may be another
-		// flag's value (-run-dir -keyless), which run's parse wouldn't take as the flag.
+		// Always, ahead of the command's own flags: no later -keyless can turn it off.
 		p.injectKeyless = true
 	case mode != modeKeyless && keylessSet && keylessVal:
 		return p, fmt.Errorf("-keyless can only be used with -mode keyless")
 	}
-	baseVal, _, err := singleFlagValue(cmdArgs, "base")
+	baseVal, _, err := l.single("base")
 	if err != nil {
 		return p, err
 	}
@@ -361,10 +353,10 @@ func prepareSuiteCommand(c *Config, mode, cmdName string, cmdArgs []string, cfgD
 			return p, err
 		}
 	}
-	if p.injectRunners, err = suiteRunners(c, mode, cmdName, cmdArgs); err != nil {
+	if p.injectRunners, err = suiteRunners(c, mode, l); err != nil {
 		return p, err
 	}
-	explicitDir, hasDir, err := singleFlagValue(cmdArgs, "suite-dir")
+	explicitDir, hasDir, err := l.single("suite-dir")
 	if err != nil {
 		return p, err
 	}
@@ -381,28 +373,28 @@ func prepareSuiteCommand(c *Config, mode, cmdName string, cmdArgs []string, cfgD
 	}
 	p.injectSuiteDir = true
 	// An estimate or the flags' help starts no sandbox: no build module, no -sax-dir.
-	estimate, _, err := singleBoolFlag(cmdArgs, "estimate-only") // its value: -estimate-only=false runs
+	estimate, _, err := l.boolean("estimate-only") // its value: -estimate-only=false runs
 	if err != nil {
 		return p, err
 	}
-	p.needBuild = needsBuildModule(cmdName) && !estimate && !helpAsked(cmdArgs)
+	p.needBuild = needsBuildModule(cmdName) && !estimate && !l.help
 	return p, nil
 }
 
 // suiteRunners is the -runners suite -mode pick passes the pick command from vendor.json's
 // pick.runners, as harness=model pairs: "" without pick.runners, or when the command's own flags
 // choose the harnesses or models (-harness, -model, -runners) or classify saved answers
-// (-reclassify).
-func suiteRunners(c *Config, mode, cmdName string, cmdArgs []string) (string, error) {
-	if mode != modePick || cmdName != "pick" || c.Pick == nil || c.Pick.Runners == nil || helpAsked(cmdArgs) {
+// (-reclassify, as its value reads: -reclassify=false runs the configured runners).
+func suiteRunners(c *Config, mode string, l cmdLine) (string, error) {
+	if mode != modePick || l.name != "pick" || c.Pick == nil || c.Pick.Runners == nil || l.help {
 		return "", nil
 	}
 	for _, f := range []string{"harness", "model", "runners"} {
-		if _, has, err := singleFlagValue(cmdArgs, f); err != nil || has {
+		if _, has, err := l.single(f); err != nil || has {
 			return "", err
 		}
 	}
-	if _, has, err := singleBoolFlag(cmdArgs, "reclassify"); err != nil || has {
+	if re, _, err := l.boolean("reclassify"); err != nil || re {
 		return "", err
 	}
 	var pairs []string
@@ -410,19 +402,6 @@ func suiteRunners(c *Config, mode, cmdName string, cmdArgs []string) (string, er
 		pairs = append(pairs, r.Harness+"="+r.Model)
 	}
 	return strings.Join(pairs, ","), nil
-}
-
-// helpAsked is whether args ask the forwarded command for its flags' help.
-func helpAsked(args []string) bool {
-	for _, a := range args {
-		if a == "--" {
-			break
-		}
-		if slices.Contains([]string{"-h", "-help", "--help", "--h"}, a) {
-			return true
-		}
-	}
-	return false
 }
 
 // defaultAssert is the assertion that decides a sax-check suite run: -assert's, else task-outcome
@@ -545,12 +524,13 @@ func checkBuildIgnored(cfgDir string) error {
 // suiteBudgetOption sets sax.Budget from -max-usd (if positive), or suiteDefaultBudgetUSD for paid
 // commands (run, fix, pick) when no -max-usd was passed, so those never run uncapped (judge takes no
 // budget).
-func suiteBudgetOption(cmd string, args []string) ([]sax.Option, error) {
-	raw, present, err := singleFlagValue(args, "max-usd")
+func suiteBudgetOption(l cmdLine) ([]sax.Option, error) {
+	cmd := l.name
+	raw, present, err := l.single("max-usd")
 	if err != nil {
 		return nil, err
 	}
-	if _, planned, _ := singleFlagValue(args, "plan"); !present && planned {
+	if plan, planned, _ := l.single("plan"); !present && planned && plan != "" { // -plan= is no plan
 		return nil, nil // the plan caps the command: what's left of it
 	}
 	if !present {
@@ -572,18 +552,18 @@ func suiteBudgetOption(cmd string, args []string) ([]sax.Option, error) {
 // suitePrices refuses, before the suite is built or a live-key notice stated, a run, fix or pick
 // whose -prices the command itself would refuse (cli.CheckPrices: custom prices without the
 // -confirm-prices of their notice). A table it can't read here is left to the command.
-func suitePrices(cmdName string, args []string, stderr io.Writer) int {
-	if cmdName != "run" && cmdName != "fix" && cmdName != "pick" {
+func suitePrices(l cmdLine, stderr io.Writer) int {
+	if l.name != "run" && l.name != "fix" && l.name != "pick" {
 		return 0
 	}
-	file, _, err := singleFlagValue(args, "prices")
+	file, _, err := l.single("prices")
 	if err == nil && file != "" {
 		if _, serr := os.Stat(file); serr != nil {
 			return 0
 		}
 	}
-	confirm, _, cerr := singleFlagValue(args, "confirm-prices")
-	estimate, _, eerr := singleBoolFlag(args, "estimate-only")
+	confirm, _, cerr := l.single("confirm-prices")
+	estimate, _, eerr := l.boolean("estimate-only")
 	if err := errors.Join(err, cerr, eerr); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
@@ -594,81 +574,6 @@ func suitePrices(cmdName string, args []string, stderr io.Writer) int {
 		return code
 	}
 	return 0
-}
-
-// singleFlagValue scans args before "--" for -name v, --name v, -name=v or --name=v and rejects
-// missing values or duplicate occurrences so wrapper checks and cli.Main always see the same value.
-func singleFlagValue(args []string, name string) (string, bool, error) {
-	var val string
-	found := false
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		if a == "--" {
-			break
-		}
-		switch {
-		case a == "-"+name || a == "--"+name:
-			if i+1 >= len(args) {
-				return "", false, fmt.Errorf("-%s needs a value", name)
-			}
-			if found {
-				return "", false, fmt.Errorf("-%s specified more than once", name)
-			}
-			val = args[i+1]
-			found = true
-			i++
-		case strings.HasPrefix(a, "-"+name+"="):
-			if found {
-				return "", false, fmt.Errorf("-%s specified more than once", name)
-			}
-			val = strings.TrimPrefix(a, "-"+name+"=")
-			found = true
-		case strings.HasPrefix(a, "--"+name+"="):
-			if found {
-				return "", false, fmt.Errorf("-%s specified more than once", name)
-			}
-			val = strings.TrimPrefix(a, "--"+name+"=")
-			found = true
-		}
-	}
-	return val, found, nil
-}
-
-// singleBoolFlag scans args before "--" for a boolean flag (-name, --name, -name=v, --name=v) and
-// rejects invalid values or duplicate occurrences.
-func singleBoolFlag(args []string, name string) (bool, bool, error) {
-	var val bool
-	found := false
-	for _, a := range args {
-		if a == "--" {
-			break
-		}
-		var raw string
-		matched := false
-		switch {
-		case a == "-"+name || a == "--"+name:
-			raw = "true"
-			matched = true
-		case strings.HasPrefix(a, "-"+name+"="):
-			raw = strings.TrimPrefix(a, "-"+name+"=")
-			matched = true
-		case strings.HasPrefix(a, "--"+name+"="):
-			raw = strings.TrimPrefix(a, "--"+name+"=")
-			matched = true
-		}
-		if !matched {
-			continue
-		}
-		if found {
-			return false, false, fmt.Errorf("-%s specified more than once", name)
-		}
-		b, err := strconv.ParseBool(raw)
-		if err != nil {
-			return false, false, fmt.Errorf("-%s %q: want true or false", name, raw)
-		}
-		val, found = b, true
-	}
-	return val, found, nil
 }
 
 // suiteEcho runs the pick prompts' echo check for suite -mode pick -- pick: against -inventory,
@@ -720,8 +625,8 @@ type casesFlags struct {
 // (import a recorded run), outcomes (a run folder's case outcomes and their judges' calibration)
 // and schema (the JSON Schema). It loads no hook: sax-check runs no suite
 // code.
-func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []string, stdout, stderr io.Writer) int {
-	if args[0] == "schema" {
+func runCasesCmd(ctx context.Context, f casesFlags, configPath string, l cmdLine, stdout, stderr io.Writer) int {
+	if l.name == "schema" {
 		stdout.Write(saxconfig.Schema())
 		return 0
 	}
@@ -733,13 +638,13 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 	for _, w := range c.Warnings {
 		fmt.Fprintf(stderr, "warning: %s: %s\n", w.Path, w.Message)
 	}
-	switch args[0] {
+	switch l.name {
 	case "test":
 		return runConfigTests(c, stdout)
 	case "samples":
-		return runSamplesCmd(c, args[1:], stdout, stderr)
+		return runSamplesCmd(c, l.args, stdout, stderr)
 	case "outcomes":
-		return runOutcomesCmd(args[1:], stdout, stderr)
+		return runOutcomesCmd(l.args, stdout, stderr)
 	case "plan":
 		ids := slices.Sorted(maps.Keys(c.Steps))
 		for _, id := range ids {
@@ -753,23 +658,15 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 		}
 		return 0
 	}
-	cmdName, cmdArgs := args[0], args[1:]
+	if l.known && l.err != nil {
+		return refuseUnparsed(l, stderr)
+	}
+	cmdName := l.name
 	cfgDir := filepath.Dir(configPath)
-	help := helpAsked(cmdArgs)
-	requireSamples, err := takeBoolFlag(&cmdArgs, "require-samples")
-	if err != nil || requireSamples && cmdName != "validate" {
-		fmt.Fprintln(stderr, "-require-samples goes with validate, once")
-		return 2
-	}
-	live, _, err := singleBoolFlag(cmdArgs, "live")
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 2
-	}
-	live = live && cmdName == "validate"
-	if requireSamples && live {
-		fmt.Fprintln(stderr, "-require-samples checks the recorded samples offline: run it apart from validate -live")
-		return 2
+	help := l.help
+	l, requireSamples, live, code := casesValidateFlags(l, stderr)
+	if code != 0 {
+		return code
 	}
 	if f.inventory != "" && cmdName != "pick" {
 		fmt.Fprintln(stderr, "-inventory goes with the pick command")
@@ -781,7 +678,7 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 		}
 	}
 	if cmdName == "fix" {
-		base, _, err := singleFlagValue(cmdArgs, "base")
+		base, _, err := l.single("base")
 		if err != nil {
 			fmt.Fprintln(stderr, err)
 			return 2
@@ -791,20 +688,20 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 			return 2
 		}
 	}
-	fwd, err := casesForward(c, cmdName, cmdArgs, cfgDir)
+	fwd, err := casesForward(c, l, cfgDir)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
-	fwd = append(fwd, configParallel(c, cmdName, cmdArgs)...)
-	if err := capCases(c, cmdName, cmdArgs); err != nil {
+	fwd = append(fwd, configParallel(c, l)...)
+	if err := capCases(c, l); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
 	// A case with a live credential runs only with -allow-live and the notice's code; without
 	// -allow-live, sax.Main refuses those cases and runs the others.
-	var liveCode int
-	if cmdArgs, liveCode = suiteLive(c.Suite, cmdName, cmdArgs, false, stderr); liveCode != 0 {
+	cmdArgs, liveCode := suiteLive(c.Suite, l, false, stderr)
+	if liveCode != 0 {
 		return liveCode
 	}
 	// A command that starts sandboxes needs the proxy: a build carrying it needs nothing more; a
@@ -820,7 +717,7 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 	}
 	defer os.RemoveAll(tmp)
 	buildDir := tmp
-	if (needsBuildModule(cmdName) || live) && !estimateFlag(cmdArgs) && !help {
+	if (needsBuildModule(cmdName) || live) && !l.on("estimate-only") && !help {
 		if err := checkSaxDir(f.saxDir); err != nil {
 			fmt.Fprintln(stderr, err)
 			return 2
@@ -849,12 +746,12 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
-	done, ok := quickMark(cmdName, help, cmdArgs, stderr)
+	done, ok := quickMark(l, stderr)
 	if !ok {
 		return 1
 	}
 	defer done()
-	code := cli.Main(append(fwd, cmdArgs...), cs)
+	code = cli.Main(append(fwd, cmdArgs...), cs)
 	if cmdName == "validate" && !help && !live && len(c.Findings) > 0 {
 		fmt.Fprintf(stdout, "%d findings in the files beside vendor.json (listed first)\n", len(c.Findings))
 		if code == 0 {
@@ -870,11 +767,34 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 	return code
 }
 
+// casesValidateFlags takes validate's -require-samples (sax-check's own: the command never sees
+// it) out of l, and reads -live: validate -live with -require-samples is refused (exit 2).
+func casesValidateFlags(l cmdLine, stderr io.Writer) (cmdLine, bool, bool, int) {
+	requireSamples, _, err := l.boolean("require-samples")
+	if err != nil {
+		fmt.Fprintln(stderr, "-require-samples goes with validate, once")
+		return l, false, false, 2
+	}
+	l = parseCommand(l.name, l.without("require-samples"))
+	live, _, err := l.boolean("live")
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return l, false, false, 2
+	}
+	live = live && l.name == "validate"
+	if requireSamples && live {
+		fmt.Fprintln(stderr, "-require-samples checks the recorded samples offline: run it apart from validate -live")
+		return l, false, false, 2
+	}
+	return l, requireSamples, live, 0
+}
+
 // casesForward is the command and the -suite-dir a config suite's command gets: its folder, unless
 // the command was given one; a v2 config refuses one outside its folder (its files, repo and
 // setup_files, were confined to it when it loaded: a run must read them from there).
-func casesForward(c *saxconfig.Config, cmdName string, cmdArgs []string, cfgDir string) ([]string, error) {
-	dir, has, err := singleFlagValue(cmdArgs, "suite-dir")
+func casesForward(c *saxconfig.Config, l cmdLine, cfgDir string) ([]string, error) {
+	cmdName := l.name
+	dir, has, err := l.single("suite-dir")
 	switch {
 	case err != nil:
 		return nil, err
@@ -888,11 +808,11 @@ func casesForward(c *saxconfig.Config, cmdName string, cmdArgs []string, cfgDir 
 
 // configParallel is the -parallel a config's limits.parallel gives run when the command
 // gives none (an explicit -parallel stands as given); nothing otherwise.
-func configParallel(c *saxconfig.Config, cmdName string, cmdArgs []string) []string {
-	if cmdName != "run" || c.Vendor == nil || c.Vendor.Limits == nil || c.Vendor.Limits.Parallel <= 0 {
+func configParallel(c *saxconfig.Config, l cmdLine) []string {
+	if l.name != "run" || c.Vendor == nil || c.Vendor.Limits == nil || c.Vendor.Limits.Parallel <= 0 {
 		return nil
 	}
-	if _, given, _ := singleFlagValue(cmdArgs, "parallel"); given {
+	if l.given("parallel") {
 		return nil
 	}
 	return []string{"-parallel", strconv.Itoa(c.Vendor.Limits.Parallel)}
@@ -941,28 +861,6 @@ func runConfigTests(c *saxconfig.Config, stdout io.Writer) int {
 	return 0
 }
 
-// takeBoolFlag removes a boolean flag sax-check reads itself (-name, --name, -name=v) from args
-// before "--", and reports its value; given twice is an error.
-func takeBoolFlag(args *[]string, name string) (bool, error) {
-	val, found, err := singleBoolFlag(*args, name)
-	if err != nil || !found {
-		return false, err
-	}
-	var out []string
-	for i, a := range *args {
-		if a == "--" {
-			out = append(out, (*args)[i:]...)
-			break
-		}
-		if a == "-"+name || a == "--"+name || strings.HasPrefix(a, "-"+name+"=") || strings.HasPrefix(a, "--"+name+"=") {
-			continue
-		}
-		out = append(out, a)
-	}
-	*args = out
-	return val, nil
-}
-
 // casesEcho runs the pick prompts' echo check over every pick study of a config suite, against
 // -inventory, as -mode pick does for sax-check's pick (suiteEcho): a note when there's none.
 func casesEcho(c *saxconfig.Config, inventory string, stderr io.Writer) int {
@@ -981,8 +879,8 @@ func casesEcho(c *saxconfig.Config, inventory string, stderr io.Writer) int {
 
 // capCases caps a paid command on a config suite as sax-check's other suite modes do: at the
 // config's budget, else -max-usd, else sax-check's default (suiteBudgetOption).
-func capCases(c *saxconfig.Config, cmdName string, cmdArgs []string) error {
-	opts, err := suiteBudgetOption(cmdName, cmdArgs)
+func capCases(c *saxconfig.Config, l cmdLine) error {
+	opts, err := suiteBudgetOption(l)
 	if err != nil || len(opts) == 0 {
 		return err
 	}
@@ -995,13 +893,6 @@ func capCases(c *saxconfig.Config, cmdName string, cmdArgs []string) error {
 		}
 	}
 	return nil
-}
-
-// estimateFlag is whether args ask for an estimate only: the flag's value, not its presence
-// (-estimate-only=false runs).
-func estimateFlag(args []string) bool {
-	v, _, _ := singleBoolFlag(args, "estimate-only")
-	return v
 }
 
 // sameCommit is whether two revisions name one commit in dir's repository (false outside git or
@@ -1129,9 +1020,8 @@ func runSamplesCmd(c *saxconfig.Config, args []string, stdout, stderr io.Writer)
 
 // suitePlanRefused refuses, before anything else runs or prints a live-key notice, a sax command
 // given -plan with -allow-live: a live key is never under a plan.
-func suitePlanRefused(args []string, stderr io.Writer) int {
-	_, planned, _ := singleFlagValue(args, "plan")
-	if live, _, _ := singleBoolFlag(args, "allow-live"); planned && live {
+func suitePlanRefused(l cmdLine, stderr io.Writer) int {
+	if l.given("plan") && l.on("allow-live") {
 		fmt.Fprintln(stderr, "refused: -allow-live under a plan: a live key is the person's to allow for each command, with its own cap, outside a plan")
 		return 2
 	}

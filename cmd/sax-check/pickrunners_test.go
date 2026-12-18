@@ -167,15 +167,19 @@ func TestReportPickRowsPerPair(t *testing.T) {
 func TestSuiteRunners(t *testing.T) {
 	c := examplePairs(t)
 	want := "agy=gemini-4-hydrogen-medium,agy=gemini-4-neon-medium,claude-code=claude-sonnet-5-5"
-	if got, err := suiteRunners(c, modePick, "pick", []string{"-estimate-only"}); err != nil || got != want {
+	if got, err := suiteRunners(c, modePick, parseCommand("pick", []string{"-estimate-only"})); err != nil || got != want {
 		t.Errorf("%q %v", got, err)
 	}
 	for _, args := range [][]string{{"-harness", "agy"}, {"-model", "m"}, {"-runners", "agy=m"}, {"-reclassify"}, {"-h"}} {
-		if got, err := suiteRunners(c, modePick, "pick", args); err != nil || got != "" {
+		if got, err := suiteRunners(c, modePick, parseCommand("pick", args)); err != nil || got != "" {
 			t.Errorf("%v: %q %v", args, got, err)
 		}
 	}
-	if got, _ := suiteRunners(c, modeKeyed, "run", nil); got != "" {
+	// -reclassify=false runs the study: the configured runners still run it.
+	if got, err := suiteRunners(c, modePick, parseCommand("pick", []string{"-reclassify=false"})); err != nil || got != want {
+		t.Errorf("-reclassify=false: %q %v", got, err)
+	}
+	if got, _ := suiteRunners(c, modeKeyed, parseCommand("run", nil)); got != "" {
 		t.Errorf("run: %q", got)
 	}
 }

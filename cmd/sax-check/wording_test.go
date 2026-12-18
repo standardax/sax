@@ -192,7 +192,7 @@ func TestPromptWarnings(t *testing.T) {
 
 func TestMachineManifest(t *testing.T) {
 	for args, want := range map[string]bool{"-json": true, "--json=true": true, "-diff old.json": true, "-v": false, "": false, "-- -json": false} {
-		if got := machineManifest(strings.Fields(args)); got != want {
+		if got := machineManifest(parseCommand("manifest", strings.Fields(args))); got != want {
 			t.Errorf("%q: %v", args, got)
 		}
 	}

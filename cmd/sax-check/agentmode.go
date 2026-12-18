@@ -58,6 +58,7 @@ var ownFormat = []string{"config", "doctor", "instructions"}
 func takeGlobalFlags(args []string) (globalFlags, []string, error) {
 	g := globalFlags{format: "text"}
 	own := false
+	vals := forwardedValues(args) // a forwarded flag's value is never a global flag
 	for i := 0; i < len(args); i++ {
 		n, _, hasV, ok := flagName(args[i])
 		if !ok || n != "format" && n != "non-interactive" && n != "quick" {
@@ -73,6 +74,9 @@ func takeGlobalFlags(args []string) (globalFlags, []string, error) {
 	for i := 0; i < len(args); i++ {
 		name, value, hasValue, ok := flagName(args[i])
 		switch {
+		case vals[i]:
+			rest = append(rest, args[i])
+			continue
 		case args[i] == "--":
 			return g, append(rest, args[i:]...), nil // a suite's command's own arguments
 		case ok && name == "quick" && (!hasValue || value == "true" || value == "false"):
@@ -274,16 +278,16 @@ func envelopeOf(exit int, stderrText string, usage bool) envelope {
 
 // runJSON runs args with --format json: the command's output captured, then stdout one
 // document and, when it failed, stderr one envelope.
-func runJSON(ctx context.Context, args []string, notes []string, g globalFlags, stdout, stderr io.Writer) int {
+func runJSON(ctx context.Context, args []string, o op, oerr error, notes []string, g globalFlags, stdout, stderr io.Writer) int {
 	var out, errw capWriter
 	usage := false
-	if _, err := commandOp(args, defaultLowering); err != nil {
+	if oerr != nil {
 		usage = true
-		fmt.Fprintln(&errw, err)
+		fmt.Fprintln(&errw, oerr)
 	}
 	code := 2
 	if !usage {
-		code = g.failOn.apply(g.failOp, g.failDir, runCaptured(ctx, args, &out, &errw), &errw)
+		code = g.failOn.apply(g.failOp, g.failDir, runCaptured(ctx, o, &out, &errw), &errw)
 	}
 	if out.cut {
 		code = cutResult(code, &errw)
@@ -313,7 +317,7 @@ func runJSON(ctx context.Context, args []string, notes []string, g globalFlags, 
 
 // runCaptured runs args with os.Stdout and os.Stderr captured into out and errw; a panic is the
 // command's failure (exit 1), said on errw, and the streams are put back either way.
-func runCaptured(ctx context.Context, args []string, out, errw io.Writer) (code int) {
+func runCaptured(ctx context.Context, o op, out, errw io.Writer) (code int) {
 	wo, we, restore, err := captureStd(out, errw)
 	if err != nil {
 		fmt.Fprintln(errw, err)
@@ -326,14 +330,15 @@ func runCaptured(ctx context.Context, args []string, out, errw io.Writer) (code 
 			code = 1
 		}
 	}()
-	return run(ctx, args, wo, we)
+	return execOp(ctx, o, wo, we)
 }
 
 // runOwnJSON runs a command that writes its own JSON (config, doctor, instructions): its stdout as
 // it is, or, when it wrote none, a result; and on a failure stderr's text as one envelope.
 func runOwnJSON(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	var out, errw capWriter
-	code := runCaptured(ctx, args, &out, &errw)
+	o, _ := commandOp(args, defaultLowering) // config, doctor and instructions: their own entry points
+	code := runCaptured(ctx, o, &out, &errw)
 	text := strings.TrimSpace(out.String())
 	usage := code == 2 && text == "" // as the command printed it, before a cut clears it
 	if out.cut {

@@ -102,9 +102,14 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	var notes []string
 	given := args
-	deprecated, isOld := modernize(args, kindOfFile)
+	// The line is lowered once (its config's kind read once): the note, --quick, --fail-on and
+	// the run all use this operation.
+	low := defaultLowering
+	low.kindOf = memoKind(kindOfFile)
+	deprecated, isOld := modernize(args, low.kindOf)
+	o, oerr := commandOp(args, low)
 	if err == nil {
-		args, err = withQuick(args, g.quick, &notes) // the quick plan first: said before anything runs
+		o, err = withQuick(o, oerr, g.quick, &notes) // the quick plan first: said before anything runs
 	}
 	if isOld && err == nil {
 		notes = append(notes, deprecationNote(given, deprecated))
@@ -114,7 +119,7 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	if err == nil && len(g.failOn.thresholds) > 0 {
 		var said bytes.Buffer // its notes go with the others: in JSON, warnings
-		g.failOp, g.failDir, err = failOnTarget(args, g.failOn, &said)
+		g.failOp, g.failDir, err = failOnTarget(o, oerr, g.failOn, &said)
 		for _, l := range strings.Split(strings.TrimSpace(said.String()), "\n") {
 			if l != "" {
 				notes = append(notes, l)
@@ -133,7 +138,7 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		setNonInteractive()
 	}
 	if g.format == "json" && (len(args) == 0 || !slices.Contains(ownFormat, args[0])) {
-		return runJSON(ctx, args, notes, g, stdout, stderr)
+		return runJSON(ctx, args, o, oerr, notes, g, stdout, stderr)
 	}
 	if g.format == "json" {
 		return runOwnJSON(ctx, args, stdout, stderr)
@@ -141,47 +146,76 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	for _, n := range notes {
 		fmt.Fprintln(stderr, n)
 	}
-	return g.failOn.apply(g.failOp, g.failDir, run(ctx, args, stdout, stderr), stderr)
+	return g.failOn.apply(g.failOp, g.failDir, runLowered(ctx, o, oerr, stdout, stderr), stderr)
 }
 
-// withQuick is args made quick (quickOp: as suite's own arguments, the plan a note) under --quick,
-// and refuses, either way, a report that mixes quick and full run folders and a full run into a
-// quick run's folder.
-func withQuick(args []string, quick bool, notes *[]string) ([]string, error) {
-	o, err := commandOp(args, defaultLowering)
-	if err != nil {
-		if quick {
-			return args, err
+// memoKind is kindOf read once per path: a command line's config is read for its kind once.
+func memoKind(kindOf func(string) (string, error)) func(string) (string, error) {
+	type res struct {
+		kind string
+		err  error
+	}
+	seen := map[string]res{}
+	return func(path string) (string, error) {
+		if r, ok := seen[path]; ok {
+			return r.kind, r.err
 		}
-		return args, nil // the command says its own error
+		k, err := kindOf(path)
+		seen[path] = res{k, err}
+		return k, err
+	}
+}
+
+// runLowered runs a lowered operation: a lowering's error is a usage error.
+func runLowered(ctx context.Context, o op, oerr error, stdout, stderr io.Writer) int {
+	if oerr != nil {
+		fmt.Fprintln(stderr, oerr)
+		return 2
+	}
+	return execOp(ctx, o, stdout, stderr)
+}
+
+// execOp runs entry's operation once every guard passed: runOp; tests stand in for it, to see
+// what a command line runs and how entry passes its output and exit code on.
+var execOp = runOp
+
+// withQuick is o made quick (quickOp, the plan a note) under --quick, and refuses, either way, a
+// report that mixes quick and full run folders and a full run into a quick run's folder. oerr is
+// o's lowering's error: the command says it, unless --quick needs o.
+func withQuick(o op, oerr error, quick bool, notes *[]string) (op, error) {
+	if oerr != nil {
+		if quick {
+			return o, oerr
+		}
+		return o, nil // the command says its own error
 	}
 	if err := quickRunGuard(o, quick); err != nil {
-		return args, err
+		return o, err
 	}
 	if err := quickReportGuard(o, quick); err != nil || !quick || len(reportDirs(o)) > 0 {
-		return args, err
+		return o, err
 	}
 	var plan strings.Builder
 	qo, err := quickOp(o, &plan)
 	if err != nil {
-		return args, err
+		return o, err
 	}
 	*notes = append(*notes, strings.TrimSpace(plan.String()))
-	return append([]string{"suite"}, qo.Args...), nil
+	return qo, nil
 }
 
 // failOnTarget is the operation --fail-on judges and its run folder: a check (with its report),
 // a run of cases or tasks, or a pick study. Anything else is refused before it runs.
-func failOnTarget(args []string, f failOn, stderr io.Writer) (op, string, error) {
-	o, err := commandOp(args, defaultLowering)
-	if err != nil {
-		return o, "", err
+func failOnTarget(o op, oerr error, f failOn, stderr io.Writer) (op, string, error) {
+	if oerr != nil {
+		return o, "", oerr
 	}
 	c := suiteCommand(o)
 	if o.Handler != opCheck && c != "run" && c != "pick" {
 		return o, "", errors.New("--fail-on goes with a run: the full check, discover probe, report rebuild, experience run or preference run")
 	}
-	if p, _ := parsedCheck(o.Args); o.Handler == opCheck && p.estimateOnly || slices.ContainsFunc(o.Args, func(a string) bool { n, _, _, ok := flagName(a); return ok && n == "estimate-only" }) {
+	// -estimate-only as each parse reads it: -estimate-only=false runs.
+	if p, _ := parsedCheck(o.Args); o.Handler == opCheck && p.estimateOnly || suiteLineOf(o).cmd.on("estimate-only") {
 		return o, "", errors.New("--fail-on judges a run's results: -estimate-only runs nothing")
 	}
 	if err := f.fits(o); err != nil {
@@ -264,7 +298,13 @@ func suiteStep(configPath, mode string, args []string, stderr io.Writer) int {
 		return 2
 	}
 	c.DropExpired(time.Now())
-	suiteDir, opts, err := stepOptions(args)
+	var line cmdLine
+	if len(args) > 0 {
+		if line = parseCommand(args[0], args[1:]); line.known && line.err != nil {
+			return refuseUnparsed(line, stderr)
+		}
+	}
+	suiteDir, opts, err := stepOptions(line)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
@@ -277,10 +317,11 @@ func suiteStep(configPath, mode string, args []string, stderr io.Writer) int {
 	s := buildSuite(c, filepath.Dir(configPath), suiteDir, mode, opts...)
 	if len(args) > 0 && mode == modeKeyed {
 		// A step's -allow-live needs its notice's code too: sax-check passes it; nothing else should.
-		var code int
-		if args, code = suiteLive(s, args[0], args, true, stderr); code != 0 {
+		rest, code := suiteLive(s, line, true, stderr)
+		if code != 0 {
 			return code
 		}
+		args = append([]string{line.name}, rest...)
 	}
 	os.Args = append([]string{"sax-check " + mode}, args...)
 	// sax.Main is cli.Main over the suite lowered: lowered here, so a keyed suite's runs also list
@@ -307,22 +348,27 @@ func stepGuardsLeft(c *Config, args []string) error {
 	return nil
 }
 
-// stepOptions reads a step's arguments for what sax-check itself adds to the suite: its folder
-// (-suite-dir), and what's left of sax-check's -max-usd as the suite's Budget, so it caps what the
-// step's runs spend rather than only gating their estimate.
-func stepOptions(args []string) (suiteDir string, opts []sax.Option, err error) {
+// stepOptions reads a step's line (as its command parses it) for what sax-check itself adds to
+// the suite: its folder (-suite-dir), and what's left of sax-check's -max-usd as the suite's
+// Budget, so it caps what the step's runs spend rather than only gating their estimate. Each is
+// given once.
+func stepOptions(l cmdLine) (suiteDir string, opts []sax.Option, err error) {
 	suiteDir = "."
-	for i := 0; i+1 < len(args); i++ {
-		switch args[i] {
-		case "-suite-dir", "--suite-dir":
-			suiteDir = args[i+1]
-		case "-max-usd", "--max-usd":
-			v, err := strconv.ParseFloat(args[i+1], 64)
-			if err != nil || !(v > 0) || math.IsInf(v, 1) {
-				return "", nil, fmt.Errorf("-max-usd %q: a step needs a positive cap", args[i+1])
-			}
-			opts = append(opts, sax.Budget(v))
+	if d, ok, err := l.single("suite-dir"); err != nil {
+		return "", nil, err
+	} else if ok {
+		suiteDir = d
+	}
+	raw, ok, err := l.single("max-usd")
+	if err != nil {
+		return "", nil, err
+	}
+	if ok {
+		v, err := strconv.ParseFloat(raw, 64)
+		if err != nil || !(v > 0) || math.IsInf(v, 1) {
+			return "", nil, fmt.Errorf("-max-usd %q: a step needs a positive cap", raw)
 		}
+		opts = append(opts, sax.Budget(v))
 	}
 	return suiteDir, opts, nil
 }

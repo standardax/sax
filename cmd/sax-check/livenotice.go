@@ -109,16 +109,18 @@ func checkLive(n LiveNotice, ok, allow bool, given string, refuse, estimate bool
 // suiteLive is the live-key guard for a command forwarded to sax.Main on suite s (sax-check
 // suite's, and sax-check's own steps): it takes -live-notice out of args and checks -allow-live
 // against it (checkLive). refuse: every case uses the live credential (vendor.json's), so a run
-// without -allow-live can't run. Flags are read as sax-check suite reads them (up to "--", any
-// position): a command's own parse never sees -allow-live where this doesn't.
-func suiteLive(s *sax.Suite, cmdName string, args []string, refuse bool, stderr io.Writer) ([]string, int) {
-	given, has, err := singleFlagValue(args, "live-notice")
+// without -allow-live can't run. l is the command's line as its parse reads it (cmdLine): a flag
+// is read where the command reads it, never in a value's place; it returns the command's
+// arguments without -live-notice, sax-check's own.
+func suiteLive(s *sax.Suite, l cmdLine, refuse bool, stderr io.Writer) ([]string, int) {
+	cmdName, args := l.name, l.args
+	given, has, err := l.single("live-notice")
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return args, 2
 	}
-	args = dropFlagValue(args, "live-notice")
-	allow, _, err := singleBoolFlag(args, "allow-live")
+	args = l.without("live-notice")
+	allow, _, err := l.boolean("allow-live")
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return args, 2
@@ -130,7 +132,7 @@ func suiteLive(s *sax.Suite, cmdName string, args []string, refuse bool, stderr 
 	if has && given == "" {
 		given = "-" // given empty: never a code
 	}
-	live, _, err := singleBoolFlag(args, "live")
+	live, _, err := l.boolean("live")
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return args, 2
@@ -139,7 +141,7 @@ func suiteLive(s *sax.Suite, cmdName string, args []string, refuse bool, stderr 
 	switch {
 	case cmdName == "run" || cmdName == "fix":
 		maxUSD = suiteDefaultBudgetUSD
-		if raw, ok, err := singleFlagValue(args, "max-usd"); err != nil {
+		if raw, ok, err := l.single("max-usd"); err != nil {
 			fmt.Fprintln(stderr, err)
 			return args, 2
 		} else if ok {
@@ -153,7 +155,7 @@ func suiteLive(s *sax.Suite, cmdName string, args []string, refuse bool, stderr 
 		return args, 0 // uses no key: -allow-live means nothing to it
 	}
 	n, ok := liveNoticeOf(s, maxUSD, cmdName != "validate")
-	estimate := estimateFlag(args) || helpAsked(args)
+	estimate := l.on("estimate-only") || l.help
 	if code := checkLive(n, ok, allow, given, refuse && cmdName != "validate", estimate, stderr); code != 0 {
 		return args, code
 	}
@@ -161,24 +163,6 @@ func suiteLive(s *sax.Suite, cmdName string, args []string, refuse bool, stderr 
 		fmt.Fprint(stderr, n.text(true))
 	}
 	return args, 0
-}
-
-// dropFlagValue is args without -name v, --name v, -name=v or --name=v before "--".
-func dropFlagValue(args []string, name string) []string {
-	var out []string
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		switch {
-		case a == "--":
-			return append(out, args[i:]...)
-		case a == "-"+name || a == "--"+name:
-			i++
-		case strings.HasPrefix(a, "-"+name+"=") || strings.HasPrefix(a, "--"+name+"="):
-		default:
-			out = append(out, a)
-		}
-	}
-	return out
 }
 
 // runLiveNoticeCmd prints the live-key notice a command would need, offline and free:

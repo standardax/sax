@@ -192,19 +192,19 @@ func TestSuiteCommandFlagsAndDispatch(t *testing.T) {
 	}
 
 	// Budget parsing handles space, '=', 0, duplicates and defaults.
-	if opts, err := suiteBudgetOption("fix", nil); err != nil || len(opts) != 1 {
+	if opts, err := suiteBudgetOption(parseCommand("fix", nil)); err != nil || len(opts) != 1 {
 		t.Errorf("default fix budget: %v %v", opts, err)
 	}
-	if opts, err := suiteBudgetOption("fix", []string{"-max-usd=25"}); err != nil || len(opts) != 1 {
+	if opts, err := suiteBudgetOption(parseCommand("fix", []string{"-max-usd=25"})); err != nil || len(opts) != 1 {
 		t.Errorf("-max-usd=25: %v %v", opts, err)
 	}
-	if opts, err := suiteBudgetOption("fix", []string{"-max-usd", "0"}); err != nil || len(opts) != 0 {
+	if opts, err := suiteBudgetOption(parseCommand("fix", []string{"-max-usd", "0"})); err != nil || len(opts) != 0 {
 		t.Errorf("-max-usd 0: %v %v", opts, err)
 	}
-	if _, err := suiteBudgetOption("fix", []string{"-max-usd", "-5"}); err == nil {
+	if _, err := suiteBudgetOption(parseCommand("fix", []string{"-max-usd", "-5"})); err == nil {
 		t.Errorf("negative -max-usd should fail")
 	}
-	if _, err := suiteBudgetOption("fix", []string{"-max-usd", "0", "-max-usd", "5"}); err == nil {
+	if _, err := suiteBudgetOption(parseCommand("fix", []string{"-max-usd", "0", "-max-usd", "5"})); err == nil {
 		t.Errorf("duplicate -max-usd should fail")
 	}
 
@@ -215,26 +215,26 @@ func TestSuiteCommandFlagsAndDispatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfgDir := t.TempDir()
-	pKeyless, err := prepareSuiteCommand(c, modeKeyless, "run", []string{"-case", "use/extract-invoice"}, cfgDir, io.Discard)
+	pKeyless, err := prepareSuiteCommand(c, modeKeyless, parseCommand("run", []string{"-case", "use/extract-invoice"}), cfgDir, io.Discard)
 	if err != nil || !pKeyless.injectKeyless || !pKeyless.needBuild {
 		t.Fatalf("keyless run plan: %+v err=%v", pKeyless, err)
 	}
 	if fwd := pKeyless.forwarded("/tmp/build"); !slices.Contains(fwd, "-keyless") {
 		t.Errorf("keyless run forwarded args missing -keyless: %v", fwd)
 	}
-	pPin, err := prepareSuiteCommand(c, modeKeyed, "pin", nil, cfgDir, io.Discard)
+	pPin, err := prepareSuiteCommand(c, modeKeyed, parseCommand("pin", nil), cfgDir, io.Discard)
 	if err != nil || pPin.needBuild || pPin.suiteDir != cfgDir || !pPin.injectSuiteDir {
 		t.Errorf("pin plan should target cfgDir without .build: %+v err=%v", pPin, err)
 	}
 	// An estimate or the flags' help builds no module (and needs no -sax-dir).
 	for _, args := range [][]string{{"-case", "use/extract-invoice", "-estimate-only"}, {"-h"}} {
-		pEst, err := prepareSuiteCommand(c, modeKeyed, "fix", args, cfgDir, io.Discard)
+		pEst, err := prepareSuiteCommand(c, modeKeyed, parseCommand("fix", args), cfgDir, io.Discard)
 		if err != nil || pEst.needBuild || pEst.suiteDir != cfgDir || !pEst.injectSuiteDir {
 			t.Errorf("fix %v plan should build nothing: %+v err=%v", args, pEst, err)
 		}
 	}
 	customSuite := t.TempDir()
-	pExplicit, err := prepareSuiteCommand(c, modeKeyed, "run", []string{"-suite-dir", customSuite}, cfgDir, io.Discard)
+	pExplicit, err := prepareSuiteCommand(c, modeKeyed, parseCommand("run", []string{"-suite-dir", customSuite}), cfgDir, io.Discard)
 	if err != nil || pExplicit.needBuild || pExplicit.injectSuiteDir || pExplicit.suiteDir != customSuite {
 		t.Errorf("explicit -suite-dir plan: %+v err=%v", pExplicit, err)
 	}

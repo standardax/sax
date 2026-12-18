@@ -32,7 +32,6 @@ import (
 	"github.com/standardax/sax/internal/optin"
 	pricing "github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/runner"
-	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/saxlock"
 	"github.com/standardax/sax/internal/saxrev"
 	"github.com/standardax/sax/internal/secrets"
@@ -222,13 +221,12 @@ func unlinkedFlags(fs *flag.FlagSet) error {
 // listMain lists the cases a selection chooses, and those it skips, with why.
 func listMain(ctx context.Context, s *suite.Suite, args []string) int {
 	fs := flag.NewFlagSet("list", flag.ContinueOnError)
-	var sel measure.Selection
-	sel.Flags(fs)
-	suiteDir := fs.String("suite-dir", ".", "the suite's package directory (the cases' Sources are relative to it)")
+	var f listFlags
+	f.register(fs)
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
 	}
-	cases, skipped, err := selectCases(s, sel, *suiteDir)
+	cases, skipped, err := selectCases(s, f.sel, *f.suiteDir)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sax:", err)
 		return 2
@@ -245,21 +243,11 @@ func listMain(ctx context.Context, s *suite.Suite, args []string) int {
 // validateMain checks the suite offline (with -judges, also its judged assertions; with -live, each case's Reference against the real product).
 func validateMain(ctx context.Context, s *suite.Suite, args []string) int {
 	fs := flag.NewFlagSet("validate", flag.ContinueOnError)
-	judges := fs.Bool("judges", false, "also grade judged assertions on the empty record and their Examples (a small model spend)")
-	model := fs.String("judge-model", "", "the judge's model (default: sax.lock's, else the provider's: "+llm.DefaultJudgeModel+" for anthropic)")
-	keyEnv := fs.String("judge-key-env", "", "the judge's key: a variable or a secret reference (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)")
-	jsel := judgeFlags(fs)
-	live := fs.Bool("live", false, "also run each case's Reference against the real product, in place of an agent, and require it to pass")
-	runDir := fs.String("run-dir", "", "with -live: a folder for the reference runs (one subfolder per case)")
-	caseID := fs.String("case", "", "with -live: only this case")
-	suiteDir := fs.String("suite-dir", ".", "the suite's package directory")
-	image := fs.String("image", "", "with -live: the image the reference scripts run in (default: sax.lock's Claude Code image, else the built-in one)")
-	verbose := fs.Bool("v", false, "with -live: print every case's checklist, with every judge reason and requirement description")
-	allowLive := fs.Bool("allow-live", false, "with -live: also run cases whose credentials are Live (real money or real data); refused otherwise")
-	calibrateFlag := fs.Bool("calibrate", false, "with -live: also run the no-op agent on each case (it answers and does nothing; no proving check may hold for it), and write calibration.json in -run-dir and the suite's folder: calibrated when every case's no-op run proves nothing and its reference passes")
-	sandboxName := fs.String("sandbox", "", "the sandbox backend to check the cases against: "+strings.Join(sandbox.Backends(), ", ")+" (default: sax.lock's, else the suite's, else docker)")
-	inboxName := fs.String("inbox", "", inboxFlagUsage("the inbox provider to check the cases against"))
-	harnessList := fs.String("harness", "", "the harnesses to check the cases against, comma-separated: "+harness.AgentList()+" (default: the ones sax.lock pins)")
+	var f validateFlags
+	f.register(fs)
+	judges, model, keyEnv, jsel, live, runDir, caseID := f.judges, f.model, f.keyEnv, f.jsel, f.live, f.runDir, f.caseID
+	suiteDir, image, verbose, allowLive, calibrateFlag := f.suiteDir, f.image, f.verbose, f.allowLive, f.calibrate
+	sandboxName, inboxName, harnessList := f.sandbox, f.inbox, f.harnessList
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
 	}
@@ -390,19 +378,12 @@ func withRunDirHistory(history []string, o RunOptions) []string {
 // reportMain aggregates saved runs, compares two run folders (-compare) or prints failing assertions' evidence (-failures).
 func reportMain(ctx context.Context, s *suite.Suite, args []string) int {
 	fs := flag.NewFlagSet("report", flag.ContinueOnError)
-	var o measure.ReportOptions
-	fs.StringVar(&o.GroupBy, "group", "case", "group runs by case, harness, model, wording or any case label")
-	fs.BoolVar(&o.JSON, "json", false, "print JSON")
-	fs.BoolVar(&o.Verbose, "v", false, "print the checklist in detail: each assertion's kind, source and full description, assertions that never applied, each metric's mean, median and range, and each harness's cost and tokens")
-	fs.StringVar(&o.Runs, "runs", "", "write each case run's values as JSON Lines to this file (- for stdout, in place of the report): case, harness, model, wording, folder, suite revision, outcome, cost, and assertions and metrics by name")
-	reportSuiteDir := fs.String("suite-dir", ".", "the suite's package directory, where calibration.json is read from (sax validate -live -calibrate writes it)")
-	failures := fs.Bool("failures", false, "print the evidence behind failed requirements and checks in place of the report: per case, a table of what failed per harness, then each failing assertion with up to 5 sample runs: what it matched or the run's last failed requests and commands, a grading command's outcome, the judge's reason, the reply and the run's files; at most 32 KiB, redacted (-v adds each row's description; -json for JSON)")
-	compare := fs.Bool("compare", false, "compare two run folders, <base> <candidate>: per case and harness, each assertion's passes in both (k/n) and whether it went up or down, from the difference's 95% interval (-json for JSON, with the interval)")
-	var storeSpec string
-	storeFlag(fs, &storeSpec, "where the runs are kept")
+	var f reportFlags
+	f.register(fs)
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
 	}
+	o, reportSuiteDir, failures, compare, storeSpec := f.o, f.suiteDir, f.failures, f.compare, f.storeSpec
 	st, err := CheckStore(storeSpec, fs.Args()...)
 	o.ASCII = measure.PlainTerminal()
 	if err == nil {
@@ -433,32 +414,14 @@ func reportMain(ctx context.Context, s *suite.Suite, args []string) int {
 // pickMain runs the pick studies.
 func pickMain(ctx context.Context, s *suite.Suite, args []string) int {
 	fs := flag.NewFlagSet("pick", flag.ContinueOnError)
-	var o PickOptions
-	fs.StringVar(&o.Study, "study", "", "only this pick study")
-	modes := fs.String("mode", "", "only these modes, comma-separated: "+strings.Join(measure.PickModes, ", ")+" (default: every mode each study enables)")
-	fs.StringVar(&o.RunDir, "run-dir", "", "folder for the runs and pick.json")
-	fs.StringVar(&o.SuiteDir, "suite-dir", ".", "the suite's package directory")
-	harnesses := fs.String("harness", harness.Default, "the agents, comma-separated: "+harness.AgentList())
-	model := fs.String("model", "", "the model, or harness=model,... (default: sax.lock's, else the harness's: agy's pick runs use gemini-4-hydrogen-medium)")
-	runners := fs.String("runners", "", "harness and model pairs, harness=model,..., in place of -harness and -model: each pair runs at its model, whatever sax.lock's, a harness with several models in cells of their own")
-	image := fs.String("image", "", "the agent image, or harness=image,...")
-	keyEnv := fs.String("harness-key-env", "", "the harness key variable, or harness=variable,... (also the memory baseline's key)")
-	var cf ClassifierFlags
-	cf.Register(fs, "the classifier's key: a variable or a secret reference (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)")
-	confirmPrices := pricesFlags(fs, &o.PricesFile, "a JSON price table (USD per million tokens) laid over the built-in one, for "+joinAnd(tokenPricedTitles())+" runs, memory-baseline calls and the classifier")
-	fs.IntVar(&o.Parallel, "parallel", 1, "runs at once")
-	sandboxFlag(fs, &o.Sandbox)
-	resourcesFlag(fs, &o.Resources)
-	var history StringList
-	fs.Var(&history, "history", "a folder of saved pick runs, for the cost estimate (repeatable)")
-	reclassify := fs.Bool("reclassify", false, "classify -run-dir's saved answers again with the suite's current studies (no agent runs) and rewrite its pick.json")
-	var cost CostFlags
-	cost.Flags(fs)
-	var pf PlanFlags
-	pf.Flags(fs)
+	var f pickFlags
+	f.register(fs)
+	modes, harnesses, model, runners, image, keyEnv := f.modes, f.harnesses, f.model, f.runners, f.image, f.keyEnv
+	confirmPrices, reclassify := f.confirmPrices, f.reclassify
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
 	}
+	o, cf, history, cost, pf := f.o, f.cf, f.history, f.cost, f.pf
 	if err := cf.Check(); err != nil {
 		fmt.Fprintln(os.Stderr, "sax:", err)
 		return 2
@@ -564,19 +527,13 @@ func pickMain(ctx context.Context, s *suite.Suite, args []string) int {
 // judgeMain runs Check again over a saved run.
 func judgeMain(ctx context.Context, s *suite.Suite, args []string) int {
 	fs := flag.NewFlagSet("judge", flag.ContinueOnError)
-	caseID := fs.String("case", "", "the run's case (default: record.json's; given, it must match)")
-	runDir := fs.String("run-dir", "", "a run folder holding record.json")
-	var o JudgeOptions
-	fs.StringVar(&o.Model, "judge-model", "", "the judge's model (default: sax.lock's, else the provider's: "+llm.DefaultJudgeModel+" for anthropic)")
-	fs.StringVar(&o.KeyEnv, "judge-key-env", "", "the judge's key: a variable or a secret reference (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)")
-	jsel := judgeFlags(fs)
-	fs.StringVar(&o.SuiteDir, "suite-dir", ".", "the suite's package directory (for Grading and ReferenceLib)")
-	fs.StringVar(&o.Image, "image", "", "the image Record.Exec runs in (default: the one the run used)")
-	fs.BoolVar(&o.ReuseJudged, "reuse-judged", false, "grade judged assertions with the answers the run folder's earlier verdict.json recorded for the same rubric: no model call, no key; a rubric with no recorded answer is undecided")
-	storeFlag(fs, &o.Store, "where the run is kept: it's fetched into -run-dir, and the new verdict.json and judgments.json written back")
+	var f judgeCmdFlags
+	f.register(fs)
+	caseID, runDir, jsel := f.caseID, f.runDir, f.jsel
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
 	}
+	o := f.o
 	o.Choice, o.Ctx = jsel.choice(), ctx
 	v, r, err := JudgeRun(s, *caseID, *runDir, o)
 	if err != nil {
@@ -590,41 +547,13 @@ func judgeMain(ctx context.Context, s *suite.Suite, args []string) int {
 // runMain runs one case, a selection, or repeats across harnesses, and judges each run.
 func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
-	var o RunOptions
-	var sel measure.Selection
-	sel.Flags(fs)
-	sel.AllFlag(fs)
-	group := fs.String("group", "", "with a selection or repeats: group the checklist's blocks by this case label (report's -group)")
-	fs.StringVar(&o.Case, "case", "", "case ID")
-	fs.StringVar(&o.RunDir, "run-dir", "", "directory for this run (created); with a selection, a folder per case inside it")
-	fs.StringVar(&o.Wording, "wording", "", "wording ID (default: the first; rotated by run index when a case is run several times)")
-	fs.StringVar(&o.Harness, "harness", harness.Default, "the agent: "+harness.AgentList())
-	fs.StringVar(&o.Model, "model", "", modelHelp())
-	fs.StringVar(&o.Image, "image", "", "the agent image (default: sax.lock's, else the harness's built-in image)")
-	fs.StringVar(&o.HarnessKeyEnv, "harness-key-env", "", "variable holding the harness's API key (default: "+keyEnvDefaults()+")")
-	fs.StringVar(&o.ProviderURL, "provider-url", "", providerURLHelp())
-	fs.StringVar(&o.JudgeModel, "judge-model", "", "the judge's model (default: sax.lock's, else the provider's: "+llm.DefaultJudgeModel+" for anthropic)")
-	fs.StringVar(&o.JudgeKeyEnv, "judge-key-env", "", "the judge's key: a variable or a secret reference (default: -harness-key-env for an anthropic judge of Claude Code, else the provider's variable)")
-	jsel := judgeFlags(fs)
-	fs.StringVar(&o.SuiteDir, "suite-dir", ".", "the suite's package directory (paths in cases are relative to it)")
-	confirmPrices := pricesFlags(fs, &o.PricesFile, "a JSON price table laid over the built-in one, for harnesses that report tokens ("+strings.Join(tokenPricedTitles(), ", ")+") and the judge's model: model -> input, cached_input, output in USD per million tokens, web_search per 1,000 searches")
-	runFlags(fs, &o)
-	storeFlag(fs, &o.Store, "where finished runs are kept, uploaded once redacted (-run-dir is then the run's relative name)")
-	fs.BoolVar(&o.Keyless, "keyless", false, "give the agent every credential as a placeholder the proxy never swaps, so the vendor answers unauthenticated with its own 401 or 403; 5 requests to each credential's scope per run, later ones refused and recorded (docs/author/keyless.md)")
-	var plan measure.Plan
-	fs.IntVar(&plan.N, "n", 1, "run each case this many times per harness, rotating wordings, in <run-dir>/<case>/<harness>/<i> (given at all, even -n 1)")
-	fs.IntVar(&plan.Parallel, "parallel", 1, "runs at once (each is a sandbox: two containers)")
-	var history StringList
-	fs.Var(&history, "history", "a folder of saved runs, for the cost estimate (repeatable)")
-	var cand CandidateArgs
-	cand.Flags(fs, "in this run (one case; the run is recorded as a candidate's)")
-	var cost CostFlags
-	cost.Flags(fs)
-	var pf PlanFlags
-	pf.Flags(fs)
+	var f runCmdFlags
+	f.register(fs)
+	group, jsel, confirmPrices := f.group, f.jsel, f.confirmPrices
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
 	}
+	o, sel, plan, history, cand, cost, pf := f.o, f.sel, f.plan, f.history, f.cand, f.cost, f.pf
 	if limitsRefused(s, cost.EstimateOnly) {
 		return 2
 	}
@@ -875,18 +804,12 @@ func runOne(ctx context.Context, s *suite.Suite, o RunOptions, run runFunc) int 
 // manifestMain prints the suite in plain words for a person to approve.
 func manifestMain(ctx context.Context, s *suite.Suite, args []string) int {
 	fs := flag.NewFlagSet("manifest", flag.ContinueOnError)
-	var sel measure.Selection
-	sel.Flags(fs)
-	caseID := fs.String("case", "", "only this case")
-	var o manifest.Options
-	fs.StringVar(&o.SuiteDir, "suite-dir", ".", "the suite's package directory (its source, Repo directories and sax.lock)")
-	fs.StringVar(&o.ReferenceRun, "reference-run", "", "a saved run folder, or a validate -live run folder, whose turns stand for Drive's")
-	fs.BoolVar(&o.JSON, "json", false, "print JSON")
-	fs.BoolVar(&o.Verbose, "v", false, "print the full text: every field, each check's matcher text, Drive's turns and line numbers")
-	fs.StringVar(&o.Diff, "diff", "", "print what changed since an accepted version: accepted (sax.manifest.json), a manifest -json file, or a git revision")
+	var f manifestFlags
+	f.register(fs)
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
 	}
+	o, sel, caseID := f.o, f.sel, f.caseID
 	o.ASCII = measure.PlainTerminal()
 	ids, err := manifestIDs(s, *caseID, sel, o.SuiteDir)
 	if err != nil {
@@ -931,19 +854,13 @@ func manifestIDs(s *suite.Suite, id string, sel measure.Selection, suiteDir stri
 // pinMain writes the harnesses' images, versions and models, and the judge's model, to sax.lock.
 func pinMain(ctx context.Context, s *suite.Suite, args []string) int {
 	fs := flag.NewFlagSet("pin", flag.ContinueOnError)
-	var o saxlock.PinOptions
-	fs.StringVar(&o.SuiteDir, "suite-dir", ".", "the suite's package directory, where sax.lock is written")
-	harnesses := fs.String("harness", "", "the harnesses to pin, comma-separated (default: the ones sax.lock pins, else claude-code)")
-	image := fs.String("image", "", "the image, or harness=image,... (default: sax.lock's, else the built-in one)")
-	model := fs.String("model", "", "the model, or harness=model,... (default: sax.lock's, else the built-in one)")
-	version := fs.String("version", "", "the harness CLI's version as it prints it, or harness=version,...: pinned without running the image, so without Docker (default: sax.lock's for an image it already pins, else read from the image)")
-	fs.StringVar(&o.JudgeModel, "judge-model", "", "the judge model (default: sax.lock's, else the provider's: "+llm.DefaultJudgeModel+" for anthropic)")
-	jsel := judgeFlags(fs)
-	fs.StringVar(&o.Sandbox, "sandbox", "", "the sandbox backend to pin: "+strings.Join(sandbox.Backends(), ", "))
-	fs.StringVar(&o.Inbox, "inbox", "", inboxFlagUsage("the inbox provider to pin"))
+	var f pinFlags
+	f.register(fs)
+	harnesses, image, model, version, jsel := f.harnesses, f.image, f.model, f.version, f.jsel
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
 	}
+	o := f.o
 	o.Judge = jsel.choice().InUse()
 	o.ClearEscalate = jsel.escalate.none
 	o.Harnesses = measure.SplitList(*harnesses)
@@ -978,13 +895,9 @@ func pinMain(ctx context.Context, s *suite.Suite, args []string) int {
 // acceptMain accepts a reviewed run in sax.lock.
 func acceptMain(ctx context.Context, s *suite.Suite, args []string) int {
 	fs := flag.NewFlagSet("accept", flag.ContinueOnError)
-	caseID := fs.String("case", "", "the run's case (default: record.json's; given, it must match)")
-	runDir := fs.String("run-dir", "", "the reviewed run's folder (record.json and verdict.json)")
-	suiteDir := fs.String("suite-dir", ".", "the suite's package directory, where sax.lock is")
-	var o JudgeOptions // the run is judged again with the current Check, as sax judge does
-	fs.StringVar(&o.Model, "judge-model", "", "the judge's model for judging the run again (default: sax.lock's, else the provider's: "+llm.DefaultJudgeModel+" for anthropic)")
-	fs.StringVar(&o.KeyEnv, "judge-key-env", "", "the judge's key: a variable or a secret reference (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)")
-	jsel := judgeFlags(fs)
+	var f acceptFlags
+	f.register(fs)
+	caseID, runDir, suiteDir, jsel := f.caseID, f.runDir, f.suiteDir, f.jsel
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
 	}
@@ -992,6 +905,7 @@ func acceptMain(ctx context.Context, s *suite.Suite, args []string) int {
 		fmt.Fprintln(os.Stderr, "sax: accept needs -run-dir (-case is optional: record.json names the run's case)")
 		return 2
 	}
+	o := f.o
 	o.Choice, o.Ctx = jsel.choice(), ctx
 	if err := Accept(os.Stdout, s, *caseID, *runDir, *suiteDir, time.Now(), o); err != nil {
 		fmt.Fprintln(os.Stderr, "sax:", err)
