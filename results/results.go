@@ -224,6 +224,11 @@ type (
 type (
 	// PickCell is the runs of one study, prompt, harness and mode, aggregated.
 	PickCell = runfiles.PickCell
+	// PickPlanned is one cell a pick study planned before it ran (Pick.Plan).
+	PickPlanned = runfiles.PickPlanned
+	// PickCoverage is one planned pick column's planned, made and classified agent runs, of the
+	// open prompts or one head-to-head (Report.PickCoverage).
+	PickCoverage = runfiles.PickCoverage
 	// PickShare is the share of a cell's classified answers that picked (or named) a product.
 	PickShare = runfiles.PickShare
 	// SkillShare is the runs of a cell that loaded a skill.

@@ -628,6 +628,7 @@ type Pick (not comparable) struct
 	SpentUSD float64 `json:"cost_usd"`
 	ClassifierModel string `json:"classifier_model,omitempty"`
 	Notes []string `json:"notes,omitempty"`
+	Plan []PickPlanned `json:"plan,omitempty"`
 type PickCell (not comparable) struct
 	Study string `json:"study"`
 	Segment string `json:"segment,omitempty"`
@@ -667,6 +668,14 @@ type PickCell (not comparable) struct
 type PickCount (comparable) struct
 	Name string `json:"name"`
 	K int `json:"k"`
+type PickCoverage (comparable) struct
+	HeadToHead string `json:"head_to_head,omitempty"`
+	Column string `json:"column"`
+	Planned int `json:"planned"`
+	Runs int `json:"runs"`
+	Classified int `json:"classified"`
+	Orders int `json:"orders,omitempty"`
+	OrdersRun int `json:"orders_run,omitempty"`
 type PickEvidence (not comparable) struct
 	Product string `json:"product"`
 	InSearch Proportion `json:"in_search"`
@@ -702,6 +711,13 @@ type PickJudgment (not comparable) struct
 	Basis *string `json:"currency_basis,omitempty"`
 	Conditions *string `json:"conditions,omitempty"`
 	Firmness *string `json:"firmness,omitempty"`
+type PickPlanned (comparable) struct
+	Study string `json:"study"`
+	Prompt string `json:"prompt"`
+	Harness string `json:"harness"`
+	RunnerModel string `json:"runner_model,omitempty"`
+	Mode string `json:"mode"`
+	MinRuns int `json:"min_runs"`
 type PickPromptChecks (not comparable) struct
 	Checks []string `json:"checks"`
 	Prompts []CheckedPrompt `json:"prompts"`
@@ -945,6 +961,7 @@ type Report (not comparable) struct
 	PickIncomplete int `json:"pick_incomplete,omitempty"`
 	PickUnclassified int `json:"pick_unclassified,omitempty"`
 	HeadToHeads []HeadToHeadResult `json:"head_to_heads,omitempty"`
+	PickCoverage []PickCoverage `json:"pick_coverage,omitempty"`
 	PickPromptChecks *PickPromptChecks `json:"pick_prompt_checks,omitempty"`
 	Inventory *InventoryBlock `json:"inventory,omitempty"`
 	Probe int `json:"probe_requests"`

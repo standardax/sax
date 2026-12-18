@@ -9,23 +9,24 @@ import (
 // prompt, column (a harness, or a harness and model pair) and mode, and the runs it makes at
 // least (its MinRuns; a cell stops early only once they're classified and agree).
 type PickPlanned struct {
-	Study       string `json:"study"`
-	Prompt      string `json:"prompt"`
-	Harness     string `json:"harness"`
+	Study   string `json:"study"`   // the study's name (a head-to-head's order: h2h/<id>/<k>)
+	Prompt  string `json:"prompt"`  // the prompt's ID
+	Harness string `json:"harness"` // the harness that answers
+	// RunnerModel is the pair's model for a cell of a harness and model pair, "" otherwise.
 	RunnerModel string `json:"runner_model,omitempty"`
-	Mode        string `json:"mode"`
-	MinRuns     int    `json:"min_runs"`
+	Mode        string `json:"mode"`     // "plain", "search", "research" or "memory"
+	MinRuns     int    `json:"min_runs"` // the runs the cell makes at least
 }
 
 // PickCoverage is one column's planned and made agent runs (the memory baseline left out) of
 // the open prompts (HeadToHead "") or of one head-to-head, all its orders together: what
 // --fail-on's preference gates read. Planned is the runs the plan makes at least.
 type PickCoverage struct {
-	HeadToHead string `json:"head_to_head,omitempty"`
-	Column     string `json:"column"` // the harness, or "harness (model)" for a pair (measure.RunnerLabel)
-	Planned    int    `json:"planned"`
-	Runs       int    `json:"runs"`
-	Classified int    `json:"classified"`
+	HeadToHead string `json:"head_to_head,omitempty"` // the head-to-head's ID, "" for the open prompts
+	Column     string `json:"column"`                 // the harness, or "harness (model)" for a pair (measure.RunnerLabel)
+	Planned    int    `json:"planned"`                // the runs the plan makes at least
+	Runs       int    `json:"runs"`                   // the runs made
+	Classified int    `json:"classified"`             // the runs whose answer was classified
 	// Orders are a head-to-head's orders the plan has for this column, and OrdersRun those with
 	// a run; 0 for the open prompts.
 	Orders    int `json:"orders,omitempty"`
