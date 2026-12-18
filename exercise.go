@@ -232,6 +232,15 @@ func (x Requests) ExpectedError() Requests {
 		}))}
 }
 
+// NotExpectedError keeps the requests that did not end in an error the case's task asks for
+// (Case.ExpectErrors): every request ExpectedError leaves out. It narrows a set and proves
+// nothing: a count of client errors that leaves the declared ones apart.
+func (x Requests) NotExpectedError() Requests {
+	return Requests{x.with(reqFilt(words(slotQual, "not ending in an error the task asks for"),
+		predEval(func(e *Request, _ *evMeta) bool { return !x.rec.expectedError(*e) }),
+		func(*synth, *reqDraft) bool { return true }))}
+}
+
 // Transition holds when the vendor's state changed as the task asks, as sax's verify step name read
 // it: its read before matched before and not after, and its read after matched after, both from
 // the same method and URL and answered by the vendor (a read with no answer, status 0, or a 5xx

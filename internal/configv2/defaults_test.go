@@ -12,7 +12,7 @@ import (
 )
 
 // defaultsCases are the reference cases whose standard checks and filled-in defaults the golden
-// holds: a read and a write with the key, under an api with IDs and an SDK, and a build case with
+// holds: a read and a write with the key (and a declared error), under an api with IDs and an SDK, and a build case with
 // an exercise, beside a pick study, so every standard check the defaults fill in is there (retry
 // aside: an exercise's retry needs the engine yet).
 const defaultsCases = `  ids: {shape: '^e_[a-z0-9]+$', example: e_123}
@@ -29,6 +29,8 @@ cases:
   - id: ops/send
     docs: [https://acme-mail.example/docs/emails]
     task: Send the welcome email to new@acme-mail.example.
+    expect_errors:
+      - {endpoint: POST /emails, status: [422], why: the first address is invalid}
     verify:
       - calls: POST /emails
         http_status: 200

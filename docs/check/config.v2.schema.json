@@ -1485,7 +1485,7 @@
               "boolean"
             ]
           },
-          "description": "standard checks to turn off: blocked, stray, calls-with-key, client-errors, docs, sdk"
+          "description": "standard checks to turn off: blocked, stray, calls-with-key, client-errors, expected-errors, docs, sdk"
         }
       },
       "additionalProperties": false

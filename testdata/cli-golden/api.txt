@@ -2559,6 +2559,12 @@ func (x Requests) Method(ms ...string) Requests
     "*" matches any. Method overrides (X-HTTP-Method-Override, _method) aren't
     read.
 
+func (x Requests) NotExpectedError() Requests
+    NotExpectedError keeps the requests that did not end in an error the case's
+    task asks for (Case.ExpectErrors): every request ExpectedError leaves out.
+    It narrows a set and proves nothing: a count of client errors that leaves
+    the declared ones apart.
+
 func (x Requests) OK() Requests
     OK keeps the 2xx requests no guard stopped and sax didn't refuse (for
     GraphQL, also without errors).

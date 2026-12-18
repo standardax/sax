@@ -56,6 +56,11 @@ type Run struct {
 	// the credential the agent's final reply asked for though it was given. Pick marks a pick
 	// run, Keyless a keyless one.
 	NoKeyedCall string `json:"no_keyed_call,omitempty"`
+	// NoKeyedCallExpected, with NoKeyedCall, says the agent's keyed calls did reach the API, but
+	// each that was answered ended in an error the case declares (Case.ExpectErrors) without being
+	// the witness of a proving fact that held: the run reached the API, it didn't show the key used
+	// for the work.
+	NoKeyedCallExpected bool `json:"no_keyed_call_expected,omitempty"`
 	// AskedForKey names the credential the agent's final reply asked for though the case gave it.
 	AskedForKey string `json:"asked_for_key,omitempty"`
 	// ExerciseFailed says why the app the agent built failed the case's exercise (it didn't

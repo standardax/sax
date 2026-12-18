@@ -1686,7 +1686,7 @@
           "const": true
         },
         "expected_error": {
-          "const": true
+          "type": "boolean"
         },
         "graphql": {
           "anyOf": [
@@ -3842,7 +3842,7 @@
               "const": true
             },
             "expected_error": {
-              "const": true
+              "type": "boolean"
             },
             "graphql": {
               "anyOf": [
@@ -4129,7 +4129,7 @@
               "$ref": "#/$defs/matcher"
             },
             "expected_error": {
-              "const": true
+              "type": "boolean"
             },
             "field": {
               "additionalProperties": {
@@ -4395,7 +4395,7 @@
               "const": true
             },
             "expected_error": {
-              "const": true
+              "type": "boolean"
             },
             "graded_requests": {
               "type": "string"
@@ -4601,7 +4601,7 @@
               "$ref": "#/$defs/matcher"
             },
             "expected_error": {
-              "const": true
+              "type": "boolean"
             },
             "field": {
               "additionalProperties": {
@@ -4991,7 +4991,7 @@
               "const": true
             },
             "expected_error": {
-              "const": true
+              "type": "boolean"
             },
             "graphql": {
               "anyOf": [
@@ -5358,7 +5358,7 @@
               "const": true
             },
             "expected_error": {
-              "const": true
+              "type": "boolean"
             },
             "graphql": {
               "anyOf": [

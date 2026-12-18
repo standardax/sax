@@ -604,7 +604,11 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   on them, through values and conditions too (`TestExerciseProof`, `TestExerciseCorrelation`,
   `TestExercisePhaseEligibility`, `TestWitnessCount`, `TestTransitionAcrossExercise`, `TestTransitionWindow`,
   `TestTransitionTokenObject`, `TestLegacyRecordUnderAnExercise`, `TestNeedsThroughValuesAndConditions`,
-  `TestExerciseRequestsInNevers`, `TestExerciseKeyRule`). sax's own side failing the exercise, a verify read or the
+  `TestExerciseRequestsInNevers`, `TestExerciseKeyRule`). The rule that the key was used, for the agent's calls and
+  the app's alike, ignores a call that ended in an error the case declares unless that call is the witness of a
+  proving fact that held (a deliberate rejection, through `Either` and `Both` too); a run whose only keyed calls met a
+  declared error reached the API and is never counted unreached (`TestKeyUseIgnoresExpectedErrors`,
+  `TestExerciseKeyUseIgnoresExpectedErrors`). sax's own side failing the exercise, a verify read or the
   evidence judge voids a run nothing failed; an app that failed the exercise, and a record without the case's evidence,
   are also written as a failed requirement and an incomplete verdict, so a reader that predates them never settles
   pass (`TestSettleVoidsAlone`, `TestExerciseFactsForOlderReaders`). Under an exercise prompt (the agent asked to try

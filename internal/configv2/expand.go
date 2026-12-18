@@ -19,7 +19,7 @@ import (
 
 // DefaultsRev names the defaults the expander fills in (limits, the go-ahead's text, the
 // standard checks). A release that changes one bumps it, so every expansion it touches changes.
-const DefaultsRev = 1
+const DefaultsRev = 2
 
 // Expansion is a v2 config expanded into a v1 config-suite document.
 type Expansion struct {
