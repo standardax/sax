@@ -44,13 +44,15 @@ Install `sax-check` once in a sax checkout: `sh skills/sax-setup/install-sax-che
 folder holding `vendor.json` (all free, offline, no keys):
 
 ```bash
-sax-check suite -mode cases -config vendor.json -- validate   # every problem, with its JSON path
-sax-check suite -mode cases -config vendor.json -- test       # the config's own tests and guard tests
-sax-check suite -mode cases -config vendor.json -- manifest   # the suite in words, for a person to approve
-sax-check suite -mode cases -config vendor.json -- plan       # each case's setup and cleanup steps in words
-sax-check suite -mode cases -config vendor.json -- schema     # the JSON Schema
-sax-check suite -mode cases -config vendor.json -- outcomes -run-dir runs   # case outcomes, labels and calibration
+sax-check experience validate -config vendor.json   # every problem, with its JSON path
+sax-check test -config vendor.json       # the config's own tests and guard tests
+sax-check experience manifest -config vendor.json   # the suite in words, for a person to approve
+sax-check experience plan -config vendor.json       # each case's setup and cleanup steps in words
+sax-check config schema --v1     # the JSON Schema
+sax-check experience outcomes -config vendor.json -run-dir runs   # case outcomes, labels and calibration
 ```
+
+A `vendor.json` that has no `cases` yet reads as tasks: add `-mode cases` to these until it has one.
 
 1. Write `vendor.json` (start from the example, or from the [skeleton](#the-file) below).
 2. `validate` until it prints `no findings` and exits 0. A problem names its place as a JSON Pointer:
@@ -1181,7 +1183,7 @@ when its test expects the case to pass and does: a recorded failure, kept to sho
 
 1. Record (live, once, by the person who owns the keys): `validate -live -run-dir runs/ref` runs each case's
    `reference` scripts against the vendor and writes `runs/ref/<case>/record.json`.
-2. Import it (offline): `sax-check suite -mode cases -config vendor.json -- samples import runs/ref/use_x/record.json
+2. Import it (offline): `sax-check experience samples import -config vendor.json runs/ref/use_x/record.json
    -o samples/use-x.json`. The import keeps methods, URLs, statuses, bodies, responses, replies, grading results and
    which credential each request carried; the agent's top-level commands, fetches, searches, tool calls, the emails
    its inboxes got, the run's state and vars; and, from the run's folder beside `record.json`, the workspace's text
@@ -1248,7 +1250,7 @@ suite needs no Go: validate, test, plan, schema, samples, manifest, list, estima
 pick, report and judge. It loads no hook, and its sandbox is Docker (the Modal backend is a separate Go module).
 A paid command is capped at `-max-usd`, else $10; the config's `budget` can only lower that. sax-check's other modes
 read a config suite's own fields too, but refuse to run agents when its guards are in the config-suite form (conditions, named patterns, case
-scopes, tool or GraphQL guards: they'd run without them): run those with `-mode cases`.
+scopes, tool or GraphQL guards: they'd run without them): run those as cases (`sax-check experience run`).
 
 ## Mistakes validate catches, and some it can't
 

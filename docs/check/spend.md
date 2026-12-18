@@ -162,7 +162,7 @@ are all charged the long rates once any of them was long. A typical task run, re
 
 A person who wants one number for several commands (a first check, a keyed pass, a fix and its proof) sets it once
 as a plan: `-plan <file> -plan-usd <dollars>` on the first command creates the file (`sax/runs/plan.json`, kept out
-of git), and every later command passes `-plan <file>`, on `sax-check`, `sax-check suite` and a suite's `run`, `fix`
+of git), and every later command passes `-plan <file>`, on `sax-check`, its Experience and Preference commands and a suite's `run`, `fix`
 and `pick` alike. Each command under it is capped at what's left of the plan (or its own `-max-usd`, the lower): its
 estimate must fit, its runs stop there as under `-max-usd`, and what they spent is recorded in the file, which
 every command prints (`plan sax/runs/plan.json: $2.10 of $6.00 spent, $3.90 left`). Commands at once each hold their
