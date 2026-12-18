@@ -662,15 +662,18 @@ func canonJSON(n *node) string {
 	return string(b)
 }
 
-// canonNumbers is x with each number as its exact value (a big.Rat's text, marked apart from any
-// string), so two numbers compare alike only when they are the same number.
+// canonNumbers is x with each number as its exact value (a big.Rat's text) and each string as
+// itself, each marked by its kind, so two numbers compare alike only when they are the same number
+// and never with a string.
 func canonNumbers(x any) any {
 	switch v := x.(type) {
+	case string:
+		return "s:" + v
 	case json.Number:
 		if r, ok := new(big.Rat).SetString(string(v)); ok {
-			return "\x00number:" + r.RatString() // never a string's text: a config's strings hold no NUL
+			return "n:" + r.RatString()
 		}
-		return "\x00number:" + string(v)
+		return "n:" + string(v)
 	case map[string]any:
 		for k, e := range v {
 			v[k] = canonNumbers(e)

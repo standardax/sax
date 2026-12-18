@@ -1,7 +1,7 @@
 // Package mention matches a term in text as a reply mentions it: case-folded, on letter and digit
-// word boundaries, with any run of spaces, - and _ matching any other. It is the one rule for a
-// config's literal reply terms (internal/configv2) and for terms read from the run (sax's mention
-// matcher).
+// word boundaries, with any run of spaces (any Unicode space), - and _ matching any other. It is
+// the one rule for a config's literal reply terms (internal/configv2) and for terms read from the
+// run (sax's mention matcher).
 package mention
 
 import (
@@ -48,7 +48,8 @@ func Match(text, term string) bool {
 }
 
 // cache holds the terms' compiled patterns (nil for a term with nothing to match), at most
-// cacheMax of them: a check matches the same terms in every reply of every run it grades.
+// cacheMax of them (it starts over when full): a check matches the same terms in every reply of
+// every run it grades.
 var (
 	cacheMu sync.Mutex
 	cache   = map[string]*regexp.Regexp{}
@@ -68,9 +69,10 @@ func compiled(term string) *regexp.Regexp {
 		re, _ = regexp.Compile(p)
 	}
 	cacheMu.Lock()
-	if len(cache) < cacheMax {
-		cache[term] = re
+	if len(cache) >= cacheMax {
+		clear(cache) // bounded: start over rather than stop caching
 	}
+	cache[term] = re
 	cacheMu.Unlock()
 	return re
 }

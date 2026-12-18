@@ -147,3 +147,13 @@ func TestSameJSONNumbers(t *testing.T) {
 		}
 	}
 }
+
+// A number never canonicalizes as a string does.
+func TestSameJSONNumbersAndStrings(t *testing.T) {
+	a, _ := parseTree([]byte(`{"n": "n:1"}`))
+	b, _ := parseTree([]byte(`{"n": 1}`))
+	c, _ := parseTree([]byte(`{"n": "\u0000number:1"}`))
+	if sameJSON(a, b) || sameJSON(c, b) {
+		t.Error("a string matched a number")
+	}
+}
