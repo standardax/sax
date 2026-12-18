@@ -17,7 +17,9 @@
 // registryDownMin runs in a row failed the pre-flight), every run of a step
 // ended incomplete, the probe couldn't reach the network, or its deadline left a hard check Not
 // tested.
-// When several apply, 1 wins over 2, and 2 over 3.
+// When several apply, 1 wins over 2, and 2 over 3. Under --fail-on (docs/check/commands.md): 4 a
+// threshold broke; 5 one couldn't be judged (too little graded, or the plan unknown); the
+// command's own 1, 2 or 3 wins over both, and 5 over 4.
 package main
 
 import (

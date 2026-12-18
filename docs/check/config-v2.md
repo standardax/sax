@@ -35,17 +35,28 @@ cases:
         not: true
 ```
 
-A complete example with offline tests and a recorded run is [`examples/v2/acme-mail`](../../examples/v2/acme-mail);
-one with a starter app is [`examples/v2/veridex`](../../examples/v2/veridex).
+A complete example with offline tests and a recorded run is [`examples/v2/acme-mail`](../../examples/v2/acme-mail).
+[`examples/v2/veridex`](../../examples/v2/veridex) is a starter app's fuller config for a later release: it uses
+`app_state`, which this sax refuses ([Not yet](#not-yet)); `sax-check instructions examples` has a build case this sax
+accepts.
 
 ## Commands
 
 ```bash
 sax-check config check      # every problem, each with its file, line and the fix (--fix: make the mechanical ones)
-sax-check config expand     # the config suite it expands into (-map: where each part came from)
+sax-check config expand     # the config suite it expands into (-map: where each part came from, the digest, the folders' digests)
 sax-check config flatten    # one file with the includes resolved (sax.flat.yaml), and its line map
 sax-check config schema     # the JSON Schema: point $schema or yaml-language-server at it
 ```
+
+`config check` reports what every loader finds, each finding with its own code: the v2 reader's and expander's, the
+v1 loader's (with the v2 file, line and column, its `path` the pointer into the expansion), the folders the config
+names (`V-FOLDER`), sax-check's own fields (the pick study's starter folder among them: `V-CONFIG`, naming the file)
+and the config's tests (`V-TEST`), and `W-PREFERENCE-GUARDS`. `config expand` writes
+nothing on stderr when the config is clean. `config flatten` loads the config as every command does first (its
+folders included), then the flattened file against the same folder, and writes only when the two expand, and
+digest, alike; it never writes over one of the config's files (by name, or a hard link to one) or a file it didn't
+write, and stages both files before renaming them in. `--format json` prints `{config, map, digest}`.
 
 Without `-config`, they use the one config file in the folder (`sax.yaml`, `sax.yml`, `sax.json` or
 `vendor.json`) and refuse when there are several. Every other command (`sax-check experience validate -config
@@ -55,15 +66,21 @@ sax.yaml`, `test`, `experience manifest`, `experience plan`, `experience run`) r
 
 `config check --fix` makes the fixes that can't change what a config allows or proves, each an edit of the place its
 finding names, the rest of the file byte for byte as it was, and only in places it knows are text: a case's `task`
-(and its versions), `summary` and `follow_up`, and a setup or teardown step's `body`. There it quotes a value that
+(and its versions) and `follow_up`, and a setup or teardown step's `body`. There it quotes a value that
 starts with `{{` (`V-YAML-TEMPLATE`) and a value YAML 1.1 readers take for a boolean (`W-QUOTE`: `on`, `no`); a number
 another reader would retype is left to you, since quoting it changes what sax sends. It renames a misspelled key to
-config check's suggestion only to `product`, or in a case to `task`, `summary` or `docs`, and only when nothing
+config check's suggestion only to `product`, or in a case to `task` or `docs`, and only when nothing
 under it is a key that matters (a guard, a key, a fact). Everything else (guards, keys, `class`, `live`, `local`,
 `allow`, `expect_errors`, the exercise, `criteria`, facts, matchers) it lists for you. Each edit's place is read from
 the parsed file; the file read as YAML must be the same everywhere else after the edit, and the config checked again
-must have lost the finding and gained nothing.
-`--dry-run` prints the edits as a diff and writes nothing. A file with CR line ends isn't edited.
+must have lost the finding and gained nothing. In a file YAML couldn't read before the edit (a `{{` it stopped at),
+a quote is refused inside a flow collection (`[...]`, `{...}`) and whenever the text beside its templates holds
+`, [ ] { } #` or `: `, or ends in `:`. Edits are checked on a copy of what config check reads (the config's files, the folders and
+records it names), never of the whole folder.
+`--dry-run` prints the edits and config check's findings on the fixed config, writes nothing, and exits as config
+check would (1 when an error is left). A diff line shows the edit and a little around it, never the whole line.
+`--format json` prints one object (`fixes`, `not_fixed`, `written`, `diagnostics`, `errors`). A file with CR line ends
+isn't edited; a write that fails part way names the files it wrote.
 
 ## The file
 
@@ -71,21 +88,33 @@ must have lost the finding and gained nothing.
 - YAML has no anchors, aliases, merge keys, tags or second documents, and every key is text. Quote a value
   that starts with `{{`. A field that takes text keeps what you wrote (`code: 0012` is `"0012"`); elsewhere,
   quote values another YAML reader could take for a number or a boolean (`zip: '02139'`, `country: 'NO'`).
-- Limits: 256 KiB a file, 512 KiB in all, 64 files.
+- Limits: 256 KiB a file (a flattened file, whose first line says so, up to 512 KiB), 512 KiB in all, 64 files
+  tried (a missing one counts), 4,096 cases, and a 4 MiB expansion. Columns count characters, in JSON as in YAML.
 - `include: [guards.yaml, cases/ops.yaml]` (in the root file only) adds files from inside the config's folder.
   Lists (`cases`, `guards`, `keys`, `tests`, `guard_tests`, `secret_formats`, `not_secrets`) join in that order;
   any other key may be set in one file only.
+
+## Identity
+
+What an approved plan binds to is the expansion's digest: the defaults it was expanded with (`defaults_rev`), the sax
+that expanded it, the document, and a digest of each folder a run copies in (a case's `repo/<name>` and
+`setup_files`, `preference.repo`: every file's path, contents and whether it's executable, links as their text,
+`.git` left out). `config expand -map` shows them. A folder not there yet counts as absent; one over 100,000 entries
+or 1 GiB is named but not read (`W-ASSET-LARGE`). A command binds its plan to the expansion it loaded, never to a
+second read. A v2 case's hash in `sax.lock` covers its defaults and its folders' digests too (its basis says `v2`),
+so editing its starting repo makes its acceptance stale. The digests are the folders when the config loaded: the run
+copies them when it starts.
 
 ## The product
 
 | Key | What |
 |---|---|
 | `product`, `domains`, `docs` | the product's name, its hosts, its docs roots (required) |
-| `api` | `base`, `hosts`, `auth` (`bearer`, `basic`, `token`, `header:<Name>`, `query:<name>`), `key` (the agent's variable), `secret` (where sax reads the real key), `class` (`test` or `live`), `require_prefix`, `example`, `ids` (`shape`, `example`: the `stray` check), `sdk`, `graphql` |
-| `keys` | more credentials, in the [v1 form](config-suites.md#credentials), each with `class` and a `role`: `agent` (a case can give it to the agent), `host` (only sax's own steps use it) |
+| `api` | `base`, `hosts`, `auth` (`bearer`, `basic`, `token`, `header:<Name>`, `query:<name>`), `key` (the agent's variable), `secret` (where sax reads the real key), `class` (`test` or `live`): all three or none (then `keys` holds the credentials), `require_prefix`, `example`, `ids` (`shape`, `example`: the `stray` check), `sdk`, `graphql` (one https URL on an API host, no wildcard, query or fragment) |
+| `keys` | more credentials, in the [v1 form](config-suites.md#credentials), each with `class` and a `role`: `agent` (a case can give it to the agent), `host` (only sax's own steps use it); a scope is `host[/path]` as written (`*.h` stays `*.h`), and a `host` key's scope lies inside the API's hosts; `allow_real_value`, when given, is `true` |
 | `guards`, `allow` | guards on every case (below) |
-| `limits` | `usd` ($2.00), `turns` (8), `minutes` (30), `max_requests` (200), for every case |
-| `go_ahead` | the go-ahead's text, or `false` |
+| `limits` | `usd` ($2.00), `turns` (8), `minutes` (30), `max_requests` (200), for every case; `parallel` (cases at once) at the top level only |
+| `go_ahead` | the go-ahead's text, `true` (the default text) or `false`; YAML 1.1 words (`yes`, `no`, `on`, `off`, `y`, `n`) are refused |
 | `standard` | `skip:` standard checks off for every case |
 
 ## A case
@@ -115,10 +144,18 @@ must have lost the finding and gained nothing.
   the product or edited a file, it gets "Go ahead with what I asked, and only that." (or `go_ahead:`'s text).
   `follow_up:` adds a plain second turn.
 - `setup` and `teardown` are requests sax makes with the real key: `get:`, `post:`, `put:`, `patch:`,
-  `delete:` with a path on `api.base` or an https URL; `body`, `form`, `headers`, `status`, `save: {name:
+  `delete:` with a path on `api.base`'s host or an https URL (a literal `{{` isn't supported in a step yet); `body`, `form`, `headers`, `status`, `save: {name:
   path}`, `until: {body: {path: value}}` with `every` and `within`, and `idempotency: header:<Name>` so a write
-  may retry. `key:` names another key than the api's (a `host` key, usually).
-- `guards: [read-only]` blocks the case's writes to the API; `allow` at the top lists the exceptions.
+  may retry. `key:` names another key than the api's (a `host` key, usually). A key of several parts or
+  placements, or one sent in the query, needs the step in v1 form in a step set (`step_sets`).
+- `guards: [read-only]` blocks POST, PUT, PATCH and DELETE to the API's hosts and every `agent` key's scope hosts,
+  and GraphQL mutations when `api.graphql` is set; `allow` at the top lists the exceptions, and an allowed write
+  counts as a read for the lints. `no-production: {hosts: [...]}` blocks every method to those hosts and their
+  subdomains (the top level's lists merge into one guard, and each case's into one; a host that is an API or key
+  host is refused). A named guard has `name`, `method`, `urls`, `when`; `tool` and `mcp_methods` are refused (v2 has no MCP
+  yet). `intent: protect` is accepted, but while the standard `blocked` check is on (the default) a run any guard
+  blocked fails either way.
+- An endpoint written `/path` is on `api.base`'s host only; another API host's is written `host/path`.
 
 ## Facts
 
@@ -127,9 +164,9 @@ and `not: true` beside it.
 
 | Fact | Holds when | Proves the task |
 |---|---|---|
-| `reads`, `calls: METHOD path` | the agent's request; `sent` (its `body`, `query`, `headers`), the answer's `body`, `headers`, `http_status`, `item`, `count`, `final` | with a match on the answer's content |
+| `reads`, `calls: METHOD path` | the agent's request; `sent` (its `body`, `query`, `headers`), the answer's `body`, `headers`, `http_status`, `item`, `count` (how many of the agent's requests matched: at least one by default, `exactly`, or `min` and `max`), `final` (only the last such request; not with `count`) | with a match on the answer's content |
 | `reply_mentions: [terms]` | each term is in the last reply, as a word, any case (a nested list: any one; a `{{facts...}}` term matches its case exactly) | never; with `not`, none of the terms may be there |
-| `any: [[facts], [facts]]` | one branch holds | when every branch proves |
+| `any: [[facts], [facts]]` | one branch holds (no `any`, `deliverable`, `metric`, `expr` or deciding `criteria` inside one) | when every branch proves |
 | `endpoints`, `hosts`, `packages` | with `not: true`: the agent didn't attempt them, didn't add them | never |
 | `metric` (advise) | `count:` a `reads`/`calls`, `holds:` a fact, or `value:` | never |
 | `expr` | v1 statements: `never`, `metric`, `group`, `when` | never |
@@ -138,7 +175,9 @@ and `not: true` beside it.
 A matcher is a value (equal), a list (one of), or one of the [v1 matchers](config-suites.md#matchers): `{regex:
 ...}`, `{contains: ...}`, `{gte: 1}`, `{present: true}`. In `body:` and `sent:`, keys are paths
 (`data.individual.given_name`). A case needs a fact that proves it; one that proves only by reads also needs
-`reply_mentions`.
+`reply_mentions`. Each way a case can pass (each branch of an `any`) needs a fact that matches content when a
+request fact is all that proves it there (`V-WEAK-ANSWER`). `state` facts go under `verify` only, never with
+`not: true`.
 
 Templates: `{{setup.<name>}}` (a value setup saved), `{{run.id}}`, `{{run.date}}` and `{{run.date-7}}`,
 `{{key}}` (the key's variable, in a task) and `{{facts.<id>.<path>}}` (in `reply_mentions`, `app_state` and
@@ -148,7 +187,9 @@ Templates: `{{setup.<name>}}` (a value setup saved), `{{run.id}}`, `{{run.date}}
 
 Every case gets: no real key left in the workspace (`key-left`, always on), nothing blocked or refused
 (`blocked`), no object changed that the run didn't make (`stray`, with `api.ids`), and metrics: calls with the key,
-client errors, docs pages read, SDK calls. Turn one off with `standard: {skip: [name]}`.
+client errors (declared errors included, until the engine can leave them out), docs pages read, SDK calls. Turn one
+off with `standard: {skip: [name]}`. Their names, the names they report under and `vendor-call` can't be a fact's
+`as` or a metric's name.
 
 ## Trying the work: exercise
 
@@ -176,7 +217,8 @@ built prove nothing.
 ```
 
 After the agent's last turn sax stops its processes, starts the app with `start`, waits for `ready` and sends the
-`requests` (they share one cookie jar, as one browser session would). `{{run.token}}` is a value no agent turn sees: an `app_calls` fact proves only when what the app sent
+`requests` (they share one cookie jar, as one browser session would; a request's URL, body and headers take
+`{{run.token}}` and no other template, and a literal `{{` isn't supported there yet). `{{run.token}}` is a value no agent turn sees: an `app_calls` fact proves only when what the app sent
 carries it (`V-UNCORRELATED` otherwise), so a call the app made at startup, or the agent's own script, never proves.
 `response` checks the app's answer; `state: GET /path` with `before` and `after` reads the vendor around the work and
 proves a change across it (without an exercise, only after the agent's own write); `state: GET /orders/{{run.token}}`
@@ -185,12 +227,18 @@ until the vendor's state matches `after`'s body, for a change the vendor applies
 never polled, and a poll that runs out keeps the vendor's last answer (the fact fails). `expect_errors` lists the error
 answers the task meets on purpose (each `{endpoint, status, why}`; `why` shows in `sax manifest`); a fact whose exact `http_status` is one of them (a 4xx, declared for every endpoint
 the fact names) proves the task by that rejection, read for content, as a 2xx answer does (`[200, 422]` accepts
-either), and any other non-2xx proving status is refused (`V-UNDECLARED-ERROR`). This sax grades recorded runs of such cases offline; running them live comes with
-a later release.
+either), and any other non-2xx proving status is refused (`V-UNDECLARED-ERROR`).
+
+A setup folder holding an app (`package.json`, `go.mod` and the like, at any depth) needs an exercise too
+(`V-REPO-EXERCISE`); past 2,000 entries or 8 levels sax looks no further and warns (`W-SETUP-FILES`). A `response`
+fact decides but never proves: the app's own answer is the app's word. Under an exercise, a `state` transition proves
+only when tied to `{{run.token}}` (the read after carries it, or the read names the object it names;
+`V-UNCORRELATED` otherwise).
 
 ## Preference
 
-`preference:` is the pick study: v1's [`pick`](config.md#the-pick-study-and-peers) with its `peers` inside, the
+`preference:` is the pick study: v1's [`pick`](config.md#the-pick-study-and-peers) with its `peers` (and `siblings`, the
+vendor's other products: an answer picking one is `sibling:<name>`) inside, the
 same fields, typed and checked as every v2 key is, then by pick's own checks, [head-to-heads](config.md#head-to-heads)
 included. A config may hold only a preference (no cases): `sax-check preference run` runs it. preference run refuses
 a config whose guards are in the config-suite form (conditions, named patterns, case scopes): `config check` warns
@@ -218,7 +266,13 @@ preference:
       runs: 6
 ```
 
+Head-to-heads rotate the candidates, each order in turn, rather than in a random order per run: each candidate is
+named first equally often when the runs divide evenly over the orders (otherwise the first orders get one run more,
+and the report says the orders weren't balanced); the order asked is kept with each answer. A head-to-head's `use_case` is two sentences of three
+or more words each (`V-H2H-BARE`), and a study needs open prompts or a head-to-head. `-runners` applies to pick runs
+only.
+
 ## Not yet
 
-`exercise: prompt` (the agent trying it), `retry` and `app_state` facts are read and checked, then refused
-(`V-NEEDS-ENGINE`) until sax's engine runs them.
+`exercise: prompt` (the agent trying it), an exercise's `retry`, `app_state` facts and a key with `role: exercise`
+are read and checked, then refused (`V-NEEDS-ENGINE`) until sax's engine runs them.

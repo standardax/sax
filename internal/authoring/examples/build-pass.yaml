@@ -1,0 +1,15 @@
+# A build: sax prepares and starts the starter app itself, signs a user up with a value the agent never saw, and only the app's own call to Acme Mail carrying that value proves the welcome email.
+- id: build/verify-signup
+  docs: [https://acme-mail.example/docs/api-reference/emails/send-email]
+  repo: taskly
+  prepare: [[npm, ci, --ignore-scripts, --no-audit, --no-fund]]
+  task: Send new users a welcome email with Acme Mail when they sign up.
+  exercise:
+    run:
+      start: [npm, start]
+      ready: {get: 'http://localhost:3000/health'}
+      requests: [{id: signup, post: 'http://localhost:3000/signup', body: {email: 'new+{{run.token}}@test.acme-mail.example'}}]
+  verify:
+    - app_calls: POST /emails
+      sent: {body: {to: {contains: '{{run.token}}'}}}
+      body: {id: {regex: '^[0-9a-f-]{36}$'}}

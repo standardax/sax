@@ -41,8 +41,9 @@ func load(t *testing.T, name string, extra map[string]string) configv2.Diagnosti
 	return ds
 }
 
-// TestExamplesCheck: a passing example loads with no error but the engine's own refusals, and a
-// failing one is refused with the code it names.
+// TestExamplesCheck: a passing example loads with no finding at all (none filtered, the
+// engine's refusals included: the instructions teach only what this sax accepts), and a failing
+// one is refused with the code it names.
 func TestExamplesCheck(t *testing.T) {
 	repo := map[string]string{"repo/taskly/package.json": `{"name": "taskly"}`}
 	for _, name := range Examples() {
@@ -50,20 +51,21 @@ func TestExamplesCheck(t *testing.T) {
 		ds := load(t, name, repo)
 		var codes []string
 		for _, d := range ds {
-			if d.Level == configv2.Error && d.Code != "V-NEEDS-ENGINE" {
+			if d.Level == configv2.Error {
 				codes = append(codes, d.Code)
 			}
 		}
 		switch want := FailsWith(ex); {
-		case want == "" && len(codes) > 0:
-			t.Errorf("%s should pass config check: %v", name, ds)
+		case want == "" && len(ds) > 0:
+			t.Errorf("%s should pass config check with no finding: %v", name, ds)
 		case want != "" && !slices.Contains(codes, want):
 			t.Errorf("%s should fail with %s: %v", name, want, ds)
 		}
 	}
 }
 
-// TestBuildExampleLoads: the build example the topic points to loads.
+// TestBuildExampleLoads: the future build example the topic labels as such (it uses what this
+// sax refuses until the engine reads it) loads but for those refusals.
 func TestBuildExampleLoads(t *testing.T) {
 	_, ds := configv2.Load(filepath.Join("..", "..", "examples", "v2", "veridex", "sax.yaml"))
 	for _, d := range ds {
