@@ -222,8 +222,7 @@ func (ce caseEngine) JudgeSaved(rc *rec.Record, runDir string, stub any) verdict
 	if fn, ok := stub.(func(rubric, evidence string) verdict.Sample); ok && fn != nil {
 		r.judge = recordedJudge(fn)
 	}
-	installExec(r, nil)
-	v := judgeCase(r, ce.c, ce.s)
+	v := judgeCase(r, ce.c, ce.s) // no Exec: offline, nothing runs
 	verdict.Settle(&v, runfiles.Facts(r.r))
 	return v
 }

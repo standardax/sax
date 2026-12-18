@@ -120,3 +120,17 @@ func TestImportAskReply(t *testing.T) {
 		t.Errorf("a reply's other kind: %v", err)
 	}
 }
+
+// The run is judged again under the config's names for its credentials, as the import writes
+// them, and the record itself isn't changed.
+func TestRenamedRecord(t *testing.T) {
+	r := &rec.Record{Given: []string{"old"}, Requests: []rec.Request{{Using: []string{"old"}}},
+		Exercise: &rec.Exercise{Requests: []rec.Request{{Using: []string{"old", "other"}}}}}
+	got := importScrub{rename: map[string]string{"old": "acme"}}.renamedRecord(r)
+	if got.Given[0] != "acme" || got.Requests[0].Using[0] != "acme" || got.Exercise.Requests[0].Using[0] != "acme" || got.Exercise.Requests[0].Using[1] != "other" {
+		t.Errorf("renamed %+v", got)
+	}
+	if r.Given[0] != "old" || r.Requests[0].Using[0] != "old" || r.Exercise.Requests[0].Using[0] != "old" {
+		t.Errorf("the record changed: %+v", r)
+	}
+}

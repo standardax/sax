@@ -254,7 +254,7 @@ func importV2(r *rec.Record, runDir string, sc importScrub, text func(string) st
 	if err != nil {
 		return out, err
 	}
-	if err := sc.c.bindLive(r, runDir, v); err != nil {
+	if err := sc.c.bindLive(sc.renamedRecord(r), runDir, v); err != nil {
 		return out, err
 	}
 	out.Judged = judged
@@ -378,8 +378,7 @@ func (c *Config) bindLive(r *rec.Record, runDir string, v verdict.Run) error {
 		}
 		return answer("rubric\x00"+rubric, rubrics[rubric])
 	}
-	copied := *r
-	saxhook.Case(cs, c.Suite).JudgeSaved(&copied, runDir, stub)
+	saxhook.Case(cs, c.Suite).JudgeSaved(r, runDir, stub)
 	for _, e := range v.JudgeRuns {
 		got, ok := live[e.Criteria]
 		switch {
@@ -593,6 +592,41 @@ func replayJudge(p replayParts, stale *[]string) func(rubric, evidence string) v
 }
 
 func strconvQuote(s string) string { b, _ := json.Marshal(s); return string(b) }
+
+// renamedRecord is a copy of r with its credentials' names as the config calls them (what was
+// given, handed over, and what each request carried), as the import writes them: judged again
+// offline (bindLive), it reads as its import does. r isn't changed.
+func (sc importScrub) renamedRecord(r *rec.Record) *rec.Record {
+	out := *r
+	ren := func(ns []string) []string {
+		if ns == nil {
+			return nil
+		}
+		o := make([]string, len(ns))
+		for i, n := range ns {
+			o[i] = sc.renamed(n)
+		}
+		return o
+	}
+	reqs := func(qs []rec.Request) []rec.Request {
+		o := slices.Clone(qs)
+		for i := range o {
+			o[i].Using = ren(o[i].Using)
+		}
+		return o
+	}
+	out.Given, out.Requests = ren(r.Given), reqs(r.Requests)
+	out.Handovers = slices.Clone(r.Handovers)
+	for i := range out.Handovers {
+		out.Handovers[i].Credentials = ren(out.Handovers[i].Credentials)
+	}
+	if r.Exercise != nil {
+		e := *r.Exercise
+		e.Requests = reqs(e.Requests)
+		out.Exercise = &e
+	}
+	return &out
+}
 
 // renamed is a credential's name as the config calls it.
 func (sc importScrub) renamed(name string) string {
