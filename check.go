@@ -105,6 +105,10 @@ type Assertion struct {
 	// (usesCriteria reads it, not the evaluation, which a short circuit or an untaken arm skips).
 	criteria bool
 
+	// parts are a Both's parts: in a case with an exercise or an exercise prompt, a Both may prove
+	// when one of its parts may (judgeState.provesCase), whatever the class its parts fold to.
+	parts []Assertion
+
 	// reads is what the assertion reads, proves what its holding proves ("" for nothing): see
 	// reads.go. verdict.Assertion.Reads and Proves are made from them.
 	reads, proves string
@@ -307,6 +311,9 @@ type Val struct {
 	org  *origin
 	// reads and proves are what the value was read from, and what its being there proves (reads.go).
 	reads, proves string
+	// needs is the evidence an aggregate (Count, Min, Max, Sum) was read from that only some
+	// records hold: its values' (Val.from). A value with an origin reads it from origin.needs.
+	needs []string
 }
 
 // Val's methods, Join and Format are in values.go.
@@ -437,7 +444,7 @@ func heldOf(a Assertion, o outcome) string {
 	if o.dyn {
 		return o.held
 	}
-	if a.proves == runfiles.ReadsAnswer {
+	if a.proves == runfiles.ReadsAnswer || a.proves == runfiles.ReadsExerciseAnswer {
 		return runfiles.ReadsResponse
 	}
 	return a.proves
@@ -647,7 +654,7 @@ func eitherA(as []Assertion) Assertion {
 			eligible := false
 			for _, judged := range []bool{false, true} {
 				for _, a := range as {
-					if a.judged != judged || judged && out.ok && (eligible || !r.mayProve(a.proves) || !r.provingStakes()) {
+					if a.judged != judged || judged && out.ok && (eligible || !r.mayProve(a.proves) || !r.provingStakes() || !r.gradesJudgedBranch) {
 						continue
 					}
 					o := a.evalOn(r)
@@ -671,9 +678,9 @@ func eitherA(as []Assertion) Assertion {
 				// task, else (none does) their weakest.
 				out.held = r.composeHeld(held, weaker)
 				out.dyn = true // decided by what held (provedOn); a task outcome's own class still stands
-				if eligible || !out.undecided {
-					out.undecided, out.notJudged = false, false
-				}
+				// A branch held: an undecided judged branch never fails it (the requirement holds,
+				// proving only what held).
+				out.undecided, out.notJudged = false, false
 			}
 			if !out.ok {
 				out.dyn, out.held, out.witnesses = false, "", nil
@@ -716,6 +723,7 @@ func bothA(as []Assertion) Assertion {
 		delivJudged:  delivJudgedOfA(as),
 		needs:        needsOfA(as),
 		untied:       untiedOfBoth(as),
+		parts:        as,
 		eval: func(r *Record) outcome {
 			out := outcome{ok: len(as) > 0}
 			var pending outcome
@@ -975,7 +983,9 @@ func (t *T) helper() {
 func (t *T) record(kind string, a Assertion) {
 	file, line := t.caller()
 	var o outcome
-	if t.applied || !a.judged {
+	// A judged assertion is graded (a model call) only where it applies, on a record holding the
+	// evidence it reads: one that lacks it doesn't apply (verdict), whatever a judge would say.
+	if t.applied && t.st.rec.lacks(a.needs) == "" || !a.judged {
 		// The judge's escalation (EscalateOnFail) asks whether the assertion decides and which
 		// answer fails it: a judged "never" fails when the rubric is met.
 		t.st.rec.stakes = llm.Stakes{Deciding: t.st.roleOf(a, t.baseline) != Advise, FailsWhen: kind == "never"}
@@ -1018,10 +1028,11 @@ func (t *T) condition(cond Assertion, file string, line int, reached bool) outco
 		return outcome{}
 	}
 	// A judged condition decides which requirements apply, so escalation treats it as deciding;
-	// the answer it escalates on is false, which skips the arm.
-	t.st.rec.stakes = llm.Stakes{Deciding: true}
+	// the answer it escalates on is false, which skips the arm. It never proves the task
+	// (provingStakes): an Either in it short-circuits on a branch that holds.
+	t.st.rec.stakes, t.st.rec.inCondition = llm.Stakes{Deciding: true}, true
 	o := t.st.rec.evalSafe(cond)
-	t.st.rec.stakes = llm.Stakes{}
+	t.st.rec.stakes, t.st.rec.inCondition = llm.Stakes{}, false
 	if o.panicked != "" {
 		t.st.results = append(t.st.results, aRes{kind: "require", applied: reached, file: file, line: line, baseline: t.baseline,
 			group: append([]string(nil), t.group...), arms: append([]int(nil), t.arms...), out: outcome{panicked: o.panicked},
@@ -1032,7 +1043,8 @@ func (t *T) condition(cond Assertion, file string, line int, reached bool) outco
 
 func (t *T) branch(cond Assertion, body func(t *T)) {
 	file, line := t.caller()
-	o := t.condition(cond, file, line, t.applied)
+	// A condition reading evidence the record lacks isn't judged (a model call for nothing).
+	o := t.condition(cond, file, line, t.applied && t.st.rec.lacks(cond.needs) == "")
 	// A condition reading evidence the record doesn't hold (the exercise's, a verify step's)
 	// isn't known: its arm doesn't apply, whatever the condition gave on the empty evidence.
 	held := o.ok && t.st.rec.lacks(cond.needs) == ""
@@ -1068,7 +1080,7 @@ func (t *T) switchArms(arms []Arm) {
 		var o outcome
 		unknown := false
 		if !a.def {
-			o = t.condition(a.cond, file, line, t.applied && reached)
+			o = t.condition(a.cond, file, line, t.applied && reached && t.st.rec.lacks(a.cond.needs) == "")
 			// A condition reading evidence the record doesn't hold isn't known: neither its arm
 			// nor any after it (Otherwise included) applies.
 			unknown = t.st.rec.lacks(a.cond.needs) != ""
@@ -1365,6 +1377,19 @@ func (st *judgeState) provesCase(r aRes) bool {
 		return false
 	}
 	c := st.provingClass(r)
+	if len(r.a.parts) > 0 && r.reads == "" && (st.exercise || st.prompt) {
+		// A Both whose parts' folded class isn't eligible may still prove on a part that is: the
+		// evidence judge's beside a transition under a prompt, the app's answer beside a graded
+		// check. What held decides at grading (provedOn reads outcome.held).
+		return slices.ContainsFunc(r.a.parts, st.partMayProve)
+	}
+	return st.classProves(c)
+}
+
+// classProves reports whether a requirement proving class c proves the case's task: c is a
+// proving class for the case (runfiles.ProvingReads), with an exercise only its evidence, with an
+// exercise prompt only the evidence judge's, and an answer only with a credential scope.
+func (st *judgeState) classProves(c string) bool {
 	if c == runfiles.ReadsAnswer && (st.rec == nil || len(st.rec.answerScope) == 0) {
 		return false // no credential scope: no answer can come from the vendor's API
 	}
@@ -1375,6 +1400,15 @@ func (st *judgeState) provesCase(r aRes) bool {
 		return false // with an exercise prompt, only the evidence judge proves
 	}
 	return runfiles.ProvingReads(c, st.oneOff)
+}
+
+// partMayProve reports whether a, a Both's part, may prove the case's task: a Both of its own
+// when one of its parts may, else by its class.
+func (st *judgeState) partMayProve(a Assertion) bool {
+	if len(a.parts) > 0 {
+		return slices.ContainsFunc(a.parts, st.partMayProve)
+	}
+	return a.proves != "" && st.classProves(a.proves)
 }
 
 // provingClass is the class that decides whether r proves the case's task: a task outcome's
@@ -1400,7 +1434,7 @@ func (st *judgeState) provedOn(r aRes) bool {
 		return false
 	}
 	c := st.provingClass(r)
-	if r.reads != "" && c == r.reads && c != runfiles.ReadsAnswer && c != runfiles.ReadsTransition {
+	if r.reads != "" && c == r.reads && c != runfiles.ReadsAnswer && c != runfiles.ReadsTransition && c != runfiles.ReadsExerciseAnswer {
 		return true
 	}
 	if r.out.dyn {
@@ -1422,8 +1456,11 @@ func (r *Record) mayProve(c string) bool {
 }
 
 // provingStakes reports whether the assertion being judged is a deciding requirement (not a
-// Never, not advice, not under Not): only then can a judged branch it would grade prove the task.
-func (r *Record) provingStakes() bool { return r != nil && r.stakes.Deciding && !r.stakes.FailsWhen }
+// Never, not advice, not under Not, not a Branch's or Switch's condition): only then can a judged
+// branch it would grade prove the task.
+func (r *Record) provingStakes() bool {
+	return r != nil && r.stakes.Deciding && !r.stakes.FailsWhen && !r.inCondition
+}
 
 // composeHeld is what a composite held, given what its holding parts did: the strongest of them
 // that proves the case's task (mayProve), else all of them folded with f (weaker for Either,
@@ -1571,6 +1608,7 @@ func judge(r *Record, c Case, bls []baseline, codeRole, judgeRole Role) *judgeSt
 		r.exerciseCase, r.expectErrors = c.Exercise != nil, c.ExpectErrors
 		r.promptCase, r.localCase = t.st.prompt, t.st.local
 		r.oneOff = t.st.oneOff
+		r.gradesJudgedBranch = c.V2 || c.Exercise != nil || c.ExercisePrompt != nil
 	}
 	run := func(name string, baseline bool, f func(*T, *Record)) {
 		defer func() {

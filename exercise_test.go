@@ -137,8 +137,10 @@ func TestWitnessCount(t *testing.T) {
 	f.ExerciseRequest(PhaseStartup, "POST", sessionURL, 200, `{"customer": "cus_pat"}`, `{"url": "https://billing.acme.example/s/1"}`)
 	f.ExerciseRequest(PhaseRequest("portal"), "POST", sessionURL, 200, `{"customer": "cus_pat"}`, `{"url": "https://billing.acme.example/s/2"}`)
 	check := func(t *T, r *Record) { t.Require(portalSessions(r.Exercise().Requests()).AtLeast(2)) }
-	if v, proves := stateOf(t, f, portalCase(true, check)); proves || v.State == verdict.StatePass {
-		t.Errorf("two matches, one eligible: %s, proves %v", v.State, proves)
+	// A deciding minimum counts only the requests that may witness the task: one is eligible,
+	// the count needs two, so the requirement fails (it doesn't merely hold without proof).
+	if v, _ := stateOf(t, f, portalCase(true, check)); v.State != verdict.StateFail {
+		t.Errorf("two matches, one eligible: %s (%s), want fail", v.State, v.StateWhy)
 	}
 }
 

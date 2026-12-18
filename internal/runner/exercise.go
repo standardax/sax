@@ -453,16 +453,20 @@ func (r *run) exerciseEnv(ctx context.Context, agent execFn) (map[string]string,
 // appScript starts the app: $1 is its log, $2 the names of the variables it keeps (space
 // separated), the rest its command. The values reach the shell through the exec's environment,
 // never an argument: every other variable's name goes to env -u, so the app starts with only those
-// named (env failing to list them exits 125, and no process ID is printed). Its own variables are
-// the positional parameters and __sax_ names, which no app variable may have.
+// named (env failing to list them exits 125, and no process ID is printed). env lists them
+// NUL-separated, each turned into one line (a value's own newlines into spaces), so a multiline
+// value (a PEM key) is never read as more variables. Its own variables are the positional
+// parameters and __sax_ names, which no app variable may have.
 const appScript = `set -f
-__sax_vars=$(/usr/bin/env) || exit 125
+__sax_vars=$(/usr/bin/env -0 | /usr/bin/tr '\n\000' ' \n')
+case $__sax_vars in *PATH=*) ;; *) exit 125 ;; esac
 __sax_log=$1; __sax_keep=" $2 "; shift 2
 IFS='
 '
 for __sax_kv in $__sax_vars; do
+	case $__sax_kv in *=*) ;; *) continue ;; esac
 	__sax_k=${__sax_kv%%=*}
-	case $__sax_k in ''|*=*) continue ;; esac
+	case $__sax_k in ''|*=*|-*) continue ;; esac
 	case $__sax_keep in *" $__sax_k "*) ;; *) set -- -u "$__sax_k" "$@" ;; esac
 done
 unset IFS
@@ -823,13 +827,14 @@ func (r *run) stopApp(ctx context.Context, agent, root execFn, pgid int, e *rec.
 	res, err := agent(lctx, []string{"/bin/sh", "-c", `[ -f "$1" ] && [ ! -L "$1" ] && /usr/bin/timeout 10 /usr/bin/tail -c 8192 -- "$1"`, "sh", r.exerciseLog}, sys)
 	lcancel()
 	if err == nil {
-		lines := strings.Split(strings.TrimRight(string(res.Stdout), "\n"), "\n")
+		// Redacted whole, before it's split: a multiline secret (a PEM key) is matched as written.
+		lines := strings.Split(strings.TrimRight(r.redactor().String(string(res.Stdout)), "\n"), "\n")
 		if len(lines) > exerciseLogLines {
 			lines = lines[len(lines)-exerciseLogLines:]
 		}
 		for _, line := range lines {
 			if line != "" {
-				e.Log = append(e.Log, r.redactor().String(line))
+				e.Log = append(e.Log, line)
 			}
 		}
 	}
