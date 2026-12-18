@@ -52,6 +52,7 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 		return c, nil
 	}
 	c.ID, _ = l.str(n.get("id"))
+	c.V2 = l.version >= suiteV2
 	if c.ID == "" {
 		l.bad(n.path, `a case needs "id" ("use/create-order")`)
 		return c, nil

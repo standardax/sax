@@ -223,6 +223,11 @@ func provedHeld(v *Run) bool {
 // be graded.
 func voidsAlone(sub string) bool { return sub == SubExercise || sub == SubVerify || sub == SubJudge }
 
+// VoidsAlone reports whether a void fault of subkind sub voids a run where nothing failed (sax's
+// own exercise, verify read or evidence judge failing it): the grader marks such a verdict
+// Incomplete too, so a reader that doesn't know the rule settles it not graded, never pass.
+func VoidsAlone(sub string) bool { return voidsAlone(sub) }
+
 // PrimaryVoid is the first of the faults that void, by VoidOrder (a subkind it doesn't name
 // ranks last); false when none voids.
 func PrimaryVoid(fs []Fault) (Fault, bool) {

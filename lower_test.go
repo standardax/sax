@@ -1825,6 +1825,7 @@ var fieldClass = map[string]func(c *Case){
 	"Case.OneOff":         nil,
 	"Case.KeyOptional":    nil,
 	"Case.Local":          nil,
+	"Case.V2":             nil,
 	"Case.Exercise":       nil,
 	"Case.ExercisePrompt": nil,
 	"Case.Retry":          nil,
