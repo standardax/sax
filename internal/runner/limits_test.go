@@ -609,3 +609,16 @@ func TestRecordNamesCustomPricesUsed(t *testing.T) {
 		t.Errorf("custom prices %+v", got)
 	}
 }
+
+// Nor does a case's exercise run after its spend limit stopped the run: the saved record says part
+// of the run went unobserved, so a requirement that held can't cut it into a pass.
+func TestUSDLimitSkipsExercise(t *testing.T) {
+	sess := &fakeSess{cost: 1}
+	spec := testSpec(t, "limits/usd-exercise")
+	spec.USD = 2.5
+	spec.Exercise = exerciseSpecFor()
+	res := runFake(t, spec, Hooks{Drive: loop, Judge: judgeTurns(1, false)}, sess)
+	if !res.Record.Unobserved || res.Record.Exercise != nil || res.Verdict.CutAfterPass {
+		t.Fatalf("unobserved %v exercise %+v cut %v", res.Record.Unobserved, res.Record.Exercise, res.Verdict.CutAfterPass)
+	}
+}

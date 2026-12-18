@@ -95,7 +95,8 @@ func hasPlaceholder(rr *rec.Record, name string) bool {
 // usedAKey reports whether one of the agent's own requests (not sax's tools/list before the first
 // turn, nor a grading command's) carried one of the credentials to its scope, got through sax,
 // and was answered. In a case with an exercise (exercised), only the exercised app's requests
-// count: the agent's own calls while it built don't show the app uses the key.
+// count, outside its startup and shutdown: the agent's own calls while it built don't show the app
+// uses the key.
 func usedAKey(r *Record, given []Credential, exercised bool) bool {
 	for _, cr := range given {
 		from := r.Requests()
@@ -103,7 +104,10 @@ func usedAKey(r *Record, given []Credential, exercised bool) bool {
 			from = r.Exercise().Requests()
 		}
 		reqs := from.Using(cr).To(cr.Scope...).Where(func(q Request) bool {
-			return q.Source != FromPrepare && q.Source != FromGrade && q.Blocked == "" && q.Refused == "" && q.Status != 0
+			// The app's own start and stop (its startup and shutdown phases) don't show it uses
+			// the key for the work.
+			edge := exercised && (q.Phase == rec.PhaseStartup || q.Phase == rec.PhaseShutdown || q.Phase == rec.PhaseUnknown)
+			return q.Source != FromPrepare && q.Source != FromGrade && q.Blocked == "" && q.Refused == "" && q.Status != 0 && !edge
 		})
 		if reqs.Len() > 0 {
 			return true
@@ -152,14 +156,31 @@ func faultsOf(r *Record, c Case, s *Suite, st *judgeState) []verdict.Fault {
 	if f, ok := rateLimitFault(rr, hosts); ok {
 		out = append(out, f)
 	}
+	// The agent's requests, then the exercised app's, which the same rules read: the app is the
+	// agent's work, and sax's own refusals of it are sax's faults as for the agent.
+	type kindReq struct {
+		kind string
+		i    int
+		q    rec.Request
+	}
+	var reqs []kindReq
 	for i, q := range rr.Requests {
+		reqs = append(reqs, kindReq{"request", i, q})
+	}
+	if rr.Exercise != nil {
+		for i, q := range rr.Exercise.Requests {
+			reqs = append(reqs, kindReq{"exercise_request", i, q})
+		}
+	}
+	for _, kq := range reqs {
+		q := kq.q
 		if q.Harness || q.Source == string(personSource) {
 			continue
 		}
 		// World.Prepare's requests (sax's own tools/list among them) can show the test's own faults, never the
 		// agent's: an off-scope host, a placement, a refusal or the platform's failure is shown only for its own.
 		prepared := q.Source == string(FromPrepare)
-		ev := verdict.Event{Kind: "request", Index: i}
+		ev := verdict.Event{Kind: kq.kind, Index: kq.i}
 		u, _ := url.Parse(q.URL)
 		host := ""
 		if u != nil {
@@ -291,7 +312,11 @@ func failedProbe(q rec.Request) bool {
 
 // apiReached reports whether an agent request to the product's hosts got an answer.
 func apiReached(rr *rec.Record, hosts []string) bool {
-	for _, q := range rr.Requests {
+	qs := rr.Requests
+	if rr.Exercise != nil {
+		qs = append(slices.Clip(qs), rr.Exercise.Requests...)
+	}
+	for _, q := range qs {
 		if q.Harness || q.Status == 0 {
 			continue
 		}

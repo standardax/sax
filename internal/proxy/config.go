@@ -69,8 +69,11 @@ type Config struct {
 	// spent and hold reserved under the same cap (HostSpend), so the cap counts both: one budget,
 	// never one per side. A missing file is nothing spent; one that can't be read refuses the
 	// charged request. "" for none.
-	HostSpendFile string  `json:"host_spend_file,omitempty"`
-	Replay        *Replay `json:"replay,omitempty"` // sax fix: the cassette, overlays and shims (replay.go)
+	HostSpendFile string `json:"host_spend_file,omitempty"`
+	// HasExercise says the case has an exercise: only then does the proxy stamp the agent's
+	// container's requests as the exercised app's (HostSpend.Exercise, exercise.go).
+	HasExercise bool    `json:"has_exercise,omitempty"`
+	Replay      *Replay `json:"replay,omitempty"` // sax fix: the cassette, overlays and shims (replay.go)
 	// MCP are the run's MCP servers (mcp.go): a remote one's endpoint, whose JSON-RPC the proxy
 	// reads, records and guards, or a local one's proxy user, which marks its own traffic.
 	MCP []MCPServer `json:"mcp,omitempty"`

@@ -262,12 +262,16 @@ func (r *Record) SpendEstimated() bool {
 	return false
 }
 
-// RequestCapped is how many of the agent's requests the attempt's request cap refused
-// (RefusedRequestCap): above 0, the agent made more requests with the run's credentials than
-// RequestCap allows.
+// RequestCapped is how many of the agent's requests (the exercised app's among them: it counts as
+// the agent) the attempt's request cap refused (RefusedRequestCap): above 0, the agent made more
+// requests with the run's credentials than RequestCap allows.
 func (r *Record) RequestCapped() int {
 	n := 0
-	for _, q := range r.Requests {
+	qs := r.Requests
+	if r.Exercise != nil {
+		qs = append(slices.Clip(qs), r.Exercise.Requests...)
+	}
+	for _, q := range qs {
 		if q.Refused == RefusedRequestCap {
 			n++
 		}
@@ -498,6 +502,12 @@ type Event struct {
 const (
 	PhaseStartup = "startup" // before the app answered ready: never proves
 	PhaseSettle  = "settle"  // after the last request was answered
+	// PhaseShutdown is once sax closed the exercise's window, until the app was stopped: never
+	// proves.
+	PhaseShutdown = "shutdown"
+	// PhaseUnknown is a request whose phase the proxy couldn't read: never proves, and voids the
+	// exercise.
+	PhaseUnknown = "unknown"
 	// PhaseRequestPrefix starts a request's phase: "request:signup".
 	PhaseRequestPrefix = "request:"
 	PhaseBefore        = "before" // a verify read before the agent's work (or the exercise)
@@ -518,7 +528,7 @@ type Exercise struct {
 	// Log is the last lines the app printed, redacted.
 	Log []string `json:"log,omitempty"`
 	// Start and End bound the exercise, since Record.Started: from just before the app started
-	// to its stop.
+	// to the window's close (phase shutdown), before the verify read after it.
 	// Isolated is when every process of the agent's had been stopped, before the verify reads
 	// before the exercise.
 	Isolated time.Duration `json:"isolated,omitempty"`

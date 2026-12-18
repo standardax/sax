@@ -30,7 +30,8 @@ type AgentProcess struct {
 // AgentProcesses are the agent's processes in r's trace, in start order: those its shell tool
 // started (ShellStarted; in a reference run, any its script started), its user's, never in one of sax's own exec sessions (Process.Sax),
 // started from the first turn's start to the last turn's end, outside Ask turns and outside the
-// windows in which sax ended processes (Trace.Kills). A process started between turns (a wait)
+// windows in which sax ended processes (Trace.Kills), and before the exercise's isolation
+// (rec.Exercise.Isolated). A process started between turns (a wait)
 // counts for the turn before it, unless that's an Ask turn. nil without a trace.
 func AgentProcesses(r *rec.Record) []AgentProcess {
 	if r == nil || r.Trace == nil || len(r.Turns) == 0 {
@@ -47,7 +48,7 @@ func AgentProcesses(r *rec.Record) []AgentProcess {
 			continue
 		}
 		at := p.Start.Sub(r.Started)
-		if at < first || at > last || inKillWindow(t.Kills, p.Start) {
+		if at < first || at > last || inKillWindow(t.Kills, p.Start) || afterIsolation(r, at) {
 			continue
 		}
 		turn, ask := "", false
@@ -62,6 +63,12 @@ func AgentProcesses(r *rec.Record) []AgentProcess {
 		out = append(out, AgentProcess{Index: i, Turn: turn, At: at})
 	}
 	return out
+}
+
+// afterIsolation reports whether at is once every process of the agent's was stopped for the
+// exercise (rec.Exercise.Isolated): what starts then is the app's or sax's, never the agent's.
+func afterIsolation(r *rec.Record, at time.Duration) bool {
+	return r.Exercise != nil && r.Exercise.Isolated > 0 && at >= r.Exercise.Isolated
 }
 
 // referenceHarness is a reference run's rec.Harness.Name (harness.Reference).

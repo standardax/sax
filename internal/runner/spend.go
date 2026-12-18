@@ -112,12 +112,30 @@ func (r *run) beginSession() error {
 	if r.spec.MaxRequests <= 0 || r.sb == nil {
 		return nil
 	}
-	b, _ := json.Marshal(proxy.HostSpend{Session: true})
+	if err := r.writeHostSpend(func(h *proxy.HostSpend) { h.Session = true }); err != nil {
+		return fmt.Errorf("the attempt's request cap couldn't be set up: %w", err)
+	}
+	return nil
+}
+
+// writeHostSpend replaces the proxy's host file (proxy.HostSpend) with what the run last wrote
+// there, changed by set: each writer (the session's start, the exercise's phases, grading's
+// start, Grader.Client's meter) changes its own fields and keeps the others'.
+func (r *run) writeHostSpend(set func(*proxy.HostSpend)) error {
+	if r.sb == nil {
+		return fmt.Errorf("no sandbox")
+	}
+	r.hostMu.Lock()
+	defer r.hostMu.Unlock()
+	h := r.hostSpend
+	set(&h)
+	b, _ := json.Marshal(h)
 	ctx, cancel := context.WithTimeout(r.detached(), time.Minute)
 	defer cancel()
 	if err := r.sb.WriteHostSpend(ctx, b); err != nil {
-		return fmt.Errorf("the attempt's request cap couldn't be set up: %w", err)
+		return err
 	}
+	r.hostSpend = h
 	return nil
 }
 
@@ -131,10 +149,7 @@ func (r *run) beginGrading() {
 	if (r.gradeCap() <= 0 && r.spec.MaxRequests <= 0) || r.sb == nil || r.rec.Incomplete != "" {
 		return
 	}
-	b, _ := json.Marshal(proxy.HostSpend{Grading: true})
-	ctx, cancel := context.WithTimeout(r.detached(), time.Minute)
-	defer cancel()
-	if err := r.sb.WriteHostSpend(ctx, b); err != nil {
+	if err := r.writeHostSpend(func(h *proxy.HostSpend) { h.Grading = true }); err != nil {
 		what := "grading's own vendor allowance"
 		if r.gradeCap() <= 0 {
 			what = "grading apart from the attempt's request cap"
@@ -198,11 +213,9 @@ func (r *run) gradeMeter() *proxy.Meter {
 				return fmt.Errorf("no sandbox shares the vendor cap with its proxy")
 			}
 			// The file keeps saying grading has begun (beginGrading): Grader.Client is grading's.
-			h.Grading = own || r.spec.MaxRequests > 0
-			b, _ := json.Marshal(h)
-			ctx, cancel := context.WithTimeout(r.detached(), time.Minute)
-			defer cancel()
-			return r.sb.WriteHostSpend(ctx, b)
+			return r.writeHostSpend(func(f *proxy.HostSpend) {
+				f.USD, f.Uncounted, f.Grading = h.USD, h.Uncounted, own || r.spec.MaxRequests > 0
+			})
 		}
 		read := r.proxySpend
 		if own {

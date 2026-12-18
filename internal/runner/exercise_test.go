@@ -1,43 +1,124 @@
 package runner
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/sandbox"
+	"github.com/standardax/sax/internal/sandbox/sandboxtest"
 )
 
 // fakeApp scripts the sandbox for an exercise: how the app answers ready and requests, and
 // whether it stays up. It records every command, with whose user ran it.
 type fakeApp struct {
 	readyAfter int    // ready answers 2xx from this poll on (0: never)
+	readyExit  int    // the ready check's curl exit status (with readyAfter 0)
 	dies       bool   // the app's process group is gone
+	killExit   int    // the liveness check's exit status (126, 127: kill couldn't run)
+	noPID      bool   // the start prints no process ID
 	curlExit   int    // the request's curl exit status
 	status     string // the request's answer
+	body       []byte // the request's answer's body
 	polls      int
+	kills      int  // user-wide kills
+	termed     bool // the app's group was sent SIGTERM: it's gone
 	agent      [][]string
 	root       [][]string
-	envs       []map[string]string
+	opts       []sandbox.ExecOptions
 }
 
-func (a *fakeApp) runner(token string) *run {
-	r := &run{ctx: context.Background(), rec: &rec.Record{Started: time.Now(), RunToken: token}, isolation: noIsolation(), agentPath: "/usr/local/bin:/usr/bin",
-		store: secretStore{creds: map[string]*credRun{"c": {c: CredentialSpec{Name: "c", AgentEnv: map[string]string{"key": "C_KEY"}, Placement: map[string][]string{"key": {"header:Authorization"}}},
-			real: map[string]string{"key": "real_FAKE_000000000"}, ph: map[string]string{"key": "ph_abcdefghijklmnop"}}}},
-		given: map[string]bool{"c": true}}
+// exSandbox is the exercise's sandbox: the host file's writes, and the proxy's lines.
+type exSandbox struct {
+	sandboxtest.Fake
+	mu        sync.Mutex
+	writes    []proxy.HostSpend
+	failPhase *string // a write of this phase fails
+	failRead  bool
+	lines     []proxy.Line
+}
+
+func (s *exSandbox) WriteHostSpend(_ context.Context, b []byte) error {
+	var h proxy.HostSpend
+	if err := json.Unmarshal(b, &h); err != nil {
+		return err
+	}
+	if s.failPhase != nil && h.Exercise == *s.failPhase {
+		return errors.New("docker cp failed")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.writes = append(s.writes, h)
+	return nil
+}
+
+func (s *exSandbox) ReadProxyFile(_ context.Context, name string) ([]byte, error) {
+	if name != "requests.jsonl" {
+		return nil, fs.ErrNotExist
+	}
+	if s.failRead {
+		return nil, errors.New("docker cp failed")
+	}
+	var b bytes.Buffer
+	for _, l := range s.lines {
+		j, _ := json.Marshal(l)
+		b.Write(append(j, '\n'))
+	}
+	return b.Bytes(), nil
+}
+
+func (s *exSandbox) phases() []string {
+	var out []string
+	for _, h := range s.writes {
+		out = append(out, h.Exercise)
+	}
+	return out
+}
+
+func (a *fakeApp) runner() *run {
+	iso := noIsolation()
+	iso.kill = func(context.Context) error { a.kills++; return nil }
+	r := &run{ctx: context.Background(), rec: &rec.Record{Started: time.Now()}, isolation: iso, agentPath: "/usr/local/bin:/usr/bin",
+		store: secretStore{creds: map[string]*credRun{
+			"c": {c: CredentialSpec{Name: "c", AgentEnv: map[string]string{"key": "C_KEY"}, Placement: map[string][]string{"key": {"header:Authorization"}}},
+				real: map[string]string{"key": "real_FAKE_000000000"}, ph: map[string]string{"key": "ph_abcdefghijklmnop"}},
+			"hook": {c: CredentialSpec{Name: "hook", Flow: FlowSigning, AgentEnv: map[string]string{"secret": "HOOK_SECRET"}},
+				real: map[string]string{"secret": "whsec_REAL_SIGNING_000"}, ph: map[string]string{"secret": "ph_hook"}},
+			"late": {c: CredentialSpec{Name: "late", AgentEnv: map[string]string{"key": "LATE_KEY"}},
+				real: map[string]string{"key": "real_LATE_000000000"}, ph: map[string]string{"key": "ph_late0000000000"}}}},
+		given: map[string]bool{"c": true, "hook": true}, handedOver: map[string]bool{"late": true}}
 	r.exec = func(_ context.Context, argv []string, opt sandbox.ExecOptions) (sandbox.ExecResult, error) {
 		a.agent = append(a.agent, argv)
-		a.envs = append(a.envs, opt.Env)
+		a.opts = append(a.opts, opt)
 		switch {
 		case argv[0] == "/usr/bin/printenv":
 			return sandbox.ExecResult{Stdout: []byte("http://proxy:8080\n")}, nil
-		case argv[0] == "/bin/sh" && strings.Contains(argv[2], "echo $!"):
+		case argv[0] == "/bin/sh" && argv[2] == appScript:
+			if a.noPID {
+				return sandbox.ExecResult{}, nil
+			}
 			return sandbox.ExecResult{Stdout: []byte("4242\n")}, nil
+		case argv[0] == "/bin/sh" && strings.Contains(argv[2], "kill -s TERM"):
+			a.termed = true
 		case argv[0] == "/bin/sh" && strings.Contains(argv[2], "kill -s 0"):
+			if a.termed {
+				return sandbox.ExecResult{ExitCode: 1}, nil
+			}
+			if a.killExit != 0 {
+				return sandbox.ExecResult{ExitCode: a.killExit}, nil
+			}
 			if a.dies {
 				return sandbox.ExecResult{ExitCode: 1}, nil
 			}
@@ -58,12 +139,18 @@ func (a *fakeApp) runner(token string) *run {
 			if a.readyAfter > 0 && a.polls >= a.readyAfter {
 				return sandbox.ExecResult{Stdout: []byte("200")}, nil
 			}
+			if a.readyExit != 0 {
+				return sandbox.ExecResult{Stdout: []byte("000"), ExitCode: a.readyExit}, nil
+			}
 			return sandbox.ExecResult{Stdout: []byte("000"), ExitCode: 7}, nil
 		case argv[0] == exerciseCurl:
 			return sandbox.ExecResult{Stdout: []byte(a.status), ExitCode: a.curlExit}, nil
-		case argv[0] == "/usr/bin/head" && strings.Contains(argv[len(argv)-1], "/head-"):
+		case argv[0] == "/bin/sh" && strings.Contains(argv[len(argv)-1], "/head-"):
 			return sandbox.ExecResult{Stdout: []byte("HTTP/1.1 302 Found\r\nLocation: https://portal.billing.example/login\r\n\r\n")}, nil
-		case argv[0] == "/usr/bin/head":
+		case argv[0] == "/bin/sh" && strings.Contains(argv[len(argv)-1], "/body-"):
+			if a.body != nil {
+				return sandbox.ExecResult{Stdout: a.body}, nil
+			}
 			return sandbox.ExecResult{Stdout: []byte(`{"url": "https://portal.billing.example/login"}`)}, nil
 		}
 		return sandbox.ExecResult{}, nil
@@ -78,34 +165,40 @@ func exerciseSpecFor() *ExerciseSpec {
 }
 
 // The exercise starts the app as the agent's user with a minimal environment (no harness key, the
-// given credentials' placeholders, the proxy's settings), waits for ready, sends each request from
-// root with the run's token in place, and stops the app's process group.
+// given and handed-over credentials' placeholders, a signing credential's real value, the proxy's
+// settings), waits for ready, sends each request from root with the run's token in place, and
+// stops the app's process group.
 func TestExerciseRuns(t *testing.T) {
 	a := &fakeApp{readyAfter: 2, status: "302"}
-	r := a.runner("sxt0123")
+	r := a.runner()
 	r.spec.Exercise = exerciseSpecFor()
 	r.exercise()
-	e := r.rec.Exercise
-	if e == nil || !e.Ran || e.Failed != "" || e.Void != "" || e.ReadyAt == 0 || len(e.Answers) != 1 {
-		t.Fatalf("exercise %+v", e)
+	e, tok := r.rec.Exercise, r.rec.RunToken
+	if e == nil || !e.Ran || e.Failed != "" || e.Void != "" || e.ReadyAt == 0 || len(e.Answers) != 1 || !strings.HasPrefix(tok, "sxt") {
+		t.Fatalf("exercise %+v, token %q", e, tok)
 	}
 	ans := e.Answers[0]
-	if ans.Status != 302 || ans.URL != "http://localhost:3000/billing/portal?ref=sxt0123" || string(ans.Body) != `{"note": "sxt0123"}` ||
+	if ans.Status != 302 || ans.URL != "http://localhost:3000/billing/portal?ref="+tok || string(ans.Body) != `{"note": "`+tok+`"}` ||
 		ans.RespHeader["Location"][0] != "https://portal.billing.example/login" {
 		t.Errorf("answer %+v", ans)
 	}
 	var start []string
-	for _, argv := range a.agent {
-		if argv[0] == "/bin/sh" && strings.Contains(argv[2], "echo $!") {
-			start = argv
+	var opt sandbox.ExecOptions
+	for i, argv := range a.agent {
+		if argv[0] == "/bin/sh" && argv[2] == appScript {
+			start, opt = argv, a.opts[i]
 		}
 	}
-	if len(start) == 0 || start[4] != "/tmp/sax-app-Ab3dEf6hIj9k/app.log" || start[5] != "/usr/bin/env" || start[6] != "-i" || !slices.Contains(start, "C_KEY=ph_abcdefghijklmnop") ||
-		!slices.Contains(start, "HTTPS_PROXY=http://proxy:8080") || !slices.Contains(start, "/usr/bin/setsid") || start[len(start)-2] != "npm" {
+	if len(start) == 0 || start[4] != "/tmp/sax-app-Ab3dEf6hIj9k/app.log" || !slices.Contains(strings.Fields(start[5]), "C_KEY") ||
+		!slices.Contains(strings.Fields(start[5]), "HTTPS_PROXY") || start[6] != "/usr/bin/setsid" || start[len(start)-2] != "npm" {
 		t.Errorf("start %q", start)
 	}
+	if opt.Env["C_KEY"] != "ph_abcdefghijklmnop" || opt.Env["HOOK_SECRET"] != "whsec_REAL_SIGNING_000" || opt.Env["LATE_KEY"] != "ph_late0000000000" ||
+		opt.Env["HTTPS_PROXY"] != "http://proxy:8080" || opt.Dir != "/work" {
+		t.Errorf("start's options %+v", opt)
+	}
 	for _, argv := range a.root {
-		if argv[0] == exerciseCurl && !slices.Contains(argv, "/dev/null") && (!slices.Contains(argv, "--noproxy") || argv[len(argv)-1] != ans.URL) {
+		if argv[0] == exerciseCurl && (!slices.Contains(argv, "--noproxy") || !slices.Contains(argv, "=http") || argv[len(argv)-1] != ans.URL && argv[len(argv)-1] != "http://localhost:3000/health") {
 			t.Errorf("curl %q", argv)
 		}
 	}
@@ -114,6 +207,11 @@ func TestExerciseRuns(t *testing.T) {
 	}) {
 		t.Errorf("the app's group wasn't killed: %q", a.agent)
 	}
+	if !slices.ContainsFunc(a.agent, func(argv []string) bool {
+		return argv[0] == "/bin/rm" && argv[len(argv)-1] == "/tmp/sax-app-Ab3dEf6hIj9k"
+	}) {
+		t.Errorf("the app's folder wasn't removed: %q", a.agent)
+	}
 	for _, l := range e.Log {
 		if strings.Contains(l, "real_FAKE") {
 			t.Errorf("log not redacted: %q", e.Log)
@@ -121,8 +219,26 @@ func TestExerciseRuns(t *testing.T) {
 	}
 }
 
-// The app's failures fail the run (an app that never answers ready, exits, or lets a request time
-// out); they're kept with the app's last lines.
+// No value of the app's environment, a signing credential's real one least of all, is on any
+// command line sax runs: they reach the app through the exec's environment.
+func TestExerciseNoValueOnArgv(t *testing.T) {
+	a := &fakeApp{readyAfter: 1, status: "200"}
+	r := a.runner()
+	r.spec.Exercise = exerciseSpecFor()
+	r.exercise()
+	for _, argv := range append(slices.Clone(a.agent), a.root...) {
+		for _, arg := range argv {
+			for _, v := range []string{"whsec_REAL_SIGNING_000", "ph_abcdefghijklmnop", "http://proxy:8080"} {
+				if strings.Contains(arg, v) {
+					t.Errorf("%q on argv %q", v, argv)
+				}
+			}
+		}
+	}
+}
+
+// The app's failures fail the run (an app that never answers ready, exits, lets a request time
+// out, or answers over the bounds); they're kept with the app's last lines.
 func TestExerciseFailures(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -132,10 +248,11 @@ func TestExerciseFailures(t *testing.T) {
 		{"never ready", fakeApp{}, "didn't answer ready"},
 		{"exits", fakeApp{dies: true}, "exited before it answered ready"},
 		{"request times out", fakeApp{readyAfter: 1, curlExit: 28}, "the request portal timed out"},
+		{"answer over 1 MiB", fakeApp{readyAfter: 1, status: "200", body: bytes.Repeat([]byte("a"), exerciseMaxBody+1)}, "over 1 MiB"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := tc.app
-			r := a.runner("sxt0123")
+			r := a.runner()
 			r.spec.Exercise = exerciseSpecFor()
 			r.exercise()
 			if e := r.rec.Exercise; e == nil || !strings.Contains(e.Failed, tc.want) || e.Void != "" {
@@ -145,10 +262,42 @@ func TestExerciseFailures(t *testing.T) {
 	}
 }
 
+// sax's own side failing is a void, never the app's failure: curl that can't run (for ready or a
+// request), a liveness check that can't run, a URL that isn't the app's own, a sidecar beside it.
+func TestExerciseVoids(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		app  fakeApp
+		set  func(*run)
+	}{
+		{"ready curl missing", fakeApp{readyExit: 127}, nil},
+		{"request curl missing", fakeApp{readyAfter: 1, curlExit: 127}, nil},
+		{"kill can't run", fakeApp{killExit: 127}, nil},
+		{"remote URL", fakeApp{readyAfter: 1}, func(r *run) { r.spec.Exercise.Requests[0].URL = "http://api.vendor.example:80/x" }},
+		{"https URL", fakeApp{readyAfter: 1}, func(r *run) { r.spec.Exercise.ReadyURL = "https://localhost:3000/health" }},
+		{"no port", fakeApp{readyAfter: 1}, func(r *run) { r.spec.Exercise.ReadyURL = "http://localhost/health" }},
+		{"a user", fakeApp{readyAfter: 1}, func(r *run) { r.spec.Exercise.ReadyURL = "http://u:p@localhost:3000/health" }},
+		{"a browser", fakeApp{readyAfter: 1}, func(r *run) { r.spec.Browser = true }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := tc.app
+			r := a.runner()
+			r.spec.Exercise = exerciseSpecFor()
+			if tc.set != nil {
+				tc.set(r)
+			}
+			r.exercise()
+			if e := r.rec.Exercise; e == nil || e.Void == "" || e.Failed != "" {
+				t.Errorf("exercise %+v", e)
+			}
+		})
+	}
+}
+
 // Without root exec the exercise can't be set apart from the app: sax's side failed (void).
 func TestExerciseNeedsRoot(t *testing.T) {
 	a := &fakeApp{readyAfter: 1}
-	r := a.runner("sxt0123")
+	r := a.runner()
 	r.execRoot = nil
 	r.spec.Exercise = exerciseSpecFor()
 	r.exercise()
@@ -157,8 +306,106 @@ func TestExerciseNeedsRoot(t *testing.T) {
 	}
 }
 
+// An app whose process ID never came back is still stopped: every process of the agent's user is
+// killed and checked gone.
+func TestExerciseStartFailedStillKills(t *testing.T) {
+	a := &fakeApp{noPID: true}
+	r := a.runner()
+	r.spec.Exercise = exerciseSpecFor()
+	r.exercise()
+	if e := r.rec.Exercise; e == nil || e.Void == "" || a.kills < 2 { // isolation's kill, then the stop's
+		t.Errorf("exercise %+v, %d kills", e, a.kills)
+	}
+}
+
+// The proxy is told each phase in turn, the session's mark kept under a request cap and grading's
+// never set (the app counts as the agent); the window closes (shutdown) before the read after,
+// which comes before the app is signaled, and the phase is cleared at the end.
+func TestExerciseTimeline(t *testing.T) {
+	a := &fakeApp{readyAfter: 1, status: "200"}
+	r := a.runner()
+	sb := &exSandbox{}
+	r.sb = sb
+	r.spec.Exercise = exerciseSpecFor()
+	r.spec.MaxRequests = 50
+	r.hooks.Verify = func(h SetupHandle, phase string) error {
+		h.(setupHandle).Observe("sub", rec.Request{Event: rec.Event{Phase: phase}, Method: "GET", URL: "https://api.vendor.example/s", Status: 200})
+		return nil
+	}
+	r.exercise()
+	e := r.rec.Exercise
+	if got := strings.Join(sb.phases(), ","); got != "startup,request:portal,settle,shutdown," {
+		t.Errorf("phases %q", got)
+	}
+	for _, h := range sb.writes {
+		if !h.Session || h.Grading {
+			t.Errorf("host file %+v", h)
+		}
+	}
+	reads := r.rec.Verify["sub"]
+	if e.Void != "" || len(reads) != 2 || reads[0].At < e.Isolated || reads[0].At > e.Start ||
+		reads[1].At < e.End || e.Stopping < reads[1].At || e.Stopping == 0 {
+		t.Errorf("exercise %+v, reads %+v", e, reads)
+	}
+}
+
+// A failed write of the shutdown phase, or of the clear, makes the run incomplete: the proxy may
+// still stamp later requests as the exercise's.
+func TestExercisePhaseWritesFail(t *testing.T) {
+	for _, phase := range []string{rec.PhaseShutdown, ""} {
+		a := &fakeApp{readyAfter: 1, status: "200"}
+		r := a.runner()
+		r.sb = &exSandbox{failPhase: &phase}
+		r.spec.Exercise = exerciseSpecFor()
+		r.exercise()
+		if e := r.rec.Exercise; e.Void == "" || r.rec.Incomplete == "" {
+			t.Errorf("phase %q: exercise %+v, incomplete %q", phase, e, r.rec.Incomplete)
+		}
+	}
+}
+
+// The proxy's lines that can't be read during the exercise void it, and the record says sax
+// observed less than the run.
+func TestExerciseProxyReadFails(t *testing.T) {
+	a := &fakeApp{readyAfter: 1, status: "200"}
+	r := a.runner()
+	r.sb = &exSandbox{failRead: true}
+	r.spec.Exercise = exerciseSpecFor()
+	r.exercise()
+	if e := r.rec.Exercise; e.Void == "" || !r.exerciseSkipped {
+		t.Errorf("exercise %+v, skipped %v", e, r.exerciseSkipped)
+	}
+}
+
+// An app that never answered ready gets no verify read after: there's no exercise to read after.
+func TestExerciseNoReadAfterWhenNotRan(t *testing.T) {
+	a := &fakeApp{dies: true}
+	r := a.runner()
+	r.spec.Exercise = exerciseSpecFor()
+	var phases []string
+	r.hooks.Verify = func(h SetupHandle, phase string) error { phases = append(phases, phase); return nil }
+	r.exercise()
+	if strings.Join(phases, ",") != PhaseBefore {
+		t.Errorf("verify phases %q", phases)
+	}
+}
+
+// A request body's Content-Type, set in any case, isn't given a second one.
+func TestExerciseContentTypeAnyCase(t *testing.T) {
+	a := &fakeApp{readyAfter: 1, status: "200"}
+	r := a.runner()
+	r.spec.Exercise = exerciseSpecFor()
+	r.spec.Exercise.Requests[0].Header = map[string]string{"content-type": "text/plain"}
+	r.exercise()
+	for _, argv := range a.root {
+		if argv[0] == exerciseCurl && slices.Contains(argv, "Content-Type: application/json") {
+			t.Errorf("curl %q", argv)
+		}
+	}
+}
+
 // The proxy's lines after the agent stopped are the exercise's when the proxy stamped them; the
-// rest (the harness's, a request in flight from before) stay the session's.
+// rest (the harness's, a request on a connection from before) stay the session's.
 func TestCollectExercise(t *testing.T) {
 	r := &run{rec: &rec.Record{}}
 	r.exerciseLines = []rec.Request{
@@ -167,25 +414,72 @@ func TestCollectExercise(t *testing.T) {
 	}
 	e := &rec.Exercise{}
 	r.collectExercise(e)
-	if len(e.Requests) != 1 || e.Requests[0].Turn != "" || len(r.rec.Requests) != 1 || r.rec.Requests[0].URL != "https://api.billing.example/v1/late" {
+	if len(e.Requests) != 1 || e.Requests[0].Turn != "" || len(r.rec.Requests) != 1 || r.rec.Requests[0].URL != "https://api.billing.example/v1/late" || e.Void != "" {
 		t.Errorf("exercise %+v, session %+v", e.Requests, r.rec.Requests)
 	}
 }
 
-// The verify reads bound the exercise: the one before comes after the agent's processes were
-// stopped and before the app starts, the one after once the exercise has ended.
-func TestExerciseVerifyOrder(t *testing.T) {
-	a := &fakeApp{readyAfter: 1, status: "200"}
-	r := a.runner("sxt0123")
-	r.spec.Exercise = exerciseSpecFor()
-	r.hooks.Verify = func(h SetupHandle, phase string) error {
-		h.(setupHandle).Observe("sub", rec.Request{Event: rec.Event{Phase: phase}, Method: "GET", URL: "https://api.vendor.example/s", Status: 200})
-		return nil
+// A request the proxy stamped with an unknown phase (its host file unreadable mid-exercise) voids
+// the exercise.
+func TestCollectExerciseUnknownPhase(t *testing.T) {
+	r := &run{rec: &rec.Record{}}
+	r.exerciseLines = []rec.Request{{Event: rec.Event{Source: SourceExercise, Phase: rec.PhaseUnknown}, URL: "https://api.billing.example/v1/x"}}
+	e := &rec.Exercise{}
+	r.collectExercise(e)
+	if e.Void == "" {
+		t.Errorf("exercise %+v", e)
 	}
-	r.exercise()
-	e, reads := r.rec.Exercise, r.rec.Verify["sub"]
-	if len(reads) != 2 || reads[0].Phase != PhaseBefore || reads[0].At < e.Isolated || reads[0].At > e.Start ||
-		reads[1].Phase != PhaseAfter || reads[1].At < e.End || reads[1].Source != "verify" {
-		t.Errorf("exercise %v..%v (isolated %v), reads %+v", e.Start, e.End, e.Isolated, reads)
+}
+
+// Each writer of the host file changes its own fields and keeps the others': the exercise's phase
+// doesn't clear what the host's meter posted, nor grading's start the session's mark.
+func TestHostSpendWritesKeepFields(t *testing.T) {
+	sb := &exSandbox{}
+	r := &run{ctx: context.Background(), rec: &rec.Record{}, sb: sb}
+	r.spec.MaxRequests = 3
+	if err := r.writeHostSpend(func(h *proxy.HostSpend) { h.USD, h.Uncounted = 1.5, 1 }); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.setExercisePhase(rec.PhaseStartup); err != nil {
+		t.Fatal(err)
+	}
+	r.beginGrading()
+	last := sb.writes[len(sb.writes)-1]
+	if last.USD != 1.5 || last.Uncounted != 1 || !last.Session || !last.Grading || last.Exercise != rec.PhaseStartup {
+		t.Errorf("host file %+v", last)
+	}
+}
+
+// appScript, run by the system's shell, starts the command with only the variables named: every
+// other one (a name the shell can't unset, one named as the script's own variables) is gone, and
+// the kept ones keep their values.
+func TestAppScriptKeepsOnlyNamed(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "app.log")
+	cmd := exec.Command("/bin/sh", "-c", appScript, "sh", log, "KEEP_ME PATH log", "/usr/bin/env")
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "KEEP_ME=kept value", "DROP_ME=secret_DROP", "log=kept-log", "keep=x",
+		"__sax_keep=x", "BASH_FUNC_x%%=() { :; }", "BAD-NAME=v"}
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	var b []byte
+	for i := 0; i < 100; i++ {
+		if b, _ = os.ReadFile(log); bytes.Contains(b, []byte("KEEP_ME")) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	var names []string
+	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		k, v, _ := strings.Cut(line, "=")
+		names = append(names, k)
+		if k == "KEEP_ME" && v != "kept value" || k == "log" && v != "kept-log" {
+			t.Errorf("%s=%q", k, v)
+		}
+	}
+	slices.Sort(names)
+	if strings.Join(names, " ") != "KEEP_ME PATH log" {
+		t.Errorf("the app's variables %q", names)
 	}
 }
