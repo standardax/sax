@@ -121,6 +121,7 @@ func TestProof(t *testing.T) {
 		{"either of a judge and a file", v(held("workspace", true)), BasisUncalibratedJudge},
 		{"a judge beside the vendor's state", v(held("judge", true), held("vendor_state", false)), BasisVerified},
 		{"a response", v(held("response", false)), BasisVendorResponse},
+		{"a task outcome's answered read", v(held("answer", false)), BasisVendorResponse},
 		{"a response beside a workspace file", v(held("workspace", false)), BasisVendorResponse},
 		{"legacy status", verdict.Run{SchemaVersion: 4}, BasisHTTPStatus},
 		{"a class this sax doesn't know", v(held("judge_evidence_v9", false)), BasisUnknown},

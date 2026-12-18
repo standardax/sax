@@ -212,9 +212,9 @@ func (l *loader) neutralFollowUp(tn *node, kind string, handover bool, cc caseCh
 	case failed && handover:
 		l.warn(tn.path, "this follow-up runs when a check fails and hands credentials over, so it keeps its text: "+
 			"make sure the text doesn't state the problem as fact, since the check can be wrong")
-	case failed && *text == NeutralFollowUp:
+	case failed && strings.TrimSpace(*text) == NeutralFollowUp:
 		// The author already wrote the neutral text: nothing changes, so nothing to warn about.
-		*neutral = true
+		*neutral, *text = true, NeutralFollowUp
 		return "neutral: it runs when a check fails, and the check can be wrong"
 	case failed:
 		*neutral, *text = true, NeutralFollowUp
