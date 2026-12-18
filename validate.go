@@ -370,6 +370,7 @@ func validateFor(s *Suite, judges *judgeEngine, backend, inboxSpec string) valid
 		if c.JudgedRole != 0 && c.JudgedRole != Decide && c.JudgedRole != Advise {
 			out = append(out, fmt.Sprintf("%s: JudgedRole is %d: give sax.Decide, sax.Advise, or leave it 0 for the suite's Verdicts", c.ID, c.JudgedRole))
 		}
+		out = append(out, localFindings(c)...)
 		f, needs, warns, judged := validateCase(c, s, judges)
 		out = append(out, f...)
 		v.warnings = append(v.warnings, warns...)
@@ -702,13 +703,19 @@ func checkReaches(st *judgeState) bool {
 
 // judged reports judged assertions or conditions whose role needs the suite's Verdicts: the case's
 // own when it sets no JudgedRole, and its baselines'.
-func validateCase(c Case, s *Suite, judges *judgeEngine) (out, needs, warns []string, judged bool) {
+// localFindings refuses a Local case validate can't prove as one: without an Exercise, or OneOff.
+func localFindings(c Case) []string {
+	var out []string
 	if c.Local && c.Exercise == nil {
 		out = append(out, fmt.Sprintf("%s: Local needs an Exercise: without the vendor, only the app's answer to a run sax controls proves the task", c.ID))
 	}
 	if c.Local && c.OneOff {
 		out = append(out, fmt.Sprintf("%s: Local and OneOff: a local case proves by its exercise, never by the agent's own calls; drop OneOff", c.ID))
 	}
+	return out
+}
+
+func validateCase(c Case, s *Suite, judges *judgeEngine) (out, needs, warns []string, judged bool) {
 	e := &proofEnv{c: c, repo: s.repoDir(c.World.Repo), bls: s.baselineChecks(), p: &s.product}
 	base := e.judgeFake(newFake(e.repo))
 	e.sig = signature(base)

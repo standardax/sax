@@ -487,7 +487,7 @@ needs its row in the table, by hand.
 
 - `internal/repocheck`: 0 lines; imports nothing from the module.
 
-- `internal/runfiles`: 2.7k lines; imports proctrace, rec, verdict.
+- `internal/runfiles`: 3.6k lines; imports proctrace, rec, verdict.
 
 - `internal/runner`: ~11k lines; imports detect, harness, harness/builtin, harness/common, inbox, llm, lock, mcp, mcpauth, mcptool, pattern, price, proctrace, proxy, rec, redact, refpatch, runfiles, sandbox, saxrev, secrets, standin, verdict.
 

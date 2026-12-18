@@ -117,7 +117,7 @@ func TestLocalNeedsExercise(t *testing.T) {
 		t.Require(r.Exercise().Answers().OK().WithResp("ref", Eq(r.RunToken())).Exists())
 	})
 	c.Exercise = nil
-	out, _, _, _ := validateCase(c, NewSuite(Product{}, Cases(c)), nil)
+	out := validateSuite(NewSuite(Product{}, Cases(c)))
 	if !containsText(out, "Local needs an Exercise") {
 		t.Errorf("no exercise: %v", out)
 	}
@@ -126,7 +126,7 @@ func TestLocalNeedsExercise(t *testing.T) {
 	c.Check = func(t *T, r *Record) {
 		t.Require(r.Exercise().Answers().OK().WithResp("ref", Eq(r.RunToken())).Exists())
 	}
-	out, _, _, _ = validateCase(c, NewSuite(Product{}, Cases(c)), nil)
+	out = validateSuite(NewSuite(Product{}, Cases(c)))
 	if !containsText(out, "Local and OneOff") {
 		t.Errorf("one-off: %v", out)
 	}
