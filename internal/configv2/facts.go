@@ -21,8 +21,13 @@ type caseCtx struct {
 	agentKeys []string // the credentials the agent holds
 	n         int      // generated define names
 	metrics   map[string]*Node
-	outcome   *obj // the deliverable's v1 outcome
-	appFact   bool // lowering an app_state or response fact
+	outcome   *obj            // the deliverable's v1 outcome
+	appFact   bool            // lowering an app_state or response fact
+	criteria  string          // the evidence judge's criteria
+	exercise  *obj            // the lowered exercise: run, when the case has one
+	reqIDs    map[string]bool // the exercise's request ids
+	verify    []any           // verify steps (the state facts' reads)
+	expect    *obj            // expect: {errors}
 }
 
 type factDef struct {
@@ -32,16 +37,17 @@ type factDef struct {
 
 // fact is a lowered fact, and what the lints need to know about it.
 type fact struct {
-	n      *Node
-	kind   string
-	not    bool
-	proves bool // it proves the task when it holds (§6.2, no exercise)
-	write  bool // a calls fact with a write method
-	reply  bool
-	reads  bool // reads the vendor (V-VENDOR-OPEN)
-	assert any  // the assertion that holds when the fact does (for not: the violation)
-	as     string
-	branch [][]*fact // any's branches
+	n        *Node
+	kind     string
+	not      bool
+	proves   bool // it proves the task when it holds (§6.2, no exercise)
+	write    bool // a calls fact with a write method
+	reply    bool
+	reads    bool // reads the vendor (V-VENDOR-OPEN)
+	assert   any  // the assertion that holds when the fact does (for not: the violation)
+	as       string
+	branch   [][]*fact // any's branches
+	exercise bool      // the exercise's evidence
 }
 
 // matcherWords are the v1 matchers a map with one key may be (§4.8).
@@ -191,8 +197,11 @@ func (e *expander) templatedValue(n *Node, s string, cc *caseCtx, c tctx) (any, 
 			}
 			vals = append(vals, v)
 		case p.t.ns == "run" && p.t.name == "token":
-			e.needsEngine(n, "{{run.token}}", "the exercise phase")
-			return nil, false
+			if cc.exercise == nil {
+				e.d.errAt(n, "V-TEMPLATE", "{{run.token}} is the exercise's: this case has no exercise: run", "")
+				return nil, false
+			}
+			vals = append(vals, newObj("run_token", true))
 		case p.t.ns == "facts":
 			d, ok := cc.factDefs[p.t.name]
 			if !ok {
@@ -305,8 +314,11 @@ func (e *expander) fact(n *Node, cc *caseCtx, advise, inAny bool) *fact {
 	case "criteria":
 		if advise {
 			f.assert = newObj("judge", text(n.Get("criteria")), "samples", 3)
+		} else if !f.not && !inAny {
+			e.criteria(n.Get("criteria"), cc)
+			f.proves = true // the judge's
 		} else {
-			e.needsEngine(n.Get("criteria"), "a deciding criteria", "the evidence judge")
+			e.d.errAt(n, "V-FACT", "a deciding criteria is the case's own: not under not or any", "")
 		}
 	case "expr":
 		if f.not || n.Has("id") || n.Has("as") {
@@ -328,8 +340,7 @@ func (e *expander) fact(n *Node, cc *caseCtx, advise, inAny bool) *fact {
 	case "state":
 		e.stateFact(f, cc)
 	case "app_calls":
-		e.requestFact(f, cc, id, advise) // checked; the expansion is refused below
-		e.needsEngine(n.Get("app_calls"), "app_calls", "the exercise phase")
+		e.requestFact(f, cc, id, advise)
 	case "app_state":
 		if it := n.Get("item"); it != nil {
 			e.item(it, cc)
@@ -339,13 +350,7 @@ func (e *expander) fact(n *Node, cc *caseCtx, advise, inAny bool) *fact {
 		}
 		e.needsEngine(n.Get("app_state"), "app_state", "the exercise phase's snapshots")
 	case "response":
-		if b := n.Get("body"); b != nil {
-			e.matcherMap(b, cc, inApp)
-		}
-		if st := n.Get("http_status"); st != nil {
-			e.matcher(st, cc, inApp)
-		}
-		e.needsEngine(n.Get("response"), "response", "the exercise phase")
+		e.responseFact(f, cc)
 	}
 	if f.as != "" {
 		if o, ok := f.assert.(*obj); ok {
@@ -381,13 +386,12 @@ func (e *expander) requestFact(f *fact, cc *caseCtx, id string, advise bool) {
 		e.d.errAt(epn, "V-ENDPOINT", "name the endpoint: METHOD path", "")
 		return
 	}
-	sel, ok := e.requestSelector(n, eps, cc, f.kind != "app_calls")
-	if f.kind == "app_calls" {
-		if id != "" {
-			cc.factDefs[id] = factDef{name: "_v2_" + id, at: n}
-		}
+	if f.kind == "app_calls" && cc.exercise == nil {
+		e.d.errAt(n, "V-FACT", "app_calls reads the exercised app's requests: this case has no exercise: run", "add exercise: run:, or use calls for the agent's own requests")
 		return
 	}
+	sel, ok := e.requestSelector(n, eps, cc, f.kind != "app_calls")
+	correlated := tokenRequired(n.Get("sent"))
 	if !ok {
 		return
 	}
@@ -400,7 +404,17 @@ func (e *expander) requestFact(f *fact, cc *caseCtx, id string, advise bool) {
 	positive := e.positiveAnswer(n)
 	status := n.Get("http_status")
 	non2xx := status != nil && !only2xx(status)
-	f.proves = !f.not && positive && !advise
+	// With exercise: run, only the app's correlated calls prove (§3, §6.3); the agent's own
+	// requests are supporting.
+	f.proves = !f.not && positive && !advise && (cc.exercise == nil) == (f.kind != "app_calls")
+	if f.kind == "app_calls" {
+		f.write, f.exercise = f.proves, true
+		if f.proves && !correlated {
+			e.d.errAt(n, "V-UNCORRELATED", "this app_calls isn't tied to the exercise, so a call the app made at startup or on a timer would prove it",
+				"match {{run.token}} in what it sent: sent: {body: {email: {contains: '{{run.token}}'}}}")
+			f.proves = false
+		}
+	}
 	if f.proves && non2xx {
 		e.needsEngine(status, "proof from a non-2xx answer", "the engine's declared-error proof")
 		return
@@ -632,6 +646,12 @@ func (e *expander) requestSelector(n *Node, eps []endpoint, cc *caseCtx, agent b
 	}
 	build := func(b branch) *obj {
 		s := newObj("requests", b.req)
+		if !agent {
+			s = newObj("graded_requests", "exercise")
+			for _, k := range b.req.keys {
+				s.set(k, b.req.vals[k])
+			}
+		}
 		if b.param != nil {
 			s.set("with_param", b.param)
 		}
@@ -1164,7 +1184,9 @@ func withKey(n *Node, k string, v *Node) *Node {
 	return &c
 }
 
-// stateFact checks a state fact; it needs the engine's verify steps.
+// stateFact lowers state: a verify step that reads the vendor before and after, and a transition
+// on its reads. It proves when the change is the work's: across the exercise, or, without one,
+// after the agent's own answered write (the engine decides that).
 func (e *expander) stateFact(f *fact, cc *caseCtx) {
 	n := f.n
 	ep, ok := e.parseEndpoint(n.Get("state"), text(n.Get("state")))
@@ -1175,24 +1197,131 @@ func (e *expander) stateFact(f *fact, cc *caseCtx) {
 		e.d.errAt(n.Get("state"), "V-FACT", "sax reads the vendor's state with GET or HEAD only", "")
 		return
 	}
+	if !strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(text(n.Get("state")), strings.Fields(text(n.Get("state")))[0])), "/") {
+		e.d.errAt(n.Get("state"), "V-FACT", "a state read is a path on the API: GET /path", "")
+		return
+	}
+	conds := map[string]*obj{}
 	for _, k := range []string{"before", "after"} {
-		if v := n.Get(k); v != nil {
-			if v.Kind != Map || len(v.Keys) != 1 || !(v.Has("body") || v.Has("status")) {
-				e.d.errAt(v, "V-FACT", k+" is {body: {path: M}} or {status: M}", "")
+		v := n.Get(k)
+		if v == nil {
+			continue
+		}
+		if v.Kind != Map || len(v.Keys) != 1 || !(v.Has("body") || v.Has("status")) {
+			e.d.errAt(v, "V-FACT", k+" is {body: {path: M}} or {status: M}", "")
+			return
+		}
+		c := newObj()
+		if b := v.Get("body"); b != nil {
+			if b.Kind != Map {
+				e.d.errAt(b, "V-FACT", "body is a map of paths to what each must match", "")
 				return
 			}
+			m, ok := e.matcherMap(b, cc, inVerify)
+			if !ok {
+				return
+			}
+			c.set("with_resp", m)
+		} else {
+			m, ok := e.matcher(v.Get("status"), cc, inVerify)
+			if !ok {
+				return
+			}
+			c.set("status", m)
 		}
+		conds[k] = c
 	}
-	if w := n.Get("within"); w != nil {
-		if i, _ := w.Int(); i < 1 || i > 120 {
-			e.d.errAt(w, "V-FACT", "within: 1 to 120 seconds", "")
+	if n.Has("within") {
+		e.needsEngine(n.Get("within"), "a polled state read (within)", "polling verify reads")
+		return
+	}
+	cred, auth := e.stepCredential(n.Get("key"))
+	if cred == "" {
+		return
+	}
+	cc.sc.keys[cred] = true
+	// The read's URL: the path on the base's origin, templates as a step's (and the run's token).
+	url, ok := e.stateURL(n.Get("state"), ep, cc)
+	if !ok {
+		return
+	}
+	name := text(n.Get("id"))
+	if name == "" {
+		name = fmt.Sprintf("state%d", len(cc.verify))
+	}
+	step := newObj("name", name, "credential", cred, "method", ep.method, "url", url)
+	if auth != nil {
+		step.set("auth", auth)
+	}
+	cc.verify = append(cc.verify, step)
+	e.v2 = true
+	tr := newObj("read", name)
+	if conds["after"] == nil {
+		e.d.errAt(n, "V-FACT", "a state fact needs after: what the vendor holds once the work is done", "add after: {body: {...}}")
+		return
+	}
+	if c := conds["before"]; c != nil {
+		tr.set("before", c)
+	} else {
+		e.d.errAt(n, "V-FACT", "a state fact needs before: what the vendor held first", "add before: {body: {...}}")
+		return
+	}
+	tr.set("after", conds["after"])
+	// Across an exercise, a change the vendor made on its own (a queued job the agent started
+	// while it built) must not prove: the state after must carry the exercise's token.
+	if cc.exercise != nil && !f.not {
+		after := n.Get("after").Get("body")
+		required := false
+		for _, p := range after.keysOrNil() {
+			if matcherRequiresToken(after.Fields[p]) {
+				required = true
+			}
+		}
+		if !required {
+			e.d.errAt(n, "V-UNCORRELATED", "this state isn't tied to the exercise, so a change the vendor made on its own would prove it",
+				"match {{run.token}} in after: after: {body: {note: {contains: '{{run.token}}'}}}")
 			return
 		}
 	}
-	f.reads = true
+	f.assert = newObj("transition", tr)
+	f.reads = !f.not
 	f.proves = !f.not
-	f.write = true
-	e.needsEngine(n.Get("state"), "a state fact", "the verify step phase")
+	f.write = !f.not
+	f.exercise = cc.exercise != nil
+	if f.as == "" {
+		f.as = "the vendor's state at " + readable(text(n.Get("state"))) + " changed as the task asks"
+	}
+}
+
+// stateURL is a state read's URL, its path joined to the base's origin, each template a whole
+// segment: a saved value, the run's ID, or (with an exercise) its token.
+func (e *expander) stateURL(n *Node, ep endpoint, cc *caseCtx) (string, bool) {
+	if e.apiBase == nil {
+		e.d.errAt(n, "V-FACT", "a state read needs api.base", "")
+		return "", false
+	}
+	var b strings.Builder
+	b.WriteString(e.apiBase.Scheme + "://" + e.apiBase.Host)
+	for _, s := range ep.segs {
+		b.WriteByte('/')
+		switch {
+		case s.param != "" || ep.rest:
+			e.d.errAt(n, "V-FACT", "a state read names one object: no {name} or *", "")
+			return "", false
+		case s.tmpl == nil:
+			b.WriteString(s.lit)
+		case s.tmpl.ns == "run" && s.tmpl.name == "token":
+			e.needsEngine(n, "a state read of the object {{run.token}} names", "the run's token in verify steps")
+			return "", false
+		default:
+			v, ok := e.stepTemplate(n, s.tmpl, inStepURL, cc.sc)
+			if !ok {
+				return "", false
+			}
+			b.WriteString(v)
+		}
+	}
+	return b.String(), true
 }
 
 // readable writes a text's templates as their names, for an assertion's name: <email_id>.
@@ -1247,8 +1376,130 @@ func (e *expander) deliverable(f *fact, cc *caseCtx, advise bool) {
 		d.set("output_file", text(of))
 	}
 	cc.outcome = newObj("deliverable", d, "checks", value(checks))
-	f.proves = true
+	f.proves = cc.exercise == nil // with an exercise, only the exercise proves
 	if f.as == "" {
 		f.as = "the deliverable " + file
 	}
+}
+
+// responseFact lowers response: an exercise request's answer, which supports (decides, never
+// proves: the app's own answer is the app's word).
+func (e *expander) responseFact(f *fact, cc *caseCtx) {
+	n := f.n
+	id := text(n.Get("response"))
+	if cc.exercise == nil {
+		e.d.errAt(n, "V-FACT", "response reads an exercise request's answer: this case has no exercise: run", "")
+		return
+	}
+	if !cc.reqIDs[id] {
+		e.d.errAt(n.Get("response"), "V-FACT", fmt.Sprintf("no exercise request has the id %q", id), "")
+		return
+	}
+	sel := newObj("exercise_answers", id)
+	if b := n.Get("body"); b != nil {
+		m, ok := e.matcherMap(b, cc, inApp)
+		if !ok {
+			return
+		}
+		sel.set("with_resp", m)
+	}
+	if st := n.Get("http_status"); st != nil {
+		m, ok := e.matcher(st, cc, inApp)
+		if !ok {
+			return
+		}
+		sel.set("status", m)
+	}
+	f.assert = newObj("exists", sel)
+	if f.as == "" {
+		f.as = "the app answered the exercise's " + id
+	}
+}
+
+// tokenRequired reports whether a sent condition (a map of body, query and headers, each a map
+// of paths to matchers) can only hold on a request carrying {{run.token}}.
+func tokenRequired(sent *Node) bool {
+	if sent == nil || sent.Kind != Map {
+		return false
+	}
+	for _, k := range sent.Keys {
+		if m := sent.Fields[k]; m.Kind == Map {
+			for _, p := range m.Keys {
+				if matcherRequiresToken(m.Fields[p]) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// matcherRequiresToken reports whether a matcher holds only on a value carrying the run's token:
+// equal to or containing it, or a list element or field that does. A matcher that also holds
+// on a missing or empty value (not, absent, only_addresses, each...) never counts.
+func matcherRequiresToken(m *Node) bool {
+	switch m.Kind {
+	case String:
+		return hasToken(m.Str)
+	case List: // one of: every value must carry it
+		for _, it := range m.Items {
+			if !matcherRequiresToken(it) {
+				return false
+			}
+		}
+		return len(m.Items) > 0
+	case Map:
+		if len(m.Keys) != 1 {
+			return false
+		}
+		k, op := m.Keys[0], m.Fields[m.Keys[0]]
+		switch k {
+		case "eq", "contains", "contains_fold", "word", "prefix", "suffix", "fold", "same_code":
+			return op.Kind == String && hasToken(op.Str)
+		case "has", "includes":
+			return matcherRequiresToken(op)
+		case "all_of":
+			for _, it := range op.Items {
+				if matcherRequiresToken(it) {
+					return true
+				}
+			}
+		case "fields":
+			for _, f := range op.Keys {
+				if matcherRequiresToken(op.Fields[f]) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func hasToken(s string) bool {
+	parts, err := parseTemplates(s)
+	if err != nil {
+		return false
+	}
+	for _, p := range parts {
+		if p.t != nil && p.t.ns == "run" && p.t.name == "token" {
+			return true
+		}
+	}
+	return false
+}
+
+// criteria is the case's deciding criteria: the engine's evidence judge, which passes only on
+// cited evidence of the vendor's side.
+func (e *expander) criteria(n *Node, cc *caseCtx) {
+	s, ok := n.Text()
+	if !ok || strings.TrimSpace(s) == "" {
+		e.d.errAt(n, "V-FACT", "criteria is what the evidence must show", "")
+		return
+	}
+	if cc.criteria != "" {
+		e.d.errAt(n, "V-FACT", "a case has one criteria", "join them into one")
+		return
+	}
+	cc.criteria = s
+	e.v2 = true
 }

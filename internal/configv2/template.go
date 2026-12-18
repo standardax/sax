@@ -141,7 +141,8 @@ func (t *tmpl) allowed(c tctx) string {
 		case "date":
 			ok = c == inTask || c == inStepBody || c == inVerify || c == inExercise || c == inApp
 		case "token":
-			ok = c == inVerify || c == inExercise || c == inApp
+			// An endpoint's segment is a verify value too (a state read of the object the token names).
+			ok = c == inVerify || c == inExercise || c == inApp || c == inEndpoint
 		}
 	case "facts":
 		// §6.3: an app's recorded state or answer may be held to what the vendor answered.

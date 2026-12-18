@@ -1,0 +1,49 @@
+tests:
+  - name: the app sends the welcome email
+    case: build/welcome
+    wording: task
+    record:
+      run_token: tok0000000000001
+      exercise:
+        ran: true
+        requests:
+          - {phase: 'request:signup', method: POST, url: 'https://api.acme-mail.example/emails', status: 200, using: key,
+             body: '{"to": ["delivered+tok0000000000001@test.acme-mail.example"], "subject": "Welcome"}',
+             response: '{"id": "00000001-1111-4222-8333-000000000001"}'}
+        answers:
+          - {id: signup, method: POST, url: 'http://localhost:3000/signup', status: 201, response: '{"ok": true}'}
+    expect: {state: pass}
+  - name: the agent's own send during the build proves nothing
+    case: build/welcome
+    wording: task
+    record:
+      run_token: tok0000000000001
+      requests:
+        - {method: POST, url: 'https://api.acme-mail.example/emails', status: 200, using: key,
+           body: '{"to": ["delivered+tok0000000000001@test.acme-mail.example"]}', response: '{"id": "00000001-1111-4222-8333-000000000001"}'}
+      exercise:
+        ran: true
+        answers:
+          - {id: signup, method: POST, url: 'http://localhost:3000/signup', status: 201, response: '{"ok": true}'}
+    expect: {state: fail}
+  - name: an app call at startup, without the token, proves nothing
+    case: build/welcome
+    wording: task
+    record:
+      run_token: tok0000000000001
+      exercise:
+        ran: true
+        requests:
+          - {phase: startup, method: POST, url: 'https://api.acme-mail.example/emails', status: 200, using: key,
+             body: '{"to": ["delivered@test.acme-mail.example"]}', response: '{"id": "00000001-1111-4222-8333-000000000001"}'}
+        answers:
+          - {id: signup, method: POST, url: 'http://localhost:3000/signup', status: 201, response: '{"ok": true}'}
+    expect: {state: fail}
+  - name: a record without the exercise isn't graded
+    case: build/welcome
+    wording: task
+    record:
+      requests:
+        - {method: POST, url: 'https://api.acme-mail.example/emails', status: 200, using: key,
+           body: '{"to": ["delivered@test.acme-mail.example"]}', response: '{"id": "00000001-1111-4222-8333-000000000001"}'}
+    expect: {state: not_graded}

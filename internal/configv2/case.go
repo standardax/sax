@@ -40,7 +40,7 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 	ex := c.Get("exercise")
 	build := c.Has("repo") || c.Has("repo_git")
 	if ex != nil {
-		e.exercise(ex, c)
+		e.exercise(ex, c, cc)
 	}
 	switch {
 	case build && ex == nil:
@@ -72,19 +72,13 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 	verify := e.facts(c.Get("verify"), cc, false)
 	advise := e.facts(c.Get("advise"), cc, true)
 	if cr := c.Get("criteria"); cr != nil {
-		e.needsEngine(cr, "a deciding criteria", "the evidence judge")
+		e.criteria(cr, cc)
+		verify = append(verify, &fact{n: c, kind: "criteria", proves: true})
 	}
 	if ee := c.Get("expect_errors"); ee != nil {
-		for _, it := range ee.Items {
-			if e.checkObject(it, "expect_error") {
-				if _, ok := e.parseEndpoint(it.Get("endpoint"), text(it.Get("endpoint"))); !ok {
-					continue
-				}
-			}
-		}
-		e.needsEngine(ee, "expect_errors", "the engine's declared errors")
+		e.expectErrors(ee, cc)
 	}
-	e.lintCase(c, cc, verify, ex != nil)
+	e.lintCase(c, cc, verify, cc.exercise != nil)
 
 	// Guards this case adds.
 	for _, g := range itemsOf(c.Get("guards")) {
@@ -120,6 +114,18 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 	}
 	if cc.outcome != nil {
 		out.set("outcome", cc.outcome)
+	}
+	if cc.exercise != nil {
+		out.set("exercise", cc.exercise)
+	}
+	if cc.criteria != "" {
+		out.set("criteria", cc.criteria)
+	}
+	if len(cc.verify) > 0 {
+		out.set("verify", cc.verify)
+	}
+	if cc.expect != nil {
+		out.set("expect", cc.expect)
 	}
 
 	// Checks: verify, advise, then the standard ones.
@@ -235,8 +241,8 @@ func (e *expander) statements(f *fact, advise bool) []any {
 	if f.kind == "expr" {
 		return e.expr(f.n.Get("expr"), advise)
 	}
-	if f.kind == "deliverable" {
-		return nil // the case's outcome
+	if f.kind == "deliverable" || f.kind == "criteria" && !advise {
+		return nil // the case's outcome or criteria
 	}
 	if f.assert == nil {
 		return nil
@@ -358,8 +364,10 @@ func findKey(n *Node, k string) *Node {
 	return nil
 }
 
-// exercise checks an exercise; running one needs the engine's exercise phase.
-func (e *expander) exercise(ex *Node, c *Node) {
+// exercise lowers an exercise. A run is the engine's exercise phase, copied: start, ready,
+// requests (each with an id and {{run.token}} as the only template) and settle. A prompt (a
+// follow-up asking the agent to try it) needs proof rules the engine doesn't have yet.
+func (e *expander) exercise(ex *Node, c *Node, cc *caseCtx) {
 	if !e.checkObject(ex, "exercise") {
 		return
 	}
@@ -381,19 +389,44 @@ func (e *expander) exercise(ex *Node, c *Node) {
 		e.needsEngine(ex, "exercise: prompt", "the exercise turn's proof rules")
 		return
 	}
-	if e.checkObject(run, "exercise_run") {
-		for _, r := range append([]*Node{run.Get("ready")}, itemsOf(run.Get("requests"))...) {
-			e.exerciseRequest(r)
-		}
+	if !e.checkObject(run, "exercise_run") {
+		return
 	}
-	e.needsEngine(ex, "exercise: run", "the exercise phase")
+	out := newObj("start", typed(run.Get("start"), "argv"))
+	ready, good := e.exerciseRequest(run.Get("ready"), true, nil)
+	out.set("ready", ready)
+	cc.reqIDs = map[string]bool{}
+	var reqs []any
+	for _, r := range itemsOf(run.Get("requests")) {
+		q, ok := e.exerciseRequest(r, false, cc.reqIDs)
+		good = good && ok
+		reqs = append(reqs, q)
+	}
+	if !good || len(reqs) == 0 {
+		if len(reqs) == 0 {
+			e.d.errAt(run, "V-EXERCISE", "an exercise needs requests: what a user would send the app", "")
+		}
+		return // reported: the case doesn't expand
+	}
+	out.set("requests", reqs)
+	if s := run.Get("settle"); s != nil {
+		out.set("settle", value(s))
+	}
+	cc.exercise = newObj("run", out)
+	e.v2 = true
+	if r := ex.Get("retry"); r != nil && r.Kind == Bool && r.Bool {
+		e.needsEngine(r, "retry with exercise: run", "the retry turn's conversation-time condition")
+	}
 }
 
-// exerciseRequest checks a ready check or an exercise request: one method key with a localhost
-// URL, plus its keys.
-func (e *expander) exerciseRequest(r *Node) {
+var exerciseIDRE = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,39}$`)
+
+// exerciseRequest lowers the ready check (only get:) or an exercise request: one method key
+// with a localhost URL, its id, body and headers, with {{run.token}} the only template.
+func (e *expander) exerciseRequest(r *Node, ready bool, ids map[string]bool) (*obj, bool) {
 	if r == nil || r.Kind != Map {
-		return
+		e.d.errAt(r, "V-EXERCISE", "a request is a map: post: 'http://localhost:3000/signup'", "")
+		return nil, false
 	}
 	method := ""
 	for _, m := range shortMethods {
@@ -401,18 +434,90 @@ func (e *expander) exerciseRequest(r *Node) {
 			method = m
 		}
 	}
-	if method == "" {
-		e.d.errAt(r, "V-EXERCISE", "a request needs its method and URL: post: 'http://localhost:3000/signup'", "")
-		return
+	if method == "" || method == "head" || ready && method != "get" {
+		e.d.errAt(r, "V-EXERCISE", "a request needs its method and URL: get, post, put, patch or delete ('http://localhost:3000/signup'); ready is a get", "")
+		return nil, false
 	}
 	fields := append([]field{{method, "text", true, "", "a localhost URL"}}, requestKeys...)
 	if !e.checkFields(r, "exercise request", fields) {
-		return
+		return nil, false
 	}
 	u := text(r.Get(method))
-	if !regexp.MustCompile(`^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/|$)`).MatchString(u) {
-		e.d.errAt(r.Get(method), "V-EXERCISE", fmt.Sprintf("%q: an exercise request goes to localhost only", u), "write http://localhost:<port>/path")
+	if !regexp.MustCompile(`^http://(localhost|127\.0\.0\.1):[0-9]+(/|$)`).MatchString(u) {
+		e.d.errAt(r.Get(method), "V-EXERCISE", fmt.Sprintf("%q: an exercise request goes to localhost or 127.0.0.1, with a port", u), "write http://localhost:3000/path")
+		return nil, false
 	}
+	ok := e.onlyRunToken(r.Get(method)) && e.onlyRunToken(r.Get("body")) && e.onlyRunToken(r.Get("headers"))
+	if ready && hasTemplate(u) {
+		e.d.errAt(r.Get(method), "V-TEMPLATE", "ready's URL is literal", "")
+		ok = false
+	}
+	out := newObj()
+	if ready {
+		if r.Has("id") || r.Has("body") || r.Has("headers") {
+			e.d.errAt(r, "V-EXERCISE", "ready is a get and its within, nothing more", "")
+			return nil, false
+		}
+		out.set("get", u)
+	} else {
+		id := text(r.Get("id"))
+		switch {
+		case !r.Has("id"):
+			e.d.errAt(r, "V-EXERCISE", "an exercise request needs an id: facts and phases name it", "add id: signup")
+			return nil, false
+		case !exerciseIDRE.MatchString(id):
+			e.d.errAt(r.Get("id"), "V-EXERCISE", fmt.Sprintf("id %q: lower-case letters, digits, - and _, starting with a letter", id), "")
+			return nil, false
+		case ids[id]:
+			e.d.errAt(r.Get("id"), "V-EXERCISE", fmt.Sprintf("id %q is used twice", id), "")
+			return nil, false
+		}
+		ids[id] = true
+		out.set("id", id)
+		out.set(method, u)
+		if b := r.Get("body"); b != nil {
+			out.set("body", value(b))
+		}
+		if h := r.Get("headers"); h != nil {
+			out.set("headers", typed(h, "map:text"))
+		}
+	}
+	if w := r.Get("within"); w != nil {
+		out.set("within", value(w))
+	}
+	return out, ok
+}
+
+// onlyRunToken checks that the templates under n are {{run.token}} alone.
+func (e *expander) onlyRunToken(n *Node) bool {
+	if n == nil {
+		return true
+	}
+	if s, isText := n.Text(); isText && n.Kind == String && hasTemplate(s) {
+		parts, err := parseTemplates(s)
+		if err != nil {
+			e.d.errAt(n, "V-TEMPLATE", err.Error(), "")
+			return false
+		}
+		for _, p := range parts {
+			if p.t != nil && !(p.t.ns == "run" && p.t.name == "token") {
+				e.d.errAt(n, "V-TEMPLATE", p.t.src+": an exercise request takes {{run.token}} only", "")
+				return false
+			}
+			if p.lit != "" && strings.Contains(p.lit, "{{") {
+				e.d.errAt(n, "V-TEMPLATE", "an exercise request can't hold a literal {{", "")
+				return false
+			}
+		}
+	}
+	ok := true
+	for _, k := range n.Keys {
+		ok = e.onlyRunToken(n.Fields[k]) && ok
+	}
+	for _, it := range n.Items {
+		ok = e.onlyRunToken(it) && ok
+	}
+	return ok
 }
 
 // wordings are the task's wordings with the key sentence, and the start vars they use.
@@ -690,9 +795,6 @@ func (e *expander) checkTurns(c *Node, lim *obj, drive *obj) {
 
 // lintCase checks what proves the case (§3, §6.2, §9).
 func (e *expander) lintCase(c *Node, cc *caseCtx, verify []*fact, exercise bool) {
-	if exercise {
-		return // its proof rules are the engine's; the expansion is refused anyway
-	}
 	var top []*fact
 	var anys []*fact
 	reads := false
@@ -721,7 +823,7 @@ func (e *expander) lintCase(c *Node, cc *caseCtx, verify []*fact, exercise bool)
 		proving []*fact
 		reply   bool
 	}
-	topReply := slices.ContainsFunc(verify, func(f *fact) bool { return f.kind == "reply_mentions" && !f.not })
+	topReply := slices.ContainsFunc(verify, func(f *fact) bool { return (f.kind == "reply_mentions" || f.kind == "criteria") && !f.not })
 	paths := []path{{top, topReply}}
 	n := 1
 	for _, a := range anys {
@@ -753,8 +855,11 @@ func (e *expander) lintCase(c *Node, cc *caseCtx, verify []*fact, exercise bool)
 		if at == nil {
 			at = c
 		}
-		e.d.errAt(at, "V-NO-PROOF", "nothing here proves the task",
-			"add a reads with a body: match on what the vendor answered, an answered write (calls), or a state transition; reply_mentions never proves")
+		fix := "add a reads with a body: match on what the vendor answered, an answered write (calls), or a state transition; reply_mentions never proves"
+		if exercise {
+			fix = "with exercise: run, only the exercise proves: add an app_calls tied to {{run.token}} with a body: match, or a state transition"
+		}
+		e.d.errAt(at, "V-NO-PROOF", "nothing here proves the task", fix)
 	}
 	if !cc.local && !reads && len(verify) > 0 {
 		e.d.errAt(c, "V-VENDOR-OPEN", fmt.Sprintf("this case never reads %s: no fact reads the vendor", e.product),
@@ -776,6 +881,9 @@ func (e *expander) lintCase(c *Node, cc *caseCtx, verify []*fact, exercise bool)
 				allReads = false
 			}
 		}
+		if exercise {
+			continue // the exercise's evidence is the change
+		}
 		if allReads && !p.reply {
 			e.d.errAt(c, "V-READ-NEEDS-REPLY", "this case proves only by reads: the read shows the agent looked, and nothing checks what it said",
 				"add what the reply must say (reply_mentions)")
@@ -786,6 +894,21 @@ func (e *expander) lintCase(c *Node, cc *caseCtx, verify []*fact, exercise bool)
 			e.d.warnAt(c, "W-NO-CHANGE", "every proving fact is a read",
 				"if the task changes nothing, add guards: [read-only]; if it should change something, prove the change (a state transition, an answered write)")
 		}
+	}
+	if readOnly && !exercise {
+		var states func(fs []*fact)
+		states = func(fs []*fact) {
+			for _, f := range fs {
+				for _, b := range f.branch {
+					states(b)
+				}
+				if f.kind == "state" && !f.not {
+					e.d.errAt(f.n.Get("state"), "V-READONLY-WRITE", "without an exercise, a state transition proves only after the agent's own write, which read-only blocks",
+						"drop read-only from this case, or prove something read-only allows")
+				}
+			}
+		}
+		states(verify)
 	}
 	if readOnly {
 		var walk func(fs []*fact)
@@ -829,4 +952,46 @@ func (e *expander) caseReadOnly(c *Node, cc *caseCtx) bool {
 		}
 	}
 	return false
+}
+
+// expectErrors lowers expect_errors to the case's expect.errors: the error answers the task
+// asks for on purpose, by "METHOD /path".
+func (e *expander) expectErrors(ee *Node, cc *caseCtx) {
+	errs := newObj()
+	for _, it := range itemsOf(ee) {
+		if !e.checkObject(it, "expect_error") {
+			continue
+		}
+		epn := it.Get("endpoint")
+		ep, ok := e.parseEndpoint(epn, text(epn))
+		if !ok {
+			continue
+		}
+		if !strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(text(epn), strings.Fields(text(epn))[0])), "/") {
+			e.d.errAt(epn, "V-ENDPOINT", "an expected error names a path on the API: METHOD /path", "")
+			continue
+		}
+		if slices.ContainsFunc(ep.segs, func(s seg) bool { return s.tmpl != nil }) {
+			e.d.errAt(epn, "V-ENDPOINT", "an expected error names an endpoint, not one object: use {name}, not a template", "")
+			continue
+		}
+		var statuses []any
+		for _, s := range itemsOf(it.Get("status")) {
+			if i, ok := s.Int(); !ok || i < 400 || i > 599 {
+				e.d.errAt(s, "V-FACT", "an expected error's status is 400 to 599", "")
+				continue
+			}
+			statuses = append(statuses, value(s))
+		}
+		key := ep.method + " " + ep.pattern()
+		if errs.has(key) {
+			e.d.errAt(epn, "V-FACT", key+" is listed twice", "")
+			continue
+		}
+		errs.set(key, statuses)
+	}
+	if len(errs.keys) > 0 {
+		cc.expect = newObj("errors", errs)
+		e.v2 = true
+	}
 }
