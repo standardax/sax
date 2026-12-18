@@ -21,6 +21,7 @@ import (
 
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/inbox"
+	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/manifest"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/pattern"
@@ -148,6 +149,20 @@ func holdsJudgeInSource(suiteDir, id string) bool {
 		return false
 	}
 	return src.HoldsJudge(src.CaseByID(id))
+}
+
+// JudgeRefusal is why judge can't grade the case's judged assertions: criteria (the evidence
+// judge) need one generative judge (llm.CanJudgeEvidence). Nil when it can, or nothing needs it.
+func (e *engine) JudgeRefusal(ref suite.CaseRef, suiteDir string, judge *llm.Engine) error {
+	s := e.in(suiteDir)
+	c, err := caseOf(s, ref)
+	if err != nil || judge == nil || !usesCriteria(*c, s) {
+		return nil
+	}
+	if err := llm.CanJudgeEvidence(judge.ForEvidence().Provider()); err != nil {
+		return fmt.Errorf("case %s has criteria, and %w", c.ID, err)
+	}
+	return nil
 }
 
 func (e *engine) RunSpec(ref suite.CaseRef, spec runner.Spec, in suite.RunInput) (runner.Spec, runner.Hooks, error) {

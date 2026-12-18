@@ -51,6 +51,8 @@ type Record struct {
 	// be reached ("" when it could): judgeFacts.
 	criteriaRan bool
 	judgeOutage string
+	// criteriaSeen says criteria were evaluated on this record, judged or not (usesCriteria).
+	criteriaSeen bool
 
 	once  sync.Once
 	reqs  Set[Request]

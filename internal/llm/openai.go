@@ -126,11 +126,16 @@ func (o *openaiJudge) CheckAuth() error { return o.text.key.Check() }
 func (o *openaiJudge) Endpoint() string { return o.text.endpoint }
 
 func (o *openaiJudge) Grade(ctx context.Context, rubric, bundle string) verdict.Sample {
+	return o.GradeSystem(ctx, judgeSystem, rubric, bundle)
+}
+
+// GradeSystem is Grade under another system prompt (SystemGrader).
+func (o *openaiJudge) GradeSystem(ctx context.Context, system, rubric, bundle string) verdict.Sample {
 	if o.text.key.Check() != nil {
 		return verdict.Sample{Undecided: true, Reason: o.text.key.NotSet("judge")}
 	}
 	return GradeWithRetry(ctx, o.text.key, "judge", func() (verdict.Sample, error, error) {
-		text, tok, why, err := o.text.complete(ctx, judgeSystem, judgePrompt(rubric, bundle), judgeMaxTokens)
+		text, tok, why, err := o.text.complete(ctx, system, judgePrompt(rubric, bundle), judgeMaxTokens)
 		if err != nil {
 			return verdict.Sample{}, err, nil
 		}

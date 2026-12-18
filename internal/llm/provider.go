@@ -409,21 +409,22 @@ func GradeWithRetry(ctx context.Context, k Key, what string, call func() (verdic
 		return verdict.Sample{Undecided: true, Reason: "not judged: the " + what + "'s key was refused earlier: " + why}
 	}
 	var last string
+	outage := false // the last attempt failed on the provider's side (Sample.Outage)
 	for attempt := 0; attempt < 2; attempt++ {
 		if ctx.Err() != nil {
-			return verdict.Sample{Undecided: true, Reason: "not judged: " + ctx.Err().Error()}
+			return verdict.Sample{Undecided: true, Reason: "not judged: " + ctx.Err().Error(), Outage: true}
 		}
 		s, callErr, parseErr := call()
 		switch {
 		case callErr != nil:
-			last = "the " + what + " couldn't be reached: " + callErr.Error()
+			last, outage = "the "+what+" couldn't be reached: "+callErr.Error(), true
 			var he *HTTPError
 			if errors.As(callErr, &he) {
 				if KeyRefused(he) {
 					k.refuse(callErr.Error())
 				}
 				if he.Status/100 == 4 && he.Status != 408 && he.Status != 429 {
-					return verdict.Sample{Undecided: true, Reason: last}
+					return verdict.Sample{Undecided: true, Reason: last} // refused: the same call would be refused again
 				}
 			}
 			if attempt == 0 {
@@ -439,12 +440,12 @@ func GradeWithRetry(ctx context.Context, k Key, what string, call func() (verdic
 				}
 			}
 		case parseErr != nil:
-			last = "the " + what + "'s answer couldn't be read: " + parseErr.Error()
+			last, outage = "the "+what+"'s answer couldn't be read: "+parseErr.Error(), false
 		default:
 			return s
 		}
 	}
-	return verdict.Sample{Undecided: true, Reason: last}
+	return verdict.Sample{Undecided: true, Reason: last, Outage: outage}
 }
 
 // KeyRefused reports whether an API refused the key itself, so no later call with it can succeed:

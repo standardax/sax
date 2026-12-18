@@ -260,6 +260,16 @@ func (c JudgeChoice) Label() string {
 	return l
 }
 
+// judgeReady says whether the case judges anything, and why judge can't grade it: a deciding
+// judged assertion without the judge's key, or criteria with a judge that can't cite.
+func judgeReady(s *suite.Suite, ref suite.CaseRef, suiteDir, id string, judge *llm.Engine) (judged bool, err error) {
+	judged, deciding := s.Engine.Judged(ref, suiteDir)
+	if deciding && judge.NoKey {
+		return judged, judgeKeyError(id, judge.AuthError())
+	}
+	return judged, s.Engine.JudgeRefusal(ref, suiteDir, judge)
+}
+
 // judgeKeyError is why a case with deciding judged assertions can't run: the judge's key isn't
 // set, or the judge can't be called.
 func judgeKeyError(caseID string, err error) error {

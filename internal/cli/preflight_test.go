@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/runner"
 	"github.com/standardax/sax/internal/srcscan"
@@ -79,8 +80,9 @@ type fakeEngine struct {
 	lowered *int
 }
 
-func (e fakeEngine) Refusals(suite.CaseRef, suite.RefusalInput) error { return e.refuse }
-func (e fakeEngine) Judged(suite.CaseRef, string) (bool, bool)        { return false, false }
+func (e fakeEngine) Refusals(suite.CaseRef, suite.RefusalInput) error      { return e.refuse }
+func (e fakeEngine) Judged(suite.CaseRef, string) (bool, bool)             { return false, false }
+func (e fakeEngine) JudgeRefusal(suite.CaseRef, string, *llm.Engine) error { return nil }
 func (e fakeEngine) CaseHash(suite.CaseRef, string, *srcscan.Pkg) (string, string, error) {
 	return "", "", errors.New("no source")
 }

@@ -286,10 +286,7 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 	// that fails (signed out, unreachable, an integration this build doesn't link, an unknown
 	// scheme) would leave verdict.json redacted of only the values that could be read, so the run
 	// isn't judged. Before the engine, too: a refused judge doesn't touch judgments.json.
-	keyRefs := jc.KeyRefs()
-	if o.ReuseJudged {
-		keyRefs = nil // no judge is called, so its key isn't read
-	}
+	keyRefs, evidence := judgeKeys(jc, dir, o.ReuseJudged, o.ReuseJudged && usesCriteria(s, suite.CaseRef{ID: caseID}, firstNonEmpty(o.SuiteDir, ".")))
 	red, secretVals, rerr := runner.SavedRedactor(ctx, ci.Credentials, ci.Person, dir, secrets.Default(), s.Formats, keyRefs...)
 	if rerr != nil {
 		return verdict.Run{}, nil, fmt.Errorf("%w: the run isn't judged, rather than its verdict.json redacted of only the values that could be read", rerr)
@@ -297,6 +294,10 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 	var eng *llm.Engine
 	if o.ReuseJudged {
 		eng = reusedJudge(dir)
+		eng.Evidence = evidence
+		if evidence == nil {
+			eng.Evidence = llm.NewEngine(noEvidenceJudge{}, "")
+		}
 	} else if eng, err = jc.Engine(dir); err != nil {
 		return verdict.Run{}, nil, err
 	}
@@ -305,8 +306,8 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 		suiteDir = "."
 	}
 	ref := suite.CaseRef{ID: caseID}
-	if _, deciding := s.Engine.Judged(ref, suiteDir); deciding && eng.NoKey {
-		return verdict.Run{}, nil, judgeKeyError(caseID, eng.AuthError())
+	if _, err := judgeReady(s, ref, suiteDir, caseID, eng); err != nil && (evidence != nil || !o.ReuseJudged || eng.NoKey) {
+		return verdict.Run{}, nil, err
 	}
 	image := o.Image
 	if image == "" {
@@ -319,24 +320,32 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 	if launcher == nil {
 		launcher = TestHooks.Launcher
 	}
-	before := eng.Usage()
+	counted := eng // whose spend this judging's notes report
+	if evidence != nil {
+		counted = evidence
+	}
+	before := counted.Usage()
 	v := s.Engine.Judge(ctx, ref, &r, suite.JudgeEnv{SuiteDir: suiteDir, RunDir: dir, Secrets: secretVals, Redactor: red, Judge: eng,
 		Saved: &suite.SavedExec{Image: image, Sandbox: resolveSandbox(s, suiteDir, ""), Launcher: launcher}})
-	if n := judgeNote(eng, before); n != "" {
+	if n := judgeNote(counted, before); n != "" {
 		v.Notes = append(v.Notes, n)
 	}
-	if u := eng.Usage().Since(before); u.Calls > 0 {
+	if u := counted.Usage().Since(before); u.Calls > 0 {
 		// Priced with the built-in table, as a run's judging is without -prices.
 		if prices, err := pricing.Table(""); err == nil {
 			usd, unpriced := JudgeSpend(u, prices)
 			v.Notes = append(v.Notes, judgeSpendNote(usd, unpriced))
 		}
 	}
-	if n := judgeSaveNote(eng); n != "" {
+	if n := judgeSaveNote(counted); n != "" {
 		v.Notes = append(v.Notes, n)
 	}
 	if o.ReuseJudged {
-		v.Notes = append(v.Notes, reusedJudgeNote)
+		note := reusedJudgeNote
+		if evidence != nil && criteriaJudged(v) {
+			note = reusedEvidenceNote
+		}
+		v.Notes = append(v.Notes, note)
 	}
 	v.Notes = withKeptNotes(dir, v)
 	verdict.Settle(&v, runfiles.Facts(&r)) // results.Run.State's rule
@@ -370,8 +379,59 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 	return v, &r, nil
 }
 
-// reusedJudgeNote is the note a verdict judged with -reuse-judged carries.
-const reusedJudgeNote = "judge: judged assertions took the answers of the earlier verdict.json (-reuse-judged); no model was called"
+// criteriaJudged reports whether v holds criteria the evidence judge graded.
+func criteriaJudged(v verdict.Run) bool {
+	for _, a := range v.Assertions {
+		if a.Applied && a.Reads == runfiles.ReadsJudgeEvidence && !a.NotJudged && a.Judge != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// usesCriteria reports whether a case has criteria (the evidence judge): a judge that can't
+// grade them is refused for it.
+func usesCriteria(s *suite.Suite, ref suite.CaseRef, suiteDir string) bool {
+	return s.Engine.JudgeRefusal(ref, suiteDir, llm.NewEngine(noEvidenceJudge{}, "")) != nil
+}
+
+// judgeKeys are the judge's key references a saved run's redaction reads, and, with
+// -reuse-judged, the judge that grades criteria again (nil without its key). Earlier answers are
+// reused, never an evidence judgment's (verdict.json doesn't bind one to the evidence it judged):
+// criteria are judged again when the judge's key is there, else they aren't judged, and only
+// then is its key read.
+func judgeKeys(jc JudgeChoice, dir string, reuse, criteria bool) ([]string, *llm.Engine) {
+	if !reuse {
+		return jc.KeyRefs(), nil
+	}
+	if !criteria {
+		return nil, nil // nothing is judged again: no key is read, judgments.json isn't touched
+	}
+	if ev, err := jc.Engine(dir); err == nil && !ev.NoKey && llm.CanJudgeEvidence(ev.Provider()) == nil {
+		return jc.KeyRefs(), ev
+	}
+	return nil, nil
+}
+
+// reusedJudgeNote is the note a verdict judged with -reuse-judged carries; reusedEvidenceNote
+// one whose criteria were judged again.
+const (
+	reusedJudgeNote    = "judge: judged assertions took the answers of the earlier verdict.json (-reuse-judged); no model was called"
+	reusedEvidenceNote = "judge: judged assertions took the answers of the earlier verdict.json (-reuse-judged), except criteria, which were judged again"
+)
+
+// noEvidenceJudge is -reuse-judged's evidence judge without the judge's key: criteria aren't
+// judged (an earlier evidence judgment is never reused).
+type noEvidenceJudge struct{}
+
+func (noEvidenceJudge) Name() string  { return "reused" }
+func (noEvidenceJudge) Model() string { return "earlier verdict.json" }
+func (noEvidenceJudge) CheckAuth() error {
+	return errors.New("-reuse-judged never reuses an evidence judgment, and the judge's key isn't set")
+}
+func (noEvidenceJudge) Grade(context.Context, string, string) verdict.Sample {
+	return verdict.Sample{Undecided: true, Reason: "not judged: -reuse-judged never reuses an evidence judgment"}
+}
 
 // reusedJudge is -reuse-judged's judge: for each rubric, the answer the run folder's earlier
 // verdict.json recorded for a judged assertion grading it, sample by sample in the order recorded
@@ -379,7 +439,8 @@ const reusedJudgeNote = "judge: judged assertions took the answers of the earlie
 // assertion's description is its rubric; Not's is "not: <rubric>", whose rubric was met when it
 // didn't hold. A rubric it has no answer for (a changed one, a judged Branch or When condition,
 // which verdict.json doesn't record once decided, an Either's or Both's part) is undecided. It
-// caches nothing and calls no model.
+// caches nothing and calls no model. Criteria (the evidence judge) are never answered from it:
+// the engine's Evidence judges them again, or leaves them not judged.
 func reusedJudge(dir string) *llm.Engine {
 	type answer struct {
 		samples  []verdict.Sample
@@ -394,6 +455,9 @@ func reusedJudge(dir string) *llm.Engine {
 			if !a.Judged() || !a.Applied {
 				continue
 			}
+			// verdict.json doesn't say whether a Not made the description, so one starting with
+			// "not: " is read as a Not's: a rubric that itself starts with it finds no answer
+			// (undecided), never the inverse rubric's.
 			rubric, met := a.Description, a.Holds
 			if r, ok := strings.CutPrefix(rubric, "not: "); ok {
 				rubric, met = r, !a.Holds
@@ -415,11 +479,10 @@ func reusedJudge(dir string) *llm.Engine {
 		mu.Lock()
 		defer mu.Unlock()
 		a, ok := answers[rubric]
-		if crit, isEvidence := runfiles.EvidenceCriteria(rubric); isEvidence {
-			// An evidence judge's rubric holds its criteria (the assertion's description), under the
-			// protocol it was graded with: an answer of an older protocol's isn't this one's.
-			a, ok = answers[crit]
-			ok = ok && a.evidence
+		if _, isEvidence := runfiles.EvidenceCriteria(rubric); isEvidence || ok && a.evidence {
+			// An evidence judgment is never reused: verdict.json doesn't bind it to the evidence it
+			// judged (the engine's Evidence judges criteria again).
+			return verdict.Sample{Undecided: true, Reason: "not judged: -reuse-judged never reuses an evidence judgment"}
 		}
 		if !ok {
 			return verdict.Sample{Undecided: true, Reason: "no recorded answer for this rubric in the earlier verdict.json"}

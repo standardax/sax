@@ -195,3 +195,49 @@ func TestRegisterTwicePanics(t *testing.T) {
 	}()
 	Register(&Provider{Name: Anthropic})
 }
+
+// Outage marks only a sample the provider couldn't give (unreachable after its retry, or
+// canceled): never a refused key or request, nor an answer that couldn't be read.
+func TestGradeOutage(t *testing.T) {
+	old := retryWait
+	retryWait = time.Millisecond
+	defer func() { retryWait = old }()
+	for _, tc := range []struct {
+		name              string
+		callErr, parseErr error
+		outage            bool
+	}{
+		{"a 503", &HTTPError{Status: 503}, nil, true},
+		{"a 429", &HTTPError{Status: 429}, nil, true},
+		{"a network error", errors.New("connection reset"), nil, true},
+		{"a refused key", &HTTPError{Status: 401}, nil, false},
+		{"a bad request", &HTTPError{Status: 400}, nil, false},
+		{"an unreadable answer", nil, errors.New("not JSON"), false},
+	} {
+		s := GradeWithRetry(context.Background(), Key{}, "judge", func() (verdict.Sample, error, error) {
+			return verdict.Sample{}, tc.callErr, tc.parseErr
+		})
+		if !s.Undecided || s.Outage != tc.outage {
+			t.Errorf("%s: %+v", tc.name, s)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if s := GradeWithRetry(ctx, Key{}, "judge", nil); !s.Outage {
+		t.Errorf("canceled: %+v", s)
+	}
+}
+
+// Only a generative judge can be the evidence judge: never a decision-only or escalating one.
+func TestCanJudgeEvidence(t *testing.T) {
+	gen := FuncProvider{Provider: "stub", ModelName: "m"}
+	if err := CanJudgeEvidence(gen); err != nil {
+		t.Errorf("generative: %v", err)
+	}
+	if CanJudgeEvidence(&Escalating{Fast: gen, Fallback: gen}) == nil {
+		t.Error("an escalating judge can judge evidence")
+	}
+	if CanJudgeEvidence(usageProvider{}) == nil {
+		t.Error("a judge without a system prompt can judge evidence")
+	}
+}
