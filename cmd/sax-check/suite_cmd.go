@@ -1115,7 +1115,9 @@ func runSamplesCmd(c *saxconfig.Config, args []string, stdout, stderr io.Writer)
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	perm := os.FileMode(0o644)
 	if fi, err := root.Lstat(rel); err == nil {
+		perm &= fi.Mode().Perm() | 0o600 // no more readable than the sample it replaces
 		if !fi.Mode().IsRegular() {
 			fmt.Fprintf(stderr, "-o %s: not a regular file (a symlink is refused)\n", out)
 			return 2
@@ -1125,7 +1127,7 @@ func runSamplesCmd(c *saxconfig.Config, args []string, stdout, stderr io.Writer)
 			return 2
 		}
 	}
-	if err := stageInto(root, rel, res, 0o644); err != nil {
+	if err := stageInto(root, rel, res, perm); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}

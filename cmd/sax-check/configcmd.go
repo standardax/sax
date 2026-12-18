@@ -389,7 +389,8 @@ func writeFlat(src *configv2.Source, out string, doc []byte, mapName string, map
 		return err
 	}
 	defer root.Close()
-	// The files' mode: no more readable than any of the config's files, or than what they replace.
+	// The files' mode: no more readable than any of the config's files, or than what they
+	// replace (and, as for any new file, the umask's).
 	perm := fs.FileMode(0o644)
 	var sources []os.FileInfo
 	for _, f := range src.Files {
@@ -440,10 +441,9 @@ func writeFlat(src *configv2.Source, out string, doc []byte, mapName string, map
 			return fmt.Errorf("staging %s: %w (nothing written)", name, err)
 		}
 		_, werr := f.Write(b)
-		cherr := f.Chmod(perm) // the umask may leave it more open than perm, never less
 		serr := f.Sync()
-		if cerr := f.Close(); werr != nil || cherr != nil || serr != nil || cerr != nil {
-			return fmt.Errorf("staging %s: %w (nothing written)", name, errors.Join(werr, cherr, serr, cerr))
+		if cerr := f.Close(); werr != nil || serr != nil || cerr != nil {
+			return fmt.Errorf("staging %s: %w (nothing written)", name, errors.Join(werr, serr, cerr))
 		}
 	}
 	if err := root.Rename(temps[mapName], mapName); err != nil {

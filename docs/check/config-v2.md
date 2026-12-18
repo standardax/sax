@@ -79,8 +79,9 @@ must have lost the finding and gained nothing. In a file YAML couldn't read befo
 a quote is refused inside a flow collection (`[...]`, `{...}`, open at its place from the file's first line) and
 whenever the text beside its templates holds `, [ ] { } #` or `: `, or ends in `:`. Edits are checked on a copy of
 what config check reads (the config's files, the folders whole and the records it names), never of the whole
-folder, made by content: a record read through a link inside the folder is copied as its file, and any other link (or
-anything but a plain file or folder) among them, or a config that is itself a link, refuses `--fix`. Every read and
+folder, made by content (two names of one file stay one): a record read through a link inside the folder is copied as
+its file, and any other link (a starter repo's included), anything but a plain file or folder, anything it can't
+read, more than 100,000 entries or 1 GiB, or a config that is itself a link, refuses `--fix`. Every read and
 write goes through a root on the folder or the copy, never through a link or a FIFO, and the fixed files are staged
 under random names and renamed in once every original is checked unchanged.
 `--dry-run` prints the edits and config check's findings on the fixed config, writes nothing, and exits as config

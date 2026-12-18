@@ -255,6 +255,43 @@ func TestFixCopyByContent(t *testing.T) {
 	}
 }
 
+// The copy reads as config check reads the folder: a file in the way of a folder is copied as
+// the file (config check says it isn't a folder), two names of one file stay one file (config
+// check refuses an include listed twice), and a file or folder --fix can't read refuses it
+// rather than being left out.
+func TestFixCopyFaithful(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "sax.yaml"), []byte(fixBase+"include: [a.yaml, b.yaml]\ncases:\n  - {id: x, setup_files: seed/data}\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "a.yaml"), []byte("{}\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "seed"), []byte("a file"), 0o644)
+	if err := os.Link(filepath.Join(dir, "a.yaml"), filepath.Join(dir, "b.yaml")); err != nil {
+		t.Skip(err)
+	}
+	work := t.TempDir()
+	cp := &inputCopy{from: dir, to: work, root: "sax.yaml", done: map[string]bool{}}
+	if err := cp.sync(); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(filepath.Join(work, "seed")); err != nil || !fi.Mode().IsRegular() {
+		t.Errorf("the file in the way: %v", err)
+	}
+	a, _ := os.Stat(filepath.Join(work, "a.yaml"))
+	b, _ := os.Stat(filepath.Join(work, "b.yaml"))
+	if a == nil || b == nil || !os.SameFile(a, b) {
+		t.Error("two names of one include are two files in the copy")
+	}
+	if os.Geteuid() == 0 {
+		return // root reads what mode 000 keeps from others
+	}
+	os.MkdirAll(filepath.Join(dir, "repo", "app"), 0o755)
+	os.WriteFile(filepath.Join(dir, "repo", "app", "secret.txt"), []byte("x"), 0o000)
+	os.WriteFile(filepath.Join(dir, "sax.yaml"), []byte(fixBase+"cases:\n  - {id: x, repo: app}\n"), 0o644)
+	cp = &inputCopy{from: dir, to: t.TempDir(), root: "sax.yaml", done: map[string]bool{}}
+	if err := cp.sync(); err == nil || !strings.Contains(err.Error(), "repo/app/secret.txt can't be read") {
+		t.Errorf("an unreadable file in a repo: %v", err)
+	}
+}
+
 // A flow collection opened on an earlier line counts; brackets in comments, quoted scalars
 // (with their escapes) and block scalars don't; a quote inside a plain scalar isn't one.
 func TestFlowAt(t *testing.T) {
@@ -273,6 +310,11 @@ func TestFlowAt(t *testing.T) {
 		{"- task: >-\n    {[\n  id: [a,\n   X", true},
 		{"- |\n  ['\n- X", false},
 		{"a: {b: \"x\",\n  c: 'y'}\nd: X", false},
+		{"- {\"k\":\"}\", task: X", true},
+		{"a: x, 'y\nb: [c, 'd',\n  e: X", true},
+		{"a: x\n  'y\nb: [c,\n  X", true},
+		{"'a [b': 1\nc: X", false},
+		{"\"a # b\": [x,\n  X", true},
 	} {
 		lines := strings.Split(c.text, "\n")
 		last := lines[len(lines)-1]

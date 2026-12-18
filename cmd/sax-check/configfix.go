@@ -456,7 +456,7 @@ func flowAt(lines []string, at, start int) bool {
 			case c == '#' && (j == 0 || l[j-1] == ' ' || l[j-1] == '\t'):
 				comment, j = j, len(l)
 				continue
-			case (c == '\'' || c == '"') && scalarStarts(l, last, j):
+			case (c == '\'' || c == '"') && scalarStarts(l, last, j, depth):
 				quote = c
 			case c == '[' || c == '{':
 				depth++
@@ -472,18 +472,39 @@ func flowAt(lines []string, at, start int) bool {
 	return depth > 0 || quote != 0
 }
 
-// scalarStarts reports whether a quote at j on line l starts a scalar: first on the line, after
-// a flow indicator ([ { ,), or after a key's, an item's or a complex key's indicator (: - ?)
-// and a space. Anywhere else (it's, a"b) it's a character of a plain scalar.
-func scalarStarts(l string, last, j int) bool {
+// scalarStarts reports whether a quote at j on line l starts a scalar, depth the flow
+// collections open: after a flow indicator ([ { , inside a collection), after a key's indicator
+// (: and a space, or : alone inside a collection, as JSON writes "k":"v"), after an item's or a
+// complex key's indicator and a space (- ?), or first on its line inside a collection or as a
+// quoted key ('k': ...). Anywhere else (it's, x, 'y, a plain scalar's next line) it's a
+// character of a plain scalar.
+func scalarStarts(l string, last, j, depth int) bool {
 	if last < 0 {
-		return true
+		return depth > 0 || quotedKey(l, j)
 	}
 	switch l[last] {
 	case '[', '{', ',':
-		return true
-	case ':', '-', '?':
+		return depth > 0
+	case ':':
+		return depth > 0 || last < j-1
+	case '-', '?':
 		return last < j-1
+	}
+	return false
+}
+
+// quotedKey reports whether the quote at j on l closes on the line and a key's : follows it.
+func quotedKey(l string, j int) bool {
+	q := l[j]
+	for k := j + 1; k < len(l); k++ {
+		switch {
+		case q == '"' && l[k] == '\\':
+			k++
+		case q == '\'' && l[k] == '\'' && k+1 < len(l) && l[k+1] == '\'':
+			k++
+		case l[k] == q:
+			return strings.HasPrefix(strings.TrimLeft(l[k+1:], " \t"), ":")
+		}
 	}
 	return false
 }
@@ -870,8 +891,8 @@ func decoderStopped(ds configv2.Diagnostics) bool {
 
 // The most --fix copies of a config's folder to check its edits on: past it, it refuses.
 const (
-	maxFixCopyEntries = 20_000
-	maxFixCopyBytes   = 256 << 20
+	maxFixCopyEntries = 100_000
+	maxFixCopyBytes   = 1 << 30
 )
 
 // inputCopy copies, from the config's folder into the working copy, what config check reads: the
@@ -880,15 +901,17 @@ const (
 // folder whole (.git and node_modules too: the folders' checks and digests read them). It
 // reads only through a root on the folder and writes only through a root on the copy, and
 // copies by content: the copy holds plain files and folders only, so no edit or check made in
-// it reaches outside it. A record file is read as the tests read it, through a link that stays
-// in the folder; anywhere else a link (or anything but a plain file or folder) refuses --fix,
-// since config check reads those through no link and the copy couldn't read as the folder does.
+// it reaches outside it (hard links between its files are kept, as config check reads them). A
+// record file is read as the tests read it, through a link that stays in the folder; anywhere
+// else a link (or anything but a plain file or folder, or anything it can't read) refuses --fix,
+// since the copy couldn't read as config check reads the folder.
 type inputCopy struct {
 	from, to, root string
 	done           map[string]bool
 	entries        int
 	bytes          int64
 	dst            *os.Root
+	ids            map[[2]uint64]string // each regular file copied, by its identity, the first name it was copied as
 }
 
 // fixInput is a file or folder config check reads, by its name in the config's folder (with /);
@@ -942,6 +965,12 @@ func fixRel(name string) bool {
 	return path.Clean(name) != "."
 }
 
+// unreadable is --fix's refusal of a file or folder among what config check reads that it can't
+// read: the copy can't leave it out, since config check on the folder says it can't be read.
+func unreadable(name string, err error) error {
+	return fmt.Errorf("refused: %s can't be read (%v): --fix checks its edits on a copy of what config check reads; make it readable, or make the fixes by hand", name, errors.Unwrap(err))
+}
+
 // linkRefused is --fix's refusal of a link (or anything but a plain file or folder) among what
 // config check reads.
 func linkRefused(name, what string) error {
@@ -967,26 +996,27 @@ func (c *inputCopy) copy(src *os.Root, in fixInput) error {
 		at := strings.Join(segs[:i+1], "/")
 		fi, err := src.Lstat(filepath.FromSlash(at))
 		switch {
-		case err != nil:
+		case errors.Is(err, fs.ErrNotExist):
 			return nil
+		case err != nil:
+			return unreadable(at, err)
 		case fi.Mode()&fs.ModeSymlink != 0:
 			return linkRefused(at, "a symbolic link")
-		case i < len(segs)-1 && !fi.IsDir():
-			return nil
-		case i == len(segs)-1 && fi.Mode().IsRegular():
-			return c.file(src, clean, false)
-		case i == len(segs)-1 && !fi.IsDir():
+		case fi.Mode().IsRegular():
+			// The file itself, or a file in the way of a folder: config check finds it there.
+			return c.file(src, at, false)
+		case !fi.IsDir():
 			return linkRefused(at, "not a plain file or folder")
 		}
 	}
 	sub, err := src.OpenRoot(filepath.FromSlash(clean))
 	if err != nil {
-		return nil
+		return unreadable(clean, err)
 	}
 	defer sub.Close()
 	return fs.WalkDir(sub.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
-			return err
+			return unreadable(path.Join(clean, p), err)
 		}
 		at := clean
 		if p != "." {
@@ -1024,21 +1054,42 @@ func (c *inputCopy) file(src *os.Root, name string, follow bool) error {
 		flags |= oNoFollow
 	}
 	f, err := src.OpenFile(filepath.FromSlash(name), flags, 0)
-	if err != nil {
-		return nil
+	switch {
+	case err != nil && (follow || errors.Is(err, fs.ErrNotExist)):
+		return nil // a record config check can't read either: left out, and it says so
+	case err != nil:
+		return unreadable(name, err)
 	}
 	defer f.Close()
 	fi, err := f.Stat()
 	if err != nil || !fi.Mode().IsRegular() {
 		return nil
 	}
-	if err := c.count(fi.Size()); err != nil {
-		return err
-	}
 	if dir := path.Dir(name); dir != "." {
 		if err := c.dst.MkdirAll(filepath.FromSlash(dir), 0o700); err != nil {
 			return err
 		}
+	}
+	// A file already copied under another name (a hard link) is linked to it in the copy too:
+	// config check reads two names of one file as one (an include listed twice).
+	id, known := fileID(fi)
+	if first, ok := c.ids[id]; known && ok {
+		if err := c.count(0); err != nil {
+			return err
+		}
+		if _, err := c.dst.Lstat(filepath.FromSlash(name)); err == nil {
+			return nil
+		}
+		return c.dst.Link(filepath.FromSlash(first), filepath.FromSlash(name))
+	}
+	if err := c.count(fi.Size()); err != nil {
+		return err
+	}
+	if known {
+		if c.ids == nil {
+			c.ids = map[[2]uint64]string{}
+		}
+		c.ids[id] = name
 	}
 	out, err := c.dst.OpenFile(filepath.FromSlash(name), os.O_WRONLY|os.O_CREATE|os.O_TRUNC|oNoFollow, fi.Mode().Perm()&0o700|0o600)
 	if err != nil {

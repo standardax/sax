@@ -346,6 +346,14 @@ func TestSamplesWriteInsideTheFolder(t *testing.T) {
 			t.Errorf("over a hard-linked sample: exit %d\n%s", code, out)
 		}
 	}
+	// A private sample stays private when it's replaced.
+	os.Chmod(filepath.Join(dir, "samples", "x.json"), 0o600)
+	if code, out := casesRun(t, cfg, "samples", "import", rec, "-o", "samples/x.json"); code != 0 {
+		t.Errorf("over a private sample: exit %d\n%s", code, out)
+	}
+	if fi, err := os.Stat(filepath.Join(dir, "samples", "x.json")); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("the private sample's mode: %v %v", fi.Mode(), err)
+	}
 	for _, e := range mustList(t, filepath.Join(dir, "samples")) {
 		if strings.Contains(e, ".sax-sample-") {
 			t.Errorf("a staged file was left: %s", e)
