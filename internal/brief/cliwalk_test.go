@@ -133,7 +133,9 @@ func TestWalkCLI(t *testing.T) {
 
 type errCLI struct{}
 
-func (errCLI) Help(context.Context, []string) ([]byte, int, error) { return nil, 0, errors.New("no such image") }
+func (errCLI) Help(context.Context, []string) ([]byte, int, error) {
+	return nil, 0, errors.New("no such image")
+}
 
 // TestNodeImagePinned: the npm CLI's image is the Claude Code image's base, by digest.
 func TestNodeImagePinned(t *testing.T) {
