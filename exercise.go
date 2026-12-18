@@ -219,9 +219,11 @@ func phaseIn(phase string, phases []string, last string) bool {
 }
 
 // ExpectedError keeps the requests that ended in an error the case's task asks for on purpose
-// (Case.ExpectErrors).
+// (Case.ExpectErrors): the vendor's own 4xx or 5xx answer from a credential's scope. In place of
+// OK, with To and a read of the answer (WithResp), a 4xx one proves the task as a 2xx answer does:
+// a deliberate rejection the task asks for.
 func (x Requests) ExpectedError() Requests {
-	return Requests{x.with(reqFilt(words(slotQual, "ending in an error the task asks for"),
+	return Requests{x.with(reqFilt(words(slotQual, "ending in an error the task asks for").gated(gateExpected),
 		predEval(func(e *Request, _ *evMeta) bool { return x.rec.expectedError(*e) }),
 		func(s *synth, _ *reqDraft) bool {
 			return s.fail("an expected error is the case's: give the assertion ProvedBy")
