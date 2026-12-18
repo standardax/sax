@@ -598,6 +598,16 @@ func (l *loader) transition(v *node, c ctx) assertB {
 				l.bad(n.at(f), "%q: a transition compares one read before and one after", f)
 				return nil
 			}
+			// Only what the vendor answered shows its state: a filter of what sax's own read sent
+			// (its query, a header) matches whatever the vendor holds, the run's token included.
+			if !contains(transitionFilters, f) {
+				l.bad(n.at(f), "%q: a transition's %s reads the vendor's answer: %s", f, k, strings.Join(quoted(transitionFilters), ", "))
+				return nil
+			}
+		}
+		if k == "after" && tokenStep && n.get("with_resp") == nil {
+			l.bad(n.path, "the verify step %q reads the object the run's token names, with no read before: after needs \"with_resp\", a condition on what the object holds (a vendor may answer 200 for a key it doesn't have)", name)
+			return nil
 		}
 		base := &selector{kind: "requests", b: func(e env) any { return e.x }}
 		s := l.applyFilters(base, n, n.keys, c)
@@ -621,6 +631,9 @@ func (l *loader) transition(v *node, c ctx) assertB {
 	}
 	return func(e env) sax.Assertion { return e.r.Transition(name, before(e), after(e)) }
 }
+
+// transitionFilters are the filters a transition's before and after may use: the vendor's answer's.
+var transitionFilters = []string{"status", "ok", "client_error", "with_resp", "with_resp_header"}
 
 // sameJSON reports whether a and b hold the same JSON value, every field kept (key order aside).
 func sameJSON(a, b *node) bool {

@@ -2309,25 +2309,30 @@ func (r *Record) ToolCalls() ToolCalls
     ToolCalls is the agent's MCP tool calls, in order.
 
 func (r *Record) Transition(name string, before, after func(Requests) Requests) Assertion
-    Transition holds when the vendor's state changed as the task asks, as sax's
-    verify step name read it: its read before matched before and not after,
-    and its read after matched after, both from the same method and URL and
-    answered by the vendor (a read with no answer, status 0, or a 5xx shows
-    no state). In a case with an Exercise, a read after whose URL path holds
-    the run's token (from a step whose URL named {{run.token}}) and that the
-    vendor answered 2xx names an object the exercise made, so it needs no read
-    before (a transition from absent); a token only in the URL's query (which
-    an endpoint may ignore) needs the read before, or after conditions that
-    match the token. It proves the case's task (sax's own reads of the vendor)
-    when the change is the work's: in a case with an Exercise, the read before
-    lies between the agent's isolation and the app's start and the read after
-    between the exercise's end and the app's stop; without one, the agent made
-    an answered write to the vendor between them (a change the vendor made on
-    its own never proves a task where the agent only read). Without an exercise,
-    a read before that doesn't show the starting state (or already shows the
-    state after) is the setup's fault: the transition fails and the run is void.
-    A nil before reads no state before: only such a read of the token's object
-    can then hold.
+    Transition holds when the vendor's state changed as the task asks,
+    as sax's verify step name read it: its latest read before matched before
+    and not after, and its latest read after matched after, both from the same
+    method and URL and showing the vendor's state (readUnavailable: no answer,
+    a 5xx, a refusal, a timeout or a limit, a challenge or a replay shows none).
+    A side's conditions on the answer's body or headers hold only on a 2xx read;
+    a read with another status meets a side only by its status ({"status":
+    404}). In a case with an Exercise, a read after whose URL path holds the
+    run's token (from a step whose URL named {{run.token}}), that the vendor
+    answered 2xx and whose body after's conditions match, names an object the
+    exercise made, so it needs no read before (a transition from absent);
+    a token only in the URL's query (which an endpoint may ignore) needs the
+    read before, or after conditions that match the token in the answer's body.
+    A nil before is such a token object's: a read before it the record holds
+    must show the object absent (404). It proves the case's task (sax's own
+    reads of the vendor) when the change is the work's: in a case with an
+    Exercise, the read before lies between the agent's isolation and the app's
+    start and the read after between the exercise's end and the app's stop,
+    and after conditions that match the token in the answer's body match it in
+    this read's; without one, the agent made an answered write to the vendor
+    between them (a change the vendor made on its own never proves a task where
+    the agent only read). Without an exercise, a read before that doesn't show
+    the starting state (or already shows the state after) is the setup's fault:
+    the transition fails and the run is void.
 
 func (r *Record) Turn(name string) Reply
     Turn returns a turn by name ("start", a Named name, "2"); one that didn't

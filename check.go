@@ -134,32 +134,51 @@ type Assertion struct {
 // untied is what of an assertion could prove an exercise case untied to the exercise's input: an
 // answered count of the exercise's requests with no correlation (setSpec.correlated) and no run
 // token in what they sent, and the verify steps of transitions whose after conditions don't
-// match the run's token (they prove only when the step's read names the token's object).
+// match the run's token in the vendor's answer (they prove only when the step's read names the
+// token's object). tied says the assertion proves only on a witness tied to the exercise's input:
+// a transition whose after conditions match the token in the answer (or that reads the token's
+// object), or an answered count of the exercise's requests alone (on every side of each Or),
+// correlated or carrying the token; an Either all of whose branches are, a Both one of whose parts
+// is.
 type untied struct {
 	answer bool
 	steps  []string
+	tied   bool
 }
 
 func (u untied) none() bool { return !u.answer && len(u.steps) == 0 }
 
-// untiedOfEither is an Either's: any branch's, which can hold alone.
+// untiedOfEither is an Either's: any branch's, which can hold alone; tied only when every branch is.
 func untiedOfEither(as []Assertion) untied {
-	var out untied
+	out := untied{tied: len(as) > 0}
 	for _, a := range as {
 		out.answer = out.answer || a.untied.answer
 		out.steps = appendNew(out.steps, a.untied.steps...)
+		out.tied = out.tied && a.untied.tied
 	}
 	return out
 }
 
-// untiedOfBoth is a Both's: its parts', unless one part proves an exercise case tied to it.
+// untiedOfBoth is a Both's: its parts', unless one part is tied (it holds only on a tied witness,
+// so the Both does too); then a part that isn't proves nothing in it (bothWaived). A part whose
+// class is the evidence judge's, or that may hold on what isn't tied (an Or with an agent's
+// side, a count with no correlation), never waives another's ties.
 func untiedOfBoth(as []Assertion) untied {
-	for _, a := range as {
-		if exerciseClass(a.proves, false) && a.untied.none() {
-			return untied{}
-		}
+	if bothWaived(as) {
+		return untied{tied: true}
 	}
 	return untiedOfEither(as)
+}
+
+// bothWaived reports whether one of a Both's parts is tied (untied.tied) and another isn't: the
+// untied part then proves nothing in the Both (its held class stays out of the Both's).
+func bothWaived(as []Assertion) bool {
+	tied, loose := false, false
+	for _, a := range as {
+		tied = tied || a.untied.tied
+		loose = loose || !a.untied.none()
+	}
+	return tied && loose
 }
 
 // basisOn is a's basis on the record r: its own, with, when a reads the deliverable's runs
@@ -663,6 +682,7 @@ func eitherA(as []Assertion) Assertion {
 }
 
 func bothA(as []Assertion) Assertion {
+	waived := bothWaived(as)
 	return Assertion{
 		desc:    "both " + strings.Join(descs(as), "; and "),
 		custom:  anyCustomA(as),
@@ -694,7 +714,11 @@ func bothA(as []Assertion) Assertion {
 				if !o.ok {
 					return outcome{j: o.j, setup: o.setup}
 				}
-				held = append(held, heldOf(a, o))
+				h := heldOf(a, o)
+				if waived && r.exerciseCase && !a.untied.none() {
+					h = runfiles.ReadsActivity // waived by a tied part (untiedOfBoth): it proves nothing here
+				}
+				held = append(held, h)
 				out.dyn = true // decided by what held (provedOn); a task outcome's own class still stands
 				out.matched = append(out.matched, o.matched...)
 				out.witnesses = append(out.witnesses, o.witnesses...)
