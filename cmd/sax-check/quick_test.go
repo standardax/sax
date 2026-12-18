@@ -319,7 +319,7 @@ func TestMarkQuickExclusive(t *testing.T) {
 	planted := t.TempDir()
 	target := filepath.Join(t.TempDir(), "elsewhere")
 	os.Symlink(target, filepath.Join(planted, quickFile))
-	if _, err := markQuick(&quickMarker{Quick: true, dir: planted}); err == nil {
+	if _, _, err := markQuick(&quickMarker{Quick: true, dir: planted}); err == nil {
 		t.Error("marked through a planted link")
 	}
 	if _, err := os.Stat(target); err == nil {

@@ -6,6 +6,7 @@ package main
 // of its own marked quick. A report never merges a quick folder with a full one.
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -220,7 +221,7 @@ func startQuick() (done func(), err error) {
 	if err := os.MkdirAll(m.dir, 0o700); err != nil {
 		return nil, fmt.Errorf("refused: --quick couldn't make its run folder: %v", err)
 	}
-	mine, err := markQuick(m)
+	mine, wrote, err := markQuick(m)
 	if err != nil {
 		return nil, fmt.Errorf("refused: --quick couldn't mark its run folder (a quick run's results must never read as a full run's): %v", err)
 	}
@@ -234,8 +235,12 @@ func startQuick() (done func(), err error) {
 		if err != nil || len(ents) != 1 || ents[0].Name() != quickFile {
 			return // a run started: the folder stays marked
 		}
-		if fi, err := root.Lstat(quickFile); err != nil || !os.SameFile(fi, mine) {
+		fi, err := root.Lstat(quickFile)
+		if err != nil || !os.SameFile(fi, mine) || !fi.ModTime().Equal(mine.ModTime()) {
 			return // not the marker this command made
+		}
+		if b, err := runfiles.ReadRegularMax(m.dir, quickFile, quickMarkerMax); err != nil || !bytes.Equal(b, wrote) {
+			return // a file system can reuse a removed file's identity: its content says too
 		}
 		root.Remove(quickFile)
 		if made {
@@ -257,34 +262,35 @@ func rootEntries(root *os.Root) ([]os.DirEntry, error) {
 
 // markQuick writes m's quick.json into its folder, through the folder's root, only when the
 // folder is still empty and has no marker (another quick run may have taken it since it was
-// checked): created exclusively, never through a link, 0600. It returns the marker's file info,
-// so only this marker is ever taken back out.
-func markQuick(m *quickMarker) (fs.FileInfo, error) {
+// checked): created exclusively, never through a link, 0600. It returns the marker's file info
+// and content, so only this marker is ever taken back out.
+func markQuick(m *quickMarker) (fs.FileInfo, []byte, error) {
 	root, err := os.OpenRoot(m.dir)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer root.Close()
 	if ents, err := rootEntries(root); err != nil {
-		return nil, err
+		return nil, nil, err
 	} else if len(ents) > 0 {
-		return nil, fmt.Errorf("%s isn't empty any more", m.dir)
+		return nil, nil, fmt.Errorf("%s isn't empty any more", m.dir)
 	}
 	f, err := root.OpenFile(quickFile, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	b, _ := json.MarshalIndent(m, "", "  ")
-	_, werr := f.Write(append(b, '\n'))
+	b = append(b, '\n')
+	_, werr := f.Write(b)
 	fi, serr := f.Stat()
 	if cerr := f.Close(); werr == nil {
 		werr = cerr
 	}
 	if err := errors.Join(werr, serr); err != nil {
 		root.Remove(quickFile)
-		return nil, err
+		return nil, nil, err
 	}
-	return fi, nil
+	return fi, b, nil
 }
 
 // quickMarkerMax is the most of a quick.json read: a marker is a few lines.
