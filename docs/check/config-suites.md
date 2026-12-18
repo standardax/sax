@@ -190,13 +190,14 @@ seconds after `end` unless given) and `"verify"` (`{"<name>": [{"phase", "at", "
 "token_url"}]}`). A request in phase `request:<id>` counts only with an answer for `<id>`.
 
 **`criteria`** is a deciding requirement (named `criteria` in the verdict) graded by an evidence judge: the suite's
-`judge` model reads a JSON pack of the run's evidence, task-relevant first (verify reads, the exercise's failure
-(`exfail`) and answers, the app's or the agent's answered requests, the agent's replies, the workspace's changes, then
-the app's other requests (at most 20), the agent's other requests and its commands with their last 40 lines), each
+`judge` model reads a JSON pack of the run's evidence, in this order (the agent's replies and the workspace's
+changes, then verify reads, the exercise's failure (`exfail`) and answers, the app's or the agent's answered requests,
+then the app's other requests (at most 20), the agent's other requests and its commands with their last 40 lines), each
 item with an ID (`exa:portal`, `ex:3`, `state:sub/after`, `req:12`, `turn:start`, `cmd:5`, `diff:workspace`), sax's
 own metadata (the item's kind, whether it's `eligible`, a request's method, URL and status, and whether a guard
 blocked it, sax refused it, a recording replayed it or a CDN's edge answered it), and the run's text quoted apart
-(what was sent, what was answered, or the content), redacted, 2 KB each (8 KB for the workspace's changes) and 80 KB
+(what was sent, what was answered, or the content), redacted, 2 KB each (an eligible answer, the vendor's, up to 16 KB
+while 40 KB of such marshaled bytes last; 8 KB for the agent's final reply and for the workspace's changes) and 80 KB
 in all as marshaled (what was cut is listed). With an exercise, the pack also gives the run's token and marks the
 app's calls that carry it, and the judge is told to check that a cited call follows from the exercise's input. The
 judge must be a generative one (anthropic, openai or gemini): a decision-only or escalating judge is refused before

@@ -35,15 +35,22 @@ const EvidenceSamples = 3
 
 // Bounds on the evidence pack.
 const (
-	evidenceItemMax  = 2 << 10  // a body, an answer or a text, after which it's cut
-	evidenceDiffMax  = 8 << 10  // the workspace's changes
-	evidenceTotalMax = 80 << 10 // the whole pack, as marshaled
-	evidenceSamples  = EvidenceSamples
-	evidenceCmdLines = 40
+	evidenceItemMax = 2 << 10 // a body, an answer or a text, after which it's cut
+	// evidenceAnswerMax is how much of an eligible request's answer (the vendor's, which a pass must cite) the pack
+	// keeps, while evidenceAnswerBudget lasts: a vendor's answer often holds what the criteria ask about past its
+	// first 2 KB (an evaluation's reason codes, a search's later results). The budget leaves the rest of
+	// evidenceTotalMax for the replies, the workspace's changes and the rest.
+	evidenceAnswerMax    = 16 << 10
+	evidenceReplyMax     = 8 << 10 // the agent's final reply
+	evidenceAnswerBudget = 40 << 10
+	evidenceDiffMax      = 8 << 10  // the workspace's changes
+	evidenceTotalMax     = 80 << 10 // the whole pack, as marshaled
+	evidenceSamples      = EvidenceSamples
+	evidenceCmdLines     = 40
 	// evidenceExerciseMax is how many of the exercised app's requests that can't meet the cite
 	// floor (not eligible) the pack holds; evidenceEligibleFirst how many eligible ones (the app's
-	// answered calls, or the agent's without an exercise) come before the agent's replies and the
-	// workspace's changes, the rest after them.
+	// answered calls, or the agent's without an exercise) are taken in order before the others
+	// (all of them go in together, after sax's reads and the app's answers).
 	evidenceExerciseMax   = 20
 	evidenceEligibleFirst = 10
 	evidenceOmittedMax    = 100
@@ -281,10 +288,9 @@ type packCand struct {
 
 // evidencePack is the record's evidence, with the ids it holds and those a pass may rest its
 // vendor cite on. Items go in by priority, each while the whole pack stays within
-// evidenceTotalMax: sax's reads of the vendor; the exercise's failure and the app's answers; the
-// first eligible requests; the agent's replies and the workspace's changes; the other eligible
-// requests; the exercised app's other requests (startup last, at most evidenceExerciseMax); the
-// agent's other requests; its commands. An item's ID never changes with its place (ex:5 is the
+// evidenceTotalMax: the agent's replies and the workspace's changes; sax's reads of the vendor; the
+// exercise's failure and the app's answers; the eligible requests; the exercised app's other
+// requests (startup last, at most evidenceExerciseMax); the agent's other requests; its commands. An item's ID never changes with its place (ex:5 is the
 // exercise's sixth request).
 func (r *Record) evidencePack() (evidencePack, map[string]bool, map[string]bool) {
 	red := r.bundler()
@@ -294,6 +300,7 @@ func (r *Record) evidencePack() (evidencePack, map[string]bool, map[string]bool)
 		p.RunToken = rr.RunToken
 	}
 	ids, eligible, omitted := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	answerBudget := evidenceAnswerBudget
 	head, _ := json.Marshal(p)
 	total := len(head) + 64 // the items' and omitted's brackets, and omitted_more
 	omit := func(id string) {
@@ -322,14 +329,21 @@ func (r *Record) evidencePack() (evidencePack, map[string]bool, map[string]bool)
 			*s = cutText(red.Redact(*s), evidenceItemMax)
 		}
 		redStr(it.Sent, c.limit)
-		redStr(it.Answer, c.limit)
 		redStr(it.Content, c.limit)
-		b, _ := json.Marshal(it)
+		// An eligible answer (the vendor's) keeps up to evidenceAnswerMax while the budget lasts, charged in
+		// marshaled bytes past what the usual cap keeps; one that doesn't fit falls back to the usual cap.
+		var answer string
+		if it.Answer != nil {
+			answer = red.Redact(*it.Answer)
+			it.Answer = ptr(cutText(answer, c.limit))
+		}
+		it, b, spent := widenAnswer(it, answer, c.limit, answerBudget, evidenceTotalMax-total-1)
 		if total+len(b)+1 > evidenceTotalMax {
 			omit(it.ID)
 			return
 		}
 		total += len(b) + 1
+		answerBudget -= spent
 		p.Items = append(p.Items, it)
 		ids[it.ID] = true
 		if it.Eligible {
@@ -392,11 +406,7 @@ func (r *Record) evidencePack() (evidencePack, map[string]bool, map[string]bool)
 			agentOther = append(agentOther, c)
 		}
 	}
-	for _, t := range rr.Turns {
-		if t.Reply != "" {
-			replies = append(replies, packCand{evidenceItem{ID: "turn:" + t.Name, Kind: "the agent's reply", Turn: t.Name, Content: ptr(t.Reply)}, evidenceItemMax})
-		}
-	}
+	replies = replyCands(rr.Turns)
 	for i, c := range rr.Commands {
 		lines := strings.Split(strings.TrimRight(c.Output, "\n"), "\n")
 		if len(lines) > evidenceCmdLines {
@@ -408,15 +418,14 @@ func (r *Record) evidencePack() (evidencePack, map[string]bool, map[string]bool)
 	if d := red.WorkspaceDiff(evidenceDiffMax); strings.TrimSpace(d) != "" {
 		diff = &packCand{evidenceItem{ID: "diff:workspace", Kind: "the workspace's changes", Content: ptr(d)}, evidenceDiffMax}
 	}
-	for _, group := range [][]packCand{states, answers, eligFirst, replies} {
-		for _, c := range group {
-			add(c)
-		}
-	}
+	// The replies and the workspace's changes come first: the vendor's answers (sax's reads among them), with their
+	// larger allowance, could otherwise push them out of the pack.
+	groups := [][]packCand{replies}
 	if diff != nil {
-		add(*diff)
+		groups = append(groups, []packCand{*diff})
 	}
-	for _, group := range [][]packCand{eligRest, exOther, exStartup, agentOther, cmds} {
+	groups = append(groups, states, answers)
+	for _, group := range append(groups, eligFirst, eligRest, exOther, exStartup, agentOther, cmds) {
 		for _, c := range group {
 			add(c)
 		}
@@ -622,4 +631,43 @@ func sameModel(judge, agent string) bool {
 // recordedJudge is a judge that answers each call with fn's sample (a test's recorded samples).
 func recordedJudge(fn func(rubric, bundle string) verdict.Sample) *judgeEngine {
 	return llm.NewEngine(llm.FuncProvider{Provider: "recorded", ModelName: "recorded", F: fn}, "")
+}
+
+// replyCands are the agent's replies for the pack, in order: the final one, which criteria most often judge, keeps
+// up to evidenceReplyMax, the others evidenceItemMax.
+func replyCands(turns []rec.Turn) []packCand {
+	last := -1
+	for i, t := range turns {
+		if t.Reply != "" {
+			last = i
+		}
+	}
+	var out []packCand
+	for i, t := range turns {
+		if t.Reply != "" {
+			limit := evidenceItemMax
+			if i == last {
+				limit = evidenceReplyMax
+			}
+			out = append(out, packCand{evidenceItem{ID: "turn:" + t.Name, Kind: "the agent's reply", Turn: t.Name, Content: ptr(t.Reply)}, limit})
+		}
+	}
+	return out
+}
+
+// widenAnswer is it marshaled, its answer (already redacted, cut at limit in it) kept up to evidenceAnswerMax instead
+// when it's eligible and the larger item fits both the budget (in marshaled bytes past the usual cut) and room; and
+// what that spent of the budget.
+func widenAnswer(it evidenceItem, answer string, limit, budget, room int) (evidenceItem, []byte, int) {
+	b, _ := json.Marshal(it)
+	if !it.Eligible || it.Answer == nil || budget <= 0 || len(answer) <= limit {
+		return it, b, 0
+	}
+	big := it
+	big.Answer = ptr(cutText(answer, evidenceAnswerMax))
+	bb, _ := json.Marshal(big)
+	if extra := len(bb) - len(b); extra <= budget && len(bb) <= room {
+		return big, bb, extra
+	}
+	return it, b, 0
 }
