@@ -922,6 +922,7 @@ PickOutput is pick.json.
 | `cost_usd` | number | what the pick runs and their classifying spent |
 | `classifier_model`, omitempty | string | ClassifierModel is the classifier's model this pick or -reclassify classified with (each classification.json names its own); empty in files from before it was recorded. |
 | `notes`, omitempty | array of string | what pick noted: unknown spend, refused memory-baseline calls |
+| `plan`, omitempty | array of object (`results.PickPlanned`) | Plan is every cell the run planned before it started, with the runs each makes at least: cells with no run are in it too. Nil in files from before it, and from -reclassify. |
 
 ### `results.PickCell`
 
@@ -964,6 +965,19 @@ PickCell aggregates the runs of one study, prompt, harness and mode.
 | `last_started`, omitempty | RFC 3339 string | LastStarted is when the cell's last run started; zero when no run recorded it. |
 | `sax_revs`, omitempty | array of string | SaxRevs are the revisions of sax the cell's runs were made with, each once, sorted: "" for runs from before sax recorded it. Left out when no run recorded one. |
 | `evidence`, omitempty | object (`results.PickEvidence`) or null | Evidence is what the cell's runs show of the product beyond its picks, from their saved records and answers; nil when the product isn't known. |
+
+### `results.PickPlanned`
+
+PickPlanned is one cell a pick study planned before it ran (pick.json's plan): its study, prompt, column (a harness, or a harness and model pair) and mode, and the runs it makes at least (its MinRuns; a cell stops early only once they're classified and agree).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `study` | string | the study's name (a head-to-head's order: h2h/<id>/<k>) |
+| `prompt` | string | the prompt's ID |
+| `harness` | string | the harness that answers |
+| `runner_model`, omitempty | string | RunnerModel is the pair's model for a cell of a harness and model pair, "" otherwise. |
+| `mode` | string | "plain", "search", "research" or "memory" |
+| `min_runs` | number | the runs the cell makes at least |
 
 ### `results.PickShare`
 

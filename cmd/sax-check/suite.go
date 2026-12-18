@@ -15,6 +15,7 @@ import (
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/checkcatalog"
 	saxrec "github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/saxconfig"
 )
@@ -186,14 +187,7 @@ func (c *Config) pickStudies(dir, suiteDir string) []sax.PickStudy {
 func h2hStudy(id string, k int) string { return fmt.Sprintf("h2h/%s/%d", id, k) }
 
 // h2hOf is the head-to-head a study is an order of, "" for another study.
-func h2hOf(study string) string {
-	rest, ok := strings.CutPrefix(study, "h2h/")
-	if !ok {
-		return ""
-	}
-	id, _, _ := strings.Cut(rest, "/")
-	return id
-}
+func h2hOf(study string) string { return runfiles.H2HOfStudy(study) }
 
 func slug(s string) string {
 	var b strings.Builder

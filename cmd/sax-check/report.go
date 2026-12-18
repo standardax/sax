@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"net/url"
+	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -1187,7 +1188,22 @@ func (b *builder) addPick(dir string) error {
 		rec.Shared = sentShared(rec.Shared, cs)
 		b.rep.PickPromptChecks = rec
 	}
+	b.rep.PickCoverage = readPickCoverage(dir)
 	return err
+}
+
+// readPickCoverage is the pick study's coverage by planned column (runfiles.PickCoverageOf) from
+// dir's pick.json, nil when it has none or no plan (a pick study from before plans).
+func readPickCoverage(dir string) []runfiles.PickCoverage {
+	raw, err := os.ReadFile(filepath.Join(dir, "pick.json"))
+	if err != nil {
+		return nil
+	}
+	var p runfiles.PickOutput
+	if json.Unmarshal(raw, &p) != nil || len(p.Plan) == 0 {
+		return nil
+	}
+	return runfiles.PickCoverageOf(p.Plan, p.Cells)
 }
 
 func (b *builder) addPickRuns(dir string, rs []results.Run) {
@@ -1721,8 +1737,8 @@ func (b *builder) addHeadToHeads(rs []results.Run) {
 		groups := map[string]map[string]int{} // harness and mode -> first candidate -> classified answers
 		for _, r := range rs {
 			c := r.Classification
-			if c == nil || h2hOf(c.Study) != h.ID {
-				continue
+			if c == nil || h2hOf(c.Study) != h.ID || !runfiles.EligiblePick(c.Mode) {
+				continue // another study's, or the memory baseline's: never an agent's answer
 			}
 			res.Runs++
 			if r.Record != nil {

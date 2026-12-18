@@ -17,7 +17,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/standardax/sax/internal/authoring"
 	"github.com/standardax/sax/internal/cli"
@@ -46,10 +45,9 @@ type globalFlags struct {
 	format         string // "text" or "json"
 	nonInteractive bool
 	quick          bool
-	failOn         failOn    // --fail-on and --min-graded
-	failOp         op        // the operation --fail-on judges
-	failDir        string    // and its run folder
-	failSince      time.Time // when the command started: what --fail-on reads must be newer
+	failOn         failOn // --fail-on and --min-graded
+	failOp         op     // the operation --fail-on judges
+	failDir        string // and its run folder
 }
 
 // ownFormat are the commands that take --format themselves.
@@ -272,7 +270,7 @@ func runJSON(ctx context.Context, args []string, notes []string, g globalFlags, 
 	}
 	code := 2
 	if !usage {
-		code = g.failOn.apply(g.failOp, g.failDir, g.failSince, markQuick(runCaptured(ctx, args, &out, &errw), &errw), &errw)
+		code = g.failOn.apply(g.failOp, g.failDir, markQuick(runCaptured(ctx, args, &out, &errw), &errw), &errw)
 	}
 	res := result{OK: code == 0, Exit: code, Command: shownLine(args), Output: []string{}, Log: []string{}, Warnings: append([]string{}, notes...)}
 	if out.cut || errw.cut {

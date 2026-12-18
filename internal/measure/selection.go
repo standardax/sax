@@ -61,6 +61,18 @@ func (sel Selection) Empty() bool {
 	return !sel.all && len(sel.ids) == 0 && len(sel.labels) == 0 && len(sel.tags) == 0 && len(sel.pages) == 0 && sel.changed == ""
 }
 
+// CaseWithSelection refuses -case beside a selection: -case runs one case, and a selection given
+// with it would be dropped unsaid (-case a -id b runs a alone). nil without -case.
+func CaseWithSelection(id string, sel Selection) error {
+	switch {
+	case id == "" || sel.Empty():
+		return nil
+	case sel.all:
+		return errors.New("-all selects every case: give -case or -all, not both")
+	}
+	return errors.New("-case runs one case: give -case or a selection (-id, -label, -tag, -page, -changed), not both")
+}
+
 // NoSelection is the refusal when neither -case nor a selection was given.
 const NoSelection = "give -case or a selection (-all, -id, -label, -tag, -page, -changed)"
 
@@ -417,8 +429,8 @@ func (s Suite) CasesFor(id string, sel Selection) ([]int, error) {
 // selection's cases, with the skipped ones and the selection's warnings (printed, as Select does).
 func (s Suite) ChosenFor(id string, sel Selection) (Chosen, error) {
 	if id != "" {
-		if sel.all {
-			return Chosen{}, errors.New("-all selects every case: give -case or -all, not both")
+		if err := CaseWithSelection(id, sel); err != nil {
+			return Chosen{}, err
 		}
 		run, err := s.caseFor(id)
 		return Chosen{Run: run}, err
