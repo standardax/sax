@@ -728,3 +728,41 @@ func (c *Config) RunGuardTests() []TestResult {
 	}
 	return out
 }
+
+// SampleParity grades a format-2 sample b (an import of a run of case caseID under wording) as its test will, with
+// the judgments it recorded and never a new model call: the state it settles, and why it isn't the state the live
+// run settled (each a failure: a stale judgment, a different state). Nothing is written. ImportRecord isn't safe to
+// call on one Config at once with it.
+func (c *Config) SampleParity(b []byte, caseID, wording string) (string, []string, error) {
+	cs, ok := c.cases[caseID]
+	if !ok || c.recordParts == nil {
+		return "", nil, fmt.Errorf("no case %q in this config", caseID)
+	}
+	proof, parts, err := c.recordParts(b, caseID)
+	if err != nil {
+		return "", nil, err
+	}
+	if parts.format != replayV2 || parts.settled == "" {
+		return "", nil, fmt.Errorf("the sample isn't in format 2 with the live run's settled state")
+	}
+	if parts.recorded != nil && parts.recorded.Case != caseID {
+		return "", nil, fmt.Errorf("the sample is a run of case %s, not %s", parts.recorded.Case, caseID)
+	}
+	var stale []string
+	withWording := func(f *sax.Fake) {
+		if wording != "" {
+			f.Wording(wording)
+		}
+		proof(f)
+	}
+	run := saxhook.Case(cs, c.Suite).Judge(sax.Proof(withWording), replayJudge(parts, &stale))
+	var failures []string
+	for _, s := range stale {
+		failures = append(failures, "stale: "+s)
+	}
+	failures = append(failures, c.scopeFailures(parts.reqs)...) // as its test checks it
+	if run.State != parts.settled {
+		failures = append(failures, fmt.Sprintf("parity: the live run settled %s, and graded from the sample it settles %s (%s)", parts.settled, run.State, run.StateWhy))
+	}
+	return run.State, failures, nil
+}

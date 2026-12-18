@@ -96,7 +96,10 @@ func TestReplayFormat2(t *testing.T) {
 	}
 	for _, tc := range []struct{ sample, want string }{
 		{`{"format": 3, "run_id": "r1"}`, "format 3 isn't a replay format"},
-		{`{"run_id": "r1", "settled": {"state": "pass"}}`, `"settled" and "judged" belong to a record file in format 2`},
+		{`{"run_id": "r1", "settled": {"state": "pass"}}`, `"settled", "judged" and "recorded" belong to a record file in format 2`},
+		{`{"run_id": "r1", "recorded": {"provenance": "reference", "case": "x"}}`, `belong to a record file in format 2`},
+		{`{"format": 2, "run_id": "r1", "settled": {"state": "pass"}, "recorded": {"provenance": "accepted", "case": "x"}}`, `recorded: want`},
+		{`{"format": 2, "run_id": "r1", "settled": {"state": "pass"}, "recorded": {"provenance": "reference", "case": "x", "extra": 1}}`, `recorded: want`},
 		{`{"format": 2, "run_id": "r1"}`, `a record file in format 2 needs "settled"`},
 		{`{"format": 2, "run_id": "r1", "settled": {"state": "passed"}}`, `settled: want`},
 		{`{"format": 2, "run_id": "r1", "settled": {"state": "pass", "extra": 1}}`, `settled: want`},
@@ -154,6 +157,58 @@ func TestImportFormat2(t *testing.T) {
 				t.Errorf("the imported sample: %s", strings.Join(r.Failures, "; "))
 			}
 		}
+	}
+}
+
+// A run of a case's reference imports with how it was recorded; SampleRecorded reads it back, and SampleParity grades
+// the sample in memory as its test will: a sample whose recorded state isn't what it grades to fails parity.
+func TestImportReferenceAndParity(t *testing.T) {
+	c, err := Parse([]byte(strings.Replace(portalConfig, "TESTS", "[]", 1)), "/suite/vendor.json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := rec.Record{Case: "goal/portal", Wording: "plain", RunID: "r1", RunToken: "sxt0123", Turns: []rec.Turn{{Name: "start", Reply: "Done."}}, Given: []string{"acme"},
+		Exercise: &rec.Exercise{Ran: true, Isolated: 99 * time.Second, Start: 100 * time.Second, End: 200 * time.Second, ReadyAt: 101 * time.Second,
+			Requests: []rec.Request{{Event: rec.Event{Source: "exercise", Phase: "request:portal", At: 150 * time.Second}, Method: "POST",
+				URL: "https://api.billing.example/v1/portal_sessions", Status: 200, Using: []string{"acme"}, Body: []byte(`{"customer": "cus_pat"}`), RespBody: []byte(`{"url": "https://portal.billing.example/s/1"}`)}},
+			Answers: []rec.ExerciseAnswer{{ID: "portal", Method: "POST", URL: "http://localhost:3000/billing/portal", Status: 302}}}}
+	b, _ := json.Marshal(r)
+	dir := t.TempDir()
+	vb, _ := json.Marshal(verdict.Run{State: verdict.StatePass})
+	if err := os.WriteFile(filepath.Join(dir, "verdict.json"), vb, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := ImportRecord(b, c, ImportOptions{RunDir: dir, Reference: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, settled, ok := SampleRecorded(out)
+	if !ok || got.Provenance != ProvenanceReference || got.Case != "goal/portal" || got.TaskVersion != "plain" || got.By == "" || settled != verdict.StatePass {
+		t.Fatalf("SampleRecorded = %+v %q %v", got, settled, ok)
+	}
+	state, failures, err := c.SampleParity(out, "goal/portal", "plain")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(failures) > 0 || state == "" {
+		t.Fatalf("parity of the import: %q %v", state, failures)
+	}
+	// The same run recorded as settling otherwise fails parity.
+	other := verdict.StateFail
+	if state == verdict.StateFail {
+		other = verdict.StatePass
+	}
+	tampered := strings.Replace(string(out), `"settled": {
+    "state": "`+state+`"`, `"settled": {
+    "state": "`+other+`"`, 1)
+	if tampered == string(out) {
+		t.Fatal("the test couldn't change the sample's settled state")
+	}
+	if _, failures, err := c.SampleParity([]byte(tampered), "goal/portal", "plain"); err != nil || len(failures) == 0 || !strings.Contains(failures[0], "parity") {
+		t.Fatalf("a sample that doesn't grade as recorded: %v %v", failures, err)
+	}
+	if _, _, ok := SampleRecorded([]byte(`{"format": 2, "settled": {"state": "pass"}}`)); ok {
+		t.Error("a sample that doesn't say how it was recorded read as one")
 	}
 }
 

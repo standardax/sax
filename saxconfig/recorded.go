@@ -88,27 +88,35 @@ func (l *loader) recordFile(at *node) *node {
 // recordProof is a record file's content b as a test of caseID builds it (readTests): its record,
 // with what the case's setup computes. An error when it doesn't read.
 func (l *loader) recordProof(b []byte, caseID string) (sax.Proof, error) {
+	p, _, err := l.recordProofParts(b, caseID)
+	return p, err
+}
+
+// recordProofParts is recordProof, with the record file's format-2 parts (its settled state, judgments and
+// provenance).
+func (l *loader) recordProofParts(b []byte, caseID string) (sax.Proof, replayParts, error) {
 	n, err := parseTree(b)
 	if err != nil {
-		return nil, err
+		return nil, replayParts{}, err
 	}
 	before := len(l.problems)
 	if n.kind == 'o' {
 		delete(n.obj, "$comment")
 		n.keys = slices.DeleteFunc(n.keys, func(k string) bool { return k == "$comment" })
 	}
-	l.readReplayHeader(n)
+	parts := l.readReplayHeader(n)
+	parts.reqs = recordedReqs(n)
 	build := append(l.computedState(caseID, n), l.testRecord(n)...)
 	if len(l.problems) > before {
 		ps := l.problems[before:]
 		l.problems = l.problems[:before]
-		return nil, fmt.Errorf("the import doesn't read as a test record: %v", ps)
+		return nil, replayParts{}, fmt.Errorf("the import doesn't read as a test record: %v", ps)
 	}
 	return func(f *sax.Fake) {
 		for _, x := range build {
 			x(f)
 		}
-	}, nil
+	}, parts, nil
 }
 
 func prefixPaths(n *node, pre string) {

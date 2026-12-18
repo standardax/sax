@@ -54,6 +54,7 @@ func wrapperFlags(fs *flag.FlagSet, cmd string) {
 // casesOnlyFlagSets are the flags of a config suite's own commands (runCasesCmd's).
 var casesOnlyFlagSets = map[string]func(*flag.FlagSet){
 	"outcomes": func(fs *flag.FlagSet) { new(outcomesFlags).register(fs) },
+	"record":   func(fs *flag.FlagSet) { new(recordFlags).register(fs) },
 }
 
 // commandFlagSet is cmd's flag set as sax-check forwards it: the command's own, with the flags

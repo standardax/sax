@@ -123,6 +123,8 @@ type Config struct {
 	// recordProof reads a record file's content as a test of caseID reads it (ImportRecord binds
 	// a format-2 sample's judgments to the pack it makes).
 	recordProof func(b []byte, caseID string) (sax.Proof, error)
+	// recordParts is recordProof with the file's format-2 parts (SampleParity).
+	recordParts func(b []byte, caseID string) (sax.Proof, replayParts, error)
 	guardTests  []guardTest
 	compiled    map[string][2][]*step
 	// verifySteps are each case's verify steps (Case.VerifyRun runs them).
@@ -502,6 +504,7 @@ func (l *loader) load() *Config {
 		}
 	}
 	cfg.recordProof = l.recordProof
+	cfg.recordParts = l.recordProofParts
 	cfg.guardTests = l.readGuardTests(l.root.get("guard_tests"))
 	cfg.compiled = l.compiled
 	cfg.verifySteps = l.verifySteps

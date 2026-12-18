@@ -475,7 +475,7 @@ func takesSuiteDir(cmd string) bool {
 // runs/.build module (holding go.mod for the proxy build). Commands like pin, accept, list,
 // manifest and judge use vendor.json's own folder so sax.lock updates persist beside vendor.json.
 func needsBuildModule(cmd string) bool {
-	return slices.Contains([]string{"run", "fix", "pick"}, cmd)
+	return slices.Contains([]string{"run", "fix", "pick", "record"}, cmd)
 }
 
 // checkFrozenVendor enforces the frozen-cases rule on vendor.json's folder and every task Repo
@@ -665,6 +665,10 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, l cmdLine
 	if l.known && l.err != nil {
 		return refuseUnparsed(l, stderr)
 	}
+	rf, rcode := recordGate(c, l, stdout, stderr)
+	if rcode != 0 {
+		return max(rcode, 0) // -1: help printed
+	}
 	cmdName := l.name
 	cfgDir := filepath.Dir(configPath)
 	help := l.help
@@ -750,12 +754,16 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, l cmdLine
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	if rf != nil {
+		return runRecord(ctx, c, cs, cfgDir, rf, stdout, stderr)
+	}
 	done, ok := quickMark(l, stderr)
 	if !ok {
 		return 1
 	}
 	defer done()
 	code = cli.Main(append(fwd, cmdArgs...), cs)
+	afterManifest(c, l, cmdName == "manifest" && !help && code == 0, stdout)
 	if cmdName == "validate" && !help && !live && len(c.Findings) > 0 {
 		fmt.Fprintf(stdout, "%d findings in the files beside vendor.json (listed first)\n", len(c.Findings))
 		if code == 0 {

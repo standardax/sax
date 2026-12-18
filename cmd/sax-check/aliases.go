@@ -262,7 +262,7 @@ type errNotBuilt string
 func (e errNotBuilt) Error() string { return string(e) }
 
 // experienceCommands are experience's subcommands: suite's commands under its file's mode.
-var experienceCommands = []string{"run", "fix", "validate", "manifest", "plan", "list", "outcomes", "samples"}
+var experienceCommands = []string{"run", "fix", "validate", "manifest", "plan", "list", "outcomes", "samples", "record"}
 
 // supportCommands are the top-level commands that are suite's commands under the file's mode.
 var supportCommands = []string{"report", "judge", "pin", "accept", "mcp-auth"}
@@ -329,8 +329,6 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 			p.flags["mode"] = modeCases // a config suite's own pick studies (picks): its cases' mode runs them
 		}
 		return suiteOp(p.flags, "pick", p.rest), nil
-	case "experience record":
-		return op{}, errNotBuilt("experience record (grounding each case in a recorded reference run) isn't in this release: use experience samples import")
 	case "test ":
 		p, err := takePillarFlags(rest, []string{"config", "sax-dir"}, "test")
 		if err != nil {

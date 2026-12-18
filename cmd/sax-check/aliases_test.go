@@ -269,13 +269,12 @@ func TestPillarRefusals(t *testing.T) {
 		"experience run -config tasks.json -mode pick":                "preference run",
 		"experience run -config tasks.json -mode keyless":             "discover keyless",
 		"experience run -config tasks.json --accountless -mode keyed": "disagree",
-		"experience record -config suite.json":                        "isn't in this release",
-		"discover brief":                                              "isn't in this release",
-		"discover probe -config tasks.json -keyed":                    "takes no -keyed",
-		"discover keyless -config tasks.json -mode keyed":             "must be keyless",
-		"discover nothing":                                            "isn't a command",
-		"experience run":                                              "no config here",
-		"report -config nowhere.json":                                 "no such config",
+		"discover brief": "isn't in this release",
+		"discover probe -config tasks.json -keyed":        "takes no -keyed",
+		"discover keyless -config tasks.json -mode keyed": "must be keyless",
+		"discover nothing":            "isn't a command",
+		"experience run":              "no config here",
+		"report -config nowhere.json": "no such config",
 	} {
 		_, err := commandOp(strings.Fields(line), aliasLowering)
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -288,6 +287,7 @@ func TestPillarRefusals(t *testing.T) {
 func TestNewOnlyForms(t *testing.T) {
 	for line, want := range map[string]string{
 		"preference reclassify -config tasks.json -run-dir out": "suite -config tasks.json -mode pick -- pick -reclassify -run-dir out",
+		"experience record -config suite.json -approve abc":     "suite -config suite.json -mode cases -- record -approve abc",
 		"discover keyless -config suite.json -label x":          "suite -config suite.json -mode cases -- run -keyless -label x",
 		"discover keyless -config suite.json -keyless":          "suite -config suite.json -mode cases -- run -keyless -keyless",
 		"experience run --accountless -config tasks.json":       "suite -config tasks.json -mode accountless -- run",

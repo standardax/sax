@@ -31,6 +31,7 @@ import (
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/saxhook"
+	"github.com/standardax/sax/internal/saxrev"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -195,6 +196,9 @@ type ImportOptions struct {
 	// Redact are regular expressions whose matches are replaced everywhere in the import: values
 	// that are public by design but shaped like keys (a publishable key).
 	Redact []string
+	// Reference marks the import a run of the case's reference (experience record): format 2 records it
+	// ("recorded"), with the case, its task version and this sax.
+	Reference bool
 }
 
 // ImportRecord turns a recorded run (a record.json) into a test record for record_file. A record
@@ -288,6 +292,10 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 		x, err := importV2(&r, o.RunDir, sc, text, citeMap{req: reqAt, cmd: cmdAt})
 		if err != nil {
 			return nil, err
+		}
+		if o.Reference {
+			x.Recorded = &Recorded{Provenance: ProvenanceReference, Case: r.Case, TaskVersion: r.Wording, By: saxrev.Rev()}
+			out.Comment = fmt.Sprintf("Run %s of case %s's reference (wording %q), recorded by sax-check experience record; samples/recorded.yaml holds its test.", r.RunID, r.Case, r.Wording)
 		}
 		judged = x.Judged
 		doc = struct {
