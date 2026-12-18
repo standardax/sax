@@ -18,11 +18,12 @@ var files embed.FS
 const SchemaVersion = "config.v2"
 
 // Topics are the topics, in the order the index lists them.
-var Topics = []string{"flow", "config", "tasks", "verify", "proof", "exercise", "guards", "assets", "approval", "examples", "convert"}
+var Topics = []string{"flow", "brief", "config", "tasks", "verify", "proof", "exercise", "guards", "assets", "approval", "examples", "convert"}
 
 // Summary is each topic's one line, for the index.
 var Summary = map[string]string{
 	"flow":     "the authoring flow: write, check, approve, record, review",
+	"brief":    "reading sax-check discover brief's brief",
 	"config":   "writing sax.yaml, start to finish",
 	"proof":    "what proves a case: facts, the exercise, criteria",
 	"verify":   "verify and advise facts, strongest first",

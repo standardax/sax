@@ -641,6 +641,8 @@ func runOp(ctx context.Context, o op, stdout, stderr io.Writer) int {
 		return runLiveNoticeCmd(o.Args, stdout, stderr)
 	case opConfig:
 		return runConfigCmd(o.Args, stdout, stderr)
+	case opBrief:
+		return runBriefCmd(ctx, o.Args, stdout, stderr)
 	case "doctor":
 		return runDoctorCmd(ctx, o.Args, stdout, stderr)
 	case "instructions":

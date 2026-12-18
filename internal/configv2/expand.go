@@ -94,6 +94,7 @@ func Expand(src *Source) (*Expansion, Diagnostics) {
 // an error).
 func expand(src *Source, d *diags) *Expansion {
 	e := &expander{src: src, root: src.Root, smap: map[string]Pos{}, origins: map[string]string{}, d: d}
+	placeholders(src.Root, d)
 	doc := e.expand()
 	if d.failed() {
 		return nil
@@ -115,6 +116,34 @@ func expand(src *Source, d *diags) *Expansion {
 	b := w.buf.Bytes()
 	rev := saxrev.Rev()
 	return &Expansion{Document: b, SourceMap: e.smap, Origins: e.origins, Digest: digestOf(b, nil, rev), SaxRev: rev, Source: src}
+}
+
+// Placeholder starts a value an authoring brief's draft left to the author (sax-check discover
+// brief): a config holding one isn't finished.
+const Placeholder = "<author:"
+
+// placeholders refuses every value, or key, that still holds a brief's placeholder (V-PLACEHOLDER).
+func placeholders(n *Node, d *diags) {
+	if n == nil {
+		return
+	}
+	switch n.Kind {
+	case List:
+		for _, it := range n.Items {
+			placeholders(it, d)
+		}
+	case Map:
+		for _, k := range n.Keys {
+			if strings.Contains(k, Placeholder) {
+				d.errAt(n.Fields[k], "V-PLACEHOLDER", fmt.Sprintf("the key %q is a brief's placeholder", k), "write the field the docs name, or delete the line")
+			}
+			placeholders(n.Fields[k], d)
+		}
+	case String:
+		if strings.Contains(n.Str, Placeholder) {
+			d.errAt(n, "V-PLACEHOLDER", fmt.Sprintf("%q is a brief's placeholder: the author must still decide it", n.Str), "replace it with the value from a docs page or a recorded reference run, or delete the line")
+		}
+	}
 }
 
 // expander is one expansion: the tree, what it has written, and the findings.

@@ -12,6 +12,7 @@ config.
 |---|---|---|
 | `discover probe` | the static probe below, alone | nothing |
 | `discover keyless` | the tasks (or a config suite's cases) without a key | models |
+| `discover brief <domain\|url>` | reads the product for an authoring brief: `brief.md` and `brief.json` ([below](#discover-brief)) | nothing |
 | `discover crawl`, `discover inventory` | a [crawl](crawl.md) and its saved inventory | crawl credits |
 | `preference run`, `preference reclassify` | the pick study; classifying its saved answers again | models |
 | `experience run [--accountless]` | a config suite's cases, or a vendor.json's tasks with the key | models, the product |
@@ -39,7 +40,7 @@ from a fast judge, or decision-only) fails as the run would; a resolver's failur
   text) and the proxy's build. `--for preference` also fails on guards `preference run` refuses, and checks a config
   suite's own pick studies (`picks`) as any pick study's. One line per check, a `fix:` under each failure; exit 0 ready, 1 a check failed, 2 usage. `--for` checks
   only what that pillar needs: `discover` and `preference` never touch the product's key.
-- `sax-check instructions [topic]` prints how to write a config (`flow`, `config`, `tasks`, `verify`, `proof`,
+- `sax-check instructions [topic]` prints how to write a config (`flow`, `brief`, `config`, `tasks`, `verify`, `proof`,
   `exercise`, `guards`, `assets`, `approval`, `examples`, `convert`), with a passing and a failing case of each shape;
   `instructions skill` prints the whole `sax-author` skill, which is generated from the same text
   ([skills/sax-author/SKILL.md](../../skills/sax-author/SKILL.md)). `--format json` gives `schema_version`, `topic`,
@@ -145,3 +146,28 @@ starts with `-` is written `-config=-odd.json`. sax-check reads a command's flag
 flag's value is never a flag (`-run-dir -allow-live` names a folder), `-h` asks for help only in a flag's place, a
 flag after the first argument that isn't one is an argument, and a flag sax-check checks (`-allow-live`,
 `-live-notice`, `-max-usd`, `-suite-dir`...) given twice is refused.
+
+## discover brief
+
+`sax-check discover brief <domain|url> [-o brief.md] [-config file] [-openapi url|file] [-mcp url] [-docs url]...
+[-local] [-force]` reads a product the way an agent writing its config needs it, and writes `brief.md` and
+`brief.json` (`schema_version: brief.v1`) beside it. It spends nothing: no model, no key, no judge.
+
+- **What it reads.** The static probe's results; the OpenAPI spec (`-openapi`, else the one the probe finds; a local
+  file too): its servers, security schemes and operations, with request and answer fields and enums through local
+  `$ref`s; the MCP server's tools (`-mcp`, as a client without a key lists them); `llms.txt` at the site's root and
+  the docs roots, and up to 20 docs pages on the product's own domains: titles, headings, the start of the text, the
+  install commands they show, what they call deprecated. `-config` takes the home page, docs and domains from a
+  `sax.yaml` or `vendor.json` (and from a `vendor.json` its `openapi` and `mcp`).
+- **What it writes.** sax's own guidance and a checklist of what the author must decide (the key and its class, live
+  hosts, sensitive operations, every documented way, deprecated operations); **drafts**: candidate cases built from
+  the API's structure only (methods, paths, enum values reduced to plain words), with draft wording, the facts that
+  could prove each and the guard preset to consider, every value left to the author written as an `<author: …>`
+  placeholder that `config check` refuses (`V-PLACEHOLDER`); and, apart, everything it read, quoted in fences as
+  **untrusted evidence**. It never proposes a credential, a key's value, an `allow` entry or a command.
+- **Where it reads from.** Through the static probe's own client and envelope ([guarantees](../guarantees.md#discover-brief-sax-check)),
+  reusing what the probe read. `-local` reads a dev server on this machine instead: the target and every URL must
+  be loopback.
+- Exit 0 written; 1 nothing could be read (the brief is still written); 2 usage. It won't write over a file that's
+  there without `-force`.
+

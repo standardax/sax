@@ -221,7 +221,7 @@ func (r *run) follow(raw string) (string, bool) {
 	}
 	switch {
 	case u.Scheme == "https":
-	case u.Scheme == "http" && r.c.o.AllowLoopback:
+	case u.Scheme == "http" && (r.c.o.AllowLoopback || r.c.o.LoopbackOnly):
 	case u.Scheme == "http":
 		u.Scheme = "https"
 		if u.Port() == "80" {

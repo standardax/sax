@@ -2304,6 +2304,24 @@ Before any keyed attempt, `sax-check -keyed` checks the test account (`internal/
   name with spaces reaches it as one argument (`TestExecHookNoNames`, `TestExecHookNameWithSpaces`).
 - `sax-check -locks` reaches every run step (`TestLocksReachRunSteps`).
 
+## discover brief (sax-check)
+
+`sax-check discover brief` (`internal/brief`) reads through the static probe's client, inside the envelope above, on
+the operator's machine; only a reader that runs the product's own code (a CLI's help) runs in a container.
+
+- What the probe already read is reused (`Options.Capture`), not read again; the brief's own reads (more docs pages,
+  the spec when the probe didn't keep it) are GETs through the same client, under the same caps
+  (`TestBrief`).
+- A spec is decoded within a node budget, YAML aliases are never followed, and only local `$ref`s are resolved, to a
+  bounded depth; a local spec file must be a regular file of at most 16 MiB (`TestDecodeAndRefs`).
+- `-local` sets `Options.LoopbackOnly`: every address a host resolves to must be loopback, or the dial is refused, so
+  a redirect, a link or a name off the machine is never read; plain HTTP and any port are allowed then, and only then.
+  The target and every `-openapi`, `-mcp` and `-docs` URL must be loopback (`TestLoopbackOnly`, `TestDiscoverBrief`).
+- What the product says is untrusted: brief.md quotes it in fences longer than any backtick run in it, control
+  characters removed, apart from sax's guidance; drafts are built from names and enums reduced to letters, digits and
+  `-._` (paths also `/{}~:@%`), never from prose (`TestBrief`, `TestFencedAndOneLine`, `TestPathWord`).
+- It never writes over a file it didn't make without `-force`, and replaces one by a rename, never through a symlink.
+
 ## The crawl
 
 `sax-check discover crawl` ([the site crawl](check/crawl.md)) asks a crawler for the vendor's public pages and keeps only some

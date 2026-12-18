@@ -2,6 +2,8 @@
 
 ## Rules
 
+- Start from `sax-check discover brief <domain>`: what the product's site, spec, MCP server and CLI say, read for
+  you, free (`instructions brief`).
 - Write `sax.yaml` yourself, from the product's own docs: there's no generator and no compiler, and
   `sax-check config expand` is for review only.
 - Run `sax-check config check -config sax.yaml` until it prints no errors. It's offline and free: it never calls a
@@ -19,8 +21,9 @@
 
 The flow, start to finish:
 
-1. Read the product the way an agent would: its docs pages, API reference, OpenAPI spec, the MCP server's tools and
-   the CLI's help.
+1. `sax-check discover brief <domain> -o brief.md` reads the product the way an agent would: its docs pages, its
+   OpenAPI spec, the MCP server's tools and the CLI's help (`instructions brief`). Read the docs pages it names
+   yourself too.
 2. Write `sax.yaml` (`instructions config`), one case per job a developer would hand an agent (`instructions
    tasks`), each with the facts that prove it (`instructions verify`) and a reference.
 3. `sax-check config check` until clean, and `config expand` to read what runs.
