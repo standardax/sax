@@ -445,6 +445,22 @@
           ],
           "description": "a folder whose files are copied in before the run"
         },
+        "grading": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "grading commands for an expr: a folder under grading/"
+        },
+        "reference": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "how to do the task: a folder under reference/ (start.sh, or app.patch with a repo)"
+        },
         "setup": {
           "type": "array",
           "items": {

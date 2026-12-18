@@ -3,13 +3,19 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	harnessapi "github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/refpatch"
 	"github.com/standardax/sax/internal/sandbox"
 )
 
@@ -123,8 +129,12 @@ func (r *run) referenceMounts(vars map[string]any) ([]Mount, error) {
 	if err != nil {
 		return nil, err
 	}
-	if st, err := os.Stat(ref); err != nil || !st.IsDir() {
-		return nil, fmt.Errorf("case %s: Reference %s isn't a directory", r.spec.CaseID, r.spec.ReferenceDir)
+	// Opened through a root on the suite's folder: a reference that is, or leads through, a link out of it is refused
+	// before it's mounted.
+	if rt, err := openInSuite(r.spec.SuiteDir, r.spec.ReferenceDir); err != nil {
+		return nil, fmt.Errorf("case %s: Reference %s isn't a directory inside the suite's folder", r.spec.CaseID, r.spec.ReferenceDir)
+	} else {
+		rt.Close()
 	}
 	opt := filepath.Join(r.runDir, "sax-ref")
 	if err := os.MkdirAll(filepath.Join(opt, "bin"), 0o700); err != nil {
@@ -261,6 +271,13 @@ func (s *referenceSession) Turn(ctx context.Context, name, message string) (harn
 	}
 	script := name + ".sh"
 	host := filepath.Join(r.spec.SuiteDir, r.spec.ReferenceDir, script)
+	if name == "start" {
+		if _, err := os.Lstat(host); errors.Is(err, fs.ErrNotExist) {
+			if fi, err := os.Lstat(filepath.Join(r.spec.SuiteDir, r.spec.ReferenceDir, refPatch)); err == nil && fi.Mode().IsRegular() {
+				return s.applyPatch(ctx)
+			}
+		}
+	}
 	if _, err := os.Stat(host); err != nil {
 		return harnessapi.TurnResult{}, fmt.Errorf("the Reference has no script for turn %q (%s)", name, script)
 	}
@@ -352,4 +369,100 @@ func (r *run) outputTail(stdout, stderr []byte) string {
 		fmt.Fprintf(&b, "\n--- %s (end) ---\n%s", part.name, t)
 	}
 	return b.String()
+}
+
+// refPatch is a build case's reference: a unified diff against its starter repo, in place of a start.sh.
+const refPatch = "app.patch"
+
+// applyPatch plays a patch reference's only turn as the agent would have done the work: the reference's app.patch
+// applied in the agent's folder (git apply, which refuses a path outside the work tree; the config's load checked
+// every path already), then, when the patch changes a manifest or lockfile, World.Prepare's commands again there, as
+// the agent would install what it added: each is the agent's own command, and its requests the agent's. Its edits are the files the patch changes. A patch that doesn't apply, or a command that
+// fails, ends the turn with an error: the run never passes on it.
+func (s *referenceSession) applyPatch(ctx context.Context) (harnessapi.TurnResult, error) {
+	r := s.r
+	rt, err := openInSuite(r.spec.SuiteDir, r.spec.ReferenceDir)
+	if err != nil {
+		return harnessapi.TurnResult{}, err
+	}
+	b, err := readRooted(rt, refPatch, refpatch.MaxBytes)
+	rt.Close()
+	if err != nil {
+		return harnessapi.TurnResult{}, err
+	}
+	if why := refpatch.Check(b); why != "" {
+		return harnessapi.TurnResult{}, fmt.Errorf("the reference's %s %s", refPatch, why)
+	}
+	result := harnessapi.TurnResult{Reply: NoopReply, Version: "reference", Model: "reference"}
+	var out strings.Builder
+	dir := AgentDir(r.spec.RepoGit)
+	files := refpatch.Files(b)
+	cmds := [][]string{{"git", "apply", "--whitespace=nowarn", "--", "/reference/" + refPatch}}
+	if touchesDependencies(files) {
+		cmds = append(cmds, r.spec.Prepare...) // as the agent would install what it added
+	}
+	for _, argv := range cmds {
+		res, err := turnSandbox{Instance: r.sb, r: r}.Exec(ctx, argv, sandbox.ExecOptions{Dir: dir})
+		if err != nil {
+			return harnessapi.TurnResult{}, err
+		}
+		o := string(res.Stdout) + string(res.Stderr)
+		if len(o) > 64<<10 {
+			o = o[:64<<10]
+		}
+		out.WriteString(o)
+		result.Events.Commands = append(result.Events.Commands, rec.Command{
+			ID:       len(r.rec.Commands) + len(result.Events.Commands) + 1,
+			TopLevel: true,
+			Argv:     argv,
+			Line:     strings.Join(argv, " "),
+			ExitCode: res.ExitCode,
+			Output:   o,
+		})
+		if res.ExitCode != 0 {
+			result.Raw = []byte(out.String())
+			return result, fmt.Errorf("the reference's %q exited %d%s", strings.Join(argv, " "), res.ExitCode, r.outputTail(res.Stdout, res.Stderr))
+		}
+	}
+	result.Raw = []byte(out.String())
+	for _, f := range files {
+		result.Events.Edits = append(result.Events.Edits, rec.Edit{Path: f.Path, Op: f.Op})
+	}
+	return result, nil
+}
+
+// dependencyFiles are the files whose change means the dependencies need installing again.
+var dependencyFiles = []string{"package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "pyproject.toml", "uv.lock",
+	"poetry.lock", "Pipfile", "Pipfile.lock", "go.mod", "go.sum", "Gemfile", "Gemfile.lock", "composer.json", "composer.lock",
+	"Cargo.toml", "Cargo.lock", "pom.xml"}
+
+// touchesDependencies reports whether a patch changes a manifest or lockfile (requirements*.txt among them).
+func touchesDependencies(files []refpatch.File) bool {
+	for _, f := range files {
+		base := path.Base(f.Path)
+		if slices.Contains(dependencyFiles, base) || strings.HasPrefix(base, "requirements") && strings.HasSuffix(base, ".txt") {
+			return true
+		}
+	}
+	return false
+}
+
+// readRooted reads the regular file name inside root, at most max bytes.
+func readRooted(root *os.Root, name string, max int64) ([]byte, error) {
+	f, err := root.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s isn't a regular file", name)
+	}
+	b, err := io.ReadAll(io.LimitReader(f, max+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > max {
+		return nil, fmt.Errorf("%s is over %d KiB", name, max>>10)
+	}
+	return b, nil
 }

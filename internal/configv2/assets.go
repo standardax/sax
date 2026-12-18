@@ -28,7 +28,7 @@ import (
 // folder didn't change in between. A repo_git's name is its URL (and folder), its digest the
 // commit it checks out.
 type Asset struct {
-	Kind   string `json:"kind"` // "repo", "setup_files", "preference_repo" or "repo_git"
+	Kind   string `json:"kind"` // "repo", "reference", "grading", "setup_files", "preference_repo" or "repo_git"
 	Name   string `json:"name"` // its path in the config's folder, with '/'; a repo_git's URL
 	SHA256 string `json:"sha256"`
 }
@@ -163,6 +163,20 @@ func hashAssets(src *Source, d *diags) (all []Asset, byCase map[string][]Asset) 
 					all = append(all, a)
 				}
 				byCase[id] = append(byCase[id], a)
+			}
+		}
+		if g := c.Get("grading"); g != nil {
+			if name, ok := g.Text(); ok && folderNameRE.MatchString(name) {
+				if a, ok := digest(g, "grading", "grading/"+name); ok {
+					byCase[id] = append(byCase[id], a)
+				}
+			}
+		}
+		// A reference is in the plan's identity, never the case's: as in v1, how the task can be done isn't what a
+		// run of the agent is graded on, and editing it doesn't make a case's acceptance stale.
+		if r := c.Get("reference"); r != nil {
+			if name, ok := r.Text(); ok && folderNameRE.MatchString(name) {
+				digest(r, "reference", "reference/"+name)
 			}
 		}
 		if sf := c.Get("setup_files"); sf != nil {

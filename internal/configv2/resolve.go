@@ -78,6 +78,18 @@ func resolve(src *Source) Diagnostics {
 				}
 			}
 		}
+		if g := c.Get("grading"); g != nil {
+			if name, ok := g.Text(); ok && repoNameRE.MatchString(name) {
+				rel := "grading/" + name
+				if rt := open(g); rt == nil {
+					return d.result()
+				} else if link := symlinkOn(rt, rel); link != "" {
+					d.errAt(g, "V-PATH", fmt.Sprintf("%s: %s is a symbolic link; grading commands are read only through plain folders", rel, link), "make "+link+" a plain folder inside the config's folder")
+				} else if why := checkFolder(rt, rel); why != "" {
+					d.errAt(g, "V-PATH", fmt.Sprintf("%s %s", rel, why), "make "+rel+" a plain folder inside the config's folder")
+				}
+			}
+		}
 		sf := c.Get("setup_files")
 		if sf == nil {
 			continue

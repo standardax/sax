@@ -63,6 +63,7 @@ func Load(path string) (*Expansion, Diagnostics) {
 // loadSource is Load past the read: the expansion, resolve's findings, the folders' digests.
 func loadSource(src *Source, d *diags) (*Expansion, Diagnostics) {
 	exp := expand(src, d)
+	checkReferences(src, d)
 	for _, x := range append(resolve(src), resolvePreference(src)...) {
 		d.add(x)
 	}

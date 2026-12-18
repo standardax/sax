@@ -49,6 +49,7 @@ accepts.
 sax-check config check      # every problem, each with its file, line and the fix (--fix: make the mechanical ones)
 sax-check config expand     # the config suite it expands into (-map: where each part came from, the digest, the folders' digests)
 sax-check config flatten    # one file with the includes resolved (sax.flat.yaml), and its line map
+sax-check config pack       # each folder the cases copy in as an archive, and assets.json (what a hosted save lists)
 sax-check config schema     # the JSON Schema: point $schema or yaml-language-server at it
 ```
 
@@ -115,14 +116,50 @@ isn't edited; a write that fails part way names the files it wrote.
 ## Identity
 
 What an approved plan binds to is the expansion's digest: the defaults it was expanded with (`defaults_rev`), the sax
-that expanded it, the document, and a digest of each folder a run copies in (a case's `repo/<name>` and
-`setup_files`, `preference.repo`: every file's path, contents and whether it's executable, links as their text,
+that expanded it, the document, and a digest of each folder a run copies in (a case's `repo/<name>`,
+`reference/<name>`, `grading/<name>` and `setup_files`, `preference.repo`: every file's path, contents and whether it's executable, links as their text,
 `.git` and `node_modules` included, as the run copies them; a `repo_git`'s URL and commit). `config expand -map` shows
 them. A folder not there yet counts as absent; one over 100,000 entries or 1 GiB is refused (`V-ASSET-LARGE`): keep
 installed dependencies and build output out of a starter repo. `repo_git.ref` is a full 40-hex commit. A command binds its plan to the expansion it loaded, never to a
 second read. A v2 case's hash in `sax.lock` covers its defaults and its folders' digests too (its basis says `v2`),
 so editing its starting repo makes its acceptance stale. The digests are the folders when the config loaded: the run
 copies them when it starts.
+
+## Folders
+
+```
+acme-mail/
+  sax.yaml
+  repo/taskly/                 # a starter app: repo: taskly
+  setup/seed-users/            # files copied in before the run: setup_files: setup/seed-users
+  grading/webhook/             # grading commands for an expr: grading: webhook
+  reference/ops-did-it-bounce/ # how to do the case's task: reference: ops-did-it-bounce
+  samples/                     # recorded runs (written by experience record)
+```
+
+A case's **reference** shows how its task can be done: `reference: <name>` names the folder `reference/<name>` (names,
+like `repo:` and `grading:`, are lower-case letters, digits and `-`, at most 63). Its shape depends on the case
+(`V-REFERENCE` when it doesn't fit, or isn't there):
+
+| Case | Reference | How it runs |
+|---|---|---|
+| no `repo` | `start.sh` (and a script per named turn, as a v1 reference has) | in the sandbox in the agent's place, through the proxy and under the case's guards; its reply is what it sets with `sax-ref reply` |
+| `repo` (or `repo_git`) | `app.patch`: the finished app as `git diff` against the starter, and no `start.sh` | applied to the fresh copy (`git apply`), then, when it changes a manifest or lockfile, the case's `prepare` again as the agent's own command, then the exercise as for an agent's run |
+
+An `app.patch` that names a path leaving the repo, a `.git` path or a quoted path, has a file header outside a
+`diff --git` section, or makes or changes anything but a plain file (mode 100644 or 100755) is refused when the config
+loads. A reference's digest is in the plan's identity, not the case's: editing it doesn't make the case's acceptance
+stale. A reference holds plain files and folders only, and no archive. Folders are read through the config's
+folder only: a symbolic link on the way is refused (`V-PATH`).
+
+`sax-check config pack` packs each starter repo and reference into `<kind>-<name>.tar.gz` under `-o` (default
+`sax-assets`; `-all` adds the setup and grading folders, which only a local run reads), and writes `assets.json`: each
+archive's `kind`, bare `name` and SHA-256, the list a hosted save's envelope carries. An archive holds plain files and folders only, no `.git`, no
+two paths that differ only in case, with modes made 0644 or 0755 and no owners or times, so the same folder always
+packs to the same bytes with one sax; a starter repo is at most 10 MiB packed, 50 MiB unpacked and 2,000 entries (the
+others 5 MiB, 20 MiB and 500), and every file is scanned for secrets with no exemption (an example in a starter repo
+that looks like a key is refused: use a placeholder that doesn't). The
+archive's SHA-256 is what a hosted service binds; the expansion's own folder digest (above) stays what a plan binds.
 
 ## The product
 

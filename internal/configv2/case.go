@@ -9,7 +9,8 @@ import (
 )
 
 var caseIDRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$`)
-var repoNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
+// repoNameRE is a starter repo's name (repo/<name>), as hosted's asset names are.
+var repoNameRE = folderNameRE
 
 // The turn names the expander generates; a hand-written drive can't use them.
 var reservedTurns = []string{"go-ahead", "exercise", "retry", "follow-up"}
@@ -109,6 +110,7 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 	} else {
 		e.d.warnAt(c, "W-NO-DOCS", "this case names no docs page its facts come from", "add docs: [the pages the task's answer is on]")
 	}
+	e.caseFolders(c, id, out)
 	for _, k := range []string{"tags", "exclusive", "skip"} {
 		if v := c.Get(k); v != nil {
 			out.set(k, typed(v, fieldType("case", k)))
@@ -1124,4 +1126,21 @@ func appWithoutExercise(c *Node) (*Node, string) {
 		}
 	}
 	return nil, ""
+}
+
+// caseFolders sets a case's reference and grading folders: reference: <name> is reference/<name>, grading: <name>
+// grading/<name>.
+func (e *expander) caseFolders(c *Node, id string, out *obj) {
+	for _, k := range []string{"reference", "grading"} {
+		n := c.Get(k)
+		if n == nil {
+			continue
+		}
+		if name, ok := n.Text(); !ok || n.Kind != String || !folderNameRE.MatchString(name) {
+			e.d.errAt(n, "V-CASE", fmt.Sprintf("%s %q names a folder under %s/: lower-case letters, digits and -, at most 63", k, text(n), k),
+				fmt.Sprintf("write %s: %s for %s/%s", k, FolderName(id), k, FolderName(id)))
+		} else {
+			out.set(k, k+"/"+name)
+		}
+	}
 }
