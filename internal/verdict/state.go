@@ -138,8 +138,9 @@ func settle(v *Run, rf RecordFacts, cut bool) (state, why string) {
 			break
 		}
 		if a.Applied && a.Decides() && a.Undecided && a.NotJudged {
-			// No judge was available (offline grading, a replay with no recorded answer): sax can't
-			// tell, which isn't a failure. A judge that answered undecided still fails the run.
+			// No judge was available (no judge, or no key for it: offline grading): sax can't tell,
+			// which isn't a failure. A judge that answered undecided, a replay's missing answer
+			// included, still fails the run.
 			if notJudged == "" {
 				notJudged = cmpName(a)
 			}

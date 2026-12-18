@@ -2,7 +2,7 @@ package verdict
 
 import "testing"
 
-// TestSettleNotJudged: a deciding check no judge graded (offline, a replay with no recorded answer) leaves the run
+// TestSettleNotJudged: a deciding check no judge graded (no judge or no key: offline grading) leaves the run
 // not graded, never failed; a judge's own undecided answer and any real failure still fail it.
 func TestSettleNotJudged(t *testing.T) {
 	proved := Assertion{Name: "the vendor's answer", Kind: "require", Applied: true, Holds: true, Pass: true, Proves: true, Role: "decides"}
