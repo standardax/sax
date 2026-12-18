@@ -1,5 +1,15 @@
 # What proves a case
 
+## Rules
+
+- Every case needs a fact that proves it (`V-NO-PROOF`); `reply_mentions`, `not: true` facts, `expr` and metrics
+  never prove.
+- Without an exercise, the vendor's answer to the agent's own request (with content) or a `state` transition after
+  the agent's write proves it.
+- With `exercise: run`, only the exercise's evidence tied to `{{run.token}}` proves (`V-UNCORRELATED`).
+
+## Detail
+
 There are no case kinds. What a case proves is decided by its facts and where their evidence comes from:
 
 - **No exercise** (a question, a change with the vendor's API): an agent's request whose answer matches content

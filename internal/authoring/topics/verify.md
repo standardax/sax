@@ -1,5 +1,21 @@
 # verify and advise: facts
 
+## Rules
+
+- Facts first. Prefer, in order: a `state` transition sax reads before and after; `app_calls` correlated to the
+  exercise; `reads`/`calls` whose answer matches content; `app_state` under `exercise: run`; `response` (it proves only in a `local: true` case).
+- Take each fact from a named, current docs page (`docs:`). Never guess a response field: record a reference run
+  and read the sample.
+- Use `criteria` only where no fact can say it, with a comment above it saying why. A criteria-only case passes
+  judge-only and is reported apart.
+- Accept every documented way with `any:`, each branch proving on its own (`V-ANY-WEAK`); record the way as a
+  `metric`, never require it.
+- Write "does not" facts for what the docs call wrong: `{endpoints: ['* /v1/legacy/*'], not: true}`, `hosts`,
+  `packages` (`npm:old-sdk`), `reply_mentions`. They decide, never prove.
+- Never pin a print format, a command line, or a route the docs don't require.
+
+## Detail
+
 `verify` facts decide the case; `advise` facts are reported only. Advice reads only evidence already captured and
 never runs steps (no `state` under `advise`); an advising `criteria` may call the judge (sax's conversation judge, 3
 samples, only when a judge key is set; its spend counts toward `-max-usd`). Prefer, in order:
@@ -13,10 +29,13 @@ samples, only when a judge key is set; its spend counts toward `-max-usd`). Pref
 `response` to an exercise request checks the app's answer but never proves, except in a `local: true` case: there a
 `response` whose `body` requires `{{run.token}}` (no `http_status`, or a 2xx one) proves it.
 
-Accept every documented way with `any:` (each branch must prove on its own; no `any`, `metric`, `expr`,
-`deliverable` or deciding `criteria` inside one). Record the way as a `metric`; never
-require it. Never pin a print format, a command line, or a route the docs don't require. Take each fact from a named,
-current docs page (`docs:`), and never guess a response field: record a reference run and read the sample.
+Inside an `any:` branch there's no `any`, `metric`, `expr`, `deliverable` or deciding `criteria`. A product's MCP
+server and CLI are ways an agent may take, but v2 can't give the agent an MCP server or read its tool calls yet:
+prove such a task by what changed (`state`), never by an `any` branch about tools.
+
+"Does not" facts read complete records: `endpoints` and `hosts` the proxy's, `packages` the manifests the agent
+wrote (`package.json`, `requirements*.txt`, `pyproject.toml`, `go.mod`) and the install commands it ran. A run whose
+record of them is incomplete is `not_graded` on a deciding `not` fact, never a pass.
 
 Never write the root path alone (`POST /`): it's refused, as sax would read it as every path. `not: true` on
 `reads`/`calls` forbids an answered request with the key, not an attempt (`endpoints` with `not: true` forbids any);

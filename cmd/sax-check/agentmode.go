@@ -458,26 +458,32 @@ func runInstructionsCmd(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	if fs.NArg() > 0 || (*format != "text" && *format != "json") {
-		fmt.Fprintln(stderr, "usage: sax-check instructions [topic] [--format json]; topics: "+strings.Join(authoring.Topics, ", "))
+		fmt.Fprintln(stderr, "usage: sax-check instructions [topic|skill] [--format json]; topics: "+strings.Join(authoring.Topics, ", "))
 		return 2
 	}
 	text := authoring.Index()
-	if topic != "" {
-		var err error
-		if text, err = authoring.Text(topic); err != nil {
-			fmt.Fprintln(stderr, err)
-			return 2
-		}
+	var err error
+	switch topic {
+	case "":
+	case "skill": // the whole sax-author skill, for an agent without it installed
+		text, err = authoring.Skill()
+	default:
+		text, err = authoring.Text(topic)
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
 	}
 	if *format == "json" {
-		printJSON(stdout, map[string]any{"schema_version": authoring.SchemaVersion, "topic": topic, "topics": authoring.Topics, "text": text})
+		printJSON(stdout, map[string]any{"schema_version": authoring.SchemaVersion, "topic": topic, "topics": authoring.Topics,
+			"summaries": authoring.Summary, "text": text})
 		return 0
 	}
 	fmt.Fprint(stdout, text)
 	if !strings.HasSuffix(text, "\n") {
 		fmt.Fprintln(stdout)
 	}
-	if topic != "" {
+	if topic != "" && topic != "skill" {
 		fmt.Fprintf(stdout, "\n(describes %s; sax-check instructions lists the topics)\n", authoring.SchemaVersion)
 	}
 	return 0
