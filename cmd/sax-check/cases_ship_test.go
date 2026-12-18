@@ -191,7 +191,7 @@ func TestCasesPickInventory(t *testing.T) {
 		return runSuiteCmd(context.Background(), []string{"-mode", "cases", "-config", cfg, "-inventory", inv, "--", "pick", "-estimate-only"}, o, e)
 	})
 	// The pick command runs past the note (this config has no peers, which it refuses).
-	if !strings.Contains(out, "note: pick.prompts pick/notes/p shares \"keeps every note safe and synced\" with https://www.acme.example/customers/riverbank (a page of the vendor's site)") ||
+	if !strings.Contains(out, "note: pick prompt pick/notes/p shares \"keeps every note safe and synced\" with https://www.acme.example/customers/riverbank (a page of the vendor's site)") ||
 		!strings.Contains(out, "no peers") {
 		t.Errorf("a prompt sharing wording: exit %d\n%s", code, out)
 	}

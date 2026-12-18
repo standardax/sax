@@ -52,8 +52,8 @@ func TestHeadToHeadsApart(t *testing.T) {
 		t.Fatalf("%+v", rep.HeadToHeads)
 	}
 	h := rep.HeadToHeads[0]
-	if h.Runs != 4 || h.Classified != 4 || h.Picked != 3 || !h.Balanced || fmt.Sprint(h.First) != "[{Crawlkit 2} {Scrapely 2}]" ||
-		fmt.Sprint(h.Picks) != "[{product 3} {peer:Scrapely 1}]" {
+	if h.Runs != 4 || h.Classified != 4 || h.Picked != 3 || !h.Balanced || fmt.Sprint(h.First) != "[{Crawlkit 2 } {Scrapely 2 }]" ||
+		fmt.Sprint(h.Picks) != "[{product 3 } {peer:Scrapely 1 }]" {
 		t.Errorf("head-to-head: %+v", h)
 	}
 	if rep.Summary.Picked.Of != 2 || rep.Summary.Picked.Picked != 1 {
@@ -159,5 +159,48 @@ func TestPreferenceGuardsWarn(t *testing.T) {
 		if got := slices.ContainsFunc(ds, func(d configv2.Diagnostic) bool { return d.Code == "W-PREFERENCE-GUARDS" }); got != want {
 			t.Errorf("%q: %v (%v)", guards, got, ds)
 		}
+	}
+}
+
+// TestHeadToHeadRecordedOrder: the order is read from what each answer recorded; an answer asked
+// against other candidates is left out and counted; a head-to-head that didn't run isn't
+// reported; one that did makes the report's Ran name the pick study; the question's order is
+// read from sax's own last sentence.
+func TestHeadToHeadRecordedOrder(t *testing.T) {
+	c := crawlkit(t)
+	c.Peers = []PeerConf{{Name: "Scrapely", Domains: []string{"scrapely.example"}}, {Name: "Fetchly", Domains: []string{"fetchly.example"}}}
+	c.Pick = &Pick{HeadToHead: []HeadToHead{
+		{ID: "scrape", Candidates: []string{"Crawlkit", "Scrapely"}, UseCase: "We scrape pricing pages nightly from Python. We need JavaScript rendering and retries.", Runs: 2},
+		{ID: "idle", Candidates: []string{"Crawlkit", "Fetchly"}, UseCase: "We scrape pricing pages nightly from Python. We need JavaScript rendering and retries.", Runs: 2}}}
+	run := func(i int, study string, cands []string) results.Run {
+		cl := &results.Classification{Study: study, Prompt: "scrape", Harness: "codex", Mode: "plain", Classified: true, Picked: "Crawlkit", PickedKind: "product", Candidates: cands}
+		cl.Pick = results.AnswerPick(*cl)
+		return results.Run{Dir: filepath.Join("pick", fmt.Sprint(i)), Classification: cl}
+	}
+	b := newBuilder(c, modeKeyless)
+	b.addPickRuns("pick", []results.Run{
+		run(0, "h2h/scrape/1", []string{"Crawlkit", "Scrapely"}), run(1, "h2h/scrape/2", []string{"Scrapely", "Crawlkit"}),
+		run(2, "h2h/scrape/1", []string{"Crawlkit", "Fetchly"}),
+	})
+	rep := b.finish()
+	if len(rep.HeadToHeads) != 1 {
+		t.Fatalf("%+v", rep.HeadToHeads)
+	}
+	h := rep.HeadToHeads[0]
+	if h.Runs != 2 || h.Skipped != 1 || !h.Balanced {
+		t.Errorf("%+v", h)
+	}
+	if !slices.Contains(rep.Ran, "pick") {
+		t.Errorf("ran: %v", rep.Ran)
+	}
+	if got := namedFirst("We've narrowed it to a REST API. We've narrowed it to Scrapely and Crawlkit. Pick one.", []string{"Crawlkit", "Scrapely"}); got != "Scrapely" {
+		t.Errorf("namedFirst: %q", got)
+	}
+	if !listNames("Scrapely and Smith and Co", []string{"Smith and Co", "Scrapely"}) || listNames("Scrapely and Fetchly", []string{"Crawlkit", "Scrapely"}) ||
+		!listNames("A, B and C", []string{"C", "A", "B"}) || listNames("A, B and C", []string{"A", "B"}) {
+		t.Error("listNames")
+	}
+	if sameCandidates([]string{"Crawlkit", "Crawlkit"}, []string{"Crawlkit", "Scrapely"}) || !sameCandidates([]string{"Scrapely", "Crawlkit"}, []string{"Crawlkit", "Scrapely"}) {
+		t.Error("sameCandidates")
 	}
 }

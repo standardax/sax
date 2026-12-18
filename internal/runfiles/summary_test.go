@@ -232,7 +232,20 @@ func TestPassBasis(t *testing.T) {
 		{"a class this sax doesn't know", v(held("from_the_future", false, true)), PassUnknown},
 		{"no proof named", v(held("activity", false, false)), PassLegacy},
 		{"a fact under a branch arm", v(armed(held("vendor_state", false, true))), PassUnknown},
-		{"a fact under an arm beside one that isn't", v(armed(held("vendor_state", false, true)), held("answer", false, true)), PassFact},
+		{"a fact under an arm beside one that isn't", v(armed(held("vendor_state", false, true)), held("answer", false, true)), PassUnknown},
+		{"a fact beside an arm not taken", v(held("answer", false, true), func() verdict.Assertion {
+			a := armed(held("vendor_state", false, true))
+			a.Applied, a.Pass = false, false
+			return a
+		}()), PassUnknown},
+		{"a fact under an arm beside a deciding judge", v(armed(held("vendor_state", false, true)), held("reply", true, false)), PassJudgeDependent},
+		{"a fact beside a judge under an arm not taken", v(held("answer", false, true), func() verdict.Assertion { a := armed(held("judge_evidence", true, true)); a.Applied = false; return a }()), PassUnknown},
+		{"a fact beside a class this sax doesn't know", v(held("answer", false, true), held("from_the_future", false, true)), PassUnknown},
+		{"an advisory check under an arm", v(held("answer", false, true), func() verdict.Assertion {
+			a := armed(held("vendor_state", false, true))
+			a.Role = verdict.RoleAdvises
+			return a
+		}()), PassFact},
 		{"before proof", verdict.Run{SchemaVersion: 4}, PassLegacy},
 	} {
 		if got, _, _ := passBasisOf(c.v); got != c.want {
@@ -282,5 +295,30 @@ func TestPassBasis(t *testing.T) {
 	}
 	if e := ExperienceOf(SummarizeSucceeded(nil, nil, nil)); e.Tested || e.PassRate != nil || len(e.PassedByBasis) != 3 {
 		t.Errorf("untested: %+v", e)
+	}
+	// An untested Experience carries no counts: a keyless-only run's are Discovery's.
+	ko := SummarizeSucceeded([]SummaryAttempt{att("t", "h", "keyless", verdict.StateFail)}, []PlannedAttempts{{Task: "t", Harness: "h", Mode: "keyless", N: 2}}, nil)
+	if e := ExperienceOf(ko); e.Tested || e.Planned != 0 || e.Failed != 0 || e.Attempted != 0 || e.NotRun != 0 {
+		t.Errorf("keyless only: %+v", e)
+	}
+	// A state transition proves a pass as the vendor's state does.
+	if p, _ := proofOf(v(held("state_transition", false, true))); p != BasisVerified {
+		t.Errorf("transition: %s", p)
+	}
+	// Two outcome judges with different criteria: each keyed by its own, so one calibration
+	// never vouches for both.
+	o1, o2 := held("judge", true, true), held("judge", true, true)
+	o1.Group, o2.Group, o2.Description = []string{OutcomeGroup}, []string{OutcomeGroup}, "another outcome rubric"
+	if _, js, _ := passBasisOf(v(o1, o2)); len(js) != 2 || js[0].Criteria == js[1].Criteria {
+		t.Errorf("two outcome judges: %+v", js)
+	}
+	// Proof's calibration is the proving judge's own: a calibrated outcome judge beside an
+	// evidence judge that proved never vouches for it.
+	ev := held("judge_evidence", true, true)
+	ev.Description = "the evidence rubric"
+	out := held("judge", true, false)
+	out.Group, out.Description = []string{OutcomeGroup}, "the outcome rubric"
+	if j := judgeOf(v(ev, out)); j == nil || j.Criteria != "the evidence rubric" {
+		t.Errorf("proving judge: %+v", j)
 	}
 }

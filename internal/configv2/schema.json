@@ -930,7 +930,7 @@
             "number",
             "boolean"
           ],
-          "description": "the job, in two sentences or more, naming no candidate"
+          "description": "required: the job, in two sentences or more, naming no candidate (missing: V-H2H-BARE)"
         },
         "runs": {
           "type": "integer",
@@ -939,8 +939,7 @@
       },
       "required": [
         "id",
-        "candidates",
-        "use_case"
+        "candidates"
       ],
       "additionalProperties": false
     },

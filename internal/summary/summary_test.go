@@ -160,3 +160,17 @@ func TestBriefProcessBasis(t *testing.T) {
 		t.Errorf("brief:\n%s", s.Brief)
 	}
 }
+
+// TestPickedByKind: a pick counts as the product's by its kind, never its name: a product named
+// "None" isn't picked by an answer that picked nothing, nor by an outside product of its name.
+func TestPickedByKind(t *testing.T) {
+	r := &runfiles.Report{Product: "None",
+		Checks: []runfiles.CheckResult{{Check: checkcatalog.PickShare, Result: "info"}},
+		Stages: []runfiles.Stage{{Name: "Choose", Findings: []runfiles.Finding{
+			pickRow("codex", "plain", 10, runfiles.PickCount{Name: "none", K: 5, Kind: "none"}, runfiles.PickCount{Name: "None", K: 2, Kind: "outside"},
+				runfiles.PickCount{Name: "None", K: 3, Kind: "product"}),
+		}}}}
+	if p := picked(r); p.Picked != 3 || p.Of != 10 {
+		t.Errorf("%+v", p)
+	}
+}

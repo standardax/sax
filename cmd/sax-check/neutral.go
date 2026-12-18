@@ -236,7 +236,7 @@ func echoCheck(c *Config, inv *crawl.Inventory, why string) pickChecks {
 func sharedNotes(rec pickChecks) []string {
 	var out []string
 	for _, s := range rec.Shared {
-		out = append(out, fmt.Sprintf("pick.prompts %s shares %q with %s (a page of the vendor's site)", oneLine(s.Prompt), s.Run, oneLine(s.URL)))
+		out = append(out, fmt.Sprintf("pick prompt %s shares %q with %s (a page of the vendor's site)", oneLine(s.Prompt), s.Run, oneLine(s.URL)))
 	}
 	return out
 }

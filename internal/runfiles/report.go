@@ -272,6 +272,9 @@ type HeadToHeadResult struct {
 	Balanced   bool        `json:"balanced"`
 	// Harnesses are the harnesses (and harness and model pairs) with a classified answer, sorted.
 	Harnesses []string `json:"harnesses,omitempty"`
+	// Skipped are the answers asked against other candidates than the config's now (a report
+	// rebuilt after the head-to-head changed): left out of every count.
+	Skipped int `json:"skipped,omitempty"`
 }
 
 // PickRatio is k of n runs.
@@ -292,6 +295,10 @@ type Rejection struct {
 type PickCount struct {
 	Name string `json:"name"`
 	K    int    `json:"k"`
+	// Kind is a pick's kind, in a pick-share row's picked list: product, sibling, peer, outside or
+	// none. What counts as the product is read by it, never by the name; absent in reports from
+	// before it, and in other lists.
+	Kind string `json:"kind,omitempty"`
 }
 
 // RunCount is how many runs of a task (or the pick study) each harness made.

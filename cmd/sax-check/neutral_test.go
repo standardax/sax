@@ -120,7 +120,7 @@ func TestPickEchoCommands(t *testing.T) {
 	}
 	echoing := t.TempDir()
 	writeEchoInventory(t, echoing, c, "Riverbank needed to pull totals and line items out of supplier invoices every month.")
-	if code, out := est(echoing); code != 0 || !strings.Contains(out, "note: pick.prompts invoice-extraction shares \"") ||
+	if code, out := est(echoing); code != 0 || !strings.Contains(out, "note: pick prompt invoice-extraction shares \"") ||
 		!strings.Contains(out, "https://www.acme.example/customers/riverbank (a page of the vendor's site)") || strings.Contains(out, "own words") {
 		t.Errorf("shared wording: exit %d: %s", code, out)
 	}
@@ -155,7 +155,7 @@ func TestPickEchoCommands(t *testing.T) {
 		return code, out.String() + errb.String()
 	}
 	if code, out := suite("-mode", "pick", "-inventory", filepath.Join(echoing, "inventory.json"), "--", "pick", "-h"); code != 0 ||
-		!strings.Contains(out, "note: pick.prompts invoice-extraction shares") || !strings.Contains(out, "customers/riverbank") {
+		!strings.Contains(out, "note: pick prompt invoice-extraction shares") || !strings.Contains(out, "customers/riverbank") {
 		t.Errorf("suite shared wording: exit %d: %s", code, out)
 	}
 	if code, out := suite("-mode", "keyless", "-inventory", filepath.Join(clean, "inventory.json"), "--", "run", "-h"); code != 2 || !strings.Contains(out, "-inventory goes with -mode pick") {

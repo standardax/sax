@@ -175,6 +175,7 @@ func (c *Config) pickStudies(dir, suiteDir string) []sax.PickStudy {
 			st := open
 			st.ID = h2hStudy(h.ID, k+1)
 			st.Prompts = []sax.Wording{{ID: h.ID, Text: h.Rendered(o.Order)}}
+			st.Candidates = o.Order
 			st.MinRuns, st.MaxRuns = o.Runs, o.Runs
 			out = append(out, st)
 		}
