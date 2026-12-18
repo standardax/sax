@@ -126,3 +126,34 @@ func TestV2KeysValidatedThenRefused(t *testing.T) {
 		})
 	}
 }
+
+// A transition's before and after are the same only when they hold the same values: 1 and 1.0
+// alike, adjacent integers past float64's exact range apart.
+func TestSameJSONNumbers(t *testing.T) {
+	for _, tc := range []struct {
+		a, b string
+		same bool
+	}{
+		{`{"id": 9007199254740993}`, `{"id": 9007199254740992}`, false},
+		{`{"n": 1}`, `{"n": 1.0}`, true},
+		{`{"n": 1e2}`, `{"n": 100}`, true},
+		{`{"n": "1"}`, `{"n": 1}`, false},
+		{`{"a": [1, {"b": 2.50}]}`, `{"a": [1, {"b": 2.5}]}`, true},
+	} {
+		a, _ := parseTree([]byte(tc.a))
+		b, _ := parseTree([]byte(tc.b))
+		if got := sameJSON(a, b); got != tc.same {
+			t.Errorf("sameJSON(%s, %s) = %v, want %v", tc.a, tc.b, got, tc.same)
+		}
+	}
+}
+
+// A number never canonicalizes as a string does.
+func TestSameJSONNumbersAndStrings(t *testing.T) {
+	a, _ := parseTree([]byte(`{"n": "n:1"}`))
+	b, _ := parseTree([]byte(`{"n": 1}`))
+	c, _ := parseTree([]byte(`{"n": "\u0000number:1"}`))
+	if sameJSON(a, b) || sameJSON(c, b) {
+		t.Error("a string matched a number")
+	}
+}

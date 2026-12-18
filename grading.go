@@ -120,7 +120,7 @@ func usedAKey(r *Record, given []Credential, exercised, prompted bool, witnesses
 			from = r.Exercise().Requests()
 		}
 		reqs := from.Using(cr).To(cr.Scope...).Where(func(q Request) bool {
-			if prompted && !exercised && !r.promptTurnOf(q.Turn) {
+			if prompted && !exercised && !r.promptTurnOf(q.Turn, q.At) {
 				return false
 			}
 			return r.keyedCall(q, exercised)

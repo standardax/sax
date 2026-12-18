@@ -3,15 +3,14 @@ package sax
 import (
 	"context"
 	"fmt"
-	"github.com/standardax/sax/internal/appfile"
 	"maps"
 	"net/http"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/standardax/sax/internal/appfile"
 	"github.com/standardax/sax/internal/endpoint"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runfiles"
@@ -872,14 +871,14 @@ func (s *Setup) ObserveVerify(name, phase, method, rawURL string, status int, he
 }
 
 // exerciseIDRE is an exercise request's id: it names the request's phase ("request:<id>").
-var exerciseIDRE = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,39}$`)
+var exerciseIDRE = endpoint.ExerciseID
 
-// Bounds on an exercise, as a config's loader holds them.
+// Bounds on an exercise, as a config's loader holds them (endpoint's).
 const (
-	maxExerciseReady    = 600 * time.Second
-	maxExerciseRequest  = 300 * time.Second
-	maxExerciseSettle   = 120 * time.Second
-	maxExerciseRequests = 20
+	maxExerciseReady    = endpoint.MaxExerciseReady
+	maxExerciseRequest  = endpoint.MaxExerciseRequest
+	maxExerciseSettle   = endpoint.MaxExerciseSettle
+	maxExerciseRequests = endpoint.MaxExerciseRequests
 )
 
 // exerciseFindings are validate's findings on case c's Exercise, ExpectErrors and the verify

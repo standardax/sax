@@ -831,7 +831,7 @@ A JSON scalar is `eq`: `{"size": "6x4"}` is `{"size": {"eq": "6x4"}}`. Otherwise
 | Matcher | Matches |
 |---|---|
 | `eq`, `contains`, `contains_fold`, `word`, `prefix`, `suffix`, `fold` (equal, any case), `same_code` (equal ignoring spaces and punctuation), `regex` (Go syntax) | text, against a value V |
-| `mention` (`suite_version` 2) | text that mentions V: any case, on letter and digit word boundaries, any run of spaces, `-` and `_` alike (`ord 42` mentions `ORD-42`); a V of only spaces, `-` and `_` matches nothing. A version-2 config's reply terms read from the run (`{{facts...}}`) lower to it |
+| `mention` (`suite_version` 2) | text that mentions V: any case, on letter and digit word boundaries, any run of spaces (any Unicode space: a no-break space too), `-` and `_` alike (`ord 42` mentions `ORD-42`), a number past 2^53 (which a body's JSON holds rounded) never; a V of only spaces, `-` and `_` matches nothing. A version-2 config's reply terms read from the run (`{{facts...}}`) lower to it |
 | `gte`, `lte`, `between: [lo, hi]` | numbers |
 | `after`, `not_after`, `{"near": V, "within_seconds": 60}` | times |
 | `{"amount": V, "tolerance": 0.01}` | a number or text stating it (`1234.5`, `$1,234.50`) |
