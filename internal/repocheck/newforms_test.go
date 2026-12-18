@@ -16,15 +16,18 @@ var oldFormRE = regexp.MustCompile(`sax-check"? suite -|sax-check"? -config \S+ 
 // of how sax-check works inside, where suite is still the entry point the new forms lower to.
 var oldFormsAllowed = []string{"docs/check/commands.md", "docs/guarantees.md", "docs/architecture.md", "docs/internals/packages.md", "docs/run/schemas.md"}
 
+// pinnedBinary are the places that run the release binary a checkout pins (skills/, through
+// install-sax-check.sh and release-sums, and every ./.bin/sax-check line) or a release tag (the CI
+// example): they keep the old
+// forms, which every binary of the deprecation window takes, until a release with the new ones
+// is pinned. That release moves them, before the one that removes the old forms.
+var pinnedBinary = []string{"skills/", "examples/ci/"}
+
 // TestDocsUseNewCommandForms: no doc, skill or example teaches an old command form.
 func TestDocsUseNewCommandForms(t *testing.T) {
 	chdirRoot(t)
-	files := docFiles(t)
-	for _, f := range []string{"examples/ci/sax-check.yml"} {
-		files = append(files, f)
-	}
-	for _, f := range files {
-		if slices.Contains(oldFormsAllowed, f) {
+	for _, f := range docFiles(t) {
+		if slices.Contains(oldFormsAllowed, f) || slices.ContainsFunc(pinnedBinary, func(p string) bool { return strings.HasPrefix(f, p) }) {
 			continue
 		}
 		b, err := os.ReadFile(f)
@@ -32,6 +35,9 @@ func TestDocsUseNewCommandForms(t *testing.T) {
 			t.Fatal(err)
 		}
 		for i, line := range strings.Split(string(b), "\n") {
+			if strings.Contains(line, ".bin/sax-check") {
+				continue // the pinned release binary (pinnedBinary)
+			}
 			if m := oldFormRE.FindString(line); m != "" {
 				t.Errorf("%s:%d writes the old form %q: use its new form (docs/check/commands.md, \"Old command forms\")", f, i+1, m)
 			}

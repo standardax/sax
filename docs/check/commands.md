@@ -81,7 +81,8 @@ run's. (The full check and the pick study have no quick form yet: pass `-n 1 -ha
 
 ## Old command forms
 
-The old forms work for one minor release, each printing a one-line `note:` on stderr with its new form, and are
+A release binary from before these commands takes only the old forms, so the skills and the lines that run a pinned
+release (`./.bin/sax-check`) keep them until a release with the new ones is pinned. The old forms work for one minor release, each printing a one-line `note:` on stderr with its new form, and are
 removed in the release after.
 
 | Old form | New form |

@@ -4,7 +4,7 @@ Read this to measure a product from `vendor.json` without writing Go: the free p
 
 ```bash
 sh skills/sax-setup/install-sax-check.sh .       # in a checkout: the pinned release binary
-./.bin/sax-check discover probe -config vendor.json # free probe
+./.bin/sax-check -config vendor.json -static-only # free probe
 ./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd <approved>  # probe, keyless runs, pick
 ./.bin/sax-check -config vendor.json -keyed -run-dir runs/keyed -max-usd <approved>  # with credential.secret
 ./.bin/sax-check experience fix -config vendor.json ...    # prove fixes (docs/check/fix.md)

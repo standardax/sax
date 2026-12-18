@@ -91,7 +91,7 @@ Write `vendor.json` (in the checkout for a first try; move it to your repo's `sa
 ```
 
 ```bash
-./.bin/sax-check discover probe -config vendor.json -run-dir runs/static
+./.bin/sax-check -config vendor.json -static-only -run-dir runs/static
 ```
 
 The probe checks home, docs, pricing, `robots.txt`, `llms.txt`, an unknown path, and any configured API endpoint,

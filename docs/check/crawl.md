@@ -7,10 +7,10 @@ shares a page's wording ([the echo check](config.md#the-pick-study-and-peers); `
 <file>` for a suite's), and for the report's [`inventory` block](#in-the-report).
 
 ```bash
-./.bin/sax-check discover crawl -check                                # is a crawler's key set? (never its value) and its price
-./.bin/sax-check discover crawl -config vendor.json -run-dir runs/first -crawler firecrawl -max-usd 1
-./.bin/sax-check discover inventory -run-dir runs/first               # counts by kind and what was left out
-./.bin/sax-check discover inventory -run-dir runs/first -situations   # case studies and solution pages, as untrusted JSON
+./.bin/sax-check crawl -check                                # is a crawler's key set? (never its value) and its price
+./.bin/sax-check crawl -config vendor.json -run-dir runs/first -crawler firecrawl -max-usd 1
+./.bin/sax-check inventory -run-dir runs/first               # counts by kind and what was left out
+./.bin/sax-check inventory -run-dir runs/first -situations   # case studies and solution pages, as untrusted JSON
 ```
 
 A crawler fetches the pages; sax decides which are kept. `-crawler` is required: the one crawler today is
