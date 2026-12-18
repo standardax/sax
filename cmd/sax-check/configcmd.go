@@ -16,7 +16,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 
 	"github.com/standardax/sax/internal/configv2"
 	"github.com/standardax/sax/saxconfig"
@@ -334,7 +333,7 @@ func configFlatten(path, out, format string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "-o: a .yaml file name in the config's folder (sax.flat.yaml)")
 		return 2
 	}
-	mapName := strings.TrimSuffix(out, ".yaml") + ".map.json"
+	mapName := configv2.FlatMapName(out)
 	for _, name := range []string{out, mapName} {
 		for _, f := range src.Files {
 			if strings.EqualFold(f.Name, name) {
@@ -362,7 +361,7 @@ func configFlatten(path, out, format string, stdout, stderr io.Writer) int {
 	var m bytes.Buffer
 	enc := json.NewEncoder(&m)
 	enc.SetIndent("", "  ")
-	_ = enc.Encode(map[string]any{"file": out, "digest": exp.Digest, "lines": lines})
+	_ = enc.Encode(configv2.FlatMap{File: out, Digest: exp.Digest, FileSHA256: configv2.FlatFileDigest(doc), Lines: lines})
 	if err := writeFlat(src, out, doc, mapName, m.Bytes()); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -377,43 +376,58 @@ func configFlatten(path, out, format string, stdout, stderr io.Writer) int {
 }
 
 // writeFlat writes the flattened config and its map in the config's folder, through a root on
-// it: each target that exists must be a plain file flatten wrote (its first line, or the map's
-// keys) and not one of the config's files under another name; both are written to new files,
-// synced and closed, before either is renamed into place, the map first. A target is never
-// opened for writing, so a hard link to it elsewhere is never written through.
+// it: each target that exists must be a plain file and not one of the config's files under
+// another name; the flattened file is written over only as the pair flatten wrote and nobody
+// changed since (its header, and a map recording its digest: configv2.FlatPair), the map only
+// when it names the file. Both are written to new files no more readable than the config's own
+// files or the ones they replace, synced and closed, before either is renamed into place, the
+// map first. A target is never opened for writing, so a hard link to it elsewhere is never
+// written through.
 func writeFlat(src *configv2.Source, out string, doc []byte, mapName string, mapDoc []byte) (err error) {
 	root, err := os.OpenRoot(src.Dir)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
+	// The files' mode: no more readable than any of the config's files, or than what they
+	// replace (and, as for any new file, the umask's).
+	perm := fs.FileMode(0o644)
 	var sources []os.FileInfo
 	for _, f := range src.Files {
 		if fi, err := root.Stat(filepath.FromSlash(f.Name)); err == nil {
 			sources = append(sources, fi)
+			perm &= fi.Mode().Perm()
 		}
 	}
-	for _, t := range []struct {
-		name string
-		ours func([]byte) bool
-	}{{out, configv2.IsFlat}, {mapName, func(b []byte) bool { return flatMapFor(b, out) }}} {
-		fi, err := root.Lstat(t.name)
+	existing := map[string][]byte{}
+	for _, name := range []string{out, mapName} {
+		fi, err := root.Lstat(name)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		} else if err != nil {
 			return err
 		}
 		if !fi.Mode().IsRegular() {
-			return fmt.Errorf("%s isn't a plain file: not writing over it (nothing written)", t.name)
+			return fmt.Errorf("%s isn't a plain file: not writing over it (nothing written)", name)
 		}
 		if slices.ContainsFunc(sources, func(s os.FileInfo) bool { return os.SameFile(s, fi) }) {
-			return fmt.Errorf("%s is one of the config's own files: not writing over it (nothing written)", t.name)
+			return fmt.Errorf("%s is one of the config's own files: not writing over it (nothing written)", name)
 		}
-		b, err := readHead(root, t.name, 8<<20)
-		if err != nil || !t.ours(b) {
-			return fmt.Errorf("%s is there and config flatten didn't write it: move it, or name another file with -o (nothing written)", t.name)
+		perm &= fi.Mode().Perm()
+		b, err := readHead(root, name, configv2.MaxTotalBytes+1)
+		if err != nil {
+			return fmt.Errorf("%s can't be read: %w (nothing written)", name, err)
 		}
+		existing[name] = b
 	}
+	if old, ok := existing[out]; ok {
+		if m, ok := existing[mapName]; !ok || !configv2.FlatPair(out, old, m) {
+			return fmt.Errorf("%s is there and config flatten didn't write it, or it changed since (its map, %s, records what flatten wrote): move it, or name another file with -o (nothing written)", out, mapName)
+		}
+	} else if m, ok := existing[mapName]; ok && !flatMapFor(m, out) {
+		return fmt.Errorf("%s is there and config flatten didn't write it: move it, or name another file with -o (nothing written)", mapName)
+	}
+	perm |= 0o600
 	tag := randomTag()
 	temps := map[string]string{out: "." + out + ".sax-flatten-" + tag, mapName: "." + mapName + ".sax-flatten-" + tag}
 	defer func() {
@@ -422,7 +436,7 @@ func writeFlat(src *configv2.Source, out string, doc []byte, mapName string, map
 		}
 	}()
 	for name, b := range map[string][]byte{out: doc, mapName: mapDoc} {
-		f, err := root.OpenFile(temps[name], os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		f, err := root.OpenFile(temps[name], os.O_WRONLY|os.O_CREATE|os.O_EXCL|oNoFollow, perm)
 		if err != nil {
 			return fmt.Errorf("staging %s: %w (nothing written)", name, err)
 		}
@@ -437,25 +451,22 @@ func writeFlat(src *configv2.Source, out string, doc []byte, mapName string, map
 	}
 	delete(temps, mapName)
 	if err := root.Rename(temps[out], out); err != nil {
-		return fmt.Errorf("wrote %s, but not %s: %w; the map no longer matches it: run config flatten again", mapName, out, err)
+		return fmt.Errorf("wrote %s, but not %s: %w; the map no longer matches it: move both and run config flatten again", mapName, out, err)
 	}
 	delete(temps, out)
 	return nil
 }
 
-// flatMapFor reports whether b is the map config flatten wrote for the file out.
+// flatMapFor reports whether b is a map config flatten wrote for the file out (with no file
+// beside it to check it against).
 func flatMapFor(b []byte, out string) bool {
-	var m struct {
-		File   string          `json:"file"`
-		Digest string          `json:"digest"`
-		Lines  json.RawMessage `json:"lines"`
-	}
-	return json.Unmarshal(b, &m) == nil && m.File == out && m.Digest != "" && len(m.Lines) > 0
+	var m configv2.FlatMap
+	return json.Unmarshal(b, &m) == nil && m.File == out && m.Digest != "" && m.FileSHA256 != "" && m.Lines != nil
 }
 
 // readHead reads at most limit bytes of the plain file name inside root.
 func readHead(root *os.Root, name string, limit int64) ([]byte, error) {
-	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, err := root.OpenFile(name, os.O_RDONLY|oNonblock|oNoFollow, 0)
 	if err != nil {
 		return nil, err
 	}

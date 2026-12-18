@@ -14,14 +14,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
-	"syscall"
 	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
@@ -63,8 +61,11 @@ type fixEdit struct {
 	start, end int    // byte offsets in the line
 	old, new   string
 	code, why  string
-	// before and after are the whole line, for the diff.
+	// before and after are the whole line, for the edit and its checks (never shown: the
+	// previews show old and new alone).
 	before, after string
+	// flow is whether a flow collection is open at the edit's place (flowAt).
+	flow bool
 }
 
 // byteOffset is the byte offset of 1-based character column col on line, -1 past its end.
@@ -138,7 +139,8 @@ func editFor(d configv2.Diagnostic, lines []string) (fixEdit, string) {
 		if c := line[start]; c == '\'' || c == '"' {
 			return fixEdit{}, "already quoted"
 		}
-		e.end = scalarEnd(line, start, strings.ContainsAny(line[:start], "[{"))
+		e.flow = flowAt(lines, d.Line-1, start)
+		e.end = scalarEnd(line, start, e.flow)
 		e.old = line[start:e.end]
 		if e.old == "" || d.Code == "V-YAML-TEMPLATE" && !strings.HasPrefix(e.old, "{{") {
 			return fixEdit{}, "no value at its place"
@@ -397,11 +399,12 @@ var tokenRE = regexp.MustCompile(`\{\{[^{}]+\}\}`)
 
 // fallbackSafe says why a quoting edit can't be made in a file the decoder couldn't read before
 // it, "" when it can: with no tree to compare, the quoted text must be one plain scalar, never
-// structure YAML would read. It's refused inside a flow collection ([ or { open before it on
-// its line), and when any text outside its template tokens (before, between or after them)
-// holds , [ ] { } # or ": ", which YAML would read as structure the quote would swallow.
+// structure YAML would read. It's refused inside a flow collection (one open at its place,
+// from the file's first line: flowAt), and when any text outside its template tokens (before,
+// between or after them) holds , [ ] { } # or ": ", which YAML would read as structure the quote
+// would swallow.
 func fallbackSafe(e fixEdit) string {
-	if inFlow(e.before[:e.start]) {
+	if e.flow {
 		return "the value is inside a flow collection ([...] or {...}): quote it yourself"
 	}
 	rest := tokenRE.ReplaceAllString(e.old, "")
@@ -411,35 +414,141 @@ func fallbackSafe(e fixEdit) string {
 	return ""
 }
 
-// inFlow reports whether a flow collection is open at the end of s (a line's text before a
-// value): a [ or { outside quotes not closed before it.
-func inFlow(s string) bool {
+// flowAt reports whether a flow collection ([...] or {...}) is open at byte start of lines[at]
+// (0-based), reading the file from its first line: a collection opened on an earlier line
+// counts. Comments, quoted scalars (a quote only where a scalar starts, with "\" escapes in
+// double quotes and ” in single ones) and a block scalar's text (after | or >) hold no
+// brackets that count. Where it can't tell, it errs toward a collection being open, which
+// refuses the fix.
+func flowAt(lines []string, at, start int) bool {
 	depth := 0
 	var quote byte
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case quote != 0:
-			if c == quote {
-				quote = 0
+	block := -1 // a block scalar's parent's indent: its text is the lines indented past it
+	for i := 0; i <= at && i < len(lines); i++ {
+		l := lines[i]
+		if i == at {
+			l = l[:max(0, min(start, len(l)))]
+		}
+		if block >= 0 {
+			if strings.TrimSpace(l) == "" || indentOf(l) > block {
+				continue
 			}
-		case c == '\'' || c == '"':
-			quote = c
-		case c == '#' && (i == 0 || s[i-1] == ' ' || s[i-1] == '\t'):
-			return depth > 0
-		case c == '[' || c == '{':
-			depth++
-		case (c == ']' || c == '}') && depth > 0:
-			depth--
+			block = -1
+		}
+		last, comment := -1, len(l) // the last token's byte on the line; where a comment starts
+		for j := 0; j < len(l); j++ {
+			c := l[j]
+			if quote != 0 {
+				switch {
+				case quote == '"' && c == '\\':
+					j++ // the escaped byte
+				case quote == '\'' && c == '\'' && j+1 < len(l) && l[j+1] == '\'':
+					j++ // '' is a quote inside single quotes
+				case c == quote:
+					quote, last = 0, j
+				}
+				continue
+			}
+			switch {
+			case c == ' ' || c == '\t':
+				continue
+			case c == '#' && (j == 0 || l[j-1] == ' ' || l[j-1] == '\t'):
+				comment, j = j, len(l)
+				continue
+			case (c == '\'' || c == '"') && scalarStarts(l, last, j, depth):
+				quote = c
+			case c == '[' || c == '{':
+				depth++
+			case (c == ']' || c == '}') && depth > 0:
+				depth--
+			}
+			last = j
+		}
+		if i < at && quote == 0 && depth == 0 {
+			block = blockIndicator(l[:comment])
 		}
 	}
-	return depth > 0
+	return depth > 0 || quote != 0
 }
+
+// scalarStarts reports whether a quote at j on line l starts a scalar, depth the flow
+// collections open: after a flow indicator ([ { , inside a collection), after a key's indicator
+// (: and a space, or : alone inside a collection, as JSON writes "k":"v"), after an item's or a
+// complex key's indicator and a space (- ?), or first on its line inside a collection or as a
+// quoted key ('k': ...). Anywhere else (it's, x, 'y, a plain scalar's next line) it's a
+// character of a plain scalar.
+func scalarStarts(l string, last, j, depth int) bool {
+	if last < 0 {
+		return depth > 0 || quotedKey(l, j)
+	}
+	switch l[last] {
+	case '[', '{', ',':
+		return depth > 0
+	case ':':
+		return depth > 0 || last < j-1
+	case '-', '?':
+		return last < j-1
+	}
+	return false
+}
+
+// quotedKey reports whether the quote at j on l closes on the line and a key's : follows it.
+func quotedKey(l string, j int) bool {
+	q := l[j]
+	for k := j + 1; k < len(l); k++ {
+		switch {
+		case q == '"' && l[k] == '\\':
+			k++
+		case q == '\'' && l[k] == '\'' && k+1 < len(l) && l[k+1] == '\'':
+			k++
+		case l[k] == q:
+			return strings.HasPrefix(strings.TrimLeft(l[k+1:], " \t"), ":")
+		}
+	}
+	return false
+}
+
+// blockIndicator is the indent past which a block scalar's text runs when line l (its comment
+// cut) ends in one (key: |, - >-), else -1: the key's column, or the item's dash when the
+// item's value is the block itself.
+func blockIndicator(l string) int {
+	t := strings.TrimRight(l, " \t")
+	i := strings.LastIndexAny(t, "|>")
+	if i < 0 || strings.Trim(t[i+1:], "0123456789+-") != "" {
+		return -1
+	}
+	before := strings.TrimRight(t[:i], " \t")
+	if before != "" && len(before) == i || before != "" && !strings.ContainsRune(":-?", rune(before[len(before)-1])) {
+		return -1
+	}
+	col := indentOf(t)
+	dash := -1
+	for strings.HasPrefix(t[col:], "- ") || strings.HasPrefix(t[col:], "-\t") {
+		dash = col
+		col += 1 + indentOf(t[col+1:])
+	}
+	if col == i && dash >= 0 {
+		return dash
+	}
+	return col
+}
+
+// indentOf is how many spaces start l.
+func indentOf(l string) int { return len(l) - len(strings.TrimLeft(l, " ")) }
 
 // configFix is config check --fix: one fix a round, each checked against the allowlist in the
 // parsed file and by checking the config again (it must remove its finding and add no error),
 // until nothing fixable is left. --dry-run prints the edits as a diff and writes nothing.
 func configFix(path string, dryRun bool, format string, stdout, stderr io.Writer) int {
+	// The config's own file, never what a link leads to: the edits and their checks are made on
+	// a copy, and a link there would send them to the file it names.
+	if fi, err := os.Lstat(path); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	} else if !fi.Mode().IsRegular() {
+		fmt.Fprintf(stderr, "refused: --fix edits a plain file, and %s isn't one (a symbolic link, or not a file): pass the file itself with -config\n", path)
+		return 2
+	}
 	if b, err := configv2.ReadFile(path); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
@@ -458,6 +567,12 @@ func configFix(path string, dryRun bool, format string, stdout, stderr io.Writer
 		return 1
 	}
 	defer os.RemoveAll(work)
+	wr, err := os.OpenRoot(work)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	defer wr.Close()
 	// Only what config check reads is copied: the config's files and the folders and files it
 	// names, as the copy names them after each fix (a fix can make a file readable that names
 	// more).
@@ -466,7 +581,7 @@ func configFix(path string, dryRun bool, format string, stdout, stderr io.Writer
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	read := func(name string) ([]byte, error) { return os.ReadFile(filepath.Join(work, filepath.FromSlash(name))) }
+	read := func(name string) ([]byte, error) { return readConfigFile(wr, name) }
 	check := func() configv2.Diagnostics {
 		if err := cp.sync(); err != nil {
 			return configv2.Diagnostics{{File: filepath.Base(path), Code: "V-LOAD", Level: configv2.Error, Message: err.Error()}}
@@ -507,7 +622,7 @@ func configFix(path string, dryRun bool, format string, stdout, stderr io.Writer
 				skipped = append(skipped, where+" not fixed: "+why)
 				continue
 			}
-			after, ok := tryEdit(work, e, nb, b, before, check)
+			after, ok := tryEdit(wr, e, nb, b, before, check)
 			if !ok {
 				skipped = append(skipped, where+" not fixed: the edit didn't remove the finding, or added a problem")
 				continue
@@ -552,6 +667,7 @@ func finishFix(o fixOutcome, stdout, stderr io.Writer) int {
 	type fixJSON struct {
 		File   string `json:"file"`
 		Line   int    `json:"line"`
+		Col    int    `json:"col"`
 		Code   string `json:"code"`
 		Fix    string `json:"fix"`
 		Before string `json:"before"`
@@ -561,7 +677,7 @@ func finishFix(o fixOutcome, stdout, stderr io.Writer) int {
 	report := func(written bool, ds configv2.Diagnostics) {
 		fixes := []fixJSON{}
 		for _, e := range made {
-			fixes = append(fixes, fixJSON{e.file, e.line, e.code, e.why, preview(e.before, e.start, e.end), preview(e.after, e.start, e.start+len(e.new))})
+			fixes = append(fixes, fixJSON{e.file, e.line, e.col, e.code, e.why, e.old, e.new})
 		}
 		if ds == nil {
 			ds = configv2.Diagnostics{}
@@ -571,8 +687,9 @@ func finishFix(o fixOutcome, stdout, stderr io.Writer) int {
 	}
 	if !asJSON {
 		for _, e := range made {
-			fmt.Fprintf(stdout, "--- %s\n+++ %s\n@@ -%d +%d @@ %s: %s\n-%s\n+%s\n", e.file, e.file, e.line, e.line, e.code, e.why,
-				preview(e.before, e.start, e.end), preview(e.after, e.start, e.start+len(e.new)))
+			// The edited value alone, by its place: never the rest of its line, which may hold
+			// other values (a token beside it in a flow map).
+			fmt.Fprintf(stdout, "%s:%d:%d %s: %s\n-%s\n+%s\n", e.file, e.line, e.col, e.code, e.why, e.old, e.new)
 		}
 		for _, s := range skipped {
 			fmt.Fprintln(stdout, s)
@@ -612,12 +729,6 @@ func finishFix(o fixOutcome, stdout, stderr io.Writer) int {
 			names = append(names, n)
 		}
 		slices.Sort(names)
-		for _, name := range names {
-			if now, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name))); err != nil || !bytes.Equal(now, originals[name]) {
-				fmt.Fprintf(stderr, "%s changed while --fix ran: nothing written\n", name)
-				return 1
-			}
-		}
 		if written, err := writeAllInside(dir, names, files, originals); err != nil {
 			if len(written) == 0 {
 				fmt.Fprintln(stderr, err, "(nothing written)")
@@ -639,16 +750,33 @@ func finishFix(o fixOutcome, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// writeAllInside writes the fixed files: each to a new file beside it first (synced and closed),
-// then, each original checked again just before, each moved over its original (a link or a
-// non-plain file is refused before anything moves). It returns the files it moved: when a move
-// fails part way, those are written and the rest aren't, and the error says so.
+// writeAllInside writes the fixed files, every read and write through a root on the config's
+// folder: each original is checked first (a plain file, never a link or a FIFO, still what
+// --fix read), then each fixed file is written to a new file of a random name beside it (synced
+// and closed), then, each original checked again just before, each moved over its original. It
+// returns the files it moved: when a move fails part way, those are written and the rest
+// aren't, and the error says so.
 func writeAllInside(dir string, names []string, files, originals map[string][]byte) (written []string, err error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
 	}
 	defer root.Close()
+	unchanged := func(name string) error {
+		fi, err := root.Lstat(filepath.FromSlash(name))
+		if err != nil || !fi.Mode().IsRegular() {
+			return fmt.Errorf("%s isn't a plain file", name)
+		}
+		if now, err := readHead(root, filepath.FromSlash(name), int64(len(originals[name]))+1); err != nil || !bytes.Equal(now, originals[name]) {
+			return fmt.Errorf("%s changed while --fix ran", name)
+		}
+		return nil
+	}
+	for _, name := range names {
+		if err := unchanged(name); err != nil {
+			return nil, err
+		}
+	}
 	var temps []string
 	defer func() {
 		for _, t := range temps {
@@ -657,12 +785,13 @@ func writeAllInside(dir string, names []string, files, originals map[string][]by
 			}
 		}
 	}()
+	tag := randomTag()
 	for _, name := range names {
-		fi, err := root.Lstat(name)
+		fi, err := root.Lstat(filepath.FromSlash(name))
 		if err != nil || !fi.Mode().IsRegular() {
 			return nil, fmt.Errorf("%s isn't a plain file", name)
 		}
-		tmp := name + ".sax-fix"
+		tmp := filepath.FromSlash(path.Join(path.Dir(name), "."+path.Base(name)+".sax-fix-"+tag))
 		f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fi.Mode().Perm())
 		if err != nil {
 			return nil, err
@@ -675,10 +804,10 @@ func writeAllInside(dir string, names []string, files, originals map[string][]by
 		}
 	}
 	for i, name := range names {
-		if now, err := readHead(root, name, int64(len(originals[name]))+1); err != nil || !bytes.Equal(now, originals[name]) {
-			return written, fmt.Errorf("%s changed while --fix ran", name)
+		if err := unchanged(name); err != nil {
+			return written, err
 		}
-		if err := root.Rename(temps[i], name); err != nil {
+		if err := root.Rename(temps[i], filepath.FromSlash(name)); err != nil {
 			return written, err
 		}
 		temps[i] = "" // moved: nothing to remove
@@ -687,34 +816,12 @@ func writeAllInside(dir string, names []string, files, originals map[string][]by
 	return written, nil
 }
 
-// preview is a diff line of a fix: the edited span with a little of the line around it, never
-// the whole line (a long flow line may hold other values the fix doesn't touch).
-func preview(line string, start, end int) string {
-	const around = 40
-	from, to := max(0, start-around), min(len(line), end+around)
-	for from > 0 && !utf8.RuneStart(line[from]) {
-		from--
-	}
-	for to < len(line) && !utf8.RuneStart(line[to]) {
-		to++
-	}
-	out := line[from:to]
-	if from > 0 {
-		out = "…" + out
-	}
-	if to < len(line) {
-		out += "…"
-	}
-	return out
-}
-
 // tryEdit writes an edit into the working copy and checks the config: the edit holds when its
 // finding is gone and no error appeared, except, past a template the decoder stopped at, the
 // errors of the rest of the file it now reads for the first time (never a YAML error, nor a
 // template at or before the edit). A refused edit is undone.
-func tryEdit(work string, e fixEdit, nb, old []byte, before configv2.Diagnostics, check func() configv2.Diagnostics) (configv2.Diagnostics, bool) {
-	file := filepath.Join(work, filepath.FromSlash(e.file))
-	if err := os.WriteFile(file, nb, 0o600); err != nil {
+func tryEdit(work *os.Root, e fixEdit, nb, old []byte, before configv2.Diagnostics, check func() configv2.Diagnostics) (configv2.Diagnostics, bool) {
+	if err := writeCopy(work, e.file, nb); err != nil {
 		return nil, false
 	}
 	after := check()
@@ -741,9 +848,37 @@ func tryEdit(work string, e fixEdit, nb, old []byte, before configv2.Diagnostics
 		}
 	}
 	if !ok {
-		_ = os.WriteFile(file, old, 0o600)
+		if err := writeCopy(work, e.file, old); err != nil {
+			// The copy no longer holds what the next edits are made on: stop trying.
+			return nil, false
+		}
 	}
 	return after, ok
+}
+
+// writeCopy writes b over the working copy's file name: through the copy's root, never through
+// a link (the copy holds none: inputCopy).
+func writeCopy(work *os.Root, name string, b []byte) error {
+	f, err := work.OpenFile(filepath.FromSlash(name), os.O_WRONLY|os.O_TRUNC|oNoFollow|oNonblock, 0)
+	if err != nil {
+		return err
+	}
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+		f.Close()
+		return fmt.Errorf("%s isn't a plain file", name)
+	}
+	_, werr := f.Write(b)
+	return errors.Join(werr, f.Close())
+}
+
+// readConfigFile reads one of the config's files (a name with /) through root: a regular file,
+// never a link or a FIFO, and never more than a whole config's most (configv2.MaxTotalBytes).
+func readConfigFile(root *os.Root, name string) ([]byte, error) {
+	b, err := readHead(root, filepath.FromSlash(name), configv2.MaxTotalBytes+1)
+	if err == nil && len(b) > configv2.MaxTotalBytes {
+		return nil, fmt.Errorf("%s is larger than %d KiB", name, configv2.MaxTotalBytes>>10)
+	}
+	return b, err
 }
 
 // decoderStopped reports whether the findings are the decoder's alone (nothing past it was read).
@@ -751,287 +886,4 @@ func decoderStopped(ds configv2.Diagnostics) bool {
 	return len(ds) > 0 && !slices.ContainsFunc(ds, func(d configv2.Diagnostic) bool {
 		return d.Code != "V-YAML-TEMPLATE" && d.Code != "V-YAML"
 	})
-}
-
-// The most --fix copies of a config's folder to check its edits on: past it, it refuses.
-const (
-	maxFixCopyEntries = 20_000
-	maxFixCopyBytes   = 256 << 20
-)
-
-// inputCopy copies, from the config's folder into the working copy, what config check reads: the
-// root file, its includes, each case's repo/<name> and setup_files folder, preference.repo, and
-// each test's record_file, as the working copy names them (sync, again after each fix). It reads
-// only through a root on the folder and writes only through a root on the copy. A link is copied
-// as a link (config check refuses one where the folder's would be refused), and what a link
-// inside the folder leads to is copied too, so whatever reads through it in the folder reads the
-// same in the copy.
-type inputCopy struct {
-	from, to, root string
-	done           map[string]bool
-	entries        int
-	bytes          int64
-	dst            *os.Root
-}
-
-// sync copies what the working copy names that isn't copied yet, until nothing new is named.
-func (c *inputCopy) sync() error {
-	src, err := os.OpenRoot(c.from)
-	if err != nil {
-		return err
-	}
-	defer src.Close()
-	if c.dst, err = os.OpenRoot(c.to); err != nil {
-		return err
-	}
-	defer func() { c.dst.Close(); c.dst = nil }()
-	for {
-		// The root first; what it and its includes name once they're in the copy.
-		names := append([]string{c.root}, fixInputs(c.to, c.root)...)
-		progressed := false
-		for _, n := range names {
-			if c.done[path.Clean(n)] {
-				continue
-			}
-			progressed = true
-			if err := c.copy(src, n); err != nil {
-				return err
-			}
-		}
-		if !progressed {
-			return nil
-		}
-	}
-}
-
-// copy copies one named file or folder (relative, with /) from src into the working copy: one
-// that isn't there, or leads outside src, is left out (config check says so in the copy too).
-func (c *inputCopy) copy(src *os.Root, name string) error {
-	clean := path.Clean(name)
-	if c.done[clean] {
-		return nil
-	}
-	c.done[clean] = true
-	if clean == "." || path.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, "../") {
-		return nil
-	}
-	// The folders on the way: plain ones are made; a link is copied as a link.
-	segs := strings.Split(clean, "/")
-	for i := range segs {
-		at := strings.Join(segs[:i+1], "/")
-		fi, err := src.Lstat(filepath.FromSlash(at))
-		if err != nil {
-			return nil
-		}
-		if fi.Mode()&fs.ModeSymlink != 0 {
-			if err := c.link(src, at); err != nil {
-				return err
-			}
-			if i < len(segs)-1 {
-				// Read on through the link, as the folder's readers do: its target's part.
-				return c.copyThrough(src, at, strings.Join(segs[i+1:], "/"))
-			}
-			return nil
-		}
-		if i < len(segs)-1 {
-			if !fi.IsDir() {
-				return nil
-			}
-			if err := c.dst.MkdirAll(filepath.FromSlash(at), 0o700); err != nil {
-				return err
-			}
-		}
-	}
-	fi, err := src.Lstat(filepath.FromSlash(clean))
-	if err != nil {
-		return nil
-	}
-	if !fi.IsDir() {
-		return c.file(src, clean)
-	}
-	sub, err := src.OpenRoot(filepath.FromSlash(clean))
-	if err != nil {
-		return nil
-	}
-	defer sub.Close()
-	// A starter repo's dependencies and history are nothing config check reads (and often most
-	// of it); a pick study's starter folder is scanned whole, so it's copied whole.
-	skipDeps := strings.HasPrefix(clean, "repo/")
-	return fs.WalkDir(sub.FS(), ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		at := clean
-		if p != "." {
-			at = clean + "/" + p
-		}
-		switch t := d.Type(); {
-		case t&fs.ModeSymlink != 0:
-			return c.link(src, at)
-		case d.IsDir():
-			if skipDeps && p != "." && (d.Name() == ".git" || d.Name() == "node_modules") {
-				return fs.SkipDir
-			}
-			if err := c.count(0); err != nil {
-				return err
-			}
-			return c.dst.MkdirAll(filepath.FromSlash(at), 0o700)
-		case t.IsRegular():
-			return c.file(src, at)
-		}
-		return nil
-	})
-}
-
-// copyThrough copies rest under the link at, as reached through it: what the link leads to
-// inside the folder.
-func (c *inputCopy) copyThrough(src *os.Root, at, rest string) error {
-	if t, ok := c.linkTarget(src, at); ok {
-		return c.copy(src, path.Join(t, rest))
-	}
-	return nil
-}
-
-func (c *inputCopy) count(n int64) error {
-	c.entries++
-	c.bytes += n
-	if c.entries > maxFixCopyEntries || c.bytes > maxFixCopyBytes {
-		return fmt.Errorf("the config's files and folders are over %d files or %d MiB: --fix checks its edits on a copy of them", maxFixCopyEntries, maxFixCopyBytes>>20)
-	}
-	return nil
-}
-
-func (c *inputCopy) file(src *os.Root, name string) error {
-	f, err := src.OpenFile(filepath.FromSlash(name), os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
-	if err != nil {
-		return nil
-	}
-	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil || !fi.Mode().IsRegular() {
-		return nil
-	}
-	if err := c.count(fi.Size()); err != nil {
-		return err
-	}
-	if dir := path.Dir(name); dir != "." {
-		if err := c.dst.MkdirAll(filepath.FromSlash(dir), 0o700); err != nil {
-			return err
-		}
-	}
-	out, err := c.dst.OpenFile(filepath.FromSlash(name), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, fi.Mode().Perm()&0o700|0o600)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(out, io.LimitReader(f, fi.Size()))
-	return errors.Join(err, out.Close())
-}
-
-// linkTarget is where the link at leads, relative to the folder, when that's inside it.
-func (c *inputCopy) linkTarget(src *os.Root, at string) (string, bool) {
-	target, err := src.Readlink(filepath.FromSlash(at))
-	if err != nil || filepath.IsAbs(target) {
-		return "", false
-	}
-	t := path.Clean(path.Join(path.Dir(at), filepath.ToSlash(target)))
-	if t == "." || t == ".." || strings.HasPrefix(t, "../") {
-		return "", false
-	}
-	return t, true
-}
-
-// link copies the link at as a link, and what it leads to inside the folder.
-func (c *inputCopy) link(src *os.Root, name string) error {
-	target, err := src.Readlink(filepath.FromSlash(name))
-	if err != nil {
-		return nil
-	}
-	if err := c.count(0); err != nil {
-		return err
-	}
-	if dir := path.Dir(name); dir != "." {
-		if err := c.dst.MkdirAll(filepath.FromSlash(dir), 0o700); err != nil {
-			return err
-		}
-	}
-	if _, err := c.dst.Lstat(filepath.FromSlash(name)); err != nil {
-		if err := c.dst.Symlink(target, filepath.FromSlash(name)); err != nil {
-			return err
-		}
-	}
-	if t, ok := c.linkTarget(src, name); ok {
-		return c.copy(src, t)
-	}
-	return nil
-}
-
-// fixInputs are what config check reads beside the root file, as the working copy's files name
-// them: the includes, each case's repo/<name> and setup_files, preference.repo (or pick.repo),
-// and each test's and guard test's record_file. A file YAML can't read names nothing yet.
-func fixInputs(dir, rootName string) []string {
-	var out []string
-	parse := func(name string) *yaml.Node {
-		b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
-		if err != nil {
-			return nil
-		}
-		var doc yaml.Node
-		if yaml.Unmarshal(b, &doc) != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-			return nil
-		}
-		return doc.Content[0]
-	}
-	get := func(m *yaml.Node, key string) *yaml.Node {
-		if m == nil || m.Kind != yaml.MappingNode {
-			return nil
-		}
-		for i := 0; i+1 < len(m.Content); i += 2 {
-			if m.Content[i].Value == key {
-				return m.Content[i+1]
-			}
-		}
-		return nil
-	}
-	items := func(n *yaml.Node) []*yaml.Node {
-		if n == nil || n.Kind != yaml.SequenceNode {
-			return nil
-		}
-		return n.Content
-	}
-	text := func(n *yaml.Node) string {
-		if n == nil || n.Kind != yaml.ScalarNode {
-			return ""
-		}
-		return n.Value
-	}
-	files := []*yaml.Node{parse(rootName)}
-	for _, inc := range items(get(files[0], "include")) {
-		if t := text(inc); t != "" {
-			out = append(out, t)
-			files = append(files, parse(t))
-		}
-	}
-	for _, f := range files {
-		for _, c := range items(get(f, "cases")) {
-			if r := text(get(c, "repo")); r != "" {
-				out = append(out, "repo/"+r)
-			}
-			if sf := text(get(c, "setup_files")); sf != "" {
-				out = append(out, sf)
-			}
-		}
-		for _, k := range []string{"preference", "pick"} {
-			if r := text(get(get(f, k), "repo")); r != "" {
-				out = append(out, r)
-			}
-		}
-		for _, k := range []string{"tests", "guard_tests"} {
-			for _, t := range items(get(f, k)) {
-				if r := text(get(t, "record_file")); r != "" {
-					out = append(out, r)
-				}
-			}
-		}
-	}
-	return out
 }
