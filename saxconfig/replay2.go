@@ -39,11 +39,11 @@ type importedExercise struct {
 	Ran      bool                     `json:"ran"`
 	Failed   string                   `json:"failed,omitempty"`
 	Void     string                   `json:"void,omitempty"`
-	Isolated float64                  `json:"isolated,omitempty"`
+	Isolated float64                  `json:"isolated"`
 	Start    float64                  `json:"start"`
 	End      float64                  `json:"end"`
-	ReadyAt  float64                  `json:"ready_at,omitempty"`
-	Stopping float64                  `json:"stopping,omitempty"`
+	ReadyAt  float64                  `json:"ready_at"`
+	Stopping float64                  `json:"stopping"`
 	Requests []importedExerciseReq    `json:"requests,omitempty"`
 	Answers  []importedExerciseAnswer `json:"answers,omitempty"`
 }
@@ -73,7 +73,7 @@ type importedExerciseAnswer struct {
 	Response    string            `json:"response,omitempty"`
 	RespHeaders map[string]string `json:"resp_headers,omitempty"`
 	Error       string            `json:"error,omitempty"`
-	At          float64           `json:"at,omitempty"`
+	At          float64           `json:"at"`
 }
 
 type importedVerifyRead struct {
@@ -175,7 +175,7 @@ func importV2(r *rec.Record, runDir string, sc importScrub, text func(string) st
 		for _, q := range e.Requests {
 			iq := importedExerciseReq{Phase: q.Phase, Method: q.Method, URL: text(sc.url(q.URL)), Status: q.Status, At: q.At.Seconds(),
 				Body: text(sc.body(q.Body, headerOf(q.Header, "Content-Type"))), Response: text(sc.body(q.RespBody, headerOf(q.RespHeader, "Content-Type"))),
-				RespHeaders: respHeadersOf(q.RespHeader, text), BlockedBy: q.Blocked, Refused: q.Refused, Replay: q.Replay}
+				RespHeaders: sc.respHeadersOf(q.RespHeader, text), BlockedBy: text(q.Blocked), Refused: text(q.Refused), Replay: q.Replay}
 			for _, h := range keptHeaders {
 				if v := headerOf(q.Header, h); v != "" {
 					if iq.Headers == nil {
@@ -192,7 +192,7 @@ func importV2(r *rec.Record, runDir string, sc importScrub, text func(string) st
 		for _, a := range e.Answers {
 			ie.Answers = append(ie.Answers, importedExerciseAnswer{ID: a.ID, Method: a.Method, URL: text(sc.url(a.URL)), Status: a.Status,
 				Body: text(sc.body(a.Body, "application/json")), Response: text(sc.body(a.RespBody, headerOf(a.RespHeader, "Content-Type"))),
-				RespHeaders: respHeadersOf(a.RespHeader, text), Error: text(a.Error), At: a.At.Seconds()})
+				RespHeaders: sc.respHeadersOf(a.RespHeader, text), Error: text(a.Error), At: a.At.Seconds()})
 		}
 		out.Exercise = ie
 	}
@@ -202,8 +202,8 @@ func importV2(r *rec.Record, runDir string, sc importScrub, text func(string) st
 		}
 		for _, q := range qs {
 			out.Verify[name] = append(out.Verify[name], importedVerifyRead{Phase: q.Phase, At: q.At.Seconds(), Method: q.Method, URL: text(sc.url(q.URL)), Status: q.Status,
-				Response: text(sc.body(q.RespBody, headerOf(q.RespHeader, "Content-Type"))), RespHeaders: respHeadersOf(q.RespHeader, text),
-				BlockedBy: q.Blocked, Refused: q.Refused, TokenURL: q.TokenURL})
+				Response: text(sc.body(q.RespBody, headerOf(q.RespHeader, "Content-Type"))), RespHeaders: sc.respHeadersOf(q.RespHeader, text),
+				BlockedBy: text(q.Blocked), Refused: text(q.Refused), TokenURL: q.TokenURL})
 		}
 	}
 	if runDir == "" {
@@ -356,7 +356,7 @@ func (l *loader) readReplayHeader(n *node) replayParts {
 			switch {
 			case (j.Criteria == "") == (j.Rubric == ""):
 				l.bad(at, `a judged entry names its "criteria" or its "rubric", one of them`)
-			case j.Criteria != "" && p.judged[j.Criteria].Samples != nil, j.Rubric != "" && p.rubrics[j.Rubric].Samples != nil:
+			case j.Criteria != "" && hasKey(p.judged, j.Criteria), j.Rubric != "" && hasKey(p.rubrics, j.Rubric):
 				l.bad(at, "judged: %s is recorded twice", strconvQuote(j.Criteria+j.Rubric))
 			case j.Criteria != "":
 				p.judged[j.Criteria] = j
@@ -367,6 +367,8 @@ func (l *loader) readReplayHeader(n *node) replayParts {
 	}
 	return p
 }
+
+func hasKey(m map[string]importedJudged, k string) bool { _, ok := m[k]; return ok }
 
 // settledStates are the states a run settles (verdict.Settle).
 var settledStates = []string{verdict.StatePass, verdict.StateFail, verdict.StateNotGraded, verdict.StateVoid}
@@ -415,6 +417,9 @@ func replayJudge(p replayParts, stale *[]string) func(rubric, evidence string) v
 		crit, ok := runfiles.EvidenceCriteria(rubric)
 		if !ok {
 			if j, rec := p.rubrics[rubric]; rec && len(j.Samples) > 0 {
+				if next["rubric\x00"+rubric] >= len(j.Samples) {
+					return staleWhy(fmt.Sprintf("the judged check %s takes more samples than the %d recorded: record the run again, or judge it again", strconvQuote(rubric), len(j.Samples)))
+				}
 				return answer("rubric\x00"+rubric, j)
 			}
 			return verdict.Sample{Undecided: true, Reason: "no recorded answer for this rubric"}

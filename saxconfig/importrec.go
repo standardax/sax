@@ -23,8 +23,10 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
+	"github.com/standardax/sax"
 	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runfiles"
@@ -39,13 +41,22 @@ var keptHeaders = []string{"Content-Type", "Accept", "User-Agent"}
 // redirect's Location, a CDN's or WAF's marks that its edge answered, not the API).
 var keptRespHeaders = []string{"Content-Type", "Location", "Cf-Mitigated", "X-Vercel-Mitigated", "X-Amzn-Waf-Action"}
 
-// respHeadersOf are h's kept answer headers (keptRespHeaders), each value through text.
-func respHeadersOf(h map[string][]string, text func(string) string) map[string]string {
+// respHeadersOf are h's kept answer headers (keptRespHeaders), each value through text; a
+// Location is scrubbed as a URL is (sc.url), its fragment dropped (an OAuth redirect's code,
+// state or token).
+func (sc importScrub) respHeadersOf(h map[string][]string, text func(string) string) map[string]string {
 	var out map[string]string
 	for _, k := range keptRespHeaders {
 		if v := headerOf(h, k); v != "" {
 			if out == nil {
 				out = map[string]string{}
+			}
+			if k == "Location" {
+				v = sc.url(v)
+				if u, err := url.Parse(v); err == nil {
+					u.Fragment, u.RawFragment = "", ""
+					v = u.String()
+				}
 			}
 			out[k] = text(v)
 		}
@@ -225,7 +236,7 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 	for i, q := range r.Requests {
 		if iq, ok := sc.request(q, ""); ok {
 			if v2 {
-				iq.Source, iq.At, iq.RespHeaders, iq.Replay = q.Source, q.At.Seconds(), respHeadersOf(q.RespHeader, text), q.Replay
+				iq.Source, iq.At, iq.RespHeaders, iq.Replay = q.Source, q.At.Seconds(), sc.respHeadersOf(q.RespHeader, text), q.Replay
 			}
 			reqAt[i] = len(out.Requests)
 			out.Requests = append(out.Requests, scrubReq(iq))
@@ -306,7 +317,7 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 			res = []byte(s)
 		}
 		var err error
-		if res, err = c.bindPacks(res, r.Case, judged); err != nil {
+		if res, err = c.bindPacks(res, r.Case, r.Wording, judged); err != nil {
 			return nil, err
 		}
 	}
@@ -320,7 +331,11 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 // import itself makes for case caseID (graded offline as its test will be): the pack's hash
 // replaces its placeholder, and every cite of a decided sample that names an item must name one
 // of that pack's, or the import is refused (the item was dropped or cut).
-func (c *Config) bindPacks(res []byte, caseID string, judged []importedJudged) ([]byte, error) {
+//
+// The judged checks that aren't criteria answer with their recorded samples meanwhile, so a Check
+// that branches on one reaches its criteria as it did live; the run's wording is the test's (the
+// import's comment asks the test to name it). ImportRecord isn't safe to call on one Config at once.
+func (c *Config) bindPacks(res []byte, caseID, wording string, judged []importedJudged) ([]byte, error) {
 	need := false
 	for _, j := range judged {
 		need = need || j.Criteria != ""
@@ -337,13 +352,33 @@ func (c *Config) bindPacks(res []byte, caseID string, judged []importedJudged) (
 		return nil, err
 	}
 	packs := map[string]string{}
+	var mu sync.Mutex
+	rubrics := map[string]importedJudged{}
+	next := map[string]int{}
+	for _, j := range judged {
+		if j.Rubric != "" && len(j.Samples) > 0 {
+			rubrics[j.Rubric] = j
+		}
+	}
 	stub := func(rubric, evidence string) verdict.Sample {
+		mu.Lock()
+		defer mu.Unlock()
 		if crit, ok := runfiles.EvidenceCriteria(rubric); ok {
 			packs[crit] = evidence
+		} else if j, ok := rubrics[rubric]; ok {
+			s := j.Samples[next[rubric]%len(j.Samples)]
+			next[rubric]++
+			return verdict.Sample{Pass: s.Pass, Undecided: s.Undecided, Reason: s.Reason, Evidence: s.Evidence}
 		}
 		return verdict.Sample{Undecided: true, Reason: "binding"}
 	}
-	saxhook.Case(cs, c.Suite).Judge(proof, stub)
+	withWording := func(f *sax.Fake) {
+		if wording != "" {
+			f.Wording(wording)
+		}
+		proof(f)
+	}
+	saxhook.Case(cs, c.Suite).Judge(sax.Proof(withWording), stub)
 	for i, j := range judged {
 		if j.Criteria == "" {
 			continue

@@ -56,7 +56,7 @@ func bound(t *testing.T, sample string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := c.bindPacks([]byte(sample), "goal/portal", []importedJudged{{Criteria: "the app opened the billing portal for Pat"}})
+	b, err := c.bindPacks([]byte(sample), "goal/portal", "", []importedJudged{{Criteria: "the app opened the billing portal for Pat"}})
 	if err != nil {
 		return sample
 	}
@@ -212,7 +212,8 @@ func TestFormat2Fidelity(t *testing.T) {
 		Exercise: &rec.Exercise{Ran: true, Isolated: 99 * time.Second, Start: 100 * time.Second, End: 200 * time.Second, Stopping: 202 * time.Second,
 			Requests: []rec.Request{{Event: rec.Event{Source: "exercise", Phase: "request:portal", At: 150 * time.Second}, Method: "POST", Replay: "hit",
 				URL: "https://api.billing.example/v1/portal_sessions", Status: 200, Body: []byte(`{"customer": "cus_pat"}`), RespBody: []byte(`{"url": "https://portal.billing.example/s/1"}`)}},
-			Answers: []rec.ExerciseAnswer{{ID: "portal", Method: "POST", URL: "http://localhost:3000/billing/portal", Status: 302, Error: "slow", Body: []byte(`{"note": "sxt0123"}`)}}},
+			Answers: []rec.ExerciseAnswer{{ID: "portal", Method: "POST", URL: "http://localhost:3000/billing/portal", Status: 302, Error: "slow", Body: []byte(`{"note": "sxt0123"}`),
+				RespHeader: map[string][]string{"Location": {"https://app.example/cb?state=s1#access_token=leaked"}}}}},
 		Verify: map[string][]rec.Request{"sub": {{Event: rec.Event{Phase: "after", At: 201 * time.Second}, Method: "POST", URL: "https://api.billing.example/v1/q", Status: 200, Blocked: "g", TokenURL: true}}}}
 	b, _ := json.Marshal(r)
 	dir := t.TempDir()
@@ -229,6 +230,9 @@ func TestFormat2Fidelity(t *testing.T) {
 		if !strings.Contains(s, want) {
 			t.Errorf("import lacks %s:\n%s", want, s)
 		}
+	}
+	if strings.Contains(s, "leaked") || !strings.Contains(s, `"Location": "https://app.example/cb?state=s1"`) {
+		t.Errorf("a Location's fragment was kept:\n%s", s)
 	}
 	if strings.Count(s, `"method": "POST"`) < 3 {
 		t.Errorf("the verify read's method wasn't kept:\n%s", s)

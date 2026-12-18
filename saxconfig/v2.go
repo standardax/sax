@@ -569,6 +569,11 @@ func (l *loader) testRecordV2(n *node) []func(*sax.Fake) {
 	}
 	if v := n.get("given"); l.v2(v, `a test record's "given"`) {
 		given := l.strs(v)
+		for _, name := range given {
+			if _, ok := l.creds[name]; !ok {
+				l.bad(v.path, "no credential %q", name)
+			}
+		}
 		out = append(out, func(f *sax.Fake) { saxhook.FakeRec(f).Given = given })
 	}
 	optSecs := func(x *node, k string) (time.Duration, bool) {
