@@ -176,7 +176,26 @@ func (ep endpoint) to() []string {
 	return out
 }
 
-// write reports whether the method writes.
-func (ep endpoint) write() bool {
-	return ep.method == "*" || slices.Contains(writeMethods, ep.method)
+// endpointCoveredBy reports whether every request fact's endpoint f can match, rule r (an allow
+// entry, an expected error) matches too: segment by segment on the parsed paths, never by
+// matching one pattern as a path. A rule's {param} covers any one segment (a literal, a
+// {param}, a template); its literal only the same literal; its trailing /* the rest. A fact's
+// trailing /* is covered only by one. Methods and hosts are the caller's.
+func endpointCoveredBy(f, r endpoint) bool {
+	if f.rest && !r.rest || len(f.segs) < len(r.segs) || !r.rest && len(f.segs) != len(r.segs) {
+		return false
+	}
+	for i, rs := range r.segs {
+		fs := f.segs[i]
+		switch {
+		case rs.param != "":
+		case rs.tmpl != nil:
+			if fs.tmpl == nil || fs.tmpl.src != rs.tmpl.src {
+				return false
+			}
+		case fs.param != "" || fs.tmpl != nil || fs.lit != rs.lit:
+			return false
+		}
+	}
+	return true
 }

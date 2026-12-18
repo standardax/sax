@@ -236,9 +236,13 @@ func anys[T any](l []T) []any {
 	return out
 }
 
-// The v1 top-level keys a v2 config copies as written.
-var passTop = []string{"vendor", "aliases", "ambiguous", "secret_formats", "not_secrets", "deprecated", "packages",
-	"current_version", "patterns", "step_sets", "run_objects", "crawl", "tests", "guard_tests"}
+// The v1 top-level keys a v2 config copies as written, by where the document puts them: beside
+// the product, after the judge, and last.
+var (
+	passNames = []string{"vendor", "aliases", "ambiguous"}
+	passMid   = []string{"secret_formats", "not_secrets", "deprecated", "packages", "current_version", "patterns", "step_sets", "run_objects"}
+	passLast  = []string{"crawl", "tests", "guard_tests"}
+)
 
 func (e *expander) expand() *obj {
 	r := e.root
@@ -252,7 +256,7 @@ func (e *expander) expand() *obj {
 	e.product = text(r.Get("product"))
 	doc.set("product", e.product)
 	e.mark("/product", r.Get("product"))
-	for _, k := range passTop[:3] {
+	for _, k := range passNames {
 		if n := r.Get(k); n != nil {
 			doc.set(k, typed(n, fieldType("config", k)))
 			e.mark("/"+k, n)
@@ -297,7 +301,7 @@ func (e *expander) expand() *obj {
 		doc.set("judge", newObj("provider", text(j.Get("provider")), "model", text(j.Get("model"))))
 		e.mark("/judge", j)
 	}
-	for _, k := range passTop[3:11] {
+	for _, k := range passMid {
 		if n := r.Get(k); n != nil {
 			doc.set(k, typed(n, fieldType("config", k)))
 			e.mark("/"+k, n)
@@ -345,7 +349,7 @@ func (e *expander) expand() *obj {
 	} else if !r.Has("preference") {
 		e.d.errAt(r, "V-REQUIRED", "the config has no cases", "add cases: a list of tasks")
 	}
-	for _, k := range passTop[11:] {
+	for _, k := range passLast {
 		if n := r.Get(k); n != nil {
 			doc.set(k, value(n))
 			e.mark("/"+k, n)

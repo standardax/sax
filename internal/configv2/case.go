@@ -28,13 +28,15 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 	}
 	out := newObj("id", id)
 	cc := &caseCtx{id: id, at: c, sc: &stepCtx{saved: map[string]string{}, keys: map[string]bool{}}, define: newObj(),
-		factDefs: map[string]factDef{}, metrics: map[string]*Node{}}
+		factDefs: map[string]factDef{}, ids: map[string]bool{}, badIDs: map[*Node]bool{}, metrics: map[string]*Node{}}
 	if l := c.Get("local"); l != nil && l.Kind == Bool {
 		cc.local = l.Bool
 	}
 
 	e.agentKeys(c, cc)
-	cc.keyed = slices.Contains(cc.agentKeys, "key")
+	cc.keyed = len(cc.agentKeys) > 0
+	cc.readOnly = e.caseReadOnly(c)
+	e.reserveIDs(c, cc)
 
 	// A starter app is a build, and only an exercise proves one.
 	ex := c.Get("exercise")
@@ -304,13 +306,13 @@ func (e *expander) exprStatement(st *Node, advise bool) (any, bool) {
 				a.set("role", "advise")
 			}
 		}
-		if as := text(st.Get("never").Get("as")); slices.Contains(reservedNames, as) {
+		if as := text(st.Get("never").Get("as")); e.reservedName(as) {
 			e.d.errAt(st, "V-RESERVED", fmt.Sprintf("%q is a standard check's name", as), "")
 			return nil, false
 		}
 		return v, true
 	case st.Has("metric"):
-		if slices.Contains(reservedNames, text(st.Get("metric"))) {
+		if e.reservedName(text(st.Get("metric"))) {
 			e.d.errAt(st, "V-RESERVED", fmt.Sprintf("%q is a standard check's name", text(st.Get("metric"))), "")
 			return nil, false
 		}
@@ -421,6 +423,7 @@ func (e *expander) exercise(ex *Node, c *Node, cc *caseCtx) {
 }
 
 var exerciseIDRE = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,39}$`)
+var localURLRE = regexp.MustCompile(`^http://(localhost|127\.0\.0\.1):[0-9]+(/|$)`)
 
 // exerciseRequest lowers the ready check (only get:) or an exercise request: one method key
 // with a localhost URL, its id, body and headers, with {{run.token}} the only template.
@@ -444,7 +447,7 @@ func (e *expander) exerciseRequest(r *Node, ready bool, ids map[string]bool) (*o
 		return nil, false
 	}
 	u := text(r.Get(method))
-	if !regexp.MustCompile(`^http://(localhost|127\.0\.0\.1):[0-9]+(/|$)`).MatchString(u) {
+	if !localURLRE.MatchString(u) {
 		e.d.errAt(r.Get(method), "V-EXERCISE", fmt.Sprintf("%q: an exercise request goes to localhost or 127.0.0.1, with a port", u), "write http://localhost:3000/path")
 		return nil, false
 	}
@@ -794,19 +797,15 @@ func (e *expander) checkTurns(c *Node, lim *obj, drive *obj) {
 	}
 }
 
-// lintCase checks what proves the case (§3, §6.2, §9).
+// lintCase checks what proves the case (§3, §6.2, §9), on each way a run can pass: the top-level
+// facts with one branch of each any.
 func (e *expander) lintCase(c *Node, cc *caseCtx, verify []*fact, exercise bool) {
 	var top []*fact
 	var anys []*fact
-	reads := false
 	for _, f := range verify {
-		if f.reads {
-			reads = true
-		}
-		switch {
-		case f.kind == "any" && !f.not:
+		if f.kind == "any" && !f.not {
 			anys = append(anys, f)
-		case f.proves:
+		} else {
 			top = append(top, f)
 		}
 	}
@@ -818,14 +817,8 @@ func (e *expander) lintCase(c *Node, cc *caseCtx, verify []*fact, exercise bool)
 			}
 		}
 	}
-	// The paths a run can take: the top-level facts, with one branch of each any. Each path
-	// carries its proving facts and whether a deciding reply fact is on it.
-	type path struct {
-		proving []*fact
-		reply   bool
-	}
-	topReply := slices.ContainsFunc(verify, func(f *fact) bool { return (f.kind == "reply_mentions" || f.kind == "criteria") && !f.not })
-	paths := []path{{top, topReply}}
+	// The paths a run can take, each with its facts.
+	paths := [][]*fact{top}
 	n := 1
 	for _, a := range anys {
 		if n *= len(a.branch); n > maxPaths {
@@ -834,24 +827,51 @@ func (e *expander) lintCase(c *Node, cc *caseCtx, verify []*fact, exercise bool)
 		}
 	}
 	for _, a := range anys {
-		var next []path
+		var next [][]*fact
 		for _, p := range paths {
 			for _, b := range a.branch {
-				q := path{slices.Clone(p.proving), p.reply}
-				for _, f := range b {
-					if f.proves {
-						q.proving = append(q.proving, f)
-					}
-					if f.kind == "reply_mentions" && !f.not {
-						q.reply = true
-					}
-				}
-				next = append(next, q)
+				next = append(next, append(slices.Clone(p), b...))
 			}
 		}
 		paths = next
 	}
-	if len(top) == 0 && len(anys) == 0 && len(verify) > 0 || len(verify) == 0 {
+	type way struct {
+		proving, weak        []*fact
+		reply, reads, judged bool // a deciding reply fact; a vendor read; criteria or a deliverable proves
+	}
+	ways := make([]way, len(paths))
+	for i, p := range paths {
+		w := &ways[i]
+		for _, f := range p {
+			switch {
+			case f.proves:
+				w.proving = append(w.proving, f)
+				w.judged = w.judged || f.kind == "criteria" || f.kind == "deliverable"
+			case f.weak:
+				w.weak = append(w.weak, f)
+			}
+			if (f.kind == "reply_mentions" || f.kind == "criteria") && !f.not {
+				w.reply = true
+			}
+			w.reads = w.reads || f.reads
+		}
+	}
+	// A request fact that matches no content proves nothing: say so where it was the way's only
+	// candidate.
+	weakSaid := map[*fact]bool{}
+	for _, w := range ways {
+		if len(w.proving) > 0 {
+			continue
+		}
+		for _, f := range w.weak {
+			if !weakSaid[f] {
+				weakSaid[f] = true
+				e.d.errAt(f.n, "V-WEAK-ANSWER", "this fact matches no content of the answer, so it can't prove the task",
+					"add what the answer must say: body: {last_event: bounced}")
+			}
+		}
+	}
+	if len(weakSaid) == 0 && (len(verify) == 0 || !slices.ContainsFunc(ways, func(w way) bool { return len(w.proving) > 0 })) {
 		at := c.Get("verify")
 		if at == nil {
 			at = c
@@ -862,19 +882,21 @@ func (e *expander) lintCase(c *Node, cc *caseCtx, verify []*fact, exercise bool)
 		}
 		e.d.errAt(at, "V-NO-PROOF", "nothing here proves the task", fix)
 	}
-	if !cc.local && !reads && len(verify) > 0 {
-		e.d.errAt(c, "V-VENDOR-OPEN", fmt.Sprintf("this case never reads %s: no fact reads the vendor", e.product),
-			fmt.Sprintf("add a vendor fact (reads, calls, state), or local: true if the task runs without %s", e.product))
-	}
-	readOnly := e.caseReadOnly(c, cc)
-	warned := false
-	for _, p := range paths {
-		if len(p.proving) == 0 {
-			continue
+	if !cc.local && len(verify) > 0 && slices.ContainsFunc(ways, func(w way) bool { return !w.reads }) {
+		what := "no fact reads the vendor"
+		if len(anys) > 0 {
+			what = "a way to pass (one branch of each any) has no fact that reads the vendor"
 		}
-		change := false
-		allReads := true
-		for _, f := range p.proving {
+		e.d.errAt(c, "V-VENDOR-OPEN", fmt.Sprintf("this case never reads %s: %s", e.product, what),
+			fmt.Sprintf("add a vendor fact (reads, calls, state) on every way, or local: true if the task runs without %s", e.product))
+	}
+	warned := false
+	for _, w := range ways {
+		if len(w.proving) == 0 || exercise {
+			continue // with an exercise, its evidence is the change
+		}
+		change, allReads := false, true
+		for _, f := range w.proving {
 			if f.write {
 				change = true
 			}
@@ -882,68 +904,55 @@ func (e *expander) lintCase(c *Node, cc *caseCtx, verify []*fact, exercise bool)
 				allReads = false
 			}
 		}
-		if exercise {
-			continue // the exercise's evidence is the change
-		}
-		if allReads && !p.reply {
+		if allReads && !w.reply {
 			e.d.errAt(c, "V-READ-NEEDS-REPLY", "this case proves only by reads: the read shows the agent looked, and nothing checks what it said",
 				"add what the reply must say (reply_mentions)")
 			return
 		}
-		if !change && !readOnly && !warned {
+		if !change && !cc.readOnly && !w.judged && !warned {
 			warned = true
 			e.d.warnAt(c, "W-NO-CHANGE", "every proving fact is a read",
 				"if the task changes nothing, add guards: [read-only]; if it should change something, prove the change (a state transition, an answered write)")
 		}
 	}
-	if readOnly && !exercise {
-		var states func(fs []*fact)
-		states = func(fs []*fact) {
-			for _, f := range fs {
-				for _, b := range f.branch {
-					states(b)
-				}
-				if f.kind == "state" && !f.not {
-					e.d.errAt(f.n.Get("state"), "V-READONLY-WRITE", "without an exercise, a state transition proves only after the agent's own write, which read-only blocks",
-						"drop read-only from this case, or prove something read-only allows")
-				}
-			}
-		}
-		states(verify)
+	if cc.readOnly {
+		e.lintReadOnly(verify)
 	}
-	if readOnly {
-		var walk func(fs []*fact)
-		walk = func(fs []*fact) {
-			for _, f := range fs {
-				if f.kind == "any" {
-					for _, b := range f.branch {
-						walk(b)
-					}
-				}
-				if (f.kind != "calls" && f.kind != "reads") || f.not {
+}
+
+// lintReadOnly says when a read-only case's fact needs a write read-only blocks: a request fact
+// on a write endpoint no allow entry covers, or a state transition (made by the agent's
+// own write, or the exercised app's).
+func (e *expander) lintReadOnly(fs []*fact) {
+	for _, f := range fs {
+		for _, b := range f.branch {
+			e.lintReadOnly(b)
+		}
+		if f.not {
+			continue
+		}
+		switch f.kind {
+		case "state":
+			msg := "without an exercise, a state transition proves only after the agent's own write, which read-only blocks"
+			if f.exercise {
+				msg = "a state transition across the exercise needs the app's write, which read-only blocks"
+			}
+			e.d.errAt(f.n.Get("state"), "V-READONLY-WRITE", msg, "drop read-only from this case, or prove something read-only allows")
+		case "reads", "calls", "app_calls":
+			for _, ep := range f.eps {
+				if e.blockedHost(ep) == "" {
 					continue
 				}
-				for _, s := range texts(f.n.Get(f.kind)) {
-					ep, ok := e.parseEndpoint(f.n.Get(f.kind), s)
-					if !ok || !ep.write() {
-						continue
-					}
-					for _, h := range ep.hosts {
-						if slices.Contains(e.writeHosts(), h) && !e.allowedWrite(ep.method, h, ep.pattern()) {
-							e.d.errAt(f.n.Get(f.kind), "V-READONLY-WRITE", fmt.Sprintf("this fact needs %s, which read-only blocks", s),
-								"drop read-only from this case, add the endpoint to allow, or prove something read-only allows")
-							return
-						}
-					}
-				}
+				e.d.errAt(f.n.Get(f.kind), "V-READONLY-WRITE", fmt.Sprintf("this fact needs %s, which read-only blocks", ep.src),
+					"drop read-only from this case, add the endpoint to allow, or prove something read-only allows")
+				break
 			}
 		}
-		walk(verify)
 	}
 }
 
 // caseReadOnly reports whether read-only applies to the case: the product's, or its own.
-func (e *expander) caseReadOnly(c *Node, cc *caseCtx) bool {
+func (e *expander) caseReadOnly(c *Node) bool {
 	if e.readOnly != nil && e.readOnly.all {
 		return true
 	}
@@ -989,6 +998,13 @@ func (e *expander) expectErrors(ee *Node, cc *caseCtx) {
 			e.d.errAt(epn, "V-FACT", key+" is listed twice", "")
 			continue
 		}
+		x := expectedErr{ep: ep}
+		for _, st := range itemsOf(it.Get("status")) {
+			if i, ok := st.Int(); ok && i >= 400 && i <= 599 {
+				x.statuses = append(x.statuses, int(i))
+			}
+		}
+		cc.expectEPs = append(cc.expectEPs, x)
 		if w := it.Get("why"); w != nil && w.Kind == String && strings.TrimSpace(w.Str) != "" {
 			errs.set(key, newObj("status", statuses, "why", strings.TrimSpace(w.Str)))
 		} else {
