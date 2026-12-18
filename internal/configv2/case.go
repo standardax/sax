@@ -1111,15 +1111,15 @@ func (e *expander) expectErrors(ee *Node, cc *caseCtx) {
 }
 
 // appWithoutExercise is where a case without an exercise or a starter repo shows an app the agent
-// builds, and why: a prepare command, or an env value naming a port or a local address. Nil if
-// neither.
+// builds, and why: a prepare command, or an env value naming a port or a local address (any case:
+// localhost, 127.0.0.1, [::1], 0.0.0.0). Nil if neither.
 func appWithoutExercise(c *Node) (*Node, string) {
 	if c.Has("prepare") {
 		return c.Get("prepare"), "this case prepares a workspace"
 	}
 	for _, k := range c.Get("env").keysOrNil() {
-		v := text(c.Get("env").Get(k))
-		if k == "PORT" || strings.Contains(v, "localhost") || strings.Contains(v, "127.0.0.1") {
+		v := strings.ToLower(text(c.Get("env").Get(k)))
+		if k == "PORT" || strings.Contains(v, "localhost") || strings.Contains(v, "127.0.0.1") || strings.Contains(v, "[::1]") || strings.Contains(v, "0.0.0.0") {
 			return c.Get("env").Get(k), fmt.Sprintf("env.%s points at an app", k)
 		}
 	}

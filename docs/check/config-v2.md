@@ -274,7 +274,7 @@ either), and any other non-2xx proving status is refused (`V-UNDECLARED-ERROR`).
 
 A setup folder holding an app (`package.json`, `go.mod` and the like, at any depth) needs an exercise too
 (`V-REPO-EXERCISE`), and so does a case with no starter repo that prepares a workspace (`prepare`) or points `env` at
-a local app (`PORT`, a `localhost` or `127.0.0.1` value): it is refused (`V-APP-NO-EXERCISE`), once per case, since
+a local app (`PORT`, a `localhost`, `127.0.0.1`, `[::1]` or `0.0.0.0` value, in any case): it is refused (`V-APP-NO-EXERCISE`), once per case, since
 the agent's own build-time calls would prove it; add `exercise: run:` (with `repo:` for the starter app); a folder sax can't look through whole (past 2,000 entries or 8 levels, or unreadable) is
 refused (`V-SETUP-FILES`). A `response`
 fact decides but never proves: the app's own answer is the app's word. Under an exercise, a `state` transition proves

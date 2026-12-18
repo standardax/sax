@@ -165,6 +165,14 @@ func TestLints(t *testing.T) {
       - calls: POST /emails
         body: {id: {regex: '^e'}}
 `, "V-APP-NO-EXERCISE", false},
+		{"local app in capitals without exercise", `  - id: a
+    docs: [https://acme-mail.example/d]
+    env: {APP_URL: 'http://LOCALHOST:3000'}
+    task: x
+    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}}
+`, "V-APP-NO-EXERCISE", false},
 		{"prepared workspace without exercise", `  - id: a
     docs: [https://acme-mail.example/d]
     prepare: [[git, clone, 'https://git.example/starter.git', app]]
