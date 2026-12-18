@@ -124,4 +124,7 @@ outside its own folder. Flags before `--` (`-assert`, `-status-only`, `-sax-dir`
 `-mode` the file doesn't decide is written out (`experience run -mode keyed` runs a config suite's own tasks with the
 key). `report`, `judge`, `pin`, `accept` and `mcp-auth` take any `-mode` (`keyless` and `pick` too). A Go suite's command
 also takes `experience` for `run` and `preference` for `pick`. The new forms take no `--`; a pillar flag's value that
-starts with `-` is written `-config=-odd.json`.
+starts with `-` is written `-config=-odd.json`. sax-check reads a command's flags as the command parses them: a
+flag's value is never a flag (`-run-dir -allow-live` names a folder), `-h` asks for help only in a flag's place, a
+flag after the first argument that isn't one is an argument, and a flag sax-check checks (`-allow-live`,
+`-live-notice`, `-max-usd`, `-suite-dir`...) given twice is refused.

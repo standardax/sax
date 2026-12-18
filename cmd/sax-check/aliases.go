@@ -9,6 +9,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -135,6 +136,29 @@ var boolFlags = []string{"status-only", "accountless"}
 type pillarArgs struct {
 	flags map[string]string
 	rest  []string
+	fs    *flag.FlagSet // the command's flags (lineFlagSet), nil when sax-check doesn't parse them
+}
+
+// lineFlagSet is the flag set a pillar command's arguments go to: "check" for the default
+// check's, a command's (commandFlagSet), nil for none sax-check parses.
+func lineFlagSet(cmd string) *flag.FlagSet {
+	if cmd == "check" {
+		fs, _ := checkFlagSet(&options{})
+		return fs
+	}
+	if fs, ok := commandFlagSet(cmd); ok {
+		return fs
+	}
+	return nil
+}
+
+// help reports whether p's command line asks for its help: -h in a flag's place, never a flag's
+// value (a command sax-check doesn't parse: anywhere).
+func (p pillarArgs) help() bool {
+	if p.fs == nil {
+		return slices.ContainsFunc(p.rest, func(a string) bool { return slices.Contains([]string{"-h", "-help", "--help", "--h"}, a) })
+	}
+	return parseWith(p.fs, p.rest, p.fs.Name() == "mcp-auth").help
 }
 
 // flagName is arg's flag name and its value after "=", when arg is a flag: "-config=x" is
@@ -148,10 +172,12 @@ func flagName(arg string) (name, value string, hasValue, ok bool) {
 	return name, value, hasValue, name != ""
 }
 
-// takePillarFlags splits args into the flags in own (each at most once) and the rest. A new form
-// takes no "--": its command's flags follow its own directly.
-func takePillarFlags(args, own []string) (pillarArgs, error) {
-	p := pillarArgs{flags: map[string]string{}}
+// takePillarFlags splits args into the flags in own (each at most once) and the rest, the
+// arguments of cmd (lineFlagSet). A new form takes no "--": its command's flags follow its own
+// directly. A value of one of cmd's flags is never taken for a pillar flag (-run-dir -config is
+// a run folder named -config).
+func takePillarFlags(args, own []string, cmd string) (pillarArgs, error) {
+	p := pillarArgs{flags: map[string]string{}, fs: lineFlagSet(cmd)}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "--" {
@@ -160,6 +186,10 @@ func takePillarFlags(args, own []string) (pillarArgs, error) {
 		name, value, hasValue, ok := flagName(a)
 		if !ok || !slices.Contains(own, name) {
 			p.rest = append(p.rest, a)
+			if f := p.lookup(name); ok && f != nil && !hasValue && !isBoolFlag(f) && i+1 < len(args) {
+				i++ // its value, the command's
+				p.rest = append(p.rest, args[i])
+			}
 			continue
 		}
 		if _, dup := p.flags[name]; dup {
@@ -183,6 +213,14 @@ func takePillarFlags(args, own []string) (pillarArgs, error) {
 	return p, nil
 }
 
+// lookup is the command's flag name, nil when it has none (or sax-check doesn't parse it).
+func (p pillarArgs) lookup(name string) *flag.Flag {
+	if p.fs == nil {
+		return nil
+	}
+	return p.fs.Lookup(name)
+}
+
 // config is -config's file, else the one config in the current folder. A command asked for its
 // help (-h) needs none: "" when there's none to find.
 func (l lowering) config(p pillarArgs) (string, error) {
@@ -190,7 +228,7 @@ func (l lowering) config(p pillarArgs) (string, error) {
 		return c, nil
 	}
 	c, err := l.find()
-	if err != nil && helpAsked(p.rest) {
+	if err != nil && p.help() {
 		return "", nil
 	}
 	return c, err
@@ -238,7 +276,7 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 	rest := args[1:]
 	switch word {
 	case "discover", "preference", "experience":
-		if len(rest) > 0 && helpAsked(rest[:1]) {
+		if len(rest) > 0 && helpToken(rest[:1]) {
 			return op{Handler: "help", Args: []string{word}}, nil // <pillar> -h: its commands
 		}
 		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
@@ -252,7 +290,7 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 	}
 	switch word + " " + sub {
 	case "discover probe":
-		p, err := takePillarFlags(rest, []string{"config"})
+		p, err := takePillarFlags(rest, []string{"config"}, "check")
 		if err != nil {
 			return op{}, err
 		}
@@ -275,7 +313,7 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 	case "discover brief":
 		return op{}, errNotBuilt("discover brief (the authoring brief) isn't in this release: write the config from the product's docs and sax-check instructions")
 	case "preference run", "preference reclassify":
-		p, err := takePillarFlags(rest, []string{"config", "sax-dir", "inventory"})
+		p, err := takePillarFlags(rest, []string{"config", "sax-dir", "inventory"}, "pick")
 		if err != nil {
 			return op{}, err
 		}
@@ -297,7 +335,7 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 	case "experience record":
 		return op{}, errNotBuilt("experience record (grounding each case in a recorded reference run) isn't in this release: use experience samples import")
 	case "test ":
-		p, err := takePillarFlags(rest, []string{"config", "sax-dir"})
+		p, err := takePillarFlags(rest, []string{"config", "sax-dir"}, "test")
 		if err != nil {
 			return op{}, err
 		}
@@ -308,7 +346,7 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 		p.flags["config"], p.flags["mode"] = cfg, modeCases
 		return suiteOp(p.flags, "test", p.rest), nil
 	case "report rebuild":
-		p, err := takePillarFlags(rest, []string{"config"})
+		p, err := takePillarFlags(rest, []string{"config"}, "check")
 		if err != nil {
 			return op{}, err
 		}
@@ -327,7 +365,7 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 			cmd = word
 		}
 		own := []string{"config", "mode", "assert", "status-only", "sax-dir", "inventory", "accountless"}
-		p, err := takePillarFlags(rest, own)
+		p, err := takePillarFlags(rest, own, cmd)
 		if err != nil {
 			return op{}, err
 		}
@@ -362,7 +400,7 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 func (l lowering) lowerKeyless(rest []string) (op, error) {
 	// A config suite's cases run keyless with run's -keyless; a vendor.json's tasks in
 	// sax-check's keyless mode. -mode keyless runs a config suite's own tasks keyless.
-	p, err := takePillarFlags(rest, []string{"config", "sax-dir", "mode"})
+	p, err := takePillarFlags(rest, []string{"config", "sax-dir", "mode"}, "run")
 	if err != nil {
 		return op{}, err
 	}
@@ -579,7 +617,7 @@ func modernizeSuite(args []string, kindOf func(string) (string, error)) ([]strin
 	if len(own) > 0 && own[len(own)-1] == "--" {
 		own = own[:len(own)-1]
 	}
-	p, err := takePillarFlags(own, suiteFlags)
+	p, err := takePillarFlags(own, suiteFlags, "")
 	if err != nil || len(p.rest) > 0 {
 		return nil, false
 	}
@@ -707,12 +745,14 @@ func shownLine(args []string) string {
 		switch n, v, hasV, ok := flagName(a); {
 		case i > 0 && (args[i-1] == "-config" || args[i-1] == "--config"):
 			a = filepath.Base(a)
+		case prevOK && !prevHasV && sensitiveFlag(prev):
+			// A sensitive flag's value, whatever it looks like: a pasted key may start with "-",
+			// and the flag takes it as its value all the same.
+			a = shownSecrets(a)
 		case ok && n == "config" && hasV:
 			a = strings.SplitN(a, "=", 2)[0] + "=" + filepath.Base(v)
 		case ok && hasV && sensitiveFlag(n):
 			a = strings.SplitN(a, "=", 2)[0] + "=" + shownSecrets(v)
-		case !ok && prevOK && !prevHasV && sensitiveFlag(prev):
-			a = shownSecrets(a)
 		}
 		if strings.ContainsAny(a, " \t\"'") {
 			a = strconv.Quote(a)

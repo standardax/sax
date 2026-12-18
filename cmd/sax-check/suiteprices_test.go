@@ -17,7 +17,7 @@ func TestSuitePricesRefusedFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stderr bytes.Buffer
-	if code := suitePrices("run", []string{"-prices", p, "-max-usd", "2"}, &stderr); code != 2 || !strings.Contains(stderr.String(), "CUSTOM PRICE NOTICE") {
+	if code := suitePrices(parseCommand("run", []string{"-prices", p, "-max-usd", "2"}), &stderr); code != 2 || !strings.Contains(stderr.String(), "CUSTOM PRICE NOTICE") {
 		t.Errorf("unconfirmed: exit %d, %q", code, stderr.String())
 	}
 	for _, tc := range []struct {
@@ -30,12 +30,12 @@ func TestSuitePricesRefusedFirst(t *testing.T) {
 		{"run", []string{"-prices", filepath.Join(t.TempDir(), "missing.json")}},
 	} {
 		stderr.Reset()
-		if code := suitePrices(tc.cmd, tc.args, &stderr); code != 0 || stderr.Len() != 0 {
+		if code := suitePrices(parseCommand(tc.cmd, tc.args), &stderr); code != 0 || stderr.Len() != 0 {
 			t.Errorf("%s %v: exit %d, %q", tc.cmd, tc.args, code, stderr.String())
 		}
 	}
 	stderr.Reset()
-	if code := suitePrices("run", []string{"-prices", p, "-prices", p}, &stderr); code != 2 {
+	if code := suitePrices(parseCommand("run", []string{"-prices", p, "-prices", p}), &stderr); code != 2 {
 		t.Errorf("-prices twice: exit %d", code)
 	}
 }

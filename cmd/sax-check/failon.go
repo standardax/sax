@@ -300,57 +300,27 @@ func planUnknown(su runfiles.SummarySucceeded, recorded bool) string {
 	return ""
 }
 
-// keylessOp reports whether a suite operation runs keyless: -mode keyless, or run's -keyless.
+// keylessOp reports whether a suite operation runs keyless: -mode keyless, or run's -keyless (as
+// their parses read them).
 func keylessOp(o op) bool {
-	i := slices.Index(o.Args, "--")
-	if i < 0 {
-		return false
-	}
-	return flagValue(o.Args[:i], "mode") == modeKeyless || boolFlag(o.Args[i+1:], "keyless")
-}
-
-// boolFlag reports whether args set the bool flag name as Go's flag package reads it (-name,
-// --name, -name=<a strconv.ParseBool value>); a value it can't parse sets nothing (the command
-// refuses it).
-func boolFlag(args []string, name string) bool {
-	set := false
-	for _, a := range args {
-		if a == "--" {
-			break
-		}
-		if n, v, hasV, ok := flagName(a); ok && n == name {
-			if !hasV {
-				set = true
-			} else if b, err := strconv.ParseBool(v); err == nil {
-				set = b
-			}
-		}
-	}
-	return set
+	l := suiteLineOf(o)
+	return l.cmd.name != "" && (l.own.value("mode") == modeKeyless || l.cmd.on("keyless"))
 }
 
 // intFlag is the int flag name's value as Go's flag package reads it (strconv.ParseInt, base 0),
 // and whether it was given; a value it can't parse is given with ok false.
-func intFlag(args []string, name string) (n int, given, ok bool) {
-	for i := 0; i < len(args); i++ {
-		f, v, hasV, isFlag := flagName(args[i])
-		if !isFlag || f != name {
-			continue
-		}
-		if !hasV && i+1 < len(args) {
-			i++
-			v = args[i]
-		}
-		x, err := strconv.ParseInt(v, 0, strconv.IntSize)
-		n, given, ok = int(x), true, err == nil
+func intFlag(l cmdLine, name string) (n int, given, ok bool) {
+	if !l.given(name) {
+		return 0, false, false
 	}
-	return n, given, ok
+	x, err := strconv.ParseInt(l.value(name), 0, strconv.IntSize)
+	return int(x), true, err == nil
 }
 
 // opHarnesses are the harnesses a suite operation runs: -runners' (harness=model,...), else
 // -harness's, else sax's default.
-func opHarnesses(args []string) []string {
-	if r := flagValue(args, "runners"); r != "" {
+func opHarnesses(l cmdLine) []string {
+	if r := l.value("runners"); r != "" {
 		var hs []string
 		for _, kv := range strings.Split(r, ",") {
 			h, _, _ := strings.Cut(strings.TrimSpace(kv), "=")
@@ -360,54 +330,23 @@ func opHarnesses(args []string) []string {
 		}
 		return hs
 	}
-	if h := flagValue(args, "harness"); h != "" {
+	if h := l.value("harness"); h != "" {
 		return splitHarnesses(h)
 	}
 	return []string{harness.Default}
 }
 
-// suiteCommand is a suite operation's command ("run", "pick"), "" for another operation.
-func suiteCommand(o op) string {
-	if o.Handler != opSuite {
-		return ""
-	}
-	if i := slices.Index(o.Args, "--"); i >= 0 && i+1 < len(o.Args) {
-		return o.Args[i+1]
-	}
-	return ""
-}
-
-// suiteArgs are a suite operation's command's own flags (after "-- <command>"), nil for another.
-func suiteArgs(o op) []string {
-	if i := slices.Index(o.Args, "--"); o.Handler == opSuite && i >= 0 && i+2 <= len(o.Args) {
-		return o.Args[i+2:]
-	}
-	return nil
-}
-
-// flagValue is the last value of -name in args (after "--" for a suite operation), "" when absent.
-func flagValue(args []string, name string) string {
-	v := ""
-	for i := 0; i < len(args); i++ {
-		n, val, hasV, ok := flagName(args[i])
-		if !ok || n != name {
-			continue
-		}
-		if !hasV && i+1 < len(args) {
-			i++
-			val = args[i]
-		}
-		v = val
-	}
-	return v
-}
+// suiteCommand is a suite operation's command by its canonical name ("run", "pick"), found as
+// suite finds it (after "--", or its first argument that isn't its own flag), "" for another
+// operation.
+func suiteCommand(o op) string { return suiteLineOf(o).cmd.name }
 
 // casesPlan is what a config suite's run planned: each case selection.json says was selected (or
 // refused, capped or interrupted before it ran), on each harness of -harness, -n times; or, for
 // one case (-case without -n: one run, no selection.json), that case once on each harness. A case
 // the config skips isn't planned; an -id that matched no case leaves the plan unknown.
 func casesPlan(o op, dir string) ([]results.PlannedAttempts, []string, error) {
-	args := suiteArgs(o)
+	args := suiteLineOf(o).cmd
 	hs := opHarnesses(args)
 	n, nGiven, nOK := intFlag(args, "n")
 	if !nGiven {
@@ -415,7 +354,7 @@ func casesPlan(o op, dir string) ([]results.PlannedAttempts, []string, error) {
 	} else if !nOK || n < 1 {
 		return nil, hs, errors.New("-n isn't a count of runs: what was planned isn't known")
 	}
-	if c := flagValue(args, "case"); c != "" && !nGiven {
+	if c := args.value("case"); c != "" && !nGiven {
 		var plan []results.PlannedAttempts
 		for _, h := range hs {
 			plan = append(plan, results.PlannedAttempts{Task: c, Harness: h, Mode: modeKeyed, N: 1})
@@ -678,12 +617,14 @@ func takeFailOn(args []string) (failOn, []string, error) {
 	f := newFailOn()
 	var rest []string
 	minSet := false
+	vals := forwardedValues(args) // a forwarded flag's value is never --fail-on
 	for i := 0; i < len(args); i++ {
 		name, value, hasValue, ok := flagName(args[i])
 		if args[i] == "--" {
-			return f, append(rest, args[i:]...), nil
+			rest = append(rest, args[i:]...) // a suite's command's own arguments
+			break
 		}
-		if !ok || name != "fail-on" && name != "min-graded" {
+		if vals[i] || !ok || name != "fail-on" && name != "min-graded" {
 			rest = append(rest, args[i])
 			continue
 		}
@@ -728,8 +669,8 @@ func (f failOn) fits(o op) error {
 			return fmt.Errorf("--fail-on %s: a run measures experience metrics only", t.raw)
 		case c == "pick" && pillar != "preference":
 			return fmt.Errorf("--fail-on %s: a pick study measures preference metrics only", t.raw)
-		case c == "pick" && t.metric == h2hMetric && h2hOf(flagValue(suiteArgs(o), "study")) != "":
-			return fmt.Errorf("--fail-on %s: -study %s runs one order of a head-to-head; its win rate needs every order: leave -study out", t.raw, flagValue(suiteArgs(o), "study"))
+		case c == "pick" && t.metric == h2hMetric && h2hOf(suiteLineOf(o).cmd.value("study")) != "":
+			return fmt.Errorf("--fail-on %s: -study %s runs one order of a head-to-head; its win rate needs every order: leave -study out", t.raw, suiteLineOf(o).cmd.value("study"))
 		}
 	}
 	return nil
@@ -737,11 +678,7 @@ func (f failOn) fits(o op) error {
 
 // failOnDir is the run folder --fail-on reads: -run-dir of the operation (required).
 func failOnDir(o op) (string, error) {
-	args := o.Args
-	if i := slices.Index(args, "--"); i >= 0 && o.Handler == opSuite {
-		args = args[i+1:]
-	}
-	dir := flagValue(args, "run-dir")
+	dir := suiteLineOf(o).cmd.value("run-dir")
 	if o.Handler == opCheck {
 		p, _ := parsedCheck(o.Args) // as the check reads it: never another flag's value
 		dir = p.runDir

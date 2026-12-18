@@ -381,7 +381,7 @@ needs its row in the table, by hand.
 
 - `internal/checkcatalog`: 280 lines; imports runfiles.
 
-- `internal/cli`: 4.3k lines; imports bundle, detect, harness, inbox, llm, lock, manifest, mcpauth, measure, netguard, optin, price, proxy, rec, redact, runfiles, runner, sandbox, saxlock, saxrev, secrets, spendplan, srcscan, store, suite, textfmt, verdict.
+- `internal/cli`: 5.9k lines; imports bundle, detect, harness, inbox, llm, lock, manifest, mcpauth, measure, netguard, optin, price, proxy, rec, redact, runfiles, runner, sandbox, saxlock, saxrev, secrets, spendplan, srcscan, store, suite, textfmt, verdict.
 
 - `internal/conffmt`: 1.2k lines; imports nothing from the module.
 
