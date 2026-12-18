@@ -980,6 +980,7 @@ type Request (not comparable) struct
 	Harness bool `json:"harness_traffic,omitempty"`
 	Using []string `json:"using,omitempty"`
 	TokenURL bool `json:"token_url,omitempty"`
+	Polls int `json:"polls,omitempty"`
 	Error string `json:"error,omitempty"`
 	Unswapped []Unswapped `json:"unswapped,omitempty"`
 	Lookup string `json:"lookup,omitempty"`
