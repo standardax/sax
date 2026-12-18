@@ -1,10 +1,10 @@
 # sax-check: the check pack from a vendor.json
 
-Read this to measure a product from `vendor.json` without writing Go: the free probe on any public site, agent runs on yours or with its owner's consent ([how `sax-check`, `sax-check suite` and Go suites fit together](../README.md)). `sax-check` probes public surfaces, runs keyless or keyed tasks and pick studies, and reports every check by stage (**Find, Choose, Sign up, Connect, Run**) with quoted evidence and no scores.
+Read this to measure a product from `vendor.json` without writing Go: the free probe on any public site, agent runs on yours or with its owner's consent ([how `sax-check`'s commands and Go suites fit together](../README.md)). `sax-check` probes public surfaces, runs keyless or keyed tasks and pick studies, and reports every check by stage (**Find, Choose, Sign up, Connect, Run**) with quoted evidence and no scores.
 
 ```bash
 sh skills/sax-setup/install-sax-check.sh .       # in a checkout: the pinned release binary
-./.bin/sax-check -config vendor.json -static-only # free probe
+./.bin/sax-check discover probe -config vendor.json # free probe
 ./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd <approved>  # probe, keyless runs, pick
 ./.bin/sax-check -config vendor.json -keyed -run-dir runs/keyed -max-usd <approved>  # with credential.secret
 ./.bin/sax-check experience fix -config vendor.json ...    # prove fixes (docs/check/fix.md)
@@ -86,8 +86,8 @@ A keyed or accountless run passes when no real key is left in its workspace, the
 calls, and every API endpoint it called ended as expected: its last call a 2xx without a GraphQL error, or what the
 task's `expect` names ([`api-calls-succeed`](checks.md#run)). That's what "Passed" counts in each step's progress.
 Without an [outcome check](config.md#outcome-checks) on the program's output, a 200 with the wrong content passes. Keyless,
-only the key's safety decides. For the vendor's state read back, MCP tool calls, OAuth, stateful fixtures, Modal, or PR CI,
-graduate to a Go suite ([when to graduate](../README.md#when-to-graduate-from-vendorjson-to-a-go-suite), [authoring](../author/README.md)).
+only the key's safety decides. For the vendor's state, MCP, OAuth or fixtures, write cases as [config](config-v2.md); Modal or PR CI need Go
+([when to graduate](../README.md#when-to-graduate-from-config-to-a-go-suite)).
 
 ## What keyless can and can't show
 

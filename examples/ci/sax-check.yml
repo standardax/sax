@@ -70,7 +70,7 @@ jobs:
         run: |
           # 0: the report is written (findings are results); 1: the probe couldn't reach the network
           # or another step failed (the report's warnings say why); 2: a bad vendor.json.
-          "$RUNNER_TEMP/bin/sax-check" -config "$VENDOR_JSON" -static-only -run-dir "$RUNNER_TEMP/static"
+          "$RUNNER_TEMP/bin/sax-check" discover probe -config "$VENDOR_JSON" -run-dir "$RUNNER_TEMP/static"
       - name: Post the report
         if: always()
         run: |

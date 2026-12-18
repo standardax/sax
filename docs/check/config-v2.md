@@ -48,8 +48,8 @@ sax-check config schema     # the JSON Schema: point $schema or yaml-language-se
 ```
 
 Without `-config`, they use the one config file in the folder (`sax.yaml`, `sax.yml`, `sax.json` or
-`vendor.json`) and refuse when there are several. Every other command (`sax-check suite -mode cases -config
-sax.yaml -- validate`, `test`, `manifest`, `plan`, `run`) reads a v2 config as its expansion.
+`vendor.json`) and refuse when there are several. Every other command (`sax-check experience validate -config
+sax.yaml`, `test`, `experience manifest`, `plan`, `run`) reads a v2 config as its expansion.
 
 ## Fixes
 

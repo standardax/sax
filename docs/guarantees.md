@@ -2254,7 +2254,7 @@ Before any keyed attempt, `sax-check -keyed` checks the test account (`internal/
 
 ## The crawl
 
-`sax-check crawl` ([the site crawl](check/crawl.md)) asks a crawler for the vendor's public pages and keeps only some
+`sax-check discover crawl` ([the site crawl](check/crawl.md)) asks a crawler for the vendor's public pages and keeps only some
 of them in the run folder's `inventory.json`. These promises are about what sax keeps and where crawled text goes,
 the same for every crawler, and, for a hosted crawl service, where its key goes and what it may spend; how a crawler
 reaches a page is its own. The tests drive the crawl through a stand-in and a local fake of the service.
@@ -2277,14 +2277,14 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
   `TestScrubBeforeCut`). An inventory is read back at most 32 MiB and 1,000 pages, version 1 only, and cleaned and
   scrubbed again, a URL with a user, port, query or fragment dropped (`TestReadCleansAgain`, `TestReadRefuses`).
   A page is read in time linear in its size (`TestFilterPathologicalBody`).
-- `sax-check crawl` and `sax-check inventory` print counts, never a crawled title or excerpt; `-situations` prints them
+- `sax-check discover crawl` and `sax-check discover inventory` print counts, never a crawled title or excerpt; `-situations` prints them
   only as `untrusted_title` and `untrusted_text` in JSON, at most 15 pages, after a line saying they're untrusted
   (`TestCrawlCommand`, `TestInventoryCommand`, `TestSituations`).
 - `crawl.json` holds no body, excerpt or query string: a kept page's URL and status, a dropped page's scheme, host
   and path and the reason, and of a crawler's own lines only each call's method, path template, job ID, status and
   bytes (`TestCrawlJSONLines`, `TestCrawlerLinesRebuilt`). A crawler's failure writes `crawl.json` and never replaces an
   inventory already in the run folder (`TestCrawlErrorKeepsInventory`).
-- Nothing in a run's steps crawls: only `sax-check crawl` runs a crawl, and no other package imports it but
+- Nothing in a run's steps crawls: only `sax-check discover crawl` runs a crawl, and no other package imports it but
   `checkconfig`, which validates the crawl block's scope and runs none (`TestOnlyTheCrawlCommandCrawls`). The probe's `home_hosts` reads the home page it already read, and sends no
   request of its own (`TestHomeHosts`).
 - A hosted crawler's key goes only to its service's origin, fixed in its plugin, as a bearer header: no flag,
@@ -2298,7 +2298,7 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
   characters), before any title, excerpt, URL, line or error is cut (a body that may have been cut at 4 MiB loses
   its last word); a page
   whose canonical URL holds it, or the marker its replacement left, isn't kept, nor is a host holding it listed,
-  and sax-check crawl's output is scrubbed of it as written (`TestCrawlKeyScrubbedAfterNormalization`,
+  and sax-check discover crawl's output is scrubbed of it as written (`TestCrawlKeyScrubbedAfterNormalization`,
   `TestCrawlKeyAcrossCuts`, `TestCrawlKeyAtAHostedBodysCut`, `TestCrawlKeyScrubbedEndToEnd`, `TestCrawlErrorScrubbedBeforeCut`,
   `TestKeyScrubbedWriter`).
 - sax requests no URL a service returned: a next page is rebuilt from the origin, the job's ID and a growing number,

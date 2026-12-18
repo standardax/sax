@@ -1,14 +1,14 @@
-# Proving fixes from `vendor.json` (`sax-check suite`)
+# Proving fixes from `vendor.json` (`sax-check experience fix`)
 
-`sax-check suite` exposes the `sax.Main` suite commands (`run`, `fix`, `report`, `list`, `manifest`, `pick`, `judge`, `pin`, `accept`, `mcp-auth`) directly on the suite `vendor.json` describes, without writing Go. With `-mode pick`, `-inventory <file>` (before `--`) compares the pick prompts with a crawled inventory first and notes any shared wording, as a `sax-check` run does with its run folder's. (Validate `vendor.json` offline with `sax-check -config vendor.json -estimate-only`; `validate`, which checks a Go suite's source, is refused.) Its keyed runs don't list the MCP server's tools themselves as sax-check's keyed steps do ([keyed tool lists](checks.md#keyed-tool-lists)), so their records don't feed the MCP tool checks.
+`sax-check`'s Experience commands (`experience run`, `fix`, `list`, `manifest`; `report`, `judge`, `pin`, `accept`, `mcp-auth`; `preference run` for `pick`) run the `sax.Main` suite commands directly on the suite `vendor.json` describes, without writing Go. With `-mode pick`, `-inventory <file>` (before `--`) compares the pick prompts with a crawled inventory first and notes any shared wording, as a `sax-check` run does with its run folder's. (Validate `vendor.json` offline with `sax-check -config vendor.json -estimate-only`; `validate`, which checks a Go suite's source, is refused.) Its keyed runs don't list the MCP server's tools themselves as sax-check's keyed steps do ([keyed tool lists](checks.md#keyed-tool-lists)), so their records don't feed the MCP tool checks.
 
 ```bash
-./.bin/sax-check suite -config sax/vendor.json -mode keyed -sax-dir <sax> -- report -failures runs/first/keyed
-./.bin/sax-check suite -config sax/vendor.json -mode keyed -sax-dir <sax> -- run -case use/<task-id> -n 1 -run-dir runs/trial -max-usd 3 -pages https://docs.acme.example/=./out
-./.bin/sax-check suite -config sax/vendor.json -mode keyed -sax-dir <sax> -- fix -case use/<task-id> -run-dir runs/fix-docs -n 20 -history runs/first/keyed -max-usd 30 -pages https://docs.acme.example/=./out
+./.bin/sax-check report -config sax/vendor.json -sax-dir <sax> -failures runs/first/keyed
+./.bin/sax-check experience run -config sax/vendor.json -sax-dir <sax> -case use/<task-id> -n 1 -run-dir runs/trial -max-usd 3 -pages https://docs.acme.example/=./out
+./.bin/sax-check experience fix -config sax/vendor.json -sax-dir <sax> -case use/<task-id> -run-dir runs/fix-docs -n 20 -history runs/first/keyed -max-usd 30 -pages https://docs.acme.example/=./out
 ```
 
-Case IDs match `use/<task-id>`. Pass the same `-mode` that produced the saved runs when calling `judge` or `report`. Without `-max-usd`, `run`, `fix` and `pick` default to a `$10` budget. `-mode keyless` injects `-keyless` on `run` and refuses `fix`. Commands that read or update `sax.lock` (`pin`, `accept`, `list`, `manifest`, `judge`) use `vendor.json`'s folder as `-suite-dir` so lock updates persist beside `vendor.json`.
+Case IDs match `use/<task-id>`. Pass the same `-mode` that produced the saved runs when calling `judge` or `report` (a vendor.json of tasks is `keyed` by itself; `-mode keyless` or `accountless` otherwise). Without `-max-usd`, `run`, `fix` and `pick` default to a `$10` budget. `-mode keyless` injects `-keyless` on `run` and refuses `fix`. Commands that read or update `sax.lock` (`pin`, `accept`, `list`, `manifest`, `judge`) use `vendor.json`'s folder as `-suite-dir` so lock updates persist beside `vendor.json`.
 
 ## Keyed assertions and `-assert`
 
@@ -32,6 +32,6 @@ A [judged outcome](config.md#a-judged-outcome) is blind to the arm: every run of
 
 ## Frozen-cases rule
 
-Keep `vendor.json` in its own folder (such as `sax/vendor.json`) with `runs/` in `.gitignore`. Before `sax-check suite` creates `runs/.build/`, it checks that `runs/.build/` is gitignored inside git repositories. Before `fix` starts, it checks git status and diff against `-base` (default `main`, else `master`) on `vendor.json`'s folder and any task `repo` folders, refusing uncommitted or branch changes and refusing `-base HEAD`. Commit `sax/` clean before editing your product, and pass that commit as `-base` when working on a feature branch. Outside git, it warns that the frozen-cases check was skipped.
+Keep `vendor.json` in its own folder (such as `sax/vendor.json`) with `runs/` in `.gitignore`. Before `sax-check experience fix` (or `run`) creates `runs/.build/`, it checks that `runs/.build/` is gitignored inside git repositories. Before `fix` starts, it checks git status and diff against `-base` (default `main`, else `master`) on `vendor.json`'s folder and any task `repo` folders, refusing uncommitted or branch changes and refusing `-base HEAD`. Commit `sax/` clean before editing your product, and pass that commit as `-base` when working on a feature branch. Outside git, it warns that the frozen-cases check was skipped.
 
-For the vendor's state read back, MCP tool calls, OAuth, stateful fixtures, Modal or PR CI, write a Go suite ([when to graduate](../README.md#when-to-graduate-from-vendorjson-to-a-go-suite), [author](../author/README.md)).
+For the vendor's state read back, MCP tool calls, OAuth or stateful fixtures, write the cases as a [config](config-v2.md); Modal or PR-scoped CI need a Go suite ([when to graduate](../README.md#when-to-graduate-from-config-to-a-go-suite), [author](../author/README.md)).

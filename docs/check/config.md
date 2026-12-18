@@ -42,7 +42,7 @@ runnable example with every section: [`examples/check/vendor.json`](../../exampl
   The live-key notice states what the run would use: the key's reference (never its value), where the proxy sends it, the guards and the model spend cap (`-max-usd`; it doesn't cap what the key spends at the vendor), and a code for those facts.
   `-keyed -estimate-only` prints it and needs neither flag; `sax-check live-notice -config vendor.json -max-usd <cap> [-json]` prints it too.
   A command with `-allow-live` and no code, or another notice's code, exits 2 before anything runs and prints its own notice, so a person sees the notice in an earlier command's output before a live key is used:
-  a changed key, host, guard or cap is a new code. The code is no secret and authenticates nothing. `sax-check suite` (`-mode keyed` and `-mode cases`) checks it the same way, on `run`, `fix` and `validate -live`.
+  a changed key, host, guard or cap is a new code. The code is no secret and authenticates nothing. `sax-check experience run` and `fix` (on tasks or cases) check it the same way, on `run`, `fix` and `validate -live`.
 - `placement`: where the proxy swaps the key's placeholder, and nowhere else ([placement](../author/credentials.md#placement-where-each-part-goes)):
   `["header:Authorization"]`, `["header:x-api-key"]`, `["basic:user"]`, `["query:api_key"]`, `["body:api_key"]`. Without it,
   what `api.auth` names (`bearer` or another scheme, such as `token`: `header:Authorization`; `basic`: either Basic component; `header:<name>`;
@@ -94,7 +94,7 @@ within the key's hosts, and the run folder's `preflight/` keeps the redacted rec
 - The result is `report.json`'s `preflight` (`result`: `pass`, `setup_failure`, `inconclusive` or `skipped`, a
   `message`, and each check's method, URL without its query, status and reason) and the run folder's
   `preflight.json`, which `-report` reads; the checklist shows it as `account-preflight`.
-- **`sax-check suite -mode keyed -- run` (or `fix`)** runs the declared checks once, before its first run, into
+- **`sax-check experience run` (or `fix`)** runs the declared checks once, before its first run, into
   `-run-dir`'s `preflight.json` and `preflight/`: not under `-estimate-only`, and not the default check, which needs
   the static probe `suite` doesn't take (without a declaration it's skipped). A block exits 1 with no run started.
   Config suites declare checks per credential ([config suites](config-suites.md#the-preflight)).
@@ -228,7 +228,7 @@ shape the agent creates or reads aren't recognized wherever they turn up.
   case with setup and cleanup steps ([per-run vendor state](../author/vendor-state.md#a-config-suite-case-of-its-own)),
   which also keeps such wording out of the prompt. Runs on other machines are held only with `-locks` naming a
   locker they share: `exec:///path/to/hook` (a command your service provides, [a lock hook](../extend/storage.md#a-lock-hook))
-  or `gs://bucket/prefix`; `sax-check suite` takes `-locks` after `--`, as sax's `run` does.
+  or `gs://bucket/prefix`; `sax-check experience run` takes `-locks` as sax's `run` does.
 - `limits.usd` caps each run (default 1.5), and the estimate never counts a run above it; `limits.turns` (default 2) and
   `limits.timeout_minutes` (default 12) cap each run's turns and time. `limits.parallel` lowers `-parallel` (never raises
   it) for an API that rate-limits one key tightly: a run the vendor answered 429 when the agent's own requests don't
@@ -283,8 +283,8 @@ Replace any of them for every task with a top-level `wording` block, or for one 
 
 `sax-check -config vendor.json -estimate-only` prints each task's wording, in each mode the command would run, as the
 agent gets it, then each added part with where it came from: `default`, or the field that set or emptied it
-(`tasks[0].closing`, `wording.keyless_hint`). `-json` has them as `prompts`. `sax-check suite -config vendor.json -mode
-keyed -- manifest` prints the same block for its mode before the manifest. They warn, and runs go ahead, when:
+(`tasks[0].closing`, `wording.keyless_hint`). `-json` has them as `prompts`. `sax-check experience manifest -config
+vendor.json` prints the same block for its mode before the manifest. They warn, and runs go ahead, when:
 
 - a wording no longer names the key's variable (an override dropped or replaced where the key is);
 - a keyless override no longer says the key may be turned down (refused, rejected, not active yet, may not work…);
@@ -391,7 +391,7 @@ deliverable in the prompt and in `deliverable`, so there's one program to read:
   `program_output`, `judge`, `workspace`, `response`, `reply` or `other`), and report.json's `outcomes` gives each keyed and
   accountless run's verdict and `decided_by` ([`task-outcome`](checks.md#run)). `program_output`, or a calibrated
   judge, counts as the outcome checked (`outcome_checked`); a task without `outcome` reads `decided_by: status`.
-- Under `sax-check suite` (`fix`), the outcome decides by default (`-assert task-outcome`); `-assert` naming another
+- Under `sax-check experience fix`, the outcome decides by default (`-assert task-outcome`); `-assert` naming another
   check makes the outcome advise ([fix](fix.md)).
 - Reading the vendor's state back after the session needs a config suite's grading commands or a Go suite for now.
 
@@ -454,7 +454,7 @@ A task done without the API (a local dev server's test, a library that runs offl
 true`. The key is still in the environment, and the prompt says it's there if needed. A run that never calls the API
 isn't failed for it: there's no "the API answered" requirement, and the checks that read the agent's calls to the API
 don't apply. Its [outcome check](#outcome-checks), required with `key_optional`, decides the run alone. Calls it does
-make are read as in any keyed run. Under `sax-check suite -assert` with another check deciding, the outcome only
+make are read as in any keyed run. Under `sax-check experience fix -assert` with another check deciding, the outcome only
 advises, so the API must answer one of the agent's calls again.
 
 ```json
@@ -565,7 +565,7 @@ pick rows read Not configured.
 
 ## The site crawl
 
-`crawl` is the scope and caps of [`sax-check crawl`](crawl.md), all optional; it holds no crawler, key or price.
+`crawl` is the scope and caps of [`sax-check discover crawl`](crawl.md), all optional; it holds no crawler, key or price.
 
 ```json
 "crawl": {"seeds": ["https://www.acme.example/customers"], "include_hosts": ["blog.acme.example"],

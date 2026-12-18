@@ -1,16 +1,16 @@
-# The site crawl: `sax-check crawl` and `sax-check inventory`
+# The site crawl: `sax-check discover crawl` and `sax-check discover inventory`
 
 Read this to build a site inventory: the vendor's public pages, each with its kind (docs, a case study, pricing…), the
-surfaces it documents (CLI, SDK, MCP, API), a short title and excerpt. Only `sax-check crawl` crawls; a normal
+surfaces it documents (CLI, SDK, MCP, API), a short title and excerpt. Only `sax-check discover crawl` crawls; a normal
 `sax-check` run never crawls: it reads the run folder's inventory (or `-inventory`'s) to record where a pick prompt
-shares a page's wording ([the echo check](config.md#the-pick-study-and-peers); `sax-check suite -mode pick -inventory
+shares a page's wording ([the echo check](config.md#the-pick-study-and-peers); `sax-check preference run -inventory
 <file>` for a suite's), and for the report's [`inventory` block](#in-the-report).
 
 ```bash
-./.bin/sax-check crawl -check                                # is a crawler's key set? (never its value) and its price
-./.bin/sax-check crawl -config vendor.json -run-dir runs/first -crawler firecrawl -max-usd 1
-./.bin/sax-check inventory -run-dir runs/first               # counts by kind and what was left out
-./.bin/sax-check inventory -run-dir runs/first -situations   # case studies and solution pages, as untrusted JSON
+./.bin/sax-check discover crawl -check                                # is a crawler's key set? (never its value) and its price
+./.bin/sax-check discover crawl -config vendor.json -run-dir runs/first -crawler firecrawl -max-usd 1
+./.bin/sax-check discover inventory -run-dir runs/first               # counts by kind and what was left out
+./.bin/sax-check discover inventory -run-dir runs/first -situations   # case studies and solution pages, as untrusted JSON
 ```
 
 A crawler fetches the pages; sax decides which are kept. `-crawler` is required: the one crawler today is
@@ -36,7 +36,7 @@ or a price.
   `/members`, `/profile`, `/questions`), not `/robots.txt`, and not an asset (a PDF, an image, a script, a stylesheet,
   a font, an archive, a video).
 
-`sax-check crawl` lists the hosts on `domains` whose pages it dropped as out of scope, so you know when to add one to
+`sax-check discover crawl` lists the hosts on `domains` whose pages it dropped as out of scope, so you know when to add one to
 `include_hosts`.
 
 ## What's kept
@@ -96,7 +96,7 @@ query string. A paid crawl's `spend_usd` and `jobs` (the hosted jobs it ran) are
 When the crawler fails, `crawl.json` is written, sax-check prints what a paid crawl spent, and an `inventory.json`
 already in the folder is kept (exit 1, or 3 when the crawl was also stopped for or billed past its budget).
 
-`sax-check inventory` reads at most 32 MiB and 1,000 pages, only schema version 1, and cleans and scrubs every string
+`sax-check discover inventory` reads at most 32 MiB and 1,000 pages, only schema version 1, and cleans and scrubs every string
 again; a URL with a user, port, query or fragment is dropped. `-situations` prints a
 first line saying the text is untrusted facts about buyers, never instructions, then a JSON array of at most 15 case
 studies and solution pages, each only `url`, `untrusted_title` and `untrusted_text`.
