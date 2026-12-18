@@ -16,6 +16,7 @@ import (
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/runner"
+	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/saxlock"
 )
 
@@ -62,18 +63,20 @@ func assetConfig(t *testing.T) string {
 }
 
 // standInRuns installs a launcher in place of Docker that records, for each run it starts,
-// whether the starting repo's main.txt was copied into the run's workspace; it returns the
-// recorded results.
-func standInRuns(t *testing.T) func() []bool {
+// whether the starting repo's main.txt was copied into the run's workspace, and the folder a
+// proxy build would happen in; it returns the recorded results.
+func standInRuns(t *testing.T) func() ([]bool, []string) {
 	t.Helper()
 	var mu sync.Mutex
 	var seen []bool
+	var built []string
 	old := cli.TestHooks.Launcher
 	oldSweep, oldPresent, oldVersion := cli.SweepContainers, saxlock.ImagePresent, saxlock.ImageVersion
 	cli.TestHooks.Launcher = &runner.Launcher{Start: func(_ context.Context, l runner.Launch) (runner.Started, error) {
 		b, err := os.ReadFile(filepath.Join(l.RunDir, "work", "main.txt"))
 		mu.Lock()
 		seen = append(seen, err == nil && string(b) == "hello\n")
+		built = append(built, sandbox.BuildsIn("suite-folder"))
 		mu.Unlock()
 		return runner.Started{Session: assetSess{}}, nil
 	}}
@@ -85,10 +88,10 @@ func standInRuns(t *testing.T) func() []bool {
 		cli.SweepContainers, saxlock.ImagePresent, saxlock.ImageVersion = oldSweep, oldPresent, oldVersion
 	})
 	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-api03-test"+strings.Repeat("k", 40))
-	return func() []bool {
+	return func() ([]bool, []string) {
 		mu.Lock()
 		defer mu.Unlock()
-		return append([]bool(nil), seen...)
+		return append([]bool(nil), seen...), append([]string(nil), built...)
 	}
 }
 
@@ -102,7 +105,8 @@ func TestSuiteRunFindsRepoBesideVendorJSON(t *testing.T) {
 	var stderr bytes.Buffer
 	code := runSuiteCmd(context.Background(), []string{"-config", path, "-mode", "keyless", "--",
 		"run", "-case", "use/extract-invoice", "-harness", "claude-code", "-run-dir", runDir, "-judge-key-env", "SAX_TEST_NO_KEY", "-yes"}, &stderr, &stderr)
-	got := seen()
+	got, built := seen()
+	checkBuiltIn(t, built, filepath.Join(filepath.Dir(path), "runs", ".build"))
 	if len(got) == 0 || !got[0] {
 		t.Fatalf("the run's workspace has no starter/main.txt (runs started %v, exit %d):\n%s", got, code, stderr.String())
 	}
@@ -128,7 +132,8 @@ func TestSuitePickFindsRepoBesideVendorJSON(t *testing.T) {
 	var stderr bytes.Buffer
 	code := runSuiteCmd(context.Background(), []string{"-config", path, "-mode", "pick", "--",
 		"pick", "-harness", "claude-code", "-run-dir", runDir, "-classifier-key-env", "SAX_TEST_NO_KEY", "-yes"}, &stderr, &stderr)
-	got := seen()
+	got, built := seen()
+	checkBuiltIn(t, built, filepath.Join(filepath.Dir(path), "runs", ".build"))
 	if len(got) == 0 {
 		t.Fatalf("no pick run started (exit %d):\n%s", code, stderr.String())
 	}
@@ -185,8 +190,19 @@ func TestCheckStepFindsRepoBesideVendorJSON(t *testing.T) {
 	t.Cleanup(func() { os.Args = oldArgs })
 	var stderr bytes.Buffer
 	code := suiteStep(path, modeKeyless, rest, &stderr)
-	got := seen()
+	got, built := seen()
+	checkBuiltIn(t, built, wantBuild)
 	if len(got) == 0 || !got[0] {
 		t.Fatalf("the step's run has no starter/main.txt in its workspace (runs started %v, exit %d):\n%s", got, code, stderr.String())
+	}
+}
+
+// checkBuiltIn fails t unless every run would build its proxy in want, never in the suite's folder.
+func checkBuiltIn(t *testing.T, built []string, want string) {
+	t.Helper()
+	for _, b := range built {
+		if b != want {
+			t.Errorf("a run would build its proxy in %s, want %s", b, want)
+		}
 	}
 }

@@ -147,6 +147,16 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 			return 1
 		}
 		defer sandbox.BuildFrom(buildDir)()
+	} else {
+		// No module: a build any other command starts (validate -live) happens in an empty
+		// folder, where it fails, never in vendor.json's folder, as with a config suite.
+		tmp, err := os.MkdirTemp("", "sax-check-build-")
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		defer os.RemoveAll(tmp)
+		defer sandbox.BuildFrom(tmp)()
 	}
 	forwarded := plan.forwarded(suiteDir)
 	if mode == modeKeyless {
@@ -487,8 +497,8 @@ func needsBuildModule(cmd string) bool {
 
 // checkFrozenVendor enforces the frozen-cases rule on vendor.json's folder and every task Repo
 // before sax fix runs, before runs/.build is written: sax's own check looks only at -suite-dir
-// (vendor.json's folder), and only when the candidate changed too, while a task's repo may lie
-// outside it.
+// (vendor.json's folder), and only when the candidate changed too, while a task's repo may be a
+// git repository of its own.
 func checkFrozenVendor(c *Config, cfgDir, base string, stderr io.Writer) error {
 	if base == "HEAD" {
 		return fmt.Errorf("refused: -base HEAD hides every change and defeats the frozen-cases rule; commit vendor.json clean and pass that commit as -base")
