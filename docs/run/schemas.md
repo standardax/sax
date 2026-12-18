@@ -748,6 +748,7 @@ Classification is one pick run, saved as classification.json in its folder (the 
 | `schema_version`, omitempty | number | SchemaVersion is the run folder's schema version the file was written in (results.SchemaVersion); a file without one isn't read. |
 | `study` | string | the study's name |
 | `segment`, omitempty | string | the study's segment, if it has segments |
+| `candidates`, omitempty | array of string | Candidates are a head-to-head's candidates in the order its question named them; absent for an open prompt, and in classifications from before they were recorded. |
 | `prompt` | string | the prompt's ID |
 | `harness` | string | the harness that answered |
 | `model`, omitempty | string | its model |
