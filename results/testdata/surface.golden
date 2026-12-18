@@ -682,6 +682,7 @@ type PickCoverage (comparable) struct
 	Picked int `json:"picked"`
 	Orders int `json:"orders,omitempty"`
 	OrdersRun int `json:"orders_run,omitempty"`
+	Mismatch string `json:"mismatch,omitempty"`
 type PickEvidence (not comparable) struct
 	Product string `json:"product"`
 	InSearch Proportion `json:"in_search"`
@@ -966,6 +967,8 @@ type Report (not comparable) struct
 	PickRuns int `json:"pick_runs,omitempty"`
 	PickIncomplete int `json:"pick_incomplete,omitempty"`
 	PickUnclassified int `json:"pick_unclassified,omitempty"`
+	PickAnswered *int `json:"pick_answered,omitempty"`
+	PickSkipped int `json:"pick_skipped,omitempty"`
 	HeadToHeads []HeadToHeadResult `json:"head_to_heads,omitempty"`
 	PickCoverage []PickCoverage `json:"pick_coverage,omitempty"`
 	PickPromptChecks *PickPromptChecks `json:"pick_prompt_checks,omitempty"`
@@ -1257,6 +1260,7 @@ type SummaryPreference (not comparable) struct
 	Runs int `json:"runs"`
 	Classified int `json:"classified"`
 	Unclassified int `json:"unclassified"`
+	Answered *int `json:"answered,omitempty"`
 	Picked int `json:"picked"`
 	Share *float64 `json:"share"`
 	Named *int `json:"named,omitempty"`
