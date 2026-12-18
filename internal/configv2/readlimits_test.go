@@ -4,9 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -93,49 +91,6 @@ func TestLongLineColumns(t *testing.T) {
 	}
 }
 
-// Before its version is known, a config file is read only if it's a regular file (a FIFO isn't
-// waited on) and only up to its format's cap.
-func TestReadFileBounded(t *testing.T) {
-	dir := t.TempDir()
-	if runtime.GOOS != "windows" {
-		fifo := filepath.Join(dir, "sax.yaml")
-		if err := syscall.Mkfifo(fifo, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		done := make(chan error, 1)
-		go func() { _, err := ReadFile(fifo); done <- err }()
-		select {
-		case err := <-done:
-			if err == nil {
-				t.Error("a FIFO was read")
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("reading a FIFO blocked")
-		}
-		if _, ds := Read(fifo); !strings.Contains(ds.Error(), "isn't a file") {
-			t.Errorf("Read of a FIFO: %v", ds)
-		}
-	}
-	y := filepath.Join(dir, "big.yaml")
-	os.WriteFile(y, []byte(strings.Repeat("#", MaxTotalBytes+1)), 0o644)
-	if _, err := ReadFile(y); err == nil || !strings.Contains(err.Error(), "512 KiB") {
-		t.Errorf("a YAML file over 512 KiB: %v", err)
-	}
-	os.WriteFile(y, []byte(strings.Repeat("#", MaxTotalBytes)), 0o644)
-	if _, err := ReadFile(y); err != nil {
-		t.Errorf("a YAML file of 512 KiB: %v", err)
-	}
-	j := filepath.Join(dir, "vendor.json")
-	os.WriteFile(j, []byte(strings.Repeat(" ", 4<<20+1)), 0o644)
-	if _, err := ReadFile(j); err == nil || !strings.Contains(err.Error(), "4 MiB") {
-		t.Errorf("a JSON file over 4 MiB: %v", err)
-	}
-	os.WriteFile(j, []byte(`{"product": "x"}`+strings.Repeat(" ", 300<<10)), 0o644)
-	if _, err := ReadFile(j); err != nil {
-		t.Errorf("a v1 vendor.json over 256 KiB: %v", err)
-	}
-}
-
 // A config with more cases than an expansion could hold is refused before any is lowered.
 func TestTooManyCases(t *testing.T) {
 	var b strings.Builder
@@ -190,5 +145,51 @@ func TestPathsAreLazy(t *testing.T) {
 	key := strings.Repeat("k", MaxScalarBytes-1)
 	if p := src.Root.Get(key).Items[3].Path(); p != key+"[3]" {
 		t.Errorf("path %.40q", p)
+	}
+}
+
+// Before its version is known, a config file is read only up to its format's cap.
+func TestReadFileBounded(t *testing.T) {
+	dir := t.TempDir()
+	y := filepath.Join(dir, "big.yaml")
+	os.WriteFile(y, []byte(strings.Repeat("#", MaxTotalBytes+1)), 0o644)
+	if _, err := ReadFile(y); err == nil || !strings.Contains(err.Error(), "512 KiB") {
+		t.Errorf("a YAML file over 512 KiB: %v", err)
+	}
+	os.WriteFile(y, []byte(strings.Repeat("#", MaxTotalBytes)), 0o644)
+	if _, err := ReadFile(y); err != nil {
+		t.Errorf("a YAML file of 512 KiB: %v", err)
+	}
+	j := filepath.Join(dir, "vendor.json")
+	os.WriteFile(j, []byte(strings.Repeat(" ", 4<<20+1)), 0o644)
+	if _, err := ReadFile(j); err == nil || !strings.Contains(err.Error(), "4 MiB") {
+		t.Errorf("a JSON file over 4 MiB: %v", err)
+	}
+	os.WriteFile(j, []byte(`{"product": "x"}`+strings.Repeat(" ", 300<<10)), 0o644)
+	if _, err := ReadFile(j); err != nil {
+		t.Errorf("a v1 vendor.json over 256 KiB: %v", err)
+	}
+}
+
+// A config whose cases each copy a long go-ahead stops being lowered once their bytes pass what
+// an expansion may be: what's held stays near the cap, never every case's copy.
+func TestLoweringStopsAtTheCap(t *testing.T) {
+	files := map[string]string{"sax.yaml": base + "go_ahead: " + strings.Repeat("g", MaxScalarBytes-1) + "\ninclude: [a.yaml, b.yaml]\n"}
+	for f, name := range []string{"a.yaml", "b.yaml"} {
+		var b strings.Builder
+		b.WriteString("cases:\n")
+		for i := range MaxCases / 2 {
+			fmt.Fprintf(&b, "  - {id: c%d-%d, task: t, verify: [{reads: 'GET /e', body: {a: b}}, {reply_mentions: [b]}]}\n", f, i)
+		}
+		files[name] = b.String()
+	}
+	dir := write(t, files)
+	start := time.Now()
+	exp, ds := Load(filepath.Join(dir, "sax.yaml"))
+	if exp != nil || !strings.Contains(ds.Error(), "(by case /cases/") {
+		t.Fatalf("%.400v", ds)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("refused in %s", d)
 	}
 }

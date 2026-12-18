@@ -328,8 +328,7 @@ func readCapped(open func() (*os.File, error), name string, limit int) ([]byte, 
 
 // Before its version is known, a config file is read up to the most either format may be: a
 // v1 vendor.json (JSON) to 4 MiB, a YAML file (only ever v2) to the most a whole v2 config may
-// be, includes and all (a flattened config is one file). v2's own limits apply once it's read
-// as v2.
+// be, includes and all. v2's own limits (MaxFileBytes a file) apply once it's read as v2.
 const (
 	maxJSONBeforeDetect = 4 << 20
 	maxYAMLBeforeDetect = MaxTotalBytes

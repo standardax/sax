@@ -30,6 +30,25 @@ func (w *capWriter) Write(p []byte) (int, error) {
 	return w.buf.Write(p)
 }
 
+// countWriter counts what's written to it, up to max: past it, it stops the write.
+type countWriter struct{ n, max int }
+
+func (w *countWriter) Write(p []byte) (int, error) {
+	if w.n += len(p); w.n > w.max {
+		return len(p), errTooLarge
+	}
+	return len(p), nil
+}
+
+// writtenSize is how many bytes v takes as the document writes it (at depth 0), counted up to
+// max+1 and no further.
+func writtenSize(v any, max int) int {
+	w := &countWriter{max: max}
+	e := &docWriter{w: w}
+	e.value(v, 0)
+	return w.n
+}
+
 // writeDocument writes v as encoding/json's Encoder does with SetEscapeHTML(false) and
 // SetIndent("", "  ") (the same bytes, the final newline too), a value at a time, so the writer
 // can stop it: the expansion's document is never built whole beside the bytes.
@@ -192,7 +211,7 @@ func (e *docWriter) value(v any, depth int) {
 			return
 		}
 		if rv.Type().Key().Kind() != reflect.String {
-			e.scalar(v)
+			e.indented(v, depth)
 			return
 		}
 		if rv.Len() == 0 {
@@ -215,7 +234,29 @@ func (e *docWriter) value(v any, depth int) {
 		}
 		e.newline(depth)
 		e.str("}")
+	case reflect.Struct:
+		e.indented(v, depth)
 	default:
 		e.scalar(v)
 	}
+}
+
+// indented writes v as the Encoder writes a nested value: encoded, then indented at depth.
+func (e *docWriter) indented(v any, depth int) {
+	var b, out bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		if e.err == nil {
+			e.err = err
+		}
+		return
+	}
+	if err := json.Indent(&out, bytes.TrimRight(b.Bytes(), "\n"), strings.Repeat("  ", depth), "  "); err != nil {
+		if e.err == nil {
+			e.err = err
+		}
+		return
+	}
+	e.bytes(out.Bytes())
 }

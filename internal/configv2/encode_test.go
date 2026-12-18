@@ -64,6 +64,11 @@ func TestWriteDocumentMatchesEncoder(t *testing.T) {
 		"nested", newObj("o", newObj("k", []any{newObj(), newObj("x", "y")})),
 		"nilobj", (*obj)(nil),
 		"nilmarshaler", (*nilMarshaler)(nil),
+		"struct", struct {
+			A int
+			B []int
+		}{1, []int{2, 3}},
+		"intmap", map[int]string{2: "b", 1: "a"},
 	)
 	if got, want := written(t, tree), reference(t, tree); !bytes.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", got, want)

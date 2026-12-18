@@ -47,15 +47,15 @@ var dateRE = regexp.MustCompile(`^date([+-][0-9]+)?$`)
 // template outside the grammar is an error.
 func parseTemplates(s string) ([]part, error) {
 	var out []part
-	lit := func(t string) {
-		if t == "" {
-			return
+	// Literal text is gathered in a builder and written as one part before each template and at
+	// the end: never re-copied once per piece.
+	var pending strings.Builder
+	lit := func(t string) { pending.WriteString(t) }
+	flush := func() {
+		if pending.Len() > 0 {
+			out = append(out, part{lit: pending.String()})
+			pending.Reset()
 		}
-		if len(out) > 0 && out[len(out)-1].t == nil {
-			out[len(out)-1].lit += t
-			return
-		}
-		out = append(out, part{lit: t})
 	}
 	for s != "" {
 		i := strings.Index(s, "{{")
@@ -79,9 +79,11 @@ func parseTemplates(s string) ([]part, error) {
 			return nil, err
 		}
 		t.src = s[:m[1]]
+		flush()
 		out = append(out, part{t: t})
 		s = s[m[1]:]
 	}
+	flush()
 	return out, nil
 }
 

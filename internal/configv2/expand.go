@@ -330,6 +330,7 @@ func (e *expander) expand() *obj {
 	e.topGuards(r.Get("guards"), r.Get("allow"))
 
 	var cases []any
+	spent := 0 // the lowered cases' bytes, as the document writes them
 	ids := map[string]*Node{}
 	// Every case expands to far more than MaxExpansionBytes/MaxCases bytes, so a config with
 	// more could never fit: it's refused before any is lowered, never built whole first.
@@ -353,6 +354,14 @@ func (e *expander) expand() *obj {
 		if cv := e.caseOf(c, ptr); cv != nil {
 			e.mark(ptr, c)
 			cases = append(cases, cv)
+			// Each case's bytes count as it's lowered: once they pass what an expansion may be,
+			// the rest aren't lowered (what's held stays near the cap, never every case's copy
+			// of a long go-ahead).
+			if spent += writtenSize(cv, MaxExpansionBytes-spent+1); spent > MaxExpansionBytes {
+				e.d.errAt(r.Get("cases"), "V-LIMIT", fmt.Sprintf("the expansion is over the %d MiB a config may be (by case %s)", MaxExpansionBytes>>20, ptr),
+					"split the suite into two configs")
+				return nil
+			}
 		}
 	}
 	e.finishGuards()
