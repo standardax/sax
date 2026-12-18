@@ -357,7 +357,10 @@ func runOwnJSON(ctx context.Context, args []string, notes []string, stdout, stde
 		withFailedCheck(&env, text)
 	}
 	if json.Valid([]byte(text)) && text != "" {
-		fmt.Fprintln(stdout, text)
+		if !reportJSON(o) {
+			notes = nil // a document (a schema, an expansion) is never changed
+		}
+		fmt.Fprintln(stdout, withWarnings(text, notes))
 	} else {
 		res := result{OK: code == 0, Exit: code, Command: shownLine(args), Output: []string{}, Log: env.lines, Warnings: env.Warnings}
 		if text != "" {
@@ -372,6 +375,37 @@ func runOwnJSON(ctx context.Context, args []string, notes []string, stdout, stde
 		printJSONLine(stderr, env)
 	}
 	return code
+}
+
+// reportJSON reports whether o's own JSON is a report a warning may join (doctor, instructions,
+// config check), not a document (config schema, expand, flatten, pack).
+func reportJSON(o op) bool {
+	switch o.Handler {
+	case "doctor", "instructions":
+		return true
+	case opConfig:
+		return len(o.Args) > 0 && o.Args[0] == "check"
+	}
+	return false
+}
+
+// withWarnings is a command's own JSON with notes as its "warnings": added at the end of a JSON
+// object that has none, its own keys kept as they are and in their order. Anything else (no note,
+// not an object, or one with its own warnings) is left as it is.
+func withWarnings(text string, notes []string) string {
+	var obj map[string]json.RawMessage
+	if len(notes) == 0 || json.Unmarshal([]byte(text), &obj) != nil || obj == nil {
+		return text
+	}
+	if _, ok := obj["warnings"]; ok {
+		return text
+	}
+	w, _ := json.Marshal(notes)
+	body := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(text), "}"))
+	if len(obj) > 0 {
+		body += ","
+	}
+	return body + `"warnings":` + string(w) + "}"
 }
 
 // withDiagnostics types a failed config command's envelope from the diagnostics it printed as
