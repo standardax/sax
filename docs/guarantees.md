@@ -469,7 +469,9 @@ never contains:
   the server's WebSocket messages) from a host the world names (a credential's scope or token URL, a keyless
   credential's, a charge's, a remote MCP server's; never a guard's, never the harness's), a slot's value that looks
   random (16 bytes or more, a letter and a digit or 24 bytes, 3 bits of entropy a byte, no masking run) and matches
-  no known format and no not_secrets entry is redacted at that slot as `[redacted unrecognized/<name>]` and listed in
+  no known format and no not_secrets entry, and isn't the run's token (a value sax made and sent the exercised app,
+  which the record keeps wherever the vendor echoes it: `TestExerciseRunTokenIsNoSecret`), is redacted at that slot
+  as `[redacted unrecognized/<name>]` and listed in
   `record.json`'s `unrecognized_secrets` by its place, length and character classes, never a byte of it
   (`TestLoudFindingNamesItsSlot`, `TestLoudBoundary`, `TestLoudWebSocketFrames`, `TestAPIHost`,
   `TestUnrecognizedSecretsReachTheRecord`). It is a fact, not a failure: the run is judged (the AI judge included),
@@ -2543,7 +2545,10 @@ and the agent's processes and secrets out of the app's reach; what the app does 
 - The app runs as the agent's user, in the agent's folder, with only its own environment: `PATH`, `HOME`, World.Env,
   the proxy's settings, the agent variables of the credentials the agent was given or handed over (placeholders; a
   signing credential's real value) and the provider's SMTP server. Every other variable of the container is unset, and
-  no value is on any command line, on the host or in the container (`TestExerciseNoValueOnArgv`, `TestExerciseDocker`).
+  no value is on any command line, on the host or in the container; a multiline value (a PEM key) is one variable, never
+  read as more (`TestExerciseNoValueOnArgv`, `TestAppScriptMultilineValues`, `TestExerciseDocker`). The app's log is
+  redacted whole before it's split, and each long line of a multiline real value is redacted on its own, so a tail cut
+  inside a key keeps none of it (`TestSecretLinesRedacted`).
 - The proxy stamps a request as the app's (source `exercise`) only when it comes from the agent's container on a
   connection accepted while the host's file named an exercise phase, with the phase read when the request arrives,
   before its body. A request on a connection opened earlier (a kept-alive tunnel, a plain HTTP connection, a CONNECT

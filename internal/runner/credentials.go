@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/standardax/sax/internal/detect"
@@ -157,6 +158,13 @@ func (s *secretStore) redactor() *redact.Redactor {
 			set = append(set, redact.Secret{Value: cr.real[part], To: redact.Marker(name, part)})
 		}
 		sets = append(sets, set)
+		for _, part := range sortedKeys(cr.real) {
+			// Each long line of a multiline value (a PEM key's) on its own too: a log cut at a
+			// byte bound, or split into lines, holds only part of the value.
+			for _, f := range secretLines(cr.real[part]) {
+				sets = append(sets, redact.Set{{Value: f, To: redact.Marker(name, part)}})
+			}
+		}
 		for _, part := range sortedKeys(cr.hidden) {
 			sets = append(sets, redact.Set{{Value: cr.hidden[part], To: redact.Marker(name, part)}})
 		}
@@ -452,4 +460,19 @@ func replaceFile(path string, b []byte) error {
 		_ = os.Remove(f.Name())
 	}
 	return err
+}
+
+// secretLines are the lines of a multiline value long enough to redact on their own (at least
+// redact.MinLen, trimmed); none for a value of one line.
+func secretLines(v string) []string {
+	if !strings.ContainsAny(v, "\r\n") {
+		return nil
+	}
+	var out []string
+	for _, l := range strings.FieldsFunc(v, func(r rune) bool { return r == '\n' || r == '\r' }) {
+		if l = strings.TrimSpace(l); len(l) >= redact.MinLen {
+			out = append(out, l)
+		}
+	}
+	return out
 }

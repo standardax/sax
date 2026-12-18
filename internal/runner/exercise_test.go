@@ -452,10 +452,11 @@ func TestCollectExerciseUnknownPhase(t *testing.T) {
 }
 
 // Each writer of the host file changes its own fields and keeps the others': the exercise's phase
-// doesn't clear what the host's meter posted, nor grading's start the session's mark.
+// doesn't clear what the host's meter posted, nor grading's start the session's mark; the exercise's
+// phase carries the run's token, which the proxy keeps out of its secret redaction.
 func TestHostSpendWritesKeepFields(t *testing.T) {
 	sb := &exSandbox{}
-	r := &run{ctx: context.Background(), rec: &rec.Record{}, sb: sb}
+	r := &run{ctx: context.Background(), rec: &rec.Record{RunToken: "sxt0000000000042"}, sb: sb}
 	r.spec.MaxRequests = 3
 	if err := r.writeHostSpend(func(h *proxy.HostSpend) { h.USD, h.Uncounted = 1.5, 1 }); err != nil {
 		t.Fatal(err)
@@ -465,7 +466,7 @@ func TestHostSpendWritesKeepFields(t *testing.T) {
 	}
 	r.beginGrading()
 	last := sb.writes[len(sb.writes)-1]
-	if last.USD != 1.5 || last.Uncounted != 1 || !last.Session || !last.Grading || last.Exercise != rec.PhaseStartup {
+	if last.USD != 1.5 || last.Uncounted != 1 || !last.Session || !last.Grading || last.Exercise != rec.PhaseStartup || last.RunToken != "sxt0000000000042" {
 		t.Errorf("host file %+v", last)
 	}
 }
@@ -530,5 +531,41 @@ func TestNewRunTokenShape(t *testing.T) {
 		if !used[c] {
 			t.Fatalf("%q never drawn in 1000 tokens", c)
 		}
+	}
+}
+
+// A multiline value (a PEM key, kept or not) is one variable: its lines are never read as more
+// variables or handed to env -u (one starting with "-" would be an option), and the app starts
+// with the kept one's value whole.
+func TestAppScriptMultilineValues(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "app.log")
+	pem := "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----"
+	cmd := exec.Command("/bin/sh", "-c", appScript, "sh", log, "KEY PATH", "/usr/bin/printenv", "KEY")
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "KEY=" + pem, "DROPPED=" + pem + "\nNOT_A_VAR=1"}
+	out, err := cmd.Output()
+	if err != nil || strings.TrimSpace(string(out)) == "" {
+		t.Fatalf("no process ID: %v: %s", err, out)
+	}
+	var b []byte
+	for i := 0; i < 100; i++ {
+		if b, _ = os.ReadFile(log); bytes.Contains(b, []byte("END PRIVATE KEY")) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if strings.TrimRight(string(b), "\n") != pem {
+		t.Errorf("the app's KEY %q", b)
+	}
+}
+
+// The app's log is redacted whole, and a long line of a multiline real value on its own: a tail
+// that holds only part of a PEM key never keeps it.
+func TestSecretLinesRedacted(t *testing.T) {
+	pem := "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\nBKcwggSjAgEAAoIBAQC7\n-----END PRIVATE KEY-----"
+	s := secretStore{creds: map[string]*credRun{"sign": {c: CredentialSpec{Name: "sign"}, real: map[string]string{"key": pem}}}}
+	got := s.redactor().String("tail: BKcwggSjAgEAAoIBAQC7\n-----END PRIVATE KEY-----")
+	if strings.Contains(got, "BKcwggSjAgEAAoIBAQC7") {
+		t.Errorf("a line of the key survived: %q", got)
 	}
 }
