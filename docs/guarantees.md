@@ -2307,7 +2307,7 @@ Before any keyed attempt, `sax-check -keyed` checks the test account (`internal/
 ## discover brief (sax-check)
 
 `sax-check discover brief` (`internal/brief`) reads through the static probe's client, inside the envelope above, on
-the operator's machine.
+the operator's machine; only a reader that runs the product's own code (a CLI's help) runs in a container.
 
 - What the probe already read is reused (`Options.Capture`, keeping only pages, text, JSON and YAML), not read again;
   the brief's own reads (more docs pages, the spec when the probe didn't keep it) are GETs through the same client,
@@ -2324,6 +2324,19 @@ the operator's machine.
   the spec's title; hosts outside the evidence must be DNS names; drafts are built from names and enums reduced to
   letters, digits and `-._` (paths also `/{}~:@%`, never a template), never from prose (`TestBrief`, `TestHostileSpec`,
   `TestFencedAndOneLine`, `TestPathWord`).
+- A CLI's help (`-cli`) runs only in containers (`internal/brief`'s `DockerCLI`, in sax's container runtime: gVisor
+  when set). An npm package is installed by npm alone, on Docker's default network: npm resolves the tree into a
+  lockfile (`--package-lock-only --ignore-scripts`), every package in it must be a tarball from registry.npmjs.org
+  (no git, file, link or other host), then `npm ci --ignore-scripts` installs exactly that into a fresh volume, so
+  none of the package's code runs while there's a network (`TestRegistryOnly`). Every `--help` runs in its own new
+  container with `--network none`, the volume read-only, a read-only root and a 64 MiB tmpfs, as uid 65534, every
+  capability dropped, no-new-privileges, pids, memory and CPU capped, stdin closed, and is removed from the host after
+  10 seconds; Docker's own failures (exit 125-127) are errors, never help text; every container and the volume carry
+  the run's label and are removed at the end, whatever stopped the walk, and a later run removes what an interrupted
+  one left once its deadline passed (`TestDockerHelpExits`, `TestDockerCLIWalk`, `TestSweep`).
+  The walk is bounded (depth 3, 80 commands, 5 minutes), never runs `update`, `upgrade`, `uninstall` or the like, and a
+  subcommand read from help text runs only if it's a plain word (never a flag), as an argument, never through a
+  shell. Docker commands get only Docker's own environment (`sandbox.DockerEnv`) (`TestWalkCLI`, `TestDockerCLISpecs`).
 - Without `-force` it writes a brief by a hard link that fails if a file is there, so it never replaces one; with
   `-force`, by a rename, never through a symlink (`TestDiscoverBrief`).
 

@@ -22,6 +22,9 @@ The brief never proposes a credential, a key's value, an `allow` entry or a comm
 API's structure only (methods, paths, enum values), so a product's text can't steer them. An MCP server's tools are
 for reading: v2 can't give the agent an MCP server or check its tool calls yet.
 
+`-cli npm:<package> -cli-bin <command>` (or `-cli image:<ref>`) adds a vendor CLI's help tree, read in containers
+with no network, never on this machine.
+
 Flags: `-openapi <url|file>` and `-mcp <url>` name the spec and the server when the probe can't find them, `-docs`
 adds docs roots, `-config` takes the product's home, docs and domains from a config, `-local` reads a dev server on
 this machine, `-o` names the file (`brief.json` goes beside it).
