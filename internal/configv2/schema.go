@@ -226,7 +226,7 @@ var (
 	}})
 	_ = def(object{Name: "exercise_run", Fields: []field{
 		{"start", "argv", true, "", "the command that starts the app"},
-		{"ready", "!request", true, "", "a GET polled until 2xx"},
+		{"ready", "!ready", true, "", "a GET polled until 2xx"},
 		{"requests", "[]!request", true, "", "the requests, in order"},
 		{"settle", "@settle", false, "", "the wait after the last request"},
 	}})

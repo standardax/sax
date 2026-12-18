@@ -22,7 +22,8 @@ config.
 | `judge`, `pin`, `accept`, `mcp-auth`, `live-notice` | as in [config suites](config-suites.md) | as each says |
 | `-config vendor.json [flags]` | the full check, below: probe, keyless runs, pick study (`-keyed`: with the key) | the estimate |
 
-The pillar commands take `-config` (default: the one config in the folder), `-sax-dir`, and their command's own flags
+The pillar commands take `-config` (default: the one config in the folder; a regular file: a pipe such as
+`<(jq ...)` or `/dev/stdin` is refused, for a v1 vendor.json too), `-sax-dir`, and their command's own flags
 directly, with no `--`. A config suite (a `sax.yaml`, or a vendor.json with `cases`) runs its cases; a vendor.json of
 tasks runs its tasks; `-mode keyed|cases|accountless` says otherwise. Bare `sax-check` still prints usage and spends
 nothing.
@@ -61,7 +62,7 @@ from a fast judge, or decision-only) fails as the run would; a resolver's failur
 `--fail-on metric:max=N%` (or `min=`, or a count without `%`; thresholds compared exactly, counts whole), repeatable,
 judges a run once it's finished, from what it wrote in `-run-dir` (required) while it ran: the full check's (or
 `discover probe`'s, `report rebuild`'s) `report.json`, which the command itself must have written; a config suite
-run's verdicts against what `selection.json`, `-harness` (or `-runners`) and `-n` planned; a pick study's `pick.json`
+run's verdicts against what `selection.json`, `-harness` and `-n` planned (`-runners` is the pick study's); a pick study's `pick.json`
 (its `plan`, and `report.json`'s `pick_coverage`). A file from an earlier run isn't read. The full check, a run and a
 pick study judge themselves alone, so their `-run-dir` must be new or empty; a run measures `experience.*`, a pick study
 `preference.*`, and a keyless run of cases nothing (judge keyless reach on the full check). Not with
@@ -101,7 +102,10 @@ the run's checks pass, just before its first run (never by `-estimate-only`). It
 reads a quick folder only with `--quick` and never beside a full run's, and a run without `--quick` refuses a quick
 folder, one inside it, or one holding one (through links too). `judge`, `accept` and `experience outcomes` refuse a
 quick folder. Only a regular `quick.json` saying `"quick": true` marks a folder: it's created exclusively, never through
-a link, in a folder still empty. `--quick --fail-on` warns that it gates a sample. (The full check and the pick study have no quick form yet: pass `-n 1 -harness <one> -max-usd 5`.)
+a link, in a folder still empty. `--quick --fail-on` warns that it gates a sample. With `--format json` the plan comes
+in the one JSON document's `warnings`, after the run: for the plan before anything runs, use `-estimate-only`. A quick
+run is marked by its folder's `quick.json`, not in each record: a case's folder moved out of the quick folder is no
+longer known as quick. (The full check and the pick study have no quick form yet: pass `-n 1 -harness <one> -max-usd 5`.)
 
 ## Old command forms
 

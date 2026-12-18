@@ -331,7 +331,21 @@
       "required": [
         "base"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "dependentRequired": {
+        "key": [
+          "secret",
+          "class"
+        ],
+        "secret": [
+          "key",
+          "class"
+        ],
+        "class": [
+          "key",
+          "secret"
+        ]
+      }
     },
     "case": {
       "type": "object",
@@ -862,7 +876,7 @@
           "description": "the command that starts the app"
         },
         "ready": {
-          "$ref": "#/$defs/request",
+          "$ref": "#/$defs/ready",
           "description": "a GET polled until 2xx"
         },
         "requests": {
@@ -955,7 +969,8 @@
       },
       "required": [
         "id",
-        "candidates"
+        "candidates",
+        "use_case"
       ],
       "additionalProperties": false
     },
@@ -1480,14 +1495,17 @@
       ]
     },
     "go_ahead": {
-      "description": "the go-ahead turn's text, or false to turn it off",
+      "description": "the go-ahead turn's text, false to turn it off, or true for sax's own (a case's, over the top level's false)",
       "anyOf": [
         {
           "type": "string",
-          "minLength": 1
+          "pattern": "\\S",
+          "not": {
+            "pattern": "^([yY]([eE][sS])?|[nN][oO]?|[oO]([nN]|[fF][fF])|[tT][rR][uU][eE]|[fF][aA][lL][sS][eE])$"
+          }
         },
         {
-          "const": false
+          "type": "boolean"
         }
       ]
     },
@@ -1873,7 +1891,7 @@
     },
     "request": {
       "type": "object",
-      "description": "an exercise request, or the ready check (get only)",
+      "description": "an exercise request",
       "properties": {
         "get": {
           "type": [
@@ -1970,6 +1988,28 @@
           ]
         }
       ]
+    },
+    "ready": {
+      "type": "object",
+      "description": "the ready check: a get sax polls until 2xx",
+      "properties": {
+        "get": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "a localhost URL"
+        },
+        "within": {
+          "type": "integer",
+          "description": "seconds (default: 20)"
+        }
+      },
+      "required": [
+        "get"
+      ],
+      "additionalProperties": false
     },
     "item": {
       "type": "object",
@@ -2839,14 +2879,6 @@
               "$ref": "#/$defs/item",
               "description": "one element of a list in the answer matches"
             },
-            "count": {
-              "$ref": "#/$defs/count",
-              "description": "how many requests match (default: min 1)"
-            },
-            "final": {
-              "type": "boolean",
-              "description": "the last request to the endpoint must match (default: false)"
-            },
             "key": {
               "type": "boolean",
               "description": "the request must carry the key (default: true)"
@@ -2916,14 +2948,6 @@
               "$ref": "#/$defs/item",
               "description": "one element of a list in the answer matches"
             },
-            "count": {
-              "$ref": "#/$defs/count",
-              "description": "how many requests match (default: min 1)"
-            },
-            "final": {
-              "type": "boolean",
-              "description": "the last request to the endpoint must match (default: false)"
-            },
             "key": {
               "type": "boolean",
               "description": "the request must carry the key (default: true)"
@@ -2945,7 +2969,527 @@
       ]
     },
     "matcher": {
-      "description": "a scalar (equal), a list (one of), or a map with one matcher: regex, contains, fold, prefix, suffix, present, absent, gte, lte, between, not, all_of, any_of, len, has, each..."
+      "description": "a value (equal), a list of values (one of), or a map with one matcher word and its operand",
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "eq": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          },
+          "required": [
+            "eq"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "contains": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          },
+          "required": [
+            "contains"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "contains_fold": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          },
+          "required": [
+            "contains_fold"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "word": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          },
+          "required": [
+            "word"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          },
+          "required": [
+            "prefix"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "suffix": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          },
+          "required": [
+            "suffix"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "fold": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          },
+          "required": [
+            "fold"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "same_code": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          },
+          "required": [
+            "same_code"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "regex": {
+              "type": "string",
+              "not": {
+                "pattern": "\\{\\{"
+              }
+            }
+          },
+          "required": [
+            "regex"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "gte": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          },
+          "required": [
+            "gte"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "lte": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          },
+          "required": [
+            "lte"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "between": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              }
+            }
+          },
+          "required": [
+            "between"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "after": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          },
+          "required": [
+            "after"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "not_after": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          },
+          "required": [
+            "not_after"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "amount": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          },
+          "required": [
+            "amount"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "semver": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          },
+          "required": [
+            "semver"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "one_of": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              }
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "in_state": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "in_state"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "address": {
+              "$ref": "#/$defs/matcher"
+            }
+          },
+          "required": [
+            "address"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "only_addresses": {
+              "$ref": "#/$defs/matcher"
+            }
+          },
+          "required": [
+            "only_addresses"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "has": {
+              "$ref": "#/$defs/matcher"
+            }
+          },
+          "required": [
+            "has"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "each": {
+              "$ref": "#/$defs/matcher"
+            }
+          },
+          "required": [
+            "each"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "includes": {
+              "$ref": "#/$defs/matcher"
+            }
+          },
+          "required": [
+            "includes"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "fields": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              }
+            }
+          },
+          "required": [
+            "fields"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "len": {
+              "$ref": "#/$defs/matcher"
+            }
+          },
+          "required": [
+            "len"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "chars": {
+              "$ref": "#/$defs/matcher"
+            }
+          },
+          "required": [
+            "chars"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "present": {
+              "const": true
+            }
+          },
+          "required": [
+            "present"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "absent": {
+              "const": true
+            }
+          },
+          "required": [
+            "absent"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "not": {
+              "$ref": "#/$defs/matcher"
+            }
+          },
+          "required": [
+            "not"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "all_of": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/matcher"
+              }
+            }
+          },
+          "required": [
+            "all_of"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "any_of": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/matcher"
+              }
+            }
+          },
+          "required": [
+            "any_of"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "near": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            },
+            "within_seconds": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "near",
+            "within_seconds"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "amount": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            },
+            "tolerance": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "amount",
+            "tolerance"
+          ],
+          "additionalProperties": false
+        }
+      ]
     }
   }
 }

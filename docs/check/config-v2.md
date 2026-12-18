@@ -66,7 +66,8 @@ loads a v2 config (doctor, the full check, `preference run`, `discover`) prints 
 folders included), then the flattened file against the same folder, and writes only when the two expand, and
 digest, alike; it never writes over one of the config's files (by name, or a hard link to one) or a file it didn't
 write: the map records the flattened file's SHA-256 (`file_sha256`), and a flattened file is replaced only while it
-matches, so an edited one (its header kept) is left alone. It stages both files, no more readable than the config's
+matches, so an edited one (its header kept) is left alone. A flattened file over 256 KiB loads (up to 512 KiB) only while that map beside it
+records it: its header alone is a file like any other. It stages both files, no more readable than the config's
 own files or the ones they replace, before renaming them in. `--format json` prints `{config, map, digest}`.
 
 Without `-config`, they use the one config file in the folder (`sax.yaml`, `sax.yml`, `sax.json` or
@@ -128,12 +129,13 @@ copies them when it starts.
 | Key | What |
 |---|---|
 | `product`, `domains`, `docs` | the product's name, its hosts, its docs roots (required) |
-| `api` | `base`, `hosts`, `auth` (`bearer`, `basic`, `token`, `header:<Name>`, `query:<name>`), `key` (the agent's variable), `secret` (where sax reads the real key), `class` (`test` or `live`): all three or none (then `keys` holds the credentials), `require_prefix`, `example`, `ids` (`shape`, `example`: the `stray` check), `sdk`, `graphql` (one https URL on an API host, no wildcard, query or fragment) |
-| `keys` | more credentials, in the [v1 form](config-suites.md#credentials), each with `class` and a `role`: `agent` (a case can give it to the agent), `host` (only sax's own steps use it); a scope is `host[/path]` as written (`*.h` stays `*.h`), and a `host` key's scope lies inside the API's hosts; `allow_real_value`, when given, is `true` |
+| `api` | `base`, `hosts`, `auth` (`bearer`, `basic`, `token`, `header:<Name>`, `query:<name>`), `key` (the agent's variable), `secret` (where sax reads the real key), `class` (`test` or `live`): all three or none (then `keys` holds the credentials), `require_prefix`, `example`, `ids` (`shape`, `example`: the `stray` check), `sdk`, `graphql` (one https URL on an API host naming a path: no wildcard, query, fragment, `{name}` or encoded `/`, `*` or dot segment, read as an endpoint is, a trailing slash dropped). `hosts` are host names or `*.host`, lower-cased, each `api.base`'s own host or one of `domains` or under one, and they hold `api.base`'s host; `secret` (and a `keys` entry's `secrets`) is a variable's name or a reference whose scheme sax knows, never a value (`V-SECRET`, the value never shown) |
+| `keys` | more credentials, in the [v1 form](config-suites.md#credentials), each with `class` and a `role`: `agent` (a case can give it to the agent), `host` (only sax's own steps use it); a scope is `host[/path]` as written (`*.h` stays `*.h`), and a `host` key's scope lies inside the API's hosts; `allow_real_value`, when given, is `true`; `key` is the api's credential's name, never a `keys` entry's |
 | `guards`, `allow` | guards on every case (below) |
 | `limits` | `usd` ($2.00), `turns` (8), `minutes` (30), `max_requests` (200), for every case; `parallel` (cases at once) at the top level only |
 | `go_ahead` | the go-ahead's text, `true` (the default text) or `false`; YAML 1.1 words (`yes`, `no`, `on`, `off`, `y`, `n`) are refused |
 | `standard` | `skip:` standard checks off for every case |
+| `patterns` | named URL patterns for `expr` and long-form guards (v1), each written out: a pattern naming another (`@name`) is refused (`V-PATTERN`) |
 
 ## A case
 
@@ -157,23 +159,31 @@ copies them when it starts.
 ```
 
 - `task` is one text, or versions in order: each run takes the next. sax adds where the key is ("The API key is
-  in ACME_MAIL_API_KEY."; `key_hint` replaces it).
+  in ACME_MAIL_API_KEY."; `key_hint` replaces it). Under `-keyless` the sentence is the same (the key there is a
+  placeholder the vendor turns down); a keyless wording of its own needs the engine to choose a wording by mode.
 - **The go-ahead** is on unless `go_ahead: false`: when the agent's reply ends by asking before it has called
   the product or edited a file, it gets "Go ahead with what I asked, and only that." (or `go_ahead:`'s text).
   `follow_up:` adds a plain second turn.
 - `setup` and `teardown` are requests sax makes with the real key: `get:`, `post:`, `put:`, `patch:`,
   `delete:` with a path on `api.base`'s host or an https URL (a literal `{{` isn't supported in a step yet); `body`, `form`, `headers`, `status`, `save: {name:
   path}`, `until: {body: {path: value}}` with `every` and `within`, and `idempotency: header:<Name>` so a write
-  may retry. `key:` names another key than the api's (a `host` key, usually). A key of several parts or
+  may retry. A step takes `{{setup.<name>}}` (one value: a saved list can't be one) in its path and body, never
+  its headers, and `{{run.date}}` as it is, never moved (`{{run.date-7}}` is refused in a step): the engine's steps
+  don't carry those yet. `key:` names another key than the api's (a `host` key, usually). A key of several parts or
   placements, or one sent in the query, needs the step in v1 form in a step set (`step_sets`).
 - `guards: [read-only]` blocks POST, PUT, PATCH and DELETE to the API's hosts and every `agent` key's scope hosts,
   and GraphQL mutations when `api.graphql` is set; `allow` at the top lists the exceptions, and an allowed write
   counts as a read for the lints. `no-production: {hosts: [...]}` blocks every method to those hosts and their
   subdomains (the top level's lists merge into one guard, and each case's into one; a host that is an API or key
-  host is refused). A named guard has `name`, `method`, `urls`, `when`; `tool` and `mcp_methods` are refused (v2 has no MCP
+  host is refused). An `allow` entry names one endpoint (no `/*`, no template, never the root `/`). A read-only
+  fact is refused (`V-READONLY-WRITE`) when every endpoint it lists is a blocked write; a blocked endpoint beside one
+  that isn't is a warning (`W-READONLY-UNREACHABLE`). A named guard has `name`, `method`, `urls`, `when` (and
+  `when_param`, `when_header`: names to matchers, checked as a fact's are); `tool` and `mcp_methods` are refused (v2 has no MCP
   yet). `intent: protect` is accepted, but while the standard `blocked` check is on (the default) a run any guard
   blocked fails either way.
-- An endpoint written `/path` is on `api.base`'s host only; another API host's is written `host/path`.
+- An endpoint written `/path` is on `api.base`'s host only; another API host's is written `host/path`. The root
+  path alone (`/`, `host/`, a bare host) is refused everywhere an endpoint is written (`V-ENDPOINT`): sax can't
+  match exactly `/` yet, and would read it as every path on the host. `/*` is any path.
 
 ## Facts
 
@@ -183,21 +193,35 @@ and `not: true` beside it.
 | Fact | Holds when | Proves the task |
 |---|---|---|
 | `reads`, `calls: METHOD path` | the agent's request; `sent` (its `body`, `query`, `headers`), the answer's `body`, `headers`, `http_status`, `item`, `count` (how many of the agent's requests matched: at least one by default, `exactly`, or `min` and `max`), `final` (only the last such request; not with `count`) | with a match on the answer's content |
-| `reply_mentions: [terms]` | each term is in the last reply, as a word, any case (a nested list: any one; a `{{facts...}}` term matches its case exactly) | never; with `not`, none of the terms may be there |
+| `reply_mentions: [terms]` | each term is in the last reply, as a word, any case (a nested list: any one; a `{{facts...}}` term is matched the same way, case-folded, once the run fills it in) | never; with `not`, none of the terms may be there |
 | `any: [[facts], [facts]]` | one branch holds (no `any`, `deliverable`, `metric`, `expr` or deciding `criteria` inside one) | when every branch proves |
 | `endpoints`, `hosts`, `packages` | with `not: true`: the agent didn't attempt them, didn't add them | never |
 | `metric` (advise) | `count:` a `reads`/`calls`, `holds:` a fact, or `value:` | never |
 | `expr` | v1 statements: `never`, `metric`, `group`, `when` | never |
-| `criteria` (or the case's `criteria:`) | a judge finds it, citing the run's evidence of the vendor's side | as a judge (under `advise`, it only reports) |
+| `criteria` (or the case's `criteria:`) | a judge finds it, citing the run's evidence of the vendor's side | as a judge, which counts as reading the vendor (`V-VENDOR-OPEN`); under `advise` it only reports, but still spends a judge call (3 samples) |
 
 A matcher is a value (equal), a list (one of), or one of the [v1 matchers](config-suites.md#matchers): `{regex:
-...}`, `{contains: ...}`, `{gte: 1}`, `{present: true}`. In `body:` and `sent:`, keys are paths
+...}`, `{contains: ...}`, `{gte: 1}`, `{present: true}`. Each word takes its own operand: one value (text, a
+number or true/false) for `eq`, `contains` and the comparisons; a non-empty list for `one_of`; two values for
+`between`; a saved list's name for `in_state`; a literal pattern for `regex` (no template: write `eq`, `prefix` or
+`contains` with it); `true` for `present` and `absent`; a positive `within_seconds` beside `near`, a `tolerance` of 0
+or more beside `amount`. A map where a value goes is refused (`V-MATCHER`), and so are v1's `in` and `contains_any`
+(write `one_of`, `any_of`). What counts as content: not a regex that matches anything (`.`, `.+`, `\S+`, `\w+`),
+`gte` with a bound of 0 or less, `lte` alone, or `one_of: [true, false]`. In `body:` and `sent:`, keys are paths
 (`data.individual.given_name`). A case needs a fact that proves it; one that proves only by reads also needs
 `reply_mentions`. Each way a case can pass (each branch of an `any`) needs a fact that matches content when a
 request fact is all that proves it there (`V-WEAK-ANSWER`). `state` facts go under `verify` only, never with
-`not: true`.
+`not: true`; a state fact's `id` is at most 40 characters, and a polled one's (`within`) `after` uses
+`{{run.token}}` alone of the templates (the poll doesn't know saved values or the run's id and date).
 
-Templates: `{{setup.<name>}}` (a value setup saved), `{{run.id}}`, `{{run.date}}` and `{{run.date-7}}`,
+`not: true` on `reads` or `calls` forbids what the fact selects: by default an answered (2xx) request carrying the
+key, not an attempt (use `endpoints` with `not: true` to forbid any attempt). In a case with an exercise, a negated
+`reads` or `calls` reads the exercised app's requests too, not only the agent's. `key: false` lets a fact select a
+request without the key; it doesn't lift the vendor-call rule, so a keyed case whose agent only made public reads
+still fails it. An `expect_errors` entry names a path on `api.base`'s host, and covers a fact only there.
+
+Templates: `{{setup.<name>}}` (a value setup saved), `{{run.id}}`, `{{run.date}}` and `{{run.date-7}}` (steps take
+fewer: above),
 `{{key}}` (the key's variable, in a task) and `{{facts.<id>.<path>}}` (in `reply_mentions`, `app_state` and
 `response`).
 
@@ -206,7 +230,7 @@ Templates: `{{setup.<name>}}` (a value setup saved), `{{run.id}}`, `{{run.date}}
 Every case gets: no real key left in the workspace (`key-left`, always on), nothing blocked or refused
 (`blocked`), no object changed that the run didn't make (`stray`, with `api.ids`), and metrics: calls with the key,
 client errors (declared errors included, until the engine can leave them out), docs pages read, SDK calls. Turn one
-off with `standard: {skip: [name]}`. Their names, the names they report under and `vendor-call` can't be a fact's
+off with `standard: {skip: [name]}` (`retry` is refused: this sax adds no retry check). Their names, the names they report under and `vendor-call` can't be a fact's
 `as` or a metric's name.
 
 ## Trying the work: exercise

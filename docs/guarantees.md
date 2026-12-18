@@ -2398,6 +2398,54 @@ collecting a job's pages at `max_mb` of bodies before the filter, so large pages
 ones it would keep, and the inventory's `bytes` counts the bodies collected; and a failed read of a finished job's
 pages discards them, though they were charged.
 
+## Config v2 (sax.yaml)
+
+A [v2 config](check/config-v2.md) is read, checked and expanded into a v1 config-suite document before anything runs.
+These promises are about what that load refuses and what a plan built from it binds; a config the author controls
+can still ask for a weak test where no lint catches it.
+
+- The reader reads a regular file only (a FIFO or device is refused, never waited on), never more than its cap plus
+  one byte (before the version is known 4 MiB for JSON and 512 KiB for YAML; then 256 KiB a file, 512 KiB in all),
+  and counts every byte an include read toward the total, a refused include's too; an include is read inside the
+  config's folder (a path with a symbolic link on it is refused when it's checked) once (another spelling or a hard link of a file already read
+  is refused before it's read). A root file past the per-file limit loads only as a flattened config whose map beside
+  it records that exact file (`TestReadFileRefusesAFIFO`, `TestIncludeBytesBudget`,
+  `TestRefusedIncludesSpendTheTotal`, `TestIncludeOfTheRootUnderAnotherName`, `TestLimitNamesTheRealLimit`).
+- A folder a run copies in (a case's `repo/<name>` and `setup_files`, `preference.repo`) is read inside the config's
+  folder through no symbolic link; a FIFO named as `setup_files` is refused without waiting
+  (`TestSetupFilesStayInside`, `TestRepoStaysInside`, `TestSetupFilesFIFO`).
+- Every entry the runner copies from those folders (`.git` and `node_modules` included), and a `repo_git`'s URL and
+  commit, are in the expansion's digest and the v2 case's identity; a folder too large to hash is refused, never
+  bound by its name alone (`TestAssetDigests`, `TestAssetModes`, `TestAssetCaps`, `TestAssetRepoGit`,
+  `TestAssetPreferenceRepo`). The digest is the folders when the config loaded: the run copies them when it starts,
+  and nothing checks they didn't change in between.
+- What a case must prove is checked at load, before any spend: a case nothing proves, a proving request fact that
+  matches no content of the answer, a matcher whose operand isn't the word's (a map, a template in a regex, v1's
+  `in`), a root endpoint, an expected error off `api.base`'s host and a fact whose every endpoint is a write read-only
+  blocks are refused
+  (`TestLints`, `TestPositiveMatchers`, `TestMatcherShapes`, `TestMatcherRegistry`, `TestRootEndpointsRefused`,
+  `TestExpectedErrorHost`, `TestReadOnlyAlternatives`).
+- Where sax reads a secret is a variable's name or a reference: a pasted value is refused before an expansion is
+  returned, and never shown (`TestSecretRefs`).
+- Every v2 expansion is a version-2 suite, so the config's own tests expect a settled state, never `passed`
+  (`TestSuiteVersionAlways`, `TestV2AcmeMail`).
+- A v2 run reads its folders from the config's own folder: a `-suite-dir` anywhere else is refused
+  (`TestV2SuiteDir`).
+- `--fail-on` judges only what the command itself wrote into a new or empty `-run-dir`, compares thresholds exactly,
+  and exits 5 when it can't judge (the command's own exit first, then 5, then 4): among them `discover.blockers` while
+  a blocker check is undecided (inconclusive, timed out or not tested, listed in `report.json` as
+  `undecided_blockers`), and keyless reach while a planned task and harness has no graded run (`ungraded_cells`)
+  (`TestFailOnExact`, `TestFailOnFreshFolder`, `TestFailOnRefusals`, `TestFailOnPlanUnknown`,
+  `TestFailOnBlockersCoverage`, `TestUndecidedBlockers`, `TestKeylessCovered`).
+- A quick run's folder is marked by a regular `quick.json` saying `"quick": true`, created exclusively; a report reads
+  it only with `--quick` and never beside a full run's (through links too), and a full run, `judge`, `accept` and
+  `experience outcomes` refuse it. The mark is the folder's, not each record's (`TestQuickReportGuard`,
+  `TestQuickFolders`, `TestQuickMarkerRead`, `TestQuickThroughLinks`, `TestMarkQuickExclusive`,
+  `TestQuickRefusedByJudgeAcceptOutcomes`).
+- `config check --fix` edits only the config's own files: it copies the files a check reads by content, never through
+  a link, and writes nothing when an edit doesn't check clean or a file changed meanwhile (`TestFixCopiesOnlyInputs`,
+  `TestFixCopyByContent`, `TestFixWritesNothingWhenChanged`, `TestConfigFixNeverTouchesAuthority`).
+
 ## The exercise
 
 A case's exercise (`Exercise`; [trying the work](check/config-v2.md#trying-the-work-exercise)) starts the app the agent built after its last turn

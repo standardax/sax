@@ -9,11 +9,15 @@ There are no case kinds. What a case proves is decided by its facts and where th
   app itself and tries it with a per-run value the agent never saw (`{{run.token}}`). Only that exercise's evidence
   proves: `app_calls` whose sent request carries the token, or a `state` transition tied to the token
   (`V-UNCORRELATED` otherwise). `response` checks the app's answer but never proves. A starter app with no exercise
-  is refused (`V-REPO-EXERCISE`).
+  is refused (`V-REPO-EXERCISE`): add `exercise: run`. So are setup files sax can't look through whole
+  (`V-SETUP-FILES`).
 - Not yet (`V-NEEDS-ENGINE`): `exercise: prompt` (a follow-up to the same agent), an exercise's `retry`, and
   `app_state` facts.
-- **`criteria`**: a judge reads a structured evidence pack and must cite it. Use it only where no fact can say it,
-  with a comment saying why. Its passes are reported apart: judge-only, or judge-dependent beside a fact.
+- **`criteria`**: a judge reads a structured evidence pack and must cite it (the vendor's answers: it counts as reading
+  the vendor). Use it only where no fact can say it, with a comment saying why. Its passes are reported apart:
+  judge-only, or judge-dependent beside a fact. Under `advise` it decides nothing but still spends a judge call.
 
-Every pass is reported by its basis: fact-proved, judge-dependent or judge-only, and the fact-only rate (fact-proved
-passes of the graded attempts) is always in the summary. A case nothing proves is refused (`V-NO-PROOF`).
+Every pass in `report.json`'s summary has a basis: `fact`, `judge_dependent`, `judge_only`, `legacy` (a verdict from
+before sax recorded proof) or `unknown` (a deciding check under a branch or `when` arm, whose verdict doesn't record
+whether a judge chose the arm, or a proving kind of evidence sax can't place beside a fact). The fact-only rate (fact-proved passes of the graded attempts) is in that summary,
+which the full check and `sax-check report` write. A case nothing proves is refused (`V-NO-PROOF`).

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -195,5 +196,56 @@ cases:
 				t.Errorf("line map %v", lines[2])
 			}
 		})
+	}
+}
+
+// The published schema carries the loader's structural rules: a matcher is a value, a list of
+// values or one matcher word with its operand (from the loader's own tables); go_ahead takes
+// either boolean; a head-to-head needs use_case; api's key, secret and class come together; the
+// ready check is a get and its within.
+func TestSchemaConstraints(t *testing.T) {
+	var s struct {
+		Defs map[string]json.RawMessage `json:"$defs"`
+	}
+	if err := json.Unmarshal(GenSchema(), &s); err != nil {
+		t.Fatal(err)
+	}
+	def := func(n string) map[string]any {
+		var m map[string]any
+		if err := json.Unmarshal(s.Defs[n], &m); err != nil {
+			t.Fatalf("%s: %v", n, err)
+		}
+		return m
+	}
+	words := map[string]bool{}
+	for _, a := range def("matcher")["anyOf"].([]any) {
+		if p, ok := a.(map[string]any)["properties"].(map[string]any); ok && len(p) == 1 {
+			for w := range p {
+				words[w] = true
+			}
+		}
+	}
+	words["near"] = words["near"] || strings.Contains(string(s.Defs["matcher"]), `"within_seconds"`) // near only with it
+	for _, w := range matcherWords {
+		if !words[w] {
+			t.Errorf("the matcher schema has no %s", w)
+		}
+	}
+	for w := range v1Only {
+		if words[w] {
+			t.Errorf("the matcher schema takes v1's %s", w)
+		}
+	}
+	if b, _ := json.Marshal(def("go_ahead")); !strings.Contains(string(b), `"boolean"`) {
+		t.Errorf("go_ahead: %s", b)
+	}
+	if b, _ := json.Marshal(def("head_to_head")["required"]); !strings.Contains(string(b), "use_case") {
+		t.Errorf("head_to_head required: %s", b)
+	}
+	if def("api")["dependentRequired"] == nil {
+		t.Error("api's key, secret and class aren't tied together")
+	}
+	if r := def("ready"); r["additionalProperties"] != false || fmt.Sprint(r["required"]) != "[get]" {
+		t.Errorf("ready: %v", r)
 	}
 }

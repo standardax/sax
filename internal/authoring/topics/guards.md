@@ -3,8 +3,11 @@
 Guards block requests the test account must never see. Declare them once at the top; a case can add guards, never
 remove one, and no automatic fix ever relaxes one.
 
-- `read-only` on a case that changes nothing: POST, PUT, PATCH and DELETE to the API's hosts (and the agent keys'
-  hosts, and GraphQL mutations) are blocked (`allow`, at the top only, lists exceptions). If a task should change
+- `read-only` on a case that changes nothing: POST, PUT, PATCH and DELETE to the API's hosts and the agent keys'
+  hosts are blocked (`allow`, at the top only, lists exceptions: one endpoint each, never `/`). GraphQL is guarded by
+  operation only when `api: {graphql: https://api.acme.example/graphql}` names its endpoint: a POST there is let
+  through as HTTP, and a separate guard blocks the mutations in it. Without `api.graphql`, a GraphQL POST is a blocked
+  write like any other. If a task should change
   something, prove the change instead (`W-NO-CHANGE` warns when every proving fact is a read).
 - `no-production: {hosts: [...]}`: the vendor's live hosts.
 - A named guard: `{name, method, urls, when}` blocks matching requests; `when` matches the body, so "mail to anyone but
