@@ -220,3 +220,41 @@ func TestLocalCriteriaCitesTheAnswer(t *testing.T) {
 		t.Errorf("pack doesn't say local: %s", b)
 	}
 }
+
+// The verdict keeps each evidence judgment by its criteria, wherever they stood (a Both's parts, a
+// Not), with the protocol, pack and rubric it judged: what an import replays.
+func TestJudgeRunsPerCriteria(t *testing.T) {
+	f := newFake("")
+	f.Reply("start", "Done.")
+	f.ExerciseRequest(PhaseRequest("portal"), "POST", sessionURL, 200, `{"customer": "cus_pat"}`, `{"url": "https://billing.acme.example/s/2"}`)
+	f.ExerciseAnswer("portal", "POST", "http://localhost:3000/billing/portal", 302, "")
+	c := portalCase(true, func(t *T, r *Record) {
+		t.Require(Both(Criteria("a"), Criteria("b")))
+		t.Require(Criteria("c").Not())
+	})
+	c.KeyOptional = true
+	r := f.record()
+	r.judge = seqJudge(verdict.Sample{Pass: true, Reason: "ok", Evidence: []string{"ex:0"}})
+	v := judgeCase(r, c, nil)
+	var got []string
+	for _, e := range v.JudgeRuns {
+		got = append(got, e.Criteria)
+		if e.Protocol != EvidenceProtocol || len(e.PackSHA256) != 64 || len(e.RubricSHA256) != 64 || len(e.Samples) != EvidenceSamples {
+			t.Errorf("%+v", e)
+		}
+	}
+	if strings.Join(got, ",") != "a,b,c" {
+		t.Errorf("judge_runs %q", got)
+	}
+}
+
+// The rubric's hash changes with what the judge is told to accept: an exercise, a prompt, a local case.
+func TestRubricHashFollowsTheMode(t *testing.T) {
+	seen := map[string]bool{}
+	for _, m := range [][3]bool{{false, false, false}, {true, false, false}, {false, true, false}, {true, false, true}} {
+		seen[EvidenceRubricSHA256(evidenceRubric("x", m[0], m[1], m[2]))] = true
+	}
+	if len(seen) != 4 {
+		t.Errorf("%d distinct hashes", len(seen))
+	}
+}

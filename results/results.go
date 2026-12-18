@@ -113,6 +113,7 @@ type (
 	Verdict      = verdict.Run
 	Assertion    = verdict.Assertion
 	JudgeRun     = verdict.JudgeRun
+	EvidenceRun  = verdict.EvidenceRun
 	Sample       = verdict.Sample
 	VerdictEvent = verdict.Event
 	Metric       = verdict.Metric

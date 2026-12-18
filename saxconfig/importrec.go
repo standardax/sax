@@ -118,6 +118,8 @@ type importedReq struct {
 type importedReply struct {
 	Turn string `json:"turn"`
 	Text string `json:"text"`
+	// Kind is "ask" for an Ask turn's reply (format 2 only), which grading leaves out.
+	Kind string `json:"kind,omitempty"`
 }
 
 type importedGraded struct {
@@ -252,7 +254,11 @@ func ImportRecord(b []byte, c *Config, o ImportOptions) ([]byte, error) {
 	}
 	for _, t := range r.Turns {
 		if t.Reply != "" {
-			out.Replies = append(out.Replies, importedReply{Turn: t.Name, Text: text(t.Reply)})
+			ir := importedReply{Turn: t.Name, Text: text(t.Reply)}
+			if v2 && t.Kind == "ask" {
+				ir.Kind = "ask"
+			}
+			out.Replies = append(out.Replies, ir)
 		}
 	}
 	importEvents(&out, &r, sc, cmdAt)
@@ -363,7 +369,7 @@ func (c *Config) bindPacks(res []byte, caseID, wording string, judged []imported
 	if err != nil {
 		return nil, err
 	}
-	packs := map[string]string{}
+	packs, asked := map[string]string{}, map[string]string{}
 	var mu sync.Mutex
 	rubrics := map[string]importedJudged{}
 	next := map[string]int{}
@@ -376,11 +382,11 @@ func (c *Config) bindPacks(res []byte, caseID, wording string, judged []imported
 		mu.Lock()
 		defer mu.Unlock()
 		if crit, ok := runfiles.EvidenceCriteria(rubric); ok {
-			packs[crit] = evidence
+			packs[crit], asked[crit] = evidence, sax.EvidenceRubricSHA256(rubric)
 		} else if j, ok := rubrics[rubric]; ok {
 			s := j.Samples[next[rubric]%len(j.Samples)]
 			next[rubric]++
-			return verdict.Sample{Pass: s.Pass, Undecided: s.Undecided, Reason: s.Reason, Evidence: s.Evidence}
+			return s.sample()
 		}
 		return verdict.Sample{Undecided: true, Reason: "binding"}
 	}
@@ -398,6 +404,9 @@ func (c *Config) bindPacks(res []byte, caseID, wording string, judged []imported
 		pack, judgedNow := packs[j.Criteria]
 		if !judgedNow {
 			return nil, fmt.Errorf("criteria %s aren't judged on the import (the case changed, or the import lacks what they need): it can't be replayed", strconvQuote(j.Criteria))
+		}
+		if asked[j.Criteria] != j.RubricSHA256 {
+			return nil, fmt.Errorf("criteria %s are asked of the import under instructions or a rubric the live run's judge wasn't given (its wording or exercise differs): it can't be replayed", strconvQuote(j.Criteria))
 		}
 		ids := map[string]bool{}
 		for _, id := range packIDs(pack) {

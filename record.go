@@ -58,6 +58,8 @@ type Record struct {
 	// be reached ("" when it could): judgeFacts.
 	criteriaRan bool
 	judgeOutage string
+	// evidenceRuns are the evidence judge's judgments on this record (verdict.Run.JudgeRuns).
+	evidenceRuns []verdict.EvidenceRun
 	// criteriaSeen says criteria were evaluated on this record, judged or not (usesCriteria).
 	criteriaSeen bool
 

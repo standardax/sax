@@ -146,7 +146,8 @@ func (r *Record) criteriaOutcome(text string) outcome {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	raw := eng.GradeSystem(ctx, evidenceSystem, evidenceRubric(text, r.exerciseCase, r.promptCase, r.localCase), string(b), evidenceSamples)
+	rubric := evidenceRubric(text, r.exerciseCase, r.promptCase, r.localCase)
+	raw := eng.GradeSystem(ctx, evidenceSystem, rubric, string(b), evidenceSamples)
 	j := validateSamples(raw, ids, eligible, r.exerciseCase, r.exerciseCase && r.localCase)
 	// An outage voids the run only when it kept the samples that stand from a majority (checked
 	// after the cites, which can turn a pass undecided), and only for criteria that decide: an
@@ -155,8 +156,29 @@ func (r *Record) criteriaOutcome(text string) outcome {
 		r.judgeOutage = why
 	}
 	sum := sha256.Sum256(b)
-	j.Protocol, j.PackSHA256 = EvidenceProtocol, hex.EncodeToString(sum[:])
+	j.Protocol, j.PackSHA256, j.RubricSHA256 = EvidenceProtocol, hex.EncodeToString(sum[:]), EvidenceRubricSHA256(rubric)
+	r.noteEvidenceRun(text, j)
 	return outcome{ok: j.Pass && !j.Undecided, undecided: j.Undecided, j: &j}
+}
+
+// EvidenceRubricSHA256 is the SHA-256 of the evidence judge's instructions (its system prompt)
+// and rubric, as sent: what a recorded judgment is bound to, beside its pack (verdict.JudgeRun's
+// RubricSHA256).
+func EvidenceRubricSHA256(rubric string) string {
+	sum := sha256.Sum256([]byte(evidenceSystem + "\x00" + rubric))
+	return hex.EncodeToString(sum[:])
+}
+
+// noteEvidenceRun keeps j, criteria text's judgment, for the verdict (verdict.Run.JudgeRuns):
+// the first for each text (a text judged twice on one record reads one pack).
+func (r *Record) noteEvidenceRun(text string, j llm.Judgment) {
+	for _, e := range r.evidenceRuns {
+		if e.Criteria == text {
+			return
+		}
+	}
+	r.evidenceRuns = append(r.evidenceRuns, verdict.EvidenceRun{Criteria: text, Protocol: j.Protocol, PackSHA256: j.PackSHA256,
+		RubricSHA256: j.RubricSHA256, Model: j.Model, Samples: slices.Clone(j.Samples)})
 }
 
 // validateSamples is j with each passing sample's cites checked (citesInvalid): one whose cites
@@ -701,6 +723,7 @@ func judgeFacts(r *Record, v *verdict.Run) {
 		return
 	}
 	v.JudgeSameModel = sameModel(r.judge.ForEvidence().Model(), r.r.Harness.Model)
+	v.JudgeRuns = append(v.JudgeRuns, r.evidenceRuns...)
 	if r.judgeOutage != "" {
 		v.Faults = append(v.Faults, verdict.Fault{Kind: verdict.FaultInfra, Subkind: verdict.SubJudge, Effect: verdict.FaultVoid,
 			Note: "the evidence judge couldn't be reached: " + r.judgeOutage})
