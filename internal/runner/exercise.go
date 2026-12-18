@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"maps"
@@ -88,11 +87,29 @@ func exerciseBudget(spec *ExerciseSpec) time.Duration {
 // runTokenTmpl is the run token's template, spaces inside the braces allowed.
 var runTokenTmpl = regexp.MustCompile(`\{\{\s*run\.token\s*\}\}`)
 
-// newRunToken is a value no agent turn sees: 128 random bits, hex.
+// runTokenAlphabet is what a run token's random part is drawn from: lower-case letters and digits, so the token
+// fits wherever a vendor takes a short name or reference.
+const runTokenAlphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+// newRunToken is a value no agent turn sees: "sxt" and 13 characters drawn uniformly from runTokenAlphabet (about 67
+// random bits), 16 in all, short enough for a vendor's name or reference field (one print API caps a ship-to name
+// at 35 characters).
 func newRunToken() string {
-	b := make([]byte, 16)
-	_, _ = rand.Read(b)
-	return "sxt" + hex.EncodeToString(b)
+	b := append(make([]byte, 0, 16), "sxt"...)
+	var buf [32]byte
+	for len(b) < 16 {
+		_, _ = rand.Read(buf[:])
+		for _, c := range buf {
+			if c >= 252 { // 252 is 7*36: a byte below it maps to the alphabet without bias
+				continue
+			}
+			b = append(b, runTokenAlphabet[c%36])
+			if len(b) == 16 {
+				break
+			}
+		}
+	}
+	return string(b)
 }
 
 // withToken is s with {{run.token}} replaced by the run's token.

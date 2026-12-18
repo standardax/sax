@@ -13,8 +13,12 @@ There are no case kinds. What a case proves is decided by its facts and where th
   is refused (`V-REPO-EXERCISE`): add `exercise: run`. So is a case that prepares a workspace (`prepare`) or points
   `env` at a local app (`PORT`, `localhost`) with neither a starter repo nor an exercise (`V-APP-NO-EXERCISE`), and
   setup files sax can't look through whole (`V-SETUP-FILES`).
-- Not yet (`V-NEEDS-ENGINE`): `exercise: prompt` (a follow-up to the same agent), an exercise's `retry`, and
-  `app_state` facts.
+- **`exercise: prompt`** (a follow-up asking the agent itself to try the work, when the app can't be started by a
+  fixed command): its calls can't be told from a script the agent ran, so only `criteria` prove it; without
+  `criteria` its runs aren't graded (`W-PROMPT-NO-PROOF`). `retry: true` adds one retry turn when a fact on the
+  conversation fails (`V-RETRY-NOTHING` when there's none). `app_state` reads a file the app writes, before and after
+  the exercise, and proves only when what it matches names `{{run.token}}`.
+- Not yet (`V-NEEDS-ENGINE`): a key with `role: exercise`.
 - **`criteria`**: a judge reads a structured evidence pack and must cite it (the vendor's answers: it counts as reading
   the vendor). Use it only where no fact can say it, with a comment saying why. Its passes are reported apart:
   judge-only, or judge-dependent beside a fact. Under `advise` it decides nothing and runs sax's conversation judge

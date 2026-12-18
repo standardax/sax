@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -481,5 +482,22 @@ func TestAppScriptKeepsOnlyNamed(t *testing.T) {
 	slices.Sort(names)
 	if strings.Join(names, " ") != "KEEP_ME PATH log" {
 		t.Errorf("the app's variables %q", names)
+	}
+}
+
+// TestNewRunTokenShape: the run token is 16 lower-case letters and digits ("sxt" and 13 random ones), so it fits a
+// vendor's short fields, and draws don't repeat.
+func TestNewRunTokenShape(t *testing.T) {
+	shape := regexp.MustCompile(`^sxt[a-z0-9]{13}$`)
+	seen := map[string]bool{}
+	for range 1000 {
+		tok := newRunToken()
+		if !shape.MatchString(tok) {
+			t.Fatalf("token %q isn't sxt and 13 lower-case letters and digits", tok)
+		}
+		if seen[tok] {
+			t.Fatalf("token %q drawn twice in 1000", tok)
+		}
+		seen[tok] = true
 	}
 }
