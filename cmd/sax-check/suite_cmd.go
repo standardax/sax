@@ -60,6 +60,14 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		stdout.Write(saxconfig.Schema())
 		return 0
 	}
+	if configPath == "" && len(subArgs) > 0 && helpAsked(subArgs[1:]) {
+		// A command's help needs no config: its flags are the same for every suite.
+		if subArgs[0] == "test" {
+			fmt.Fprintln(stdout, "usage: sax-check test [-config F] [-sax-dir dir]: the config's own tests and guard tests, offline")
+			return 0
+		}
+		return cli.Main([]string{subArgs[0], "-h"}, saxhook.Suite(&sax.Suite{}))
+	}
 	if configPath == "" || len(subArgs) == 0 {
 		fmt.Fprintln(stderr, "usage: sax-check suite -config vendor.json [-mode keyed] [-assert id] [-sax-dir dir] [-inventory file] -- <sax command> [args...]")
 		return 2
@@ -324,9 +332,9 @@ func prepareSuiteCommand(c *Config, mode, cmdName string, cmdArgs []string, cfgD
 		if keylessSet && !keylessVal {
 			return p, fmt.Errorf("-mode keyless cannot be combined with -keyless=false")
 		}
-		if !keylessSet {
-			p.injectKeyless = true
-		}
+		// Always, ahead of the command's own flags: a -keyless found among them may be another
+		// flag's value (-run-dir -keyless), which run's parse wouldn't take as the flag.
+		p.injectKeyless = true
 	case mode != modeKeyless && keylessSet && keylessVal:
 		return p, fmt.Errorf("-keyless can only be used with -mode keyless")
 	}
@@ -768,13 +776,12 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 			return 2
 		}
 	}
-	fwd := []string{cmdName}
-	if _, has, err := singleFlagValue(cmdArgs, "suite-dir"); err != nil {
+	fwd, err := casesForward(c, cmdName, cmdArgs, cfgDir)
+	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
-	} else if takesSuiteDir(cmdName) && !has {
-		fwd = append(fwd, "-suite-dir", cfgDir)
 	}
+	fwd = append(fwd, configParallel(c, cmdName, cmdArgs)...)
 	if err := capCases(c, cmdName, cmdArgs); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
@@ -846,6 +853,55 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, args []st
 		}
 	}
 	return code
+}
+
+// casesForward is the command and the -suite-dir a config suite's command gets: its folder, unless
+// the command was given one; a v2 config refuses one outside its folder (its files, repo and
+// setup_files, were confined to it when it loaded: a run must read them from there).
+func casesForward(c *saxconfig.Config, cmdName string, cmdArgs []string, cfgDir string) ([]string, error) {
+	dir, has, err := singleFlagValue(cmdArgs, "suite-dir")
+	switch {
+	case err != nil:
+		return nil, err
+	case takesSuiteDir(cmdName) && !has:
+		return []string{cmdName, "-suite-dir", cfgDir}, nil
+	case has && c.Expansion != nil && !within(cfgDir, dir):
+		return nil, errors.New("-suite-dir: a v2 config's runs read its files from its own folder: leave -suite-dir out (or give that folder)")
+	}
+	return []string{cmdName}, nil
+}
+
+// configParallel is the -parallel a config's limits.parallel gives run when the command
+// gives none (an explicit -parallel stands as given); nothing otherwise.
+func configParallel(c *saxconfig.Config, cmdName string, cmdArgs []string) []string {
+	if cmdName != "run" || c.Vendor == nil || c.Vendor.Limits == nil || c.Vendor.Limits.Parallel <= 0 {
+		return nil
+	}
+	if _, given, _ := singleFlagValue(cmdArgs, "parallel"); given {
+		return nil
+	}
+	return []string{"-parallel", strconv.Itoa(c.Vendor.Limits.Parallel)}
+}
+
+// within reports whether dir is base or a folder inside it (both made absolute, links followed;
+// a dir that doesn't exist isn't).
+func within(base, dir string) bool {
+	b, err1 := filepath.Abs(base)
+	d, err2 := filepath.Abs(dir)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	// Where they are, links followed: a link inside base to elsewhere isn't inside it.
+	if r, err := filepath.EvalSymlinks(b); err == nil {
+		b = r
+	}
+	if r, err := filepath.EvalSymlinks(d); err == nil {
+		d = r
+	} else {
+		return false
+	}
+	rel, err := filepath.Rel(b, d)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // runConfigTests runs a config's tests and guard tests, a line each: exit 1 when one fails.

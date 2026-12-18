@@ -94,7 +94,6 @@ var untranslatedForms = []string{
 	"-config tasks.json -static-only -report",
 	"suite -mode keyless -config tasks.json -- pick",
 	"suite -mode pick -config tasks.json -- run",
-	"suite -config tasks.json run",
 	"suite -mode cases -- run",
 	"suite -mode keyless -config tasks.json -assert x -- run",
 	"-config tasks.json -config other.json -static-only",
@@ -290,7 +289,7 @@ func TestNewOnlyForms(t *testing.T) {
 	for line, want := range map[string]string{
 		"preference reclassify -config tasks.json -run-dir out": "suite -config tasks.json -mode pick -- pick -reclassify -run-dir out",
 		"discover keyless -config suite.json -label x":          "suite -config suite.json -mode cases -- run -keyless -label x",
-		"discover keyless -config suite.json -keyless":          "suite -config suite.json -mode cases -- run -keyless",
+		"discover keyless -config suite.json -keyless":          "suite -config suite.json -mode cases -- run -keyless -keyless",
 		"experience run --accountless -config tasks.json":       "suite -config tasks.json -mode accountless -- run",
 		"experience validate --live -config suite.json":         "suite -config suite.json -mode cases -- validate --live",
 		"test -config suite.json":                               "suite -config suite.json -mode cases -- test",

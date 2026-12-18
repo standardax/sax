@@ -111,7 +111,13 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		notes = append(notes, "warning: --fail-on judges a quick run: a sample of the cases, one run each")
 	}
 	if err == nil && len(g.failOn.thresholds) > 0 {
-		g.failOp, g.failDir, err = failOnTarget(args, g.failOn, stderr)
+		var said bytes.Buffer // its notes go with the others: in JSON, warnings
+		g.failOp, g.failDir, err = failOnTarget(args, g.failOn, &said)
+		for _, l := range strings.Split(strings.TrimSpace(said.String()), "\n") {
+			if l != "" {
+				notes = append(notes, l)
+			}
+		}
 		forgetReport(filepath.Join(g.failDir, "report.json")) // --fail-on judges only one this command writes
 	}
 	if err != nil {
@@ -224,6 +230,7 @@ func stderrIsTerminal() bool {
 
 // runSuite is a child process: vendor.json's suite for mode, under sax.Main.
 func runSuite(configPath, mode string, args []string) {
+	args = canonicalCommand(args)
 	c, err := LoadConfig(configPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -256,6 +263,16 @@ func runSuite(configPath, mode string, args []string) {
 	// sax.Main is cli.Main over the suite lowered: lowered here, so a keyed suite's runs also list
 	// the mcp server's tools (keyedlist.go).
 	os.Exit(cli.Main(os.Args[1:], withKeyedToolsList(c, mode, saxhook.Suite(s))))
+}
+
+// canonicalCommand is a child's arguments with its command by its canonical name: experience and
+// preference are run and pick, and every gate decides by the command's own name, as sax-check
+// suite's do.
+func canonicalCommand(args []string) []string {
+	if len(args) == 0 {
+		return args
+	}
+	return append([]string{cli.CommandName(args[0])}, args[1:]...)
 }
 
 // stepGuardsLeft refuses a step that runs agents (run, fix, pick) when vendor.json's guards are in

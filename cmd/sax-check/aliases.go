@@ -7,8 +7,10 @@ package main
 // main prints, and TestAliasGoldens holds both to the same operation.
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +18,8 @@ import (
 	"strings"
 
 	"github.com/standardax/sax/internal/configv2"
+	"github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/saxconfig"
 )
 
@@ -77,6 +81,9 @@ func kindOfFile(path string) (string, error) {
 type lowering struct {
 	kindOf func(path string) (string, error)
 	find   func() (string, error)
+	// hasPicks reports whether a config suite has pick studies of its own (picks) and no pick
+	// section: preference run runs them in the cases' mode. nil: none has.
+	hasPicks func(path string) bool
 }
 
 // defaultLowering reads files and the current folder.
@@ -89,6 +96,33 @@ var defaultLowering = lowering{
 		}
 		return findConfig(wd)
 	},
+	hasPicks: picksOfFile,
+}
+
+// picksOfFile reports whether path is a v1 config suite with pick studies of its own ("picks")
+// and no vendor pick study ("pick"); false for anything else, or a file it can't read.
+func picksOfFile(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+		return false
+	}
+	b, err := io.ReadAll(io.LimitReader(f, 4<<20+1)) // a vendor.json's cap, read no further
+	if err != nil || len(b) > 4<<20 {
+		return false
+	}
+	if v, _, err := configv2.DetectVersion(path, b); err != nil || v >= 2 {
+		return false
+	}
+	var top map[string]json.RawMessage
+	if json.Unmarshal(b, &top) != nil {
+		return false
+	}
+	picks, pick := top["picks"], top["pick"]
+	return len(picks) > 0 && string(picks) != "null" && string(picks) != "[]" && (len(pick) == 0 || string(pick) == "null")
 }
 
 // suiteFlags are suite's own flags (before --), in the order an operation lists them.
@@ -149,12 +183,25 @@ func takePillarFlags(args, own []string) (pillarArgs, error) {
 	return p, nil
 }
 
-// config is -config's file, else the one config in the current folder.
+// config is -config's file, else the one config in the current folder. A command asked for its
+// help (-h) needs none: "" when there's none to find.
 func (l lowering) config(p pillarArgs) (string, error) {
 	if c := p.flags["config"]; c != "" {
 		return c, nil
 	}
-	return l.find()
+	c, err := l.find()
+	if err != nil && helpAsked(p.rest) {
+		return "", nil
+	}
+	return c, err
+}
+
+// kind is cfg's kind; with no config (a command's help, config), a config suite's.
+func (l lowering) kind(cfg string) (string, error) {
+	if cfg == "" {
+		return kindSuite, nil
+	}
+	return l.kindOf(cfg)
 }
 
 // suiteOp is suite's operation: its own flags in suiteFlags' order, "--", the command and its args.
@@ -191,6 +238,9 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 	rest := args[1:]
 	switch word {
 	case "discover", "preference", "experience":
+		if len(rest) > 0 && helpAsked(rest[:1]) {
+			return op{Handler: "help", Args: []string{word}}, nil // <pillar> -h: its commands
+		}
 		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
 			return op{}, fmt.Errorf("%s needs a command: %s", word, pillarUsage[word])
 		}
@@ -217,43 +267,7 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 		}
 		return op{opCheck, append([]string{"-config", cfg, "-static-only"}, p.rest...)}, nil
 	case "discover keyless":
-		// A config suite's cases run keyless with run's -keyless; a vendor.json's tasks in
-		// sax-check's keyless mode. -mode keyless runs a config suite's own tasks keyless.
-		p, err := takePillarFlags(rest, []string{"config", "sax-dir", "mode"})
-		if err != nil {
-			return op{}, err
-		}
-		cfg, err := l.config(p)
-		if err != nil {
-			return op{}, err
-		}
-		kind, err := l.kindOf(cfg)
-		if err != nil {
-			return op{}, err
-		}
-		mode, set := p.flags["mode"]
-		switch {
-		case set && mode != modeKeyless && mode != modeCases:
-			return op{}, fmt.Errorf("discover keyless -mode: %q must be keyless (a vendor.json's tasks) or cases (a config suite's cases)", mode)
-		case !set && kind == kindSuite:
-			mode = modeCases
-		case !set:
-			mode = modeKeyless
-		}
-		hasKeyless := false
-		for _, a := range p.rest {
-			if n, v, hasV, ok := flagName(a); ok && n == "keyless" {
-				if hasV && v != "true" {
-					return op{}, errors.New("discover keyless runs without the key: it takes no -keyless=" + v)
-				}
-				hasKeyless = true
-			}
-		}
-		if mode == modeCases && !hasKeyless {
-			p.rest = append([]string{"-keyless"}, p.rest...)
-		}
-		p.flags["config"], p.flags["mode"] = cfg, mode
-		return suiteOp(p.flags, "run", p.rest), nil
+		return l.lowerKeyless(rest)
 	case "discover crawl":
 		return op{opCrawl, rest}, nil
 	case "discover inventory":
@@ -269,9 +283,15 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 		if err != nil {
 			return op{}, err
 		}
-		p.flags["config"], p.flags["mode"] = cfg, modePick
 		if sub == "reclassify" {
+			if err := refuseOwn(p.rest, "reclassify", "preference reclassify"); err != nil {
+				return op{}, err
+			}
 			p.rest = append([]string{"-reclassify"}, p.rest...)
+		}
+		p.flags["config"], p.flags["mode"] = cfg, modePick
+		if l.hasPicks != nil && l.hasPicks(cfg) {
+			p.flags["mode"] = modeCases // a config suite's own pick studies (picks): its cases' mode runs them
 		}
 		return suiteOp(p.flags, "pick", p.rest), nil
 	case "experience record":
@@ -296,6 +316,9 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 		if err != nil {
 			return op{}, err
 		}
+		if err := refuseOwn(p.rest, "report", "report rebuild"); err != nil {
+			return op{}, err
+		}
 		return op{opCheck, append([]string{"-config", cfg, "-report"}, p.rest...)}, nil
 	}
 	if word == "experience" && slices.Contains(experienceCommands, sub) || slices.Contains(supportCommands, word) && sub == "" {
@@ -312,7 +335,7 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 		if err != nil {
 			return op{}, err
 		}
-		kind, err := l.kindOf(cfg)
+		kind, err := l.kind(cfg)
 		if err != nil {
 			return op{}, err
 		}
@@ -331,6 +354,62 @@ func (l lowering) lowerPillar(args []string) (op, error) {
 		return op{}, fmt.Errorf("%s %s isn't a command: %s", word, sub, pillarUsage[word])
 	}
 	return op{}, fmt.Errorf("%s isn't a command; sax-check help lists them", word)
+}
+
+// lowerKeyless is discover keyless's operation: a config suite's cases run with run's -keyless,
+// a vendor.json's tasks in sax-check's keyless mode; -mode keyless runs a config suite's own tasks
+// keyless.
+func (l lowering) lowerKeyless(rest []string) (op, error) {
+	// A config suite's cases run keyless with run's -keyless; a vendor.json's tasks in
+	// sax-check's keyless mode. -mode keyless runs a config suite's own tasks keyless.
+	p, err := takePillarFlags(rest, []string{"config", "sax-dir", "mode"})
+	if err != nil {
+		return op{}, err
+	}
+	cfg, err := l.config(p)
+	if err != nil {
+		return op{}, err
+	}
+	kind, err := l.kind(cfg)
+	if err != nil {
+		return op{}, err
+	}
+	mode, set := p.flags["mode"]
+	switch {
+	case set && mode != modeKeyless && mode != modeCases:
+		return op{}, fmt.Errorf("discover keyless -mode: %q must be keyless (a vendor.json's tasks) or cases (a config suite's cases)", mode)
+	case !set && kind == kindSuite:
+		mode = modeCases
+	case !set:
+		mode = modeKeyless
+	}
+	// Any -keyless token that doesn't read as true is refused, wherever it stands (even as
+	// another flag's value), and run's own -keyless always goes first: no later token can
+	// turn it off.
+	for _, a := range p.rest {
+		if n, v, hasV, ok := flagName(a); ok && n == "keyless" && hasV {
+			if b, err := strconv.ParseBool(v); err != nil || !b {
+				return op{}, errors.New("discover keyless runs without the key: it takes no -keyless=" + v)
+			}
+		}
+	}
+	if mode == modeCases {
+		p.rest = append([]string{"-keyless"}, p.rest...)
+	}
+	p.flags["config"], p.flags["mode"] = cfg, mode
+	return suiteOp(p.flags, "run", p.rest), nil
+}
+
+// refuseOwn refuses a flag the command form sets itself (report rebuild's -report, preference
+// reclassify's -reclassify), in any spelling and position: a later -report=false would turn a
+// rebuild back into a run.
+func refuseOwn(rest []string, name, form string) error {
+	for _, a := range rest {
+		if n, _, _, ok := flagName(a); ok && n == name {
+			return fmt.Errorf("%s sets -%s itself: leave it out", form, name)
+		}
+	}
+	return nil
 }
 
 // probeRefuses are the default check's flags discover probe refuses: it reads public surfaces only.
@@ -434,9 +513,9 @@ func modernize(args []string, kindOf func(string) (string, error)) ([]string, bo
 				i++
 				cfg = args[i]
 			}
-		case ok && name == "static-only" && !hasValue:
+		case ok && name == "static-only" && boolTrue(hasValue, value):
 			static = true
-		case ok && name == "report" && !hasValue:
+		case ok && name == "report" && boolTrue(hasValue, value):
 			report = true
 		default:
 			rest = append(rest, args[i])
@@ -456,17 +535,55 @@ func modernize(args []string, kindOf func(string) (string, error)) ([]string, bo
 	return append([]string{"report", "rebuild", "-config", cfg}, rest...), true
 }
 
+// boolTrue reports whether a bool flag given bare, or with a value, reads as true
+// (strconv.ParseBool, as Go's flag package reads it).
+func boolTrue(hasValue bool, value string) bool {
+	if !hasValue {
+		return true
+	}
+	b, err := strconv.ParseBool(value)
+	return err == nil && b
+}
+
+// suiteCommandAt is the index of suite's command in its arguments: after "--", or, without one,
+// the first argument that isn't one of suite's own flags or its value (as suite's flag parse
+// stops there); -1 when there's none.
+func suiteCommandAt(args []string) int {
+	if i := slices.Index(args, "--"); i >= 0 {
+		if i == len(args)-1 {
+			return -1
+		}
+		return i + 1
+	}
+	for i := 0; i < len(args); i++ {
+		name, _, hasValue, ok := flagName(args[i])
+		switch {
+		case !ok:
+			return i
+		case !slices.Contains(suiteFlags, name):
+			return -1 // a flag suite doesn't take: it refuses the line
+		case !hasValue && name != "status-only":
+			i++ // its value
+		}
+	}
+	return -1
+}
+
 // modernizeSuite is modernize for suite's arguments.
 func modernizeSuite(args []string, kindOf func(string) (string, error)) ([]string, bool) {
-	i := slices.Index(args, "--")
-	if i < 0 || i == len(args)-1 {
+	at := suiteCommandAt(args)
+	if at < 0 {
 		return nil, false
 	}
-	p, err := takePillarFlags(args[:i], suiteFlags)
+	own := args[:at]
+	if len(own) > 0 && own[len(own)-1] == "--" {
+		own = own[:len(own)-1]
+	}
+	p, err := takePillarFlags(own, suiteFlags)
 	if err != nil || len(p.rest) > 0 {
 		return nil, false
 	}
-	cmd, rest := args[i+1], args[i+2:]
+	cmd, rest := args[at], args[at+1:]
 	mode := p.flags["mode"]
 	if mode == "" {
 		mode = modeKeyed
@@ -513,6 +630,8 @@ func modernizeSuite(args []string, kindOf func(string) (string, error)) ([]strin
 		return out, true
 	case mode == modePick && cmd == "pick" && only("sax-dir", "inventory"):
 		return with([]string{"preference", "run"}, "sax-dir", "inventory"), true
+	case mode == modeCases && cmd == "pick" && only("sax-dir", "inventory") && picksOfFile(cfg):
+		return with([]string{"preference", "run"}, "sax-dir", "inventory"), true
 	case mode == modeCases && cmd == "test" && only("sax-dir"):
 		return with([]string{"test"}, "sax-dir"), true
 	}
@@ -541,6 +660,36 @@ func modernizeSuite(args []string, kindOf func(string) (string, error)) ([]strin
 	return out, true
 }
 
+// sensitiveFlag reports whether a flag's value may be a key pasted where its variable belongs:
+// any flag whose name has "key" or "secret" in it (-harness-key-env, -judge-key-env,
+// -crawler-secret...), the bool -keyed and -keyless aside.
+func sensitiveFlag(name string) bool {
+	n := strings.ToLower(name)
+	return n != "keyed" && n != "keyless" && (strings.Contains(n, "key") || strings.Contains(n, "secret"))
+}
+
+// shownSecrets is a sensitive flag's value as a note shows it: each comma-separated entry, and in
+// a harness=value entry the value, through secrets.Shown (a reference as it is, anything else by
+// its length); a harness name before "=" (harness=VAR) is shown as it is.
+func shownSecrets(v string) string {
+	parts := strings.Split(v, ",")
+	for i, p := range parts {
+		if h, val, ok := strings.Cut(p, "="); ok && knownHarness(h) {
+			parts[i] = h + "=" + secrets.Shown(val)
+		} else {
+			parts[i] = secrets.Shown(p)
+		}
+	}
+	return strings.Join(parts, ",")
+}
+
+// knownHarness reports whether h names a harness sax runs: only then is a value's "h=" its
+// harness (a key's own "=" never shows what comes before it).
+func knownHarness(h string) bool {
+	_, ok := harness.CLI(strings.TrimSpace(h))
+	return ok
+}
+
 // deprecationNote is the one stderr line an old form prints.
 func deprecationNote(old, now []string) string {
 	return fmt.Sprintf("note: `%s` is now `%s`; the old form is removed in the next minor release", shownLine(old), shownLine(now))
@@ -551,11 +700,19 @@ func deprecationNote(old, now []string) string {
 func shownLine(args []string) string {
 	out := []string{"sax-check"}
 	for i, a := range args {
+		prev, _, prevHasV, prevOK := "", "", false, false
+		if i > 0 {
+			prev, _, prevHasV, prevOK = flagName(args[i-1])
+		}
 		switch n, v, hasV, ok := flagName(a); {
 		case i > 0 && (args[i-1] == "-config" || args[i-1] == "--config"):
 			a = filepath.Base(a)
 		case ok && n == "config" && hasV:
 			a = strings.SplitN(a, "=", 2)[0] + "=" + filepath.Base(v)
+		case ok && hasV && sensitiveFlag(n):
+			a = strings.SplitN(a, "=", 2)[0] + "=" + shownSecrets(v)
+		case !ok && prevOK && !prevHasV && sensitiveFlag(prev):
+			a = shownSecrets(a)
 		}
 		if strings.ContainsAny(a, " \t\"'") {
 			a = strconv.Quote(a)
