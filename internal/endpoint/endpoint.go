@@ -31,7 +31,7 @@ func Matches(pattern, path string) bool {
 		}
 	}
 	for i, p := range ps {
-		if strings.HasPrefix(p, "{") && strings.HasSuffix(p, "}") && gs[i] != "" {
+		if isParam(p) && gs[i] != "" {
 			continue
 		}
 		if p != gs[i] {
@@ -44,12 +44,19 @@ func Matches(pattern, path string) bool {
 // Methods are the methods an expected error's endpoint may name (or *).
 var Methods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 
+// isParam reports whether a pattern's path segment is a {param}: braces around a name holding
+// no brace or *.
+func isParam(seg string) bool {
+	return len(seg) > 2 && seg[0] == '{' && seg[len(seg)-1] == '}' && !strings.ContainsAny(seg[1:len(seg)-1], "{}*")
+}
+
 // CheckExpected checks an expected error's endpoint ("METHOD /path", METHOD one of Methods or *,
-// no query) and statuses (at least one, each 400 to 599, none twice).
+// no query; each path segment literal text or a whole {param}, and * only as a trailing /*, as
+// Matches reads them) and statuses (at least one, each 400 to 599, none twice).
 func CheckExpected(ep string, statuses []int) error {
 	m, p, ok := strings.Cut(ep, " ")
 	if ep != strings.TrimSpace(ep) || !ok || !(m == "*" || slices.Contains(Methods, m)) || !strings.HasPrefix(p, "/") ||
-		strings.ContainsAny(p, "? \t") {
+		strings.ContainsAny(p, "? \t") || !patternPath(p) {
 		return fmt.Errorf(`%q: want "METHOD /path" (METHOD or *; {id} for one segment, a trailing /* for the rest)`, ep)
 	}
 	if len(statuses) == 0 {
@@ -66,6 +73,21 @@ func CheckExpected(ep string, statuses []int) error {
 		seen[s] = true
 	}
 	return nil
+}
+
+// patternPath reports whether every segment of a pattern's path is one Matches reads as written:
+// literal text without braces or *, or a whole {param}; * only in one trailing /*. A segment that
+// is neither would be compared as literal text and never match a request.
+func patternPath(p string) bool {
+	for _, seg := range strings.Split(strings.TrimSuffix(p, "/*"), "/") {
+		if isParam(seg) {
+			continue
+		}
+		if strings.ContainsAny(seg, "{}*") {
+			return false
+		}
+	}
+	return true
 }
 
 // RunTokenRE is the run token's template: {{run.token}}, spaces inside the braces allowed.

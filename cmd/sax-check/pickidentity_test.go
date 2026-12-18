@@ -86,12 +86,16 @@ func TestOpenPicksOfAnotherProduct(t *testing.T) {
 	asked.Classification.Text = c.Pick.Prompts[0].Text
 	gone := run(5, "Crawlkit")
 	gone.Classification.Prompt, gone.Classification.Text = "q", "Which crawler is best?"
-	b.addPickRuns("pick", []results.Run{run(0, "Crawlkit"), run(1, "Scrapely"), run(2, "Scrapely"), reworded, asked, gone})
+	goneUnworded := run(6, "Crawlkit") // a removed prompt's answer that didn't record its words
+	goneUnworded.Classification.Prompt = "q"
+	unnamed := run(7, "Crawlkit") // an answer naming no prompt at all
+	unnamed.Classification.Prompt = ""
+	b.addPickRuns("pick", []results.Run{run(0, "Crawlkit"), run(1, "Scrapely"), run(2, "Scrapely"), reworded, asked, gone, goneUnworded, unnamed})
 	rep := b.finish()
-	if rep.PickSkipped != 4 || rep.PickRuns != 2 || rep.Summary.Picked.Of != 2 || rep.Summary.Picked.Picked != 2 {
+	if rep.PickSkipped != 6 || rep.PickRuns != 2 || rep.Summary.Picked.Of != 2 || rep.Summary.Picked.Picked != 2 {
 		t.Errorf("skipped %d runs %d picked %+v", rep.PickSkipped, rep.PickRuns, rep.Summary.Picked)
 	}
-	if !strings.Contains(strings.Join(rep.Warnings, "\n"), "4 pick answers were classified for another product than Crawlkit") {
+	if !strings.Contains(strings.Join(rep.Warnings, "\n"), "6 pick answers were classified for another product than Crawlkit") {
 		t.Errorf("warnings: %q", rep.Warnings)
 	}
 }
