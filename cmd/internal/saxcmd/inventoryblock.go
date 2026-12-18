@@ -156,9 +156,9 @@ func staleWarning(c *Config, inv *crawl.Inventory, path string, now time.Time) s
 	days := c.crawlCap().MaxAgeDays
 	switch {
 	case err != nil || t.After(now.Add(time.Hour)):
-		return fmt.Sprintf("%s%s says no time it was crawled, or one to come: crawl again (sax-check crawl)", inventoryWarning, shownPath(path))
+		return fmt.Sprintf("%s%s says no time it was crawled, or one to come: crawl again (sax config crawl)", inventoryWarning, shownPath(path))
 	case now.Sub(t) > time.Duration(days)*24*time.Hour:
-		return fmt.Sprintf("%s%s was crawled %s, more than crawl.max_age_days (%d) ago: crawl again (sax-check crawl)",
+		return fmt.Sprintf("%s%s was crawled %s, more than crawl.max_age_days (%d) ago: crawl again (sax config crawl)",
 			inventoryWarning, shownPath(path), t.UTC().Format("2006-01-02"), days)
 	}
 	return ""
@@ -181,7 +181,7 @@ func readInventoryFlag(c *Config, o *options, now time.Time, warns *[]string, st
 		return 2
 	}
 	if inv.ContentHash != contentHash(c) {
-		fmt.Fprintf(stderr, "-inventory: %s declares another scope than vendor.json's now (its content_hash differs): crawl again (sax-check crawl)\n", o.inventory)
+		fmt.Fprintf(stderr, "-inventory: %s declares another scope than vendor.json's now (its content_hash differs): crawl again (sax config crawl)\n", o.inventory)
 		return 2
 	}
 	o.inv = inv
@@ -266,7 +266,7 @@ func (b *builder) addInventory(o options, now time.Time) {
 			b.rep.Warnings = append(b.rep.Warnings, inventoryWarning+"the run folder's inventory.json can't be read: left out of the report")
 			return
 		case inventoryOtherScope:
-			b.rep.Warnings = append(b.rep.Warnings, inventoryWarning+"the run folder's inventory.json declares another scope than vendor.json's now: left out of the report; crawl again (sax-check crawl)")
+			b.rep.Warnings = append(b.rep.Warnings, inventoryWarning+"the run folder's inventory.json declares another scope than vendor.json's now: left out of the report; crawl again (sax config crawl)")
 			return
 		}
 		if w := staleWarning(b.c, inv, path, now); w != "" {

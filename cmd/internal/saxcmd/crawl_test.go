@@ -362,13 +362,13 @@ func TestOnlyTheCrawlCommandCrawls(t *testing.T) {
 	if n := strings.Count(string(b), "runCrawlCmd("); n != 1 || !strings.Contains(string(b), "case opCrawl:\n\t\treturn runCrawlCmd(") {
 		t.Errorf("main.go starts the crawl command %d times, or not only as the crawl operation", n)
 	}
-	// The crawl operation comes only from the crawl command and discover crawl.
-	for _, line := range []string{"crawl -config x", "discover crawl -config x"} {
+	// The crawl operation comes only from the crawl command and config crawl.
+	for _, line := range []string{"crawl -config x", "config crawl -config x"} {
 		if o, err := commandOp(strings.Fields(line), aliasLowering); err != nil || o.Handler != opCrawl {
 			t.Errorf("%s: %v %v", line, o, err)
 		}
 	}
-	for _, line := range []string{"-config x", "discover probe -config tasks.json", "experience run -config tasks.json"} {
+	for _, line := range []string{"-config x", "test find -config tasks.json", "test use -config tasks.json"} {
 		if o, _ := commandOp(strings.Fields(line), aliasLowering); o.Handler == opCrawl {
 			t.Errorf("%s crawls", line)
 		}

@@ -18,13 +18,13 @@ import (
 )
 
 // briefValueFlags are discover brief's flags that take a value (the rest are booleans).
-var briefValueFlags = []string{"o", "config", "openapi", "mcp", "docs", "probe-timeout", "cli", "cli-bin"}
+var briefValueFlags = []string{"o", "out-dir", "config", "openapi", "mcp", "docs", "probe-timeout", "cli", "cli-bin"}
 
 // runBriefCmd is sax-check discover brief <domain|url>: it reads the product (the static probe,
 // the OpenAPI spec, the MCP server's tools, llms.txt and the docs pages) and writes brief.md and
 // brief.json. It spends nothing.
 func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("sax-check discover brief", flag.ContinueOnError)
+	fs := flag.NewFlagSet("sax test <domain>", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	out := fs.String("o", "brief.md", "where brief.md goes; brief.json goes beside it")
 	cfg := fs.String("config", "", "a vendor.json or sax.yaml to take the product's home, docs, domains (and, from a vendor.json, openapi and mcp) from")
@@ -37,6 +37,8 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	timeout := fs.Duration("probe-timeout", 3*time.Minute, "the whole read's deadline")
 	cliSpec := fs.String("cli", "", "a vendor CLI to read the --help tree of, in containers with no network: npm:<package>[@version] or image:<ref>")
 	cliBin := fs.String("cli-bin", "", "the CLI's command name (with -cli)")
+	print := fs.Bool("print", false, "print brief.md's text on stdout and write no file (sax test <domain>)")
+	outDir := fs.String("out-dir", "", "write brief.md and brief.json in this folder, made if needed (sax test <domain> --out)")
 	flags, positional, err := splitPositional(args, briefValueFlags)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -46,7 +48,7 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		return code
 	}
 	if len(positional) > 1 {
-		fmt.Fprintln(stderr, "usage: sax-check discover brief <domain|url> [-o brief.md] [-config file] [-openapi url|file] [-mcp url] [-docs url]... [-local] [-force]")
+		fmt.Fprintln(stderr, "usage: sax test <domain|url> [--out dir] [-config file] [-openapi url|file] [-mcp url] [-docs url]... [-local] [-force]")
 		return 2
 	}
 	t := brief.Target{Docs: docs}
@@ -66,7 +68,7 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		t.URL = positional[0]
 	}
 	if t.URL == "" {
-		fmt.Fprintln(stderr, "discover brief needs the product: a domain or URL (example.com), or -config")
+		fmt.Fprintln(stderr, "sax test needs the product: a domain or URL (example.com), or -config")
 		return 2
 	}
 	if t.URL, err = targetURL(t.URL, *local); err != nil {
@@ -113,6 +115,17 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 			return 2
 		}
 	}
+	if *outDir != "" {
+		if *print || *out != "brief.md" {
+			fmt.Fprintln(stderr, "-out-dir names the folder brief.md and brief.json go in: not with -print or -o")
+			return 2
+		}
+		if err := os.MkdirAll(*outDir, 0o755); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		*out = filepath.Join(*outDir, "brief.md")
+	}
 	mdPath := *out
 	jsonPath := strings.TrimSuffix(mdPath, filepath.Ext(mdPath)) + ".json"
 	if filepath.Ext(mdPath) == ".json" {
@@ -120,6 +133,9 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		return 2
 	}
 	for _, p := range []string{mdPath, jsonPath} {
+		if *print {
+			break
+		}
 		if err := writable(p, *force); err != nil {
 			fmt.Fprintln(stderr, err)
 			return 2
@@ -142,6 +158,10 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		}
 		b.SetCLI(cli)
 	}
+	if *print {
+		fmt.Fprint(stdout, b.Markdown())
+		return briefFound(b, "brief: printed", stderr, stderr)
+	}
 	if err := writeFileSafe(mdPath, []byte(b.Markdown()), *force); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -151,7 +171,13 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "brief: %s and %s: %d operations, %d MCP tools, %d pages, llms.txt %s, %d drafts\n", mdPath, jsonPath,
+	return briefFound(b, "brief: "+mdPath+" and "+jsonPath, stdout, stderr)
+}
+
+// briefFound says what the brief read after what (where it went), on w, and exits 1 when nothing
+// could be read (said on stderr).
+func briefFound(b *brief.Brief, what string, w, stderr io.Writer) int {
+	fmt.Fprintf(w, "%s: %d operations, %d MCP tools, %d pages, llms.txt %s, %d drafts\n", what,
 		b.Found.Operations, b.Found.Tools, b.Found.Pages, map[bool]string{true: "found", false: "none"}[b.Found.LLMS], len(b.Drafts))
 	if b.Found.Operations == 0 && b.Found.Tools == 0 && b.Found.Pages == 0 && !b.Found.LLMS && b.Found.CLI == 0 {
 		fmt.Fprintln(stderr, "brief: nothing could be read from the product (the brief's notes and probe results say why)")

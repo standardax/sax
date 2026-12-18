@@ -251,7 +251,7 @@ func readMetrics(o op, dir string) (metricSource, error) {
 			src.stages = runfiles.ByStageOf(r.Summary) // version 3's by_stage, or version 2's pillars
 		}
 		if src.stages == nil {
-			return src, errors.New("report.json has no pillars: it was written by a sax-check from before them (run report rebuild)")
+			return src, errors.New("report.json has no stages: it was written by a sax-check from before them (run sax report <folder> --rebuild)")
 		}
 		src.byHarness = r.Summary.Succeeded.ByHarness
 		src.pickCov = r.PickCoverage
@@ -458,7 +458,7 @@ func (f failOn) measure(metric string, src metricSource) measured {
 		m.enough, m.why = f.experienceCovered(e, src)
 	case metricBlockers:
 		if src.stages == nil {
-			m.notKnown = metric + " needs a check's report.json (sax-check -config F, or discover probe)"
+			m.notKnown = metric + " needs a check's report.json (sax test, or sax test find --out <dir>)"
 			return m
 		}
 		p := src.stages.Find.Probe

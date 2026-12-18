@@ -38,7 +38,7 @@ func TestDiscoverBrief(t *testing.T) {
 	dir := t.TempDir()
 	md := filepath.Join(dir, "brief.md")
 	var out, errb bytes.Buffer
-	if code := run(context.Background(), []string{"discover", "brief", "-local", "-o", md, "-openapi", srv.URL + "/openapi.json", srv.URL}, &out, &errb); code != 0 {
+	if code := run(context.Background(), []string{"test", srv.URL, "-local", "-o", md, "-openapi", srv.URL + "/openapi.json"}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d: %s %s", code, out.String(), errb.String())
 	}
 	b, err := os.ReadFile(md)
@@ -52,18 +52,37 @@ func TestDiscoverBrief(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"discover", "brief", "-local", "-o", md, srv.URL}, "-force replaces it"},
-		{[]string{"discover", "brief", "-local", "-force", "-o", md, "https://example.com"}, "isn't a loopback address"},
-		{[]string{"discover", "brief", "-local", "-force", "-o", md, "-mcp", "https://example.com/mcp", srv.URL}, "isn't a loopback URL"},
-		{[]string{"discover", "brief", "-force", "-o", md, srv.URL}, "over https"},
-		{[]string{"discover", "brief", "-o", filepath.Join(dir, "b.json"), "example.com"}, "give a .md name"},
-		{[]string{"discover", "brief", "-cli", "npm:x", "-o", md, "example.com"}, "go together"},
-		{[]string{"discover", "brief"}, "needs the product"},
+		{[]string{"test", "-local", "-o", md, srv.URL}, "-force replaces it"},
+		{[]string{"test", "-local", "-force", "-o", md, "https://example.com"}, "isn't a loopback address"},
+		{[]string{"test", "-local", "-force", "-o", md, "-mcp", "https://example.com/mcp", srv.URL}, "isn't a loopback URL"},
+		{[]string{"test", "-force", "-o", md, srv.URL}, "over https"},
+		{[]string{"test", "-o", filepath.Join(dir, "b.json"), "example.com"}, "give a .md name"},
+		{[]string{"test", "-cli", "npm:x", "-o", md, "example.com"}, "go together"},
 	} {
 		out.Reset()
 		errb.Reset()
 		if code := run(context.Background(), c.args, &out, &errb); code != 2 || !strings.Contains(errb.String(), c.want) {
 			t.Errorf("%v: exit %d, %q (want %q)", c.args, code, errb.String(), c.want)
+		}
+	}
+	// The reader with no product (no new form gives it none) still says so.
+	errb.Reset()
+	if code := runOp(context.Background(), op{opBrief, nil}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "needs the product") {
+		t.Errorf("no product: exit %d %q", code, errb.String())
+	}
+	// Printed: brief.md's text on stdout, no file; --out writes both in its folder.
+	out.Reset()
+	errb.Reset()
+	if code := run(context.Background(), []string{"test", srv.URL, "-local"}, &out, &errb); code != 0 || !strings.Contains(out.String(), "# Authoring brief: 127.0.0.1") || !strings.Contains(errb.String(), "brief: printed") {
+		t.Errorf("printed: exit %d %q %q", code, out.String(), errb.String())
+	}
+	saved := filepath.Join(dir, "saved")
+	if code := run(context.Background(), []string{"test", srv.URL, "-local", "--out", saved}, &out, &errb); code != 0 {
+		t.Errorf("--out: exit %d %s", code, errb.String())
+	}
+	for _, f := range []string{"brief.md", "brief.json"} {
+		if _, err := os.Stat(filepath.Join(saved, f)); err != nil {
+			t.Errorf("--out: %v", err)
 		}
 	}
 }

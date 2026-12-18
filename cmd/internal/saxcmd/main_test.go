@@ -1164,11 +1164,11 @@ func TestOutdatedAdviceFromTheLists(t *testing.T) {
 	}
 }
 
-// -h prints sax-check's flags to stdout and exits 0, as sax.Main's commands do; a flag it doesn't
+// test --full -h prints the check's flags to stdout and exits 0, as sax.Main's commands do; a flag it doesn't
 // take says why on stderr and exits 2; no -config is a usage error.
 func TestHelpAndUsage(t *testing.T) {
 	var out, errb bytes.Buffer
-	if code := run(context.Background(), []string{"-h"}, &out, &errb); code != 0 || !strings.Contains(out.String(), "-config string") || errb.Len() != 0 {
+	if code := run(context.Background(), []string{"test", "--full", "-h"}, &out, &errb); code != 0 || !strings.Contains(out.String(), "-config string") || errb.Len() != 0 {
 		t.Errorf("-h: exit %d; stdout %q; stderr %q", code, out.String(), errb.String())
 	}
 	out.Reset()
@@ -1178,8 +1178,8 @@ func TestHelpAndUsage(t *testing.T) {
 	}
 	out.Reset()
 	errb.Reset()
-	if code := run(context.Background(), nil, &out, &errb); code != 2 || !strings.Contains(errb.String(), "usage: sax-check -config") {
-		t.Errorf("no -config: exit %d; stderr %q", code, errb.String())
+	if code := run(context.Background(), nil, &out, &errb); code != 2 || !strings.HasPrefix(errb.String(), commandTree) || out.Len() != 0 {
+		t.Errorf("bare: exit %d; stderr %q", code, errb.String())
 	}
 }
 
@@ -1288,7 +1288,7 @@ func TestVersionFlag(t *testing.T) {
 		t.Errorf("-version wrote %v", ents)
 	}
 	var out, errb bytes.Buffer
-	if code := run(context.Background(), []string{"-h"}, &out, &errb); code != 0 || !strings.Contains(out.String(), "-version") {
+	if code := run(context.Background(), []string{"test", "--full", "-h"}, &out, &errb); code != 0 || !strings.Contains(out.String(), "-version") {
 		t.Errorf("-h: exit %d, no -version in %q", code, out.String())
 	}
 	// A suite's -version goes to sax.Main as it is, with no -suite-dir after it, which it would

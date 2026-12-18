@@ -21,13 +21,13 @@ import (
 // vendor.json of tasks and suite.json a config suite: the old form, and the new form where it has
 // one ("" when the line keeps its form).
 var hostedLines = []struct{ old, now string }{
-	{"-config tasks.json -sax-dir D -harness claude-code -model M -keyed -no-pick -allow-live -live-notice C -outcome-judge-provider anthropic -outcome-judge-model M -outcome-judge-key-env E -classifier-provider anthropic -classifier-model M -classifier-key-env E -n 2 -parallel 2 -with-peers -max-usd 3 -yes -run-dir out", ""},
-	{"-config tasks.json -sax-dir D -harness claude-code -model M -n 2 -parallel 2 -max-usd 3 -yes -run-dir out", ""},
-	{"suite -mode cases -config suite.json -sax-dir D -- validate -require-samples -harness claude-code", "experience validate -config suite.json -sax-dir D -require-samples -harness claude-code"},
-	{"suite -mode cases -config suite.json -sax-dir D -- run -label axhub=run -harness claude-code -model M -n 2 -parallel 2 -keyless -judge-model M -judge-key-env E -max-usd 3 -yes -run-dir out", "experience run -config suite.json -sax-dir D -label axhub=run -harness claude-code -model M -n 2 -parallel 2 -keyless -judge-model M -judge-key-env E -max-usd 3 -yes -run-dir out"},
-	{"suite -mode cases -config suite.json -sax-dir D -- run -label axhub=run -harness claude-code -model M -n 2 -parallel 2 -allow-live -live-notice C -max-usd 3 -yes -run-dir out", "experience run -config suite.json -sax-dir D -label axhub=run -harness claude-code -model M -n 2 -parallel 2 -allow-live -live-notice C -max-usd 3 -yes -run-dir out"},
-	{"suite -mode cases -config suite.json -sax-dir D -- fix -case C -harness claude-code -model M -base main", "experience fix -config suite.json -sax-dir D -case C -harness claude-code -model M -base main"},
-	{"live-notice -config tasks.json -mode keyed -max-usd 10 -json", ""},
+	{"-config tasks.json -sax-dir D -harness claude-code -model M -keyed -no-pick -allow-live -live-notice C -outcome-judge-provider anthropic -outcome-judge-model M -outcome-judge-key-env E -classifier-provider anthropic -classifier-model M -classifier-key-env E -n 2 -parallel 2 -with-peers -max-usd 3 -yes -run-dir out", "test --full -config tasks.json -sax-dir D -harness claude-code -model M -keyed -no-pick -allow-live -live-notice C -outcome-judge-provider anthropic -outcome-judge-model M -outcome-judge-key-env E -classifier-provider anthropic -classifier-model M -classifier-key-env E -n 2 -parallel 2 -with-peers -max-usd 3 -yes -run-dir out"},
+	{"-config tasks.json -sax-dir D -harness claude-code -model M -n 2 -parallel 2 -max-usd 3 -yes -run-dir out", "test --full -config tasks.json -sax-dir D -harness claude-code -model M -n 2 -parallel 2 -max-usd 3 -yes -run-dir out"},
+	{"suite -mode cases -config suite.json -sax-dir D -- validate -require-samples -harness claude-code", "validate -config suite.json -sax-dir D -require-samples -harness claude-code"},
+	{"suite -mode cases -config suite.json -sax-dir D -- run -label axhub=run -harness claude-code -model M -n 2 -parallel 2 -keyless -judge-model M -judge-key-env E -max-usd 3 -yes -run-dir out", "test use -config suite.json -sax-dir D -label axhub=run -harness claude-code -model M -n 2 -parallel 2 -keyless -judge-model M -judge-key-env E -max-usd 3 -yes -run-dir out"},
+	{"suite -mode cases -config suite.json -sax-dir D -- run -label axhub=run -harness claude-code -model M -n 2 -parallel 2 -allow-live -live-notice C -max-usd 3 -yes -run-dir out", "test use -config suite.json -sax-dir D -label axhub=run -harness claude-code -model M -n 2 -parallel 2 -allow-live -live-notice C -max-usd 3 -yes -run-dir out"},
+	{"suite -mode cases -config suite.json -sax-dir D -- fix -case C -harness claude-code -model M -base main", "fix C -config suite.json -sax-dir D -harness claude-code -model M -base main"},
+	{"live-notice -config tasks.json -mode keyed -max-usd 10 -json", "config live-notice -config tasks.json -mode keyed -max-usd 10 -json"},
 }
 
 // flagNames are the flags a usage text lists ("  -name ...").
@@ -75,7 +75,7 @@ func TestHostedLines(t *testing.T) {
 			}
 		} else {
 			n, err := commandOp(strings.Fields(l.now), aliasLowering)
-			if !ok || strings.Join(now, " ") != l.now || err != nil || canonical(o).String() != canonical(n).String() {
+			if !ok || strings.Join(fromPillar(now), " ") != l.now || err != nil || canonical(o).String() != canonical(n).String() {
 				t.Errorf("%s:\n  modernize %v %v\n  old op %s\n  new op %s %v", l.old, now, ok, canonical(o), canonical(n), err)
 			}
 		}
@@ -97,13 +97,19 @@ func TestHostedLines(t *testing.T) {
 			t.Errorf("%s: lowers to %s", l.old, o.Handler)
 		}
 	}
-	// The check's lines run with no note: hosted reads its stderr.
+	// The check's lines print one note, on stderr (hosted reads its stdout; its log keeps stderr),
+	// and their new form none.
 	var out, errb bytes.Buffer
 	cfg := filepath.Join(t.TempDir(), "vendor.json")
 	os.WriteFile(cfg, []byte(`{"product":"Acme"}`), 0o600)
 	entry(context.Background(), []string{"-config", cfg, "-estimate-only", "-harness", "claude-code"}, &out, &errb)
+	if strings.Count(errb.String(), "note:") != 1 || strings.Contains(out.String(), "note:") {
+		t.Errorf("the check's note: %q", errb.String())
+	}
+	errb.Reset()
+	entry(context.Background(), []string{"test", "--full", "-config", cfg, "-estimate-only", "-harness", "claude-code"}, &out, &errb)
 	if strings.Contains(errb.String(), "note:") {
-		t.Errorf("the check noted: %s", errb.String())
+		t.Errorf("the new form noted: %s", errb.String())
 	}
 }
 
@@ -250,7 +256,7 @@ func TestHostedLinesThroughEntry(t *testing.T) {
 					t.Errorf("%s: the command's parse: err %v help %v positional %q", form, c.err, c.help, c.pos)
 				}
 				for _, f := range c.flags {
-					if w, ok := want[f.name]; ok && f.value != w {
+					if w, ok := want[f.name]; ok && f.value != w && strings.Contains(form, "-"+f.name+" ") { // a new form's own run folder aside
 						t.Errorf("%s: -%s reads %q, hosted gave %q", form, f.name, f.value, w)
 					}
 				}

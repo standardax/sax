@@ -106,25 +106,51 @@ func Main(name string) {
 // once on stderr, then runs as it always did.
 func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	defer func() { pendingQuick = nil }() // a quick run's marker is this command's alone
-	g, args, err := takeGlobalFlags(args)
-	if err == nil {
-		g.failOn, args, err = takeFailOn(args)
-	}
-	var notes []string
-	given := args
 	// The line is lowered once (its config's kind read once): the note, --quick, --fail-on and
 	// the run all use this operation.
 	low := defaultLowering
 	low.kindOf = memoKind(kindOfFile)
-	deprecated, isOld := modernize(args, low.kindOf)
-	o, oerr := commandOp(args, low)
+	k := leadingGlobals(args)
+	typed := args[k:]
+	verb := isVerbLine(typed)
+	var t translation
+	var terr error
+	if verb {
+		// A new form becomes its internal form first, so the global flags, --fail-on and the
+		// operation read what its old form gave them.
+		if t, terr = low.translate(typed); terr == nil {
+			args = append(append([]string{}, args[:k]...), t.args...)
+		}
+	}
+	g, args, err := takeGlobalFlags(args)
+	if err == nil {
+		g.failOn, args, err = takeFailOn(args)
+	}
+	if err == nil {
+		err = terr
+	}
+	notes := append([]string{}, t.notes...)
+	if verb && err == nil {
+		g.shown = withoutGlobals(typed) // a new form's JSON names it as typed, never its internal form
+	}
+	given := args
+	var deprecated []string
+	isOld := false
+	if !verb {
+		deprecated, isOld = modernize(args, low.kindOf)
+	}
+	o, oerr := lowerOp(args, low)
 	if err == nil {
 		o, err = withQuick(o, oerr, g.quick, &notes) // the quick plan first: said before anything runs
 	}
 	if isOld && err == nil {
-		notes = append(notes, deprecationNote(given, deprecated))
-	} else if err == nil && invokedAs == oldName && !noBinaryNote(given) {
+		notes = append(notes, deprecationNote(given, fromPillar(deprecated)))
+	} else if err == nil && invokedAs == oldName && !noBinaryNote(typed) {
 		notes = append(notes, binaryNote)
+	}
+	if err == nil && t.find != nil && g.format == "json" {
+		notes = append(notes, "note: find runs on its own under --format json: sax test find")
+		t.find = nil
 	}
 	if err == nil && g.quick && len(g.failOn.thresholds) > 0 {
 		notes = append(notes, "warning: --fail-on judges a quick run: a sample of the cases, one run each")
@@ -153,12 +179,50 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runJSON(ctx, args, o, oerr, notes, g, stdout, stderr)
 	}
 	if g.format == "json" {
-		return runOwnJSON(ctx, args, notes, stdout, stderr)
+		return runOwnJSON(ctx, args, g.shown, notes, stdout, stderr)
 	}
 	for _, n := range notes {
 		fmt.Fprintln(stderr, n)
 	}
-	return g.failOn.apply(g.failOp, g.failDir, runLowered(ctx, o, oerr, stdout, stderr), stderr)
+	findCode := 0
+	if t.find != nil {
+		// A config's bare sax test: find's free probe, printed, before use runs.
+		fo, ferr := lowerOp(append([]string{printWord}, t.find...), low)
+		if findCode = runLowered(ctx, fo, ferr, stdout, stderr); findCode == 2 {
+			return 2 // find refused the config: use would too
+		}
+	}
+	return worstExit(findCode, g.failOn.apply(g.failOp, g.failDir, runLowered(ctx, o, oerr, stdout, stderr), stderr))
+}
+
+// worstExit is two steps' exit as the check's steps combine theirs: 1 over 2, 2 over 3, then the
+// second step's (its own codes, --fail-on's 4 and 5 among them).
+func worstExit(first, second int) int {
+	for _, c := range []int{1, 2, 3} {
+		if first == c || second == c {
+			return c
+		}
+	}
+	return second
+}
+
+// leadingGlobals is how many of args are global flags before the command (--format json test).
+func leadingGlobals(args []string) int {
+	i := 0
+	for i < len(args) {
+		n, _, hasV, ok := flagName(args[i])
+		switch {
+		case ok && slices.Contains(globalValued, n):
+			if !hasV {
+				i++
+			}
+		case ok && slices.Contains(globalBools, n):
+		default:
+			return i
+		}
+		i++
+	}
+	return min(i, len(args))
 }
 
 // memoKind is kindOf read once per path: a command line's config is read for its kind once.
@@ -224,7 +288,7 @@ func failOnTarget(o op, oerr error, f failOn, stderr io.Writer) (op, string, err
 	}
 	c := suiteCommand(o)
 	if o.Handler != opCheck && c != "run" && c != "pick" {
-		return o, "", errors.New("--fail-on goes with a run: the full check, discover probe, report rebuild, experience run or preference run")
+		return o, "", errors.New("--fail-on goes with a run: sax test, sax test find --out <dir>, sax report <folder> --rebuild, sax test use or sax test pick")
 	}
 	// -estimate-only as each parse reads it: -estimate-only=false runs.
 	if p, _ := parsedCheck(o.Args); o.Handler == opCheck && p.estimateOnly || suiteLineOf(o).cmd.on("estimate-only") {
@@ -457,7 +521,7 @@ func checkFlagSet(o *options) (*flag.FlagSet, *checkFlagVals) {
 	v := &checkFlagVals{}
 	fs.StringVar(&o.config, "config", "", "vendor.json (docs/check/config.md)")
 	fs.StringVar(&o.runDir, "run-dir", "", "folder for the probe's evidence, the runs and the report (default sax-check-<product>-<date>)")
-	fs.StringVar(&o.inventory, "inventory", "", "a site inventory (sax-check crawl's inventory.json) crawled for vendor.json's scope: copied into -run-dir, read by the pick prompts' echo check and the report (default: -run-dir's own)")
+	fs.StringVar(&o.inventory, "inventory", "", "a site inventory (sax config crawl's inventory.json) crawled for vendor.json's scope: copied into -run-dir, read by the pick prompts' echo check and the report (default: -run-dir's own)")
 	fs.BoolVar(&o.staticOnly, "static-only", false, "only the static probe: no agent runs, no model spend")
 	fs.BoolVar(&o.estimateOnly, "estimate-only", false, "validate config and print the cost estimate without running probe, Docker or agents (exit 0; 1 when -harness isn't given and no default harness has its key)")
 	fs.BoolVar(&o.withPeers, "with-peers", false, "also read each peer's public pages with the static probe (read-only; never an agent run against a peer)")
@@ -613,14 +677,43 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	return runOp(ctx, o, stdout, stderr)
 }
 
-// commandOp is a command line's operation: a pillar command's lowering, else the entry point its
-// first word names, else the default check.
+// commandOp is a command line's operation as typed: a new form translated, then lowered
+// (lowerOp). An old form lowers as it always did.
 func commandOp(args []string, l lowering) (op, error) {
+	t, err := l.translate(args)
+	if err != nil {
+		return op{}, err
+	}
+	return lowerOp(t.args, l)
+}
+
+// printWord starts an internal form whose check prints its report and keeps no folder (test
+// find without --out): never typed.
+const printWord = "_print"
+
+// checkWord starts an internal form that is the default check's, whatever its arguments (test
+// --full -h: the check's flags, never sax's help): never typed.
+const checkWord = "_check"
+
+// lowerOp is an internal form's operation: a pillar command's lowering, else the entry point its
+// first word names, else the default check.
+func lowerOp(args []string, l lowering) (op, error) {
+	if len(args) == 0 {
+		return op{Handler: "usage"}, nil
+	}
 	if len(args) > 0 {
 		switch {
-		case args[0] == "help" && len(args) == 1:
+		case args[0] == checkWord:
+			return op{opCheck, args[1:]}, nil
+		case args[0] == printWord:
+			o, err := lowerOp(args[1:], l)
+			if err == nil && o.Handler == opCheck {
+				o.Handler = opFind
+			}
+			return o, err
+		case slices.Contains([]string{"help", "-h", "-help", "--help"}, args[0]) && len(args) == 1:
 			return op{Handler: "help"}, nil
-		case args[0] == "help" && len(args) == 2 && pillarUsage[args[1]] != "":
+		case args[0] == "help" && len(args) == 2 && verbUsage[args[1]] != "":
 			return op{"help", args[1:]}, nil
 		case args[0] == "doctor" || args[0] == "instructions":
 			return op{args[0], args[1:]}, nil
@@ -638,11 +731,16 @@ func runOp(ctx context.Context, o op, stdout, stderr io.Writer) int {
 	switch o.Handler {
 	case "help":
 		if len(o.Args) == 1 {
-			fmt.Fprintf(stdout, "sax-check %s: %s (sax-check %s <command> -h lists a command's flags)\n", o.Args[0], pillarUsage[o.Args[0]], o.Args[0])
+			fmt.Fprintln(stdout, verbUsage[o.Args[0]])
 			return 0
 		}
 		fmt.Fprintln(stdout, commandTree)
 		return 0
+	case opFind:
+		return runFindPrinted(ctx, o.Args, stdout, stderr)
+	case "usage":
+		fmt.Fprintln(stderr, commandTree) // bare sax: what to type, and nothing run
+		return 2
 	case opSuite:
 		return runSuiteCmd(ctx, o.Args, stdout, stderr)
 	case opCrawl:
@@ -1900,4 +1998,17 @@ func writeJSON(path string, v any) error {
 		return err
 	}
 	return os.WriteFile(path, append(b, '\n'), 0o600)
+}
+
+// withoutGlobals is args with the global flags taken out (as takeGlobalFlags and takeFailOn take
+// them), or args itself when they can't be.
+func withoutGlobals(args []string) []string {
+	_, rest, err := takeGlobalFlags(args)
+	if err == nil {
+		_, rest, err = takeFailOn(rest)
+	}
+	if err != nil {
+		return args
+	}
+	return rest
 }

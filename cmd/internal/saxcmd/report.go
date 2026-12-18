@@ -1267,7 +1267,7 @@ func (b *builder) pickCoverage(dir string) []runfiles.PickCoverage {
 			cov[i].Mismatch = fmt.Sprintf("pick.json's %q/%q (%q) has %d runs, %d classified, %d picking the product; the answers this report counts have %d, %d and %d",
 				pl.Study, pl.Prompt, pl.Mode, s.Runs, s.Classified, productPicks(s), a.Runs, a.Classified, productPicks(a))
 		case b.pickUnproven[k] > 0:
-			cov[i].Mismatch = fmt.Sprintf("%d answers of %q/%q (%q) were classified before sax recorded the product they were for, so whose picks they hold can't be checked (preference reclassify records it)",
+			cov[i].Mismatch = fmt.Sprintf("%d answers of %q/%q (%q) were classified before sax recorded the product they were for, so whose picks they hold can't be checked (sax report <folder> --regrade records it)",
 				b.pickUnproven[k], pl.Study, pl.Prompt, pl.Mode)
 		}
 	}

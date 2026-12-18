@@ -42,7 +42,7 @@ func findConfig(dir string) (string, error) {
 	return "", fmt.Errorf("several configs here (%s): name one with -config", strings.Join(found, ", "))
 }
 
-const configUsage = `usage: sax-check config check|expand|flatten|pack|schema [flags]
+const configUsage = `usage: sax config check|expand|flatten|pack|schema|manifest|plan|samples|record|pin|crawl|inventory|live-notice [flags]
 
   check    every problem with the config, its includes and its tests (exit 1 on an error);
            --fix makes the mechanical fixes first (--dry-run: shows them)
@@ -50,7 +50,13 @@ const configUsage = `usage: sax-check config check|expand|flatten|pack|schema [f
   flatten  one v2 file with the includes resolved, and its source map
   pack     each starter repo and reference as an archive (-all: setup and grading folders too), and
            assets.json: what a hosted save's envelope lists
-  schema   the JSON Schema of v2 configs (-v1: of v1 config suites)`
+  schema   the JSON Schema of v2 configs (-v1: of v1 config suites)
+
+  manifest | plan | samples | record   what a person approves, each case's steps, imported samples, recorded
+                                       references (record spends: it asks first)
+  pin                                  lock images, models and the judge in sax.lock
+  crawl | inventory                    crawl the product's pages once; read the saved inventory
+  live-notice                          the live-key notice for a command's credentials and cap`
 
 // runConfigCmd is sax-check config: the v2 format's commands.
 func runConfigCmd(args []string, stdout, stderr io.Writer) int {
@@ -278,7 +284,7 @@ func downstreamDiagnostics(path string, v int) configv2.Diagnostics {
 		ds = append(ds, problemDiagnostic(saxconfig.Problem{Path: fieldPointer(msg), Message: code + " " + msg}, "V-CONFIG", configv2.Error, path, exp))
 	} else if vc.Pick != nil && vc.guardsLeft != nil {
 		ds = append(ds, configv2.Diagnostic{File: filepath.Base(path), Code: "W-PREFERENCE-GUARDS", Level: configv2.Warning,
-			Message: "preference run refuses this config: its guards are in the config-suite form, which sax-check's pick step doesn't apply",
+			Message: "sax test pick refuses this config: its guards are in the config-suite form, which sax-check's pick step doesn't apply",
 			Fix:     "keep the pick study in a config of its own, without those guards (its runs carry no key)"})
 	}
 	for _, r := range append(c.RunTests(), c.RunGuardTests()...) {

@@ -74,7 +74,7 @@ func (m *multiFlag) Set(v string) error { *m = append(*m, v); return nil }
 func (f *recordFlags) register(fs *flag.FlagSet) {
 	fs.Var(&f.cases, "case", "a case to record (again for more); default: every case with a reference")
 	f.runDir = fs.String("run-dir", "", "the folder the baseline and reference runs go in (default runs/record-<time> beside the config)")
-	f.approve = fs.String("approve", "", "the config's approval code, from experience manifest: a person reviewed what runs live")
+	f.approve = fs.String("approve", "", "the config's approval code, from sax config manifest: a person reviewed what runs live")
 	f.image = fs.String("image", "", "the sandbox image (default: the harness's)")
 	f.sandbox = fs.String("sandbox", "", "the sandbox backend (default docker)")
 	f.allowLive = fs.Bool("allow-live", false, "also record cases whose credentials are live (real money or real data)")
@@ -91,7 +91,7 @@ func readRecordFlags(l cmdLine, stderr io.Writer) (*recordFlags, bool) {
 	f.register(fs)
 	if err := fs.Parse(l.args); err != nil || fs.NArg() > 0 {
 		if err == nil {
-			fmt.Fprintf(stderr, "experience record takes no arguments: %q\n", fs.Args())
+			fmt.Fprintf(stderr, "config record takes no arguments: %q\n", fs.Args())
 		}
 		return nil, false
 	}
@@ -102,12 +102,12 @@ func readRecordFlags(l cmdLine, stderr io.Writer) (*recordFlags, bool) {
 // live that a person didn't review (experience manifest shows the code). The code is never printed here.
 func recordApproved(c *saxconfig.Config, f *recordFlags, stderr io.Writer) int {
 	if c.Expansion == nil {
-		fmt.Fprintln(stderr, "experience record records a v2 config's references (sax.yaml); a v1 config suite's go through validate -live and samples import")
+		fmt.Fprintln(stderr, "config record records a v2 config's references (sax.yaml); a v1 config's go through sax validate --live and sax config samples import")
 		return 2
 	}
 	if code := ApprovalCode(c); *f.approve == "" || code == "" || *f.approve != code {
-		fmt.Fprintln(stderr, "refused: experience record runs each case's baseline and reference against the real product. Have a person review "+
-			"sax-check experience manifest and experience plan, then pass the approval code manifest shows: -approve <code>. "+
+		fmt.Fprintln(stderr, "refused: config record runs each case's baseline and reference against the real product. Have a person review "+
+			"sax config manifest and sax config plan, then pass the approval code manifest shows: -approve <code>. "+
 			"A code from before any change to the config, its folders or sax doesn't match.")
 		return 2
 	}
@@ -130,12 +130,12 @@ func runRecord(ctx context.Context, c *saxconfig.Config, s *suite.Suite, cfgDir 
 	}
 	for _, id := range f.cases {
 		if !slices.ContainsFunc(s.Cases, func(ci suite.CaseInfo) bool { return ci.ID == id }) {
-			fmt.Fprintf(stderr, "experience record: no case %q\n", id)
+			fmt.Fprintf(stderr, "config record: no case %q\n", id)
 			return 2
 		}
 	}
 	if len(todo) == 0 {
-		fmt.Fprintln(stderr, "experience record: no case has a reference (reference: <name>, a folder under reference/)")
+		fmt.Fprintln(stderr, "config record: no case has a reference (reference: <name>, a folder under reference/)")
 		return 2
 	}
 	runDir := *f.runDir
@@ -143,7 +143,7 @@ func runRecord(ctx context.Context, c *saxconfig.Config, s *suite.Suite, cfgDir 
 		runDir = filepath.Join(cfgDir, "runs", "record-"+time.Now().UTC().Format("20060102-150405"))
 	}
 	if err := cli.SweepStale(stderr, runDir); err != nil {
-		fmt.Fprintf(stderr, "experience record: %v\n", err)
+		fmt.Fprintf(stderr, "config record: %v\n", err)
 		return 1
 	}
 	o := cli.RunOptions{SuiteDir: cfgDir, Image: *f.image, Sandbox: *f.sandbox, Live: *f.allowLive, JudgeModel: *f.judge, JudgeKeyEnv: *f.judgeKey}
@@ -156,7 +156,7 @@ func runRecord(ctx context.Context, c *saxconfig.Config, s *suite.Suite, cfgDir 
 	}
 	var outs []recordOutcome
 	for i, ci := range todo {
-		fmt.Fprintf(stderr, "experience record: %s (%d/%d)\n", ci.ID, i+1, len(todo))
+		fmt.Fprintf(stderr, "config record: %s (%d/%d)\n", ci.ID, i+1, len(todo))
 		out := recordCase(ctx, c, s, ci, o, runDir, unchanged, stderr)
 		outs = append(outs, out)
 	}
@@ -171,7 +171,7 @@ func runRecord(ctx context.Context, c *saxconfig.Config, s *suite.Suite, cfgDir 
 		}
 	}
 	if werr != nil {
-		fmt.Fprintf(stderr, "experience record: %s: %v\n", recordedTests, werr)
+		fmt.Fprintf(stderr, "config record: %s: %v\n", recordedTests, werr)
 		return 1
 	}
 	fmt.Fprintf(stdout, "wrote %s: %d generated tests\n", recordedTests, tests)
@@ -217,7 +217,7 @@ func recordCase(ctx context.Context, c *saxconfig.Config, s *suite.Suite, ci sui
 	// reference isn't run.
 	bo := o
 	bo.Case, bo.Reference, bo.Noop, bo.RunDir = ci.ID, true, true, filepath.Join(runDir, "baseline", folder)
-	fmt.Fprintf(stderr, "experience record: %s: the baseline (the untouched starter, no agent)\n", ci.ID)
+	fmt.Fprintf(stderr, "config record: %s: the baseline (the untouched starter, no agent)\n", ci.ID)
 	bv, br, err := cli.RunSuiteCase(ctx, s, bo)
 	sc, _ := c.Case(ci.ID)
 	if why := baselineWhy(bv, br, err, sc.Exercise != nil); why != "" {
@@ -230,7 +230,7 @@ func recordCase(ctx context.Context, c *saxconfig.Config, s *suite.Suite, ci sui
 	}
 	ro := o
 	ro.Case, ro.Reference, ro.RunDir = ci.ID, true, filepath.Join(runDir, "reference", folder)
-	fmt.Fprintf(stderr, "experience record: %s: its reference\n", ci.ID)
+	fmt.Fprintf(stderr, "config record: %s: its reference\n", ci.ID)
 	rv, rr, err := cli.RunSuiteCase(ctx, s, ro)
 	if why := referenceWhy(rv, rr, err); why != "" {
 		out.why = why
@@ -412,7 +412,7 @@ func writeRecordedTests(c *saxconfig.Config, cfgDir string, stderr io.Writer) (i
 	for _, name := range names {
 		raw, err := readHead(root, filepath.Join("samples", name), maxSampleRead+1)
 		if err != nil || len(raw) > maxSampleRead {
-			fmt.Fprintf(stderr, "experience record: samples/%s can't be read whole: it gets no test\n", name)
+			fmt.Fprintf(stderr, "config record: samples/%s can't be read whole: it gets no test\n", name)
 			continue
 		}
 		r, settled, ok := saxconfig.SampleRecorded(raw)
@@ -425,7 +425,7 @@ func writeRecordedTests(c *saxconfig.Config, cfgDir string, stderr io.Writer) (i
 		// A sample that no longer reads as this case's test record would stop the config loading: it gets no test, and
 		// a warning. One that reads but grades otherwise keeps its test, which then fails: that's how a stale sample shows.
 		if _, _, err := c.SampleParity(raw, r.Case, r.TaskVersion); err != nil {
-			fmt.Fprintf(stderr, "experience record: samples/%s doesn't read as a test of %s with this config (%v): it gets no test; record the case again\n", name, r.Case, err)
+			fmt.Fprintf(stderr, "config record: samples/%s doesn't read as a test of %s with this config (%v): it gets no test; record the case again\n", name, r.Case, err)
 			continue
 		}
 		fmt.Fprintf(&b, "  - name: %s\n    case: %s\n", yamlQuote("recorded reference: "+r.Case), yamlQuote(r.Case))
@@ -456,10 +456,10 @@ func recordGate(c *saxconfig.Config, l cmdLine, stdout, stderr io.Writer) (*reco
 		return nil, 0
 	}
 	if l.help {
-		fs := flag.NewFlagSet("experience record", flag.ContinueOnError)
+		fs := flag.NewFlagSet("config record", flag.ContinueOnError)
 		fs.SetOutput(stdout)
 		new(recordFlags).register(fs)
-		fmt.Fprintln(stdout, "usage: sax-check experience record -approve <code> [-case <id>]... [flags]")
+		fmt.Fprintln(stdout, "usage: sax config record -approve <code> [-case <id>]... [flags]")
 		fs.PrintDefaults()
 		return nil, -1
 	}
@@ -477,5 +477,5 @@ func afterManifest(c *saxconfig.Config, l cmdLine, printed bool, stdout io.Write
 		return
 	}
 	printManifestGenerated(c, stdout)
-	fmt.Fprintf(stdout, "\nApproval code for experience record, for this config, its folders and this sax: %s\n", ApprovalCode(c))
+	fmt.Fprintf(stdout, "\nApproval code for sax config record, for this config, its folders and this sax: %s\n", ApprovalCode(c))
 }

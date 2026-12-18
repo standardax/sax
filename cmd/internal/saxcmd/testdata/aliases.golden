@@ -1,182 +1,198 @@
+old: sax-check -config tasks.json
+new: sax test --full -config tasks.json
+op:  check -config tasks.json
+
+old: sax-check -config tasks.json -keyed -no-pick -harness claude-code -max-usd 5 -yes -run-dir out
+new: sax test --full -config tasks.json -keyed -no-pick -harness claude-code -max-usd 5 -yes -run-dir out
+op:  check -config tasks.json -keyed -no-pick -harness claude-code -max-usd 5 -yes -run-dir out
+
+old: sax-check -config tasks.json -estimate-only
+new: sax test --full -config tasks.json -estimate-only
+op:  check -config tasks.json -estimate-only
+
+old: sax-check -config tasks.json -keyed -allow-live -live-notice ABCD
+new: sax test --full -config tasks.json -keyed -allow-live -live-notice ABCD
+op:  check -config tasks.json -keyed -allow-live -live-notice ABCD
+
+old: sax-check live-notice -config tasks.json -mode keyed -max-usd 10 -json
+new: sax config live-notice -config tasks.json -mode keyed -max-usd 10 -json
+op:  live-notice -config tasks.json -mode keyed -max-usd 10 -json
+
 old: sax-check -config tasks.json -static-only
-new: sax-check discover probe -config tasks.json
+new: sax test find -config tasks.json
 op:  check -config tasks.json -static-only
 
 old: sax-check -config tasks.json -static-only -with-peers -json -run-dir out
-new: sax-check discover probe -config tasks.json -with-peers -json -run-dir out
+new: sax test find -config tasks.json -with-peers -json -run-dir out
 op:  check -config tasks.json -static-only -with-peers -json -run-dir out
 
 old: sax-check -run-dir out -config tasks.json -report
-new: sax-check report rebuild -config tasks.json -run-dir out
+new: sax report out --rebuild -config tasks.json
 op:  check -config tasks.json -report -run-dir out
 
 old: sax-check -config tasks.json -report -run-dir out -rejudge
-new: sax-check report rebuild -config tasks.json -run-dir out -rejudge
+new: sax report out --rebuild --regrade -config tasks.json
 op:  check -config tasks.json -report -run-dir out -rejudge
 
 old: sax-check crawl -config tasks.json -run-dir out -crawler firecrawl -max-usd 2
-new: sax-check discover crawl -config tasks.json -run-dir out -crawler firecrawl -max-usd 2
+new: sax config crawl -config tasks.json -run-dir out -crawler firecrawl -max-usd 2
 op:  crawl -config tasks.json -run-dir out -crawler firecrawl -max-usd 2
 
 old: sax-check inventory -run-dir out -situations
-new: sax-check discover inventory -run-dir out -situations
+new: sax config inventory -run-dir out -situations
 op:  inventory -run-dir out -situations
 
 old: sax-check suite -mode keyless -config tasks.json -- run -harness claude-code -n 3
-new: sax-check discover keyless -config tasks.json -harness claude-code -n 3
+new: sax test use --keyless -config tasks.json -harness claude-code -n 3
 op:  suite -config tasks.json -mode keyless -- run -harness claude-code -n 3
 
 old: sax-check suite -mode keyless -config suite.json -- run -harness claude-code
-new: sax-check discover keyless -config suite.json -mode keyless -harness claude-code
+new: sax test use --keyless -config suite.json -mode keyless -harness claude-code
 op:  suite -config suite.json -mode keyless -- run -harness claude-code
 
 old: sax-check suite -mode keyed -config tasks.json -- run -case signup -max-usd 4
-new: sax-check experience run -config tasks.json -case signup -max-usd 4
+new: sax test use -config tasks.json -case signup -max-usd 4
 op:  suite -config tasks.json -mode keyed -- run -case signup -max-usd 4
 
 old: sax-check suite -config tasks.json -- run -all
-new: sax-check experience run -config tasks.json -all
+new: sax test use -config tasks.json -all
 op:  suite -config tasks.json -mode keyed -- run -all
 
 old: sax-check suite -mode keyed -config suite.json -- run -all
-new: sax-check experience run -config suite.json -mode keyed -all
+new: sax test use -config suite.json -mode keyed -all
 op:  suite -config suite.json -mode keyed -- run -all
 
 old: sax-check suite -mode accountless -config tasks.json -- run -all
-new: sax-check experience run -config tasks.json --accountless -all
+new: sax test use --no-account -config tasks.json -all
 op:  suite -config tasks.json -mode accountless -- run -all
 
 old: sax-check suite -mode cases -config suite.json -- run -case signup
-new: sax-check experience run -config suite.json -case signup
+new: sax test use -config suite.json -case signup
 op:  suite -config suite.json -mode cases -- run -case signup
 
 old: sax-check suite -mode cases -config suite.json -sax-dir /sax -- run -label axhub=run -harness claude-code,codex -model claude-code=m1,codex=m2 -n 1 -parallel 2 -keyless -judge-model j -judge-key-env K -max-usd 3 -yes -run-dir out
-new: sax-check experience run -config suite.json -sax-dir /sax -label axhub=run -harness claude-code,codex -model claude-code=m1,codex=m2 -n 1 -parallel 2 -keyless -judge-model j -judge-key-env K -max-usd 3 -yes -run-dir out
-op:  suite -config suite.json -mode cases -sax-dir /sax -- run -label axhub=run -harness claude-code,codex -model claude-code=m1,codex=m2 -n 1 -parallel 2 -keyless -judge-model j -judge-key-env K -max-usd 3 -yes -run-dir out
+new: sax test use -config suite.json -sax-dir /sax -label axhub=run -harness claude-code,codex -model claude-code=m1,codex=m2 -n 1 -parallel 2 -keyless -judge-model j -judge-key-env K -max-usd 3 -yes -run-dir out
+op:  suite -config suite.json -mode cases -sax-dir /sax -- run -keyless -label axhub=run -harness claude-code,codex -model claude-code=m1,codex=m2 -n 1 -parallel 2 -judge-model j -judge-key-env K -max-usd 3 -yes -run-dir out
 
 old: sax-check suite -mode cases -config tasks.json -- run -all
-new: sax-check experience run -config tasks.json -mode cases -all
+new: sax test use -config tasks.json -mode cases -all
 op:  suite -config tasks.json -mode cases -- run -all
 
 old: sax-check suite -mode pick -config tasks.json -- pick -mode search -run-dir out
-new: sax-check preference run -config tasks.json -mode search -run-dir out
+new: sax test pick -config tasks.json -mode search -run-dir out
 op:  suite -config tasks.json -mode pick -- pick -mode search -run-dir out
 
 old: sax-check suite -mode pick -config tasks.json -inventory inv.json -sax-dir /sax -- pick
-new: sax-check preference run -config tasks.json -sax-dir /sax -inventory inv.json
+new: sax test pick -config tasks.json -sax-dir /sax -inventory inv.json
 op:  suite -config tasks.json -mode pick -sax-dir /sax -inventory inv.json -- pick
 
 old: sax-check suite -mode keyed -config tasks.json -- fix -case signup -base main
-new: sax-check experience fix -config tasks.json -case signup -base main
+new: sax fix signup -config tasks.json -base main
 op:  suite -config tasks.json -mode keyed -- fix -case signup -base main
 
 old: sax-check suite -mode keyed -config tasks.json -assert outcome -status-only -- fix -case signup -base main
-new: sax-check experience fix -config tasks.json -assert outcome -status-only -case signup -base main
+new: sax fix signup -config tasks.json -assert outcome -status-only -base main
 op:  suite -config tasks.json -mode keyed -assert outcome -status-only -- fix -case signup -base main
 
 old: sax-check suite -mode cases -config suite.json -sax-dir /sax -- fix -case signup -harness codex -model codex=m2 -base main
-new: sax-check experience fix -config suite.json -sax-dir /sax -case signup -harness codex -model codex=m2 -base main
+new: sax fix signup -config suite.json -sax-dir /sax -harness codex -model codex=m2 -base main
 op:  suite -config suite.json -mode cases -sax-dir /sax -- fix -case signup -harness codex -model codex=m2 -base main
 
 old: sax-check suite -mode cases -config suite.json -- validate
-new: sax-check experience validate -config suite.json
+new: sax validate -config suite.json
 op:  suite -config suite.json -mode cases -- validate
 
 old: sax-check suite -mode cases -config suite.json -sax-dir /sax -- validate -require-samples -harness claude-code
-new: sax-check experience validate -config suite.json -sax-dir /sax -require-samples -harness claude-code
+new: sax validate -config suite.json -sax-dir /sax -require-samples -harness claude-code
 op:  suite -config suite.json -mode cases -sax-dir /sax -- validate -require-samples -harness claude-code
 
 old: sax-check suite -mode cases -config suite.json -sax-dir /sax -- validate -live -allow-live -live-notice ABCD
-new: sax-check experience validate -config suite.json -sax-dir /sax -live -allow-live -live-notice ABCD
+new: sax validate -config suite.json -sax-dir /sax -live -allow-live -live-notice ABCD
 op:  suite -config suite.json -mode cases -sax-dir /sax -- validate -live -allow-live -live-notice ABCD
 
 old: sax-check suite -mode cases -config suite.json -- validate -judges
-new: sax-check experience validate -config suite.json -judges
+new: sax validate -config suite.json -judges
 op:  suite -config suite.json -mode cases -- validate -judges
 
 old: sax-check suite -mode cases -config suite.json -- test
-new: sax-check test -config suite.json
+new: sax validate --examples -config suite.json
 op:  suite -config suite.json -mode cases -- test
 
 old: sax-check suite -mode cases -config suite.json -- samples import runs/a/record.json -o samples/a.json
-new: sax-check experience samples -config suite.json import runs/a/record.json -o samples/a.json
+new: sax config samples -config suite.json import runs/a/record.json -o samples/a.json
 op:  suite -config suite.json -mode cases -- samples import runs/a/record.json -o samples/a.json
 
 old: sax-check suite -mode cases -config suite.json -- outcomes -run-dir out
-new: sax-check experience outcomes -config suite.json -run-dir out
+new: sax report out --outcomes -config suite.json
 op:  suite -config suite.json -mode cases -- outcomes -run-dir out
 
 old: sax-check suite -mode cases -config suite.json -- plan
-new: sax-check experience plan -config suite.json
+new: sax config plan -config suite.json
 op:  suite -config suite.json -mode cases -- plan
 
 old: sax-check suite -config tasks.json -- manifest
-new: sax-check experience manifest -config tasks.json
+new: sax config manifest -config tasks.json
 op:  suite -config tasks.json -mode keyed -- manifest
 
 old: sax-check suite -mode cases -config suite.json -- list
-new: sax-check experience list -config suite.json
+new: sax test use --list -config suite.json
 op:  suite -config suite.json -mode cases -- list
 
 old: sax-check suite -config tasks.json -- report -run-dir out
-new: sax-check report -config tasks.json -run-dir out
+new: sax report -config tasks.json -run-dir out
 op:  suite -config tasks.json -mode keyed -- report -run-dir out
 
 old: sax-check suite -mode cases -config suite.json -- report -run-dir out
-new: sax-check report -config suite.json -run-dir out
+new: sax report -config suite.json -run-dir out
 op:  suite -config suite.json -mode cases -- report -run-dir out
 
 old: sax-check suite -config suite.json -- report -run-dir out
-new: sax-check report -config suite.json -mode keyed -run-dir out
+new: sax report -config suite.json -mode keyed -run-dir out
 op:  suite -config suite.json -mode keyed -- report -run-dir out
 
 old: sax-check suite -config tasks.json -- judge -case signup -run-dir out/signup
-new: sax-check judge -config tasks.json -case signup -run-dir out/signup
+new: sax report out/signup --regrade --case signup -config tasks.json
 op:  suite -config tasks.json -mode keyed -- judge -case signup -run-dir out/signup
 
 old: sax-check suite -mode cases -config suite.json -- judge -case signup -run-dir out/signup -reuse-judged
-new: sax-check judge -config suite.json -case signup -run-dir out/signup -reuse-judged
+new: sax report out/signup --regrade --case signup -config suite.json -reuse-judged
 op:  suite -config suite.json -mode cases -- judge -case signup -run-dir out/signup -reuse-judged
 
 old: sax-check suite -config tasks.json -- pin -harness claude-code,codex
-new: sax-check pin -config tasks.json -harness claude-code,codex
+new: sax config pin -config tasks.json -harness claude-code,codex
 op:  suite -config tasks.json -mode keyed -- pin -harness claude-code,codex
 
 old: sax-check suite -mode cases -config suite.json -- pin -harness claude-code
-new: sax-check pin -config suite.json -harness claude-code
+new: sax config pin -config suite.json -harness claude-code
 op:  suite -config suite.json -mode cases -- pin -harness claude-code
 
 old: sax-check suite -config tasks.json -- accept -run-dir out
-new: sax-check accept -config tasks.json -run-dir out
+new: sax validate --accept out -config tasks.json
 op:  suite -config tasks.json -mode keyed -- accept -run-dir out
 
 old: sax-check suite -config tasks.json -- mcp-auth -server docs
-new: sax-check mcp-auth -config tasks.json -server docs
+new: sax auth mcp -config tasks.json -server docs
 op:  suite -config tasks.json -mode keyed -- mcp-auth -server docs
 
 old: sax-check suite -mode pick -config tasks.json -- report -run-dir out
-new: sax-check report -config tasks.json -mode pick -run-dir out
+new: sax report -config tasks.json -mode pick -run-dir out
 op:  suite -config tasks.json -mode pick -- report -run-dir out
 
 old: sax-check suite -mode keyless -config tasks.json -- judge -case signup -run-dir out/signup
-new: sax-check judge -config tasks.json -mode keyless -case signup -run-dir out/signup
+new: sax report out/signup --regrade --case signup -config tasks.json -mode keyless
 op:  suite -config tasks.json -mode keyless -- judge -case signup -run-dir out/signup
 
 old: sax-check suite -mode cases --config=suite.json -- run -case signup
-new: sax-check experience run -config suite.json -case signup
+new: sax test use -config suite.json -case signup
 op:  suite -config suite.json -mode cases -- run -case signup
 
 old: sax-check suite -mode cases -- schema
-new: sax-check config schema --v1
+new: sax config schema --v1
 op:  config schema --v1
 
-unchanged: sax-check -config tasks.json
-unchanged: sax-check -config tasks.json -keyed -no-pick -harness claude-code -max-usd 5 -yes -run-dir out
-unchanged: sax-check -config tasks.json -estimate-only
-unchanged: sax-check -config tasks.json -keyed -allow-live -live-notice ABCD
-unchanged: sax-check live-notice -config tasks.json -mode keyed -max-usd 10 -json
 unchanged: sax-check config check -config suite.json
 unchanged: sax-check config schema -v1
+not translated: sax-check -config suite.json
 not translated: sax-check -config tasks.json -static-only -report
 not translated: sax-check suite -mode keyless -config tasks.json -- pick
 not translated: sax-check suite -mode pick -config tasks.json -- run

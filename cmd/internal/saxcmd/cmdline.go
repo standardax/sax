@@ -256,7 +256,7 @@ func (s *suiteOwn) register(fs *flag.FlagSet) {
 	fs.StringVar(&s.assert, "assert", "", "with -mode keyed, the assertion that decides pass/fail (default api-calls-succeed); others advise")
 	fs.BoolVar(&s.statusOnly, "status-only", false, "with fix on a task its outcome check doesn't decide (none, or -assert names another check): compare statuses anyway, and say so in fix.json and its report")
 	fs.StringVar(&s.saxDir, "sax-dir", "", "a sax checkout's module folder, for a sax-check built from it")
-	fs.StringVar(&s.inventory, "inventory", "", "with -mode pick, an inventory.json (sax-check crawl's) to compare the pick prompts with: a note names each that shares six words in a row with the vendor's pages")
+	fs.StringVar(&s.inventory, "inventory", "", "with -mode pick, an inventory.json (sax config crawl's) to compare the pick prompts with: a note names each that shares six words in a row with the vendor's pages")
 }
 
 // suiteLine is a suite operation's arguments read once: suite's own flags, then its command's.
