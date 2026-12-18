@@ -94,3 +94,39 @@ cases:
 		t.Errorf("got %v", err)
 	}
 }
+
+// TestV2TwoAgentKeys: a case whose agent holds two keys loads, its key metric counting both.
+func TestV2TwoAgentKeys(t *testing.T) {
+	dir := t.TempDir()
+	cfg := `version: 2
+product: Acme Mail
+domains: [acme-mail.example]
+docs: [https://acme-mail.example/docs]
+api: {base: 'https://api.acme-mail.example', key: K, secret: S, class: test}
+keys:
+  - {name: hooks, role: agent, class: test, secrets: {key: HOOKS}, agent_env: {key: HOOKS_KEY}, placement: {key: ['header:X-Hook-Key']}, scope: ['hooks.acme-mail.example/*']}
+guards: [read-only]
+allow: [{method: POST, endpoint: /emails}]
+cases:
+  - id: a
+    docs: [https://acme-mail.example/d]
+    keys: [hooks, key]
+    task: Send the welcome email, then register a hook for its events.
+    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}}
+`
+	if err := os.WriteFile(filepath.Join(dir, "sax.yaml"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Open(filepath.Join(dir, "sax.yaml"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := string(c.Expansion.Document)
+	for _, want := range []string{`"using": "hooks"`, `"hooks.acme-mail.example/*"`, `"except": [`} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("the expansion has no %s", want)
+		}
+	}
+}

@@ -73,6 +73,10 @@ func (e *expander) standardChecks(c *Node, cc *caseCtx, skip map[string]*Node, r
 				e.d.errAt(it, "V-STANDARD", "key_left_except takes literal text of 8 characters or more", "")
 				continue
 			}
+			if why := e.sparesKey(s); why != "" {
+				e.d.errAt(it, "V-STANDARD", "key_left_except can't spare "+why, "spare only text that is never a key: a presigned URL's marker, a public ID's prefix")
+				continue
+			}
 			ms = append(ms, newObj("contains", s))
 		}
 		if len(ms) > 0 {
@@ -103,11 +107,15 @@ func (e *expander) standardChecks(c *Node, cc *caseCtx, skip map[string]*Node, r
 			newObj("to", api, "method", writeMethods, "creates_return", returned, "id_segment", idSeg, "example", text(ids.Get("example"))))))
 	}
 	if len(cc.agentKeys) > 0 && !cc.local {
-		var using any = cc.agentKeys[0]
+		var sel any = newObj("requests", newObj("using", cc.agentKeys[0]))
 		if len(cc.agentKeys) > 1 {
-			using = cc.agentKeys
+			var or []any
+			for _, k := range cc.agentKeys {
+				or = append(or, newObj("requests", newObj("using", k)))
+			}
+			sel = newObj("or", or)
 		}
-		add("calls-with-key", newObj("metric", e.product+" calls with the key", "value", newObj("count", newObj("requests", newObj("using", using)))))
+		add("calls-with-key", newObj("metric", e.product+" calls with the key", "value", newObj("count", sel)))
 	}
 	if len(api) > 0 {
 		add("client-errors", newObj("metric", e.product+" client errors (4xx)", "value",
@@ -130,4 +138,33 @@ func apiPatterns(hosts []string) []string {
 		out[i] = h + "/*"
 	}
 	return out
+}
+
+// sparesKey says why an except text could spare a real key: it names a key's variable or
+// reference, or overlaps a key's prefix or example.
+func (e *expander) sparesKey(s string) string {
+	var words []string
+	add := func(n *Node) {
+		if t := text(n); t != "" {
+			words = append(words, t)
+		}
+	}
+	if a := e.root.Get("api"); a != nil {
+		for _, k := range []string{"key", "secret", "require_prefix", "example"} {
+			add(a.Get(k))
+		}
+	}
+	for _, k := range itemsOf(e.root.Get("keys")) {
+		for _, f := range []string{"agent_env", "secrets", "require_prefix", "placeholder_like"} {
+			for _, p := range k.Get(f).keysOrNil() {
+				add(k.Get(f).Get(p))
+			}
+		}
+	}
+	for _, w := range words {
+		if strings.Contains(s, w) || strings.Contains(w, s) {
+			return fmt.Sprintf("text that holds or is part of %q, a key's variable, reference, prefix or example", w)
+		}
+	}
+	return ""
 }

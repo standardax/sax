@@ -13,6 +13,9 @@ var repoNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
 // The turn names the expander generates; a hand-written drive can't use them.
 var reservedTurns = []string{"go-ahead", "exercise", "retry", "follow-up"}
 
+// maxPaths bounds the ways through a case's any facts the lints walk.
+const maxPaths = 256
+
 // caseOf lowers one case.
 func (e *expander) caseOf(c *Node, ptr string) *obj {
 	if !e.checkObject(c, "case") {
@@ -30,27 +33,7 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 		cc.local = l.Bool
 	}
 
-	// The keys the agent holds.
-	if kn := c.Get("keys"); kn != nil {
-		for _, it := range kn.Items {
-			name := text(it)
-			info, ok := e.keys[name]
-			switch {
-			case !ok:
-				e.d.errAt(it, "V-KEY", fmt.Sprintf("no key is named %s", name), "name the api's key (key) or one of keys")
-			case info.role == "host":
-				e.d.errAt(it, "V-KEY", fmt.Sprintf("%s is a host key: only sax's own steps use it, never the agent", name), "")
-			case info.role == "exercise":
-				e.needsEngine(it, "an exercise key", "the exercise phase")
-			case slices.Contains(cc.agentKeys, name):
-				e.d.errAt(it, "V-KEY", name+" is listed twice", "")
-			default:
-				cc.agentKeys = append(cc.agentKeys, name)
-			}
-		}
-	} else if e.hasKey {
-		cc.agentKeys = []string{"key"}
-	}
+	e.agentKeys(c, cc)
 	cc.keyed = slices.Contains(cc.agentKeys, "key")
 
 	// A starter app is a build, and only an exercise proves one.
@@ -135,6 +118,9 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 	if len(cc.define.keys) > 0 {
 		out.set("define", cc.define)
 	}
+	if cc.outcome != nil {
+		out.set("outcome", cc.outcome)
+	}
 
 	// Checks: verify, advise, then the standard ones.
 	var checks []any
@@ -162,6 +148,30 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 	}
 	out.set("checks", checks)
 	return out
+}
+
+// agentKeys reads the keys a case gives the agent: its keys:, or the api's key.
+func (e *expander) agentKeys(c *Node, cc *caseCtx) {
+	if kn := c.Get("keys"); kn != nil {
+		for _, it := range kn.Items {
+			name := text(it)
+			info, ok := e.keys[name]
+			switch {
+			case !ok:
+				e.d.errAt(it, "V-KEY", fmt.Sprintf("no key is named %s", name), "name the api's key (key) or one of keys")
+			case info.role == "host":
+				e.d.errAt(it, "V-KEY", fmt.Sprintf("%s is a host key: only sax's own steps use it, never the agent", name), "")
+			case info.role == "exercise":
+				e.needsEngine(it, "an exercise key", "the exercise phase")
+			case slices.Contains(cc.agentKeys, name):
+				e.d.errAt(it, "V-KEY", name+" is listed twice", "")
+			default:
+				cc.agentKeys = append(cc.agentKeys, name)
+			}
+		}
+	} else if e.hasKey {
+		cc.agentKeys = []string{"key"}
+	}
 }
 
 // caseWorld is a case's v1 world: its credentials (the agent's keys, then the host keys its
@@ -224,6 +234,9 @@ func factOrigin(f *fact) string {
 func (e *expander) statements(f *fact, advise bool) []any {
 	if f.kind == "expr" {
 		return e.expr(f.n.Get("expr"), advise)
+	}
+	if f.kind == "deliverable" {
+		return nil // the case's outcome
 	}
 	if f.assert == nil {
 		return nil
@@ -461,11 +474,8 @@ func (e *expander) wordings(c *Node, cc *caseCtx) ([]any, *obj) {
 func (e *expander) keySentence(c *Node, cc *caseCtx) string {
 	if kh := c.Get("key_hint"); kh != nil {
 		s, _ := kh.Text()
-		if hasTemplate(s) {
-			w, _ := e.taskText(kh, s, &varsCtx{vars: newObj(), cc: cc})
-			return w
-		}
-		return s
+		w, _ := e.taskText(kh, s, &varsCtx{vars: newObj(), cc: cc})
+		return w
 	}
 	if len(cc.agentKeys) == 0 {
 		return ""
@@ -583,6 +593,9 @@ func (e *expander) drive(c *Node, cc *caseCtx, vars *obj) *obj {
 			e.d.errAt(bad, "V-DRIVE", "hooks need Go, and v2 configs run without it", "")
 		}
 		for _, t := range itemsOf(hd.Get("then")) {
+			if h := t.Get("handover"); h != nil {
+				e.d.errAt(h, "V-DRIVE", "a v2 case gives the agent its keys with keys:, never mid-run", "remove handover")
+			}
 			if slices.Contains(reservedTurns, text(t.Get("name"))) {
 				e.d.errAt(t.Get("name"), "V-DRIVE", fmt.Sprintf("the turn name %s is sax's own", text(t.Get("name"))), "name it something else")
 			}
@@ -603,7 +616,7 @@ func (e *expander) drive(c *Node, cc *caseCtx, vars *obj) *obj {
 	if gaText != "" {
 		w, ok := e.taskText(orNode(at, c), gaText, &varsCtx{vars: vars, cc: cc})
 		if ok {
-			hosts := slices.Clone(e.domains)
+			hosts := append(slices.Clone(e.domains), e.apiHosts...)
 			for _, k := range cc.agentKeys {
 				hosts = append(hosts, e.keys[k].scope...)
 			}
@@ -698,16 +711,32 @@ func (e *expander) lintCase(c *Node, cc *caseCtx, verify []*fact, exercise bool)
 			}
 		}
 	}
-	// The paths a run can take: the top-level proving facts, with one branch of each any.
-	paths := [][]*fact{top}
+	// The paths a run can take: the top-level facts, with one branch of each any. Each path
+	// carries its proving facts and whether a deciding reply fact is on it.
+	type path struct {
+		proving []*fact
+		reply   bool
+	}
+	topReply := slices.ContainsFunc(verify, func(f *fact) bool { return f.kind == "reply_mentions" && !f.not })
+	paths := []path{{top, topReply}}
+	n := 1
 	for _, a := range anys {
-		var next [][]*fact
+		if n *= len(a.branch); n > maxPaths {
+			e.d.errAt(a.n, "V-ANY", fmt.Sprintf("this case's any facts make more than %d ways to pass", maxPaths), "merge them, or split the case")
+			return
+		}
+	}
+	for _, a := range anys {
+		var next []path
 		for _, p := range paths {
 			for _, b := range a.branch {
-				q := slices.Clone(p)
+				q := path{slices.Clone(p.proving), p.reply}
 				for _, f := range b {
 					if f.proves {
-						q = append(q, f)
+						q.proving = append(q.proving, f)
+					}
+					if f.kind == "reply_mentions" && !f.not {
+						q.reply = true
 					}
 				}
 				next = append(next, q)
@@ -730,18 +759,20 @@ func (e *expander) lintCase(c *Node, cc *caseCtx, verify []*fact, exercise bool)
 	readOnly := e.caseReadOnly(c, cc)
 	warned := false
 	for _, p := range paths {
-		if len(p) == 0 {
+		if len(p.proving) == 0 {
 			continue
 		}
 		change := false
 		allReads := true
-		for _, f := range p {
+		for _, f := range p.proving {
 			if f.write {
 				change = true
+			}
+			if f.write || f.kind == "deliverable" {
 				allReads = false
 			}
 		}
-		if allReads && !cc.hasReply {
+		if allReads && !p.reply {
 			e.d.errAt(c, "V-READ-NEEDS-REPLY", "this case proves only by reads: the read shows the agent looked, and nothing checks what it said",
 				"add what the reply must say (reply_mentions)")
 			return
@@ -761,17 +792,17 @@ func (e *expander) lintCase(c *Node, cc *caseCtx, verify []*fact, exercise bool)
 						walk(b)
 					}
 				}
-				if f.kind != "calls" || f.not {
+				if (f.kind != "calls" && f.kind != "reads") || f.not {
 					continue
 				}
-				for _, s := range texts(f.n.Get("calls")) {
-					ep, ok := e.parseEndpoint(f.n.Get("calls"), s)
+				for _, s := range texts(f.n.Get(f.kind)) {
+					ep, ok := e.parseEndpoint(f.n.Get(f.kind), s)
 					if !ok || !ep.write() {
 						continue
 					}
 					for _, h := range ep.hosts {
-						if slices.Contains(e.apiHosts, h) && !e.allowedWrite(ep.method, h, ep.pattern()) {
-							e.d.errAt(f.n.Get("calls"), "V-READONLY-WRITE", fmt.Sprintf("this fact needs %s, which read-only blocks", s),
+						if slices.Contains(e.writeHosts(), h) && !e.allowedWrite(ep.method, h, ep.pattern()) {
+							e.d.errAt(f.n.Get(f.kind), "V-READONLY-WRITE", fmt.Sprintf("this fact needs %s, which read-only blocks", s),
 								"drop read-only from this case, add the endpoint to allow, or prove something read-only allows")
 							return
 						}

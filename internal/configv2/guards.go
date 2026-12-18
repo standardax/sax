@@ -200,9 +200,14 @@ func (e *expander) finishGuards() {
 	if e.gql != "" {
 		gqlPattern = e.gql
 	}
+	hosts := e.writeHosts()
+	if len(hosts) == 0 {
+		e.d.errAt(ro.at, "V-GUARD", "read-only blocks writes to the API's hosts, and the config names none", "add api.base, or a key with a scope")
+		return
+	}
 	for _, m := range writeMethods {
 		var urls []any
-		for _, h := range e.apiHosts {
+		for _, h := range hosts {
 			p := newObj("url", h+"/*")
 			var except []string
 			for _, a := range ro.allow {
@@ -250,4 +255,19 @@ func (e *expander) allowedWrite(method, host, path string) bool {
 		}
 	}
 	return method == "POST" && e.gql != "" && e.gql == host+path
+}
+
+// writeHosts are the hosts read-only guards: the API's and those of every key the agent may hold.
+func (e *expander) writeHosts() []string {
+	hosts := slices.Clone(e.apiHosts)
+	for _, k := range e.keyOrder {
+		if info := e.keys[k]; info.role == "agent" {
+			for _, h := range info.scope {
+				if !slices.Contains(hosts, h) {
+					hosts = append(hosts, h)
+				}
+			}
+		}
+	}
+	return hosts
 }

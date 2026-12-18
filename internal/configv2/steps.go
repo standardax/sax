@@ -434,8 +434,13 @@ func (e *expander) poll(u, every, within *Node) (*obj, bool) {
 		e.d.errAt(u, "V-STEP", "until is {body: {path: what it must match}}", "")
 		return nil, false
 	}
+	if t := findTemplate(b); t != nil {
+		e.d.errAt(t, "V-STEP", "a poll's condition is literal: no templates", "save the value and compare it in a fact")
+		return nil, false
+	}
 	fields, ok := e.matcherMap(b, nil, inStepBody)
 	if !ok {
+		e.d.errAt(u, "V-STEP", "until's condition isn't one a step can poll on", "")
 		return nil, false
 	}
 	max := int64(60)
@@ -466,4 +471,27 @@ func (sc *stepCtx) names(kind string) []string {
 		}
 	}
 	return slices.Clip(out)
+}
+
+// findTemplate is the first text under n holding a template.
+func findTemplate(n *Node) *Node {
+	switch n.Kind {
+	case String:
+		if hasTemplate(n.Str) {
+			return n
+		}
+	case Map:
+		for _, k := range n.Keys {
+			if t := findTemplate(n.Fields[k]); t != nil {
+				return t
+			}
+		}
+	case List:
+		for _, it := range n.Items {
+			if t := findTemplate(it); t != nil {
+				return t
+			}
+		}
+	}
+	return nil
 }

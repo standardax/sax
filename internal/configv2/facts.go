@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // caseCtx is what lowering one case's facts needs.
@@ -19,8 +20,8 @@ type caseCtx struct {
 	keyed     bool     // the agent holds the api key
 	agentKeys []string // the credentials the agent holds
 	n         int      // generated define names
-	hasReply  bool     // a reply fact exists (V-READ-NEEDS-REPLY)
 	metrics   map[string]*Node
+	outcome   *obj // the deliverable's v1 outcome
 }
 
 type factDef struct {
@@ -172,8 +173,11 @@ func (e *expander) templatedValue(n *Node, s string, cc *caseCtx, c tctx) (any, 
 			return nil, false
 		}
 		switch {
+		case cc == nil:
+			e.d.errAt(n, "V-TEMPLATE", p.t.src+" can't be used here: this value is literal", "")
+			return nil, false
 		case p.t.ns == "setup":
-			if cc == nil || !e.savedOK(n, p.t, cc.sc) {
+			if !e.savedOK(n, p.t, cc.sc) {
 				return nil, false
 			}
 			vals = append(vals, newObj("state", p.t.name))
@@ -317,7 +321,7 @@ func (e *expander) fact(n *Node, cc *caseCtx, advise, inAny bool) *fact {
 		}
 		e.metricFact(f, cc)
 	case "deliverable":
-		e.d.errAt(n, "V-FACT", "deliverable is a case key: the program the task asks for", "")
+		e.deliverable(f, cc, advise)
 	case "state":
 		e.stateFact(f, cc)
 	case "app_calls":
@@ -367,11 +371,11 @@ func (e *expander) requestFact(f *fact, cc *caseCtx, id string, advise bool) {
 		return
 	}
 	for _, ep := range eps {
-		if f.kind == "calls" && ep.write() {
-			f.write = true
+		if f.kind == "calls" && slices.Contains(writeMethods, ep.method) {
+			f.write = !f.not
 		}
 	}
-	f.reads = true
+	f.reads = !f.not
 	positive := e.positiveAnswer(n)
 	status := n.Get("http_status")
 	non2xx := status != nil && !only2xx(status)
@@ -435,6 +439,9 @@ func (e *expander) positiveAnswer(n *Node) bool {
 	for _, k := range []string{"body", "headers"} {
 		if m := n.Get(k); m != nil && m.Kind == Map {
 			for _, key := range m.Keys {
+				if k == "headers" && genericHeader(key) {
+					continue
+				}
 				if positiveMatcher(m.Fields[key]) {
 					return true
 				}
@@ -462,8 +469,24 @@ func positiveMatcher(m *Node) bool {
 		return false
 	}
 	switch k := m.Keys[0]; k {
-	case "present", "absent", "not":
+	case "present", "absent", "not", "len", "chars":
 		return false
+	case "has", "each", "includes":
+		return positiveMatcher(m.Get(k))
+	case "fields":
+		f := m.Get(k)
+		if f == nil || f.Kind != Map {
+			return false
+		}
+		for _, key := range f.Keys {
+			if positiveMatcher(f.Fields[key]) {
+				return true
+			}
+		}
+		return false
+	case "eq", "contains", "contains_fold", "word", "prefix", "suffix", "fold", "regex":
+		s, ok := m.Get(k).Text()
+		return !ok || strings.TrimSpace(s) != ""
 	case "all_of":
 		for _, it := range itemsOf(m.Get(k)) {
 			if positiveMatcher(it) {
@@ -479,8 +502,6 @@ func positiveMatcher(m *Node) bool {
 			}
 		}
 		return len(its) > 0
-	case "len":
-		return false
 	}
 	return true
 }
@@ -597,7 +618,7 @@ func (e *expander) requestSelector(n *Node, eps []endpoint, cc *caseCtx, agent b
 			s.set(k, sent.vals[k])
 		}
 		if useKey {
-			s.set("using", cc.agentKeys[0])
+			s.set("using", "key")
 		}
 		return s
 	}
@@ -789,7 +810,6 @@ func (e *expander) replyFact(f *fact, cc *caseCtx) {
 		}
 		return
 	}
-	cc.hasReply = true
 	var as []any
 	for _, p := range parts {
 		as = append(as, newObj("exists", newObj("from", "_v2_last_reply", "text", p)))
@@ -848,7 +868,7 @@ func mentionRegex(term string) string {
 	}
 	body := strings.Join(pieces, `[\s_-]+`)
 	r := []rune(term)
-	isWord := func(c rune) bool { return regexp.MustCompile(`[\pL\pN]`).MatchString(string(c)) }
+	isWord := func(c rune) bool { return unicode.IsLetter(c) || unicode.IsDigit(c) }
 	pre, post := "", ""
 	if isWord(r[0]) {
 		pre = `(?:^|[^\pL\pN])`
@@ -1058,7 +1078,7 @@ func (e *expander) metricFact(f *fact, cc *caseCtx) {
 			e.d.errAt(c, "V-FACT", "count takes a reads or calls fact", "")
 			return
 		}
-		fields := append([]field{{k, "!fact", true, "", ""}}, requestFactKeys...)
+		fields := append(append([]field{{k, "!fact", true, "", ""}}, requestFactKeys...), countKeys...)
 		if !e.checkFields(c, "count", fields) {
 			return
 		}
@@ -1069,6 +1089,10 @@ func (e *expander) metricFact(f *fact, cc *caseCtx) {
 				return
 			}
 			eps = append(eps, ep)
+		}
+		if len(eps) == 0 {
+			e.d.errAt(c, "V-ENDPOINT", "name the endpoint: METHOD path", "")
+			return
 		}
 		if c.Get("ok") == nil && c.Get("http_status") == nil {
 			// Count attempts, whatever the answer.
@@ -1160,4 +1184,46 @@ func readable(s string) string {
 		}
 		return "<" + t.name + ">"
 	})
+}
+
+// genericHeader is a response header every answer has, which says nothing of what was done.
+func genericHeader(h string) bool {
+	switch strings.ToLower(h) {
+	case "content-type", "content-length", "date", "server", "connection", "cache-control", "vary", "etag":
+		return true
+	}
+	return false
+}
+
+// deliverable lowers a deliverable fact to the case's v1 outcome: the program the task asks for,
+// judged on what it printed or wrote, by the v1 outcome rules.
+func (e *expander) deliverable(f *fact, cc *caseCtx, advise bool) {
+	n := f.n
+	if advise || f.not {
+		e.d.errAt(n, "V-FACT", "a deliverable decides: it goes under verify, without not", "")
+		return
+	}
+	if cc.outcome != nil {
+		e.d.errAt(n, "V-FACT", "a case has one deliverable", "")
+		return
+	}
+	file, ok := n.Get("deliverable").Text()
+	if !ok || file == "" || strings.HasPrefix(file, "/") || strings.Contains(file, "..") {
+		e.d.errAt(n.Get("deliverable"), "V-FACT", "deliverable names the program's file, in the workspace", "write deliverable: report.py")
+		return
+	}
+	checks := n.Get("checks")
+	if checks == nil || len(checks.Items) == 0 {
+		e.d.errAt(n, "V-FACT", "a deliverable needs checks: what the program must print or write (v1 outcome checks)", "")
+		return
+	}
+	d := newObj("file", file)
+	if of := n.Get("output_file"); of != nil {
+		d.set("output_file", text(of))
+	}
+	cc.outcome = newObj("deliverable", d, "checks", value(checks))
+	f.proves = true
+	if f.as == "" {
+		f.as = "the deliverable " + file
+	}
 }

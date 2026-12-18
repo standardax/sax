@@ -275,8 +275,12 @@ var requestFactKeys = []field{
 	{"count", "@count", false, "min 1", "how many requests match"},
 	{"final", "bool", false, "false", "the last request to the endpoint must match"},
 	{"key", "bool", false, "true", "the request must carry the key"},
-	{"client", "matcher", false, "", "the User-Agent (metrics)"},
-	{"ok", "bool", false, "", "answered 2xx (metrics)"},
+}
+
+// countKeys are a metric count's keys beside a request fact's.
+var countKeys = []field{
+	{"client", "matcher", false, "", "the User-Agent"},
+	{"ok", "bool", false, "", "answered 2xx (default: any answer)"},
 }
 
 // commonFactKeys are every fact's keys beside its fact key.

@@ -129,7 +129,7 @@ func (t *tmpl) allowed(c tctx) string {
 	case "key":
 		ok = c == inTask
 	case "setup":
-		ok = c != inReply || true
+		ok = true // a saved value fits every context
 	case "run":
 		switch t.name {
 		case "id":

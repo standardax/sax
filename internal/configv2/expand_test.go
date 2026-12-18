@@ -330,6 +330,96 @@ func TestLints(t *testing.T) {
       - calls: POST /emails
         body: {id: {regex: '^e'}}
 `, "V-STEP", false},
+		{"handover of a host key", `  - id: a
+    docs: [https://acme-mail.example/d]
+    task: x
+    drive: {then: [{if: {asked: last}, say: here, handover: [admin]}]}
+    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}}
+`, "V-DRIVE", false},
+		{"a reply under advise isn't a reply fact", `  - id: a
+    docs: [https://acme-mail.example/d]
+    guards: [read-only]
+    task: x
+    verify:
+      - reads: GET /emails
+        body: {last_event: bounced}
+    advise:
+      - reply_mentions: [bounced]
+`, "V-READ-NEEDS-REPLY", false},
+		{"a reply in one branch covers only that branch", `  - id: a
+    docs: [https://acme-mail.example/d]
+    guards: [read-only]
+    task: x
+    verify:
+      - any:
+          - [{reads: GET /emails, body: {last_event: bounced}}, {reply_mentions: [bounced]}]
+          - [{reads: GET /messages, body: {status: bounced}}]
+`, "V-READ-NEEDS-REPLY", false},
+		{"ok false on a verify fact", `  - id: a
+    docs: [https://acme-mail.example/d]
+    task: x
+    verify:
+      - calls: POST /emails
+        ok: false
+        body: {error: {contains: bounced}}
+`, "V-UNKNOWN", false},
+		{"poll on a saved value", `  - id: a
+    docs: [https://acme-mail.example/d]
+    task: x
+    setup:
+      - post: /emails
+        idempotency: header:Idempotency-Key
+        save: {email_id: id}
+      - get: '/emails/{{setup.email_id}}'
+        until: {body: {id: '{{setup.email_id}}'}}
+    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}}
+`, "V-STEP", false},
+		{"item without has", `  - id: a
+    docs: [https://acme-mail.example/d]
+    task: x
+    verify:
+      - calls: POST /emails
+        item: {at: data}
+`, "V-REQUIRED", false},
+		{"a metric count without an endpoint", `  - id: a
+    docs: [https://acme-mail.example/d]
+    task: x
+    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}}
+    advise:
+      - metric: m
+        count: {reads: ~}
+`, "V-ENDPOINT", false},
+		{"key_left_except sparing the key's variable", `  - id: a
+    docs: [https://acme-mail.example/d]
+    task: x
+    standard: {key_left_except: [ACME_MAIL_API_KEY]}
+    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}}
+`, "V-STANDARD", false},
+		{"weak matchers", `  - id: a
+    docs: [https://acme-mail.example/d]
+    task: x
+    verify:
+      - calls: POST /emails
+        body: {data: {has: {present: true}}}
+        headers: {content-type: application/json}
+`, "V-WEAK-ANSWER", false},
+		{"read-only and a POST read", `  - id: a
+    docs: [https://acme-mail.example/d]
+    guards: [read-only]
+    task: x
+    verify:
+      - reads: POST /search
+        body: {results.0.id: {regex: '^e'}}
+      - reply_mentions: [x]
+`, "V-READONLY-WRITE", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			cfg := base + "keys:\n  - {name: admin, role: host, class: test, secrets: {key: ADMIN}, placement: {key: ['header:X-Admin']}, scope: ['api.acme-mail.example/*']}\ncases:\n" + c.cases
@@ -385,5 +475,37 @@ func TestV1Unchanged(t *testing.T) {
 		if err != nil || exp != nil || string(doc) != string(b) {
 			t.Errorf("%s: read differently (%v)", p, err)
 		}
+	}
+}
+
+// TestManyAnys: a case's any facts can't multiply into more ways than the lints walk.
+func TestManyAnys(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("  - id: a\n    docs: [https://acme-mail.example/d]\n    task: x\n    verify:\n")
+	for range 12 {
+		b.WriteString("      - any:\n          - [{calls: POST /emails, body: {id: {regex: '^e'}}}]\n          - [{calls: POST /batch, body: {id: {regex: '^e'}}}]\n")
+	}
+	if _, ds := load(t, base+"cases:\n"+b.String()); !hasCode(ds, "V-ANY") {
+		t.Errorf("got %v", ds)
+	}
+}
+
+// TestDeliverable: a deliverable lowers to the case's v1 outcome.
+func TestDeliverable(t *testing.T) {
+	exp, ds := load(t, base+`cases:
+  - id: build/report
+    docs: [https://acme-mail.example/d]
+    task: Write report.py, which prints how many emails bounced today. Run it.
+    verify:
+      - deliverable: report.py
+        checks: [{require: {judge: It prints one number.}}]
+      - calls: GET /emails
+        body: {data.0.id: {present: true}, data.0.last_event: bounced}
+`)
+	if exp == nil {
+		t.Fatal(ds)
+	}
+	if !strings.Contains(string(exp.Document), `"outcome": {`) || !strings.Contains(string(exp.Document), `"file": "report.py"`) {
+		t.Errorf("no outcome:\n%s", exp.Document)
 	}
 }

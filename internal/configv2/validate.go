@@ -45,13 +45,15 @@ func (e *expander) checkFields(n *Node, what string, fields []field) bool {
 		}
 		e.checkType(n.Fields[k], f.Type)
 	}
+	ok := true
 	for _, f := range fields {
 		if f.Req && !n.Has(f.Key) {
+			ok = false
 			e.d.add(Diagnostic{File: n.Pos.File, Line: n.Pos.Line, Col: n.Pos.Col, Code: "V-REQUIRED", Level: Error, Path: n.Path,
 				Message: fmt.Sprintf("%s needs %s", article(what), f.Key), Fix: fixFor(f)})
 		}
 	}
-	return true
+	return ok
 }
 
 func fixFor(f field) string {
