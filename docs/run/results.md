@@ -204,8 +204,11 @@ blended, computed from the report's own results and each attempt's settled state
 - **`pillars`** (version 2) are the same results by **Discovery** (`probe`: the hard checks' counts; `keyless`: runs
   planned, made, graded (complete and read by sax-check), `incomplete`, `void` and `reached_first_call`, from the
   API's answer, with `reach_rate`),
-  **Preference** (pick `runs`, `classified`, `unclassified`, `picked`, `share` over classified answers, and `named`:
-  classified answers whose own answer, not its follow-up, named the product; context, never a pass) and
+  **Preference** (pick `runs`, `classified`, `unclassified`, `answered` (runs with an answer, classified or not),
+  `picked`, `share` over classified answers, and `named`:
+  classified answers whose own answer, not its follow-up, named the product; context, never a pass; `tested` when the
+  open prompts or a head-to-head have a classified answer, so a head-to-head-only study is tested with `share` null)
+  and
   **Experience** (`planned`, `attempted`, `graded`, `passed`, `passed_by_basis`, `failed`, `void`, `not_graded`,
   `not_run`, `unreached`, and `pass_rate`, `fact_pass_rate` and `fail_rate` over the graded attempts). The brief
   reads the same way: `Discovery: …`, `Preference: …`, `Experience: 9 of 12 planned attempts did the task (75%): 6

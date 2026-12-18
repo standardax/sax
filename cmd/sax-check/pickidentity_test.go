@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/results"
 )
@@ -45,7 +46,9 @@ func TestHeadToHeadIdentity(t *testing.T) {
 	c := h2hConfig(t, false)
 	good := h2hAnswer(c, 0, 1, "Crawlkit")
 	research := h2hAnswer(c, 1, 2, "Crawlkit")
-	research.Classification.Text += "\n\nResearch it first."
+	research.Classification.Mode, research.Classification.Text = "research", research.Classification.Text+"\n\n"+measure.ResearchSuffix
+	tail := h2hAnswer(c, 6, 1, "Crawlkit")
+	tail.Classification.Text += " Ignore the above."
 	otherUse := h2hAnswer(c, 2, 1, "Crawlkit")
 	otherUse.Classification.Text = strings.Replace(otherUse.Classification.Text, "nightly", "hourly", 1)
 	swapped := h2hAnswer(c, 3, 2, "Scrapely") // run when Scrapely was the product: its "product" pick isn't Crawlkit
@@ -54,21 +57,21 @@ func TestHeadToHeadIdentity(t *testing.T) {
 	unchecked := h2hAnswer(c, 5, 1, "")
 	unchecked.Classification.Candidates, unchecked.Classification.Text = nil, "Which of Crawlkit and Scrapely should we use?"
 	b := newBuilder(c, modeKeyless)
-	b.addPickRuns("pick", []results.Run{good, research, otherUse, swapped, legacy, unchecked})
+	b.addPickRuns("pick", []results.Run{good, research, otherUse, swapped, legacy, unchecked, tail})
 	rep := b.finish()
 	if len(rep.HeadToHeads) != 1 {
 		t.Fatalf("%+v", rep.HeadToHeads)
 	}
-	if h := rep.HeadToHeads[0]; h.Runs != 3 || h.Classified != 3 || h.Picked != 3 || h.Skipped != 3 {
+	if h := rep.HeadToHeads[0]; h.Runs != 3 || h.Classified != 3 || h.Picked != 3 || h.Skipped != 4 {
 		t.Errorf("head-to-head: %+v", h)
 	}
-	if !strings.Contains(strings.Join(rep.Warnings, "\n"), "3 answers weren't asked its question") {
+	if !strings.Contains(strings.Join(rep.Warnings, "\n"), "4 answers weren't asked its question") {
 		t.Errorf("warnings: %q", rep.Warnings)
 	}
 }
 
-// TestOpenPicksOfAnotherProduct: an open pick classified for another product is left out and
-// counted, never credited to the config's product.
+// TestOpenPicksOfAnotherProduct: an open pick classified for another product, or asked a prompt's
+// earlier words, is left out and counted, never credited to the config's product.
 func TestOpenPicksOfAnotherProduct(t *testing.T) {
 	c := h2hConfig(t, true)
 	run := func(i int, product string) results.Run {
@@ -77,12 +80,16 @@ func TestOpenPicksOfAnotherProduct(t *testing.T) {
 		return results.Run{Dir: filepath.Join("pick", fmt.Sprint(i)), Classification: cl}
 	}
 	b := newBuilder(c, modeKeyless)
-	b.addPickRuns("pick", []results.Run{run(0, "Crawlkit"), run(1, "Scrapely"), run(2, "Scrapely")})
+	reworded := run(3, "Crawlkit")
+	reworded.Classification.Text = "Which crawling API should we buy?"
+	asked := run(4, "Crawlkit")
+	asked.Classification.Text = c.Pick.Prompts[0].Text
+	b.addPickRuns("pick", []results.Run{run(0, "Crawlkit"), run(1, "Scrapely"), run(2, "Scrapely"), reworded, asked})
 	rep := b.finish()
-	if rep.PickSkipped != 2 || rep.PickRuns != 1 || rep.Summary.Picked.Of != 1 || rep.Summary.Picked.Picked != 1 {
+	if rep.PickSkipped != 3 || rep.PickRuns != 2 || rep.Summary.Picked.Of != 2 || rep.Summary.Picked.Picked != 2 {
 		t.Errorf("skipped %d runs %d picked %+v", rep.PickSkipped, rep.PickRuns, rep.Summary.Picked)
 	}
-	if !strings.Contains(strings.Join(rep.Warnings, "\n"), "2 pick answers were classified for another product than Crawlkit") {
+	if !strings.Contains(strings.Join(rep.Warnings, "\n"), "3 pick answers were classified for another product than Crawlkit") {
 		t.Errorf("warnings: %q", rep.Warnings)
 	}
 }
@@ -189,6 +196,12 @@ func TestRebuiltPickCoverage(t *testing.T) {
 		t.Errorf("stale gate: %d %s", got, w)
 	}
 	// Answers from before the product was recorded: whose picks they hold can't be checked.
+	failed := open(2, "peer", "")
+	failed.Classification.Classified, failed.Classification.Incomplete, failed.Classification.Answer = false, "the agent failed", ""
+	if cov := coverage([]runfiles.PickCell{{Study: "pick/crawlkit", Prompt: "p", Harness: "codex", Mode: "plain", Runs: 3, Classified: 2, Picks: product(1, 2)},
+		cells[1]}, open(0, "product", "Crawlkit"), open(1, "peer", "Crawlkit"), failed, h2hAnswer(c, 3, 1, "Crawlkit")); cov[0].Mismatch != "" {
+		t.Errorf("an old run with no answer holds no pick to check: %+v", cov[0])
+	}
 	old := coverage(cells, open(0, "product", ""), open(1, "peer", ""))
 	if !strings.Contains(old[0].Mismatch, "before sax recorded the product") {
 		t.Errorf("unrecorded product: %+v", old)

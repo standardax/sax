@@ -1264,10 +1264,10 @@ func (b *builder) pickCoverage(dir string) []runfiles.PickCoverage {
 		}
 		switch {
 		case s.Runs != a.Runs || s.Classified != a.Classified || productPicks(s) != productPicks(a):
-			cov[i].Mismatch = fmt.Sprintf("pick.json's %s/%s (%s) has %d runs, %d classified, %d picking the product; the answers this report counts have %d, %d and %d",
+			cov[i].Mismatch = fmt.Sprintf("pick.json's %q/%q (%q) has %d runs, %d classified, %d picking the product; the answers this report counts have %d, %d and %d",
 				pl.Study, pl.Prompt, pl.Mode, s.Runs, s.Classified, productPicks(s), a.Runs, a.Classified, productPicks(a))
 		case b.pickUnproven[k] > 0:
-			cov[i].Mismatch = fmt.Sprintf("%d answers of %s/%s (%s) were classified before sax recorded the product they were for, so whose picks they hold can't be checked (preference reclassify records it)",
+			cov[i].Mismatch = fmt.Sprintf("%d answers of %q/%q (%q) were classified before sax recorded the product they were for, so whose picks they hold can't be checked (preference reclassify records it)",
 				b.pickUnproven[k], pl.Study, pl.Prompt, pl.Mode)
 		}
 	}
@@ -1298,8 +1298,8 @@ func (b *builder) admitPick(c *results.Classification, classified bool) {
 		b.pickAdmitted[k] = a
 	}
 	a.Runs++
-	if c.Product == "" {
-		b.pickUnproven[k]++ // from before the product was recorded: whose picks it holds can't be checked
+	if c.Product == "" && classified {
+		b.pickUnproven[k]++ // a pick from before the product was recorded: whose it is can't be checked
 	}
 	if classified {
 		a.Classified++
@@ -1914,11 +1914,35 @@ func (b *builder) addHeadToHeads(rs []results.Run) {
 // included, can't be shown to be this comparison.
 func askedNow(c *results.Classification, h HeadToHead) bool {
 	if len(c.Candidates) > 0 {
-		return sameCandidates(c.Candidates, h.Candidates) && strings.HasPrefix(c.Text, h.Rendered(c.Candidates))
+		return sameCandidates(c.Candidates, h.Candidates) && askedText(c, h.Rendered(c.Candidates))
 	}
 	rest, ok := strings.CutPrefix(c.Text, strings.TrimSpace(h.UseCase)+" We've narrowed it to ")
 	list, _, pick := strings.Cut(rest, ". Pick one.")
-	return ok && pick && listNames(list, h.Candidates)
+	return ok && pick && listNames(list, h.Candidates) && askedText(c, strings.TrimSpace(h.UseCase)+" We've narrowed it to "+list+". Pick one.")
+}
+
+// askedText reports whether an answer's question was text as sax sends it in the answer's mode:
+// text itself, or the research twin's with measure.ResearchSuffix after it.
+func askedText(c *results.Classification, text string) bool {
+	if c.Mode == "research" {
+		return c.Text == strings.TrimRight(text, "\n ")+"\n\n"+measure.ResearchSuffix
+	}
+	return c.Text == text
+}
+
+// otherWording reports whether an open prompt's answer was asked other words than the config's
+// prompt of its ID now (a report rebuilt after the prompt changed). An answer that doesn't record
+// its question (Text "") or a prompt the config no longer has isn't checked.
+func (b *builder) otherWording(c *results.Classification) bool {
+	if b.c.Pick == nil || c.Text == "" {
+		return false
+	}
+	for _, p := range b.c.Pick.Prompts {
+		if p.ID == c.Prompt {
+			return !askedText(c, p.Text)
+		}
+	}
+	return false
 }
 
 // listNames reports whether list names exactly cands: each once, and nothing but ", " and
@@ -1964,7 +1988,8 @@ func namedFirst(text string, cands []string) string {
 
 // openPickRuns are the open prompts' pick runs of rs, each one's spend added to the report: a
 // head-to-head's runs are counted apart (addHeadToHeads), their spend here too. A run classified
-// for another product (otherProduct) is left out and counted (PickSkipped).
+// for another product (otherProduct), or asked other words than its prompt's now (otherWording),
+// is left out and counted (PickSkipped).
 func (b *builder) openPickRuns(dir string, rs []results.Run) []pickRun {
 	var runs []pickRun
 	for _, r := range rs {
@@ -1979,8 +2004,8 @@ func (b *builder) openPickRuns(dir string, rs []results.Run) []pickRun {
 			if h2hOf(r.Classification.Study) != "" {
 				continue // a head-to-head's: counted apart (addHeadToHeads)
 			}
-			if otherProduct(r.Classification, b.c.Product) {
-				b.rep.PickSkipped++ // another product's picks: never this one's
+			if otherProduct(r.Classification, b.c.Product) || b.otherWording(r.Classification) {
+				b.rep.PickSkipped++ // another product's picks, or another question's: never this one's
 				continue
 			}
 			b.rep.PickRuns++
@@ -1991,7 +2016,7 @@ func (b *builder) openPickRuns(dir string, rs []results.Run) []pickRun {
 		}
 	}
 	if b.rep.PickSkipped > 0 {
-		b.rep.Warnings = append(b.rep.Warnings, fmt.Sprintf("%d pick answers were classified for another product than %s: left out", b.rep.PickSkipped, b.c.Product))
+		b.rep.Warnings = append(b.rep.Warnings, fmt.Sprintf("%d pick answers were classified for another product than %s, or asked a prompt's earlier words: left out", b.rep.PickSkipped, b.c.Product))
 	}
 	return runs
 }

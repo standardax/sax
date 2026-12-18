@@ -217,6 +217,9 @@ func TestPickOfOnRead(t *testing.T) {
 		cl := &results.Classification{Study: study, Prompt: "p", Harness: "codex", Mode: "plain", Classified: true, Answer: "Use Crawlkit.",
 			Picked: "Crawlkit", PickedKind: "product", Pick: "none",
 			Text: "We scrape nightly. We need retries. We've narrowed it to Crawlkit and Scrapely. Pick one."}
+		if study == "pick/crawlkit" {
+			cl.Text = c.Pick.Prompts[0].Text
+		}
 		return results.Run{Dir: filepath.Join("pick", fmt.Sprint(i)), Classification: cl}
 	}
 	b := newBuilder(c, modeKeyless)
