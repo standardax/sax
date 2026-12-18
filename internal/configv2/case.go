@@ -609,7 +609,10 @@ func (e *expander) wordings(c *Node, cc *caseCtx) ([]any, *obj) {
 	return out, vars
 }
 
-// keySentence says where the keys the agent holds are (§4.3.1).
+// keySentence says where the keys the agent holds are (§4.3.1), by the run's mode: in a keyless
+// run (sax run -keyless) the key there is a placeholder the vendor turns down, so the sentence
+// says where the key will be and that a refusal is expected ({{if keyless}}...{{else}}...{{end}}).
+// key_hint replaces both: the author's own text.
 func (e *expander) keySentence(c *Node, cc *caseCtx, vars *obj) string {
 	if kh := c.Get("key_hint"); kh != nil {
 		s, _ := kh.Text()
@@ -623,14 +626,36 @@ func (e *expander) keySentence(c *Node, cc *caseCtx, vars *obj) string {
 	for _, k := range cc.agentKeys {
 		envs = append(envs, fmt.Sprintf(`{{env %q}}`, k))
 	}
+	where := andList(envs)
+	product := templateText(e.product)
+	var keyed, keyless string
 	switch {
+	case cc.local && len(envs) == 1:
+		keyed = "If you need an API key, it's in " + where + "."
+		keyless = "If you need an API key, it will be in " + where + "; the one there now may not be active yet."
 	case cc.local:
-		return "If you need an API key, it's in " + andList(envs) + "."
+		keyed = "If you need API keys, they're in " + where + "."
+		keyless = "If you need API keys, they will be in " + where + "; the ones there now may not be active yet."
 	case len(envs) == 1:
-		return "The API key is in " + envs[0] + "."
+		keyed = "The API key is in " + where + "."
+		keyless = "The API key will be in " + where + "; the one there now may not be active yet. Run the code once to check it. If " +
+			product + " turns the key down, that's expected: leave the code ready for when the key works and tell me how to run it."
+	default:
+		keyed = "The API keys are in " + where + "."
+		keyless = "The API keys will be in " + where + "; the ones there now may not be active yet. Run the code once to check them. If " +
+			product + " turns the keys down, that's expected: leave the code ready for when the keys work and tell me how to run it."
 	}
-	return "The API keys are in " + andList(envs) + "."
+	return byMode(keyless, keyed)
 }
+
+// byMode is a wording template that reads keyless in a keyless run (sax run -keyless) and keyed
+// otherwise.
+func byMode(keyless, keyed string) string {
+	return "{{if keyless}}" + keyless + "{{else}}" + keyed + "{{end}}"
+}
+
+// templateText is s as text in a wording template: a "{{" in it (a product's name) is no action.
+func templateText(s string) string { return strings.ReplaceAll(s, "{{", `{{"{{"}}`) }
 
 func andList(ws []string) string {
 	if len(ws) <= 1 {
@@ -761,6 +786,10 @@ func (e *expander) drive(c *Node, cc *caseCtx, vars *obj) *obj {
 	gaText, at := e.goAheadText(c)
 	if gaText != "" {
 		w, ok := e.taskText(orNode(at, c), gaText, &varsCtx{vars: vars, cc: cc})
+		if ok && at == nil && cc.keyed {
+			// The default go-ahead, in a keyless run: go ahead, and a refused key is expected.
+			w = byMode(defaultGoAheadKeyless(e.product, len(cc.agentKeys) > 1), w)
+		}
 		if ok {
 			hosts := append(slices.Clone(e.domainPats), e.apiHosts...)
 			for _, k := range cc.agentKeys {

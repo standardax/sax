@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/standardax/sax"
 	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/internal/suite"
 	"github.com/standardax/sax/internal/verdict"
@@ -366,6 +368,121 @@ func TestV2Local(t *testing.T) {
 		run := saxhook.Case(cs, c.Suite).Judge(tc.proof, nil)
 		if len(run.Assertions) == 0 || !run.Assertions[0].Proves || run.Assertions[0].Reads != "exercise_answer" {
 			t.Errorf("%s: %+v", tc.name, run.Assertions)
+		}
+	}
+}
+
+// TestV2KeylessWording: a v2 case's key sentence and default go-ahead read by the run's mode: a
+// keyless run gets where the key will be and that a refusal is expected, a keyed run where it is;
+// several keys get the plural; key_hint replaces both; a product name with braces stays text.
+func TestV2KeylessWording(t *testing.T) {
+	cfg := `version: 2
+product: Acme {{Mail}}
+domains: [acme-mail.example]
+docs: [https://acme-mail.example/docs]
+api: {base: 'https://api.acme-mail.example', key: K, secret: S, class: test}
+keys:
+  - {name: hooks, role: agent, class: test, secrets: {key: HOOKS}, agent_env: {key: HOOKS_KEY}, placement: {key: ['header:X-Hook-Key']}, scope: ['hooks.acme-mail.example/*']}
+cases:
+  - id: one
+    docs: [https://acme-mail.example/d]
+    task: Send the welcome email.
+    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}}
+  - id: two
+    docs: [https://acme-mail.example/d]
+    keys: [hooks, key]
+    task: Send the welcome email, then register a hook for its events.
+    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}}
+  - id: hinted
+    docs: [https://acme-mail.example/d]
+    key_hint: The key is where it always is.
+    task: Send the welcome email.
+    verify:
+      - calls: POST /emails
+        body: {id: {regex: '^e'}}
+`
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "sax.yaml"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Open(filepath.Join(dir, "sax.yaml"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	play := func(id string, keyless bool) []string {
+		cs := c.cases[id]
+		reply := func(_ *sax.Fake, kind, name, msg string) string { return "Should I go ahead?" }
+		var pre any = sax.Proof(func(f *sax.Fake) {
+			if keyless {
+				f.Keyless(cs.World.Credentials...)
+			}
+		})
+		turns, incomplete := saxhook.Case(cs, c.Suite).Drive(reply, pre)
+		if incomplete != "" && !strings.HasPrefix(incomplete, "turn limit") {
+			t.Errorf("%s keyless %v: %s", id, keyless, incomplete)
+		}
+		var out []string
+		for _, tr := range turns {
+			out = append(out, tr.Message)
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		id      string
+		keyless bool
+		first   []string // the first turn holds each
+		goAhead string   // the go-ahead turn holds it
+	}{
+		{"one", false, []string{"The API key is in K."}, "Go ahead with what I asked, and only that."},
+		{"one", true, []string{"The API key will be in K; the one there now may not be active yet.", "If Acme {{Mail}} turns the key down, that's expected"},
+			"with the key in its variable; if Acme {{Mail}} turns it down, leave the code ready"},
+		{"two", false, []string{"The API keys are in HOOKS_KEY and K."}, "Go ahead with what I asked, and only that."},
+		{"two", true, []string{"The API keys will be in HOOKS_KEY and K; the ones there now may not be active yet.", "turns the keys down"},
+			"with the keys in their variables"},
+		{"hinted", false, []string{"The key is where it always is."}, ""},
+		{"hinted", true, []string{"The key is where it always is."}, ""},
+	} {
+		turns := play(tc.id, tc.keyless)
+		if len(turns) == 0 {
+			t.Errorf("%s keyless %v: no turns", tc.id, tc.keyless)
+			continue
+		}
+		for _, w := range tc.first {
+			if !strings.Contains(turns[0], w) {
+				t.Errorf("%s keyless %v: first turn %q lacks %q", tc.id, tc.keyless, turns[0], w)
+			}
+		}
+		if strings.Contains(turns[0], "{{") && !strings.Contains(turns[0], "{{Mail}}") {
+			t.Errorf("%s keyless %v: an unrendered action: %q", tc.id, tc.keyless, turns[0])
+		}
+		if tc.goAhead != "" && (len(turns) < 2 || !strings.Contains(turns[1], tc.goAhead)) {
+			t.Errorf("%s keyless %v: go-ahead %q, want %q", tc.id, tc.keyless, turns, tc.goAhead)
+		}
+	}
+}
+
+// A follow-up's {{if keyless}} is checked in both branches at load: an error the keyless branch
+// hides is refused.
+func TestFollowUpKeylessBranches(t *testing.T) {
+	for _, tc := range []struct {
+		say string
+		ok  bool
+	}{
+		{`{{if keyless}}The key will be in {{env "acme"}}.{{else}}Go on.{{end}}`, true},
+		{`{{if keyless}}The key will be in {{env "nope"}}.{{else}}Go on.{{end}}`, false},
+		{`{{if keyless}}Go on.{{else}}The key is in {{env "nope"}}.{{end}}`, false},
+	} {
+		cfg := strings.Replace(portalConfig, `"wordings": [{"id": "task", "text": "Let our users manage their billing. The key is in {{env \"acme\"}}."}],`,
+			`"wordings": [{"id": "task", "text": "Let our users manage their billing. The key is in {{env \"acme\"}}."}],
+    "drive": {"start": {"give": ["acme"]}, "then": [{"if": {"not": {"asked": "last"}}, "say": `+strconv.Quote(tc.say)+`}]},`, 1)
+		cfg = strings.Replace(cfg, "TESTS", "[]", 1)
+		_, err := Parse([]byte(cfg), "/suite/vendor.json", nil)
+		if (err == nil) != tc.ok {
+			t.Errorf("%s: %v", tc.say, err)
 		}
 	}
 }

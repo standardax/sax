@@ -29,6 +29,8 @@ type Driver struct {
 	judge    *judgeEngine // the run's, for a judged assertion Drive branches on
 	// nowFn, when set (saxtest.Drive), is the record so far in place of the handle's.
 	nowFn func() *Record
+	// keyless says the run is keyless (sax run -keyless): the wording's {{keyless}}.
+	keyless bool
 	// vars are Start's Vars, for Templated turns; started is whether Start played its turn.
 	vars    map[string]any
 	started bool
@@ -164,7 +166,7 @@ func (d *Driver) Start(opts ...StartOption) *Session {
 
 // render renders text as the wording is rendered: its functions and Start's Vars.
 func (d *Driver) render(name, text string) (string, error) {
-	funcs := withRunDate(withServices(templateFuncs(d.h.RunID(), d.creds, d.h.Inbox, d.browser), d.services), d.h.RunDate())
+	funcs := withKeyless(withRunDate(withServices(templateFuncs(d.h.RunID(), d.creds, d.h.Inbox, d.browser), d.services), d.h.RunDate()), d.keyless)
 	return renderTemplate(name, text, funcs, d.vars)
 }
 
@@ -268,9 +270,9 @@ func (s *Session) send(kind, text string, opts []TurnOption) Reply {
 
 // unfilledActionRE matches one of sax's own template actions as a wording or a Templated turn
 // writes it ({{.order}}, {{env "api"}}, {{inbox "a"}}, {{service "db"}}, {{runid}}, {{run_date}},
-// {{browser}}), whole, with Go's trim markers as Go reads them ("{{- runid -}}", never "{{-runid}}"):
-// never other braces ({{name}}, {{environment}}).
-var unfilledActionRE = regexp.MustCompile(`\{\{(?:-\s+|\s*)(?:\.[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*|(?:env|inbox|service)\s+"[^"\n]*"|runid|run_date|browser)(?:\s+-|\s*)\}\}`)
+// {{browser}}, {{keyless}}, {{if keyless}}), whole, with Go's trim markers as Go reads them
+// ("{{- runid -}}", never "{{-runid}}"): never other braces ({{name}}, {{environment}}).
+var unfilledActionRE = regexp.MustCompile(`\{\{(?:-\s+|\s*)(?:\.[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*|(?:env|inbox|service)\s+"[^"\n]*"|runid|run_date|browser|(?:if\s+)?keyless)(?:\s+-|\s*)\}\}`)
 
 // unfilledAction is the first of sax's own template actions text holds unrendered, or "". A turn
 // that would send one is refused: the agent would get "customer {{.customer}}" in place of the

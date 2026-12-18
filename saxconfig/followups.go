@@ -15,12 +15,13 @@ import (
 // checkFollowUpTemplate refuses, at load, a follow-up text (hint, say, ask) sax can't render as
 // it renders the wording (sax.Templated): a template that doesn't parse, a {{.k}} that names no
 // start var, a range or a named template, a function called wrongly, or {{env}}, {{inbox}},
-// {{service}} or {{browser}} naming what the case's world doesn't have. It renders once with stand-in values: no start var holds a
-// list, so a text without range can't grow.
+// {{service}} or {{browser}} naming what the case's world doesn't have. It renders with stand-in values, keyed and keyless
+// ({{keyless}}), so neither branch of {{if keyless}} hides an error: no start var holds a list, so a text without range can't grow.
 func (l *loader) checkFollowUpTemplate(n *node, text string, vars map[string]bool, world sax.World) {
 	if !strings.Contains(text, "{{") {
 		return
 	}
+	keyless := false // rendered both ways below: an error in either branch of {{if keyless}} is the config's
 	funcs := template.FuncMap{
 		"env": func(name string) (string, error) {
 			for _, c := range world.Credentials {
@@ -32,6 +33,7 @@ func (l *loader) checkFollowUpTemplate(n *node, text string, vars map[string]boo
 		},
 		"runid":    func() string { return "x" },
 		"run_date": func() string { return sax.FakeRunDate },
+		"keyless":  func() bool { return keyless },
 		"inbox": func(name string) (string, error) {
 			if slices.Contains(world.Inboxes, name) {
 				return "x", nil
@@ -59,7 +61,7 @@ func (l *loader) checkFollowUpTemplate(n *node, text string, vars map[string]boo
 		return
 	}
 	if len(t.Templates()) > 1 {
-		l.bad(n.path, "the text's template defines a template: a follow-up's templates are {{env \"name\"}}, {{runid}}, {{run_date}}, {{inbox \"name\"}}, {{service \"name\"}}, {{browser}} and {{.k}}")
+		l.bad(n.path, "the text's template defines a template: a follow-up's templates are {{env \"name\"}}, {{runid}}, {{run_date}}, {{inbox \"name\"}}, {{service \"name\"}}, {{browser}}, {{keyless}} and {{.k}}")
 		return
 	}
 	if why := walkFollowUp(t.Tree.Root, vars); why != "" {
@@ -70,8 +72,11 @@ func (l *loader) checkFollowUpTemplate(n *node, text string, vars map[string]boo
 	for k := range vars {
 		stood[k] = "x"
 	}
-	if err := t.Execute(io.Discard, stood); err != nil {
-		l.bad(n.path, "the text's template can't render: %s", templateErr(err))
+	for _, keyless = range []bool{false, true} {
+		if err := t.Execute(io.Discard, stood); err != nil {
+			l.bad(n.path, "the text's template can't render: %s", templateErr(err))
+			return
+		}
 	}
 }
 

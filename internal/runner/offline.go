@@ -124,6 +124,8 @@ type TemplateContext struct {
 	Inboxes map[string]string
 	// Services are World.Services' addresses on the run's network by name (ServiceAddrs).
 	Services map[string]string
+	// Keyless says the run is keyless (Spec.Keyless; a record's Keyless): {{keyless}}.
+	Keyless bool
 }
 
 // ExecSpec is one command for offline Exec or Grade: its argv, Env (over the credentials'
@@ -467,6 +469,7 @@ func (o *Offline) execEnv(s ExecSpec) (map[string]string, error) {
 	if o.cfg.RenderEnv != nil {
 		var err error
 		if wenv, err = o.cfg.RenderEnv(TemplateContext{RunID: o.cfg.Record.RunID, RunDate: o.cfg.Record.RunDay(), Inboxes: o.cfg.Record.Inboxes,
+			Keyless:  o.cfg.Record.Keyless != nil,
 			Services: ServiceAddrs(o.cfg.Services)}); err != nil {
 			return nil, err
 		}

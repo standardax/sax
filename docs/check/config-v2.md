@@ -240,10 +240,13 @@ spend cap of its own, as `validate -live` takes none.
 ```
 
 - `task` is one text, or versions in order: each run takes the next. sax adds where the key is ("The API key is
-  in ACME_MAIL_API_KEY."; `key_hint` replaces it). Under `-keyless` the sentence is the same (the key there is a
-  placeholder the vendor turns down); a keyless wording of its own needs the engine to choose a wording by mode.
+  in ACME_MAIL_API_KEY."; "The API keys are in ..." for several). Under `-keyless` (the key there is a placeholder
+  the vendor turns down) it says where the key will be, that the one there now may not be active yet, and that a
+  refusal is expected: leave the code ready and say how to run it. `key_hint` replaces both, as written.
 - **The go-ahead** is on unless `go_ahead: false`: when the agent's reply ends by asking before it has called
-  the product or edited a file, it gets "Go ahead with what I asked, and only that." (or `go_ahead:`'s text).
+  the product or edited a file, it gets "Go ahead with what I asked, and only that." (or `go_ahead:`'s text; under
+  `-keyless`, the default adds that it should use the key in its variable and, if the product turns it down, leave
+  the code ready and say how to run it).
   `follow_up:` adds a plain second turn.
 - `setup` and `teardown` are requests sax makes with the real key: `get:`, `post:`, `put:`, `patch:`,
   `delete:` with a path on `api.base`'s host or an https URL (a literal `{{` isn't supported in a step yet); `body`, `form`, `headers`, `status`, `save: {name:
