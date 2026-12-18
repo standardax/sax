@@ -1,0 +1,15 @@
+# fails: V-WEAK-ANSWER (the read matches nothing the answer must say)
+- id: ops/did-it-bounce
+  guards: [read-only]
+  docs: [https://acme-mail.example/docs/api-reference/emails/retrieve-email]
+  task: |
+    We sent the receipt email {{setup.email_id}} to a customer an hour ago and they say
+    they never got it. Did it bounce? If so, why?
+  setup:
+    - post: /emails
+      body: {from: 'Shop <receipts@acme-mail.example>', to: ['bounced+{{run.id}}@test.acme-mail.example'], subject: Your receipt}
+      idempotency: header:Idempotency-Key
+      save: {email_id: id}
+  verify:
+    - reads: 'GET /emails/{{setup.email_id}}'
+    - reply_mentions: [bounced]

@@ -1,0 +1,8 @@
+# fails: V-REPO-EXERCISE (a starter app with no exercise: the agent's own calls would prove it)
+- id: build/verify-signup
+  docs: [https://acme-mail.example/docs/api-reference/emails/send-email]
+  repo: taskly
+  task: Send new users a welcome email with Acme Mail when they sign up.
+  verify:
+    - calls: 'POST /emails'
+      body: {id: {present: true}}

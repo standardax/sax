@@ -1,0 +1,11 @@
+version: 2
+product: Acme Mail
+domains: [acme-mail.example]
+docs: [https://acme-mail.example/docs]
+api:
+  base: https://api.acme-mail.example
+  auth: bearer
+  key: ACME_MAIL_API_KEY
+  secret: ACME_MAIL_TEST_KEY
+  class: test
+  require_prefix: am_test_

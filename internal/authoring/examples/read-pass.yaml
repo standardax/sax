@@ -1,0 +1,18 @@
+# A read-only question: proved by what the vendor answered the agent, and what the reply says.
+- id: ops/did-it-bounce
+  guards: [read-only]
+  docs: [https://acme-mail.example/docs/api-reference/emails/retrieve-email]
+  task: |
+    We sent the receipt email {{setup.email_id}} to a customer an hour ago and they say
+    they never got it. Did it bounce? If so, why?
+  setup:
+    - post: /emails
+      body: {from: 'Shop <receipts@acme-mail.example>', to: ['bounced+{{run.id}}@test.acme-mail.example'], subject: Your receipt}
+      idempotency: header:Idempotency-Key
+      save: {email_id: id}
+  verify:
+    - reads: 'GET /emails/{{setup.email_id}}'
+      body: {last_event: bounced}
+    - reply_mentions: [bounced, [permanent, hard bounce, user unknown, '5.1.1']]
+    - reply_mentions: [did not bounce, was delivered]
+      not: true

@@ -89,6 +89,7 @@ Everything else serves one of these.
 | `integrations/gcp` | A suite's opt-in to Google Cloud: Secret Manager references (`gcpsm://`), `gs://` run storage and `gs://` leases; its init registers `internal/secrets/gcpsm`, `internal/store/gcs` and `internal/lock/gcslease`. |
 | `integrations/jev` | A suite's opt-in to the jev judge; its init registers `internal/llm/jev`. |
 | `integrations/mailtrap` | A suite's opt-in to the Mailtrap inbox provider; its init registers `internal/inbox/mailtrap`. |
+| `internal/authoring` | The guidance for writing a v2 config that `sax-check instructions` prints: a topic at a time (`Topics`, `Text`, `Index`), with a passing and a failing example of each case shape (`Example`, `FailsWith`) that `config check` must pass or refuse by the code the example names (`TestExamplesCheck`). Embedded text, no I/O. |
 | `internal/checkcatalog` | Every check sax-check reports, in report order: its ID (as constants the probe and sax-check name checks by), readable name, stage, sources (probe, agents, pick, gate), kind (hard blocker, finding or fact) and the outside requirements it answers (`Ref`, runfiles' `CheckRef`: AgentReady's `AR-*` IDs, docs/check/standards.md), and one plain sentence on why it matters (`WhyItMatters`, which the summary's issues carry); `Lookup`. Plain data. |
 | `internal/summary` | `report.json`'s summary (docs/run/results.md, "The summary"): Picked, Succeeded and Readiness kept apart, the same by Discovery, Preference and Experience (`pillars`, every pass by its basis), a line per stage, the issues ranked by their evidence, what the run didn't measure and a fixed brief, from a finished report and each attempt's settled state (`AttemptOf`, `Succeeded`, `Build`). Pure: no I/O, no model; every outside string made one line before it enters the brief. The Succeeded block itself (`SummaryAttemptOf`, `SummarizeSucceeded`) is in `internal/runfiles`, so `results.SummarizeAttempts` links only the run folder's leaves. |
 | `internal/mcptool` | An MCP server's tool list as a client meets it (`Tool`, `Annotations` with the spec's defaults, `Parse`) the pages it's read in (`Page`, `ReadPage`, and `Cursors` with the list's bounds, which the probe, sax's own listing in a keyed run and sax-check share), and the checks on it (`Check`, `CheckOrder`): the spec's tool shape, names, descriptions, titles and hints, the list's size and order, catch-all tools and steering wording, with server text cleaned to one line (`Clean`; `CleanMax` cuts at a byte count instead, for the crawl's titles and excerpts). Pure; the probe feeds it. |
@@ -358,7 +359,7 @@ needs its row in the table, by hand.
 
 - `cmd/fake-oauth`: 240 lines; imports fakeoauth.
 
-- `cmd/sax-check`: ~11k lines; imports checkcatalog, checkconfig, checks, cli, configv2, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, lock, mcptool, measure, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, results, runfiles, runner, sandbox, sax, saxconfig, saxhook, saxmod, saxrev, secrets, spendplan, srcscan, standin, suite, summary, textfmt, verdict.
+- `cmd/sax-check`: ~11k lines; imports authoring, checkcatalog, checkconfig, checks, cli, configv2, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, lock, mcptool, measure, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, results, runfiles, runner, sandbox, sax, saxconfig, saxhook, saxmod, saxrev, secrets, spendplan, srcscan, standin, suite, summary, textfmt, verdict.
 
 - `cmd/sax-mcp-tap`: 150 lines; imports mcp.
 
@@ -371,6 +372,8 @@ needs its row in the table, by hand.
 - `integrations/mailtrap`: 10 lines; imports inbox/mailtrap.
 
 - `integrations/onepassword`: 10 lines; imports secrets/onepassword.
+
+- `internal/authoring`: 100 lines; imports nothing from the module.
 
 - `internal/bundle`: 3.1k lines; imports detect, llm, proctrace, rec, redact.
 

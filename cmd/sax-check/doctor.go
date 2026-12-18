@@ -1,0 +1,267 @@
+package main
+
+// sax-check doctor: env-precheck as its own command, per pillar, with a fix for every failure.
+// It spends nothing and starts no agent: it runs the gate's checks (keys, prices, images, the
+// proxy's build) and Docker's, and resolves the config's key references without printing them.
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/standardax/sax/checkconfig"
+	"github.com/standardax/sax/internal/secrets"
+)
+
+// doctorPillars are doctor's --for values, in the order it checks them.
+var doctorPillars = []string{"discover", "preference", "experience"}
+
+// doctorCheck is one of doctor's lines: a gate item and the fix for a failure.
+type doctorCheck struct {
+	Pillars []string `json:"pillars"`
+	Name    string   `json:"name"`
+	Status  string   `json:"status"` // pass, warn or fail
+	Detail  string   `json:"detail"`
+	Fix     string   `json:"fix,omitempty"`
+}
+
+// doctorDocker checks that Docker's daemon answers (tests replace it).
+var doctorDocker = func(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "docker", "version", "--format", "{{.Server.Version}}").CombinedOutput()
+	if err != nil {
+		return errors.New(firstLines(string(out)+" "+err.Error(), 2))
+	}
+	return nil
+}
+
+// doctorResolve resolves a key reference without returning its value (tests replace it).
+var doctorResolve = func(ctx context.Context, ref string) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	m, err := secrets.Default().Resolve(ctx, []string{ref})
+	if err != nil {
+		return err
+	}
+	if m[ref] == "" {
+		return errors.New("it resolves to nothing")
+	}
+	return nil
+}
+
+func runDoctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("sax-check doctor", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	forP := fs.String("for", "", "only what this needs: discover, preference or experience (default: all three)")
+	config := fs.String("config", "", "the config (default: the one config file in this folder; none: the checks that need none)")
+	harnesses := fs.String("harness", "", "the agents, comma-separated (default: "+defaultHarnessList+")")
+	saxDir := fs.String("sax-dir", "", "a sax checkout's module folder, for a sax-check built from it (its proxy is built from there)")
+	format := fs.String("format", "text", "text or json")
+	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
+		return code
+	}
+	if fs.NArg() > 0 || (*forP != "" && !slices.Contains(doctorPillars, *forP)) || (*format != "text" && *format != "json") {
+		fmt.Fprintln(stderr, "usage: sax-check doctor [--for discover|preference|experience] [-config F] [-harness h,...] [-sax-dir dir] [--format json]")
+		return 2
+	}
+	path := *config
+	if path == "" {
+		wd, _ := os.Getwd()
+		p, err := findConfig(wd)
+		if err != nil && strings.HasPrefix(err.Error(), "several") {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+		path = p
+	}
+	c := &Config{}
+	cfgDir := "."
+	if path != "" {
+		var err error
+		if c, err = LoadConfig(path); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+		cfgDir = filepath.Dir(path)
+	}
+	var hs []string
+	var skipped []Gate
+	if *harnesses != "" {
+		if err := checkHarnesses(*harnesses); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+		hs = splitHarnesses(*harnesses)
+	} else {
+		// As a run without -harness: each default agent whose key is set; the others are skipped.
+		sel, err := selectHarnesses(options{harness: defaultHarnessList, harnessKeys: map[string]string{}, models: map[string]string{}}, cfgDir, os.Getenv)
+		if err != nil {
+			skipped = append(skipped, Gate{Name: "harness keys", Status: "fail", Detail: err.Error()})
+		}
+		hs = sel.Harnesses
+		for _, sk := range sel.Skipped {
+			skipped = append(skipped, Gate{Name: "harness " + sk.Harness, Status: "warn", Detail: "skipped: " + sk.Why})
+		}
+	}
+	pillars := doctorPillars
+	if *forP != "" {
+		pillars = []string{*forP}
+	}
+	checks := doctorChecks(ctx, c, path, cfgDir, *saxDir, hs, *harnesses != "", pillars)
+	for _, g := range skipped {
+		d := doctorCheck{Pillars: pillars, Name: g.Name, Status: g.Status, Detail: g.Detail}
+		if g.Status == "fail" {
+			d.Fix = "export the key of at least one agent (ANTHROPIC_API_KEY, CODEX_API_KEY, GEMINI_API_KEY), or pass -harness"
+		}
+		checks = append(checks, d)
+	}
+	failed := slices.ContainsFunc(checks, func(d doctorCheck) bool { return d.Status == "fail" })
+	if *format == "json" {
+		shown := ""
+		if path != "" {
+			shown = filepath.Base(path)
+		}
+		printJSON(stdout, map[string]any{"ok": !failed, "for": pillars, "config": shown, "checks": checks})
+	} else {
+		for _, d := range checks {
+			mark := map[string]string{"pass": "ok  ", "warn": "warn", "fail": "FAIL"}[d.Status]
+			fmt.Fprintf(stdout, "%s %s: %s\n", mark, d.Name, d.Detail)
+			if d.Fix != "" {
+				fmt.Fprintf(stdout, "     fix: %s\n", d.Fix)
+			}
+		}
+		if failed {
+			fmt.Fprintln(stdout, "doctor: some checks failed; each says its fix")
+		} else {
+			fmt.Fprintln(stdout, "doctor: ready for "+strings.Join(pillars, ", "))
+		}
+	}
+	if failed {
+		return 1
+	}
+	return 0
+}
+
+// doctorChecks are Docker's check, then each pillar's gate, a check once however many pillars
+// need it.
+func doctorChecks(ctx context.Context, c *Config, path, cfgDir, saxDir string, hs []string, explicit bool, pillars []string) []doctorCheck {
+	var out []doctorCheck
+	add := func(p string, g Gate) {
+		for i := range out {
+			if out[i].Name == g.Name && out[i].Detail == g.Detail {
+				out[i].Pillars = append(out[i].Pillars, p)
+				return
+			}
+		}
+		d := doctorCheck{Pillars: []string{p}, Name: g.Name, Status: g.Status, Detail: g.Detail}
+		if g.Status == "fail" {
+			d.Fix = fixFor(g.Name)
+		}
+		out = append(out, d)
+	}
+	all := func(g Gate) {
+		for _, p := range pillars {
+			add(p, g)
+		}
+	}
+	if err := doctorDocker(ctx); err != nil {
+		all(Gate{Name: "docker", Status: "fail", Detail: "Docker's daemon doesn't answer: " + err.Error()})
+	} else {
+		all(Gate{Name: "docker", Status: "pass", Detail: "Docker's daemon answers"})
+	}
+	tmp, err := os.MkdirTemp("", "sax-check-doctor-")
+	if err != nil {
+		add(pillars[0], Gate{Name: "proxy build", Status: "fail", Detail: err.Error()})
+		return out
+	}
+	defer os.RemoveAll(tmp)
+	buildDir, buildErr := buildModule(ctx, tmp, saxDir, cfgDir)
+	proxy := func(ctx context.Context) error {
+		if buildErr != nil {
+			return buildErr
+		}
+		return gateProxy(ctx, buildDir)
+	}
+	built := false
+	for _, p := range pillars {
+		o := gateOptions{harnesses: hs, suiteDir: cfgDir, docker: gateDocker, getenv: os.Getenv, explicit: explicit, mode: modeKeyless}
+		switch p {
+		case "preference":
+			if c.Pick == nil {
+				add(p, Gate{Name: "pick study", Status: "fail", Detail: "the config has no pick study: preference run has nothing to run"})
+				continue
+			}
+			o.pick, o.noTasks, o.runners = true, true, c.Pick.RunnersOn(hs)
+		case "experience":
+			o.mode = modeKeyed
+		}
+		if !built {
+			o.proxy, built = proxy, true // once: every pillar's runs use the same proxy
+		}
+		for _, g := range envPrecheck(ctx, c, o) {
+			if p != "experience" && g.Name == "keyed secret" {
+				continue
+			}
+			add(p, g)
+		}
+		if p == "experience" {
+			for _, g := range keyGates(ctx, c) {
+				add(p, g)
+			}
+		}
+	}
+	if path == "" {
+		all(Gate{Name: "config", Status: "warn", Detail: "no config here: the checks that read one were skipped (pass -config)"})
+	}
+	return out
+}
+
+// keyGates resolve the config's key references that aren't variables (op://, gcpsm://, file://),
+// never printing a value; a variable's is the gate's keyed-secret row.
+func keyGates(ctx context.Context, c *Config) []Gate {
+	cr := c.Credential
+	if cr == nil || cr.Secret == "" || checkconfig.IsEnvName(cr.Secret) {
+		return nil
+	}
+	shown := secrets.Shown(cr.Secret)
+	if err := doctorResolve(ctx, cr.Secret); err != nil {
+		return []Gate{{Name: "key reference", Status: "fail", Detail: shown + " doesn't resolve: " + firstLines(secrets.Plain(err).Error(), 2)}}
+	}
+	return []Gate{{Name: "key reference", Status: "pass", Detail: shown + " resolves (its value is never printed)"}}
+}
+
+// fixFor is the fix for a failed gate item, by its name.
+func fixFor(name string) string {
+	switch {
+	case name == "docker":
+		return "start Docker, or point DOCKER_HOST at a running daemon (docs/run/remote-docker.md)"
+	case strings.HasPrefix(name, "harness key"):
+		return "export the variable it names in this shell, or pass -harness without that agent"
+	case strings.HasPrefix(name, "harness "):
+		return "pass -harness with agents sax runs (docs/check/harnesses.md)"
+	case strings.HasPrefix(name, "pricing classifier"), name == "classifier key":
+		return "export the classifier's key, or pass -classifier-provider and -classifier-model for one you hold"
+	case strings.HasPrefix(name, "pricing"):
+		return "pass -model with a model sax prices (sax.lock pins one)"
+	case strings.HasPrefix(name, "sandbox"):
+		return "build the image: make -C <sax>/images proxy-base <harness>, or update sax.lock's pin"
+	case name == "proxy build":
+		return "pass -sax-dir <a sax checkout>, or use a release binary, which carries its proxy"
+	case name == "pick study":
+		return "add a pick study (pick, or preference in sax.yaml) with prompts and peers"
+	case name == "keyed secret", name == "key reference":
+		return "set the variable, or fix the reference (a variable name, op://, gcpsm:// or file://) in the config's secret"
+	case name == "docs hosts":
+		return "narrow the guard that blocks the docs host, so agents can read the docs"
+	}
+	return "see docs/check/README.md, env-precheck"
+}

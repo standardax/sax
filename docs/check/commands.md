@@ -26,6 +26,25 @@ directly, with no `--`. A config suite (a `sax.yaml`, or a vendor.json with `cas
 tasks runs its tasks; `-mode keyed|cases|accountless` says otherwise. Bare `sax-check` still prints usage and spends
 nothing.
 
+## For agents and CI
+
+- `sax-check doctor [--for discover|preference|experience]` checks what runs need, without running any: Docker,
+  the images, the model and classifier keys, the config's key references (resolved, never printed) and the proxy's
+  build. One line per check, a `fix:` under each failure; exit 0 ready, 1 a check failed, 2 usage. `--for` checks
+  only what that pillar needs: `discover` and `preference` never touch the product's key.
+- `sax-check instructions [topic]` prints how to write a config (`config`, `proof`, `verify`, `guards`, `tasks`,
+  `assets`, `approval`, `examples`, `convert`), with a passing and a failing case of each shape.
+- `--format json` on any command: stdout is one JSON document (`ok`, `exit`, `command`, the command's own JSON as
+  `result` or its lines as `output`, its stderr's other lines as `log`, `warnings`), and on a failure stderr is one
+  envelope:
+  `{"ok": false, "error": {"type": "config|usage|env|refused|run|threshold", "code", "message", "path", "hints", "exit"}, "warnings": [...]}`.
+  An old form's note is a `warnings` entry. `config`, `doctor` and `instructions` write their own JSON.
+- `--non-interactive` turns every prompt into an error naming the flag that answers it (the spend question:
+  `-yes`). It's on by itself when `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT`, `GEMINI_CLI` or `SAX_AGENT=1` is set
+  and stderr isn't a terminal, and under `--format json`, where nothing is asked either. It never changes the output's
+  format or any consent: `-allow-live`, `-live-notice`,
+  `-allow-accountless` and `-max-usd` are the person's, under an agent too.
+
 ## Old command forms
 
 The old forms work for one minor release, each printing a one-line `note:` on stderr with its new form, and are
