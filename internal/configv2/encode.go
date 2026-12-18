@@ -126,6 +126,10 @@ func (e *docWriter) value(v any, depth int) {
 		e.scalar(t)
 		return
 	case json.Marshaler:
+		if rv := reflect.ValueOf(t); rv.Kind() == reflect.Pointer && rv.IsNil() {
+			e.str("null") // as encoding/json writes a nil pointer, never calling it
+			return
+		}
 		b, err := t.MarshalJSON()
 		if err != nil {
 			if e.err == nil {
