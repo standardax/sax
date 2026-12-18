@@ -9,6 +9,7 @@ import (
 )
 
 var caseIDRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$`)
+
 // repoNameRE is a starter repo's name (repo/<name>), as hosted's asset names are.
 var repoNameRE = folderNameRE
 
