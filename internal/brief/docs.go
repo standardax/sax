@@ -7,6 +7,7 @@ import (
 	"html"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/standardax/sax/internal/mcptool"
@@ -115,6 +116,7 @@ func readDocs(ctx context.Context, c *Client, t Target, domains []string, notes 
 		}
 	}
 	discovered := map[string]bool{}
+	byDiscovery := map[string]bool{} // pages only discovery led to: read within its cap
 	for _, r := range found {
 		if u, err := url.Parse(r); err == nil {
 			discovered[u.Scheme+"://"+u.Host+"/llms.txt"] = true
@@ -146,6 +148,9 @@ func readDocs(ctx context.Context, c *Client, t Target, domains []string, notes 
 			}
 			f.Links = append(f.Links, Link{Title: clip(m[1], 120), URL: abs})
 			queue = append(queue, abs)
+			if discovered[lu] {
+				byDiscovery[abs] = true
+			}
 		}
 		llms = append(llms, f)
 	}
@@ -166,6 +171,11 @@ func readDocs(ctx context.Context, c *Client, t Target, domains []string, notes 
 		}
 		seen[u] = true
 		r := c.cap.get(u)
+		if r == nil && d != nil && (byDiscovery[u] || slices.Contains(found, u)) {
+			if r = d.get(u, "brief-docs", probe.PageMaxBody); r == nil {
+				continue
+			}
+		}
 		if r == nil {
 			r = c.Do(ctx, probe.Request{URL: u, Check: "brief-docs", MaxBody: probe.PageMaxBody})
 		}
