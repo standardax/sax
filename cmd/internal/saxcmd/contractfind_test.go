@@ -43,7 +43,11 @@ func findStub(t *testing.T, code int, write bool, stderrText string) *[]op {
 	t.Cleanup(func() { execOp = old })
 	execOp = func(_ context.Context, o op, stdout, stderr io.Writer) int {
 		ran = append(ran, o)
-		fmt.Fprintln(stdout, "LEGACY STDOUT: the old report")
+		fmt.Fprint(stdout, "LEGACY STDOUT: the old report")
+		if d := argValue(o.Args, "run-dir"); d != "" && !strings.HasPrefix(d, "old") {
+			fmt.Fprintf(stdout, " · run dir: %s", d) // the check's footer names its folder
+		}
+		fmt.Fprintln(stdout)
 		fmt.Fprint(stderr, stderrText)
 		if !write {
 			return code
@@ -329,6 +333,37 @@ func TestFindOldFormsUnchanged(t *testing.T) {
 		if code := entry(context.Background(), line, &out, &errb); code != 0 || out.String() != "LEGACY STDOUT: the old report\n" || len(*ran) != 1 ||
 			(*ran)[0].Handler != opCheck || strings.Join((*ran)[0].Args, " ") != strings.Join(line, " ") {
 			t.Errorf("%v: exit %d, ran %v, stdout %q, stderr %q", line, code, *ran, out.String(), errb.String())
+		}
+	}
+}
+
+// Under --format json a line the contract prints, refused in its translation, is one sax.error.v1
+// on stderr with stdout empty; a leading -v with a value but true or false is refused.
+func TestFindContractRefusedLines(t *testing.T) {
+	inConfigFolder(t)
+	ran := findStub(t, 0, true, "")
+	for _, line := range [][]string{{"--format", "json", "test", "find", "--full"}, {"--format", "json", "test", "find", "--out", "a", "-run-dir", "b"},
+		{"--format", "json", "-v=maybe", "test", "find"}} {
+		var out, errb bytes.Buffer
+		if code := entry(context.Background(), line, &out, &errb); code != 2 || out.Len() != 0 || len(*ran) != 0 {
+			t.Fatalf("%v: exit %d, stdout %q, ran %v", line, code, out.String(), *ran)
+		}
+		if env := oneObject(t, errb.String()); env.Schema != clicontract.SchemaError || env.Error == nil || env.Error.Code != "U-ARGS" {
+			t.Errorf("%v: %+v", line, env)
+		}
+	}
+	var out, errb bytes.Buffer
+	if code := entry(context.Background(), []string{"-v=maybe", "test", "find"}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "true or false") {
+		t.Errorf("text: exit %d, stderr %q", code, errb.String())
+	}
+}
+
+// next's commands read back in a shell: a URL with a query is quoted.
+func TestShellWord(t *testing.T) {
+	for in, want := range map[string]string{"vellumtide.example": "vellumtide.example", "https://x.example/?a=1&b=2": `'https://x.example/?a=1&b=2'`,
+		"my runs/a": `'my runs/a'`, "it's": `'it'\''s'`, "": "''"} {
+		if got := shellWord(in); got != want {
+			t.Errorf("shellWord(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

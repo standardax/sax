@@ -20,19 +20,22 @@ import (
 )
 
 // takeContractVerbose takes -v (--verbose) out of the global flags before a new form: whether it
-// was on, and the rest.
-func takeContractVerbose(lead []string) (bool, []string) {
+// was on (the last one given says), and the rest. A value but true or false is refused.
+func takeContractVerbose(lead []string) (bool, []string, error) {
 	on := false
 	var rest []string
 	for _, a := range lead {
 		if n, v, hasV, ok := flagName(a); ok && slices.Contains(contractVerbose, n) {
 			b, err := strconv.ParseBool(cmpOr(v, "true"))
-			on = !hasV || err == nil && b
+			if hasV && err != nil {
+				return false, nil, fmt.Errorf("--%s takes no value but true or false", n)
+			}
+			on = !hasV || b
 			continue
 		}
 		rest = append(rest, a)
 	}
-	return on, rest
+	return on, rest, nil
 }
 
 // findFolder is sax test find's folder: --out's (the check's -run-dir), kept; without it, the
@@ -90,12 +93,12 @@ func buildFind(r contractInput) (clicontract.Output, error) {
 	nt = append(nt, clicontract.NotTested{What: "pick, use", Why: "sax test find runs the probe only: sax test pick and sax test use run them"})
 	cfg := ""
 	if c := argValue(r.line.shown, "config"); c != "" {
-		cfg = " --config " + c
+		cfg = " --config " + shellWord(c)
 	}
 	var next []clicontract.Next
 	if r.saved {
 		next = append(next, clicontract.Next{Command: "sax test find" + cfg + " --out <dir>",
-			What: "re-check find after you publish; then sax report --compare " + r.dir + " <dir>", Cost: clicontract.Free()})
+			What: "re-check find after you publish; then sax report --compare " + shellWord(r.dir) + " <dir>", Cost: clicontract.Free()})
 	} else {
 		next = append(next, clicontract.Next{Command: "sax test find" + cfg + " --out <dir>",
 			What: "this test again, saving its run folder (probe.json) for a later compare", Cost: clicontract.Free()})
@@ -140,7 +143,7 @@ func buildDomain(r contractInput) (clicontract.Output, error) {
 	nt = append(nt, clicontract.NotTested{What: "pick, use", Why: "no config (sax.yaml) yet: the brief is for writing one"})
 	var next []clicontract.Next
 	if !r.saved {
-		next = append(next, clicontract.Next{Command: "sax test " + r.line.subject + " --out <dir>",
+		next = append(next, clicontract.Next{Command: "sax test " + shellWord(r.line.subject) + " --out <dir>",
 			What: "this test again, saving brief.md, brief.json and probe.json", Cost: clicontract.Free()})
 	}
 	next = append(next, clicontract.Next{Command: "sax help config", What: "how to write sax.yaml from the brief", Cost: clicontract.Free()})

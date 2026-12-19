@@ -15,7 +15,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -102,17 +104,17 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 	preflight := func(e *clicontract.Error) int {
 		return emitContract(contractPreflight(line.shown, e, clicontract.Header{}, nil, nil), format, line.verbose, entryTerm, os.Getenv, stdout, stderr)
 	}
-	if oerr != nil {
-		if asJSON {
-			return preflight(clicontract.NewError("U-ARGS", oerr.Error(), ""))
-		}
-		fmt.Fprintln(stderr, oerr)
-		return 2
-	}
 	if !asJSON {
 		for _, n := range notes {
 			fmt.Fprintln(stderr, n)
 		}
+	}
+	if oerr != nil {
+		if asJSON {
+			return preflight(usageError(oerr.Error()))
+		}
+		fmt.Fprintln(stderr, oerr)
+		return 2
 	}
 	temp, err := os.MkdirTemp("", "sax-contract-")
 	if err != nil {
@@ -137,7 +139,17 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 	}
 	r := contractInput{line: line, op: ro, dir: dir, saved: saved, exit: code, stderr: errCap.String(), refusal: rec,
 		before: before, elapsed: contractClock().Sub(clock).Seconds()}
+	if !saved {
+		// The folder is removed: an earlier output printed in its place never names it (as
+		// runFindPrinted's never did).
+		text := unnamedFolder(out.String(), dir)
+		out = capWriter{cut: out.cut}
+		out.Write([]byte(text))
+	}
 	res, berr := cc.build(r)
+	if berr == nil {
+		berr = clicontract.Validate(res) // sax's own bug: the earlier output, not none
+	}
 	switch {
 	case berr == nil:
 		if asJSON {
@@ -160,6 +172,62 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 	io.WriteString(stdout, out.String())
 	fmt.Fprintln(stderr, warn)
 	return code
+}
+
+// unnamedFolder is a check's printed report with no mention of its run folder dir, which isn't
+// kept: the text's "run dir: …", the JSON's run_dir.
+func unnamedFolder(text, dir string) string {
+	text = regexp.MustCompile(`[ \t]*[·|][ \t]*run dir:\s*`+regexp.QuoteMeta(dir)).ReplaceAllString(text, "")
+	text = strings.ReplaceAll(text, strconv.Quote(dir), `""`)
+	return strings.ReplaceAll(text, dir, "<temporary folder, removed>")
+}
+
+// usageError is a command line refused before anything ran: U-NO-CONFIG when no config was found
+// (or several), else U-ARGS.
+func usageError(msg string) *clicontract.Error {
+	low := strings.ToLower(msg)
+	if strings.Contains(low, "no config here") || strings.Contains(low, "several configs") || strings.Contains(low, "no such file") {
+		return clicontract.NewError("U-NO-CONFIG", msg, "")
+	}
+	return clicontract.NewError("U-ARGS", msg, "")
+}
+
+// contractLineKey is the contract command a typed new-form line names (translation.contract), read
+// without translating it: so a line refused in its translation refuses as the contract does. ""
+// for any other line, and for a command's help.
+func contractLineKey(typed []string) string {
+	if len(typed) < 2 || typed[0] != "test" || helpToken(typed[1:]) {
+		return ""
+	}
+	v, _ := splitVerb(typed[1:], testValued, append(slices.Clone(testBools), contractVerbose...), "check,run,pick")
+	switch {
+	case len(v.pos) == 0:
+		return ""
+	case v.pos[0] == "find":
+		return contractTestFind
+	case !slices.Contains(stages, v.pos[0]) && argValue(v.rest, "o") == "":
+		return contractTestDomain
+	}
+	return ""
+}
+
+// lineHas reports whether args hold any of the flags names.
+func lineHas(args []string, names ...string) bool {
+	return slices.ContainsFunc(args, func(a string) bool {
+		n, _, _, ok := flagName(a)
+		return ok && slices.Contains(names, n)
+	})
+}
+
+// shellWord is s as a shell reads it back: as it is when it has nothing a shell would read, else
+// in single quotes.
+func shellWord(s string) string {
+	if s != "" && !strings.ContainsFunc(s, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-_./:@%+=,", r))
+	}) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // contractWarnings are the envelope's warnings: the notes said before the command ran, then the
@@ -193,11 +261,12 @@ func contractErrorOf(code int, stderrText string) *clicontract.Error {
 		return clicontract.NewError(env.Error.Code, msg, env.Error.Path, env.Error.Hints...)
 	}
 	if code == 2 && (env.Error.Type == "config" || env.Error.Type == "usage") {
-		low := strings.ToLower(stderrText)
-		if strings.Contains(low, "no config here") || strings.Contains(low, "several configs") || strings.Contains(low, "no such file") {
-			return clicontract.NewError("U-NO-CONFIG", msg, env.Error.Path, env.Error.Hints...)
+		e := usageError(msg)
+		if strings.Contains(strings.ToLower(stderrText), "no config here") {
+			e = clicontract.NewError("U-NO-CONFIG", msg, "")
 		}
-		return clicontract.NewError("U-ARGS", msg, env.Error.Path, env.Error.Hints...)
+		e.Where, e.Hints = env.Error.Path, append([]string{}, env.Error.Hints...)
+		return e
 	}
 	return runFailure(code, msg, env.Error.Hints)
 }

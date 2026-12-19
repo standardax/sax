@@ -125,12 +125,15 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		// operation read what its old form gave them. A -v before it is the contract's (an old
 		// form's own -v is never read here).
 		var lead []string
-		verbose, lead = takeContractVerbose(args[:k])
-		if t, terr = low.translate(typed); terr == nil {
+		verbose, lead, terr = takeContractVerbose(args[:k])
+		if terr == nil {
+			t, terr = low.translate(typed)
+		}
+		if terr == nil {
 			args = append(lead, t.args...)
 			verbose = verbose || t.verbose
 			if verbose && t.contract == "" {
-				terr = fmt.Errorf("-v (--verbose) goes with %s: this command has no -v view yet", contractCommandNames())
+				terr = fmt.Errorf("-v (--verbose) goes with %s (not -o): this command line has no -v view yet", contractCommandNames())
 			}
 		}
 	}
@@ -177,7 +180,14 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		forgetReport(filepath.Join(g.failDir, "report.json")) // --fail-on judges only one this command writes
 	}
+	// A line the contract prints refuses under --format json as the contract does: one
+	// sax.error.v1 on stderr, stdout empty (--quick and --fail-on keep their earlier output).
+	contractRefuses := verb && contractLineKey(typed) != "" && !lineHas(typed, "quick", "fail-on", "min-graded")
 	if err != nil {
+		if g.format == "json" && contractRefuses {
+			return emitContract(contractPreflight(withoutGlobals(typed), usageError(err.Error()), clicontract.Header{}, nil, nil),
+				"json", false, entryTerm, os.Getenv, stdout, stderr)
+		}
 		if g.format == "json" {
 			return runJSONError(err, stdout, stderr)
 		}
@@ -188,9 +198,16 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		setNonInteractive()
 	}
 	if cc, ok := contractCommands[t.contract]; ok && verb && !g.quick && len(g.failOn.thresholds) == 0 {
-		// A new form that prints the output contract (contractdispatch.go). --quick and --fail-on
-		// keep the form's old output until their builders land.
+		// A new form that prints the output contract (contractdispatch.go).
 		return runContract(ctx, cc, contractLine{shown: g.shown, verbose: verbose, subject: t.subject}, o, oerr, notes, g.format, stdout, stderr)
+	}
+	if verbose {
+		// --quick and --fail-on keep the form's earlier output until their builders land: its -v is
+		// the check's own, as before.
+		if oerr != nil || o.Handler != opCheck {
+			return refuseLine(fmt.Errorf("-v (--verbose) goes with %s, not with --quick or --fail-on yet", contractCommandNames()), g.format, stdout, stderr)
+		}
+		o.Args = append(o.Args, "-v")
 	}
 	if g.format == "json" && (len(args) == 0 || !slices.Contains(ownFormat, args[0])) {
 		return runJSON(ctx, args, o, oerr, notes, g, stdout, stderr)
@@ -210,6 +227,15 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	return worstExit(findCode, g.failOn.apply(g.failOp, g.failDir, runLowered(ctx, o, oerr, stdout, stderr), stderr))
+}
+
+// refuseLine refuses a command line before anything ran, as entry refuses one: exit 2.
+func refuseLine(err error, format string, stdout, stderr io.Writer) int {
+	if format == "json" {
+		return runJSONError(err, stdout, stderr)
+	}
+	fmt.Fprintln(stderr, err)
+	return 2
 }
 
 // worstExit is two steps' exit as the check's steps combine theirs: 1 over 2, 2 over 3, then the
