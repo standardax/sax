@@ -12,7 +12,6 @@ import (
 	"io"
 	"os"
 	"slices"
-	"strings"
 
 	"github.com/standardax/sax/internal/clicontract"
 	"github.com/standardax/sax/internal/outrec"
@@ -72,7 +71,11 @@ func fixNeedsCap(ctx context.Context, line contractLine, est op, notes []string,
 		}
 		return code
 	}
-	return emitContract(needsCapOutput(line, *e), format, line.verbose, entryTerm, os.Getenv, stdout, stderr)
+	o := needsCapOutput(line, *e)
+	if format == "json" {
+		o.Warnings = contractWarnings(notes, "")
+	}
+	return emitContract(o, format, line.verbose, entryTerm, os.Getenv, stdout, stderr)
 }
 
 // needsCapOutput is U-NEEDS-CAP's refusal: the price of a pair and the range for 8 to -n pairs, the
@@ -91,7 +94,7 @@ func needsCapOutput(line contractLine, e outrec.Estimate) clicontract.Output {
 		msg = fmt.Sprintf("sax fix needs --max-usd <cap>, the most its runs may spend: a pair (a run of live and one of your change) costs about %s, so %d to %d pairs with the recording run are est %s to %s",
 			money(2**e.PerRunUSD), lo, pairs, money(round2(*c.MinUSD)), money(round2(*c.MaxUSD)))
 	}
-	again := strings.TrimSuffix(dryRunLine(line.shown), " --dry-run")
+	again := withoutCap(line.shown)
 	x := clicontract.NewError("U-NEEDS-CAP", msg, "", "sax fix --dry-run shows the plan and its estimate; nothing runs")
 	h := clicontract.Header{Subject: fixCaseOf(line.shown), Stages: []string{"use"}, Harnesses: slices.Clone(e.Harnesses), Est: cost}
 	if h.Harnesses == nil {
@@ -102,4 +105,23 @@ func needsCapOutput(line contractLine, e outrec.Estimate) clicontract.Output {
 		{Command: dryRunLine(line.shown), What: "the plan and its estimate", Cost: clicontract.Free()},
 	}
 	return contractPreflight(line.shown, x, h, nil, next)
+}
+
+// withoutCap is the line as typed without --max-usd and the view flags: the consent flags it was
+// given (-allow-live, -live-notice, -confirm-prices, -yes) kept, so the line runs once a cap is
+// added.
+func withoutCap(shown []string) string {
+	drop := map[string]bool{"max-usd": true, "v": true, "verbose": true, "format": true}
+	var out []string
+	for i := 0; i < len(shown); i++ {
+		n, _, hasV, ok := flagName(shown[i])
+		if ok && drop[n] {
+			if (n == "max-usd" || n == "format") && !hasV {
+				i++
+			}
+			continue
+		}
+		out = append(out, shown[i])
+	}
+	return shownLineAs("sax", out)
 }

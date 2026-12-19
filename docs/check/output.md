@@ -146,7 +146,7 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
     <cap>`; when not settled, the same fix with `-n 40 --max-usd <cap>`, priced for 8 to 40 pairs.
   - Without `--max-usd` (and without `-plan`), `sax fix` runs only its estimate and is refused `U-NEEDS-CAP` (exit
     2), naming what a pair costs and the range for 8 to `-n` pairs, with the line again with `--max-usd <cap>` and
-    its `--dry-run`. `--dry-run` and `-h` are exempt; fix's old form keeps its $10 default.
+    its `--dry-run`. `--dry-run`, `-h` and `-plan <file>` are exempt; fix's old form keeps its $10 default.
   - `sax report <fix folder>` (`sax.report.v1`) prints the same view, the folder named, nothing spent; a
     `fix.partial.json` folder is marked partial (the pairs still to run are not tested). `--pair <n>` is one pair:
     its row and its two runs as `attempts` (state, the basis of a pass, why, folder), always `-v`. `--case` is

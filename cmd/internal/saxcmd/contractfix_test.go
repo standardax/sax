@@ -330,6 +330,12 @@ func TestFixNeedsCap(t *testing.T) {
 			t.Errorf("%v ran %v", exempt, *ran)
 		}
 	}
+	// The line it offers keeps the consent flags given: only the cap is added.
+	o := needsCapOutput(contractLine{shown: append(slices.Clone(line), "-allow-live", "-live-notice", "1a2b3c4d", "-v")},
+		outrec.Estimate{PerRunUSD: outrec.USD(0.64), Pairs: 20})
+	if c := o.Next[0].Command; !strings.HasSuffix(c, "-allow-live -live-notice 1a2b3c4d --max-usd <cap>") {
+		t.Errorf("the run line: %s", c)
+	}
 	var low lowering
 	if tr, err := low.translate([]string{"fix", "build/status-script", "-h"}); err != nil || tr.capEstimate != nil || tr.contract != "" {
 		t.Errorf("-h: %+v %v", tr, err)

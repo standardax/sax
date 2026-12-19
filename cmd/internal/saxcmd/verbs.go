@@ -735,7 +735,7 @@ func (l lowering) translateFix(rest []string) (translation, error) {
 	}
 	// sax fix and its --dry-run print the output contract: -v is their verbose view, never fix's.
 	t := translation{args: append(args, dir...), verbose: !help && (v.on("v") || v.on("verbose"))}
-	if !help && !v.on("dry-run") {
+	if !help && !v.on("dry-run") && !lineHas(v.rest, "estimate-only") {
 		// Without --max-usd (or -plan, whose money caps it) the fix's estimate runs in its place
 		// and it's refused, naming the range: the person names fix's cap (U-NEEDS-CAP).
 		t.contract = contractFix

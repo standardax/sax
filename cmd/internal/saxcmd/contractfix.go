@@ -605,7 +605,7 @@ func (v fixView) pairOutput(n string) (clicontract.Output, error) {
 		attempts = append(attempts, at)
 	}
 	o := clicontract.Output{Schema: clicontract.SchemaReport, Command: shownLine(v.line.shown), Version: saxVersion(),
-		Data: &clicontract.Data{Header: v.header(n), Pairs: []clicontract.PairRow{row}, Attempts: attempts, NotTested: []clicontract.NotTested{{What: "the other pairs", Why: "--pair views one: sax report " + v.dir + " lists them"}}},
+		Data: &clicontract.Data{Header: v.header(n), Pairs: []clicontract.PairRow{row}, Attempts: attempts, NotTested: []clicontract.NotTested{{What: "the other pairs", Why: "--pair views one: sax report " + shellWord(v.dir) + " lists them"}}},
 		Text: clicontract.TextOnly{AlwaysVerbose: true},
 		Next: []clicontract.Next{{Command: "sax report " + shellWord(v.dir), What: "every pair and the fix's result", Cost: clicontract.Free()}}}
 	return o, nil
