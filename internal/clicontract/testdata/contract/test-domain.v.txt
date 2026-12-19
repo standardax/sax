@@ -1,0 +1,107 @@
+vellumtide.example · find · — · nothing saved · spent $0.00 (est $0.00, cap —) · 4 s
+
+stages
+stage     │ tested                    │ pass │ fail │ not graded │ not tested
+──────────┼───────────────────────────┼──────┼──────┼────────────┼───────────
+find      │ 33 probe checks · 7 facts │ 25   │ 5    │ 0          │ 3
+    /openapi.json: 9 operations
+    6 MCP tools listed without a key
+    each MCP tool has readOnlyHint
+    llms.txt links /docs/legacy-v0 (the removed v0 API)
+    no price on the home page
+    guessed URLs: /docs, /llms.txt, /openapi.json answer; /pricing → 404
+    12 docs pages, median 1.1 KB, 78% text
+    evidence: probe.json#9 probe.json#19 probe.json#7 probe.json#2 probe.json#12
+  └ named │ not tested: no pick data  │ —    │ —    │ —          │ 1
+
+cases
+case                    │ pass │ fail │ not graded │ not tested
+────────────────────────┼──────┼──────┼────────────┼───────────
+find/ai-catalog         │ 0    │ 1    │ 0          │ 0
+    /.well-known/ai-catalog.json → 404; the home page advertises none
+    evidence: probe.json#16
+find/api-catalog        │ 0    │ 1    │ 0          │ 0
+    /.well-known/api-catalog → 404
+    evidence: probe.json#17
+find/json-ld            │ 0    │ 1    │ 0          │ 0
+    no ld+json block on / or /docs
+    evidence: probe.json#1 probe.json#5
+find/mcp-server-card    │ 0    │ 1    │ 0          │ 0
+    /mcp/server-card → 404; /.well-known/mcp/server-card.json → 404
+    evidence: probe.json#21 probe.json#22
+find/sitemap            │ 0    │ 1    │ 0          │ 0
+    robots.txt names no sitemap; /sitemap.xml → 404
+    evidence: probe.json#3 probe.json#14
+find/tls                │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#30
+find/robots_purpose     │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#31
+find/blocking_layer     │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#32
+find/docs-sign-in       │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#33
+find/docs-redirects     │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#34
+find/no_js_text         │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#35
+find/docs-fetch-bloat   │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#36
+find/guessed-urls       │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#37
+find/openapi-findable   │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#38
+find/agent-404s         │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#39
+find/agent-redirects    │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#40
+find/home-links         │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#41
+find/discovery-links    │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#42
+find/markdown-mirror    │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#43
+find/mcp-tool-schema    │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#44
+find/mcp-tool-metadata  │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#45
+find/default-client-ua  │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#46
+find/auth-error-clarity │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#47
+find/auth-error-status  │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#48
+find/nonexistent-host   │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#49
+find/error_format       │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#50
+find/honest_404         │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#51
+find/mcp-handshake      │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#52
+find/listing_keyless    │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#53
+find/mcp-resulttype     │ 1    │ 0    │ 0          │ 0
+    evidence: probe.json#54
+find/mcp-oauth-metadata │ 0    │ 0    │ 0          │ 1
+    the MCP server takes a bearer key, not OAuth
+find/mcp-oauth-pkce     │ 0    │ 0    │ 0          │ 1
+    the MCP server takes a bearer key, not OAuth
+find/offline_access     │ 0    │ 0    │ 0          │ 1
+    the MCP server takes a bearer key, not OAuth
+
+not tested  find: mcp-oauth-metadata, mcp-oauth-pkce, offline_access (the MCP server takes a bearer
+            key, not OAuth) · find: named (no pick data) · pick, use (no config (sax.yaml))
+
+next (available actions, with cost)
+command                                 │ what                                             │ cost
+────────────────────────────────────────┼──────────────────────────────────────────────────┼─────
+sax test vellumtide.example --out <dir> │ this test again, saving the run folder, brief.md │ free
+                                        │   and brief.json                                 │
+sax help config                         │ how to write sax.yaml from the brief             │ free
+
+brief (brief.md; --out saves it, --format json carries it)
+  read: 9 operations · 6 MCP tools · 12 pages · llms.txt · not read: CLI (--cli <image>)
+  # Authoring brief: Vellumtide
+  ## Decisions for the author (9) · ## Drafts derived from the evidence (6) · ## Evidence (quoted, untrusted)
+  … 214 lines
+exit 0

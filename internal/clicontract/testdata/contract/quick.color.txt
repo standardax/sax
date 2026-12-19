@@ -1,0 +1,43 @@
+[1msax.yaml (quick)[0m · find, use · claude-code · saved runs/20261218-1432-quick/ · spent $0.98 (est $1.04, cap $5.00) · 6 min 12 s
+
+[1mstages[0m
+[2mstage        │ tested                           │ pass │ fail │ void │ not graded │ not tested[0m
+[2m─────────────┼──────────────────────────────────┼──────┼──────┼──────┼────────────┼───────────[0m
+find         │ 33 probe checks · 7 facts        │ [32m25[0m   │ [31m5[0m    │ —    │ 0          │ 3
+  └ named    │ not tested: quick runs no pick   │ —    │ —    │ —    │ —          │ 1
+use          │ 3 attempts, 3 cases              │ [32m2[0m    │ [31m1[0m    │ 0    │ 0          │ 0
+  └ sign up  │ not tested: a test key was given │ —    │ —    │ —    │ —          │ 3
+  └ connect  │ 3 graded attempts                │ [32m3[0m    │ 0    │ —    │ —          │ —
+  └ the work │ 3 graded attempts                │ [32m2[0m    │ [31m1[0m    │ —    │ —          │ —
+  └ rates    │ fail 1/3 (33%)                   │ —    │ —    │ —    │ —          │ —
+
+[1mcases[0m
+[2mcase                  │ pass │ fail │ void │ not graded │ not tested[0m
+[2m──────────────────────┼──────┼──────┼──────┼────────────┼───────────[0m
+find/ai-catalog       │ 0    │ [31m1[0m    │ —    │ 0          │ 0
+find/api-catalog      │ 0    │ [31m1[0m    │ —    │ 0          │ 0
+find/json-ld          │ 0    │ [31m1[0m    │ —    │ 0          │ 0
+find/mcp-server-card  │ 0    │ [31m1[0m    │ —    │ 0          │ 0
+find/sitemap          │ 0    │ [31m1[0m    │ —    │ 0          │ 0
+find/* (25 passing)   │ [32m25[0m   │ 0    │ —    │ 0          │ 0
+find/* (3 not tested) │ 0    │ 0    │ —    │ 0          │ 3
+use/who-signed        │ [32m1[0m    │ 0    │ 0    │ 0          │ 0
+use/void-offer        │ [32m1[0m    │ 0    │ 0    │ 0          │ 0
+build/send-offer      │ 0    │ [31m1[0m    │ 0    │ 0          │ 0
+
+[1mnot tested[0m  find: mcp-oauth-metadata, mcp-oauth-pkce, offline_access (the MCP server takes a bearer
+            key, not OAuth) · pick (quick: sax test pick runs it) · use: sign up (a test key was
+            given) · codex (quick: one harness) · samples 2+ (quick)
+
+[1mnext[0m[2m (available actions, with cost)[0m
+[2mcommand                                                     │ what                                             │ cost[0m
+[2m────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────┼──────────────[0m
+sax test find --out <dir>                                   │ re-check find after you publish; then sax report │ free
+                                                            │   --compare <this run> <dir>                     │
+sax fix build/send-offer --harness claude-code --pages      │ paired runs, live vs your change, until settled  │ $10.24–$25.60
+  https://vellumtide.example/=<dir|url> --max-usd <cap>     │   ($1.28 a pair, 8 to 20 pairs)                  │
+sax test --full --harness claude-code,codex --max-usd <cap> │ every case and harness, and the pick study       │ est $9.86
+sax report runs/20261218-1432-quick/ --case <id>            │ the full view of one case: attempts, facts,      │ free
+                                                            │   evidence                                       │
+[2mcompact view: -v adds facts and evidence and every check; --format json has everything[0m
+[2mexit 0[0m

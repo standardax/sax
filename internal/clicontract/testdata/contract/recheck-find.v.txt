@@ -1,0 +1,111 @@
+runs/20261218-1432-quick/ → runs/20261222-0900-find/ · find · — · nothing saved · spent $0.00 (est $0.00, cap —) · 1 s
+
+stages
+stage     │ tested                                │ pass    │ fail  │ not graded │ not tested
+──────────┼───────────────────────────────────────┼─────────┼───────┼────────────┼───────────
+find      │ 33 probe checks · 7 facts             │ 25 → 27 │ 5 → 3 │ 0 → 0      │ 3 → 3
+  └ named │ not tested: neither run has pick data │ —       │ —     │ —          │ 1 → 1
+
+cases
+case                    │ pass  │ fail  │ not graded │ not tested │ change
+────────────────────────┼───────┼───────┼────────────┼────────────┼──────────
+find/ai-catalog         │ 0 → 0 │ 1 → 1 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#16
+find/api-catalog        │ 0 → 0 │ 1 → 1 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#17
+find/json-ld            │ 0 → 1 │ 1 → 0 │ 0 → 0      │ 0 → 0      │ resolved
+    ld+json: SoftwareApplication
+    evidence: probe.json#1 probe.json#5
+find/mcp-server-card    │ 0 → 0 │ 1 → 1 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#21 probe.json#22
+find/sitemap            │ 0 → 1 │ 1 → 0 │ 0 → 0      │ 0 → 0      │ resolved
+    urlset, 14 locs
+    evidence: probe.json#3 probe.json#14
+find/tls                │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#30
+find/robots_purpose     │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#31
+find/blocking_layer     │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#32
+find/docs-sign-in       │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#33
+find/docs-redirects     │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#34
+find/no_js_text         │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#35
+find/docs-fetch-bloat   │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#36
+find/guessed-urls       │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#37
+find/openapi-findable   │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#38
+find/agent-404s         │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#39
+find/agent-redirects    │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#40
+find/home-links         │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#41
+find/discovery-links    │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#42
+find/markdown-mirror    │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#43
+find/mcp-tool-schema    │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#44
+find/mcp-tool-metadata  │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#45
+find/default-client-ua  │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#46
+find/auth-error-clarity │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#47
+find/auth-error-status  │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#48
+find/nonexistent-host   │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#49
+find/error_format       │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#50
+find/honest_404         │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#51
+find/mcp-handshake      │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#52
+find/listing_keyless    │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#53
+find/mcp-resulttype     │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#54
+find/mcp-oauth-metadata │ 0 → 0 │ 0 → 0 │ 0 → 0      │ 1 → 1      │ unchanged
+find/mcp-oauth-pkce     │ 0 → 0 │ 0 → 0 │ 0 → 0      │ 1 → 1      │ unchanged
+find/offline_access     │ 0 → 0 │ 0 → 0 │ 0 → 0      │ 1 → 1      │ unchanged
+
+facts (observed states)
+fact              │ older                                  │ newer                                  │ change
+──────────────────┼────────────────────────────────────────┼────────────────────────────────────────┼──────────
+pricing_text      │ no price on the home page              │ "$0.80 per envelope sent" on the home  │ changed
+                  │                                        │   page                                 │
+    evidence: probe.json#2
+guessed-urls      │ /pricing → 404                         │ /pricing → 200                         │ changed
+    evidence: probe.json#12
+llms_txt          │ llms.txt links /docs/legacy-v0         │ llms.txt links /docs/legacy-v0         │ unchanged
+    evidence: probe.json#7
+openapi-findable  │ /openapi.json: 9 operations            │ /openapi.json: 9 operations            │ unchanged
+    evidence: probe.json#9
+listing_keyless   │ 6 MCP tools listed without a key       │ 6 MCP tools listed without a key       │ unchanged
+    evidence: probe.json#19
+mcp-tool-metadata │ each MCP tool has readOnlyHint         │ each MCP tool has readOnlyHint         │ unchanged
+    evidence: probe.json#19
+docs-fetch-bloat  │ 12 docs pages, median 1.1 KB, 78% text │ 12 docs pages, median 1.1 KB, 78% text │ unchanged
+    evidence: probe.json
+
+result
+  same sax revision (0.3.0) and probe targets (vellumtide.example, /docs, /mcp, /openapi.json)
+  find (33 checks): 2 resolved · 3 still fail · 25 pass both · 3 not tested both · 0 now fails ·
+    facts: 2 changed, 5 unchanged
+  resolved means a deterministic check went fail → pass; it says nothing about whether agents find
+    Vellumtide more often
+  evidence refs point into the newer run
+
+not tested  find: named (neither run has pick data) · use (the newer run is find only)
+
+next (available actions, with cost)
+command                                         │ what                       │ cost
+────────────────────────────────────────────────┼────────────────────────────┼─────
+sax report runs/20261222-0900-find/ --case <id> │ the full view of one check │ free
+exit 0

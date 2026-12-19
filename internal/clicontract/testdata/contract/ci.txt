@@ -1,0 +1,47 @@
+sax.yaml (quick, --pages ../docs-site/out) · find, use · claude-code · saved runs/ci/ · spent $0.96 (est $1.04, cap $5.00) · 6 min 40 s
+
+stages
+stage        │ tested                           │ pass │ fail │ void │ not graded │ not tested
+─────────────┼──────────────────────────────────┼──────┼──────┼──────┼────────────┼───────────
+find         │ 33 probe checks · 7 facts        │ 25   │ 5    │ —    │ 0          │ 3
+  └ named    │ not tested: quick runs no pick   │ —    │ —    │ —    │ —          │ 1
+use          │ 3 attempts, 3 cases              │ 2    │ 1    │ 0    │ 0          │ 0
+  └ sign up  │ not tested: a test key was given │ —    │ —    │ —    │ —          │ 3
+  └ connect  │ 3 graded attempts                │ 3    │ 0    │ —    │ —          │ —
+  └ the work │ 3 graded attempts                │ 2    │ 1    │ —    │ —          │ —
+  └ rates    │ fail 1/3 (33%)                   │ —    │ —    │ —    │ —          │ —
+
+cases
+case                  │ pass │ fail │ void │ not graded │ not tested
+──────────────────────┼──────┼──────┼──────┼────────────┼───────────
+find/ai-catalog       │ 0    │ 1    │ —    │ 0          │ 0
+find/api-catalog      │ 0    │ 1    │ —    │ 0          │ 0
+find/json-ld          │ 0    │ 1    │ —    │ 0          │ 0
+find/mcp-server-card  │ 0    │ 1    │ —    │ 0          │ 0
+find/sitemap          │ 0    │ 1    │ —    │ 0          │ 0
+find/* (25 passing)   │ 25   │ 0    │ —    │ 0          │ 0
+find/* (3 not tested) │ 0    │ 0    │ —    │ 0          │ 3
+use/who-signed        │ 1    │ 0    │ 0    │ 0          │ 0
+use/void-offer        │ 1    │ 0    │ 0    │ 0          │ 0
+build/send-offer      │ 0    │ 1    │ 0    │ 0          │ 0
+
+result
+  --fail-on use.fail_rate:max=20%: 1/3 (33%) · broke (exit 4)
+  coverage: graded 3 of 3 planned (100%, min 80%) · every harness graded
+
+error
+code      │ where                           │ message
+──────────┼─────────────────────────────────┼──────────────────────────────────────────────────
+T-FAIL-ON │ --fail-on use.fail_rate:max=20% │ use.fail_rate = 1/3 (33%), over max 20%
+          │                                 │ hint: sax report runs/ci/ --case build/send-offer
+
+not tested  find: mcp-oauth-metadata, mcp-oauth-pkce, offline_access (the MCP server takes a bearer
+            key, not OAuth) · pick (quick: sax test pick runs it) · use: sign up (a test key was
+            given) · codex (no OPENAI_API_KEY in CI) · samples 2+ (quick)
+
+next (available actions, with cost)
+command                                     │ what                                │ cost
+────────────────────────────────────────────┼─────────────────────────────────────┼─────
+sax report runs/ci/ --case build/send-offer │ the failed attempt and its evidence │ free
+compact view: -v adds facts and evidence and every check; --format json has everything
+exit 4

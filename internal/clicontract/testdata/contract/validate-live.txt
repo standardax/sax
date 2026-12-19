@@ -1,0 +1,19 @@
+sax.yaml · use · — · saved runs/20261218-1418-validate-live/ · spent $0.00 (est $0.00, cap —) · 2 min 10 s
+
+references
+case             │ state
+─────────────────┼──────
+use/who-signed   │ pass
+use/void-offer   │ pass
+build/send-offer │ pass
+
+not tested  use: criteria (build/send-offer) (--judges runs the judge)
+
+next (available actions, with cost)
+command                      │ what                                          │ cost
+─────────────────────────────┼───────────────────────────────────────────────┼──────────
+sax config record            │ record the references as samples (asks for an │ est $0.18
+                             │   approval code)                              │
+sax validate --live --judges │ also runs the criteria judge                  │ est $0.09
+compact view: -v adds facts and evidence; --format json has everything
+exit 0

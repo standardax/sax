@@ -1,0 +1,106 @@
+runs/20261218-1432-quick/ → runs/20261222-0915-quick/ · find, use · claude-code · nothing saved · spent $0.00 (est $0.00, cap —) · 1 s
+warning: both runs are quick: one attempt a case can't show use moving; compare full runs for that
+
+stages
+stage     │ tested                         │ pass    │ fail  │ void  │ not graded │ not tested
+──────────┼────────────────────────────────┼─────────┼───────┼───────┼────────────┼───────────
+find      │ 33 probe checks · 7 facts      │ 25 → 27 │ 5 → 3 │ —     │ 0 → 0      │ 3 → 3
+  └ named │ not tested: quick runs no pick │ —       │ —     │ —     │ —          │ 1 → 1
+use       │ 3 attempts, 3 cases            │ 2 → 3   │ 1 → 0 │ 0 → 0 │ 0 → 0      │ 0 → 0
+  └ rates │ fail 1/3 → 0/3                 │ —       │ —     │ —     │ —          │ —
+
+cases
+case                    │ pass  │ fail  │ void  │ not graded │ not tested │ change
+────────────────────────┼───────┼───────┼───────┼────────────┼────────────┼────────────────
+find/ai-catalog         │ 0 → 0 │ 1 → 1 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#16
+find/api-catalog        │ 0 → 0 │ 1 → 1 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#17
+find/json-ld            │ 0 → 1 │ 1 → 0 │ —     │ 0 → 0      │ 0 → 0      │ resolved
+    ld+json: SoftwareApplication
+    evidence: probe.json#1 probe.json#5
+find/mcp-server-card    │ 0 → 0 │ 1 → 1 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#21 probe.json#22
+find/sitemap            │ 0 → 1 │ 1 → 0 │ —     │ 0 → 0      │ 0 → 0      │ resolved
+    urlset, 14 locs
+    evidence: probe.json#3 probe.json#14
+find/tls                │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#30
+find/robots_purpose     │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#31
+find/blocking_layer     │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#32
+find/docs-sign-in       │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#33
+find/docs-redirects     │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#34
+find/no_js_text         │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#35
+find/docs-fetch-bloat   │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#36
+find/guessed-urls       │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#37
+find/openapi-findable   │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#38
+find/agent-404s         │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#39
+find/agent-redirects    │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#40
+find/home-links         │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#41
+find/discovery-links    │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#42
+find/markdown-mirror    │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#43
+find/mcp-tool-schema    │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#44
+find/mcp-tool-metadata  │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#45
+find/default-client-ua  │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#46
+find/auth-error-clarity │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#47
+find/auth-error-status  │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#48
+find/nonexistent-host   │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#49
+find/error_format       │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#50
+find/honest_404         │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#51
+find/mcp-handshake      │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#52
+find/listing_keyless    │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#53
+find/mcp-resulttype     │ 1 → 1 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+    evidence: probe.json#54
+find/mcp-oauth-metadata │ 0 → 0 │ 0 → 0 │ —     │ 0 → 0      │ 1 → 1      │ unchanged
+find/mcp-oauth-pkce     │ 0 → 0 │ 0 → 0 │ —     │ 0 → 0      │ 1 → 1      │ unchanged
+find/offline_access     │ 0 → 0 │ 0 → 0 │ —     │ 0 → 0      │ 1 → 1      │ unchanged
+use/who-signed          │ 1 → 1 │ 0 → 0 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ no clear change
+    1/1 → 1/1 · difference +0 pts, 95% CI -79 to +79
+    evidence: use/who-signed/claude-code-1/
+use/void-offer          │ 1 → 1 │ 0 → 0 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ no clear change
+    1/1 → 1/1 · difference +0 pts, 95% CI -79 to +79
+    evidence: use/void-offer/claude-code-1/
+build/send-offer        │ 0 → 1 │ 1 → 0 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ no clear change
+    0/1 → 1/1 · difference +100 pts, 95% CI -12 to +100
+    status draft → completed
+    evidence: build/send-offer/claude-code-1/
+
+result
+  same config (7f3c2a1e), plan, sax revision, models, web search and probe targets
+  find (33 checks): 2 resolved · 3 still fail · 25 pass both · 3 not tested both · 0 now fails
+  use: 0 up · 0 down · 3 no clear change (1 attempt a case a side; Newcombe-Wilson 95% intervals)
+  evidence refs point into the newer run
+
+not tested  find: mcp-oauth-metadata, mcp-oauth-pkce, offline_access (the MCP server takes a bearer
+            key, not OAuth) · pick (quick: sax test pick runs it) · use: sign up (a test key was
+            given) · codex (quick: one harness) · samples 2+ (quick)
+
+next (available actions, with cost)
+command                                                     │ what                                       │ cost
+────────────────────────────────────────────────────────────┼────────────────────────────────────────────┼──────────
+sax test --full --harness claude-code,codex --max-usd <cap> │ every case and harness, and the pick study │ est $9.86
+sax report runs/20261222-0915-quick/ --case <id>            │ the full view of one case                  │ free
+exit 0

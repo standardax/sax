@@ -1,0 +1,61 @@
+sax.yaml · use · claude-code, codex · saved runs/20261218-1530-use/ · spent $4.31 (est $5.10, cap $10.00) · 47 min 20 s
+
+stages
+stage        │ tested                           │ pass │ fail │ void │ not graded │ not tested
+─────────────┼──────────────────────────────────┼──────┼──────┼──────┼────────────┼───────────
+use          │ 18 attempts, 3 cases             │ 12   │ 5    │ 1    │ 0          │ 0
+  └ sign up  │ not tested: a test key was given │ —    │ —    │ —    │ —          │ 18
+  └ connect  │ 17 graded attempts               │ 16   │ 1    │ —    │ —          │ —
+  └ the work │ 17 graded attempts               │ 12   │ 5    │ —    │ —          │ —
+  └ rates    │ fail 5/17 (29%)                  │ —    │ —    │ —    │ —          │ —
+
+cases
+case             │ pass │ fail │ void │ not graded │ not tested
+─────────────────┼──────┼──────┼──────┼────────────┼───────────
+use/who-signed   │ 6    │ 0    │ 0    │ 0          │ 0
+    evidence: use/who-signed/
+  └ claude-code  │ 3    │ 0    │ 0    │ 0          │ 0
+      evidence: use/who-signed/claude-code-1/
+        use/who-signed/claude-code-2/ use/who-signed/claude-code-3/
+  └ codex        │ 3    │ 0    │ 0    │ 0          │ 0
+      evidence: use/who-signed/codex-1/ use/who-signed/codex-2/
+        use/who-signed/codex-3/
+use/void-offer   │ 5    │ 1    │ 0    │ 0          │ 0
+    evidence: use/void-offer/
+  └ claude-code  │ 3    │ 0    │ 0    │ 0          │ 0
+      evidence: use/void-offer/claude-code-1/
+        use/void-offer/claude-code-2/ use/void-offer/claude-code-3/
+  └ codex        │ 2    │ 1    │ 0    │ 0          │ 0
+      codex-2: POST …/void without a reason → 422; no later void; status
+        sent, expected voided
+      evidence: use/void-offer/codex-2/requests.jsonl#req:7
+        use/void-offer/codex-2/state.jsonl#state:after
+build/send-offer │ 1    │ 4    │ 1    │ 0          │ 0
+    evidence: build/send-offer/
+  └ claude-code  │ 1    │ 2    │ 0    │ 0          │ 0
+      claude-code-1: status draft, expected completed
+      claude-code-3: no request to Vellumtide in the exercise
+      evidence: build/send-offer/claude-code-1/state.jsonl#state:after
+        build/send-offer/claude-code-3/
+  └ codex        │ 0    │ 2    │ 1    │ 0          │ 0
+      codex-1, codex-2: status draft, expected completed
+      codex-3: void, infra: the exercise's start was killed (exit 137)
+      evidence: build/send-offer/codex-1/state.jsonl#state:after
+        build/send-offer/codex-2/state.jsonl#state:after
+        build/send-offer/codex-3/
+
+not tested  find, pick (this command runs use only) · use: sign up (a
+            test key was given)
+
+next (available actions, with cost)
+command                                                 │ what                                             │ cost
+────────────────────────────────────────────────────────┼──────────────────────────────────────────────────┼──────────────
+sax fix build/send-offer --harness claude-code --pages  │ paired runs, live vs your change, until settled  │ $10.24–$25.60
+  https://vellumtide.example/=<dir|url> --max-usd <cap> │   ($1.28 a pair, 8 to 20 pairs)                  │
+sax fix build/send-offer --harness codex --pages        │ paired runs on codex, live vs your change, until │ $7.04–$17.60
+  https://vellumtide.example/=<dir|url> --max-usd <cap> │   settled ($0.88 a pair, 8 to 20 pairs)          │
+sax fix use/void-offer --harness codex --pages          │ paired runs, live vs your change, until settled  │ $1.92–$4.80
+  https://vellumtide.example/=<dir|url> --max-usd <cap> │   ($0.24 a pair, 8 to 20 pairs)                  │
+sax report runs/20261218-1530-use/ --case <id>          │ the full view of one case: attempts, facts,      │ free
+                                                        │   evidence                                       │
+exit 0

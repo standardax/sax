@@ -1,0 +1,27 @@
+sax.yaml (quick) · find, use · claude-code · nothing saved · spent $0.00 (est $1.04, cap $5.00) · 0 s
+
+stages
+stage │ planned             │ est       │ priced at
+──────┼─────────────────────┼───────────┼────────────────────────────────────────────
+find  │ 33 probe checks     │ free      │ —
+use   │ 3 attempts, 3 cases │ est $1.04 │ p90: $0.18 + $0.22 + $0.55; judge 3 × $0.03
+total │ —                   │ est $1.04 │ cap $5.00 (quick's default)
+
+cases
+case             │ plan                                     │ est
+─────────────────┼──────────────────────────────────────────┼──────────
+use/who-signed   │ claude-code · 1 sample                   │ est $0.18
+use/void-offer   │ claude-code · 1 sample                   │ est $0.22
+build/send-offer │ claude-code · 1 sample · judge 3 samples │ est $0.64
+
+not tested  find: mcp-oauth-metadata, mcp-oauth-pkce, offline_access (the MCP server takes a bearer
+            key, not OAuth) · pick (quick: sax test pick runs it) · use: sign up (a test key was
+            given) · codex (quick: one harness) · samples 2+ (quick)
+
+next (available actions, with cost)
+command                                               │ what                                              │ cost
+──────────────────────────────────────────────────────┼───────────────────────────────────────────────────┼──────────
+sax test --harness claude-code --max-usd <cap>        │ runs this plan (quick's default cap is $5.00)     │ est $1.04
+sax test --full --harness claude-code,codex --dry-run │ the plan for every case and harness, and the pick │ free
+                                                      │   study                                           │
+exit 0

@@ -83,6 +83,8 @@ from a fast judge, or decision-only) fails as the run would; a resolver's failur
   (name and detail, its fix the first hint; `config` for a check of the config's own, else `env`). An envelope's `code` is always an error's (`V-`), never a warning's. A command whose stdout is cut at the
   capture's cap (the largest expansion plus 1 MiB) is never a result: an error, exit 1 when the command itself
   succeeded.
+- [The output contract](output.md) is what the command forms move to, one command at a time: one model printed as
+  compact text, `-v` text or one JSON envelope, with typed [error codes](errors.md).
 - `--non-interactive` turns every prompt into an error naming the flag that answers it (the spend question:
   `-yes`). It's on by itself when `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT`, `GEMINI_CLI` or `SAX_AGENT=1` is set
   and stderr isn't a terminal, and under `--format json`, where nothing is asked either. It never changes the output's

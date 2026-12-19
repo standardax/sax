@@ -1,0 +1,47 @@
+runs/20261218-1432-quick/ → runs/20261222-0900-find/ · find · — · nothing saved · spent $0.00 (est $0.00, cap —) · 1 s
+
+stages
+stage     │ tested                                │ pass    │ fail  │ not graded │ not tested
+──────────┼───────────────────────────────────────┼─────────┼───────┼────────────┼───────────
+find      │ 33 probe checks · 7 facts             │ 25 → 27 │ 5 → 3 │ 0 → 0      │ 3 → 3
+  └ named │ not tested: neither run has pick data │ —       │ —     │ —          │ 1 → 1
+
+cases
+case                  │ pass    │ fail  │ not graded │ not tested │ change
+──────────────────────┼─────────┼───────┼────────────┼────────────┼──────────
+find/ai-catalog       │ 0 → 0   │ 1 → 1 │ 0 → 0      │ 0 → 0      │ unchanged
+find/api-catalog      │ 0 → 0   │ 1 → 1 │ 0 → 0      │ 0 → 0      │ unchanged
+find/json-ld          │ 0 → 1   │ 1 → 0 │ 0 → 0      │ 0 → 0      │ resolved
+find/mcp-server-card  │ 0 → 0   │ 1 → 1 │ 0 → 0      │ 0 → 0      │ unchanged
+find/sitemap          │ 0 → 1   │ 1 → 0 │ 0 → 0      │ 0 → 0      │ resolved
+find/* (25 passing)   │ 25 → 25 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+find/* (3 not tested) │ 0 → 0   │ 0 → 0 │ 0 → 0      │ 3 → 3      │ unchanged
+
+facts (observed states)
+fact              │ older                                  │ newer                                  │ change
+──────────────────┼────────────────────────────────────────┼────────────────────────────────────────┼──────────
+pricing_text      │ no price on the home page              │ "$0.80 per envelope sent" on the home  │ changed
+                  │                                        │   page                                 │
+guessed-urls      │ /pricing → 404                         │ /pricing → 200                         │ changed
+llms_txt          │ llms.txt links /docs/legacy-v0         │ llms.txt links /docs/legacy-v0         │ unchanged
+openapi-findable  │ /openapi.json: 9 operations            │ /openapi.json: 9 operations            │ unchanged
+listing_keyless   │ 6 MCP tools listed without a key       │ 6 MCP tools listed without a key       │ unchanged
+mcp-tool-metadata │ each MCP tool has readOnlyHint         │ each MCP tool has readOnlyHint         │ unchanged
+docs-fetch-bloat  │ 12 docs pages, median 1.1 KB, 78% text │ 12 docs pages, median 1.1 KB, 78% text │ unchanged
+
+result
+  same sax revision (0.3.0) and probe targets (vellumtide.example, /docs, /mcp, /openapi.json)
+  find (33 checks): 2 resolved · 3 still fail · 25 pass both · 3 not tested both · 0 now fails ·
+    facts: 2 changed, 5 unchanged
+  resolved means a deterministic check went fail → pass; it says nothing about whether agents find
+    Vellumtide more often
+  evidence refs point into the newer run
+
+not tested  find: named (neither run has pick data) · use (the newer run is find only)
+
+next (available actions, with cost)
+command                                         │ what                       │ cost
+────────────────────────────────────────────────┼────────────────────────────┼─────
+sax report runs/20261222-0900-find/ --case <id> │ the full view of one check │ free
+compact view: -v adds facts and evidence and every check; --format json has everything
+exit 0

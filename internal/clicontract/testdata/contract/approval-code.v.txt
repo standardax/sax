@@ -1,0 +1,20 @@
+sax.yaml · use · — · nothing saved · spent $0.00 (est $0.18, cap —) · 0 s
+
+approval
+  recording samples runs the references against the live product with the config's key.
+  read sax config manifest and sax config plan, then pass the code the plan prints.
+  answer with: -approve <code>
+
+error
+code       │ where │ message
+───────────┼───────┼────────────────────────────────────────
+R-APPROVAL │ —     │ sax config record needs -approve <code>
+
+not tested  everything (waiting for a person's answer: nothing ran)
+
+next (available actions, with cost)
+command             │ what                                           │ cost
+────────────────────┼────────────────────────────────────────────────┼─────
+sax config manifest │ what recording would run, case by case         │ free
+sax config plan     │ the plan and the approval code a person passes │ free
+exit 2

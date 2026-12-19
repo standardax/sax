@@ -106,6 +106,8 @@ func Main(name string) {
 // once on stderr, then runs as it always did.
 func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	defer func() { pendingQuick = nil }() // a quick run's marker is this command's alone
+	// The real stdout, read before --format json captures os.Stdout: a new form's text style.
+	entryTerm = stdoutTerm(stdout, os.Getenv)
 	// The line is lowered once (its config's kind read once): the note, --quick, --fail-on and
 	// the run all use this operation.
 	low := defaultLowering

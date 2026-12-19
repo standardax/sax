@@ -34,6 +34,7 @@ import (
 	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runfiles"
+	"github.com/standardax/sax/internal/stats"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -133,20 +134,10 @@ func PairedEValue(w, l int) float64 {
 	return math.Exp(bits - math.Log(float64(m+1)) - (lc - lw - ll))
 }
 
-// newcombe is the Newcombe-Wilson (hybrid score) 95% interval for p1 - p2.
+// newcombe is the Newcombe-Wilson (hybrid score) 95% interval for p1 - p2 (stats.Newcombe).
 func newcombe(k1, n1, k2, n2 int) fixDiff {
-	if n1 == 0 || n2 == 0 {
-		return fixDiff{Lo: -1, Hi: 1}
-	}
-	p1, p2 := float64(k1)/float64(n1), float64(k2)/float64(n2)
-	l1, u1 := wilson(k1, n1)
-	l2, u2 := wilson(k2, n2)
-	d := p1 - p2
-	// sq converts each square, so it isn't fused with the sum (see price.Cost).
-	sq := func(x float64) float64 { return float64(x * x) }
-	return fixDiff{Estimate: d,
-		Lo: math.Max(-1, d-math.Sqrt(sq(p1-l1)+sq(u2-p2))),
-		Hi: math.Min(1, d+math.Sqrt(sq(u1-p1)+sq(p2-l2)))}
+	d, lo, hi := stats.Newcombe(k1, n1, k2, n2)
+	return fixDiff{Estimate: d, Lo: lo, Hi: hi}
 }
 
 // Fix runs sax fix: the checks, the estimate, the recording pass, then pairs until the e-value

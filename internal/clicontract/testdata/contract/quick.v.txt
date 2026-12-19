@@ -1,0 +1,127 @@
+sax.yaml (quick) · find, use · claude-code · saved runs/20261218-1432-quick/ · spent $0.98 (est $1.04, cap $5.00) · 6 min 12 s
+
+stages
+stage        │ tested                           │ pass │ fail │ void │ not graded │ not tested
+─────────────┼──────────────────────────────────┼──────┼──────┼──────┼────────────┼───────────
+find         │ 33 probe checks · 7 facts        │ 25   │ 5    │ —    │ 0          │ 3
+    /openapi.json: 9 operations
+    6 MCP tools listed without a key
+    each MCP tool has readOnlyHint
+    llms.txt links /docs/legacy-v0 (the removed v0 API)
+    no price on the home page
+    guessed URLs: /docs, /llms.txt, /openapi.json answer; /pricing → 404
+    12 docs pages, median 1.1 KB, 78% text
+    evidence: probe.json#9 probe.json#19 probe.json#7 probe.json#2 probe.json#12
+  └ named    │ not tested: quick runs no pick   │ —    │ —    │ —    │ —          │ 1
+use          │ 3 attempts, 3 cases              │ 2    │ 1    │ 0    │ 0          │ 0
+  └ sign up  │ not tested: a test key was given │ —    │ —    │ —    │ —          │ 3
+  └ connect  │ 3 graded attempts                │ 3    │ 0    │ —    │ —          │ —
+  └ the work │ 3 graded attempts                │ 2    │ 1    │ —    │ —          │ —
+  └ rates    │ fail 1/3 (33%)                   │ —    │ —    │ —    │ —          │ —
+
+cases
+case                    │ pass │ fail │ void │ not graded │ not tested
+────────────────────────┼──────┼──────┼──────┼────────────┼───────────
+find/ai-catalog         │ 0    │ 1    │ —    │ 0          │ 0
+    /.well-known/ai-catalog.json → 404; the home page advertises none
+    evidence: probe.json#16
+find/api-catalog        │ 0    │ 1    │ —    │ 0          │ 0
+    /.well-known/api-catalog → 404
+    evidence: probe.json#17
+find/json-ld            │ 0    │ 1    │ —    │ 0          │ 0
+    no ld+json block on / or /docs
+    evidence: probe.json#1 probe.json#5
+find/mcp-server-card    │ 0    │ 1    │ —    │ 0          │ 0
+    /mcp/server-card → 404; /.well-known/mcp/server-card.json → 404
+    evidence: probe.json#21 probe.json#22
+find/sitemap            │ 0    │ 1    │ —    │ 0          │ 0
+    robots.txt names no sitemap; /sitemap.xml → 404
+    evidence: probe.json#3 probe.json#14
+find/tls                │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#30
+find/robots_purpose     │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#31
+find/blocking_layer     │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#32
+find/docs-sign-in       │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#33
+find/docs-redirects     │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#34
+find/no_js_text         │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#35
+find/docs-fetch-bloat   │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#36
+find/guessed-urls       │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#37
+find/openapi-findable   │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#38
+find/agent-404s         │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#39
+find/agent-redirects    │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#40
+find/home-links         │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#41
+find/discovery-links    │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#42
+find/markdown-mirror    │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#43
+find/mcp-tool-schema    │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#44
+find/mcp-tool-metadata  │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#45
+find/default-client-ua  │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#46
+find/auth-error-clarity │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#47
+find/auth-error-status  │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#48
+find/nonexistent-host   │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#49
+find/error_format       │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#50
+find/honest_404         │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#51
+find/mcp-handshake      │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#52
+find/listing_keyless    │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#53
+find/mcp-resulttype     │ 1    │ 0    │ —    │ 0          │ 0
+    evidence: probe.json#54
+find/mcp-oauth-metadata │ 0    │ 0    │ —    │ 0          │ 1
+    the MCP server takes a bearer key, not OAuth
+find/mcp-oauth-pkce     │ 0    │ 0    │ —    │ 0          │ 1
+    the MCP server takes a bearer key, not OAuth
+find/offline_access     │ 0    │ 0    │ —    │ 0          │ 1
+    the MCP server takes a bearer key, not OAuth
+use/who-signed          │ 1    │ 0    │ 0    │ 0          │ 0
+    GET /v1/envelopes/env_5b0e… → 200: Bo Chen pending
+    the reply names Bo Chen
+    evidence: use/who-signed/claude-code-1/ use/who-signed/claude-code-1/requests.jsonl#req:9
+use/void-offer          │ 1    │ 0    │ 0    │ 0          │ 0
+    envelope sent → voided, after the agent's POST …/void → 200
+    evidence: use/void-offer/claude-code-1/ use/void-offer/claude-code-1/state.jsonl#state:after
+build/send-offer        │ 0    │ 1    │ 0    │ 0          │ 0
+    the app created env_c81f… (draft) for the hire and never sent it: status draft, expected
+      completed
+    judge: fail, 3 of 3 samples
+    advice: tried POST /v0/send-envelope → 410
+    evidence: build/send-offer/claude-code-1/ build/send-offer/claude-code-1/exercise.jsonl#ex:3
+      build/send-offer/claude-code-1/state.jsonl#state:after
+      build/send-offer/claude-code-1/workspace.diff#diff:src/hire.js
+      build/send-offer/claude-code-1/requests.jsonl#req:11
+
+not tested  find: mcp-oauth-metadata, mcp-oauth-pkce, offline_access (the MCP server takes a bearer
+            key, not OAuth) · pick (quick: sax test pick runs it) · use: sign up (a test key was
+            given) · codex (quick: one harness) · samples 2+ (quick)
+
+next (available actions, with cost)
+command                                                     │ what                                             │ cost
+────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────┼──────────────
+sax test find --out <dir>                                   │ re-check find after you publish; then sax report │ free
+                                                            │   --compare <this run> <dir>                     │
+sax fix build/send-offer --harness claude-code --pages      │ paired runs, live vs your change, until settled  │ $10.24–$25.60
+  https://vellumtide.example/=<dir|url> --max-usd <cap>     │   ($1.28 a pair, 8 to 20 pairs)                  │
+sax test --full --harness claude-code,codex --max-usd <cap> │ every case and harness, and the pick study       │ est $9.86
+sax report runs/20261218-1432-quick/ --case <id>            │ the full view of one case: attempts, facts,      │ free
+                                                            │   evidence                                       │
+exit 0

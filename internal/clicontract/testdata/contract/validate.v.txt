@@ -1,0 +1,20 @@
+sax.yaml (the agent's first draft) · — · — · nothing saved · spent $0.00 (est $0.00, cap —) · 0.4 s
+
+findings
+code           │ state   │ where                             │ message
+───────────────┼─────────┼───────────────────────────────────┼────────────────────────────────────────────────────────────
+V-UNCORRELATED │ error   │ sax.yaml:104:9 cases[2].verify[0] │ app_calls isn't tied to the exercise.
+               │         │                                   │ hint: match {{run.token}} in sent, or put it in a request's
+               │         │                                   │   phase
+W-TASK-NAMES   │ warning │ sax.yaml:59:5 cases[1].task       │ the task names /v1/envelopes/{id}/void: a task that names
+               │         │                                   │   endpoints tests copying.
+               │         │                                   │ hint: say what the developer wants
+
+not tested  the product, judges (offline: no model, judge or vendor called (--live, --judges))
+
+next (available actions, with cost)
+command         │ what                                         │ cost
+────────────────┼──────────────────────────────────────────────┼─────
+sax help verify │ how verify facts prove, with a passing and a │ free
+                │   failing example                            │
+exit 2

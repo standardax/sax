@@ -1,0 +1,63 @@
+{
+  "schema": "sax.validate.v1",
+  "command": "sax validate",
+  "sax_version": "0.3.0",
+  "ok": false,
+  "exit": 2,
+  "data": {
+    "header": {
+      "subject": "sax.yaml (the agent's first draft)",
+      "stages": [],
+      "harnesses": [],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "free"
+      },
+      "cap_usd": null,
+      "elapsed_s": 0.4
+    },
+    "findings": [
+      {
+        "code": "V-UNCORRELATED",
+        "state": "error",
+        "where": "sax.yaml:104:9 cases[2].verify[0]",
+        "message": "app_calls isn't tied to the exercise.",
+        "hint": "match {{run.token}} in sent, or put it in a request's phase"
+      },
+      {
+        "code": "W-TASK-NAMES",
+        "state": "warning",
+        "where": "sax.yaml:59:5 cases[1].task",
+        "message": "the task names /v1/envelopes/{id}/void: a task that names endpoints tests copying.",
+        "hint": "say what the developer wants"
+      }
+    ],
+    "not_tested": [
+      {
+        "what": "the product, judges",
+        "why": "offline: no model, judge or vendor called (--live, --judges)"
+      }
+    ]
+  },
+  "error": {
+    "type": "config",
+    "code": "V-UNCORRELATED",
+    "message": "app_calls isn't tied to the exercise.",
+    "where": "sax.yaml:104:9 cases[2].verify[0]",
+    "hints": [
+      "match {{run.token}} in sent, or put it in a request's phase"
+    ],
+    "exit": 2
+  },
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax help verify",
+      "what": "how verify facts prove, with a passing and a failing example",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}
