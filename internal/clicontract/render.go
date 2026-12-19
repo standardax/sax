@@ -291,7 +291,10 @@ func (r *textRenderer) approval(a Approval) []line {
 	for _, l := range strings.Split(strings.TrimRight(a.Notice, "\n"), "\n") {
 		out = append(out, plain("  "+l))
 	}
-	if len(a.RequiredFlags) > 0 {
+	switch n := len(a.RequiredFlags); {
+	case n > 1 && a.Answer == AnswerAnyOne:
+		out = append(out, plain("  answer with either: "+strings.Join(a.RequiredFlags[:n-1], ", ")+", or "+a.RequiredFlags[n-1]))
+	case n > 0:
 		out = append(out, plain("  answer with: "+strings.Join(a.RequiredFlags, " ")))
 	}
 	return out

@@ -30,13 +30,22 @@ func answerable(rec *refusal.Record, code int) *refusal.Record {
 	}
 	switch rec.Kind {
 	case refusal.KindSpend:
-		if code == 3 {
+		if code == 3 && !rec.Declined {
 			return rec
 		}
 	case refusal.KindLiveNotice, refusal.KindApprovalCode, refusal.KindAccountless, refusal.KindPrices:
 		if code == 2 {
 			return rec
 		}
+	}
+	return nil
+}
+
+// declinedSpend is rec when it is the spend question a person on a terminal answered no to and
+// the command ended with the spend question's exit (3); nil otherwise.
+func declinedSpend(rec *refusal.Record, code int) *refusal.Record {
+	if rec != nil && rec.Kind == refusal.KindSpend && rec.Declined && code == 3 {
+		return rec
 	}
 	return nil
 }
@@ -62,7 +71,10 @@ func noticeLine(s string) string {
 // refusal printed it, the flags that answer it, never an approval code.
 func approvalOutput(line contractLine, rec *refusal.Record, base *clicontract.Output) clicontract.Output {
 	a := &clicontract.Approval{Kind: rec.Kind, Notice: strings.TrimRight(rec.Notice, "\n"), NoticeHash: rec.NoticeHash,
-		RequiredFlags: slices.Clone(rec.RequiredFlags), Codes: slices.Clone(rec.Codes), CapFlag: clicontract.CapFlag}
+		RequiredFlags: slices.Clone(rec.RequiredFlags), Answer: clicontract.AnswerAll, Codes: slices.Clone(rec.Codes), CapFlag: clicontract.CapFlag}
+	if rec.Kind == refusal.KindSpend {
+		a.Answer = clicontract.AnswerAnyOne // -yes, or a cap of at least the estimate
+	}
 	if rec.Kind == refusal.KindApprovalCode {
 		a.Codes = []string{} // never the code: a person reads the plan and passes it
 	}
@@ -79,19 +91,57 @@ func approvalOutput(line contractLine, rec *refusal.Record, base *clicontract.Ou
 		o.Data = &d
 		o.Next = append(slices.Clone(o.Next), approvalNext(line, rec)...)
 	} else {
-		// What the command would spend is the refusal's estimate, unknown without one.
-		h := clicontract.Header{Subject: lineSubject(line), Stages: lineStages(line.shown), Harnesses: lineHarnesses(line.shown), Est: clicontract.Unknown()}
-		if a.Est != nil {
-			h.Est = *a.Est
-		}
-		if rec.CapUSD != nil {
-			h.CapUSD = clicontract.USD(*rec.CapUSD)
-		}
 		o = clicontract.Output{Schema: clicontract.SchemaApproval, Command: shownLine(line.shown), Version: saxVersion(),
-			Data: &clicontract.Data{Header: h, Approval: a,
+			Data: &clicontract.Data{Header: refusalHeader(line, rec), Approval: a,
 				NotTested: []clicontract.NotTested{{What: "what the answer gates", Why: "waiting for a person's answer: none of it ran"}}},
 			Next: approvalNext(line, rec)}
 	}
+	o.Error, o.Exit = e, e.Exit
+	return o
+}
+
+// refusalHeader is the header of a line stopped by rec before it had data: what the command would
+// spend is the refusal's estimate (unknown without one), under its cap.
+func refusalHeader(line contractLine, rec *refusal.Record) clicontract.Header {
+	h := clicontract.Header{Subject: lineSubject(line), Stages: lineStages(line.shown), Harnesses: lineHarnesses(line.shown), Est: clicontract.Unknown()}
+	if rec.Est != nil {
+		h.Est = costOfRefusal(*rec.Est)
+	}
+	if rec.CapUSD != nil {
+		h.CapUSD = clicontract.USD(*rec.CapUSD)
+	}
+	return h
+}
+
+// declinedOutput is the output of a command whose spend question a person on a terminal answered
+// no to (rec, declinedSpend): not run, a cap that held (R-CAP, exit 3), never an approval: nothing
+// is left to answer. On base (the command's own output when it had data) or, without one,
+// sax.error.v1 with the header and what didn't run. next: the line again with a cap of the
+// person's (when a higher cap answers it) and its plan.
+func declinedOutput(line contractLine, rec *refusal.Record, base *clicontract.Output) clicontract.Output {
+	msg := "you answered no to the spend question: nothing was run"
+	if rec.Est != nil && rec.Est.USD != nil && rec.CapUSD != nil {
+		msg = fmt.Sprintf("you answered no: the estimate, about $%.2f, is over the cap of $%.2f; nothing was run", *rec.Est.USD, *rec.CapUSD)
+	}
+	e := clicontract.NewError("R-CAP", msg, "")
+	var next []clicontract.Next
+	if dry := dryRunLine(line.shown); dry != "" {
+		if slices.Contains(rec.RequiredFlags, clicontract.CapFlag) {
+			c := clicontract.Unknown()
+			if rec.Est != nil {
+				c = costOfRefusal(*rec.Est)
+			}
+			next = append(next, clicontract.Next{Command: strings.TrimSuffix(dry, " --dry-run") + " " + clicontract.CapFlag,
+				What: "runs it; the runs stop at the cap you name", Cost: c})
+		}
+		next = append(next, clicontract.Next{Command: dry, What: "the plan and its estimate", Cost: clicontract.Free()})
+	}
+	if base == nil {
+		return contractPreflight(line.shown, e, refusalHeader(line, rec),
+			[]clicontract.NotTested{{What: "what the answer gated", Why: "you answered no: none of it ran"}}, next)
+	}
+	o := *base
+	o.Next = append(slices.Clone(o.Next), next...)
 	o.Error, o.Exit = e, e.Exit
 	return o
 }

@@ -1,0 +1,33 @@
+{
+  "schema": "sax.error.v1",
+  "command": "sax test use --max-usd 2",
+  "sax_version": "(masked)",
+  "ok": false,
+  "exit": 3,
+  "data": null,
+  "error": {
+    "type": "refused",
+    "code": "R-CAP",
+    "message": "you answered no: the estimate, about $4.76, is over the cap of $2.00; nothing was run",
+    "hints": [],
+    "exit": 3
+  },
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax test use --max-usd <cap>",
+      "what": "runs it; the runs stop at the cap you name",
+      "cost": {
+        "kind": "est",
+        "usd": 4.76
+      }
+    },
+    {
+      "command": "sax test use --dry-run",
+      "what": "the plan and its estimate",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

@@ -284,12 +284,15 @@ func TestValidateRefuses(t *testing.T) {
 		"an unknown schema":      func(o *Output) { o.Schema = "sax.other.v1" },
 		"preflight with data ok": func(o *Output) { o.Preflight = true },
 		"approval code's codes": func(o *Output) {
-			o.Data.Approval = &Approval{Kind: ApprovalApprovalCode, Notice: "n", Codes: []string{"a1b2"}, CapFlag: CapFlag}
+			o.Data.Approval = &Approval{Kind: ApprovalApprovalCode, Notice: "n", Answer: AnswerAll, Codes: []string{"a1b2"}, CapFlag: CapFlag}
 		},
 		"an est without its amount": func(o *Output) { o.Next = append(o.Next, Next{Command: "sax test", Cost: Cost{Kind: CostEst}}) },
 		"a paid run without <cap>":  func(o *Output) { o.Next = append(o.Next, Next{Command: "sax test use --full", Cost: Est(5)}) },
 		"an approval code's code in a flag": func(o *Output) {
-			o.Data.Approval = &Approval{Kind: ApprovalApprovalCode, Notice: "n", RequiredFlags: []string{"-approve a1b2c3"}, CapFlag: CapFlag}
+			o.Data.Approval = &Approval{Kind: ApprovalApprovalCode, Notice: "n", RequiredFlags: []string{"-approve a1b2c3"}, Answer: AnswerAll, CapFlag: CapFlag}
+		},
+		"an approval that doesn't say how its flags answer it": func(o *Output) {
+			o.Data.Approval = &Approval{Kind: ApprovalSpend, Notice: "n", RequiredFlags: []string{"-yes"}, CapFlag: CapFlag}
 		},
 		"observed_state not JSON": func(o *Output) { o.Data.Stages[0].Facts[0].ObservedState = []byte("{") },
 		"an infinite e-value":     func(o *Output) { o.Data.Pairs = []PairRow{{Pair: 1, E: math.Inf(1)}} },

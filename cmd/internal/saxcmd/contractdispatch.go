@@ -44,6 +44,9 @@ const (
 	contractTestAll  = "test"
 	contractReport   = "report <folder>"
 	contractCompare  = "report --compare"
+	// contractVersion is sax version: no builder (entry prints it), named only so its refusals
+	// under --format json are the contract's.
+	contractVersion = "version"
 )
 
 // contractVerbose are the -v flag's names: a new form's verbose view, taken out of its line before
@@ -140,8 +143,10 @@ type contractInput struct {
 	// worse); stderr its stderr (in text mode also shown as it ran), stdout its discarded stdout.
 	exit   int
 	stderr string
-	// opExit is the operation's own exit code.
-	opExit int
+	// opExit is the operation's own exit code; findExit find's (a config's bare sax test), 0
+	// when find didn't run.
+	opExit   int
+	findExit int
 	// probe is the probe.json find wrote before the operation ran (a config's bare sax test), and
 	// probeSaved whether it was copied into dir (find/probe.json); nil when find didn't run or
 	// wrote none.
@@ -259,7 +264,7 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 	if rerr != nil {
 		fmt.Fprintf(errw, "warning: reading the command's refusal: %v\n", rerr)
 	}
-	r := contractInput{line: line, op: ro, dir: dir, saved: saved, exit: worstExit(findCode, code), opExit: code, refusal: rec, records: recs,
+	r := contractInput{line: line, op: ro, dir: dir, saved: saved, exit: worstExit(findCode, code), opExit: code, findExit: findCode, refusal: rec, records: recs,
 		before: before, beforeErr: listErr, heldBefore: existed == nil && len(ents) > 0}
 	if line.fail != nil {
 		j := line.fail.f.judge(line.fail.o, line.fail.dir, code)
@@ -279,15 +284,7 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 	}
 	r.stdout = out.String()
 	res, berr := cc.build(r)
-	if a := answerable(rec, code); a != nil {
-		// A refusal a person could answer: exit 2 with data.approval, on the command's own output
-		// when it has one, else sax.approval.v1.
-		var base *clicontract.Output
-		if berr == nil && res.Data != nil {
-			base = &res
-		}
-		res, berr = approvalOutput(line, a, base), nil
-	}
+	res, berr = stoppedOutput(r, rec, code, res, berr)
 	if berr == nil {
 		berr = clicontract.Validate(res) // sax's own bug: the earlier output, not none
 	}
@@ -322,6 +319,54 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 	}
 	fmt.Fprintln(stderr, warn)
 	return r.exit
+}
+
+// stoppedOutput is the output of an operation a refusal stopped (rec, code its own exit), from
+// what its builder made (res, berr): a refusal a person could answer is exit 2 with data.approval;
+// the spend question a person answered no to is not run, R-CAP (exit 3), with no approval. Each is
+// on the command's own output when it had data, else (a config's bare sax test) on find's, else
+// on a document of its own. A hard cap that stopped a bare sax test's use before it had data is
+// R-CAP on find's output too. Whenever find failed and use's refusal is the error, a warning says
+// find failed. Any other end is res and berr as they were.
+func stoppedOutput(r contractInput, rec *refusal.Record, code int, res clicontract.Output, berr error) (clicontract.Output, error) {
+	a, no := answerable(rec, code), declinedSpend(rec, code)
+	hasData := berr == nil && res.Data != nil
+	hardCap := rec != nil && rec.Kind == refusal.KindCap && code == 3 && !hasData && r.line.find != nil
+	if a == nil && no == nil && !hardCap {
+		return res, berr
+	}
+	var base *clicontract.Output
+	switch {
+	case hasData:
+		base = &res
+	case a != nil:
+		base = stoppedTestBase(r, rec, "waiting for a person's answer: none of it ran")
+	case no != nil:
+		base = stoppedTestBase(r, rec, "you answered no: none of it ran")
+	default:
+		base = stoppedTestBase(r, rec, "the cap stopped it: none of it ran")
+	}
+	var o clicontract.Output
+	switch {
+	case a != nil:
+		o = approvalOutput(r.line, a, base)
+	case no != nil:
+		o = declinedOutput(r.line, no, base)
+	case base == nil:
+		return res, berr
+	default:
+		o = *base
+		o.Error = clicontract.NewError("R-CAP", noticeLine(rec.Notice), "")
+		o.Exit = o.Error.Exit
+	}
+	if r.line.find != nil && r.findExit != 0 {
+		w := fmt.Sprintf("find failed (exit %d): its stage and checks say what it found", r.findExit)
+		if r.probe == nil {
+			w = fmt.Sprintf("find failed (exit %d) before it wrote probe.json: its stderr says why", r.findExit)
+		}
+		o.Warnings = append(o.Warnings, w)
+	}
+	return o, nil
 }
 
 // runDirect is a command that runs nothing (sax report <folder>): its output built from the
@@ -459,6 +504,8 @@ func contractLineKey(typed []string) string {
 		return ""
 	case "fix":
 		return contractFix // --dry-run is the plan's (consentLineKey, above)
+	case "version":
+		return contractVersion // its refusals are sax.error.v1 under --format json (refusesAsContract)
 	case "test":
 	default:
 		return ""

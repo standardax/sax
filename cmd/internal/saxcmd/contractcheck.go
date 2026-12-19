@@ -17,6 +17,7 @@ import (
 	"github.com/standardax/sax/internal/clicontract"
 	"github.com/standardax/sax/internal/configv2"
 	"github.com/standardax/sax/internal/outrec"
+	"github.com/standardax/sax/internal/saxrev"
 )
 
 // envCodeOf is the environment's error code a failure's text names: an image that isn't there,
@@ -68,8 +69,12 @@ func buildDoctor(r contractInput) (clicontract.Output, error) {
 		Config string        `json:"config"`
 		Checks []doctorCheck `json:"checks"`
 	}
-	if r.exit == 2 || json.Unmarshal([]byte(strings.TrimSpace(r.stdout)), &res) != nil || res.Checks == nil {
+	// No check applying (--for find with a config) is "checks": null: data, an empty table.
+	if r.exit == 2 || json.Unmarshal([]byte(strings.TrimSpace(r.stdout)), &res) != nil || res.For == nil {
 		return clicontract.Output{}, errNoData
+	}
+	for i := range res.Checks {
+		res.Checks[i].Detail = doctorDetail(res.Checks[i].Detail)
 	}
 	subject := "this machine"
 	if res.Config != "" {
@@ -95,6 +100,13 @@ func buildDoctor(r contractInput) (clicontract.Output, error) {
 	o := clicontract.Output{Schema: clicontract.SchemaDoctor, Command: shownLine(r.line.shown), Version: saxVersion(), Exit: r.exit,
 		Data: &clicontract.Data{Header: h, Checks: rows,
 			NotTested: []clicontract.NotTested{{What: "the agents themselves", Why: "doctor runs no agent and spends nothing"}}}, Next: next}
+	if len(rows) == 0 {
+		why := "no check applies to " + strings.Join(res.For, ", ")
+		if slices.Equal(res.For, []string{"find"}) {
+			why += ": it needs no Docker and no key"
+		}
+		o.Text.Result = []string{why}
+	}
 	if r.exit != 0 {
 		msg, hints := "a check failed: each says its fix", []string{}
 		code := ""
@@ -111,6 +123,13 @@ func buildDoctor(r contractInput) (clicontract.Output, error) {
 		}
 	}
 	return o, nil
+}
+
+// doctorDetail is a check's detail as sax doctor shows it: a detail the engine wrote under sax's
+// old name says sax (sax-check doctor's own output keeps it).
+func doctorDetail(d string) string {
+	d = strings.TrimPrefix(d, oldName+": ")
+	return strings.ReplaceAll(d, "this "+oldName+" was built from a checkout", "this sax was built from a checkout")
 }
 
 // validateFolder is validate's folder: validate --live's run folder, kept; offline, none.
@@ -249,7 +268,16 @@ var helpCommands = []clicontract.HelpCommand{
 		Spends: []string{"the product's API (record)", "the crawl's provider (crawl)"}, Saves: "what each writes: sax.lock, samples, an inventory"},
 	{Name: "sax key upload", Args: "--test <id> --env <VARIABLE> --url <link>", Does: "sends a test key from this machine's environment to a hosted free test's one-time upload link, never printed",
 		Spends: []string{}, Saves: "nothing here"},
+	{Name: "sax version", Args: "[--format json]", Does: "sax's version and the commit it was built from", Spends: []string{}, Saves: "nothing"},
 	{Name: "sax help", Args: "[command|topic]", Does: "this list; a command's flags; a topic of the config's reference", Spends: []string{}, Saves: "nothing"},
+}
+
+// versionOutput is sax version --format json (sax.version.v1): the binary's version and commit.
+func versionOutput(shown []string) clicontract.Output {
+	v := saxrev.Version()
+	return clicontract.Output{Schema: clicontract.SchemaVersion, Command: shownLine(shown), Version: v.Version,
+		Data: &clicontract.Data{Header: clicontract.Header{Subject: "sax", Stages: []string{}, Harnesses: []string{}, Est: clicontract.Free()},
+			Build: &clicontract.Build{Version: v.Version, Commit: v.Commit}, NotTested: []clicontract.NotTested{}}}
 }
 
 // helpOutput is sax help --format json (sax.help.v1): every command, what it does, spends and

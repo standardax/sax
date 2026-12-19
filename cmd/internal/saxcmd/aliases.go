@@ -749,13 +749,13 @@ func shownLineAs(name string, args []string) string {
 // new name. An old form's note (deprecationNote) says it instead: a line prints one note at most.
 const binaryNote = "note: `sax-check` is now `sax`; the old name is removed in the next minor release"
 
-// noBinaryNote reports whether a command line prints no binary note: help and -version print
+// noBinaryNote reports whether a command line prints no binary note: help, version and -version print
 // only what they ask for.
 func noBinaryNote(args []string) bool {
 	if len(args) == 0 {
 		return true
 	}
-	if n, _, _, ok := flagName(args[0]); ok && n == "version" || args[0] == "help" {
+	if n, _, _, ok := flagName(args[0]); ok && n == "version" || args[0] == "help" || args[0] == "version" {
 		return true
 	}
 	return slices.ContainsFunc(args, func(a string) bool { return a == "-h" || a == "-help" || a == "--help" })

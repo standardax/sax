@@ -223,6 +223,9 @@ func checkData(d Data) []error {
 		if !slices.Contains([]string{ApprovalSpend, ApprovalLiveNotice, ApprovalApprovalCode, ApprovalAccountless, ApprovalPrices}, a.Kind) {
 			bad("approval kind %q", a.Kind)
 		}
+		if a.Answer != AnswerAll && a.Answer != AnswerAnyOne {
+			bad("approval answer %q isn't %s or %s", a.Answer, AnswerAll, AnswerAnyOne)
+		}
 		if a.CapFlag != CapFlag {
 			bad("approval cap_flag %q isn't %q", a.CapFlag, CapFlag)
 		}

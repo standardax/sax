@@ -195,7 +195,7 @@ func fixtureApprovalSpend() Output {
 	return Output{Schema: SchemaTest, Command: "sax test pick --full --harness claude-code,codex --max-usd 2 --non-interactive", Version: fixVersion, Exit: 2,
 		Error: NewError("R-APPROVAL", "est $4.76 is over the cap of $2.00", "--max-usd 2"),
 		Data: &Data{Header: Header{Subject: "sax.yaml", Stages: []string{"pick"}, Harnesses: []string{"claude-code", "codex"}, Est: Est(4.76), CapUSD: USD(2)},
-			Approval:  &Approval{Kind: ApprovalSpend, Notice: notice, RequiredFlags: []string{CapFlag}, Est: &Cost{Kind: CostEst, USD: USD(4.76)}, CapFlag: CapFlag},
+			Approval:  &Approval{Kind: ApprovalSpend, Notice: notice, RequiredFlags: []string{"-yes", CapFlag}, Answer: AnswerAnyOne, Est: &Cost{Kind: CostEst, USD: USD(4.76)}, CapFlag: CapFlag},
 			NotTested: []NotTested{{What: "everything", Why: "waiting for a person's answer: nothing ran"}}},
 		Next: []Next{{Command: "sax test pick --full --harness claude-code,codex --dry-run", What: "the plan and its estimate", Cost: Free()}}}
 }
@@ -207,7 +207,7 @@ func fixtureApprovalCode() Output {
 	return Output{Schema: SchemaApproval, Command: "sax config record", Version: fixVersion, Exit: 2,
 		Error: NewError("R-APPROVAL", "sax config record needs -approve <code>", ""),
 		Data: &Data{Header: Header{Subject: "sax.yaml", Stages: []string{"use"}, Est: Est(0.18)},
-			Approval: &Approval{Kind: ApprovalApprovalCode, Notice: notice, RequiredFlags: []string{"-approve <code>"}, Codes: []string{},
+			Approval: &Approval{Kind: ApprovalApprovalCode, Notice: notice, RequiredFlags: []string{"-approve <code>"}, Answer: AnswerAll, Codes: []string{},
 				Est: &Cost{Kind: CostEst, USD: USD(0.18)}, CapFlag: CapFlag},
 			NotTested: []NotTested{{What: "everything", Why: "waiting for a person's answer: nothing ran"}}},
 		Next: []Next{{Command: "sax config manifest", What: "what recording would run, case by case", Cost: Free()},
