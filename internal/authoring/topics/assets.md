@@ -22,6 +22,9 @@ exercise:
     requests: [{id: signup, post: 'http://localhost:3000/signup', body: {email: 'a+{{run.token}}@example.com'}}]
 ```
 
+When `prepare` runs, the starter is already a git repository with one commit of every file (sax makes it, so the
+agent's changes show as a diff): `prepare` must not run `git init` or commit.
+
 A setup folder holding an app (at any depth) needs an exercise too (`V-REPO-EXERCISE`), and so does a case that
 builds its app with `prepare` alone, or points `env` at a local app (`V-APP-NO-EXERCISE`).
 

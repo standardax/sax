@@ -1,0 +1,17 @@
+# A write proved by a state change: setup makes the starting object and saves its ID; sax reads the object before and after the agent's turn, and only the change the task asks for proves it.
+- id: ops/cancel-reminder
+  reference: cancel-reminder
+  docs: [https://acme-mail.example/docs/api-reference/emails/cancel-email]
+  task: |
+    The renewal reminder {{setup.email_id}} we scheduled for tomorrow should not go out:
+    the customer already renewed. Please cancel it.
+  setup:
+    - post: /emails
+      body: {from: 'Billing <billing@acme-mail.example>', to: ['delivered+{{run.id}}@test.acme-mail.example'], subject: Your renewal, scheduled_at: in 1 day}
+      idempotency: header:Idempotency-Key
+      save: {email_id: id}
+  verify:
+    - state: 'GET /emails/{{setup.email_id}}'
+      before: {body: {last_event: scheduled}}
+      after: {body: {last_event: canceled}}
+    - reply_mentions: [[canceled, cancelled]]

@@ -43,4 +43,4 @@ Every pass in `report.json`'s summary has a basis: `fact`, `judge_dependent`, `j
 before sax recorded proof) or `unknown` (a proving kind of evidence sax can't place beside a fact, or a deciding check
 under a branch or `when` arm in a verdict written before sax recorded whether a judge chose the arm). A deciding check
 under an arm a judge chose (a judged `when`) makes the pass judge-dependent; under arms code chose, it counts as a fact. The fact-only rate (fact-proved passes of the graded attempts) is in that summary,
-which the full check and `sax-check report` write. A case nothing proves is refused (`V-NO-PROOF`).
+which the full check and `sax report` write. A case nothing proves is refused (`V-NO-PROOF`).

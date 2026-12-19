@@ -118,7 +118,7 @@ func TestConfigCheckCompilesGuards(t *testing.T) {
 		t.Fatal(err)
 	}
 	for guard, want := range map[string]string{
-		"{name: cancels, method: POST, urls: ['api.acme-mail.example/emails/*/cancel']}": "api.acme-mail.example/emails/{id}/cancel",
+		"{name: cancels, method: POST, urls: ['api.acme-mail.example/emails/*/cancel']}":                   "api.acme-mail.example/emails/{id}/cancel",
 		"{name: big sends, method: POST, urls: ['api.acme-mail.example/emails'], when: {count: {gte: 5}}}": "the proxy can't enforce this guard",
 	} {
 		dir := t.TempDir()

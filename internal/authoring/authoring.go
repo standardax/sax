@@ -11,32 +11,36 @@ import (
 	"strings"
 )
 
-//go:embed topics/*.md examples/*.yaml skill/*.md
+//go:embed topics/*.md examples/*.yaml examples/refs skill/*.md
 var files embed.FS
 
 // SchemaVersion is the config format the guidance describes.
 const SchemaVersion = "config.v2"
 
 // Topics are the topics, in the order the index lists them.
-var Topics = []string{"flow", "brief", "config", "tasks", "verify", "proof", "exercise", "guards", "assets", "approval", "examples", "convert"}
+var Topics = []string{"flow", "brief", "config", "tasks", "verify", "proof", "references", "exercise", "guards", "assets", "approval", "examples", "convert"}
 
 // Summary is each topic's one line, for the index.
 var Summary = map[string]string{
-	"flow":     "the authoring flow: write, check, approve, record, review",
-	"brief":    "reading sax-check discover brief's brief",
-	"config":   "writing sax.yaml, start to finish",
-	"proof":    "what proves a case: facts, the exercise, criteria",
-	"verify":   "verify and advise facts, strongest first",
-	"exercise": "trying the work: exercise run or prompt, retry, go-ahead",
-	"guards":   "guards, keys and their classes",
-	"tasks":    "writing tasks in a developer's words",
-	"assets":   "starter repos and the exercise",
-	"approval": "what a person approves: consent, spend, live keys",
-	"examples": "a passing and a failing case of each shape",
-	"convert":  "converting a v1 vendor.json",
+	"flow":       "the authoring flow: write, check, approve, record, review",
+	"brief":      "reading the brief sax test <domain> writes",
+	"config":     "writing sax.yaml, start to finish",
+	"proof":      "what proves a case: facts, the exercise, criteria",
+	"verify":     "verify and advise facts, strongest first",
+	"exercise":   "trying the work: exercise run or prompt, retry, go-ahead",
+	"guards":     "guards, keys and their classes",
+	"tasks":      "writing tasks in a developer's words",
+	"assets":     "starter repos and the exercise",
+	"approval":   "what a person approves: consent, spend, live keys",
+	"references": "writing a case's reference: start.sh or app.patch",
+	"examples":   "a complete case of each shape, with its reference",
+	"convert":    "converting a v1 vendor.json",
 }
 
-var exampleRE = regexp.MustCompile(`\{\{example ([a-z-]+)\}\}`)
+var (
+	exampleRE = regexp.MustCompile(`\{\{example ([a-z-]+)\}\}`)
+	refRE     = regexp.MustCompile(`\{\{ref ([a-z-]+/[a-z.]+)\}\}`)
+)
 
 // Text is a topic's text, its examples written in.
 func Text(topic string) (string, error) {
@@ -57,7 +61,39 @@ func Text(topic string) (string, error) {
 		}
 		return "```yaml\n" + ex + "```"
 	})
+	out = refRE.ReplaceAllStringFunc(out, func(m string) string {
+		p := refRE.FindStringSubmatch(m)[1]
+		b, err := Reference(p)
+		if err != nil {
+			missing = err
+			return m
+		}
+		lang := "sh"
+		if strings.HasSuffix(p, ".patch") {
+			lang = "diff"
+		}
+		return "```" + lang + "\n" + b + "```"
+	})
 	return out, missing
+}
+
+// Reference is an example's reference file, by its path under reference/ (did-it-bounce/start.sh).
+func Reference(p string) (string, error) {
+	b, err := files.ReadFile("examples/refs/" + p)
+	return string(b), err
+}
+
+// References are the example references' paths under reference/, sorted.
+func References() []string {
+	var out []string
+	dirs, _ := files.ReadDir("examples/refs")
+	for _, d := range dirs {
+		ents, _ := files.ReadDir("examples/refs/" + d.Name())
+		for _, e := range ents {
+			out = append(out, d.Name()+"/"+e.Name())
+		}
+	}
+	return out
 }
 
 // Example is a named example's YAML: a case list, under the product in Example("base").
@@ -71,6 +107,9 @@ func Examples() []string {
 	ents, _ := files.ReadDir("examples")
 	var out []string
 	for _, e := range ents {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".yaml") {
+			continue
+		}
 		if n := strings.TrimSuffix(e.Name(), ".yaml"); n != "base" {
 			out = append(out, n)
 		}
@@ -81,11 +120,11 @@ func Examples() []string {
 // Index is the topic list, a line each.
 func Index() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "sax-check instructions <topic>: how to write a %s config (sax.yaml)\n\n", SchemaVersion)
+	fmt.Fprintf(&b, "sax help <topic>: how to write a %s config (sax.yaml)\n\n", SchemaVersion)
 	for _, t := range Topics {
 		fmt.Fprintf(&b, "  %-9s %s\n", t, Summary[t])
 	}
-	b.WriteString("\nsax-check instructions skill prints all of it: the sax-author skill.\n")
+	b.WriteString("\nsax help skill prints all of it: the sax-author skill.\n")
 	return b.String()
 }
 

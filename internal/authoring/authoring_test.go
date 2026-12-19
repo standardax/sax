@@ -46,6 +46,10 @@ func load(t *testing.T, name string, extra map[string]string) configv2.Diagnosti
 // one is refused with the code it names.
 func TestExamplesCheck(t *testing.T) {
 	repo := map[string]string{"repo/taskly/package.json": `{"name": "taskly"}`}
+	for _, p := range References() {
+		b, _ := Reference(p)
+		repo["reference/"+p] = b
+	}
 	for _, name := range Examples() {
 		ex, _ := Example(name)
 		ds := load(t, name, repo)
@@ -112,6 +116,32 @@ func TestTopicCodesExist(t *testing.T) {
 			if !strings.Contains(src.String(), `"`+m[1]+`"`) {
 				t.Errorf("%s names %s, which config check never reports", topic, m[1])
 			}
+		}
+	}
+}
+
+// TestWorkedExamples: the three worked examples (a read, a state-proved write, a build) name a reference, and
+// each reference the examples topic prints is one of the example references, so a copied case finds its folder.
+func TestWorkedExamples(t *testing.T) {
+	text, err := Text("examples")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, ref := range map[string]string{"read-pass": "did-it-bounce/start.sh", "write-state": "cancel-reminder/start.sh", "build-pass": "verify-signup/app.patch"} {
+		ex, _ := Example(name)
+		dir, _, _ := strings.Cut(ref, "/")
+		if !strings.Contains(ex, "reference: "+dir+"\n") || !slices.Contains(References(), ref) {
+			t.Errorf("%s: no reference %s", name, ref)
+		}
+		body, _ := Reference(ref)
+		if !strings.Contains(text, body) {
+			t.Errorf("the examples topic doesn't print %s", ref)
+		}
+	}
+	for _, ref := range References() {
+		body, _ := Reference(ref)
+		if strings.HasSuffix(ref, ".sh") && (!strings.Contains(body, "set -eu") || !strings.Contains(body, "--fail-with-body") || !strings.Contains(body, "sax-ref reply")) {
+			t.Errorf("%s doesn't follow the references topic's rules", ref)
 		}
 	}
 }

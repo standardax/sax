@@ -7,6 +7,9 @@
 - Name the vendor's live hosts in `no-production: {hosts: [...]}` at the top.
 - Guards are declared once at the top and a case may only add to them. Never relax, narrow or remove a guard to get
   past a refusal, and never add `allow` entries the person didn't ask for.
+- A guard URL is `host/path`. A `*` matches only as a trailing `/*` (everything under a path); for one segment in
+  the middle write `{name}`: `api.acme.example/v1/envelopes/{id}/send`, never `.../envelopes/*/send` (`config check`
+  refuses it: the proxy can't enforce it).
 - Every real key has a `class` (`test` or `live`) and a `secret` reference; never a key's value in the file.
 
 ## Detail

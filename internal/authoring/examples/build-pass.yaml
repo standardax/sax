@@ -1,5 +1,6 @@
 # A build: sax prepares and starts the starter app itself, signs a user up with a value the agent never saw, and only the app's own call to Acme Mail carrying that value proves the welcome email.
 - id: build/verify-signup
+  reference: verify-signup
   docs: [https://acme-mail.example/docs/api-reference/emails/send-email]
   repo: taskly
   prepare: [[npm, ci, --ignore-scripts, --no-audit, --no-fund]]
