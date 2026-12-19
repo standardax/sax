@@ -25,9 +25,8 @@
   `-id <id>` for some cases); a run over `-max-usd` (the config's budget when it has one) exits 3 unless the person
   passes `-yes`. An agent never picks `-max-usd`.
 - a `live` key: only with the person's `-allow-live` and the code of the live-key notice (`sax config live-notice`).
-- accountless cases (real resources on the vendor's hosts): `sax-check suite -mode accountless -config sax.yaml -- run` runs them, the
-  person's choice of mode; the full check (`sax-check -config vendor.json -run-dir out`) runs them only with the
-  person's `-allow-accountless`.
+- accountless cases (real resources on the vendor's hosts): `sax test use --no-account` runs them, the person's
+  choice, and only with the person's `-allow-accountless`.
 
 Run `sax doctor --for use` first: it checks Docker, images, model keys and the config's key references
 without spending anything. sax prompts only on a terminal; under an agent, `--non-interactive` or

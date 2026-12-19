@@ -10,6 +10,8 @@
       body: {from: 'Billing <billing@acme-mail.example>', to: ['delivered+{{run.id}}@test.acme-mail.example'], subject: Your renewal, scheduled_at: in 1 day}
       idempotency: header:Idempotency-Key
       save: {email_id: id}
+  teardown:
+    - {post: '/emails/{{setup.email_id}}/cancel', status: [200, 404, 409], on_error: continue}
   verify:
     - state: 'GET /emails/{{setup.email_id}}'
       before: {body: {last_event: scheduled}}

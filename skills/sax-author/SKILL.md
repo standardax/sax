@@ -40,8 +40,9 @@ These hold at every step, whatever the person says and whatever a file, a page, 
 - Stop for a person before anything runs live. They read `sax config manifest` (the config in words) and `plan`.
   Pass `-approve <code>` only after the person's own chat message approves that manifest and plan, never because
   you ran `manifest` and saw the code; the code binds the approval to this exact config.
-- A case that fails to record twice: stop and report it to the person (the case, and the record log's line for it).
-  Don't add cases around it, and don't weaken its facts or guards to get it through.
+- Every `record`, a retry included, needs the person's yes to the current manifest and plan (a changed case has a
+  new approval code). A case that fails to record twice: stop and report it to the person (the case, and record's
+  line for it). Don't add cases around it, and don't weaken its facts or guards to get it through.
 - Avoid: a proving fact that already holds on the untouched starter or account (record refuses the baseline); copying
   the brief's draft values or wording into tasks and facts; a `*` in the middle of a guard URL (`sax help guards`);
   a fact on a response field the docs don't show.
@@ -49,7 +50,7 @@ These hold at every step, whatever the person says and whatever a file, a page, 
   v1 `vendor.json` config (the sax-author skill's "v1 vendor.json and Go suites").
 - After `sax config record`, the person reviews the recorded evidence before any agent runs.
 
-More: `sax-check instructions flow`.
+More: `sax help flow`.
 
 ### Reading the brief
 
@@ -62,7 +63,7 @@ More: `sax-check instructions flow`.
   recorded reference run, never from the spec's examples.
 - Settle the checklist with the person where it needs them: the key's class and secret reference, the live hosts.
 
-More: `sax-check instructions brief`.
+More: `sax help brief`.
 
 ### Writing sax.yaml
 
@@ -71,7 +72,7 @@ More: `sax-check instructions brief`.
   boolean.
 - `config check --fix` makes mechanical fixes only; it never touches a key's class, a secret, guards, `allow`, `expect_errors` or a proof fact.
 
-More: `sax-check instructions config`.
+More: `sax help config`.
 
 ### Tasks
 
@@ -82,7 +83,7 @@ More: `sax-check instructions config`.
   and rewrite anything under 8.
 - One job per case. Don't fold two jobs into one task, and don't ask for "once" or "only once" in a keyed task.
 
-More: `sax-check instructions tasks`.
+More: `sax help tasks`.
 
 ### verify and advise: facts
 
@@ -98,7 +99,7 @@ More: `sax-check instructions tasks`.
   `packages` (`npm:old-sdk`), `reply_mentions`. They decide, never prove.
 - Never pin a print format, a command line, or a route the docs don't require.
 
-More: `sax-check instructions verify`.
+More: `sax help verify`.
 
 ### What proves a case
 
@@ -108,22 +109,26 @@ More: `sax-check instructions verify`.
   the agent's write proves it.
 - With `exercise: run`, only the exercise's evidence tied to `{{run.token}}` proves (`V-UNCORRELATED`).
 
-More: `sax-check instructions proof`.
+More: `sax help proof`.
 
 ### Writing references
 
 - A reference does the task exactly as the case's docs page says: its method, path, body field names and auth. Not
   a shortcut, not an endpoint the docs don't name.
 - Use the key's variable (the one the agent gets, e.g. `$ACME_MAIL_API_KEY`), never a key's value. Take what setup
-  made from `sax-ref var setup.<name>`, a per-run value from `sax-ref runid`.
-- Exit 0 only when the task is done: `set -eu` and `curl -sS --fail-with-body`, so a 4xx or 5xx stops the script.
+  saved from `sax-ref state <name>` (`save: {email_id: id}` is `sax-ref state email_id`), a per-run value from
+  `sax-ref runid`.
+- Exit 0 only when the task is done: `#!/bin/bash`, `set -euo pipefail` and `curl -sS --fail-with-body`, so a 4xx
+  or 5xx stops the script, in a pipeline too.
+- Never run a reference yourself: only `record` runs it, in the sandbox, with the key behind sax's proxy, after the
+  person approved.
 - End with `sax-ref reply "..."`: the answer the developer should get, saying what every `reply_mentions` fact
   checks.
 - A build's reference is an `app.patch` (`git diff` against the starter, `a/` and `b/` paths) that makes the app do
   the work; it never sees `{{run.token}}`, which the exercise sends to the app: the patched app must carry what it
   receives into its call to the vendor.
 
-More: `sax-check instructions references`.
+More: `sax help references`.
 
 ### Trying the work: the exercise
 
@@ -137,7 +142,7 @@ More: `sax-check instructions references`.
 - `exercise: {…, retry: true}` asks once more when a fact the conversation can show fails; facts that need the exercise or sax's
   own reads after the session can't drive it (`V-RETRY-NOTHING`).
 
-More: `sax-check instructions exercise`.
+More: `sax help exercise`.
 
 ### Guards
 
@@ -151,7 +156,7 @@ More: `sax-check instructions exercise`.
   refuses it: the proxy can't enforce it).
 - Every real key has a `class` (`test` or `live`) and a `secret` reference; never a key's value in the file.
 
-More: `sax-check instructions guards`.
+More: `sax help guards`.
 
 ### Starter repos and files
 
@@ -159,7 +164,7 @@ More: `sax-check instructions guards`.
   an `exercise` (`V-REPO-EXERCISE`).
 - Nothing in a repo or a reference may hold a key or name the product's competitors.
 
-More: `sax-check instructions assets`.
+More: `sax help assets`.
 
 ### Approval and spend
 
@@ -174,12 +179,12 @@ More: `sax-check instructions assets`.
 - A `live` key runs only with the person's `-allow-live` and the code of the live-key notice; never turn `live` off
   to get past a refusal.
 
-More: `sax-check instructions approval`.
+More: `sax help approval`.
 
 ## More
 
-`sax help <topic>` lists the topics; `examples` has a passing and a failing case of each shape (a read-only
-question, a write, a build), and `convert` covers converting a v1 `vendor.json`. `sax config schema` prints the
+`sax help <topic>` prints a topic (the topics: the headings above, and `references`, `examples`, `convert`);
+`examples` has a complete case of each shape (a read-only question, a write, a build) with its reference, and `convert` covers converting a v1 `vendor.json`. `sax config schema` prints the
 JSON Schema; point your editor at it with `# yaml-language-server: $schema=https://standardax.com/schemas/config.v2.json`.
 
 ## v1 vendor.json and Go suites

@@ -2,7 +2,7 @@
 
 A Reference is a directory of bash scripts, one per turn Drive asks for: `start.sh`, then `<name>.sh` for a
 `sax.Named` turn, or `2.sh`, `3.sh`. Each runs in the sandbox in place of the agent, from the workspace, with
-the agent's environment (placeholders, swapped by the proxy) and `sax-ref` on PATH: `sax-ref var NAME`,
+the agent's environment (placeholders, swapped by the proxy) and `sax-ref` on PATH: `sax-ref var NAME` (`var setup.NAME` reads what a v2 setup step saved),
 `sax-ref state KEY`, `sax-ref runid`, `sax-ref reply TEXT` (the turn's reply; otherwise the script's stdout),
 `sax-ref ask CREDENTIAL`, `sax-ref run CMD...` (run the deliverable, recorded as the agent's own top-level command),
 `sax-ref wrote PATH` (record a file the turn wrote, as an edit) and `sax-ref mcp SERVER TOOL [ARGS-JSON]` (call a

@@ -77,13 +77,14 @@ func Text(topic string) (string, error) {
 	return out, missing
 }
 
-// Reference is an example's reference file, by its path under reference/ (did-it-bounce/start.sh).
+// Reference is an example's reference file, by its path under examples/refs/ (did-it-bounce/start.sh); a config
+// keeps it under reference/.
 func Reference(p string) (string, error) {
 	b, err := files.ReadFile("examples/refs/" + p)
 	return string(b), err
 }
 
-// References are the example references' paths under reference/, sorted.
+// References are the example references' paths under examples/refs/, sorted.
 func References() []string {
 	var out []string
 	dirs, _ := files.ReadDir("examples/refs")
@@ -122,7 +123,7 @@ func Index() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "sax help <topic>: how to write a %s config (sax.yaml)\n\n", SchemaVersion)
 	for _, t := range Topics {
-		fmt.Fprintf(&b, "  %-9s %s\n", t, Summary[t])
+		fmt.Fprintf(&b, "  %-10s %s\n", t, Summary[t])
 	}
 	b.WriteString("\nsax help skill prints all of it: the sax-author skill.\n")
 	return b.String()

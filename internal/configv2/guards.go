@@ -106,9 +106,7 @@ func (e *expander) guard(g *Node, caseID string) {
 	if g.Has("graphql") && (g.Has("urls") || g.Has("method")) {
 		e.d.errAt(g, "V-GUARD", "a graphql guard stands alone: no method or urls", "")
 	}
-	if !e.guardURLs(g.Get("urls")) {
-		return
-	}
+	e.guardURLs(g.Get("urls")) // its errors stop the load; the rest of the guard is still checked
 	out := newObj()
 	for _, k := range g.Keys {
 		switch k {
@@ -358,15 +356,14 @@ func (e *expander) writeHosts() []string {
 // CheckPath, which pattern.Spec.Compile runs): a "*" anywhere but a trailing "/*" would be refused when
 // a run starts, so it's refused here, at its line, with the fix. "@name" references and pattern
 // objects are left to the loader's full compile of the guard (saxconfig), which config check reports too.
-func (e *expander) guardURLs(n *Node) bool {
+func (e *expander) guardURLs(n *Node) {
 	if n == nil {
-		return true
+		return
 	}
 	items := []*Node{n}
 	if n.Kind == List {
 		items = n.Items
 	}
-	ok := true
 	for _, it := range items {
 		u, isText := it.Text()
 		if !isText || it.Kind != String || strings.HasPrefix(u, "@") || strings.Contains(u, "://") {
@@ -381,13 +378,13 @@ func (e *expander) guardURLs(n *Node) bool {
 			continue
 		}
 		fix := "write host/path as the proxy reads it: a trailing /* for everything under a path, {name} for one segment"
-		if f, whole := segmentFix(host, path); whole {
+		if pattern.CheckHost(host) != nil {
+			fix = "write the host alone, or with a port from 1 to 65535"
+		} else if f, whole := segmentFix(host, path); whole {
 			fix = "write {name} for one segment in the middle: " + f
 		}
 		e.d.errAt(it, "V-GUARD", fmt.Sprintf("the proxy can't enforce the guard URL %s: %v", u, err), fix)
-		ok = false
 	}
-	return ok
 }
 
 // segmentFix is host/path with each whole path segment "*" before the last one written as {id}

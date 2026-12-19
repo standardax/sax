@@ -68,7 +68,7 @@ func Skill() (string, error) {
 		if i > 0 {
 			rules.WriteString("\n\n")
 		}
-		fmt.Fprintf(&rules, "### %s\n\n%s\n\nMore: `sax-check instructions %s`.", title(t), r, t)
+		fmt.Fprintf(&rules, "### %s\n\n%s\n\nMore: `sax help %s`.", title(t), r, t)
 	}
 	out := strings.NewReplacer(
 		"{{hard-rules}}", strings.TrimSpace(string(hard)),

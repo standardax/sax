@@ -14,8 +14,9 @@
 - Stop for a person before anything runs live. They read `sax config manifest` (the config in words) and `plan`.
   Pass `-approve <code>` only after the person's own chat message approves that manifest and plan, never because
   you ran `manifest` and saw the code; the code binds the approval to this exact config.
-- A case that fails to record twice: stop and report it to the person (the case, and the record log's line for it).
-  Don't add cases around it, and don't weaken its facts or guards to get it through.
+- Every `record`, a retry included, needs the person's yes to the current manifest and plan (a changed case has a
+  new approval code). A case that fails to record twice: stop and report it to the person (the case, and record's
+  line for it). Don't add cases around it, and don't weaken its facts or guards to get it through.
 - Avoid: a proving fact that already holds on the untouched starter or account (record refuses the baseline); copying
   the brief's draft values or wording into tasks and facts; a `*` in the middle of a guard URL (`sax help guards`);
   a fact on a response field the docs don't show.
@@ -40,6 +41,6 @@ The flow, start to finish:
    `criteria`, with no `-max-usd`: it needs the person's yes. `-case <id>` records one case again.
 6. A case that didn't record says why in record's output: its reference exited non-zero (the reference is wrong, or
    the docs are), a fact didn't hold for the reference (fix the fact or the reference, from the docs page), or a
-   proving fact already held on the baseline (it proves nothing: prove the change instead). Two failed tries: stop
-   and report.
+   proving fact already held on the baseline (it proves nothing: prove the change instead). Fix it, and ask the person
+   to approve and record again; after two failures, stop and report.
 7. The person reviews the samples; then `sax test use` runs agents.

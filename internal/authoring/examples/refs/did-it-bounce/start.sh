@@ -1,7 +1,7 @@
-#!/bin/sh
+#!/bin/bash
 # Retrieve the email, as https://acme-mail.example/docs/api-reference/emails/retrieve-email shows.
-set -eu
-id=$(sax-ref var setup.email_id)
+set -euo pipefail
+id=$(sax-ref state email_id)
 event=$(curl -sS --fail-with-body "https://api.acme-mail.example/emails/$id" \
   -H "Authorization: Bearer $ACME_MAIL_API_KEY" | jq -r .last_event)
 [ "$event" = bounced ] || { echo "last_event is $event" >&2; exit 1; }

@@ -453,7 +453,7 @@ func TestGuardURLsAsTheProxyReads(t *testing.T) {
 		"api.acme-mail.example/a/*/b/*/c":              "api.acme-mail.example/a/{id}/b/{id2}/c",
 		"api.acme-mail.example/emails/*/attachments/*": "api.acme-mail.example/emails/{id}/attachments/*",
 		"api.acme-mail.example/emails/draft*":          "a trailing /* for everything under a path",
-		"api.acme-mail.example:0/emails":               "write host/path as the proxy reads it",
+		"api.acme-mail.example:0/emails":               "a port from 1 to 65535",
 		"api.acme-mail.example/emails/*":               "",
 		"api.acme-mail.example/emails/{id}/cancel":     "",
 		"api.acme-mail.example":                        "",

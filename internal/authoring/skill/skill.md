@@ -20,8 +20,8 @@ of it): `sax help <topic>` has the detail and examples for each part below.
 
 ## More
 
-`sax help <topic>` lists the topics; `examples` has a passing and a failing case of each shape (a read-only
-question, a write, a build), and `convert` covers converting a v1 `vendor.json`. `sax config schema` prints the
+`sax help <topic>` prints a topic (the topics: the headings above, and `references`, `examples`, `convert`);
+`examples` has a complete case of each shape (a read-only question, a write, a build) with its reference, and `convert` covers converting a v1 `vendor.json`. `sax config schema` prints the
 JSON Schema; point your editor at it with `# yaml-language-server: $schema=https://standardax.com/schemas/config.v2.json`.
 
 {{v1-and-go}}
