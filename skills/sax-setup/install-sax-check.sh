@@ -139,8 +139,9 @@ listed "$asset" "$want"
 listed "$sax_asset" "$sax_want"
 
 # Each is downloaded straight to its stage beside its place and hashed there; only once both match are they renamed
-# onto their places: the file checked is the file installed, and a failed check or an interrupted install leaves
-# neither binary changed.
+# onto their places: the file checked is the file installed, and a failed check or an interrupted download leaves
+# neither binary changed. A rename that fails after the first (rare: the stages sit beside their places) is said,
+# exit 1, as a mixed install to redo.
 check() {
 	out=$($sumcmd <"$2") || no_binary "$sumcmd failed"
 	got=$(printf '%s\n' "$out" | awk '{ print $1 }' | tr 'A-F' 'a-f')
@@ -160,7 +161,10 @@ chmod 755 "$stage" "$sax_stage"
 trap '' HUP INT TERM
 mv -f "$sax_stage" "$sax/.bin/sax"
 sax_stage=
-mv -f "$stage" "$sax/.bin/sax-check"
+mv -f "$stage" "$sax/.bin/sax-check" || {
+	echo "install-sax-check: installed sax $tag but couldn't put sax-check in place: run this script again" >&2
+	exit 1
+}
 stage=
 trap 'exit 1' HUP INT TERM
 for b in sax sax-check; do
