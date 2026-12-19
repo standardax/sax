@@ -16,8 +16,10 @@ import (
 )
 
 // A vendor's rate-limit refusal that the run's own traffic didn't cause: the account's other traffic (other attempts
-// on the same key, setup, earlier runs in the same window) used the limit up, which is the test's fault, so it voids
-// a failed run. It's the agent's only when the agent's own burst inside the attempt explains it.
+// on the same key, setup, earlier runs in the same window) used the limit up, which is the test's fault. It voids a
+// failed run only when the failure plausibly follows from it (rateLimitCause); otherwise it's shown and the run is
+// graded on its evidence. A refusal is the agent's when the run's own burst inside the attempt explains it, or when it
+// continues a throttle the agent's own burst set off.
 
 // burstWindow and burstRequests are the agent's own burst: burstRequests of its requests to the host within
 // burstWindow, the refusal included.
@@ -26,34 +28,92 @@ const (
 	burstRequests = 10
 )
 
-// rateLimitFault is the void fault for the first 429 on each of the product's hosts that the agent didn't cause alone
-// (agentBurst), judging only a host's first 429 (a later one may be the same throttle the agent's own burst set off,
-// after a backoff past the window); none in a keyless run, where every answer is the vendor's to a key it doesn't know.
+// continueSlack is added to a throttle's bound (the window that tripped, or the wait the refusal gave) for a refusal
+// to continue it: the vendor's clock and ours differ a little.
+const continueSlack = time.Second
+
+// A judged 429: the stream index of a refusal on the product's hosts and whether the run's own traffic explains it.
+type judged429 struct {
+	i    int
+	host string
+	n    int // the run's requests to the host in burstWindow up to it, the refusal included
+	ours bool
+}
+
+// judge429s judges every 429 the product's hosts answered the run with, in the order sent (none in a keyless run,
+// where every answer is the vendor's to a key it doesn't know; never an edge's bot wall). A refusal is the run's own
+// when its burst explains it (agentBurst), or when it continues a throttle such a refusal set off on the same host:
+// sent within that refusal's bound (the window that tripped, or the wait it gave when longer, plus continueSlack),
+// with no answer from the vendor on the host but 429s since. Otherwise it's ours: other traffic used the limit up.
+func judge429s(stream []streamReq, hosts []string) []judged429 {
+	type throttle struct {
+		at, bound time.Duration
+	}
+	open := map[string]*throttle{}
+	var out []judged429
+	for i, sq := range stream {
+		q := sq.q
+		host := rateLimitHost(q, hosts)
+		if host == "" {
+			continue
+		}
+		if q.Status != 429 || edgeRefusal(q) {
+			if q.Status != 429 && reachedVendor(q) {
+				delete(open, host) // the vendor answered on the merits: any throttle has ended
+			}
+			continue
+		}
+		n, tripped := agentBurst(stream, i, host)
+		j := judged429{i: i, host: host, n: n}
+		switch {
+		case tripped > 0:
+			open[host] = &throttle{at: q.At, bound: max(tripped, retryAfter(q.RespHeader)) + continueSlack}
+		case open[host] != nil && q.At-open[host].at <= open[host].bound:
+			// Still the agent's own throttle: measured from the refusal that set it off, never extended by this one.
+		default:
+			j.ours = true
+		}
+		out = append(out, j)
+	}
+	return out
+}
+
+// rateLimitFault is the fault for the 429s on the product's hosts that the run's own traffic doesn't explain
+// (judge429s), every host's, each cited (at most 20); false when there's none. Its effect is void until the grader
+// knows whether one of them caused the failure (settleRateLimit).
 func rateLimitFault(rr *rec.Record, hosts []string) (verdict.Fault, bool) {
 	if rr.Keyless != nil {
 		return verdict.Fault{}, false
 	}
-	seen := map[string]bool{}
 	stream := requestStream(rr)
-	for i, sq := range stream {
-		q := sq.q
-		host := rateLimitHost(q, hosts)
-		if host == "" || q.Status != 429 || seen[host] || edgeRefusal(q) {
+	var ev []verdict.Event
+	var first *judged429
+	for _, j := range judge429s(stream, hosts) {
+		if !j.ours {
 			continue
 		}
-		seen[host] = true
-		n, alone := agentBurst(stream, i, host)
-		if alone {
-			continue
+		if first == nil {
+			first = &j
 		}
-		note := fmt.Sprintf("the vendor rate-limited the agent on %s when it had sent %s there in %s, the refused one included: the account's other traffic "+
-			"(other attempts on the same key, setup, earlier runs) used the limit up; run fewer attempts on the key at once",
-			host, plural(n, "request"), burstWindow)
-		return verdict.Fault{Kind: verdict.FaultSetup, Subkind: verdict.SubRateLimit, Effect: verdict.FaultVoid, Note: note,
-			Evidence: []verdict.Event{sq.ref}}, true
+		if len(ev) < maxRateLimitEvidence {
+			ev = append(ev, stream[j.i].ref)
+		}
 	}
-	return verdict.Fault{}, false
+	if first == nil {
+		return verdict.Fault{}, false
+	}
+	return verdict.Fault{Kind: verdict.FaultSetup, Subkind: verdict.SubRateLimit, Effect: verdict.FaultVoid, Note: rateLimitNote(*first), Evidence: ev}, true
 }
+
+// rateLimitNote says, in words, what a 429 of ours was.
+func rateLimitNote(j judged429) string {
+	return fmt.Sprintf("the vendor rate-limited the agent on %s when it had sent %s there in %s, the refused one included: the account's other traffic "+
+		"(other attempts on the same key, setup, earlier runs) used the limit up; run fewer attempts on the key at once",
+		j.host, plural(j.n, "request"), burstWindow)
+}
+
+// maxRateLimitEvidence is how many 429s the rate-limit fault cites.
+const maxRateLimitEvidence = 20
 
 // rateLimitHost is q's host, lower-cased, when q is one of the agent's own requests to one of hosts (or a subdomain)
 // that left sax and wasn't a CONNECT; "" otherwise.
@@ -86,8 +146,9 @@ func requestStream(rr *rec.Record) []streamReq {
 		for i, q := range rr.Exercise.Requests {
 			out = append(out, streamReq{q, verdict.Event{Kind: "exercise_request", Index: i}})
 		}
-		slices.SortStableFunc(out, func(a, b streamReq) int { return cmp.Compare(a.q.At, b.q.At) })
 	}
+	// A line is written when its request ends: sorted by when each was sent.
+	slices.SortStableFunc(out, func(a, b streamReq) int { return cmp.Compare(a.q.At, b.q.At) })
 	return out
 }
 
@@ -95,8 +156,9 @@ func requestStream(rr *rec.Record) []streamReq {
 // the vendor in the window before the 429 at index i, the 429 included, and reports whether they explain it:
 // burstRequests within burstWindow, or more than a limit the answer states (rateLimitsOf) within that limit's window.
 // Under a limit of L the run's own L-th request is let through, so the refusal is its alone only when it had already
-// sent L before it.
-func agentBurst(stream []streamReq, i int, host string) (n int, alone bool) {
+// sent L before it. tripped is the window of the stated limit that explains it, the shortest first, or for the burst
+// rule unnamedWindow; 0 when nothing does.
+func agentBurst(stream []streamReq, i int, host string) (n int, tripped time.Duration) {
 	at := stream[i].q.At
 	count := func(w time.Duration) int {
 		c := 0
@@ -112,15 +174,15 @@ func agentBurst(stream []streamReq, i int, host string) (n int, alone bool) {
 		return c
 	}
 	n = count(burstWindow)
-	if n >= burstRequests {
-		return n, true
-	}
 	for _, l := range rateLimitsOf(stream[i].q.RespHeader, stream[i].q.RespBody) {
 		if count(l.window) > l.limit {
-			return n, true
+			return n, l.window
 		}
 	}
-	return n, false
+	if n >= burstRequests {
+		return n, unnamedWindow // a limit the vendor didn't state: its window is a guess, the common minute
+	}
+	return n, 0
 }
 
 // A stated rate limit: at most limit requests in window.

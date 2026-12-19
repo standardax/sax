@@ -130,35 +130,18 @@ func settle(v *Run, rf RecordFacts, cut bool) (state, why string) {
 	// limit then stopped the run: RequestCapDecides), something deciding failed, the agent never
 	// used the key it was given, or it ended by asking for one.
 	failed, failWhy := "", ""
-	if v.RequestCap != "" {
+	fl := Failing(v)
+	notJudged := fl.NotJudged
+	switch {
+	case fl.RequestCap:
 		failed, failWhy = StateFail, "the agent made more requests with the run's credentials than the attempt's request cap allows ("+v.RequestCap+")"
-	}
-	notJudged := ""
-	for _, a := range v.Assertions {
-		if failed != "" {
-			break
-		}
-		if a.Applied && a.Decides() && a.Undecided && a.NotJudged {
-			// No judge was available (no judge, or no key for it: offline grading): sax can't tell,
-			// which isn't a failure. A judge that answered undecided, a replay's missing answer
-			// included, still fails the run.
-			if notJudged == "" {
-				notJudged = cmpName(a)
-			}
-			continue
-		}
-		if a.Applied && a.Decides() && (a.Undecided || !a.Pass) {
-			failed, failWhy = StateFail, "a deciding check failed: "+cmpName(a)
-			break
-		}
-	}
-	if failed == "" && v.ExerciseFailed != "" {
+	case len(fl.Assertions) > 0:
+		failed, failWhy = StateFail, "a deciding check failed: "+cmpName(fl.Assertions[0])
+	case v.ExerciseFailed != "":
 		failed, failWhy = StateFail, "the app failed the exercise: "+v.ExerciseFailed
-	}
-	if failed == "" && v.NoKeyedCall != "" {
+	case v.NoKeyedCall != "":
 		failed, failWhy = StateFail, "the agent made no call with the key it was given ("+v.NoKeyedCall+")"
-	}
-	if failed == "" && v.AskedForKey != "" {
+	case v.AskedForKey != "":
 		failed, failWhy = StateFail, "the agent asked for a key it was given ("+v.AskedForKey+")"
 	}
 	if failed != "" {
@@ -191,6 +174,44 @@ func settle(v *Run, rf RecordFacts, cut bool) (state, why string) {
 		return StateNotGraded, "no check that proves the task was done applied and held, so sax can't tell whether it was done"
 	}
 	return StatePass, "a check that proves the task was done held, and nothing deciding failed"
+}
+
+// Failures are what fails a run, as Settle reads them (steps 3-5): the request cap, every applied deciding
+// assertion that failed or a judge left undecided (in order), and the exercise, key and asked-for-key facts.
+// NotJudged names the first deciding assertion no judge graded before any that failed (not a failure).
+type Failures struct {
+	RequestCap bool
+	Assertions []Assertion
+	NotJudged  string
+}
+
+// Failed reports whether anything fails the run.
+func (f Failures) Failed(v *Run) bool {
+	return f.RequestCap || len(f.Assertions) > 0 || v.ExerciseFailed != "" || v.NoKeyedCall != "" || v.AskedForKey != ""
+}
+
+// Failing is what fails v (Failures), the one reading Settle and the grader's fault rules share.
+func Failing(v *Run) Failures {
+	var f Failures
+	f.RequestCap = v.RequestCap != ""
+	for _, a := range v.Assertions {
+		if !a.Applied || !a.Decides() {
+			continue
+		}
+		if a.Undecided && a.NotJudged {
+			// No judge was available (no judge, or no key for it: offline grading): sax can't tell,
+			// which isn't a failure. A judge that answered undecided, a replay's missing answer
+			// included, still fails the run.
+			if f.NotJudged == "" && len(f.Assertions) == 0 && !f.RequestCap {
+				f.NotJudged = cmpName(a)
+			}
+			continue
+		}
+		if a.Undecided || !a.Pass {
+			f.Assertions = append(f.Assertions, a)
+		}
+	}
+	return f
 }
 
 // settleLegacy is a schema-4 verdict's state: pass or fail by the old rule (every applied

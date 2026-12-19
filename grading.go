@@ -46,6 +46,14 @@ func gradeFacts(r *Record, c Case, s *Suite, st *judgeState, v *verdict.Run) {
 			v.Incomplete = f.Note
 		}
 	}
+	keyFacts(r, c, v)
+	// Last, once every failure is known: whether a 429 of our own load caused the run's.
+	settleRateLimit(r, productHosts(c, s), v)
+}
+
+// keyFacts sets v's NoKeyedCall and AskedForKey: a keyed run's, with the credentials the agent was given.
+func keyFacts(r *Record, c Case, v *verdict.Run) {
+	rr := r.r
 	given := givenCredentials(rr, c)
 	if v.Keyless || len(given) == 0 {
 		return

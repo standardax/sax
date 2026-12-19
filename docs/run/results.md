@@ -33,17 +33,14 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
   6. **`fail`**: a keyed run whose final reply asks for a credential the case gave it (`asked_for_key`).
   7. **`void`** in place of a failure from 3 to 6 when the run shows a fault of the test's own (`faults` with
      `effect: "void"`): a guard that protects the account blocked the agent, the vendor spend cap refused a
-     request, the vendor answered the agent 429 when the agent's own requests to that host don't explain it (fewer than 10
-     in the 10 seconds up to it, and before it fewer than a limit the answer states in that limit's window: `RateLimit-Limit`, `X-RateLimit-Limit` or
-     `X-Rate-Limit-Limit`, bare or with a `-Second`, `-Minute`, `-Hour`, `-Day`, `-Window` or `-Requests` suffix (`-Month`, `-Year` and `-Tokens` aren't read), each
-     `RateLimit-Policy` item with a quota and `w=`; a bare limit takes its own or its policy item's `w=`, else a minute, or the wait the answer gives (`Retry-After` or `X-Retry-After`, in seconds) when that's longer; a limit per window of a size it doesn't name (`-Window`) takes the wait, at least a second, else a minute; a window the 429's body names in words (`per second`, `per minute`, `per hour` or `per day`, one unit only) is the window of every limit whose header names none; requests the vendor's API never saw (no answer, a failed lookup, the proxy's own 502, `fix`'s cassette, an edge's bot wall) aren't counted: other attempts on the same key, setup or earlier runs used the limit up; `setup/rate limit`; never in a keyless run, nor for an edge's bot wall), the proxy couldn't swap a stand-in key where it was declared, sax refused a response it couldn't
+     request, a 429 of our own load caused the failure ([rate limits](#rate-limits); `setup/rate limit`), the proxy couldn't swap a stand-in key where it was declared, sax refused a response it couldn't
      read, the agent's client rejected sax's certificate and never reached the API, sax killed the program a
      deciding check read (the deliverable's last run, or a process a `processes` check with `exit` read) while the
      agent's turn ran (`setup/process killed`), a turn carried a template action unrendered, `fix`'s cassette answered
      a URL off the product's hosts and docs root that the agent read again at least twice more with its first answer
      (`setup/stale replay`: a request catcher it polled, in a record made before repeated reads were live). A block by a guard the grading config doesn't have, or whose method and URLs (its conditions aside) no longer cover the request, is the old test's too (`setup/stale guard`: a record judged again with a newer config); a run's own guards never make one. A fault never turns a pass or a not graded run void. World.Prepare's requests (sax's own MCP `tools/list` among them) show only the test's own faults, never a shown one, and never the rate limit. Shown faults (`effect: "shown"`: a key
      placed where the credential doesn't declare it, a host of the product's outside the key's scope that answered (a guess answered 404 or 410, or no answer, isn't one), a request
-     sax refused as ambiguous, a lookup failure or upstream 502) are reported and change nothing.
+     sax refused as ambiguous, a lookup failure or upstream 502, a 429 of our own load that didn't cause the failure) are reported and change nothing.
   8. **`not_graded`**: a keyless run, a run whose deciding check no judge graded (offline grading without a judge's
      key), and any run in which no deciding requirement that proves the task applied and
      held ([what proves a task](../check/config-suites.md#what-proves-a-task)), a verdict that decided nothing
@@ -81,6 +78,41 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
   `judge_unpriced` names a judge model the price table lacks), `cost_usd` their sum, `vendor_usd` what it spent on
   the product through declared charges, and `grade_vendor_usd` grading's part of it when the case gives grading its own
   allowance (`Limits.GradeVendorUSD`). `judge` over a saved run adds its usage to `judgments.json`, not to `record.json`; the new `verdict.json` keeps the earlier one's notes about the run (its turns' tokens, vendor spend, redaction), with the new judging's usage in place of the earlier judging's.
+
+### Rate limits
+
+Every 429 the product's hosts answered the run with (the agent's own requests and
+the exercised app's; never in a keyless run, nor an edge's bot wall) is judged, in the order sent:
+
+- **The run's own** when its own requests to that host, the refusal included, explain it: 10 in the 10 seconds up
+  to it, or more than a limit the answer states in that limit's window. Limits read: `RateLimit-Limit`,
+  `X-RateLimit-Limit` or `X-Rate-Limit-Limit`, bare or with a `-Second`, `-Minute`, `-Hour`, `-Day`, `-Window` or
+  `-Requests` suffix (`-Month`, `-Year` and `-Tokens` aren't), and each `RateLimit-Policy` item with a quota and
+  `w=`. A bare limit takes its own or its policy item's `w=`, else a minute, or the wait the answer gives
+  (`Retry-After` or `X-Retry-After`, in seconds) when that's longer; a limit per window of a size it doesn't name
+  (`-Window`) takes the wait, at least a second, else a minute; a window the 429's body names in words (`per
+  second`, `per minute`, `per hour` or `per day`, one unit only) is the window of every limit whose header names
+  none. Requests the vendor's API never saw (no answer, a failed lookup, the proxy's own 502, `fix`'s cassette, an
+  edge's bot wall) aren't counted.
+- **The run's own too** when it continues a throttle the run's own refusal set off on that host: sent within that
+  refusal's window that tripped (a minute for the 10-in-10 s rule), or its wait when longer, plus a second, with no
+  answer from the vendor on the host but 429s since. An agent still refused after backing off inside its own
+  window isn't voided.
+- **Ours** otherwise: other attempts on the same key, setup or earlier runs used the limit up.
+
+A 429 of ours voids a failed run (`setup/rate limit`, `effect: "void"`) only when the failure plausibly follows from
+it: (a) a failing deciding code check's evidence (its matched or witness events) is the refused request, or (b)
+the refused operation never got an answer later: no later request from the same side (the exercised app's for the
+app's) and the same client (its User-Agent's product) on the same operation (method, host, path, query, and body,
+a JSON body compared without the IDs, nonces and timestamps a client makes up on each try) that the vendor
+answered with anything but a 429 or a 5xx. In a case with an exercise, only the app's 429s count for (b), and in a
+case that asks the agent to try the work, only those in its try and retry turns. Otherwise the fault is shown and
+the run is graded on its evidence: the attempt recovered, or failed on something the refused request doesn't
+explain. A run that passed, or failed its request cap, has no failure a 429 caused. The fault cites the 429s of
+ours (at most 20), the causing one first, and its note says why it voids or doesn't. Not covered: a record holds
+no request's duration, so a refusal that arrived at the proxy before the concurrent requests that used the limit
+reads as ours; a call refused while the agent built a plain case (no exercise, no try turn) and never retried
+voids a failure even when the agent moved on.
 
 ## selection.json
 
