@@ -25,6 +25,7 @@ import (
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/refusal"
 	"github.com/standardax/sax/internal/runfiles"
+	"github.com/standardax/sax/internal/runner"
 	"github.com/standardax/sax/internal/suite"
 	"github.com/standardax/sax/internal/verdict"
 	"github.com/standardax/sax/saxconfig"
@@ -322,7 +323,7 @@ func baselineWhy(v verdict.Run, r *rec.Record, err error, exercised bool) string
 // referenceFailures are how the runner words a reference's own failure (internal/runner/reference.go): its script
 // exited non-zero, its app.patch didn't apply or its preparation failed, or it has no script for a turn. The run's
 // incomplete reason carries them, with a redacted, bounded tail of the script's output.
-var referenceFailures = []string{"the reference script ", "the reference's ", "the Reference has no script"}
+var referenceFailures = []string{runner.RefScriptFailed, runner.RefOwnFailed, runner.RefNoScript}
 
 // referenceFailed is the reference's own failure from a void verdict's reason (already redacted and bounded), and
 // whether it was one: a void the reference caused isn't the test's infrastructure failing, though the verdict

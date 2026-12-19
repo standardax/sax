@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/standardax/sax"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/verdict"
 )
@@ -43,5 +44,14 @@ func TestReferenceWhyKeyBinding(t *testing.T) {
 		if why := run(a); strings.Contains(why, "key: false") {
 			t.Errorf("%s %q: %q", a.Kind, a.Description, why)
 		}
+	}
+}
+
+// keyHint reads the key binding from a check's description: the suite's own wording of a request filter bound to a
+// credential must keep saying "using the credential ".
+func TestKeyBindingWording(t *testing.T) {
+	d := sax.Requests{}.Using(sax.Credential{Name: "print"}).Describe()
+	if !strings.Contains(d, "using the credential ") {
+		t.Errorf("a request filter bound to a credential reads %q: keyHint looks for \"using the credential \"", d)
 	}
 }
