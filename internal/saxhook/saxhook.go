@@ -148,6 +148,11 @@ var (
 	// EvidenceRubricSHA256 is the SHA-256 of the evidence judge's instructions and a rubric it was
 	// asked, as sent (what verdict.JudgeRun's RubricSHA256 binds): a format-2 import checks it.
 	EvidenceRubricSHA256 func(rubric string) string
+
+	// GuardUnsupported says why the proxy can't enforce g (a sax.Guard) as a run would compile it,
+	// "" when it can: package sax's guardUnsupported, so a config's loader can report a guard a run
+	// would refuse (config check) without refusing to load it (reports and regrades of old runs).
+	GuardUnsupported func(g any) string
 )
 
 // ToolCall is a tool call for CaseEngine.Blocks.

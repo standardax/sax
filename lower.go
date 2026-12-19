@@ -862,6 +862,10 @@ func patternsUnsupported(c Case) []string {
 	return out
 }
 
+func init() {
+	saxhook.GuardUnsupported = func(g any) string { return guardUnsupported(hookArg[Guard](g, "GuardUnsupported")) }
+}
+
 // guardUnsupported says what part of g this build can't enforce, or "". Enforcing only part of a
 // guard could let through a request the case meant to block, so such a guard is refused whole.
 // A guard named like one of sax's refusal kinds ("vendor spend cap", "ambiguous query"…) is

@@ -108,3 +108,43 @@ func TestFindConfig(t *testing.T) {
 		t.Errorf("two configs: %v", err)
 	}
 }
+
+// TestConfigCheckCompilesGuards: config check compiles every guard as a run's proxy would, so a guard a
+// run would refuse is an error at check time, at its line: a mid-path "*" (with {id} as the fix) and a
+// condition outside the proxy's matchers.
+func TestConfigCheckCompilesGuards(t *testing.T) {
+	b, err := os.ReadFile("../../../examples/v2/acme-mail/sax.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for guard, want := range map[string]string{
+		"{name: cancels, method: POST, urls: ['api.acme-mail.example/emails/*/cancel']}": "api.acme-mail.example/emails/{id}/cancel",
+		"{name: big sends, method: POST, urls: ['api.acme-mail.example/emails'], when: {count: {gte: 5}}}": "the proxy can't enforce this guard",
+	} {
+		dir := t.TempDir()
+		cfg := strings.Replace(string(b), "\nguards:\n", "\nguards:\n  - "+guard+"\n", 1)
+		if !strings.Contains(cfg, guard) {
+			t.Fatal("the example has no guards: line to add the guard under")
+		}
+		for _, f := range []string{"tests.yaml", "samples/ops-did-it-bounce.json"} {
+			src, err := os.ReadFile(filepath.Join("../../../examples/v2/acme-mail", f))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, f)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, f), src, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(dir, "sax.yaml"), []byte(cfg), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var out, errb bytes.Buffer
+		code := run(t.Context(), []string{"config", "check", "-config", filepath.Join(dir, "sax.yaml")}, &out, &errb)
+		if code != 1 || !strings.Contains(out.String(), "V-GUARD") || !strings.Contains(out.String(), want) || !strings.Contains(out.String(), "sax.yaml:") {
+			t.Errorf("%s: %d %q %q", guard, code, out.String(), errb.String())
+		}
+	}
+}

@@ -106,6 +106,9 @@ func (e *expander) guard(g *Node, caseID string) {
 	if g.Has("graphql") && (g.Has("urls") || g.Has("method")) {
 		e.d.errAt(g, "V-GUARD", "a graphql guard stands alone: no method or urls", "")
 	}
+	if !e.guardURLs(g.Get("urls")) {
+		return
+	}
 	out := newObj()
 	for _, k := range g.Keys {
 		switch k {
@@ -349,4 +352,62 @@ func (e *expander) writeHosts() []string {
 		}
 	}
 	return hosts
+}
+
+// guardURLs checks a guard's host/path URLs as the proxy compiles them (pattern.CheckHost and
+// CheckPath, which pattern.Spec.Compile runs): a "*" anywhere but a trailing "/*" would be refused when
+// a run starts, so it's refused here, at its line, with the fix. "@name" references and pattern
+// objects are left to the loader's full compile of the guard (saxconfig), which config check reports too.
+func (e *expander) guardURLs(n *Node) bool {
+	if n == nil {
+		return true
+	}
+	items := []*Node{n}
+	if n.Kind == List {
+		items = n.Items
+	}
+	ok := true
+	for _, it := range items {
+		u, isText := it.Text()
+		if !isText || it.Kind != String || strings.HasPrefix(u, "@") || strings.Contains(u, "://") {
+			continue
+		}
+		host, path, hasPath := strings.Cut(u, "/")
+		err := pattern.CheckHost(host)
+		if err == nil && hasPath {
+			err = pattern.CheckPath("/" + path)
+		}
+		if err == nil {
+			continue
+		}
+		fix := "write host/path as the proxy reads it: a trailing /* for everything under a path, {name} for one segment"
+		if f, whole := segmentFix(host, path); whole {
+			fix = "write {name} for one segment in the middle: " + f
+		}
+		e.d.errAt(it, "V-GUARD", fmt.Sprintf("the proxy can't enforce the guard URL %s: %v", u, err), fix)
+		ok = false
+	}
+	return ok
+}
+
+// segmentFix is host/path with each whole path segment "*" before the last one written as {id}
+// ({id2}, ...), and whether every "*" the proxy refuses was such a segment.
+func segmentFix(host, path string) (string, bool) {
+	segs := strings.Split(path, "/")
+	n := 0
+	for i, sg := range segs {
+		if i == len(segs)-1 && sg == "*" {
+			continue // the trailing /* the proxy reads as a wildcard
+		}
+		if sg == "*" {
+			n++
+			segs[i] = "{id}"
+			if n > 1 {
+				segs[i] = fmt.Sprintf("{id%d}", n)
+			}
+		} else if strings.Contains(sg, "*") {
+			return "", false
+		}
+	}
+	return host + "/" + strings.Join(segs, "/"), n > 0
 }
