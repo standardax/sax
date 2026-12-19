@@ -51,22 +51,22 @@ One set of verbs works across the stages ([commands](docs/check/commands.md); th
 
 ## Quick start
 
-If you are starting fresh, `skills/sax-setup/SKILL.md` walks through the steps in order of rising setup and spend, stopping for approval at each one (or jump to any step, or [write your own config](#write-your-own-config)):
+Starting fresh? The `sax` skill ([skills/sax/SKILL.md](skills/sax/SKILL.md)) guides your coding agent one approval at a time (or run by hand below, or [write your own config](#write-your-own-config)):
 
-1. **Static check**: $0, seconds, no Docker or keys.
-2. **Keyless + pick report**: paid, under a spend cap you approve.
-3. **Keyed pass**: needs an API key for your product's sandbox.
-4. **Edit and prove a fix**: paired A/B runs until the result settles.
+1. **Map and pick goals ($0):** read-only check of docs, API and MCP, with product/business goal suggestions.
+2. **Free test ($0, no account):** hosted `find`, `pick` and `use` (falls back to the local `find` probe if hosted isn't open).
+3. **Report and top fix:** findings verified against code and docs, ranked by impact.
+4. **Fix and verify:** apply the top fix, prove `use` with `sax fix` or `re-check` `find`/`pick` once live, or run locally ([sax-setup](skills/sax-setup/SKILL.md), [sax-fix](skills/sax-fix/SKILL.md)).
 
 ### With a coding agent
 
-Paste one line into your coding agent:
+Paste one line into your coding agent inside your repo ([more](skills/sax/prompt.md)):
 
 ```text
-Clone https://github.com/standardax/sax into a separate folder, read skills/sax-setup/SKILL.md there, and run the free static check for <URL>. Show me the findings and ask before spending.
+Test my product with Standard AX: https://raw.githubusercontent.com/standardax/sax/main/skills/sax/SKILL.md
 ```
 
-The agent installs sax (the release binary is still named `sax-check`), writes `sax/vendor.json` in your project, runs the free probe first, and guides you through the full check, keyed pass, and [sax-fix](skills/sax-fix/SKILL.md) loop one approval at a time.
+It infers your URL (or add it on the same line outside your repo), suggests goals, runs the free test and reports the top fix — asking before writing or spending.
 
 ### By hand
 
@@ -116,7 +116,7 @@ sax runs `env-precheck`, prints its cost estimate, and exits 3 over `-max-usd` (
 
 ## For coding agents
 
-- Start at [skills/README.md](skills/README.md) for the intent-to-skill router (`sax-setup`, `sax-fix`, `sax-author`) and full spend/secret rules.
+- Start at [skills/README.md](skills/README.md) for the intent-to-skill router (`sax`, `sax-setup`, `sax-fix`, `sax-author`) and full spend/secret rules.
 - Follow its rules: the estimate and cap can't be waived, a key pasted in chat is never used, `-allow-live` is the user's call, and paid runs need the owner's consent. Summarize `report.json` or `report -failures -json` with quoted evidence.
 
 ## Write your own config

@@ -11,6 +11,7 @@ import (
 // them all.
 var skillRuleFiles = []string{
 	"skills/README.md",
+	"skills/sax/SKILL.md",
 	"skills/sax-setup/SKILL.md",
 	"skills/sax-fix/SKILL.md",
 	"skills/sax-author/SKILL.md",
