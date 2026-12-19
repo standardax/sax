@@ -58,10 +58,11 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
     are the envelope's warnings.
   - `next`: the re-check with the same harnesses (`-runners` for harness and model pairs) and `-model`, `-study`
     and `-mode` as given (`sax test pick --full --harness … --out <dir> --max-usd <cap>`, then `sax report
-    --compare` of the two folders), and `sax report <folder> --case <id>`.
+    --compare` of the two folders); `sax report <folder> --case <id>` joins it once `sax report` prints the pick view.
   - In text, pick's estimate and its line per answer are shown on stderr as it runs.
   - `--dry-run` keeps its estimate's earlier output for now.
-- **`sax report <pick folder>`** (`sax.report.v1`): the same view of a saved pick run (the header names the folder,
+- **`sax report <pick folder>`** (`sax.report.v1`, built and tested, printed once `sax report`'s contract dispatch
+  lands; until then `sax report` on a pick folder prints as before): the same view of a saved pick run (the header names the folder,
   nothing saved or spent; the pick stage's fact says what the run spent); `--case pick/<id>` adds every answer of
   that case as an attempt (its folder, its pick, what it said), always `-v`.
 

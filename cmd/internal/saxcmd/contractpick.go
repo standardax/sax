@@ -687,11 +687,16 @@ func (v pickView) next(harnesses []string) []clicontract.Next {
 		}
 	}
 	cmd += " --out <dir> " + clicontract.CapFlag
-	return []clicontract.Next{
-		{Command: cmd, What: "re-check pick after you publish; then sax report --compare " + shellWord(v.dir) + " <dir>", Cost: v.estimate()},
-		{Command: "sax report " + shellWord(v.dir) + " --case <id>", What: "every answer of one case: its pick and its quotes", Cost: clicontract.Free()},
+	next := []clicontract.Next{{Command: cmd, What: "re-check pick after you publish; then sax report --compare " + shellWord(v.dir) + " <dir>", Cost: v.estimate()}}
+	if pickReportWired {
+		next = append(next, clicontract.Next{Command: "sax report " + shellWord(v.dir) + " --case <id>", What: "every answer of one case: its pick and its quotes", Cost: clicontract.Free()})
 	}
+	return next
 }
+
+// pickReportWired: sax report <folder> dispatches a pick folder to buildPickReport, so next may
+// offer its --case view. False until sax report's contract dispatch registers it.
+var pickReportWired = false
 
 // pickRunners is the run's harness and model pairs as -runners takes them (harness=model,...),
 // "" when no cell was made for a pair.
