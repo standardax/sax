@@ -492,7 +492,7 @@ func (v fixView) notTested() []clicontract.NotTested {
 func (v fixView) output() clicontract.Output {
 	r := v.result()
 	o := clicontract.Output{Schema: clicontract.SchemaFix, Command: shownLine(v.line.shown), Version: saxVersion(),
-		Data: &clicontract.Data{Header: v.header(""), Pairs: v.pairRows(), Result: &clicontract.Result{FixResult: r}, NotTested: v.notTested()},
+		Data:     &clicontract.Data{Header: v.header(""), Pairs: v.pairRows(), Result: &clicontract.Result{FixResult: r}, NotTested: v.notTested()},
 		Warnings: v.warnings(), Text: clicontract.TextOnly{Result: v.resultLines(r)}, Next: v.next(r)}
 	return o
 }
