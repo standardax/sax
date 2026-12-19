@@ -39,7 +39,7 @@ placeholder appears):
 - `auth: token`: `Authorization: Token <key>`.
 - Another scheme word (`Authorization: ApiKey <key>`): `auth: header:Authorization`; the agent sends the scheme word
   and the placeholder, the proxy swaps the placeholder. Setup steps can't add the word: write them in v1 form in a
-  step set (`sax help convert`).
+  step set (`step_sets`, and `use: <set>` in the case's setup; `sax help convert`).
 - `auth: query:api_key`: the key in the query (setup steps in a step set, as above).
 
 Setup (each case's `setup:`, run by sax before the agent with the API's key):

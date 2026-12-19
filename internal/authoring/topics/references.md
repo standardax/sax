@@ -29,7 +29,7 @@ case's facts: every deciding fact must hold. The baseline (nothing done) runs fi
 - `app.patch` (a case with `repo:`): applied to the starter, then the exercise runs the patched app as it runs the
   agent's: `start`, `ready`, the requests carrying `{{run.token}}` (`prepare` again when the patch changes a manifest
   or lockfile). Write it in the starter's own style
-  and libraries; make it in a copy of `repo/<name>/` (`git init`, `git add -A`, `git commit`, change the app, then
-  `git diff`).
+  and libraries; make it in a scratch copy of `repo/<name>/` outside the config's folder (`git init`, `git add -A`,
+  `git commit`, change the app, then `git diff`): sax applies it to the starter's own first commit.
 
 `sax help examples` has a complete reference for each shape.
