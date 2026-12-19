@@ -49,8 +49,11 @@ type OpenAPIState struct {
 	Operations int    `json:"operations"`
 	// Via is how URL was found: ViaConfigured, ViaLLMSTxt, ViaDocsLink or ViaUsualPath.
 	Via string `json:"via,omitempty"`
-	// Tried counts the candidate URLs read.
-	Tried int `json:"tried"`
+	// Tried counts the candidate URLs read; Unanswered those that got no answer (refused by the
+	// envelope or the request cap, cut by the deadline, a network error): with any, a spec not
+	// found may be one the probe couldn't reach.
+	Tried      int `json:"tried"`
+	Unanswered int `json:"unanswered"`
 }
 
 // LLMSTxt is what the probe read of llms.txt (Report.LLMSTxt). llms.txt isn't a check of its own:
@@ -58,18 +61,22 @@ type OpenAPIState struct {
 type LLMSTxt struct {
 	// Found is whether any host answered an llms.txt (a 200 that isn't an HTML page).
 	Found bool `json:"found"`
-	// URLs are the llms.txt files read, where each landed; Tried every llms.txt URL asked for.
-	URLs  []string `json:"urls"`
-	Tried []string `json:"tried"`
-	// Links counts the distinct links the files list, on any host; LinksRead the ones the probe
-	// read (at most LinksPerLLMS a file).
+	// URLs are the llms.txt files read, where each landed; Tried every llms.txt URL asked for;
+	// Unanswered those of Tried that got no answer (refused by the envelope or the request cap, cut
+	// by the deadline, a network error): with any, found false may be one the probe couldn't reach.
+	URLs       []string `json:"urls"`
+	Tried      []string `json:"tried"`
+	Unanswered []string `json:"unanswered"`
+	// Links counts the distinct links the files list, on any host, as listed; LinksRead the ones
+	// the probe read and got an answer for (at most LinksPerLLMS a file).
 	Links     int `json:"links"`
 	LinksRead int `json:"links_read"`
-	// DeadLinks are the links read that answered 404 or 410.
+	// DeadLinks are the links read that answered 404 or 410, as read (http upgraded to https, as
+	// an agent's fetch tool reads it).
 	DeadLinks []string `json:"dead_links"`
 	// StaleLinks are the links read, on the vendor's hosts, that stale-pages found naming a
-	// deprecated phrase, where each landed; StaleChecked is whether stale-pages read them (it runs
-	// only with the config's deprecated phrases).
+	// deprecated phrase, as read (DeadLinks' form); StaleChecked is whether stale-pages read them
+	// (it runs only with the config's deprecated phrases).
 	StaleLinks   []string `json:"stale_links"`
 	StaleChecked bool     `json:"stale_checked"`
 }

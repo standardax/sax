@@ -288,7 +288,7 @@ func (r *run) discover() {
 	done := map[string]bool{}
 	var extra []string
 	offVendor := 0
-	ll := &LLMSTxt{URLs: []string{}, Tried: []string{}, DeadLinks: []string{}, StaleLinks: []string{}}
+	ll := &LLMSTxt{URLs: []string{}, Tried: []string{}, Unanswered: []string{}, DeadLinks: []string{}, StaleLinks: []string{}}
 	var listed []string
 	for _, h := range hosts {
 		if done[h.Host] {
@@ -298,6 +298,9 @@ func (r *run) discover() {
 		at := h.String() + "/llms.txt"
 		resp := r.get("discover", at)
 		ll.Tried = append(ll.Tried, at)
+		if !resp.OK() {
+			ll.Unanswered = append(ll.Unanswered, at)
+		}
 		if resp.OK() && resp.Status == 200 && !looksHTML(resp.Body, resp.Header["content-type"]) {
 			r.llms = append(r.llms, resp)
 			ll.URLs = append(ll.URLs, cmp.Or(resp.FinalURL, resp.URL))
@@ -331,7 +334,9 @@ func (r *run) discover() {
 // llmsLink records a link an llms.txt lists, read as l: counted, and named when it's gone.
 func (r *run) llmsLink(ll *LLMSTxt, l string, resp *Response) {
 	r.llmsLinks[l] = true
-	ll.LinksRead++
+	if resp.OK() {
+		ll.LinksRead++
+	}
 	if gone(resp) {
 		ll.DeadLinks = append(ll.DeadLinks, l)
 	}

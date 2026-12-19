@@ -192,8 +192,9 @@ the form that says which.
 [-cli npm:<package>|image:<ref> -cli-bin <command>] [-local] [-force]` reads a product the way an agent writing its
 config needs it: find's probe and the authoring brief. It prints `brief.md`'s text, probe results included, and saves
 nothing; `--out <dir>` writes `brief.md` and `brief.json` (`schema_version: brief.v1`) there instead, with the
-probe's whole report beside them as `probe.json`, as `sax test find` writes it ([what it observed](checks.md#what-the-probe-observed)).
-`-o <file>.md` names the brief's file and writes no `probe.json`. It spends nothing: no model, no key, no judge.
+static probe's report beside them as `probe.json`, in its schema ([what it observed](checks.md#what-the-probe-observed));
+like the brief's files, a `probe.json` already there is refused without `-force`. `-o <file>.md` names the brief's file
+and writes no `probe.json`. It spends nothing: no model, no key, no judge.
 
 - **What it reads.** The static probe's results; the OpenAPI spec (`-openapi`, else the one the probe finds; a local
   file too): its servers, security schemes and operations, with request and answer fields and enums through local

@@ -1,7 +1,6 @@
 package probe
 
 import (
-	"cmp"
 	"fmt"
 	"regexp"
 	"strings"
@@ -119,7 +118,7 @@ func (r *run) stalePages() {
 				hits = append(hits, fmt.Sprintf("%s names %q", p.FinalURL, ph.Text))
 				res.Evidence = appendN(res.Evidence, p.N)
 				if r.llmsLinks[p.URL] {
-					staleLinks = append(staleLinks, cmp.Or(p.FinalURL, p.URL))
+					staleLinks = append(staleLinks, p.URL)
 				}
 			}
 		}

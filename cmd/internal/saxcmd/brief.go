@@ -177,35 +177,43 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 }
 
 // writeBrief writes brief.md, brief.json and, when probePath is set, the probe's whole report
-// (probe.json, as sax test find writes it). When one fails, the ones it wrote that weren't there
-// before are removed (never half a brief: a run without -force would refuse the next try); a file
-// -force replaced is never removed.
+// (probe.json, in its schema). Every file is written beside its place first, so a failed write
+// changes nothing; only when putting one in place fails are the ones it put there that weren't
+// there before removed (never half a brief: a run without -force would refuse the next try).
 func writeBrief(b *brief.Brief, prep *probe.Report, mdPath, jsonPath, probePath string, force bool) error {
-	files := []struct {
-		path string
-		data []byte
-	}{{mdPath, []byte(b.Markdown())}, {jsonPath, b.JSON()}}
+	paths, data := []string{mdPath, jsonPath}, [][]byte{[]byte(b.Markdown()), b.JSON()}
 	if probePath != "" {
 		raw, err := json.MarshalIndent(prep, "", "  ")
 		if err != nil {
 			return err
 		}
-		files = append(files, struct {
-			path string
-			data []byte
-		}{probePath, append(raw, '\n')})
+		paths, data = append(paths, probePath), append(data, append(raw, '\n'))
+	}
+	var staged []string
+	for i, p := range paths {
+		tmp, err := stageFile(p, data[i])
+		if err != nil {
+			for _, t := range staged {
+				os.Remove(t)
+			}
+			return err
+		}
+		staged = append(staged, tmp)
 	}
 	existed := map[string]bool{}
-	for _, f := range files {
-		if _, err := os.Lstat(f.path); err == nil {
-			existed[f.path] = true
+	for _, p := range paths {
+		if _, err := os.Lstat(p); err == nil {
+			existed[p] = true
 		}
 	}
-	for i, f := range files {
-		if err := writeFileSafe(f.path, f.data, force); err != nil {
-			for _, w := range files[:i] {
-				if !existed[w.path] {
-					os.Remove(w.path)
+	for i, p := range paths {
+		if err := placeFile(staged[i], p, force); err != nil {
+			for _, t := range staged[i+1:] {
+				os.Remove(t)
+			}
+			for _, w := range paths[:i] {
+				if !existed[w] {
+					os.Remove(w)
 				}
 			}
 			return err
@@ -312,24 +320,40 @@ func writable(p string, force bool) error {
 // writeFileSafe writes p through a new file beside it: renamed into place with force (a symlink at
 // p replaced, never followed), else linked, which fails if anything is at p by then.
 func writeFileSafe(p string, b []byte, force bool) error {
-	f, err := os.CreateTemp(filepath.Dir(p), "."+filepath.Base(p)+".*")
+	tmp, err := stageFile(p, b)
 	if err != nil {
 		return err
+	}
+	return placeFile(tmp, p, force)
+}
+
+// stageFile writes b to a new file beside p (mode 0644) and returns its name: placeFile puts it
+// in place.
+func stageFile(p string, b []byte) (string, error) {
+	f, err := os.CreateTemp(filepath.Dir(p), "."+filepath.Base(p)+".*")
+	if err != nil {
+		return "", err
 	}
 	tmp := f.Name()
 	if _, err := f.Write(b); err != nil {
 		f.Close()
 		os.Remove(tmp)
-		return err
+		return "", err
 	}
 	if err := f.Close(); err != nil {
 		os.Remove(tmp)
-		return err
+		return "", err
 	}
 	if err := os.Chmod(tmp, 0o644); err != nil {
 		os.Remove(tmp)
-		return err
+		return "", err
 	}
+	return tmp, nil
+}
+
+// placeFile moves a staged file to p: renamed over it with force, else linked so a file that
+// appeared meanwhile is never replaced. The staged file is gone either way.
+func placeFile(tmp, p string, force bool) error {
 	if !force {
 		err := os.Link(tmp, p)
 		os.Remove(tmp)

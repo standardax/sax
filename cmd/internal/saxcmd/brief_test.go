@@ -134,8 +134,8 @@ func TestDiscoverBrief(t *testing.T) {
 	}
 }
 
-// writeBrief removes, when a file fails, only the files it wrote that weren't there before: a file
-// -force replaced stays.
+// writeBrief writes every file beside its place first: one that can't be written leaves the folder
+// as it was, -force or not.
 func TestWriteBriefRollback(t *testing.T) {
 	dir := t.TempDir()
 	md, js := filepath.Join(dir, "brief.md"), filepath.Join(dir, "brief.json")
@@ -155,8 +155,8 @@ func TestWriteBriefRollback(t *testing.T) {
 	if err := writeBrief(b, &probe.Report{}, md, js, bad, true); err == nil {
 		t.Fatal("no error")
 	}
-	if _, err := os.Stat(md); err != nil {
-		t.Errorf("-force's replaced brief.md removed: %v", err)
+	if got, err := os.ReadFile(md); err != nil || string(got) != "an earlier brief\n" {
+		t.Errorf("a failed write changed brief.md: %v %q", err, got)
 	}
 	if _, err := os.Stat(js); !os.IsNotExist(err) {
 		t.Errorf("brief.json left behind: %v", err)

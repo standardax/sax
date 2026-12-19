@@ -76,7 +76,7 @@ func TestObservedPricingNoneAndUnknown(t *testing.T) {
 	}
 	// Prices only past the read cap: not settled.
 	rs, _ = probeSite(t, &site{pricingHead: PageMaxBody + 1024}, false)
-	if r := rs["pricing_text"]; r.Status == NotSettled && r.ObservedState != nil {
+	if r := want(t, rs, "pricing_text", NotSettled); r.ObservedState != nil {
 		t.Errorf("not settled kept a state: %+v", r.ObservedState)
 	}
 }
@@ -108,7 +108,7 @@ func TestReportLLMSTxt(t *testing.T) {
 		t.Fatal("no llms_txt")
 	}
 	if !ll.Found || !slices.Equal(ll.URLs, []string{"http://docs.vendor.test/llms.txt", "http://vendor.test/llms.txt"}) ||
-		!slices.Equal(ll.Tried, ll.URLs) || ll.Links != 4 || ll.LinksRead != 4 {
+		!slices.Equal(ll.Tried, ll.URLs) || ll.Links != 4 || ll.LinksRead != 3 { // the https link gets no answer here
 		t.Errorf("llms_txt: %+v", *ll)
 	}
 	if !slices.Equal(ll.DeadLinks, []string{"http://docs.vendor.test/gone"}) {
@@ -132,8 +132,14 @@ func TestReportLLMSTxtNone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `{"found":false,"urls":[],"tried":["http://api.vendor.test/llms.txt"],"links":0,"links_read":0,"dead_links":[],"stale_links":[],"stale_checked":false}`; string(b) != want {
+	if want := `{"found":false,"urls":[],"tried":["http://api.vendor.test/llms.txt"],"unanswered":[],"links":0,"links_read":0,"dead_links":[],"stale_links":[],"stale_checked":false}`; string(b) != want {
 		t.Errorf("llms_txt:\n%s\nwant\n%s", b, want)
+	}
+	// robots.txt keeps the probe off it: not found, and named as unanswered, so a compare can
+	// tell it from a 404.
+	_, rep = probeTarget(t, &site{robots: "User-agent: *\nDisallow: /llms.txt\n"}, Target{Main: "http://api.vendor.test/v1/"})
+	if ll := rep.LLMSTxt; ll.Found || !slices.Equal(ll.Unanswered, []string{"http://api.vendor.test/llms.txt"}) {
+		t.Errorf("refused llms.txt: %+v", *ll)
 	}
 }
 
