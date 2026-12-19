@@ -59,14 +59,15 @@ const DNSAsked = "asked"
 // dnsLog writes DNSFile: each name's lookup once within lookupTTL (A and AAAA queries for it,
 // a client's retries), at most maxDNSLines, and the names whose lookup failed for now.
 type dnsLog struct {
-	mu     sync.Mutex
-	f      *os.File
-	failed bool // a write failed: nothing more is looked up
-	closed bool // the proxy stopped
-	n      int
-	last   map[string]time.Time
-	flaky  map[string]time.Time
-	wg     sync.WaitGroup // the UDP queries being answered
+	mu      sync.Mutex
+	f       *os.File
+	failed  bool // a write failed: nothing more is looked up
+	closed  bool // the proxy stopped
+	closing bool // close has begun: no new UDP query counted (begin)
+	n       int
+	last    map[string]time.Time
+	flaky   map[string]time.Time
+	wg      sync.WaitGroup // the UDP queries being answered
 }
 
 // dnsLookup reports whether name, asked by the address from, doesn't exist (or resolves only to
@@ -215,8 +216,22 @@ func (d *dnsLog) write(dir string, l DNSLine) error {
 	return nil
 }
 
-// close waits for the UDP queries being answered, then closes DNSFile.
+// begin counts a UDP query about to be answered; false once the log is closing.
+func (d *dnsLog) begin() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.closing {
+		return false
+	}
+	d.wg.Add(1)
+	return true
+}
+
+// close stops new queries, waits for those being answered, then closes DNSFile.
 func (d *dnsLog) close() {
+	d.mu.Lock()
+	d.closing = true
+	d.mu.Unlock()
 	d.wg.Wait()
 	d.mu.Lock()
 	defer d.mu.Unlock()

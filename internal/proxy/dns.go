@@ -196,7 +196,10 @@ func (p *Proxy) serveDNSUDP(c *net.UDPConn) {
 		q := append([]byte(nil), buf[:n]...) // buf is read into again while a lookup runs
 		select {
 		case slots <- struct{}{}:
-			p.dns.wg.Add(1)
+			if !p.dns.begin() {
+				<-slots
+				continue // stopping
+			}
 			go func() {
 				defer func() { <-slots; p.dns.wg.Done() }()
 				if resp := p.dnsReply(q, local, from.Addr().Unmap(), true); resp != nil {
