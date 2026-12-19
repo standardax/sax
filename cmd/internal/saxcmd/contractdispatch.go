@@ -10,6 +10,7 @@ package saxcmd
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -22,8 +23,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/standardax/sax/internal/cli"
 	"github.com/standardax/sax/internal/clicontract"
 	"github.com/standardax/sax/internal/outrec"
+	"github.com/standardax/sax/internal/probe"
 	"github.com/standardax/sax/internal/refusal"
 )
 
@@ -37,6 +40,9 @@ const (
 	contractDoctor = "doctor"
 	// contractValidate is sax validate, offline, --judges or --live.
 	contractValidate = "validate"
+	contractTestUse  = "test use"
+	contractTestAll  = "test"
+	contractReport   = "report <folder>"
 )
 
 // contractVerbose are the -v flag's names: a new form's verbose view, taken out of its line before
@@ -48,6 +54,10 @@ var contractVerbose = []string{"v", "verbose"}
 // operation to run, the folder, and whether the folder is kept (the command saves it; the output
 // may name it and the files in it). build makes the output from what the operation wrote; it
 // returns errNoData when the operation wrote nothing to build from.
+//
+// direct: no operation runs; build reads the line's folder as it is (sax report <folder>).
+// gated: the command's output carries --quick and --fail-on (its result's thresholds), so a line
+// with them prints the contract too.
 type contractCommand struct {
 	folder func(o op, temp string) (op, string, bool)
 	build  func(r contractInput) (clicontract.Output, error)
@@ -55,6 +65,8 @@ type contractCommand struct {
 	// before its report, so in text mode its stdout up to the first blank line (where the report
 	// starts) is shown on stderr as it runs; all of it is captured.
 	progress bool
+	direct   bool
+	gated    bool
 }
 
 // contractCommands are the commands that print the contract, by translation.contract.
@@ -65,6 +77,9 @@ var contractCommands = map[string]contractCommand{
 	contractPlan:       {folder: noFolder, build: buildPlan},
 	contractDoctor:     {folder: doctorFolder, build: buildDoctor},
 	contractValidate:   {folder: validateFolder, build: buildValidate},
+	contractTestUse:    {folder: useFolder, build: buildUse, gated: true, progress: true},
+	contractTestAll:    {folder: useFolder, build: buildTestAll, gated: true, progress: true},
+	contractReport:     {build: buildReport, direct: true},
 }
 
 // contractCommandNames lists the commands with a builder, for the -v refusal.
@@ -83,10 +98,24 @@ func contractCommandNames() string {
 
 // contractLine is what the typed line says beyond its operation: the line as typed (globals out),
 // -v, and the subject its header names when the operation doesn't record one.
+//
+// For sax report <folder>: folder, and reportCase, --case's (the view of one case). For a config's
+// bare sax test: find, the probe's lowered operation, run first. fail is --fail-on's, when given.
 type contractLine struct {
-	shown   []string
-	verbose bool
-	subject string
+	shown      []string
+	verbose    bool
+	subject    string
+	folder     string
+	reportCase string
+	find       *op
+	fail       *failOnRun
+}
+
+// failOnRun is a line's --fail-on: its thresholds, and the operation and folder it judges.
+type failOnRun struct {
+	f   failOn
+	o   op
+	dir string
 }
 
 // contractInput is what a builder reads: the line, the operation as it ran, its folder, and how it
@@ -97,9 +126,21 @@ type contractInput struct {
 	// dir is the folder the operation wrote; saved whether it is kept.
 	dir   string
 	saved bool
-	// exit is the operation's exit code; stderr its stderr (in text mode also shown as it ran).
+	// exit is the operation's exit code (with --fail-on's judgment, judged.exit, and find's, the
+	// worse); stderr its stderr (in text mode also shown as it ran), stdout its discarded stdout.
 	exit   int
 	stderr string
+	// opExit is the operation's own exit code.
+	opExit int
+	// probe is the probe.json find wrote before the operation ran (a config's bare sax test), and
+	// probeSaved whether it was copied into dir (find/probe.json); nil when find didn't run or
+	// wrote none.
+	probe      *probe.Report
+	probeSaved bool
+	// judged is --fail-on's judgment, nil without it.
+	judged *judgment
+	// heldBefore: dir held files or folders before the operation ran (a run folder given again).
+	heldBefore bool
 	// refusal is the refusal a site in the operation recorded (internal/refusal), or nil;
 	// records what its sites planned or checked (internal/outrec), in the order written.
 	refusal *refusal.Record
@@ -134,9 +175,12 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 			fmt.Fprintln(stderr, n)
 		}
 	}
+	if cc.direct {
+		return runDirect(cc, line, notes, format, stdout, stderr)
+	}
 	if oerr != nil {
 		if asJSON {
-			return preflight(usageError(oerr.Error()))
+			return preflight(contractUsage(oerr))
 		}
 		fmt.Fprintln(stderr, oerr)
 		return 2
@@ -164,7 +208,35 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 		errw = io.MultiWriter(shown, &errCap)
 	}
 	before, listErr := folderFiles(dir)
+	_, existed := os.Stat(dir)
+	ents, _ := os.ReadDir(dir)
 	clock := contractClock()
+	if !asJSON && cli.Terminals(os.Stdin, stderrFile(stderr)) {
+		// Its stderr is captured, and shown as it runs on the terminal a person watches: a spend
+		// question asked on it is still theirs to answer.
+		defer setEnv(cli.StderrTerminalEnv, "1")()
+	}
+	// A config's bare sax test: find's free probe first, into a folder of its own (the run's
+	// folder must be new or empty for --quick and --fail-on), copied into the run's once it ran.
+	findCode, findDir := 0, ""
+	if line.find != nil {
+		var fo op
+		fo, findDir, _ = findFolder(*line.find, temp)
+		var fout capWriter
+		var rerr error
+		findCode, _, rerr = withRefusalFile(func() int { return runCaptured(ctx, fo, &fout, errw) })
+		if rerr != nil {
+			fmt.Fprintf(errw, "warning: reading the probe's refusal: %v\n", rerr)
+		}
+		if findCode == 2 {
+			// find refused the config: use would too (as the earlier form stopped).
+			if asJSON {
+				return preflight(contractErrorOf(2, errCap.String()))
+			}
+			io.WriteString(stdout, unnamedFolder(fout.String(), findDir))
+			return 2
+		}
+	}
 	var recs []outrec.Record
 	code, rec, rerr := withRefusalFile(func() int {
 		c, rs, err := withOutputRecords(func() int { return runCaptured(ctx, ro, outw, errw) })
@@ -177,8 +249,17 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 	if rerr != nil {
 		fmt.Fprintf(errw, "warning: reading the command's refusal: %v\n", rerr)
 	}
-	r := contractInput{line: line, op: ro, dir: dir, saved: saved, exit: code, stderr: errCap.String(), refusal: rec, records: recs,
-		stdout: out.String(), before: before, beforeErr: listErr, elapsed: contractClock().Sub(clock).Seconds()}
+	r := contractInput{line: line, op: ro, dir: dir, saved: saved, exit: worstExit(findCode, code), opExit: code, refusal: rec, records: recs,
+		before: before, beforeErr: listErr, heldBefore: existed == nil && len(ents) > 0}
+	if line.fail != nil {
+		j := line.fail.f.judge(line.fail.o, line.fail.dir, code)
+		r.judged = &j
+		r.exit = worstExit(findCode, j.exit)
+	}
+	if findDir != "" {
+		r.probe, r.probeSaved = keepProbe(findDir, dir, saved, errw)
+	}
+	r.stderr, r.elapsed = errCap.String(), contractClock().Sub(clock).Seconds()
 	if !saved && dir != "" {
 		// The folder is removed: an earlier output printed in its place never names it (as
 		// runFindPrinted's never did).
@@ -186,6 +267,7 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 		out = capWriter{cut: out.cut}
 		out.Write([]byte(text))
 	}
+	r.stdout = out.String()
 	res, berr := cc.build(r)
 	if a := answerable(rec, code); a != nil {
 		// A refusal a person could answer: exit 2 with data.approval, on the command's own output
@@ -205,22 +287,110 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 			res.Warnings = append(contractWarnings(notes, errCap.String()), res.Warnings...)
 		}
 		return emitContract(res, format, line.verbose, entryTerm, os.Getenv, stdout, stderr)
-	case errors.Is(berr, errNoData) && code != 0:
+	case errors.Is(berr, errNoData) && r.exit != 0:
 		// Refused or failed before it had data: in text, as it always printed; in JSON, one
 		// sax.error.v1 on stderr.
 		if asJSON {
-			return preflight(refusalErrorOf(rec, code, errCap.String()))
+			return preflight(refusalErrorOf(rec, r.exit, errCap.String()))
 		}
 		io.WriteString(stdout, out.String())
-		return code
+		return r.exit
 	}
 	warn := fmt.Sprintf("warning: sax couldn't build this command's result (%v): its output is printed as before", berr)
 	if asJSON {
-		return writeResult(code, &out, &errCap, false, append(slices.Clone(notes), warn), line.shown, stdout, stderr)
+		warns := slices.Clone(notes)
+		if r.judged != nil {
+			warns = append(warns, r.judged.lines...)
+		}
+		return writeResult(r.exit, &out, &errCap, false, append(warns, warn), line.shown, stdout, stderr)
 	}
 	io.WriteString(stdout, out.String())
+	if r.judged != nil {
+		for _, l := range r.judged.lines {
+			fmt.Fprintln(stderr, l)
+		}
+	}
 	fmt.Fprintln(stderr, warn)
-	return code
+	return r.exit
+}
+
+// runDirect is a command that runs nothing (sax report <folder>): its output built from the
+// line's folder as it is, printed once.
+func runDirect(cc contractCommand, line contractLine, notes []string, format string, stdout, stderr io.Writer) int {
+	clock := contractClock()
+	r := contractInput{line: line, dir: line.folder, saved: true}
+	r.elapsed = contractClock().Sub(clock).Seconds()
+	res, err := cc.build(r)
+	if err == nil {
+		err = clicontract.Validate(res)
+	}
+	if err != nil {
+		return emitContract(contractPreflight(line.shown, contractUsage(err), clicontract.Header{}, nil, nil), format, line.verbose, entryTerm, os.Getenv, stdout, stderr)
+	}
+	if format == "json" {
+		res.Warnings = append(contractWarnings(notes, ""), res.Warnings...)
+	}
+	return emitContract(res, format, line.verbose, entryTerm, os.Getenv, stdout, stderr)
+}
+
+// keepProbe copies the probe.json find wrote in findDir into the run's folder dir, as
+// find/probe.json, once the run has run (decision B7: the run's folder must be new or empty until
+// then), and reads it: whether it's in dir (saved), else the report read from findDir. Nil when
+// find wrote none.
+func keepProbe(findDir, dir string, saved bool, errw io.Writer) (*probe.Report, bool) {
+	raw, err := os.ReadFile(filepath.Join(findDir, "probe.json"))
+	if err != nil {
+		return nil, false
+	}
+	var rep probe.Report
+	if err := json.Unmarshal(raw, &rep); err != nil {
+		fmt.Fprintf(errw, "warning: the probe's probe.json: %v\n", err)
+		return nil, false
+	}
+	if !saved || dir == "" {
+		return &rep, false
+	}
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		return &rep, false // the run made no folder: nothing saved
+	}
+	to := filepath.Join(dir, "find")
+	if err := os.MkdirAll(to, 0o700); err == nil {
+		err = os.WriteFile(filepath.Join(to, "probe.json"), raw, 0o600)
+		if err == nil {
+			return &rep, true
+		}
+		fmt.Fprintf(errw, "warning: saving find's probe.json in %s: %v\n", dir, err)
+	}
+	return &rep, false
+}
+
+// stderrFile is w as the file it writes, or nil when it isn't one.
+func stderrFile(w io.Writer) *os.File {
+	f, _ := w.(*os.File)
+	return f
+}
+
+// setEnv sets the variable k to v, and returns what puts it back as it was.
+func setEnv(k, v string) func() {
+	old, had := os.LookupEnv(k)
+	os.Setenv(k, v)
+	return func() {
+		if had {
+			os.Setenv(k, old)
+		} else {
+			os.Unsetenv(k)
+		}
+	}
+}
+
+// contractUsage is a command line's refusal as the contract types it: a codedError's code, else
+// usageError's.
+func contractUsage(err error) *clicontract.Error {
+	var ce codedError
+	if errors.As(err, &ce) {
+		return clicontract.NewError(ce.code, ce.msg, "")
+	}
+	return usageError(err.Error())
 }
 
 // unnamedFolder is a check's printed report with no mention of its run folder dir, which isn't
@@ -261,12 +431,25 @@ func contractLineKey(typed []string) string {
 	if k := consentLineKey(typed); k != "" {
 		return k
 	}
-	if len(typed) < 2 || typed[0] != "test" || helpToken(typed[1:]) {
+	if len(typed) == 0 || helpToken(typed[1:]) {
+		return ""
+	}
+	switch typed[0] {
+	case "report":
+		if _, ok := reportLine(typed[1:]); ok {
+			return contractReport
+		}
+		return ""
+	case "test":
+	default:
 		return ""
 	}
 	v, _ := splitVerb(typed[1:], testValued, append(slices.Clone(testBools), contractVerbose...), "check,run,pick")
 	if len(v.pos) == 0 {
-		return ""
+		if v.on("dry-run") {
+			return ""
+		}
+		return contractTestAll
 	}
 	stage, domain, err := stageOf(v.pos[0])
 	switch {
@@ -275,6 +458,8 @@ func contractLineKey(typed []string) string {
 		return contractTestFind
 	case stage == "pick" && !v.on("dry-run"):
 		return contractTestPick
+	case stage == "use" && !v.on("dry-run") && !v.on("list"):
+		return contractTestUse
 	case domain != "" && argValue(v.rest, "o") == "":
 		return contractTestDomain
 	}

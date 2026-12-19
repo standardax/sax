@@ -1,0 +1,308 @@
+{
+  "schema": "sax.test.v1",
+  "command": "sax test use --full --harness claude-code,codex -n 2 --out runs/use1 --max-usd 10",
+  "sax_version": "(masked)",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "vendor.json",
+      "stages": [
+        "use"
+      ],
+      "harnesses": [
+        "claude-code",
+        "codex"
+      ],
+      "saved": "runs/use1",
+      "spent_usd": 1.94,
+      "est": {
+        "kind": "est",
+        "usd": 2.4
+      },
+      "cap_usd": 10,
+      "elapsed_s": 4
+    },
+    "stages": [
+      {
+        "stage": "use",
+        "tested": "7 attempts, 2 cases",
+        "pass": 4,
+        "fail": 2,
+        "void": 1,
+        "not_graded": 0,
+        "not_tested": 1,
+        "basis": {
+          "fact": 3,
+          "judge_dependent": 1,
+          "judge_only": 0
+        },
+        "rates": {
+          "fail_rate": {
+            "num": 2,
+            "den": 6
+          },
+          "pass_rate": {
+            "num": 4,
+            "den": 6
+          },
+          "fact_pass_rate": {
+            "num": 3,
+            "den": 6
+          }
+        },
+        "facts": [],
+        "sub": [
+          {
+            "stage": "sign up",
+            "tested": "not tested: a test key was given",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": 7,
+            "basis": null,
+            "facts": []
+          },
+          {
+            "stage": "connect",
+            "tested": "6 graded attempts",
+            "pass": 5,
+            "fail": 1,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": {
+              "fact": 5,
+              "judge_dependent": 0,
+              "judge_only": 0
+            },
+            "facts": []
+          },
+          {
+            "stage": "the work",
+            "tested": "6 graded attempts",
+            "pass": 4,
+            "fail": 2,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": {
+              "fact": 3,
+              "judge_dependent": 1,
+              "judge_only": 0
+            },
+            "facts": []
+          },
+          {
+            "stage": "rates",
+            "tested": "fail 2/6 (33%)",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": null,
+            "rates": {
+              "fail_rate": {
+                "num": 2,
+                "den": 6
+              },
+              "pass_rate": {
+                "num": 4,
+                "den": 6
+              },
+              "fact_pass_rate": {
+                "num": 3,
+                "den": 6
+              }
+            },
+            "facts": []
+          }
+        ]
+      }
+    ],
+    "cases": [
+      {
+        "case": "use/send-status",
+        "stage": "use",
+        "pass": 3,
+        "fail": 1,
+        "void": 0,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 3,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [],
+        "evidence": [
+          "use_send-status/"
+        ],
+        "harnesses": [
+          {
+            "harness": "claude-code",
+            "pass": 2,
+            "fail": 0,
+            "void": 0,
+            "not_graded": 0,
+            "not_tested": 0,
+            "basis": {
+              "fact": 2,
+              "judge_dependent": 0,
+              "judge_only": 0
+            },
+            "facts": [],
+            "evidence": [
+              "use_send-status/claude-code/0/",
+              "use_send-status/claude-code/1/"
+            ]
+          },
+          {
+            "harness": "codex",
+            "pass": 1,
+            "fail": 1,
+            "void": 0,
+            "not_graded": 0,
+            "not_tested": 0,
+            "basis": {
+              "fact": 1,
+              "judge_dependent": 0,
+              "judge_only": 0
+            },
+            "facts": [
+              {
+                "id": "codex/1",
+                "text": "codex/1: a deciding check failed: a GET of the email's status, returning 2xx, happened",
+                "observed_state": null,
+                "evidence": [
+                  "use_send-status/codex/1/"
+                ]
+              }
+            ],
+            "evidence": [
+              "use_send-status/codex/0/",
+              "use_send-status/codex/1/"
+            ]
+          }
+        ]
+      },
+      {
+        "case": "build/status-script",
+        "stage": "use",
+        "pass": 1,
+        "fail": 1,
+        "void": 1,
+        "not_graded": 0,
+        "not_tested": 1,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 1,
+          "judge_only": 0
+        },
+        "facts": [],
+        "evidence": [
+          "build_status-script/"
+        ],
+        "harnesses": [
+          {
+            "harness": "claude-code",
+            "pass": 0,
+            "fail": 1,
+            "void": 1,
+            "not_graded": 0,
+            "not_tested": 0,
+            "basis": {
+              "fact": 0,
+              "judge_dependent": 0,
+              "judge_only": 0
+            },
+            "facts": [
+              {
+                "id": "claude-code/0",
+                "text": "claude-code/0: a deciding check failed: the script printed the status",
+                "observed_state": null,
+                "evidence": [
+                  "build_status-script/claude-code/0/"
+                ]
+              },
+              {
+                "id": "claude-code/1",
+                "text": "claude-code/1: incomplete: the exercise's start was killed (exit 137)",
+                "observed_state": null,
+                "evidence": [
+                  "build_status-script/claude-code/1/"
+                ]
+              }
+            ],
+            "evidence": [
+              "build_status-script/claude-code/0/",
+              "build_status-script/claude-code/1/"
+            ]
+          },
+          {
+            "harness": "codex",
+            "pass": 1,
+            "fail": 0,
+            "void": 0,
+            "not_graded": 0,
+            "not_tested": 1,
+            "basis": {
+              "fact": 0,
+              "judge_dependent": 1,
+              "judge_only": 0
+            },
+            "facts": [],
+            "evidence": [
+              "build_status-script/codex/0/"
+            ]
+          }
+        ]
+      }
+    ],
+    "not_tested": [
+      {
+        "what": "find, pick",
+        "why": "sax test use runs use only: sax test find and sax test pick run them"
+      },
+      {
+        "what": "use: 1 of 8 planned attempts",
+        "why": "not made: the run stopped before them; selection.json says why"
+      },
+      {
+        "what": "use: sign up",
+        "why": "a test key was given"
+      }
+    ]
+  },
+  "error": null,
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax fix use/send-status --harness codex --pages <url-prefix>=<dir> --max-usd <cap>",
+      "what": "paired runs, live vs your change, until settled ($0.22 a pair, 8 to 20 pairs)",
+      "cost": {
+        "kind": "range",
+        "min_usd": 1.87,
+        "max_usd": 4.51
+      }
+    },
+    {
+      "command": "sax fix build/status-script --harness claude-code --pages <url-prefix>=<dir> --max-usd <cap>",
+      "what": "paired runs, live vs your change, until settled ($0.90 a pair, 8 to 20 pairs)",
+      "cost": {
+        "kind": "range",
+        "min_usd": 7.65,
+        "max_usd": 18.45
+      }
+    },
+    {
+      "command": "sax report runs/use1 --case <id>",
+      "what": "the full view of one case: its attempts, why each ended as it did, their folders",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

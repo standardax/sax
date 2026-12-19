@@ -66,6 +66,12 @@ type translation struct {
 	contract string
 	verbose  bool
 	subject  string
+	// folder and reportCase are sax report <folder>'s folder and --case (contractReport).
+	folder     string
+	reportCase string
+	// quickReport: the line reports quick runs' folders only (--compare of two), which their guard
+	// takes without --quick.
+	quickReport bool
 }
 
 // verbArgs are a verb's arguments split: its own flags (name to value, "true" for a bool), the
@@ -324,8 +330,10 @@ func (l lowering) translateTest(rest []string) (translation, error) {
 	}
 	// sax test find and sax test <domain> print the output contract: their -v is its verbose
 	// view (contractVerbose), never a flag of the command they lower to.
+	// sax test use and bare sax test too, but not their --dry-run or --list (no contract view yet).
 	bools := testBools
-	if len(first.pos) == 1 && (first.pos[0] == "find" || first.pos[0] == "pick" || !slices.Contains(stages, first.pos[0])) {
+	if len(first.pos) == 1 && (first.pos[0] == "find" || first.pos[0] == "pick" || !slices.Contains(stages, first.pos[0])) ||
+		(len(first.pos) == 0 || first.pos[0] == "use") && !first.on("dry-run") && !first.on("list") {
 		bools = append(slices.Clone(testBools), contractVerbose...)
 	}
 	v, err := splitVerb(rest, testValued, bools, cmd)
@@ -387,21 +395,30 @@ func (l lowering) translateTest(rest []string) (translation, error) {
 		}
 		return t, nil
 	case stage == "use":
-		return l.translateUse(v, dry || help)
+		t, err := l.translateUse(v, dry || help)
+		t.verbose = verbose
+		if err == nil && !dry && !help && !v.on("list") {
+			t.contract = contractTestUse
+		}
+		return t, err
 	}
-	return l.translateAll(v, dry || help)
+	t, err := l.translateAll(v, dry || help)
+	t.verbose = verbose
+	if err == nil && !dry && !help {
+		t.contract = contractTestAll
+		// Its not tested says that pick runs on its own (sax test pick): no note.
+		t.notes = slices.DeleteFunc(t.notes, func(n string) bool { return n == pickOwnNote })
+	}
+	return t, err
 }
 
 // translateUse is sax test use: the cases or tasks with the key; --keyless without it,
 // --no-account with no account; --list lists what would run.
 func (l lowering) translateUse(v verbArgs, noDir bool) (translation, error) {
-	if err := v.refuseOn("test use", "full"); err != nil {
-		return translation{}, err
-	}
 	words := []string{"experience", "run"}
 	switch {
 	case v.on("list"):
-		if err := v.refuseOn("test use --list", "dry-run", "keyless", "no-account", "out"); err != nil {
+		if err := v.refuseOn("test use --list", "dry-run", "keyless", "no-account", "out", "full"); err != nil {
 			return translation{}, err
 		}
 		return translation{args: append([]string{"experience", "list"}, v.rest...)}, nil
@@ -416,11 +433,36 @@ func (l lowering) translateUse(v verbArgs, noDir bool) (translation, error) {
 	if err != nil {
 		return translation{}, err
 	}
-	return translation{args: append(append(words, v.rest...), dir...)}, nil
+	args := append(append(words, v.rest...), dir...)
+	if v.on("full") {
+		// --full: every case (run takes a selection), on the harnesses named, or sax.lock's.
+		cfg := l.lineConfig(v.rest)
+		if k, err := l.kind(cfg); err == nil && k == kindSuite && !slices.ContainsFunc(selectionFlags, v.given) {
+			args = append(args, "-all")
+		}
+		if !v.given("harness") && !v.given("runners") && !helpToken(v.rest) {
+			h, err := l.fullHarnesses("test use", cfg)
+			if err != nil {
+				return translation{}, err
+			}
+			args = append(args, "-harness", h)
+		}
+	}
+	return translation{args: args}, nil
+}
+
+// lineConfig is the config a line runs on: its --config, else the one in the folder ("" when
+// there's none, or several: the lowering says so).
+func (l lowering) lineConfig(rest []string) string {
+	if c := argValue(rest, "config"); c != "" {
+		return c
+	}
+	c, _ := l.find()
+	return c
 }
 
 // quickRefuses are the flags bare sax test's quick plan chooses itself.
-var quickRefuses = []string{"n", "case", "id", "all", "harness", "tag", "label"}
+var quickRefuses = []string{"n", "case", "id", "all", "tag", "label"}
 
 // translateAll is bare sax test: every stage the config's form runs in one go. A vendor.json of
 // tasks: the full check (the probe, keyless runs of the tasks and the pick study), quick unless
@@ -453,18 +495,41 @@ func (l lowering) translateAll(v verbArgs, noDir bool) (translation, error) {
 			}
 		}
 	}
-	h, err := l.quickAgent(cfg, argValue(p.rest, "harness-key-env"))
-	if err != nil && !full {
-		return translation{}, err
+	// The harnesses: quick runs one, --harness's when given (one only); --full those named, else
+	// sax.lock's pinned ones, else it's refused (fullHarnesses).
+	given := argValue(p.rest, "harness")
+	var h string
+	switch {
+	case full && given == "" && argValue(p.rest, "runners") == "" && kind == kindSuite && !helpToken(p.rest):
+		// A config's full test: the harnesses named, else sax.lock's, else refused. (A vendor.json
+		// of tasks' full check, the next case, keeps its old form's choice, the default harnesses
+		// whose keys are set: sax-check -config F is sax test --full --config F.)
+		hs, err := l.fullHarnesses("test", cfg)
+		if err != nil {
+			return translation{}, err
+		}
+		p.rest = append(p.rest, "-harness", hs)
+	case full:
+	case given != "":
+		if hs := splitHarnesses(given); len(hs) != 1 {
+			return translation{}, fmt.Errorf("a quick test runs one harness, and --harness names %s: give one, or --full to run several", strings.Join(hs, ", "))
+		}
+		h = given
+	default:
+		if h, err = l.quickAgent(cfg, argValue(p.rest, "harness-key-env")); err != nil {
+			return translation{}, err
+		}
 	}
 	if kind == kindSuite {
 		use := append([]string{"experience", "run", "-config", cfg}, p.rest...)
-		t := translation{notes: []string{"note: the pick study runs on its own: sax test pick"}}
+		t := translation{notes: []string{pickOwnNote}}
 		dir, err := l.runDirOf(v, "use", noDir || !full)
 		if err != nil {
 			return translation{}, err
 		}
 		switch {
+		case !full && given != "":
+			use = append(use, "--quick") // --harness's one harness; --out, if given, is dir
 		case !full:
 			use = append(use, "--quick", "-harness", h) // --out, if given, is dir
 		case !slices.ContainsFunc(selectionFlags, v.given):
@@ -476,7 +541,7 @@ func (l lowering) translateAll(v verbArgs, noDir bool) (translation, error) {
 		}
 		return t, nil
 	}
-	dir, err := l.runDirOf(v, "test", true) // the check makes its own folder
+	dir, err := l.runDirOf(v, "test", noDir) // a folder of its own, named (sax-test-<time>), unless --out says
 	if err != nil {
 		return translation{}, err
 	}
@@ -484,7 +549,10 @@ func (l lowering) translateAll(v verbArgs, noDir bool) (translation, error) {
 	if full {
 		return translation{args: args}, nil
 	}
-	args = append(args, "-no-pick", "-n", "1", "-harness", h)
+	args = append(args, "-no-pick", "-n", "1")
+	if given == "" {
+		args = append(args, "-harness", h)
+	}
 	if !v.given("max-usd") {
 		args = append(args, "-max-usd", quickMaxUSD)
 	}
@@ -495,6 +563,9 @@ func (l lowering) translateAll(v verbArgs, noDir bool) (translation, error) {
 	note := fmt.Sprintf("quick test: the probe, then %s with %s, capped at $%s; the pick study is skipped (sax test pick runs it); --full runs everything", runs, shownName(h), cmpOr(argValue(args, "max-usd"), quickMaxUSD))
 	return translation{args: args, notes: []string{note}}, nil
 }
+
+// pickOwnNote is said before a config's bare sax test runs, when its output doesn't say it.
+const pickOwnNote = "note: the pick study runs on its own: sax test pick"
 
 // selectionFlags are run's selection flags: with none, a config's full test runs every case.
 var selectionFlags = []string{"case", "all", "id", "tag", "group", "changed", "label", "page"}
@@ -540,18 +611,77 @@ func argValue(args []string, name string) string {
 	return v
 }
 
-// firstHarness is the quick test's one agent: the first of sax's default harnesses whose key is
-// set, else the default. Never refused for several keys: it says which it chose.
+// firstHarness is the quick test's one agent. When the config's sax.lock pins harnesses: the
+// first of them whose key is set, in pinnedHarnesses' order (Claude Code, Codex, agy, then the
+// rest by name), else the first of them (its run says the key is missing). Otherwise the first of
+// sax's default harnesses whose key is set (Claude Code first), else the default. Never refused
+// for several keys: the header says which it chose.
 func (l lowering) firstHarness(cfg string) string {
 	getenv := l.env()
 	lock := readLock(filepath.Dir(cfg))
-	for _, h := range defaultHarnesses {
+	order, fallback := defaultHarnesses, harness.Default
+	if pinned := pinnedHarnesses(lock); len(pinned) > 0 {
+		order, fallback = pinned, pinned[0]
+	}
+	for _, h := range order {
 		if getenv(harnessKeyEnv(h, nil, nil, lock)) != "" {
 			return h
 		}
 	}
-	return harness.Default
+	return fallback
 }
+
+// pinnedHarnesses are the harnesses sax.lock pins, in a fixed order: sax's default harnesses in
+// theirs (Claude Code, Codex, agy), then the rest by name. None without a sax.lock.
+func pinnedHarnesses(lock lockFile) []string {
+	var out, rest []string
+	for _, h := range defaultHarnesses {
+		if _, ok := lock.Harnesses[h]; ok {
+			out = append(out, h)
+		}
+	}
+	for h := range lock.Harnesses {
+		if !slices.Contains(defaultHarnesses, h) {
+			rest = append(rest, h)
+		}
+	}
+	slices.Sort(rest)
+	return append(out, rest...)
+}
+
+// keyedHarnesses are sax's default harnesses whose key is set (as the config's sax.lock names
+// each key's variable), in order.
+func (l lowering) keyedHarnesses(cfg string) []string {
+	lock := readLock(filepath.Dir(cfg))
+	var out []string
+	for _, h := range defaultHarnesses {
+		if l.env()(harnessKeyEnv(h, nil, nil, lock)) != "" {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// fullHarnesses is a full run's -harness when --harness isn't given (decision a): the harnesses
+// the config's sax.lock pins, all of them; with none pinned, a codedError U-NEEDS-HARNESS naming
+// the harnesses whose keys are set (a full run is the person's choice of harnesses).
+func (l lowering) fullHarnesses(form, cfg string) (string, error) {
+	if pinned := pinnedHarnesses(readLock(filepath.Dir(cfg))); len(pinned) > 0 {
+		return strings.Join(pinned, ","), nil
+	}
+	set := "none has its key set"
+	if hs := l.keyedHarnesses(cfg); len(hs) > 0 {
+		set = "the harnesses whose keys are set: " + strings.Join(hs, ", ")
+	}
+	return "", codedError{code: "U-NEEDS-HARNESS",
+		msg: fmt.Sprintf("%s --full runs the harnesses you name: give --harness (%s; or pin harnesses in sax.lock: sax config pin)", form, set)}
+}
+
+// codedError is a refusal of a command line whose contract code is known (clicontract's
+// registry): a new form under --format json names it.
+type codedError struct{ code, msg string }
+
+func (e codedError) Error() string { return e.msg }
 
 // translateDomain is sax test <domain|url>: find's free probe and the authoring brief, read
 // with no config, printed (brief.md's text); --out <dir> writes brief.md and brief.json there.
@@ -622,9 +752,18 @@ func (l lowering) translateReport(rest []string) (translation, error) {
 	if len(rest) > 0 && helpToken(rest[:1]) {
 		return translation{args: []string{"help", "report"}}, nil
 	}
-	v, err := splitVerb(rest, []string{"case"}, []string{"rebuild", "regrade", "outcomes", "compare"}, "report")
+	v, err := splitVerb(rest, []string{"case"}, reportBools, "report")
 	if err != nil {
 		return translation{}, err
+	}
+	// sax report <folder> [--case <id>] on a folder the contract reads: its view, built from the
+	// folder as it is (no config needed); -v is the view's.
+	if dir, ok := reportLine(rest); ok {
+		if v, err = splitVerb(rest, []string{"case"}, append(slices.Clone(reportBools), contractVerbose...), "report"); err != nil {
+			return translation{}, err
+		}
+		return translation{args: append(append([]string{"report"}, v.rest...), v.pos...), contract: contractReport,
+			verbose: v.on("v") || v.on("verbose"), subject: dir, folder: dir, reportCase: v.own["case"]}, nil
 	}
 	one := func(form string) (string, error) {
 		if len(v.pos) != 1 {
@@ -688,9 +827,46 @@ func (l lowering) translateReport(rest []string) (translation, error) {
 		if len(v.pos) != 2 {
 			return translation{}, errors.New("--compare reads two run folders: sax report --compare <older> <newer>")
 		}
-		return translation{args: append(append([]string{"report"}, v.rest...), append([]string{"-compare"}, v.pos...)...)}, nil
+		t := translation{args: append(append([]string{"report"}, v.rest...), append([]string{"-compare"}, v.pos...)...)}
+		if isQuick(v.pos[0]) && isQuick(v.pos[1]) {
+			// Two quick runs compare without --quick, with a warning (the compare's builder may
+			// carry it in its own result).
+			t.quickReport = true
+			t.notes = append(t.notes, quickCompareWarning)
+		}
+		return t, nil
 	}
 	return translation{args: append(append([]string{"report"}, v.rest...), v.pos...)}, nil
+}
+
+// reportViewFlags are the flags sax report <folder>'s contract view takes beside --case and -v:
+// the global ones, and the config's (it reads none: the folder is read as it is).
+var reportViewFlags = append(append(slices.Clone(globalValued), globalBools...), "config", "sax-dir")
+
+// reportBools are report's own bool flags.
+var reportBools = []string{"rebuild", "regrade", "outcomes", "compare"}
+
+// quickCompareWarning is said when sax report --compare reads two quick runs' folders.
+const quickCompareWarning = "warning: both runs are quick runs (one run of each case, one harness): too few to show pick or use moving; compare full runs for that"
+
+// reportLine is the folder of a sax report line the contract prints (sax report <folder>, and its
+// --case view): one folder, none of --rebuild, --regrade, --outcomes or --compare, holding what a
+// report builder reads (reportBuilders by reportKind). ok false for any other line.
+func reportLine(rest []string) (string, bool) {
+	v, err := splitVerb(rest, []string{"case"}, append(slices.Clone(reportBools), contractVerbose...), "report")
+	if err != nil || len(v.pos) != 1 || slices.ContainsFunc(reportBools, v.on) || helpToken(v.rest) {
+		return "", false
+	}
+	// Only the global flags and the config's: another of report's flags (-failures, -history…) is
+	// its earlier form's, which prints as it always did.
+	for _, a := range v.rest {
+		n, _, _, ok := flagName(a)
+		if ok && !slices.Contains(reportViewFlags, n) {
+			return "", false
+		}
+	}
+	_, ok := reportBuilders[reportKind(v.pos[0])]
+	return v.pos[0], ok
 }
 
 // refuseQuickFolder refuses a quick run's folder (quick.json): grading one again is refused as

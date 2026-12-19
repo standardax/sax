@@ -154,16 +154,20 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if !verb {
 		deprecated, isOld = modernize(args, low.kindOf)
 	}
+	// A new form that prints the output contract (contractdispatch.go): one whose output carries
+	// --quick and --fail-on (gated) takes them too.
+	cc, isContract := contractCommands[t.contract]
+	dispatch := isContract && verb && (cc.gated || (!g.quick || t.contract == contractPlan) && len(g.failOn.thresholds) == 0)
 	o, oerr := lowerOp(args, low)
-	if err == nil {
-		o, err = withQuick(o, oerr, g.quick, &notes) // the quick plan first: said before anything runs
+	if err == nil && !(dispatch && cc.direct) { // a report the contract builds reads the folder as it is
+		o, err = withQuick(o, oerr, g.quick || t.quickReport, &notes) // the quick plan first: said before anything runs
 	}
 	if isOld && err == nil {
 		notes = append(notes, deprecationNote(given, fromPillar(deprecated)))
 	} else if err == nil && invokedAs == oldName && !noBinaryNote(typed) {
 		notes = append(notes, binaryNote)
 	}
-	if err == nil && t.find != nil && g.format == "json" {
+	if err == nil && t.find != nil && g.format == "json" && !dispatch {
 		notes = append(notes, "note: find runs on its own under --format json: sax test find")
 		t.find = nil
 	}
@@ -180,12 +184,9 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		forgetReport(filepath.Join(g.failDir, "report.json")) // --fail-on judges only one this command writes
 	}
-	// A line the contract prints refuses under --format json as the contract does: one
-	// sax.error.v1 on stderr, stdout empty (--quick and --fail-on keep their earlier output).
-	contractRefuses := verb && contractLineKey(typed) != "" && !lineHas(typed, "quick", "fail-on", "min-graded")
 	if err != nil {
-		if g.format == "json" && contractRefuses {
-			return emitContract(contractPreflight(withoutGlobals(typed), usageError(err.Error()), clicontract.Header{}, nil, nil),
+		if g.format == "json" && refusesAsContract(verb, typed) {
+			return emitContract(contractPreflight(withoutGlobals(typed), contractUsage(err), clicontract.Header{}, nil, nil),
 				"json", false, entryTerm, os.Getenv, stdout, stderr)
 		}
 		if g.format == "json" {
@@ -213,9 +214,8 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		// sax help --format json: the commands (sax.help.v1). sax help <topic> keeps its document.
 		return emitContract(helpOutput(g.shown), "json", false, entryTerm, os.Getenv, stdout, stderr)
 	}
-	if cc, ok := contractCommands[t.contract]; ok && verb && (!g.quick || t.contract == contractPlan) && len(g.failOn.thresholds) == 0 {
-		// A new form that prints the output contract (contractdispatch.go).
-		return runContract(ctx, cc, contractLine{shown: g.shown, verbose: verbose, subject: t.subject}, o, oerr, notes, g.format, stdout, stderr)
+	if dispatch {
+		return dispatchContract(ctx, cc, t, g, verbose, low, o, oerr, notes, stdout, stderr)
 	}
 	if verbose {
 		// --quick and --fail-on keep the form's earlier output until their builders land: its -v is
@@ -251,6 +251,33 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runApprovable(contractLine{shown: g.shown, verbose: verbose, subject: t.subject}, g.format, rest, stdout, stderr)
 	}
 	return rest(stdout, stderr)
+}
+
+// refusesAsContract reports whether a line refused before it ran refuses under --format json as
+// the contract does (one sax.error.v1 on stderr, stdout empty): a new form the contract prints,
+// with --quick and --fail-on only on a command whose output carries them (the others keep their
+// earlier output).
+func refusesAsContract(verb bool, typed []string) bool {
+	key := contractLineKey(typed)
+	return verb && key != "" && (contractCommands[key].gated || !lineHas(typed, "quick", "fail-on", "min-graded"))
+}
+
+// dispatchContract runs a new form that prints the output contract (contractdispatch.go): its
+// line with --fail-on's thresholds, and a config's bare sax test's find, lowered.
+func dispatchContract(ctx context.Context, cc contractCommand, t translation, g globalFlags, verbose bool, low lowering, o op, oerr error,
+	notes []string, stdout, stderr io.Writer) int {
+	line := contractLine{shown: g.shown, verbose: verbose, subject: t.subject, folder: t.folder, reportCase: t.reportCase}
+	if len(g.failOn.thresholds) > 0 {
+		line.fail = &failOnRun{f: g.failOn, o: g.failOp, dir: g.failDir}
+	}
+	if t.find != nil && oerr == nil {
+		fo, ferr := lowerOp(append([]string{printWord}, t.find...), low)
+		if ferr != nil {
+			oerr = ferr
+		}
+		line.find = &fo
+	}
+	return runContract(ctx, cc, line, o, oerr, notes, g.format, stdout, stderr)
 }
 
 // refuseLine refuses a command line before anything ran, as entry refuses one: exit 2.

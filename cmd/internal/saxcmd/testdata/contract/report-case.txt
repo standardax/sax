@@ -1,0 +1,45 @@
+runs/use1 --case build/status-script · use · claude-code, codex · nothing saved · spent $0.00 (est $0.00, cap —) · 4 s
+
+stages
+stage        │ tested                           │ pass │ fail │ void │ not graded │ not tested
+─────────────┼──────────────────────────────────┼──────┼──────┼──────┼────────────┼───────────
+use          │ 3 attempts, 1 case               │ 1    │ 1    │ 1    │ 0          │ 1
+  └ sign up  │ not tested: a test key was given │ —    │ —    │ —    │ —          │ 3
+  └ connect  │ 2 graded attempts                │ 2    │ 0    │ —    │ —          │ —
+  └ the work │ 2 graded attempts                │ 1    │ 1    │ —    │ —          │ —
+  └ rates    │ fail 1/2 (50%)                   │ —    │ —    │ —    │ —          │ —
+
+cases
+case                │ pass │ fail │ void │ not graded │ not tested
+────────────────────┼──────┼──────┼──────┼────────────┼───────────
+build/status-script │ 1    │ 1    │ 1    │ 0          │ 1
+    evidence: build_status-script/
+  └ claude-code     │ 0    │ 1    │ 1    │ 0          │ 0
+      claude-code/0: a deciding check failed: the script printed the status
+      claude-code/1: incomplete: the exercise's start was killed (exit 137)
+      evidence: build_status-script/claude-code/0/ build_status-script/claude-code/1/
+  └ codex           │ 1    │ 0    │ 0    │ 0          │ 1
+      evidence: build_status-script/codex/0/
+
+attempts
+attempt       │ state
+──────────────┼──────
+claude-code/0 │ fail
+    a deciding check failed: the script printed the status
+    evidence: build_status-script/claude-code/0/
+claude-code/1 │ void
+    incomplete: the exercise's start was killed (exit 137)
+    evidence: build_status-script/claude-code/1/
+codex/0       │ pass
+    a check that proves the task was done held, and nothing deciding failed
+    evidence: build_status-script/codex/0/
+
+not tested  find, pick (this run ran use only) · use: 1 of 4 planned attempts (not made: the run
+            stopped before them; selection.json says why) · use: sign up (a test key was given)
+
+next (available actions, with cost)
+command                                           │ what                                            │ cost
+──────────────────────────────────────────────────┼─────────────────────────────────────────────────┼─────────────
+sax fix build/status-script --harness claude-code │ paired runs, live vs your change, until settled │ $7.65–$18.45
+  --pages <url-prefix>=<dir> --max-usd <cap>      │   ($0.90 a pair, 8 to 20 pairs)                 │
+exit 0

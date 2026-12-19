@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"os"
 	"testing"
 
 	"github.com/standardax/sax/internal/suite"
@@ -28,5 +29,19 @@ func TestMaxUSDCapsTheRuns(t *testing.T) {
 		if got.Budget != c.want || s.Budget != c.budget || cc.MaxUSD != c.check || !cc.Capped {
 			t.Errorf("%+v: budget %v (the caller's now %v), check %v capped %v", c, got.Budget, s.Budget, cc.MaxUSD, cc.Capped)
 		}
+	}
+}
+
+// StderrTerminalEnv says a captured stderr is shown on a terminal; a question is still asked only
+// when stdin is a terminal too, and never under SAX_NON_INTERACTIVE=1.
+func TestStderrTerminalEnv(t *testing.T) {
+	t.Setenv(StderrTerminalEnv, "1")
+	t.Setenv(NonInteractiveEnv, "")
+	if !Terminals(os.Stdin, os.Stdin) && interactive() {
+		t.Error("asked with stdin not a terminal")
+	}
+	t.Setenv(NonInteractiveEnv, "1")
+	if interactive() {
+		t.Error("asked under SAX_NON_INTERACTIVE=1")
 	}
 }

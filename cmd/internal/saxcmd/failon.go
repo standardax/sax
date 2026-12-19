@@ -608,35 +608,65 @@ func (f failOn) experienceCovered(e *runfiles.SummaryExperience, src metricSourc
 // the exit code: code itself when the command failed (1-3), else 5 when one couldn't be judged,
 // else 4 when one broke, else 0.
 func (f failOn) apply(o op, dir string, code int, w io.Writer) int {
+	j := f.judge(o, dir, code)
+	for _, l := range j.lines {
+		fmt.Fprintln(w, l)
+	}
+	return j.exit
+}
+
+// judgment is what --fail-on found: the exit code (as apply's), a fail-on: line for each
+// threshold (as apply prints them), and each threshold's result, judged or not.
+type judgment struct {
+	exit  int
+	lines []string
+	// unreadable is why nothing could be measured ("" when the run folder was read).
+	unreadable string
+	results    []thresholdResult
+	src        metricSource
+}
+
+// thresholdResult is one threshold judged: its measure, and whether it was judged and broke; why
+// says why it wasn't judged.
+type thresholdResult struct {
+	t      threshold
+	m      measured
+	judged bool
+	broke  bool
+	why    string
+}
+
+// judge judges every threshold against what the command left in dir (apply's work, nothing
+// printed). A command that failed (code 1-3) or no threshold: nothing judged, the code kept.
+func (f failOn) judge(o op, dir string, code int) judgment {
+	j := judgment{exit: code}
 	if code != 0 || len(f.thresholds) == 0 {
-		return code
+		return j
 	}
 	src, err := readMetrics(o, dir)
 	if err != nil {
-		fmt.Fprintln(w, "fail-on: not enough to judge:", err)
-		return exitNotEnough
+		j.unreadable = err.Error()
+		j.lines = append(j.lines, "fail-on: not enough to judge: "+err.Error())
+		j.exit = exitNotEnough
+		return j
 	}
+	j.src = src
 	notEnough, broke := false, false
 	for _, t := range f.thresholds {
 		m := f.measure(t.metric, src)
 		if t.metric == h2hMetric {
 			m = f.measureH2H(t.id, src)
 		}
+		res := thresholdResult{t: t, m: m}
 		var got *big.Rat
 		var shown string
 		switch {
 		case m.notKnown != "":
-			fmt.Fprintf(w, "fail-on: %s: not enough to judge: %s\n", t.raw, m.notKnown)
-			notEnough = true
-			continue
+			res.why = m.notKnown
 		case !m.enough:
-			fmt.Fprintf(w, "fail-on: %s: not enough to judge: %s\n", t.raw, m.why)
-			notEnough = true
-			continue
+			res.why = m.why
 		case m.rate && m.n == 0:
-			fmt.Fprintf(w, "fail-on: %s: not enough to judge: nothing was graded\n", t.raw)
-			notEnough = true
-			continue
+			res.why = "nothing was graded"
 		case m.rate:
 			got = pct(m.k, m.n)
 			shown = fmt.Sprintf("%.1f%% (%d of %d)", 100*float64(m.k)/float64(m.n), m.k, m.n)
@@ -644,23 +674,33 @@ func (f failOn) apply(o op, dir string, code int, w io.Writer) int {
 			got = big.NewRat(int64(m.count), 1)
 			shown = strconv.Itoa(m.count)
 		}
+		if got == nil {
+			j.lines = append(j.lines, fmt.Sprintf("fail-on: %s: not enough to judge: %s", t.raw, res.why))
+			j.results = append(j.results, res)
+			notEnough = true
+			continue
+		}
 		held := got.Cmp(t.value) <= 0
 		if !t.max {
 			held = got.Cmp(t.value) >= 0
 		}
+		res.judged, res.broke = true, !held
 		verdict := "held"
 		if !held {
 			verdict, broke = "broke", true
 		}
-		fmt.Fprintf(w, "fail-on: %s: %s is %s: %s\n", t.raw, t.metric, shown, verdict)
+		j.results = append(j.results, res)
+		j.lines = append(j.lines, fmt.Sprintf("fail-on: %s: %s is %s: %s", t.raw, t.metric, shown, verdict))
 	}
 	switch {
 	case notEnough:
-		return exitNotEnough
+		j.exit = exitNotEnough
 	case broke:
-		return exitThreshold
+		j.exit = exitThreshold
+	default:
+		j.exit = 0
 	}
-	return 0
+	return j
 }
 
 // takeFailOn takes --fail-on (repeatable) and --min-graded out of args.

@@ -1,0 +1,44 @@
+vendor.json · use · claude-code, codex · saved runs/use1 · spent $1.94 (est $2.40, cap $10.00) · 4 s
+
+stages
+stage        │ tested                           │ pass │ fail │ void │ not graded │ not tested
+─────────────┼──────────────────────────────────┼──────┼──────┼──────┼────────────┼───────────
+use          │ 7 attempts, 2 cases              │ 4    │ 2    │ 1    │ 0          │ 1
+  └ sign up  │ not tested: a test key was given │ —    │ —    │ —    │ —          │ 7
+  └ connect  │ 6 graded attempts                │ 5    │ 1    │ —    │ —          │ —
+  └ the work │ 6 graded attempts                │ 4    │ 2    │ —    │ —          │ —
+  └ rates    │ fail 2/6 (33%)                   │ —    │ —    │ —    │ —          │ —
+
+cases
+case                │ pass │ fail │ void │ not graded │ not tested
+────────────────────┼──────┼──────┼──────┼────────────┼───────────
+use/send-status     │ 3    │ 1    │ 0    │ 0          │ 0
+    evidence: use_send-status/
+  └ claude-code     │ 2    │ 0    │ 0    │ 0          │ 0
+      evidence: use_send-status/claude-code/0/ use_send-status/claude-code/1/
+  └ codex           │ 1    │ 1    │ 0    │ 0          │ 0
+      codex/1: a deciding check failed: a GET of the email's status, returning 2xx, happened
+      evidence: use_send-status/codex/0/ use_send-status/codex/1/
+build/status-script │ 1    │ 1    │ 1    │ 0          │ 1
+    evidence: build_status-script/
+  └ claude-code     │ 0    │ 1    │ 1    │ 0          │ 0
+      claude-code/0: a deciding check failed: the script printed the status
+      claude-code/1: incomplete: the exercise's start was killed (exit 137)
+      evidence: build_status-script/claude-code/0/ build_status-script/claude-code/1/
+  └ codex           │ 1    │ 0    │ 0    │ 0          │ 1
+      evidence: build_status-script/codex/0/
+
+not tested  find, pick (sax test use runs use only: sax test find and sax test pick run them) · use:
+            1 of 8 planned attempts (not made: the run stopped before them; selection.json says why)
+            · use: sign up (a test key was given)
+
+next (available actions, with cost)
+command                                           │ what                                              │ cost
+──────────────────────────────────────────────────┼───────────────────────────────────────────────────┼─────────────
+sax fix use/send-status --harness codex           │ paired runs, live vs your change, until settled   │ $1.87–$4.51
+  --pages <url-prefix>=<dir> --max-usd <cap>      │   ($0.22 a pair, 8 to 20 pairs)                   │
+sax fix build/status-script --harness claude-code │ paired runs, live vs your change, until settled   │ $7.65–$18.45
+  --pages <url-prefix>=<dir> --max-usd <cap>      │   ($0.90 a pair, 8 to 20 pairs)                   │
+sax report runs/use1 --case <id>                  │ the full view of one case: its attempts, why each │ free
+                                                  │   ended as it did, their folders                  │
+exit 0

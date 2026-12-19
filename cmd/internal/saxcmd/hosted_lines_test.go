@@ -227,11 +227,18 @@ func TestHostedLinesThroughEntry(t *testing.T) {
 				if got != code || len(ran) != 1 {
 					t.Fatalf("%s: exit %d (the command's %d), ran %d: %s", form, got, code, len(ran), errb.String())
 				}
-				// A new form that prints the output contract (sax validate) prints it in place of
-				// the command's own output (pinned by its contract goldens); every other line, old
-				// forms first among them, prints the command's own output as it always did.
+				// A new form that prints the output contract prints it in place of the command's own
+				// output (pinned by its contract goldens). sax test and sax test use build it from the
+				// run folder, which the stand-in doesn't write: they print the command's own output as
+				// before, with a warning that they couldn't build the result when the command didn't
+				// fail, and their stdout up to the report (the run's progress) on stderr as it runs.
+				// Every other line, old forms first among them, prints the command's own output as it
+				// always did.
+				key := contractLineKey(lines(form))
+				runForm := form == l.now && (key == contractTestUse || key == contractTestAll)
+				noResult := "warning: sax couldn't build this command's result (the command wrote nothing to build its result from): its output is printed as before\n"
 				switch {
-				case contractLineKey(lines(form)) == "":
+				case key == "" || runForm:
 					if out.String() != "the command's own output\n" {
 						t.Errorf("%s: stdout %q", form, out.String())
 					}
@@ -243,7 +250,10 @@ func TestHostedLinesThroughEntry(t *testing.T) {
 				switch {
 				case oldForm && (len(notes) != 1 || !strings.HasPrefix(notes[0], "note: ")):
 					t.Errorf("%s: stderr %q, want one note", form, errb.String())
-				case !oldForm && errb.Len() != 0:
+				case runForm && code == 0 && errb.String() != "the command's own output\n"+noResult,
+					runForm && code != 0 && errb.String() != "the command's own output\n":
+					t.Errorf("%s: stderr %q", form, errb.String())
+				case !oldForm && !runForm && errb.Len() != 0:
 					t.Errorf("%s: stderr %q, want none", form, errb.String())
 				}
 			}
