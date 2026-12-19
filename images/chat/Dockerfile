@@ -5,7 +5,7 @@
 # of its network traffic goes through the run's proxy.
 #
 #   make -C images chat   (tags sax/chat:7)
-FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
 
 # The agent's uid and gid. The sandbox copies the run's workspace and home into the container
 # (nothing is bind-mounted), owned by this user, so any ids work on any host.
