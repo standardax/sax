@@ -84,8 +84,9 @@ type contractInput struct {
 	refusal *refusal.Record
 	// before are the files dir held before the operation ran, by name: one still as it was then is
 	// stale (freshFile). elapsed is the operation's seconds (contractClock).
-	before  map[string]os.FileInfo
-	elapsed float64
+	before    map[string]os.FileInfo
+	beforeErr error
+	elapsed   float64
 }
 
 // errNoData is a builder's answer when the operation wrote nothing to build from.
@@ -131,14 +132,14 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 	if !asJSON {
 		errw = io.MultiWriter(stderr, &errCap)
 	}
-	before := folderFiles(dir)
+	before, listErr := folderFiles(dir)
 	clock := contractClock()
 	code, rec, rerr := withRefusalFile(func() int { return runCaptured(ctx, ro, &out, errw) })
 	if rerr != nil {
 		fmt.Fprintf(errw, "warning: reading the command's refusal: %v\n", rerr)
 	}
 	r := contractInput{line: line, op: ro, dir: dir, saved: saved, exit: code, stderr: errCap.String(), refusal: rec,
-		before: before, elapsed: contractClock().Sub(clock).Seconds()}
+		before: before, beforeErr: listErr, elapsed: contractClock().Sub(clock).Seconds()}
 	if !saved {
 		// The folder is removed: an earlier output printed in its place never names it (as
 		// runFindPrinted's never did).
@@ -278,28 +279,38 @@ func runFailure(code int, msg string, hints []string) *clicontract.Error {
 	return e
 }
 
-// folderFiles are the regular files directly in dir, by name (none when dir is "" or isn't there).
-func folderFiles(dir string) map[string]os.FileInfo {
+// folderFiles are the regular files directly in dir, by name: none when dir is "" or isn't there
+// yet, and an error when it can't be listed (then no file in it can be told fresh).
+func folderFiles(dir string) (map[string]os.FileInfo, error) {
 	out := map[string]os.FileInfo{}
 	if dir == "" {
-		return out
+		return out, nil
 	}
 	ents, err := os.ReadDir(dir)
-	if err != nil {
-		return out
+	if errors.Is(err, os.ErrNotExist) {
+		return out, nil
+	} else if err != nil {
+		return nil, err
 	}
 	for _, e := range ents {
-		if fi, err := e.Info(); err == nil && fi.Mode().IsRegular() {
+		fi, err := e.Info()
+		if err != nil {
+			return nil, err
+		}
+		if fi.Mode().IsRegular() {
 			out[e.Name()] = fi
 		}
 	}
-	return out
+	return out, nil
 }
 
 // freshFile reads the file name in the operation's folder when the operation wrote it: one there
 // from before, still the same file with the same time and size, is stale, as good as none
 // (errNoData).
 func freshFile(r contractInput, name string) ([]byte, error) {
+	if r.beforeErr != nil {
+		return nil, fmt.Errorf("listing %s before the run: %v", r.dir, r.beforeErr)
+	}
 	path := filepath.Join(r.dir, name)
 	fi, err := os.Stat(path)
 	switch {
