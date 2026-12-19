@@ -291,6 +291,9 @@ func TestValidateRefuses(t *testing.T) {
 		"an approval code's code in a flag": func(o *Output) {
 			o.Data.Approval = &Approval{Kind: ApprovalApprovalCode, Notice: "n", RequiredFlags: []string{"-approve a1b2c3"}, Answer: AnswerAll, CapFlag: CapFlag}
 		},
+		"a live notice answered by any one flag": func(o *Output) {
+			o.Data.Approval = &Approval{Kind: ApprovalLiveNotice, Notice: "n", RequiredFlags: []string{"-allow-live", "-live-notice <code>"}, Answer: AnswerAnyOne, CapFlag: CapFlag}
+		},
 		"an approval that doesn't say how its flags answer it": func(o *Output) {
 			o.Data.Approval = &Approval{Kind: ApprovalSpend, Notice: "n", RequiredFlags: []string{"-yes"}, CapFlag: CapFlag}
 		},

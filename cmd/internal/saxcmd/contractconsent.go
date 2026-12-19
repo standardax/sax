@@ -146,6 +146,54 @@ func declinedOutput(line contractLine, rec *refusal.Record, base *clicontract.Ou
 	return o
 }
 
+// stoppedOutput is the output of an operation a refusal stopped (rec, code its own exit), from
+// what its builder made (res, berr): a refusal a person could answer is exit 2 with data.approval;
+// the spend question a person answered no to is not run, R-CAP (exit 3), with no approval. Each is
+// on the command's own output when it had data, else (a config's bare sax test) on find's, else
+// on a document of its own. A hard cap that stopped a bare sax test's use before it had data is
+// R-CAP on find's output too. Whenever find failed and use's refusal is the error, a warning says
+// find failed. Any other end is res and berr as they were.
+func stoppedOutput(r contractInput, rec *refusal.Record, code int, res clicontract.Output, berr error) (clicontract.Output, error) {
+	a, no := answerable(rec, code), declinedSpend(rec, code)
+	hasData := berr == nil && res.Data != nil
+	hardCap := rec != nil && rec.Kind == refusal.KindCap && code == 3 && !hasData && r.line.find != nil
+	if a == nil && no == nil && !hardCap {
+		return res, berr
+	}
+	var base *clicontract.Output
+	switch {
+	case hasData:
+		base = &res
+	case a != nil:
+		base = stoppedTestBase(r, rec, "waiting for a person's answer: none of it ran")
+	case no != nil:
+		base = stoppedTestBase(r, rec, "you answered no: none of it ran")
+	default:
+		base = stoppedTestBase(r, rec, "the cap stopped it: none of it ran")
+	}
+	var o clicontract.Output
+	switch {
+	case a != nil:
+		o = approvalOutput(r.line, a, base)
+	case no != nil:
+		o = declinedOutput(r.line, no, base)
+	case base == nil:
+		return res, berr
+	default:
+		o = *base
+		o.Error = clicontract.NewError("R-CAP", noticeLine(rec.Notice), "")
+		o.Exit = o.Error.Exit
+	}
+	if r.line.find != nil && r.findExit != 0 {
+		w := fmt.Sprintf("find failed (exit %d): its stage and checks say what it found", r.findExit)
+		if r.probe == nil {
+			w = fmt.Sprintf("find failed (exit %d) before it wrote probe.json: its stderr says why", r.findExit)
+		}
+		o.Warnings = append(o.Warnings, w)
+	}
+	return o, nil
+}
+
 // costOfRefusal is a refusal's estimate as the contract's Cost.
 func costOfRefusal(c refusal.Cost) clicontract.Cost {
 	switch {
