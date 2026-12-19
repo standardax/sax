@@ -5,6 +5,9 @@
 - Start from `sax test <domain> --out <dir>`: what the product's site, spec, MCP server and CLI say, read for you,
   free (`sax help brief`). Then read the docs pages it names yourself.
 - Start with at most 3 cases: the jobs a developer would hand an agent first. Add more only once these record.
+- Before each case, read the worked example of its shape: `sax help examples`, or the folders `read/`, `write/` and
+  `build/` under the sax-author skill's `examples/`, each a complete config that passes `config check`. Copy the
+  shape, never the values.
 - One case at a time: write the case and its reference, run `sax config check -config sax.yaml` until it prints no
   errors, then start the next case. It's offline and free: it never calls a judge, a model or the vendor.
 - Give every case a reference (`reference: <folder>` under `reference/`: a `start.sh`, or an `app.patch` for a

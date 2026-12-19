@@ -78,3 +78,88 @@ func TestSkillTopicsHaveRules(t *testing.T) {
 		}
 	}
 }
+
+// examplesDir is the repository's copy of the worked examples' folders.
+var examplesDir = filepath.Join("..", "..", filepath.FromSlash(ExamplesDir))
+
+// TestSkillExamples: skills/sax-author/examples/ holds exactly the folders ExampleFolders generates, byte for byte and
+// mode for mode, so the files the skill points at never drift from sax help examples. With -update it writes them,
+// and removes a file it no longer generates. That each folder passes config check is the sax command's test
+// (cmd/internal/saxcmd, TestSkillExamplesPassConfigCheck).
+func TestSkillExamples(t *testing.T) {
+	want, err := ExampleFolders()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gen := map[string]bool{}
+	for _, f := range want {
+		gen[f.Path] = true
+		full := filepath.Join(examplesDir, filepath.FromSlash(f.Path))
+		if *update {
+			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(full, []byte(f.Body), f.Mode); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(full, f.Mode); err != nil { // WriteFile keeps an existing file's mode
+				t.Fatal(err)
+			}
+		}
+		got, err := os.ReadFile(full)
+		if err != nil || string(got) != f.Body {
+			t.Errorf("%s/%s is out of date: go test ./internal/authoring -run TestSkill -update", ExamplesDir, f.Path)
+			continue
+		}
+		if st, err := os.Stat(full); err != nil {
+			t.Error(err)
+		} else if st.Mode().Perm()&0o111 != f.Mode&0o111 {
+			t.Errorf("%s/%s: mode %v, want %v: go test ./internal/authoring -run TestSkill -update", ExamplesDir, f.Path, st.Mode().Perm(), f.Mode)
+		}
+	}
+	err = filepath.WalkDir(examplesDir, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, _ := filepath.Rel(examplesDir, p)
+		if gen[filepath.ToSlash(rel)] {
+			return nil
+		}
+		if *update {
+			return os.Remove(p)
+		}
+		t.Errorf("%s/%s isn't generated: go test ./internal/authoring -run TestSkill -update removes it", ExamplesDir, filepath.ToSlash(rel))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *update { // folders a removed file leaves empty, deepest first
+		var dirs []string
+		_ = filepath.WalkDir(examplesDir, func(p string, d os.DirEntry, err error) error {
+			if err == nil && d.IsDir() && p != examplesDir {
+				dirs = append(dirs, p)
+			}
+			return err
+		})
+		for i := len(dirs) - 1; i >= 0; i-- {
+			if ents, err := os.ReadDir(dirs[i]); err == nil && len(ents) == 0 {
+				_ = os.Remove(dirs[i])
+			}
+		}
+	}
+	for _, shape := range []string{"read", "write", "build"} {
+		if !gen[shape+"/sax.yaml"] || !strings.Contains(mustSkill(t), "(examples/"+shape+"/sax.yaml)") {
+			t.Errorf("no %s example folder, or the skill doesn't point at examples/", shape)
+		}
+	}
+}
+
+func mustSkill(t *testing.T) string {
+	t.Helper()
+	s, err := Skill()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}

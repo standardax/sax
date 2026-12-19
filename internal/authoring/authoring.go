@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-//go:embed topics/*.md examples/*.yaml examples/refs skill/*.md
+//go:embed topics/*.md examples/*.yaml examples/refs all:examples/repo skill/*.md
 var files embed.FS
 
 // SchemaVersion is the config format the guidance describes.

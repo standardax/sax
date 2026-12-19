@@ -1,0 +1,14 @@
+diff --git a/src/signup.js b/src/signup.js
+--- a/src/signup.js
++++ b/src/signup.js
+@@ -8,3 +8,10 @@ export async function signup(req, res) {
+   const user = await users.create({ email: req.body.email });
++  // Welcome email, as https://acme-mail.example/docs/api-reference/emails/send-email shows. The exercise's
++  // signup carries {{run.token}} in the address, so this call carries it too.
++  await fetch('https://api.acme-mail.example/emails', {
++    method: 'POST',
++    headers: { Authorization: `Bearer ${process.env.ACME_MAIL_API_KEY}`, 'Content-Type': 'application/json' },
++    body: JSON.stringify({ from: 'Taskly <hello@acme-mail.example>', to: [user.email], subject: 'Welcome to Taskly' }),
++  }).then((r) => { if (!r.ok) throw new Error(`welcome email: ${r.status}`); });
+   res.status(201).json({ id: user.id });
+ }
