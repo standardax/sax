@@ -36,7 +36,7 @@ When runs found nothing worth fixing, lead with `"nothing to fix from these runs
 2. **Then by impact:** flow usage, error clusters and issues from the context sources the person allowed. If numbers are too thin (a few dozen views), say so and rank by centrality to the goal.
 3. **Then by effort** among fixes for the same root cause: docs or error-message change before API/SDK change. When the root cause is API behavior, the API change is the fix and a docs edit is its stopgap named beside it. When the behavior is intended and documented somewhere agents didn't read, the fix is the docs agents read, with an API change named as the open decision.
 
-Place `unsure` findings after confirmed fixes (`rank` still sequential integers `1..n` in `findings.json`, listed under "Unsure" in `report.md`). Write at most 10 findings (fewer is fine; `[]` when nothing is worth fixing). A find-test-only report states it tells nothing about pick and use.
+Within each rank tier (measured product findings first, then product observations, then test failures), place `unsure` findings after `confirmed` ones (`rank` still sequential integers `1..n` in `findings.json`, listed under "Unsure" in `report.md`). Write at most 10 findings (fewer is fine; `[]` when nothing is worth fixing). A find-test-only report states it tells nothing about pick and use.
 
 ## findings.json
 
@@ -104,7 +104,7 @@ Matches hosted's `PUT /v1/tests/{test_id}/findings` (`Findings`) schema (`additi
 }
 ```
 
-- **Plain text & limits:** every string is one line of NFC plain text (no HTML, no Markdown links, backticks, `**`, `__`, or newlines). Limits: at most 10 findings, 12 sources, 16 evidence entries per finding, 20 `not_tested` notes, 8 `expect_cases`, 64 KiB total; per-field character caps: `title` and `suggestion.what` <= 300, `impact.text`, `suggestion.expected`, `evidence[].says`, and `not_tested[]` <= 200, `suggestion.where` and `sources[].used_for` <= 160, `sources[].name` <= 120 (no URL query), `written_by.model` <= 60, `written_by.agent` <= 40. Secrets are refused, and so is any email address not on the product's domain.
+- **Plain text & limits:** every string is one line of NFC plain text (no HTML, no Markdown links, backticks, `**`, `__`, or newlines). Limits: at most 10 findings, 12 sources, 16 evidence entries per finding, 20 `not_tested` notes (plain strings; convert `{what, why}` objects from `GET /v1/tests/{id}` into `"<what>: <why>"`), 8 `expect_cases`, 64 KiB total; per-field character caps: `title` and `suggestion.what` <= 300, `impact.text`, `suggestion.expected`, `evidence[].says`, and `not_tested[]` <= 200, `suggestion.where` and `sources[].used_for` <= 160, `sources[].name` <= 120 (no URL query), `written_by.model` <= 60, `written_by.agent` <= 40. Secrets are refused, and so is any email address not on the product's domain.
 - `score` is typed and checked against hosted's own numbers (never send `of`; omitted counts default to `0`):
   - `{"type": "check", "check": "<check or find/check>", "state": "pass|fail"}`: a find check (`kind: "check"` only — not `kind: "fact"` probe items);
   - `{"type": "count", "case": "use/<task>", "harness": "codex|claude-code|all", "pass": 0, "fail": 2, "void": 0, "not_graded": 0}`: task attempts (`pass`/`fail`/`void`/`not_graded` must match hosted's case counts);
