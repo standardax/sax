@@ -1,0 +1,103 @@
+{
+  "schema": "sax.plan.v1",
+  "command": "sax test --dry-run",
+  "sax_version": "(masked)",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "vendor.json (quick)",
+      "stages": [
+        "find",
+        "use"
+      ],
+      "harnesses": [
+        "claude-code"
+      ],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "est",
+        "usd": 1.04
+      },
+      "cap_usd": 5,
+      "elapsed_s": 4
+    },
+    "plan": {
+      "stages": [
+        {
+          "stage": "find",
+          "planned": "the static probe's checks",
+          "est": {
+            "kind": "free"
+          },
+          "priced_at": "—"
+        },
+        {
+          "stage": "use",
+          "planned": "3 runs (3 cases × 1 harness × 1)",
+          "est": {
+            "kind": "est",
+            "usd": 1.04
+          },
+          "priced_at": "a typical run at the model's price"
+        }
+      ],
+      "cases": [
+        {
+          "case": "use/who-signed",
+          "plan": "claude-code · 1 run",
+          "est": {
+            "kind": "est",
+            "usd": 0.18
+          }
+        },
+        {
+          "case": "use/void-offer",
+          "plan": "claude-code · 1 run",
+          "est": {
+            "kind": "est",
+            "usd": 0.22
+          }
+        },
+        {
+          "case": "build/send-offer",
+          "plan": "claude-code · 1 run",
+          "est": {
+            "kind": "est",
+            "usd": 0.64
+          }
+        }
+      ],
+      "total": {
+        "est": {
+          "kind": "est",
+          "usd": 1.04
+        },
+        "cap_usd": 5,
+        "cap_from": "quick's default"
+      },
+      "ran": false
+    },
+    "not_tested": [
+      {
+        "what": "pick",
+        "why": "it runs on its own: sax test pick"
+      }
+    ]
+  },
+  "error": null,
+  "warnings": [
+    "quick test: the probe, then one keyless run of each task with \"claude-code\", capped at $5; the pick study is skipped (sax test pick runs it); --full runs everything"
+  ],
+  "next": [
+    {
+      "command": "sax test --max-usd <cap>",
+      "what": "runs this plan; the runs stop at the cap you name",
+      "cost": {
+        "kind": "est",
+        "usd": 1.04
+      }
+    }
+  ]
+}

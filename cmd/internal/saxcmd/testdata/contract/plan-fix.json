@@ -1,0 +1,75 @@
+{
+  "schema": "sax.plan.v1",
+  "command": "sax fix build/send-offer --dry-run -n 20",
+  "sax_version": "(masked)",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "vendor.json",
+      "stages": [
+        "use"
+      ],
+      "harnesses": [
+        "claude-code"
+      ],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "range",
+        "min_usd": 3.74,
+        "max_usd": 9.02
+      },
+      "cap_usd": null,
+      "elapsed_s": 4
+    },
+    "plan": {
+      "stages": [
+        {
+          "stage": "use",
+          "planned": "build/send-offer: 1 recording run, then up to 20 pairs of live and your change",
+          "est": {
+            "kind": "range",
+            "min_usd": 3.74,
+            "max_usd": 9.02
+          },
+          "priced_at": "$0.22 a run, $0.44 a pair (a typical run at the model's price)"
+        }
+      ],
+      "cases": [
+        {
+          "case": "build/send-offer",
+          "plan": "1 recording run, then 8 to 20 pairs (live and your change)",
+          "est": {
+            "kind": "range",
+            "min_usd": 3.74,
+            "max_usd": 9.02
+          }
+        }
+      ],
+      "total": {
+        "est": {
+          "kind": "range",
+          "min_usd": 3.74,
+          "max_usd": 9.02
+        },
+        "cap_usd": null
+      },
+      "ran": false
+    },
+    "not_tested": []
+  },
+  "error": null,
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax fix build/send-offer -n 20 --max-usd <cap>",
+      "what": "runs this fix; name a cap for 8 to 20 pairs",
+      "cost": {
+        "kind": "range",
+        "min_usd": 3.74,
+        "max_usd": 9.02
+      }
+    }
+  ]
+}

@@ -1,0 +1,128 @@
+{
+  "schema": "sax.help.v1",
+  "command": "sax help",
+  "sax_version": "(masked)",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "sax",
+      "stages": [
+        "find",
+        "pick",
+        "use"
+      ],
+      "harnesses": [],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "free"
+      },
+      "cap_usd": null,
+      "elapsed_s": 0
+    },
+    "commands": [
+      {
+        "name": "sax test",
+        "args": "[find|pick|use] [flags]",
+        "does": "runs the config's stages: every stage (quick unless --full) or one: find (free), pick, use",
+        "spends": [
+          "model tokens",
+          "the product's API, with the config's key"
+        ],
+        "saves": "a run folder (--out, else sax-<stage>-<time>); find saves one only with --out"
+      },
+      {
+        "name": "sax test",
+        "args": "<domain|url> [--out <dir>]",
+        "does": "no config yet: the free find test of a product, and the brief to start sax.yaml",
+        "spends": [],
+        "saves": "nothing (--out <dir>: brief.md, brief.json and probe.json)"
+      },
+      {
+        "name": "sax fix",
+        "args": "<case> [change flags]",
+        "does": "proves a change on one failing case: paired runs of live and your change until the result is settled",
+        "spends": [
+          "model tokens",
+          "the product's API, with the config's key"
+        ],
+        "saves": "a run folder (--out, else sax-fix-<time>)"
+      },
+      {
+        "name": "sax report",
+        "args": "<folder>... [flags]",
+        "does": "what a saved run found and why; --compare <older> <newer> what changed",
+        "spends": [],
+        "saves": "nothing (--rebuild and --regrade write the folder's report again)"
+      },
+      {
+        "name": "sax validate",
+        "args": "[--live|--judges|--examples|--autofix|--accept <dir>]",
+        "does": "is the config right: offline, against the product (--live) or the judges (--judges)",
+        "spends": [
+          "the product's API (--live)",
+          "model tokens (--judges)"
+        ],
+        "saves": "nothing offline; --live a run folder; --accept sax.lock"
+      },
+      {
+        "name": "sax doctor",
+        "args": "[--for find|pick|use]",
+        "does": "is this machine ready: Docker, the images, the keys (never printed), the proxy's build",
+        "spends": [],
+        "saves": "nothing"
+      },
+      {
+        "name": "sax auth mcp",
+        "args": "-out <ref> <url>",
+        "does": "signs in to an OAuth MCP server once and saves its token where <ref> says",
+        "spends": [],
+        "saves": "the token, where <ref> says"
+      },
+      {
+        "name": "sax config",
+        "args": "<command>",
+        "does": "the config's tools: check, expand, flatten, pack, schema, manifest, plan, samples, record, pin, crawl, inventory, live-notice",
+        "spends": [
+          "the product's API (record)",
+          "the crawl's provider (crawl)"
+        ],
+        "saves": "what each writes: sax.lock, samples, an inventory"
+      },
+      {
+        "name": "sax key upload",
+        "args": "--test <id> --env <VARIABLE> --url <link>",
+        "does": "sends a test key from this machine's environment to a hosted free test's one-time upload link, never printed",
+        "spends": [],
+        "saves": "nothing here"
+      },
+      {
+        "name": "sax help",
+        "args": "[command|topic]",
+        "does": "this list; a command's flags; a topic of the config's reference",
+        "spends": [],
+        "saves": "nothing"
+      }
+    ],
+    "not_tested": []
+  },
+  "error": null,
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax help <command>",
+      "what": "a command's forms and flags",
+      "cost": {
+        "kind": "free"
+      }
+    },
+    {
+      "command": "sax help config",
+      "what": "the config's reference, by topic",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

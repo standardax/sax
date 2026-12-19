@@ -227,8 +227,16 @@ func TestHostedLinesThroughEntry(t *testing.T) {
 				if got != code || len(ran) != 1 {
 					t.Fatalf("%s: exit %d (the command's %d), ran %d: %s", form, got, code, len(ran), errb.String())
 				}
-				if out.String() != "the command's own output\n" {
-					t.Errorf("%s: stdout %q", form, out.String())
+				// A new form that prints the output contract (sax validate) prints it in place of
+				// the command's own output (pinned by its contract goldens); every other line, old
+				// forms first among them, prints the command's own output as it always did.
+				switch {
+				case contractLineKey(lines(form)) == "":
+					if out.String() != "the command's own output\n" {
+						t.Errorf("%s: stdout %q", form, out.String())
+					}
+				case code != 2 && !strings.Contains(out.String(), fmt.Sprintf("\nexit %d\n", code)):
+					t.Errorf("%s: stdout isn't the contract ending exit %d: %q", form, code, out.String())
 				}
 				notes := strings.Split(strings.TrimSpace(errb.String()), "\n")
 				oldForm := form == l.old && l.now != ""

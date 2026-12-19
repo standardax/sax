@@ -102,6 +102,7 @@ Everything else serves one of these.
 | `internal/stats` | The interval arithmetic reports share: `Wilson` (one proportion's 95% interval) and `Newcombe` (the Newcombe-Wilson interval for a difference of two, its squares converted so they aren't fused), with `Z95`. A standard-library leaf, so `internal/measure` and `internal/clicontract` compute the same numbers without importing each other. |
 | `internal/clicontract` | The command forms' output contract (docs/check/output.md): one model of what a command did (`Output`: the header, stages, cases, pairs and the other tables, the result, not tested, next), its JSON `Envelope`, and `Render`, which prints it as compact text, `-v` text (facts and evidence indented below each row) or one JSON object; `Validate`, and the error-code registry (`Codes`, `NewError`; docs/check/errors.md). Does no I/O and detects no terminal (the caller passes a `Style`); never imports `sax` or `internal/measure`. |
 | `internal/refusal` | The typed record of a refusal that needs a person's answer or that a hard cap made (`Record`: kind, code, the exact notice, the flags that answer it), written atomically to the file `SAX_REFUSAL_FILE` names when it is set (it crosses into child processes) and nothing otherwise, and read back by the command that set it (`Write`, `WriteFile`, `Read`). Written by `measure.CostCheck.Allow` (the spend question, or a hard cap's refusal), `cli`'s exits on a cap's stop or a spend plan's money, `-prices` without its code, and `saxcmd`'s live-key notice (`checkLive`), `config record`'s approval (never its code), its own estimate over `-max-usd` and its caps. A standard-library leaf. |
+| `internal/outrec` | The typed records of what a command planned or checked, for the new forms' output (docs/check/output.md): an estimate by stage (`Estimate`, its cases and what it is priced from), the key a plan would use (`Key`, a name, never a value), a `validate --live` reference run and a `validate` finding (`Item`), appended as JSON lines to the file `SAX_OUTPUT_RECORDS` names when it is set (it crosses into child processes) and nothing otherwise (`Write`, `Append`, `Read`). Written by `measure`'s run, pick and fix estimates, `cli`'s validate and `validate -live`, and `saxcmd`'s check estimate, live-key notice and unsampled cases. A standard-library leaf. |
 | `internal/saxrev` | The revision of sax a binary was built from (`Rev`): a link-time `Stamp`, else the build info (the commit when sax is the main module, the version or pseudo-version's commit when it's a dependency), else the commit of the git checkout its source was compiled from (`go test`, `go run`, a `replace`), else `unknown`; `Label` is the header's `sax 1a2b3c4d` or `sax (unknown revision)`. Recorded as `sax_rev`. `Version` is what `-version` prints (`Info.Line`): the version and full commit, a release's from its link-time `Stamp` and `Commit`. |
 | `internal/crawl` | The site crawl `sax config crawl` runs: what a crawler is asked for and returns (`Job`, `Page`, `Result`, the `Crawler` interface), the crawl's scope (`Scope`: hosts on `domains`, a sign-in, app or user-content host or path never in it), the one filter every crawler's pages go through (`Filter`: sign-in, scope, a bot wall's challenge, status, HTML, a sign-in form, `noindex`, duplicates, the caps), and `inventory.json` (`Inventory`, `Entries`: each page's kind, surfaces, title and excerpt, cleaned and scrubbed; `Read`, which cleans again; `Situations`) with `crawl.json` (`Evidence`); and what every hosted crawl service shares (`service.go`, `jobs.go`): its key (`Key`, `ResolveKey`), a client that reaches only its fixed origin (`ServiceClient`: no proxy, no redirect, public addresses at dial time, HTTP/1.1, 16 MiB an answer), and `Service`, the `Crawler` that runs one job per seed host within the pages, time and micro-dollar budget left, checks the hosts' addresses first and redacts the key from what a job returns. |
 | `internal/crawl/firecrawl` | The Firecrawl crawler (`-crawler firecrawl`): crawl jobs on Firecrawl's v2 API, its origin, request body, price and parsing fixed in code; creates a job once, polls it, cancels it at its deadline, on Ctrl-C or past its limit, and reads its pages, rebuilding each next page's request from the origin. |
@@ -370,7 +371,7 @@ needs its row in the table, by hand.
 
 - `cmd/fake-oauth`: 240 lines; imports fakeoauth.
 
-- `cmd/internal/saxcmd`: ~20k lines; imports authoring, brief, checkcatalog, checkconfig, checks, cli, clicontract, configv2, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, lock, mcptool, measure, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, refusal, results, runfiles, runner, sandbox, sax, saxasset, saxconfig, saxhook, saxmod, saxrev, secrets, spendplan, srcscan, standin, suite, summary, textfmt, verdict.
+- `cmd/internal/saxcmd`: ~20k lines; imports authoring, brief, checkcatalog, checkconfig, checks, cli, clicontract, configv2, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, lock, mcptool, measure, outrec, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, refusal, results, runfiles, runner, sandbox, sax, saxasset, saxconfig, saxhook, saxmod, saxrev, secrets, spendplan, srcscan, standin, suite, summary, textfmt, verdict.
 
 - `cmd/sax`: 10 lines; imports cmd/internal/saxcmd.
 
@@ -398,7 +399,7 @@ needs its row in the table, by hand.
 
 - `internal/checkcatalog`: 280 lines; imports runfiles.
 
-- `internal/cli`: 5.9k lines; imports bundle, detect, harness, inbox, llm, lock, manifest, mcpauth, measure, netguard, optin, price, proxy, rec, redact, refusal, runfiles, runner, sandbox, saxlock, saxrev, secrets, spendplan, srcscan, store, suite, textfmt, verdict.
+- `internal/cli`: 5.9k lines; imports bundle, detect, harness, inbox, llm, lock, manifest, mcpauth, measure, netguard, optin, outrec, price, proxy, rec, redact, refusal, runfiles, runner, sandbox, saxlock, saxrev, secrets, spendplan, srcscan, store, suite, textfmt, verdict.
 
 - `internal/clicontract`: 1.8k lines; imports stats, textfmt.
 
@@ -470,13 +471,15 @@ needs its row in the table, by hand.
 
 - `internal/mcptool`: 730 lines; imports nothing from the module.
 
-- `internal/measure`: ~13k lines; imports detect, harness, llm, lock, price, proctrace, rec, redact, refusal, runfiles, saxrev, stats, store, textfmt, verdict.
+- `internal/measure`: ~13k lines; imports detect, harness, llm, lock, outrec, price, proctrace, rec, redact, refusal, runfiles, saxrev, stats, store, textfmt, verdict.
 
 - `internal/mention`: 50 lines; imports nothing from the module.
 
 - `internal/netguard`: 70 lines; imports nothing from the module.
 
 - `internal/optin`: 70 lines; imports nothing from the module.
+
+- `internal/outrec`: 190 lines; imports nothing from the module.
 
 - `internal/pattern`: 470 lines; imports query.
 

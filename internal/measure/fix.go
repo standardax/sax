@@ -31,10 +31,12 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/standardax/sax/internal/outrec"
 	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/stats"
+	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -727,6 +729,12 @@ func printFixPlan(w io.Writer, cfg FixConfig, out FixOutput) {
 		fmt.Fprintf(w, "; the runs stop once they've spent $%.2f", cfg.Budget)
 	}
 	fmt.Fprintln(w)
+	rec := outrec.Estimate{Stage: "use", Planned: fmt.Sprintf("%s: 1 recording run, then up to %s of live and your change", cfg.Case.ID, textfmt.Plural(cfg.N, "pair")),
+		Harnesses: []string{cfg.Harness}, USD: e.MaxUSD, Unknown: e.PerRunUSD == nil, PricedAt: e.Source, PerRunUSD: e.PerRunUSD, Pairs: cfg.N}
+	if cfg.Budget > 0 {
+		rec.CapUSD = outrec.USD(cfg.Budget)
+	}
+	WriteRecord(outrec.Record{Kind: outrec.KindEstimate, Estimate: &rec})
 }
 
 func fixLine(arm string, i int, r reportRun) string {

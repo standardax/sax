@@ -196,10 +196,30 @@ func (l lowering) translate(args []string) (translation, error) {
 	}
 	rest := args[1:]
 	switch args[0] {
-	case "test":
-		return l.translateTest(rest)
-	case "fix":
-		return l.translateFix(rest)
+	case "test", "fix":
+		translate := l.translateTest
+		if args[0] == "fix" {
+			translate = l.translateFix
+		}
+		t, err := translate(rest)
+		if err == nil && consentLineKey(args) == contractPlan && slices.Contains(t.args, "-estimate-only") {
+			t.contract = contractPlan // --dry-run prints its plan (contractconsent.go)
+		}
+		return t, err
+	case "doctor":
+		if consentLineKey(args) != contractDoctor {
+			return translation{args: args}, nil
+		}
+		// sax doctor prints the output contract: its -v is the contract's verbose view.
+		t := translation{args: []string{"doctor"}, contract: contractDoctor}
+		for _, a := range rest {
+			if n, _, hasV, ok := flagName(a); ok && slices.Contains(contractVerbose, n) && !hasV {
+				t.verbose = true
+				continue
+			}
+			t.args = append(t.args, a)
+		}
+		return t, nil
 	case "report":
 		return l.translateReport(rest)
 	case "validate":
@@ -689,7 +709,12 @@ func (l lowering) translateValidate(rest []string) (translation, error) {
 	if len(rest) > 0 && helpToken(rest[:1]) {
 		return translation{args: []string{"help", "validate"}}, nil
 	}
-	v, err := splitVerb(rest, []string{"accept"}, []string{"examples", "autofix", "dry-run"}, "validate")
+	contract := consentLineKey(append([]string{"validate"}, rest...)) == contractValidate
+	bools := []string{"examples", "autofix", "dry-run"}
+	if contract {
+		bools = append(bools, contractVerbose...) // the output contract's verbose view
+	}
+	v, err := splitVerb(rest, []string{"accept"}, bools, "validate")
 	if err != nil {
 		return translation{}, err
 	}
@@ -721,7 +746,11 @@ func (l lowering) translateValidate(rest []string) (translation, error) {
 	case accept:
 		return translation{args: append([]string{"accept", "-run-dir", v.own["accept"]}, v.rest...)}, nil
 	}
-	return translation{args: append([]string{"experience", "validate"}, v.rest...)}, nil
+	t := translation{args: append([]string{"experience", "validate"}, v.rest...)}
+	if contract {
+		t.contract, t.verbose = contractValidate, v.on("v") || v.on("verbose")
+	}
+	return t, nil
 }
 
 // fromPillar is an old form's new form (modernize gives it in the internal form): the words a

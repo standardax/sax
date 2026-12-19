@@ -1,0 +1,24 @@
+vendor.json · — · — · nothing saved · spent $0.00 (est $0.00, cap —) · 4 s
+
+findings
+code │ state   │ where          │ message
+─────┼─────────┼────────────────┼───────────────────────────────────────────────────────────
+—    │ error   │ —              │ case use/who-signed: assertion reply-holds can't be proven
+     │         │                │   offline
+—    │ warning │ use/void-offer │ no recorded sample: its checks have met only hand-written
+     │         │                │   records
+
+error
+code │ where │ message
+─────┼───────┼──────────────────────────────────────────────────────────
+run  │ —     │ validate has findings: each says where and what to change
+
+not tested  case build/send-offer: criteria (a judge decides them) (a judge decides it: --judges) ·
+            the product, judges (offline: no agent, judge or product called (--live, --judges))
+
+next (available actions, with cost)
+command         │ what                                            │ cost
+────────────────┼─────────────────────────────────────────────────┼─────
+sax help config │ the config's fields and what each finding's fix │ free
+                │   means                                         │
+exit 1

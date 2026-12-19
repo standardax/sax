@@ -14,6 +14,8 @@ registry doesn't have (`TestCodesUsedAreRegistered`).
   `cap_flag`. `R-CAP` (type `refused`, exit 3) is a hard cap: only a higher cap answers it.
 - A `T-` code is a `--fail-on` threshold's (exits 4 and 5), on the same envelope as the run's data.
 - A run's own failure (type `run`, exit 1) has no code.
+- A new form refused before it has data prints one `sax.error.v1` on stderr, stdout empty: its `U-` code from the
+  refusal, its `E-` code when the failure names Docker, an image, a key, the proxy or the network.
 
 | code | type | exit | meaning |
 | --- | --- | --- | --- |

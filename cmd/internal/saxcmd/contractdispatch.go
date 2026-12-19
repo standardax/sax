@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/clicontract"
+	"github.com/standardax/sax/internal/outrec"
 	"github.com/standardax/sax/internal/refusal"
 )
 
@@ -30,6 +31,12 @@ import (
 const (
 	contractTestFind   = "test find"
 	contractTestDomain = "test <domain>"
+	// contractPlan is --dry-run's plan (sax test, test use, test pick, fix).
+	contractPlan = "--dry-run"
+	// contractDoctor is sax doctor (never sax-check doctor, which keeps its earlier output).
+	contractDoctor = "doctor"
+	// contractValidate is sax validate, offline, --judges or --live.
+	contractValidate = "validate"
 )
 
 // contractVerbose are the -v flag's names: a new form's verbose view, taken out of its line before
@@ -55,16 +62,23 @@ var contractCommands = map[string]contractCommand{
 	contractTestFind:   {folder: findFolder, build: buildFind},
 	contractTestDomain: {folder: domainFolder, build: buildDomain},
 	contractTestPick:   {folder: testPickFolder, build: buildTestPick, progress: true},
+	contractPlan:       {folder: noFolder, build: buildPlan},
+	contractDoctor:     {folder: doctorFolder, build: buildDoctor},
+	contractValidate:   {folder: validateFolder, build: buildValidate},
 }
 
 // contractCommandNames lists the commands with a builder, for the -v refusal.
 func contractCommandNames() string {
 	var names []string
 	for n := range contractCommands {
+		if n == contractPlan {
+			names = append(names, "--dry-run")
+			continue
+		}
 		names = append(names, "sax "+n)
 	}
 	slices.Sort(names)
-	return strings.Join(names, " and ")
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
 // contractLine is what the typed line says beyond its operation: the line as typed (globals out),
@@ -86,8 +100,12 @@ type contractInput struct {
 	// exit is the operation's exit code; stderr its stderr (in text mode also shown as it ran).
 	exit   int
 	stderr string
-	// refusal is the refusal a site in the operation recorded (internal/refusal), or nil.
+	// refusal is the refusal a site in the operation recorded (internal/refusal), or nil;
+	// records what its sites planned or checked (internal/outrec), in the order written.
 	refusal *refusal.Record
+	records []outrec.Record
+	// stdout is what the operation printed, discarded once the output is built.
+	stdout string
 	// before are the files dir held before the operation ran, by name: one still as it was then is
 	// stale (freshFile). elapsed is the operation's seconds (contractClock).
 	before    map[string]os.FileInfo
@@ -147,13 +165,21 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 	}
 	before, listErr := folderFiles(dir)
 	clock := contractClock()
-	code, rec, rerr := withRefusalFile(func() int { return runCaptured(ctx, ro, outw, errw) })
+	var recs []outrec.Record
+	code, rec, rerr := withRefusalFile(func() int {
+		c, rs, err := withOutputRecords(func() int { return runCaptured(ctx, ro, outw, errw) })
+		if err != nil {
+			fmt.Fprintf(errw, "warning: reading the command's records: %v\n", err)
+		}
+		recs = rs
+		return c
+	})
 	if rerr != nil {
 		fmt.Fprintf(errw, "warning: reading the command's refusal: %v\n", rerr)
 	}
-	r := contractInput{line: line, op: ro, dir: dir, saved: saved, exit: code, stderr: errCap.String(), refusal: rec,
-		before: before, beforeErr: listErr, elapsed: contractClock().Sub(clock).Seconds()}
-	if !saved {
+	r := contractInput{line: line, op: ro, dir: dir, saved: saved, exit: code, stderr: errCap.String(), refusal: rec, records: recs,
+		stdout: out.String(), before: before, beforeErr: listErr, elapsed: contractClock().Sub(clock).Seconds()}
+	if !saved && dir != "" {
 		// The folder is removed: an earlier output printed in its place never names it (as
 		// runFindPrinted's never did).
 		text := unnamedFolder(out.String(), dir)
@@ -161,6 +187,15 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 		out.Write([]byte(text))
 	}
 	res, berr := cc.build(r)
+	if a := answerable(rec, code); a != nil {
+		// A refusal a person could answer: exit 2 with data.approval, on the command's own output
+		// when it has one, else sax.approval.v1.
+		var base *clicontract.Output
+		if berr == nil && res.Data != nil {
+			base = &res
+		}
+		res, berr = approvalOutput(line, a, base), nil
+	}
 	if berr == nil {
 		berr = clicontract.Validate(res) // sax's own bug: the earlier output, not none
 	}
@@ -174,7 +209,7 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 		// Refused or failed before it had data: in text, as it always printed; in JSON, one
 		// sax.error.v1 on stderr.
 		if asJSON {
-			return preflight(contractErrorOf(code, errCap.String()))
+			return preflight(refusalErrorOf(rec, code, errCap.String()))
 		}
 		io.WriteString(stdout, out.String())
 		return code
@@ -197,19 +232,35 @@ func unnamedFolder(text, dir string) string {
 }
 
 // usageError is a command line refused before anything ran: U-NO-CONFIG when no config was found
-// (or several), else U-ARGS.
+// (or several), U-COMMAND for a command sax hasn't, U-CONFLICT for flags given together that
+// can't be, U-FLAG for a flag that isn't one or a value it doesn't take, else U-ARGS.
 func usageError(msg string) *clicontract.Error {
 	low := strings.ToLower(msg)
-	if strings.Contains(low, "no config here") || strings.Contains(low, "several configs") || strings.Contains(low, "no such file") {
-		return clicontract.NewError("U-NO-CONFIG", msg, "")
+	code := "U-ARGS"
+	switch {
+	case strings.Contains(low, "no config here") || strings.Contains(low, "several configs") || strings.Contains(low, "no such file"):
+		code = "U-NO-CONFIG"
+	case strings.Contains(low, "isn't a command") || strings.Contains(low, "no such command") || strings.Contains(low, "unknown command"):
+		code = "U-COMMAND"
+	case strings.Contains(low, "give one") || strings.Contains(low, "can't be combined") || strings.Contains(low, "together") ||
+		strings.Contains(low, " both "):
+		code = "U-CONFLICT"
+	case strings.Contains(low, "flag provided but not defined") || strings.Contains(low, "invalid value") || strings.Contains(low, "invalid boolean") ||
+		strings.Contains(low, "takes no --") || strings.Contains(low, "takes no -") || strings.Contains(low, "takes no value") ||
+		strings.Contains(low, "needs a value") ||
+		strings.Contains(low, "is given twice") || strings.Contains(low, "--format"):
+		code = "U-FLAG"
 	}
-	return clicontract.NewError("U-ARGS", msg, "")
+	return clicontract.NewError(code, msg, "")
 }
 
 // contractLineKey is the contract command a typed new-form line names (translation.contract), read
 // without translating it: so a line refused in its translation refuses as the contract does. ""
 // for any other line, and for a command's help.
 func contractLineKey(typed []string) string {
+	if k := consentLineKey(typed); k != "" {
+		return k
+	}
 	if len(typed) < 2 || typed[0] != "test" || helpToken(typed[1:]) {
 		return ""
 	}
@@ -286,6 +337,9 @@ func contractErrorOf(code int, stderrText string) *clicontract.Error {
 		}
 		e.Where, e.Hints = env.Error.Path, append([]string{}, env.Error.Hints...)
 		return e
+	}
+	if c := envCodeOf(msg); c != "" && code == 1 {
+		return clicontract.NewError(c, msg, env.Error.Path, env.Error.Hints...)
 	}
 	return runFailure(code, msg, env.Error.Hints)
 }

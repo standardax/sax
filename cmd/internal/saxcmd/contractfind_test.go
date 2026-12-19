@@ -342,14 +342,17 @@ func TestFindOldFormsUnchanged(t *testing.T) {
 func TestFindContractRefusedLines(t *testing.T) {
 	inConfigFolder(t)
 	ran := findStub(t, 0, true, "")
-	for _, line := range [][]string{{"--format", "json", "test", "find", "--full"}, {"--format", "json", "test", "find", "--out", "a", "-run-dir", "b"},
-		{"--format", "json", "-v=maybe", "test", "find"}} {
+	for _, c := range []struct {
+		line []string
+		code string
+	}{{[]string{"--format", "json", "test", "find", "--full"}, "U-FLAG"}, {[]string{"--format", "json", "test", "find", "--out", "a", "-run-dir", "b"}, "U-CONFLICT"},
+		{[]string{"--format", "json", "-v=maybe", "test", "find"}, "U-FLAG"}, {[]string{"--format", "json", "test", "find", "extra"}, "U-ARGS"}} {
 		var out, errb bytes.Buffer
-		if code := entry(context.Background(), line, &out, &errb); code != 2 || out.Len() != 0 || len(*ran) != 0 {
-			t.Fatalf("%v: exit %d, stdout %q, ran %v", line, code, out.String(), *ran)
+		if code := entry(context.Background(), c.line, &out, &errb); code != 2 || out.Len() != 0 || len(*ran) != 0 {
+			t.Fatalf("%v: exit %d, stdout %q, ran %v", c.line, code, out.String(), *ran)
 		}
-		if env := oneObject(t, errb.String()); env.Schema != clicontract.SchemaError || env.Error == nil || env.Error.Code != "U-ARGS" {
-			t.Errorf("%v: %+v", line, env)
+		if env := oneObject(t, errb.String()); env.Schema != clicontract.SchemaError || env.Error == nil || env.Error.Code != c.code {
+			t.Errorf("%v: %+v, want %s", c.line, env, c.code)
 		}
 	}
 	var out, errb bytes.Buffer

@@ -226,6 +226,12 @@ reason for a non-zero exit is in its warnings, at the top of the text report and
   - a run folder the report can't read (the runs it could read are reported), or what the runs spent can't be
     read, in which case no later step starts.
 
+The new command forms (`sax test`, `sax fix`, `sax config record`, `sax validate --live`) change one of these: a
+refusal a person could answer (the spend question over `-max-usd`, a live key's notice, an approval code, custom
+prices) exits **2**, with the notice and the flags that answer it in the [output contract](output.md)'s
+`data.approval`, not 3; a hard cap (`-max-usd 0`, the cap reached mid-run, a spend plan's money) stays **3**
+(`R-CAP`). The old forms keep the codes above.
+
 With `--fail-on` (CI's thresholds, [commands](commands.md#thresholds-for-ci)), two more, only once the command
 itself ended 0 (a 1, 2 or 3 wins, as above): **5** too little was graded to judge a threshold, then **4** a threshold
 broke.

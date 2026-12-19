@@ -1,0 +1,23 @@
+vendor.json · use · claude-code · nothing saved · spent $0.00 (est $1.04, cap $5.00) · 4 s
+warning: the plan uses a credential marked live: it runs only with -allow-live -live-notice <code>, from the notice this command prints on stderr in text mode
+
+stages
+stage │ planned                          │ est       │ priced at
+──────┼──────────────────────────────────┼───────────┼───────────────────────────────────
+use   │ 3 runs (3 cases × 1 harness × 1) │ est $1.04 │ a typical run at the model's price
+total │ —                                │ est $1.04 │ cap $5.00 (the default cap)
+
+cases
+case             │ plan                │ est
+─────────────────┼─────────────────────┼──────────
+use/who-signed   │ claude-code · 1 run │ est $0.18
+use/void-offer   │ claude-code · 1 run │ est $0.22
+build/send-offer │ claude-code · 1 run │ est $0.64
+
+not tested  none
+
+next (available actions, with cost)
+command                      │ what                                              │ cost
+─────────────────────────────┼───────────────────────────────────────────────────┼──────────
+sax test use --max-usd <cap> │ runs this plan; the runs stop at the cap you name │ est $1.04
+exit 0

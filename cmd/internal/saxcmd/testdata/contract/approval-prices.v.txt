@@ -1,0 +1,17 @@
+estimate: at most 3 runs (3 cases × 1 harness × 1), about $4.76
+vendor.json · use · — · nothing saved · spent $0.00 (est unknown, cap —) · 0 s
+
+approval
+  sax: -prices sets prices the built-in table doesn't have: run again with -confirm-prices 9f8e7d6c to use them
+  answer with: -confirm-prices <code>
+
+error
+code       │ where │ message
+───────────┼───────┼────────────────────────────────────────────────────────────────────────
+R-APPROVAL │ —     │ the run is priced at prices the config sets: a person must confirm them
+
+not tested  what the answer gates (waiting for a person's answer: none of it ran)
+
+next (available actions, with cost)
+none
+exit 2

@@ -1,0 +1,67 @@
+{
+  "schema": "sax.plan.v1",
+  "command": "sax test pick --dry-run",
+  "sax_version": "(masked)",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "vendor.json",
+      "stages": [
+        "pick"
+      ],
+      "harnesses": [
+        "claude-code",
+        "codex"
+      ],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "range",
+        "min_usd": 2.38,
+        "max_usd": 4.76
+      },
+      "cap_usd": 10,
+      "elapsed_s": 4
+    },
+    "plan": {
+      "stages": [
+        {
+          "stage": "pick",
+          "planned": "study open: 12 to 24 runs",
+          "est": {
+            "kind": "range",
+            "min_usd": 2.38,
+            "max_usd": 4.76
+          },
+          "priced_at": "a typical run of each mode"
+        }
+      ],
+      "cases": [],
+      "total": {
+        "est": {
+          "kind": "range",
+          "min_usd": 2.38,
+          "max_usd": 4.76
+        },
+        "cap_usd": 10,
+        "cap_from": "the default cap"
+      },
+      "ran": false
+    },
+    "not_tested": []
+  },
+  "error": null,
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax test pick --max-usd <cap>",
+      "what": "runs this plan; the runs stop at the cap you name",
+      "cost": {
+        "kind": "range",
+        "min_usd": 2.38,
+        "max_usd": 4.76
+      }
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+estimate: at most 3 runs (3 cases × 1 harness × 1), about $4.76
+vendor.json · use · — · nothing saved · spent $0.00 (est unknown, cap —) · 0 s
+
+approval
+  sax-check: a credential is marked live: this command needs -allow-live, the person's own permission, and -live-notice
+  sax-check: LIVE KEY NOTICE: this command would use credentials marked live (real money or real data):
+    credential vellumtide (VELLUMTIDE_LIVE_KEY)
+    guards: none
+    model spend cap: $10.00 (-max-usd); it doesn't cap what the key spends at the vendor
+  It runs only with -allow-live -live-notice 1a2b3c4d. Another credential, host, guard or cap needs a new notice.
+  answer with: -allow-live -live-notice <code>
+
+error
+code   │ where │ message
+───────┼───────┼─────────────────────────────────────────────────────────────────────────
+R-LIVE │ —     │ a credential is marked live: a person must read its notice and answer it
+
+not tested  what the answer gates (waiting for a person's answer: none of it ran)
+
+next (available actions, with cost)
+command                │ what                                          │ cost
+───────────────────────┼───────────────────────────────────────────────┼─────
+sax test use --dry-run │ the plan and its estimate, with any notice it │ free
+                       │   needs                                       │
+exit 2

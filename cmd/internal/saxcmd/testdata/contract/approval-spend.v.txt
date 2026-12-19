@@ -1,0 +1,21 @@
+estimate: at most 3 runs (3 cases × 1 harness × 1), about $4.76
+vendor.json · use · — · nothing saved · spent $0.00 (est $4.76, cap $2.00) · 0 s
+
+approval
+  the estimate, about $4.76, is over -max-usd $2.00: start anyway? [y/N] 
+  answer with: -yes --max-usd <cap>
+
+error
+code       │ where │ message
+───────────┼───────┼───────────────────────────────────────────────────────────────────────
+R-APPROVAL │ —     │ the estimate, about $4.76, is over the cap of $2.00: a person's answer
+           │       │   is needed
+
+not tested  what the answer gates (waiting for a person's answer: none of it ran)
+
+next (available actions, with cost)
+command                │ what                                          │ cost
+───────────────────────┼───────────────────────────────────────────────┼─────
+sax test use --dry-run │ the plan and its estimate, with any notice it │ free
+                       │   needs                                       │
+exit 2

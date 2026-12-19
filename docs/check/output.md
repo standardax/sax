@@ -60,11 +60,30 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
     and `-mode` as given (`sax test pick --full --harness … --out <dir> --max-usd <cap>`, then `sax report
     --compare` of the two folders); `sax report <folder> --case <id>` joins it once `sax report` prints the pick view.
   - In text, pick's estimate and its line per answer are shown on stderr as it runs.
-  - `--dry-run` keeps its estimate's earlier output for now.
+  - `--dry-run` prints the plan (below).
 - **`sax report <pick folder>`** (`sax.report.v1`, built and tested, printed once `sax report`'s contract dispatch
   lands; until then `sax report` on a pick folder prints as before): the same view of a saved pick run (the header names the folder,
   nothing saved or spent; the pick stage's fact says what the run spent); `--case pick/<id>` adds every answer of
   that case as an attempt (its folder, its pick, what it said), always `-v`.
+- **`--dry-run`** on `sax test`, `sax test use`, `sax test pick` and `sax fix` (`sax.plan.v1`): `data.plan` holds
+  each stage planned with its estimate and what it is priced from, the cases planned, the total under its cap
+  (`cap_from`: `--max-usd`, quick's default, or the default cap) and, when the plan would use a live key, `key`
+  (`{ref, class, live_notice}`, a name, never a value). A bare `sax test` adds find, free. `sax fix --dry-run`
+  prices a pair and the range for 8 to `-n` pairs, its cap null without `--max-usd` (the person names it); its
+  `next` names `--max-usd <cap>`, never an amount. Nothing
+  runs; built from the estimates the commands record, never from their text.
+- **`sax doctor`** (`sax.doctor.v1`): `checks[]` is `{check, state, detail, fix}`, `state` `ok`, `warn` or `error`;
+  a failed check is the error, its `E-` code when it names one (exit 1). Run as `sax-check doctor` it keeps its
+  earlier text and JSON.
+- **`sax validate`** (`sax.validate.v1`), offline or `--judges`: `findings[]` is `{code, state, where, message,
+  hint}`, the config's findings (`where` is `file:line:col` and the field) and validate's own; what needs a judge is
+  not tested. `--live`: `references[]`, each case's reference run and why. Exit codes are validate's.
+- **`sax help --format json`** (`sax.help.v1`): `data.commands[]` is `{name, args, does, spends, saves}`.
+  `sax help <topic> --format json` keeps its document, and `sax help`'s text is unchanged.
+- **Every new form** that stops for a person's answer (the spend question, a live key's notice, an approval code,
+  custom prices) ends with exit 2 and `data.approval`, on the command's own schema when it has data, else
+  `sax.approval.v1` (`sax config record --format json` prints that one object). In text, the same notice and the
+  flags after what the command printed. A hard cap stays exit 3 (`R-CAP`).
 
 `-v` (`--verbose`, before or after the command) is these commands' verbose view; on a command that doesn't print
 the contract yet it is refused before anything runs, except as that command's own flag (an old form's `-v` is
@@ -113,7 +132,8 @@ A list a command has is present, empty rather than null; a table a command doesn
 
 - `header`: `{subject, stages, harnesses, saved, spent_usd, est, cap_usd, elapsed_s}`; `saved` and `cap_usd` are null
   when there is none.
-- `cost` (and `est`): `{kind: "free"}`, `{kind: "est", usd}` or `{kind: "range", min_usd, max_usd}`.
+- `cost` (and `est`): `{kind: "free"}`, `{kind: "est", usd}`, `{kind: "range", min_usd, max_usd}`, or `{kind:
+  "unknown"}` for a paid cost nothing could price.
 - Counts sit on the row itself: `pass`, `fail`, `void`, `not_graded`, `not_tested`, each a number, null when it
   doesn't apply, or `{older, newer}` in a compare.
 - `basis`: `{fact, judge_dependent, judge_only}`, counts of passes by what they rest on; null on a row with none.
@@ -137,7 +157,8 @@ A list a command has is present, empty rather than null; a table a command doesn
   (`T-FAIL-ON`, exit 4).
 - `approval`: what a person must answer before the command runs: `{kind, notice, notice_hash, required_flags,
   codes, est, cap_flag}`, the exact notice and the flags that answer it (`-approve <code>`, never an approval
-  code's code). Its `kind` is `spend`, `live_notice`, `approval_code`, `accountless` or `prices`; the error's code is
+  code's code). Its `kind` is `spend`, `live_notice`, `approval_code` or `prices` (`accountless` is reserved: no
+  refusal makes it yet); `notice` is the text the command printed; the error's code is
   `R-LIVE` for a live notice and `R-APPROVAL` for the others. A hard cap is no approval: `R-CAP`, exit 3.
-- `plan` (`--dry-run`), `checks` (`sax doctor`), `findings` and `references` (`sax validate`), and `brief`
-  (`sax test <domain>`) are those commands' own; `sax.help.v1`'s data comes with `sax help`'s move to the contract.
+- `plan` (`--dry-run`), `checks` (`sax doctor`), `findings` and `references` (`sax validate`), `commands`
+  (`sax help`) and `brief` (`sax test <domain>`) are those commands' own.

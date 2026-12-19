@@ -30,6 +30,7 @@ import (
 	"github.com/standardax/sax/internal/manifest"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/optin"
+	"github.com/standardax/sax/internal/outrec"
 	pricing "github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/runner"
 	"github.com/standardax/sax/internal/saxlock"
@@ -394,12 +395,15 @@ func validateMain(ctx context.Context, s *suite.Suite, args []string) int {
 		Inbox: ResolveInbox(s, *suiteDir, *inboxName), Harnesses: hs})
 	for _, n := range v.Needs {
 		fmt.Println("needs -judges:", n)
+		writeFinding("needs", n)
 	}
 	for _, w := range v.Warnings {
 		fmt.Println("warning:", w)
+		writeFinding("warning", w)
 	}
 	for _, f := range v.Findings {
 		fmt.Println(f)
+		writeFinding("error", f)
 	}
 	if eng != nil {
 		u := eng.Usage()
@@ -410,6 +414,12 @@ func validateMain(ctx context.Context, s *suite.Suite, args []string) int {
 	}
 	fmt.Println("no findings")
 	return 0
+}
+
+// writeFinding records one of validate's lines for the new forms' output (outrec.KindFinding, only
+// when SAX_OUTPUT_RECORDS is set): its state (error, warning, needs) and the line as printed.
+func writeFinding(state, msg string) {
+	measure.WriteRecord(outrec.Record{Kind: outrec.KindFinding, Item: &outrec.Item{State: state, Message: msg}})
 }
 
 // runEstimate prints the cost estimate of cfg's runs and checks it against the cost flags (cc):

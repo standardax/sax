@@ -1,0 +1,17 @@
+this machine, vendor.json · find, pick, use · — · nothing saved · spent $0.00 (est $0.00, cap —) · 4 s
+
+checks
+check                   │ state │ detail                                                │ fix
+────────────────────────┼───────┼───────────────────────────────────────────────────────┼───────────────
+docker                  │ ok    │ Docker's daemon answers                               │ —
+harness key claude-code │ ok    │ ANTHROPIC_API_KEY is set (its value is never printed) │ —
+sax.lock                │ warn  │ missing: images, models and the judge aren't pinned   │ sax config pin
+
+not tested  the agents themselves (doctor runs no agent and spends nothing)
+
+next (available actions, with cost)
+command        │ what                       │ cost
+───────────────┼────────────────────────────┼─────
+sax config pin │ fixes sax.lock             │ free
+sax validate   │ check vendor.json, offline │ free
+exit 0

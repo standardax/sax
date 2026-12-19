@@ -46,8 +46,9 @@ func TestCostRefusalRecords(t *testing.T) {
 		}
 	}
 	r, ok, code, errs := recordOf(t, main("-max-usd", "0.05"))
-	want := "The estimate, about $0.13, is over -max-usd $0.05. Start anyway (the runs stop at -max-usd)? [y/N] "
-	if !ok || code != 3 || r.Kind != refusal.KindSpend || r.Code != "R-APPROVAL" || r.Notice != want ||
+	// No person was asked (no terminal): the notice is the refusal as printed, never the question.
+	if !ok || code != 3 || r.Kind != refusal.KindSpend || r.Code != "R-APPROVAL" || !strings.Contains(errs, "sax: "+r.Notice+"\n") ||
+		strings.Contains(r.Notice, "[y/N]") ||
 		!reflect.DeepEqual(r.RequiredFlags, []string{"-yes", "--max-usd <cap>"}) || len(r.Codes) != 0 ||
 		r.Est == nil || r.Est.Kind != "est" || *r.Est.USD <= 0.05 || r.CapUSD == nil || *r.CapUSD != 0.05 ||
 		!strings.Contains(errs, "is over -max-usd $0.05") {

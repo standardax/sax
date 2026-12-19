@@ -98,6 +98,7 @@ type Data struct {
 	Result      *Result         `json:"result,omitempty"`
 	Approval    *Approval       `json:"approval,omitempty"`
 	Brief       json.RawMessage `json:"brief,omitempty"`
+	Commands    []HelpCommand   `json:"commands,omitempty"`
 	NotTested   []NotTested     `json:"not_tested"`
 }
 
@@ -374,6 +375,17 @@ type Reference struct {
 	Evidence []string `json:"evidence"`
 }
 
+// HelpCommand is one of sax help's commands: its name as typed, its arguments, what it does, what
+// it may spend (empty for a free command; the kinds of spend, such as "model tokens" or "the
+// product's own API"), and what it saves.
+type HelpCommand struct {
+	Name   string   `json:"name"`
+	Args   string   `json:"args"`
+	Does   string   `json:"does"`
+	Spends []string `json:"spends"`
+	Saves  string   `json:"saves"`
+}
+
 // Plan is what --dry-run would run: by stage, by case, the total, and the key it would use.
 type Plan struct {
 	Stages []PlanStage `json:"stages"`
@@ -542,12 +554,14 @@ type Next struct {
 
 // The kinds of Cost.
 const (
-	CostFree  = "free"
-	CostEst   = "est"
-	CostRange = "range"
+	CostFree    = "free"
+	CostEst     = "est"
+	CostRange   = "range"
+	CostUnknown = "unknown"
 )
 
-// Cost is free, an estimate (USD), or a range (MinUSD to MaxUSD).
+// Cost is free, an estimate (USD), a range (MinUSD to MaxUSD), or unknown (paid, and nothing of
+// it could be priced: no amount).
 type Cost struct {
 	Kind   string   `json:"kind"`
 	USD    *float64 `json:"usd,omitempty"`
@@ -563,6 +577,9 @@ func Est(usd float64) Cost { return Cost{Kind: CostEst, USD: &usd} }
 
 // Range is an estimate from lo to hi.
 func Range(lo, hi float64) Cost { return Cost{Kind: CostRange, MinUSD: &lo, MaxUSD: &hi} }
+
+// Unknown is a paid cost nothing could price.
+func Unknown() Cost { return Cost{Kind: CostUnknown} }
 
 // USD is a pointer to x, for the fields a missing amount leaves null.
 func USD(x float64) *float64 { return &x }
