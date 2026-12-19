@@ -20,6 +20,7 @@ Pick the skill that matches the user's goal, run the free command first, and ask
 
 | User intent | Skill | First free step ($0) |
 |---|---|---|
+| Start from the pasted Standard AX prompt or `/sax`: map the product, test it, and get a report that leads with the top fix | [sax](sax/SKILL.md) | Read-only mapping; hosted's free test runs after the person's yes and consent. Its words, calls and commands are in [sax/names.md](sax/names.md) |
 | Read what a saved run found, or answer "can agents use our API?" from one | [sax-setup](sax-setup/SKILL.md#reading-a-saved-run) | `<sax>/.bin/sax report <dir> --config sax/sax.yaml` (no run folder: the brief below). Never rerun to answer |
 | Set up `sax` on this machine: the free brief, a config written through sax-author, recording it, agent runs and the pick study | [sax-setup](sax-setup/SKILL.md) | `<sax>/.bin/sax test <domain> --out sax/brief`; then [sax-author](sax-author/SKILL.md) and its [examples](sax-author/examples/README.md) before any `sax.yaml` |
 | Diagnose failing runs, edit product docs/API/SDK/skill, and prove a fix with `fix` | [sax-fix](sax-fix/SKILL.md) | `<suite> report -failures -json <keyed-run-dir>` (`<suite>` below; e.g. `sax/runs/first/keyed`, with the `-mode` that produced the runs). No keyed runs yet: start with sax-setup |
@@ -46,6 +47,7 @@ way for every skill, and pull the checkout to update them.
 - **Codex:** `~/.codex/skills/<name>/`; Codex also reads `~/.agents/skills/<name>/`.
 - **Cursor:** `~/.cursor/skills/<name>/`; Cursor also loads `~/.claude/skills/`.
 
-Link `skills/README.md` beside them too (`~/.claude/skills/README.md`, and so on): each skill links to it for the
+When the person runs sax themselves, the `sax` skill installs it and gives the person the line that links these folders as above
+([sax/names.md](sax/names.md#install)). Link `skills/README.md` beside them too (`~/.claude/skills/README.md`, and so on): each skill links to it for the
 spend and secret rules. An agent without the skills installed can read the authoring one with
 `sax help skill`, and its worked examples with `sax help examples`.
