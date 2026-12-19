@@ -1,0 +1,54 @@
+# The hosted free test
+
+Standard AX hosted runs the free test (`find`, `pick` and `use`) for your product without an account, local Docker, or
+your own model keys. Your coding agent drives the session through [skills/sax/SKILL.md](../skills/sax/SKILL.md) and
+checks hosted's results against your repository, docs and any read-only context you allow.
+
+This page describes how the hosted service behaves when it is open. Its rules are service documentation rather than code guarantees tested in this repository ([guarantees](guarantees.md)).
+
+## What runs
+
+- **Agents tested:** Claude Code and Codex run in isolated hosted sandboxes against your public docs, API and MCP server
+  (local runs can also add Antigravity and other harnesses).
+- **Stages:** **Find** probes your public pages, `robots.txt`, `llms.txt`, OpenAPI spec and MCP server; **Pick** asks
+  unbranded buyer prompts comparing your product with alternatives; **Use** runs up to three developer tasks from an
+  empty account. Products without a public API run Find and Pick (`use` is reported as not tested).
+- **Time and cost:** free initial test with no account required, typically 10 to 15 minutes end to end; ongoing hosted
+  runs are paid (the CLI itself is open source and runs locally with your own model keys). You can stop waiting at any
+  stage or skip hosted altogether.
+
+## What leaves your machine
+
+Your coding agent asks for your plan approval and explicit owner consent before making any start call:
+
+- **Sent to start the test:** your product URL, goal, up to three task descriptions, two pick prompts with alternatives,
+  optional API/MCP URLs, optional non-secret config values (such as a sandbox base URL), and your consent record.
+- **Posted back as findings (optional):** after the test finishes, your agent verifies what failed against your local
+  code, docs and any read-only analytics or issue sources you approved, then posts plain-text findings (`sax/findings.json`)
+  to your report. No source files, raw analytics rows, personal data or credentials are sent.
+
+## Test keys and `sax key upload`
+
+Free tests run **keyless** by default, stopping once your API rejects a placeholder key. If you want `use` to test past
+the first authenticated call, you can supply a **test or sandbox key**:
+
+- Your coding agent only names the environment variable (for example `ACME_TEST_KEY`) and the API hosts it is scoped to. It never reads or sends the key value.
+- Starting the test returns a one-time upload command valid for one hour:
+  `sax key upload --test <id> --env <VAR> --url <upload_url>`.
+- You run that command in your own terminal. The key is sealed on arrival, sent only to the declared hosts inside the
+  sandbox proxy, and deleted when the `use` stage finishes. Live (production) keys are refused.
+
+## The report link
+
+Each test creates one private, unguessable `report_url` saved in `sax/AGENTS.md` and kept for 30 days. Anyone you
+forward that link to can read it, including the findings your agent posted. Posted findings are rendered as escaped
+plain text and kept visibly separate from Standard AX's own measurements ("Your agent says" vs. "Standard AX measured").
+Hosted's own raw test tokens stay only in a private temporary folder during the session and are deleted at the end.
+
+## What hosted refuses and the local fallback
+
+- Hosted requires your confirmation that you own the product or have its owner's consent.
+- Hosted enforces daily spend caps, per-IP and per-domain rate limits, and refuses live keys, secret-shaped config
+  values, and configs that cannot prove a case.
+- When hosted is closed, rate-limited, or not open yet in production (or when you decline consent), the `sax` skill
+  falls back automatically to the local free `find` test (`sax test <domain>`). You still get a read-only probe report at $0.

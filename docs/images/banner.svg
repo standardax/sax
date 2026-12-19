@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="96" viewBox="0 0 880 96" role="img" aria-labelledby="t d">
+  <title id="t">Standard AX</title>
+  <desc id="d">Standard AX (sax): open-source testing for coding agents across Find, Pick, and Use.</desc>
+  <style>
+    svg { font-family: "Geist", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; }
+    /* Signal Light (in sync with standardax.com tokens.css) */
+    .bg { fill: #faf7f1; stroke: #dad7d1; stroke-width: 1; }
+    .top-bar { fill: #263ccd; }
+    .orbit { fill: none; stroke: #101012; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .wordmark { font-family: Georgia, "Times New Roman", serif; font-size: 32px; font-weight: 400; fill: #101012; }
+    .ink { fill: #101012; }
+    .mute { fill: #605e5d; }
+    .acc { fill: #263ccd; }
+    .pill { fill: #fffdf9; stroke: #dad7d1; stroke-width: 1; }
+    .arrow { stroke: #605e5d; stroke-width: 1.5; fill: none; }
+    .arrow-head { fill: #605e5d; }
+    .lbl { font-size: 13px; font-weight: 600; }
+    .mono { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; font-weight: 600; font-variant-ligatures: none; }
+    /* Signal Dark (in sync with standardax.com tokens.css) */
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #141317; stroke: #333234; }
+      .top-bar { fill: #263ccd; }
+      .orbit { stroke: #f1eee8; }
+      .wordmark { fill: #f1eee8; }
+      .ink { fill: #f1eee8; }
+      .mute { fill: #a6a4a1; }
+      .acc { fill: #8e9be6; }
+      .pill { fill: #1c1b20; stroke: #333234; }
+      .arrow { stroke: #a6a4a1; }
+      .arrow-head { fill: #a6a4a1; }
+    }
+  </style>
+
+  <!-- Card background -->
+  <rect class="bg" x="1" y="1" width="878" height="94" rx="10"/>
+  <clipPath id="clip-top"><rect x="1" y="1" width="878" height="94" rx="10"/></clipPath>
+  <rect class="top-bar" x="1" y="1" width="878" height="4" clip-path="url(#clip-top)"/>
+
+  <!-- Left: Official Standard AX "Open Orbit" horizontal lockup (mark 1.1x size, 0.225x gap = 7.2px) -->
+  <g transform="translate(30, 32) scale(1.135)">
+    <path class="orbit" d="M1.82356 20.2412C1.13176 18.2423 0.882922 16.1168 1.0943 14.0122C1.30569 11.9075 1.97223 9.87399 3.04773 8.05257C4.12324 6.23115 5.58197 4.66541 7.32282 3.46386C9.06367 2.26232 11.045 1.45372 13.1294 1.09412L6.01768 13.4941C3.82945 17.3843 4.74121 19.3294 8.75297 19.3294H21.7463"/>
+    <path class="orbit" d="M18.2323 1.28524C20.3093 1.68558 22.2744 2.5328 23.9914 3.76819C25.7084 5.00359 27.1362 6.59759 28.1758 8.43971C29.2155 10.2818 29.8421 12.328 30.0122 14.4364C30.1824 16.5448 29.892 18.665 29.1612 20.6499L21.9783 8.29098C19.7034 4.45081 17.563 4.26788 15.5572 7.74217L8.94111 19.2015"/>
+    <path class="orbit" d="M26.4442 24.9736C25.059 26.5722 23.3427 27.8504 21.4143 28.7197C19.4859 29.5889 17.3916 30.0284 15.2764 30.0077C13.1613 29.987 11.076 29.5066 9.16497 28.5998C7.25398 27.6929 5.56305 26.3813 4.2094 24.7559L18.504 24.7149C22.9671 24.6649 24.1957 22.9027 22.1899 19.4284L15.5141 7.86568"/>
+  </g>
+  <text class="wordmark" x="72.4" y="61" textLength="181.9" lengthAdjust="spacing">Standard AX</text>
+  <rect class="pill" x="266" y="38" width="46" height="25" rx="6"/>
+  <text class="mono acc" x="289" y="55" text-anchor="middle">sax</text>
+
+  <!-- Right: 3 equal peer stages (no artificial active state) -->
+  <g transform="translate(596, 34)">
+    <rect class="pill" x="0" y="0" width="66" height="32" rx="8"/>
+    <text class="lbl ink" x="33" y="21" text-anchor="middle">Find</text>
+
+    <path class="arrow" d="M70 16 H87"/>
+    <path class="arrow-head" d="M92 16 l-6 -3.5 v7 z"/>
+
+    <rect class="pill" x="95" y="0" width="66" height="32" rx="8"/>
+    <text class="lbl ink" x="128" y="21" text-anchor="middle">Pick</text>
+
+    <path class="arrow" d="M165 16 H182"/>
+    <path class="arrow-head" d="M187 16 l-6 -3.5 v7 z"/>
+
+    <rect class="pill" x="190" y="0" width="66" height="32" rx="8"/>
+    <text class="lbl ink" x="223" y="21" text-anchor="middle">Use</text>
+  </g>
+</svg>

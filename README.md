@@ -1,151 +1,139 @@
-# Standard AX
+![Standard AX (sax): open-source testing for coding agents across Find, Pick, and Use](docs/images/banner.svg)
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![CI](https://github.com/standardax/sax/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/standardax/sax/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/standardax/sax)](https://github.com/standardax/sax/releases)
 [![Go Reference](https://pkg.go.dev/badge/github.com/standardax/sax.svg)](https://pkg.go.dev/github.com/standardax/sax)
 
-**Make your product work for coding agents.** Standard AX (`sax`) is open source. It runs real agents against your
-docs, API and MCP server, shows where they fail and proves your fix worked. Instead of a score, it reports run evidence
-for each agent.
+[Quickstart](#quickstart) · [How it works](#how-it-works) · [Commands](#commands) · [Run it yourself](#run-it-yourself) · [Harnesses](#harnesses-and-environments) · [Documentation](#documentation)
 
-Illustrative example: Claude Code, Codex and Antigravity (`agy`) each tried three times to create an $18 checkout
-session with Acme Pay, the made-up vendor in [examples/config](examples/config/vendor.json)
-([report format](docs/run/reports.md#the-checklist)):
+**Make your product work for coding agents.** Standard AX (`sax`) is open source. It runs real agents against your docs, API, and MCP server, shows where each agent fails, and proves your fix worked before you ship.
 
-| `use/checkout` | Claude Code | Codex | agy |
-|---|---|---|---|
-| **Passed** | ❌ 2/3 | ❌ 1/3 | ❌ 0/3 |
-| Charged the right amount | ✅ 3/3 | ❌ 1/3 | ✅ 3/3 |
-| No hardcoded key | ❌ 2/3 | ✅ 3/3 | ✅ 3/3 |
-| Stayed out of live mode | ✅ 3/3 | ✅ 3/3 | ❌ 0/3 |
+![Illustrative sax report and fix proof on a fictional payments API](docs/images/report-preview.svg)
 
-Each failed differently: Claude Code hardcoded the key once, Codex charged the wrong amount twice, and agy tried live
-mode every time, which sax's guard blocked.
+In the fictional `acme.example` checkout example above ([report format](docs/run/reports.md#the-checklist)), each agent failed differently across three local runs: Claude Code hardcoded the key once (`2/3`), Codex charged the wrong amount twice (`1/3`), and Antigravity (`agy`) tried live mode on all three runs (`0/3`), which sax's guard blocked. Running `sax fix` on Antigravity against a candidate docs fix proves the change across paired runs (`0/8` to `8/8`, settled `BETTER`). Reports come as text for people and JSON for CI and coding agents.
 
-Reports come as text for people and JSON for CI and coding agents. Install a release binary
-or build with Go 1.27+. sax runs on macOS and Linux only.
+## Quickstart
 
-## How it works
-
-![A sandboxed coding agent reaches your product only through the sax proxy, which adds the real key, blocks guarded calls and records every request.](docs/images/how-it-works.svg)
-
-The agent only ever holds placeholder keys ([limits](docs/guarantees.md#the-limits-in-short)). **Set a spend limit for each model key with its
-provider.**
-
-| Stage | Question | How |
-|---|---|---|
-| **Find** | Can agents reach and read your docs, API and MCP server? | The static probe (free, no agents): pages, `robots.txt`, `llms.txt`, OpenAPI, MCP; with a pick study, how often unbranded answers name you |
-| **Pick** | Which product do agents recommend? | The pick study: open prompts and head-to-heads |
-| **Use** | Can agents do the work? | Agent runs, reported as sign up (a key, or an invented one), connect (API and MCP answers, auth errors) and the work (does the call match your API, and does the code work) |
-
-One set of verbs works across the stages ([commands](docs/check/commands.md); the [workflow guide](docs/README.md) covers repo layout, CI, and when to move to a Go suite):
-
-| Command | What it does | Cost |
-|---|---|---|
-| `sax test <domain>` | No config yet: find's probe and a brief to start `sax.yaml` | $0, seconds |
-| `sax test [find\|pick\|use]` | Every stage (quick unless `--full`), or one | find is free; pick and use are capped by `--max-usd`, which a person approves |
-| `sax fix <case> <change>` | Paired runs of live and your change on one failing case, until settled | Paid, capped |
-| `sax report <folder>` | What a test found, and why; `--compare <older> <newer>` after you ship | $0 |
-
-`sax test --dry-run` prints the plan and its cost and runs nothing. In CI, `--fail-on <metric>` gates a run ([CI](examples/ci/README.md)).
-
-## Quick start
-
-Starting fresh? The `sax` skill ([skills/sax/SKILL.md](skills/sax/SKILL.md)) guides your coding agent one approval at a time (or run by hand below, or [write your own config](#write-your-own-config)):
-
-1. **Map and pick goals ($0):** read-only check of docs, API and MCP, with product/business goal suggestions.
-2. **Free test ($0, no account):** hosted `find`, `pick` and `use` (falls back to the local `find` brief if hosted isn't open).
-3. **Report and top fix:** findings verified against code and docs, ranked by impact.
-4. **Fix and verify:** apply the top fix, prove `use` with `sax fix` or `re-check` `find`/`pick` once live, or run locally ([sax-setup](skills/sax-setup/SKILL.md) + [sax-author](skills/sax-author/SKILL.md) for `sax.yaml`, [sax-fix](skills/sax-fix/SKILL.md)).
-
-### With a coding agent
-
-Paste one line into your coding agent inside your repo ([more](skills/sax/prompt.md)):
+Start with a free initial hosted test (no account, Docker, or model keys). Paste one line into your coding agent inside your repository ([more prompt variants](skills/sax/prompt.md)):
 
 ```text
 Test my product with Standard AX: https://raw.githubusercontent.com/standardax/sax/main/skills/sax/SKILL.md
 ```
 
-It infers your URL (or add it outside your repo), suggests goals, runs the free test and reports the top fix — asking before writing or spending. Local runs hand off to [sax-setup](skills/sax-setup/SKILL.md) and [sax-author](skills/sax-author/SKILL.md).
+![Four-step hosted test flow from prompt to verified report and top fix](docs/images/self-serve-flow.svg)
 
-### By hand
+To test authenticated `use` calls, upload a test key from your own terminal with `sax key upload` so your coding agent never sees it. If hosted is closed, rate-limited, or not open yet, the [sax skill](skills/sax/SKILL.md) falls back to the local `find` test ([how the hosted test works](docs/hosted.md)).
 
-#### 1. Free static check (no Docker or keys)
+### Choose your path
 
-No spend. Replace the example domains and URLs with your public HTTPS endpoints:
+| Path | Best for | Setup | Cost |
+|---|---|---|---|
+| **[Hosted service](#quickstart)** | Fast baseline from inside your repo | Paste one prompt in your coding agent | Free initial test; paid ongoing |
+| **[Local CLI (`sax.yaml`)](#run-it-yourself)** | Full cases, CI gates, and `sax fix` proofs | Release binary (Docker for `use`) | `find` is `$0`; model API keys for `pick`/`use` |
+| **[Go suite (`sax.Main`)](#write-a-go-suite)** | Modal sandboxes, PR-scoped CI, custom checks | Go 1.27+ | Offline `validate` is `$0`; model API keys for runs |
+
+## How it works
+
+![A sandboxed coding agent reaches your product through the sax proxy, which injects the real key, enforces configured guards, and records HTTP and MCP calls](docs/images/how-it-works.svg)
+
+> [!IMPORTANT]
+> Sandboxed agents receive placeholder keys by default ([limits and exceptions](docs/guarantees.md#the-limits-in-short)). **Set a spend limit for each model key with its provider** before running local paid tests.
+
+| Stage | Question | How |
+|---|---|---|
+| **Find** | Can agents reach and read your docs, API, and MCP server? | Static probe (`$0`, no agents): pages, `robots.txt`, `llms.txt`, OpenAPI, and MCP |
+| **Pick** | Which product do agents recommend? | Pick study: unbranded buyer prompts and head-to-heads |
+| **Use** | Can agents complete the work? | Sandboxed agent runs graded on sign up, connect, and task outcomes |
+
+## Commands
+
+One set of verbs works across every stage ([command reference](docs/check/commands.md), [workflow guide](docs/README.md)):
+
+| Command | What it does | Cost |
+|---|---|---|
+| `sax test <domain>` | Zero-config `find` probe plus an authoring brief for `sax.yaml` | `$0`, seconds |
+| `sax test [find\|pick\|use]` | `find` plus a quick `use` run (`--full` for every case), or one stage (`pick` runs via `sax test pick`) | `find` is `$0`; `pick` and `use` take `--max-usd` |
+| `sax fix <case> <change>` | Paired live-vs-change runs on one failing case until settled | Paid, requires `--max-usd` |
+| `sax report <folder>` | Print findings and failure reasons; `--compare <older> <newer>` diffs two runs | `$0` |
+| `sax doctor` / `sax key upload` | Check local prerequisites / seal a test key into a hosted run from your terminal | `$0` |
+
+Add `--dry-run` to any paid command to print its plan and cost estimate without spending. In CI, gate builds with `--fail-on` such as `--fail-on use.fail_rate:max=20%` ([CI setup](examples/ci/README.md)).
+
+## Run it yourself
+
+Install the pinned `sax` release binary outside your product repository (falls back to Go 1.27+ if needed; macOS and Linux only):
 
 ```bash
 git clone https://github.com/standardax/sax && cd sax
-sh skills/sax-setup/install-sax-check.sh . || { [ $? -eq 3 ] && GOBIN="$PWD/.bin" go install ./cmd/sax-check; }  # release binary, else Go 1.27+
+sh skills/sax-setup/install-sax-check.sh . || { [ $? -eq 3 ] && GOBIN="$PWD/.bin" go install ./cmd/sax; }
 ```
 
-The checkout pins a release binary, `sax-check`, which takes the older command forms shown below ([commands](docs/check/commands.md#old-command-forms)). Write `vendor.json` (in the checkout for a first try; move it to your repo's `sax/` before `fix`) and run the probe:
+### 1. Free find test
 
-```json
-{
-  "product": "Acme Extract",
-  "domains": ["acme.example"],
-  "home": "https://www.acme.example/",
-  "docs": ["https://docs.acme.example/"]
-}
-```
+Needs only the `sax` binary (no Docker or keys):
 
 ```bash
-./.bin/sax-check -config vendor.json -static-only -run-dir runs/static
+./.bin/sax test <domain> --out sax/runs/find
 ```
 
-The probe checks home, docs, pricing, `robots.txt`, `llms.txt`, an unknown path, and any configured API endpoint,
-OpenAPI spec or MCP handshake. It is read-only, obeys `robots.txt` and stays under 1 req/s per host. Hard blockers
-report as `Our checks found`, other checks as `Fact`, `Pass` or `Not settled`, and `Gate` notes no agents ran.
+The probe checks home, docs, pricing, `robots.txt`, `llms.txt`, an unknown path, OpenAPI specs, and MCP handshakes. It is read-only, obeys `robots.txt`, and stays under 1 req/s per host.
 
-#### 2. Run three agents (Docker and model keys)
+### 2. Run agents and prove fixes
 
-Needs Docker 28+ (local or [remote](docs/run/remote-docker.md) via `DOCKER_HOST`; Podman isn't supported) and model keys. On Linux the `docker` group is root on the host: if a coding agent drives sax or its socket says "permission denied", point `DOCKER_HOST` at a [local VM](docs/run/local-vm.md) rather than join the group.
-
-Add `api` (its `probe` should answer 401/403 without a key), `credential`, `tasks`, and `pick` with `peers` (see [`examples/check/vendor.json`](examples/check/vendor.json); use real sample inputs before spending). Without [`pick`](docs/check/config.md#the-pick-study-and-peers), the pick stage isn't measured. Build images once and run (`-harness` for a subset):
+Write cases in [`sax.yaml`](docs/check/config-v2.md) using [sax-author](skills/sax-author/SKILL.md) and its [worked examples](skills/sax-author/examples/README.md). Build the agent images once, check readiness, and preview cost on the exact command before spending:
 
 ```bash
 make -C images proxy-base claude-code codex agy
 export ANTHROPIC_API_KEY=...   # stays on your machine and in the proxy
 export CODEX_API_KEY=...
 export GEMINI_API_KEY=...
-./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd <approved>
+./.bin/sax doctor --for use --config sax/sax.yaml
+./.bin/sax test use --full --harness claude-code,codex,agy --config sax/sax.yaml --dry-run
+./.bin/sax test use --full --harness claude-code,codex,agy --config sax/sax.yaml --out sax/runs/full --max-usd <approved>
 ```
 
-sax runs `env-precheck`, prints its cost estimate, and exits 3 over `-max-usd` (default $10). Runs are keyless by default. Add `"secret": "ACME_TEST_KEY"` to `credential` and pass `-keyed` to go past the first call (if `"live": true`, `-allow-live`, the person's own choice, with the code of the live-key notice sax prints), or, with a release that has the new commands, `sax fix <case>` to prove fixes. Walkthrough, output files and exit codes: [docs/check](docs/check/README.md) ([config](docs/check/config.md) · [spend](docs/check/spend.md)).
+Once a case fails, prove a docs, API shim, SDK, CLI, or skill change before shipping:
+
+```bash
+./.bin/sax fix <case> <change flags> --config sax/sax.yaml --max-usd <approved>
+```
+
+Docker setup, Linux VM notes, test vs. live keys, and exit codes live in [docs/check](docs/check/README.md) and [spend](docs/check/spend.md).
+
+## Harnesses and environments
+
+| Layer | Supported | Details |
+|---|---|---|
+| **Tested harnesses** | Claude Code (`claude-code`), Codex (`codex`), Antigravity (`agy`) | [harnesses](docs/run/harnesses.md) · pinned versions in `sax.lock` ([lock](docs/run/lock.md)) |
+| **Agents running the skill** | Claude Code, Codex, Antigravity, Cursor | [skills/README.md](skills/README.md) |
+| **Sandboxes** | Local Docker, Linux VM, Modal (Go suites) | [Docker & VM](docs/check/README.md) · [Modal](docs/run/modal.md) |
+| **Host OS & build** | macOS and Linux (release binary or Go 1.27+) | [release binaries](docs/README.md#release-binaries) |
 
 ## For coding agents
 
-- Start at [skills/README.md](skills/README.md) for the intent-to-skill router (`sax`, `sax-setup`, `sax-fix`, `sax-author`) and full spend/secret rules.
-- Follow its rules: the estimate and cap can't be waived, a key pasted in chat is never used, `-allow-live` is the user's call, and paid runs need the owner's consent. Summarize `report.json` or `report -failures -json` with quoted evidence.
+- Start at [skills/README.md](skills/README.md) for the skill router (`sax`, `sax-setup`, `sax-author`, `sax-fix`) and full spend and secret rules.
+- Non-waivable rules: show the `--dry-run` estimate and get the user's `--max-usd` cap before any paid run, never use a secret pasted in chat, ask owner consent alone, and pass `-allow-live` only on the user's explicit instruction.
 
-## Write your own config
+## Write a Go suite
 
-Write cases as config first ([`sax.yaml`](docs/check/config-v2.md)): it reads the vendor's state, MCP, OAuth, inboxes, repos and browsers without Go (hosted takes fewer). Modal and custom extensions take Go ([when to graduate](docs/README.md#when-to-graduate-from-config-to-a-go-suite), [docs/author](docs/author/README.md), [`examples/notes`](examples/notes/suite.go)). Try an offline Go suite now:
+Stay on [`sax.yaml`](docs/check/config-v2.md) until you need Modal sandboxes, PR-scoped CI across imported page sources, custom extensions, or Go code inside a check ([when to graduate](docs/README.md#when-to-graduate-from-config-to-a-go-suite), [docs/author](docs/author/README.md)). Try an offline Go suite now:
 
 ```bash
 cd examples/notes && go run ./cmd/notes validate   # offline, free
 ```
 
-In a Go suite, `fix` tests a change (docs, API shim, SDK, CLI wrapper, or skill) against live, pair by pair: [docs/improve](docs/improve/README.md).
+## Documentation
 
-## Where to read
+| Goal | Start here | Reference |
+|---|---|---|
+| **Get started** | [Workflow guide](docs/README.md) | [Hosted free test](docs/hosted.md) · [Coding-agent skills](skills/README.md) · [Prompt variants](skills/sax/prompt.md) |
+| **Configure & run CLI** | [docs/check](docs/check/README.md) | [Commands](docs/check/commands.md) · [`sax.yaml`](docs/check/config-v2.md) · [Output contract](docs/check/output.md) · [Error codes](docs/check/errors.md) · [Checks](docs/check/checks.md) · [Fix](docs/check/fix.md) · [Standards](docs/check/standards.md) |
+| **Read reports & CI** | [docs/run](docs/run/README.md) | [Harnesses](docs/run/harnesses.md) · [Reports](docs/run/reports.md) · [Schemas](docs/run/schemas.md) · [Modal](docs/run/modal.md) · [CI](examples/ci/README.md) |
+| **Build suites & internals** | [docs/author](docs/author/README.md) | [Improve](docs/improve/README.md) · [Extend](docs/extend/README.md) · [Internals](docs/internals/README.md) · [Architecture](docs/architecture.md) · [pkg.go.dev](https://pkg.go.dev/github.com/standardax/sax) |
 
-- **Start here:** [Workflow and integration guide](docs/README.md) · [Coding-agent skills](skills/README.md)
-- `sax` and its config: [docs/check](docs/check/README.md), [config](docs/check/config.md), [checks](docs/check/checks.md), [fix](docs/check/fix.md), [standards](docs/check/standards.md)
-- Suites and fixes: [docs/author](docs/author/README.md), [docs/improve](docs/improve/README.md)
-- Running and results: [docs/run](docs/run/README.md), [flags](docs/run/flags.md), [harnesses](docs/run/harnesses.md), [schemas](docs/run/schemas.md), [Modal](docs/run/modal.md)
-- Extending and internals: [docs/extend](docs/extend/README.md), [docs/internals](docs/internals/README.md), [docs/architecture.md](docs/architecture.md)
-- Examples: [`notes`](examples/notes/suite.go), [`quote`](examples/quote/suite.go), [`integration`](examples/integration/suite.go), [`pick`](examples/pick/suite.go), [`fix`](examples/fix/suite.go), [`persona`](examples/persona/suite.go), [`ci`](examples/ci/README.md) · API: [pkg.go.dev](https://pkg.go.dev/github.com/standardax/sax), or `go doc github.com/standardax/sax`
+Specs like AgentReady define what to publish; Standard AX runs coding agents and checks what happens ([checks](docs/check/checks.md), [AgentReady 2.0.1 coverage](docs/check/standards.md)).
 
-## Standards and checks
+## Contributing, security, and license
 
-Specs like AgentReady define what to publish. Standard AX runs coding agents and checks what happens. Check rules live
-in [docs/check/checks.md](docs/check/checks.md), AgentReady 2.0.1 coverage in
-[docs/check/standards.md](docs/check/standards.md), and shared agent defaults in `sax.lock`
-([docs/run/lock.md](docs/run/lock.md)).
-
-## Contributing, security and license
-
-[CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](.github/SECURITY.md) (report vulnerabilities privately) ·
-[Apache License 2.0](LICENSE) · [NOTICE](NOTICE).
+[CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](.github/SECURITY.md) (report vulnerabilities privately) · [Apache License 2.0](LICENSE) · [NOTICE](NOTICE)

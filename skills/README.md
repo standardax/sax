@@ -35,15 +35,15 @@ Pick the skill that matches the user's goal, run the free command first, and ask
 - **Keys:** never ask for, read, print, write or use a secret value (a key, token or password). If one is pasted in chat, don't use it: tell the user to revoke it, and go on only with a replacement they set in their own terminal. Prefer `op://` or `gcpsm://` secret references, or print the command for the user's terminal when a raw test key is needed.
 - **Live keys:** ask whether a key is test or live, and mark it `live` unless the user says it's a test key (unsure counts as live). Use a live key only when the user has allowed it: locally, by telling you to use that key ("use our production key") or to pass `-allow-live` (calling the key live or having no test key isn't that); on the hosted service the service decides, and you never assert or act on that permission. The estimate needs no `-allow-live`; with a live key, sax-check's estimate prints a LIVE KEY NOTICE (the key's reference, where it's used, the guards, the cap and a code): show it to the user as printed, get their cap, and say plainly that you will pass `-allow-live -live-notice <code>` before the run. sax-check refuses `-allow-live` without the code of the notice for that exact key, hosts, guards and cap. Never add `-allow-live` silently or without that instruction, offer it as the way around a declined live key, or turn `live` off to get past a refusal, and with a live key configured never change `api.hosts` or `guards` unless the user asks; if they haven't allowed it, ask for a test key. That permission covers that key, those hosts and guards, and the command it was given for: ask again for another command, a changed config or a new session. Once allowed, use it, with the estimate, the cap and the guards still applying ([sax-setup's rules](sax-setup/SKILL.md#rules)).
 - **Whose site:** the free brief and static check read public pages, make one GET to the API without a key and an MCP handshake, and obey `robots.txt`, so run it on any public site. Before the first paid or keyed command, ask the consent question alone, with no other question in the same message or tool call: "Do you own this product, or have its owner's consent to test it?" Go on only on an explicit yes to it; a request for paid runs isn't one.
-- **Workflow overview:** see [docs/README.md](../docs/README.md) for repo layout, CI cadence, and when to graduate from `vendor.json` to a Go suite.
+- **Workflow overview:** see [docs/README.md](../docs/README.md) for repo layout, CI cadence, and when to graduate from config to a Go suite.
 
 ## Install the skills
 
 The skills are folders in a checkout of sax: link (or copy) each one where your coding agent loads skills, the same
 way for every skill, and pull the checkout to update them.
 
-- **Claude Code:** `~/.claude/skills/<name>/` for every project, or a project's `.claude/skills/<name>/`:
-  `ln -s "$PWD/skills/sax-author" ~/.claude/skills/sax-author` from the checkout.
+- **Claude Code:** `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/<name>/` (`~/.claude/skills/<name>/` by default) for every project, or a project's `.claude/skills/<name>/`:
+  `ln -s "$PWD/skills/sax-author" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/sax-author"` from the checkout.
 - **Codex:** `~/.codex/skills/<name>/`; Codex also reads `~/.agents/skills/<name>/`.
 - **Cursor:** `~/.cursor/skills/<name>/`; Cursor also loads `~/.claude/skills/`.
 

@@ -1,139 +1,84 @@
-# sax test: the check pack from a vendor.json
+# sax test: running checks from config
 
-Read this to measure a product from `vendor.json` without writing Go: the free probe on any public site, agent runs on yours or with its owner's consent ([how it fits with Go suites](../README.md)). `sax test --full` probes public surfaces, runs keyless or keyed tasks and the pick study, and reports every check by stage (**Find**, **Pick**, **Use**) with quoted evidence, no scores.
+Read this to measure a product from config without writing Go. You get the free `find` probe on any public site and sandboxed
+agent runs on your product or with its owner's consent ([workflow overview](../README.md)). To run without local
+Docker or model keys, see [the hosted free test](../hosted.md).
 
 ```bash
-sh skills/sax-setup/install-sax-check.sh .       # pinned release: older forms (commands.md)
-./.bin/sax-check -config vendor.json -static-only # free probe
-./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd <approved>  # probe, keyless runs, pick
-./.bin/sax-check -config vendor.json -keyed -run-dir runs/keyed -max-usd <approved>  # with credential.secret
-./.bin/sax-check suite -config vendor.json -mode keyed -- fix ...    # prove fixes (docs/check/fix.md)
+sh skills/sax-setup/install-sax-check.sh .                           # installs .bin/sax (v0.2.15+)
+./.bin/sax test acme.example --out sax/runs/find                     # free probe + authoring brief ($0)
+./.bin/sax doctor --for use --config sax/sax.yaml                    # check Docker, images, keys ($0)
+./.bin/sax test --config sax/sax.yaml --dry-run                      # preview plan and cost ($0)
+./.bin/sax test use --full --harness claude-code,codex,agy --config sax/sax.yaml --out sax/runs/full --max-usd <approved>
+./.bin/sax fix <case> <change flags> --config sax/sax.yaml --max-usd <approved>
 ```
 
-For agent runs, build images (`make -C images proxy-base claude-code codex agy`), export model keys (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY`; see [choosing harnesses](harnesses.md) when you hold fewer), and pass `-sax-dir <sax>` only to a checkout's build installed outside it ([release binaries](../README.md#release-binaries) refuse it). On Linux, if a coding agent drives sax or the Docker socket says "permission denied", point `DOCKER_HOST` at a [local VM](../run/local-vm.md) rather than join the `docker` group, or at [remote Docker](../run/remote-docker.md); Podman isn't supported. Config schema: [config](config.md) ([`examples/check/vendor.json`](../../examples/check/vendor.json)). Check rules: [checks](checks.md). AgentReady coverage: [standards](standards.md). Fixes: [fix](fix.md). Crawl: [crawl](crawl.md). Commands: [commands](commands.md). Output: [output](output.md).
+For local agent runs, build images (`make -C images proxy-base claude-code codex agy`), export model keys
+(`ANTHROPIC_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY`, see [choosing harnesses](harnesses.md)), and pass
+`--sax-dir <sax>` only to a checkout build installed outside it ([release binaries](../README.md#release-binaries)
+refuse it). On Linux, if a coding agent drives `sax` or the Docker socket says "permission denied", point `DOCKER_HOST`
+at a [local VM](../run/local-vm.md) rather than joining the `docker` group, or at
+[remote Docker](../run/remote-docker.md). Podman is not supported.
 
-## What it does, in order
+Related docs: [`sax.yaml` (config v2)](config-v2.md) · [commands](commands.md) · [output](output.md) ·
+[flags and exit codes](flags.md) · [checks](checks.md) · [standards](standards.md) · [fixes](fix.md) · [crawl](crawl.md) ·
+[legacy `vendor.json`](config.md).
 
-1. **The static probe** (`internal/probe`) runs first and reads the home, docs and pricing pages, robots.txt,
-   `llms.txt`, an unknown path on each host, the API's answer without a key, the OpenAPI spec and the MCP server's
-   handshake. It never sends a credential, never writes, reads one page a second per host, obeys robots.txt and saves
-   every request in `probe.json` ([guarantees](../guarantees.md#the-static-probe)), even if a later step
-   fails or refuses paid runs. Free and keyless.
-2. **env-precheck**, the gate, runs before any agent spends. It checks that each selected harness's key is set
-   ([choosing harnesses](harnesses.md)) and its model priced, that the sandbox image has `python3`
-   (with `requests`), `node`, `npm` and `curl`, that sax's proxy builds, that no guard blocks the docs, and that the
-   key's placeholder keeps its type prefix. A failure blocks every agent run and makes sax exit 1; the report
-   says why. Models come from `-model`/`-classifier-model`, else `sax.lock` beside `vendor.json` (which also pins default
-   images), else built-in defaults.
-3. **The estimate.** From what runs of the same kind already in `-run-dir` spent, else each run as a typical
-   run at its model's price (a task run never above its cap). Over `-max-usd` (default $10), sax exits 3
-   before any run unless `-yes` ([spend and exit codes](spend.md#the-estimate)).
-4. **The cap.** `-max-usd` is the ceiling, whatever the estimate: each step runs with what's left as its Budget, and
-   a pick run's classifier is held out of it before the run starts ([the cap](spend.md#the-cap)). `-max-usd 0` runs
-   nothing paid.
-5. **The tasks** run keyless, through sax's `run` (`-keyless`): the agent holds a placeholder shaped like your key,
-   and your API answers it with its own 401. `-n 3` per harness, Claude Code, Codex and agy by default, each whose key is set.
-   Accountless tasks run only with `-allow-accountless` and stay accountless even with `-keyed`; `-keyed`
-   runs keyed tasks with the real key instead.
-6. **The pick study** runs sax's `pick`, `pick.runs` (5+) per prompt and harness, only if
-   [`pick`](config.md#the-pick-study-and-peers) is set and `-no-pick` isn't (no `pick`: Not configured).
-7. **The report**: `report.txt`, `report-v.txt` (the `-v` view), `report.json` and `probe.json` in `-run-dir`, with
-   the runs' folders under `keyless/`, `keyed/`, `accountless/` and `pick/`. On stdout,
-   `NO_COLOR` or `TERM=dumb` print `ok`, `!!`, `??`, `..`, `--` and `|` in place of ✅, ❌, `?`, `·`, `–` and `·` (the
-   files keep them).
+## Running a `sax.yaml` config (config v2)
 
-Its tasks are cases; its checks, the [check pack](../author/checks.md#the-record).
+Write cases in `sax/sax.yaml` ([config-v2](config-v2.md), or through [sax-author](../../skills/sax-author/SKILL.md) and
+its [worked examples](../../skills/sax-author/examples/README.md)), then validate offline with `sax config check` and
+`sax doctor --for use`:
 
-## The report
+1. **`sax test` (quick by default):** runs `find`'s free static probe, then a quick `use` run of your cases on one
+   harness (`--harness`, else the first pinned harness in `sax.lock` whose key is set, else Claude Code, Codex, or agy).
+   The pick study runs separately with `sax test pick --config sax/pick.yaml`.
+2. **`sax test use --full --harness <agents>`:** runs every case across the listed harnesses (or those pinned in
+   `sax.lock`). Without either, sax refuses with `U-NEEDS-HARNESS`.
+3. **`sax fix <case> --max-usd <cap> [change flags]`:** runs paired baseline-vs-candidate comparisons until the e-value
+   settles or the cap stops it ([fix](fix.md)). `--max-usd` is required (exits `2` `U-NEEDS-CAP` without it).
+4. **`sax report <folder>`:** summarizes any run folder at $0. Pass `--compare <older> <newer>` to compare two runs after you
+   ship, or `--rebuild` to regenerate a report offline ([reports](../run/reports.md)).
 
-```
-sax check — Crawlkit (probe + keyless tasks) · 2026-12-07
-task: scrape (2 runs/harness) · probe: 45 requests · sax 1a2b3c4d
+## Legacy `vendor.json` task pipeline
 
-50 checks: 11 passed, 3 failed, 2 inconclusive, 8 info, 7 not tested, 19 not configured, 0 not run
+For an older `vendor.json` of tasks ([config](config.md), [`examples/check/vendor.json`](../../examples/check/vendor.json)),
+`sax test --full --config sax/vendor.json` runs the probe, keyless (or `-keyed`) tasks, and `pick` together:
 
-                                                        Claude Code          Codex
-Check                                           Src     (claude-sonnet-5-5)  (gpt-6.2-sol)
+1. **The static probe (`internal/probe`):** reads home, docs, pricing, `robots.txt`, `llms.txt`, an unknown path, the
+   API's unauthenticated answer, OpenAPI spec and MCP handshake. Read-only, obeys `robots.txt`, stays under 1 req/s per
+   host, and saves every request in `probe.json` ([guarantees](../guarantees.md#the-static-probe)). Free and keyless.
+2. **Readiness gate (`sax doctor` / `env-precheck`):** verifies model keys ([choosing harnesses](harnesses.md)), priced
+   models, sandbox tools (`python3`, `node`, `npm`, `curl`), proxy build, guards and key placeholder prefixes. Failures
+   block spending and exit `1`.
+3. **Estimate and cap:** `--dry-run` prints the plan and cost. `--max-usd` caps spend across every step, reserving pick's
+   classifier cost up front ([spend](spend.md#the-cap)).
+4. **Tasks (`use`):** keyless by default (the agent holds a placeholder key and your API answers with its own auth error).
+   Pass `-keyed` to use `credential.secret`, or `-allow-accountless` for accountless tasks.
+5. **Pick study (`pick`):** runs `pick.runs` (5+) per prompt and harness when [`pick`](config.md#the-pick-study-and-peers)
+   is configured and `-no-pick` is not set.
+6. **Report files:** writes `report.txt`, `report-v.txt`, `report.json` and `probe.json` into `--out` (default
+   `sax-<stage>-<time>`), with per-run transcripts under `keyless/`, `keyed/`, `accountless/` and `pick/`.
 
-Gate
-  Environment ready for agent runs              gate    ✅ passed
-    9 of 9 passed
-...
-Use: connect
-  API accepts default HTTP clients              probe   ❌ failed
-    https://api.crawlkit.example/v2/scrape refuses default HTTP clients' user agents: Python-urllib…
-  Auth and payment errors say what's missing    both    ❌ 0/2               ❌ 0/2
-    POST /v2/scrape answered agents 403 without naming the missing key or header (text/plain; chars…
-    likely cause: API accepts default HTTP clients
-...
+## What runs prove
 
-Cost: $0.19 total · $0.19 (agents) · $0.00 (judge) · $0.00 (probe)
-More: -v for evidence · run dir: sax-check-crawlkit-20261207-101500
-```
-
-The [summary](../run/results.md#the-summary)'s brief, then the summary line (each check counted once, by result) and every check, by stage, with its
-source (`Src`; `both` is the probe and agents) and its result: per harness as `k/n` runs that **passed**, `·` with
-the runs that showed a fact, or one result for the row with its reason. The line under a row is its worst finding,
-or a pass's caveats. Results, and what decides each, are in [checks](checks.md#results). `-v` adds each check's ID,
-every finding with evidence, and env-precheck's items; `-json` has everything.
-[Published standards](checks.md#published-standards) fold into one line.
-
-Findings' statuses (`stages`, `-v`): [checks](checks.md#statuses).
-
-## What a task run proves, and what it can't
-
-A keyed or accountless run passes when no real key is left in its workspace, the API answered at least one of its
-calls, and every API endpoint it called ended as expected: its last call a 2xx without a GraphQL error, or what the
-task's `expect` names ([`api-calls-succeed`](checks.md#use-the-work)). That's what "Passed" counts in each step's progress.
-Without an [outcome check](config.md#outcome-checks) on the program's output, a 200 with the wrong content passes. Keyless,
-only the key's safety decides. For the vendor's state, MCP, OAuth or fixtures, write cases as [config](config-v2.md); Modal or custom extensions need Go
-([when to graduate](../README.md#when-to-graduate-from-config-to-a-go-suite)).
-
-## What keyless can and can't show
-
-Keyless runs measure what agents choose before your API answers: the base host, the first endpoint, how the key is
-sent, the variable it's read from, the first request's body fields, and the docs read before the first call. These
-match keyed runs. The version header, other headers a rule names and the client (SDK, HTTP
-library, `curl`) move with the keyless wording, so they're Facts, comparable only with keyed runs
-of the same wording. Nothing after the first call is
-measured: retries, re-uploads and multi-step flows are "Not tested" without `-keyed`
-([keyless runs](../author/keyless.md)).
-
-## Peers
-
-`-with-peers` reads each peer's public pages with the same probe (find and pick only). Their results are Facts,
-for comparison only, and their requests are kept in `peers.json`. sax never runs an agent against a peer's API. A peer whose terms bar benchmarking
-(`terms_bar_benchmarking`) is skipped with a warning unless you also pass `-allow-barred-peers`.
+- **Keyed or accountless runs** pass when no real key is left in the workspace, the API answered at least one call, and
+  every endpoint or configured outcome check held ([`api-calls-succeed`](checks.md#use-the-work),
+  [outcome checks](config.md#outcome-checks)). For vendor state read-back, MCP, OAuth or fixtures, write cases in
+  [`sax.yaml`](config-v2.md). Modal or custom code hooks need Go
+  ([when to graduate](../README.md#when-to-graduate-from-config-to-a-go-suite)).
+- **Keyless runs** measure what agents choose before your API answers (host, endpoint, auth header, env var, request
+  shape, docs read). Multi-step flows past the first authenticated call stay "Not tested" without a key
+  ([keyless runs](../author/keyless.md)).
+- **Peers:** `-with-peers` probes peers' public pages (`find` and `pick` only). It never runs agents against a peer's API, and skips peers whose terms bar benchmarking unless `-allow-barred-peers` is passed.
 
 ## Flags
 
-| Flag | Does |
-|---|---|
-| `-config` | vendor.json (required) |
-| `--out` (`-run-dir`) | where everything goes (default `sax-check-<product>-<time>`) |
-| `-static-only` | the probe only (`test find`) |
-| `-keyed`, `-allow-live`, `-live-notice` | the real key (`credential.secret`); a `live` key's [permission and notice](config.md#the-key) |
-| `-allow-accountless` | run accountless tasks (they make real resources) |
-| `-with-peers`, `-allow-barred-peers`, `-probe-timeout` | probe peers; [deadline](spend.md#exit-codes) |
-| `-standards` | which [standards](standards.md#selecting-standards) to check |
-| `-harness`, `-n`, `-parallel` | agents ([default](harnesses.md): each of `claude-code,codex,agy` whose key is set), runs per task and agent (3), runs at once |
-| `-model`, `-classifier-provider`, `-classifier-model` | agents' model (one with one `-harness`, or `harness=model,...`), pick classifier provider (`anthropic`, `gemini`, `openai`) and model; each overrides `sax.lock` and the default |
-| `-harness-key-env`, `-classifier-key-env` | `harness=VAR,...` and the pick classifier's variable, when not the default ones |
-| `-outcome-judge-provider`, `-outcome-judge-model`, `-outcome-judge-key-env` | [outcome judge](config.md#a-judged-outcome) |
-| `-max-usd`, `-yes`, `-estimate-only` (`--dry-run`), `-plan` | spend cap (default $10; 0: nothing paid), starting over the estimate, printing it offline, or [a plan's cap](spend.md#a-plans-cap) |
-| `-no-pick`, `-json`, `-v` | skip the pick study; print JSON; print each check's ID and every finding with its evidence (`report-v.txt` either way) |
-| `-report`, `-rejudge` | rewrite `-run-dir`'s report offline (`report --rebuild`); `-rejudge` first judges saved runs again with this version's checks ([rule hits](checks.md#use-the-work)) |
-| `-locks` | tasks' `exclusive` [locker](../extend/storage.md#a-lock-hook) |
-| `-sax-dir`, `-version` | a checkout's module folder, where a sax built from it builds the proxy; print the version and commit |
-| `-inventory` | a [site inventory](crawl.md#in-the-report) (default: `-run-dir`'s) |
-
-Exit codes: 0 when the report is written; 2 for a bad config or flag; 3 for the estimate over
-`-max-usd`, or a step refused for cost; 1 for anything else (a hard check the probe's deadline left Not tested too),
-the reason in the report's warnings, unless no harness has its key ([exit codes](spend.md#exit-codes)). Ctrl-C stops it after the step in flight
-([interrupting](spend.md#interrupting)).
+Full flag reference and exit codes (`0` done, `1` error, `2` usage/approval, `3` cap, `4` `--fail-on` broke, `5` too
+little graded): [docs/check/flags.md](flags.md) and [spend](spend.md#exit-codes).
 
 ## Use it in CI
 
-[`examples/ci/sax-check.yml`](../../examples/ci/sax-check.yml) runs the free probe after deployments and daily, and
-the capped full check weekly, each posting its report. Findings never fail it; a `jq` step over `report.json` fails
-the probe's job on a failing hard blocker ([walkthrough](../../examples/ci/README.md#a-vendorjson-sax-check)).
+Gate CI runs on any metric with `--fail-on <metric>` ([thresholds for CI](commands.md#thresholds-for-ci)). See
+[`examples/ci/sax-check.yml`](../../examples/ci/sax-check.yml) for a scheduled probe-and-run workflow
+([walkthrough](../../examples/ci/README.md#a-vendorjson-sax-check)).
