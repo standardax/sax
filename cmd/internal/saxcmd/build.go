@@ -202,7 +202,7 @@ func checkoutDir(saxDir string) (string, error) {
 		saxDir = findModule(wd)
 	}
 	if saxDir == "" {
-		return "", errors.New("this sax-check was built from a checkout: pass -sax-dir <the checkout's module folder> so its proxy can be built")
+		return "", fmt.Errorf("this %s was built from a checkout: pass -sax-dir <the checkout's module folder> so its proxy can be built", invokedAs)
 	}
 	abs, err := filepath.Abs(saxDir)
 	if err != nil {
@@ -246,7 +246,7 @@ func checkSaxDir(saxDir string) error {
 	if prebuilt.Available() {
 		// Nothing to build: the binary carries its proxy, which a checkout can't replace.
 		if saxDir != "" {
-			return errSaxDirPrebuilt
+			return errSaxDirPrebuilt()
 		}
 		return nil
 	}
@@ -257,8 +257,10 @@ func checkSaxDir(saxDir string) error {
 	return err
 }
 
-// errSaxDirPrebuilt is a release binary's refusal of -sax-dir.
-var errSaxDirPrebuilt = errors.New("-sax-dir: this sax-check carries its own proxy and builds none, so a checkout isn't used; leave -sax-dir out, or run a sax-check built from that checkout")
+// errSaxDirPrebuilt is a release binary's refusal of -sax-dir, naming the binary as it was run.
+func errSaxDirPrebuilt() error {
+	return fmt.Errorf("-sax-dir: this %[1]s carries its own proxy and builds none, so a checkout isn't used; leave -sax-dir out, or run a %[1]s built from that checkout", invokedAs)
+}
 
 // checkSaxDirGiven is checkSaxDir for a line that builds nothing (an estimate, --dry-run): a
 // -sax-dir given is refused as the run would refuse it, so the estimate can't pass a line the run

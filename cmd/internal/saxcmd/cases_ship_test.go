@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/standardax/sax/internal/cli"
 	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/saxconfig"
 )
@@ -85,8 +86,13 @@ func TestCasesDefaultBudget(t *testing.T) {
 			t.Errorf("%s with no budget: %v, want %v", cmd, got, suiteDefaultBudgetUSD)
 		}
 	}
-	if got := budget(cfg, "run", "-max-usd", "25"); got != 25 {
-		t.Errorf("run -max-usd 25: %v", got)
+	// -max-usd caps the command itself (forwarded), never as a Budget: a Budget is a cap a higher -max-usd
+	// doesn't raise, so the spend refusal would offer only -yes.
+	if got := budget(cfg, "run", "-max-usd", "25"); got != 0 {
+		t.Errorf("run -max-usd 25: Budget %v, want none", got)
+	}
+	if cc := (cli.CostFlags{MaxUSD: 25, MaxSet: true, NoConfirm: true}).Check(budget(cfg, "run", "-max-usd", "25")); cc.BudgetCap || cc.MaxUSD != 25 {
+		t.Errorf("run -max-usd 25: the cost check %+v", cc)
 	}
 	if got := budget(cfg, "manifest"); got != 0 {
 		t.Errorf("manifest: %v", got)

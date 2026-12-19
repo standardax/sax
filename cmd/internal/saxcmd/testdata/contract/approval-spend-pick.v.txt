@@ -1,0 +1,20 @@
+vendor.json · pick · — · nothing saved · spent $0.00 (est $4.76, cap $2.00) · 0 s
+
+approval
+  refused: the estimate, about $4.76, is over -max-usd $2.00; nothing was run. Raise -max-usd, run less (a smaller -n, fewer cases or harnesses), or pass -yes to start anyway (the runs stop at -max-usd)
+  answer with either: -yes, or --max-usd <cap>
+
+error
+code       │ where │ message
+───────────┼───────┼───────────────────────────────────────────────────────────────────────
+R-APPROVAL │ —     │ the estimate, about $4.76, is over the cap of $2.00: a person's answer
+           │       │   is needed
+
+not tested  what the answer gates (waiting for a person's answer: none of it ran)
+
+next (available actions, with cost)
+command                 │ what                                          │ cost
+────────────────────────┼───────────────────────────────────────────────┼─────
+sax test pick --dry-run │ the plan and its estimate, with any notice it │ free
+                        │   needs                                       │
+exit 2

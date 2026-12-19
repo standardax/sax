@@ -1,7 +1,7 @@
 vendor.json · use · — · nothing saved · spent $0.00 (est $4.76, cap $2.00) · 0 s
 
 approval
-  the estimate, about $4.76, is over -max-usd $2.00: start anyway? [y/N] 
+  refused: the estimate, about $4.76, is over -max-usd $2.00; nothing was run. Raise -max-usd, run less (a smaller -n, fewer cases or harnesses), or pass -yes to start anyway (the runs stop at -max-usd)
   answer with either: -yes, or --max-usd <cap>
 
 error

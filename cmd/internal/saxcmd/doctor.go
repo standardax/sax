@@ -445,8 +445,11 @@ func fixFor(name string) string {
 		return "pass -model with a model sax prices (sax.lock pins one)"
 	case strings.HasPrefix(name, "sandbox"):
 		return "build the image: make -C <sax>/images proxy-base <harness>, or update sax.lock's pin"
+	case name == "proxy build" && prebuilt.Available():
+		// A release binary carries its proxy: what failed is around it (Docker, the folder), never a checkout.
+		return "start Docker, or point DOCKER_HOST at a running daemon, and check the detail; this binary carries its proxy and needs no -sax-dir"
 	case name == "proxy build":
-		return "pass -sax-dir <a sax checkout>, or use a release binary, which carries its proxy"
+		return "run the sax installed in its checkout's .bin, or pass -sax-dir <the checkout it was built from>; a release binary carries its proxy and needs neither"
 	case name == "pick study":
 		return "add a pick study (pick, or preference in sax.yaml) with prompts and peers"
 	case name == "judge":

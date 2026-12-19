@@ -196,7 +196,7 @@ func TestSuiteCommandFlagsAndDispatch(t *testing.T) {
 	if opts, err := suiteBudgetOption(parseCommand("fix", nil)); err != nil || len(opts) != 1 {
 		t.Errorf("default fix budget: %v %v", opts, err)
 	}
-	if opts, err := suiteBudgetOption(parseCommand("fix", []string{"-max-usd=25"})); err != nil || len(opts) != 1 {
+	if opts, err := suiteBudgetOption(parseCommand("fix", []string{"-max-usd=25"})); err != nil || len(opts) != 0 {
 		t.Errorf("-max-usd=25: %v %v", opts, err)
 	}
 	if opts, err := suiteBudgetOption(parseCommand("fix", []string{"-max-usd", "0"})); err != nil || len(opts) != 0 {

@@ -21,7 +21,8 @@ import (
 // records it.
 var declinedRec = func() refusal.Record {
 	r := spendRec
-	r.Declined = true
+	// Asked on a terminal: the notice is the question the person answered no to.
+	r.Notice, r.Declined = "the estimate, about $4.76, is over -max-usd $2.00: start anyway? [y/N] ", true
 	return r
 }()
 

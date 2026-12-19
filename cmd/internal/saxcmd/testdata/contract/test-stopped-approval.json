@@ -542,7 +542,7 @@
     ],
     "approval": {
       "kind": "spend",
-      "notice": "the estimate, about $4.76, is over -max-usd $2.00: start anyway? [y/N] ",
+      "notice": "refused: the estimate, about $4.76, is over -max-usd $2.00; nothing was run. Raise -max-usd, run less (a smaller -n, fewer cases or harnesses), or pass -yes to start anyway (the runs stop at -max-usd)",
       "required_flags": [
         "-yes",
         "--max-usd <cap>"

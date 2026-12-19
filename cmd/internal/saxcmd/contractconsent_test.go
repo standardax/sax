@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -44,10 +45,11 @@ func consentStub(t *testing.T, code int, stdoutText, stderrText string, ref *ref
 
 // The refusals a person could answer, as their sites record them.
 var (
-	spendNotice = "the estimate, about $4.76, is over -max-usd $2.00: start anyway? [y/N] "
-	spendRec    = refusal.Record{Kind: refusal.KindSpend, Code: "R-APPROVAL", Notice: spendNotice,
-		RequiredFlags: []string{"-yes", clicontract.CapFlag}, Est: &refusal.Cost{Kind: "est", USD: outrec.USD(4.76)}, CapUSD: outrec.USD(2)}
-	liveNotice = "sax-check: a credential is marked live: this command needs -allow-live, the person's own permission, and -live-notice\n" +
+	// spendRec is the record the cost check itself writes for a config suite run with --max-usd 2 under an
+	// estimate of $4.76: -max-usd sets no Budget (suiteBudgetOption), so a higher --max-usd answers it too.
+	spendRec    = realSpendRefusal(2, 0, 4.76)
+	spendNotice = spendRec.Notice
+	liveNotice  = "sax-check: a credential is marked live: this command needs -allow-live, the person's own permission, and -live-notice\n" +
 		"sax-check: LIVE KEY NOTICE: this command would use credentials marked live (real money or real data):\n" +
 		"  credential vellumtide (VELLUMTIDE_LIVE_KEY)\n  guards: none\n  model spend cap: $10.00 (-max-usd); it doesn't cap what the key spends at the vendor\n" +
 		"It runs only with -allow-live -live-notice 1a2b3c4d. Another credential, host, guard or cap needs a new notice.\n"
@@ -61,6 +63,18 @@ var (
 	pricesRec = refusal.Record{Kind: refusal.KindPrices, Code: "R-APPROVAL", Notice: pricesNot, RequiredFlags: []string{"-confirm-prices <code>"}, Codes: []string{"9f8e7d6c"}}
 	capRec    = refusal.Record{Kind: refusal.KindCap, Code: "R-CAP", Notice: "refused: -max-usd 0 lets nothing paid run, -yes or not, and the estimate is about $1.04; nothing was run. Raise -max-usd to run it", CapUSD: outrec.USD(0)}
 )
+
+// realSpendRefusal is the refusal the cost check writes for a suite whose Budget is budget, run with -max-usd
+// maxUSD, under an estimate of est (no terminal: nothing asks).
+func realSpendRefusal(maxUSD, budget, est float64) refusal.Record {
+	flags := cli.CostFlags{MaxUSD: maxUSD, MaxSet: true, NoConfirm: true}
+	err := flags.Check(budget).Allow(io.Discard, est, false)
+	var cr *measure.CostRefused
+	if !errors.As(err, &cr) {
+		panic(fmt.Sprintf("the cost check didn't refuse: %v", err))
+	}
+	return cr.Refusal()
+}
 
 // contractModes are the three views a golden pins: compact text, -v, and --format json.
 var contractModes = []struct {
@@ -112,6 +126,8 @@ func TestApprovalContractGolden(t *testing.T) {
 		rec  refusal.Record
 	}{
 		{"approval-spend", []string{"test", "use", "--max-usd", "2"}, 3, spendRec},
+		{"approval-spend-pick", []string{"test", "pick", "--max-usd", "2"}, 3, spendRec},
+		{"approval-spend-test", []string{"test", "--max-usd", "2"}, 3, spendRec},
 		{"approval-live", []string{"test", "use"}, 2, liveRec},
 		{"approval-code", []string{"config", "record"}, 2, codeRec},
 		{"approval-prices", []string{"fix", "build/send-offer", "-prices", "prices.json"}, 2, pricesRec},

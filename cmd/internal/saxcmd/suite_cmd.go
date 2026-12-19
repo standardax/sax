@@ -539,9 +539,11 @@ func checkBuildIgnored(cfgDir string) error {
 	return nil
 }
 
-// suiteBudgetOption sets sax.Budget from -max-usd (if positive), or suiteDefaultBudgetUSD for paid
-// commands (run, fix, pick) when no -max-usd was passed, so those never run uncapped (judge takes no
-// budget).
+// suiteBudgetOption sets sax.Budget to suiteDefaultBudgetUSD for paid commands (run, fix, pick)
+// when no -max-usd was passed, so those never run uncapped (judge takes no budget). A -max-usd given
+// sets no Budget: it is forwarded, and the command caps the runs at it (cli.CostFlags.Capped) as a
+// cap -max-usd set, so a spend refusal offers a higher --max-usd as an answer, not -yes alone (a
+// Budget is a cap -max-usd doesn't raise). It is still checked here.
 func suiteBudgetOption(l cmdLine) ([]sax.Option, error) {
 	cmd := l.name
 	raw, present, err := l.single("max-usd")
@@ -561,10 +563,7 @@ func suiteBudgetOption(l cmdLine) ([]sax.Option, error) {
 	if err != nil || v < 0 || math.IsInf(v, 1) || math.IsNaN(v) {
 		return nil, fmt.Errorf("-max-usd %q: want 0 or a positive number of US dollars", raw)
 	}
-	if v == 0 {
-		return nil, nil // let sax.Main refuse -max-usd 0 itself
-	}
-	return []sax.Option{sax.Budget(v)}, nil
+	return nil, nil // -max-usd caps the command itself (0: sax.Main refuses anything paid)
 }
 
 // suitePrices refuses, before the suite is built or a live-key notice stated, a run, fix or pick
@@ -951,8 +950,9 @@ func casesEcho(c *saxconfig.Config, inventory string, stderr io.Writer) int {
 	return suiteEcho(vc, modePick, "pick", inventory, stderr)
 }
 
-// capCases caps a paid command on a config suite as sax-check's other suite modes do: at the
-// config's budget, else -max-usd, else sax-check's default (suiteBudgetOption).
+// capCases caps a paid command on a config suite as sax-check's other suite modes do: with no
+// -max-usd, at the config's budget, else sax-check's default (suiteBudgetOption); a -max-usd caps it
+// itself, under the config's own budget when that is lower.
 func capCases(c *saxconfig.Config, l cmdLine) error {
 	opts, err := suiteBudgetOption(l)
 	if err != nil || len(opts) == 0 {
