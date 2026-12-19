@@ -259,6 +259,20 @@ func TestGradeFacts(t *testing.T) {
 			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(9*time.Second).RespHeader("RateLimit-Policy", `2;w=5`).RespHeader("RateLimit-Limit", "2")
 			rr.Requests[0].Using = []string{"acme"}
 		}},
+		{name: "a policy of two limits gives each RateLimit-Limit its own item's window", build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(5 * time.Second)
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(6 * time.Second)
+			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(9*time.Second).
+				RespHeader("RateLimit-Policy", `1000;w=3600, 2;w=5`).RespHeader("RateLimit-Limit", "2")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "the structured policy form's q= is the quota", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(time.Second)
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(2 * time.Second)
+			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(9*time.Second).
+				RespHeader("RateLimit-Policy", `"burst";q=2;w=5, "day";q=1000;w=86400`).RespHeader("RateLimit-Limit", "2")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
 		{name: "a policy's window isn't another header's", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
 			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(time.Second)
 			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(2*time.Hour).RespHeader("RateLimit-Policy", `500;w=86400`).RespHeader("X-RateLimit-Limit", "1")

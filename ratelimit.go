@@ -168,32 +168,21 @@ var limitSuffixes = map[string]time.Duration{
 var (
 	firstNumberRE = regexp.MustCompile(`\d+`)
 	windowParamRE = regexp.MustCompile(`(?i)\bw=(\d+)`)
+	quotaParamRE  = regexp.MustCompile(`(?i)\bq=(\d+)`)
 )
 
 // maxWindowSeconds bounds a `w=` window (a year), so a huge one can't overflow a Duration.
 const maxWindowSeconds = 366 * 24 * 3600
 
 // rateLimitsOf is every limit a 429's headers state, each above 0, with its window: the header's suffix's, or for
-// RateLimit-Limit the `w=` seconds of RateLimit-Policy or RateLimit-Limit itself, else the wait the answer gives
+// RateLimit-Limit its own `w=` seconds or its RateLimit-Policy item's (rateLimitWindow), else the wait the answer gives
 // (retryAfter, kept within minWindow and unnamedWindow), else unnamedWindow.
 func rateLimitsOf(h map[string][]string) []statedLimit {
-	var policyW time.Duration
-	for name, vs := range h {
-		if !strings.EqualFold(name, "RateLimit-Policy") && !strings.EqualFold(name, "RateLimit-Limit") {
-			continue
-		}
-		for _, v := range vs {
-			if m := windowParamRE.FindStringSubmatch(v); m != nil {
-				if s, err := strconv.Atoi(m[1]); err == nil && s > 0 && s <= maxWindowSeconds && policyW == 0 {
-					policyW = time.Duration(s) * time.Second
-				}
-			}
-		}
-	}
 	unnamed := unnamedWindow
 	if ra := retryAfter(h); ra > 0 {
 		unnamed = min(max(ra, minWindow), unnamedWindow)
 	}
+	policies := policyItems(h)
 	var out []statedLimit
 	for name, vs := range h {
 		for _, base := range limitHeaders {
@@ -204,20 +193,81 @@ func rateLimitsOf(h map[string][]string) []statedLimit {
 			if !ok {
 				continue
 			}
-			if w == 0 && len(name) == len(base) && strings.EqualFold(base, "RateLimit-Limit") {
-				w = policyW
-			}
-			if w == 0 {
-				w = unnamed
-			}
 			for _, v := range vs {
-				if n, err := strconv.Atoi(firstNumberRE.FindString(v)); err == nil && n > 0 {
-					out = append(out, statedLimit{limit: n, window: w})
+				n, err := strconv.Atoi(firstNumberRE.FindString(v))
+				if err != nil || n <= 0 {
+					continue
 				}
+				lw := w
+				if lw == 0 && len(name) == len(base) && strings.EqualFold(base, "RateLimit-Limit") {
+					lw = rateLimitWindow(v, n, policies)
+				}
+				if lw == 0 {
+					lw = unnamed
+				}
+				out = append(out, statedLimit{limit: n, window: lw})
 			}
 		}
 	}
 	return out
+}
+
+// A RateLimit-Policy item: its quota and window (0: none it names).
+type policyItem struct {
+	quota  int
+	window time.Duration
+}
+
+// policyItems are RateLimit-Policy's items, comma-separated, in the order sent: each one's quota (its q= or, in the
+// older form, its first number) and its w= window (seconds, above 0, at most maxWindowSeconds).
+func policyItems(h map[string][]string) []policyItem {
+	var out []policyItem
+	for name, vs := range h {
+		if !strings.EqualFold(name, "RateLimit-Policy") {
+			continue
+		}
+		for _, v := range vs {
+			for _, item := range strings.Split(v, ",") {
+				var p policyItem
+				if m := quotaParamRE.FindStringSubmatch(item); m != nil {
+					p.quota, _ = strconv.Atoi(m[1])
+				} else if n, err := strconv.Atoi(strings.TrimSpace(strings.SplitN(item, ";", 2)[0])); err == nil {
+					p.quota = n
+				}
+				p.window = windowParam(item)
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}
+
+// rateLimitWindow is the window of a bare RateLimit-Limit whose value is v and limit n: its own w=, else the
+// window of the one RateLimit-Policy item whose quota is n (the first such), else the only item's when the policy
+// has one; 0 when none says (never a window guessed from another limit's item).
+func rateLimitWindow(v string, n int, policies []policyItem) time.Duration {
+	if w := windowParam(v); w > 0 {
+		return w
+	}
+	for _, p := range policies {
+		if p.quota == n && p.window > 0 {
+			return p.window
+		}
+	}
+	if len(policies) == 1 {
+		return policies[0].window
+	}
+	return 0
+}
+
+// windowParam is the w= seconds a header item names, 0 for none, 0 or more than maxWindowSeconds.
+func windowParam(item string) time.Duration {
+	if m := windowParamRE.FindStringSubmatch(item); m != nil {
+		if s, err := strconv.Atoi(m[1]); err == nil && s > 0 && s <= maxWindowSeconds {
+			return time.Duration(s) * time.Second
+		}
+	}
+	return 0
 }
 
 // edgeMarks are the headers a CDN or WAF sets on a request it challenged or blocked itself.
