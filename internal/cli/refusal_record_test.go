@@ -66,6 +66,12 @@ func TestCostRefusalRecords(t *testing.T) {
 	if !ok || code != 3 || r.Kind != refusal.KindSpend || !reflect.DeepEqual(r.RequiredFlags, []string{"-yes"}) {
 		t.Errorf("the Budget's cap: exit %d, %+v (%v)\n%s", code, r, ok, errs)
 	}
+	r, ok, code, errs = recordOf(t, func() int {
+		return Main([]string{"run", "-case", "a/x", "-run-dir", filepath.Join(dir, "b"), "-max-usd", "0.05"}, budget)
+	})
+	if !ok || code != 3 || !reflect.DeepEqual(r.RequiredFlags, []string{"-yes"}) {
+		t.Errorf("-max-usd at the Budget: exit %d, %+v (%v)\n%s", code, r, ok, errs)
+	}
 	if _, ok, _, errs := recordOf(t, main("-max-usd", "0.05", "-estimate-only")); ok {
 		t.Errorf("-estimate-only wrote a record\n%s", errs)
 	}

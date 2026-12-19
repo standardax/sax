@@ -83,8 +83,10 @@ func (c CostFlags) Check(budget float64) measure.CostCheck {
 	if budget > 0 && (!c.MaxSet || c.MaxUSD > budget) {
 		// The suite's Budget is the cap when it's lower than -max-usd (Capped keeps it), so the
 		// estimate is checked against what will stop the runs.
-		cc.MaxUSD, cc.Capped, cc.BudgetCap = budget, true, true
+		cc.MaxUSD, cc.Capped = budget, true
 	}
+	// A cap at the Budget, -max-usd's or not, isn't raised by a higher -max-usd.
+	cc.BudgetCap = budget > 0 && cc.MaxUSD >= budget
 	if cc.Confirm == nil && !c.NoConfirm && interactive() {
 		cc.Confirm = askTerminal
 	}
