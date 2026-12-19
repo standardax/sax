@@ -394,6 +394,8 @@ type Fix (not comparable) struct
 	JudgeUnpriced int `json:"judge_unpriced,omitempty"`
 	CustomPrices []string `json:"custom_prices,omitempty"`
 	Pages *FixPagesReach `json:"candidate_pages,omitempty"`
+	Direction string `json:"direction,omitempty"`
+	Partial bool `json:"partial,omitempty"`
 type FixArmReport (not comparable) struct
 	Runs int `json:"runs"`
 	Pass Proportion `json:"pass"`
