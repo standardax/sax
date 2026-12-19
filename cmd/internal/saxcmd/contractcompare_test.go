@@ -265,12 +265,16 @@ func TestCompareNext(t *testing.T) {
 	editProbe(t, "runs/find2", nil)
 	writePickFixture(t, "runs/pick1")
 	writePickFixture(t, "runs/pick2")
+	writeRunFolder(t, "runs/use1", fullAttempts)
+	writeRunFolder(t, "runs/use2", fullAttempts)
 	for _, c := range []struct {
 		older, newer string
 		want, never  []string
 	}{
 		{"runs/quick1", "runs/find2", []string{"sax test find --out <dir>"}, []string{"sax test pick", "sax test use", "sax report runs/find2 --case"}},
 		{"runs/pick1", "runs/pick2", []string{"sax test pick --full --harness claude-code,codex --out <dir> --max-usd <cap>"}, []string{"sax test find", "sax test use"}},
+		{"runs/use1", "runs/use2", []string{"sax test use --full --harness claude-code,codex --out <dir> --max-usd <cap>", "sax report runs/use2 --case <id>"},
+			[]string{"sax test find", "sax test pick"}},
 	} {
 		var out, errb bytes.Buffer
 		if code := entry(context.Background(), []string{"--format", "json", "report", "--compare", c.older, c.newer}, &out, &errb); code != 0 {

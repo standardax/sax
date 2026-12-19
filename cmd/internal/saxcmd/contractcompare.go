@@ -1289,9 +1289,13 @@ func (c *comparer) next(stages []string, pc *pickCompare) []clicontract.Next {
 		if c.b.run != nil {
 			hs = strings.Join(c.b.run.harnesses, ",")
 		}
-		cmd := "sax test use --full --harness " + cmpOr(shellWord(hs), "<harnesses>") + " --out <dir> " + clicontract.CapFlag
+		harness := "<harnesses>"
+		if hs != "" {
+			harness = shellWord(hs)
+		}
+		cmd := "sax test use --full --harness " + harness + " --out <dir> " + clicontract.CapFlag
 		if c.b.kind == folderCheck {
-			cmd = "sax test --full --harness " + cmpOr(shellWord(hs), "<harnesses>") + " --out <dir> " + clicontract.CapFlag
+			cmd = "sax test --full --harness " + harness + " --out <dir> " + clicontract.CapFlag
 		}
 		cost := clicontract.Unknown()
 		if u := c.b.run; u != nil && !u.spendUnknown && u.spent > 0 && !c.b.quick {
