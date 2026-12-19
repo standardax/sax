@@ -1942,6 +1942,7 @@ Sample: 2 runs per arm (4 complete) | detail: report -runs
     "hi": 0.657619772493347,
     "lo": -0.657619772493347
   },
+  "direction": "not_testable",
   "e_value": 1,
   "estimate": {
     "max_runs": 5,
@@ -2012,6 +2013,7 @@ Sample: 2 runs per arm (4 complete) | detail: report -runs
   "strict_replay": false,
   "wins": 0
 }
+--- file fix/fix.partial.json: absent
 === golden: test -case golden/pass -run-dir $TMP/cand -pages https://docs.golden.example/=$TMP/pages -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout

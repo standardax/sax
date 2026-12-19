@@ -213,6 +213,15 @@ record; the response gets the new status, body and headers, without `Content-Enc
    the cassette's folder, each overlay and skill with every file's SHA-256 (`pages`, `skills`), every shim whole, and
    each package (`packages`: `manager`, `name`, `version` or `file`, and a file's `sha256`), and each preview
    (`page_urls`). Your change's arm's records list its inputs (`candidates`), so `accept` refuses them.
+   `direction` says fix's verdict in a word: `better` or `worse` once the e-value reached 20 (by the wins against
+   the losses), `not_testable` when `candidate_pages.not_testable` is set (whatever the e-value), else `not_settled`.
+6. **Partial saves.** After the recording run and after every run of either arm, fix saves `fix.partial.json` beside
+   where `fix.json` will be (written whole: a file beside it, then a rename): what `fix.json` would hold so far, with
+   `"partial": true`, the pairs finished, each live run whose partner hasn't run listed as `unpaired`, the wins,
+   losses, e-value, both arms, the difference, `candidate_pages`, `direction` and the stop, if any (`stopped` is empty
+   while none has). `fix.json` is written only once fix ends (its presence says the fix finished, a cap's or an
+   interruption's stop included), and `fix.partial.json` is removed then. A fix killed before it ends leaves
+   `fix.partial.json` and no `fix.json`: `report <fix-dir>` prints it, marked partial with the pairs finished.
 
 ## Did your change's pages reach the runs?
 

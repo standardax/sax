@@ -12,9 +12,12 @@ below a run folder is read, and a run that crashed or whose upload didn't finish
 any case label as `key=value`, labels read from the suite) and harness.
 
 A fix's run folder (holding `fix.json`) given alone prints fix's report, as `fix` printed it (`-json`: `fix.json` as it
-is): its arms are paired runs, never one set. A fix's run folder given with others, inside a folder given, or holding a
-fix's arms without `fix.json` (a fix running or stopped) is refused, naming what to run (`report <fix>`, `report
-<fix>/baseline`, `report -compare <fix>/baseline <fix>/candidate`); so are `-v` and another `-group` on one.
+is): its arms are paired runs, never one set. Without `fix.json` (a fix running, or stopped before it ended), it reads
+`fix.partial.json`, what fix saved as its runs finished: the report says `Partial:` with the pairs finished (`-json`:
+the file as it is, `"partial": true`). A fix's run folder given with others, inside a folder given, or holding a
+fix's runs with neither file (a fix from before `fix.partial.json`, or stopped before its first run ended) is refused,
+naming what to run (`report <fix>`, `report <fix>/baseline`, `report -compare <fix>/baseline <fix>/candidate`, or
+`report <fix>/record` for a recording run alone); so are `-v` and another `-group` on one.
 `-failures`, `-runs` and `-compare` read a fix's runs. A check's run folder (holding `probe.json`) gets a note on
 stderr naming the command that prints its report; its runs are reported.
 

@@ -4,7 +4,8 @@ A case run's folder holds `record.json` (what happened), `verdict.json` (how Che
 transcripts (`turns/`), the snapshots (`start/`, `snap/`), the proxy's output (`proxy/out/`) and `judgments.json`
 (judged assertions' cache), and a run on a backend that traces its processes `processes.jsonl`
 ([below](#the-process-trace)). A pick run's holds `classification.json`. `run` and `fix` write `selection.json` at the top
-of `-run-dir`; `pick` writes `pick.json`, `fix` writes `fix.json`, and a folder whose runs spend on the product keeps
+of `-run-dir`; `pick` writes `pick.json`, `fix` writes `fix.json` when it ends (and `fix.partial.json`, the same
+fields so far with `"partial": true`, after each of its runs until then), and a folder whose runs spend on the product keeps
 `vendor-spend.json`. Every field of record.json, verdict.json, selection.json, classification.json, judgments.json,
 pick.json, fix.json and vendor-spend.json, and of `report -runs` lines and processes.jsonl's, is in [schemas](schemas.md); package `results`
 has a Go type for each. What each file is for: `judgments.json` in [judged assertions](../author/judged.md),
