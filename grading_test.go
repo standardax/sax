@@ -281,6 +281,25 @@ func TestGradeFacts(t *testing.T) {
 			oneWindow429(f, 75*time.Second)
 			rr.Requests[0].Using = []string{"acme"}
 		}},
+		// The wait the answer gives bounds a window it doesn't name: the agent's request 15 s before a refusal that says
+		// to retry after a second didn't use the limit; another attempt on the key did.
+		{name: "a 1-per-window refusal saying retry after 1 s, 15 s after the agent's last request, voids", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://api.acme.example/v1/evaluate", 200, "").At(10 * time.Second)
+			oneWindow429(f, 25*time.Second)
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "a limit of 1 saying retry after 30 s, 15 s after the agent's last request, is the agent's", build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(10 * time.Second)
+			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(25*time.Second).
+				RespHeader("X-RateLimit-Limit", "1").RespHeader("Retry-After", "30")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "a wait given as a date doesn't bound the window", build: func(f *Fake, rr *rec.Record) {
+			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(10 * time.Second)
+			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(25*time.Second).
+				RespHeader("X-RateLimit-Limit", "1").RespHeader("Retry-After", "Fri, 18 Dec 2026 12:00:00 GMT")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
 		{name: "setup's request before a 1-per-window refusal isn't the agent's", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
 			f.Request("POST", "https://api.acme.example/v1/seed", 200, "").At(10 * time.Second).By(FromPrepare)
 			oneWindow429(f, 10*time.Second+450*time.Millisecond)

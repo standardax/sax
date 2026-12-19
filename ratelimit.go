@@ -129,9 +129,30 @@ type statedLimit struct {
 	window time.Duration
 }
 
-// unnamedWindow is the window of a limit whose answer doesn't name one: the longest common one, a minute, so that a
-// per-minute limit the agent overran alone isn't blamed on other traffic.
-const unnamedWindow = time.Minute
+// unnamedWindow is the window of a limit whose answer names none and gives no wait (retryAfter): the longest common
+// one, a minute, so that a per-minute limit the agent overran alone isn't blamed on other traffic. An answer that
+// gives a wait takes it as the window instead, at least minWindow and at most unnamedWindow: a vendor whose limit
+// resets within a second says so ("Retry-After: 1"), and a request the agent sent 15 s earlier didn't use it.
+const (
+	unnamedWindow = time.Minute
+	minWindow     = time.Second
+)
+
+// retryAfter is the wait a 429 gives in whole or decimal seconds (Retry-After, or the non-standard X-Retry-After):
+// 0 when it gives none, an HTTP date, or nothing above 0.
+func retryAfter(h map[string][]string) time.Duration {
+	for _, k := range []string{"Retry-After", "X-Retry-After"} {
+		for name, vs := range h {
+			if !strings.EqualFold(name, k) || len(vs) == 0 {
+				continue
+			}
+			if f, err := strconv.ParseFloat(strings.TrimSpace(vs[0]), 64); err == nil && f > 0 && f <= maxWindowSeconds {
+				return time.Duration(f * float64(time.Second))
+			}
+		}
+	}
+	return 0
+}
 
 // limitHeaders are the headers that name a rate limit's size, the first number in their value; each may carry a
 // suffix (limitSuffixes) naming its window, as in X-RateLimit-Limit-Minute.
@@ -153,7 +174,8 @@ var (
 const maxWindowSeconds = 366 * 24 * 3600
 
 // rateLimitsOf is every limit a 429's headers state, each above 0, with its window: the header's suffix's, or for
-// RateLimit-Limit the `w=` seconds of RateLimit-Policy or RateLimit-Limit itself, else unnamedWindow.
+// RateLimit-Limit the `w=` seconds of RateLimit-Policy or RateLimit-Limit itself, else the wait the answer gives
+// (retryAfter, kept within minWindow and unnamedWindow), else unnamedWindow.
 func rateLimitsOf(h map[string][]string) []statedLimit {
 	var policyW time.Duration
 	for name, vs := range h {
@@ -167,6 +189,10 @@ func rateLimitsOf(h map[string][]string) []statedLimit {
 				}
 			}
 		}
+	}
+	unnamed := unnamedWindow
+	if ra := retryAfter(h); ra > 0 {
+		unnamed = min(max(ra, minWindow), unnamedWindow)
 	}
 	var out []statedLimit
 	for name, vs := range h {
@@ -182,7 +208,7 @@ func rateLimitsOf(h map[string][]string) []statedLimit {
 				w = policyW
 			}
 			if w == 0 {
-				w = unnamedWindow
+				w = unnamed
 			}
 			for _, v := range vs {
 				if n, err := strconv.Atoi(firstNumberRE.FindString(v)); err == nil && n > 0 {
