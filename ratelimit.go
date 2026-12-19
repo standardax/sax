@@ -129,13 +129,16 @@ type statedLimit struct {
 	window time.Duration
 }
 
-// unnamedWindow is the window of a limit whose answer names none and gives no wait (retryAfter): the longest common
-// one, a minute, so that a per-minute limit the agent overran alone isn't blamed on other traffic. An answer that
-// gives a wait takes it as the window instead, at least minWindow and at most unnamedWindow: a vendor whose limit
-// resets within a second says so ("Retry-After: 1"), and a request the agent sent 15 s earlier didn't use it.
+// unnamedWindow is the window of a limit whose answer names none: the longest common one, a minute, so that a
+// per-minute limit the agent overran alone isn't blamed on other traffic. A wait the answer gives (retryAfter) is the
+// time until the limit frees up, never more than the window, so a longer one lengthens it (up to maxWaitWindow).
+// Only a limit stated per window of a size it doesn't name (X-RateLimit-Limit-Window) takes a shorter wait as its
+// window, at least minWindow: a sandbox that allows one request per window and says "retry after 1 s" resets
+// within about a second, so a request the agent sent 15 s earlier didn't use it.
 const (
 	unnamedWindow = time.Minute
 	minWindow     = time.Second
+	maxWaitWindow = 24 * time.Hour
 )
 
 // retryAfter is the wait a 429 gives in whole or decimal seconds (Retry-After, or the non-standard X-Retry-After):
@@ -158,11 +161,12 @@ func retryAfter(h map[string][]string) time.Duration {
 // suffix (limitSuffixes) naming its window, as in X-RateLimit-Limit-Minute.
 var limitHeaders = []string{"RateLimit-Limit", "X-RateLimit-Limit", "X-Rate-Limit-Limit"}
 
-// limitSuffixes are the suffixes of limitHeaders read, with the window each names (0: none named). Others (-Month,
+// limitSuffixes are the suffixes of limitHeaders read, with the window each names (0: none named; perWindow: a
+// window of a size it doesn't name). Others (-Month,
 // -Year, -Tokens) are ignored: an account's quota, or not a count of requests.
 var limitSuffixes = map[string]time.Duration{
 	"": 0, "-second": time.Second, "-minute": time.Minute, "-hour": time.Hour, "-day": 24 * time.Hour,
-	"-window": 0, "-requests": 0,
+	"-window": perWindow, "-requests": 0,
 }
 
 var (
@@ -171,19 +175,29 @@ var (
 	quotaParamRE  = regexp.MustCompile(`(?i)\bq=(\d+)`)
 )
 
+// perWindow marks a limit stated per window of a size the header doesn't name (limitSuffixes).
+const perWindow time.Duration = -1
+
 // maxWindowSeconds bounds a `w=` window (a year), so a huge one can't overflow a Duration.
 const maxWindowSeconds = 366 * 24 * 3600
 
-// rateLimitsOf is every limit a 429's headers state, each above 0, with its window: the header's suffix's, or for
-// RateLimit-Limit its own `w=` seconds or its RateLimit-Policy item's (rateLimitWindow), else the wait the answer gives
-// (retryAfter, kept within minWindow and unnamedWindow), else unnamedWindow.
+// rateLimitsOf is every limit a 429's headers state, each above 0, with its window: each RateLimit-Policy item with
+// a quota and a window; each limit header's, with its suffix's window, or for a bare RateLimit-Limit its own `w=`
+// seconds or its policy item's (rateLimitWindow), else unnamedWindow or the longer wait the answer gives; a
+// per-window limit (-Window) takes the wait, at least minWindow, as its window.
 func rateLimitsOf(h map[string][]string) []statedLimit {
-	unnamed := unnamedWindow
+	unnamed, window := unnamedWindow, unnamedWindow
 	if ra := retryAfter(h); ra > 0 {
-		unnamed = min(max(ra, minWindow), unnamedWindow)
+		unnamed = max(unnamedWindow, min(ra, maxWaitWindow))
+		window = min(max(ra, minWindow), unnamed)
 	}
 	policies := policyItems(h)
 	var out []statedLimit
+	for _, p := range policies {
+		if p.quota > 0 && p.window > 0 {
+			out = append(out, statedLimit{limit: p.quota, window: p.window})
+		}
+	}
 	for name, vs := range h {
 		for _, base := range limitHeaders {
 			if len(name) < len(base) || !strings.EqualFold(name[:len(base)], base) {
@@ -202,8 +216,11 @@ func rateLimitsOf(h map[string][]string) []statedLimit {
 				if lw == 0 && len(name) == len(base) && strings.EqualFold(base, "RateLimit-Limit") {
 					lw = rateLimitWindow(v, n, policies)
 				}
-				if lw == 0 {
+				switch lw {
+				case 0:
 					lw = unnamed
+				case perWindow:
+					lw = window
 				}
 				out = append(out, statedLimit{limit: n, window: lw})
 			}
