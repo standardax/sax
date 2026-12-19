@@ -234,9 +234,10 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 	// savePartial writes fix.partial.json, whole (a file beside it, then a rename), after the
 	// recording run and every arm's run: what fix.json would say now, for a fix that's stopped
 	// before it writes fix.json (killed, or its machine lost). fix.json is written only at the
-	// end: its presence says the fix finished.
-	savePartial := func() {
-		p := result(src.stopped)
+	// end: its presence says the fix finished. A save that fails is said, and the runs go on: the
+	// partial file is a convenience, fix.json the result.
+	savePartial := func(stopped string) {
+		p := result(stopped)
 		p.Partial = true
 		if err := replaceJSON(filepath.Join(cfg.Dir, fixPartialFile), p); err != nil {
 			fmt.Fprintln(w, "sax: saving "+fixPartialFile+":", err)
@@ -274,7 +275,7 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 		}
 		j.after = func() {
 			// Whatever this run decided, fix.partial.json says so before the next run starts.
-			defer savePartial()
+			defer func() { savePartial(src.stopped) }()
 			file.noteRun(cfg.Dir, cfg.Case.ID, cfg.Harness, dir, res, err)
 			if err := ledger.add(ctx, cfg.Case.ID, j.vendorCost); err != nil {
 				// Its spend can't be kept: no run starts without it counted.
@@ -364,11 +365,13 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 		file.Stopped = append(file.Stopped, SelStop{Case: cfg.Case.ID, Harness: cfg.Harness, Reason: src.budget})
 	}
 	if err := WriteSelection(cfg.Dir, file); err != nil {
+		savePartial(stopped) // the runs' end, for report, as fix.json can't be written
 		return result(stopped), Failed(err)
 	}
 	out = result(stopped)
 	// Whole or not at all (a file beside it, then a rename): its presence says the fix finished.
 	if err := replaceJSON(filepath.Join(cfg.Dir, fixFile), out); err != nil {
+		savePartial(stopped)
 		return out, Failed(err)
 	}
 	// fix.json says all fix.partial.json did; a partial file left beside it would only mislead.
