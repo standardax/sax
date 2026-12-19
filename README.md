@@ -53,20 +53,21 @@ One set of verbs works across the stages ([commands](docs/check/commands.md); th
 
 If you are starting fresh, `skills/sax-setup/SKILL.md` walks through the steps in order of rising setup and spend, stopping for approval at each one (or jump to any step, or [write your own config](#write-your-own-config)):
 
-1. **Static check**: $0, seconds, no Docker or keys.
-2. **Keyless + pick report**: paid, under a spend cap you approve.
-3. **Keyed pass**: needs an API key for your product's sandbox.
-4. **Edit and prove a fix**: paired A/B runs until the result settles.
+1. **The brief**: `sax test <domain>`, $0, seconds, no Docker or keys.
+2. **The config**: `sax.yaml`, written through [sax-author](skills/sax-author/SKILL.md), checked offline.
+3. **Record**: each case's reference, run with a test key once you approve.
+4. **Agent runs and the pick study**: paid, under a spend cap you approve.
+5. **Edit and prove a fix**: paired A/B runs until the result settles.
 
 ### With a coding agent
 
 Paste one line into your coding agent:
 
 ```text
-Clone https://github.com/standardax/sax into a separate folder, read skills/sax-setup/SKILL.md there, and run the free static check for <URL>. Show me the findings and ask before spending.
+Clone https://github.com/standardax/sax into a separate folder, read skills/sax-setup/SKILL.md there, and run the free brief for <URL>. Show me the findings and ask before spending.
 ```
 
-The agent installs sax (the release binary is still named `sax-check`), writes `sax/vendor.json` in your project, runs the free probe first, and guides you through the full check, keyed pass, and [sax-fix](skills/sax-fix/SKILL.md) loop one approval at a time.
+The agent installs sax, runs the free brief first, reads [sax-author](skills/sax-author/SKILL.md) and its worked examples before it writes `sax/sax.yaml` in your project, and guides you through recording it, the agent runs and the [sax-fix](skills/sax-fix/SKILL.md) loop one approval at a time.
 
 ### By hand
 
