@@ -42,12 +42,12 @@ func (b *Brief) Markdown() string {
 	}
 	p("- requests: %d, inside the static probe's envelope\n", b.Found.Requests)
 	if len(b.Notes) > 0 {
-		// sax's own words (hosts it built or the person gave, counts), never the site's text.
+		// In code spans, as before: a note may quote a URL the site gave (a spec's), never as Markdown.
 		p("\n### What couldn't be read\n\n")
-		p("Read these pages yourself before you write a fact from them; where the docs need JavaScript or sign-in, ask\n")
-		p("the person for the docs (a Markdown export, an OpenAPI file: `sax test <domain> --openapi <file>`).\n\n")
+		p("Where the docs need JavaScript or sign-in, read them yourself, or ask the person for them (a Markdown\n")
+		p("export, an OpenAPI file: `sax test <domain> --openapi <file>`) before you write a fact from them.\n\n")
 		for _, n := range b.Notes {
-			p("- %s\n", strings.ReplaceAll(oneLine(n), "`", ""))
+			p("- `%s`\n", strings.ReplaceAll(oneLine(n), "`", ""))
 		}
 	}
 	p("\n## Decisions for the author\n\n")

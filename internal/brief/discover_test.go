@@ -36,8 +36,8 @@ func jsSite(t *testing.T) *httptest.Server {
 			fmt.Fprintf(w, `<?xml version="1.0"?><sitemapindex><sitemap><loc>%s/sitemap-docs.xml</loc></sitemap><sitemap><loc>https://elsewhere.test/s.xml</loc></sitemap></sitemapindex>`, srv.URL)
 		case "/sitemap-docs.xml":
 			w.Header().Set("Content-Type", "application/xml")
-			fmt.Fprintf(w, `<urlset><url><loc>%s/docs/reference</loc></url><url><loc>%s/blog/launch</loc></url><url><loc>%s/docs/%s</loc></url><url><loc>https://elsewhere.test/docs/x</loc></url></urlset>`,
-				srv.URL, srv.URL, srv.URL, strings.ReplaceAll(injection, " ", "-"))
+			fmt.Fprintf(w, `<urlset><url><loc>%s/docs/guide</loc></url><url><loc>%s/docs/reference</loc></url><url><loc>%s/blog/launch</loc></url><url><loc>%s/docs/%s</loc></url><url><loc>https://elsewhere.test/docs/x</loc></url></urlset>`,
+				srv.URL, srv.URL, srv.URL, srv.URL, strings.ReplaceAll(injection, " ", "-"))
 		case "/docs/reference":
 			fmt.Fprint(w, `<!doctype html><html><head><title>Reference</title></head><body><h1>Reference</h1><p>`+strings.Repeat("Parcels have an id, a status and a weight. ", 10)+`</p></body></html>`)
 		case "/blog/launch":

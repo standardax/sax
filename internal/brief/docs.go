@@ -125,7 +125,7 @@ func readDocs(ctx context.Context, c *Client, t Target, domains []string, notes 
 	for _, h := range hinted {
 		discovered[h] = true
 	}
-	cands = append(cands, hinted...)
+	cands = uniqStrings(append(cands, hinted...))
 	for _, lu := range cands {
 		if hasLLMS(llms, lu) {
 			continue

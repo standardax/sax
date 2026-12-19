@@ -49,19 +49,26 @@ type discovery struct {
 	ctx     context.Context
 	c       *Client
 	domains []string
-	start   int // the client's exchanges when discovery began
+	used    int // discovery's own exchanges (robots.txt reads its reads caused included)
 	capped  bool
 	notes   []string
 	// localHost is the target's host, the only one a read on this machine may name.
 	localHost string
-	// twinTried are the pages whose Markdown twin was tried.
-	twinTried map[string]bool
+	// givenHosts are the hosts of the docs roots the person gave: theirs to read too.
+	givenHosts map[string]bool
+	// twinTried are the pages whose Markdown twin was tried; replaced the pages a twin took the place of.
+	twinTried, replaced map[string]bool
 }
 
 // newDiscovery starts discovery for the product's domains; target is its home page (on this machine, the
 // only host it reads).
-func newDiscovery(ctx context.Context, c *Client, domains []string, target string) *discovery {
-	d := &discovery{ctx: ctx, c: c, domains: domains, start: len(c.Exchanges())}
+func newDiscovery(ctx context.Context, c *Client, domains []string, target string, docs ...string) *discovery {
+	d := &discovery{ctx: ctx, c: c, domains: domains, replaced: map[string]bool{}, givenHosts: map[string]bool{}}
+	for _, u := range docs {
+		if p, err := url.Parse(u); err == nil && p.Hostname() != "" {
+			d.givenHosts[strings.ToLower(p.Hostname())] = true
+		}
+	}
 	if u, err := url.Parse(target); err == nil {
 		d.localHost = strings.ToLower(u.Host)
 	}
@@ -70,7 +77,7 @@ func newDiscovery(ctx context.Context, c *Client, domains []string, target strin
 
 // left reports whether discovery may send another request; the first refusal adds a note.
 func (d *discovery) left() bool {
-	if len(d.c.Exchanges())-d.start < MaxDiscover {
+	if d.used < MaxDiscover {
 		return true
 	}
 	if !d.capped {
@@ -80,17 +87,33 @@ func (d *discovery) left() bool {
 	return false
 }
 
-// get reads u (robots.txt honored), from the capture when the probe already read it.
+// get reads u (robots.txt honored), from the capture when the probe already read it. Its exchanges count toward
+// MaxDiscover (a read that redirects counts once, plus a robots.txt read for each new host on the way). An answer
+// that ended off the product's own hosts is dropped (nil), as if never read.
 func (d *discovery) get(u, check string, maxBody int64) *probe.Response {
 	if r := d.c.cap.get(u); r != nil && r.OK() {
-		return r
+		return d.own(r)
 	}
 	if !d.left() {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(d.ctx, guessTimeout)
 	defer cancel()
-	return d.c.Do(ctx, probe.Request{URL: u, Check: check, MaxBody: maxBody})
+	before := len(d.c.Exchanges())
+	r := d.c.Do(ctx, probe.Request{URL: u, Check: check, MaxBody: maxBody})
+	d.used += max(1, len(d.c.Exchanges())-before)
+	return d.own(r)
+}
+
+// own is r, or nil when it ended (after redirects) off the product's own hosts.
+func (d *discovery) own(r *probe.Response) *probe.Response {
+	if r == nil {
+		return nil
+	}
+	if r.FinalURL != "" && d.ownURL(r.FinalURL) == "" {
+		return nil
+	}
+	return r
 }
 
 // guessHosts are the docs hosts agents guess for the product's domains: docs., developer. and developers. on
@@ -146,7 +169,7 @@ func (d *discovery) hosts(t Target) []string {
 	return roots
 }
 
-// walls notes each docs root the person gave (or discovery found) whose read sent its reader to sign in, by its
+// walls notes each docs root the person gave whose read sent its reader to sign in, by its
 // host: the probe read it, so this costs nothing.
 func (d *discovery) walls(roots []string) {
 	for _, u := range roots {
@@ -164,7 +187,8 @@ func (d *discovery) robotsHints(origins []string) (sitemaps, llms []string) {
 		if r == nil || r.Status != 200 {
 			continue
 		}
-		for _, line := range strings.Split(string(r.Body), "\n") {
+		lines := strings.Split(string(r.Body), "\n")
+		for _, line := range lines[:min(len(lines), 2000)] {
 			line = strings.TrimSpace(line)
 			if k, v, ok := strings.Cut(line, ":"); ok && strings.EqualFold(strings.TrimSpace(k), "sitemap") {
 				if u := d.ownURL(strings.TrimSpace(v)); u != "" && !slices.Contains(sitemaps, u) {
@@ -188,7 +212,7 @@ func (d *discovery) ownURL(u string) string {
 	if err != nil || p.User != nil || p.Host == "" || !(p.Scheme == "https" || d.c.local && p.Scheme == "http") {
 		return ""
 	}
-	if d.c.local && strings.ToLower(p.Host) != d.localHost || !d.c.local && !ownHost(u, d.domains) {
+	if d.c.local && strings.ToLower(p.Host) != d.localHost || !d.c.local && !ownHost(u, d.domains) && !d.givenHosts[strings.ToLower(p.Hostname())] {
 		return ""
 	}
 	p.Fragment = ""
@@ -207,15 +231,26 @@ func (d *discovery) twins(pages []Page) []Page {
 			continue
 		}
 		d.twinTried[p.URL] = true
-		u := strings.TrimSuffix(p.URL, "/") + ".md"
-		if pu, err := url.Parse(p.URL); err == nil && strings.Trim(pu.Path, "/") == "" {
-			u = strings.TrimSuffix(p.URL, "/") + "/index.md"
+		pu, err := url.Parse(p.URL)
+		if err != nil {
+			continue
 		}
+		path := strings.TrimSuffix(pu.Path, "/")
+		if path == "" {
+			path = "/index"
+		}
+		u := pu.Scheme + "://" + pu.Host + path + ".md"
 		r := d.get(u, "brief-docs", probe.PageMaxBody)
-		if r == nil || !r.OK() || r.Status != 200 || looksHTML(r.Body) || probe.LooksHTML(r.Body, r.Header["content-type"]) {
+		if r == nil {
+			continue
+		}
+		ct := strings.ToLower(r.Header["content-type"])
+		if !r.OK() || r.Status != 200 || !(strings.Contains(ct, "markdown") || strings.HasPrefix(ct, "text/plain")) ||
+			looksHTML(r.Body) || probe.LooksHTML(r.Body, ct) {
 			continue
 		}
 		if tw := readPage(u, r.Body); len(tw.Excerpt) > len(p.Excerpt) {
+			d.replaced[p.URL] = true
 			pages[i] = tw
 		}
 	}
@@ -287,29 +322,35 @@ func (d *discovery) sitemapPages(sitemaps []string, want int, seen map[string]bo
 // guessSpec tries the spec paths agents try on each origin, and api.<domain>'s, parsing the first spec that reads.
 func (d *discovery) guessSpec(origins []string) *API {
 	var cands []string
-	for _, o := range origins {
-		for _, p := range specPaths {
-			cands = append(cands, o+p)
-		}
-	}
-	if !d.c.local {
+	if !d.c.local { // api.<domain> first: where a spec most often is
 		for _, dom := range d.domains {
-			dom = strings.TrimPrefix(strings.ToLower(dom), "www.")
-			if net.ParseIP(dom) == nil && strings.Contains(dom, ".") && !strings.HasPrefix(dom, "api.") {
+			dom = strings.TrimPrefix(strings.TrimSuffix(strings.ToLower(strings.TrimSpace(dom)), "."), "www.")
+			if net.ParseIP(dom) == nil && strings.Contains(dom, ".") && !strings.ContainsAny(dom, "/:@ ") && !strings.HasPrefix(dom, "api.") {
 				for _, p := range specPaths {
 					cands = append(cands, "https://api."+dom+p)
 				}
 			}
 		}
 	}
+	for _, o := range origins {
+		for _, p := range specPaths {
+			cands = append(cands, o+p)
+		}
+	}
 	tried := 0
 	for _, u := range uniqStrings(cands) {
-		if tried >= 8 {
+		if tried >= 9 {
 			break
 		}
-		tried++
 		r := d.get(u, "brief-openapi", SpecMaxBytes)
-		if r == nil || !r.OK() || r.Status != 200 || r.Truncated {
+		if r == nil {
+			if d.capped {
+				break
+			}
+			continue
+		}
+		tried++
+		if !r.OK() || r.Status != 200 || r.Truncated {
 			continue
 		}
 		doc, err := decode(r.Body)
@@ -321,7 +362,7 @@ func (d *discovery) guessSpec(origins []string) *API {
 		}
 	}
 	if tried > 0 {
-		d.notes = append(d.notes, fmt.Sprintf("no OpenAPI spec at the %d paths agents try (%s) on the product's docs hosts", tried, strings.Join(specPaths, ", ")))
+		d.notes = append(d.notes, fmt.Sprintf("no OpenAPI spec at the %d URLs tried, the paths agents try (%s) on the product's hosts", tried, strings.Join(specPaths, ", ")))
 	}
 	return nil
 }
