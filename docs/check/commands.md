@@ -14,7 +14,7 @@ needing a config.
 | `sax test <domain\|url>` | no config yet: find's probe and the authoring brief, printed ([below](#sax-test-domain)) | nothing |
 | `sax test` | every stage the config runs, quick unless `--full` ([below](#sax-test)) | the estimate |
 | `sax test find` | the static probe: a case per check, printed ([output](output.md#commands-that-print-it); `--out <dir>` saves its run folder) | nothing |
-| `sax test pick` | the pick study: open prompts and head-to-heads | models |
+| `sax test pick` | the pick study: open prompts and head-to-heads, a case per prompt ([output](output.md#commands-that-print-it)) | models |
 | `sax test use [--keyless\|--no-account]` | a config's cases, or a vendor.json's tasks with the key; without a key; without an account | models, the product |
 | `sax fix <case> [change flags]` | paired runs of live and your change on one case, until the result is settled ([fix](fix.md)) | models, the product |
 | `sax report <folder>`, `--compare <older> <newer>`, `--outcomes` | what a test found; two run folders compared; the cases' outcomes | nothing |

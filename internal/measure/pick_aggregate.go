@@ -1,6 +1,8 @@
 package measure
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"slices"
 	"sort"
 	"strings"
@@ -474,4 +476,41 @@ func byCount(m map[string]int) []string {
 		return names[i] < names[j]
 	})
 	return names
+}
+
+// pickFileCells are pick.json's cells of runs (aggregatePicksWith), each with its prompt's hash
+// (promptHashes): what pick and -reclassify write.
+func pickFileCells(runs []pickRun, ev pickEvidenceIn) []pickCell {
+	cells := aggregatePicksWith(runs, ev)
+	promptHashes(cells, runs)
+	return cells
+}
+
+// promptHashes sets each of pick.json's cells' PromptSHA256 from its runs' prompt as sent
+// (Classification.Text): the hex SHA-256 of the one text they all sent, left empty when a run
+// recorded none or two runs sent different words. Only pick.json carries it (pick and
+// -reclassify set it); report's cells leave it out.
+func promptHashes(cells []pickCell, runs []pickRun) {
+	type seen struct {
+		text  string
+		mixed bool
+	}
+	by := map[string]*seen{}
+	for _, r := range runs {
+		k := cellKey(r.Study, r.Prompt, r.Harness, r.RunnerModel, r.Mode, webSearchOf(r))
+		s := by[k]
+		switch {
+		case s == nil:
+			by[k] = &seen{text: r.Text, mixed: r.Text == ""}
+		case s.text != r.Text || r.Text == "":
+			s.mixed = true
+		}
+	}
+	for i := range cells {
+		c := &cells[i]
+		if s := by[cellKey(c.Study, c.Prompt, c.Harness, c.RunnerModel, c.Mode, c.WebSearch)]; s != nil && !s.mixed {
+			sum := sha256.Sum256([]byte(s.text))
+			c.PromptSHA256 = hex.EncodeToString(sum[:])
+		}
+	}
 }

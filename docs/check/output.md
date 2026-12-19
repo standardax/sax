@@ -28,6 +28,44 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
   - `next` offers the re-check (`sax test find --out <dir>`, then `sax report --compare` of the two folders) when
     this run was saved, else the same test saving its folder.
 
+- **`sax test pick`** (`sax.test.v1`; `--full` is accepted, the pick study has no quick form), from the run
+  folder's `pick.json`:
+  - A case is one prompt, `pick/<prompt id>` (an open prompt's ID; a head-to-head's ID, all its orders
+    together; `pick/<study>/<prompt id>` when two studies ask a prompt of one ID), with a row for each harness (or
+    harness and model pair) that answered it. An answer that picked the product passes; one that picked another
+    product, or none, fails; one with no answer to classify (no answer, or the classifier didn't classify it) is
+    `not_graded`; a planned answer the run didn't make (a cap or an interruption stopped its cell, or `-study` ran
+    one order of a head-to-head) is `not_tested`. Void doesn't
+    apply. Each row's `picks` tallies the answers by candidate (the product's too) and `none`. A pass rests on the
+    classifier (`basis.judge_only`, JSON only).
+  - `reasons[]`: what answers that named the product but picked another said it lacks, in their own words:
+    `pick.json`'s rejection quotes, at most two sampled per cell, so `stated_in` counts the sampled answers that
+    said it, never every one; `of` is the answers that picked another or none; `evidence` the quoted answers'
+    folders.
+  - The `pick` stage's sub-rows: `open prompts` and `head-to-heads` (counts), `share` (the open prompts' picks of
+    the product, `{k, n, ci95}`, Wilson), and `memory baseline` (the model alone, no agent), reported apart and in no
+    count. Its fact `site_fetched` says how many answers opened the product's pages, when `pick.json` knows its
+    domains; `not tested` names read-but-lost when none did.
+  - The `find` stage isn't run (`probe not run`); its one sub-row, `named {k, n, ci95}`, is the open prompts'
+    classified answers that named the product, the memory baseline's apart in its text.
+  - Evidence is folders relative to the run folder, each one on disk: a case's `<study>/<prompt>/` (each order's
+    for a head-to-head, `h2h_<id>_<k>/<id>/`), a harness row's `<study>/<prompt>/<harness>/<mode>/` (a pair's
+    `<harness>@<model>`), a reason's `…/<mode>/<run>/`. Counts are `pick.json`'s, this run's answers alone: an `--out`
+    folder that already held runs keeps them beside this run's, under the same folders.
+  - The header's `cap` is `--max-usd` as given (null without it, even when the config's budget capped the run). Its
+    `est` is the estimate `pick.json` recorded (`estimate_usd`); a `pick.json` without one (part of
+    the estimate unknown, or from an earlier sax) shows what the runs spent, with a warning. `pick.json`'s notes
+    are the envelope's warnings.
+  - `next`: the re-check with the same harnesses (`-runners` for harness and model pairs) and `-model`, `-study`
+    and `-mode` as given (`sax test pick --full --harness … --out <dir> --max-usd <cap>`, then `sax report
+    --compare` of the two folders); `sax report <folder> --case <id>` joins it once `sax report` prints the pick view.
+  - In text, pick's estimate and its line per answer are shown on stderr as it runs.
+  - `--dry-run` keeps its estimate's earlier output for now.
+- **`sax report <pick folder>`** (`sax.report.v1`, built and tested, printed once `sax report`'s contract dispatch
+  lands; until then `sax report` on a pick folder prints as before): the same view of a saved pick run (the header names the folder,
+  nothing saved or spent; the pick stage's fact says what the run spent); `--case pick/<id>` adds every answer of
+  that case as an attempt (its folder, its pick, what it said), always `-v`.
+
 `-v` (`--verbose`, before or after the command) is these commands' verbose view; on a command that doesn't print
 the contract yet it is refused before anything runs, except as that command's own flag (an old form's `-v` is
 unchanged). `--quick` and `--fail-on` lines keep the form's earlier output for now.

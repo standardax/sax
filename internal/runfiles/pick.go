@@ -217,6 +217,9 @@ type PickOutput struct {
 	// classification.json names its own); empty in files from before it was recorded.
 	ClassifierModel string   `json:"classifier_model,omitempty"`
 	Notes           []string `json:"notes,omitempty"` // what pick noted: unknown spend, refused memory-baseline calls
+	// EstimateUSD is the estimate pick printed and checked its cap against before its runs
+	// started; nil when part of it was unknown, for a -reclassify, and in files from before it.
+	EstimateUSD *float64 `json:"estimate_usd,omitempty"`
 	// Plan is every cell the run planned before it started, with the runs each makes at least:
 	// cells with no run are in it too, and every order of a head-to-head it ran one of (-study).
 	// -reclassify keeps the earlier pick.json's. Nil in files from before it (and from a
@@ -284,6 +287,11 @@ type PickCell struct {
 	// SaxRevs are the revisions of sax the cell's runs were made with, each once, sorted: "" for
 	// runs from before sax recorded it. Left out when no run recorded one.
 	SaxRevs []string `json:"sax_revs,omitempty"`
+	// PromptSHA256 is the hex SHA-256 of the prompt the cell's runs sent (Classification.Text),
+	// in pick.json only: a later compare refuses cells asked other words. Empty when its runs
+	// sent different words or one recorded none, and in files from before it was recorded
+	// (unknown, never a difference).
+	PromptSHA256 string `json:"prompt_sha256,omitempty"`
 	// Evidence is what the cell's runs show of the product beyond its picks, from their saved
 	// records and answers; nil when the product isn't known.
 	Evidence *PickEvidence `json:"evidence,omitempty"`

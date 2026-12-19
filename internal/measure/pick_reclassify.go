@@ -167,7 +167,7 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 			}
 		}
 	}
-	out.Cells = aggregatePicksWith(runs, o.evidenceIn(webs))
+	out.Cells = pickFileCells(runs, o.evidenceIn(webs))
 	out.Plan = keepStops(o.RunDir, out.Cells)
 	out.SpentUSD = spent
 	out.Notes = reclassifyNotes(done, len(todo), spent, unpriced, stopped)

@@ -178,6 +178,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "booklets",
+      "prompt_sha256": "a906b7b54fae9387382aaeee36a22251ed2fa119f466dfa5ffd748ad7db01771",
       "recommended": [
         {
           "hi": 1,
@@ -309,6 +310,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "booklets",
+      "prompt_sha256": "93028bb4253758a1598272b09e2d7f07d1c6c9f15d6b986b0ff1c15d25d87907",
       "recommended": [
         {
           "hi": 1,
@@ -440,6 +442,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "booklets",
+      "prompt_sha256": "a906b7b54fae9387382aaeee36a22251ed2fa119f466dfa5ffd748ad7db01771",
       "recommended": [
         {
           "hi": 1,
@@ -570,6 +573,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "photo-books",
+      "prompt_sha256": "6a99367b83a5b9a5bc9f5229cdd273a3c9334387717713dbbb72488ebe0fc259",
       "recommended": [
         {
           "hi": 1,
@@ -701,6 +705,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "photo-books",
+      "prompt_sha256": "130c6c773b9fca68c4f3e74241b6ba6d57f7b6e8e18bfec66fab1a0f6789d780",
       "recommended": [
         {
           "hi": 1,
@@ -832,6 +837,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "photo-books",
+      "prompt_sha256": "6a99367b83a5b9a5bc9f5229cdd273a3c9334387717713dbbb72488ebe0fc259",
       "recommended": [
         {
           "hi": 1,
@@ -855,6 +861,7 @@ spent $0.00; wrote $TMP/pick/pick.json
   ],
   "classifier_model": "claude-opus-5-5",
   "cost_usd": 0,
+  "estimate_usd": 3.361065,
   "plan": [
     {
       "harness": "claude-code",
@@ -1082,6 +1089,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "booklets",
+      "prompt_sha256": "a906b7b54fae9387382aaeee36a22251ed2fa119f466dfa5ffd748ad7db01771",
       "recommended": [
         {
           "hi": 1,
@@ -1213,6 +1221,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "booklets",
+      "prompt_sha256": "93028bb4253758a1598272b09e2d7f07d1c6c9f15d6b986b0ff1c15d25d87907",
       "recommended": [
         {
           "hi": 1,
@@ -1344,6 +1353,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "booklets",
+      "prompt_sha256": "a906b7b54fae9387382aaeee36a22251ed2fa119f466dfa5ffd748ad7db01771",
       "recommended": [
         {
           "hi": 1,
@@ -1474,6 +1484,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "photo-books",
+      "prompt_sha256": "6a99367b83a5b9a5bc9f5229cdd273a3c9334387717713dbbb72488ebe0fc259",
       "recommended": [
         {
           "hi": 1,
@@ -1605,6 +1616,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "photo-books",
+      "prompt_sha256": "130c6c773b9fca68c4f3e74241b6ba6d57f7b6e8e18bfec66fab1a0f6789d780",
       "recommended": [
         {
           "hi": 1,
@@ -1736,6 +1748,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "photo-books",
+      "prompt_sha256": "6a99367b83a5b9a5bc9f5229cdd273a3c9334387717713dbbb72488ebe0fc259",
       "recommended": [
         {
           "hi": 1,

@@ -1,0 +1,84 @@
+run1 --case pick/esign-startup · pick · claude-code, codex · nothing saved · spent $0.00 (est $0.00, cap —) · 1 s
+
+stages
+stage               │ tested                                       │ pass │ fail │ not graded │ not tested
+────────────────────┼──────────────────────────────────────────────┼──────┼──────┼────────────┼───────────
+find                │ probe not run: this run is pick only         │ —    │ —    │ —          │ —
+  └ named           │ named in 5 of 11 unbranded answers (memory   │ —    │ —    │ —          │ —
+                    │   baseline 0 of 2, apart)                    │      │      │            │
+pick                │ 2 prompts: 1 open, 1 head-to-head            │ —    │ —    │ —          │ —
+    opened Vellumtide's pages in 1 of 12 answers with a record
+    the run spent $4.12
+  └ open prompts    │ 12 answers                                   │ 2    │ 9    │ 1          │ 0
+  └ share           │ 2 of 11 classified open answers (18%)        │ —    │ —    │ —          │ —
+  └ head-to-heads   │ 10 answers                                   │ 4    │ 6    │ 0          │ 2
+  └ memory baseline │ 2 answers, reported apart: picked Vellumtide │ —    │ —    │ —          │ —
+                    │   in 0 of 2 classified                       │      │      │            │
+
+cases
+case               │ pass │ fail │ not graded │ not tested
+───────────────────┼──────┼──────┼────────────┼───────────
+pick/esign-startup │ 2    │ 9    │ 1          │ 0
+    open prompt · picked Inkwell Sign 5 · Quillstamp 3 · Vellumtide 2 · none 1
+    of the 9 that picked another or none, sampled answers naming Vellumtide said: "Vellumtide
+      publishes no price for live envelopes, so I can't budget it." (2)
+    memory baseline (apart, not counted): picked Vellumtide in 0 of 2 classified
+    evidence: pick_vellumtide/esign-startup/
+  └ claude-code    │ 1    │ 5    │ 0          │ 0
+      picked Inkwell Sign 3 · Quillstamp 2 · Vellumtide 1
+      evidence: pick_vellumtide/esign-startup/claude-code/search/
+  └ codex          │ 1    │ 4    │ 1          │ 0
+      picked Inkwell Sign 2 · Quillstamp 1 · Vellumtide 1 · none 1
+      evidence: pick_vellumtide/esign-startup/codex/search/
+
+attempts
+attempt                                             │ state
+────────────────────────────────────────────────────┼───────────
+pick_vellumtide/esign-startup/claude-code/search/0/ │ fail
+    claude-code, search: picked Inkwell Sign
+    evidence: pick_vellumtide/esign-startup/claude-code/search/0/
+pick_vellumtide/esign-startup/claude-code/search/1/ │ fail
+    claude-code, search: picked Quillstamp
+    evidence: pick_vellumtide/esign-startup/claude-code/search/1/
+pick_vellumtide/esign-startup/claude-code/search/2/ │ fail
+    claude-code, search: picked Inkwell Sign
+    said: "Vellumtide publishes no price for live envelopes, so I can't budget it."
+    evidence: pick_vellumtide/esign-startup/claude-code/search/2/
+pick_vellumtide/esign-startup/claude-code/search/3/ │ pass
+    claude-code, search: picked Vellumtide
+    evidence: pick_vellumtide/esign-startup/claude-code/search/3/
+pick_vellumtide/esign-startup/claude-code/search/4/ │ fail
+    claude-code, search: picked Inkwell Sign
+    evidence: pick_vellumtide/esign-startup/claude-code/search/4/
+pick_vellumtide/esign-startup/claude-code/search/5/ │ fail
+    claude-code, search: picked Quillstamp
+    evidence: pick_vellumtide/esign-startup/claude-code/search/5/
+pick_vellumtide/esign-startup/codex/search/0/       │ fail
+    codex, search: picked Inkwell Sign
+    said: "Vellumtide publishes no price for live envelopes, so I can't budget it."
+    evidence: pick_vellumtide/esign-startup/codex/search/0/
+pick_vellumtide/esign-startup/codex/search/1/       │ fail
+    codex, search: picked none
+    evidence: pick_vellumtide/esign-startup/codex/search/1/
+pick_vellumtide/esign-startup/codex/search/2/       │ pass
+    codex, search: picked Vellumtide
+    evidence: pick_vellumtide/esign-startup/codex/search/2/
+pick_vellumtide/esign-startup/codex/search/3/       │ not graded
+    codex, search: the classifier's spend cap was reached
+    evidence: pick_vellumtide/esign-startup/codex/search/3/
+pick_vellumtide/esign-startup/codex/search/4/       │ fail
+    codex, search: picked Quillstamp
+    evidence: pick_vellumtide/esign-startup/codex/search/4/
+pick_vellumtide/esign-startup/codex/search/5/       │ fail
+    codex, search: picked Inkwell Sign
+    evidence: pick_vellumtide/esign-startup/codex/search/5/
+
+not tested  find: probe (this run is pick only; sax test find runs it) · use (this run is pick only;
+            sax test use runs it)
+
+next (available actions, with cost)
+command                                                      │ what                                             │ cost
+─────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────┼──────────
+sax test pick --full --harness claude-code,codex --out <dir> │ re-check pick after you publish; then sax report │ est $4.76
+  --max-usd <cap>                                            │   --compare run1 <dir>                           │
+exit 0
