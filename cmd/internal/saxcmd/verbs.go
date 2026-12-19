@@ -71,6 +71,11 @@ type translation struct {
 	folder     string
 	reportCase string
 	older      string
+	// reportPair is sax report <fix folder>'s --pair.
+	reportPair string
+	// capEstimate is sax fix's line lowered with -estimate-only, set when the new form names no
+	// --max-usd (U-NEEDS-CAP: fixNeedsCap runs it, then refuses).
+	capEstimate []string
 	// quickReport: the line reports quick runs' folders only (--compare of two), which their guard
 	// takes without --quick.
 	quickReport bool
@@ -705,7 +710,7 @@ func (l lowering) translateFix(rest []string) (translation, error) {
 	if len(rest) > 0 && helpToken(rest[:1]) {
 		return translation{args: []string{"help", "fix"}}, nil
 	}
-	v, err := splitVerb(rest, []string{"out"}, []string{"dry-run"}, "fix")
+	v, err := splitVerb(rest, []string{"out"}, append([]string{"dry-run"}, contractVerbose...), "fix")
 	if err != nil {
 		return translation{}, err
 	}
@@ -728,7 +733,17 @@ func (l lowering) translateFix(rest []string) (translation, error) {
 	if err != nil {
 		return translation{}, err
 	}
-	return translation{args: append(args, dir...)}, nil
+	// sax fix and its --dry-run print the output contract: -v is their verbose view, never fix's.
+	t := translation{args: append(args, dir...), verbose: !help && (v.on("v") || v.on("verbose"))}
+	if !help && !v.on("dry-run") && !lineHas(v.rest, "estimate-only") {
+		// Without --max-usd (or -plan, whose money caps it) the fix's estimate runs in its place
+		// and it's refused, naming the range: the person names fix's cap (U-NEEDS-CAP).
+		t.contract = contractFix
+		if !lineHas(v.rest, "max-usd") && argValue(v.rest, "plan") == "" {
+			t.capEstimate = append(slices.Clone(args), "-estimate-only")
+		}
+	}
+	return t, nil
 }
 
 // folderKind is what a run folder holds, for report --regrade: "pick" (a pick study's
@@ -754,18 +769,21 @@ func (l lowering) translateReport(rest []string) (translation, error) {
 	if len(rest) > 0 && helpToken(rest[:1]) {
 		return translation{args: []string{"help", "report"}}, nil
 	}
-	v, err := splitVerb(rest, []string{"case"}, reportBools, "report")
+	v, err := splitVerb(rest, reportViewOwn, reportBools, "report")
 	if err != nil {
 		return translation{}, err
 	}
 	// sax report <folder> [--case <id>] on a folder the contract reads: its view, built from the
 	// folder as it is (no config needed); -v is the view's.
 	if dir, ok := reportLine(rest); ok {
-		if v, err = splitVerb(rest, []string{"case"}, append(slices.Clone(reportBools), contractVerbose...), "report"); err != nil {
+		if v, err = splitVerb(rest, reportViewOwn, append(slices.Clone(reportBools), contractVerbose...), "report"); err != nil {
 			return translation{}, err
 		}
 		return translation{args: append(append([]string{"report"}, v.rest...), v.pos...), contract: contractReport,
-			verbose: v.on("v") || v.on("verbose"), subject: dir, folder: dir, reportCase: v.own["case"]}, nil
+			verbose: v.on("v") || v.on("verbose"), subject: dir, folder: dir, reportCase: v.own["case"], reportPair: v.own["pair"]}, nil
+	}
+	if _, ok := v.own["pair"]; ok {
+		return translation{}, errors.New("--pair views one pair of a fix's folder: sax report <fix folder> --pair <n>")
 	}
 	// sax report --compare <older> <newer> on two folders the contract compares: built from the
 	// folders as they are (no config needed); -v is the compare's.
@@ -854,6 +872,10 @@ func (l lowering) translateReport(rest []string) (translation, error) {
 // the global ones, and the config's (it reads none: the folder is read as it is).
 var reportViewFlags = append(append(slices.Clone(globalValued), globalBools...), "config", "sax-dir")
 
+// reportViewOwn are sax report's own valued flags: --case (with --regrade too) and --pair (a
+// fix's folder).
+var reportViewOwn = []string{"case", "pair"}
+
 // reportBools are report's own bool flags.
 var reportBools = []string{"rebuild", "regrade", "outcomes", "compare"}
 
@@ -864,7 +886,7 @@ const quickCompareWarning = "warning: both runs are quick runs (one run of each 
 // --case view): one folder, none of --rebuild, --regrade, --outcomes or --compare, holding what a
 // report builder reads (reportBuilders by reportKind). ok false for any other line.
 func reportLine(rest []string) (string, bool) {
-	v, err := splitVerb(rest, []string{"case"}, append(slices.Clone(reportBools), contractVerbose...), "report")
+	v, err := splitVerb(rest, reportViewOwn, append(slices.Clone(reportBools), contractVerbose...), "report")
 	if err != nil || len(v.pos) != 1 || slices.ContainsFunc(reportBools, v.on) || helpToken(v.rest) {
 		return "", false
 	}

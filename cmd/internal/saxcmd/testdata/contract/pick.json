@@ -458,6 +458,13 @@
         "kind": "est",
         "usd": 4.76
       }
+    },
+    {
+      "command": "sax report run1 --case <id>",
+      "what": "every answer of one case: its pick and its quotes",
+      "cost": {
+        "kind": "free"
+      }
     }
   ]
 }

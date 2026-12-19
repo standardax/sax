@@ -28,9 +28,10 @@ not tested  find: probe (this command runs pick only; sax test find runs it) · 
             command runs pick only; sax test use runs it)
 
 next (available actions, with cost)
-command                                                      │ what                                             │ cost
-─────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────┼──────────
-sax test pick --full --harness claude-code,codex --out <dir> │ re-check pick after you publish; then sax report │ est $4.76
-  --max-usd <cap>                                            │   --compare run1 <dir>                           │
+command                                                      │ what                                              │ cost
+─────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────┼──────────
+sax test pick --full --harness claude-code,codex --out <dir> │ re-check pick after you publish; then sax report  │ est $4.76
+  --max-usd <cap>                                            │   --compare run1 <dir>                            │
+sax report run1 --case <id>                                  │ every answer of one case: its pick and its quotes │ free
 compact view: -v adds facts and evidence; --format json has everything
 exit 0

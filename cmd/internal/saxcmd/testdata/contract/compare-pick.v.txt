@@ -66,4 +66,5 @@ command                                                      │ what           
 ─────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────┼──────────
 sax test pick --full --harness claude-code,codex --out <dir> │ re-check pick: more answers to compare; then sax │ est $4.76
   --max-usd <cap>                                            │   report --compare runs/pick2 <dir>              │
+sax report runs/pick2 --case <id>                            │ every answer of one prompt in the newer run      │ free
 exit 0

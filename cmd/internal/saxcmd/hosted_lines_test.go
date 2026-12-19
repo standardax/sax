@@ -26,7 +26,7 @@ var hostedLines = []struct{ old, now string }{
 	{"suite -mode cases -config suite.json -sax-dir D -- validate -require-samples -harness claude-code", "validate -config suite.json -sax-dir D -require-samples -harness claude-code"},
 	{"suite -mode cases -config suite.json -sax-dir D -- run -label axhub=run -harness claude-code -model M -n 2 -parallel 2 -keyless -judge-model M -judge-key-env E -max-usd 3 -yes -run-dir out", "test use -config suite.json -sax-dir D -label axhub=run -harness claude-code -model M -n 2 -parallel 2 -keyless -judge-model M -judge-key-env E -max-usd 3 -yes -run-dir out"},
 	{"suite -mode cases -config suite.json -sax-dir D -- run -label axhub=run -harness claude-code -model M -n 2 -parallel 2 -allow-live -live-notice C -max-usd 3 -yes -run-dir out", "test use -config suite.json -sax-dir D -label axhub=run -harness claude-code -model M -n 2 -parallel 2 -allow-live -live-notice C -max-usd 3 -yes -run-dir out"},
-	{"suite -mode cases -config suite.json -sax-dir D -- fix -case C -harness claude-code -model M -base main", "fix C -config suite.json -sax-dir D -harness claude-code -model M -base main"},
+	{"suite -mode cases -config suite.json -sax-dir D -- fix -case C -harness claude-code -model M -base main -max-usd 3 -yes", "fix C -config suite.json -sax-dir D -harness claude-code -model M -base main -max-usd 3 -yes"},
 	{"live-notice -config tasks.json -mode keyed -max-usd 10 -json", "config live-notice -config tasks.json -mode keyed -max-usd 10 -json"},
 }
 
@@ -228,14 +228,14 @@ func TestHostedLinesThroughEntry(t *testing.T) {
 					t.Fatalf("%s: exit %d (the command's %d), ran %d: %s", form, got, code, len(ran), errb.String())
 				}
 				// A new form that prints the output contract prints it in place of the command's own
-				// output (pinned by its contract goldens). sax test and sax test use build it from the
+				// output (pinned by its contract goldens). sax test, sax test use and sax fix build it from the
 				// run folder, which the stand-in doesn't write: they print the command's own output as
 				// before, with a warning that they couldn't build the result when the command didn't
 				// fail, and their stdout up to the report (the run's progress) on stderr as it runs.
 				// Every other line, old forms first among them, prints the command's own output as it
 				// always did.
 				key := contractLineKey(lines(form))
-				runForm := form == l.now && (key == contractTestUse || key == contractTestAll)
+				runForm := form == l.now && (key == contractTestUse || key == contractTestAll || key == contractFix)
 				noResult := "warning: sax couldn't build this command's result (the command wrote nothing to build its result from): its output is printed as before\n"
 				switch {
 				case key == "" || runForm:

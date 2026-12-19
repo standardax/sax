@@ -722,6 +722,13 @@
         "kind": "est",
         "usd": 4.76
       }
+    },
+    {
+      "command": "sax report runs/pick2 --case <id>",
+      "what": "every answer of one prompt in the newer run",
+      "cost": {
+        "kind": "free"
+      }
     }
   ]
 }

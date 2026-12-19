@@ -1,0 +1,49 @@
+runs/fix1 · use · claude-code · nothing saved · spent $0.00 (est $0.00, cap —) · 4 s
+
+pairs
+pair │ live │ your change │ outcome       │ E
+─────┼──────┼─────────────┼───────────────┼─────
+1    │ pass │ pass        │ both pass     │ 1.00
+2    │ fail │ pass        │ change better │ 1.00
+3    │ fail │ fail        │ both fail     │ 1.00
+4    │ pass │ fail        │ live better   │ 0.67
+5    │ fail │ pass        │ change better │ 0.67
+6    │ pass │ pass        │ both pass     │ 0.67
+7    │ fail │ pass        │ change better │ 0.80
+8    │ fail │ fail        │ both fail     │ 0.80
+9    │ pass │ pass        │ both pass     │ 0.80
+10   │ pass │ fail        │ live better   │ 0.53
+11   │ fail │ pass        │ change better │ 0.61
+12   │ pass │ pass        │ both pass     │ 0.61
+13   │ fail │ fail        │ both fail     │ 0.61
+14   │ fail │ pass        │ change better │ 0.76
+15   │ pass │ pass        │ both pass     │ 0.76
+16   │ pass │ fail        │ live better   │ 0.51
+17   │ fail │ fail        │ both fail     │ 0.51
+18   │ pass │ pass        │ both pass     │ 0.51
+19   │ fail │ pass        │ change better │ 0.61
+20   │ fail │ fail        │ both fail     │ 0.61
+
+result
+  change: --pages https://docs.acme-mail.example/ from ../docs-site/out (serves: /docs/status.html,
+    /docs/webhooks.html, /llms.txt)
+  not settled after 20 pairs (-n 20): E = 0.61 < 20 (paired Beta-Binomial e-value over discordant
+    pairs)
+  your change passed 12 of 20 · live passed 9 of 20 · change better 6, live better 3
+  every candidate run fetched the changed pages (20 of 20, through the proxy)
+  sax can't tell from these pairs whether this change makes build/status-script pass more often
+  the fix spent $26.24
+
+not tested  find, pick (fix runs use only) · other cases (fix runs one case) · other harnesses (fix
+            runs one: claude-code)
+
+next (available actions, with cost)
+command                                                   │ what                                           │ cost
+──────────────────────────────────────────────────────────┼────────────────────────────────────────────────┼──────────────
+sax report runs/fix1 --pair <n>                           │ one pair's two runs: why each ended as it did, │ free
+                                                          │   their folders                                │
+sax fix build/status-script --harness claude-code --pages │ the same, up to 40 pairs ($1.28 a pair)        │ $10.88–$51.84
+  https://docs.acme-mail.example/=../docs-site/out -n 40  │                                                │
+  --max-usd <cap>                                         │                                                │
+compact view: -v adds facts and evidence; --format json has everything
+exit 0

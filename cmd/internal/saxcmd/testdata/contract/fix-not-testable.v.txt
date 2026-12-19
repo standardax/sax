@@ -1,0 +1,42 @@
+build/status-script · use · claude-code · saved runs/fix1 · spent $8.32 (est $8.32, cap $27.00) · 4 s
+warning: not testable: no candidate run fetched a candidate page through sax's proxy (0 of 6 on Claude Code)
+
+pairs
+pair │ live │ your change │ outcome       │ E
+─────┼──────┼─────────────┼───────────────┼─────
+1    │ fail │ pass        │ change better │ 1.00
+    live: a deciding check failed: the script printed the email's status
+    evidence: baseline/0/ candidate/0/
+2    │ fail │ fail        │ both fail     │ 1.00
+    live: a deciding check failed: the script printed the email's status
+    your change: a deciding check failed: the script printed the email's status
+    evidence: baseline/1/ candidate/1/
+3    │ fail │ pass        │ change better │ 1.33
+    live: a deciding check failed: the script printed the email's status
+    evidence: baseline/2/ candidate/2/
+4    │ pass │ pass        │ both pass     │ 1.33
+    evidence: baseline/3/ candidate/3/
+5    │ fail │ pass        │ change better │ 2.00
+    live: a deciding check failed: the script printed the email's status
+    evidence: baseline/4/ candidate/4/
+6    │ fail │ fail        │ both fail     │ 2.00
+    live: a deciding check failed: the script printed the email's status
+    your change: a deciding check failed: the script printed the email's status
+    evidence: baseline/5/ candidate/5/
+
+result
+  change: --pages https://docs.acme-mail.example/ from ../docs-site/out (serves: /docs/status.html,
+    /docs/webhooks.html, /llms.txt)
+  not testable: no candidate run fetched the changed pages, so E = 2.00 after 6 pairs isn't about
+    them
+  your change passed 4 of 6 · live passed 1 of 6 · change better 3, live better 0
+
+not tested  find, pick (fix runs use only) · other cases (fix runs one case) · other harnesses (fix
+            runs one: claude-code)
+
+next (available actions, with cost)
+command                         │ what                                           │ cost
+────────────────────────────────┼────────────────────────────────────────────────┼─────
+sax report runs/fix1 --pair <n> │ one pair's two runs: why each ended as it did, │ free
+                                │   their folders                                │
+exit 0

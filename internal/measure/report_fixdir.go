@@ -194,3 +194,15 @@ func noteCheckFolders(ctx context.Context, st store.Store, dirs []string, o Repo
 		}
 	}
 }
+
+// ReadFixFolder reads the fix in the local folder dir as report does: fix.json, else
+// fix.partial.json (marked Partial), its candidate pages' reach filled when the file was written
+// before fix read it. nil, nil when dir holds neither file and no fix's runs; an error, saying what
+// to run instead, when it holds a fix's runs with neither file.
+func ReadFixFolder(ctx context.Context, dir string) (*FixOutput, error) {
+	f, err := fixFolder(ctx, store.Local{}, []string{dir}, ReportOptions{})
+	if err != nil || f == nil {
+		return nil, err
+	}
+	return &f.out, nil
+}

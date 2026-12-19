@@ -1,4 +1,4 @@
-run1 · pick · claude-code, codex · nothing saved · spent $0.00 (est $0.00, cap —) · 1 s
+run1 · pick · claude-code, codex · nothing saved · spent $0.00 (est $0.00, cap —) · 4 s
 
 stages
 stage               │ tested                                       │ pass │ fail │ not graded │ not tested
@@ -50,8 +50,9 @@ not tested  find: probe (this run is pick only; sax test find runs it) · pick: 
             pick only; sax test use runs it)
 
 next (available actions, with cost)
-command                                                      │ what                                             │ cost
-─────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────┼──────────
-sax test pick --full --harness claude-code,codex --out <dir> │ re-check pick after you publish; then sax report │ est $4.76
-  --max-usd <cap>                                            │   --compare run1 <dir>                           │
+command                                                      │ what                                              │ cost
+─────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────┼──────────
+sax test pick --full --harness claude-code,codex --out <dir> │ re-check pick after you publish; then sax report  │ est $4.76
+  --max-usd <cap>                                            │   --compare run1 <dir>                            │
+sax report run1 --case <id>                                  │ every answer of one case: its pick and its quotes │ free
 exit 0

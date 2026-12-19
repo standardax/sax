@@ -63,8 +63,9 @@ Exit codes: 0 done (findings are results, not failures); 1 a run or env step fai
   (or -n pairs). The change: --pages <origin>=<dir>, --skill <dir>, --package <spec>, --shim <json>,
   --files <src>=<dest>; -base <commit> for a change to the config itself.
 
-  --out <dir>   where the run folder goes (always saved: sax-fix-<time> by default)
-  --dry-run     the plan and its cost; nothing runs
+  --max-usd <cap>  the most its runs may spend: required (--dry-run prices a pair and the range)
+  --out <dir>      where the run folder goes (always saved: sax-fix-<time> by default)
+  --dry-run        the plan and its cost; nothing runs
   sax fix <case> -h lists every flag.`,
 	"report": `sax report <folder>... [flags]
 

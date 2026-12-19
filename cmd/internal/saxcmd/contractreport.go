@@ -37,6 +37,14 @@ var reportBuilders = map[string]func(r contractInput) (clicontract.Output, error
 	folderRun:   buildReportRun,
 	folderQuick: buildReportRun,
 	folderCheck: buildReportCheck,
+	folderFix:   buildFixReport,
+	folderPick:  buildPickFolderReport,
+}
+
+// buildPickFolderReport is sax report on a pick study's folder (buildPickReport), --case's view
+// of one prompt too.
+func buildPickFolderReport(r contractInput) (clicontract.Output, error) {
+	return buildPickReport(r.dir, r.line, r.line.reportCase, r.elapsed)
 }
 
 // reportKind is what the run folder dir holds, by its files: a fix's, a pick study's, a check's,
@@ -105,9 +113,13 @@ func mixedFolder(dir string) bool {
 
 // buildReport is sax report <folder>'s output: the builder of the folder's kind.
 func buildReport(r contractInput) (clicontract.Output, error) {
-	b, ok := reportBuilders[reportKind(r.dir)]
+	kind := reportKind(r.dir)
+	b, ok := reportBuilders[kind]
 	if !ok {
 		return clicontract.Output{}, fmt.Errorf("%s holds no run sax report reads", r.dir)
+	}
+	if r.line.reportPair != "" && kind != folderFix {
+		return clicontract.Output{}, fmt.Errorf("--pair %s: %s isn't a fix's folder; --pair views one pair of a fix", r.line.reportPair, r.dir)
 	}
 	return b(r)
 }

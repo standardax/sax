@@ -1,0 +1,236 @@
+{
+  "schema": "sax.fix.v1",
+  "command": "sax fix build/status-script --harness claude-code --pages https://docs.acme-mail.example/=../docs-site/out --out runs/fix1 --max-usd 27",
+  "sax_version": "(masked)",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "build/status-script",
+      "stages": [
+        "use"
+      ],
+      "harnesses": [
+        "claude-code"
+      ],
+      "saved": "runs/fix1",
+      "spent_usd": 8.32,
+      "est": {
+        "kind": "est",
+        "usd": 8.32
+      },
+      "cap_usd": 27,
+      "elapsed_s": 4
+    },
+    "pairs": [
+      {
+        "pair": 1,
+        "live": "fail",
+        "your_change": "pass",
+        "outcome": "change_better",
+        "e": 1,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: a deciding check failed: the script printed the email's status",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/0/",
+          "candidate/0/"
+        ]
+      },
+      {
+        "pair": 2,
+        "live": "fail",
+        "your_change": "fail",
+        "outcome": "both_fail",
+        "e": 1,
+        "basis": null,
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: a deciding check failed: the script printed the email's status",
+            "observed_state": null,
+            "evidence": []
+          },
+          {
+            "id": "your_change",
+            "text": "your change: a deciding check failed: the script printed the email's status",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/1/",
+          "candidate/1/"
+        ]
+      },
+      {
+        "pair": 3,
+        "live": "fail",
+        "your_change": "pass",
+        "outcome": "change_better",
+        "e": 1.33,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: a deciding check failed: the script printed the email's status",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/2/",
+          "candidate/2/"
+        ]
+      },
+      {
+        "pair": 4,
+        "live": "pass",
+        "your_change": "pass",
+        "outcome": "both_pass",
+        "e": 1.33,
+        "basis": {
+          "fact": 2,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [],
+        "evidence": [
+          "baseline/3/",
+          "candidate/3/"
+        ]
+      },
+      {
+        "pair": 5,
+        "live": "fail",
+        "your_change": "pass",
+        "outcome": "change_better",
+        "e": 2,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: a deciding check failed: the script printed the email's status",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/4/",
+          "candidate/4/"
+        ]
+      },
+      {
+        "pair": 6,
+        "live": "fail",
+        "your_change": "fail",
+        "outcome": "both_fail",
+        "e": 2,
+        "basis": null,
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: a deciding check failed: the script printed the email's status",
+            "observed_state": null,
+            "evidence": []
+          },
+          {
+            "id": "your_change",
+            "text": "your change: a deciding check failed: the script printed the email's status",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/5/",
+          "candidate/5/"
+        ]
+      }
+    ],
+    "result": {
+      "direction": "not_testable",
+      "settled": false,
+      "not_testable": true,
+      "partial": false,
+      "pairs": 6,
+      "e": 2,
+      "settles_at": 20,
+      "max_pairs": 6,
+      "statistic": "paired Beta-Binomial e-value",
+      "your_change": {
+        "pass": 4,
+        "of": 6
+      },
+      "live": {
+        "pass": 1,
+        "of": 6
+      },
+      "discordant": {
+        "change_better": 3,
+        "live_better": 0
+      },
+      "change": {
+        "pages": "https://docs.acme-mail.example/",
+        "from": "../docs-site/out",
+        "differs": [
+          "/docs/status.html",
+          "/docs/webhooks.html",
+          "/llms.txt"
+        ]
+      },
+      "pages_exposure": {
+        "fetched": 0,
+        "runs": 6,
+        "web_tools": false,
+        "hosts": [
+          "docs.acme-mail.example"
+        ]
+      }
+    },
+    "not_tested": [
+      {
+        "what": "find, pick",
+        "why": "fix runs use only"
+      },
+      {
+        "what": "other cases",
+        "why": "fix runs one case"
+      },
+      {
+        "what": "other harnesses",
+        "why": "fix runs one: claude-code"
+      }
+    ]
+  },
+  "error": null,
+  "warnings": [
+    "not testable: no candidate run fetched a candidate page through sax's proxy (0 of 6 on Claude Code)"
+  ],
+  "next": [
+    {
+      "command": "sax report runs/fix1 --pair <n>",
+      "what": "one pair's two runs: why each ended as it did, their folders",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

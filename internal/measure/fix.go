@@ -458,6 +458,16 @@ func fixDirection(out FixOutput) string {
 	return "not_settled"
 }
 
+// FixDirection is a fix's verdict in a word, as fix.json's direction says it: "better", "worse",
+// "not_settled" or "not_testable"; for a fix.json from before it was written, the same rule
+// applied to the file.
+func FixDirection(out FixOutput) string {
+	if out.Direction != "" {
+		return out.Direction
+	}
+	return fixDirection(out)
+}
+
 // fixChanges are what changed between fix's arms.
 func fixChanges(out FixOutput) []AssertionDelta {
 	return deltas(out.Baseline.Pass, out.Cand.Pass, withRoles(assertionReports(out.Baseline.Deciding), assertionReports(out.Baseline.Advising)),
