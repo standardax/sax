@@ -14,6 +14,20 @@ of it): `sax help <topic>` has the detail and examples for each part below.
 
 {{hard-rules}}
 
+## Worked examples
+
+Before you write a case, read the worked example of its shape in `examples/` beside this file: each folder is a
+complete config that passes `sax config check`, with its reference.
+
+- [`examples/read/`](examples/read/sax.yaml): a read-only question, proved by what the vendor answered the agent's own read.
+- [`examples/write/`](examples/write/sax.yaml): a write, proved by the state change sax reads before and after.
+- [`examples/build/`](examples/build/sax.yaml): a build into a starter app (`repo/taskly/`), proved by the app's own
+  call under `exercise: run`; its reference is an `app.patch`.
+
+Copy the shape, never the values: the product in them is made up. Reading this from `sax help skill`, with no folder
+beside it? `sax help examples` prints the same three cases and their references; the build's starter app is only in the
+folder (`examples/build/repo/taskly/`).
+
 ## Config v2: sax.yaml
 
 {{rules}}

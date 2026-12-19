@@ -387,7 +387,7 @@ needs its row in the table, by hand.
 
 - `internal/appfile`: 30 lines; imports saxasset.
 
-- `internal/authoring`: 180 lines; imports nothing from the module.
+- `internal/authoring`: 330 lines; imports nothing from the module.
 
 - `internal/brief`: 2.2k lines; imports mcptool, probe, sandbox.
 

@@ -1,6 +1,7 @@
 package authoring
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -45,7 +46,14 @@ func load(t *testing.T, name string, extra map[string]string) configv2.Diagnosti
 // engine's refusals included: the instructions teach only what this sax accepts), and a failing
 // one is refused with the code it names.
 func TestExamplesCheck(t *testing.T) {
-	repo := map[string]string{"repo/taskly/package.json": `{"name": "taskly"}`}
+	repo := map[string]string{}
+	_ = fs.WalkDir(files, "examples/repo", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			b, _ := files.ReadFile(p)
+			repo[strings.TrimPrefix(p, "examples/")] = string(b)
+		}
+		return err
+	})
 	for _, p := range References() {
 		b, _ := Reference(p)
 		repo["reference/"+p] = b
