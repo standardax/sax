@@ -12,7 +12,8 @@
 #
 # Exit codes: 0 both installed. 3 nothing to install (no pinned release for this platform, a
 # release without the sax binary, a failed download, no curl or sha256 tool): build from source
-# instead. 4 a binary didn't match its pinned sum or SHA256SUMS: nothing was installed. 2 a usage error. Anything but 0 and 3 means
+# instead. 4 a binary didn't match its pinned sum or SHA256SUMS: nothing was installed. 2 a usage
+# error. 1 an installed file isn't an executable file afterwards. Anything but 0 and 3 means
 # stop: run nothing, and tell the person.
 set -eu
 LC_ALL=C
@@ -61,9 +62,9 @@ arm64 | aarch64) arch=arm64 ;;
 esac
 asset="sax-check-$os-$arch"
 
-# release-sums: "<vX.Y.Z> <sha256> <binary>" lines (sax-<os>-<arch> and sax-check-<os>-<arch>; the
-# release is chosen by sax-check's lines, and must pin sax too), and "min <vX.Y.Z>", the oldest release these
-# skills work with. Any other line but a blank one or a "#" comment is an error (exit 4).
+# release-sums: "<vX.Y.Z> <sha256> <binary>" lines (sax-<os>-<arch> and sax-check-<os>-<arch>;
+# sax-check's lines choose the release, which must pin sax too), and "min <vX.Y.Z>", the oldest
+# release these skills work with. Any other line but a blank one or a "#" comment is an error (exit 4).
 [ -f "$sums" ] || no_binary "this checkout has no skills/sax-setup/release-sums"
 pin=$(awk -v f="$asset" '
 	function ver(t) { return t ~ /^v(0|[1-9][0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?)\.(0|[1-9][0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?)\.(0|[1-9][0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?)$/ }
@@ -154,10 +155,14 @@ get "$sax_asset" "$sax_stage"
 check "$sax_asset" "$sax_stage" "$sax_want"
 
 chmod 755 "$stage" "$sax_stage"
+# No signal between the two renames: an interrupt there would leave one release's sax beside
+# another's sax-check.
+trap '' HUP INT TERM
 mv -f "$sax_stage" "$sax/.bin/sax"
 sax_stage=
 mv -f "$stage" "$sax/.bin/sax-check"
 stage=
+trap 'exit 1' HUP INT TERM
 for b in sax sax-check; do
 	[ -x "$sax/.bin/$b" ] && [ ! -d "$sax/.bin/$b" ] || {
 		echo "install-sax-check: $sax/.bin/$b isn't an executable file after the install" >&2

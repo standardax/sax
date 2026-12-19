@@ -273,6 +273,15 @@ func TestInstallSaxCheckRefuses(t *testing.T) {
 	if err := os.Remove(saxDst); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Symlink(other, saxDst); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := f.run(t, "sh"); code != 2 || f.installed() {
+		t.Errorf("a link at .bin/sax: exit %d, want 2, installed %v\n%s", code, f.installed(), out)
+	}
+	if err := os.Remove(saxDst); err != nil {
+		t.Fatal(err)
+	}
 	dst := filepath.Join(f.sax, ".bin", "sax-check")
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		t.Fatal(err)
