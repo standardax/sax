@@ -436,16 +436,34 @@ func (t *Transparent) validate(listen string) error {
 // validateTokenURLs refuses two client_credentials credentials with the same token URL: a token
 // response the request's own placeholders don't attribute would go to the first (tokenCreds).
 func validateTokenURLs(c *Config) error {
-	seen := map[string]string{}
+	var tus []TokenURLOf
 	for _, cr := range c.Credentials {
-		if cr.Flow != FlowClientCredentials || cr.TokenURL == nil {
-			continue
+		if cr.Flow == FlowClientCredentials && cr.TokenURL != nil {
+			tus = append(tus, TokenURLOf{Name: cr.Name, TokenURL: *cr.TokenURL})
 		}
-		k := pattern.HostOf(cr.TokenURL.Host) + pattern.Clean(cr.TokenURL.Path)
+	}
+	if err := CheckTokenURLs(tus); err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+	return nil
+}
+
+// TokenURLOf is a client_credentials credential's token URL, by its name.
+type TokenURLOf struct {
+	Name     string
+	TokenURL pattern.Spec
+}
+
+// CheckTokenURLs refuses two client_credentials credentials with the same token URL, as the proxy
+// does at start: sax's own checks call it so a run is refused before it starts.
+func CheckTokenURLs(tus []TokenURLOf) error {
+	seen := map[string]string{}
+	for _, t := range tus {
+		k := pattern.HostOf(t.TokenURL.Host) + pattern.Clean(t.TokenURL.Path)
 		if other, ok := seen[k]; ok {
-			return fmt.Errorf("config: credentials %q and %q share a token URL: one client_credentials credential per token URL", other, cr.Name)
+			return fmt.Errorf("credentials %q and %q share a token URL: one client_credentials credential per token URL", other, t.Name)
 		}
-		seen[k] = cr.Name
+		seen[k] = t.Name
 	}
 	return nil
 }

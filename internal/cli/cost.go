@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/refusal"
 	"github.com/standardax/sax/internal/runner"
 	"github.com/standardax/sax/internal/spendplan"
 	"github.com/standardax/sax/internal/suite"
@@ -84,6 +85,8 @@ func (c CostFlags) Check(budget float64) measure.CostCheck {
 		// estimate is checked against what will stop the runs.
 		cc.MaxUSD, cc.Capped = budget, true
 	}
+	// A cap at the Budget, -max-usd's or not, isn't raised by a higher -max-usd.
+	cc.BudgetCap = budget > 0 && cc.MaxUSD >= budget
 	if cc.Confirm == nil && !c.NoConfirm && interactive() {
 		cc.Confirm = askTerminal
 	}
@@ -174,4 +177,40 @@ func ExitCode(err error) int {
 		return 1
 	}
 	return 2
+}
+
+// exitOf is ExitCode's code for the error a command ends with, the record of a hard cap's stop
+// written first (noteCap).
+func exitOf(err error) int {
+	noteCap(err)
+	return ExitCode(err)
+}
+
+// planExitOf is planCode's code for a plan's refusal, the record of its money's written first
+// (noteCap).
+func planExitOf(err error) int {
+	noteCap(err)
+	return planCode(err)
+}
+
+// noteCap writes the refusal record (refusal.KindCap, only when SAX_REFUSAL_FILE is set) of a hard
+// cap that ended the command with err: a spend cap that stopped its runs short
+// (measure.CapStopped), or a spend plan's money (spendplan.Refused's Cap). A cost refusal's
+// record was written where it refused (measure.CostCheck.Allow).
+func noteCap(err error) {
+	var cr *measure.CostRefused
+	var cs *measure.CapStopped
+	var pr *spendplan.Refused
+	switch {
+	case err == nil, errors.As(err, &cr):
+	case errors.As(err, &cs):
+		measure.WriteRefusal(capRecord(cs.Error()))
+	case errors.As(err, &pr) && pr.Cap:
+		measure.WriteRefusal(capRecord(pr.Error()))
+	}
+}
+
+// capRecord is a hard cap's refusal record, its notice what sax said.
+func capRecord(notice string) refusal.Record {
+	return refusal.Record{Kind: refusal.KindCap, Code: "R-CAP", Notice: notice}
 }

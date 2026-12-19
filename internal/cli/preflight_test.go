@@ -81,6 +81,7 @@ type fakeEngine struct {
 }
 
 func (e fakeEngine) Refusals(suite.CaseRef, suite.RefusalInput) error      { return e.refuse }
+func (e fakeEngine) WorldFindings(suite.CaseRef, string) []string          { return nil }
 func (e fakeEngine) Judged(suite.CaseRef, string) (bool, bool)             { return false, false }
 func (e fakeEngine) JudgeRefusal(suite.CaseRef, string, *llm.Engine) error { return nil }
 func (e fakeEngine) CaseHash(suite.CaseRef, string, *srcscan.Pkg) (string, string, error) {

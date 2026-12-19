@@ -55,7 +55,9 @@ sax config schema     # the JSON Schema: point $schema or yaml-language-server a
 `config check` reports what every loader finds, each finding with its own code: the v2 reader's and expander's, the
 v1 loader's (with the v2 file, line and column, its `path` the pointer into the expansion), the folders the config
 names (`V-FOLDER`), vendor.json's own fields (the pick study's starter folder among them: `V-CONFIG`, naming the file)
-and the config's tests (`V-TEST`), and `W-PREFERENCE-GUARDS`. `config expand` writes
+and the config's tests (`V-TEST`), what a run refuses before it starts for each case's own world (a credential's
+placements and scope, two client-credentials keys sharing a token URL, the exercise: `V-RUN-REFUSED`, at the case,
+so `config record` isn't refused for what check passed), and `W-PREFERENCE-GUARDS`. `config expand` writes
 nothing on stderr when the config is clean, and its warnings there otherwise; with `--format json` it prints one
 object, `{document, warnings}`, and nothing on stderr (with `-map`, the map's object gains `warnings`); the document
 in it is re-indented, so take the text output for its exact bytes (the digest's). A finding past the v2 reader

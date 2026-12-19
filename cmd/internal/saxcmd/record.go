@@ -23,6 +23,7 @@ import (
 	"github.com/standardax/sax/internal/configv2"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/refusal"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/suite"
 	"github.com/standardax/sax/internal/verdict"
@@ -106,9 +107,14 @@ func recordApproved(c *saxconfig.Config, f *recordFlags, stderr io.Writer) int {
 		return 2
 	}
 	if code := ApprovalCode(c); *f.approve == "" || code == "" || *f.approve != code {
-		fmt.Fprintln(stderr, "refused: config record runs each case's baseline and reference against the real product. Have a person review "+
-			"sax config manifest and sax config plan, then pass the approval code manifest shows: -approve <code>. "+
-			"A code from before any change to the config, its folders or sax doesn't match.")
+		said := "refused: config record runs each case's baseline and reference against the real product. Have a person review " +
+			"sax config manifest and sax config plan, then pass the approval code manifest shows: -approve <code>. " +
+			"A code from before any change to the config, its folders or sax doesn't match.\n"
+		fmt.Fprint(stderr, said)
+		// Its record names the flag with its placeholder and no code: the code is a person's to read
+		// in the manifest, never an agent's to copy from a refusal.
+		measure.WriteRefusal(refusal.Record{Kind: refusal.KindApprovalCode, Code: "R-APPROVAL", Notice: said,
+			RequiredFlags: []string{"-approve <code>"}})
 		return 2
 	}
 	return 0

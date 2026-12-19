@@ -97,7 +97,14 @@ func References() []string {
 	return out
 }
 
-// Example is a named example's YAML: a case list, under the product in Example("base").
+// WholeConfig reports whether an example is a whole config (its own product and keys) rather than a case list
+// under Example("base"): it has a version: 2 line.
+func WholeConfig(example string) bool {
+	return strings.HasPrefix(example, "version: 2\n") || strings.Contains(example, "\nversion: 2\n")
+}
+
+// Example is a named example's YAML: a case list under the product in Example("base"), or a whole config
+// (WholeConfig).
 func Example(name string) (string, error) {
 	b, err := files.ReadFile("examples/" + name + ".yaml")
 	return string(b), err

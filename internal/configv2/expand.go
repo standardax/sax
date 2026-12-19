@@ -640,6 +640,7 @@ func (e *expander) api(a *Node) (*obj, *obj) {
 	if !e.secretRef(secret, "api.secret") {
 		return api, nil
 	}
+	e.apiFlowCheck(a)
 	e.hasKey = true
 	place := placement(e.auth)
 	scope := make([]string, len(hosts))
@@ -831,6 +832,7 @@ func (e *expander) key(k *Node) *obj {
 			}
 		}
 	}
+	e.keyChecks(k, name, role, c)
 	e.keys[name] = info
 	e.keyOrder = append(e.keyOrder, name)
 	return c

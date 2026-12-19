@@ -21,7 +21,9 @@ import (
 	"github.com/standardax/sax/internal/crawl/firecrawl"
 	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/mcptool"
+	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/redact"
+	"github.com/standardax/sax/internal/refusal"
 	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/internal/textfmt"
 )
@@ -249,7 +251,8 @@ func (svc crawlService) crawler(f crawlFlags, key crawl.Key, stderr io.Writer) c
 
 // finishCrawl writes what a crawl gave and says how it went: crawl.json always; inventory.json only
 // when the crawl succeeded; what a paid crawl spent, failed or not; exit 3 when a hosted crawl
-// stopped for, or was billed past, its budget, even when it also failed.
+// stopped for, or was billed past, its budget, even when it also failed (its refusal record a hard
+// cap's, refusal.KindCap, when SAX_REFUSAL_FILE is set).
 func finishCrawl(runDir string, inv *crawl.Inventory, ev *crawl.Evidence, err error, scrub func(string) string, stdout, stderr io.Writer) int {
 	if ev != nil {
 		if werr := writeJSONAtomic(filepath.Join(runDir, "crawl.json"), ev); werr != nil {
@@ -259,8 +262,10 @@ func finishCrawl(runDir string, inv *crawl.Inventory, ev *crawl.Evidence, err er
 	}
 	switch {
 	case errors.Is(err, crawl.ErrNoJob):
-		fmt.Fprintf(stderr, "sax-check crawl: %v: the %s left too little; inventory.json wasn't written\n", err, stopWhat(ev))
+		said := fmt.Sprintf("sax-check crawl: %v: the %s left too little; inventory.json wasn't written", err, stopWhat(ev))
+		fmt.Fprintln(stderr, said)
 		if ev != nil && stopWhat(ev) == "budget" {
+			measure.WriteRefusal(refusal.Record{Kind: refusal.KindCap, Code: "R-CAP", Notice: said})
 			return 3
 		}
 		return 1
@@ -279,7 +284,9 @@ func finishCrawl(runDir string, inv *crawl.Inventory, ev *crawl.Evidence, err er
 		fmt.Fprintf(stdout, "pages on these hosts of domains were out of scope (names read from the pages; crawl.include_hosts adds a host): %s\n", strings.Join(ev.OffScopeHosts, ", "))
 	}
 	if inv.Stopped == "spend" {
-		fmt.Fprintf(stderr, "sax-check crawl: stopped at -max-usd ($%.4f spent): the inventory holds what was read\n", inv.SpendUSD)
+		said := fmt.Sprintf("sax-check crawl: stopped at -max-usd ($%.4f spent): the inventory holds what was read", inv.SpendUSD)
+		fmt.Fprintln(stderr, said)
+		measure.WriteRefusal(refusal.Record{Kind: refusal.KindCap, Code: "R-CAP", Notice: said})
 		return 3
 	}
 	return 0
@@ -299,7 +306,9 @@ func failedSpend(ev *crawl.Evidence, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "sax-check crawl: $%.4f spent on %d %s\n", ev.SpendUSD, ev.Jobs, jobs)
 	}
 	if ev.Stopped == "spend" {
-		fmt.Fprintln(stderr, "sax-check crawl: stopped for spend: a job was billed past its reservation or -max-usd")
+		said := "sax-check crawl: stopped for spend: a job was billed past its reservation or -max-usd"
+		fmt.Fprintln(stderr, said)
+		measure.WriteRefusal(refusal.Record{Kind: refusal.KindCap, Code: "R-CAP", Notice: said})
 		return 3
 	}
 	return 1
