@@ -951,8 +951,8 @@ func casesEcho(c *saxconfig.Config, inventory string, stderr io.Writer) int {
 }
 
 // capCases caps a paid command on a config suite as sax-check's other suite modes do: with no
-// -max-usd, at the config's budget, else sax-check's default (suiteBudgetOption); a -max-usd caps it
-// itself, under the config's own budget when that is lower.
+// -max-usd, at the lower of the config's budget and sax-check's default (suiteBudgetOption); a
+// -max-usd caps it itself, under the config's own budget when that is lower.
 func capCases(c *saxconfig.Config, l cmdLine) error {
 	opts, err := suiteBudgetOption(l)
 	if err != nil || len(opts) == 0 {

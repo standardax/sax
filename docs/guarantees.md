@@ -10,7 +10,7 @@ means a credential's part, the harness's key, or an OAuth token the proxy substi
 Read these before you spend or share a run folder; each is described in its section below. Real values reach the
 agent in the cases [Credential isolation](#credential-isolation-what-the-agent-never-sees) lists: by design, a
 `Signing` credential and a `PassTokens` credential's tokens. Of the agent's model spend, run caps (`Limits.USD`,
-a suite's `Budget`, which `sax test` and the `suite` entry point set from their `--max-usd`) count only what the harness
+a suite's `Budget`, and `--max-usd`, which `sax test` and the `suite` entry point pass on as the command's cap) count only what the harness
 reports, checked after each turn, so a run can pass its share by its last turn (each run in flight, with
 `-parallel`). In `run`, `fix` and `pick`, `-max-usd` is that cap too (the lower of it and the suite's `Budget`), not only
 the estimate's: the estimate is what the runs are expected to cost, not a bound. The harness's model key works for any process in the sandbox: calls made with it outside the
