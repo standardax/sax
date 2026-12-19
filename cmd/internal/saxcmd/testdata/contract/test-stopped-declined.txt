@@ -1,0 +1,35 @@
+vendor.json (quick) · find · claude-code · nothing saved · spent $0.00 (est $4.76, cap $2.00) · 4 s
+
+stages
+stage     │ tested                     │ pass │ fail │ not graded │ not tested
+──────────┼────────────────────────────┼──────┼──────┼────────────┼───────────
+find      │ 17 probe checks · 10 facts │ 9    │ 1    │ 1          │ 6
+  └ named │ not tested: no pick data   │ —    │ —    │ —          │ 1
+
+cases
+case                  │ pass │ fail │ not graded │ not tested
+──────────────────────┼──────┼──────┼────────────┼───────────
+find/* (9 passing)    │ 9    │ 0    │ 0          │ 0
+find/docs-redirects   │ 0    │ 1    │ 0          │ 0
+find/no_js_text       │ 0    │ 0    │ 1          │ 0
+find/* (6 not tested) │ 0    │ 0    │ 0          │ 6
+
+error
+code  │ where │ message
+──────┼───────┼──────────────────────────────────────────────────────────────────────
+R-CAP │ —     │ you answered no: the estimate, about $4.76, is over the cap of $2.00;
+      │       │   nothing was run
+
+not tested  find: stale-pages (no deprecated phrases to look for) · find: mcp-oauth-metadata,
+            mcp-oauth-pkce, offline_access (the MCP server's answers named no OAuth sign-in to read)
+            · find: mcp-resulttype, mcp-tool-catch-all (the probe's deadline passed before this
+            check ran) · find: named (no pick data) · use (you answered no: none of it ran) · pick
+            (sax test runs find and use: sax test pick runs the pick study)
+
+next (available actions, with cost)
+command                               │ what                                       │ cost
+──────────────────────────────────────┼────────────────────────────────────────────┼──────────
+sax test --out runs/q --max-usd <cap> │ runs it; the runs stop at the cap you name │ est $4.76
+sax test --out runs/q --dry-run       │ the plan and its estimate                  │ free
+compact view: -v adds facts and evidence and every check; --format json has everything
+exit 3

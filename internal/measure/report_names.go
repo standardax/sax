@@ -36,6 +36,10 @@ func blockNames(as []assertionReport, widths []int, ell string) []string {
 		names[i] = a.Name
 		if names[i] == "" {
 			names[i] = shortName(a)
+		} else if a.Kind == "never" && statesTheEvent(names[i]) {
+			// A config's not: fact is named for what mustn't happen ("the agent attempted POST /x"):
+			// say so, as shortName does.
+			names[i] = "never: " + names[i]
 		}
 		names[i] = clip(names[i], widths[i], ell)
 	}
@@ -73,6 +77,21 @@ func collisionSets(names []string) [][]int {
 		}
 	}
 	return out
+}
+
+// eventNames are how a config's facts name what happened (internal/configv2's generated names): on a never
+// check, such a name is what mustn't happen.
+var eventNames = []string{"the agent attempted ", "the agent added ", "the agent called ", "the agent read ",
+	"the app called ", "the app answered ", "the reply says ", "the reply mentions "}
+
+// statesTheEvent reports whether name is one of eventNames' forms.
+func statesTheEvent(name string) bool {
+	for _, p := range eventNames {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // shortName is an assertion's name when the suite gave none: its description on one line, a

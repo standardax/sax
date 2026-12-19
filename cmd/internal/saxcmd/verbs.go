@@ -26,7 +26,7 @@ import (
 )
 
 // verbs are the first words of the command tree.
-var verbs = []string{"test", "fix", "report", "validate", "auth", "help", "config", "doctor", "instructions", "key"}
+var verbs = []string{"test", "fix", "report", "validate", "auth", "help", "config", "doctor", "instructions", "key", "version"}
 
 // stages are test's stages, in the order an agent goes through a product.
 var stages = []string{"find", "pick", "use"}
@@ -195,6 +195,9 @@ func (l lowering) clock() time.Time {
 
 // isVerbLine reports whether args start with a word of the command tree.
 func isVerbLine(args []string) bool {
+	if len(args) > 0 && args[0] == "version" && invokedAs == oldName {
+		return false // sax-check has no sax version: its line reads as it always did
+	}
 	return len(args) > 0 && (slices.Contains(verbs, args[0]) || pillarWords[args[0]] != "")
 }
 
@@ -262,8 +265,38 @@ func (l lowering) translate(args []string) (translation, error) {
 		return translation{args: args}, nil
 	case "help":
 		return translateHelp(rest)
+	case "version":
+		return translateVersion(rest)
 	}
 	return translation{args: args}, nil
+}
+
+// translateVersion is sax version: -version's line, or with --format json sax.version.v1 (entry).
+// It takes only the global flags that say how to print (--format, --non-interactive), passed on
+// for entry to read, and -h (its help); anything else is refused.
+func translateVersion(rest []string) (translation, error) {
+	if helpToken(rest) {
+		return translation{args: []string{"help", "version"}}, nil
+	}
+	t := translation{args: []string{"-version"}}
+	for i := 0; i < len(rest); i++ {
+		n, _, hasV, ok := flagName(rest[i])
+		switch {
+		case ok && n == "format":
+			t.args = append(t.args, rest[i])
+			if !hasV && i+1 < len(rest) {
+				i++
+				t.args = append(t.args, rest[i])
+			}
+		case ok && n == "non-interactive":
+			t.args = append(t.args, rest[i])
+		case ok:
+			return translation{}, codedError{code: "U-FLAG", msg: fmt.Sprintf("version takes no flag %s: sax version (--format json for its envelope)", shellWord(rest[i]))}
+		default:
+			return translation{}, codedError{code: "U-ARGS", msg: fmt.Sprintf("version takes no arguments (%s): sax version (--format json for its envelope)", shellWord(rest[i]))}
+		}
+	}
+	return t, nil
 }
 
 // translateHelp is help, help <command> and help <topic> (the authoring text, which
@@ -272,7 +305,7 @@ func translateHelp(rest []string) (translation, error) {
 	if len(rest) == 0 {
 		return translation{args: []string{"help"}}, nil
 	}
-	if verbUsage[rest[0]] != "" && rest[0] != "config" {
+	if verbUsage[rest[0]] != "" && rest[0] != "config" && !(rest[0] == "version" && invokedAs == oldName) {
 		return translation{args: []string{"help", rest[0]}}, nil
 	}
 	if strings.HasPrefix(rest[0], "-") {
@@ -281,7 +314,11 @@ func translateHelp(rest []string) (translation, error) {
 	if rest[0] == "config" || slices.Contains(authoring.Topics, rest[0]) || rest[0] == "skill" {
 		return translation{args: append([]string{"instructions"}, rest...)}, nil
 	}
-	return translation{}, fmt.Errorf("help %s: no such command or topic; commands: test, fix, report, validate, doctor, auth, key, config; topics: %s, skill", rest[0], strings.Join(authoring.Topics, ", "))
+	cmds := "test, fix, report, validate, doctor, auth, key, config, version"
+	if invokedAs == oldName {
+		cmds = strings.TrimSuffix(cmds, ", version")
+	}
+	return translation{}, fmt.Errorf("help %s: no such command or topic; commands: %s; topics: %s, skill", rest[0], cmds, strings.Join(authoring.Topics, ", "))
 }
 
 // stageOf reads test's positional argument: a stage, else a domain or URL. A config file's name

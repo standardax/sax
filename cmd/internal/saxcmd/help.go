@@ -1,5 +1,7 @@
 package saxcmd
 
+import "strings"
+
 // commandTree is sax help (and sax -h): what a person types first.
 const commandTree = `sax runs real coding agents against your product and shows where they fail to find it,
 pick it or use it. Then it proves whether your fix works.
@@ -24,7 +26,16 @@ Before you spend: --dry-run shows the plan and cost, and runs nothing. --max-usd
 After you ship: run sax test again, then sax report --compare <older> <newer>
 In CI and agents: --fail-on <metric>, --format json, --non-interactive
 
-More: auth  config  help <command|topic>`
+More: auth  config  version  help <command|topic>`
+
+// commandTreeShown is the command tree as the binary run prints it: sax-check (its old name) keeps
+// the tree it printed before sax version, which it doesn't run.
+func commandTreeShown() string {
+	if invokedAs == oldName {
+		return strings.Replace(commandTree, "More: auth  config  version  help", "More: auth  config  help", 1)
+	}
+	return commandTree
+}
 
 // verbUsage is each command's own help (sax help <command>, sax <command> -h): its forms and
 // flags; the flags of the run it starts are listed by the run itself (-h after the form).
@@ -95,4 +106,8 @@ Exit codes: 0 done (findings are results, not failures); 1 a run or env step fai
   Signs in to an OAuth MCP server once and saves its token where <ref> says (a variable, op:// or gcpsm://).`,
 	"config": configUsage,
 	"key":    keyUsage,
+	"version": `sax version [--format json]
+
+  Prints sax's version and the commit it was built from (the same line as sax -version); --format json
+  prints it as sax.version.v1.`,
 }

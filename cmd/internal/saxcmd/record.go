@@ -25,6 +25,7 @@ import (
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/refusal"
 	"github.com/standardax/sax/internal/runfiles"
+	"github.com/standardax/sax/internal/runner"
 	"github.com/standardax/sax/internal/suite"
 	"github.com/standardax/sax/internal/verdict"
 	"github.com/standardax/sax/saxconfig"
@@ -319,6 +320,43 @@ func baselineWhy(v verdict.Run, r *rec.Record, err error, exercised bool) string
 	return ""
 }
 
+// referenceFailures are how the runner words a reference's own failure (internal/runner/reference.go): its script
+// exited non-zero, its app.patch didn't apply or its preparation failed, or it has no script for a turn. The run's
+// incomplete reason carries them, with a redacted, bounded tail of the script's output.
+var referenceFailures = []string{runner.RefScriptFailed, runner.RefOwnFailed, runner.RefNoScript}
+
+// referenceFailed is the reference's own failure from a void verdict's reason (already redacted and bounded), and
+// whether it was one: a void the reference caused isn't the test's infrastructure failing, though the verdict
+// classes it with them.
+func referenceFailed(v verdict.Run) (string, bool) {
+	if v.State != verdict.StateVoid {
+		return "", false
+	}
+	for _, m := range referenceFailures {
+		if i := strings.Index(v.StateWhy, m); i >= 0 {
+			return v.StateWhy[i:], true
+		}
+	}
+	return "", false
+}
+
+// keyHint names the key binding a keyed case's request facts carry, when a deciding one failed on the reference:
+// only requests made with the agent's key count (the check's description says "using the credential"), so a
+// reference that called a public endpoint without it fails. A never check is left out: there the key made it
+// fail, not its absence.
+func keyHint(v verdict.Run) string {
+	for _, a := range v.Assertions {
+		if a.Applied && a.Decides() && !a.Pass && a.Kind != "never" && strings.Contains(a.Description, "using the credential ") {
+			name := a.Name
+			if name == "" {
+				name = a.Description
+			}
+			return "; " + name + " counts only requests made with the agent's key: a request the docs make without a key needs key: false on its fact"
+		}
+	}
+	return ""
+}
+
 // referenceWhy is why the reference's run can't be recorded ("" when it can): it must have settled pass (every
 // deciding fact held), with no fault of the test's.
 func referenceWhy(v verdict.Run, r *rec.Record, err error) string {
@@ -328,7 +366,11 @@ func referenceWhy(v verdict.Run, r *rec.Record, err error) string {
 	case r == nil:
 		return "the reference left no record"
 	case v.State != verdict.StatePass:
-		return fmt.Sprintf("the reference settled %s (%s): its facts don't hold for the way the task is done, or the case can't pass", v.State, v.StateWhy)
+		if detail, failed := referenceFailed(v); failed {
+			return "the reference itself failed, not the test: fix its requests or script from the docs and record again: " + detail
+		}
+		return fmt.Sprintf("the reference settled %s (%s): its facts don't hold for the way the task is done, or the case can't pass", v.State, v.StateWhy) +
+			keyHint(v)
 	}
 	if why := measure.Incomplete(r, &v); why != "" {
 		return "the reference's run couldn't be observed to its end: " + why

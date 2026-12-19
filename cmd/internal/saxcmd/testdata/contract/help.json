@@ -98,6 +98,13 @@
         "saves": "nothing here"
       },
       {
+        "name": "sax version",
+        "args": "[--format json]",
+        "does": "sax's version and the commit it was built from",
+        "spends": [],
+        "saves": "nothing"
+      },
+      {
         "name": "sax help",
         "args": "[command|topic]",
         "does": "this list; a command's flags; a topic of the config's reference",

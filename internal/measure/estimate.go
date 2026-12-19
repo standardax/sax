@@ -80,6 +80,7 @@ func (e *CostRefused) Refusal() refusalrec.Record {
 	if !e.asked {
 		r.Notice = e.Error() // the question was never shown: the refusal as printed is
 	}
+	r.Declined = e.asked // asked on a terminal and answered no
 	if !e.partUnknown && !e.budgetCap {
 		r.RequiredFlags = append(r.RequiredFlags, "--max-usd <cap>")
 	}

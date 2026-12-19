@@ -11,7 +11,8 @@ registry doesn't have (`TestCodesUsedAreRegistered`).
 - A `U-` code is the command line's (exit 2): fix the command.
 - An `R-` code is a refusal. `R-APPROVAL` and `R-LIVE` (type `approval`, exit 2) need a person's answer: under
   `--non-interactive` sax never reads stdin, and `data.approval` holds the exact notice, the flags that answer it and
-  `cap_flag`. `R-CAP` (type `refused`, exit 3) is a hard cap: only a higher cap answers it.
+  `cap_flag`. `R-CAP` (type `refused`, exit 3) is a cap that held: a hard cap (only a higher cap answers it), or the
+  spend question a person answered no to at a terminal (nothing past it ran, and no approval is printed).
 - A `T-` code is a `--fail-on` threshold's (exits 4 and 5), on the same envelope as the run's data.
 - A run's own failure (type `run`, exit 1) has no code.
 - A new form refused before it has data prints one `sax.error.v1` on stderr, stdout empty: its `U-` code from the
@@ -36,6 +37,6 @@ registry doesn't have (`TestCodesUsedAreRegistered`).
 | `U-NOT-COMPARABLE` | usage | 2 | `sax report --compare` refused two runs: a pick prompt asked in other words, or no stage or pick cell in common. |
 | `R-APPROVAL` | approval | 2 | A person's answer is needed (the spend question, an approval code, an accountless run, custom prices): `data.approval` holds the notice and the flags that answer it. |
 | `R-LIVE` | approval | 2 | A live key needs its notice read and answered: `data.approval` holds the notice and the flags that answer it. |
-| `R-CAP` | refused | 3 | A hard cap stopped the command (`--max-usd 0`, the cap reached): no flag but a higher cap answers it. |
+| `R-CAP` | refused | 3 | A cap stopped the command (`--max-usd 0`, the cap reached, or the spend question answered no at a terminal): nothing past it ran. |
 | `T-FAIL-ON` | threshold | 4 | A `--fail-on` threshold broke. |
 | `T-UNJUDGED` | threshold | 5 | `--fail-on` couldn't judge: too few attempts were graded (`--min-graded`). |

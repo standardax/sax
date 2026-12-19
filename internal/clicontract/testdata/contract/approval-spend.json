@@ -27,8 +27,10 @@
       "kind": "spend",
       "notice": "est $4.76 for 24 pick runs and their classifier is over --max-usd 2 ($2.00).\nrun again with a cap of at least $4.76 to spend it.",
       "required_flags": [
+        "-yes",
         "--max-usd <cap>"
       ],
+      "answer": "any_one",
       "codes": [],
       "est": {
         "kind": "est",
