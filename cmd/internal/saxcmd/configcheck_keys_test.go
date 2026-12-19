@@ -2,6 +2,7 @@ package saxcmd
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -71,5 +72,37 @@ func TestConfigCheckRefusesWhatRecordRefuses(t *testing.T) {
 				t.Errorf("%d %s", code, out)
 			}
 		})
+	}
+}
+
+// TestConfigCheckSharedTokenURLAcrossCases: two client-credentials keys with one token URL are refused only in a case
+// that holds both (the proxy holds a case's keys); each in a case of its own passes.
+func TestConfigCheckSharedTokenURLAcrossCases(t *testing.T) {
+	ex, _ := authoring.Example("client-credentials")
+	second := strings.Replace(strings.Replace(ex[strings.Index(ex, "  - name: acme\n"):strings.Index(ex, "allow:\n")],
+		"name: acme\n", "name: acme2\n", 1), "ACME_PRINT_", "ACME_PRINT_2_", -1)
+	cfg := strings.Replace(ex, "allow:\n", second+"allow:\n", 1)
+	c := ex[strings.Index(ex, "  - id: checkout/quote\n"):]
+	cfg += strings.Replace(strings.Replace(c, "id: checkout/quote", "id: checkout/quote-2", 1), "keys: [acme]", "keys: [acme2]", 1)
+	if code, out := checkConfig(t, cfg); code != 0 || strings.TrimSpace(out) != "no findings" {
+		t.Errorf("%d %s", code, out)
+	}
+}
+
+// TestConfigCheckKeyFindingAtTheKey: a key's own mistake is placed at the key's lines, not at a case.
+func TestConfigCheckKeyFindingAtTheKey(t *testing.T) {
+	ex, _ := authoring.Example("client-credentials")
+	cfg := strings.Replace(ex, "      client_secret: [basic:password, body:client_secret]\n", "", 1)
+	keyLine := strings.Count(ex[:strings.Index(ex, "  - name: acme\n")], "\n") + 1
+	casesLine := strings.Count(ex[:strings.Index(ex, "cases:\n")], "\n") + 1
+	code, out := checkConfig(t, cfg)
+	if code != 1 || !strings.Contains(out, "V-PLACEMENT") {
+		t.Fatalf("%d %s", code, out)
+	}
+	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
+		var line int
+		if _, err := fmt.Sscanf(strings.TrimPrefix(l, "sax.yaml:"), "%d", &line); err != nil || line < keyLine || line >= casesLine {
+			t.Errorf("not at the key (lines %d to %d): %s", keyLine, casesLine-1, l)
+		}
 	}
 }

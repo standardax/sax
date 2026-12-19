@@ -469,13 +469,16 @@ func worldFindings(c Case) []string {
 }
 
 // proxyStartFindings are what the proxy refuses as it starts (proxy.Config.Validate) that the world
-// alone decides, so validate, record and config check refuse them before a run: a credential the
-// with secrets (or a person's sign-in) and no scope or token URL, which would never be swapped, and two
+// alone decides, so validate, record and config check refuse them before a run: a credential with
+// secrets (or a person's sign-in) and no scope or token URL, which would never be swapped, and two
 // client_credentials credentials sharing a token URL.
 func proxyStartFindings(c Case) []string {
 	var out []string
 	var tus []proxy.TokenURLOf
 	for _, cr := range worldCredSpecs(c.World) {
+		if !credNamed(c.World.Credentials, cr.Name) {
+			continue // a credential only an MCP server names: mcpFindings checks its scope
+		}
 		person := cr.Flow == runner.FlowAuthCode || cr.Flow == runner.FlowDeviceCode
 		if cr.Flow != runner.FlowSigning && cr.Flow != runner.FlowMCPOAuth && (len(cr.Secrets) > 0 || person) && len(cr.Scope) == 0 && cr.TokenURL == nil {
 			out = append(out, fmt.Sprintf("%s: credential %s has no Scope: the proxy would never swap it in, and refuses to start; give it the API's hosts (api.acme.example/*)", c.ID, cr.Name))

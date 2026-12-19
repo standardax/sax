@@ -127,7 +127,7 @@ type Engine interface {
 	// backend or the inbox provider can't guarantee, and the world's own mistakes; nil when it can
 	// run.
 	Refusals(ref CaseRef, in RefusalInput) error
-	// WorldFindings are the case's own mistakes a run refuses before it starts (credentials,
+	// WorldFindings are the case's own mistakes a keyed run refuses before it starts (credentials,
 	// placements, the exercise, the world), every one of them, whatever the harness, backend or
 	// inbox: config check reports them, so a config it passes isn't refused by record for them.
 	WorldFindings(ref CaseRef, suiteDir string) []string

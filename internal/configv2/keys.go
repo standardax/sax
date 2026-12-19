@@ -66,7 +66,7 @@ func (e *expander) keyChecks(k *Node, name, role string, c *obj) {
 		e.tokenURLWithScheme(flow.Get("client_credentials"), c)
 	}
 	sec := k.Get("secrets")
-	if sec == nil || sec.Kind != Map {
+	if sec == nil || sec.Kind != Map || len(sec.Keys) == 0 {
 		return // a key setup steps issue: its parts come at run time
 	}
 	parts := sec.Keys
@@ -116,7 +116,8 @@ func (e *expander) keyChecks(k *Node, name, role string, c *obj) {
 		}
 	}
 
-	if kind == "static" && !(flow != nil && flow.Kind == String) {
+	// Only an agent's key: a host key's values never reach the agent, nor would a token issued for them.
+	if role == "agent" && kind == "static" && !(flow != nil && flow.Kind == String) {
 		var refs []string
 		for _, p := range parts {
 			refs = append(refs, text(sec.Get(p)))
@@ -158,8 +159,10 @@ func (e *expander) tokenURLWithScheme(cc *Node, c *obj) {
 	if !strings.HasPrefix(s, "https://") {
 		return
 	}
+	// One exact endpoint: a path past the host, nothing a pattern reads as a wildcard or a parameter.
 	u, err := url.Parse(s)
-	if err != nil || u.Host == "" || u.User != nil || u.Port() != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(s, "#") {
+	if err != nil || u.Host == "" || u.User != nil || u.Port() != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" ||
+		strings.ContainsAny(s, "#*{}") || strings.Trim(u.EscapedPath(), "/") == "" {
 		return
 	}
 	f, _ := c.get("flow").(*obj)
@@ -173,6 +176,9 @@ func (e *expander) tokenURLWithScheme(cc *Node, c *obj) {
 
 // apiFlowCheck refuses api's key when it reads as an OAuth client secret: api has no flow, so the fix is keys:.
 func (e *expander) apiFlowCheck(a *Node) {
+	if _, where, ok := strings.Cut(text(a.Get("auth")), ":"); ok && clientSecretName(where) != "" {
+		return // sent in a header or query named for it (X-Client-Secret): a static key by the vendor's own design
+	}
 	if n := clientSecretName(text(a.Get("key")), text(a.Get("secret"))); n != "" {
 		e.d.errAt(a.Get("key"), "V-KEY-FLOW", fmt.Sprintf("api's key reads as an OAuth client secret (%s), and api's key is always sent as it is: a token the vendor issues for it would reach the agent real, or broken where it holds the client ID", n),
 			"move it to keys: as one key with the client ID and secret as two parts and flow: {client_credentials: {token_url: host/path}} (sax help config, \"OAuth client credentials\"), "+

@@ -56,6 +56,8 @@ func TestKeyChecksPass(t *testing.T) {
 		"client credentials": oauthKey,
 		"explicit static":    strings.Replace(oauthKey, "    flow: {client_credentials: {token_url: api.acme-mail.example/oauth/token}}\n", "    flow: static\n", 1),
 		"plain static":       "keys:\n  - {name: hooks, role: agent, class: test, secrets: {key: HOOKS_TEST_KEY}, agent_env: {key: HOOKS_KEY}, placement: {key: ['header:X-Hook-Key']}, scope: ['api.acme-mail.example/*']}\n",
+		"empty secrets":      "keys:\n  - {name: issued, role: agent, class: test, secrets: {}, scope: ['api.acme-mail.example/*']}\n",
+		"host client secret": "keys:\n  - {name: admin, role: host, class: test, secrets: {client_secret: ADMIN_CLIENT_SECRET}, placement: {client_secret: ['header:X-Client-Secret']}, scope: ['api.acme-mail.example/*']}\n",
 		"host key":           "keys:\n  - {name: admin, role: host, class: test, secrets: {key: ADMIN}, placement: {key: ['header:X-Admin']}, scope: ['api.acme-mail.example/*']}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -74,6 +76,14 @@ func TestAPIClientSecret(t *testing.T) {
 	cfg := strings.Replace(base, "secret: ACME_MAIL_TEST_KEY", "secret: ACME_MAIL_TEST_CLIENT_SECRET", 1) + "cases:\n" + good
 	_, ds := load(t, cfg)
 	if !hasCode(ds, "V-KEY-FLOW") || !strings.Contains(fmtDiags(ds), "move it to keys:") {
+		t.Errorf("%v", ds)
+	}
+}
+
+// TestAPIClientSecretHeader: an api key sent in a header named for a client secret is static by the vendor's design.
+func TestAPIClientSecretHeader(t *testing.T) {
+	cfg := strings.Replace(base, "secret: ACME_MAIL_TEST_KEY", "secret: ACME_MAIL_TEST_CLIENT_SECRET\n  auth: header:X-Client-Secret", 1) + "cases:\n" + good
+	if _, ds := load(t, cfg); hasCode(ds, "V-KEY-FLOW") {
 		t.Errorf("%v", ds)
 	}
 }

@@ -285,7 +285,8 @@ func downstreamDiagnostics(path string, v int) configv2.Diagnostics {
 				where = fmt.Sprintf("/cases/%d", i)
 			}
 			for _, f := range cs.Engine.WorldFindings(suite.CaseRef{ID: ci.ID}, filepath.Dir(path)) {
-				ds = append(ds, problemDiagnostic(saxconfig.Problem{Path: where, Message: f + " (record refuses the case for it)"}, "V-RUN-REFUSED", configv2.Error, path, exp))
+				f = strings.TrimPrefix(f, ci.ID+": ") // the path places it
+				ds = append(ds, problemDiagnostic(saxconfig.Problem{Path: where, Message: "record refuses " + ci.ID + ": " + f}, "V-RUN-REFUSED", configv2.Error, path, exp))
 			}
 		}
 	}

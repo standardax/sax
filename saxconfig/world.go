@@ -175,9 +175,9 @@ func (l *loader) readCredentials(n *node) {
 			c.Live, _ = l.boolean(lv)
 		}
 		if f := cn.get("flow"); f != nil {
-			before := len(l.problems)
+			l.tokenURLBad = false
 			c.Flow = l.flow(f)
-			if _, ok := c.Flow.(sax.ClientCredentials); ok && len(l.problems) > before {
+			if l.tokenURLBad {
 				l.badTokenURL[name] = true
 			}
 			if cc, ok := c.Flow.(sax.ClientCredentials); ok {
@@ -255,6 +255,9 @@ func (l *loader) flow(n *node) sax.Flow {
 		f.TokenURL = ps[0]
 	} else if len(l.problems) == before { // a pattern that didn't read is reported already
 		l.bad(cc.path, "client_credentials needs one token_url pattern")
+		l.tokenURLBad = true
+	} else {
+		l.tokenURLBad = true
 	}
 	if p := cc.get("pass_tokens"); p != nil {
 		f.PassTokens, _ = l.boolean(p)

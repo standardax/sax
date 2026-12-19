@@ -251,6 +251,7 @@ type loader struct {
 	// badTokenURL names the client_credentials credentials whose token_url didn't read (already
 	// reported): a step's auth doesn't report it again.
 	badTokenURL map[string]bool
+	tokenURLBad bool // the flow flow() just read had a token_url that didn't read
 	// runObjs are run_objects' kinds by name, in runObjOrd's order.
 	runObjs   map[string]*runObjectKind
 	runObjOrd []string
