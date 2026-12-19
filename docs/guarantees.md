@@ -1110,15 +1110,18 @@ pages.
   resolver, as a CONNECT to it would, and answers NXDOMAIN when it doesn't exist or resolves only to addresses the
   proxy never dials, its own address otherwise, or when the lookup failed another way; never for a one-label name, an
   address, a harness, guarded or run's own host, in a `fix` run, or once the record has lost a line), the query itself
-  is never forwarded, every such lookup is recorded (`proxy/out/dns.jsonl`, the record's `lookups`: the name redacted,
-  its source and result; each name once within half a minute, at most 10,000 a run, past which nothing is looked up;
-  a lookup it can't record isn't used), and a query sent straight to Docker's embedded resolver or a public one
+  is never forwarded, every such lookup is recorded before it leaves (`proxy/out/dns.jsonl`, then the record's
+  `lookups`: the name as asked, redacted before it's lower-cased, its source and result; each name once within half a
+  minute, at most 10,000 a run, past which nothing is looked up; a line it can't write breaks the record, as a lost
+  request's does, and the name isn't looked up; nothing is looked up once the proxy is stopping). A name found
+  missing is looked up again after 5 seconds (one the agent just made may exist by then), and one whose lookup failed
+  for now isn't asked again for 10 seconds. And a query sent straight to Docker's embedded resolver or a public one
   resolves no outside name: Start checks that Docker's embedded resolver answers no public name from the agent's
   container, and refuses an engine whose does (with an agent image that has python3, as sax's images do;
   `TestEmbeddedDNSCheckDocker`, `TestEmbeddedDNSCheckSeesAnswers`). A connection to an address finds no route, and of the proxy's ports only 80, 443,
   `World.Ports`, 53 and the explicit proxy's answer (`TestSandbox`, "no direct egress"; `TestTransparentEgressDocker`,
   Docker; `TestStartPointsResolverAtProxy`, `TestCheckResolvConf`, `TestDNSAnswers`, `TestDNSServesTheArrivalAddress`,
-  `TestDNSAnswersMissingNames`, `TestDNSLooksUpNames`, `TestDNSServesTheArrivalAddress`).
+  `TestDNSAnswersMissingNames`, `TestDNSLooksUpNames`).
 - The host has no IPv4 or routable IPv6 address on the run's private network (its link-local one is under "Not
   covered"), so the agent can't reach a service on the Docker host (a database, an admin port, the daemon's TCP
   socket) around the proxy. A plain `--internal` network keeps the gateway address on the host's bridge, and on a

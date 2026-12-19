@@ -707,7 +707,8 @@ type Lookup struct {
 	Event
 	Name string `json:"name"` // the name asked, its real values redacted
 	// Result is what the lookup found: "found", LookupNoSuchHost, "filtered" (only addresses the
-	// proxy never dials, answered as missing) or LookupFailed (answered with the proxy's address).
+	// proxy never dials, answered as missing), LookupFailed (answered with the proxy's address) or
+	// "asked" (the proxy stopped before it answered).
 	Result string `json:"result"`
 	Detail string `json:"detail,omitempty"` // a failed lookup's class, tries and time, in sax's words
 }

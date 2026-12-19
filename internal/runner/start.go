@@ -580,14 +580,30 @@ func (r *run) readLookups() []rec.Lookup {
 	defer cancel()
 	b, err := r.sb.ReadProxyFile(ctx, proxy.DNSFile)
 	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			r.noteOnce("proxy/out/" + proxy.DNSFile + " couldn't be read: the names the sandbox's DNS looked up aren't in the record")
+		}
 		return nil
 	}
-	var out []rec.Lookup
+	// A lookup's line is written as it's asked (proxy.DNSAsked), then again with its result: the
+	// later one stands for it.
+	var lines []proxy.DNSLine
+	at := map[string]int{}
 	for _, line := range bytes.Split(b, []byte("\n")) {
 		var l proxy.DNSLine
 		if len(bytes.TrimSpace(line)) == 0 || json.Unmarshal(line, &l) != nil {
 			continue
 		}
+		k := l.T.Format(time.RFC3339Nano) + " " + l.Name
+		if i, ok := at[k]; ok {
+			lines[i] = l
+			continue
+		}
+		at[k] = len(lines)
+		lines = append(lines, l)
+	}
+	var out []rec.Lookup
+	for _, l := range lines {
 		at := r.sandboxAt(l.T)
 		e := rec.Event{Source: l.Source, Turn: r.turnAt(at), At: at}
 		if r.prepareEnd > 0 && at <= r.prepareEnd || !r.prepareMark.IsZero() && !l.T.After(r.prepareMark) {

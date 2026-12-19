@@ -148,7 +148,7 @@ Lookup is a name the sandbox's DNS looked up for a query.
 | `at` | number (nanoseconds) | since Record.Started |
 | `phase`, omitempty | string | Phase is when in the exercise a request was made (PhaseStartup, "request:<id>", PhaseSettle), or a verify read's ("before", "after"); "" for every other event. |
 | `name` | string | the name asked, its real values redacted |
-| `result` | string | Result is what the lookup found: "found", LookupNoSuchHost, "filtered" (only addresses the proxy never dials, answered as missing) or LookupFailed (answered with the proxy's address). |
+| `result` | string | Result is what the lookup found: "found", LookupNoSuchHost, "filtered" (only addresses the proxy never dials, answered as missing), LookupFailed (answered with the proxy's address) or "asked" (the proxy stopped before it answered). |
 | `detail`, omitempty | string | a failed lookup's class, tries and time, in sax's words |
 
 ### `results.ToolCall`

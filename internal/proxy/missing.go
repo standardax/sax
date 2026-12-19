@@ -24,8 +24,8 @@ const (
 // addresses the egress filter refuses, with when. The sandbox's DNS answers NXDOMAIN for them
 // (dnsAnswer), so a client that looks a name up after the proxy refused it (nslookup, dig, ping,
 // getent, or one that ignores the proxy variables) sees a name that doesn't exist, as it would
-// without sax, rather than the proxy's address. It's filled only by lookups the proxy made for a
-// recorded CONNECT or request: the DNS never looks a name up itself.
+// without sax, rather than the proxy's address. It's filled by the proxy's lookups for a recorded
+// CONNECT, request or DNS query (dnsLookup, recorded in DNSFile).
 type missingNames struct {
 	mu sync.Mutex
 	at map[string]time.Time
@@ -66,6 +66,16 @@ func (m *missingNames) has(host string) bool {
 		return false
 	}
 	return ok
+}
+
+// age is how long ago host was found missing (0 when it isn't).
+func (m *missingNames) age(host string) time.Duration {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if t, ok := m.at[missingKey(host)]; ok {
+		return time.Since(t)
+	}
+	return 0
 }
 
 // notFound reports whether err is a lookup's answer that the name doesn't exist.

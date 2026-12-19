@@ -812,6 +812,9 @@ func (r *Record) HelpLevel() int { return r.r.HelpLevel }
 
 // Keyless reports whether the run was keyless (sax run -keyless): the agent held the credentials
 // as placeholders the proxy never swapped, so the vendor answered unauthenticated. A Check can
+// branch on it to grade only the first-attempt choices such a run shows (docs/author/keyless.md).
+func (r *Record) Keyless() bool { return r.r.Keyless != nil }
+
 // NoSuchNames are the names the sandbox's DNS looked up for the agent's processes (never
 // Prepare's or a sidecar's) and found don't exist (rec.LookupNoSuchHost): a client that resolves a
 // name itself got NXDOMAIN and never reached the proxy. Lower-cased, each once, in the order asked.
@@ -825,9 +828,6 @@ func (r *Record) NoSuchNames() []string {
 	}
 	return out
 }
-
-// branch on it to grade only the first-attempt choices such a run shows (docs/author/keyless.md).
-func (r *Record) Keyless() bool { return r.r.Keyless != nil }
 
 func (r *Record) resolveRef(ref Ref) Val {
 	switch ref.kind {

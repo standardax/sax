@@ -40,7 +40,7 @@ const (
 // or 127.0.0.1 for localhost and *.localhost; PTR is NXDOMAIN, and so is any query for a name a
 // CONNECT or dial found doesn't resolve, or resolves only to addresses the egress filter refuses,
 // within missingFor (missingNames: the agent's own check of a name the proxy refused then reads
-// as it would without sax); every other type (AAAA, HTTPS,
+// as it would without sax; served queries also look a name up first, dnsReply); every other type (AAAA, HTTPS,
 // SVCB…) has no data, so clients use IPv4 and never learn ECH keys or HTTP/3 endpoints. The
 // question is echoed byte for byte (resolvers that randomize its case check it), EDNS0 is
 // ignored (no additional records), and recursion is reported available, as stub resolvers want.
@@ -111,10 +111,13 @@ func (p *Proxy) dnsReply(q []byte, local, from netip.Addr, look bool) []byte {
 	// A host the harness uses or a guard names is left to its requests, as at the CONNECT: a
 	// guard's block must be reachable to be recorded. So is one of the run's own services (it may
 	// still be starting).
-	if name != "" && p.missing.has(name) && !p.isHarness(name) && !p.policy().guardsHost(name) && !p.localHost(name) {
+	// With look, a name found missing a while ago is looked up again (it may exist by now: a
+	// resource the agent just made); else it stays NXDOMAIN for missingFor.
+	exempt := name == "" || p.isHarness(name) || p.policy().guardsHost(name) || p.localHost(name)
+	if !exempt && p.missing.has(name) && !(look && p.missing.age(name) >= dnsRecheck) {
 		return reply(rcodeNXDomain, netip.Addr{})
 	}
-	if look && name != "" && !p.isHarness(name) && !p.policy().guardsHost(name) && !p.localHost(name) && p.dnsLookup(name, from) {
+	if look && !exempt && p.dnsLookup(name, questionName(q[12:end]), from) {
 		return reply(rcodeNXDomain, netip.Addr{})
 	}
 	if qtype != dnsTypeA || name == "" {
@@ -125,6 +128,21 @@ func (p *Proxy) dnsReply(q []byte, local, from netip.Addr, look bool) []byte {
 		return reply(rcodeServFail, netip.Addr{})
 	}
 	return reply(0, local)
+}
+
+// questionName is a question's name (its labels, from a well-formed question dnsName read) as
+// sent, its case kept.
+func questionName(qn []byte) string {
+	var labels []string
+	for off := 0; off < len(qn) && qn[off] != 0; {
+		l := int(qn[off])
+		if off+1+l > len(qn) {
+			break
+		}
+		labels = append(labels, string(qn[off+1:off+1+l]))
+		off += 1 + l
+	}
+	return strings.Join(labels, ".")
 }
 
 // dnsName reads the uncompressed name at off (a question's), lowercased and without the trailing
@@ -178,8 +196,9 @@ func (p *Proxy) serveDNSUDP(c *net.UDPConn) {
 		q := append([]byte(nil), buf[:n]...) // buf is read into again while a lookup runs
 		select {
 		case slots <- struct{}{}:
+			p.dns.wg.Add(1)
 			go func() {
-				defer func() { <-slots }()
+				defer func() { <-slots; p.dns.wg.Done() }()
 				if resp := p.dnsReply(q, local, from.Addr().Unmap(), true); resp != nil {
 					c.WriteToUDPAddrPort(resp, from)
 				}
