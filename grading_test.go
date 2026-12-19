@@ -1,6 +1,8 @@
 package sax
 
 import (
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -215,28 +217,28 @@ func TestGradeFacts(t *testing.T) {
 			f.Request("GET", "https://API.acme.example/v1/x", 429, "")
 			rr.Requests[0].Using = []string{"acme"}
 		}},
-		{name: "a burst spread over more than the window voids", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+		{name: "a burst spread over more than the window is ours", faultShown: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
 			for i := range 9 {
 				f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(time.Duration(i) * 2 * time.Second)
 			}
 			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(20 * time.Second)
 			rr.Requests[0].Using = []string{"acme"}
 		}},
-		{name: "a request sent after the 429 isn't counted", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+		{name: "a request sent after the 429 isn't counted", faultShown: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
 			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(time.Second)
 			for range 12 {
 				f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(2 * time.Second)
 			}
 			rr.Requests[0].Using = []string{"acme"}
 		}},
-		{name: "requests at the 429's instant recorded after it aren't counted", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+		{name: "requests at the 429's instant recorded after it aren't counted", faultShown: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
 			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(time.Second)
 			for range 12 {
 				f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(time.Second)
 			}
 			rr.Requests[0].Using = []string{"acme"}
 		}},
-		{name: "fewer requests before it than the answer's limit void", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+		{name: "fewer requests before it than the answer's limit void", faultShown: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
 			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
 			f.Request("GET", "https://api.acme.example/v1/x", 429, "").RespHeader("X-RateLimit-Limit", "2")
 			rr.Requests[0].Using = []string{"acme"}
@@ -247,7 +249,7 @@ func TestGradeFacts(t *testing.T) {
 			f.Request("GET", "https://api.acme.example/v1/x", 429, "").RespHeader("X-RateLimit-Limit", "2")
 			rr.Requests[0].Using = []string{"acme"}
 		}},
-		{name: "a limit with its own window", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+		{name: "a limit with its own window", faultShown: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
 			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(time.Second)
 			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(2 * time.Second)
 			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(9*time.Second).RespHeader("RateLimit-Policy", `2;w=5`).RespHeader("RateLimit-Limit", "2")
@@ -266,14 +268,14 @@ func TestGradeFacts(t *testing.T) {
 				RespHeader("RateLimit-Policy", `1000;w=3600, 2;w=5`).RespHeader("RateLimit-Limit", "2")
 			rr.Requests[0].Using = []string{"acme"}
 		}},
-		{name: "the structured policy form's q= is the quota", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+		{name: "the structured policy form's q= is the quota", faultShown: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
 			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(time.Second)
 			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(2 * time.Second)
 			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(9*time.Second).
 				RespHeader("RateLimit-Policy", `"burst";q=2;w=5, "day";q=1000;w=86400`).RespHeader("RateLimit-Limit", "2")
 			rr.Requests[0].Using = []string{"acme"}
 		}},
-		{name: "a policy's window isn't another header's", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+		{name: "a policy's window isn't another header's", faultShown: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
 			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(time.Second)
 			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(2*time.Hour).RespHeader("RateLimit-Policy", `500;w=86400`).RespHeader("X-RateLimit-Limit", "1")
 			rr.Requests[0].Using = []string{"acme"}
@@ -290,14 +292,14 @@ func TestGradeFacts(t *testing.T) {
 			oneWindow429(f, 10*time.Second)
 			rr.Requests[0].Using = []string{"acme"}
 		}},
-		{name: "a 1-per-window refusal over a minute after the agent's last request voids", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+		{name: "a 1-per-window refusal over a minute after the agent's last request is ours", faultShown: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
 			f.Request("POST", "https://api.acme.example/v1/evaluate", 200, "").At(10 * time.Second)
 			oneWindow429(f, 75*time.Second)
 			rr.Requests[0].Using = []string{"acme"}
 		}},
 		// The wait the answer gives bounds a window it doesn't name: the agent's request 15 s before a refusal that says
 		// to retry after a second didn't use the limit; another attempt on the key did.
-		{name: "a 1-per-window refusal saying retry after 1 s, 15 s after the agent's last request, voids", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+		{name: "a 1-per-window refusal saying retry after 1 s, 15 s after the agent's last request, is ours", faultShown: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
 			f.Request("POST", "https://api.acme.example/v1/evaluate", 200, "").At(10 * time.Second)
 			oneWindow429(f, 25*time.Second)
 			rr.Requests[0].Using = []string{"acme"}
@@ -345,7 +347,7 @@ func TestGradeFacts(t *testing.T) {
 			rr.Requests[0].Using = []string{"acme"}
 		}},
 		// A window the refusal names only in words: a limit of 1 per second, the agent's last request 14 s before.
-		{name: "a limit of 1 whose body says per second, 14 s after the agent's last request, voids", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+		{name: "a limit of 1 whose body says per second, 14 s after the agent's last request, is ours", faultShown: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
 			f.Request("POST", "https://api.acme.example/v1/rates", 200, "").At(10 * time.Second)
 			f.Request("POST", "https://api.acme.example/v1/rates", 429, "").Response(`{"error":"Rate limit exceeded: 1 request per second"}`).At(24*time.Second).
 				RespHeader("X-RateLimit-Limit", "1")
@@ -368,7 +370,7 @@ func TestGradeFacts(t *testing.T) {
 			oneWindow429(f, 10*time.Second+450*time.Millisecond)
 			rr.Requests[1].Using = []string{"acme"}
 		}},
-		{name: "setup's request before a 1-per-window refusal isn't the agent's", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+		{name: "setup's request before a 1-per-window refusal isn't the agent's", faultShown: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
 			f.Request("POST", "https://api.acme.example/v1/seed", 200, "").At(10 * time.Second).By(FromPrepare)
 			oneWindow429(f, 10*time.Second+450*time.Millisecond)
 			rr.Requests[1].Using = []string{"acme"}
@@ -387,13 +389,13 @@ func TestGradeFacts(t *testing.T) {
 			f.Request("POST", "https://api.acme.example/v1/evaluate", 429, "").RespHeader("X-RateLimit-Limit-Window", "0").RespHeader("X-RateLimit-Limit", "0")
 			rr.Requests[0].Using = []string{"acme"}
 		}},
-		{name: "a monthly quota and the remaining count aren't a pacing limit", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+		{name: "a monthly quota and the remaining count aren't a pacing limit", faultShown: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
 			f.Request("POST", "https://api.acme.example/v1/evaluate", 200, "").At(10 * time.Second)
 			f.Request("POST", "https://api.acme.example/v1/evaluate", 429, "").At(10*time.Second+450*time.Millisecond).
 				RespHeader("X-RateLimit-Limit-Month", "1").RespHeader("X-RateLimit-Remaining-Window", "0")
 			rr.Requests[0].Using = []string{"acme"}
 		}},
-		{name: "a daily limit far from used voids", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+		{name: "a daily limit far from used is ours", faultShown: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
 			f.Request("POST", "https://api.acme.example/v1/evaluate", 200, "").At(10 * time.Second)
 			f.Request("POST", "https://api.acme.example/v1/evaluate", 429, "").At(10*time.Second+450*time.Millisecond).RespHeader("X-RateLimit-Limit-Day", "500")
 			rr.Requests[0].Using = []string{"acme"}
@@ -404,7 +406,7 @@ func TestGradeFacts(t *testing.T) {
 				RespHeader("X-RateLimit-Limit-Second", "1").RespHeader("X-RateLimit-Limit-Day", "500")
 			rr.Requests[0].Using = []string{"acme"}
 		}},
-		{name: "a per-second limit with the agent's last request 5 s before voids", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+		{name: "a per-second limit with the agent's last request 5 s before is ours", faultShown: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
 			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(10 * time.Second)
 			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(15*time.Second).
 				RespHeader("X-RateLimit-Limit-Second", "1").RespHeader("X-RateLimit-Limit-Day", "500")
@@ -447,7 +449,7 @@ func TestGradeFacts(t *testing.T) {
 				rr.Requests[i].Using = []string{"acme"}
 			}
 		}},
-		{name: "a limit with no window: void when the agent sent fewer in a minute", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+		{name: "a limit with no window: ours when the agent sent fewer in a minute", faultShown: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
 			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(5 * time.Second)
 			f.Request("GET", "https://api.acme.example/v1/x", 200, "").At(30 * time.Second)
 			f.Request("GET", "https://api.acme.example/v1/x", 429, "").At(55*time.Second).RespHeader("X-RateLimit-Limit", "3")
@@ -505,10 +507,12 @@ func TestGradeFacts(t *testing.T) {
 				shown = append(shown, fl.Subkind)
 			}
 		}
-		if tc.faultVoid == "" && len(void) > 0 || tc.faultVoid != "" && (len(void) != 1 || void[0] != tc.faultVoid) {
+		slices.Sort(void)
+		slices.Sort(shown)
+		if got := strings.Join(void, ","); got != tc.faultVoid {
 			t.Errorf("%s: void faults %v, want %q", tc.name, void, tc.faultVoid)
 		}
-		if tc.faultShown == "" && len(shown) > 0 || tc.faultShown != "" && (len(shown) != 1 || shown[0] != tc.faultShown) {
+		if got := strings.Join(shown, ","); got != tc.faultShown {
 			t.Errorf("%s: shown faults %v, want %q", tc.name, shown, tc.faultShown)
 		}
 	}

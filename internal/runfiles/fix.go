@@ -89,6 +89,14 @@ type FixOutput struct {
 	// Pages says whether the candidate's pages (-pages, -pages-url) could reach the candidate
 	// runs; nil without candidate pages, and in a fix.json from before it was read.
 	Pages *FixPagesReach `json:"candidate_pages,omitempty"`
+	// Direction is fix's verdict in a word: "better" or "worse" once the e-value reached
+	// measure.FixStop (20), by the wins against the losses; "not_testable" when Pages.NotTestable
+	// says the candidate's pages reached no counted run (whatever the e-value); else "not_settled".
+	// Empty in a fix.json from before it was written.
+	Direction string `json:"direction,omitempty"`
+	// Partial marks fix.partial.json: what fix saved as its runs finished, before fix.json (a fix
+	// still running, or one stopped before it wrote fix.json). Never set in fix.json.
+	Partial bool `json:"partial,omitempty"`
 }
 
 // FixExposed is the counted pairs whose candidate run fetched a candidate page through sax's proxy:
