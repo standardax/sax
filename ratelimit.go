@@ -230,6 +230,10 @@ func rateLimitsOf(h map[string][]string, body []byte) []statedLimit {
 			}
 		}
 	}
+	// In a fixed order, whatever the header map's: shortest window first, then smallest limit.
+	slices.SortFunc(out, func(a, b statedLimit) int {
+		return cmp.Or(cmp.Compare(a.window, b.window), cmp.Compare(a.limit, b.limit))
+	})
 	return out
 }
 
