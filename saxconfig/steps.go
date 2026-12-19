@@ -612,7 +612,7 @@ func (sr *stepRunner) auth(n *node, cr sax.Credential, headers [][2]string) *ste
 			l.bad(at, "auth client_credentials: credential %q needs a part placed at basic:user (the client ID) and one at basic:password (its secret): the token request sends them as HTTP Basic", cr.Name)
 		}
 		a.tokenURL = exactURL(cc.TokenURL)
-		if a.tokenURL == "" {
+		if a.tokenURL == "" && !l.badTokenURL[cr.Name] {
 			l.bad(at, "auth client_credentials: credential %q's token_url %s is a pattern: a step needs the exact URL it posts to", cr.Name, cc.TokenURL)
 		}
 		ownHeader("Authorization")
@@ -687,6 +687,15 @@ func (sr *stepRunner) checkTemplates(path, s string, header bool) {
 			if !header {
 				sr.l.bad(path, "%s: a credential's value goes only in headers ({{.part}}), where the client swaps it in on the credential's scope", m[0])
 			}
+		case x == "run.id":
+			sr.l.bad(path, "%s: a step set is v1 form, where the run's ID is {{runid}}: write {{runid}}", m[0])
+		case x == "run.date":
+			sr.l.bad(path, "%s: a step set is v1 form, where the run's date is {{run_date}}: write {{run_date}}", m[0])
+		case strings.HasPrefix(x, "setup.") && len(x) > len("setup.") && !header:
+			name := strings.TrimPrefix(x, "setup.")
+			sr.l.bad(path, "%s: a step set is v1 form, where a saved value is {{state %q}} (a setup step saves it with save: [{state: %s, path: <field>}]): write {{state %q}}", m[0], name, name, name)
+		case strings.HasPrefix(x, "setup.") && len(x) > len("setup."):
+			sr.l.bad(path, "%s: a saved value can't go in a header: put it in the step's URL or body as {{state %q}}", m[0], strings.TrimPrefix(x, "setup."))
 		default:
 			sr.l.bad(path, "%s: a step's templates are {{runid}}, {{run_date}}, {{uuid}}, {{state \"k\"}}, {{item}} and {{item.field}}; {{.part}} in headers", m[0])
 		}

@@ -281,7 +281,7 @@ func opName(o *Operation, none string) string {
 func decisions(b *Brief) []string {
 	d := []string{
 		"Which of these jobs would a developer really hand a coding agent? Write each as they would ask it (instructions tasks), rate its realism 1-10 and rewrite anything under 8; the drafts' wording is only a start.",
-		"The key: its variable (api.key), where sax reads the real one (api.secret: a variable name, op:// or gcpsm://, never a value), and its class: test, or live (unsure counts as live). Ask the person; never look for a key.",
+		"The key: its variable (api.key), where sax reads the real one (api.secret: a variable name, op:// or gcpsm://, never a value), and its class: test, or live (unsure counts as live). A client ID and secret traded for a token is one key in keys: with a client_credentials flow (sax help config). Ask the person; never look for a key.",
 		"Every value a fact matches: take it from a named docs page (docs:) and a recorded reference run, never from the spec's examples or a guess.",
 		"Which cases change nothing (guards: [read-only]), and what setup each needs to start from a known object.",
 		"A reference for every case (reference: under reference/): the documented way to do the task.",

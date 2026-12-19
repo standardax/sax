@@ -442,6 +442,7 @@ func worldFindings(c Case) []string {
 	out = append(out, serviceFindings(c)...)
 	out = append(out, templateFindings(c)...)
 	out = append(out, placementFindings(c)...)
+	out = append(out, proxyStartFindings(c)...)
 	out = append(out, guardHeaderFindings(c)...)
 	out = append(out, personFindings(c)...)
 	out = append(out, exerciseFindings(c)...)
@@ -463,6 +464,28 @@ func worldFindings(c Case) []string {
 			}
 		}
 		out = append(out, requirePrefixFindings(c.ID, cr)...)
+	}
+	return out
+}
+
+// proxyStartFindings are what the proxy refuses as it starts (proxy.Config.Validate) that the world
+// alone decides, so validate, record and config check refuse them before a run: a credential the
+// with secrets (or a person's sign-in) and no scope or token URL, which would never be swapped, and two
+// client_credentials credentials sharing a token URL.
+func proxyStartFindings(c Case) []string {
+	var out []string
+	var tus []proxy.TokenURLOf
+	for _, cr := range worldCredSpecs(c.World) {
+		person := cr.Flow == runner.FlowAuthCode || cr.Flow == runner.FlowDeviceCode
+		if cr.Flow != runner.FlowSigning && cr.Flow != runner.FlowMCPOAuth && (len(cr.Secrets) > 0 || person) && len(cr.Scope) == 0 && cr.TokenURL == nil {
+			out = append(out, fmt.Sprintf("%s: credential %s has no Scope: the proxy would never swap it in, and refuses to start; give it the API's hosts (api.acme.example/*)", c.ID, cr.Name))
+		}
+		if cr.Flow == runner.FlowClientCredentials && cr.TokenURL != nil {
+			tus = append(tus, proxy.TokenURLOf{Name: cr.Name, TokenURL: *cr.TokenURL})
+		}
+	}
+	if err := proxy.CheckTokenURLs(tus); err != nil {
+		out = append(out, c.ID+": "+err.Error())
 	}
 	return out
 }

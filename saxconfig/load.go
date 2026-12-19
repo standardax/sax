@@ -248,6 +248,9 @@ type loader struct {
 	scopedAway map[string]bool
 	suiteDef   map[string]*node
 	stepSets   map[string]*node
+	// badTokenURL names the client_credentials credentials whose token_url didn't read (already
+	// reported): a step's auth doesn't report it again.
+	badTokenURL map[string]bool
 	// runObjs are run_objects' kinds by name, in runObjOrd's order.
 	runObjs   map[string]*runObjectKind
 	runObjOrd []string
@@ -310,7 +313,7 @@ func newLoader(root *node, path string, hooks Hooks) *loader {
 	return &loader{root: root, path: path, hooks: hooks, patterns: map[string][]sax.Pattern{},
 		creds: map[string]sax.Credential{}, guards: map[string]sax.Guard{}, guardCases: map[string][]string{}, guardCasesAt: map[string]string{},
 		preflights:  map[string][]preflight.Check{},
-		verifySteps: map[string][]*step{}, tokenSteps: map[string][]string{}, verifySpecs: map[string]map[string]string{}, suiteDef: map[string]*node{}, stepSets: map[string]*node{}, runObjs: map[string]*runObjectKind{}, guardInfo: map[string]guardInfo{}, steps: map[string][]string{}, setupLines: map[string]int{}, compiled: map[string][2][]*step{}}
+		verifySteps: map[string][]*step{}, tokenSteps: map[string][]string{}, verifySpecs: map[string]map[string]string{}, suiteDef: map[string]*node{}, stepSets: map[string]*node{}, badTokenURL: map[string]bool{}, runObjs: map[string]*runObjectKind{}, guardInfo: map[string]guardInfo{}, steps: map[string][]string{}, setupLines: map[string]int{}, compiled: map[string][2][]*step{}}
 }
 
 func (l *loader) bad(path, format string, a ...any) {

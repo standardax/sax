@@ -18,6 +18,8 @@ import (
 	"strings"
 
 	"github.com/standardax/sax/internal/configv2"
+	"github.com/standardax/sax/internal/saxhook"
+	"github.com/standardax/sax/internal/suite"
 	"github.com/standardax/sax/saxconfig"
 )
 
@@ -272,6 +274,20 @@ func downstreamDiagnostics(path string, v int) configv2.Diagnostics {
 	}
 	for _, f := range c.Findings {
 		ds = append(ds, problemDiagnostic(f, "V-FOLDER", configv2.Error, path, exp))
+	}
+	// What a run refuses before it starts for the world's own mistakes (a credential's placements,
+	// its scope, the exercise): record would refuse the case for them, so config check does.
+	if c.Suite != nil {
+		cs := saxhook.Suite(c.Suite)
+		for i, ci := range cs.Cases {
+			where := fmt.Sprintf("cases[%d]", i)
+			if exp != nil {
+				where = fmt.Sprintf("/cases/%d", i)
+			}
+			for _, f := range cs.Engine.WorldFindings(suite.CaseRef{ID: ci.ID}, filepath.Dir(path)) {
+				ds = append(ds, problemDiagnostic(saxconfig.Problem{Path: where, Message: f + " (record refuses the case for it)"}, "V-RUN-REFUSED", configv2.Error, path, exp))
+			}
+		}
 	}
 	// sax-check's own fields: the pick study's repo among them. Its problems are the config's,
 	// placed by the field the loader names ("pick.repo: ...").

@@ -26,6 +26,9 @@ func load(t *testing.T, name string, extra map[string]string) configv2.Diagnosti
 	}
 	dir := t.TempDir()
 	files := map[string]string{"sax.yaml": base + "cases:\n" + cases.String()}
+	if WholeConfig(ex) {
+		files["sax.yaml"] = ex
+	}
 	for k, v := range extra {
 		files[k] = v
 	}

@@ -1683,7 +1683,7 @@ func TestChatRefusals(t *testing.T) {
 func TestChatGiveRefused(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-api03-"+strings.Repeat("k", 40))
 	t.Setenv("OTHER_KEY", "other_REAL_0123456789")
-	other := Credential{Name: "other", Secrets: map[string]string{"key": "OTHER_KEY"}, AgentEnv: map[string]string{"key": "OTHER"}, Placement: map[string][]string{"key": {"header:Authorization"}}}
+	other := Credential{Name: "other", Secrets: map[string]string{"key": "OTHER_KEY"}, AgentEnv: map[string]string{"key": "OTHER"}, Placement: map[string][]string{"key": {"header:Authorization"}}, Scope: []Pattern{Host("api.other.example").Any()}}
 	notes := &Credential{Name: "notes", Secrets: map[string]string{"key": "OTHER_KEY"}, AgentEnv: map[string]string{"key": "NOTES"},
 		Scope: []Pattern{Host("api.notes.test").Any()}, Placement: map[string][]string{"key": {"header:Authorization"}}}
 	for name, drive := range map[string]func(d *Driver){

@@ -129,6 +129,14 @@ func (e *engine) Refusals(ref suite.CaseRef, in suite.RefusalInput) error {
 	return nil
 }
 
+func (e *engine) WorldFindings(ref suite.CaseRef, suiteDir string) []string {
+	c, err := caseOf(e.in(suiteDir), ref)
+	if err != nil {
+		return []string{err.Error()}
+	}
+	return append(worldFindings(*c), localFindings(*c)...)
+}
+
 // Judged reports whether a case's Check judges anything, and whether its judged assertions decide.
 func (e *engine) Judged(ref suite.CaseRef, suiteDir string) (judged, deciding bool) {
 	s := e.in(suiteDir)
