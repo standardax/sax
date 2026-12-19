@@ -1,0 +1,85 @@
+build/send-offer · use · claude-code · saved runs/20261218-1750-fix-build-send-offer/ · spent $19.80 (est $10.24–$25.60, cap $26.00) · 1 h 32 min
+
+pairs
+pair │ live │ your change │ outcome       │ E
+─────┼──────┼─────────────┼───────────────┼─────
+1    │ pass │ pass        │ both pass     │ 1.00
+    evidence: baseline/0/ candidate/0/
+2    │ fail │ pass        │ change better │ 1.00
+    live: status draft, expected completed
+    evidence: baseline/1/ candidate/1/
+3    │ fail │ fail        │ both fail     │ 1.00
+    live: status draft, expected completed
+    your change: status draft, expected completed
+    evidence: baseline/2/ candidate/2/
+4    │ pass │ fail        │ live better   │ 0.67
+    your change: status draft, expected completed
+    evidence: baseline/3/ candidate/3/
+5    │ fail │ pass        │ change better │ 0.67
+    live: status draft, expected completed
+    evidence: baseline/4/ candidate/4/
+6    │ pass │ pass        │ both pass     │ 0.67
+    evidence: baseline/5/ candidate/5/
+7    │ fail │ pass        │ change better │ 0.80
+    live: status draft, expected completed
+    evidence: baseline/6/ candidate/6/
+8    │ fail │ fail        │ both fail     │ 0.80
+    live: status draft, expected completed
+    your change: status draft, expected completed
+    evidence: baseline/7/ candidate/7/
+9    │ pass │ pass        │ both pass     │ 0.80
+    evidence: baseline/8/ candidate/8/
+10   │ pass │ fail        │ live better   │ 0.53
+    your change: status draft, expected completed
+    evidence: baseline/9/ candidate/9/
+11   │ fail │ pass        │ change better │ 0.61
+    live: status draft, expected completed
+    evidence: baseline/10/ candidate/10/
+12   │ pass │ pass        │ both pass     │ 0.61
+    evidence: baseline/11/ candidate/11/
+13   │ fail │ fail        │ both fail     │ 0.61
+    live: status draft, expected completed
+    your change: status draft, expected completed
+    evidence: baseline/12/ candidate/12/
+14   │ fail │ pass        │ change better │ 0.76
+    live: status draft, expected completed
+    evidence: baseline/13/ candidate/13/
+15   │ pass │ pass        │ both pass     │ 0.76
+    evidence: baseline/14/ candidate/14/
+16   │ pass │ fail        │ live better   │ 0.51
+    your change: status draft, expected completed
+    evidence: baseline/15/ candidate/15/
+17   │ fail │ fail        │ both fail     │ 0.51
+    live: status draft, expected completed
+    your change: status draft, expected completed
+    evidence: baseline/16/ candidate/16/
+18   │ pass │ pass        │ both pass     │ 0.51
+    evidence: baseline/17/ candidate/17/
+19   │ fail │ pass        │ change better │ 0.61
+    live: status draft, expected completed
+    evidence: baseline/18/ candidate/18/
+20   │ fail │ fail        │ both fail     │ 0.61
+    live: status draft, expected completed
+    your change: status draft, expected completed
+    evidence: baseline/19/ candidate/19/
+
+result
+  change: --pages https://vellumtide.example/ from ../docs-site/out-b (differs: /docs/quickstart)
+  not settled after 20 pairs (-n 20): E = 0.61 < 20 (paired Beta-Binomial e-value over discordant
+    pairs)
+  your change passed 12 of 20 · live passed 9 of 20 · change better 6, live better 3
+  every candidate run fetched the changed pages (20 of 20, through the proxy)
+  sax can't tell from these pairs whether this change makes build/send-offer pass more often
+
+not tested  use: sign up (a test key was given) · codex (--harness claude-code) · other cases (fix
+            runs one case)
+
+next (available actions, with cost)
+command                                                │ what                                    │ cost
+───────────────────────────────────────────────────────┼─────────────────────────────────────────┼──────────────
+sax report runs/20261218-1750-fix-build-send-offer/    │ one pair's evidence                     │ free
+  --pair <n>                                           │                                         │
+sax fix build/send-offer --harness claude-code --pages │ the same, up to 40 pairs ($1.28 a pair) │ $10.24–$51.20
+  https://vellumtide.example/=../docs-site/out-b -n 40 │                                         │
+  --max-usd <cap>                                      │                                         │
+exit 0

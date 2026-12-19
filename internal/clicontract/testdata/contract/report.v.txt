@@ -1,0 +1,55 @@
+runs/20261218-1530-use/ --case build/send-offer · use · claude-code, codex · nothing saved · spent $0.00 (est $0.00, cap —) · 1 s
+
+stages
+stage        │ tested                           │ pass │ fail │ void │ not graded │ not tested
+─────────────┼──────────────────────────────────┼──────┼──────┼──────┼────────────┼───────────
+use          │ 6 attempts, 1 case               │ 1    │ 4    │ 1    │ 0          │ 0
+  └ sign up  │ not tested: a test key was given │ —    │ —    │ —    │ —          │ 6
+  └ connect  │ 5 graded attempts                │ 4    │ 1    │ —    │ —          │ —
+  └ the work │ 5 graded attempts                │ 1    │ 4    │ —    │ —          │ —
+  └ rates    │ fail 4/5 (80%)                   │ —    │ —    │ —    │ —          │ —
+
+cases
+case             │ pass │ fail │ void │ not graded │ not tested
+─────────────────┼──────┼──────┼──────┼────────────┼───────────
+build/send-offer │ 1    │ 4    │ 1    │ 0          │ 0
+    graded by sax 0.3.0's checks (current) · judge anthropic/claude-opus-5-5, 3 samples; 5 judged, 3
+      by the agent's own model
+    advice: tried /v0/* in 3 of 5 graded
+    evidence: build/send-offer/ build/send-offer/claude-code-1/requests.jsonl#req:11
+      build/send-offer/codex-1/requests.jsonl#req:7
+
+attempts
+attempt       │ state
+──────────────┼──────
+claude-code-1 │ fail
+    status draft, expected completed
+    evidence: build/send-offer/claude-code-1/state.jsonl#state:after
+      build/send-offer/claude-code-1/exercise.jsonl#ex:3
+claude-code-2 │ pass
+    app_calls held · status completed · criteria pass, 3 of 3
+    evidence: build/send-offer/claude-code-2/exercise.jsonl#ex:3
+      build/send-offer/claude-code-2/state.jsonl#state:after
+claude-code-3 │ fail
+    no request to Vellumtide in the exercise (14 requests)
+    evidence: build/send-offer/claude-code-3/
+codex-1       │ fail
+    status draft, expected completed
+    evidence: build/send-offer/codex-1/state.jsonl#state:after
+codex-2       │ fail
+    status draft, expected completed
+    evidence: build/send-offer/codex-2/state.jsonl#state:after
+codex-3       │ void
+    infra: the exercise's start was killed (exit 137)
+    evidence: build/send-offer/codex-3/
+
+not tested  find, pick (this run ran use only) · use: sign up (a test key was given)
+
+next (available actions, with cost)
+command                                                 │ what                                             │ cost
+────────────────────────────────────────────────────────┼──────────────────────────────────────────────────┼──────────────
+sax fix build/send-offer --harness claude-code --pages  │ paired runs, live vs your change, until settled  │ $10.24–$25.60
+  https://vellumtide.example/=<dir|url> --max-usd <cap> │   ($1.28 a pair, 8 to 20 pairs)                  │
+sax fix build/send-offer --harness codex --pages        │ paired runs on codex, live vs your change, until │ $7.04–$17.60
+  https://vellumtide.example/=<dir|url> --max-usd <cap> │   settled ($0.88 a pair, 8 to 20 pairs)          │
+exit 0

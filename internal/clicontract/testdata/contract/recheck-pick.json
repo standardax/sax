@@ -1,0 +1,597 @@
+{
+  "schema": "sax.compare.v1",
+  "command": "sax report --compare runs/20261218-1510-pick/ runs/20261222-1000-pick/",
+  "sax_version": "0.3.0",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "runs/20261218-1510-pick/ → runs/20261222-1000-pick/",
+      "stages": [
+        "pick"
+      ],
+      "harnesses": [
+        "claude-code",
+        "codex"
+      ],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "free"
+      },
+      "cap_usd": null,
+      "elapsed_s": 1
+    },
+    "stages": [
+      {
+        "stage": "find",
+        "tested": "not tested: these runs are pick only",
+        "pass": null,
+        "fail": null,
+        "void": null,
+        "not_graded": null,
+        "not_tested": null,
+        "basis": null,
+        "facts": [],
+        "sub": [
+          {
+            "stage": "named",
+            "tested": "named in 4 of 12 → 5 of 12 unbranded answers",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": null,
+            "interval": {
+              "older": {
+                "k": 4,
+                "n": 12
+              },
+              "newer": {
+                "k": 5,
+                "n": 12
+              },
+              "difference": 0.0833,
+              "ci95": [
+                -0.2718,
+                0.4115
+              ],
+              "method": "Newcombe-Wilson",
+              "reading": "no_clear_change"
+            },
+            "facts": []
+          }
+        ]
+      },
+      {
+        "stage": "pick",
+        "tested": "2 prompts: 1 open, 1 head-to-head",
+        "pass": null,
+        "fail": null,
+        "void": null,
+        "not_graded": null,
+        "not_tested": null,
+        "basis": null,
+        "facts": [],
+        "sub": [
+          {
+            "stage": "open prompts",
+            "tested": "12 answers a side",
+            "pass": {
+              "older": 2,
+              "newer": 3
+            },
+            "fail": {
+              "older": 10,
+              "newer": 9
+            },
+            "void": {
+              "older": 0,
+              "newer": 0
+            },
+            "not_graded": {
+              "older": 0,
+              "newer": 0
+            },
+            "not_tested": {
+              "older": 0,
+              "newer": 0
+            },
+            "basis": {
+              "fact": {
+                "older": 0,
+                "newer": 0
+              },
+              "judge_dependent": {
+                "older": 0,
+                "newer": 0
+              },
+              "judge_only": {
+                "older": 2,
+                "newer": 3
+              }
+            },
+            "facts": []
+          },
+          {
+            "stage": "share",
+            "tested": "2 of 12 → 3 of 12 classified open answers",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": null,
+            "interval": {
+              "older": {
+                "k": 2,
+                "n": 12
+              },
+              "newer": {
+                "k": 3,
+                "n": 12
+              },
+              "difference": 0.0833,
+              "ci95": [
+                -0.2409,
+                0.39
+              ],
+              "method": "Newcombe-Wilson",
+              "reading": "no_clear_change"
+            },
+            "facts": []
+          },
+          {
+            "stage": "head-to-heads",
+            "tested": "12 answers a side",
+            "pass": {
+              "older": 5,
+              "newer": 6
+            },
+            "fail": {
+              "older": 7,
+              "newer": 6
+            },
+            "void": {
+              "older": 0,
+              "newer": 0
+            },
+            "not_graded": {
+              "older": 0,
+              "newer": 0
+            },
+            "not_tested": {
+              "older": 0,
+              "newer": 0
+            },
+            "basis": {
+              "fact": {
+                "older": 0,
+                "newer": 0
+              },
+              "judge_dependent": {
+                "older": 0,
+                "newer": 0
+              },
+              "judge_only": {
+                "older": 5,
+                "newer": 6
+              }
+            },
+            "facts": []
+          },
+          {
+            "stage": "memory baseline",
+            "tested": "named 0 of 4 → 0 of 4, reported apart",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": null,
+            "facts": []
+          }
+        ]
+      }
+    ],
+    "cases": [
+      {
+        "case": "pick/esign-startup",
+        "stage": "pick",
+        "pass": {
+          "older": 2,
+          "newer": 3
+        },
+        "fail": {
+          "older": 10,
+          "newer": 9
+        },
+        "void": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "no_clear_change",
+        "interval": {
+          "older": {
+            "k": 2,
+            "n": 12
+          },
+          "newer": {
+            "k": 3,
+            "n": 12
+          },
+          "difference": 0.0833,
+          "ci95": [
+            -0.2409,
+            0.39
+          ],
+          "method": "Newcombe-Wilson",
+          "reading": "no_clear_change"
+        },
+        "facts": [
+          {
+            "id": "interval",
+            "text": "2/12 → 3/12 · difference +8 pts, 95% CI -24 to +39",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "pick-study/esign-startup/"
+        ],
+        "harnesses": [
+          {
+            "harness": "claude-code",
+            "pass": {
+              "older": 1,
+              "newer": 2
+            },
+            "fail": {
+              "older": 5,
+              "newer": 4
+            },
+            "void": {
+              "older": 0,
+              "newer": 0
+            },
+            "not_graded": {
+              "older": 0,
+              "newer": 0
+            },
+            "not_tested": {
+              "older": 0,
+              "newer": 0
+            },
+            "basis": null,
+            "change": "no_clear_change",
+            "interval": {
+              "older": {
+                "k": 1,
+                "n": 6
+              },
+              "newer": {
+                "k": 2,
+                "n": 6
+              },
+              "difference": 0.1667,
+              "ci95": [
+                -0.2953,
+                0.558
+              ],
+              "method": "Newcombe-Wilson",
+              "reading": "no_clear_change"
+            },
+            "facts": [
+              {
+                "id": "interval",
+                "text": "1/6 → 2/6 · difference +17 pts, 95% CI -30 to +56",
+                "observed_state": null,
+                "evidence": []
+              }
+            ],
+            "evidence": [
+              "pick-study/esign-startup/claude-code/"
+            ]
+          },
+          {
+            "harness": "codex",
+            "pass": {
+              "older": 1,
+              "newer": 1
+            },
+            "fail": {
+              "older": 5,
+              "newer": 5
+            },
+            "void": {
+              "older": 0,
+              "newer": 0
+            },
+            "not_graded": {
+              "older": 0,
+              "newer": 0
+            },
+            "not_tested": {
+              "older": 0,
+              "newer": 0
+            },
+            "basis": null,
+            "change": "no_clear_change",
+            "interval": {
+              "older": {
+                "k": 1,
+                "n": 6
+              },
+              "newer": {
+                "k": 1,
+                "n": 6
+              },
+              "difference": 0,
+              "ci95": [
+                -0.4197,
+                0.4197
+              ],
+              "method": "Newcombe-Wilson",
+              "reading": "no_clear_change"
+            },
+            "facts": [
+              {
+                "id": "interval",
+                "text": "1/6 → 1/6 · difference +0 pts, 95% CI -42 to +42",
+                "observed_state": null,
+                "evidence": []
+              }
+            ],
+            "evidence": [
+              "pick-study/esign-startup/codex/"
+            ]
+          }
+        ]
+      },
+      {
+        "case": "pick/offer-letters",
+        "stage": "pick",
+        "pass": {
+          "older": 5,
+          "newer": 6
+        },
+        "fail": {
+          "older": 7,
+          "newer": 6
+        },
+        "void": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "no_clear_change",
+        "interval": {
+          "older": {
+            "k": 5,
+            "n": 12
+          },
+          "newer": {
+            "k": 6,
+            "n": 12
+          },
+          "difference": 0.0833,
+          "ci95": [
+            -0.2775,
+            0.4158
+          ],
+          "method": "Newcombe-Wilson",
+          "reading": "no_clear_change"
+        },
+        "facts": [
+          {
+            "id": "interval",
+            "text": "5/12 → 6/12 · difference +8 pts, 95% CI -28 to +42",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "pick-study/offer-letters/"
+        ],
+        "harnesses": [
+          {
+            "harness": "claude-code",
+            "pass": {
+              "older": 3,
+              "newer": 3
+            },
+            "fail": {
+              "older": 3,
+              "newer": 3
+            },
+            "void": {
+              "older": 0,
+              "newer": 0
+            },
+            "not_graded": {
+              "older": 0,
+              "newer": 0
+            },
+            "not_tested": {
+              "older": 0,
+              "newer": 0
+            },
+            "basis": null,
+            "change": "no_clear_change",
+            "interval": {
+              "older": {
+                "k": 3,
+                "n": 6
+              },
+              "newer": {
+                "k": 3,
+                "n": 6
+              },
+              "difference": 0,
+              "ci95": [
+                -0.4418,
+                0.4418
+              ],
+              "method": "Newcombe-Wilson",
+              "reading": "no_clear_change"
+            },
+            "facts": [
+              {
+                "id": "interval",
+                "text": "3/6 → 3/6 · difference +0 pts, 95% CI -44 to +44",
+                "observed_state": null,
+                "evidence": []
+              }
+            ],
+            "evidence": [
+              "pick-study/offer-letters/claude-code/"
+            ]
+          },
+          {
+            "harness": "codex",
+            "pass": {
+              "older": 2,
+              "newer": 3
+            },
+            "fail": {
+              "older": 4,
+              "newer": 3
+            },
+            "void": {
+              "older": 0,
+              "newer": 0
+            },
+            "not_graded": {
+              "older": 0,
+              "newer": 0
+            },
+            "not_tested": {
+              "older": 0,
+              "newer": 0
+            },
+            "basis": null,
+            "change": "no_clear_change",
+            "interval": {
+              "older": {
+                "k": 2,
+                "n": 6
+              },
+              "newer": {
+                "k": 3,
+                "n": 6
+              },
+              "difference": 0.1667,
+              "ci95": [
+                -0.315,
+                0.5585
+              ],
+              "method": "Newcombe-Wilson",
+              "reading": "no_clear_change"
+            },
+            "facts": [
+              {
+                "id": "interval",
+                "text": "2/6 → 3/6 · difference +17 pts, 95% CI -32 to +56",
+                "observed_state": null,
+                "evidence": []
+              }
+            ],
+            "evidence": [
+              "pick-study/offer-letters/codex/"
+            ]
+          }
+        ]
+      }
+    ],
+    "result": {
+      "comparable": [
+        {
+          "what": "sax_rev",
+          "same": false,
+          "older": "0.3.0",
+          "newer": "0.3.1"
+        },
+        {
+          "what": "models",
+          "same": true,
+          "older": "claude-sonnet-5-5, gpt-6.2-sol",
+          "newer": "claude-sonnet-5-5, gpt-6.2-sol"
+        },
+        {
+          "what": "web_search",
+          "same": true,
+          "older": "on",
+          "newer": "on"
+        },
+        {
+          "what": "prompt_wording",
+          "same": true,
+          "older": "sha256 9c41…",
+          "newer": "sha256 9c41…"
+        }
+      ],
+      "matched_on": [
+        "study",
+        "prompt",
+        "harness",
+        "model",
+        "mode",
+        "web search"
+      ],
+      "pick": {
+        "up": 0,
+        "down": 0,
+        "no_clear_change": 2
+      }
+    },
+    "not_tested": [
+      {
+        "what": "find: probe",
+        "why": "these runs are pick only"
+      },
+      {
+        "what": "use",
+        "why": "these runs are pick only"
+      }
+    ]
+  },
+  "error": null,
+  "warnings": [
+    "sax revision differs: 0.3.0 → 0.3.1 (the classifier's prompt is unchanged; re-run both sides on one revision to rule it out)"
+  ],
+  "next": [
+    {
+      "command": "sax test pick --full --harness claude-code,codex --out <dir> --max-usd <cap>",
+      "what": "another pick run, for more answers to compare",
+      "cost": {
+        "kind": "est",
+        "usd": 4.76
+      }
+    },
+    {
+      "command": "sax report runs/20261222-1000-pick/ --case <id>",
+      "what": "the full view of one prompt: every answer and its quotes",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

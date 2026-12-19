@@ -1,0 +1,113 @@
+{
+  "schema": "sax.doctor.v1",
+  "command": "sax doctor",
+  "sax_version": "0.3.0",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "this machine, sax.yaml",
+      "stages": [
+        "find",
+        "pick",
+        "use"
+      ],
+      "harnesses": [
+        "claude-code",
+        "codex"
+      ],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "free"
+      },
+      "cap_usd": null,
+      "elapsed_s": 3
+    },
+    "checks": [
+      {
+        "check": "docker",
+        "state": "ok",
+        "detail": "Docker 28.1 running · 14 GB free"
+      },
+      {
+        "check": "images",
+        "state": "ok",
+        "detail": "sax-agent:0.3.0 (claude-code 2.1.335, codex 0.98.0) · sax-proxy:0.3.0"
+      },
+      {
+        "check": "proxy",
+        "state": "ok",
+        "detail": "built (sax 0.3.0)"
+      },
+      {
+        "check": "ANTHROPIC_API_KEY",
+        "state": "ok",
+        "detail": "claude-code · judge (anthropic/claude-opus-5-5) · pick classifier"
+      },
+      {
+        "check": "OPENAI_API_KEY",
+        "state": "ok",
+        "detail": "codex"
+      },
+      {
+        "check": "VELLUMTIDE_TEST_KEY",
+        "state": "ok",
+        "detail": "api.secret · class test · starts with vt_test_ (never printed)"
+      },
+      {
+        "check": "sax.lock",
+        "state": "warn",
+        "detail": "missing: images, models and the judge aren't pinned",
+        "fix": "sax config pin"
+      },
+      {
+        "check": "stage find",
+        "state": "ok",
+        "detail": "ready"
+      },
+      {
+        "check": "stage pick",
+        "state": "ok",
+        "detail": "ready"
+      },
+      {
+        "check": "stage use",
+        "state": "ok",
+        "detail": "ready"
+      }
+    ],
+    "not_tested": [
+      {
+        "what": "the agents themselves",
+        "why": "doctor runs nothing; --test-run sends each one a one-line prompt"
+      }
+    ]
+  },
+  "error": null,
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax config pin",
+      "what": "write sax.lock: pin images, models and the judge",
+      "cost": {
+        "kind": "free"
+      }
+    },
+    {
+      "command": "sax doctor --test-run",
+      "what": "one one-line prompt to each agent",
+      "cost": {
+        "kind": "est",
+        "usd": 0.02
+      }
+    },
+    {
+      "command": "sax validate",
+      "what": "check sax.yaml, offline",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

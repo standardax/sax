@@ -1,0 +1,28 @@
+this machine, sax.yaml · find, pick, use · claude-code, codex · nothing saved · spent $0.00 (est $0.00, cap —) · 3 s
+
+checks
+check               │ state │ detail                                                 │ fix
+────────────────────┼───────┼────────────────────────────────────────────────────────┼───────────────
+docker              │ ok    │ Docker 28.1 running · 14 GB free                       │ —
+images              │ ok    │ sax-agent:0.3.0 (claude-code 2.1.335, codex 0.98.0) ·  │ —
+                    │       │   sax-proxy:0.3.0                                      │
+proxy               │ ok    │ built (sax 0.3.0)                                      │ —
+ANTHROPIC_API_KEY   │ ok    │ claude-code · judge (anthropic/claude-opus-5-5) · pick │ —
+                    │       │   classifier                                           │
+OPENAI_API_KEY      │ ok    │ codex                                                  │ —
+VELLUMTIDE_TEST_KEY │ ok    │ api.secret · class test · starts with vt_test_ (never  │ —
+                    │       │   printed)                                             │
+sax.lock            │ warn  │ missing: images, models and the judge aren't pinned    │ sax config pin
+stage find          │ ok    │ ready                                                  │ —
+stage pick          │ ok    │ ready                                                  │ —
+stage use           │ ok    │ ready                                                  │ —
+
+not tested  the agents themselves (doctor runs nothing; --test-run sends each one a one-line prompt)
+
+next (available actions, with cost)
+command               │ what                                             │ cost
+──────────────────────┼──────────────────────────────────────────────────┼──────────
+sax config pin        │ write sax.lock: pin images, models and the judge │ free
+sax doctor --test-run │ one one-line prompt to each agent                │ est $0.02
+sax validate          │ check sax.yaml, offline                          │ free
+exit 0

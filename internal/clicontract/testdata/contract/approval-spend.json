@@ -1,0 +1,64 @@
+{
+  "schema": "sax.test.v1",
+  "command": "sax test pick --full --harness claude-code,codex --max-usd 2 --non-interactive",
+  "sax_version": "0.3.0",
+  "ok": false,
+  "exit": 2,
+  "data": {
+    "header": {
+      "subject": "sax.yaml",
+      "stages": [
+        "pick"
+      ],
+      "harnesses": [
+        "claude-code",
+        "codex"
+      ],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "est",
+        "usd": 4.76
+      },
+      "cap_usd": 2,
+      "elapsed_s": 0
+    },
+    "approval": {
+      "kind": "spend",
+      "notice": "est $4.76 for 24 pick runs and their classifier is over --max-usd 2 ($2.00).\nrun again with a cap of at least $4.76 to spend it.",
+      "required_flags": [
+        "--max-usd <cap>"
+      ],
+      "codes": [],
+      "est": {
+        "kind": "est",
+        "usd": 4.76
+      },
+      "cap_flag": "--max-usd <cap>"
+    },
+    "not_tested": [
+      {
+        "what": "everything",
+        "why": "waiting for a person's answer: nothing ran"
+      }
+    ]
+  },
+  "error": {
+    "type": "approval",
+    "code": "R-APPROVAL",
+    "message": "est $4.76 is over the cap of $2.00",
+    "where": "--max-usd 2",
+    "hints": [],
+    "exit": 2
+  },
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax test pick --full --harness claude-code,codex --dry-run",
+      "what": "the plan and its estimate",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

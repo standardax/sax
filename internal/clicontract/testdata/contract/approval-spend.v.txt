@@ -1,0 +1,19 @@
+sax.yaml · pick · claude-code, codex · nothing saved · spent $0.00 (est $4.76, cap $2.00) · 0 s
+
+approval
+  est $4.76 for 24 pick runs and their classifier is over --max-usd 2 ($2.00).
+  run again with a cap of at least $4.76 to spend it.
+  answer with: --max-usd <cap>
+
+error
+code       │ where       │ message
+───────────┼─────────────┼───────────────────────────────────
+R-APPROVAL │ --max-usd 2 │ est $4.76 is over the cap of $2.00
+
+not tested  everything (waiting for a person's answer: nothing ran)
+
+next (available actions, with cost)
+command                                                    │ what                      │ cost
+───────────────────────────────────────────────────────────┼───────────────────────────┼─────
+sax test pick --full --harness claude-code,codex --dry-run │ the plan and its estimate │ free
+exit 2

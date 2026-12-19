@@ -1,0 +1,18 @@
+sax.yaml · use · claude-code, codex · nothing saved · spent $0.00 (est $0.00, cap —) · 0 s
+
+error
+code          │ where                     │ message
+──────────────┼───────────────────────────┼────────────────────────────────────────────────────────────────────────
+E-KEY-NOT-SET │ sax.yaml:10:11 api.secret │ api.secret names VELLUMTIDE_TEST_KEY, which isn't set.
+              │                           │ hint: set VELLUMTIDE_TEST_KEY to a vt_test_ key, or point api.secret at
+              │                           │   op://… or gcpsm://…
+              │                           │ hint: sax doctor --for use checks every key without running anything
+
+not tested  everything (refused before any run started)
+
+next (available actions, with cost)
+command              │ what                                               │ cost
+─────────────────────┼────────────────────────────────────────────────────┼─────
+sax doctor --for use │ checks what use needs: Docker, images, model keys, │ free
+                     │   VELLUMTIDE_TEST_KEY                              │
+exit 1

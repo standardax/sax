@@ -1,0 +1,549 @@
+{
+  "schema": "sax.fix.v1",
+  "command": "sax fix build/send-offer --harness claude-code --pages https://vellumtide.example/=../docs-site/out-b --max-usd 26",
+  "sax_version": "0.3.0",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "build/send-offer",
+      "stages": [
+        "use"
+      ],
+      "harnesses": [
+        "claude-code"
+      ],
+      "saved": "runs/20261218-1750-fix-build-send-offer/",
+      "spent_usd": 19.8,
+      "est": {
+        "kind": "range",
+        "min_usd": 10.24,
+        "max_usd": 25.6
+      },
+      "cap_usd": 26,
+      "elapsed_s": 5520
+    },
+    "pairs": [
+      {
+        "pair": 1,
+        "live": "pass",
+        "your_change": "pass",
+        "outcome": "both_pass",
+        "e": 1,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 2,
+          "judge_only": 0
+        },
+        "facts": [],
+        "evidence": [
+          "baseline/0/",
+          "candidate/0/"
+        ]
+      },
+      {
+        "pair": 2,
+        "live": "fail",
+        "your_change": "pass",
+        "outcome": "change_better",
+        "e": 1,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 1,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: status draft, expected completed",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/1/",
+          "candidate/1/"
+        ]
+      },
+      {
+        "pair": 3,
+        "live": "fail",
+        "your_change": "fail",
+        "outcome": "both_fail",
+        "e": 1,
+        "basis": null,
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: status draft, expected completed",
+            "observed_state": null,
+            "evidence": []
+          },
+          {
+            "id": "your_change",
+            "text": "your change: status draft, expected completed",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/2/",
+          "candidate/2/"
+        ]
+      },
+      {
+        "pair": 4,
+        "live": "pass",
+        "your_change": "fail",
+        "outcome": "live_better",
+        "e": 0.67,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 1,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "your_change",
+            "text": "your change: status draft, expected completed",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/3/",
+          "candidate/3/"
+        ]
+      },
+      {
+        "pair": 5,
+        "live": "fail",
+        "your_change": "pass",
+        "outcome": "change_better",
+        "e": 0.67,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 1,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: status draft, expected completed",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/4/",
+          "candidate/4/"
+        ]
+      },
+      {
+        "pair": 6,
+        "live": "pass",
+        "your_change": "pass",
+        "outcome": "both_pass",
+        "e": 0.67,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 2,
+          "judge_only": 0
+        },
+        "facts": [],
+        "evidence": [
+          "baseline/5/",
+          "candidate/5/"
+        ]
+      },
+      {
+        "pair": 7,
+        "live": "fail",
+        "your_change": "pass",
+        "outcome": "change_better",
+        "e": 0.8,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 1,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: status draft, expected completed",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/6/",
+          "candidate/6/"
+        ]
+      },
+      {
+        "pair": 8,
+        "live": "fail",
+        "your_change": "fail",
+        "outcome": "both_fail",
+        "e": 0.8,
+        "basis": null,
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: status draft, expected completed",
+            "observed_state": null,
+            "evidence": []
+          },
+          {
+            "id": "your_change",
+            "text": "your change: status draft, expected completed",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/7/",
+          "candidate/7/"
+        ]
+      },
+      {
+        "pair": 9,
+        "live": "pass",
+        "your_change": "pass",
+        "outcome": "both_pass",
+        "e": 0.8,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 2,
+          "judge_only": 0
+        },
+        "facts": [],
+        "evidence": [
+          "baseline/8/",
+          "candidate/8/"
+        ]
+      },
+      {
+        "pair": 10,
+        "live": "pass",
+        "your_change": "fail",
+        "outcome": "live_better",
+        "e": 0.53,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 1,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "your_change",
+            "text": "your change: status draft, expected completed",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/9/",
+          "candidate/9/"
+        ]
+      },
+      {
+        "pair": 11,
+        "live": "fail",
+        "your_change": "pass",
+        "outcome": "change_better",
+        "e": 0.61,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 1,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: status draft, expected completed",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/10/",
+          "candidate/10/"
+        ]
+      },
+      {
+        "pair": 12,
+        "live": "pass",
+        "your_change": "pass",
+        "outcome": "both_pass",
+        "e": 0.61,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 2,
+          "judge_only": 0
+        },
+        "facts": [],
+        "evidence": [
+          "baseline/11/",
+          "candidate/11/"
+        ]
+      },
+      {
+        "pair": 13,
+        "live": "fail",
+        "your_change": "fail",
+        "outcome": "both_fail",
+        "e": 0.61,
+        "basis": null,
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: status draft, expected completed",
+            "observed_state": null,
+            "evidence": []
+          },
+          {
+            "id": "your_change",
+            "text": "your change: status draft, expected completed",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/12/",
+          "candidate/12/"
+        ]
+      },
+      {
+        "pair": 14,
+        "live": "fail",
+        "your_change": "pass",
+        "outcome": "change_better",
+        "e": 0.76,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 1,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: status draft, expected completed",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/13/",
+          "candidate/13/"
+        ]
+      },
+      {
+        "pair": 15,
+        "live": "pass",
+        "your_change": "pass",
+        "outcome": "both_pass",
+        "e": 0.76,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 2,
+          "judge_only": 0
+        },
+        "facts": [],
+        "evidence": [
+          "baseline/14/",
+          "candidate/14/"
+        ]
+      },
+      {
+        "pair": 16,
+        "live": "pass",
+        "your_change": "fail",
+        "outcome": "live_better",
+        "e": 0.51,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 1,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "your_change",
+            "text": "your change: status draft, expected completed",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/15/",
+          "candidate/15/"
+        ]
+      },
+      {
+        "pair": 17,
+        "live": "fail",
+        "your_change": "fail",
+        "outcome": "both_fail",
+        "e": 0.51,
+        "basis": null,
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: status draft, expected completed",
+            "observed_state": null,
+            "evidence": []
+          },
+          {
+            "id": "your_change",
+            "text": "your change: status draft, expected completed",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/16/",
+          "candidate/16/"
+        ]
+      },
+      {
+        "pair": 18,
+        "live": "pass",
+        "your_change": "pass",
+        "outcome": "both_pass",
+        "e": 0.51,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 2,
+          "judge_only": 0
+        },
+        "facts": [],
+        "evidence": [
+          "baseline/17/",
+          "candidate/17/"
+        ]
+      },
+      {
+        "pair": 19,
+        "live": "fail",
+        "your_change": "pass",
+        "outcome": "change_better",
+        "e": 0.61,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 1,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: status draft, expected completed",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/18/",
+          "candidate/18/"
+        ]
+      },
+      {
+        "pair": 20,
+        "live": "fail",
+        "your_change": "fail",
+        "outcome": "both_fail",
+        "e": 0.61,
+        "basis": null,
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: status draft, expected completed",
+            "observed_state": null,
+            "evidence": []
+          },
+          {
+            "id": "your_change",
+            "text": "your change: status draft, expected completed",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/19/",
+          "candidate/19/"
+        ]
+      }
+    ],
+    "result": {
+      "direction": "not_settled",
+      "settled": false,
+      "not_testable": false,
+      "partial": false,
+      "pairs": 20,
+      "e": 0.61,
+      "settles_at": 20,
+      "max_pairs": 20,
+      "statistic": "paired Beta-Binomial e-value",
+      "your_change": {
+        "pass": 12,
+        "of": 20
+      },
+      "live": {
+        "pass": 9,
+        "of": 20
+      },
+      "discordant": {
+        "change_better": 6,
+        "live_better": 3
+      },
+      "change": {
+        "pages": "https://vellumtide.example/",
+        "from": "../docs-site/out-b",
+        "differs": [
+          "/docs/quickstart"
+        ]
+      },
+      "pages_exposure": {
+        "fetched": 20,
+        "runs": 20,
+        "web_tools": false,
+        "hosts": [
+          "vellumtide.example"
+        ]
+      }
+    },
+    "not_tested": [
+      {
+        "what": "use: sign up",
+        "why": "a test key was given"
+      },
+      {
+        "what": "codex",
+        "why": "--harness claude-code"
+      },
+      {
+        "what": "other cases",
+        "why": "fix runs one case"
+      }
+    ]
+  },
+  "error": null,
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax report runs/20261218-1750-fix-build-send-offer/ --pair <n>",
+      "what": "one pair's evidence",
+      "cost": {
+        "kind": "free"
+      }
+    },
+    {
+      "command": "sax fix build/send-offer --harness claude-code --pages https://vellumtide.example/=../docs-site/out-b -n 40 --max-usd <cap>",
+      "what": "the same, up to 40 pairs ($1.28 a pair)",
+      "cost": {
+        "kind": "range",
+        "min_usd": 10.24,
+        "max_usd": 51.2
+      }
+    }
+  ]
+}
