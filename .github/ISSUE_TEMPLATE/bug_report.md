@@ -10,7 +10,7 @@ labels: bug
 
 **Steps to reproduce**
 
-<!-- The command you ran, with its flags, and the vendor.json or suite, trimmed to what reproduces it.
+<!-- The command you ran, with its flags, and the sax.yaml or suite, trimmed to what reproduces it.
 Use the made-up example vendors under examples/ where you can. -->
 
 1.
@@ -19,7 +19,7 @@ Use the made-up example vendors under examples/ where you can. -->
 
 **Versions**
 
-- sax: the `sax` line of the report's header, or `git rev-parse --short HEAD` in your checkout:
+- sax (`sax -version`):
 - Go (`go version`):
 - Docker (`docker version --format '{{.Server.Version}}'`), and local, remote (`DOCKER_HOST`) or Modal:
 - OS and architecture:
