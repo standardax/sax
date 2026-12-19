@@ -227,52 +227,9 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 	skipped := map[int]bool{} // baselines whose candidate wasn't run
 	misses := map[string]bool{}
 	var missList []string
-	// result is fix.json from the runs so far, with stopped as its stop: the pairs with every
-	// baseline whose candidate didn't run listed, each arm's rates, the difference and the pages'
-	// reach. It reads out and the runs' maps, never changes them.
+	// result is fix.json from the runs so far, with stopped as its stop (fixResult).
 	result := func(stopped string) FixOutput {
-		r := out
-		r.Pairs = append([]fixPair{}, out.Pairs...)
-		// A baseline whose candidate never ran (a stop between them) is no pair: it's listed.
-		for i := 0; ; i++ {
-			b, ok := records["baseline/"+strconv.Itoa(i)]
-			if !ok {
-				break
-			}
-			if _, paired := records["candidate/"+strconv.Itoa(i)]; !paired {
-				outcome := "unpaired"
-				if skipped[i] {
-					outcome = "dropped"
-				}
-				r.Pairs = append(r.Pairs, fixPair{I: i, Baseline: *b, Outcome: outcome})
-			}
-		}
-		sort.SliceStable(r.Pairs, func(a, b int) bool { return r.Pairs[a].I < r.Pairs[b].I })
-		// The arms' rates compare the same pairs, each arm on the same wordings: an unpaired baseline
-		// and both runs of a dropped pair (one errored or was incomplete) are left out of both.
-		armRuns := map[string][]reportRun{}
-		for _, p := range r.Pairs {
-			if p.Outcome == "dropped" || p.Outcome == "unpaired" {
-				continue
-			}
-			for _, arm := range []string{"baseline", "candidate"} {
-				armRuns[arm] = append(armRuns[arm], reports[arm+"/"+strconv.Itoa(p.I)])
-			}
-		}
-		r.Stopped = stopped
-		if r.EValue == 0 {
-			r.EValue = 1
-		}
-		r.P = math.Min(1, 1/r.EValue)
-		r.Baseline = armReport(armRuns["baseline"], r.Early)
-		r.Cand = armReport(armRuns["candidate"], r.Early)
-		r.Difference = newcombe(r.Cand.Pass.K, r.Cand.Pass.N, r.Baseline.Pass.K, r.Baseline.Pass.N)
-		r.Changes = fixChanges(r)
-		fixReach(&r, cfg, pageHosts)
-		r.Direction = fixDirection(r)
-		r.Misses = append([]string(nil), missList...)
-		r.SchemaVersion = verdict.SchemaVersion
-		return r
+		return fixResult(out, cfg, pageHosts, fixTally{records: records, reports: reports, skipped: skipped, misses: missList}, stopped)
 	}
 	// savePartial writes fix.partial.json, whole (a file beside it, then a rename), after the
 	// recording run and every arm's run: what fix.json would say now, for a fix that's stopped
@@ -410,7 +367,8 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 		return result(stopped), Failed(err)
 	}
 	out = result(stopped)
-	if err := writeJSON(filepath.Join(cfg.Dir, fixFile), out); err != nil {
+	// Whole or not at all (a file beside it, then a rename): its presence says the fix finished.
+	if err := replaceJSON(filepath.Join(cfg.Dir, fixFile), out); err != nil {
 		return out, Failed(err)
 	}
 	// fix.json says all fix.partial.json did; a partial file left beside it would only mislead.
@@ -420,6 +378,72 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 	printFixReport(w, out, PlainTerminal())
 	printVendorSpend(w, vsuite, ledger)
 	return out, fixFailure(out, src)
+}
+
+// fixTally is what fix's runs so far left: each arm's runs by arm/i, the baselines whose candidate
+// wasn't run, and the cassette's misses after the recording run.
+type fixTally struct {
+	records map[string]*fixRun
+	reports map[string]reportRun
+	skipped map[int]bool
+	misses  []string
+}
+
+// fixResult is fix.json from out and the runs so far, with stopped as its stop: the pairs with
+// every baseline whose candidate didn't run listed, each arm's rates, the difference, the pages'
+// reach and the direction. It copies what it changes: out, its pairs and the maps are left as
+// they are.
+func fixResult(out FixOutput, cfg FixConfig, pageHosts []string, t fixTally, stopped string) FixOutput {
+	r := out
+	if out.Record != nil {
+		rc := *out.Record // writing the file rounds its spend in place
+		r.Record = &rc
+	}
+	if e := out.Estimate.MaxUSD; e != nil {
+		m := *e
+		r.Estimate.MaxUSD = &m
+	}
+	r.Pairs = append([]fixPair{}, out.Pairs...)
+	// A baseline whose candidate never ran (a stop between them) is no pair: it's listed.
+	for i := 0; ; i++ {
+		b, ok := t.records["baseline/"+strconv.Itoa(i)]
+		if !ok {
+			break
+		}
+		if _, paired := t.records["candidate/"+strconv.Itoa(i)]; !paired {
+			outcome := "unpaired"
+			if t.skipped[i] {
+				outcome = "dropped"
+			}
+			r.Pairs = append(r.Pairs, fixPair{I: i, Baseline: *b, Outcome: outcome})
+		}
+	}
+	sort.SliceStable(r.Pairs, func(a, b int) bool { return r.Pairs[a].I < r.Pairs[b].I })
+	// The arms' rates compare the same pairs, each arm on the same wordings: an unpaired baseline
+	// and both runs of a dropped pair (one errored or was incomplete) are left out of both.
+	armRuns := map[string][]reportRun{}
+	for _, p := range r.Pairs {
+		if p.Outcome == "dropped" || p.Outcome == "unpaired" {
+			continue
+		}
+		for _, arm := range []string{"baseline", "candidate"} {
+			armRuns[arm] = append(armRuns[arm], t.reports[arm+"/"+strconv.Itoa(p.I)])
+		}
+	}
+	r.Stopped = stopped
+	if r.EValue == 0 {
+		r.EValue = 1
+	}
+	r.P = math.Min(1, 1/r.EValue)
+	r.Baseline = armReport(armRuns["baseline"], r.Early)
+	r.Cand = armReport(armRuns["candidate"], r.Early)
+	r.Difference = newcombe(r.Cand.Pass.K, r.Cand.Pass.N, r.Baseline.Pass.K, r.Baseline.Pass.N)
+	r.Changes = fixChanges(r)
+	fixReach(&r, cfg, pageHosts)
+	r.Direction = fixDirection(r)
+	r.Misses = append([]string(nil), t.misses...)
+	r.SchemaVersion = verdict.SchemaVersion
+	return r
 }
 
 // fixDirection is fix's verdict in a word (FixOutput.Direction): "not_testable" when the
@@ -489,7 +513,7 @@ func fixFolderFree(cfg FixConfig) error {
 	if cfg.Dir == "" {
 		return errors.New("a run folder is required")
 	}
-	for _, d := range []string{"record", "baseline", "candidate", fixFile, fixPartialFile, fixPartialFile + ".new"} {
+	for _, d := range []string{"record", "baseline", "candidate", fixFile, fixFile + ".new", fixPartialFile, fixPartialFile + ".new"} {
 		if _, err := os.Stat(filepath.Join(cfg.Dir, d)); err == nil {
 			return fmt.Errorf("%s already holds a fix (%s): give a new -run-dir (-cassette can share a cassette)", cfg.Dir, d)
 		}

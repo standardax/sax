@@ -252,10 +252,27 @@ func TestReportPartialFixFolder(t *testing.T) {
 	if _, err := report(ReportOptions{}, filepath.Dir(recOnly)); err == nil || !strings.Contains(err.Error(), "holds a fix folder, "+recOnly) {
 		t.Errorf("a recording run's fix inside a folder: %v", err)
 	}
+	// The recording run itself is reported, as the refusal says: report <fix>/record and
+	// report <fix>/record/0, in a fix folder with or without its files.
+	for _, d := range []string{filepath.Join(recOnly, "record"), filepath.Join(recOnly, "record", "0"), filepath.Join(dir, "record")} {
+		if out, err := report(ReportOptions{}, d); err != nil || !strings.Contains(out, "use/") {
+			t.Errorf("report %s: %v\n%s", d, err, out)
+		}
+	}
+	if got := fixRecordLayout("/data/record/0/runs", []string{"/data/record/0/runs/a/record.json"}); got != "" {
+		t.Errorf("a record/0 above the folder given: %q", got)
+	}
+	if got := fixRecordLayout("/runs", []string{"runs/f/record/0/record.json"}); got != "/runs/f" {
+		t.Errorf("a store's names without the leading slash: %q", got)
+	}
 	// fix refuses a folder holding a partial file.
 	cfg = fixCfg(t, 2)
-	os.MkdirAll(cfg.Dir, 0o700)
-	os.WriteFile(filepath.Join(cfg.Dir, fixPartialFile), snap, 0o600)
+	if err := os.MkdirAll(cfg.Dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg.Dir, fixPartialFile), snap, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := Fix(context.Background(), &bytes.Buffer{}, cfg, f.run); err == nil || !strings.Contains(err.Error(), "already holds a fix ("+fixPartialFile+")") {
 		t.Errorf("a folder with a partial file: %v", err)
 	}

@@ -91,9 +91,9 @@ func fixFolder(ctx context.Context, st store.Store, dirs []string, o ReportOptio
 			}
 			return nil, fmt.Errorf("%s holds a fix folder, %s: report it alone (report %s), or its arms (report %s/baseline)", d, fix, fix, fix)
 		}
-		if rec := fixRecordLayout(files); rec != "" {
+		if rec := fixRecordLayout(d, files); rec != "" {
 			if rec == path.Clean(filepath.ToSlash(d)) {
-				return nil, fmt.Errorf("%s holds a fix's recording run but no fix.json or fix.partial.json (the fix is running, or was stopped before a pair was made): report %s/record for the recording run", d, rec)
+				return nil, fmt.Errorf("%s holds a fix's recording run but no fix.json or fix.partial.json (the fix is running its recording run, was stopped during it, or is from a sax before fix.partial.json): report %s/record for the recording run", d, rec)
 			}
 			return nil, fmt.Errorf("%s holds a fix folder, %s: report it alone (report %s)", d, rec, rec)
 		}
@@ -130,17 +130,30 @@ func fixLayout(files []string) string {
 	return dirs[0]
 }
 
-// fixRecordLayout is the first folder among run files holding a fix's recording run
-// (<dir>/record/0/), "" for none: with neither fix.json nor fix.partial.json beside it, a fix
-// stopped before its first run ended, or from before fix.partial.json, whose runs pooled would
-// read as one set.
-func fixRecordLayout(files []string) string {
+// fixRecordLayout is the first folder, the one given (d) or one inside it, among d's run files
+// that holds a fix's recording run (<dir>/record/0/), "" for none: with neither fix.json nor
+// fix.partial.json beside it, a fix stopped during its recording run, or from before
+// fix.partial.json, whose runs pooled would read as one set. Folders above d aren't looked at, so
+// report <fix>/record reads the recording run.
+func fixRecordLayout(d string, files []string) string {
+	base := path.Clean(filepath.ToSlash(d))
 	var dirs []string
 	for _, f := range files {
-		parts := strings.Split(path.Clean(filepath.ToSlash(f)), "/")
+		rel := path.Clean(filepath.ToSlash(f))
+		if base != "." {
+			r, ok := strings.CutPrefix(rel, base+"/")
+			if !ok { // a store's names drop the folder's leading slash
+				r, ok = strings.CutPrefix(rel, strings.TrimPrefix(base, "/")+"/")
+			}
+			if !ok {
+				continue
+			}
+			rel = r
+		}
+		parts := strings.Split(rel, "/")
 		for i := 0; i+2 < len(parts); i++ {
 			if parts[i] == "record" && parts[i+1] == "0" {
-				dirs = append(dirs, path.Clean(strings.Join(parts[:i], "/")))
+				dirs = append(dirs, path.Join(base, strings.Join(parts[:i], "/")))
 			}
 		}
 	}
