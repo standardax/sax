@@ -26,7 +26,7 @@ import (
 )
 
 // verbs are the first words of the command tree.
-var verbs = []string{"test", "fix", "report", "validate", "auth", "help", "config", "doctor", "instructions"}
+var verbs = []string{"test", "fix", "report", "validate", "auth", "help", "config", "doctor", "instructions", "key"}
 
 // stages are test's stages, in the order an agent goes through a product.
 var stages = []string{"find", "pick", "use"}
@@ -242,7 +242,7 @@ func translateHelp(rest []string) (translation, error) {
 	if rest[0] == "config" || slices.Contains(authoring.Topics, rest[0]) || rest[0] == "skill" {
 		return translation{args: append([]string{"instructions"}, rest...)}, nil
 	}
-	return translation{}, fmt.Errorf("help %s: no such command or topic; commands: test, fix, report, validate, doctor, auth, config; topics: %s, skill", rest[0], strings.Join(authoring.Topics, ", "))
+	return translation{}, fmt.Errorf("help %s: no such command or topic; commands: test, fix, report, validate, doctor, auth, key, config; topics: %s, skill", rest[0], strings.Join(authoring.Topics, ", "))
 }
 
 // stageOf reads test's positional argument: a stage, else a domain or URL. A config file's name

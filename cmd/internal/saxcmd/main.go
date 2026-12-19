@@ -728,7 +728,7 @@ func lowerOp(args []string, l lowering) (op, error) {
 			return op{Handler: "help"}, nil
 		case args[0] == "help" && len(args) == 2 && verbUsage[args[1]] != "":
 			return op{"help", args[1:]}, nil
-		case args[0] == "doctor" || args[0] == "instructions":
+		case args[0] == "doctor" || args[0] == "instructions" || args[0] == "key":
 			return op{args[0], args[1:]}, nil
 		case isPillar(args[0]):
 			return l.lowerPillar(args)
@@ -768,6 +768,8 @@ func runOp(ctx context.Context, o op, stdout, stderr io.Writer) int {
 		return runBriefCmd(ctx, o.Args, stdout, stderr)
 	case "doctor":
 		return runDoctorCmd(ctx, o.Args, stdout, stderr)
+	case "key":
+		return runKeyCmd(ctx, o.Args, stdout, stderr)
 	case "instructions":
 		return runInstructionsCmd(o.Args, stdout, stderr)
 	}

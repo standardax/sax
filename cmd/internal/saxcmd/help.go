@@ -86,4 +86,5 @@ Exit codes: 0 done (findings are results, not failures); 1 a run or env step fai
 
   Signs in to an OAuth MCP server once and saves its token where <ref> says (a variable, op:// or gcpsm://).`,
 	"config": configUsage,
+	"key":    keyUsage,
 }
