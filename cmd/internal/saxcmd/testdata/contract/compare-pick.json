@@ -680,8 +680,8 @@
         {
           "what": "prompt_wording",
           "same": true,
-          "older": "sha256 c6e9527b706c",
-          "newer": "sha256 c6e9527b706c"
+          "older": "sha256 c0c5bf9e0fca",
+          "newer": "sha256 c0c5bf9e0fca"
         }
       ],
       "matched_on": [
