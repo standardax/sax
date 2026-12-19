@@ -258,6 +258,15 @@ func checkSaxDirGiven(saxDir string) error {
 	return checkSaxDir(saxDir)
 }
 
+// checkSaxDirFor is the one -sax-dir check of a command that builds the proxy when it runs: its
+// estimate's (checkSaxDirGiven) or its run's (checkSaxDir).
+func checkSaxDirFor(saxDir string, estimate bool) error {
+	if estimate {
+		return checkSaxDirGiven(saxDir)
+	}
+	return checkSaxDir(saxDir)
+}
+
 // releasedSax is this binary's sax version and its zip's sum when it was built from a released
 // module (go install …@vX.Y.Z), else "" (a checkout's build). Tests replace it.
 var releasedSax = func() (version, sum string) {

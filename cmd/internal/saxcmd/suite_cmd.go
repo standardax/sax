@@ -119,17 +119,11 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
-	if plan.checkDir {
-		// Before the prices and the live notice: a -sax-dir the run refuses is refused by its
-		// estimate too, so a line that estimates cleanly doesn't fail when it runs.
-		check := checkSaxDirGiven
-		if plan.needBuild {
-			check = checkSaxDir
-		}
-		if err := check(saxDir); err != nil {
-			fmt.Fprintln(stderr, err)
-			return 2
-		}
+	// Before the prices and the live notice: a -sax-dir the run refuses is refused by its estimate
+	// too, so a line that estimates cleanly doesn't fail when it runs.
+	if err := plan.checkSaxDir(saxDir); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
 	}
 	if code := suitePrices(line, stderr); code != 0 {
 		return code
@@ -314,6 +308,14 @@ type suitePlan struct {
 	injectRunners  string // -runners from vendor.json's pick.runners ("" for none)
 	needBuild      bool
 	checkDir       bool // -sax-dir is checked: a command that builds the proxy when it runs, its estimate too
+}
+
+// checkSaxDir is the plan's -sax-dir check: none for a command that never builds the proxy.
+func (p suitePlan) checkSaxDir(saxDir string) error {
+	if !p.checkDir {
+		return nil
+	}
+	return checkSaxDirFor(saxDir, !p.needBuild)
 }
 
 func (p suitePlan) forwarded(suiteDir string) []string {
@@ -804,11 +806,7 @@ func casesCheckSaxDir(saxDir string, l cmdLine, stderr io.Writer) int {
 	if !needsBuildModule(l.name) && !(l.name == "validate" && live) {
 		return 0
 	}
-	check := checkSaxDir
-	if l.on("estimate-only") {
-		check = checkSaxDirGiven
-	}
-	if err := check(saxDir); err != nil {
+	if err := checkSaxDirFor(saxDir, l.on("estimate-only")); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
