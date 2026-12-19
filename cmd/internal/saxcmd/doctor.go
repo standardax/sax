@@ -22,6 +22,7 @@ import (
 	"github.com/standardax/sax/checkconfig"
 	"github.com/standardax/sax/internal/cli"
 	"github.com/standardax/sax/internal/configv2"
+	"github.com/standardax/sax/internal/prebuilt"
 	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/internal/suite"
@@ -205,7 +206,22 @@ func doctorChecks(ctx context.Context, c *Config, path, cfgDir, saxDir string, h
 		return out
 	}
 	defer os.RemoveAll(tmp)
-	buildDir, buildErr := buildModule(ctx, tmp, saxDir, cfgDir)
+	// A -sax-dir the runs would refuse fails the proxy build as they would (a release binary
+	// builds nothing, so buildModule alone would pass it).
+	buildDir, buildErr := "", checkSaxDir(saxDir)
+	saxDirRefused := buildErr != nil && saxDir != "" && prebuilt.Available()
+	if buildErr == nil {
+		buildDir, buildErr = buildModule(ctx, tmp, saxDir, cfgDir)
+	}
+	defer func() {
+		// The row's fix for a release binary given -sax-dir is to leave it out (fixFor's
+		// says to pass one).
+		for i := range out {
+			if saxDirRefused && out[i].Name == "proxy build" && out[i].Status == "fail" {
+				out[i].Fix = "leave -sax-dir out: this binary carries its proxy"
+			}
+		}
+	}()
 	proxy := func(ctx context.Context) error {
 		if buildErr != nil {
 			return buildErr

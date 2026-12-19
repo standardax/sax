@@ -601,8 +601,8 @@ unknown tool and a timeout (5 minutes per request) go back as errors: Anthropic'
 `{"error": …}` response, and for OpenAI, which has no flag, the output prefixed `Error: `.
 
 **The servers are reached only through the agent's container.** Each server's stdio session is one long-lived
-command run through `Instance.Exec` (`ExecOptions.StdinStream`): a local server is `/usr/local/libexec/mcp-relay --server
-<name> -- <Cmd...>`, as for every harness; a remote one is `mcp-relay --server <name> --remote <url> [--header
+command run through `Instance.Exec` (`ExecOptions.StdinStream`): a local server is `/usr/local/libexec/mcp-relay
+--server <name> -- <Cmd...>`, as for every harness; a remote one is `mcp-relay --server <name> --remote <url> [--header
 'Name: value']...` (the headers with the credential's placeholders), the tap's relay (`mcp.Bridge`) to streamable
 HTTP (each message POSTed; JSON or event-stream answers, the events read as the HTML standard reads them,
 `internal/sse`: one the stream ends inside is never relayed, and one over 64 MiB, its data lines together, fails the request; `Mcp-Session-Id` and `MCP-Protocol-Version` from

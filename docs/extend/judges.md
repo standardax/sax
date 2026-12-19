@@ -42,8 +42,8 @@ and model, the endpoint when it isn't the provider's own, and every judge's fram
   rubric>}}}`, `Authorization: Bearer`. The answer's `answers.meets_rubric.noul` is the probability the answer is yes:
   it passes when ≥ 0.5, with `confidence` max(p, 1-p) and no reason; a missing answer or one out of 0..1 is undecided.
   Usage is `usage.input_tokens` and `usage.output_tokens` when sent.
-- **Gemini Decisions:** body `{model, input: <the bundle>, questions: {"meets_rubric": {type: "noul", instructions:
-  <framing + the rubric>}}}`, OpenAI Decisions' framing. The answer's `answers.meets_rubric.noul` (0..1, type `noul`)
+- **Gemini Decisions:** body `{model, input: <the bundle>, questions: {"meets_rubric": {type: "noul",
+  instructions: <framing + the rubric>}}}`, OpenAI Decisions' framing. The answer's `answers.meets_rubric.noul` (0..1, type `noul`)
   passes when ≥ 0.5, with `confidence` max(p, 1-p) and no reason; a missing answer or one out of 0..1 is undecided.
   Blocked input (`prompt_feedback.block_reason`, or a 400 whose `error.code` is `safety`, `prohibited_content`,
   `blocklist`, `image_safety` or `content_blocked`) is an undecided sample ("the judge refused: …"), not retried. Usage

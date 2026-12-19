@@ -54,8 +54,8 @@ when no `HEAD` was recorded. Redirects are recorded and replayed hop
 name keeps its `@`: `npm:@acme/sdk@6.1.0`). What follows the last `@` is a file when it holds a `/` or ends in
 `.tgz`, `.tar.gz`, `.whl`, `.zip` or `.tar.bz2` (it must exist), else a version or tag (letters, digits, `.`, `_`,
 `+`, `-`). In your change's arm, after Prepare and before the start snapshot (so the change isn't the agent's), each is
-installed in order in the agent's working folder, as the agent's user: `npm install --no-audit --no-fund
-<name>@<version>` (saved to `package.json`, as a release would be) or `python3 -m pip install
+installed in order in the agent's working folder, as the agent's user: `npm install --no-audit
+--no-fund <name>@<version>` (saved to `package.json`, as a release would be) or `python3 -m pip install
 --disable-pip-version-check --no-input <name>==<version>` (the Python first on the agent's PATH); a file is copied
 first to `/opt/packages/<i>/<file name>` (root's, readable) and installed from there, so a saved `package.json` names
 that path. A pip file is installed with `--force-reinstall --no-deps` (so a patched wheel replaces the release Prepare

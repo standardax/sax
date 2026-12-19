@@ -21,7 +21,8 @@ const saxModule = saxmod.Module
 // buildModule writes a Go module for sax's runner to build its proxy (cmd/sax-proxy) from: sax
 // builds the proxy for Linux in the suite's directory, and vendor.json's folder is no Go module.
 // The module requires this binary's own version of sax; a build from a checkout (devel) replaces
-// it with the checkout, found from saxDir, or else upward from the working directory. A sax.lock
+// it with the checkout, found from saxDir, or else upward from the binary's own folder, then from the
+// working directory (checkoutDir). A sax.lock
 // in lockDir (vendor.json's folder) is copied in, so the runs, which take the module as their
 // suite's directory, use the models, images and judge it pins, as env-precheck checked them.
 //
@@ -189,9 +190,13 @@ func writeIn(root *os.Root, name string, b []byte) error {
 }
 
 // checkoutDir is the sax checkout a build from a checkout (or with -sax-dir) builds its proxy
-// from: saxDir, or the nearest sax module at or above the working directory. An error is a flag
-// error, said before the probe (checkSaxDir).
+// from: saxDir; else, for a binary installed at <sax>/.bin/ (the skills' build from source), <sax>;
+// else the nearest sax module at or above the working directory (go run inside a checkout).
+// An error is a flag error, said before the probe (checkSaxDir).
 func checkoutDir(saxDir string) (string, error) {
+	if saxDir == "" {
+		saxDir = executableModule()
+	}
 	if saxDir == "" {
 		wd, _ := os.Getwd()
 		saxDir = findModule(wd)
@@ -209,13 +214,39 @@ func checkoutDir(saxDir string) (string, error) {
 	return abs, nil
 }
 
+// executableModule is the sax checkout this binary was installed into, <sax> for <sax>/.bin/sax
+// (symbolic links resolved), or "". Only that exact layout counts: no walk up from the binary's
+// folder, where a go.mod planted in a shared parent (/tmp, where go run builds) could choose what
+// the proxy is built from. Tests replace it.
+var executableModule = func() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if real, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = real
+	}
+	return binCheckout(filepath.Dir(exe))
+}
+
+// binCheckout is dir's parent when dir is a sax checkout's .bin folder, else "".
+func binCheckout(dir string) string {
+	if filepath.Base(dir) != ".bin" {
+		return ""
+	}
+	if parent := filepath.Dir(dir); isSaxModule(filepath.Join(parent, "go.mod")) {
+		return parent
+	}
+	return ""
+}
+
 // checkSaxDir refuses, before the probe, a -sax-dir that isn't a sax checkout, or a build from a
 // checkout with none to find: the proxy couldn't be built.
 func checkSaxDir(saxDir string) error {
 	if prebuilt.Available() {
 		// Nothing to build: the binary carries its proxy, which a checkout can't replace.
 		if saxDir != "" {
-			return errors.New("-sax-dir: this sax-check carries its own proxy and builds none, so a checkout isn't used; leave -sax-dir out, or run a sax-check built from that checkout")
+			return errSaxDirPrebuilt
 		}
 		return nil
 	}
@@ -224,6 +255,28 @@ func checkSaxDir(saxDir string) error {
 	}
 	_, err := checkoutDir(saxDir)
 	return err
+}
+
+// errSaxDirPrebuilt is a release binary's refusal of -sax-dir.
+var errSaxDirPrebuilt = errors.New("-sax-dir: this sax-check carries its own proxy and builds none, so a checkout isn't used; leave -sax-dir out, or run a sax-check built from that checkout")
+
+// checkSaxDirGiven is checkSaxDir for a line that builds nothing (an estimate, --dry-run): a
+// -sax-dir given is refused as the run would refuse it, so the estimate can't pass a line the run
+// refuses; with none, nothing is required, since nothing is built.
+func checkSaxDirGiven(saxDir string) error {
+	if saxDir == "" {
+		return nil
+	}
+	return checkSaxDir(saxDir)
+}
+
+// checkSaxDirFor is the one -sax-dir check of a command that builds the proxy when it runs: its
+// estimate's (checkSaxDirGiven) or its run's (checkSaxDir).
+func checkSaxDirFor(saxDir string, estimate bool) error {
+	if estimate {
+		return checkSaxDirGiven(saxDir)
+	}
+	return checkSaxDir(saxDir)
 }
 
 // releasedSax is this binary's sax version and its zip's sum when it was built from a released

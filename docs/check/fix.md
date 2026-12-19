@@ -3,9 +3,9 @@
 sax's commands for a config (`sax test use`, `sax fix`, `sax test use --list`, `sax config manifest`; `sax report`, `report --regrade`, `config pin`, `validate --accept`, `auth mcp`; `sax test pick` for the pick study) run the `sax.Main` suite commands directly on the suite `vendor.json` describes, without writing Go. `sax test pick --inventory <file>` compares the pick prompts with a crawled inventory first and notes any shared wording, as `sax test --full` does with its run folder's. (Check a `vendor.json` of tasks offline with `sax test --full --config vendor.json --dry-run`; `sax validate` is refused on a `vendor.json` of tasks.) Its keyed runs don't list the MCP server's tools themselves as `sax test --full --keyed` does ([keyed tool lists](checks.md#keyed-tool-lists)), so their records don't feed the MCP tool checks.
 
 ```bash
-./.bin/sax-check suite -config sax/vendor.json -mode keyed -sax-dir <sax> -- report -failures runs/first/keyed
-./.bin/sax-check suite -config sax/vendor.json -mode keyed -sax-dir <sax> -- run -case use/<task-id> -n 1 -run-dir runs/trial -max-usd 3 -pages https://docs.acme.example/=./out
-./.bin/sax-check suite -config sax/vendor.json -mode keyed -sax-dir <sax> -- fix -case use/<task-id> -run-dir runs/fix-docs -n 20 -history runs/first/keyed -max-usd 30 -pages https://docs.acme.example/=./out
+./.bin/sax-check suite -config sax/vendor.json -mode keyed -- report -failures runs/first/keyed
+./.bin/sax-check suite -config sax/vendor.json -mode keyed -- run -case use/<task-id> -n 1 -run-dir runs/trial -max-usd 3 -pages https://docs.acme.example/=./out
+./.bin/sax-check suite -config sax/vendor.json -mode keyed -- fix -case use/<task-id> -run-dir runs/fix-docs -n 20 -history runs/first/keyed -max-usd 30 -pages https://docs.acme.example/=./out
 ```
 
 `fix` writes `fix.json` in `-run-dir` only when it ends, a cap's stop included; until then it saves

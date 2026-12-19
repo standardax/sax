@@ -1921,11 +1921,11 @@ func refuseBeforeProbe(c *Config, o options, stderr io.Writer) int {
 			fmt.Fprint(stderr, n.text(true))
 		}
 	}
-	if !o.estimateOnly {
-		if err := checkSaxDir(o.saxDir); err != nil {
-			fmt.Fprintln(stderr, err)
-			return 2
-		}
+	// A -sax-dir the run refuses is refused by its estimate too; with none, an estimate needs no
+	// checkout (it builds nothing).
+	if err := checkSaxDirFor(o.saxDir, o.estimateOnly); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
 	}
 	if c.Pick != nil && !o.noPick {
 		provider, model, err := validateClassifier(filepath.Dir(o.config), o.classifierProvider, o.classifierModel)

@@ -66,8 +66,8 @@ search on), `plain` (with `PlainTwin`), `research` (with `ResearchTwin`: the pro
 before answering.") and `memory` (with `MemoryBaseline`). `-mode` (comma-separated) runs only the modes it lists: each
 must be one a study to run enables (`-mode` with `-reclassify` is refused, exit 2). Without `-mode`, a study's search
 on a harness with no web search of its own (`harness.WebSearch` "off": chat, a suite's own agent) runs as plain, or
-not at all when the study's `PlainTwin` runs plain there already; `pick` prints "pick <study>: search unavailable on
-<harness>; ran plain" once before its estimate, and pick.json's `notes` and the report carry it. `-mode search` on
+not at all when the study's `PlainTwin` runs plain there already; `pick` prints "pick <study>: search unavailable
+on <harness>; ran plain" once before its estimate, and pick.json's `notes` and the report carry it. `-mode search` on
 such a harness is refused before any run: its runs would be plain's. Folders:
 `<run-dir>/<study>/<prompt>/<harness>/<mode>/<i>/` (IDs with `/` as `_`; `i` continues after existing folders), each
 with `classification.json` (`pickRun`), and an agent run's `record.json` and `verdict.json`. The agent run's verdict has no
