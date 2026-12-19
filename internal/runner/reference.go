@@ -279,7 +279,7 @@ func (s *referenceSession) Turn(ctx context.Context, name, message string) (harn
 		}
 	}
 	if _, err := os.Stat(host); err != nil {
-		return harnessapi.TurnResult{}, fmt.Errorf("the Reference has no script for turn %q (%s)", name, script)
+		return harnessapi.TurnResult{}, fmt.Errorf(RefNoScript+" for turn %q (%s)", name, script)
 	}
 	opt := filepath.Join(r.runDir, "sax-ref")
 	// The script's reply and asks are written in the sandbox at /opt/sax and copied out after it.
@@ -346,10 +346,19 @@ func (s *referenceSession) Turn(ctx context.Context, name, message string) (harn
 	}
 	result.Events.Edits = append(result.Events.Edits, edits...)
 	if res.ExitCode != 0 {
-		return result, fmt.Errorf("the reference script %s exited %d%s", script, res.ExitCode, r.outputTail(res.Stdout, res.Stderr))
+		return result, fmt.Errorf(RefScriptFailed+"%s exited %d%s", script, res.ExitCode, r.outputTail(res.Stdout, res.Stderr))
 	}
 	return result, nil
 }
+
+// How a reference's own failure starts, in its turn's error (and so in the run's incomplete reason): its script
+// exited non-zero, its patch or a command it runs failed, or it has no script for a turn. config record tells them
+// from the test's own failures by these.
+const (
+	RefScriptFailed = "the reference script "
+	RefOwnFailed    = "the reference's "
+	RefNoScript     = "the Reference has no script"
+)
 
 // outputTail is the end of a failed script's stderr and stdout, redacted, for its error.
 func (r *run) outputTail(stdout, stderr []byte) string {
@@ -392,7 +401,7 @@ func (s *referenceSession) applyPatch(ctx context.Context) (harnessapi.TurnResul
 		return harnessapi.TurnResult{}, err
 	}
 	if why := refpatch.Check(b); why != "" {
-		return harnessapi.TurnResult{}, fmt.Errorf("the reference's %s %s", refPatch, why)
+		return harnessapi.TurnResult{}, fmt.Errorf(RefOwnFailed+"%s %s", refPatch, why)
 	}
 	result := harnessapi.TurnResult{Reply: NoopReply, Version: "reference", Model: "reference"}
 	var out strings.Builder
@@ -427,7 +436,7 @@ func (s *referenceSession) applyPatch(ctx context.Context) (harnessapi.TurnResul
 		})
 		if res.ExitCode != 0 {
 			result.Raw = []byte(out.String())
-			return result, fmt.Errorf("the reference's %q exited %d%s", strings.Join(argv, " "), res.ExitCode, r.outputTail(res.Stdout, res.Stderr))
+			return result, fmt.Errorf(RefOwnFailed+"%q exited %d%s", strings.Join(argv, " "), res.ExitCode, r.outputTail(res.Stdout, res.Stderr))
 		}
 	}
 	result.Raw = []byte(out.String())

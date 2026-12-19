@@ -22,6 +22,8 @@ type caseCtx struct {
 	ids        map[string]bool    // every fact's id in the case (reserveIDs)
 	badIDs     map[*Node]bool     // facts whose id reserveIDs refused
 	skipped    int                // facts skipped for it
+	failedIDs  map[string]bool    // ids of facts that had an error: {{facts.<id>}} after them says so
+	verifyErrs int                // errors said while verify's facts were read: a dropped fact may be the proof
 	readOnly   bool
 	local      bool
 	keyed      bool     // the agent holds a key
@@ -156,10 +158,16 @@ func (e *expander) matcher(n *Node, cc *caseCtx, c tctx) (any, bool) {
 		}
 		if len(n.Keys) != 1 || !slices.Contains(matcherWords, n.Keys[0]) {
 			fix := "a matcher is one of " + strings.Join(matcherWords, ", ")
+			guess := ""
 			if len(n.Keys) == 1 {
-				if s := closest(n.Keys[0], matcherWords); s != "" {
-					fix = "did you mean " + s + "?"
-				}
+				guess = closest(n.Keys[0], matcherWords)
+			}
+			switch {
+			case guess != "":
+				fix = "did you mean " + guess + "?"
+			case slices.ContainsFunc(n.Keys, func(k string) bool { return !slices.Contains(matcherWords, k) }):
+				// Field names where a matcher goes: an object (or a list's element) with these fields.
+				fix = "to match an object by its fields, wrap them in fields: {fields: {" + strings.Join(n.Keys, ": …, ") + ": …}}; " + fix
 			}
 			e.d.errAt(n, "V-MATCHER", "a map here is a matcher with one key", fix)
 			return nil, false
@@ -364,6 +372,10 @@ func (e *expander) templatedValue(n *Node, s string, cc *caseCtx, c tctx) (any, 
 			vals = append(vals, newObj("run_token", true))
 		case p.t.ns == "facts":
 			d, ok := cc.factDefs[p.t.name]
+			if !ok && cc.failedIDs[p.t.name] {
+				e.d.errAt(n, "V-TEMPLATE", fmt.Sprintf("%s names the fact %s, which has an error above", p.t.src, p.t.name), "fix that fact first")
+				return nil, false
+			}
 			if !ok {
 				e.d.errAt(n, "V-TEMPLATE", fmt.Sprintf("%s names no fact: give the fact id: %s before this", p.t.src, p.t.name), "")
 				return nil, false
@@ -414,6 +426,14 @@ func (e *expander) factChecked(n *Node, cc *caseCtx, advise bool, at place) *fac
 	before := e.d.errors() + cc.skipped
 	f := e.fact(n, cc, advise, at)
 	if e.d.errors()+cc.skipped > before {
+		if id := text(n.Get("id")); id != "" {
+			if _, defined := cc.factDefs[id]; !defined {
+				if cc.failedIDs == nil {
+					cc.failedIDs = map[string]bool{}
+				}
+				cc.failedIDs[id] = true
+			}
+		}
 		return f
 	}
 	if f == nil || f.assert == nil && !(at == atTop && (f.kind == "deliverable" || f.kind == "expr" || f.kind == "criteria")) {
@@ -671,7 +691,7 @@ func (e *expander) requestFact(f *fact, cc *caseCtx, id string, advise bool) {
 		f.write, f.exercise = f.proves, true
 		if f.proves && !correlated {
 			e.d.errAt(n, "V-UNCORRELATED", "this app_calls isn't tied to the exercise, so a call the app made at startup or on a timer would prove it",
-				"match {{run.token}} in what it sent: sent: {body: {email: {contains: '{{run.token}}'}}}")
+				"match {{run.token}} in the field of what it sent that carries the exercise's input: sent: {body: {<field>: {contains: '{{run.token}}'}}}; in a list of addresses: {<field>: {includes: {address: {contains: '{{run.token}}'}}}}")
 			f.proves = false
 		}
 	}
@@ -1365,7 +1385,7 @@ const replyDefine = "_v2__reply"
 func (e *expander) replyFact(f *fact, cc *caseCtx) {
 	n := f.n.Get("reply_mentions")
 	if n.Kind != List || len(n.Items) == 0 {
-		e.d.errAt(n, "V-FACT", "reply_mentions is a list of terms", "write reply_mentions: [bounced]")
+		e.d.errAt(n, "V-FACT", "reply_mentions is a list of terms", "write reply_mentions: [<a term the reply must say>]")
 		return
 	}
 	if !cc.define.has(replyDefine) {
@@ -1886,7 +1906,7 @@ func (e *expander) stateFact(f *fact, cc *caseCtx) {
 		}
 		if !required {
 			e.d.errAt(n, "V-UNCORRELATED", "this state isn't tied to the exercise, so a change the vendor made on its own would prove it",
-				"match {{run.token}} in after: after: {body: {note: {contains: '{{run.token}}'}}}")
+				"match {{run.token}} in after, in the field that carries the exercise's input: after: {body: {<field>: {contains: '{{run.token}}'}}}")
 			return
 		}
 	}
@@ -2093,7 +2113,9 @@ func matcherRequiresToken(m *Node) bool {
 		switch k {
 		case "eq", "contains", "contains_fold", "word", "prefix", "suffix", "fold", "same_code":
 			return op.Kind == String && hasToken(op.Str)
-		case "has", "includes":
+		case "has", "includes", "address":
+			// address matches the bare address inside a value that may carry a name: its matcher
+			// requiring the token means the value carries it.
 			return matcherRequiresToken(op)
 		case "all_of":
 			for _, it := range op.Items {
@@ -2279,7 +2301,7 @@ func (e *expander) appStateFact(f *fact, cc *caseCtx, advise bool) {
 	f.exercise = true
 	if !advise && !tied {
 		e.d.warnAt(n, "W-APP-STATE-UNTIED", "this app_state fact doesn't name {{run.token}}, so it supports the verdict but doesn't prove the work",
-			"match the exercise's own input: has: {email: 'stanley+{{run.token}}@example.com'}")
+			"match the exercise's own input: has: {<field>: {contains: '{{run.token}}'}}")
 	}
 	if f.as == "" {
 		f.as = "the app's " + p + " holds what the task asks"

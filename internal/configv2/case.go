@@ -89,7 +89,7 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 		e.expectErrors(ee, cc)
 	}
 	// Facts.
-	verify := e.facts(c.Get("verify"), cc, false)
+	verify := e.verifyFacts(c, cc)
 	advise := e.facts(c.Get("advise"), cc, true)
 	if cr := c.Get("criteria"); cr != nil {
 		e.criteria(cr, cc)
@@ -754,11 +754,33 @@ func abs(i int) int {
 
 var taskNamesRE = regexp.MustCompile(`https?://\S+|(?:^|[\s(` + "`" + `'"])(/[a-z0-9_-]+/[A-Za-z0-9_./{}-]+)`)
 
+// trimURLEnd is u without the sentence's punctuation after it: a trailing . , ; : ! ? or quote, and a ) or ]
+// that closes nothing opened inside u.
+func trimURLEnd(u string) string {
+	for u != "" {
+		last := u[len(u)-1]
+		switch {
+		case strings.IndexByte(".,;:!?'\"`", last) >= 0:
+			u = u[:len(u)-1]
+		case last == ')' && strings.Count(u, "(") < strings.Count(u, ")"),
+			last == ']' && strings.Count(u, "[") < strings.Count(u, "]"):
+			u = u[:len(u)-1]
+		default:
+			return u
+		}
+	}
+	return u
+}
+
 // taskNames warns about a task that names endpoints or URLs: it tests copying, not finding.
 func (e *expander) taskNames(n *Node, s string) {
 	clean := tmplRE.ReplaceAllString(s, "")
 	if m := taskNamesRE.FindStringSubmatch(clean); m != nil {
 		what := strings.TrimSpace(m[0])
+		if m[1] != "" {
+			what = m[1] // the path, without the quote or bracket before it
+		}
+		what = trimURLEnd(what)
 		e.d.warnAt(n, "W-TASK-NAMES", fmt.Sprintf("the text names %s: a task that names endpoints or URLs tests copying", what), "say what the developer wants, not where it is")
 	}
 }
@@ -999,20 +1021,19 @@ func (e *expander) lintCase(c *Node, cc *caseCtx, verify []*fact, exercise bool)
 	// candidate.
 	weakSaid := map[*fact]bool{}
 	for _, w := range ways {
-		if len(w.proving) > 0 {
+		if len(w.proving) > 0 || cc.verifyErrs > 0 {
 			continue
 		}
 		for _, f := range w.weak {
 			if !weakSaid[f] {
 				weakSaid[f] = true
-				e.d.errAt(f.n, "V-WEAK-ANSWER", "this fact matches no content of the answer, so it can't prove the task",
-					"add what the answer must say: body: {last_event: bounced}")
+				e.d.errAt(f.n, "V-WEAK-ANSWER", "this fact matches no content of the answer, so it can't prove the task", weakAnswerFix(f))
 			}
 		}
 	}
 	// Under exercise: prompt only the criteria prove; without them, W-PROMPT-NO-PROOF said the runs
 	// won't be graded.
-	if !prompt && len(weakSaid) == 0 && (len(verify) == 0 || !slices.ContainsFunc(ways, func(w way) bool { return len(w.proving) > 0 })) {
+	if !prompt && len(weakSaid) == 0 && cc.verifyErrs == 0 && (len(verify) == 0 || !slices.ContainsFunc(ways, func(w way) bool { return len(w.proving) > 0 })) {
 		at := c.Get("verify")
 		if at == nil {
 			at = c
@@ -1023,7 +1044,7 @@ func (e *expander) lintCase(c *Node, cc *caseCtx, verify []*fact, exercise bool)
 		}
 		e.d.errAt(at, "V-NO-PROOF", "nothing here proves the task", fix)
 	}
-	if !cc.local && len(verify) > 0 && slices.ContainsFunc(ways, func(w way) bool { return !w.reads }) {
+	if !cc.local && len(verify) > 0 && cc.verifyErrs == 0 && slices.ContainsFunc(ways, func(w way) bool { return !w.reads }) {
 		what := "no fact reads the vendor"
 		if len(anys) > 0 {
 			what = "a way to pass (one branch of each any) has no fact that reads the vendor"
@@ -1047,7 +1068,7 @@ func (e *expander) lintCase(c *Node, cc *caseCtx, verify []*fact, exercise bool)
 		}
 		if allReads && !w.reply {
 			// Once a case, and the other lints still run.
-			if !replyNeeded {
+			if !replyNeeded && cc.verifyErrs == 0 {
 				replyNeeded = true
 				e.d.errAt(c, "V-READ-NEEDS-REPLY", "this case proves only by reads: the read shows the agent looked, and nothing checks what it said",
 					"add what the reply must say (reply_mentions)")
@@ -1063,6 +1084,23 @@ func (e *expander) lintCase(c *Node, cc *caseCtx, verify []*fact, exercise bool)
 	if cc.readOnly {
 		e.lintReadOnly(verify)
 	}
+}
+
+// verifyFacts lowers the case's verify list, counting the errors it said (cc.verifyErrs): a fact dropped for one
+// may be the proof, so the lints that look for a proof don't add errors that follow from it.
+func (e *expander) verifyFacts(c *Node, cc *caseCtx) []*fact {
+	before := e.d.errors() + cc.skipped
+	verify := e.facts(c.Get("verify"), cc, false)
+	cc.verifyErrs = e.d.errors() + cc.skipped - before
+	return verify
+}
+
+// weakAnswerFix is V-WEAK-ANSWER's fix, naming the fact's endpoint when it names one.
+func weakAnswerFix(f *fact) string {
+	if eps := texts(f.n.Get(f.kind)); len(eps) == 1 {
+		return fmt.Sprintf("add what %s's answer must hold for the task to be done: body: {<field>: <value>}", eps[0])
+	}
+	return "add what the answer must hold for the task to be done: body: {<field>: <value>}"
 }
 
 // lintReadOnly says when a read-only case's fact needs a write read-only blocks: a request fact
