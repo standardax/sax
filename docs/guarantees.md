@@ -2326,7 +2326,10 @@ the operator's machine; only a reader that runs the product's own code (a CLI's 
 
 - What the probe already read is reused (`Options.Capture`, keeping only pages, text, JSON and YAML), not read again;
   the brief's own reads (more docs pages, the spec when the probe didn't keep it) are GETs through the same client,
-  under the same caps (`TestBrief`).
+  under the same caps (`TestBrief`). Discovery on a site that renders with JavaScript (guessed docs hosts, robots.txt's
+  hints, sitemaps, Markdown twins, guessed spec paths) never skips robots.txt, reads only the product's own hosts
+  (https; on this machine, the target's host), at most 24 more requests counted by exchange, and its notes name only
+  hosts and counts sax wrote, so a site's text stays in the evidence (`TestDiscoverJSSite`, `TestDiscoveryCap`).
 - A spec is decoded within bounds: JSON up to 16 MiB, YAML up to 4 MiB and a node budget, YAML aliases never
   followed, only local `$ref`s resolved, to a bounded depth, and an operation's fields read within a step budget that
   skips a schema holding itself; a local spec file must be a regular file (`TestDecodeAndRefs`, `TestHostileSpec`).

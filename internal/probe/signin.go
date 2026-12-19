@@ -166,3 +166,7 @@ func (r *run) docsSignIn() {
 	res.Details = append(res.Details, other...)
 	r.add(res)
 }
+
+// BehindSignIn reports whether a read is behind sign-in (behindSignIn), for the brief's guessed docs hosts: a
+// yes or no, so the brief never quotes a redirect's target outside its evidence.
+func BehindSignIn(d *Response) bool { return behindSignIn(d) != "" }

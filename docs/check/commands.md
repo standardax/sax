@@ -198,7 +198,13 @@ names the file). It spends nothing: no model, no key, no judge.
   file too): its servers, security schemes and operations, with request and answer fields and enums through local
   `$ref`s; the MCP server's tools (`-mcp`, as a client without a key lists them); `llms.txt` at the site's root and
   the docs roots, and up to 20 docs pages (the ones given, and those `llms.txt` lists on the product's own domains): titles, headings, the start of the text, the
-  install commands they show, what they call deprecated. `-config` takes the home page, docs and domains from a
+  install commands they show, what they call deprecated. Where the docs render with JavaScript it looks where agents
+  look, within the probe's envelope (robots.txt honored) and a cap of 24 more requests: the `docs.`, `developer.` and
+  `developers.` hosts of the product's domains, an `llms.txt` there or one `robots.txt` names, a page's Markdown twin
+  (`<page>.md`) when the page shows under 200 characters without JavaScript, the docs pages the sitemap lists on the
+  product's own hosts, and, when no spec was found, `/openapi.json`, `/openapi.yaml` and `/swagger.json` on those
+  hosts and `api.<domain>`. **What couldn't be read** (pages that need JavaScript, a docs host behind sign-in, no spec
+  where agents look) is listed near the top, in sax's own words. `-config` takes the home page, docs and domains from a
   `sax.yaml` or `vendor.json` (and from a `vendor.json` its `openapi` and `mcp`).
 - **A vendor CLI** (`-cli`, with its command as `-cli-bin`): its `--help` tree, read in containers, never on this
   machine: an npm package is installed in the agent images' pinned node image, on Docker's default network, by npm
