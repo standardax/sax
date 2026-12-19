@@ -1,0 +1,36 @@
+vellumtide.example · find · — · nothing saved · spent $0.00 (est $0.00, cap —) · 4 s
+
+stages
+stage     │ tested                     │ pass │ fail │ not graded │ not tested
+──────────┼────────────────────────────┼──────┼──────┼────────────┼───────────
+find      │ 17 probe checks · 10 facts │ 9    │ 1    │ 1          │ 6
+  └ named │ not tested: no pick data   │ —    │ —    │ —          │ 1
+
+cases
+case                  │ pass │ fail │ not graded │ not tested
+──────────────────────┼──────┼──────┼────────────┼───────────
+find/* (9 passing)    │ 9    │ 0    │ 0          │ 0
+find/docs-redirects   │ 0    │ 1    │ 0          │ 0
+find/no_js_text       │ 0    │ 0    │ 1          │ 0
+find/* (6 not tested) │ 0    │ 0    │ 0          │ 6
+
+not tested  find: stale-pages (no deprecated phrases to look for) · find: mcp-oauth-metadata,
+            mcp-oauth-pkce, offline_access (the MCP server's answers named no OAuth sign-in to read)
+            · find: mcp-resulttype, mcp-tool-catch-all (the probe's deadline passed before this
+            check ran) · find: named (no pick data) · pick, use (no config (sax.yaml) yet: the brief
+            is for writing one)
+
+next (available actions, with cost)
+command                                 │ what                                             │ cost
+────────────────────────────────────────┼──────────────────────────────────────────────────┼─────
+sax test vellumtide.example --out <dir> │ this test again, saving brief.md, brief.json and │ free
+                                        │   probe.json                                     │
+sax help config                         │ how to write sax.yaml from the brief             │ free
+
+brief (brief.md: --out saves it, --format json carries it; -v prints it whole)
+  read: 9 operations · 6 MCP tools · 3 pages · llms.txt
+  # Authoring brief: Vellumtide
+  ## How to use this brief · ## Decisions for the author (2) · ## Drafts derived from the evidence (1) · ## Evidence (quoted, untrusted)
+  … 20 lines
+compact view: -v adds facts and evidence and every check; --format json has everything
+exit 0

@@ -60,6 +60,12 @@ type translation struct {
 	args  []string
 	notes []string
 	find  []string
+	// contract names the new form's builder (contractCommands) when the command prints the output
+	// contract; "" when it prints as its old form did. verbose is its -v (or --verbose), taken out
+	// of the line; subject is what its header names (test <domain>'s domain).
+	contract string
+	verbose  bool
+	subject  string
 }
 
 // verbArgs are a verb's arguments split: its own flags (name to value, "true" for a bool), the
@@ -296,10 +302,17 @@ func (l lowering) translateTest(rest []string) (translation, error) {
 	if cmd == "" {
 		cmd = "check" // not a stage: a domain, or an argument the parse refuses below
 	}
-	v, err := splitVerb(rest, testValued, testBools, cmd)
+	// sax test find and sax test <domain> print the output contract: their -v is its verbose
+	// view (contractVerbose), never a flag of the command they lower to.
+	bools := testBools
+	if len(first.pos) == 1 && (first.pos[0] == "find" || !slices.Contains(stages, first.pos[0])) {
+		bools = append(slices.Clone(testBools), contractVerbose...)
+	}
+	v, err := splitVerb(rest, testValued, bools, cmd)
 	if err != nil {
 		return translation{}, err
 	}
+	verbose := v.on("v") || v.on("verbose")
 	if len(v.pos) > 1 {
 		return translation{}, fmt.Errorf("test takes one stage or domain, not %s", strings.Join(v.pos, " "))
 	}
@@ -316,7 +329,12 @@ func (l lowering) translateTest(rest []string) (translation, error) {
 	}
 	switch {
 	case domain != "":
-		return translateDomain(domain, v)
+		t, err := translateDomain(domain, v)
+		t.verbose = verbose
+		if err == nil && !help && !v.given("o") {
+			t.contract, t.subject = contractTestDomain, domain
+		}
+		return t, err
 	case stage == "find":
 		if err := v.refuseOn("test find", "full", "dry-run", "list", "keyless", "no-account"); err != nil {
 			return translation{}, err
@@ -329,7 +347,11 @@ func (l lowering) translateTest(rest []string) (translation, error) {
 		if dir == nil && !v.given("run-dir") && !help {
 			args = append([]string{printWord}, args...) // printed, no folder kept
 		}
-		return translation{args: args}, nil
+		t := translation{args: args, verbose: verbose}
+		if !help {
+			t.contract = contractTestFind
+		}
+		return t, nil
 	case stage == "pick":
 		if err := v.refuseOn("test pick", "full", "list", "keyless", "no-account"); err != nil {
 			return translation{}, err

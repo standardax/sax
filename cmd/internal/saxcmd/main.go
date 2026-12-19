@@ -119,11 +119,22 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	verb := isVerbLine(typed)
 	var t translation
 	var terr error
+	verbose := false
 	if verb {
 		// A new form becomes its internal form first, so the global flags, --fail-on and the
-		// operation read what its old form gave them.
-		if t, terr = low.translate(typed); terr == nil {
-			args = append(append([]string{}, args[:k]...), t.args...)
+		// operation read what its old form gave them. A -v before it is the contract's (an old
+		// form's own -v is never read here).
+		var lead []string
+		verbose, lead, terr = takeContractVerbose(args[:k])
+		if terr == nil {
+			t, terr = low.translate(typed)
+		}
+		if terr == nil {
+			args = append(lead, t.args...)
+			verbose = verbose || t.verbose
+			if verbose && t.contract == "" {
+				terr = fmt.Errorf("-v (--verbose) goes with %s (not -o): this command line has no -v view yet", contractCommandNames())
+			}
 		}
 	}
 	g, args, err := takeGlobalFlags(args)
@@ -169,7 +180,14 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		forgetReport(filepath.Join(g.failDir, "report.json")) // --fail-on judges only one this command writes
 	}
+	// A line the contract prints refuses under --format json as the contract does: one
+	// sax.error.v1 on stderr, stdout empty (--quick and --fail-on keep their earlier output).
+	contractRefuses := verb && contractLineKey(typed) != "" && !lineHas(typed, "quick", "fail-on", "min-graded")
 	if err != nil {
+		if g.format == "json" && contractRefuses {
+			return emitContract(contractPreflight(withoutGlobals(typed), usageError(err.Error()), clicontract.Header{}, nil, nil),
+				"json", false, entryTerm, os.Getenv, stdout, stderr)
+		}
 		if g.format == "json" {
 			return runJSONError(err, stdout, stderr)
 		}
@@ -178,6 +196,18 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	if g.nonInteractive || agentDetected(os.Getenv, stderrIsTerminal()) {
 		setNonInteractive()
+	}
+	if cc, ok := contractCommands[t.contract]; ok && verb && !g.quick && len(g.failOn.thresholds) == 0 {
+		// A new form that prints the output contract (contractdispatch.go).
+		return runContract(ctx, cc, contractLine{shown: g.shown, verbose: verbose, subject: t.subject}, o, oerr, notes, g.format, stdout, stderr)
+	}
+	if verbose {
+		// --quick and --fail-on keep the form's earlier output until their builders land: its -v is
+		// the check's own, as before.
+		if oerr != nil || o.Handler != opCheck {
+			return refuseLine(fmt.Errorf("-v (--verbose) goes with %s, not with --quick or --fail-on yet", contractCommandNames()), g.format, stdout, stderr)
+		}
+		o.Args = append(o.Args, "-v")
 	}
 	if g.format == "json" && (len(args) == 0 || !slices.Contains(ownFormat, args[0])) {
 		return runJSON(ctx, args, o, oerr, notes, g, stdout, stderr)
@@ -199,6 +229,15 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	return worstExit(findCode, g.failOn.apply(g.failOp, g.failDir, runLowered(ctx, o, oerr, stdout, stderr), stderr))
 }
 
+// refuseLine refuses a command line before anything ran, as entry refuses one: exit 2.
+func refuseLine(err error, format string, stdout, stderr io.Writer) int {
+	if format == "json" {
+		return runJSONError(err, stdout, stderr)
+	}
+	fmt.Fprintln(stderr, err)
+	return 2
+}
+
 // worstExit is two steps' exit as the check's steps combine theirs: 1 over 2, 2 over 3, then the
 // second step's (its own codes, --fail-on's 4 and 5 among them).
 func worstExit(first, second int) int {
@@ -211,7 +250,18 @@ func worstExit(first, second int) int {
 }
 
 // leadingGlobals is how many of args are global flags before the command (--format json test).
+// A -v (--verbose) among them counts only before a new form (sax -v test find): an old form's
+// line is read as it always was.
 func leadingGlobals(args []string) int {
+	if k := leadingFlags(args, true); isVerbLine(args[k:]) {
+		return k
+	}
+	return leadingFlags(args, false)
+}
+
+// leadingFlags is how many of args are global flags before the command, the contract's -v
+// (--verbose) among them when verbose.
+func leadingFlags(args []string, verbose bool) int {
 	i := 0
 	for i < len(args) {
 		n, _, hasV, ok := flagName(args[i])
@@ -221,6 +271,7 @@ func leadingGlobals(args []string) int {
 				i++
 			}
 		case ok && slices.Contains(globalBools, n):
+		case ok && verbose && slices.Contains(contractVerbose, n):
 		default:
 			return i
 		}

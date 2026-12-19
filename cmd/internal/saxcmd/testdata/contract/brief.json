@@ -1,0 +1,41 @@
+{
+  "schema_version": "brief.v1",
+  "target": "https://vellumtide.example/",
+  "product": "Vellumtide",
+  "found": {
+    "operations": 9,
+    "mcp_tools": 6,
+    "pages": 3,
+    "llms_txt": true,
+    "cli_commands": 0,
+    "requests": 31
+  },
+  "decisions": [
+    "Which key the agent gets: a test key (vt_test_…) or a live one",
+    "Which hosts are live: api.vellumtide.example"
+  ],
+  "drafts": [
+    {
+      "id": "send-envelope",
+      "shape": "write",
+      "resource": "envelopes",
+      "task_draft": "Send <author: a document> for signature to <author: a signer>",
+      "facts": "",
+      "operations": [
+        "POST /v1/envelopes"
+      ]
+    }
+  ],
+  "hosts": [
+    "https://api.vellumtide.example/v1"
+  ],
+  "sensitive_operations": [
+    "DELETE /v1/envelopes/{id}"
+  ],
+  "llms_txt": [],
+  "pages": [],
+  "probe": [],
+  "notes": [
+    "CLI: not read (-cli <package> reads one)"
+  ]
+}

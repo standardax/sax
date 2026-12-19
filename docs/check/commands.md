@@ -13,7 +13,7 @@ needing a config.
 |---|---|---|
 | `sax test <domain\|url>` | no config yet: find's probe and the authoring brief, printed ([below](#sax-test-domain)) | nothing |
 | `sax test` | every stage the config runs, quick unless `--full` ([below](#sax-test)) | the estimate |
-| `sax test find` | the static probe, printed (`--out <dir>` saves its run folder) | nothing |
+| `sax test find` | the static probe: a case per check, printed ([output](output.md#commands-that-print-it); `--out <dir>` saves its run folder) | nothing |
 | `sax test pick` | the pick study: open prompts and head-to-heads | models |
 | `sax test use [--keyless\|--no-account]` | a config's cases, or a vendor.json's tasks with the key; without a key; without an account | models, the product |
 | `sax fix <case> [change flags]` | paired runs of live and your change on one case, until the result is settled ([fix](fix.md)) | models, the product |
@@ -85,7 +85,9 @@ from a fast judge, or decision-only) fails as the run would; a resolver's failur
   capture's cap (the largest expansion plus 1 MiB) is never a result: an error, exit 1 when the command itself
   succeeded.
 - [The output contract](output.md) is what the command forms move to, one command at a time: one model printed as
-  compact text, `-v` text or one JSON envelope, with typed [error codes](errors.md).
+  compact text, `-v` text or one JSON envelope, with typed [error codes](errors.md). `sax test find` and
+  `sax test <domain>` print it now: under `--format json` their stdout is that one envelope, not the `result`
+  document above, and a failure before any data is one `sax.error.v1` on stderr with stdout empty.
 - `--non-interactive` turns every prompt into an error naming the flag that answers it (the spend question:
   `-yes`). It's on by itself when `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT`, `GEMINI_CLI` or `SAX_AGENT=1` is set
   and stderr isn't a terminal, and under `--format json`, where nothing is asked either. It never changes the output's
@@ -193,9 +195,11 @@ the form that says which.
 
 `sax test <domain|url> [--out dir] [-config file] [-openapi url|file] [-mcp url] [-docs url]...
 [-cli npm:<package>|image:<ref> -cli-bin <command>] [-local] [-force]` reads a product the way an agent writing its
-config needs it: find's probe and the authoring brief. It prints `brief.md`'s text, probe results included, and saves
-nothing; `--out <dir>` writes `brief.md` and `brief.json` (`schema_version: brief.v1`) there instead, with the
-static probe's report beside them as `probe.json`, in its schema ([what it observed](checks.md#what-the-probe-observed));
+config needs it: find's probe and the authoring brief. It prints find's results, a case per probe check, then the
+brief: its first lines, the whole of `brief.md` with `-v`; `--format json` carries the whole brief
+([output](output.md#commands-that-print-it)). It saves nothing; `--out <dir>` writes `brief.md` and `brief.json`
+(`schema_version: brief.v1`) there, with the static probe's report beside them as `probe.json`, in its schema
+([what it observed](checks.md#what-the-probe-observed));
 like the brief's files, a `probe.json` already there is refused without `-force`. `-o <file>.md` names the brief's file
 and writes no `probe.json`. It spends nothing: no model, no key, no judge.
 
