@@ -2264,6 +2264,12 @@ func (r *Record) Keyless() bool
     vendor answered unauthenticated. A Check can branch on it to grade only the
     first-attempt choices such a run shows (docs/author/keyless.md).
 
+func (r *Record) NoSuchNames() []string
+    NoSuchNames are the names the sandbox's DNS looked up for the agent's
+    processes (never Prepare's or a sidecar's) and found don't exist
+    (rec.LookupNoSuchHost): a client that resolves a name itself got NXDOMAIN
+    and never reached the proxy. Lower-cased, each once, in the order asked.
+
 func (r *Record) Placeholder(c Credential, part string) Val
     Placeholder is the value the agent got for a credential's part.
 
