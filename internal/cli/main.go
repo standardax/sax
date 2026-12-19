@@ -424,7 +424,7 @@ func runEstimate(ms measure.Suite, cfg measure.RunEstimateConfig, cc measure.Cos
 func runEstimated(ms measure.Suite, cfg measure.RunEstimateConfig, cc measure.CostCheck) (e measure.RunEstimated, code int, stop bool) {
 	e = measure.RunEstimate(os.Stdout, ms, cfg)
 	if err := cc.Allow(os.Stdout, e.USD, e.Unknown); err != nil {
-		if code := ExitCode(err); code != 0 {
+		if code := exitOf(err); code != 0 {
 			fmt.Fprintln(os.Stderr, "sax:", err)
 			return e, code, true
 		}
@@ -576,7 +576,7 @@ func pickMain(ctx context.Context, s *suite.Suite, args []string) int {
 	pr, err := pickPlan(ctx, unplanned, o, pf, &cost)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sax:", err)
-		return planCode(err)
+		return planExitOf(err)
 	}
 	if pr != nil { // the plan's cap, in place of -max-usd's
 		o.Cost, s = cost.Check(unplanned.Budget), cost.Capped(unplanned)
@@ -601,7 +601,7 @@ func pickMain(ctx context.Context, s *suite.Suite, args []string) int {
 		fmt.Printf("spent $%.2f; wrote %s\n", out.SpentUSD, filepath.Join(o.RunDir, "pick.json"))
 	}
 	if err != nil {
-		code := ExitCode(err)
+		code := exitOf(err)
 		if code != 0 {
 			fmt.Fprintln(os.Stderr, "sax:", err)
 		}
@@ -808,13 +808,13 @@ func runsCode(ctx context.Context, o RunOptions, err error) int {
 	var cs *measure.CapStopped
 	if err != nil && !errors.As(err, &rf) && !errors.As(err, &cs) {
 		fmt.Fprintln(os.Stderr, "sax:", err)
-		return ExitCode(err)
+		return exitOf(err)
 	}
 	if !putSelection(ctx, o.Store, o.RunDir) {
 		return 1
 	}
 	if err != nil {
-		return ExitCode(err) // 1, or 3 for a cap's stop alone
+		return exitOf(err) // 1, or 3 for a cap's stop alone
 	}
 	return 0
 }
@@ -867,7 +867,7 @@ func runOne(ctx context.Context, s *suite.Suite, o RunOptions, run runFunc) int 
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sax:", err)
-		return ExitCode(err)
+		return exitOf(err)
 	}
 	if r == nil { // as a selection treats it: nothing to report, a run not made
 		fmt.Fprintf(os.Stderr, "sax: case %s: the run returned no record\n", o.Case)
@@ -878,6 +878,7 @@ func runOne(ctx context.Context, s *suite.Suite, o RunOptions, run runFunc) int 
 	case !saved:
 		return 1
 	case measure.StoppedByCap(r.Stopped, r.AgentUnpriced, r.JudgeUnpriced):
+		measure.WriteRefusal(capRecord(fmt.Sprintf("case %s: the %s stopped the run, its spend known", o.Case, r.Stopped)))
 		return 3 // the suite's or the vendor's budget stopped it, its spend known
 	case measure.Continuable(measure.Result{Verdict: v, Record: r, Unpriced: unpriced}, nil):
 		return undecidedCode() // saved, its spend known, undecided or a registry's or a provider's fault alone

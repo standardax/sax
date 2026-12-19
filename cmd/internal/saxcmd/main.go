@@ -56,6 +56,7 @@ import (
 	_ "github.com/standardax/sax/integrations/onepassword"
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/cli"
+	"github.com/standardax/sax/internal/clicontract"
 	"github.com/standardax/sax/internal/crawl"
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/llm"
@@ -64,6 +65,7 @@ import (
 	"github.com/standardax/sax/internal/probe"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
+	"github.com/standardax/sax/internal/refusal"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/saxhook"
@@ -1328,8 +1330,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, prep *pro
 	}
 	fmt.Fprintf(stderr, "sax-check: estimate about $%.2f (%s; %s; cap $%.2f)\n", est.Total(), est.Parts(), harnessesLine(b.rep.Selection, harnesses), o.maxUSD)
 	if est.Total() > o.maxUSD && !o.yes {
-		fmt.Fprintf(stderr, "refused: the estimate ($%.2f) is over -max-usd ($%.2f). Lower -n, run fewer tasks or harnesses, or pass -yes (each step stays capped at what's left of -max-usd).\n", est.Total(), o.maxUSD)
-		return 3
+		return refuseEstimate(est.Total(), o.maxUSD, pl != nil, stderr)
 	}
 	// The test account, before any attempt: a block runs no paid step, the pick study included.
 	if runPreflight(ctx, c, o, prep, modes, b, stderr) {
@@ -1365,7 +1366,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, prep *pro
 		left := o.maxUSD - spent
 		left = math.Floor(left*100) / 100 // whole cents, never rounded up past -max-usd
 		if left <= 0 {
-			warn(fmt.Sprintf("-max-usd reached ($%.2f spent): %s not run", spent, label))
+			capReached(warn, fmt.Sprintf("-max-usd reached ($%.2f spent): %s not run", spent, label), o.maxUSD)
 			b.refused = true
 			return
 		}
@@ -1448,6 +1449,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, prep *pro
 func refuseZeroCap(b *builder, stderr io.Writer) {
 	msg := "-max-usd 0: nothing paid may run, so no agent ran"
 	fmt.Fprintln(stderr, "sax-check: "+msg)
+	measure.WriteRefusal(capRefusal(msg, 0))
 	b.rep.Warnings = append(b.rep.Warnings, msg)
 	b.noAgents(checkcatalog.AgentRuns, "-max-usd 0", msg)
 	b.refused = true
@@ -2022,4 +2024,36 @@ func withoutGlobals(args []string) []string {
 		return args
 	}
 	return rest
+}
+
+// refuseEstimate refuses sax-check's runs for an estimate over its cap (exit 3), its record written
+// (estimateRefusal).
+func refuseEstimate(est, capUSD float64, planned bool, stderr io.Writer) int {
+	said := fmt.Sprintf("refused: the estimate ($%.2f) is over -max-usd ($%.2f). Lower -n, run fewer tasks or harnesses, or pass -yes (each step stays capped at what's left of -max-usd).\n", est, capUSD)
+	fmt.Fprint(stderr, said)
+	measure.WriteRefusal(estimateRefusal(said, est, capUSD, planned))
+	return 3
+}
+
+// capReached says (warn) that -max-usd was reached before a step, its record written.
+func capReached(warn func(string), msg string, capUSD float64) {
+	warn(msg)
+	measure.WriteRefusal(capRefusal(msg, capUSD))
+}
+
+// estimateRefusal is the record of sax-check's own refusal of an estimate over its cap: the spend
+// question (refusal.KindSpend: -yes answers it, or a cap of at least the estimate), its notice what
+// sax-check printed; under a plan (planned) a hard cap no flag answers (refusal.KindCap).
+func estimateRefusal(said string, est, capUSD float64, planned bool) refusal.Record {
+	r := refusal.Record{Kind: refusal.KindSpend, Code: "R-APPROVAL", Notice: said, RequiredFlags: []string{"-yes", clicontract.CapFlag},
+		Est: &refusal.Cost{Kind: "est", USD: &est}, CapUSD: &capUSD}
+	if planned {
+		r.Kind, r.Code, r.RequiredFlags = refusal.KindCap, "R-CAP", nil
+	}
+	return r
+}
+
+// capRefusal is the record of a hard cap's stop (refusal.KindCap), its notice what sax-check said.
+func capRefusal(msg string, capUSD float64) refusal.Record {
+	return refusal.Record{Kind: refusal.KindCap, Code: "R-CAP", Notice: msg, CapUSD: &capUSD}
 }

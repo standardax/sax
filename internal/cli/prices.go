@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/price"
+	"github.com/standardax/sax/internal/refusal"
 )
 
 // A -prices table that adds a model or changes a built-in price runs only once the person running
@@ -78,12 +80,17 @@ func pinPrices(file, confirm string, estimateOnly bool, stderr io.Writer) (c *pr
 	case estimateOnly && confirm == "":
 		fmt.Fprint(stderr, customNotice(read, false))
 		return &read, 0, true
-	case confirm == "":
-		fmt.Fprintln(stderr, "sax: -prices gives prices sax doesn't have: this command needs -confirm-prices, given only once the person running sax has confirmed them")
-	default:
-		fmt.Fprintf(stderr, "sax: -confirm-prices %q isn't this table's: its prices differ from the notice it came from; this table's notice is below\n", confirm)
 	}
-	fmt.Fprint(stderr, customNotice(read, false))
+	var said string
+	if confirm == "" {
+		said = "sax: -prices gives prices sax doesn't have: this command needs -confirm-prices, given only once the person running sax has confirmed them\n"
+	} else {
+		said = fmt.Sprintf("sax: -confirm-prices %q isn't this table's: its prices differ from the notice it came from; this table's notice is below\n", confirm)
+	}
+	said += customNotice(read, false)
+	fmt.Fprint(stderr, said)
+	measure.WriteRefusal(refusal.Record{Kind: refusal.KindPrices, Code: "R-APPROVAL", Notice: said,
+		RequiredFlags: []string{"-confirm-prices <code>"}, Codes: []string{read.Code}})
 	return nil, 2, false
 }
 

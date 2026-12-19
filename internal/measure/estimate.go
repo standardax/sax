@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 
 	harnessapi "github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/price"
+	refusalrec "github.com/standardax/sax/internal/refusal"
 	"github.com/standardax/sax/internal/textfmt"
 )
 
@@ -31,6 +33,9 @@ type CostCheck struct {
 	// Reserve, if set, is called with the estimate once it's allowed, before anything runs (a
 	// spend plan's hold, spendplan): its error refuses the command as Allow's would.
 	Reserve func(est float64) error
+	// Planned says the cap is what's left of a spend plan: its refusal goes back to the person as
+	// a new plan, never to -yes (a hard cap's refusal record, refusalrec.KindCap).
+	Planned bool
 }
 
 // ErrEstimateOnly is Allow's answer under -estimate-only: the estimate was printed and nothing
@@ -41,6 +46,32 @@ var ErrEstimateOnly = errors.New("-estimate-only: nothing was run")
 type CostRefused struct {
 	EstimateUSD, MaxUSD float64
 	Unknown             bool // part of the estimate is unknown, so the cap couldn't be checked
+	// Question is the question a person on a terminal is asked (-yes answers it too), empty for a
+	// refusal no person's yes answers: -max-usd 0, or a spend plan's cap.
+	Question string
+	// partUnknown: part of the estimate is unknown, so EstimateUSD is only its known part.
+	partUnknown bool
+}
+
+// Refusal is e's refusal record: the spend question (refusalrec.KindSpend), its notice the question,
+// answered with -yes or, when nothing of the estimate is unknown, a higher cap; or, with no
+// question, a hard cap (refusalrec.KindCap), its notice the refusal as printed. Its estimate is there
+// only when nothing of it is unknown.
+func (e *CostRefused) Refusal() refusalrec.Record {
+	capUSD := e.MaxUSD
+	r := refusalrec.Record{Kind: refusalrec.KindCap, Code: "R-CAP", Notice: e.Error(), CapUSD: &capUSD}
+	if !e.partUnknown {
+		est := e.EstimateUSD
+		r.Est = &refusalrec.Cost{Kind: "est", USD: &est}
+	}
+	if e.Question == "" {
+		return r
+	}
+	r.Kind, r.Code, r.Notice, r.RequiredFlags = refusalrec.KindSpend, "R-APPROVAL", e.Question, []string{"-yes"}
+	if !e.partUnknown {
+		r.RequiredFlags = append(r.RequiredFlags, "--max-usd <cap>")
+	}
+	return r
 }
 
 // Error says what was refused and what to do instead.
@@ -58,13 +89,26 @@ func (e *CostRefused) Error() string {
 
 // Allow says whether a command whose runs are expected to cost est dollars (unknown: plus a part
 // it can't estimate) may start: with no cap, under the cap with nothing unknown, with Yes, or
-// confirmed; else a *CostRefused. Under EstimateOnly it's ErrEstimateOnly.
+// confirmed; else a *CostRefused, its record written (refusal.Write: only when SAX_REFUSAL_FILE is
+// set). Under EstimateOnly it's ErrEstimateOnly.
 func (c CostCheck) Allow(w io.Writer, est float64, unknown bool) error {
 	err := c.allow(w, est, unknown)
+	var cr *CostRefused
+	if errors.As(err, &cr) {
+		WriteRefusal(cr.Refusal())
+	}
 	if err == nil && c.Reserve != nil {
 		err = c.Reserve(est)
 	}
 	return err
+}
+
+// WriteRefusal writes r where SAX_REFUSAL_FILE names (refusal.Write), nothing when it's unset; a
+// record that can't be written is said on stderr, which only a command that set the variable sees.
+func WriteRefusal(r refusalrec.Record) {
+	if err := refusalrec.Write(os.Getenv, r); err != nil {
+		fmt.Fprintln(os.Stderr, "sax: writing the refusal's record:", err)
+	}
 }
 
 func (c CostCheck) allow(w io.Writer, est float64, unknown bool) error {
@@ -79,7 +123,7 @@ func (c CostCheck) allow(w io.Writer, est float64, unknown bool) error {
 	if est <= maxUSD && !unknown {
 		return nil
 	}
-	refused := &CostRefused{EstimateUSD: est, MaxUSD: maxUSD, Unknown: est <= maxUSD && unknown}
+	refused := &CostRefused{EstimateUSD: est, MaxUSD: maxUSD, Unknown: est <= maxUSD && unknown, partUnknown: unknown}
 	if maxUSD <= 0 {
 		// -max-usd 0: nothing paid may run, -yes or a terminal's yes notwithstanding.
 		return refused
@@ -98,6 +142,9 @@ func (c CostCheck) allow(w io.Writer, est float64, unknown bool) error {
 	}
 	if c.Confirm != nil && c.Confirm(question) {
 		return nil
+	}
+	if !c.Planned {
+		refused.Question = question
 	}
 	return refused
 }

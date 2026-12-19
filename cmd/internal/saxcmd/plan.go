@@ -16,6 +16,7 @@ import (
 
 	"github.com/standardax/sax/checkconfig"
 	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/refusal"
 	"github.com/standardax/sax/internal/spendplan"
 )
 
@@ -163,10 +164,12 @@ func startCheckPlan(ctx context.Context, c *Config, o options, mode string, pick
 	return &checkPlan{req: req, capUSD: capUSD}, 0
 }
 
-// planExit is a plan's refusal's exit code: 3 for its money, 2 for a hard stop.
+// planExit is a plan's refusal's exit code: 3 for its money, its record written
+// (refusal.KindCap, when SAX_REFUSAL_FILE is set), 2 for a hard stop.
 func planExit(err error) int {
 	var r *spendplan.Refused
 	if errors.As(err, &r) && r.Cap {
+		measure.WriteRefusal(refusal.Record{Kind: refusal.KindCap, Code: "R-CAP", Notice: r.Error()})
 		return 3
 	}
 	return 2

@@ -303,7 +303,7 @@ func (p *planRun) held(ctx context.Context, est float64) int {
 	}
 	if err := p.reserve(ctx, est); err != nil {
 		fmt.Fprintln(os.Stderr, "sax:", err)
-		return planCode(err)
+		return planExitOf(err)
 	}
 	return 0
 }
@@ -326,7 +326,7 @@ func runPlan(ctx context.Context, s *suite.Suite, o RunOptions, fs *flag.FlagSet
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sax:", err)
-		return nil, planCode(err)
+		return nil, planExitOf(err)
 	}
 	return pr, 0
 }
