@@ -49,6 +49,7 @@ type contractCommand struct {
 var contractCommands = map[string]contractCommand{
 	contractTestFind:   {folder: findFolder, build: buildFind},
 	contractTestDomain: {folder: domainFolder, build: buildDomain},
+	contractTestPick:   {folder: testPickFolder, build: buildTestPick},
 }
 
 // contractCommandNames lists the commands with a builder, for the -v refusal.
@@ -209,6 +210,8 @@ func contractLineKey(typed []string) string {
 	case err != nil:
 	case stage == "find":
 		return contractTestFind
+	case stage == "pick" && !v.on("dry-run"):
+		return contractTestPick
 	case domain != "" && argValue(v.rest, "o") == "":
 		return contractTestDomain
 	}

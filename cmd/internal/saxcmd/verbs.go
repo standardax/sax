@@ -305,7 +305,7 @@ func (l lowering) translateTest(rest []string) (translation, error) {
 	// sax test find and sax test <domain> print the output contract: their -v is its verbose
 	// view (contractVerbose), never a flag of the command they lower to.
 	bools := testBools
-	if len(first.pos) == 1 && (first.pos[0] == "find" || !slices.Contains(stages, first.pos[0])) {
+	if len(first.pos) == 1 && (first.pos[0] == "find" || first.pos[0] == "pick" || !slices.Contains(stages, first.pos[0])) {
 		bools = append(slices.Clone(testBools), contractVerbose...)
 	}
 	v, err := splitVerb(rest, testValued, bools, cmd)
@@ -353,14 +353,19 @@ func (l lowering) translateTest(rest []string) (translation, error) {
 		}
 		return t, nil
 	case stage == "pick":
-		if err := v.refuseOn("test pick", "full", "list", "keyless", "no-account"); err != nil {
+		// --full is accepted: the pick study has no quick form, so it runs whole either way.
+		if err := v.refuseOn("test pick", "list", "keyless", "no-account"); err != nil {
 			return translation{}, err
 		}
 		dir, err := l.runDirOf(v, "pick", dry || help)
 		if err != nil {
 			return translation{}, err
 		}
-		return translation{args: append(append([]string{"preference", "run"}, v.rest...), dir...)}, nil
+		t := translation{args: append(append([]string{"preference", "run"}, v.rest...), dir...), verbose: verbose}
+		if !help && !dry {
+			t.contract = contractTestPick // --dry-run keeps its estimate's output
+		}
+		return t, nil
 	case stage == "use":
 		return l.translateUse(v, dry || help)
 	}

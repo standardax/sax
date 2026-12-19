@@ -1015,11 +1015,12 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 		return j
 	}
 
-	agentCells, memCells, release, err := allowPicks(w, o, runDir, studies, typicalRun(o, prices, judgePrice, judgePriced))
+	agentCells, memCells, estimate, release, err := allowPicks(w, o, runDir, studies, typicalRun(o, prices, judgePrice, judgePriced))
 	if err != nil {
 		return out, err
 	}
 	defer release()
+	out.EstimateUSD = estimate
 	out.Plan = o.fullPlan(runDir, studies, slices.Concat(agentCells, memCells))
 	// The classifier's key is read only once the estimate is allowed: -estimate-only needs none.
 	if o.Classify == nil {
@@ -1050,6 +1051,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 		pc := &out.Cells[i]
 		pc.Stopped = stopped[cellKey(pc.Study, pc.Prompt, pc.Harness, pc.RunnerModel, pc.Mode)]
 	}
+	promptHashes(out.Cells, all)
 	out.SpentUSD = gate.spent["budget"]
 	out.Notes = pickNotes(all, refusedMem+noBaseline)
 	if !gate.capsOnly() {
@@ -1452,7 +1454,7 @@ func typicalRun(o PickConfig, prices map[string]price.Price, judge price.Price, 
 // allowPicks is the studies' cells once their estimate is allowed (o.Cost), and the claim on the
 // run folder (o.LockDir) taken then, nothing claimed for a refusal: the cells' run numbers are read
 // again under it (another pick may have added runs while the estimate waited).
-func allowPicks(w io.Writer, o PickConfig, runDir string, studies []Study, typical func(*pickCellRun) float64) (agentCells, memCells []*pickCellRun, release func(), err error) {
+func allowPicks(w io.Writer, o PickConfig, runDir string, studies []Study, typical func(*pickCellRun) float64) (agentCells, memCells []*pickCellRun, estimate *float64, release func(), err error) {
 	release = func() {}
 	agentCells, memCells, fallbacks := pickCells(runDir, studies, o.columns(), o.Modes, o.WebSearch)
 	for _, f := range fallbacks {
@@ -1460,16 +1462,19 @@ func allowPicks(w io.Writer, o PickConfig, runDir string, studies []Study, typic
 	}
 	est, unknown := printPickEstimate(w, append(append([]*pickCellRun(nil), agentCells...), memCells...), o.History, o.Budget, typical)
 	if err := o.Cost.Allow(w, est, unknown); err != nil {
-		return nil, nil, release, err
+		return nil, nil, nil, release, err
+	}
+	if !unknown {
+		estimate = &est
 	}
 	if o.LockDir == nil {
-		return agentCells, memCells, release, nil
+		return agentCells, memCells, estimate, release, nil
 	}
 	if release, err = o.LockDir(runDir, true); err != nil {
-		return nil, nil, func() {}, err
+		return nil, nil, nil, func() {}, err
 	}
 	agentCells, memCells, _ = pickCells(runDir, studies, o.columns(), o.Modes, o.WebSearch)
-	return agentCells, memCells, release, nil
+	return agentCells, memCells, estimate, release, nil
 }
 
 // refused is why RunPicks refuses o before anything: a bad Budget, or no run folder for runs (an

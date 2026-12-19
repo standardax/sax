@@ -956,6 +956,7 @@ PickOutput is pick.json.
 | `cost_usd` | number | what the pick runs and their classifying spent |
 | `classifier_model`, omitempty | string | ClassifierModel is the classifier's model this pick or -reclassify classified with (each classification.json names its own); empty in files from before it was recorded. |
 | `notes`, omitempty | array of string | what pick noted: unknown spend, refused memory-baseline calls |
+| `estimate_usd`, omitempty | number or null | EstimateUSD is the estimate pick printed and checked its cap against before its runs started; nil when part of it was unknown, for a -reclassify, and in files from before it. |
 | `plan`, omitempty | array of object (`results.PickPlanned`) | Plan is every cell the run planned before it started, with the runs each makes at least: cells with no run are in it too, and every order of a head-to-head it ran one of (-study). -reclassify keeps the earlier pick.json's. Nil in files from before it (and from a -reclassify of one, or before -reclassify kept it). |
 
 ### `results.PickCell`
@@ -998,6 +999,7 @@ PickCell aggregates the runs of one study, prompt, harness and mode.
 | `first_started`, omitempty | RFC 3339 string | FirstStarted is when the cell's first run started (classification.json's started); zero when no run recorded it. |
 | `last_started`, omitempty | RFC 3339 string | LastStarted is when the cell's last run started; zero when no run recorded it. |
 | `sax_revs`, omitempty | array of string | SaxRevs are the revisions of sax the cell's runs were made with, each once, sorted: "" for runs from before sax recorded it. Left out when no run recorded one. |
+| `prompt_sha256`, omitempty | string | PromptSHA256 is the hex SHA-256 of the prompt the cell's runs sent (Classification.Text), in pick.json only: a later compare refuses cells asked other words. Empty when its runs sent different words or one recorded none, and in files from before it was recorded (unknown, never a difference). |
 | `evidence`, omitempty | object (`results.PickEvidence`) or null | Evidence is what the cell's runs show of the product beyond its picks, from their saved records and answers; nil when the product isn't known. |
 
 ### `results.PickPlanned`
