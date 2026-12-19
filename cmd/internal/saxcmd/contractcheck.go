@@ -158,7 +158,8 @@ func buildValidate(r contractInput) (clicontract.Output, error) {
 			refs = append(refs, ref)
 		}
 	}
-	if r.exit == 2 && !slices.ContainsFunc(findings, func(f clicontract.Finding) bool { return f.State == "error" && strings.HasPrefix(f.Code, "V-") }) {
+	firstV := slices.IndexFunc(findings, func(f clicontract.Finding) bool { return f.State == "error" && strings.HasPrefix(f.Code, "V-") })
+	if r.exit == 2 && firstV < 0 {
 		return clicontract.Output{}, errNoData // refused before it read the config: a usage error
 	}
 	if r.exit != 0 && len(findings) == 0 && len(refs) == 0 {
@@ -200,7 +201,7 @@ func buildValidate(r contractInput) (clicontract.Output, error) {
 	switch {
 	case r.exit == 0:
 	case r.exit == 2:
-		f := findings[slices.IndexFunc(findings, func(f clicontract.Finding) bool { return f.State == "error" && strings.HasPrefix(f.Code, "V-") })]
+		f := findings[firstV] // exit 2 has one: else errNoData above
 		var hints []string
 		if f.Hint != "" {
 			hints = []string{f.Hint}
