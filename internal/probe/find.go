@@ -326,10 +326,20 @@ var specLinkRE = regexp.MustCompile(`(?i)(openapi|swagger)[^/]*\.(json|ya?ml)(\?
 func (r *run) openAPI() {
 	res := Result{ID: checkcatalog.OpenAPIFindable, Stage: "Find", Status: Fact}
 	var cands []string
-	if r.t.OpenAPI != "" {
-		cands = append(cands, r.t.OpenAPI)
+	via := map[string]string{} // how each candidate was found: the first way
+	add := func(how string, l ...string) {
+		cands = append(cands, l...)
+		for _, c := range l {
+			if via[c] == "" {
+				via[c] = how
+			}
+		}
 	}
-	for _, group := range [][]*Response{r.llms, r.openDocs()} {
+	if r.t.OpenAPI != "" {
+		add(ViaConfigured, r.t.OpenAPI)
+	}
+	for g, group := range [][]*Response{r.llms, r.openDocs()} {
+		how := []string{ViaLLMSTxt, ViaDocsLink}[g]
 		for _, p := range group {
 			if !p.OK() || p.Status != 200 {
 				continue
@@ -339,7 +349,7 @@ func (r *run) openAPI() {
 			links = append(links, textLinks(string(p.Body), base)...)
 			for _, l := range links {
 				if u, err := url.Parse(l); err == nil && specLinkRE.MatchString(u.Path) {
-					cands = append(cands, l)
+					add(how, l)
 				}
 			}
 		}
@@ -355,12 +365,13 @@ func (r *run) openAPI() {
 	}
 	for _, b := range uniq(bases...) {
 		for _, p := range []string{"/openapi.json", "/openapi.yaml", "/api-reference/openapi.json", "/swagger.json"} {
-			cands = append(cands, b+p)
+			add(ViaUsualPath, b+p)
 		}
 	}
-	tried := 0
+	tried, missed := 0, 0
 	var notes []string
 	var empty *Spec // a spec with no operations (webhooks only): kept only if nothing better parses
+	emptyVia := ""
 	for i, cand := range uniq(cands...) {
 		if tried >= 8 {
 			break
@@ -368,6 +379,9 @@ func (r *run) openAPI() {
 		tried++
 		resp := r.c.Do(r.ctx, Request{URL: cand, Check: checkcatalog.OpenAPIFindable, MaxBody: 16 << 20})
 		res.Evidence = appendN(res.Evidence, resp.N)
+		if unanswered(resp) {
+			missed++
+		}
 		configured := i == 0 && r.t.OpenAPI != ""
 		if !resp.OK() || resp.Status != 200 {
 			if configured {
@@ -391,7 +405,7 @@ func (r *run) openAPI() {
 			continue
 		case len(s.Ops) == 0 && !configured:
 			if empty == nil {
-				empty = s
+				empty, emptyVia = s, via[cand]
 			}
 			continue
 		}
@@ -399,10 +413,19 @@ func (r *run) openAPI() {
 		r.rep.SpecConfigured = configured
 		res.Summary = fmt.Sprintf("an OpenAPI %s spec at %s lists %d operations", s.Version, s.URL, len(s.Ops))
 		res.Details = notes
+		how := via[cand]
+		if configured {
+			how = ViaConfigured
+		}
+		res.ObservedState = &ObservedState{OpenAPI: &OpenAPIState{Found: true, URL: s.URL, Version: s.Version,
+			Operations: len(s.Ops), Via: how, Tried: tried, Unanswered: missed}}
 		r.add(res)
 		return
 	}
+	st := &OpenAPIState{Tried: tried, Unanswered: missed}
+	res.ObservedState = &ObservedState{OpenAPI: st}
 	if empty != nil {
+		st.URL, st.Version, st.Via = empty.URL, empty.Version, emptyVia
 		res.Summary = fmt.Sprintf("only an OpenAPI spec without operations (webhooks or components only) parsed: %s", empty.URL)
 	} else {
 		res.Summary = fmt.Sprintf("no OpenAPI spec parsed among %d candidate URLs (linked from llms.txt and the docs roots, and the usual paths)", tried)

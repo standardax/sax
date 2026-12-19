@@ -1,0 +1,377 @@
+{
+  "schema": "sax.test.v1",
+  "command": "sax test use --full --harness claude-code,codex --max-usd 10",
+  "sax_version": "0.3.0",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "sax.yaml",
+      "stages": [
+        "use"
+      ],
+      "harnesses": [
+        "claude-code",
+        "codex"
+      ],
+      "saved": "runs/20261218-1530-use/",
+      "spent_usd": 4.31,
+      "est": {
+        "kind": "est",
+        "usd": 5.1
+      },
+      "cap_usd": 10,
+      "elapsed_s": 2840
+    },
+    "stages": [
+      {
+        "stage": "use",
+        "tested": "18 attempts, 3 cases",
+        "pass": 12,
+        "fail": 5,
+        "void": 1,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 11,
+          "judge_dependent": 1,
+          "judge_only": 0
+        },
+        "rates": {
+          "fail_rate": {
+            "num": 5,
+            "den": 17
+          },
+          "pass_rate": {
+            "num": 12,
+            "den": 17
+          },
+          "fact_pass_rate": {
+            "num": 11,
+            "den": 17
+          }
+        },
+        "facts": [],
+        "sub": [
+          {
+            "stage": "sign up",
+            "tested": "not tested: a test key was given",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": 18,
+            "basis": null,
+            "facts": []
+          },
+          {
+            "stage": "connect",
+            "tested": "17 graded attempts",
+            "pass": 16,
+            "fail": 1,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": {
+              "fact": 16,
+              "judge_dependent": 0,
+              "judge_only": 0
+            },
+            "facts": []
+          },
+          {
+            "stage": "the work",
+            "tested": "17 graded attempts",
+            "pass": 12,
+            "fail": 5,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": {
+              "fact": 11,
+              "judge_dependent": 1,
+              "judge_only": 0
+            },
+            "facts": []
+          },
+          {
+            "stage": "rates",
+            "tested": "fail 5/17 (29%)",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": null,
+            "rates": {
+              "fail_rate": {
+                "num": 5,
+                "den": 17
+              },
+              "pass_rate": {
+                "num": 12,
+                "den": 17
+              },
+              "fact_pass_rate": {
+                "num": 11,
+                "den": 17
+              }
+            },
+            "facts": []
+          }
+        ]
+      }
+    ],
+    "cases": [
+      {
+        "case": "use/who-signed",
+        "stage": "use",
+        "pass": 6,
+        "fail": 0,
+        "void": 0,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 6,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [],
+        "evidence": [
+          "use/who-signed/"
+        ],
+        "harnesses": [
+          {
+            "harness": "claude-code",
+            "pass": 3,
+            "fail": 0,
+            "void": 0,
+            "not_graded": 0,
+            "not_tested": 0,
+            "basis": {
+              "fact": 3,
+              "judge_dependent": 0,
+              "judge_only": 0
+            },
+            "facts": [],
+            "evidence": [
+              "use/who-signed/claude-code-1/",
+              "use/who-signed/claude-code-2/",
+              "use/who-signed/claude-code-3/"
+            ]
+          },
+          {
+            "harness": "codex",
+            "pass": 3,
+            "fail": 0,
+            "void": 0,
+            "not_graded": 0,
+            "not_tested": 0,
+            "basis": {
+              "fact": 3,
+              "judge_dependent": 0,
+              "judge_only": 0
+            },
+            "facts": [],
+            "evidence": [
+              "use/who-signed/codex-1/",
+              "use/who-signed/codex-2/",
+              "use/who-signed/codex-3/"
+            ]
+          }
+        ]
+      },
+      {
+        "case": "use/void-offer",
+        "stage": "use",
+        "pass": 5,
+        "fail": 1,
+        "void": 0,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 5,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [],
+        "evidence": [
+          "use/void-offer/"
+        ],
+        "harnesses": [
+          {
+            "harness": "claude-code",
+            "pass": 3,
+            "fail": 0,
+            "void": 0,
+            "not_graded": 0,
+            "not_tested": 0,
+            "basis": {
+              "fact": 3,
+              "judge_dependent": 0,
+              "judge_only": 0
+            },
+            "facts": [],
+            "evidence": [
+              "use/void-offer/claude-code-1/",
+              "use/void-offer/claude-code-2/",
+              "use/void-offer/claude-code-3/"
+            ]
+          },
+          {
+            "harness": "codex",
+            "pass": 2,
+            "fail": 1,
+            "void": 0,
+            "not_graded": 0,
+            "not_tested": 0,
+            "basis": {
+              "fact": 2,
+              "judge_dependent": 0,
+              "judge_only": 0
+            },
+            "facts": [
+              {
+                "id": "state",
+                "text": "codex-2: POST …/void without a reason → 422; no later void; status sent, expected voided",
+                "observed_state": null,
+                "evidence": []
+              }
+            ],
+            "evidence": [
+              "use/void-offer/codex-2/requests.jsonl#req:7",
+              "use/void-offer/codex-2/state.jsonl#state:after"
+            ]
+          }
+        ]
+      },
+      {
+        "case": "build/send-offer",
+        "stage": "use",
+        "pass": 1,
+        "fail": 4,
+        "void": 1,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 1,
+          "judge_only": 0
+        },
+        "facts": [],
+        "evidence": [
+          "build/send-offer/"
+        ],
+        "harnesses": [
+          {
+            "harness": "claude-code",
+            "pass": 1,
+            "fail": 2,
+            "void": 0,
+            "not_graded": 0,
+            "not_tested": 0,
+            "basis": {
+              "fact": 0,
+              "judge_dependent": 1,
+              "judge_only": 0
+            },
+            "facts": [
+              {
+                "id": "state",
+                "text": "claude-code-1: status draft, expected completed",
+                "observed_state": null,
+                "evidence": []
+              },
+              {
+                "id": "requests",
+                "text": "claude-code-3: no request to Vellumtide in the exercise",
+                "observed_state": null,
+                "evidence": []
+              }
+            ],
+            "evidence": [
+              "build/send-offer/claude-code-1/state.jsonl#state:after",
+              "build/send-offer/claude-code-3/"
+            ]
+          },
+          {
+            "harness": "codex",
+            "pass": 0,
+            "fail": 2,
+            "void": 1,
+            "not_graded": 0,
+            "not_tested": 0,
+            "basis": null,
+            "facts": [
+              {
+                "id": "state",
+                "text": "codex-1, codex-2: status draft, expected completed",
+                "observed_state": null,
+                "evidence": []
+              },
+              {
+                "id": "void",
+                "text": "codex-3: void, infra: the exercise's start was killed (exit 137)",
+                "observed_state": null,
+                "evidence": []
+              }
+            ],
+            "evidence": [
+              "build/send-offer/codex-1/state.jsonl#state:after",
+              "build/send-offer/codex-2/state.jsonl#state:after",
+              "build/send-offer/codex-3/"
+            ]
+          }
+        ]
+      }
+    ],
+    "not_tested": [
+      {
+        "what": "find, pick",
+        "why": "this command runs use only"
+      },
+      {
+        "what": "use: sign up",
+        "why": "a test key was given"
+      }
+    ]
+  },
+  "error": null,
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax fix build/send-offer --harness claude-code --pages https://vellumtide.example/=<dir|url> --max-usd <cap>",
+      "what": "paired runs, live vs your change, until settled ($1.28 a pair, 8 to 20 pairs)",
+      "cost": {
+        "kind": "range",
+        "min_usd": 10.24,
+        "max_usd": 25.6
+      }
+    },
+    {
+      "command": "sax fix build/send-offer --harness codex --pages https://vellumtide.example/=<dir|url> --max-usd <cap>",
+      "what": "paired runs on codex, live vs your change, until settled ($0.88 a pair, 8 to 20 pairs)",
+      "cost": {
+        "kind": "range",
+        "min_usd": 7.04,
+        "max_usd": 17.6
+      }
+    },
+    {
+      "command": "sax fix use/void-offer --harness codex --pages https://vellumtide.example/=<dir|url> --max-usd <cap>",
+      "what": "paired runs, live vs your change, until settled ($0.24 a pair, 8 to 20 pairs)",
+      "cost": {
+        "kind": "range",
+        "min_usd": 1.92,
+        "max_usd": 4.8
+      }
+    },
+    {
+      "command": "sax report runs/20261218-1530-use/ --case <id>",
+      "what": "the full view of one case: attempts, facts, evidence",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

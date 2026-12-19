@@ -52,7 +52,7 @@ Everything else serves one of these.
 | `internal/gcp` | Google Cloud with the standard library only: Application Default Credentials (refresh token, service-account JWT, metadata server, gcloud) and a Cloud Storage JSON API client with generation preconditions; `gcptest`, its stand-in. Imported only by the gcp integration's packages (`gcpsm`, `gcs`, `gcslease`). |
 | `internal/gcp/gcptest` | A stand-in for Cloud Storage's JSON API (the parts `gcp.Bucket` uses, with generation preconditions) and the token endpoint, for the store's, the lock's and gcp's own tests. |
 | `internal/runner` | The run's whole envelope (`Run`): credentials and placeholders (through `internal/secrets`), Reset, the sandbox (only through `sandbox.Instance`), proxy and harness lifecycle (the harnesses' registered `Def`s, in `internal/harness`: defaults, keys, hosts, sessions, home and MCP configuration; the runner gives each its files and session environment and drops the harness state a run folder never keeps), MCP servers, Handover, turns and their attribution, limits, Grade, Cleanup, judging through a hook, snapshot redaction (and the files it couldn't clean), the Exclusive lock (through `lock.Locker`), offline Exec (`NewOffline`, also `judgeRun`'s, on the backend's `RunOffline`), saved redaction, references, `World.Repo` as a git repository, `World.RepoGit`, skills, the run's sidecars, World.Services and World.SetupFiles, and World.Browser's. Takes plain data (`Spec`) and the case's functions (`Hooks`); never imports `sax`. |
-| `internal/measure` | Measurement: selection (labels, tags, pages, `-changed`), running cases once or repeatedly under the budget (`sched.go`), `fix` (the Improve loop: the recording pass, alternating arms, the paired e-value and its stopping rule, the estimate, the frozen-cases rule, `fix.json`), pick studies (catalog and mentions, the classifier and memory baseline as `llm.TextModel`s, the runs, aggregation), stats, and reports (loading through a `store.Store`, aggregating, rendering). Takes plain data and run callbacks; never imports `sax`. |
+| `internal/measure` | Measurement: selection (labels, tags, pages, `-changed`), running cases once or repeatedly under the budget (`sched.go`), `fix` (the Improve loop: the recording pass, alternating arms, the paired e-value and its stopping rule, the estimate, the frozen-cases rule, `fix.json` and the `fix.partial.json` it saves as runs finish), pick studies (catalog and mentions, the classifier and memory baseline as `llm.TextModel`s, the runs, aggregation), stats, and reports (loading through a `store.Store`, aggregating, rendering). Takes plain data and run callbacks; never imports `sax`. |
 | `internal/manifest` | `sax config manifest`'s model of a suite (`Manifest`, `Case` and the structured credential, guard and limit forms), its JSON and the accepted snapshot (`sax.manifest.json`: `ReadSnapshot`, `EncodeSnapshot`, `AcceptedSnapshot`, `ReadFrom`), the summary (`PrintSummary`), the full text (`PrintFull`) and what changed since an accepted version (`Compare`, `PrintDiff`). The root builds the model, with the plain-text parts from here: where a function is (`FuncWhere`, `RelWhere`), a grading command and its source (`CommandText`, `GradeScript`), what the manifest can't show (`Case.AddCantShow`); never imports `sax`. |
 | `internal/saxlock` | `sax.lock`: the file (`Read`, `Write`), validate's findings about it (`Findings`, `AcceptanceState`), how a run differs from it (`Notes`), the case's hash (`CaseHash`, over the manifest's view of the case, its source and its files), `sax config pin` (`Pin`) and `sax validate --accept`'s checks and file updates (`Accept`; the case's hash, judging the run again and the manifest are callbacks the root gives). Never imports `sax`. |
 | `internal/cli` | `sax.Main`: the commands (`Main`, `Commands`) and their flags, and what they do around the engine (`internal/suite`): choosing the judge, the sandbox backend, the inbox provider, run storage and locks; a run's options and its runner `Spec` (`RunSuiteCase`), judging a saved run (`JudgeRun`), `fix`'s and `pick`'s orchestration, the cost refusal, `validate -live`, `accept`, `pin` and `mcp-auth`. Never imports `sax`. |
@@ -99,12 +99,15 @@ Everything else serves one of these.
 | `internal/summary` | `report.json`'s summary (docs/run/results.md, "The summary"): Picked, Succeeded and Readiness kept apart, the same in version 2's `pillars` object (every pass by its basis) and by stage, find, pick and use (`by_stage`, `runfiles.ByStageOf`), a line per stage, the issues ranked by their evidence, what the run didn't measure and a fixed brief, from a finished report and each attempt's settled state (`AttemptOf`, `Succeeded`, `Build`). Pure: no I/O, no model; every outside string made one line before it enters the brief. The Succeeded block itself (`SummaryAttemptOf`, `SummarizeSucceeded`) is in `internal/runfiles`, so `results.SummarizeAttempts` links only the run folder's leaves. |
 | `internal/mcptool` | An MCP server's tool list as a client meets it (`Tool`, `Annotations` with the spec's defaults, `Parse`) the pages it's read in (`Page`, `ReadPage`, and `Cursors` with the list's bounds, which the probe, sax's own listing in a keyed run and sax-check share), and the checks on it (`Check`, `CheckOrder`): the spec's tool shape, names, descriptions, titles and hints, the list's size and order, catch-all tools and steering wording, with server text cleaned to one line (`Clean`; `CleanMax` cuts at a byte count instead, for the crawl's titles and excerpts). Pure; the probe feeds it. |
 | `internal/textfmt` | What every human-readable report shares: the marks with one meaning each (`Glyphs`, `For`, plain ASCII under `NO_COLOR`), display widths, wrapping at 100 columns, k/n cells, the two-line header and footer, dollar amounts that never round a small spend to $0.00 (`Money`), and model IDs as a person reads them (`ModelName`). |
+| `internal/stats` | The interval arithmetic reports share: `Wilson` (one proportion's 95% interval) and `Newcombe` (the Newcombe-Wilson interval for a difference of two, its squares converted so they aren't fused), with `Z95`. A standard-library leaf, so `internal/measure` and `internal/clicontract` compute the same numbers without importing each other. |
+| `internal/clicontract` | The command forms' output contract (docs/check/output.md): one model of what a command did (`Output`: the header, stages, cases, pairs and the other tables, the result, not tested, next), its JSON `Envelope`, and `Render`, which prints it as compact text, `-v` text (facts and evidence indented below each row) or one JSON object; `Validate`, and the error-code registry (`Codes`, `NewError`; docs/check/errors.md). Does no I/O and detects no terminal (the caller passes a `Style`); never imports `sax` or `internal/measure`. |
+| `internal/refusal` | The typed record of a refusal that needs a person's answer or that a hard cap made (`Record`: kind, code, the exact notice, the flags that answer it), written atomically to the file `SAX_REFUSAL_FILE` names when it is set (it crosses into child processes) and nothing otherwise, and read back by the command that set it (`Write`, `WriteFile`, `Read`). A standard-library leaf. |
 | `internal/saxrev` | The revision of sax a binary was built from (`Rev`): a link-time `Stamp`, else the build info (the commit when sax is the main module, the version or pseudo-version's commit when it's a dependency), else the commit of the git checkout its source was compiled from (`go test`, `go run`, a `replace`), else `unknown`; `Label` is the header's `sax 1a2b3c4d` or `sax (unknown revision)`. Recorded as `sax_rev`. `Version` is what `-version` prints (`Info.Line`): the version and full commit, a release's from its link-time `Stamp` and `Commit`. |
 | `internal/crawl` | The site crawl `sax config crawl` runs: what a crawler is asked for and returns (`Job`, `Page`, `Result`, the `Crawler` interface), the crawl's scope (`Scope`: hosts on `domains`, a sign-in, app or user-content host or path never in it), the one filter every crawler's pages go through (`Filter`: sign-in, scope, a bot wall's challenge, status, HTML, a sign-in form, `noindex`, duplicates, the caps), and `inventory.json` (`Inventory`, `Entries`: each page's kind, surfaces, title and excerpt, cleaned and scrubbed; `Read`, which cleans again; `Situations`) with `crawl.json` (`Evidence`); and what every hosted crawl service shares (`service.go`, `jobs.go`): its key (`Key`, `ResolveKey`), a client that reaches only its fixed origin (`ServiceClient`: no proxy, no redirect, public addresses at dial time, HTTP/1.1, 16 MiB an answer), and `Service`, the `Crawler` that runs one job per seed host within the pages, time and micro-dollar budget left, checks the hosts' addresses first and redacts the key from what a job returns. |
 | `internal/crawl/firecrawl` | The Firecrawl crawler (`-crawler firecrawl`): crawl jobs on Firecrawl's v2 API, its origin, request body, price and parsing fixed in code; creates a job once, polls it, cancels it at its deadline, on Ctrl-C or past its limit, and reads its pages, rebuilding each next page's request from the origin. |
 | `internal/preflight` | `sax test --full --keyed`'s preflight: before any keyed attempt, one read-only request per check through an in-process `internal/proxy` (127.0.0.1, the key's placeholder swapped within its scope, guards and the egress filter on, recorded and redacted in the run folder's `preflight/`), no redirect followed, one retry for a GET or HEAD; each answer judged from the recorded line (a guard's block, sax's refusal, an unswapped key, a bot wall) before its status; results `pass`, `setup_failure`, `inconclusive` or `skipped`, and the conditions on a JSON answer (`Cond`, `Holds`). |
 | `internal/brief` | `sax test <domain>`'s brief: readers over what the static probe's client reads (`NewClient`, `Run`): the OpenAPI spec (servers, security schemes, operations through local `$ref`s), the MCP server's tools, `llms.txt` and docs pages, and where agents look when the docs render with JavaScript (`discover.go`); the drafts derived from the spec's structure, the author's checklist, and brief.md and brief.json (`Markdown`, `JSON`). |
-| `internal/probe` | sax's static probe (`sax test find`): `Client`, an HTTP client with the probe's envelope (GET, HEAD and the MCP handshake's POST only, no credential headers, HTTPS and public addresses only at every dial, robots.txt obeyed, one request a second per host, a request cap, every request kept as evidence), and the checks over a vendor's public surfaces (`Run`: robots.txt, blocking layers, text without JavaScript, redirects, OpenAPI discovery and parsing, pricing text, honest 404s and error formats, the API's unauthenticated answer and user-agent treatment, the MCP handshake (`server/discover` first on 2026-07-28), OAuth discovery and the tool list, paged within bounds and judged by `mcptool`), and the published-standards checks (well-known documents and page markup an outside standard names, observed only); `home_hosts`, the hosts on `domains` the home page links to; and what the crawl's filter reads of a body with no status (`ChallengeBody`, `SignInFormHTML`). |
+| `internal/probe` | sax's static probe (`sax test find`): `Client`, an HTTP client with the probe's envelope (GET, HEAD and the MCP handshake's POST only, no credential headers, HTTPS and public addresses only at every dial, robots.txt obeyed, one request a second per host, a request cap, every request kept as evidence), and the checks over a vendor's public surfaces (`Run`: robots.txt, blocking layers, text without JavaScript, redirects, OpenAPI discovery and parsing, pricing text, honest 404s and error formats, the API's unauthenticated answer and user-agent treatment, the MCP handshake (`server/discover` first on 2026-07-28), OAuth discovery and the tool list, paged within bounds and judged by `mcptool`), and the published-standards checks (well-known documents and page markup an outside standard names, observed only); `home_hosts`, the hosts on `domains` the home page links to; what was observed as structured values (`observed_state` on `pricing_text` and `openapi-findable`, the report's `llms_txt`, `sax_rev` and `target`: `observed.go`); and what the crawl's filter reads of a body with no status (`ChallengeBody`, `SignInFormHTML`). |
 | `internal/repocheck` | Tests only: the repository's own checks (the docs' links, names and word budgets, publishable names, function lengths, doc comments, this table, what the public packages and the core link), run from the module's root. |
 | `cmd/internal/saxcmd` | The `sax` command's code (`Main`): the check pack from a `vendor.json` (docs/check): the config and its validation, a suite per mode built from it and run through `sax.Main`'s `cli.Main` (child process for `sax test --full`, whose keyed runs also list the `mcp` server's tools, `keyedlist.go`; in-process for the `suite` entry point the other commands lower to), env-precheck, the estimate, the static probe, the site crawl (`crawl.go`: `sax config crawl` and `sax config inventory`), and the report: every catalog check's result (`results.go`) and the text and JSON that list them. |
 | `cmd/sax` | The `sax` command: `saxcmd.Main("sax")`. |
@@ -367,7 +370,7 @@ needs its row in the table, by hand.
 
 - `cmd/fake-oauth`: 240 lines; imports fakeoauth.
 
-- `cmd/internal/saxcmd`: ~20k lines; imports authoring, brief, checkcatalog, checkconfig, checks, cli, configv2, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, lock, mcptool, measure, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, results, runfiles, runner, sandbox, sax, saxasset, saxconfig, saxhook, saxmod, saxrev, secrets, spendplan, srcscan, standin, suite, summary, textfmt, verdict.
+- `cmd/internal/saxcmd`: ~20k lines; imports authoring, brief, checkcatalog, checkconfig, checks, cli, clicontract, configv2, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, lock, mcptool, measure, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, refusal, results, runfiles, runner, sandbox, sax, saxasset, saxconfig, saxhook, saxmod, saxrev, secrets, spendplan, srcscan, standin, suite, summary, textfmt, verdict.
 
 - `cmd/sax`: 10 lines; imports cmd/internal/saxcmd.
 
@@ -396,6 +399,8 @@ needs its row in the table, by hand.
 - `internal/checkcatalog`: 280 lines; imports runfiles.
 
 - `internal/cli`: 5.9k lines; imports bundle, detect, harness, inbox, llm, lock, manifest, mcpauth, measure, netguard, optin, price, proxy, rec, redact, runfiles, runner, sandbox, saxlock, saxrev, secrets, spendplan, srcscan, store, suite, textfmt, verdict.
+
+- `internal/clicontract`: 1.8k lines; imports stats, textfmt.
 
 - `internal/conffmt`: 1.2k lines; imports nothing from the module.
 
@@ -465,7 +470,7 @@ needs its row in the table, by hand.
 
 - `internal/mcptool`: 730 lines; imports nothing from the module.
 
-- `internal/measure`: ~13k lines; imports detect, harness, llm, lock, price, proctrace, rec, redact, runfiles, saxrev, store, textfmt, verdict.
+- `internal/measure`: ~13k lines; imports detect, harness, llm, lock, price, proctrace, rec, redact, runfiles, saxrev, stats, store, textfmt, verdict.
 
 - `internal/mention`: 50 lines; imports nothing from the module.
 
@@ -481,7 +486,7 @@ needs its row in the table, by hand.
 
 - `internal/price`: 510 lines; imports nothing from the module.
 
-- `internal/probe`: 5.3k lines; imports checkcatalog, mcptool, netguard, pattern, proxyenv, query, rec, sse, verdict.
+- `internal/probe`: 5.3k lines; imports checkcatalog, mcptool, netguard, pattern, proxyenv, query, rec, saxrev, sse, verdict.
 
 - `internal/proctrace`: 860 lines; imports nothing from the module.
 
@@ -496,6 +501,8 @@ needs its row in the table, by hand.
 - `internal/redact`: 1.2k lines; imports detect.
 
 - `internal/refpatch`: 260 lines; imports saxasset.
+
+- `internal/refusal`: 170 lines; imports nothing from the module.
 
 - `internal/repocheck`: 0 lines; imports nothing from the module.
 
@@ -529,6 +536,8 @@ needs its row in the table, by hand.
 
 - `internal/standin`: 380 lines; imports nothing from the module.
 
+- `internal/stats`: 50 lines; imports nothing from the module.
+
 - `internal/store`: 360 lines; imports optin, runfiles.
 
 - `internal/store/gcs`: 380 lines; imports gcp, runfiles, store.
@@ -539,7 +548,7 @@ needs its row in the table, by hand.
 
 - `internal/textfmt`: 320 lines; imports nothing from the module.
 
-- `internal/verdict`: 610 lines; imports nothing from the module.
+- `internal/verdict`: 830 lines; imports nothing from the module.
 
 - `results`: 780 lines; imports proctrace, rec, runfiles, verdict.
 

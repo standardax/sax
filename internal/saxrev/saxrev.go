@@ -1,6 +1,6 @@
 // Package saxrev is the revision of sax a binary was built from, for reports' headers and the
-// sax_rev field of record.json, classification.json and sax-check's report.json. It reads the
-// binary's build info and imports nothing of sax's.
+// sax_rev field of record.json, classification.json, sax-check's report.json and the probe's report
+// (probe.json, each peers.json entry). It reads the binary's build info and imports nothing of sax's.
 package saxrev
 
 import (

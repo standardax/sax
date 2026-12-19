@@ -83,6 +83,8 @@ from a fast judge, or decision-only) fails as the run would; a resolver's failur
   (name and detail, its fix the first hint; `config` for a check of the config's own, else `env`). An envelope's `code` is always an error's (`V-`), never a warning's. A command whose stdout is cut at the
   capture's cap (the largest expansion plus 1 MiB) is never a result: an error, exit 1 when the command itself
   succeeded.
+- [The output contract](output.md) is what the command forms move to, one command at a time: one model printed as
+  compact text, `-v` text or one JSON envelope, with typed [error codes](errors.md).
 - `--non-interactive` turns every prompt into an error naming the flag that answers it (the spend question:
   `-yes`). It's on by itself when `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT`, `GEMINI_CLI` or `SAX_AGENT=1` is set
   and stderr isn't a terminal, and under `--format json`, where nothing is asked either. It never changes the output's
@@ -191,8 +193,10 @@ the form that says which.
 `sax test <domain|url> [--out dir] [-config file] [-openapi url|file] [-mcp url] [-docs url]...
 [-cli npm:<package>|image:<ref> -cli-bin <command>] [-local] [-force]` reads a product the way an agent writing its
 config needs it: find's probe and the authoring brief. It prints `brief.md`'s text, probe results included, and saves
-nothing; `--out <dir>` writes `brief.md` and `brief.json` (`schema_version: brief.v1`) there instead (`-o <file>.md`
-names the file). It spends nothing: no model, no key, no judge.
+nothing; `--out <dir>` writes `brief.md` and `brief.json` (`schema_version: brief.v1`) there instead, with the
+static probe's report beside them as `probe.json`, in its schema ([what it observed](checks.md#what-the-probe-observed));
+like the brief's files, a `probe.json` already there is refused without `-force`. `-o <file>.md` names the brief's file
+and writes no `probe.json`. It spends nothing: no model, no key, no judge.
 
 - **What it reads.** The static probe's results; the OpenAPI spec (`-openapi`, else the one the probe finds; a local
   file too): its servers, security schemes and operations, with request and answer fields and enums through local

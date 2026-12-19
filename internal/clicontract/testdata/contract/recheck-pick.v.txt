@@ -1,0 +1,52 @@
+runs/20261218-1510-pick/ → runs/20261222-1000-pick/ · pick · claude-code, codex · nothing saved · spent $0.00 (est $0.00, cap —) · 1 s
+warning: sax revision differs: 0.3.0 → 0.3.1 (the classifier's prompt is unchanged; re-run both sides on one revision to rule it out)
+
+stages
+stage               │ tested                                       │ pass  │ fail   │ void  │ not graded │ not tested
+────────────────────┼──────────────────────────────────────────────┼───────┼────────┼───────┼────────────┼───────────
+find                │ not tested: these runs are pick only         │ —     │ —      │ —     │ —          │ —
+  └ named           │ named in 4 of 12 → 5 of 12 unbranded answers │ —     │ —      │ —     │ —          │ —
+pick                │ 2 prompts: 1 open, 1 head-to-head            │ —     │ —      │ —     │ —          │ —
+  └ open prompts    │ 12 answers a side                            │ 2 → 3 │ 10 → 9 │ 0 → 0 │ 0 → 0      │ 0 → 0
+  └ share           │ 2 of 12 → 3 of 12 classified open answers    │ —     │ —      │ —     │ —          │ —
+  └ head-to-heads   │ 12 answers a side                            │ 5 → 6 │ 7 → 6  │ 0 → 0 │ 0 → 0      │ 0 → 0
+  └ memory baseline │ named 0 of 4 → 0 of 4, reported apart        │ —     │ —      │ —     │ —          │ —
+
+cases
+case               │ pass  │ fail   │ void  │ not graded │ not tested │ change
+───────────────────┼───────┼────────┼───────┼────────────┼────────────┼────────────────
+pick/esign-startup │ 2 → 3 │ 10 → 9 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ no clear change
+    2/12 → 3/12 · difference +8 pts, 95% CI -24 to +39
+    evidence: pick-study/esign-startup/
+  └ claude-code    │ 1 → 2 │ 5 → 4  │ 0 → 0 │ 0 → 0      │ 0 → 0      │ no clear change
+      1/6 → 2/6 · difference +17 pts, 95% CI -30 to +56
+      evidence: pick-study/esign-startup/claude-code/
+  └ codex          │ 1 → 1 │ 5 → 5  │ 0 → 0 │ 0 → 0      │ 0 → 0      │ no clear change
+      1/6 → 1/6 · difference +0 pts, 95% CI -42 to +42
+      evidence: pick-study/esign-startup/codex/
+pick/offer-letters │ 5 → 6 │ 7 → 6  │ 0 → 0 │ 0 → 0      │ 0 → 0      │ no clear change
+    5/12 → 6/12 · difference +8 pts, 95% CI -28 to +42
+    evidence: pick-study/offer-letters/
+  └ claude-code    │ 3 → 3 │ 3 → 3  │ 0 → 0 │ 0 → 0      │ 0 → 0      │ no clear change
+      3/6 → 3/6 · difference +0 pts, 95% CI -44 to +44
+      evidence: pick-study/offer-letters/claude-code/
+  └ codex          │ 2 → 3 │ 4 → 3  │ 0 → 0 │ 0 → 0      │ 0 → 0      │ no clear change
+      2/6 → 3/6 · difference +17 pts, 95% CI -32 to +56
+      evidence: pick-study/offer-letters/codex/
+
+result
+  matched on study, prompt, harness, model, mode and web search · prompt wording same (a changed
+    prompt is refused)
+  pick: 0 up · 0 down · 2 no clear change (Newcombe-Wilson 95% intervals, n = 12 a side)
+  pick results are never marked resolved: search indexes and models move them too
+
+not tested  find: probe (these runs are pick only) · use (these runs are pick only)
+
+next (available actions, with cost)
+command                                                      │ what                                              │ cost
+─────────────────────────────────────────────────────────────┼───────────────────────────────────────────────────┼──────────
+sax test pick --full --harness claude-code,codex --out <dir> │ another pick run, for more answers to compare     │ est $4.76
+  --max-usd <cap>                                            │                                                   │
+sax report runs/20261222-1000-pick/ --case <id>              │ the full view of one prompt: every answer and its │ free
+                                                             │   quotes                                          │
+exit 0

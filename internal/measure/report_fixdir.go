@@ -19,29 +19,41 @@ import (
 	"github.com/standardax/sax/internal/verdict"
 )
 
-// fixFile is a fix's own report, in its run folder.
-const fixFile = "fix.json"
+// fixFile is a fix's own report, in its run folder; fixPartialFile what fix saved as its runs
+// finished, until it wrote fixFile.
+const (
+	fixFile        = "fix.json"
+	fixPartialFile = "fix.partial.json"
+)
 
-// fixFolderReport is a fix folder report reads: fix.json as it is, and decoded.
+// fixFolderReport is a fix folder report reads: fix.json (or fix.partial.json) as it is, and
+// decoded.
 type fixFolderReport struct {
 	dir string
 	raw []byte
 	out FixOutput
 }
 
-// fixFolder is the fix report's input when report's one folder holds fix.json, nil when no folder
-// given holds a fix. A fix folder given with others, inside one given, or holding a fix's arms
-// without fix.json (a fix still running, or killed) is refused, saying what to run instead: its arms
-// pooled in one checklist would read as one set of runs. -v and a -group other than case are
-// refused on a fix folder (its report is fix's).
+// fixFolder is the fix report's input when report's one folder holds fix.json, or else
+// fix.partial.json (a fix still running, or stopped before it wrote fix.json: marked Partial), nil
+// when no folder given holds a fix. A fix folder given with others, inside one given, or holding a
+// fix's runs with neither file (a fix from before fix.partial.json, or one stopped before its
+// first run ended) is refused, saying what to run instead: its arms (and its recording run) pooled
+// in one checklist would read as one set of runs. -v and a -group other than case are refused on a
+// fix folder (its report is fix's).
 func fixFolder(ctx context.Context, st store.Store, dirs []string, o ReportOptions) (*fixFolderReport, error) {
 	for _, d := range dirs {
-		b, err := st.ReadFile(ctx, d, fixFile)
+		name := fixFile
+		b, err := st.ReadFile(ctx, d, name)
+		if errors.Is(err, store.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
+			name = fixPartialFile
+			b, err = st.ReadFile(ctx, d, name)
+		}
 		switch {
 		case errors.Is(err, store.ErrNotFound), errors.Is(err, os.ErrNotExist):
 			continue
 		case err != nil:
-			return nil, fmt.Errorf("%s: %w", path.Join(d, fixFile), err)
+			return nil, fmt.Errorf("%s: %w", path.Join(d, name), err)
 		}
 		if len(dirs) > 1 {
 			return nil, fmt.Errorf("%s is a fix folder: report it alone (report %s), or compare its arms (report -compare %s/baseline %s/candidate)", d, d, d, d)
@@ -49,13 +61,15 @@ func fixFolder(ctx context.Context, st store.Store, dirs []string, o ReportOptio
 		if o.Verbose || (o.GroupBy != "" && o.GroupBy != "case") {
 			return nil, fmt.Errorf("%s is a fix folder: report prints fix's report for it; for an arm's runs in detail: report -v %s/baseline (or %s/candidate)", d, d, d)
 		}
-		if err := verdict.CheckFile(path.Join(d, fixFile), b); err != nil {
+		if err := verdict.CheckFile(path.Join(d, name), b); err != nil {
 			return nil, err
 		}
 		f := &fixFolderReport{dir: d, raw: b}
 		if err := json.Unmarshal(b, &f.out); err != nil {
-			return nil, fmt.Errorf("%s: %w", path.Join(d, fixFile), err)
+			return nil, fmt.Errorf("%s: %w", path.Join(d, name), err)
 		}
+		// Read from its name, whatever the file says: fix.json is a finished fix's.
+		f.out.Partial = name == fixPartialFile
 		fixFolderReach(&f.out, func(arm string, i int) *rec.Record {
 			rb, err := st.ReadFile(ctx, path.Join(d, arm, strconv.Itoa(i)), "record.json")
 			var r rec.Record
@@ -76,6 +90,12 @@ func fixFolder(ctx context.Context, st store.Store, dirs []string, o ReportOptio
 				return nil, fmt.Errorf("%s holds a fix's arms but no fix.json (the fix is running, or was stopped): report %s/baseline or %s/candidate, or report -compare %s/baseline %s/candidate", d, fix, fix, fix, fix)
 			}
 			return nil, fmt.Errorf("%s holds a fix folder, %s: report it alone (report %s), or its arms (report %s/baseline)", d, fix, fix, fix)
+		}
+		if rec := fixRecordLayout(d, files); rec != "" {
+			if rec == path.Clean(filepath.ToSlash(d)) {
+				return nil, fmt.Errorf("%s holds a fix's recording run but no fix.json or fix.partial.json (the fix is running its recording run, was stopped during it, or is from a sax before fix.partial.json): report %s/record for the recording run", d, rec)
+			}
+			return nil, fmt.Errorf("%s holds a fix folder, %s: report it alone (report %s)", d, rec, rec)
 		}
 	}
 	return nil, nil
@@ -101,6 +121,40 @@ func fixLayout(files []string) string {
 	for d, a := range arms {
 		if a["baseline"] && a["candidate"] {
 			dirs = append(dirs, d)
+		}
+	}
+	sort.Strings(dirs)
+	if len(dirs) == 0 {
+		return ""
+	}
+	return dirs[0]
+}
+
+// fixRecordLayout is the first folder, the one given (d) or one inside it, among d's run files
+// that holds a fix's recording run (<dir>/record/0/), "" for none: with neither fix.json nor
+// fix.partial.json beside it, a fix stopped during its recording run, or from before
+// fix.partial.json, whose runs pooled would read as one set. Folders above d aren't looked at, so
+// report <fix>/record reads the recording run.
+func fixRecordLayout(d string, files []string) string {
+	base := path.Clean(filepath.ToSlash(d))
+	var dirs []string
+	for _, f := range files {
+		rel := path.Clean(filepath.ToSlash(f))
+		if base != "." {
+			r, ok := strings.CutPrefix(rel, base+"/")
+			if !ok { // a store's names drop the folder's leading slash
+				r, ok = strings.CutPrefix(rel, strings.TrimPrefix(base, "/")+"/")
+			}
+			if !ok {
+				continue
+			}
+			rel = r
+		}
+		parts := strings.Split(rel, "/")
+		for i := 0; i+2 < len(parts); i++ {
+			if parts[i] == "record" && parts[i+1] == "0" {
+				dirs = append(dirs, path.Join(base, strings.Join(parts[:i], "/")))
+			}
 		}
 	}
 	sort.Strings(dirs)

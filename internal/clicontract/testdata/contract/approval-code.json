@@ -1,0 +1,67 @@
+{
+  "schema": "sax.approval.v1",
+  "command": "sax config record",
+  "sax_version": "0.3.0",
+  "ok": false,
+  "exit": 2,
+  "data": {
+    "header": {
+      "subject": "sax.yaml",
+      "stages": [
+        "use"
+      ],
+      "harnesses": [],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "est",
+        "usd": 0.18
+      },
+      "cap_usd": null,
+      "elapsed_s": 0
+    },
+    "approval": {
+      "kind": "approval_code",
+      "notice": "recording samples runs the references against the live product with the config's key.\nread sax config manifest and sax config plan, then pass the code the plan prints.",
+      "required_flags": [
+        "-approve <code>"
+      ],
+      "codes": [],
+      "est": {
+        "kind": "est",
+        "usd": 0.18
+      },
+      "cap_flag": "--max-usd <cap>"
+    },
+    "not_tested": [
+      {
+        "what": "everything",
+        "why": "waiting for a person's answer: nothing ran"
+      }
+    ]
+  },
+  "error": {
+    "type": "approval",
+    "code": "R-APPROVAL",
+    "message": "sax config record needs -approve <code>",
+    "hints": [],
+    "exit": 2
+  },
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax config manifest",
+      "what": "what recording would run, case by case",
+      "cost": {
+        "kind": "free"
+      }
+    },
+    {
+      "command": "sax config plan",
+      "what": "the plan and the approval code a person passes",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

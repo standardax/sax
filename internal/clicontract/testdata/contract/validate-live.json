@@ -1,0 +1,96 @@
+{
+  "schema": "sax.validate.v1",
+  "command": "sax validate --live",
+  "sax_version": "0.3.0",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "sax.yaml",
+      "stages": [
+        "use"
+      ],
+      "harnesses": [],
+      "saved": "runs/20261218-1418-validate-live/",
+      "spent_usd": 0,
+      "est": {
+        "kind": "free"
+      },
+      "cap_usd": null,
+      "elapsed_s": 130
+    },
+    "references": [
+      {
+        "case": "use/who-signed",
+        "state": "pass",
+        "facts": [
+          {
+            "id": "reference",
+            "text": "setup ok (2 requests) · reads and reply hold",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "reference/use-who-signed/"
+        ]
+      },
+      {
+        "case": "use/void-offer",
+        "state": "pass",
+        "facts": [
+          {
+            "id": "reference",
+            "text": "setup ok (2 requests) · status sent → voided",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "reference/use-void-offer/"
+        ]
+      },
+      {
+        "case": "build/send-offer",
+        "state": "pass",
+        "facts": [
+          {
+            "id": "reference",
+            "text": "untouched starter starts (/health 200 in 4 s) · reference: app_calls and status completed hold",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "reference/build-send-offer/"
+        ]
+      }
+    ],
+    "not_tested": [
+      {
+        "what": "use: criteria (build/send-offer)",
+        "why": "--judges runs the judge"
+      }
+    ]
+  },
+  "error": null,
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax config record",
+      "what": "record the references as samples (asks for an approval code)",
+      "cost": {
+        "kind": "est",
+        "usd": 0.18
+      }
+    },
+    {
+      "command": "sax validate --live --judges",
+      "what": "also runs the criteria judge",
+      "cost": {
+        "kind": "est",
+        "usd": 0.09
+      }
+    }
+  ]
+}

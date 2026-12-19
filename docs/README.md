@@ -82,7 +82,7 @@ hit one of the triggers, follow [docs/author](author/README.md) or
 
 ## Documentation map
 
-- **Configs (`sax.yaml`, `vendor.json`):** [docs/check](check/README.md) · [config](check/config.md) · [cases in vendor.json](check/config-suites.md) · [config v2, `sax.yaml`](check/config-v2.md) · [commands](check/commands.md) · [checks](check/checks.md) · [fix](check/fix.md) · [spend](check/spend.md) · [standards](check/standards.md)
+- **Configs (`sax.yaml`, `vendor.json`):** [docs/check](check/README.md) · [config](check/config.md) · [cases in vendor.json](check/config-suites.md) · [config v2, `sax.yaml`](check/config-v2.md) · [commands](check/commands.md) · [output](check/output.md) · [error codes](check/errors.md) · [checks](check/checks.md) · [fix](check/fix.md) · [spend](check/spend.md) · [standards](check/standards.md)
 - **Go suites:** [docs/author](author/README.md) · [examples/notes](../examples/notes/suite.go) · [examples/ci](../examples/ci/README.md)
 - **Running and results:** [docs/run](run/README.md) · [flags](run/flags.md) · [reports](run/reports.md) · [failure classes](run/failures.md) · [harnesses](run/harnesses.md) · [schemas](run/schemas.md) · [local VM](run/local-vm.md) · [Modal](run/modal.md)
 - **Proving fixes:** [docs/improve](improve/README.md) · [fix reference](improve/fix.md) · [CLI wrappers](improve/cli-wrapper.md)

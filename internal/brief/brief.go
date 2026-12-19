@@ -220,8 +220,9 @@ func NewClient(o probe.Options, localPort string) *Client {
 	return &Client{Client: probe.New(o), cap: c, local: local}
 }
 
-// Run reads t and returns its brief. ctx bounds the whole read.
-func Run(ctx context.Context, c *Client, t Target) *Brief {
+// Run reads t and returns its brief, and the static probe's report it read with (probe.json's
+// content, which the brief quotes only in part). ctx bounds the whole read.
+func Run(ctx context.Context, c *Client, t Target) (*Brief, *probe.Report) {
 	b := &Brief{SchemaVersion: SchemaVersion, Target: t.URL, LLMS: []LLMSFile{}, Pages: []Page{}, Probe: []ProbeCheck{},
 		Notes: []string{}, Drafts: []Draft{}, Decisions: []string{}, Hosts: []string{}, Sensitive: []string{}}
 	domains := t.Domains
@@ -283,7 +284,7 @@ func Run(ctx context.Context, c *Client, t Target) *Brief {
 	}
 	derive(b)
 	b.Found.Requests = len(c.Exchanges())
-	return b
+	return b, rep
 }
 
 // SetCLI adds a CLI's help tree read in the sandbox (cli.go) and derives again.

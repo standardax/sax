@@ -1,0 +1,29 @@
+{
+  "schema": "sax.error.v1",
+  "command": "sax test use",
+  "sax_version": "0.3.0",
+  "ok": false,
+  "exit": 1,
+  "data": null,
+  "error": {
+    "type": "env",
+    "code": "E-KEY-NOT-SET",
+    "message": "api.secret names VELLUMTIDE_TEST_KEY, which isn't set.",
+    "where": "sax.yaml:10:11 api.secret",
+    "hints": [
+      "set VELLUMTIDE_TEST_KEY to a vt_test_ key, or point api.secret at op://… or gcpsm://…",
+      "sax doctor --for use checks every key without running anything"
+    ],
+    "exit": 1
+  },
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax doctor --for use",
+      "what": "checks what use needs: Docker, images, model keys, VELLUMTIDE_TEST_KEY",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

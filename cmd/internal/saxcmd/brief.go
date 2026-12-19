@@ -2,6 +2,7 @@ package saxcmd
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/brief"
+	"github.com/standardax/sax/internal/probe"
 )
 
 // briefValueFlags are discover brief's flags that take a value (the rest are booleans).
@@ -132,7 +134,12 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		fmt.Fprintln(stderr, "-o names brief.md; brief.json goes beside it: give a .md name")
 		return 2
 	}
-	for _, p := range []string{mdPath, jsonPath} {
+	paths, probePath := []string{mdPath, jsonPath}, "" // probe.json too, beside them in -out-dir only
+	if *outDir != "" {
+		probePath = filepath.Join(*outDir, "probe.json")
+		paths = append(paths, probePath)
+	}
+	for _, p := range paths {
 		if *print {
 			break
 		}
@@ -149,7 +156,7 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	rctx, cancel := context.WithTimeout(ctx, *timeout)
 	defer cancel()
 	fmt.Fprintf(stderr, "sax-check: reading %s for an authoring brief (no model, no key)…\n", t.URL)
-	b := brief.Run(rctx, c, t)
+	b, prep := brief.Run(rctx, c, t)
 	if *cliSpec != "" {
 		cli, err := readCLI(ctx, *cliSpec, *cliBin, stderr)
 		if err != nil { // the brief is still written, saying why the CLI wasn't read
@@ -162,16 +169,57 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		fmt.Fprint(stdout, b.Markdown())
 		return briefFound(b, "brief: printed", stderr, stderr)
 	}
-	if err := writeFileSafe(mdPath, []byte(b.Markdown()), *force); err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
-	if err := writeFileSafe(jsonPath, b.JSON(), *force); err != nil {
-		os.Remove(mdPath) // never half a brief: a run without -force would refuse the next try
+	if err := writeBrief(b, prep, mdPath, jsonPath, probePath, *force); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
 	return briefFound(b, "brief: "+mdPath+" and "+jsonPath, stdout, stderr)
+}
+
+// writeBrief writes brief.md, brief.json and, when probePath is set, the probe's whole report
+// (probe.json, in its schema). Every file is written beside its place first, so a failed write
+// changes nothing; only when putting one in place fails are the ones it put there that weren't
+// there before removed (never half a brief: a run without -force would refuse the next try).
+func writeBrief(b *brief.Brief, prep *probe.Report, mdPath, jsonPath, probePath string, force bool) error {
+	paths, data := []string{mdPath, jsonPath}, [][]byte{[]byte(b.Markdown()), b.JSON()}
+	if probePath != "" {
+		raw, err := json.MarshalIndent(prep, "", "  ")
+		if err != nil {
+			return err
+		}
+		paths, data = append(paths, probePath), append(data, append(raw, '\n'))
+	}
+	var staged []string
+	for i, p := range paths {
+		tmp, err := stageFile(p, data[i])
+		if err != nil {
+			for _, t := range staged {
+				os.Remove(t)
+			}
+			return err
+		}
+		staged = append(staged, tmp)
+	}
+	existed := map[string]bool{}
+	for _, p := range paths {
+		if _, err := os.Lstat(p); err == nil {
+			existed[p] = true
+		}
+	}
+	for i, p := range paths {
+		if err := placeFile(staged[i], p, force); err != nil {
+			for _, t := range staged[i+1:] {
+				os.Remove(t)
+			}
+			for _, w := range paths[:i] {
+				if !existed[w] {
+					os.Remove(w)
+				}
+			}
+			return err
+		}
+	}
+	return nil
 }
 
 // briefFound says what the brief read after what (where it went), on w, and exits 1 when nothing
@@ -272,24 +320,40 @@ func writable(p string, force bool) error {
 // writeFileSafe writes p through a new file beside it: renamed into place with force (a symlink at
 // p replaced, never followed), else linked, which fails if anything is at p by then.
 func writeFileSafe(p string, b []byte, force bool) error {
-	f, err := os.CreateTemp(filepath.Dir(p), "."+filepath.Base(p)+".*")
+	tmp, err := stageFile(p, b)
 	if err != nil {
 		return err
+	}
+	return placeFile(tmp, p, force)
+}
+
+// stageFile writes b to a new file beside p (mode 0644) and returns its name: placeFile puts it
+// in place.
+func stageFile(p string, b []byte) (string, error) {
+	f, err := os.CreateTemp(filepath.Dir(p), "."+filepath.Base(p)+".*")
+	if err != nil {
+		return "", err
 	}
 	tmp := f.Name()
 	if _, err := f.Write(b); err != nil {
 		f.Close()
 		os.Remove(tmp)
-		return err
+		return "", err
 	}
 	if err := f.Close(); err != nil {
 		os.Remove(tmp)
-		return err
+		return "", err
 	}
 	if err := os.Chmod(tmp, 0o644); err != nil {
 		os.Remove(tmp)
-		return err
+		return "", err
 	}
+	return tmp, nil
+}
+
+// placeFile moves a staged file to p: renamed over it with force, else linked so a file that
+// appeared meanwhile is never replaced. The staged file is gone either way.
+func placeFile(tmp, p string, force bool) error {
 	if !force {
 		err := os.Link(tmp, p)
 		os.Remove(tmp)

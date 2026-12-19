@@ -1,0 +1,455 @@
+{
+  "schema": "sax.test.v1",
+  "command": "sax test pick --full --harness claude-code,codex --max-usd 10",
+  "sax_version": "0.3.0",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "sax.yaml",
+      "stages": [
+        "pick"
+      ],
+      "harnesses": [
+        "claude-code",
+        "codex"
+      ],
+      "saved": "runs/20261218-1510-pick/",
+      "spent_usd": 4.12,
+      "est": {
+        "kind": "est",
+        "usd": 4.76
+      },
+      "cap_usd": 10,
+      "elapsed_s": 845
+    },
+    "stages": [
+      {
+        "stage": "find",
+        "tested": "probe not run: this command runs pick only",
+        "pass": null,
+        "fail": null,
+        "void": null,
+        "not_graded": null,
+        "not_tested": null,
+        "basis": null,
+        "facts": [],
+        "sub": [
+          {
+            "stage": "named",
+            "tested": "named in 4 of 12 unbranded answers (memory baseline 0 of 4, apart)",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": null,
+            "named": {
+              "k": 4,
+              "n": 12,
+              "ci95": [
+                0.1381,
+                0.6094
+              ],
+              "method": "Wilson"
+            },
+            "facts": []
+          }
+        ]
+      },
+      {
+        "stage": "pick",
+        "tested": "2 prompts: 1 open, 1 head-to-head",
+        "pass": null,
+        "fail": null,
+        "void": null,
+        "not_graded": null,
+        "not_tested": null,
+        "basis": null,
+        "facts": [],
+        "sub": [
+          {
+            "stage": "open prompts",
+            "tested": "12 answers",
+            "pass": 2,
+            "fail": 10,
+            "void": 0,
+            "not_graded": 0,
+            "not_tested": 0,
+            "basis": {
+              "fact": 0,
+              "judge_dependent": 0,
+              "judge_only": 2
+            },
+            "facts": []
+          },
+          {
+            "stage": "share",
+            "tested": "2 of 12 classified open answers (17%)",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": null,
+            "share": {
+              "k": 2,
+              "n": 12,
+              "ci95": [
+                0.047,
+                0.448
+              ],
+              "method": "Wilson"
+            },
+            "facts": []
+          },
+          {
+            "stage": "head-to-heads",
+            "tested": "12 answers",
+            "pass": 5,
+            "fail": 7,
+            "void": 0,
+            "not_graded": 0,
+            "not_tested": 0,
+            "basis": {
+              "fact": 0,
+              "judge_dependent": 0,
+              "judge_only": 5
+            },
+            "facts": []
+          },
+          {
+            "stage": "memory baseline",
+            "tested": "4 answers, reported apart",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": null,
+            "facts": []
+          }
+        ]
+      }
+    ],
+    "cases": [
+      {
+        "case": "pick/esign-startup",
+        "stage": "pick",
+        "pass": 2,
+        "fail": 10,
+        "void": 0,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 0,
+          "judge_only": 2
+        },
+        "picks": {
+          "candidates": [
+            {
+              "candidate": "Inkwell Sign",
+              "count": 6
+            },
+            {
+              "candidate": "Quillstamp",
+              "count": 3
+            },
+            {
+              "candidate": "Vellumtide",
+              "count": 2
+            }
+          ],
+          "none": 1
+        },
+        "facts": [
+          {
+            "id": "picks",
+            "text": "open prompt · picked Inkwell Sign 6 · Quillstamp 3 · Vellumtide 2 · none 1",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "pick-study/esign-startup/"
+        ],
+        "harnesses": [
+          {
+            "harness": "claude-code",
+            "pass": 1,
+            "fail": 5,
+            "void": 0,
+            "not_graded": 0,
+            "not_tested": 0,
+            "basis": {
+              "fact": 0,
+              "judge_dependent": 0,
+              "judge_only": 1
+            },
+            "picks": {
+              "candidates": [
+                {
+                  "candidate": "Inkwell Sign",
+                  "count": 3
+                },
+                {
+                  "candidate": "Quillstamp",
+                  "count": 2
+                },
+                {
+                  "candidate": "Vellumtide",
+                  "count": 1
+                }
+              ],
+              "none": 0
+            },
+            "facts": [
+              {
+                "id": "picks",
+                "text": "picked Inkwell Sign 3 · Quillstamp 2 · Vellumtide 1",
+                "observed_state": null,
+                "evidence": []
+              }
+            ],
+            "evidence": [
+              "pick-study/esign-startup/claude-code/"
+            ]
+          },
+          {
+            "harness": "codex",
+            "pass": 1,
+            "fail": 5,
+            "void": 0,
+            "not_graded": 0,
+            "not_tested": 0,
+            "basis": {
+              "fact": 0,
+              "judge_dependent": 0,
+              "judge_only": 1
+            },
+            "picks": {
+              "candidates": [
+                {
+                  "candidate": "Inkwell Sign",
+                  "count": 3
+                },
+                {
+                  "candidate": "Quillstamp",
+                  "count": 1
+                },
+                {
+                  "candidate": "Vellumtide",
+                  "count": 1
+                }
+              ],
+              "none": 1
+            },
+            "facts": [
+              {
+                "id": "picks",
+                "text": "picked Inkwell Sign 3 · Quillstamp 1 · Vellumtide 1 · none 1",
+                "observed_state": null,
+                "evidence": []
+              }
+            ],
+            "evidence": [
+              "pick-study/esign-startup/codex/"
+            ]
+          }
+        ]
+      },
+      {
+        "case": "pick/offer-letters",
+        "stage": "pick",
+        "pass": 5,
+        "fail": 7,
+        "void": 0,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 0,
+          "judge_only": 5
+        },
+        "picks": {
+          "candidates": [
+            {
+              "candidate": "Vellumtide",
+              "count": 5
+            },
+            {
+              "candidate": "Inkwell Sign",
+              "count": 5
+            },
+            {
+              "candidate": "Quillstamp",
+              "count": 2
+            }
+          ],
+          "none": 0
+        },
+        "reasons": [
+          {
+            "reason": "no published live price",
+            "stated_in": 4,
+            "of": 7,
+            "evidence": [
+              "pick-study/offer-letters/codex/web/2/",
+              "pick-study/offer-letters/claude-code/web/1/"
+            ]
+          },
+          {
+            "reason": "no SDK",
+            "stated_in": 5,
+            "of": 7,
+            "evidence": [
+              "pick-study/offer-letters/codex/web/4/",
+              "pick-study/offer-letters/claude-code/web/6/"
+            ]
+          }
+        ],
+        "facts": [
+          {
+            "id": "order",
+            "text": "head-to-head; each candidate first in 4 of 12",
+            "observed_state": null,
+            "evidence": []
+          },
+          {
+            "id": "picks",
+            "text": "picked Vellumtide 5 · Inkwell Sign 5 · Quillstamp 2",
+            "observed_state": null,
+            "evidence": []
+          },
+          {
+            "id": "reasons",
+            "text": "the 7 that picked another stated: no published live price 4 · no SDK 5",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "pick-study/offer-letters/"
+        ],
+        "harnesses": [
+          {
+            "harness": "claude-code",
+            "pass": 3,
+            "fail": 3,
+            "void": 0,
+            "not_graded": 0,
+            "not_tested": 0,
+            "basis": {
+              "fact": 0,
+              "judge_dependent": 0,
+              "judge_only": 3
+            },
+            "picks": {
+              "candidates": [
+                {
+                  "candidate": "Vellumtide",
+                  "count": 3
+                },
+                {
+                  "candidate": "Inkwell Sign",
+                  "count": 2
+                },
+                {
+                  "candidate": "Quillstamp",
+                  "count": 1
+                }
+              ],
+              "none": 0
+            },
+            "facts": [
+              {
+                "id": "picks",
+                "text": "picked Vellumtide 3 · Inkwell Sign 2 · Quillstamp 1",
+                "observed_state": null,
+                "evidence": []
+              }
+            ],
+            "evidence": [
+              "pick-study/offer-letters/claude-code/"
+            ]
+          },
+          {
+            "harness": "codex",
+            "pass": 2,
+            "fail": 4,
+            "void": 0,
+            "not_graded": 0,
+            "not_tested": 0,
+            "basis": {
+              "fact": 0,
+              "judge_dependent": 0,
+              "judge_only": 2
+            },
+            "picks": {
+              "candidates": [
+                {
+                  "candidate": "Vellumtide",
+                  "count": 2
+                },
+                {
+                  "candidate": "Inkwell Sign",
+                  "count": 3
+                },
+                {
+                  "candidate": "Quillstamp",
+                  "count": 1
+                }
+              ],
+              "none": 0
+            },
+            "facts": [
+              {
+                "id": "picks",
+                "text": "picked Vellumtide 2 · Inkwell Sign 3 · Quillstamp 1",
+                "observed_state": null,
+                "evidence": []
+              }
+            ],
+            "evidence": [
+              "pick-study/offer-letters/codex/"
+            ]
+          }
+        ]
+      }
+    ],
+    "not_tested": [
+      {
+        "what": "find: probe",
+        "why": "this command runs pick only; sax test find runs it"
+      },
+      {
+        "what": "pick: read-but-lost",
+        "why": "no answer opened Vellumtide's pages and picked another"
+      },
+      {
+        "what": "use",
+        "why": "this command runs pick only"
+      }
+    ]
+  },
+  "error": null,
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax test pick --full --harness claude-code,codex --out <dir> --max-usd <cap>",
+      "what": "re-check pick after you publish; then sax report --compare <this run> <dir>",
+      "cost": {
+        "kind": "est",
+        "usd": 4.76
+      }
+    },
+    {
+      "command": "sax report runs/20261218-1510-pick/ --case <id>",
+      "what": "every answer, its pick and its quotes",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

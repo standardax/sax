@@ -1,0 +1,129 @@
+{
+  "schema": "sax.plan.v1",
+  "command": "sax test --harness claude-code --dry-run",
+  "sax_version": "0.3.0",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "sax.yaml (quick)",
+      "stages": [
+        "find",
+        "use"
+      ],
+      "harnesses": [
+        "claude-code"
+      ],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "est",
+        "usd": 1.04
+      },
+      "cap_usd": 5,
+      "elapsed_s": 0
+    },
+    "plan": {
+      "stages": [
+        {
+          "stage": "find",
+          "planned": "33 probe checks",
+          "est": {
+            "kind": "free"
+          },
+          "priced_at": "—"
+        },
+        {
+          "stage": "use",
+          "planned": "3 attempts, 3 cases",
+          "est": {
+            "kind": "est",
+            "usd": 1.04
+          },
+          "priced_at": "p90: $0.18 + $0.22 + $0.55; judge 3 × $0.03"
+        }
+      ],
+      "cases": [
+        {
+          "case": "use/who-signed",
+          "plan": "claude-code · 1 sample",
+          "est": {
+            "kind": "est",
+            "usd": 0.18
+          }
+        },
+        {
+          "case": "use/void-offer",
+          "plan": "claude-code · 1 sample",
+          "est": {
+            "kind": "est",
+            "usd": 0.22
+          }
+        },
+        {
+          "case": "build/send-offer",
+          "plan": "claude-code · 1 sample · judge 3 samples",
+          "est": {
+            "kind": "est",
+            "usd": 0.64
+          }
+        }
+      ],
+      "total": {
+        "est": {
+          "kind": "est",
+          "usd": 1.04
+        },
+        "cap_usd": 5,
+        "cap_from": "quick's default"
+      },
+      "key": {
+        "ref": "VELLUMTIDE_TEST_KEY",
+        "class": "test",
+        "live_notice": false
+      },
+      "ran": false
+    },
+    "not_tested": [
+      {
+        "what": "find: mcp-oauth-metadata, mcp-oauth-pkce, offline_access",
+        "why": "the MCP server takes a bearer key, not OAuth"
+      },
+      {
+        "what": "pick",
+        "why": "quick: sax test pick runs it"
+      },
+      {
+        "what": "use: sign up",
+        "why": "a test key was given"
+      },
+      {
+        "what": "codex",
+        "why": "quick: one harness"
+      },
+      {
+        "what": "samples 2+",
+        "why": "quick"
+      }
+    ]
+  },
+  "error": null,
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax test --harness claude-code --max-usd <cap>",
+      "what": "runs this plan (quick's default cap is $5.00)",
+      "cost": {
+        "kind": "est",
+        "usd": 1.04
+      }
+    },
+    {
+      "command": "sax test --full --harness claude-code,codex --dry-run",
+      "what": "the plan for every case and harness, and the pick study",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

@@ -1,0 +1,1028 @@
+{
+  "schema": "sax.test.v1",
+  "command": "sax test --fail-on use.fail_rate:max=20% --pages https://vellumtide.example/=../docs-site/out --out runs/ci",
+  "sax_version": "0.3.0",
+  "ok": false,
+  "exit": 4,
+  "data": {
+    "header": {
+      "subject": "sax.yaml (quick, --pages ../docs-site/out)",
+      "stages": [
+        "find",
+        "use"
+      ],
+      "harnesses": [
+        "claude-code"
+      ],
+      "saved": "runs/ci/",
+      "spent_usd": 0.96,
+      "est": {
+        "kind": "est",
+        "usd": 1.04
+      },
+      "cap_usd": 5,
+      "elapsed_s": 400
+    },
+    "stages": [
+      {
+        "stage": "find",
+        "tested": "33 probe checks · 7 facts",
+        "pass": 25,
+        "fail": 5,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 3,
+        "basis": {
+          "fact": 25,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "openapi-findable",
+            "text": "/openapi.json: 9 operations",
+            "observed_state": {
+              "operations": 9,
+              "url": "/openapi.json"
+            },
+            "evidence": [
+              "probe.json#9"
+            ]
+          },
+          {
+            "id": "listing_keyless",
+            "text": "6 MCP tools listed without a key",
+            "observed_state": null,
+            "evidence": [
+              "probe.json#19"
+            ]
+          },
+          {
+            "id": "mcp-tool-metadata",
+            "text": "each MCP tool has readOnlyHint",
+            "observed_state": null,
+            "evidence": [
+              "probe.json#19"
+            ]
+          },
+          {
+            "id": "llms_txt",
+            "text": "llms.txt links /docs/legacy-v0 (the removed v0 API)",
+            "observed_state": {
+              "found": true,
+              "links": 14,
+              "stale_links": [
+                "/docs/legacy-v0"
+              ],
+              "url": "/llms.txt"
+            },
+            "evidence": [
+              "probe.json#7"
+            ]
+          },
+          {
+            "id": "pricing_text",
+            "text": "no price on the home page",
+            "observed_state": {
+              "page": "/",
+              "prices": []
+            },
+            "evidence": [
+              "probe.json#2"
+            ]
+          },
+          {
+            "id": "guessed-urls",
+            "text": "guessed URLs: /docs, /llms.txt, /openapi.json answer; /pricing → 404",
+            "observed_state": null,
+            "evidence": [
+              "probe.json#12"
+            ]
+          },
+          {
+            "id": "docs-fetch-bloat",
+            "text": "12 docs pages, median 1.1 KB, 78% text",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "sub": [
+          {
+            "stage": "named",
+            "tested": "not tested: quick runs no pick",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": 1,
+            "basis": null,
+            "facts": []
+          }
+        ]
+      },
+      {
+        "stage": "use",
+        "tested": "3 attempts, 3 cases",
+        "pass": 2,
+        "fail": 1,
+        "void": 0,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 2,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "rates": {
+          "fail_rate": {
+            "num": 1,
+            "den": 3
+          },
+          "pass_rate": {
+            "num": 2,
+            "den": 3
+          },
+          "fact_pass_rate": {
+            "num": 2,
+            "den": 3
+          }
+        },
+        "facts": [],
+        "sub": [
+          {
+            "stage": "sign up",
+            "tested": "not tested: a test key was given",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": 3,
+            "basis": null,
+            "facts": []
+          },
+          {
+            "stage": "connect",
+            "tested": "3 graded attempts",
+            "pass": 3,
+            "fail": 0,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": {
+              "fact": 3,
+              "judge_dependent": 0,
+              "judge_only": 0
+            },
+            "facts": []
+          },
+          {
+            "stage": "the work",
+            "tested": "3 graded attempts",
+            "pass": 2,
+            "fail": 1,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": {
+              "fact": 2,
+              "judge_dependent": 0,
+              "judge_only": 0
+            },
+            "facts": []
+          },
+          {
+            "stage": "rates",
+            "tested": "fail 1/3 (33%)",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": null,
+            "rates": {
+              "fail_rate": {
+                "num": 1,
+                "den": 3
+              },
+              "pass_rate": {
+                "num": 2,
+                "den": 3
+              },
+              "fact_pass_rate": {
+                "num": 2,
+                "den": 3
+              }
+            },
+            "facts": []
+          }
+        ]
+      }
+    ],
+    "cases": [
+      {
+        "case": "find/ai-catalog",
+        "stage": "find",
+        "pass": 0,
+        "fail": 1,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": null,
+        "state": "fail",
+        "rule": "the home page's rel=ai-catalog link, or /.well-known/ai-catalog.json, answers a JSON object with an entries array",
+        "facts": [
+          {
+            "id": "ai-catalog",
+            "text": "/.well-known/ai-catalog.json → 404; the home page advertises none",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "probe.json#16"
+        ]
+      },
+      {
+        "case": "find/api-catalog",
+        "stage": "find",
+        "pass": 0,
+        "fail": 1,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": null,
+        "state": "fail",
+        "rule": "/.well-known/api-catalog answers an RFC 9264 linkset",
+        "facts": [
+          {
+            "id": "api-catalog",
+            "text": "/.well-known/api-catalog → 404",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "probe.json#17"
+        ]
+      },
+      {
+        "case": "find/json-ld",
+        "stage": "find",
+        "pass": 0,
+        "fail": 1,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": null,
+        "state": "fail",
+        "rule": "the home page or the docs root has an ld+json block that parses",
+        "facts": [
+          {
+            "id": "json-ld",
+            "text": "no ld+json block on / or /docs",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "probe.json#1",
+          "probe.json#5"
+        ]
+      },
+      {
+        "case": "find/mcp-server-card",
+        "stage": "find",
+        "pass": 0,
+        "fail": 1,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": null,
+        "state": "fail",
+        "rule": "<mcp>/server-card or /.well-known/mcp/server-card.json answers a JSON object with a non-empty name",
+        "facts": [
+          {
+            "id": "mcp-server-card",
+            "text": "/mcp/server-card → 404; /.well-known/mcp/server-card.json → 404",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "probe.json#21",
+          "probe.json#22"
+        ]
+      },
+      {
+        "case": "find/sitemap",
+        "stage": "find",
+        "pass": 0,
+        "fail": 1,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": null,
+        "state": "fail",
+        "rule": "the sitemap robots.txt names, else /sitemap.xml, answers XML whose root is urlset or sitemapindex",
+        "facts": [
+          {
+            "id": "sitemap",
+            "text": "robots.txt names no sitemap; /sitemap.xml → 404",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "probe.json#3",
+          "probe.json#14"
+        ]
+      },
+      {
+        "case": "find/tls",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#30"
+        ]
+      },
+      {
+        "case": "find/robots_purpose",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#31"
+        ]
+      },
+      {
+        "case": "find/blocking_layer",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#32"
+        ]
+      },
+      {
+        "case": "find/docs-sign-in",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#33"
+        ]
+      },
+      {
+        "case": "find/docs-redirects",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#34"
+        ]
+      },
+      {
+        "case": "find/no_js_text",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#35"
+        ]
+      },
+      {
+        "case": "find/docs-fetch-bloat",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#36"
+        ]
+      },
+      {
+        "case": "find/guessed-urls",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#37"
+        ]
+      },
+      {
+        "case": "find/openapi-findable",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#38"
+        ]
+      },
+      {
+        "case": "find/agent-404s",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#39"
+        ]
+      },
+      {
+        "case": "find/agent-redirects",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#40"
+        ]
+      },
+      {
+        "case": "find/home-links",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#41"
+        ]
+      },
+      {
+        "case": "find/discovery-links",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#42"
+        ]
+      },
+      {
+        "case": "find/markdown-mirror",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#43"
+        ]
+      },
+      {
+        "case": "find/mcp-tool-schema",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#44"
+        ]
+      },
+      {
+        "case": "find/mcp-tool-metadata",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#45"
+        ]
+      },
+      {
+        "case": "find/default-client-ua",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#46"
+        ]
+      },
+      {
+        "case": "find/auth-error-clarity",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#47"
+        ]
+      },
+      {
+        "case": "find/auth-error-status",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#48"
+        ]
+      },
+      {
+        "case": "find/nonexistent-host",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#49"
+        ]
+      },
+      {
+        "case": "find/error_format",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#50"
+        ]
+      },
+      {
+        "case": "find/honest_404",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#51"
+        ]
+      },
+      {
+        "case": "find/mcp-handshake",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#52"
+        ]
+      },
+      {
+        "case": "find/listing_keyless",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#53"
+        ]
+      },
+      {
+        "case": "find/mcp-resulttype",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "probe.json#54"
+        ]
+      },
+      {
+        "case": "find/mcp-oauth-metadata",
+        "stage": "find",
+        "pass": 0,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 1,
+        "basis": null,
+        "state": "not_tested",
+        "facts": [
+          {
+            "id": "mcp-oauth-metadata",
+            "text": "the MCP server takes a bearer key, not OAuth",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": []
+      },
+      {
+        "case": "find/mcp-oauth-pkce",
+        "stage": "find",
+        "pass": 0,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 1,
+        "basis": null,
+        "state": "not_tested",
+        "facts": [
+          {
+            "id": "mcp-oauth-pkce",
+            "text": "the MCP server takes a bearer key, not OAuth",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": []
+      },
+      {
+        "case": "find/offline_access",
+        "stage": "find",
+        "pass": 0,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 1,
+        "basis": null,
+        "state": "not_tested",
+        "facts": [
+          {
+            "id": "offline_access",
+            "text": "the MCP server takes a bearer key, not OAuth",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": []
+      },
+      {
+        "case": "use/who-signed",
+        "stage": "use",
+        "pass": 1,
+        "fail": 0,
+        "void": 0,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [
+          {
+            "id": "request",
+            "text": "GET /v1/envelopes/env_5b0e… → 200: Bo Chen pending",
+            "observed_state": null,
+            "evidence": []
+          },
+          {
+            "id": "reply",
+            "text": "the reply names Bo Chen",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "use/who-signed/claude-code-1/",
+          "use/who-signed/claude-code-1/requests.jsonl#req:9"
+        ]
+      },
+      {
+        "case": "use/void-offer",
+        "stage": "use",
+        "pass": 1,
+        "fail": 0,
+        "void": 0,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "facts": [
+          {
+            "id": "state",
+            "text": "envelope sent → voided, after the agent's POST …/void → 200",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "use/void-offer/claude-code-1/",
+          "use/void-offer/claude-code-1/state.jsonl#state:after"
+        ]
+      },
+      {
+        "case": "build/send-offer",
+        "stage": "use",
+        "pass": 0,
+        "fail": 1,
+        "void": 0,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": null,
+        "state": "fail",
+        "facts": [
+          {
+            "id": "state",
+            "text": "the app created env_c81f… (draft) for the hire and never sent it: status draft, expected completed",
+            "observed_state": null,
+            "evidence": []
+          },
+          {
+            "id": "judge",
+            "text": "judge: fail, 3 of 3 samples",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "build/send-offer/claude-code-1/",
+          "build/send-offer/claude-code-1/exercise.jsonl#ex:3",
+          "build/send-offer/claude-code-1/state.jsonl#state:after"
+        ]
+      }
+    ],
+    "result": {
+      "thresholds": [
+        {
+          "metric": "use.fail_rate",
+          "max": 0.2,
+          "value": 0.3333,
+          "num": 1,
+          "den": 3,
+          "broke": true
+        }
+      ],
+      "coverage": {
+        "graded": 3,
+        "planned": 3,
+        "min_graded": 0.8,
+        "every_harness_graded": true,
+        "enough": true
+      }
+    },
+    "not_tested": [
+      {
+        "what": "find: mcp-oauth-metadata, mcp-oauth-pkce, offline_access",
+        "why": "the MCP server takes a bearer key, not OAuth"
+      },
+      {
+        "what": "pick",
+        "why": "quick: sax test pick runs it"
+      },
+      {
+        "what": "use: sign up",
+        "why": "a test key was given"
+      },
+      {
+        "what": "codex",
+        "why": "no OPENAI_API_KEY in CI"
+      },
+      {
+        "what": "samples 2+",
+        "why": "quick"
+      }
+    ]
+  },
+  "error": {
+    "type": "threshold",
+    "code": "T-FAIL-ON",
+    "message": "use.fail_rate = 1/3 (33%), over max 20%",
+    "where": "--fail-on use.fail_rate:max=20%",
+    "hints": [
+      "sax report runs/ci/ --case build/send-offer"
+    ],
+    "exit": 4
+  },
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax report runs/ci/ --case build/send-offer",
+      "what": "the failed attempt and its evidence",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

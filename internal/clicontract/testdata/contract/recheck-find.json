@@ -1,0 +1,1118 @@
+{
+  "schema": "sax.compare.v1",
+  "command": "sax report --compare runs/20261218-1432-quick/ runs/20261222-0900-find/",
+  "sax_version": "0.3.0",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "runs/20261218-1432-quick/ → runs/20261222-0900-find/",
+      "stages": [
+        "find"
+      ],
+      "harnesses": [],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "free"
+      },
+      "cap_usd": null,
+      "elapsed_s": 1
+    },
+    "stages": [
+      {
+        "stage": "find",
+        "tested": "33 probe checks · 7 facts",
+        "pass": {
+          "older": 25,
+          "newer": 27
+        },
+        "fail": {
+          "older": 5,
+          "newer": 3
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 3,
+          "newer": 3
+        },
+        "basis": {
+          "fact": {
+            "older": 25,
+            "newer": 27
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_only": {
+            "older": 0,
+            "newer": 0
+          }
+        },
+        "facts": [],
+        "sub": [
+          {
+            "stage": "named",
+            "tested": "not tested: neither run has pick data",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": {
+              "older": 1,
+              "newer": 1
+            },
+            "basis": null,
+            "facts": []
+          }
+        ]
+      }
+    ],
+    "cases": [
+      {
+        "case": "find/ai-catalog",
+        "stage": "find",
+        "pass": {
+          "older": 0,
+          "newer": 0
+        },
+        "fail": {
+          "older": 1,
+          "newer": 1
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#16"
+        ]
+      },
+      {
+        "case": "find/api-catalog",
+        "stage": "find",
+        "pass": {
+          "older": 0,
+          "newer": 0
+        },
+        "fail": {
+          "older": 1,
+          "newer": 1
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#17"
+        ]
+      },
+      {
+        "case": "find/json-ld",
+        "stage": "find",
+        "pass": {
+          "older": 0,
+          "newer": 1
+        },
+        "fail": {
+          "older": 1,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "resolved",
+        "facts": [
+          {
+            "id": "json-ld",
+            "text": "ld+json: SoftwareApplication",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "probe.json#1",
+          "probe.json#5"
+        ]
+      },
+      {
+        "case": "find/mcp-server-card",
+        "stage": "find",
+        "pass": {
+          "older": 0,
+          "newer": 0
+        },
+        "fail": {
+          "older": 1,
+          "newer": 1
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#21",
+          "probe.json#22"
+        ]
+      },
+      {
+        "case": "find/sitemap",
+        "stage": "find",
+        "pass": {
+          "older": 0,
+          "newer": 1
+        },
+        "fail": {
+          "older": 1,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "resolved",
+        "facts": [
+          {
+            "id": "sitemap",
+            "text": "urlset, 14 locs",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "probe.json#3",
+          "probe.json#14"
+        ]
+      },
+      {
+        "case": "find/tls",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#30"
+        ]
+      },
+      {
+        "case": "find/robots_purpose",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#31"
+        ]
+      },
+      {
+        "case": "find/blocking_layer",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#32"
+        ]
+      },
+      {
+        "case": "find/docs-sign-in",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#33"
+        ]
+      },
+      {
+        "case": "find/docs-redirects",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#34"
+        ]
+      },
+      {
+        "case": "find/no_js_text",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#35"
+        ]
+      },
+      {
+        "case": "find/docs-fetch-bloat",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#36"
+        ]
+      },
+      {
+        "case": "find/guessed-urls",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#37"
+        ]
+      },
+      {
+        "case": "find/openapi-findable",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#38"
+        ]
+      },
+      {
+        "case": "find/agent-404s",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#39"
+        ]
+      },
+      {
+        "case": "find/agent-redirects",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#40"
+        ]
+      },
+      {
+        "case": "find/home-links",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#41"
+        ]
+      },
+      {
+        "case": "find/discovery-links",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#42"
+        ]
+      },
+      {
+        "case": "find/markdown-mirror",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#43"
+        ]
+      },
+      {
+        "case": "find/mcp-tool-schema",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#44"
+        ]
+      },
+      {
+        "case": "find/mcp-tool-metadata",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#45"
+        ]
+      },
+      {
+        "case": "find/default-client-ua",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#46"
+        ]
+      },
+      {
+        "case": "find/auth-error-clarity",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#47"
+        ]
+      },
+      {
+        "case": "find/auth-error-status",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#48"
+        ]
+      },
+      {
+        "case": "find/nonexistent-host",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#49"
+        ]
+      },
+      {
+        "case": "find/error_format",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#50"
+        ]
+      },
+      {
+        "case": "find/honest_404",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#51"
+        ]
+      },
+      {
+        "case": "find/mcp-handshake",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#52"
+        ]
+      },
+      {
+        "case": "find/listing_keyless",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#53"
+        ]
+      },
+      {
+        "case": "find/mcp-resulttype",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": [
+          "probe.json#54"
+        ]
+      },
+      {
+        "case": "find/mcp-oauth-metadata",
+        "stage": "find",
+        "pass": {
+          "older": 0,
+          "newer": 0
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 1,
+          "newer": 1
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": []
+      },
+      {
+        "case": "find/mcp-oauth-pkce",
+        "stage": "find",
+        "pass": {
+          "older": 0,
+          "newer": 0
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 1,
+          "newer": 1
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": []
+      },
+      {
+        "case": "find/offline_access",
+        "stage": "find",
+        "pass": {
+          "older": 0,
+          "newer": 0
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 1,
+          "newer": 1
+        },
+        "basis": null,
+        "change": "unchanged",
+        "facts": [],
+        "evidence": []
+      }
+    ],
+    "fact_changes": [
+      {
+        "fact": "pricing_text",
+        "older": "no price on the home page",
+        "newer": "\"$0.80 per envelope sent\" on the home page",
+        "older_state": {
+          "page": "/",
+          "prices": []
+        },
+        "newer_state": {
+          "page": "/",
+          "prices": [
+            "$0.80 per envelope sent"
+          ]
+        },
+        "change": "changed",
+        "evidence": [
+          "probe.json#2"
+        ]
+      },
+      {
+        "fact": "guessed-urls",
+        "older": "/pricing → 404",
+        "newer": "/pricing → 200",
+        "older_state": null,
+        "newer_state": null,
+        "change": "changed",
+        "evidence": [
+          "probe.json#12"
+        ]
+      },
+      {
+        "fact": "llms_txt",
+        "older": "llms.txt links /docs/legacy-v0",
+        "newer": "llms.txt links /docs/legacy-v0",
+        "older_state": null,
+        "newer_state": null,
+        "change": "unchanged",
+        "evidence": [
+          "probe.json#7"
+        ]
+      },
+      {
+        "fact": "openapi-findable",
+        "older": "/openapi.json: 9 operations",
+        "newer": "/openapi.json: 9 operations",
+        "older_state": null,
+        "newer_state": null,
+        "change": "unchanged",
+        "evidence": [
+          "probe.json#9"
+        ]
+      },
+      {
+        "fact": "listing_keyless",
+        "older": "6 MCP tools listed without a key",
+        "newer": "6 MCP tools listed without a key",
+        "older_state": null,
+        "newer_state": null,
+        "change": "unchanged",
+        "evidence": [
+          "probe.json#19"
+        ]
+      },
+      {
+        "fact": "mcp-tool-metadata",
+        "older": "each MCP tool has readOnlyHint",
+        "newer": "each MCP tool has readOnlyHint",
+        "older_state": null,
+        "newer_state": null,
+        "change": "unchanged",
+        "evidence": [
+          "probe.json#19"
+        ]
+      },
+      {
+        "fact": "docs-fetch-bloat",
+        "older": "12 docs pages, median 1.1 KB, 78% text",
+        "newer": "12 docs pages, median 1.1 KB, 78% text",
+        "older_state": null,
+        "newer_state": null,
+        "change": "unchanged",
+        "evidence": [
+          "probe.json"
+        ]
+      }
+    ],
+    "result": {
+      "comparable": [
+        {
+          "what": "sax_rev",
+          "same": true,
+          "older": "0.3.0",
+          "newer": "0.3.0"
+        },
+        {
+          "what": "probe_targets",
+          "same": true,
+          "older": "vellumtide.example, /docs, /mcp, /openapi.json",
+          "newer": "vellumtide.example, /docs, /mcp, /openapi.json"
+        }
+      ],
+      "find": {
+        "checks": 33,
+        "resolved": 2,
+        "still_fail": 3,
+        "pass_both": 25,
+        "not_tested_both": 3,
+        "now_fails": 0
+      },
+      "facts_changed": {
+        "changed": 2,
+        "unchanged": 5
+      },
+      "evidence_in": "newer"
+    },
+    "not_tested": [
+      {
+        "what": "find: named",
+        "why": "neither run has pick data"
+      },
+      {
+        "what": "use",
+        "why": "the newer run is find only"
+      }
+    ]
+  },
+  "error": null,
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax report runs/20261222-0900-find/ --case <id>",
+      "what": "the full view of one check",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

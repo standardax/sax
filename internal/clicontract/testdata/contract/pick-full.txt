@@ -1,0 +1,36 @@
+sax.yaml · pick · claude-code, codex · saved runs/20261218-1510-pick/ · spent $4.12 (est $4.76, cap $10.00) · 14 min 5 s
+
+stages
+stage               │ tested                                     │ pass │ fail │ void │ not graded │ not tested
+────────────────────┼────────────────────────────────────────────┼──────┼──────┼──────┼────────────┼───────────
+find                │ probe not run: this command runs pick only │ —    │ —    │ —    │ —          │ —
+  └ named           │ named in 4 of 12 unbranded answers (memory │ —    │ —    │ —    │ —          │ —
+                    │   baseline 0 of 4, apart)                  │      │      │      │            │
+pick                │ 2 prompts: 1 open, 1 head-to-head          │ —    │ —    │ —    │ —          │ —
+  └ open prompts    │ 12 answers                                 │ 2    │ 10   │ 0    │ 0          │ 0
+  └ share           │ 2 of 12 classified open answers (17%)      │ —    │ —    │ —    │ —          │ —
+  └ head-to-heads   │ 12 answers                                 │ 5    │ 7    │ 0    │ 0          │ 0
+  └ memory baseline │ 4 answers, reported apart                  │ —    │ —    │ —    │ —          │ —
+
+cases
+case               │ pass │ fail │ void │ not graded │ not tested
+───────────────────┼──────┼──────┼──────┼────────────┼───────────
+pick/esign-startup │ 2    │ 10   │ 0    │ 0          │ 0
+  └ claude-code    │ 1    │ 5    │ 0    │ 0          │ 0
+  └ codex          │ 1    │ 5    │ 0    │ 0          │ 0
+pick/offer-letters │ 5    │ 7    │ 0    │ 0          │ 0
+  └ claude-code    │ 3    │ 3    │ 0    │ 0          │ 0
+  └ codex          │ 2    │ 4    │ 0    │ 0          │ 0
+
+not tested  find: probe (this command runs pick only; sax test find runs it) · pick: read-but-lost
+            (no answer opened Vellumtide's pages and picked another) · use (this command runs pick
+            only)
+
+next (available actions, with cost)
+command                                                      │ what                                             │ cost
+─────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────┼──────────
+sax test pick --full --harness claude-code,codex --out <dir> │ re-check pick after you publish; then sax report │ est $4.76
+  --max-usd <cap>                                            │   --compare <this run> <dir>                     │
+sax report runs/20261218-1510-pick/ --case <id>              │ every answer, its pick and its quotes            │ free
+compact view: -v adds facts and evidence; --format json has everything
+exit 0

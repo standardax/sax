@@ -3,6 +3,7 @@ package saxcmd
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/standardax/sax/internal/brief"
+	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/internal/probe"
 )
 
 // TestDiscoverBrief: discover brief -local reads a dev server and writes brief.md and brief.json; the
@@ -84,5 +89,84 @@ func TestDiscoverBrief(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(saved, f)); err != nil {
 			t.Errorf("--out: %v", err)
 		}
+	}
+	// --out writes the probe's whole report beside them, as sax test find does; the line it prints
+	// names brief.md and brief.json only, as before. -o writes no probe.json.
+	if want := "\nbrief: " + filepath.Join(saved, "brief.md") + " and " + filepath.Join(saved, "brief.json") + ": 1 operations"; !strings.Contains(out.String(), want) {
+		t.Errorf("--out printed %q, want %q", out.String(), want)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "probe.json")); !os.IsNotExist(err) {
+		t.Errorf("-o wrote probe.json: %v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(saved, "probe.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prep probe.Report
+	if err := json.Unmarshal(raw, &prep); err != nil || len(prep.Results) == 0 || len(prep.Exchanges) == 0 {
+		t.Fatalf("probe.json: %v, %d results, %d exchanges", err, len(prep.Results), len(prep.Exchanges))
+	}
+	if prep.SaxRev == "" || prep.Target == nil || prep.Target.Main != srv.URL+"/" || prep.LLMSTxt == nil || !prep.LLMSTxt.Found {
+		t.Errorf("probe.json: sax_rev %q, target %+v, llms_txt %+v", prep.SaxRev, prep.Target, prep.LLMSTxt)
+	}
+	for _, r := range prep.Results {
+		if r.ID == checkcatalog.OpenAPIFindable {
+			// The probe tries no spec here (no docs root, no API: the brief reads its own).
+			if s := r.ObservedState; s == nil || s.OpenAPI == nil || s.OpenAPI.Found || s.OpenAPI.Tried != 0 {
+				t.Errorf("openapi-findable's observed state: %+v", s)
+			}
+		}
+	}
+	// Again without -force: probe.json is there, and refused like the brief's files.
+	errb.Reset()
+	if code := run(context.Background(), []string{"test", srv.URL, "-local", "--out", saved}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "-force replaces it") {
+		t.Errorf("--out again: exit %d %q", code, errb.String())
+	}
+	if err := os.Remove(filepath.Join(saved, "brief.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(saved, "brief.json")); err != nil {
+		t.Fatal(err)
+	}
+	errb.Reset()
+	if code := run(context.Background(), []string{"test", srv.URL, "-local", "--out", saved}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "probe.json is already there") {
+		t.Errorf("--out over probe.json: exit %d %q", code, errb.String())
+	}
+}
+
+// writeBrief writes every file beside its place first: one that can't be written leaves the folder
+// as it was, -force or not.
+func TestWriteBriefRollback(t *testing.T) {
+	dir := t.TempDir()
+	md, js := filepath.Join(dir, "brief.md"), filepath.Join(dir, "brief.json")
+	bad := filepath.Join(dir, "missing", "probe.json") // its folder isn't there: the write fails
+	b := &brief.Brief{}
+	if err := writeBrief(b, &probe.Report{}, md, js, bad, false); err == nil {
+		t.Fatal("no error")
+	}
+	for _, p := range []string{md, js} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Errorf("%s left behind: %v", p, err)
+		}
+	}
+	if err := os.WriteFile(md, []byte("an earlier brief\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeBrief(b, &probe.Report{}, md, js, bad, true); err == nil {
+		t.Fatal("no error")
+	}
+	if got, err := os.ReadFile(md); err != nil || string(got) != "an earlier brief\n" {
+		t.Errorf("a failed write changed brief.md: %v %q", err, got)
+	}
+	if _, err := os.Stat(js); !os.IsNotExist(err) {
+		t.Errorf("brief.json left behind: %v", err)
+	}
+	// All three written.
+	if err := writeBrief(b, &probe.Report{}, md, js, filepath.Join(dir, "probe.json"), true); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "probe.json"))
+	if err != nil || !strings.HasSuffix(string(raw), "}\n") || !strings.Contains(string(raw), `"results": []`) {
+		t.Errorf("probe.json: %v %s", err, raw)
 	}
 }

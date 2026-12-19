@@ -1,0 +1,82 @@
+# sax's output contract
+
+Read this to parse what sax's commands print, or to change what they print. One model of what a command did is
+printed three ways: compact text (the default), `-v` text, and `--format json`, one JSON object. The model, its
+renderer and the error codes live in `internal/clicontract`; [error codes](errors.md) lists every code.
+
+**Status.** The contract is being wired into the command forms one command at a time. Until a command is listed
+under [Commands that print it](#commands-that-print-it), it prints as [commands](commands.md) describes, and
+its `--format json` is the `result` wrapper there. The old command forms keep their output for good.
+
+## Commands that print it
+
+None yet.
+
+## The text
+
+Every command prints the same skeleton: the header line, warnings, its tables (stages, then cases, or the
+command's own: pairs, checks, findings, references, a plan), its result, the error, `not tested`, and `next`
+(the actions available now, each with its cost), then `exit N`.
+
+- **Header:** subject · stages · harnesses · where it saved (or `nothing saved`) · spent (est, cap) · elapsed.
+- **Count columns:** pass, fail, void, not graded, not tested. `—` is a count that doesn't apply; a column that applies
+  to no row is left out. A compare prints each count as `older → newer`.
+- **Compact** (the default) prints the rows only. It may roll the find checks that only passed into one line
+  (`find/* (25 passing)`), and those only not tested into another.
+- **`-v`** prints every row, and under each its facts and evidence, indented and wrapped at the terminal's width
+  (100 columns when it isn't known), never as table columns. `sax report --case` always prints this view, with the
+  attempts table.
+- What a pass rests on (facts alone, a judge's verdict, a judge alone) is never printed: `--format json` has it.
+- Color only when stdout is a terminal and `NO_COLOR` is unset.
+
+## The envelope
+
+`--format json` prints exactly one JSON object on stdout. A failure after the command has data puts its `error`
+on that same object; nothing is written to stderr. Only a failure before any data (a preflight failure: a usage
+error, a missing key) leaves stdout empty and writes one `sax.error.v1` object, with `data` null, to stderr.
+
+| field | what it holds |
+| --- | --- |
+| `schema` | `sax.<command>.v1`: `test`, `report`, `compare`, `fix`, `plan`, `doctor`, `validate`, `help`, `approval`, or `error` |
+| `command` | the line as typed, shown as `--format json`'s `command` is today ([commands](commands.md#for-agents-and-ci)) |
+| `sax_version` | the version that printed it |
+| `ok`, `exit` | `ok` is true exactly when `exit` is 0 and `error` is null |
+| `data` | the header, the tables, `result` and `not_tested`; null only in `sax.error.v1` |
+| `error` | null, or `{type, code, message, where, hints, exit}` ([error codes](errors.md)) |
+| `warnings` | the warnings, without the `warning:` prefix the text adds |
+| `next` | `{command, what, cost}`; a paid command writes `--max-usd <cap>`, never an amount: the cap is the person's |
+
+A list a command has is present, empty rather than null; a table a command doesn't have (a doctor has no `cases`) is left out.
+
+### data
+
+- `header`: `{subject, stages, harnesses, saved, spent_usd, est, cap_usd, elapsed_s}`; `saved` and `cap_usd` are null
+  when there is none.
+- `cost` (and `est`): `{kind: "free"}`, `{kind: "est", usd}` or `{kind: "range", min_usd, max_usd}`.
+- Counts sit on the row itself: `pass`, `fail`, `void`, `not_graded`, `not_tested`, each a number, null when it
+  doesn't apply, or `{older, newer}` in a compare.
+- `basis`: `{fact, judge_dependent, judge_only}`, counts of passes by what they rest on; null on a row with none.
+- `facts`: always an array of `{id, text, observed_state, evidence}`. `id` is a check's ID or a short key unique in
+  the row; `observed_state` is the fact's structured state (a find fact's prices, its OpenAPI operations…) or null.
+- `stages[]`: `{stage, tested, pass … not_tested, basis, facts, sub}`; a sub-row (`named`, `share`, `sign up`, `connect`,
+  `the work`, `rates`, `open prompts`, `head-to-heads`, `memory baseline`) carries its numbers: `named` and `share`
+  are `{k, n, ci95: [lo, hi], method: "Wilson"}`, `rates` is `{fail_rate, pass_rate, fact_pass_rate}`, each
+  `{num, den}`, and a compare's sub-row an `interval`.
+- `cases[]`: one row per real check or case, never a roll-up: no `*` in a `case`. `{case, stage, pass … not_tested, basis,
+  state, rule, picks, reasons, facts, evidence, harnesses}`; `harnesses[]` are the same with `harness` in place of
+  `case`. A pick prompt's `picks` is `{candidates: [{candidate, count}], none}`.
+- A compare's rows add `change` (`resolved`, `unchanged` or `now_fails` for a find check; `up`, `down` or
+  `no_clear_change` otherwise) and `interval`: `{older: {k, n}, newer: {k, n}, difference, ci95, method:
+  "Newcombe-Wilson", reading}`, the difference newer minus older, read `up` or `down` only when its 95% interval
+  excludes 0. Pick results are never `resolved`. `fact_changes[]` compares find's facts.
+- `fix`'s `pairs[]` are `{pair, live, your_change, outcome, e, basis, facts, evidence}`; its `result` holds
+  `direction` (`better`, `worse`, `not_settled`), `settled`, `not_testable`, `partial`, the e-value and its stopping
+  rule, each arm's passes, the discordant pairs, the change and `pages_exposure`.
+- `result.thresholds[]` and `result.coverage` are `--fail-on`'s; a broken threshold is the envelope's error
+  (`T-FAIL-ON`, exit 4).
+- `approval`: what a person must answer before the command runs: `{kind, notice, notice_hash, required_flags,
+  codes, est, cap_flag}`, the exact notice and the flags that answer it (`-approve <code>`, never an approval
+  code's code). Its `kind` is `spend`, `live_notice`, `approval_code`, `accountless` or `prices`; the error's code is
+  `R-LIVE` for a live notice and `R-APPROVAL` for the others. A hard cap is no approval: `R-CAP`, exit 3.
+- `plan` (`--dry-run`), `checks` (`sax doctor`), `findings` and `references` (`sax validate`), and `brief`
+  (`sax test <domain>`) are those commands' own; `sax.help.v1`'s data comes with `sax help`'s move to the contract.
