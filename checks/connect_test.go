@@ -40,10 +40,18 @@ func TestNoSuchHosts(t *testing.T) {
 		legacy, failed, filtered, dial, fetch, own, prepare,
 		nx("CONNECT", "https://api.vendor-lookalike.test:443"),
 		nx("CONNECT", "https://registry.npmjs.example:443"),
+	}, Lookups: []rec.Lookup{
+		// Names a client looked up itself: the sandbox's DNS answered NXDOMAIN for the missing ones.
+		{Event: rec.Event{Source: "shell"}, Name: "Sandbox.Guessed.vendor.test", Result: rec.LookupNoSuchHost},
+		{Event: rec.Event{Source: "shell"}, Name: "api.vendor.test", Result: "found"},
+		{Event: rec.Event{Source: "shell"}, Name: "private.vendor.test", Result: "filtered"},
+		{Event: rec.Event{Source: "shell"}, Name: "slow2.vendor.test", Result: rec.LookupFailed},
+		{Event: rec.Event{Source: "prepare"}, Name: "seed2.vendor.test", Result: rec.LookupNoSuchHost},
+		{Event: rec.Event{Source: "browser"}, Name: "cdn.vendor.test", Result: rec.LookupNoSuchHost},
 	}}
 	var got []string
 	judgeRec(t, r, func(rr *sax.Record) { got = checks.NoSuchHosts(rr, "vendor.test") })
-	if want := []string{"docs2.vendor.test", "fetched.vendor.test", "searchapi-prod.vendor.test"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"docs2.vendor.test", "fetched.vendor.test", "sandbox.guessed.vendor.test", "searchapi-prod.vendor.test"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 	judgeRec(t, r, func(rr *sax.Record) { got = checks.NoSuchHosts(rr) })

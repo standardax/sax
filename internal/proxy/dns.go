@@ -1,7 +1,8 @@
 // DNS for the sandbox: the agent's resolver points at the proxy, which answers every name with
 // its own address (the one the query arrived on), so a client that ignores the proxy settings
-// still connects to the proxy; a name the proxy has found doesn't resolve (missingNames) is
-// NXDOMAIN. Nothing is ever forwarded: no lookup leaves the sandbox for a query.
+// still connects to the proxy; a name that doesn't exist is NXDOMAIN, as it would be without sax.
+// The query itself never leaves the sandbox: the proxy looks the name up with its own resolver,
+// as a CONNECT to it would (dnsLookup), and records each such lookup (dns.jsonl).
 
 package proxy
 
@@ -21,6 +22,7 @@ const (
 	dnsTCPConns = 64   // TCP connections served at once
 	dnsTCPMsgs  = 16   // queries per TCP connection
 	dnsTCPWait  = 10 * time.Second
+	dnsLookups  = 64 // UDP queries answered at once, each perhaps after a lookup
 
 	dnsTypeA   = 1
 	dnsTypePTR = 12
@@ -43,6 +45,12 @@ const (
 // question is echoed byte for byte (resolvers that randomize its case check it), EDNS0 is
 // ignored (no additional records), and recursion is reported available, as stub resolvers want.
 func (p *Proxy) dnsAnswer(q []byte, local netip.Addr) []byte {
+	return p.dnsReply(q, local, netip.Addr{}, false)
+}
+
+// dnsReply is dnsAnswer for a query from the address from; with look, a name the proxy would
+// answer with its own address is looked up first (dnsLookup), and NXDOMAIN when it doesn't exist.
+func (p *Proxy) dnsReply(q []byte, local, from netip.Addr, look bool) []byte {
 	if len(q) < 12 || q[2]&0x80 != 0 {
 		return nil
 	}
@@ -106,6 +114,9 @@ func (p *Proxy) dnsAnswer(q []byte, local netip.Addr) []byte {
 	if name != "" && p.missing.has(name) && !p.isHarness(name) && !p.policy().guardsHost(name) && !p.localHost(name) {
 		return reply(rcodeNXDomain, netip.Addr{})
 	}
+	if look && name != "" && !p.isHarness(name) && !p.policy().guardsHost(name) && !p.localHost(name) && p.dnsLookup(name, from) {
+		return reply(rcodeNXDomain, netip.Addr{})
+	}
 	if qtype != dnsTypeA || name == "" {
 		return reply(0, netip.Addr{})
 	}
@@ -150,6 +161,7 @@ func (p *Proxy) serveDNSUDP(c *net.UDPConn) {
 	enablePktinfo(c)
 	bound := c.LocalAddr().(*net.UDPAddr).AddrPort().Addr()
 	buf, oob := make([]byte, dnsMaxMsg), make([]byte, 256)
+	slots := make(chan struct{}, dnsLookups)
 	for {
 		n, oobn, _, from, err := c.ReadMsgUDPAddrPort(buf, oob)
 		if err != nil {
@@ -163,8 +175,21 @@ func (p *Proxy) serveDNSUDP(c *net.UDPConn) {
 		if !local.IsValid() {
 			local = bound
 		}
-		if resp := p.dnsAnswer(buf[:n], local); resp != nil {
-			c.WriteToUDPAddrPort(resp, from)
+		q := append([]byte(nil), buf[:n]...) // buf is read into again while a lookup runs
+		select {
+		case slots <- struct{}{}:
+			go func() {
+				defer func() { <-slots }()
+				if resp := p.dnsReply(q, local, from.Addr().Unmap(), true); resp != nil {
+					c.WriteToUDPAddrPort(resp, from)
+				}
+			}()
+		default:
+			// Busy: answered at once, as without a lookup (a name that doesn't exist then fails at
+			// its connection).
+			if resp := p.dnsReply(q, local, from.Addr().Unmap(), false); resp != nil {
+				c.WriteToUDPAddrPort(resp, from)
+			}
 		}
 	}
 }
@@ -206,7 +231,11 @@ func (p *Proxy) serveDNSTCP(ln net.Listener) {
 				if _, err := io.ReadFull(c, q); err != nil {
 					return
 				}
-				resp := p.dnsAnswer(q, local)
+				var from netip.Addr
+				if ap, err := netip.ParseAddrPort(c.RemoteAddr().String()); err == nil {
+					from = ap.Addr().Unmap()
+				}
+				resp := p.dnsReply(q, local, from, true)
 				if resp == nil {
 					return
 				}

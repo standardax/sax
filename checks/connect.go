@@ -13,7 +13,8 @@ import (
 
 // NoSuchHosts are the hosts, on one of hosts or a subdomain of one, that the agent's requests
 // went to and that don't exist: the proxy's lookup of the name found nothing (Request.Lookup is
-// sax.LookupNoSuchHost). The harness's fetch tool counts, as the agent's processes do; World.Prepare's
+// sax.LookupNoSuchHost), or the sandbox's DNS found it missing when the agent's client looked it up
+// itself (Record.NoSuchNames). The harness's fetch tool counts, as the agent's processes do; World.Prepare's
 // and grading's requests don't. A lookup that failed another way (sax.LookupFailed: a timeout, a
 // resolver's error) isn't the host's fault and doesn't count, nor does a refused connection or a
 // vendor's outage. A record from before Lookup can't tell a missing name from a failed lookup: its
@@ -30,6 +31,13 @@ func NoSuchHosts(r *sax.Record, hosts ...string) []string {
 		}
 		h := strings.TrimSuffix(strings.ToLower(q.URL.Hostname()), ".")
 		if h != "" && onAnyHost(h, hosts) {
+			found[h] = true
+		}
+	}
+	// A name the agent's client looked up itself, which the sandbox's DNS answered NXDOMAIN: it
+	// never reached the proxy as a request.
+	for _, h := range r.NoSuchNames() {
+		if onAnyHost(h, hosts) {
 			found[h] = true
 		}
 	}

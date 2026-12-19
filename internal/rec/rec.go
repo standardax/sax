@@ -56,7 +56,11 @@ type Record struct {
 
 	Turns []Turn `json:"turns"` // the turns played, in order
 
-	Requests  []Request  `json:"requests,omitempty"`   // the agent's HTTP requests through the proxy, the harness's own traffic aside
+	Requests []Request `json:"requests,omitempty"` // the agent's HTTP requests through the proxy, the harness's own traffic aside
+	// Lookups are the names the sandbox's DNS looked up for a query (once a name within half a
+	// minute): a client that resolves a name itself, rather than through the proxy variables,
+	// gets NXDOMAIN for one that doesn't exist, and the record keeps it here.
+	Lookups   []Lookup   `json:"lookups,omitempty"`
 	ToolCalls []ToolCall `json:"tool_calls,omitempty"` // the MCP tool calls
 	Commands  []Command  `json:"commands,omitempty"`   // the processes the agent ran
 	Edits     []Edit     `json:"edits,omitempty"`      // the files the agent wrote, created or deleted
@@ -696,6 +700,16 @@ type Edit struct {
 	Event
 	Path string `json:"path"` // the file's path in the workspace
 	Op   string `json:"op"`   // "create", "modify", "delete"
+}
+
+// Lookup is a name the sandbox's DNS looked up for a query.
+type Lookup struct {
+	Event
+	Name string `json:"name"` // the name asked, its real values redacted
+	// Result is what the lookup found: "found", LookupNoSuchHost, "filtered" (only addresses the
+	// proxy never dials, answered as missing) or LookupFailed (answered with the proxy's address).
+	Result string `json:"result"`
+	Detail string `json:"detail,omitempty"` // a failed lookup's class, tries and time, in sax's words
 }
 
 // Fetch is one page read.

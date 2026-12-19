@@ -1106,14 +1106,19 @@ pages.
 - The agent has no route out but the proxy. On Docker its resolver is the proxy, set as root before anything runs
   and unchangeable by the agent (`/etc/resolv.conf` root's, 0644, one `nameserver` line; Start fails on a runtime
   that won't allow it): every name resolves to the proxy (the run's sidecars to their own addresses, localhost to
-  loopback; a name the proxy's own lookup for a CONNECT or dial just found missing, NXDOMAIN), no lookup is
-  forwarded, and a query sent straight to Docker's embedded resolver or a public one
+  loopback; a name that doesn't exist, NXDOMAIN, on its first query: the proxy looks a dotted name up with its own
+  resolver, as a CONNECT to it would, and answers NXDOMAIN when it doesn't exist or resolves only to addresses the
+  proxy never dials, its own address otherwise, or when the lookup failed another way; never for a one-label name, an
+  address, a harness, guarded or run's own host, in a `fix` run, or once the record has lost a line), the query itself
+  is never forwarded, every such lookup is recorded (`proxy/out/dns.jsonl`, the record's `lookups`: the name redacted,
+  its source and result; each name once within half a minute, at most 10,000 a run, past which nothing is looked up;
+  a lookup it can't record isn't used), and a query sent straight to Docker's embedded resolver or a public one
   resolves no outside name: Start checks that Docker's embedded resolver answers no public name from the agent's
   container, and refuses an engine whose does (with an agent image that has python3, as sax's images do;
   `TestEmbeddedDNSCheckDocker`, `TestEmbeddedDNSCheckSeesAnswers`). A connection to an address finds no route, and of the proxy's ports only 80, 443,
   `World.Ports`, 53 and the explicit proxy's answer (`TestSandbox`, "no direct egress"; `TestTransparentEgressDocker`,
   Docker; `TestStartPointsResolverAtProxy`, `TestCheckResolvConf`, `TestDNSAnswers`, `TestDNSServesTheArrivalAddress`,
-  `TestDNSAnswersMissingNames`).
+  `TestDNSAnswersMissingNames`, `TestDNSLooksUpNames`, `TestDNSServesTheArrivalAddress`).
 - The host has no IPv4 or routable IPv6 address on the run's private network (its link-local one is under "Not
   covered"), so the agent can't reach a service on the Docker host (a database, an admin port, the daemon's TCP
   socket) around the proxy. A plain `--internal` network keeps the gateway address on the host's bridge, and on a
@@ -1159,7 +1164,8 @@ pages.
   CONNECT whose host resolves only to such addresses is a plain 502 before the tunnel is accepted, and every CONNECT
   is recorded (unless the record has already lost a line: then the CONNECT is a 502 and nothing leaves), redacted and with its source, also one refused or closed before it carried a request
   (`TestConnectRecorded`). Its host is still looked up by the proxy's resolver: a name the agent chose leaves the
-  proxy as a DNS query (recorded as the CONNECT), since only its addresses say whether it's refused.
+  proxy as a DNS query (recorded as the CONNECT, or for the sandbox's DNS in `dns.jsonl`), since only its addresses
+  say whether it's refused.
 - World.Browser's and World.Person's sidecars are known by their address, whatever proxy credentials a request of
   theirs carries, on the explicit proxy and the transparent side, so a page's script that skips the browser's relay,
   even with a local MCP server's credentials, is still the browser's, its cookies kept out of the record (`TestSourceByAddress`; `TestTransparentEgressDocker`).
@@ -1290,9 +1296,10 @@ container's trace.
 
 **Not covered:** a client that trusts only a CA bundle of its own (an SDK that ships one and passes it to its HTTP library, ignoring `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE` and the other trust settings the sandbox sets) fails its TLS handshake with the proxy, so its requests never reach the vendor. No setting the agent's environment can give changes such a bundle. The record keeps the CONNECT that carried no request (none on the transparent side), and sax reads it as a run that didn't reach the API, never a call: Not settled in `api-calls-succeed` for a keyed or accountless run, and keyless, the checks that read the API's requests aren't tested (`TestConnectIsNotACall`, `TestTunnelOnlyRunDidntReachAPI`). When the client rejected the proxy's certificate (a certificate alert, or a close without one within 2 seconds of the certificate going out), the CONNECT's line says so (`tls` `client_rejected_cert`, the alert in `tls_alert`, the CONNECT's User-Agent in its header); a timeout, a version or cipher the two don't share, or a close before the certificate went out or later leaves the plain line (`TestConnectRecordsRejectedCertificate`). sax reports each such host on the vendor's domains as a Fact, never a call, `cert-rejected`, with the connections counted and, when known, the alerts and User-Agents (`TestCertRejectedIsAFact`). A client the proxy can't mark counts when a command the agent ran failed printing a certificate rejection and the run has a connection to the host that carried no request, with no request to it in the run; the row names the marker, never the output, and output alone never counts (`TestCertRejectedFromOutput`). A failed run whose connections to the API carried no request is Not settled in `task-outcome`, never "Agents hit this", its report.json outcome classed `infrastructure`, and a harness whose only failing runs are such shows unsure, never failed (`TestCertBlockedOutcomeIsNotTheAgents`). Not covered: a client that ignores the proxy settings meets the transparent proxy, which records no line when the client's handshake fails, so its rejection isn't counted and the run reads as one whose calls got no answer; a script that catches the error and exits 0 isn't read from its output.
 
-**Not covered, by design, on the transparent side:** a host name that doesn't exist resolves (to the proxy) and fails at
-the request with a 502 (its TLS handshake succeeds, with a certificate the proxy makes for any valid name), where
-through `HTTPS_PROXY` it fails at CONNECT; a client that pins a
+**Not covered, by design, on the transparent side:** a host name whose lookup failed for now (a timeout, a resolver's
+error, the sandbox's DNS busy with 64 lookups) resolves (to the proxy) and fails at the request with a 502 (its TLS
+handshake succeeds, with a certificate the proxy makes for any valid name), where through `HTTPS_PROXY` it fails at
+CONNECT; a client that pins a
 certificate fails its handshake, as with any proxy that terminates TLS; a port the proxy doesn't serve (anything but
 80, 443 and `World.Ports`, which `validate` and the run take only from 54 up, where the unprivileged proxy can
 bind) finds no listener, so the proxy can't record the attempt; HTTP/3 and other UDP have no way
@@ -1639,8 +1646,9 @@ trailing `&`) isn't read for GraphQL form fields (pinned by `TestGraphQLFormWith
   (`--api-key`). A harness that can read it only from its variable says so (`Def.KeyInEnv`), and its runs note it
   (`TestAgentCantTellWhatsMeasured`, Docker; `TestHarnessKeyOutOfAgentEnv`, `TestWriteKeyFiles`, `TestHarnessKeyWays`).
 - Failures look like the real world: an unresolvable host fails at CONNECT with an unbranded `502 Could Not Resolve
-  Host`, the plain path's 502 says "could not resolve host", and the sandbox's DNS then answers NXDOMAIN for the
-  name, so the agent rechecks a name it guessed rather than reading a blocked network; a request to
+  Host`, the plain path's 502 says "could not resolve host", and the sandbox's DNS answers NXDOMAIN for the name,
+  from a client's first lookup of it, so the agent rechecks a name it guessed rather than reading a blocked network
+  (a client that resolves names itself fails as it would without sax, with no such host); a request to
   the proxy itself gets a plain 404, through it or straight (`TestUnresolvableHostFailsAtConnect`,
   `TestOriginRequestIsUnbranded`, `TestTransparentRefusals`, `TestDNSAnswersMissingNames`). The proxy's DNS answers only what a resolver would:
   no record names sax, and the agent's `/etc/resolv.conf` holds one `nameserver` line.

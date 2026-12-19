@@ -354,11 +354,25 @@ func TestTransparentEgressDocker(t *testing.T) {
 	})
 
 	t.Run("DNS", func(t *testing.T) {
-		for name, want := range map[string]string{"example.com": proxyIP, "q7z3x9.nowhere.invalid": proxyIP, "api.vendor.test": proxyIP,
+		// A name that doesn't exist doesn't resolve, from its first lookup: the proxy looked it up.
+		for name, want := range map[string]string{"example.com": proxyIP, "q7z3x9.nowhere.invalid": "", "api.vendor.test": proxyIP,
 			"proxy": proxyIP, "oauth": oauthIP} {
 			if out, _ := sh("getent hosts "+name+" | awk '{print $1}' | head -n1", nil); out != want {
 				t.Errorf("%s resolves to %q, want %q", name, out, want)
 			}
+		}
+		// A client that ignores the proxy variables gets a plain name error for a guessed host, not the proxy's 502.
+		if out, _ := sh(`python3 -c 'import urllib.request as u
+try:
+    u.build_opener(u.ProxyHandler({})).open("https://sandbox.guessed-host.invalid/v1/x", timeout=10)
+    print("reached")
+except Exception as e:
+    print(e)'`, noProxy); !strings.Contains(out, "Name or service not known") && !strings.Contains(out, "No address associated") {
+			t.Errorf("a guessed host without the proxy variables: %q, want a name error", out)
+		}
+		if b, err := sb.ReadProxyFile(ctx, "dns.jsonl"); err != nil || !strings.Contains(string(b), `"name":"q7z3x9.nowhere.invalid","result":"no such host"`) ||
+			!strings.Contains(string(b), `"name":"sandbox.guessed-host.invalid","result":"no such host"`) {
+			t.Errorf("dns.jsonl: %v %s", err, b)
 		}
 		if out, code := sh("getent ahostsv6 example.com", nil); code == 0 && strings.Contains(out, ":") && !strings.Contains(out, "::ffff:") {
 			t.Errorf("an IPv6 answer: %s", out)
@@ -366,8 +380,11 @@ func TestTransparentEgressDocker(t *testing.T) {
 		// Straight to the proxy's DNS: it answers. Straight to Docker's embedded resolver, or a
 		// public one: no answer for a public name.
 		for _, p := range []string{"udp", "tcp"} {
-			if out, _ := sh("python3 /work/dns.py "+proxyIP+" "+p+" leak-check.example.org", nil); out != "answer "+proxyIP {
+			if out, _ := sh("python3 /work/dns.py "+proxyIP+" "+p+" example.com", nil); out != "answer "+proxyIP {
 				t.Errorf("the proxy's DNS over %s: %s", p, out)
+			}
+			if out, _ := sh("python3 /work/dns.py "+proxyIP+" "+p+" leak-check-"+p+".nowhere.invalid", nil); out != "empty 3" {
+				t.Errorf("the proxy's DNS over %s, a missing name: %s, want NXDOMAIN", p, out)
 			}
 			for _, srv := range []string{"127.0.0.11", "8.8.8.8", "1.1.1.1"} {
 				if out, _ := sh("python3 /work/dns.py "+srv+" "+p+" example.com", nil); strings.HasPrefix(out, "answer") {
@@ -443,9 +460,11 @@ func TestTransparentEgressDocker(t *testing.T) {
 			"http://api.vendor.test/x -H 'Host: 0x7f.1'":                              "400",
 			"http://api.vendor.test/x -H 'Host: 169.254.169.254'":                     "400",
 			"--request-target http://other.vendor.test:6379/ http://api.vendor.test/": "400", // absolute form
-			"http://proxy/":                "404",
-			"http://host.docker.internal/": "502", // resolves to a private address
-			"http://metadata.google.internal/computeMetadata/v1/ -H 'Metadata-Flavor: Google'": "502",
+			"http://proxy/": "404",
+			// Names that resolve only to addresses the proxy never dials: the sandbox's DNS answers
+			// NXDOMAIN, so the client fails to resolve them (curl's 000), as it would a missing name.
+			"http://host.docker.internal/": "000",
+			"http://metadata.google.internal/computeMetadata/v1/ -H 'Metadata-Flavor: Google'": "000",
 		} {
 			if got := code(args); got != want {
 				t.Errorf("%s: %s, want %s", args, got, want)

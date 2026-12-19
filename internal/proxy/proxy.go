@@ -95,6 +95,7 @@ type Proxy struct {
 	resolver *net.Resolver // the upstream dialer's; nil: the system's (tests set one)
 	lookups  lookups       // the resolver's lookups, shared by host (lookup.go)
 	missing  missingNames  // names found not to resolve, which the sandbox's DNS answers NXDOMAIN (missing.go)
+	dns      dnsLog        // the sandbox's DNS's lookups (dnslookup.go)
 	// ipSources are the local MCP servers', the browser's and the person's sidecars' addresses
 	// (sourceByAddr), never dialed (dialAllowed).
 	ipSources map[netip.Addr]string
@@ -272,6 +273,7 @@ func (p *Proxy) Shutdown(ctx context.Context) error {
 	if p.provider != nil {
 		p.provider.close()
 	}
+	p.dns.close()
 	return p.rec.close()
 }
 
