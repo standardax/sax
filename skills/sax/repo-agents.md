@@ -11,9 +11,9 @@ This folder holds Standard AX (sax) tests of <product> (<home URL>), set up by a
 Goal: <the goal the person confirmed>.
 
 - Latest test: <the test's ID>, status `in progress` (until step 7 finishes) or `complete`, report at <its one-time `report_url`>; or "hosted unavailable, the local find test ran (runs/find)".
-- Never write the test's Bearer token into this file or anywhere in the project.
+- Never write the test's Bearer token or write token into this file or anywhere in the project.
 - Latest findings: `findings.json`, and `report.md` to read and forward.
-- Running sax yourself: the config is `vendor.json`; run folders are in `runs/` (not committed).
+- Running sax yourself: the config is `sax/sax.yaml` (once created through `sax-setup` and `sax-author`); run folders stay out of git.
 
 ## For the next coding agent
 

@@ -32,7 +32,7 @@ Rank the findings `1..n` with no gaps and call rank `1` the top fix ([names.md](
 
 When runs found nothing worth fixing, lead with `"nothing to fix from these runs"` and name any untested stages in the same lines; mapping observations follow as `"also noticed"` unless one blocks the goal. Say the same in chat: which stages the verdict covers and which weren't tested. Any stage the goal depends on that wasn't tested goes in the first lines of any report.
 
-1. **Blockers first:** a probe blocker (`summary.readiness.blockers`), a task every agent failed in graded runs, or a check every run failed. Keyless runs never pass: rank them by how many reached the first API call, never as failed tasks. Run findings with a case first, then product observations; an observation leads only when no run found anything and it blocks the goal (labeled as reading, not a run).
+1. **Blockers first:** a probe blocker (`summary.readiness.blockers`), a task every agent failed in graded runs, or a check every run failed. In keyless `use` runs, quote hosted's `pass`/`fail`/`void`/`not_graded` counts verbatim and rank by customer harm (tasks that require a working key are `not_graded`, not failed tasks). **Rank order enforced by hosted:** product findings (`vendor`, `agent`, `unsure`) with a measured score (`check`, `count`, `share`) first, then product `observation` findings, then test failures (`infrastructure`, `guard`, `setup`). An observation leads only when no run found anything and it blocks the goal (labeled as reading, not a run).
 2. **Then by impact:** flow usage, error clusters and issues from the context sources the person allowed. If numbers are too thin (a few dozen views), say so and rank by centrality to the goal.
 3. **Then by effort** among fixes for the same root cause: docs or error-message change before API/SDK change. When the root cause is API behavior, the API change is the fix and a docs edit is its stopgap named beside it. When the behavior is intended and documented somewhere agents didn't read, the fix is the docs agents read, with an API change named as the open decision.
 
@@ -104,12 +104,12 @@ Matches hosted's `PUT /v1/tests/{test_id}/findings` (`Findings`) schema (`additi
 }
 ```
 
-- **Plain text & limits:** every string is one line of NFC plain text (no HTML, no Markdown, no newlines). Limits: at most 10 findings, 12 sources, 16 evidence entries per finding, 20 `not_tested` notes, 8 `expect_cases`, 64 KiB total. Secrets are refused, and so is any email address not on the product's domain.
+- **Plain text & limits:** every string is one line of NFC plain text (no HTML, no Markdown links, backticks, `**`, `__`, or newlines). Limits: at most 10 findings, 12 sources, 16 evidence entries per finding, 20 `not_tested` notes, 8 `expect_cases`, 64 KiB total; per-field character caps: `title` and `suggestion.what` <= 300, `impact.text`, `suggestion.expected`, `evidence[].says`, and `not_tested[]` <= 200, `suggestion.where` and `sources[].used_for` <= 160, `sources[].name` <= 120 (no URL query), `written_by.model` <= 60, `written_by.agent` <= 40. Secrets are refused, and so is any email address not on the product's domain.
 - `score` is typed and checked against hosted's own numbers (never send `of`; omitted counts default to `0`):
-  - `{"type": "check", "check": "<check or find/check>", "state": "pass|fail"}`: a find check;
+  - `{"type": "check", "check": "<check or find/check>", "state": "pass|fail"}`: a find check (`kind: "check"` only — not `kind: "fact"` probe items);
   - `{"type": "count", "case": "use/<task>", "harness": "codex|claude-code|all", "pass": 0, "fail": 2, "void": 0, "not_graded": 0}`: task attempts (`pass`/`fail`/`void`/`not_graded` must match hosted's case counts);
-  - `{"type": "share", "prompt": "<prompt-id>", "harness": "claude-code|codex|all", "pass": 3, "fail": 7, "void": 0, "not_graded": 0}`: pick shares (`pass`: picked product; `fail`: picked another);
-  - `{"type": "observation"}`: something you read while mapping, with no run behind it.
+  - `{"type": "share", "prompt": "<prompt-id>", "harness": "claude-code|codex|all", "pass": 3, "fail": 7, "void": 0, "not_graded": 0}`: pick shares (`pass`: picked product; `fail`: picked another product or abstained/`none`);
+  - `{"type": "observation"}`: something you read while mapping, with no run behind it (**cannot** cite `case` or `sax` entries in `evidence[]` — use `url`/`file` evidence only, and rank after measured product findings).
 - `evidence[]` entries (`EvidenceEntry`): each carries **exactly one** locator:
   - Standard AX's (checked): `{"case": "<stage>/<id>"}` or `{"sax": "<stage>/<path>#<anchor>"}` (a file or transcript from hosted's case evidence);
   - Agent's (unchecked; replaces `checked_against`): `{"url": "https://..."}` (no query/user) or `{"file": "<repo path>", "line": 3}`, each paired with `"source"` (a declared source `name`), `"says"`, and `"agrees"` (`true`, `false`, or `null` when nothing could be checked). Never send `"from"` (hosted sets it on read).
@@ -126,7 +126,7 @@ Matches hosted's `PUT /v1/tests/{test_id}/findings` (`Findings`) schema (`additi
 1. **The top fix**, in one or two plain sentences: what to change, where, what it should change, and why it matters (`impact`). When the root cause is API behavior, the API change leads even if only docs are editable; the docs edit follows as its stopgap. Then counts and evidence.
 2. **What agents did**, one line per stage (each agent's count before the total when they differ), quoting hosted's stage lines or `report.json`'s `summary.brief`, each with denominator and stage ([names.md](names.md)'s `report-words`). Untested stages read `"not tested"` with the reason.
 3. **The other findings**, ranked, each with fault, counts, evidence and suggestion. (Then **Unsure**, if any.)
-4. **What wasn't tested**: `limits`, not-tested/not-settled checks, and test failures (`infrastructure`, `guard`, `setup`). Without a key, note use stopped at the first API call.
+4. **What wasn't tested**: `limits`, not-tested/not-settled checks, and test failures (`infrastructure`, `guard`, `setup`). If `use` ran keyless (not when `tasks: []` / `not_run`), note which tasks stopped for a working key.
 5. **What more would show**: signing in (more tasks, a test key past the first call, history) and how to verify the top fix (`fix` for a use finding; `re-check` once live for find or pick).
 6. **Sources**: what you read and what you were offered but didn't use.
 7. **What would sharpen this**, only when ranking rested on centrality to the goal: one or two figures or sources (e.g. weekly sign-ups on the goal's flow) that would rank it better.
