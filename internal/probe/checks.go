@@ -298,7 +298,7 @@ func (r *run) discover() {
 		at := h.String() + "/llms.txt"
 		resp := r.get("discover", at)
 		ll.Tried = append(ll.Tried, at)
-		if !resp.OK() {
+		if unanswered(resp) {
 			ll.Unanswered = append(ll.Unanswered, at)
 		}
 		if resp.OK() && resp.Status == 200 && !looksHTML(resp.Body, resp.Header["content-type"]) {

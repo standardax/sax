@@ -368,7 +368,7 @@ func (r *run) openAPI() {
 			add(ViaUsualPath, b+p)
 		}
 	}
-	tried, unanswered := 0, 0
+	tried, missed := 0, 0
 	var notes []string
 	var empty *Spec // a spec with no operations (webhooks only): kept only if nothing better parses
 	emptyVia := ""
@@ -379,8 +379,8 @@ func (r *run) openAPI() {
 		tried++
 		resp := r.c.Do(r.ctx, Request{URL: cand, Check: checkcatalog.OpenAPIFindable, MaxBody: 16 << 20})
 		res.Evidence = appendN(res.Evidence, resp.N)
-		if !resp.OK() {
-			unanswered++
+		if unanswered(resp) {
+			missed++
 		}
 		configured := i == 0 && r.t.OpenAPI != ""
 		if !resp.OK() || resp.Status != 200 {
@@ -418,11 +418,11 @@ func (r *run) openAPI() {
 			how = ViaConfigured
 		}
 		res.ObservedState = &ObservedState{OpenAPI: &OpenAPIState{Found: true, URL: s.URL, Version: s.Version,
-			Operations: len(s.Ops), Via: how, Tried: tried, Unanswered: unanswered}}
+			Operations: len(s.Ops), Via: how, Tried: tried, Unanswered: missed}}
 		r.add(res)
 		return
 	}
-	st := &OpenAPIState{Tried: tried, Unanswered: unanswered}
+	st := &OpenAPIState{Tried: tried, Unanswered: missed}
 	res.ObservedState = &ObservedState{OpenAPI: st}
 	if empty != nil {
 		st.URL, st.Version, st.Via = empty.URL, empty.Version, emptyVia

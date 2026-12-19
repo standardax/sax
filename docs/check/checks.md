@@ -85,11 +85,11 @@ without reading their text. Each is set from what was read and parsed, never fro
 - `openapi-findable`'s `observed_state.openapi`: whether a spec was `found`, its `url`, `version` and number of
   `operations` (a spec with none, when only one like that parsed), `via` (how it was found: `configured`, `llms_txt`,
   `docs_link` or `usual_path`), how many candidate URLs it `tried`, and how many of them got no answer (`unanswered`:
-  refused, cut by the deadline, a network error), so a spec not found can be told from one not reached.
+  refused, cut by the deadline, a network error, a 5xx), so a spec not found can be told from one not reached.
 - `llms_txt`, beside the results: llms.txt isn't a check, and this is what discovery read of it: whether one was
   `found`, the `urls` read, those `tried` and those `unanswered` (so an llms.txt not found can be told from one not
   reached), the `links` the files list and the `links_read` that got an answer, the `dead_links` that answered 404 or
-  410, and the `stale_links` stale-pages found naming a deprecated phrase (`stale_checked` says it read them: it runs
+  410, and the `stale_links` on the vendor's hosts that stale-pages found naming a deprecated phrase (`stale_checked` says it read them: it runs
   only with deprecated phrases); links as read (http as https, the way an agent's fetch tool reads them).
 - `sax_rev`, the sax that probed, and `target`, what it was pointed at: `main`, `domains`, `docs`, `pages`,
   `pricing`, `api`, `api_probe`, `openapi`, `mcp` and `standards`.

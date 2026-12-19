@@ -50,7 +50,7 @@ type OpenAPIState struct {
 	// Via is how URL was found: ViaConfigured, ViaLLMSTxt, ViaDocsLink or ViaUsualPath.
 	Via string `json:"via,omitempty"`
 	// Tried counts the candidate URLs read; Unanswered those that got no answer (refused by the
-	// envelope or the request cap, cut by the deadline, a network error): with any, a spec not
+	// envelope or the request cap, cut by the deadline, a network error, a 5xx): with any, a spec not
 	// found may be one the probe couldn't reach.
 	Tried      int `json:"tried"`
 	Unanswered int `json:"unanswered"`
@@ -63,7 +63,8 @@ type LLMSTxt struct {
 	Found bool `json:"found"`
 	// URLs are the llms.txt files read, where each landed; Tried every llms.txt URL asked for;
 	// Unanswered those of Tried that got no answer (refused by the envelope or the request cap, cut
-	// by the deadline, a network error): with any, found false may be one the probe couldn't reach.
+	// by the deadline, a network error, a 5xx): with any, found false may be one the probe couldn't
+	// reach. A tried URL not in Unanswered answered without one (a 404, an HTML page).
 	URLs       []string `json:"urls"`
 	Tried      []string `json:"tried"`
 	Unanswered []string `json:"unanswered"`
@@ -101,6 +102,12 @@ type Targeted struct {
 func targeted(t Target) *Targeted {
 	return &Targeted{Main: t.Main, Domains: t.Domains, Docs: t.Docs, Pages: t.Pages, Pricing: t.Pricing, API: t.API,
 		APIProbe: t.APIProbe, OpenAPI: t.OpenAPI, MCP: t.MCP, Standards: t.Standards, FindChooseOnly: t.FindChooseOnly}
+}
+
+// unanswered reports whether a request settled nothing about its page: no answer (refused, cut,
+// a network error) or a server error (5xx). A 404 or an HTML page is an answer: the file isn't there.
+func unanswered(r *Response) bool {
+	return r == nil || !r.OK() || r.Status >= 500
 }
 
 // gone reports whether a response says its page isn't there (404 or 410).
