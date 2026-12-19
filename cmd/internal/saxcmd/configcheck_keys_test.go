@@ -17,6 +17,16 @@ func checkConfig(t *testing.T, cfg string) (int, string) {
 	if err := os.WriteFile(filepath.Join(dir, "sax.yaml"), []byte(cfg), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	ref, err := authoring.Reference("print-quote/start.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "reference", "print-quote"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "reference", "print-quote", "start.sh"), []byte(ref), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	var out, errb bytes.Buffer
 	code := run(t.Context(), []string{"config", "check", "-config", filepath.Join(dir, "sax.yaml")}, &out, &errb)
 	return code, out.String() + errb.String()
