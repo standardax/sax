@@ -36,7 +36,9 @@ var oldFormsAllowed = []string{"docs/check/commands.md", "docs/guarantees.md", "
 // install-sax-check.sh and release-sums, and every ./.bin/sax-check line) or a release tag (the CI
 // example): they keep the old
 // forms, which every binary of the deprecation window takes, until a release with the new ones
-// is pinned. That release moves them, before the one that removes the old forms.
+// is pinned. That release moves them, before the one that removes the old forms. sax-setup runs
+// <sax>/.bin/sax, the new binary, ahead of the pin: release-sums' min names the first release that
+// ships it, and until it's pinned the install builds both binaries from source.
 var pinnedBinary = []string{"skills/", "examples/ci/"}
 
 // TestDocsUseNewCommandForms: no doc, skill or example teaches an old command form.

@@ -76,9 +76,14 @@ func writeInstallFile(t *testing.T, name, body string) {
 	}
 }
 
-// installAsset is the release binary's name for this machine, as the script names it.
+// installAsset is the release's sax-check binary for this machine, as the script names it.
 func installAsset() string {
 	return "sax-check-" + runtime.GOOS + "-" + runtime.GOARCH
+}
+
+// installSaxAsset is the release's sax binary for this machine.
+func installSaxAsset() string {
+	return "sax-" + runtime.GOOS + "-" + runtime.GOARCH
 }
 
 // run runs the checkout's script on the checkout (or on args) from the checkout's parent, with an
@@ -113,54 +118,69 @@ func (f installFixture) installed() bool {
 	return err == nil && fi.Mode().IsRegular()
 }
 
+func (f installFixture) installedSax() bool {
+	fi, err := os.Lstat(filepath.Join(f.sax, ".bin", "sax"))
+	return err == nil && fi.Mode().IsRegular()
+}
+
 // installSpec is one case of TestInstallSaxCheck.
 type installSpec struct {
 	name   string
 	pinned string // release-sums; "" has none
 	sums   string // the release's SHA256SUMS; "" serves none
-	serve  bool   // serve the binary
+	serve  bool   // serve the binaries (sax-check, and sax unless noSax)
 	code   int
+	noSax  bool // don't serve the sax binary
 }
 
 // TestInstallSaxCheck: the setup skill's install-sax-check.sh installs the highest release that
-// the checkout's release-sums pins for this platform, and only when the binary matches that
-// pinned sum and the release's SHA256SUMS lists it once, on a two-field line with its exact name,
-// with the same sum (exit 4, nothing installed, otherwise). With nothing to get it exits 3,
-// nothing installed. The script is POSIX sh: it runs under each of sh, dash and bash installed.
+// the checkout's release-sums pins sax-check for on this platform, with that release's sax beside
+// it, and only when each binary matches its pinned sum and the release's SHA256SUMS lists it once,
+// on a two-field line with its exact name, with the same sum (exit 4, neither installed,
+// otherwise). A release that pins no sax, or nothing to get, exits 3, neither installed. The
+// script is POSIX sh: it runs under each of sh, dash and bash installed.
 func TestInstallSaxCheck(t *testing.T) {
 	binary := "#!/bin/sh\necho sax-check from the release\n"
 	sum := sha256.Sum256([]byte(binary))
 	good := hex.EncodeToString(sum[:])
+	saxSum := sha256.Sum256([]byte(installSaxBinary))
+	saxGood := hex.EncodeToString(saxSum[:])
 	bad := strings.Repeat("0", 64)
-	asset := installAsset()
-	pin := "# a comment\n\n  # an indented one\nv9.9.9 " + good + " " + asset + "\n"
-	listed := good + "  " + asset + "\n"
+	asset, saxAsset := installAsset(), installSaxAsset()
+	saxPin := "v9.9.9 " + saxGood + " " + saxAsset + "\n"
+	saxListed := saxGood + "  " + saxAsset + "\n"
+	pin := "# a comment\n\n  # an indented one\nv9.9.9 " + good + " " + asset + "\n" + saxPin
+	listed := good + "  " + asset + "\n" + saxListed
 	cases := []installSpec{
-		{"matching sums", pin, listed, true, 0},
-		{"binary-mode marker", pin, good + " *" + asset + "\n", true, 0},
-		{"highest pinned release wins", "v9.1.0 " + bad + " " + asset + "\n" + pin + "v9.10.0 " + bad + " sax-check-plan9-amd64\n", listed, true, 0},
-		{"numeric, not lexical, order", pin + "v9.10.0 " + good + " " + asset + "\n", listed, true, 3}, // v9.10.0 isn't served
-		{"at the minimum", "min v9.9.9\n" + pin, listed, true, 0},
-		{"below the minimum", "min v9.10.0\n" + pin, listed, true, 3},
-		{"two minimums", "min v9.10.0\nmin v9.0.0\n" + pin, listed, true, 4},
-		{"binary doesn't match", "v9.9.9 " + bad + " " + asset + "\n", bad + "  " + asset + "\n", true, 4},
-		{"SHA256SUMS disagrees with the pin", pin, bad + "  " + asset + "\n", true, 4},
-		{"pinned twice", pin + pin, listed, true, 4},
-		{"not listed", pin, good + "  sax-check-plan9-amd64\n", true, 4},
-		{"listed in a folder", pin, good + "  x/" + asset + "\n", true, 4},
-		{"a longer name", pin, good + "  " + asset + ".sig\n", true, 4},
-		{"three fields", pin, good + "  " + asset + " extra\n", true, 4},
-		{"listed twice", pin, listed + listed, true, 4},
-		{"no binary to download", pin, listed, false, 3},
-		{"no SHA256SUMS", pin, "", true, 3},
-		{"nothing pinned for this platform", "v9.9.9 " + good + " sax-check-plan9-amd64\n", listed, true, 3},
-		{"a short sum", pin + "v9.9.8 " + good[:63] + " " + asset + "\n", listed, true, 4},
-		{"a malformed tag", pin + "v9.9 " + good + " " + asset + "\n", listed, true, 4},
-		{"a leading zero", pin + "v9.9.09 " + good + " " + asset + "\n", listed, true, 4},
-		{"no release-sums", "", listed, true, 3},
-		// A release pins sax-<os>-<arch> beside sax-check-<os>-<arch>: the script installs sax-check,
-		// whatever sax line a higher release has.
-		{"a sax line beside it", pin + "v9.9.10 " + bad + " sax-" + strings.TrimPrefix(asset, "sax-check-") + "\n", listed, true, 0},
+		{name: "matching sums", pinned: pin, sums: listed, serve: true},
+		{name: "binary-mode marker", pinned: pin, sums: good + " *" + asset + "\n" + saxGood + " *" + saxAsset + "\n", serve: true},
+		{name: "highest pinned release wins", pinned: "v9.1.0 " + bad + " " + asset + "\n" + pin + "v9.10.0 " + bad + " sax-check-plan9-amd64\n", sums: listed, serve: true},
+		{name: "numeric, not lexical, order", pinned: pin + "v9.10.0 " + good + " " + asset + "\nv9.10.0 " + saxGood + " " + saxAsset + "\n", sums: listed, serve: true, code: 3}, // v9.10.0 isn't served
+		{name: "at the minimum", pinned: "min v9.9.9\n" + pin, sums: listed, serve: true},
+		{name: "below the minimum", pinned: "min v9.10.0\n" + pin, sums: listed, serve: true, code: 3},
+		{name: "two minimums", pinned: "min v9.10.0\nmin v9.0.0\n" + pin, sums: listed, serve: true, code: 4},
+		{name: "binary doesn't match", pinned: "v9.9.9 " + bad + " " + asset + "\n" + saxPin, sums: bad + "  " + asset + "\n" + saxListed, serve: true, code: 4},
+		{name: "SHA256SUMS disagrees with the pin", pinned: pin, sums: bad + "  " + asset + "\n" + saxListed, serve: true, code: 4},
+		{name: "pinned twice", pinned: pin + pin, sums: listed, serve: true, code: 4},
+		{name: "not listed", pinned: pin, sums: good + "  sax-check-plan9-amd64\n" + saxListed, serve: true, code: 4},
+		{name: "listed in a folder", pinned: pin, sums: good + "  x/" + asset + "\n" + saxListed, serve: true, code: 4},
+		{name: "a longer name", pinned: pin, sums: good + "  " + asset + ".sig\n" + saxListed, serve: true, code: 4},
+		{name: "three fields", pinned: pin, sums: good + "  " + asset + " extra\n" + saxListed, serve: true, code: 4},
+		{name: "listed twice", pinned: pin, sums: listed + listed, serve: true, code: 4},
+		{name: "no binary to download", pinned: pin, sums: listed, code: 3},
+		{name: "no SHA256SUMS", pinned: pin, serve: true, code: 3},
+		{name: "nothing pinned for this platform", pinned: "v9.9.9 " + good + " sax-check-plan9-amd64\n", sums: listed, serve: true, code: 3},
+		{name: "a short sum", pinned: pin + "v9.9.8 " + good[:63] + " " + asset + "\n", sums: listed, serve: true, code: 4},
+		{name: "a malformed tag", pinned: pin + "v9.9 " + good + " " + asset + "\n", sums: listed, serve: true, code: 4},
+		{name: "a leading zero", pinned: pin + "v9.9.09 " + good + " " + asset + "\n", sums: listed, serve: true, code: 4},
+		{name: "no release-sums", sums: listed, serve: true, code: 3},
+		// sax, beside sax-check: the release sax-check's lines choose must pin it, list it and serve it.
+		{name: "a release before sax", pinned: "v9.9.9 " + good + " " + asset + "\n", sums: listed, serve: true, code: 3},
+		{name: "sax pinned for another release only", pinned: "v9.9.9 " + good + " " + asset + "\nv9.9.8 " + saxGood + " " + saxAsset + "\n", sums: listed, serve: true, code: 3},
+		{name: "sax doesn't match", pinned: "v9.9.9 " + good + " " + asset + "\nv9.9.9 " + bad + " " + saxAsset + "\n", sums: good + "  " + asset + "\n" + bad + "  " + saxAsset + "\n", serve: true, code: 4},
+		{name: "SHA256SUMS disagrees on sax", pinned: pin, sums: good + "  " + asset + "\n" + bad + "  " + saxAsset + "\n", serve: true, code: 4},
+		{name: "sax not listed", pinned: pin, sums: good + "  " + asset + "\n", serve: true, code: 4},
+		{name: "sax not served", pinned: pin, sums: listed, serve: true, noSax: true, code: 3},
 	}
 	for _, sh := range []string{"sh", "dash", "bash"} {
 		if _, err := exec.LookPath(sh); err != nil {
@@ -172,6 +192,9 @@ func TestInstallSaxCheck(t *testing.T) {
 	}
 }
 
+// installSaxBinary is the fake release's sax binary.
+const installSaxBinary = "#!/bin/sh\necho sax from the release\n"
+
 func installCase(t *testing.T, shell string, c installSpec, binary string) {
 	f := newInstallFixture(t, c.pinned)
 	if c.sums != "" {
@@ -179,25 +202,32 @@ func installCase(t *testing.T, shell string, c installSpec, binary string) {
 	}
 	if c.serve {
 		writeInstallFile(t, filepath.Join(f.serve, installAsset()), binary)
+		if !c.noSax {
+			writeInstallFile(t, filepath.Join(f.serve, installSaxAsset()), installSaxBinary)
+		}
 	}
 	code, out := f.run(t, shell)
 	if code != c.code {
 		t.Fatalf("exit %d, want %d\n%s", code, c.code, out)
 	}
-	if f.installed() != (c.code == 0) {
-		t.Fatalf("installed %v after exit %d\n%s", f.installed(), code, out)
+	if f.installed() != (c.code == 0) || f.installedSax() != (c.code == 0) {
+		t.Fatalf("installed sax-check %v, sax %v after exit %d\n%s", f.installed(), f.installedSax(), code, out)
 	}
-	if left, _ := filepath.Glob(filepath.Join(f.sax, ".bin", ".sax-check.*")); len(left) > 0 {
-		t.Fatalf("the staged download was left behind: %v\n%s", left, out)
+	for _, stage := range []string{".sax-check.*", ".sax.*"} {
+		if left, _ := filepath.Glob(filepath.Join(f.sax, ".bin", stage)); len(left) > 0 {
+			t.Fatalf("a staged download was left behind: %v\n%s", left, out)
+		}
 	}
 	if c.code != 0 {
 		return
 	}
-	got, err := exec.Command(filepath.Join(f.sax, ".bin", "sax-check")).Output()
-	if err != nil || string(got) != "sax-check from the release\n" {
-		t.Fatalf("the installed binary ran %q, %v", got, err)
+	for name, want := range map[string]string{"sax-check": "sax-check from the release\n", "sax": "sax from the release\n"} {
+		got, err := exec.Command(filepath.Join(f.sax, ".bin", name)).Output()
+		if err != nil || string(got) != want {
+			t.Fatalf("the installed %s ran %q, %v", name, got, err)
+		}
 	}
-	if !strings.Contains(out, "installed sax-check v9.9.9") {
+	if !strings.Contains(out, "installed sax-check v9.9.9") || !strings.Contains(out, "installed sax v9.9.9") {
 		t.Errorf("output doesn't name the release:\n%s", out)
 	}
 }
@@ -208,9 +238,10 @@ func installCase(t *testing.T, shell string, c installSpec, binary string) {
 func TestInstallSaxCheckRefuses(t *testing.T) {
 	binary := "#!/bin/sh\necho ok\n"
 	sum := hex.EncodeToString(func() []byte { s := sha256.Sum256([]byte(binary)); return s[:] }())
-	f := newInstallFixture(t, "v9.9.9 "+sum+" "+installAsset()+"\n")
-	writeInstallFile(t, filepath.Join(f.serve, "SHA256SUMS"), sum+"  "+installAsset()+"\n")
+	f := newInstallFixture(t, "v9.9.9 "+sum+" "+installAsset()+"\nv9.9.9 "+sum+" "+installSaxAsset()+"\n")
+	writeInstallFile(t, filepath.Join(f.serve, "SHA256SUMS"), sum+"  "+installAsset()+"\n"+sum+"  "+installSaxAsset()+"\n")
 	writeInstallFile(t, filepath.Join(f.serve, installAsset()), binary)
+	writeInstallFile(t, filepath.Join(f.serve, installSaxAsset()), binary)
 	other := t.TempDir() // a repository that isn't sax
 	writeInstallFile(t, filepath.Join(other, "go.mod"), "module example.com/vendor\n")
 	for _, args := range [][]string{{}, {""}, {t.TempDir()}, {other}, {filepath.Join(other, "missing")}, {f.sax, f.sax}} {
@@ -228,8 +259,19 @@ func TestInstallSaxCheckRefuses(t *testing.T) {
 	if code, out := f.runScript(t, "sh", elsewhere); code != 2 {
 		t.Errorf("a script outside the checkout: exit %d, want 2\n%s", code, out)
 	}
-	if f.installed() {
+	if f.installed() || f.installedSax() {
 		t.Fatal("installed after a refusal")
+	}
+	// A folder where sax goes refuses the install too, sax-check included.
+	saxDst := filepath.Join(f.sax, ".bin", "sax")
+	if err := os.MkdirAll(saxDst, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := f.run(t, "sh"); code != 2 || f.installed() {
+		t.Errorf("a folder at .bin/sax: exit %d, want 2, installed %v\n%s", code, f.installed(), out)
+	}
+	if err := os.Remove(saxDst); err != nil {
+		t.Fatal(err)
 	}
 	dst := filepath.Join(f.sax, ".bin", "sax-check")
 	if err := os.MkdirAll(dst, 0o755); err != nil {
