@@ -161,3 +161,6 @@ func onDomain(host, domain string) bool {
 	host = strings.TrimPrefix(host, "www.")
 	return host == domain || strings.HasSuffix(host, "."+domain)
 }
+
+// LooksHTML is looksHTML, for the brief's Markdown twins: a body that is an HTML page by its content type or start.
+func LooksHTML(b []byte, contentType string) bool { return looksHTML(b, contentType) }

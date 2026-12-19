@@ -1,4 +1,4 @@
-// Package brief is sax-check discover brief: deterministic readers that read a product the way an
+// Package brief is the brief sax test <domain> writes (sax-check discover brief): deterministic readers that read a product the way an
 // authoring agent needs it (the OpenAPI spec's operations, servers and auth, the MCP server's tools,
 // llms.txt and the docs pages, the static probe's results) and write an authoring brief, brief.md
 // and brief.json. It spends nothing: no model, no key, no judge.
@@ -236,7 +236,42 @@ func Run(ctx context.Context, c *Client, t Target) *Brief {
 	}
 	b.API = readAPI(ctx, c, t, rep, &b.Notes)
 	b.MCP = readMCP(c, t)
-	b.LLMS, b.Pages = readDocs(ctx, c, t, domains, &b.Notes)
+	// Where agents look when the site renders its docs with JavaScript (discover.go): the docs hosts they guess
+	// and robots.txt's llms.txt first, then Markdown twins of pages with no text, the sitemap's docs pages, and
+	// last the spec paths they try, when no spec was read.
+	d := newDiscovery(ctx, c, domains, t.URL, t.Docs...)
+	found := d.hosts(t)
+	d.walls(t.Docs)
+	_, hinted := d.robotsHints(origins(append(append([]string{t.URL}, t.Docs...), found...), c.local))
+	b.LLMS, b.Pages = readDocs(ctx, c, t, domains, &b.Notes, d, found, hinted)
+	b.Pages = d.twins(b.Pages)
+	docsOrigins := origins(append(append(append([]string{t.URL}, t.Docs...), found...), pageURLs(b.Pages)...), c.local)
+	if len(b.Pages) < MaxPages {
+		sitemaps, _ := d.robotsHints(docsOrigins)
+		if len(sitemaps) == 0 {
+			for _, o := range docsOrigins {
+				sitemaps = append(sitemaps, o+"/sitemap.xml")
+			}
+		}
+		seen := map[string]bool{}
+		for _, p := range b.Pages {
+			seen[p.URL] = true
+		}
+		for u := range d.replaced {
+			seen[u] = true // a page a twin took the place of
+		}
+		for _, u := range d.sitemapPages(sitemaps, MaxPages-len(b.Pages), seen) {
+			if r := d.get(u, "brief-docs", probe.PageMaxBody); r != nil && r.OK() && r.Status == 200 {
+				b.Pages = append(b.Pages, readPage(u, r.Body))
+			}
+		}
+		b.Pages = d.twins(b.Pages)
+	}
+	if b.API == nil && t.OpenAPIFile == "" && t.OpenAPI == "" {
+		b.API = d.guessSpec(docsOrigins)
+	}
+	d.thinNotes(b.Pages)
+	b.Notes = append(b.Notes, d.notes...)
 	b.Product = productName(t, domains)
 	b.Found = Found{Pages: len(b.Pages), LLMS: len(b.LLMS) > 0}
 	if b.API != nil {
@@ -291,4 +326,27 @@ func addOnce(list []string, s string) []string {
 		return list
 	}
 	return append(list, s)
+}
+
+// origins are the https origins of us (on this machine, local, http too), each once, in order.
+func origins(us []string, local bool) []string {
+	var out []string
+	for _, u := range us {
+		p, err := url.Parse(u)
+		if err != nil || p.Host == "" || (p.Scheme != "https" && !(local && p.Scheme == "http")) {
+			continue
+		}
+		if o := p.Scheme + "://" + p.Host; !slices.Contains(out, o) {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+func pageURLs(ps []Page) []string {
+	var out []string
+	for _, p := range ps {
+		out = append(out, p.URL)
+	}
+	return out
 }

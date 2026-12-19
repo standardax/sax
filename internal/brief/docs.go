@@ -7,6 +7,7 @@ import (
 	"html"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/standardax/sax/internal/mcptool"
@@ -97,41 +98,64 @@ func rpcResult(body []byte) json.RawMessage {
 // readDocs reads llms.txt (what the probe read, at the site's root and the docs roots) and up to
 // MaxPages docs pages on the product's own hosts: what the probe read first, then the links
 // llms.txt lists and the docs roots given.
-func readDocs(ctx context.Context, c *Client, t Target, domains []string, notes *[]string) ([]LLMSFile, []Page) {
+//
+// With discovery (d, nil for none), the docs hosts it found (found) are read as docs roots after the given
+// ones, and llms.txt there and at the URLs robots.txt named (hinted) is read through d, within its cap.
+func readDocs(ctx context.Context, c *Client, t Target, domains []string, notes *[]string, d *discovery, found, hinted []string) ([]LLMSFile, []Page) {
 	llms := []LLMSFile{}
 	var queue []string
-	roots := append([]string{t.URL}, t.Docs...)
+	roots := append(append([]string{t.URL}, t.Docs...), found...)
+	var cands []string
 	for _, root := range roots {
 		u, err := url.Parse(root)
 		if err != nil || u.Host == "" {
 			continue
 		}
 		for _, p := range []string{"/llms.txt", strings.TrimRight(u.Path, "/") + "/llms.txt"} {
-			lu := u.Scheme + "://" + u.Host + p
-			if hasLLMS(llms, lu) {
-				continue
-			}
-			r := c.cap.get(lu)
-			if r == nil {
-				continue
-			}
-			if r.Status != 200 || looksHTML(r.Body) {
-				continue
-			}
-			f := LLMSFile{URL: lu, Links: []Link{}}
-			for _, m := range mdLinkRE.FindAllStringSubmatch(string(r.Body), 200) {
-				abs := absolute(lu, m[2])
-				if abs == "" {
-					continue
-				}
-				f.Links = append(f.Links, Link{Title: clip(m[1], 120), URL: abs})
-				queue = append(queue, abs)
-			}
-			llms = append(llms, f)
+			cands = append(cands, u.Scheme+"://"+u.Host+p)
 		}
 	}
+	discovered := map[string]bool{}
+	byDiscovery := map[string]bool{} // pages only discovery led to: read within its cap
+	for _, r := range found {
+		if u, err := url.Parse(r); err == nil {
+			discovered[u.Scheme+"://"+u.Host+"/llms.txt"] = true
+		}
+	}
+	for _, h := range hinted {
+		discovered[h] = true
+	}
+	cands = uniqStrings(append(cands, hinted...))
+	for _, lu := range cands {
+		if hasLLMS(llms, lu) {
+			continue
+		}
+		r := c.cap.get(lu)
+		if r == nil && d != nil && discovered[lu] {
+			r = d.get(lu, "brief-docs", probe.PageMaxBody)
+		}
+		if r == nil {
+			continue
+		}
+		if r.Status != 200 || looksHTML(r.Body) {
+			continue
+		}
+		f := LLMSFile{URL: lu, Links: []Link{}}
+		for _, m := range mdLinkRE.FindAllStringSubmatch(string(r.Body), 200) {
+			abs := absolute(lu, m[2])
+			if abs == "" {
+				continue
+			}
+			f.Links = append(f.Links, Link{Title: clip(m[1], 120), URL: abs})
+			queue = append(queue, abs)
+			if discovered[lu] {
+				byDiscovery[abs] = true
+			}
+		}
+		llms = append(llms, f)
+	}
 	given := append([]string{t.URL}, t.Docs...) // the person's own: read wherever they are
-	queue = append(append([]string{}, given...), queue...)
+	queue = append(append(append([]string{}, given...), found...), queue...)
 	pages := []Page{}
 	seen := map[string]bool{}
 	for i, u := range queue {
@@ -147,6 +171,11 @@ func readDocs(ctx context.Context, c *Client, t Target, domains []string, notes 
 		}
 		seen[u] = true
 		r := c.cap.get(u)
+		if r == nil && d != nil && (byDiscovery[u] || slices.Contains(found, u)) {
+			if r = d.get(u, "brief-docs", probe.PageMaxBody); r == nil {
+				continue
+			}
+		}
 		if r == nil {
 			r = c.Do(ctx, probe.Request{URL: u, Check: "brief-docs", MaxBody: probe.PageMaxBody})
 		}
