@@ -81,8 +81,9 @@ A `POST /v1/tests` (`hosted-start`) request body matching the `sax.test.v1` Open
 run folder under `sax/runs/`; `<cap>` is the person's spend cap. Every "Spends" entry other than "nothing" needs
 consent, an estimate and the person's cap first. Check the installed binary with `<sax>/.bin/sax version` (or
 `-version`). Leave `--sax-dir` out: a release binary refuses it, and a checkout build in `.bin/` finds its checkout
-itself. When stdin or stderr isn't a TTY, commands that stop for a person's answer (or a missing `--max-usd`)
-exit `2` with `data.approval`; hard spend caps exit `3` (`R-CAP`).
+itself. When stdin or stderr isn't a TTY, commands that stop for a person's answer (or a missing `--max-usd`) exit `2`
+with `data.approval` — read `data.approval.answer` (`any_one`: either `-yes` or `--max-usd <cap>` answers it, even if
+`required_flags` lists only `-yes`). Declining at a terminal or hitting a hard spend cap exits `3` (`R-CAP`).
 
 | Key | Does | Command | Spends |
 |---|---|---|---|
