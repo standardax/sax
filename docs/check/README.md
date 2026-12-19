@@ -5,7 +5,7 @@ agent runs on your product or with its owner's consent ([workflow overview](../R
 Docker or model keys, see [the hosted free test](../hosted.md).
 
 ```bash
-sh skills/sax-setup/install-sax-check.sh .                           # installs .bin/sax (v0.2.14+)
+sh skills/sax-setup/install-sax-check.sh .                           # installs .bin/sax (v0.2.15+)
 ./.bin/sax test acme.example --out sax/runs/find                     # free probe + authoring brief ($0)
 ./.bin/sax doctor --for use --config sax/sax.yaml                    # check Docker, images, keys ($0)
 ./.bin/sax test --config sax/sax.yaml --dry-run                      # preview plan and cost ($0)
@@ -14,10 +14,10 @@ sh skills/sax-setup/install-sax-check.sh .                           # installs 
 ```
 
 For local agent runs, build images (`make -C images proxy-base claude-code codex agy`), export model keys
-(`ANTHROPIC_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY`, see [choosing harnesses](harnesses.md)), and pass `--sax-dir
-<sax>` only when running a source-built binary outside its checkout ([release binaries](../README.md#release-binaries)
-need neither Go nor `--sax-dir`). On Linux, if a coding agent drives `sax` or the Docker socket says "permission denied",
-point `DOCKER_HOST` at a [local VM](../run/local-vm.md) rather than joining the `docker` group, or at
+(`ANTHROPIC_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY`, see [choosing harnesses](harnesses.md)), and pass
+`--sax-dir <sax>` only to a checkout build installed outside it ([release binaries](../README.md#release-binaries)
+refuse it). On Linux, if a coding agent drives `sax` or the Docker socket says "permission denied", point `DOCKER_HOST`
+at a [local VM](../run/local-vm.md) rather than joining the `docker` group, or at
 [remote Docker](../run/remote-docker.md). Podman is not supported.
 
 Related docs: [`sax.yaml` (config v2)](config-v2.md) · [commands](commands.md) · [output](output.md) ·

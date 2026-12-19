@@ -201,7 +201,8 @@ reason for a non-zero exit is in its warnings, at the top of the text report and
   classifier's (`-classifier-provider`, else `sax.lock`'s classifier provider, else Anthropic), a classifier model
   with no price
   (unless `-max-usd` is 0), `-keyed` without
-  `credential.secret`, or a `-sax-dir` that isn't a sax checkout (not required under `-estimate-only`). Or, the report
+  `credential.secret`, or a `-sax-dir` that isn't a sax checkout or that a release binary refuses (under `-estimate-only`, only a
+  `-sax-dir` given is checked). Or, the report
   written, a step that refused its flags, a key or its configuration before running (the step's own exit 2: nothing
   ran or spent, and the steps after it still run).
 - **3:** the estimate is over `-max-usd` (nothing runs and no report is written), or a step was refused or stopped

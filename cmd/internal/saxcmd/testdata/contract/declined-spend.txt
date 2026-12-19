@@ -1,0 +1,17 @@
+the estimate, about $4.76, is over -max-usd $2.00: start anyway? [y/N] n
+vendor.json · use · — · nothing saved · spent $0.00 (est $4.76, cap $2.00) · 0 s
+
+error
+code  │ where │ message
+──────┼───────┼──────────────────────────────────────────────────────────────────────
+R-CAP │ —     │ you answered no: the estimate, about $4.76, is over the cap of $2.00;
+      │       │   nothing was run
+
+not tested  what the answer gated (you answered no: none of it ran)
+
+next (available actions, with cost)
+command                      │ what                                       │ cost
+─────────────────────────────┼────────────────────────────────────────────┼──────────
+sax test use --max-usd <cap> │ runs it; the runs stop at the cap you name │ est $4.76
+sax test use --dry-run       │ the plan and its estimate                  │ free
+exit 3

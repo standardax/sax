@@ -25,13 +25,14 @@ const (
 	SchemaValidate = "sax.validate.v1"
 	SchemaHelp     = "sax.help.v1"
 	SchemaApproval = "sax.approval.v1"
+	SchemaVersion  = "sax.version.v1"
 	// SchemaError is the stderr-only document of a failure before any data: stdout stays empty.
 	SchemaError = "sax.error.v1"
 )
 
 // Schemas are every schema an envelope may name.
 var Schemas = []string{SchemaTest, SchemaReport, SchemaCompare, SchemaFix, SchemaPlan, SchemaDoctor, SchemaValidate,
-	SchemaHelp, SchemaApproval, SchemaError}
+	SchemaHelp, SchemaApproval, SchemaVersion, SchemaError}
 
 // Output is what one command did: the model Render prints. Envelope is its JSON form.
 type Output struct {
@@ -99,6 +100,7 @@ type Data struct {
 	Approval    *Approval       `json:"approval,omitempty"`
 	Brief       json.RawMessage `json:"brief,omitempty"`
 	Commands    []HelpCommand   `json:"commands,omitempty"`
+	Build       *Build          `json:"build,omitempty"`
 	NotTested   []NotTested     `json:"not_tested"`
 }
 
@@ -611,6 +613,15 @@ const (
 	ApprovalPrices       = "prices"
 )
 
+// The ways an Approval's flags answer it.
+const (
+	// AnswerAll: every one of the required flags, together.
+	AnswerAll = "all"
+	// AnswerAnyOne: any one of the required flags answers it (the spend question: -yes, or a cap
+	// of at least the estimate).
+	AnswerAnyOne = "any_one"
+)
+
 // Approval is what a person must answer before the command runs (exit 2 under
 // --non-interactive): the exact notice, its hash, the flags that answer it and the codes the
 // text printed (never an approval code's), the estimate, and the cap flag with its placeholder.
@@ -619,9 +630,18 @@ type Approval struct {
 	Notice        string   `json:"notice"`
 	NoticeHash    string   `json:"notice_hash,omitempty"`
 	RequiredFlags []string `json:"required_flags"`
-	Codes         []string `json:"codes"`
-	Est           *Cost    `json:"est,omitempty"`
-	CapFlag       string   `json:"cap_flag"`
+	// Answer says how RequiredFlags answer it: AnswerAll or AnswerAnyOne.
+	Answer  string   `json:"answer"`
+	Codes   []string `json:"codes"`
+	Est     *Cost    `json:"est,omitempty"`
+	CapFlag string   `json:"cap_flag"`
+}
+
+// Build is the binary sax version prints (sax.version.v1): its version and the commit it was built
+// from.
+type Build struct {
+	Version string `json:"version"`
+	Commit  string `json:"commit"`
 }
 
 // CapFlag is the cap flag a next line or an approval names: the person fills in <cap>.

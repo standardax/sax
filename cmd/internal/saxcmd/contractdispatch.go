@@ -44,6 +44,9 @@ const (
 	contractTestAll  = "test"
 	contractReport   = "report <folder>"
 	contractCompare  = "report --compare"
+	// contractVersion is sax version: no builder (entry prints it), named only so its refusals
+	// under --format json are the contract's.
+	contractVersion = "version"
 )
 
 // contractVerbose are the -v flag's names: a new form's verbose view, taken out of its line before
@@ -140,8 +143,10 @@ type contractInput struct {
 	// worse); stderr its stderr (in text mode also shown as it ran), stdout its discarded stdout.
 	exit   int
 	stderr string
-	// opExit is the operation's own exit code.
-	opExit int
+	// opExit is the operation's own exit code; findExit find's (a config's bare sax test), 0
+	// when find didn't run.
+	opExit   int
+	findExit int
 	// probe is the probe.json find wrote before the operation ran (a config's bare sax test), and
 	// probeSaved whether it was copied into dir (find/probe.json); nil when find didn't run or
 	// wrote none.
@@ -259,7 +264,7 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 	if rerr != nil {
 		fmt.Fprintf(errw, "warning: reading the command's refusal: %v\n", rerr)
 	}
-	r := contractInput{line: line, op: ro, dir: dir, saved: saved, exit: worstExit(findCode, code), opExit: code, refusal: rec, records: recs,
+	r := contractInput{line: line, op: ro, dir: dir, saved: saved, exit: worstExit(findCode, code), opExit: code, findExit: findCode, refusal: rec, records: recs,
 		before: before, beforeErr: listErr, heldBefore: existed == nil && len(ents) > 0}
 	if line.fail != nil {
 		j := line.fail.f.judge(line.fail.o, line.fail.dir, code)
@@ -279,15 +284,7 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 	}
 	r.stdout = out.String()
 	res, berr := cc.build(r)
-	if a := answerable(rec, code); a != nil {
-		// A refusal a person could answer: exit 2 with data.approval, on the command's own output
-		// when it has one, else sax.approval.v1.
-		var base *clicontract.Output
-		if berr == nil && res.Data != nil {
-			base = &res
-		}
-		res, berr = approvalOutput(line, a, base), nil
-	}
+	res, berr = stoppedOutput(r, rec, code, res, berr)
 	if berr == nil {
 		berr = clicontract.Validate(res) // sax's own bug: the earlier output, not none
 	}
@@ -459,6 +456,8 @@ func contractLineKey(typed []string) string {
 		return ""
 	case "fix":
 		return contractFix // --dry-run is the plan's (consentLineKey, above)
+	case "version":
+		return contractVersion // its refusals are sax.error.v1 under --format json (refusesAsContract)
 	case "test":
 	default:
 		return ""

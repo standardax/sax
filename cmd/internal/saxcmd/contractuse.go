@@ -19,6 +19,7 @@ import (
 
 	"github.com/standardax/sax/internal/clicontract"
 	"github.com/standardax/sax/internal/probe"
+	"github.com/standardax/sax/internal/refusal"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/verdict"
 	"github.com/standardax/sax/results"
@@ -697,6 +698,37 @@ func buildTestAll(r contractInput) (clicontract.Output, error) {
 	o.Next = append([]clicontract.Next{{Command: "sax test find" + configFlag(r.line.shown) + " --out <dir>",
 		What: "re-check find after you publish; then sax report --compare " + shellWord(r.dir) + " <dir>", Cost: clicontract.Free()}}, o.Next...)
 	return o, nil
+}
+
+// stoppedTestBase is a config's bare sax test's output when a refusal (rec) stopped use before it
+// had any data: find's stage and checks from the probe that ran first, and use not tested, why
+// says why. The header names the stages that ran (find, when it wrote probe.json), the harnesses
+// use would have run, and the refusal's estimate and cap. Nil for any other line.
+func stoppedTestBase(r contractInput, rec *refusal.Record, why string) *clicontract.Output {
+	if r.line.find == nil {
+		return nil
+	}
+	shown := r.line.shown
+	h := clicontract.Header{Subject: configSubject(configOfRun(r.op), !lineHas(shown, "full")), Stages: []string{},
+		Harnesses: lineHarnesses(shown), Est: clicontract.Unknown(), ElapsedS: r.elapsed}
+	if hs := opHarnesses(suiteLineOf(r.op).cmd); len(hs) > 0 && suiteCommand(r.op) == "run" {
+		h.Harnesses = hs
+	}
+	if rec.Est != nil {
+		h.Est = costOfRefusal(*rec.Est)
+	}
+	if rec.CapUSD != nil {
+		h.CapUSD = clicontract.USD(*rec.CapUSD)
+	}
+	if r.probeSaved {
+		d := r.dir
+		h.Saved = &d
+	}
+	o := clicontract.Output{Schema: clicontract.SchemaTest, Command: shownLine(shown), Version: saxVersion(),
+		Data: &clicontract.Data{Header: h, NotTested: []clicontract.NotTested{{What: "use", Why: why},
+			{What: "pick", Why: "sax test runs find and use: sax test pick runs the pick study"}}}}
+	withFind(&o, r.probe, r.probeSaved, "find/")
+	return &o
 }
 
 // withFind puts find's stage and checks before use's: from rep (nil: find wrote no probe.json,

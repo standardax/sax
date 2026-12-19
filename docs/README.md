@@ -51,12 +51,12 @@ Keep `sax/` inside your product repository, separate from your `github.com/stand
   `sax/testdata/manifest.golden`, and `sax/.gitignore` ignoring `runs/`).
 
 Install `sax` in a separate checkout (for example `${XDG_DATA_HOME:-$HOME/.local/share}/standardax/sax`):
-`sh skills/sax-setup/install-sax-check.sh .` downloads the pinned release binary (`v0.2.14+` in
+`sh skills/sax-setup/install-sax-check.sh .` downloads the pinned release binary (`v0.2.15+` in
 `skills/sax-setup/release-sums`), verifies its SHA-256 sum against the release's `SHA256SUMS`, and writes `.bin/sax`
 (plus `.bin/sax-check` for legacy scripts; exit 4 stops on checksum failure). On exit 3 (no binary for your platform or
-failed download), build with Go 1.27+ (`GOBIN="$PWD/.bin" go install ./cmd/sax`); a source-built binary needs
-`--sax-dir <sax>` when invoked outside that checkout, while a release binary does not. Check the installed version with
-`.bin/sax -version`.
+failed download), build with Go 1.27+ (`GOBIN="$PWD/.bin" go install ./cmd/sax`); a binary built from a checkout into
+its `.bin` finds that checkout itself (`--sax-dir <sax>` only for one installed elsewhere), and a release binary refuses
+`--sax-dir`. Check the installed version with `.bin/sax version` (or `-version`).
 
 ### Release binaries
 

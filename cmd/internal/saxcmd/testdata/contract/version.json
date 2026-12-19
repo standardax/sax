@@ -1,0 +1,29 @@
+{
+  "schema": "sax.version.v1",
+  "command": "sax version",
+  "sax_version": "(masked)",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "sax",
+      "stages": [],
+      "harnesses": [],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "free"
+      },
+      "cap_usd": null,
+      "elapsed_s": 0
+    },
+    "build": {
+      "version": "(masked)",
+      "commit": "(masked)"
+    },
+    "not_tested": []
+  },
+  "error": null,
+  "warnings": [],
+  "next": []
+}

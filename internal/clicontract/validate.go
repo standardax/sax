@@ -223,6 +223,11 @@ func checkData(d Data) []error {
 		if !slices.Contains([]string{ApprovalSpend, ApprovalLiveNotice, ApprovalApprovalCode, ApprovalAccountless, ApprovalPrices}, a.Kind) {
 			bad("approval kind %q", a.Kind)
 		}
+		// The spend question's flags are alternatives (-yes, or a cap of at least the estimate);
+		// every other approval's are given together.
+		if want := map[bool]string{true: AnswerAnyOne, false: AnswerAll}[a.Kind == ApprovalSpend]; a.Answer != want {
+			bad("a %s approval's answer is %s, not %q", a.Kind, want, a.Answer)
+		}
 		if a.CapFlag != CapFlag {
 			bad("approval cap_flag %q isn't %q", a.CapFlag, CapFlag)
 		}

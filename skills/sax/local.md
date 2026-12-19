@@ -28,7 +28,7 @@ For **find test only**, go back to step 6 with that run folder.
 
 ## 4. Run agents (Run it yourself only)
 
-1. If consent hasn't been given yet in this session, ask the standalone consent question first. Then run `doctor` and `estimate` for `quick-test` (or `pick-test` when there are no tasks; `<agent>` is the first of `claude-code`, `codex` and `agy` whose key is set, passed explicitly on both commands). Show the estimate as printed and ask for the person's spend cap.
-2. Check readiness and build the images as [sax-setup step 5.1](../sax-setup/SKILL.md#5-run-agents) says (`sax doctor --for use --config sax/sax.yaml --sax-dir <sax>`, `make -C <sax>/images proxy-base <harnesses>`). Record first ([step 4](../sax-setup/SKILL.md#4-approve-and-record)): agents run only after the person reviewed the recorded samples.
+1. If consent hasn't been given yet in this session, ask the standalone consent question first. Then run `doctor` and `estimate` for `quick-test` (or `pick-test` when there are no tasks; `<one>` is the first of `claude-code`, `codex` and `agy` whose key is set, passed explicitly on both commands). Show the estimate as printed and ask for the person's spend cap.
+2. Check readiness and build the images as [sax-setup step 5.1](../sax-setup/SKILL.md#5-run-agents) says (`sax doctor --for use --config sax/sax.yaml`, `make -C <sax>/images proxy-base <harnesses>`). Record first ([step 4](../sax-setup/SKILL.md#4-approve-and-record)): agents run only after the person reviewed the recorded samples.
 3. Because agent runs can exceed a shell tool's time limit (Hard rules), give the person the command with their cap to run in their own terminal (your sandbox may also hide Docker or model keys their terminal has). Read the run folder when they say it's done.
 4. Go back to step 6 with the run folder. A `pick-test` folder holds `pick.json`, not `report.json`: quote the pick counts the command printed, per agent, beside the find test's report.

@@ -27,6 +27,7 @@
         "-yes",
         "--max-usd <cap>"
       ],
+      "answer": "any_one",
       "codes": [],
       "est": {
         "kind": "est",

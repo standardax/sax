@@ -25,6 +25,7 @@
       "required_flags": [
         "-approve <code>"
       ],
+      "answer": "all",
       "codes": [],
       "cap_flag": "--max-usd <cap>"
     },

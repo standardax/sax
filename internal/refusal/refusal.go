@@ -84,6 +84,9 @@ type Record struct {
 	Est *Cost `json:"est,omitempty"`
 	// CapUSD is the cap in force, when there was one.
 	CapUSD *float64 `json:"cap_usd,omitempty"`
+	// Declined: the spend question was put to a person on a terminal and they answered no. Only
+	// a KindSpend record is ever declined; nothing is left for anyone to answer.
+	Declined bool `json:"declined,omitempty"`
 }
 
 // Check reports what makes r a record no site may write: an unknown kind, a code other than its
@@ -100,6 +103,8 @@ func (r Record) Check() error {
 		return errors.New("refusal: no notice")
 	case r.Kind == KindApprovalCode && len(r.Codes) > 0:
 		return errors.New("refusal: an approval code's refusal never carries the code")
+	case r.Declined && r.Kind != KindSpend:
+		return fmt.Errorf("refusal: only the spend question is declined, not a %s refusal", r.Kind)
 	}
 	for _, f := range r.RequiredFlags {
 		for _, m := range approveRE.FindAllStringSubmatch(f, -1) {

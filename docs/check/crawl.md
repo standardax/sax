@@ -3,8 +3,8 @@
 Read this to build a site inventory: the vendor's public pages, each with its kind (docs, a case study, pricing…), the
 surfaces it documents (CLI, SDK, MCP, API), a short title and excerpt. Only `sax config crawl` crawls; a normal
 `sax test` never crawls: it reads the run folder's inventory (or `-inventory`'s) to record where a pick prompt
-shares a page's wording ([the echo check](config.md#the-pick-study-and-peers); `sax test pick --inventory
-<file>` for a config's own pick studies), and for the report's [`inventory` block](#in-the-report).
+shares a page's wording ([the echo check](config.md#the-pick-study-and-peers); `sax test pick
+--inventory <file>` for a config's own pick studies), and for the report's [`inventory` block](#in-the-report).
 
 ```bash
 # the pinned release binary's forms (sax config crawl and sax config inventory with the same flags)

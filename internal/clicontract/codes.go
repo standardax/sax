@@ -50,7 +50,7 @@ var Codes = []Code{
 	{"U-NOT-COMPARABLE", TypeUsage, 2, "`sax report --compare` refused two runs: a pick prompt asked in other words, or no stage or pick cell in common."},
 	{"R-APPROVAL", TypeApproval, 2, "A person's answer is needed (the spend question, an approval code, an accountless run, custom prices): `data.approval` holds the notice and the flags that answer it."},
 	{"R-LIVE", TypeApproval, 2, "A live key needs its notice read and answered: `data.approval` holds the notice and the flags that answer it."},
-	{"R-CAP", TypeRefused, 3, "A hard cap stopped the command (`--max-usd 0`, the cap reached): no flag but a higher cap answers it."},
+	{"R-CAP", TypeRefused, 3, "A cap stopped the command (`--max-usd 0`, the cap reached, or the spend question answered no at a terminal): nothing past it ran."},
 	{"T-FAIL-ON", TypeThreshold, 4, "A `--fail-on` threshold broke."},
 	{"T-UNJUDGED", TypeThreshold, 5, "`--fail-on` couldn't judge: too few attempts were graded (`--min-graded`)."},
 }

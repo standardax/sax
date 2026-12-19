@@ -3,7 +3,7 @@ sax.yaml · pick · claude-code, codex · nothing saved · spent $0.00 (est $4.7
 approval
   est $4.76 for 24 pick runs and their classifier is over --max-usd 2 ($2.00).
   run again with a cap of at least $4.76 to spend it.
-  answer with: --max-usd <cap>
+  answer with either: -yes, or --max-usd <cap>
 
 error
 code       │ where       │ message

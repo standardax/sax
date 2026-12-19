@@ -22,7 +22,7 @@ Reference for common `sax test` and `sax fix` flags ([commands](commands.md), [s
 | `-with-peers`, `-allow-barred-peers`, `-probe-timeout` | probe peers; [probe deadline](spend.md#exit-codes) |
 | `-standards` | which [standards](standards.md#selecting-standards) to check |
 | `-locks` | exclusive [lock hook](../extend/storage.md#a-lock-hook) |
-| `--sax-dir`, `-version` | checkout root for a source-built binary; print version and commit (`sax -version`) |
+| `--sax-dir`, `-version` | checkout root only for a checkout build installed elsewhere (release binaries refuse it); print version and commit (`sax version` or `sax -version`) |
 | `-inventory` | [site inventory](crawl.md#in-the-report) path |
 
 ## Exit codes

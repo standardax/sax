@@ -1,0 +1,76 @@
+vendor.json (quick) · find · claude-code · nothing saved · spent $0.00 (est $4.76, cap $2.00) · 4 s
+
+stages
+stage     │ tested                     │ pass │ fail │ not graded │ not tested
+──────────┼────────────────────────────┼──────┼──────┼────────────┼───────────
+find      │ 17 probe checks · 10 facts │ 9    │ 1    │ 1          │ 6
+    3 docs pages, median 41 KB, 22% text
+    of the paths agents guess, /docs, /llms.txt and /openapi.json answer; /pricing → 404
+    /openapi.json: an OpenAPI 3.1 spec, 9 operations
+    the pricing page shows 2 prices as text
+    a request without a key gets 401 naming the Authorization header
+    agents can list 6 tools without signing in
+    each tool has a description; 4 of 6 say readOnlyHint
+    6 tools, in one page
+    no description holds steering wording
+    llms.txt: https://vellumtide.example/llms.txt, 14 links, 1 dead
+      (https://vellumtide.example/docs/legacy-v0)
+  └ named │ not tested: no pick data   │ —    │ —    │ —          │ 1
+
+cases
+case                    │ pass │ fail │ not graded │ not tested
+────────────────────────┼──────┼──────┼────────────┼───────────
+find/tls                │ 1    │ 0    │ 0          │ 0
+    every host answers over valid HTTPS
+find/robots_purpose     │ 1    │ 0    │ 0          │ 0
+    robots.txt lets search and user agents in
+find/blocking_layer     │ 1    │ 0    │ 0          │ 0
+    no bot wall: agents get the pages a browser gets
+find/docs-sign-in       │ 1    │ 0    │ 0          │ 0
+    the docs read without signing in
+find/docs-redirects     │ 0    │ 1    │ 0          │ 0
+    docs URLs redirect to another host, which Claude Code's WebFetch doesn't follow:
+      https://vellumtide.example/docs → https://help.vellumtide-cdn.example/docs
+find/no_js_text         │ 0    │ 0    │ 1          │ 0
+    the docs root showed 180 characters without JavaScript: too few to tell
+find/stale-pages        │ 0    │ 0    │ 0          │ 1
+    no deprecated phrases to look for
+find/default-client-ua  │ 1    │ 0    │ 0          │ 0
+    the API answers curl, python-requests, Python-urllib, node and Go-http-client alike
+find/error_format       │ 1    │ 0    │ 0          │ 0
+    the API's errors are JSON
+find/honest_404         │ 1    │ 0    │ 0          │ 0
+    an unknown path answers 404
+find/mcp-handshake      │ 1    │ 0    │ 0          │ 0
+    the MCP server completes the 2026-07-28 handshake
+find/mcp-oauth-metadata │ 0    │ 0    │ 0          │ 1
+    the MCP server's answers named no OAuth sign-in to read
+find/mcp-oauth-pkce     │ 0    │ 0    │ 0          │ 1
+    the MCP server's answers named no OAuth sign-in to read
+find/offline_access     │ 0    │ 0    │ 0          │ 1
+    the MCP server's answers named no OAuth sign-in to read
+find/mcp-resulttype     │ 0    │ 0    │ 0          │ 1
+    the probe's deadline passed before this check ran
+find/mcp-tool-schema    │ 1    │ 0    │ 0          │ 0
+    every tool matches the spec's tool shape
+find/mcp-tool-catch-all │ 0    │ 0    │ 0          │ 1
+    the probe's deadline passed before this check ran
+
+error
+code  │ where │ message
+──────┼───────┼──────────────────────────────────────────────────────────────────────
+R-CAP │ —     │ you answered no: the estimate, about $4.76, is over the cap of $2.00;
+      │       │   nothing was run
+
+not tested  find: stale-pages (no deprecated phrases to look for) · find: mcp-oauth-metadata,
+            mcp-oauth-pkce, offline_access (the MCP server's answers named no OAuth sign-in to read)
+            · find: mcp-resulttype, mcp-tool-catch-all (the probe's deadline passed before this
+            check ran) · find: named (no pick data) · use (you answered no: none of it ran) · pick
+            (sax test runs find and use: sax test pick runs the pick study)
+
+next (available actions, with cost)
+command                               │ what                                       │ cost
+──────────────────────────────────────┼────────────────────────────────────────────┼──────────
+sax test --out runs/q --max-usd <cap> │ runs it; the runs stop at the cap you name │ est $4.76
+sax test --out runs/q --dry-run       │ the plan and its estimate                  │ free
+exit 3
