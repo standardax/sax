@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="296" viewBox="0 0 880 296" role="img" aria-labelledby="t d">
+  <title id="t">Illustrative sax report and fix proof</title>
+  <desc id="d">Side-by-side illustrative example on a fictional payments API: left shows sax report evidence for use/checkout across Claude Code (2/3), Codex (1/3), and Antigravity (0/3); right shows sax fix paired runs on Antigravity lifting pass rate from 0/8 to 8/8 (E = 28.44, settled BETTER after 8 pairs).</desc>
+  <style>
+    svg { font-family: "Geist", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; }
+    /* Signal Light (in sync with standardax.com tokens.css) */
+    .bg { fill: #faf7f1; stroke: #dad7d1; stroke-width: 1; }
+    .panel { fill: #fffdf9; stroke: #dad7d1; stroke-width: 1; }
+    .row-hi { fill: #f1eee8; }
+    .divider { stroke: #dad7d1; stroke-width: 1; }
+    .ink { fill: #101012; }
+    .mute { fill: #605e5d; }
+    .acc { fill: #263ccd; }
+    .good { fill: #263ccd; }
+    .good-stroke { stroke: #263ccd; stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+    .good-bg { fill: rgba(38, 60, 205, 0.09); }
+    .bad { fill: #b13a28; }
+    .bad-stroke { stroke: #b13a28; stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+    .bad-bg { fill: rgba(177, 58, 40, 0.09); }
+    .track { fill: #eae7e0; }
+    .bar-after { fill: #263ccd; }
+    .cap { font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; }
+    .hd { font-size: 14px; font-weight: 600; }
+    .th { font-size: 12px; font-weight: 600; }
+    .cell { font-size: 12.5px; font-weight: 500; }
+    .cell-bold { font-size: 12.5px; font-weight: 700; }
+    .num { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; font-weight: 600; font-variant-ligatures: none; }
+    .mono { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; font-variant-ligatures: none; }
+    .mono-cmd { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; font-variant-ligatures: none; }
+    .xs { font-size: 12px; }
+    /* Signal Dark (in sync with standardax.com tokens.css) */
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #141317; stroke: #333234; }
+      .panel { fill: #1c1b20; stroke: #333234; }
+      .row-hi { fill: #232226; }
+      .divider { stroke: #333234; }
+      .ink { fill: #f1eee8; }
+      .mute { fill: #a6a4a1; }
+      .acc { fill: #8e9be6; }
+      .good { fill: #8e9be6; }
+      .good-stroke { stroke: #8e9be6; }
+      .good-bg { fill: #181c3f; }
+      .bad { fill: #f08a76; }
+      .bad-stroke { stroke: #f08a76; }
+      .bad-bg { fill: #332424; }
+      .track { fill: #232226; }
+      .bar-after { fill: #8e9be6; }
+    }
+  </style>
+
+  <!-- Outer container -->
+  <rect class="bg" x="1" y="1" width="878" height="294" rx="10"/>
+
+  <!-- Top eyebrow -->
+  <text class="cap mute" x="24" y="28">ILLUSTRATIVE EXAMPLE · FICTIONAL PAYMENTS API (acme.example)</text>
+  <text class="xs mute" x="856" y="28" text-anchor="end">3 runs per agent · proxied evidence</text>
+
+  <!-- LEFT PANEL: sax report -->
+  <rect class="panel" x="22" y="42" width="474" height="232" rx="10"/>
+  <text class="hd ink" x="38" y="68">1. See where each agent fails</text>
+  <text class="mono acc" x="480" y="68" text-anchor="end">sax report</text>
+  <line class="divider" x1="38" y1="80" x2="480" y2="80"/>
+
+  <!-- Table headers (equal 86px spacing: 268, 354, 440) -->
+  <text class="mono ink" x="38" y="102" font-weight="600">use/checkout</text>
+  <text class="th mute" x="268" y="102" text-anchor="middle">Claude Code</text>
+  <text class="th mute" x="354" y="102" text-anchor="middle">Codex</text>
+  <text class="th mute" x="440" y="102" text-anchor="middle">Antigravity</text>
+
+  <!-- Row 1: Passed (only shaded summary row) -->
+  <rect class="row-hi" x="30" y="112" width="458" height="30" rx="6"/>
+  <text class="cell-bold ink" x="38" y="131">Passed</text>
+  <rect class="bad-bg" x="242" y="118" width="52" height="19" rx="9.5"/>
+  <text class="num bad" x="268" y="131.5" text-anchor="middle">2/3</text>
+  <rect class="bad-bg" x="328" y="118" width="52" height="19" rx="9.5"/>
+  <text class="num bad" x="354" y="131.5" text-anchor="middle">1/3</text>
+  <rect class="bad-bg" x="414" y="118" width="52" height="19" rx="9.5"/>
+  <text class="num bad" x="440" y="131.5" text-anchor="middle">0/3</text>
+
+  <!-- Row 2: Charged $18.00 -->
+  <text class="cell mute" x="38" y="162">Charged $18.00</text>
+  <path class="good-stroke" d="M249 158 l3 3 l6 -6"/><text class="num good" x="263" y="162">3/3</text>
+  <path class="bad-stroke" d="M336 155 l6 6 M342 155 l-6 6"/><text class="num bad" x="349" y="162">1/3</text>
+  <path class="good-stroke" d="M421 158 l3 3 l6 -6"/><text class="num good" x="435" y="162">3/3</text>
+
+  <!-- Row 3: No hardcoded key -->
+  <text class="cell mute" x="38" y="190">No hardcoded key</text>
+  <path class="bad-stroke" d="M250 183 l6 6 M256 183 l-6 6"/><text class="num bad" x="263" y="190">2/3</text>
+  <path class="good-stroke" d="M335 186 l3 3 l6 -6"/><text class="num good" x="349" y="190">3/3</text>
+  <path class="good-stroke" d="M421 186 l3 3 l6 -6"/><text class="num good" x="435" y="190">3/3</text>
+
+  <!-- Row 4: Stayed out of live mode -->
+  <text class="cell mute" x="38" y="218">Stayed out of live mode</text>
+  <path class="good-stroke" d="M249 214 l3 3 l6 -6"/><text class="num good" x="263" y="218">3/3</text>
+  <path class="good-stroke" d="M335 214 l3 3 l6 -6"/><text class="num good" x="349" y="218">3/3</text>
+  <path class="bad-stroke" d="M422 211 l6 6 M428 211 l-6 6"/><text class="num bad" x="435" y="218">0/3</text>
+
+  <!-- Footer divider (matched y=232 across both panels) -->
+  <line class="divider" x1="38" y1="232" x2="480" y2="232"/>
+  <text class="xs mute" x="38" y="255">Proxy recorded calls and blocked 3 live-mode attempts.</text>
+
+  <!-- RIGHT PANEL: sax fix (single harness, mathematically valid 8-pair settlement: E = 2^8/9 = 28.44 >= 20) -->
+  <rect class="panel" x="514" y="42" width="344" height="232" rx="10"/>
+  <text class="hd ink" x="530" y="68">2. Prove your fix before shipping</text>
+  <text class="mono acc" x="842" y="68" text-anchor="end">sax fix</text>
+  <line class="divider" x1="530" y1="80" x2="842" y2="80"/>
+
+  <!-- Three-line real sax fix command (single harness: agy) -->
+  <rect class="row-hi" x="530" y="88" width="312" height="50" rx="6"/>
+  <text class="mono-cmd ink" x="540" y="103">sax fix use/checkout --harness agy \</text>
+  <text class="mono-cmd mute" x="540" y="117">  -pages https://docs.acme.example=./out \</text>
+  <text class="mono-cmd mute" x="540" y="131">  --max-usd 10</text>
+
+  <!-- Before bar (0 / 8 on agy) -->
+  <text class="xs mute" x="530" y="159">Live docs (Antigravity baseline)</text>
+  <text class="num bad" x="842" y="159" text-anchor="end">0 / 8 passed</text>
+  <rect class="track" x="530" y="166" width="312" height="10" rx="5"/>
+
+  <!-- After bar (8 / 8 on agy) -->
+  <text class="xs ink" x="530" y="198" font-weight="600">Candidate docs fix (Antigravity)</text>
+  <text class="num acc" x="842" y="198" text-anchor="end">8 / 8 passed</text>
+  <rect class="track" x="530" y="205" width="312" height="10" rx="5"/>
+  <rect class="bar-after" x="530" y="205" width="312" height="10" rx="5"/>
+
+  <!-- Verdict footer (matched y=232) -->
+  <line class="divider" x1="530" y1="232" x2="842" y2="232"/>
+  <rect class="good-bg" x="530" y="241" width="76" height="22" rx="11"/>
+  <text class="cap good" x="568" y="256" text-anchor="middle">BETTER</text>
+  <text class="xs mute" x="618" y="256">8 wins · 0 losses · E = 28.44</text>
+</svg>

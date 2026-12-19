@@ -1,72 +1,90 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="464" height="398" viewBox="-12 -12 464 398" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="252" viewBox="0 0 880 252" role="img" aria-labelledby="t d">
   <title id="t">How sax works</title>
-  <desc id="d">A coding agent runs in a sealed sandbox with a placeholder key. Every request goes through the sax proxy, which adds the real key, blocks guarded calls and records the request, on its way to your docs, API and MCP. The report shows evidence for each agent by stage: Find, Choose, Sign up, Connect, Run.</desc>
+  <desc id="d">A coding agent runs in a sealed sandbox with a placeholder key. Requests go through the sax proxy, which injects the real key, enforces configured guards, and records HTTP and MCP calls to your docs, API, and MCP server. Recorded traces and checks produce the text and JSON report.</desc>
   <style>
-    svg { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; }
-    /* The diagram brings its own background, switched with its text colors: if the image picks a different scheme
-       than the page around it (Safari, or a GitHub theme unlike the OS), it shows as a panel rather than vanishing. */
-    .bg { fill: #fffdf9; }
-    .ink { fill: #1f2328; } .mute { fill: #59636e; } .acc { fill: #263ccd; }
-    .box { fill: none; stroke: #d1d9e0; }
-    .zone { fill: none; stroke: #9aa3ad; stroke-width: 1.2; stroke-dasharray: 5 4; }
-    .proxy { fill: rgba(38, 60, 205, .06); stroke: #263ccd; stroke-width: 1.5; }
-    .chip { fill: rgba(127, 127, 127, .08); stroke: #d1d9e0; }
-    .line { stroke: #263ccd; stroke-width: 1.5; fill: none; }
+    svg { font-family: "Geist", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; }
+    /* Signal Light (in sync with standardax.com tokens.css) */
+    .bg { fill: #faf7f1; stroke: #dad7d1; stroke-width: 1; }
+    .ink { fill: #101012; }
+    .mute { fill: #605e5d; }
+    .acc { fill: #263ccd; }
+    .box { fill: #fffdf9; stroke: #dad7d1; stroke-width: 1.2; }
+    .zone { fill: #fffdf9; stroke: #c2bfba; stroke-width: 1.4; stroke-dasharray: 6 4; }
+    .proxy { fill: rgba(38, 60, 205, 0.09); stroke: #263ccd; stroke-width: 1.6; }
+    .chip { fill: #f1eee8; stroke: #dad7d1; stroke-width: 1; }
+    .line { stroke: #263ccd; stroke-width: 1.6; fill: none; }
     .head { fill: #263ccd; }
-    .cap { font-size: 11px; font-weight: 600; letter-spacing: .06em; }
-    .t { font-size: 16px; font-weight: 600; } .s { font-size: 13.5px; } .xs { font-size: 12.5px; }
-    .m { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+    .cap { font-size: 11px; font-weight: 700; letter-spacing: 0.07em; }
+    .t { font-size: 16px; font-weight: 600; }
+    .s { font-size: 13.5px; }
+    .xs { font-size: 12.5px; }
+    .m { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; font-variant-ligatures: none; }
+    /* Signal Dark (in sync with standardax.com tokens.css) */
     @media (prefers-color-scheme: dark) {
-      .bg { fill: #0d1117; }
-      .ink { fill: #f0f6fc; } .mute { fill: #9198a1; } .acc { fill: #8f9eff; }
-      .box, .chip { stroke: #3d444d; } .zone { stroke: #656c76; }
-      .proxy { fill: rgba(143, 158, 255, .08); stroke: #8f9eff; }
-      .line { stroke: #8f9eff; } .head { fill: #8f9eff; }
+      .bg { fill: #141317; stroke: #333234; }
+      .ink { fill: #f1eee8; }
+      .mute { fill: #a6a4a1; }
+      .acc { fill: #8e9be6; }
+      .box { fill: #1c1b20; stroke: #333234; }
+      .zone { fill: #1c1b20; stroke: #494849; }
+      .proxy { fill: #181c3f; stroke: #8e9be6; }
+      .chip { fill: #232226; stroke: #333234; }
+      .line { stroke: #8e9be6; }
+      .head { fill: #8e9be6; }
     }
   </style>
 
-  <rect class="bg" x="-12" y="-12" width="464" height="398" rx="12"/>
+  <!-- Outer panel -->
+  <rect class="bg" x="1" y="1" width="878" height="250" rx="10"/>
 
-  <!-- 1. The agent, sealed in a sandbox -->
-  <rect class="zone" x="1" y="1" width="438" height="94" rx="10"/>
-  <text class="cap acc" x="16" y="24">SEALED SANDBOX</text>
-  <text class="t ink" x="16" y="52">Coding agent</text>
-  <text class="s mute" x="16" y="73">Claude Code, Codex, Antigravity</text>
-  <rect class="chip" x="296" y="34" width="128" height="24" rx="12"/>
-  <text class="m mute" x="360" y="50" text-anchor="middle">placeholder key</text>
-  <text class="xs mute" x="424" y="80" text-anchor="end">no direct internet, no host files</text>
+  <!-- TOP ROW: Sandbox -> Proxy -> Product -->
 
-  <!-- every request leaves through the proxy -->
-  <path class="line" d="M131 95 V121"/>
-  <path class="head" d="M131 128 l-4.5 -8 h9 z"/>
-  <text class="xs mute" x="142" y="116">every request</text>
+  <!-- 1. Sealed Sandbox -->
+  <rect class="zone" x="22" y="20" width="240" height="136" rx="10"/>
+  <text class="cap acc" x="38" y="42">SEALED SANDBOX</text>
+  <text class="t ink" x="38" y="68">Coding agent</text>
+  <text class="xs mute" x="38" y="88">Claude Code · Codex · Antigravity</text>
+  <rect class="chip" x="38" y="100" width="134" height="24" rx="12"/>
+  <text class="m mute" x="105" y="116" text-anchor="middle">placeholder key</text>
+  <text class="xs mute" x="38" y="143">No direct internet · no host files</text>
 
-  <!-- 2. The proxy, the only way out -->
-  <rect class="proxy" x="1" y="128" width="260" height="120" rx="10"/>
-  <text class="t ink" x="16" y="156">sax proxy</text>
+  <!-- Arrow: Sandbox -> Proxy (64px span: 262..326) -->
+  <path class="line" d="M262 88 H318"/>
+  <path class="head" d="M326 88 l-8 -4.5 v9 z"/>
+  <text class="xs mute" x="292" y="77" text-anchor="middle">requests</text>
+
+  <!-- 2. sax proxy -->
+  <rect class="proxy" x="326" y="20" width="248" height="136" rx="10"/>
+  <text class="cap acc" x="342" y="42">SAX PROXY</text>
+  <text class="t ink" x="342" y="68">Mediates &amp; records</text>
   <g class="s ink">
-    <circle class="head" cx="20" cy="178" r="2.5"/><text x="29" y="183">adds the real key</text>
-    <circle class="head" cx="20" cy="202" r="2.5"/><text x="29" y="207">blocks guarded calls</text>
-    <circle class="head" cx="20" cy="226" r="2.5"/><text x="29" y="231">records every request</text>
+    <circle class="head" cx="347" cy="92" r="2.8"/><text x="358" y="96">injects the real key</text>
+    <circle class="head" cx="347" cy="116" r="2.8"/><text x="358" y="120">enforces configured guards</text>
+    <circle class="head" cx="347" cy="140" r="2.8"/><text x="358" y="144">records HTTP and MCP calls</text>
   </g>
 
-  <!-- on to the product, as published -->
-  <path class="line" d="M261 188 H283"/>
-  <path class="head" d="M290 188 l-8 -4.5 v9 z"/>
-  <rect class="box" x="290" y="150" width="149" height="76" rx="10"/>
-  <text class="t ink" x="305" y="182">Your product</text>
-  <text class="s mute" x="305" y="203">docs, API, MCP</text>
+  <!-- Arrow: Proxy -> Product (64px span: 574..638) -->
+  <path class="line" d="M574 88 H630"/>
+  <path class="head" d="M638 88 l-8 -4.5 v9 z"/>
+  <text class="xs mute" x="604" y="77" text-anchor="middle">real key</text>
 
-  <!-- 3. What was recorded becomes the report -->
-  <path class="line" d="M131 248 V273"/>
-  <path class="head" d="M131 280 l-4.5 -8 h9 z"/>
-  <rect class="box" x="1" y="280" width="438" height="92" rx="10"/>
-  <text x="16" y="306"><tspan class="t ink">Report</tspan><tspan class="s mute" dx="8">evidence by agent and stage</tspan></text>
-  <g class="xs ink" text-anchor="middle">
-    <rect class="chip" x="16" y="324" width="76" height="30" rx="15"/><text x="54" y="343">Find</text>
-    <rect class="chip" x="98" y="324" width="76" height="30" rx="15"/><text x="136" y="343">Choose</text>
-    <rect class="chip" x="180" y="324" width="76" height="30" rx="15"/><text x="218" y="343">Sign up</text>
-    <rect class="chip" x="262" y="324" width="76" height="30" rx="15"/><text x="300" y="343">Connect</text>
-    <rect class="chip" x="344" y="324" width="80" height="30" rx="15"/><text x="384" y="343">Run</text>
-  </g>
+  <!-- 3. Your Product -->
+  <rect class="box" x="638" y="20" width="220" height="136" rx="10"/>
+  <text class="cap mute" x="654" y="42">YOUR PRODUCT</text>
+  <text class="t ink" x="654" y="68">Docs, API &amp; MCP</text>
+  <text class="xs mute" x="654" y="91">Tested as agents see it</text>
+  <rect class="chip" x="654" y="106" width="188" height="32" rx="8"/>
+  <text class="xs mute" x="748" y="126" text-anchor="middle">Live site or candidate change</text>
+
+  <!-- Down arrow: Proxy -> Report -->
+  <path class="line" d="M450 156 V183"/>
+  <path class="head" d="M450 191 l-4.5 -8 h9 z"/>
+  <text class="xs mute" x="462" y="178">recorded traces &amp; checks</text>
+
+  <!-- BOTTOM ROW: Concise Report strip -->
+  <rect class="box" x="22" y="191" width="836" height="42" rx="10"/>
+  <text x="38" y="217">
+    <tspan class="t ink">Report</tspan>
+    <tspan class="s mute" dx="14">Per-agent evidence across runs · text for people, JSON for CI and coding agents</tspan>
+  </text>
 </svg>
