@@ -10,7 +10,30 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
 
 ## Commands that print it
 
-None yet.
+- **`sax test find`** and **`sax test <domain>`** (`sax.test.v1`), from the static probe's `probe.json`:
+  - The `find` stage row counts the checks the probe graded: `tested` is `N probe checks · M facts`.
+  - Each graded check is one case, `find/<check id>`, its `rule` the check's name ([checks](checks.md)): `pass`, a
+    blocking `fail`, `not_graded` (the probe couldn't settle it), or `not_tested` with why. A probe check
+    `probe.json` has no result for is not tested, said why where the probe's target tells it (no MCP server, no
+    OAuth sign-in).
+  - What the probe reports as context (a fact check, or a failure that blocks nothing) is one of the stage's `facts`,
+    as is llms.txt's state (`llms_txt`); `pricing_text`, `openapi-findable` and `llms_txt` carry their structured
+    `observed_state` ([what the probe observed](checks.md#what-the-probe-observed)), the others null.
+  - `named` is a sub-row, not tested: it needs pick data.
+  - Evidence is `probe.json#N`, the request numbered N in the saved folder's `probe.json`, and only with `--out
+    <dir>`: with nothing saved, the probe ran in a temporary folder, and the output names no file in it.
+  - `sax test <domain>` adds `data.brief`: `brief.json`'s whole content and `markdown`, `brief.md`'s text, so an
+    agent can write `sax.yaml` with no `--out`. The text prints the brief after `next`: its first lines compact,
+    the whole of it with `-v`.
+  - `next` offers the re-check (`sax test find --out <dir>`, then `sax report --compare` of the two folders) when
+    this run was saved, else the same test saving its folder.
+
+`-v` (`--verbose`, before or after the command) is these commands' verbose view; on a command that doesn't print
+the contract yet it is refused before anything runs, except as that command's own flag (an old form's `-v` is
+unchanged). `--quick` and `--fail-on` lines keep the form's earlier output for now.
+
+When sax can't build a command's result from what it wrote, the command's earlier output is printed instead, with
+a warning, so no result is lost.
 
 ## The text
 

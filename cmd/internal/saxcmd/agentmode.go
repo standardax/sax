@@ -296,10 +296,17 @@ func runJSON(ctx context.Context, args []string, o op, oerr error, notes []strin
 	if !usage {
 		code = g.failOn.apply(g.failOp, g.failDir, runCaptured(ctx, o, &out, &errw), &errw)
 	}
+	return writeResult(code, &out, &errw, usage, notes, cmpLine(g.shown, args), stdout, stderr)
+}
+
+// writeResult prints a command's captured output under --format json as its old form does: stdout
+// one result document (line its command line) and, when it failed, stderr one envelope. A stdout
+// cut at the capture's cap is no result (cutResult).
+func writeResult(code int, out, errw *capWriter, usage bool, notes, line []string, stdout, stderr io.Writer) int {
 	if out.cut {
-		code = cutResult(code, &errw)
+		code = cutResult(code, errw)
 	}
-	res := result{OK: code == 0, Exit: code, Command: shownLine(cmpLine(g.shown, args)), Output: []string{}, Log: []string{}, Warnings: append([]string{}, notes...)}
+	res := result{OK: code == 0, Exit: code, Command: shownLine(line), Output: []string{}, Log: []string{}, Warnings: append([]string{}, notes...)}
 	if errw.cut {
 		res.Warnings = append(res.Warnings, fmt.Sprintf("warning: the command's log was longer than %d bytes: only its last are kept", outputCap))
 	}

@@ -1,0 +1,223 @@
+package saxcmd
+
+// The output contract's dispatch (docs/check/output.md): a new form whose command has a builder
+// in contractCommands runs its lowered operation as before, with that operation's own stdout
+// captured and discarded, then builds one clicontract.Output from what the operation wrote and
+// prints it with emitContract. A command without a builder prints as it always did.
+//
+// A later command joins by setting translation.contract in its translate function and adding its
+// contractCommand here: where its operation writes (folder) and how its output is built (build).
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/standardax/sax/internal/clicontract"
+	"github.com/standardax/sax/internal/refusal"
+)
+
+// The commands that print the output contract, by their translation.contract.
+const (
+	contractTestFind   = "test find"
+	contractTestDomain = "test <domain>"
+)
+
+// contractVerbose are the -v flag's names: a new form's verbose view, taken out of its line before
+// it lowers (an old form's own -v is never read as it).
+var contractVerbose = []string{"v", "verbose"}
+
+// contractCommand is one command's builder. folder points the lowered operation at the folder
+// build reads, given a temporary folder that is removed once the output is built: it returns the
+// operation to run, the folder, and whether the folder is kept (the command saves it; the output
+// may name it and the files in it). build makes the output from what the operation wrote; it
+// returns errNoData when the operation wrote nothing to build from.
+type contractCommand struct {
+	folder func(o op, temp string) (op, string, bool)
+	build  func(r contractInput) (clicontract.Output, error)
+}
+
+// contractCommands are the commands that print the contract, by translation.contract.
+var contractCommands = map[string]contractCommand{
+	contractTestFind:   {folder: findFolder, build: buildFind},
+	contractTestDomain: {folder: domainFolder, build: buildDomain},
+}
+
+// contractCommandNames lists the commands with a builder, for the -v refusal.
+func contractCommandNames() string {
+	var names []string
+	for n := range contractCommands {
+		names = append(names, "sax "+n)
+	}
+	slices.Sort(names)
+	return strings.Join(names, " and ")
+}
+
+// contractLine is what the typed line says beyond its operation: the line as typed (globals out),
+// -v, and the subject its header names when the operation doesn't record one.
+type contractLine struct {
+	shown   []string
+	verbose bool
+	subject string
+}
+
+// contractInput is what a builder reads: the line, the operation as it ran, its folder, and how it
+// ended.
+type contractInput struct {
+	line contractLine
+	op   op
+	// dir is the folder the operation wrote; saved whether it is kept.
+	dir   string
+	saved bool
+	// exit is the operation's exit code; stderr its stderr (in text mode also shown as it ran).
+	exit   int
+	stderr string
+	// refusal is the refusal a site in the operation recorded (internal/refusal), or nil.
+	refusal *refusal.Record
+	// started is when the operation started (the real clock: a file older than it is stale);
+	// elapsed its seconds (contractClock).
+	started time.Time
+	elapsed float64
+}
+
+// errNoData is a builder's answer when the operation wrote nothing to build from.
+var errNoData = errors.New("the command wrote nothing to build its result from")
+
+// contractClock is the clock the header's elapsed time reads (tests fix it).
+var contractClock = time.Now
+
+// runContract runs a new form that prints the contract: the lowered operation o (oerr its
+// lowering's error) with its stdout captured and discarded and its stderr shown as it runs in
+// text mode (captured whole under --format json, where stderr stays empty unless the command
+// failed before it had data), then cc's output, printed once. A builder that fails prints the
+// operation's own stdout as it always did, with a warning, so no result is lost.
+func runContract(ctx context.Context, cc contractCommand, line contractLine, o op, oerr error, notes []string, format string, stdout, stderr io.Writer) int {
+	asJSON := format == "json"
+	preflight := func(e *clicontract.Error) int {
+		return emitContract(contractPreflight(line.shown, e, clicontract.Header{}, nil, nil), format, line.verbose, entryTerm, os.Getenv, stdout, stderr)
+	}
+	if oerr != nil {
+		if asJSON {
+			return preflight(clicontract.NewError("U-ARGS", oerr.Error(), ""))
+		}
+		fmt.Fprintln(stderr, oerr)
+		return 2
+	}
+	if !asJSON {
+		for _, n := range notes {
+			fmt.Fprintln(stderr, n)
+		}
+	}
+	temp, err := os.MkdirTemp("", "sax-contract-")
+	if err != nil {
+		if asJSON {
+			return preflight(clicontract.RunError(err.Error()))
+		}
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	defer os.RemoveAll(temp)
+	ro, dir, saved := cc.folder(o, temp)
+	var out, errCap capWriter
+	var errw io.Writer = &errCap
+	if !asJSON {
+		errw = io.MultiWriter(stderr, &errCap)
+	}
+	started, clock := time.Now(), contractClock()
+	code, rec, rerr := withRefusalFile(func() int { return runCaptured(ctx, ro, &out, errw) })
+	if rerr != nil {
+		fmt.Fprintf(errw, "warning: reading the command's refusal: %v\n", rerr)
+	}
+	r := contractInput{line: line, op: ro, dir: dir, saved: saved, exit: code, stderr: errCap.String(), refusal: rec,
+		started: started, elapsed: contractClock().Sub(clock).Seconds()}
+	res, berr := cc.build(r)
+	switch {
+	case berr == nil:
+		if asJSON {
+			res.Warnings = append(contractWarnings(notes, errCap.String()), res.Warnings...)
+		}
+		return emitContract(res, format, line.verbose, entryTerm, os.Getenv, stdout, stderr)
+	case errors.Is(berr, errNoData) && code != 0:
+		// Refused or failed before it had data: in text, as it always printed; in JSON, one
+		// sax.error.v1 on stderr.
+		if asJSON {
+			return preflight(contractErrorOf(code, errCap.String()))
+		}
+		io.WriteString(stdout, out.String())
+		return code
+	}
+	warn := fmt.Sprintf("warning: sax couldn't build this command's result (%v): its output is printed as before", berr)
+	if asJSON {
+		return writeResult(code, &out, &errCap, false, append(slices.Clone(notes), warn), line.shown, stdout, stderr)
+	}
+	io.WriteString(stdout, out.String())
+	fmt.Fprintln(stderr, warn)
+	return code
+}
+
+// contractWarnings are the envelope's warnings: the notes said before the command ran, then the
+// warnings and notes its stderr said, each without its "warning:" prefix.
+func contractWarnings(notes []string, stderrText string) []string {
+	var out []string
+	for _, w := range append(slices.Clone(notes), envelopeOf(0, stderrText, false).Warnings...) {
+		for _, p := range []string{"sax-check: warning:", "sax: warning:", "warning:"} {
+			if strings.HasPrefix(w, p) {
+				w = strings.TrimSpace(strings.TrimPrefix(w, p))
+				break
+			}
+		}
+		if w != "" {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// contractErrorOf types a command's failure from its exit code and what its stderr said, as
+// --format json's envelope does (envelopeOf): a config finding's V- code; a usage error (U-ARGS, or
+// U-NO-CONFIG when no config was found); otherwise the run's own failure with its exit code.
+func contractErrorOf(code int, stderrText string) *clicontract.Error {
+	env := envelopeOf(code, stderrText, false)
+	msg := env.Error.Message
+	if msg == "" {
+		msg = fmt.Sprintf("the command failed (exit %d)", code)
+	}
+	if c, ok := clicontract.LookupCode(env.Error.Code); ok && c.Exit == code {
+		return clicontract.NewError(env.Error.Code, msg, env.Error.Path, env.Error.Hints...)
+	}
+	if code == 2 && (env.Error.Type == "config" || env.Error.Type == "usage") {
+		low := strings.ToLower(stderrText)
+		if strings.Contains(low, "no config here") || strings.Contains(low, "several configs") || strings.Contains(low, "no such file") {
+			return clicontract.NewError("U-NO-CONFIG", msg, env.Error.Path, env.Error.Hints...)
+		}
+		return clicontract.NewError("U-ARGS", msg, env.Error.Path, env.Error.Hints...)
+	}
+	return runFailure(code, msg, env.Error.Hints)
+}
+
+// runFailure is a run's own failure with its exit code: no code names it.
+func runFailure(code int, msg string, hints []string) *clicontract.Error {
+	e := clicontract.RunError(msg, hints...)
+	e.Exit = code
+	return e
+}
+
+// freshFile reads path when the operation wrote it: a file there from before it started is stale,
+// as good as none (errNoData).
+func freshFile(path string, started time.Time) ([]byte, error) {
+	fi, err := os.Stat(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return nil, errNoData
+	case err != nil:
+		return nil, err
+	case fi.ModTime().Before(started.Truncate(time.Second)):
+		return nil, errNoData
+	}
+	return os.ReadFile(path)
+}

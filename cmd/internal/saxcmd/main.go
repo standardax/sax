@@ -119,11 +119,19 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	verb := isVerbLine(typed)
 	var t translation
 	var terr error
+	verbose := false
 	if verb {
 		// A new form becomes its internal form first, so the global flags, --fail-on and the
-		// operation read what its old form gave them.
+		// operation read what its old form gave them. A -v before it is the contract's (an old
+		// form's own -v is never read here).
+		var lead []string
+		verbose, lead = takeContractVerbose(args[:k])
 		if t, terr = low.translate(typed); terr == nil {
-			args = append(append([]string{}, args[:k]...), t.args...)
+			args = append(lead, t.args...)
+			verbose = verbose || t.verbose
+			if verbose && t.contract == "" {
+				terr = fmt.Errorf("-v (--verbose) goes with %s: this command has no -v view yet", contractCommandNames())
+			}
 		}
 	}
 	g, args, err := takeGlobalFlags(args)
@@ -179,6 +187,11 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if g.nonInteractive || agentDetected(os.Getenv, stderrIsTerminal()) {
 		setNonInteractive()
 	}
+	if cc, ok := contractCommands[t.contract]; ok && verb && !g.quick && len(g.failOn.thresholds) == 0 {
+		// A new form that prints the output contract (contractdispatch.go). --quick and --fail-on
+		// keep the form's old output until their builders land.
+		return runContract(ctx, cc, contractLine{shown: g.shown, verbose: verbose, subject: t.subject}, o, oerr, notes, g.format, stdout, stderr)
+	}
 	if g.format == "json" && (len(args) == 0 || !slices.Contains(ownFormat, args[0])) {
 		return runJSON(ctx, args, o, oerr, notes, g, stdout, stderr)
 	}
@@ -211,7 +224,18 @@ func worstExit(first, second int) int {
 }
 
 // leadingGlobals is how many of args are global flags before the command (--format json test).
+// A -v (--verbose) among them counts only before a new form (sax -v test find): an old form's
+// line is read as it always was.
 func leadingGlobals(args []string) int {
+	if k := leadingFlags(args, true); isVerbLine(args[k:]) {
+		return k
+	}
+	return leadingFlags(args, false)
+}
+
+// leadingFlags is how many of args are global flags before the command, the contract's -v
+// (--verbose) among them when verbose.
+func leadingFlags(args []string, verbose bool) int {
 	i := 0
 	for i < len(args) {
 		n, _, hasV, ok := flagName(args[i])
@@ -221,6 +245,7 @@ func leadingGlobals(args []string) int {
 				i++
 			}
 		case ok && slices.Contains(globalBools, n):
+		case ok && verbose && slices.Contains(contractVerbose, n):
 		default:
 			return i
 		}

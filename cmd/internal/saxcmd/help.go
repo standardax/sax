@@ -35,18 +35,20 @@ var verbUsage = map[string]string{
                            probe and one keyless run of each task with one agent, capped at $5 (the pick
                            study runs with --full). A config: find, then use's quick cases.
   sax test find            find: the static probe of the site, docs, robots.txt, llms.txt, OpenAPI and MCP
-                           (free; prints the report, --out <dir> saves it)
+                           (free; prints a case per check, --out <dir> saves its run folder)
   sax test pick            pick: the pick study, open prompts and head-to-heads
   sax test use             use: the cases (a config) or the tasks with the key (a vendor.json of tasks);
                            --keyless runs them without a key, --no-account without an account, --list lists
                            what would run
   sax test <domain|url>    no config yet: the free probe and the authoring brief, printed (--out <dir> writes
-                           brief.md and brief.json; --local, --cli, --cli-bin, --openapi, --mcp, --docs)
+                           brief.md, brief.json and probe.json; --local, --cli, --cli-bin, --openapi, --mcp,
+                           --docs)
 
   --config <file>   the config (default: the one in this folder)
   --out <dir>       where the run folder goes (paid tests always save one: sax-<stage>-<time> by default)
   --full            run everything (bare sax test)
   --dry-run         the plan and its cost; nothing runs
+  -v, --verbose     test find and test <domain>: every check, with its facts and evidence, and the whole brief
   --fail-on <metric>:max|min=<n>[%]   fail CI on a threshold (find.*, pick.*, use.*)
   sax test <stage> -h lists the stage's own flags.
 
