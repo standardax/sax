@@ -539,7 +539,7 @@ needs its row in the table, by hand.
 
 - `internal/textfmt`: 320 lines; imports nothing from the module.
 
-- `internal/verdict`: 610 lines; imports nothing from the module.
+- `internal/verdict`: 830 lines; imports nothing from the module.
 
 - `results`: 780 lines; imports proctrace, rec, runfiles, verdict.
 
