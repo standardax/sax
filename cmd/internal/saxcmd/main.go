@@ -273,6 +273,9 @@ func dispatchContract(ctx context.Context, cc contractCommand, t translation, g 
 			oerr = eerr
 		}
 		line.capEstimate = &eo
+		if eerr == nil {
+			return fixNeedsCap(ctx, line, eo, notes, g.format, stdout, stderr)
+		}
 	}
 	if len(g.failOn.thresholds) > 0 {
 		line.fail = &failOnRun{f: g.failOn, o: g.failOp, dir: g.failDir}

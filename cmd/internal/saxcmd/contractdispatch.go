@@ -195,9 +195,6 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 		fmt.Fprintln(stderr, oerr)
 		return 2
 	}
-	if line.capEstimate != nil {
-		return fixNeedsCap(ctx, line, *line.capEstimate, format, stdout, stderr)
-	}
 	temp, err := os.MkdirTemp("", "sax-contract-")
 	if err != nil {
 		if asJSON {

@@ -620,7 +620,12 @@ func (v fixView) pairOutput(n string) (clicontract.Output, error) {
 // -n pairs. A refusal or failure of the estimate itself ends the command as the fix would have
 // ended with it (an answerable refusal's approval, else its error). Always handled: the fix never
 // runs without a cap its person named.
-func fixNeedsCap(ctx context.Context, line contractLine, est op, format string, stdout, stderr io.Writer) int {
+func fixNeedsCap(ctx context.Context, line contractLine, est op, notes []string, format string, stdout, stderr io.Writer) int {
+	if format != "json" {
+		for _, n := range notes {
+			fmt.Fprintln(stderr, n)
+		}
+	}
 	var out, errb bytes.Buffer
 	var recs []outrec.Record
 	code, rec, rerr := withRefusalFile(func() int {
@@ -635,6 +640,10 @@ func fixNeedsCap(ctx context.Context, line contractLine, est op, format string, 
 		fmt.Fprintf(&errb, "warning: reading the command's refusal: %v\n", rerr)
 	}
 	if a := answerable(rec, code); a != nil {
+		if format != "json" {
+			// What the estimate said, on stderr: the approval is the command's output.
+			io.WriteString(stderr, out.String()+errb.String())
+		}
 		return emitContract(approvalOutput(line, a, nil), format, line.verbose, entryTerm, os.Getenv, stdout, stderr)
 	}
 	var e *outrec.Estimate
