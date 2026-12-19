@@ -229,7 +229,7 @@ spend cap of its own, as `sax validate --live` takes none.
   limits: {turns: 4}
   verify:
     - calls: POST /emails
-      sent: {body: {to: {contains: delivered@test.acme-mail.example}}}
+      sent: {body: {to: {includes: {fold: delivered@test.acme-mail.example}}}}
       body: {id: {regex: '^[0-9a-f-]{36}$'}}
       count: {exactly: 1}
       id: sent

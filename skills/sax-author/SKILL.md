@@ -98,6 +98,9 @@ More: `sax help tasks`.
 - Write "does not" facts for what the docs call wrong: `{endpoints: ['* /v1/legacy/*'], not: true}`, `hosts`,
   `packages` (`npm:old-sdk`), `reply_mentions`. They decide, never prove.
 - Never pin a print format, a command line, or a route the docs don't require.
+- Match a field's shape as the docs define it: a list (`to: [...]`) takes `has:` (an element matches) or
+  `includes:` (an element, or the value itself when the API also takes one string); text matchers (`contains`,
+  `fold`, `regex`) read a string only and never match a list.
 
 More: `sax help verify`.
 

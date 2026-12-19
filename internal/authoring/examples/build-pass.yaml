@@ -12,5 +12,5 @@
       requests: [{id: signup, post: 'http://localhost:3000/signup', body: {email: 'new+{{run.token}}@test.acme-mail.example'}}]
   verify:
     - app_calls: POST /emails
-      sent: {body: {to: {contains: '{{run.token}}'}}}
+      sent: {body: {to: {includes: {contains: '{{run.token}}'}}}}
       body: {id: {regex: '^[0-9a-f-]{36}$'}}
