@@ -241,6 +241,7 @@ func Run(ctx context.Context, c *Client, t Target) *Brief {
 	// last the spec paths they try, when no spec was read.
 	d := newDiscovery(ctx, c, domains, t.URL)
 	found := d.hosts(t)
+	d.walls(t.Docs)
 	_, hinted := d.robotsHints(origins(append(append([]string{t.URL}, t.Docs...), found...)))
 	b.LLMS, b.Pages = readDocs(ctx, c, t, domains, &b.Notes, d, found, hinted)
 	b.Pages = d.twins(b.Pages)

@@ -39,7 +39,7 @@ const (
 var (
 	docsPrefixes = []string{"docs.", "developer.", "developers."}
 	specPaths    = []string{"/openapi.json", "/openapi.yaml", "/swagger.json"}
-	docsPathRE   = regexp.MustCompile(`(?i)/(docs?|api|apis|reference|developers?|guides?|quickstart|sdks?)(/|$)`)
+	docsPathRE   = regexp.MustCompile(`(?i)/(docs?|api|apis|api-reference|reference|developers?|quickstart|sdks?)(/|$)`)
 	locRE        = regexp.MustCompile(`(?is)<loc>\s*([^<\s]{1,1000})\s*</loc>`)
 	sitemapTagRE = regexp.MustCompile(`(?i)<sitemapindex\b`)
 	llmsHintRE   = regexp.MustCompile(`(?i)https?://[^\s"'<>]{1,500}/llms\.txt\b`)
@@ -144,6 +144,16 @@ func (d *discovery) hosts(t Target) []string {
 		}
 	}
 	return roots
+}
+
+// walls notes each docs root the person gave (or discovery found) whose read sent its reader to sign in, by its
+// host: the probe read it, so this costs nothing.
+func (d *discovery) walls(roots []string) {
+	for _, u := range roots {
+		if r := d.c.cap.get(u); r != nil && probe.BehindSignIn(r) {
+			d.notes = append(d.notes, hostOf(u)+" sends its reader to a sign-in page: its docs couldn't be read")
+		}
+	}
 }
 
 // robotsHints are the own-host sitemaps and llms.txt URLs the robots.txt of each origin names (read from the
