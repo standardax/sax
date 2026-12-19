@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -153,7 +154,7 @@ func TestDNSAnswers(t *testing.T) {
 
 // startSide starts a proxy whose transparent side binds bind:0 (DNS on its own ports), and waits
 // for ca.pem.
-func startSide(t *testing.T, cfg Config, bind string) *Proxy {
+func startSide(t *testing.T, cfg Config, bind string, setup ...func(*Proxy)) *Proxy {
 	t.Helper()
 	cfg.OutDir = t.TempDir()
 	if cfg.Transparent == nil {
@@ -165,6 +166,9 @@ func startSide(t *testing.T, cfg Config, bind string) *Proxy {
 	}
 	p.Logf = t.Logf
 	p.listenAt = func(int) string { return net.JoinHostPort(bind, "0") }
+	for _, f := range setup {
+		f(p)
+	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -187,9 +191,16 @@ func startSide(t *testing.T, cfg Config, bind string) *Proxy {
 
 // Served over UDP and TCP, a lookup gets the address it was sent to: on a socket bound to every
 // address, each of this machine's addresses answers with itself (IP_PKTINFO), so a proxy on two
-// networks answers each with its own.
+// networks answers each with its own; and a name that doesn't exist is NXDOMAIN on its first query.
 func TestDNSServesTheArrivalAddress(t *testing.T) {
-	p := startSide(t, Config{}, "0.0.0.0")
+	p := startSide(t, Config{}, "0.0.0.0", func(p *Proxy) {
+		p.LookupHost = func(_ context.Context, host string) ([]string, error) {
+			if host == "q9z.nowhere.invalid" {
+				return []string{"93.184.216.34"}, nil
+			}
+			return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+		}
+	})
 	udpPort := p.side.udp.LocalAddr().(*net.UDPAddr).Port
 	tcpPort := p.side.dns.Addr().(*net.TCPAddr).Port
 	targets := []string{"127.0.0.1"}
@@ -215,6 +226,13 @@ func TestDNSServesTheArrivalAddress(t *testing.T) {
 			cancel()
 			if err != nil || len(ips) != 1 || ips[0].String() != target {
 				t.Errorf("%s via %s: %v %v, want %s", network, target, ips, err, target)
+			}
+			ctx, cancel = context.WithTimeout(context.Background(), 5*time.Second)
+			ips, err = r.LookupIP(ctx, "ip4", network+"-"+strings.ReplaceAll(target, ".", "-")+".guessed.invalid")
+			cancel()
+			var dnsErr *net.DNSError
+			if !errors.As(err, &dnsErr) || !dnsErr.IsNotFound {
+				t.Errorf("%s via %s, a missing name: %v %v, want no such host", network, target, ips, err)
 			}
 		}
 	}
@@ -540,5 +558,160 @@ func TestMissingNamesExpireAndAreBounded(t *testing.T) {
 	m.note("0.test")
 	if !m.has("1.test") || !m.has("0.test") {
 		t.Error("noting a kept name cleared the list")
+	}
+}
+
+// The sandbox's DNS looks a dotted name up as a CONNECT would, so a name that doesn't exist is
+// NXDOMAIN on its first query, and records each lookup (dns.jsonl, once per name within
+// lookupTTL). A name that exists, or whose lookup failed another way, is the proxy's address as
+// before; one-label names, addresses, harness and guarded hosts, the run's own hosts, a fix run
+// and a broken record look nothing up.
+func TestDNSLooksUpNames(t *testing.T) {
+	const real = "RealKey7Xq9ZpLm3Vb"
+	cfg := Config{OutDir: t.TempDir(), Listen: "127.0.0.1:0", HarnessHosts: []string{"api.model.test"}, LocalHosts: []string{"svc.run.test"},
+		Guards:      []Guard{{Name: "prod", Method: "*", To: []pattern.Spec{spec("prod.vendor.test", "/*")}}},
+		Transparent: &Transparent{Hosts: map[string]string{"db": "172.20.0.5"}},
+		Credentials: []Credential{{Name: "vendor", Flow: FlowStatic, Parts: map[string]Part{"key": {Placeholder: "ph_vendor_key_0000000", Real: real, Placement: testPlaces}},
+			Scope: []pattern.Spec{spec("api.vendor.test", "/*")}}}}
+	p, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var asked []string
+	p.LookupHost = func(_ context.Context, host string) ([]string, error) {
+		asked = append(asked, host)
+		switch host {
+		case "public.vendor.test":
+			return []string{"93.184.216.34"}, nil
+		case "private.vendor.test":
+			return []string{"10.1.2.3"}, nil
+		case "flaky.vendor.test":
+			return nil, &net.DNSError{Err: "server misbehaving", Name: host, IsTemporary: true}
+		}
+		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+	}
+	local, agent := netip.MustParseAddr("172.20.0.2"), netip.MustParseAddr("172.20.0.9")
+	ask := func(name string, qtype uint16) dnsResult {
+		q := dnsQuery(9, name, qtype, false)
+		return parseDNS(t, q, p.dnsReply(q, local, agent, true))
+	}
+	for _, c := range []struct {
+		name   string
+		nx     bool
+		lookup bool
+	}{
+		{"sandbox.guessed.test", true, true},
+		{"Sandbox.Guessed.TEST", true, false}, // missing already
+		{"public.vendor.test", false, true},
+		{"private.vendor.test", true, true},
+		{"flaky.vendor.test", false, true},
+		{"proxy", false, false},
+		{"db", false, false},
+		{"api.model.test", false, false},
+		{"prod.vendor.test", false, false},
+		{"svc.run.test", false, false},
+		{"localhost", false, false},
+		{"[prod.vendor.test]", false, false},
+		{real + ".exfil.test", true, true}, // the record keeps it redacted, whatever its case
+	} {
+		before := len(asked)
+		d := ask(c.name, 1)
+		if (d.rcode == rcodeNXDomain) != c.nx || (len(asked) > before) != c.lookup {
+			t.Errorf("%s: %+v (looked up %v), want NXDOMAIN %v, lookup %v", c.name, d, len(asked) > before, c.nx, c.lookup)
+		}
+	}
+	// AAAA for a name looked up already: the same answer, no second line.
+	if d := ask("public.vendor.test", 28); d.rcode != 0 || d.a.IsValid() {
+		t.Errorf("AAAA after A: %+v", d)
+	}
+	before := len(asked)
+	b, err := os.ReadFile(filepath.Join(cfg.OutDir, DNSFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.ToLower(string(b)), strings.ToLower(real)) {
+		t.Errorf("a real value in dns.jsonl: %s", b)
+	}
+	// Each lookup's line as asked, then with its result.
+	var got []string
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		var dl DNSLine
+		if err := json.Unmarshal([]byte(l), &dl); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(dl.Name, "exfil") {
+			dl.Name = "(redacted).exfil.test"
+		}
+		got = append(got, dl.Name+" "+dl.Result+" "+dl.Source)
+	}
+	want := []string{"sandbox.guessed.test asked ", "sandbox.guessed.test no such host ", "public.vendor.test asked ", "public.vendor.test found ",
+		"private.vendor.test asked ", "private.vendor.test filtered ", "flaky.vendor.test asked ", "flaky.vendor.test lookup failed ",
+		"(redacted).exfil.test asked ", "(redacted).exfil.test no such host "}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("dns.jsonl:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// A name whose lookup failed for now isn't asked again at once; one found missing a while ago is.
+	before = len(asked)
+	if d := ask("flaky.vendor.test", 1); d.rcode != 0 || len(asked) != before {
+		t.Errorf("a flaky name again: %+v, lookups %d", d, len(asked)-before)
+	}
+	p.missing.mu.Lock()
+	p.missing.at["sandbox.guessed.test"] = time.Now().Add(-dnsRecheck)
+	p.missing.mu.Unlock()
+	if d := ask("sandbox.guessed.test", 1); d.rcode != rcodeNXDomain || len(asked) != before+1 {
+		t.Errorf("a missing name rechecked: %+v, lookups %d", d, len(asked)-before)
+	}
+	// A line that can't be written breaks the record, and the name isn't looked up.
+	p.dns.mu.Lock()
+	p.dns.f.Close() // the next write fails
+	p.dns.mu.Unlock()
+	before = len(asked)
+	if d := ask("unwritten.vendor.test", 1); d.rcode != 0 || len(asked) != before || !p.rec.broken() {
+		t.Errorf("an unwritable line: %+v, lookups %d, broken %v", d, len(asked)-before, p.rec.broken())
+	}
+}
+
+// A fix run looks nothing up, nor does a proxy whose record lost a line, nor one that's stopping.
+func TestDNSLooksUpNothingWhenItMayNot(t *testing.T) {
+	p, err := New(Config{OutDir: t.TempDir(), Listen: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var asked []string
+	p.LookupHost = func(_ context.Context, host string) ([]string, error) {
+		asked = append(asked, host)
+		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+	}
+	local, agent := netip.MustParseAddr("172.20.0.2"), netip.MustParseAddr("172.20.0.9")
+	ask := func(name string) dnsResult {
+		q := dnsQuery(9, name, 1, false)
+		return parseDNS(t, q, p.dnsReply(q, local, agent, true))
+	}
+	before := 0
+	// A fix run's names may exist only in its cassette: nothing looked up.
+	p.cfg.Replay = &Replay{}
+	if d := ask("other.guessed.test"); d.rcode != 0 || len(asked) != before {
+		t.Errorf("a fix run: %+v", d)
+	}
+	p.cfg.Replay = nil
+	// A record that lost a line: nothing more leaves.
+	p.rec.fail(errors.New("disk full"))
+	if d := ask("third.guessed.test"); d.rcode != 0 || len(asked) != before {
+		t.Errorf("a broken record: %+v", d)
+	}
+}
+
+// A proxy that's stopping looks nothing up.
+func TestDNSLooksUpNothingWhenStopping(t *testing.T) {
+	p, err := New(Config{OutDir: t.TempDir(), Listen: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	looked := false
+	p.LookupHost = func(context.Context, string) ([]string, error) { looked = true; return nil, errors.New("no") }
+	p.stop()
+	q := dnsQuery(9, "late.guessed.test", 1, false)
+	if d := parseDNS(t, q, p.dnsReply(q, netip.MustParseAddr("172.20.0.2"), netip.Addr{}, true)); d.rcode != 0 || looked {
+		t.Errorf("stopping: %+v, looked up %v", d, looked)
 	}
 }

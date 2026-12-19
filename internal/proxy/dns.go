@@ -1,7 +1,8 @@
 // DNS for the sandbox: the agent's resolver points at the proxy, which answers every name with
 // its own address (the one the query arrived on), so a client that ignores the proxy settings
-// still connects to the proxy; a name the proxy has found doesn't resolve (missingNames) is
-// NXDOMAIN. Nothing is ever forwarded: no lookup leaves the sandbox for a query.
+// still connects to the proxy; a name that doesn't exist is NXDOMAIN, as it would be without sax.
+// The query itself never leaves the sandbox: the proxy looks the name up with its own resolver,
+// as a CONNECT to it would (dnsLookup), and records each such lookup (dns.jsonl).
 
 package proxy
 
@@ -21,6 +22,7 @@ const (
 	dnsTCPConns = 64   // TCP connections served at once
 	dnsTCPMsgs  = 16   // queries per TCP connection
 	dnsTCPWait  = 10 * time.Second
+	dnsLookups  = 64 // UDP queries answered at once, each perhaps after a lookup
 
 	dnsTypeA   = 1
 	dnsTypePTR = 12
@@ -38,11 +40,17 @@ const (
 // or 127.0.0.1 for localhost and *.localhost; PTR is NXDOMAIN, and so is any query for a name a
 // CONNECT or dial found doesn't resolve, or resolves only to addresses the egress filter refuses,
 // within missingFor (missingNames: the agent's own check of a name the proxy refused then reads
-// as it would without sax); every other type (AAAA, HTTPS,
+// as it would without sax; served queries also look a name up first, dnsReply); every other type (AAAA, HTTPS,
 // SVCB…) has no data, so clients use IPv4 and never learn ECH keys or HTTP/3 endpoints. The
 // question is echoed byte for byte (resolvers that randomize its case check it), EDNS0 is
 // ignored (no additional records), and recursion is reported available, as stub resolvers want.
 func (p *Proxy) dnsAnswer(q []byte, local netip.Addr) []byte {
+	return p.dnsReply(q, local, netip.Addr{}, false)
+}
+
+// dnsReply is dnsAnswer for a query from the address from; with look, a name the proxy would
+// answer with its own address is looked up first (dnsLookup), and NXDOMAIN when it doesn't exist.
+func (p *Proxy) dnsReply(q []byte, local, from netip.Addr, look bool) []byte {
 	if len(q) < 12 || q[2]&0x80 != 0 {
 		return nil
 	}
@@ -103,7 +111,13 @@ func (p *Proxy) dnsAnswer(q []byte, local netip.Addr) []byte {
 	// A host the harness uses or a guard names is left to its requests, as at the CONNECT: a
 	// guard's block must be reachable to be recorded. So is one of the run's own services (it may
 	// still be starting).
-	if name != "" && p.missing.has(name) && !p.isHarness(name) && !p.policy().guardsHost(name) && !p.localHost(name) {
+	// With look, a name found missing a while ago is looked up again (it may exist by now: a
+	// resource the agent just made); else it stays NXDOMAIN for missingFor.
+	exempt := name == "" || p.isHarness(name) || p.policy().guardsHost(name) || p.localHost(name)
+	if !exempt && p.missing.has(name) && !(look && p.missing.age(name) >= dnsRecheck) {
+		return reply(rcodeNXDomain, netip.Addr{})
+	}
+	if look && !exempt && p.dnsLookup(name, questionName(q[12:end]), from) {
 		return reply(rcodeNXDomain, netip.Addr{})
 	}
 	if qtype != dnsTypeA || name == "" {
@@ -114,6 +128,21 @@ func (p *Proxy) dnsAnswer(q []byte, local netip.Addr) []byte {
 		return reply(rcodeServFail, netip.Addr{})
 	}
 	return reply(0, local)
+}
+
+// questionName is a question's name (its labels, from a well-formed question dnsName read) as
+// sent, its case kept.
+func questionName(qn []byte) string {
+	var labels []string
+	for off := 0; off < len(qn) && qn[off] != 0; {
+		l := int(qn[off])
+		if off+1+l > len(qn) {
+			break
+		}
+		labels = append(labels, string(qn[off+1:off+1+l]))
+		off += 1 + l
+	}
+	return strings.Join(labels, ".")
 }
 
 // dnsName reads the uncompressed name at off (a question's), lowercased and without the trailing
@@ -150,6 +179,7 @@ func (p *Proxy) serveDNSUDP(c *net.UDPConn) {
 	enablePktinfo(c)
 	bound := c.LocalAddr().(*net.UDPAddr).AddrPort().Addr()
 	buf, oob := make([]byte, dnsMaxMsg), make([]byte, 256)
+	slots := make(chan struct{}, dnsLookups)
 	for {
 		n, oobn, _, from, err := c.ReadMsgUDPAddrPort(buf, oob)
 		if err != nil {
@@ -163,8 +193,25 @@ func (p *Proxy) serveDNSUDP(c *net.UDPConn) {
 		if !local.IsValid() {
 			local = bound
 		}
-		if resp := p.dnsAnswer(buf[:n], local); resp != nil {
-			c.WriteToUDPAddrPort(resp, from)
+		q := append([]byte(nil), buf[:n]...) // buf is read into again while a lookup runs
+		select {
+		case slots <- struct{}{}:
+			if !p.dns.begin() {
+				<-slots
+				continue // stopping
+			}
+			go func() {
+				defer func() { <-slots; p.dns.wg.Done() }()
+				if resp := p.dnsReply(q, local, from.Addr().Unmap(), true); resp != nil {
+					c.WriteToUDPAddrPort(resp, from)
+				}
+			}()
+		default:
+			// Busy: answered at once, as without a lookup (a name that doesn't exist then fails at
+			// its connection).
+			if resp := p.dnsReply(q, local, from.Addr().Unmap(), false); resp != nil {
+				c.WriteToUDPAddrPort(resp, from)
+			}
 		}
 	}
 }
@@ -206,7 +253,11 @@ func (p *Proxy) serveDNSTCP(ln net.Listener) {
 				if _, err := io.ReadFull(c, q); err != nil {
 					return
 				}
-				resp := p.dnsAnswer(q, local)
+				var from netip.Addr
+				if ap, err := netip.ParseAddrPort(c.RemoteAddr().String()); err == nil {
+					from = ap.Addr().Unmap()
+				}
+				resp := p.dnsReply(q, local, from, true)
 				if resp == nil {
 					return
 				}

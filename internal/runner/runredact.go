@@ -31,7 +31,7 @@ var laterDirs = []string{"turns"}
 
 // proxyLines are the proxy's JSON Lines records in proxy/out, redacted by the proxy as each line
 // was written, and again at the end (with what a copy cut short left, IncompleteSuffix).
-var proxyLines = []string{"requests.jsonl", "tool-calls.jsonl"}
+var proxyLines = []string{"requests.jsonl", "tool-calls.jsonl", "dns.jsonl"}
 
 // snapshotMax is the largest file redactSnapshots reads; bigger ones are left alone and counted.
 const snapshotMax = 64 << 20
@@ -205,9 +205,12 @@ func (r *run) redactLater(red *redact.Redactor, fail func(string, error)) {
 			var err error
 			// The proxy redacted its lines' slots (requests and remote servers' tool calls) with each exchange's
 			// host: values only here.
-			if name == mcp.ToolCallsFile {
+			switch name {
+			case mcp.ToolCallsFile:
 				err = redactJSONLines[mcp.Line](red.NoSlots(), p)
-			} else {
+			case proxy.DNSFile:
+				err = redactJSONLines[proxy.DNSLine](red.NoSlots(), p)
+			default:
 				err = redactJSONLines[proxy.Line](red.NoSlots(), p)
 			}
 			if err != nil {

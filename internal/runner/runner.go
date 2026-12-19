@@ -913,6 +913,7 @@ func (r *run) collect() {
 	r.closeBrowserPages(r.detached())
 	r.stopMCP(r.detached())
 	r.rec.Requests, r.rec.Issued = r.readProxy()
+	r.rec.Lookups = r.readLookups()
 	// Collected only when the proxy's lines were read: else lateRequests would count every line
 	// as late.
 	r.proxySeen, r.collected = r.proxyRead, r.sb != nil && r.proxyReadOK

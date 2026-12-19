@@ -27,6 +27,7 @@ Record is one run of one case.
 | `ended` | RFC 3339 string | when the run ended |
 | `turns` | array of JSON from `results.Turn.MarshalJSON` | the turns played, in order |
 | `requests`, omitempty | array of object (`results.Request`) | the agent's HTTP requests through the proxy, the harness's own traffic aside |
+| `lookups`, omitempty | array of object (`results.Lookup`) | Lookups are the names the sandbox's DNS looked up for a query (once a name within half a minute): a client that resolves a name itself, rather than through the proxy variables, gets NXDOMAIN for one that doesn't exist, and the record keeps it here. |
 | `tool_calls`, omitempty | array of object (`results.ToolCall`) | the MCP tool calls |
 | `commands`, omitempty | array of object (`results.Command`) | the processes the agent ran |
 | `edits`, omitempty | array of object (`results.Edit`) | the files the agent wrote, created or deleted |
@@ -135,6 +136,20 @@ Request is one HTTP request through the proxy and its response. Bodies are cappe
 | `live_resp_body`, omitempty | base64 string | the live response's body a shim replaced, redacted |
 | `shim_error`, omitempty | string | ShimError says why a matching shim's body template couldn't render, so the live response was served untouched. The judge's bundle never shows it. |
 | `frames`, omitempty | array of object (`results.Frame`) | Frames are the messages of the WebSocket the request upgraded to (status 101), both ways, in the order each direction carried them: redacted, and capped (max_body for all of them together, 1,000 messages). |
+
+### `results.Lookup`
+
+Lookup is a name the sandbox's DNS looked up for a query.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `source` | string | "harness", "shell", "mcp:<server>", "grade", "exercise", "verify" |
+| `turn` | string | the turn's name |
+| `at` | number (nanoseconds) | since Record.Started |
+| `phase`, omitempty | string | Phase is when in the exercise a request was made (PhaseStartup, "request:<id>", PhaseSettle), or a verify read's ("before", "after"); "" for every other event. |
+| `name` | string | the name asked, its real values redacted |
+| `result` | string | Result is what the lookup found: "found", LookupNoSuchHost, "filtered" (only addresses the proxy never dials, answered as missing), LookupFailed (answered with the proxy's address) or "asked" (the proxy stopped before it answered). |
+| `detail`, omitempty | string | a failed lookup's class, tries and time, in sax's words |
 
 ### `results.ToolCall`
 

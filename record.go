@@ -815,6 +815,20 @@ func (r *Record) HelpLevel() int { return r.r.HelpLevel }
 // branch on it to grade only the first-attempt choices such a run shows (docs/author/keyless.md).
 func (r *Record) Keyless() bool { return r.r.Keyless != nil }
 
+// NoSuchNames are the names the sandbox's DNS looked up for the agent's processes (never
+// Prepare's or a sidecar's) and found don't exist (rec.LookupNoSuchHost): a client that resolves a
+// name itself got NXDOMAIN and never reached the proxy. Lower-cased, each once, in the order asked.
+func (r *Record) NoSuchNames() []string {
+	var out []string
+	for _, l := range r.r.Lookups {
+		n := strings.ToLower(strings.TrimSuffix(l.Name, "."))
+		if l.Result == rec.LookupNoSuchHost && l.Source == string(FromShell) && n != "" && !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 func (r *Record) resolveRef(ref Ref) Val {
 	switch ref.kind {
 	case "state":

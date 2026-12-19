@@ -1,8 +1,9 @@
 """The MCP sidecar Docker test's local server, a stdio MCP server run from the start snapshot. Its
 tools: add (echo), wipe (guarded, never reached), fetch (HTTP through its proxy variables), raw
-(HTTP that ignores them, by name, through the sidecar's resolver) and whoami (its uid and its
-credential's placeholder)."""
-import json, os, sys, urllib.request
+(HTTP that ignores them: by a name that doesn't exist, which the sidecar's resolver, the proxy,
+answers NXDOMAIN; then to the address it gives the proxy's own name, as a client that resolved the
+name would connect) and whoami (its uid and its credential's placeholder)."""
+import json, os, socket, sys, urllib.request
 
 def get(url, opener):
     req = urllib.request.Request(url, headers={"X-Notes-Key": os.environ.get("NOTES_KEY", "")})
@@ -23,7 +24,15 @@ for line in sys.stdin:
         if name == "fetch":
             text = get("http://notes.invalid/from-server", urllib.request.build_opener())
         elif name == "raw":
-            text = get("http://notes-raw.invalid/raw", urllib.request.build_opener(urllib.request.ProxyHandler({})))
+            direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            text = get("http://notes-raw.invalid/raw", direct)
+            req = urllib.request.Request("http://%s/raw" % socket.gethostbyname("proxy"),
+                                         headers={"Host": "notes-raw.invalid", "X-Notes-Key": os.environ.get("NOTES_KEY", "")})
+            try:
+                direct.open(req, timeout=30).read()
+                text += " ok"
+            except Exception as e:
+                text += " " + type(e).__name__
         elif name == "whoami":
             text = "uid=%d key=%s" % (os.getuid(), os.environ.get("NOTES_KEY"))
         else:

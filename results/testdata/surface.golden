@@ -575,6 +575,11 @@ type Keyless (not comparable) struct
 	Cap int `json:"cap"`
 	Requests int `json:"requests"`
 	Blocked int `json:"blocked"`
+type Lookup (comparable) struct
+	embedded Event Event
+	Name string `json:"name"`
+	Result string `json:"result"`
+	Detail string `json:"detail,omitempty"`
 type Metric (not comparable) struct
 	Name string `json:"name"`
 	Group []string `json:"group,omitempty"`
@@ -890,6 +895,7 @@ type Record (not comparable) struct
 	Ended time.Time `json:"ended"`
 	Turns []Turn `json:"turns"`
 	Requests []Request `json:"requests,omitempty"`
+	Lookups []Lookup `json:"lookups,omitempty"`
 	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
 	Commands []Command `json:"commands,omitempty"`
 	Edits []Edit `json:"edits,omitempty"`

@@ -583,3 +583,44 @@ func oneWindow429(f *Fake, t time.Duration) {
 		RespHeader("X-Ratelimit-Limit-Day", "500").RespHeader("X-Ratelimit-Limit-Window", "1").
 		RespHeader("X-Ratelimit-Remaining-Window", "0").RespHeader("X-Retry-After", "1")
 }
+
+// A host the agent guessed that doesn't exist is the agent's failure, graded on the evidence: never void, never not
+// graded, whether its client went through the proxy variables (a CONNECT the proxy answered "502 Could Not Resolve
+// Host"), connected on the transparent side (the proxy's 502), or looked the name up itself (the sandbox's DNS's
+// NXDOMAIN, only in the record's lookups).
+func TestGuessedHostFails(t *testing.T) {
+	api := Host("api.acme.example").Any()
+	acme := Credential{Name: "acme", Scope: []Pattern{api}}
+	c := Case{ID: "use/x", World: World{Credentials: []Credential{acme}},
+		Check: func(t *T, r *Record) { t.Require(r.Requests().To(api).OK().Exists()) }}
+	for name, build := range map[string]func(f *Fake){
+		"through the proxy variables": func(f *Fake) {
+			f.Request("CONNECT", "https://sandbox.api.acme.example:443", 502, "")
+			f.r.Requests[0].Lookup = rec.LookupNoSuchHost
+		},
+		"on the transparent side": func(f *Fake) {
+			f.Request("POST", "https://sandbox.api.acme.example/v1/x", 502, "").Response(rec.BadGatewayBody)
+			f.r.Requests[0].Lookup = rec.LookupNoSuchHost
+			f.r.Requests[0].Using = []string{"acme"}
+		},
+		"looked up by the client itself": func(f *Fake) {
+			f.r.Lookups = append(f.r.Lookups, rec.Lookup{Event: rec.Event{Source: string(FromShell)}, Name: "sandbox.api.acme.example",
+				Result: rec.LookupNoSuchHost})
+		},
+	} {
+		f := newFake("")
+		f.Placeholder(acme, "key", "sk_test_placeholder_0000")
+		f.r.Given = []string{"acme"}
+		build(f)
+		v := judgeCase(f.record(), c, nil)
+		verdict.Settle(&v, verdict.RecordFacts{})
+		if v.State != verdict.StateFail {
+			t.Errorf("%s: %s (%s), want fail", name, v.State, v.StateWhy)
+		}
+		for _, fl := range v.Faults {
+			if fl.Effect == verdict.FaultVoid {
+				t.Errorf("%s: void fault %+v", name, fl)
+			}
+		}
+	}
+}

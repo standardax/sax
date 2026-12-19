@@ -568,6 +568,55 @@ func (r *run) readProxy() ([]rec.Request, []string) {
 	return reqs, r.readIssued(ctx)
 }
 
+// readLookups reads the names the sandbox's DNS looked up (proxy.DNSFile), each placed in the run
+// as a request is: Prepare's before its end, else the agent's (a sidecar's keeps its source). A
+// file that isn't there (no lookup, a backend with no DNS of its own) is none; a line that doesn't
+// read is left out.
+func (r *run) readLookups() []rec.Lookup {
+	if r.sb == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(r.detached(), proxyReadTimeout)
+	defer cancel()
+	b, err := r.sb.ReadProxyFile(ctx, proxy.DNSFile)
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			r.noteOnce("proxy/out/" + proxy.DNSFile + " couldn't be read: the names the sandbox's DNS looked up aren't in the record")
+		}
+		return nil
+	}
+	// A lookup's line is written as it's asked (proxy.DNSAsked), then again with its result: the
+	// later one stands for it.
+	var lines []proxy.DNSLine
+	at := map[string]int{}
+	for _, line := range bytes.Split(b, []byte("\n")) {
+		var l proxy.DNSLine
+		if len(bytes.TrimSpace(line)) == 0 || json.Unmarshal(line, &l) != nil {
+			continue
+		}
+		k := l.T.Format(time.RFC3339Nano) + " " + l.Name
+		if i, ok := at[k]; ok {
+			lines[i] = l
+			continue
+		}
+		at[k] = len(lines)
+		lines = append(lines, l)
+	}
+	var out []rec.Lookup
+	for _, l := range lines {
+		at := r.sandboxAt(l.T)
+		e := rec.Event{Source: l.Source, Turn: r.turnAt(at), At: at}
+		if r.prepareEnd > 0 && at <= r.prepareEnd || !r.prepareMark.IsZero() && !l.T.After(r.prepareMark) {
+			e.Turn, e.Source = prepareTurn, prepareTurn
+		}
+		if e.Source == "" {
+			e.Source = "shell"
+		}
+		out = append(out, rec.Lookup{Event: e, Name: l.Name, Result: l.Result, Detail: l.Detail})
+	}
+	return out
+}
+
 // proxyReadTimeout bounds one read of the proxy's files: a requests.jsonl of tens of megabytes
 // (registry packuments) through a remote Docker daemon takes minutes. A copy that stalls is
 // abandoned sooner, by the backend.

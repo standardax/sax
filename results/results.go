@@ -56,6 +56,7 @@ type (
 	Usage       = rec.Usage
 	Event       = rec.Event
 	Request     = rec.Request
+	Lookup      = rec.Lookup
 	Frame       = rec.Frame
 	Unswapped   = rec.Unswapped
 	ToolCall    = rec.ToolCall
