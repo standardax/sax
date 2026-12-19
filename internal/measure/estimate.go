@@ -32,10 +32,12 @@ type CostCheck struct {
 	Confirm      func(question string) bool
 	// Reserve, if set, is called with the estimate once it's allowed, before anything runs (a
 	// spend plan's hold, spendplan): its error refuses the command as Allow's would.
+	// Under a plan the cap is what's left of it: its refusal goes back to the person as a new
+	// plan, never to -yes or a terminal's yes (a hard cap's refusal record, refusalrec.KindCap).
 	Reserve func(est float64) error
-	// Planned says the cap is what's left of a spend plan: its refusal goes back to the person as
-	// a new plan, never to -yes (a hard cap's refusal record, refusalrec.KindCap).
-	Planned bool
+	// BudgetCap says the cap is the suite's Budget, lower than -max-usd: a higher -max-usd doesn't
+	// raise it, so only -yes answers its question.
+	BudgetCap bool
 }
 
 // ErrEstimateOnly is Allow's answer under -estimate-only: the estimate was printed and nothing
@@ -51,12 +53,14 @@ type CostRefused struct {
 	Question string
 	// partUnknown: part of the estimate is unknown, so EstimateUSD is only its known part.
 	partUnknown bool
+	// budgetCap: the cap is the suite's Budget, which -max-usd doesn't raise (CostCheck.BudgetCap).
+	budgetCap bool
 }
 
-// Refusal is e's refusal record: the spend question (refusalrec.KindSpend), its notice the question,
-// answered with -yes or, when nothing of the estimate is unknown, a higher cap; or, with no
-// question, a hard cap (refusalrec.KindCap), its notice the refusal as printed. Its estimate is there
-// only when nothing of it is unknown.
+// Refusal is e's refusal record: the spend question (refusalrec.KindSpend), its notice the
+// question, answered with -yes or, when nothing of the estimate is unknown and -max-usd sets the
+// cap, a higher cap; or, with no question, a hard cap (refusalrec.KindCap), its notice the refusal
+// as printed. Its estimate is there only when nothing of it is unknown.
 func (e *CostRefused) Refusal() refusalrec.Record {
 	capUSD := e.MaxUSD
 	r := refusalrec.Record{Kind: refusalrec.KindCap, Code: "R-CAP", Notice: e.Error(), CapUSD: &capUSD}
@@ -68,7 +72,7 @@ func (e *CostRefused) Refusal() refusalrec.Record {
 		return r
 	}
 	r.Kind, r.Code, r.Notice, r.RequiredFlags = refusalrec.KindSpend, "R-APPROVAL", e.Question, []string{"-yes"}
-	if !e.partUnknown {
+	if !e.partUnknown && !e.budgetCap {
 		r.RequiredFlags = append(r.RequiredFlags, "--max-usd <cap>")
 	}
 	return r
@@ -123,7 +127,7 @@ func (c CostCheck) allow(w io.Writer, est float64, unknown bool) error {
 	if est <= maxUSD && !unknown {
 		return nil
 	}
-	refused := &CostRefused{EstimateUSD: est, MaxUSD: maxUSD, Unknown: est <= maxUSD && unknown, partUnknown: unknown}
+	refused := &CostRefused{EstimateUSD: est, MaxUSD: maxUSD, Unknown: est <= maxUSD && unknown, partUnknown: unknown, budgetCap: c.BudgetCap}
 	if maxUSD <= 0 {
 		// -max-usd 0: nothing paid may run, -yes or a terminal's yes notwithstanding.
 		return refused
@@ -143,7 +147,7 @@ func (c CostCheck) allow(w io.Writer, est float64, unknown bool) error {
 	if c.Confirm != nil && c.Confirm(question) {
 		return nil
 	}
-	if !c.Planned {
+	if c.Reserve == nil { // under a plan no yes answers it
 		refused.Question = question
 	}
 	return refused

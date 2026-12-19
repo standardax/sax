@@ -79,11 +79,11 @@ func (c *CostFlags) Flags(fs *flag.FlagSet) {
 // Check is the refusal for a suite whose Budget is budget: against the lower of -max-usd and the
 // Budget (-max-usd 0 stays 0: nothing paid runs).
 func (c CostFlags) Check(budget float64) measure.CostCheck {
-	cc := measure.CostCheck{MaxUSD: c.MaxUSD, Capped: c.MaxSet, Yes: c.Yes, EstimateOnly: c.EstimateOnly, Confirm: c.Confirm, Reserve: c.reserve, Planned: c.reserve != nil}
+	cc := measure.CostCheck{MaxUSD: c.MaxUSD, Capped: c.MaxSet, Yes: c.Yes, EstimateOnly: c.EstimateOnly, Confirm: c.Confirm, Reserve: c.reserve}
 	if budget > 0 && (!c.MaxSet || c.MaxUSD > budget) {
 		// The suite's Budget is the cap when it's lower than -max-usd (Capped keeps it), so the
 		// estimate is checked against what will stop the runs.
-		cc.MaxUSD, cc.Capped = budget, true
+		cc.MaxUSD, cc.Capped, cc.BudgetCap = budget, true, true
 	}
 	if cc.Confirm == nil && !c.NoConfirm && interactive() {
 		cc.Confirm = askTerminal

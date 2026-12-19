@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/standardax/sax/internal/crawl"
 	"github.com/standardax/sax/internal/refusal"
 	"github.com/standardax/sax/internal/spendplan"
 )
@@ -111,9 +112,6 @@ func TestRecordApprovalRecord(t *testing.T) {
 // the refusal as printed, answered with -yes or a higher cap, with the estimate and the cap.
 // -max-usd 0 writes a hard cap's.
 func TestAgentRunsRefusalRecord(t *testing.T) {
-	if testing.Short() {
-		t.Skip("-short: runs sax-check's gate with a stand-in child; the full job runs it")
-	}
 	c, err := LoadConfig(examplePath)
 	if err != nil {
 		t.Fatal(err)
@@ -164,5 +162,29 @@ func TestPlanRefusalRecord(t *testing.T) {
 	}
 	if r := estimateRefusal("refused: x\n", 3, 2, true); r.Kind != refusal.KindCap || r.Code != "R-CAP" || len(r.RequiredFlags) != 0 || r.Check() != nil {
 		t.Errorf("planned: %+v", r)
+	}
+}
+
+// -max-usd reached before a step (capReached), and a crawl stopped for spend (failedSpend), write a
+// hard cap's record, their notice what was said.
+func TestCapReachedAndCrawlRecords(t *testing.T) {
+	path := refusalPath(t)
+	var said []string
+	capReached(func(m string) { said = append(said, m) }, "-max-usd reached ($2.00 spent): pick not run", 2)
+	if r, ok := readRefusal(t, path); !ok || r.Kind != refusal.KindCap || r.Notice != said[0] || r.CapUSD == nil || *r.CapUSD != 2 {
+		t.Errorf("capReached: %+v (%v)", r, ok)
+	}
+	var errb bytes.Buffer
+	if code := failedSpend(&crawl.Evidence{Stopped: "spend"}, &errb); code != 3 {
+		t.Fatalf("exit %d", code)
+	}
+	if r, ok := readRefusal(t, path); !ok || r.Kind != refusal.KindCap || r.Notice+"\n" != errb.String() {
+		t.Errorf("crawl: %+v (%v) %q", r, ok, errb.String())
+	}
+	if code := failedSpend(&crawl.Evidence{}, &errb); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	if _, ok := readRefusal(t, path); ok {
+		t.Error("a failed crawl not stopped for spend wrote a record")
 	}
 }

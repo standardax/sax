@@ -58,6 +58,14 @@ func TestCostRefusalRecords(t *testing.T) {
 		len(r.RequiredFlags) != 0 || r.CapUSD == nil || *r.CapUSD != 0 {
 		t.Errorf("-max-usd 0: exit %d, %+v (%v)\n%s", code, r, ok, errs)
 	}
+	// The suite's Budget is the cap: a higher -max-usd doesn't raise it, so only -yes answers.
+	budget := &suite.Suite{Cases: s.Cases, Budget: 0.05}
+	r, ok, code, errs = recordOf(t, func() int {
+		return Main([]string{"run", "-case", "a/x", "-run-dir", filepath.Join(dir, "b"), "-max-usd", "9"}, budget)
+	})
+	if !ok || code != 3 || r.Kind != refusal.KindSpend || !reflect.DeepEqual(r.RequiredFlags, []string{"-yes"}) {
+		t.Errorf("the Budget's cap: exit %d, %+v (%v)\n%s", code, r, ok, errs)
+	}
 	if _, ok, _, errs := recordOf(t, main("-max-usd", "0.05", "-estimate-only")); ok {
 		t.Errorf("-estimate-only wrote a record\n%s", errs)
 	}
@@ -79,7 +87,7 @@ func TestCostCheckRecords(t *testing.T) {
 		t.Errorf("unknown part: %+v %v %v (asked %q)", r, ok, err, asked)
 	}
 	os.Remove(path)
-	cc = measure.CostCheck{MaxUSD: 2, Capped: true, Planned: true}
+	cc = measure.CostCheck{MaxUSD: 2, Capped: true, Reserve: func(float64) error { return nil }}
 	err = cc.Allow(&strings.Builder{}, 3, false)
 	r, ok, rerr := refusal.Read(path)
 	if rerr != nil || !ok || r.Kind != refusal.KindCap || r.Notice != err.Error() || len(r.RequiredFlags) != 0 {

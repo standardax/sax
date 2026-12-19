@@ -32,10 +32,14 @@ func TestRefusalCrossesIntoChild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	exe, err := os.Executable() // not os.Args[0]: a step run in-process (suiteStep) rewrites os.Args
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv(refusal.EnvVar, "")
 	var errb bytes.Buffer
 	code, r, err := withRefusalFile(func() int {
-		cmd := childCommand(context.Background(), os.Args[0], "-test.run=^TestRefusalChildHelper$")
+		cmd := childCommand(context.Background(), exe, "-test.run=^TestRefusalChildHelper$")
 		cmd.Env = append(childEnv(c), "SAX_REFUSAL_CHILD_CONFIG="+cfg)
 		cmd.Stdout, cmd.Stderr = &errb, &errb
 		var ee *exec.ExitError
