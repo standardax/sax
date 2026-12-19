@@ -209,9 +209,19 @@ func doctorChecks(ctx context.Context, c *Config, path, cfgDir, saxDir string, h
 	// A -sax-dir the runs would refuse fails the proxy build as they would (a release binary
 	// builds nothing, so buildModule alone would pass it).
 	buildDir, buildErr := "", checkSaxDir(saxDir)
+	saxDirRefused := buildErr != nil && saxDir != "" && prebuilt.Available()
 	if buildErr == nil {
 		buildDir, buildErr = buildModule(ctx, tmp, saxDir, cfgDir)
 	}
+	defer func() {
+		// The row's fix for a release binary given -sax-dir is to leave it out (fixFor's
+		// says to pass one).
+		for i := range out {
+			if saxDirRefused && out[i].Name == "proxy build" && out[i].Status == "fail" {
+				out[i].Fix = "leave -sax-dir out: this binary carries its proxy"
+			}
+		}
+	}()
 	proxy := func(ctx context.Context) error {
 		if buildErr != nil {
 			return buildErr
@@ -435,8 +445,6 @@ func fixFor(name string) string {
 		return "pass -model with a model sax prices (sax.lock pins one)"
 	case strings.HasPrefix(name, "sandbox"):
 		return "build the image: make -C <sax>/images proxy-base <harness>, or update sax.lock's pin"
-	case name == "proxy build" && prebuilt.Available():
-		return "leave -sax-dir out: this binary carries its proxy"
 	case name == "proxy build":
 		return "pass -sax-dir <a sax checkout>, or use a release binary, which carries its proxy"
 	case name == "pick study":

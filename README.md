@@ -103,7 +103,7 @@ report as `Our checks found`, other checks as `Fact`, `Pass` or `Not settled`, a
 
 Needs Docker 28+ (local or [remote](docs/run/remote-docker.md) via `DOCKER_HOST`; Podman isn't supported) and model keys. On Linux the `docker` group is root on the host: if a coding agent drives sax or its socket says "permission denied", point `DOCKER_HOST` at a [local VM](docs/run/local-vm.md) rather than join the group.
 
-Add `api` (its `probe` should answer 401/403 without a key), `credential`, `tasks`, and `pick` with `peers` (see [`examples/check/vendor.json`](examples/check/vendor.json); use real sample inputs before spending). Without [`pick`](docs/check/config.md#the-pick-study-and-peers), the pick stage isn't measured. Build images once and run (`-sax-dir` outside the checkout; `-harness` for a subset):
+Add `api` (its `probe` should answer 401/403 without a key), `credential`, `tasks`, and `pick` with `peers` (see [`examples/check/vendor.json`](examples/check/vendor.json); use real sample inputs before spending). Without [`pick`](docs/check/config.md#the-pick-study-and-peers), the pick stage isn't measured. Build images once and run (`-harness` for a subset):
 
 ```bash
 make -C images proxy-base claude-code codex agy

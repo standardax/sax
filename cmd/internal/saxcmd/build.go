@@ -190,9 +190,8 @@ func writeIn(root *os.Root, name string, b []byte) error {
 }
 
 // checkoutDir is the sax checkout a build from a checkout (or with -sax-dir) builds its proxy
-// from: saxDir; else the sax module at or above this binary's own folder (a <sax>/.bin/sax built
-// from <sax> finds <sax> with no flag, and a product folder's planted go.mod can't stand in for
-// it); else the nearest sax module at or above the working directory (go run inside a checkout).
+// from: saxDir; else, for a binary installed at <sax>/.bin/ (the skills' build from source), <sax>;
+// else the nearest sax module at or above the working directory (go run inside a checkout).
 // An error is a flag error, said before the probe (checkSaxDir).
 func checkoutDir(saxDir string) (string, error) {
 	if saxDir == "" {
@@ -215,8 +214,10 @@ func checkoutDir(saxDir string) (string, error) {
 	return abs, nil
 }
 
-// executableModule is the sax module at or above the running binary's folder, symbolic links
-// resolved, or "". Tests replace it.
+// executableModule is the sax checkout this binary was installed into, <sax> for <sax>/.bin/sax
+// (symbolic links resolved), or "". Only that exact layout counts: no walk up from the binary's
+// folder, where a go.mod planted in a shared parent (/tmp, where go run builds) could choose what
+// the proxy is built from. Tests replace it.
 var executableModule = func() string {
 	exe, err := os.Executable()
 	if err != nil {
@@ -225,7 +226,18 @@ var executableModule = func() string {
 	if real, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = real
 	}
-	return findModule(filepath.Dir(exe))
+	return binCheckout(filepath.Dir(exe))
+}
+
+// binCheckout is dir's parent when dir is a sax checkout's .bin folder, else "".
+func binCheckout(dir string) string {
+	if filepath.Base(dir) != ".bin" {
+		return ""
+	}
+	if parent := filepath.Dir(dir); isSaxModule(filepath.Join(parent, "go.mod")) {
+		return parent
+	}
+	return ""
 }
 
 // checkSaxDir refuses, before the probe, a -sax-dir that isn't a sax checkout, or a build from a

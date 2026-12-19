@@ -58,12 +58,20 @@ func TestCheckoutBuildFindsItsCheckout(t *testing.T) {
 		t.Fatal(err)
 	}
 	product := t.TempDir()
-	// A product folder's own go.mod claiming sax's module doesn't choose the proxy's source.
+	// A product folder's own go.mod claiming sax's module doesn't choose the proxy's source over the
+	// checkout the binary is installed in.
 	if err := os.WriteFile(filepath.Join(product, "go.mod"), []byte("module "+saxModule+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(product)
-	executableModule = func() string { return findModule(filepath.Join(checkout, ".bin")) }
+	executableModule = func() string { return binCheckout(filepath.Join(checkout, ".bin")) }
+	// Only <checkout>/.bin counts: a binary in a folder below a checkout (or below a planted go.mod) doesn't.
+	if got := binCheckout(filepath.Join(checkout, "sub", ".bin")); got != "" {
+		t.Errorf("a .bin below a checkout's subfolder: %q", got)
+	}
+	if got := binCheckout(filepath.Join(checkout, "exe")); got != "" {
+		t.Errorf("a folder that isn't .bin: %q", got)
+	}
 	got, err := checkoutDir("")
 	if err != nil || got != checkout {
 		t.Errorf("from %s/.bin: %q, %v; want %s", checkout, got, err, checkout)

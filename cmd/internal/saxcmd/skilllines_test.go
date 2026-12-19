@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -38,7 +39,7 @@ func TestSkillCommandLines(t *testing.T) {
 	doctorResolve = func(context.Context, string) error { return nil }
 	gateDocker = func(context.Context, string, string) (string, error) { return "", errors.New("no Docker in this test") }
 	for _, k := range []string{"ANTHROPIC_API_KEY", "CODEX_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "FIRECRAWL_API_KEY",
-		"ACME_MAIL_TEST_KEY", "ACME_MAIL_API_KEY", "ACME_TEST_KEY", "ACME_API_KEY"} {
+		"ACME_MAIL_TEST_KEY", "ACME_MAIL_API_KEY", "ACME_TEST_KEY", "ACME_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS"} {
 		t.Setenv(k, "")
 	}
 	t.Setenv("DOCKER_HOST", "unix://"+filepath.Join(proj, "no-docker.sock"))
@@ -96,7 +97,7 @@ type skillLine struct {
 
 var (
 	codeSpanRE = regexp.MustCompile("(?s)`([^`]+)`")
-	fenceRE    = regexp.MustCompile("(?s)```[^\n]*\n(.*?)```")
+	fenceRE    = regexp.MustCompile("(?s)(?:````*|~~~~*)[^\n]*\n(.*?)(?:````*|~~~~*)")
 )
 
 // skillLines are the command lines in every markdown file under dir: inline code spans and the lines of fenced
@@ -138,6 +139,9 @@ func skillLines(t *testing.T, dir string) []skillLine {
 	suite := ""
 	for _, l := range out {
 		if strings.HasPrefix(l.text, "<sax>/.bin/sax-check suite ") && strings.HasSuffix(l.text, " --") {
+			if suite != "" && suite != l.text {
+				t.Fatalf("two <suite> prefixes (%q, %q): give each skill's <suite> lines their own", suite, l.text)
+			}
 			suite = l.text
 		}
 	}
@@ -196,8 +200,6 @@ func skillArgs(l skillLine, saxDir string) (args []string, binary string, err er
 		{"<sax>", saxDir}, {"<code>", "000000000000"}, {"<id>", id}, {"<case>", id},
 		{"<one>", "claude-code"}, {"<harnesses>", "claude-code"}, {"<name>", "n"},
 		{"<dir>", "sax/runs/none"}, {"<keyed-run-dir>", "sax/runs/none"},
-		// A vendor.json named bare is the one in the folder the command runs from: here, sax/.
-		{"--config vendor.json", "--config sax/vendor.json"},
 	} {
 		s = strings.ReplaceAll(s, r[0], r[1])
 	}
@@ -213,7 +215,8 @@ type skillErr struct{ s string }
 func (e *skillErr) Error() string { return e.s }
 
 // skillSafe refuses a line that would spend or touch a product: one that runs agents, a fix, a pick study, a
-// record or a live validate, unless it's an estimate (or a record whose approval code can't be the config's).
+// record or a live validate, unless it's an estimate (or a record whose approval code can't be the config's). Only
+// a free command (help, report without --regrade, config check) is exempt, by its command word.
 func skillSafe(args []string) error {
 	line := " " + strings.Join(args, " ") + " "
 	has := func(w ...string) bool {
@@ -224,14 +227,21 @@ func skillSafe(args []string) error {
 		}
 		return false
 	}
+	cmd := args
+	if i := slices.Index(args, "--"); len(args) > 0 && args[0] == "suite" && i >= 0 {
+		cmd = args[i+1:]
+	}
+	word := strings.Join(cmd[:min(2, len(cmd))], " ")
+	free := len(cmd) > 0 && (cmd[0] == "help" || cmd[0] == "report" && !has("regrade", "rejudge", "-judges") || word == "config check")
 	estimate := has(" --dry-run ", " -dry-run ", " -estimate-only ", " --estimate-only ")
 	switch {
+	case free:
 	case has(" record "):
 		if !has(" -approve 000000000000 ") {
 			return &skillErr{"record runs only with an approval code that isn't the config's"}
 		}
-	case has(" test ", " fix ", " run ", " pick ", " -live ", " --live ", " -judges ", " --judges ", " judge ", " accept "):
-		if !estimate && !has(" report ", " help ", " config check ") {
+	case has(" test ", " fix ", " run ", " pick ", " -live ", " --live ", " -judges ", " --judges ", " judge ", " accept ", " crawl "):
+		if !estimate && !has(" -check ") {
 			return &skillErr{"it would spend: no --dry-run, -estimate-only or --max-usd to turn into one"}
 		}
 	}
@@ -338,6 +348,9 @@ func TestEstimateRefusesWhatTheRunRefuses(t *testing.T) {
 		restore()
 		if got := out.String() + errb.String(); code == 0 || !strings.Contains(got, "carries its own proxy") {
 			t.Errorf("%s: exit %d, want the -sax-dir refusal:\n%s", line, code, got)
+		}
+		if got := out.String() + errb.String(); f[1] == "doctor" && !strings.Contains(got, "leave -sax-dir out") {
+			t.Errorf("%s: doctor's fix should say to leave -sax-dir out:\n%s", line, got)
 		}
 	}
 }
