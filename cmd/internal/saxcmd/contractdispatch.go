@@ -82,6 +82,7 @@ var contractCommands = map[string]contractCommand{
 	contractTestAll:    {folder: useFolder, build: buildTestAll, gated: true, progress: true},
 	contractReport:     {build: buildReport, direct: true},
 	contractCompare:    {build: buildCompare, direct: true},
+	contractFix:        {folder: fixRunFolder, build: buildFix, progress: true},
 }
 
 // contractCommandNames lists the commands with a builder, for the -v refusal.
@@ -113,6 +114,11 @@ type contractLine struct {
 	older      string
 	find       *op
 	fail       *failOnRun
+	// reportPair is sax report <fix folder>'s --pair (the view of one pair).
+	reportPair string
+	// capEstimate is sax fix's estimate with no --max-usd given (U-NEEDS-CAP, fixNeedsCap): it
+	// runs in place of the fix, which is then refused naming the range.
+	capEstimate *op
 }
 
 // failOnRun is a line's --fail-on: its thresholds, and the operation and folder it judges.
@@ -188,6 +194,9 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 		}
 		fmt.Fprintln(stderr, oerr)
 		return 2
+	}
+	if line.capEstimate != nil {
+		return fixNeedsCap(ctx, line, *line.capEstimate, format, stdout, stderr)
 	}
 	temp, err := os.MkdirTemp("", "sax-contract-")
 	if err != nil {
@@ -451,6 +460,8 @@ func contractLineKey(typed []string) string {
 			return contractReport
 		}
 		return ""
+	case "fix":
+		return contractFix // --dry-run is the plan's (consentLineKey, above)
 	case "test":
 	default:
 		return ""

@@ -1,0 +1,310 @@
+{
+  "schema": "sax.fix.v1",
+  "command": "sax fix build/status-script --harness claude-code --pages https://docs.acme-mail.example/=../docs-site/out --out runs/fix1 --max-usd 27",
+  "sax_version": "(masked)",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "build/status-script",
+      "stages": [
+        "use"
+      ],
+      "harnesses": [
+        "claude-code"
+      ],
+      "saved": "runs/fix1",
+      "spent_usd": 12.16,
+      "est": {
+        "kind": "range",
+        "min_usd": 10.88,
+        "max_usd": 26.24
+      },
+      "cap_usd": 27,
+      "elapsed_s": 4
+    },
+    "pairs": [
+      {
+        "pair": 1,
+        "live": "fail",
+        "your_change": "pass",
+        "outcome": "change_better",
+        "e": 1,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: a deciding check failed: the script printed the email's status",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/0/",
+          "candidate/0/"
+        ]
+      },
+      {
+        "pair": 2,
+        "live": "fail",
+        "your_change": "pass",
+        "outcome": "change_better",
+        "e": 1.33,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: a deciding check failed: the script printed the email's status",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/1/",
+          "candidate/1/"
+        ]
+      },
+      {
+        "pair": 3,
+        "live": "pass",
+        "your_change": "pass",
+        "outcome": "both_pass",
+        "e": 1.33,
+        "basis": {
+          "fact": 2,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [],
+        "evidence": [
+          "baseline/2/",
+          "candidate/2/"
+        ]
+      },
+      {
+        "pair": 4,
+        "live": "fail",
+        "your_change": "pass",
+        "outcome": "change_better",
+        "e": 2,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: a deciding check failed: the script printed the email's status",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/3/",
+          "candidate/3/"
+        ]
+      },
+      {
+        "pair": 5,
+        "live": "fail",
+        "your_change": "pass",
+        "outcome": "change_better",
+        "e": 3.2,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: a deciding check failed: the script printed the email's status",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/4/",
+          "candidate/4/"
+        ]
+      },
+      {
+        "pair": 6,
+        "live": "fail",
+        "your_change": "pass",
+        "outcome": "change_better",
+        "e": 5.33,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: a deciding check failed: the script printed the email's status",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/5/",
+          "candidate/5/"
+        ]
+      },
+      {
+        "pair": 7,
+        "live": "fail",
+        "your_change": "pass",
+        "outcome": "change_better",
+        "e": 9.14,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: a deciding check failed: the script printed the email's status",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/6/",
+          "candidate/6/"
+        ]
+      },
+      {
+        "pair": 8,
+        "live": "fail",
+        "your_change": "pass",
+        "outcome": "change_better",
+        "e": 16,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: a deciding check failed: the script printed the email's status",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/7/",
+          "candidate/7/"
+        ]
+      },
+      {
+        "pair": 9,
+        "live": "fail",
+        "your_change": "pass",
+        "outcome": "change_better",
+        "e": 28.44,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: a deciding check failed: the script printed the email's status",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/8/",
+          "candidate/8/"
+        ]
+      }
+    ],
+    "result": {
+      "direction": "better",
+      "settled": true,
+      "not_testable": false,
+      "partial": false,
+      "pairs": 9,
+      "e": 28.44,
+      "settles_at": 20,
+      "max_pairs": 20,
+      "statistic": "paired Beta-Binomial e-value",
+      "your_change": {
+        "pass": 9,
+        "of": 9
+      },
+      "live": {
+        "pass": 1,
+        "of": 9
+      },
+      "discordant": {
+        "change_better": 8,
+        "live_better": 0
+      },
+      "change": {
+        "pages": "https://docs.acme-mail.example/",
+        "from": "../docs-site/out",
+        "differs": [
+          "/docs/status.html",
+          "/docs/webhooks.html",
+          "/llms.txt"
+        ]
+      },
+      "pages_exposure": {
+        "fetched": 9,
+        "runs": 9,
+        "web_tools": false,
+        "hosts": [
+          "docs.acme-mail.example"
+        ]
+      }
+    },
+    "not_tested": [
+      {
+        "what": "find, pick",
+        "why": "fix runs use only"
+      },
+      {
+        "what": "other cases",
+        "why": "fix runs one case"
+      },
+      {
+        "what": "other harnesses",
+        "why": "fix runs one: claude-code"
+      }
+    ]
+  },
+  "error": null,
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax report runs/fix1 --pair <n>",
+      "what": "one pair's two runs: why each ended as it did, their folders",
+      "cost": {
+        "kind": "free"
+      }
+    },
+    {
+      "command": "sax test use --full --harness <harnesses> --max-usd <cap>",
+      "what": "every use case on the harnesses you name, once your change is published (--dry-run estimates it)",
+      "cost": {
+        "kind": "unknown"
+      }
+    }
+  ]
+}

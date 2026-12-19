@@ -309,37 +309,33 @@ func TestPickOldFormUnchanged(t *testing.T) {
 }
 
 // TestPickReportGolden pins sax report's view of a pick run's folder, the whole run and one case
-// with every answer (always -v): testdata/contract/report-pick*.txt, .v.txt and .json. sax
-// report's dispatch calls buildPickReport for a folder holding pick.json alone.
+// with every answer (always -v), through entry: testdata/contract/report-pick*.txt, .v.txt and
+// .json. sax report's dispatch reads a folder holding pick.json with buildPickReport.
 func TestPickReportGolden(t *testing.T) {
-	t.Chdir(t.TempDir())
-	writePickFixture(t, "run1")
 	for _, c := range []struct {
-		name, caseID string
-		line         []string
+		name string
+		line []string
 	}{
-		{"report-pick", "", []string{"report", "run1"}},
-		{"report-pick-case", "pick/esign-startup", []string{"report", "run1", "--case", "pick/esign-startup"}},
+		{"report-pick", []string{"report", "run1"}},
+		{"report-pick-case", []string{"report", "run1", "--case", "pick/esign-startup"}},
 	} {
-		o, err := buildPickReport("run1", contractLine{shown: c.line}, c.caseID, 1)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := clicontract.Validate(o); err != nil {
-			t.Fatal(err)
-		}
-		o.Version = "(masked)"
-		for _, m := range []struct {
-			suffix string
-			mode   clicontract.Mode
-		}{{".txt", clicontract.Compact}, {".v.txt", clicontract.Verbose}, {".json", clicontract.JSON}} {
-			var b bytes.Buffer
-			if err := clicontract.Render(&b, o, m.mode, clicontract.StyleFor(false, func(string) string { return "" }, 0)); err != nil {
-				t.Fatal(err)
-			}
-			compareContractGolden(t, filepath.Join(contractDir, c.name+m.suffix), b.String())
+		for _, m := range contractModes {
+			t.Run(c.name+m.suffix, func(t *testing.T) {
+				t.Chdir(t.TempDir())
+				fixedClock(t)
+				writePickFixture(t, "run1")
+				var out, errb bytes.Buffer
+				args := append(append(append([]string{}, m.pre...), c.line...), m.post...)
+				if code := entry(context.Background(), args, &out, &errb); code != 0 || errb.Len() != 0 {
+					t.Fatalf("exit %d; stderr %q", code, errb.String())
+				}
+				got := versionRE.ReplaceAllString(out.String(), `"sax_version": "(masked)"`)
+				compareContractGolden(t, filepath.Join(contractDir, c.name+m.suffix), got)
+			})
 		}
 	}
+	t.Chdir(t.TempDir())
+	writePickFixture(t, "run1")
 	if _, err := buildPickReport("run1", contractLine{}, "pick/nope", 1); !errors.Is(err, errNoPickCase) {
 		t.Errorf("an unknown case: %v", err)
 	}

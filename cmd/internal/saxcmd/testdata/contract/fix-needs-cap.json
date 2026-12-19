@@ -1,0 +1,36 @@
+{
+  "schema": "sax.error.v1",
+  "command": "sax fix build/status-script --harness claude-code --pages https://docs.acme-mail.example/=../docs-site/out",
+  "sax_version": "(masked)",
+  "ok": false,
+  "exit": 2,
+  "data": null,
+  "error": {
+    "type": "usage",
+    "code": "U-NEEDS-CAP",
+    "message": "sax fix needs --max-usd <cap>, the most its runs may spend: a pair (a run of live and one of your change) costs about $1.28, so 8 to 20 pairs with the recording run are est $10.88 to $26.24",
+    "hints": [
+      "sax fix --dry-run shows the plan and its estimate; nothing runs"
+    ],
+    "exit": 2
+  },
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax fix build/status-script --harness claude-code --pages https://docs.acme-mail.example/=../docs-site/out --max-usd <cap>",
+      "what": "runs this fix; the runs stop at the cap you name (8 to 20 pairs)",
+      "cost": {
+        "kind": "range",
+        "min_usd": 10.88,
+        "max_usd": 26.24
+      }
+    },
+    {
+      "command": "sax fix build/status-script --harness claude-code --pages https://docs.acme-mail.example/=../docs-site/out --dry-run",
+      "what": "the plan and its estimate",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

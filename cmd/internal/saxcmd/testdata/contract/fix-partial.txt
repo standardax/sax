@@ -1,0 +1,31 @@
+build/status-script · use · claude-code · saved runs/fix1 · spent $5.12 (est $10.88–$26.24, cap $27.00) · 4 s
+
+pairs
+pair │ live │ your change │ outcome       │ E
+─────┼──────┼─────────────┼───────────────┼─────
+1    │ fail │ pass        │ change better │ 1.00
+2    │ fail │ pass        │ change better │ 1.33
+3    │ pass │ pass        │ both pass     │ 1.33
+4    │ fail │ not tested  │ unpaired      │ 1.33
+
+result
+  change: --pages https://docs.acme-mail.example/ from ../docs-site/out (serves: /docs/status.html,
+    /docs/webhooks.html, /llms.txt)
+  partial: 3 pairs of up to 20 so far, from fix.partial.json; no fix.json (the fix is running, or
+    was stopped before it finished)
+  not settled after 3 pairs (so far): E = 1.33 < 20 (paired Beta-Binomial e-value over discordant
+    pairs)
+  your change passed 3 of 3 · live passed 1 of 3 · change better 2, live better 0
+  every candidate run fetched the changed pages (3 of 3, through the proxy)
+  sax can't tell from these pairs whether this change makes build/status-script pass more often
+
+not tested  find, pick (fix runs use only) · other cases (fix runs one case) · other harnesses (fix
+            runs one: claude-code) · the pairs still to run (the fix hasn't finished: no fix.json)
+
+next (available actions, with cost)
+command                         │ what                                           │ cost
+────────────────────────────────┼────────────────────────────────────────────────┼─────
+sax report runs/fix1 --pair <n> │ one pair's two runs: why each ended as it did, │ free
+                                │   their folders                                │
+compact view: -v adds facts and evidence; --format json has everything
+exit 0

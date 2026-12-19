@@ -58,11 +58,10 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
     are the envelope's warnings.
   - `next`: the re-check with the same harnesses (`-runners` for harness and model pairs) and `-model`, `-study`
     and `-mode` as given (`sax test pick --full --harness … --out <dir> --max-usd <cap>`, then `sax report
-    --compare` of the two folders); `sax report <folder> --case <id>` joins it once `sax report` prints the pick view.
+    --compare` of the two folders), and `sax report <folder> --case <id>`.
   - In text, pick's estimate and its line per answer are shown on stderr as it runs.
   - `--dry-run` prints the plan (below).
-- **`sax report <pick folder>`** (`sax.report.v1`, built and tested, printed once `sax report`'s contract dispatch
-  lands; until then `sax report` on a pick folder prints as before): the same view of a saved pick run (the header names the folder,
+- **`sax report <pick folder>`** (`sax.report.v1`): the same view of a saved pick run (the header names the folder,
   nothing saved or spent; the pick stage's fact says what the run spent); `--case pick/<id>` adds every answer of
   that case as an attempt (its folder, its pick, what it said), always `-v`.
 - **`sax test use`** (`--full`, `--keyless`, `--no-account`; `sax.test.v1`), from the run folder it wrote
@@ -91,8 +90,8 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
   run of cases (a quick run's too: its `quick.json` says so, no flag needed) prints the tables `sax test use`
   printed, with find's when the folder has `find/probe.json`; a check's folder prints `sax test`'s. `--case <id>`
   is the view of one case: its rows and the `attempts` table (each attempt's state, the basis of a pass in JSON,
-  why, its folder), always the `-v` view. A pick study's folder prints its view once its builder is registered
-  (above); a fix's prints as it always did for now.
+  why, its folder), always the `-v` view. A pick study's folder prints its view (above), a fix's `sax fix`'s
+  (below).
 - **`sax report --compare <older> <newer>`** (`sax.compare.v1`) reads two run folders as they are (a `sax test find
   --out` folder, a run of cases with its `find/probe.json`, a quick run's, a check's, a pick study's), needs no
   config, runs and spends nothing, and compares each stage both ran; a stage one ran is `not tested`. Two folders
@@ -126,6 +125,32 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
   - `next` offers a re-check only of a stage the newer run ran (it is the next compare's older run): `sax test
     find --out <dir>`, `sax test pick --full … --out <dir> --max-usd <cap>`, a full `sax test use` (`--max-usd
     <cap>`); and `sax report <newer> --case <id>` where `sax report` prints a case's view of that folder.
+- **`sax fix`** (`sax.fix.v1`), from the `fix.json` it wrote, else the `fix.partial.json` it saved before it stopped:
+  - `pairs[]`: each pair in order, `live` and `your_change` (`pass`, `fail`, `void` for a run that couldn't be made
+    or observed, `not_tested` for one never run), `outcome` (`change_better`, `live_better`, `both_pass`,
+    `both_fail`, `unpaired`: the fix stopped before your change's run; `dropped`: a run was void), `e` (the e-value
+    after the pair), `basis` (JSON only: the passes by what decided them, null without one); on `-v` a fact says why
+    each run that didn't pass ended as it did, and the evidence is the pair's folders (`baseline/<i>/`,
+    `candidate/<i>/`).
+  - `result`: `direction` (`better`, `worse`, `not_settled`, `not_testable`), `settled` (better or worse: the
+    e-value reached 20), `not_testable` (no candidate run fetched a pages-only change's pages through sax's proxy,
+    whatever the e-value), `partial` (read from `fix.partial.json`), `pairs` (the counted ones), `e`,
+    `settles_at` (20), `max_pairs` (`-n`), `statistic`, each arm's passes, the discordant pairs, `change` (`pages`,
+    `from`, and `differs`: the paths the change's pages serve in place of live ones) and `pages_exposure`
+    (`{fetched, runs, web_tools, hosts}`). The text names the direction in words and never says "settled" without
+    it; when not testable, its line says no candidate run fetched the pages, and the exposure warning (`not
+    testable: …`, worded as fix's report says it) is a `warnings` entry and a line under the header.
+  - The header names the case, `use`, the harness, the run folder, what the runs spent, the estimate (the
+    recording run and 8 to `-n` pairs at fix's price per run) and the cap.
+  - `next`: `sax report <folder> --pair <n>`; when settled, `sax test use --full --harness <harnesses> --max-usd
+    <cap>`; when not settled, the same fix with `-n 40 --max-usd <cap>`, priced for 8 to 40 pairs.
+  - Without `--max-usd` (and without `-plan`), `sax fix` runs only its estimate and is refused `U-NEEDS-CAP` (exit
+    2), naming what a pair costs and the range for 8 to `-n` pairs, with the line again with `--max-usd <cap>` and
+    its `--dry-run`. `--dry-run` and `-h` are exempt; the old form `sax-check suite … -- fix` keeps its $10 default.
+  - `sax report <fix folder>` (`sax.report.v1`) prints the same view, the folder named, nothing spent; a
+    `fix.partial.json` folder is marked partial (the pairs still to run are not tested). `--pair <n>` is one pair:
+    its row and its two runs as `attempts` (state, the basis of a pass, why, folder), always `-v`. `--case` is
+    refused on a fix's folder, `--pair` on any other.
 - **`--dry-run`** on `sax test`, `sax test use`, `sax test pick` and `sax fix` (`sax.plan.v1`): `data.plan` holds
   each stage planned with its estimate and what it is priced from, the cases planned, the total under its cap
   (`cap_from`: `--max-usd`, quick's default, or the default cap) and, when the plan would use a live key, `key`
@@ -218,8 +243,8 @@ A list a command has is present, empty rather than null; a table a command doesn
   "Newcombe-Wilson", reading}`, the difference newer minus older, read `up` or `down` only when its 95% interval
   excludes 0. Pick results are never `resolved`. `fact_changes[]` compares find's facts.
 - `fix`'s `pairs[]` are `{pair, live, your_change, outcome, e, basis, facts, evidence}`; its `result` holds
-  `direction` (`better`, `worse`, `not_settled`), `settled`, `not_testable`, `partial`, the e-value and its stopping
-  rule, each arm's passes, the discordant pairs, the change and `pages_exposure`.
+  `direction` (`better`, `worse`, `not_settled`, `not_testable`), `settled`, `not_testable`, `partial`, the e-value
+  and its stopping rule, each arm's passes, the discordant pairs, the change and `pages_exposure`.
 - `result.thresholds[]` and `result.coverage` are `--fail-on`'s; a broken threshold is the envelope's error
   (`T-FAIL-ON`, exit 4), one that couldn't be judged `T-UNJUDGED` (exit 5), its `not_judged` saying why.
 - `attempts[]` (`sax report --case`): `{attempt, state, basis, facts, evidence}`, `basis` a pass's (`fact`,

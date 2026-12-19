@@ -16,8 +16,8 @@ needing a config.
 | `sax test find` | the static probe: a case per check, printed ([output](output.md#commands-that-print-it); `--out <dir>` saves its run folder) | nothing |
 | `sax test pick` | the pick study: open prompts and head-to-heads, a case per prompt ([output](output.md#commands-that-print-it)) | models |
 | `sax test use [--full] [--keyless\|--no-account]` | a config's cases, or a vendor.json's tasks with the key (`--full`: every case); without a key; without an account | models, the product |
-| `sax fix <case> [change flags]` | paired runs of live and your change on one case, until the result is settled ([fix](fix.md)) | models, the product |
-| `sax report <folder> [--case <id>]`, `--compare <older> <newer>`, `--outcomes` | what a test found (a quick run's folder too), one case's attempts; two run folders compared; the cases' outcomes | nothing |
+| `sax fix <case> --max-usd <cap> [change flags]` | paired runs of live and your change on one case, until the result is settled ([fix](fix.md), [output](output.md#commands-that-print-it)) | models, the product |
+| `sax report <folder> [--case <id>]`, `--pair <n>`, `--compare <older> <newer>`, `--outcomes` | what a test or a fix found (a quick run's folder too), one case's attempts, one pair of a fix; two run folders compared; the cases' outcomes | nothing |
 | `sax report <folder> --rebuild`, `--regrade` | a check's report written again; a saved run graded again (`--case <id>` for one case's run) | `--regrade` only |
 | `sax validate`, `--live`, `--judges`, `--examples`, `--autofix`, `--accept <folder>` | [the config's checks](config-suites.md) offline, against the product, of the judges; its examples; what config check can fix; accepting a reviewed run | `--live`, `--judges` |
 | `sax doctor [--for find\|pick\|use]` | what a test needs, checked ([below](#for-agents-and-ci)) | nothing |
@@ -38,7 +38,9 @@ config (a `sax.yaml`, or a vendor.json with `cases`) runs its cases; a vendor.js
   never lost to a closed terminal: `--out <dir>` says where (`sax-<stage>-<time>` without it; `-run-dir` is the same
   and goes alone). A free one (`test find`, `test <domain>`) prints, and saves only with `--out <dir>`.
 - **Before you spend.** `--dry-run` prints the plan and its cost and runs nothing (`test`, `test pick`, `test use`,
-  `fix`); `test use --list` lists what would run; `--max-usd` caps the spend.
+  `fix`); `test use --list` lists what would run; `--max-usd` caps the spend. `sax fix` needs `--max-usd`: without it
+  (and without `-plan`) it prices a pair and the range for 8 to `-n` pairs, runs nothing and exits 2 (`U-NEEDS-CAP`);
+  the old form `sax-check suite … -- fix` keeps its $10 default.
 
 ## sax test
 

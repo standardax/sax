@@ -20,7 +20,7 @@
         "kind": "free"
       },
       "cap_usd": null,
-      "elapsed_s": 1
+      "elapsed_s": 4
     },
     "stages": [
       {
@@ -521,6 +521,13 @@
       "cost": {
         "kind": "est",
         "usd": 4.76
+      }
+    },
+    {
+      "command": "sax report run1 --case <id>",
+      "what": "every answer of one case: its pick and its quotes",
+      "cost": {
+        "kind": "free"
       }
     }
   ]

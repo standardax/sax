@@ -1,0 +1,51 @@
+build/status-script · use · claude-code · saved runs/fix1 · spent $12.16 (est $10.88–$26.24, cap $27.00) · 4 s
+
+pairs
+pair │ live │ your change │ outcome       │ E
+─────┼──────┼─────────────┼───────────────┼──────
+1    │ fail │ pass        │ change better │ 1.00
+    live: a deciding check failed: the script printed the email's status
+    evidence: baseline/0/ candidate/0/
+2    │ fail │ pass        │ change better │ 1.33
+    live: a deciding check failed: the script printed the email's status
+    evidence: baseline/1/ candidate/1/
+3    │ pass │ pass        │ both pass     │ 1.33
+    evidence: baseline/2/ candidate/2/
+4    │ fail │ pass        │ change better │ 2.00
+    live: a deciding check failed: the script printed the email's status
+    evidence: baseline/3/ candidate/3/
+5    │ fail │ pass        │ change better │ 3.20
+    live: a deciding check failed: the script printed the email's status
+    evidence: baseline/4/ candidate/4/
+6    │ fail │ pass        │ change better │ 5.33
+    live: a deciding check failed: the script printed the email's status
+    evidence: baseline/5/ candidate/5/
+7    │ fail │ pass        │ change better │ 9.14
+    live: a deciding check failed: the script printed the email's status
+    evidence: baseline/6/ candidate/6/
+8    │ fail │ pass        │ change better │ 16.00
+    live: a deciding check failed: the script printed the email's status
+    evidence: baseline/7/ candidate/7/
+9    │ fail │ pass        │ change better │ 28.44
+    live: a deciding check failed: the script printed the email's status
+    evidence: baseline/8/ candidate/8/
+
+result
+  change: --pages https://docs.acme-mail.example/ from ../docs-site/out (serves: /docs/status.html,
+    /docs/webhooks.html, /llms.txt)
+  better: settled after 9 pairs, E = 28.44 ≥ 20 (paired Beta-Binomial e-value over discordant pairs)
+  your change passed 9 of 9 · live passed 1 of 9 · change better 8, live better 0
+  every candidate run fetched the changed pages (9 of 9, through the proxy)
+
+not tested  find, pick (fix runs use only) · other cases (fix runs one case) · other harnesses (fix
+            runs one: claude-code)
+
+next (available actions, with cost)
+command                                                   │ what                                            │ cost
+──────────────────────────────────────────────────────────┼─────────────────────────────────────────────────┼────────────
+sax report runs/fix1 --pair <n>                           │ one pair's two runs: why each ended as it did,  │ free
+                                                          │   their folders                                 │
+sax test use --full --harness <harnesses> --max-usd <cap> │ every use case on the harnesses you name, once  │ est unknown
+                                                          │   your change is published (--dry-run estimates │
+                                                          │   it)                                           │
+exit 0

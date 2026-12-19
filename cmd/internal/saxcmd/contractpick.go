@@ -695,8 +695,8 @@ func (v pickView) next(harnesses []string) []clicontract.Next {
 }
 
 // pickReportWired: sax report <folder> dispatches a pick folder to buildPickReport, so next may
-// offer its --case view. False until sax report's contract dispatch registers it.
-var pickReportWired = false
+// offer its --case view.
+var pickReportWired = true
 
 // pickRunners is the run's harness and model pairs as -runners takes them (harness=model,...),
 // "" when no cell was made for a pair.

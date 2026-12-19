@@ -1,0 +1,21 @@
+build/status-script · use · claude-code · nothing saved · spent $0.00 (est $10.88–$26.24, cap —) · 0 s
+
+error
+code        │ where │ message
+────────────┼───────┼──────────────────────────────────────────────────────────────────────
+U-NEEDS-CAP │ —     │ sax fix needs --max-usd <cap>, the most its runs may spend: a pair (a
+            │       │   run of live and one of your change) costs about $1.28, so 8 to 20
+            │       │   pairs with the recording run are est $10.88 to $26.24
+            │       │ hint: sax fix --dry-run shows the plan and its estimate; nothing runs
+
+not tested  none
+
+next (available actions, with cost)
+command                                                      │ what                                             │ cost
+─────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────┼──────────────
+sax fix build/status-script --harness claude-code --pages    │ runs this fix; the runs stop at the cap you name │ $10.88–$26.24
+  https://docs.acme-mail.example/=../docs-site/out           │   (8 to 20 pairs)                                │
+  --max-usd <cap>                                            │                                                  │
+sax fix build/status-script --harness claude-code --pages    │ the plan and its estimate                        │ free
+  https://docs.acme-mail.example/=../docs-site/out --dry-run │                                                  │
+exit 2

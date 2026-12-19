@@ -1,0 +1,26 @@
+runs/fix1 --pair 4 · use · claude-code · nothing saved · spent $0.00 (est $0.00, cap —) · 4 s
+
+pairs
+pair │ live │ your change │ outcome     │ E
+─────┼──────┼─────────────┼─────────────┼─────
+4    │ pass │ fail        │ live better │ 0.67
+    your change: a deciding check failed: the script printed the email's status
+    evidence: baseline/3/ candidate/3/
+
+attempts
+attempt      │ state
+─────────────┼──────
+baseline/3/  │ pass
+    live: passed
+    evidence: baseline/3/
+candidate/3/ │ fail
+    your change: a deciding check failed: the script printed the email's status
+    evidence: candidate/3/
+
+not tested  the other pairs (--pair views one: sax report runs/fix1 lists them)
+
+next (available actions, with cost)
+command              │ what                            │ cost
+─────────────────────┼─────────────────────────────────┼─────
+sax report runs/fix1 │ every pair and the fix's result │ free
+exit 0
