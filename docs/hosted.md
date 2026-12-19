@@ -13,8 +13,9 @@ This page describes how the hosted service behaves when it is open. Its rules ar
 - **Stages:** **Find** probes your public pages, `robots.txt`, `llms.txt`, OpenAPI spec and MCP server; **Pick** asks
   unbranded buyer prompts comparing your product with alternatives; **Use** runs up to three developer tasks from an
   empty account. Products without a public API run Find and Pick (`use` is reported as not tested).
-- **Time and cost:** $0, no account required, typically 10 to 15 minutes end to end. You can stop waiting at any stage or
-  skip hosted altogether.
+- **Time and cost:** free initial test with no account required, typically 10 to 15 minutes end to end; ongoing hosted
+  runs are paid (the CLI itself is open source and runs locally with your own model keys). You can stop waiting at any
+  stage or skip hosted altogether.
 
 ## What leaves your machine
 

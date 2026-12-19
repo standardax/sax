@@ -108,8 +108,8 @@
   <!-- Three-line real sax fix command (single harness: agy) -->
   <rect class="row-hi" x="530" y="88" width="312" height="50" rx="6"/>
   <text class="mono-cmd ink" x="540" y="103">sax fix use/checkout --harness agy \</text>
-  <text class="mono-cmd mute" x="540" y="117">  -pages https://docs.acme.example=./out \</text>
-  <text class="mono-cmd mute" x="540" y="131">  --max-usd 10</text>
+  <text class="mono-cmd ink" x="540" y="117">  -pages https://docs.acme.example=./out \</text>
+  <text class="mono-cmd ink" x="540" y="131">  --max-usd 10</text>
 
   <!-- Before bar (0 / 8 on agy) -->
   <text class="xs mute" x="530" y="159">Live docs (Antigravity baseline)</text>

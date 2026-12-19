@@ -1,43 +1,37 @@
 ![Standard AX (sax): open-source testing for coding agents across Find, Pick, and Use](docs/images/banner.svg)
 
-# Standard AX
-
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![CI](https://github.com/standardax/sax/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/standardax/sax/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/standardax/sax)](https://github.com/standardax/sax/releases)
 [![Go Reference](https://pkg.go.dev/badge/github.com/standardax/sax.svg)](https://pkg.go.dev/github.com/standardax/sax)
 
-[Quickstart](#test-it-from-one-prompt) · [How it works](#how-it-works) · [Commands](#commands) · [Run it yourself](#run-it-yourself) · [Harnesses](#harnesses-and-environments) · [Documentation](#documentation)
+[Quickstart](#quickstart) · [How it works](#how-it-works) · [Commands](#commands) · [Run it yourself](#run-it-yourself) · [Harnesses](#harnesses-and-environments) · [Documentation](#documentation)
 
-**Make your product work for coding agents.** Standard AX (`sax`) runs real agents against your docs, API, and MCP server, shows where each agent fails, and proves your fix worked before you ship.
+**Make your product work for coding agents.** Standard AX (`sax`) is open source. It runs real agents against your docs, API, and MCP server, shows where each agent fails, and proves your fix worked before you ship.
 
 ![Illustrative sax report and fix proof on a fictional payments API](docs/images/report-preview.svg)
 
-In the fictional `acme.example` checkout example above ([report format](docs/run/reports.md#the-checklist)), each agent failed differently across three local runs: Claude Code hardcoded the key once (`2/3`), Codex charged the wrong amount twice (`1/3`), and Antigravity (`agy`) tried live mode on all three runs (`0/3`), which sax's guard blocked. Running `sax fix` on Antigravity against a candidate docs fix then proves the change across paired runs (`0/8` to `8/8`, settled `BETTER`).
+In the fictional `acme.example` checkout example above ([report format](docs/run/reports.md#the-checklist)), each agent failed differently across three local runs: Claude Code hardcoded the key once (`2/3`), Codex charged the wrong amount twice (`1/3`), and Antigravity (`agy`) tried live mode on all three runs (`0/3`), which sax's guard blocked. Running `sax fix` on Antigravity against a candidate docs fix proves the change across paired runs (`0/8` to `8/8`, settled `BETTER`). Reports come as text for people and JSON for CI and coding agents.
 
-Reports come as text for people and JSON for CI and coding agents.
+## Quickstart
 
-## Choose your path
-
-| Path | Best for | Setup | Cost |
-|---|---|---|---|
-| **[Hosted free test](#test-it-from-one-prompt)** | Fast baseline from inside your repo | Paste one prompt in your coding agent | `$0` (hosted) |
-| **[Local CLI (`sax.yaml`)](#run-it-yourself)** | Full cases, CI gates, and `sax fix` proofs | Release binary (Docker for `use`) | `find` is `$0`; model API keys for `pick`/`use` |
-| **[Go suite (`sax.Main`)](#write-a-go-suite)** | Modal sandboxes, PR-scoped CI, custom checks | Go 1.27+ | Offline `validate` is `$0`; model API keys for runs |
-
-## Test it from one prompt
-
-Start with no account, Docker, or model keys. Paste one line into your coding agent inside your repository ([more prompt variants](skills/sax/prompt.md)):
+Start with a free initial hosted test (no account, Docker, or model keys). Paste one line into your coding agent inside your repository ([more prompt variants](skills/sax/prompt.md)):
 
 ```text
 Test my product with Standard AX: https://raw.githubusercontent.com/standardax/sax/main/skills/sax/SKILL.md
 ```
 
-![Four-step hosted free test flow from prompt to verified report and top fix](docs/images/self-serve-flow.svg)
+![Four-step hosted test flow from prompt to verified report and top fix](docs/images/self-serve-flow.svg)
 
-The [sax skill](skills/sax/SKILL.md) maps your public docs, API, and MCP server read-only (`$0`), suggests goals, and asks for your approval and owner consent before starting. Hosted runs Claude Code and Codex, then your agent checks the findings against your repo, posts them to a private report link, and offers to apply the top fix.
+To test authenticated `use` calls, upload a test key from your own terminal with `sax key upload` so your coding agent never sees it. If hosted is closed, rate-limited, or not open yet, the [sax skill](skills/sax/SKILL.md) falls back to the local `find` test ([how the hosted test works](docs/hosted.md)).
 
-To test authenticated `use` calls, upload a test key from your own terminal with `sax key upload` so your coding agent never sees it. If hosted is closed, rate-limited, or not open yet, the skill falls back to the local `find` test ([how the hosted free test works](docs/hosted.md)).
+### Choose your path
+
+| Path | Best for | Setup | Cost |
+|---|---|---|---|
+| **[Hosted service](#quickstart)** | Fast baseline from inside your repo | Paste one prompt in your coding agent | Free initial test; paid ongoing |
+| **[Local CLI (`sax.yaml`)](#run-it-yourself)** | Full cases, CI gates, and `sax fix` proofs | Release binary (Docker for `use`) | `find` is `$0`; model API keys for `pick`/`use` |
+| **[Go suite (`sax.Main`)](#write-a-go-suite)** | Modal sandboxes, PR-scoped CI, custom checks | Go 1.27+ | Offline `validate` is `$0`; model API keys for runs |
 
 ## How it works
 

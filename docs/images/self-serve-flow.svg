@@ -42,7 +42,7 @@
   <text class="hd ink" x="56" y="44">Paste one prompt</text>
   <text class="sub mute" x="32" y="69">Claude Code, Codex,</text>
   <text class="sub mute" x="32" y="87">Antigravity, or Cursor</text>
-  <text class="sub-acc acc" x="32" y="109">No account or Docker</text>
+  <text class="sub mute" x="32" y="105">No account or Docker</text>
 
   <!-- Arrow 1->2 -->
   <path class="arrow" d="M210 73 H229"/>
@@ -61,14 +61,14 @@
   <path class="arrow" d="M427 73 H446"/>
   <path class="head" d="M452 73 l-7 -4 v8 z"/>
 
-  <!-- Step 3 -->
-  <rect class="card-acc" x="454" y="20" width="188" height="106" rx="10"/>
+  <!-- Step 3 (equal visual weight across sequential steps) -->
+  <rect class="card" x="454" y="20" width="188" height="106" rx="10"/>
   <circle class="badge" cx="472" cy="40" r="10.5"/>
   <text class="num badge-ink" x="472" y="44" text-anchor="middle">3</text>
   <text class="hd ink" x="490" y="44">Hosted free run</text>
   <text class="sub mute" x="466" y="69">Find · Pick · Use</text>
   <text class="sub mute" x="466" y="87">Claude Code + Codex</text>
-  <text class="sub-acc acc" x="466" y="109">Optional test-key upload</text>
+  <text class="sub mute" x="466" y="105">Optional test-key upload</text>
 
   <!-- Arrow 3->4 -->
   <path class="arrow" d="M644 73 H663"/>
