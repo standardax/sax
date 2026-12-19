@@ -34,8 +34,9 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
   7. **`void`** in place of a failure from 3 to 6 when the run shows a fault of the test's own (`faults` with
      `effect: "void"`): a guard that protects the account blocked the agent, the vendor spend cap refused a
      request, the vendor answered the agent 429 when the agent's own requests to that host don't explain it (fewer than 10
-     in the 10 seconds up to it, and fewer than a limit the answer names in its window: other attempts on the same key, setup
-     or earlier runs used the limit up; `setup/rate limit`; never in a keyless run, nor for an edge's bot wall), the proxy couldn't swap a stand-in key where it was declared, sax refused a response it couldn't
+     in the 10 seconds up to it, and before it fewer than a limit the answer states in that limit's window: `RateLimit-Limit`, `X-RateLimit-Limit` or
+     `X-Rate-Limit-Limit`, bare or with a `-Second`, `-Minute`, `-Hour`, `-Day`, `-Window` or `-Requests` suffix (`-Month`, `-Year` and `-Tokens` aren't read), each
+     `RateLimit-Policy` item with a quota and `w=`; a bare limit takes its own or its policy item's `w=`, else a minute, or the wait the answer gives (`Retry-After` or `X-Retry-After`, in seconds) when that's longer; a limit per window of a size it doesn't name (`-Window`) takes the wait, at least a second, else a minute; a window the 429's body names in words (`per second`, `per minute`, `per hour` or `per day`, one unit only) is the window of every limit whose header names none; requests the vendor's API never saw (no answer, a failed lookup, the proxy's own 502, `fix`'s cassette, an edge's bot wall) aren't counted: other attempts on the same key, setup or earlier runs used the limit up; `setup/rate limit`; never in a keyless run, nor for an edge's bot wall), the proxy couldn't swap a stand-in key where it was declared, sax refused a response it couldn't
      read, the agent's client rejected sax's certificate and never reached the API, sax killed the program a
      deciding check read (the deliverable's last run, or a process a `processes` check with `exit` read) while the
      agent's turn ran (`setup/process killed`), a turn carried a template action unrendered, `fix`'s cassette answered
