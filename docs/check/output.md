@@ -173,7 +173,8 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
   `sax.approval.v1` (`sax config record --format json` prints that one object). In text, the same notice and the
   flags after what the command printed. A hard cap stays exit 3 (`R-CAP`). A person at a terminal who answers no
   to the spend question gets no approval: nothing ran, exit 3 (`R-CAP`), with the line again with `--max-usd <cap>`
-  and its `--dry-run` as next. A config's bare `sax test` whose use stopped keeps find's stage and checks, and a
+  and its `--dry-run` as next (a new form that prints no contract of its own yet ends with its own output and exit
+  3). A config's bare `sax test` whose use stopped keeps find's stage and checks, and a
   warning when find failed.
 
 `-v` (`--verbose`, before or after the command) is these commands' verbose view; on a command that doesn't print

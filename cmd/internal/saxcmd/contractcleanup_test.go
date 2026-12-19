@@ -213,22 +213,59 @@ func TestVersionCommand(t *testing.T) {
 	}
 }
 
-// The default check's usage line names the binary it was run as: sax's names the commands;
-// sax-check's is as it was.
+// The default check's usage line names the commands for a stray word run as sax; run as
+// sax-check, or with an old form's flags, it is as it was.
 func TestUsageLineNamesBinary(t *testing.T) {
 	inConfigFolder(t)
-	for name, want := range map[string]string{
-		"sax":   "usage: sax <command> [flags]; sax help lists the commands\n",
-		oldName: "usage: sax-check -config vendor.json [flags]; -h lists them; sax-check help lists the commands\n",
+	t.Cleanup(func() { invokedAs = "sax" })
+	oldLine := "usage: sax-check -config vendor.json [flags]; -h lists them; sax-check help lists the commands\n"
+	for _, c := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"sax", []string{"stray"}, "usage: sax <command> [flags]; sax help lists the commands\n"},
+		{"sax", []string{"-config", "x.json", "stray"}, oldLine},
+		{"sax", []string{"-n", "3"}, oldLine},
+		{oldName, []string{"stray"}, oldLine},
 	} {
-		invokedAs = name
+		invokedAs = c.name
 		var out, errb bytes.Buffer
-		_, code, _ := parseOptions([]string{"stray"}, &out, &errb)
-		if code != 2 || errb.String() != want {
-			t.Errorf("as %s: exit %d %q", name, code, errb.String())
+		_, code, _ := parseOptions(c.args, &out, &errb)
+		if code != 2 || errb.String() != c.want {
+			t.Errorf("as %s %v: exit %d %q", c.name, c.args, code, errb.String())
 		}
 	}
+}
+
+// sax-check has no sax version: its line, text and JSON, its help and its command tree read as
+// they did before.
+func TestSaxCheckVersionUnchanged(t *testing.T) {
+	inConfigFolder(t)
+	invokedAs = oldName
+	t.Cleanup(func() { invokedAs = "sax" })
+	var out, errb bytes.Buffer
+	if code := entry(context.Background(), []string{"version"}, &out, &errb); code != 2 || out.Len() != 0 ||
+		!strings.Contains(errb.String(), "usage: sax-check -config vendor.json") {
+		t.Errorf("sax-check version: exit %d %q %q", code, out.String(), errb.String())
+	}
+	out.Reset()
+	errb.Reset()
+	entry(context.Background(), []string{"--format", "json", "version"}, &out, &errb)
+	if strings.Contains(out.String()+errb.String(), clicontract.SchemaVersion) {
+		t.Errorf("sax-check --format json version: %q", out.String())
+	}
+	out.Reset()
+	entry(context.Background(), []string{"help"}, &out, &errb)
+	if strings.Contains(out.String(), "version") || !strings.Contains(out.String(), "More: auth  config  help <command|topic>") {
+		t.Errorf("sax-check help: %q", out.String())
+	}
 	invokedAs = "sax"
+	out.Reset()
+	entry(context.Background(), []string{"help"}, &out, &errb)
+	if !strings.Contains(out.String(), "More: auth  config  version  help <command|topic>") {
+		t.Errorf("sax help: %q", out.String())
+	}
 }
 
 // TestDoctorCleanup: sax doctor shows sax's name in a detail the engine wrote under its old name

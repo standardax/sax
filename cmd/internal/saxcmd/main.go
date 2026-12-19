@@ -210,7 +210,7 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			}
 		}()
 	}
-	if verb && g.format == "json" && len(typed) > 0 && typed[0] == "version" && slices.Equal(args, []string{"-version"}) {
+	if verb && invokedAs != oldName && g.format == "json" && len(typed) > 0 && typed[0] == "version" && slices.Equal(args, []string{"-version"}) {
 		// sax version --format json: the version and commit (sax.version.v1).
 		return emitContract(versionOutput(g.shown), "json", false, entryTerm, os.Getenv, stdout, stderr)
 	}
@@ -738,7 +738,8 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 	}
 	o.classifierProvider, o.classifierModel, o.classifierKeyEnv = cf.Provider, cf.Model, cf.KeyEnv
 	if o.config == "" || fs.NArg() > 0 {
-		if invokedAs == oldName {
+		if invokedAs == oldName || fs.NFlag() > 0 {
+			// sax-check, or an old form's flags: the line it always printed.
 			fmt.Fprintln(stderr, "usage: sax-check -config vendor.json [flags]; -h lists them; sax-check help lists the commands")
 		} else {
 			fmt.Fprintln(stderr, "usage: sax <command> [flags]; sax help lists the commands")
@@ -867,12 +868,12 @@ func runOp(ctx context.Context, o op, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stdout, verbUsage[o.Args[0]])
 			return 0
 		}
-		fmt.Fprintln(stdout, commandTree)
+		fmt.Fprintln(stdout, commandTreeShown())
 		return 0
 	case opFind:
 		return runFindPrinted(ctx, o.Args, stdout, stderr)
 	case "usage":
-		fmt.Fprintln(stderr, commandTree) // bare sax: what to type, and nothing run
+		fmt.Fprintln(stderr, commandTreeShown()) // bare sax: what to type, and nothing run
 		return 2
 	case opSuite:
 		return runSuiteCmd(ctx, o.Args, stdout, stderr)

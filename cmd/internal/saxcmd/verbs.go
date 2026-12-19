@@ -195,6 +195,9 @@ func (l lowering) clock() time.Time {
 
 // isVerbLine reports whether args start with a word of the command tree.
 func isVerbLine(args []string) bool {
+	if len(args) > 0 && args[0] == "version" && invokedAs == oldName {
+		return false // sax-check has no sax version: its line reads as it always did
+	}
 	return len(args) > 0 && (slices.Contains(verbs, args[0]) || pillarWords[args[0]] != "")
 }
 
@@ -302,7 +305,7 @@ func translateHelp(rest []string) (translation, error) {
 	if len(rest) == 0 {
 		return translation{args: []string{"help"}}, nil
 	}
-	if verbUsage[rest[0]] != "" && rest[0] != "config" {
+	if verbUsage[rest[0]] != "" && rest[0] != "config" && !(rest[0] == "version" && invokedAs == oldName) {
 		return translation{args: []string{"help", rest[0]}}, nil
 	}
 	if strings.HasPrefix(rest[0], "-") {
@@ -311,7 +314,11 @@ func translateHelp(rest []string) (translation, error) {
 	if rest[0] == "config" || slices.Contains(authoring.Topics, rest[0]) || rest[0] == "skill" {
 		return translation{args: append([]string{"instructions"}, rest...)}, nil
 	}
-	return translation{}, fmt.Errorf("help %s: no such command or topic; commands: test, fix, report, validate, doctor, auth, key, config, version; topics: %s, skill", rest[0], strings.Join(authoring.Topics, ", "))
+	cmds := "test, fix, report, validate, doctor, auth, key, config, version"
+	if invokedAs == oldName {
+		cmds = strings.TrimSuffix(cmds, ", version")
+	}
+	return translation{}, fmt.Errorf("help %s: no such command or topic; commands: %s; topics: %s, skill", rest[0], cmds, strings.Join(authoring.Topics, ", "))
 }
 
 // stageOf reads test's positional argument: a stage, else a domain or URL. A config file's name
