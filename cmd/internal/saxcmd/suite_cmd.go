@@ -119,6 +119,18 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	if plan.checkDir {
+		// Before the prices and the live notice: a -sax-dir the run refuses is refused by its
+		// estimate too, so a line that estimates cleanly doesn't fail when it runs.
+		check := checkSaxDirGiven
+		if plan.needBuild {
+			check = checkSaxDir
+		}
+		if err := check(saxDir); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+	}
 	if code := suitePrices(line, stderr); code != 0 {
 		return code
 	}
@@ -132,10 +144,6 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	}
 	suiteDir := plan.suiteDir
 	if plan.needBuild {
-		if err := checkSaxDir(saxDir); err != nil {
-			fmt.Fprintln(stderr, err)
-			return 2
-		}
 		if err := checkBuildIgnored(cfgDir); err != nil {
 			fmt.Fprintln(stderr, err)
 			return 2
@@ -305,6 +313,7 @@ type suitePlan struct {
 	injectKeyless  bool
 	injectRunners  string // -runners from vendor.json's pick.runners ("" for none)
 	needBuild      bool
+	checkDir       bool // -sax-dir is checked: a command that builds the proxy when it runs, its estimate too
 }
 
 func (p suitePlan) forwarded(suiteDir string) []string {
@@ -377,12 +386,14 @@ func prepareSuiteCommand(c *Config, mode string, l cmdLine, cfgDir string, stder
 		return p, v1ReposWithin(c, cfgDir, p.suiteDir)
 	}
 	p.injectSuiteDir = true
-	// An estimate or the flags' help starts no sandbox: no build module, no -sax-dir.
+	// An estimate or the flags' help starts no sandbox: no build module, and no checkout needed;
+	// an estimate still refuses a -sax-dir its run would refuse (checkDir).
 	estimate, _, err := l.boolean("estimate-only") // its value: -estimate-only=false runs
 	if err != nil {
 		return p, err
 	}
 	p.needBuild = needsBuildModule(cmdName) && !estimate && !l.help
+	p.checkDir = needsBuildModule(cmdName) && !l.help
 	return p, nil
 }
 
@@ -666,6 +677,9 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, l cmdLine
 	if l.known && l.err != nil {
 		return refuseUnparsed(l, stderr)
 	}
+	if code := casesCheckSaxDir(f.saxDir, l, stderr); code != 0 {
+		return code
+	}
 	rf, rcode := recordGate(c, l, stdout, stderr)
 	if rcode != 0 {
 		return max(rcode, 0) // -1: help printed
@@ -727,10 +741,7 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, l cmdLine
 	defer os.RemoveAll(tmp)
 	buildDir := tmp
 	if (needsBuildModule(cmdName) || live) && !l.on("estimate-only") && !help {
-		if err := checkSaxDir(f.saxDir); err != nil {
-			fmt.Fprintln(stderr, err)
-			return 2
-		}
+		// -sax-dir was checked before the approval (casesCheckSaxDir).
 		if buildDir, err = buildModule(ctx, tmp, f.saxDir, cfgDir); err != nil {
 			fmt.Fprintln(stderr, err)
 			return 1
@@ -779,6 +790,29 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, l cmdLine
 		}
 	}
 	return code
+}
+
+// casesCheckSaxDir refuses, before the approval and the live notice, the -sax-dir of a config
+// suite's command that builds the proxy (record, run, fix, pick, validate -live) as its run would
+// refuse it, an estimate's too (checkSaxDirGiven): a line that estimates cleanly or passes the
+// approval doesn't fail on the flag afterwards. 0 to go on.
+func casesCheckSaxDir(saxDir string, l cmdLine, stderr io.Writer) int {
+	if l.help {
+		return 0
+	}
+	live, _, _ := l.boolean("live") // a malformed -live is refused later, as before
+	if !needsBuildModule(l.name) && !(l.name == "validate" && live) {
+		return 0
+	}
+	check := checkSaxDir
+	if l.on("estimate-only") {
+		check = checkSaxDirGiven
+	}
+	if err := check(saxDir); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	return 0
 }
 
 // casesValidateFlags takes validate's -require-samples (sax-check's own: the command never sees

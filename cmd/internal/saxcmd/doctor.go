@@ -22,6 +22,7 @@ import (
 	"github.com/standardax/sax/checkconfig"
 	"github.com/standardax/sax/internal/cli"
 	"github.com/standardax/sax/internal/configv2"
+	"github.com/standardax/sax/internal/prebuilt"
 	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/internal/suite"
@@ -205,7 +206,12 @@ func doctorChecks(ctx context.Context, c *Config, path, cfgDir, saxDir string, h
 		return out
 	}
 	defer os.RemoveAll(tmp)
-	buildDir, buildErr := buildModule(ctx, tmp, saxDir, cfgDir)
+	// A -sax-dir the runs would refuse fails the proxy build as they would (a release binary
+	// builds nothing, so buildModule alone would pass it).
+	buildDir, buildErr := "", checkSaxDir(saxDir)
+	if buildErr == nil {
+		buildDir, buildErr = buildModule(ctx, tmp, saxDir, cfgDir)
+	}
 	proxy := func(ctx context.Context) error {
 		if buildErr != nil {
 			return buildErr
@@ -429,6 +435,8 @@ func fixFor(name string) string {
 		return "pass -model with a model sax prices (sax.lock pins one)"
 	case strings.HasPrefix(name, "sandbox"):
 		return "build the image: make -C <sax>/images proxy-base <harness>, or update sax.lock's pin"
+	case name == "proxy build" && prebuilt.Available():
+		return "leave -sax-dir out: this binary carries its proxy"
 	case name == "proxy build":
 		return "pass -sax-dir <a sax checkout>, or use a release binary, which carries its proxy"
 	case name == "pick study":

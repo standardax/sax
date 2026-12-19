@@ -1905,6 +1905,16 @@ func refuseBeforeProbe(c *Config, o options, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "-keyed needs credential.secret (a variable name or secret reference)")
 		return 2
 	}
+	// A -sax-dir the run refuses is refused by its estimate too, before the live notice; with none,
+	// an estimate needs no checkout (it builds nothing).
+	check := checkSaxDir
+	if o.estimateOnly {
+		check = checkSaxDirGiven
+	}
+	if err := check(o.saxDir); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
 	if o.keyed {
 		// A live credential: the estimate prints the notice (-json's live_notice too); anything
 		// else runs only with -allow-live and the notice's code (checkLive), and says so as it
@@ -1919,12 +1929,6 @@ func refuseBeforeProbe(c *Config, o options, stderr io.Writer) int {
 		}
 		if ok && o.live && !o.estimateOnly {
 			fmt.Fprint(stderr, n.text(true))
-		}
-	}
-	if !o.estimateOnly {
-		if err := checkSaxDir(o.saxDir); err != nil {
-			fmt.Fprintln(stderr, err)
-			return 2
 		}
 	}
 	if c.Pick != nil && !o.noPick {
