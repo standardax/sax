@@ -62,7 +62,7 @@ func TestDiscoverJSSite(t *testing.T) {
 	c := NewClient(probe.Options{PerHost: time.Millisecond}, srv.URL[strings.LastIndex(srv.URL, ":")+1:])
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	b := Run(ctx, c, Target{URL: srv.URL + "/"})
+	b, _ := Run(ctx, c, Target{URL: srv.URL + "/"})
 	if b.API == nil || len(b.API.Operations) != 1 || !strings.HasSuffix(b.API.Source, "/swagger.json") {
 		t.Errorf("spec: %+v %v", b.API, b.Notes)
 	}
