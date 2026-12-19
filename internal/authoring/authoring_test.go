@@ -149,12 +149,20 @@ func TestWorkedExamples(t *testing.T) {
 // TestExamplesMatchListsAsLists: mail APIs send `to` as a list, and a text matcher never matches a list, so every
 // example's `to:` fact matches it with a list or address matcher.
 func TestExamplesMatchListsAsLists(t *testing.T) {
-	toRE := regexp.MustCompile(`\bto: \{(\w+):`)
+	toRE := regexp.MustCompile(`\b(sent: \{body: \{|^\s+)to: (\{(\w+):|[^{\s])`)
 	for _, name := range Examples() {
-		ex, _ := Example(name)
-		for _, m := range toRE.FindAllStringSubmatch(ex, -1) {
-			if !slices.Contains([]string{"has", "includes", "only_addresses", "address", "not"}, m[1]) {
-				t.Errorf("%s matches to: with %s, a text matcher: use has: or includes:", name, m[1])
+		ex, err := Example(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range strings.Split(ex, "\n") {
+			if !strings.Contains(line, "sent:") {
+				continue // a request body's to:, not a fact
+			}
+			for _, m := range toRE.FindAllStringSubmatch(line, -1) {
+				if m[3] == "" || !slices.Contains([]string{"has", "includes", "each", "only_addresses"}, m[3]) {
+					t.Errorf("%s matches to: with %q, which never matches a list: use has: or includes:", name, m[2])
+				}
 			}
 		}
 	}

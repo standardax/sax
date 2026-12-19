@@ -4,7 +4,7 @@
   task: Send our welcome email to delivered@test.acme-mail.example.
   verify:
     - calls: POST /emails
-      sent: {body: {to: {includes: {fold: delivered@test.acme-mail.example}}}}
+      sent: {body: {to: {includes: {address: {fold: delivered@test.acme-mail.example}}}}}
       body: {id: {regex: '^[0-9a-f-]{36}$'}}
       count: {exactly: 1}
       id: sent

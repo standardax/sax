@@ -15,7 +15,8 @@
 - Never pin a print format, a command line, or a route the docs don't require.
 - Match a field's shape as the docs define it: a list (`to: [...]`) takes `has:` (an element matches) or
   `includes:` (an element, or the value itself when the API also takes one string); text matchers (`contains`,
-  `fold`, `regex`) read a string only and never match a list.
+  `fold`, `regex`) never match a list. An address that may carry a name (`Ana <a@x.example>`) takes `address:`
+  inside: `to: {includes: {address: {fold: a@x.example}}}`.
 
 ## Detail
 
