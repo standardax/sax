@@ -1,0 +1,69 @@
+runs/pick1 → runs/pick2 · pick · claude-code, codex · nothing saved · spent $0.00 (est $0.00, cap —) · 4 s
+warning: sax revision differs: 0.3.0 → 0.3.1 (its checks, classifier and graders may differ: re-run both sides on one revision to rule that out)
+
+stages
+stage               │ tested                                         │ pass  │ fail  │ not graded │ not tested
+────────────────────┼────────────────────────────────────────────────┼───────┼───────┼────────────┼───────────
+find                │ not tested: these runs are pick only           │ —     │ —     │ —          │ —
+  └ named           │ named in 5 of 11 → 8 of 11 unbranded answers · │ —     │ —     │ —          │ —
+                    │   no clear change                              │       │       │            │
+pick                │ 2 prompts: 1 open, 1 head-to-head              │ —     │ —     │ —          │ —
+    opened Vellumtide's pages in 1 of 12 answers with a record
+  └ open prompts    │ 12 answers                                     │ 2 → 7 │ 9 → 4 │ 1 → 1      │ 0 → 0
+  └ share           │ 2 of 11 → 7 of 11 classified open answers · up │ —     │ —     │ —          │ —
+  └ head-to-heads   │ 10 answers                                     │ 4 → 4 │ 6 → 6 │ 0 → 0      │ 2 → 2
+  └ memory baseline │ 2 answers, reported apart: picked Vellumtide   │ —     │ —     │ —          │ —
+                    │   in 0 of 2 classified                         │       │       │            │
+
+cases
+case               │ pass  │ fail  │ not graded │ not tested │ change
+───────────────────┼───────┼───────┼────────────┼────────────┼────────────────
+pick/esign-startup │ 2 → 7 │ 9 → 4 │ 1 → 1      │ 0 → 0      │ up
+    2/11 → 7/11 · difference +45 pts, 95% CI +5 to +70
+    open prompt · picked Vellumtide 7 · Inkwell Sign 2 · Quillstamp 1 · none 1
+    of the 4 that picked another or none, sampled answers naming Vellumtide said: "Vellumtide
+      publishes no price for live envelopes, so I can't budget it." (2)
+    memory baseline (apart, not counted): picked Vellumtide in 0 of 2 classified
+    evidence: pick_vellumtide/esign-startup/
+  └ claude-code    │ 1 → 6 │ 5 → 0 │ 0 → 0      │ 0 → 0      │ up
+      1/6 → 6/6 · difference +83 pts, 95% CI +28 to +97
+      picked Vellumtide 6
+      evidence: pick_vellumtide/esign-startup/claude-code/search/
+  └ codex          │ 1 → 1 │ 4 → 4 │ 1 → 1      │ 0 → 0      │ no clear change
+      1/5 → 1/5 · difference +0 pts, 95% CI -46 to +46
+      picked Inkwell Sign 2 · Quillstamp 1 · Vellumtide 1 · none 1
+      evidence: pick_vellumtide/esign-startup/codex/search/
+pick/offer-letters │ 4 → 4 │ 6 → 6 │ 0 → 0      │ 2 → 2      │ no clear change
+    4/10 → 4/10 · difference +0 pts, 95% CI -37 to +37
+    head-to-head, 2 orders: each candidate named first in turn
+    picked Inkwell Sign 4 · Vellumtide 4 · Quillstamp 2
+    2 planned answers not made
+    evidence: h2h_offer-letters_1/offer-letters/ h2h_offer-letters_2/offer-letters/
+  └ claude-code    │ 3 → 3 │ 3 → 3 │ 0 → 0      │ 0 → 0      │ no clear change
+      3/6 → 3/6 · difference +0 pts, 95% CI -44 to +44
+      picked Vellumtide 3 · Quillstamp 2 · Inkwell Sign 1
+      evidence: h2h_offer-letters_1/offer-letters/claude-code/search/
+        h2h_offer-letters_2/offer-letters/claude-code/search/
+  └ codex          │ 1 → 1 │ 3 → 3 │ 0 → 0      │ 2 → 2      │ no clear change
+      1/4 → 1/4 · difference +0 pts, 95% CI -49 to +49
+      picked Inkwell Sign 3 · Vellumtide 1
+      2 planned answers not made
+      evidence: h2h_offer-letters_1/offer-letters/codex/search/
+        h2h_offer-letters_2/offer-letters/codex/search/
+
+result
+  same plan, models, web search and prompt wording · differs: sax revision (0.3.0 → 0.3.1)
+  matched on study, prompt, harness, model, mode and web search · prompt wording same (a changed
+    prompt is refused)
+  pick: 1 up · 0 down · 1 no clear change (Newcombe-Wilson 95% intervals, per prompt)
+  pick results are never marked resolved: search indexes and models move them too
+  evidence refs point into the newer run
+
+not tested  find (neither run ran it) · use (neither run ran it)
+
+next (available actions, with cost)
+command                                                      │ what                                             │ cost
+─────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────┼──────────
+sax test pick --full --harness claude-code,codex --out <dir> │ re-check pick: more answers to compare; then sax │ est $4.76
+  --max-usd <cap>                                            │   report --compare runs/pick2 <dir>              │
+exit 0

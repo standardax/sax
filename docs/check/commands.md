@@ -95,8 +95,8 @@ from a fast judge, or decision-only) fails as the run would; a resolver's failur
   succeeded.
 - [The output contract](output.md) is what the command forms move to, one command at a time: one model printed as
   compact text, `-v` text or one JSON envelope, with typed [error codes](errors.md). `sax test find`,
-  `sax test <domain>`, `sax test use`, `sax test`, `sax report <folder>`, `--dry-run`, `sax doctor`, `sax validate`
-  and `sax help --format json` print it now: under `--format json` their stdout is that one envelope, not the
+  `sax test <domain>`, `sax test use`, `sax test`, `sax report <folder>`, `sax report --compare`, `--dry-run`,
+  `sax doctor`, `sax validate` and `sax help --format json` print it now: under `--format json` their stdout is that one envelope, not the
   `result` document above (`--fail-on`'s thresholds and error on it too), and a failure before any data is one
   `sax.error.v1` on stderr with stdout empty.
 - `--non-interactive` turns every prompt into an error naming the flag that answers it (the spend question:
@@ -156,7 +156,8 @@ the run's checks pass, just before its first run (never by `-estimate-only`). It
 `-wording`, `-runners`, `-plan`, `-store` or `-suite-dir` of yours, and a `-run-dir` that isn't empty.
 `sax report <folder>` reads a quick run's folder as one, with no flag: its `quick.json` says it's quick, and the
 report says what a quick run left out. `sax report --compare` of two quick folders warns that quick runs are too
-small to show pick or use moving. A quick folder is never reported beside a full run's, and the old form's report
+small to show pick or use moving (a quick folder and a full one compare too, with the same warning). A quick folder
+is never reported beside a full run's, and the old form's report
 (`sax-check suite … -- report`) reads one only with `--quick`. A run without `--quick` refuses a quick
 folder, one inside it, or one holding one (through links too). `report --regrade`, `validate --accept` and `report --outcomes`
 refuse a quick folder. Only a regular `quick.json` saying `"quick": true` marks a folder: it's created exclusively, never through

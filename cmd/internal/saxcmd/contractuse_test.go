@@ -307,7 +307,7 @@ func notTestedHas(nt []clicontract.NotTested, what string) bool {
 
 // TestReportQuickFolder: sax report reads a quick run's folder as one, without --quick (the
 // folder's quick.json says it); the old form's refusal names that working new form; two quick
-// folders compare without --quick, with a warning.
+// folders, or a quick and a full one, compare on the contract without --quick, with a warning.
 func TestReportQuickFolder(t *testing.T) {
 	inSuiteFolder(t)
 	useStub(t, nil)
@@ -336,20 +336,25 @@ func TestReportQuickFolder(t *testing.T) {
 		!strings.Contains(errb.String(), "report it with sax report <folder>, which reads a quick folder as one") {
 		t.Errorf("old form: exit %d, stderr %q", code, errb.String())
 	}
-	// Two quick folders compare: the quick guard takes them, with the warning.
+	// Two quick folders compare, on the contract, with the warning; a quick folder beside a full
+	// one too (settled: quick vs quick, and quick vs full, compare with one warning).
 	ran := stubOps(t)
-	out.Reset()
-	errb.Reset()
-	entry(context.Background(), []string{"report", "--compare", "q1", "q2"}, &out, &errb)
-	if len(*ran) != 1 || !strings.Contains(errb.String(), quickCompareWarning) {
-		t.Errorf("compare: ran %v, stderr %q", *ran, errb.String())
-	}
-	// A quick folder beside a full one is still refused.
 	writeRunFolder(t, "full", quickAttempts)
-	*ran = nil
+	for _, c := range []struct{ older, newer, warn string }{
+		{"q1", "q2", "both runs are quick"},
+		{"q1", "full", "the older run is quick"},
+	} {
+		out.Reset()
+		errb.Reset()
+		if code := entry(context.Background(), []string{"report", "--compare", c.older, c.newer}, &out, &errb); code != 0 || len(*ran) != 0 ||
+			!strings.Contains(out.String(), "warning: "+c.warn+" (one attempt a case, one harness): too few to show pick or use moving") {
+			t.Errorf("compare %s %s: exit %d, ran %v, stdout %s, stderr %q", c.older, c.newer, code, *ran, out.String(), errb.String())
+		}
+	}
+	// The old form of a quick folder beside a full one is still refused.
 	errb.Reset()
-	if code := entry(context.Background(), []string{"report", "--compare", "q1", "full"}, &out, &errb); code != 2 || len(*ran) != 0 {
-		t.Errorf("quick and full: exit %d, ran %v, stderr %q", code, *ran, errb.String())
+	if code := entry(context.Background(), []string{"suite", "-config", "vendor.json", "--", "report", "-compare", "q1", "full"}, &out, &errb); code != 2 || len(*ran) != 0 {
+		t.Errorf("old form, quick and full: exit %d, ran %v, stderr %q", code, *ran, errb.String())
 	}
 }
 

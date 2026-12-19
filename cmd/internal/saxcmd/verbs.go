@@ -66,9 +66,11 @@ type translation struct {
 	contract string
 	verbose  bool
 	subject  string
-	// folder and reportCase are sax report <folder>'s folder and --case (contractReport).
+	// folder and reportCase are sax report <folder>'s folder and --case (contractReport); with
+	// older, sax report --compare <older> <newer>'s folders (folder the newer: contractCompare).
 	folder     string
 	reportCase string
+	older      string
 	// quickReport: the line reports quick runs' folders only (--compare of two), which their guard
 	// takes without --quick.
 	quickReport bool
@@ -764,6 +766,15 @@ func (l lowering) translateReport(rest []string) (translation, error) {
 		}
 		return translation{args: append(append([]string{"report"}, v.rest...), v.pos...), contract: contractReport,
 			verbose: v.on("v") || v.on("verbose"), subject: dir, folder: dir, reportCase: v.own["case"]}, nil
+	}
+	// sax report --compare <older> <newer> on two folders the contract compares: built from the
+	// folders as they are (no config needed); -v is the compare's.
+	if older, newer, ok := compareLine(rest); ok {
+		if v, err = splitVerb(rest, []string{"case"}, append(slices.Clone(reportBools), contractVerbose...), "report"); err != nil {
+			return translation{}, err
+		}
+		return translation{args: append(append([]string{"report"}, v.rest...), "-compare", older, newer), contract: contractCompare,
+			verbose: v.on("v") || v.on("verbose"), subject: older + " → " + newer, folder: newer, older: older}, nil
 	}
 	one := func(form string) (string, error) {
 		if len(v.pos) != 1 {

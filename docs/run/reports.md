@@ -166,6 +166,10 @@ exact. An event's index is into its kind's list in `record.json` (`requests`, `c
 
 ## -compare <base> <candidate>
 
+This is the old form's compare. `sax report --compare <older> <newer>` on two folders of runs of cases, checks or
+pick studies prints the [output contract](../check/output.md#commands-that-print-it) instead (find's checks and
+facts, pick and use, with no config); with another of report's flags, or on a fix's folder, it prints this.
+
 **`-compare`** reads two run folders and prints, per group and harness both hold, what changed
 (`report_compare.go`): Passed and each assertion, its passes in the base and the candidate folder (`2/3 → 3/3`),
 and its direction: `up` or `down` only when the difference's Newcombe-Wilson 95% interval leaves out 0, `no change`

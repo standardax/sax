@@ -371,7 +371,7 @@ needs its row in the table, by hand.
 
 - `cmd/fake-oauth`: 240 lines; imports fakeoauth.
 
-- `cmd/internal/saxcmd`: ~20k lines; imports authoring, brief, checkcatalog, checkconfig, checks, cli, clicontract, configv2, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, lock, mcptool, measure, outrec, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, refusal, results, runfiles, runner, sandbox, sax, saxasset, saxconfig, saxhook, saxmod, saxrev, secrets, spendplan, srcscan, standin, suite, summary, textfmt, verdict.
+- `cmd/internal/saxcmd`: ~27k lines; imports authoring, brief, checkcatalog, checkconfig, checks, cli, clicontract, configv2, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, lock, mcptool, measure, outrec, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, refusal, results, runfiles, runner, sandbox, sax, saxasset, saxconfig, saxhook, saxmod, saxrev, secrets, spendplan, srcscan, standin, suite, summary, textfmt, verdict.
 
 - `cmd/sax`: 10 lines; imports cmd/internal/saxcmd.
 

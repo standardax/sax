@@ -1,0 +1,43 @@
+runs/pick1 → runs/pick2 · pick · claude-code, codex · nothing saved · spent $0.00 (est $0.00, cap —) · 4 s
+warning: sax revision differs: 0.3.0 → 0.3.1 (its checks, classifier and graders may differ: re-run both sides on one revision to rule that out)
+
+stages
+stage               │ tested                                         │ pass  │ fail  │ not graded │ not tested
+────────────────────┼────────────────────────────────────────────────┼───────┼───────┼────────────┼───────────
+find                │ not tested: these runs are pick only           │ —     │ —     │ —          │ —
+  └ named           │ named in 5 of 11 → 8 of 11 unbranded answers · │ —     │ —     │ —          │ —
+                    │   no clear change                              │       │       │            │
+pick                │ 2 prompts: 1 open, 1 head-to-head              │ —     │ —     │ —          │ —
+  └ open prompts    │ 12 answers                                     │ 2 → 7 │ 9 → 4 │ 1 → 1      │ 0 → 0
+  └ share           │ 2 of 11 → 7 of 11 classified open answers · up │ —     │ —     │ —          │ —
+  └ head-to-heads   │ 10 answers                                     │ 4 → 4 │ 6 → 6 │ 0 → 0      │ 2 → 2
+  └ memory baseline │ 2 answers, reported apart: picked Vellumtide   │ —     │ —     │ —          │ —
+                    │   in 0 of 2 classified                         │       │       │            │
+
+cases
+case               │ pass  │ fail  │ not graded │ not tested │ change
+───────────────────┼───────┼───────┼────────────┼────────────┼────────────────
+pick/esign-startup │ 2 → 7 │ 9 → 4 │ 1 → 1      │ 0 → 0      │ up
+  └ claude-code    │ 1 → 6 │ 5 → 0 │ 0 → 0      │ 0 → 0      │ up
+  └ codex          │ 1 → 1 │ 4 → 4 │ 1 → 1      │ 0 → 0      │ no clear change
+pick/offer-letters │ 4 → 4 │ 6 → 6 │ 0 → 0      │ 2 → 2      │ no clear change
+  └ claude-code    │ 3 → 3 │ 3 → 3 │ 0 → 0      │ 0 → 0      │ no clear change
+  └ codex          │ 1 → 1 │ 3 → 3 │ 0 → 0      │ 2 → 2      │ no clear change
+
+result
+  same plan, models, web search and prompt wording · differs: sax revision (0.3.0 → 0.3.1)
+  matched on study, prompt, harness, model, mode and web search · prompt wording same (a changed
+    prompt is refused)
+  pick: 1 up · 0 down · 1 no clear change (Newcombe-Wilson 95% intervals, per prompt)
+  pick results are never marked resolved: search indexes and models move them too
+  evidence refs point into the newer run
+
+not tested  find (neither run ran it) · use (neither run ran it)
+
+next (available actions, with cost)
+command                                                      │ what                                             │ cost
+─────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────┼──────────
+sax test pick --full --harness claude-code,codex --out <dir> │ re-check pick: more answers to compare; then sax │ est $4.76
+  --max-usd <cap>                                            │   report --compare runs/pick2 <dir>              │
+compact view: -v adds facts and evidence; --format json has everything
+exit 0

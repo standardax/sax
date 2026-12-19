@@ -1,0 +1,80 @@
+runs/quick1 → runs/quick2 · find, use · claude-code · nothing saved · spent $0.00 (est $0.00, cap —) · 4 s
+warning: both runs are quick (one attempt a case, one harness): too few to show pick or use moving; compare full runs for that
+
+stages
+stage        │ tested                                │ pass   │ fail  │ void  │ not graded │ not tested
+─────────────┼───────────────────────────────────────┼────────┼───────┼───────┼────────────┼───────────
+find         │ 17 probe checks · 10 facts            │ 9 → 10 │ 2 → 1 │ —     │ 1 → 1      │ 5 → 5
+  └ named    │ not tested: neither run has pick data │ —      │ —     │ —     │ —          │ 1 → 1
+use          │ 2 attempts, 2 cases                   │ 1 → 2  │ 1 → 0 │ 0 → 0 │ 0 → 0      │ 0 → 0
+  └ sign up  │ not tested: a test key was given      │ —      │ —     │ —     │ —          │ 2 → 2
+  └ connect  │ 2 graded attempts                     │ 2 → 2  │ 0 → 0 │ —     │ —          │ —
+  └ the work │ 2 graded attempts                     │ 1 → 2  │ 1 → 0 │ —     │ —          │ —
+  └ rates    │ fail 1/2 → 0/2                        │ —      │ —     │ —     │ —          │ —
+
+cases
+case                    │ pass  │ fail  │ void  │ not graded │ not tested │ change
+────────────────────────┼───────┼───────┼───────┼────────────┼────────────┼────────────────
+find/* (8 passing)      │ 8 → 8 │ 0 → 0 │ —     │ 0 → 0      │ 0 → 0      │ unchanged
+find/docs-redirects     │ 0 → 1 │ 1 → 0 │ —     │ 0 → 0      │ 0 → 0      │ resolved
+find/no_js_text         │ 0 → 0 │ 0 → 0 │ —     │ 1 → 1      │ 0 → 0      │ unchanged
+find/* (5 not tested)   │ 0 → 0 │ 0 → 0 │ —     │ 0 → 0      │ 5 → 5      │ unchanged
+find/honest_404         │ 1 → 0 │ 0 → 1 │ —     │ 0 → 0      │ 0 → 0      │ now fails
+find/mcp-tool-catch-all │ 0 → 1 │ 1 → 0 │ —     │ 0 → 0      │ 0 → 0      │ resolved
+use/send-status         │ 1 → 1 │ 0 → 0 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ no clear change
+  └ claude-code         │ 1 → 1 │ 0 → 0 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ no clear change
+build/status-script     │ 0 → 1 │ 1 → 0 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ no clear change
+  └ claude-code         │ 0 → 1 │ 1 → 0 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ no clear change
+
+facts (observed states)
+fact               │ older                                         │ newer                                   │ change
+───────────────────┼───────────────────────────────────────────────┼─────────────────────────────────────────┼──────────
+docs-fetch-bloat   │ 3 docs pages, median 41 KB, 22% text          │ 3 docs pages, median 41 KB, 22% text    │ unchanged
+guessed-urls       │ of the paths agents guess, /docs,             │ of the paths agents guess, /docs,       │ unchanged
+                   │   /llms.txt and /openapi.json answer;         │   /llms.txt and /openapi.json answer;   │
+                   │   /pricing → 404                              │   /pricing → 404                        │
+openapi-findable   │ /openapi.json: an OpenAPI 3.1 spec, 9         │ /openapi.json: an OpenAPI 3.1 spec, 9   │ unchanged
+                   │   operations                                  │   operations                            │
+pricing_text       │ the pricing page shows 2 prices as text       │ the pricing page shows 2 prices as text │ changed
+                   │   · prices $0.80, $49                         │   · prices $0.80 per envelope, $49      │
+auth-error-clarity │ a request without a key gets 401 naming       │ a request without a key gets 401 naming │ unchanged
+                   │   the Authorization header                    │   the Authorization header              │
+listing_keyless    │ agents can list 6 tools without signing       │ agents can list 6 tools without signing │ unchanged
+                   │   in                                          │   in                                    │
+mcp-tool-metadata  │ each tool has a description; 4 of 6 say       │ each tool has a description; 4 of 6 say │ unchanged
+                   │   readOnlyHint                                │   readOnlyHint                          │
+mcp-tool-list      │ 6 tools, in one page                          │ 6 tools, in one page                    │ unchanged
+mcp-tool-injection │ no description holds steering wording         │ no description holds steering wording   │ unchanged
+llms_txt           │ llms.txt:                                     │ llms.txt:                               │ changed
+                   │   https://vellumtide.example/llms.txt,        │   https://vellumtide.example/llms.txt,  │
+                   │   14 links, 1 dead                            │   14 links                              │
+                   │   (https://vellumtide.example/docs/legacy-v0) │                                         │
+
+result
+  same plan, sax revision (0123abcd), models and probe targets (vellumtide.example, /docs,
+    api.vellumtide.example/v1, /mcp) · unknown: selected cases (both runs don't record it)
+  find (17 checks): 2 resolved · 0 still fail · 8 pass both · 6 not tested both · 1 now fails ·
+    facts: 2 changed, 8 unchanged
+  resolved means a deterministic check went fail → pass; it says nothing about whether agents find
+    vellumtide.example more often
+  use: 0 up · 0 down · 2 no clear change (Newcombe-Wilson 95% intervals over each case's graded
+    attempts)
+  evidence refs point into the newer run
+
+not tested  find: stale-pages (in the newer run, no deprecated phrases to look for) · find:
+            mcp-oauth-metadata, mcp-oauth-pkce, offline_access (in the newer run, the MCP server's
+            answers named no OAuth sign-in to read) · find: mcp-resulttype (in the newer run, the
+            probe's deadline passed before this check ran) · find: named (neither run has pick data)
+            · use: sign up (a test key was given) · the other cases, harnesses and repeats (a quick
+            run is a sample: sax test --full runs them) · pick (neither run ran it)
+
+next (available actions, with cost)
+command                                               │ what                                           │ cost
+──────────────────────────────────────────────────────┼────────────────────────────────────────────────┼────────────
+sax test find --out <dir>                             │ re-check find after your next change; then sax │ free
+                                                      │   report --compare runs/quick2 <dir>           │
+sax test use --full --harness claude-code --out <dir> │ a full run, with enough attempts to show use   │ est unknown
+  --max-usd <cap>                                     │   moving (--dry-run estimates it)              │
+sax report runs/quick2 --case <id>                    │ the full view of one case in the newer run     │ free
+compact view: -v adds facts and evidence and every check; --format json has everything
+exit 0

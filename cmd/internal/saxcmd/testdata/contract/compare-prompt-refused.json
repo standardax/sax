@@ -1,0 +1,29 @@
+{
+  "schema": "sax.error.v1",
+  "command": "sax report --compare runs/pick1 runs/pick2",
+  "sax_version": "(masked)",
+  "ok": false,
+  "exit": 2,
+  "data": null,
+  "error": {
+    "type": "usage",
+    "code": "U-NOT-COMPARABLE",
+    "message": "the pick prompt pick/esign-startup was asked in other words in runs/pick1 and runs/pick2: answers to other words don't say whether a change of yours moved pick",
+    "where": "pick/esign-startup",
+    "hints": [
+      "compare two pick runs of the same prompts: re-run sax test pick with the prompts of the run you compare it with"
+    ],
+    "exit": 2
+  },
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax test pick --full --harness claude-code,codex --out <dir> --max-usd <cap>",
+      "what": "a pick run of the newer run's prompts; then sax report --compare runs/pick2 <dir>",
+      "cost": {
+        "kind": "est",
+        "usd": 4.76
+      }
+    }
+  ]
+}

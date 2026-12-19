@@ -93,6 +93,39 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
   is the view of one case: its rows and the `attempts` table (each attempt's state, the basis of a pass in JSON,
   why, its folder), always the `-v` view. A pick study's folder prints its view once its builder is registered
   (above); a fix's prints as it always did for now.
+- **`sax report --compare <older> <newer>`** (`sax.compare.v1`) reads two run folders as they are (a `sax test find
+  --out` folder, a run of cases with its `find/probe.json`, a quick run's, a check's, a pick study's), needs no
+  config, runs and spends nothing, and compares each stage both ran; a stage one ran is `not tested`. Two folders
+  that share no stage are refused (`U-NOT-COMPARABLE`). A fix's folder, or a line with another of report's flags,
+  compares as it always did.
+  - find: each probe check matched by its ID, a case whichever run graded it, a failure that blocks nothing
+    included (a single run lists that among find's facts): its `change` is `resolved` (fail → pass), `now_fails`
+    (pass → fail), `unchanged`, or `not_compared` (graded in one run only); the stage row counts these cases.
+    `resolved` is said only of find's checks, which are deterministic, and the result says what it doesn't mean:
+    nothing about whether agents find the product more often. `result.find` tallies them (`not_compared` only when
+    some are). `fact_changes[]` (`{fact, older, newer, older_state, newer_state, change, evidence}`) compares
+    find's facts, llms.txt's state among them: `changed` or `unchanged` by their observed states when both runs
+    record one, else by their text. A `probe.json` an earlier sax wrote records none: a warning says its facts
+    compare by their text only and llms.txt's state isn't compared.
+  - pick: cells matched on study, prompt, harness, model, mode and web search (`result.matched_on`); a cell only
+    one run has is `not tested`, and cells that differ only in web search are a warning (a `pick.json` that
+    records no web search matches on the rest). A check's folder's pick share (`report.json`) isn't compared. A prompt asked in other words in the two runs (`pick.json`'s `prompt_sha256`,
+    else its answers' `classification.json`) is refused (`U-NOT-COMPARABLE`, naming the prompt). Each prompt
+    and harness, and `named` and `share`, carry the Newcombe-Wilson 95% interval of newer minus older over their
+    classified answers: `change` (and the interval's `reading`) is `up` or `down` only when it excludes 0, else
+    `no_clear_change`; never `resolved`.
+  - use: each case and harness, the same interval over its graded attempts; the stage rows' counts side by side,
+    `rates` with `older` and `newer`.
+  - `result.comparable[]` is `{what, same, older, newer}`, over what was compared, for `config_digest` (the
+    selection's case hashes; a quick run's is its sample's),
+    `plan`, `sax_rev`, `models`, `web_search`, `probe_targets` and `prompt_wording`, those that apply to the stages
+    compared; an empty side is unknown (an earlier sax didn't record it): `same` false, no warning. A sax revision,
+    models, web search or probe targets that differ are each a warning; a changed prompt is refused. A quick run on
+    either side is one warning: quick runs are too small to show pick or use moving. `result.evidence_in` is
+    `newer`: evidence points into the newer run.
+  - `next` offers a re-check only of a stage the newer run ran (it is the next compare's older run): `sax test
+    find --out <dir>`, `sax test pick --full … --out <dir> --max-usd <cap>`, a full `sax test use` (`--max-usd
+    <cap>`); and `sax report <newer> --case <id>` where `sax report` prints a case's view of that folder.
 - **`--dry-run`** on `sax test`, `sax test use`, `sax test pick` and `sax fix` (`sax.plan.v1`): `data.plan` holds
   each stage planned with its estimate and what it is priced from, the cases planned, the total under its cap
   (`cap_from`: `--max-usd`, quick's default, or the default cap) and, when the plan would use a live key, `key`
@@ -180,8 +213,8 @@ A list a command has is present, empty rather than null; a table a command doesn
 - `cases[]`: one row per real check or case, never a roll-up: no `*` in a `case`. `{case, stage, pass … not_tested, basis,
   state, rule, picks, reasons, facts, evidence, harnesses}`; `harnesses[]` are the same with `harness` in place of
   `case`. A pick prompt's `picks` is `{candidates: [{candidate, count}], none}`.
-- A compare's rows add `change` (`resolved`, `unchanged` or `now_fails` for a find check; `up`, `down` or
-  `no_clear_change` otherwise) and `interval`: `{older: {k, n}, newer: {k, n}, difference, ci95, method:
+- A compare's rows add `change` (`resolved`, `unchanged`, `now_fails` or `not_compared` for a find check; `up`,
+  `down` or `no_clear_change` otherwise) and `interval`: `{older: {k, n}, newer: {k, n}, difference, ci95, method:
   "Newcombe-Wilson", reading}`, the difference newer minus older, read `up` or `down` only when its 95% interval
   excludes 0. Pick results are never `resolved`. `fact_changes[]` compares find's facts.
 - `fix`'s `pairs[]` are `{pair, live, your_change, outcome, e, basis, facts, evidence}`; its `result` holds
