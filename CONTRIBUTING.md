@@ -98,8 +98,8 @@ An image's tag never names two builds. When what an image is built from changes 
 pull request: `IMAGE_REV` for the harness images, else the image's own tag variable, with the default that names it
 (the harness's `register.go` under `internal/harness`, `person.go`, `internal/sandbox`). Then run
 `go test ./images -run TestImageInputsMoveTheTag -update`, which records the new tag and inputs in `images/inputs.sum`;
-without the move that test fails. A harness version moves with its lockfile: `make -C images lock-<image>
-<VERSION_VAR>=<version>` (`latest-<image>` does both). Debian packages aren't pinned
+without the move that test fails. A harness version moves with its lockfile: `make -C images
+lock-<image> <VERSION_VAR>=<version>` (`latest-<image>` does both). Debian packages aren't pinned
 ([sandbox](docs/internals/sandbox.md)).
 
 ## Releasing

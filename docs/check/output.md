@@ -20,8 +20,8 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
     as is llms.txt's state (`llms_txt`); `pricing_text`, `openapi-findable` and `llms_txt` carry their structured
     `observed_state` ([what the probe observed](checks.md#what-the-probe-observed)), the others null.
   - `named` is a sub-row, not tested: it needs pick data.
-  - Evidence is `probe.json#N`, the request numbered N in the saved folder's `probe.json`, and only with `--out
-    <dir>`: with nothing saved, the probe ran in a temporary folder, and the output names no file in it.
+  - Evidence is `probe.json#N`, the request numbered N in the saved folder's `probe.json`, and only with
+    `--out <dir>`: with nothing saved, the probe ran in a temporary folder, and the output names no file in it.
   - `sax test <domain>` adds `data.brief`: `brief.json`'s whole content and `markdown`, `brief.md`'s text, so an
     agent can write `sax.yaml` with no `--out`. The text prints the brief after `next`: its first lines compact,
     the whole of it with `-v`.
@@ -77,10 +77,10 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
   - The header names the config (`(quick)` for a quick run), the harnesses, the run folder, what the runs spent,
     the estimate the run printed before it ran (`unknown` when it printed none or part of it was unknown) and the
     cap.
-  - `next`: for each case and harness with a failed attempt, `sax fix <case> --harness <h> --pages
-    <url-prefix>=<dir> --max-usd <cap>`, priced at twice the median of that case's runs on that harness here (what
-    a pair costs), for 8 to 20 pairs (`unknown` when no run's spend is known); and `sax report <folder> --case
-    <id>`.
+  - `next`: for each case and harness with a failed attempt, `sax fix <case> --harness <h>
+    --pages <url-prefix>=<dir> --max-usd <cap>`, priced at twice the median of that case's runs on that harness here (what
+    a pair costs), for 8 to 20 pairs (`unknown` when no run's spend is known); and `sax report <folder>
+    --case <id>`.
 - **`sax test`** on a config (quick, and `--full`): one output holding find's stage and checks, from the probe that
   runs first, and use's. The probe runs into a folder of its own; its `probe.json` is saved in the run folder as
   `find/probe.json` once use has run (evidence `find/probe.json#N`). The header names the stages that ran (`find,
@@ -123,8 +123,8 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
     either side is one warning: quick runs are too small to show pick or use moving. `result.evidence_in` is
     `newer`: evidence points into the newer run.
   - `next` offers a re-check only of a stage the newer run ran (it is the next compare's older run): `sax test
-    find --out <dir>`, `sax test pick --full … --out <dir> --max-usd <cap>`, a full `sax test use` (`--max-usd
-    <cap>`); and `sax report <newer> --case <id>` where `sax report` prints a case's view of that folder.
+    find --out <dir>`, `sax test pick --full … --out <dir> --max-usd <cap>`, a full `sax test use`
+    (`--max-usd <cap>`); and `sax report <newer> --case <id>` where `sax report` prints a case's view of that folder.
 - **`sax fix`** (`sax.fix.v1`), from the `fix.json` it wrote, else the `fix.partial.json` it saved before it stopped:
   - `pairs[]`: each pair in order, `live` and `your_change` (`pass`, `fail`, `void` for a run that couldn't be made
     or observed, `not_tested` for one never run), `outcome` (`change_better`, `live_better`, `both_pass`,
@@ -142,8 +142,8 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
     testable: …`, worded as fix's report says it) is a `warnings` entry and a line under the header.
   - The header names the case, `use`, the harness, the run folder, what the runs spent, the estimate (the
     recording run and 8 to `-n` pairs at fix's price per run) and the cap.
-  - `next`: `sax report <folder> --pair <n>`; when settled, `sax test use --full --harness <harnesses> --max-usd
-    <cap>`; when not settled, the same fix with `-n 40 --max-usd <cap>`, priced for 8 to 40 pairs.
+  - `next`: `sax report <folder> --pair <n>`; when settled, `sax test use --full --harness <harnesses>
+    --max-usd <cap>`; when not settled, the same fix with `-n 40 --max-usd <cap>`, priced for 8 to 40 pairs.
   - Without `--max-usd` (and without `-plan`), `sax fix` runs only its estimate and is refused `U-NEEDS-CAP` (exit
     2), naming what a pair costs and the range for 8 to `-n` pairs, with the line again with `--max-usd <cap>` and
     its `--dry-run`. `--dry-run`, `-h` and `-plan <file>` are exempt; fix's old form keeps its $10 default.
