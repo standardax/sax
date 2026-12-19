@@ -25,7 +25,8 @@ complete config that passes `sax config check`, with its reference.
   call under `exercise: run`; its reference is an `app.patch`.
 
 Copy the shape, never the values: the product in them is made up. Reading this from `sax help skill`, with no folder
-beside it? `sax help examples` prints the same three cases and their references.
+beside it? `sax help examples` prints the same three cases and their references; the build's starter app is only in the
+folder (`examples/build/repo/taskly/`).
 
 ## Config v2: sax.yaml
 

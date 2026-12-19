@@ -19,14 +19,11 @@ type File struct {
 }
 
 // worked are the worked examples, one of each shape: the folder, the example's name and its reference.
-var worked = []struct{ dir, example, ref, what string }{
-	{"read", "read-pass", "did-it-bounce", "a read-only question, proved by what the vendor answered the agent's own read"},
-	{"write", "write-state", "cancel-reminder", "a write, proved by the state change sax reads before and after"},
-	{"build", "build-pass", "verify-signup", "a build into a starter app, proved by the app's own call under `exercise: run`"},
+var worked = []struct{ dir, example, ref, repo, what string }{
+	{"read", "read-pass", "did-it-bounce", "", "a read-only question, proved by what the vendor answered the agent's own read"},
+	{"write", "write-state", "cancel-reminder", "", "a write, proved by the state change sax reads before and after"},
+	{"build", "build-pass", "verify-signup", "taskly", "a build into a starter app, proved by the app's own call under `exercise: run`"},
 }
-
-// starter is the build example's starter app, under examples/repo/.
-const starter = "taskly"
 
 // ExampleFolders are the worked examples as complete config folders, from the same sources `sax help examples`
 // prints: each folder's sax.yaml (the shared product and the one case), its reference, and the build's starter app,
@@ -76,8 +73,11 @@ func ExampleFolders() ([]File, error) {
 		if refs == 0 {
 			return nil, fmt.Errorf("the %s example has no reference %s", w.dir, w.ref)
 		}
-		if strings.Contains(ex, "repo: "+starter+"\n") {
-			err := fs.WalkDir(files, "examples/repo/"+starter, func(p string, d fs.DirEntry, err error) error {
+		if w.repo != "" {
+			if !strings.Contains(ex, "repo: "+w.repo+"\n") {
+				return nil, fmt.Errorf("the %s example doesn't name its starter %s", w.dir, w.repo)
+			}
+			err := fs.WalkDir(files, "examples/repo/"+w.repo, func(p string, d fs.DirEntry, err error) error {
 				if err != nil || d.IsDir() {
 					return err
 				}

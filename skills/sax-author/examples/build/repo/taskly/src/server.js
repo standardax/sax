@@ -21,15 +21,20 @@ function reply(res) {
 async function readJSON(req) {
   let text = '';
   for await (const chunk of req) text += chunk;
-  return text ? JSON.parse(text) : {};
+  try {
+    return text ? JSON.parse(text) : {};
+  } catch {
+    throw Object.assign(new Error('the body is not JSON'), { status: 400 });
+  }
 }
 
 createServer(async (req, res) => {
+  const path = new URL(req.url, 'http://localhost').pathname;
   try {
-    if (req.method === 'GET' && req.url === '/health') {
+    if (req.method === 'GET' && path === '/health') {
       return reply(res).status(200).json({ ok: true });
     }
-    if (req.method === 'POST' && req.url === '/signup') {
+    if (req.method === 'POST' && path === '/signup') {
       return await signup({ body: await readJSON(req) }, reply(res));
     }
     reply(res).status(404).json({ error: 'not found' });

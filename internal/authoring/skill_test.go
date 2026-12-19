@@ -111,7 +111,9 @@ func TestSkillExamples(t *testing.T) {
 			t.Errorf("%s/%s is out of date: go test ./internal/authoring -run TestSkill -update", ExamplesDir, f.Path)
 			continue
 		}
-		if st, err := os.Stat(full); err != nil || st.Mode().Perm()&0o111 != f.Mode&0o111 {
+		if st, err := os.Stat(full); err != nil {
+			t.Error(err)
+		} else if st.Mode().Perm()&0o111 != f.Mode&0o111 {
 			t.Errorf("%s/%s: mode %v, want %v: go test ./internal/authoring -run TestSkill -update", ExamplesDir, f.Path, st.Mode().Perm(), f.Mode)
 		}
 	}
@@ -131,6 +133,20 @@ func TestSkillExamples(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if *update { // folders a removed file leaves empty, deepest first
+		var dirs []string
+		_ = filepath.WalkDir(examplesDir, func(p string, d os.DirEntry, err error) error {
+			if err == nil && d.IsDir() && p != examplesDir {
+				dirs = append(dirs, p)
+			}
+			return err
+		})
+		for i := len(dirs) - 1; i >= 0; i-- {
+			if ents, err := os.ReadDir(dirs[i]); err == nil && len(ents) == 0 {
+				_ = os.Remove(dirs[i])
+			}
+		}
 	}
 	for _, shape := range []string{"read", "write", "build"} {
 		if !gen[shape+"/sax.yaml"] || !strings.Contains(mustSkill(t), "(examples/"+shape+"/sax.yaml)") {
