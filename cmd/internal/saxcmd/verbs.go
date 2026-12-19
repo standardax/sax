@@ -26,7 +26,7 @@ import (
 )
 
 // verbs are the first words of the command tree.
-var verbs = []string{"test", "fix", "report", "validate", "auth", "help", "config", "doctor", "instructions"}
+var verbs = []string{"test", "fix", "report", "validate", "auth", "help", "config", "doctor", "instructions", "key"}
 
 // stages are test's stages, in the order an agent goes through a product.
 var stages = []string{"find", "pick", "use"}

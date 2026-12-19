@@ -27,6 +27,7 @@ needing a config.
 | `sax config crawl`, `inventory` | a [crawl](crawl.md) and its saved inventory | crawl credits |
 | `sax config live-notice` | the live-key notice for a command's credentials and cap | nothing |
 | `sax auth mcp -out <ref> <url>` | signs in to an OAuth MCP server once | nothing |
+| `sax key upload --test <id> --env <VAR> --url <url>` | sends the test key in `$VAR` to a hosted free test's one-time upload link ([below](#sax-key-upload)) | nothing |
 
 Every command takes `--config` (default: the one config in the folder; a regular file: a pipe such as `<(jq ...)` or
 `/dev/stdin` is refused, for a v1 vendor.json too), `--sax-dir`, and its run's own flags directly, with no `--`. A
@@ -228,3 +229,19 @@ and writes no `probe.json`. It spends nothing: no model, no key, no judge.
 - Exit 0 read; 1 nothing could be read (the brief is still printed or written); 2 usage. It won't write over a file that's
   there without `-force`.
 
+
+## sax key upload
+
+A hosted free test that names a test key's variable (`key_env`) answers with a one-time `key_upload_url` and the
+command that uses it. Run it in the shell that holds the key:
+
+```
+sax key upload --test <test_id> --env ACME_TEST_KEY --url <key_upload_url>
+```
+
+sax reads the key from `$ACME_TEST_KEY` and sends it to the link, where it's sealed on arrival; it never prints the
+key, and the agent that started the test only names the variable. It refuses, before sending anything, a link that
+isn't https or doesn't name the test, an empty or too short variable, and a key shaped like a live (production) one
+(a `live` or `prod` segment in its first 32 characters, such as `sk_live_`): free tests take test keys only, and the
+service refuses a live key again. It sends no key it wasn't asked to, follows no redirect, and prints only whether the
+key was sealed and the hosts it may go to. The link works once and for an hour.
