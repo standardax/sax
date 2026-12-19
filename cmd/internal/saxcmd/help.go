@@ -48,7 +48,7 @@ var verbUsage = map[string]string{
   --out <dir>       where the run folder goes (paid tests always save one: sax-<stage>-<time> by default)
   --full            run everything (bare sax test)
   --dry-run         the plan and its cost; nothing runs
-  -v, --verbose     test find and test <domain>: every check, with its facts and evidence, and the whole brief
+  -v, --verbose     every row with its facts and evidence (test find, pick, <domain>, --dry-run); the whole brief
   --fail-on <metric>:max|min=<n>[%]   fail CI on a threshold (find.*, pick.*, use.*)
   sax test <stage> -h lists the stage's own flags.
 

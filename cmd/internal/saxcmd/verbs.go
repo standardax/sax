@@ -383,7 +383,7 @@ func (l lowering) translateTest(rest []string) (translation, error) {
 		}
 		t := translation{args: append(append([]string{"preference", "run"}, v.rest...), dir...), verbose: verbose}
 		if !help && !dry {
-			t.contract = contractTestPick // --dry-run keeps its estimate's output
+			t.contract = contractTestPick // --dry-run prints its plan (translate)
 		}
 		return t, nil
 	case stage == "use":
