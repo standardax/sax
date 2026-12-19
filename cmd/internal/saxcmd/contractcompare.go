@@ -86,6 +86,8 @@ type compareSide struct {
 	run       *useRun
 	reportRev string
 	pick      *runfiles.PickOutput
+	// checkPick: a check's folder whose report.json holds a pick share (no pick.json to compare).
+	checkPick bool
 }
 
 // name is the side's name in the text: the older or the newer run.
@@ -132,6 +134,7 @@ func readCompareSide(dir string) (*compareSide, error) {
 		if err != nil && !errors.Is(err, errNoData) {
 			return nil, err
 		}
+		s.checkPick = err == nil && slices.Contains(o.Data.Header.Stages, "pick")
 		if err == nil && slices.Contains(o.Data.Header.Stages, "use") {
 			u := clicontract.Output{Data: &clicontract.Data{}}
 			for _, st := range o.Data.Stages {
@@ -334,6 +337,8 @@ func (c *comparer) stageNotTested() {
 		case inA && inB:
 		case inA || inB:
 			out = append(out, clicontract.NotTested{What: s, Why: "only " + sideName(inA) + " ran it"})
+		case s == "pick" && (c.a.checkPick || c.b.checkPick):
+			out = append(out, clicontract.NotTested{What: s, Why: "a check's pick share (report.json) isn't compared: compare two pick study folders (sax test pick --out)"})
 		default:
 			out = append(out, clicontract.NotTested{What: s, Why: "neither run ran it"})
 		}
@@ -356,7 +361,7 @@ type sideFacts struct {
 }
 
 // facts reads what side s ran with, over the stages compared.
-func (s *compareSide) facts(stages []string) sideFacts {
+func (s *compareSide) facts(stages []string, pick *runfiles.PickOutput, keepCase func(string) bool) sideFacts {
 	var f sideFacts
 	var revs, models, webs []string
 	addTo := func(list *[]string, v string) {
@@ -371,6 +376,9 @@ func (s *compareSide) facts(stages []string) sideFacts {
 	if slices.Contains(stages, "use") {
 		if u := s.run; u != nil {
 			for _, a := range u.attempts {
+				if !keepCase(a.sum.Task) {
+					continue // a case the other run doesn't have isn't compared
+				}
 				addTo(&revs, a.run.Record.SaxRev)
 				if m := a.run.Record.Harness.Model; m != "" {
 					addTo(&models, a.run.Record.Harness.Name+" "+m)
@@ -393,15 +401,15 @@ func (s *compareSide) facts(stages []string) sideFacts {
 			addTo(&revs, s.reportRev)
 		}
 	}
-	if slices.Contains(stages, "pick") && s.pick != nil {
+	if slices.Contains(stages, "pick") && pick != nil {
 		runs := 0
-		for _, p := range s.pick.Plan {
+		for _, p := range pick.Plan {
 			runs += p.MinRuns
 		}
-		if len(s.pick.Plan) > 0 {
-			f.plan = joinNonEmpty("; ", f.plan, fmt.Sprintf("pick: %s, %s planned", plural(len(s.pick.Plan), "cell", "cells"), plural(runs, "run", "runs")))
+		if len(pick.Plan) > 0 {
+			f.plan = joinNonEmpty("; ", f.plan, fmt.Sprintf("pick: %s, %s planned", plural(len(pick.Plan), "cell", "cells"), plural(runs, "run", "runs")))
 		}
-		for _, x := range s.pick.Cells {
+		for _, x := range pick.Cells {
 			for _, r := range x.SaxRevs {
 				addTo(&revs, r)
 			}
@@ -487,7 +495,32 @@ func targetsText(t *probe.Targeted) string {
 
 // comparable fills result.comparable, its result line and the warnings for what differs.
 func (c *comparer) comparable(stages []string, pc *pickCompare) {
-	fa, fb := c.a.facts(stages), c.b.facts(stages)
+	var pa, pb *runfiles.PickOutput
+	if pc != nil {
+		pa, pb = pc.matched[0], pc.matched[1]
+	}
+	inBoth := func(x string) bool {
+		has := func(s *compareSide) bool {
+			return s.use != nil && slices.ContainsFunc(s.use.Data.Cases, func(r clicontract.CaseRow) bool { return r.Case == x })
+		}
+		return has(c.a) && has(c.b)
+	}
+	fa, fb := c.a.facts(stages, pa, inBoth), c.b.facts(stages, pb, inBoth)
+	if pc != nil && len(pc.webDiffer) > 0 {
+		// The compared cells share their web search; cells that differ only in it are said here.
+		var o, n []string
+		for _, w := range pc.webDiffer {
+			if !slices.Contains(o, w[0]) {
+				o = append(o, w[0])
+			}
+			if !slices.Contains(n, w[1]) {
+				n = append(n, w[1])
+			}
+		}
+		slices.Sort(o)
+		slices.Sort(n)
+		fa.web, fb.web = strings.Join(o, ", "), strings.Join(n, ", ")
+	}
 	type item struct {
 		what, label string
 		o, n        string
@@ -497,7 +530,7 @@ func (c *comparer) comparable(stages []string, pc *pickCompare) {
 	uses, picks, finds := slices.Contains(stages, "use"), slices.Contains(stages, "pick"), slices.Contains(stages, "find")
 	var items []item
 	if uses {
-		items = append(items, item{what: "config_digest", label: "config", o: fa.config, n: fb.config, show: true})
+		items = append(items, item{what: "config_digest", label: "selected cases", o: fa.config, n: fb.config, show: true})
 	}
 	if uses || picks {
 		items = append(items, item{what: "plan", label: "plan", o: fa.plan, n: fb.plan})
@@ -510,7 +543,7 @@ func (c *comparer) comparable(stages []string, pc *pickCompare) {
 	}
 	if picks {
 		items = append(items, item{what: "web_search", label: "web search", o: fa.web, n: fb.web,
-			warn: "it moves what agents find and pick"})
+			warn: "cells that differ in it aren't compared: it moves what agents find and pick"})
 	}
 	if finds {
 		items = append(items, item{what: "probe_targets", label: "probe targets", o: fa.targets, n: fb.targets, show: true,
@@ -583,12 +616,13 @@ func andList(xs []string) string {
 func (c *comparer) next(stages []string, pc *pickCompare) []clicontract.Next {
 	var out []clicontract.Next
 	nb := shellWord(c.b.dir)
+	cfg := configFlag(c.r.line.shown)
 	if slices.Contains(stages, "find") {
-		out = append(out, clicontract.Next{Command: "sax test find --out <dir>",
+		out = append(out, clicontract.Next{Command: "sax test find" + cfg + " --out <dir>",
 			What: "re-check find after your next change; then sax report --compare " + nb + " <dir>", Cost: clicontract.Free()})
 	}
 	if pc != nil {
-		v := pickView{dir: c.b.dir, out: c.b.pick}
+		v := pickView{dir: c.b.dir, out: c.b.pick, line: c.r.line}
 		n := v.next(pickHarnesses(c.b.pick))[0]
 		n.What = "re-check pick: more answers to compare; then sax report --compare " + nb + " <dir>"
 		out = append(out, n)
@@ -602,9 +636,9 @@ func (c *comparer) next(stages []string, pc *pickCompare) []clicontract.Next {
 		if hs != "" {
 			harness = shellWord(hs)
 		}
-		cmd := "sax test use --full --harness " + harness + " --out <dir> " + clicontract.CapFlag
+		cmd := "sax test use --full --harness " + harness + cfg + " --out <dir> " + clicontract.CapFlag
 		if c.b.kind == folderCheck {
-			cmd = "sax test --full --harness " + harness + " --out <dir> " + clicontract.CapFlag
+			cmd = "sax test --full --harness " + harness + cfg + " --out <dir> " + clicontract.CapFlag
 		}
 		cost := clicontract.Unknown()
 		if u := c.b.run; u != nil && !u.spendUnknown && u.spent > 0 && !c.b.quick {

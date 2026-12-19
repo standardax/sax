@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -341,5 +342,64 @@ func TestCompareOldFormsUnchanged(t *testing.T) {
 		if len(*ran) != 1 || !strings.Contains(strings.Join((*ran)[0].Args, " "), "-compare runs/find1 runs/find2") {
 			t.Errorf("%v: ran %v, stderr %s", line, *ran, errb.String())
 		}
+	}
+}
+
+// TestComparePickMatching: a pick.json that records no web search (an earlier sax) matches on
+// the rest; cells whose web search differs aren't compared, and the difference is a warning; a
+// prompt wording only one run records is unknown on that run's side alone; next keeps --config.
+func TestComparePickMatching(t *testing.T) {
+	inSuiteFolder(t)
+	writePickFixture(t, "runs/pick1")
+	editPick(t, "runs/pick1", func(out *runfiles.PickOutput) {
+		for i := range out.Cells {
+			out.Cells[i].WebSearch = ""
+		}
+	})
+	writePickFixture(t, "runs/pick2")
+	editPick(t, "runs/pick2", func(out *runfiles.PickOutput) {
+		for i := range out.Cells {
+			out.Cells[i].PromptSHA256 = promptSHA("runs/pick2", out.Cells[i])
+		}
+	})
+	if err := os.RemoveAll("runs/pick1/pick_vellumtide"); err != nil { // no classification.json: the older wording unknown
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	if code := entry(context.Background(), []string{"--format", "json", "report", "--compare", "runs/pick1", "runs/pick2", "--config", "sax.yaml"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d %s", code, errb.String())
+	}
+	env := oneObject(t, out.String())
+	got := map[string]clicontract.Comparison{}
+	for _, c := range env.Data.Result.Comparable {
+		got[c.What] = c
+	}
+	if w := got["prompt_wording"]; w.Older != "" || w.Newer == "" {
+		t.Errorf("prompt wording: %+v", w)
+	}
+	if len(env.Data.Cases) != 2 || len(env.Warnings) != 0 {
+		t.Errorf("cases %d, warnings %q", len(env.Data.Cases), env.Warnings)
+	}
+	if !strings.Contains(env.Next[0].Command, "--config sax.yaml") {
+		t.Errorf("next %q", env.Next[0].Command)
+	}
+
+	editPick(t, "runs/pick1", func(out *runfiles.PickOutput) {
+		for i := range out.Cells {
+			out.Cells[i].WebSearch = "on"
+			if out.Cells[i].Prompt == "esign-startup" {
+				out.Cells[i].WebSearch = "off"
+			}
+		}
+	})
+	out.Reset()
+	errb.Reset()
+	if code := entry(context.Background(), []string{"--format", "json", "report", "--compare", "runs/pick1", "runs/pick2"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d %s", code, errb.String())
+	}
+	env = oneObject(t, out.String())
+	if len(env.Data.Cases) != 1 || env.Data.Cases[0].Case != "pick/offer-letters" ||
+		!slices.ContainsFunc(env.Warnings, func(w string) bool { return strings.HasPrefix(w, "web search differs: off → on") }) {
+		t.Errorf("cases %+v, warnings %q", env.Data.Cases, env.Warnings)
 	}
 }

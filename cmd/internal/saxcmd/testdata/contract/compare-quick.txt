@@ -52,7 +52,7 @@ llms_txt           │ llms.txt:                                     │ llms.tx
 
 result
   same plan, sax revision (0123abcd), models and probe targets (vellumtide.example, /docs,
-    api.vellumtide.example/v1, /mcp) · unknown: config (both runs don't record it)
+    api.vellumtide.example/v1, /mcp) · unknown: selected cases (both runs don't record it)
   find (17 checks): 2 resolved · 0 still fail · 8 pass both · 6 not tested both · 1 now fails ·
     facts: 2 changed, 8 unchanged
   resolved means a deterministic check went fail → pass; it says nothing about whether agents find

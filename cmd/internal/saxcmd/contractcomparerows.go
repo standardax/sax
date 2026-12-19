@@ -200,10 +200,14 @@ type pickCompare struct {
 	cases []clicontract.CaseRow
 	lines []string
 	// wording is each run's digest of its matched cells' prompts, "" when unknown; unknown how
-	// many cells' wording isn't recorded.
+	// many of each run's matched cells don't record their wording.
 	wording [2]string
-	unknown int
+	unknown [2]int
 	cells   int
+	// matched are each run's pick.json with only the matched cells; webDiffer the web search of
+	// cells matched on all else, older and newer, that differ.
+	matched   [2]*runfiles.PickOutput
+	webDiffer [][2]string
 }
 
 // matchedPick is out with only the cells (and the plan of the cells) keep keeps.
@@ -258,11 +262,14 @@ func promptSHA(dir string, x runfiles.PickCell) string {
 // compares the rest.
 func (c *comparer) comparePick() (*pickCompare, error) {
 	pa, pb := c.a.pick, c.b.pick
+	// Matched on everything but web search first: a cell whose web search one run doesn't record
+	// (a pick.json from before it) matches, unknown; one whose web search differs doesn't.
+	noWeb := func(x runfiles.PickCell) pickKey { k := keyOfCell(x); k.web = ""; return k }
 	inB := map[pickKey]runfiles.PickCell{}
 	for _, x := range pb.Cells {
-		inB[keyOfCell(x)] = x
+		inB[noWeb(x)] = x
 	}
-	matched := map[pickKey]bool{}
+	matched := [2]map[pickKey]bool{{}, {}}
 	var only [2][]string
 	label := func(x runfiles.PickCell) string {
 		return fmt.Sprintf("pick/%s on %s, %s", x.Prompt, runfiles.PickColumn(x.Harness, x.RunnerModel), x.Mode)
@@ -271,34 +278,41 @@ func (c *comparer) comparePick() (*pickCompare, error) {
 	var differ []string
 	var digests [2][]string
 	for _, x := range pa.Cells {
-		k := keyOfCell(x)
+		k := noWeb(x)
 		y, ok := inB[k]
+		if ok && x.WebSearch != y.WebSearch && x.WebSearch != "" && y.WebSearch != "" {
+			pc.webDiffer = append(pc.webDiffer, [2]string{x.WebSearch, y.WebSearch})
+			ok = false
+		}
 		if !ok {
 			only[0] = append(only[0], label(x))
 			continue
 		}
-		matched[k] = true
+		matched[0][keyOfCell(x)], matched[1][keyOfCell(y)] = true, true
 		pc.cells++
 		sa, sb := promptSHA(c.a.dir, x), promptSHA(c.b.dir, y)
-		switch {
-		case sa == "" || sb == "":
-			pc.unknown++
-		case sa != sb:
+		if sa == "" {
+			pc.unknown[0]++
+		}
+		if sb == "" {
+			pc.unknown[1]++
+		}
+		if sa != "" && sb != "" && sa != sb {
 			if l := "pick/" + x.Prompt; !slices.Contains(differ, l) {
 				differ = append(differ, l)
 			}
 		}
-		id := fmt.Sprintf("%s\x00%s\x00%s\x00%s\x00%s\x00%s\x00%s", k.study, k.segment, k.prompt, k.harness, k.runner, k.mode, k.web)
+		id := fmt.Sprintf("%s\x00%s\x00%s\x00%s\x00%s\x00%s", k.study, k.segment, k.prompt, k.harness, k.runner, k.mode)
 		digests[0] = append(digests[0], id+"\x00"+sa)
 		digests[1] = append(digests[1], id+"\x00"+sb)
 	}
 	for _, y := range pb.Cells {
-		if !matched[keyOfCell(y)] {
+		if !matched[1][keyOfCell(y)] {
 			only[1] = append(only[1], label(y))
 		}
 	}
 	if len(differ) > 0 {
-		v := pickView{dir: c.b.dir, out: pb}
+		v := pickView{dir: c.b.dir, out: pb, line: c.r.line}
 		next := v.next(pickHarnesses(pb))[:1]
 		next[0].What = "a pick run of the newer run's prompts; then sax report --compare " + shellWord(c.b.dir) + " <dir>"
 		what := "the pick prompt " + differ[0] + " was"
@@ -318,17 +332,18 @@ func (c *comparer) comparePick() (*pickCompare, error) {
 			c.notTested = append(c.notTested, clicontract.NotTested{What: strings.Join(rows, ", "), Why: "only " + sideName(i == 0) + " asked it"})
 		}
 	}
-	keep := func(k pickKey) bool { return matched[k] }
 	for i, ds := range digests {
-		if pc.unknown > 0 {
-			break
+		if pc.unknown[i] > 0 {
+			continue
 		}
 		slices.Sort(ds)
 		sum := sha256.Sum256([]byte(strings.Join(ds, "\n")))
 		pc.wording[i] = "sha256 " + hex.EncodeToString(sum[:])[:12]
 	}
-	va := pickView{dir: c.a.dir, out: matchedPick(pa, keep)}
-	vb := pickView{dir: c.b.dir, out: matchedPick(pb, keep)}
+	pc.matched[0] = matchedPick(pa, func(k pickKey) bool { return matched[0][k] })
+	pc.matched[1] = matchedPick(pb, func(k pickKey) bool { return matched[1][k] })
+	va := pickView{dir: c.a.dir, out: pc.matched[0]}
+	vb := pickView{dir: c.b.dir, out: pc.matched[1]}
 	oa, err := va.output("")
 	if err != nil {
 		return nil, err
@@ -344,8 +359,8 @@ func (c *comparer) comparePick() (*pickCompare, error) {
 	c.result.Pick = &rd
 	c.result.MatchedOn = []string{"study", "prompt", "harness", "model", "mode", "web search"}
 	wording := "prompt wording same (a changed prompt is refused)"
-	if pc.unknown > 0 {
-		wording = fmt.Sprintf("prompt wording unknown for %d of %d cells (their pick.json and answers don't record it)", pc.unknown, pc.cells)
+	if u := max(pc.unknown[0], pc.unknown[1]); u > 0 {
+		wording = fmt.Sprintf("prompt wording unknown for %d of %d cells (a pick.json and its answers don't record it)", u, pc.cells)
 	}
 	n := "per prompt"
 	ns := map[[2]int]bool{}

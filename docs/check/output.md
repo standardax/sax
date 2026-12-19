@@ -108,14 +108,16 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
     record one, else by their text. A `probe.json` an earlier sax wrote records none: a warning says its facts
     compare by their text only and llms.txt's state isn't compared.
   - pick: cells matched on study, prompt, harness, model, mode and web search (`result.matched_on`); a cell only
-    one run has is `not tested`. A prompt asked in other words in the two runs (`pick.json`'s `prompt_sha256`,
+    one run has is `not tested`, and cells that differ only in web search are a warning (a `pick.json` that
+    records no web search matches on the rest). A check's folder's pick share (`report.json`) isn't compared. A prompt asked in other words in the two runs (`pick.json`'s `prompt_sha256`,
     else its answers' `classification.json`) is refused (`U-NOT-COMPARABLE`, naming the prompt). Each prompt
     and harness, and `named` and `share`, carry the Newcombe-Wilson 95% interval of newer minus older over their
     classified answers: `change` (and the interval's `reading`) is `up` or `down` only when it excludes 0, else
     `no_clear_change`; never `resolved`.
   - use: each case and harness, the same interval over its graded attempts; the stage rows' counts side by side,
     `rates` with `older` and `newer`.
-  - `result.comparable[]` is `{what, same, older, newer}` for `config_digest` (the selection's case hashes),
+  - `result.comparable[]` is `{what, same, older, newer}`, over what was compared, for `config_digest` (the
+    selection's case hashes; a quick run's is its sample's),
     `plan`, `sax_rev`, `models`, `web_search`, `probe_targets` and `prompt_wording`, those that apply to the stages
     compared; an empty side is unknown (an earlier sax didn't record it): `same` false, no warning. A sax revision,
     models, web search or probe targets that differ are each a warning; a changed prompt is refused. A quick run on
