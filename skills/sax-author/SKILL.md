@@ -87,6 +87,9 @@ More: `sax help brief`.
 - Start with `version: 2`, the product and its `api`; then cases, facts, guards, references.
 - No anchors, aliases, merge keys or tags; quote any value that starts with `{{` or could read as a number or a
   boolean.
+- A key the agent trades for a token (OAuth client credentials: a client ID and secret) goes in `keys:` as one key with
+  both parts, a `placement` for each, and `flow: {client_credentials: {token_url: host/path}}`; never in `api:`
+  (`sax help config`, "OAuth client credentials").
 - `config check --fix` makes mechanical fixes only; it never touches a key's class, a secret, guards, `allow`, `expect_errors` or a proof fact.
 
 More: `sax help config`.

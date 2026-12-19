@@ -568,3 +568,33 @@ func TestStepIssuedBytesBounded(t *testing.T) {
 		t.Errorf("35,000 characters issued: %v", err)
 	}
 }
+
+// A token_url that doesn't read is reported once: not again as "needs one token_url" nor at each step that asks for
+// its token. Templates in v2 spelling in a step get the v1 spelling to write.
+func TestStepTokenURLAndTemplatesOnce(t *testing.T) {
+	withLoopback(t)
+	allowLoopback = false
+	_, err := Parse([]byte(`{
+	  "product": "Acme Pay", "domains": ["pay.example"], "home": "https://pay.example/", "docs": ["https://docs.pay.example/"],
+	  "credentials": [
+	    {"name": "pay", "secrets": {"id": "I", "secret": "S"}, "agent_env": {"id": "I", "secret": "S"},
+	     "placement": {"id": ["basic:user"], "secret": ["basic:password"]}, "scope": ["api.pay.example/*"],
+	     "flow": {"client_credentials": {"token_url": "http://auth.pay.example/token"}}}
+	  ],
+	  "cases": [{"id": "use/x", "wordings": [{"id": "t", "text": "x"}], "world": {"setup": [
+	    {"name": "a", "credential": "pay", "method": "POST", "url": "https://api.pay.example/v1/a/{{setup.job_id}}", "auth": {"client_credentials": {}},
+	     "json": {"ref": "run-{{run.id}}", "on": "{{run.date}}"}, "headers": {"X-Job": "{{setup.job_id}}"}}
+	  ]}, "checks": [{"require": {"exists": {"requests": {}}}}]}]
+	}`), "/suite/vendor.json", nil)
+	got := problems(err)
+	for _, want := range []string{"without the scheme", `write {{state "job_id"}}`, "write {{runid}}", "write {{run_date}}", "a saved value can't go in a header"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("got %s\nwant %s", got, want)
+		}
+	}
+	for _, not := range []string{"needs one token_url", "is a pattern: a step needs the exact URL"} {
+		if strings.Contains(got, not) {
+			t.Errorf("got %s\nwant no %s", got, not)
+		}
+	}
+}

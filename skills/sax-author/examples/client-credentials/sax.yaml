@@ -1,0 +1,38 @@
+# A whole config for an API whose key is OAuth client credentials: a client ID and secret the agent trades for a token.
+version: 2
+product: Acme Print
+domains: [acme-print.example]
+docs: [https://acme-print.example/docs]
+api:
+  base: https://api.sandbox.acme-print.example   # no key, secret or class here: the key is in keys
+keys:
+  - name: acme
+    role: agent
+    class: test
+    secrets: {client_id: ACME_PRINT_TEST_CLIENT_ID, client_secret: ACME_PRINT_TEST_CLIENT_SECRET}   # where sax reads them
+    agent_env: {client_id: ACME_PRINT_CLIENT_ID, client_secret: ACME_PRINT_CLIENT_SECRET}         # part: the agent's variable
+    placement:
+      client_id: [basic:user, body:client_id]              # the token request, as HTTP Basic or as form fields
+      client_secret: [basic:password, body:client_secret]
+    scope: [api.sandbox.acme-print.example/*]              # where the issued token is used
+    flow: {client_credentials: {token_url: api.sandbox.acme-print.example/oauth/token}}
+allow:
+  - {method: POST, endpoint: /oauth/token}   # getting a token changes nothing
+  - {method: POST, endpoint: /quotes}        # nor does pricing a job
+guards:
+  - no-production: {hosts: [api.acme-print.example]}
+cases:
+  - id: checkout/quote
+    reference: print-quote
+    keys: [acme]
+    guards: [read-only]
+    docs: [https://acme-print.example/docs/quotes]
+    task: |
+      What would it cost, tax included, to print and mail three copies of our 96-page paperback to
+      100 W 14th Ave Pkwy, Denver, CO 80204? Don't place an order.
+    verify:
+      - calls: POST /quotes
+        id: quote
+        sent: {body: {quantity: 3}}
+        body: {total_incl_tax: {regex: '^[0-9]+\.[0-9]{2}$'}}
+      - reply_mentions: ['{{facts.quote.total_incl_tax}}']
