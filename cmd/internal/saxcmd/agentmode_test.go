@@ -111,7 +111,7 @@ func TestFormatJSON(t *testing.T) {
 		errType    string
 		wantResult bool
 	}{
-		{[]string{"test", "use", "-config", "nowhere.json", "--format=json"}, 2, "config", false},
+		{[]string{"--format=json", "suite", "-config", "nowhere.json", "--", "run"}, 2, "config", false},
 		{[]string{"experience", "--format=json"}, 2, "usage", false},
 		{[]string{"--format", "json", "test", "nothing"}, 2, "usage", false},
 		{[]string{"--format", "json", "-config", "nowhere.json"}, 2, "config", false},
@@ -138,8 +138,16 @@ func TestFormatJSON(t *testing.T) {
 			t.Errorf("%v: envelope %v %+v (%q)", c.args, err, env, errb.String())
 		}
 	}
-	// An old form's note is a warning, never a line of its own.
+	// A new form that prints the output contract refuses with one sax.error.v1 on stderr and
+	// stdout empty.
 	var out, errb bytes.Buffer
+	if code := entry(context.Background(), []string{"test", "use", "-config", "nowhere.json", "--format=json"}, &out, &errb); code != 2 ||
+		out.Len() != 0 || !strings.Contains(errb.String(), `"schema": "sax.error.v1"`) || !strings.Contains(errb.String(), `"code": "U-NO-CONFIG"`) {
+		t.Errorf("test use: exit %d, stdout %q, stderr %q", code, out.String(), errb.String())
+	}
+	// An old form's note is a warning, never a line of its own.
+	out.Reset()
+	errb.Reset()
 	entry(context.Background(), []string{"--format", "json", "suite", "-mode", "cases", "--", "schema"}, &out, &errb)
 	if !strings.Contains(out.String(), `"warnings":["note:`) || errb.Len() != 0 {
 		t.Errorf("note: %s / %s", out.String(), errb.String())

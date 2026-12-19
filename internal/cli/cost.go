@@ -112,10 +112,16 @@ func (c CostFlags) Capped(s *suite.Suite) *suite.Suite {
 // or an agent detected): every question is the refusal that names the flag answering it (-yes).
 const NonInteractiveEnv = "SAX_NON_INTERACTIVE"
 
-// interactive says whether stdin and stderr are terminals and no one said otherwise: a person can
-// answer.
+// StderrTerminalEnv, set to 1 by a command that captures its own stderr while showing it, as it
+// runs, on a terminal a person watches (the output contract's new forms, in text), says that
+// stderr is that terminal: a question asked on it is read.
+const StderrTerminalEnv = "SAX_STDERR_TERMINAL"
+
+// interactive says whether stdin and stderr are terminals (stderr: or StderrTerminalEnv says it is
+// shown on one) and no one said otherwise: a person can answer.
 func interactive() bool {
-	return os.Getenv(NonInteractiveEnv) != "1" && Terminals(os.Stdin, os.Stderr)
+	return os.Getenv(NonInteractiveEnv) != "1" &&
+		(Terminals(os.Stdin, os.Stderr) || os.Getenv(StderrTerminalEnv) == "1" && Terminals(os.Stdin, os.Stdin))
 }
 
 // Terminals says whether in and out are Terminals: character devices, and in isn't /dev/null

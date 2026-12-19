@@ -65,6 +65,34 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
   lands; until then `sax report` on a pick folder prints as before): the same view of a saved pick run (the header names the folder,
   nothing saved or spent; the pick stage's fact says what the run spent); `--case pick/<id>` adds every answer of
   that case as an attempt (its folder, its pick, what it said), always `-v`.
+- **`sax test use`** (`--full`, `--keyless`, `--no-account`; `sax.test.v1`), from the run folder it wrote
+  (`selection.json` and each attempt's record and verdict):
+  - The `use` stage row counts the attempts (`tested` is `N attempts, M cases`): `pass`, `fail`, `void`,
+    `not_graded`, and `not_tested` for the planned attempts never made. Its sub-rows: `sign up` (not tested when a
+    test key was given), `connect` (graded attempts; a fail never carried the key to the API), `the work` (the
+    graded attempts' passes and fails) and `rates` (`fail k/n`; `fail_rate`, `pass_rate` and `fact_pass_rate`, the
+    last in JSON only). A keyless run's attempts are `not_graded`: it reaches a first call at most.
+  - Each case is one row under its real ID, with a row per harness; on `-v` a harness row's facts are its
+    attempts that didn't pass, each named by its folder under the case's (`codex/1`) with why its state is what it
+    is, and its evidence those folders.
+  - The header names the config (`(quick)` for a quick run), the harnesses, the run folder, what the runs spent,
+    the estimate the run printed before it ran (`unknown` when it printed none or part of it was unknown) and the
+    cap.
+  - `next`: for each case and harness with a failed attempt, `sax fix <case> --harness <h> --pages
+    <url-prefix>=<dir> --max-usd <cap>`, priced at twice the median of that case's runs on that harness here (what
+    a pair costs), for 8 to 20 pairs (`unknown` when no run's spend is known); and `sax report <folder> --case
+    <id>`.
+- **`sax test`** on a config (quick, and `--full`): one output holding find's stage and checks, from the probe that
+  runs first, and use's. The probe runs into a folder of its own; its `probe.json` is saved in the run folder as
+  `find/probe.json` once use has run (evidence `find/probe.json#N`). The header names the stages that ran (`find,
+  use`); `not_tested` says pick runs with `sax test pick`. On a vendor.json of tasks, `sax test` is the check,
+  built from what it wrote: find from its `probe.json`, use and pick from `report.json`'s summary by stage.
+- **`sax report <folder>`** (`sax.report.v1`) reads a run folder as it is, by what it holds, and spends nothing: a
+  run of cases (a quick run's too: its `quick.json` says so, no flag needed) prints the tables `sax test use`
+  printed, with find's when the folder has `find/probe.json`; a check's folder prints `sax test`'s. `--case <id>`
+  is the view of one case: its rows and the `attempts` table (each attempt's state, the basis of a pass in JSON,
+  why, its folder), always the `-v` view. A pick study's folder prints its view once its builder is registered
+  (above); a fix's prints as it always did for now.
 - **`--dry-run`** on `sax test`, `sax test use`, `sax test pick` and `sax fix` (`sax.plan.v1`): `data.plan` holds
   each stage planned with its estimate and what it is priced from, the cases planned, the total under its cap
   (`cap_from`: `--max-usd`, quick's default, or the default cap) and, when the plan would use a live key, `key`
@@ -87,7 +115,13 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
 
 `-v` (`--verbose`, before or after the command) is these commands' verbose view; on a command that doesn't print
 the contract yet it is refused before anything runs, except as that command's own flag (an old form's `-v` is
-unchanged). `--quick` and `--fail-on` lines keep the form's earlier output for now.
+unchanged).
+
+`--fail-on` (and `--quick`) on `sax test` and `sax test use` print the contract too: each threshold is in
+`data.result.thresholds[]` (`{metric, max|min, value, num, den, broke}`, and `not_judged` saying why when too
+little was graded to judge it), use's coverage in `data.result.coverage`, and a threshold that broke or couldn't be
+judged is the error on the same object (`T-FAIL-ON`, exit 4; `T-UNJUDGED`, exit 5). The text says each threshold
+under `result`. Nothing goes to stderr under `--format json`.
 
 When sax can't build a command's result from what it wrote, the command's earlier output is printed instead, with
 a warning, so no result is lost.
@@ -154,7 +188,9 @@ A list a command has is present, empty rather than null; a table a command doesn
   `direction` (`better`, `worse`, `not_settled`), `settled`, `not_testable`, `partial`, the e-value and its stopping
   rule, each arm's passes, the discordant pairs, the change and `pages_exposure`.
 - `result.thresholds[]` and `result.coverage` are `--fail-on`'s; a broken threshold is the envelope's error
-  (`T-FAIL-ON`, exit 4).
+  (`T-FAIL-ON`, exit 4), one that couldn't be judged `T-UNJUDGED` (exit 5), its `not_judged` saying why.
+- `attempts[]` (`sax report --case`): `{attempt, state, basis, facts, evidence}`, `basis` a pass's (`fact`,
+  `judge_dependent`, `judge_only`) or null.
 - `approval`: what a person must answer before the command runs: `{kind, notice, notice_hash, required_flags,
   codes, est, cap_flag}`, the exact notice and the flags that answer it (`-approve <code>`, never an approval
   code's code). Its `kind` is `spend`, `live_notice`, `approval_code` or `prices` (`accountless` is reserved: no

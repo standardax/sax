@@ -15,9 +15,9 @@ needing a config.
 | `sax test` | every stage the config runs, quick unless `--full` ([below](#sax-test)) | the estimate |
 | `sax test find` | the static probe: a case per check, printed ([output](output.md#commands-that-print-it); `--out <dir>` saves its run folder) | nothing |
 | `sax test pick` | the pick study: open prompts and head-to-heads, a case per prompt ([output](output.md#commands-that-print-it)) | models |
-| `sax test use [--keyless\|--no-account]` | a config's cases, or a vendor.json's tasks with the key; without a key; without an account | models, the product |
+| `sax test use [--full] [--keyless\|--no-account]` | a config's cases, or a vendor.json's tasks with the key (`--full`: every case); without a key; without an account | models, the product |
 | `sax fix <case> [change flags]` | paired runs of live and your change on one case, until the result is settled ([fix](fix.md)) | models, the product |
-| `sax report <folder>`, `--compare <older> <newer>`, `--outcomes` | what a test found; two run folders compared; the cases' outcomes | nothing |
+| `sax report <folder> [--case <id>]`, `--compare <older> <newer>`, `--outcomes` | what a test found (a quick run's folder too), one case's attempts; two run folders compared; the cases' outcomes | nothing |
 | `sax report <folder> --rebuild`, `--regrade` | a check's report written again; a saved run graded again (`--case <id>` for one case's run) | `--regrade` only |
 | `sax validate`, `--live`, `--judges`, `--examples`, `--autofix`, `--accept <folder>` | [the config's checks](config-suites.md) offline, against the product, of the judges; its examples; what config check can fix; accepting a reviewed run | `--live`, `--judges` |
 | `sax doctor [--for find\|pick\|use]` | what a test needs, checked ([below](#for-agents-and-ci)) | nothing |
@@ -45,13 +45,21 @@ config (a `sax.yaml`, or a vendor.json with `cases`) runs its cases; a vendor.js
 Bare `sax test` runs every stage the config runs in one go, **quick unless `--full`**, and says so first:
 
 - A vendor.json of tasks: the full check below, quick: the probe, then one keyless run of each task with one agent
-  (the first of Claude Code, Codex and agy whose key is set, named in the note), capped at $5 unless `--max-usd` says
-  otherwise; the pick study is left to `sax test pick`. A quick test refuses `-n`, `-case`, `-id`, `-all`, `-harness`,
-  `-tag` and `-label`: give `--full` to run everything as you say, or test one stage. `sax test --full` is the full
-  check: the probe, keyless runs of the tasks and the pick study (`-keyed`: with the key).
-- A config: find's free probe, printed, then use's [quick run](#a-quick-first-run) of its cases (`--full`: every case,
-  as `sax test use`); its pick study runs on its own (`sax test pick`). Under `--format json` find is left to
-  `sax test find`. The exit is the worse of the two: 1 over 2 over 3.
+  (`--harness`'s one, else the quick harness below, named in the note), capped at $5 unless `--max-usd` says
+  otherwise; the pick study is left to `sax test pick`. A quick test refuses `-n`, `-case`, `-id`, `-all`,
+  `-tag` and `-label`, and `--harness` naming several: give `--full` to run everything as you say, or test one stage.
+  `sax test --full` is the full check: the probe, keyless runs of the tasks and the pick study (`-keyed`: with the
+  key), on the default harnesses whose keys are set unless `--harness` names them.
+- A config: find's free probe, then use's [quick run](#a-quick-first-run) of its cases on one harness (`--full`:
+  every case, as `sax test use --full`); its pick study runs on its own (`sax test pick`). The exit is the worse of
+  the two: 1 over 2 over 3. It prints [the output contract](output.md#commands-that-print-it): one output holding
+  both stages, under `--format json` one object; find's `probe.json` is saved in the run folder as
+  `find/probe.json` once use has run.
+- Quick's one harness: `--harness`'s; else, when the config's `sax.lock` pins harnesses, the first of them whose key
+  is set (Claude Code, Codex, agy, then the rest by name), else the first of them; else the first of Claude Code,
+  Codex and agy whose key is set, else Claude Code. The header names it.
+- `--full` on a config, and `sax test use --full`, run the harnesses `--harness` names, else those `sax.lock` pins;
+  with neither, they're refused (`U-NEEDS-HARNESS`, exit 2), naming the harnesses whose keys are set.
 
 `sax test -h` lists the exit codes: 0 done (findings are results, not failures); 1 a run or env step failed; 2 usage
 or config; 3 the cost cap; 4 a `--fail-on` threshold broke; 5 too little was graded to judge one.
@@ -87,9 +95,10 @@ from a fast judge, or decision-only) fails as the run would; a resolver's failur
   succeeded.
 - [The output contract](output.md) is what the command forms move to, one command at a time: one model printed as
   compact text, `-v` text or one JSON envelope, with typed [error codes](errors.md). `sax test find`,
-  `sax test <domain>`, `--dry-run`, `sax doctor`, `sax validate` and `sax help --format json` print it now: under
-  `--format json` their stdout is that one envelope, not the `result` document above, and a failure before any
-  data is one `sax.error.v1` on stderr with stdout empty.
+  `sax test <domain>`, `sax test use`, `sax test`, `sax report <folder>`, `--dry-run`, `sax doctor`, `sax validate`
+  and `sax help --format json` print it now: under `--format json` their stdout is that one envelope, not the
+  `result` document above (`--fail-on`'s thresholds and error on it too), and a failure before any data is one
+  `sax.error.v1` on stderr with stdout empty.
 - `--non-interactive` turns every prompt into an error naming the flag that answers it (the spend question:
   `-yes`). It's on by itself when `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT`, `GEMINI_CLI` or `SAX_AGENT=1` is set
   and stderr isn't a terminal, and under `--format json`, where nothing is asked either; a new form (`sax test`,
@@ -109,7 +118,9 @@ planned (`-runners` is `sax test pick`'s); a `sax test pick` study's `pick.json`
 `pick_coverage`). A file from an earlier run isn't read. `sax test --full`, `sax test use` and `sax test pick` judge
 themselves alone, so their run folder must be new or empty; `sax test use` measures `use.*` but keyless reach,
 `sax test pick` `pick.*`, and a keyless run of cases nothing (keyless reach is judged on `sax test --full` only). Not
-with `--dry-run`. Each threshold gets a `fail-on:` line on stderr.
+with `--dry-run`. Each threshold gets a `fail-on:` line on stderr; on `sax test` and `sax test use`, which print
+[the output contract](output.md#commands-that-print-it), it's a line of the output's `result` instead, and in
+`data.result.thresholds[]` under `--format json`.
 
 | Metric | Numerator / denominator |
 |---|---|
@@ -142,8 +153,11 @@ harness whose key is set, refused when several are; else Claude Code), one run o
 cases tagged `quick` (else the first three in file order, by `run -id`), capped at $5 unless `-max-usd` says
 otherwise, into a run folder of its own (`sax-quick-<time>` without `--out`) marked `quick.json`, written once
 the run's checks pass, just before its first run (never by `-estimate-only`). It refuses a selection, `-n`,
-`-wording`, `-runners`, `-plan`, `-store` or `-suite-dir` of yours, and a `-run-dir` that isn't empty. A report
-reads a quick folder only with `--quick` and never beside a full run's, and a run without `--quick` refuses a quick
+`-wording`, `-runners`, `-plan`, `-store` or `-suite-dir` of yours, and a `-run-dir` that isn't empty.
+`sax report <folder>` reads a quick run's folder as one, with no flag: its `quick.json` says it's quick, and the
+report says what a quick run left out. `sax report --compare` of two quick folders warns that quick runs are too
+small to show pick or use moving. A quick folder is never reported beside a full run's, and the old form's report
+(`sax-check suite … -- report`) reads one only with `--quick`. A run without `--quick` refuses a quick
 folder, one inside it, or one holding one (through links too). `report --regrade`, `validate --accept` and `report --outcomes`
 refuse a quick folder. Only a regular `quick.json` saying `"quick": true` marks a folder: it's created exclusively, never through
 a link, in a folder still empty. `--quick --fail-on` warns that it gates a sample. With `--format json` the plan comes

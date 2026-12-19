@@ -481,7 +481,7 @@ func quickReportGuard(o op, quick bool) error {
 	n := 0
 	for _, d := range dirs {
 		if !isQuick(d) && quickBelow(d) {
-			return fmt.Errorf("refused: %s holds a quick run's folder beside full runs: report the quick folder on its own, with --quick", d)
+			return fmt.Errorf("refused: %s holds a quick run's folder beside full runs: report the quick folder on its own (sax report <quick folder>)", d)
 		}
 		if isQuick(d) {
 			n++
@@ -491,7 +491,7 @@ func quickReportGuard(o op, quick bool) error {
 	case n > 0 && n < len(dirs):
 		return errors.New("refused: a quick run folder and a full one aren't reported together")
 	case n > 0 && !quick:
-		return errors.New("refused: that run folder is a quick run's: report it with --quick, apart from full runs")
+		return errors.New("refused: that run folder is a quick run's: report it with sax report <folder>, which reads a quick folder as one, apart from full runs")
 	case n == 0 && quick:
 		return errors.New("--quick reports a quick run's folder; this one is a full run's")
 	}

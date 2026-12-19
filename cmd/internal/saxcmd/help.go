@@ -33,13 +33,15 @@ var verbUsage = map[string]string{
 
   sax test                 every stage the config runs: quick unless --full. A vendor.json of tasks: the
                            probe and one keyless run of each task with one agent, capped at $5 (the pick
-                           study runs with --full). A config: find, then use's quick cases.
+                           study runs with --full). A config: find, then use's quick cases on one harness
+                           (--harness's, else sax.lock's pinned one, else Claude Code's when its key is
+                           set), in one output; --full needs --harness unless sax.lock pins harnesses.
   sax test find            find: the static probe of the site, docs, robots.txt, llms.txt, OpenAPI and MCP
                            (free; prints a case per check, --out <dir> saves its run folder)
   sax test pick            pick: the pick study, open prompts and head-to-heads
   sax test use             use: the cases (a config) or the tasks with the key (a vendor.json of tasks);
-                           --keyless runs them without a key, --no-account without an account, --list lists
-                           what would run
+                           --full every case (--harness, or sax.lock's pinned harnesses), --keyless runs
+                           them without a key, --no-account without an account, --list lists what would run
   sax test <domain|url>    no config yet: the free probe and the authoring brief, printed (--out <dir> writes
                            brief.md, brief.json and probe.json; --local, --cli, --cli-bin, --openapi, --mcp,
                            --docs)
@@ -48,7 +50,8 @@ var verbUsage = map[string]string{
   --out <dir>       where the run folder goes (paid tests always save one: sax-<stage>-<time> by default)
   --full            run everything (bare sax test)
   --dry-run         the plan and its cost; nothing runs
-  -v, --verbose     every row with its facts and evidence (test find, pick, <domain>, --dry-run); the whole brief
+  -v, --verbose     every row with its facts and evidence (test, test find, pick, use, <domain>, --dry-run); the
+                    whole brief
   --fail-on <metric>:max|min=<n>[%]   fail CI on a threshold (find.*, pick.*, use.*)
   sax test <stage> -h lists the stage's own flags.
 
@@ -65,7 +68,9 @@ Exit codes: 0 done (findings are results, not failures); 1 a run or env step fai
   sax fix <case> -h lists every flag.`,
 	"report": `sax report <folder>... [flags]
 
-  sax report <folder>                     what a test found, and why (-failures: the evidence behind each failure)
+  sax report <folder>                     what a test found, and why (-failures: the evidence behind each failure);
+                                          a quick run's folder too, no flag needed
+  sax report <folder> --case <id>         one case: its attempts, why each ended as it did, their folders
   sax report --compare <older> <newer>    each check's passes in both, and whether it went up or down
   sax report <folder> --outcomes          the cases' outcomes and their judges' calibration
   sax report <folder> --rebuild           write a check's report again (--regrade: grade it again)

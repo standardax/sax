@@ -235,8 +235,8 @@ func TestContractVerboseFlag(t *testing.T) {
 	inConfigFolder(t)
 	ran := findStub(t, 0, true, "")
 	var out, errb bytes.Buffer
-	if code := entry(context.Background(), []string{"-v", "test", "use"}, &out, &errb); code != 2 || len(*ran) != 0 || !strings.Contains(errb.String(), "sax test find") {
-		t.Errorf("-v test use: exit %d, ran %v, stderr %q", code, *ran, errb.String())
+	if code := entry(context.Background(), []string{"-v", "test", "use", "--list"}, &out, &errb); code != 2 || len(*ran) != 0 || !strings.Contains(errb.String(), "sax test find") {
+		t.Errorf("-v test use --list: exit %d, ran %v, stderr %q", code, *ran, errb.String())
 	}
 }
 

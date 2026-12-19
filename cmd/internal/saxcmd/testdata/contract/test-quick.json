@@ -1,0 +1,861 @@
+{
+  "schema": "sax.test.v1",
+  "command": "sax test --out runs/quick1",
+  "sax_version": "(masked)",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "vendor.json (quick)",
+      "stages": [
+        "find",
+        "use"
+      ],
+      "harnesses": [
+        "claude-code"
+      ],
+      "saved": "runs/quick1",
+      "spent_usd": 0.79,
+      "est": {
+        "kind": "est",
+        "usd": 2.4
+      },
+      "cap_usd": 5,
+      "elapsed_s": 4
+    },
+    "stages": [
+      {
+        "stage": "find",
+        "tested": "17 probe checks · 10 facts",
+        "pass": 9,
+        "fail": 1,
+        "void": null,
+        "not_graded": 1,
+        "not_tested": 6,
+        "basis": {
+          "fact": 9,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "docs-fetch-bloat",
+            "text": "3 docs pages, median 41 KB, 22% text",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#3",
+              "find/probe.json#4"
+            ]
+          },
+          {
+            "id": "guessed-urls",
+            "text": "of the paths agents guess, /docs, /llms.txt and /openapi.json answer; /pricing → 404",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#5",
+              "find/probe.json#6"
+            ]
+          },
+          {
+            "id": "openapi-findable",
+            "text": "/openapi.json: an OpenAPI 3.1 spec, 9 operations",
+            "observed_state": {
+              "found": true,
+              "url": "https://vellumtide.example/openapi.json",
+              "version": "3.1.0",
+              "operations": 9,
+              "via": "usual_path",
+              "tried": 2,
+              "unanswered": 0
+            },
+            "evidence": [
+              "find/probe.json#6"
+            ]
+          },
+          {
+            "id": "pricing_text",
+            "text": "the pricing page shows 2 prices as text",
+            "observed_state": {
+              "page": "https://vellumtide.example/plans",
+              "prices": [
+                "$0.80",
+                "$49"
+              ],
+              "count": 2
+            },
+            "evidence": [
+              "find/probe.json#7"
+            ]
+          },
+          {
+            "id": "auth-error-clarity",
+            "text": "a request without a key gets 401 naming the Authorization header",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#8"
+            ]
+          },
+          {
+            "id": "listing_keyless",
+            "text": "agents can list 6 tools without signing in",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#9"
+            ]
+          },
+          {
+            "id": "mcp-tool-metadata",
+            "text": "each tool has a description; 4 of 6 say readOnlyHint",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#9"
+            ]
+          },
+          {
+            "id": "mcp-tool-list",
+            "text": "6 tools, in one page",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#9"
+            ]
+          },
+          {
+            "id": "mcp-tool-injection",
+            "text": "no description holds steering wording",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#9"
+            ]
+          },
+          {
+            "id": "llms_txt",
+            "text": "llms.txt: https://vellumtide.example/llms.txt, 14 links, 1 dead (https://vellumtide.example/docs/legacy-v0)",
+            "observed_state": {
+              "found": true,
+              "urls": [
+                "https://vellumtide.example/llms.txt"
+              ],
+              "tried": [
+                "https://vellumtide.example/llms.txt",
+                "https://help.vellumtide-cdn.example/llms.txt"
+              ],
+              "unanswered": [],
+              "links": 14,
+              "links_read": 3,
+              "dead_links": [
+                "https://vellumtide.example/docs/legacy-v0"
+              ],
+              "stale_links": [],
+              "stale_checked": false
+            },
+            "evidence": [
+              "find/probe.json#5"
+            ]
+          }
+        ],
+        "sub": [
+          {
+            "stage": "named",
+            "tested": "not tested: no pick data",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": 1,
+            "basis": null,
+            "facts": []
+          }
+        ]
+      },
+      {
+        "stage": "use",
+        "tested": "2 attempts, 2 cases",
+        "pass": 1,
+        "fail": 1,
+        "void": 0,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "rates": {
+          "fail_rate": {
+            "num": 1,
+            "den": 2
+          },
+          "pass_rate": {
+            "num": 1,
+            "den": 2
+          },
+          "fact_pass_rate": {
+            "num": 1,
+            "den": 2
+          }
+        },
+        "facts": [],
+        "sub": [
+          {
+            "stage": "sign up",
+            "tested": "not tested: a test key was given",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": 2,
+            "basis": null,
+            "facts": []
+          },
+          {
+            "stage": "connect",
+            "tested": "2 graded attempts",
+            "pass": 2,
+            "fail": 0,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": {
+              "fact": 2,
+              "judge_dependent": 0,
+              "judge_only": 0
+            },
+            "facts": []
+          },
+          {
+            "stage": "the work",
+            "tested": "2 graded attempts",
+            "pass": 1,
+            "fail": 1,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": {
+              "fact": 1,
+              "judge_dependent": 0,
+              "judge_only": 0
+            },
+            "facts": []
+          },
+          {
+            "stage": "rates",
+            "tested": "fail 1/2 (50%)",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": null,
+            "rates": {
+              "fail_rate": {
+                "num": 1,
+                "den": 2
+              },
+              "pass_rate": {
+                "num": 1,
+                "den": 2
+              },
+              "fact_pass_rate": {
+                "num": 1,
+                "den": 2
+              }
+            },
+            "facts": []
+          }
+        ]
+      }
+    ],
+    "cases": [
+      {
+        "case": "find/tls",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "rule": "Vendor's hosts answer over HTTPS",
+        "facts": [
+          {
+            "id": "tls",
+            "text": "every host answers over valid HTTPS",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#1"
+            ]
+          }
+        ],
+        "evidence": [
+          "find/probe.json#1"
+        ]
+      },
+      {
+        "case": "find/robots_purpose",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "rule": "robots.txt lets search and user agents in",
+        "facts": [
+          {
+            "id": "robots_purpose",
+            "text": "robots.txt lets search and user agents in",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#2"
+            ]
+          }
+        ],
+        "evidence": [
+          "find/probe.json#2"
+        ]
+      },
+      {
+        "case": "find/blocking_layer",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "rule": "No bot wall stops agents a browser gets past",
+        "facts": [
+          {
+            "id": "blocking_layer",
+            "text": "no bot wall: agents get the pages a browser gets",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#1",
+              "find/probe.json#3"
+            ]
+          }
+        ],
+        "evidence": [
+          "find/probe.json#1",
+          "find/probe.json#3"
+        ]
+      },
+      {
+        "case": "find/docs-sign-in",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "rule": "Docs readable without signing in",
+        "facts": [
+          {
+            "id": "docs-sign-in",
+            "text": "the docs read without signing in",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#3"
+            ]
+          }
+        ],
+        "evidence": [
+          "find/probe.json#3"
+        ]
+      },
+      {
+        "case": "find/docs-redirects",
+        "stage": "find",
+        "pass": 0,
+        "fail": 1,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": null,
+        "state": "fail",
+        "rule": "Docs don't redirect to another host",
+        "facts": [
+          {
+            "id": "docs-redirects",
+            "text": "docs URLs redirect to another host, which Claude Code's WebFetch doesn't follow: https://vellumtide.example/docs → https://help.vellumtide-cdn.example/docs",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#3",
+              "find/probe.json#4"
+            ]
+          }
+        ],
+        "evidence": [
+          "find/probe.json#3",
+          "find/probe.json#4"
+        ]
+      },
+      {
+        "case": "find/no_js_text",
+        "stage": "find",
+        "pass": 0,
+        "fail": 0,
+        "void": null,
+        "not_graded": 1,
+        "not_tested": 0,
+        "basis": null,
+        "state": "not_graded",
+        "rule": "Docs readable without JavaScript",
+        "facts": [
+          {
+            "id": "no_js_text",
+            "text": "the docs root showed 180 characters without JavaScript: too few to tell",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#4"
+            ]
+          }
+        ],
+        "evidence": [
+          "find/probe.json#4"
+        ]
+      },
+      {
+        "case": "find/stale-pages",
+        "stage": "find",
+        "pass": 0,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 1,
+        "basis": null,
+        "state": "not_tested",
+        "rule": "Pages that name deprecated use",
+        "facts": [
+          {
+            "id": "stale-pages",
+            "text": "no deprecated phrases to look for",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": []
+      },
+      {
+        "case": "find/default-client-ua",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "rule": "API accepts default HTTP clients",
+        "facts": [
+          {
+            "id": "default-client-ua",
+            "text": "the API answers curl, python-requests, Python-urllib, node and Go-http-client alike",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#8"
+            ]
+          }
+        ],
+        "evidence": [
+          "find/probe.json#8"
+        ]
+      },
+      {
+        "case": "find/error_format",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "rule": "API errors are JSON",
+        "facts": [
+          {
+            "id": "error_format",
+            "text": "the API's errors are JSON",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#8"
+            ]
+          }
+        ],
+        "evidence": [
+          "find/probe.json#8"
+        ]
+      },
+      {
+        "case": "find/honest_404",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "rule": "Unknown paths answer 404",
+        "facts": [
+          {
+            "id": "honest_404",
+            "text": "an unknown path answers 404",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#8"
+            ]
+          }
+        ],
+        "evidence": [
+          "find/probe.json#8"
+        ]
+      },
+      {
+        "case": "find/mcp-handshake",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "rule": "MCP server completes the current handshake",
+        "facts": [
+          {
+            "id": "mcp-handshake",
+            "text": "the MCP server completes the 2026-07-28 handshake",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#9"
+            ]
+          }
+        ],
+        "evidence": [
+          "find/probe.json#9"
+        ]
+      },
+      {
+        "case": "find/mcp-oauth-metadata",
+        "stage": "find",
+        "pass": 0,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 1,
+        "basis": null,
+        "state": "not_tested",
+        "rule": "MCP sign-in metadata discoverable",
+        "facts": [
+          {
+            "id": "mcp-oauth-metadata",
+            "text": "the MCP server's answers named no OAuth sign-in to read",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": []
+      },
+      {
+        "case": "find/mcp-oauth-pkce",
+        "stage": "find",
+        "pass": 0,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 1,
+        "basis": null,
+        "state": "not_tested",
+        "rule": "MCP sign-in offers PKCE (S256)",
+        "facts": [
+          {
+            "id": "mcp-oauth-pkce",
+            "text": "the MCP server's answers named no OAuth sign-in to read",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": []
+      },
+      {
+        "case": "find/offline_access",
+        "stage": "find",
+        "pass": 0,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 1,
+        "basis": null,
+        "state": "not_tested",
+        "rule": "MCP refresh tokens and registration",
+        "facts": [
+          {
+            "id": "offline_access",
+            "text": "the MCP server's answers named no OAuth sign-in to read",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": []
+      },
+      {
+        "case": "find/mcp-resulttype",
+        "stage": "find",
+        "pass": 0,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 1,
+        "basis": null,
+        "state": "not_tested",
+        "rule": "MCP 2026-07-28 results say resultType",
+        "facts": [
+          {
+            "id": "mcp-resulttype",
+            "text": "the probe's deadline passed before this check ran",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": []
+      },
+      {
+        "case": "find/mcp-tool-schema",
+        "stage": "find",
+        "pass": 1,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "state": "pass",
+        "rule": "MCP tools match the spec's tool shape",
+        "facts": [
+          {
+            "id": "mcp-tool-schema",
+            "text": "every tool matches the spec's tool shape",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#9"
+            ]
+          }
+        ],
+        "evidence": [
+          "find/probe.json#9"
+        ]
+      },
+      {
+        "case": "find/mcp-tool-catch-all",
+        "stage": "find",
+        "pass": 0,
+        "fail": 0,
+        "void": null,
+        "not_graded": 0,
+        "not_tested": 1,
+        "basis": null,
+        "state": "not_tested",
+        "rule": "MCP tools for arbitrary code or requests",
+        "facts": [
+          {
+            "id": "mcp-tool-catch-all",
+            "text": "the probe's deadline passed before this check ran",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": []
+      },
+      {
+        "case": "use/send-status",
+        "stage": "use",
+        "pass": 1,
+        "fail": 0,
+        "void": 0,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [],
+        "evidence": [
+          "use_send-status/"
+        ],
+        "harnesses": [
+          {
+            "harness": "claude-code",
+            "pass": 1,
+            "fail": 0,
+            "void": 0,
+            "not_graded": 0,
+            "not_tested": 0,
+            "basis": {
+              "fact": 1,
+              "judge_dependent": 0,
+              "judge_only": 0
+            },
+            "facts": [],
+            "evidence": [
+              "use_send-status/claude-code/0/"
+            ]
+          }
+        ]
+      },
+      {
+        "case": "build/status-script",
+        "stage": "use",
+        "pass": 0,
+        "fail": 1,
+        "void": 0,
+        "not_graded": 0,
+        "not_tested": 0,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [],
+        "evidence": [
+          "build_status-script/"
+        ],
+        "harnesses": [
+          {
+            "harness": "claude-code",
+            "pass": 0,
+            "fail": 1,
+            "void": 0,
+            "not_graded": 0,
+            "not_tested": 0,
+            "basis": {
+              "fact": 0,
+              "judge_dependent": 0,
+              "judge_only": 0
+            },
+            "facts": [
+              {
+                "id": "claude-code/0",
+                "text": "claude-code/0: a deciding check failed: the script printed the status",
+                "observed_state": null,
+                "evidence": [
+                  "build_status-script/claude-code/0/"
+                ]
+              }
+            ],
+            "evidence": [
+              "build_status-script/claude-code/0/"
+            ]
+          }
+        ]
+      }
+    ],
+    "not_tested": [
+      {
+        "what": "find: stale-pages",
+        "why": "no deprecated phrases to look for"
+      },
+      {
+        "what": "find: mcp-oauth-metadata, mcp-oauth-pkce, offline_access",
+        "why": "the MCP server's answers named no OAuth sign-in to read"
+      },
+      {
+        "what": "find: mcp-resulttype, mcp-tool-catch-all",
+        "why": "the probe's deadline passed before this check ran"
+      },
+      {
+        "what": "find: named",
+        "why": "no pick data"
+      },
+      {
+        "what": "use: sign up",
+        "why": "a test key was given"
+      },
+      {
+        "what": "the other cases, harnesses and repeats",
+        "why": "a quick run is a sample: sax test --full runs them"
+      },
+      {
+        "what": "pick",
+        "why": "sax test runs find and use: sax test pick runs the pick study"
+      }
+    ]
+  },
+  "error": null,
+  "warnings": [
+    "quick: claude-code, one run of each of the first three cases in file order (tag cases quick to choose): use/send-status, build/status-script; each case's first task version; capped at $5; into runs/quick1"
+  ],
+  "next": [
+    {
+      "command": "sax test find --out <dir>",
+      "what": "re-check find after you publish; then sax report --compare runs/quick1 <dir>",
+      "cost": {
+        "kind": "free"
+      }
+    },
+    {
+      "command": "sax fix build/status-script --harness claude-code --pages <url-prefix>=<dir> --max-usd <cap>",
+      "what": "paired runs, live vs your change, until settled ($1.16 a pair, 8 to 20 pairs)",
+      "cost": {
+        "kind": "range",
+        "min_usd": 9.86,
+        "max_usd": 23.78
+      }
+    },
+    {
+      "command": "sax report runs/quick1 --case build/status-script",
+      "what": "the full view of one case: its attempts, why each ended as it did, their folders",
+      "cost": {
+        "kind": "free"
+      }
+    },
+    {
+      "command": "sax test --full --harness <harnesses> --max-usd <cap>",
+      "what": "find, and every case on the harnesses you name (--dry-run estimates it)",
+      "cost": {
+        "kind": "unknown"
+      }
+    }
+  ]
+}

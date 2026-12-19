@@ -101,8 +101,9 @@ func runGolden(t *testing.T, name string, line []string, wantExit int, setup fun
 
 // TestApprovalContractGolden pins a new form stopped by each refusal a person could answer:
 // exit 2, the notice exactly as printed and the flags that answer it, in text and in one JSON
-// envelope (data.approval); never an approval code. sax test use and sax config record print no
-// contract of their own yet: the approval is sax.approval.v1 either way.
+// envelope (data.approval); never an approval code. sax test use prints the contract: its
+// approval is on sax.test.v1 when the run wrote data, else sax.approval.v1, and its estimate line
+// (the run's progress) is on stderr; sax config record prints no contract of its own yet.
 func TestApprovalContractGolden(t *testing.T) {
 	for _, c := range []struct {
 		name string

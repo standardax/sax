@@ -450,6 +450,9 @@ type Threshold struct {
 	Num    int      `json:"num"`
 	Den    int      `json:"den"`
 	Broke  bool     `json:"broke"`
+	// NotJudged says why the threshold couldn't be judged (too little graded, the plan unknown);
+	// empty when it was.
+	NotJudged string `json:"not_judged,omitempty"`
 }
 
 // Coverage is what --fail-on judged: graded of planned, the floor, and whether it was enough.

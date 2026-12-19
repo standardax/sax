@@ -46,9 +46,9 @@ func stubOps(t *testing.T, codes ...int) *[]op {
 	return &ran
 }
 
-// Bare sax test on a config: find's free probe, printed, then use's quick cases, with a note that
-// the pick study runs on its own; under --format json find is left to sax test find. On a
-// vendor.json of tasks: the check, quick (-no-pick, one run, one agent, $5), said in a note.
+// Bare sax test on a config: find's free probe into a folder of its own, then use's quick cases,
+// one output (the contract's); under --format json too. On a vendor.json of tasks: the check,
+// quick (-no-pick, one run, one agent, $5), said in a note, into a folder of its own.
 func TestBareTest(t *testing.T) {
 	for _, v := range []string{"ANTHROPIC_API_KEY", "CODEX_API_KEY", "GEMINI_API_KEY"} {
 		t.Setenv(v, "")
@@ -59,18 +59,18 @@ func TestBareTest(t *testing.T) {
 	var out, errb bytes.Buffer
 	t.Chdir(t.TempDir())
 	entry(context.Background(), []string{"test", "-config", f["suite.json"]}, &out, &errb)
-	if len(*ran) != 2 || (*ran)[0].Handler != opFind || (*ran)[1].Handler != opSuite || suiteCommand((*ran)[1]) != "run" {
+	if len(*ran) != 2 || (*ran)[0].Handler != opCheck || !strings.Contains(strings.Join((*ran)[0].Args, " "), "-static-only") ||
+		(*ran)[1].Handler != opSuite || suiteCommand((*ran)[1]) != "run" {
 		t.Fatalf("config: ran %v; stderr %s", *ran, errb.String())
 	}
-	if !strings.Contains(errb.String(), "sax test pick") || !strings.Contains(strings.Join((*ran)[1].Args, " "), "-harness codex") {
-		t.Errorf("config: stderr %q, use %v", errb.String(), (*ran)[1])
+	if !strings.Contains(strings.Join((*ran)[1].Args, " "), "-harness codex") {
+		t.Errorf("config: use %v", (*ran)[1])
 	}
 	*ran = nil
 	out.Reset()
 	errb.Reset()
 	entry(context.Background(), []string{"--format", "json", "test", "-config", f["suite.json"]}, &out, &errb)
-	var res result
-	if len(*ran) != 1 || json.Unmarshal(out.Bytes(), &res) != nil || !strings.Contains(strings.Join(res.Warnings, " "), "sax test find") {
+	if len(*ran) != 2 || strings.Contains(out.String(), "find runs on its own") {
 		t.Errorf("config, json: ran %v; %s", *ran, out.String())
 	}
 	*ran = nil
@@ -83,7 +83,7 @@ func TestBareTest(t *testing.T) {
 	*ran = nil
 	errb.Reset()
 	entry(context.Background(), []string{"test", "--full", "-config", f["tasks.json"]}, &out, &errb)
-	if len(*ran) != 1 || strings.Join((*ran)[0].Args, " ") != "-config "+f["tasks.json"] || errb.Len() != 0 {
+	if len(*ran) != 1 || !strings.HasPrefix(strings.Join((*ran)[0].Args, " "), "-config "+f["tasks.json"]+" -run-dir sax-test-") {
 		t.Errorf("--full: ran %v; stderr %q", *ran, errb.String())
 	}
 }
