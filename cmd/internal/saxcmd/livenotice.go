@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/standardax/sax"
+	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/refusal"
 	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/saxconfig"
 )
@@ -82,27 +84,33 @@ func (n LiveNotice) text(running bool) string {
 // checkLive is the live-key guard for a command that would use n (ok: some credential is live):
 // with -allow-live (allow) it needs -live-notice given as n's code, else exit 2 with the notice.
 // Without -allow-live, refuse (exit 2 with the notice) when the command can't run without it, or
-// print the notice when it's an estimate. A command that goes on with -allow-live prints
+// print the notice when it's an estimate. A refusal's record (refusal.KindLiveNotice) is written
+// when SAX_REFUSAL_FILE is set. A command that goes on with -allow-live prints
 // n.text(true) as it starts (its caller).
 func checkLive(n LiveNotice, ok, allow bool, given string, refuse, estimate bool, stderr io.Writer) int {
+	var said string
 	switch {
 	case !ok:
 		return 0
 	case allow && given == "":
-		fmt.Fprintf(stderr, "sax-check: -allow-live needs -live-notice %s: the notice below, for this command's credentials, guards and cap\n", n.Code)
+		said = fmt.Sprintf("sax-check: -allow-live needs -live-notice %s: the notice below, for this command's credentials, guards and cap\n", n.Code)
 	case allow && given != n.Code:
-		fmt.Fprintf(stderr, "sax-check: -live-notice %q isn't this command's: its credentials, guards or cap differ from the notice it came from; this command's notice is below\n", given)
+		said = fmt.Sprintf("sax-check: -live-notice %q isn't this command's: its credentials, guards or cap differ from the notice it came from; this command's notice is below\n", given)
 	case allow:
 		return 0
 	case estimate:
 		fmt.Fprint(stderr, n.Text)
 		return 0
 	case refuse:
-		fmt.Fprintln(stderr, "sax-check: a credential is marked live: this command needs -allow-live, the person's own permission, and -live-notice")
+		said = "sax-check: a credential is marked live: this command needs -allow-live, the person's own permission, and -live-notice\n"
 	default:
 		return 0
 	}
-	fmt.Fprint(stderr, n.Text)
+	said += n.Text
+	fmt.Fprint(stderr, said)
+	// The record carries what was printed, the code with it, as the person reads it there.
+	measure.WriteRefusal(refusal.Record{Kind: refusal.KindLiveNotice, Code: "R-LIVE", Notice: said, NoticeHash: n.Code,
+		RequiredFlags: []string{"-allow-live", "-live-notice <code>"}, Codes: []string{n.Code}})
 	return 2
 }
 

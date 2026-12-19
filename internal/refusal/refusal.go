@@ -4,7 +4,11 @@
 // site writes one Record to the file SAX_REFUSAL_FILE names, when it is set (it crosses into
 // child sax processes through the environment), and nothing otherwise, so a command that never
 // sets it prints and exits exactly as before. The command that set it reads the record back
-// after the operation and reports it from the record, never from the text the site printed.
+// after the operation and reports it from the record, never from the text the site printed. The
+// last refusal written stands, and a command may go on past one (a step sax-check runs can stop at
+// a cap while later steps run), so a record counts only when the command's exit is its kind's:
+// 3 for KindCap, 2 for a live notice, an approval code or custom prices, 3 for the spend question
+// (the old forms' exit; the new forms map it to 2).
 //
 // A leaf of the standard library, so the refusal sites (internal/measure, internal/cli, the
 // command's own package) can write it without importing the output contract.

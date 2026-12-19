@@ -71,7 +71,7 @@ func fixMain(ctx context.Context, w io.Writer, s *suite.Suite, args []string) in
 	}
 	a.O.JudgeSel, a.JudgeID = jsel.choice(), judgeID(fs)
 	if _, err := RunFix(ctx, w, s, a, RunSuiteCase); err != nil {
-		code := ExitCode(err)
+		code := exitOf(err)
 		if code != 0 {
 			fmt.Fprintln(os.Stderr, "sax:", err)
 		}
