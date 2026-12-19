@@ -10,12 +10,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/proxy"
+	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/sandbox"
 )
 
@@ -81,6 +83,12 @@ func TestMCPSidecarDocker(t *testing.T) {
 		if got := sources[url]; len(got) != 1 || got[0] != want {
 			t.Errorf("%s: sources %q, want %q", url, got, want)
 		}
+	}
+	// Its lookup of a name that doesn't exist is NXDOMAIN, recorded as its own.
+	if !slices.ContainsFunc(r.Lookups, func(l rec.Lookup) bool {
+		return l.Name == "notes-raw.invalid" && l.Result == rec.LookupNoSuchHost && l.Source == "mcp:notes"
+	}) {
+		t.Errorf("the sidecar's lookup: %+v", r.Lookups)
 	}
 	// The sidecar's log (its sessions' stderr) is kept with the services'.
 	if _, err := os.Stat(filepath.Join(spec.RunDir, ServicesSnap, "mcp-notes.log")); err != nil {
