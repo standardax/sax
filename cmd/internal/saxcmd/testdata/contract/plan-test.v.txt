@@ -1,0 +1,23 @@
+vendor.json (quick) · find, use · claude-code · nothing saved · spent $0.00 (est $1.04, cap $5.00) · 4 s
+
+stages
+stage │ planned                          │ est       │ priced at
+──────┼──────────────────────────────────┼───────────┼───────────────────────────────────
+find  │ the static probe's checks        │ free      │ —
+use   │ 3 runs (3 cases × 1 harness × 1) │ est $1.04 │ a typical run at the model's price
+total │ —                                │ est $1.04 │ cap $5.00 (quick's default)
+
+cases
+case             │ plan                │ est
+─────────────────┼─────────────────────┼──────────
+use/who-signed   │ claude-code · 1 run │ est $0.18
+use/void-offer   │ claude-code · 1 run │ est $0.22
+build/send-offer │ claude-code · 1 run │ est $0.64
+
+not tested  pick (it runs on its own: sax test pick)
+
+next (available actions, with cost)
+command                  │ what                                              │ cost
+─────────────────────────┼───────────────────────────────────────────────────┼──────────
+sax test --max-usd <cap> │ runs this plan; the runs stop at the cap you name │ est $1.04
+exit 0

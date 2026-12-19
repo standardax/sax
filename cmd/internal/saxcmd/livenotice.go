@@ -15,6 +15,7 @@ import (
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/outrec"
 	"github.com/standardax/sax/internal/refusal"
 	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/saxconfig"
@@ -100,6 +101,7 @@ func checkLive(n LiveNotice, ok, allow bool, given string, refuse, estimate bool
 		return 0
 	case estimate:
 		fmt.Fprint(stderr, n.Text)
+		writeLiveKey(n)
 		return 0
 	case refuse:
 		said = "sax-check: a credential is marked live: this command needs -allow-live, the person's own permission, and -live-notice\n"
@@ -112,6 +114,18 @@ func checkLive(n LiveNotice, ok, allow bool, given string, refuse, estimate bool
 	measure.WriteRefusal(refusal.Record{Kind: refusal.KindLiveNotice, Code: "R-LIVE", Notice: said, NoticeHash: n.Code,
 		RequiredFlags: []string{"-allow-live", "-live-notice <code>"}, Codes: []string{n.Code}})
 	return 2
+}
+
+// writeLiveKey records the live key an estimate's plan would use (outrec.KindKey, only when
+// SAX_OUTPUT_RECORDS is set): its credentials by name, as the notice states them, never a value.
+func writeLiveKey(n LiveNotice) {
+	var refs []string
+	for _, f := range n.Facts {
+		if r, ok := strings.CutPrefix(f, "credential "); ok {
+			refs = append(refs, r)
+		}
+	}
+	measure.WriteRecord(outrec.Record{Kind: outrec.KindKey, Key: &outrec.Key{Ref: strings.Join(refs, "; "), Class: "live", LiveNotice: true}})
 }
 
 // suiteLive is the live-key guard for a command forwarded to sax.Main on suite s (sax-check

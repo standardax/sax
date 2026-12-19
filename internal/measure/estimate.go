@@ -7,9 +7,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	harnessapi "github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/outrec"
 	"github.com/standardax/sax/internal/price"
 	refusalrec "github.com/standardax/sax/internal/refusal"
 	"github.com/standardax/sax/internal/textfmt"
@@ -55,6 +57,9 @@ type CostRefused struct {
 	partUnknown bool
 	// budgetCap: the cap is the suite's Budget, which -max-usd doesn't raise (CostCheck.BudgetCap).
 	budgetCap bool
+	// asked: the question was put to a person on a terminal (and declined); otherwise no one saw
+	// it, and the refusal's printed text (Error) is the notice.
+	asked bool
 }
 
 // Refusal is e's refusal record: the spend question (refusalrec.KindSpend), its notice the
@@ -72,6 +77,9 @@ func (e *CostRefused) Refusal() refusalrec.Record {
 		return r
 	}
 	r.Kind, r.Code, r.Notice, r.RequiredFlags = refusalrec.KindSpend, "R-APPROVAL", e.Question, []string{"-yes"}
+	if !e.asked {
+		r.Notice = e.Error() // the question was never shown: the refusal as printed is
+	}
 	if !e.partUnknown && !e.budgetCap {
 		r.RequiredFlags = append(r.RequiredFlags, "--max-usd <cap>")
 	}
@@ -115,6 +123,14 @@ func WriteRefusal(r refusalrec.Record) {
 	}
 }
 
+// WriteRecord appends r where SAX_OUTPUT_RECORDS names (outrec.Write), nothing when it's unset; a
+// record that can't be written is said on stderr, which only a command that set the variable sees.
+func WriteRecord(r outrec.Record) {
+	if err := outrec.Write(os.Getenv, r); err != nil {
+		fmt.Fprintln(os.Stderr, "sax: writing the output's record:", err)
+	}
+}
+
 func (c CostCheck) allow(w io.Writer, est float64, unknown bool) error {
 	if c.EstimateOnly {
 		fmt.Fprintln(w, "estimate only: nothing was run")
@@ -147,6 +163,7 @@ func (c CostCheck) allow(w io.Writer, est float64, unknown bool) error {
 	if c.Confirm != nil && c.Confirm(question) {
 		return nil
 	}
+	refused.asked = c.Confirm != nil
 	if c.Reserve == nil { // under a plan no yes answers it
 		refused.Question = question
 	}
@@ -269,10 +286,16 @@ func RunEstimate(w io.Writer, s Suite, cfg RunEstimateConfig) RunEstimated {
 	perRun := map[string]float64{}
 	var by [3]int
 	var unknown []string
+	var cases []outrec.Case
 	for _, i := range cfg.Cases {
 		c := s.Cases[i]
 		for _, h := range cfg.Harnesses {
 			per, from, _, ok := expectedRun(c, h, cfg.Models[h], cfg.Keyless, runs, cfg.Prices, nil)
+			oc := outrec.Case{Case: c.ID, Plan: h + " · " + textfmt.Plural(n, "run")}
+			if ok {
+				oc.USD = outrec.USD(per * float64(n))
+			}
+			cases = append(cases, oc)
 			if !ok {
 				unknown = append(unknown, c.ID+" on "+h)
 				continue
@@ -299,6 +322,18 @@ func RunEstimate(w io.Writer, s Suite, cfg RunEstimateConfig) RunEstimated {
 	}
 	line += "; " + estimateModels(cfg.Harnesses, cfg.Models)
 	fmt.Fprintln(w, line)
+	rec := outrec.Estimate{Stage: "use", Planned: fmt.Sprintf("%s (%s × %s × %d)", textfmt.Plural(cells*n, "run"), count(len(cfg.Cases), "case", "cases"),
+		count(len(cfg.Harnesses), "harness", "harnesses"), n), Harnesses: cfg.Harnesses, Unknown: len(unknown) > 0, Cases: cases}
+	if known > 0 {
+		rec.USD, rec.PricedAt = outrec.USD(total), pricedFrom(by)
+	}
+	if len(unknown) > 0 {
+		rec.PricedAt = strings.TrimPrefix(rec.PricedAt+"; unknown for "+listSome(unknown, 3), "; ")
+	}
+	if s.Budget > 0 {
+		rec.CapUSD = outrec.USD(s.Budget)
+	}
+	WriteRecord(outrec.Record{Kind: outrec.KindEstimate, Estimate: &rec})
 	return RunEstimated{USD: total, Unknown: len(unknown) > 0, PerRun: perRun}
 }
 
@@ -385,7 +420,11 @@ func printPickEstimate(w io.Writer, cells []*pickCellRun, history []string, budg
 	}
 	var order []string
 	by := map[string]*sum{}
+	harnesses := map[string][]string{}
 	for _, c := range cells {
+		if !slices.Contains(harnesses[c.st.ID], c.harness) {
+			harnesses[c.st.ID] = append(harnesses[c.st.ID], c.harness)
+		}
 		e := by[c.st.ID]
 		if e == nil {
 			e = &sum{maxUSD: c.st.MaxUSD}
@@ -452,8 +491,37 @@ func printPickEstimate(w io.Writer, cells []*pickCellRun, history []string, budg
 			line += "; no cap"
 		}
 		fmt.Fprintln(w, line)
+		writePickEstimate(id, e.minRuns, e.maxRuns, e.lo+e.typLo, e.hi+e.typHi, e.priced, e.typed, e.unpriced, e.maxUSD, budget, harnesses[id])
 	}
 	return usd, unknown
+}
+
+// writePickEstimate records one pick study's estimate (outrec.KindEstimate): its runs, their
+// range when any cell is priced (lo to hi, nil with every cell unpriced), what it is priced from,
+// and its cap (the study's MaxUSD, else the suite's Budget).
+func writePickEstimate(id string, minRuns, maxRuns int, lo, hi float64, priced, typed, unpriced int, maxUSD, budget float64, harnesses []string) {
+	rec := outrec.Estimate{Stage: "pick", Planned: fmt.Sprintf("study %s: %d to %d runs", id, minRuns, maxRuns), Harnesses: harnesses, Unknown: unpriced > 0}
+	var from []string
+	if priced > 0 {
+		from = append(from, "the history's median per cell")
+	}
+	if typed > 0 {
+		from = append(from, "a typical run of each mode")
+	}
+	if unpriced > 0 {
+		from = append(from, fmt.Sprintf("unknown for %d of %s", unpriced, textfmt.Plural(priced+typed+unpriced, "cell")))
+	}
+	rec.PricedAt = strings.Join(from, "; ")
+	if priced+typed > 0 {
+		rec.MinUSD, rec.MaxUSD = outrec.USD(lo), outrec.USD(hi)
+	}
+	switch {
+	case maxUSD > 0 && (budget <= 0 || maxUSD <= budget):
+		rec.CapUSD = outrec.USD(maxUSD)
+	case budget > 0:
+		rec.CapUSD = outrec.USD(budget)
+	}
+	WriteRecord(outrec.Record{Kind: outrec.KindEstimate, Estimate: &rec})
 }
 
 // listSome lists up to n items, saying how many more there are.

@@ -10,6 +10,9 @@ import (
 	"path/filepath"
 
 	"github.com/standardax/sax/checkconfig"
+	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/outrec"
+	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/results"
 )
 
@@ -101,6 +104,7 @@ func runEstimateOnly(c *Config, o options, sel Selection, mode string, warns []s
 		o.maxUSD = pl.capUSD // what's left of the plan: the cap the estimate fits or not
 	}
 	total := est.Total()
+	writeCheckEstimate(est, sel.Harnesses, o.maxUSD)
 	fits := total <= o.maxUSD
 	if o.maxUSD == 0 {
 		fits = total == 0
@@ -145,4 +149,34 @@ func runEstimateOnly(c *Config, o options, sel Selection, mode string, warns []s
 	}
 	printPrompts(stdout, promptsIn(c, modes), c)
 	return 0
+}
+
+// writeCheckEstimate records a check's estimate for the new forms' plan (outrec.KindEstimate, only
+// when SAX_OUTPUT_RECORDS is set): its task runs as use, its pick runs as pick, each harness's line
+// a case of its stage, under the check's cap.
+func writeCheckEstimate(est checkconfig.Estimate, harnesses []string, capUSD float64) {
+	from := "a typical run at each model's price"
+	if est.FromHistory > 0 {
+		from += fmt.Sprintf("; %s from what the runs already in -run-dir spent", textfmt.Plural(est.FromHistory, "run"))
+	}
+	stage := func(name string, runs int, usd float64, what func(l checkconfig.EstimateLine) int) {
+		if runs == 0 {
+			return
+		}
+		r := outrec.Estimate{Stage: name, Planned: textfmt.Plural(runs, map[string]string{"use": "task run", "pick": "pick run"}[name]),
+			Harnesses: harnesses, USD: outrec.USD(usd), PricedAt: from, CapUSD: outrec.USD(capUSD)}
+		for _, l := range est.Lines {
+			if n := what(l); n > 0 && l.Harness != "" {
+				r.Cases = append(r.Cases, outrec.Case{Case: l.Harness, Plan: textfmt.Plural(n, map[string]string{"use": "task run", "pick": "pick run"}[name]) + " · " + l.Model})
+			}
+		}
+		measure.WriteRecord(outrec.Record{Kind: outrec.KindEstimate, Estimate: &r})
+	}
+	stage("use", est.TaskRuns, est.Tasks, func(l checkconfig.EstimateLine) int { return l.TaskRuns })
+	stage("pick", est.PickRuns, est.PickAgents+est.PickHistory+est.PickClassifier, func(l checkconfig.EstimateLine) int {
+		if l.Kind == checkconfig.LineClassifier {
+			return 0
+		}
+		return l.PickRuns
+	})
 }

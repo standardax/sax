@@ -834,7 +834,11 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 - `run`, `fix` and `pick` start nothing, and claim no folder, when their estimate (what the runs are expected to cost:
   like runs' median, else a typical run at the model's price, never above `Limits.USD`) is over `-max-usd`, or partly
   unknown under it (whatever else bounds the runs), without `-yes`; under `-max-usd 0` anything paid, `-yes` or not:
-  they exit 3, and never wait for an answer without a terminal. `-estimate-only` starts nothing and exits 0
+  they exit 3, and never wait for an answer without a terminal. A new command form (`sax test`, `sax fix`, `sax config
+  record`) exits 2 instead, with the exact notice and the flags that answer it, never an approval code; a hard cap
+  stays 3; it never reads stdin when stdin or stderr isn't a terminal, or under `--format json`
+  (`TestApprovalContractGolden`, `TestApprovalContractCodes`, `TestApprovalReaderRule`, `TestNewFormsNonInteractive`).
+  `-estimate-only` starts nothing and exits 0
   (`TestRunRefusedForCost`, `TestFixRefusedForCost`, `TestFixUnknownEstimateAndEstimateOnly`, `TestPickRefusedForCost`,
   `TestCostCheck`, `TestPrintRunEstimate`, `TestFixExpectedEstimate`, `TestPickTypicalMemory`). `-max-usd` caps the runs'
   spend as they run, as the suite's `Budget` does, the lower of the two (`TestMaxUSDCapsTheRuns`), and a run of

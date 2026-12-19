@@ -1,0 +1,15 @@
+vendor.json · pick · claude-code, codex · nothing saved · spent $0.00 (est $2.38–$4.76, cap $10.00) · 4 s
+
+stages
+stage │ planned                   │ est         │ priced at
+──────┼───────────────────────────┼─────────────┼─────────────────────────────
+pick  │ study open: 12 to 24 runs │ $2.38–$4.76 │ a typical run of each mode
+total │ —                         │ $2.38–$4.76 │ cap $10.00 (the default cap)
+
+not tested  none
+
+next (available actions, with cost)
+command                       │ what                                              │ cost
+──────────────────────────────┼───────────────────────────────────────────────────┼────────────
+sax test pick --max-usd <cap> │ runs this plan; the runs stop at the cap you name │ $2.38–$4.76
+exit 0

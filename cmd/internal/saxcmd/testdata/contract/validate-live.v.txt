@@ -1,0 +1,25 @@
+vendor.json · use · — · nothing saved · spent $0.00 (est $0.00, cap —) · 4 s
+
+references
+case             │ state
+─────────────────┼────────
+use/who-signed   │ pass
+    evidence: refs/use/who-signed
+use/void-offer   │ fail
+    status stayed sent: the void request answered 409
+    evidence: refs/use/void-offer
+build/send-offer │ refused
+    its credentials vellumtide are Live (real money or real data); validate -live runs such a case
+      only with -allow-live
+    evidence: refs/build/send-offer
+
+error
+code │ where │ message
+─────┼───────┼────────────────────────────────────────────
+run  │ —     │ a reference didn't pass: each case says why
+
+not tested  none
+
+next (available actions, with cost)
+none
+exit 1

@@ -196,8 +196,24 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	if g.nonInteractive || agentDetected(os.Getenv, stderrIsTerminal()) {
 		setNonInteractive()
+	} else if verb && (g.format == "json" || !cli.Terminals(os.Stdin, os.Stderr)) {
+		// A new form never waits on stdin that no person answers: every question is its refusal
+		// (exit 2 and the approval). Put back after, for whatever runs entry next in this process.
+		old, had := os.LookupEnv(cli.NonInteractiveEnv)
+		setNonInteractive()
+		defer func() {
+			if had {
+				os.Setenv(cli.NonInteractiveEnv, old)
+			} else {
+				os.Unsetenv(cli.NonInteractiveEnv)
+			}
+		}()
 	}
-	if cc, ok := contractCommands[t.contract]; ok && verb && !g.quick && len(g.failOn.thresholds) == 0 {
+	if verb && invokedAs != oldName && g.format == "json" && len(typed) > 0 && typed[0] == "help" && slices.Equal(args, []string{"help"}) {
+		// sax help --format json: the commands (sax.help.v1). sax help <topic> keeps its document.
+		return emitContract(helpOutput(g.shown), "json", false, entryTerm, os.Getenv, stdout, stderr)
+	}
+	if cc, ok := contractCommands[t.contract]; ok && verb && (!g.quick || t.contract == contractPlan) && len(g.failOn.thresholds) == 0 {
 		// A new form that prints the output contract (contractdispatch.go).
 		return runContract(ctx, cc, contractLine{shown: g.shown, verbose: verbose, subject: t.subject}, o, oerr, notes, g.format, stdout, stderr)
 	}
@@ -209,24 +225,32 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		o.Args = append(o.Args, "-v")
 	}
-	if g.format == "json" && (len(args) == 0 || !slices.Contains(ownFormat, args[0])) {
-		return runJSON(ctx, args, o, oerr, notes, g, stdout, stderr)
-	}
-	if g.format == "json" {
-		return runOwnJSON(ctx, args, g.shown, notes, stdout, stderr)
-	}
-	for _, n := range notes {
-		fmt.Fprintln(stderr, n)
-	}
-	findCode := 0
-	if t.find != nil {
-		// A config's bare sax test: find's free probe, printed, before use runs.
-		fo, ferr := lowerOp(append([]string{printWord}, t.find...), low)
-		if findCode = runLowered(ctx, fo, ferr, stdout, stderr); findCode == 2 {
-			return 2 // find refused the config: use would too
+	rest := func(stdout, stderr io.Writer) int {
+		if g.format == "json" && (len(args) == 0 || !slices.Contains(ownFormat, args[0])) {
+			return runJSON(ctx, args, o, oerr, notes, g, stdout, stderr)
 		}
+		if g.format == "json" {
+			return runOwnJSON(ctx, args, g.shown, notes, stdout, stderr)
+		}
+		for _, n := range notes {
+			fmt.Fprintln(stderr, n)
+		}
+		findCode := 0
+		if t.find != nil {
+			// A config's bare sax test: find's free probe, printed, before use runs.
+			fo, ferr := lowerOp(append([]string{printWord}, t.find...), low)
+			if findCode = runLowered(ctx, fo, ferr, stdout, stderr); findCode == 2 {
+				return 2 // find refused the config: use would too
+			}
+		}
+		return worstExit(findCode, g.failOn.apply(g.failOp, g.failDir, runLowered(ctx, o, oerr, stdout, stderr), stderr))
 	}
-	return worstExit(findCode, g.failOn.apply(g.failOp, g.failDir, runLowered(ctx, o, oerr, stdout, stderr), stderr))
+	if verb {
+		// A new form without its own output yet still ends a refusal a person could answer with
+		// exit 2 and the approval (contractconsent.go); anything else prints as it always did.
+		return runApprovable(contractLine{shown: g.shown, verbose: verbose, subject: t.subject}, g.format, rest, stdout, stderr)
+	}
+	return rest(stdout, stderr)
 }
 
 // refuseLine refuses a command line before anything ran, as entry refuses one: exit 2.

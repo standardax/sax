@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/standardax/sax/internal/clicontract"
+	"github.com/standardax/sax/internal/outrec"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/verdict"
 )
@@ -239,8 +240,8 @@ func checkPickEnvelope(t *testing.T, env clicontract.Envelope, dir string) {
 	}
 }
 
-// sax test pick's -v, before or after the command, is its verbose view; --dry-run keeps its
-// estimate's own output (no contract).
+// sax test pick's -v, before or after the command, is its verbose view; --dry-run prints the
+// plan (contractconsent.go), -v with it too.
 func TestPickContractVerboseAndDryRun(t *testing.T) {
 	inConfigFolder(t)
 	fixedClock(t)
@@ -251,14 +252,21 @@ func TestPickContractVerboseAndDryRun(t *testing.T) {
 		t.Errorf("-v test pick: exit %d:\n%s", code, out.String())
 	}
 	inConfigFolder(t)
-	ran := pickStub(t, 0, false, "")
-	out.Reset()
-	if code := entry(context.Background(), []string{"test", "pick", "--dry-run"}, &out, &errb); code != 0 || out.String() != "PROGRESS: claude-code search 0: picked Inkwell Sign\n\nLEGACY STDOUT: the pick report\n" ||
-		len(*ran) != 1 {
-		t.Errorf("--dry-run: exit %d, ran %v, stdout %q", code, *ran, out.String())
+	ran := consentStub(t, 0, "LEGACY\n", "", nil, estimateRec(outrec.Estimate{Stage: "pick", Planned: "study open: 3 to 6 runs",
+		MinUSD: outrec.USD(0.5), MaxUSD: outrec.USD(1), PricedAt: "a typical run of each mode"}))
+	for _, line := range [][]string{{"test", "pick", "--dry-run"}, {"test", "pick", "--dry-run", "-v"}, {"-v", "test", "pick", "--dry-run"}} {
+		out.Reset()
+		errb.Reset()
+		if code := entry(context.Background(), line, &out, &errb); code != 0 || !strings.Contains(out.String(), "study open: 3 to 6 runs") ||
+			strings.Contains(out.String(), "LEGACY") {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q", line, code, out.String(), errb.String())
+		}
 	}
-	if contractLineKey([]string{"test", "pick", "--dry-run"}) != "" || contractLineKey([]string{"test", "pick"}) != contractTestPick {
-		t.Error("contractLineKey: test pick is the contract's, --dry-run isn't yet")
+	if len(*ran) != 3 || !slicesContains((*ran)[0].Args, "-estimate-only") {
+		t.Errorf("ran %v", *ran)
+	}
+	if contractLineKey([]string{"test", "pick", "--dry-run"}) != contractPlan || contractLineKey([]string{"test", "pick"}) != contractTestPick {
+		t.Error("contractLineKey: test pick is the pick view's, --dry-run the plan's")
 	}
 }
 

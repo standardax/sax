@@ -1,0 +1,62 @@
+{
+  "schema": "sax.approval.v1",
+  "command": "sax config record",
+  "sax_version": "(masked)",
+  "ok": false,
+  "exit": 2,
+  "data": {
+    "header": {
+      "subject": "vendor.json",
+      "stages": [
+        "use"
+      ],
+      "harnesses": [],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "unknown"
+      },
+      "cap_usd": null,
+      "elapsed_s": 0
+    },
+    "approval": {
+      "kind": "approval_code",
+      "notice": "refused: config record runs each case's baseline and reference against the real product. Have a person review sax config manifest and sax config plan, then pass the approval code manifest shows: -approve <code>. A code from before any change to the config, its folders or sax doesn't match.",
+      "required_flags": [
+        "-approve <code>"
+      ],
+      "codes": [],
+      "cap_flag": "--max-usd <cap>"
+    },
+    "not_tested": [
+      {
+        "what": "what the answer gates",
+        "why": "waiting for a person's answer: none of it ran"
+      }
+    ]
+  },
+  "error": {
+    "type": "approval",
+    "code": "R-APPROVAL",
+    "message": "sax config record needs -approve <code>: a person reads sax config manifest and sax config plan, then passes the code the manifest shows",
+    "hints": [],
+    "exit": 2
+  },
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax config manifest",
+      "what": "what recording would run, and the approval code a person passes",
+      "cost": {
+        "kind": "free"
+      }
+    },
+    {
+      "command": "sax config plan",
+      "what": "each case's steps, for the person to review",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

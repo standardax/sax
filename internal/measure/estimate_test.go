@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/standardax/sax/internal/outrec"
 	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/verdict"
@@ -415,5 +417,34 @@ func TestPickHistoryLeavesOutIncomplete(t *testing.T) {
 	var w bytes.Buffer
 	if usd, _ := printPickEstimate(&w, []*pickCellRun{{st: st, harness: "claude-code", mode: modePlain}}, []string{hist}, 0, nil); usd != 1 {
 		t.Errorf("estimate $%v, want $1.00 (the complete run's alone): %s", usd, w.String())
+	}
+}
+
+// An estimate's record (outrec, only when SAX_OUTPUT_RECORDS is set) carries what the line
+// prints: the runs, the known part's cost, what it is priced from, the unknown cells, the cap and
+// each case's part. A pick study's records its range; nothing is written without the variable.
+func TestEstimateRecords(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "records.jsonl")
+	t.Setenv(outrec.EnvVar, path)
+	s := Suite{Cases: []CaseMeta{{ID: "x/b", LimitUSD: 1}, {ID: "x/c"}}, Budget: 5}
+	RunEstimate(io.Discard, s, RunEstimateConfig{Cases: []int{0, 1}, Harnesses: []string{"claude-code"}, Models: map[string]string{"claude-code": "m"}, RunsEach: 2})
+	writePickEstimate("open", 3, 6, 0.5, 1, 1, 0, 1, 0, 5, []string{"claude-code"})
+	recs, err := outrec.Read(path)
+	if err != nil || len(recs) != 2 {
+		t.Fatalf("%v %+v", err, recs)
+	}
+	e := recs[0].Estimate
+	if e.Stage != "use" || e.Planned != "4 runs (2 cases × 1 harness × 2)" || e.USD == nil || *e.USD != 2 || !e.Unknown ||
+		!strings.Contains(e.PricedAt, "unknown for x/c on claude-code") || *e.CapUSD != 5 || len(e.Cases) != 2 || e.Cases[1].USD != nil {
+		t.Errorf("run: %+v", e)
+	}
+	p := recs[1].Estimate
+	if p.Stage != "pick" || *p.MinUSD != 0.5 || *p.MaxUSD != 1 || !p.Unknown || *p.CapUSD != 5 || !strings.Contains(p.PricedAt, "unknown for 1 of 2 cells") {
+		t.Errorf("pick: %+v", p)
+	}
+	t.Setenv(outrec.EnvVar, "")
+	RunEstimate(io.Discard, s, RunEstimateConfig{Cases: []int{0}, Harnesses: []string{"claude-code"}, RunsEach: 1})
+	if recs, _ := outrec.Read(path); len(recs) != 2 {
+		t.Errorf("written without the variable: %d", len(recs))
 	}
 }

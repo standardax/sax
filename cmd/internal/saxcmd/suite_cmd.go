@@ -25,6 +25,7 @@ import (
 	"github.com/standardax/sax/internal/cli"
 	"github.com/standardax/sax/internal/crawl"
 	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/outrec"
 	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/saxconfig"
 )
@@ -967,6 +968,8 @@ func printSamples(w io.Writer, byCase map[string]int, v2 bool) int {
 		switch n := byCase[id]; n {
 		case 0:
 			none++
+			measure.WriteRecord(outrec.Record{Kind: outrec.KindFinding, Item: &outrec.Item{State: "warning", Where: id,
+				Message: "no recorded sample: its checks have met only hand-written records"}})
 			fmt.Fprintf(w, "%s: no recorded sample: its checks have met only hand-written records. Record a good run "+
 				"(validate -live -case %s -run-dir runs/ref), import it (samples import runs/ref/<case>/record.json -o "+
 				"samples/<case>.json) and add a test with that record_file and %s\n", id, id, passExpect(v2))

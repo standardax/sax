@@ -1,0 +1,59 @@
+{
+  "schema": "sax.approval.v1",
+  "command": "sax test use",
+  "sax_version": "(masked)",
+  "ok": false,
+  "exit": 2,
+  "data": {
+    "header": {
+      "subject": "vendor.json",
+      "stages": [
+        "use"
+      ],
+      "harnesses": [],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "unknown"
+      },
+      "cap_usd": null,
+      "elapsed_s": 0
+    },
+    "approval": {
+      "kind": "live_notice",
+      "notice": "sax-check: a credential is marked live: this command needs -allow-live, the person's own permission, and -live-notice\nsax-check: LIVE KEY NOTICE: this command would use credentials marked live (real money or real data):\n  credential vellumtide (VELLUMTIDE_LIVE_KEY)\n  guards: none\n  model spend cap: $10.00 (-max-usd); it doesn't cap what the key spends at the vendor\nIt runs only with -allow-live -live-notice 1a2b3c4d. Another credential, host, guard or cap needs a new notice.",
+      "notice_hash": "1a2b3c4d",
+      "required_flags": [
+        "-allow-live",
+        "-live-notice <code>"
+      ],
+      "codes": [
+        "1a2b3c4d"
+      ],
+      "cap_flag": "--max-usd <cap>"
+    },
+    "not_tested": [
+      {
+        "what": "what the answer gates",
+        "why": "waiting for a person's answer: none of it ran"
+      }
+    ]
+  },
+  "error": {
+    "type": "approval",
+    "code": "R-LIVE",
+    "message": "a credential is marked live: a person must read its notice and answer it",
+    "hints": [],
+    "exit": 2
+  },
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax test use --dry-run",
+      "what": "the plan and its estimate, with any notice it needs",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

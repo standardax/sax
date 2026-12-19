@@ -64,7 +64,8 @@ or config; 3 the cost cap; 4 a `--fail-on` threshold broke; 5 too little was gra
   deciding judge's missing key fails, an advising one's warns, and a judge that can't grade `criteria` (one escalating
 from a fast judge, or decision-only) fails as the run would; a resolver's failure is named by its kind, never its
   text) and the proxy's build. `--for pick` also fails on guards `sax test pick` refuses, and checks a config's
-  own pick studies (`picks`) as any pick study's. One line per check, a `fix:` under each failure; exit 0 ready, 1 a check failed, 2 usage. `--for` checks
+  own pick studies (`picks`) as any pick study's. It prints the [output contract](output.md) (`sax.doctor.v1`); run as
+  `sax-check doctor`, one line per check, a `fix:` under each failure. Exit 0 ready, 1 a check failed, 2 usage. `--for` checks
   only what that stage needs: `find` runs no agent, so it checks no Docker, proxy or key, and `pick` never touches
   the product's key.
 - `sax help <topic>` prints how to write a config (`flow`, `brief`, `config`, `tasks`, `verify`, `proof`,
@@ -85,13 +86,17 @@ from a fast judge, or decision-only) fails as the run would; a resolver's failur
   capture's cap (the largest expansion plus 1 MiB) is never a result: an error, exit 1 when the command itself
   succeeded.
 - [The output contract](output.md) is what the command forms move to, one command at a time: one model printed as
-  compact text, `-v` text or one JSON envelope, with typed [error codes](errors.md). `sax test find` and
-  `sax test <domain>` print it now: under `--format json` their stdout is that one envelope, not the `result`
-  document above, and a failure before any data is one `sax.error.v1` on stderr with stdout empty.
+  compact text, `-v` text or one JSON envelope, with typed [error codes](errors.md). `sax test find`,
+  `sax test <domain>`, `--dry-run`, `sax doctor`, `sax validate` and `sax help --format json` print it now: under
+  `--format json` their stdout is that one envelope, not the `result` document above, and a failure before any
+  data is one `sax.error.v1` on stderr with stdout empty.
 - `--non-interactive` turns every prompt into an error naming the flag that answers it (the spend question:
   `-yes`). It's on by itself when `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT`, `GEMINI_CLI` or `SAX_AGENT=1` is set
-  and stderr isn't a terminal, and under `--format json`, where nothing is asked either. It never changes the output's
-  format or any consent: `-allow-live`, `-live-notice`,
+  and stderr isn't a terminal, and under `--format json`, where nothing is asked either; a new form (`sax test`,
+  `sax fix`, `sax config record`…) also turns it on when stdin or stderr isn't a terminal, and never reads stdin then.
+  A new form stopped for a person's answer (the spend question, a live key's notice, an approval code, custom
+  prices) exits 2 with the notice and the flags that answer it (`data.approval`, [the contract](output.md)); the
+  old forms keep exit 3 for the spend question. It never changes any consent: `-allow-live`, `-live-notice`,
   `-allow-accountless` and `-max-usd` are the person's, under an agent too.
 
 ## Thresholds for CI

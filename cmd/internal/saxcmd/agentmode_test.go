@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/standardax/sax/internal/cli"
+	"github.com/standardax/sax/internal/clicontract"
 	"github.com/standardax/sax/saxconfig"
 )
 
@@ -110,7 +111,6 @@ func TestFormatJSON(t *testing.T) {
 		errType    string
 		wantResult bool
 	}{
-		{[]string{"help", "--format", "json"}, 0, "", false},
 		{[]string{"test", "use", "-config", "nowhere.json", "--format=json"}, 2, "config", false},
 		{[]string{"experience", "--format=json"}, 2, "usage", false},
 		{[]string{"--format", "json", "test", "nothing"}, 2, "usage", false},
@@ -392,8 +392,21 @@ func TestJSONEnvelopeFixes(t *testing.T) {
 func TestDoctorJSONEnvelope(t *testing.T) {
 	stubGate(t, errors.New("Cannot connect to the Docker daemon"))
 	t.Setenv("ANTHROPIC_API_KEY", "set-for-the-test")
+	line := []string{"--format", "json", "doctor", "--for", "use", "-config", examplePath, "-harness", "claude-code", "-sax-dir", "../../.."}
+	// sax doctor prints the output contract: the failed check's E- code, its fix the first hint.
+	var cout, cerr bytes.Buffer
+	if code := entry(context.Background(), line, &cout, &cerr); code != 1 || cerr.Len() != 0 {
+		t.Fatalf("sax doctor: exit %d, stderr %q", code, cerr.String())
+	}
+	if env := oneObject(t, cout.String()); env.Schema != clicontract.SchemaDoctor || env.Error == nil || env.Error.Code != "E-DOCKER" ||
+		!strings.HasPrefix(env.Error.Message, "docker: ") || len(env.Error.Hints) == 0 || !strings.Contains(env.Error.Hints[0], "start Docker") {
+		t.Errorf("sax doctor: %s", cout.String())
+	}
+	// sax-check doctor keeps its own JSON and the envelope on stderr.
+	invokedAs = oldName
+	t.Cleanup(func() { invokedAs = "sax" })
 	var out, errb bytes.Buffer
-	code := entry(context.Background(), []string{"--format", "json", "doctor", "--for", "use", "-config", examplePath, "-harness", "claude-code", "-sax-dir", "../../.."}, &out, &errb)
+	code := entry(context.Background(), line, &out, &errb)
 	var env envelope
 	if code != 1 || json.Unmarshal(errb.Bytes(), &env) != nil || env.Error.Type != "env" || !strings.HasPrefix(env.Error.Message, "docker: ") ||
 		len(env.Error.Hints) == 0 || !strings.Contains(env.Error.Hints[0], "start Docker") {

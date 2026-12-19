@@ -1,0 +1,49 @@
+{
+  "schema": "sax.approval.v1",
+  "command": "sax fix build/send-offer -prices prices.json",
+  "sax_version": "(masked)",
+  "ok": false,
+  "exit": 2,
+  "data": {
+    "header": {
+      "subject": "vendor.json",
+      "stages": [
+        "use"
+      ],
+      "harnesses": [],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "unknown"
+      },
+      "cap_usd": null,
+      "elapsed_s": 0
+    },
+    "approval": {
+      "kind": "prices",
+      "notice": "sax: -prices sets prices the built-in table doesn't have: run again with -confirm-prices 9f8e7d6c to use them",
+      "required_flags": [
+        "-confirm-prices <code>"
+      ],
+      "codes": [
+        "9f8e7d6c"
+      ],
+      "cap_flag": "--max-usd <cap>"
+    },
+    "not_tested": [
+      {
+        "what": "what the answer gates",
+        "why": "waiting for a person's answer: none of it ran"
+      }
+    ]
+  },
+  "error": {
+    "type": "approval",
+    "code": "R-APPROVAL",
+    "message": "the run is priced at prices the config sets: a person must confirm them",
+    "hints": [],
+    "exit": 2
+  },
+  "warnings": [],
+  "next": []
+}

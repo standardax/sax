@@ -113,6 +113,7 @@ func (r *textRenderer) tables(d *Data) []line {
 	add("checks", r.checksTable(d.Checks))
 	add("findings", r.findingsTable(d.Findings))
 	add("references", r.referencesTable(d.References))
+	add("commands", r.commandsTable(d.Commands))
 	if d.Plan != nil {
 		add("stages", r.planStagesTable(*d.Plan))
 		add("cases", r.planCasesTable(*d.Plan))
@@ -295,7 +296,7 @@ func (r *textRenderer) findingsTable(rows []Finding) table {
 		if f.Hint != "" {
 			msg = append(msg, textCell("hint: "+f.Hint, 64)...)
 		}
-		t.rows = append(t.rows, row{cells: []cell{{plain(f.Code)}, word(f.State), textCell(f.Where, 36), msg}})
+		t.rows = append(t.rows, row{cells: []cell{{plain(orDash(f.Code))}, word(f.State), textCell(f.Where, 36), msg}})
 	}
 	return t
 }
@@ -328,6 +329,22 @@ func (r *textRenderer) planCasesTable(p Plan) table {
 	t := table{cols: []column{{"case", 0}, {"plan", 56}, {"est", 0}}}
 	for _, c := range p.Cases {
 		t.rows = append(t.rows, row{cells: []cell{{plain(c.Case)}, textCell(c.Plan, 56), {plain(CostText(c.Est))}}})
+	}
+	return t
+}
+
+func (r *textRenderer) commandsTable(rows []HelpCommand) table {
+	t := table{cols: []column{{"command", 0}, {"does", 56}, {"spends", 24}}}
+	for _, c := range rows {
+		name := c.Name
+		if c.Args != "" {
+			name += " " + c.Args
+		}
+		spends := "nothing"
+		if len(c.Spends) > 0 {
+			spends = strings.Join(c.Spends, ", ")
+		}
+		t.rows = append(t.rows, row{cells: []cell{textCell(name, 40), textCell(c.Does, 56), textCell(spends, 24)}})
 	}
 	return t
 }

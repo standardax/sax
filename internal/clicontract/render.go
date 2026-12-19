@@ -134,7 +134,7 @@ func (r *textRenderer) lines() []line {
 		out = append(out, r.section("result", res)...)
 	}
 	// The error, after the result it explains; validate's findings table names its own.
-	if e := o.Error; e != nil && !slices.ContainsFunc(d.Findings, func(f Finding) bool { return f.Code == e.Code }) {
+	if e := o.Error; e != nil && (e.Code == "" || !slices.ContainsFunc(d.Findings, func(f Finding) bool { return f.Code == e.Code })) {
 		out = append(out, r.section("error", r.errorTable(*e).render())...)
 	}
 	if o.Data != nil {
@@ -211,9 +211,11 @@ func Elapsed(sec float64) string {
 	return fmt.Sprintf("%d h %d min", m/60, m%60)
 }
 
-// costAmount is a cost as an amount: $0.00 when free, $X, or $A–$B.
+// costAmount is a cost as an amount: $0.00 when free, $X, $A–$B, or unknown.
 func costAmount(c Cost) string {
 	switch c.Kind {
+	case CostUnknown:
+		return "unknown"
 	case CostEst:
 		if c.USD != nil {
 			return textfmt.Money(*c.USD)
@@ -226,10 +228,10 @@ func costAmount(c Cost) string {
 	return "$0.00"
 }
 
-// CostText is a cost as next's cost column says it: free, est $X, or $A–$B.
+// CostText is a cost as next's cost column says it: free, est $X, $A–$B, or est unknown.
 func CostText(c Cost) string {
 	switch c.Kind {
-	case CostEst:
+	case CostEst, CostUnknown:
 		return "est " + costAmount(c)
 	case CostRange:
 		return costAmount(c)

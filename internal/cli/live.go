@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/llm"
+	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/outrec"
 	"github.com/standardax/sax/internal/saxlock"
 	"github.com/standardax/sax/internal/saxrev"
 	"github.com/standardax/sax/internal/srcscan"
@@ -100,6 +102,11 @@ func ValidateLiveV(ctx context.Context, w io.Writer, s *suite.Suite, o RunOption
 			lc.State = liveRunState(lc)
 		}
 		rep.Cases = append(rep.Cases, lc)
+		item := &outrec.Item{Case: lc.ID, State: string(lc.State), Message: lc.Reason}
+		if lc.Verdict != nil || lc.Record != nil {
+			item.Dir = filepath.Join(o.RunDir, strings.ReplaceAll(c.ID, "/", "_"))
+		}
+		measure.WriteRecord(outrec.Record{Kind: outrec.KindReference, Item: item})
 	}
 	PrintLive(w, rep, textfmt.For(textfmt.Plain()), verbose)
 	if !o.Calibrate {

@@ -1,0 +1,16 @@
+vendor.json · — · — · nothing saved · spent $0.00 (est $0.00, cap —) · 4 s
+
+findings
+code   │ state │ where                │ message
+───────┼───────┼──────────────────────┼─────────────────────────────────────────────────────────────
+V-LOAD │ error │ vendor.json /product │ want a string, not a JSON object (sax-check's own field: see
+       │       │                      │   docs/check/config.md)
+
+not tested  the product, judges (offline: no agent, judge or product called (--live, --judges))
+
+next (available actions, with cost)
+command         │ what                                            │ cost
+────────────────┼─────────────────────────────────────────────────┼─────
+sax help config │ the config's fields and what each finding's fix │ free
+                │   means                                         │
+exit 2

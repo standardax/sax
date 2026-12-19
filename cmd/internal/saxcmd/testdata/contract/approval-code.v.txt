@@ -1,0 +1,22 @@
+estimate: at most 3 runs (3 cases × 1 harness × 1), about $4.76
+vendor.json · use · — · nothing saved · spent $0.00 (est unknown, cap —) · 0 s
+
+approval
+  refused: config record runs each case's baseline and reference against the real product. Have a person review sax config manifest and sax config plan, then pass the approval code manifest shows: -approve <code>. A code from before any change to the config, its folders or sax doesn't match.
+  answer with: -approve <code>
+
+error
+code       │ where │ message
+───────────┼───────┼────────────────────────────────────────────────────────────────────────
+R-APPROVAL │ —     │ sax config record needs -approve <code>: a person reads sax config
+           │       │   manifest and sax config plan, then passes the code the manifest shows
+
+not tested  what the answer gates (waiting for a person's answer: none of it ran)
+
+next (available actions, with cost)
+command             │ what                                              │ cost
+────────────────────┼───────────────────────────────────────────────────┼─────
+sax config manifest │ what recording would run, and the approval code a │ free
+                    │   person passes                                   │
+sax config plan     │ each case's steps, for the person to review       │ free
+exit 2

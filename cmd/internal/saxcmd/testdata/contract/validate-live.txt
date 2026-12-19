@@ -1,0 +1,20 @@
+vendor.json · use · — · nothing saved · spent $0.00 (est $0.00, cap —) · 4 s
+
+references
+case             │ state
+─────────────────┼────────
+use/who-signed   │ pass
+use/void-offer   │ fail
+build/send-offer │ refused
+
+error
+code │ where │ message
+─────┼───────┼────────────────────────────────────────────
+run  │ —     │ a reference didn't pass: each case says why
+
+not tested  none
+
+next (available actions, with cost)
+none
+compact view: -v adds facts and evidence; --format json has everything
+exit 1

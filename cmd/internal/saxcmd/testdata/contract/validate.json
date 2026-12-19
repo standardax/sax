@@ -1,0 +1,62 @@
+{
+  "schema": "sax.validate.v1",
+  "command": "sax validate",
+  "sax_version": "(masked)",
+  "ok": false,
+  "exit": 1,
+  "data": {
+    "header": {
+      "subject": "vendor.json",
+      "stages": [],
+      "harnesses": [],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "free"
+      },
+      "cap_usd": null,
+      "elapsed_s": 4
+    },
+    "findings": [
+      {
+        "code": "",
+        "state": "error",
+        "where": "",
+        "message": "case use/who-signed: assertion reply-holds can't be proven offline"
+      },
+      {
+        "code": "",
+        "state": "warning",
+        "where": "use/void-offer",
+        "message": "no recorded sample: its checks have met only hand-written records"
+      }
+    ],
+    "not_tested": [
+      {
+        "what": "case build/send-offer: criteria (a judge decides them)",
+        "why": "a judge decides it: --judges"
+      },
+      {
+        "what": "the product, judges",
+        "why": "offline: no agent, judge or product called (--live, --judges)"
+      }
+    ]
+  },
+  "error": {
+    "type": "run",
+    "code": "",
+    "message": "validate has findings: each says where and what to change",
+    "hints": [],
+    "exit": 1
+  },
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax help config",
+      "what": "the config's fields and what each finding's fix means",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

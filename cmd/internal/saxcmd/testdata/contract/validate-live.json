@@ -1,0 +1,73 @@
+{
+  "schema": "sax.validate.v1",
+  "command": "sax validate --live",
+  "sax_version": "(masked)",
+  "ok": false,
+  "exit": 1,
+  "data": {
+    "header": {
+      "subject": "vendor.json",
+      "stages": [
+        "use"
+      ],
+      "harnesses": [],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "free"
+      },
+      "cap_usd": null,
+      "elapsed_s": 4
+    },
+    "references": [
+      {
+        "case": "use/who-signed",
+        "state": "pass",
+        "facts": [],
+        "evidence": [
+          "refs/use/who-signed"
+        ]
+      },
+      {
+        "case": "use/void-offer",
+        "state": "fail",
+        "facts": [
+          {
+            "id": "reference",
+            "text": "status stayed sent: the void request answered 409",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "refs/use/void-offer"
+        ]
+      },
+      {
+        "case": "build/send-offer",
+        "state": "refused",
+        "facts": [
+          {
+            "id": "reference",
+            "text": "its credentials vellumtide are Live (real money or real data); validate -live runs such a case only with -allow-live",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "refs/build/send-offer"
+        ]
+      }
+    ],
+    "not_tested": []
+  },
+  "error": {
+    "type": "run",
+    "code": "",
+    "message": "a reference didn't pass: each case says why",
+    "hints": [],
+    "exit": 1
+  },
+  "warnings": [],
+  "next": []
+}

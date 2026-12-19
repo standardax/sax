@@ -47,6 +47,10 @@ func normalized(d Data) Data {
 		r.FixResult = &f
 		d.Result = &r
 	}
+	d.Commands = slices.Clone(d.Commands)
+	for i := range d.Commands {
+		d.Commands[i].Spends = nonNil(d.Commands[i].Spends)
+	}
 	if d.Approval != nil {
 		a := *d.Approval
 		a.RequiredFlags, a.Codes = nonNil(a.RequiredFlags), nonNil(a.Codes)
@@ -172,11 +176,11 @@ var approveRE = regexp.MustCompile(`--?approve(?:=|\s+)(\S+)`)
 
 func checkCost(c Cost) error {
 	switch {
-	case c.Kind == CostFree && c.USD == nil && c.MinUSD == nil && c.MaxUSD == nil:
+	case (c.Kind == CostFree || c.Kind == CostUnknown) && c.USD == nil && c.MinUSD == nil && c.MaxUSD == nil:
 	case c.Kind == CostEst && c.USD != nil && c.MinUSD == nil && c.MaxUSD == nil:
 	case c.Kind == CostRange && c.USD == nil && c.MinUSD != nil && c.MaxUSD != nil && *c.MinUSD <= *c.MaxUSD:
 	default:
-		return fmt.Errorf("cost %+v: free has no amount, est one (usd), range two (min_usd ≤ max_usd)", c)
+		return fmt.Errorf("cost %+v: free and unknown have no amount, est one (usd), range two (min_usd ≤ max_usd)", c)
 	}
 	return nil
 }

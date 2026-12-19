@@ -1,0 +1,26 @@
+vendor.json · use · claude-code · nothing saved · spent $0.00 (est $3.74–$9.02, cap —) · 4 s
+
+stages
+stage │ planned                                  │ est         │ priced at
+──────┼──────────────────────────────────────────┼─────────────┼────────────────────────────────────────────────────────
+use   │ build/send-offer: 1 recording run, then  │ $3.74–$9.02 │ $0.22 a run, $0.44 a pair (a typical run at the model's
+      │   up to 20 pairs of live and your change │             │   price)
+total │ —                                        │ $3.74–$9.02 │ no cap
+
+cases
+case             │ plan                                               │ est
+─────────────────┼────────────────────────────────────────────────────┼────────────
+build/send-offer │ 1 recording run, then 8 to 20 pairs (live and your │ $3.74–$9.02
+                 │   change)                                          │
+
+result
+  per pair: $0.44 (a run of live and one of your change, $0.22 each)
+  8 to 20 pairs: est $3.74 to $9.02, with the recording run
+
+not tested  none
+
+next (available actions, with cost)
+command                                        │ what                                        │ cost
+───────────────────────────────────────────────┼─────────────────────────────────────────────┼────────────
+sax fix build/send-offer -n 20 --max-usd <cap> │ runs this fix; name a cap for 8 to 20 pairs │ $3.74–$9.02
+exit 0
