@@ -20,16 +20,16 @@ case               │ pass │ fail │ not graded │ not tested
 ───────────────────┼──────┼──────┼────────────┼───────────
 pick/esign-startup │ 2    │ 9    │ 1          │ 0
     open prompt · picked Inkwell Sign 5 · Quillstamp 3 · Vellumtide 2 · none 1
-    of the 9 that picked another or none, answers naming Vellumtide said: "Vellumtide publishes no
-      price for live envelopes, so I can't budget it." (2)
+    of the 9 that picked another or none, sampled answers naming Vellumtide said: "Vellumtide
+      publishes no price for live envelopes, so I can't budget it." (2)
     memory baseline (apart, not counted): picked Vellumtide in 0 of 2 classified
     evidence: pick_vellumtide/esign-startup/
   └ claude-code    │ 1    │ 5    │ 0          │ 0
       picked Inkwell Sign 3 · Quillstamp 2 · Vellumtide 1
-      evidence: pick_vellumtide/esign-startup/claude-code/
+      evidence: pick_vellumtide/esign-startup/claude-code/search/
   └ codex          │ 1    │ 4    │ 1          │ 0
       picked Inkwell Sign 2 · Quillstamp 1 · Vellumtide 1 · none 1
-      evidence: pick_vellumtide/esign-startup/codex/
+      evidence: pick_vellumtide/esign-startup/codex/search/
 
 attempts
 attempt                                             │ state

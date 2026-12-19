@@ -246,7 +246,8 @@ harness runs (`measure.CheckRunner`); a pair given twice, or two sharing a folde
   among the product's picks and those of unknown currency, the hedged picks and those with conditions, products
   named outside the peer list, disagreements, cost
   (agent and classifier apart) and the classifier's tokens, the product's name, when the cell's runs started, the sax
-  revisions they were made with, why the cell stopped, its `prompt_sha256` (the SHA-256 of the prompt its runs sent,
+  revisions they were made with, why the cell stopped, its `prompt_sha256` (the SHA-256 of the prompt its runs sent, the first turn's,
+  not the follow-up's,
   set by `pick` and `pick -reclassify` only; empty when its runs sent different words, and absent from files from
   before it, which read as unknown), and its `evidence` (below). `pick.json`'s `estimate_usd` is the estimate `pick`
   checked its cap against before its runs (absent when part of it was unknown, after a `-reclassify`, and in files

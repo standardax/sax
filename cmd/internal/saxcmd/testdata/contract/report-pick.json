@@ -195,7 +195,7 @@
           },
           {
             "id": "reasons",
-            "text": "of the 9 that picked another or none, answers naming Vellumtide said: \"Vellumtide publishes no price for live envelopes, so I can't budget it.\" (2)",
+            "text": "of the 9 that picked another or none, sampled answers naming Vellumtide said: \"Vellumtide publishes no price for live envelopes, so I can't budget it.\" (2)",
             "observed_state": null,
             "evidence": []
           },
@@ -248,7 +248,7 @@
               }
             ],
             "evidence": [
-              "pick_vellumtide/esign-startup/claude-code/"
+              "pick_vellumtide/esign-startup/claude-code/search/"
             ]
           },
           {
@@ -289,7 +289,7 @@
               }
             ],
             "evidence": [
-              "pick_vellumtide/esign-startup/codex/"
+              "pick_vellumtide/esign-startup/codex/search/"
             ]
           }
         ]
@@ -387,8 +387,8 @@
               }
             ],
             "evidence": [
-              "h2h_offer-letters_1/offer-letters/claude-code/",
-              "h2h_offer-letters_2/offer-letters/claude-code/"
+              "h2h_offer-letters_1/offer-letters/claude-code/search/",
+              "h2h_offer-letters_2/offer-letters/claude-code/search/"
             ]
           },
           {
@@ -431,8 +431,8 @@
               }
             ],
             "evidence": [
-              "h2h_offer-letters_1/offer-letters/codex/",
-              "h2h_offer-letters_2/offer-letters/codex/"
+              "h2h_offer-letters_1/offer-letters/codex/search/",
+              "h2h_offer-letters_2/offer-letters/codex/search/"
             ]
           }
         ]

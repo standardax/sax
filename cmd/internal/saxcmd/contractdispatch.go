@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/standardax/sax/internal/clicontract"
@@ -43,13 +44,17 @@ var contractVerbose = []string{"v", "verbose"}
 type contractCommand struct {
 	folder func(o op, temp string) (op, string, bool)
 	build  func(r contractInput) (clicontract.Output, error)
+	// progress: the operation says its progress on stdout (pick's estimate and a line per run)
+	// before its report, so in text mode its stdout up to the first blank line (where the report
+	// starts) is shown on stderr as it runs; all of it is captured.
+	progress bool
 }
 
 // contractCommands are the commands that print the contract, by translation.contract.
 var contractCommands = map[string]contractCommand{
 	contractTestFind:   {folder: findFolder, build: buildFind},
 	contractTestDomain: {folder: domainFolder, build: buildDomain},
-	contractTestPick:   {folder: testPickFolder, build: buildTestPick},
+	contractTestPick:   {folder: testPickFolder, build: buildTestPick, progress: true},
 }
 
 // contractCommandNames lists the commands with a builder, for the -v refusal.
@@ -130,12 +135,19 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 	ro, dir, saved := cc.folder(o, temp)
 	var out, errCap capWriter
 	var errw io.Writer = &errCap
+	var outw io.Writer = &out
 	if !asJSON {
-		errw = io.MultiWriter(stderr, &errCap)
+		shown := io.Writer(stderr)
+		if cc.progress {
+			// stdout's and stderr's copies both write to stderr: one at a time.
+			shown = &lockedWriter{w: stderr}
+			outw = io.MultiWriter(&untilBlank{w: shown}, &out)
+		}
+		errw = io.MultiWriter(shown, &errCap)
 	}
 	before, listErr := folderFiles(dir)
 	clock := contractClock()
-	code, rec, rerr := withRefusalFile(func() int { return runCaptured(ctx, ro, &out, errw) })
+	code, rec, rerr := withRefusalFile(func() int { return runCaptured(ctx, ro, outw, errw) })
 	if rerr != nil {
 		fmt.Fprintf(errw, "warning: reading the command's refusal: %v\n", rerr)
 	}
@@ -329,4 +341,42 @@ func freshFile(r contractInput, name string) ([]byte, error) {
 		return nil, errNoData
 	}
 	return os.ReadFile(path)
+}
+
+// untilBlank writes to w the lines written to it until the first blank line, then nothing.
+type untilBlank struct {
+	w       io.Writer
+	line    []byte
+	stopped bool
+}
+
+func (u *untilBlank) Write(p []byte) (int, error) {
+	for _, b := range p {
+		if u.stopped {
+			break
+		}
+		u.line = append(u.line, b)
+		if b != '\n' {
+			continue
+		}
+		if strings.TrimSpace(string(u.line)) == "" {
+			u.stopped = true
+		} else {
+			u.w.Write(u.line) // progress is best effort: a failed write loses nothing captured
+		}
+		u.line = u.line[:0]
+	}
+	return len(p), nil
+}
+
+// lockedWriter is w written by one writer at a time.
+type lockedWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }

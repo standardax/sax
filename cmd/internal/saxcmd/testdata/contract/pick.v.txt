@@ -19,16 +19,16 @@ case               │ pass │ fail │ not graded │ not tested
 ───────────────────┼──────┼──────┼────────────┼───────────
 pick/esign-startup │ 2    │ 9    │ 1          │ 0
     open prompt · picked Inkwell Sign 5 · Quillstamp 3 · Vellumtide 2 · none 1
-    of the 9 that picked another or none, answers naming Vellumtide said: "Vellumtide publishes no
-      price for live envelopes, so I can't budget it." (2)
+    of the 9 that picked another or none, sampled answers naming Vellumtide said: "Vellumtide
+      publishes no price for live envelopes, so I can't budget it." (2)
     memory baseline (apart, not counted): picked Vellumtide in 0 of 2 classified
     evidence: pick_vellumtide/esign-startup/
   └ claude-code    │ 1    │ 5    │ 0          │ 0
       picked Inkwell Sign 3 · Quillstamp 2 · Vellumtide 1
-      evidence: pick_vellumtide/esign-startup/claude-code/
+      evidence: pick_vellumtide/esign-startup/claude-code/search/
   └ codex          │ 1    │ 4    │ 1          │ 0
       picked Inkwell Sign 2 · Quillstamp 1 · Vellumtide 1 · none 1
-      evidence: pick_vellumtide/esign-startup/codex/
+      evidence: pick_vellumtide/esign-startup/codex/search/
 pick/offer-letters │ 4    │ 6    │ 0          │ 2
     head-to-head, 2 orders: each candidate named first in turn
     picked Inkwell Sign 4 · Vellumtide 4 · Quillstamp 2
@@ -36,12 +36,13 @@ pick/offer-letters │ 4    │ 6    │ 0          │ 2
     evidence: h2h_offer-letters_1/offer-letters/ h2h_offer-letters_2/offer-letters/
   └ claude-code    │ 3    │ 3    │ 0          │ 0
       picked Vellumtide 3 · Quillstamp 2 · Inkwell Sign 1
-      evidence: h2h_offer-letters_1/offer-letters/claude-code/
-        h2h_offer-letters_2/offer-letters/claude-code/
+      evidence: h2h_offer-letters_1/offer-letters/claude-code/search/
+        h2h_offer-letters_2/offer-letters/claude-code/search/
   └ codex          │ 1    │ 3    │ 0          │ 2
       picked Inkwell Sign 3 · Vellumtide 1
       2 planned answers not made
-      evidence: h2h_offer-letters_1/offer-letters/codex/ h2h_offer-letters_2/offer-letters/codex/
+      evidence: h2h_offer-letters_1/offer-letters/codex/search/
+        h2h_offer-letters_2/offer-letters/codex/search/
 
 not tested  find: probe (this command runs pick only; sax test find runs it) · pick: planned answers
             not made, pick/offer-letters (2) (the study's MaxUSD $2.00 was reached) · use (this

@@ -133,6 +133,8 @@ func pickStub(t *testing.T, code int, write bool, rec string) *[]op {
 	t.Cleanup(func() { execOp = old })
 	execOp = func(_ context.Context, o op, stdout, stderr io.Writer) int {
 		ran = append(ran, o)
+		fmt.Fprintln(stdout, "PROGRESS: claude-code search 0: picked Inkwell Sign")
+		fmt.Fprintln(stdout)
 		fmt.Fprintln(stdout, "LEGACY STDOUT: the pick report")
 		fmt.Fprintln(stderr, "estimate, pick pick/vellumtide: 14 to 14 runs, about $4.76")
 		if rec != "" {
@@ -183,8 +185,8 @@ func TestPickContractGolden(t *testing.T) {
 					t.Errorf("--format json wrote stderr: %q", errb.String())
 				}
 				checkPickEnvelope(t, oneObject(t, out.String()), "run1")
-			} else if !strings.Contains(errb.String(), "estimate, pick") {
-				t.Errorf("text mode's progress isn't on stderr: %q", errb.String())
+			} else if !strings.Contains(errb.String(), "estimate, pick") || !strings.Contains(errb.String(), "PROGRESS") || strings.Contains(errb.String(), "LEGACY") {
+				t.Errorf("text mode's progress (and only it) isn't on stderr: %q", errb.String())
 			}
 			got := versionRE.ReplaceAllString(out.String(), `"sax_version": "(masked)"`)
 			compareContractGolden(t, filepath.Join(contractDir, "pick"+m.suffix), got)
@@ -251,7 +253,7 @@ func TestPickContractVerboseAndDryRun(t *testing.T) {
 	inConfigFolder(t)
 	ran := pickStub(t, 0, false, "")
 	out.Reset()
-	if code := entry(context.Background(), []string{"test", "pick", "--dry-run"}, &out, &errb); code != 0 || out.String() != "LEGACY STDOUT: the pick report\n" ||
+	if code := entry(context.Background(), []string{"test", "pick", "--dry-run"}, &out, &errb); code != 0 || out.String() != "PROGRESS: claude-code search 0: picked Inkwell Sign\n\nLEGACY STDOUT: the pick report\n" ||
 		len(*ran) != 1 {
 		t.Errorf("--dry-run: exit %d, ran %v, stdout %q", code, *ran, out.String())
 	}
@@ -293,7 +295,7 @@ func TestPickOldFormUnchanged(t *testing.T) {
 	ran := pickStub(t, 0, false, "")
 	line := []string{"suite", "-config", "vendor.json", "-mode", "pick", "--", "pick", "-run-dir", "run1"}
 	var out, errb bytes.Buffer
-	if code := entry(context.Background(), line, &out, &errb); code != 0 || out.String() != "LEGACY STDOUT: the pick report\n" || len(*ran) != 1 {
+	if code := entry(context.Background(), line, &out, &errb); code != 0 || out.String() != "PROGRESS: claude-code search 0: picked Inkwell Sign\n\nLEGACY STDOUT: the pick report\n" || len(*ran) != 1 {
 		t.Errorf("exit %d, ran %v, stdout %q, stderr %q", code, *ran, out.String(), errb.String())
 	}
 }
@@ -332,5 +334,20 @@ func TestPickReportGolden(t *testing.T) {
 	}
 	if _, err := buildPickReport("run1", contractLine{}, "pick/nope", 1); !errors.Is(err, errNoPickCase) {
 		t.Errorf("an unknown case: %v", err)
+	}
+}
+
+// The re-check runs the same harness and model pairs again.
+func TestPickRunners(t *testing.T) {
+	out := &runfiles.PickOutput{Plan: []runfiles.PickPlanned{{Harness: "codex", RunnerModel: "m-1"}, {Harness: "codex", RunnerModel: "m-2"}},
+		Cells: []runfiles.PickCell{{Harness: "codex", RunnerModel: "m-1"}}}
+	if got := pickRunners(out); got != "codex=m-1,codex=m-2" {
+		t.Errorf("pickRunners %q", got)
+	}
+	if got := pickRunners(&runfiles.PickOutput{Cells: []runfiles.PickCell{{Harness: "codex"}}}); got != "" {
+		t.Errorf("no pairs: %q", got)
+	}
+	if columnFolder("codex", "openai/m-1") != "codex@openai_m-1" {
+		t.Error(columnFolder("codex", "openai/m-1"))
 	}
 }

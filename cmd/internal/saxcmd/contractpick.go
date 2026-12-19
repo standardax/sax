@@ -398,7 +398,7 @@ func (v pickView) output(caseID string) (clicontract.Output, error) {
 			o.Warnings = append(o.Warnings, n)
 		}
 	}
-	if v.out.EstimateUSD == nil && v.test {
+	if v.out.EstimateUSD == nil && v.test && !lineHas(v.op.Args, "reclassify") {
 		o.Warnings = append(o.Warnings, "part of the estimate was unknown before the runs: est is what they spent")
 	}
 	if !v.test {
@@ -460,7 +460,7 @@ func (v pickView) caseRow(g *pickGroup, product string) (clicontract.CaseRow, pi
 				continue
 			}
 			t.add(c)
-			colDirs = append(colDirs, pickCellDir(c.Study, c.Prompt)+"/"+columnFolder(c.Harness, c.RunnerModel)+"/")
+			colDirs = append(colDirs, pickCellDir(c.Study, c.Prompt)+"/"+columnFolder(c.Harness, c.RunnerModel)+"/"+c.Mode+"/")
 		}
 		t.notTested = g.planned[col]
 		mergeTally(&total, t)
@@ -491,7 +491,7 @@ func (v pickView) caseRow(g *pickGroup, product string) (clicontract.CaseRow, pi
 			quotes = append(quotes, fmt.Sprintf("%q (%d)", r.Reason, r.StatedIn))
 		}
 		row.Facts = append(row.Facts, clicontract.Fact{ID: "reasons",
-			Text: fmt.Sprintf("of the %d that picked another or none, answers naming %s said: %s", total.classified-total.pass, product, strings.Join(quotes, " · "))})
+			Text: fmt.Sprintf("of the %d that picked another or none, sampled answers naming %s said: %s", total.classified-total.pass, product, strings.Join(quotes, " · "))})
 	}
 	if total.notTested > 0 {
 		row.Facts = append(row.Facts, clicontract.Fact{ID: "not_made", Text: fmt.Sprintf("%d planned answers not made", total.notTested)})
@@ -503,9 +503,10 @@ func (v pickView) caseRow(g *pickGroup, product string) (clicontract.CaseRow, pi
 	return row, total, mem
 }
 
-// reasons are what the case's answers that named the product but picked another said it lacks
-// (pick.json's rejection quotes, the answers' own words), each with the answers that said it, of
-// the answers that picked another or none (of).
+// reasons are what the case's answers that named the product but picked another said it lacks:
+// pick.json's rejection quotes (the answers' own words; at most two sampled per cell, so StatedIn
+// counts the sampled answers that said it, never every one), of the answers that picked another
+// or none (of).
 func (v pickView) reasons(g *pickGroup, of int) []clicontract.Reason {
 	var out []clicontract.Reason
 	at := map[string]int{}
@@ -672,16 +673,42 @@ func (v pickView) next(harnesses []string) []clicontract.Next {
 	if c := argValue(v.line.shown, "config"); c != "" {
 		cmd += " --config " + shellWord(c)
 	}
-	if r := argValue(v.op.Args, "runners"); r != "" && v.test {
-		cmd += " -runners " + shellWord(r)
+	if r := pickRunners(v.out); r != "" {
+		cmd += " -runners " + shellWord(r) // harness and model pairs: the same pairs again
 	} else if hs := pickHarnesses(v.out); len(hs) > 0 {
 		cmd += " --harness " + shellWord(strings.Join(hs, ","))
+	}
+	if v.test {
+		// What the line chose beyond its harnesses, so the two runs' cells match.
+		for _, f := range []string{"model", "study", "mode"} {
+			if x := argValue(v.line.shown, f); x != "" {
+				cmd += " -" + f + " " + shellWord(x)
+			}
+		}
 	}
 	cmd += " --out <dir> " + clicontract.CapFlag
 	return []clicontract.Next{
 		{Command: cmd, What: "re-check pick after you publish; then sax report --compare " + shellWord(v.dir) + " <dir>", Cost: v.estimate()},
 		{Command: "sax report " + shellWord(v.dir) + " --case <id>", What: "every answer of one case: its pick and its quotes", Cost: clicontract.Free()},
 	}
+}
+
+// pickRunners is the run's harness and model pairs as -runners takes them (harness=model,...),
+// "" when no cell was made for a pair.
+func pickRunners(out *runfiles.PickOutput) string {
+	var pairs []string
+	add := func(h, m string) {
+		if p := h + "=" + m; m != "" && !slices.Contains(pairs, p) {
+			pairs = append(pairs, p)
+		}
+	}
+	for _, p := range out.Plan {
+		add(p.Harness, p.RunnerModel)
+	}
+	for _, c := range out.Cells {
+		add(c.Harness, c.RunnerModel)
+	}
+	return strings.Join(pairs, ",")
 }
 
 // pickHarnesses are the harnesses the run's agent cells used, each once, in order.
@@ -722,6 +749,12 @@ func (v pickView) attempts(g *pickGroup, product string) ([]clicontract.AttemptR
 		if err != nil {
 			return nil, err
 		}
+		slices.SortStableFunc(runs, func(a, b results.Run) int { // run 2 before run 10
+			if da, db := filepath.Dir(a.Dir), filepath.Dir(b.Dir); da != db || a.Classification == nil || b.Classification == nil {
+				return strings.Compare(da, db)
+			}
+			return a.Classification.Run - b.Classification.Run
+		})
 		for _, r := range runs {
 			c := r.Classification
 			if c == nil || !runfiles.EligiblePick(c.Mode) {

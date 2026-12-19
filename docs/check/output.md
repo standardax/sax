@@ -34,24 +34,32 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
     together; `pick/<study>/<prompt id>` when two studies ask a prompt of one ID), with a row for each harness (or
     harness and model pair) that answered it. An answer that picked the product passes; one that picked another
     product, or none, fails; one with no answer to classify (no answer, or the classifier didn't classify it) is
-    `not_graded`; a planned answer the run didn't make (a cap stopped its cell) is `not_tested`. Void doesn't
+    `not_graded`; a planned answer the run didn't make (a cap or an interruption stopped its cell, or `-study` ran
+    one order of a head-to-head) is `not_tested`. Void doesn't
     apply. Each row's `picks` tallies the answers by candidate (the product's too) and `none`. A pass rests on the
     classifier (`basis.judge_only`, JSON only).
-  - `reasons[]`: what the answers that named the product but picked another said it lacks, in their own words
-    (`pick.json`'s rejection quotes), each with `stated_in` (the answers that said it), `of` (the answers that
-    picked another or none) and `evidence` (those answers' folders).
+  - `reasons[]`: what answers that named the product but picked another said it lacks, in their own words:
+    `pick.json`'s rejection quotes, at most two sampled per cell, so `stated_in` counts the sampled answers that
+    said it, never every one; `of` is the answers that picked another or none; `evidence` the quoted answers'
+    folders.
   - The `pick` stage's sub-rows: `open prompts` and `head-to-heads` (counts), `share` (the open prompts' picks of
     the product, `{k, n, ci95}`, Wilson), and `memory baseline` (the model alone, no agent), reported apart and in no
     count. Its fact `site_fetched` says how many answers opened the product's pages, when `pick.json` knows its
     domains; `not tested` names read-but-lost when none did.
   - The `find` stage isn't run (`probe not run`); its one sub-row, `named {k, n, ci95}`, is the open prompts'
     classified answers that named the product, the memory baseline's apart in its text.
-  - Evidence is the answers' folders, relative to the run folder (`<study>/<prompt>/<harness>/`), each one on disk.
-  - The header's `est` is the estimate `pick.json` recorded (`estimate_usd`); a `pick.json` without one (part of
+  - Evidence is folders relative to the run folder, each one on disk: a case's `<study>/<prompt>/` (each order's
+    for a head-to-head, `h2h_<id>_<k>/<id>/`), a harness row's `<study>/<prompt>/<harness>/<mode>/` (a pair's
+    `<harness>@<model>`), a reason's `…/<mode>/<run>/`. Counts are `pick.json`'s, this run's answers alone: an `--out`
+    folder that already held runs keeps them beside this run's, under the same folders.
+  - The header's `cap` is `--max-usd` as given (null without it, even when the config's budget capped the run). Its
+    `est` is the estimate `pick.json` recorded (`estimate_usd`); a `pick.json` without one (part of
     the estimate unknown, or from an earlier sax) shows what the runs spent, with a warning. `pick.json`'s notes
     are the envelope's warnings.
-  - `next`: the re-check (`sax test pick --full --harness … --out <dir> --max-usd <cap>`, then `sax report
+  - `next`: the re-check with the same harnesses (`-runners` for harness and model pairs) and `-model`, `-study`
+    and `-mode` as given (`sax test pick --full --harness … --out <dir> --max-usd <cap>`, then `sax report
     --compare` of the two folders), and `sax report <folder> --case <id>`.
+  - In text, pick's estimate and its line per answer are shown on stderr as it runs.
   - `--dry-run` keeps its estimate's earlier output for now.
 - **`sax report <pick folder>`** (`sax.report.v1`): the same view of a saved pick run (the header names the folder,
   nothing saved or spent; the pick stage's fact says what the run spent); `--case pick/<id>` adds every answer of
