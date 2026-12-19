@@ -201,12 +201,15 @@ func contractLineKey(typed []string) string {
 		return ""
 	}
 	v, _ := splitVerb(typed[1:], testValued, append(slices.Clone(testBools), contractVerbose...), "check,run,pick")
-	switch {
-	case len(v.pos) == 0:
+	if len(v.pos) == 0 {
 		return ""
-	case v.pos[0] == "find":
+	}
+	stage, domain, err := stageOf(v.pos[0])
+	switch {
+	case err != nil:
+	case stage == "find":
 		return contractTestFind
-	case !slices.Contains(stages, v.pos[0]) && argValue(v.rest, "o") == "":
+	case domain != "" && argValue(v.rest, "o") == "":
 		return contractTestDomain
 	}
 	return ""
