@@ -57,7 +57,7 @@ Start locally, then move execution off laptops when runs grow:
 ## Humans and coding agents
 
 - **Humans** own the product's API keys, spend approval (`-max-usd`, which they can't waive and an agent never picks), the permission to use a live key (`-allow-live`), CI secrets, and shipping changes to docs, APIs, SDKs, or skills.
-- **Coding agents** drive the skills in [skills/README.md](../skills/README.md) (`sax-setup`, `sax-fix`, `sax-author`), run free probes and `--dry-run` estimates first, and report findings with quoted evidence from `report.json` or `report -failures -json`, never a test-caused failure as the product's ([failure classes](run/failures.md)).
+- **Coding agents** drive the skills in [skills/README.md](../skills/README.md) (`sax`, the front door from one pasted prompt; `sax-setup`, `sax-fix`, `sax-author`), run free probes and `--dry-run` estimates first, and report findings with quoted evidence from `report.json` or `report -failures -json`, never a test-caused failure as the product's ([failure classes](run/failures.md)).
 
 ## When to graduate from config to a Go suite
 
