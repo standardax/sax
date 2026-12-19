@@ -16,7 +16,7 @@ find/no_js_text       │ 0    │ 0    │ 1          │ 0
 find/* (6 not tested) │ 0    │ 0    │ 0          │ 6
 
 approval
-  the estimate, about $4.76, is over -max-usd $2.00: start anyway? [y/N] 
+  refused: the estimate, about $4.76, is over -max-usd $2.00; nothing was run. Raise -max-usd, run less (a smaller -n, fewer cases or harnesses), or pass -yes to start anyway (the runs stop at -max-usd)
   answer with either: -yes, or --max-usd <cap>
 
 error

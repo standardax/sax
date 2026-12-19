@@ -1,0 +1,62 @@
+{
+  "schema": "sax.approval.v1",
+  "command": "sax test --max-usd 2",
+  "sax_version": "(masked)",
+  "ok": false,
+  "exit": 2,
+  "data": {
+    "header": {
+      "subject": "vendor.json",
+      "stages": [],
+      "harnesses": [],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "est",
+        "usd": 4.76
+      },
+      "cap_usd": 2,
+      "elapsed_s": 0
+    },
+    "approval": {
+      "kind": "spend",
+      "notice": "refused: the estimate, about $4.76, is over -max-usd $2.00; nothing was run. Raise -max-usd, run less (a smaller -n, fewer cases or harnesses), or pass -yes to start anyway (the runs stop at -max-usd)",
+      "required_flags": [
+        "-yes",
+        "--max-usd <cap>"
+      ],
+      "answer": "any_one",
+      "codes": [],
+      "est": {
+        "kind": "est",
+        "usd": 4.76
+      },
+      "cap_flag": "--max-usd <cap>"
+    },
+    "not_tested": [
+      {
+        "what": "what the answer gates",
+        "why": "waiting for a person's answer: none of it ran"
+      }
+    ]
+  },
+  "error": {
+    "type": "approval",
+    "code": "R-APPROVAL",
+    "message": "the estimate, about $4.76, is over the cap of $2.00: a person's answer is needed",
+    "hints": [],
+    "exit": 2
+  },
+  "warnings": [
+    "quick test: the probe, then one keyless run of each task with \"claude-code\", capped at $2; the pick study is skipped (sax test pick runs it); --full runs everything"
+  ],
+  "next": [
+    {
+      "command": "sax test --dry-run",
+      "what": "the plan and its estimate, with any notice it needs",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

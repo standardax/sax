@@ -349,8 +349,23 @@ func TestEstimateRefusesWhatTheRunRefuses(t *testing.T) {
 		if got := out.String() + errb.String(); code == 0 || !strings.Contains(got, "carries its own proxy") {
 			t.Errorf("%s: exit %d, want the -sax-dir refusal:\n%s", line, code, got)
 		}
+		if got := out.String() + errb.String(); strings.Contains(got, "carries its own proxy") && !strings.Contains(got, "this "+f[0]+" carries its own proxy") {
+			t.Errorf("%s: the refusal names another binary than %s:\n%s", line, f[0], got)
+		}
 		if got := out.String() + errb.String(); f[1] == "doctor" && !strings.Contains(got, "leave -sax-dir out") {
 			t.Errorf("%s: doctor's fix should say to leave -sax-dir out:\n%s", line, got)
 		}
+	}
+}
+
+// doctor's fix for a failed proxy build follows the binary: a release binary needs no -sax-dir (Docker or the folder
+// failed); a checkout's build is pointed at its own .bin or -sax-dir.
+func TestProxyBuildFix(t *testing.T) {
+	if fix := fixFor("proxy build"); !strings.Contains(fix, "-sax-dir <the checkout") {
+		t.Errorf("a checkout's build: %q", fix)
+	}
+	defer prebuilt.Use(fstest.MapFS{"SHA256SUMS": {Data: []byte{}}})()
+	if fix := fixFor("proxy build"); strings.Contains(fix, "pass -sax-dir") || !strings.Contains(fix, "Docker") {
+		t.Errorf("a release binary: %q", fix)
 	}
 }
