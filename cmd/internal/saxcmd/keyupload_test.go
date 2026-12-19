@@ -18,7 +18,7 @@ func TestKeyUploadSends(t *testing.T) {
 	const key = "re_test_ABCdef1234567890"
 	var got map[string]string
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPut || r.URL.Path != "/keys/"+testKeyID+"/tok" || r.Header.Get("Content-Type") != "application/json" {
+		if r.Method != http.MethodPut || r.URL.Path != "/keys/"+testKeyID+"/tok_1234567890abcdef" || r.Header.Get("Content-Type") != "application/json" {
 			http.Error(w, "bad", 400)
 			return
 		}
@@ -32,7 +32,7 @@ func TestKeyUploadSends(t *testing.T) {
 	defer func() { keyUploadClient, keyUploadHosts = old, oldHosts }()
 	var out, errb bytes.Buffer
 	getenv := func(k string) string { return map[string]string{"ACME_KEY": key}[k] }
-	code := keyUpload(context.Background(), testKeyID, "ACME_KEY", srv.URL+"/keys/"+testKeyID+"/tok", "test", getenv, &out, &errb)
+	code := keyUpload(context.Background(), testKeyID, "ACME_KEY", srv.URL+"/keys/"+testKeyID+"/tok_1234567890abcdef", "test", getenv, &out, &errb)
 	if code != 0 || got["class"] != "test" || got["value"] != key || !strings.Contains(out.String(), "sealed") {
 		t.Fatalf("code %d, sent %v, out %q, err %q", code, got["class"], out.String(), errb.String())
 	}
@@ -59,7 +59,7 @@ func TestKeyUploadRefusals(t *testing.T) {
 	old, oldHosts := keyUploadClient, keyUploadHosts
 	keyUploadClient, keyUploadHosts = srv.Client(), []string{strings.TrimPrefix(srv.URL, "https://")}
 	defer func() { keyUploadClient, keyUploadHosts = old, oldHosts }()
-	link := srv.URL + "/keys/" + testKeyID + "/tok"
+	link := srv.URL + "/keys/" + testKeyID + "/tok_1234567890abcdef"
 	env := map[string]string{"LIVE": "sk_live_abcdef1234567890", "PROD": "acme-prod-abcdef123456", "SHORT": "abc", "OK": "test_abcdef1234567890",
 		"SPACE": " test_abcdef1234567890"}
 	getenv := func(k string) string { return env[k] }
@@ -71,12 +71,14 @@ func TestKeyUploadRefusals(t *testing.T) {
 		"unset":        {testKeyID, "NOPE", link, "test"},
 		"bad var":      {testKeyID, "sk_live_x=1", link, "test"},
 		"http link":    {testKeyID, "OK", strings.Replace(link, "https://", "http://", 1), "test"},
-		"other test":   {testKeyID, "OK", srv.URL + "/keys/11111111-1111-4111-8111-000000000002/tok", "test"},
+		"other test":   {testKeyID, "OK", srv.URL + "/keys/11111111-1111-4111-8111-000000000002/tok_1234567890abcdef", "test"},
 		"userinfo":     {testKeyID, "OK", strings.Replace(link, "https://", "https://u:p@", 1), "test"},
 		"live class":   {testKeyID, "OK", link, "live"},
 		"bad test id":  {"x", "OK", link, "test"},
 		"query in url": {testKeyID, "OK", link + "?a=1", "test"},
-		"other host":   {testKeyID, "OK", "https://evil.example/keys/" + testKeyID + "/tok", "test"},
+		"other host":   {testKeyID, "OK", "https://evil.example/keys/" + testKeyID + "/tok_1234567890abcdef", "test"},
+		"dot dot":      {testKeyID, "OK", srv.URL + "/keys/" + testKeyID + "/../../other/tok_1234567890ab", "test"},
+		"escaped":      {testKeyID, "OK", srv.URL + "/keys/" + testKeyID + "/%2e%2e%2fx_1234567890ab", "test"},
 	} {
 		var out, errb bytes.Buffer
 		if code := keyUpload(context.Background(), c.test, c.env, c.url, c.class, getenv, &out, &errb); code != 2 {

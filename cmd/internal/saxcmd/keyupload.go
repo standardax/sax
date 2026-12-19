@@ -38,6 +38,10 @@ const keyUploadMax = 4096
 var (
 	keyEnvRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
 	testIDRE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	// uploadTokenRE is the link's last segment: the service's one-time token.
+	uploadTokenRE = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
+	// shownHostRE is a host name the answer lists, printed only when it's one.
+	shownHostRE = regexp.MustCompile(`^[a-z0-9.-]{1,253}$`)
 	// liveKeyRE is a key shaped like a live one: a live or prod segment in its first 32 characters (sk_live_…,
 	// live_…, …-prod-…), case-insensitive.
 	liveKeyRE = regexp.MustCompile(`(?i)(^|[_.-])(live|prod|production)([_.-]|$)`)
@@ -56,7 +60,7 @@ func liveShaped(v string) bool {
 var keyUploadHosts = []string{"share.standardax.com", "share.staging.standardax.com"}
 
 // keyUploadClient sends the key: a 30-second timeout and no redirects (the key would go with one).
-var keyUploadClient = &http.Client{Timeout: 30 * time.Second,
+var keyUploadClient = &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{Proxy: nil, ForceAttemptHTTP2: true},
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 func runKeyCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -108,8 +112,12 @@ func keyUpload(ctx context.Context, test, env, rawURL, class string, getenv func
 		return 2
 	}
 	u, err := url.Parse(rawURL)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
-		!strings.HasPrefix(u.Path, "/keys/"+test+"/") {
+	token, ok := "", false
+	if err == nil {
+		token, ok = strings.CutPrefix(u.EscapedPath(), "/keys/"+test+"/")
+	}
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery ||
+		!ok || !uploadTokenRE.MatchString(token) || u.Path != u.EscapedPath() {
 		fmt.Fprintln(stderr, "key upload: --url is the start's key_upload_url (https, naming this test)")
 		return 2
 	}
@@ -125,7 +133,8 @@ func keyUpload(ctx context.Context, test, env, rawURL, class string, getenv func
 	case len(value) < keyUploadMin || len(value) > keyUploadMax:
 		fmt.Fprintf(stderr, "key upload: $%s isn't a key's length (%d to %d bytes)\n", env, keyUploadMin, keyUploadMax)
 		return 2
-	case !utf8.ValidString(value) || strings.TrimSpace(value) != value || strings.ContainsFunc(value, unicode.IsControl):
+	case !utf8.ValidString(value) || strings.TrimSpace(value) != value ||
+		strings.ContainsFunc(value, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }):
 		fmt.Fprintf(stderr, "key upload: $%s holds spaces at its ends, a control character or bytes that aren't text\n", env)
 		return 2
 	case liveShaped(value):
@@ -166,16 +175,20 @@ func keyUpload(ctx context.Context, test, env, rawURL, class string, getenv func
 		} `json:"error"`
 	}
 	_ = json.Unmarshal(raw, &out)
-	if out.Error != nil && (strings.Contains(out.Error.Message, value) || strings.Contains(out.Error.Code, value)) {
-		fmt.Fprintf(stderr, "key upload: HTTP %d (the answer isn't shown)\n", resp.StatusCode)
-		return 1
-	}
 	if resp.StatusCode/100 == 2 && out.Sealed && out.TestID == test {
-		fmt.Fprintf(stdout, "sealed: the test key from $%s for test %s; it goes only to %s\n", env, test, strings.Join(out.Hosts, ", "))
+		var hosts []string
+		for _, h := range out.Hosts {
+			if shownHostRE.MatchString(h) && !holdsPart(h, value) {
+				hosts = append(hosts, h)
+			}
+		}
+		fmt.Fprintf(stdout, "sealed: the test key from $%s for test %s; it goes only to %s\n", env, test, strings.Join(hosts, ", "))
 		return 0
 	}
-	if out.Error != nil {
+	if out.Error != nil && !holdsPart(out.Error.Code+" "+out.Error.Message, value) {
 		fmt.Fprintf(stderr, "key upload: HTTP %d %s: %s\n", resp.StatusCode, keyLine(out.Error.Code, 64), keyLine(out.Error.Message, 300))
+	} else if out.Error != nil {
+		fmt.Fprintf(stderr, "key upload: HTTP %d (the answer isn't shown)\n", resp.StatusCode)
 	} else {
 		fmt.Fprintf(stderr, "key upload: HTTP %d\n", resp.StatusCode)
 	}
@@ -185,7 +198,7 @@ func keyUpload(ctx context.Context, test, env, rawURL, class string, getenv func
 // keyLine is s as one printable line, cut to n bytes.
 func keyLine(s string, n int) string {
 	s = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
 			return ' '
 		}
 		return r
@@ -197,4 +210,14 @@ func keyLine(s string, n int) string {
 		}
 	}
 	return s
+}
+
+// holdsPart reports whether text holds any 8 bytes in a row of the key: the service never answers any of it.
+func holdsPart(text, key string) bool {
+	for i := 0; i+8 <= len(key); i++ {
+		if strings.Contains(text, key[i:i+8]) {
+			return true
+		}
+	}
+	return false
 }
