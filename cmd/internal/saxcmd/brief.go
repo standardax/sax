@@ -177,28 +177,41 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 }
 
 // writeBrief writes brief.md, brief.json and, when probePath is set, the probe's whole report
-// (probe.json, as sax test find writes it): all of them or none it wrote, so a run without -force
-// doesn't refuse the next try over half a brief.
+// (probe.json, as sax test find writes it). When one fails, the ones it wrote that weren't there
+// before are removed (never half a brief: a run without -force would refuse the next try); a file
+// -force replaced is never removed.
 func writeBrief(b *brief.Brief, prep *probe.Report, mdPath, jsonPath, probePath string, force bool) error {
-	if err := writeFileSafe(mdPath, []byte(b.Markdown()), force); err != nil {
-		return err
+	files := []struct {
+		path string
+		data []byte
+	}{{mdPath, []byte(b.Markdown())}, {jsonPath, b.JSON()}}
+	if probePath != "" {
+		raw, err := json.MarshalIndent(prep, "", "  ")
+		if err != nil {
+			return err
+		}
+		files = append(files, struct {
+			path string
+			data []byte
+		}{probePath, append(raw, '\n')})
 	}
-	if err := writeFileSafe(jsonPath, b.JSON(), force); err != nil {
-		os.Remove(mdPath)
-		return err
+	existed := map[string]bool{}
+	for _, f := range files {
+		if _, err := os.Lstat(f.path); err == nil {
+			existed[f.path] = true
+		}
 	}
-	if probePath == "" {
-		return nil
+	for i, f := range files {
+		if err := writeFileSafe(f.path, f.data, force); err != nil {
+			for _, w := range files[:i] {
+				if !existed[w.path] {
+					os.Remove(w.path)
+				}
+			}
+			return err
+		}
 	}
-	raw, err := json.MarshalIndent(prep, "", "  ")
-	if err == nil {
-		err = writeFileSafe(probePath, append(raw, '\n'), force)
-	}
-	if err != nil {
-		os.Remove(mdPath)
-		os.Remove(jsonPath)
-	}
-	return err
+	return nil
 }
 
 // briefFound says what the brief read after what (where it went), on w, and exits 1 when nothing

@@ -80,7 +80,8 @@ Besides each check's result, `probe.json` records what the probe observed as str
 without reading their text. Each is set from what was read and parsed, never from a summary:
 
 - `pricing_text`'s `observed_state.pricing`: the pricing `page` where it landed, the distinct `prices` it shows as
-  text without JavaScript (in the page's order, at most 20; `[]` for none) and their `count`.
+  text without JavaScript (in the page's order, at most 20; `[]` for none) and their `count`, with `truncated` when
+  the page was cut at the read cap (what the part read shows).
 - `openapi-findable`'s `observed_state.openapi`: whether a spec was `found`, its `url`, `version` and number of
   `operations` (a spec with none, when only one like that parsed), `via` (how it was found: `configured`, `llms_txt`,
   `docs_link` or `usual_path`) and the candidate URLs `tried`.

@@ -3,6 +3,8 @@ package probe
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -187,4 +189,30 @@ func TestOldProbeJSONReadsAsUnknown(t *testing.T) {
 			t.Errorf("written back with %s: %s", k, b)
 		}
 	}
+}
+
+// A pricing page cut at the read cap after its prices: the prices read, marked truncated.
+func TestObservedPricingTruncated(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/pricing" {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprint(w, page("Starter $15 a month, Team $60 a month. "+strings.Repeat("Plans for every team. ", PageMaxBody/20)))
+	}))
+	t.Cleanup(srv.Close)
+	rep := Run(context.Background(), testClient(srv), Target{Main: "http://vellumtide.test/", FindChooseOnly: true})
+	for _, r := range rep.Results {
+		if r.ID != "pricing_text" {
+			continue
+		}
+		if r.Status != Fact || r.ObservedState == nil || r.ObservedState.Pricing == nil {
+			t.Fatalf("pricing_text: %s %+v", r.Status, r.ObservedState)
+		}
+		if got := *r.ObservedState.Pricing; !got.Truncated || !slices.Equal(got.Prices, []string{"$15", "$60"}) || got.Count != 2 {
+			t.Errorf("pricing: %+v", got)
+		}
+		return
+	}
+	t.Fatal("no pricing_text")
 }

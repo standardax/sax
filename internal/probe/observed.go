@@ -24,6 +24,9 @@ type PricingState struct {
 	Prices []string `json:"prices"`
 	// Count is how many distinct prices it shows, the cut aside.
 	Count int `json:"count"`
+	// Truncated is whether the page was cut at the probe's read cap (PageMaxBody): Prices and
+	// Count are then what the part read shows, and the page may show more.
+	Truncated bool `json:"truncated,omitempty"`
 }
 
 // How openapi-findable found the spec it read (OpenAPIState.Via).

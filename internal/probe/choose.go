@@ -63,7 +63,8 @@ func (r *run) pricingText() {
 	}
 	prices := uniq(pricesIn(text)...)
 	final := withoutBareQuery(resp.FinalURL)
-	st := &PricingState{Page: final, Prices: append([]string{}, prices[:min(len(prices), MaxObservedPrices)]...), Count: len(prices)}
+	st := &PricingState{Page: final, Prices: append([]string{}, prices[:min(len(prices), MaxObservedPrices)]...), Count: len(prices),
+		Truncated: resp.Truncated}
 	res.ObservedState = &ObservedState{Pricing: st} // add drops it when not settled
 	switch {
 	case len(prices) == 0 && resp.Truncated:

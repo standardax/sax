@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/standardax/sax/internal/brief"
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/probe"
 )
@@ -130,5 +131,42 @@ func TestDiscoverBrief(t *testing.T) {
 	errb.Reset()
 	if code := run(context.Background(), []string{"test", srv.URL, "-local", "--out", saved}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "probe.json is already there") {
 		t.Errorf("--out over probe.json: exit %d %q", code, errb.String())
+	}
+}
+
+// writeBrief removes, when a file fails, only the files it wrote that weren't there before: a file
+// -force replaced stays.
+func TestWriteBriefRollback(t *testing.T) {
+	dir := t.TempDir()
+	md, js := filepath.Join(dir, "brief.md"), filepath.Join(dir, "brief.json")
+	bad := filepath.Join(dir, "missing", "probe.json") // its folder isn't there: the write fails
+	b := &brief.Brief{}
+	if err := writeBrief(b, &probe.Report{}, md, js, bad, false); err == nil {
+		t.Fatal("no error")
+	}
+	for _, p := range []string{md, js} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Errorf("%s left behind: %v", p, err)
+		}
+	}
+	if err := os.WriteFile(md, []byte("an earlier brief\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeBrief(b, &probe.Report{}, md, js, bad, true); err == nil {
+		t.Fatal("no error")
+	}
+	if _, err := os.Stat(md); err != nil {
+		t.Errorf("-force's replaced brief.md removed: %v", err)
+	}
+	if _, err := os.Stat(js); !os.IsNotExist(err) {
+		t.Errorf("brief.json left behind: %v", err)
+	}
+	// All three written.
+	if err := writeBrief(b, &probe.Report{}, md, js, filepath.Join(dir, "probe.json"), true); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "probe.json"))
+	if err != nil || !strings.HasSuffix(string(raw), "}\n") || !strings.Contains(string(raw), `"results": []`) {
+		t.Errorf("probe.json: %v %s", err, raw)
 	}
 }
