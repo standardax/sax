@@ -249,7 +249,7 @@ func (d *discovery) twins(pages []Page) []Page {
 			looksHTML(r.Body) || probe.LooksHTML(r.Body, ct) {
 			continue
 		}
-		if tw := readPage(u, r.Body); len(tw.Excerpt) > len(p.Excerpt) {
+		if tw := readPage(u, r.Body); strings.TrimSpace(tw.Excerpt) != "" { // Markdown text beats an app shell's
 			d.replaced[p.URL] = true
 			pages[i] = tw
 		}
@@ -309,8 +309,8 @@ func (d *discovery) sitemapPages(sitemaps []string, want int, seen map[string]bo
 				}
 				continue
 			}
-			p, _ := url.Parse(loc)
-			if docsPathRE.MatchString(p.Path) && !seen[loc] && len(out) < want {
+			p, err := url.Parse(loc)
+			if err == nil && docsPathRE.MatchString(p.Path) && !seen[loc] && len(out) < want {
 				seen[loc] = true
 				out = append(out, loc)
 			}
