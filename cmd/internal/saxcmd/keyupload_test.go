@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-const testKeyID = "0b6a3c2e-1f4d-4a8b-9c7e-5d2f1a0b3c4d"
+const testKeyID = "0b6a3c2e-1f4d-4a8b-9c7e-000000000001"
 
 // A test key goes from the variable to the link as {"class":"test","value":…}, and nothing printed holds it.
 func TestKeyUploadSends(t *testing.T) {
@@ -69,7 +69,7 @@ func TestKeyUploadRefusals(t *testing.T) {
 		"unset":        {testKeyID, "NOPE", link, "test"},
 		"bad var":      {testKeyID, "sk_live_x=1", link, "test"},
 		"http link":    {testKeyID, "OK", strings.Replace(link, "https://", "http://", 1), "test"},
-		"other test":   {testKeyID, "OK", srv.URL + "/keys/11111111-1111-4111-8111-111111111111/tok", "test"},
+		"other test":   {testKeyID, "OK", srv.URL + "/keys/11111111-1111-4111-8111-000000000002/tok", "test"},
 		"userinfo":     {testKeyID, "OK", strings.Replace(link, "https://", "https://u:p@", 1), "test"},
 		"live class":   {testKeyID, "OK", link, "live"},
 		"bad test id":  {"x", "OK", link, "test"},
