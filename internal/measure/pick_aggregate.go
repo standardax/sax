@@ -478,6 +478,14 @@ func byCount(m map[string]int) []string {
 	return names
 }
 
+// pickFileCells are pick.json's cells of runs (aggregatePicksWith), each with its prompt's hash
+// (promptHashes): what pick and -reclassify write.
+func pickFileCells(runs []pickRun, ev pickEvidenceIn) []pickCell {
+	cells := aggregatePicksWith(runs, ev)
+	promptHashes(cells, runs)
+	return cells
+}
+
 // promptHashes sets each of pick.json's cells' PromptSHA256 from its runs' prompt as sent
 // (Classification.Text): the hex SHA-256 of the one text they all sent, left empty when a run
 // recorded none or two runs sent different words. Only pick.json carries it (pick and

@@ -653,6 +653,7 @@ type Pick (not comparable) struct
 	SpentUSD float64 `json:"cost_usd"`
 	ClassifierModel string `json:"classifier_model,omitempty"`
 	Notes []string `json:"notes,omitempty"`
+	EstimateUSD *float64 `json:"estimate_usd,omitempty"`
 	Plan []PickPlanned `json:"plan,omitempty"`
 type PickCell (not comparable) struct
 	Study string `json:"study"`
@@ -689,6 +690,7 @@ type PickCell (not comparable) struct
 	FirstStarted time.Time `json:"first_started,omitzero"`
 	LastStarted time.Time `json:"last_started,omitzero"`
 	SaxRevs []string `json:"sax_revs,omitempty"`
+	PromptSHA256 string `json:"prompt_sha256,omitempty"`
 	Evidence *PickEvidence `json:"evidence,omitempty"`
 type PickCount (comparable) struct
 	Name string `json:"name"`

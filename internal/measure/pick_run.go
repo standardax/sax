@@ -1046,12 +1046,11 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 		all = append(all, c.runs...)
 		stopped[cellKey(c.st.ID, c.prompt.ID, c.harness, c.runner, c.mode)] = c.stopped
 	}
-	out.Cells = aggregatePicksWith(all, o.evidenceIn(webs))
+	out.Cells = pickFileCells(all, o.evidenceIn(webs))
 	for i := range out.Cells {
 		pc := &out.Cells[i]
 		pc.Stopped = stopped[cellKey(pc.Study, pc.Prompt, pc.Harness, pc.RunnerModel, pc.Mode)]
 	}
-	promptHashes(out.Cells, all)
 	out.SpentUSD = gate.spent["budget"]
 	out.Notes = pickNotes(all, refusedMem+noBaseline)
 	if !gate.capsOnly() {
