@@ -444,3 +444,32 @@ func TestSecretRefs(t *testing.T) {
 		t.Errorf("an op:// reference: %v", ds)
 	}
 }
+
+// A guard URL is checked as the proxy compiles it: a "*" anywhere but a trailing "/*" is refused at its
+// line, a whole mid-path segment with {id} named as the fix; trailing /*, {name} and a bare host load.
+func TestGuardURLsAsTheProxyReads(t *testing.T) {
+	for url, want := range map[string]string{
+		"api.acme-mail.example/emails/*/cancel":        "api.acme-mail.example/emails/{id}/cancel",
+		"api.acme-mail.example/a/*/b/*/c":              "api.acme-mail.example/a/{id}/b/{id2}/c",
+		"api.acme-mail.example/emails/*/attachments/*": "api.acme-mail.example/emails/{id}/attachments/*",
+		"api.acme-mail.example/emails/draft*":          "a trailing /* for everything under a path",
+		"api.acme-mail.example:0/emails":               "a port from 1 to 65535",
+		"api.acme-mail.example/emails/*":               "",
+		"api.acme-mail.example/emails/{id}/cancel":     "",
+		"api.acme-mail.example":                        "",
+	} {
+		_, ds := load(t, base+"guards:\n  - {name: g, method: POST, urls: ['"+url+"']}\ncases:\n"+good)
+		var got []Diagnostic
+		for _, d := range ds {
+			if d.Code == "V-GUARD" {
+				got = append(got, d)
+			}
+		}
+		switch {
+		case want == "" && len(got) > 0:
+			t.Errorf("%s: refused: %v", url, got)
+		case want != "" && (len(got) != 1 || !strings.Contains(got[0].Fix, want) || got[0].Line == 0):
+			t.Errorf("%s: want one V-GUARD at its line whose fix names %q: %v", url, want, got)
+		}
+	}
+}

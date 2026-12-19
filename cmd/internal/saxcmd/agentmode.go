@@ -486,7 +486,7 @@ func runInstructionsCmd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout)
 	}
 	if topic != "" && topic != "skill" {
-		fmt.Fprintf(stdout, "\n(describes %s; sax help lists the topics)\n", authoring.SchemaVersion)
+		fmt.Fprintf(stdout, "\n(describes %s; the topics: sax help %s)\n", authoring.SchemaVersion, strings.Join(authoring.Topics, "|"))
 	}
 	return 0
 }

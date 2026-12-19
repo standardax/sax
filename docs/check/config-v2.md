@@ -264,7 +264,11 @@ spend cap of its own, as `sax validate --live` takes none.
   that isn't is a warning (`W-READONLY-UNREACHABLE`). A named guard has `name`, `method`, `urls`, `when` (and
   `when_param`, `when_header`: names to matchers, checked as a fact's are); `tool` and `mcp_methods` are refused (v2 has no MCP
   yet). `intent: protect` is accepted, but while the standard `blocked` check is on (the default) a run any guard
-  blocked fails either way.
+  blocked fails either way. `config check` compiles every guard as a run's proxy does: a `urls` entry with a `*`
+  anywhere but a trailing `/*` is refused at its line (`V-GUARD`, naming `{name}` for a mid-path segment:
+  `api.acme.example/v1/envelopes/{id}/send`), and any other guard the proxy can't enforce (a `when` matcher outside
+  its subset) is a `V-GUARD` finding: the config still loads (reports of old runs read it), and a run refuses its
+  cases. A v2 `urls` string with such a `*` stops the config loading; a pattern object's is a finding.
 - An endpoint written `/path` is on `api.base`'s host only; another API host's is written `host/path`. The root
   path alone (`/`, `host/`, a bare host) is refused everywhere an endpoint is written (`V-ENDPOINT`): sax can't
   match exactly `/` yet, and would read it as every path on the host. `/*` is any path.

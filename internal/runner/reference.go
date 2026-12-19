@@ -43,7 +43,7 @@ rpc_wait() {
   return 1
 }
 case "$cmd" in
-  var)   jq -r --arg k "$2" '.vars[$k] // empty | if type == "string" then . else tojson end' "$d/context.json" ;;
+  var)   jq -r --arg k "$2" '(.vars[$k] // (if ($k | startswith("setup.")) then .state[$k[6:]] else null end)) // empty | if type == "string" then . else tojson end' "$d/context.json" ;;
   state) jq -r --arg k "$2" '.state[$k] // empty' "$d/context.json" ;;
   runid) jq -r '.run_id' "$d/context.json" ;;
   run_date) jq -r '.run_date' "$d/context.json" ;;

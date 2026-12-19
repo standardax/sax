@@ -1,5 +1,6 @@
 # A read-only question: proved by what the vendor answered the agent, and what the reply says.
 - id: ops/did-it-bounce
+  reference: did-it-bounce
   guards: [read-only]
   docs: [https://acme-mail.example/docs/api-reference/emails/retrieve-email]
   task: |

@@ -17,4 +17,4 @@ The task's form:
 - Use `{{setup.<name>}}` for what setup made and `{{run.id}}` for a per-run value the agent may see.
 - sax adds the key's sentence and the closing to every task: don't say where the key is or how to finish.
 - `follow_up:` is a plain second turn with no proof role; it's refused on cases with an exercise
-  (`instructions exercise`).
+  (`sax help exercise`).

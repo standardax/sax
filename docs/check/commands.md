@@ -67,7 +67,8 @@ from a fast judge, or decision-only) fails as the run would; a resolver's failur
   only what that stage needs: `find` runs no agent, so it checks no Docker, proxy or key, and `pick` never touches
   the product's key.
 - `sax help <topic>` prints how to write a config (`flow`, `brief`, `config`, `tasks`, `verify`, `proof`,
-  `exercise`, `guards`, `assets`, `approval`, `examples`, `convert`), with a passing and a failing case of each shape;
+  `references`, `exercise`, `guards`, `assets`, `approval`, `examples`, `convert`), with a complete case of each shape
+  and its reference, and what `config check` refuses;
   `sax help skill` prints the whole `sax-author` skill, which is generated from the same text
   ([skills/sax-author/SKILL.md](../../skills/sax-author/SKILL.md)). `--format json` gives `schema_version`, `topic`,
   `topics`, `summaries` and `text`.

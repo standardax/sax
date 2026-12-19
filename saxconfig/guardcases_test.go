@@ -146,3 +146,24 @@ func TestGuardCasesSkippedAndWarned(t *testing.T) {
 		t.Errorf("warnings: %v", c.Warnings)
 	}
 }
+
+// A guard the proxy can't enforce as a run compiles it (here a "*" mid-path, which the proxy reads only
+// as a trailing "/*") still loads, so old runs can be reported and regraded, and is a V-GUARD finding,
+// which config check and validate report: a run would refuse every case it's on.
+func TestUnenforceableGuardIsAFinding(t *testing.T) {
+	guards := `[{"name": "sends", "method": "POST", "urls": ["api.example.com/v1/notes/*/send"]},
+	  {"name": "deletes", "method": "DELETE", "urls": ["@api"]}]`
+	c, err := Parse(guardCasesConfig(guards, "", ""), "/suite/vendor.json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	for _, f := range c.Findings {
+		if strings.HasPrefix(f.Message, "V-GUARD ") {
+			found = append(found, f.Message)
+		}
+	}
+	if len(found) != 1 || !strings.Contains(found[0], `"sends"`) || !strings.Contains(found[0], "use {name} for one segment") {
+		t.Errorf("want one V-GUARD finding for the guard sends: %v", c.Findings)
+	}
+}

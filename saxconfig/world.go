@@ -9,6 +9,7 @@ import (
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/checkconfig"
+	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/internal/secrets"
 )
 
@@ -300,6 +301,7 @@ func (l *loader) readGuards(n *node) {
 				continue
 			}
 			g = l.guardIntent(gn, g)
+			l.guardEnforceable(gn, g)
 			if _, dup := l.guards[name]; dup {
 				l.bad(gn.at("name"), "guard %q is named twice", name)
 				continue
@@ -361,8 +363,22 @@ func (l *loader) readGuards(n *node) {
 		gi.words = l.guardWords(gn.get("urls"))
 		l.guardInfo[name] = gi
 		l.guards[name] = l.guardIntent(gn, g)
+		l.guardEnforceable(gn, l.guards[name])
 		l.guardOrd = append(l.guardOrd, name)
 		l.readGuardCases(gn, name)
+	}
+}
+
+// guardEnforceable records a finding (not a load problem) for a guard the proxy can't enforce as a run
+// compiles it (a "*" anywhere but a trailing "/*", a condition outside the proxy's matchers...): config
+// check and validate report it at load, where a run would refuse the case only once it starts, while
+// reports and regrades of old runs still load the config.
+func (l *loader) guardEnforceable(gn *node, g sax.Guard) {
+	if saxhook.GuardUnsupported == nil {
+		return
+	}
+	if why := saxhook.GuardUnsupported(g); why != "" {
+		l.finding(gn.path, "V-GUARD the proxy can't enforce this guard, so every run of its cases would be refused: %s", why)
 	}
 }
 

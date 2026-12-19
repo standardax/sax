@@ -1,29 +1,58 @@
 # Examples
 
-Each case shape, one that passes `config check` and one that fails it with the code you'll see. The product part of
-every snippet is the same Acme Mail API (`instructions config`).
+Three complete cases, one of each shape: the case, its reference and the commands. Each passes `config check`. The
+product part of every snippet is the same Acme Mail API (`sax help config`):
 
-A read-only question (passes):
+{{example base}}
+
+## A read-only question
+
+Proved by what the vendor answered the agent's own read, with the reply saying what it found.
 
 {{example read-pass}}
 
-The same, failing:
+`reference/did-it-bounce/start.sh`:
 
-{{example read-fail}}
+{{ref did-it-bounce/start.sh}}
 
-A write (passes):
+## A write, proved by a state change
 
-{{example write-pass}}
+`setup` makes the starting object and saves its ID; sax reads the object before and after the agent's turn.
 
-The same, failing:
+{{example write-state}}
 
-{{example write-fail}}
+`reference/cancel-reminder/start.sh`:
 
-A build with a starter app (passes):
+{{ref cancel-reminder/start.sh}}
+
+## A build with `exercise: run`
+
+`repo/taskly/` is the starter app. After the agent's last turn sax starts the app itself and signs a user up with
+an address holding `{{run.token}}`, a value the agent never saw; only the app's own call to the vendor carrying that
+value proves the case. The reference is a patch to the starter, and the token reaches it the same way: in the
+request the exercise sends.
 
 {{example build-pass}}
 
-The same, failing:
+`reference/verify-signup/app.patch` (`git diff` in a copy of `repo/taskly/`):
+
+{{ref verify-signup/app.patch}}
+
+## Then
+
+```sh
+sax config check -config sax.yaml      # after each case: offline, free
+sax config manifest -config sax.yaml   # the person reads it, and plan; it ends with the approval code
+sax config record -config sax.yaml -approve <code>   # only on the person's yes: it reads the vendor with the key
+```
+
+## What config check refuses
+
+Each with the code you'll see:
+
+{{example read-fail}}
+
+{{example write-fail}}
 
 {{example build-fail}}
 
