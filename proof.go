@@ -459,8 +459,8 @@ func sentTie(m Matcher) bool {
 }
 
 // tiesToken reports whether m positively matches the run's token ({"run_token": true}): Eq or a
-// text matcher of it, OneOf values that each hold it, or a combination that holds one on every
-// alternative.
+// text matcher of it, OneOf values that each hold it, Address of one, or a combination that holds
+// one on every alternative.
 func tiesToken(m Matcher) bool {
 	switch x := m.(type) {
 	case eqM:
@@ -492,6 +492,9 @@ func tiesToken(m Matcher) bool {
 		return false
 	case hasM:
 		return x.kind != "each" && tiesToken(x.m)
+	case addrM:
+		// The bare address inside a value that may carry a name: as sentTie reads it.
+		return tiesToken(x.m)
 	}
 	return false
 }

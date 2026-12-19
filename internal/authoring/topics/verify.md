@@ -16,7 +16,12 @@
 - Match a field's shape as the docs define it: a list (`to: [...]`) takes `has:` (an element matches) or
   `includes:` (an element, or the value itself when the API also takes one string); text matchers (`contains`,
   `fold`, `regex`) never match a list. An address that may carry a name (`Ana <a@x.example>`) takes `address:`
-  inside: `to: {includes: {address: {fold: a@x.example}}}`.
+  inside: `to: {includes: {address: {fold: a@x.example}}}`. An element or object with several fields takes `fields:`:
+  `data: {has: {fields: {name: Ana, email: {fold: a@x.example}}}}` (a bare map of fields where a matcher goes is
+  refused, V-MATCHER).
+- In a case with keys, `reads` and `calls` count only requests made with the agent's key (their names say "with its
+  key"): a request the docs make without a key (a public endpoint) needs `key: false` on its fact. `key_optional`
+  is v1's task flag; a v2 case never takes it.
 
 ## Detail
 
