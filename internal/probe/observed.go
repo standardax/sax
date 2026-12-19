@@ -1,0 +1,99 @@
+package probe
+
+// What the probe observed, as structured values (probe.json, additively): a later compare of two
+// probes says changed or unchanged from these, never from a summary's text. Every field here is
+// set from what was read and parsed. A probe.json written before them has none: read as unknown.
+
+// ObservedState is what a check observed (Result.ObservedState), for the checks that record one:
+// pricing_text (Pricing) and openapi-findable (OpenAPI). Nil when the check couldn't settle what
+// it looked for (not checked, not settled, cut by the deadline), and for every other check.
+type ObservedState struct {
+	Pricing *PricingState `json:"pricing,omitempty"`
+	OpenAPI *OpenAPIState `json:"openapi,omitempty"`
+}
+
+// MaxObservedPrices is the most prices PricingState.Prices keeps.
+const MaxObservedPrices = 20
+
+// PricingState is what pricing_text read on the pricing page.
+type PricingState struct {
+	// Page is the pricing page, where it landed.
+	Page string `json:"page"`
+	// Prices are the prices it shows as text without JavaScript: distinct, in the page's order, at
+	// most MaxObservedPrices; empty for none.
+	Prices []string `json:"prices"`
+	// Count is how many distinct prices it shows, the cut aside.
+	Count int `json:"count"`
+}
+
+// How openapi-findable found the spec it read (OpenAPIState.Via).
+const (
+	ViaConfigured = "configured" // the spec the config names
+	ViaLLMSTxt    = "llms_txt"   // a link in an llms.txt
+	ViaDocsLink   = "docs_link"  // a link on a docs root
+	ViaUsualPath  = "usual_path" // a path agents try (/openapi.json and the like)
+)
+
+// OpenAPIState is what openapi-findable found.
+type OpenAPIState struct {
+	// Found is whether a spec parsed with operations (or the configured one parsed at all): the
+	// spec the report keeps (Report.Spec).
+	Found bool `json:"found"`
+	// URL, Version and Operations describe the spec: the one found, else one that parsed with no
+	// operations (webhooks or components only); empty and 0 when none parsed.
+	URL        string `json:"url,omitempty"`
+	Version    string `json:"version,omitempty"`
+	Operations int    `json:"operations"`
+	// Via is how URL was found: ViaConfigured, ViaLLMSTxt, ViaDocsLink or ViaUsualPath.
+	Via string `json:"via,omitempty"`
+	// Tried counts the candidate URLs read.
+	Tried int `json:"tried"`
+}
+
+// LLMSTxt is what the probe read of llms.txt (Report.LLMSTxt). llms.txt isn't a check of its own:
+// this records what discovery read, for comparing probes.
+type LLMSTxt struct {
+	// Found is whether any host answered an llms.txt (a 200 that isn't an HTML page).
+	Found bool `json:"found"`
+	// URLs are the llms.txt files read, where each landed; Tried every llms.txt URL asked for.
+	URLs  []string `json:"urls"`
+	Tried []string `json:"tried"`
+	// Links counts the distinct links the files list, on any host; LinksRead the ones the probe
+	// read (at most LinksPerLLMS a file).
+	Links     int `json:"links"`
+	LinksRead int `json:"links_read"`
+	// DeadLinks are the links read that answered 404 or 410.
+	DeadLinks []string `json:"dead_links"`
+	// StaleLinks are the links read, on the vendor's hosts, that stale-pages found naming a
+	// deprecated phrase, where each landed; StaleChecked is whether stale-pages read them (it runs
+	// only with the config's deprecated phrases).
+	StaleLinks   []string `json:"stale_links"`
+	StaleChecked bool     `json:"stale_checked"`
+}
+
+// Targeted is what a probe was pointed at (Report.Target): what two probes must share to compare.
+type Targeted struct {
+	Main      string   `json:"main,omitempty"`
+	Domains   []string `json:"domains,omitempty"`
+	Docs      []string `json:"docs,omitempty"`
+	Pages     []string `json:"pages,omitempty"`
+	Pricing   string   `json:"pricing,omitempty"`
+	API       string   `json:"api,omitempty"`
+	APIProbe  string   `json:"api_probe,omitempty"`
+	OpenAPI   string   `json:"openapi,omitempty"`
+	MCP       string   `json:"mcp,omitempty"`
+	Standards []string `json:"standards,omitempty"`
+	// FindChooseOnly marks a peer's probe: the Find and Choose stages' checks only.
+	FindChooseOnly bool `json:"find_choose_only,omitempty"`
+}
+
+// targeted is t as Report.Target records it.
+func targeted(t Target) *Targeted {
+	return &Targeted{Main: t.Main, Domains: t.Domains, Docs: t.Docs, Pages: t.Pages, Pricing: t.Pricing, API: t.API,
+		APIProbe: t.APIProbe, OpenAPI: t.OpenAPI, MCP: t.MCP, Standards: t.Standards, FindChooseOnly: t.FindChooseOnly}
+}
+
+// gone reports whether a response says its page isn't there (404 or 410).
+func gone(r *Response) bool {
+	return r != nil && r.OK() && (r.Status == 404 || r.Status == 410)
+}

@@ -2,6 +2,7 @@ package saxcmd
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/brief"
+	"github.com/standardax/sax/internal/probe"
 )
 
 // briefValueFlags are discover brief's flags that take a value (the rest are booleans).
@@ -132,7 +134,12 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		fmt.Fprintln(stderr, "-o names brief.md; brief.json goes beside it: give a .md name")
 		return 2
 	}
-	for _, p := range []string{mdPath, jsonPath} {
+	paths, probePath := []string{mdPath, jsonPath}, "" // probe.json too, beside them in -out-dir only
+	if *outDir != "" {
+		probePath = filepath.Join(*outDir, "probe.json")
+		paths = append(paths, probePath)
+	}
+	for _, p := range paths {
 		if *print {
 			break
 		}
@@ -149,7 +156,7 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	rctx, cancel := context.WithTimeout(ctx, *timeout)
 	defer cancel()
 	fmt.Fprintf(stderr, "sax-check: reading %s for an authoring brief (no model, no key)…\n", t.URL)
-	b := brief.Run(rctx, c, t)
+	b, prep := brief.Run(rctx, c, t)
 	if *cliSpec != "" {
 		cli, err := readCLI(ctx, *cliSpec, *cliBin, stderr)
 		if err != nil { // the brief is still written, saying why the CLI wasn't read
@@ -162,16 +169,36 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		fmt.Fprint(stdout, b.Markdown())
 		return briefFound(b, "brief: printed", stderr, stderr)
 	}
-	if err := writeFileSafe(mdPath, []byte(b.Markdown()), *force); err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
-	if err := writeFileSafe(jsonPath, b.JSON(), *force); err != nil {
-		os.Remove(mdPath) // never half a brief: a run without -force would refuse the next try
+	if err := writeBrief(b, prep, mdPath, jsonPath, probePath, *force); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
 	return briefFound(b, "brief: "+mdPath+" and "+jsonPath, stdout, stderr)
+}
+
+// writeBrief writes brief.md, brief.json and, when probePath is set, the probe's whole report
+// (probe.json, as sax test find writes it): all of them or none it wrote, so a run without -force
+// doesn't refuse the next try over half a brief.
+func writeBrief(b *brief.Brief, prep *probe.Report, mdPath, jsonPath, probePath string, force bool) error {
+	if err := writeFileSafe(mdPath, []byte(b.Markdown()), force); err != nil {
+		return err
+	}
+	if err := writeFileSafe(jsonPath, b.JSON(), force); err != nil {
+		os.Remove(mdPath)
+		return err
+	}
+	if probePath == "" {
+		return nil
+	}
+	raw, err := json.MarshalIndent(prep, "", "  ")
+	if err == nil {
+		err = writeFileSafe(probePath, append(raw, '\n'), force)
+	}
+	if err != nil {
+		os.Remove(mdPath)
+		os.Remove(jsonPath)
+	}
+	return err
 }
 
 // briefFound says what the brief read after what (where it went), on w, and exits 1 when nothing

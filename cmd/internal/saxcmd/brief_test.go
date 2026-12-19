@@ -3,6 +3,7 @@ package saxcmd
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/internal/probe"
 )
 
 // TestDiscoverBrief: discover brief -local reads a dev server and writes brief.md and brief.json; the
@@ -84,5 +88,47 @@ func TestDiscoverBrief(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(saved, f)); err != nil {
 			t.Errorf("--out: %v", err)
 		}
+	}
+	// --out writes the probe's whole report beside them, as sax test find does; the line it prints
+	// names brief.md and brief.json only, as before. -o writes no probe.json.
+	if want := "\nbrief: " + filepath.Join(saved, "brief.md") + " and " + filepath.Join(saved, "brief.json") + ": 1 operations"; !strings.Contains(out.String(), want) {
+		t.Errorf("--out printed %q, want %q", out.String(), want)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "probe.json")); !os.IsNotExist(err) {
+		t.Errorf("-o wrote probe.json: %v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(saved, "probe.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prep probe.Report
+	if err := json.Unmarshal(raw, &prep); err != nil || len(prep.Results) == 0 || len(prep.Exchanges) == 0 {
+		t.Fatalf("probe.json: %v, %d results, %d exchanges", err, len(prep.Results), len(prep.Exchanges))
+	}
+	if prep.SaxRev == "" || prep.Target == nil || prep.Target.Main != srv.URL+"/" || prep.LLMSTxt == nil || !prep.LLMSTxt.Found {
+		t.Errorf("probe.json: sax_rev %q, target %+v, llms_txt %+v", prep.SaxRev, prep.Target, prep.LLMSTxt)
+	}
+	for _, r := range prep.Results {
+		if r.ID == checkcatalog.OpenAPIFindable {
+			// The probe tries no spec here (no docs root, no API: the brief reads its own).
+			if s := r.ObservedState; s == nil || s.OpenAPI == nil || s.OpenAPI.Found || s.OpenAPI.Tried != 0 {
+				t.Errorf("openapi-findable's observed state: %+v", s)
+			}
+		}
+	}
+	// Again without -force: probe.json is there, and refused like the brief's files.
+	errb.Reset()
+	if code := run(context.Background(), []string{"test", srv.URL, "-local", "--out", saved}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "-force replaces it") {
+		t.Errorf("--out again: exit %d %q", code, errb.String())
+	}
+	if err := os.Remove(filepath.Join(saved, "brief.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(saved, "brief.json")); err != nil {
+		t.Fatal(err)
+	}
+	errb.Reset()
+	if code := run(context.Background(), []string{"test", srv.URL, "-local", "--out", saved}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "probe.json is already there") {
+		t.Errorf("--out over probe.json: exit %d %q", code, errb.String())
 	}
 }

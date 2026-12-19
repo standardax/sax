@@ -74,6 +74,27 @@ Each stage in `stages` has a line: the count of findings, or "No issues found". 
 (`Sign up`, `Connect`, `Run`) read "No issues found (keyless; execution not tested)": a keyless run stops at the first 401, so
 nothing past it was seen.
 
+### What the probe observed
+
+Besides each check's result, `probe.json` records what the probe observed as structured values, so two probes compare
+without reading their text. Each is set from what was read and parsed, never from a summary:
+
+- `pricing_text`'s `observed_state.pricing`: the pricing `page` where it landed, the distinct `prices` it shows as
+  text without JavaScript (in the page's order, at most 20; `[]` for none) and their `count`.
+- `openapi-findable`'s `observed_state.openapi`: whether a spec was `found`, its `url`, `version` and number of
+  `operations` (a spec with none, when only one like that parsed), `via` (how it was found: `configured`, `llms_txt`,
+  `docs_link` or `usual_path`) and the candidate URLs `tried`.
+- `llms_txt`, beside the results: llms.txt isn't a check, and this is what discovery read of it: whether one was
+  `found`, the `urls` read and those `tried`, the `links` the files list and the `links_read`, the `dead_links` that
+  answered 404 or 410, and the `stale_links` stale-pages found naming a deprecated phrase (`stale_checked` says it
+  read them: it runs only with deprecated phrases).
+- `sax_rev`, the sax that probed, and `target`, what it was pointed at: `main`, `domains`, `docs`, `pages`,
+  `pricing`, `api`, `api_probe`, `openapi`, `mcp` and `standards`.
+
+A check that didn't settle (not tested, not settled, cut by the deadline) records no `observed_state`. A `probe.json`
+written before these fields has none of them: read as unknown, never an error. They don't change any check's result
+or count, or `report.json`.
+
 ## The gate
 
 The gate's checks come first, under their own heading (Gate). When agents didn't run, a row says why.

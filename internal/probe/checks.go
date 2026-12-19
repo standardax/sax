@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/internal/saxrev"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -68,6 +69,10 @@ type Result struct {
 	// Observed is what a published-standards check found: ObservedFound, ObservedNotFound or
 	// ObservedInvalid; empty for other checks, and when it couldn't look (NotChecked).
 	Observed string `json:"observed,omitempty"`
+	// ObservedState is what pricing_text and openapi-findable observed, as structured values
+	// (observed.go); nil for other checks, when the check didn't settle, and in a probe.json
+	// written before it was recorded (unknown).
+	ObservedState *ObservedState `json:"observed_state,omitempty"`
 }
 
 // What a published-standards check observed (Result.Observed): set from what was read and parsed,
@@ -98,6 +103,13 @@ type Report struct {
 	// ProxyEnv names a proxy variable set when it connected directly (Options.ProxyEnv).
 	SandboxProxy bool   `json:"sandbox_proxy,omitempty"`
 	ProxyEnv     string `json:"proxy_env,omitempty"`
+	// SaxRev is the revision of sax that probed (saxrev.Rev), and Target what it was pointed at:
+	// what a compare of two probes reads to say whether they compare. LLMSTxt is what discovery read
+	// of llms.txt (not a check). All three are absent in a probe.json written before they were
+	// recorded: unknown, never an error.
+	SaxRev  string    `json:"sax_rev,omitempty"`
+	Target  *Targeted `json:"target,omitempty"`
+	LLMSTxt *LLMSTxt  `json:"llms_txt,omitempty"`
 }
 
 // MarshalJSON writes no results or exchanges as [], never null (decoding takes either).
@@ -160,6 +172,8 @@ type run struct {
 	walled  map[*Response]string
 	pricing *Response
 	llms    []*Response
+	// llmsLinks are the links read from an llms.txt, by the URL asked for (Report.LLMSTxt).
+	llmsLinks map[string]bool
 	// linked are the links an llms.txt lists on hosts that aren't the vendor's, read only for
 	// docs-redirects.
 	linked []*Response
@@ -177,7 +191,8 @@ type run struct {
 // sent; a client shared across runs keeps its request cap across all of them.
 func Run(ctx context.Context, c *Client, t Target) *Report {
 	first := len(c.Exchanges()) // a client shared with earlier runs (the peers') keeps one cap
-	r := &run{ctx: ctx, c: c, t: t, rep: &Report{SandboxProxy: c.o.Proxy != nil}, walled: map[*Response]string{}}
+	r := &run{ctx: ctx, c: c, t: t, rep: &Report{SandboxProxy: c.o.Proxy != nil, SaxRev: saxrev.Rev(), Target: targeted(t)},
+		walled: map[*Response]string{}, llmsLinks: map[string]bool{}}
 	if c.o.Proxy == nil {
 		r.rep.ProxyEnv = c.o.ProxyEnv
 	}
@@ -212,6 +227,9 @@ func Run(ctx context.Context, c *Client, t Target) *Report {
 func (r *run) add(res Result) {
 	if deadlinePassed(r.ctx) {
 		res = afterDeadline(res)
+	}
+	if res.Status == NotChecked || res.Status == NotSettled {
+		res.ObservedState = nil // what wasn't settled wasn't observed
 	}
 	r.rep.Results = append(r.rep.Results, res)
 }
@@ -270,28 +288,52 @@ func (r *run) discover() {
 	done := map[string]bool{}
 	var extra []string
 	offVendor := 0
+	ll := &LLMSTxt{URLs: []string{}, Tried: []string{}, DeadLinks: []string{}, StaleLinks: []string{}}
+	var listed []string
 	for _, h := range hosts {
 		if done[h.Host] {
 			continue
 		}
 		done[h.Host] = true
-		resp := r.get("discover", h.String()+"/llms.txt")
+		at := h.String() + "/llms.txt"
+		resp := r.get("discover", at)
+		ll.Tried = append(ll.Tried, at)
 		if resp.OK() && resp.Status == 200 && !looksHTML(resp.Body, resp.Header["content-type"]) {
 			r.llms = append(r.llms, resp)
+			ll.URLs = append(ll.URLs, cmp.Or(resp.FinalURL, resp.URL))
 			seen[resp.URL], seen[resp.FinalURL] = true, true
 			base, _ := url.Parse(resp.FinalURL)
-			vendor, other := r.pickLinks(textLinks(string(resp.Body), base), seen, MaxOffVendorLinks-offVendor)
+			links := textLinks(string(resp.Body), base)
+			listed = append(listed, links...)
+			vendor, other := r.pickLinks(links, seen, MaxOffVendorLinks-offVendor)
 			extra = append(extra, vendor...)
 			offVendor += len(other)
 			for _, l := range other {
 				// Another host's page: read once, robots.txt and the envelope as for any page, only
 				// to see where it leads.
-				r.linked = append(r.linked, r.get(checkcatalog.DocsRedirects, l))
+				resp := r.get(checkcatalog.DocsRedirects, l)
+				r.linked = append(r.linked, resp)
+				r.llmsLink(ll, l, resp)
 			}
 		}
 	}
-	for _, p := range append(append([]string(nil), r.t.Pages...), extra...) {
-		r.pages = append(r.pages, r.get("discover", p))
+	for i, p := range append(append([]string(nil), r.t.Pages...), extra...) {
+		resp := r.get("discover", p)
+		r.pages = append(r.pages, resp)
+		if i >= len(r.t.Pages) {
+			r.llmsLink(ll, p, resp)
+		}
+	}
+	ll.Found, ll.Links = len(ll.URLs) > 0, len(uniq(listed...))
+	r.rep.LLMSTxt = ll
+}
+
+// llmsLink records a link an llms.txt lists, read as l: counted, and named when it's gone.
+func (r *run) llmsLink(ll *LLMSTxt, l string, resp *Response) {
+	r.llmsLinks[l] = true
+	ll.LinksRead++
+	if gone(resp) {
+		ll.DeadLinks = append(ll.DeadLinks, l)
 	}
 }
 

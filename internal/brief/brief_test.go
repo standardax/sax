@@ -127,7 +127,8 @@ func runFake(t *testing.T) *Brief {
 	c := NewClient(probe.Options{PerHost: time.Millisecond}, srv.URL[strings.LastIndex(srv.URL, ":")+1:])
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	return Run(ctx, c, Target{URL: srv.URL + "/", OpenAPI: srv.URL + "/openapi.yaml", MCP: srv.URL + "/mcp"})
+	b, _ := Run(ctx, c, Target{URL: srv.URL + "/", OpenAPI: srv.URL + "/openapi.yaml", MCP: srv.URL + "/mcp"})
+	return b
 }
 
 // TestBrief: the readers find the spec (through $refs, never an alias), the tools, llms.txt and

@@ -1,6 +1,7 @@
 package probe
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"strings"
@@ -62,6 +63,8 @@ func (r *run) pricingText() {
 	}
 	prices := uniq(pricesIn(text)...)
 	final := withoutBareQuery(resp.FinalURL)
+	st := &PricingState{Page: final, Prices: append([]string{}, prices[:min(len(prices), MaxObservedPrices)]...), Count: len(prices)}
+	res.ObservedState = &ObservedState{Pricing: st} // add drops it when not settled
 	switch {
 	case len(prices) == 0 && resp.Truncated:
 		// The prices may be past the cut: a page read in part settles nothing.
@@ -99,7 +102,7 @@ func (r *run) stalePages() {
 	if r.pricing != nil {
 		group = append(group, r.pricing)
 	}
-	var hits []string
+	var hits, staleLinks []string
 	read := 0
 	for _, p := range group {
 		if !p.OK() || p.Status != 200 || staleSkipRE.MatchString(p.FinalURL) {
@@ -114,6 +117,9 @@ func (r *run) stalePages() {
 			if ph.Text != "" && strings.Contains(text, ph.Text) {
 				hits = append(hits, fmt.Sprintf("%s names %q", p.FinalURL, ph.Text))
 				res.Evidence = appendN(res.Evidence, p.N)
+				if r.llmsLinks[p.URL] {
+					staleLinks = append(staleLinks, cmp.Or(p.FinalURL, p.URL))
+				}
 			}
 		}
 	}
@@ -126,4 +132,8 @@ func (r *run) stalePages() {
 		res.Summary = fmt.Sprintf("none of the %d pages read names a deprecated phrase", read)
 	}
 	r.add(res)
+	// What it flagged among llms.txt's links, once it settled (read pages, not cut by the deadline).
+	if ll := r.rep.LLMSTxt; ll != nil && r.rep.Results[len(r.rep.Results)-1].Status == Fact {
+		ll.StaleChecked, ll.StaleLinks = true, append(ll.StaleLinks, uniq(staleLinks...)...)
+	}
 }
