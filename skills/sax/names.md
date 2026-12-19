@@ -77,24 +77,23 @@ A `POST /v1/tests` (`hosted-start`) request body matching the `sax.test.v1` Open
 
 ## Running sax yourself
 
-`<sax>` is the sax checkout ([Install](#install)); `<dir>` is a run folder under `sax/runs/`; `<cap>` is the person's
-spend cap. Every "Spends" entry other than "nothing" needs consent, an estimate and the person's cap first.
+`<sax>` is the sax checkout ([Install](#install), pinning `v0.2.14+` via `skills/sax-setup/release-sums`); `<dir>` is a
+run folder under `sax/runs/`; `<cap>` is the person's spend cap. Every "Spends" entry other than "nothing" needs
+consent, an estimate and the person's cap first. Check the installed binary with `<sax>/.bin/sax -version` (not
+`sax version`). When stdin or stderr isn't a TTY, commands that stop for a person's answer (or a missing `--max-usd`)
+exit `2` with `data.approval`; hard spend caps exit `3` (`R-CAP`).
 
-The release the checkout pins (`skills/sax-setup/release-sums`) may predate the commands on main (until `v0.2.14+` is
-pinned, `sax-setup` builds `sax` from source). Run **Command today** when only `<sax>/.bin/sax-check` is present; once
-`<sax>/.bin/sax` is installed, run **New form**.
-
-| Key | Does | Command today | New form | Spends |
-|---|---|---|---|---|
-| `find-test` | the free probe of the public site, docs, API and MCP server; writes the brief beside probe results | `<sax>/.bin/sax-check -config sax/vendor.json -static-only -run-dir sax/runs/find` (a folder that's already there: add `-2`, `-3`) | `<sax>/.bin/sax test <domain> --out sax/runs/find` (no config needed) | nothing |
-| `doctor` | is this machine ready: Docker, images, keys | `docker info`, and whether each harness's key variable is set (never its value), as [sax-setup](../sax-setup/SKILL.md#5-run-agents) says | `<sax>/.bin/sax doctor --for use --config sax/sax.yaml --sax-dir <sax>` | nothing |
-| `estimate` | what a paid row would run and cost | that row's command with `-estimate-only` in place of `-max-usd <cap>`; the cap it prints is sax's default, not the person's | that row's new form with `--dry-run` in place of `--max-usd <cap>` | nothing |
-| `record` | each case's baseline and reference against the product, with the key, after the person approves `sax config manifest` and `plan` | — | `<sax>/.bin/sax config record --config sax/sax.yaml --sax-dir <sax> -approve <code> -run-dir sax/runs/record-1` | the product, judges (no `--max-usd`: its own yes) |
-| `quick-test` | one run of each selected case on one agent whose key is set; no pick | `<sax>/.bin/sax-check -config sax/vendor.json -sax-dir <sax> -harness <agent> -n 1 -no-pick -run-dir sax/runs/quick -max-usd <cap>` | `<sax>/.bin/sax test use --quick -harness <agent> --config sax/sax.yaml --sax-dir <sax> --out sax/runs/quick --max-usd <cap>` | model keys |
-| `pick-test` | the pick study alone | `<sax>/.bin/sax-check suite -config sax/vendor.json -mode pick -sax-dir <sax> -- pick -harness <agent> -run-dir sax/runs/pick -max-usd <cap>` | `<sax>/.bin/sax test pick --config sax/pick.yaml --sax-dir <sax> --out sax/runs/pick --max-usd <cap>` | model keys |
-| `full-test` | every case on every agent with a key, 3 runs a case (`-all` is required) | `<sax>/.bin/sax-check -config sax/vendor.json -sax-dir <sax> -run-dir sax/runs/full -max-usd <cap>` | `<sax>/.bin/sax test use --config sax/sax.yaml --sax-dir <sax> -all -harness <agents> --out sax/runs/full --max-usd <cap>` | model keys |
-| `report-refresh` | writes a run folder's report again from its saved files | `<sax>/.bin/sax-check -config sax/vendor.json -report -run-dir <dir>` | `<sax>/.bin/sax report <dir> --config sax/sax.yaml --rebuild` | nothing |
-| `fix-case` | a change against live on one failing use case, in pairs, until settled | [sax-fix](../sax-fix/SKILL.md)'s `fix`, with `<suite>` as [sax-setup](../sax-setup/SKILL.md#6-prove-a-fix) says | `<sax>/.bin/sax fix <case> <change flags> --config sax/sax.yaml --sax-dir <sax> --max-usd <cap>` | model keys, the product |
+| Key | Does | Command | Spends |
+|---|---|---|---|
+| `find-test` | the free probe of the public site, docs, API and MCP server; writes the brief beside probe results | `<sax>/.bin/sax test <domain> --out sax/runs/find` (no config needed; add `-2`, `-3` if the folder exists) | nothing |
+| `doctor` | is this machine ready: Docker, images, keys | `<sax>/.bin/sax doctor --for use --config sax/sax.yaml --sax-dir <sax>` | nothing |
+| `estimate` | what a paid row would run and cost | that row's command with `--dry-run` in place of `--max-usd <cap>` | nothing |
+| `record` | each case's baseline and reference against the product, with the key, after the person approves `sax config manifest` and `plan` | `<sax>/.bin/sax config record --config sax/sax.yaml --sax-dir <sax> -approve <code> -run-dir sax/runs/record-1` | the product, judges (no `--max-usd`: its own yes) |
+| `quick-test` | one run of each selected case on one agent whose key is set; no pick | `<sax>/.bin/sax test use --quick --harness <agent> --config sax/sax.yaml --sax-dir <sax> --out sax/runs/quick --max-usd <cap>` | model keys |
+| `pick-test` | the pick study alone | `<sax>/.bin/sax test pick --config sax/pick.yaml --sax-dir <sax> --out sax/runs/pick --max-usd <cap>` | model keys |
+| `full-test` | every case on every harness named (or pinned in `sax.lock`), 3 runs a case | `<sax>/.bin/sax test use --full --harness <agents> --config sax/sax.yaml --sax-dir <sax> --out sax/runs/full --max-usd <cap>` | model keys |
+| `report-refresh` | writes a run folder's report again from its saved files | `<sax>/.bin/sax report <dir> --config sax/sax.yaml --rebuild` | nothing |
+| `fix-case` | a change against live on one failing use case, in pairs, until settled (`--max-usd` required; exits `2` `U-NEEDS-CAP` without it) | `<sax>/.bin/sax fix <case> <change flags> --config sax/sax.yaml --sax-dir <sax> --max-usd <cap>` | model keys, the product |
 
 ## Install
 
