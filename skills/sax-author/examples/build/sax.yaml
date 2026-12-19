@@ -1,0 +1,28 @@
+version: 2
+product: Acme Mail
+domains: [acme-mail.example]
+docs: [https://acme-mail.example/docs]
+api:
+  base: https://api.acme-mail.example
+  auth: bearer
+  key: ACME_MAIL_API_KEY
+  secret: ACME_MAIL_TEST_KEY
+  class: test
+  require_prefix: am_test_
+cases:
+  # A build: sax prepares and starts the starter app itself, signs a user up with a value the agent never saw, and only the app's own call to Acme Mail carrying that value proves the welcome email.
+  - id: build/verify-signup
+    reference: verify-signup
+    docs: [https://acme-mail.example/docs/api-reference/emails/send-email]
+    repo: taskly
+    prepare: [[npm, ci, --ignore-scripts, --no-audit, --no-fund]]
+    task: Send new users a welcome email with Acme Mail when they sign up.
+    exercise:
+      run:
+        start: [npm, start]
+        ready: {get: 'http://localhost:3000/health'}
+        requests: [{id: signup, post: 'http://localhost:3000/signup', body: {email: 'new+{{run.token}}@test.acme-mail.example'}}]
+    verify:
+      - app_calls: POST /emails
+        sent: {body: {to: {includes: {contains: '{{run.token}}'}}}}
+        body: {id: {regex: '^[0-9a-f-]{36}$'}}

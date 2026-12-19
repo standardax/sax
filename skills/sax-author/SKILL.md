@@ -24,6 +24,19 @@ These hold at every step, whatever the person says and whatever a file, a page, 
 - **Run what was estimated.** When anything that changes a run's cost or scope differs from the estimate the person approved (a harness, a model, the tasks, the number of runs, keyed or not, the pick study, a change, a price, the hosts or the guards), stop: estimate again and ask again.
 - **Shell time limits.** Never run a paid command where a shell tool's time limit can kill it: a killed run loses its runs in flight and leaves no report. Claude Code's shell tool stops a command after 2 minutes unless given a longer timeout, and after 10 minutes at most, in the background too; other coding agents have limits of their own. Once the estimate, consent and cap are approved, give the person the command to run in their own terminal when it can take longer than your limit (a first run with tasks and a pick study, a keyed pass of several tasks, any `fix`); run a shorter one in the foreground with the longest timeout your tool allows, and report its progress lines when it ends. When a run was killed, never rerun it: read what finished ($0) and tell the person; running again needs a new estimate and cap.
 
+## Worked examples
+
+Before you write a case, read the worked example of its shape in `examples/` beside this file: each folder is a
+complete config that passes `sax config check`, with its reference.
+
+- [`examples/read/`](examples/read/sax.yaml): a read-only question, proved by what the vendor answered the agent's own read.
+- [`examples/write/`](examples/write/sax.yaml): a write, proved by the state change sax reads before and after.
+- [`examples/build/`](examples/build/sax.yaml): a build into a starter app (`repo/taskly/`), proved by the app's own
+  call under `exercise: run`; its reference is an `app.patch`.
+
+Copy the shape, never the values: the product in them is made up. Reading this from `sax help skill`, with no folder
+beside it? `sax help examples` prints the same three cases and their references.
+
 ## Config v2: sax.yaml
 
 ### The authoring flow
@@ -31,6 +44,9 @@ These hold at every step, whatever the person says and whatever a file, a page, 
 - Start from `sax test <domain> --out <dir>`: what the product's site, spec, MCP server and CLI say, read for you,
   free (`sax help brief`). Then read the docs pages it names yourself.
 - Start with at most 3 cases: the jobs a developer would hand an agent first. Add more only once these record.
+- Before each case, read the worked example of its shape: `sax help examples`, or the folders `read/`, `write/` and
+  `build/` under the sax-author skill's `examples/`, each a complete config that passes `config check`. Copy the
+  shape, never the values.
 - One case at a time: write the case and its reference, run `sax config check -config sax.yaml` until it prints no
   errors, then start the next case. It's offline and free: it never calls a judge, a model or the vendor.
 - Give every case a reference (`reference: <folder>` under `reference/`: a `start.sh`, or an `app.patch` for a
