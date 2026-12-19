@@ -29,12 +29,21 @@ func printFixReport(w io.Writer, out FixOutput, plain bool) {
 	for _, p := range out.Pairs {
 		outcomes[p.Outcome]++
 	}
+	if out.Partial {
+		// fix.partial.json: the fix is running, or stopped before it wrote fix.json.
+		say(w, fmt.Sprintf("Partial: fix.partial.json, saved as the runs finished: %s of up to %d finished; no fix.json (the fix is running, or was stopped before it finished)",
+			textfmt.Plural(len(out.Pairs)-outcomes["unpaired"], "pair"), out.MaxRuns))
+	}
 	line := fmt.Sprintf("%s: %d tied, %d candidate only, %d baseline only", textfmt.Plural(len(out.Pairs), "pair"),
 		outcomes["tie"], outcomes["win"], outcomes["loss"])
 	if n := outcomes["dropped"] + outcomes["unpaired"]; n > 0 {
 		line += fmt.Sprintf(" %s not counted: %d dropped, %d unpaired", g.Sep, outcomes["dropped"], outcomes["unpaired"])
 	}
-	say(w, line+" "+g.Sep+" stopped: "+out.Stopped)
+	stopped := out.Stopped
+	if stopped == "" && out.Partial {
+		stopped = "not yet"
+	}
+	say(w, line+" "+g.Sep+" stopped: "+stopped)
 	pr := out.Pages
 	if pr != nil && pr.NotTestable != "" {
 		say(w, "Not testable: "+pr.NotTestable+".")

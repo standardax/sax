@@ -8,6 +8,9 @@ sax's commands for a config (`sax test use`, `sax fix`, `sax test use --list`, `
 ./.bin/sax-check suite -config sax/vendor.json -mode keyed -sax-dir <sax> -- fix -case use/<task-id> -run-dir runs/fix-docs -n 20 -history runs/first/keyed -max-usd 30 -pages https://docs.acme.example/=./out
 ```
 
+`fix` writes `fix.json` in `-run-dir` only when it ends, a cap's stop included; until then it saves
+`fix.partial.json` after each run, which `report` reads for a fix that was killed ([fix](../improve/fix.md)).
+
 Case IDs match `use/<task-id>`: each task reads as a case. Pass the same `-mode` that produced the saved runs when grading them again or reporting them (`report --regrade`, `report`) (a vendor.json of tasks is `keyed` by itself; `-mode keyless` or `accountless` otherwise). Without `--max-usd`, `test use`, `fix` and `test pick` default to a `$10` budget. `sax test use --keyless` runs the tasks without the key; `fix` has no keyless form. Commands that read or update `sax.lock` (`config pin`, `validate --accept`, `test use --list`, `config manifest`, `report --regrade --case`) use `vendor.json`'s folder as `-suite-dir` so lock updates persist beside `vendor.json`.
 
 ## Keyed assertions and `-assert`

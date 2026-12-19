@@ -1133,6 +1133,8 @@ FixOutput is fix.json.
 | `judge_unpriced`, omitempty | number | runs whose judging had a model with no price |
 | `custom_prices`, omitempty | array of string | CustomPrices are the models some run's spend was priced for at a price from -prices, not sax's own (its record.json's custom_prices), sorted. |
 | `candidate_pages`, omitempty | object (`results.FixPagesReach`) or null | Pages says whether the candidate's pages (-pages, -pages-url) could reach the candidate runs; nil without candidate pages, and in a fix.json from before it was read. |
+| `direction`, omitempty | string | Direction is fix's verdict in a word: "better" or "worse" once the e-value reached measure.FixStop (20), by the wins against the losses; "not_testable" when Pages.NotTestable says the candidate's pages reached no counted run (whatever the e-value); else "not_settled". Empty in a fix.json from before it was written. |
+| `partial`, omitempty | boolean | Partial marks fix.partial.json: what fix saved as its runs finished, before fix.json (a fix still running, or one stopped before it wrote fix.json). Never set in fix.json. |
 
 ### `results.FixManifest`
 

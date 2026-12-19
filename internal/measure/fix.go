@@ -218,6 +218,22 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 	skipped := map[int]bool{} // baselines whose candidate wasn't run
 	misses := map[string]bool{}
 	var missList []string
+	// result is fix.json from the runs so far, with stopped as its stop (fixResult).
+	result := func(stopped string) FixOutput {
+		return fixResult(out, cfg, pageHosts, fixTally{records: records, reports: reports, skipped: skipped, misses: missList}, stopped)
+	}
+	// savePartial writes fix.partial.json, whole (a file beside it, then a rename), after the
+	// recording run and every arm's run: what fix.json would say now, for a fix that's stopped
+	// before it writes fix.json (killed, or its machine lost). fix.json is written only at the
+	// end: its presence says the fix finished. A save that fails is said, and the runs go on: the
+	// partial file is a convenience, fix.json the result.
+	savePartial := func(stopped string) {
+		p := result(stopped)
+		p.Partial = true
+		if err := replaceJSON(filepath.Join(cfg.Dir, fixPartialFile), p); err != nil {
+			fmt.Fprintln(w, "sax: saving "+fixPartialFile+":", err)
+		}
+	}
 	src.mk = func(arm string, i int) *job {
 		dir := filepath.Join(cfg.Dir, arm, strconv.Itoa(i))
 		rr, fr := reportRun{}, fixRun{}
@@ -249,6 +265,8 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 			return rr.CostUSD, unpricedWhy(cfg.Case.ID, res)
 		}
 		j.after = func() {
+			// Whatever this run decided, fix.partial.json says so before the next run starts.
+			defer func() { savePartial(src.stopped) }()
 			file.noteRun(cfg.Dir, cfg.Case.ID, cfg.Harness, dir, res, err)
 			if err := ledger.add(ctx, cfg.Case.ID, j.vendorCost); err != nil {
 				// Its spend can't be kept: no run starts without it counted.
@@ -330,59 +348,112 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 	}
 	schedule(ctx, src, gate, 1)
 
-	// A baseline whose candidate never ran (a stop between them) is no pair: it's listed.
-	for i := 0; ; i++ {
-		b, ok := records["baseline/"+strconv.Itoa(i)]
-		if !ok {
-			break
-		}
-		if _, paired := records["candidate/"+strconv.Itoa(i)]; !paired {
-			outcome := "unpaired"
-			if skipped[i] {
-				outcome = "dropped"
-			}
-			out.Pairs = append(out.Pairs, fixPair{I: i, Baseline: *b, Outcome: outcome})
-		}
-	}
-	sort.SliceStable(out.Pairs, func(a, b int) bool { return out.Pairs[a].I < out.Pairs[b].I })
-	// The arms' rates compare the same pairs, each arm on the same wordings: an unpaired baseline
-	// and both runs of a dropped pair (one errored or was incomplete) are left out of both.
-	armRuns := map[string][]reportRun{}
-	for _, p := range out.Pairs {
-		if p.Outcome == "dropped" || p.Outcome == "unpaired" {
-			continue
-		}
-		for _, arm := range []string{"baseline", "candidate"} {
-			armRuns[arm] = append(armRuns[arm], reports[arm+"/"+strconv.Itoa(p.I)])
-		}
-	}
-	out.Stopped = src.stopped
-	if out.Stopped == "" {
-		out.Stopped = fmt.Sprintf("-n %d reached", cfg.N)
+	stopped := src.stopped
+	if stopped == "" {
+		stopped = fmt.Sprintf("-n %d reached", cfg.N)
 	}
 	if src.budget != "" {
 		file.Stopped = append(file.Stopped, SelStop{Case: cfg.Case.ID, Harness: cfg.Harness, Reason: src.budget})
 	}
 	if err := WriteSelection(cfg.Dir, file); err != nil {
+		savePartial(stopped) // the runs' end, for report, as fix.json can't be written
+		return result(stopped), Failed(err)
+	}
+	out = result(stopped)
+	// Whole or not at all (a file beside it, then a rename): its presence says the fix finished.
+	if err := replaceJSON(filepath.Join(cfg.Dir, fixFile), out); err != nil {
+		savePartial(stopped)
 		return out, Failed(err)
 	}
-	if out.EValue == 0 {
-		out.EValue = 1
-	}
-	out.P = math.Min(1, 1/out.EValue)
-	out.Baseline = armReport(armRuns["baseline"], out.Early)
-	out.Cand = armReport(armRuns["candidate"], out.Early)
-	out.Difference = newcombe(out.Cand.Pass.K, out.Cand.Pass.N, out.Baseline.Pass.K, out.Baseline.Pass.N)
-	out.Changes = fixChanges(out)
-	fixReach(&out, cfg, pageHosts)
-	out.Misses = missList
-	out.SchemaVersion = verdict.SchemaVersion
-	if err := writeJSON(filepath.Join(cfg.Dir, "fix.json"), out); err != nil {
-		return out, Failed(err)
+	// fix.json says all fix.partial.json did; a partial file left beside it would only mislead.
+	if err := os.Remove(filepath.Join(cfg.Dir, fixPartialFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		fmt.Fprintln(w, "sax: removing "+fixPartialFile+":", err)
 	}
 	printFixReport(w, out, PlainTerminal())
 	printVendorSpend(w, vsuite, ledger)
 	return out, fixFailure(out, src)
+}
+
+// fixTally is what fix's runs so far left: each arm's runs by arm/i, the baselines whose candidate
+// wasn't run, and the cassette's misses after the recording run.
+type fixTally struct {
+	records map[string]*fixRun
+	reports map[string]reportRun
+	skipped map[int]bool
+	misses  []string
+}
+
+// fixResult is fix.json from out and the runs so far, with stopped as its stop: the pairs with
+// every baseline whose candidate didn't run listed, each arm's rates, the difference, the pages'
+// reach and the direction. It copies what it changes: out, its pairs and the maps are left as
+// they are.
+func fixResult(out FixOutput, cfg FixConfig, pageHosts []string, t fixTally, stopped string) FixOutput {
+	r := out
+	if out.Record != nil {
+		rc := *out.Record // writing the file rounds its spend in place
+		r.Record = &rc
+	}
+	if e := out.Estimate.MaxUSD; e != nil {
+		m := *e
+		r.Estimate.MaxUSD = &m
+	}
+	r.Pairs = append([]fixPair{}, out.Pairs...)
+	// A baseline whose candidate never ran (a stop between them) is no pair: it's listed.
+	for i := 0; ; i++ {
+		b, ok := t.records["baseline/"+strconv.Itoa(i)]
+		if !ok {
+			break
+		}
+		if _, paired := t.records["candidate/"+strconv.Itoa(i)]; !paired {
+			outcome := "unpaired"
+			if t.skipped[i] {
+				outcome = "dropped"
+			}
+			r.Pairs = append(r.Pairs, fixPair{I: i, Baseline: *b, Outcome: outcome})
+		}
+	}
+	sort.SliceStable(r.Pairs, func(a, b int) bool { return r.Pairs[a].I < r.Pairs[b].I })
+	// The arms' rates compare the same pairs, each arm on the same wordings: an unpaired baseline
+	// and both runs of a dropped pair (one errored or was incomplete) are left out of both.
+	armRuns := map[string][]reportRun{}
+	for _, p := range r.Pairs {
+		if p.Outcome == "dropped" || p.Outcome == "unpaired" {
+			continue
+		}
+		for _, arm := range []string{"baseline", "candidate"} {
+			armRuns[arm] = append(armRuns[arm], t.reports[arm+"/"+strconv.Itoa(p.I)])
+		}
+	}
+	r.Stopped = stopped
+	if r.EValue == 0 {
+		r.EValue = 1
+	}
+	r.P = math.Min(1, 1/r.EValue)
+	r.Baseline = armReport(armRuns["baseline"], r.Early)
+	r.Cand = armReport(armRuns["candidate"], r.Early)
+	r.Difference = newcombe(r.Cand.Pass.K, r.Cand.Pass.N, r.Baseline.Pass.K, r.Baseline.Pass.N)
+	r.Changes = fixChanges(r)
+	fixReach(&r, cfg, pageHosts)
+	r.Direction = fixDirection(r)
+	r.Misses = append([]string(nil), t.misses...)
+	r.SchemaVersion = verdict.SchemaVersion
+	return r
+}
+
+// fixDirection is fix's verdict in a word (FixOutput.Direction): "not_testable" when the
+// candidate's pages reached no counted run of a pages-only candidate, else "better" or "worse"
+// once the e-value reached FixStop, by the wins against the losses, else "not_settled".
+func fixDirection(out FixOutput) string {
+	if p := out.Pages; p != nil && p.NotTestable != "" && p.Runs > 0 && p.Fetched == 0 {
+		return "not_testable"
+	}
+	if out.EValue >= FixStop && out.Wins != out.Losses {
+		if out.Wins > out.Losses {
+			return "better"
+		}
+		return "worse"
+	}
+	return "not_settled"
 }
 
 // fixChanges are what changed between fix's arms.
@@ -436,7 +507,7 @@ func fixFolderFree(cfg FixConfig) error {
 	if cfg.Dir == "" {
 		return errors.New("a run folder is required")
 	}
-	for _, d := range []string{"record", "baseline", "candidate", "fix.json"} {
+	for _, d := range []string{"record", "baseline", "candidate", fixFile, fixFile + ".new", fixPartialFile, fixPartialFile + ".new"} {
 		if _, err := os.Stat(filepath.Join(cfg.Dir, d)); err == nil {
 			return fmt.Errorf("%s already holds a fix (%s): give a new -run-dir (-cassette can share a cassette)", cfg.Dir, d)
 		}
