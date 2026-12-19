@@ -33,12 +33,12 @@ Codex, Antigravity or Cursor) inside your repository ([more](skills/sax/prompt.m
 Test my product with Standard AX: https://raw.githubusercontent.com/standardax/sax/main/skills/sax/SKILL.md
 ```
 
-The [sax skill](skills/sax/SKILL.md) maps your public docs, API and MCP server read-only ($0), suggests concrete goals,
-and asks for your approval and owner consent before running a free hosted test on Claude Code and Codex (or falling back
-to the local `find` test when hosted is closed). It then verifies every finding against your code, docs and any read-only
-analytics you allow, posts findings to a private report link, and offers to apply the top fix. If you want `use` to test
-past the first authenticated call, you upload a test key directly from your own terminal with `sax key upload` so your
-coding agent never sees it ([how the hosted free test works](docs/hosted.md)).
+The [sax skill](skills/sax/SKILL.md) maps your public docs, API and MCP server read-only ($0), suggests goals, and asks
+for your approval and owner consent before starting. Hosted then runs a free test on Claude Code and Codex (falling back
+to the local `find` test when hosted is closed). Your agent checks the findings against your code, docs and any read-only
+analytics you allow, posts them to a private report link, and offers to apply the top fix. To test `use` past the first
+authenticated call, upload a test key from your own terminal with `sax key upload` so your coding agent never sees it
+([how the hosted free test works](docs/hosted.md)).
 
 ## How it works
 
@@ -74,15 +74,16 @@ git clone https://github.com/standardax/sax && cd sax
 sh skills/sax-setup/install-sax-check.sh . || { [ $? -eq 3 ] && GOBIN="$PWD/.bin" go install ./cmd/sax; }
 ```
 
-### 1. Free find test (no Docker, no config, no keys)
+### 1. Free find test
+
+Needs only the `sax` binary (no Docker or keys):
 
 ```bash
 ./.bin/sax test acme.example --out sax/runs/find
 ```
 
 The probe checks home, docs, pricing, `robots.txt`, `llms.txt`, an unknown path, OpenAPI specs and MCP handshakes. It is
-read-only, obeys `robots.txt` and stays under 1 req/s per host, writing the probe report and an authoring brief to
-`sax/runs/find`.
+read-only, obeys `robots.txt` and stays under 1 req/s per host. Results and an authoring brief go into `sax/runs/find`.
 
 ### 2. Run agents and prove fixes (Docker and model keys)
 
