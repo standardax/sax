@@ -1,6 +1,7 @@
 package saxcmd
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,5 +33,12 @@ func TestAddressTiesTheExercise(t *testing.T) {
 	}
 	if ds := checkDiagnostics(cfg); len(ds) > 0 {
 		t.Errorf("config check: %v", ds)
+	}
+	// Without the token inside it, the address ties nothing: both checks say so.
+	if err := os.WriteFile(cfg, []byte(strings.Replace(string(b), bare, "{includes: {address: {contains: '@test.acme-mail.example'}}}", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if ds := checkDiagnostics(cfg); !strings.Contains(fmt.Sprint(ds), "V-UNCORRELATED") {
+		t.Errorf("an address without the token: %v", ds)
 	}
 }

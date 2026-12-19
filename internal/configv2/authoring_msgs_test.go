@@ -42,7 +42,12 @@ func TestAddressCarriesTheToken(t *testing.T) {
 			t.Errorf("%s: %v", sent, ds)
 		}
 	}
-	_, ds := load(t, base+"cases:\n"+exerciseCase+"      - app_calls: POST /emails\n        body: {id: {regex: '^e'}}\n")
+	// An address matcher without the token ties nothing.
+	_, ds := load(t, base+"cases:\n"+exerciseCase+"      - app_calls: POST /emails\n        sent: {body: {to: {includes: {address: {contains: '@example.com'}}}}}\n        body: {id: {regex: '^e'}}\n")
+	if !hasCode(ds, "V-UNCORRELATED") {
+		t.Errorf("an address without the token: %v", ds)
+	}
+	_, ds = load(t, base+"cases:\n"+exerciseCase+"      - app_calls: POST /emails\n        body: {id: {regex: '^e'}}\n")
 	d := diag(ds, "V-UNCORRELATED")
 	if d.Code == "" || strings.Contains(d.Fix, "email:") || !strings.Contains(d.Fix, "<field>") || !strings.Contains(d.Fix, "address:") {
 		t.Errorf("the hint: %+v", d)
