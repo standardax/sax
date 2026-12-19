@@ -1,0 +1,40 @@
+{
+  "schema": "sax.doctor.v1",
+  "command": "sax doctor --for find",
+  "sax_version": "(masked)",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "this machine, vendor.json",
+      "stages": [
+        "find"
+      ],
+      "harnesses": [],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "free"
+      },
+      "cap_usd": null,
+      "elapsed_s": 4
+    },
+    "not_tested": [
+      {
+        "what": "the agents themselves",
+        "why": "doctor runs no agent and spends nothing"
+      }
+    ]
+  },
+  "error": null,
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax validate",
+      "what": "check vendor.json, offline",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

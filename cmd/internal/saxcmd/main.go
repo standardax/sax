@@ -210,6 +210,10 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			}
 		}()
 	}
+	if verb && invokedAs != oldName && g.format == "json" && len(typed) > 0 && typed[0] == "version" && slices.Equal(args, []string{"-version"}) {
+		// sax version --format json: the version and commit (sax.version.v1).
+		return emitContract(versionOutput(g.shown), "json", false, entryTerm, os.Getenv, stdout, stderr)
+	}
 	if verb && invokedAs != oldName && g.format == "json" && len(typed) > 0 && typed[0] == "help" && slices.Equal(args, []string{"help"}) {
 		// sax help --format json: the commands (sax.help.v1). sax help <topic> keeps its document.
 		return emitContract(helpOutput(g.shown), "json", false, entryTerm, os.Getenv, stdout, stderr)
@@ -259,7 +263,7 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 // earlier output).
 func refusesAsContract(verb bool, typed []string) bool {
 	key := contractLineKey(typed)
-	return verb && key != "" && (contractCommands[key].gated || !lineHas(typed, "quick", "fail-on", "min-graded"))
+	return verb && key != "" && (key == contractVersion || contractCommands[key].gated || !lineHas(typed, "quick", "fail-on", "min-graded"))
 }
 
 // dispatchContract runs a new form that prints the output contract (contractdispatch.go): its
@@ -734,7 +738,12 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 	}
 	o.classifierProvider, o.classifierModel, o.classifierKeyEnv = cf.Provider, cf.Model, cf.KeyEnv
 	if o.config == "" || fs.NArg() > 0 {
-		fmt.Fprintln(stderr, "usage: sax-check -config vendor.json [flags]; -h lists them; sax-check help lists the commands")
+		if invokedAs == oldName || fs.NFlag() > 0 {
+			// sax-check, or an old form's flags: the line it always printed.
+			fmt.Fprintln(stderr, "usage: sax-check -config vendor.json [flags]; -h lists them; sax-check help lists the commands")
+		} else {
+			fmt.Fprintln(stderr, "usage: sax <command> [flags]; sax help lists the commands")
+		}
 		return o, 2, false
 	}
 	if code := checkFlags(&o, stderr); code != 0 {
@@ -859,12 +868,12 @@ func runOp(ctx context.Context, o op, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stdout, verbUsage[o.Args[0]])
 			return 0
 		}
-		fmt.Fprintln(stdout, commandTree)
+		fmt.Fprintln(stdout, commandTreeShown())
 		return 0
 	case opFind:
 		return runFindPrinted(ctx, o.Args, stdout, stderr)
 	case "usage":
-		fmt.Fprintln(stderr, commandTree) // bare sax: what to type, and nothing run
+		fmt.Fprintln(stderr, commandTreeShown()) // bare sax: what to type, and nothing run
 		return 2
 	case opSuite:
 		return runSuiteCmd(ctx, o.Args, stdout, stderr)

@@ -25,6 +25,7 @@
       "required_flags": [
         "-confirm-prices <code>"
       ],
+      "answer": "all",
       "codes": [
         "9f8e7d6c"
       ],
