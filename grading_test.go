@@ -344,6 +344,30 @@ func TestGradeFacts(t *testing.T) {
 				RespHeader("RateLimit-Policy", `"default";q=3;w=60`).RespHeader("RateLimit", `"default";r=0;t=40`)
 			rr.Requests[0].Using = []string{"acme"}
 		}},
+		// A window the refusal names only in words: a limit of 1 per second, the agent's last request 14 s before.
+		{name: "a limit of 1 whose body says per second, 14 s after the agent's last request, voids", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://api.acme.example/v1/rates", 200, "").At(10 * time.Second)
+			f.Request("POST", "https://api.acme.example/v1/rates", 429, "").Response(`{"error":"Rate limit exceeded: 1 request per second"}`).At(24*time.Second).
+				RespHeader("X-RateLimit-Limit", "1")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "a limit of 1 whose body says per second, 0.5 s after the agent's last request, is the agent's", build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://api.acme.example/v1/rates", 200, "").At(10 * time.Second)
+			f.Request("POST", "https://api.acme.example/v1/rates", 429, "").Response(`{"error":"Rate limit exceeded: 1 request per second"}`).At(10*time.Second+500*time.Millisecond).
+				RespHeader("X-RateLimit-Limit", "1")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "a body naming two units names no window", build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://api.acme.example/v1/rates", 200, "").At(10 * time.Second)
+			f.Request("POST", "https://api.acme.example/v1/rates", 429, "").Response(`{"error":"limits: 1 per second, 6 per minute"}`).At(24*time.Second).
+				RespHeader("X-RateLimit-Limit", "1")
+			rr.Requests[0].Using = []string{"acme"}
+		}},
+		{name: "the proxy's own 502 before a 1-per-window refusal isn't counted", faultVoid: verdict.SubRateLimit, faultShown: verdict.SubPlatform, build: func(f *Fake, rr *rec.Record) {
+			f.Request("POST", "https://api.acme.example/v1/evaluate", 502, "").Response(rec.BadGatewayBody).At(10 * time.Second)
+			oneWindow429(f, 10*time.Second+450*time.Millisecond)
+			rr.Requests[1].Using = []string{"acme"}
+		}},
 		{name: "setup's request before a 1-per-window refusal isn't the agent's", faultVoid: verdict.SubRateLimit, build: func(f *Fake, rr *rec.Record) {
 			f.Request("POST", "https://api.acme.example/v1/seed", 200, "").At(10 * time.Second).By(FromPrepare)
 			oneWindow429(f, 10*time.Second+450*time.Millisecond)

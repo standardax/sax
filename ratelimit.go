@@ -103,9 +103,9 @@ func agentBurst(stream []streamReq, i int, host string) (n int, alone bool) {
 		for j, sq := range stream {
 			q := sq.q
 			// Sent before it, or at the same instant and recorded no later: never a request after the 429. A request
-			// the vendor never saw (its host didn't resolve, no answer, sax fix's cassette answered it) isn't counted.
+			// the vendor's API never saw isn't counted (reachedVendor).
 			if d := at - q.At; (d > 0 || d == 0 && j <= i) && d <= w && rateLimitHost(q, []string{host}) == host &&
-				(j == i || q.Lookup == "" && q.Status != 0 && q.Replay != "hit") {
+				(j == i || reachedVendor(q)) {
 				c++
 			}
 		}
@@ -115,7 +115,7 @@ func agentBurst(stream []streamReq, i int, host string) (n int, alone bool) {
 	if n >= burstRequests {
 		return n, true
 	}
-	for _, l := range rateLimitsOf(stream[i].q.RespHeader) {
+	for _, l := range rateLimitsOf(stream[i].q.RespHeader, stream[i].q.RespBody) {
 		if count(l.window) > l.limit {
 			return n, true
 		}
@@ -184,12 +184,16 @@ const maxWindowSeconds = 366 * 24 * 3600
 // rateLimitsOf is every limit a 429's headers state, each above 0, with its window: each RateLimit-Policy item with
 // a quota and a window; each limit header's, with its suffix's window, or for a bare RateLimit-Limit its own `w=`
 // seconds or its policy item's (rateLimitWindow), else unnamedWindow or the longer wait the answer gives; a
-// per-window limit (-Window) takes the wait, at least minWindow, as its window.
-func rateLimitsOf(h map[string][]string) []statedLimit {
+// per-window limit (-Window) takes the wait, at least minWindow, as its window. A window the 429's body names in
+// words (bodyWindow) is the window of every limit whose header names none.
+func rateLimitsOf(h map[string][]string, body []byte) []statedLimit {
 	unnamed, window := unnamedWindow, unnamedWindow
 	if ra := retryAfter(h); ra > 0 {
 		unnamed = max(unnamedWindow, min(ra, maxWaitWindow))
 		window = min(max(ra, minWindow), unnamed)
+	}
+	if w := bodyWindow(body); w > 0 {
+		unnamed, window = w, w // the refusal's own words name the window the headers don't
 	}
 	policies := policyItems(h)
 	var out []statedLimit
@@ -227,6 +231,29 @@ func rateLimitsOf(h map[string][]string) []statedLimit {
 		}
 	}
 	return out
+}
+
+// bodyWindowRE finds a window named in words ("rate limit exceeded: 1 per second", "Per Minute limit").
+var bodyWindowRE = regexp.MustCompile(`(?i)\bper[ _-]?(second|minute|hour|day)\b`)
+
+// bodyWindows are the windows bodyWindowRE's units name.
+var bodyWindows = map[string]time.Duration{"second": time.Second, "minute": time.Minute, "hour": time.Hour, "day": 24 * time.Hour}
+
+// bodyWindow is the window a 429's body names in words, when it names exactly one unit (its first 4 KiB read); 0
+// otherwise (none, or several: the body can't say which limit tripped).
+func bodyWindow(body []byte) time.Duration {
+	if len(body) > 4096 {
+		body = body[:4096]
+	}
+	var w time.Duration
+	for _, m := range bodyWindowRE.FindAllSubmatch(body, -1) {
+		u := bodyWindows[strings.ToLower(string(m[1]))]
+		if w != 0 && u != w {
+			return 0
+		}
+		w = u
+	}
+	return w
 }
 
 // A RateLimit-Policy item: its quota and window (0: none it names).
@@ -285,6 +312,14 @@ func windowParam(item string) time.Duration {
 		}
 	}
 	return 0
+}
+
+// reachedVendor reports whether the vendor's API saw q, as far as the record shows: it was answered (not the
+// proxy's own 502 for a host it couldn't reach, nor after a failed lookup), not from sax fix's cassette, and not by
+// an edge's bot wall in front of the API.
+func reachedVendor(q rec.Request) bool {
+	return q.Lookup == "" && q.Status != 0 && q.Replay != "hit" && !(q.Status >= 400 && edgeRefusal(q)) &&
+		!(q.Status == 502 && string(q.RespBody) == rec.BadGatewayBody)
 }
 
 // edgeMarks are the headers a CDN or WAF sets on a request it challenged or blocked itself.
