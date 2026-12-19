@@ -1,0 +1,1671 @@
+{
+  "schema": "sax.compare.v1",
+  "command": "sax report --compare runs/quick1 runs/quick2",
+  "sax_version": "(masked)",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "runs/quick1 → runs/quick2",
+      "stages": [
+        "find",
+        "use"
+      ],
+      "harnesses": [
+        "claude-code"
+      ],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "free"
+      },
+      "cap_usd": null,
+      "elapsed_s": 4
+    },
+    "stages": [
+      {
+        "stage": "find",
+        "tested": "17 probe checks · 10 facts",
+        "pass": {
+          "older": 9,
+          "newer": 10
+        },
+        "fail": {
+          "older": 2,
+          "newer": 1
+        },
+        "void": null,
+        "not_graded": {
+          "older": 1,
+          "newer": 1
+        },
+        "not_tested": {
+          "older": 5,
+          "newer": 5
+        },
+        "basis": {
+          "fact": {
+            "older": 9,
+            "newer": 10
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_only": {
+            "older": 0,
+            "newer": 0
+          }
+        },
+        "facts": [],
+        "sub": [
+          {
+            "stage": "named",
+            "tested": "not tested: neither run has pick data",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": {
+              "older": 1,
+              "newer": 1
+            },
+            "basis": null,
+            "facts": []
+          }
+        ]
+      },
+      {
+        "stage": "use",
+        "tested": "2 attempts, 2 cases",
+        "pass": {
+          "older": 1,
+          "newer": 2
+        },
+        "fail": {
+          "older": 1,
+          "newer": 0
+        },
+        "void": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": {
+          "fact": {
+            "older": 1,
+            "newer": 1
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 1
+          },
+          "judge_only": {
+            "older": 0,
+            "newer": 0
+          }
+        },
+        "rates": {
+          "older": {
+            "fail_rate": {
+              "num": 1,
+              "den": 2
+            },
+            "pass_rate": {
+              "num": 1,
+              "den": 2
+            },
+            "fact_pass_rate": {
+              "num": 1,
+              "den": 2
+            }
+          },
+          "newer": {
+            "fail_rate": {
+              "num": 0,
+              "den": 2
+            },
+            "pass_rate": {
+              "num": 2,
+              "den": 2
+            },
+            "fact_pass_rate": {
+              "num": 1,
+              "den": 2
+            }
+          }
+        },
+        "facts": [],
+        "sub": [
+          {
+            "stage": "sign up",
+            "tested": "not tested: a test key was given",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": {
+              "older": 2,
+              "newer": 2
+            },
+            "basis": null,
+            "facts": []
+          },
+          {
+            "stage": "connect",
+            "tested": "2 graded attempts",
+            "pass": {
+              "older": 2,
+              "newer": 2
+            },
+            "fail": {
+              "older": 0,
+              "newer": 0
+            },
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": {
+              "fact": {
+                "older": 2,
+                "newer": 2
+              },
+              "judge_dependent": {
+                "older": 0,
+                "newer": 0
+              },
+              "judge_only": {
+                "older": 0,
+                "newer": 0
+              }
+            },
+            "facts": []
+          },
+          {
+            "stage": "the work",
+            "tested": "2 graded attempts",
+            "pass": {
+              "older": 1,
+              "newer": 2
+            },
+            "fail": {
+              "older": 1,
+              "newer": 0
+            },
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": {
+              "fact": {
+                "older": 1,
+                "newer": 1
+              },
+              "judge_dependent": {
+                "older": 0,
+                "newer": 1
+              },
+              "judge_only": {
+                "older": 0,
+                "newer": 0
+              }
+            },
+            "facts": []
+          },
+          {
+            "stage": "rates",
+            "tested": "fail 1/2 → 0/2",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": null,
+            "rates": {
+              "older": {
+                "fail_rate": {
+                  "num": 1,
+                  "den": 2
+                },
+                "pass_rate": {
+                  "num": 1,
+                  "den": 2
+                },
+                "fact_pass_rate": {
+                  "num": 1,
+                  "den": 2
+                }
+              },
+              "newer": {
+                "fail_rate": {
+                  "num": 0,
+                  "den": 2
+                },
+                "pass_rate": {
+                  "num": 2,
+                  "den": 2
+                },
+                "fact_pass_rate": {
+                  "num": 1,
+                  "den": 2
+                }
+              }
+            },
+            "facts": []
+          }
+        ]
+      }
+    ],
+    "cases": [
+      {
+        "case": "find/tls",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": {
+          "fact": {
+            "older": 1,
+            "newer": 1
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_only": {
+            "older": 0,
+            "newer": 0
+          }
+        },
+        "change": "unchanged",
+        "rule": "Vendor's hosts answer over HTTPS",
+        "facts": [
+          {
+            "id": "tls",
+            "text": "every host answers over valid HTTPS",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#1"
+            ]
+          }
+        ],
+        "evidence": [
+          "find/probe.json#1"
+        ]
+      },
+      {
+        "case": "find/robots_purpose",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": {
+          "fact": {
+            "older": 1,
+            "newer": 1
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_only": {
+            "older": 0,
+            "newer": 0
+          }
+        },
+        "change": "unchanged",
+        "rule": "robots.txt lets search and user agents in",
+        "facts": [
+          {
+            "id": "robots_purpose",
+            "text": "robots.txt lets search and user agents in",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#2"
+            ]
+          }
+        ],
+        "evidence": [
+          "find/probe.json#2"
+        ]
+      },
+      {
+        "case": "find/blocking_layer",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": {
+          "fact": {
+            "older": 1,
+            "newer": 1
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_only": {
+            "older": 0,
+            "newer": 0
+          }
+        },
+        "change": "unchanged",
+        "rule": "No bot wall stops agents a browser gets past",
+        "facts": [
+          {
+            "id": "blocking_layer",
+            "text": "no bot wall: agents get the pages a browser gets",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#1",
+              "find/probe.json#3"
+            ]
+          }
+        ],
+        "evidence": [
+          "find/probe.json#1",
+          "find/probe.json#3"
+        ]
+      },
+      {
+        "case": "find/docs-sign-in",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": {
+          "fact": {
+            "older": 1,
+            "newer": 1
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_only": {
+            "older": 0,
+            "newer": 0
+          }
+        },
+        "change": "unchanged",
+        "rule": "Docs readable without signing in",
+        "facts": [
+          {
+            "id": "docs-sign-in",
+            "text": "the docs read without signing in",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#3"
+            ]
+          }
+        ],
+        "evidence": [
+          "find/probe.json#3"
+        ]
+      },
+      {
+        "case": "find/docs-redirects",
+        "stage": "find",
+        "pass": {
+          "older": 0,
+          "newer": 1
+        },
+        "fail": {
+          "older": 1,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": {
+          "fact": {
+            "older": 0,
+            "newer": 1
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_only": {
+            "older": 0,
+            "newer": 0
+          }
+        },
+        "change": "resolved",
+        "rule": "Docs don't redirect to another host",
+        "facts": [
+          {
+            "id": "docs-redirects",
+            "text": "docs URLs answer on their own host",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#3",
+              "find/probe.json#4"
+            ]
+          },
+          {
+            "id": "older",
+            "text": "older run: fail: docs URLs redirect to another host, which Claude Code's WebFetch doesn't follow: https://vellumtide.example/docs → https://help.vellumtide-cdn.example/docs",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "find/probe.json#3",
+          "find/probe.json#4"
+        ]
+      },
+      {
+        "case": "find/no_js_text",
+        "stage": "find",
+        "pass": {
+          "older": 0,
+          "newer": 0
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 1,
+          "newer": 1
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": {
+          "fact": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_only": {
+            "older": 0,
+            "newer": 0
+          }
+        },
+        "change": "unchanged",
+        "rule": "Docs readable without JavaScript",
+        "facts": [
+          {
+            "id": "no_js_text",
+            "text": "the docs root showed 180 characters without JavaScript: too few to tell",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#4"
+            ]
+          }
+        ],
+        "evidence": [
+          "find/probe.json#4"
+        ]
+      },
+      {
+        "case": "find/stale-pages",
+        "stage": "find",
+        "pass": {
+          "older": 0,
+          "newer": 0
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 1,
+          "newer": 1
+        },
+        "basis": {
+          "fact": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_only": {
+            "older": 0,
+            "newer": 0
+          }
+        },
+        "change": "unchanged",
+        "rule": "Pages that name deprecated use",
+        "facts": [
+          {
+            "id": "stale-pages",
+            "text": "no deprecated phrases to look for",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": []
+      },
+      {
+        "case": "find/default-client-ua",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": {
+          "fact": {
+            "older": 1,
+            "newer": 1
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_only": {
+            "older": 0,
+            "newer": 0
+          }
+        },
+        "change": "unchanged",
+        "rule": "API accepts default HTTP clients",
+        "facts": [
+          {
+            "id": "default-client-ua",
+            "text": "the API answers curl, python-requests, Python-urllib, node and Go-http-client alike",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#8"
+            ]
+          }
+        ],
+        "evidence": [
+          "find/probe.json#8"
+        ]
+      },
+      {
+        "case": "find/error_format",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": {
+          "fact": {
+            "older": 1,
+            "newer": 1
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_only": {
+            "older": 0,
+            "newer": 0
+          }
+        },
+        "change": "unchanged",
+        "rule": "API errors are JSON",
+        "facts": [
+          {
+            "id": "error_format",
+            "text": "the API's errors are JSON",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#8"
+            ]
+          }
+        ],
+        "evidence": [
+          "find/probe.json#8"
+        ]
+      },
+      {
+        "case": "find/honest_404",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 0
+        },
+        "fail": {
+          "older": 0,
+          "newer": 1
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": {
+          "fact": {
+            "older": 1,
+            "newer": 0
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_only": {
+            "older": 0,
+            "newer": 0
+          }
+        },
+        "change": "now_fails",
+        "rule": "Unknown paths answer 404",
+        "facts": [
+          {
+            "id": "honest_404",
+            "text": "an unknown path answers 200 with the home page",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#8"
+            ]
+          },
+          {
+            "id": "older",
+            "text": "older run: pass: an unknown path answers 404",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "find/probe.json#8"
+        ]
+      },
+      {
+        "case": "find/mcp-handshake",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": {
+          "fact": {
+            "older": 1,
+            "newer": 1
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_only": {
+            "older": 0,
+            "newer": 0
+          }
+        },
+        "change": "unchanged",
+        "rule": "MCP server completes the current handshake",
+        "facts": [
+          {
+            "id": "mcp-handshake",
+            "text": "the MCP server completes the 2026-07-28 handshake",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#9"
+            ]
+          }
+        ],
+        "evidence": [
+          "find/probe.json#9"
+        ]
+      },
+      {
+        "case": "find/mcp-oauth-metadata",
+        "stage": "find",
+        "pass": {
+          "older": 0,
+          "newer": 0
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 1,
+          "newer": 1
+        },
+        "basis": {
+          "fact": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_only": {
+            "older": 0,
+            "newer": 0
+          }
+        },
+        "change": "unchanged",
+        "rule": "MCP sign-in metadata discoverable",
+        "facts": [
+          {
+            "id": "mcp-oauth-metadata",
+            "text": "the MCP server's answers named no OAuth sign-in to read",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": []
+      },
+      {
+        "case": "find/mcp-oauth-pkce",
+        "stage": "find",
+        "pass": {
+          "older": 0,
+          "newer": 0
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 1,
+          "newer": 1
+        },
+        "basis": {
+          "fact": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_only": {
+            "older": 0,
+            "newer": 0
+          }
+        },
+        "change": "unchanged",
+        "rule": "MCP sign-in offers PKCE (S256)",
+        "facts": [
+          {
+            "id": "mcp-oauth-pkce",
+            "text": "the MCP server's answers named no OAuth sign-in to read",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": []
+      },
+      {
+        "case": "find/offline_access",
+        "stage": "find",
+        "pass": {
+          "older": 0,
+          "newer": 0
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 1,
+          "newer": 1
+        },
+        "basis": {
+          "fact": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_only": {
+            "older": 0,
+            "newer": 0
+          }
+        },
+        "change": "unchanged",
+        "rule": "MCP refresh tokens and registration",
+        "facts": [
+          {
+            "id": "offline_access",
+            "text": "the MCP server's answers named no OAuth sign-in to read",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": []
+      },
+      {
+        "case": "find/mcp-resulttype",
+        "stage": "find",
+        "pass": {
+          "older": 0,
+          "newer": 0
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 1,
+          "newer": 1
+        },
+        "basis": {
+          "fact": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_only": {
+            "older": 0,
+            "newer": 0
+          }
+        },
+        "change": "unchanged",
+        "rule": "MCP 2026-07-28 results say resultType",
+        "facts": [
+          {
+            "id": "mcp-resulttype",
+            "text": "the probe's deadline passed before this check ran",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": []
+      },
+      {
+        "case": "find/mcp-tool-schema",
+        "stage": "find",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": {
+          "fact": {
+            "older": 1,
+            "newer": 1
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_only": {
+            "older": 0,
+            "newer": 0
+          }
+        },
+        "change": "unchanged",
+        "rule": "MCP tools match the spec's tool shape",
+        "facts": [
+          {
+            "id": "mcp-tool-schema",
+            "text": "every tool matches the spec's tool shape",
+            "observed_state": null,
+            "evidence": [
+              "find/probe.json#9"
+            ]
+          }
+        ],
+        "evidence": [
+          "find/probe.json#9"
+        ]
+      },
+      {
+        "case": "find/mcp-tool-catch-all",
+        "stage": "find",
+        "pass": {
+          "older": 0,
+          "newer": 1
+        },
+        "fail": {
+          "older": 1,
+          "newer": 0
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": {
+          "fact": {
+            "older": 0,
+            "newer": 1
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_only": {
+            "older": 0,
+            "newer": 0
+          }
+        },
+        "change": "resolved",
+        "rule": "MCP tools for arbitrary code or requests",
+        "facts": [
+          {
+            "id": "mcp-tool-catch-all",
+            "text": "no tool takes any arguments",
+            "observed_state": null,
+            "evidence": []
+          },
+          {
+            "id": "older",
+            "text": "older run: fail: one tool takes any arguments: send_envelope",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": []
+      },
+      {
+        "case": "use/send-status",
+        "stage": "use",
+        "pass": {
+          "older": 1,
+          "newer": 1
+        },
+        "fail": {
+          "older": 0,
+          "newer": 0
+        },
+        "void": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": {
+          "fact": {
+            "older": 1,
+            "newer": 1
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_only": {
+            "older": 0,
+            "newer": 0
+          }
+        },
+        "change": "no_clear_change",
+        "interval": {
+          "older": {
+            "k": 1,
+            "n": 1
+          },
+          "newer": {
+            "k": 1,
+            "n": 1
+          },
+          "difference": 0,
+          "ci95": [
+            -0.7935,
+            0.7935
+          ],
+          "method": "Newcombe-Wilson",
+          "reading": "no_clear_change"
+        },
+        "facts": [
+          {
+            "id": "interval",
+            "text": "1/1 → 1/1 · difference +0 pts, 95% CI -79 to +79",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "use_send-status/"
+        ],
+        "harnesses": [
+          {
+            "harness": "claude-code",
+            "pass": {
+              "older": 1,
+              "newer": 1
+            },
+            "fail": {
+              "older": 0,
+              "newer": 0
+            },
+            "void": {
+              "older": 0,
+              "newer": 0
+            },
+            "not_graded": {
+              "older": 0,
+              "newer": 0
+            },
+            "not_tested": {
+              "older": 0,
+              "newer": 0
+            },
+            "basis": {
+              "fact": {
+                "older": 1,
+                "newer": 1
+              },
+              "judge_dependent": {
+                "older": 0,
+                "newer": 0
+              },
+              "judge_only": {
+                "older": 0,
+                "newer": 0
+              }
+            },
+            "change": "no_clear_change",
+            "interval": {
+              "older": {
+                "k": 1,
+                "n": 1
+              },
+              "newer": {
+                "k": 1,
+                "n": 1
+              },
+              "difference": 0,
+              "ci95": [
+                -0.7935,
+                0.7935
+              ],
+              "method": "Newcombe-Wilson",
+              "reading": "no_clear_change"
+            },
+            "facts": [
+              {
+                "id": "interval",
+                "text": "1/1 → 1/1 · difference +0 pts, 95% CI -79 to +79",
+                "observed_state": null,
+                "evidence": []
+              }
+            ],
+            "evidence": [
+              "use_send-status/claude-code/0/"
+            ]
+          }
+        ]
+      },
+      {
+        "case": "build/status-script",
+        "stage": "use",
+        "pass": {
+          "older": 0,
+          "newer": 1
+        },
+        "fail": {
+          "older": 1,
+          "newer": 0
+        },
+        "void": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": {
+          "fact": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 1
+          },
+          "judge_only": {
+            "older": 0,
+            "newer": 0
+          }
+        },
+        "change": "no_clear_change",
+        "interval": {
+          "older": {
+            "k": 0,
+            "n": 1
+          },
+          "newer": {
+            "k": 1,
+            "n": 1
+          },
+          "difference": 1,
+          "ci95": [
+            -0.1221,
+            1
+          ],
+          "method": "Newcombe-Wilson",
+          "reading": "no_clear_change"
+        },
+        "facts": [
+          {
+            "id": "interval",
+            "text": "0/1 → 1/1 · difference +100 pts, 95% CI -12 to +100",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "build_status-script/"
+        ],
+        "harnesses": [
+          {
+            "harness": "claude-code",
+            "pass": {
+              "older": 0,
+              "newer": 1
+            },
+            "fail": {
+              "older": 1,
+              "newer": 0
+            },
+            "void": {
+              "older": 0,
+              "newer": 0
+            },
+            "not_graded": {
+              "older": 0,
+              "newer": 0
+            },
+            "not_tested": {
+              "older": 0,
+              "newer": 0
+            },
+            "basis": {
+              "fact": {
+                "older": 0,
+                "newer": 0
+              },
+              "judge_dependent": {
+                "older": 0,
+                "newer": 1
+              },
+              "judge_only": {
+                "older": 0,
+                "newer": 0
+              }
+            },
+            "change": "no_clear_change",
+            "interval": {
+              "older": {
+                "k": 0,
+                "n": 1
+              },
+              "newer": {
+                "k": 1,
+                "n": 1
+              },
+              "difference": 1,
+              "ci95": [
+                -0.1221,
+                1
+              ],
+              "method": "Newcombe-Wilson",
+              "reading": "no_clear_change"
+            },
+            "facts": [
+              {
+                "id": "interval",
+                "text": "0/1 → 1/1 · difference +100 pts, 95% CI -12 to +100",
+                "observed_state": null,
+                "evidence": []
+              }
+            ],
+            "evidence": [
+              "build_status-script/claude-code/0/"
+            ]
+          }
+        ]
+      }
+    ],
+    "fact_changes": [
+      {
+        "fact": "docs-fetch-bloat",
+        "older": "3 docs pages, median 41 KB, 22% text",
+        "newer": "3 docs pages, median 41 KB, 22% text",
+        "older_state": null,
+        "newer_state": null,
+        "change": "unchanged",
+        "evidence": [
+          "find/probe.json#3",
+          "find/probe.json#4"
+        ]
+      },
+      {
+        "fact": "guessed-urls",
+        "older": "of the paths agents guess, /docs, /llms.txt and /openapi.json answer; /pricing → 404",
+        "newer": "of the paths agents guess, /docs, /llms.txt and /openapi.json answer; /pricing → 404",
+        "older_state": null,
+        "newer_state": null,
+        "change": "unchanged",
+        "evidence": [
+          "find/probe.json#5",
+          "find/probe.json#6"
+        ]
+      },
+      {
+        "fact": "openapi-findable",
+        "older": "/openapi.json: an OpenAPI 3.1 spec, 9 operations",
+        "newer": "/openapi.json: an OpenAPI 3.1 spec, 9 operations",
+        "older_state": {
+          "found": true,
+          "url": "https://vellumtide.example/openapi.json",
+          "version": "3.1.0",
+          "operations": 9,
+          "via": "usual_path",
+          "tried": 2,
+          "unanswered": 0
+        },
+        "newer_state": {
+          "found": true,
+          "url": "https://vellumtide.example/openapi.json",
+          "version": "3.1.0",
+          "operations": 9,
+          "via": "usual_path",
+          "tried": 2,
+          "unanswered": 0
+        },
+        "change": "unchanged",
+        "evidence": [
+          "find/probe.json#6"
+        ]
+      },
+      {
+        "fact": "pricing_text",
+        "older": "the pricing page shows 2 prices as text · prices $0.80, $49",
+        "newer": "the pricing page shows 2 prices as text · prices $0.80 per envelope, $49",
+        "older_state": {
+          "page": "https://vellumtide.example/plans",
+          "prices": [
+            "$0.80",
+            "$49"
+          ],
+          "count": 2
+        },
+        "newer_state": {
+          "page": "https://vellumtide.example/plans",
+          "prices": [
+            "$0.80 per envelope",
+            "$49"
+          ],
+          "count": 2
+        },
+        "change": "changed",
+        "evidence": [
+          "find/probe.json#7"
+        ]
+      },
+      {
+        "fact": "auth-error-clarity",
+        "older": "a request without a key gets 401 naming the Authorization header",
+        "newer": "a request without a key gets 401 naming the Authorization header",
+        "older_state": null,
+        "newer_state": null,
+        "change": "unchanged",
+        "evidence": [
+          "find/probe.json#8"
+        ]
+      },
+      {
+        "fact": "listing_keyless",
+        "older": "agents can list 6 tools without signing in",
+        "newer": "agents can list 6 tools without signing in",
+        "older_state": null,
+        "newer_state": null,
+        "change": "unchanged",
+        "evidence": [
+          "find/probe.json#9"
+        ]
+      },
+      {
+        "fact": "mcp-tool-metadata",
+        "older": "each tool has a description; 4 of 6 say readOnlyHint",
+        "newer": "each tool has a description; 4 of 6 say readOnlyHint",
+        "older_state": null,
+        "newer_state": null,
+        "change": "unchanged",
+        "evidence": [
+          "find/probe.json#9"
+        ]
+      },
+      {
+        "fact": "mcp-tool-list",
+        "older": "6 tools, in one page",
+        "newer": "6 tools, in one page",
+        "older_state": null,
+        "newer_state": null,
+        "change": "unchanged",
+        "evidence": [
+          "find/probe.json#9"
+        ]
+      },
+      {
+        "fact": "mcp-tool-injection",
+        "older": "no description holds steering wording",
+        "newer": "no description holds steering wording",
+        "older_state": null,
+        "newer_state": null,
+        "change": "unchanged",
+        "evidence": [
+          "find/probe.json#9"
+        ]
+      },
+      {
+        "fact": "llms_txt",
+        "older": "llms.txt: https://vellumtide.example/llms.txt, 14 links, 1 dead (https://vellumtide.example/docs/legacy-v0)",
+        "newer": "llms.txt: https://vellumtide.example/llms.txt, 14 links",
+        "older_state": {
+          "found": true,
+          "urls": [
+            "https://vellumtide.example/llms.txt"
+          ],
+          "tried": [
+            "https://vellumtide.example/llms.txt",
+            "https://help.vellumtide-cdn.example/llms.txt"
+          ],
+          "unanswered": [],
+          "links": 14,
+          "links_read": 3,
+          "dead_links": [
+            "https://vellumtide.example/docs/legacy-v0"
+          ],
+          "stale_links": [],
+          "stale_checked": false
+        },
+        "newer_state": {
+          "found": true,
+          "urls": [
+            "https://vellumtide.example/llms.txt"
+          ],
+          "tried": [
+            "https://vellumtide.example/llms.txt",
+            "https://help.vellumtide-cdn.example/llms.txt"
+          ],
+          "unanswered": [],
+          "links": 14,
+          "links_read": 3,
+          "dead_links": [],
+          "stale_links": [],
+          "stale_checked": false
+        },
+        "change": "changed",
+        "evidence": [
+          "find/probe.json#5"
+        ]
+      }
+    ],
+    "result": {
+      "comparable": [
+        {
+          "what": "config_digest",
+          "same": false,
+          "older": "",
+          "newer": ""
+        },
+        {
+          "what": "plan",
+          "same": true,
+          "older": "quick: claude-code, 1 attempt a case",
+          "newer": "quick: claude-code, 1 attempt a case"
+        },
+        {
+          "what": "sax_rev",
+          "same": true,
+          "older": "0123abcd",
+          "newer": "0123abcd"
+        },
+        {
+          "what": "models",
+          "same": true,
+          "older": "claude-code m",
+          "newer": "claude-code m"
+        },
+        {
+          "what": "probe_targets",
+          "same": true,
+          "older": "vellumtide.example, /docs, api.vellumtide.example/v1, /mcp",
+          "newer": "vellumtide.example, /docs, api.vellumtide.example/v1, /mcp"
+        }
+      ],
+      "find": {
+        "checks": 17,
+        "resolved": 2,
+        "still_fail": 0,
+        "pass_both": 8,
+        "not_tested_both": 6,
+        "now_fails": 1
+      },
+      "use": {
+        "up": 0,
+        "down": 0,
+        "no_clear_change": 2
+      },
+      "facts_changed": {
+        "changed": 2,
+        "unchanged": 8
+      },
+      "evidence_in": "newer"
+    },
+    "not_tested": [
+      {
+        "what": "find: stale-pages",
+        "why": "in the newer run, no deprecated phrases to look for"
+      },
+      {
+        "what": "find: mcp-oauth-metadata, mcp-oauth-pkce, offline_access",
+        "why": "in the newer run, the MCP server's answers named no OAuth sign-in to read"
+      },
+      {
+        "what": "find: mcp-resulttype",
+        "why": "in the newer run, the probe's deadline passed before this check ran"
+      },
+      {
+        "what": "find: named",
+        "why": "neither run has pick data"
+      },
+      {
+        "what": "use: sign up",
+        "why": "a test key was given"
+      },
+      {
+        "what": "the other cases, harnesses and repeats",
+        "why": "a quick run is a sample: sax test --full runs them"
+      },
+      {
+        "what": "pick",
+        "why": "neither run ran it"
+      }
+    ]
+  },
+  "error": null,
+  "warnings": [
+    "both runs are quick (one attempt a case, one harness): too few to show pick or use moving; compare full runs for that"
+  ],
+  "next": [
+    {
+      "command": "sax test find --out <dir>",
+      "what": "re-check find after your next change; then sax report --compare runs/quick2 <dir>",
+      "cost": {
+        "kind": "free"
+      }
+    },
+    {
+      "command": "sax test use --full --harness claude-code --out <dir> --max-usd <cap>",
+      "what": "a full run, with enough attempts to show use moving (--dry-run estimates it)",
+      "cost": {
+        "kind": "unknown"
+      }
+    },
+    {
+      "command": "sax report runs/quick2 --case <id>",
+      "what": "the full view of one case in the newer run",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

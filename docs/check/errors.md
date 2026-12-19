@@ -33,6 +33,7 @@ registry doesn't have (`TestCodesUsedAreRegistered`).
 | `U-CONFLICT` | usage | 2 | Two flags or arguments can't be given together. |
 | `U-NEEDS-HARNESS` | usage | 2 | A `--full` run needs `--harness`: the harnesses whose keys are set are listed. |
 | `U-NEEDS-CAP` | usage | 2 | A paid command needs `--max-usd <cap>`: the estimated range is named. |
+| `U-NOT-COMPARABLE` | usage | 2 | `sax report --compare` refused two runs: a pick prompt asked in other words, or no stage or pick cell in common. |
 | `R-APPROVAL` | approval | 2 | A person's answer is needed (the spend question, an approval code, an accountless run, custom prices): `data.approval` holds the notice and the flags that answer it. |
 | `R-LIVE` | approval | 2 | A live key needs its notice read and answered: `data.approval` holds the notice and the flags that answer it. |
 | `R-CAP` | refused | 3 | A hard cap stopped the command (`--max-usd 0`, the cap reached): no flag but a higher cap answers it. |

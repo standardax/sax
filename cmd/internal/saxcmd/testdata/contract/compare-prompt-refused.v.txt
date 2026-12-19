@@ -1,0 +1,19 @@
+runs/pick1 → runs/pick2 · — · — · nothing saved · spent $0.00 (est $0.00, cap —) · 4 s
+
+error
+code             │ where              │ message
+─────────────────┼────────────────────┼────────────────────────────────────────────────────────────────────────
+U-NOT-COMPARABLE │ pick/esign-startup │ the pick prompt pick/esign-startup was asked in other words in
+                 │                    │   runs/pick1 and runs/pick2: answers to other words don't say whether a
+                 │                    │   change of yours moved pick
+                 │                    │ hint: compare two pick runs of the same prompts: re-run sax test pick
+                 │                    │   with the prompts of the run you compare it with
+
+not tested  everything (refused before comparing)
+
+next (available actions, with cost)
+command                                                      │ what                                            │ cost
+─────────────────────────────────────────────────────────────┼─────────────────────────────────────────────────┼──────────
+sax test pick --full --harness claude-code,codex --out <dir> │ a pick run of the newer run's prompts; then sax │ est $4.76
+  --max-usd <cap>                                            │   report --compare runs/pick2 <dir>             │
+exit 2

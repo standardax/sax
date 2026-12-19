@@ -266,7 +266,7 @@ func refusesAsContract(verb bool, typed []string) bool {
 // line with --fail-on's thresholds, and a config's bare sax test's find, lowered.
 func dispatchContract(ctx context.Context, cc contractCommand, t translation, g globalFlags, verbose bool, low lowering, o op, oerr error,
 	notes []string, stdout, stderr io.Writer) int {
-	line := contractLine{shown: g.shown, verbose: verbose, subject: t.subject, folder: t.folder, reportCase: t.reportCase}
+	line := contractLine{shown: g.shown, verbose: verbose, subject: t.subject, folder: t.folder, reportCase: t.reportCase, older: t.older}
 	if len(g.failOn.thresholds) > 0 {
 		line.fail = &failOnRun{f: g.failOn, o: g.failOp, dir: g.failDir}
 	}

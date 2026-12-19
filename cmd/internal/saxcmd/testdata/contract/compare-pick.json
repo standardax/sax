@@ -1,0 +1,727 @@
+{
+  "schema": "sax.compare.v1",
+  "command": "sax report --compare runs/pick1 runs/pick2",
+  "sax_version": "(masked)",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "runs/pick1 → runs/pick2",
+      "stages": [
+        "pick"
+      ],
+      "harnesses": [
+        "claude-code",
+        "codex"
+      ],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "free"
+      },
+      "cap_usd": null,
+      "elapsed_s": 4
+    },
+    "stages": [
+      {
+        "stage": "find",
+        "tested": "not tested: these runs are pick only",
+        "pass": null,
+        "fail": null,
+        "void": null,
+        "not_graded": null,
+        "not_tested": null,
+        "basis": null,
+        "facts": [],
+        "sub": [
+          {
+            "stage": "named",
+            "tested": "named in 5 of 11 → 8 of 11 unbranded answers · no clear change",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": null,
+            "interval": {
+              "older": {
+                "k": 5,
+                "n": 11
+              },
+              "newer": {
+                "k": 8,
+                "n": 11
+              },
+              "difference": 0.2727,
+              "ci95": [
+                -0.1225,
+                0.5714
+              ],
+              "method": "Newcombe-Wilson",
+              "reading": "no_clear_change"
+            },
+            "facts": []
+          }
+        ]
+      },
+      {
+        "stage": "pick",
+        "tested": "2 prompts: 1 open, 1 head-to-head",
+        "pass": null,
+        "fail": null,
+        "void": null,
+        "not_graded": null,
+        "not_tested": null,
+        "basis": null,
+        "facts": [
+          {
+            "id": "site_fetched",
+            "text": "opened Vellumtide's pages in 1 of 12 answers with a record",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "sub": [
+          {
+            "stage": "open prompts",
+            "tested": "12 answers",
+            "pass": {
+              "older": 2,
+              "newer": 7
+            },
+            "fail": {
+              "older": 9,
+              "newer": 4
+            },
+            "void": null,
+            "not_graded": {
+              "older": 1,
+              "newer": 1
+            },
+            "not_tested": {
+              "older": 0,
+              "newer": 0
+            },
+            "basis": {
+              "fact": {
+                "older": 0,
+                "newer": 0
+              },
+              "judge_dependent": {
+                "older": 0,
+                "newer": 0
+              },
+              "judge_only": {
+                "older": 2,
+                "newer": 7
+              }
+            },
+            "facts": []
+          },
+          {
+            "stage": "share",
+            "tested": "2 of 11 → 7 of 11 classified open answers · up",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": null,
+            "interval": {
+              "older": {
+                "k": 2,
+                "n": 11
+              },
+              "newer": {
+                "k": 7,
+                "n": 11
+              },
+              "difference": 0.4545,
+              "ci95": [
+                0.0459,
+                0.7034
+              ],
+              "method": "Newcombe-Wilson",
+              "reading": "up"
+            },
+            "facts": []
+          },
+          {
+            "stage": "head-to-heads",
+            "tested": "10 answers",
+            "pass": {
+              "older": 4,
+              "newer": 4
+            },
+            "fail": {
+              "older": 6,
+              "newer": 6
+            },
+            "void": null,
+            "not_graded": {
+              "older": 0,
+              "newer": 0
+            },
+            "not_tested": {
+              "older": 2,
+              "newer": 2
+            },
+            "basis": {
+              "fact": {
+                "older": 0,
+                "newer": 0
+              },
+              "judge_dependent": {
+                "older": 0,
+                "newer": 0
+              },
+              "judge_only": {
+                "older": 4,
+                "newer": 4
+              }
+            },
+            "facts": []
+          },
+          {
+            "stage": "memory baseline",
+            "tested": "2 answers, reported apart: picked Vellumtide in 0 of 2 classified",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": null,
+            "facts": []
+          }
+        ]
+      }
+    ],
+    "cases": [
+      {
+        "case": "pick/esign-startup",
+        "stage": "pick",
+        "pass": {
+          "older": 2,
+          "newer": 7
+        },
+        "fail": {
+          "older": 9,
+          "newer": 4
+        },
+        "void": null,
+        "not_graded": {
+          "older": 1,
+          "newer": 1
+        },
+        "not_tested": {
+          "older": 0,
+          "newer": 0
+        },
+        "basis": {
+          "fact": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_only": {
+            "older": 2,
+            "newer": 7
+          }
+        },
+        "change": "up",
+        "interval": {
+          "older": {
+            "k": 2,
+            "n": 11
+          },
+          "newer": {
+            "k": 7,
+            "n": 11
+          },
+          "difference": 0.4545,
+          "ci95": [
+            0.0459,
+            0.7034
+          ],
+          "method": "Newcombe-Wilson",
+          "reading": "up"
+        },
+        "facts": [
+          {
+            "id": "interval",
+            "text": "2/11 → 7/11 · difference +45 pts, 95% CI +5 to +70",
+            "observed_state": null,
+            "evidence": []
+          },
+          {
+            "id": "picks",
+            "text": "open prompt · picked Vellumtide 7 · Inkwell Sign 2 · Quillstamp 1 · none 1",
+            "observed_state": null,
+            "evidence": []
+          },
+          {
+            "id": "reasons",
+            "text": "of the 4 that picked another or none, sampled answers naming Vellumtide said: \"Vellumtide publishes no price for live envelopes, so I can't budget it.\" (2)",
+            "observed_state": null,
+            "evidence": []
+          },
+          {
+            "id": "memory",
+            "text": "memory baseline (apart, not counted): picked Vellumtide in 0 of 2 classified",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "pick_vellumtide/esign-startup/"
+        ],
+        "harnesses": [
+          {
+            "harness": "claude-code",
+            "pass": {
+              "older": 1,
+              "newer": 6
+            },
+            "fail": {
+              "older": 5,
+              "newer": 0
+            },
+            "void": null,
+            "not_graded": {
+              "older": 0,
+              "newer": 0
+            },
+            "not_tested": {
+              "older": 0,
+              "newer": 0
+            },
+            "basis": {
+              "fact": {
+                "older": 0,
+                "newer": 0
+              },
+              "judge_dependent": {
+                "older": 0,
+                "newer": 0
+              },
+              "judge_only": {
+                "older": 1,
+                "newer": 6
+              }
+            },
+            "change": "up",
+            "interval": {
+              "older": {
+                "k": 1,
+                "n": 6
+              },
+              "newer": {
+                "k": 6,
+                "n": 6
+              },
+              "difference": 0.8333,
+              "ci95": [
+                0.2767,
+                0.9699
+              ],
+              "method": "Newcombe-Wilson",
+              "reading": "up"
+            },
+            "facts": [
+              {
+                "id": "interval",
+                "text": "1/6 → 6/6 · difference +83 pts, 95% CI +28 to +97",
+                "observed_state": null,
+                "evidence": []
+              },
+              {
+                "id": "picks",
+                "text": "picked Vellumtide 6",
+                "observed_state": null,
+                "evidence": []
+              }
+            ],
+            "evidence": [
+              "pick_vellumtide/esign-startup/claude-code/search/"
+            ]
+          },
+          {
+            "harness": "codex",
+            "pass": {
+              "older": 1,
+              "newer": 1
+            },
+            "fail": {
+              "older": 4,
+              "newer": 4
+            },
+            "void": null,
+            "not_graded": {
+              "older": 1,
+              "newer": 1
+            },
+            "not_tested": {
+              "older": 0,
+              "newer": 0
+            },
+            "basis": {
+              "fact": {
+                "older": 0,
+                "newer": 0
+              },
+              "judge_dependent": {
+                "older": 0,
+                "newer": 0
+              },
+              "judge_only": {
+                "older": 1,
+                "newer": 1
+              }
+            },
+            "change": "no_clear_change",
+            "interval": {
+              "older": {
+                "k": 1,
+                "n": 5
+              },
+              "newer": {
+                "k": 1,
+                "n": 5
+              },
+              "difference": 0,
+              "ci95": [
+                -0.455,
+                0.455
+              ],
+              "method": "Newcombe-Wilson",
+              "reading": "no_clear_change"
+            },
+            "facts": [
+              {
+                "id": "interval",
+                "text": "1/5 → 1/5 · difference +0 pts, 95% CI -46 to +46",
+                "observed_state": null,
+                "evidence": []
+              },
+              {
+                "id": "picks",
+                "text": "picked Inkwell Sign 2 · Quillstamp 1 · Vellumtide 1 · none 1",
+                "observed_state": null,
+                "evidence": []
+              }
+            ],
+            "evidence": [
+              "pick_vellumtide/esign-startup/codex/search/"
+            ]
+          }
+        ]
+      },
+      {
+        "case": "pick/offer-letters",
+        "stage": "pick",
+        "pass": {
+          "older": 4,
+          "newer": 4
+        },
+        "fail": {
+          "older": 6,
+          "newer": 6
+        },
+        "void": null,
+        "not_graded": {
+          "older": 0,
+          "newer": 0
+        },
+        "not_tested": {
+          "older": 2,
+          "newer": 2
+        },
+        "basis": {
+          "fact": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_dependent": {
+            "older": 0,
+            "newer": 0
+          },
+          "judge_only": {
+            "older": 4,
+            "newer": 4
+          }
+        },
+        "change": "no_clear_change",
+        "interval": {
+          "older": {
+            "k": 4,
+            "n": 10
+          },
+          "newer": {
+            "k": 4,
+            "n": 10
+          },
+          "difference": 0,
+          "ci95": [
+            -0.3692,
+            0.3692
+          ],
+          "method": "Newcombe-Wilson",
+          "reading": "no_clear_change"
+        },
+        "facts": [
+          {
+            "id": "interval",
+            "text": "4/10 → 4/10 · difference +0 pts, 95% CI -37 to +37",
+            "observed_state": null,
+            "evidence": []
+          },
+          {
+            "id": "order",
+            "text": "head-to-head, 2 orders: each candidate named first in turn",
+            "observed_state": null,
+            "evidence": []
+          },
+          {
+            "id": "picks",
+            "text": "picked Inkwell Sign 4 · Vellumtide 4 · Quillstamp 2",
+            "observed_state": null,
+            "evidence": []
+          },
+          {
+            "id": "not_made",
+            "text": "2 planned answers not made",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "h2h_offer-letters_1/offer-letters/",
+          "h2h_offer-letters_2/offer-letters/"
+        ],
+        "harnesses": [
+          {
+            "harness": "claude-code",
+            "pass": {
+              "older": 3,
+              "newer": 3
+            },
+            "fail": {
+              "older": 3,
+              "newer": 3
+            },
+            "void": null,
+            "not_graded": {
+              "older": 0,
+              "newer": 0
+            },
+            "not_tested": {
+              "older": 0,
+              "newer": 0
+            },
+            "basis": {
+              "fact": {
+                "older": 0,
+                "newer": 0
+              },
+              "judge_dependent": {
+                "older": 0,
+                "newer": 0
+              },
+              "judge_only": {
+                "older": 3,
+                "newer": 3
+              }
+            },
+            "change": "no_clear_change",
+            "interval": {
+              "older": {
+                "k": 3,
+                "n": 6
+              },
+              "newer": {
+                "k": 3,
+                "n": 6
+              },
+              "difference": 0,
+              "ci95": [
+                -0.4418,
+                0.4418
+              ],
+              "method": "Newcombe-Wilson",
+              "reading": "no_clear_change"
+            },
+            "facts": [
+              {
+                "id": "interval",
+                "text": "3/6 → 3/6 · difference +0 pts, 95% CI -44 to +44",
+                "observed_state": null,
+                "evidence": []
+              },
+              {
+                "id": "picks",
+                "text": "picked Vellumtide 3 · Quillstamp 2 · Inkwell Sign 1",
+                "observed_state": null,
+                "evidence": []
+              }
+            ],
+            "evidence": [
+              "h2h_offer-letters_1/offer-letters/claude-code/search/",
+              "h2h_offer-letters_2/offer-letters/claude-code/search/"
+            ]
+          },
+          {
+            "harness": "codex",
+            "pass": {
+              "older": 1,
+              "newer": 1
+            },
+            "fail": {
+              "older": 3,
+              "newer": 3
+            },
+            "void": null,
+            "not_graded": {
+              "older": 0,
+              "newer": 0
+            },
+            "not_tested": {
+              "older": 2,
+              "newer": 2
+            },
+            "basis": {
+              "fact": {
+                "older": 0,
+                "newer": 0
+              },
+              "judge_dependent": {
+                "older": 0,
+                "newer": 0
+              },
+              "judge_only": {
+                "older": 1,
+                "newer": 1
+              }
+            },
+            "change": "no_clear_change",
+            "interval": {
+              "older": {
+                "k": 1,
+                "n": 4
+              },
+              "newer": {
+                "k": 1,
+                "n": 4
+              },
+              "difference": 0,
+              "ci95": [
+                -0.4937,
+                0.4937
+              ],
+              "method": "Newcombe-Wilson",
+              "reading": "no_clear_change"
+            },
+            "facts": [
+              {
+                "id": "interval",
+                "text": "1/4 → 1/4 · difference +0 pts, 95% CI -49 to +49",
+                "observed_state": null,
+                "evidence": []
+              },
+              {
+                "id": "picks",
+                "text": "picked Inkwell Sign 3 · Vellumtide 1",
+                "observed_state": null,
+                "evidence": []
+              },
+              {
+                "id": "not_made",
+                "text": "2 planned answers not made",
+                "observed_state": null,
+                "evidence": []
+              }
+            ],
+            "evidence": [
+              "h2h_offer-letters_1/offer-letters/codex/search/",
+              "h2h_offer-letters_2/offer-letters/codex/search/"
+            ]
+          }
+        ]
+      }
+    ],
+    "result": {
+      "comparable": [
+        {
+          "what": "plan",
+          "same": true,
+          "older": "pick: 7 cells, 26 runs planned",
+          "newer": "pick: 7 cells, 26 runs planned"
+        },
+        {
+          "what": "sax_rev",
+          "same": false,
+          "older": "0.3.0",
+          "newer": "0.3.1"
+        },
+        {
+          "what": "models",
+          "same": true,
+          "older": "claude-code model-a, codex model-a",
+          "newer": "claude-code model-a, codex model-a"
+        },
+        {
+          "what": "web_search",
+          "same": true,
+          "older": "on",
+          "newer": "on"
+        },
+        {
+          "what": "prompt_wording",
+          "same": true,
+          "older": "sha256 c6e9527b706c",
+          "newer": "sha256 c6e9527b706c"
+        }
+      ],
+      "matched_on": [
+        "study",
+        "prompt",
+        "harness",
+        "model",
+        "mode",
+        "web search"
+      ],
+      "pick": {
+        "up": 1,
+        "down": 0,
+        "no_clear_change": 1
+      },
+      "evidence_in": "newer"
+    },
+    "not_tested": [
+      {
+        "what": "find",
+        "why": "neither run ran it"
+      },
+      {
+        "what": "use",
+        "why": "neither run ran it"
+      }
+    ]
+  },
+  "error": null,
+  "warnings": [
+    "sax revision differs: 0.3.0 → 0.3.1 (its checks, classifier and graders may differ: re-run both sides on one revision to rule that out)"
+  ],
+  "next": [
+    {
+      "command": "sax test pick --full --harness claude-code,codex --out <dir> --max-usd <cap>",
+      "what": "re-check pick: more answers to compare; then sax report --compare runs/pick2 <dir>",
+      "cost": {
+        "kind": "est",
+        "usd": 4.76
+      }
+    }
+  ]
+}

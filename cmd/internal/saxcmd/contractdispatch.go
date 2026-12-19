@@ -43,6 +43,7 @@ const (
 	contractTestUse  = "test use"
 	contractTestAll  = "test"
 	contractReport   = "report <folder>"
+	contractCompare  = "report --compare"
 )
 
 // contractVerbose are the -v flag's names: a new form's verbose view, taken out of its line before
@@ -80,6 +81,7 @@ var contractCommands = map[string]contractCommand{
 	contractTestUse:    {folder: useFolder, build: buildUse, gated: true, progress: true},
 	contractTestAll:    {folder: useFolder, build: buildTestAll, gated: true, progress: true},
 	contractReport:     {build: buildReport, direct: true},
+	contractCompare:    {build: buildCompare, direct: true},
 }
 
 // contractCommandNames lists the commands with a builder, for the -v refusal.
@@ -99,7 +101,8 @@ func contractCommandNames() string {
 // contractLine is what the typed line says beyond its operation: the line as typed (globals out),
 // -v, and the subject its header names when the operation doesn't record one.
 //
-// For sax report <folder>: folder, and reportCase, --case's (the view of one case). For a config's
+// For sax report <folder>: folder, and reportCase, --case's (the view of one case). For sax report
+// --compare: older, and folder, the newer. For a config's
 // bare sax test: find, the probe's lowered operation, run first. fail is --fail-on's, when given.
 type contractLine struct {
 	shown      []string
@@ -107,6 +110,7 @@ type contractLine struct {
 	subject    string
 	folder     string
 	reportCase string
+	older      string
 	find       *op
 	fail       *failOnRun
 }
@@ -324,6 +328,10 @@ func runDirect(cc contractCommand, line contractLine, notes []string, format str
 	if err == nil {
 		err = clicontract.Validate(res)
 	}
+	var refused contractRefused
+	if errors.As(err, &refused) {
+		return emitContract(contractPreflight(line.shown, refused.e, refused.h, refused.notTested, refused.next), format, line.verbose, entryTerm, os.Getenv, stdout, stderr)
+	}
 	if err != nil {
 		return emitContract(contractPreflight(line.shown, contractUsage(err), clicontract.Header{}, nil, nil), format, line.verbose, entryTerm, os.Getenv, stdout, stderr)
 	}
@@ -436,6 +444,9 @@ func contractLineKey(typed []string) string {
 	}
 	switch typed[0] {
 	case "report":
+		if _, _, ok := compareLine(typed[1:]); ok {
+			return contractCompare
+		}
 		if _, ok := reportLine(typed[1:]); ok {
 			return contractReport
 		}

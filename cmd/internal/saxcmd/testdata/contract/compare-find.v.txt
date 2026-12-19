@@ -1,0 +1,116 @@
+runs/find1 → runs/find2 · find · — · nothing saved · spent $0.00 (est $0.00, cap —) · 4 s
+
+stages
+stage     │ tested                                │ pass   │ fail  │ not graded │ not tested
+──────────┼───────────────────────────────────────┼────────┼───────┼────────────┼───────────
+find      │ 17 probe checks · 10 facts            │ 9 → 10 │ 2 → 1 │ 1 → 1      │ 5 → 5
+  └ named │ not tested: neither run has pick data │ —      │ —     │ —          │ 1 → 1
+
+cases
+case                    │ pass  │ fail  │ not graded │ not tested │ change
+────────────────────────┼───────┼───────┼────────────┼────────────┼──────────
+find/tls                │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    every host answers over valid HTTPS
+    evidence: probe.json#1
+find/robots_purpose     │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    robots.txt lets search and user agents in
+    evidence: probe.json#2
+find/blocking_layer     │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    no bot wall: agents get the pages a browser gets
+    evidence: probe.json#1 probe.json#3
+find/docs-sign-in       │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    the docs read without signing in
+    evidence: probe.json#3
+find/docs-redirects     │ 0 → 1 │ 1 → 0 │ 0 → 0      │ 0 → 0      │ resolved
+    docs URLs answer on their own host
+    older run: fail: docs URLs redirect to another host, which Claude Code's WebFetch doesn't
+      follow: https://vellumtide.example/docs → https://help.vellumtide-cdn.example/docs
+    evidence: probe.json#3 probe.json#4
+find/no_js_text         │ 0 → 0 │ 0 → 0 │ 1 → 1      │ 0 → 0      │ unchanged
+    the docs root showed 180 characters without JavaScript: too few to tell
+    evidence: probe.json#4
+find/stale-pages        │ 0 → 0 │ 0 → 0 │ 0 → 0      │ 1 → 1      │ unchanged
+    no deprecated phrases to look for
+find/default-client-ua  │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    the API answers curl, python-requests, Python-urllib, node and Go-http-client alike
+    evidence: probe.json#8
+find/error_format       │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    the API's errors are JSON
+    evidence: probe.json#8
+find/honest_404         │ 1 → 0 │ 0 → 1 │ 0 → 0      │ 0 → 0      │ now fails
+    an unknown path answers 200 with the home page
+    older run: pass: an unknown path answers 404
+    evidence: probe.json#8
+find/mcp-handshake      │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    the MCP server completes the 2026-07-28 handshake
+    evidence: probe.json#9
+find/mcp-oauth-metadata │ 0 → 0 │ 0 → 0 │ 0 → 0      │ 1 → 1      │ unchanged
+    the MCP server's answers named no OAuth sign-in to read
+find/mcp-oauth-pkce     │ 0 → 0 │ 0 → 0 │ 0 → 0      │ 1 → 1      │ unchanged
+    the MCP server's answers named no OAuth sign-in to read
+find/offline_access     │ 0 → 0 │ 0 → 0 │ 0 → 0      │ 1 → 1      │ unchanged
+    the MCP server's answers named no OAuth sign-in to read
+find/mcp-resulttype     │ 0 → 0 │ 0 → 0 │ 0 → 0      │ 1 → 1      │ unchanged
+    the probe's deadline passed before this check ran
+find/mcp-tool-schema    │ 1 → 1 │ 0 → 0 │ 0 → 0      │ 0 → 0      │ unchanged
+    every tool matches the spec's tool shape
+    evidence: probe.json#9
+find/mcp-tool-catch-all │ 0 → 1 │ 1 → 0 │ 0 → 0      │ 0 → 0      │ resolved
+    no tool takes any arguments
+    older run: fail: one tool takes any arguments: send_envelope
+
+facts (observed states)
+fact               │ older                                         │ newer                                   │ change
+───────────────────┼───────────────────────────────────────────────┼─────────────────────────────────────────┼──────────
+docs-fetch-bloat   │ 3 docs pages, median 41 KB, 22% text          │ 3 docs pages, median 41 KB, 22% text    │ unchanged
+    evidence: probe.json#3 probe.json#4
+guessed-urls       │ of the paths agents guess, /docs,             │ of the paths agents guess, /docs,       │ unchanged
+                   │   /llms.txt and /openapi.json answer;         │   /llms.txt and /openapi.json answer;   │
+                   │   /pricing → 404                              │   /pricing → 404                        │
+    evidence: probe.json#5 probe.json#6
+openapi-findable   │ /openapi.json: an OpenAPI 3.1 spec, 9         │ /openapi.json: an OpenAPI 3.1 spec, 9   │ unchanged
+                   │   operations                                  │   operations                            │
+    evidence: probe.json#6
+pricing_text       │ the pricing page shows 2 prices as text       │ the pricing page shows 2 prices as text │ changed
+                   │   · prices $0.80, $49                         │   · prices $0.80 per envelope, $49      │
+    evidence: probe.json#7
+auth-error-clarity │ a request without a key gets 401 naming       │ a request without a key gets 401 naming │ unchanged
+                   │   the Authorization header                    │   the Authorization header              │
+    evidence: probe.json#8
+listing_keyless    │ agents can list 6 tools without signing       │ agents can list 6 tools without signing │ unchanged
+                   │   in                                          │   in                                    │
+    evidence: probe.json#9
+mcp-tool-metadata  │ each tool has a description; 4 of 6 say       │ each tool has a description; 4 of 6 say │ unchanged
+                   │   readOnlyHint                                │   readOnlyHint                          │
+    evidence: probe.json#9
+mcp-tool-list      │ 6 tools, in one page                          │ 6 tools, in one page                    │ unchanged
+    evidence: probe.json#9
+mcp-tool-injection │ no description holds steering wording         │ no description holds steering wording   │ unchanged
+    evidence: probe.json#9
+llms_txt           │ llms.txt:                                     │ llms.txt:                               │ changed
+                   │   https://vellumtide.example/llms.txt,        │   https://vellumtide.example/llms.txt,  │
+                   │   14 links, 1 dead                            │   14 links                              │
+                   │   (https://vellumtide.example/docs/legacy-v0) │                                         │
+    evidence: probe.json#5
+
+result
+  same sax revision (0123abcd) and probe targets (vellumtide.example, /docs,
+    api.vellumtide.example/v1, /mcp)
+  find (17 checks): 2 resolved · 0 still fail · 8 pass both · 6 not tested both · 1 now fails ·
+    facts: 2 changed, 8 unchanged
+  resolved means a deterministic check went fail → pass; it says nothing about whether agents find
+    vellumtide.example more often
+  evidence refs point into the newer run
+
+not tested  find: stale-pages (in the newer run, no deprecated phrases to look for) · find:
+            mcp-oauth-metadata, mcp-oauth-pkce, offline_access (in the newer run, the MCP server's
+            answers named no OAuth sign-in to read) · find: mcp-resulttype (in the newer run, the
+            probe's deadline passed before this check ran) · find: named (neither run has pick data)
+            · pick (neither run ran it) · use (neither run ran it)
+
+next (available actions, with cost)
+command                   │ what                                           │ cost
+──────────────────────────┼────────────────────────────────────────────────┼─────
+sax test find --out <dir> │ re-check find after your next change; then sax │ free
+                          │   report --compare runs/find2 <dir>            │
+exit 0

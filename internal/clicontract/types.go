@@ -285,7 +285,8 @@ type CaseRow struct {
 	Basis *Basis `json:"basis"`
 	// State is one attempt's state (pass, fail, void, not_graded, not_tested), when the row is one.
 	State string `json:"state,omitempty"`
-	// Change is a compare's: resolved, unchanged, now_fails (find); up, down, no_clear_change.
+	// Change is a compare's: resolved, unchanged, now_fails, not_compared (find); up, down,
+	// no_clear_change.
 	Change    string    `json:"change,omitempty"`
 	Rule      string    `json:"rule,omitempty"`
 	Picks     *Picks    `json:"picks,omitempty"`
@@ -480,6 +481,9 @@ type FindChanges struct {
 	PassBoth      int `json:"pass_both"`
 	NotTestedBoth int `json:"not_tested_both"`
 	NowFails      int `json:"now_fails"`
+	// NotCompared are the checks one run passed or failed and the other didn't grade (absent
+	// when none).
+	NotCompared int `json:"not_compared,omitempty"`
 }
 
 // Readings are a compare's rows by reading.
