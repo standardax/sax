@@ -27,9 +27,9 @@ func TestKeyUploadSends(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"test_id": testKeyID, "sealed": true, "hosts": []string{"api.acme.example"}})
 	}))
 	defer srv.Close()
-	old := keyUploadClient
-	keyUploadClient = srv.Client()
-	defer func() { keyUploadClient = old }()
+	old, oldHosts := keyUploadClient, keyUploadHosts
+	keyUploadClient, keyUploadHosts = srv.Client(), []string{strings.TrimPrefix(srv.URL, "https://")}
+	defer func() { keyUploadClient, keyUploadHosts = old, oldHosts }()
 	var out, errb bytes.Buffer
 	getenv := func(k string) string { return map[string]string{"ACME_KEY": key}[k] }
 	code := keyUpload(context.Background(), testKeyID, "ACME_KEY", srv.URL+"/keys/"+testKeyID+"/tok", "test", getenv, &out, &errb)
@@ -51,12 +51,14 @@ func TestKeyUploadRefusals(t *testing.T) {
 		var in map[string]string
 		_ = json.Unmarshal(b, &in)
 		w.WriteHeader(400)
-		_, _ = w.Write([]byte(`{"error":{"code":"x","message":"you sent ` + in["value"] + `"}}`))
+		// JSON-escaped, so the raw bytes don't hold the key and only the decoded message does.
+		esc := strings.ReplaceAll(in["value"], "_", `\u005f`)
+		_, _ = w.Write([]byte(`{"error":{"code":"x","message":"you sent ` + esc + `"}}`))
 	}))
 	defer srv.Close()
-	old := keyUploadClient
-	keyUploadClient = srv.Client()
-	defer func() { keyUploadClient = old }()
+	old, oldHosts := keyUploadClient, keyUploadHosts
+	keyUploadClient, keyUploadHosts = srv.Client(), []string{strings.TrimPrefix(srv.URL, "https://")}
+	defer func() { keyUploadClient, keyUploadHosts = old, oldHosts }()
 	link := srv.URL + "/keys/" + testKeyID + "/tok"
 	env := map[string]string{"LIVE": "sk_live_abcdef1234567890", "PROD": "acme-prod-abcdef123456", "SHORT": "abc", "OK": "test_abcdef1234567890",
 		"SPACE": " test_abcdef1234567890"}
@@ -74,6 +76,7 @@ func TestKeyUploadRefusals(t *testing.T) {
 		"live class":   {testKeyID, "OK", link, "live"},
 		"bad test id":  {"x", "OK", link, "test"},
 		"query in url": {testKeyID, "OK", link + "?a=1", "test"},
+		"other host":   {testKeyID, "OK", "https://evil.example/keys/" + testKeyID + "/tok", "test"},
 	} {
 		var out, errb bytes.Buffer
 		if code := keyUpload(context.Background(), c.test, c.env, c.url, c.class, getenv, &out, &errb); code != 2 {

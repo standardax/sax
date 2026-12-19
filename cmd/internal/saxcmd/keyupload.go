@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -49,6 +50,10 @@ func liveShaped(v string) bool {
 	}
 	return liveKeyRE.MatchString(v)
 }
+
+// keyUploadHosts are the hosts a key goes to: the hosted service's share hosts, where its upload links are. A link to
+// any other host is refused, so a link an agent passes can't send the key elsewhere.
+var keyUploadHosts = []string{"share.standardax.com", "share.staging.standardax.com"}
 
 // keyUploadClient sends the key: a 30-second timeout and no redirects (the key would go with one).
 var keyUploadClient = &http.Client{Timeout: 30 * time.Second,
@@ -108,6 +113,10 @@ func keyUpload(ctx context.Context, test, env, rawURL, class string, getenv func
 		fmt.Fprintln(stderr, "key upload: --url is the start's key_upload_url (https, naming this test)")
 		return 2
 	}
+	if !slices.Contains(keyUploadHosts, strings.ToLower(u.Host)) {
+		fmt.Fprintf(stderr, "key upload: --url isn't on the hosted service's share host (%s): the key goes nowhere else\n", strings.Join(keyUploadHosts, ", "))
+		return 2
+	}
 	value := getenv(env)
 	switch {
 	case value == "":
@@ -157,6 +166,10 @@ func keyUpload(ctx context.Context, test, env, rawURL, class string, getenv func
 		} `json:"error"`
 	}
 	_ = json.Unmarshal(raw, &out)
+	if out.Error != nil && (strings.Contains(out.Error.Message, value) || strings.Contains(out.Error.Code, value)) {
+		fmt.Fprintf(stderr, "key upload: HTTP %d (the answer isn't shown)\n", resp.StatusCode)
+		return 1
+	}
 	if resp.StatusCode/100 == 2 && out.Sealed && out.TestID == test {
 		fmt.Fprintf(stdout, "sealed: the test key from $%s for test %s; it goes only to %s\n", env, test, strings.Join(out.Hosts, ", "))
 		return 0

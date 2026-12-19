@@ -241,7 +241,7 @@ sax key upload --test <test_id> --env ACME_TEST_KEY --url <key_upload_url>
 
 sax reads the key from `$ACME_TEST_KEY` and sends it to the link, where it's sealed on arrival; it never prints the
 key, and the agent that started the test only names the variable. It refuses, before sending anything, a link that
-isn't https or doesn't name the test, an empty or too short variable, and a key shaped like a live (production) one
+isn't https on the hosted service's share host (`share.standardax.com`, or staging's) or doesn't name the test, an empty or too short variable, and a key shaped like a live (production) one
 (a `live` or `prod` segment in its first 32 characters, such as `sk_live_`): free tests take test keys only, and the
 service refuses a live key again. It sends no key it wasn't asked to, follows no redirect, and prints only whether the
 key was sealed and the hosts it may go to. The link works once and for an hour.
