@@ -69,7 +69,7 @@ func readProbe(r contractInput) (*probe.Report, error) {
 	if r.dir == "" {
 		return nil, errNoData
 	}
-	raw, err := freshFile(filepath.Join(r.dir, "probe.json"), r.started)
+	raw, err := freshFile(r, "probe.json")
 	if err != nil {
 		return nil, err
 	}
@@ -113,11 +113,11 @@ func buildDomain(r contractInput) (clicontract.Output, error) {
 	if err != nil {
 		return clicontract.Output{}, err
 	}
-	rawJSON, err := freshFile(filepath.Join(r.dir, "brief.json"), r.started)
+	rawJSON, err := freshFile(r, "brief.json")
 	if err != nil {
 		return clicontract.Output{}, err
 	}
-	md, err := freshFile(filepath.Join(r.dir, "brief.md"), r.started)
+	md, err := freshFile(r, "brief.md")
 	if err != nil {
 		return clicontract.Output{}, err
 	}

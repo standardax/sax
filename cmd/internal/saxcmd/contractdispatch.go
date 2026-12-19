@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -79,9 +80,9 @@ type contractInput struct {
 	stderr string
 	// refusal is the refusal a site in the operation recorded (internal/refusal), or nil.
 	refusal *refusal.Record
-	// started is when the operation started (the real clock: a file older than it is stale);
-	// elapsed its seconds (contractClock).
-	started time.Time
+	// before are the files dir held before the operation ran, by name: one still as it was then is
+	// stale (freshFile). elapsed is the operation's seconds (contractClock).
+	before  map[string]os.FileInfo
 	elapsed float64
 }
 
@@ -128,13 +129,14 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 	if !asJSON {
 		errw = io.MultiWriter(stderr, &errCap)
 	}
-	started, clock := time.Now(), contractClock()
+	before := folderFiles(dir)
+	clock := contractClock()
 	code, rec, rerr := withRefusalFile(func() int { return runCaptured(ctx, ro, &out, errw) })
 	if rerr != nil {
 		fmt.Fprintf(errw, "warning: reading the command's refusal: %v\n", rerr)
 	}
 	r := contractInput{line: line, op: ro, dir: dir, saved: saved, exit: code, stderr: errCap.String(), refusal: rec,
-		started: started, elapsed: contractClock().Sub(clock).Seconds()}
+		before: before, elapsed: contractClock().Sub(clock).Seconds()}
 	res, berr := cc.build(r)
 	switch {
 	case berr == nil:
@@ -207,16 +209,37 @@ func runFailure(code int, msg string, hints []string) *clicontract.Error {
 	return e
 }
 
-// freshFile reads path when the operation wrote it: a file there from before it started is stale,
-// as good as none (errNoData).
-func freshFile(path string, started time.Time) ([]byte, error) {
+// folderFiles are the regular files directly in dir, by name (none when dir is "" or isn't there).
+func folderFiles(dir string) map[string]os.FileInfo {
+	out := map[string]os.FileInfo{}
+	if dir == "" {
+		return out
+	}
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return out
+	}
+	for _, e := range ents {
+		if fi, err := e.Info(); err == nil && fi.Mode().IsRegular() {
+			out[e.Name()] = fi
+		}
+	}
+	return out
+}
+
+// freshFile reads the file name in the operation's folder when the operation wrote it: one there
+// from before, still the same file with the same time and size, is stale, as good as none
+// (errNoData).
+func freshFile(r contractInput, name string) ([]byte, error) {
+	path := filepath.Join(r.dir, name)
 	fi, err := os.Stat(path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		return nil, errNoData
 	case err != nil:
 		return nil, err
-	case fi.ModTime().Before(started.Truncate(time.Second)):
+	}
+	if old, ok := r.before[name]; ok && os.SameFile(old, fi) && old.ModTime().Equal(fi.ModTime()) && old.Size() == fi.Size() {
 		return nil, errNoData
 	}
 	return os.ReadFile(path)
