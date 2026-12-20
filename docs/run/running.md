@@ -47,8 +47,10 @@ estimate is unknown …`, exit 3), whatever else bounds the runs: run a model sa
 
 The cap also stops the runs as they spend: `-max-usd` lowers the suite's `Budget` for the command, so no run starts once
 the runs' spend reaches it, runs at once share what's left, and a run of `run` or `fix` starts only on a share that
-covers what it's expected to cost (as a pick run's does). Each run's spend is checked after each turn, so a run in
-flight can pass its share by its last turn, and its judging after it; with `-parallel`, each run in flight can.
+covers what it's expected to cost (as a pick run's does). Each run's spend is checked after each turn, and the proxy
+refuses the harness's model calls once what it metered of them reaches the run's share (Cursor's, which it doesn't
+meter, aside), so a run in flight can pass its share by its last turn, by the calls in flight then (at most 4), and by
+its judging after it; with `-parallel`, each run in flight can.
 
 `-plan <file>` (created with `-plan-usd`) caps `run`, `fix` and `pick` at what's left of one number for several
 commands, and refuses what the person must decide (a model with no price, a model, judge or classifier the plan

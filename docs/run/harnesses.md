@@ -51,15 +51,18 @@ US dollars per million tokens:
 {"gpt-6.3": {"input": 2.50, "cached_input": 0.25, "output": 12.00, "web_search": 10.00}}
 ```
 
-`input` is the price of uncached input tokens, `cached_input` of input read from the model's cache, and `output` of
-output tokens, reasoning included. `web_search` is the provider's fee per 1,000 web searches, charged for Codex's,
+`input` is the price of uncached input tokens, `cached_input` of input read from the model's cache, `cache_write` of
+input written to it (5-minute writes; left out, `input`), and `output` of output tokens, reasoning included. `long`
+is a long-prompt tier (`above`: a prompt over that many tokens, cache reads and writes included, is billed entirely at
+its `input`, `cached_input`, `cache_write` and `output`). `web_search` is the provider's fee per 1,000 web searches, charged for Codex's,
 agy's and Cursor's searches ([web search fees](../check/spend.md#web-search-fees)); a model without one pays OpenAI's
 highest published fee ($25 per 1,000) on Codex, which always searches with OpenAI's tool, Google's highest ($35 per
 1,000) on agy, which always searches with Google's, and the higher of OpenAI's and Google's ($35 per 1,000) on
 Cursor; a `web_search` of 0 counts as none. OpenCode's searches are charged at its search
 provider's price, whatever the entry says. An entry
-replaces the built-in one for its model whole, but for `web_search`, which it keeps unless the entry gives one: when
-you change a built-in model's prices, give its `cached_input` again, or cached tokens pay `input`. A run with a spend cap
+replaces the built-in one for its model whole, but for `web_search` and `long`, which it keeps unless the entry gives
+them: when you change a built-in model's prices, give its `cached_input` and `cache_write` again, or cached tokens and
+cache writes pay `input`. A run with a spend cap
 (`Limits.USD`, a budget) whose model the table lacks is refused rather than counted as $0 (`Limits.VendorUSD` counts
 the product's charges, which need no price), and so is a judged run whose judge's model it lacks.
 
@@ -94,10 +97,11 @@ What each records, and what neither has:
 - **MCP servers:** both take the world's servers (stdio and streamable HTTP; Pi refuses an SSE server). Pi's agent
   calls them from `codemode` scripts, its default; the calls are recorded by the server's `mcp-host` (a local server) or the proxy (a remote one),
   as for any harness.
-- **Cost:** tokens per model response, priced from the table. A first turn's cache writes are priced at the input
-  price (the table has no cache-write price; Anthropic charges 1.25 times input), and OpenCode's title for a new
-  session (one short request on the provider's small model, `claude-haiku-5-5` for Anthropic) isn't in its output,
-  so neither is counted: both undercount slightly. OpenCode's web searches, when its search is on, are charged at
+- **Cost:** tokens per model response, priced from the table (cache writes at the model's `cache_write` price, its
+  input price without one). OpenCode's title for a new session (one short request on the provider's small model,
+  `claude-haiku-5-5` for Anthropic) isn't in its output, but the proxy meters it with the rest of the harness's model
+  calls, and the run's spend is the more of the two figures
+  ([guarantees](../guarantees.md#recording-what-a-run-keeps), "The harness's spend"). OpenCode's web searches, when its search is on, are charged at
   the search provider's published price for each call ([web search fees](../check/spend.md#web-search-fees)).
 
 ### Open models
@@ -178,7 +182,7 @@ it for a session token (the token Cursor sends back is redacted from the record'
   run's notes show). A run with a spend cap and no `-model` is refused before it starts; with a model the table
   lacks, too. A turn Cursor reports no tokens for leaves the run's spend unknown, which stops a capped run (`Stopped`
   "usd limit"). The pinned version's stream counts input tokens apart from cache reads and writes, as Anthropic's
-  API does, and sax reads them that way; cache writes are priced as input. Its web and X searches are charged at the
+  API does, and sax reads them that way; cache writes are priced at the entry's `cache_write` (its `input` without one). Its web and X searches are charged at the
   entry's `web_search`, else $35 per 1,000. Cursor bills on the account's plan, so treat a Cursor run's cost as an
   estimate at the prices you give.
 - **Web search:** Cursor has its own web search and page fetch, recorded as `searches` and `fetches`, and no switch a
