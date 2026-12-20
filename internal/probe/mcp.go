@@ -108,10 +108,10 @@ func classify(resp *Response, id int) (k string, msg *rpcMsg) {
 		// past its hops), or any redirect to a sign-in page (an access gateway): where the server is isn't settled, and the answer says nothing of MCP.
 		return "redirect", msg
 	case (resp.Status == 401 || resp.Status == 403) && kind(resp) == "challenge",
-		resp.Status == 403 && resp.Header["www-authenticate"] == "" && msg == nil && !jsonType(resp.Header["content-type"]):
-		// A bot wall's page, or a 403 that names no way to sign in (an edge's "Access denied", a
-		// plain "error code: 1020"): the request was stopped before the MCP server, which says
-		// nothing of how it signs in.
+		resp.Status == 403 && resp.Header["www-authenticate"] == "" && msg == nil && looksHTML(resp.Body, resp.Header["content-type"]):
+		// A bot wall's page, or a 403 web page that names no way to sign in (an edge's "Access
+		// denied"): the request was stopped before the MCP server, which says nothing of how it
+		// signs in. A bare or plain-text 403 stays a sign-in (an API-key server's answer).
 		return "blocked", msg
 	case resp.Status == 401 || resp.Status == 403 ||
 		resp.Status == 400 && strings.Contains(strings.ToLower(resp.Header["www-authenticate"]), "bearer"):
@@ -458,11 +458,4 @@ func strs(v any) []string {
 		}
 	}
 	return out
-}
-
-// jsonType reports whether a Content-Type is JSON's (application/json, or a +json type).
-func jsonType(ct string) bool {
-	media, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(ct)), ";")
-	media = strings.TrimSpace(media)
-	return media == "application/json" || strings.HasSuffix(media, "+json")
 }

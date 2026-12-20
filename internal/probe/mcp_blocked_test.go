@@ -77,3 +77,13 @@ func TestMCPBotWallIsntSignIn(t *testing.T) {
 		t.Errorf("listing: %s", l.Summary)
 	}
 }
+
+// An API-key server's bare or plain-text 403 (no WWW-Authenticate) still asks for sign-in.
+func TestMCPPlainForbiddenIsSignIn(t *testing.T) {
+	for _, ct := range []string{"", "text/plain"} {
+		rs := probeMCPAnswering(t, 403, ct, "Forbidden")
+		if hs := rs["mcp-handshake"]; hs.Status != Pass || !strings.Contains(hs.Summary, "asks for sign-in") {
+			t.Errorf("%q: handshake %v: %s", ct, hs.Status, hs.Summary)
+		}
+	}
+}
