@@ -794,6 +794,7 @@ type gradeStart struct {
 // were the session's.
 func (r *run) placeLate(qs []rec.Request) int {
 	var session []rec.Request
+	touched := map[string]bool{}
 	for _, q := range qs {
 		i := len(r.gradeStarts) - 1
 		for i >= 0 && r.gradeStarts[i].at > q.At {
@@ -807,8 +808,11 @@ func (r *run) placeLate(qs []rec.Request) int {
 		gr := r.rec.Graded[name]
 		q.Source = "grade"
 		gr.Requests = append(gr.Requests, q)
-		slices.SortStableFunc(gr.Requests, func(a, b rec.Request) int { return cmp.Compare(a.At, b.At) })
 		r.rec.Graded[name] = gr
+		touched[name] = true
+	}
+	for name := range touched {
+		slices.SortStableFunc(r.rec.Graded[name].Requests, func(a, b rec.Request) int { return cmp.Compare(a.At, b.At) })
 	}
 	r.addRequests(session)
 	return len(session)
