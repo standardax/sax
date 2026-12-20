@@ -48,9 +48,9 @@ func (r *run) reset(ctx context.Context, cleanup *cleanupOnce) error {
 			cleanup.done = true // nothing was made
 		}
 		if cerr := cleanup.do(); cerr != nil {
-			return fmt.Errorf("case %s: interrupted before it started: %w (and cleanup: %v)", r.spec.CaseID, err, cerr)
+			return r.redactedErr(fmt.Errorf("case %s: interrupted before it started: %w (and cleanup: %v)", r.spec.CaseID, err, cerr))
 		}
-		return fmt.Errorf("case %s: interrupted before it started: %w", r.spec.CaseID, err)
+		return r.redactedErr(fmt.Errorf("case %s: interrupted before it started: %w", r.spec.CaseID, err))
 	}
 	return nil
 }

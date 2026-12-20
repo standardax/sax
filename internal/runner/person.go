@@ -221,7 +221,7 @@ func (r *run) accountRedactions() []proxy.Redaction {
 	var out []proxy.Redaction
 	for _, name := range sortedKeys(r.store.accounts) {
 		for _, part := range sortedKeys(r.store.accounts[name]) {
-			out = append(out, proxy.Redaction{Value: r.store.accounts[name][part], To: redact.Marker(accountMarker(name), part)})
+			out = append(out, proxy.Redaction{Value: shieldValue(r.store.accounts[name][part]), To: redact.Marker(accountMarker(name), part)})
 		}
 	}
 	return out

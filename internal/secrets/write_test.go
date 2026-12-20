@@ -185,8 +185,8 @@ func TestScrubCoversPartsAndOrder(t *testing.T) {
 	}
 }
 
-// A value ending in a newline round-trips: reading drops only the one newline Write added. An
-// empty value written isn't cached as a value: the next read asks the file.
+// A value ending in a newline reads back trimmed, as every source's value does (edge whitespace is
+// never part of a key). An empty value written isn't cached as a value: the next read asks the file.
 func TestFileRoundTripDetails(t *testing.T) {
 	dir := outsideGit(t)
 	r := NewResolver(File{})
@@ -196,7 +196,7 @@ func TestFileRoundTripDetails(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.Forget(ref)
-	if v, err := r.Get(ctx, ref); err != nil || v != "value-0123456\n" {
+	if v, err := r.Get(ctx, ref); err != nil || v != "value-0123456" {
 		t.Errorf("read back %q %v", v, err)
 	}
 	if err := r.Write(ctx, ref, ""); err != nil {

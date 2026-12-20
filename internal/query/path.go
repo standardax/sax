@@ -1,6 +1,7 @@
 package query
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -144,6 +145,28 @@ func parseSel(in string) Seg {
 // Get evaluates a path. It returns the values found and whether the path is multi-valued (it has *
 // or a selection). A single-valued path returns at most one value.
 func Get(root any, p string) ([]any, bool) {
+	named, multi := GetNamed(root, p)
+	if named == nil {
+		return nil, multi
+	}
+	out := make([]any, len(named))
+	for i, n := range named {
+		out[i] = n.Value
+	}
+	return out, multi
+}
+
+// Named is a value a path reached, with every object member name on the way to it: the path's own
+// keys, and the names a * took over an object (which the path doesn't spell).
+type Named struct {
+	Value any
+	Keys  []string
+	// Took are the names among Keys a * took (those the path doesn't spell).
+	Took []string
+}
+
+// GetNamed is Get with the member names that led to each value.
+func GetNamed(root any, p string) ([]Named, bool) {
 	segs := ParsePath(p)
 	multi := false
 	for _, sg := range segs {
@@ -154,34 +177,37 @@ func Get(root any, p string) ([]any, bool) {
 	if IsAbsent(root) {
 		return nil, multi
 	}
-	cur := []any{root}
+	with := func(keys []string, k string) []string { return append(slices.Clone(keys), k) }
+	cur := []Named{{Value: root}}
 	for _, sg := range segs {
-		var next []any
-		for _, v := range cur {
+		var next []Named
+		for _, n := range cur {
 			switch sg.Kind {
 			case SegKey:
-				switch x := v.(type) {
+				switch x := n.Value.(type) {
 				case map[string]any:
 					if e, ok := x[sg.Key]; ok {
-						next = append(next, e)
+						next = append(next, Named{e, with(n.Keys, sg.Key), n.Took})
 					}
 				case []any:
 					if i, ok := Index(sg.Key); ok && i < len(x) {
-						next = append(next, x[i])
+						next = append(next, Named{x[i], n.Keys, n.Took})
 					}
 				}
 			case SegLen:
-				switch x := v.(type) {
+				switch x := n.Value.(type) {
 				case []any:
-					next = append(next, float64(len(x)))
+					next = append(next, Named{float64(len(x)), n.Keys, n.Took})
 				case map[string]any:
-					next = append(next, float64(len(x)))
+					next = append(next, Named{float64(len(x)), n.Keys, n.Took})
 				}
 			case SegStar:
 				multi = true
-				switch x := v.(type) {
+				switch x := n.Value.(type) {
 				case []any:
-					next = append(next, x...)
+					for _, e := range x {
+						next = append(next, Named{e, n.Keys, n.Took})
+					}
 				case map[string]any:
 					keys := make([]string, 0, len(x))
 					for k := range x {
@@ -189,15 +215,15 @@ func Get(root any, p string) ([]any, bool) {
 					}
 					sort.Strings(keys)
 					for _, k := range keys {
-						next = append(next, x[k])
+						next = append(next, Named{x[k], with(n.Keys, k), with(n.Took, k)})
 					}
 				}
 			case SegSel:
 				multi = true
-				if x, ok := v.([]any); ok {
+				if x, ok := n.Value.([]any); ok {
 					for _, e := range x {
 						if selMatch(e, sg) {
-							next = append(next, e)
+							next = append(next, Named{e, n.Keys, n.Took})
 						}
 					}
 				}

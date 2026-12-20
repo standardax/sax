@@ -471,7 +471,10 @@ func turnOf(t string) string {
 // searches and tool calls (arguments and results scrubbed as bodies are), the emails its inboxes
 // got, and the run's state and vars.
 func importEvents(out *imported, r *rec.Record, sc importScrub, cmdAt map[int]int) {
-	text := textScrub(r, sc.c)
+	text := sc.text
+	if text == nil {
+		text = textScrub(r, sc.c)
+	}
 	if len(r.State) > 0 {
 		out.State = map[string]string{}
 		for k, v := range r.State {
@@ -485,11 +488,10 @@ func importEvents(out *imported, r *rec.Record, sc importScrub, cmdAt map[int]in
 		out.Vars = map[string]any{}
 		for k, v := range r.Vars {
 			if isSecretKey(k) {
-				v = "<redacted>"
-			} else if str, ok := v.(string); ok {
-				v = text(str)
+				out.Vars[k] = "<redacted>"
+				continue
 			}
-			out.Vars[k] = v
+			out.Vars[k] = scrubVar(v, text)
 		}
 	}
 	for i, cm := range r.Commands {
@@ -522,6 +524,43 @@ func importEvents(out *imported, r *rec.Record, sc importScrub, cmdAt map[int]in
 	}
 }
 
+// detectors are several detectors as one: every span each finds.
+type detectors []detect.Detector
+
+func (ds detectors) Detect(text string, at detect.Position) []detect.Span {
+	var out []detect.Span
+	for _, d := range ds {
+		out = append(out, d.Detect(text, at)...)
+	}
+	return out
+}
+
+// scrubVar is a var's value as an import keeps it, copied: its strings through text at any depth,
+// and a member whose name says it's a credential redacted.
+func scrubVar(v any, text func(string) string) any {
+	switch x := v.(type) {
+	case string:
+		return text(x)
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, c := range x {
+			if isSecretKey(k) && c != nil {
+				out[k] = "<redacted>"
+				continue
+			}
+			out[k] = scrubVar(c, text)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, c := range x {
+			out[i] = scrubVar(c, text)
+		}
+		return out
+	}
+	return v
+}
+
 // textScrub replaces, in a text an import keeps, the run's placeholders (shaped like real keys, so
 // a scanner would flag them) and any value of a built-in secret format or one the config declares
 // (secret_formats). A credential's real values never reach a record: sax redacts them in the run.
@@ -532,28 +571,33 @@ func textScrub(r *rec.Record, c *Config) func(string) string {
 			phs = append(phs, v)
 		}
 	}
-	dets := []detect.Detector{detect.Builtin()}
-	if c != nil && c.Vendor != nil && len(c.Vendor.SecretFormats) > 0 {
-		var fs []detect.Format
+	set := &detect.Set{Builtin: detect.Builtin()}
+	if c != nil && c.Vendor != nil {
+		// Each format on its own, everywhere in a sample's text: one that compiles only in its
+		// slot (no fixed prefix) is left out, never the others with it.
+		var regs []detect.Detector
 		for _, f := range c.Vendor.SecretFormats {
-			f.In, f.Host = nil, "" // everywhere in a sample's text
-			fs = append(fs, f)
+			f.In, f.Host = nil, ""
+			if d, err := detect.Compile([]detect.Format{f}); err == nil {
+				regs = append(regs, d)
+			}
 		}
-		if d, err := detect.Compile(fs); err == nil {
-			dets = append(dets, d)
+		if len(regs) > 0 {
+			set.Registered = detectors(regs)
 		}
+		set.NotSecrets = detect.CompileNotSecrets(c.Vendor.NotSecrets)
 	}
 	return func(s string) string {
 		for _, p := range phs {
 			s = strings.ReplaceAll(s, p, "<placeholder>")
 		}
-		for _, det := range dets {
-			spans := det.Detect(s, detect.Position{Where: detect.Text})
-			for i := len(spans) - 1; i >= 0; i-- {
-				sp := spans[i]
-				if sp.Start >= 0 && sp.End <= len(s) && sp.Start < sp.End {
-					s = s[:sp.Start] + "<redacted>" + s[sp.End:]
-				}
+		// Spans sorted and merged (detect.Set): spans of several formats may overlap or come in
+		// any order, and splicing them one by one could leave a secret whole.
+		spans, _ := set.Spans(s, detect.Position{Where: detect.Text})
+		for i := len(spans) - 1; i >= 0; i-- {
+			sp := spans[i]
+			if sp.Start >= 0 && sp.End <= len(s) && sp.Start < sp.End {
+				s = s[:sp.Start] + "<redacted>" + s[sp.End:]
 			}
 		}
 		return s

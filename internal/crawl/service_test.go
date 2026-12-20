@@ -30,7 +30,7 @@ func TestCrawlerKeyRefusals(t *testing.T) {
 		"unset":     "",
 		"short":     "fc-1234",
 		"a space":   "fc-abc def-123456",
-		"a newline": good + "\n",
+		"a newline": good[:10] + "\n" + good[10:], // an edge newline is trimmed, as every resolved value is
 		"control":   "fc-abc\x7fdef123456",
 		"non-ASCII": "fc-abcdéf123456",
 	} {

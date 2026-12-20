@@ -65,7 +65,8 @@ type stepSource struct {
 type stepSave struct {
 	into, key, path, value string
 	first                  bool
-	typ                    string // id (default), int or text
+	typ                    string            // id (default), int or text
+	secretFormat           func(string) bool // whether a value matches one of the config's secret_formats: never saved
 }
 
 // saveTypes are what a value read from a response may be: anything else fails the step.
@@ -791,7 +792,7 @@ func (sr *stepRunner) saves(n *node, hasRequest, hasItems bool) []stepSave {
 		if !l.object(x, "save") {
 			continue
 		}
-		var s stepSave
+		s := stepSave{secretFormat: l.secretFormatMatch()}
 		for _, into := range []string{"state", "list", "state_list"} {
 			if v := x.get(into); v != nil {
 				if s.into != "" {
