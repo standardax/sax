@@ -336,8 +336,8 @@ func TestHarnessSocketOtherMessagesCantFreeACreate(t *testing.T) {
 	s.mu.Lock()
 	waiting := len(s.unstarted)
 	s.mu.Unlock()
-	if waiting != 1 {
-		t.Errorf("r1's end settled the second create (%d waiting)", waiting)
+	if hs := hm.snapshot(); waiting != 1 || hs.Unmetered != 1 || hs.Calls != 1 {
+		t.Errorf("r1's end: %d creates waiting, spend %+v; want the second create waiting, r1 counted once unmetered and its usage as a call", waiting, hs)
 	}
 	// A control frame that isn't whole, or is too long, closes the socket.
 	var f wsFrames
