@@ -1,5 +1,7 @@
 package saxconfig
 
+import "math"
+
 // minWork bounds how much one load expands: every step set a step list uses, every step it
 // collects, every pattern a named pattern copies or a pattern object derives (except patterns
 // counted node by node), every node of a define each time it's compiled, and every node a
@@ -22,8 +24,8 @@ type workBudget struct {
 
 // workLimit is the most a load of a document with nodes values may spend.
 func workLimit(nodes int) int {
-	if nodes > (1<<40)/workPerNode {
-		return 1 << 40
+	if nodes > satMax/workPerNode {
+		return satMax
 	}
 	return max(minWork, workPerNode*nodes)
 }
@@ -73,8 +75,10 @@ func (l *loader) size(n *node) int {
 	return s
 }
 
-// satAdd and satMul add and multiply non-negative counts, saturating well past any budget.
-const satMax = 1 << 40
+// satAdd and satMul add and multiply non-negative counts (each at most satMax), saturating at
+// satMax, well past any budget: a quarter of the largest int, so a+b never overflows, on 32-bit
+// platforms too.
+const satMax = math.MaxInt / 4
 
 func satAdd(a, b int) int { return min(a+b, satMax) }
 
