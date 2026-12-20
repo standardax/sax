@@ -150,3 +150,18 @@ func TestFixCutAfterPassRuns(t *testing.T) {
 		t.Fatalf("a recording run stopped by its spend limit: %v %v", err, f.order)
 	}
 }
+
+// The vendor's pages a pick run opened count only toward its pick: one opened in the follow-up turn
+// (comparing after the pick) isn't "read but lost".
+func TestProductPagesOpenedSkipsTheFollowUp(t *testing.T) {
+	r := &rec.Record{Fetches: []rec.Fetch{
+		{URL: "https://acme.example/docs/send", Status: 200, Turn: followupTurn},
+	}}
+	if got := ProductPagesOpened(r, []string{"acme.example"}); len(got) != 0 {
+		t.Errorf("follow-up fetch counted: %v", got)
+	}
+	r.Fetches = append(r.Fetches, rec.Fetch{URL: "https://acme.example/docs/quickstart", Status: 200, Turn: "start"})
+	if got := ProductPagesOpened(r, []string{"acme.example"}); len(got) != 1 {
+		t.Errorf("the pick's fetch: %v", got)
+	}
+}

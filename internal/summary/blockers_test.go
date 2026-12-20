@@ -45,8 +45,11 @@ func TestKeylessCovered(t *testing.T) {
 	if k == nil || k.Covered == nil || *k.Covered != 3 || k.Graded != 5 || k.UngradedCells != 0 {
 		t.Fatalf("covered %v, graded %v", k.Covered, k)
 	}
-	if k := keylessOf(as[:4], plan); k.UngradedCells != 1 {
-		t.Errorf("b has no graded run: ungraded %d", k.UngradedCells)
+	if onlyA := keylessOf(as[:4], plan); onlyA.UngradedCells != 1 || onlyA.NotRun != 2 || onlyA.Planned != 4 {
+		t.Errorf("b has no graded run: ungraded %d, not run %d of %d (extra runs of a never hide b's)", onlyA.UngradedCells, onlyA.NotRun, onlyA.Planned)
+	}
+	if k.NotRun != 1 {
+		t.Errorf("b ran once of 2: not run %d", k.NotRun)
 	}
 	if k := keylessOf(as, nil); k == nil || k.Covered != nil {
 		t.Errorf("no plan: covered %v", k.Covered)

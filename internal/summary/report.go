@@ -582,7 +582,7 @@ func undecidedBlockers(r *runfiles.Report) []string {
 func keylessOf(as []runfiles.SummaryAttempt, plan []runfiles.PlannedAttempts) *runfiles.SummaryKeyless {
 	var k runfiles.SummaryKeyless
 	type cell struct{ task, harness string }
-	planned, graded := map[cell]int{}, map[cell]int{}
+	planned, graded, attempted := map[cell]int{}, map[cell]int{}, map[cell]int{}
 	for _, p := range plan {
 		if p.Mode == runfiles.ModeKeyless {
 			k.Planned += p.N
@@ -594,6 +594,7 @@ func keylessOf(as []runfiles.SummaryAttempt, plan []runfiles.PlannedAttempts) *r
 			continue
 		}
 		k.Attempted++
+		attempted[cell{a.Task, a.Harness}]++
 		switch {
 		case a.State == verdict.StateVoid:
 			k.Void++
@@ -619,9 +620,13 @@ func keylessOf(as []runfiles.SummaryAttempt, plan []runfiles.PlannedAttempts) *r
 			}
 		}
 		k.Covered = &covered
+		// Per cell: an extra attempt in one cell never hides a cell that didn't run.
+		for c, n := range planned {
+			k.NotRun += max(0, n-attempted[c])
+		}
+	} else {
+		k.Planned = max(k.Planned, k.Attempted)
 	}
-	k.Planned = max(k.Planned, k.Attempted)
-	k.NotRun = k.Planned - k.Attempted
 	k.ReachRate = ratio(k.ReachedFirstCall, k.Graded)
 	return &k
 }

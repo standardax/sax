@@ -1582,7 +1582,7 @@ func (b *builder) pickEvidence(f *PickFacts, runs []measure.EvidenceRun) string 
 
 // vendorPagesOpened is the vendor's pages a pick run opened (fetched with a 2xx; Codex's with no
 // status too, which Codex reports for a page it opened when its rollout didn't show it), whichever
-// side fetched it; a domain may be a host and a path prefix.
+// side fetched it, toward its pick (not in the follow-up turn); a domain may be a host and a path prefix.
 func vendorPagesOpened(r *results.Record, domains []string) []string {
 	return measure.ProductPagesOpened(r, domains)
 }

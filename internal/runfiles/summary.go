@@ -169,7 +169,7 @@ type SummaryKeyless struct {
 	Incomplete       int      `json:"incomplete"`
 	ReachedFirstCall int      `json:"reached_first_call"`
 	Void             int      `json:"void"`
-	NotRun           int      `json:"not_run"`
+	NotRun           int      `json:"not_run"`    // per planned task and harness cell, the runs it didn't make (an extra run of one cell never makes up for another's)
 	ReachRate        *float64 `json:"reach_rate"` // ReachedFirstCall / Graded; null when none was graded
 	// Covered are the graded runs of the planned task and harness cells, each cell counted up to
 	// its planned runs: extra runs of one task never stand for another's missing ones. Nil when
