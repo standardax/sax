@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -23,6 +24,7 @@ import (
 	"github.com/standardax/sax/internal/saxlock"
 	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/internal/srcscan"
+	"github.com/standardax/sax/ready"
 )
 
 // sax manifest: every case in plain words, for a person to approve, from three sources, each
@@ -163,7 +165,7 @@ func loadReferenceRun(dir, caseID string) *rec.Record {
 func buildCaseManifest(s *Suite, c Case, suiteDir string, src *srcscan.Pkg, lock *saxlock.File, ref *rec.Record) manifest.Case {
 	m := manifest.Case{ID: c.ID, Summary: c.Summary, Skip: c.Skip, Labels: c.Labels, Tags: c.Tags, Pages: c.Pages, Sources: c.Sources,
 		Exclusive: c.Exclusive, Wordings: manifestWordings(c.Wordings), Where: map[string]string{}, OneOff: c.OneOff, KeyOptional: c.KeyOptional,
-		Local: c.Local}
+		Local: c.Local, Ready: readyText(c)}
 	for name, f := range map[string]any{"Drive": c.Drive, "Check": c.Check, "Grade": c.Grade, "Reset": c.World.Reset, "Cleanup": c.World.Cleanup} {
 		if at := manifest.FuncWhere(f, suiteDir); at != "" {
 			m.Where[name] = at
@@ -446,6 +448,66 @@ func worldText(w World, given []string, where map[string]string) manifest.World 
 // notGiven ends a credential's text when Drive gives it neither at Start nor by Handover.
 const notGiven = "; not given to the agent by Drive on empty replies"
 
+// refusalText is a declared refusal in words, for the manifest: every field that decides a match.
+func refusalText(r ready.Refusal) string {
+	scheme := r.Scheme
+	if scheme == "" {
+		scheme = "https"
+	}
+	host := r.Host
+	if r.Port != 0 {
+		host += ":" + strconv.Itoa(r.Port)
+	}
+	body := "an empty body"
+	if r.BodyPattern != "" {
+		body = "a body matching " + strconv.Quote(r.BodyPattern)
+	}
+	return fmt.Sprintf("%d with %s to %s %s://%s%s, the key in %s (%s)", r.Status, body, strings.Join(r.Methods, "|"), scheme, host,
+		strings.Join(r.Paths, "|"), r.Placement, r.Why)
+}
+
+// readyText is a case's Ready declaration in words, for the manifest: "" when it declares nothing,
+// so a case without one reads (and hashes) as it always has.
+func readyText(c Case) string {
+	if c.ReadyOff {
+		return "off: no readiness for its keyless attempts"
+	}
+	e := c.Ready
+	if e == nil {
+		return ""
+	}
+	var parts []string
+	if len(e.Docs) > 0 {
+		parts = append(parts, "docs "+strings.Join(e.Docs, ", "))
+	}
+	if r := e.Request; r != nil {
+		var rs []string
+		if len(r.Endpoints) > 0 {
+			rs = append(rs, "endpoint "+strings.Join(r.Endpoints, " or "))
+		}
+		if r.Host != "" {
+			rs = append(rs, "host "+r.Host)
+		}
+		if r.Auth != "" {
+			rs = append(rs, "auth "+r.Auth)
+		}
+		if len(r.Fields) > 0 {
+			rs = append(rs, "fields "+strings.Join(r.Fields, ", "))
+		}
+		if r.Client != nil {
+			rs = append(rs, "client SDK "+strings.Join(r.Client.SDK, " or "))
+		}
+		parts = append(parts, "request ("+strings.Join(rs, "; ")+")")
+	}
+	if len(e.SDK) > 0 {
+		parts = append(parts, "SDK packages "+strings.Join(e.SDK, ", "))
+	}
+	if len(e.Discovery) > 0 {
+		parts = append(parts, "discovery "+strings.Join(e.Discovery, ", "))
+	}
+	return strings.Join(parts, "; ")
+}
+
 func credentialText(c Credential, given bool) string {
 	var b strings.Builder
 	b.WriteString(c.Name + ": ")
@@ -499,6 +561,15 @@ func credentialText(c Credential, given bool) string {
 	}
 	if c.Live {
 		b.WriteString("; LIVE: real money or real data, run only with -allow-live")
+	}
+	// Only when declared, so a credential without any reads (and hashes) as it always has; before
+	// given, which the manifest's handover note trims.
+	if len(c.Refusals) > 0 {
+		var rs []string
+		for _, r := range c.Refusals {
+			rs = append(rs, refusalText(r))
+		}
+		b.WriteString("; declared refusals: " + strings.Join(rs, "; "))
 	}
 	if given {
 		b.WriteString("; given at the first turn")

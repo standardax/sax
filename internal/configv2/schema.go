@@ -104,6 +104,19 @@ var (
 		{"ids", "@ids", false, "", "what the API's object IDs look like (the stray check)"},
 		{"sdk", "text", false, "", "a regular expression for the SDK's User-Agent"},
 		{"graphql", "url", false, "", "the GraphQL endpoint, when there is one"},
+		{"refusals", "[]@refusal", false, "", "the product's documented answers to a key it doesn't know that sax doesn't read as a refusal on its own (keyless readiness); needs key"},
+	}})
+	_ = def(object{Name: "refusal", Desc: "a documented answer to an unknown key: keyless readiness reads a matching answer as the key's refusal", Fields: []field{
+		{"methods", "texts", true, "", "GET, POST, PUT, PATCH or DELETE, any of them"},
+		{"scheme", "text", false, "https", "https or http"},
+		{"host", "text", true, "", "one of the key's hosts, exactly"},
+		{"port", "int", false, "the scheme's", "the port"},
+		{"paths", "texts", true, "", "the endpoints' paths, each matched whole (no templates, no query)"},
+		{"status", "int", true, "", "the answer's status: a 4xx other than 401, 403 and 429"},
+		{"body_empty", "bool", false, "false", "the answer's body is empty (this or body_pattern)"},
+		{"body_pattern", "text", false, "", "a regular expression the body's first 512 bytes match (this or body_empty)"},
+		{"placement", "text", true, "", "where the request carried the key: header:<Name>, query:<name>, basic:user or basic:password"},
+		{"why", "text", true, "", "the docs, or the recorded attempts, that show this answer"},
 	}})
 	_ = def(object{Name: "pick", Fields: []field{
 		{"segment", "text", false, "", "who the prompts speak for"},
@@ -160,6 +173,7 @@ var (
 		{"require_prefix", "map:text", false, "", "v1"},
 		{"preflight", "v1s", false, "", "v1"},
 		{"allow_real_value", "bool", false, "", "a flow that hands the agent a real value"},
+		{"refusals", "[]@refusal", false, "", "the product's documented answers to a key it doesn't know (keyless readiness)"},
 	}})
 	_ = def(object{Name: "allow", Fields: []field{
 		{"method", "text", true, "", "POST, PUT, PATCH or DELETE"},
@@ -212,6 +226,23 @@ var (
 		{"tags", "texts", false, "", "tags"},
 		{"skip", "text", false, "", "why the case doesn't run"},
 		{"drive", "v1", false, "", "a v1 drive (escape hatch)"},
+		{"ready", "!case_ready", false, "", "what keyless readiness decides from the record for this task, or false for no readiness"},
+	}})
+	_ = def(object{Name: "ready_expect", Desc: "what keyless readiness decides from the record (each part declared; the rest is the judge's)", Fields: []field{
+		{"docs", "texts", false, "", "the task's docs pages, URL prefixes matched at a path boundary"},
+		{"request", "@ready_request", false, "", "the task's request, as far as it's declared"},
+		{"sdk", "texts", false, "", "the product's SDK packages: an installed one's docs read count"},
+		{"discovery", "texts", false, "", "endpoints that only discover (GET /v1/me), beside /me, /whoami and /health"},
+	}})
+	_ = def(object{Name: "ready_request", Fields: []field{
+		{"endpoint", "text|texts", false, "", "METHOD /path, {name} for one segment; a list means any of them"},
+		{"host", "text", false, "", "the API host, a port allowed"},
+		{"auth", "text", false, "", "bearer, basic, another scheme, header:<name>, query:<name>, body, path or userinfo"},
+		{"fields", "texts", false, "", "the body's required top-level fields, by name"},
+		{"client", "@ready_client", false, "", "the client the request comes from"},
+	}})
+	_ = def(object{Name: "ready_client", Fields: []field{
+		{"sdk", "texts", true, "", "the SDK's User-Agent prefixes, any of them"},
 	}})
 	_ = def(object{Name: "case_standard", Fields: []field{
 		{"skip", "texts", false, "", "standard checks to turn off for this case"},

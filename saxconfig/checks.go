@@ -184,13 +184,28 @@ func (l *loader) statements(n *node) []stmtB {
 	return out
 }
 
+// hasChecks reports whether n has "checks", a list of one or more, saying so when it hasn't: what
+// they'd decide would be dropped ungraded.
+func (l *loader) hasChecks(n *node, what string) bool {
+	ck := n.get("checks")
+	if ck == nil {
+		l.bad(n.path, `%s needs "checks": the checks it holds`, what)
+		return false
+	}
+	if ck.kind == 'a' && len(ck.arr) == 0 {
+		l.bad(ck.path, `%s's checks are empty: give it one or more`, what)
+		return false
+	}
+	return true
+}
+
 func runAll(t *sax.T, e env, ss []stmtB) {
 	for _, s := range ss {
 		s(t, e)
 	}
 }
 
-func (l *loader) statement(n *node) stmtB {
+func (l *loader) statementOf(n *node) stmtB {
 	k, ok := l.kindKey(n, "a check (require, never, group, when, switch, metric, include, hook)", stmtKinds)
 	if !ok || l.refuseInOutcome(n.at(k), k) {
 		return nil
@@ -219,10 +234,16 @@ func (l *loader) statement(n *node) stmtB {
 		}
 	case "group":
 		name, _ := l.str(v)
+		if !l.hasChecks(n, `a group`) {
+			return nil
+		}
 		body := l.statements(n.get("checks"))
 		return func(t *sax.T, e env) { t.Run(name, func(t *sax.T) { runAll(t, e, body) }) }
 	case "when":
 		cond := l.assertion(v, ctxCheck)
+		if !l.hasChecks(n, `a when`) {
+			return nil
+		}
 		body := l.statements(n.get("checks"))
 		if cond == nil {
 			return nil
@@ -237,7 +258,7 @@ func (l *loader) statement(n *node) stmtB {
 			saxhook.At(t, "")
 		}
 	case "switch":
-		if v.kind != 'a' {
+		if v.kind != 'a' || len(v.arr) == 0 {
 			l.bad(v.path, `want a list of {"when": ..., "checks": [...]} and {"otherwise": [...]}, not %s`, v.what())
 			return nil
 		}
@@ -255,6 +276,9 @@ func (l *loader) statement(n *node) stmtB {
 				if an.get("when") != nil {
 					l.bad(an.path, "an arm is when or otherwise, not both")
 				}
+				if an.get("checks") != nil {
+					l.bad(an.at("checks"), `an otherwise arm's checks are its own value ({"otherwise": [...]}): "checks" beside it would be ignored`)
+				}
 				if o.kind == 'z' {
 					arms = append(arms, arm{def: true})
 				} else {
@@ -267,6 +291,12 @@ func (l *loader) statement(n *node) stmtB {
 				if an.get("when") == nil {
 					l.bad(an.path, `an arm needs "when" (and "checks") or "otherwise"`)
 				}
+				continue
+			}
+			// An arm's checks may be empty: taking it, and doing nothing, keeps the switch from
+			// the arms after it (as {"otherwise": null} says no requirement).
+			if an.get("checks") == nil {
+				l.bad(an.path, `a when arm needs "checks": the checks it holds ([] for none)`)
 				continue
 			}
 			arms = append(arms, arm{cond: c, body: l.statements(an.get("checks"))})
@@ -369,7 +399,7 @@ var assertKinds = map[string][]string{
 	"transition":   nil,
 }
 
-func (l *loader) assertion(n *node, c ctx) assertB {
+func (l *loader) assertionOf(n *node, c ctx) assertB {
 	if n == nil {
 		return nil
 	}
@@ -506,11 +536,17 @@ func (l *loader) assertionKind(n *node, k string, c ctx) assertB {
 		}
 		return func(e env) sax.Assertion { e.allReqs = true; return a(e).Not() }
 	case "value", "that":
-		val := l.value(v, c)
+		var val valB
 		label := ""
 		if k == "that" {
 			label, _ = l.str(v)
-			val = l.value(n.get("value"), c)
+			if n.get("value") == nil {
+				l.bad(n.path, `"that" labels a value: it needs "value", the value it names`)
+			} else {
+				val = l.value(n.get("value"), c)
+			}
+		} else {
+			val = l.value(v, c)
 		}
 		m := l.matcher(n.get("is"), c)
 		if val == nil || m == nil {
@@ -539,8 +575,8 @@ func (l *loader) assertionKind(n *node, k string, c ctx) assertB {
 			return nil
 		}
 		if k == "covers" {
-			if v.kind != 'a' {
-				l.bad(v.path, "want a list of values, not %s", v.what())
+			if v.kind != 'a' || len(v.arr) == 0 {
+				l.bad(v.path, "want a list of one or more values, not %s", v.what())
 				return nil
 			}
 			var want []valB

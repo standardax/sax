@@ -38,6 +38,9 @@ func GenSchema() []byte {
 	defs.set("go_ahead", newObj("description", "the go-ahead turn's text, false to turn it off, or true for sax's own (a case's, over the top level's false)", "anyOf", []any{
 		newObj("type", "string", "pattern", "\\S", "not", newObj("pattern", "^([yY]([eE][sS])?|[nN][oO]?|[oO]([nN]|[fF][fF])|[tT][rR][uU][eE]|[fF][aA][lL][sS][eE])$")), newObj("type", "boolean"),
 	}))
+	defs.set("case_ready", newObj("description", "false (no readiness for this task) or what keyless readiness decides from the record", "anyOf", []any{
+		newObj("const", false), newObj("$ref", "#/$defs/ready_expect"),
+	}))
 	defs.set("guard", newObj("description", "a preset (read-only, no-production) or a guard", "anyOf", []any{
 		newObj("const", "read-only"),
 		objectSchema("", []field{{"no-production", "@no_production", true, "", "every method to these hosts is blocked"}}),

@@ -3,6 +3,7 @@ package sax
 import (
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runner"
+	"github.com/standardax/sax/ready"
 )
 
 // Host is a host name ("api.example.com"), or a wildcard for its subdomains
@@ -364,6 +365,12 @@ type Credential struct {
 	// where the run reads the value, from any source (a variable, op://, gcpsm://, file://), and the
 	// refusal shows neither the value nor the prefix.
 	RequirePrefix map[string]string
+
+	// Refusals are the product's documented answers to a key it doesn't know that sax doesn't read
+	// as a refusal on its own (an empty 404 from an edge API for an unknown environment key): a
+	// keyless attempt's readiness reads a matching answer as the wall (ready.Refusal; validate
+	// checks each against the credential's Scope and token URL).
+	Refusals []ready.Refusal
 }
 
 // Flow is how a credential becomes authenticated requests.

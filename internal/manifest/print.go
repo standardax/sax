@@ -57,6 +57,9 @@ func printCase(w io.Writer, c Case, ascii bool) {
 	}
 	list(w, "    ", "pages", c.Pages)
 	list(w, "    ", "sources", c.Sources)
+	if c.Ready != "" {
+		fmt.Fprintf(w, "    readiness: %s\n", c.Ready)
+	}
 	wd := c.World
 	fmt.Fprintf(w, "    sandbox: %s\n", wd.Sandbox)
 	if wd.Repo != "" {

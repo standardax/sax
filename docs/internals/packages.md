@@ -370,7 +370,7 @@ needs its row in the table, by hand.
 
 - `apianswer`: 300 lines; imports nothing from the module.
 
-- `checkconfig`: 2.3k lines; imports checkcatalog, checks, crawl, detect, harness, harness/builtin, llm, mcptool, measure, pattern, price, proxy, redact, results, secrets, srcscan, standin, textfmt.
+- `checkconfig`: 2.3k lines; imports checkcatalog, checks, crawl, detect, harness, harness/builtin, llm, mcptool, measure, pattern, price, proxy, ready, redact, results, secrets, srcscan, standin, textfmt.
 
 - `checks`: 2.7k lines; imports apianswer, sax.
 
@@ -560,13 +560,13 @@ needs its row in the table, by hand.
 
 - `internal/verdict`: 1.1k lines; imports nothing from the module.
 
-- `ready`: 1.4k lines; imports apianswer, pattern, query, results, sse, verdict.
+- `ready`: 2.2k lines; imports apianswer, pattern, query, results, sse, verdict.
 
 - `results`: 780 lines; imports proctrace, rec, runfiles, verdict.
 
 - `saxasset`: 510 lines; imports scan.
 
-- `saxconfig`: ~14k lines; imports appfile, bundle, checkconfig, checks, configv2, detect, endpoint, netguard, nocall, preflight, proxy, query, rec, redact, runfiles, sax, saxhook, saxrev, secrets, srcscan, verdict.
+- `saxconfig`: ~14k lines; imports appfile, bundle, checkconfig, checks, configv2, detect, endpoint, netguard, nocall, preflight, proxy, query, ready, rec, redact, runfiles, sax, saxhook, saxrev, secrets, srcscan, verdict.
 
 - `saxtest`: 340 lines; imports manifest, results, sax, saxhook, suite, verdict.
 

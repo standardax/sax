@@ -230,6 +230,7 @@ func (l *loader) readCredentials(n *node) {
 		if pf := cn.get("preflight"); pf != nil {
 			l.preflights[name] = l.readPreflight(pf, c)
 		}
+		c.Refusals = l.readRefusals(cn.get("refusals"), c)
 		l.creds[name] = c
 		l.credOrd = append(l.credOrd, name)
 	}

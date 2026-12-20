@@ -5,6 +5,7 @@ const CodeHarnessUnknown untyped string = "harness-unknown"
 const CodeInvalid untyped string = "invalid"
 const CodeKeyShape untyped string = "key-shape"
 const CodePrompt untyped string = "prompt"
+const CodeReadyUnread untyped string = "ready-unread"
 const DefaultClosing untyped string = "Run the code and tell me the result."
 const FromDefault untyped string = "default"
 const H2HBare untyped string = "V-H2H-BARE"
@@ -88,6 +89,7 @@ type Config (not comparable) struct
 	method (*T) Prompt(Task, string) Prompt
 	method (*T) PromptWarnings(...string) []Problem
 	method (*T) Prompts() []Prompt
+	method (*T) ReadyWarnings() []Problem
 	method (*T) RunLimits() LimitsConf
 	method (*T) Seeds() []string
 	method (*T) StandIn() string
@@ -111,6 +113,7 @@ type Cred (not comparable) struct
 	Live bool `json:"live,omitempty"`
 	Placement []string `json:"placement,omitempty"`
 	Preflight *[]PreflightConf `json:"preflight,omitempty"`
+	Refusals []ready.Refusal `json:"refusals,omitempty"`
 type Estimate (not comparable) struct
 	Tasks float64
 	TaskCap float64
@@ -299,8 +302,15 @@ type Task (not comparable) struct
 	Expect *Expect `json:"expect,omitempty"`
 	Outcome encoding/json/jsontext.Value `json:"outcome,omitempty"`
 	Exclusive []string `json:"exclusive,omitempty"`
+	Ready *TaskReady `json:"ready,omitempty"`
 	method (T) HasOutcome() bool
+	method (T) ReadyExpect() *ready.Expect
 	method (T) RunsIn(string) bool
+type TaskReady (not comparable) struct
+	Off bool
+	Expect ready.Expect
+	method (T) MarshalJSON() ([]byte, error)
+	method (*T) UnmarshalJSON([]byte) error
 type Version (comparable) struct
 	Header string `json:"header"`
 	Value string `json:"value"`

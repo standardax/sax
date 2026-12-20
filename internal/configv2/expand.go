@@ -378,12 +378,14 @@ func (e *expander) expand() *obj {
 		if cred != nil {
 			// The API's key: a problem in its credential points at api.key.
 			e.mark(fmt.Sprintf("/credentials/%d", len(creds)), cmp.Or(a.Get("key"), a))
+			e.markTree(fmt.Sprintf("/credentials/%d/refusals", len(creds)), a.Get("refusals"))
 			creds = append(creds, cred)
 		}
 	}
 	for i, k := range itemsOf(r.Get("keys")) {
 		if c := e.key(k); c != nil {
 			e.mark(fmt.Sprintf("/credentials/%d", len(creds)), k)
+			e.markTree(fmt.Sprintf("/credentials/%d/refusals", len(creds)), k.Get("refusals"))
 			creds = append(creds, c)
 		}
 		_ = i
@@ -638,6 +640,9 @@ func (e *expander) api(a *Node) (*obj, *obj) {
 		if len(itemsOf(e.root.Get("keys"))) == 0 {
 			e.d.errAt(a, "V-REQUIRED", "api names no key, and keys lists none", "add api's key, secret and class, or list the credentials in keys")
 		}
+		if rs := a.Get("refusals"); rs != nil {
+			e.d.errAt(rs, "V-REQUIRED", "api.refusals are the api key's, and api names no key", "add api's key, secret and class, or put the refusals on the key in keys")
+		}
 		return api, nil
 	}
 	if key == nil {
@@ -674,6 +679,9 @@ func (e *expander) api(a *Node) (*obj, *obj) {
 	}
 	if text(class) == "live" {
 		cred.set("live", true)
+	}
+	if rs := a.Get("refusals"); rs != nil {
+		cred.set("refusals", typed(rs, "[]@refusal"))
 	}
 	e.keys["key"] = &keyInfo{name: "key", role: "agent", scope: hosts, at: a, parts: []string{"key"}, place: map[string][]string{"key": place}, fromAPI: true}
 	e.keyOrder = append(e.keyOrder, "key")
