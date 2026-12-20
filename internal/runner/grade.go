@@ -63,18 +63,12 @@ func (r *run) gradeRun(name string, s ExecSpec) {
 	// comes during it is this command's own, each command's apart from the one before.
 	// Once a grading command has run, what came since it ended is its leftovers' (a process it
 	// started), not the session's: those go with it.
+	// Each is placed by when it arrived (placeLate): the proxy writes a line when a request ends, so
+	// a call the session left in flight can land here, and belongs to the session all the same.
 	harness, other, err := r.newRequests()
 	r.gradeReadFailed(err)
-	other = r.lateExercise(other)
-	if prev, ok := r.rec.Graded[r.lastGraded]; ok && r.lastGraded != "" {
-		for _, q := range other {
-			q.Source = "grade"
-			prev.Requests = append(prev.Requests, q)
-		}
-		r.rec.Graded[r.lastGraded] = prev
-		other = nil
-	}
-	r.addRequests(append(harness, other...))
+	r.addRequests(harness)
+	r.placeLate(r.lateExercise(other))
 	dir := s.Dir
 	if dir == "" {
 		dir = AgentDir(r.spec.RepoGit)
@@ -82,6 +76,7 @@ func (r *run) gradeRun(name string, s ExecSpec) {
 	argv, ctx, cancel := withExecTimeout(r.ctx, s.Argv, s.Timeout)
 	defer cancel()
 	began := time.Now()
+	r.gradeStarts = append(r.gradeStarts, gradeStart{name: name, at: began.Sub(r.rec.Started)})
 	res, err := exec(ctx, argv, sandbox.ExecOptions{Env: env, Dir: dir, Stdin: []byte(s.Stdin)})
 	gr := rec.GradeResult{ExitCode: res.ExitCode, Stdout: string(res.Stdout), Stderr: string(res.Stderr)}
 	if res.Truncated {
@@ -107,15 +102,11 @@ func (r *run) gradeRun(name string, s ExecSpec) {
 	} else {
 		r.readGradeChecks(name, checks, exec, &gr)
 	}
+	r.rec.Graded[name] = gr
 	harness, own, err := r.newRequests()
 	r.gradeReadFailed(err)
 	r.addRequests(harness)
-	own = r.lateExercise(own)
-	for _, q := range own {
-		q.Source = "grade"
-		gr.Requests = append(gr.Requests, q)
-	}
-	r.rec.Graded[name] = gr
+	r.placeLate(r.lateExercise(own))
 	r.lastGraded = name
 }
 

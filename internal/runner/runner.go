@@ -318,9 +318,12 @@ type run struct {
 	mailOnce   sync.Once // stopMail
 	mail       mailState
 	// sidecars are the run's sidecars (inboxes', the browser), started before Reset; nil for none.
-	sidecars     sandbox.Sidecars
-	oomKills     int       // the agent's container's OOM kills already noted (noteOOM)
-	lastGraded   string    // the last grading command that ran, whose leftovers' requests are its own
+	sidecars   sandbox.Sidecars
+	oomKills   int    // the agent's container's OOM kills already noted (noteOOM)
+	lastGraded string // the last grading command that ran, whose leftovers' requests are its own
+	// gradeStarts are the grading commands in the order they started, each with its start's offset
+	// from the run's start: a request is placed by when it arrived (placeLate).
+	gradeStarts  []gradeStart
 	collecting   bool      // collect is running: r.ctx is its bounded, detached context (detached)
 	sidecarsOnce sync.Once // stopSidecars
 	browserPass  string    // the browser's proxy password (browser.go)

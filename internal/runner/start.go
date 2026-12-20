@@ -2,6 +2,7 @@ package runner
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -766,18 +767,51 @@ func (r *run) addRequests(qs []rec.Request) {
 
 // lateRequests takes the lines the proxy wrote after the session's requests were taken and the
 // sandbox stopped: the harness's own (Codex's plugin sync, ending after the turn) go in the record
-// beside the rest of its traffic; anything else is only noted, since the session it would belong
-// to is already graded.
+// beside the rest of its traffic; the rest are placed by when they arrived (placeLate), so a call
+// still in flight when the session's requests were taken (the proxy writes a line when a request
+// ends) is in the record a Never reads, before the run is judged.
 func (r *run) lateRequests() {
 	if !r.collected {
 		return
 	}
-	harness, other, _ := r.newRequests() // the session is graded: a failed read is only noted
+	harness, other, _ := r.newRequests() // a failed read is only noted
 	r.addRequests(harness)
-	other = r.lateExercise(other)
-	if len(other) > 0 {
-		r.notes = append(r.notes, fmt.Sprintf("%d request(s) reached the proxy after the session's were recorded: they're in proxy/out/requests.jsonl, not the record", len(other)))
+	if n := r.placeLate(r.lateExercise(other)); n > 0 {
+		r.notes = append(r.notes, fmt.Sprintf("%d request(s) of the session's reached the proxy's record after the sandbox stopped (in flight when its requests were taken): they're in the record", n))
 	}
+}
+
+// gradeStart is a grading command's name and its start's offset from the run's start.
+type gradeStart struct {
+	name string
+	at   time.Duration
+}
+
+// placeLate puts requests the proxy recorded after the record last took its requests where they
+// belong by arrival (rec.Request.At): one that arrived before the first grading command started
+// (or, with none, any) is the session's, added to the record and noted; one that arrived while a
+// grading command ran, or after it (what it left running), is that command's. It returns how many
+// were the session's.
+func (r *run) placeLate(qs []rec.Request) int {
+	var session []rec.Request
+	for _, q := range qs {
+		i := len(r.gradeStarts) - 1
+		for i >= 0 && r.gradeStarts[i].at > q.At {
+			i--
+		}
+		if i < 0 {
+			session = append(session, q)
+			continue
+		}
+		name := r.gradeStarts[i].name
+		gr := r.rec.Graded[name]
+		q.Source = "grade"
+		gr.Requests = append(gr.Requests, q)
+		slices.SortStableFunc(gr.Requests, func(a, b rec.Request) int { return cmp.Compare(a.At, b.At) })
+		r.rec.Graded[name] = gr
+	}
+	r.addRequests(session)
+	return len(session)
 }
 
 // prepareTurn is the turn name, and the source, of requests made while Spec.Prepare ran, before
