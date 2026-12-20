@@ -2,8 +2,8 @@ package measure
 
 import (
 	"os"
-	"strings"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/standardax/sax/internal/rec"

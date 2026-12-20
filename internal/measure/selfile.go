@@ -235,7 +235,6 @@ func (f *SelectionDraft) noteRun(root, caseID, harness, dir string, res Result, 
 		f.ran = map[string]bool{}
 	}
 	f.ran[caseID+"\x00"+harness] = true
-	WarnHarnessBlocked(os.Stderr, dir, res.Record)
 	if why := refusal(err); why != "" {
 		f.Skipped = append(f.Skipped, SelSkip{Case: caseID, Harness: harness, Kind: SkipRefused, Reason: why})
 		return

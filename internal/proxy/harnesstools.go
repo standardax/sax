@@ -36,6 +36,10 @@ var (
 		"retrieval": "retrieval", "enterprisewebsearch": "enterprise_web_search", "enterprise_web_search": "enterprise_web_search"}
 )
 
+// searchModelRE is a model that searches the web on every call with no tool declared: OpenAI's
+// search models (gpt-4o-search-preview, gpt-5-search-api), Perplexity's sonar.
+var searchModelRE = regexp.MustCompile(`(^|[-/])search([-_]|$)|(^|/)sonar`)
+
 // anthropicToolRE is an Anthropic server tool type: its name and version date (web_search_20250305).
 var anthropicToolRE = regexp.MustCompile(`^([a-z_]+?)_(\d{8})$`)
 
@@ -132,16 +136,21 @@ func providerTools(meter string, f map[string]json.RawMessage) []string {
 		if meter == MeterOpenAIResponses && set("prompt") {
 			add("openai:stored_prompt") // a stored prompt can carry its own tools
 		}
+		var model string
+		json.Unmarshal(f["model"], &model)
+		if searchModelRE.MatchString(strings.ToLower(model)) {
+			add(api + "search_model") // a model that searches on every call, with no tool declared
+		}
 		if meter == MeterOpenAIChat {
-			for _, k := range []string{"web_search_options", "plugins"} {
+			// OpenRouter's: web search options, plugins (its web plugin), fallback models and presets,
+			// which can carry either, and a model variant (":online" searches).
+			for _, k := range []string{"web_search_options", "plugins", "models", "preset"} {
 				if set(k) {
 					add("chat:" + k)
 				}
 			}
-			var model string
-			json.Unmarshal(f["model"], &model)
-			if strings.Contains(model, ":online") {
-				add("chat:online")
+			if strings.Contains(model, ":") || strings.HasPrefix(model, "@") {
+				add("chat:model_variant")
 			}
 		}
 	case MeterGemini:

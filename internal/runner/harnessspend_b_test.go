@@ -110,3 +110,18 @@ func TestHarnessKeyOnAndOff(t *testing.T) {
 		}
 	}
 }
+
+// A run with web search off allows no provider tool when its harness can turn its search off
+// (Claude Code), but keeps agy's: agy has no switch, and its calls still declare its search.
+func TestProviderToolsWithSearchOff(t *testing.T) {
+	for _, c := range []struct {
+		harness string
+		off     bool
+		want    int
+	}{{"claude-code", false, 1}, {"claude-code", true, 0}, {"agy", true, 1}, {"codex", false, 0}} {
+		r := &run{spec: Spec{Harness: c.harness, NoWebSearch: c.off}, h: lookupHarness(c.harness)}
+		if got := r.providerTools(); len(got) != c.want {
+			t.Errorf("%s search off %v: %v", c.harness, c.off, got)
+		}
+	}
+}

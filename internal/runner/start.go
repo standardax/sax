@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	harnessapi "github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
@@ -966,9 +967,10 @@ func (r *run) checkRecordError(ctx context.Context) {
 }
 
 // providerTools are the provider-side tools the run's harness calls may declare: its own
-// (harness.Def.ProviderTools), none when the run turns its web search off (NoWebSearch).
+// (harness.Def.ProviderTools), none when the run turns its web search off (NoWebSearch) and the
+// harness can turn it off (agy can't: its calls still declare its search).
 func (r *run) providerTools() []string {
-	if r.spec.NoWebSearch {
+	if r.spec.NoWebSearch && harnessapi.WebSearch(r.spec.Harness, true) == "off" {
 		return nil
 	}
 	return r.h.ProviderTools

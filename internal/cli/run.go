@@ -285,6 +285,7 @@ func runCase(ctx context.Context, s *suite.Suite, ref suite.CaseRef, o RunOption
 	if err == nil {
 		if res.Record != nil {
 			warnUnregistered(os.Stderr, o.RunDir, res.Record.UnrecognizedSecrets)
+			measure.WarnHarnessBlocked(os.Stderr, o.RunDir, res.Record)
 		}
 		err = putRun(ctx, o.Store, o.RunDir, runDir, res.Unredacted)
 	}
