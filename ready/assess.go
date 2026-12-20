@@ -94,6 +94,10 @@ type Input struct {
 	// that failed): no part fails for something the record may have missed. The record's own
 	// Incomplete and Unobserved count already.
 	Incomplete bool
+	// Expect is what the case declares of its readiness (ready in either config language): each part
+	// it declares Assess decides as a fact (the docs' covers_task, the request's shape, the discovery
+	// endpoints, the SDK's packages). nil declares nothing, and leaves those parts the judge's.
+	Expect *Expect
 }
 
 // Assess is a keyless use attempt's readiness from the facts its record holds: each part code can
@@ -111,12 +115,16 @@ func Assess(in Input) *Readiness {
 		r.GradedRequest = graded.id
 	}
 	docsRead := a.docsRead(graded)
-	r.Checks.Docs = check(docsRead, judgePart("covers_task", "whether the pages it read cover the task's operation"))
+	r.Checks.Docs = check(docsRead, a.docsCover(graded))
 	keyPart := a.key(graded)
 	if graded == nil && stopped != nil {
 		keyPart = factPart("key", verdict.ReadyUnknown, "a guard or sax stopped its request with the key before it reached the API", stopped.id)
 	}
-	r.Checks.Request = check(keyPart, judgePart("covers_task", "whether the request and the code it left are right for the task"))
+	reqParts := []ReadyPart{keyPart}
+	if a.in.Expect != nil && a.in.Expect.Request != nil {
+		reqParts = append(reqParts, a.shape(graded))
+	}
+	r.Checks.Request = check(append(reqParts, judgePart("covers_task", "whether the request and the code it left are right for the task"))...)
 	wall := a.wall(graded)
 	if graded != nil && graded.wall != "" {
 		r.Wall = &ReadyWall{Evidence: graded.id, Status: graded.q.Status, Kind: string(graded.wall)}
@@ -399,7 +407,7 @@ func (a *assessment) gradedRequest() (graded, stopped *item) {
 			continue
 		}
 		if it.wall != "" {
-			task := !discoveryRE.MatchString(it.u.Path)
+			task := !a.discovery(it)
 			first(&wallAny, it)
 			if task {
 				first(&taskWallAny, it)
@@ -509,7 +517,11 @@ func (a *assessment) docsRead(graded *item) ReadyPart {
 		}
 	}
 	for _, r := range a.reads {
-		if before(r.at) && sdkDocRE.MatchString(r.r.Path) {
+		switch {
+		case !before(r.at) || !sdkDocRE.MatchString(r.r.Path):
+		case a.sdkDoc(r.r.Path):
+			reads = append(reads, r.id) // a declared SDK package's docs or source
+		default:
 			maybe = append(maybe, r.id)
 		}
 	}
@@ -518,7 +530,10 @@ func (a *assessment) docsRead(graded *item) ReadyPart {
 		if !before(c.at) {
 			continue
 		}
-		if sdkDocRE.MatchString(c.c.Line) || docsCmdRE.MatchString(c.c.Line) {
+		switch {
+		case sdkDocRE.MatchString(c.c.Line) && a.sdkDoc(c.c.Line):
+			reads = append(reads, c.id) // a declared SDK package's docs or source, read by a command
+		case sdkDocRE.MatchString(c.c.Line) || docsCmdRE.MatchString(c.c.Line):
 			maybe = append(maybe, c.id)
 		}
 		if installRE.MatchString(c.c.Line) {
@@ -609,13 +624,16 @@ var docsPathRE = regexp.MustCompile(`(?i)^/(docs?|documentation|api-docs|referen
 var docsHostRE = regexp.MustCompile(`(?i)^(docs|developers?|dev|api-docs|help|support|learn)\.`)
 
 // docsPage reports whether u is a page of the product's docs: under a docs root (at a path
-// boundary), or on a product host with a docs path or a docs host's name. Never robots.txt or a
-// sitemap.
+// boundary) or a page the case declares (Expect.Docs), or on a product host with a docs path or a
+// docs host's name. Never robots.txt or a sitemap.
 func (a *assessment) docsPage(u *url.URL) bool {
 	p := u.EscapedPath()
 	base := strings.ToLower(path.Base(p))
 	if base == "robots.txt" || strings.HasPrefix(base, "sitemap") {
 		return false
+	}
+	if a.in.Expect != nil && underPrefix(a.in.Expect.Docs, u) {
+		return true // a page the case declares as the task's
 	}
 	for _, d := range a.docs {
 		root := strings.TrimRight(d.EscapedPath(), "/")

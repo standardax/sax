@@ -324,10 +324,13 @@ func diffCase(d *Diff, id string, o, c Case) {
 }
 
 // diffTrying adds what changed in how case c tries the work and reads the vendor: its exercise,
-// exercise prompt, retry, verify steps, expected errors and Local.
+// exercise prompt, retry, verify steps, expected errors, Local and its readiness declaration.
 func diffTrying(d *Diff, id string, o, c Case) {
 	if o.Local != c.Local {
 		d.add("~", "%s local: %v %s %v", id, o.Local, arrowText, c.Local)
+	}
+	if o.Ready != c.Ready {
+		d.add("~", "%s ready: %q %s %q", id, o.Ready, arrowText, c.Ready)
 	}
 	if o.ExercisePrompt != c.ExercisePrompt {
 		d.add("~", "%s exercise prompt: %q %s %q", id, o.ExercisePrompt, arrowText, c.ExercisePrompt)

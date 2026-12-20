@@ -89,7 +89,8 @@ var formTypes = map[string]map[string]string{
 		"guard_tests": "[]#guard test", "sandbox": "string", "inbox_provider": "string", "reference_lib": "string", "run_objects": "[]#run object",
 		"suite_version": "integer"},
 	"pattern":             {"url": "string", "query": "matcherMap", "except": "#patterns"},
-	"credential":          {"name": "string", "secrets": "stringMap", "agent_env": "stringMap", "agent_template": "stringMap", "placement": "stringsMap", "placeholder_like": "stringMap", "scope": "#patterns", "flow": "#flowAny", "live": "boolean", "require_prefix": "stringMap", "preflight": "[]#preflight check"},
+	"credential":          {"name": "string", "secrets": "stringMap", "agent_env": "stringMap", "agent_template": "stringMap", "placement": "stringsMap", "placeholder_like": "stringMap", "scope": "#patterns", "flow": "#flowAny", "live": "boolean", "require_prefix": "stringMap", "preflight": "[]#preflight check", "refusals": "[]#refusal"},
+	"refusal":             {"methods": "nonEmptyStrings", "scheme": "string", "host": "string", "port": "integer", "paths": "nonEmptyStrings", "status": "integer", "body_empty": "boolean", "body_pattern": "string", "placement": "string", "why": "string"},
 	"preflight check":     {"name": "string", "method": "string", "url": "string", "headers": "stringMap", "basic": "#preflight basic", "json": "any", "expect": "integers", "require": "[]#preflight condition", "why": "string"},
 	"preflight basic":     {"user": "string", "password": "string"},
 	"preflight condition": {"path": "string", "eq": "any", "gt": "number", "gte": "number", "lt": "number", "lte": "number", "present": "true", "absent": "true", "contains": "string"},
@@ -107,7 +108,10 @@ var formTypes = map[string]map[string]string{
 	"case": {"id": "string", "summary": "string", "labels": "stringMap", "tags": "strings", "pages": "strings", "sources": "strings",
 		"exclusive": "strings", "one_off": "boolean", "key_optional": "boolean", "local": "boolean", "skip": "string", "reference": "string", "grading": "string", "world": "#world", "limits": "#limits",
 		"wordings": "[]#wording", "drive": "#drive", "grade": "[]#grade", "define": "object", "checks": "#checks", "verdicts": "#case verdicts", "outcome": "#outcome",
-		"exercise": "#exercise", "verify": "[]#verify step", "criteria": "string", "expect": "#case expect", "retry": "#assertion"},
+		"exercise": "#exercise", "verify": "[]#verify step", "criteria": "string", "expect": "#case expect", "retry": "#assertion", "ready": "#caseReady"},
+	"case ready":            {"docs": "strings", "request": "#ready request", "sdk": "strings", "discovery": "strings"},
+	"ready request":         {"endpoint": "string|strings", "host": "string", "auth": "string", "fields": "strings", "client": "#ready client"},
+	"ready client":          {"sdk": "nonEmptyStrings"},
 	"exercise":              {"run": "#exercise run", "prompt": "string"},
 	"exercise run":          {"start": "strings", "ready": "#exercise ready", "requests": "[]#exercise request", "settle": "#exercise settle", "app_state": "strings"},
 	"exercise ready":        {"get": "string", "within": "number"},
@@ -192,6 +196,7 @@ var formTypes = map[string]map[string]string{
 // requiredKeys are the keys a form must have.
 var requiredKeys = map[string][]string{
 	"config": {"product", "domains", "home", "docs"}, "credential": {"name"}, "guard": {"name"}, "preflight check": {"name", "url"}, "preflight condition": {"path"},
+	"refusal": {"methods", "host", "paths", "status", "placement", "why"}, "ready client": {"sdk"},
 	"wording": {"id", "text"}, "case": {"id", "wordings", "checks"}, "grade": {"name", "command"}, "step": {"name"},
 	"test": {"name", "case", "expect"}, "guard test": {"guard", "blocks"}, "follow-up": {"if"},
 	"pick": {"id", "prompts"}, "peer": {"name"},
@@ -375,6 +380,7 @@ func genSchema() map[string]any {
 	}
 	defs["patterns"] = map[string]any{"anyOf": []any{ty("string"), ty("#pattern"), map[string]any{"type": "array", "items": map[string]any{"anyOf": []any{ty("string"), ty("#pattern")}}}}}
 	defs["patternsTable"] = map[string]any{"type": "object", "additionalProperties": ty("#patterns")}
+	defs["caseReady"] = map[string]any{"anyOf": []any{map[string]any{"const": false}, ty("#case ready")}}
 	defs["flowAny"] = map[string]any{"anyOf": []any{map[string]any{"enum": []any{"static", "signing"}}, ty("#flow")}}
 	defs["charges"] = map[string]any{"anyOf": []any{ty("[]#charge"), object(map[string]any{"use": ty("string")}, []string{"use"})}}
 	defs["docsSources"] = map[string]any{"anyOf": []any{ty("string"), map[string]any{"type": "array", "items": map[string]any{"anyOf": []any{ty("string"), ty("#docs source")}}}}}

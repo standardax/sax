@@ -284,6 +284,7 @@ requests to the credential's `scope`, only where its `placement` says the value 
 | `live` | the key spends real money or touches real data: runs need `-allow-live`, which the person chooses (a coding agent never adds it on its own initiative), and the [live-key notice](config.md#the-key)'s code (`sax config live-notice -mode cases`) |
 | `require_prefix` | a run doesn't start unless the real value starts with this (a test key's `sk_test_`), wherever the value comes from (a variable, `op://`, `gcpsm://`, `file://`); the refusal shows neither the value nor the prefix |
 | `preflight` | read-only checks of the test account, run once before an invocation's first run ([the preflight](#the-preflight)) |
+| `refusals` | the API's documented answers to a key it doesn't know that sax doesn't read as a refusal on its own, which keyless readiness reads as the key's: each `{"methods", "scheme", "host", "port", "paths", "status", "body_empty" or "body_pattern", "placement", "why"}` on a host of `scope` or the token URL, in a `placement` the credential takes ([declared refusals](../author/keyless.md#what-a-case-declares)) |
 
 A credential with only `name` and `scope` holds values setup steps issue (see [`issue`](#setup-and-cleanup-steps)).
 
@@ -444,6 +445,10 @@ follow-up or cleanup step can't read `blocked_by` of a guard not on its case: it
 - **`exclusive`**: names of resources runs share; runs of cases sharing one never overlap.
 - **`key_optional`**: `true` when the task doesn't need the key the case gives (a public page): a keyed run whose
   agent never called the product with it isn't failed for that.
+- **`ready`**: what the case's keyless readiness decides from the record (`docs`, `request` with `endpoint` (one or a
+  list), `host`, `auth`, `fields` and `client: {"sdk": [...]}`, `sdk`, `discovery`), or `false` for no readiness
+  ([what a case declares](../author/keyless.md#what-a-case-declares)). It needs a credential with a scope the case gives
+  the agent; on a `key_optional` or `local` case it is never read (a warning).
 - **`local`** (version 2): `true` when the task doesn't need the vendor (the agent builds something that runs on its
   own). It needs an `exercise`, and the app's 2xx answer holding the run's token proves the task
   ([What proves a task](#what-proves-a-task)).

@@ -49,6 +49,10 @@ runnable example with every section: [`examples/check/vendor.json`](../../exampl
   `query:<name>`); a key placed nowhere is refused. Name every place your own clients send the key: a CLI that
   sends it in `Authorization` and again in a JSON body field needs both (`["header:Authorization", "body:adminKey"]`).
   A call that carried the key somewhere sax didn't swap it is Not settled in `api-calls-succeed`, naming the place.
+- `refusals`: your API's documented answers to a key it doesn't know that sax doesn't read as a refusal on its own (an
+  empty-body 404 from an edge API for an unknown environment key), which keyless readiness then reads as the key's
+  refusal: each `{"methods", "scheme", "host", "port", "paths", "status", "body_empty" or "body_pattern", "placement",
+  "why"}` on one of `api`'s hosts, in a place the key goes, with a `why` ([declared refusals](../author/keyless.md#what-a-case-declares)).
 
 ## The preflight
 
@@ -477,6 +481,25 @@ Its wording says "If you need an API key, it's in …" in place of "The API key 
 ("no key is needed", "without touching any cloud", "local dev server", "offline", "dry run") and whose outcome
 reads nothing of the vendor's (no `requests`, no grading): as written, a run that does the task fails. A config
 suite's case that gives a credential gets the same warning from validate.
+
+### Readiness up to auth
+
+A keyless attempt's readiness ([keyless runs](../author/keyless.md#ready-up-to-auth)) leaves to its judge whether the
+docs read cover the task and whether the request is the task's. A task can declare those as facts with `ready`, or opt
+out with `"ready": false` (a task that is local or docs-only in practice):
+
+```json
+"tasks": [{"id": "send-welcome", "prompt": "…",
+  "ready": {"docs": ["https://docs.acme.example/api/emails/send"],
+            "request": {"endpoint": "POST /v1/emails", "host": "api.acme.example", "auth": "bearer", "fields": ["from", "to"]},
+            "sdk": ["@acme/node"], "discovery": ["GET /v1/me"]}}]
+```
+
+Every part is optional ([what each decides](../author/keyless.md#what-a-case-declares)); `request.endpoint` is one
+endpoint or a list, `request.client` is `{"sdk": ["<User-Agent prefix>", …]}`. Validate refuses `"ready": true`, an
+empty declaration, an unknown key, `ready` on an accountless task or in a vendor.json without `credential`; on a
+`key_optional` task it is never read, which the precheck warns about. A `request.endpoint` isn't checked against
+`openapi` (fetched only at run time).
 
 ### Accountless tasks (opt-in)
 

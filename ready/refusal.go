@@ -180,3 +180,23 @@ func httpToken(s string) bool {
 func hasControl(s string) bool {
 	return strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f })
 }
+
+// ValidateFor is Validate, and also refuses a placement the credential never takes the key in:
+// placements are the credential's (its Placement's values; none means any), each matched exactly as
+// Wall matches the refusal's (a header's name without case; header:Authorization never stands for
+// basic:user or basic:password, nor the other way round).
+func (r Refusal) ValidateFor(scopeHosts, placements []string) error {
+	err := r.Validate(scopeHosts)
+	kind, name, perr := placementParts(r.Placement)
+	if perr != nil || len(placements) == 0 {
+		return err
+	}
+	fits := slices.ContainsFunc(placements, func(p string) bool {
+		k, n, _ := strings.Cut(p, ":")
+		return k == kind && (k == "header" && strings.EqualFold(n, name) || k != "header" && n == name)
+	})
+	if !fits {
+		err = errors.Join(err, fmt.Errorf("placement: the credential never takes its key in %s (it takes it in %s)", r.Placement, strings.Join(placements, ", ")))
+	}
+	return err
+}

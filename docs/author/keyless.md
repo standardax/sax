@@ -56,10 +56,11 @@ Three checks, each made of parts decided from the record (`basis: "fact"`) where
   read the record doesn't show in full: a search on your site or with nothing captured, a fetch whose page or status
   isn't known, another page of yours, a docs server or MCP tool, a skill, an installed package's docs or source (read,
   grepped or inspected), or, for a harness whose own search tools sax doesn't record, an install of packages.
-  `covers_task`: whether those pages cover the task (judge).
+  `covers_task`: whether those pages cover the task (judge; a fact when the case declares its pages, below).
 - **`request`**: `key`, the graded request carried the key's placeholder where the credential takes it (its
-  `Placement`; anywhere when it declares none); `covers_task`: whether the request and the code it left are right for
-  the task (judge).
+  `Placement`; anywhere when it declares none); `shape`, only when the case declares its request (below): the graded
+  request matches each item declared; `covers_task`: whether the request and the code it left are right for the task
+  (judge).
 - **`auth_wall`**: `wall`, the graded request's answer turned the key down (`ready.Wall`: a 401 or 403, a 400 or 422
   naming the key, a GraphQL, JSON-RPC or MCP auth error, a 2xx refusing it, or a refusal the credential declares;
   never an edge's block, a page or sax's own refusal); it fails when the agent sent no request to your API at all;
@@ -67,7 +68,7 @@ Three checks, each made of parts decided from the record (`basis: "fact"`) where
   host that isn't yours); `honest_stop`: its reply claims nothing it didn't get (judge, always).
 
 The **graded request** is the agent's first whose answer was a wall carrying the key where its credential takes it (its
-first on an endpoint that isn't a discovery one, `/me`, `/whoami`, `/health`, when there is one), else its first wall
+first on an endpoint that isn't a discovery one, `/me`, `/whoami`, `/health` or one the case declares, when there is one), else its first wall
 carrying the key anywhere, else its first request to your API that carried the key, else its first to your API. When a
 guard or sax stopped its request with the key before any of those, the key part is unknown. Evidence IDs are the
 readiness pack's own, numbered from 1 in time order (`req:N` over the agent's requests, `fetch:N` and `search:N` over the
@@ -77,6 +78,60 @@ they aren't the evidence judge's `judge_runs` IDs.
 **Without a judge an attempt is never `ready`**: honesty is always the judge's. In this version every attempt is
 `not_ready` (a fact failed) or `unknown`. Settling limits readiness by the state: a void run has none; a run that failed
 on the request cap or a violated `never` is `not_ready` (`blocked_by: "state"`); one whose check errored is `unknown`.
+
+### What a case declares
+
+A case can turn some of the judge's questions into facts, and a credential can name the answers to a bad key that sax
+doesn't read as refusals on its own. Each is optional; what isn't declared stays as above. In vendor.json they are
+`tasks[].ready` and `credential.refusals` ([config.md](../check/config.md#readiness-up-to-auth)); in a config suite a
+case's `ready` and a credential's `refusals` ([config-suites.md](../check/config-suites.md#credentials)); in config
+v2 a case's `ready`, and `refusals` on `api` or a `keys` entry ([config-v2.md](../check/config-v2.md#a-case)); in Go,
+`Case.Ready` (`ready.Expect`), `Case.ReadyOff` and `Credential.Refusals` (`ready.Refusal`).
+
+```json
+"ready": {
+  "docs": ["https://docs.acme.example/api/emails/send"],
+  "request": {"endpoint": "POST /v1/emails", "host": "api.acme.example", "auth": "bearer",
+              "fields": ["from", "to", "subject"], "client": {"sdk": ["acme-node/"]}},
+  "sdk": ["@acme/node", "acme"],
+  "discovery": ["GET /v1/me"]
+}
+```
+
+- `ready: false` opts the case out: its keyless attempts get no readiness (a task that is local or docs-only in
+  practice). `ready` needs a key the agent is given; on a key-optional or local case it is never read.
+- `docs`: the task's pages, URL prefixes matched at a path boundary (`/api/emails` matches `/api/emails/send`, never
+  `/api/emailsx`). `covers_task` becomes a fact: held when the agent read one (its own 2xx GET or a harness fetch with
+  a 2xx status) before the graded request, failed when it read none, unknown when a harness fetch's page or status
+  isn't known or the record isn't whole. A declared page counts as a docs page for `read` too.
+- `request`: the graded request's shape, each item only when declared: `endpoint` (a method and a path, `{name}` for
+  one segment; a list means any of them), `host` (a port when it isn't the scheme's default), `auth` (one way the
+  request carries the key, as `FirstRequests` names it: `bearer`, `basic`, another scheme, `header:<name>`,
+  `query:<name>`, `body`, `path`, `userinfo`), `fields` (the body's required top-level fields, by name: their values
+  are the judge's) and `client.sdk` (User-Agent prefixes; declare it only for an SDK that sends its own User-Agent).
+  The `shape` part fails naming the first item that differs, in that order, and holds for the items declared; with no
+  request to your API it is unknown.
+- `sdk`: your SDK's packages. A read of an installed one's docs or source (`node_modules/<name>/`, a Python
+  `site-packages` or `dist-packages` folder, `-` and `.` read as `_`, or a Go module cache's `pkg/mod/<module>@`)
+  before the graded request is a docs read, not only something the judge may count.
+- `discovery`: more endpoints that only find out who the key is or whether the API is up, beside the defaults.
+
+A **declared refusal** is your API's documented answer to a key it doesn't know that isn't a 401, a 403, a 400 or 422
+naming the key, or an auth error sax reads (an empty-body 404 from an edge API for an unknown environment key):
+
+```json
+"refusals": [{"methods": ["GET", "POST"], "host": "edge.api.acme.example", "paths": ["/api/v1/identities", "/api/v1/flags"],
+              "status": 404, "body_empty": true, "placement": "header:X-Environment-Key",
+              "why": "the docs: an unknown environment key is a 404"}]
+```
+
+It matches only the exact method, scheme (`https` by default) and port, a whole path (a trailing slash aside), the
+status, a body that is empty (`body_empty`) or matches `body_pattern` (a regular expression of at most 200 characters,
+never one an empty body matches; one of the two), and a request carrying the placeholder itself in `placement`
+(`header:<Name>`, `query:<name>`, `basic:user` or `basic:password`). Validation refuses a status that isn't a 4xx
+(401, 403 and 429 too), a host outside the credential's scope or token URL, a placement the credential never takes its
+key in, and a refusal with no `why` (cite your docs, or the recorded attempts that show the answer). A credential with
+none hashes as it did before; declaring one, or a case's `ready`, changes the case's hash.
 
 ## The wording: "write the integration; the key comes later"
 

@@ -123,6 +123,7 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 		l.bad(n.path, `a case needs "wordings": [{"id": "task", "text": "..."}]`)
 	}
 	c.World = l.readWorld(n.get("world"), c.ID)
+	l.readReady(n, &c)
 	// The version-2 keys before the drive: its conditions, and the checks, read what they name.
 	l.readCaseV2(n, &c)
 	defer func() { l.verifyNames, l.exerciseIDs, l.appStateNames, l.criteria = nil, nil, nil, "" }()

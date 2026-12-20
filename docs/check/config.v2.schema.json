@@ -336,6 +336,13 @@
           "type": "string",
           "pattern": "^https://",
           "description": "the GraphQL endpoint, when there is one"
+        },
+        "refusals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/refusal"
+          },
+          "description": "the product's documented answers to a key it doesn't know that sax doesn't read as a refusal on its own (keyless readiness); needs key"
         }
       },
       "required": [
@@ -586,6 +593,10 @@
         "drive": {
           "type": "object",
           "description": "a v1 drive (escape hatch)"
+        },
+        "ready": {
+          "$ref": "#/$defs/case_ready",
+          "description": "what keyless readiness decides from the record for this task, or false for no readiness"
         }
       },
       "required": [
@@ -1188,6 +1199,13 @@
         "allow_real_value": {
           "type": "boolean",
           "description": "a flow that hands the agent a real value"
+        },
+        "refusals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/refusal"
+          },
+          "description": "the product's documented answers to a key it doesn't know (keyless readiness)"
         }
       },
       "required": [
@@ -1446,6 +1464,218 @@
       ],
       "additionalProperties": false
     },
+    "ready_client": {
+      "type": "object",
+      "properties": {
+        "sdk": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "the SDK's User-Agent prefixes, any of them"
+        }
+      },
+      "required": [
+        "sdk"
+      ],
+      "additionalProperties": false
+    },
+    "ready_expect": {
+      "type": "object",
+      "description": "what keyless readiness decides from the record (each part declared; the rest is the judge's)",
+      "properties": {
+        "docs": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "the task's docs pages, URL prefixes matched at a path boundary"
+        },
+        "request": {
+          "$ref": "#/$defs/ready_request",
+          "description": "the task's request, as far as it's declared"
+        },
+        "sdk": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "the product's SDK packages: an installed one's docs read count"
+        },
+        "discovery": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "endpoints that only discover (GET /v1/me), beside /me, /whoami and /health"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ready_request": {
+      "type": "object",
+      "properties": {
+        "endpoint": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              }
+            }
+          ],
+          "description": "METHOD /path, {name} for one segment; a list means any of them"
+        },
+        "host": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "the API host, a port allowed"
+        },
+        "auth": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "bearer, basic, another scheme, header:<name>, query:<name>, body, path or userinfo"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "the body's required top-level fields, by name"
+        },
+        "client": {
+          "$ref": "#/$defs/ready_client",
+          "description": "the client the request comes from"
+        }
+      },
+      "additionalProperties": false
+    },
+    "refusal": {
+      "type": "object",
+      "description": "a documented answer to an unknown key: keyless readiness reads a matching answer as the key's refusal",
+      "properties": {
+        "methods": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "GET, POST, PUT, PATCH or DELETE, any of them"
+        },
+        "scheme": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "https or http (default: https)"
+        },
+        "host": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "one of the key's hosts, exactly"
+        },
+        "port": {
+          "type": "integer",
+          "description": "the port (default: the scheme's)"
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "the endpoints' paths, each matched whole (no templates, no query)"
+        },
+        "status": {
+          "type": "integer",
+          "description": "the answer's status: a 4xx other than 401, 403 and 429"
+        },
+        "body_empty": {
+          "type": "boolean",
+          "description": "the answer's body is empty (this or body_pattern) (default: false)"
+        },
+        "body_pattern": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "a regular expression the body's first 512 bytes match (this or body_empty)"
+        },
+        "placement": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "where the request carried the key: header:<Name>, query:<name>, basic:user or basic:password"
+        },
+        "why": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "the docs, or the recorded attempts, that show this answer"
+        }
+      },
+      "required": [
+        "methods",
+        "host",
+        "paths",
+        "status",
+        "placement",
+        "why"
+      ],
+      "additionalProperties": false
+    },
     "sent": {
       "type": "object",
       "properties": {
@@ -1536,6 +1766,17 @@
         },
         {
           "type": "boolean"
+        }
+      ]
+    },
+    "case_ready": {
+      "description": "false (no readiness for this task) or what keyless readiness decides from the record",
+      "anyOf": [
+        {
+          "const": false
+        },
+        {
+          "$ref": "#/$defs/ready_expect"
         }
       ]
     },
