@@ -31,6 +31,7 @@ func GuardCovers(string, string) bool
 func HistoryOf([]results.Run) History
 func IsEnvName(string) bool
 func SplitEndpoint(string) (string, string, error)
+func StandInShapeWarning(string, string, string, bool) []string
 
 type API (not comparable) struct
 	Base string `json:"base"`
@@ -90,6 +91,7 @@ type Config (not comparable) struct
 	method (*T) RunLimits() LimitsConf
 	method (*T) Seeds() []string
 	method (*T) StandIn() string
+	method (*T) StandInShapeWarnings() []string
 	method (*T) TaskModes(string, bool) []string
 	method (*T) Validate() error
 type CrawlConf (not comparable) struct

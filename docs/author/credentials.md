@@ -96,8 +96,12 @@ deployment-scoped key's `dev:<deployment>|`, which names the API's host) needs i
 a key). It's kept only when the real value starts with it (a placeholder never claims a type the key isn't), it's less
 than half the value, and at least 8 letters and digits are left to randomize (16 past a prefix over 8 characters);
 past it the placeholder is shaped like the `PlaceholderLike` example (when the example leaves that room too), else
-the real value. When the real value doesn't fit, the verdict's notes say so (naming its variable, never the value). A
-declared prefix over 64 characters, empty, or with a control character is refused.
+the real value. When the real value doesn't fit, the verdict's notes say so (naming its variable, never the value),
+and when it doesn't start with the prefix the record lists the part (`prefix_unfit`), so the judge doesn't void a
+run for the placeholder's missing prefix. A declared prefix over 64 characters, empty, or with a control character
+is refused. With no declared prefix, a real value whose start up to a `:` or `|` in its first half looks structured
+(`dev:<deployment>|`) is noted in the verdict: sax doesn't keep such text on its own, since only the author knows
+it isn't secret.
 
 When an SDK checks a key's format, give `PlaceholderLike` an example (made up, never the real key) for the part:
 `PlaceholderLike: map[string]string{"key": "sb_secret_MadeUpExample-NotAReal_SampleK1"}`. It's authoritative: the

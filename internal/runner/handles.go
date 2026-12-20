@@ -250,6 +250,7 @@ func (s setupHandle) Issue(cred string, parts map[string]string) error {
 			// swap it, and the agent would get an empty variable.
 			cr.ph[k] = placeholderFor(cr.c, k, v)
 			s.r.rec.Placeholders[cred+"/"+k] = cr.ph[k]
+			s.r.noteDroppedPrefix(cr.c, k, "the value Reset issued", v, cr.ph[k])
 		}
 	}
 	return nil

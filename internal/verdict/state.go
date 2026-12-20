@@ -35,7 +35,7 @@ const (
 	SubConfig     = "config"         // a turn carried sax's own template action unrendered, or a template didn't render
 	SubSandbox    = "sandbox"        // the agent's client rejected sax's certificate and never reached the API
 	SubKilled     = "process killed" // sax killed the program a deciding check read while a turn ran
-	SubStandIn    = "stand-in key"   // the proxy couldn't swap the key's placeholder where it was declared
+	SubStandIn    = "stand-in key"   // the proxy couldn't swap the key's placeholder where it was declared, the vendor rejected one it didn't swap, or it lost its declared prefix
 	SubGuard      = "guard"          // a guard that protects the account blocked the agent
 	SubStaleGuard = "stale guard"    // an old record's block by a guard the grading config no longer has, or no longer covers the request with
 	SubSax        = "sax"            // sax refused to deliver a response or a request it couldn't read

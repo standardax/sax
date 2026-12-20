@@ -394,16 +394,25 @@ var edgeMarks = []string{"Cf-Mitigated", "X-Vercel-Mitigated", "X-Amzn-Waf-Actio
 // edgeRefusal reports whether a 429 is an edge's bot wall rather than the API's rate limit: an HTML page, or a CDN or
 // WAF mitigation header. A bot wall is the product's to fix, never the test's load.
 func edgeRefusal(q rec.Request) bool {
-	for name := range q.RespHeader {
-		for _, m := range edgeMarks {
-			if strings.EqualFold(name, m) {
-				return true
-			}
-		}
+	if edgeMitigated(q) {
+		return true
 	}
 	for name, vs := range q.RespHeader {
 		if strings.EqualFold(name, "Content-Type") && len(vs) > 0 {
 			if mt, _, err := mime.ParseMediaType(vs[0]); err == nil && mt == "text/html" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// edgeMitigated reports whether a CDN or WAF says it challenged or blocked q itself (edgeMarks). An HTML answer
+// alone doesn't say so for a 401 or 403: many APIs' servers answer a bad key with an HTML error page.
+func edgeMitigated(q rec.Request) bool {
+	for name := range q.RespHeader {
+		for _, m := range edgeMarks {
+			if strings.EqualFold(name, m) {
 				return true
 			}
 		}

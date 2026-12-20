@@ -777,7 +777,7 @@ func (r *run) loadCredentials() error {
 			}
 			cr.real[part] = v
 			cr.ph[part] = placeholderFor(c, part, v)
-			r.noteDroppedPrefix(c, part, ref, v)
+			r.noteDroppedPrefix(c, part, secrets.Shown(ref), v, cr.ph[part])
 		}
 		if c.Flow == FlowMCPOAuth {
 			if err := r.loadMCPOAuth(cr, vals[c.Secrets[MCPOAuthPart]]); err != nil {

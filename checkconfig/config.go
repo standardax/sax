@@ -1126,6 +1126,43 @@ func (c *Config) KeyShapeWarnings() []string {
 	return []string{"your key's shape is unknown: keys the agent creates or reads through the API will make runs incomplete, and aren't redacted outside a secret slot; add a secret_formats entry (docs/check/config.md)"}
 }
 
+// StandInShapeWarnings warn when the key's stand-in would randomize the structured start of the
+// key's known shape (standin.StructuredPrefix of credential.example: "dev:<deployment>|"), which
+// key_prefix doesn't cover: an SDK that parses the key (a deployment's name it compares with the
+// API host) reads the stand-in differently, and the agent's calls fail for the test's reason.
+// secret_formats don't shape stand-ins, so they cover nothing here. A key with no example is checked
+// against its real value where sax reads it (sax-check's keyed precheck, a run's notes). Neither
+// warning shows the example.
+func (c *Config) StandInShapeWarnings() []string {
+	cr := c.Credential
+	if cr == nil || cr.Example == "" {
+		return nil
+	}
+	return StandInShapeWarning("credential.example", cr.Example, cr.KeyPrefix, true)
+}
+
+// StandInShapeWarning is the warning, if any, for a key v (an example, else the real value, named
+// by what) whose structured start the stand-in would randomize: it keeps key_prefix when v fits it,
+// else the example's or the real key's own type prefix (standin.ExamplePrefix, standin.KeyPrefix).
+// It never shows v or key_prefix.
+func StandInShapeWarning(what, v, keyPrefix string, example bool) []string {
+	n := standin.StructuredPrefix(v)
+	if n == 0 {
+		return nil
+	}
+	kept := standin.KeyPrefix(v)
+	if example {
+		kept = standin.ExamplePrefix(v)
+	}
+	if keyPrefix != "" && standin.DeclaredPrefixFits(keyPrefix, v) {
+		kept = keyPrefix
+	}
+	if len(kept) >= n && strings.HasPrefix(v, kept) {
+		return nil
+	}
+	return []string{what + " starts with structured text (up to its ':' or '|') that the key's stand-in randomizes: an SDK that parses the key will read the stand-in differently, and calls fail for the test's reason; declare its non-secret start as credential.key_prefix (docs/check/config.md)"}
+}
+
 // Expired are the entries whose expires date is before now's day, as warnings on each entry
 // ("recommended[0]"): an expired rule is skipped, never applied. A zero now expires nothing.
 func (c *Config) Expired(now time.Time) []Problem {

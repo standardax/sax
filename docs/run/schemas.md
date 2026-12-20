@@ -40,6 +40,7 @@ Record is one run of one case.
 | `emails`, omitempty | array of object (`results.Email`) | the emails World.Inboxes received |
 | `person`, omitempty | array of object (`results.PersonAction`) | Person is what World.Person did: each page it was handed, and how it ended. |
 | `placeholders`, omitempty | object: string keys to string | Placeholders maps "credential/part" to the placeholder the agent was given. |
+| `prefix_unfit`, omitempty | array of string | PrefixUnfit lists the "credential/part"s whose real value doesn't start with the part's declared PlaceholderPrefix, so their placeholders rightly don't keep it: the judge then doesn't read a placeholder without it as the test's lost shape. Sorted; never a value or the prefix. |
 | `issued`, omitempty | array of string | Issued holds tokens the proxy saw issued, as their substitutes (never the real values). |
 | `inboxes`, omitempty | object: string keys to string | each inbox's address, by name |
 | `preflight`, omitempty | array of object (`results.RegistryCheck`) | Preflight is the package registries checked through the proxy before the first turn. A registry that didn't answer made the run Incomplete (an environment fault) before the agent started. |
