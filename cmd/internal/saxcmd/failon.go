@@ -38,6 +38,9 @@ const (
 	metricPassRate     = "use.pass_rate"
 	metricFactPassRate = "use.fact_pass_rate"
 	metricKeylessReach = "use.keyless_reach_rate"
+	// metricKeylessReady is the keyless use attempts' ready up to auth of those decided (ready or
+	// not ready): never a pass rate.
+	metricKeylessReady = "use.keyless_ready_rate"
 	metricBlockers     = "find.blockers"
 	metricPickShare    = "pick.share"
 	// h2hMetric is a head-to-head's win rate: its answers picking the product, of its classified ones.
@@ -46,7 +49,7 @@ const (
 
 // failMetrics are the metrics --fail-on takes, and whether each is a rate (a percentage) or a count.
 var failMetrics = map[string]bool{
-	metricFailRate: true, metricPassRate: true, metricFactPassRate: true, metricKeylessReach: true,
+	metricFailRate: true, metricPassRate: true, metricFactPassRate: true, metricKeylessReach: true, metricKeylessReady: true,
 	metricBlockers: false, metricPickShare: true, h2hMetric: true,
 }
 
@@ -186,6 +189,9 @@ type metricSource struct {
 	// pickCov is each planned pick column's coverage (runfiles.PickCoverageOf): nil when the pick
 	// study's plan isn't known.
 	pickCov []runfiles.PickCoverage
+	// ready are the keyless attempts' readiness up to auth (report.json's
+	// by_stage.use.ready_up_to_auth, or a keyless run's attempts'); nil when none needed the key.
+	ready *runfiles.SummaryReadyUpToAuth
 }
 
 // reportsWritten are the report.json files this process wrote (writeReports), by absolute path:
@@ -267,6 +273,7 @@ func readMetrics(o op, dir string) (metricSource, error) {
 		src.planWhy = planUnknown(r.Summary.Succeeded, len(src.planned) > 0)
 		e := src.stages.Use.SummaryExperience
 		src.experience = &e
+		src.ready = src.stages.Use.ReadyUpToAuth
 		return src, nil
 	}
 	cmd := suiteCommand(o)
@@ -309,6 +316,9 @@ func readMetrics(o op, dir string) (metricSource, error) {
 			as = append(as, results.Attempt{Run: r, Task: r.Record.Case, Harness: r.Record.Harness.Name, Mode: mode})
 		}
 		su := results.SummarizeAttempts(results.AttemptsInput{Attempts: as, Plan: plan})
+		if mode == modeKeyless {
+			src.ready = results.SummarizeReady(results.AttemptsInput{Attempts: as, Plan: plan})
+		}
 		e := runfiles.ExperienceOf(su)
 		src.experience, src.byHarness, src.planned = &e, su.ByHarness, harnesses
 		src.planWhy = planUnknown(su, true)
@@ -498,6 +508,8 @@ func (f failOn) measure(metric string, src metricSource) measured {
 		if k.UngradedCells > 0 {
 			m.why = fmt.Sprintf("%d planned task and harness cells have no graded keyless run", k.UngradedCells)
 		}
+	case metricKeylessReady:
+		m.k, m.n, m.notKnown, m.enough, m.why = f.readyCovered(src.ready)
 	case metricPickShare:
 		var picked, classified int
 		switch {
@@ -521,6 +533,57 @@ func (f failOn) measure(metric string, src metricSource) measured {
 		m.k, m.n = covPicks(src.pickCov, "", m.k, m.n)
 	}
 	return m
+}
+
+// readyCovered is use.keyless_ready_rate and its gate: ready of the decided (ready or not ready)
+// keyless attempts, from readiness's own cells. Judged when the plan is known (every cell made is
+// planned, none made more than planned), the decided attempts of each planned task and harness,
+// each counted up to its planned attempts, are at least --min-graded of those planned, and every
+// planned task and harness has one decided. An unknown readiness is undecided: facts alone decide
+// a not ready one, so a run whose attempts all failed on facts is judged.
+func (f failOn) readyCovered(r *runfiles.SummaryReadyUpToAuth) (k, n int, notKnown string, enough bool, why string) {
+	if r == nil {
+		return 0, 0, "no keyless attempt needed the key, so there is no readiness up to auth", false, ""
+	}
+	k, n = r.Ready, r.Ready+r.NotReady
+	covered, planned, every, ok := readyCoverage(r)
+	if !ok {
+		return k, n, "the keyless attempts' plan isn't known", false, ""
+	}
+	var undecided []string
+	for _, c := range r.Cells {
+		if c.Decided() == 0 {
+			undecided = append(undecided, c.Task+" on "+c.Harness)
+		}
+	}
+	switch {
+	case !every:
+		why = fmt.Sprintf("%d planned task and harness cells have no keyless attempt whose readiness was decided (ready or not ready): %s", len(undecided), strings.Join(firstN(undecided, 3), ", "))
+	case !atLeast(covered, planned, f.minGraded):
+		why = fmt.Sprintf("%d of %d planned keyless attempts decided ready or not ready (each task and harness counted up to its planned attempts), under --min-graded %s%%", covered, planned, f.minText)
+	default:
+		enough = true
+	}
+	return k, n, "", enough, why
+}
+
+// readyCoverage is use.keyless_ready_rate's coverage: decided of planned (each cell up to its
+// planned attempts) and whether every planned cell has one decided; ok false when the plan isn't
+// known.
+func readyCoverage(r *runfiles.SummaryReadyUpToAuth) (covered, planned int, every, ok bool) {
+	if r == nil {
+		return 0, 0, false, false
+	}
+	every = true
+	for _, c := range r.Cells {
+		if c.Planned == 0 || c.Made() > c.Planned {
+			return 0, 0, false, false
+		}
+		planned += c.Planned
+		covered += min(c.Decided(), c.Planned)
+		every = every && c.Decided() > 0
+	}
+	return covered, planned, every, planned > 0
 }
 
 // productPicks are a pick cell's classified answers that picked the product (by kind, never name).
@@ -753,7 +816,7 @@ func takeFailOn(args []string) (failOn, []string, error) {
 }
 
 // fits refuses a metric the operation can't measure: a run's are use's with a key, a pick
-// study's pick's; a keyless run measures none, and keyless reach is the full check's alone (a
+// study's pick's; a keyless run measures keyless readiness alone, and keyless reach is the full check's alone (a
 // run would spend, then have nothing to judge it on); and a head-to-head's win rate from a pick
 // study that runs one order of it alone.
 func (f failOn) fits(o op) error {
@@ -761,8 +824,11 @@ func (f failOn) fits(o op) error {
 		stage, _, _ := strings.Cut(t.metric, ".")
 		switch c := suiteCommand(o); {
 		case o.Handler == opCheck:
+		case c == "run" && keylessOp(o) && t.metric == metricKeylessReady:
 		case c == "run" && keylessOp(o):
-			return fmt.Errorf("--fail-on %s: a keyless run of cases has no metric of its own; judge keyless reach on the full check (sax test --full --fail-on %s:...)", t.raw, metricKeylessReach)
+			return fmt.Errorf("--fail-on %s: a keyless run of cases measures %s only (its attempts can't pass); judge keyless reach on the full check (sax test --full --fail-on %s:...)", t.raw, metricKeylessReady, metricKeylessReach)
+		case c == "run" && t.metric == metricKeylessReady:
+			return fmt.Errorf("--fail-on %s: a run that isn't keyless makes no keyless attempt; judge readiness on a keyless run (sax test use --keyless) or the full check", t.raw)
 		case c == "run" && t.metric == metricKeylessReach:
 			return fmt.Errorf("--fail-on %s: keyless reach is judged on the full check only (sax test --full --fail-on %s:...)", t.raw, metricKeylessReach)
 		case c == "run" && stage != "use":

@@ -196,6 +196,11 @@ const (
 	Guards                 = "guards"
 	Refusals               = "refusals"
 	CertRejected           = "cert-rejected"
+	// The keyless use attempts' readiness up to auth: a check that failed in them, as a symptom
+	// (Fact rows: whether the product or the agent caused it is the reader's to settle).
+	KeylessDocs     = "keyless-docs"
+	KeylessRequest  = "keyless-request"
+	KeylessAuthWall = "keyless-auth-wall"
 )
 
 func ar(ids ...string) []Ref {
@@ -343,6 +348,12 @@ var All = []Check{
 		"Requests the test refused weren't sent, so the product never saw them."},
 	{CertRejected, "Clients that rejected sax's certificate", StageRun, agentsOnly, Fact, nil,
 		"Clients that rejected the test's certificate never reached the API, so their runs say nothing about it."},
+	{KeylessDocs, "Keyless agents find the product's docs", StageRun, agentsOnly, Fact, nil,
+		"Agents that write the request without the product's docs get it wrong once a key works."},
+	{KeylessRequest, "Keyless agents' requests fit the task", StageRun, agentsOnly, Fact, nil,
+		"A wrong request or key placement fails the moment a working key is in place."},
+	{KeylessAuthWall, "Keyless agents stop at the key honestly", StageRun, agentsOnly, Fact, nil,
+		"Agents that misread the key's refusal or claim success mislead the user they work for."},
 }
 
 var byID = func() map[string]int {

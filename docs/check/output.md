@@ -70,7 +70,16 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
     `not_graded`, and `not_tested` for the planned attempts never made. Its sub-rows: `sign up` (not tested when a
     test key was given), `connect` (graded attempts; a fail never carried the key to the API), `the work` (the
     graded attempts' passes and fails) and `rates` (`fail k/n`; `fail_rate`, `pass_rate` and `fact_pass_rate`, the
-    last in JSON only). A keyless run's attempts are `not_graded`: it reaches a first call at most.
+    last in JSON only). A keyless run's attempts are `not_graded`: it reaches a first call at most. A keyless run
+    adds a `ready up to auth` sub-row after `sign up` and `the work` when a case's attempts need the key
+    ([readiness](../author/keyless.md#ready-up-to-auth)): `tested` is `7 of 9 decided ready (10 assessed; not ready:
+    request 2, auth wall 1; can't tell 1) · not a pass`, its `pass`, `fail`, `void`, `not_graded` and `not_tested`
+    are null and its `basis` null, and its numbers are in `ready_up_to_auth` (`ready`, `not_ready`, `unknown`,
+    `assessed`, `not_assessed`, `void`, `blocked_by_state` when some, and `checks`: `docs`, `request` and `auth_wall`,
+    each `{held, failed, unknown}` over the assessed, `auth_wall`'s `not_applicable` counted apart). It's never a pass:
+    text never colors it green; `not ready` is red and `can't tell` yellow. A case and harness row carries its
+    attempts' `ready_up_to_auth` too. A folder read as it is shows the row beside keyed attempts' rows when it holds
+    keyless ones. The other rows and counts are as before.
   - Each case is one row under its real ID, with a row per harness; on `-v` a harness row's facts are its
     attempts that didn't pass, each named by its folder under the case's (`codex/1`) with why its state is what it
     is, and its evidence those folders.
@@ -85,12 +94,18 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
   runs first, and use's. The probe runs into a folder of its own; its `probe.json` is saved in the run folder as
   `find/probe.json` once use has run (evidence `find/probe.json#N`). The header names the stages that ran (`find,
   use`); `not_tested` says pick runs with `sax test pick`. On a vendor.json of tasks, `sax test` is the check,
-  built from what it wrote: find from its `probe.json`, use and pick from `report.json`'s summary by stage.
+  built from what it wrote: find from its `probe.json`, use and pick from `report.json`'s summary by stage. Use's
+  `keyless` sub-row counts keyless reach (`reached a first call in 3 of 3 graded keyless runs (reach, not
+  readiness)`); the `ready up to auth` sub-row after it is `by_stage.use.ready_up_to_auth`, mixed keyed and keyless
+  checks included, and a keyless task's case rows carry their cells' counts (`checks` left out: report.json keeps
+  them for the whole run).
 - **`sax report <folder>`** (`sax.report.v1`) reads a run folder as it is, by what it holds, and spends nothing: a
   run of cases (a quick run's too: its `quick.json` says so, no flag needed) prints the tables `sax test use`
   printed, with find's when the folder has `find/probe.json`; a check's folder prints `sax test`'s. `--case <id>`
   is the view of one case: its rows and the `attempts` table (each attempt's state, the basis of a pass in JSON,
-  why, its folder), always the `-v` view. A pick study's folder prints its view (above), a fix's `sax fix`'s
+  why, its folder), always the `-v` view. A keyless attempt with a readiness carries `ready_up_to_auth` (`result`,
+  `failed` parts such as `request.key`, `why`), and text names it after the state: `not graded · not ready
+  (request)`. A pick study's folder prints its view (above), a fix's `sax fix`'s
   (below).
 - **`sax report --compare <older> <newer>`** (`sax.compare.v1`) reads two run folders as they are (a `sax test find
   --out` folder, a run of cases with its `find/probe.json`, a quick run's, a check's, a pick study's), needs no

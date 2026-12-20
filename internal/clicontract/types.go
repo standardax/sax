@@ -234,6 +234,50 @@ type StageRow struct {
 	Interval *Interval  `json:"interval,omitempty"`
 	Facts    []Fact     `json:"facts"`
 	Sub      []StageRow `json:"sub,omitempty"`
+	// ReadyUpToAuth are the keyless use attempts' readiness up to auth: on the "ready up to auth"
+	// sub-row, whose Counts are all null (it's never a pass or a fail).
+	ReadyUpToAuth *ReadyCounts `json:"ready_up_to_auth,omitempty"`
+}
+
+// ReadyCounts are keyless use attempts' readiness up to auth, apart from every state: ready, not
+// ready and unknown of the assessed; not assessed (graded before readiness) and void beside them;
+// and each check's results over the assessed (absent where only the cells' counts are known: a
+// check's case rows). Never a pass.
+type ReadyCounts struct {
+	Ready       int `json:"ready"`
+	NotReady    int `json:"not_ready"`
+	Unknown     int `json:"unknown"`
+	Assessed    int `json:"assessed"`
+	NotAssessed int `json:"not_assessed"`
+	Void        int `json:"void"`
+	// BlockedByState are the not ready attempts their state (the request cap, a violated never)
+	// kept from ready.
+	BlockedByState int               `json:"blocked_by_state,omitempty"`
+	Checks         *ReadyCheckTotals `json:"checks,omitempty"`
+}
+
+// ReadyCheckTotals are the assessed attempts by each check's result.
+type ReadyCheckTotals struct {
+	Docs     ReadyCheckCount `json:"docs"`
+	Request  ReadyCheckCount `json:"request"`
+	AuthWall ReadyCheckCount `json:"auth_wall"`
+}
+
+// ReadyCheckCount is one check's results: held, failed, unknown (adding up to the assessed), and,
+// the auth wall's alone, not_applicable: those whose wall part didn't apply, counted apart.
+type ReadyCheckCount struct {
+	Held          int  `json:"held"`
+	Failed        int  `json:"failed"`
+	Unknown       int  `json:"unknown"`
+	NotApplicable *int `json:"not_applicable,omitempty"`
+}
+
+// AttemptReady is one attempt's readiness up to auth: its result (ready, not_ready, unknown), its
+// failed parts ("request.key") and why.
+type AttemptReady struct {
+	Result string   `json:"result"`
+	Failed []string `json:"failed"`
+	Why    string   `json:"why"`
 }
 
 // Share is k of n with its 95% interval: find's named and pick's share in one run (Wilson).
@@ -297,6 +341,8 @@ type CaseRow struct {
 	Facts     []Fact    `json:"facts"`
 	Evidence  []string  `json:"evidence"`
 	Harnesses []CaseRow `json:"harnesses,omitempty"`
+	// ReadyUpToAuth are a keyless case's (or its harness's) attempts' readiness up to auth.
+	ReadyUpToAuth *ReadyCounts `json:"ready_up_to_auth,omitempty"`
 }
 
 // Picks are a pick prompt's tallies: each candidate's picks, and the answers that picked none.
@@ -340,6 +386,8 @@ type AttemptRow struct {
 	Basis    *string  `json:"basis"`
 	Facts    []Fact   `json:"facts"`
 	Evidence []string `json:"evidence"`
+	// ReadyUpToAuth is a keyless use attempt's readiness up to auth, beside its state.
+	ReadyUpToAuth *AttemptReady `json:"ready_up_to_auth,omitempty"`
 }
 
 // FactChange is one find fact's observed state in two runs: changed or unchanged.
@@ -441,6 +489,8 @@ type Result struct {
 	Use          *Readings    `json:"use,omitempty"`
 	FactsChanged *FactTally   `json:"facts_changed,omitempty"`
 	EvidenceIn   string       `json:"evidence_in,omitempty"`
+	// ReadyCoverage is use.keyless_ready_rate's coverage, apart from Coverage (use's with a key).
+	ReadyCoverage *ReadyCoverage `json:"ready_coverage,omitempty"`
 	*FixResult
 }
 
@@ -465,6 +515,18 @@ type Coverage struct {
 	MinGraded          float64 `json:"min_graded"`
 	EveryHarnessGraded bool    `json:"every_harness_graded"`
 	Enough             bool    `json:"enough"`
+}
+
+// ReadyCoverage is what --fail-on judged use.keyless_ready_rate on: the keyless attempts decided
+// ready or not ready (each planned task and harness counted up to its planned attempts) of those
+// planned, the floor, whether every planned task and harness has one decided, and whether it was
+// enough.
+type ReadyCoverage struct {
+	Decided          int     `json:"decided"`
+	Planned          int     `json:"planned"`
+	MinGraded        float64 `json:"min_graded"`
+	EveryCellDecided bool    `json:"every_cell_decided"`
+	Enough           bool    `json:"enough"`
 }
 
 // Comparison is one thing two compared runs must share: same, or older and newer.

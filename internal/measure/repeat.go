@@ -346,6 +346,9 @@ func repeatLine(r reportRun, i int) string {
 	if r.CutAfterPass {
 		detail = cutAfterPassNote(r.Passed)
 	}
+	if r.Ready != "" && r.Error == "" && r.Incomplete == "" {
+		word += " · " + r.Ready // readiness beside the state, never a pass
+	}
 	who := r.Harness
 	if i >= 0 { // a repeat's index; a selection's one run has none
 		who += fmt.Sprintf(" #%d", i)

@@ -132,6 +132,9 @@ func (r *textRenderer) stagesTable(rows []StageRow) table {
 	walk = func(rs []StageRow, indent int) {
 		for _, s := range rs {
 			cells := []cell{{plain(s.Stage)}, textCell(s.Tested, 46)}
+			if s.ReadyUpToAuth != nil {
+				cells[1] = readyCell(s.Tested, 46)
+			}
 			for _, i := range used {
 				cells = append(cells, countCell(countCols[i].get(s.Counts), countCols[i].c))
 			}
@@ -267,9 +270,74 @@ func (r *textRenderer) pairsTable(rows []PairRow) table {
 func (r *textRenderer) attemptsTable(rows []AttemptRow) table {
 	t := table{cols: []column{{"attempt", 0}, {"state", 0}}}
 	for _, a := range rows {
-		t.rows = append(t.rows, row{cells: []cell{{plain(a.Attempt)}, word(a.State)}, details: r.details(0, a.Facts, a.Evidence)})
+		state := word(a.State)
+		if a.ReadyUpToAuth != nil {
+			state = cell{cat(state[0], readyLine(" · "+ReadyAttemptWords(*a.ReadyUpToAuth)))}
+		}
+		t.rows = append(t.rows, row{cells: []cell{{plain(a.Attempt)}, state}, details: r.details(0, a.Facts, a.Evidence)})
 	}
 	return t
+}
+
+// readyPhrases are the readiness words the text colors: not ready red, can't tell yellow. Ready
+// stays plain: it is never a pass, so never the pass green.
+var readyPhrases = []struct {
+	s string
+	c color
+}{{"not ready", colorRed}, {"can't tell", colorYellow}}
+
+// readyCell is a readiness row's tested words wrapped at width, its not ready and can't tell
+// colored (each phrase kept on one line).
+func readyCell(s string, width int) cell {
+	for _, p := range readyPhrases {
+		s = strings.ReplaceAll(s, p.s, strings.Replace(p.s, " ", textfmt.NoBreak, 1))
+	}
+	var out cell
+	for _, l := range textCell(s, width) {
+		var text string
+		for _, sp := range l {
+			text += sp.s
+		}
+		out = append(out, readyLine(text))
+	}
+	return out
+}
+
+// readyLine is s with its readiness words colored.
+func readyLine(s string) line {
+	at, found := -1, readyPhrases[0]
+	for _, p := range readyPhrases {
+		if i := strings.Index(s, p.s); i >= 0 && (at < 0 || i < at) {
+			at, found = i, p
+		}
+	}
+	if at < 0 {
+		return plain(s)
+	}
+	return cat(plain(s[:at]), colored(found.s, found.c), readyLine(s[at+len(found.s):]))
+}
+
+// ReadyAttemptWords are one attempt's readiness in words: "ready up to auth", "not ready
+// (request, auth wall)" by its failed checks, or "can't tell".
+func ReadyAttemptWords(a AttemptReady) string {
+	switch a.Result {
+	case "ready":
+		return "ready up to auth"
+	case "not_ready":
+		var checks []string
+		for _, p := range a.Failed {
+			c, _, _ := strings.Cut(p, ".")
+			c = strings.ReplaceAll(c, "_", " ")
+			if !slices.Contains(checks, c) {
+				checks = append(checks, c)
+			}
+		}
+		if len(checks) == 0 {
+			return "not ready"
+		}
+		return "not ready (" + strings.Join(checks, ", ") + ")"
+	}
+	return "can't tell"
 }
 
 func (r *textRenderer) factChangesTable(rows []FactChange) table {

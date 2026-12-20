@@ -66,7 +66,8 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
 - **Ready up to auth** (verdict.json's `ready_up_to_auth`, `results.Verdict.ReadyUpToAuth`): a keyless use attempt's
   readiness, beside its state and never part of it ([keyless runs](../author/keyless.md#ready-up-to-auth)). Settling
   limits it by the state: a `void` run or a pick has none; a `fail` on the request cap or a violated `never` is
-  `not_ready` (`blocked_by: "state"`); a check that errored makes it `unknown`. Verdicts from before it have none.
+  `not_ready` (`blocked_by: "state"`); a check that errored makes it `unknown`. Verdicts from before it have none. `results.Run.ReadyUpToAuth` is
+  a case run's readiness settled against its record; it never changes `State`, `Passed` or `OutcomeOf`.
 - **Passed** (`results.Run.Passed`, verdict.json's `passed`): the state is `pass`. Pass rates are pass over pass and
   fail; `report` counts not graded and void runs apart, void by its fault's kind. A verdict.json written before
   states (schema version 4) still reads: it settles by the rule before them (pass or fail on its deciding
@@ -295,10 +296,26 @@ blended, computed from the report's own results and each attempt's settled state
     the line of its stage in `stages` (Sign up, Connect, Run). `tested` is about the attempts with a key alone: a
     keyless-only run has `tested: false`, its `not_tested_reason` ("the agents ran without a key") and `keyless`
     filled, since keyless runs reach a first call at most and never pass.
+    `ready_up_to_auth` (absent when no keyless task needed the key) is the keyless use attempts' readiness up to auth
+    ([keyless runs](../author/keyless.md#ready-up-to-auth)), counted apart from every state and count above, mixed
+    keyed and keyless runs included (Succeeded leaves keyless attempts out there): `ready`, `not_ready` and
+    `unknown` of the `assessed`; `not_assessed`, attempts of a task that needs the key with no readiness (judged
+    before it); `void`, left out; `blocked_by_state`, not ready ones their state (the request cap, a violated never)
+    blocked; `rate`, ready of the decided (null with none); `checks` (`docs`, `request`, `auth_wall`: `held`, `failed`,
+    `unknown` over the assessed, an unknown readiness's failed check counted unknown; `auth_wall.not_applicable`, those
+    whose wall part didn't apply, apart); `failed_parts` (`{"request.key": 2}`); and `cells`, one per planned or made
+    keyless task and harness: `{task, harness, planned, ready, not_ready, unknown, not_assessed, void}`. A task
+    needs the key when it runs keyless with the config's credential and isn't `key_optional`.
+    `results.SummarizeReady` computes it for runs with no report.json: a task needs the key there when
+    `AttemptsInput.ReadyTasks` says so, else when one of its keyless attempts has a readiness, or when it was planned
+    keyless and none of its attempts was judged (all void, without a verdict, or never made). Without `ReadyTasks`, a
+    task whose judged attempts have no readiness can't be told from one judged before readiness, and is left out.
+    `Attempt.Readiness` stands in for a verdict's, settled against the run as the verdict's own is.
 
   The brief reads the same way: `Find: 7 of 9 probe checks passed. … Named in 4 of 10 unbranded answers.`,
   `Pick: …`, `Use: 9 of 12 planned attempts did the task (75%): 6 fact-proved, 1 judge-dependent, 2 judge-only; 1
-  void, 0 not graded.`, with `  Keyless: …` under use. `results.ByStageOf` reads a version 2 summary's pillars as
+  void, 0 not graded.`, with `  Keyless: …` under use, and `  Ready up to auth: 7 of 9 decided keyless attempts (10
+  assessed; not ready: request 2, auth wall 1; can't tell 1). Not a pass: no attempt had a working key.` under it. `results.ByStageOf` reads a version 2 summary's pillars as
   `by_stage`.
 - **`readiness`**: the probe's hard checks of the site, docs, API and MCP server: `passed`, `failed`, `inconclusive`,
   `timed_out` (cut by the probe's deadline) and `not_tested` of `of`, with the failed ones split into `blockers` and

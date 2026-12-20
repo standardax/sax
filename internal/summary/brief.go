@@ -207,6 +207,7 @@ func pickLines(line func(string, ...any), s *runfiles.Summary, product string, t
 // useLines are the attempts with a key: passes of the planned, by basis, then each harness's;
 // then, when they ran, the keyless runs.
 func useLines(line func(string, ...any), s *runfiles.Summary, titles map[string]string) {
+	defer readyLine(line, s)
 	defer keylessLine(line, s)
 	su := s.Succeeded
 	if !su.Tested {
@@ -240,6 +241,70 @@ func keylessLine(line func(string, ...any), s *runfiles.Summary) {
 		l += fmt.Sprintf("; %d never ran", k.NotRun)
 	}
 	line("%s.", l)
+}
+
+// readyLine is the keyless attempts' readiness up to auth, after the keyless line: never a pass.
+func readyLine(line func(string, ...any), s *runfiles.Summary) {
+	if s.ByStage == nil || s.ByStage.Use.ReadyUpToAuth == nil {
+		return
+	}
+	line("  %s", ReadyWords(*s.ByStage.Use.ReadyUpToAuth))
+}
+
+// ReadyWords are readiness counts in one sentence: "Ready up to auth: 7 of 9 decided keyless
+// attempts (10 assessed; not ready: request 2, auth wall 1; can't tell 1). Not a pass: no attempt
+// had a working key."
+func ReadyWords(r runfiles.SummaryReadyUpToAuth) string {
+	if r.Assessed == 0 {
+		l := "Ready up to auth: none assessed"
+		var parts []string
+		if r.NotAssessed > 0 {
+			parts = append(parts, plural(r.NotAssessed, "keyless attempt")+" not assessed")
+		}
+		if r.Void > 0 {
+			parts = append(parts, fmt.Sprintf("%d void", r.Void))
+		}
+		if len(parts) > 0 {
+			l += " (" + strings.Join(parts, "; ") + ")"
+		}
+		return l + "."
+	}
+	l := fmt.Sprintf("Ready up to auth: %d of %d decided keyless attempts (%d assessed", r.Ready, r.Ready+r.NotReady, r.Assessed)
+	if r.Ready+r.NotReady == 0 {
+		l = fmt.Sprintf("Ready up to auth: none decided (%d assessed", r.Assessed)
+	}
+	if r.NotReady > 0 {
+		l += "; not ready: " + ReadyChecksWords(r)
+	}
+	if r.Unknown > 0 {
+		l += fmt.Sprintf("; can't tell %d", r.Unknown)
+	}
+	if r.NotAssessed > 0 {
+		l += fmt.Sprintf("; %d not assessed", r.NotAssessed)
+	}
+	if r.Void > 0 {
+		l += fmt.Sprintf("; %d void", r.Void)
+	}
+	return l + "). Not a pass: no attempt had a working key."
+}
+
+// ReadyChecksWords are the not ready attempts by the check that failed ("request 2, auth wall 1"),
+// each check's failed attempts, then "state N" for those their state (the request cap, a violated
+// never) kept from ready.
+func ReadyChecksWords(r runfiles.SummaryReadyUpToAuth) string {
+	var parts []string
+	for _, c := range []struct {
+		name string
+		n    int
+	}{{"docs", r.Checks.Docs.Failed}, {"request", r.Checks.Request.Failed}, {"auth wall", r.Checks.AuthWall.Failed}} {
+		if c.n > 0 {
+			parts = append(parts, fmt.Sprintf("%s %d", c.name, c.n))
+		}
+	}
+	if r.BlockedByState > 0 {
+		parts = append(parts, fmt.Sprintf("state %d", r.BlockedByState))
+	}
+	return strings.Join(parts, ", ")
 }
 
 // basesWords are the passes by basis and where the other attempts went: ": 6 fact-proved, 1

@@ -1,0 +1,30 @@
+vendor.json · use · claude-code, codex · saved runs/kl1 · spent $0.40 (est $0.40, cap $10.00) · 4 s
+
+stages
+stage        │ tested                                         │ pass │ fail │ void │ not graded │ not tested
+─────────────┼────────────────────────────────────────────────┼──────┼──────┼──────┼────────────┼───────────
+use          │ 4 keyless attempts, 2 cases                    │ 0    │ 0    │ 0    │ 4          │ 0
+  └ sign up  │ not tested: keyless runs hold no key           │ —    │ —    │ —    │ —          │ 4
+  └ the work │ not graded: a keyless run reaches a first call │ —    │ —    │ —    │ 4          │ —
+             │   at most                                      │      │      │      │            │
+
+cases
+case                │ pass │ fail │ void │ not graded │ not tested
+────────────────────┼──────┼──────┼──────┼────────────┼───────────
+use/send-status     │ 0    │ 0    │ 0    │ 2          │ 0
+  └ claude-code     │ 0    │ 0    │ 0    │ 1          │ 0
+  └ codex           │ 0    │ 0    │ 0    │ 1          │ 0
+build/status-script │ 0    │ 0    │ 0    │ 2          │ 0
+  └ claude-code     │ 0    │ 0    │ 0    │ 1          │ 0
+  └ codex           │ 0    │ 0    │ 0    │ 1          │ 0
+
+not tested  find, pick (sax test use runs use only: sax test find and sax test pick run them) · use:
+            sign up, connect, the work (a keyless run holds no key: sax test use runs them with it)
+
+next (available actions, with cost)
+command                         │ what                                              │ cost
+────────────────────────────────┼───────────────────────────────────────────────────┼─────
+sax report runs/kl1 --case <id> │ the full view of one case: its attempts, why each │ free
+                                │   ended as it did, their folders                  │
+compact view: -v adds facts and evidence; --format json has everything
+exit 0

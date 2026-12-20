@@ -52,6 +52,18 @@ type SummaryAttempt struct {
 	// ProcessBasis is where its deciding checks read the agent's processes from
 	// (verdict.Run.ProcessBasis: observed, inferred), "" when none did.
 	ProcessBasis string
+	// Ready is its settled readiness up to auth's result (verdict.ReadyReady, ReadyNotReady,
+	// ReadyUnknown), "" when it has none; ReadyFailed its failed parts, "check.part"
+	// ("request.key"); Readiness the settled readiness itself (shared: read only).
+	Ready       string
+	ReadyFailed []string
+	Readiness   *verdict.Readiness
+	// ReadyEligible: a keyless use attempt that needs the key, whether or not it has a readiness
+	// (one graded before readiness has none). Set with a readiness; a caller that knows the task
+	// sets it for one without (SummarizeReady counts it not assessed).
+	ReadyEligible bool
+	// Unjudged: it has a record and no verdict (its grading never ran or didn't finish).
+	Unjudged bool
 }
 
 // ModeKeyless is sax-check's keyless mode: its attempts can't pass.
@@ -67,6 +79,7 @@ func SummaryAttemptOf(task, harness, mode string, r *rec.Record, v *verdict.Run)
 	cut := v != nil && v.CutAfterPass
 	a.Incomplete = r != nil && (r.Incomplete != "" || r.Unobserved) && !cut && !verdict.RequestCapDecides(Facts(r), v)
 	if v == nil {
+		a.Unjudged = true
 		a.State = ""
 		if a.Incomplete {
 			a.State, a.VoidKind = verdict.StateVoid, verdict.FaultInfra+"/"+verdict.SubRecord
@@ -77,6 +90,9 @@ func SummaryAttemptOf(task, harness, mode string, r *rec.Record, v *verdict.Run)
 	}
 	a.State = v.State
 	a.ProcessBasis = v.ProcessBasis
+	if r := v.ReadyUpToAuth; r != nil && v.State != verdict.StateVoid && !v.Pick {
+		a.Ready, a.ReadyFailed, a.Readiness, a.ReadyEligible = r.Result, ReadyFailedParts(r), r, true
+	}
 	switch a.State {
 	case verdict.StateVoid:
 		a.VoidKind = primaryVoid(v.Faults)

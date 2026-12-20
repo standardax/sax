@@ -551,7 +551,7 @@ func TestFailOnStageMetrics(t *testing.T) {
 			t.Errorf("%s: metric %s", in, th.metric)
 		}
 	}
-	if got := strings.Join(metricNames(), ","); got != "find.blockers,pick.h2h_win_rate,pick.share,use.fact_pass_rate,use.fail_rate,use.keyless_reach_rate,use.pass_rate" {
+	if got := strings.Join(metricNames(), ","); got != "find.blockers,pick.h2h_win_rate,pick.share,use.fact_pass_rate,use.fail_rate,use.keyless_reach_rate,use.keyless_ready_rate,use.pass_rate" {
 		t.Errorf("metrics: %s", got)
 	}
 	th, err := parseThreshold("pick.pick_share:min=10%")

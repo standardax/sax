@@ -96,6 +96,7 @@ func zipStage(o, n clicontract.StageRow) clicontract.StageRow {
 			row.Tested = fmt.Sprintf("fail %d/%d → %d/%d", fo.Num, fo.Den, fn.Num, fn.Den)
 		}
 	}
+	row.ReadyUpToAuth = n.ReadyUpToAuth // the newer run's readiness: its counts aren't compared
 	for _, ns := range n.Sub {
 		if i := slices.IndexFunc(o.Sub, func(x clicontract.StageRow) bool { return x.Stage == ns.Stage }); i >= 0 {
 			row.Sub = append(row.Sub, zipStage(o.Sub[i], ns))

@@ -370,6 +370,16 @@ func (r Run) Settled() *Verdict {
 	return &v
 }
 
+// ReadyUpToAuth is a case run's readiness up to auth, settled against its record (Settled's): a
+// keyless use attempt's that needs the key, nil for any other run, one not judged, a void one, a
+// pick, or one judged before readiness. It never changes the run's state and is never a pass.
+func (r Run) ReadyUpToAuth() *Readiness {
+	if v := r.Settled(); v != nil {
+		return v.ReadyUpToAuth
+	}
+	return nil
+}
+
 // CutAfterPass reports whether the case's spend limit (Limits.USD) stopped the run after every
 // deciding require had held: it's decided on what was recorded before the stop, passed when no
 // deciding never assertion was violated by then (Passed) and failed when one was. Such a run counts

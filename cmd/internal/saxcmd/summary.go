@@ -80,6 +80,22 @@ func (b *builder) addAttempt(task, h, mode string, r results.Run, tr *taskRun) {
 	b.attempts = append(b.attempts, a)
 }
 
+// readyTasks are the tasks whose keyless attempts need the key, so they get a readiness up to
+// auth: every task that runs keyless with the config's credential, unless it's key_optional; none
+// without a credential (no key to refuse). Nil without a config.
+func (b *builder) readyTasks() map[string]bool {
+	if b.c == nil {
+		return nil
+	}
+	out := map[string]bool{}
+	for _, t := range b.c.Tasks {
+		if t.RunsIn(modeKeyless) {
+			out[t.ID] = b.c.Credential != nil && !t.KeyOptional
+		}
+	}
+	return out
+}
+
 // summary is the report's summary, made last, from the finished report.
 func (b *builder) summary() *runfiles.Summary {
 	titles := map[string]string{}
@@ -112,5 +128,5 @@ func (b *builder) summary() *runfiles.Summary {
 		}
 	}
 	return summary.Build(summary.Input{Report: b.rep, Attempts: b.attempts, Plan: b.plan, ProbeRan: b.probe != nil,
-		TimedOut: timedOut, Keyless: b.keyless, Titles: titles})
+		TimedOut: timedOut, Keyless: b.keyless, Titles: titles, ReadyTasks: b.readyTasks()})
 }

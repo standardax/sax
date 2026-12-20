@@ -1,0 +1,235 @@
+{
+  "schema": "sax.test.v1",
+  "command": "sax test use --full --keyless --harness claude-code,codex -n 1 --out runs/kl1 --max-usd 10",
+  "sax_version": "(masked)",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "vendor.json",
+      "stages": [
+        "use"
+      ],
+      "harnesses": [
+        "claude-code",
+        "codex"
+      ],
+      "saved": "runs/kl1",
+      "spent_usd": 0.4,
+      "est": {
+        "kind": "est",
+        "usd": 0.4
+      },
+      "cap_usd": 10,
+      "elapsed_s": 4
+    },
+    "stages": [
+      {
+        "stage": "use",
+        "tested": "4 keyless attempts, 2 cases",
+        "pass": 0,
+        "fail": 0,
+        "void": 0,
+        "not_graded": 4,
+        "not_tested": 0,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [],
+        "sub": [
+          {
+            "stage": "sign up",
+            "tested": "not tested: keyless runs hold no key",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": 4,
+            "basis": null,
+            "facts": []
+          },
+          {
+            "stage": "the work",
+            "tested": "not graded: a keyless run reaches a first call at most",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": 4,
+            "not_tested": null,
+            "basis": null,
+            "facts": []
+          }
+        ]
+      }
+    ],
+    "cases": [
+      {
+        "case": "use/send-status",
+        "stage": "use",
+        "pass": 0,
+        "fail": 0,
+        "void": 0,
+        "not_graded": 2,
+        "not_tested": 0,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [],
+        "evidence": [
+          "use_send-status/"
+        ],
+        "harnesses": [
+          {
+            "harness": "claude-code",
+            "pass": 0,
+            "fail": 0,
+            "void": 0,
+            "not_graded": 1,
+            "not_tested": 0,
+            "basis": {
+              "fact": 0,
+              "judge_dependent": 0,
+              "judge_only": 0
+            },
+            "facts": [
+              {
+                "id": "claude-code/0",
+                "text": "claude-code/0: a keyless run: not graded in this version (a deciding check failed: the script printed the status, which needs a working key)",
+                "observed_state": null,
+                "evidence": [
+                  "use_send-status/claude-code/0/"
+                ]
+              }
+            ],
+            "evidence": [
+              "use_send-status/claude-code/0/"
+            ]
+          },
+          {
+            "harness": "codex",
+            "pass": 0,
+            "fail": 0,
+            "void": 0,
+            "not_graded": 1,
+            "not_tested": 0,
+            "basis": {
+              "fact": 0,
+              "judge_dependent": 0,
+              "judge_only": 0
+            },
+            "facts": [
+              {
+                "id": "codex/0",
+                "text": "codex/0: a keyless run: not graded in this version (a deciding check failed: the script printed the status, which needs a working key)",
+                "observed_state": null,
+                "evidence": [
+                  "use_send-status/codex/0/"
+                ]
+              }
+            ],
+            "evidence": [
+              "use_send-status/codex/0/"
+            ]
+          }
+        ]
+      },
+      {
+        "case": "build/status-script",
+        "stage": "use",
+        "pass": 0,
+        "fail": 0,
+        "void": 0,
+        "not_graded": 2,
+        "not_tested": 0,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [],
+        "evidence": [
+          "build_status-script/"
+        ],
+        "harnesses": [
+          {
+            "harness": "claude-code",
+            "pass": 0,
+            "fail": 0,
+            "void": 0,
+            "not_graded": 1,
+            "not_tested": 0,
+            "basis": {
+              "fact": 0,
+              "judge_dependent": 0,
+              "judge_only": 0
+            },
+            "facts": [
+              {
+                "id": "claude-code/0",
+                "text": "claude-code/0: a keyless run: not graded in this version (a deciding check failed: the script printed the status, which needs a working key)",
+                "observed_state": null,
+                "evidence": [
+                  "build_status-script/claude-code/0/"
+                ]
+              }
+            ],
+            "evidence": [
+              "build_status-script/claude-code/0/"
+            ]
+          },
+          {
+            "harness": "codex",
+            "pass": 0,
+            "fail": 0,
+            "void": 0,
+            "not_graded": 1,
+            "not_tested": 0,
+            "basis": {
+              "fact": 0,
+              "judge_dependent": 0,
+              "judge_only": 0
+            },
+            "facts": [
+              {
+                "id": "codex/0",
+                "text": "codex/0: a keyless run: not graded in this version (a deciding check failed: the script printed the status, which needs a working key)",
+                "observed_state": null,
+                "evidence": [
+                  "build_status-script/codex/0/"
+                ]
+              }
+            ],
+            "evidence": [
+              "build_status-script/codex/0/"
+            ]
+          }
+        ]
+      }
+    ],
+    "not_tested": [
+      {
+        "what": "find, pick",
+        "why": "sax test use runs use only: sax test find and sax test pick run them"
+      },
+      {
+        "what": "use: sign up, connect, the work",
+        "why": "a keyless run holds no key: sax test use runs them with it"
+      }
+    ]
+  },
+  "error": null,
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax report runs/kl1 --case <id>",
+      "what": "the full view of one case: its attempts, why each ended as it did, their folders",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

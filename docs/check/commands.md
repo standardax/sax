@@ -120,7 +120,8 @@ command itself must have written; a `sax test use` run's verdicts against what `
 planned (`-runners` is `sax test pick`'s); a `sax test pick` study's `pick.json` (its `plan`, and `report.json`'s
 `pick_coverage`). A file from an earlier run isn't read. `sax test --full`, `sax test use` and `sax test pick` judge
 themselves alone, so their run folder must be new or empty; `sax test use` measures `use.*` but keyless reach,
-`sax test pick` `pick.*`, and a keyless run of cases nothing (keyless reach is judged on `sax test --full` only). Not
+`sax test pick` `pick.*`, and a keyless run of cases (`sax test use --keyless`) `use.keyless_ready_rate` alone (keyless
+reach is judged on `sax test --full` only). Not
 with `--dry-run`. Each threshold gets a `fail-on:` line on stderr; on `sax test` and `sax test use`, which print
 [the output contract](output.md#commands-that-print-it), it's a line of the output's `result` instead, and in
 `data.result.thresholds[]` under `--format json`.
@@ -131,6 +132,7 @@ with `--dry-run`. Each threshold gets a `fail-on:` line on stderr; on `sax test`
 | `use.pass_rate`, `use.fact_pass_rate` | passes (fact-proved passes) / graded |
 | `find.blockers` | the probe's failed blocker checks (a count), judged only when graded (passed or failed) hard checks are at least `--min-graded` of the probe's hard checks and no blocker check is undecided (inconclusive, timed out or not tested) |
 | `use.keyless_reach_rate` (`sax test --full` only) | keyless runs that reached a first call / keyless runs graded, judged when the planned runs graded (each task and harness counted up to its planned runs) are at least `--min-graded` of those planned and every planned task and harness has one |
+| `use.keyless_ready_rate` (`sax test --full`, `sax test use --keyless`) | keyless use attempts [ready up to auth](../author/keyless.md#ready-up-to-auth) / those decided (ready or not ready; can't tell is undecided), from readiness's own task and harness cells, never from keyless reach's. Judged when the plan is known (no cell made more attempts than planned), the decided attempts (each planned task and harness counted up to its planned attempts) are at least `--min-graded` of those planned and every planned task and harness has one decided. Facts alone decide not ready, so attempts that all failed on facts are judged (rate 0); with any can't tell, it's judged only if coverage holds without them. `data.result.ready_coverage` (`decided`, `planned`, `min_graded`, `every_cell_decided`, `enough`) is its coverage, apart from `coverage` (use's with a key). Never a pass rate |
 | `pick.share` (also `pick.pick_share`) | answers picking the product / classified answers (open prompts; the memory baseline left out) |
 | `pick.h2h_win_rate:<id>` | a head-to-head's answers picking the product / its classified answers |
 

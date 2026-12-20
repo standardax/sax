@@ -18,6 +18,7 @@ import (
 	"github.com/standardax/sax/internal/probe"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runfiles"
+	"github.com/standardax/sax/internal/verdict"
 	"github.com/standardax/sax/results"
 )
 
@@ -51,6 +52,17 @@ func catalogCheck(t *testing.T, rep *Report) map[string][]string {
 }
 
 // everyRunPack is a run of each mode that shows every kind of hit the report reads from runs.
+// notReady is a readiness up to auth with a failed part in each check.
+func notReady() *verdict.Readiness {
+	failed := func(part, why string) verdict.ReadyCheck {
+		return verdict.ReadyCheck{Result: verdict.ReadyFailed, Parts: []verdict.ReadyPart{{Part: part, Result: verdict.ReadyFailed, Basis: verdict.BasisFact, Why: why}}}
+	}
+	return &verdict.Readiness{Result: verdict.ReadyNotReady, Rules: verdict.ReadyRules, Why: "wrote its request without reading the product's docs",
+		Checks: verdict.ReadyChecks{Docs: failed("read", "wrote its request without reading the product's docs"),
+			Request:  failed("key", "its request carried no key from its environment (none, or one it made up)"),
+			AuthWall: failed("wall", "it never sent its request to the API")}}
+}
+
 func everyRunPack() (keyless, keyed, accountless Pack) {
 	keyless = Pack{Mode: modeKeyless,
 		Misses: []checks.Miss{{URL: "https://api.crawlkit.example/v2/scrapez", How: "api", Status: 404},
@@ -144,6 +156,17 @@ func TestEveryReportedCheckIsCataloged(t *testing.T) {
 	k.nByH["codex"]++
 	k.addRuns(nil, false)
 	note(k.finish())
+
+	// Keyless runs not ready up to auth: a failed part of each check.
+	kr := newBuilder(c, modeKeyless)
+	for _, d := range []string{"a", "b"} {
+		r := run3(d, "codex", "t", kl)
+		r.ready = notReady()
+		kr.runs = append(kr.runs, r)
+		kr.nByH["codex"]++
+	}
+	kr.addRuns(nil, false)
+	note(kr.finish())
 
 	// A task's outcome check that failed.
 	oc := crawlkit(t)

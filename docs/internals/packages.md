@@ -402,7 +402,7 @@ needs its row in the table, by hand.
 
 - `internal/bundle`: 3.1k lines; imports detect, llm, proctrace, rec, redact.
 
-- `internal/checkcatalog`: 280 lines; imports runfiles.
+- `internal/checkcatalog`: 380 lines; imports runfiles.
 
 - `internal/cli`: 5.9k lines; imports bundle, detect, harness, inbox, llm, lock, manifest, mcpauth, measure, netguard, optin, outrec, price, proxy, rec, redact, refusal, runfiles, runner, sandbox, saxlock, saxrev, secrets, spendplan, srcscan, store, suite, textfmt, verdict.
 

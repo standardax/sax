@@ -1792,6 +1792,16 @@ The proxy adds no `Via`, `Forwarded` or `X-Forwarded-*` header to a request or a
   docs part fails only when nothing the record shows could have been a read it doesn't show in full, and the key's wall
   is never an edge's block, a page, sax's own refusal or an answer to a request that carried no key
   (`TestAssessDocsRead`, `TestAssessReviewCases`, `TestWallFixtures`).
+- Readiness is counted apart from every state and never as a pass: a ready keyless run still settles not graded, with
+  the same outcome and the same Succeeded counts and rates as without it (`TestReadyNeverAPass`); its counts are their
+  own block, by their own task and harness cells, mixed keyed and keyless runs included, and the stages' lines never
+  name it (`TestSummarizeReady`, `TestBuildReady`); an unknown readiness's failed check is never counted as failed, and
+  a planned task whose attempts were all void, unjudged or never made stays in the cells (`TestSummarizeReadyEligible`). Output
+  shows it as its own row with no pass or fail count, never green (`TestReadyContractGolden`, `TestReadyRowColors`,
+  `TestCheckReadyContract`); report.txt's symptom rows are Facts, never the product's issues, and never made of an
+  unknown readiness (`TestReadinessSymptomRows`). `--fail-on use.keyless_ready_rate` counts only ready and not ready,
+  and is not judged (exit 5) unless every planned task and harness has a decided attempt and enough are decided
+  (`TestFailOnKeylessReady`, `TestFailOnKeylessReadyFits`).
 - The agent can't hide a file change from file checks or the judge by git-ignoring it: which files are git-ignored
   is read from the starting snapshot's `.gitignore` files and `.git/info/exclude`; the end state's can only
   un-ignore a file (one the agent drops from `.gitignore` counts), never hide one, for
