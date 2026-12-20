@@ -4,7 +4,7 @@ Standard AX hosted runs the free test (`find`, `pick` and `use`) for your produc
 your own model keys. Your coding agent drives the session through [skills/sax/SKILL.md](../skills/sax/SKILL.md) and
 checks hosted's results against your repository, docs and any read-only context you allow.
 
-This page describes how the hosted service behaves when it is open. Its rules are service documentation rather than code guarantees tested in this repository ([guarantees](guarantees.md)).
+The hosted service is live at `https://api.standardax.com` (its OpenAPI spec is at `/v1/openapi.json`). Its rules are service documentation rather than code guarantees tested in this repository ([guarantees](guarantees.md)).
 
 ## What runs
 
@@ -40,9 +40,11 @@ the first authenticated call, you can supply a **test or sandbox key**:
 
 ## The report link
 
-Each test creates one private, unguessable `report_url` saved in `sax/AGENTS.md` and kept for 30 days. Anyone you
-forward that link to can read it, including the findings your agent posted. Posted findings are rendered as escaped
-plain text and kept visibly separate from Standard AX's own measurements ("Your agent says" vs. "Standard AX measured").
+Each test creates one private, unguessable `report_url` saved in `sax/AGENTS.md`. Anyone you forward that link to can
+read it, including the findings your agent posted. Findings are kept for 30 days from the test's start and then
+erased; your agent can post or replace them until 7 days after the test ends. The 30 days apply to findings only.
+Posted findings are rendered as escaped plain text and kept visibly separate from Standard AX's own measurements
+("Your agent says" vs. "Standard AX measured").
 Hosted's own raw test tokens stay only in a private temporary folder during the session and are deleted at the end.
 
 ## What hosted refuses and the local fallback
@@ -50,5 +52,5 @@ Hosted's own raw test tokens stay only in a private temporary folder during the 
 - Hosted requires your confirmation that you own the product or have its owner's consent.
 - Hosted enforces daily spend caps, per-IP and per-domain rate limits, and refuses live keys, secret-shaped config
   values, and configs that cannot prove a case.
-- When hosted is closed, rate-limited, or not open yet in production (or when you decline consent), the `sax` skill
+- When hosted is closed or rate-limited (or when you decline consent), the `sax` skill
   falls back automatically to the local free `find` test (`sax test <domain>`). You still get a read-only probe report at $0.
