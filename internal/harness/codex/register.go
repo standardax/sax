@@ -18,13 +18,13 @@ func init() {
 		KeyScope: []harness.Scope{{Host: "api.openai.com", Path: "/*"}, {Host: "chatgpt.com", Path: "/backend-api/codex/*"}},
 		// Its key goes only to the Responses API (a WebSocket first, then a POST if that fails), its
 		// web search, and its model catalog, as recorded from 0.17x runs. Each search is priced at
-		// OpenAI's highest published web search fee, as the driver prices them.
+		// the run's model's web search fee (else OpenAI's highest), as the driver prices them.
 		KeyCalls: []harness.Call{
 			{Method: "GET", Host: "api.openai.com", Path: "/v1/responses", WebSocket: true, Meter: harness.MeterOpenAIResponses},
 			{Method: "POST", Host: "api.openai.com", Path: "/v1/responses", Meter: harness.MeterOpenAIResponses},
 			// Its remote compaction of a long session's context (not yet seen in recorded runs).
 			{Method: "POST", Host: "api.openai.com", Path: "/v1/responses/compact", Meter: harness.MeterOpenAIResponses},
-			{Method: "POST", Host: "api.openai.com", Path: "/v1/alpha/search", Meter: harness.MeterPerCall, PerCallUSD: price.OpenAIWebSearch / 1000},
+			{Method: "POST", Host: "api.openai.com", Path: "/v1/alpha/search", Meter: harness.MeterPerCall, PerCallUSD: price.OpenAIWebSearch / 1000, WebSearch: true},
 			{Method: "GET", Host: "chatgpt.com", Path: "/backend-api/codex/models"},
 		},
 		// Codex's plugin sync is matched by path, so the agent's own GitHub use stays the agent's.

@@ -40,7 +40,7 @@ shorter format that expands into a config of cases, written by hand in YAML, is 
 
 ## The workflow
 
-Build sax once in a sax checkout with Go 1.27+: `GOBIN="$PWD/.bin" go install ./cmd/sax`, with `.bin` on your `PATH` (the release binary `skills/sax-setup/install-sax-check.sh` installs is the older `sax-check`, which takes only the [old forms](commands.md#old-command-forms)). Then, from the
+Build sax once in a sax checkout with Go 1.27+: `GOBIN="$PWD/.bin" go install ./cmd/sax`, with `.bin` on your `PATH`, or install the release `skills/sax-setup/install-sax-check.sh` pins (it puts `sax` in `.bin/`, and `sax-check`, its old name, beside it). Then, from the
 folder holding `vendor.json` (all free, offline, no keys):
 
 ```bash

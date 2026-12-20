@@ -87,7 +87,8 @@ Exit codes: 0 done (findings are results, not failures); 1 a run or env step fai
   sax report <folder> --outcomes          the cases' outcomes and their judges' calibration
   sax report <folder> --rebuild           write a check's report again (--regrade: grade it again)
   sax report <folder> --regrade           grade a saved run again: a check's folder, a pick study's
-                                          answers, or one case's run with --case <id>`,
+                                          answers (the classifier: --dry-run estimates it, --max-usd caps
+                                          it), or one case's run with --case <id>`,
 	"validate": `sax validate [flags]
 
   sax validate                  is the config right? offline: every requirement proven, samples checked

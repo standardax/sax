@@ -206,8 +206,8 @@ func (p *planRun) meter(run runFunc) runFunc {
 		v, r, err := run(ctx, s, o)
 		unknown := ""
 		switch {
-		case r != nil && (r.AgentUnpriced != "" || r.JudgeUnpriced != "" || *o.Unpriced != ""):
-			unknown = "case " + o.Case + ": a model with no price, or a turn that didn't report its spend"
+		case r != nil && (r.AgentSpendUnknown() || r.JudgeUnpriced != "" || *o.Unpriced != ""):
+			unknown = "case " + o.Case + ": a model with no price, a turn that didn't report its spend, or a model call the proxy couldn't meter"
 		case r == nil && err != nil && !refusedBefore(err):
 			unknown = "case " + o.Case + ": a run ended without its record, so its spend wasn't saved"
 		}

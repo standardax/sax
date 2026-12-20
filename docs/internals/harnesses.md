@@ -384,8 +384,9 @@ each `websearch` or `codesearch` (failed ones too, subagents' included) at the s
 (`searchMillis`: $7 per 1,000 for `type` `auto`, `fast` or none, $12 for `deep`, $15 otherwise and for codesearch, plus
 $1 per 1,000 for each `numResults` above 10, rounded up, at most 100, one that isn't a number as 100; OpenCode's default is 8), summed in thousandths of a dollar; only when the
 turn is priced. The table's `web_search` isn't used. OpenCode's
-own `cost` isn't used. Not counted: the title OpenCode generates for a new session (one short request on the
-provider's small model, `claude-haiku-5-5` for Anthropic), which isn't in its output; the proxy records the request.
+own `cost` isn't used. The title OpenCode generates for a new session (one short request on the provider's small
+model, `claude-haiku-5-5` for Anthropic) isn't in its output; the proxy meters it with the harness's other model
+calls, and the run's spend is the more of the two figures.
 
 Image `sax/opencode:<version>-r7` (`images/opencode`, `make -C images opencode OPENCODE_VERSION=…`, default 1.19.6):
 as Codex's, with `opencode-ai@$OPENCODE_VERSION` and Debian's `ripgrep` (OpenCode's grep and glob tools use the `rg`

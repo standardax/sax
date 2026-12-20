@@ -116,6 +116,24 @@ func (r *run) reconcileSpend() {
 	r.rec.CostUSD = r.rec.AgentUSD
 }
 
+// noteUnmetered, under a cap or a suite's budget, leaves the run's spend unknown (AgentUnpriced)
+// once the proxy couldn't meter one of the harness's calls: checkSpend stops the run, and the runs
+// after it count its spend as unknown. A run with a turn counted at what was left of its cap
+// (harness.SpendCap: a turn its time limit cut) has its spend bounded there, as the scheduler held
+// it, and stays known: the call the cut left unmetered is that turn's.
+func (r *run) noteUnmetered() {
+	cap, _ := r.usdCap()
+	if r.harnessSeen.Unmetered == 0 || r.unpriced != "" || cap <= 0 && !r.spec.BudgetSet {
+		return
+	}
+	for _, t := range r.rec.Turns {
+		if t.Spend == harnessapi.SpendCap {
+			return
+		}
+	}
+	r.unpriced = cmpOr(r.rec.Harness.Model, r.spec.Model, "(unknown)")
+}
+
 // harnessCapStop stops the run once the proxy refused a model call at the cap during the turn:
 // the run's metered spend reached it (the usd limit's words, as checkSpend's), or a call couldn't
 // be metered (the spend is unknown). Reported only when it stopped the run.
@@ -174,6 +192,7 @@ func (r *run) harnessSettled() {
 		}
 		return
 	}
+	r.noteUnmetered()
 	hs := r.harnessSeen
 	if hs.USD > r.reportedUSD+0.005 {
 		r.notes = append(r.notes, fmt.Sprintf("harness spend: the proxy metered $%.4f of model calls with the harness's key, more than the $%.4f the harness reported (calls outside its CLI, or priced otherwise): the run's spend is the proxy's figure",
@@ -212,6 +231,7 @@ func (r *run) countTurnSpend(res harnessapi.TurnResult, capRefused bool) {
 	if res.Unpriced != "" && !(capRefused && r.harnessSeen.Unmetered == 0) {
 		r.unpriced = res.Unpriced
 	}
+	r.noteUnmetered()
 	if capRefused {
 		r.harnessCapStop() // the turn's failure, if any, is the cap's
 	}

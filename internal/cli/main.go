@@ -887,7 +887,7 @@ func runOne(ctx context.Context, s *suite.Suite, o RunOptions, run runFunc) int 
 	switch {
 	case !saved:
 		return 1
-	case measure.StoppedByCap(r.Stopped, r.AgentUnpriced, r.JudgeUnpriced):
+	case measure.StoppedByCap(r):
 		measure.WriteRefusal(capRecord(fmt.Sprintf("case %s: the %s stopped the run, its spend known", o.Case, r.Stopped)))
 		return 3 // the suite's or the vendor's budget stopped it, its spend known
 	case measure.Continuable(measure.Result{Verdict: v, Record: r, Unpriced: unpriced}, nil):
