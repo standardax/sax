@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"maps"
 	"mime"
 	"net/http"
 	"net/url"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/standardax/sax/apianswer"
 	"github.com/standardax/sax/internal/detect"
+	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/verdict"
 	"github.com/standardax/sax/scan"
@@ -355,6 +357,7 @@ func (b *packBuilder) build(in Input) *Pack {
 		}
 		add(pi, t, it.at)
 	}
+	pages := b.fetchedPages(graded)
 	for _, f := range a.fetches {
 		t := tierOther
 		if docsEv[f.id] {
@@ -363,7 +366,7 @@ func (b *packBuilder) build(in Input) *Pack {
 		ref := f.ref
 		fi := PackItem{ID: f.id, Kind: "fetch", Ref: &ref, AtMS: f.at.Milliseconds(), BeforeGraded: before(f.at), URL: b.scrub(queryNames(f.f.URL)),
 			Status: f.f.Status, Title: b.cut(f.f.Title, 200), Note: b.cut(f.f.Note, 200)}
-		if q := fetchedPage(rec, f); q != nil && a.docsPage(mustURL(q.URL)) {
+		if q := pages[f.id]; q != nil {
 			// The page the fetch tool read through the proxy: what the agent read of the docs.
 			body, h := decodeBody(q.RespBody), canonical(q.RespHeader)
 			if fi.Title == "" && isHTML(h, body) {
@@ -1055,58 +1058,92 @@ func (b *packBuilder) addFiles(in Input, p *Pack, add func(PackItem, tier, time.
 	}
 }
 
-// fetchedPage is the response the harness's fetch tool got for fetch f, when it went through the
-// proxy (Claude Code's WebFetch): the fetch tool's own request (Source "harness", not the harness's
-// model traffic) for f's URL, asked from just before f to two minutes after it, its redirects
-// followed on the same host, the first that answered 2xx; nil when none did (a provider-side fetch,
-// Codex's, never reaches the proxy).
-func fetchedPage(rec *Record, f fetchEv) *Request {
-	u := fetchURL(f.f.URL)
-	if u == nil {
-		return nil
+// fetchedPages pairs each fetch of the harness's tool that read its page (a 2xx) before the graded
+// request with the response the tool got through the proxy (Claude Code's WebFetch; a provider-side
+// fetch, Codex's, never reaches the proxy): in time order, each response paired once, from the
+// earliest of the tool's GETs for the fetch's URL from just before the fetch to two minutes after
+// it, its redirects followed on the same site to the first 2xx. Only a page that's a docs page of
+// the product's, a document (not a binary, not an edge's block), never on the API's hosts, and asked
+// for with no key, no credentials and nothing a guard or sax stopped, is kept.
+func (b *packBuilder) fetchedPages(graded *item) map[string]*Request {
+	a, rec := b.a, b.a.in.Record
+	var phs []string
+	for _, s := range a.in.Scopes {
+		phs = append(phs, s.Placeholders...)
 	}
-	want := map[string]bool{pageKey(u): true}
-	for hop := 0; hop < 10; hop++ {
-		var next []string
-		for i := range rec.Requests {
-			q := &rec.Requests[i]
-			if q.Source != "harness" || q.Harness || q.At < f.at-5*time.Second || q.At > f.at+2*time.Minute {
-				continue
-			}
-			qu, err := url.Parse(q.URL)
-			if err != nil || !want[pageKey(qu)] {
-				continue
-			}
-			switch {
-			case q.Status >= 200 && q.Status <= 299:
-				return q
-			case q.Status >= 300 && q.Status < 400:
-				if loc, err := qu.Parse(canonical(q.RespHeader).Get("Location")); err == nil && strings.EqualFold(loc.Hostname(), qu.Hostname()) {
-					next = append(next, pageKey(loc))
+	limit := time.Duration(1<<63 - 1)
+	if graded != nil {
+		limit = graded.at + skew
+	}
+	var cands []*Request
+	for i := range rec.Requests {
+		q := &rec.Requests[i]
+		u, err := url.Parse(q.URL)
+		if err != nil || u.Host == "" || q.Source != "harness" || q.Harness || !strings.EqualFold(q.Method, http.MethodGet) ||
+			q.At > limit || q.Blocked != "" || q.Refused != "" || q.Replay == "shimmed" || len(q.Using) > 0 || u.User != nil {
+			continue
+		}
+		h := canonical(q.Header)
+		if carriedKey(q, u, h, phs) || slices.ContainsFunc(slices.Collect(maps.Keys(h)), authHeaderRE.MatchString) ||
+			slices.ContainsFunc(a.in.Scopes, func(s Scope) bool { return inScope(u, s) }) {
+			continue
+		}
+		cands = append(cands, q)
+	}
+	sort.SliceStable(cands, func(i, j int) bool { return cands[i].At < cands[j].At })
+	used := map[*Request]bool{}
+	out := map[string]*Request{}
+	for _, f := range a.fetches {
+		u := fetchURL(f.f.URL)
+		if u == nil || f.f.Status < 200 || f.f.Status > 299 || f.at > limit {
+			continue
+		}
+		key, at, seen := pageKey(u), f.at, map[string]bool{}
+		for hop := 0; hop < 10 && !seen[key]; hop++ {
+			seen[key] = true
+			var q *Request
+			var qu *url.URL
+			for _, c := range cands {
+				if used[c] || c.At < at-5*time.Second || c.At > at+2*time.Minute {
+					continue
+				}
+				if cu, _ := url.Parse(c.URL); pageKey(cu) == key {
+					q, qu = c, cu
+					break
 				}
 			}
-		}
-		if len(next) == 0 {
-			return nil
-		}
-		for _, k := range next {
-			want[k] = true
+			if q == nil {
+				break
+			}
+			used[q] = true
+			if q.Status >= 200 && q.Status <= 299 {
+				body, h := decodeBody(q.RespBody), canonical(q.RespHeader)
+				if a.docsPage(qu) && apianswer.EdgeBlockOf(q.Status, h, q.RespBody) == "" && isText(head(body, 4096)) && docBody(qu, h, body) {
+					out[f.id] = q
+				}
+				break
+			}
+			raw := canonical(q.RespHeader).Get("Location")
+			loc, err := qu.Parse(raw)
+			if q.Status < 300 || q.Status > 399 || raw == "" || err != nil || site(loc) != site(qu) {
+				break
+			}
+			key, at = pageKey(loc), q.At
 		}
 	}
-	return nil
+	return out
 }
 
-// pageKey is a page's URL as a fetch names it: host lower case, no fragment, no trailing slash,
-// http and https alike.
+// site is a URL's host as a redirect may move within it: canonical, its port kept, "www." dropped.
+func site(u *url.URL) string {
+	return strings.TrimPrefix(pattern.CanonHost(u.Scheme, u.Host), "www.")
+}
+
+// pageKey is a page's URL as a fetch names it: its canonical host and port, no fragment, no
+// trailing slash.
 func pageKey(u *url.URL) string {
-	return strings.ToLower(u.Hostname()) + strings.TrimSuffix(u.EscapedPath(), "/") + "?" + u.RawQuery
-}
-
-// mustURL is raw parsed, an empty URL when it doesn't parse.
-func mustURL(raw string) *url.URL {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return &url.URL{}
+	if u == nil {
+		return ""
 	}
-	return u
+	return pattern.CanonHost(u.Scheme, u.Host) + strings.TrimSuffix(u.EscapedPath(), "/") + "?" + u.RawQuery
 }

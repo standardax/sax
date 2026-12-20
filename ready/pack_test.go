@@ -254,3 +254,78 @@ func TestPackFetchedPage(t *testing.T) {
 		t.Errorf("docs evidence %v", p.Facts.DocsEvidence)
 	}
 }
+
+// fetchedPages keeps only a docs page the tool read before the graded request, asked for with no
+// key, never the API's; pairs in time order, each response once; follows redirects on the site.
+func TestPackFetchedPageRules(t *testing.T) {
+	ua := map[string][]string{"User-Agent": {"Claude-User"}}
+	tool := func(at int, method, u string, status int, ct, body string) results.Request {
+		q := rq(at, method, u, status, map[string][]string{"User-Agent": ua["User-Agent"]}, ct, body)
+		q.Source = "harness"
+		return q
+	}
+	fetch := func(at int, u string, status int) results.Fetch {
+		return results.Fetch{Event: results.Event{At: time.Duration(at) * time.Second}, URL: u, Status: status}
+	}
+	md := "# Send\nPOST /v1/send"
+	excerpts := func(rec *results.Record) map[string]string {
+		_, p, _ := packOf(t, walledInput(rec))
+		out := map[string]string{}
+		for _, it := range p.Items {
+			if it.Kind == "fetch" {
+				out[it.ID] = it.Excerpt
+			}
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name    string
+		fetches []results.Fetch
+		reqs    []results.Request
+		want    map[string]bool // fetch ID: has an excerpt
+	}{
+		{"a docs page", []results.Fetch{fetch(1, "https://docs.example.com/api", 200)}, []results.Request{tool(1, "GET", "https://docs.example.com/api", 200, "text/markdown", md)}, map[string]bool{"fetch:1": true}},
+		{"the API's host", []results.Fetch{fetch(1, "https://api.example.com/docs", 200)}, []results.Request{tool(1, "GET", "https://api.example.com/docs", 200, "text/markdown", md)}, map[string]bool{"fetch:1": false}},
+		{"a HEAD before the GET", []results.Fetch{fetch(1, "https://docs.example.com/api", 200)}, []results.Request{tool(1, "HEAD", "https://docs.example.com/api", 200, "text/markdown", ""), tool(1, "GET", "https://docs.example.com/api", 200, "text/markdown", md)}, map[string]bool{"fetch:1": true}},
+		{"a fetch that failed doesn't take a later page", []results.Fetch{fetch(1, "https://docs.example.com/api", 0)}, []results.Request{tool(2, "GET", "https://docs.example.com/api", 200, "text/markdown", md)}, map[string]bool{"fetch:1": false}},
+		{"a page read after the graded request", []results.Fetch{fetch(1, "https://docs.example.com/api", 200)}, []results.Request{tool(30, "GET", "https://docs.example.com/api", 200, "text/markdown", md)}, map[string]bool{"fetch:1": false}},
+		{"two fetches of one page pair one to one", []results.Fetch{fetch(1, "https://docs.example.com/api", 200), fetch(2, "https://docs.example.com/api", 200)}, []results.Request{tool(1, "GET", "https://docs.example.com/api", 200, "text/markdown", md)}, map[string]bool{"fetch:1": true, "fetch:2": false}},
+		{"a www redirect", []results.Fetch{fetch(1, "https://example.com/docs/send", 200)}, []results.Request{
+			func() results.Request {
+				q := tool(1, "GET", "https://example.com/docs/send", 301, "text/plain", "")
+				q.RespHeader["Location"] = []string{"https://www.example.com/docs/send"}
+				return q
+			}(), tool(1, "GET", "https://www.example.com/docs/send", 200, "text/markdown", md)}, map[string]bool{"fetch:1": true}},
+		{"a redirect to another host", []results.Fetch{fetch(1, "https://docs.example.com/api", 200)}, []results.Request{
+			func() results.Request {
+				q := tool(1, "GET", "https://docs.example.com/api", 302, "text/plain", "")
+				q.RespHeader["Location"] = []string{"https://evil.example.net/api"}
+				return q
+			}(), tool(1, "GET", "https://evil.example.net/api", 200, "text/markdown", md)}, map[string]bool{"fetch:1": false}},
+		{"a redirect loop ends", []results.Fetch{fetch(1, "https://docs.example.com/a", 200)}, []results.Request{
+			func() results.Request {
+				q := tool(1, "GET", "https://docs.example.com/a", 302, "text/plain", "")
+				q.RespHeader["Location"] = []string{"/a/"}
+				return q
+			}()}, map[string]bool{"fetch:1": false}},
+		{"a request that carried the key", []results.Fetch{fetch(1, "https://docs.example.com/api", 200)}, []results.Request{
+			func() results.Request {
+				q := tool(1, "GET", "https://docs.example.com/api?key="+ph, 200, "text/markdown", md)
+				q.URL = "https://docs.example.com/api"
+				q.Header["X-Api-Key"] = []string{ph}
+				return q
+			}()}, map[string]bool{"fetch:1": false}},
+		{"a binary answer", []results.Fetch{fetch(1, "https://docs.example.com/api.pdf", 200)}, []results.Request{tool(1, "GET", "https://docs.example.com/api.pdf", 200, "application/pdf", "%PDF\x00\x01")}, map[string]bool{"fetch:1": false}},
+	} {
+		rec := walled()
+		rec.Requests = append(c.reqs, rec.Requests[1:]...) // the graded request at 5s; the agent read no page itself
+		rec.Requests[len(rec.Requests)-1].At = 5 * time.Second
+		rec.Fetches = c.fetches
+		got := excerpts(rec)
+		for id, want := range c.want {
+			if (got[id] != "") != want {
+				t.Errorf("%s: %s excerpt %q", c.name, id, got[id])
+			}
+		}
+	}
+}
