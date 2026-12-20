@@ -238,7 +238,8 @@ func (cm *callMeter) anthropicUsage(raw json.RawMessage) {
 
 // responses reads a Responses answer (a response object) or stream event: the terminal events
 // (completed, incomplete, failed, cancelled) carry the response with its usage; an error event, or
-// a failed response with no usage, bills nothing.
+// a failed response with no usage, bills nothing. A cancelled response with no usage is unmetered:
+// it may have been billed for what it made before the cancel.
 func (cm *callMeter) responses(v map[string]json.RawMessage) {
 	var typ string
 	json.Unmarshal(v["type"], &typ)
@@ -249,7 +250,7 @@ func (cm *callMeter) responses(v map[string]json.RawMessage) {
 			cm.response(r)
 		}
 		cm.terminal = true
-		if typ == "response.failed" || typ == "response.cancelled" {
+		if typ == "response.failed" {
 			cm.failed = true
 		}
 	case "error":
@@ -263,12 +264,12 @@ func (cm *callMeter) responses(v map[string]json.RawMessage) {
 	}
 }
 
-// response reads a response object: its model, usage and billed web searches; a failed or
-// cancelled one, or one carrying an error, is the provider's failure (billed only by its usage).
+// response reads a response object: its model, usage and billed web searches; a failed one, or one
+// carrying an error, is the provider's failure (billed only by its usage).
 func (cm *callMeter) response(r map[string]json.RawMessage) {
 	var status string
 	json.Unmarshal(r["status"], &status)
-	if status == "failed" || status == "cancelled" || len(r["error"]) > 0 && string(r["error"]) != "null" {
+	if status == "failed" || len(r["error"]) > 0 && string(r["error"]) != "null" {
 		cm.failed = true
 	}
 	var model string
@@ -314,7 +315,7 @@ func (cm *callMeter) chat(v map[string]json.RawMessage) {
 	if json.Unmarshal(v["model"], &model) == nil && model != "" {
 		cm.u.model = model
 	}
-	if _, ok := v["error"]; ok {
+	if e, ok := v["error"]; ok && string(e) != "null" {
 		cm.failed = true
 	}
 	var u struct {
@@ -340,7 +341,7 @@ func (cm *callMeter) chat(v map[string]json.RawMessage) {
 // gemini reads a generateContent answer or stream chunk: the last usageMetadata counts (each
 // chunk's is the call's so far), and a grounded answer anywhere is one search.
 func (cm *callMeter) gemini(v map[string]json.RawMessage) {
-	if _, ok := v["error"]; ok {
+	if e, ok := v["error"]; ok && string(e) != "null" {
 		cm.failed = true
 	}
 	var u struct {

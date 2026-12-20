@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"net"
+	"slices"
 	"sync"
 	"time"
 )
@@ -15,40 +16,93 @@ import (
 // harnessSocket is a metered harness WebSocket (Codex's model connection to the Responses API):
 // each response the server streams on it is metered as one call (its terminal event's usage), and
 // each data message the client sends is read before it goes. A response.create takes one of the
-// meter's slots under a cap (waiting for one) until its response ends; one that asks for
-// background work or a premium tier, names a model the table doesn't price under a cap, or comes
-// once the cap is reached closes the socket instead, as does a binary message, so the next call
-// reconnects and is refused. A response the socket ends inside of is unmetered. A frame it can't
-// read (an extension's, which the proxy didn't offer) closes the socket too.
+// meter's slots under a cap (waiting for one, behind only the creates already sent) until its
+// response ends; one that asks for background work or a premium tier, names a model the table
+// doesn't price under a cap, or comes once the cap is reached closes the socket instead, as does a
+// binary message, so the next call reconnects and is refused. Each response's end is paired with
+// its create by the response's ID; an end the socket can't pair with a create, and a response the
+// socket ends inside of, are unmetered (an end's usage still counted). A frame it can't read (an
+// extension's, which the proxy didn't offer) closes the socket too.
 type harnessSocket struct {
-	rwc  io.ReadWriteCloser
-	hm   *harnessMeter
-	kind string
+	rwc    io.ReadWriteCloser
+	hm     *harnessMeter
+	kind   string
+	ctx    context.Context // a create's wait for a slot; canceled when the socket closes
+	cancel context.CancelFunc
 
-	mu      sync.Mutex
-	server  wsFrames // upstream to client
-	client  wsFrames // client to upstream
-	pending int      // responses asked for (response.create sent) and not yet ended, each holding a slot
-	closed  bool
-	once    sync.Once
+	mu     sync.Mutex
+	server wsFrames // upstream to client
+	client wsFrames // client to upstream
+	// unstarted are the creates sent whose response hasn't started (no event with its ID yet), in
+	// order, each by the model it named; started are the responses started, by ID. Each holds a
+	// slot until its response ends, but a response no create was waiting for (counted unmetered
+	// when it started).
+	unstarted []string
+	started   map[string]startedResponse
+	// ended are the IDs of responses ended lately (up to socketMaxPending), so an event naming
+	// one again starts nothing.
+	ended []string
+	// otherSent: the client sent a data message other than a create, which the server may answer
+	// with an error naming no response: such an error can't then be read as a create's rejection.
+	otherSent bool
+	closed    bool
+	once      sync.Once
+}
+
+// startedResponse is a response started on the socket: the model its create named, and whether it
+// holds a slot (a create's).
+type startedResponse struct {
+	model string
+	slot  bool
 }
 
 func newHarnessSocket(hm *harnessMeter, kind string, rwc io.ReadWriteCloser) *harnessSocket {
-	s := &harnessSocket{rwc: rwc, hm: hm, kind: kind}
+	s := &harnessSocket{rwc: rwc, hm: hm, kind: kind, started: map[string]startedResponse{}}
+	s.ctx, s.cancel = context.WithCancel(context.Background())
 	s.client.masked = true
 	return s
+}
+
+// pending is how many responses hold a slot.
+func (s *harnessSocket) pending() int {
+	n := len(s.unstarted)
+	for _, r := range s.started {
+		if r.slot {
+			n++
+		}
+	}
+	return n
+}
+
+// socketEnd is a response's end as read, counted once the socket's lock is released.
+type socketEnd struct {
+	u       usage
+	metered bool
+	release bool // it held a slot
 }
 
 func (s *harnessSocket) Read(b []byte) (int, error) {
 	n, err := s.rwc.Read(b)
 	if n > 0 {
 		s.mu.Lock()
-		msgs, ok := s.server.feed(b[:n], false)
+		msgs, ok := s.server.feed(b[:n])
+		var ends []socketEnd
 		for _, m := range msgs {
-			s.serverMessage(m)
+			ends = append(ends, s.serverMessage(m)...)
 		}
-		end := !ok || s.hm.closed() && s.pending == 0
 		s.mu.Unlock()
+		for _, e := range ends {
+			s.hm.count(e.u, e.metered)
+			if e.release {
+				s.hm.release()
+			}
+		}
+		end := !ok
+		if !end && s.hm.closed() {
+			s.mu.Lock()
+			end = s.pending() == 0
+			s.mu.Unlock()
+		}
 		if end {
 			s.Close()
 		}
@@ -59,124 +113,228 @@ func (s *harnessSocket) Read(b []byte) (int, error) {
 	return n, err
 }
 
-// serverMessage reads one of the server's messages: a response's end with its usage, or an error,
-// which ends the response in progress with nothing billed. Either gives its slot back.
-func (s *harnessSocket) serverMessage(m []byte) {
+// responseID is the ID of the response a server event names: its response object's, or (an error)
+// its response_id at the top level or in its error; "" for none.
+func responseID(v map[string]json.RawMessage) string {
+	var r struct {
+		ID string `json:"id"`
+	}
+	if json.Unmarshal(v["response"], &r) == nil && r.ID != "" {
+		return r.ID
+	}
+	var id string
+	if json.Unmarshal(v["response_id"], &id) == nil && id != "" {
+		return id
+	}
+	var e struct {
+		ResponseID string `json:"response_id"`
+	}
+	json.Unmarshal(v["error"], &e)
+	return e.ResponseID
+}
+
+// serverMessage reads one of the server's messages (under s.mu), and returns the responses it
+// ended. The first event naming a response's ID starts the oldest create not yet started; one
+// naming an ID with no create waiting starts a response no create asked for, counted unmetered at
+// once. A terminal event ends the response it names, metered from its usage; one with nothing to
+// pair with (naming no ID, or one no create started) is counted unmetered, its usage still priced.
+// An error naming a started response ends it, unmetered (what usage it carries still priced). One
+// naming none, or a response not seen to start, ends the oldest create not yet started, free
+// (rejected before it began), unless the client has sent other messages it could answer: then it's
+// counted unmetered, and ends nothing. An event naming a response ended lately starts or ends
+// nothing.
+func (s *harnessSocket) serverMessage(m []byte) []socketEnd {
 	var v map[string]json.RawMessage
 	if json.Unmarshal(m, &v) != nil {
-		return
+		return nil
 	}
 	var typ string
 	json.Unmarshal(v["type"], &typ)
-	switch typ {
-	case "response.completed", "response.incomplete", "response.failed", "response.cancelled", "response.done", "error":
-		if s.pending == 0 {
-			return // the socket's own error, or no response it asked for
+	id := responseID(v)
+	var ends []socketEnd
+	if _, known := s.started[id]; typ != "error" && id != "" && !known && !slices.Contains(s.ended, id) {
+		if len(s.unstarted) > 0 {
+			s.started[id] = startedResponse{model: s.unstarted[0], slot: true}
+			s.unstarted = s.unstarted[1:]
+		} else {
+			// No create waiting for it: its spend can't be held to a create's slot.
+			s.started[id] = startedResponse{}
+			ends = append(ends, socketEnd{})
 		}
-		cm := &callMeter{kind: s.kind, eof: true, stream: true}
-		cm.responses(v)
-		u, ok := cm.result()
-		s.hm.count(u, ok)
-		s.pending--
-		s.hm.release()
 	}
+	meter := func(model string) (usage, bool) {
+		cm := &callMeter{kind: s.kind, reqModel: model, eof: true, stream: true}
+		cm.responses(v)
+		return cm.result()
+	}
+	switch typ {
+	case "response.completed", "response.incomplete", "response.failed", "response.cancelled", "response.done":
+		if r, ok := s.started[id]; ok {
+			s.endID(id)
+			u, metered := meter(r.model)
+			// One no create asked for was counted unmetered when it started: its usage counts here.
+			return append(ends, socketEnd{u: u, metered: metered || !r.slot, release: r.slot})
+		}
+		if id != "" && slices.Contains(s.ended, id) {
+			return ends // ended already: counted then
+		}
+		u, _ := meter("")
+		return append(ends, socketEnd{u: u}) // no create it answers: its usage counts, its spend unknown
+	case "error":
+		if r, ok := s.started[id]; ok {
+			s.endID(id)
+			u, _ := meter(r.model)
+			// A response that had started may have been billed for what it made.
+			return append(ends, socketEnd{u: u, release: r.slot})
+		}
+		if id != "" && slices.Contains(s.ended, id) {
+			return ends
+		}
+		// One naming no response, or one the socket hasn't seen start: a create rejected before
+		// it began.
+		if len(s.unstarted) > 0 {
+			if s.otherSent {
+				return append(ends, socketEnd{}) // a create's rejection, or another message's answer
+			}
+			s.unstarted = s.unstarted[1:]
+			return append(ends, socketEnd{u: usage{free: true}, metered: true, release: true})
+		}
+	}
+	return ends
 }
 
-// Write passes the client's frames on, each data message read whole first (refuseMessage); each
-// response.create waits for a slot under a cap before it goes.
+// Write passes the client's frames on in order, each data message read whole first
+// (checkMessage); each response.create waits for a slot under a cap before it goes, behind only
+// the creates already sent.
 func (s *harnessSocket) Write(b []byte) (int, error) {
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
 		return 0, net.ErrClosed
 	}
-	out, msgs, ok := s.client.pass(b)
-	refuse, creates := !ok, 0
-	for _, m := range msgs {
-		create, bad := s.refuseMessage(m)
-		refuse = refuse || bad
-		if create {
-			creates++
-		}
-	}
+	pieces, ok := s.client.pass(b)
 	s.mu.Unlock()
-	if refuse {
+	if !ok {
 		s.Close()
 		return 0, net.ErrClosed
 	}
-	for i := 0; i < creates; i++ {
-		ctx, cancel := context.WithTimeout(context.Background(), socketSlotWait)
-		got := s.hm.acquire(ctx)
-		cancel()
-		s.mu.Lock()
-		closed := s.closed
-		if got && !closed {
-			s.pending++ // given back by its response's end, or the socket's (end)
-		} else if got {
-			s.hm.release()
+	for _, p := range pieces {
+		if p.data {
+			create, model, bad := s.checkMessage(p.msg)
+			if bad {
+				s.Close()
+				return 0, net.ErrClosed
+			}
+			if !create {
+				s.mu.Lock()
+				s.otherSent = true
+				s.mu.Unlock()
+			}
+			if create && !s.admit(model) {
+				s.Close()
+				return 0, net.ErrClosed
+			}
 		}
-		s.mu.Unlock()
-		if !got || closed || s.hm.closed() {
-			s.Close()
-			return 0, net.ErrClosed
-		}
-	}
-	if len(out) > 0 {
-		if _, err := s.rwc.Write(out); err != nil {
+		if _, err := s.rwc.Write(p.raw); err != nil {
 			return 0, err
 		}
 	}
 	return len(b), nil
 }
 
+// admit takes a slot for a create about to go: false when the cap is reached (before or while it
+// waited: the cap's refusal), the wait ran out or the socket closed.
+func (s *harnessSocket) admit(model string) bool {
+	if s.hm.closed() {
+		s.hm.refuse()
+		return false
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, socketSlotWait)
+	got := s.hm.acquire(ctx)
+	cancel()
+	if !got {
+		return false
+	}
+	if s.hm.closed() { // reached while it waited
+		s.hm.release()
+		s.hm.refuse()
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || len(s.unstarted)+len(s.started) >= socketMaxPending {
+		s.hm.release()
+		return false
+	}
+	if len(model) > socketMaxModel {
+		model = "" // no table names one so long: priced from the answer's model, else the highest rates
+	}
+	s.unstarted = append(s.unstarted, model) // given back by its response's end, or the socket's (end)
+	return true
+}
+
+// socketMaxPending is the most responses a socket may have open (asked for and not ended), cap or
+// not: a create past it closes the socket. socketMaxModel bounds the model name kept for each.
+const (
+	socketMaxPending = 64
+	socketMaxModel   = 256
+)
+
+// endID remembers a response's ID as ended (under s.mu).
+func (s *harnessSocket) endID(id string) {
+	delete(s.started, id)
+	if s.ended = append(s.ended, id); len(s.ended) > socketMaxPending {
+		s.ended = s.ended[1:]
+	}
+}
+
 // socketSlotWait is how long a response.create waits for a slot under a cap before its socket is
 // closed.
 var socketSlotWait = 10 * time.Minute
 
-// refuseMessage reads a client message: whether it asks for a response (a response.create), and
-// whether it mustn't go: a binary message (no client of the Responses API sends one), one that
-// isn't one JSON object, or a response.create once the cap is reached, asking for background work
-// or a premium tier, or naming (under a cap) a model the table doesn't price.
-func (s *harnessSocket) refuseMessage(m []byte) (create, refuse bool) {
-	if m == nil {
-		return false, true
-	}
+// checkMessage reads a client message: whether it asks for a response (a response.create, with
+// the model it names), and whether it mustn't go: one that isn't one JSON object, or a
+// response.create asking for background work or a premium tier, or naming (under a cap) a model
+// the table doesn't price, its settings read from its top level and its "response" object
+// together: a "response" that can't be read, or a setting on both levels, is refused too.
+func (s *harnessSocket) checkMessage(m []byte) (create bool, model string, refuse bool) {
 	f, ok := callFields(m)
 	if !ok {
-		return false, true
+		return false, "", true
 	}
 	var typ string
 	json.Unmarshal(f["type"], &typ)
 	if typ != "response.create" {
-		return false, false
+		return false, "", false
 	}
-	if s.hm.closed() {
-		s.hm.refuse()
-		return true, true
-	}
-	// The create's settings, at its top level or nested under "response".
-	settings := []map[string]json.RawMessage{f}
-	if r, ok := f["response"]; ok {
-		if inner, ok := callFields(r); ok {
-			settings = append(settings, inner)
+	settings := map[string]json.RawMessage{}
+	for k, v := range f {
+		if k != "type" && k != "response" {
+			settings[k] = v
 		}
 	}
-	for _, x := range settings {
-		if v, ok := x["background"]; ok {
-			if t := string(bytes.TrimSpace(v)); t != "false" && t != "null" {
-				return true, true
+	if r, ok := f["response"]; ok && string(bytes.TrimSpace(r)) != "null" {
+		inner, ok := callFields(r)
+		if !ok {
+			return true, "", true
+		}
+		for k, v := range inner {
+			if _, both := settings[k]; both || k == "type" || k == "response" {
+				return true, "", true
 			}
-		}
-		var model string
-		json.Unmarshal(x["model"], &model)
-		if model == "" && len(settings) > 1 {
-			continue // named on the other level
-		}
-		if why := s.hm.refuseRequest(model, x); why != "" {
-			return true, true
+			settings[k] = v
 		}
 	}
-	return true, false
+	if v, ok := settings["background"]; ok {
+		if t := string(bytes.TrimSpace(v)); t != "false" && t != "null" {
+			return true, "", true
+		}
+	}
+	json.Unmarshal(settings["model"], &model)
+	if why := s.hm.refuseRequest(model, settings); why != "" {
+		return true, model, true
+	}
+	return true, model, false
 }
 
 func (s *harnessSocket) CloseWrite() error {
@@ -190,6 +348,7 @@ func (s *harnessSocket) Close() error {
 	s.mu.Lock()
 	s.closed = true
 	s.mu.Unlock()
+	s.cancel()
 	err := s.rwc.Close()
 	s.end()
 	return err
@@ -200,8 +359,9 @@ func (s *harnessSocket) Close() error {
 func (s *harnessSocket) end() {
 	s.once.Do(func() {
 		s.mu.Lock()
-		open := s.pending
-		s.pending = 0
+		s.closed = true
+		open := s.pending()
+		s.unstarted, s.started = nil, map[string]startedResponse{}
 		s.mu.Unlock()
 		for i := 0; i < open; i++ {
 			s.hm.count(usage{}, false)
@@ -217,6 +377,7 @@ type wsFrames struct {
 	buf    []byte // bytes of a frame not yet whole
 	msg    []byte // the data message so far
 	raw    []byte // the message's frames as they came (pass)
+	frames int    // the message's frames so far (pass)
 	inMsg  bool
 	binary bool // the message in progress is binary: passed, not read
 	broken bool
@@ -278,7 +439,7 @@ func (f *wsFrames) next() (fin bool, op byte, payload, raw []byte, ok, bad bool)
 
 // feed reads the server's bytes (passed on as they came) for its whole data messages; false once
 // they can't be read.
-func (f *wsFrames) feed(b []byte, _ bool) ([][]byte, bool) {
+func (f *wsFrames) feed(b []byte) ([][]byte, bool) {
 	if f.broken {
 		return nil, false
 	}
@@ -304,41 +465,54 @@ func (f *wsFrames) feed(b []byte, _ bool) ([][]byte, bool) {
 	return msgs, true
 }
 
-// pass reads the client's bytes: what may go on now (control frames at once, a data message's
-// frames once it's whole) and the data messages completed (nil for a binary one); false once they
-// can't be read.
-func (f *wsFrames) pass(b []byte) (out []byte, msgs [][]byte, ok bool) {
+// wsPiece is what may go on of the client's bytes: a control frame, or a whole data message's
+// frames (data) with the message.
+type wsPiece struct {
+	raw  []byte
+	data bool
+	msg  []byte
+}
+
+// pass reads the client's bytes for what may go on now, in order: control frames at once, a data
+// message's frames once it's whole; false once they can't be read, or hold a binary message (no
+// client of the Responses API sends one), a message in more than wsMaxFrames frames, or one whose
+// frames pass meterLimit.
+func (f *wsFrames) pass(b []byte) (pieces []wsPiece, ok bool) {
 	if f.broken {
-		return nil, nil, false
+		return nil, false
 	}
 	f.buf = append(f.buf, b...)
 	for {
 		fin, op, payload, raw, whole, bad := f.next()
-		if bad {
-			f.broken = true
-			return out, msgs, false
+		if bad || op == 0x2 {
+			f.broken, f.raw, f.msg = true, nil, nil
+			return pieces, false
 		}
 		if !whole {
 			break
 		}
 		if op >= 0x8 {
-			out = append(out, raw...)
+			if !fin || len(payload) > 125 || op > 0xA { // RFC 6455 5.5: close, ping or pong, whole and short
+				f.broken, f.raw, f.msg = true, nil, nil
+				return pieces, false
+			}
+			pieces = append(pieces, wsPiece{raw: append([]byte(nil), raw...)})
 			continue
 		}
 		f.raw = append(f.raw, raw...)
+		f.frames++
 		m, done, good := f.message(fin, op, payload)
-		if !good {
-			f.broken = true
-			return out, msgs, false
+		if !good || f.frames > wsMaxFrames || len(f.raw) > meterLimit+14*wsMaxFrames {
+			f.broken, f.raw, f.msg = true, nil, nil
+			return pieces, false
 		}
 		if done {
-			out = append(out, f.raw...)
-			f.raw = nil
-			msgs = append(msgs, m) // nil for a binary message
+			pieces = append(pieces, wsPiece{raw: f.raw, data: true, msg: m})
+			f.raw, f.frames = nil, 0
 		}
 	}
 	f.buf = append([]byte(nil), f.buf...)
-	return out, msgs, true
+	return pieces, true
 }
 
 // message adds a frame to the data message in progress: done with the message (nil for a binary
