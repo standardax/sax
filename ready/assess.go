@@ -319,7 +319,7 @@ func (a *assessment) gradedRequest() *item {
 		if !it.inAPI {
 			continue
 		}
-		if it.wall != "" {
+		if it.wall != "" && reachedVendor(it.q) {
 			if firstWall == nil {
 				firstWall = it
 			}
