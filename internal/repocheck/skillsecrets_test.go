@@ -28,7 +28,7 @@ func TestSkillHostedSecrets(t *testing.T) {
 	bearerArg := regexp.MustCompile(`Bearer \$[({A-Za-z_]`)
 	const forbid = "Never `-H \"Authorization: "
 	// `${NAME+x}` on a name read from a file: bash evaluates an array subscript in it, and it passes an empty value.
-	plusX := regexp.MustCompile(`\$\{[A-Za-z_]*NAME[A-Za-z_]*\+x\}`)
+	plusX := regexp.MustCompile(`\$\{[A-Za-z_][A-Za-z0-9_]*\+x\}`)
 	// The report link saved anywhere but report-link.txt.
 	linkElsewhere := regexp.MustCompile("report_url`?[^.|]{0,80}(saved in|save (it )?to|write (it )?(to|into)) `sax/(AGENTS\\.md|report\\.md|findings\\.json)")
 	for _, name := range files {
@@ -44,6 +44,12 @@ func TestSkillHostedSecrets(t *testing.T) {
 		if linkElsewhere.MatchString(text) {
 			t.Errorf("%s saves the report link outside sax/report-link.txt", name)
 		}
+	}
+	if strings.Contains(read("skills/sax/repo-agents.md"), "report_url") {
+		t.Error("repo-agents.md's template holds the report link: it lives only in sax/report-link.txt")
+	}
+	if regexp.MustCompile("(?s)write `sax/AGENTS.md`[^.]{0,120}report_url").MatchString(read("skills/sax/SKILL.md")) {
+		t.Error("SKILL.md writes the report link into sax/AGENTS.md")
 	}
 	names := read("skills/sax/names.md")
 	if !strings.Contains(names, "| `report-link` | `sax/report-link.txt` |") {
