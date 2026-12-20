@@ -241,7 +241,7 @@ func TestKeyUploadViaProxyRefusals(t *testing.T) {
 	f := newProxyFixture(t, proxyIntercept, nil)
 	code, out, errb := f.run(true, f.proxyEnv())
 	if _, puts := f.seen(); code != 1 || puts != 0 ||
-		errb != "key upload: share.example.com's certificate didn't verify through the proxy ($HTTPS_PROXY): a proxy that inspects TLS shows its own; the key wasn't sent\n" {
+		errb != "key upload: a certificate didn't verify through the proxy ($HTTPS_PROXY): an https proxy's own, or share.example.com's as a proxy that inspects TLS shows it; the key wasn't sent\n" {
 		t.Errorf("intercepting proxy: %d, PUTs %d, %q", code, puts, errb)
 	}
 	f.noSecrets(t, "intercept", out+errb)
@@ -362,5 +362,35 @@ func TestEnvProxy(t *testing.T) {
 		if _, _, ex, _ := envProxy(func(k string) string { return map[string]string{"HTTPS_PROXY": "http://a:1", "NO_PROXY": np}[k] }, ip); ex != want {
 			t.Errorf("NO_PROXY %s: %v", np, ex)
 		}
+	}
+}
+
+// A failure says the key was sent when it was (the share host took the request and didn't answer), and that it wasn't
+// when the upload was stopped first.
+func TestKeyUploadSentOrNot(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.ReadAll(r.Body)
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err == nil {
+			conn.Close() // read the key, answered nothing
+		}
+	}))
+	defer srv.Close()
+	old, oldHosts := keyUploadTransport, keyUploadHosts
+	keyUploadTransport, keyUploadHosts = serverTransport(srv), []string{strings.TrimPrefix(srv.URL, "https://")}
+	defer func() { keyUploadTransport, keyUploadHosts = old, oldHosts }()
+	link := srv.URL + "/keys/" + testKeyID + "/tok_1234567890abcdef"
+	getenv := func(k string) string { return map[string]string{"ACME_KEY": proxyKey}[k] }
+	host := strings.TrimPrefix(srv.URL, "https://")
+	var out, errb bytes.Buffer
+	if code := keyUpload(context.Background(), testKeyID, "ACME_KEY", link, "test", false, getenv, &out, &errb); code != 1 ||
+		errb.String() != "key upload: "+host+" didn't answer after the key was sent to it; read the test (data.key.state says whether it was sealed) before trying again\n" {
+		t.Errorf("sent, no answer: %d %q", code, errb.String())
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	errb.Reset()
+	if code := keyUpload(ctx, testKeyID, "ACME_KEY", link, "test", false, getenv, &out, &errb); code != 1 || errb.String() != "key upload: stopped before the key was sent\n" {
+		t.Errorf("stopped: %d %q", code, errb.String())
 	}
 }

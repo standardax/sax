@@ -344,7 +344,7 @@ func keyUploadFailure(ctx context.Context, err error, sent bool, host string, vi
 	case ctx.Err() != nil:
 		return "key upload: stopped before the key was sent"
 	case tlsFailed(err) && viaProxy:
-		return fmt.Sprintf("key upload: %s's certificate didn't verify through the proxy ($%s): a proxy that inspects TLS shows its own; the key wasn't sent", host, proxyVar)
+		return fmt.Sprintf("key upload: a certificate didn't verify through the proxy ($%s): an https proxy's own, or %s's as a proxy that inspects TLS shows it; the key wasn't sent", proxyVar, host)
 	case tlsFailed(err):
 		return fmt.Sprintf("key upload: %s's certificate didn't verify; the key wasn't sent", host)
 	case viaProxy:
