@@ -380,6 +380,11 @@ type run struct {
 	hostSpend proxy.HostSpend
 	// vendorRead is the proxy's count of the vendor spend as vendorSpend read it (nil: not read).
 	vendorRead *proxy.Spend
+	// reportedUSD is the agent's spend as its harness reported it, turn by turn; Record.AgentUSD is
+	// the more of it and the proxy's metered count (harnessSeen; harnessspend.go).
+	reportedUSD float64
+	harnessSeen proxy.HarnessSpend
+	harnessRead bool
 	// quiesced: quiesce started (it runs once).
 	quiesced bool
 	// rotMu guards what's known of the proxy's refreshed tokens: quiesceDone (the agent was killed

@@ -53,6 +53,9 @@ type Tokens struct {
 	Input, Cached, CacheWrite, Output int64
 	Searches                          int64
 	Largest                           int64
+	// CacheWrite1h is the part of CacheWrite written for an hour (Anthropic's 1-hour cache), billed
+	// at twice the input rate, or the write rate when that's higher.
+	CacheWrite1h int64
 }
 
 // Ceiling is p with every input rate (uncached, cached, cache write) at the highest of them, a
@@ -111,7 +114,8 @@ func (p Price) Cost(t Tokens) float64 {
 	rIn, rCached, rWrite, rOut := p.rates(t)
 	in := float64(float64(uncached) * rIn)
 	cached := float64(float64(t.Cached) * rCached)
-	write := float64(float64(t.CacheWrite) * rWrite)
+	w1h := min(max(t.CacheWrite1h, 0), max(t.CacheWrite, 0))
+	write := float64(float64(t.CacheWrite-w1h)*rWrite) + float64(float64(w1h)*max(2*rIn, rWrite))
 	out := float64(float64(t.Output) * rOut)
 	searches := float64(float64(max(t.Searches, 0)) * p.WebSearch)
 	return (in+cached+write+out)/1e6 + searches/1e3

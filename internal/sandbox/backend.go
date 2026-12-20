@@ -278,7 +278,7 @@ const HostSpendFile = "/sax/host-spend.json"
 
 // ProxyFiles are the proxy's output files an Instance may read.
 var ProxyFiles = []string{"requests.jsonl", "issued.json", "passed-tokens.json", "rotated-tokens.json", "ca.pem", "spend.json", "tool-calls.jsonl",
-	"record-error.json", "record-status.json", "provider-waits.jsonl", "dns.jsonl"}
+	"record-error.json", "record-status.json", "provider-waits.jsonl", "dns.jsonl", "harness-spend.json"}
 
 // SecretFiles are the proxy's files that hold real values: the real tokens it passed the agent
 // (passed-tokens.json) and an MCP OAuth credential's refreshed tokens (rotated-tokens.json). The

@@ -45,7 +45,9 @@ the host's Docker can read them with `docker inspect`, as they can every contain
   ],
   "harness": {"calls": [{"method": "POST", "host": "api.anthropic.com", "path": "/v1/messages", "meter": "anthropic"},
                         {"method": "POST", "host": "api.anthropic.com", "path": "/v1/messages/count_tokens"}],
-              "phased": true},
+              "phased": true, "cap_usd": 5,
+              "prices": {"claude-sonnet-5-5": {"input": 3, "cached_input": 0.3, "cache_write": 3.75, "output": 15}},
+              "ceiling": {"input": 15, "cached_input": 1.5, "cache_write": 18.75, "output": 75}},
   "host_spend_file": "/sax/host-spend.json",
   "guards": [
     {"name": "production API", "method": "*", "to": [{"host": "api.acmeprint.example", "path": "/*", "except": [{"host": "api.acmeprint.example", "path": "/api-docs/*"}]}]},
@@ -167,6 +169,34 @@ can't be read for it, is refused too. `outbound` drops the `harness` credential 
 refused (`refused: "harness key off"`) unless the host's file says `"harness_key": "on"` (written at the session's
 start); once it says `"off"` (written before the agent's leftovers are stopped) that's latched. Requests in the
 scope without the key's placeholder pass as they came.
+
+**The harness's spend** (`harnessmeter.go`). A call with a `meter` is metered as its answer passes: `outbound` asks
+for `Accept-Encoding: identity` and drops a WebSocket's extension offer (a 101 naming one is refused), `inbound`
+wraps a 2xx body in a `meterReader` (an SSE parser for `text/event-stream`, else the body read whole up to 16 MiB,
+decoded if it came encoded anyway, a JSON object or array) or a 101's socket in a `harnessSocket` (the server's
+frames read for each response's terminal event; the client's data messages held until whole, so a `response.create`
+asking for `background`, or any once the cap is reached, closes the socket instead of going). The call is counted
+when its body ends, before the client has its last bytes (at its declared length, EOF, an error or close): priced
+from `harness.prices` (the runner's table by the API's names: `meterPrices`) by the answer's model, a trailing date
+dropped, else the request's (its JSON body's `model`, or a Gemini path's `{model}`), else at `harness.ceiling`, the
+table's highest rates (`unpriced`). The meters: `anthropic` (the most of each usage field across `message_start` and
+every `message_delta`; `message_stop` ends it; an `error` before any usage bills nothing), `openai-responses` (the
+terminal event's `response.usage`, billed `web_search_call` items with no action or a `search` one),
+`openai-chat` (the chunk with `usage`; `[DONE]` ends it), `gemini` (the last `usageMetadata`, prompt and tool-use
+prompt as input, candidates and thoughts as output; `groundingMetadata.webSearchQueries` anywhere is one search) and
+`per-call` (`per_call_usd` each). An answer cut before its end, or one whose usage wasn't there or couldn't be read,
+counts as `unmetered`; a non-2xx answer isn't counted; a call whose client gave up after it was sent is unmetered.
+`harness-spend.json` (`HarnessSpend`: `usd`, `cap_usd`, `calls`, `unmetered`, `unpriced`, `refused`, per-model
+tokens) is rewritten after each. With `harness.cap_usd` above 0, `admitMetered` refuses a metered call (the spend cap's
+402, `refused: "harness spend cap"`) once `usd` has reached the cap, a call was unmetered, or the file couldn't be
+written; under a cap it refuses (`refused: "harness call"`) a call naming a model `harness.prices` lacks, and, cap or
+not, one asking for a premium tier (`premiumTiers`: `service_tier` other than `auto`, `default`, `flex` or
+`standard_only`, `speed` other than `standard`); and it holds at most 4 metered calls in flight (`harnessSlots`; each
+`response.create` on a socket takes one until its response ends; a client that gives up waiting gets the canceled
+503). A socket is closed once the cap is reached, and before a client's binary message or a `response.create` that
+asks for background work or a premium tier, or names a model the table lacks under a cap, goes. `Shutdown` waits up
+to 5 seconds for metered calls in flight (`drain`), counts any still going as unmetered, and writes the count a last
+time.
 
 **MCP servers** (`internal/proxy/mcp.go`, `internal/mcp`). `"mcp"` lists the run's servers: a remote one has an
 `endpoint` (a pattern: its streamable HTTP endpoint's path, or for an SSE server, whose URL ends in `/sse`, every path
@@ -324,7 +354,10 @@ The proxy writes, in `out_dir`:
 - `spend.json` (`proxy.SpendFile`), only with charges: `{"usd", "cap_usd", "charged", "blocked", "uncounted",
   "reserved_usd"}` (`reserved_usd`: what requests in flight hold), rewritten atomically as the count changes; with
   `"grade_vendor_usd"`, the top level is the agent's count and `"grade"` (the same fields) grading's. The
-  runner reads it after each turn (for the vendor budget, below) and once Grade is done, and notes the spend.
+  runner reads it after each turn (for the vendor budget, below) and once Grade is done, and notes the spend;
+- `harness-spend.json` (`proxy.HarnessSpendFile`), only with a harness key: the harness's metered model spend
+  (`HarnessSpend`, "The harness's spend" above). The runner reads it after each turn and once the sandbox has stopped
+  (`readHarnessSpend`, `harnessSettled`): the record's `agent_usd` is the more of it and what the harness reported.
 
 One cap, two sides: `"host_spend_file"` (`/sax/host-spend.json`, beside out_dir, out of the agent's reach) is where the
 host writes what its own clients under the agent's cap (the verify reads, every phase's, and `Grader.Client`'s

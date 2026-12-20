@@ -14,6 +14,7 @@ func (r *run) sessionPhase(ctx context.Context) (interrupted error) {
 	r.session(ctx)
 	r.stop()
 	r.vendorSettled()
+	r.harnessSettled()
 	r.lateRequests()
 	r.noteHarnessRefusals()
 	r.lateToolCalls()

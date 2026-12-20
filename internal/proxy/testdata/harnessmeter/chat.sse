@@ -1,0 +1,8 @@
+data: {"id":"c1","object":"chat.completion.chunk","model":"qwen/qwen3-coder-next","choices":[{"index":0,"delta":{"content":"Hi"}}]}
+
+data: {"id":"c1","object":"chat.completion.chunk","model":"qwen/qwen3-coder-next","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":null}
+
+data: {"id":"c1","object":"chat.completion.chunk","model":"qwen/qwen3-coder-next","choices":[],"usage":{"prompt_tokens":10000,"completion_tokens":2000,"total_tokens":12000,"prompt_tokens_details":{"cached_tokens":4000}}}
+
+data: [DONE]
+

@@ -189,7 +189,7 @@ type Record struct {
 	// CostUSD is the run's model spend: the agent's (AgentUSD) and its judging's (JudgeUSD). While
 	// the run goes on, until it's judged, it's the agent's alone, which Limits.USD caps.
 	CostUSD  float64 `json:"cost_usd"`
-	AgentUSD float64 `json:"agent_usd"` // the agent's model spend, priced from the run's price table, its provider's web search fees included
+	AgentUSD float64 `json:"agent_usd"` // the agent's model spend, priced from the run's price table, its provider's web search fees included: the more of what the harness reported and what the proxy metered (HarnessMeteredUSD)
 	// JudgeUSD is what the run's judging spent (judged assertions, from Drive on), priced from
 	// the run's price table by the judge's model. JudgeUnpriced names a judge model the table
 	// lacks: that model's spend isn't in JudgeUSD or CostUSD.
@@ -200,6 +200,13 @@ type Record struct {
 	// harness reported what it spent (the run's notes say which). What the run spent is more by
 	// an unknown amount.
 	AgentUnpriced string `json:"agent_unpriced,omitempty"`
+	// HarnessMeteredUSD is the agent's model spend as the proxy metered it: every call made with
+	// the harness's key, from any process in the sandbox, priced from the run's table. AgentUSD is
+	// the more of it and what the harness reported.
+	HarnessMeteredUSD float64 `json:"harness_metered_usd,omitempty"`
+	// HarnessUnmetered counts the harness's model calls whose usage the proxy couldn't read: their
+	// spend isn't in HarnessMeteredUSD.
+	HarnessUnmetered int `json:"harness_unmetered,omitempty"`
 	// CustomPrices are the prices from -prices, not sax's own, that priced the run's agent or its
 	// judging (price.Custom's lines for their models): that spend, caps included, was counted at
 	// prices the person running sax confirmed, not sax's.
@@ -310,7 +317,7 @@ func (r Record) MarshalJSON() ([]byte, error) {
 	type plain Record
 	r.SchemaVersion = schemaVersion
 	r.CostUSD, r.AgentUSD, r.JudgeUSD, r.VendorUSD = USD(r.CostUSD), USD(r.AgentUSD), USD(r.JudgeUSD), USD(r.VendorUSD)
-	r.GradeVendorUSD = USD(r.GradeVendorUSD)
+	r.GradeVendorUSD, r.HarnessMeteredUSD = USD(r.GradeVendorUSD), USD(r.HarnessMeteredUSD)
 	return json.Marshal(plain(r))
 }
 

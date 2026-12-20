@@ -319,7 +319,9 @@ What the runner does for agy (from a probe run):
 - Auth: `GEMINI_API_KEY=<placeholder>` (`GOOGLE_API_KEY` is ignored), in the agent's environment, the one harness
   whose key stays there: agy reads it nowhere else (`KeyInEnv`; its runs note it). agy sends it in the `X-Goog-Api-Key` header,
   never the URL; the credential's scope is `generativelanguage.googleapis.com/*`, and the key goes only into its calls
-  (`KeyCalls`): `POST /v1beta/models/{model}:streamGenerateContent`, `:generateContent` and `:countTokens`. A Google
+  (`KeyCalls`): `POST /v1beta/models/{model}:streamGenerateContent`, `:generateContent` and `:countTokens` (its own side
+  calls go to `gemini-3.1-flash-lite-preview:generateContent`, which the price table carries so the proxy can meter
+  them under a cap). A Google
   key's placeholder keeps its `AIza` prefix.
 - Proxy and CA: agy is a Go binary and honors `HTTPS_PROXY` and `SSL_CERT_FILE`.
 - Hosts: `generativelanguage.googleapis.com` (`/v1beta/models/<model>:streamGenerateContent`) and its Clearcut
