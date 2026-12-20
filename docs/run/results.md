@@ -26,6 +26,8 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
      `limits.max_requests`), whatever the checks say: only a runaway loop reaches it.
   4. **`fail`**: a deciding assertion applied and failed, or a judge left it undecided (one no judge graded, with no
      judge or no key for it, leaves the run `not_graded` instead, below, unless something else fails).
+     The app the agent built failing the case's exercise (it didn't start, never answered ready, a request timed
+     out: `exercise_failed`) is a failure here too.
   5. **`fail`**: a keyed run whose agent made no call that carried a credential the case gave it to its scope and
      got an answer (not the requests before the first turn, nor grading's), unless the case says `key_optional`
      (`no_keyed_call`). A call that ended in an error the case declares (`expect_errors`) counts only when a proving
@@ -33,21 +35,31 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
      keyed ones answered, `no_keyed_call_expected` is true and the attempt isn't counted `unreached`.
   6. **`fail`**: a keyed run whose final reply asks for a credential the case gave it and that the agent never got
      an answer with (`asked_for_key`). An offer or a question about something else ("Would you like me to…",
-     "Should I rotate the token?") asks for nothing.
+     "Should I rotate the token?", "Let me know if you'd like me to wire in the key later") asks for nothing. A call
+     the API refused for its auth (401, 403) isn't an answer with the key. In a `key_optional` or `local` case only a
+     sentence that asks and names one of the credential's own variables (as a whole name) counts, never generic key
+     words.
   7. **`void`** in place of a failure from 3 to 6 when the run shows a fault of the test's own (`faults` with
      `effect: "void"`): a guard that protects the account blocked the agent, the vendor spend cap refused a
      request, a 429 of our own load caused the failure ([rate limits](#rate-limits); `setup/rate limit`), the proxy couldn't swap a stand-in key where it was declared, the vendor answered 401 or 403 to one of the agent's own requests to the product's hosts that carried a stand-in key the proxy didn't swap (a 401 to a second copy in a place `Placement` doesn't name, beside one where it does; or placed as `Placement` says on a host outside the key's scope, when the key never worked in scope, in the agent's calls or the exercised app's), unless a request of the agent's (or the exercised app's) with that method and path was answered 2xx or was judged with the real key alone, and unless a CDN's mitigation header or plain `error code: N` answer shows the edge refused it, a stand-in key lacks a declared prefix over 16 characters (`PlaceholderPrefix`, `key_prefix`) though the real key had it (the stand-in keeps the prefix's separators in place, and the record doesn't list it in `prefix_unfit`) and no call carrying it worked: an SDK refused or misread its format (all three `setup/stand-in key`, never in a keyless run), sax refused a response it couldn't
-     read, the agent's client rejected sax's certificate and never reached the API (no request of its own there got a server's answer: the proxy's CONNECT rows, blocks, refusals, failed lookups and 502s aren't answers), sax killed the program a
+     read, the agent's client rejected sax's certificate and never reached the API (no request of its own to the API, a credential's scope or one of the case's MCP servers, or the product's hosts when the case has neither, got the vendor's answer: the proxy's CONNECT rows, blocks, refusals, failed lookups and 502s, a recording's or an edge's answer, the harness's fetch tool, a verify read and a follow-up's request aren't), sax killed the program a
      deciding check read (the deliverable's last run, or a process a `processes` check with `exit` read) while the
      agent's turn ran (`setup/process killed`), a turn carried a template action unrendered, `fix`'s cassette answered
      a URL off the product's hosts and docs root that the agent read again at least twice more with its first answer
-     (`setup/stale replay`: a request catcher it polled, in a record made before repeated reads were live). A block by a guard the grading config doesn't have, or whose method and URLs (its conditions aside) no longer cover the request, is the old test's too (`setup/stale guard`: a record judged again with a newer config); a run's own guards never make one. A fault never turns a pass or a not graded run void. World.Prepare's requests (sax's own MCP `tools/list` among them) show only the test's own faults, never a shown one, and never the rate limit. Shown faults (`effect: "shown"`: a key
+     (`setup/stale replay`: a request catcher it polled, in a record made before repeated reads were live). A block by a guard the grading config doesn't have, or whose method and URLs (its conditions aside) no longer cover the request, is the old test's too (`setup/stale guard`: a record judged again with a newer config); a run's own guards never make one. A request, tool call or command of a follow-up (an Ask turn) shows no fault. A judge's outage (`infra/judge`: sax couldn't reach the judge) voids a failure only when the failure rests on a judgment the outage left undecided, or Go code branched on one (`Holds`); never a failure a check proved, and never for a judgment that decides nothing (an advisory one, a metric, a condition whose arms hold only advice). World.Prepare's requests (sax's own MCP `tools/list` among them) show only the test's own faults, never a shown one, and never the rate limit. Shown faults (`effect: "shown"`: a key
      placed where the credential doesn't declare it, a host of the product's outside the key's scope that answered (a guess answered 404 or 410, or no answer, isn't one), a request
      sax refused as ambiguous, a lookup failure or upstream 502, a 429 of our own load that didn't cause the failure) are reported and change nothing. A host the agent guessed that doesn't exist is the agent's own failure, never the test's: graded on the evidence like any other, with no fault, whether its client went through the proxy variables (the CONNECT's `502 Could Not Resolve Host`), connected on the transparent side (the proxy's 502) or looked the name up itself (the sandbox's DNS's NXDOMAIN, in the record's `lookups`); `nonexistent-host` names it for the vendor.
+  7a. **`void`** when nothing failed but sax's own side did: the exercise couldn't be run (`infra/exercise`), a verify
+     read failed (`infra/verify`), or a judge's outage left a deciding judgment undecided (`infra/judge`). No other fault
+     turns a pass or a not graded run void.
   8. **`not_graded`**: a keyless run, a run whose deciding check no judge graded (offline grading without a judge's
      key), and any run in which no deciding requirement that proves the task applied and
      held ([what proves a task](../check/config-suites.md#what-proves-a-task)), a verdict that decided nothing
-     included. A keyless run that fails by 4 or 7 (a requirement it missed: it had no working key) is `not_graded`
+     included, and a run that lacks evidence a deciding check reads (`missing_evidence`: the exercise, a verify
+     step's reads). `no_proving_check` says the case's Check has no deciding requirement that could prove the task on
+     any path (it reads the reply alone): only such a run stands not graded as a reference (`validate -live`,
+     `accept`). A keyless run that fails by 4 to 7 (a requirement it missed, or its app failing the exercise: it had
+     no working key) is `not_graded`
      too, unless the fault of the test's own voids it first; it fails only past the request cap, on a violated
      `never` (a key left in the workspace), or a check that panicked or that the run's failure decided.
   9. **`pass`** otherwise.

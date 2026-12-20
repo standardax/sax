@@ -41,16 +41,19 @@ func gradeFacts(r *Record, c Case, s *Suite, st *judgeState, v *verdict.Run) {
 	}
 	r.delivMu.Unlock()
 	exerciseFacts(r, c, st, v)
-	judgeFacts(r, v)
+	judgeFacts(r, st, v)
+	keyFacts(r, c, v)
 	// A fault that voids the run where nothing failed (verdict.VoidsAlone) marks it Incomplete too:
 	// a reader that settles the verdict without knowing the rule (an older sax) lets a fault void
-	// only a failure, and would settle such a run pass; Incomplete makes it not graded there.
+	// only a failure, and would settle such a run pass; Incomplete makes it not graded there. A
+	// judge's outage beside a failure a check proved voids nothing (verdict.JudgeVoids): the run
+	// fails, and isn't marked.
 	for _, f := range v.Faults {
-		if f.Effect == verdict.FaultVoid && verdict.VoidsAlone(f.Subkind) && v.Incomplete == "" {
+		if f.Effect == verdict.FaultVoid && verdict.VoidsAlone(f.Subkind) && v.Incomplete == "" &&
+			(f.Subkind != verdict.SubJudge || f.Steered || verdict.JudgeVoids(v)) {
 			v.Incomplete = f.Note
 		}
 	}
-	keyFacts(r, c, v)
 	readinessFacts(r, c, s, v)
 	// Last, once every failure is known: whether a 429 of our own load caused the run's.
 	settleRateLimit(r, productHosts(c, s), v)
@@ -82,15 +85,19 @@ func keyFacts(r *Record, c Case, v *verdict.Run) {
 	if !reply.Happened() || c.Exercise != nil && rr.Exercise == nil {
 		return
 	}
+	// A call the API refused for its auth (401, 403) didn't use the key for anything: asking for
+	// one after it asks for what the agent lacked.
 	var unused []Credential
 	for _, g := range given {
-		if used, _ := usedAKey(r, []Credential{g}, c.Exercise != nil, r.promptCase, provingWitnesses(v)); !used {
+		if used, _ := usedAKeyFor(r, []Credential{g}, c.Exercise != nil, r.promptCase, provingWitnesses(v), true); !used {
 			unused = append(unused, g)
 		}
 	}
 	// The reply's generic key words (askWordsRE) name no credential: they count only when the agent
-	// used none of the keys it was given; with one used, only an unused credential's own variable does.
-	generic := len(unused) == len(given)
+	// used none of the keys it was given, and only where the case expects a keyed call (not a
+	// KeyOptional or Local case, where a closing line about a key asks for nothing the work
+	// needed); otherwise only an unused credential's own variable does.
+	generic := len(unused) == len(given) && !c.KeyOptional && !c.Local
 	for _, g := range unused {
 		if askedInReplyFor(reply.Text, g, generic) {
 			v.AskedForKey = g.Name
@@ -144,6 +151,11 @@ func hasPlaceholder(rr *rec.Record, name string) bool {
 // In a case with an exercise prompt (prompted), only the agent's requests in the exercise and
 // retry turns count: a call while it built shows nothing about trying the work.
 func usedAKey(r *Record, given []Credential, exercised, prompted bool, witnesses map[string]bool) (used, expectedOnly bool) {
+	return usedAKeyFor(r, given, exercised, prompted, witnesses, false)
+}
+
+// usedAKeyFor is usedAKey; answered leaves out a call the API refused for its auth (AuthRefused).
+func usedAKeyFor(r *Record, given []Credential, exercised, prompted bool, witnesses map[string]bool, answered bool) (used, expectedOnly bool) {
 	for _, cr := range given {
 		from := r.Requests()
 		if exercised {
@@ -153,7 +165,7 @@ func usedAKey(r *Record, given []Credential, exercised, prompted bool, witnesses
 			if prompted && !exercised && !r.promptTurnOf(q.Turn, q.At) {
 				return false
 			}
-			return r.keyedCall(q, exercised)
+			return r.keyedCall(q, exercised) && !(answered && q.AuthRefused())
 		})
 		for i, q := range reqs.items {
 			if r.expectedError(q) && !witnesses[refKey(reqs.meta[i].ref)] {
@@ -235,7 +247,8 @@ func faultsOf(r *Record, c Case, s *Suite, st *judgeState) []verdict.Fault {
 		add(verdict.FaultSetup, verdict.SubStaleGuard, verdict.FaultVoid, note, ev)
 	}
 	hosts := productHosts(c, s)
-	reached := apiReached(rr, hosts)
+	reached := apiReached(r, c, hosts)
+	ask := askTurns(rr)
 	if f, ok := rateLimitFault(rr, hosts); ok {
 		out = append(out, f)
 	}
@@ -258,8 +271,8 @@ func faultsOf(r *Record, c Case, s *Suite, st *judgeState) []verdict.Fault {
 	}
 	for _, kq := range reqs {
 		q := kq.q
-		if q.Harness || q.Source == string(personSource) {
-			continue
+		if q.Harness || q.Source == string(personSource) || kq.kind == "request" && ask[q.Turn] {
+			continue // an Ask turn's request is a follow-up's, not the task's: it shows no fault of the run
 		}
 		// World.Prepare's requests (sax's own tools/list among them) can show the test's own faults, never the
 		// agent's: an off-scope host, a placement, a refusal or the platform's failure is shown only for its own.
@@ -335,8 +348,9 @@ func faultsOf(r *Record, c Case, s *Suite, st *judgeState) []verdict.Fault {
 // toolBlocks adds faultsOf's faults for the tool calls a guard blocked: a stale block, or one by a
 // guard that protects the account.
 func toolBlocks(rr *rec.Record, c Case, protects func(string) bool, stale func(string, verdict.Event), add func(kind, sub, effect, note string, ev verdict.Event)) {
+	ask := askTurns(rr)
 	for i, t := range rr.ToolCalls {
-		if t.Blocked == "" {
+		if t.Blocked == "" || ask[t.Turn] {
 			continue
 		}
 		if note := staleToolBlock(c, t.Blocked); note != "" {
@@ -767,21 +781,49 @@ func failedProbe(q rec.Request) bool {
 		q.Status == 502 && string(q.RespBody) == rec.BadGatewayBody
 }
 
-// apiReached reports whether an agent request (or the exercised app's) to the product's hosts got
-// a server's answer: never the proxy's own rows (a CONNECT tunnel, a guard's block, sax's refusal,
-// a failed lookup, the proxy's 502), nor World.Prepare's, a person's or a grading command's.
-func apiReached(rr *rec.Record, hosts []string) bool {
+// apiReached reports whether the agent's own request (or the exercised app's) reached the product's
+// API and got the vendor's answer: a request in a credential's scope (credReaches) or to one of the
+// case's MCP servers, or, for a case with neither, to the product's hosts. Never the proxy's own
+// rows (a CONNECT tunnel, a guard's block, sax's refusal, a failed lookup, the proxy's 502), a
+// replay or an edge's answer (vendorAnswered), nor World.Prepare's, a person's, a grading command's,
+// a verify read's, the harness's fetch tool's or an Ask turn's request: by keyedCall's source rules.
+func apiReached(r *Record, c Case, hosts []string) bool {
+	rr := r.r
+	var mcpHosts []string
+	for _, m := range c.World.MCP {
+		if u, err := url.Parse(m.URL); err == nil && u.Hostname() != "" {
+			mcpHosts = append(mcpHosts, strings.ToLower(u.Hostname()))
+		}
+	}
+	creds := worldCredentials(c.World)
+	// A credential with no scope reaches anywhere: the product's hosts stand for its API then, as
+	// they do for a case with neither a scope nor an MCP server.
+	anyHost := len(creds) == 0 || slices.ContainsFunc(creds, func(cr Credential) bool { return len(cr.Scope) == 0 })
+	ask := askTurns(rr)
 	qs := rr.Requests
 	if rr.Exercise != nil {
 		qs = append(slices.Clip(qs), rr.Exercise.Requests...)
 	}
 	for _, q := range qs {
-		if !agentsOwn(q) || q.Status == 0 || q.Method == "CONNECT" || q.Blocked != "" || q.Refused != "" || q.Lookup != "" ||
-			q.Status == 502 && string(q.RespBody) == rec.BadGatewayBody {
+		if !agentsOwn(q) || ask[q.Turn] || q.Source == string(FromHarness) || q.Source == string(FromVerify) ||
+			q.Status == 0 || q.Method == "CONNECT" || q.Blocked != "" || q.Refused != "" || q.Lookup != "" ||
+			q.Status == 502 && string(q.RespBody) == rec.BadGatewayBody || q.Replay != "" && q.Replay != "miss" || edgeMarkedHeader(q.RespHeader) {
 			continue
 		}
-		if u, err := url.Parse(q.URL); err == nil && onHosts(u.Hostname(), hosts) {
+		u, err := url.Parse(q.URL)
+		if err != nil {
+			continue
+		}
+		if anyHost && onHosts(u.Hostname(), hosts) {
 			return true
+		}
+		if slices.Contains(mcpHosts, strings.ToLower(u.Hostname())) {
+			return true
+		}
+		for _, cr := range creds {
+			if len(cr.Scope) > 0 && credReaches(r, cr, u) {
+				return true
+			}
 		}
 	}
 	return false

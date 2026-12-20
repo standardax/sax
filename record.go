@@ -72,6 +72,12 @@ type Record struct {
 	// be reached ("" when it could): judgeFacts.
 	criteriaRan bool
 	judgeOutage string
+	// judgeSteered says the outage was one Go code read (Holds): it voids any failure.
+	judgeSteered bool
+	// proofOutage is an outage on a deciding requirement that held without what it lost (an
+	// Either's judged branch that could have proved the task): it voids the run only when nothing
+	// proved the task (judgeFacts).
+	proofOutage string
 	// evidenceRuns are the evidence judge's judgments on this record (verdict.Run.JudgeRuns).
 	evidenceRuns []verdict.EvidenceRun
 	// criteriaSeen says criteria were evaluated on this record, judged or not (usesCriteria).
@@ -167,10 +173,16 @@ func newRecord(r *rec.Record, runDir string, secrets []string) *Record {
 	if r == nil {
 		r = &rec.Record{}
 	}
-	out := &Record{r: r, dir: runDir, secrets: secrets, ask: map[string]bool{}}
+	return &Record{r: r, dir: runDir, secrets: secrets, ask: askTurns(r)}
+}
+
+// askTurns are the record's Ask turns by name: sax's follow-up questions, not the task's work.
+// Their requests, tool calls and commands are left out of what's graded, the faults included.
+func askTurns(r *rec.Record) map[string]bool {
+	out := map[string]bool{}
 	for _, t := range r.Turns {
 		if t.Kind == "ask" {
-			out.ask[t.Name] = true
+			out[t.Name] = true
 		}
 	}
 	return out
@@ -655,20 +667,28 @@ func (r *Record) Graded(name string) GradeResult {
 // Holds evaluates a over the record. A judged assertion the judge can't decide (no judge, or no
 // verdict), or one that panics, doesn't hold; the run's notes say so, so a Drive branching on it
 // doesn't take the false path silently.
-func (r *Record) Holds(a Assertion) bool {
+func (r *Record) Holds(a Assertion) bool { return r.holds(a, true) }
+
+// holds is Holds; steers says Go code acts on the answer (Holds itself), where a judge's outage
+// voids the run whatever the Check did after it (verdict.Fault.Steered). A metric's doesn't
+// (T.Metric never affects the verdict).
+func (r *Record) holds(a Assertion, steers bool) bool {
 	if a.eval == nil {
 		return false
 	}
 	if a.judged {
 		r.heldJudged = true // the run needs the judge (hasDecidingJudges)
-		if a.criteria && r.stakes == (llm.Stakes{}) {
-			// What Go code does with criteria's answer is unknown, so it decides (the evidence
-			// judge's outage on it voids the run), as a branch's condition does.
+		if steers && r.stakes == (llm.Stakes{}) {
+			// What Go code does with the answer is unknown, so it decides (the judge's outage on it
+			// voids the run), as a branch's condition does.
 			r.stakes = llm.Stakes{Deciding: true}
 			defer func() { r.stakes = llm.Stakes{} }()
 		}
 	}
 	o := r.evalSafe(a)
+	if steers && o.outage != "" && !r.judgeSteered {
+		r.judgeOutage, r.judgeSteered = o.outage, true // steered wins over an earlier outage: it voids any failure
+	}
 	switch {
 	case o.panicked != "":
 		r.note(fmt.Sprintf("Holds(%s): it panicked (%s), so it reads as false", a.desc, o.panicked))

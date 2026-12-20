@@ -558,7 +558,7 @@ needs its row in the table, by hand.
 
 - `internal/textfmt`: 320 lines; imports nothing from the module.
 
-- `internal/verdict`: 830 lines; imports nothing from the module.
+- `internal/verdict`: 1.1k lines; imports nothing from the module.
 
 - `ready`: 1.4k lines; imports apianswer, pattern, query, results, sse, verdict.
 

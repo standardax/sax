@@ -566,6 +566,7 @@ Run is one judged record.
 | `pick`, omitempty | boolean | Pick marks a pick run: it has no verdict of its own (StateNoVerdict). |
 | `keyless`, omitempty | boolean | Keyless marks a keyless run (sax run -keyless): not graded in this version. |
 | `ready_up_to_auth`, omitempty | object (`results.Readiness`) or null | ReadyUpToAuth is a keyless use attempt's readiness: what it did before a working key would have mattered (Readiness). Beside the state, never part of it; nil for every other run, a void one, and verdicts from before it. |
+| `no_proving_check`, omitempty | boolean | NoProvingCheck says the case's Check has no deciding requirement that could prove its task on any path (one that reads the reply alone): such a run is never graded pass, and may stand as a reference not graded (ReferencePass). Set by the judge; a verdict from before it lacks it, and isn't a reference unless it passed. |
 | `process_basis`, omitempty | string | ProcessBasis is where the deciding assertions that read the agent's processes (the deliverable's runs, a processes selector) read them from: BasisObserved when every one read a complete process trace, BasisInferred when any read the harness's shell text; "" when none read processes. |
 | `process`, omitempty | object (`results.ProcessCompare`) or null | Process compares, for a case with a deliverable, what the process trace saw run with what the harness's shell text says ran; nil without a deliverable. |
 
@@ -626,6 +627,7 @@ Fault is one thing that went wrong in a run that isn't the product's or, for a s
 | `evidence`, omitempty | array of object (`results.VerdictEvent`) | the requests, tool calls or turns that show it |
 | `note`, omitempty | string | in words |
 | `record`, omitempty | boolean | Record marks a fault Settle read from the record's incompleteness, which it replaces each time it settles; the others are the judge's. |
+| `steered`, omitempty | boolean | Steered marks a judge outage (SubJudge) that Go code read (Record.Holds): what the Check did after it is unknown, so it voids any failure. Another judge outage voids only a failure that rests on a judgment it left undecided (judgeOnly). |
 
 ### `results.EvidenceRun`
 

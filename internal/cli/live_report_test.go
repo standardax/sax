@@ -51,7 +51,8 @@ func liveRun(id string, requests int, judgeUSD float64, incomplete string, as []
 	for i := 0; i < requests; i++ {
 		r.Requests = append(r.Requests, rec.Request{Method: "POST", URL: "https://api.example.com/" + id, Status: 200})
 	}
-	v := &verdict.Run{Assertions: as, Notes: notes}
+	// Cases that read the reply alone (their requirements prove nothing): references not graded.
+	v := &verdict.Run{Assertions: as, Notes: notes, NoProvingCheck: true}
 	c := LiveCase{ID: id, Verdict: v, Record: r}
 	c.State = liveRunState(c)
 	return c
@@ -235,11 +236,12 @@ func TestLiveRunStateNeedsAReferencePass(t *testing.T) {
 		v    *verdict.Run
 		want LiveState
 	}{
-		{"proved", &verdict.Run{Assertions: ok}, LiveVerified},
+		{"proved", &verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Name: "the call happened", Applied: true, Holds: true, Pass: true, Proves: true}}}, LiveVerified},
 		{"keyless", &verdict.Run{Keyless: true, Assertions: ok}, LiveFailed},
 		{"no keyed call", &verdict.Run{NoKeyedCall: "acme", Assertions: ok}, LiveFailed},
 		{"asked for the key", &verdict.Run{AskedForKey: "acme", Assertions: ok}, LiveFailed},
-		{"nothing proves (the reply alone)", &verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Holds: true, Pass: true}}}, LiveVerified},
+		{"nothing proves (the reply alone)", &verdict.Run{NoProvingCheck: true, Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Holds: true, Pass: true}}}, LiveVerified},
+		{"a proof that rested on nothing", &verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Holds: true, Pass: true}}}, LiveFailed},
 		{"not judged", &verdict.Run{Assertions: append(ok, verdict.Assertion{Kind: "require", Name: "j", Applied: true, Undecided: true, NotJudged: true})}, LiveFailed},
 		{"settled not graded", &verdict.Run{State: verdict.StateNotGraded, Assertions: ok}, LiveFailed},
 		{"not judged", nil, LiveFailed},

@@ -130,7 +130,8 @@ func TestReferencePass(t *testing.T) {
 		want bool
 	}{
 		{"proved", Run{Assertions: []Assertion{req("a", true, true)}}, true},
-		{"nothing proves (the reply alone)", Run{Assertions: []Assertion{req("a", true, false)}}, true},
+		{"nothing proves (the reply alone)", Run{NoProvingCheck: true, Assertions: []Assertion{req("a", true, false)}}, true},
+		{"a proof that found nothing to rest on", Run{Assertions: []Assertion{req("a", true, false)}}, false},
 		{"not judged", Run{Assertions: []Assertion{req("a", true, true), {Kind: "require", Name: "j", Applied: true, Undecided: true, NotJudged: true}}}, false},
 		{"keyless", Run{Keyless: true, Assertions: []Assertion{req("a", true, true)}}, false},
 		{"no keyed call", Run{NoKeyedCall: "acme", Assertions: []Assertion{req("a", true, true)}}, false},

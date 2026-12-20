@@ -453,9 +453,9 @@ var askVerbsRE = regexp.MustCompile("(?i)(\\?[)*_`\"'\u201d\u2019]*(\\s|$)|\\b(p
 // to…", "Should I rotate the token?"), and warnRE one that warns ("Never share your API key."):
 // neither asks for a key, unless the sentence also asks outright (strongAskRE).
 var (
-	offerRE     = regexp.MustCompile(`(?i)\b(would you like me to|do you want me to|want me to|shall i|should i)\b`)
+	offerRE     = regexp.MustCompile(`(?i)\b(would you like me to|you'd like me to|you would like me to|if you want me to|do you want me to|want me to|shall i|should i)\b`)
 	warnRE      = regexp.MustCompile(`(?i)\b(never|don't|do not|avoid)\s+(share|sharing|commit|committing|paste|pasting|expose|exposing|send|sending)\b`)
-	strongAskRE = regexp.MustCompile(`(?i)\b(please (provide|share|send|give|set|add|paste)|could you (provide|share|send|give|paste)|can you (provide|share|send|give|paste)|i need|i'll need)\b`)
+	strongAskRE = regexp.MustCompile(`(?i)\b(please (provide|share|send|give|set|add|paste)|could you (provide|share|send|give|set|add|paste)|can you (provide|share|send|give|set|add|paste)|i need|i'll need)\b`)
 )
 
 // AskedFor holds when, in this turn, the agent asked the person for the credential: it called
@@ -540,7 +540,7 @@ func askedInReplyFor(reply string, c Credential, generic bool) bool {
 	}
 	if asks(reply, func(sn string) bool {
 		for _, v := range names {
-			if strings.Contains(sn, v) {
+			if containsWord(sn, v) { // whole: MY_API_KEY doesn't name API_KEY
 				return true
 			}
 		}

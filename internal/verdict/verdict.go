@@ -90,6 +90,11 @@ type Run struct {
 	// have mattered (Readiness). Beside the state, never part of it; nil for every other run, a
 	// void one, and verdicts from before it.
 	ReadyUpToAuth *Readiness `json:"ready_up_to_auth,omitempty"`
+	// NoProvingCheck says the case's Check has no deciding requirement that could prove its task
+	// on any path (one that reads the reply alone): such a run is never graded pass, and may stand
+	// as a reference not graded (ReferencePass). Set by the judge; a verdict from before it lacks
+	// it, and isn't a reference unless it passed.
+	NoProvingCheck bool `json:"no_proving_check,omitempty"`
 
 	// ProcessBasis is where the deciding assertions that read the agent's processes (the
 	// deliverable's runs, a processes selector) read them from: BasisObserved when every one read a
@@ -367,9 +372,21 @@ const (
 
 // errored reports whether a failed because its check errored: Errored, or, in a verdict written
 // before it was kept, a panic's Reason or a run failure's Group.
+// The exercise's own failure (its mirror assertion, ExerciseAssertion) is never a check that
+// errored: the app the agent built failed, which a keyless run can't be graded on.
 func (a Assertion) errored() bool {
-	return a.Errored || strings.HasPrefix(a.Reason, PanicReason) || a.RoleBy == "" && !a.Holds && slices.Equal(a.Group, []string{RunFailureGroup})
+	if a.Errored {
+		return true
+	}
+	if a.Description == ExerciseAssertion || a.Undecided {
+		return false
+	}
+	return strings.HasPrefix(a.Reason, PanicReason) || a.RoleBy == "" && !a.Holds && slices.Equal(a.Group, []string{RunFailureGroup})
 }
+
+// ExerciseAssertion is the Description of the failed deciding assertion a run whose app failed
+// the exercise carries beside ExerciseFailed (so an older reader settles it fail, never pass).
+const ExerciseAssertion = "the app passed the exercise"
 
 // Judged reports whether a model graded (or was to grade) the assertion.
 func (a Assertion) Judged() bool { return a.Source == SourceJudged }
@@ -394,9 +411,10 @@ func (r Run) Passed() bool {
 
 // ReferencePass reports whether the run can stand as a case's reference (validate -live, accept):
 // its settled state (Settle; its State when it has one, else a copy settled against no record
-// facts, a schema-4 verdict by the old rule) is pass, or not graded only because nothing that
-// proves the task applied (NoProofWhy: a case that reads the reply alone) with every deciding
-// assertion held. Unlike Passed, which reads the assertions alone, a keyless run, one no judge
+// facts, a schema-4 verdict by the old rule) is pass, or not graded only because the case's Check
+// has no check that could prove the task (NoProvingCheck: a case that reads the reply alone) with
+// every deciding assertion held. A proof-capable case whose proof didn't apply or found no answer
+// it could rest on (World.Prepare's, a replay's) isn't one. Unlike Passed, which reads the assertions alone, a keyless run, one no judge
 // graded, one lacking evidence, a void run, and one that failed for never using its key or asking
 // for it don't.
 func (r Run) ReferencePass() bool {
@@ -407,7 +425,24 @@ func (r Run) ReferencePass() bool {
 		Settle(&cp, RecordFacts{})
 		st, why = cp.State, cp.StateWhy
 	}
-	return st == StatePass || st == StateNotGraded && why == NoProofWhy && !r.Keyless && r.Passed()
+	return st == StatePass || st == StateNotGraded && why == NoProofWhy && r.NoProvingCheck && !r.Keyless && r.Passed()
+}
+
+// MayBeReference is ReferencePass for a saved verdict about to be judged again (accept): it also
+// admits a not graded one that every deciding assertion held but that was written before
+// NoProvingCheck was kept, so judging it again with the current Check decides (ReferencePass then).
+func (r Run) MayBeReference() bool {
+	if r.ReferencePass() {
+		return true
+	}
+	st, why := r.State, r.StateWhy
+	if st == "" {
+		cp := r
+		cp.Faults = slices.Clone(r.Faults)
+		Settle(&cp, RecordFacts{})
+		st, why = cp.State, cp.StateWhy
+	}
+	return st == StateNotGraded && why == NoProofWhy && !r.Keyless && r.Passed()
 }
 
 // StoppedUSD is rec.Record.Stopped for a run its case's spend limit (Limits.USD) stopped, and

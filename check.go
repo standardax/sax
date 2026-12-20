@@ -430,6 +430,10 @@ type outcome struct {
 	// setup is why the case's own setup, not the agent, failed the assertion (a verify read before
 	// that doesn't show the starting state): the run is void when it applied and decided.
 	setup string
+	// outage says a judge sax couldn't reach left the outcome undecided, or left what it proved
+	// unknown ("the judge couldn't be reached: ..."): where the assertion decides, the run is void
+	// (judgeFacts), not failed. A composite keeps it only while its result rests on that judgment.
+	outage string
 
 	// held, when dyn, is what the assertion proved on this record, in place of its static proves:
 	// an answered set's count (setSpec.answered) proves ReadsAnswer only when one of the events
@@ -492,7 +496,7 @@ func notA(a Assertion) Assertion {
 				defer func() { r.stakes = st }()
 			}
 			o := a.evalOn(r)
-			return outcome{ok: !o.ok && !o.undecided, matched: o.matched, undecided: o.undecided, notJudged: o.notJudged, j: o.j}
+			return outcome{ok: !o.ok && !o.undecided, matched: o.matched, undecided: o.undecided, notJudged: o.notJudged, j: o.j, outage: o.outage}
 		},
 		synth: a.lose,
 		lose:  a.synth,
@@ -546,6 +550,9 @@ func undecidedOf(out *outcome, o outcome) {
 	if o.undecided {
 		out.notJudged = o.notJudged && (!out.undecided || out.notJudged)
 		out.undecided = true
+		if out.outage == "" {
+			out.outage = o.outage
+		}
 	}
 	if o.j != nil && out.j == nil {
 		out.j = o.j
@@ -694,6 +701,9 @@ func eitherA(as []Assertion) Assertion {
 					if !out.ok && out.setup == "" {
 						out.setup = o.setup
 					}
+					if o.outage != "" && out.outage == "" {
+						out.outage = o.outage // a lost judgment, undecided or held on a branch that can't prove
+					}
 					undecidedOf(&out, o)
 				}
 			}
@@ -704,8 +714,12 @@ func eitherA(as []Assertion) Assertion {
 				out.held = r.composeHeld(held, weaker)
 				out.dyn = true // decided by what held (provedOn); a task outcome's own class still stands
 				// A branch held: an undecided judged branch never fails it (the requirement holds,
-				// proving only what held).
+				// proving only what held). Its outage stands only when what held can't prove the
+				// task: the lost branch may have.
 				out.undecided, out.notJudged = false, false
+				if eligible {
+					out.outage = ""
+				}
 			}
 			if !out.ok {
 				out.dyn, out.held, out.witnesses = false, "", nil
@@ -767,6 +781,9 @@ func bothA(as []Assertion) Assertion {
 					h = runfiles.ReadsActivity // waived by a tied part (untiedOfBoth): it proves nothing here
 				}
 				held = append(held, h)
+				if o.outage != "" && out.outage == "" {
+					out.outage = o.outage // a part that held on what can't prove, beside a lost judgment
+				}
 				out.dyn = true // decided by what held (provedOn); a task outcome's own class still stands
 				out.matched = append(out.matched, o.matched...)
 				out.witnesses = append(out.witnesses, o.witnesses...)
@@ -775,7 +792,7 @@ func bothA(as []Assertion) Assertion {
 				}
 			}
 			if pending.undecided {
-				return outcome{undecided: true, notJudged: pending.notJudged, j: pending.j}
+				return outcome{undecided: true, notJudged: pending.notJudged, j: pending.j, outage: pending.outage}
 			}
 			// held: the strongest class among the parts that proves the case's task, else their
 			// strongest.
@@ -944,6 +961,9 @@ type armInfo struct {
 	// so which requirements apply isn't known; the verdict adds an undecided assertion for it.
 	undecided, notJudged bool
 	j                    *llm.Judgment
+	// outage: a judge sax couldn't reach left the condition undecided (outcome.outage); the run is
+	// void when the arm decides (judgeFacts).
+	outage string
 
 	// judged: a judge graded the condition on this record (it ran, or was needed and gave no
 	// verdict), so a judge chose whether the arm applies. A judged condition a code part decided
@@ -960,7 +980,7 @@ func conditionJudged(cond Assertion, o outcome) bool {
 // undecidedIn records an undecided condition reached where its arm could apply.
 func (a *armInfo) undecidedIn(applies bool, o outcome) {
 	if applies && o.undecided && o.panicked == "" {
-		a.undecided, a.notJudged, a.j = true, o.notJudged, o.j
+		a.undecided, a.notJudged, a.j, a.outage = true, o.notJudged, o.j, o.outage
 	}
 }
 
@@ -1022,6 +1042,16 @@ func (t *T) record(kind string, a Assertion) {
 		t.st.rec.stakes = llm.Stakes{Deciding: t.st.roleOf(a, t.baseline) != Advise, FailsWhen: kind == "never"}
 		o = t.st.rec.evalSafe(a) // a judged assertion that doesn't apply isn't graded (a model call)
 		t.st.rec.stakes = llm.Stakes{}
+		if o.outage != "" && t.applied && t.st.roleOf(a, t.baseline) != Advise {
+			switch rec := t.st.rec; {
+			case o.undecided && rec.judgeOutage == "":
+				rec.judgeOutage = o.outage // a deciding judgment lost: the run is void (judgeFacts)
+			case o.ok && rec.proofOutage == "":
+				// It held on a part that can't prove the task, beside a judgment lost that might
+				// have: void only when nothing else proves it (judgeFacts).
+				rec.proofOutage = o.outage
+			}
+		}
 	}
 	t.st.results = append(t.st.results, aRes{
 		kind: kind, a: a, out: o, group: append([]string(nil), t.group...),
@@ -1150,7 +1180,7 @@ func (t *T) metric(name string, v any) {
 	var val any
 	switch x := v.(type) {
 	case Assertion:
-		if t.Holds(x) {
+		if t.st.rec.holds(x, false) {
 			val = 1.0
 		} else {
 			val = 0.0
@@ -1695,11 +1725,15 @@ func judgeCase(r *Record, c Case, s *Suite) verdict.Run {
 	}
 	// The static view runs first, so a Check's side effects (a test's captured values) are the
 	// run's own.
-	canDecide := staticDecides(c, s)
+	canDecide, canProve := staticDecides(c, s)
 	codeRole, judgeRole := s.roles()
 	st := judge(r, c, s.baselineChecks(), codeRole, judgeRole)
 	v := st.verdict(canDecide)
 	gradeFacts(r, c, s, st, &v)
+	// Whether the Check has a deciding requirement that could prove the task, on this run or the
+	// empty record, applied or not (an arm not taken lists its own too): a case with none reads
+	// the reply alone (verdict.Run.NoProvingCheck).
+	v.NoProvingCheck = !v.Pick && !canProve && !slices.ContainsFunc(st.results, func(x aRes) bool { return !x.baseline && st.provingDecides(x) })
 	return v
 }
 
@@ -1707,8 +1741,9 @@ func judgeCase(r *Record, c Case, s *Suite) verdict.Run {
 // read as validate reads it, by judging the empty record (the case's Repo, no judge, no
 // baselines), never from the run being judged. A deciding assertion counts whether it applied
 // or not (one under an arm not taken is listed too), and so does a panic. It isn't cached: it runs
-// the Check once more, on a record with no requests and no judge.
-func staticDecides(c Case, s *Suite) bool {
+// the Check once more, on a record with no requests and no judge. canProve says whether one of
+// its deciding requirements could prove the task there (provingDecides).
+func staticDecides(c Case, s *Suite) (decides, canProve bool) {
 	codeRole, judgeRole := s.roles()
 	rec := newFake(s.repoDir(c.World.Repo)).record()
 	if s != nil {
@@ -1717,10 +1752,13 @@ func staticDecides(c Case, s *Suite) bool {
 	st := judge(rec, c, nil, codeRole, judgeRole)
 	for _, r := range st.results {
 		if !r.baseline && st.roleOf(r.a, false) != Advise {
-			return true
+			decides = true
+		}
+		if !r.baseline && st.provingDecides(r) {
+			canProve = true
 		}
 	}
-	return false
+	return decides, canProve
 }
 
 // nothingDecided says why a verdict decided nothing ("" when it decided): no assertion of the
@@ -1837,10 +1875,12 @@ func (r *Record) judgeOutcome(spec *judgeSpec) outcome {
 	stakes := r.stakes
 	stakes.Cut = len(cuts) > 0
 	j := r.judge.Grade(ctx, spec.rubric, shared+files, spec.cfg.samples, stakes)
-	// An outage that kept the samples from a majority is sax's side, as for criteria: a deciding
-	// judge's voids the run rather than failing it. Read before a cut can turn an answer undecided.
-	if why, down := judgeDown(j.Samples); j.Undecided && down && r.stakes.Deciding && r.judgeOutage == "" {
-		r.judgeOutage = why
+	// An outage that kept the samples from a majority is sax's side, as for criteria: where the
+	// judgment decides, it voids the run rather than failing it (outcome.outage). Read before a cut
+	// can turn an answer undecided.
+	outage := ""
+	if why, down := judgeDown(j.Samples); j.Undecided && down {
+		outage = "the judge couldn't be reached: " + why
 	}
 	if stakes.FailsWhen && !j.Pass && !j.Undecided {
 		if files == "" && slices.Contains(j.Sections, "files") {
@@ -1853,7 +1893,7 @@ func (r *Record) judgeOutcome(spec *judgeSpec) outcome {
 			j.Undecided, j.Reason = true, why
 		}
 	}
-	return outcome{ok: j.Pass && !j.Undecided, undecided: j.Undecided, j: &j}
+	return outcome{ok: j.Pass && !j.Undecided, undecided: j.Undecided, j: &j, outage: outage}
 }
 
 // cutUndecided says why an answer that passes an assertion passing when its rubric isn't met (a

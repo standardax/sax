@@ -151,15 +151,16 @@ func (r *Record) criteriaOutcome(text string) outcome {
 	raw := eng.GradeSystem(ctx, evidenceSystem, rubric, string(b), evidenceSamples)
 	j := validateSamples(raw, ids, eligible, r.exerciseCase, r.exerciseCase && r.localCase)
 	// An outage voids the run only when it kept the samples that stand from a majority (checked
-	// after the cites, which can turn a pass undecided), and only for criteria that decide: an
-	// advising one's outage changes nothing the run settles on.
-	if why, down := judgeDown(j.Samples); j.Undecided && down && r.stakes.Deciding {
-		r.judgeOutage = why
+	// after the cites, which can turn a pass undecided), and only where the criteria decide
+	// (outcome.outage): an advising one's outage changes nothing the run settles on.
+	outage := ""
+	if why, down := judgeDown(j.Samples); j.Undecided && down {
+		outage = "the evidence judge couldn't be reached: " + why
 	}
 	sum := sha256.Sum256(b)
 	j.Protocol, j.PackSHA256, j.RubricSHA256 = EvidenceProtocol, hex.EncodeToString(sum[:]), evidenceRubricSHA256(rubric)
 	r.noteEvidenceRun(text, j)
-	return outcome{ok: j.Pass && !j.Undecided, undecided: j.Undecided, j: &j}
+	return outcome{ok: j.Pass && !j.Undecided, undecided: j.Undecided, j: &j, outage: outage}
 }
 
 func init() { saxhook.EvidenceRubricSHA256 = evidenceRubricSHA256 }
@@ -720,8 +721,10 @@ func sortedKeysOf[V any](m map[string]V) []string {
 }
 
 // judgeFacts sets v's facts from the evidence judge: whether its model is the agent's (a fresh
-// conversation removes shared context, not shared blind spots), and an outage as sax's fault.
-func judgeFacts(r *Record, v *verdict.Run) {
+// conversation removes shared context, not shared blind spots), and an outage as sax's fault: one
+// a deciding requirement's judgment or Go code's Holds met (Record.judgeOutage), or a condition's
+// whose arm decides.
+func judgeFacts(r *Record, st *judgeState, v *verdict.Run) {
 	if r == nil || r.judge == nil {
 		return
 	}
@@ -729,13 +732,23 @@ func judgeFacts(r *Record, v *verdict.Run) {
 		v.JudgeSameModel = sameModel(r.judge.ForEvidence().Model(), r.r.Harness.Model)
 		v.JudgeRuns = append(v.JudgeRuns, r.evidenceRuns...)
 	}
-	if r.judgeOutage != "" {
-		who := "the judge"
-		if r.criteriaRan {
-			who = "the evidence judge"
+	outage := r.judgeOutage
+	if outage == "" && r.proofOutage != "" && !slices.ContainsFunc(v.Assertions, func(a verdict.Assertion) bool {
+		return a.Applied && a.Decides() && a.Pass && a.Proves && !a.Undecided
+	}) {
+		outage = r.proofOutage
+	}
+	if outage == "" && st != nil {
+		for id, a := range st.arms {
+			if a.undecided && a.outage != "" && st.armDecides(id) {
+				outage = a.outage
+				break
+			}
 		}
+	}
+	if outage != "" {
 		v.Faults = append(v.Faults, verdict.Fault{Kind: verdict.FaultInfra, Subkind: verdict.SubJudge, Effect: verdict.FaultVoid,
-			Note: who + " couldn't be reached: " + r.judgeOutage})
+			Note: outage, Steered: r.judgeSteered})
 	}
 }
 
