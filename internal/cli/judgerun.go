@@ -308,13 +308,7 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 	} else if eng, err = jc.Engine(dir); err != nil {
 		return verdict.Run{}, nil, err
 	}
-	switch {
-	case o.NoReadyJudge:
-		eng.Ready = readyJudgeOff()
-	case o.ReuseJudged:
-		// The earlier readiness judgments, replayed only onto the same pack and rubric: never a live call.
-		eng.Ready = reusedReadyJudge(dir)
-	}
+	eng.Ready = readyJudgeFor(o.NoReadyJudge, o.ReuseJudged, dir)
 	suiteDir := o.SuiteDir
 	if suiteDir == "" {
 		suiteDir = "."

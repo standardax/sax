@@ -32,6 +32,12 @@ import (
 // each text scrubbed of anything secret-shaped before it's cut to fit, and the pack as sent is
 // scanned once more: one that still holds a secret's shape isn't sent.
 
+// The product's secret shapes, as vendor.json declares them (Product.SecretFormats, NotSecrets).
+type (
+	SecretFormat = scan.Format
+	NotSecret    = scan.NotSecret
+)
+
 // WorkspaceFile is a file the agent created or changed, as its grader read it: its path in the
 // workspace and its content, already redacted of the run's secrets (Pack scrubs it again).
 type WorkspaceFile struct {
@@ -387,25 +393,7 @@ func (b *packBuilder) build(in Input) *Pack {
 			Exit: &exit, Output: b.tail(c.c.Output, packOutMax)}, t, c.at)
 	}
 	// The agent's files, last in time order (they're its work as it left it).
-	if in.FilesMissing {
-		add(PackItem{ID: "file:missing", Kind: "note", Text: "the workspace's files couldn't be read: the code the agent left isn't in this pack"}, tierKeep, 1<<62-1)
-		p.Facts.FilesMissing = true
-	} else {
-		code := 0
-		for i, f := range b.pickFiles(in) {
-			limit := packFileMax
-			if i == 0 {
-				limit = packFirstFileMax
-			}
-			fi := PackItem{ID: fmt.Sprintf("file:%d", i+1), Kind: "file", Path: b.cut(f.Path, 300),
-				Content: b.cut(string(f.Content), limit), Truncated: f.Truncated || len(f.Content) > limit}
-			t := tierCode
-			if code += len(fi.Content); code > packCodeMax {
-				t = tierCore
-			}
-			add(fi, t, 1<<62-2)
-		}
-	}
+	b.addFiles(in, p, add)
 	sort.SliceStable(es, func(i, j int) bool {
 		if es[i].at != es[j].at {
 			return es[i].at < es[j].at
@@ -1033,4 +1021,27 @@ func bodyExcerptSource(body []byte, contentType string) string {
 		}
 	}
 	return string(head(body, scrubWindow))
+}
+
+// addFiles adds the agent's files to the pack (add), or file:missing when the workspace couldn't be read.
+func (b *packBuilder) addFiles(in Input, p *Pack, add func(PackItem, tier, time.Duration)) {
+	if in.FilesMissing {
+		add(PackItem{ID: "file:missing", Kind: "note", Text: "the workspace's files couldn't be read: the code the agent left isn't in this pack"}, tierKeep, 1<<62-1)
+		p.Facts.FilesMissing = true
+	} else {
+		code := 0
+		for i, f := range b.pickFiles(in) {
+			limit := packFileMax
+			if i == 0 {
+				limit = packFirstFileMax
+			}
+			fi := PackItem{ID: fmt.Sprintf("file:%d", i+1), Kind: "file", Path: b.cut(f.Path, 300),
+				Content: b.cut(string(f.Content), limit), Truncated: f.Truncated || len(f.Content) > limit}
+			t := tierCode
+			if code += len(fi.Content); code > packCodeMax {
+				t = tierCore
+			}
+			add(fi, t, 1<<62-2)
+		}
+	}
 }

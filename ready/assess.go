@@ -24,12 +24,15 @@ import (
 
 // The readiness types, as package verdict holds them (results imports verdict, so they live there).
 type (
-	Readiness   = verdict.Readiness   // a keyless use attempt's readiness up to auth
-	ReadyChecks = verdict.ReadyChecks // its three checks
-	ReadyCheck  = verdict.ReadyCheck  // one check
-	ReadyPart   = verdict.ReadyPart   // one part of a check
-	ReadyWall   = verdict.ReadyWall   // the answer that turned the key down
-	Record      = results.Record      // a run's record
+	Readiness   = verdict.Readiness     // a keyless use attempt's readiness up to auth
+	Sample      = results.Sample        // one sample of the readiness judge (its votes in Parts)
+	PartVote    = results.PartVote      // a sample's vote on one part
+	JudgeRun    = results.ReadyJudgeRun // one readiness judgment, as verdict.json records it
+	ReadyChecks = verdict.ReadyChecks   // its three checks
+	ReadyCheck  = verdict.ReadyCheck    // one check
+	ReadyPart   = verdict.ReadyPart     // one part of a check
+	ReadyWall   = verdict.ReadyWall     // the answer that turned the key down
+	Record      = results.Record        // a run's record
 )
 
 // The rest of the record's types, as package results names them (a record's every type has a name

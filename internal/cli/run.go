@@ -209,9 +209,7 @@ func runCase(ctx context.Context, s *suite.Suite, ref suite.CaseRef, o RunOption
 	if err != nil {
 		return verdict.Run{}, nil, err
 	}
-	if o.NoReadyJudge {
-		judge.Ready = readyJudgeOff()
-	}
+	judge.Ready = readyJudgeFor(o.NoReadyJudge, false, "")
 	prices, err := o.Prices.TableOr(o.PricesFile) // the judge's: the built-in table with -prices over it
 	if err != nil {
 		return verdict.Run{}, nil, err
@@ -250,9 +248,7 @@ func runCase(ctx context.Context, s *suite.Suite, ref suite.CaseRef, o RunOption
 	if err != nil {
 		return verdict.Run{}, nil, err
 	}
-	// A keyless run's readiness judge spends too (judgeReadiness), whether or not the case has judged assertions.
-	readyJudged := o.Keyless && !judge.ForReady().NoKey && llm.CanJudgeParts(judge.ForReady().Provider()) == nil
-	if err := refuseUnpricedJudge(id, (judged || readyJudged) && !o.Reference && (spec.USD > 0 || spec.BudgetSet), jc, prices); err != nil {
+	if err := refuseUnpricedJudge(id, (judged || readyJudges(o.Keyless, judge)) && !o.Reference && (spec.USD > 0 || spec.BudgetSet), jc, prices); err != nil {
 		return verdict.Run{}, nil, err
 	}
 	spec.Persona = jc.Persona(judge)

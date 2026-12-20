@@ -26,6 +26,19 @@ func (readyOff) Grade(context.Context, string, string) verdict.Sample {
 	return verdict.Sample{Undecided: true, Reason: "not judged: the readiness judge is off (-no-ready-judge)"}
 }
 
+// readyJudgeFor is sax judge's readiness engine: off with -no-ready-judge; with -reuse-judged, the
+// earlier readiness judgments, replayed only onto the same pack and rubric (never a live call);
+// otherwise nil (the judge's own).
+func readyJudgeFor(off, reuse bool, dir string) *llm.Engine {
+	switch {
+	case off:
+		return readyJudgeOff()
+	case reuse:
+		return reusedReadyJudge(dir)
+	}
+	return nil
+}
+
 // readyJudgeOff is the engine for -no-ready-judge.
 func readyJudgeOff() *llm.Engine { return llm.NewEngine(readyOff{}, "") }
 
@@ -93,4 +106,11 @@ func (r *reusedReady) GradeSystemParse(_ context.Context, system, rubric, bundle
 		return s
 	}
 	return verdict.Sample{Undecided: true, Reason: "not judged: -reuse-judged found no earlier readiness judgment of this pack and rubric"}
+}
+
+// readyJudges reports whether a run's readiness judge will be called (keyless, a judge with its key
+// that answers parts): its spend counts against a cap like a judged assertion's.
+func readyJudges(keyless bool, judge *llm.Engine) bool {
+	r := judge.ForReady()
+	return keyless && r != nil && !r.NoKey && llm.CanJudgeParts(r.Provider()) == nil
 }
