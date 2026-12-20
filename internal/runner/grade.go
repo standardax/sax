@@ -76,7 +76,8 @@ func (r *run) gradeRun(name string, s ExecSpec) {
 	argv, ctx, cancel := withExecTimeout(r.ctx, s.Argv, s.Timeout)
 	defer cancel()
 	began := time.Now()
-	r.gradeStarts = append(r.gradeStarts, gradeStart{name: name, at: began.Sub(r.rec.Started)})
+	// On the wall clock, as the proxy's times are read (sandboxAt): never the monotonic one.
+	r.gradeStarts = append(r.gradeStarts, gradeStart{name: name, at: began.Round(0).Sub(r.rec.Started.Round(0))})
 	res, err := exec(ctx, argv, sandbox.ExecOptions{Env: env, Dir: dir, Stdin: []byte(s.Stdin)})
 	gr := rec.GradeResult{ExitCode: res.ExitCode, Stdout: string(res.Stdout), Stderr: string(res.Stderr)}
 	if res.Truncated {

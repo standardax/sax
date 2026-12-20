@@ -781,6 +781,13 @@ func (r *run) lateRequests() {
 	}
 }
 
+// lateMargin is how close to the first grading command's start a request's arrival can't be told
+// apart from it: the proxy's times are the sandbox's clock, corrected for its skew, the start the
+// host's. Such a request is the command's: a grading request filed as the agent's could fail a
+// Never the agent kept. The agent's processes are stopped before the command starts, so a request
+// of theirs arrives earlier still.
+const lateMargin = time.Second
+
 // gradeStart is a grading command's name and its start's offset from the run's start.
 type gradeStart struct {
 	name string
@@ -799,6 +806,9 @@ func (r *run) placeLate(qs []rec.Request) int {
 		i := len(r.gradeStarts) - 1
 		for i >= 0 && r.gradeStarts[i].at > q.At {
 			i--
+		}
+		if i < 0 && len(r.gradeStarts) > 0 && q.At >= r.gradeStarts[0].at-lateMargin {
+			i = 0 // within the clocks' margin of the first command's start: its own, never the agent's
 		}
 		if i < 0 {
 			session = append(session, q)

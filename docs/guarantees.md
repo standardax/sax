@@ -687,7 +687,8 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   Docker the container's init and its sleep run as root with every capability dropped, so the agent can't trace or
   signal them to live past the kill; Modal's kill stops every process of the agent's user, keeping none), so no process the agent left running acts
   after the session unrecorded (a request still in flight when the session's were taken is placed by its arrival,
-  in the session's record when it arrived before the first grading command: `TestInFlightRequestsAreTheSessions`),
+  in the session's record when it arrived before the first grading command, by more than a second, the clocks' margin
+  (one closer is the command's, so a grading request is never filed as the agent's): `TestInFlightRequestsAreTheSessions`),
   nor forges or reads grading's files (`TestLeftoverProcessesStopped`,
   `TestKillProcessesDocker`, `TestContainerProcessesArentTheAgents`), even with the agent at its process
   limit, where Docker's backend kills from a helper container sharing the agent's processes (`TestResourceLimitsDocker`,

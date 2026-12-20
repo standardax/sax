@@ -85,7 +85,7 @@ func TestProxyLinesAfterTheSession(t *testing.T) {
 // that ends while the first command runs is the session's too, and one that arrives during a
 // command is that command's.
 func TestInFlightRequestsAreTheSessions(t *testing.T) {
-	start := time.Now()
+	start := time.Now().Add(-10 * time.Second)
 	newRun := func() (*run, *fakeInstance) {
 		inst := &fakeInstance{files: map[string]string{}, proxy: map[string][]byte{}}
 		r := &run{ctx: context.Background(), sb: inst, spec: Spec{Harness: "codex"}, isolation: noIsolation(),
@@ -116,7 +116,7 @@ func TestInFlightRequestsAreTheSessions(t *testing.T) {
 	r, inst = newRun()
 	line(inst, "GET", "https://api.example.com/session", start)
 	r.collect()
-	arrived := time.Now() // before the command starts
+	arrived := time.Now().Add(-2 * lateMargin) // well before the command starts
 	r.exec = func(_ context.Context, argv []string, _ sandbox.ExecOptions) (sandbox.ExecResult, error) {
 		switch argv[0] {
 		case "/bin/mktemp":
@@ -124,15 +124,16 @@ func TestInFlightRequestsAreTheSessions(t *testing.T) {
 		case "/bin/cat":
 			return sandbox.ExecResult{}, nil
 		}
-		line(inst, "DELETE", "https://api.example.com/items/1", arrived)    // the session's, ending now
-		line(inst, "GET", "https://api.example.com/grade-read", time.Now()) // the command's own
+		line(inst, "DELETE", "https://api.example.com/items/1", arrived)                       // the session's, ending now
+		line(inst, "GET", "https://api.example.com/grade-read", time.Now())                    // the command's own
+		line(inst, "GET", "https://api.example.com/near-start", time.Now().Add(-lateMargin/2)) // too close to tell: the command's
 		return sandbox.ExecResult{}, nil
 	}
 	r.gradeRun("first", ExecSpec{Argv: []string{"first"}})
 	if len(r.rec.Requests) != 2 || r.rec.Requests[1].Method != "DELETE" {
 		t.Errorf("record %+v", r.rec.Requests)
 	}
-	if g := r.rec.Graded["first"].Requests; len(g) != 1 || !strings.HasSuffix(g[0].URL, "/grade-read") || g[0].Source != "grade" {
+	if g := r.rec.Graded["first"].Requests; len(g) != 2 || !strings.HasSuffix(g[0].URL, "/near-start") || !strings.HasSuffix(g[1].URL, "/grade-read") || g[1].Source != "grade" {
 		t.Errorf("first %+v", g)
 	}
 }
