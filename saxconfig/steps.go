@@ -763,6 +763,10 @@ func (sr *stepRunner) sources(n *node, cleanup bool) []stepSource {
 			continue
 		}
 		var s stepSource
+		if kinds := slices.DeleteFunc([]string{"list", "state_list", "record"}, func(k string) bool { return x.get(k) == nil }); len(kinds) > 1 {
+			l.bad(x.path, "a source is one of list, state_list and record, not %s", strings.Join(kinds, " and "))
+			continue
+		}
 		switch {
 		case x.get("list") != nil:
 			s.list, _ = l.str(x.get("list"))

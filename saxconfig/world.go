@@ -1,6 +1,7 @@
 package saxconfig
 
 import (
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -211,11 +212,7 @@ func (l *loader) readCredentials(n *node) {
 				l.lintTokenScope(cn, c.Scope, cc)
 			}
 		}
-		for part := range c.Secrets {
-			if !checkconfig.IsEnvName(c.Secrets[part]) && !strings.Contains(c.Secrets[part], "://") {
-				l.bad(cn.at("secrets")+"/"+escapePointer(part), "%s: name a variable (UPPER_CASE) or a secret reference (op://, gcpsm://, file://), never a value", secrets.Shown(c.Secrets[part]))
-			}
-		}
+		l.secretRefs(cn.at("secrets"), c.Secrets)
 		if rp := cn.get("require_prefix"); rp != nil {
 			pre := l.strMap(rp)
 			for part := range pre {
@@ -686,9 +683,9 @@ func (l *loader) account(n *node) sax.Account {
 
 // secretRefs refuses a secret given as a value: each must name a variable or a secret reference.
 func (l *loader) secretRefs(at string, refs map[string]string) {
-	for part, ref := range refs {
-		if !checkconfig.IsEnvName(ref) && !strings.Contains(ref, "://") {
-			l.bad(at+"/"+escapePointer(part), "%s: name a variable (UPPER_CASE) or a secret reference (op://, gcpsm://, file://), never a value", secrets.Shown(ref))
+	for _, part := range slices.Sorted(maps.Keys(refs)) {
+		if ref := refs[part]; !secrets.IsRef(ref) {
+			l.bad(at+"/"+escapePointer(part), "%s isn't %s: never the value itself", secrets.Shown(ref), secrets.RefRule)
 		}
 	}
 }

@@ -27,10 +27,22 @@ func (l *loader) caseChecks(c *node) caseChecks {
 	if c == nil || c.kind != 'o' {
 		return cc
 	}
-	seen := map[string]bool{}
-	l.collectChecks(c.get("checks"), &cc, seen)
+	l.collectChecks(c.get("checks"), &cc, map[string]bool{})
 	if o := c.get("outcome"); o != nil && o.kind == 'o' {
-		l.collectChecks(o.get("checks"), &cc, seen)
+		// An outcome's checks name its own defines first, then the case's, as it compiles them.
+		prev := l.sc
+		sc := &scope{defs: []map[string]*node{{}}}
+		if prev != nil {
+			sc.defs = append(sc.defs, prev.defs...)
+		}
+		if d := o.get("define"); d != nil && d.kind == 'o' {
+			for _, k := range d.keys {
+				sc.defs[0][k] = d.obj[k]
+			}
+		}
+		l.sc = sc
+		l.collectChecks(o.get("checks"), &cc, map[string]bool{})
+		l.sc = prev
 	}
 	return cc
 }
@@ -80,18 +92,31 @@ func (l *loader) canon(n *node, depth int) string {
 		return "?"
 	}
 	key := canonKey{n, depth}
-	if c, ok := l.canonMemo[key]; ok {
+	memo := l.canonMemoOf()
+	if c, ok := memo[key]; ok {
 		return c
 	}
 	if !l.spend(n.path, 1) {
 		return "?"
 	}
 	c := l.canonForm(n, depth)
-	if l.canonMemo == nil {
-		l.canonMemo = map[canonKey]string{}
-	}
-	l.canonMemo[key] = c
+	memo[key] = c
 	return c
+}
+
+// canonMemoOf is the canonical forms worked out under the defines in scope: the scope's own, as a
+// name means another define in another case or outcome.
+func (l *loader) canonMemoOf() map[canonKey]string {
+	if l.sc == nil {
+		if l.canonMemo == nil {
+			l.canonMemo = map[canonKey]string{}
+		}
+		return l.canonMemo
+	}
+	if l.sc.canon == nil {
+		l.sc.canon = map[canonKey]string{}
+	}
+	return l.sc.canon
 }
 
 // canonKey is a node read at a depth: canon's result may differ by depth only at its limit.
@@ -186,7 +211,7 @@ func (l *loader) checkFailed(cond *node, cc caseChecks) bool {
 		return false
 	}
 	c := l.canon(cond, 0)
-	if cc.nevers[c] || cc.requires[`{"not":`+c+`}`] {
+	if cc.nevers[c] || cc.requires[short(`{"not":`+c+`}`)] {
 		return true
 	}
 	if cond.kind != 'o' {

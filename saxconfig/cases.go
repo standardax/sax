@@ -471,8 +471,9 @@ func (l *loader) readDrive(n *node, world sax.World, c *node) (func(*sax.Driver)
 	}
 	var thens []then
 	var ups []srcscan.FollowUp
-	cc := l.caseChecks(c)
+	var cc caseChecks
 	if t := n.get("then"); t != nil {
+		cc = l.caseChecks(c) // only follow-ups compare with the case's checks
 		if t.kind != 'a' {
 			l.bad(t.path, "want a list of follow-ups, not %s", t.what())
 		} else {

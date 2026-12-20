@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/standardax/sax/internal/optin"
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/saxrev"
@@ -575,6 +574,15 @@ func (e *expander) needsEngine(n *Node, what, why string) {
 		"use a sax release whose engine supports it, or leave it out")
 }
 
+// authLowered is api.auth as the expansion writes it: lower case, but a query parameter's name,
+// which an API reads as sent (query:apiKey is never query:apikey).
+func authLowered(auth string) string {
+	if len(auth) > len("query:") && strings.EqualFold(auth[:len("query:")], "query:") {
+		return "query:" + auth[len("query:"):]
+	}
+	return strings.ToLower(auth)
+}
+
 var authRE = regexp.MustCompile(`^(bearer|basic|token|header:[A-Za-z0-9-]+|query:[A-Za-z0-9_.-]+)$`)
 
 // api lowers api: v1's api object and, when it names a key, the credential "key".
@@ -627,7 +635,7 @@ func (e *expander) api(a *Node) (*obj, *obj) {
 			}
 		}
 	}
-	api := newObj("base", strings.TrimRight(base, "/"), "auth", []string{strings.ToLower(e.auth)}, "hosts", hosts)
+	api := newObj("base", strings.TrimRight(base, "/"), "auth", []string{authLowered(e.auth)}, "hosts", hosts)
 	key, secret, class := a.Get("key"), a.Get("secret"), a.Get("class")
 	if key == nil && secret == nil && class == nil {
 		for _, k := range []string{"require_prefix", "example"} {
@@ -742,7 +750,7 @@ func (e *expander) secretRef(n *Node, what string) bool {
 	if ok {
 		shown = secrets.Shown(s)
 	}
-	e.d.errAt(n, "V-SECRET", fmt.Sprintf("%s is %s: name a variable (UPPER_CASE) or a secret reference, never the value", what, shown),
+	e.d.errAt(n, "V-SECRET", fmt.Sprintf("%s is %s: it must be %s, never the value", what, shown, secrets.RefRule),
 		"write the variable that holds it (ACME_TEST_KEY), or op://..., gcpsm://...")
 	return false
 }
@@ -758,17 +766,7 @@ func isSecretRef(n *Node) bool {
 	if !ok || n.Kind != String {
 		return false
 	}
-	if envNameRE.MatchString(s) {
-		return true
-	}
-	if strings.Contains(s, "://") {
-		var optIn *optin.Error
-		var refused *secrets.RefusedError
-		if err := secrets.Check(s); err == nil || errors.As(err, &optIn) || errors.As(err, &refused) {
-			return true
-		}
-	}
-	return false
+	return secrets.IsRef(s)
 }
 
 // placement is where one key goes for a scheme, as sax-check's api.auth places it.

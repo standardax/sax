@@ -1217,14 +1217,14 @@ func keep[T any](list []T, name string, gone map[string]bool) []T {
 // query, which may hold a credential, whether or not it parses (redact.ShownURL).
 func shownURL(raw string) string { return redact.ShownURL(raw) }
 
-// secretRefProblems are credential.secret's problems (field, message), none for a reference: an
-// upper-case variable's name not shaped like a key, or a reference by its syntax (secrets.Known).
-// The message never quotes a pasted key (shownRef).
+// secretRefProblems are credential.secret's problems (field, message), none for a reference
+// (secrets.IsRef, the rule every config reader uses). The message never quotes a pasted key
+// (shownRef).
 func secretRefProblems(ref string) [][2]string {
-	if ref == "" || strings.Contains(ref, "://") && secrets.Known(ref) || !strings.Contains(ref, "://") && secrets.Known(ref) && secrets.Shown(ref) == ref {
+	if ref == "" || secrets.IsRef(ref) {
 		return nil
 	}
-	return [][2]string{{"credential.secret", fmt.Sprintf("credential.secret: %s isn't a variable's name or a secret reference (op://..., gcpsm://..., file:///...): never the key itself", shownRef(ref))}}
+	return [][2]string{{"credential.secret", fmt.Sprintf("credential.secret: %s isn't %s: never the key itself", shownRef(ref), secrets.RefRule)}}
 }
 
 // shownRef is how a problem names a variable's name that may be a pasted key: quoted when it reads

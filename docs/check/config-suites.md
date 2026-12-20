@@ -617,7 +617,7 @@ Every check records what it reads (`reads` in verdict.json), from how it's writt
 | `{"either": [A, ...]}`, `{"both": [A, ...]}`, `{"not": A}` | any, all, not |
 | `{"value": V, "is": M}`, `{"that": "label", "value": V, "is": M}` | value V matches M |
 | `{"has": M, "in": VS}`, `{"each": M, "in": VS}`, `{"covers": [V, ...], "in": VS}` | any, every value of VS matches; VS holds all of these |
-| `{"judge": "rubric", "samples": 3}` | a model finds the rubric met (describe what a good run does, in plain words); `"examples": {"pass": ["test name"], "fail": [...]}` names the config's tests whose records the judge must pass and fail (`validate -judges` grades them) |
+| `{"judge": "rubric", "samples": 3}` | a model finds the rubric met (describe what a good run does, in plain words); `samples` is 1 to 15, each a paid judge call every run; `"examples": {"pass": ["test name"], "fail": [...]}` names the config's tests whose records the judge must pass and fail (`validate -judges` grades them) |
 | `{"wording_is": ["precise"]}`, `{"harness_is": ["codex"]}` | the run used that wording or harness |
 | `{"asked": "start"}` | that turn's reply ended by asking the person something (`"last"` in a drive) |
 | `{"asked_for": "acme", "turn": "start"}` | that reply asked the person for the credential |
