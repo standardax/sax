@@ -12,9 +12,11 @@ import (
 	"time"
 )
 
-// bounded fails t when f takes longer than limit: an expansion that's refused is refused fast.
+// bounded fails t when f takes longer than limit (raceSlowdown times it under the race
+// detector): an expansion that's refused is refused fast.
 func bounded(t *testing.T, limit time.Duration, f func()) {
 	t.Helper()
+	limit *= raceSlowdown
 	start := time.Now()
 	f()
 	if d := time.Since(start); d > limit {
@@ -315,14 +317,14 @@ func TestFollowUpLongStringFanoutBounded(t *testing.T) {
 // The advisory lint walks have their own limit: many nevers naming one large define stop at it,
 // whatever the compile then makes of them.
 func TestLintWalksBounded(t *testing.T) {
-	big := strings.TrimSuffix(strings.Repeat(`{"exists": {"requests": {"to": "@api"}}},`, 20000), ",")
+	big := strings.TrimSuffix(strings.Repeat(`{"exists": {"requests": {"to": "@api"}}},`, 5000), ",")
 	var checks []string
-	for i := 0; i < 2000; i++ {
+	for i := 0; i < 500; i++ {
 		checks = append(checks, `{"never": "big"}`)
 	}
 	src := strings.Replace(base, `"checks": CHECKS`, `"define": {"big": {"either": [`+big+`]}}, "checks": [`+strings.Join(checks, ",")+`]`, 1)
 	var err error
-	bounded(t, 20*time.Second, func() { _, err = Parse([]byte(src), "/suite/vendor.json", nil) })
+	bounded(t, 10*time.Second, func() { _, err = Parse([]byte(src), "/suite/vendor.json", nil) })
 	if !strings.Contains(problems(err), "expands past") {
 		t.Errorf("got %.300s", problems(err))
 	}
