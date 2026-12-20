@@ -272,3 +272,22 @@ func TestUntilBlankConsumed(t *testing.T) {
 		}
 	}
 }
+
+// TestJSONFileNested: an entry nested in a command with --json-file never writes the outer
+// command's file; the outer's own envelope does.
+func TestJSONFileNested(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "out.json")
+	entryDepth++
+	defer func() { entryDepth-- }()
+	defer setJSONFile(path, io.Discard)()
+	entryDepth++
+	saveEnvelope(contractPreflight([]string{"inner"}, clicontract.RunError("inner"), clicontract.Header{}, nil, nil))
+	entryDepth--
+	if _, err := os.Stat(path); err == nil {
+		t.Fatal("a nested entry wrote the outer command's --json-file")
+	}
+	saveEnvelope(contractPreflight([]string{"outer"}, clicontract.RunError("outer"), clicontract.Header{}, nil, nil))
+	if env, _ := readEnvelope(t, path); env.Error == nil || env.Error.Message != "outer" {
+		t.Errorf("%+v", env)
+	}
+}

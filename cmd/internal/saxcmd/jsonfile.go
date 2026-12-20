@@ -22,26 +22,33 @@ import (
 const jsonFileFlag = "json-file"
 
 // jsonOut is this command's --json-file: its path ("" without it), whether its envelope was
-// written, and where a failed write is said.
+// written, where a failed write is said, and the entry depth that set it. Process state, as
+// entryTerm and pendingQuick are: entry runs once per process; an entry nested in it (depth
+// below) never writes the outer command's file.
 var jsonOut struct {
 	path   string
 	done   bool
 	stderr io.Writer
+	depth  int
 }
+
+// entryDepth is how many entry calls are running in this process (1 for the command itself).
+var entryDepth int
 
 // errJSONFileLine refuses --json-file on a line that doesn't print the output contract.
 var errJSONFileLine = errors.New("--json-file goes with the commands that print the output contract (sax test, sax test find|pick|use, sax fix, sax validate, sax report <folder>, sax doctor, and --dry-run): this line prints none")
 
 // setJSONFile sets this command's --json-file, and returns what clears it.
 func setJSONFile(path string, stderr io.Writer) func() {
-	jsonOut.path, jsonOut.done, jsonOut.stderr = path, false, stderr
-	return func() { jsonOut.path, jsonOut.done, jsonOut.stderr = "", false, nil }
+	old := jsonOut
+	jsonOut.path, jsonOut.done, jsonOut.stderr, jsonOut.depth = path, false, stderr, entryDepth
+	return func() { jsonOut = old }
 }
 
 // saveEnvelope writes o's JSON form to --json-file's path, once: the first envelope the command
 // makes stands. Nothing without --json-file, and nothing for an output that breaks the contract.
 func saveEnvelope(o clicontract.Output) {
-	if jsonOut.path == "" || jsonOut.done {
+	if jsonOut.path == "" || jsonOut.done || jsonOut.depth != entryDepth {
 		return
 	}
 	if clicontract.Validate(o) != nil {
