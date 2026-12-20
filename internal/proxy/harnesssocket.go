@@ -47,8 +47,8 @@ type harnessSocket struct {
 	// serverTool is a provider-side tool the server says a response has (its response.tools), which
 	// no request should have brought: the socket closes (Read).
 	serverTool string
-	closed    bool
-	once      sync.Once
+	closed     bool
+	once       sync.Once
 }
 
 // startedResponse is a response started on the socket: the model its create named, and whether it
