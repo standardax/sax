@@ -43,7 +43,7 @@ did. The promises in this document are made against four adversaries, in the ord
 3. **An agent gaming the grader.** It tries to make a run pass without doing the task: forging checks, hiding
    requests from the record, spending past a cap, or learning what's measured. The recording, grading, spend and
    blindness promises are made against it; where they stop is under "Not covered" (grading commands that run code
-   the agent wrote; refusals that show which keys are watched; calls with the harness's model key outside its CLI).
+   the agent wrote; refusals that show which keys are watched; harness model calls in flight when a cap is reached).
 4. **An informed attacker.** Someone who knows sax's code and a vendor's server stack, and crafts requests the proxy
    reads one way and a particular server reads another (a parser differential). sax defends against this on a
    best-effort basis only: the refusals under [Guards](#guards) close the differentials that are known and tested,
@@ -124,7 +124,7 @@ index, a line a section.
    file without `IncludeIgnored()`; a `target` folder left out at the start is unseen all run; a re-judge that can't
    write `verdict.json` leaves the earlier one.
 11. [The static probe](#the-static-probe): a run can pass its share of the cap by its last turn
-    and the cap misses calls with a harness's key outside its CLI (item 3),
+    and by the harness's model calls in flight when the proxy reaches it (item 3),
     a classifier answer over the size held can cost more than held, and an error that settles neither (a TLS
     handshake or response timeout, a private address) is neither the vendor's finding nor the no-network exit 1.
 12. [The crawl](#the-crawl): sign-in and bot-wall detection are heuristic; the report's opened counts see only
@@ -2349,8 +2349,8 @@ envelope ([the check](check/README.md)):
 make has no `tools_list` for the tool checks; `sax test --full --keyed`'s own steps do. A run that spends more than expected can
 pass its share of the cap by its last turn (a pick run's
 first turn or its follow-up), as can one whose model has no price for an expected cost (an answer whose classifying
-would cost more than what's left isn't classified, so the classifier stays within the cap). `-max-usd` also misses
-calls made with a harness's model key outside its CLI ([Recording: what a run keeps](#recording-what-a-run-keeps)). A pick step's memory-baseline run starts no sandbox and leaves nothing in its folder until its classification.json: a crash (exit 2) during its first one reads as the step's refusal, and the steps after it run. The network rule reads Go's error text: an error that settles neither side (a TLS handshake or response timeout,
+would cost more than what's left isn't classified, so the classifier stays within the cap). `-max-usd` can also be
+passed by the harness's model calls in flight when the proxy reaches it ([Recording: what a run keeps](#recording-what-a-run-keeps), "The harness's spend"). A pick step's memory-baseline run starts no sandbox and leaves nothing in its folder until its classification.json: a crash (exit 2) during its first one reads as the step's refusal, and the steps after it run. The network rule reads Go's error text: an error that settles neither side (a TLS handshake or response timeout,
 an `EOF`, an address the envelope refused) is neither the vendor's `tls` finding nor the no-network exit 1; when
 every request ends so, the report warns that no host answered, and exits 0. A failure on the operator's side
 that looks like the vendor's (a TLS-inspecting proxy's certificate, a local firewall refusing connections) is read as

@@ -699,7 +699,7 @@ func checkFlagSet(o *options) (*flag.FlagSet, *checkFlagVals) {
 	fs.BoolVar(&o.noPick, "no-pick", false, "skip the pick study")
 	fs.StringVar(&o.harness, "harness", defaultHarnessList, "the agents, comma-separated; not given, each of the default harnesses whose key is set runs, and the others are skipped with a warning")
 	fs.IntVar(&o.n, "n", 3, "runs of each task per agent")
-	fs.Float64Var(&o.maxUSD, "max-usd", 10, "refuse to start when the estimate is over this many US dollars (exit 3), and cap what each step spends at what's left; 0 runs nothing paid. It never counts calls made with a harness's key outside its CLI: set a spend limit with the provider")
+	fs.Float64Var(&o.maxUSD, "max-usd", 10, "refuse to start when the estimate is over this many US dollars (exit 3), and cap what each step spends at what's left; 0 runs nothing paid. It counts the harness's model calls as the proxy meters them (from any process in the sandbox) or as the harness reports them, whichever is more; calls in flight when it's reached can pass it: set a spend limit with the provider too")
 	fs.BoolVar(&o.yes, "yes", false, "start even when the estimate is over -max-usd (each step is still capped at -max-usd's remainder)")
 	v.pf.Flags(fs)
 	fs.BoolVar(&o.asJSON, "json", false, "print the report as JSON")
