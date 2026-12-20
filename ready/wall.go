@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/standardax/sax/apianswer"
@@ -104,10 +105,14 @@ func Wall(q *Request, s Scope) (WallKind, bool) {
 		for _, m := range msgs {
 			answered[idKey(m["id"])] = true
 		}
-		if len(answered) == len(reqs) && allRPC(msgs, rpcAuthErr) {
+		if len(answered) != len(reqs) {
+			return "", false
+		}
+		if allRPC(msgs, rpcAuthErr) {
 			return WallJSONRPC, true
 		}
-		if slices.ContainsFunc(msgs, func(m map[string]any) bool { return reqs[idKey(m["id"])] == "tools/call" && mcpAuthErr(m) }) {
+		mcp := func(m map[string]any) bool { return reqs[idKey(m["id"])] == "tools/call" && mcpAuthErr(m) }
+		if slices.ContainsFunc(msgs, mcp) && allRPC(msgs, func(m map[string]any) bool { return mcp(m) || rpcAuthErr(m) }) {
 			return WallMCP, true
 		}
 		return "", false
@@ -441,7 +446,7 @@ func declaredRefusal(method string, u *url.URL, q *Request, reqH http.Header, s 
 			continue
 		}
 		if r.BodyPattern != "" {
-			re, err := regexp.Compile(r.BodyPattern)
+			re, err := compiled(r.BodyPattern)
 			if err != nil || len(body) == 0 || !re.Match(head(body, answerMax)) {
 				continue
 			}
@@ -451,6 +456,22 @@ func declaredRefusal(method string, u *url.URL, q *Request, reqH http.Header, s 
 		}
 	}
 	return false
+}
+
+// patterns are the declared refusals' body patterns, compiled once each.
+var patterns sync.Map // string → *regexp.Regexp
+
+// compiled is pattern compiled, from patterns when it was before.
+func compiled(pattern string) (*regexp.Regexp, error) {
+	if re, ok := patterns.Load(pattern); ok {
+		return re.(*regexp.Regexp), nil
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil, err
+	}
+	patterns.Store(pattern, re)
+	return re, nil
 }
 
 // head is b's first n bytes, cut at a character.
