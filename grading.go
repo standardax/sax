@@ -51,6 +51,7 @@ func gradeFacts(r *Record, c Case, s *Suite, st *judgeState, v *verdict.Run) {
 		}
 	}
 	keyFacts(r, c, v)
+	readinessFacts(r, c, s, v)
 	// Last, once every failure is known: whether a 429 of our own load caused the run's.
 	settleRateLimit(r, productHosts(c, s), v)
 }

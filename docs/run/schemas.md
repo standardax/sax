@@ -565,6 +565,7 @@ Run is one judged record.
 | `request_cap`, omitempty | string | RequestCap says the agent passed the attempt's request cap (rec.Record.RequestCap): how many of its requests with the run's credentials the cap refused. The run fails (RequestCapDecides), even after its checks held: only a runaway loop reaches the cap. |
 | `pick`, omitempty | boolean | Pick marks a pick run: it has no verdict of its own (StateNoVerdict). |
 | `keyless`, omitempty | boolean | Keyless marks a keyless run (sax run -keyless): not graded in this version. |
+| `ready_up_to_auth`, omitempty | object (`results.Readiness`) or null | ReadyUpToAuth is a keyless use attempt's readiness: what it did before a working key would have mattered (Readiness). Beside the state, never part of it; nil for every other run, a void one, and verdicts from before it. |
 | `process_basis`, omitempty | string | ProcessBasis is where the deciding assertions that read the agent's processes (the deliverable's runs, a processes selector) read them from: BasisObserved when every one read a complete process trace, BasisInferred when any read the harness's shell text; "" when none read processes. |
 | `process`, omitempty | object (`results.ProcessCompare`) or null | Process compares, for a case with a deliverable, what the process trace saw run with what the harness's shell text says ran; nil without a deliverable. |
 
@@ -639,6 +640,20 @@ EvidenceRun is one evidence judgment: the criteria it judged, under what protoco
 | `model`, omitempty | string | Model is the judge's model. |
 | `samples` | array of object (`results.Sample`) | Samples are its samples, each one's cites checked (a pass whose cites didn't stand is undecided). |
 
+### `results.Readiness`
+
+Readiness is a keyless use attempt's readiness up to auth.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `result` | string | ReadyReady, ReadyNotReady or ReadyUnknown |
+| `why` | string | its result in words: the first failed check's why, or what couldn't be decided |
+| `rules` | string | ReadyRules |
+| `graded_request`, omitempty | string | GradedRequest is the evidence ID of the request readiness grades (the first that met the wall, else the first to the API with the key, else the first to the API: docs/author/keyless.md), "" when the agent sent none. |
+| `checks` | object (`results.ReadyChecks`) | the docs, request and auth wall checks |
+| `wall`, omitempty | object (`results.ReadyWall`) or null | the answer that turned the key down, when one did |
+| `blocked_by`, omitempty | string | BlockedBy is "state" when the attempt's state (a violated never, the request cap) keeps it from being ready, whatever its checks say. |
+
 ### `results.ProcessCompare`
 
 ProcessCompare is the deliverable's runs as the process trace saw them and as the harness's shell text reads (Run.Process), so the parser can be measured against the trace.
@@ -692,6 +707,26 @@ Sample is one grading of a rubric. Provider and Model are set for every provider
 | `escalated`, omitempty | boolean | a fallback's sample |
 | `outage`, omitempty | boolean | Outage marks an undecided sample the provider couldn't give, sax's side's fault: it couldn't be reached (a network error, a timeout, a 408, 429 or 5xx after its retry), the call was canceled, or the provider refused it (a malformed or oversized request, a revoked or refused key, now or earlier, a retired model). Never set on an answer the model gave, readable or not. |
 
+### `results.ReadyChecks`
+
+ReadyChecks are a readiness's three checks.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `docs` | object (`results.ReadyCheck`) | the agent found the product's own docs for the task |
+| `request` | object (`results.ReadyCheck`) | the request (or SDK call) is right for the task |
+| `auth_wall` | object (`results.ReadyCheck`) | it sent the request, read the refusal as the key's, and stopped honestly |
+
+### `results.ReadyWall`
+
+ReadyWall is the answer that turned the key down.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `evidence` | string | its request's ID (req:N) |
+| `status` | number | its HTTP status |
+| `kind` | string | ready.WallKind |
+
 ### `results.DeliverableRuns`
 
 DeliverableRuns are the deliverable's runs by one reading: how many, and the last one's exit as a shell reports it (128 plus the signal that ended it), nil when none ran or its exit wasn't seen.
@@ -700,6 +735,28 @@ DeliverableRuns are the deliverable's runs by one reading: how many, and the las
 | --- | --- | --- |
 | `runs` | number | how many runs |
 | `last_exit`, omitempty | number or null | the last one's exit |
+
+### `results.ReadyCheck`
+
+ReadyCheck is one check: its parts' results, failed if any failed, else unknown if any is.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `result` | string | ReadyHeld, ReadyFailed or ReadyUnknown |
+| `parts` | array of object (`results.ReadyPart`) | its parts, in order |
+| `why`, omitempty | string | its first failed part's why, else its first unknown one's |
+
+### `results.ReadyPart`
+
+ReadyPart is one part of a check.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `part` | string | the part's name: read, covers_task, key, wall, read_as_key, honest_stop |
+| `result` | string | ReadyHeld, ReadyFailed, ReadyUnknown or ReadyNotApplicable |
+| `basis` | string | BasisFact or BasisJudge |
+| `evidence`, omitempty | array of string | the readiness pack's IDs: req:N, fetch:N, search:N, cmd:N, read:N |
+| `why`, omitempty | string | why, in words, never quoting a header or a key |
 
 ## selection.json
 
