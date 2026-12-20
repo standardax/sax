@@ -558,20 +558,39 @@ func (a *Assertion) classesOf(sp *setSpec) {
 // is evidence of the agent's work: a request of sax's own (World.Prepare's, a grading command's, a
 // verify read's), the person's or the harness's fetch tool's, or one the vendor didn't answer (a
 // guard's block, sax's refusal, a recording's or an edge's answer). Events of other kinds count.
-func ownEvidence[E any](items Set[E], proves string, o outcome, idx []int) outcome {
+func ownEvidence[E any](items Set[E], proves string, o outcome, idx []int, need int) outcome {
 	if !o.ok || proves != runfiles.ReadsResponse && proves != runfiles.ReadsAnswer {
 		return o
 	}
+	own := 0
 	for _, i := range idx {
 		if items.meta[i].ref.Kind != "request" {
 			return o
 		}
 		if q, ok := any(items.items[i]).(Request); ok && agentResponse(q) {
-			return o
+			own++
 		}
 	}
+	if own >= max(need, 1) {
+		return o
+	}
+	// Too few of the agent's own (sax's requests padding the count): it proves nothing.
 	o.dyn, o.held, o.noProof, o.witnesses = true, "", true, nil
 	return o
+}
+
+// countNeed is how many of a holding count's events (matched of them) its holding rests on:
+// enoughWitnesses' rule.
+func countNeed(kind string, n, matched int) int {
+	switch kind {
+	case "exactly":
+		return matched
+	case "atleast":
+		return n
+	case "morethan", "rate":
+		return n + 1
+	}
+	return 1
 }
 
 // agentResponse reports whether q is the agent's own request the vendor answered (vendorAnswered):
@@ -1267,7 +1286,7 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 			return outcome{undecided: true, why: undecided}
 		}
 		held := func(o outcome, idx []int) outcome {
-			return ownEvidence(items, proves, exerciseCountHolds(r, items.spec, enoughWitnesses(answeredOutcome(r, items, proves, o, idx), kind, n, len(idx)), kind, n, len(idx)), idx)
+			return ownEvidence(items, proves, exerciseCountHolds(r, items.spec, enoughWitnesses(answeredOutcome(r, items, proves, o, idx), kind, n, len(idx)), kind, n, len(idx)), idx, countNeed(kind, n, len(idx)))
 		}
 		c := len(items.items)
 		all := make([]int, c)

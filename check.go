@@ -1541,7 +1541,11 @@ func (st *judgeState) provedOn(r aRes) bool {
 	}
 	c := st.provingClass(r)
 	if r.out.dyn && r.out.noProof {
-		// What it read proves nothing (or less) on this record: a task outcome's class doesn't stand.
+		// What it read proves nothing (or less) on this record: a task outcome's class doesn't
+		// stand. An author's declaration (ProvesOutcome) does, as it does for any check.
+		if r.a.proves == runfiles.ReadsDeclared {
+			return true
+		}
 		return st.rec.mayProve(r.out.held)
 	}
 	if r.reads != "" && c == r.reads && c != runfiles.ReadsAnswer && c != runfiles.ReadsTransition && c != runfiles.ReadsExerciseAnswer {

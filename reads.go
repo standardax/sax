@@ -66,7 +66,7 @@ func classOfOpAt(o operand, live bool) (reads, proves string) {
 		if live && x.noProof {
 			return x.reads, ""
 		}
-		if live && x.org != nil && (x.org.kind == "join" || x.org.kind == "format") {
+		if live && x.org != nil && (x.org.kind == "join" || x.org.kind == "format" || x.org.kind == "set") {
 			return x.org.classesAt(true)
 		}
 		return x.reads, x.proves
@@ -204,7 +204,7 @@ func (o *origin) classesAt(live bool) (reads, proves string) {
 	}
 	switch o.kind {
 	case "set":
-		r, p := o.set.classes()
+		r, p := o.set.classesAt(live)
 		if p == runfiles.ReadsAnswer || p == runfiles.ReadsExerciseAnswer {
 			// A value read from an answered set (or a Local case's exercise answers) proves only
 			// the response: only a count of the set's own events checks them as witnesses

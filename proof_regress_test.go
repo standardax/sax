@@ -27,11 +27,18 @@ func TestEmptyAggregateProvesNothingAnywhere(t *testing.T) {
 		"count as Has operand": func(t *T, r *Record) {
 			t.Require(sentN(r).Has(Eq(acmeAPI(r).RespAll("id").Count())))
 		},
+		"count in a set filter": func(t *T, r *Record) {
+			t.Require(r.Commands().Line(Contains(acmeAPI(r).RespAll("id").Count())).Exists())
+		},
+		"count in a filter, read through a value": func(t *T, r *Record) {
+			t.Require(r.Requests().To(Host("log.example").Any()).WithBody("n", Eq(acmeAPI(r).RespAll("id").Count())).Body("n").Is(Present()))
+		},
 	} {
 		c := answerCase(chk)
 		c.OneOff = true
 		f := newFake("")
 		f.Request("POST", "log.example/n", 200, `{"n": 0}`)
+		f.Command("echo 0", 0, "0")
 		f.Reply("1", "0")
 		if v, proves := stateOf(t, f, c); v.State == verdict.StatePass || proves {
 			t.Errorf("%s on an empty record: state %s, proves %v (%s)", name, v.State, proves, v.StateWhy)

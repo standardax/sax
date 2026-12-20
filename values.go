@@ -396,13 +396,18 @@ func (v Vals) All() []Val { return append([]Val(nil), v.vs...) }
 
 // Distinct keeps the first of each value, comparing them as JSON.
 func (v Vals) Distinct() Vals {
-	seen := map[string]bool{}
+	seen := map[string]int{}
 	out := Vals{desc: "the distinct values of " + v.Describe(), org: v.org, reads: v.reads, proves: v.proves}
 	for _, x := range v.vs {
 		k := canon(x.v)
-		if !seen[k] {
-			seen[k] = true
+		i, ok := seen[k]
+		if !ok {
+			seen[k] = len(out.vs)
 			out.vs = append(out.vs, x)
+			continue
+		}
+		if !x.noProof {
+			out.vs[i].noProof = false // one copy of it is the agent's own work: the value proves
 		}
 	}
 	return out
@@ -444,6 +449,17 @@ func (v Vals) numbers() []float64 {
 	return out
 }
 
+// numberProves reports whether one of the values equal to f (the one a Min or Max picked) proves
+// something on this record: the agent's own, not only sax's.
+func (v Vals) numberProves(f float64) bool {
+	for _, x := range v.vs {
+		if g, ok := x.Float(); ok && g == f && !x.noProof {
+			return true
+		}
+	}
+	return false
+}
+
 // numbersProve reports whether a numeric value among the values proves something on this record:
 // a Min, Max or Sum of only values that prove nothing proves nothing.
 func (v Vals) numbersProve() bool {
@@ -463,7 +479,7 @@ func (v Vals) Min() Val {
 	}
 	sort.Float64s(ns)
 	out := newVal(ns[0], "the smallest of "+v.Describe(), nil).from(v)
-	out.noProof = !v.numbersProve()
+	out.noProof = !v.numberProves(ns[0])
 	return out
 }
 
@@ -475,7 +491,7 @@ func (v Vals) Max() Val {
 	}
 	sort.Float64s(ns)
 	out := newVal(ns[len(ns)-1], "the largest of "+v.Describe(), nil).from(v)
-	out.noProof = !v.numbersProve()
+	out.noProof = !v.numberProves(ns[len(ns)-1])
 	return out
 }
 
