@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -306,8 +307,13 @@ type loader struct {
 	work        *workBudget
 	defSizes    map[*node]int
 	problemSeen map[string]int
-	canonMemo   map[canonKey]string   // followcheck.go
-	patWords    map[string][]string   // each named pattern's words (runobjects.go patternWords)
+	canonMemo   map[canonKey]string // followcheck.go, outside any scope
+	patWords    map[string][]string // each named pattern's words (runobjects.go patternWords)
+	// sfMatch and sfRegexps are secret_formats compiled once (runobjects.go).
+	sfMatch     func(string) bool
+	sfMatchDone bool
+	sfRegexps   []*regexp.Regexp
+	sfRegsDone  bool
 	faults      int                   // every problem met, reported or not (faulted)
 	compiled    map[string][2][]*step // each case's setup and cleanup steps
 	sc          *scope                // the defines of the case being read

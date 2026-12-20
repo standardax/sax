@@ -43,30 +43,28 @@ func (c *Config) sayConfigWarnings(w io.Writer) {
 	}
 }
 
-// compileOutcomes compiles every task's outcome check (tasks[].outcome), its problems pointing
-// into vendor.json.
+// compileOutcomes compiles every task's outcome check (tasks[].outcome) against one work budget,
+// its problems pointing into vendor.json.
 func (c *Config) compileOutcomes() error {
-	var ps saxconfig.Problems
+	raws := make([][]byte, len(c.Tasks))
+	ats := make([]string, len(c.Tasks))
 	for i, t := range c.Tasks {
-		if !t.HasOutcome() {
-			continue
+		if t.HasOutcome() {
+			raws[i], ats[i] = t.Outcome, fmt.Sprintf("/tasks/%d/outcome", i)
 		}
-		o, err := saxconfig.CompileOutcome(t.Outcome, fmt.Sprintf("/tasks/%d/outcome", i))
-		if err != nil {
-			var tp saxconfig.Problems
-			if errors.As(err, &tp) {
-				ps = append(ps, tp...)
-				continue
-			}
-			return err
+	}
+	os, err := saxconfig.CompileOutcomes(raws, ats)
+	if err != nil {
+		return err
+	}
+	for i, o := range os {
+		if o == nil {
+			continue
 		}
 		if c.outcomes == nil {
 			c.outcomes = map[string]*saxconfig.TaskOutcome{}
 		}
-		c.outcomes[t.ID] = o
-	}
-	if len(ps) > 0 {
-		return ps
+		c.outcomes[c.Tasks[i].ID] = o
 	}
 	return nil
 }

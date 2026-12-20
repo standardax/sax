@@ -26,6 +26,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/optin"
 	"github.com/standardax/sax/internal/redact"
 )
@@ -71,6 +72,26 @@ var refusedSchemes = map[string]string{
 	"awssm": "AWS Secrets Manager",
 	"azkv":  "Azure Key Vault",
 	"vault": "HashiCorp Vault",
+}
+
+// OPRefRE is a 1Password reference's syntax: op://vault/item/field or op://vault/item/section/field,
+// no segment starting with "-" (op would read one as a flag) or holding a control character.
+var OPRefRE = regexp.MustCompile(`^op://` + opSeg + `/` + opSeg + `(/` + opSeg + `)?/` + opSeg + `$`)
+
+const opSeg = `[^/{}\x00-\x1f\x7f-][^/{}\x00-\x1f\x7f]*`
+
+// GCPSMRefRE is a Google Secret Manager reference's syntax: gcpsm://project/name[/version], the
+// version a number or latest.
+var GCPSMRefRE = regexp.MustCompile(`^gcpsm://([a-z][a-z0-9-]{4,28}[a-z0-9]|[0-9]+)/([A-Za-z0-9_-]{1,255})(/([0-9]+|latest))?$`)
+
+// unlinkedSyntax are the unlinked schemes' syntax, checked before a reference of one is refused
+// for its missing package, so a reference reads the same in every build.
+var unlinkedSyntax = map[string]struct {
+	re   *regexp.Regexp
+	form string
+}{
+	"op":    {OPRefRE, "a 1Password reference is op://vault/item/field or op://vault/item/section/field"},
+	"gcpsm": {GCPSMRefRE, "a Secret Manager reference is gcpsm://project/name or gcpsm://project/name/version (a number or latest)"},
 }
 
 // unlinkedSchemes are the schemes an integration package provides, by its name
@@ -175,6 +196,9 @@ func Check(ref string) error {
 			return &RefusedError{Ref: ref, Name: name}
 		}
 		if pkg, known := unlinkedSchemes[s]; known {
+			if syn := unlinkedSyntax[s]; syn.re != nil && !syn.re.MatchString(ref) {
+				return fmt.Errorf("%q: %s", ref, syn.form)
+			}
 			return &optin.Error{What: s + "://", Package: pkg}
 		}
 		// Never the value itself: it may be a secret given where its reference belongs (a
@@ -237,6 +261,24 @@ func Known(ref string) bool {
 	var refused *RefusedError
 	return err == nil || errors.As(err, &optIn) || errors.As(err, &refused)
 }
+
+// IsRef reports whether ref is a secret reference by its form, the one rule every config reader
+// uses: an upper-case variable's name (A-Z, digits and underscores, not starting with a digit)
+// that nothing reads as a key (redact.KeyShapedRE, the built-in formats), or a URI Known accepts.
+// How a message shows a reference is Shown's, apart: a valid name may still be shown by its length.
+func IsRef(ref string) bool {
+	if Scheme(ref) != "" {
+		return Known(ref)
+	}
+	return upperVarRE.MatchString(ref) && !redact.KeyShapedRE.MatchString(ref) &&
+		len(detect.Builtin().Detect(ref, detect.Position{Where: detect.Text})) == 0
+}
+
+// upperVarRE is a variable's name as a config writes one: upper case, digits, underscores.
+var upperVarRE = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
+
+// RefRule is IsRef's rule in words, for messages.
+const RefRule = "a variable's name in UPPER_CASE (letters, digits and underscores) or a secret reference (op://..., gcpsm://..., file:///...)"
 
 // RefusedError is a reference to a secret manager sax knows but doesn't resolve yet.
 type RefusedError struct{ Ref, Name string }

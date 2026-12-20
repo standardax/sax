@@ -338,6 +338,14 @@ func (l *loader) patternWords(name string) ([]string, bool) {
 // compiled unscoped on its own, and one that can't be (a slot's, with no fixed prefix) matched
 // against the whole value. nil for none.
 func (l *loader) secretFormatMatch() func(string) bool {
+	if !l.sfMatchDone {
+		l.sfMatch, l.sfMatchDone = l.compileSecretFormatMatch(), true
+	}
+	return l.sfMatch
+}
+
+// compileSecretFormatMatch is secretFormatMatch, compiled.
+func (l *loader) compileSecretFormatMatch() func(string) bool {
 	n := l.root.get("secret_formats")
 	if n == nil {
 		return nil
@@ -372,6 +380,14 @@ func (l *loader) secretFormatMatch() func(string) bool {
 
 // secretFormats are the config's secret_formats' patterns.
 func (l *loader) secretFormats() []*regexp.Regexp {
+	if !l.sfRegsDone {
+		l.sfRegexps, l.sfRegsDone = l.compileSecretFormats(), true
+	}
+	return l.sfRegexps
+}
+
+// compileSecretFormats is secretFormats, compiled.
+func (l *loader) compileSecretFormats() []*regexp.Regexp {
 	var out []*regexp.Regexp
 	sf := l.root.get("secret_formats")
 	if sf == nil || sf.kind != 'a' {

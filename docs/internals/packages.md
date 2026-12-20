@@ -410,7 +410,7 @@ needs its row in the table, by hand.
 
 - `internal/conffmt`: 1.2k lines; imports nothing from the module.
 
-- `internal/configv2`: 7.9k lines; imports appfile, mention, optin, pattern, redact, refpatch, saxasset, saxrev, secrets.
+- `internal/configv2`: 7.9k lines; imports appfile, mention, pattern, redact, refpatch, saxasset, saxrev, secrets.
 
 - `internal/crawl`: 1.9k lines; imports detect, mcptool, netguard, probe, redact, secrets.
 
@@ -532,7 +532,7 @@ needs its row in the table, by hand.
 
 - `internal/saxrev`: 240 lines; imports nothing from the module.
 
-- `internal/secrets`: 1k lines; imports optin, redact.
+- `internal/secrets`: 1k lines; imports detect, optin, redact.
 
 - `internal/secrets/gcpsm`: 240 lines; imports gcp, secrets.
 

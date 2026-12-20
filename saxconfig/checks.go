@@ -61,6 +61,8 @@ type selector struct {
 type scope struct {
 	defs  []map[string]*node
 	stack []string // the defines being compiled, for cycles
+	// canon are canonical forms worked out under these defines (followcheck.go canonMemoOf).
+	canon map[canonKey]string
 }
 
 func (l *loader) lookup(name string) (*node, bool) {
@@ -713,6 +715,22 @@ type set interface {
 
 func asSet(x any) set { return x.(set) }
 
+// maxJudgeSamples is the most samples a judge takes: each is a paid model call, every run.
+const maxJudgeSamples = 15
+
+// judgeSamples reads a judge's samples: a whole number from 1 to maxJudgeSamples.
+func (l *loader) judgeSamples(n *node) (int, bool) {
+	k, ok := l.integer(n)
+	if !ok {
+		return 0, false
+	}
+	if k < 1 || k > maxJudgeSamples {
+		l.bad(n.path, "samples: from 1 to %d, not %d (each sample is a paid judge call, every run)", maxJudgeSamples, k)
+		return 0, false
+	}
+	return k, true
+}
+
 // judgeAssertion is {"judge": rubric, "samples": n, "examples": {"pass": [tests], "fail": [tests]}}.
 func (l *loader) judgeAssertion(n, v *node) assertB {
 	if l.oc != nil {
@@ -724,7 +742,7 @@ func (l *loader) judgeAssertion(n, v *node) assertB {
 	}
 	var opts []sax.JudgeOption
 	if s := n.get("samples"); s != nil {
-		if k, ok := l.integer(s); ok {
+		if k, ok := l.judgeSamples(s); ok {
 			opts = append(opts, sax.JudgeSamples(k))
 		}
 	}

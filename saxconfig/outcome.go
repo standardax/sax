@@ -1,6 +1,8 @@
 package saxconfig
 
 import (
+	"errors"
+	"fmt"
 	"path"
 	"slices"
 	"strings"
@@ -112,6 +114,54 @@ var caseOutcomeKinds = map[string]string{
 // The error is Problems.
 func CompileOutcome(raw []byte, at string) (*TaskOutcome, error) {
 	return compileOutcomeIn(raw, at, nil)
+}
+
+// CompileOutcomes compiles a config's task outcomes (raws, each at its JSON Pointer in ats) against
+// one work budget, as Parse does for the outcomes of the config it loads: an outcome per task, nil
+// for an empty raw. The error is Problems, every outcome's.
+func CompileOutcomes(raws [][]byte, ats []string) (_ []*TaskOutcome, err error) {
+	defer func() {
+		if recoverPanics {
+			if r := recover(); r != nil {
+				err = Problems{{Message: InternalError}}
+			}
+		}
+	}()
+	if len(ats) != len(raws) {
+		return nil, fmt.Errorf("saxconfig: %d outcomes and %d places", len(raws), len(ats))
+	}
+	w := 0
+	for _, raw := range raws {
+		if root, err := parseTree(raw); err == nil {
+			w = satAdd(w, weight(root))
+		}
+	}
+	work := newWorkBudget(w)
+	out := make([]*TaskOutcome, len(raws))
+	var ps Problems
+	for i, raw := range raws {
+		if len(raw) == 0 {
+			continue
+		}
+		o, err := compileOutcomeIn(raw, ats[i], work)
+		if err != nil {
+			var tp Problems
+			if !errors.As(err, &tp) {
+				return nil, err
+			}
+			ps = append(ps, tp...)
+			continue
+		}
+		out[i] = o
+	}
+	if p := work.problem; p != nil {
+		// The budget's problem first, once, as a load reports it.
+		ps = append(Problems{*p}, slices.DeleteFunc(ps, func(q Problem) bool { return q == *p })...)
+	}
+	if len(ps) > 0 {
+		return nil, ps
+	}
+	return out, nil
 }
 
 // compileOutcomeIn is CompileOutcome, charging work (a load's own budget, for the outcomes of the
@@ -422,7 +472,10 @@ func (l *loader) outcomeJudge(n, v *node) assertB {
 	}
 	samples := 1
 	if s := n.get("samples"); s != nil {
-		samples, _ = l.integer(s)
+		var ok bool
+		if samples, ok = l.judgeSamples(s); !ok {
+			return nil
+		}
 	}
 	d := *l.oc.deliv
 	return func(env) sax.Assertion { return saxhook.JudgeDeliverable(rubric, samples, d).(sax.Assertion) }

@@ -13,7 +13,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -37,7 +36,7 @@ func Register() {
 // registerMu makes Register's check and registration one step.
 var registerMu sync.Mutex
 
-var gcpsmRE = regexp.MustCompile(`^gcpsm://([a-z][a-z0-9-]{4,28}[a-z0-9]|[0-9]+)/([A-Za-z0-9_-]{1,255})(/([0-9]+|latest))?$`)
+var gcpsmRE = secrets.GCPSMRefRE // checked the same whether or not this package is linked
 
 func checkGCPSM(ref string) error {
 	if !gcpsmRE.MatchString(ref) {

@@ -5,7 +5,10 @@
 one spelling for the cache) (`go doc ./internal/secrets`). The registry is internal, so a source lives in sax's
 module: built in (the environment, `file://`), or an integration's package with an idempotent `Register()` that a
 public `integrations/<vendor>` package calls from its `init` ([extending sax](README.md)). `Check` validates a
-reference's syntax offline; a scheme an unlinked integration provides is refused with the import line that links it.
+reference's syntax offline; a scheme an unlinked integration provides is refused with the import line that links it,
+once its syntax checks (`op://` and `gcpsm://` read the same in every build). `IsRef` is the one rule every config
+reader uses for a value given where a reference goes: an UPPER_CASE variable's name (letters, digits and underscores)
+that no built-in key format matches, or a URI `Check` accepts or refuses only for a missing or unsupported source.
 
 1Password and Secret Manager are integrations: a suite that uses `op://` links
 `github.com/standardax/sax/integrations/onepassword`, and one that uses `gcpsm://`

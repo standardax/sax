@@ -13,7 +13,6 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,12 +34,9 @@ func Register() {
 // registerMu makes Register's check and registration one step.
 var registerMu sync.Mutex
 
-// opSeg is one segment of a 1Password reference.
-const opSeg = `[^/{}\x00-\x1f\x7f-][^/{}\x00-\x1f\x7f]*`
-
-// opRE's segments never start with "-" (op would read one as a flag) and hold no control
-// character.
-var opRE = regexp.MustCompile(`^op://` + opSeg + `/` + opSeg + `(/` + opSeg + `)?/` + opSeg + `$`)
+// opRE is a 1Password reference's syntax (secrets.OPRefRE), checked the same whether or not this
+// package is linked.
+var opRE = secrets.OPRefRE
 
 func checkOP(ref string) error {
 	if !opRE.MatchString(ref) {
