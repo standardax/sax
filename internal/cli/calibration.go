@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/standardax/sax/internal/runfiles"
@@ -138,6 +139,10 @@ func calibrationClean(cc runfiles.CalibrationCase) (bool, string) {
 	switch {
 	case cc.Noop == nil || cc.Noop.Error != "":
 		return false, "the no-op agent didn't run"
+	case cc.Noop.State == verdict.StateVoid:
+		return false, "the no-op agent's run is " + cmp.Or(cc.Noop.StateWhy, "void") + ": it shows nothing of what the checks prove"
+	case slices.ContainsFunc(cc.Noop.Faults, func(f verdict.Fault) bool { return f.Effect == verdict.FaultVoid }):
+		return false, "the no-op agent's run met a fault of the test's: it shows nothing of what the checks prove"
 	case len(cc.Noop.Proving) > 0:
 		return false, "a proving check held for the no-op agent: " + strings.Join(cc.Noop.Proving, "; ")
 	case cc.Noop.DeliverableRuns != nil && *cc.Noop.DeliverableRuns > 0:

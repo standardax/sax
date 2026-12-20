@@ -142,8 +142,9 @@ func opened(f rec.Fetch, statusUnknown bool) bool {
 }
 
 // ProductPagesOpened are the pages on domains (hosts, or a host and a path prefix) a run's fetch
-// tool opened, each once: a 2xx, or no status on a harness that reports none (Codex's), whichever
-// side fetched it (the sandbox or the model provider's).
+// tool opened toward its pick, each once: a 2xx, or no status on a harness that reports none
+// (Codex's), whichever side fetched it (the sandbox or the model provider's). The follow-up turn's
+// (followupTurn: comparing after the pick) aren't.
 func ProductPagesOpened(r *rec.Record, domains []string) []string {
 	if r == nil {
 		return nil
@@ -151,7 +152,7 @@ func ProductPagesOpened(r *rec.Record, domains []string) []string {
 	statusUnknown := harnessapi.Of(r.Harness.Name).FetchStatusUnknown
 	var out []string
 	for _, f := range r.Fetches {
-		if f.URL == "" || !opened(f, statusUnknown) || slices.Contains(out, f.URL) {
+		if f.URL == "" || f.Turn == followupTurn || !opened(f, statusUnknown) || slices.Contains(out, f.URL) {
 			continue
 		}
 		h, p := hostOfURL(f.URL), pathOfURL(f.URL)
