@@ -132,7 +132,7 @@ earlier, different one is a warning. The format:
   "skipped": [
     {"case": "use/draft", "kind": "skip", "reason": "the test project isn't ready"},
     {"case": "use/live", "harness": "codex", "kind": "refused", "reason": "case use/live: the credentials … are Live …"},
-    {"case": "use/late", "kind": "budget", "reason": "the suite's budget is spent ($5.10 of $5.00)"}
+    {"case": "use/late", "kind": "budget", "reason": "the suite's budget is spent ($5.10 of $5.00)", "not_run": 1}
   ],
   "errors": [{"case": "use/order", "dir": "use_order", "error": "starting the sandbox: …"}],
   "stopped": [
@@ -164,7 +164,9 @@ block's header, and says when the runs it pools were made at different revisions
 - **`skipped`:** what didn't run, each with `kind`: `skip` (`Case.Skip`), `refused` (refused before it started: what
   this build, the harness, the sandbox backend or the inbox provider can't provide, or `Live` credentials without
   `-allow-live`; `measure.Refused`; with repeats, per harness, once, and its other runs aren't attempted), or `budget` (never
-  started: the suite's budget was spent, or couldn't be checked, or a vendor budget across runs was spent). A refused case isn't an error: a selection's summary
+  started: the suite's budget was spent, or couldn't be checked, or a vendor budget across runs was spent), or
+  `interrupted` (never started: the invocation was interrupted). A `budget` or `interrupted` skip has `not_run`, how
+  many runs it left unmade (absent in files from before it). A refused case isn't an error: a selection's summary
   shows it as `REFUSED` and it doesn't fail the command (`run -case` still exits 2).
 - **`errors`:** runs that couldn't be made (the run's error), with the run's folder relative to `-run-dir` (`.` for
   `run -case`).
@@ -175,6 +177,10 @@ block's header, and says when the runs it pools were made at different revisions
 - **`warnings`:** the selection's (a `-label`, `-tag` or `-page` no case matches).
 
 Empty lists are `[]`, so a reader can rely on each field.
+
+Each `NOT RUN <case> <harness>: <n> runs (<why>)` line repeats prints is one entry here: a `skipped` (`budget` or
+`interrupted`, when none of that case and harness's runs started) or a `stopped` without `dir` (when some did), with
+the same case, harness, count (`not_run`) and reason. So the file alone says what the line said.
 
 ## The process trace
 

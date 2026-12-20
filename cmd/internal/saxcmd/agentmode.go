@@ -50,6 +50,7 @@ type globalFlags struct {
 	failOp         op       // the operation --fail-on judges
 	failDir        string   // and its run folder
 	shown          []string // the line as typed, for the JSON's command (nil: the arguments run)
+	jsonFile       string   // --json-file's path (jsonfile.go), "" without it
 }
 
 // ownFormat are the commands that take --format themselves.
@@ -88,6 +89,22 @@ func takeGlobalFlags(args []string) (globalFlags, []string, error) {
 				return g, nil, fmt.Errorf("--non-interactive takes no value but true or false")
 			}
 			g.nonInteractive = !hasValue || value == "true"
+			continue
+		case ok && name == jsonFileFlag:
+			if !hasValue {
+				if i+1 >= len(args) {
+					return g, nil, fmt.Errorf("--json-file needs a value: the file to write the JSON output to")
+				}
+				i++
+				value = args[i]
+			}
+			if value == "" {
+				return g, nil, fmt.Errorf("--json-file needs a value: the file to write the JSON output to")
+			}
+			if g.jsonFile != "" {
+				return g, nil, fmt.Errorf("--json-file is given twice")
+			}
+			g.jsonFile = value
 			continue
 		case !ok || name != "format":
 			rest = append(rest, args[i])

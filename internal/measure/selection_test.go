@@ -204,9 +204,17 @@ func TestSelectionBudget(t *testing.T) {
 		return Result{Record: &rec.Record{Case: q.Case, CostUSD: 3, AgentUSD: 3}}, nil
 	}
 	var b bytes.Buffer
-	ok := RunSelection(context.Background(), &b, s, Selection{tags: multiFlag{"b"}}, t.TempDir(), "claude-code", "", run)
+	dir := t.TempDir()
+	ok := RunSelection(context.Background(), &b, s, Selection{tags: multiFlag{"b"}}, dir, "claude-code", "", run)
 	if ok {
 		t.Fatal("a selection the budget cut short didn't pass")
+	}
+	// Each case the budget left unrun is in selection.json with its count (1: a selection runs a
+	// case once).
+	if raw, err := os.ReadFile(filepath.Join(dir, SelectionFileName)); err != nil {
+		t.Fatal(err)
+	} else if f, err := ReadSelection(raw); err != nil || len(f.Skipped) != 1 || f.Skipped[0].Kind != SkipBudget || f.Skipped[0].NotRun != 1 {
+		t.Fatalf("selection.json: %v %s", err, raw)
 	}
 	if len(lefts) != 2 || lefts[0] != 5 || lefts[1] != 2 {
 		t.Fatalf("runs and budget left: %v", lefts)

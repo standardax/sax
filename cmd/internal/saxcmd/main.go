@@ -108,7 +108,7 @@ func Main(name string) {
 // entry is run with the old forms' note: an old documented form (modernize) says its new form
 // once on stderr, then runs as it always did.
 func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	defer func() { pendingQuick = nil }() // a quick run's marker is this command's alone
+	defer enterEntry()() // a quick run's marker is this command's alone; a nested entry is counted
 	// The real stdout, read before --format json captures os.Stdout: a new form's text style.
 	entryTerm = stdoutTerm(stdout, os.Getenv)
 	// The line is lowered once (its config's kind read once): the note, --quick, --fail-on and
@@ -159,6 +159,7 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	// --quick and --fail-on (gated) takes them too.
 	cc, isContract := contractCommands[t.contract]
 	dispatch := isContract && verb && (cc.gated || (!g.quick || t.contract == contractPlan) && len(g.failOn.thresholds) == 0)
+	defer takeJSONFile(g.jsonFile, dispatch, verb, typed, &err, stderr)()
 	o, oerr := lowerOp(args, low)
 	if err == nil && !(dispatch && cc.direct) { // a report the contract builds reads the folder as it is
 		o, err = withQuick(o, oerr, g.quick || t.quickReport, &notes) // the quick plan first: said before anything runs
@@ -193,8 +194,7 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		if g.format == "json" {
 			return runJSONError(err, stdout, stderr)
 		}
-		fmt.Fprintln(stderr, err)
-		return 2
+		return refuseText(verb, typed, err, stderr)
 	}
 	if g.nonInteractive || agentDetected(os.Getenv, stderrIsTerminal()) {
 		setNonInteractive()
@@ -1341,6 +1341,7 @@ func readPrevious(dir string, b *builder) (*probe.Report, error) {
 		return &prep, previousPreflight(dir, b)
 	}
 	b.rep.Gate, b.rep.Peers, b.rep.Selection, b.rep.Preflight = prev.Gate, prev.Peers, prev.Selection, prev.Preflight
+	b.rep.StepsNotRun = prev.StepsNotRun // what the run didn't run stays said
 	if prev.Summary != nil {
 		b.plan = prev.Summary.Plan // -report counts the denominators the run planned
 	}
@@ -1526,6 +1527,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, prep *pro
 	seen.add(prior, priorStarted)
 	spent := 0.0
 	stopped := false // a step failed in a way that makes what's spent unknown, or ctx ended
+	stopWhy := ""    // the warning that stopped the steps: why each later one isn't run (report.json's steps_not_run)
 	var reg registryStreak
 	warn := func(msg string) {
 		fmt.Fprintln(stderr, "sax-check: "+msg)
@@ -1535,16 +1537,19 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, prep *pro
 	child := func(m, label string, args ...string) {
 		if ctx.Err() != nil && !stopped {
 			stopped, b.failed = true, true
-			warn("interrupted: no later step ran; the report covers what ran")
+			stopWhy = "interrupted: no later step ran; the report covers what ran"
+			warn(stopWhy)
 		}
 		if stopped {
 			fmt.Fprintf(stderr, "sax-check: %s not run\n", label)
+			b.rep.StepsNotRun = append(b.rep.StepsNotRun, runfiles.StepNotRun{Step: label, Reason: cmp.Or(stopWhy, "an earlier step stopped the run")})
 			return
 		}
 		left := o.maxUSD - spent
 		left = math.Floor(left*100) / 100 // whole cents, never rounded up past -max-usd
 		if left <= 0 {
 			capReached(warn, fmt.Sprintf("-max-usd reached ($%.2f spent): %s not run", spent, label), o.maxUSD)
+			b.rep.StepsNotRun = append(b.rep.StepsNotRun, runfiles.StepNotRun{Step: label, Reason: fmt.Sprintf("-max-usd reached ($%.2f spent)", spent)})
 			b.refused = true
 			return
 		}
@@ -1565,7 +1570,8 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, prep *pro
 		if werr != nil {
 			// What's spent is unknown: running on could spend past -max-usd.
 			stopped, b.failed = true, true
-			warn(fmt.Sprintf("can't read what the runs spent (%v): no later step ran", werr))
+			stopWhy = fmt.Sprintf("can't read what the runs spent (%v): no later step ran", werr)
+			warn(stopWhy)
 		} else {
 			spent = s - before
 		}
@@ -1596,8 +1602,12 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, prep *pro
 			}
 			b.refused, b.badConfig, b.failed = b.refused || out.refused, b.badConfig || out.badConfig, b.failed || out.failed
 			if down && !out.stop {
-				warn(reg.stopMsg(label))
+				out.msg = reg.stopMsg(label)
+				warn(out.msg)
 				b.failed, out.stop = true, true
+			}
+			if out.stop && !stopped {
+				stopWhy = out.msg
 			}
 			stopped = stopped || out.stop
 		}

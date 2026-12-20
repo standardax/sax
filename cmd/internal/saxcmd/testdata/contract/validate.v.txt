@@ -10,8 +10,8 @@ code │ state   │ where          │ message
 
 error
 code │ where │ message
-─────┼───────┼──────────────────────────────────────────────────────────
-run  │ —     │ validate has findings: each says where and what to change
+─────┼───────┼───────────────────────────────────────────────────────────────────
+run  │ —     │ case use/who-signed: assertion reply-holds can't be proven offline
 
 not tested  case build/send-offer: criteria (a judge decides them) (a judge decides it: --judges) ·
             the product, judges (offline: no agent, judge or product called (--live, --judges))

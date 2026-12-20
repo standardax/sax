@@ -45,7 +45,7 @@
   "error": {
     "type": "run",
     "code": "",
-    "message": "validate has findings: each says where and what to change",
+    "message": "case use/who-signed: assertion reply-holds can't be proven offline",
     "hints": [],
     "exit": 1
   },

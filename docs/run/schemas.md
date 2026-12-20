@@ -735,6 +735,7 @@ SelSkip is a case that didn't run, and why.
 | `harness`, omitempty | string | the harness it would have run on |
 | `kind` | string | "skip" (SkipCase), "refused" (SkipRefused), "budget" (SkipBudget) or "interrupted" (SkipInterrupted) |
 | `reason` | string | why it didn't run |
+| `not_run`, omitempty | number | NotRun is how many runs were left unmade (a budget or interrupted skip: the NOT RUN row's count); 0 for SkipCase and SkipRefused, and in files from before it. |
 
 ### `results.SelError`
 

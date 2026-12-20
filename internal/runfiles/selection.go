@@ -48,6 +48,9 @@ type SelSkip struct {
 	Harness string `json:"harness,omitempty"` // the harness it would have run on
 	Kind    string `json:"kind"`              // "skip" (SkipCase), "refused" (SkipRefused), "budget" (SkipBudget) or "interrupted" (SkipInterrupted)
 	Reason  string `json:"reason"`            // why it didn't run
+	// NotRun is how many runs were left unmade (a budget or interrupted skip: the NOT RUN row's
+	// count); 0 for SkipCase and SkipRefused, and in files from before it.
+	NotRun int `json:"not_run,omitempty"`
 }
 
 // SelError is a run that couldn't be made.

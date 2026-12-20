@@ -230,6 +230,18 @@ func buildValidate(r contractInput) (clicontract.Output, error) {
 		o.Error = runFailure(r.exit, "a reference didn't pass: each case says why", nil)
 	default:
 		o.Error = runFailure(r.exit, "validate has findings: each says where and what to change", nil)
+		var errFindings []clicontract.Finding
+		for _, f := range findings {
+			if f.State == "error" {
+				errFindings = append(errFindings, f)
+			}
+		}
+		if len(errFindings) == 1 {
+			// One error failed it: the error is that finding (what a log's last line said before).
+			f := errFindings[0]
+			o.Error = runFailure(r.exit, f.Message, nil)
+			o.Error.Where = f.Where
+		}
 	}
 	return o, nil
 }

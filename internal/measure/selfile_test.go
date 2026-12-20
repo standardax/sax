@@ -78,7 +78,7 @@ func TestRunSelectionWritesSelectionFile(t *testing.T) {
 		Skipped: []SelSkip{
 			{Case: "a/draft", Kind: SkipCase, Reason: "not ready"},
 			{Case: "a/live", Kind: SkipRefused, Reason: "case a/live: the credentials k are Live"},
-			{Case: "a/late", Kind: SkipBudget, Reason: "the suite's budget is spent ($7.00 of $5.00)"},
+			{Case: "a/late", Kind: SkipBudget, Reason: "the suite's budget is spent ($7.00 of $5.00)", NotRun: 1},
 		},
 		Errors: []SelError{{Case: "a/broken", Dir: "a_broken", Error: "docker is down"}},
 		Stopped: []SelStop{

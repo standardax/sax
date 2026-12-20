@@ -100,7 +100,8 @@ from a fast judge, or decision-only) fails as the run would; a resolver's failur
   `sax test <domain>`, `sax test use`, `sax test`, `sax report <folder>`, `sax report --compare`, `--dry-run`,
   `sax doctor`, `sax validate` and `sax help --format json` print it now: under `--format json` their stdout is that one envelope, not the
   `result` document above (`--fail-on`'s thresholds and error on it too), and a failure before any data is one
-  `sax.error.v1` on stderr with stdout empty.
+  `sax.error.v1` on stderr with stdout empty. `--json-file <path>` writes that envelope to a file too, whatever
+  `--format` says, so a script can keep the text (a run's progress on stderr) and read the typed result.
 - `--non-interactive` turns every prompt into an error naming the flag that answers it (the spend question:
   `-yes`). It's on by itself when `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT`, `GEMINI_CLI` or `SAX_AGENT=1` is set
   and stderr isn't a terminal, and under `--format json`, where nothing is asked either; a new form (`sax test`,

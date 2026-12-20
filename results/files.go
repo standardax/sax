@@ -65,6 +65,8 @@ type (
 	Gate = runfiles.Gate
 	// HarnessSelection is which harnesses the check chose, and why (Report.Selection).
 	HarnessSelection = runfiles.HarnessSelection
+	// StepNotRun is a step the check didn't run, and why (Report.StepsNotRun).
+	StepNotRun = runfiles.StepNotRun
 	// SkippedHarness is a default harness left out (HarnessSelection.Skipped).
 	SkippedHarness = runfiles.SkippedHarness
 	// CheckResult is one catalog check's result (Report.Checks).
