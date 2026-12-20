@@ -31,25 +31,33 @@ func (l *loader) readPatterns(n *node) {
 			l.bad(n.at(k), "pattern name %q: letters, digits, _ and -, starting with a letter", k)
 			continue
 		}
-		l.patterns[k] = l.patternList(n.obj[k])
+		l.patterns[k], l.patternW[k] = l.patternListW(n.obj[k])
 	}
 }
 
 // patternList reads one pattern or a list of them: "host/path", "@name", or {"url", "query", "except"}.
 func (l *loader) patternList(n *node) []sax.Pattern {
+	ps, _ := l.patternListW(n)
+	return ps
+}
+
+// patternListW is patternList and the size of what it returns: one per pattern, plus one per
+// query condition and every except pattern's own size, as each pattern carries copies of them.
+// Everything a list gets is charged as it's made or copied, so a pattern naming an earlier one
+// twice, or excepting it, is charged the whole of what it copies (patternW keeps named ones').
+func (l *loader) patternListW(n *node) ([]sax.Pattern, int) {
 	if n == nil || !l.spend(n.path, 1) {
-		return nil // nothing, or past the load's expansion budget (reported once)
+		return nil, 0 // nothing, or past the load's expansion budget (reported once)
 	}
 	if n.kind == 'a' {
 		var out []sax.Pattern
+		w := 0
 		for _, c := range n.arr {
-			ps := l.patternList(c)
-			if !l.spend(c.path, len(ps)) { // a named list is copied whole into this one
-				return nil
-			}
+			ps, cw := l.patternListW(c)
 			out = append(out, ps...)
+			w = satAdd(w, cw)
 		}
-		return out
+		return out, w
 	}
 	if n.kind == 's' {
 		if name, ok := strings.CutPrefix(n.str, "@"); ok {
@@ -57,32 +65,37 @@ func (l *loader) patternList(n *node) []sax.Pattern {
 			if !known {
 				l.bad(n.path, "no pattern %q in patterns (patterns may only name ones defined before them)", name)
 			}
-			return ps
+			w := l.patternW[name]
+			if !l.spend(n.path, w) { // the named list, copied wherever it's used
+				return nil, 0
+			}
+			return ps, w
 		}
 		p, ok := l.hostPath(n)
 		if !ok {
-			return nil
+			return nil, 0
 		}
-		return []sax.Pattern{p}
+		return []sax.Pattern{p}, 1
 	}
 	if !l.object(n, "pattern") {
-		return nil
+		return nil, 0
 	}
 	u := n.get("url")
 	if u == nil {
 		l.bad(n.path, `a pattern object needs "url"`)
-		return nil
+		return nil, 0
 	}
 	// "url" is "host/path", or "@name": a named pattern (or each of a named list), with this
 	// object's query and except applied to it.
 	var bases []sax.Pattern
+	bw := 0
 	if u.kind == 's' && strings.HasPrefix(u.str, "@") {
-		bases = l.patternList(u)
+		bases, bw = l.patternListW(u)
 	} else if p, ok := l.hostPath(u); ok {
-		bases = []sax.Pattern{p}
+		bases, bw = []sax.Pattern{p}, 1
 	}
 	if len(bases) == 0 {
-		return nil
+		return nil, 0
 	}
 	type qm struct {
 		k string
@@ -101,12 +114,14 @@ func (l *loader) patternList(n *node) []sax.Pattern {
 		}
 	}
 	var except []sax.Pattern
+	ew := 0
 	if e := n.get("except"); e != nil {
-		except = l.patternList(e)
+		except, ew = l.patternListW(e)
 	}
-	// Each base gets the query and every except pattern: charged as the copies they are.
-	if l.overWork() || len(bases) > maxWork || !l.spend(n.path, len(bases)*(1+len(qs)+len(except))) {
-		return nil
+	// Each base gets the query and a copy of every except pattern (their own excepts included).
+	added := satMul(len(bases), satAdd(len(qs), ew))
+	if l.overWork() || !l.spend(n.path, added) {
+		return nil, 0
 	}
 	out := make([]sax.Pattern, 0, len(bases))
 	for _, p := range bases {
@@ -118,7 +133,7 @@ func (l *loader) patternList(n *node) []sax.Pattern {
 		}
 		out = append(out, p)
 	}
-	return out
+	return out, satAdd(bw, added)
 }
 
 // hostPath reads "host/path" as sax-check does: "host/*" or "host" is every path on the host.

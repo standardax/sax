@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -32,10 +33,27 @@ func TestTreeRefusesPathAmplification(t *testing.T) {
 		b.WriteString("0")
 	}
 	b.WriteString("]}")
+	in := []byte(b.String())
 	var err error
-	bounded(t, 5*time.Second, func() { _, err = parseTree([]byte(b.String())) })
+	var m0, m1 runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&m0)
+	bounded(t, 5*time.Second, func() { _, err = parseTree(in) })
+	runtime.ReadMemStats(&m1)
 	if err == nil || !strings.Contains(err.Error(), "keys repeat over too many values") {
 		t.Fatalf("got %v", err)
+	}
+	// Refused within its budget (8 MiB of paths here), not after building hundreds of MiB.
+	if alloc := m1.TotalAlloc - m0.TotalAlloc; alloc > 64<<20 {
+		t.Errorf("allocated %d MiB before refusing", alloc>>20)
+	}
+	// A file name put before every path counts too: a long one over a modest record is refused.
+	rec := `{"requests": [` + strings.TrimSuffix(strings.Repeat(`{"status": 200},`, 5000), ",") + `]}`
+	if _, err := parseTreeAt([]byte(rec), strings.Repeat("./", 32<<10)+"samples/x.json#"); err == nil {
+		t.Error("a 64 KiB prefix over 10,000 values was read")
+	}
+	if _, err := parseTreeAt([]byte(rec), "samples/x.json#"); err != nil {
+		t.Errorf("the record with a short name: %v", err)
 	}
 	// The same through Parse: a problem, not a crash.
 	if _, err := Parse([]byte(b.String()), "/suite/vendor.json", nil); err == nil {
@@ -68,8 +86,9 @@ func TestTreeNodeCap(t *testing.T) {
 	}
 }
 
+// Depth counts as the path's slashes always did: the root is 0, and values at depth maxDepth read.
 func TestTreeDepth(t *testing.T) {
-	ok := strings.Repeat("[", maxDepth) + strings.Repeat("]", maxDepth)
+	ok := strings.Repeat("[", maxDepth+1) + strings.Repeat("]", maxDepth+1)
 	if _, err := parseTree([]byte(ok)); err != nil {
 		t.Errorf("%d levels: %v", maxDepth, err)
 	}
@@ -104,13 +123,20 @@ func TestStepSetDoublingRefused(t *testing.T) {
 	for name, first := range map[string]string{"steps": step, "empty sets": `[]`} {
 		var err error
 		bounded(t, 10*time.Second, func() { _, err = Parse([]byte(src(40, first)), "/suite/vendor.json", nil) })
-		if got := problems(err); !strings.Contains(got, "expands past") || strings.Count(got, "expands past") != 1 {
+		// The budget's problem alone: nothing it left unexpanded reports its own consequences.
+		if got := problems(err); !strings.Contains(got, "expands past") || strings.Count(got, "\n") != 0 {
 			t.Errorf("%s: got %.300s", name, got)
 		}
 	}
-	// A few levels stay an ordinary config: 4 steps.
+	// A few levels stay an ordinary config: 4 steps, and 32 (5 levels) is the most a list takes.
 	if _, err := Parse([]byte(src(2, step)), "/suite/vendor.json", nil); err != nil {
 		t.Errorf("two levels: %v", err)
+	}
+	if _, err := Parse([]byte(src(5, step)), "/suite/vendor.json", nil); err != nil {
+		t.Errorf("32 steps: %v", err)
+	}
+	if _, err := Parse([]byte(src(6, step)), "/suite/vendor.json", nil); !strings.Contains(problems(err), "more than 32 steps") {
+		t.Errorf("64 steps: %v", err)
 	}
 }
 
@@ -157,5 +183,85 @@ func TestDefineDoublingRefused(t *testing.T) {
 	src = strings.Replace(base, `"checks": CHECKS`, `"define": {`+strings.Join(defs[:4], ", ")+`}, "checks": [{"require": "a3"}]`, 1)
 	if _, err := Parse([]byte(src), "/suite/vendor.json", nil); err != nil {
 		t.Errorf("three levels: %v", err)
+	}
+}
+
+// A pattern that excepts the one before it, which excepts the one before that: every pattern
+// carries copies of all the earlier ones, a tree that doubles a level, though each list is short.
+func TestNestedExceptRefused(t *testing.T) {
+	pats := []string{`"r0": "api.notes.example/v1/notes"`}
+	for i := 1; i <= 40; i++ {
+		pats = append(pats, fmt.Sprintf(`"r%d": {"url": "@r%d", "except": "@r%d"}`, i, i-1, i-1))
+	}
+	src := strings.Replace(strings.Replace(base, `"notes": "api.notes.example/v1/notes"`, `"notes": "api.notes.example/v1/notes", `+strings.Join(pats, ", "), 1),
+		"CHECKS", `[{"require": {"exists": {"requests": {"to": "@r40"}}}}]`, 1)
+	var err error
+	bounded(t, 10*time.Second, func() { _, err = Parse([]byte(src), "/suite/vendor.json", nil) })
+	if got := problems(err); !strings.Contains(got, "expands past") {
+		t.Errorf("got %.300s", got)
+	}
+	// A few levels of it are an ordinary config.
+	src = strings.Replace(strings.Replace(base, `"notes": "api.notes.example/v1/notes"`, `"notes": "api.notes.example/v1/notes", `+strings.Join(pats[:4], ", "), 1),
+		"CHECKS", `[{"require": {"exists": {"requests": {"to": "@r3"}}}}]`, 1)
+	if _, err := Parse([]byte(src), "/suite/vendor.json", nil); err != nil {
+		t.Errorf("three levels: %v", err)
+	}
+}
+
+// A define used many times is charged by its size each time it's compiled: a wide body doubled
+// a modest number of times trips the budget, though the uses alone are few.
+func TestWideDefineDoublingRefused(t *testing.T) {
+	wide := strings.TrimSuffix(strings.Repeat(`{"exists": {"requests": {}}},`, 1000), ",")
+	defs := []string{`"a0": {"both": [` + wide + `]}`}
+	for i := 1; i <= 16; i++ {
+		defs = append(defs, fmt.Sprintf(`"a%d": {"both": ["a%d", "a%d"]}`, i, i-1, i-1))
+	}
+	src := strings.Replace(base, `"checks": CHECKS`, `"define": {`+strings.Join(defs, ", ")+`}, "checks": [{"require": "a16"}]`, 1)
+	var err error
+	bounded(t, 10*time.Second, func() { _, err = Parse([]byte(src), "/suite/vendor.json", nil) })
+	if got := problems(err); !strings.Contains(got, "expands past") {
+		t.Errorf("got %.300s", got)
+	}
+}
+
+// A follow-up's condition is compared with the case's checks through its defines: a define
+// naming the one before six times over is charged, not followed 6^16 times.
+func TestFollowUpConditionFanoutRefused(t *testing.T) {
+	defs := []string{`"c0": {"exists": {"replies": {}}}`}
+	for i := 1; i <= 16; i++ {
+		d := fmt.Sprintf(`"c%d"`, i-1)
+		defs = append(defs, fmt.Sprintf(`"c%d": {"either": [%s]}`, i, strings.TrimSuffix(strings.Repeat(d+",", 6), ",")))
+	}
+	cfg := strings.Replace(base, "CHECKS", `[{"require": {"exists": {"requests": {}}}}]`, 1)
+	cfg = strings.Replace(cfg, `"id": "use/note",`, `"id": "use/note", "define": {`+strings.Join(defs, ", ")+`},
+	  "drive": {"then": [{"if": {"not": "c16"}, "say": "Go on."}]},`, 1)
+	var err error
+	bounded(t, 10*time.Second, func() { _, err = Parse([]byte(cfg), "/suite/vendor.json", nil) })
+	if got := problems(err); !strings.Contains(got, "expands past") {
+		t.Errorf("got %.300s", got)
+	}
+}
+
+// The budget grows with the document: a config of many ordinary cases, each using shared
+// patterns, loads however large it is.
+func TestManyOrdinaryCasesLoad(t *testing.T) {
+	pats := []string{}
+	for i := 0; i < 20; i++ {
+		pats = append(pats, fmt.Sprintf(`"api.notes.example/v%d/*"`, i))
+	}
+	var cases []string
+	for i := 0; i < 600; i++ {
+		var checks []string
+		for j := 0; j < 20; j++ {
+			checks = append(checks, `{"require": {"exists": {"requests": {"to": "@many"}}}}`)
+		}
+		cases = append(cases, fmt.Sprintf(`{"id": "use/n%d", "wordings": [{"id": "task", "text": "Make a note with the key in {{env \"acme\"}}."}], "checks": [%s]}`,
+			i, strings.Join(checks, ",")))
+	}
+	src := strings.Replace(base, `"notes": "api.notes.example/v1/notes"`, `"notes": "api.notes.example/v1/notes", "many": [`+strings.Join(pats, ",")+`]`, 1)
+	i := strings.Index(src, `"cases": [`)
+	src = src[:i] + `"cases": [` + strings.Join(cases, ",") + "]\n}"
+	if _, err := Parse([]byte(src), "/suite/vendor.json", nil); err != nil {
+		t.Fatalf("%.300s", problems(err))
 	}
 }

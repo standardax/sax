@@ -230,6 +230,8 @@ type loader struct {
 	problems Problems
 
 	patterns map[string][]sax.Pattern
+	// patternW is each named pattern list's size as patternListW counts it, charged on each use.
+	patternW map[string]int
 	creds    map[string]sax.Credential
 	credOrd  []string
 	// preflights are credentials' declared preflight checks, by credential.
@@ -313,13 +315,18 @@ type loader struct {
 type exampleRef struct{ path, name string }
 
 func newLoader(root *node, path string, hooks Hooks) *loader {
-	return &loader{root: root, path: path, hooks: hooks, patterns: map[string][]sax.Pattern{},
+	l := &loader{root: root, path: path, hooks: hooks, patterns: map[string][]sax.Pattern{}, patternW: map[string]int{},
 		creds: map[string]sax.Credential{}, guards: map[string]sax.Guard{}, guardCases: map[string][]string{}, guardCasesAt: map[string]string{},
 		preflights:  map[string][]preflight.Check{},
 		verifySteps: map[string][]*step{}, tokenSteps: map[string][]string{}, verifySpecs: map[string]map[string]string{}, suiteDef: map[string]*node{}, stepSets: map[string]*node{}, badTokenURL: map[string]bool{}, runObjs: map[string]*runObjectKind{}, guardInfo: map[string]guardInfo{}, steps: map[string][]string{}, setupLines: map[string]int{}, compiled: map[string][2][]*step{}}
+	l.work.limit = workLimit(l.size(root))
+	return l
 }
 
 func (l *loader) bad(path, format string, a ...any) {
+	if l.work.over {
+		return // past the expansion budget: its one problem stands for what's left (budget.go)
+	}
 	l.problems = append(l.problems, Problem{Path: path, Message: fmt.Sprintf(format, a...)})
 }
 

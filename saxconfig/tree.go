@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,14 +28,18 @@ type node struct {
 // parseTree decodes one JSON document, keeping key order. A key given twice is refused (readers
 // disagree on which wins), as is anything after the document, and a document whose nodes and
 // their paths would take far more memory than its own bytes (treeBudget).
-func parseTree(b []byte) (*node, error) {
+func parseTree(b []byte) (*node, error) { return parseTreeAt(b, "") }
+
+// parseTreeAt is parseTree with every node's path under at (a file's name and "#", a place in
+// another document), so problems point there; at's bytes count against the budget like the rest.
+func parseTreeAt(b []byte, at string) (*node, error) {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.UseNumber()
 	r := &treeReader{dec: dec, pathBytes: treePathBudget(len(b)), nodes: maxTreeNodes}
-	if err := r.charge(0); err != nil {
+	if err := r.charge(len(at)); err != nil {
 		return nil, err
 	}
-	n, err := r.read("", 0)
+	n, err := r.read(at, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -50,17 +55,17 @@ const maxDepth = 64
 // Every node keeps its JSON Pointer, so a long key over many items (one 64 KiB key holding an
 // array of 5,000 numbers) costs the key's length per item: a few kilobytes of JSON could ask for
 // gigabytes. parseTree refuses a document past maxTreeNodes nodes, or whose paths add up to more
-// than treePathBudget of its length, before building it.
+// than treePathBudget of its length (64 times it, at least 8 MiB), before building it.
 const (
 	maxTreeNodes     = 2_000_000
 	minTreePathBytes = 8 << 20 // whatever the document's length
-	treePathFactor   = 32      // path bytes allowed per byte of the document, past minTreePathBytes
+	treePathFactor   = 64      // path bytes allowed per byte of the document, past minTreePathBytes
 )
 
-// treePathBudget is the most path bytes a document of size bytes may have: max(8 MiB, 32 x size).
+// treePathBudget is the most path bytes a document of size bytes may have: max(8 MiB, 64 x size).
 func treePathBudget(size int) int {
-	if size > (1<<62)/treePathFactor {
-		return 1 << 62
+	if size > math.MaxInt/treePathFactor {
+		return math.MaxInt
 	}
 	return max(minTreePathBytes, treePathFactor*size)
 }

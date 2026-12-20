@@ -111,11 +111,10 @@ var caseOutcomeKinds = map[string]string{
 // content or field), one that passes a run that did nothing, and forms a task has no source for.
 // The error is Problems.
 func CompileOutcome(raw []byte, at string) (*TaskOutcome, error) {
-	root, err := parseTree(raw)
+	root, err := parseTreeAt(raw, at)
 	if err != nil {
 		return nil, Problems{{Path: at, Message: err.Error()}}
 	}
-	rebase(root, at)
 	l := newLoader(root, "vendor.json", nil)
 	o := l.compileOutcome(root, false)
 	if len(l.problems) > 0 {
@@ -123,20 +122,6 @@ func CompileOutcome(raw []byte, at string) (*TaskOutcome, error) {
 	}
 	o.Warnings = l.warnings
 	return o, nil
-}
-
-// rebase prefixes every node's path with at, so problems point into vendor.json.
-func rebase(n *node, at string) {
-	if n == nil {
-		return
-	}
-	n.path = at + n.path
-	for _, c := range n.obj {
-		rebase(c, at)
-	}
-	for _, c := range n.arr {
-		rebase(c, at)
-	}
 }
 
 // compileOutcome compiles an outcome check at n: a task's (its defines alone), or, inCase, a
@@ -405,8 +390,7 @@ func (l *loader) readDeliverable(n *node) {
 			l.bad(n.at("define")+"/"+name, "%q is the deliverable's own define: name yours otherwise", name)
 			continue
 		}
-		def, _ := parseTree([]byte(src))
-		rebase(def, dn.path)
+		def, _ := parseTreeAt([]byte(src), dn.path)
 		l.sc.defs[0][name] = def
 	}
 }

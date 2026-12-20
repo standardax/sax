@@ -72,7 +72,7 @@ func (l *loader) canon(n *node, depth int) string {
 	if n == nil {
 		return "null"
 	}
-	if depth > 32 { // a define naming itself is refused elsewhere; don't loop on it here
+	if depth > 32 || !l.spend(n.path, 1) { // a define naming itself is refused elsewhere; don't loop on it here
 		return "?"
 	}
 	switch n.kind {
