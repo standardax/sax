@@ -103,3 +103,72 @@ func TestSkillsFreeListPaysNothing(t *testing.T) {
 		t.Error("skills/README.md's Free bullet doesn't keep validate --accept out of it")
 	}
 }
+
+// TestSkillsPickRegradeIsPaid: sax report <pick folder> --regrade lowers to the pick study's
+// reclassify, a classifier run with an estimate and a cap, so the hard rules never class every
+// --regrade among the commands that take no --max-usd (S2-SA7-2).
+func TestSkillsPickRegradeIsPaid(t *testing.T) {
+	chdirRoot(t)
+	b, err := os.ReadFile(skillRuleFiles[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, ok := hardRules(string(b))
+	if !ok {
+		t.Fatal("skills/README.md has no Hard rules")
+	}
+	if !strings.Contains(block, "`sax report --regrade` on a check's folder or with `--case`") {
+		t.Error("the Hard rules class sax report --regrade as taking no --max-usd without naming which folders")
+	}
+	if !strings.Contains(block, "`sax report <pick folder> --regrade`") || !strings.Contains(block, "the person's `--max-usd`") {
+		t.Error("the Hard rules don't say a pick folder's --regrade needs its estimate and the person's --max-usd")
+	}
+}
+
+// TestSkillsCapSentenceNamesCursor: each skill sentence saying the cap counts calls as
+// the proxy meters them also says Cursor's count as Cursor reports them (the proxy doesn't meter
+// them: docs/guarantees.md, "The limits, in short") (S2-SA7-6).
+func TestSkillsCapSentenceNamesCursor(t *testing.T) {
+	chdirRoot(t)
+	for _, f := range skillRuleFiles {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.Join(strings.Fields(string(b)), " ")
+		n, c := strings.Count(text, "as the proxy meters them"), strings.Count(text, "Cursor's as Cursor reports them")
+		if n > c {
+			t.Errorf("%s: %d sentences say the cap counts calls as the proxy meters them, %d say Cursor's count as Cursor reports them", f, n, c)
+		}
+	}
+}
+
+// TestSkillHostedStatusContract: the hosted skill asks hosted's status for the product's domain,
+// treats either daily limit as unavailable and keeps the caller's wait, sends a keyless start's key
+// prefix, and rereads a finished test whose read has warnings (S2-SA7-3, -4, -5).
+func TestSkillHostedStatusContract(t *testing.T) {
+	chdirRoot(t)
+	read := func(f string) string {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(strings.Fields(string(b)), " ")
+	}
+	skill, names := read("skills/sax/SKILL.md"), read("skills/sax/names.md")
+	for _, c := range []struct{ file, text, want string }{
+		{"skills/sax/SKILL.md", skill, `--data-urlencode "domain=<product URL>"`},
+		{"skills/sax/SKILL.md", skill, "domain_can_start"},
+		{"skills/sax/SKILL.md", skill, "caller_retry_after"},
+		{"skills/sax/SKILL.md", skill, "`key_prefix`"},
+		{"skills/sax/SKILL.md", skill, "`warnings`"},
+		{"skills/sax/names.md", names, "`GET /v1/status?domain=<product URL>`"},
+		{"skills/sax/names.md", names, "caller_retry_after"},
+		{"skills/sax/names.md", names, "`key_prefix`"},
+		{"skills/sax/names.md", names, "`warnings`"},
+	} {
+		if !strings.Contains(c.text, c.want) {
+			t.Errorf("%s doesn't say %s", c.file, c.want)
+		}
+	}
+}
