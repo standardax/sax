@@ -99,10 +99,10 @@ func (r Refusal) Validate(scopeHosts []string) error {
 			bad("paths: %q must be a path alone, starting with /, without a query, a template or spaces", p)
 		case strings.Contains(p, "//") || slices.Contains(segs, "..") || slices.Contains(segs, "."):
 			bad("paths: %q has an empty, . or .. segment", p)
-		case seen[strings.TrimRight(p, "/")]:
+		case seen[trimSlash(p)]:
 			bad("paths: %q is named twice", p)
 		}
-		seen[strings.TrimRight(p, "/")] = true
+		seen[trimSlash(p)] = true
 	}
 	switch {
 	case r.Status < 400 || r.Status > 499:

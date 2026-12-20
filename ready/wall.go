@@ -101,11 +101,12 @@ func Wall(q *Request, s Scope) (WallKind, bool) {
 		msgs := rpcResponses(q.RespBody, reqs)
 		// Every request answered, every answer the key's refusal: a batch where one answer refuses and
 		// another succeeded, or went unanswered, isn't a wall.
-		answered := map[string]bool{}
+		answered := map[string]int{}
 		for _, m := range msgs {
-			answered[idKey(m["id"])] = true
+			answered[idKey(m["id"])]++
 		}
-		if len(answered) != len(reqs) {
+		if len(answered) != len(reqs) || len(msgs) != len(reqs) || rpcIDCount(q.Body) != len(reqs) {
+			// An id answered twice, or two requests sharing one, isn't a call refused request by request.
 			return "", false
 		}
 		if allRPC(msgs, rpcAuthErr) {
@@ -289,6 +290,17 @@ func rpcRequests(body []byte) map[string]string {
 		}
 	}
 	return out
+}
+
+// rpcIDCount is how many of body's JSON-RPC 2.0 requests carry an id (rpcRequests counts each id once).
+func rpcIDCount(body []byte) int {
+	n := 0
+	for _, m := range jsonObjects(body) {
+		if _, ok := m["method"].(string); ok && m["jsonrpc"] == "2.0" && idKey(m["id"]) != "" {
+			n++
+		}
+	}
+	return n
 }
 
 // jsonObjects are b's JSON objects: b itself, or a batch's elements.

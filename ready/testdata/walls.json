@@ -2151,6 +2151,29 @@
     },
     "resp_body": "[{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"HTTP 401 Unauthorized\"}],\"isError\":true}},{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[]}}]"
    }
+  },
+  {
+   "name": "JSON-RPC batch with a shared id",
+   "want": "",
+   "request": {
+    "source": "shell",
+    "turn": "start",
+    "method": "POST",
+    "url": "https://mcp.example.com/mcp",
+    "header": {
+     "Authorization": [
+      "Bearer ph_test_0123456789abcdef0123"
+     ]
+    },
+    "body": "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"},{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}]",
+    "status": 200,
+    "resp_header": {
+     "Content-Type": [
+      "application/json"
+     ]
+    },
+    "resp_body": "[{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"message\":\"Invalid API key\"}}]"
+   }
   }
  ]
 }

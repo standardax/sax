@@ -55,6 +55,7 @@ func TestRefusalValidate(t *testing.T) {
 		{"double slash", func(r *Refusal) { r.Paths = []string{"/v1//flags"} }, "segment"},
 		{"dot dot", func(r *Refusal) { r.Paths = []string{"/v1/../flags"} }, "segment"},
 		{"duplicate path", func(r *Refusal) { r.Paths = []string{"/v1/flags", "/v1/flags/"} }, "twice"},
+		{"duplicate root", func(r *Refusal) { r.Paths = []string{"/", "/"} }, "twice"},
 		{"pattern matching empty", func(r *Refusal) { r.BodyEmpty, r.BodyPattern = false, ".*" }, "empty body"},
 	} {
 		r := ok
