@@ -8,7 +8,8 @@ import (
 )
 
 // The public packages a suite's program imports beside sax link no more of sax than they say:
-// checks imports no internal package itself (its questions read only the public Record),
+// checks imports no internal package itself (its questions read only the public Record, and
+// apianswer's answer classifiers, which import nothing of sax),
 // results, which reads a run folder, links only the run folder's types (rec, verdict, runfiles
 // and proctrace, leaves that link nothing else of sax) whatever sax's implementation needs, and
 // checkconfig imports only the packages listed.
@@ -37,6 +38,26 @@ func TestPublicPackagesImportNoInternals(t *testing.T) {
 	slices.Sort(got)
 	if want := []string{"internal/proctrace", "internal/rec", "internal/runfiles", "internal/verdict", "results"}; !slices.Equal(got, want) {
 		t.Errorf("results links %v, want %v", got, want)
+	}
+	// ready reads records the way results does (its Request), so hosted and the grader share one
+	// reading: it links what results links, the request parser that tells a GraphQL operation
+	// (query, with sse for event streams), host patterns (pattern) and the public answer classifiers
+	// (apianswer), nothing else of sax.
+	got = nil
+	for _, p := range list("-deps", "-f", "{{.ImportPath}}", "./ready") {
+		if p == module || strings.HasPrefix(p, module+"/") {
+			got = append(got, strings.TrimPrefix(p, module+"/"))
+		}
+	}
+	slices.Sort(got)
+	if want := []string{"apianswer", "internal/pattern", "internal/proctrace", "internal/query", "internal/rec", "internal/runfiles",
+		"internal/sse", "internal/verdict", "ready", "results"}; !slices.Equal(got, want) {
+		t.Errorf("ready links %v, want %v", got, want)
+	}
+	for _, p := range list("-f", "{{.Imports}}", "./apianswer") {
+		if p == module || strings.HasPrefix(p, module+"/") {
+			t.Errorf("apianswer imports %s: it imports nothing of sax", p)
+		}
 	}
 	// checkconfig validates and estimates with the engine's own rules (the pick study's, the
 	// harnesses', the proxy's guards, the crawl's scope, the placeholders' declared-prefix rule),
