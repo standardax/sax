@@ -31,6 +31,9 @@ func parseTree(b []byte) (*node, error) {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.UseNumber()
 	r := &treeReader{dec: dec, pathBytes: treePathBudget(len(b)), nodes: maxTreeNodes}
+	if err := r.charge(0); err != nil {
+		return nil, err
+	}
 	n, err := r.read("", 0)
 	if err != nil {
 		return nil, err
@@ -62,15 +65,17 @@ func treePathBudget(size int) int {
 	return max(minTreePathBytes, treePathFactor*size)
 }
 
-// treeReader reads one document's nodes, charging each node and its path against the budget.
+// treeReader reads one document's nodes, charging each node and its path against the budget
+// before the path is built.
 type treeReader struct {
 	dec              *json.Decoder
 	pathBytes, nodes int // left
 }
 
-func (r *treeReader) charge(path string) error {
+// charge counts one node whose path is size bytes, before the path is built.
+func (r *treeReader) charge(size int) error {
 	r.nodes--
-	r.pathBytes -= len(path)
+	r.pathBytes -= size
 	if r.nodes < 0 {
 		return fmt.Errorf("the document has more than %d values: too large to read", maxTreeNodes)
 	}
@@ -83,9 +88,6 @@ func (r *treeReader) charge(path string) error {
 func (r *treeReader) read(path string, depth int) (*node, error) {
 	if depth > maxDepth {
 		return nil, fmt.Errorf("%s: nested deeper than %d levels", shown(path), maxDepth)
-	}
-	if err := r.charge(path); err != nil {
-		return nil, err
 	}
 	dec := r.dec
 	tok, err := dec.Token()
@@ -106,7 +108,11 @@ func (r *treeReader) read(path string, depth int) (*node, error) {
 				if _, dup := n.obj[k]; dup {
 					return nil, fmt.Errorf("%s: key %q given twice", shown(path), k)
 				}
-				child, err := r.read(path+"/"+escapePointer(k), depth+1)
+				ek := escapePointer(k)
+				if err := r.charge(len(path) + 1 + len(ek)); err != nil {
+					return nil, err
+				}
+				child, err := r.read(path+"/"+ek, depth+1)
 				if err != nil {
 					return nil, err
 				}
@@ -120,7 +126,11 @@ func (r *treeReader) read(path string, depth int) (*node, error) {
 		case '[':
 			n := &node{path: path, kind: 'a'}
 			for i := 0; dec.More(); i++ {
-				child, err := r.read(path+"/"+strconv.Itoa(i), depth+1)
+				ix := strconv.Itoa(i)
+				if err := r.charge(len(path) + 1 + len(ix)); err != nil {
+					return nil, err
+				}
+				child, err := r.read(path+"/"+ix, depth+1)
 				if err != nil {
 					return nil, err
 				}
