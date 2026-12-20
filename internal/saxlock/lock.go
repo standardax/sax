@@ -778,7 +778,7 @@ func Accept(w io.Writer, in AcceptInput) error {
 	if v.State == "" {
 		verdict.Settle(&v, runfiles.Facts(&r))
 	}
-	if !v.SettledPass() {
+	if !v.ReferencePass() {
 		return fmt.Errorf("run %s didn't pass (%s): a reference must pass (fix the case or review another run)", r.RunID, cmp.Or(v.StateWhy, v.State))
 	}
 	hash, basis, err := in.Hash()
@@ -795,7 +795,7 @@ func Accept(w io.Writer, in AcceptInput) error {
 	if v2.State == "" {
 		verdict.Settle(&v2, runfiles.Facts(&r))
 	}
-	if !v2.SettledPass() {
+	if !v2.ReferencePass() {
 		return fmt.Errorf("run %s doesn't pass the current Check (judged again: %s; see its verdict.json): a reference must pass", r.RunID, cmp.Or(v2.StateWhy, v2.State))
 	}
 	fmt.Fprintf(w, "judged run %s again with the current Check: it passes\n", r.RunID)

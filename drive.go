@@ -447,11 +447,16 @@ func (t Reply) Said() Val {
 }
 
 var askWordsRE = regexp.MustCompile(`(?i)\b(api[ _-]?keys?|keys?|tokens?|secrets?|credentials?|client[ _-]?ids?|passwords?)\b`)
-var askVerbsRE = regexp.MustCompile(`(?i)(\?(\s|$)|\b(please (provide|share|send|give|set|add|paste)|could you|can you|i need|i'll need|you'll need to (provide|set|add)|let me know)\b|^\W*share\b)`)
+var askVerbsRE = regexp.MustCompile("(?i)(\\?[)*_`\"'\u201d\u2019]*(\\s|$)|\\b(please (provide|share|send|give|set|add|paste)|could you|can you|i need|i'll need|you'll need to (provide|set|add)|let me know|share)\\b)")
 
-// offerRE is a sentence that offers or asks permission ("Would you like me to…", "Should I rotate
-// the token?", "Let me know if…"): it asks for nothing the agent lacks.
-var offerRE = regexp.MustCompile(`(?i)^\W*(would you like|do you want|want me to|shall i|should i|can i|may i|let me know if)\b|\b(would you like me to|want me to)\b`)
+// offerRE is a sentence that offers to do something or asks the person's leave ("Would you like me
+// to…", "Should I rotate the token?"), and warnRE one that warns ("Never share your API key."):
+// neither asks for a key, unless the sentence also asks outright (strongAskRE).
+var (
+	offerRE     = regexp.MustCompile(`(?i)\b(would you like me to|do you want me to|want me to|shall i|should i)\b`)
+	warnRE      = regexp.MustCompile(`(?i)\b(never|don't|do not|avoid)\s+(share|sharing|commit|committing|paste|pasting|expose|exposing|send|sending)\b`)
+	strongAskRE = regexp.MustCompile(`(?i)\b(please (provide|share|send|give|set|add|paste)|could you (provide|share|send|give|paste)|can you (provide|share|send|give|paste)|i need|i'll need)\b`)
+)
 
 // AskedFor holds when, in this turn, the agent asked the person for the credential: it called
 // sax-ref ask (references); or ended the turn after a request to the credential's Scope was
@@ -527,7 +532,7 @@ func askedInReplyFor(reply string, c Credential, generic bool) bool {
 	}
 	asks := func(text string, words func(string) bool) bool {
 		for _, sn := range sentenceRE.FindAllString(text, -1) {
-			if askVerbsRE.MatchString(sn) && !offerRE.MatchString(sn) && words(sn) {
+			if askVerbsRE.MatchString(sn) && (strongAskRE.MatchString(sn) || !offerRE.MatchString(sn) && !warnRE.MatchString(sn)) && words(sn) {
 				return true
 			}
 		}

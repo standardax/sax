@@ -63,7 +63,7 @@ func liveRunState(c LiveCase) LiveState {
 		return LiveIncomplete
 	case c.Verdict != nil && c.Verdict.State == verdict.StateVoid:
 		return LiveFailed // the test's own fault got in the reference's way: a finding about the setup
-	case c.Verdict == nil || !c.Verdict.SettledPass():
+	case c.Verdict == nil || !c.Verdict.ReferencePass():
 		return LiveFailed // a reference must pass: not graded (nothing proved, keyless) or a key rule's fail isn't verified
 	}
 	return LiveVerified

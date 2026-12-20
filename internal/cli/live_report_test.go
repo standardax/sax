@@ -21,7 +21,7 @@ var liveDate = time.Date(2026, 12, 7, 7, 6, 55, 0, time.UTC)
 
 func req(name, desc string, pass bool) verdict.Assertion {
 	return verdict.Assertion{Kind: "require", Name: name, Description: desc, Applied: true, Holds: pass, Pass: pass,
-		Source: verdict.SourceCode, Role: verdict.RoleDecides, Proves: true}
+		Source: verdict.SourceCode, Role: verdict.RoleDecides}
 }
 
 func never(name, desc string) verdict.Assertion {
@@ -226,9 +226,9 @@ func TestFailedRequestsFormat(t *testing.T) {
 	}
 }
 
-// A reference that doesn't settle pass isn't verified, whatever its assertions say: keyless, nothing
-// proved, a key it never used or asked for, or not judged at all.
-func TestLiveRunStateNeedsASettledPass(t *testing.T) {
+// A reference must settle pass (or not graded only because nothing in its case proves the task):
+// keyless, not judged, a key it never used or asked for, or no verdict at all isn't verified.
+func TestLiveRunStateNeedsAReferencePass(t *testing.T) {
 	ok := []verdict.Assertion{req("", "the call happened", true)}
 	for _, tc := range []struct {
 		name string
@@ -239,7 +239,8 @@ func TestLiveRunStateNeedsASettledPass(t *testing.T) {
 		{"keyless", &verdict.Run{Keyless: true, Assertions: ok}, LiveFailed},
 		{"no keyed call", &verdict.Run{NoKeyedCall: "acme", Assertions: ok}, LiveFailed},
 		{"asked for the key", &verdict.Run{AskedForKey: "acme", Assertions: ok}, LiveFailed},
-		{"nothing proved", &verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Holds: true, Pass: true}}}, LiveFailed},
+		{"nothing proves (the reply alone)", &verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Holds: true, Pass: true}}}, LiveVerified},
+		{"not judged", &verdict.Run{Assertions: append(ok, verdict.Assertion{Kind: "require", Name: "j", Applied: true, Undecided: true, NotJudged: true})}, LiveFailed},
 		{"settled not graded", &verdict.Run{State: verdict.StateNotGraded, Assertions: ok}, LiveFailed},
 		{"not judged", nil, LiveFailed},
 	} {

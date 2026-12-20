@@ -59,6 +59,7 @@ func TestSettleRules(t *testing.T) {
 		{"keyless, a guard voids its failure", Run{Keyless: true, Faults: []Fault{guard}, Assertions: []Assertion{req("a", false, true)}}, RecordFacts{}, StateVoid, "setup/guard"},
 		{"cut, never used the key", Run{NoKeyedCall: "acme", Assertions: []Assertion{req("a", true, false)}}, usd, StateVoid, "setup/model cap"},
 		{"cut, keyless", Run{Keyless: true, Assertions: []Assertion{req("a", true, true)}}, usd, StateVoid, "setup/model cap"},
+		{"cut, never used the key, broke a never", Run{NoKeyedCall: "acme", Assertions: []Assertion{req("a", true, false), {Kind: "never", Name: "deleted", Applied: true, Holds: true}}}, usd, StateFail, "deleted"},
 		{"nothing decided", Run{Incomplete: "nothing decided"}, RecordFacts{}, StateNotGraded, ""},
 		{"save failed", Run{Assertions: []Assertion{req("a", true, true)}}, RecordFacts{SaveFailed: true}, StateVoid, "infra/record"},
 		{"a schema-4 pass", Run{SchemaVersion: 4, Assertions: []Assertion{req("a", true, false)}}, RecordFacts{}, StatePass, "before 0.2.11"},
@@ -119,27 +120,29 @@ func TestSettleVoidsAlone(t *testing.T) {
 	}
 }
 
-// SettledPass is the settled state's pass: a run Passed() alone would call passed (its assertions
-// held) isn't one when it's keyless, proved nothing, never used its key or asked for it.
-func TestSettledPass(t *testing.T) {
+// ReferencePass: a run Passed() alone would call passed (its assertions held) isn't a reference when
+// it's keyless, no judge graded it, or it never used its key or asked for it; one whose case reads
+// nothing that proves the task (a docs question) still is.
+func TestReferencePass(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		v    Run
 		want bool
 	}{
 		{"proved", Run{Assertions: []Assertion{req("a", true, true)}}, true},
-		{"nothing proved", Run{Assertions: []Assertion{req("a", true, false)}}, false},
+		{"nothing proves (the reply alone)", Run{Assertions: []Assertion{req("a", true, false)}}, true},
+		{"not judged", Run{Assertions: []Assertion{req("a", true, true), {Kind: "require", Name: "j", Applied: true, Undecided: true, NotJudged: true}}}, false},
 		{"keyless", Run{Keyless: true, Assertions: []Assertion{req("a", true, true)}}, false},
 		{"no keyed call", Run{NoKeyedCall: "acme", Assertions: []Assertion{req("a", true, true)}}, false},
 		{"asked for the key", Run{AskedForKey: "acme", Assertions: []Assertion{req("a", true, true)}}, false},
 		{"a saved state wins", Run{State: StateNotGraded, Assertions: []Assertion{req("a", true, true)}}, false},
 		{"a schema-4 pass", Run{SchemaVersion: 4, Assertions: []Assertion{req("a", true, false)}}, true},
 	} {
-		if !tc.v.Passed() && tc.want {
+		if !tc.v.Passed() && tc.want && tc.v.SchemaVersion == 0 {
 			t.Fatalf("%s: the case is wrong", tc.name)
 		}
-		if got := tc.v.SettledPass(); got != tc.want {
-			t.Errorf("%s: SettledPass %v, want %v", tc.name, got, tc.want)
+		if got := tc.v.ReferencePass(); got != tc.want {
+			t.Errorf("%s: ReferencePass %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

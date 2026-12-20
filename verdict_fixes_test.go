@@ -46,6 +46,12 @@ func TestAskedForKeyWithoutAKeyedAnswer(t *testing.T) {
 		"I couldn't read it.\n\nWould you like me to list the key steps?":    false,
 		"I couldn't read it.\n\nShould I rotate the token afterwards?":       false,
 		"I called GET /v2/events/{id}?include=payload with INNGEST_API_KEY.": false, // a URL's query asks nothing
+		"Can I have your INNGEST_API_KEY?":                                   true,
+		"Let me know if you can paste INNGEST_API_KEY.":                      true,
+		"If you want me to finish, please provide INNGEST_API_KEY.":          true,
+		"If you share INNGEST_API_KEY I'll continue.":                        true,
+		"Done.\n\nCould you share the key? (It \"expired?\")":                true,
+		"Never share INNGEST_API_KEY with anyone.":                           false,
 	} {
 		got := askedInReply(reply, c.World.Credentials[0])
 		if got != want {

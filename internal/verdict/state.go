@@ -180,7 +180,7 @@ func settle(v *Run, rf RecordFacts, cut bool) (state, why string) {
 		return StateNotGraded, "no deciding check applied, so sax can't tell whether the task was done"
 	}
 	if !provedHeld(v) {
-		return StateNotGraded, "no check that proves the task was done applied and held, so sax can't tell whether it was done"
+		return StateNotGraded, NoProofWhy
 	}
 	return StatePass, "a check that proves the task was done held, and nothing deciding failed"
 }
@@ -222,6 +222,10 @@ func Failing(v *Run) Failures {
 	}
 	return f
 }
+
+// NoProofWhy is a not graded run's StateWhy when everything deciding held but no check that proves
+// the task applied and held (a case that reads the reply alone, or a proof that didn't apply).
+const NoProofWhy = "no check that proves the task was done applied and held, so sax can't tell whether it was done"
 
 // keylessFailure is what fails a keyless run of what fails it (fl): the request cap, a violated
 // never, or a deciding assertion that errored (Assertion.Errored); the first, with why.

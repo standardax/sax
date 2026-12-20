@@ -364,7 +364,7 @@ const (
 // errored reports whether a failed because its check errored: Errored, or, in a verdict written
 // before it was kept, a panic's Reason or a run failure's Group.
 func (a Assertion) errored() bool {
-	return a.Errored || strings.HasPrefix(a.Reason, PanicReason) || slices.Equal(a.Group, []string{RunFailureGroup})
+	return a.Errored || strings.HasPrefix(a.Reason, PanicReason) || a.RoleBy == "" && !a.Holds && slices.Equal(a.Group, []string{RunFailureGroup})
 }
 
 // Judged reports whether a model graded (or was to grade) the assertion.
@@ -388,18 +388,22 @@ func (r Run) Passed() bool {
 	return true
 }
 
-// SettledPass reports whether the run passed by its settled state (Settle): its State when it has
-// one; else a copy settled against no record facts (a schema-4 verdict by the old rule). Unlike
-// Passed, which reads the assertions alone, a run not graded (keyless, nothing proved), void, or
-// failed for never using its key or asking for it doesn't pass.
-func (r Run) SettledPass() bool {
-	if r.State != "" {
-		return r.State == StatePass
+// ReferencePass reports whether the run can stand as a case's reference (validate -live, accept):
+// its settled state (Settle; its State when it has one, else a copy settled against no record
+// facts, a schema-4 verdict by the old rule) is pass, or not graded only because nothing that
+// proves the task applied (NoProofWhy: a case that reads the reply alone) with every deciding
+// assertion held. Unlike Passed, which reads the assertions alone, a keyless run, one no judge
+// graded, one lacking evidence, a void run, and one that failed for never using its key or asking
+// for it don't.
+func (r Run) ReferencePass() bool {
+	st, why := r.State, r.StateWhy
+	if st == "" {
+		cp := r
+		cp.Faults = slices.Clone(r.Faults)
+		Settle(&cp, RecordFacts{})
+		st, why = cp.State, cp.StateWhy
 	}
-	cp := r
-	cp.Faults = slices.Clone(r.Faults)
-	Settle(&cp, RecordFacts{})
-	return cp.State == StatePass
+	return st == StatePass || st == StateNotGraded && why == NoProofWhy && !r.Keyless && r.Passed()
 }
 
 // StoppedUSD is rec.Record.Stopped for a run its case's spend limit (Limits.USD) stopped, and
@@ -443,8 +447,10 @@ func CutAfterPass(stopped, incomplete string, unobserved bool, v *Run) bool {
 	}
 	// A run whose facts already keep it from passing (it never used its key, asked for it, failed
 	// the exercise, lacks evidence, is keyless, a pick, or passed its request cap) didn't pass
-	// before the stop: the limit stopped it before anything proved the task (void, model cap).
-	if v.NoKeyedCall != "" || v.AskedForKey != "" || v.ExerciseFailed != "" || v.MissingEvidence != "" || v.Keyless || v.Pick || v.RequestCap != "" {
+	// before the stop: the limit stopped it before anything proved the task (void, model cap),
+	// unless a deciding never it broke before the stop already decides it (a fail).
+	if (v.NoKeyedCall != "" || v.AskedForKey != "" || v.ExerciseFailed != "" || v.MissingEvidence != "" || v.Keyless || v.Pick || v.RequestCap != "") &&
+		!slices.ContainsFunc(v.Assertions, func(a Assertion) bool { return a.Applied && a.Decides() && a.Kind == "never" && a.Holds && !a.Undecided }) {
 		return false
 	}
 	required := false

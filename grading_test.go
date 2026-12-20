@@ -50,7 +50,10 @@ func TestGradeFacts(t *testing.T) {
 			rr.Requests[0].Using = []string{"acme"}
 		}},
 		{name: "key optional", c: func(c Case) Case { c.KeyOptional = true; return c }},
-		{name: "asked for it", asked: true, build: func(f *Fake, rr *rec.Record) {
+		{name: "asked for it", noCall: true, asked: true, build: func(f *Fake, rr *rec.Record) {
+			f.Reply("start", "Could you share your Acme API key? I need it to call the API.")
+		}},
+		{name: "asking after the key was answered asks for nothing it lacked", build: func(f *Fake, rr *rec.Record) {
 			f.Request("GET", "https://api.acme.example/v1/x", 200, "")
 			rr.Requests[0].Using = []string{"acme"}
 			f.Reply("start", "Could you share your Acme API key? I need it to call the API.")

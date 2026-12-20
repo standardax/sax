@@ -115,6 +115,7 @@ type Assertion (not comparable) struct
 	Role string `json:"role,omitempty"`
 	RoleBy string `json:"role_by,omitempty"`
 	BranchBasis string `json:"branch_basis,omitempty"`
+	Errored bool `json:"errored,omitempty"`
 	Undecided bool `json:"undecided,omitempty"`
 	NotJudged bool `json:"not_judged,omitempty"`
 	Reads string `json:"reads,omitempty"`
@@ -1055,6 +1056,7 @@ type Run (comparable) struct
 	Verdict *Verdict
 	Classification *Classification
 	method (T) CutAfterPass() bool
+	method (T) Graded() bool
 	method (T) Incomplete() string
 	method (T) Passed() bool
 	method (T) Settled() *Verdict
@@ -1485,6 +1487,7 @@ type Verdict (not comparable) struct
 	Process *ProcessCompare `json:"process,omitempty"`
 	method (T) MarshalJSON() ([]byte, error)
 	method (T) Passed() bool
+	method (T) ReferencePass() bool
 type VerdictEvent (comparable) struct
 	Kind string `json:"kind"`
 	Index int `json:"index"`
