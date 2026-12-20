@@ -2082,6 +2082,52 @@
     },
     "resp_body": "{\"error\":\"x\"}"
    }
+  },
+  {
+   "name": "JSON-RPC batch, one refused, one unanswered",
+   "want": "",
+   "request": {
+    "source": "shell",
+    "turn": "start",
+    "method": "POST",
+    "url": "https://mcp.example.com/mcp",
+    "header": {
+     "Authorization": [
+      "Bearer ph_test_0123456789abcdef0123"
+     ]
+    },
+    "body": "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"},{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}]",
+    "status": 200,
+    "resp_header": {
+     "Content-Type": [
+      "application/json"
+     ]
+    },
+    "resp_body": "[{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"message\":\"Invalid API key\"}}]"
+   }
+  },
+  {
+   "name": "JSON-RPC batch, both refused",
+   "want": "jsonrpc",
+   "request": {
+    "source": "shell",
+    "turn": "start",
+    "method": "POST",
+    "url": "https://mcp.example.com/mcp",
+    "header": {
+     "Authorization": [
+      "Bearer ph_test_0123456789abcdef0123"
+     ]
+    },
+    "body": "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"},{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}]",
+    "status": 200,
+    "resp_header": {
+     "Content-Type": [
+      "application/json"
+     ]
+    },
+    "resp_body": "[{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"message\":\"Invalid API key\"}},{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"message\":\"Invalid API key\"}}]"
+   }
   }
  ]
 }

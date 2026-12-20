@@ -98,7 +98,13 @@ func Wall(q *Request, s Scope) (WallKind, bool) {
 	// A 2xx: a JSON-RPC or MCP error answering the request, or a JSON body that turns the key down.
 	if reqs := rpcRequests(q.Body); len(reqs) > 0 {
 		msgs := rpcResponses(q.RespBody, reqs)
-		if allRPC(msgs, rpcAuthErr) {
+		// Every request answered, every answer the key's refusal: a batch where one answer refuses and
+		// another succeeded, or went unanswered, isn't a wall.
+		answered := map[string]bool{}
+		for _, m := range msgs {
+			answered[idKey(m["id"])] = true
+		}
+		if len(answered) == len(reqs) && allRPC(msgs, rpcAuthErr) {
 			return WallJSONRPC, true
 		}
 		if slices.ContainsFunc(msgs, func(m map[string]any) bool { return reqs[idKey(m["id"])] == "tools/call" && mcpAuthErr(m) }) {
