@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax"
+	"github.com/standardax/sax/internal/nocall"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/saxhook"
@@ -153,6 +154,7 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 		var body []stmtB
 		if ck != nil {
 			l.lintChecks(ck)
+			l.lintHow(ck)
 			body = l.statements(ck)
 			if outcome != nil {
 				l.noOutcomeGroup(ck)
@@ -177,7 +179,41 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 	} else {
 		l.bad(n.path, `a case needs "checks": what must and must not happen`)
 	}
+	l.lintNoCall(n, c)
 	return c, ups
+}
+
+// lintNoCall warns about a case that gives the agent a credential and isn't key_optional, whose
+// wording says the task needs no call to the API (internal/nocall), when neither its checks nor
+// its outcome read the vendor's answers or state (no requests, no grading): a run that makes no
+// call with a key it was given fails, so a run that does the task as worded fails.
+func (l *loader) lintNoCall(n *node, c sax.Case) {
+	if c.KeyOptional || c.Local || !slices.ContainsFunc(c.World.Credentials, func(cr sax.Credential) bool { return len(cr.Scope) > 0 }) {
+		return
+	}
+	if d := n.get("drive"); d != nil {
+		if g := d.get("start"); g != nil && g.kind == 'o' {
+			if give := g.get("give"); give != nil && give.kind == 'a' && len(give.arr) == 0 {
+				return // gives the agent no credential
+			}
+		}
+	}
+	phrase := ""
+	for _, w := range c.Wordings {
+		if phrase = nocall.Phrase(w.Text); phrase != "" {
+			break
+		}
+	}
+	vendor := []string{"requests", "graded", "graded_requests"}
+	if phrase == "" || l.mentions(n.get("checks"), vendor, map[string]bool{}) || l.mentions(n.get("outcome"), vendor, map[string]bool{}) {
+		return
+	}
+	fix := `set "key_optional": true`
+	if c.V2 {
+		fix = "set local: true, with an exercise that proves it"
+	}
+	l.warn(n.path, "the wording says %q, but a run that makes no call with a key it was given fails, so a run that does the task as worded fails; "+
+		"if the task needs no call to the API, %s", phrase, fix)
 }
 
 // noteOnCase records gs as the guards on the case being read.

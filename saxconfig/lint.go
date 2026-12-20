@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -329,4 +330,129 @@ func (l *loader) lintTokenScope(cn *node, scope []sax.Pattern, cc sax.ClientCred
 	if len(scope) == 0 || only {
 		l.warn(cn.at("scope"), "%s", fmt.Sprintf("the scope is only the token URL (%s): the token the agent gets is swapped for the real one only on scope, so the API's requests would carry none. Scope is the API's hosts (api.example.com/*); the token URL needn't be in it", token))
 	}
+}
+
+// lintHow warns about each deciding require that decides on how the agent did the task, not on
+// what the vendor holds or the program delivered: a command line, where a field sits deep in a
+// request (three named segments or more), or the layout of printed JSON. Another way of doing
+// the task the vendor documents fails such a check. Advisory: nothing fails validation.
+func (l *loader) lintHow(checks *node) {
+	for _, req := range l.requires(checks, map[string]bool{}) {
+		var hows, kinds []string
+		add := func(kind, example string) { // one example of each kind
+			if !slices.Contains(kinds, kind) {
+				kinds, hows = append(kinds, kind), append(hows, kind+example)
+			}
+		}
+		l.howIn(req, "", add, map[string]bool{})
+		if len(hows) > 0 {
+			l.warn(req.path, "this deciding check decides on how the agent did the task (%s), not on what the vendor holds or the program delivered, "+
+				"so another way the vendor documents fails the run: if that way is fine too, accept it here, make this check \"role\": \"advise\", "+
+				"or decide on the vendor's state or the delivered output", strings.Join(hows, "; "))
+		}
+	}
+}
+
+// requires are the deciding require statements of a check list (not "role": "advise"), in groups,
+// branches, switches and includes.
+func (l *loader) requires(n *node, seen map[string]bool) []*node {
+	if n == nil || n.kind != 'a' {
+		return nil
+	}
+	var out []*node
+	for _, s := range n.arr {
+		if s.kind != 'o' {
+			continue
+		}
+		if v := s.get("require"); v != nil && v.kind == 'o' {
+			role := ""
+			if r := v.get("role"); r != nil && r.kind == 's' {
+				role = r.str
+			}
+			if role == "decide" || role == "" && !l.codeAdvises() {
+				out = append(out, v)
+			}
+		}
+		out = append(out, l.requires(s.get("checks"), seen)...)
+		if sw := s.get("switch"); sw != nil && sw.kind == 'a' {
+			for _, arm := range sw.arr {
+				if arm.kind == 'o' {
+					out = append(out, l.requires(arm.get("checks"), seen)...)
+					out = append(out, l.requires(arm.get("otherwise"), seen)...)
+				}
+			}
+		}
+		if inc := s.get("include"); inc != nil && inc.kind == 's' && !seen[inc.str] {
+			seen[inc.str] = true
+			if d := l.def(inc.str); d != nil && d.kind == 'o' {
+				out = append(out, l.requires(d.get("checks"), seen)...)
+			}
+		}
+	}
+	return out
+}
+
+// jsonLayoutRE matches a regular expression that reads printed JSON's layout: a quoted key and
+// its colon ("queue"\s*:), quotes optional.
+var jsonLayoutRE = regexp.MustCompile(`"\??[A-Za-z_][A-Za-z0-9_]*"\??(\\s[*+?]?)?[:=]`)
+
+// howIn finds, under n (parent is the key n sits under), what decides on how the task was done,
+// through not, all_of, any_of, or and defines.
+func (l *loader) howIn(n *node, parent string, add func(kind, example string), seen map[string]bool) {
+	if n == nil {
+		return
+	}
+	switch n.kind {
+	case 's':
+		if d := l.def(n.str); d != nil && !seen[n.str] {
+			seen[n.str] = true
+			l.howIn(d, parent, add, seen)
+		}
+	case 'a':
+		for _, c := range n.arr {
+			l.howIn(c, parent, add, seen)
+		}
+	case 'o':
+		for _, k := range n.keys {
+			v := n.obj[k]
+			switch {
+			case k == "commands" && v.kind == 'o' && v.get("line") != nil:
+				add("a command line", "")
+			case (k == "with_body" || k == "with_query" || k == "with_header") && v.kind == 'o':
+				for _, f := range v.keys {
+					if namedSegments(f) >= 3 {
+						add("where a field sits in the request", fmt.Sprintf(" (%s)", f))
+					}
+				}
+			case k == "regex" && v.kind == 's' && (parent == "output" || parent == "text") && jsonLayoutRE.MatchString(v.str):
+				add("the layout of printed JSON", "")
+			}
+			l.howIn(v, k, add, seen)
+		}
+	}
+}
+
+// namedSegments counts a field path's named segments ("line_items.*.cover.url" has three): not
+// "*", an index or a selection.
+func namedSegments(path string) int {
+	n := 0
+	for _, s := range strings.Split(path, ".") {
+		if s != "" && s != "*" && !strings.HasPrefix(s, "[") && strings.Trim(s, "0123456789") != "" {
+			n++
+		}
+	}
+	return n
+}
+
+// codeAdvises reports whether the suite's verdicts make code checks advise by default.
+func (l *loader) codeAdvises() bool {
+	if l.root == nil {
+		return false
+	}
+	v := l.root.get("verdicts")
+	if v == nil || v.kind != 'o' {
+		return false
+	}
+	c := v.get("code")
+	return c != nil && c.kind == 's' && c.str == "advise"
 }
