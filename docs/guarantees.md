@@ -756,11 +756,18 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `usageMetadata`, thoughts as output, a grounded answer as one search; a stream as an array too), and Codex's web
   search at OpenAI's highest published fee. Each is priced from the run's table by the model the answer names (a date
   suffix dropped), else the request's; without a cap, a model the table lacks is priced at the table's highest rates
-  and noted. An error answer bills nothing; a token count isn't metered. A call asking for a premium service (a
+  and noted. An error answer bills nothing (an `"error": null` is none); a token count isn't metered. A call asking for a premium service (a
   `service_tier` other than `auto`, `default`, `flex` or `standard_only`, a `speed` other than `standard`), billed at a
   multiple of the table's price, is refused, `refused: "harness call"`. A metered call asks for an unencoded answer and offers its
-  WebSocket no compression (one encoded anyway is decoded). An answer whose usage can't be read (a stream cut before
-  it, a Chat Completions stream without its usage chunk, a frame or body it can't read) is unmetered. The count is
+  WebSocket no compression (one encoded anyway is decoded). A call whose body can't be read for its model and tier
+  (not one JSON object, a field named twice) is refused, `refused: "harness call"`. An answer whose usage can't be
+  read (a stream cut before it, a Chat Completions stream without its usage chunk, a cancelled response without its
+  usage, a frame or body it can't read) is unmetered, what usage it did read still counted, and so is a call the
+  provider had whole whose answer never came (the client gave up, the connection broke), but not one it refused with a
+  429 or 503 while the proxy held it. On Codex's WebSocket each response's end is paired with its `response.create` by
+  the response's ID: an end the proxy can't pair, a response starting with no create waiting, an `error` ending a
+  response that had started, and an `error` naming no response once the client has sent anything but creates, are
+  unmetered, so an error a client provokes never makes a response free. The count is
   `harness-spend.json` in the proxy's files; the record's `agent_usd` is the more of it and what the harness reported,
   `harness_metered_usd` the proxy's figure, `harness_unmetered` the calls it couldn't read, with a note when the
   proxy's is larger (calls outside the CLI). Under a run's cap (`Limits.USD`, what's left of a suite's `Budget`, closed
@@ -768,16 +775,21 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   refused with the spend cap's 402, recorded `refused: "harness spend cap"`, never sent (a token count still goes); a
   call naming a model the table lacks (or none) is refused before it goes, `refused: "harness call"`, since its spend
   couldn't be held to the cap; at most 4 metered calls or WebSocket responses are in flight at once (more wait their
-  turn); a WebSocket is closed once the cap is reached, and one whose client sends a binary message, or a
-  `response.create` asking for background work or a premium tier, or naming a model the table lacks, is closed before
-  it goes. A metered call still going when the proxy stops is counted unmetered. The run then stops at
+  turn, a socket's creates each taking theirs as they go); a WebSocket is closed once the cap is reached, and one whose
+  client sends a binary message, a message past 4,096 frames or 16 MiB, a 65th response open at once, or a
+  `response.create` asking for background
+  work or a premium tier, or naming a model the table lacks (its settings read from its top level and its `response`
+  object together, a setting on both or a `response` it can't read refused too), is closed before it goes. A metered call still going when the proxy stops is counted unmetered. The run then stops at
   its `usd limit` (or `suite budget`), the turn's own failure the cap's, or with its spend unknown when a call
   couldn't be metered. Not covered: the provider's surcharges a request doesn't ask for (a project's default priority
   tier, a long-context premium where the table has no long tier, server-side tools other than web search) are priced at
   the model's table rates (`TestHarnessMeterReadsEachAPI`, `TestHarnessMeterUnmetered`, `TestHarnessMeterCap`,
   `TestHarnessMeterRefusesWhatItCantPrice`, `TestHarnessMeterDrain`,
   `TestHarnessMeterWebSocket`, `TestHarnessSpendIsTheMoreOfReportedAndMetered`, `TestHarnessMeteredSpendStopsTheRun`,
-  `TestHarnessMeterConfig`).
+  `TestHarnessMeterConfig`, `TestHarnessMeterUnreadableBodyRefused`, `TestHarnessMeterNullErrorIsNoFailure`,
+  `TestHarnessMeterUnansweredCall`, `TestHarnessSocketErrorDoesNotEndAResponse`, `TestHarnessSocketUnpairedEndClosesTheCap`,
+  `TestHarnessSocketPairsByID`, `TestHarnessSocketCreateChecksBothLevels`, `TestHarnessSocketPipelinedCreates`,
+  `TestHarnessSocketClientFramesBounded`, `TestHarnessSocketOtherMessagesCantFreeACreate`, `TestHarnessSocketEndWithoutIDSettlesNothing`, `TestHarnessSocketBoundsAndLateEvents`).
   A package registry's answer over 16 KiB (`proxy.RegistryBodyMax`, as sent or decoded) that isn't a page (HTML,
   Markdown) and isn't on a host the world names (a credential's scope or token URL, keyed or keyless, a guard's or a
   charge's) is recorded with a note and its size in place of its body (the package documents and archives a cold `npx` or `pip install` fetches would fill the record); the
