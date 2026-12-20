@@ -25,7 +25,7 @@ code you can't license that way, such as code copied from a project under an inc
   engines can't create the run's network in gateway mode isolated, and sax refuses them. Build the images the tests need with
   `make -C images proxy-base claude-code` (or `make -C images` for all of them).
 - `git` and `/bin/sh`: `go test ./...` uses both.
-- Docker 23 or later (BuildKit): the images' Makefile builds with `--build-context`, and `make` to run it (the
+- To build the images, Docker 23 or later (BuildKit) is enough (real runs and the Docker-tagged tests need 28, above): the images' Makefile builds with `--build-context`, and `make` to run it (the
   offline tests run `make -n` too, to check the images' tags). `make push` and the release workflow use
   `docker buildx build --load`; the `latest-*` targets use `npm` (and `latest-agy` `curl` and `jq`).
 
