@@ -240,35 +240,97 @@ func (l *loader) foundBy(n *node) *foundBy {
 }
 
 // guardWords are the literal words (runs of ID characters) of a guard's URLs, named patterns
-// read through.
+// read through, each word once. A named pattern's words are worked out once (patternWords), and
+// every node walked and word taken is charged to the load's budget: patterns naming patterns would
+// otherwise multiply the words at each level, outside any limit.
 func (l *loader) guardWords(n *node) []string {
+	seen := map[string]bool{}
 	var out []string
-	var walk func(n *node, depth int)
-	walk = func(n *node, depth int) {
-		if n == nil || depth > 4 {
-			return
-		}
-		switch n.kind {
-		case 's':
-			if p, ok := strings.CutPrefix(n.str, "@"); ok {
-				if pn := l.root.get("patterns"); pn != nil && pn.get(p) != nil {
-					walk(pn.get(p), depth+1)
-					return
-				}
-			}
-			out = append(out, idWordRE.FindAllString(n.str, -1)...)
-		case 'o':
-			for _, k := range n.keys {
-				walk(n.obj[k], depth)
-			}
-		case 'a':
-			for _, x := range n.arr {
-				walk(x, depth)
+	add := func(ws []string) {
+		for _, w := range ws {
+			if !seen[w] {
+				seen[w] = true
+				out = append(out, w)
 			}
 		}
 	}
-	walk(n, 0)
+	l.walkWords(n, func(ws []string) bool {
+		if !l.spend(n.path, len(ws)) {
+			return false
+		}
+		add(ws)
+		return true
+	})
 	return out
+}
+
+// walkWords calls take with the words of each string under n, a named pattern's (patternWords) in
+// place of its "@name"; false once the load is past its budget.
+func (l *loader) walkWords(n *node, take func([]string) bool) bool {
+	if n == nil {
+		return true
+	}
+	if !l.spend(n.path, textCost(len(n.str))) {
+		return false
+	}
+	switch n.kind {
+	case 's':
+		if p, ok := strings.CutPrefix(n.str, "@"); ok {
+			if ws, ok := l.patternWords(p); ok {
+				return take(ws)
+			}
+		}
+		return take(idWordRE.FindAllString(n.str, -1))
+	case 'o':
+		for _, k := range n.keys {
+			if !l.walkWords(n.obj[k], take) {
+				return false
+			}
+		}
+	case 'a':
+		for _, x := range n.arr {
+			if !l.walkWords(x, take) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// patternWords are named pattern name's words, each once, worked out the first time they're asked
+// for; false when patterns has no such name (or it's being worked out: a pattern naming itself,
+// refused by readPatterns).
+func (l *loader) patternWords(name string) ([]string, bool) {
+	if ws, ok := l.patWords[name]; ok {
+		return ws, ws != nil
+	}
+	pn := l.root.get("patterns").get(name)
+	if _, read := l.patterns[name]; pn == nil || !read {
+		return nil, false // only a pattern readPatterns read (a name it refused is refused)
+	}
+	if l.patWords == nil {
+		l.patWords = map[string][]string{}
+	}
+	l.patWords[name] = nil // being worked out
+	seen := map[string]bool{}
+	ws := []string{}
+	done := l.walkWords(pn, func(xs []string) bool {
+		if !l.spend(pn.path, len(xs)) {
+			return false
+		}
+		for _, w := range xs {
+			if !seen[w] {
+				seen[w] = true
+				ws = append(ws, w)
+			}
+		}
+		return true
+	})
+	if !done {
+		return nil, false // past the budget: the load stops with its problem
+	}
+	l.patWords[name] = ws
+	return ws, true
 }
 
 // secretFormatMatch reports whether a value holds a match of one of the config's secret_formats,

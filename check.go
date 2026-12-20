@@ -3,6 +3,8 @@ package sax
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -10,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/standardax/sax/internal/bundle"
 	"github.com/standardax/sax/internal/llm"
@@ -463,7 +466,7 @@ func (a Assertion) evalOn(r *Record) outcome {
 // ---- composition ----
 
 func notA(a Assertion) Assertion {
-	desc := "not: " + a.desc
+	desc := capDesc("not: " + a.desc)
 	return Assertion{
 		desc:    desc,
 		custom:  a.custom,
@@ -494,6 +497,25 @@ func notA(a Assertion) Assertion {
 		synth: a.lose,
 		lose:  a.synth,
 	}
+}
+
+// maxDesc is the longest a combined assertion's description gets: Either, Both and Not hold their
+// parts' words, so a chain of them each holding the one before describes itself in words
+// quadratic in its length. Configs' own run to tens of kilobytes; the cap is far past them.
+const maxDesc = 1 << 20
+
+// capDesc is d, cut to maxDesc bytes (at a character's start) with "…" and a digest of the whole
+// when longer, so two long descriptions that differ still read apart.
+func capDesc(d string) string {
+	if len(d) <= maxDesc {
+		return d
+	}
+	cut := maxDesc
+	for cut > 0 && !utf8.RuneStart(d[cut]) {
+		cut--
+	}
+	sum := sha256.Sum256([]byte(d))
+	return d[:cut] + "… (#" + hex.EncodeToString(sum[:6]) + ")"
 }
 
 func descs(as []Assertion) []string {
@@ -623,7 +645,7 @@ func anyCustomA(as []Assertion) bool {
 
 func eitherA(as []Assertion) Assertion {
 	return Assertion{
-		desc:    "either " + strings.Join(descs(as), "; or "),
+		desc:    capDesc("either " + strings.Join(descs(as), "; or ")),
 		custom:  anyCustomA(as),
 		invalid: anyInvalidA(as),
 		judged:  anyJudgedA(as),
@@ -707,7 +729,7 @@ func eitherA(as []Assertion) Assertion {
 func bothA(as []Assertion) Assertion {
 	waived := bothWaived(as)
 	return Assertion{
-		desc:    "both " + strings.Join(descs(as), "; and "),
+		desc:    capDesc("both " + strings.Join(descs(as), "; and ")),
 		custom:  anyCustomA(as),
 		invalid: anyInvalidA(as),
 		judged:  anyJudgedA(as),

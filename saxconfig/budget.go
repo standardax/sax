@@ -2,19 +2,24 @@ package saxconfig
 
 import "math"
 
-// The work budget bounds how much one load expands: every step set a step list uses, every step
-// it collects, every pattern a named pattern copies or a pattern object derives (except patterns
-// counted node by node), every node of a define each time it's compiled, and every node a
-// follow-up's condition is first compared through cost one unit. Step sets, named patterns and
+// The work budget bounds how much one load expands: every step set a step list uses and every
+// step it collects, every pattern a named pattern copies or a pattern object derives, every define
+// each time it's compiled, every word a guard reads through named patterns, and every node a
+// follow-up's condition is first compared through. Each is charged by the cost model (weight): a
+// unit a value, and a unit per bytesPerUnit bytes of its text. Step sets, named patterns and
 // defines may use each other, so a short config could otherwise ask for an exponential amount of
 // work (a step set using the one before it twice, twenty deep, is a million steps) before any
-// count is checked. A load may spend max(minWork, workPerNode x the document's values): linear in
-// the document, so a large ordinary config fits and a doubling one trips within a few levels.
-// The advisory lint walks have the same limit apart, and stop quietly at it.
+// count is checked. A load may spend max(minWork, workPerNode x the document's weight): linear in
+// the document, so a large ordinary config fits and a doubling one trips within a few levels. Once
+// it trips, the load stops at once (load). The advisory lint walks have the same limit apart, and
+// stop quietly at it.
 const (
 	minWork     = 2_000_000
 	workPerNode = 64
 )
+
+// maxNesting is how deep defines, and step sets, may name each other.
+const maxNesting = 32
 
 // workBudget is a load's expansion spent so far, shared by the outcome checks the load compiles.
 type workBudget struct {
@@ -23,19 +28,19 @@ type workBudget struct {
 	problem            *Problem // the problem, which problems() puts first
 }
 
-func newWorkBudget(nodes int) *workBudget { return &workBudget{limit: workLimit(nodes)} }
+func newWorkBudget(w int) *workBudget { return &workBudget{limit: workLimit(w)} }
 
-// workLimit is the most a load of a document with nodes values may spend.
-func workLimit(nodes int) int {
-	if nodes > satMax/workPerNode {
+// workLimit is the most a load of a document of weight w may spend.
+func workLimit(w int) int {
+	if w > satMax/workPerNode {
 		return satMax
 	}
-	return max(minWork, workPerNode*nodes)
+	return max(minWork, workPerNode*w)
 }
 
 // workProblem is the problem a load past its budget reports, first of its problems.
 func workProblem(limit int) string {
-	return "the config expands past its limit (" + itoa(limit) + " steps, patterns and define nodes): step sets, named patterns or defines use each other too many times over"
+	return "the config expands past its limit (" + itoa(limit) + " units of steps, patterns, defines and their text): step sets, named patterns or defines use each other too many times over"
 }
 
 // spend charges n units of expansion at path. It reports false once the load is past its limit,
@@ -44,9 +49,11 @@ func workProblem(limit int) string {
 func (l *loader) spend(path string, n int) bool {
 	b := l.work
 	if b.over {
+		l.faults++ // what the caller stops reading is a fault too (faulted)
 		return false
 	}
 	if n < 0 || n > b.limit-b.spent {
+		l.faults++
 		b.over = true
 		b.problem = &Problem{Path: path, Message: workProblem(b.limit)}
 		return false
@@ -79,27 +86,39 @@ func (l *loader) lintStep() bool {
 	return true
 }
 
-// size is how many values n holds, itself included.
-func size(n *node) int {
+// The cost model: a value costs one unit, and its text (a string's, a number's, an object's keys)
+// one more unit per bytesPerUnit bytes, so copying a long literal many times is charged for its
+// bytes, not as one value (one 60 KiB string doubled through defines). The same weight
+// sets the document's own limit, so a config of long strings used once fits.
+const bytesPerUnit = 4
+
+// weight is n's cost: its values, itself included, and its text's bytes over bytesPerUnit.
+func weight(n *node) int {
 	if n == nil {
 		return 0
 	}
-	s := 1
+	w := 1 + (len(n.str)+len(n.num))/bytesPerUnit
+	for _, k := range n.keys {
+		w = satAdd(w, len(k)/bytesPerUnit)
+	}
 	for _, c := range n.obj {
-		s = satAdd(s, size(c))
+		w = satAdd(w, weight(c))
 	}
 	for _, c := range n.arr {
-		s = satAdd(s, size(c))
+		w = satAdd(w, weight(c))
 	}
-	return s
+	return w
 }
 
-// defSize is define n's size, counted once per define.
+// textCost is what a copy of a literal of n bytes costs: one unit, and one per bytesPerUnit bytes.
+func textCost(n int) int { return 1 + n/bytesPerUnit }
+
+// defSize is define n's weight, worked out once per define.
 func (l *loader) defSize(n *node) int {
 	if s, ok := l.defSizes[n]; ok {
 		return s
 	}
-	s := size(n)
+	s := weight(n)
 	if l.defSizes == nil {
 		l.defSizes = map[*node]int{}
 	}

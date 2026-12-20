@@ -116,7 +116,8 @@ func CompileOutcome(raw []byte, at string) (*TaskOutcome, error) {
 
 // compileOutcomeIn is CompileOutcome, charging work (a load's own budget, for the outcomes of the
 // config it loads) when it isn't nil: a config's outcomes share its one budget.
-func compileOutcomeIn(raw []byte, at string, work *workBudget) (*TaskOutcome, error) {
+func compileOutcomeIn(raw []byte, at string, work *workBudget) (o *TaskOutcome, err error) {
+	defer recoverLoad(&o, &err, at)
 	root, err := parseTreeAt(raw, at)
 	if err != nil {
 		return nil, Problems{{Path: at, Message: err.Error()}}
@@ -125,7 +126,7 @@ func compileOutcomeIn(raw []byte, at string, work *workBudget) (*TaskOutcome, er
 	if work != nil {
 		l.work = work
 	}
-	o := l.compileOutcome(root, false)
+	o = l.compileOutcome(root, false)
 	if ps := l.result(); len(ps) > 0 {
 		return nil, ps
 	}
@@ -145,7 +146,7 @@ func (l *loader) compileOutcome(n *node, inCase bool) *TaskOutcome {
 		l.bad(n.path, `an outcome needs "checks": what the delivered program must print or write`)
 		return nil
 	}
-	before := len(l.problems)
+	before := l.faulted()
 	prev := l.sc
 	defer func() { l.sc = prev }()
 	l.sc = &scope{defs: []map[string]*node{{}}}
@@ -174,7 +175,7 @@ func (l *loader) compileOutcome(n *node, inCase bool) *TaskOutcome {
 	l.lintChecks(ck)
 	l.lintHow(ck)
 	body := l.statements(ck)
-	if len(l.problems) > before {
+	if l.faulted() > before {
 		return nil
 	}
 	if len(l.oc.judgeAt) < len(l.oc.judge) {

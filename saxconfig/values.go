@@ -1,6 +1,8 @@
 package saxconfig
 
 import (
+	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -159,7 +161,13 @@ func (l *loader) value(n *node, c ctx) valB {
 		f, _ := l.str(v)
 		var args []valB
 		if a := n.get("args"); a != nil {
-			args = l.valueList(a, c)
+			if args = l.valueList(a, c); args == nil {
+				return nil
+			}
+		}
+		if why := formatProblem(f, len(args)); why != "" {
+			l.bad(v.path, "format: %s", why)
+			return nil
 		}
 		return func(e env) any { return sax.Format(f, evalAll(args, e)...) }
 	case "file":
@@ -781,4 +789,72 @@ func (l *loader) inState(v *node, c ctx) matchB {
 	}
 	l.sawRef = l.sawRef || c == ctxSegment
 	return func(env) sax.Matcher { return sax.InState(key) }
+}
+
+// formatProblem is why format, with n args, could make text out of proportion to its parts, ""
+// when it can't: a width or precision over three digits, or one taken from an arg (*), or an arg
+// used twice (%[1]s%[1]s doubles its arg, and so at every format holding the last). A verb past
+// the args prints a marker of its own (%!s(MISSING)), nothing of theirs.
+func formatProblem(format string, n int) string {
+	used := map[int]bool{}
+	// arg is the arg the next verb takes, as fmt counts; index reads "[k]" at i, if there (the
+	// next arg is then k-1).
+	arg := 0
+	index := func(i int) int {
+		if i < len(format) && format[i] == '[' {
+			if j := strings.IndexByte(format[i:], ']'); j > 0 {
+				if k, err := strconv.Atoi(format[i+1 : i+j]); err == nil && k >= 1 {
+					arg = k - 1
+				}
+				return i + j + 1
+			}
+		}
+		return i
+	}
+	for i := 0; i < len(format); i++ {
+		if format[i] != '%' {
+			continue
+		}
+		i++
+		if i >= len(format) {
+			break
+		}
+		if format[i] == '%' {
+			continue
+		}
+		for i < len(format) && strings.IndexByte("+-# 0", format[i]) >= 0 {
+			i++
+		}
+		for part := 0; part < 2 && i < len(format); part++ { // the width, then .precision
+			if part == 1 {
+				if format[i] != '.' {
+					break
+				}
+				i++
+			}
+			i = index(i)
+			if i < len(format) && format[i] == '*' {
+				return "a width or precision taken from an arg (*) isn't allowed"
+			}
+			start := i
+			for i < len(format) && format[i] >= '0' && format[i] <= '9' {
+				i++
+			}
+			if len(strings.TrimLeft(format[start:i], "0")) > 3 {
+				return "a width or precision is at most 999"
+			}
+		}
+		i = index(i)
+		if i >= len(format) {
+			break // no verb: fmt prints %!(NOVERB)
+		}
+		if arg < n {
+			if used[arg] {
+				return fmt.Sprintf("arg %d is used twice: use each arg once", arg+1)
+			}
+			used[arg] = true
+		}
+		arg++
+	}
+	return ""
 }

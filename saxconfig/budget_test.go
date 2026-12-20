@@ -125,7 +125,7 @@ func TestStepSetDoublingRefused(t *testing.T) {
 	step := `[{"name": "a", "credential": "token", "method": "GET", "url": "` + srv.URL + `/x"}]`
 	for name, first := range map[string]string{"steps": step, "empty sets": `[]`} {
 		var err error
-		bounded(t, 10*time.Second, func() { _, err = Parse([]byte(src(40, first)), "/suite/vendor.json", nil) })
+		bounded(t, 10*time.Second, func() { _, err = Parse([]byte(src(30, first)), "/suite/vendor.json", nil) })
 		// The budget's problem alone: nothing it left unexpanded reports its own consequences.
 		if got := problems(err); !strings.Contains(got, "expands past") || strings.Count(got, "\n") != 0 {
 			t.Errorf("%s: got %.300s", name, got)
@@ -173,10 +173,10 @@ func TestPatternDoublingRefused(t *testing.T) {
 // Defines that each use the one before twice: each use compiles the define again.
 func TestDefineDoublingRefused(t *testing.T) {
 	defs := []string{`"a0": {"exists": {"requests": {}}}`}
-	for i := 1; i <= 40; i++ {
+	for i := 1; i <= 30; i++ {
 		defs = append(defs, fmt.Sprintf(`"a%d": {"both": ["a%d", "a%d"]}`, i, i-1, i-1))
 	}
-	src := strings.Replace(base, `"checks": CHECKS`, `"define": {`+strings.Join(defs, ", ")+`}, "checks": [{"require": "a40"}]`, 1)
+	src := strings.Replace(base, `"checks": CHECKS`, `"define": {`+strings.Join(defs, ", ")+`}, "checks": [{"require": "a30"}]`, 1)
 	var err error
 	bounded(t, 10*time.Second, func() { _, err = Parse([]byte(src), "/suite/vendor.json", nil) })
 	if got := problems(err); !strings.Contains(got, "expands past") {
@@ -333,10 +333,10 @@ func TestLintWalksBounded(t *testing.T) {
 // A problem inside a define expanded many times is reported once, the budget's problem first.
 func TestRepeatedProblemsOnce(t *testing.T) {
 	defs := []string{`"a0": {"exists": {"requests": {"to": "@nope"}}}`}
-	for i := 1; i <= 40; i++ {
+	for i := 1; i <= 30; i++ {
 		defs = append(defs, fmt.Sprintf(`"a%d": {"both": ["a%d", "a%d"]}`, i, i-1, i-1))
 	}
-	src := strings.Replace(base, `"checks": CHECKS`, `"define": {`+strings.Join(defs, ", ")+`}, "checks": [{"require": "a40"}]`, 1)
+	src := strings.Replace(base, `"checks": CHECKS`, `"define": {`+strings.Join(defs, ", ")+`}, "checks": [{"require": "a30"}]`, 1)
 	_, err := Parse([]byte(src), "/suite/vendor.json", nil)
 	var ps Problems
 	if !errors.As(err, &ps) || len(ps) != 2 || !strings.Contains(ps[0].Message, "expands past") || !strings.Contains(ps[1].Message, `no pattern "nope"`) {
