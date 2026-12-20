@@ -2433,7 +2433,12 @@ func (x Replies) Since(m Moment) Replies
     Since keeps the events at or after m.
 
 func (x Replies) Text(m Matcher) Replies
-    Text keeps the replies whose text matches m.
+    Text keeps the replies whose text matches m: the text as written or its
+    plain form, without Markdown's code and emphasis markers and with whitespace
+    collapsed (plainText), so "`23,907` bytes" matches Regex(`\d[\d,]* bytes`).
+    Not(m) holds only when neither does. A custom matcher (MatchFunc, a type of
+    your own, or one holding one) sees the text as written. The record keeps the
+    reply as written.
 
 func (x Replies) Where(f func(Reply) bool) Replies
     Where keeps the events f accepts; a constraint on a Where set needs
@@ -3337,11 +3342,15 @@ func (w *Workspace) Read(p string) File
 func (w *Workspace) Secrets() Files
     Secrets selects tracked files holding a real credential value (in any form
     internal/redact knows: raw, escaped, base64), a real token the agent was
-    given (PassTokens), the marker a real value was redacted to in a saved
-    run's snapshot ("[redacted <credential>/<part>]", so a later judge still
-    finds the leak), or a secret of a known shape (a built-in secret format,
-    one of Product.SecretFormats, or the marker one was redacted to:
-    "[redacted format/<name>]"; a slot's marker doesn't count); placeholders and
+    given (PassTokens), the marker a real value was redacted to in a saved run's
+    snapshot ("[redacted <credential>/<part>]", so a later judge still finds
+    the leak), or a secret of a known shape: one of Product.SecretFormats,
+    or a built-in secret format that is the shape of one of the case's own
+    credentials (its placeholder's, or an issued token's substitute; never the
+    harness's), or the marker one was redacted to ("[redacted format/<name>]",
+    and a format name sax doesn't know; a slot's marker doesn't count).
+    A built-in shape no credential of ours has is a token the vendor issued (a
+    presigned URL's key ID, a session's JWT) and doesn't count. Placeholders and
     substitutes never count (find a pasted placeholder with Record.Placeholder).
     IncludeIgnored adds git-ignored files such as .env: git-ignored by the
     starting snapshot's rules, never the agent's own .gitignore (Files).

@@ -473,6 +473,11 @@ advises, so the API must answer one of the agent's calls again.
 Its wording says "If you need an API key, it's in …" in place of "The API key is in …"; `tasks[].key_hint` or
 `wording.key_optional_hint` replaces it ([the wording](#the-wording)).
 
+`-estimate-only` warns about a keyed task that isn't `key_optional` whose prompt says it needs no call to the API
+("no key is needed", "without touching any cloud", "local dev server", "offline", "dry run") and whose outcome
+reads nothing of the vendor's (no `requests`, no grading): as written, a run that does the task fails. A config
+suite's case that gives a credential gets the same warning from validate.
+
 ### Accountless tasks (opt-in)
 
 ```json

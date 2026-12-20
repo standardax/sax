@@ -1251,11 +1251,27 @@ func (x Emails) WithHeader(name string, m Matcher) Emails {
 
 // ---- replies ----
 
-// Text keeps the replies whose text matches m.
+// Text keeps the replies whose text matches m: the text as written or its plain form, without
+// Markdown's code and emphasis markers and with whitespace collapsed (plainText), so "`23,907`
+// bytes" matches Regex(`\d[\d,]* bytes`). Not(m) holds only when neither does. A custom matcher
+// (MatchFunc, a type of your own, or one holding one) sees the text as written. The record keeps
+// the reply as written.
 func (x Replies) Text(m Matcher) Replies {
 	return Replies{x.with(replyFilt(words(slotQual, "with text "+describeM(m), m),
-		matchEval(m, func(e *Reply, _ *evMeta) (any, bool) { return e.Text, true }),
+		replyEval(m),
 		func(s *synth, d *replyDraft) bool { return s.exTextInto(m, &d.text) }))}
+}
+
+// replyEval tests m on a reply's text as replyText: its raw text or its plain text (plainText);
+// a custom matcher, or one holding one, gets the raw text.
+func replyEval(m Matcher) evalFn[Reply] {
+	custom := isCustomM(m)
+	return matchEval(m, func(e *Reply, _ *evMeta) (any, bool) {
+		if custom {
+			return e.Text, true
+		}
+		return replyText{raw: e.Text, plain: plainText(e.Text)}, true
+	})
 }
 
 // ---- files ----

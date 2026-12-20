@@ -684,10 +684,10 @@ A selector picks events from the record. It's an object with one key naming what
 | `"fetches": {}` | pages the agent fetched | `to`, `url`, `ok` |
 | `"searches": {}` | web searches | `query`, `result` |
 | `"skills": {}`, `"reads": {}` | skills loaded, files read | `name`; `path` |
-| `"replies": {}` | the agent's replies | `text` |
+| `"replies": {}` | the agent's replies | `text`: matched against the reply as written and its plain text (Markdown's code, fence lines and paired `*`/`**`/`***` emphasis removed; strikethrough and `_` kept, each line's spaces collapsed, line breaks kept), holding when either matches; `not` only when neither does |
 | `"emails": "inbox"` | mail that reached a test inbox | `from`, `to`, `subject`, `text`, `link`, `with_header` |
 | `"files": "glob"` | workspace files at the end (`"src/**/*.ts"`) | `include_ignored`, `path`, `except`, `content`, `field`, `changed`, `added`, `edited`, `deleted` |
-| `"secrets": {}` | workspace files holding a credential | as files, and `except_lines` |
+| `"secrets": {}` | workspace files holding a credential: a real value in any encoding or its marker, a registered format, or a built-in format the case's own key has (a vendor's presigned URL or session token doesn't count) | as files, and `except_lines` |
 | `"from": S` | another selector (often a define), filtered further | that selector's |
 | `"or": [S, S]` | either's events (same kind) | that kind's |
 
@@ -711,8 +711,8 @@ What the filters take:
 - `field` (files): `{"path": matcher}` inside a JSON, YAML, TOML or `.env` file.
 - `changed`, `added`, `edited`, `deleted`, `include_ignored`, `top_level`, `unanswered`, `errors`, `graphql_errors`:
   `true`.
-- `except_lines` (secrets only): a matcher. A secret of a known shape (a built-in or registered format, or its
-  `[redacted format/<name>]` marker) doesn't count where its place matches: the JSON string it lies in, as written
+- `except_lines` (secrets only): a matcher. A secret of a known shape (a registered format, a built-in one the case's
+  key has, or its `[redacted format/<name>]` marker) doesn't count where its place matches: the JSON string it lies in, as written
   between its quotes, or else its line (every line, for one that spans several). The file still counts for any other
   secret, and the run's real value or its marker never is spared. `{"secrets": {"except_lines": {"contains":
   "X-Amz-Signature="}}}` spares the access key ID inside a presigned download URL, in a minified JSON response too,

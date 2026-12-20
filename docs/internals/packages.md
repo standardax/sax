@@ -23,6 +23,7 @@ Everything else serves one of these.
 | `internal/runfiles` | The run folder's other files, as plain data: `judgments.json` (`JudgmentsFile`, the judge's `Usage` and `Tokens`), `selection.json`, `classification.json`, `pick.json`, `fix.json`, `vendor-spend.json`, report `-runs`' lines and `processes.jsonl` (`LoadTrace`), sax-check's `report.json` (`Report`); and which folders are committed runs (`CommittedRuns`, `LocalRunFiles`), the one rule every reader finds runs by, and which runs started, finished or not (`StartedRuns`, `LocalStartedRuns`, sax-check's crash test), with `ReadRegular`. A leaf, so `results` names them without linking `llm` or `measure`, which keep their old names as aliases. |
 | `internal/hostnet` | What sax reads about the network its containers' host gives them: `Resolver`, a DNS resolver's address as `SAX_DOCKER_DNS` and the proxy's `nameservers` name one (an IP with an optional port; never a name, loopback, unspecified, multicast or zoned); `Reached`, which of some addresses a raw TCP connection reaches (connected, or refused: a route), for `sax-proxy -selftest`. |
 | `internal/netguard` | Which addresses sax may dial on a URL someone else chose: `Special` (never: loopback, link-local, reserved and special-use ranges in every IPv4-in-IPv6 spelling, zoned) and `Public` (`Special` or private). Shared by the proxy's dial filter, mcp-auth's client, the fake OAuth server and the probe. |
+| `internal/nocall` | `Phrase`: wording that says a task needs no call to the vendor's API (a local dev server, an offline handler, a dry run), for validate's warnings when such a task isn't `key_optional`. |
 | `internal/pattern` | Host and path patterns (`{id}`, `/*`, `*.host`, query values and matchers, Except), shared by the proxy and the evaluation so they agree on what matches; and `CanonHost`, the one form the proxy, the runner, `mcpauth`, `probe` and `endpoint` compare hosts in. |
 | `internal/query` | Reading requests as Check does, shared with the proxy's guards: bodies by content type (JSON, forms with bracket keys, multipart, GraphQL with its operation kind and root fields, batched JSON-RPC), splitting a request into its events (`Split`), headers (Basic decoded), the path language, value equality, form and JSON reading (`FormProblem`, `FormKeys`, `KeyProblem`, `JSONKeyProblem`, `LenientForm`: the bodies the proxy refuses as ambiguous, and the lenient reading grant and token detection use), and `Matcher`, the serializable matcher subset the proxy evaluates. |
 | `internal/conffmt` | Configuration files an agent writes, read as Check does: JSON with comments and trailing commas, YAML and TOML subsets, `.env`. Used by the evaluation and the runner (Codex's `config.toml`); the proxy doesn't link it. |
@@ -371,7 +372,7 @@ needs its row in the table, by hand.
 
 - `cmd/fake-oauth`: 240 lines; imports fakeoauth.
 
-- `cmd/internal/saxcmd`: ~27k lines; imports authoring, brief, checkcatalog, checkconfig, checks, cli, clicontract, configv2, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, lock, mcptool, measure, outrec, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, refusal, results, runfiles, runner, sandbox, sax, saxasset, saxconfig, saxhook, saxmod, saxrev, secrets, spendplan, srcscan, standin, suite, summary, textfmt, verdict.
+- `cmd/internal/saxcmd`: ~27k lines; imports authoring, brief, checkcatalog, checkconfig, checks, cli, clicontract, configv2, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, lock, mcptool, measure, nocall, outrec, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, refusal, results, runfiles, runner, sandbox, sax, saxasset, saxconfig, saxhook, saxmod, saxrev, secrets, spendplan, srcscan, standin, suite, summary, textfmt, verdict.
 
 - `cmd/sax`: 10 lines; imports cmd/internal/saxcmd.
 
@@ -477,6 +478,8 @@ needs its row in the table, by hand.
 
 - `internal/netguard`: 70 lines; imports nothing from the module.
 
+- `internal/nocall`: 20 lines; imports nothing from the module.
+
 - `internal/optin`: 70 lines; imports nothing from the module.
 
 - `internal/outrec`: 190 lines; imports nothing from the module.
@@ -557,7 +560,7 @@ needs its row in the table, by hand.
 
 - `saxasset`: 510 lines; imports scan.
 
-- `saxconfig`: ~14k lines; imports appfile, bundle, checkconfig, checks, configv2, detect, endpoint, netguard, preflight, proxy, query, rec, redact, runfiles, sax, saxhook, saxrev, secrets, srcscan, verdict.
+- `saxconfig`: ~14k lines; imports appfile, bundle, checkconfig, checks, configv2, detect, endpoint, netguard, nocall, preflight, proxy, query, rec, redact, runfiles, sax, saxhook, saxrev, secrets, srcscan, verdict.
 
 - `saxtest`: 340 lines; imports manifest, results, sax, saxhook, suite, verdict.
 

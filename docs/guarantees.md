@@ -1713,8 +1713,16 @@ The proxy adds no `Via`, `Forwarded` or `X-Forwarded-*` header to a request or a
   (over 256 MiB, unreadable) counts as changed (`TestFileChangeCategories`, `TestChangedIsAnyChange`,
   `TestChangeFailsClosedOnUnreadable`, `TestDeletedSeesDeletions`, `TestWhereSkipsDeletedFilesUnlessSelected`,
   `TestDeletedSynthesis`, `TestFileChangeSynthesis`).
+- A reply check matches the reply as written or its plain text (Markdown's code, fence lines and paired `*`
+  emphasis removed (never strikethrough or `_`), each line's spaces collapsed, line breaks kept); `Not` holds only when neither does, a matcher that reads no
+  text alternative (`Present`, `Chars`, `Semver`) and a custom matcher read the reply as written, and the record keeps
+  it unchanged (`TestPlainText`, `TestReplyTextPlain`, `TestReplyTextStrict`).
 - `Workspace.Secrets` finds a real credential value (in every form `redact` knows) or the marker it was redacted to
-  in any file, whatever its size: a file over 8 MiB, or a library file (a `node_modules`, `site-packages` or
+  in any file, whatever its size; by shape, it finds a registered format, and a built-in format only when one of the
+  case's own credentials has that shape (its placeholder's or an issued token's substitute's, never the harness's),
+  so a vendor's presigned URL or session token isn't a key of ours; a built-in format's marker counts on the same
+  terms, as does one a registered format's example holds, and a marker naming a format sax doesn't know counts
+  (`TestSecretsByKnownShape`, `TestSecretsRegisteredFormats`, `TestSecretsRealValuesWhateverTheShape`). Whatever the size: a file over 8 MiB, or a library file (a `node_modules`, `site-packages` or
   `dist-packages` folder on its path), is streamed confined, in windows that overlap by the longest value, and
   searched for those only, never counted for its size; a file that can't be read counts as holding a credential, with
   a note (`TestSecretsSearchesBigFilesForRealValues`, `TestSecretsLibraryFilesRealValuesOnly`,

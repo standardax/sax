@@ -178,6 +178,7 @@ func (l *loader) compileOutcome(n *node, inCase bool) *TaskOutcome {
 		}
 	}
 	l.lintChecks(ck)
+	l.lintHow(ck)
 	body := l.statements(ck)
 	if len(l.problems) > before {
 		return nil

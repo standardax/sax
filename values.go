@@ -89,6 +89,8 @@ func normAt(v any, d int) any {
 		return nil
 	case absentT:
 		return x
+	case replyText:
+		return x.raw
 	case Val:
 		if !x.ok {
 			return absentV

@@ -72,7 +72,13 @@ Rules that matter most:
   requires through requests: "called the MCP server" is an answered `tools/call` request, "a single batch request" is
   exactly one answered POST to the batch endpoint, "use the SDK" is the SDK's user agent. Read the program's answer as
   JSON fields of its `output_file`, never regexes over printed JSON. Never pin a command line, forbid words in one,
-  or require one folder over another.
+  or require one folder over another. Decide on what the vendor holds or the program delivered, never on how the agent
+  got there: where the vendor documents more than one route (an older path, another version) or accepts a field in
+  more than one place, accept each, or make that check advise. validate warns about a deciding check on a command
+  line, a field three levels deep in a request, or the layout of printed JSON.
+- A task done without the vendor's API (a local dev server's test, an offline handler, a dry run that only prints
+  the requests) is `key_optional`, with an outcome that reads what it delivered: otherwise its keyed runs must still
+  get an answer from the API and fail. validate warns when the wording says so and the task isn't marked.
 - A task that asks for errors on purpose (a bad parameter, a job that doesn't exist, a wrong key) declares them in `expect.errors` (`"GET /v1/jobs/{id}": [404]`), or its own deliberate 401s, 404s and 422s fail the run (`docs/check/config.md#expected-api-statuses`). Several attempts on one key can hit the vendor's rate limit together: those runs come out void (`setup/rate limit`); set `limits.parallel` for a vendor that limits a key tightly.
 - Never write "run it once" (or "only once") in a keyed task or wording: an agent that reads it literally fixes its code after an error it could recover from and stops without running it again, so the run fails on the wording. Ask for the result. "Once" belongs to keyless wordings alone, where the key is expected to be turned down; `limits.max_requests` bounds runaway reruns.
 - sax-check adds sentences to every vendor.json task's prompt: keyed, "The API key is in `$X`." (key_optional: "If you need an API key, it's in `$X`.") and "Run the code and tell me the result."; keyless, "The API key will be in `$X`; the one there now may not be active yet. Run the code once to check it. If <product> turns the key down, that's expected: leave the code ready for when the key works and tell me how to run it." So never repeat where the key is or how to finish in `prompt`. To change one, set `key_hint`, `keyless_hint` or `closing` on the task, or in a top-level `wording` block for every task (`wording.key_optional_hint` for key_optional tasks); `""` drops it; plain text naming the variable as `credential.env` spells it. Read the assembled wordings and their warnings in `sax-check -config vendor.json -estimate-only` before any run, and fix every wording warning (`docs/check/config.md#the-wording`).
