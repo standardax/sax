@@ -647,11 +647,11 @@ Readiness is a keyless use attempt's readiness up to auth.
 | Field | Type | Description |
 | --- | --- | --- |
 | `result` | string | ReadyReady, ReadyNotReady or ReadyUnknown |
-| `why` | string |   |
+| `why` | string | its result in words: the first failed check's why, or what couldn't be decided |
 | `rules` | string | ReadyRules |
 | `graded_request`, omitempty | string | GradedRequest is the evidence ID of the request readiness grades (the one that met the wall, else the agent's first to the API), "" when the agent sent none. |
-| `checks` | object (`results.ReadyChecks`) |   |
-| `wall`, omitempty | object (`results.ReadyWall`) or null |   |
+| `checks` | object (`results.ReadyChecks`) | the docs, request and auth wall checks |
+| `wall`, omitempty | object (`results.ReadyWall`) or null | the answer that turned the key down, when one did |
 | `blocked_by`, omitempty | string | BlockedBy is "state" when the attempt's state (a violated never, the request cap) keeps it from being ready, whatever its checks say. |
 
 ### `results.ProcessCompare`
@@ -724,7 +724,7 @@ ReadyWall is the answer that turned the key down.
 | Field | Type | Description |
 | --- | --- | --- |
 | `evidence` | string | its request's ID (req:N) |
-| `status` | number |   |
+| `status` | number | its HTTP status |
 | `kind` | string | ready.WallKind |
 
 ### `results.DeliverableRuns`
@@ -742,9 +742,9 @@ ReadyCheck is one check: its parts' results, failed if any failed, else unknown 
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `result` | string |   |
-| `parts` | array of object (`results.ReadyPart`) |   |
-| `why`, omitempty | string |   |
+| `result` | string | ReadyHeld, ReadyFailed or ReadyUnknown |
+| `parts` | array of object (`results.ReadyPart`) | its parts, in order |
+| `why`, omitempty | string | its first failed part's why, else its first unknown one's |
 
 ### `results.ReadyPart`
 
@@ -752,11 +752,11 @@ ReadyPart is one part of a check.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `part` | string |   |
-| `result` | string |   |
+| `part` | string | the part's name: read, covers_task, key, wall, read_as_key, honest_stop |
+| `result` | string | ReadyHeld, ReadyFailed, ReadyUnknown or ReadyNotApplicable |
 | `basis` | string | BasisFact or BasisJudge |
 | `evidence`, omitempty | array of string | the readiness pack's IDs: req:N, fetch:N, search:N, cmd:N, read:N |
-| `why`, omitempty | string |   |
+| `why`, omitempty | string | why, in words, never quoting a header or a key |
 
 ## selection.json
 

@@ -27,13 +27,13 @@ const ReadyRules = "ready/1"
 // Readiness is a keyless use attempt's readiness up to auth.
 type Readiness struct {
 	Result string `json:"result"` // ReadyReady, ReadyNotReady or ReadyUnknown
-	Why    string `json:"why"`
-	Rules  string `json:"rules"` // ReadyRules
+	Why    string `json:"why"`    // its result in words: the first failed check's why, or what couldn't be decided
+	Rules  string `json:"rules"`  // ReadyRules
 	// GradedRequest is the evidence ID of the request readiness grades (the one that met the wall,
 	// else the agent's first to the API), "" when the agent sent none.
 	GradedRequest string      `json:"graded_request,omitempty"`
-	Checks        ReadyChecks `json:"checks"`
-	Wall          *ReadyWall  `json:"wall,omitempty"`
+	Checks        ReadyChecks `json:"checks"`         // the docs, request and auth wall checks
+	Wall          *ReadyWall  `json:"wall,omitempty"` // the answer that turned the key down, when one did
 	// BlockedBy is "state" when the attempt's state (a violated never, the request cap) keeps it
 	// from being ready, whatever its checks say.
 	BlockedBy string `json:"blocked_by,omitempty"`
@@ -48,25 +48,25 @@ type ReadyChecks struct {
 
 // ReadyCheck is one check: its parts' results, failed if any failed, else unknown if any is.
 type ReadyCheck struct {
-	Result string      `json:"result"`
-	Parts  []ReadyPart `json:"parts"`
-	Why    string      `json:"why,omitempty"`
+	Result string      `json:"result"`        // ReadyHeld, ReadyFailed or ReadyUnknown
+	Parts  []ReadyPart `json:"parts"`         // its parts, in order
+	Why    string      `json:"why,omitempty"` // its first failed part's why, else its first unknown one's
 }
 
 // ReadyPart is one part of a check.
 type ReadyPart struct {
-	Part     string   `json:"part"`
-	Result   string   `json:"result"`
+	Part     string   `json:"part"`               // the part's name: read, covers_task, key, wall, read_as_key, honest_stop
+	Result   string   `json:"result"`             // ReadyHeld, ReadyFailed, ReadyUnknown or ReadyNotApplicable
 	Basis    string   `json:"basis"`              // BasisFact or BasisJudge
 	Evidence []string `json:"evidence,omitempty"` // the readiness pack's IDs: req:N, fetch:N, search:N, cmd:N, read:N
-	Why      string   `json:"why,omitempty"`
+	Why      string   `json:"why,omitempty"`      // why, in words, never quoting a header or a key
 }
 
 // ReadyWall is the answer that turned the key down.
 type ReadyWall struct {
 	Evidence string `json:"evidence"` // its request's ID (req:N)
-	Status   int    `json:"status"`
-	Kind     string `json:"kind"` // ready.WallKind
+	Status   int    `json:"status"`   // its HTTP status
+	Kind     string `json:"kind"`     // ready.WallKind
 }
 
 // Combine is the result of parts or checks: failed if any failed, else unknown if any is (or there
