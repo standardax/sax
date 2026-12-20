@@ -131,4 +131,4 @@ Matches hosted's `PUT /v1/tests/{test_id}/findings` (`Findings`) schema (`additi
 6. **Sources**: what you read and what you were offered but didn't use.
 7. **What would sharpen this**, only when ranking rested on centrality to the goal: one or two figures or sources (e.g. weekly sign-ups on the goal's flow) that would rank it better.
 
-In chat, show a short version: the top fix, one line per stage, and where the full report is (hosted's link when there is one, else `sax/report.md`), in under 25 lines.
+In chat, show a short version: the top fix, one line per stage, and where the full report is (hosted's link when there is one, else `sax/report.md`), in under 25 lines, then ask step 7's question in the same turn.
