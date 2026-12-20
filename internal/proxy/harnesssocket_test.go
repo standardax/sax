@@ -201,8 +201,8 @@ func TestHarnessSocketCreateChecksBothLevels(t *testing.T) {
 		`{"type":"session.update"}`:                                                           false,
 	} {
 		s := newHarnessSocket(socketMeter(t, 10), MeterOpenAIResponses, &socketRWC{})
-		if _, _, bad := s.checkMessage([]byte(msg)); bad != refuse {
-			t.Errorf("%s: refused %v, want %v", msg, bad, refuse)
+		if _, _, reason, _ := s.checkMessage([]byte(msg)); (reason != "") != refuse {
+			t.Errorf("%s: refused %q, want %v", msg, reason, refuse)
 		}
 	}
 }

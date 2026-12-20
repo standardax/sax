@@ -469,7 +469,8 @@ func (r *run) proxyConfig(tc TemplateContext) ([]byte, []proxy.Guard, error) {
 		}
 		// Its key is on only during the session (beginSession, harnessKeyOff): Prepare's, the
 		// exercise's and Grade's commands run no harness, so nothing of theirs gets it.
-		cfg.Harness = &proxy.HarnessKey{Calls: harnessKeyCalls(r.h, r.spec, r.prices, r.priceModel()), Phased: true, CapUSD: r.harnessCapUSD()}
+		cfg.Harness = &proxy.HarnessKey{Calls: harnessKeyCalls(r.h, r.spec, r.prices, r.priceModel()), Phased: true, CapUSD: r.harnessCapUSD(),
+			ProviderTools: r.providerTools()}
 		cfg.Harness.Prices, cfg.Harness.Ceiling = r.meterPrices()
 		cfg.HostSpendFile = sandbox.HostSpendFile
 	}
@@ -962,4 +963,13 @@ func (r *run) checkRecordError(ctx context.Context) {
 	}
 	r.noteOnce(why + ": their requests aren't in the record, and it refused every request after")
 	r.markIncomplete(why)
+}
+
+// providerTools are the provider-side tools the run's harness calls may declare: its own
+// (harness.Def.ProviderTools), none when the run turns its web search off (NoWebSearch).
+func (r *run) providerTools() []string {
+	if r.spec.NoWebSearch {
+		return nil
+	}
+	return r.h.ProviderTools
 }

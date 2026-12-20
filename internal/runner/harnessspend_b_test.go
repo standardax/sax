@@ -29,6 +29,41 @@ func TestHarnessCallRefusalsNoted(t *testing.T) {
 	}
 }
 
+// Every block of the harness's traffic is summed into the record (HarnessBlocked) from the refused
+// requests (by reason) and the proxy's count (socket refusals, provider tools, unmetered calls);
+// provider tools and other refusals each get a note of their own, apart from the CLI's-calls note.
+func TestHarnessBlockedSummed(t *testing.T) {
+	r := &run{rec: &rec.Record{Requests: []rec.Request{
+		{Method: "POST", URL: "https://api.anthropic.com/v1/new_thing", Harness: true, Refused: rec.RefusedHarnessCall},
+		{Method: "POST", URL: "https://api.anthropic.com/v1/messages", Harness: true, Refused: rec.RefusedHarnessTool,
+			HarnessRefusal: rec.HarnessRefusedProviderTool, HarnessTool: "anthropic:web_fetch"},
+		{Method: "POST", URL: "https://api.openai.com/v1/responses", Harness: true, Refused: rec.RefusedHarnessCall, HarnessRefusal: rec.HarnessRefusedBackground},
+		{Method: "POST", URL: "https://api.anthropic.com/v1/messages", Harness: true, Refused: rec.RefusedHarnessSpendCap, HarnessRefusal: rec.HarnessRefusedSpendCap},
+		{Method: "POST", URL: "https://api.vendor.test/v1/x", Refused: rec.RefusedRequestCap},
+	}}}
+	r.harnessSeen.RefusedTools = map[string]int{"anthropic:web_fetch": 1, "openai:image_generation": 2}
+	r.harnessSeen.SocketRefused = map[string]int{rec.HarnessRefusedProviderTool: 2, rec.HarnessRefusedPremiumTier: 1}
+	r.harnessSeen.Unmetered = 1
+	r.noteHarnessRefusals()
+	b := r.rec.HarnessBlocked
+	if b == nil || b.Refused[rec.HarnessRefusedNotACall] != 1 || b.Refused[rec.HarnessRefusedProviderTool] != 3 || b.Refused[rec.HarnessRefusedBackground] != 1 ||
+		b.Refused[rec.HarnessRefusedSpendCap] != 1 || b.Refused[rec.HarnessRefusedPremiumTier] != 1 || b.ProviderTools["openai:image_generation"] != 2 || b.Unmetered != 1 {
+		t.Fatalf("blocked %+v", b)
+	}
+	notes := strings.Join(r.notes, "\n")
+	for _, want := range []string{"refused 1 request(s) carrying the harness's key that aren't its CLI's calls",
+		"the proxy refused 3 harness call(s) declaring provider tool(s) anthropic:web_fetch (1), openai:image_generation (2)",
+		"refused harness traffic it doesn't allow: background (1), premium tier (1)"} {
+		if !strings.Contains(notes, want) {
+			t.Errorf("notes lack %q:\n%s", want, notes)
+		}
+	}
+	r = &run{rec: &rec.Record{}}
+	if r.noteHarnessRefusals(); r.rec.HarnessBlocked != nil || len(r.notes) != 0 {
+		t.Errorf("nothing blocked: %+v %q", r.rec.HarnessBlocked, r.notes)
+	}
+}
+
 // keyWrites is a sandbox whose host file writes fail when they say fail (on, or off).
 type keyWrites struct {
 	sandboxtest.Fake

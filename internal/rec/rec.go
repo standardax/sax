@@ -207,6 +207,9 @@ type Record struct {
 	// HarnessUnmetered counts the harness's model calls whose usage the proxy couldn't read: their
 	// spend isn't all in HarnessMeteredUSD, so the agent's spend is unknown (AgentSpendUnknown).
 	HarnessUnmetered int `json:"harness_unmetered,omitempty"`
+	// HarnessBlocked is every block of the harness's own traffic by the proxy (nil for none): what
+	// hosted alerts on.
+	HarnessBlocked *HarnessBlocked `json:"harness_blocked,omitempty"`
 	// CustomPrices are the prices from -prices, not sax's own, that priced the run's agent or its
 	// judging (price.Custom's lines for their models): that spend, caps included, was counted at
 	// prices the person running sax confirmed, not sax's.
@@ -600,17 +603,23 @@ type ExerciseAnswer struct {
 // credentials appear as placeholders, never real values.
 type Request struct {
 	Event
-	Method     string              `json:"method"`                    // the HTTP method
-	URL        string              `json:"url"`                       // the full URL, credentials as placeholders
-	Header     map[string][]string `json:"header,omitempty"`          // the request's headers, redacted
-	Body       []byte              `json:"body,omitempty"`            // the request's body, redacted and capped
-	Status     int                 `json:"status"`                    // the response's status (0: no response)
-	RespHeader map[string][]string `json:"resp_header,omitempty"`     // the response's headers, redacted
-	RespBody   []byte              `json:"resp_body,omitempty"`       // the response's body, redacted and capped (a package registry's large answer: a note)
-	Blocked    string              `json:"blocked,omitempty"`         // the guard's name, never sax's own refusal (Refused)
-	Refused    string              `json:"refused,omitempty"`         // why sax itself refused it, not a guard: a Refused* kind
-	Harness    bool                `json:"harness_traffic,omitempty"` // the harness's own API traffic (kept here, flagged; sax's Record.Requests() leaves it out)
-	Using      []string            `json:"using,omitempty"`           // credentials whose placeholders or substitutes it carried
+	Method     string              `json:"method"`                // the HTTP method
+	URL        string              `json:"url"`                   // the full URL, credentials as placeholders
+	Header     map[string][]string `json:"header,omitempty"`      // the request's headers, redacted
+	Body       []byte              `json:"body,omitempty"`        // the request's body, redacted and capped
+	Status     int                 `json:"status"`                // the response's status (0: no response)
+	RespHeader map[string][]string `json:"resp_header,omitempty"` // the response's headers, redacted
+	RespBody   []byte              `json:"resp_body,omitempty"`   // the response's body, redacted and capped (a package registry's large answer: a note)
+	Blocked    string              `json:"blocked,omitempty"`     // the guard's name, never sax's own refusal (Refused)
+	Refused    string              `json:"refused,omitempty"`     // why sax itself refused it, not a guard: a Refused* kind
+	// HarnessRefusal is why the proxy refused one of the harness's own requests (a HarnessRefused*
+	// reason).
+	HarnessRefusal string `json:"harness_refusal,omitempty"`
+	// HarnessTool is the provider-side tool family a refused model call declared (Refused "harness
+	// provider tool"), from the proxy's fixed vocabulary.
+	HarnessTool string   `json:"harness_tool,omitempty"`
+	Harness     bool     `json:"harness_traffic,omitempty"` // the harness's own API traffic (kept here, flagged; sax's Record.Requests() leaves it out)
+	Using       []string `json:"using,omitempty"`           // credentials whose placeholders or substitutes it carried
 	// TokenURL says a verify read's URL was made from a step whose URL template named the run's
 	// token ({{run.token}}): the read names an object the exercise made.
 	TokenURL bool `json:"token_url,omitempty"`
@@ -921,4 +930,14 @@ func SiteHosts(query string) []string {
 		}
 	}
 	return out
+}
+
+// HarnessBlocked is what the proxy blocked of the harness's own traffic in a run.
+type HarnessBlocked struct {
+	// Refused counts the refused requests and WebSocket messages by reason (HarnessRefused*).
+	Refused map[string]int `json:"refused,omitempty"`
+	// ProviderTools counts the model calls refused for a provider-side tool, by the tool's family.
+	ProviderTools map[string]int `json:"provider_tools,omitempty"`
+	// Unmetered counts the model calls whose spend the proxy couldn't read (HarnessUnmetered).
+	Unmetered int `json:"unmetered,omitempty"`
 }

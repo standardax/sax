@@ -754,6 +754,10 @@ func (p *Proxy) admit(w http.ResponseWriter, r *http.Request, e *entry) bool {
 	if e.harness && slices.Contains(e.line.Request.Using, HarnessCredential) && p.inHarnessScope(e) {
 		e.call = p.harnessCall(e, r, isWebSocket(e.orig) && listHasToken(e.orig["Connection"], "upgrade"))
 		if e.call == nil || e.call.Meter == MeterOpenAIResponses && !e.call.WebSocket && startsBackgroundWork(e) {
+			e.line.Request.HarnessRefusal = rec.HarnessRefusedNotACall
+			if e.call != nil {
+				e.line.Request.HarnessRefusal = rec.HarnessRefusedBackground
+			}
 			e.call = nil
 			e.line.Request.Refused = rec.RefusedHarnessCall
 			p.forbid(w, e)
@@ -762,7 +766,7 @@ func (p *Proxy) admit(w http.ResponseWriter, r *http.Request, e *entry) bool {
 		if !p.harnessKeyOn() {
 			// Before the session or after it: no harness runs, so no call is its CLI's.
 			e.call = nil
-			e.line.Request.Refused = rec.RefusedHarnessKeyOff
+			e.line.Request.Refused, e.line.Request.HarnessRefusal = rec.RefusedHarnessKeyOff, rec.HarnessRefusedKeyOff
 			p.forbid(w, e)
 			return false
 		}

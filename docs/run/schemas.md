@@ -76,6 +76,7 @@ Record is one run of one case.
 | `agent_unpriced`, omitempty | string | AgentUnpriced names the agent model ("(unknown)" when the harness didn't say) whose spend isn't all in AgentUSD or CostUSD: the price table lacks it, or a turn ended before the harness reported what it spent (the run's notes say which). What the run spent is more by an unknown amount. |
 | `harness_metered_usd`, omitempty | number | HarnessMeteredUSD is the agent's model spend as the proxy metered it: every call made with the harness's key, from any process in the sandbox, priced from the run's table. AgentUSD is the more of it and what the harness reported. |
 | `harness_unmetered`, omitempty | number | HarnessUnmetered counts the harness's model calls whose usage the proxy couldn't read: their spend isn't all in HarnessMeteredUSD, so the agent's spend is unknown (AgentSpendUnknown). |
+| `harness_blocked`, omitempty | object (`results.HarnessBlocked`) or null | HarnessBlocked is every block of the harness's own traffic by the proxy (nil for none): what hosted alerts on. |
 | `custom_prices`, omitempty | array of object (`results.CustomPrice`) | CustomPrices are the prices from -prices, not sax's own, that priced the run's agent or its judging (price.Custom's lines for their models): that spend, caps included, was counted at prices the person running sax confirmed, not sax's. |
 | `image`, omitempty | string | Image is the agent image the run used; offline Exec in Check runs in it. |
 | `sandbox_runtime`, omitempty | string | SandboxRuntime is the Docker runtime the run's containers ran under: SAX_DOCKER_RUNTIME's (such as runsc), or the daemon's default when it's unset; empty for other backends. |
@@ -120,6 +121,8 @@ Request is one HTTP request through the proxy and its response. Bodies are cappe
 | `resp_body`, omitempty | base64 string | the response's body, redacted and capped (a package registry's large answer: a note) |
 | `blocked`, omitempty | string | the guard's name, never sax's own refusal (Refused) |
 | `refused`, omitempty | string | why sax itself refused it, not a guard: a Refused* kind |
+| `harness_refusal`, omitempty | string | HarnessRefusal is why the proxy refused one of the harness's own requests (a HarnessRefused* reason). |
+| `harness_tool`, omitempty | string | HarnessTool is the provider-side tool family a refused model call declared (Refused "harness provider tool"), from the proxy's fixed vocabulary. |
 | `harness_traffic`, omitempty | boolean | the harness's own API traffic (kept here, flagged; sax's Record.Requests() leaves it out) |
 | `using`, omitempty | array of string | credentials whose placeholders or substitutes it carried |
 | `token_url`, omitempty | boolean | TokenURL says a verify read's URL was made from a step whose URL template named the run's token ({{run.token}}): the read names an object the exercise made. |
@@ -443,6 +446,16 @@ ProviderWait is Record.ProviderWait: the wall-clock seconds the proxy waited for
 | `seconds` | number | wall-clock seconds waited, rounded |
 | `retries` | number | calls sent again |
 | `gave_up`, omitempty | boolean | a refusal passed on after the window |
+
+### `results.HarnessBlocked`
+
+HarnessBlocked is what the proxy blocked of the harness's own traffic in a run.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `refused`, omitempty | object: string keys to number | Refused counts the refused requests and WebSocket messages by reason (HarnessRefused*). |
+| `provider_tools`, omitempty | object: string keys to number | ProviderTools counts the model calls refused for a provider-side tool, by the tool's family. |
+| `unmetered`, omitempty | number | Unmetered counts the model calls whose spend the proxy couldn't read (HarnessUnmetered). |
 
 ### `results.CustomPrice`
 

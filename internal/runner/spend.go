@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -448,7 +449,7 @@ func (r *run) noteHarnessRefusals() {
 	n := 0
 	var seen []string
 	for _, q := range r.rec.Requests {
-		if !q.Harness || q.Refused != rec.RefusedHarnessCall {
+		if !q.Harness || q.Refused != rec.RefusedHarnessCall || q.HarnessRefusal != "" && q.HarnessRefusal != rec.HarnessRefusedNotACall {
 			continue
 		}
 		n++
@@ -463,5 +464,66 @@ func (r *run) noteHarnessRefusals() {
 	if n > 0 {
 		r.notes = append(r.notes, fmt.Sprintf("the proxy refused %d request(s) carrying the harness's key that aren't its CLI's calls (%s): a CLI version sending its key somewhere new needs the call added",
 			n, strings.Join(seen, ", ")))
+	}
+	r.noteHarnessBlocked()
+}
+
+// noteHarnessBlocked sums every block of the harness's own traffic into the record
+// (rec.HarnessBlocked, nil for none), from the refused harness requests and the proxy's count
+// (its socket refusals and unmetered calls), and notes the provider-side tools refused.
+func (r *run) noteHarnessBlocked() {
+	b := &rec.HarnessBlocked{}
+	add := func(m *map[string]int, k string, n int) {
+		if *m == nil {
+			*m = map[string]int{}
+		}
+		(*m)[k] += n
+	}
+	for _, q := range r.rec.Requests {
+		if !q.Harness || !slices.Contains([]string{rec.RefusedHarnessCall, rec.RefusedHarnessKeyOff, rec.RefusedHarnessSpendCap, rec.RefusedHarnessTool}, q.Refused) {
+			continue
+		}
+		reason := q.HarnessRefusal
+		if reason == "" {
+			reason = map[string]string{rec.RefusedHarnessCall: rec.HarnessRefusedNotACall, rec.RefusedHarnessKeyOff: rec.HarnessRefusedKeyOff,
+				rec.RefusedHarnessSpendCap: rec.HarnessRefusedSpendCap, rec.RefusedHarnessTool: rec.HarnessRefusedProviderTool}[q.Refused]
+		}
+		add(&b.Refused, reason, 1)
+	}
+	hs := r.harnessSeen
+	for reason, n := range hs.SocketRefused {
+		add(&b.Refused, reason, n)
+	}
+	for tool, n := range hs.RefusedTools {
+		add(&b.ProviderTools, tool, n)
+	}
+	b.Unmetered = hs.Unmetered
+	if b.Refused == nil && b.ProviderTools == nil && b.Unmetered == 0 {
+		r.rec.HarnessBlocked = nil
+		return
+	}
+	r.rec.HarnessBlocked = b
+	var other []string
+	for _, reason := range slices.Sorted(maps.Keys(b.Refused)) {
+		switch reason {
+		case rec.HarnessRefusedNotACall, rec.HarnessRefusedProviderTool, rec.HarnessRefusedSpendCap:
+			// noted on their own: the CLI's calls, the provider tools below, the cap (harnessSettled)
+		default:
+			other = append(other, fmt.Sprintf("%s (%d)", reason, b.Refused[reason]))
+		}
+	}
+	if len(other) > 0 {
+		r.notes = append(r.notes, "the proxy refused harness traffic it doesn't allow: "+strings.Join(other, ", "))
+	}
+	if len(b.ProviderTools) > 0 {
+		var tools []string
+		total := 0
+		for t, n := range b.ProviderTools {
+			tools = append(tools, fmt.Sprintf("%s (%d)", t, n))
+			total += n
+		}
+		slices.Sort(tools)
+		r.notes = append(r.notes, fmt.Sprintf("the proxy refused %d harness call(s) declaring provider tool(s) %s: a tool the provider runs itself, which its harness isn't allowed",
+			total, strings.Join(tools, ", ")))
 	}
 }

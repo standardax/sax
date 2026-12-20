@@ -39,6 +39,12 @@ type HarnessSpend struct {
 	Unpriced int `json:"unpriced,omitempty"`
 	// Refused are calls refused at the cap.
 	Refused int `json:"refused,omitempty"`
+	// RefusedTools counts the model calls refused for a provider-side tool their harness isn't
+	// allowed, by the tool's family (HarnessKey.ProviderTools), over HTTP and WebSocket alike.
+	RefusedTools map[string]int `json:"refused_tools,omitempty"`
+	// SocketRefused counts the WebSocket messages refused, by reason (rec.HarnessRefused*): a socket's
+	// refusal has no line of its own in requests.jsonl.
+	SocketRefused map[string]int `json:"socket_refused,omitempty"`
 	// Models is each model's tokens and spend.
 	Models map[string]*HarnessModelSpend `json:"models,omitempty"`
 }
@@ -110,6 +116,7 @@ type harnessMeter struct {
 	active  int        // metered calls admitted and not yet over (their exchange still going)
 	idle    *sync.Cond // signaled when active drops (drain)
 	drained bool       // the proxy has stopped: the count is final, and nothing later changes it
+	key     *HarnessKey
 }
 
 func newHarnessMeter(cfg Config) *harnessMeter {
@@ -117,7 +124,7 @@ func newHarnessMeter(cfg Config) *harnessMeter {
 	if k == nil {
 		return nil
 	}
-	m := &harnessMeter{cap: k.CapUSD, prices: map[string]price.Price{}, ceiling: k.Ceiling.price(),
+	m := &harnessMeter{key: k, cap: k.CapUSD, prices: map[string]price.Price{}, ceiling: k.Ceiling.price(),
 		file: filepath.Join(cfg.OutDir, HarnessSpendFile), slots: make(chan struct{}, harnessSlots)}
 	m.search = price.HighestWebSearch
 	m.idle = sync.NewCond(&m.mu)
@@ -145,6 +152,32 @@ func (m *harnessMeter) closedLocked() bool {
 func (m *harnessMeter) refuse() {
 	m.mu.Lock()
 	m.spend.Refused++
+	m.mu.Unlock()
+	m.write()
+}
+
+// refuseTool counts a call refused for a provider-side tool; refuseSocket a socket message refused
+// for reason.
+func (m *harnessMeter) refuseTool(family string) {
+	m.mu.Lock()
+	if m.spend.RefusedTools == nil {
+		m.spend.RefusedTools = map[string]int{}
+	}
+	if _, ok := m.spend.RefusedTools[family]; ok || len(m.spend.RefusedTools) < 32 {
+		m.spend.RefusedTools[family]++
+	} else {
+		m.spend.RefusedTools["other"]++
+	}
+	m.mu.Unlock()
+	m.write()
+}
+
+func (m *harnessMeter) refuseSocket(reason string) {
+	m.mu.Lock()
+	if m.spend.SocketRefused == nil {
+		m.spend.SocketRefused = map[string]int{}
+	}
+	m.spend.SocketRefused[reason]++
 	m.mu.Unlock()
 	m.write()
 }
@@ -365,7 +398,7 @@ func (p *Proxy) admitMetered(w http.ResponseWriter, r *http.Request, e *entry) b
 	refuse := func() bool {
 		p.hm.refuse()
 		e.call = nil
-		e.line.Request.Refused = rec.RefusedHarnessSpendCap
+		e.line.Request.Refused, e.line.Request.HarnessRefusal = rec.RefusedHarnessSpendCap, rec.HarnessRefusedSpendCap
 		p.respondBody(w, e, http.StatusPaymentRequired, []byte(rec.SpendCapBody))
 		return false
 	}
@@ -375,14 +408,22 @@ func (p *Proxy) admitMetered(w http.ResponseWriter, r *http.Request, e *entry) b
 	if !e.call.WebSocket && e.call.Meter != MeterPerCall {
 		f, ok := callBody(e)
 		e.reqModel = requestModel(e)
-		why := "its body can't be read for its model and service tier"
+		reason, why := rec.HarnessRefusedUnreadableBody, "its body can't be read for its model, service tier and tools"
 		if ok {
-			why = p.hm.refuseRequest(e.reqModel, f)
+			if tool := p.cfg.Harness.refusedTool(e.call.Meter, f); tool != "" {
+				p.logf("%s %s: declares the provider-side tool %s, which its harness isn't allowed", r.Method, e.u.String(), tool)
+				p.hm.refuseTool(tool)
+				e.call = nil
+				e.line.Request.Refused, e.line.Request.HarnessRefusal, e.line.Request.HarnessTool = rec.RefusedHarnessTool, rec.HarnessRefusedProviderTool, tool
+				p.forbid(w, e)
+				return false
+			}
+			reason, why = p.hm.refuseRequest(e.reqModel, f)
 		}
 		if why != "" {
 			p.logf("%s %s: %s", r.Method, e.u.String(), why)
 			e.call = nil
-			e.line.Request.Refused = rec.RefusedHarnessCall
+			e.line.Request.Refused, e.line.Request.HarnessRefusal = rec.RefusedHarnessCall, reason
 			p.forbid(w, e)
 			return false
 		}
@@ -408,21 +449,22 @@ func (p *Proxy) admitMetered(w http.ResponseWriter, r *http.Request, e *entry) b
 // a fast mode), billed at a multiple of the table's price: no call may ask for one.
 var premiumTiers = map[string][]string{"service_tier": {"auto", "default", "flex", "standard_only"}, "speed": {"standard"}}
 
-// refuseRequest says why a metered call mustn't go ("" for none): a premium tier asked for, or,
-// under a cap, a model the table doesn't price (its spend couldn't be held to the cap).
-func (m *harnessMeter) refuseRequest(model string, f map[string]json.RawMessage) string {
+// refuseRequest says why a metered call mustn't go (its rec.HarnessRefused* reason and words, ""
+// for none): a premium tier asked for, or, under a cap, a model the table doesn't price (its spend
+// couldn't be held to the cap).
+func (m *harnessMeter) refuseRequest(model string, f map[string]json.RawMessage) (reason, why string) {
 	for field, ok := range premiumTiers {
 		if v, set := f[field]; set {
 			var s string
 			if t := string(bytes.TrimSpace(v)); t != "null" && (json.Unmarshal(v, &s) != nil || !slices.Contains(ok, s)) {
-				return "asks for a premium service (" + field + ")"
+				return rec.HarnessRefusedPremiumTier, "asks for a premium service (" + field + ")"
 			}
 		}
 	}
 	if m.cap > 0 {
 		if _, known := m.priceOf(model); !known {
-			return fmt.Sprintf("names a model the price table lacks (%q) under a spend cap", model)
+			return rec.HarnessRefusedUnpricedModel, fmt.Sprintf("names a model the price table lacks (%q) under a spend cap", model)
 		}
 	}
-	return ""
+	return "", ""
 }

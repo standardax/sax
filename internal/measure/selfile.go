@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/standardax/sax/internal/rec"
@@ -232,6 +235,7 @@ func (f *SelectionDraft) noteRun(root, caseID, harness, dir string, res Result, 
 		f.ran = map[string]bool{}
 	}
 	f.ran[caseID+"\x00"+harness] = true
+	WarnHarnessBlocked(os.Stderr, dir, res.Record)
 	if why := refusal(err); why != "" {
 		f.Skipped = append(f.Skipped, SelSkip{Case: caseID, Harness: harness, Kind: SkipRefused, Reason: why})
 		return
@@ -373,4 +377,26 @@ func merge(old *SelectionFile, f *SelectionDraft) *SelectionDraft {
 		}
 	}
 	return out
+}
+
+// WarnHarnessBlocked says on w, as a warning (the JSON envelope's warnings), when the proxy
+// blocked any of the harness's own traffic in the run in dir (rec.Record.HarnessBlocked): a call
+// that wasn't its CLI's, a provider-side tool it isn't allowed, a refusal at the spend cap or of
+// background work or a premium tier, a call it couldn't meter.
+func WarnHarnessBlocked(w io.Writer, dir string, r *rec.Record) {
+	if r == nil || r.HarnessBlocked == nil {
+		return
+	}
+	b := r.HarnessBlocked
+	var parts []string
+	for _, k := range slices.Sorted(maps.Keys(b.Refused)) {
+		parts = append(parts, fmt.Sprintf("%d refused (%s)", b.Refused[k], k))
+	}
+	for _, k := range slices.Sorted(maps.Keys(b.ProviderTools)) {
+		parts = append(parts, fmt.Sprintf("%d declaring provider tool %s", b.ProviderTools[k], k))
+	}
+	if b.Unmetered > 0 {
+		parts = append(parts, fmt.Sprintf("%d unmetered", b.Unmetered))
+	}
+	fmt.Fprintf(w, "sax: warning: the proxy blocked the harness's traffic in run %s: %s (its notes say more)\n", dir, strings.Join(parts, ", "))
 }

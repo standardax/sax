@@ -93,6 +93,10 @@ type Def struct {
 	// calls and the CLI's own requests that carry the key, as recorded; the proxy refuses any
 	// other request carrying the key's placeholder.
 	KeyCalls []Call
+	// ProviderTools are the provider-side tools (Tool*: tools the provider runs itself, reaching
+	// hosts the proxy never sees) its model calls may declare, as recorded in use; the proxy refuses
+	// a call declaring any other.
+	ProviderTools []string
 	// Providers, for a harness whose model names its provider (provider/model: OpenCode's and
 	// Pi's), are the providers it may run on, by name: each one's key variable and scope stand in
 	// for KeyVar and KeyScope. A model naming another provider is refused before the run.

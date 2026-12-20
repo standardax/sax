@@ -30,6 +30,9 @@ type HarnessKey struct {
 	// Ceiling the price of a model they lack: the table's highest rates.
 	Prices  map[string]HarnessPrice `json:"prices,omitempty"`
 	Ceiling HarnessPrice            `json:"ceiling"`
+	// ProviderTools are the provider-side tool families (Tool*) the harness's model calls may
+	// declare: a call declaring any other (providerTools) is refused, rec.RefusedHarnessTool.
+	ProviderTools []string `json:"provider_tools,omitempty"`
 }
 
 // The values of HostSpend.HarnessKey.
@@ -83,6 +86,11 @@ func (c *Config) validateHarness() error {
 	}
 	if err := c.Harness.validateMeter(); err != nil {
 		return err
+	}
+	for _, t := range c.Harness.ProviderTools {
+		if !slices.Contains(ToolFamilies, t) {
+			return fmt.Errorf("config: harness provider tool %q isn't one of %v", t, ToolFamilies)
+		}
 	}
 	for _, hc := range c.Harness.Calls {
 		what := fmt.Sprintf("config: harness call %s %s%s", hc.Method, hc.Host, hc.Path)
