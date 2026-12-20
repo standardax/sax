@@ -316,9 +316,18 @@ func (s *harnessSocket) checkMessage(m []byte) (create bool, model, reason, tool
 	var typ string
 	json.Unmarshal(f["type"], &typ)
 	if typ != "response.create" {
-		if _, ok := f["tools"]; ok {
-			// Another message declaring tools (a session's settings) is read as a create's would be.
-			if t := s.hm.key.refusedTool(s.kind, f); t != "" {
+		// Another message declaring tools (a session's settings), at its top level or in a
+		// "response" object, is read as a create's would be.
+		levels := []map[string]json.RawMessage{f}
+		if r, ok := f["response"]; ok && string(bytes.TrimSpace(r)) != "null" {
+			inner, ok := callFields(r)
+			if !ok {
+				return false, "", rec.HarnessRefusedUnreadableBody, ""
+			}
+			levels = append(levels, inner)
+		}
+		for _, l := range levels {
+			if t := s.hm.key.refusedTool(s.kind, l); t != "" {
 				return false, "", rec.HarnessRefusedProviderTool, t
 			}
 		}

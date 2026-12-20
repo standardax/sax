@@ -130,6 +130,7 @@ func TestHarnessSocketProviderToolRefused(t *testing.T) {
 		`{"type":"response.create","model":"gpt-6.2-sol","tools":[{"type":"image_generation"}]}`,
 		`{"type":"response.create","response":{"model":"gpt-6.2-sol","tools":[{"type":"image_generation"}]}}`,
 		`{"type":"session.update","tools":[{"type":"image_generation"}]}`,
+		`{"type":"session.update","response":{"tools":[{"type":"image_generation"}]}}`,
 	} {
 		hm := socketMeter(t, 0)
 		rwc := &socketRWC{}
