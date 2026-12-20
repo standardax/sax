@@ -1,6 +1,7 @@
 package saxconfig
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -243,16 +244,16 @@ func TestFollowUpConditionFanoutRefused(t *testing.T) {
 }
 
 // The budget grows with the document: a config of many ordinary cases, each using shared
-// patterns, loads however large it is.
+// patterns, loads however large it is (this one spends past minWork).
 func TestManyOrdinaryCasesLoad(t *testing.T) {
 	pats := []string{}
-	for i := 0; i < 20; i++ {
+	for i := 0; i < 40; i++ {
 		pats = append(pats, fmt.Sprintf(`"api.notes.example/v%d/*"`, i))
 	}
 	var cases []string
-	for i := 0; i < 600; i++ {
+	for i := 0; i < 1500; i++ {
 		var checks []string
-		for j := 0; j < 20; j++ {
+		for j := 0; j < 40; j++ {
 			checks = append(checks, `{"require": {"exists": {"requests": {"to": "@many"}}}}`)
 		}
 		cases = append(cases, fmt.Sprintf(`{"id": "use/n%d", "wordings": [{"id": "task", "text": "Make a note with the key in {{env \"acme\"}}."}], "checks": [%s]}`,
@@ -263,5 +264,80 @@ func TestManyOrdinaryCasesLoad(t *testing.T) {
 	src = src[:i] + `"cases": [` + strings.Join(cases, ",") + "]\n}"
 	if _, err := Parse([]byte(src), "/suite/vendor.json", nil); err != nil {
 		t.Fatalf("%.300s", problems(err))
+	}
+}
+
+// A config's task outcomes share its one budget: each is charged to it, and one past what's left
+// trips it, though alone it would fit.
+func TestOutcomesShareTheBudget(t *testing.T) {
+	defs := []string{`"a0": {"exists": {"commands": {"line": {"contains": "payout.py"}}}}`}
+	for i := 1; i <= 8; i++ {
+		defs = append(defs, fmt.Sprintf(`"a%d": {"both": ["a%d", "a%d"]}`, i, i-1, i-1))
+	}
+	src := []byte(`{"define": {` + strings.Join(defs, ", ") + `}, "checks": [{"require": "a8"}]}`)
+	b := &workBudget{limit: satMax}
+	_, _ = compileOutcomeIn(src, "/tasks/0/outcome", b)
+	one := b.spent
+	_, _ = compileOutcomeIn(src, "/tasks/1/outcome", b)
+	if one == 0 || b.spent != 2*one {
+		t.Fatalf("spent %d then %d: not shared", one, b.spent)
+	}
+	b = &workBudget{limit: one * 3 / 2}
+	if _, err := compileOutcomeIn(src, "/tasks/0/outcome", b); strings.Contains(problems(err), "expands past") {
+		t.Fatalf("the first: %v", err)
+	}
+	if _, err := compileOutcomeIn(src, "/tasks/1/outcome", b); !strings.Contains(problems(err), "expands past") {
+		t.Errorf("the second: %.300s", problems(err))
+	}
+}
+
+// A follow-up condition's defines holding a long string, named six times over at each level: the
+// comparison reads each node once and keeps a digest, never the string over and over.
+func TestFollowUpLongStringFanoutBounded(t *testing.T) {
+	defs := []string{`"c0": {"exists": {"replies": {"text": {"contains": "` + strings.Repeat("x", 64<<10) + `"}}}}`}
+	for i := 1; i <= 16; i++ {
+		d := fmt.Sprintf(`"c%d"`, i-1)
+		defs = append(defs, fmt.Sprintf(`"c%d": {"either": [%s]}`, i, strings.TrimSuffix(strings.Repeat(d+",", 6), ",")))
+	}
+	cfg := strings.Replace(base, "CHECKS", `[{"require": {"exists": {"requests": {}}}}]`, 1)
+	cfg = strings.Replace(cfg, `"id": "use/note",`, `"id": "use/note", "define": {`+strings.Join(defs, ", ")+`},
+	  "drive": {"then": [{"if": {"not": "c16"}, "say": "Go on."}]},`, 1)
+	var m0, m1 runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&m0)
+	bounded(t, 10*time.Second, func() { _, _ = Parse([]byte(cfg), "/suite/vendor.json", nil) })
+	runtime.ReadMemStats(&m1)
+	if alloc := m1.TotalAlloc - m0.TotalAlloc; alloc > 512<<20 {
+		t.Errorf("allocated %d MiB", alloc>>20)
+	}
+}
+
+// The advisory lint walks have their own limit: many nevers naming one large define stop at it,
+// whatever the compile then makes of them.
+func TestLintWalksBounded(t *testing.T) {
+	big := strings.TrimSuffix(strings.Repeat(`{"exists": {"requests": {"to": "@api"}}},`, 20000), ",")
+	var checks []string
+	for i := 0; i < 2000; i++ {
+		checks = append(checks, `{"never": "big"}`)
+	}
+	src := strings.Replace(base, `"checks": CHECKS`, `"define": {"big": {"either": [`+big+`]}}, "checks": [`+strings.Join(checks, ",")+`]`, 1)
+	var err error
+	bounded(t, 20*time.Second, func() { _, err = Parse([]byte(src), "/suite/vendor.json", nil) })
+	if !strings.Contains(problems(err), "expands past") {
+		t.Errorf("got %.300s", problems(err))
+	}
+}
+
+// A problem inside a define expanded many times is reported once, the budget's problem first.
+func TestRepeatedProblemsOnce(t *testing.T) {
+	defs := []string{`"a0": {"exists": {"requests": {"to": "@nope"}}}`}
+	for i := 1; i <= 40; i++ {
+		defs = append(defs, fmt.Sprintf(`"a%d": {"both": ["a%d", "a%d"]}`, i, i-1, i-1))
+	}
+	src := strings.Replace(base, `"checks": CHECKS`, `"define": {`+strings.Join(defs, ", ")+`}, "checks": [{"require": "a40"}]`, 1)
+	_, err := Parse([]byte(src), "/suite/vendor.json", nil)
+	var ps Problems
+	if !errors.As(err, &ps) || len(ps) != 2 || !strings.Contains(ps[0].Message, "expands past") || !strings.Contains(ps[1].Message, `no pattern "nope"`) {
+		t.Errorf("got %v", err)
 	}
 }

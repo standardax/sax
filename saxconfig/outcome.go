@@ -111,14 +111,23 @@ var caseOutcomeKinds = map[string]string{
 // content or field), one that passes a run that did nothing, and forms a task has no source for.
 // The error is Problems.
 func CompileOutcome(raw []byte, at string) (*TaskOutcome, error) {
+	return compileOutcomeIn(raw, at, nil)
+}
+
+// compileOutcomeIn is CompileOutcome, charging work (a load's own budget, for the outcomes of the
+// config it loads) when it isn't nil: a config's outcomes share its one budget.
+func compileOutcomeIn(raw []byte, at string, work *workBudget) (*TaskOutcome, error) {
 	root, err := parseTreeAt(raw, at)
 	if err != nil {
 		return nil, Problems{{Path: at, Message: err.Error()}}
 	}
 	l := newLoader(root, "vendor.json", nil)
+	if work != nil {
+		l.work = work
+	}
 	o := l.compileOutcome(root, false)
-	if len(l.problems) > 0 {
-		return nil, l.problems
+	if ps := l.result(); len(ps) > 0 {
+		return nil, ps
 	}
 	o.Warnings = l.warnings
 	return o, nil

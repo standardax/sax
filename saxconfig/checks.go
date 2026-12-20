@@ -84,7 +84,7 @@ func resolve[T any](l *loader, at *node, name string, f func(n *node) T) (T, boo
 		return zero, false
 	}
 	// Each use compiles the define's body again: charged by its size.
-	if !l.spend(at.path, l.size(n)) {
+	if !l.spend(at.path, l.defSize(n)) {
 		return zero, false // past the load's expansion budget (reported once)
 	}
 	for _, s := range l.sc.stack {

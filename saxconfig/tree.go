@@ -35,7 +35,7 @@ func parseTree(b []byte) (*node, error) { return parseTreeAt(b, "") }
 func parseTreeAt(b []byte, at string) (*node, error) {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.UseNumber()
-	r := &treeReader{dec: dec, pathBytes: treePathBudget(len(b)), nodes: maxTreeNodes}
+	r := &treeReader{dec: dec, at: at, pathBytes: treePathBudget(len(b)), nodes: maxTreeNodes}
 	if err := r.charge(len(at)); err != nil {
 		return nil, err
 	}
@@ -74,8 +74,12 @@ func treePathBudget(size int) int {
 // before the path is built.
 type treeReader struct {
 	dec              *json.Decoder
-	pathBytes, nodes int // left
+	at               string // the root's path; errors show paths inside the document, without it
+	pathBytes, nodes int    // left
 }
+
+// shown is path as an error shows it: inside the document.
+func (r *treeReader) shown(path string) string { return shown(strings.TrimPrefix(path, r.at)) }
 
 // charge counts one node whose path is size bytes, before the path is built.
 func (r *treeReader) charge(size int) error {
@@ -92,12 +96,12 @@ func (r *treeReader) charge(size int) error {
 
 func (r *treeReader) read(path string, depth int) (*node, error) {
 	if depth > maxDepth {
-		return nil, fmt.Errorf("%s: nested deeper than %d levels", shown(path), maxDepth)
+		return nil, fmt.Errorf("%s: nested deeper than %d levels", r.shown(path), maxDepth)
 	}
 	dec := r.dec
 	tok, err := dec.Token()
 	if err != nil {
-		return nil, fmt.Errorf("%s: %v", shown(path), err)
+		return nil, fmt.Errorf("%s: %v", r.shown(path), err)
 	}
 	switch t := tok.(type) {
 	case json.Delim:
@@ -107,11 +111,11 @@ func (r *treeReader) read(path string, depth int) (*node, error) {
 			for dec.More() {
 				kt, err := dec.Token()
 				if err != nil {
-					return nil, fmt.Errorf("%s: %v", shown(path), err)
+					return nil, fmt.Errorf("%s: %v", r.shown(path), err)
 				}
 				k, _ := kt.(string)
 				if _, dup := n.obj[k]; dup {
-					return nil, fmt.Errorf("%s: key %q given twice", shown(path), k)
+					return nil, fmt.Errorf("%s: key %q given twice", r.shown(path), k)
 				}
 				ek := escapePointer(k)
 				if err := r.charge(len(path) + 1 + len(ek)); err != nil {
@@ -125,7 +129,7 @@ func (r *treeReader) read(path string, depth int) (*node, error) {
 				n.obj[k] = child
 			}
 			if _, err := dec.Token(); err != nil {
-				return nil, fmt.Errorf("%s: %v", shown(path), err)
+				return nil, fmt.Errorf("%s: %v", r.shown(path), err)
 			}
 			return n, nil
 		case '[':
@@ -142,7 +146,7 @@ func (r *treeReader) read(path string, depth int) (*node, error) {
 				n.arr = append(n.arr, child)
 			}
 			if _, err := dec.Token(); err != nil {
-				return nil, fmt.Errorf("%s: %v", shown(path), err)
+				return nil, fmt.Errorf("%s: %v", r.shown(path), err)
 			}
 			return n, nil
 		}
@@ -155,7 +159,7 @@ func (r *treeReader) read(path string, depth int) (*node, error) {
 	case nil:
 		return &node{path: path, kind: 'z'}, nil
 	}
-	return nil, fmt.Errorf("%s: unexpected %v", shown(path), tok)
+	return nil, fmt.Errorf("%s: unexpected %v", r.shown(path), tok)
 }
 
 func escapePointer(k string) string {
