@@ -746,7 +746,9 @@ type onlyAddrM struct{ m Matcher }
 // arrays too), or nothing at all (absent, null, "" or []: no address, so unlike other matchers it
 // matches an absent value). Each address's domain is lowercased before m sees it. A value it
 // can't read wholly as addresses (an object, a number, a malformed list, a name without an
-// address) doesn't match. At a multi-valued path every value must match.
+// address) doesn't match. At a multi-valued path every value must match. Since it matches an
+// absent value, it proves nothing of a task by itself: pair it with a check that the field is
+// there (Present) when a requirement must prove the work.
 //
 // For a guard, block what isn't only allowed addresses, one guard per recipients field:
 //

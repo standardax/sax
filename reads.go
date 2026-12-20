@@ -241,8 +241,8 @@ func (sp *setSpec) classes() (reads, proves string) {
 	if sp.exerciseAnswered() {
 		proves = stronger(proves, runfiles.ReadsExerciseAnswer)
 	}
-	if sp.verify && (proves == runfiles.ReadsResponse || proves == runfiles.ReadsAnswer) {
-		proves = sp.base // sax's own read of the state: a response there proves nothing alone
+	if sp.verify {
+		proves = weaker(proves, sp.base) // sax's own read of the state: nothing in it proves alone
 	}
 	return reads, proves
 }
