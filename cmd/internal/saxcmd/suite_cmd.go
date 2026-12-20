@@ -791,12 +791,11 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, l cmdLine
 	return code
 }
 
-// printFileFindings prints validate's findings in the files beside vendor.json, one a line, and
-// records each as an error finding for the new forms' output (outrec, only when it's asked for).
+// printFileFindings prints validate's findings in the files beside vendor.json, one a line (the
+// new forms' output reads them from config check's diagnostics, V-FOLDER).
 func printFileFindings(stdout io.Writer, fs saxconfig.Problems) {
 	for _, f := range fs {
 		fmt.Fprintf(stdout, "%s: %s\n", f.Path, f.Message)
-		measure.WriteRecord(outrec.Record{Kind: outrec.KindFinding, Item: &outrec.Item{State: "error", Where: f.Path, Message: f.Message}})
 	}
 }
 

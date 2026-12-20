@@ -310,7 +310,7 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 		return r.exit
 	}
 	warn := fmt.Sprintf("warning: sax couldn't build this command's result (%v): its output is printed as before", berr)
-	saveErrorEnvelope(line.shown, runFailure(r.exit, strings.TrimPrefix(warn, "warning: "), nil))
+	saveErrorEnvelope(line.shown, runFailure(max(r.exit, 1), strings.TrimPrefix(warn, "warning: "), nil)) // a run error exits nonzero
 	if asJSON {
 		warns := slices.Clone(notes)
 		if r.judged != nil {
@@ -347,6 +347,8 @@ func runDirect(cc contractCommand, line contractLine, notes []string, format str
 	}
 	if format == "json" {
 		res.Warnings = append(contractWarnings(notes, ""), res.Warnings...)
+	} else {
+		saveWithWarnings(res, contractWarnings(notes, ""))
 	}
 	return emitContract(res, format, line.verbose, entryTerm, os.Getenv, stdout, stderr)
 }

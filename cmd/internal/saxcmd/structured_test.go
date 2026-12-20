@@ -114,7 +114,8 @@ func TestCheckFolderNotRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := checkNotRun(dir, checkReport{StepsNotRun: []runfiles.StepNotRun{{Step: "pick", Reason: "-max-usd reached ($3.00 spent)"}}})
-	if len(rows) != 2 || rows[0].Runs != 2 || rows[0].Harness != "codex" || rows[1].Step != "pick" || rows[1].What != "pick" {
+	if len(rows) != 2 || rows[0].Runs != 2 || rows[0].Harness != "codex" || rows[0].Step != "keyed" || rows[0].What != "keyed use: use/x on codex: 2 runs" ||
+		rows[1].Step != "pick" || rows[1].What != "pick" {
 		t.Errorf("%+v", rows)
 	}
 	if g := failedGates([]runfiles.Gate{{Name: "docker", Status: "pass"}, {Name: "image", Status: "fail", Detail: "sax-proxy:1 missing"}}); len(g) != 1 || g[0] != "image: sax-proxy:1 missing" {

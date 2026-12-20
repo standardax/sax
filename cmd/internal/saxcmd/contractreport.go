@@ -346,7 +346,10 @@ func checkNotRun(dir string, cr checkReport) []clicontract.NotTested {
 			continue
 		}
 		rows, _ := selectionNotRun(&sel, func(string) bool { return true })
-		out = append(out, rows...)
+		for _, r := range rows {
+			r.What, r.Step = step+" "+r.What, step // the step's folder: a case may sit in two
+			out = append(out, r)
+		}
 	}
 	for _, s := range cr.StepsNotRun {
 		out = append(out, clicontract.NotTested{What: s.Step, Why: cmpOr(s.Reason, "not run"), Step: s.Step})
