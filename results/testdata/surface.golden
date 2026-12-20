@@ -626,6 +626,11 @@ type OutcomeJudge (comparable) struct
 	Model string `json:"model,omitempty"`
 	Pass bool `json:"pass"`
 	Graded bool `json:"graded"`
+type PartVote (not comparable) struct
+	Answer string `json:"answer"`
+	Cites []string `json:"cites,omitempty"`
+	Why string `json:"why,omitempty"`
+	Invalid string `json:"invalid,omitempty"`
 type PassCount (comparable) struct
 	Harness string `json:"harness"`
 	Mode string `json:"mode,omitempty"`
@@ -922,6 +927,14 @@ type ReadyChecksCounts (comparable) struct
 	Docs ReadyCheckCounts `json:"docs"`
 	Request ReadyCheckCounts `json:"request"`
 	AuthWall ReadyCheckCounts `json:"auth_wall"`
+type ReadyJudgeRun (not comparable) struct
+	Protocol string `json:"protocol"`
+	PackSHA256 string `json:"pack_sha256"`
+	RubricSHA256 string `json:"rubric_sha256"`
+	Model string `json:"model,omitempty"`
+	Parts []string `json:"parts"`
+	Samples []Sample `json:"samples"`
+	Skipped string `json:"skipped,omitempty"`
 type ReadyPart (not comparable) struct
 	Part string `json:"part"`
 	Result string `json:"result"`
@@ -1183,6 +1196,7 @@ type Sample (not comparable) struct
 	Confidence *float64 `json:"confidence,omitempty"`
 	Escalated bool `json:"escalated,omitempty"`
 	Outage bool `json:"outage,omitempty"`
+	Parts map[string]PartVote `json:"parts,omitempty"`
 type Search (not comparable) struct
 	embedded Event Event
 	Query string `json:"query"`
@@ -1552,6 +1566,7 @@ type Verdict (not comparable) struct
 	Keyless bool `json:"keyless,omitempty"`
 	ReadyUpToAuth *Readiness `json:"ready_up_to_auth,omitempty"`
 	NoProvingCheck bool `json:"no_proving_check,omitempty"`
+	ReadyJudgeRuns []ReadyJudgeRun `json:"ready_judge_runs,omitempty"`
 	ProcessBasis string `json:"process_basis,omitempty"`
 	Process *ProcessCompare `json:"process,omitempty"`
 	method (T) MarshalJSON() ([]byte, error)
