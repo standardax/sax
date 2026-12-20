@@ -305,7 +305,7 @@ func TestWalkUnreadable(t *testing.T) {
 func TestOutcomeOf(t *testing.T) {
 	v := &Verdict{Assertions: []Assertion{
 		{Kind: "require", Description: "It prints the title.", Group: []string{"outcome"}, Applied: true, Pass: true, Holds: true,
-			Reads: "judge", Source: "judged", Role: "decides", Judge: &verdict.JudgeRun{Model: "m"}},
+			Reads: "judge", Source: "judged", Role: "decides", Judge: &verdict.JudgeRun{Model: "m"}, Proves: true},
 	}}
 	o := OutcomeOf(Run{Dir: "use/x/codex/0", Verdict: v})
 	if o.Verdict != "passed" || o.Outcome != "passed" || o.DecidedBy != "judge" || o.OutcomeChecked || o.Judge == nil {
@@ -319,6 +319,34 @@ func TestOutcomeOf(t *testing.T) {
 	outs := []RunOutcome{o, fail}
 	if cal := Calibrate(outs, map[string]string{"use/x/codex/0": "pass", "use/x/codex/1": "fail"}); len(cal) != 1 || !cal[0].Calibrated || !outs[0].OutcomeChecked {
 		t.Errorf("%+v %+v", cal, outs)
+	}
+}
+
+// A run that isn't graded never reads "failed": its verdict is its state (void, not graded), from
+// the record when there is one, else the verdict's saved state; a run not judged is void when its
+// record is incomplete, else not graded.
+func TestOutcomeOfUngraded(t *testing.T) {
+	held := []Assertion{{Kind: "require", Applied: true, Pass: true, Holds: true, Role: "decides", Proves: true}}
+	for _, tc := range []struct {
+		name string
+		r    Run
+		want string
+	}{
+		{"keyless", Run{Record: &Record{Case: "use/x"}, Verdict: &Verdict{Keyless: true, Assertions: held}}, "not_graded"},
+		{"nothing proved", Run{Record: &Record{Case: "use/x"}, Verdict: &Verdict{Assertions: []Assertion{{Kind: "require", Applied: true, Pass: true, Holds: true}}}}, "not_graded"},
+		{"incomplete record", Run{Record: &Record{Case: "use/x", Incomplete: "timeout"}, Verdict: &Verdict{Assertions: held}}, "void"},
+		{"a saved void, no record", Run{Verdict: &Verdict{State: verdict.StateVoid, Assertions: held}}, "void"},
+		{"not judged", Run{Record: &Record{Case: "use/x"}}, "not_graded"},
+		{"not judged, incomplete", Run{Record: &Record{Case: "use/x", Incomplete: "timeout"}}, "void"},
+		{"failed", Run{Record: &Record{Case: "use/x"}, Verdict: &Verdict{Assertions: []Assertion{{Kind: "require", Applied: true, Role: "decides", Proves: true}}}}, "failed"},
+		{"passed", Run{Record: &Record{Case: "use/x"}, Verdict: &Verdict{Assertions: held}}, "passed"},
+	} {
+		if got := OutcomeOf(tc.r).Verdict; got != tc.want {
+			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)
+		}
+		if g := tc.r.Graded(); g != (tc.want == "passed" || tc.want == "failed") {
+			t.Errorf("%s: graded %v", tc.name, g)
+		}
 	}
 }
 

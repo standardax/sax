@@ -231,7 +231,10 @@ func (r *Record) answerOf(q Request) bool { return r.answerOfStatus(q, false) }
 func (r *Record) answerOfStatus(q Request, expected bool) bool {
 	ok2xx := q.Status >= 200 && q.Status < 300
 	declared := expected && q.Status >= 400 && q.Status < 500 && !refusalStatus(q.Status) && r.expectedError(q)
-	if r == nil || q.URL == nil || (q.URL.Scheme != "https" && q.URL.Scheme != "http") || !ok2xx && !declared || q.Blocked != "" || q.Refused != "" || q.replayed {
+	if r == nil || q.URL == nil || (q.URL.Scheme != "https" && q.URL.Scheme != "http") || !ok2xx && !declared || q.Blocked != "" || q.Refused != "" || q.replayed ||
+		q.Method == "CONNECT" || q.Lookup != "" || ok2xx && q.GraphQL != nil && q.GraphQL.Errors != nil {
+		// A CONNECT row is the proxy's tunnel, never the API's answer; a GraphQL answer carrying
+		// errors isn't the answer OK() keeps either.
 		return false
 	}
 	switch q.Source {
@@ -266,7 +269,7 @@ func refusalStatus(status int) bool {
 // block, no refusal of sax's, a host it could look up, not its own 502), and no recording, shim
 // or CDN's edge answered in the vendor's place. A status alone never says so.
 func vendorAnswered(q Request) bool {
-	return q.Status != 0 && q.Blocked == "" && q.Refused == "" && q.Lookup == "" && !q.replayed && !edgeMarked(q) &&
+	return q.Status != 0 && q.Method != "CONNECT" && q.Blocked == "" && q.Refused == "" && q.Lookup == "" && !q.replayed && !edgeMarked(q) &&
 		!(q.Status == 502 && string(q.RespBody) == rec.BadGatewayBody)
 }
 

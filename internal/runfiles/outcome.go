@@ -90,6 +90,20 @@ func ProvingReads(c string, oneOff bool) bool {
 }
 
 // Outcome results (RunOutcome.Verdict, RunOutcome.Outcome).
+// OutcomeVerdictOf is RunOutcome.Verdict for a run's settled state: "passed" for pass, "failed"
+// for fail, else the state itself ("void", "not_graded", "no_verdict"); "not_graded" for none.
+func OutcomeVerdictOf(state string) string {
+	switch state {
+	case verdict.StatePass:
+		return OutcomePassed
+	case verdict.StateFail:
+		return OutcomeFailed
+	case "":
+		return verdict.StateNotGraded
+	}
+	return state
+}
+
 const (
 	OutcomePassed        = "passed"
 	OutcomeFailed        = "failed"

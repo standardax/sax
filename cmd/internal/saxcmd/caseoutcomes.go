@@ -20,8 +20,11 @@ type caseOutcomes struct {
 	Calibration []Calibration `json:"calibration,omitempty"`
 	// Incomplete counts the runs of cases with an outcome check left out: incomplete runs neither
 	// pass nor fail, so they neither count nor calibrate.
-	Incomplete int      `json:"incomplete,omitempty"`
-	Warnings   []string `json:"warnings,omitempty"`
+	Incomplete int `json:"incomplete,omitempty"`
+	// Ungraded counts the complete runs left out because their settled state is neither pass nor
+	// fail (void, not graded): they neither count nor calibrate either.
+	Ungraded int      `json:"ungraded,omitempty"`
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // outcomesFlags are the outcomes command's flags.
@@ -87,6 +90,10 @@ func readCaseOutcomes(runDir string) (caseOutcomes, error) {
 			out.Incomplete++
 			continue
 		}
+		if !r.Graded() {
+			out.Ungraded++
+			continue
+		}
 		o := results.OutcomeOf(r)
 		if rel, err := filepath.Rel(runDir, r.Dir); err == nil {
 			o.Dir = filepath.ToSlash(rel)
@@ -131,6 +138,9 @@ func printCaseOutcomes(w io.Writer, out caseOutcomes) {
 	}
 	if out.Incomplete > 0 {
 		fmt.Fprintf(w, "%d incomplete runs left out\n", out.Incomplete)
+	}
+	if out.Ungraded > 0 {
+		fmt.Fprintf(w, "%d runs neither passed nor failed (void or not graded), left out\n", out.Ungraded)
 	}
 	for _, c := range out.Calibration {
 		how := "uncalibrated"

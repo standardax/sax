@@ -12,8 +12,9 @@ go run ./cmd/<suite> test -case use/extract-invoice -wording keyless -keyless -n
 ## What a keyless run measures
 
 A keyless run is **not graded** (its verdict's `state` is `not_graded`): it has no working key, so nothing it does
-can prove the task was done. Its checks and metrics stand, and a deciding check that fails still fails it (a key
-left in the workspace).
+can prove the task was done, and a requirement it misses (it stopped at your API's 401) isn't a finding. Its checks
+and metrics stand, and what it did still fails it: a violated `Never` (a key left in the workspace), a check that
+panicked, or the attempt's request cap.
 
 The agent's **first attempt** at each endpoint: the choices it made before your API could answer.
 [`checks.FirstRequests`](#first-request-measures) reads them from the record, in keyless and keyed runs alike:
@@ -30,7 +31,7 @@ The agent's **first attempt** at each endpoint: the choices it made before your 
 **What it doesn't measure:** anything after the first 401: retries, reading error bodies, multi-step flows (an
 upload, then an extract on the upload's ID), whether the result is right. An OAuth client-credentials flow stops at
 the token request: the API calls behind it never happen. Grade those with a key. Your case's own requirements will
-fail in a keyless run; that verdict isn't a finding. `r.Keyless()` tells a Check which kind of run it reads: branch
+fail in a keyless run; the run settles `not_graded`, not `fail`. `r.Keyless()` tells a Check which kind of run it reads: branch
 on it with `t.Branch(sax.Custom("a keyless run", func(r *sax.Record) bool { return r.Keyless() }), ...)`, or record
 it as a metric.
 

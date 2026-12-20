@@ -37,6 +37,7 @@ import (
 
 	"github.com/standardax/sax/internal/optin"
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -774,8 +775,11 @@ func Accept(w io.Writer, in AcceptInput) error {
 	if err := json.Unmarshal(vb, &v); err != nil {
 		return fmt.Errorf("verdict.json: %w", err)
 	}
-	if !v.Passed() {
-		return fmt.Errorf("run %s didn't pass: a reference must pass (fix the case or review another run)", r.RunID)
+	if v.State == "" {
+		verdict.Settle(&v, runfiles.Facts(&r))
+	}
+	if !v.SettledPass() {
+		return fmt.Errorf("run %s didn't pass (%s): a reference must pass (fix the case or review another run)", r.RunID, cmp.Or(v.StateWhy, v.State))
 	}
 	hash, basis, err := in.Hash()
 	if err != nil {
@@ -788,8 +792,11 @@ func Accept(w io.Writer, in AcceptInput) error {
 	if err != nil {
 		return fmt.Errorf("judging run %s again with the current Check: %w", r.RunID, err)
 	}
-	if !v2.Passed() {
-		return fmt.Errorf("run %s doesn't pass the current Check (judged again; see its verdict.json): a reference must pass", r.RunID)
+	if v2.State == "" {
+		verdict.Settle(&v2, runfiles.Facts(&r))
+	}
+	if !v2.SettledPass() {
+		return fmt.Errorf("run %s doesn't pass the current Check (judged again: %s; see its verdict.json): a reference must pass", r.RunID, cmp.Or(v2.StateWhy, v2.State))
 	}
 	fmt.Fprintf(w, "judged run %s again with the current Check: it passes\n", r.RunID)
 	l, err := Read(suiteDir)

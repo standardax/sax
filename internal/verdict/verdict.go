@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"strings"
 )
 
@@ -232,6 +233,11 @@ type Assertion struct {
 	// judge may have chosen the arm.
 	BranchBasis string `json:"branch_basis,omitempty"`
 
+	// Errored: the assertion failed because its check errored (it panicked, or sax saw the run
+	// fail: Group RunFailureGroup), not on its answer. Such an assertion decides whatever the
+	// suite's Verdicts, and fails a keyless run too.
+	Errored bool `json:"errored,omitempty"`
+
 	// Undecided: a judged assertion with no verdict (the judge couldn't be parsed or reached,
 	// samples split evenly, or no judge was available: NotJudged). Holds and Pass are false.
 	Undecided bool `json:"undecided,omitempty"`
@@ -348,6 +354,19 @@ type Metric struct {
 // Decides reports whether the assertion counts toward the run's verdict.
 func (a Assertion) Decides() bool { return a.Role != RoleAdvises }
 
+// PanicReason starts the Reason of an assertion whose check panicked; RunFailureGroup is the Group
+// of the assertions a run's failures make (what sax saw fail the run whatever its Check found).
+const (
+	PanicReason     = "the assertion panicked: "
+	RunFailureGroup = "the run"
+)
+
+// errored reports whether a failed because its check errored: Errored, or, in a verdict written
+// before it was kept, a panic's Reason or a run failure's Group.
+func (a Assertion) errored() bool {
+	return a.Errored || strings.HasPrefix(a.Reason, PanicReason) || slices.Equal(a.Group, []string{RunFailureGroup})
+}
+
 // Judged reports whether a model graded (or was to grade) the assertion.
 func (a Assertion) Judged() bool { return a.Source == SourceJudged }
 
@@ -367,6 +386,20 @@ func (r Run) Passed() bool {
 		}
 	}
 	return true
+}
+
+// SettledPass reports whether the run passed by its settled state (Settle): its State when it has
+// one; else a copy settled against no record facts (a schema-4 verdict by the old rule). Unlike
+// Passed, which reads the assertions alone, a run not graded (keyless, nothing proved), void, or
+// failed for never using its key or asking for it doesn't pass.
+func (r Run) SettledPass() bool {
+	if r.State != "" {
+		return r.State == StatePass
+	}
+	cp := r
+	cp.Faults = slices.Clone(r.Faults)
+	Settle(&cp, RecordFacts{})
+	return cp.State == StatePass
 }
 
 // StoppedUSD is rec.Record.Stopped for a run its case's spend limit (Limits.USD) stopped, and
@@ -406,6 +439,12 @@ const (
 // (rec.Record.Stopped, Incomplete, Unobserved).
 func CutAfterPass(stopped, incomplete string, unobserved bool, v *Run) bool {
 	if stopped != StoppedUSD || !strings.HasPrefix(incomplete, spentPastUSD) || unobserved || v == nil || v.Incomplete != "" {
+		return false
+	}
+	// A run whose facts already keep it from passing (it never used its key, asked for it, failed
+	// the exercise, lacks evidence, is keyless, a pick, or passed its request cap) didn't pass
+	// before the stop: the limit stopped it before anything proved the task (void, model cap).
+	if v.NoKeyedCall != "" || v.AskedForKey != "" || v.ExerciseFailed != "" || v.MissingEvidence != "" || v.Keyless || v.Pick || v.RequestCap != "" {
 		return false
 	}
 	required := false

@@ -1315,12 +1315,12 @@ func (st *judgeState) verdict(canDecide bool) verdict.Run {
 			// A panic is the check failing, not the assertion's answer: it decides whatever the
 			// suite's Verdicts, so an advisory role can't turn a crash into a pass. No setting
 			// gave it that role.
-			va.Holds, va.Pass, va.Role, va.RoleBy = false, false, verdict.RoleDecides, ""
-			va.Reason = "the assertion panicked: " + r.out.panicked
+			va.Holds, va.Pass, va.Role, va.RoleBy, va.Errored = false, false, verdict.RoleDecides, "", true
+			va.Reason = verdict.PanicReason + r.out.panicked
 		}
 		if r.applied && r.out.failed != "" {
 			// Like a panic, it decides whatever the suite's Verdicts.
-			va.Holds, va.Pass, va.Role, va.RoleBy = false, false, verdict.RoleDecides, ""
+			va.Holds, va.Pass, va.Role, va.RoleBy, va.Errored = false, false, verdict.RoleDecides, "", true
 			va.Reason = r.out.failed
 		}
 		if r.applied && r.out.undecided {
@@ -1647,7 +1647,7 @@ func judge(r *Record, c Case, bls []baseline, codeRole, judgeRole Role) *judgeSt
 
 // runFailureGroup is the group of the assertions a run's failures make (rec.Record.Failures):
 // what sax saw fail the run whatever its Check found.
-const runFailureGroup = "the run"
+const runFailureGroup = verdict.RunFailureGroup
 
 // roles are the suite's Verdicts (zero, Decide, for none).
 func (s *Suite) roles() (codeRole, judgeRole Role) {
@@ -1806,6 +1806,11 @@ func (r *Record) judgeOutcome(spec *judgeSpec) outcome {
 	stakes := r.stakes
 	stakes.Cut = len(cuts) > 0
 	j := r.judge.Grade(ctx, spec.rubric, shared+files, spec.cfg.samples, stakes)
+	// An outage that kept the samples from a majority is sax's side, as for criteria: a deciding
+	// judge's voids the run rather than failing it. Read before a cut can turn an answer undecided.
+	if why, down := judgeDown(j.Samples); j.Undecided && down && r.stakes.Deciding && r.judgeOutage == "" {
+		r.judgeOutage = why
+	}
 	if stakes.FailsWhen && !j.Pass && !j.Undecided {
 		if files == "" && slices.Contains(j.Sections, "files") {
 			j.SectionsKnown = false // a section this bundle doesn't have: read as resting on every one

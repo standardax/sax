@@ -49,6 +49,16 @@ func TestSettleRules(t *testing.T) {
 		{"past the request cap after a guard", Run{RequestCap: "4 refused at 200", Faults: []Fault{guard}}, RecordFacts{}, StateVoid, "setup/guard"},
 		{"keyless", Run{Keyless: true, Assertions: []Assertion{req("a", true, true)}}, RecordFacts{}, StateNotGraded, "keyless"},
 		{"keyless leak", Run{Keyless: true, Assertions: []Assertion{{Kind: "never", Name: "no key left", Applied: true, Holds: true}}}, RecordFacts{}, StateFail, "no key left"},
+		{"keyless, a requirement failed (stopped at the 401)", Run{Keyless: true, Assertions: []Assertion{req("a", false, true)}}, RecordFacts{}, StateNotGraded, "needs a working key"},
+		{"keyless, the exercise failed", Run{Keyless: true, ExerciseFailed: "401", Assertions: []Assertion{req("a", true, false)}}, RecordFacts{}, StateNotGraded, "keyless"},
+		{"keyless, a failed requirement and a broken never", Run{Keyless: true, Assertions: []Assertion{req("a", false, true), {Kind: "never", Name: "no key left", Applied: true, Holds: true}}}, RecordFacts{}, StateFail, "no key left"},
+		{"keyless, a check that panicked", Run{Keyless: true, Assertions: []Assertion{{Kind: "require", Name: "p", Applied: true, Errored: true}}}, RecordFacts{}, StateFail, "p"},
+		{"keyless, an old verdict's panic", Run{Keyless: true, Assertions: []Assertion{{Kind: "require", Name: "p", Applied: true, Reason: PanicReason + "x"}}}, RecordFacts{}, StateFail, "p"},
+		{"keyless, a run failure", Run{Keyless: true, Assertions: []Assertion{{Kind: "require", Name: "f", Applied: true, Group: []string{RunFailureGroup}}}}, RecordFacts{}, StateFail, "f"},
+		{"keyless, past the request cap", Run{Keyless: true, RequestCap: "4 refused at 200"}, RecordFacts{}, StateFail, "request cap"},
+		{"keyless, a guard voids its failure", Run{Keyless: true, Faults: []Fault{guard}, Assertions: []Assertion{req("a", false, true)}}, RecordFacts{}, StateVoid, "setup/guard"},
+		{"cut, never used the key", Run{NoKeyedCall: "acme", Assertions: []Assertion{req("a", true, false)}}, usd, StateVoid, "setup/model cap"},
+		{"cut, keyless", Run{Keyless: true, Assertions: []Assertion{req("a", true, true)}}, usd, StateVoid, "setup/model cap"},
 		{"nothing decided", Run{Incomplete: "nothing decided"}, RecordFacts{}, StateNotGraded, ""},
 		{"save failed", Run{Assertions: []Assertion{req("a", true, true)}}, RecordFacts{SaveFailed: true}, StateVoid, "infra/record"},
 		{"a schema-4 pass", Run{SchemaVersion: 4, Assertions: []Assertion{req("a", true, false)}}, RecordFacts{}, StatePass, "before 0.2.11"},
@@ -106,5 +116,30 @@ func TestSettleVoidsAlone(t *testing.T) {
 	}
 	if f, _ := PrimaryVoid([]Fault{{Subkind: "from a newer sax", Effect: FaultVoid}, {Subkind: SubGuard, Effect: FaultVoid}}); f.Subkind != SubGuard {
 		t.Errorf("an unknown subkind ranked first: %+v", f)
+	}
+}
+
+// SettledPass is the settled state's pass: a run Passed() alone would call passed (its assertions
+// held) isn't one when it's keyless, proved nothing, never used its key or asked for it.
+func TestSettledPass(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		v    Run
+		want bool
+	}{
+		{"proved", Run{Assertions: []Assertion{req("a", true, true)}}, true},
+		{"nothing proved", Run{Assertions: []Assertion{req("a", true, false)}}, false},
+		{"keyless", Run{Keyless: true, Assertions: []Assertion{req("a", true, true)}}, false},
+		{"no keyed call", Run{NoKeyedCall: "acme", Assertions: []Assertion{req("a", true, true)}}, false},
+		{"asked for the key", Run{AskedForKey: "acme", Assertions: []Assertion{req("a", true, true)}}, false},
+		{"a saved state wins", Run{State: StateNotGraded, Assertions: []Assertion{req("a", true, true)}}, false},
+		{"a schema-4 pass", Run{SchemaVersion: 4, Assertions: []Assertion{req("a", true, false)}}, true},
+	} {
+		if !tc.v.Passed() && tc.want {
+			t.Fatalf("%s: the case is wrong", tc.name)
+		}
+		if got := tc.v.SettledPass(); got != tc.want {
+			t.Errorf("%s: SettledPass %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

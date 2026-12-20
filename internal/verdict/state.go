@@ -149,6 +149,15 @@ func settle(v *Run, rf RecordFacts, cut bool) (state, why string) {
 		if f, ok := PrimaryVoid(v.Faults); ok {
 			return StateVoid, "void (" + f.Kind + "/" + f.Subkind + "): " + failWhy + ", after " + f.Note
 		}
+		// 6a. A keyless run has no working key, so a requirement it missed isn't a finding: it is
+		// not graded. Only what it did fails it: a violated never (a key left in the workspace), a
+		// check that errored, or the request cap.
+		if v.Keyless {
+			if why, fails := keylessFailure(fl); fails {
+				return StateFail, why
+			}
+			return StateNotGraded, "a keyless run: not graded in this version (" + failWhy + ", which needs a working key)"
+		}
 		return failed, failWhy
 	}
 	// 6b. Nothing failed, but sax's own side failed the exercise, a verify read or the evidence
@@ -212,6 +221,20 @@ func Failing(v *Run) Failures {
 		}
 	}
 	return f
+}
+
+// keylessFailure is what fails a keyless run of what fails it (fl): the request cap, a violated
+// never, or a deciding assertion that errored (Assertion.Errored); the first, with why.
+func keylessFailure(fl Failures) (string, bool) {
+	if fl.RequestCap {
+		return "the agent made more requests with the run's credentials than the attempt's request cap allows", true
+	}
+	for _, a := range fl.Assertions {
+		if a.Kind == "never" && a.Holds && !a.Undecided || a.errored() {
+			return "a deciding check failed: " + cmpName(a), true
+		}
+	}
+	return "", false
 }
 
 // settleLegacy is a schema-4 verdict's state: pass or fail by the old rule (every applied

@@ -722,14 +722,20 @@ func sortedKeysOf[V any](m map[string]V) []string {
 // judgeFacts sets v's facts from the evidence judge: whether its model is the agent's (a fresh
 // conversation removes shared context, not shared blind spots), and an outage as sax's fault.
 func judgeFacts(r *Record, v *verdict.Run) {
-	if r == nil || !r.criteriaRan || r.judge == nil {
+	if r == nil || r.judge == nil {
 		return
 	}
-	v.JudgeSameModel = sameModel(r.judge.ForEvidence().Model(), r.r.Harness.Model)
-	v.JudgeRuns = append(v.JudgeRuns, r.evidenceRuns...)
+	if r.criteriaRan {
+		v.JudgeSameModel = sameModel(r.judge.ForEvidence().Model(), r.r.Harness.Model)
+		v.JudgeRuns = append(v.JudgeRuns, r.evidenceRuns...)
+	}
 	if r.judgeOutage != "" {
+		who := "the judge"
+		if r.criteriaRan {
+			who = "the evidence judge"
+		}
 		v.Faults = append(v.Faults, verdict.Fault{Kind: verdict.FaultInfra, Subkind: verdict.SubJudge, Effect: verdict.FaultVoid,
-			Note: "the evidence judge couldn't be reached: " + r.judgeOutage})
+			Note: who + " couldn't be reached: " + r.judgeOutage})
 	}
 }
 

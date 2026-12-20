@@ -31,11 +31,13 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
      (`no_keyed_call`). A call that ended in an error the case declares (`expect_errors`) counts only when a proving
      fact that held names it as a witness (the deliberate rejection the task asks for); when such calls were the only
      keyed ones answered, `no_keyed_call_expected` is true and the attempt isn't counted `unreached`.
-  6. **`fail`**: a keyed run whose final reply asks for a credential the case gave it (`asked_for_key`).
+  6. **`fail`**: a keyed run whose final reply asks for a credential the case gave it and that the agent never got
+     an answer with (`asked_for_key`). An offer or a question about something else ("Would you like me to…",
+     "Should I rotate the token?") asks for nothing.
   7. **`void`** in place of a failure from 3 to 6 when the run shows a fault of the test's own (`faults` with
      `effect: "void"`): a guard that protects the account blocked the agent, the vendor spend cap refused a
      request, a 429 of our own load caused the failure ([rate limits](#rate-limits); `setup/rate limit`), the proxy couldn't swap a stand-in key where it was declared, the vendor answered 401 or 403 to one of the agent's own requests to the product's hosts that carried a stand-in key the proxy didn't swap (a 401 to a second copy in a place `Placement` doesn't name, beside one where it does; or placed as `Placement` says on a host outside the key's scope, when the key never worked in scope, in the agent's calls or the exercised app's), unless a request of the agent's (or the exercised app's) with that method and path was answered 2xx or was judged with the real key alone, and unless a CDN's mitigation header or plain `error code: N` answer shows the edge refused it, a stand-in key lacks a declared prefix over 16 characters (`PlaceholderPrefix`, `key_prefix`) though the real key had it (the stand-in keeps the prefix's separators in place, and the record doesn't list it in `prefix_unfit`) and no call carrying it worked: an SDK refused or misread its format (all three `setup/stand-in key`, never in a keyless run), sax refused a response it couldn't
-     read, the agent's client rejected sax's certificate and never reached the API, sax killed the program a
+     read, the agent's client rejected sax's certificate and never reached the API (no request of its own there got a server's answer: the proxy's CONNECT rows, blocks, refusals, failed lookups and 502s aren't answers), sax killed the program a
      deciding check read (the deliverable's last run, or a process a `processes` check with `exit` read) while the
      agent's turn ran (`setup/process killed`), a turn carried a template action unrendered, `fix`'s cassette answered
      a URL off the product's hosts and docs root that the agent read again at least twice more with its first answer
@@ -45,7 +47,9 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
   8. **`not_graded`**: a keyless run, a run whose deciding check no judge graded (offline grading without a judge's
      key), and any run in which no deciding requirement that proves the task applied and
      held ([what proves a task](../check/config-suites.md#what-proves-a-task)), a verdict that decided nothing
-     included.
+     included. A keyless run that fails by 4 or 7 (a requirement it missed: it had no working key) is `not_graded`
+     too, unless the fault of the test's own voids it first; it fails only past the request cap, on a violated
+     `never` (a key left in the workspace), or a check that panicked or that the run's failure decided.
   9. **`pass`** otherwise.
 - **Passed** (`results.Run.Passed`, verdict.json's `passed`): the state is `pass`. Pass rates are pass over pass and
   fail; `report` counts not graded and void runs apart, void by its fault's kind. A verdict.json written before
