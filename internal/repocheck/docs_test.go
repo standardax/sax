@@ -156,7 +156,37 @@ func stdPackages(t *testing.T) []string {
 	return ps
 }
 
-// TestDocs: every relative link (and its #anchor) resolves, every sax.X, saxtest.X, checks.X,
+// rawMain is the prefix of a raw link to a file on main: the skills loaded from a URL link this way.
+const rawMain = "https://raw.githubusercontent.com/standardax/sax/main/"
+
+// TestSkillLinksAbsolute: the sax skill is loaded from a URL, where a relative link resolves against that URL, not
+// the repository, so its files link only absolutely (rawMain) or within the page (#anchor).
+func TestSkillLinksAbsolute(t *testing.T) {
+	chdirRoot(t)
+	files, err := filepath.Glob("skills/sax/*.md")
+	if err != nil || len(files) < 5 {
+		t.Fatalf("found %d skill files (%v)", len(files), err)
+	}
+	for _, name := range files {
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range mdLink.FindAllStringSubmatch(fence.ReplaceAllString(string(b), ""), -1) {
+			switch {
+			case !strings.Contains(m[1], "://") && !strings.HasPrefix(m[1], "#"):
+				t.Errorf("%s links to %s: link with %s<path> so it resolves from a URL", name, m[1], rawMain)
+			case (strings.Contains(m[1], "github.com/standardax/sax/") || strings.Contains(m[1], "githubusercontent.com/standardax/sax/")) &&
+				!strings.HasPrefix(m[1], rawMain):
+				t.Errorf("%s links to %s: link sax's own files with %s<path>, which TestDocs checks", name, m[1], rawMain)
+			case m[1] == rawMain || strings.HasPrefix(m[1], rawMain+"#"):
+				t.Errorf("%s links to %s: name a file", name, m[1])
+			}
+		}
+	}
+}
+
+// TestDocs: every relative or raw-main link (and its #anchor) resolves, every sax.X, saxtest.X, checks.X,
 // results.X, checkconfig.X and scan.X names an exported identifier, every method a recipe calls exists on
 // some sax type, every "go run ./cmd/<suite> <command>" is one of Main's commands, and the routers
 // keep to their word budgets.
@@ -200,13 +230,23 @@ func TestDocs(t *testing.T) {
 		text := string(b)
 		for _, m := range mdLink.FindAllStringSubmatch(fence.ReplaceAllString(text, ""), -1) {
 			target := m[1]
-			if strings.Contains(target, "://") || strings.HasPrefix(target, "mailto:") {
+			dir := filepath.Dir(name)
+			if rel, ok := strings.CutPrefix(target, rawMain); ok {
+				target, dir = rel, "." // a raw link to main: checked as a path from the repository's root
+				if f, _, _ := strings.Cut(rel, "#"); filepath.Clean(f) != f || strings.HasPrefix(f, "..") {
+					t.Errorf("%s links to %s: a raw link names a file inside the repository, with no . or ..", name, m[1])
+					continue
+				} else if st, err := os.Stat(f); err == nil && st.IsDir() {
+					t.Errorf("%s links to %s: a raw link to a folder is a 404; name a file", name, m[1])
+					continue
+				}
+			} else if strings.Contains(target, "://") || strings.HasPrefix(target, "mailto:") {
 				continue
 			}
 			file, frag, _ := strings.Cut(target, "#")
 			path := name
 			if file != "" {
-				path = filepath.ToSlash(filepath.Join(filepath.Dir(name), file))
+				path = filepath.ToSlash(filepath.Join(dir, file))
 				if _, err := os.Stat(path); err != nil {
 					t.Errorf("%s links to %s, which doesn't exist", name, target)
 					continue
