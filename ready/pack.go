@@ -577,9 +577,9 @@ func (b *packBuilder) auth(it *item) *PackAuth {
 	}
 	pa := &PackAuth{Declared: placement}
 	if v := h.Get("Authorization"); v != "" {
-		pa.Scheme, _, _ = strings.Cut(strings.TrimSpace(v), " ")
-		if len(pa.Scheme) > 20 {
-			pa.Scheme = "" // a bare token, no scheme word
+		// Only a scheme word followed by credentials: a bare token (no space) is never shown.
+		if word, rest, ok := strings.Cut(strings.TrimSpace(v), " "); ok && strings.TrimSpace(rest) != "" && schemeRE.MatchString(word) {
+			pa.Scheme = word
 		}
 	}
 	for name, vs := range h {
@@ -824,6 +824,9 @@ func packFieldNames(body []byte, contentType string) []string {
 	sort.Strings(out)
 	return slices.Compact(out)
 }
+
+// schemeRE is an Authorization scheme's word (Bearer, Basic, Token, ApiKey).
+var schemeRE = regexp.MustCompile(`^[A-Za-z][A-Za-z-]{1,15}$`)
 
 // partNameRE is a multipart part's name.
 var partNameRE = regexp.MustCompile(`name="([^"]{1,100})"`)

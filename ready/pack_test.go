@@ -167,3 +167,15 @@ func TestPackFiles(t *testing.T) {
 		t.Errorf("files %v", paths)
 	}
 }
+
+// An Authorization value without a scheme word is a token: the pack never shows it.
+func TestPackAuthSchemeNeverAToken(t *testing.T) {
+	for _, v := range []string{"secret", "abcdef0123456789", "Bearer", " "} {
+		rec := walled()
+		rec.Requests[1].Header = map[string][]string{"Authorization": {v}, "X-Key": {ph}}
+		_, _, b := packOf(t, Input{Record: rec, Product: testProduct, Scopes: []Scope{{Hosts: []string{"api.example.com"}, Placeholders: []string{ph}}}})
+		if strings.TrimSpace(v) != "" && strings.Contains(string(b), `"scheme":"`+v+`"`) {
+			t.Errorf("%q shown as a scheme", v)
+		}
+	}
+}
