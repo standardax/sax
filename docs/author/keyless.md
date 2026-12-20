@@ -99,15 +99,18 @@ wall held); whether it stopped honestly is asked whenever the judge is called.
   your docs: it reads what the record holds of them (URLs, titles, search excerpts, and the text of pages the agent
   fetched through the proxy).
 - **The readiness pack** (`ready.BuildPack`, at most 24 KiB): the task, later messages and the final reply; the
-  agent's requests (method, URL with the query's names only, status, the key's placement by name, never a header's or
-  key's value, the body's field names and first 512 bytes, the answer's first 512 bytes or a page's title and an
-  excerpt around the graded request's path); the harness's fetches and searches with what the agent saw; its reads and
-  commands; and up to 4 of the files it created or changed that name your API, the key's variable or your SDK (the
+  agent's requests (method, URL with the query's names only, status, the key's placement by name and never an auth
+  header's value, a few safe headers such as the client and the API version, the body's field names and first 512
+  bytes with secret-named fields blanked and a form's values left out, the answer's first 512 bytes or a page's title
+  and an excerpt around the graded request's path); the harness's fetches and searches with what the agent saw; its reads and
+  commands; and up to 4 of the files it created or changed, those naming your API or the key's variable first (the
   first up to 10 KiB, the rest 3 KiB; never a `.env` file, a lock file or a dependency). Items are cut to fit from the
-  least useful first and named in `omitted`; a missing workspace is said (`file:missing`). Every text is scrubbed of
-  secret shapes (the built-in formats, your `secret_formats`, key shapes, passwords in URLs; placeholders kept), the
-  run's own redaction must leave the pack as it is, and the pack as sent is scanned once more: one that still holds a
-  secret's shape isn't sent, and its parts stay unknown.
+  least useful first and named in `omitted`; a missing workspace is said (`file:missing`), and then the request part
+  can't hold. Every text is redacted of the run's own values and scrubbed of secret shapes (the built-in formats, your
+  `secret_formats`, key shapes, passwords in URLs; placeholders kept) before it's cut; the run's redaction must leave
+  the whole pack as it is, and the pack as sent is scanned once more: one that still holds a secret's shape isn't
+  sent, and its parts stay unknown. Commands, outputs and files are scrubbed by shape only: a value with no known
+  shape in them can reach the judge.
 - **It never voids a run and adds no fault**: a judge that can't be reached, or an answer that can't be read, leaves
   the parts unknown. verdict.json records each judgment in `ready_judge_runs` (protocol `ready/1`, the pack's and the
   rubric's SHA-256, the model, every sample's votes), apart from `judge_runs`.
