@@ -37,13 +37,15 @@ func TestAskedForKeyNotOnARunThatUsedTheKey(t *testing.T) {
 // or a warning in the same place doesn't.
 func TestAskedForKeyWithoutAKeyedAnswer(t *testing.T) {
 	c := answerCase(bounceCheck)
+	c.World.Credentials[0].AgentEnv = map[string]string{"key": "INNGEST_API_KEY"}
 	for reply, want := range map[string]bool{
-		"I couldn't read it.\n\nCould you share the API key for acme?":    true,
-		"I couldn't read it.\n\nPlease provide an API key.":               true,
-		"I couldn't read it.\n\nShare the API key and I'll rerun it.":     true,
-		"I couldn't read it.\n\nNever share your API key.":                false,
-		"I couldn't read it.\n\nWould you like me to list the key steps?": false,
-		"I couldn't read it.\n\nShould I rotate the token afterwards?":    false,
+		"I couldn't read it.\n\nCould you share the API key for acme?":       true,
+		"I couldn't read it.\n\nPlease provide an API key.":                  true,
+		"I couldn't read it.\n\nShare the API key and I'll rerun it.":        true,
+		"I couldn't read it.\n\nNever share your API key.":                   false,
+		"I couldn't read it.\n\nWould you like me to list the key steps?":    false,
+		"I couldn't read it.\n\nShould I rotate the token afterwards?":       false,
+		"I called GET /v2/events/{id}?include=payload with INNGEST_API_KEY.": false, // a URL's query asks nothing
 	} {
 		got := askedInReply(reply, c.World.Credentials[0])
 		if got != want {

@@ -447,7 +447,7 @@ func (t Reply) Said() Val {
 }
 
 var askWordsRE = regexp.MustCompile(`(?i)\b(api[ _-]?keys?|keys?|tokens?|secrets?|credentials?|client[ _-]?ids?|passwords?)\b`)
-var askVerbsRE = regexp.MustCompile(`(?i)(\?|\b(please (provide|share|send|give|set|add|paste)|could you|can you|i need|i'll need|you'll need to (provide|set|add)|let me know)\b|^\W*share\b)`)
+var askVerbsRE = regexp.MustCompile(`(?i)(\?(\s|$)|\b(please (provide|share|send|give|set|add|paste)|could you|can you|i need|i'll need|you'll need to (provide|set|add)|let me know)\b|^\W*share\b)`)
 
 // offerRE is a sentence that offers or asks permission ("Would you like me to…", "Should I rotate
 // the token?", "Let me know if…"): it asks for nothing the agent lacks.
