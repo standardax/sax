@@ -22,7 +22,7 @@ import (
 func (c *Config) Precheck(harnesses []string, now time.Time) []Problem {
 	out := append(c.BlockedPages(), c.HarnessRefusals(harnesses)...)
 	out = append(out, c.Expired(now)...)
-	for _, w := range c.KeyShapeWarnings() {
+	for _, w := range append(c.KeyShapeWarnings(), c.StandInShapeWarnings()...) {
 		out = append(out, Problem{Field: "credential", Code: CodeKeyShape, Message: w, Warning: true})
 	}
 	return append(out, c.PromptWarnings()...)

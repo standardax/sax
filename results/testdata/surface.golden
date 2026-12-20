@@ -910,6 +910,7 @@ type Record (not comparable) struct
 	Emails []Email `json:"emails,omitempty"`
 	Person []PersonAction `json:"person,omitempty"`
 	Placeholders map[string]string `json:"placeholders,omitempty"`
+	PrefixUnfit []string `json:"prefix_unfit,omitempty"`
 	Issued []string `json:"issued,omitempty"`
 	Inboxes map[string]string `json:"inboxes,omitempty"`
 	Preflight []RegistryCheck `json:"preflight,omitempty"`

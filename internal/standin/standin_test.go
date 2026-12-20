@@ -201,3 +201,35 @@ func TestStandInsNeverSpellSax(t *testing.T) {
 		t.Errorf("a prefix holding the word: %q", s)
 	}
 }
+
+// A key's structured start is up to its last ':' or '|' in its first half, after a letter, with
+// at least 16 letters and digits past it; type prefixes ending in '_' or '-', UUIDs, JWTs, hex and
+// short tails have none.
+func TestStructuredPrefix(t *testing.T) {
+	long := strings.Repeat("eyJ2MiI6Ij", 5) + "Zk9x+/="
+	for v, want := range map[string]int{
+		"dev:quiet-falcon-650|" + long:         21,
+		"prod:quiet-falcon-650|" + long:        22,
+		"acct:" + long:                         5,
+		"a|b:" + long:                          4,
+		"sk_test_" + long:                      0,
+		"550e8400-e29b-41d4-a716-446655440000": 0,
+		"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnopqrstuvwxyz012345": 0,
+		"0123456789abcdef0123456789abcdef":                                                  0,
+		"9ev:quiet-falcon-650|" + long:                                                      0, // a digit first
+		"dev:quiet falcon|" + long:                                                          4, // a space ends it
+		"dev:quiet-falcon-650|abcdefghijklmnopqrstuvwxyz0123456789":                         21,
+		"dev:quiet-falcon-650|abcdefghijklmno":                                              4, // its '|' is past half
+		"dev:quiet-falcon-650|abcdefghijklmnopqrstuvwx|":                                    21,
+		"dev|abcdefghijklmno":                                                               0, // 15 letters and digits past it
+		"dev:" + strings.Repeat("a", 40) + "|" + strings.Repeat("b", 20):                    4, // the '|' is past half
+		"https://hooks.vendor.example/services/abcdef1234567890abcdef":                      0, // a URL's scheme
+		"dev:" + strings.Repeat("q", 66) + "|" + long:                                       4, // a start past 64 characters
+		"dev:ab|" + strings.Repeat("c", 8):                                                  0, // too little past it
+		"":                                                                                  0,
+	} {
+		if got := StructuredPrefix(v); got != want {
+			t.Errorf("StructuredPrefix(%q) = %d, want %d", v, got, want)
+		}
+	}
+}
