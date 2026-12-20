@@ -1097,6 +1097,7 @@ func (p *Proxy) inbound(r *http.Request, e *entry, resp *http.Response) error {
 	}
 	if e.call != nil && e.call.Meter != "" && resp.StatusCode/100 == 2 {
 		cm := newCallMeter(e.call.Meter, e.reqModel, e.call.PerCallUSD, resp.Header.Get("Content-Type"), resp.Header.Get("Content-Encoding"))
+		cm.onID = p.hm.markSeen
 		resp.Body = &meterReader{rc: resp.Body, cm: cm, left: declaredLength(resp.Header), done: p.hm.count}
 	}
 	resp.Body = &lastRead{rc: resp.Body, left: declaredLength(resp.Header), done: func() { p.finish(e) }}

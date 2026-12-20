@@ -159,7 +159,9 @@ func (m *harnessMeter) refuse() {
 	m.write()
 }
 
-// markSeen keeps a response's ID as one the proxy saw answered (seenResponse), the last 4,096.
+// markSeen keeps a response's ID as one the provider answered on a call the proxy checked
+// (seenResponse): over HTTP from the stream's first event naming it, or the whole answer; on a
+// socket from the response's first event. The last 4,096 are kept.
 func (m *harnessMeter) markSeen(id string) {
 	if id == "" {
 		return
@@ -173,6 +175,7 @@ func (m *harnessMeter) markSeen(id string) {
 		m.seen[id] = true
 		if m.seenOrder = append(m.seenOrder, id); len(m.seenOrder) > 4096 {
 			delete(m.seen, m.seenOrder[0])
+			m.seenOrder[0] = ""
 			m.seenOrder = m.seenOrder[1:]
 		}
 	}

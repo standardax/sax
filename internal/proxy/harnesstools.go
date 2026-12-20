@@ -118,8 +118,14 @@ func providerTools(meter string, f map[string]json.RawMessage) []string {
 				add("anthropic:" + k)
 			}
 		}
+		if remoteInput(MeterAnthropic, f) {
+			add("anthropic:remote_input")
+		}
 	case MeterOpenAIResponses, MeterOpenAIChat:
 		api := "openai:"
+		if remoteInput(meter, f) {
+			add(api + "remote_input")
+		}
 		if meter == MeterOpenAIChat {
 			api = "chat:"
 			for _, t := range tools {
@@ -153,6 +159,9 @@ func providerTools(meter string, f map[string]json.RawMessage) []string {
 			}
 		}
 	case MeterGemini:
+		if remoteInput(MeterGemini, f) {
+			add("gemini:remote_input")
+		}
 		for _, t := range tools {
 			if len(t) == 0 {
 				add("unreadable:tools") // a tool that says nothing of what it is
@@ -183,6 +192,65 @@ var responsesFields = []string{"model", "input", "instructions", "tools", "tool_
 	"client_metadata", "access_programs", "generate", "metadata", "temperature", "top_p", "top_logprobs", "max_output_tokens",
 	"max_tool_calls", "truncation", "user", "safety_identifier", "service_tier", "background"}
 
+// responsesItems are the input item types a request may hold (besides an untyped message): the
+// conversation's messages and reasoning, the CLI's own tools' calls and outputs, its tools'
+// declaration (additional_tools) and a compaction. Any other is refused, "openai:unknown_item".
+var responsesItems = []string{"message", "reasoning", "function_call", "function_call_output", "custom_tool_call",
+	"custom_tool_call_output", "additional_tools", "compaction"}
+
+// clientMetadataKeys are the keys Codex's client_metadata holds (recorded from 0.173), each a string:
+// the WebSocket's front end may read some as request headers, which the proxy never sees, so no
+// other key is sent.
+var clientMetadataKeys = []string{"root_turn_id", "session_id", "thread_id", "turn_id",
+	"ws_request_header_x_openai_internal_codex_responses_lite", "x-codex-installation-id", "x-codex-turn-metadata",
+	"x-codex-window-id", "x-codex-ws-stream-request-start-ms"}
+
+// responsesFieldShape is the refusal of a Responses field whose value the proxy can't vouch for,
+// "" for none: client_metadata other than Codex's string keys, access_programs other than
+// {"cyber": string}, a tool_choice naming anything but a function or custom tool, and instructions
+// that aren't text.
+func responsesFieldShape(k string, v json.RawMessage) string {
+	if string(bytes.TrimSpace(v)) == "null" {
+		return ""
+	}
+	switch k {
+	case "client_metadata", "access_programs":
+		m, ok := callFields(v)
+		if !ok {
+			return "unreadable:tools"
+		}
+		for kk, vv := range m {
+			var s string
+			if json.Unmarshal(vv, &s) != nil || k == "client_metadata" && !slices.Contains(clientMetadataKeys, kk) || k == "access_programs" && kk != "cyber" {
+				return "openai:unknown_field"
+			}
+		}
+	case "tool_choice":
+		var s string
+		if json.Unmarshal(v, &s) == nil {
+			if s == "auto" || s == "none" || s == "required" {
+				return ""
+			}
+			return "openai:unknown"
+		}
+		m, ok := callFields(v)
+		if !ok {
+			return "unreadable:tools"
+		}
+		var typ string
+		json.Unmarshal(m["type"], &typ)
+		if typ != "function" && typ != "custom" {
+			return "openai:tool_choice"
+		}
+	case "instructions":
+		var s string
+		if json.Unmarshal(v, &s) != nil {
+			return "openai:unknown_field" // instructions as items could carry tools
+		}
+	}
+	return ""
+}
+
 // responsesCallItems are the input item types that record a provider-side tool's call: replayed
 // into a request, they're the tool's own state.
 var responsesCallItems = map[string]string{"web_search_call": "web_search", "file_search_call": "file_search",
@@ -200,6 +268,9 @@ var responsesCallItems = map[string]string{"web_search_call": "web_search", "fil
 func responsesTools(f map[string]json.RawMessage, tools []map[string]json.RawMessage, add func(string),
 	known func(string, map[string]string, string) string) {
 	for k := range f {
+		if fam := responsesFieldShape(k, f[k]); fam != "" {
+			add(fam)
+		}
 		switch {
 		case k == "prompt" && string(bytes.TrimSpace(f[k])) != "null":
 			add("openai:stored_prompt") // a stored prompt can carry its own tools
@@ -237,6 +308,8 @@ func responsesTools(f map[string]json.RawMessage, tools []map[string]json.RawMes
 		}
 		if fam, ok := responsesCallItems[typ]; ok {
 			add("openai:" + fam)
+		} else if typ != "" && !slices.Contains(responsesItems, typ) {
+			add("openai:unknown_item")
 		}
 		if v, ok := it["tools"]; ok && string(bytes.TrimSpace(v)) != "null" {
 			list, ok := toolObjects(v)
@@ -321,4 +394,119 @@ func (m *harnessMeter) unseenPrevious(f map[string]json.RawMessage) string {
 		return "openai:unseen_previous_response"
 	}
 	return ""
+}
+
+// serverTool is a provider-side tool the harness isn't allowed in a response object's tools as the
+// provider reports them (a backstop: every request route was read before it went), "" for none.
+func (k *HarnessKey) serverTool(raw json.RawMessage) string {
+	r, ok := callFields(raw)
+	if !ok {
+		return ""
+	}
+	v, ok := r["tools"]
+	if !ok || string(bytes.TrimSpace(v)) == "null" {
+		return ""
+	}
+	list, ok := toolObjects(v)
+	if !ok {
+		return "unreadable:tools"
+	}
+	var found []string
+	add := func(f string) { found = append(found, f) }
+	known := func(api string, vocab map[string]string, typ string) string {
+		if fam, ok := vocab[typ]; ok {
+			return api + fam
+		}
+		return api + "unknown"
+	}
+	responsesToolList(list, 0, add, known)
+	for _, f := range found {
+		if !slices.Contains(k.ProviderTools, f) {
+			return f
+		}
+	}
+	return ""
+}
+
+// remoteInput reports whether a request's content asks the provider to fetch something itself, by
+// the API's content parts: an image or file by a URL other than a data: one (image_url, file_url),
+// a file by its ID (an upload's), a content source of type "url" or "file" (Anthropic's), or a
+// Gemini file (fileData). The provider's fetch reaches a host the proxy never sees. Only content
+// parts are read, where the API takes them (a message's content, a tool output's, a tool result's
+// content), never a tool call's own arguments.
+func remoteInput(meter string, f map[string]json.RawMessage) bool {
+	each := func(raw json.RawMessage, fn func(map[string]json.RawMessage) bool) bool {
+		var list []json.RawMessage
+		if json.Unmarshal(raw, &list) != nil {
+			return false
+		}
+		for _, x := range list {
+			if m, ok := callFields(x); ok && fn(m) {
+				return true
+			}
+		}
+		return false
+	}
+	switch meter {
+	case MeterOpenAIResponses:
+		return each(f["input"], func(it map[string]json.RawMessage) bool {
+			return remoteParts(it["content"], false, 0) || remoteParts(it["output"], false, 0)
+		})
+	case MeterOpenAIChat:
+		return each(f["messages"], func(m map[string]json.RawMessage) bool { return remoteParts(m["content"], false, 0) })
+	case MeterAnthropic:
+		return remoteParts(f["system"], false, 0) ||
+			each(f["messages"], func(m map[string]json.RawMessage) bool { return remoteParts(m["content"], false, 0) })
+	case MeterGemini:
+		return each(f["contents"], func(c map[string]json.RawMessage) bool { return remoteParts(c["parts"], true, 0) })
+	}
+	return false
+}
+
+// remoteParts reports whether a list of content parts holds one the provider fetches itself
+// (remoteInput), reading a part's own content parts (a tool result's) to a depth of 3.
+func remoteParts(raw json.RawMessage, gemini bool, depth int) bool {
+	var list []json.RawMessage
+	if json.Unmarshal(raw, &list) != nil || depth > 3 {
+		return false
+	}
+	remote := func(v json.RawMessage) bool {
+		if t := string(bytes.TrimSpace(v)); t == "" || t == "null" {
+			return false
+		}
+		var s string
+		if json.Unmarshal(v, &s) != nil {
+			u, ok := callFields(v)
+			if !ok {
+				return string(bytes.TrimSpace(v)) != "null"
+			}
+			json.Unmarshal(u["url"], &s)
+		}
+		return s != "" && !strings.HasPrefix(strings.ToLower(strings.TrimSpace(s)), "data:")
+	}
+	set := func(v json.RawMessage) bool { return len(v) > 0 && string(bytes.TrimSpace(v)) != "null" }
+	for _, x := range list {
+		p, ok := callFields(x)
+		if !ok {
+			continue
+		}
+		if remote(p["image_url"]) || remote(p["file_url"]) || set(p["file_id"]) || set(p["filedata"]) ||
+			gemini && set(p["file_data"]) {
+			return true
+		}
+		if file, ok := callFields(p["file"]); ok && set(file["file_id"]) {
+			return true
+		}
+		if src, ok := callFields(p["source"]); ok {
+			var typ string
+			json.Unmarshal(src["type"], &typ)
+			if typ == "url" || typ == "file" {
+				return true
+			}
+		}
+		if remoteParts(p["content"], gemini, depth+1) {
+			return true
+		}
+	}
+	return false
 }

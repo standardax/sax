@@ -44,6 +44,9 @@ type harnessSocket struct {
 	// ended are the IDs of responses ended lately (up to socketMaxPending), so an event naming
 	// one again starts nothing.
 	ended []string
+	// serverTool is a provider-side tool the server says a response has (its response.tools), which
+	// no request should have brought: the socket closes (Read).
+	serverTool string
 	closed    bool
 	once      sync.Once
 }
@@ -95,6 +98,20 @@ func (s *harnessSocket) Read(b []byte) (int, error) {
 			if e.release {
 				s.hm.release()
 			}
+		}
+		s.mu.Lock()
+		tool := s.serverTool
+		if tool != "" {
+			s.serverTool = "-" // counted once
+		}
+		s.mu.Unlock()
+		if tool != "" && tool != "-" {
+			// The provider says a response has a tool no request should have brought it: a route the
+			// proxy doesn't read. Nothing more goes on the socket.
+			s.hm.refuseTool(tool)
+			s.hm.refuseSocket(rec.HarnessRefusedProviderTool)
+			s.Close()
+			return n, err
 		}
 		end := !ok
 		if !end && s.hm.closed() {
@@ -149,10 +166,13 @@ func (s *harnessSocket) serverMessage(m []byte) []socketEnd {
 	var typ string
 	json.Unmarshal(v["type"], &typ)
 	id := responseID(v)
+	if s.serverTool == "" {
+		s.serverTool = s.hm.key.serverTool(v["response"])
+	}
 	var ends []socketEnd
 	if _, known := s.started[id]; typ != "error" && id != "" && !known && !slices.Contains(s.ended, id) {
-		s.hm.markSeen(id)
 		if len(s.unstarted) > 0 {
+			s.hm.markSeen(id) // a response to a create the proxy read
 			s.started[id] = startedResponse{model: s.unstarted[0], slot: true}
 			s.unstarted = s.unstarted[1:]
 		} else {
