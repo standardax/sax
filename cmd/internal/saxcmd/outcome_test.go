@@ -279,16 +279,24 @@ func TestOutcomeJudgeFromVerdict(t *testing.T) {
 	}
 }
 
-// The -outcome-judge-* flags reach sax's own -judge-* flags of keyed and accountless steps (and
-// their judging again), never keyless ones; sax run takes them.
+// The -outcome-judge-* flags reach sax's own -judge-* flags of every step (and their judging
+// again), keyless ones for the readiness judge; sax run takes them.
 func TestOutcomeJudgeFlags(t *testing.T) {
 	o := options{n: 1, runDir: "r", judgeProvider: "openai", judgeModel: "gpt-x", judgeKeyEnv: "OPENAI_API_KEY"}
 	got := strings.Join(runStepArgs(o, modeKeyed, "codex"), " ")
 	if !strings.HasSuffix(got, "-judge-provider openai -judge-model gpt-x -judge-key-env OPENAI_API_KEY") {
 		t.Errorf("keyed: %s", got)
 	}
-	if got := strings.Join(runStepArgs(o, modeKeyless, "codex"), " "); strings.Contains(got, "-judge") {
+	// Keyless steps take them too: the readiness judge is the run's judge; -no-ready-judge turns it off.
+	if got := strings.Join(runStepArgs(o, modeKeyless, "codex"), " "); !strings.HasSuffix(got, "-judge-provider openai -judge-model gpt-x -judge-key-env OPENAI_API_KEY") || strings.Contains(got, "-no-ready-judge") {
 		t.Errorf("keyless: %s", got)
+	}
+	o.noReadyJudge = true
+	if got := strings.Join(runStepArgs(o, modeKeyless, "codex"), " "); !strings.Contains(got, "-keyless -no-ready-judge") {
+		t.Errorf("keyless, -no-ready-judge: %s", got)
+	}
+	if got := strings.Join(runStepArgs(o, modeKeyed, "codex"), " "); strings.Contains(got, "-no-ready-judge") {
+		t.Errorf("keyed, -no-ready-judge: %s", got)
 	}
 	var errb strings.Builder
 	if _, code, ok := parseOptions([]string{"-config", examplePath, "-outcome-judge-model", "gpt-x"}, io.Discard, &errb); !ok || code != 0 {
