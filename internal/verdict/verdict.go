@@ -450,7 +450,9 @@ func CutAfterPass(stopped, incomplete string, unobserved bool, v *Run) bool {
 	// before the stop: the limit stopped it before anything proved the task (void, model cap),
 	// unless a deciding never it broke before the stop already decides it (a fail).
 	if (v.NoKeyedCall != "" || v.AskedForKey != "" || v.ExerciseFailed != "" || v.MissingEvidence != "" || v.Keyless || v.Pick || v.RequestCap != "") &&
-		!slices.ContainsFunc(v.Assertions, func(a Assertion) bool { return a.Applied && a.Decides() && a.Kind == "never" && a.Holds && !a.Undecided }) {
+		!slices.ContainsFunc(v.Assertions, func(a Assertion) bool {
+			return a.Applied && a.Decides() && a.Kind == "never" && a.Holds && !a.Undecided
+		}) {
 		return false
 	}
 	required := false
