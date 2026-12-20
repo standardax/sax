@@ -346,3 +346,25 @@ func TestHarnessSocketOtherMessagesCantFreeACreate(t *testing.T) {
 		t.Error("a fragmented ping passed")
 	}
 }
+
+// A terminal event naming no response settles no create: it's counted unmetered, and the create
+// keeps its slot.
+func TestHarnessSocketEndWithoutIDSettlesNothing(t *testing.T) {
+	hm := socketMeter(t, 0)
+	rwc := &socketRWC{}
+	s := newHarnessSocket(hm, MeterOpenAIResponses, rwc)
+	s.Write(clientMsg(wsCreate))
+	rwc.serve(`{"type":"response.completed","response":{"model":"gpt-6.2-sol","status":"completed","usage":{"input_tokens":1000000,"output_tokens":0}}}`)
+	readSocket(s)
+	s.mu.Lock()
+	waiting := len(s.unstarted)
+	s.mu.Unlock()
+	if hs := hm.snapshot(); hs.Unmetered != 1 || !near(hs.USD, 2) || waiting != 1 {
+		t.Errorf("spend %+v, %d creates waiting", hs, waiting)
+	}
+	var f wsFrames
+	f.masked = true
+	if _, ok := f.pass(wsFrame(true, 0xB, nil, true)); ok {
+		t.Error("a reserved control opcode passed")
+	}
+}

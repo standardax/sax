@@ -132,9 +132,8 @@ func responseID(v map[string]json.RawMessage) string {
 // serverMessage reads one of the server's messages (under s.mu), and returns the responses it
 // ended. The first event naming a response's ID starts the oldest create not yet started; one
 // naming an ID with no create waiting starts a response no create asked for, counted unmetered at
-// once. A terminal event ends the response it names, metered from its usage (one naming none ends
-// the oldest create not yet started); one with nothing to pair with is counted unmetered, its usage
-// still priced. An error naming a started response ends it, unmetered unless it carries usage. One
+// once. A terminal event ends the response it names, metered from its usage; one with nothing to
+// pair with (naming no ID, or one no create started) is counted unmetered, its usage still priced. An error naming a started response ends it, unmetered unless it carries usage. One
 // naming none ends the oldest create not yet started, free (rejected before it began), unless the
 // client has sent other messages it could answer: then it's counted unmetered, and ends nothing.
 func (s *harnessSocket) serverMessage(m []byte) []socketEnd {
@@ -168,12 +167,6 @@ func (s *harnessSocket) serverMessage(m []byte) []socketEnd {
 			u, metered := meter(r.model)
 			// One no create asked for was counted unmetered when it started: its usage counts here.
 			return append(ends, socketEnd{u: u, metered: metered || !r.slot, release: r.slot})
-		}
-		if id == "" && len(s.unstarted) > 0 {
-			model := s.unstarted[0]
-			s.unstarted = s.unstarted[1:]
-			u, metered := meter(model)
-			return append(ends, socketEnd{u: u, metered: metered, release: true})
 		}
 		u, _ := meter("")
 		return append(ends, socketEnd{u: u}) // no create it answers: its usage counts, its spend unknown
@@ -466,7 +459,7 @@ func (f *wsFrames) pass(b []byte) (pieces []wsPiece, ok bool) {
 			break
 		}
 		if op >= 0x8 {
-			if !fin || len(payload) > 125 { // RFC 6455 5.5: a control frame is whole and short
+			if !fin || len(payload) > 125 || op > 0xA { // RFC 6455 5.5: close, ping or pong, whole and short
 				f.broken, f.raw, f.msg = true, nil, nil
 				return pieces, false
 			}

@@ -786,7 +786,7 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestHarnessMeterConfig`, `TestHarnessMeterUnreadableBodyRefused`, `TestHarnessMeterNullErrorIsNoFailure`,
   `TestHarnessMeterUnansweredCall`, `TestHarnessSocketErrorDoesNotEndAResponse`, `TestHarnessSocketUnpairedEndClosesTheCap`,
   `TestHarnessSocketPairsByID`, `TestHarnessSocketCreateChecksBothLevels`, `TestHarnessSocketPipelinedCreates`,
-  `TestHarnessSocketClientFramesBounded`, `TestHarnessSocketOtherMessagesCantFreeACreate`).
+  `TestHarnessSocketClientFramesBounded`, `TestHarnessSocketOtherMessagesCantFreeACreate`, `TestHarnessSocketEndWithoutIDSettlesNothing`).
   A package registry's answer over 16 KiB (`proxy.RegistryBodyMax`, as sent or decoded) that isn't a page (HTML,
   Markdown) and isn't on a host the world names (a credential's scope or token URL, keyed or keyless, a guard's or a
   charge's) is recorded with a note and its size in place of its body (the package documents and archives a cold `npx` or `pip install` fetches would fill the record); the

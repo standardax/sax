@@ -26,6 +26,7 @@ const HarnessSpendFile = "harness-spend.json"
 // HarnessSpend is the harness's model spend as the proxy metered it, from every process in the
 // sandbox: each answered call's usage priced with sax's table (HarnessKey.Prices).
 type HarnessSpend struct {
+	// USD is the metered calls' spend, and what usage the unmetered ones read before they broke.
 	USD    float64 `json:"usd"`
 	CapUSD float64 `json:"cap_usd,omitempty"`
 	// Calls are the metered calls answered and counted.
